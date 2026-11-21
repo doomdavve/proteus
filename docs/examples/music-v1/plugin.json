@@ -1,0 +1,22 @@
+{
+  "id": "example.adaptive-harbour",
+  "name": "Adaptive harbour audition",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "location": "outer",
+  "capabilities": [
+    "free.define",
+    "music.define"
+  ],
+  "state_version": 1,
+  "assets": [
+    {
+      "id": "instruments",
+      "path": "bank.json",
+      "format": "proteus.synth-bank.v1",
+      "bytes": 253,
+      "sha256": "eab20648e9fa902ebb1e981c3584b21f752a99e78c738c384b17e88e987b3fd3"
+    }
+  ]
+}

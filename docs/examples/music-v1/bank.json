@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "format": "proteus.synth-bank",
+  "voices": [
+    { "id": "keys", "wave": "triangle", "attack_ms": 16, "release_ms": 250, "polyphony": 4 },
+    { "id": "bass", "wave": "saw", "attack_ms": 8, "release_ms": 125, "polyphony": 4 }
+  ]
+}

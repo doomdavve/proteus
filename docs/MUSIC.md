@@ -18,8 +18,9 @@ changing saved preferences. `--soundtrack off` disables music alone.
 The [documentation index](README.md#music-plan-ownership) maps plan ownership. The
 [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and evaluates SunVox and plugin-authored musical
 rules for different moods of shared material. It owns backend selection, proposed plugin
-capabilities, asset loading and qualification. This is planning only; the runtime playback
-and soundtrack selection described below remain the implemented behaviour.
+capabilities, asset loading and qualification. The [AM0 report](MUSIC_AM0.md) documents opt-in engineering probes and the
+[draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md); neither is integrated into the game. The
+runtime playback and soundtrack selection described below remain the implemented behaviour.
 
 ## Boating background loop
 
