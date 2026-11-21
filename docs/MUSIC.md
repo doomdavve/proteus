@@ -28,8 +28,9 @@ runtime playback and soundtrack selection described below remain the implemented
 validates its generated score and separately hashed synth bank, then renders each mood through
 the pinned SunVox SDK. The tool accepts the experimental music extension; the game catalog,
 plugin worker and room paths keep their existing contracts. The example is
-[River Glass](../plugins/music-audition/README.md), an original four-bar theme with harbour and
-open-water arrangements generated from one motif. Its four voices are defined in `bank.json`;
+[A little boat](../plugins/music-audition/README.md), preserving the original 32-bar melody,
+arpeggios and delayed lead entry, with harbour and open-water arrangements. Its three voices
+are defined in `bank.json`;
 there are no recorded mood variants in the package.
 
 With the optional SDK prepared as described in [AM0](MUSIC_AM0.md#native-probe), run from the
@@ -48,13 +49,14 @@ Use the corresponding x64 macOS or Linux library path on those hosts. The tool c
 builds on the same native platforms as the AM0 probe; Windows qualification remains open.
 Press **1** for Harbour, **2** for Open water, **Space** to restart the selected mood and
 **Escape** to exit. Selection starts a fresh audition; live phrase-boundary mood changes are
-AM2 work. Omit `--play` for display/device-free rendering. `--repeats 2..4` chooses how many
-complete phrases to render (two by default). A scripted `--play --frames 180` check selects the
+AM2 work. Omit `--play` for display/device-free rendering. `--repeats 1..4` chooses how many
+complete phrases to render (one by default). A scripted `--play --frames 180` check selects the
 next mood halfway through and saves `audition.png` before closing.
 
 Outputs are `harbour.wav`, `open-water.wav`, canonical `score.json` and `report.json` in the
 output directory; rerunning refreshes them. WAVs are 48 kHz stereo float, with complete musical
-phrases followed by a 2.5-second tail. Program RMS is matched across moods to a common target
+phrases followed by a 2.5-second tail. The original-song audition lasts about 93.93 seconds
+per mood at one repeat. Program RMS is matched across moods to a common target
 with peak headroom. RMS is a comparison aid, not a claim of equal perceived loudness or human
 musical acceptance. The tool retains release tails across repeated phrases and drains them
 before the final silence window. Preview PCM is limited to 128 MiB.
@@ -64,7 +66,8 @@ exactly `free.define`/`music.define`, one bounded JSON bank and a returned `free
 The [music interface](PLUGIN_API.md#standalone-music-audition-am1) and
 [v1 design](MUSIC_PLUGIN_V1_PROPOSAL.md) describe the scope and schema. Generation uses the
 existing 2 MiB Lua heap and instruction limits; source cannot access files/audio or use
-ambient random state. A local arithmetic seed can generate repeatable note variations.
+ambient random state. A local arithmetic seed can generate repeatable note variations. The current original-song
+package uses fixed shared melody/chord tables and reproduces the accepted onset grid.
 
 Native acquisition trusts the caller-selected package-directory path, rejects links/nonregular
 member files and checks exact bank length/SHA-256 before decoding. Directory ancestors are

@@ -2177,7 +2177,7 @@ Manifest/bank JSON field names are literal ASCII schema names; escaped names, re
 and unknown names fail. The entry returns exactly `free = { version = 1 }` and `music`.
 
 `music.version` is 1, with stable cue/bank/part/mood IDs, fixed milli-BPM tempo, 4/4 meter,
-96 ticks/quarter, whole-bar phrases, mood controls and note arrays. Gain/brightness become Q16
+96 ticks/quarter, whole-bar score periods of up to 32 bars, mood controls and note arrays. Gain/brightness become Q16
 controls. Notes use MIDI pitch and integer gates; the decoder checks overlaps and worst-case
 polyphony across the full release horizon of all mood sequences. Part/mood definition order is
 preserved, controls are canonicalised to part order and notes sort by tick/part/pitch; equal
@@ -2192,6 +2192,6 @@ adapter. The implemented decoder bounds/field tables are documented in the
 carrier, room references and live reload sections are future contracts.
 
 See [the music guide](MUSIC.md#standalone-music-package-audition-am1) for commands and controls
-and [River Glass](../plugins/music-audition/README.md) for a complete source package. The current
+and [A little boat](../plugins/music-audition/README.md) for a complete source package. The current
 audition compares rendered moods from their starts; `music.control`, live context changes,
 reload/Undo, game integration and browser playback of this package are not implemented here.

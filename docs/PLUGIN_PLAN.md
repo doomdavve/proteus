@@ -68,7 +68,8 @@ reload need design; current manifests do not grant these proposed capabilities. 
 API remains in [PLUGIN_API.md](PLUGIN_API.md). The [AM0 report](MUSIC_AM0.md) and
 [v1 proposal](MUSIC_PLUGIN_V1_PROPOSAL.md) specify the draft bank/score/ownership boundary;
 native/browser audio probes passed, with platform admission still open. AM1 now has a separate
-native audition decoder/tool and River Glass source package;
+native audition decoder/tool and an A little boat source reconstruction (superseding the
+initial River Glass sketch);
 the [current interface](PLUGIN_API.md#standalone-music-audition-am1) documents its scope.
 This track does not reopen the completed P5 or marina milestones or
 include title music and unrelated plugin follow-ups.

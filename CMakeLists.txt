@@ -160,7 +160,7 @@ endif()
 list(APPEND PROTEUS_SLOW_TESTS plugin_stage_backend_self_test plugin_data_boundary_self_test)
 
 if(TEST music_render_is_valid)
-  list(APPEND PROTEUS_SLOW_TESTS music_render_is_valid)
+  list(APPEND PROTEUS_SLOW_TESTS music_render_is_valid music_original_arrangement)
 endif()
 
 # Labels: core (display-free core and net library gates, fleet, server and bot), render (CPU captures), gpu (graphics context)

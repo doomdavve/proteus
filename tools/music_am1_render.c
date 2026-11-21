@@ -67,7 +67,8 @@ static bool check_package(const BoatMusicPackage *package, unsigned mood, unsign
         || package->part_count > BOAT_MUSIC_PARTS_MAX || !package->voice_count
         || package->voice_count > BOAT_MUSIC_PARTS_MAX || package->tempo_milli_bpm < 40000
         || package->tempo_milli_bpm > 200000 || package->ticks_per_quarter != 96
-        || !package->phrase_ticks || package->phrase_ticks > 3072 || package->phrase_ticks % 384)
+        || !package->phrase_ticks || package->phrase_ticks > BOAT_MUSIC_PHRASE_TICKS_MAX
+        || package->phrase_ticks % 384)
         return false;
     const BoatMusicMood *selection = &package->moods[mood];
     if (selection->first_note > package->note_count || !selection->note_count

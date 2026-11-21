@@ -481,7 +481,9 @@ The standalone AM1 package decoder adds `music_package_is_valid`: strict schema/
 restricted Lua budgets, canonical hash vectors, transactional failure and release-aware
 polyphony. With `PROTEUS_SUNVOX_SDK` configured, `music_render_is_valid` additionally renders
 through the optional SDK and checks repeatability, frame timing, note-off/release preservation,
-late silence and overflow rejection. It is a slow-lane offline test; no device or wall-clock
+late silence and overflow rejection. With that optional tool, `music_original_arrangement` also checks every melody pitch/onset
+in both moods against the actual original XM, Harbour arpeggio/bass events, 84 BPM and the
+one-beat lagging lead entry. These are slow-lane offline tests; no device or wall-clock
 wait is used. The game/catalog does not link the audition decoder or renderer. Musical
 acceptance and physical playback are separate from these checks; see [music](MUSIC.md#standalone-music-package-audition-am1).
 

@@ -165,7 +165,7 @@ int main(int argc, char **argv)
     if (argc < 4)
         goto usage;
     const char *directory = argv[1], *sdk = NULL, *output = "build/music-am1";
-    unsigned repeats = 2, demo_frames = 0;
+    unsigned repeats = 1, demo_frames = 0;
     bool playback = false;
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "--play"))
@@ -184,7 +184,7 @@ int main(int argc, char **argv)
             char *end;
             errno = 0;
             unsigned long value = strtoul(argv[++i], &end, 10);
-            if (errno || !argv[i][0] || *end || value < 2 || value > 4)
+            if (errno || !argv[i][0] || *end || value < 1 || value > 4)
                 goto usage;
             repeats = (unsigned)value;
         } else
@@ -258,6 +258,6 @@ int main(int argc, char **argv)
 usage:
     fprintf(stderr,
         "usage: music_audition PACKAGE --sunvox /absolute/library "
-        "[--output build/music-am1] [--repeats 2..4] [--play [--frames N]]\n");
+        "[--output build/music-am1] [--repeats 1..4] [--play [--frames N]]\n");
     return 2;
 }

@@ -5,7 +5,7 @@ Completed: AM0 local feasibility/resource checks; validated generated-score pack
 Open: musical acceptance, AM2 live scheduling/control and Windows production admission.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: listen to River Glass's two moods; revise composition if needed, then AM2 live scheduling.
+Next: listen to the A little boat reconstruction; confirm melody/lag, then AM2 live scheduling.
 
 ## Ownership and supersession
 
@@ -182,7 +182,7 @@ lifecycle, browser capacity and both mixer rates passed. Exact timings and remai
 limits are in the report. This step changes engineering tools/documentation only, with no
 production music or plugin API change and no human musical acceptance claimed.
 
-## AM1 local implementation — 2026-11-21
+## AM1 local implementation — 2026-11-21 (initial River Glass sketch; superseded below)
 
 The [River Glass package](../plugins/music-audition/README.md) generates harbour and open-water
 arrangements from one four-bar motif in Lua. Four voices and 87 notes across the two moods
@@ -227,3 +227,38 @@ Native-only symlink/FIFO acquisition checks are intentionally excluded in Node. 
 passed local byte-identical repeat PCM, rational frame timing, terminal release/silence and
 failure-output preservation. Formatting, local links/anchors and both fixture asset hashes
 passed. No Windows execution, browser audio for this package, human listening or PR is claimed.
+
+## Original melody feasibility — 2026-11-21
+
+The user found the initial sketch primitive and requested at least the original melody,
+built up by arpeggios with the melody lagging. The audition package now reconstructs the
+complete 32-bar A little boat score at 84 BPM. Direct comparison against the unchanged original
+XM verifies all 56 melody pitches/onsets in both moods, Harbour's 192 arpeggio/32 bass events,
+rolled chord onsets at rows 0/1/2 and melody entry at row 4 (one beat later). Subsequent lead
+onsets advance by six rows (one-and-a-half beats), as in the accepted original. The second
+half's original phrase variation and rests are retained. Open water adds intermediate rolls
+while leaving the melody and harmony intact.
+
+The bounded score period increased from 8 to 32 bars, retaining the 4096-note and instrument
+limits. The audition now defaults to one complete pass to stay within its 128 MiB PCM budget;
+explicit 1..4 repeats remain available when they fit. Each current export is 4,508,571 frames
+(about 93.93 seconds), including the 2.5-second final tail. This is a score-period change, not a
+live-transition implementation: AM2 must use a shorter musical grid while retaining song
+position rather than waiting 91 seconds for a repeat. Its polyphony validation must cover
+that shorter grid when implemented.
+
+Current voices approximate the original keys/hum/bass using a bounded triangle/sine bank.
+Pitches/onsets match; sampled envelopes, stereo placement and timbre are not identical PCM.
+Program RMS is matched at 0.06; measured peaks are 0.283949 Harbour and 0.260952 Open water.
+The original asset and generator are read-only references, not regenerated or replaced.
+Human recognition/listening acceptance remains pending, and no PR is authorised.
+
+Verification: Debug full build passed warning-clean. All 600 enabled CTests passed across the
+sandbox run (583 passed; 17 local socket/process failures; 53.19 seconds) and unsandboxed rerun
+of those 17 (2.73 seconds). Native decoder tests passed 96 checks; Emscripten/Node passed 80 checks
+and reproduced the new identity
+`03e769f90be98808242209f195df8d3a3cbe31cd53586aa2d88c7354a586aca5`.
+The new original-XM comparison test passed all melody/arpeggio/bass onset checks. A 720-frame
+native window/audio run selected both moods and exited cleanly; its updated screenshot was
+inspected. Physical listening/recognition remains unverified. Original XM SHA-256 remains
+`9aeaea6f8e0ec3d23a742e2234a2e3916dfb9277c55b2a239e1d5de140a5377d`.

@@ -1,23 +1,26 @@
-# River Glass — adaptive music audition
+# A little boat — original melody feasibility audition
 
-Experimental AM1 source package for the standalone music audition. It is excluded from the
-game's bundled catalog and does not replace A little boat or Acid Wake. Current game plugin
-paths do not support this music extension. See [the adaptive plan](../../docs/ADAPTIVE_MUSIC_PLAN.md)
-and [music v1 design](../../docs/MUSIC_PLUGIN_V1_PROPOSAL.md).
+The AM1 audition now rebuilds the accepted A little boat arrangement rather than using the
+initial River Glass sketch. Source: `tools/generate_boating_music.py` and the unchanged
+`assets/music/a-little-boat.xm`. The full 32 bars run at the original 84 BPM.
 
-The original four-bar C-major motif is shared by two generated arrangements at 100 BPM:
+Both moods preserve all 56 melody pitches and onsets, including the original second-half
+phrase variation and rests. Each two-bar cell starts with rolled chord notes at rows 0/1/2;
+the melody follows at row 4 (one beat later), then at rows 10/16/22 where notes are present.
+That delayed entry and one-and-a-half-beat spacing preserve the melody's trailing feel.
 
-- **Harbour:** a breathing melody over C6–Am7–Fmaj7–G7, long bass/chord gates and sparse high answers.
-- **Open water:** the complete quarter-note motif, brighter Cmaj7/F6/suspended harmony, shorter
-  rearticulated chords, a second bass pulse and little offbeat answers. It has no drum layer.
+- **Harbour:** the original 192 arpeggio and 32 bass note events, with their pitches/onsets.
+- **Open water:** the same melody, harmony and bass, with intervening arpeggio rolls and
+  brighter controls. It demonstrates arrangement variation while retaining the tune.
 
-`main.lua` derives both arrangements from the same motif. The fixed seed changes only small
-answer-note velocity variations. Editing the motif changes both moods. Each of four parts
-uses its own bounded voice in `bank.json`: triangle melody/chords and sine bass/answers.
-All gates finish within the four-bar phrase; instrument release tails may cross its boundary.
-No sound is pre-rendered into the package. The audition host is responsible for output
-headroom and matching loudness so a mood is not judged simply by being louder.
+`main.lua` builds the notes from shared original melody/chord tables. `bank.json` supplies
+three bounded voices: rounded triangle keys, a sine humming lead and sine bass. Note gates,
+envelopes and timbres approximate the sampled original; this is a musical-structure and
+engine feasibility comparison, not an identical PCM rendering. No audio is stored in the
+package. Update manifest bank length/hash after an intentional bank edit.
 
-The asset byte count and SHA-256 in `plugin.json` cover the exact `bank.json` bytes. Update
-both after changing the bank. This is a composition candidate, not a musically accepted
-soundtrack; native/browser playback and listening results belong in the owning plan.
+The standalone audition defaults to one complete 32-bar pass plus a 2.5-second release tail.
+Use its 1/2 keys to compare moods from their starts. Source packages remain excluded from the
+game catalog; existing soundtrack choices and the original XM stay unchanged. See the
+[music guide](../../docs/MUSIC.md#standalone-music-package-audition-am1) and
+[adaptive plan](../../docs/ADAPTIVE_MUSIC_PLAN.md). Musical acceptance is pending.

@@ -49,3 +49,11 @@ if(TARGET music_audition)
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition "${_music_sdk_library}")
   set_tests_properties(music_render_is_valid PROPERTIES LABELS "audio;cpu;slow")
 endif()
+
+if(TARGET music_audition)
+  add_test(NAME music_original_arrangement COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/audio/check_music_original.py
+    $<TARGET_FILE:music_audition> ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+    "${_music_sdk_library}" ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm)
+  set_tests_properties(music_original_arrangement PROPERTIES LABELS "audio;cpu;slow")
+endif()

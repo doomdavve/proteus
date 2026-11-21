@@ -44,7 +44,7 @@ This gives native and browser a specified common identity; AM1 must implement go
 
 The [example directory](examples/music-v1/README.md) contains the proposed manifest, Lua
 composition and bank. It is accepted by the standalone audition and excluded from the runtime catalog. The game
-rejects its experimental grants. [River Glass](../plugins/music-audition/README.md) is the
+rejects its experimental grants. [A little boat](../plugins/music-audition/README.md) is the
 musical audition package; both use the same native decoder.
 
 ## Music descriptor
@@ -61,7 +61,7 @@ fractional integers and references to unknown voice/part/mood IDs fail validatio
 | `tempo_milli_bpm` | Integer 40000–200000; fixed throughout the cue |
 | `beats_per_bar` | Integer 4 (4/4 only initially) |
 | `ticks_per_quarter` | Integer 96 |
-| `phrase_ticks` | Positive multiple of 384, at most 3072 (eight bars) |
+| `phrase_ticks` | Positive multiple of 384, at most 12288 (32 bars) |
 | `parts` | 1–8 records with exactly unique `id` and exported bank `voice` |
 | `moods` | 2–8 records with exactly unique `id`, `controls` and `notes` |
 | `default_mood` | One listed mood ID |
@@ -181,3 +181,12 @@ compatibility, malformed/oversized v3 attachment, polyphony/tail overflow, faile
 rapid request reversal, queue overflow, reload/Undo/session cleanup, and identical canonical
 score under native and browser validation. Drive clocks virtually; keep device playback a
 separate manual qualification. AM1 implements the descriptor, not this entire roadmap at once.
+
+## Original-song feasibility follow-up
+
+The audition accepts a 32-bar score period so the complete original A little boat melody
+can be compared at 84 BPM, including its one-beat delayed entry over rolled chords. This period
+is for score repetition. AM2 must introduce a shorter musical transition grid and preserve
+song position when selecting a mood; waiting for the full 32-bar repeat would be unresponsive.
+Transition polyphony must be checked against that grid when it is introduced. The current
+standalone tool still starts selected moods afresh and implements no live transition API.

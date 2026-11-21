@@ -547,8 +547,8 @@ static int lua_decode(lua_State *L)
             L, music, "beats_per_bar", 4, 4, &p->beats_per_bar, c, "music.beats_per_bar")
         || !integer_field(L, music, "ticks_per_quarter", 96, 96, &p->ticks_per_quarter, c,
             "music.ticks_per_quarter")
-        || !integer_field(
-            L, music, "phrase_ticks", 384, 3072, &p->phrase_ticks, c, "music.phrase_ticks")
+        || !integer_field(L, music, "phrase_ticks", 384, BOAT_MUSIC_PHRASE_TICKS_MAX,
+            &p->phrase_ticks, c, "music.phrase_ticks")
         || p->phrase_ticks % 384
         || !string_field(L, music, "default_mood", default_mood, sizeof(default_mood), c,
             "music.default_mood")) {
@@ -790,8 +790,8 @@ size_t boat_music_package_canonical(const BoatMusicPackage *p, char *out, size_t
         || p->mood_count < 2 || p->mood_count > 8 || p->default_mood >= p->mood_count
         || p->note_count < 2 || p->note_count > 4096 || p->voice_count < 1 || p->voice_count > 8
         || p->tempo_milli_bpm < 40000 || p->tempo_milli_bpm > 200000 || p->beats_per_bar != 4
-        || p->ticks_per_quarter != 96 || p->phrase_ticks < 384 || p->phrase_ticks > 3072
-        || p->phrase_ticks % 384)
+        || p->ticks_per_quarter != 96 || p->phrase_ticks < 384
+        || p->phrase_ticks > BOAT_MUSIC_PHRASE_TICKS_MAX || p->phrase_ticks % 384)
         return 0;
     for (unsigned i = 0; i < p->voice_count; i++) {
         const BoatMusicVoice *voice = &p->voices[i];

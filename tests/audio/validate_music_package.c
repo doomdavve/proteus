@@ -169,10 +169,10 @@ static bool run(void)
     CHECK(decode(SOURCE, BANK, p, &d) == BOAT_PLUGIN_OK);
     *before = *p;
     char source[8192];
-    const char *old[]
-        = { "tick=192", "note=64", "gain=.5", "voice='keys'", "duration=96", "cue='theme'" };
+    const char *old[] = { "tick=192", "note=64", "gain=.5", "voice='keys'", "duration=96",
+        "cue='theme'", "phrase_ticks=1536" };
     const char *bad[] = { "tick=-1", "note=128", "gain=0/0", "voice='missing'", "duration=0",
-        "cue='theme',unknown=true" };
+        "cue='theme',unknown=true", "phrase_ticks=12672" };
     for (unsigned i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
         CHECK(replace(source, sizeof(source), SOURCE, old[i], bad[i]));
         CHECK(decode(source, BANK, p, &d) == BOAT_PLUGIN_SCHEMA);
