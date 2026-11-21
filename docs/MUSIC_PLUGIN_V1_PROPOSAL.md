@@ -94,18 +94,25 @@ integer in authored generation code for reproducible auditions, not wall time or
 
 A bank has exactly `version = 1`, `format = "proteus.synth-bank"` and `voices` (1–8).
 Each voice has exactly `id`, `wave`, `attack_ms`, `release_ms`, `polyphony`.
-Wave is `sine`, `triangle`, `saw` or `square`. Attack is integer 4..500 ms, release is integer
+Wave is `sine`, `triangle`, `saw`, `square`, `boating-keys`, `boating-hum` or `boating-bass`. Attack is integer 4..500 ms, release is integer
 10..2000 ms, polyphony is integer 1..4. Sum of all voice polyphonies is at most 32. Each part
 uses a distinct voice in v1, so the polyphony sum bounds active notes across parts.
 
-The pinned SunVox adapter constructs a Generator -> Filter -> Output path per voice; no
+The three boating recipes generate fixed three-second, 22050 Hz mono PCM during preparation.
+Their attack metadata is fixed at 12/75/12 ms respectively and release at 10 ms; the sample
+carries its natural decay. Arbitrary sample files remain excluded.
+
+The pinned SunVox adapter constructs a Generator or Sampler -> Filter -> Output path per voice; no
 SunVox project is loaded. At most 16 created modules plus the slot Output, one slot per render
 instance. Set waveform, attack, release and polyphony through named, verified controller
 mappings in the host. Round envelope values to the engine's available units and report them
-in preview diagnostics. Brightness maps exponentially from 400 to 8000 Hz, using the Filter's
+in preview diagnostics. Brightness maps exponentially from 400 to 8000 Hz (14000 Hz for boating recipes), using the Filter's
 low-pass mode. Controller quantisation is permitted within one raw controller unit; byte-exact
 PCM across architectures is not promised. Gain is applied to the part, with host headroom
 and independent listener gain; it is never a master volume command.
+
+The earlier AM0 resource measurements cover oscillator graphs; the new sample recipes have
+local native rendering coverage, not general browser/Windows resource qualification.
 
 Initial limits: bank file 8 KiB, one cue per package, three prepared slots/graphs at most
 (active, staged, retiring) in one initialised engine, 64 MiB total music-engine resident budget

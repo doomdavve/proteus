@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM1 standalone audition implemented locally; human listening remains open.
+Status: AM1 corrected melody accepted by the user; live mood scheduling is next.
 Completed: AM0 local feasibility/resource checks; validated generated-score package and native audition.
-Open: musical acceptance, AM2 live scheduling/control and Windows production admission.
+Open: mood/transition acceptance, AM2 live scheduling/control and Windows production admission.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: listen to the A little boat reconstruction; confirm melody/lag, then AM2 live scheduling.
+Next: AM2 live scheduling/control, retaining song position on a shorter transition grid.
 
 ## Ownership and supersession
 
@@ -247,7 +247,8 @@ live-transition implementation: AM2 must use a shorter musical grid while retain
 position rather than waiting 91 seconds for a repeat. Its polyphony validation must cover
 that shorter grid when implemented.
 
-Current voices approximate the original keys/hum/bass using a bounded triangle/sine bank.
+At that iteration, voices approximated the original keys/hum/bass using a triangle/sine bank
+(superseded by the articulation correction below).
 Pitches/onsets match; sampled envelopes, stereo placement and timbre are not identical PCM.
 Program RMS is matched at 0.06; measured peaks are 0.283949 Harbour and 0.260952 Open water.
 The original asset and generator are read-only references, not regenerated or replaced.
@@ -262,3 +263,29 @@ The new original-XM comparison test passed all melody/arpeggio/bass onset checks
 native window/audio run selected both moods and exited cleanly; its updated screenshot was
 inspected. Physical listening/recognition remains unverified. Original XM SHA-256 remains
 `9aeaea6f8e0ec3d23a742e2234a2e3916dfb9277c55b2a239e1d5de140a5377d`.
+
+## AM1 articulation correction — 2026-11-21
+
+The user rejected the previous reconstruction: matching note pitches/onsets did not make its
+melody sound right. Isolated rendering showed the oscillator lead held too loudly and then
+cut off early. The earlier structural comparison did not check this behaviour.
+
+The host now generates the original three bounded PCM recipes during preparation, with the
+original sample volume and corrected Sampler tuning. Lead, arpeggio and bass gates extend
+to their next onset, allowing natural sampled decay. No original asset was changed, no
+package-provided samples or opaque projects are admitted, and no production game path changed.
+
+The new automated articulation comparison matches all three original sample arrays within
+one 16-bit quantisation step. Over nine early-lead envelope windows the maximum normalised
+RMS difference is 0.0017; four pitch windows also pass. This is limited excerpt evidence,
+not a claim of identical full-mix audio or user acceptance. Corrected exports and 12-second
+original/rebuilt comparisons are in `build/music-am1-articulation/`. Harbour/Open water
+program RMS is 0.06; peaks are 0.301747/0.276556. Browser/Windows sample-recipe resource
+qualification and human listening remain open. No PR is authorised.
+
+Verification: Debug full build passed. All 601 enabled CTests passed across the sandbox run
+(584 passed, 17 local socket/process failures; 51.20 seconds) and the unsandboxed rerun
+of those 17 (2.70 seconds). A corrected 720-frame native window/audio demo selected both
+moods and closed cleanly; its screenshot was inspected. New recipe browser/Windows playback
+was not checked. The user confirmed the corrected melody: “Yes, now we're back!” This
+accepts the melody correction, not future live transitions or broader platform qualification.

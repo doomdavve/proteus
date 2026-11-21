@@ -2,8 +2,26 @@
   "version": 1,
   "format": "proteus.synth-bank",
   "voices": [
-    { "id": "rounded-keys", "wave": "triangle", "attack_ms": 12, "release_ms": 520, "polyphony": 4 },
-    { "id": "humming-lead", "wave": "sine", "attack_ms": 35, "release_ms": 500, "polyphony": 2 },
-    { "id": "round-bass", "wave": "sine", "attack_ms": 12, "release_ms": 850, "polyphony": 2 }
+    {
+      "id": "rounded-keys",
+      "wave": "boating-keys",
+      "attack_ms": 12,
+      "release_ms": 10,
+      "polyphony": 4
+    },
+    {
+      "id": "humming-lead",
+      "wave": "boating-hum",
+      "attack_ms": 75,
+      "release_ms": 10,
+      "polyphony": 2
+    },
+    {
+      "id": "round-bass",
+      "wave": "boating-bass",
+      "attack_ms": 12,
+      "release_ms": 10,
+      "polyphony": 2
+    }
   ]
 }

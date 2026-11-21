@@ -1,4 +1,5 @@
 #include "tools/music_am1_render.h"
+#include "tools/music_am1_voice.h"
 
 #include <dlfcn.h>
 #include <math.h>
@@ -81,9 +82,13 @@ static bool check_package(const BoatMusicPackage *package, unsigned mood, unsign
         if (voice_index >= package->voice_count)
             return false;
         const BoatMusicVoice *voice = &package->voices[voice_index];
-        if (voice->wave < BOAT_MUSIC_SINE || voice->wave > BOAT_MUSIC_SQUARE || !voice->polyphony
-            || voice->polyphony > 4 || voice->attack_ms < 4 || voice->attack_ms > 500
-            || voice->release_ms < 10 || voice->release_ms > 2000)
+        if (voice->wave < BOAT_MUSIC_SINE || voice->wave > BOAT_MUSIC_BOATING_BASS
+            || !voice->polyphony || voice->polyphony > 4 || voice->attack_ms < 4
+            || voice->attack_ms > 500 || voice->release_ms < 10 || voice->release_ms > 2000)
+            return false;
+        if (voice->wave >= BOAT_MUSIC_BOATING_KEYS
+            && (voice->attack_ms != (voice->wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
+                || voice->release_ms != 10))
             return false;
         total_voices += voice->polyphony;
         for (unsigned previous = 0; previous < part; ++previous)
@@ -112,25 +117,44 @@ static bool prepare(const BoatMusicPackage *package, unsigned mood, RenderState 
     for (unsigned part = 0; ok && part < package->part_count; ++part) {
         const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
         const BoatMusicControl *control = &selection->controls[part];
-        int generator = sv_new_module(0, "Generator", package->parts[part].id, 0, 0, 0);
+        bool reference = voice->wave >= BOAT_MUSIC_BOATING_KEYS;
+        int generator = sv_new_module(
+            0, reference ? "Sampler" : "Generator", package->parts[part].id, 0, 0, 0);
         int filter = sv_new_module(0, "Filter", package->parts[part].id, 0, 0, 0);
         state->generators[part] = generator;
         state->polyphony[part] = voice->polyphony;
         unsigned release = envelope(voice->release_ms);
         state->release_frames[part] = ((uint64_t)release * RATE + 255) / 256;
         int gain = (control->gain * 128u + 32767) / 65535;
-        int cutoff = (int)lround(400 * pow(20, (double)control->brightness / 65535));
+        int cutoff
+            = (int)lround(400 * pow(reference ? 35 : 20, (double)control->brightness / 65535));
         ok = generator >= 0 && filter >= 0;
-        if (ok)
-            ok = sv_connect_module(0, generator, filter) == 0
-                && sv_connect_module(0, filter, 0) == 0
-                && sv_set_module_ctl_value(0, generator, 0, gain, 0) == 0
+        if (ok && reference) {
+            unsigned char *wav = NULL;
+            size_t size = 0;
+            ok = boat_music_reference_wave(voice->wave, &wav, &size)
+                && sv_sampler_load_from_memory(0, generator, wav, (uint32_t)size, -1) == 0;
+            free(wav);
+            if (ok) {
+                int relative = sv_sampler_par(0, generator, 0, 7, 0, 0);
+                sv_sampler_par(0, generator, 0, 7, relative + 12, 1);
+                sv_sampler_par(0, generator, 0, 4, 56, 1);
+                ok = sv_set_module_ctl_value(0, generator, 0, gain, 0) == 0
+                    && sv_set_module_ctl_value(0, generator, 4, voice->polyphony, 0) == 0
+                    && sv_set_module_ctl_value(0, generator, 10, 0, 0) == 0;
+            }
+        } else if (ok) {
+            ok = sv_set_module_ctl_value(0, generator, 0, gain, 0) == 0
                 && sv_set_module_ctl_value(0, generator, 1, waveform[voice->wave], 0) == 0
                 && sv_set_module_ctl_value(0, generator, 3, envelope(voice->attack_ms), 0) == 0
                 && sv_set_module_ctl_value(0, generator, 4, release, 0) == 0
                 && sv_set_module_ctl_value(0, generator, 5, voice->polyphony, 0) == 0
                 && sv_set_module_ctl_value(0, generator, 7, 1, 0) == 0
-                && sv_set_module_ctl_value(0, generator, 8, 0, 0) == 0
+                && sv_set_module_ctl_value(0, generator, 8, 0, 0) == 0;
+        }
+        if (ok)
+            ok = sv_connect_module(0, generator, filter) == 0
+                && sv_connect_module(0, filter, 0) == 0
                 && sv_set_module_ctl_value(0, filter, 1, cutoff, 0) == 0
                 && sv_set_module_ctl_value(0, filter, 2, 0, 0) == 0
                 && sv_set_module_ctl_value(0, filter, 3, 0, 0) == 0

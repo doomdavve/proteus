@@ -17,7 +17,10 @@ typedef enum {
     BOAT_MUSIC_SINE,
     BOAT_MUSIC_TRIANGLE,
     BOAT_MUSIC_SAW,
-    BOAT_MUSIC_SQUARE
+    BOAT_MUSIC_SQUARE,
+    BOAT_MUSIC_BOATING_KEYS,
+    BOAT_MUSIC_BOATING_HUM,
+    BOAT_MUSIC_BOATING_BASS
 } BoatMusicWave;
 typedef struct {
     char id[32];

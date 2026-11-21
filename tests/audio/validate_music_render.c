@@ -52,6 +52,7 @@ static bool validate_terminal_release(const BoatMusicPackage *source, const char
     package->notes[0] = (BoatMusicNote) {
         .tick = 0, .duration = package->phrase_ticks, .part = 0, .note = 60, .velocity = 90
     };
+    package->voices[package->parts[0].voice].wave = BOAT_MUSIC_TRIANGLE;
     package->voices[package->parts[0].voice].release_ms = 2000;
     package->voices[package->parts[0].voice].polyphony = 4;
     package->tempo_milli_bpm = 123457;

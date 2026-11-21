@@ -2184,8 +2184,9 @@ preserved, controls are canonicalised to part order and notes sort by tick/part/
 onset/part/pitch entries are rejected. Canonical JSON plus the bank hash produce SHA-256 content
 identity. All file acquisition and Lua evaluation finish before rendering starts.
 
-The bank contains at most eight independent triangle/sine/saw/square voices, each with bounded
-attack/release and polyphony. The adapter constructs Generator -> Filter -> Output paths and
+The bank contains at most eight independent oscillator or fixed boating sample-recipe voices,
+each with bounded attack/release and polyphony. The host generates recipe PCM during preparation;
+packages cannot supply arbitrary sample files. The adapter constructs Generator or Sampler -> Filter -> Output paths and
 maps semantic brightness to cutoff. Numeric engine module/controller IDs are private to the
 adapter. The implemented decoder bounds/field tables are documented in the
 [v1 schema](MUSIC_PLUGIN_V1_PROPOSAL.md#music-descriptor); its control requests, browser asset

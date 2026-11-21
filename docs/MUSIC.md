@@ -30,7 +30,7 @@ the pinned SunVox SDK. The tool accepts the experimental music extension; the ga
 plugin worker and room paths keep their existing contracts. The example is
 [A little boat](../plugins/music-audition/README.md), preserving the original 32-bar melody,
 arpeggios and delayed lead entry, with harbour and open-water arrangements. Its three voices
-are defined in `bank.json`;
+are defined in `bank.json` as fixed host-generated recipes matching the original sample PCM;
 there are no recorded mood variants in the package.
 
 With the optional SDK prepared as described in [AM0](MUSIC_AM0.md#native-probe), run from the
@@ -67,7 +67,9 @@ The [music interface](PLUGIN_API.md#standalone-music-audition-am1) and
 [v1 design](MUSIC_PLUGIN_V1_PROPOSAL.md) describe the scope and schema. Generation uses the
 existing 2 MiB Lua heap and instruction limits; source cannot access files/audio or use
 ambient random state. A local arithmetic seed can generate repeatable note variations. The current original-song
-package uses fixed shared melody/chord tables and reproduces the accepted onset grid.
+package uses fixed shared melody/chord tables and reproduces the original onset grid.
+Its lead now decays naturally until the next onset; an isolated-audio comparison checks pitch
+and envelope against the original XM. Listening acceptance remains open.
 
 Native acquisition trusts the caller-selected package-directory path, rejects links/nonregular
 member files and checks exact bank length/SHA-256 before decoding. Directory ancestors are

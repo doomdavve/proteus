@@ -351,13 +351,21 @@ static bool bank_decode(const char *bytes, size_t size, const Asset *asset, Boat
             || !json_integer(&j, at, "release_ms", 10, 2000, &v->release_ms)
             || !json_integer(&j, at, "polyphony", 1, 4, &v->polyphony))
             goto bad;
-        static const char *const waves[] = { "sine", "triangle", "saw", "square" };
+        static const char *const waves[] = { "sine", "triangle", "saw", "square", "boating-keys",
+            "boating-hum", "boating-bass" };
         unsigned wave = 0;
-        while (wave < 4 && strcmp(text, waves[wave]))
+        while (wave < sizeof(waves) / sizeof(waves[0]) && strcmp(text, waves[wave]))
             wave++;
-        if (wave == 4)
+        if (wave == sizeof(waves) / sizeof(waves[0]))
             goto bad;
         v->wave = (BoatMusicWave)wave;
+        if (wave >= BOAT_MUSIC_BOATING_KEYS
+            && (v->attack_ms != (wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
+                || v->release_ms != 10)) {
+            fail(d, BOAT_PLUGIN_SCHEMA, asset->path, "voices",
+                "boating voice recipes require their reference attack and 10 ms retirement bound");
+            return false;
+        }
         polyphony += v->polyphony;
         for (unsigned k = 0; k < i; k++)
             if (!strcmp(v->id, p->voices[k].id))
@@ -795,7 +803,7 @@ size_t boat_music_package_canonical(const BoatMusicPackage *p, char *out, size_t
         return 0;
     for (unsigned i = 0; i < p->voice_count; i++) {
         const BoatMusicVoice *voice = &p->voices[i];
-        if (!id_valid(voice->id, sizeof(voice->id)) || voice->wave > BOAT_MUSIC_SQUARE
+        if (!id_valid(voice->id, sizeof(voice->id)) || voice->wave > BOAT_MUSIC_BOATING_BASS
             || voice->attack_ms < 4 || voice->attack_ms > 500 || voice->release_ms < 10
             || voice->release_ms > 2000 || voice->polyphony < 1 || voice->polyphony > 4)
             return 0;

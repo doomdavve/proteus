@@ -28,15 +28,15 @@ local function arrange(open_water)
             local chord_index = (pattern * 2 + half) % 8 + 1
             local chord = chords[chord_index]
             local start = pattern * 64 + half * 32
-            add(start, 4, "bass", chord.bass, 80)
-            add(start + 16, 4, "bass", chord.bass + 7, 69)
+            add(start, 16, "bass", chord.bass, 56)
+            add(start + 16, 16, "bass", chord.bass + 7, 44)
             -- Harbour keeps every original arpeggio onset and pitch. Open water adds
             -- intervening rolls without moving a single melody note or changing harmony.
             local step = open_water and 4 or 8
             for row = 0, 31, step do
                 for voice, pitch in ipairs(chord.keys) do
-                    add(start + row + voice - 1, 1, "arpeggio", pitch,
-                        open_water and 63 or 69)
+                    add(start + row + voice - 1, math.min(step, 512 - start - row - voice + 1), "arpeggio", pitch,
+                        open_water and 40 or 44)
                 end
             end
             local phrase = melodies[chord_index]
@@ -46,17 +46,26 @@ local function arrange(open_water)
             for j, pitch in ipairs(phrase) do
                 if pitch ~= 0 then
                     -- A full beat behind the first rolled chord, then 1.5-beat steps.
-                    add(start + 4 + (j - 1) * 6, 1, "melody", pitch, j == 1 and 80 or 73)
+                    add(start + 4 + (j - 1) * 6, 1, "melody", pitch, j == 1 and 56 or 48)
                 end
             end
         end
     end
+    -- The sampled original has no one-row note gates: a lead sample decays until the
+    -- next lead onset (or its natural end). Preserve that articulation, including rests.
+    local lead = {}
+    for _, note in ipairs(notes) do
+        if note.part == "melody" then lead[#lead + 1] = note end
+    end
+    for i, note in ipairs(lead) do
+        note.duration = (lead[i + 1] and lead[i + 1].tick or 12288) - note.tick
+    end
     return {
         id = open_water and "open-water" or "harbour",
         controls = {
-            { part = "arpeggio", gain = 0.48, brightness = open_water and 0.40 or 0.22 },
-            { part = "melody", gain = 0.78, brightness = open_water and 0.48 or 0.32 },
-            { part = "bass", gain = 0.48, brightness = open_water and 0.24 or 0.12 },
+            { part = "arpeggio", gain = 1, brightness = open_water and 0.90 or 1 },
+            { part = "melody", gain = 1, brightness = 1 },
+            { part = "bass", gain = 1, brightness = 1 },
         },
         notes = notes,
     }

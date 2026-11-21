@@ -483,7 +483,10 @@ polyphony. With `PROTEUS_SUNVOX_SDK` configured, `music_render_is_valid` additio
 through the optional SDK and checks repeatability, frame timing, note-off/release preservation,
 late silence and overflow rejection. With that optional tool, `music_original_arrangement` also checks every melody pitch/onset
 in both moods against the actual original XM, Harbour arpeggio/bass events, 84 BPM and the
-one-beat lagging lead entry. These are slow-lane offline tests; no device or wall-clock
+one-beat lagging lead entry. `music_original_articulation` additionally compares all three
+host-generated samples against original XM PCM (within one 16-bit quantisation step), and
+isolates the actual rendered lead to compare its early decay and four note pitches. This
+checks a limited audio excerpt, not whole-song perceptual equivalence. These are slow-lane offline tests; no device or wall-clock
 wait is used. The game/catalog does not link the audition decoder or renderer. Musical
 acceptance and physical playback are separate from these checks; see [music](MUSIC.md#standalone-music-package-audition-am1).
 

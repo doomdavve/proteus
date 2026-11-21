@@ -15,8 +15,8 @@
       "id": "instruments",
       "path": "bank.json",
       "format": "proteus.synth-bank.v1",
-      "bytes": 367,
-      "sha256": "9c6b5ac892f3847d51378acd19321ca396a7a32808c8ec2d36b5f40dd3f68955"
+      "bytes": 485,
+      "sha256": "f1ba6c1dc43a6ddfea588ddc270003413545922dd8995ee7e0245cb1107583ab"
     }
   ]
 }
