@@ -1,0 +1,142 @@
+# Adaptive music and plugin authoring
+
+Status: planning; SunVox is the first evaluation candidate, not an adopted dependency.
+Completed: initial engine research and plugin scope recorded on 2026-11-21.
+Open: backend fit, musical audition, bounded plugin contract and platform qualification.
+Done when: one plugin-authored cue transforms between recognisable moods in native/browser
+play, with safe loading/reload, measured costs and accepted musical results.
+Next: AM0 backend/package feasibility and the proposed plugin contract.
+
+## Ownership and supersession
+
+The [documentation index](README.md#music-plan-ownership) provides the project-wide overview
+and music plan ownership; this document owns AM0–AM5 implementation and evidence. It **supersedes the original adaptive
+XM audition plan** at this same path on `music-conductor-prototype` (`c92fc91`). That plan's
+"listen and revise the XM joins" next task is retired; its prototype remains available for
+reference. It does not supersede the fixed-track baseline in BOATING_PLAN.md, the general
+plugin host plan or the title plan. Their retained/deferred responsibilities are listed in
+the index. Do not merge the old branch's planning text over this replacement.
+
+## Direction and scope
+
+Make the music itself programmable: shared motifs, harmony, rhythm, density, instrumentation
+and timbre can produce different moods of one composition. Starting from scratch is allowed;
+reuse of the XM assets, decoder or section-switching prototype is not a requirement.
+The user welcomed evaluating SunVox and requested a plugin interface from the planning stage.
+That is direction approval, not adoption of a backend or acceptance of unheard music.
+
+Check the [open loops board](README.md#open-loops) before implementation. This track defers
+existing fixed-soundtrack listening/package checks, title music/volume UI, plugin P5/marina
+follow-ups and unrelated gameplay, scenery and release work. Existing A little boat, Acid Wake
+and Off remain available until an explicit integration step changes their selection contract.
+
+The local `music-conductor-prototype` branch at `c92fc91` contains the earlier standalone XM
+audition. It predecodes two eight-bar themes and two two-bar bridges at 100 BPM, schedules
+joins by output frames, and uses private raylib decoder symbols. It does not demonstrate
+live note/timbre transformation; joins cut tails and may click. Its plan records macOS Debug
+build/test evidence dated 2026-11-14, with network reruns outside the sandbox; manual listening,
+user acceptance and browser playback remained unverified. These are historical prototype
+claims, not verification of this plan or code on main. The old commands require that branch.
+
+## Engine evaluation
+
+First evaluate [SunVox Library](https://warmplace.ru/soft/sunvox/sunvox_lib.php): its editor,
+modular instruments/effects, public pattern editing, event scheduling and PCM rendering could
+provide an authoring-to-runtime path without a private XM fork. Review the actual pinned
+[SDK distribution](https://raw.githubusercontent.com/warmplace/sunvox_dll/master/sunvox_lib/docs/readme.txt),
+licence/redistribution notices, native binaries/source build options, supported architectures
+and [JS/WASM path](https://warmplace.ru/soft/sunvox/jsplay/) before adopting it. Browser demos
+are evidence of feasibility, not proof of integration with our Emscripten/raylib build.
+
+Runner-up: a game-owned arranger and instruments/effects compiled to C with
+[Faust](https://faustdoc.grame.fr/manual/compiler/). Evaluate if SunVox cannot deliver the
+sound, package boundary or platform fit. TinySoundFont is a smaller sampled-instrument option;
+libopenmpt is an option when tracker playback is desired. Do not implement several backends
+before an audition establishes a need. Keep a narrow host adapter so musical rules and the
+plugin contract do not expose SunVox module numbers or other backend internals.
+
+## Proposed plugin interface (not implemented)
+
+Use the existing [Lua package and capability model](PLUGIN_API.md#package), not native shared
+libraries or a second executable plugin system. Music content and musical rules belong in
+packages; the host owns DSP, audio devices, scheduling, mixing and resource limits. Plugins
+must be able to author a new cue, not merely select a hard-coded built-in soundtrack.
+
+AM0 must settle the exact versioned schema, capability names and examples before AM1. The
+following are requirements and proposed shapes, not accepted API fields:
+
+- A proposed `music.define` grant supplies a versioned cue definition: stable cue/part/motif
+  IDs, tempo/meter, phrase boundaries, allowed mood parameters, musical rules and references
+  to package-local score/instrument assets. Define whether rules generate the score at load
+  or generate bounded upcoming phrases; support the first case before requiring callbacks.
+- A separate proposed `music.control` grant requests a cue/mood and bounded intensity or
+  named arrangement parameters through the normal host transaction path. An optional bounded
+  phrase-generation callback may return symbolic events (notes, durations, velocities,
+  instruments/controllers), never rendered PCM or arbitrary DSP code. Set explicit work,
+  event, voice, graph and asset limits; no Lua execution, file loading or allocation-heavy
+  work in the audio callback. Validation precedes atomic installation of a prepared phrase.
+- Export semantic musical controls such as part gain, articulation and brightness. The cue
+  maps them to its instruments. Define ranges, smoothing, note release and controller reset;
+  unsupported controls produce useful diagnostics rather than silently changing meaning.
+- Host inputs are a documented presentation context, for example local speed, named area,
+  activity and intensity. Define units, ranges, update cadence, seed and available events.
+  Generate repeated auditions from a fixed seed; separate simulation context time from the
+  output-sample musical clock. A stalled script must never stall audio rendering.
+- The host explicitly selects one active music owner. Define precedence for a room package,
+  local soundtrack choice and fallback; never let callback arrival order decide. Off and
+  listener volume always win. Music remains local presentation: no audio engine in core,
+  net or the headless server, and no per-note networking. Room-owned cues use validated
+  content/control data; decide shared seeds/state and late-join behaviour explicitly.
+- Extend package/canonical-data handling deliberately: safe relative asset IDs, byte budgets,
+  content identity, version compatibility, packaging and loading in native and browser.
+  Current package modules are Lua source, not a general binary-asset transport. Do not assume
+  existing room payloads or browser source bundles can already carry music assets. No automatic
+  remote downloads; define how room cue references resolve and how missing assets fall back.
+- Stage assets and validate engine graphs outside the audio path. Audit backend loaders and
+  permitted modules before accepting imported files. Failed staging retains the active cue.
+  Reload/Undo retires voices/resources predictably and changes at a musical boundary, keeping
+  valid release/effect tails without unbounded accumulation. Specify incompatible revisions,
+  missing cues, owner removal, session exit and repeated reload cleanup.
+
+Local source packages should have validation, actionable diagnostics and a preview command
+that can render a seeded audition to audio without opening a window. Native/browser plugin
+paths must share the same semantic validation. Runtime scripting is optional until measured;
+backend suitability includes how well its assets can be inspected and bounded at import.
+
+## Focused implementation steps
+
+One branch/PR for this track, with small focused commits per step. Keep work local until
+explicit PR approval. Each step updates this plan with status, evidence, limits and next task.
+
+| Step | Deliverable and completion gate | Status |
+| --- | --- | --- |
+| AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Next |
+| AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Planned |
+| AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Planned |
+| AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
+| AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
+| AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, then close the plan. | Planned |
+
+AM1 listening asks: is the motif recognisable in both moods, is their emotional difference
+clear without simply adding drums or volume, and can one motif edit be heard in both versions?
+AM2 requests changes halfway through held notes and reverses them before/after a phrase join.
+Validate event timing using a virtual clock and rendered frames, never wall-clock sleeps.
+
+## Verification and limits — 2026-11-21
+
+Planning only. No backend downloaded, integrated, compiled or auditioned for this update.
+Research establishes candidate public interfaces, not timing, audio quality or platform fit.
+No new audiovisual review is needed for documentation changes; future implementation requires
+build/full CTest, native/browser audio checks and separate human musical acceptance.
+
+Documentation verification on macOS, Debug, 2026-11-21: configure/build passed in the isolated
+worktree using the already-fetched raylib/ENet sources. Full CTest ran 597 enabled tests:
+580 passed in the sandbox, and all 17 socket/process failures passed on an unsandboxed
+`ctest --preset full --rerun-failed` run (2.73 seconds). The full run took 104.51 seconds. Local file links and
+`git diff --check` passed. These checks cover the existing application, not an adaptive backend or the proposed plugin API.
+
+Plan maintenance, 2026-11-21: removed the separate music roadmap at the user's request.
+The documentation index owns the cross-plan overview; this plan retains supersession,
+implementation gates and evidence. Local links and whitespace were checked again. No runtime
+code changed after the build/full CTest verification above; no additional playback review
+or backend qualification is claimed.

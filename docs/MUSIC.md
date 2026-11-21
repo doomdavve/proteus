@@ -13,6 +13,14 @@ helper only while the audio stream is stopped.
 For graphics-only runs, pass `--no-audio` to disable both music and sound effects without
 changing saved preferences. `--soundtrack off` disables music alone.
 
+## Planned adaptive music
+
+The [documentation index](README.md#music-plan-ownership) maps plan ownership. The
+[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and evaluates SunVox and plugin-authored musical
+rules for different moods of shared material. It owns backend selection, proposed plugin
+capabilities, asset loading and qualification. This is planning only; the runtime playback
+and soundtrack selection described below remain the implemented behaviour.
+
 ## Boating background loop
 
 `wake_velocity` defaults to [A little boat](../assets/music/a-little-boat.xm): an
