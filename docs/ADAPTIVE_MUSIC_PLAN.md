@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM0 local native/browser feasibility passed; platform admission remains open.
+Status: AM0 local audio/resource/relocation passed; Windows production admission remains open.
 Completed: SDK/licence audit, public audio-control/mixer spikes and draft plugin contract.
-Open: MSVC execution/packaging and conservative graph resource admission; musical review later.
+Open: MSVC/Windows mixer and release packaging; AM1 musical implementation and review.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: AM0 Windows smoke/mixer and resource admission; then AM1 plugin-driven composition.
+Next: AM1 local plugin-driven composition; Windows qualification remains required before game cutover.
 
 ## Ownership and supersession
 
@@ -113,7 +113,7 @@ explicit PR approval. Each step updates this plan with status, evidence, limits 
 
 | Step | Deliverable and completion gate | Status |
 | --- | --- | --- |
-| AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local native/browser spikes and draft contract passed; Windows/resource admission open ([report](MUSIC_AM0.md)) |
+| AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local audio, lifecycle/resource and relocation checks passed; Windows production gate open ([report](MUSIC_AM0.md)) |
 | AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Planned |
 | AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Planned |
 | AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
@@ -156,10 +156,28 @@ Native offline and Core Audio/raylib mixing passed with live cutoff, note-off an
 tails. Chromium/Emscripten mixing passed through the existing raylib audio implementation with
 an independently measured sound effect and one running output context. No production game
 integration, MSVC run or human musical acceptance is claimed. AM0 remains open for the stated
-admission checks; the next composition step is AM1 after that gate, not another XM experiment.
+admission checks. The follow-up below adjusts sequencing for local musical work.
 
 The final AM0 Debug build and full 597-check suite passed across the sandboxed run and an
 unsandboxed rerun of 17 socket/process cases; exact timings and probe/platform limits are in
 the report. Source formatting, Python syntax, local links/anchors and example asset identity
 also passed. Candidate 96-note native resource stress fits the proposed target in one measured
 configuration; broader resource admission and MSVC remain open.
+
+### Resource/packaging follow-up and sequencing — 2026-11-21
+
+Native 100-cycle and browser 64-cycle stage/retire tests passed all 32 permitted waveform,
+envelope and cutoff corners, with silent clean/reopened slots and measured memory plateaus
+below the candidate budget. The locally ad-hoc signed ARM64 probe also passed offline/device
+playback after relocation to a path with spaces. The [AM0 report](MUSIC_AM0.md#lifecycle-and-relocation-follow-up--2026-11-21)
+owns exact evidence, reproduction and limits. Windows qualification tooling is prepared but
+not executed; there is no Windows runner here and no push or CI dispatch was authorised.
+
+Next is AM1's reversible local plugin/composition audition. Windows ABI/mixer and production
+packaging remain mandatory before AM3 game cutover; this sequencing change does not mark
+AM0 fully done or imply production backend adoption. Human musical acceptance is still open.
+
+Follow-up Debug build and full 597-check suite passed across sandbox/network reruns; native
+lifecycle, browser capacity and both mixer rates passed. Exact timings and remaining platform
+limits are in the report. This step changes engineering tools/documentation only, with no
+production music or plugin API change and no human musical acceptance claimed.

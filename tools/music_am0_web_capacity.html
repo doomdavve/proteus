@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AM0 SunVox offline capacity and cleanup probe</title>
+<button id="start">Run offline lifecycle probe</button>
+<pre id="status">Ready; no audio device is opened</pre>
+<p>Powered by SunVox (modular synth &amp; tracker)<br>
+Copyright (c) 2008 - 2026, Alexander Zolotov &lt;nightradio@gmail.com&gt;, WarmPlace.ru<br>
+<a href="sunvox-license/LICENSE.txt">SunVox and dependency notices</a></p>
+<script src="sunvox.js"></script>
+<script src="sunvox_lib_loader.js"></script>
+<script>
+window.musicAM0Result = null;
+window.musicAM0Error = null;
+const check = (value, operation) => {
+    if (value < 0) throw Error(operation + ": " + value);
+    return value;
+};
+document.getElementById("start").onclick = async function() {
+    this.disabled = true;
+    this.onclick = null;
+    const engine = await svlib;
+    const rate = 48000, block = 512, cycles = 64;
+    let frame = 0, buffer = 0, opened = 0, initialised = false;
+    let renderMilliseconds = 0;
+    const strings = [];
+    const heaps = [], generators = [];
+    const started = performance.now();
+    try {
+        check(engine._sv_init(0, rate, 2, 2 | 8 | 16 | 1), "init");
+        initialised = true;
+        const ticks = engine._sv_get_ticks_per_second();
+        if (!ticks) throw Error("invalid tick frequency");
+        const initialHeapBytes = engine.HEAPU8.buffer.byteLength;
+        buffer = engine._malloc(block * 8);
+        if (!buffer) throw Error("PCM allocation failed");
+        const text = value => {
+            const bytes = new TextEncoder().encode(value + "\0");
+            const pointer = engine._malloc(bytes.length);
+            if (!pointer) throw Error("string allocation failed");
+            engine.HEAPU8.set(bytes, pointer);
+            strings.push(pointer);
+            return pointer;
+        };
+        const generatorType = text("Generator"), filterType = text("Filter"), name = text("AM0");
+        const render = count => {
+            let peak = 0;
+            const begin = performance.now();
+            while (count) {
+                const size = Math.min(count, block);
+                check(engine._sv_audio_callback(buffer, size, 0,
+                    Math.floor(frame * ticks / rate) >>> 0), "render");
+                const samples = engine.HEAPF32.subarray(buffer >> 2, (buffer >> 2) + size * 2);
+                for (const sample of samples) {
+                    if (!Number.isFinite(sample)) throw Error("nonfinite PCM");
+                    peak = Math.max(peak, Math.abs(sample));
+                }
+                frame += size;
+                count -= size;
+            }
+            renderMilliseconds += performance.now() - begin;
+            if (peak >= 1) throw Error("clipped capacity output");
+            return peak;
+        };
+        const close = () => {
+            while (opened) check(engine._sv_close_slot(--opened), "close slot");
+        };
+        const silence = () => {
+            if (render(block * 4) >= 0.00001) throw Error("retired audio survived cleanup");
+        };
+        const waves = [5, 0, 1, 2];
+        for (let cycle = 0; cycle < cycles; cycle++) {
+            for (let slot = 0; slot < 3; slot++) {
+                check(engine._sv_open_slot(slot), "open slot"); opened++;
+                check(engine._sv_lock_slot(slot), "lock");
+                try {
+                    check(engine._sv_set_event_t(slot, 1, 0), "event time");
+                    generators[slot] = [];
+                    for (let part = 0; part < 8; part++) {
+                        const corner = ((cycle % 4) * 8 + part) % 32;
+                        const gen = check(engine._sv_new_module(slot, generatorType, name, 0, 0, 0), "generator");
+                        const filter = check(engine._sv_new_module(slot, filterType, name, 0, 0, 0), "filter");
+                        generators[slot].push(gen);
+                        check(engine._sv_connect_module(slot, gen, filter), "connect");
+                        check(engine._sv_connect_module(slot, filter, 0), "output");
+                        for (const [controller, value] of [[0,8], [1,waves[corner % 4]],
+                            [3,Math.floor(corner / 4) % 2 ? 128 : 1],
+                            [4,Math.floor(corner / 8) % 2 ? 512 : 3], [5,4]])
+                            check(engine._sv_set_module_ctl_value(slot, gen, controller, value, 0), "controller");
+                        check(engine._sv_set_module_ctl_value(slot, filter, 1, corner >= 16 ? 8000 : 400, 0), "cutoff");
+                        for (let voice = 0; voice < 4; voice++)
+                            check(engine._sv_send_event(slot, part * 4 + voice, 37 + part + voice * 3,
+                                100, gen + 1, 0, 0), "note on");
+                    }
+                } finally { check(engine._sv_unlock_slot(slot), "unlock"); }
+            }
+            if (render(rate) < 0.0001) throw Error("silent active bank");
+            for (let slot = 0; slot < 3; slot++) {
+                check(engine._sv_set_event_t(slot, 1, Math.floor(frame * ticks / rate)), "release time");
+                for (let part = 0; part < 8; part++)
+                    for (let voice = 0; voice < 4; voice++)
+                        check(engine._sv_send_event(slot, part * 4 + voice, 128, 0,
+                            generators[slot][part] + 1, 0, 0), "note off");
+            }
+            if (render(rate * 9 / 4) < 0.00001) throw Error("missing release tails");
+            if (render(rate / 4) >= 0.00001) throw Error("release did not retire");
+            close(); silence();
+            for (let slot = 0; slot < 3; slot++) {
+                check(engine._sv_open_slot(slot), "reopen empty"); opened++;
+            }
+            silence(); close(); silence();
+            heaps.push(engine.HEAPU8.buffer.byteLength);
+        }
+        const latter = heaps.slice(cycles / 2);
+        window.musicAM0Result = {cycles, corners:32, frames:frame, initialHeapBytes,
+            maxHeapBytes:Math.max(...heaps), latterMinHeapBytes:Math.min(...latter),
+            latterMaxHeapBytes:Math.max(...latter), renderMilliseconds,
+            elapsedMilliseconds:performance.now() - started,
+            budgetBytes:64 * 1024 * 1024, finite:true, cleanupSilent:true};
+        document.getElementById("status").textContent = JSON.stringify(window.musicAM0Result, null, 2);
+    } catch (error) { window.musicAM0Error = String(error); }
+    finally {
+        while (opened) engine._sv_close_slot(--opened);
+        for (const pointer of strings) engine._free(pointer);
+        if (buffer) engine._free(buffer);
+        if (initialised && engine._sv_deinit() < 0) window.musicAM0Error = "SunVox deinit failed";
+    }
+};
+window.addEventListener("unhandledrejection", event => { window.musicAM0Error = String(event.reason); });
+</script>

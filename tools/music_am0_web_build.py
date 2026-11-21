@@ -29,6 +29,7 @@ for name, expected in pinned.items():
     shutil.copy2(source, args.output / name)
 shutil.copytree(args.sdk / 'docs/license', args.output / 'sunvox-license', dirs_exist_ok=True)
 shutil.copy2(root / 'tools/music_am0_web.html', args.output / 'index.html')
+shutil.copy2(root / 'tools/music_am0_web_capacity.html', args.output / 'capacity.html')
 subprocess.run([args.emcc, str(root / 'tools/music_am0_web.c'),
                 str(args.raylib / 'libraylib.a'), '-I' + str(args.raylib / 'include'),
                 '-Os', '-sASYNCIFY', '-sALLOW_MEMORY_GROWTH=1', '-sENVIRONMENT=web',

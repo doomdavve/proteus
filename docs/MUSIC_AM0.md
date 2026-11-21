@@ -1,10 +1,10 @@
 # AM0: SunVox feasibility and plugin contract
 
-Status: local native/browser audio feasibility passed; AM0 platform admission remains open.
-Completed: SDK pin/licence audit, controlled native audio spike, browser mixer spike and draft contract.
-Open: actual MSVC build/run, packaged native dependency handling and permitted-graph memory bound.
+Status: local audio/resource/relocation checks passed; Windows production admission remains open.
+Completed: SDK/licence audit, native/browser mixing and lifecycle stress, signed local relocation and draft contract.
+Open: actual MSVC/Windows mixer run, production packaging and physical/cross-browser qualification.
 Done when: platform admission and resource gates pass, with the v1 contract ready for AM1.
-Next: execute the Windows smoke/mixer qualification and measure the maximum allowed graph set.
+Next: AM1 local plugin-driven audition; retain Windows checks as a production-admission gate.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md); [draft contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
 
 ## Decision and scope
@@ -225,3 +225,68 @@ Full CTest ran all 597 enabled checks in 47.97 seconds: 580 passed inside the sa
 17 local socket/process failures all passed on an unsandboxed rerun in 2.69 seconds. C format,
 Python syntax, local documentation links/anchors and the example bank byte count/hash passed.
 These checks do not turn the proposed Lua schema into implemented API or qualify Windows.
+
+## Lifecycle and relocation follow-up — 2026-11-21
+
+The next local qualification pass exercises repeated staging, note-off retirement, slot close,
+empty reopen and silence checks, rather than only holding one initial bank. The native budget
+probe now accepts `3 --cycles 100` after the absolute library path. Across four cycles each
+slot covers all 32 combinations: four permitted waveforms, attack 4/500 ms (quantised to
+3.90625/500 ms), release 10/2000 ms (11.71875/2000 ms), and cutoff 400/8000 Hz. The maximum
+is still three slots, eight parts/slot and four voices/part. All clocks advance by output
+frames; the resource stress opens no device and never sleeps.
+
+Native: 100 cycles, 17,414,400 virtual frames; held/release output stayed finite and below
+clipping; late output, closed slots and reopened empty slots were silent. Current process RSS
+sampled with mach task_info rose from 27,049,984 bytes after initial cleanup to 51,658,752 bytes
+(49.266 MiB), then remained exactly at that value throughout the latter 50 cycles. This fits
+the 64 MiB candidate target in this run. It establishes an observed plateau, not a formal leak
+proof or an allocator-enforced ceiling; RSS includes more than engine-owned allocations.
+
+The separate [browser capacity probe](../tools/music_am0_web_capacity.html) runs through the
+same 32 parameter corners for 64 cycles (11,145,216 virtual frames) with held-note, release,
+close/reopen and silence checks. Run it with `--capacity` on the existing web checker after
+rebuilding the web probe. Chromium 156.0.8078.4 passed. SunVox Wasm linear memory remained
+17,039,360 bytes (16.25 MiB) throughout; the final checked virtual rendering took 7,238.2 ms, total 7,265.1 ms.
+This is an offline synchronous capacity check, not real-time game-load/dropout qualification.
+Wasm memory size is allocator highwater/reserved linear memory, not live-allocation usage;
+no growth across this experiment does not prove general leak freedom. The existing 48/44.1 kHz
+mixer checks remain separate from this device-free capacity mode.
+
+Local macOS packaging: [the helper](../tools/music_am0_package.py) verifies the SDK binary hash,
+copies the probe/library and all licence notices, and ad-hoc signs/verifies both binaries.
+The generated package was copied to a path with spaces and launched from an unrelated working
+directory; offline and Core Audio/raylib device captures both passed with the prior metrics.
+This qualifies isolated ARM64 probe relocation only, not the game's universal/signing/notarised
+release pipeline. The helper refuses to overwrite previous evidence.
+
+```sh
+python3 tools/music_am0_package.py --sdk build/sunvox-sdk/sunvox_lib/sunvox_lib
+./build/music_am0_budget \
+  "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" 3 --cycles 100
+python3 tools/music_am0_web_check.py --executable /path/to/chromium --capacity
+```
+
+The [Windows helper](../tools/music_am0_windows.ps1) prepares an x64 MSVC C17 ABI probe,
+verified SDK extraction, notices and an offline relocation run with spaces, writing logs and
+result.json. It explicitly does not qualify raylib Windows mixing or production packaging.
+No local MSVC/PowerShell/Wine runner was available and no remote workflow was dispatched.
+From the repository in an x64 Visual Studio developer PowerShell:
+
+```powershell
+powershell -NoProfile -File tools/music_am0_windows.ps1 `
+  -SdkArchive C:\downloads\sunvox_lib-2.1.4d.zip -OutputDirectory build\am0-windows
+```
+
+Sequencing adjustment: local AM1 composition/descriptor work can proceed on these bounded
+recipes while Windows remains unverified; it neither changes production playback nor adopts
+the backend for release. Keep actual MSVC ABI/mixer execution and release packaging as
+explicit production-admission gates before AM3/game cutover. This avoids requiring a remote
+push/CI run before the musical idea has been auditioned. AM0 is not marked fully complete.
+
+Follow-up verification: Debug full build passed. Full CTest ran all 597 enabled checks in
+48.08 seconds: 580 passed in the sandbox, and the 17 socket/process cases all passed in an
+unsandboxed rerun (2.66 seconds). Chromium mixing rechecks passed at both 48 and 44.1 kHz;
+the final capacity check additionally enforces the proposed memory target and successful
+teardown. C formatting, Python syntax and local documentation links/anchors passed. PowerShell
+source was reviewed only: no Windows runtime result is implied.

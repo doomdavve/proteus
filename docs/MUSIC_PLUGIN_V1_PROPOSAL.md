@@ -109,6 +109,12 @@ Measure worst-case allowed graphs and verify cleanup on exit. If no conservative
 reduce module/voice/slot counts or fail backend admission. Arbitrary .sunvox,
 .sunsynth, MetaModule, Vorbis player, sample files and native DSP modules are excluded from v1.
 
+The [AM0 lifecycle follow-up](MUSIC_AM0.md#lifecycle-and-relocation-follow-up--2026-11-21)
+measured the proposed maximum graph count over 100 native and 64 browser cycles across the
+permitted waveform/envelope/cutoff corners. Native process RSS plateaued at 49.266 MiB;
+Wasm linear memory stayed at 16.25 MiB. These observations support local AM1 admission for
+these recipes; they do not enforce a hard allocator cap or qualify Windows/production load.
+
 ## Scheduling, control and ownership
 
 Host scheduling uses integer output frames, 48 kHz stereo float. Convert musical tick
