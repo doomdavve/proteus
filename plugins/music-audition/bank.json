@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "format": "proteus.synth-bank",
+  "voices": [
+    { "id": "reed", "wave": "triangle", "attack_ms": 12, "release_ms": 110, "polyphony": 2 },
+    { "id": "warm-chord", "wave": "triangle", "attack_ms": 60, "release_ms": 300, "polyphony": 4 },
+    { "id": "round-bass", "wave": "sine", "attack_ms": 8, "release_ms": 130, "polyphony": 2 },
+    { "id": "glint", "wave": "sine", "attack_ms": 20, "release_ms": 180, "polyphony": 2 }
+  ]
+}

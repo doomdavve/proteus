@@ -1,8 +1,9 @@
 # Music plugin v1 proposal (AM0)
 
-Status: designed for AM1/AM2; not implemented or an extension of today's API yet.
+Status: AM1 standalone free-package subset implemented; game/control/browser integration proposed.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md). Evidence: [AM0](MUSIC_AM0.md).
-The [current API](PLUGIN_API.md) remains authoritative for shipped behaviour.
+The [current API](PLUGIN_API.md#standalone-music-audition-am1) describes the implemented
+standalone scope; gameplay grants, control requests and browser carriers below remain planned.
 
 ## Versioning and package
 
@@ -17,12 +18,15 @@ Add an optional manifest `assets` array, required and nonempty for music.define,
 absent. Each entry has exactly `id`, `path`, `format`, `bytes`, `sha256`. ID grammar matches
 package IDs, at most 31 characters. Path matches `[a-z][a-z0-9_-]{0,30}\.json`; reject Windows device stems
 `con`, `prn`, `aux`, `nul`, `com1`–`com9` and `lpt1`–`lpt9`. V1 accepts only
-`format = "proteus.synth-bank.v1"`, UTF-8 JSON with duplicate/unknown members rejected.
+`format = "proteus.synth-bank.v1"`, UTF-8 JSON with duplicate/unknown members rejected. Schema member names must be literal
+ASCII: escaped JSON names are rejected to avoid ambiguous duplicate lookup.
 `bytes` is exact file size; `sha256` is 64 lowercase hex characters over those exact bytes.
 IDs and paths are unique. One bank asset per package in v1. No URLs or automatic fetching.
 
-Native acquisition checks every component against symlinks/reparse points and requires a
-regular file before reading bounded immutable bytes, as existing plugin I/O does. Validate
+Native acquisition anchors at a caller-selected, trusted package-directory path and rejects
+symlink/reparse-point/nonregular member files before reading bounded immutable bytes. The
+standalone POSIX reader also rejects a symlink in the final directory component; ancestors of
+the selected directory are caller-trusted, not walked as an OS sandbox. Validate
 size and hash before parsing; resolve only declared IDs. Assets live beside main.lua, outside
 the 64 KiB source image. Source/Lua-module limits and instruction/heap budgets stay unchanged.
 Retained revisions hold immutable asset references, not duplicated banks or running engines.
@@ -31,7 +35,7 @@ Asset identity is SHA-256; version/revision identity additionally includes canon
 Canonical music identity is SHA-256 over `"proteus-music-v1\0"`, a little-endian uint32
 canonical-score byte length, those score bytes, then the 32 raw bank SHA-256 bytes. Canonical
 score is compact ASCII JSON with object keys sorted bytewise, no insignificant whitespace,
-part/mood arrays in definition order and notes in the canonical order below. Convert gain and
+part/mood arrays in definition order, controls in part order and notes in the canonical order below. Convert gain and
 brightness to integer fields `gain_q16` and `brightness_q16` by `floor(value * 65535 + 0.5)`;
 all other numbers are validated integers. JSON strings use standard double quotes/escapes.
 Hash the full music descriptor with these transformed controls, including its version and
@@ -39,13 +43,15 @@ bank ID, but no Lua source or local path. The bank hash still covers its origina
 This gives native and browser a specified common identity; AM1 must implement golden vectors.
 
 The [example directory](examples/music-v1/README.md) contains the proposed manifest, Lua
-composition and bank. It intentionally is not in the runtime catalog. Current hosts reject it.
+composition and bank. It is accepted by the standalone audition and excluded from the runtime catalog. The game
+rejects its experimental grants. [River Glass](../plugins/music-audition/README.md) is the
+musical audition package; both use the same native decoder.
 
 ## Music descriptor
 
 The returned table may add exactly `music` alongside the existing gameplay descriptor.
 `music` has these required fields; unknown fields, duplicate IDs, sparse arrays, NaN/infinity,
-fractional integers and unreferenced/unknown voice/part/mood IDs fail validation.
+fractional integers and references to unknown voice/part/mood IDs fail validation.
 
 | Field | V1 contract |
 | --- | --- |
@@ -68,7 +74,8 @@ velocity is integer 1..127. The initial lower pitch limit reflects the pinned en
 minimum. The adapter maps MIDI note N to SunVox NN=N-11, and never exposes that mapping to Lua.
 
 Limit all moods together to 4096 notes. The canonical decoder sorts by tick, part index,
-then note and original array index, rejecting a second onset of the same pitch on a part before
+then note; equal onset/part/pitch keys are rejected, so valid notes need no tie-breaker. Reject
+a second onset of the same pitch on a part before
 its previous gate ends. Check cyclic polyphony and every allowed mood transition, including repeated changes
 when a release outlasts one phrase, against each voice's polyphony. Use rounded output-frame
 note times and actual quantised envelope release, not ideal milliseconds. Conservatively sum

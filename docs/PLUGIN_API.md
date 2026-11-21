@@ -2160,3 +2160,38 @@ Persistence here means host-owned state between callbacks, including evaluator r
 Page reload ends the session and restores source only. Objective state, native world progress
 and Undo history are not saved to localStorage or exported as a durable session checkpoint.
 Browser races, room objectives and interactive seek/rewind remain outside this subset.
+
+## Standalone music audition (AM1)
+
+The native `music_audition` tool has a separate experimental free-package decoder,
+`boat_music_package_read` / `boat_music_package_decode` in `plugins/boat_music_package.h`.
+It reuses the restricted Lua evaluator and limits, and exposes a version-1 symbolic music
+score plus a separately acquired bounded synth-bank asset. The game/room/browser authoring
+paths use the gameplay manifest and capabilities documented above; they reject this extension.
+
+The audition accepts exactly kind `free`, API/state version 1, entry `main.lua`, location
+`outer` or `basin`, capabilities `["free.define", "music.define"]`, and one `assets` entry.
+That entry names a safe JSON basename, its exact byte count, lowercase SHA-256 and format
+`proteus.synth-bank.v1`. Package modules and other grants/kinds are unsupported in this tool.
+Manifest/bank JSON field names are literal ASCII schema names; escaped names, repeated names
+and unknown names fail. The entry returns exactly `free = { version = 1 }` and `music`.
+
+`music.version` is 1, with stable cue/bank/part/mood IDs, fixed milli-BPM tempo, 4/4 meter,
+96 ticks/quarter, whole-bar phrases, mood controls and note arrays. Gain/brightness become Q16
+controls. Notes use MIDI pitch and integer gates; the decoder checks overlaps and worst-case
+polyphony across the full release horizon of all mood sequences. Part/mood definition order is
+preserved, controls are canonicalised to part order and notes sort by tick/part/pitch; equal
+onset/part/pitch entries are rejected. Canonical JSON plus the bank hash produce SHA-256 content
+identity. All file acquisition and Lua evaluation finish before rendering starts.
+
+The bank contains at most eight independent triangle/sine/saw/square voices, each with bounded
+attack/release and polyphony. The adapter constructs Generator -> Filter -> Output paths and
+maps semantic brightness to cutoff. Numeric engine module/controller IDs are private to the
+adapter. The implemented decoder bounds/field tables are documented in the
+[v1 schema](MUSIC_PLUGIN_V1_PROPOSAL.md#music-descriptor); its control requests, browser asset
+carrier, room references and live reload sections are future contracts.
+
+See [the music guide](MUSIC.md#standalone-music-package-audition-am1) for commands and controls
+and [River Glass](../plugins/music-audition/README.md) for a complete source package. The current
+audition compares rendered moods from their starts; `music.control`, live context changes,
+reload/Undo, game integration and browser playback of this package are not implemented here.

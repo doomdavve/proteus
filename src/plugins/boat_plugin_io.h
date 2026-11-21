@@ -2,7 +2,8 @@
 #define PROTEUS_BOAT_PLUGIN_IO_H
 
 // Acquire a plugin directory's plugin.json and its entry as immutable bytes. The only plugin code
-// that touches the filesystem; boat_plugin.h evaluates what it read.
+// for gameplay packages that touches the filesystem; boat_plugin.h evaluates what it read.
+// The standalone music audition has separate bounded acquisition in boat_music_package.h.
 #include "plugins/boat_plugin.h"
 
 typedef struct {

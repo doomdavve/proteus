@@ -4,7 +4,7 @@ Status: local audio/resource/relocation checks passed; Windows production admiss
 Completed: SDK/licence audit, native/browser mixing and lifecycle stress, signed local relocation and draft contract.
 Open: actual MSVC/Windows mixer run, production packaging and physical/cross-browser qualification.
 Done when: platform admission and resource gates pass, with the v1 contract ready for AM1.
-Next: AM1 local plugin-driven audition; retain Windows checks as a production-admission gate.
+Next: review the implemented AM1 audition; retain Windows checks as a production-admission gate.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md); [draft contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
 
 ## Decision and scope

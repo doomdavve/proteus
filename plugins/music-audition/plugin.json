@@ -1,0 +1,22 @@
+{
+  "id": "proteus.music-audition",
+  "name": "River Glass music audition",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "location": "outer",
+  "capabilities": [
+    "free.define",
+    "music.define"
+  ],
+  "state_version": 1,
+  "assets": [
+    {
+      "id": "instruments",
+      "path": "bank.json",
+      "format": "proteus.synth-bank.v1",
+      "bytes": 451,
+      "sha256": "e0d696ac6a118260775fcabc61f507a1c800e3ea26f033d56347f88b723b05b0"
+    }
+  ]
+}

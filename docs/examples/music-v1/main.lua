@@ -1,4 +1,4 @@
--- Proposed music v1; the current host intentionally rejects music.define/assets.
+-- Music v1 fixture for the standalone audition; game paths reject music.define/assets.
 -- Both arrangements are generated from one motif, rather than recorded variants.
 local motif = { 60, 64, 67, 69 }
 local function arrange(urgent)

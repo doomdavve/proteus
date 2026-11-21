@@ -1,7 +1,7 @@
 # Proposed music v1 package fixture
 
-This is an AM0 contract example, not a loadable package in the current game. The current
-manifest parser must reject `music.define` and `assets`; implementation starts in AM1.
+This minimal contract fixture loads in the AM1 standalone audition. The game
+manifest parser rejects its experimental `music.define` and `assets` extension.
 See [the draft contract](../../MUSIC_PLUGIN_V1_PROPOSAL.md).
 
 `main.lua` generates two arrangements from one motif at load time. `bank.json` declares

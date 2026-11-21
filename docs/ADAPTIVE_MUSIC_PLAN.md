@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM0 local audio/resource/relocation passed; Windows production admission remains open.
-Completed: SDK/licence audit, public audio-control/mixer spikes and draft plugin contract.
-Open: MSVC/Windows mixer and release packaging; AM1 musical implementation and review.
+Status: AM1 standalone audition implemented locally; human listening remains open.
+Completed: AM0 local feasibility/resource checks; validated generated-score package and native audition.
+Open: musical acceptance, AM2 live scheduling/control and Windows production admission.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: AM1 local plugin-driven composition; Windows qualification remains required before game cutover.
+Next: listen to River Glass's two moods; revise composition if needed, then AM2 live scheduling.
 
 ## Ownership and supersession
 
@@ -114,7 +114,7 @@ explicit PR approval. Each step updates this plan with status, evidence, limits 
 | Step | Deliverable and completion gate | Status |
 | --- | --- | --- |
 | AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local audio, lifecycle/resource and relocation checks passed; Windows production gate open ([report](MUSIC_AM0.md)) |
-| AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Planned |
+| AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Implemented locally; automated/native demo checks passed, human listening pending |
 | AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Planned |
 | AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
 | AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
@@ -181,3 +181,49 @@ Follow-up Debug build and full 597-check suite passed across sandbox/network rer
 lifecycle, browser capacity and both mixer rates passed. Exact timings and remaining platform
 limits are in the report. This step changes engineering tools/documentation only, with no
 production music or plugin API change and no human musical acceptance claimed.
+
+## AM1 local implementation — 2026-11-21
+
+The [River Glass package](../plugins/music-audition/README.md) generates harbour and open-water
+arrangements from one four-bar motif in Lua. Four voices and 87 notes across the two moods
+change harmony, gate density, register, brightness and accompaniment without a drum layer.
+The bank is separately hashed JSON; no rendered mood audio is stored in the package.
+
+The separate `proteus_music_package` decoder reuses the existing restricted Lua VM, with
+strict native acquisition, manifest/bank/score checks, SHA-256 identity and conservative
+polyphony across the full release horizon of every permitted mood sequence. Its implemented
+subset is free-kind/plain-entry only, with no package modules or other gameplay grants.
+The game, catalog, worker and room APIs are unchanged. The [plugin API](PLUGIN_API.md#standalone-music-audition-am1)
+and [music guide](MUSIC.md#standalone-music-package-audition-am1) describe actual tool behaviour;
+future game/browser/control contracts remain in the v1 proposal.
+
+`music_audition` renders exact integer-frame note events through the optional pinned SunVox
+adapter, keeps gate release tails across repeated phrases and drains a 2.5-second final tail.
+Both exported moods contain two phrases (921,600 program frames) plus tail (120,000 frames),
+21.7 seconds total. Program RMS matches 0.06; peaks are 0.197117 Harbour and 0.211324 Open water.
+RMS matching is an engineering comparison aid, not a perceptual-loudness or musical judgment.
+Harbour has a nonzero final release; Open water's shorter gates already retire before the
+boundary. A separate terminal-held-note test verifies the full two-second release case.
+
+Outputs in ignored `build/music-am1/`: both WAVs, `score.json`, `report.json`, and the demo's
+`audition.png`. Native and Emscripten/Node validation agree on content identity
+`0e874c81b93855bd8d82ccb8155132ca4d2a9a17cb81f97a66bbd98ff16b562f`;
+Python hashlib independently reproduced that identity from the exported canonical score and
+bank hash. Native tests cover SHA padding-boundary vectors and escaped duplicate JSON keys.
+
+Native manual demo on macOS Apple Silicon: `--play --frames 180` opened the window/audio,
+selected the second mood halfway through, captured the window and closed cleanly; the capture
+was inspected. This is agent-scripted playback, not human musical acceptance or physical
+keyboard review. The tool selects each mood from its start. Live changes preserving a shared
+playing phrase, context integration, reload/Undo and game/browser playback remain AM2/AM3.
+Windows admission and broader device/load qualification remain open. Work stays local; no
+PR has been opened or approved.
+
+Verification on macOS Apple Silicon, Debug, pinned SDK enabled: full build passed warning-clean;
+all 599 enabled CTests passed across the sandboxed run (582 passed, 17 socket/process failures;
+56.66 seconds) and an unsandboxed rerun of those 17 (7.97 seconds). Native decoder validation
+passed 92 checks; Emscripten 6.0.12/Node passed its 76 memory/fixture checks with the same hash.
+Native-only symlink/FIFO acquisition checks are intentionally excluded in Node. Renderer tests
+passed local byte-identical repeat PCM, rational frame timing, terminal release/silence and
+failure-output preservation. Formatting, local links/anchors and both fixture asset hashes
+passed. No Windows execution, browser audio for this package, human listening or PR is claimed.

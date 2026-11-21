@@ -1,0 +1,62 @@
+#ifndef PROTEUS_BOAT_MUSIC_PACKAGE_H
+#define PROTEUS_BOAT_MUSIC_PACKAGE_H
+
+// AM1 standalone audition data. Not a grant in the production plugin host yet.
+#include "plugins/boat_plugin.h"
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    BOAT_MUSIC_PARTS_MAX = 8,
+    BOAT_MUSIC_MOODS_MAX = 8,
+    BOAT_MUSIC_NOTES_MAX = 4096,
+    BOAT_MUSIC_BANK_MAX = 8192
+};
+typedef enum {
+    BOAT_MUSIC_SINE,
+    BOAT_MUSIC_TRIANGLE,
+    BOAT_MUSIC_SAW,
+    BOAT_MUSIC_SQUARE
+} BoatMusicWave;
+typedef struct {
+    char id[32];
+    BoatMusicWave wave;
+    unsigned attack_ms, release_ms, polyphony;
+} BoatMusicVoice;
+typedef struct {
+    char id[32];
+    unsigned voice;
+} BoatMusicPart;
+typedef struct {
+    uint16_t gain, brightness;
+} BoatMusicControl; // Q16, 0..65535.
+typedef struct {
+    unsigned tick, duration, part, note, velocity;
+} BoatMusicNote;
+typedef struct {
+    char id[32];
+    BoatMusicControl controls[BOAT_MUSIC_PARTS_MAX];
+    unsigned first_note, note_count;
+} BoatMusicMood;
+typedef struct {
+    char id[64], name[64], cue[32], bank_id[32], digest[65], bank_digest[65];
+    unsigned tempo_milli_bpm, beats_per_bar, ticks_per_quarter, phrase_ticks, default_mood;
+    unsigned voice_count, part_count, mood_count, note_count;
+    BoatMusicVoice voices[BOAT_MUSIC_PARTS_MAX];
+    BoatMusicPart parts[BOAT_MUSIC_PARTS_MAX];
+    BoatMusicMood moods[BOAT_MUSIC_MOODS_MAX];
+    BoatMusicNote notes[BOAT_MUSIC_NOTES_MAX];
+} BoatMusicPackage;
+
+// Read-only native acquisition + bounded decode; transactional: OUT changes on success only.
+BoatPluginStatus boat_music_package_read(
+    const char *directory, BoatMusicPackage *out, BoatPluginDiagnostic *diagnostic);
+// Caller-owned immutable bytes. No backend/audio/files involved in this entry point.
+BoatPluginStatus boat_music_package_decode(const BoatPluginBundle *bundle, const char *bank,
+    size_t bank_size, BoatMusicPackage *out, BoatPluginDiagnostic *diagnostic);
+// Compact canonical score JSON (not the binary digest envelope). Returns required bytes,
+// excluding terminator. Accepts successfully decoded packages; basic structural guards return
+// zero for unusable input but are not a substitute for decode validation. NULL,0 sizes allocation.
+size_t boat_music_package_canonical(const BoatMusicPackage *package, char *out, size_t capacity);
+
+#endif
