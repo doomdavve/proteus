@@ -1,9 +1,47 @@
 # Skerry Reach procedural archipelago
 
-**State** — A0–A10 accepted in PR #232; shore refinements accepted by the user for PR.
-**Open** — PR/CI review and integration; broader platform/night qualification remains deferred.
-**Done when** — Shore fixes pass PR/CI review and merge; local checks and user review complete.
-**Next** — Publish the shore-fix branch for PR/CI review.
+**State** — A0–A10 and shore refinements merged (#232, #233); living-harbour milestone authorized.
+**Open** — L1 village/waterfront and first purposeful resident routines; L2–L6 follow below.
+**Done when** — A connected harbour community reads at the helm; native checks and human review complete.
+**Next** — Implement and review L1 locally; no publication or PR authorized for this milestone.
+
+## Living harbour and neighbouring islands — 2026-11-27
+
+The user authorized this milestone after reviewing five additional photographs. They are
+composition references, not textures or evidence of implemented behavior. Original source
+URLs and reuse rights are unknown; the bare-skerries reference carries a PIX GALLERY mark.
+
+- [Boathouse waterfront](procedural/references/boathouse-waterfront.png): narrow colourful
+  sheds, continuous decking, berths and working fittings.
+- [Bare skerries](procedural/references/bare-skerries.png): rounded low granite, winding
+  water and sparse boats; retain quiet reaches between inhabited places.
+- [Harbour island](procedural/references/harbour-island.png): a protected basin organizes
+  a dense settlement, with a recognizable entrance, roofscape and masts.
+- [Åstol overhead](procedural/references/astol-overhead.png): white homes above red sheds,
+  paths fitted to rock, sparse gardens and a harbour at the village's centre.
+- [Inlet village](procedural/references/inlet-village.png): irregular clusters follow the
+  water, connected by paths, with varied roofs and reflections.
+
+| Step | Work and review | Status |
+| --- | --- | --- |
+| L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | In progress |
+| L2 | Enrich working berths with readable fittings and varied moored craft where clearance permits; develop the connected waterfront from L1's review. | Planned |
+| L3 | Expand resident activities with pairs, sitting and boat inspection; connect routines to actual destinations and time of day. | Planned |
+| L4 | Connect boat arrivals/departures to shore activity; qualify approaches and player conflicts before adding docking motion. | Planned |
+| L5 | Give Net Sheds a working rhythm, the lagoon quiet cottages and the outer light solitude; improve low-skerry silhouettes where they help the trip. | Planned |
+| L6 | Coordinate daily activity and restrained spatial sound; qualify the milestone and move the resulting contract into the world guide. | Planned |
+
+Each step ends with build/full CTest, CPU/GPU review and a no-audio native motion check
+(audio playback checks additionally apply to L6), documentation evidence and a focused commit.
+Human review remains distinct from scripted checks. The L1 question is whether the helm view
+makes it clear where people live, work and keep boats. Photographs guide a fictional settlement;
+this does not promise an Åstol reconstruction or photorealism.
+
+Deferred: jobs/economy and the citizen ladder; interactive docking, enterable homes and
+persistent inhabitants; unrestricted reactive AI and physical wakes; runtime seeds/streaming;
+browser and broader platform/night qualification. Existing plugin/marina, living-city,
+Gothenburg (paused), sunset and other Open loops retain their owners. This milestone uses
+native local life and does not resume those tracks or alter public-room compatibility.
 
 ## Additional art direction — 2026-11-25
 
