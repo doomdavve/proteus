@@ -87,7 +87,7 @@ typedef struct {
         Transform3D transform;
         Color color;
         bool emissive;
-    } scenery[704];
+    } scenery[1536];
     BoatWater player_water; // Shared analytic boating parameters.
     WaterfrontPlayerState player;
     int rival_count;

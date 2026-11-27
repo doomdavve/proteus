@@ -106,7 +106,9 @@ harbour to explore the island channels and outer coast, then find your way back.
 (`N`) names the landings and navigation landmarks; approaching a place shows its name once
 per trip. Holding Backspace resets the boat to the home harbour. Discoveries are not saved.
 Local boats travel and pause on their own schedules, with gulls around the fishing circuit
-and people near the landings. Give moving boats room: their hulls are solid and their routes
+and people near the landings. At Home Harbour, colourful waterfront sheds and pale homes
+share timber walks and connecting paths; residents carry supplies or walk to the waterfront,
+pause, and return. These activities are scenery rather than interaction jobs. Give moving boats room: their hulls are solid and their routes
 do not react to you. Their foam trails are cosmetic. Four moored boats populate the home
 jetties; leave room for their solid hulls. A day/night cycle takes 15 simulated minutes and
 pauses with the world; select a fixed LIGHTING choice or use `--daylight day` to hold the light.

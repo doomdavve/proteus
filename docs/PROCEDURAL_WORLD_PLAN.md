@@ -1,9 +1,9 @@
 # Skerry Reach procedural archipelago
 
-**State** — A0–A10 and shore refinements merged (#232, #233); living-harbour milestone authorized.
-**Open** — L1 village/waterfront and first purposeful resident routines; L2–L6 follow below.
+**State** — A0–A10/shore merged (#232, #233); living-harbour L1 implemented locally.
+**Open** — Human native review of L1; L2–L6 follow below; wider platform qualification deferred.
 **Done when** — A connected harbour community reads at the helm; native checks and human review complete.
-**Next** — Implement and review L1 locally; no publication or PR authorized for this milestone.
+**Next** — Human harbour drive, then L2 working berths; no PR/publication authorized for this milestone.
 
 ## Living harbour and neighbouring islands — 2026-11-27
 
@@ -24,7 +24,7 @@ URLs and reuse rights are unknown; the bare-skerries reference carries a PIX GAL
 
 | Step | Work and review | Status |
 | --- | --- | --- |
-| L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | In progress |
+| L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | Implemented; native checks below, human review pending |
 | L2 | Enrich working berths with readable fittings and varied moored craft where clearance permits; develop the connected waterfront from L1's review. | Planned |
 | L3 | Expand resident activities with pairs, sitting and boat inspection; connect routines to actual destinations and time of day. | Planned |
 | L4 | Connect boat arrivals/departures to shore activity; qualify approaches and player conflicts before adding docking motion. | Planned |
@@ -42,6 +42,50 @@ persistent inhabitants; unrestricted reactive AI and physical wakes; runtime see
 browser and broader platform/night qualification. Existing plugin/marina, living-city,
 Gothenburg (paused), sunset and other Open loops retain their owners. This milestone uses
 native local life and does not resume those tracks or alter public-room compatibility.
+
+### L1 implementation and qualification — 2026-11-27
+
+Recipe 5 replaces the six isolated home fronts with twelve colourful waterfront sheds and
+six pale homes, timber waterfront walks, cross-paths, a shared lane, benches, planters and
+supply stacks. Each bank is fitted to surveyed dry rock rather than assuming the default
+seed's coastline. Paths are upward-facing terrain-following scenery; no new navigation
+footprints are introduced. Navigation water, routes and the four existing moorings are
+unchanged. The default pack is 734,968 bytes, with 104,630 triangles (36,192 navigation water).
+The recipe rebakes vegetation as part of the deterministic scenery output.
+
+Ten residents populate the default seed: six home-village trips and four landing residents.
+The home trips link actual shed/home doors and the waterfront; two carry supplies. Routes
+split at baked terrain edges, with constant-distance travel and 8–14 second destination
+pauses. Landing routes also pause. All poses depend on explicit simulation time; forward,
+backward and negative seeks do not retain actor state. CPU/GPU, shadows and reflections
+share these poses. The scenery frame budget grows to 1,536 parts to accommodate 286
+windows without dropping panes or people; the validator reserves resident/lantern headroom.
+
+Verification on Apple Silicon/macOS Debug, `PROTEUS_GPU_TESTS=ON`:
+
+- Full native build passes; project sources introduce no warnings. The initial third-party
+  raylib build emits its existing `stb_vorbis` tautological-pointer warning.
+- `caffeinate -i ctest --preset full -j 8` passes all **655/655** tests in 153.42 s,
+  including 36 GPU-labelled checks, with local sockets and graphics available outside the
+  sandbox. This supersedes the initial sandbox quick run's socket-denial failures and the
+  intermediate generator regressions fixed during iteration.
+- Three-seed generator checks pass dry-ground paths, building exclusion, resident footway
+  membership and terrain heights, upward path faces, existing route/marina/pier clearance,
+  repeat bakes and shipped decoded geometry. The native C validator passes destination
+  pauses, return headings, route positions over negative/positive cycles, repeat seeks and
+  existing world/traffic/window checks.
+- CPU noon/slow-passage/sunset arrival and GPU noon/evening frames were inspected at the
+  normal game resolution; [review images and commands](procedural/README.md#living-harbour-l1--2026-11-27).
+  The native GPU 1,200-frame idle-helm demo from `--start -28,-65,-65` completes with
+  `--no-audio`. This is scripted windowed execution, not a human motion/play acceptance.
+- Changed local documentation links, C formatting and `git diff --check` pass.
+
+The current behavior is recorded in the world and playing guides. L1 awaits a human arrival,
+slow passage and dusk drive before L2. Residents still repeat independent routes: there is
+no reactive avoidance, seating/chatting, day-specific attendance, real shared supply task,
+boarding, new boat arrivals or audio layer. Walking surfaces and buildings are scenery;
+the player remains aboard. Browser, Release/package, Windows/Linux and physical-device
+qualification remain deferred. The broader milestone remains open.
 
 ## Additional art direction — 2026-11-25
 

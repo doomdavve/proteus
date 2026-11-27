@@ -18,7 +18,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 | Area | Open loop (human check or unfinished step) | Since | Owner |
 | --- | --- | --- | --- |
-| Procedural world | Shore iteration merged (#233). Living-harbour milestone authorized: L1 connects Home Harbour sheds, homes, paths and purposeful resident trips; implementation and native review next. Broader interactive/platform qualification remains deferred. | 2026-11-27 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md) |
+| Procedural world | Shore iteration merged (#233). Living-harbour milestone authorized: L1 implements connected Home Harbour sheds, homes, paths and purposeful resident trips; human native review next. Broader interactive/platform qualification remains deferred. | 2026-11-27 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md) |
 | Wakes | R2b experimental CPU basin trial available; curved handling preservation failed, user comparison next; production recipe unchanged, broader performance/platform review open | 2026-11-19 | [wake research](WAKE_RESEARCH_PLAN.md) |
 | Citizen ladder | Proposed 2026-11-21: boat switching (at a quay) and the first-purchase model (standing, then a free first boat) decided; next task CL0 | 2026-11-21 | [citizen ladder plan](CITIZEN_LADDER_PLAN.md) |
 | Sandbox | S1 fun review; broader S0c qualification; the DAMAGED hint and `.rejected` set-aside were not exercised by hand; structured HUD and T0/S2 proposed, unscheduled | 2026-11-07 | [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md) |
@@ -52,7 +52,9 @@ The [world guide](PROCEDURAL_WORLD.md) owns the current contract; the
 [plan](PROCEDURAL_WORLD_PLAN.md) records checks, limitations and the next human review.
 The reference-led follow-up adds a wooden fishing boat, four moored home-marina craft and a
 noon-start day/night cycle. Runtime seed selection, jobs and reactive traffic AI remain deferred.
-No PR or publication is authorized.
+Home Harbour now has connected colourful shed rows, pale homes, timber walks and resident
+return trips with pauses; the [living-harbour milestone](PROCEDURAL_WORLD_PLAN.md#living-harbour-and-neighbouring-islands--2026-11-27)
+owns its next review and follow-ups. No PR or publication is authorized for this milestone.
 
 ## Empty-room server CPU
 

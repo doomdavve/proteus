@@ -275,12 +275,31 @@ static int life(void)
     CHECK(count >= 4 && count <= 16);
     for (size_t i = 0; i < count; ++i) {
         const BoatArchipelagoResident *r = &residents[i];
-        CHECK(r->period > 0 && Vector3Distance(r->start, r->end) > 2);
-        for (int j = 0; j <= 16; ++j) {
-            Vector3 p = Vector3Lerp(r->start, r->end, j / 16.0f);
-            CHECK(!boat_map_water(&resources.map, (Vector2) { p.x, p.z }, 0));
-            CHECK(isfinite(p.y) && p.y > 0);
+        CHECK(r->period > 2 * r->pause && r->pause > 0);
+        CHECK(Vector3Distance(r->start, r->end) > 2);
+        CHECK(r->point_count == 0 || (r->point_count >= 2 && r->point_count <= 24));
+        double begin = -r->phase, walk = (r->period - 2 * r->pause) / 2;
+        BoatArchipelagoResidentPose home = boat_archipelago_resident_pose(r, begin + 1);
+        BoatArchipelagoResidentPose destination
+            = boat_archipelago_resident_pose(r, begin + r->pause + walk + 1);
+        CHECK(!home.walking && Vector3Distance(home.position, r->start) < .001f);
+        CHECK(!destination.walking && Vector3Distance(destination.position, r->end) < .001f);
+        for (int j = -200; j <= 200; ++j) {
+            double now = begin + j * r->period / 100;
+            BoatArchipelagoResidentPose p = boat_archipelago_resident_pose(r, now);
+            BoatArchipelagoResidentPose repeat = boat_archipelago_resident_pose(r, now + r->period);
+            CHECK(Vector3Distance(p.position, repeat.position) < .001f);
+            CHECK(!boat_map_water(&resources.map, (Vector2) { p.position.x, p.position.z }, 0));
+            CHECK(isfinite(p.heading) && isfinite(p.position.y) && p.position.y > 0);
         }
+        BoatArchipelagoResidentPose outward
+            = boat_archipelago_resident_pose(r, begin + r->pause + walk * .37);
+        BoatArchipelagoResidentPose inward
+            = boat_archipelago_resident_pose(r, begin + 2 * r->pause + walk * 1.63);
+        CHECK(outward.walking && inward.walking);
+        CHECK(Vector3Distance(outward.position, inward.position) < .001f);
+        CHECK(fabsf(fabsf(remainderf(outward.heading - inward.heading, 2 * PI)) - PI) < .001f);
+        CHECK(!boat_archipelago_resident_pose(r, NAN).walking);
     }
     WaterfrontSceneFrame a = { 0 }, b = { 0 }, other = { 0 };
     Vector3 player = { 0 };
@@ -491,6 +510,8 @@ static int house_windows(void)
                 ++late;
         }
         CHECK(emitted == frame.scenery_count);
+        CHECK(frame.scenery_count + 10 * 16 + 8
+            < (int)(sizeof(frame.scenery) / sizeof(frame.scenery[0])));
     }
     CHECK(evening > 0 && late < evening);
     printf(

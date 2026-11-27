@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import map_pack  # noqa: E402
 
-RECIPE = 4
+RECIPE = 5
 DEFAULT_SEED = 41717
 STEP = 16
 WATER_STEP = 32
@@ -172,6 +172,8 @@ class World:
         self.buildings = []
         self.lighthouses = []
         self.windows = []
+        self.home_paths = []
+        self.home_trips = []
 
     def field(self, x, z):
         result, peak = -10000., 0
@@ -577,17 +579,126 @@ class World:
                 self.docks.append((start, shore))
                 self.sites[node] = (shore, count)
 
+    def terrain_height(self, x, z):
+        """Sample the baked terrain, also used by paths and resident feet."""
+        if not hasattr(self, '_land_cells'):
+            self._land_cells = {}
+            for ids, _ in self.triangles[self.water_count:self.terrain_end]:
+                points = [(-self.vertices[i][0], self.vertices[i][1], self.vertices[i][2])
+                          for i in ids]
+                for ix in range(math.floor(min(p[0] for p in points)/32),
+                                math.floor(max(p[0] for p in points)/32)+1):
+                    for iz in range(math.floor(min(p[2] for p in points)/32),
+                                    math.floor(max(p[2] for p in points)/32)+1):
+                        self._land_cells.setdefault((ix, iz), []).append(points)
+        for a, b, c in self._land_cells.get((math.floor(x/32), math.floor(z/32)), ()):
+            determinant = (b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])
+            if abs(determinant) < 1e-9:
+                continue
+            u = ((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/determinant
+            v = ((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/determinant
+            if min(u, v, 1-u-v) >= -1e-6:
+                return u*a[1]+v*b[1]+(1-u-v)*c[1]
+        return None
+
+    def surveyed_walk(self, route):
+        """Split on terrain edges so interpolation follows the exact baked facets."""
+        points = []
+        for a,b in zip(route, route[1:]):
+            dx,dz = b[0]-a[0],b[1]-a[1]
+            cuts = {0.,1.}
+            triangles = []
+            for ix in range(math.floor(min(a[0],b[0])/32), math.floor(max(a[0],b[0])/32)+1):
+                for iz in range(math.floor(min(a[1],b[1])/32), math.floor(max(a[1],b[1])/32)+1):
+                    triangles.extend(self._land_cells.get((ix,iz), ()))
+            for triangle in triangles:
+                for p,q in zip(triangle,triangle[1:]+triangle[:1]):
+                    ex,ez = q[0]-p[0],q[2]-p[2]
+                    determinant = dx*ez-dz*ex
+                    if abs(determinant) < 1e-9:
+                        continue
+                    px,pz = p[0]-a[0],p[2]-a[1]
+                    t,u = (px*ez-pz*ex)/determinant,(px*dz-pz*dx)/determinant
+                    if 0 < t < 1 and -1e-6 <= u <= 1+1e-6:
+                        cuts.add(round(t, 9))
+            for t in sorted(cuts)[:-1]:
+                x,z = a[0]+dx*t,a[1]+dz*t
+                points.append([x,self.terrain_height(x,z)+.09,z])
+        x,z = route[-1]
+        points.append([x,self.terrain_height(x,z)+.09,z])
+        return points
+
+    def footpath(self, start, end, width=1.8, timber=False):
+        """Ground-following strips, wholly on land: no new pier collision footprint."""
+        length = math.dist(start, end)
+        count = math.ceil(length/1.5)
+        dx, dz = (end[0]-start[0])/length, (end[1]-start[1])/length
+        for i in range(count):
+            corners = []
+            for along, side in ((i,-1),(i+1,-1),(i+1,1),(i,1)):
+                x = start[0]+dx*length*along/count-dz*side*width/2
+                z = start[1]+dz*length*along/count+dx*side*width/2
+                y = self.terrain_height(x, z)
+                assert y is not None, ('footpath over water', x, z)
+                corners.append((x, y+.08, z))
+            color = ((143, 121, 91) if i % 2 else (152, 130, 99)) if timber else (164, 157, 136)
+            self.quad(corners[0], corners[3], corners[2], corners[1], color)
+        self.home_paths.append(dict(start=start, end=end, width=width, timber=timber))
+
+    def home_village(self):
+        """A waterfront row, a shared lane and homes above it, fitted to the rock shelf."""
+        shed_colors = [(147,56,44),(181,150,70),(104,132,119),
+                       (150,60,45),(83,111,145),(155,65,47)]
+        home_colors = [(221,218,198),(211,215,199),(222,204,157)]
+        for side in (-1, 1):
+            # Keep the entire waterfront on surveyed dry rock for every supported seed.
+            waterfront = next(x for x in range(44, 121, 2)
+                              if all(self.terrain_height(side*(x+offset), z) is not None
+                                     for offset in (-1.2, 1.2) for z in range(-124, 3)))
+            def bank(x):
+                return side*(waterfront+x-44)
+
+            # A continuous pedestrian waterfront stays outside the unchanged navigation.
+            self.footpath((bank(44),-122), (bank(44),0), 2.4, timber=True)
+            self.footpath((bank(69),-124), (bank(69),0), 1.8)
+            for i, z in enumerate((-12,-32,-52,-72,-92,-112)):
+                self.house(bank(56), z, width=10, depth=12 if i % 2 else 11,
+                           color=shed_colors[(i+(side > 0)) % len(shed_colors)])
+                self.footpath((bank(49.5),z), (bank(44),z), 1.8)
+            for i, z in enumerate((-22,-62,-102)):
+                self.house(bank(84), z, width=14, depth=12 if i != 1 else 14,
+                           color=home_colors[(i+(side > 0)) % len(home_colors)])
+                self.footpath((bank(75.5),z), (bank(44),z), 1.8)
+                # Modest gardens and benches give the common lane a human scale.
+                for offset in (-4, 4):
+                    x, zz = bank(72), z+offset
+                    y = self.terrain_height(x, zz)
+                    self.box(x, zz, 1.2, 1.6, y, .45, (115,91,62))
+                    self.cone(x, zz, y+.45, .9, 1.1, (94,119,68), 6)
+                x, zz = bank(72), z+10
+                y = self.terrain_height(x, zz)
+                self.box(x, zz, .9, 2.5, y+.5, .18, (134,107,72))
+                for offset in (-.9, .9):
+                    self.box(x, zz+offset, .5, .22, y, .5, (93,85,70))
+                self.box(x+side*.4, zz, .12, 2.5, y+.6, .65, (134,107,72))
+                # Return trips connect actual shed/home doors to the common waterfront.
+                points = ([(bank(49.5),-12),(bank(44),-12),(bank(44),-22)] if i == 0
+                          else [(bank(75.5),z),(bank(69),z),(bank(44),z)])
+                self.home_trips.append(dict(id=f'home_{side}_{i}', points=points,
+                                            carry=i == 0, pause=8+i*3))
+            # Working fittings stand beside the walk, leaving the footway unobstructed.
+            for z in (-42,-82):
+                x = bank(47.5)
+                y = self.terrain_height(x,z)
+                for dz in (-.7,.7):
+                    self.box(x,z+dz,1.4,1.2,y,.8,(142,112,67))
+                    self.box(x,z+dz,1.5,1.3,y+.8,.12,(87,77,58))
+        self.structures.append(dict(place='home', village_homes=6, waterfront_sheds=12))
+
     def dressing(self):
         r = self.rng
         self.structures = []
-        # Home buildings sit on the head shore and face the sheltered launch water.
-        for x,z in ((-100,-25),(-100,-70),(-100,-130),(100,-25),(100,-70),(100,-130)):
-            shore = self.shore_at("home", math.atan2(z, x), 240)
-            if shore:
-                self.house(*shore, width=r.uniform(10, 16),
-                           depth=8 if z == -25 else 9.5 if z == -70 else 10.5,
-                           color=r.choice(
-                    [(151, 62, 46), (137, 57, 45), (165, 69, 48)]))
+        self.home_village()
         mouth_beacon = self.shore_at("mouth", math.atan2(160,120), 300)
         if mouth_beacon:
             self.lighthouse(*mouth_beacon, small=True)
@@ -782,18 +893,10 @@ class World:
                                 math.floor(max(p[2] for p in points)/32)+1):
                     land_cells.setdefault((ix,iz),[]).append(points)
         def ground_at(x,z):
-            for a,b,c in land_cells.get((math.floor(x/32),math.floor(z/32)),()):
-                determinant = (b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])
-                if abs(determinant) < 1e-9:
-                    continue
-                u = ((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/determinant
-                v = ((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/determinant
-                if min(u,v,1-u-v) >= -1e-6:
-                    return u*a[1]+v*b[1]+(1-u-v)*c[1]+.04
-            return None
+            y = self.terrain_height(x,z)
+            return y+.09 if y is not None else None
         residents = []
-        sites = [('home', end) for _,end in self.docks[:2]]
-        sites += [(node,shore) for node,(shore,_) in self.sites.items()
+        sites = [(node,shore) for node,(shore,_) in self.sites.items()
                   if node in ('net_sheds','lagoon')]
         colors = [(181,111,55),(65,99,129),(179,164,109),(136,66,53)]
         for node,(sx,sz) in sites:
@@ -825,7 +928,17 @@ class World:
                 i = len(residents)
                 residents.append(dict(start=[start[0],heights[0],start[1]],
                                       end=[end[0],heights[-1],end[1]], period=32+i*4,
-                                      phase=i*7, coat=colors[i%len(colors)]))
+                                      phase=i*7, coat=colors[i%len(colors)],
+                                      carry=i%3 == 0, pause=5, points=[]))
+        for trip in self.home_trips:
+            points = self.surveyed_walk(trip['points'])
+            assert len(points) <= 24 and all(p[1] is not None for p in points)
+            i = len(residents)
+            length = sum(math.dist(a,b) for a,b in zip(points,points[1:]))
+            residents.append(dict(id=trip['id'], start=points[0], end=points[-1],
+                                  points=points, period=length*2/.85+trip['pause']*2,
+                                  phase=i*13, coat=colors[i%len(colors)],
+                                  carry=trip['carry'], pause=trip['pause']))
         # Each grid node bounds all triangles in its four adjacent cells. Bilinear
         # interpolation therefore stays above actual land, with smooth shared transitions.
         cell_heights = {cell:max(p[1] for triangle in triangles for p in triangle)
@@ -895,7 +1008,11 @@ class World:
             start,end = ', '.join(f(v) for v in r['start']), ', '.join(f(v) for v in r['end'])
             coat = ', '.join(str(v) for v in r['coat'])
             lines += [f'    {{ {{ {start} }}, {{ {end} }}, {f(r["period"])}, '
-                      f'{f(r["phase"])}, {{ {coat}, 255 }} }},']
+                      f'{f(r["phase"])}, {{ {coat}, 255 }}, {f(r["pause"])}, '
+                      f'{str(r["carry"]).lower()}, {len(r["points"])}, {{']
+            lines += (['        { '+', '.join(f(v) for v in p)+' },' for p in r['points']]
+                      if r['points'] else ['        { 0, 0, 0 },'])
+            lines += ['    } },']
         lines += ['};', 'static const Vector3 archipelago_moorings[][2] = {']
         for berth in self.marina():
             ties = ', '.join('{ '+f(-x)+', 1.6f, '+f(z)+' }' for x,z in berth['ties'])
@@ -988,7 +1105,7 @@ class World:
                         "arrival_radius_m": radius}
                        for name,node,radius in self.places],
             "routes": routes, "structures": self.structures,
-            "life": life, "marina": self.marina(),
+            "life": life, "marina": self.marina(), "home_paths": self.home_paths,
             "dock_footprints": [{"start": a, "end": b, "width_m": 4.2} for a,b in self.docks],
             "limits": ["Bounded offline bake; outside rectangle is collision shore",
                        "Seed variation preserves the same region/route grammar",

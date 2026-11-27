@@ -151,14 +151,43 @@ def check_seed(seed, output):
                      berth['z']-math.sin(h)*across+math.cos(h)*along)
                 assert mesh.contains(p,.1), ('marina hull over shore/pier',seed,berth,p)
         assert abs(berth['x']) > 20, ('marina launch clearance',seed,berth)
-    assert len(manifest['life']['residents']) >= 4
+    assert len(manifest['life']['residents']) >= 8
     for resident in manifest['life']['residents']:
-        a,b = resident['start'],resident['end']
-        for i in range(17):
-            p = a[0]+(b[0]-a[0])*i/16,a[2]+(b[2]-a[2])*i/16
-            assert not mesh.contains(p), ('resident over water',seed,p)
-            assert not any(abs(p[0]-x) < width/2+1 and abs(p[1]-z) < depth/2+1
-                           for x,z,width,depth in world.buildings), ('resident in building',seed,p)
+        points = resident['points'] or [resident['start'],resident['end']]
+        assert resident['pause'] > 0 and resident['period'] > resident['pause']*2
+        for a,b in zip(points,points[1:]):
+            for i in range(17):
+                p = a[0]+(b[0]-a[0])*i/16,a[2]+(b[2]-a[2])*i/16
+                assert not mesh.contains(p), ('resident over water',seed,p)
+                assert not any(abs(p[0]-x) < width/2+1 and abs(p[1]-z) < depth/2+1
+                               for x,z,width,depth in world.buildings), ('resident in building',seed,p)
+                if resident['points']:
+                    foot = a[1]+(b[1]-a[1])*i/16
+                    ground = world.terrain_height(*p)
+                    assert ground is not None and .04 <= foot-ground <= .14, \
+                        ('resident feet off terrain',seed,p,foot,ground)
+    # Paths are usable land connections, not decorative strips across water/buildings.
+    for ids,color in world.triangles[world.terrain_end:]:
+        if color not in ((143,121,91),(152,130,99),(164,157,136)):
+            continue
+        a,b,c = [world.vertices[i] for i in ids]
+        assert (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]) > 0, \
+            ('footpath faces underground',seed)
+    assert len(manifest['home_paths']) >= 20
+    for path in manifest['home_paths']:
+        a,b = path['start'],path['end']
+        for i in range(65):
+            p = a[0]+(b[0]-a[0])*i/64,a[1]+(b[1]-a[1])*i/64
+            assert not mesh.contains(p), ('footpath over water',seed,p)
+            assert not any(abs(p[0]-x) < width/2+.2 and abs(p[1]-z) < depth/2+.2
+                           for x,z,width,depth in world.buildings), ('path through house',seed,p)
+    for resident in manifest['life']['residents']:
+        if not resident['points']:
+            continue
+        for x,_,z in resident['points']:
+            assert any(generator.segment_distance((x,z),path['start'],path['end'])
+                       < path['width']/2 for path in manifest['home_paths']), \
+                ('resident leaves visible footway',seed,x,z)
     # A second way through the inner islands must be materially longer, not a duplicate
     # segment over the same water. The separating island itself must be solid.
     routes = {(r['from'],r['to']):r for r in manifest['routes']}

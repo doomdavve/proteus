@@ -3,6 +3,35 @@
 The [additional art direction](../PROCEDURAL_WORLD_PLAN.md#additional-art-direction--2026-11-25)
 records the user’s fishing-boat, sea, sunset and marina photographs for future iterations.
 
+## Living harbour L1 — 2026-11-27
+
+The [milestone plan](../PROCEDURAL_WORLD_PLAN.md#living-harbour-and-neighbouring-islands--2026-11-27)
+uses the user's waterfront, skerry and village references. L1 connects twelve shed fronts,
+six homes, waterfront walks and lanes, with six home-village resident trips and four residents
+at other landings. CPU/GPU captures below are agent-inspected native game frames, not human
+acceptance. Earlier captures remain as history.
+
+| CPU day | GPU day | GPU evening |
+| --- | --- | --- |
+| ![Connected waterfront and homes](living-day.png) | ![Same harbour in GPU](living-day-gpu.png) | ![Occupied rooms reflected in the harbour](living-evening-gpu.png) |
+
+| Slow passage, CPU noon | Returning to harbour, CPU sunset |
+| --- | --- |
+| ![Walks linking home and shed doors](living-passage.png) | ![Two inhabited shores frame the way home](living-arrival.png) |
+
+Reproduce from the repository root (use `--renderer gpu` for the GPU variants):
+
+```sh
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start -28,-24,-55 --lighting-hour 12 --time 1 --screenshot build/living-day.png
+./build/wake_velocity --no-audio --renderer gpu --location archipelago --demo-idle \
+  --start -28,-24,-55 --lighting-hour 21 --time 20 --screenshot build/living-evening-gpu.png
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start -28,-90,-65 --lighting-hour 12 --time 35 --screenshot build/living-passage.png
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start 0,-160,170 --lighting-hour 18 --time 50 --screenshot build/living-arrival.png
+```
+
 ## Jetty water and clocked windows — 2026-11-27
 
 The current house panes use Outer's glass palette, residential occupancy and day/night blend.

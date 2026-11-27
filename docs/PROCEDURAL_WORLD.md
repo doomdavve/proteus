@@ -21,6 +21,13 @@ The sea surface continues beneath jetty decks; their solid collision footprints 
 holes in the rendered water.
 The central launch/departure lane stays open.
 
+Home Harbour's waterfront has twelve small timber sheds in red, ochre, muted green and
+blue, with six pale homes behind them. Timber walks run along both shores; cross-paths
+connect shed and home doors to the waterfront and a shared lane. Benches, planted boxes
+and supply stacks occupy the spaces beside those paths. The layout stays on surveyed dry
+rock for each baked seed; the walks are land scenery, not new navigable piers. Buildings
+and shore furniture are visual scenery without pedestrian interaction or new boat contacts.
+
 The boat starts at Home Harbour, facing the harbour mouth. The inner channels and more open
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`
 for the chart. Place names appear on first approach during the current trip; they do not
@@ -37,7 +44,12 @@ registered workboat used by other scenes retains its existing appearance and nam
 A harbour launch waits and departs, the fishing boat makes a circuit, a sailboat travels
 the outer reach and a small runabout circles the lagoon. Their routes include pauses and
 repeat independently. Gulls circle the inhabited shores and follow the fishing boat; shore
-residents walk and carry crates near the landings, with relaxed, bent-elbow arm swings.
+ten residents walk near the landings and through the home village. Six home routines
+connect shed or home doors with the waterfront; two carry supplies. They walk the surveyed
+paths at a steady pace, pause at each destination, then return. Other residents retain
+short landing-side routes with endpoint pauses. Arms swing when walking or hold carried
+crates. These are repeating local routines, without interaction, shared tasks, day-specific
+attendance or reactive pedestrian avoidance.
 Timber houses have terracotta pitched roofs with solid overhangs (0.70 m at the gables and
 0.75 m at the eaves), white verge boards and corner posts, divided windows, framed doors
 and attic windows. Runtime panes use the same glass palette, residential occupancy schedule
@@ -114,7 +126,7 @@ The spawn is simulation `(0,0)`, heading zero towards decreasing Z.
 Terrain and shores use a 16 m lattice. Water clear of land stays at 32 m, with explicitly
 stitched shared edges at transitions and jetties. This increases shore detail while keeping
 offshore collision and rendering data compact. `life.h` contains the seed's local traffic,
-gull groups, surveyed resident paths, window identities and pane geometry, lighthouse
+gull groups, surveyed resident paths with per-destination pauses and carry flags, window identities and pane geometry, lighthouse
 lantern geometry and a smooth conservative terrain envelope for birds.
 
 ## Resource contract

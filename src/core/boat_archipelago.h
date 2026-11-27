@@ -44,6 +44,10 @@ typedef struct {
     Vector3 start, end; // Simulation X, terrain Y, simulation Z; reflected only by presentation.
     float period, phase;
     Color coat;
+    float pause; // Seconds at each destination; remainder of period is the return walk.
+    bool carry;
+    unsigned point_count; // Zero retains the two-endpoint shore route.
+    Vector3 points[24]; // Surveyed simulation-space footway, including terrain heights.
 } BoatArchipelagoResident;
 
 const BoatArchipelagoResident *boat_archipelago_residents(size_t *count);
