@@ -23,8 +23,9 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import map_pack  # noqa: E402
+import archipelago_harbors as harbors  # noqa: E402
 
-RECIPE = 6
+RECIPE = 7
 DEFAULT_SEED = 41717
 STEP = 16
 WATER_STEP = 32
@@ -88,8 +89,10 @@ def conform_water(triangles):
 
 
 class World:
-    def __init__(self, seed):
+    def __init__(self, seed, harbor_seeds=None):
         self.seed = seed
+        self.harbor_seeds = dict(harbor_seeds or {})
+        self.harbors = []
         self.rng = random.Random(seed)
         r = self.rng
         self.nodes = {
@@ -172,10 +175,10 @@ class World:
         self.buildings = []
         self.lighthouses = []
         self.windows = []
-        self.home_paths = []
-        self.home_trips = []
+        self.harbor_paths = []
+        self.harbor_trips = []
         self.boathouses = []
-        self.home_quays = []
+        self.harbor_quays = []
 
     def field(self, x, z):
         result, peak = -10000., 0
@@ -367,8 +370,10 @@ class World:
         self.quad(d, dd, aa, a, tuple(min(255, k+6) for k in color))
         self.quad(aa, dd, cc, bb, tuple(min(255, k+9) for k in color))
 
-    def house(self, x, z, width=13, depth=9, color=(143, 58, 46)):
+    def house(self, x, z, width=13, depth=9, color=(143, 58, 46), identity=None):
         self.buildings.append((x,z,width,depth))
+        identity = identity or f"archipelago/house/{len(self.buildings)-1}"
+        window_start = len(self.windows)
         corners = [(xx, zz) for xx in (x-width/2, x+width/2)
                    for zz in (z-depth/2, z+depth/2)]
         base = max(self.ground(xx, zz) for xx, zz in corners) + .15
@@ -460,12 +465,12 @@ class World:
                 panel(.21,w-.25,.07,y+1.45,white)
             else:
                 # Runtime glass uses the same residential schedule and light blend as Outer.
-                identity = f"archipelago/house/{len(self.buildings)-1}/window/{len(self.windows)}"
+                window_identity = f"{identity}/window/{len(self.windows)-window_start}"
                 self.windows.append(dict(
                     position=[-(xx if across_x else xx+outward*.14), y+h/2,
                               zz+outward*.14 if across_x else zz],
                     normal=[0 if across_x else -outward, 0, outward if across_x else 0],
-                    width=w, height=h, seed=map_pack.stable_id_hash(identity)))
+                    width=w, height=h, seed=map_pack.stable_id_hash(window_identity)))
                 panel(.21,.10,h,y,white)
                 panel(.21,w,.10,y+h*.52,white)
                 panel(.20,w+.42,.13,y-.14,white)
@@ -496,14 +501,15 @@ class World:
             j = (i+1)%4
             self.quad(top[i],bottom[i],bottom[j],top[j],color)
 
-    def boathouse(self, x, z, side, base, color, open_bay=False, row=0):
+    def boathouse(self, x, z, side, base, color, open_bay=False, row=0,
+                  length=10., width=8., identity=None):
         """A windowless timber boat store, with a water-facing gable and wide doors."""
-        length, width, wall, rise = 10., 8., 3.6, 2.1
+        wall, rise = 3.6, width*.2625
         x0,x1,z0,z1 = x-length/2,x+length/2,z-width/2,z+width/2
         front,back = x-side*length/2,x+side*length/2
         self.buildings.append((x,z,length,width))
         self.boathouses.append(dict(x=x,z=z,length=length,width=width,side=side,
-                                    base=base,opening_width=5.4,opening_height=3.0,
+                                    base=base,opening_width=min(5.4,width-2),opening_height=3.0,id=identity,
                                     open_bay=open_bay,row=row,windows=0))
         timber = (222,211,179)
         dark = tuple(int(k*.58) for k in color)
@@ -513,7 +519,7 @@ class World:
         self.box(back,z,.22,width,base,wall,dark)
         for zz in (z0+.11,z1-.11):
             self.box(x,zz,length,.22,base,wall,color)
-        opening = 5.4
+        opening = min(5.4,width-2)
         post = (width-opening)/2
         for end in (-1,1):
             self.box(front,z+end*(opening/2+post/2),.22,post,base,wall,color)
@@ -554,17 +560,22 @@ class World:
         else:
             # Open doors fold against the outer pillars, leaving the complete opening clear.
             for end in (-1,1):
-                self.box(front-side*.26,z+end*3.35,.14,.7,base+.05,2.88,dark)
-                self.box(front-side*.35,z+end*3.35,.08,.58,base+.65,.12,timber)
+                self.box(front-side*.26,z+end*(width/2-.65),.14,.7,base+.05,2.88,dark)
+                self.box(front-side*.35,z+end*(width/2-.65),.08,.58,base+.65,.12,timber)
         # No residential panes, domestic door steps or lit attic window are emitted here.
 
-    def shared_quay(self, side, waterfront):
-        """One level timber dock for the adjoining shed row on this bank."""
-        x0,x1 = waterfront-1.2,waterfront+7
-        z0,z1 = -124.,2.
-        height = max(self.terrain_height(side*x,z)
-                     for x in (x0,x1) for z in range(-124,3))+ .18
-        self.home_quays.append(dict(side=side,x0=x0,x1=x1,z0=z0,z1=z1,height=height))
+    def shared_quay(self, quay, layout):
+        """Render one planned common quay and its connections to the real solid piers."""
+        side,x0,x1 = quay['side'],quay['x0'],quay['x1']
+        z0,z1 = quay['z0'],quay['z1']
+        probes = [(side*x,z) for x in (x0,(x0+x1)/2,x1)
+                  for _,z in harbors.samples((0,z0),(0,z1),2)]
+        for b in layout['buildings']:
+            if b['quay'] == quay['id'] and b['kind'] == 'boathouse':
+                probes += harbors.footprint(b)
+        height = max(self.terrain_height(x,z) for x,z in probes)+.18
+        quay['height'] = height
+        self.harbor_quays.append(quay)
         count = math.ceil((z1-z0)/1.5)
         for i in range(count):
             z = z0+(i+.5)*(z1-z0)/count
@@ -572,25 +583,25 @@ class World:
                      height-.18,.18,(139+(i%2)*6,116+(i%2)*6,85+(i%2)*6))
         # Water-facing fascia and regularly spaced piles make the shared dock legible.
         self.box(side*x0,(z0+z1)/2,.18,z1-z0,height-.45,.45,(108,87,62))
-        for z in range(-122,3,6):
+        for z in range(math.ceil(z0+2),math.floor(z1),6):
             for x in (x0+.2,x1-.2):
                 ground = self.terrain_height(side*x,z)
                 self.box(side*x,z,.38,.38,max(0,ground-.2),
                          height-max(0,ground-.2),(89,75,57))
-        # The existing solid jetty remains the approach; steps join its deck to the quay.
-        start,end = self.docks[0 if side < 0 else 1]
-        dx,dz = end[0]-start[0],end[1]-start[1]
-        length = math.hypot(dx,dz)
-        dx,dz = dx/length,dz/length
-        top_x = side*(x0+.15)
-        t = (top_x-start[0])/(end[0]-start[0])
-        top = (top_x,start[1]+t*(end[1]-start[1]))
-        for i in range(8):
-            a,b = i*.6,(i+1)*.6
-            y = height-(height-1.6)*(i+1)/8
-            points = [(top[0]-dx*along-dz*across,y,top[1]-dz*along+dx*across)
-                      for along,across in ((a,-1.2),(b,-1.2),(b,1.2),(a,1.2))]
-            self.slab(points,.22,(147,122,88))
+        for pier in quay.get('piers',[quay['pier']]):
+            start,end = self.docks[pier]
+            dx,dz = end[0]-start[0],end[1]-start[1]
+            length = math.hypot(dx,dz)
+            dx,dz = dx/length,dz/length
+            top_x = side*(x0+.15)
+            t = (top_x-start[0])/(end[0]-start[0])
+            top = (top_x,start[1]+t*(end[1]-start[1]))
+            for i in range(8):
+                a,b = i*.6,(i+1)*.6
+                y = height-(height-1.6)*(i+1)/8
+                points = [(top[0]-dx*along-dz*across,y,top[1]-dz*along+dx*across)
+                          for along,across in ((a,-1.2),(b,-1.2),(b,1.2),(a,1.2))]
+                self.slab(points,.22,(147,122,88))
         return height
 
     def walking_height(self, x, z):
@@ -598,13 +609,13 @@ class World:
         ground = self.terrain_height(x,z)
         if ground is None:
             return None
-        for quay in self.home_quays:
+        for quay in self.harbor_quays:
             across = x*quay['side']
-            if quay['z0'] <= z <= quay['z1'] and quay['x0'] <= across <= quay['x1']+18:
+            if quay['z0'] <= z <= quay['z1'] and quay['x0'] <= across <= quay['ramp_end']:
                 if across <= quay['x1']:
                     return quay['height']
-                land = self.terrain_height(quay['side']*(quay['x1']+18),z)+.08
-                t = (across-quay['x1'])/18
+                land = self.terrain_height(quay['side']*(quay['ramp_end']),z)+.08
+                t = (across-quay['x1'])/(quay['ramp_end']-quay['x1'])
                 return max(ground+.08,quay['height']+(land-quay['height'])*t)
         return ground+.08
 
@@ -705,6 +716,34 @@ class World:
                 self.docks.append((start, shore))
                 self.sites[node] = (shore, count)
 
+        for identity in harbors.KINDS:
+            if identity == 'home':
+                anchors = [dict(side=side,shore=self.docks[i][1],pier=i)
+                           for i,side in enumerate((-1,1))]
+            else:
+                index = 2 if identity == 'net_sheds' else 3
+                anchors = [dict(side=-1 if identity == 'net_sheds' else 1,
+                                shore=self.sites[identity][0],pier=index)]
+            seed = self.harbor_seeds.get(identity,harbors.site_seed(self.seed,identity))
+            layout = harbors.compose(identity,seed,anchors,self.nodes[identity],self.field,self.ground)
+            if identity == 'net_sheds':
+                quay = layout['quays'][0]
+                local = random.Random(seed ^ 0x6d617269)
+                for sign in (-1,1):
+                    z = self.sites[identity][0][1]+sign*local.uniform(18,23)
+                    side = quay['side']
+                    end = (side*quay['x1'],z)
+                    length = 34
+                    while self.field(end[0]-side*length,z)[0] > -14:
+                        length += 4
+                        assert length < 100, ('marina approach',seed)
+                    start = (end[0]-side*length,z)
+                    layout['pier_indices'].append(len(self.docks))
+                    self.docks.append((start,end))
+                quay['piers'] = layout['pier_indices']
+            harbors.add_berths(layout,self.docks,layout['pier_indices'],self.field)
+            self.harbors.append(layout)
+
     def terrain_height(self, x, z):
         """Sample the baked terrain, also used by paths and resident feet."""
         if not hasattr(self, '_land_cells'):
@@ -733,8 +772,8 @@ class World:
         for a,b in zip(route, route[1:]):
             dx,dz = b[0]-a[0],b[1]-a[1]
             cuts = {0.,1.}
-            for quay in self.home_quays:
-                for across in (quay['x0'],quay['x1'],quay['x1']+18):
+            for quay in self.harbor_quays:
+                for across in (quay['x0'],quay['x1'],quay['ramp_end']):
                     if dx:
                         t = (across*quay['side']-a[0])/dx
                         if 0 < t < 1:
@@ -775,93 +814,50 @@ class World:
                 corners.append((x, y+.012, z))
             color = ((143, 121, 91) if i % 2 else (152, 130, 99)) if timber else (164, 157, 136)
             self.quad(corners[0], corners[3], corners[2], corners[1], color)
-        self.home_paths.append(dict(start=start, end=end, width=width, timber=timber))
+        self.harbor_paths.append(dict(start=start, end=end, width=width, timber=timber))
 
-    def home_village(self):
-        """A waterfront row, a shared lane and homes above it, fitted to the rock shelf."""
-        shed_colors = [(147,56,44),(181,150,70),(104,132,119),
-                       (150,60,45),(83,111,145),(155,65,47)]
-        home_colors = [(221,218,198),(211,215,199),(222,204,157)]
-        for side in (-1, 1):
-            # Keep the entire waterfront on surveyed dry rock for every supported seed.
-            waterfront = next(x for x in range(44, 121, 2)
-                              if all(self.terrain_height(side*(x+offset), z) is not None
-                                     for offset in (-1.2, 1.2) for z in range(-124, 3)))
-            def bank(x):
-                return side*(waterfront+x-44)
-
-            deck = self.shared_quay(side, waterfront)
-            self.home_paths.append(dict(start=(bank(44),-122),end=(bank(44),0),
-                                        width=2.4,timber=True))
-            self.footpath((bank(69),-124), (bank(69),0), 1.8)
-            # One continuous row shares the quay. Home paths pass around the row ends.
-            for i,z in enumerate((-22,-30,-38,-46,-54,-62)):
-                self.boathouse(bank(56),z,side,deck,
-                               shed_colors[(i+(side > 0)) % len(shed_colors)],
-                               open_bay=i % 3 == 1,row=0 if side < 0 else 1)
-                self.footpath((bank(49.5),z), (bank(44),z), 1.8, timber=True)
-            for i, z in enumerate((-22,-62,-102)):
-                self.house(bank(84), z, width=14, depth=12 if i != 1 else 14,
-                           color=home_colors[(i+(side > 0)) % len(home_colors)])
-                crossing = (-10,-74,-110)[i]
-                self.footpath((bank(75.5),z), (bank(69),z), 1.8)
-                self.footpath((bank(69),crossing), (bank(44),crossing), 1.8)
-                # Modest gardens and benches give the common lane a human scale.
-                for offset in (-4, 4):
-                    x, zz = bank(72), z+offset
-                    y = self.terrain_height(x, zz)
-                    self.box(x, zz, 1.2, 1.6, y, .45, (115,91,62))
-                    self.cone(x, zz, y+.45, .9, 1.1, (94,119,68), 6)
-                x, zz = bank(72), z+10
-                y = self.terrain_height(x, zz)
-                self.box(x, zz, .9, 2.5, y+.5, .18, (134,107,72))
-                for offset in (-.9, .9):
-                    self.box(x, zz+offset, .5, .22, y, .5, (93,85,70))
-                self.box(x+side*.4, zz, .12, 2.5, y+.6, .65, (134,107,72))
-                # Return trips connect actual shed/home doors to the common waterfront.
-                points = ([(bank(49.5),-22),(bank(44),-22),(bank(44),-10)] if i == 0
-                          else [(bank(75.5),z),(bank(69),z)]
-                          + ([(bank(69),crossing)] if crossing != z else [])
-                          + [(bank(44),crossing)])
-                self.home_trips.append(dict(id=f'home_{side}_{i}', points=points,
-                                            carry=i == 0, pause=8+i*3))
-            # Working fittings stand beside the walk, leaving the footway unobstructed.
-            for z in (-42,-82):
-                x = bank(47.5)
-                y = self.walking_height(x,z)
-                for dz in (-.7,.7):
-                    self.box(x,z+dz,1.4,1.2,y,.8,(142,112,67))
-                    self.box(x,z+dz,1.5,1.3,y+.8,.12,(87,77,58))
-        self.structures.append(dict(place='home', village_homes=6, waterfront_sheds=12))
+    def harbor_scenery(self, layout):
+        """Render an already composed layout; neither building recipes nor life place sites."""
+        for quay in layout['quays']:
+            self.shared_quay(quay,layout)
+        decks = {q['id']:q['height'] for q in layout['quays']}
+        for b in layout['buildings']:
+            identity = f'archipelago/harbor/{layout["id"]}/{b["id"]}'
+            if b['kind'] == 'boathouse':
+                self.boathouse(b['x'],b['z'],b['side'],decks[b['quay']],b['color'],
+                               b['open_bay'],b['quay'],length=b['width'],width=b['depth'],identity=identity)
+            else:
+                self.house(b['x'],b['z'],b['width'],b['depth'],b['color'],identity=identity)
+        for path in layout['paths']:
+            self.footpath(path['start'],path['end'],path['width'],path['timber'])
+            self.harbor_paths[-1].update(path)
+        self.harbor_trips.extend(layout['trips'])
+        for item in layout['furniture']:
+            x,z = item['position']
+            y = self.terrain_height(x,z)
+            if item['kind'] == 'workshop':
+                self.shore_workshop(x,z)
+            elif item['kind'] == 'planter':
+                self.box(x,z,1.2,1.6,y,.45,(115,91,62))
+                self.cone(x,z,y+.45,.9,1.1,(94,119,68),6)
+            else:
+                self.box(x,z,.9,2.5,y+.5,.18,(134,107,72))
+                for offset in (-.9,.9):
+                    self.box(x,z+offset,.5,.22,y,.5,(93,85,70))
+                self.box(x+item['side']*.4,z,.12,2.5,y+.6,.65,(134,107,72))
+        self.structures.append(dict(place=layout['id'],shore=list(self.docks[layout['pier_indices'][0]][1]),
+                                    harbor=layout['id'],kind=layout['kind']))
 
     def dressing(self):
         r = self.rng
         self.structures = []
-        self.home_village()
+        for layout in self.harbors:
+            self.harbor_scenery(layout)
         mouth_beacon = self.shore_at("mouth", math.atan2(160,120), 300)
         if mouth_beacon:
             self.lighthouse(*mouth_beacon, small=True)
         for start, end in self.docks:
             self.dock(start, end)
-        for node, (shore, count) in self.sites.items():
-            sx,sz = shore
-            for i in range(count):
-                xx, zz = sx, sz+(i-(count-1)/2)*18
-                if self.field(xx, zz)[0] > 8:
-                    self.house(xx, zz, width=14 if count>1 else 10, depth=9,
-                               color=(137, 57, 45) if count>1 else (122, 116, 87))
-            self.structures.append({"place": node, "shore": list(shore)})
-            if node == "net_sheds":
-                self.shore_workshop(sx+4, sz+45)
-                for i in range(3):
-                    xx, zz = sx-28-i*12, sz+16+i*8
-                    if self.field(xx, zz)[0] > 14:
-                        self.house(xx, zz, width=18-i*2, depth=11,
-                                   color=((178, 151, 103), (184, 182, 157), (147, 72, 49))[i])
-            elif node == "lagoon":
-                # A pale bathing hut, broadleaf canopy and a quiet landing contrast with
-                # the industrial fishing sheds and the bare outer light.
-                self.house(sx+14, sz+16, width=7, depth=6, color=(201, 187, 126))
         for node, small in (("beacon", True), ("outer_light", False)):
             choices = [self.shore_at(node, j*math.pi/12, 330) for j in range(24)]
             shore = next((p for p in choices if p), None)
@@ -872,7 +868,7 @@ class World:
                 else:
                     self.lighthouse(*shore)
                     self.house(shore[0]-18, shore[1]+14, width=15, depth=10,
-                               color=(186, 180, 149))
+                               color=(186, 180, 149), identity=f"archipelago/{node}/keeper")
                     self.structures.append({"place": node, "lighthouse": list(shore)})
         # Trees cluster on fertile sheltered slopes; exposed outer rocks stay bare.
         self.tree_count = 0
@@ -1031,46 +1027,18 @@ class World:
                 for iz in range(math.floor(min(p[2] for p in points)/32),
                                 math.floor(max(p[2] for p in points)/32)+1):
                     land_cells.setdefault((ix,iz),[]).append(points)
-        def ground_at(x,z):
-            y = self.terrain_height(x,z)
-            return y+.09 if y is not None else None
         residents = []
-        sites = [(node,shore) for node,(shore,_) in self.sites.items()
-                  if node in ('net_sheds','lagoon')]
         colors = [(181,111,55),(65,99,129),(179,164,109),(136,66,53)]
-        for node,(sx,sz) in sites:
-            nx,nz = self.nodes[node]
-            distance = math.hypot(sx-nx,sz-nz)
-            ux,uz = (sx-nx)/distance, (sz-nz)/distance
-            for shift in (0,9):
-                start = (sx-ux*9-uz*shift,sz-uz*9+ux*shift)
-                probes = [ground_at(start[0]+dx,start[1]+dz)
-                          for dx,dz in ((1,0),(-1,0),(0,1),(0,-1))]
-                if any(h is None for h in probes):
-                    continue
-                gx,gz = probes[0]-probes[1],probes[2]-probes[3]
-                gradient = math.hypot(gx,gz)
-                tx,tz = (-gz/gradient,gx/gradient) if gradient > .001 else (-uz,ux)
-                for length in (9,5,2.5):
-                    end = (start[0]+tx*length,start[1]+tz*length)
-                    samples = [(start[0]+(end[0]-start[0])*t/8,
-                                start[1]+(end[1]-start[1])*t/8) for t in range(9)]
-                    heights = [ground_at(*p) for p in samples]
-                    clear = all(not any(abs(x-bx) < width/2+1 and abs(z-bz) < depth/2+1
-                                        for bx,bz,width,depth in self.buildings)
-                                for x,z in samples)
-                    if (clear and all(h is not None for h in heights)
-                            and max(heights)-min(heights) <= .8):
+        for trip in self.harbor_trips:
+            route = []
+            for p in trip['points']:
+                while len(route) >= 2:
+                    a,b = route[-2:]
+                    if abs((b[0]-a[0])*(p[1]-b[1])-(b[1]-a[1])*(p[0]-b[0])) > 1e-5:
                         break
-                if not clear or any(h is None for h in heights) or max(heights)-min(heights) > .8:
-                    continue
-                i = len(residents)
-                residents.append(dict(start=[start[0],heights[0],start[1]],
-                                      end=[end[0],heights[-1],end[1]], period=32+i*4,
-                                      phase=i*7, coat=colors[i%len(colors)],
-                                      carry=i%3 == 0, pause=5, points=[]))
-        for trip in self.home_trips:
-            points = self.surveyed_walk(trip['points'])
+                    route.pop()
+                route.append(p)
+            points = self.surveyed_walk(route)
             assert len(points) <= 24 and all(p[1] is not None for p in points)
             i = len(residents)
             length = sum(math.dist(a,b) for a,b in zip(points,points[1:]))
@@ -1090,20 +1058,7 @@ class World:
         return actors,flocks,residents,ground
 
     def marina(self):
-        """Two small boats alongside each home jetty, outside the central departure lane."""
-        berths = []
-        for pier, (start, end) in enumerate(self.docks[:2]):
-            dx, dz = end[0]-start[0], end[1]-start[1]
-            length = math.hypot(dx, dz)
-            dx, dz = dx/length, dz/length
-            for side in (-1, 1):
-                x = start[0] - dx*3 - dz*side*5.5
-                z = start[1] - dz*3 + dx*side*5.5
-                berths.append(dict(id=f'home_{pier}_{"port" if side < 0 else "starboard"}',
-                                   x=x, z=z, heading=math.atan2(-dx, -dz),
-                                   recipe='SAILBOAT_7M' if side < 0 else 'RUNABOUT',
-                                   ties=[[start[0]+dx*t, start[1]+dz*t] for t in (0, 5)]))
-        return berths
+        return [berth for layout in self.harbors for berth in layout['berths']]
 
     def write_life(self, output):
         actors,flocks,residents,ground = self.life()
@@ -1244,8 +1199,8 @@ class World:
                         "arrival_radius_m": radius}
                        for name,node,radius in self.places],
             "routes": routes, "structures": self.structures,
-            "life": life, "marina": self.marina(), "home_paths": self.home_paths,
-            "boathouses": self.boathouses, "home_quays": self.home_quays,
+            "life": life, "marina": self.marina(), "footpaths": self.harbor_paths, "harbors": self.harbors,
+            "boathouses": self.boathouses, "quays": self.harbor_quays,
             "dock_footprints": [{"start": a, "end": b, "width_m": 4.2} for a,b in self.docks],
             "limits": ["Bounded offline bake; outside rectangle is collision shore",
                        "Seed variation preserves the same region/route grammar",
@@ -1289,6 +1244,7 @@ class World:
                                     "target": target}
         (output/"manifest.json").write_text(json.dumps(manifest, indent=2)+'\n', newline='\n')
         self.preview(output)
+        harbors.preview(self.harbors,output,self.field,self.docks)
         return manifest
 
 
@@ -1297,7 +1253,20 @@ def main():
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--output", type=Path, default=ROOT/"assets/geometry/archipelago")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--harbor-seed", action="append", default=[], metavar="ID=SEED",
+                        help="Change only home, net_sheds or lagoon; offline bake only")
     args = parser.parse_args()
+    overrides = {}
+    for value in args.harbor_seed:
+        try:
+            identity,seed = value.split('=',1)
+            if identity not in harbors.KINDS or identity in overrides:
+                raise ValueError()
+            overrides[identity] = int(seed)
+        except ValueError:
+            parser.error('--harbor-seed requires a unique home, net_sheds or lagoon ID and integer seed')
+    if args.self_test and overrides:
+        parser.error('--harbor-seed cannot be combined with --self-test')
     if args.self_test:
         signatures = []
         for seed in (DEFAULT_SEED, DEFAULT_SEED+1, DEFAULT_SEED+2):
@@ -1309,7 +1278,7 @@ def main():
         assert len(set(signatures)) == 3
         print("archipelago_generator=ok seeds=3")
     else:
-        result = World(args.seed).build().write(args.output)
+        result = World(args.seed,overrides).build().write(args.output)
         print(f'archipelago seed={args.seed}: {result["counts"]}')
 
 

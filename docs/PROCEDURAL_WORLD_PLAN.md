@@ -1,9 +1,9 @@
 # Skerry Reach procedural archipelago
 
-**State** — A0–A10/shore merged (#232, #233); L1 revised locally with dedicated boathouses.
-**Open** — Human review of the revised boathouses/shared quays; L2–L6 follow below; wider platform qualification deferred.
+**State** — A0–A10/shore merged; L2a procedural harbour experiment implemented/qualified locally.
+**Open** — Human comparison of three seeded sites/local seeds; further L2 detail and L3–L6 remain.
 **Done when** — A connected harbour community reads at the helm; native checks and human review complete.
-**Next** — Review the boathouse correction, then L2 working berths; no PR/publication authorized for this milestone.
+**Next** — Human helm comparison, then choose the next composition pattern; no PR/publication authorized.
 
 ## Living harbour and neighbouring islands — 2026-11-27
 
@@ -25,7 +25,7 @@ URLs and reuse rights are unknown; the bare-skerries reference carries a PIX GAL
 | Step | Work and review | Status |
 | --- | --- | --- |
 | L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | Revised after user drive; boathouse/shared-quay review pending |
-| L2 | Enrich working berths with readable fittings and varied moored craft where clearance permits; develop the connected waterfront from L1's review. | Planned |
+| L2 | Enrich working berths with readable fittings and varied moored craft where clearance permits; develop the connected waterfront from L1's review. | L2a implemented/qualified; human comparison next; further berth detail unscheduled |
 | L3 | Expand resident activities with pairs, sitting and boat inspection; connect routines to actual destinations and time of day. | Planned |
 | L4 | Connect boat arrivals/departures to shore activity; qualify approaches and player conflicts before adding docking motion. | Planned |
 | L5 | Give Net Sheds a working rhythm, the lagoon quiet cottages and the outer light solitude; improve low-skerry silhouettes where they help the trip. | Planned |
@@ -42,6 +42,84 @@ persistent inhabitants; unrestricted reactive AI and physical wakes; runtime see
 browser and broader platform/night qualification. Existing plugin/marina, living-city,
 Gothenburg (paused), sunset and other Open loops retain their owners. This milestone uses
 native local life and does not resume those tracks or alter public-room compatibility.
+
+### L2a procedural harbour experiment — authorized 2026-11-27
+
+The user accepts the current exploratory direction and asks for more procedural harbour
+layouts and houses. Build the hybrid proposal: reusable authored waterfront patterns composed
+from stable site seeds and surveyed shore constraints, with building recipes rendering the
+result. Home Harbour is the compact fishing village, Net Sheds a working marina retaining its
+workshop identity, and Hidden Lagoon the quiet cottage landing.
+
+One focused implementation step covers a common layout description (buildings, quays, paths,
+land destinations, pier/berth identities and resident trips), separate per-site random streams,
+varied building counts/dimensions/colours and terrain-fitted placement. Life consumes generated
+destinations; boats consume the generated berth layout. Preserve the launch and graph routes.
+Provide offline single-site seed overrides and top-down comparison evidence. Validate three
+world seeds plus local seed isolation, layout connectivity, overlap/slope, pier and hull
+clearance, contacts/seeks and native CPU/GPU views; run the build/full suite and a no-audio
+windowed check before committing the experiment.
+
+Done when all three places have distinct, repeatable layouts, navigable approaches and
+connected footways, with a documented native review build. Human acceptance remains separate.
+Defer arbitrary harbour-site search/coast orientation, runtime seeds, Lua authoring and public
+multiplayer. Existing jobs/citizen ladder, physical wakes, reactive traffic, audio, wider
+platform/night and other Open loops keep their owners; L3–L6 are not implicitly completed.
+
+### L2a implementation and qualification — 2026-11-27
+
+The offline planner in `tools/archipelago_harbors.py` describes parcels, building parameters,
+quays, pier identities, berths/ties, door/quay/lane destinations, connected footway edges,
+furniture and shortest resident trips. The mesh recipes consume this data; native local life
+and boat contacts consume the baked trips/berths. Each site's SHA-256-derived local seed has
+an independent random stream, with explicit `--harbor-seed ID=SEED` overrides. House windows
+use harbour/building identities, avoiding global-emission-order changes to other rooms.
+
+Recipe 7's default has a fishing village at Home Harbour (eleven boat stores/four homes/four
+moored craft), a working marina at Net Sheds (four stores/three homes/six moored craft and the
+workshop), and three cottages/one moored runabout at Hidden Lagoon. Eight residents use their
+actual generated doors and public walks; three carry supplies. Counts, proportions, palettes,
+parcel fit, path connections and marina finger positions vary by local seed. Two new marina
+piers have real navigation cuts and render-water infill. Landing water ends are extended when
+necessary to fit full hull envelopes; existing launch and graph-route clearances remain.
+
+Default: 92,887 triangles, including 36,239 navigation water and 65 presentation infill
+triangles, a 637,337-byte scenery pack and 110 residential window records. The region's
+coast/route grammar remains unchanged. `harbors.svg`/`harbors.png` show the shoreline field,
+layout footprints, access graph, quays, piers and schematic berths for all three sites.
+
+Verification on Apple Silicon/macOS Debug, `PROTEUS_GPU_TESTS=ON`:
+
+- Complete native build passes without warnings. `caffeinate -diu ctest --preset full -j 8`
+  passes **655/655** tests in 117.85 s, including 36 GPU-labelled checks; graphics and local
+  sockets are available outside the sandbox. The generator validator passes in 52.14 s.
+- Three world seeds pass connected shoreline topology, 12 m navigation approaches/routes,
+  rounded traffic clearance, solid piers/render sea beneath them, model-sized moored-hull
+  water clearance and non-overlap, correct tie points, per-frontage connected footways,
+  building exclusion/land/slope checks and feet on the actual terrain/decks/ramps. Local
+  seed overrides for all three sites preserve the other layout descriptions. Repeat bakes
+  and shipped geometry/headers/layout metadata match.
+- A separate full bake with `home=3084981942` changes Home Harbour's buildings/layout while
+  Net Sheds and lagoon descriptions remain byte-for-byte equal as serialized data. Default
+  and variant top-down diagrams were inspected. The documented Net Sheds override command
+  also bakes successfully and preserves Home Harbour/lagoon descriptions. Native C checks pass generated berth poses,
+  moving/stopped contacts, lighting/window behavior and repeated positive/negative seeks;
+  the ordinary explorer circuit remains 8.46 km in 909.22 simulated seconds.
+- CPU/GPU daytime captures at all three sites and the marina's GPU evening view were inspected
+  at normal game resolution; [current images/commands](procedural/README.md#three-procedural-harbours--2026-11-27).
+  Initial GPU attempts failed monitor initialization; retry with display-sleep prevention
+  succeeds. The isolated `--no-audio --renderer gpu --demo-idle --demo --frames 1200
+  --time-scale 8 --start -716,-651,-90` windowed run completes with 9,739 ticks (81.16 simulated
+  seconds), 1,990 active authority chunks and zero restarts; its last frame was inspected.
+  This establishes scripted execution and frame inspection, not human motion acceptance.
+- Changed local documentation links, C formatting and `git diff --check` pass.
+
+The current contract is in the world/playing guides. L2a is ready for human comparison;
+this does not close the living-harbour milestone. Site anchors and X-facing banks are still
+selected for this region; there is no arbitrary-island site search, generic street network,
+runtime regeneration, authored-layout import, Lua authoring or public multiplayer. Residents
+remain independent schedules, without shared jobs or reactive avoidance. Wider platform,
+packaged/browser, focused human motion/night review and other open-loop owners stay deferred.
 
 ### L1 implementation and qualification — 2026-11-27
 
@@ -91,6 +169,9 @@ the player remains aboard. Browser, Release/package, Windows/Linux and physical-
 qualification remain deferred. The broader milestone remains open.
 
 ### L1 boathouse correction — 2026-11-27
+
+Historical recipe 6 checkpoint; L2a above supersedes its fixed layouts, budgets and
+Net Sheds conversion follow-up.
 
 The user found L1 cool but rejected reusing residential houses as waterfront sheds. The new
 requirement is a distinct boat-store family with no/few windows, occasional boat openings,

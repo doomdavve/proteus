@@ -140,7 +140,7 @@ def check_seed(seed, output):
     for actor in manifest['life']['actors']:
         for p in traffic_samples(actor):
             assert mesh.contains(p,8), ('traffic',seed,actor['id'],p)
-    assert len(manifest['marina']) == 4
+    assert 9 <= len(manifest['marina']) <= 12
     for berth in manifest['marina']:
         h = berth['heading']
         length, beam = (7, 2.4) if berth['recipe'] == 'SAILBOAT_7M' else (5.8, 2.15)
@@ -151,26 +151,78 @@ def check_seed(seed, output):
                      berth['z']-math.sin(h)*across+math.cos(h)*along)
                 assert mesh.contains(p,.1), ('marina hull over shore/pier',seed,berth,p)
         assert abs(berth['x']) > 20, ('marina launch clearance',seed,berth)
-    # Boat stores are a separate windowless family, adjoining in continuous rows on shared quays.
-    assert len(manifest['boathouses']) == 12 and len(manifest['home_quays']) == 2
-    assert sum(shed['open_bay'] for shed in manifest['boathouses']) == 4
-    for row in range(2):
-        sheds = sorted((shed for shed in manifest['boathouses'] if shed['row'] == row),
+    def hull(berth):
+        length,beam = (7,2.4) if berth['recipe'] == 'SAILBOAT_7M' else (5.8,2.15)
+        h = berth['heading']
+        return [(berth['x']-math.cos(h)*across-math.sin(h)*along,
+                 berth['z']-math.sin(h)*across+math.cos(h)*along)
+                for across,along in ((-beam/2-.45,-length/2-.9),(beam/2+.45,-length/2-.9),
+                                     (beam/2+.45,length/2+.9),(-beam/2-.45,length/2+.9))]
+    def separated(a,b):
+        for poly in (a,b):
+            for p,q in zip(poly,poly[1:]+poly[:1]):
+                axis = (q[1]-p[1],p[0]-q[0])
+                pa = [x*axis[0]+z*axis[1] for x,z in a]
+                pb = [x*axis[0]+z*axis[1] for x,z in b]
+                if max(pa) <= min(pb) or max(pb) <= min(pa):
+                    return True
+        return False
+    for i,a in enumerate(manifest['marina']):
+        pier = manifest['dock_footprints'][a['pier']]
+        for tie in a['ties']:
+            assert generator.segment_distance(tie,pier['start'],pier['end']) < .001
+        for b in manifest['marina'][i+1:]:
+            assert separated(hull(a),hull(b)), ('overlapping berth envelopes',seed,a,b)
+    layouts = manifest['harbors']
+    assert {h['kind'] for h in layouts} == {'fishing_village','working_marina','cottage_landing'}
+    for layout in layouts:
+        nodes = {n['id']:n for n in layout['destinations']}
+        links = {identity:set() for identity in nodes}
+        for path in layout['paths']:
+            a,b = path['from'],path['to']
+            assert path['start'] == nodes[a]['position'] and path['end'] == nodes[b]['position']
+            links[a].add(b)
+            links[b].add(a)
+        for quay in layout['quays']:
+            expected = {n['id'] for n in nodes.values() if n['frontage'] == quay['id']}
+            pending = [next(iter(expected))]
+            seen = set(pending)
+            while pending:
+                for other in links[pending.pop()]:
+                    if other not in seen:
+                        seen.add(other)
+                        pending.append(other)
+            assert seen == expected, ('disconnected waterfront destinations',seed,layout['id'])
+            for _,z in generator.harbors.samples((0,quay['z0']),(0,quay['z1']),1):
+                for x in (quay['x0'],quay['x1']):
+                    point = (x*quay['side'],z)
+                    assert not mesh.contains(point), ('shared quay outside solid shore',seed,point)
+                    assert world.terrain_height(*point) < quay['height']
+        for i,building in enumerate(layout['buildings']):
+            assert building['door'] in nodes
+            points = generator.harbors.footprint(building,.5)
+            heights = [world.terrain_height(*p) for p in points]
+            assert all(h is not None for h in heights), ('building over water',seed,building)
+            if building['kind'] == 'house':
+                assert max(heights)-min(heights) <= 2.5, ('steep house foundation',seed,building)
+            for other in layout['buildings'][i+1:]:
+                assert not generator.harbors.overlaps(building,other,-.001), \
+                    ('overlapping harbour buildings',seed,building['id'],other['id'])
+        for trip in layout['trips']:
+            assert trip['start'] in nodes and trip['end'] in nodes
+            assert trip['points'][0] == nodes[trip['start']]['position']
+            assert trip['points'][-1] == nodes[trip['end']]['position']
+    # Boat stores are windowless; the independently emitted mesh meets at party walls.
+    for quay in manifest['quays']:
+        sheds = sorted((shed for shed in manifest['boathouses'] if shed['row'] == quay['id']),
                        key=lambda shed:shed['z'])
-        assert len(sheds) == 6 and all(shed['windows'] == 0 for shed in sheds)
         for a,b in zip(sheds,sheds[1:]):
-            assert math.isclose(b['z']-a['z'],(a['width']+b['width'])/2), ('shed gap',seed,row)
+            assert math.isclose(b['z']-a['z'],(a['width']+b['width'])/2), ('shed gap',seed,quay['id'])
             assert a['base'] == b['base'] and a['x'] == b['x']
         for shed in sheds:
-            quay = next(q for q in manifest['home_quays'] if q['side'] == shed['side'])
-            assert shed['base'] == quay['height']
+            assert shed['windows'] == 0 and shed['base'] == quay['height']
             assert math.isclose(abs(shed['x'])-shed['length']/2,quay['x1'])
-            assert quay['z0'] <= shed['z']-shed['width']/2 < shed['z']+shed['width']/2 <= quay['z1']
-    for quay in manifest['home_quays']:
-        for z in range(int(quay['z0']),int(quay['z1'])+1):
-            for x in (quay['x0'],quay['x1']):
-                assert not mesh.contains((x*quay['side'],z)), ('shared quay outside solid shore',seed)
-                assert world.terrain_height(x*quay['side'],z) < quay['height']
+    assert any(shed['open_bay'] for shed in manifest['boathouses'])
     assert len(manifest['life']['residents']) >= 8
     for resident in manifest['life']['residents']:
         points = resident['points'] or [resident['start'],resident['end']]
@@ -193,8 +245,8 @@ def check_seed(seed, output):
         a,b,c = [world.vertices[i] for i in ids]
         assert (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]) > 0, \
             ('footpath faces underground',seed)
-    assert len(manifest['home_paths']) >= 20
-    for path in manifest['home_paths']:
+    assert len(manifest['footpaths']) >= 20
+    for path in manifest['footpaths']:
         a,b = path['start'],path['end']
         for i in range(65):
             p = a[0]+(b[0]-a[0])*i/64,a[1]+(b[1]-a[1])*i/64
@@ -206,7 +258,7 @@ def check_seed(seed, output):
             continue
         for x,_,z in resident['points']:
             assert any(generator.segment_distance((x,z),path['start'],path['end'])
-                       < path['width']/2 for path in manifest['home_paths']), \
+                       < path['width']/2 for path in manifest['footpaths']), \
                 ('resident leaves visible footway',seed,x,z)
     # A second way through the inner islands must be materially longer, not a duplicate
     # segment over the same water. The separating island itself must be solid.
@@ -311,7 +363,26 @@ def check_boathouse_shell():
     print('boathouse_shell=ok openings=real doors=solid roofs=closed windows=none')
 
 
+def check_local_seed_isolation():
+    baseline = generator.World(generator.DEFAULT_SEED)
+    baseline.plan_dressing()
+    signatures = {}
+    for identity in generator.harbors.KINDS:
+        seed = generator.harbors.site_seed(generator.DEFAULT_SEED,identity)
+        changed = generator.World(generator.DEFAULT_SEED,{identity:seed+1})
+        changed.plan_dressing()
+        assert changed.islands == baseline.islands and changed.nodes == baseline.nodes
+        for before,after in zip(baseline.harbors,changed.harbors):
+            if before['id'] != identity:
+                assert before == after, ('local seed rearranged another harbour',identity,before['id'])
+            else:
+                assert before['buildings'] != after['buildings'], ('seed did not change layout',identity)
+                signatures[identity] = len(after['buildings'])
+    print('harbor_seed_isolation=ok sites=3 buildings_vary='+str(signatures))
+
+
 def main():
+    check_local_seed_isolation()
     check_house_seams()
     check_boathouse_shell()
     with tempfile.TemporaryDirectory() as directory:
@@ -338,6 +409,8 @@ def main():
                 assert (generated['recipe'],generated['seed']) == (stored['recipe'],stored['seed'])
                 assert generated['routes'] == stored['routes']
                 assert generated['places'] == stored['places']
+                for key in ('harbors','marina','footpaths','quays','boathouses','life'):
+                    assert generated[key] == stored[key], ('stale harbour metadata',key)
             elif path.suffix != '.png':
                 assert path.read_text() == shipped.read_text(), f'Stale default bake: {path.name}'
     print('archipelago_generator=ok seeds=3 repeat=identical shipped=geometry_matched')

@@ -240,8 +240,8 @@ static int life(void)
     CHECK(frame.traffic.vessel_count == 4 && !frame.traffic.lift);
     CHECK(frame.traffic.routes == &scene->traffic);
     CHECK(frame.gull_count == 26 && !frame.lamp_count);
-    CHECK(frame.harbor.berth_count == 4 && frame.harbor.omit_ferry);
-    CHECK(frame.harbor.line_count == 8);
+    CHECK(frame.harbor.berth_count == (int)scene->berth_count && frame.harbor.omit_ferry);
+    CHECK(frame.harbor.line_count == 2 * (int)scene->berth_count);
     CHECK(frame.harbor.ferry.scale.x == 0);
     size_t moving = 0, stopped = 0;
     for (unsigned i = 0; i < scene->traffic.actor_count; ++i) {
@@ -345,7 +345,7 @@ static int marina_and_clock(void)
     WaterfrontVesselMotion motion = waterfront_route_motion(&scene->traffic, 1, 0);
     printf("archipelago_fishing position=%g,%g heading=%g triangles=%zu\n", -motion.position.x,
         motion.position.z, motion.heading * RAD2DEG, mesh->triangle_count);
-    CHECK(scene->berths_present && scene->berth_count == 4);
+    CHECK(scene->berths_present && scene->berth_count >= 9 && scene->berth_count <= 12);
     WaterfrontSceneFrame frame = { 0 };
     boat_archipelago_evaluate(world.water, 0, (Vector3) { 0 }, (Vector3) { 0 }, &frame);
     for (unsigned i = 0; i < scene->berth_count; ++i) {
@@ -510,7 +510,7 @@ static int house_windows(void)
                 ++late;
         }
         CHECK(emitted == frame.scenery_count);
-        CHECK(frame.scenery_count + 10 * 16 + 8
+        CHECK(frame.scenery_count + 16 * 16 + 8
             < (int)(sizeof(frame.scenery) / sizeof(frame.scenery[0])));
     }
     CHECK(evening > 0 && late < evening);

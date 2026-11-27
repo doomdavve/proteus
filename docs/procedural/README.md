@@ -3,9 +3,49 @@
 The [additional art direction](../PROCEDURAL_WORLD_PLAN.md#additional-art-direction--2026-11-25)
 records the user’s fishing-boat, sea, sunset and marina photographs for future iterations.
 
+## Three procedural harbours — 2026-11-27
+
+Current native experiment: seeded layouts feed building recipes, resident paths and berth
+positions. Captures are agent-inspected game frames, not human acceptance. The
+[plan](../PROCEDURAL_WORLD_PLAN.md#l2a-procedural-harbour-experiment--authorized-2026-11-27)
+records qualification and the [world guide](../PROCEDURAL_WORLD.md#harbour-composition-and-local-seeds)
+explains offline overrides and limits.
+
+| Home Harbour: fishing village | Net Sheds: working marina | Hidden Lagoon: cottage landing |
+| --- | --- | --- |
+| ![Fishing village, CPU](harbor-home-cpu.png) | ![Marina, CPU](harbor-marina-cpu.png) | ![Cottage landing, CPU](harbor-cottages-cpu.png) |
+| ![Fishing village, GPU](harbor-home-gpu.png) | ![Marina, GPU](harbor-marina-gpu.png) | ![Cottage landing, GPU](harbor-cottages-gpu.png) |
+
+![Working marina at 21:00, GPU](harbor-marina-evening.png)
+
+Top-down diagrams use the shoreline field and generated layout description. Left is Home
+Harbour, centre Net Sheds, right Hidden Lagoon. Pale footprints are homes, coloured rows
+boat stores; thin lines are footpaths, broad timber shapes quays/piers, white marks schematic
+boats. The [labelled SVG](../../assets/geometry/archipelago/harbors.svg) supports closer inspection.
+
+![Default local seeds](harbor-layouts.png)
+
+Changing only Home Harbour to seed 3084981942 adds/recomposes its homes and boat stores;
+the other two baked harbour descriptions remain identical:
+
+![Only Home Harbour's seed changed](harbor-layouts-home-variant.png)
+
+Reproduce from the repository root. Use `--renderer gpu` for corresponding GPU captures.
+
+```sh
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start -28,-24,-55 --lighting-hour 12 --time 1 --screenshot build/harbor-home-cpu.png
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start -716,-651,-90 --lighting-hour 12 --time 1 --screenshot build/harbor-marina-cpu.png
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start 834,-1227,90 --lighting-hour 12 --time 1 --screenshot build/harbor-cottages-cpu.png
+./build/wake_velocity --no-audio --renderer gpu --location archipelago --demo-idle \
+  --start -716,-651,-90 --lighting-hour 21 --time 20 --screenshot build/harbor-marina-evening.png
+```
+
 ## Adjoining boathouses — 2026-11-27
 
-Current Home Harbour revision following the user's L1 drive: twelve dedicated windowless
+Historical Home Harbour revision following the user's L1 drive: twelve dedicated windowless
 boat stores in adjoining rows of six on shared raised timber quays. Wide double doors
 and four real open bays replace residential facades. Homes retain their windows behind the
 rows. Agent-inspected game captures; human review of this revision remains pending.
