@@ -41,13 +41,13 @@ struct BoatSceneDefinition;
 const struct BoatSceneDefinition *boat_archipelago_life(void);
 
 typedef struct {
-    Vector3 start, end; // Simulation X, terrain Y, simulation Z; reflected only by presentation.
+    Vector3 start, end; // Simulation X/Z, walking-surface Y; presentation reflects X.
     float period, phase;
     Color coat;
     float pause; // Seconds at each destination; remainder of period is the return walk.
     bool carry;
     unsigned point_count; // Zero retains the two-endpoint shore route.
-    Vector3 points[24]; // Surveyed simulation-space footway, including terrain heights.
+    Vector3 points[24]; // Surveyed simulation-space footway, including quay/ramp heights.
 } BoatArchipelagoResident;
 
 const BoatArchipelagoResident *boat_archipelago_residents(size_t *count);

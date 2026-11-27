@@ -3,13 +3,42 @@
 The [additional art direction](../PROCEDURAL_WORLD_PLAN.md#additional-art-direction--2026-11-25)
 records the user’s fishing-boat, sea, sunset and marina photographs for future iterations.
 
-## Living harbour L1 — 2026-11-27
+## Adjoining boathouses — 2026-11-27
+
+Current Home Harbour revision following the user's L1 drive: twelve dedicated windowless
+boat stores in adjoining rows of six on shared raised timber quays. Wide double doors
+and four real open bays replace residential facades. Homes retain their windows behind the
+rows. Agent-inspected game captures; human review of this revision remains pending.
+The [owning plan](../PROCEDURAL_WORLD_PLAN.md#l1-boathouse-correction--2026-11-27)
+records verification and limits.
+
+| CPU day | GPU day | GPU evening |
+| --- | --- | --- |
+| ![Adjoining timber boat stores and shared quay](boathouse-day.png) | ![Same boat stores in GPU](boathouse-day-gpu.png) | ![Windowless sheds at 21:00](boathouse-evening-gpu.png) |
+
+| Passing the row, CPU | Open bay and double boat doors, GPU |
+| --- | --- |
+| ![Six stores meet without gaps](boathouse-passage.png) | ![Windowless boat-store frontage](boathouse-open-gpu.png) |
+
+```sh
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start -28,-24,-55 --lighting-hour 12 --time 1 --screenshot build/boathouse-day.png
+./build/wake_velocity --no-audio --renderer gpu --location archipelago --demo-idle \
+  --start -28,-24,-55 --lighting-hour 21 --time 20 --screenshot build/boathouse-evening-gpu.png
+./build/wake_velocity --no-audio --renderer cpu --location archipelago --demo-idle \
+  --start -28,-50,-65 --lighting-hour 12 --time 35 --screenshot build/boathouse-passage.png
+./build/wake_velocity --no-audio --renderer gpu --location archipelago --demo-idle \
+  --start -32,-30,-90 --lighting-hour 12 --time 1 --screenshot build/boathouse-open-gpu.png
+```
+
+## Living harbour L1 baseline — 2026-11-27 (history)
 
 The [milestone plan](../PROCEDURAL_WORLD_PLAN.md#living-harbour-and-neighbouring-islands--2026-11-27)
 uses the user's waterfront, skerry and village references. L1 connects twelve shed fronts,
 six homes, waterfront walks and lanes, with six home-village resident trips and four residents
 at other landings. CPU/GPU captures below are agent-inspected native game frames, not human
-acceptance. Earlier captures remain as history.
+acceptance. The user subsequently reviewed this baseline and requested the distinct
+boathouse model shown above; these images are superseded history.
 
 | CPU day | GPU day | GPU evening |
 | --- | --- | --- |

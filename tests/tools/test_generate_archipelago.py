@@ -151,6 +151,26 @@ def check_seed(seed, output):
                      berth['z']-math.sin(h)*across+math.cos(h)*along)
                 assert mesh.contains(p,.1), ('marina hull over shore/pier',seed,berth,p)
         assert abs(berth['x']) > 20, ('marina launch clearance',seed,berth)
+    # Boat stores are a separate windowless family, adjoining in continuous rows on shared quays.
+    assert len(manifest['boathouses']) == 12 and len(manifest['home_quays']) == 2
+    assert sum(shed['open_bay'] for shed in manifest['boathouses']) == 4
+    for row in range(2):
+        sheds = sorted((shed for shed in manifest['boathouses'] if shed['row'] == row),
+                       key=lambda shed:shed['z'])
+        assert len(sheds) == 6 and all(shed['windows'] == 0 for shed in sheds)
+        for a,b in zip(sheds,sheds[1:]):
+            assert math.isclose(b['z']-a['z'],(a['width']+b['width'])/2), ('shed gap',seed,row)
+            assert a['base'] == b['base'] and a['x'] == b['x']
+        for shed in sheds:
+            quay = next(q for q in manifest['home_quays'] if q['side'] == shed['side'])
+            assert shed['base'] == quay['height']
+            assert math.isclose(abs(shed['x'])-shed['length']/2,quay['x1'])
+            assert quay['z0'] <= shed['z']-shed['width']/2 < shed['z']+shed['width']/2 <= quay['z1']
+    for quay in manifest['home_quays']:
+        for z in range(int(quay['z0']),int(quay['z1'])+1):
+            for x in (quay['x0'],quay['x1']):
+                assert not mesh.contains((x*quay['side'],z)), ('shared quay outside solid shore',seed)
+                assert world.terrain_height(x*quay['side'],z) < quay['height']
     assert len(manifest['life']['residents']) >= 8
     for resident in manifest['life']['residents']:
         points = resident['points'] or [resident['start'],resident['end']]
@@ -163,9 +183,9 @@ def check_seed(seed, output):
                                for x,z,width,depth in world.buildings), ('resident in building',seed,p)
                 if resident['points']:
                     foot = a[1]+(b[1]-a[1])*i/16
-                    ground = world.terrain_height(*p)
-                    assert ground is not None and .04 <= foot-ground <= .14, \
-                        ('resident feet off terrain',seed,p,foot,ground)
+                    ground = world.walking_height(*p)
+                    assert ground is not None and -.025 <= foot-ground <= .045, \
+                        ('resident feet off walking surface',seed,p,foot,ground)
     # Paths are usable land connections, not decorative strips across water/buildings.
     for ids,color in world.triangles[world.terrain_end:]:
         if color not in ((143,121,91),(152,130,99),(164,157,136)):
@@ -232,29 +252,31 @@ def check_seed(seed, output):
     return manifest
 
 
+def sub(a,b):
+    return tuple(x-y for x,y in zip(a,b))
+def cross(a,b):
+    return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+def dot(a,b):
+    return sum(x*y for x,y in zip(a,b))
+def mesh_hit(world, origin, direction, limit=math.inf):
+    for ids,_ in world.triangles:
+        a,b,c = (world.vertices[i] for i in ids)
+        ab,ac = sub(b,a),sub(c,a)
+        p = cross(direction,ac)
+        det = dot(ab,p)
+        if abs(det) < 1e-9:
+            continue
+        offset = sub(origin,a)
+        u = dot(offset,p)/det
+        q = cross(offset,ab)
+        v,t = dot(direction,q)/det,dot(ac,q)/det
+        if u >= -1e-7 and v >= -1e-7 and u+v <= 1+1e-7 and 0 < t <= limit:
+            return True
+    return False
+
+
 def check_house_seams():
     """Probe the wall/gable junction and overhang from inside, including both windings."""
-    def sub(a,b):
-        return tuple(x-y for x,y in zip(a,b))
-    def cross(a,b):
-        return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
-    def dot(a,b):
-        return sum(x*y for x,y in zip(a,b))
-    def hit(world, origin, direction):
-        for ids,_ in world.triangles:
-            a,b,c = (world.vertices[i] for i in ids)
-            ab,ac = sub(b,a),sub(c,a)
-            p = cross(direction,ac)
-            det = dot(ab,p)
-            if abs(det) < 1e-9:
-                continue
-            offset = sub(origin,a)
-            u = dot(offset,p)/det
-            q = cross(offset,ab)
-            v,t = dot(direction,q)/det,dot(ac,q)/det
-            if u >= -1e-7 and v >= -1e-7 and u+v <= 1+1e-7 and t > 0:
-                return True
-        return False
     for width,depth in ((7,6),(13,9),(16,10.5)):
         world = generator.World(generator.DEFAULT_SEED)
         world.ground = lambda x,z: 0
@@ -263,16 +285,35 @@ def check_house_seams():
         for side in (-1,1):
             for fraction in (-.98,-.5,0,.5,.98):
                 for dy in (-.01,0,.01):
-                    assert hit(world,(0,eave+dy,fraction*depth/2),(side,0,0)), \
+                    assert mesh_hit(world,(0,eave+dy,fraction*depth/2),(side,0,0)), \
                         ('open wall/gable seam',width,depth,side,fraction,dy)
             for end in (-1,1):
-                assert hit(world,(side*(width/2+.6),eave-1,end*(depth/2+.65)),(0,1,0)), \
+                assert mesh_hit(world,(side*(width/2+.6),eave-1,end*(depth/2+.65)),(0,1,0)), \
                     ('open roof underside',width,depth,side,end)
     print('house_seams=ok sizes=3 gables=both overhangs=all')
 
 
+def check_boathouse_shell():
+    for side in (-1,1):
+        for opened in (False,True):
+            world = generator.World(generator.DEFAULT_SEED)
+            world.boathouse(0,0,side,0,(147,56,44),open_bay=opened)
+            assert not world.windows, 'Boat store emitted residential windows'
+            origin = (side*5.6,1.5,0)
+            assert mesh_hit(world,origin,(-side,0,0),2) == (not opened), \
+                ('boat opening blocked or closed door missing',side,opened)
+            assert mesh_hit(world,origin,(-side,0,0),12), 'Open bay lacks a back wall'
+            assert mesh_hit(world,(0,1.5,0),(0,-1,0)), 'Missing boat-store floor'
+            for x in (-4.9,0,4.9):
+                for z in (-3.8,-2,0,2,3.8):
+                    assert mesh_hit(world,(x,3.5,z),(0,1,0)), \
+                        ('open roof underside',side,opened,x,z)
+    print('boathouse_shell=ok openings=real doors=solid roofs=closed windows=none')
+
+
 def main():
     check_house_seams()
+    check_boathouse_shell()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         manifests = [check_seed(seed,root/str(seed)) for seed in

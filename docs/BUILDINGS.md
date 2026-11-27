@@ -125,7 +125,8 @@ Skerry Reach's authored timber houses store individual pane geometry and room se
 `assets/geometry/archipelago/life.h`, rather than imported facade grids. Their CPU/GPU
 presentation shares this glass palette and residential schedule, and the CPU window blend
 (`waterfront_window_tint` in `render/waterfront_lighting`) also colours those panes before
-both renderers draw them. They keep their authored white frames and mullions. See the
+both renderers draw them. They keep their authored white frames and mullions. Home Harbour's
+dedicated adjoining boathouses have no residential panes or occupancy lights. See the
 [procedural world contract](PROCEDURAL_WORLD.md#resource-contract).
 
 Windows have a reveal in three tiers, all from this module so the CPU and GPU draw the same faces.

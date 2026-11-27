@@ -21,12 +21,20 @@ The sea surface continues beneath jetty decks; their solid collision footprints 
 holes in the rendered water.
 The central launch/departure lane stays open.
 
-Home Harbour's waterfront has twelve small timber sheds in red, ochre, muted green and
-blue, with six pale homes behind them. Timber walks run along both shores; cross-paths
-connect shed and home doors to the waterfront and a shared lane. Benches, planted boxes
-and supply stacks occupy the spaces beside those paths. The layout stays on surveyed dry
-rock for each baked seed; the walks are land scenery, not new navigable piers. Buildings
-and shore furniture are visual scenery without pedestrian interaction or new boat contacts.
+Home Harbour's waterfront has twelve dedicated timber boathouses, arranged in two
+adjoining rows of six. Within each row their side walls and roof valleys meet with
+no gaps. Each bank shares one level timber quay with visible fascia, piles and steps down
+to the existing jetty. The stores have plain pitched roofs, wide braced double boat doors,
+no windows or chimneys, and four genuinely open bays with floors, side/back walls and closed
+roof undersides. They do not use the residential house model or emit lit window panes.
+
+Six pale homes stand behind them. Paths connect their doors to the common quay by going
+around the shed rows, with benches, planted boxes and supply stacks beside the walks.
+Residents follow the raised quay and connecting ramps as well as the surveyed terrain.
+Quays stay over dry rock for each baked seed; the existing navigation water and jetty
+collision footprints remain unchanged. The open boat stores, buildings and shore furniture
+are scenery viewed from aboard, without drive-in boat access, pedestrian interaction or
+new boat contacts.
 
 The boat starts at Home Harbour, facing the harbour mouth. The inner channels and more open
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`

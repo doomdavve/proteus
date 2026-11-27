@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import map_pack  # noqa: E402
 
-RECIPE = 5
+RECIPE = 6
 DEFAULT_SEED = 41717
 STEP = 16
 WATER_STEP = 32
@@ -174,6 +174,8 @@ class World:
         self.windows = []
         self.home_paths = []
         self.home_trips = []
+        self.boathouses = []
+        self.home_quays = []
 
     def field(self, x, z):
         result, peak = -10000., 0
@@ -482,6 +484,130 @@ class World:
         if width >= 12:
             self.box(x+width*.23,z+.7, .7,.85,base+wall+rise-.9,2.0,(116,99,81))
 
+    def slab(self, top, thickness, color):
+        """Closed panel, including its underside; top winds clockwise in simulation X/Z."""
+        a,b,c = top[:3]
+        if (b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]) > 0:
+            top = list(reversed(top))
+        bottom = [(x,y-thickness,z) for x,y,z in top]
+        self.quad(*top, color)
+        self.quad(*reversed(bottom), tuple(max(0,k-24) for k in color))
+        for i in range(4):
+            j = (i+1)%4
+            self.quad(top[i],bottom[i],bottom[j],top[j],color)
+
+    def boathouse(self, x, z, side, base, color, open_bay=False, row=0):
+        """A windowless timber boat store, with a water-facing gable and wide doors."""
+        length, width, wall, rise = 10., 8., 3.6, 2.1
+        x0,x1,z0,z1 = x-length/2,x+length/2,z-width/2,z+width/2
+        front,back = x-side*length/2,x+side*length/2
+        self.buildings.append((x,z,length,width))
+        self.boathouses.append(dict(x=x,z=z,length=length,width=width,side=side,
+                                    base=base,opening_width=5.4,opening_height=3.0,
+                                    open_bay=open_bay,row=row,windows=0))
+        timber = (222,211,179)
+        dark = tuple(int(k*.58) for k in color)
+        # Real shell: no wall or fake dark panel behind an open doorway. The darker back
+        # and party walls remain visible inside, with a timber floor on the shared quay.
+        self.box(x,z,length,width,base-.18,.18,(132,109,78))
+        self.box(back,z,.22,width,base,wall,dark)
+        for zz in (z0+.11,z1-.11):
+            self.box(x,zz,length,.22,base,wall,color)
+        opening = 5.4
+        post = (width-opening)/2
+        for end in (-1,1):
+            self.box(front,z+end*(opening/2+post/2),.22,post,base,wall,color)
+        self.box(front,z,.22,opening,base+3.0,wall-3.0,color)
+        # Gables and a plain closed pitched roof, with no house chimney/attic windows.
+        for xx in (x0,x1):
+            a,b,c = (xx,base+wall,z0),(xx,base+wall+rise,z),(xx,base+wall,z1)
+            self.tri((a,b,c) if xx == x0 else (c,b,a),color)
+        for end in (-1,1):
+            # Party-wall eaves meet exactly: there is no overhang into the neighbour roof.
+            edge = z+end*width/2
+            self.slab([(x0-.35,base+wall+rise+.18,z),
+                       (x1+.35,base+wall+rise+.18,z),
+                       (x1+.35,base+wall+.18,edge),
+                       (x0-.35,base+wall+.18,edge)],.18,(169,83,49))
+            # Sloping verge only on the exposed front/back; small simple fascia.
+            for xx in (x0-.38,x1+.24):
+                self.slab([(xx,base+wall+rise+.22,z),(xx+.14,base+wall+rise+.22,z),
+                           (xx+.14,base+wall+.22,edge),(xx,base+wall+.22,edge)],
+                          .16,timber)
+        self.box(x,z,length+.74,.18,base+wall+rise+.18,.12,(138,68,43))
+        # A sparse timber rhythm, restricted to the front pillars and gable.
+        for end in (-1,1):
+            self.box(front-side*.16,z+end*(opening/2+.12),.14,.2,base,3.12,timber)
+        self.box(front-side*.16,z,.14,opening+.44,base+3.0,.18,timber)
+        if not open_bay:
+            door = tuple(max(0,k-25) for k in color)
+            for leaf in (-1,1):
+                zz = z+leaf*opening/4
+                self.box(front-side*.17,zz,.14,opening/2-.04,base+.06,2.87,door)
+                # Broad horizontal braces read as working double doors at game scale.
+                for height in (.6,2.3):
+                    self.box(front-side*.26,zz,.1,opening/2-.22,base+height,.13,timber)
+                for dz in (-.7,0,.7):
+                    self.box(front-side*.25,zz+dz,.06,.055,base+.1,2.8,
+                             tuple(min(255,k+12) for k in door))
+            self.box(front-side*.32,z,.1,.1,base+.1,2.9,timber)
+        else:
+            # Open doors fold against the outer pillars, leaving the complete opening clear.
+            for end in (-1,1):
+                self.box(front-side*.26,z+end*3.35,.14,.7,base+.05,2.88,dark)
+                self.box(front-side*.35,z+end*3.35,.08,.58,base+.65,.12,timber)
+        # No residential panes, domestic door steps or lit attic window are emitted here.
+
+    def shared_quay(self, side, waterfront):
+        """One level timber dock for the adjoining shed row on this bank."""
+        x0,x1 = waterfront-1.2,waterfront+7
+        z0,z1 = -124.,2.
+        height = max(self.terrain_height(side*x,z)
+                     for x in (x0,x1) for z in range(-124,3))+ .18
+        self.home_quays.append(dict(side=side,x0=x0,x1=x1,z0=z0,z1=z1,height=height))
+        count = math.ceil((z1-z0)/1.5)
+        for i in range(count):
+            z = z0+(i+.5)*(z1-z0)/count
+            self.box(side*(x0+x1)/2,z,x1-x0,(z1-z0)/count-.025,
+                     height-.18,.18,(139+(i%2)*6,116+(i%2)*6,85+(i%2)*6))
+        # Water-facing fascia and regularly spaced piles make the shared dock legible.
+        self.box(side*x0,(z0+z1)/2,.18,z1-z0,height-.45,.45,(108,87,62))
+        for z in range(-122,3,6):
+            for x in (x0+.2,x1-.2):
+                ground = self.terrain_height(side*x,z)
+                self.box(side*x,z,.38,.38,max(0,ground-.2),
+                         height-max(0,ground-.2),(89,75,57))
+        # The existing solid jetty remains the approach; steps join its deck to the quay.
+        start,end = self.docks[0 if side < 0 else 1]
+        dx,dz = end[0]-start[0],end[1]-start[1]
+        length = math.hypot(dx,dz)
+        dx,dz = dx/length,dz/length
+        top_x = side*(x0+.15)
+        t = (top_x-start[0])/(end[0]-start[0])
+        top = (top_x,start[1]+t*(end[1]-start[1]))
+        for i in range(8):
+            a,b = i*.6,(i+1)*.6
+            y = height-(height-1.6)*(i+1)/8
+            points = [(top[0]-dx*along-dz*across,y,top[1]-dz*along+dx*across)
+                      for along,across in ((a,-1.2),(b,-1.2),(b,1.2),(a,1.2))]
+            self.slab(points,.22,(147,122,88))
+        return height
+
+    def walking_height(self, x, z):
+        """Visible walking surface: raised common quay, connecting ramp, or baked rock."""
+        ground = self.terrain_height(x,z)
+        if ground is None:
+            return None
+        for quay in self.home_quays:
+            across = x*quay['side']
+            if quay['z0'] <= z <= quay['z1'] and quay['x0'] <= across <= quay['x1']+18:
+                if across <= quay['x1']:
+                    return quay['height']
+                land = self.terrain_height(quay['side']*(quay['x1']+18),z)+.08
+                t = (across-quay['x1'])/18
+                return max(ground+.08,quay['height']+(land-quay['height'])*t)
+        return ground+.08
+
     def cone(self, x, z, base, radius, height, color, sides=6):
         tip = (x, base+height, z)
         for i in range(sides):
@@ -607,6 +733,12 @@ class World:
         for a,b in zip(route, route[1:]):
             dx,dz = b[0]-a[0],b[1]-a[1]
             cuts = {0.,1.}
+            for quay in self.home_quays:
+                for across in (quay['x0'],quay['x1'],quay['x1']+18):
+                    if dx:
+                        t = (across*quay['side']-a[0])/dx
+                        if 0 < t < 1:
+                            cuts.add(t)
             triangles = []
             for ix in range(math.floor(min(a[0],b[0])/32), math.floor(max(a[0],b[0])/32)+1):
                 for iz in range(math.floor(min(a[1],b[1])/32), math.floor(max(a[1],b[1])/32)+1):
@@ -623,9 +755,9 @@ class World:
                         cuts.add(round(t, 9))
             for t in sorted(cuts)[:-1]:
                 x,z = a[0]+dx*t,a[1]+dz*t
-                points.append([x,self.terrain_height(x,z)+.09,z])
+                points.append([x,self.walking_height(x,z)+.01,z])
         x,z = route[-1]
-        points.append([x,self.terrain_height(x,z)+.09,z])
+        points.append([x,self.walking_height(x,z)+.01,z])
         return points
 
     def footpath(self, start, end, width=1.8, timber=False):
@@ -638,9 +770,9 @@ class World:
             for along, side in ((i,-1),(i+1,-1),(i+1,1),(i,1)):
                 x = start[0]+dx*length*along/count-dz*side*width/2
                 z = start[1]+dz*length*along/count+dx*side*width/2
-                y = self.terrain_height(x, z)
+                y = self.walking_height(x, z)
                 assert y is not None, ('footpath over water', x, z)
-                corners.append((x, y+.08, z))
+                corners.append((x, y+.012, z))
             color = ((143, 121, 91) if i % 2 else (152, 130, 99)) if timber else (164, 157, 136)
             self.quad(corners[0], corners[3], corners[2], corners[1], color)
         self.home_paths.append(dict(start=start, end=end, width=width, timber=timber))
@@ -658,17 +790,22 @@ class World:
             def bank(x):
                 return side*(waterfront+x-44)
 
-            # A continuous pedestrian waterfront stays outside the unchanged navigation.
-            self.footpath((bank(44),-122), (bank(44),0), 2.4, timber=True)
+            deck = self.shared_quay(side, waterfront)
+            self.home_paths.append(dict(start=(bank(44),-122),end=(bank(44),0),
+                                        width=2.4,timber=True))
             self.footpath((bank(69),-124), (bank(69),0), 1.8)
-            for i, z in enumerate((-12,-32,-52,-72,-92,-112)):
-                self.house(bank(56), z, width=10, depth=12 if i % 2 else 11,
-                           color=shed_colors[(i+(side > 0)) % len(shed_colors)])
-                self.footpath((bank(49.5),z), (bank(44),z), 1.8)
+            # One continuous row shares the quay. Home paths pass around the row ends.
+            for i,z in enumerate((-22,-30,-38,-46,-54,-62)):
+                self.boathouse(bank(56),z,side,deck,
+                               shed_colors[(i+(side > 0)) % len(shed_colors)],
+                               open_bay=i % 3 == 1,row=0 if side < 0 else 1)
+                self.footpath((bank(49.5),z), (bank(44),z), 1.8, timber=True)
             for i, z in enumerate((-22,-62,-102)):
                 self.house(bank(84), z, width=14, depth=12 if i != 1 else 14,
                            color=home_colors[(i+(side > 0)) % len(home_colors)])
-                self.footpath((bank(75.5),z), (bank(44),z), 1.8)
+                crossing = (-10,-74,-110)[i]
+                self.footpath((bank(75.5),z), (bank(69),z), 1.8)
+                self.footpath((bank(69),crossing), (bank(44),crossing), 1.8)
                 # Modest gardens and benches give the common lane a human scale.
                 for offset in (-4, 4):
                     x, zz = bank(72), z+offset
@@ -682,14 +819,16 @@ class World:
                     self.box(x, zz+offset, .5, .22, y, .5, (93,85,70))
                 self.box(x+side*.4, zz, .12, 2.5, y+.6, .65, (134,107,72))
                 # Return trips connect actual shed/home doors to the common waterfront.
-                points = ([(bank(49.5),-12),(bank(44),-12),(bank(44),-22)] if i == 0
-                          else [(bank(75.5),z),(bank(69),z),(bank(44),z)])
+                points = ([(bank(49.5),-22),(bank(44),-22),(bank(44),-10)] if i == 0
+                          else [(bank(75.5),z),(bank(69),z)]
+                          + ([(bank(69),crossing)] if crossing != z else [])
+                          + [(bank(44),crossing)])
                 self.home_trips.append(dict(id=f'home_{side}_{i}', points=points,
                                             carry=i == 0, pause=8+i*3))
             # Working fittings stand beside the walk, leaving the footway unobstructed.
             for z in (-42,-82):
                 x = bank(47.5)
-                y = self.terrain_height(x,z)
+                y = self.walking_height(x,z)
                 for dz in (-.7,.7):
                     self.box(x,z+dz,1.4,1.2,y,.8,(142,112,67))
                     self.box(x,z+dz,1.5,1.3,y+.8,.12,(87,77,58))
@@ -1106,6 +1245,7 @@ class World:
                        for name,node,radius in self.places],
             "routes": routes, "structures": self.structures,
             "life": life, "marina": self.marina(), "home_paths": self.home_paths,
+            "boathouses": self.boathouses, "home_quays": self.home_quays,
             "dock_footprints": [{"start": a, "end": b, "width_m": 4.2} for a,b in self.docks],
             "limits": ["Bounded offline bake; outside rectangle is collision shore",
                        "Seed variation preserves the same region/route grammar",

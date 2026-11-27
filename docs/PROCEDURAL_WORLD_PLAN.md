@@ -1,9 +1,9 @@
 # Skerry Reach procedural archipelago
 
-**State** — A0–A10/shore merged (#232, #233); living-harbour L1 implemented locally.
-**Open** — Human native review of L1; L2–L6 follow below; wider platform qualification deferred.
+**State** — A0–A10/shore merged (#232, #233); L1 revised locally with dedicated boathouses.
+**Open** — Human review of the revised boathouses/shared quays; L2–L6 follow below; wider platform qualification deferred.
 **Done when** — A connected harbour community reads at the helm; native checks and human review complete.
-**Next** — Human harbour drive, then L2 working berths; no PR/publication authorized for this milestone.
+**Next** — Review the boathouse correction, then L2 working berths; no PR/publication authorized for this milestone.
 
 ## Living harbour and neighbouring islands — 2026-11-27
 
@@ -24,7 +24,7 @@ URLs and reuse rights are unknown; the bare-skerries reference carries a PIX GAL
 
 | Step | Work and review | Status |
 | --- | --- | --- |
-| L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | Implemented; native checks below, human review pending |
+| L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | Revised after user drive; boathouse/shared-quay review pending |
 | L2 | Enrich working berths with readable fittings and varied moored craft where clearance permits; develop the connected waterfront from L1's review. | Planned |
 | L3 | Expand resident activities with pairs, sitting and boat inspection; connect routines to actual destinations and time of day. | Planned |
 | L4 | Connect boat arrivals/departures to shore activity; qualify approaches and player conflicts before adding docking motion. | Planned |
@@ -44,6 +44,9 @@ Gothenburg (paused), sunset and other Open loops retain their owners. This miles
 native local life and does not resume those tracks or alter public-room compatibility.
 
 ### L1 implementation and qualification — 2026-11-27
+
+Historical recipe 5 baseline; the subsequent boathouse correction supersedes its shed model,
+layout, walking heights and mesh/window budgets below.
 
 Recipe 5 replaces the six isolated home fronts with twelve colourful waterfront sheds and
 six pale homes, timber waterfront walks, cross-paths, a shared lane, benches, planters and
@@ -75,17 +78,63 @@ Verification on Apple Silicon/macOS Debug, `PROTEUS_GPU_TESTS=ON`:
   pauses, return headings, route positions over negative/positive cycles, repeat seeks and
   existing world/traffic/window checks.
 - CPU noon/slow-passage/sunset arrival and GPU noon/evening frames were inspected at the
-  normal game resolution; [review images and commands](procedural/README.md#living-harbour-l1--2026-11-27).
+  normal game resolution; [review images and commands](procedural/README.md#living-harbour-l1-baseline--2026-11-27-history).
   The native GPU 1,200-frame idle-helm demo from `--start -28,-65,-65` completes with
   `--no-audio`. This is scripted windowed execution, not a human motion/play acceptance.
 - Changed local documentation links, C formatting and `git diff --check` pass.
 
-The current behavior is recorded in the world and playing guides. L1 awaits a human arrival,
-slow passage and dusk drive before L2. Residents still repeat independent routes: there is
+The user subsequently drove this baseline and requested the boathouse correction below.
+The world and playing guides describe the revised behavior. Residents still repeat independent routes: there is
 no reactive avoidance, seating/chatting, day-specific attendance, real shared supply task,
 boarding, new boat arrivals or audio layer. Walking surfaces and buildings are scenery;
 the player remains aboard. Browser, Release/package, Windows/Linux and physical-device
 qualification remain deferred. The broader milestone remains open.
+
+### L1 boathouse correction — 2026-11-27
+
+The user found L1 cool but rejected reusing residential houses as waterfront sheds. The new
+requirement is a distinct boat-store family with no/few windows, occasional boat openings,
+adjoining walls and a shared dock. This feedback is a request for revision, not acceptance
+of the resulting model. Continue on the same local milestone branch; L2 remains planned.
+
+Recipe 6 supplies twelve dedicated, windowless timber boathouses in two continuous rows of six.
+The walls and roof valleys meet without gaps inside each row. There are eight wide
+braced double doors and four genuinely open bays with floors, back/side walls and solid roof
+undersides. There are no chimneys, domestic steps, attic windows or residential panes.
+Six existing pale homes remain behind them. Each bank shares a level piled timber quay;
+steps join the existing jetty and ramped cross-paths go around the row ends. Resident routes
+and supply stacks follow the visible deck/ramp heights, not the buried ground.
+
+Default bake: 96,966 triangles (36,192 navigation water), 672,378-byte scenery pack and
+142 residential window records. The compiled navigation/presentation water, route headers,
+four moored craft and moving boats are unchanged. The quay decks lie over surveyed dry
+rock, so this adds no new water obstruction. Open bays are scenery, not navigable interiors
+or interactive docking. The dedicated recipe is currently used at Home Harbour; converting
+Net Sheds belongs with its L5 working-site pass.
+
+Verification on Apple Silicon/macOS Debug, `PROTEUS_GPU_TESTS=ON`:
+
+- Complete native build passes without warnings.
+- Final `caffeinate -i ctest --preset full -j 8` passes **655/655** tests in 121.60 s,
+  including 36 GPU-labelled checks, outside the sandbox for graphics and local sockets.
+- Three-seed generator regression passes actual open-door ray probes, solid closed doors,
+  floors and closed roof undersides on both orientations, no emitted residential windows,
+  adjoining row bounds and shared deck heights/dry-ground placement. Existing navigation,
+  berth and pier-water checks, walk/building clearance, feet on raised surfaces, repeat
+  bakes and shipped geometry all pass.
+- Native C world/traffic/seek/window checks pass, including all ten residents on the new
+  routes. CPU noon/passage and GPU noon/evening/open-bay frames are inspected at normal
+  resolution; [current review images](procedural/README.md#adjoining-boathouses--2026-11-27).
+- An isolated no-audio GPU `--demo-idle --demo --frames 1200 --time-scale 8` run from
+  `--start -28,-65,-65` completes with 1,458 simulation ticks in 255 active chunks and zero
+  restarts. The [last window frame](procedural/boathouse-motion-final.png) is inspected.
+  Focus loss pauses the world during the run: only 12.15 simulated seconds are exercised,
+  so this establishes asset/window execution, not sustained focused motion or human acceptance.
+- Changed local links, C formatting and `git diff --check` pass.
+
+Human visual/play acceptance remains pending for this revision. The broader L2–L6 milestone,
+reactive actors, jobs, docking interactions, sound and cross-platform/browser qualification
+remain with the existing owners and limits above.
 
 ## Additional art direction — 2026-11-25
 
