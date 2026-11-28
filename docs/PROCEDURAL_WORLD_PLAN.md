@@ -1,12 +1,9 @@
 # Skerry Reach procedural archipelago
 
-**State** — Existing generator varies a fixed region; the user finds its seeds too similar.
-**Open** — New-coast generator G0–G7 below, amended by the village-dense direction review;
-living-harbour L2 detail/L3–L6 remain deferred.
-**Done when** — Seeds create visibly different, navigable, densely inhabited regions with
-travelling boats and reproducible output.
-**Next** — G0 quality contract with the decided settlement density, timetabled docking voyages
-and frame budgets; then G1 atlas with settlement capacity and a G1b dressed-slice drive.
+**State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
+**Open** — G0–G7, including the G1b pilot; remaining L2/L3–L6 work stays with the owners below.
+**Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
+**Next** — G0 bounded density/scene contract, G1 coast-and-capacity atlas, then the recommended G1b dressed drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -22,6 +19,32 @@ nor offline C-header bakes is a requirement for the replacement. Generate geogra
 then discover navigable connections and settlement sites in that geography. Reusable building
 recipes remain useful; fixed island centres, destination coordinates and canal carving do not
 form the new region skeleton.
+
+### Alignment with the original direction — reconciled 2026-11-28
+
+The owning goal remains the [boating playground](BOATING_PLAN.md#direction): enjoyable free
+boating, recognizable places, low-resolution integer-scaled presentation, expressive water
+and an archipelago worth exploring. The [living-harbour milestone](#living-harbour-and-neighbouring-islands--2026-11-27)
+adds coherent waterfront settlements and purposeful local life. New regional generation is
+the response to the user's finding that seeds look the same; it supports that experience,
+not a separate terrain-engine or city-simulator project. The mapped
+[Vinga adventure](FREE_RIDING_ADVENTURE_PLAN.md#experience-and-geographic-scope) remains a
+separate geographic track; fictional Skerry Reach does not replace or block it.
+
+The [recorded user decisions](#user-decisions-adopted-2026-11-28) extend the initial small
+harbour experiment with village density, real NPC docking and timetabled travel. Preserve
+those later decisions, while retaining the original playable-slice workflow and scope limits.
+The G-steps and current scope below are authoritative; review prose is rationale/history,
+not an additional checklist of features to implement.
+
+| Original intention / accepted extension | Owning implementation and limit |
+| --- | --- |
+| Different coastlines with several substantial islands and usable passages | G1/G2; prove this in the atlas and at the helm, without requiring a particular map silhouette or tracing Marstrand. |
+| More procedural houses, harbours and marinas that feel inhabited | G1 capacity, G1b character pilot, G3/G4 full composition. Use the accepted provisional density ranges below; examples of buildings/services in review prose are not all mandatory assets. |
+| Purposeful local life, boats connecting real places | G4 extends L4's NPC arrival/departure slice through shared paths/services. Reuse existing hulls, workboat, residents, gulls, moorings and clock where possible. |
+| Free exploration and a satisfying boat trip | User can launch, reset, explore and return without jobs, economy, boarding, progression or a precision player-docking objective. Include nearby starts so a larger region does not force a long voyage for every review. |
+| Simple, locally reviewable engineering | Reuse the world/render/resource boundaries and shared plugin-capable contracts. Do not create parallel archipelago docking, a general editor, a new rendering engine or an ecosystem simulator. |
+| World quality ahead of generation cost | An offline bake can deliver the milestone. Runtime, porting and workers are conditional delivery work, not prerequisites for proving the world. |
 
 ### Marstrand reference and quality priority — 2026-11-28
 
@@ -42,15 +65,21 @@ taking longer to build. Runtime generation remains an option after the world is 
 
 ### Scope and decisions
 
-- Begin with one bounded region at roughly the current trip scale. Generate its coastline,
-  island arrangement, passages, terrain, launch, harbour candidates and navigation graph.
-  Streaming/infinite geography is unnecessary for proving new coastlines.
+- Begin with one bounded region. The user permits growing it beyond the current trip scale
+  to fit convincing villages rather than thinning them out. G0 chooses a finite region size
+  and scene/resource envelope, preserving short starts and reviewable boat trips. Generate
+  its coast, passages, terrain, launch, site roles and route graph; streaming/infinite geography
+  is unnecessary.
 - Sample continuous geography parameters from the seed: land coverage, island scale spectrum,
   clustering, ridge direction/strength, inlet reach and exposure. These are generative controls,
   not a small library of complete map silhouettes or a randomly rotated existing map.
-- Preserve the Swedish coastal direction: rounded granite, small skerries, sparse exposed
-  vegetation and more inhabited sheltered water. Art identity can remain consistent while
-  geography and settlement arrangements change substantially.
+- Preserve rounded Swedish coastal granite, several substantial islands, offlying skerries,
+  sparse exposed vegetation and clustered villages around sheltered water. Adopt provisional
+  per-world targets of 2–4 villages around 30–80 buildings each, 3–6 marinas/guest harbours,
+  1–2 industrial fishing harbours and 15+ boathouse groups, plus scattered cottages. G0/G1b
+  tune these targets against the reference, site capacity and finished-frame measurements;
+  count shared/overlapping facilities explicitly rather than double-counting them. Quiet
+  water and bare islands provide contrast within a recognizably inhabited region.
 - Runtime is an explicit delivery option. Keep the production language/delivery choice open
   until the atlas and native pilot trips establish geographic quality. Then use measurements
   and integration cost to choose the implementation. C17 is a natural runtime path, fitting
@@ -94,17 +123,23 @@ taking longer to build. Runtime generation remains an option after the world is 
    through every inconvenient island.
 4. **Choose spawn and settlement sites.** Survey shoreline arcs for usable water approaches,
    protected berths, adequate land area and tolerable slopes. Generate varied site counts and
-   distribution, with an initial minimum of three useful destinations; they need not all
-   be populated harbours. One richer sheltered frontage can contrast with quiet landings,
-   rocky coves or navigation landmarks. Choose a safe launch
+   distribution against the accepted settlement-role/density targets. Three useful
+   destinations are only the early navigation-fixture floor, not the final inhabited-world
+   target. Include sufficient sheltered frontage and inland rock shelves for villages and
+   fishing/marina work sites before accepting the geography; quiet coves and seamarks add
+   contrast without substituting for village capacity. Prefer plausible stepped foundations
+   and local terraces where suitable, rather than forcing every site flat. Choose a safe launch
    and its heading from the site; normalize coordinates only after generation if required by
    the game. Rotation/translation alone must not count as geographic diversity.
 5. **Fit local layouts.** Replace X-facing-bank assumptions with local shore tangent/inland
    frames. Follow curved waterfronts, fit footprints to real buildable parcels, and select
    patterns by site shape: cove-edge settlement, compact quay village, asymmetric finger
    marina, small landing. Preserve adjoining boat stores where that pattern is selected;
-   homes can cluster, terrace or spread according to land. Derive footways, berths and life
-   destinations from the accepted layout; reserve entrances before filling berths.
+   homes cluster into villages, step up rock or become isolated cottages according to role.
+   Derive footways, berths and life destinations from the accepted layout; reserve entrances
+   before filling berths. Generate travelling voyages between distinct sites, with actual
+   arrivals, dock dwells and departures, using the shared path/service machinery. A small
+   circle at one site cannot count as an inter-place voyage.
 6. **Bake a coherent world snapshot.** Mesh land/water, solid pier footprints and rendered sea
    beneath decks from the same source. Produce collision resources, scenery, spawn/places,
    routes, layouts and life together. Run exact mesh/hull checks after coarse field checks;
@@ -121,14 +156,15 @@ playability repairs cannot erase the generated regional character.
 
 | Step | Concrete work | Exit evidence |
 | --- | --- | --- |
-| G0 · quality contract | Set region/trip scale, boat envelopes and turning room, significant-island criteria, the through-passage journey below, acceptable scene mesh/memory limits and reproducibility. Register discovery/hold-out seeds and failure fixtures. Record generation timings by stage for information, without making latency an acceptance gate. | A written quality checklist and review setup. No 1 s/few-seconds generation target or early language/runtime commitment; keep finished-game frame-time and memory requirements. |
-| G1 · geography and boat-trip atlas | Prototype the ridge/cluster/saddle algorithm without settlements. Show the fixed 16-seed atlas at identical scale, first-attempt failures and accepted/retried outputs, water components, significant island IDs, hull-clear corridors and paired channel banks. Produce an entering/turning/emerging helm sequence for representative straits using a minimal exporter if needed. | Human review sees clearly different multi-island arrangements and convincing travel between them. Prove coarse through-passages before decorating maps or choosing a production language; changed hashes/colours and an attractive overhead image are insufficient. |
-| G2 · exact navigation and pilot trips | Refine clearance-aware paths, launch and destination selection from geography. Add bounded deterministic retry/scoring and repair diagnostics. Use a temporary native exporter/adapter now, rather than deferring all game integration to G5. | Coarse checks over at least 100 recorded seeds, plus exact final-mesh/hull and turning checks and native pilot drives on a fixed smaller set, including failures. A route through a pond, outside boundary water or one-island perimeter cannot qualify. Atlas/pilot approval precedes runtime/language optimization decisions. |
-| G3 · site discovery and shore frames | Rank sheltered shoreline arcs and usable inland parcels; choose separated destinations and headings, including quiet/non-settlement sites. Generalize shore-local geometry frames. | Fitted sites on curved/differently oriented shores, usable approaches and launches, no settlement on unusable cliffs. Assign names/landmarks to generated roles. Human review sees a reason to visit, without uniform settlement density on every island. |
-| G4 · settlements and life | Compose local topology and building clusters around accepted sites; connect quays, homes, work/landing destinations and berths. Derive traffic, gull regions and resident trips from valid geography/layouts. | Several seeds show different harbour arrangements at the helm, with inhabited sheltered water and quiet stretches. Validate footways, overlap, slopes, pier/hull clearance, actor routes and pause/seek behavior. Different house counts on an unchanged frontage do not satisfy layout diversity. |
-| G5 · world snapshot and delivery choice | Formalize the pilot adapter into caller-owned world resources and both renderers. After quality review, choose offline bake, native runtime or both, and the implementation language. Retain the baseline recipe/exporter. If runtime is selected, plan a complete in-memory snapshot and a responsive progress/cancel loading flow. | Matching render/collision data, correct spawn/heading/reset, safe resource lifetimes over repeated generate/play/leave cycles and useful failure/seed diagnostics. A longer high-quality bake is acceptable. No swap while old simulation/views reference old data. |
-| G6 · performance and optional runtime qualification | Profile the accepted generator and optimize measured bottlenecks without reducing world quality. Port to C17 when production/runtime measurements justify it; preserve pure generation and canonical data. Add a cancellable worker if needed for responsiveness; keep GPU upload on the graphics thread. | Per-stage time, memory, mesh and candidate/retry counts. Loading/cancellation/lifetime checks if runtime is enabled. C generation remains free of files, drawing, input, audio and window APIs. Select offline delivery if that preserves quality more effectively; generation speed does not decide geographic acceptance. |
-| G7 · closing review | Run build/full CTest, representative CPU/GPU captures and no-audio windowed drives; review the atlas and complete trips with the user. Move supported behavior into the world guide and update commands. Retain/drop unresolved work explicitly. | Multiple seeds produce visibly different, well-built multi-island regions and enjoyable trips; failures and offline/runtime/platform limits are documented. Only then close this track; automation does not infer human acceptance. |
+| G0 · quality contract | Set bounded region/trip scale, boat clearance/turning room, multi-island journey proof, settlement-role capacity and accepted provisional density. Define world-population and visible-frame budgets separately, including existing berth/service/scene limits, buildings, boats, windows, frame time and memory for both renderers. Survey shared path/service gaps for repeated and multi-stop docking voyages, ownership and berth reservations. Record generation timing without making it a geographic acceptance gate. | A bounded, measurable world contract linked to the original boating experience. Rendering budget is for the finished frame, not a reason to make generation cheap or quietly thin villages. Runtime/language remain open. |
+| G1 · coast-and-capacity atlas | Prototype geography without full settlement dressing. Show the fixed 16-seed atlas, first attempts/rejections, water components, substantial island IDs and hull-clear through-passages. Overlay sheltered frontage, buildable rock shelves and provisional village/marina/fishing/boathouse site roles. Include representative helm-height entrance/bend/exit views with a minimal exporter. | Clearly different multi-island worlds with coarse boat journeys and capacity for the inhabited-world targets. Neither a pretty empty coast nor another large central island qualifies. No surveyed depth model is required; fishing-site water criteria mean usable hull/approach/turning space. |
+| G1b · early dressed pilot | Recommended default from the recorded decisions, after G1 review and before G2. Roughly dress one accepted seed with existing recipes: one dense village, one marina, one industrial fishing site, adjoining boathouse groups, role-placed gulls and three inter-place journeys. Include real docking at pilot berths through shared services. Survey/spike a minimal shared-contract extension if needed; do not fake arrivals or make a disposable second traffic system. | User drive tests place character, visible density, approaches and berth arrivals early. Existing one-shot services may prove a bounded pilot journey, but do not establish repeating/multi-stop timetable support. The full density target and fleet remain G3/G4 work; G2's 100-seed and exact checks are retained. |
+| G2 · exact navigation and pilot trips | Refine clearance-aware routes, launch and destination selection; add bounded retry/scoring and repair diagnostics. Keep the early native exporter/adapter. Validate boat turning through actual final collision geometry. | Coarse checks over at least 100 recorded seeds and exact mesh/hull/turning checks plus drives on a fixed smaller set, including deliberate failures. Pond, boundary and one-island bypasses cannot qualify. Preserve G1b observations alongside geographic evidence. |
+| G3 · site discovery and shore frames | Fit the role/density mix to generated shoreline arcs and inland parcels. Generalize shore-local frames, stepped foundations and paths. Validate marina/fishing entrances and room for appropriately sized existing craft. | Varied curved/oriented waterfronts, dense village clusters and recognizable industrial fishing sites, with quieter stretches. Useful names/landmarks belong to generated roles, not old coordinates. The region may grow within G0's bounded envelope instead of reducing village character. |
+| G4 · settlements and shared voyages | Compose homes, dedicated boat stores, marinas, fishing quays/workshops, footways, berths and local life. Generate ferry/village calls, fishing departures/returns and leisure voyages between distinct sites. Extend shared service/path contracts for repeat/multi-stop needs under the marina/plugin owners; feed native generated life through the same ownership, pose/contact and reservation rules. Generate deterministic berth, passage and crossing separation. | Several seeds pass helm-level settlement diversity and the accepted density; actual berth arrivals, dwells, departures and repeated schedules pass seeks/reset/contact tests. Traffic keeps its timetable without yielding to the player; scheduled craft remain separated from one another, with existing moving contacts for player conflicts. No duplicate hull ownership or reservation overlap. End-to-end loops between places can repeat; small local laps do not satisfy voyages. |
+| G5 · world snapshot and delivery choice | Consolidate the pilot adapter into caller-owned world/render resources. Choose offline bake, native runtime or both after quality review, retaining the baseline/exporter. If runtime is selected, provide a responsive progress/cancel loading flow and a complete ready snapshot. | Matching CPU/GPU/collision worlds, correct launch/reset/nearby starts, safe repeated generate/play/leave lifetimes and useful failure/seed diagnostics. No swap while old views/simulation reference resources. Offline delivery can satisfy the geographic/living-world milestone. |
+| G6 · measured performance and optional runtime | Profile the accepted scene and generator. Choose batching, merged meshes, culling, instancing or LOD from the actual finished-frame budget; avoid committing to a new rendering architecture in advance. Optimize/port generation if justified; use a cancellable worker only if runtime responsiveness requires it, with GPU work on the graphics thread. | Density/boats/windows remain convincing within measured CPU/GPU frame and memory limits. Record generation time, mesh and retry cost without sacrificing geography for latency. Pure generation obeys the core boundary. |
+| G7 · closing review | Run build/full CTest, representative CPU/GPU captures and no-audio windowed drives; review seed diversity, populated journeys and docking services with the user. Move the supported contract into world/playing/command guides and shared service/plugin specs as applicable. Retain/drop leftovers explicitly. | Several distinct, well-built, inhabited multi-island worlds deliver enjoyable free boating and timetabled docking voyages. Performance, offline/runtime choice and qualification limits are recorded. Close this generator track; do not infer acceptance from automation or mark all L3–L6 work done. |
 
 ### Diversity and correctness gates
 
@@ -146,13 +182,15 @@ Use stable component IDs from the surrounding halo, resolving uncertain external
 qualifying drive stays inside playable water with boundary clearance. A shoreline loop,
 decorative rock, two separate coves, enclosed pond, two cropped tips
 of one island or an open boundary shortcut cannot satisfy the journey proof. Distinguish a
-connected sea component from a sea-connected but uninteresting exterior path. Exact checks
+connected sea component from a sea-connected but uninteresting exterior path. Settlement
+capacity is a separate gate: a navigable but uninhabitable atlas does not satisfy the final
+world requirement. Exact checks
 and pilot trips must confirm candidates discovered on the coarse clearance field.
 
 Use common-scale previews and equivalent helm views. Compare more than screenshots with
 new colours: water/land occupancy after alignment, large-island counts and area distributions,
 shoreline orientation, inlet shapes, passage widths, route-graph connectivity/loops, destination
-separation and settlement topology. Compare masks after rotation/translation normalization
+separation, settlement topology/role mix, village density and the voyages connecting places. Compare masks after rotation/translation normalization
 and compare connectivity too. Keep a held-out seed set; do not tune only the advertised seeds.
 Show first-attempt and rejected worlds as well as winners, reporting acceptance/retry rates
 by sampled parameter range. Offline best-of-N candidate scoring is permitted and recorded;
@@ -211,8 +249,10 @@ wakes crossing to wooded islands. The user's direction:
 - Boathouses/sheds by the water are really important.
 - Gulls in suitable places.
 
-These are requirements for the new generator, not acceptance of any current recipe. The review
-below is a recommendation; the plan's G-steps stay as written until the user confirms it.
+These requests and the user decisions below are incorporated into the current scope and
+G-steps above. The numbered critique is retained as dated review rationale; additional asset
+examples and the ingredient list are suggestions, not blanket implementation requirements.
+None of this establishes acceptance of a generated recipe.
 
 **1. Settlement ambition points the wrong way.** The plan asks for "an initial minimum of three
 useful destinations", says they "need not all be populated harbours", avoids "uniform settlement
@@ -230,7 +270,7 @@ requirements, layout grammar and life, and seeds vary the mix and arrangement:
 | --- | --- | --- |
 | Village | Sheltered cove or sound, large rock shelf rising from the water | Dense irregular house clusters stepping up the slope, red sheds on the waterline, lanes, flagpoles, a church/tower landmark, small stone quays |
 | Marina / guest harbour | Sheltered water with room for a breakwater or long pier | Finger or stern-buoy berths for dozens of boats, masts, service building, fuel pier, kiosk |
-| Fishing harbour (industrial) | Deeper water, open route to the outer sea | Stone/concrete quay, larger trawlers, crane, fish hall/ice house/warehouses, crates, pots, net racks, slipway and boatyard with boats on stands; greyer, less domestic palette |
+| Fishing harbour (industrial) | Hull-clear approaches, turning space and an open route to the outer sea; no new depth model assumed | Stone/concrete quay, larger trawlers, crane, fish hall/ice house/warehouses, crates, pots, net racks, slipway and boatyard with boats on stands; greyer, less domestic palette |
 | Boathouse groups | Any inhabited shore with a gentle shelf; also isolated pairs on skerries | Red/ochre sheds, gable to water, slips and small jetties; a standalone site kind, not village trim |
 | Cottages and natural harbours | Small coves, island interiors | Single summer houses, boats moored bow-to-rock, bathing ladders/sauna |
 | Seamarks and lights | Headlands, outer skerries, passage ends | Lighthouses, pilot lookout, cairns, painted rock marks, spar buoys |
@@ -257,8 +297,8 @@ Closed laps around one site, as the current resident craft do, fail this require
 
 **5. Place gulls by role.** Large flocks at the fishing harbour (roofs, quay, following boats out),
 colonies on bare outer skerries, single birds on village roofs, lamp posts and pier heads, few over
-open water. Cormorants on seamarks, eiders and seals on skerries are cheap additions with the
-same mechanism.
+open water. Cormorants, eiders and seals are optional review suggestions, not additions to the required
+fauna. Reuse gulls first; new species need separate scope and visual review.
 
 **6. Set the frame budget before G4.** The three current sites already use 92,887 triangles, a
 1,536-part scene budget and 110 residential window records. The reference implies hundreds of
@@ -276,7 +316,7 @@ exact checks and the 100-seed evidence.
 positions and the paths voyages take, not only in coast silhouettes. Add these to the G1/G4
 diversity comparison.
 
-**Further Scandinavian archipelago ingredients** to consider (west-coast emphasis):
+**Optional future Scandinavian ingredients** (not adopted delivery requirements; west-coast emphasis):
 
 - Navigation marks that make passages readable: red/green spar buoys, cardinal marks, white
   cairns and painted rock marks, leading lights, lighthouses, a pilot lookout tower.
@@ -292,7 +332,7 @@ diversity comparison.
 - Kayaks, dinghies and boats under sail; long light summer evenings (existing cycle) and a
   foghorn/bells for L6 sound.
 
-**Decisions for the user:**
+**Review questions — historical; resolutions recorded below:**
 
 1. Density targets above, and whether the region may grow beyond the current trip scale to fit
    them.
@@ -305,7 +345,7 @@ diversity comparison.
 This review is documentation only. Local links and the reference file were checked; no build,
 tests or captures were run.
 
-**User decisions — 2026-11-28:**
+### User decisions adopted 2026-11-28
 
 1. **Density: yes.** The per-world targets in point 1 become provisional G0 targets, and the
    region may grow beyond the current trip scale to fit them.
@@ -328,16 +368,45 @@ tests or captures were run.
    and does not replace them. The G1b drive also tests the density targets and docking
    voyages before G3/G4 commit to them.
 
-### Dependencies and deferred work
+### Ownership, limits and alignment audit — 2026-11-28
 
-This planning step authorizes no implementation or runtime delivery yet. The next concrete
-work is G0/G1: the multi-island quality contract, coarse boat-trip evidence and atlas.
-Existing local seed experimentation remains untouched. The living-harbour
-experiment supplies reusable model/layout/life parts, not proof that the new generator is
-finished. Further L2 fittings, L3–L6 interactions/sound, citizen ladder/jobs, physical wakes,
-reactive AI, paused Gothenburg work, arbitrary plugin authoring, public rooms, streaming and
-wider platform/night qualification retain their existing owners. Runtime generation must not
-implicitly bypass the core boundary, public-room policy or release qualification.
+This reconciliation preserves the recorded density, NPC docking and timetable decisions; it
+does not treat all reviewer suggestions as user requirements. G1b remains a recommended
+default for the undecided sequencing question, not a claim of explicit user acceptance.
+Documentation was checked against the boating direction, free-riding adventure, original
+living-harbour steps and the actual shared service header/API. The old procedural-terrain
+deferral is superseded specifically for bounded Skerry Reach; general editor/world-engine
+work remains deferred. No implementation or runtime
+delivery is authorized by this planning step, and no new build/playback evidence is claimed.
+
+- G0–G7 own new geography, population capacity, composition and generated inter-place voyages.
+  Use the L2a model/layout data and native world adapters as the baseline, not as proof that
+  regional generation or dense settlements are solved.
+- L2's generated layout/berth work and L5's site identity feed G3/G4. The NPC arrival/departure
+  portion of L4 is now pulled into G4 by the recorded docking decision. Remaining resident
+  interactions, shore/boat coordination and L6 daily activity/spatial sound stay open under
+  L3–L6; this is integration, not duplicate implementation or silent milestone closure.
+- [Marina authoring](MARINA_AUTHORING_PLAN.md#closing-leftovers--2026-11-15) and the
+  [plugin contract](PLUGIN_API.md) own shared service/path behavior. The current
+  [service definition](../src/core/boat_service.h) is one-shot, with one visitor dock piece;
+  repeated/multi-stop schedules are planned extensions, not existing capability. Keep core
+  data free of Lua/files/rendering and extend the common contract with matching validators
+  and spec updates. Reuse that capability in generated native life; this does not enable
+  arbitrary Lua-authored archipelago worlds or public rooms.
+- Still deferred: player-operated precision/interactive docking, boarding, enterable houses,
+  persistent inhabitants/discovery, jobs/economy/citizen progression, reactive traffic AI,
+  physical wakes, new wildlife species, extra bridges and general editor/streaming systems.
+  Scenic industrial fishing work areas do not imply a fishing/job simulation. Gulls are
+  required local life; other animal suggestions are not scope commitments.
+- Mapped Gothenburg/Vinga, public multiplayer, plugin world imports, release deployment and
+  wider platform/browser/night qualification retain their owners. Marstrand and village
+  photos guide character and spatial relationships, without a geographical reconstruction.
+
+Next is G0, then G1 and the recommended G1b user drive. Check G1b against the boating
+experience before scaling population and traffic work. Quality wins over generation time;
+finished-frame playability and small, reviewable steps remain part of the original contract.
+This audit changes documentation only: local links and whitespace were checked, with no
+new build, game, audio or visual verification claimed.
 
 ## Living harbour and neighbouring islands — 2026-11-27
 
@@ -361,7 +430,7 @@ URLs and reuse rights are unknown; the bare-skerries reference carries a PIX GAL
 | L1 | Compose Home Harbour as waterfront sheds and homes behind them, connected by visible paths and shared outdoor spaces. Add a few purposeful resident trips with endpoint pauses. Preserve launch, routes and moorings. Review arrival, slow passage and dusk at the helm. | Revised after user drive; boathouse/shared-quay review pending |
 | L2 | Enrich working berths with readable fittings and varied moored craft where clearance permits; develop the connected waterfront from L1's review. | L2a implemented/qualified; human comparison next; further berth detail unscheduled |
 | L3 | Expand resident activities with pairs, sitting and boat inspection; connect routines to actual destinations and time of day. | Planned |
-| L4 | Connect boat arrivals/departures to shore activity; qualify approaches and player conflicts before adding docking motion. | Planned |
+| L4 | Connect shore and boat activity; its NPC docking-arrival/departure slice is integrated into G4 using shared marina services. | NPC voyage portion owned by G4; further coordination remains open |
 | L5 | Give Net Sheds a working rhythm, the lagoon quiet cottages and the outer light solitude; improve low-skerry silhouettes where they help the trip. | Planned |
 | L6 | Coordinate daily activity and restrained spatial sound; qualify the milestone and move the resulting contract into the world guide. | Planned |
 
@@ -371,7 +440,7 @@ Human review remains distinct from scripted checks. The L1 question is whether t
 makes it clear where people live, work and keep boats. Photographs guide a fictional settlement;
 this does not promise an Åstol reconstruction or photorealism.
 
-Deferred: jobs/economy and the citizen ladder; interactive docking, enterable homes and
+Deferred: jobs/economy and the citizen ladder; player-operated interactive docking, enterable homes and
 persistent inhabitants; unrestricted reactive AI and physical wakes; runtime seeds/streaming;
 browser and broader platform/night qualification. Existing plugin/marina, living-city,
 Gothenburg (paused), sunset and other Open loops retain their owners. This milestone uses

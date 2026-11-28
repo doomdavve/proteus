@@ -739,8 +739,10 @@ The [free-riding adventure plan](FREE_RIDING_ADVENTURE_PLAN.md) adds a proposed 
 destination/shelter objective and recovery checkpoints. The
 [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md) now owns cargo jobs, equipment unlocks, currency,
 supported dock improvements and progression saves, superseding their blanket deferral here.
-They remain unimplemented; a separate native cargo/crane experiment is playable on `outer`. Procedural terrain, a general
-level editor, full fluid simulation and a general mission scripting system remain deferred.
+They remain unimplemented; a separate native cargo/crane experiment is playable on `outer`. Fictional procedural terrain and harbours now have a bounded experimental owner in the
+[Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md); this supersedes the earlier terrain deferral
+for that location. A general level editor, full fluid simulation and a general mission
+scripting system remain deferred.
 Course personal bests and portable run files already persist. Incremental boat physics follows the
 separate physics plan rather than being a prerequisite for a complete game. Arcade wake jumps,
 landing and capsize now exist in free boating; boost remains deferred. Multiplayer is now a
