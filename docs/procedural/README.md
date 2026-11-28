@@ -242,3 +242,22 @@ Reproduce a destination view using its `capture.start` and `capture.heading_degr
 Use `--renderer cpu` for display-free reference captures. The
 [world guide](../PROCEDURAL_WORLD.md) describes generation and limitations; the
 [owning plan](../PROCEDURAL_WORLD_PLAN.md) records verification and the next review.
+
+## Coast and capacity atlas — 2026-11-28
+
+G1a overhead atlas from [`tools/coast_atlas.py`](../../tools/coast_atlas.py); the
+[plan section](../PROCEDURAL_WORLD_PLAN.md#g1a-atlas--2026-11-28) records results and limits. Each
+tile is the 6 x 6 km crop at 16 m per pixel: blue shades show water that is not hull-clear, clear for
+the 6 m craft and clear for the 10 m craft; coloured numbered land is a substantial island, tan a
+skerry; yellow marks through-passages, red the journey path from the red launch marker; white,
+cyan, orange and magenta squares are village, marina, fishing and boathouse site candidates.
+Agent-generated, not human-reviewed.
+
+| Discovery seeds 1-16, final candidate | Discovery, first attempts |
+| --- | --- |
+| ![Discovery final](atlas/atlas-discovery-final.png) | ![Discovery first](atlas/atlas-discovery-first.png) |
+| **Held-out seeds 101-116, final candidate** | **Held-out, first attempts** |
+| ![Held-out final](atlas/atlas-heldout-final.png) | ![Held-out first](atlas/atlas-heldout-first.png) |
+
+Tile labels read `S<seed> A<attempt> OK|FAIL`. [Summary](atlas/summary.json). Regenerate with
+`python3 tools/coast_atlas.py --out build/coast_atlas` (per-seed JSON and PNGs land there).

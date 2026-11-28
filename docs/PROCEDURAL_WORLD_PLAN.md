@@ -4,7 +4,8 @@
 **Open** — G0–G7, including the G1b pilot; remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
 **G0** — Provisional quality contract drafted 2026-11-28 (below); user review of its numbers owed.
-**Next** — G1 coast-and-capacity atlas (16 + 16 held-out seeds), then the recommended G1b dressed drive.
+**G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); human atlas review owed; helm views (G1b exporter) not done.
+**Next** — Review the atlas with the user, then G1 helm views, then the recommended G1b dressed drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -245,6 +246,64 @@ largest scene known to play acceptably.
 | Generation | Offline Python prototype; per-stage timing recorded for information only. Deterministic integer-lattice hashing and canonical ordering; repeat bakes byte-identical on the dev machine. |
 | Seeds | G1 discovery atlas: 16 fixed seeds; plus 16 held-out seeds reported but not tuned on. G2: ≥ 100 seeds for coarse checks. |
 | Adversarial fixtures | The six listed in the gates above, each failing its intended gate. |
+
+### G1a atlas — 2026-11-28
+
+**Built.** `tools/coast_atlas.py` (standard library only; the shipped archipelago bake is untouched)
+generates a 1.5 km-halo height field per candidate (integer-lattice hash noise; cluster envelope,
+anisotropic grain with sampled direction/aspect, ridge, drowned-saddle and detail terms, sea
+level from sampled coverage, 16 m lattice), then measures it: land/water components with halo IDs,
+substantial islands, hull clearance (exact EDT) at 6 m and 10 m radii, fetch/shelter, slope,
+through-passages (clearance skeleton, bank rays, opening test), the journey proof and village,
+marina, fishing and boathouse site capacity. Candidate `k` of a seed uses a derived seed; the
+limit is six retries (seven attempts); every attempt and its rejection reasons are recorded. All
+G0 numbers sit in one `G0` block mirrored by the test; `DERIVED` holds my interpretations.
+Regenerate with `python3 tools/coast_atlas.py --out build/coast_atlas`; images and summary are in
+[the atlas folder](procedural/README.md#coast-and-capacity-atlas--2026-11-28).
+
+**Results (default run, 16 discovery seeds 1-16, 16 held-out seeds 101-116).**
+
+| Set | First attempt accepted | Accepted within 7 attempts | Attempts in all | Journey proof (final) | Capacity (final) |
+| --- | --- | --- | --- | --- | --- |
+| Discovery | 6 / 16 | 16 / 16 | 44 | 16 / 16 | 16 / 16 |
+| Held-out | 8 / 16 | 16 / 16 | 35 | 16 / 16 | 16 / 16 |
+
+First-attempt rejections were nearly all the journey gate (too few separating passages; one case of
+only two islands). Seeds 1 and 4 needed the seventh attempt, so the retry limit is not generous
+and the generator should raise first-attempt yield before G2. Held-out seeds were not examined before the
+final run. Controls were tuned on discovery seeds only (coverage 0.30-0.52, inlet strength and
+cluster scale after viewing seeds 1-16).
+
+**Fixtures** (synthetic fields through the same analysis, `tests/tools/test_coast_atlas.py`): the
+positive control passes; the dominant blob with skerries fails the island gate; the enclosed
+pond fails the journey (launch component has no passage); the 32 m pinch yields no hull-clear
+passage; cropped land joined in the halo counts two substantial islands, not three; the boundary
+shortcut fails with the 50 m inset and passes without it; the parallel-track grid passes the
+geometry but fails the grid-like diversity gate.
+
+**Timing** (information only): about 2.3 s per attempt, one process (field 0.7 s, distance transforms
+0.4 s, fetch 0.35 s, sites 0.3 s); the full 32-seed run takes about 35 s with eight workers.
+
+**Verification run 2026-11-28 (macOS, Python 3.14):** `tests/tools/test_coast_atlas.py` directly
+(about 14 s) and as `coast_atlas`, `git diff --check`, local links. Full suite results are listed
+in the handoff, not here. No human atlas review has happened.
+
+**Known limitations and open questions.**
+- Capacity passes for every attempt: the village, marina, fishing and boathouse proxies (fetch below
+  the median, 7x7 approach window, slope from an assumed 35 m relief) are lenient, so the gate is
+  not discriminating yet. Tighten after the user judges the markers.
+- G0 leaves "hull-clear width" open; I use water width `2 x` distance to shore with the 18/22 m
+  routing clearance. Please confirm.
+- Sites hold one role each with separation rules (see `DERIVED`), conservative against "sites may
+  share frontage"; boathouses are separated only from each other.
+- Passage detection misses channels that join other channels (junction networks) because the
+  opening test needs water at least twice the passage width; this under-counts and may need a
+  rule change.
+- The halo outer 450 m tapers land to sea so substantial islands are not cut by the halo
+  perimeter; an island that still touches it is excluded, as G0 requires.
+- The parallel-track gate uses angle share, straightness and width spread; real grain-aligned
+  seeds could trigger it, and none did in these 32.
+- Not done: helm-height entrance/bend/exit views and exporter, settlement dressing, runtime.
 
 ### Astra plan review — 2026-11-28
 

@@ -1,0 +1,496 @@
+[
+ {
+  "accepted_within_limit": 16,
+  "attempts_total": 44,
+  "capacity_ok_final": 16,
+  "capacity_ok_first": 16,
+  "count": 16,
+  "first_attempt_accepted": 6,
+  "islands_ok_final": 16,
+  "journey_ok_final": 16,
+  "journey_ok_first": 6,
+  "per_seed": [
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "hash": "386db5a7a56a9e099816924c34382ba7477bf3180e34f24c2e77c94a62d60b07",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: passages separate only 2 substantial islands"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 1
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "05d0766950479a073eff1d11d386918b6d639459ddce697f8896970dccedb57e",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 2
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "923b596ac13c66cee7fea8130ebb5dbf7d58b0c7ee9b93eb672570d947457676",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 3
+   },
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "hash": "313690b000482b6f257a8d32cc0e4bf3df87ceb6f195a1a0b92291e9bf448ca0",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 4
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "f9a4be601546250f162372c09f9b1d8847c7c61c38735697e864f86ddcfb9b58",
+    "reasons": [
+     []
+    ],
+    "seed": 5
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "04194d1f1bf92f114816c6333bda2737397c25b4155d9e34ab10722b3100b69a",
+    "reasons": [
+     []
+    ],
+    "seed": 6
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "d77dc8bcf4fe5e7147854146e3fd0b213aae951897b64978fef3436f73ddfeca",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 7
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "e0af3f1dbc4b4ca4d9c3487bfa75385ae6eddacd5dcdb7c55184c5dc4dd2bc78",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 8
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "ed89c446422954241a82f4881ed61921af915372345241e7c863cabb1536d902",
+    "reasons": [
+     []
+    ],
+    "seed": 9
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "37a2868b1a056490eb5ffec3c73f756618fae849a127876da5cdb78a3ba847ed",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 10
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "3e2a6ed26e4deebdc34f9ba7a62fd0884228789701457330c18a3e449ceac93f",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 11
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "dd1192d83743f0cc459a792a4e8f5972d3bcc1bdb561fbe7e34b4dc0c0aac508",
+    "reasons": [
+     []
+    ],
+    "seed": 12
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "4fcfd5092cec27e0bd022aa0556b431f08286d3092bcf9a03bb7a4484f332751",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 13
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "554ec9b154855b86d593509e994e2bbb8e1eda01df6f823d240b37bf0e7584bd",
+    "reasons": [
+     []
+    ],
+    "seed": 14
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "19fc3b849537adef6c9bc4abf95c1f7b4bfc7bdd8408b8dfa52de403c94549ee",
+    "reasons": [
+     []
+    ],
+    "seed": 15
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "ab348d0310da7466524c956e40ab32e13be3abe3c336d79c8916485ebb9ca8c7",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 16
+   }
+  ],
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16
+  ],
+  "set": "discovery"
+ },
+ {
+  "accepted_within_limit": 16,
+  "attempts_total": 35,
+  "capacity_ok_final": 16,
+  "capacity_ok_first": 16,
+  "count": 16,
+  "first_attempt_accepted": 8,
+  "islands_ok_final": 16,
+  "journey_ok_final": 16,
+  "journey_ok_first": 8,
+  "per_seed": [
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "dabc6ef04a9de573f12387343f61909b6f7562caf1859b173a6a2ae552b769fc",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 101
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "16d88e425c7d50578e139478ff7a3436ac4f82bb6ba9453cbdc3535a30572f86",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 102
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "4586206e08467234e5f42ac63c6de7850c1c628fc4cd163a60538da71967c7e6",
+    "reasons": [
+     []
+    ],
+    "seed": 103
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "e30feced2552d0a3d1b9d2361c480a0b23f3a0848aee942f34bc4e7e46757535",
+    "reasons": [
+     []
+    ],
+    "seed": 104
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "06cb0962df7146d1fe17860f1a6225db5f5afde2e14431bfea0682099e8f57a1",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 105
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "d9061906668118d767503e276ce034bc5320e24b0a4c9770fb36c6503399d651",
+    "reasons": [
+     []
+    ],
+    "seed": 106
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "e3736f573ea76a063ad8479fe6b7aa577140a2064f86aaa71b3d4f4ffa757905",
+    "reasons": [
+     []
+    ],
+    "seed": 107
+   },
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "hash": "70f6265e78cb3245a2954e19d05361c1e8256cb6c81f9a9b7e1f43542390d0ca",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "islands: 2 substantial (need 3)",
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 108
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "6f1d3737c1ce42d2a90070dae7e62726feb1c401da3c884e76c759d134e3527d",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 109
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "8d521e1c8f5ef7723036ed6d05279afb3d5c37244afe5a4cd3cdda5a692c1304",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 110
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "hash": "3105bb53a55403ae87faf96044f85b82df7779fef81cc58a16035af98ce3f416",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 111
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "hash": "a991b784c068c0d88246912e44a6f6eef461984337fc98f054440191f7fbb9c3",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 112
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "5f7c108cc35f75a799e1801b59d62a079a45e6d2fb652416c936f9a84ad952ee",
+    "reasons": [
+     []
+    ],
+    "seed": 113
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "ebbeffbc3cf922d570f9509f1c958319f10227488ca8cb77e862d21263059f29",
+    "reasons": [
+     []
+    ],
+    "seed": 114
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "cc3409f832d480dd6f03f6219bd008e5ba3bbd1a1eee19bc219a4534e4e95475",
+    "reasons": [
+     []
+    ],
+    "seed": 115
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "hash": "329daa58a47cb601e1876bbd5e6f9c06fdc28eb025dbd6da1e961626379aa92e",
+    "reasons": [
+     []
+    ],
+    "seed": 116
+   }
+  ],
+  "seeds": [
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116
+  ],
+  "set": "heldout"
+ }
+]
