@@ -245,7 +245,7 @@ Use `--renderer cpu` for display-free reference captures. The
 
 ## Coast and capacity atlas — 2026-11-28
 
-G1a overhead atlas from [`tools/coast_atlas.py`](../../tools/coast_atlas.py); the
+Sheets regenerated for G1c on 2026-11-28 (capacity gate, shore detail, skerries; [G1c results](../PROCEDURAL_WORLD_PLAN.md#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)). G1a overhead atlas from [`tools/coast_atlas.py`](../../tools/coast_atlas.py); the
 [plan section](../PROCEDURAL_WORLD_PLAN.md#g1a-atlas--2026-11-28) records results and limits. Each
 tile is the 6 x 6 km crop at 16 m per pixel: blue shades show water that is not hull-clear, clear for
 the 6 m craft and clear for the 10 m craft; coloured numbered land is a substantial island, tan a
@@ -259,5 +259,9 @@ Agent-generated, not human-reviewed.
 | **Held-out seeds 101-116, final candidate** | **Held-out, first attempts** |
 | ![Held-out final](atlas/atlas-heldout-final.png) | ![Held-out first](atlas/atlas-heldout-first.png) |
 
+![G1a versus G1c crops](atlas/compare-g1a-g1c.png)
+
+Left G1a, right G1c, seeds 12, 102, 116 and 8; 1.5 km windows. Tan tiles now include G1c rocks.
+
 Tile labels read `S<seed> A<attempt> OK|FAIL`. [Summary](atlas/summary.json). Regenerate with
-`python3 tools/coast_atlas.py --out build/coast_atlas` (per-seed JSON and PNGs land there).
+`python3 tools/coast_atlas.py --out build/coast_atlas` (per-seed JSON and PNGs land there); add `--no-detail` for the G1a baseline or `--compare 12,102,116,8` for the comparison sheet.

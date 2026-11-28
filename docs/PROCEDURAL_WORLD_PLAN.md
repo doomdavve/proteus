@@ -4,8 +4,9 @@
 **Open** — G0–G7, including the G1b pilot; remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
-**G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; capacity gate still non-discriminating; helm views not done.
-**Next** — G1c: tighten the capacity gate and add fine shore indentation/skerries without changing island layouts; then G1b dressed drive.
+**G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
+**G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
+**Next** — G1b dressed drive (helm-level view and its user check); the G1c look needs the user's eye first.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -296,7 +297,7 @@ geometry but fails the grid-like diversity gate.
 in the handoff, not here. No human atlas review has happened.
 
 **Known limitations and open questions.**
-- Capacity passes for every attempt: the village, marina, fishing and boathouse proxies (fetch below
+- Superseded by G1c. Capacity passed for every attempt: the village, marina, fishing and boathouse proxies (fetch below
   the median, 7x7 approach window, slope from an assumed 35 m relief) are lenient, so the gate is
   not discriminating yet. Tighten after the user judges the markers.
 - G0 leaves "hull-clear width" open; I use water width `2 x` distance to shore with the 18/22 m
@@ -311,6 +312,68 @@ in the handoff, not here. No human atlas review has happened.
 - The parallel-track gate uses angle share, straightness and width spread; real grain-aligned
   seeds could trigger it, and none did in these 32.
 - Not done: helm-height entrance/bend/exit views and exporter, settlement dressing, runtime.
+
+### G1c capacity gate, shore detail and skerries — 2026-11-28
+
+Agent-implemented on `feat/living-archipelago` in three commits (`tools/coast_atlas.py`); measured
+2026-11-28 on macOS, Python 3.14, eight workers, default run of 16 discovery seeds (1-16) and 16
+held-out seeds (101-116), seven attempts each. Held-out seeds were reported, not tuned on.
+
+**Capacity gate.** G1a's median-fetch proxy is replaced by an absolute, role-aware shelter measure
+read at the hull-clear water in front of a site: longest free fetch over eight directions, and how
+many of the eight are blocked by land within 400 m. Thresholds (`DERIVED['shelter']`): village fetch
+at most 600 m with at least 6 of 8 enclosed; marina 500 m with at least 6; fishing quay 800 m with at
+least 5, plus a 10 m-hull approach into a hull-clear component holding exposed water (fetch at least
+2,000 m). G0 site sizes are unchanged. Spacing: villages at least 450 m apart (minimum asked: 400 m),
+marinas and fishing 256 m, boathouses 96 m; different roles keep 192 m (boathouse against another
+role 64 m), so no frontage is counted twice. `capacity_report` records per role the selected sites,
+spaced candidates, raw candidate cells and the G0 target; the gate fails when spaced candidates fall
+below the G0 minimum. The fixture `open_sea_archipelago` (three exposed blocks plus rocks, no
+sheltered water) passes islands, journey and diversity and fails capacity (short of village, marina
+and fishing). A first version tied the fishing approach to the single most exposed component and
+failed worlds wrongly; it now accepts any component holding exposed water.
+
+**Fine detail.** Applied after a layout is accepted, so large-scale layouts are unchanged.
+Shoreline indentation: three integer-lattice octaves at 48, 80 and 144 m (the middle one ridged),
+weighted by closeness to the shore. Skerries: a jittered 64 m site lattice; probability rises over
+shoals, peaks where the 480 m neighbourhood is 10-35 % land, is lower in enclosed basins and zero in
+straits (land within 320 m on both sides); clumped by 224 m noise; rocks of 1, 3x3, 5x5 and 7x7
+cells with ragged outlines. Detail stays at least 10 cells (shore) and 18 cells (skerries) from the
+accepted world's passage cells, journey path and site fronts, and the detailed world is analysed
+again with every gate. Up to three detail variants are tried; if all break a gate the accepted
+world keeps its G1a coast (detail withheld). Skerries placed without that protection cut first-attempt
+journey yield sharply, which is why detail follows acceptance. Sizes are in cells and tuned for the
+16 m lattice. New flags: `--no-detail` (G1a baseline) and `--compare SEEDS` (before/after crops).
+
+| Set | First attempt accepted | Accepted within 7 | Attempts in all | Attempts failing capacity | Journey (final) | Capacity (final) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Discovery | 6 / 16 | 16 / 16 | 45 | 4 (all marina) | 16 / 16 | 16 / 16 |
+| Held-out | 6 / 16 | 16 / 16 | 43 | 5 (all marina) | 16 / 16 | 16 / 16 |
+
+Only the marina rule (sheltered basin with a 30 m turning circle and 120 m of pier at fetch at most
+500 m) binds: 9 of 88 attempts. Village, fishing and boathouse never fell short on a world that
+passed the geometry gates. First-attempt yield was 6 and 8 under G1a. The accepted candidate equals
+G1a's for 29 of 32 seeds; seeds 7 (3 to 4), 106 (0 to 2) and 115 (0 to 6) move because the capacity
+gate rejects the G1a candidate. Land-mask IoU at 128 m blocks against the same candidate without
+detail: minimum 0.911 (discovery) and 0.903 (held-out); the regression test requires at least 0.85
+on the 16 discovery seeds. Detail was withheld on 4 of 32 worlds (seeds 2, 7, 112, 114). Skerries
+per accepted world: 0 to 465, mean about 200; G1a had few. The 32-seed run takes about 70-80 s with
+eight workers (G1a: 35 s) because accepted worlds are analysed twice.
+
+**Images:** [atlas sheets and the G1a/G1c comparison](procedural/README.md#coast-and-capacity-atlas--2026-11-28).
+Agent visual judgement, not a user review: skerries read as small, varied, clumped rocks off
+headlands and shoals; shoreline indentation is visible but modest and reads as ragged pixel noise
+rather than faceted granite, because 30-150 m coves span only 2-9 cells of the 16 m lattice and the
+protected zones keep G1a shores around passages and sites.
+
+**Verification 2026-11-28:** `tests/tools/test_coast_atlas.py` (12 tests, about 44 s) passes;
+`ctest --preset quick` 411 of 411 passed (`building_windows` included, so no stale binary);
+`ctest --preset full -R 'test_time|coast_atlas'` passed; `git diff --check` clean. No human review.
+
+**Limitations.** Shelter thresholds are my interpretation (please confirm). Village and fishing
+rules were never the binding rule on real seeds, so they are tested only against the open-sea
+fixture. Skerries ignore grain direction. Detail finer than 16 m and the helm-level look belong to
+G1b/G6.
 
 ### Astra plan review — 2026-11-28
 

@@ -54,7 +54,7 @@ DERIVED = {
     # G1c fine detail, applied to the elevation field after sea level so the large-scale layout
     # stays put: shoreline indentation at 30-150 m (lattice spacings in cells) fading with
     # |elevation|, and a skerry scatter (spacing = jittered site block in cells).
-    'fine': {'shore_band_mm': 2400, 'amp_mm': (1100, 1700, 1500), 'spacing_cells': (3, 5, 9),
+    'fine': {'shore_band_mm': 3000, 'amp_mm': (1800, 2800, 2400), 'spacing_cells': (3, 5, 9),
              'skerry_block_cells': 4, 'skerry_p_permille': 700, 'strait_reach_cells': 20, 'protect_cells': 18, 'variants': 3,
              'shore_protect_cells': 10, 'skerry_depth_mm': 5500,
              'skerry_peak_mm': 1400, 'skerry_radius_cells': (0, 1, 2, 3), 'land_window_cells': 30,
