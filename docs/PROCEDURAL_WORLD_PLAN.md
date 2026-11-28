@@ -1,9 +1,12 @@
 # Skerry Reach procedural archipelago
 
 **State** — Existing generator varies a fixed region; the user finds its seeds too similar.
-**Open** — New-coast generator G0–G7 below; living-harbour L2 detail/L3–L6 remain deferred.
-**Done when** — Seeds create visibly different, navigable regions with fitted settlements and reproducible output.
-**Next** — G0 multi-island quality contract, then G1 coastline atlas with coarse boat-trip evidence.
+**Open** — New-coast generator G0–G7 below, amended by the village-dense direction review;
+living-harbour L2 detail/L3–L6 remain deferred.
+**Done when** — Seeds create visibly different, navigable, densely inhabited regions with
+travelling boats and reproducible output.
+**Next** — User decisions in the Claude review, then G0 quality contract (including settlement,
+traffic and frame budgets), then G1 atlas with settlement capacity.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -192,6 +195,115 @@ concentrated settlement with quieter destinations. The reference guides spatial 
 not surveyed geometry or a Marstrand reconstruction. These are planning revisions, not
 implemented terrain or verification of a new generator. Local links and reference-file
 presence were checked; no build/game tests or new visual runtime qualification are claimed.
+
+### Claude review and village-dense direction — 2026-11-28
+
+The user asked for a review of this plan with a new
+[village harbour reference](procedural/references/village-harbour-overview.png) (source URL and
+reuse rights not supplied; composition reference only). It shows a dense village of white,
+yellow and red houses with orange tile roofs climbing bare granite, red boathouses on the
+waterline, a marina pier with dozens of boats, a crane at a working quay, a passenger ferry and
+wakes crossing to wooded islands. The user's direction:
+
+- Lots of houses, gathered in villages. Lots of marinas.
+- Boats travel between places, not small circles.
+- Dedicated, more industrial areas for fishing boats.
+- Boathouses/sheds by the water are really important.
+- Gulls in suitable places.
+
+These are requirements for the new generator, not acceptance of any current recipe. The review
+below is a recommendation; the plan's G-steps stay as written until the user confirms it.
+
+**1. Settlement ambition points the wrong way.** The plan asks for "an initial minimum of three
+useful destinations", says they "need not all be populated harbours", avoids "uniform settlement
+density" and adopted Astra's "concentrated settlement with quieter destinations". Quiet water is
+still welcome as contrast, but the default must now be an inhabited archipelago. G0 should set
+provisional per-world targets, tuned in review, for example: 2–4 villages of roughly 30–80
+buildings, 3–6 marinas/guest harbours, 1–2 fishing harbours, 15+ boathouse groups and scattered
+cottages. If these do not fit at the current trip scale, enlarge the region rather than thin the
+villages (decision below).
+
+**2. Replace "harbour candidates" with a site-role taxonomy.** Each role has its own site
+requirements, layout grammar and life, and seeds vary the mix and arrangement:
+
+| Role | Site needs | Content |
+| --- | --- | --- |
+| Village | Sheltered cove or sound, large rock shelf rising from the water | Dense irregular house clusters stepping up the slope, red sheds on the waterline, lanes, flagpoles, a church/tower landmark, small stone quays |
+| Marina / guest harbour | Sheltered water with room for a breakwater or long pier | Finger or stern-buoy berths for dozens of boats, masts, service building, fuel pier, kiosk |
+| Fishing harbour (industrial) | Deeper water, open route to the outer sea | Stone/concrete quay, larger trawlers, crane, fish hall/ice house/warehouses, crates, pots, net racks, slipway and boatyard with boats on stands; greyer, less domestic palette |
+| Boathouse groups | Any inhabited shore with a gentle shelf; also isolated pairs on skerries | Red/ochre sheds, gable to water, slips and small jetties; a standalone site kind, not village trim |
+| Cottages and natural harbours | Small coves, island interiors | Single summer houses, boats moored bow-to-rock, bathing ladders/sauna |
+| Seamarks and lights | Headlands, outer skerries, passage ends | Lighthouses, pilot lookout, cairns, painted rock marks, spar buoys |
+
+**3. Judge geography for settlement capacity in G1.** The atlas proves straits but not room for
+villages. Add sheltered buildable shoreline length, rock-shelf area near water, and deep-water
+quay candidates per role; overlay provisional role sites on the atlas; reject geography without
+village or fishing-harbour candidates. The reference builds on steep granite, so prefer stepped
+plinths and terraces over slope rejection where the house still reads as standing on rock.
+
+**4. Treat traffic as voyages on the discovered route graph.** "Derive traffic" in G4 is too thin
+for "boats travelling between places". Plan explicitly:
+
+- A ferry line calling at villages on a timetable (the reference's white passenger boat).
+- Fishing boats leaving the fishing harbour for the open sea beyond the outer islands and
+  returning, followed by gulls.
+- Leisure craft between marinas, villages and natural harbours; sailboats crossing open reaches;
+  small open boats between neighbouring islands.
+- Departures from and arrivals at real berths, which pulls the berth half of L4 into G4.
+- Deterministic separation between scheduled craft in narrow sounds (time offsets, lane offsets
+  along the passage), a stated policy for player conflicts and density by time of day.
+
+Closed laps around one site, as the current resident craft do, fail this requirement.
+
+**5. Place gulls by role.** Large flocks at the fishing harbour (roofs, quay, following boats out),
+colonies on bare outer skerries, single birds on village roofs, lamp posts and pier heads, few over
+open water. Cormorants on seamarks, eiders and seals on skerries are cheap additions with the
+same mechanism.
+
+**6. Set the frame budget before G4.** The three current sites already use 92,887 triangles, a
+1,536-part scene budget and 110 residential window records. The reference implies hundreds of
+buildings and dozens of moored boats in one view. G0 should set visible building/boat/window
+budgets for the finished frame in both renderers and plan merged village meshes, instancing,
+LOD and distance culling. Otherwise G4 discovers the world it promised cannot be drawn.
+
+**7. Bring a dressed slice forward.** G0–G2 prove terrain over 100 seeds before anyone sees a
+village. The user's earlier verdicts ("bland", "seeds look the same") were about place character.
+Add a G1b: dress one accepted atlas seed roughly with existing recipes (one village, one marina,
+one fishing harbour, boathouse groups, three voyages, gulls) for a user drive before scaling the
+exact checks and the 100-seed evidence.
+
+**8. Count settlement variety as diversity.** Seeds should also differ in role mix, village
+positions and the paths voyages take, not only in coast silhouettes. Add these to the G1/G4
+diversity comparison.
+
+**Further Scandinavian archipelago ingredients** to consider (west-coast emphasis):
+
+- Navigation marks that make passages readable: red/green spar buoys, cardinal marks, white
+  cairns and painted rock marks, leading lights, lighthouses, a pilot lookout tower.
+- Flagpoles with flags or pennants at most houses and piers; rows of mooring piles; stern buoys
+  and iron rings in the rock; stone quays of cut granite blocks.
+- Footbridges and short road bridges between village islands; a small cable ferry.
+- Bare pink-grey granite with heather and juniper, pine forest in larger island interiors,
+  vegetation increasing with shelter, guano-white outer skerries.
+- Villages straddling a narrow sound with boathouses on both banks.
+- Bathing places: ladders, a diving tower, a small sauna on the rocks.
+- Harbour services: harbour office, fuel pump, fish shop/smokehouse, chandlery.
+- Boatyard: slipway, boats on cradles, travel lift or crane.
+- Kayaks, dinghies and boats under sail; long light summer evenings (existing cycle) and a
+  foghorn/bells for L6 sound.
+
+**Decisions for the user:**
+
+1. Density targets above, and whether the region may grow beyond the current trip scale to fit
+   them.
+2. Whether the ferry and other craft dock at berths in the first version (needs docking motion)
+   or pass close by.
+3. Whether scheduled traffic yields to the player or keeps its timetable.
+4. Whether G1b (an early dressed slice) replaces some of the 100-seed terrain proof before the
+   first drive.
+
+This review is documentation only. Local links and the reference file were checked; no build,
+tests or captures were run.
 
 ### Dependencies and deferred work
 
