@@ -29,6 +29,11 @@
 #ifndef ARCHIPELAGO_WINDOW_COUNT
 #define ARCHIPELAGO_WINDOW_COUNT (sizeof(archipelago_windows) / sizeof(archipelago_windows[0]))
 #endif
+#ifndef ARCHIPELAGO_SPAWN_X
+#define ARCHIPELAGO_SPAWN_X 0.0f
+#define ARCHIPELAGO_SPAWN_Z 0.0f
+#define ARCHIPELAGO_SPAWN_HEADING 0.0f
+#endif
 #ifndef ARCHIPELAGO_GROUND_X0
 #define ARCHIPELAGO_GROUND_X0 (-1600)
 #define ARCHIPELAGO_GROUND_Z0 (-3104)
@@ -73,6 +78,13 @@ BoatModelSpec boat_archipelago_fishing_spec(void)
     s.deck = (Color) { 156, 116, 65, 255 };
     s.trim = (Color) { 70, 62, 45, 255 };
     return s;
+}
+
+Vector2 boat_archipelago_spawn(float *heading)
+{
+    if (heading)
+        *heading = ARCHIPELAGO_SPAWN_HEADING;
+    return (Vector2) { ARCHIPELAGO_SPAWN_X, ARCHIPELAGO_SPAWN_Z };
 }
 
 const BoatSceneDefinition *boat_archipelago_life(void) { return &archipelago_life; }

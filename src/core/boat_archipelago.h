@@ -53,5 +53,8 @@ typedef struct {
 const BoatArchipelagoResident *boat_archipelago_residents(size_t *count);
 // Smooth conservative terrain envelope for flying scenery; not water depth or collision.
 float boat_archipelago_ground(Vector2 position);
+// The free-boating start pose of the baked seed: simulation X/Z and heading (path convention,
+// forward is (sin, -cos)). The shipped bake starts at the origin facing -z.
+Vector2 boat_archipelago_spawn(float *heading);
 
 #endif

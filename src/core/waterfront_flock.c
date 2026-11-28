@@ -257,6 +257,22 @@ static float cue_envelope(const WaterfrontFlockCue *cue, double time)
     return (float)(cue->amplitude * edge);
 }
 
+typedef struct {
+    const WaterfrontRouteDefinition *traffic;
+    WaterfrontFlockMotionFn motion;
+    const void *user;
+} Traffic;
+
+// 1 with MOTION filled, 0 when the actor has no hull right now.
+static int actor_motion(const Traffic *t, int actor, double time, WaterfrontVesselMotion *motion)
+{
+    int served = t->motion ? t->motion(t->user, actor, time, motion) : 0;
+    if (served)
+        return served > 0;
+    *motion = waterfront_traffic_motion_routes(t->traffic, actor, time);
+    return 1;
+}
+
 static void cue_envelopes(const WaterfrontFlock *flock, unsigned flock_index, int bird,
     double time, float *feeding, float *alarm)
 {
@@ -281,7 +297,7 @@ static void cue_envelopes(const WaterfrontFlock *flock, unsigned flock_index, in
 }
 
 static Vector3 flock_path(const WaterfrontFlockDefinition *flocks, unsigned flock_index, int bird,
-    double time, const WaterfrontRouteDefinition *traffic, float *alarm)
+    double time, const Traffic *traffic, float *alarm)
 {
     const WaterfrontFlock *flock = &flocks->flocks[flock_index];
     float feeding;
@@ -296,10 +312,9 @@ static Vector3 flock_path(const WaterfrontFlockDefinition *flocks, unsigned floc
         + 1.2f * sinf(boat_phase(.37f, time) + phase_bird * 2.1f);
     Vector3 center = { -flock->x, 0, flock->z };
     if (flock->follow_actor >= 0) {
-        int actors = waterfront_traffic_actor_count(traffic);
-        if (flock->follow_actor < actors) {
-            WaterfrontVesselMotion boat
-                = waterfront_traffic_motion_routes(traffic, flock->follow_actor, time);
+        int actors = waterfront_traffic_actor_count(traffic->traffic);
+        WaterfrontVesselMotion boat;
+        if (flock->follow_actor < actors && actor_motion(traffic, flock->follow_actor, time, &boat)) {
             if (Vector3LengthSqr(boat.velocity) > 1e-6f)
                 center = Vector3Subtract(
                     boat.position, Vector3Scale(Vector3Normalize(boat.velocity), 18));
@@ -324,8 +339,7 @@ static Vector3 gull_avoid(Vector3 p, Vector3 source, float radius, float strengt
 }
 
 static Vector3 flock_position(const WaterfrontFlockDefinition *flocks, unsigned flock_index,
-    int bird, double time, const WaterfrontRouteDefinition *traffic, Vector3 player,
-    Vector3 velocity, float *alarm)
+    int bird, double time, const Traffic *traffic, Vector3 player, Vector3 velocity, float *alarm)
 {
     Vector3 p = flock_path(flocks, flock_index, bird, time, traffic, alarm);
     const WaterfrontFlock *flock = &flocks->flocks[flock_index];
@@ -344,11 +358,14 @@ static Vector3 flock_position(const WaterfrontFlockDefinition *flocks, unsigned 
     float speed = Vector3Length(velocity);
     p = gull_avoid(p, Vector3Add(player, Vector3Scale(velocity, .8f)), 10 + fminf(speed, 12),
         .45f + fminf(speed * .08f, .9f), alarm);
-    int actors = traffic ? (int)traffic->actor_count : WATERFRONT_TRAFFIC_VESSELS;
+    const WaterfrontRouteDefinition *routes = traffic->traffic;
+    int actors = routes ? (int)routes->actor_count : WATERFRONT_TRAFFIC_VESSELS;
     for (int vessel = 0; vessel < actors; ++vessel) {
-        WaterfrontVesselMotion boat = waterfront_traffic_motion_routes(traffic, vessel, time);
-        float radius = traffic
-            ? (waterfront_traffic_spec_routes(traffic, vessel).length > 20 ? 23 : 9)
+        WaterfrontVesselMotion boat;
+        if (!actor_motion(traffic, vessel, time, &boat))
+            continue;
+        float radius = routes
+            ? (waterfront_traffic_spec_routes(routes, vessel).length > 20 ? 23 : 9)
             : vessel == 3 ? 23 : 9;
         p = gull_avoid(p, boat.position, radius, .65f, alarm);
     }
@@ -356,9 +373,18 @@ static Vector3 flock_position(const WaterfrontFlockDefinition *flocks, unsigned 
 }
 
 void waterfront_flock_evaluate(const WaterfrontFlockDefinition *flocks,
-    const WaterfrontRouteDefinition *traffic, double time, Vector3 player, Vector3 velocity,
+    const WaterfrontRouteDefinition *routes, double time, Vector3 player, Vector3 velocity,
     WaterfrontFlockFrame *frame)
 {
+    waterfront_flock_evaluate_with(flocks, routes, NULL, NULL, time, player, velocity, frame);
+}
+
+void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
+    const WaterfrontRouteDefinition *routes, WaterfrontFlockMotionFn motion, const void *user,
+    double time, Vector3 player, Vector3 velocity, WaterfrontFlockFrame *frame)
+{
+    const Traffic context = { routes, motion, user };
+    const Traffic *traffic = &context;
     const WaterfrontFlockDefinition *def = flocks ? flocks : waterfront_flock_defaults();
     *frame = (WaterfrontFlockFrame) { 0 };
     int index = 0;

@@ -64,6 +64,12 @@ typedef struct {
     Transform3D birds[WATERFRONT_FLOCK_MAX_BIRDS][WATERFRONT_FLOCK_PARTS];
 } WaterfrontFlockFrame;
 
+// Optional override of where TRAFFIC actor ACTOR is at TIME, for actors whose hull is owned by a
+// service (the route alone does not say where it is). Return 0 to use the route's own motion,
+// 1 after filling MOTION, or -1 when the actor has no hull at TIME (gulls ignore it).
+typedef int (*WaterfrontFlockMotionFn)(
+    const void *user, int actor, double time, WaterfrontVesselMotion *motion);
+
 const WaterfrontFlockDefinition *waterfront_flock_defaults(void);
 bool waterfront_flock_validate(
     const WaterfrontFlockDefinition *flocks, WaterfrontFlockDiagnostic *diagnostic);
@@ -79,5 +85,9 @@ bool waterfront_flock_recipe_from_name(const char *name, WaterfrontFlockRecipe *
 void waterfront_flock_evaluate(const WaterfrontFlockDefinition *flocks,
     const WaterfrontRouteDefinition *traffic, double time, Vector3 player, Vector3 velocity,
     WaterfrontFlockFrame *frame);
+// As above with MOTION (may be NULL) consulted for every traffic actor.
+void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
+    const WaterfrontRouteDefinition *traffic, WaterfrontFlockMotionFn motion, const void *user,
+    double time, Vector3 player, Vector3 velocity, WaterfrontFlockFrame *frame);
 
 #endif

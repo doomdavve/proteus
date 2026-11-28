@@ -115,6 +115,8 @@ void boat_reset_location(Boat *boat, const BoatWorldDefinition *definition)
 {
     boat_reset(boat);
     boat->position = definition->spawn;
+    if (definition->map == &boat_archipelago_map)
+        boat->position = boat_archipelago_spawn(&boat->heading);
 }
 
 typedef struct {
