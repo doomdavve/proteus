@@ -52,9 +52,26 @@ with sync_playwright() as p:
                              box['y'] + box['height'] / 2 + (y - 100) * box['height'] / (buffer['height'] / 3))
         page.wait_for_timeout(450)
 
-    tap_scene(120, 115)  # SINGLE PLAYER
+    def assert_title_targets():
+        page.wait_for_function('Module.boatMobile.menuRegions().length >= 2', timeout=30000)
+        regions = page.evaluate('Module.boatMobile.menuRegions()')
+        box = page.locator('#canvas').bounding_box()
+        for x, y, w, h in regions:
+            assert w * box['width'] >= 47 and h * box['height'] >= 47, (w * box['width'], h * box['height'])
+        return regions
+
+    def tap_menu(index):
+        regions = assert_title_targets()
+        box = page.locator('#canvas').bounding_box()
+        x, y, w, h = regions[index]
+        page.touchscreen.tap(box['x'] + (x + w / 2) * box['width'],
+                             box['y'] + (y + h / 2) * box['height'])
+        page.wait_for_timeout(450)
+
+    page.wait_for_function('Module.boatMobile.menuRegions().length === 6', timeout=30000)
+    tap_menu(1)  # SETUP, the large-row replacement for SINGLE PLAYER
     page.screenshot(path=str(args.output / 'solo-setup.png'))
-    tap_scene(160, 150)  # START (default Gothenburg Harbour includes a CONTENT row)
+    tap_menu(-1)  # START, pinned to the bottom edge
     page.wait_for_function('Module.boatMobile.state() & 1', timeout=30000)
     page.wait_for_timeout(1500)
     page.evaluate('''() => {
@@ -159,6 +176,7 @@ with sync_playwright() as p:
     page.wait_for_function('!mobileAudit.active')
     tap_scene(160, 132)  # BACK TO TITLE
     page.wait_for_function('!(Module.boatMobile.state() & 1)')
+    assert_title_targets()
     page.screenshot(path=str(args.output / 'returned-title.png'))
     if args.room_url:
         page.set_viewport_size({'width': 844, 'height': 390})
@@ -181,8 +199,9 @@ with sync_playwright() as p:
             return send(channel, data);
           };
         }""", args.room_url)
-        tap_scene(120, 129)  # MULTIPLAYER
-        tap_scene(160, 100)  # Named room
+        tap_menu(2)  # ROOMS
+        tap_menu(1)  # SERVER row, opens the server chooser
+        tap_menu(1)  # the named room
         page.wait_for_function('Module.boatMobile.state() & 1', timeout=30000)
         page.wait_for_timeout(1500)
         tap_control('recenter')

@@ -3,7 +3,7 @@ function installBoatMobileControls(module, canvas, document, window) {
   // Regions come from the same C rectangles used to draw the controls, normalized
   // to the canvas backing store. No DOM controls or duplicate layout rules.
   const pointers = new Map();
-  let regions = [], tap = null, touchInput = false;
+  let regions = [], menuRegions = [], tap = null, touchInput = false;
   let status = 'Touch steering';
   let session = false, active = false, menu = false, tilt = false, pending = false;
   let rotationBlocked = false;
@@ -136,6 +136,9 @@ function installBoatMobileControls(module, canvas, document, window) {
     'cancel': cancel,
     'layout': value => { regions = value; },
     'regions': () => regions,
+    // The title publishes its own large touch rows; kept apart from held driving controls.
+    'menuLayout': value => { menuRegions = value; },
+    'menuRegions': () => menuRegions,
     'state': () => (session && mobile() ? 1 : 0) | (tilt ? 2 : 0) | (pending ? 4 : 0)
       | (module['boatCanFullscreen'] ? 8 : 0) | (document.fullscreenElement ? 16 : 0),
     'status': () => status,
@@ -146,6 +149,7 @@ function installBoatMobileControls(module, canvas, document, window) {
     'session': value => {
       session = !!value; active = false; menu = false; tap = null; clear();
       regions = [];
+      menuRegions = [];
     },
     'menu': () => { const value = menu; menu = false; return value; },
     'sample': enabled => {
