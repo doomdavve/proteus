@@ -3,6 +3,9 @@
 add_test(NAME archipelago_generator COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_generate_archipelago.py)
 set_tests_properties(archipelago_generator PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
+add_test(NAME coast_atlas COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_coast_atlas.py)
+set_tests_properties(coast_atlas PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
 
 if(NOT EMSCRIPTEN)
   add_test(NAME boat_combat_lighting_hour_invalid
