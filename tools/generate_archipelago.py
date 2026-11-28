@@ -89,6 +89,8 @@ def conform_water(triangles):
 
 
 class World:
+    bounds, step, water_step = BOUNDS, STEP, WATER_STEP
+
     def __init__(self, seed, harbor_seeds=None):
         self.seed = seed
         self.harbor_seeds = dict(harbor_seeds or {})
@@ -243,7 +245,8 @@ class World:
 
     def terrain(self):
         water, land = [], []
-        x0, z0, x1, z1 = BOUNDS
+        x0, z0, x1, z1 = self.bounds
+        STEP = self.step
         field = {(x, z): self.field(x, z)[0]
                  for z in range(z0, z1 + 1, STEP) for x in range(x0, x1 + 1, STEP)}
         # Overlapping island lobes can enclose tiny inland puddles. This is a sea voyage:
@@ -279,16 +282,7 @@ class World:
                                 first[1] + t * (second[1] - first[1])))
             return out
 
-        cells = []
-        for z in range(z0, z1, WATER_STEP):
-            for x in range(x0, x1, WATER_STEP):
-                samples = [(xx,zz) for xx in range(x,x+WATER_STEP+1,STEP)
-                           for zz in range(z,z+WATER_STEP+1,STEP)]
-                if all(field[p] < -24 for p in samples):
-                    cells.append((x,z,WATER_STEP))
-                else:
-                    cells.extend((xx,zz,STEP) for xx in range(x,x+WATER_STEP,STEP)
-                                 for zz in range(z,z+WATER_STEP,STEP))
+        cells = self.mesh_cells(field)
         for x,z,step in cells:
             a, b, c, d = (x, z), (x + step, z), (x + step, z + step), (x, z + step)
             # Positive sim X/Z winding becomes upward after X reflection.
@@ -347,18 +341,36 @@ class World:
             cz = sum(p[2] for p in points) / 3
             y = sum(p[1] for p in points) / 3
             # Broad weathered granite shore, heath above it, wooded inner islands.
-            tone = int(5 * math.sin(cx / 180 + cz / 137))
-            nx, nz = self.nodes["narrows"]
-            if math.hypot((cx-nx) * .85, cz-nz) < 240:
-                color = (132 + tone, 127 + tone, 117 + tone)
-            elif y < 7 or cz < -1900:
-                color = (115 + tone, 116 + tone, 111 + tone)
-            elif y > 39:
-                color = (102 + tone, 114 + tone, 88 + tone)
-            else:
-                color = (87 + tone, 108 + tone, 72 + tone)
-            self.tri(points, color)
+            self.tri(points, self.land_color(cx, cz, y))
         self.terrain_end = len(self.triangles)
+
+    def mesh_cells(self, field):
+        """Lattice cells (x, z, size): coarse where every sample is deep open water."""
+        x0, z0, x1, z1 = self.bounds
+        STEP, WATER_STEP = self.step, self.water_step
+        cells = []
+        for z in range(z0, z1, WATER_STEP):
+            for x in range(x0, x1, WATER_STEP):
+                samples = [(xx,zz) for xx in range(x,x+WATER_STEP+1,STEP)
+                           for zz in range(z,z+WATER_STEP+1,STEP)]
+                if all(field[p] < -24 for p in samples):
+                    cells.append((x,z,WATER_STEP))
+                else:
+                    cells.extend((xx,zz,STEP) for xx in range(x,x+WATER_STEP,STEP)
+                                 for zz in range(z,z+WATER_STEP,STEP))
+        return cells
+
+    def land_color(self, cx, cz, y):
+        # Broad weathered granite shore, heath above it, wooded inner islands.
+        tone = int(5 * math.sin(cx / 180 + cz / 137))
+        nx, nz = self.nodes["narrows"]
+        if math.hypot((cx-nx) * .85, cz-nz) < 240:
+            return (132 + tone, 127 + tone, 117 + tone)
+        if y < 7 or cz < -1900:
+            return (115 + tone, 116 + tone, 111 + tone)
+        if y > 39:
+            return (102 + tone, 114 + tone, 88 + tone)
+        return (87 + tone, 108 + tone, 72 + tone)
 
     def box(self, x, z, width, depth, y, height, color):
         a, b, c, d = (x-width/2, y, z-depth/2), (x+width/2, y, z-depth/2), \
