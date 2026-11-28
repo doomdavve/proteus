@@ -11,12 +11,14 @@ the spawn at (0, 0) and heading 0 looking down -z, as for the shipped bake.
 import hashlib
 import json
 import math
+import random
 from pathlib import Path
 import sys
 
 import coast_atlas as atlas
 import map_pack
 import generate_archipelago as gen
+import archipelago_settlements as settle
 
 CELL = atlas.DERIVED['cell_m']        # the atlas lattice; shore refinement subdivides it
 CLEAR = atlas.G0['hull_radius_player_m'] + atlas.G0['shore_clearance_m']   # 18 m
@@ -26,7 +28,21 @@ NAMES = {
     'village': ['SALTVIK', 'HAMNHOLM', 'KYRKVIK', 'NORDVAG', 'GRYTHOLM', 'SKARVIK'],
     'marina': ['GASTHAMN', 'BATVIK', 'SEGELHAMN', 'LUGNVIK'],
     'fishing': ['FISKELAGE', 'SILLVIK', 'LANGHAMN'],
-    'boathouse': ['BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK'],
+    'boathouse': ['BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS'],
+}
+# Relief (G1b-2): granite domes and ridges above the atlas heights; the shoreline is untouched.
+# Metres around a role site (and the 100 m fade beyond) that keep the atlas's gentle shelf.
+RELIEF_KEEP = {'village': 75, 'marina': 70, 'fishing': 80, 'boathouse': 45}
+DOME_M, TOP_M, SHOULDER_M = 32.0, 64.0, 8.0
+# (hull, trim) choices per berth recipe: white and coloured leisure hulls, dark work hulls.
+HULLS = {
+    'SKIFF': [((196, 62, 46), (232, 224, 200)), ((58, 104, 96), (226, 214, 180)), ((218, 210, 186), (60, 70, 82))],
+    'RUNABOUT': [((181, 66, 49), (234, 222, 190)), ((232, 230, 222), (40, 80, 120)), ((52, 82, 118), (232, 224, 200))],
+    'SAILBOAT': [((236, 234, 226), (45, 72, 109)), ((226, 222, 208), (150, 52, 44)), ((44, 70, 104), (232, 226, 206))],
+    'SAILBOAT_7M': [((229, 223, 203), (75, 117, 108)), ((236, 234, 226), (160, 56, 46)), ((226, 218, 190), (48, 76, 110))],
+    'CRUISER': [((238, 236, 228), (42, 82, 113)), ((232, 226, 208), (120, 40, 34)), ((214, 218, 220), (60, 70, 76))],
+    'SPEEDBOAT': [((225, 228, 221), (203, 62, 40)), ((40, 62, 92), (230, 230, 222))],
+    'WORKBOAT': [((43, 83, 90), (222, 158, 58)), ((120, 52, 44), (214, 206, 180)), ((70, 76, 80), (222, 158, 58))],
 }
 ARRIVAL_M = {'village': 75, 'marina': 70, 'fishing': 70, 'boathouse': 60}
 WANTED = {'village': 3, 'marina': 2, 'fishing': 2, 'boathouse': 2}
@@ -103,6 +119,7 @@ class AtlasWorld(gen.World):
         # Crop vertices c0 .. c0+C-1 (5,984 m, a whole number of 32 m open-water cells).
         self.bounds = (-(c0 + C - 1 - self.ox) * CELL, (self.oy - c0 - C + 1) * CELL,
                        -(c0 - self.ox) * CELL, (self.oy - c0) * CELL)
+        self.frame = None          # (ox, oz, cos, sin): local frame of the recipe being drawn
         self.step = shore_step
         self.water_step = 2 * CELL
         self.shore_step = shore_step
@@ -152,12 +169,79 @@ class AtlasWorld(gen.World):
         # Half a millimetre below the integer field keeps a zero sample off the contour.
         return (self.sample(self.elev, x, z) - 0.5) / 1000.0, 0
 
+    def vnoise(self, tag, x, y):
+        """Smooth value noise in 0..1 on an integer lattice (x, y in lattice units)."""
+        ix, iy = math.floor(x), math.floor(y)
+        tx, ty = x - ix, y - iy
+        tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+        def h(i, j):
+            return (atlas.hash32(self.seed * 977 + tag, i & 0xFFFFF, j & 0xFFFFF) & 0xFFFF) / 65535.0
+        return ((h(ix, iy) * (1 - tx) + h(ix + 1, iy) * tx) * (1 - ty)
+                + (h(ix, iy + 1) * (1 - tx) + h(ix + 1, iy + 1) * tx) * ty)
+
+    def shaped_heights(self):
+        """Atlas heights with granite domes and ridges added above sea level (relief only).
+
+        Domes follow the atlas ridge grain (anisotropic noise along `grain_deg`), rise to
+        about 64 m on the highest ground and fall to the atlas height where the coast is, so
+        the contour, the water and every navigation result stay as the atlas made them. Exposed
+        shores gain a steeper rocky shoulder; ground within reach of a role site keeps the
+        atlas shelf so settlements sit on gentle land with the hills behind them.
+        """
+        S = self.S
+        ctl = self.attempt['controls']
+        angle = math.radians(ctl['grain_deg'] + 90 * self.rot)
+        ca, sa = math.cos(angle), math.sin(angle)
+        wave = max(8.0, ctl['grain_wave_m'] / CELL * 1.4)
+        ex, ey = (math.cos(math.radians(ctl['exposure_deg'])),
+                  math.sin(math.radians(ctl['exposure_deg'])))
+        keep = [1.0] * (S * S)
+        for role, lst in self.atlas_sites.items():
+            near = RELIEF_KEEP[role]
+            reach = int((near + 100) / CELL) + 1
+            for site in lst:
+                for dy in range(-reach, reach + 1):
+                    for dx in range(-reach, reach + 1):
+                        x, y = site['x'] + dx, site['y'] + dy
+                        if 0 <= x < S and 0 <= y < S:
+                            k = settle.smoothstep((math.hypot(dx, dy) * CELL - near) / 100.0)
+                            if k < keep[y * S + x]:
+                                keep[y * S + x] = k
+        heights = []
+        for i, e in enumerate(self.elev):
+            h = max(0.0, e / 1000.0)
+            if h > 1.0:
+                x, y = i % S, i // S
+                u, v = (x * ca + y * sa) / (wave * 3.2), (-x * sa + y * ca) / wave
+                n = 0.65 * self.vnoise(1, u, v) + 0.35 * self.vnoise(2, u * 2.3 + 7, v * 2.1 + 3)
+                dome = DOME_M * settle.smoothstep((h - 5.0) / 24.0) * (0.25 + 1.15 * n)
+                expo = ((x - S / 2) * ex + (y - S / 2) * ey) / (S / 2)
+                shoulder = SHOULDER_M * math.tanh(h / 5.0) * min(1.0, max(0.0, 0.35 + 0.9 * expo))
+                h = max(h, min(TOP_M, h + keep[i] * (dome + shoulder)))
+            heights.append(max(0.5, h))
+        return heights
+
+    def frame_xz(self, x, z):
+        ox, oz, c, s = self.frame
+        return ox + c * x - s * z, oz + s * x + c * z
+
     def ground(self, x, z):
-        # Bilinear in the clamped 16 m heights, so an 8 m vertex on a 16 m edge lies exactly on
-        # that edge and neighbouring cells of different size leave no crack.
+        if self.frame:
+            x, z = self.frame_xz(x, z)
         if not hasattr(self, 'heights'):
-            self.heights = [max(0.5, e / 1000.0) for e in self.elev]
+            self.heights = self.shaped_heights()
         return self.sample(self.heights, x, z)
+
+    def terrain_height(self, x, z):
+        if self.frame:
+            x, z = self.frame_xz(x, z)
+        return gen.World.terrain_height(self, x, z)
+
+    def tri(self, points, color):
+        if self.frame:
+            ox, oz, c, s = self.frame
+            points = [(ox + c * x - s * z, y, oz + s * x + c * z) for x, y, z in points]
+        gen.World.tri(self, points, color)
 
     def clearance(self, x, z):
         iu, iv = (round(t) for t in self.grid_position(x, z))
@@ -188,18 +272,100 @@ class AtlasWorld(gen.World):
         return cells
 
     def land_color(self, cx, cz, y):
+        """Grey shore rock, heath and moss on the slopes, pale granite on the domes."""
         tone = int(5 * math.sin(cx / 180 + cz / 137))
+        patch = math.sin(cx / 41 + 1.3) * math.sin(cz / 53 - .7) + .6 * math.sin((cx + cz) / 29)
         if y < 3:
-            return (115 + tone, 116 + tone, 111 + tone)
-        if y > 22:
-            return (102 + tone, 114 + tone, 88 + tone)
+            return (117 + tone, 118 + tone, 112 + tone)
+        granite = (146 + tone, 137 + tone, 126 + tone)
+        if y > 34 or (y > 16 and patch > .15):
+            return granite if y > 26 or patch > .6 else (122 + tone, 122 + tone, 108 + tone)
+        if y > 18:
+            return (96 + tone, 112 + tone, 82 + tone)
         return (87 + tone, 108 + tone, 72 + tone)
 
+    # --- dressing (G1b-2) ------------------------------------------------------------------
     def plan_dressing(self):
-        pass
+        """Plan the settlements from the continuous field; their docks are cut from the water."""
+        names = {'village': NAMES['village'][0], 'marina': NAMES['marina'][0],
+                 'fishing': NAMES['fishing'][0], 'boathouse': NAMES['boathouse']}
+        self.planner = settle.plan(self, names)
+        self.docks.extend(self.planner.docks)
+
+    class framed:
+        """Draw a recipe in a local frame: x along the inland normal, z along the shore."""
+
+        def __init__(self, world, x, z, angle):
+            self.world, self.frame = world, (x, z, math.cos(angle), math.sin(angle))
+
+        def __enter__(self):
+            self.world.frame = self.frame
+            self.windows = len(self.world.windows)
+            self.boathouses = len(self.world.boathouses)
+            return self
+
+        def __exit__(self, *exc):
+            w = self.world
+            ox, oz, c, s = self.frame
+            w.frame = None
+            for win in w.windows[self.windows:]:
+                lx, lz = -win['position'][0], win['position'][2]
+                nx, nz = -win['normal'][0], win['normal'][2]
+                win['position'] = [-(ox + c * lx - s * lz), win['position'][1], oz + s * lx + c * lz]
+                win['normal'] = [-(c * nx - s * nz), 0, s * nx + c * nz]
+            for b in w.boathouses[self.boathouses:]:
+                b['x'], b['z'] = ox + c * b['x'] - s * b['z'], oz + s * b['x'] + c * b['z']
+                b['angle'] = math.atan2(s, c)
+
+    def draw_house(self, plan, n, h):
+        with self.framed(self, h['x'], h['z'], h['angle']):
+            self.house(0, 0, h['width'], h['depth'], h['colour'],
+                       identity=f'archipelago/{plan.name.lower()}/house/{n}', roof=h.get('roof'))
+
+    def draw_shed(self, plan, n, shed):
+        with self.framed(self, shed['x'], shed['z'], shed['angle']):
+            rect = (0, 0, shed['length'] / 2, shed['width'] / 2, 1, 0)
+            low = min(self.ground(*p) for p in settle.rect_points(rect, 2.0))
+            floor = shed['base'] - .18
+            if floor - (low - .35) > .05:
+                self.box(0, 0, shed['length'], shed['width'], low - .35, floor - (low - .35),
+                         (112, 108, 100))
+            self.boathouse(0, 0, 1, shed['base'], shed['colour'], shed['open_bay'], row=plan.name,
+                           length=shed['length'], width=shed['width'], roof=shed.get('roof'),
+                           identity=f'archipelago/{plan.name.lower()}/shed/{n}')
+
+    def draw_platform(self, plat):
+        with self.framed(self, plat['rect'][0], plat['rect'][1], plat['angle']):
+            rect = (0, 0, plat['rect'][2], plat['rect'][3], 1, 0)
+            low = min(self.ground(*p) for p in settle.rect_points(rect, 2.0))
+            self.box(0, 0, plat['rect'][2] * 2, plat['rect'][3] * 2, low - .3, plat['top'] - (low - .3),
+                     plat['colour'])
+
+    def draw_prop(self, plan, prop):
+        with self.framed(self, prop['pos'][0], prop['pos'][1], prop['angle']):
+            if prop['kind'] == 'workshop':
+                self.shore_workshop(0, 0)
+            else:
+                for level in range(prop['count']):
+                    self.box(0, 0, 1.1, 1.1, prop['y'] + level * .62, .6,
+                             tuple(min(255, k + level * 8) for k in prop['colour']))
 
     def dressing(self):
-        pass
+        self.structures = []
+        for start, end in self.docks:
+            self.dock(start, end)
+        for plan in self.planner.plans:
+            for n, house in enumerate(plan.houses):
+                self.draw_house(plan, n, house)
+            for n, shed in enumerate(plan.sheds):
+                self.draw_shed(plan, n, shed)
+            for plat in plan.platforms:
+                self.draw_platform(plat)
+            for prop in plan.props:
+                self.draw_prop(plan, prop)
+            for a, b in plan.paths:
+                self.footpath(a, b)
+            self.structures.append(dict(place=plan.name, role=plan.role, shore=list(plan.centre)))
 
     def validate(self):
         edges = gen.Counter(tuple(sorted((a, b))) for (ids, _) in self.triangles[:self.water_count]
@@ -258,11 +424,104 @@ class AtlasWorld(gen.World):
         return -1
 
     def build(self):
+        self.plan_dressing()
         self.terrain()
         self.validate()
         self.sites_report = self.place_sites()
         self.check_spawn()
+        self.dressing()
+        self.check_dressing()
         return self
+
+    # --- dressing checks on the emitted mesh -----------------------------------------------
+    def check_dressing(self):
+        """Verify the dressed settlements against the emitted terrain and water, or drop berths.
+
+        Buildings: dry, relief under their footprint within the G0 plinth of 4 m, no overlaps.
+        Berths: every hull sample is water of the spawn body and at least 0.3 m from any shore
+        edge (docks included); a berth that fails is dropped and counted.
+        """
+        P = self.planner
+        spawn = self.body_at(0, 0)
+        rects = []
+        worst = 0.0
+        for plan in P.plans:
+            for kind, items in (('house', plan.houses), ('shed', plan.sheds)):
+                for it in items:
+                    heights = [self.terrain_height(*p) for p in settle.rect_points(it['rect'], 2.0)]
+                    assert None not in heights, f'{plan.name} {kind} stands on water'
+                    it['plinth'] = max(heights) - min(heights)
+                    assert it['plinth'] <= settle.PLINTH_MAX, (plan.name, kind, it['plinth'])
+                    worst = max(worst, it['plinth'])
+                    rects.append((it['rect'], plan.name, kind))
+        for n, (a, pa, ka) in enumerate(rects):
+            for b, pb, kb in rects[n + 1:]:
+                assert not settle.rect_overlap(a, b, -1e-6), ('buildings overlap', pa, ka, pb, kb)
+        dropped = []
+        for plan in P.plans:
+            kept = []
+            for berth in plan.berths:
+                length, beam = settle.BOATS[berth['recipe']]
+                hull = settle.make_rect(berth['x'], berth['z'], length, beam,
+                                        math.atan2(-math.cos(berth['heading']), -math.sin(berth['heading'])))
+                ok = all(self.body_at(*q) == spawn >= 0 and self.shore_distance(*q, 8) >= 0.3
+                         for q in settle.rect_points(hull, 1.5))
+                (kept if ok else dropped).append(berth)
+            plan.berths = kept
+        hulls = [(b['hull'], b['site']) for plan in P.plans for b in plan.berths]
+        for n, (a, _) in enumerate(hulls):
+            for b, _ in hulls[n + 1:]:
+                assert not settle.rect_overlap(a, b, 0.0), 'moored hulls overlap'
+        self.dropped_berths = len(dropped)
+        self.max_plinth = worst
+        self.windows_total = len(self.windows)
+
+    def settlement_records(self, berths):
+        out = []
+        for plan in self.planner.plans:
+            mine = [b for b in berths if b['site'] == plan.name]
+            entry = next((e for e in self.sites_report[plan.site['role']]
+                          if e['rank'] == plan.site['rank']), {})
+            out.append({
+                "name": plan.name, "role": plan.role, "shore": [round(v, 1) for v in plan.centre],
+                "approach": entry.get('approach'), "start": entry.get('start'),
+                "heading_degrees": entry.get('heading_degrees'),
+                "houses": len(plan.houses), "boathouses": len(plan.sheds), "docks": len(plan.docks),
+                "footways": len(plan.paths), "props": len(plan.props),
+                "max_plinth_m": round(max([h.get('plinth', 0) for h in plan.houses + plan.sheds] or [0]), 2),
+                "free_visitor_berths": [b['id'] for b in mine if b['free']],
+                "buildings": [{"kind": kind, "x": round(it['x'], 2), "z": round(it['z'], 2),
+                               "width_m": round(it['width'] if kind == 'house' else it['length'], 2),
+                               "depth_m": round(it['depth'] if kind == 'house' else it['width'], 2),
+                               "angle_radians": round(it['angle'], 4),
+                               "plinth_m": round(it.get('plinth', 0), 2)}
+                              for kind, items in (('house', plan.houses), ('boathouse', plan.sheds))
+                              for it in items],
+                "berths": [{"id": b['id'], "recipe": b['recipe'], "free": b['free'],
+                            "x": round(b['x'], 2), "z": round(b['z'], 2),
+                            "heading_radians": round(b['heading'], 4), "mooring": b['mooring'],
+                            "ties": [[round(v, 2) for v in t] for t in b['ties']],
+                            "deck_m": b['deck']} for b in mine]})
+        return out
+
+    def berth_records(self):
+        """Stable berth table: id, recipe, pose, mooring, ties, colours; visitors first per site."""
+        out = []
+        for plan in self.planner.plans:
+            rng = random.Random(self.seed * 101 + len(out))
+            slug = plan.name.lower()
+            for n, b in enumerate(sorted(plan.berths, key=lambda b: not b['visitor'])):
+                recipe = b['recipe']
+                if plan.role == 'fishing' and recipe == 'WORKBOAT':
+                    hull, trim = (203, 151, 53), (70, 62, 45)
+                else:
+                    hull, trim = rng.choice(HULLS[recipe])
+                out.append(dict(id=f"{slug}_visit" if b['visitor'] else f"{slug}_{n:02d}",
+                                site=plan.name, recipe=recipe, x=b['x'], z=b['z'], heading=b['heading'],
+                                free=b['visitor'], ties=b['ties'], deck=b['deck'], hull=hull, trim=trim,
+                                mooring='QUAY' if plan.role == 'fishing' and recipe == 'WORKBOAT'
+                                else 'PONTOON'))
+        return out
 
     # --- shore distance on the emitted mesh -----------------------------------------------
     def shore_segments(self):
@@ -364,7 +623,7 @@ class AtlasWorld(gen.World):
         for j in range(rows):
             for i in range(cols):
                 x, z = x0 + i * 32, z0 + j * 32
-                top = max(max(0.0, self.field(x + dx, z + dz)[0])
+                top = max(self.ground(x + dx, z + dz) if self.field(x + dx, z + dz)[0] > 0 else 0.0
                           for dx in (-16, 0, 16) for dz in (-16, 0, 16))
                 values.append(min(65535, int(round(top * 100))))
         return cols, rows, values
@@ -389,23 +648,47 @@ class AtlasWorld(gen.World):
         (output / "places.h").write_text('\n'.join(lines + ['};', '']), newline='\n')
         cols, rows, values = self.ground_table()
         x0, z0 = self.bounds[:2]
+        f = map_pack.c_float
+        berths = self.berth_records()
         life = ['// Generated by tools/generate_archipelago.py --coast-atlas-seed. Do not edit.',
-                '// G1b-1: geography only. No berths, craft, residents, lanterns or windows yet;',
-                '// the counts below override the sizeof counts of the shipped bake.',
+                '// G1b-2: dressed settlements. Berths, mooring ties and residential windows are real;',
+                '// no residents, lanterns, traffic or gulls yet (part 3). The counts below override',
+                '// the sizeof counts of the shipped bake.',
                 '#define ARCHIPELAGO_RESIDENT_COUNT 0u',
-                '#define ARCHIPELAGO_MOORING_COUNT 0u',
+                f'#define ARCHIPELAGO_MOORING_COUNT {len(berths)}u',
                 '#define ARCHIPELAGO_LANTERN_COUNT 0u',
-                '#define ARCHIPELAGO_WINDOW_COUNT 0u',
+                f'#define ARCHIPELAGO_WINDOW_COUNT {len(self.windows)}u',
                 f'#define ARCHIPELAGO_GROUND_X0 {x0}',
                 f'#define ARCHIPELAGO_GROUND_Z0 {z0}',
                 '#define ARCHIPELAGO_GROUND_STEP 32',
                 'static const BoatSceneDefinition archipelago_life = {',
-                '    .version = BOAT_SCENE_VERSION, .berths_present = true, .berth_count = 0,',
-                '};',
-                'static const BoatArchipelagoResident archipelago_residents[1] = { { { 0 } } };',
-                'static const Vector3 archipelago_moorings[1][2] = { { { 0 }, { 0 } } };',
-                'static const BoatArchipelagoLantern archipelago_lanterns[1] = { { { 0 }, 0 } };',
-                'static const BoatArchipelagoWindow archipelago_windows[1] = { { { 0 }, { 0 }, 0, 0, 0 } };',
+                f'    .version = BOAT_SCENE_VERSION, .berths_present = true, .berth_count = {len(berths)},',
+                '    .berths = {']
+        for b in berths:
+            c = ', '.join
+            life.append(f'        {{ .id = "{b["id"]}", .recipe = BOAT_SCENE_BERTH_{b["recipe"]},')
+            life.append(f'          .x = {f(b["x"])}, .z = {f(b["z"])}, .heading = {f(b["heading"])}, '
+                        f'.mooring = BOAT_SCENE_MOORING_{b["mooring"]},')
+            life.append(f'          .appearance = {{ .hull = {{ {c(map(str, b["hull"]))}, 255 }}, '
+                        f'.trim = {{ {c(map(str, b["trim"]))}, 255 }} }}'
+                        + (', .empty = true' if b['free'] else '') + ' },')
+        life += ['    },', '};',
+                 'static const BoatArchipelagoResident archipelago_residents[1] = { { { 0 } } };']
+        life.append('static const Vector3 archipelago_moorings[][2] = {')
+        if berths:
+            for b in berths:
+                ties = ', '.join('{ ' + f(-x) + ', ' + f(b['deck']) + ', ' + f(z) + ' }' for x, z in b['ties'])
+                life.append('    { ' + ties + ' },')
+        else:
+            life.append('    { { 0 }, { 0 } },')
+        life += ['};', 'static const BoatArchipelagoLantern archipelago_lanterns[1] = { { { 0 }, 0 } };',
+                 'static const BoatArchipelagoWindow archipelago_windows[] = {']
+        for w in self.windows or [dict(position=[0, 0, 0], normal=[0, 0, 0], width=0, height=0, seed=0)]:
+            position = ', '.join(f(v) for v in w['position'])
+            normal = ', '.join(f(v) for v in w['normal'])
+            life.append(f"    {{ {{ {position} }}, {{ {normal} }}, {f(w['width'])}, {f(w['height'])}, "
+                        f"{w['seed']}u }},")
+        life += ['};',
                 f'enum {{ archipelago_ground_columns = {cols}, archipelago_ground_rows = {rows} }};',
                 'static const unsigned short archipelago_ground_cm[] = {']
         for i in range(0, len(values), 16):
@@ -428,7 +711,14 @@ class AtlasWorld(gen.World):
                   "water_bodies": len(self.body_sizes),
                   "water_body_triangles": sorted(self.body_sizes, reverse=True)[:6],
                   "filled_enclosed_lattice_points": self.filled_pockets,
-                  "scenery_bytes": len(blob), "water_header_bytes": len(header.encode())}
+                  "scenery_bytes": len(blob), "water_header_bytes": len(header.encode()),
+                  "houses": sum(len(p.houses) for p in self.planner.plans),
+                  "boathouses": sum(len(p.sheds) for p in self.planner.plans),
+                  "docks": len(self.planner.docks), "berths": len(berths),
+                  "residential_windows": len(self.windows),
+                  "footways": sum(len(p.paths) for p in self.planner.plans),
+                  "dropped_berths": self.dropped_berths,
+                  "max_plinth_m": round(self.max_plinth, 2)}
         manifest = {
             "name": "Skerry Reach (coast atlas pilot)", "location": "archipelago",
             "recipe": f"{gen.RECIPE}-atlas", "generator": "tools/generate_archipelago.py",
@@ -451,7 +741,12 @@ class AtlasWorld(gen.World):
                       "sites": self.sites_report,
                       "note": "Site approach, shore and start are simulation X/Z; the atlas grid "
                               "was turned by quarter_turns_clockwise before the origin was set."},
-            "limits": ["Geography only: no buildings, berths, craft, residents or lights",
+            "settlements": self.settlement_records(berths),
+            "relief": {"dome_m": DOME_M, "top_m": TOP_M, "shoulder_m": SHOULDER_M,
+                       "keep_radius_m": RELIEF_KEEP,
+                       "max_ground_m": round(max(self.heights), 1) if hasattr(self, 'heights') else 0},
+            "limits": ["Dressed (G1b-2): houses, boathouses, wharves, piers, berths and footways; no "
+                       "residents, lanterns, traffic, gulls or voyages yet",
                        "Outside the rectangle is collision shore",
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
