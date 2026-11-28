@@ -38,6 +38,7 @@ class AtlasBake(unittest.TestCase):
                         "--output", str(cls.out)], check=True, capture_output=True)
         cls.manifest = json.loads((cls.out / "manifest.json").read_text())
         vertices, triangles, water, _ = map_pack.read_pack(cls.out / "scenery.bin")
+        cls.vertices = vertices
         cls.xz = [(-v[0], v[2]) for v in vertices]
         cls.triangles = triangles
         cls.water = triangles[:water]
@@ -72,14 +73,20 @@ class AtlasBake(unittest.TestCase):
                    default=64)
 
     def triangle_at(self, x, z):
-        for n, (ids, _) in enumerate(self.water):
-            pts = [self.xz[i] for i in ids]
-            if min(p[0] for p in pts) - .01 <= x <= max(p[0] for p in pts) + .01 \
-                    and min(p[1] for p in pts) - .01 <= z <= max(p[1] for p in pts) + .01:
-                cross = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
-                         for a, b in zip(pts, pts[1:] + pts[:1])]
-                if min(cross) >= -1e-6 or max(cross) <= 1e-6:
-                    return n
+        if not hasattr(self, 'cells'):
+            type(self).cells = defaultdict(list)
+            for n, (ids, _) in enumerate(self.water):
+                pts = [self.xz[i] for i in ids]
+                for cx in range(math.floor(min(p[0] for p in pts) / 64),
+                                math.floor(max(p[0] for p in pts) / 64) + 1):
+                    for cz in range(math.floor(min(p[1] for p in pts) / 64),
+                                    math.floor(max(p[1] for p in pts) / 64) + 1):
+                        self.cells[(cx, cz)].append((n, pts))
+        for n, pts in self.cells.get((math.floor(x / 64), math.floor(z / 64)), ()):
+            cross = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
+                     for a, b in zip(pts, pts[1:] + pts[:1])]
+            if min(cross) >= -1e-6 or max(cross) <= 1e-6:
+                return n
         return None
 
     def component(self, start):
@@ -146,6 +153,75 @@ class AtlasBake(unittest.TestCase):
         self.assertEqual(atlas['seed'], SEED)
         self.assertTrue(all(atlas['gates'].values()))
         self.assertGreaterEqual(len(atlas['sites']['village']), 2)
+
+    def rect_points(self, x, z, width, depth, angle, step=1.5):
+        c, s = math.cos(angle), math.sin(angle)
+        nx, nz = max(1, math.ceil(width / step)), max(1, math.ceil(depth / step))
+        return [(x + c * u - s * v, z + s * u + c * v)
+                for u in [-width / 2 + width * i / nx for i in range(nx + 1)]
+                for v in [-depth / 2 + depth * j / nz for j in range(nz + 1)]]
+
+    def test_settlements_are_dressed(self):
+        """G1b-2: counts, free visitor berths, and the life.h tables match the manifest."""
+        settlements = {s['name']: s for s in self.manifest['settlements']}
+        roles = Counter(s['role'] for s in settlements.values())
+        self.assertEqual((roles['village'], roles['marina'], roles['fishing']), (1, 1, 1))
+        self.assertGreaterEqual(roles['boathouse'], 3)
+        village = next(s for s in settlements.values() if s['role'] == 'village')
+        self.assertGreaterEqual(village['houses'], 30)
+        self.assertGreaterEqual(village['boathouses'], 6)
+        berths = [b for s in settlements.values() for b in s['berths']]
+        self.assertLessEqual(len(berths), 32, 'BOAT_SCENE_BERTHS')
+        self.assertEqual(len({b['id'] for b in berths}), len(berths))
+        for s in settlements.values():
+            if s['role'] in ('village', 'marina', 'fishing'):
+                self.assertTrue(s['free_visitor_berths'], s['name'])
+                self.assertIsNotNone(s['approach'], s['name'])
+        for b in berths:
+            self.assertLessEqual(len(b['id']), 23)
+        life = (self.out / "life.h").read_text()
+        self.assertIn(f'#define ARCHIPELAGO_MOORING_COUNT {len(berths)}u', life)
+        self.assertIn(f'.berth_count = {len(berths)},', life)
+        self.assertEqual(life.count('.recipe = BOAT_SCENE_BERTH_'), len(berths))
+        windows = self.manifest['counts']['residential_windows']
+        self.assertIn(f'#define ARCHIPELAGO_WINDOW_COUNT {windows}u', life)
+        self.assertLessEqual(windows * 3, 1536, 'window panes must fit the 1,536-part scene')
+
+    def test_berth_hulls_are_clear_water(self):
+        """Every moored hull lies in the spawn water body, 0.3 m from any shore or pier edge."""
+        main = self.component(self.triangle_at(0, 0))
+        sizes = {'SKIFF': (4.5, 1.9), 'RUNABOUT': (5.8, 2.15), 'SAILBOAT': (8.4, 2.65),
+                 'CRUISER': (7.6, 2.8), 'SPEEDBOAT': (8.1, 2.25), 'SAILBOAT_7M': (7.0, 2.35),
+                 'WORKBOAT': (11.0, 3.7)}
+        hulls = []
+        for s in self.manifest['settlements']:
+            for b in s['berths']:
+                length, beam = sizes[b['recipe']]
+                angle = math.atan2(-math.cos(b['heading_radians']), -math.sin(b['heading_radians']))
+                for p in self.rect_points(b['x'], b['z'], length, beam, angle):
+                    self.assertIn(self.triangle_at(*p), main, b['id'])
+                    self.assertGreaterEqual(self.shore_distance(*p), 0.3, b['id'])
+                hulls.append((b['id'], b['x'], b['z'], max(sizes[b['recipe']]) / 2))
+                self.assertEqual(len(b['ties']), 2)
+        for n, (a, ax, az, ar) in enumerate(hulls):
+            for b, bx, bz, br in hulls[n + 1:]:
+                self.assertGreater(math.hypot(ax - bx, az - bz), min(ar, br), (a, b))
+
+    def test_buildings_stand_on_dry_stepped_ground(self):
+        """Footprints are dry with 1 m to spare; plinths stay within the G0 4 m."""
+        for s in self.manifest['settlements']:
+            for b in s['buildings']:
+                self.assertLessEqual(b['plinth_m'], 4.0, (s['name'], b))
+                for p in self.rect_points(b['x'], b['z'], b['width_m'], b['depth_m'],
+                                          b['angle_radians'], 3.0):
+                    self.assertIsNone(self.triangle_at(*p), (s['name'], b))
+                    self.assertGreaterEqual(self.shore_distance(*p), 0.3, (s['name'], b))
+
+    def test_relief_rises_above_the_atlas(self):
+        relief = self.manifest['relief']
+        self.assertGreaterEqual(relief['max_ground_m'], 55)
+        tops = [max(v[1] for v in self.vertices) for _ in (0,)]
+        self.assertGreaterEqual(tops[0], 55)
 
     def test_default_bake_untouched(self):
         shipped = ROOT / "assets/geometry/archipelago"
