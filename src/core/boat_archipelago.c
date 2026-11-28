@@ -1,4 +1,5 @@
 #include "core/boat_archipelago.h"
+#include "core/boat_clock.h"
 #include "core/boat_scene_definition.h"
 
 #include <math.h>

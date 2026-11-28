@@ -182,7 +182,8 @@ class AtlasBake(unittest.TestCase):
         life = (self.out / "life.h").read_text()
         self.assertIn(f'#define ARCHIPELAGO_MOORING_COUNT {len(berths)}u', life)
         self.assertIn(f'.berth_count = {len(berths)},', life)
-        self.assertEqual(life.count('.recipe = BOAT_SCENE_BERTH_'), len(berths))
+        berth_table = life.split('.traffic_present', 1)[0]      # the vessel table repeats recipes later
+        self.assertEqual(berth_table.count('.recipe = BOAT_SCENE_BERTH_'), len(berths))
         windows = self.manifest['counts']['residential_windows']
         self.assertIn(f'#define ARCHIPELAGO_WINDOW_COUNT {windows}u', life)
         self.assertLessEqual(windows * 3, 1536, 'window panes must fit the 1,536-part scene')

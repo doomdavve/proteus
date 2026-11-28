@@ -35,9 +35,12 @@ set_tests_properties(building_windows PROPERTIES PASS_REGULAR_EXPRESSION "buildi
 add_executable(validate_boat_archipelago tests/scenery/validate_boat_archipelago.c)
 target_link_libraries(validate_boat_archipelago PRIVATE proteus_render)
 target_compile_options(validate_boat_archipelago PRIVATE ${PROTEUS_WARNINGS})
-add_test(NAME boat_archipelago COMMAND validate_boat_archipelago)
-set_tests_properties(boat_archipelago PROPERTIES LABELS "core;cpu"
-  PASS_REGULAR_EXPRESSION "boat_archipelago=ok")
+# The shipped bake's validator; a pilot build (PROTEUS_ARCHIPELAGO_BAKE_DIR) has boat_archipelago_pilot.
+if(NOT PROTEUS_ARCHIPELAGO_BAKE_DIR)
+  add_test(NAME boat_archipelago COMMAND validate_boat_archipelago)
+  set_tests_properties(boat_archipelago PROPERTIES LABELS "core;cpu"
+    PASS_REGULAR_EXPRESSION "boat_archipelago=ok")
+endif()
 
 # G1b-3: only a build configured with PROTEUS_ARCHIPELAGO_BAKE_DIR holds the pilot's voyages.
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)

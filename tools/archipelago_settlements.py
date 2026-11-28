@@ -338,20 +338,20 @@ class Planner:
         plan.berths.append(berth)
         return berth
 
-    def pier(self, plan, fr, z, x_root, kinds, deck=DECK):
+    def pier(self, plan, fr, z, x_root, kinds, deck=DECK, gap=0.0, clear=0.4):
         """A finger from X_ROOT (inland end) toward the water at local z, boats on both sides.
 
         KINDS maps side (-1, 1) to boat kinds from the root outward; an entry may be
         (kind, 'visit') for a free visitor slot. Returns the dock, or None when nothing fits.
         """
-        cursor = {-1: x_root - DECK_HALF - 0.4, 1: x_root - DECK_HALF - 0.4}
+        cursor = {-1: x_root - DECK_HALF - 0.4 - gap, 1: x_root - DECK_HALF - 0.4 - gap}
         wanted = []
         for side in (-1, 1):
             for entry in kinds.get(side, []):
                 kind, visitor = entry if isinstance(entry, tuple) else (entry, False)
                 length, beam = BOATS[kind]
                 bx = cursor[side] - length / 2 - 0.3
-                bz = z + side * (DECK_HALF + 0.4 + beam / 2)
+                bz = z + side * (DECK_HALF + clear + beam / 2)
                 wanted.append((kind, bool(visitor), fr.world(bx, bz), fr.world(bx, z)))
                 cursor[side] = bx - length / 2 - 0.5
         tip = min(cursor.values()) + 1.0
@@ -369,6 +369,22 @@ class Planner:
             if berth:
                 made.append(berth)
         return (start, end) if made else None
+
+    def landing(self, plan, fr, z0, length, x_at, kinds, gap=38.0):
+        """A long finger for craft that dock bow first (G1b-3): its slots lie GAP metres out from
+        the wharf, so the water behind them is open for an approach along an arc. Tries the wharf
+        from its far end; all or nothing. Returns the dock or None."""
+        want = sum(len(v) for v in kinds.values())
+        for frac in (0.92, 0.08, 0.5, 0.72, 0.28):
+            z = z0 + length * frac
+            mark = self.mark()
+            n, d = len(plan.berths), len(plan.docks)
+            dock = self.pier(plan, fr, z, x_at(z), kinds, gap=gap, clear=1.25)
+            if dock and len(plan.berths) - n == want:
+                return dock
+            self.rollback(mark)
+            del plan.berths[n:], plan.docks[d:]
+        return None
 
     def add_wharf(self, plan, wharf):
         docks = wharf.docks()
@@ -580,7 +596,8 @@ def plan_village(P, name, site, rng, houses=48, rows=(6, 5)):
         second = plan.rows[1] if len(plan.rows) > 1 else row
         z = second['z0'] + second['wharf_len'] * (0.5 if second is not row else 0.66)
         P.pier(plan, second['frame'], z, second['x_w'], small)
-        P.wharf_berths(plan, row['wharf_obj'], row['z0'] + span - 15.5, [('WORKBOAT', 'visit')])
+        P.landing(plan, row['frame'], row['z0'], span, lambda z: row['x_w'],
+                  {1: [('WORKBOAT', 'visit')]})
     P.houses(plan, shore, centre, houses, rng, 190, spacing=5.5)
     P.footways(plan, shore, [rear_node(r) for r in plan.rows])
     plan.notes['shore'] = shore
@@ -616,9 +633,11 @@ def plan_marina(P, name, site, rng_seed, fingers=3):
         if P.add_wharf(plan, wharf):
             for k in range(fingers):
                 z = z0 + 4 + k * spacing
+                last = k == fingers - 1       # the landing below takes this finger's berth
                 P.pier(plan, fr, z, wharf.x(z), {-1: pick_boats(rng, 2, SAIL_POOL),
-                                                  1: pick_boats(rng, 2, MOTOR_POOL)})
-            P.wharf_berths(plan, wharf, z0 + 4 + (fingers - 1) * spacing + 6, [('WORKBOAT', 'visit')])
+                                                  1: pick_boats(rng, 1 if last else 2, MOTOR_POOL)})
+            P.landing(plan, fr, z0, wharf.length, wharf.x,
+                      {1: [('WORKBOAT', 'visit')], -1: [('CRUISER', 'visit')]})
         count = len(plan.berths)
         if attempt == len(wharves) and count:
             build_marina_land(P, plan, shore, wharf, rng)
@@ -677,7 +696,9 @@ def plan_fishing(P, name, site, rng_seed):
         if P.add_wharf(plan, wharf):
             zp = z0 + 6.5
             P.pier(plan, fr, zp, wharf.x(zp), {-1: ['WORKBOAT', 'WORKBOAT'], 1: ['WORKBOAT', 'CRUISER']})
-            P.wharf_berths(plan, wharf, z0 + 13.5, ['WORKBOAT', 'WORKBOAT', ('WORKBOAT', 'visit')])
+            P.wharf_berths(plan, wharf, z0 + 13.5, ['WORKBOAT'])
+            P.landing(plan, fr, z0, wharf.length, wharf.x,
+                      {1: [('WORKBOAT', 'visit')], -1: [('WORKBOAT', 'visit')]})
         count = len(plan.berths)
         if attempt == len(wharves) and count:
             build_fishing_land(P, plan, shore, wharf, rng)
