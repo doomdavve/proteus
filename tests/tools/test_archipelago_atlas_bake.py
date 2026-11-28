@@ -197,7 +197,7 @@ class AtlasBake(unittest.TestCase):
         for s in self.manifest['settlements']:
             for b in s['berths']:
                 length, beam = sizes[b['recipe']]
-                angle = math.atan2(-math.cos(b['heading_radians']), -math.sin(b['heading_radians']))
+                angle = math.atan2(-math.cos(b['heading_radians']), math.sin(b['heading_radians']))
                 for p in self.rect_points(b['x'], b['z'], length, beam, angle):
                     self.assertIn(self.triangle_at(*p), main, b['id'])
                     self.assertGreaterEqual(self.shore_distance(*p), 0.3, b['id'])

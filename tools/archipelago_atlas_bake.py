@@ -463,7 +463,7 @@ class AtlasWorld(gen.World):
             for berth in plan.berths:
                 length, beam = settle.BOATS[berth['recipe']]
                 hull = settle.make_rect(berth['x'], berth['z'], length, beam,
-                                        math.atan2(-math.cos(berth['heading']), -math.sin(berth['heading'])))
+                                        math.atan2(-math.cos(berth['heading']), math.sin(berth['heading'])))
                 ok = all(self.body_at(*q) == spawn >= 0 and self.shore_distance(*q, 8) >= 0.3
                          for q in settle.rect_points(hull, 1.5))
                 (kept if ok else dropped).append(berth)

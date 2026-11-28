@@ -91,8 +91,12 @@ def point_in_rect(r, x, z, pad=0.0):
 
 
 def forward_heading(fx, fz):
-    """Renderer heading whose forward vector (sin, -cos) points along simulation (fx, fz)."""
-    return math.atan2(-fx, -fz)
+    """Heading whose simulation forward vector (sin, -cos) points along (fx, fz).
+
+    The first G1b-2 version returned atan2(-fx, -fz), which mirrors the bow in x; the engine and
+    the service paths use atan2(dx, -dz) (G1b-3).
+    """
+    return math.atan2(fx, -fz)
 
 
 class Shore:
@@ -325,8 +329,9 @@ class Planner:
         if not self.wet(hull) or not self.free(hull, 0.15):
             return None
         length = BOATS[kind][0]
-        ties = [(axis[0] + fx * length * .3, axis[1] + fz * length * .3),
-                (axis[0] - fx * length * .3, axis[1] - fz * length * .3)]
+        # Tie 0 is the aft cleat (the view puts it at +0.3 length behind the bow), tie 1 the bow.
+        ties = [(axis[0] - fx * length * .3, axis[1] - fz * length * .3),
+                (axis[0] + fx * length * .3, axis[1] + fz * length * .3)]
         berth = dict(x=x, z=z, heading=forward_heading(fx, fz), recipe=kind, empty=visitor,
                      visitor=visitor, ties=ties, deck=deck, hull=hull, site=plan.name)
         self.obstacles.append((hull, 'hull'))
