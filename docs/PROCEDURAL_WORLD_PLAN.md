@@ -1,9 +1,128 @@
 # Skerry Reach procedural archipelago
 
-**State** — A0–A10/shore merged; L2a procedural harbour experiment implemented/qualified locally.
-**Open** — Human comparison of three seeded sites/local seeds; further L2 detail and L3–L6 remain.
-**Done when** — A connected harbour community reads at the helm; native checks and human review complete.
-**Next** — Human helm comparison, then choose the next composition pattern; no PR/publication authorized.
+**State** — Existing generator varies a fixed region; the user finds its seeds too similar.
+**Open** — New-coast generator G0–G7 below; living-harbour L2 detail/L3–L6 remain deferred.
+**Done when** — Seeds create visibly different, navigable regions with fitted settlements and reproducible output.
+**Next** — G0 geography/runtime contract and baseline, then G1 unpopulated coastline atlas.
+
+## Invented coastlines — plan requested 2026-11-28
+
+The user reports that different seeds look the same. Inspection confirms the current seed
+41318 was baked and the executable rebuilt, while Home Harbour still has two opposing rows,
+Net Sheds three jetties and the lagoon a cottage strip. Counts/contours change, but the region,
+route graph, harbour roles and layout patterns remain recognizable. Geometry hashes and
+successful clearance checks did not establish perceptual variety. This track supersedes
+further small seed-jitter work; the existing implementation remains a comparison baseline.
+
+The user also permits another implementation language and runtime generation. Neither Python
+nor offline C-header bakes is a requirement for the replacement. Generate geography first,
+then discover navigable connections and settlement sites in that geography. Reusable building
+recipes remain useful; fixed island centres, destination coordinates and canal carving do not
+form the new region skeleton.
+
+### Scope and decisions
+
+- Begin with one bounded region at roughly the current trip scale. Generate its coastline,
+  island arrangement, passages, terrain, launch, harbour candidates and navigation graph.
+  Streaming/infinite geography is unnecessary for proving new coastlines.
+- Sample continuous geography parameters from the seed: land coverage, island scale spectrum,
+  clustering, ridge direction/strength, inlet reach and exposure. These are generative controls,
+  not a small library of complete map silhouettes or a randomly rotated existing map.
+- Preserve the Swedish coastal direction: rounded granite, small skerries, sparse exposed
+  vegetation and more inhabited sheltered water. Art identity can remain consistent while
+  geography and settlement arrangements change substantially.
+- Runtime is an explicit delivery option. Decide implementation language from the G0/G1
+  measurements and integration cost. C17 is the preferred production path if runtime is
+  selected, fitting the existing engine and pure core boundary. Python may remain a useful
+  prototype/atlas driver; do not build a Python runtime dependency or port unmeasured code.
+- First support solo generation, a loading boundary and a complete ready world. Background
+  generation, seamless changes, multiplayer and plugins are separate follow-ups, not promises
+  hidden in a seed flag. Keep the current recipe available for comparisons and recovery.
+
+### Pipeline
+
+1. **Generate a regional land/height field.** Combine deterministic low-frequency fields for
+   large land masses and water basins with anisotropic ridge fields and smaller-scale granite
+   detail. Sample island clusters and scale distributions across the region instead of
+   perturbing a fixed ellipse list. Choose sea level against a sampled land-coverage target;
+   refine contours locally around coasts. A height-only noise texture is insufficient unless
+   its thresholded geography produces convincing islands, inlets and usable passages.
+2. **Measure the resulting geography.** Extract coast loops and island components; compute
+   water connectivity, horizontal hull clearance, local slope, shoreline curvature, open-water
+   fetch and shelter proxies. Fetch expresses geographic exposure; this does not add tides,
+   bathymetry, breaking surf or new water physics.
+3. **Select a playable water region and discover routes.** Build a clearance-aware water graph
+   and find actual channels through the generated land. Select destinations by shelter,
+   separation and route distance. Prefer loops and alternative passages when geography permits;
+   do not require every seed to reproduce the current ten-edge graph. Reject unsuitable
+   candidates rather than cutting straight channels through every inconvenient island.
+4. **Choose spawn and settlement sites.** Survey shoreline arcs for usable water approaches,
+   protected berths, adequate land area and tolerable slopes. Generate varied site counts and
+   distribution, with an initial minimum of three useful destinations. Choose a safe launch
+   and its heading from the site; normalize coordinates only after generation if required by
+   the game. Rotation/translation alone must not count as geographic diversity.
+5. **Fit local layouts.** Replace X-facing-bank assumptions with local shore tangent/inland
+   frames. Follow curved waterfronts, fit footprints to real buildable parcels, and select
+   patterns by site shape: cove-edge settlement, compact quay village, asymmetric finger
+   marina, small landing. Preserve adjoining boat stores where that pattern is selected;
+   homes can cluster, terrace or spread according to land. Derive footways, berths and life
+   destinations from the accepted layout; reserve entrances before filling berths.
+6. **Bake a coherent world snapshot.** Mesh land/water, solid pier footprints and rendered sea
+   beneath decks from the same source. Produce collision resources, scenery, spawn/places,
+   routes, layouts and life together. Run exact mesh/hull checks after coarse field checks;
+   the approximate clearance field cannot certify the final triangulation.
+
+Generation uses separate deterministic streams for region, detail, each site and local life.
+Record recipe version, seed, sampled controls, accepted candidate index, site IDs, diagnostics
+and output hashes. Deterministic bounded retries may explore derived candidates. Set retry
+limits and report failure with diagnostics; never silently substitute the same fallback world
+for many seeds. Any local coast repair has a fixed size/count budget and is recorded, so
+playability repairs cannot erase the generated regional character.
+
+### Staged implementation
+
+| Step | Concrete work | Exit evidence |
+| --- | --- | --- |
+| G0 · contract and budget | Specify region scale, minimum boat clearance/destinations, acceptable land/sea distributions, recipe/seed behavior, resource ownership and offline/runtime choice. Profile current generation by stage in Debug and Release separately; measure field sampling, connectivity, clipping/meshing, validation and I/O. Define reference hardware and provisional latency/memory/mesh budgets. | Short design/benchmark record; proposed runtime target is a coarse preview around 1 s and a complete solo region within a few seconds on reference hardware, subject to measurements. No wall-clock timing assertions in correctness tests. |
+| G1 · geography atlas | Prototype the new field/cluster algorithm with no settlements. Generate a fixed 16-seed atlas at identical scale, plus a few helm-height terrain views. Explore broad parameter ranges and inspect the resulting water/land shapes. Choose the production language here; use C17 directly if native runtime is the agreed target, or keep the prototype until a measured port is justified. | Human review finds plainly different island arrangements, cove shapes, passage density and skylines. No promotion based only on changed hashes or coloured previews. |
+| G2 · navigation and launch | Derive water connectivity, clearance-aware paths, a safe launch and selected destination approaches. Add deterministic rejection/diagnostics and bounded repairs. Derive navigation from geography rather than repeating the authored graph. | Coarse validation across at least 100 recorded seeds; exact mesh/hull and scripted drives on a smaller fixed qualification set. Include sparse/dense, narrow-channel and boundary cases, and deliberate generation failures. |
+| G3 · site discovery and shore frames | Rank sheltered shoreline arcs and usable inland parcels; choose separated sites and headings. Generalize geometry emission to shore-local frames. | Fitted sites on curved and differently oriented shores, validated approaches and launch envelopes, no sites on unusable rock walls. Named places/landmarks are assigned to generated roles instead of retaining old coordinates. |
+| G4 · settlements and life | Compose site-appropriate local topology and building clusters; connect quays, homes, workshop/landing destinations and berths. Derive traffic circuits, gull regions and resident trips from valid generated data. | Several seeds show different harbour arrangements at the helm; land/footpath connectivity, building overlap, foundation slope, pier/hull clearance, actor paths and pause/seek behavior pass. Do not add merely different building counts to an unchanged waterfront. |
+| G5 · native integration | Feed generated data into caller-owned world resources and both renderers. Retain the offline exporter and baseline recipe. If runtime is selected, replace the compiled-header-only path with an in-memory snapshot and start with a synchronous loading screen. | Matching CPU/GPU/collision worlds, correct spawn/heading/reset, clean resource lifetime over repeated generate/play/leave cycles, graceful invalid-seed failure and seed/recipe visible in diagnostics. No world swap while existing simulation/views still reference old resources. |
+| G6 · performance and runtime qualification | Profile the new implementation. Port hot work or the pure generator to C17 if Python/native measurements justify it. Prefer efficient fields, spatial indexing and local/adaptive mesh work before adding concurrency. Add a cancellable worker only if synchronous loading misses the agreed budget. Keep GPU uploads on the graphics thread. | Per-stage time, peak memory, mesh size and retry counts on reference builds; runtime loading/cancellation/lifetime checks if enabled. C generation stays free of files, drawing, input, audio and window APIs; CLI/export remains an adapter. |
+| G7 · closing review | Run build/full CTest, representative native CPU/GPU captures and no-audio windowed drives; review the atlas and individual trips with the user. Move the supported contract into the world guide and update command/playing documentation. Explicitly retain or drop unresolved work. | New seeds visibly produce new regions, several complete enjoyable boat trips pass human review, generation failures are informative, and runtime/offline/platform limitations are recorded. Then close this track; do not infer acceptance from automation. |
+
+### Diversity and correctness gates
+
+Use common-scale previews and equivalent helm views. Compare more than screenshots with
+new colours: water/land occupancy after alignment, large-island counts and area distributions,
+shoreline orientation, inlet shapes, passage widths, route-graph connectivity/loops, destination
+separation and settlement topology. Compare masks after rotation/translation normalization
+and compare connectivity too. Keep a held-out seed set; do not tune only the advertised seeds.
+
+G1 establishes initial numeric diversity thresholds from reviewed examples and records them
+before implementation promotion. Thresholds supplement human judgement; they must not reward
+fragmented noise, disconnected water or unusable settlements. Track rejection rate and how
+often sampled controls collapse into the same accepted family. Repeated generation failure
+or a high retry rate is a generator defect to investigate, not an excuse to ship a common
+fallback. Every accepted seed must remain repeatable at a fixed recipe version.
+
+Cross-platform determinism needs explicit qualification. Prefer integer lattice identities,
+defined hash/noise operations, canonical ordering and controlled coordinate quantization;
+avoid relying on unspecified random streams or floating-point tie ordering. Separate semantic
+repeatability from byte-identical mesh output. Test both on supported targets before treating
+`seed + recipe version` as a multiplayer compatibility contract. A future room may need to
+transfer canonical generated data and verify its hash instead of trusting local regeneration.
+
+### Dependencies and deferred work
+
+This planning step authorizes no implementation or runtime delivery yet. The next concrete
+work is G0/G1. Existing local seed 41318 exploration assets remain untouched. The living-harbour
+experiment supplies reusable model/layout/life parts, not proof that the new generator is
+finished. Further L2 fittings, L3–L6 interactions/sound, citizen ladder/jobs, physical wakes,
+reactive AI, paused Gothenburg work, arbitrary plugin authoring, public rooms, streaming and
+wider platform/night qualification retain their existing owners. Runtime generation must not
+implicitly bypass the core boundary, public-room policy or release qualification.
 
 ## Living harbour and neighbouring islands — 2026-11-27
 

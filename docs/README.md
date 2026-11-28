@@ -18,7 +18,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 | Area | Open loop (human check or unfinished step) | Since | Owner |
 | --- | --- | --- | --- |
-| Procedural world | Living-harbour experiment now composes a seeded fishing village, working marina and cottage landing, with generated houses, connected paths, resident destinations and berths. Native qualification passes; human comparison is next in the plan; runtime seeds, plugin authoring and public multiplayer remain deferred. | 2026-11-27 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md) |
+| Procedural world | The user finds seeded worlds visually too similar. A new-coast generator is planned: generate regional geography, discover navigation and harbour sites, then fit settlements. G0/G1 contract, performance baseline and coastline atlas are next; offline/native runtime delivery is an explicit decision. Existing harbour experiment remains the baseline. | 2026-11-28 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md#invented-coastlines--plan-requested-2026-11-28) |
 | Wakes | R2b experimental CPU basin trial available; curved handling preservation failed, user comparison next; production recipe unchanged, broader performance/platform review open | 2026-11-19 | [wake research](WAKE_RESEARCH_PLAN.md) |
 | Citizen ladder | Proposed 2026-11-21: boat switching (at a quay) and the first-purchase model (standing, then a free first boat) decided; next task CL0 | 2026-11-21 | [citizen ladder plan](CITIZEN_LADDER_PLAN.md) |
 | Sandbox | S1 fun review; broader S0c qualification; the DAMAGED hint and `.rejected` set-aside were not exercised by hand; structured HUD and T0/S2 proposed, unscheduled | 2026-11-07 | [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md) |
