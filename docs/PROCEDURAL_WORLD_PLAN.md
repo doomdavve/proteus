@@ -5,8 +5,8 @@
 living-harbour L2 detail/L3–L6 remain deferred.
 **Done when** — Seeds create visibly different, navigable, densely inhabited regions with
 travelling boats and reproducible output.
-**Next** — User decisions in the Claude review, then G0 quality contract (including settlement,
-traffic and frame budgets), then G1 atlas with settlement capacity.
+**Next** — G0 quality contract with the decided settlement density, timetabled docking voyages
+and frame budgets; then G1 atlas with settlement capacity and a G1b dressed-slice drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -304,6 +304,29 @@ diversity comparison.
 
 This review is documentation only. Local links and the reference file were checked; no build,
 tests or captures were run.
+
+**User decisions — 2026-11-28:**
+
+1. **Density: yes.** The per-world targets in point 1 become provisional G0 targets, and the
+   region may grow beyond the current trip scale to fit them.
+2. **Craft dock at berths in the first version.** Reuse the existing machinery rather than
+   building a second one: Marina M4's `core/boat_service.h` already gives visitor/resident
+   ownership (absent, travelling, moored), dock dwells on `BoatRoutePath` pieces, berth-pose
+   validation and berth reservation intervals, and plugins can author it. Gaps found
+   while reviewing (not yet designed): a service is one-shot (`start_tick`, no repeat), so
+   timetables need repeating or generated service instances; a visitor has one `dock_piece`,
+   so a multi-stop ferry needs several dock stops or chained services; and the archipelago's
+   own baked life (`life.h` craft) does not use services yet. G4 generates voyages as
+   path+service data on discovered berths; per the plugin-first rule, extend the shared
+   service/path contract instead of adding archipelago-only docking code.
+3. **Traffic keeps its timetable** and does not yield to the player. Scheduled craft must
+   still be kept apart from each other by construction (point 4); player contacts use the
+   existing moving-contact behaviour.
+4. **Early dressed slice: user undecided.** Recommendation, adopted as the default unless the
+   user objects: do G1b after the 16-seed G1 atlas review and before G2. G2 keeps the
+   100-seed coarse checks and exact pilot drives; G1b only moves the first user drive earlier
+   and does not replace them. The G1b drive also tests the density targets and docking
+   voyages before G3/G4 commit to them.
 
 ### Dependencies and deferred work
 
