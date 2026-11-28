@@ -7,7 +7,7 @@
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
-**G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); agent-inspected only, no user drive yet.
+**G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); the user drove it on GPU 2026-11-28 (feedback below), G1b acceptance still owed.
 **G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; agent-inspected only.
 **Next** — The user drive of the pilot (voyages, settlements, GPU feel); G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
@@ -510,6 +510,8 @@ Berth IDs, poses (renderer heading, simulation x/z), mooring ties, deck heights,
 slots and per-site approach points are in `manifest.json` under `settlements` and in
 `build/archipelago-pilot/life.h` (`archipelago_life.berths`, `archipelago_moorings`); free visitor
 slots are `saltvik_visit`, `gasthamn_visit` and `fiskelage_visit` (empty work-boat slots, 11 x 3.7 m).
+
+User feedback 2026-11-28, after driving the G1b-2 pilot (seed 5, GPU, before voyages): "So far it looks way better than the old map. The islands look realistic and you want to explore them." This is feedback on the islands and settlements, not acceptance of G1b.
 
 ### G1b GPU water fix — 2026-11-28
 
