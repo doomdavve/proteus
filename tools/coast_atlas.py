@@ -51,6 +51,14 @@ G0 = {
     'discovery_seeds': 16, 'heldout_seeds': 16,
 }
 DERIVED = {
+    'enclose_radius_m': 400,       # a direction is "enclosed" if land lies within this reach
+    # Absolute, role-aware shelter, read at the hull-clear water in front of a site: longest
+    # free fetch over eight directions at most `fetch_m`, and at least `enclosed` of the eight
+    # directions blocked by land within enclose_radius_m. Replaces G1a's median-fetch proxy.
+    'shelter': {'village': {'fetch_m': 600, 'enclosed': 6},
+                'marina': {'fetch_m': 500, 'enclosed': 6},
+                'fishing': {'fetch_m': 800, 'enclosed': 5}},
+    'exposed_fetch_m': 2000,       # open water a fishing approach must reach (10 m hull)
     'cell_m': 16,                  # coarse lattice
     'relief_max_m': 35,            # scale for slope: highest land cell stands this far above sea
     'building_footprint_m': 12,    # slope limit = plinth / footprint
@@ -65,8 +73,10 @@ DERIVED = {
     'parallel_min_passages': 4, 'parallel_share': 0.85, 'parallel_angle_deg': 10,
     'parallel_straightness': 0.97, 'parallel_width_cv': 0.25,
     'site_cap': {'village': 8, 'marina': 12, 'fishing': 4, 'boathouse': 30},
+    # Chebyshev spacing between sites of one role, and between sites of different roles (so a
+    # frontage is never counted twice); villages stay at least 400 m apart.
     'separation_m': {'village': 450, 'marina': 256, 'fishing': 256, 'boathouse': 96,
-                     'cross_role': 192},
+                     'cross_role': 192, 'boathouse_cross': 64},
     'island_min_crop_fraction': 1.0,   # area inside the crop must itself reach the area floor
 }
 DISCOVERY_SEEDS = tuple(range(1, 17))
@@ -500,10 +510,15 @@ def metres_from_squared(sq, cell):
     return out
 
 
-def fetch_field(cls, grid, cap):
-    """Mean free run (cells) to land over eight directions, capped; pad counts as open sea."""
+def fetch_field(cls, grid, cap, enclose_cells):
+    """Free run (cells) to land over eight directions, capped; pad counts as open sea.
+
+    Returns (mean run, longest run, directions blocked within `enclose_cells`) per cell.
+    """
     S, P = grid.S, grid.P
     total = [0] * P
+    longest = [0] * P
+    blocked = [0] * P
     for off in (1, S, S + 1, S - 1):
         for sign in (1, -1):
             o = off * sign
@@ -519,7 +534,9 @@ def fetch_field(cls, grid, cap):
                         r = run[j] + 1
                         run[i] = r if r < cap else cap
             total = [a + b for a, b in zip(total, run)]
-    return total
+            longest = [a if a > b else b for a, b in zip(longest, run)]
+            blocked = [a + (b <= enclose_cells) for a, b in zip(blocked, run)]
+    return total, longest, blocked
 
 
 def summed_area(values, grid):
@@ -648,7 +665,8 @@ def analyze_field(grid, elev, launch=None, options=None):
 
     # --- fetch / shelter ----------------------------------------------------------------------
     fetch_cap = DERIVED['fetch_cap_m'] // cell
-    fetch = fetch_field(cls, grid, fetch_cap)
+    fetch, fetch_max, enclosed = fetch_field(cls, grid, fetch_cap,
+                                             DERIVED['enclose_radius_m'] // cell)
     crop_fetch = sorted(fetch[i] for i in range(P) if pass6[i])
     median_fetch = crop_fetch[len(crop_fetch) // 2] if crop_fetch else 0
     mark('fetch')
@@ -670,13 +688,13 @@ def analyze_field(grid, elev, launch=None, options=None):
     mark('passages')
 
     # --- journey proof -------------------------------------------------------------------------------
-    sites = find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, sizes6,
-                       pass10, lab10, sizes10, inside)
+    sites, site_stats = find_sites(grid, cls, dm, depth, slope, fetch_max, enclosed, pass6, lab6,
+                                   sizes6, pass10, lab10, sizes10)
     mark('sites')
     journey = prove_journey(grid, passages, substantial, lab6, sizes6, sites, dm, pass6, launch)
     mark('journey')
 
-    capacity = capacity_report(sites)
+    capacity = capacity_report(sites, site_stats)
     gates = {
         'islands': len(substantial) >= G0['island_min_count'],
         'journey': journey['ok'],
@@ -700,7 +718,7 @@ def analyze_field(grid, elev, launch=None, options=None):
         'gates': gates,
     }
     return {'diag': diag, 'timing': timing,
-            'arrays': {'cls': cls, 'land_lab': land_lab, 'dm': dm, 'pass6': pass6, 'pass10': pass10,
+            'arrays': {'fetch_max': fetch_max, 'enclosed': enclosed, 'cls': cls, 'land_lab': land_lab, 'dm': dm, 'pass6': pass6, 'pass10': pass10,
                        'passages': passages, 'journey': journey, 'sites': sites,
                        'substantial': substantial, 'touch': touch, 'islands': islands}}
 
@@ -978,30 +996,39 @@ def journey_path(grid, start, passages, dm, pass6):
     return cells
 
 
-def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, sizes6, pass10,
-               lab10, sizes10, inside):
+def find_sites(grid, cls, dm, depth, slope, fetch_max, enclosed, pass6, lab6, sizes6, pass10,
+               lab10, sizes10):
+    """Pick role sites; returns (sites by role, per-role statistics).
+
+    Shelter is absolute (DERIVED['shelter']), read at the hull-clear water in front of the site.
+    Sites of one role keep their role spacing; sites of different roles keep `cross_role`
+    (boathouses `boathouse_cross`), so no frontage is counted twice.
+    """
     S, cell = grid.S, grid.cell
     c0, c1 = grid.c0, grid.c1
     # major hull-clear components (not ponds): at least 2,000 cells (about half a square km)
     major6 = {c for c in range(1, len(sizes6)) if sizes6[c] >= 2000}
     if not major6 and len(sizes6) > 1:
         major6 = {1}
-    # outer-sea 10 m component: the one holding the most open (max fetch) cell
-    sea10 = 0
-    best_fetch = -1
-    for i in range(grid.P):
-        if pass10[i] and fetch[i] > best_fetch:
-            best_fetch = fetch[i]
-            sea10 = lab10[i]
+    # open water for 10 m hulls: every hull-clear component that holds an exposed cell
+    exposed_cells = DERIVED['exposed_fetch_m'] // cell
+    open10 = {lab10[i] for i in range(grid.P) if pass10[i] and fetch_max[i] >= exposed_cells}
     nb4 = (1, -1, S, -S)
-    shelter_limit = median_fetch
+    shelter = {}
+    for role, rule in DERIVED['shelter'].items():
+        shelter[role] = (rule['fetch_m'] // cell, rule['enclosed'])
+
+    def sheltered(role, j):
+        limit, need = shelter[role]
+        return fetch_max[j] <= limit and enclosed[j] >= need
     # approach cell near each coastal land cell: first major hull-clear cell in a 7x7 window
     win = [(dx, dy) for r in (1, 2, 3) for dy in range(-r, r + 1) for dx in range(-r, r + 1)
            if max(abs(dx), abs(dy)) == r]
     front = bytearray(grid.P)
-    shel_front = bytearray(grid.P)
+    shel_front = bytearray(grid.P)       # village quay
+    fish_front = bytearray(grid.P)       # sheltered quay with a 10 m approach to open sea
+    pier_front = bytearray(grid.P)       # marina piers
     gentle_front = bytearray(grid.P)
-    fish_front = bytearray(grid.P)
     approach = {}
     for y in range(c0, c1):
         for x in range(c0, c1):
@@ -1020,16 +1047,18 @@ def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, si
                 continue
             approach[i] = ap
             front[i] = 1
-            wf = min(fetch[i + o] for o in nb4 if cls[i + o] == 0)
-            if wf < shelter_limit:
+            if sheltered('village', ap):
                 shel_front[i] = 1
+            if sheltered('marina', ap):
+                pier_front[i] = 1
             if slope[i] <= int(DERIVED['gentle_slope'] * 100):
                 gentle_front[i] = 1
-            for dx, dy in win:
-                j = i + dy * S + dx
-                if pass10[j] and lab10[j] == sea10 and sea10:
-                    fish_front[i] = 1
-                    break
+            if open10 and sheltered('fishing', ap):
+                for dx, dy in win:
+                    j = i + dy * S + dx
+                    if pass10[j] and lab10[j] in open10:
+                        fish_front[i] = 1
+                        break
     shelf = bytearray(grid.P)
     reach = G0['village_shelf_reach_m']
     slope_limit = int(SLOPE_MAX * 100)
@@ -1044,6 +1073,7 @@ def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, si
         if pass6[i] and dm[i] >= turn_need and lab6[i] in major6:
             turn[i] = 1
     sat_sf = summed_area(shel_front, grid)
+    sat_pf = summed_area(pier_front, grid)
     sat_sh = summed_area(shelf, grid)
     sat_tn = summed_area(turn, grid)
     sat_gf = summed_area(gentle_front, grid)
@@ -1053,23 +1083,40 @@ def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, si
     lo, hi = c0 + margin + 1, c1 - margin - 1
     taken = []   # (x, y, role)
 
-    def far(x, y, role, own_sep, cross_sep):
+    def far(x, y, role, own_sep, cross_sep, spaced):
         for tx, ty, trole in taken:
-            sep = own_sep if trole == role else cross_sep
-            if max(abs(tx - x), abs(ty - y)) < sep:
+            if trole != role and max(abs(tx - x), abs(ty - y)) < cross_sep:
                 return False
-        return True
+        return all(max(abs(tx - x), abs(ty - y)) >= own_sep for tx, ty in spaced)
 
     sep = DERIVED['separation_m']
     cs = lambda role: max(1, -(-sep[role] // cell))
     cross = -(-sep['cross_role'] // cell)
+    cross_b = -(-sep['boathouse_cross'] // cell)
     r_front_v = -(-G0['village_frontage_m'] // cell) // 2 + 2
     need_front_v = -(-G0['village_frontage_m'] // cell)
     r_shelf = 16
     need_shelf = -(-G0['village_shelf_m2'] // (cell * cell))
     sites = {'village': [], 'marina': [], 'fishing': [], 'boathouse': []}
+    stats = {role: {'candidate_cells': 0, 'separated': 0} for role in sites}
     cap = DERIVED['site_cap']
-    # villages
+
+    def choose(role, cands, own_sep, cross_sep):
+        """Greedy by score. Every site that keeps the role and cross spacing counts as
+        `separated`; only the first `cap` become sites and block other roles."""
+        cands.sort()
+        stats[role]['candidate_cells'] = len(cands)
+        spaced = []
+        for negscore, i in cands:
+            x, y = i % S, i // S
+            if far(x, y, role, own_sep, cross_sep, spaced):
+                spaced.append((x, y))
+                if len(sites[role]) < cap[role]:
+                    taken.append((x, y, role))
+                    sites[role].append({'x': x, 'y': y, 'score': -negscore,
+                                        'approach': approach.get(i, i)})
+        stats[role]['separated'] = len(spaced)
+    # villages: sheltered quay frontage plus rock shelf and a turning circle off the quay
     cands = []
     for i in approach:
         x, y = i % S, i // S
@@ -1084,15 +1131,8 @@ def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, si
         if box_sum(sat_tn, x, y, 10) < 1:
             continue
         cands.append((-(fcount * 4 + sh), i))
-    cands.sort()
-    for negscore, i in cands:
-        x, y = i % S, i // S
-        if len(sites['village']) >= cap['village']:
-            break
-        if far(x, y, 'village', cs('village'), cross):
-            sites['village'].append({'x': x, 'y': y, 'score': -negscore, 'approach': approach[i]})
-            taken.append((x, y, 'village'))
-    # fishing harbours
+    choose('village', cands, cs('village'), cross)
+    # fishing harbours: sheltered quay, 10 m approach to exposed water
     cands = []
     need_quay = -(-G0['fishing_quay_m'] // cell)
     for i in approach:
@@ -1103,33 +1143,19 @@ def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, si
         if q < need_quay or box_sum(sat_tn, x, y, 8) < 1:
             continue
         cands.append((-(q * 4 + box_sum(sat_fr, x, y, 4)), i))
-    cands.sort()
-    for negscore, i in cands:
-        x, y = i % S, i // S
-        if len(sites['fishing']) >= cap['fishing']:
-            break
-        if far(x, y, 'fishing', cs('fishing'), cross):
-            sites['fishing'].append({'x': x, 'y': y, 'score': -negscore, 'approach': approach[i]})
-            taken.append((x, y, 'fishing'))
+    choose('fishing', cands, cs('fishing'), cross)
     # marinas: sheltered basin with a turning circle and enough pier frontage
     cands = []
     need_pier = -(-G0['marina_pier_m'] // cell)
     for y in range(lo, hi):
         for x in range(lo, hi):
             i = y * S + x
-            if turn[i] and fetch[i] < shelter_limit:
-                pier = box_sum(sat_sf, x, y, 9)
+            if turn[i] and sheltered('marina', i):
+                pier = box_sum(sat_pf, x, y, 9)
                 if pier >= need_pier:
                     cands.append((-(pier * 4 + min(dm[i], 120) // 8), i))
-    cands.sort()
-    for negscore, i in cands:
-        x, y = i % S, i // S
-        if len(sites['marina']) >= cap['marina']:
-            break
-        if far(x, y, 'marina', cs('marina'), max(cross // 2, 4)):
-            sites['marina'].append({'x': x, 'y': y, 'score': -negscore, 'approach': i})
-            taken.append((x, y, 'marina'))
-    # boathouse groups: >= 30 m of gentle shore, kept apart from each other only
+    choose('marina', cands, cs('marina'), cross)
+    # boathouse groups: >= 30 m of gentle shore
     cands = []
     need_gentle = -(-G0['boathouse_shore_m'] // cell)
     for i in approach:
@@ -1139,24 +1165,21 @@ def find_sites(grid, cls, dm, depth, slope, fetch, median_fetch, pass6, lab6, si
         g = box_sum(sat_gf, x, y, 2)
         if g >= need_gentle:
             cands.append((-g, i))
-    cands.sort()
-    bpos = []
-    for negscore, i in cands:
-        x, y = i % S, i // S
-        if len(sites['boathouse']) >= cap['boathouse']:
-            break
-        if all(max(abs(tx - x), abs(ty - y)) >= cs('boathouse') for tx, ty in bpos):
-            bpos.append((x, y))
-            sites['boathouse'].append({'x': x, 'y': y, 'score': -negscore, 'approach': approach[i]})
-    return sites
+    choose('boathouse', cands, cs('boathouse'), cross_b)
+    return sites, stats
 
 
-def capacity_report(sites):
+def capacity_report(sites, stats):
     counts = {role: len(v) for role, v in sites.items()}
     targets = {'village': G0['village_count'], 'marina': G0['marina_count'],
                'fishing': G0['fishing_count'], 'boathouse': (G0['boathouse_min'], None)}
-    short = [r for r, t in targets.items() if counts[r] < t[0]]
-    return {'counts': counts, 'minimum': {r: t[0] for r, t in targets.items()},
+    # a role is short when its spaced sites (before the cap) miss the G0 minimum
+    separated = {role: stats[role]['separated'] for role in sites}
+    short = [r for r, t in targets.items() if separated[r] < t[0]]
+    return {'counts': counts, 'separated': separated,
+            'candidate_cells': {r: stats[r]['candidate_cells'] for r in sites},
+            'minimum': {r: t[0] for r, t in targets.items()},
+            'target': {r: list(t) for r, t in targets.items()},
             'short': short, 'ok': not short}
 
 
@@ -1218,6 +1241,18 @@ def fixture_triple():
     """Positive control: three islands separated by two hull-clear through-passages."""
     p = Painter()
     _row_triple(p)
+    grid, elev = p.finish()
+    return grid, elev, p.pad(100, 74), {}
+
+
+def fixture_open_sea():
+    """Bare open-sea archipelago: three exposed blocks and scattered rocks, no sheltered water."""
+    p = Painter()
+    _row_triple(p)
+    for n in range(10):
+        x = 20 + hash32(11, n, 1) % 200
+        y = 20 + hash32(11, n, 2) % 60
+        p.rect(x, y, x + 3, y + 3)       # rocks well north of the islands and the launch
     grid, elev = p.finish()
     return grid, elev, p.pad(100, 74), {}
 
@@ -1285,6 +1320,7 @@ def fixture_parallel():
 
 FIXTURES = {
     'triple': (fixture_triple, None),
+    'open_sea_archipelago': (fixture_open_sea, 'capacity'),
     'dominant_blob': (fixture_blob, 'islands'),
     'enclosed_pond': (fixture_pond, 'journey'),
     'pinched_channel': (fixture_pinch, 'journey'),
@@ -1513,7 +1549,12 @@ def summarize(name, results):
             a = r['doc']['attempts'][-1]['analysis']
             c += 1 if a['gates'][gate] else 0
         return c
+    cap_attempts = [a['analysis']['capacity'] for r in results for a in r['doc']['attempts']]
+    short_by_role = {role: sum(1 for c in cap_attempts if role in c['short'])
+                     for role in ('village', 'marina', 'fishing', 'boathouse')}
     return {'set': name, 'seeds': [r['seed'] for r in results], 'count': n,
+            'capacity_fail_attempts': sum(1 for c in cap_attempts if not c['ok']),
+            'capacity_short_by_role': short_by_role,
             'first_attempt_accepted': first_ok, 'accepted_within_limit': acc,
             'attempts_total': tried,
             'journey_ok_final': gate_count('journey'), 'islands_ok_final': gate_count('islands'),
@@ -1524,6 +1565,8 @@ def summarize(name, results):
                                      if r['doc']['attempts'][0]['analysis']['gates']['capacity']),
             'per_seed': [{'seed': r['seed'], 'accepted_candidate': r['doc']['accepted_candidate'],
                           'attempts': len(r['doc']['attempts']),
+                          'capacity': {k: r['doc']['attempts'][-1]['analysis']['capacity'][k]
+                                       for k in ('counts', 'separated', 'target')},
                           'reasons': [a['reasons'] for a in r['doc']['attempts']],
                           'hash': r['doc']['output_hash']} for r in results]}
 
@@ -1570,9 +1613,10 @@ def main(argv=None):
     (out / 'timings.json').write_text(json.dumps(all_timings, indent=1, sort_keys=True) + '\n')
     for s in summaries:
         print('%s: %d seeds, first attempt accepted %d, accepted within limit %d, journey(final) %d, '
-              'capacity(final) %d, attempts %d' % (s['set'], s['count'], s['first_attempt_accepted'],
-                                                   s['accepted_within_limit'], s['journey_ok_final'],
-                                                   s['capacity_ok_final'], s['attempts_total']))
+              'capacity(final) %d, attempts %d, capacity-failing attempts %d %s'
+              % (s['set'], s['count'], s['first_attempt_accepted'], s['accepted_within_limit'],
+                 s['journey_ok_final'], s['capacity_ok_final'], s['attempts_total'],
+                 s['capacity_fail_attempts'], s['capacity_short_by_role']))
     return 0
 
 

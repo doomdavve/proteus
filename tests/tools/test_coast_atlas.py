@@ -77,6 +77,41 @@ class CoastAtlas(unittest.TestCase):
             for name in ('summary.json', 'timings.json'):
                 self.assertTrue((Path(out) / name).exists())
 
+    def test_open_sea_fixture_fails_only_capacity(self):
+        diag, _, _ = atlas.run_fixture('open_sea_archipelago')
+        gates = diag['gates']
+        self.assertTrue(gates['islands'] and gates['journey'] and gates['diversity'])
+        self.assertFalse(gates['capacity'])
+        self.assertIn('village', diag['capacity']['short'])
+        self.assertIn('marina', diag['capacity']['short'])
+
+    def test_capacity_report_flags_shortage(self):
+        roles = ('village', 'marina', 'fishing', 'boathouse')
+        sites = {r: [] for r in roles}
+        stats = {r: {'separated': 99, 'candidate_cells': 99} for r in roles}
+        self.assertTrue(atlas.capacity_report(sites, stats)['ok'])
+        stats['marina']['separated'] = atlas.G0['marina_count'][0] - 1
+        report = atlas.capacity_report(sites, stats)
+        self.assertFalse(report['ok'])
+        self.assertEqual(report['short'], ['marina'])
+
+    def test_site_spacing(self):
+        self.assertGreaterEqual(atlas.DERIVED['separation_m']['village'], 400)
+        _, res, grid = atlas.run_candidate(3, 0, atlas.DERIVED['cell_m'])
+        sep = atlas.DERIVED['separation_m']
+        pts = [(role, s['x'], s['y']) for role, lst in res['arrays']['sites'].items() for s in lst]
+        self.assertTrue(pts)
+        for n, (ra, xa, ya) in enumerate(pts):
+            for rb, xb, yb in pts[n + 1:]:
+                d = max(abs(xa - xb), abs(ya - yb)) * grid.cell
+                if ra == rb:
+                    need = sep[ra]
+                elif 'boathouse' in (ra, rb):
+                    need = sep['boathouse_cross']
+                else:
+                    need = sep['cross_role']
+                self.assertGreaterEqual(d, need, (ra, rb))
+
     def test_derived_seed_changes_with_index(self):
         self.assertNotEqual(atlas.derive_seed(5, 0), atlas.derive_seed(5, 1))
         self.assertEqual(atlas.derive_seed(5, 1), atlas.derive_seed(5, 1))
