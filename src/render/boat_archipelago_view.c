@@ -216,6 +216,11 @@ void boat_archipelago_windows_evaluate(WaterfrontSceneFrame *frame)
             int i = frame->scenery_count++;
             frame->scenery[i].transform = (Transform3D) { .position = position,
                 .scale = { w->normal.x ? .09f : width, height, w->normal.x ? width : .09f } };
+            if (w->normal.x && w->normal.z) // A turned facade (pilot bakes): yaw the pane.
+                frame->scenery[i].transform
+                    = (Transform3D) { .position = position,
+                          .rotation = { 0, atan2f(w->normal.x, w->normal.z), 0 },
+                          .scale = { width, height, .09f } };
             frame->scenery[i].color = waterfront_window_tint(tint, lit, &frame->lighting);
             frame->scenery[i].emissive = true;
         }

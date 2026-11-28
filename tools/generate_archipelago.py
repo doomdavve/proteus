@@ -382,7 +382,7 @@ class World:
         self.quad(d, dd, aa, a, tuple(min(255, k+6) for k in color))
         self.quad(aa, dd, cc, bb, tuple(min(255, k+9) for k in color))
 
-    def house(self, x, z, width=13, depth=9, color=(143, 58, 46), identity=None):
+    def house(self, x, z, width=13, depth=9, color=(143, 58, 46), identity=None, roof=None):
         self.buildings.append((x,z,width,depth))
         identity = identity or f"archipelago/house/{len(self.buildings)-1}"
         window_start = len(self.windows)
@@ -431,7 +431,7 @@ class World:
                 self.quad(lo[j],hi[j],hi[k],lo[k],tint)
 
         gable_overhang, eave_overhang = .7, .75
-        roof = (177, 91, 53) if width < 12 else (187, 98, 58)
+        roof = roof or ((177, 91, 53) if width < 12 else (187, 98, 58))
         for side in (-1, 1):
             edge = z+side*(depth/2+eave_overhang)
             roof_strip(x0-gable_overhang, x1+gable_overhang, z, edge, roof)
@@ -514,7 +514,7 @@ class World:
             self.quad(top[i],bottom[i],bottom[j],top[j],color)
 
     def boathouse(self, x, z, side, base, color, open_bay=False, row=0,
-                  length=10., width=8., identity=None):
+                  length=10., width=8., identity=None, roof=None):
         """A windowless timber boat store, with a water-facing gable and wide doors."""
         wall, rise = 3.6, width*.2625
         x0,x1,z0,z1 = x-length/2,x+length/2,z-width/2,z+width/2
@@ -546,7 +546,7 @@ class World:
             self.slab([(x0-.35,base+wall+rise+.18,z),
                        (x1+.35,base+wall+rise+.18,z),
                        (x1+.35,base+wall+.18,edge),
-                       (x0-.35,base+wall+.18,edge)],.18,(169,83,49))
+                       (x0-.35,base+wall+.18,edge)],.18,roof or (169,83,49))
             # Sloping verge only on the exposed front/back; small simple fascia.
             for xx in (x0-.38,x1+.24):
                 self.slab([(xx,base+wall+rise+.22,z),(xx+.14,base+wall+rise+.22,z),
