@@ -3,7 +3,8 @@
 **State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
 **Open** — G0–G7, including the G1b pilot; remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
-**Next** — G0 bounded density/scene contract, G1 coast-and-capacity atlas, then the recommended G1b dressed drive.
+**G0** — Provisional quality contract drafted 2026-11-28 (below); user review of its numbers owed.
+**Next** — G1 coast-and-capacity atlas (16 + 16 held-out seeds), then the recommended G1b dressed drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -216,6 +217,34 @@ avoid relying on unspecified random streams or floating-point tie ordering. Sepa
 repeatability from byte-identical mesh output. Test both on supported targets before treating
 `seed + recipe version` as a multiplayer compatibility contract. A future room may need to
 transfer canonical generated data and verify its hash instead of trusting local regeneration.
+
+### G0 quality contract — 2026-11-28
+
+Provisional numbers, drafted by Claude while the user was away; G1 may revise them with
+recorded evidence, and G1b's user drive is the first human check of their feel. Baseline for
+comparison: recipe 7 covers 3.2 × 3.7 km (`bounds_simulation_xz` −1600..1600, −3104..608),
+16 m land / 32 m open-water lattice, 92,887 triangles, a 637 KB pack, ten routes of 0.4–1.3 km
+and an 8.46 km explorer loop. The real-source `outer` pack (648,229 triangles, 5.9 MB) is the
+largest scene known to play acceptably.
+
+| Item | Contract |
+| --- | --- |
+| Region | Playable crop up to 6 × 6 km, analysed inside a ≥ 1 km halo; outside the crop stays collision shore. Coordinates and spawn convention unchanged (simulation `x = -east`, `z = north`). |
+| Starts | Launch at a village or marina; every role site has a named nearby start (`--start`) so reviews need no long voyage. |
+| Boat envelope | Routing hull radius 6 m for player/leisure craft, 10 m for fishing boats and the ferry. Keep the existing 12 m navigation clearance from shore and piers. |
+| Turning room | A hull-clear circle of radius ≥ 30 m at harbour basins, berth fronts and passage bends. |
+| Substantial island | Area ≥ 0.25 km² and interior breadth ≥ 300 m, not touching the halo perimeter unresolved. At least three per world; skerries below this count as decoration. |
+| Through-passage | Hull-clear width 40–250 m, land on both banks within 300 m of the centreline (visible from the helm) for ≥ 400 m, opening at both ends into water ≥ 2× the passage width. |
+| Journey proof | As in the gates above: launch reaches ≥ 2 through-passages separating ≥ 3 substantial islands, inside the crop with ≥ 50 m boundary clearance. |
+| Settlement capacity (G1) | Per world, distinct candidate sites for the accepted density: 2–4 villages (sheltered frontage ≥ 150 m with ≥ 20,000 m² of rock shelf within 150 m of the water), 3–6 marinas (sheltered basin holding a 30 m turning circle plus ≥ 120 m of pier line), 1–2 fishing harbours (quay frontage ≥ 80 m, 10 m-radius hull approach to open water), 15+ boathouse groups (≥ 30 m of gentle shore each). Shelter means fetch below the seed's median open-water fetch. Sites may share frontage when counted once. |
+| Slopes | Buildings may step up rock; stepped plinths up to 4 m per building. Steeper parcels are rejected, not flattened. |
+| Voyages (G1b/G4) | Ferry calls at ≥ 2 villages per run; fishing boats leave for open water beyond the outer islands and return; leisure craft travel between distinct sites. Timetabled, no yielding to the player; scheduled craft separated by construction. Uses shared `BoatRoutePath`/`boat_service` data. |
+| Docking gaps to close | `boat_service` is one-shot (`start_tick`, no repeat); a visitor has one `dock_piece`; archipelago `life.h` craft do not use services; `WATERFRONT_ROUTE_POINT_CAPACITY` is 32 points. G1b may run one-shot pilot journeys; G4 extends the shared contract for repeats and multi-stop calls. |
+| World budget | Total scene ≤ 650k triangles and pack ≤ 6 MB (the `outer` reference) until G6 measures otherwise. |
+| Frame budget | Measured, not assumed: G1b records GPU and CPU frame time at the densest village view on the Apple Silicon dev machine, plus scene parts (1,536 now), window records and moored/moving boats in view. Acceptance: GPU holds 60 fps there; CPU renderer stays playable as `outer` does today. G6 chooses merging/instancing/LOD from these numbers. |
+| Generation | Offline Python prototype; per-stage timing recorded for information only. Deterministic integer-lattice hashing and canonical ordering; repeat bakes byte-identical on the dev machine. |
+| Seeds | G1 discovery atlas: 16 fixed seeds; plus 16 held-out seeds reported but not tuned on. G2: ≥ 100 seeds for coarse checks. |
+| Adversarial fixtures | The six listed in the gates above, each failing its intended gate. |
 
 ### Astra plan review — 2026-11-28
 
