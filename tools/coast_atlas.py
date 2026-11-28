@@ -51,6 +51,14 @@ G0 = {
     'discovery_seeds': 16, 'heldout_seeds': 16,
 }
 DERIVED = {
+    # G1c fine detail, applied to the elevation field after sea level so the large-scale layout
+    # stays put: shoreline indentation at 30-150 m (lattice spacings in cells) fading with
+    # |elevation|, and a skerry scatter (spacing = jittered site block in cells).
+    'fine': {'shore_band_mm': 2400, 'amp_mm': (1100, 1700, 1500), 'spacing_cells': (3, 5, 9),
+             'skerry_block_cells': 4, 'skerry_p_permille': 700, 'strait_reach_cells': 20, 'protect_cells': 18, 'variants': 3,
+             'shore_protect_cells': 10, 'skerry_depth_mm': 5500,
+             'skerry_peak_mm': 1400, 'skerry_radius_cells': (0, 1, 2, 3), 'land_window_cells': 30,
+             'cluster_cells': 14},
     'enclose_radius_m': 400,       # a direction is "enclosed" if land lies within this reach
     # Absolute, role-aware shelter, read at the hull-clear water in front of a site: longest
     # free fetch over eight directions at most `fetch_m`, and at least `enclosed` of the eight
@@ -317,6 +325,125 @@ def elevation_field(grid, heights, coverage):
     return elev, sea
 
 
+def in_strait(land, i, S, reach):
+    """True when land lies within `reach` cells on both sides along any of four axes."""
+    for step in (1, S, S + 1, S - 1):
+        a = any(land[i + k * step] for k in range(1, reach + 1))
+        if a and any(land[i - k * step] for k in range(1, reach + 1)):
+            return True
+    return False
+
+
+def add_shore_detail(grid, elev, seed, protect=None):
+    """Indent the shoreline: three octaves at 32/64/128 m (the middle one ridged so coves end
+    in points), weighted by closeness to the shoreline. Integer-lattice noise. Cells within
+    `shore_protect_cells` of `protect` (passages, path, site fronts) keep their G1a shore."""
+    fine = DERIVED['fine']
+    S, N = grid.S, grid.N
+    band = fine['shore_band_mm']
+    keep = summed_area(protect, grid) if protect is not None else None
+    sp = fine['shore_protect_cells']
+    layers = [iso_layer(hash32(seed, 0xD0, k), N, sp)
+              for k, sp in enumerate(fine['spacing_cells'])]
+    out = list(elev)
+    for y in range(N):
+        base = (y + 1) * S + 1
+        l0, l1, l2 = layers[0][y], layers[1][y], layers[2][y]
+        a0, a1, a2 = fine['amp_mm']
+        for x in range(N):
+            i = base + x
+            e = elev[i]
+            w = band - (e if e > 0 else -e)
+            if w <= 0:
+                continue
+            if keep is not None and sp < x < N - sp - 1 and sp < y < N - sp - 1 \
+                    and box_sum(keep, x + 1, y + 1, sp):
+                continue
+            ridged = 65535 - abs(2 * l1[x] - 65535)
+            d = ((l0[x] - 32768) * a0 + (ridged - 40000) * a1 + (l2[x] - 32768) * a2) >> 15
+            out[i] = e + d * w // band
+    return out
+
+
+def protection_mask(grid, res):
+    """Cells (padded lattice) skerries must stay clear of: passages, the journey path and the
+    water in front of every site, from the analysis of the world before skerries."""
+    a = res['arrays']
+    mark = bytearray(grid.P)
+    for p in a['passages']:
+        for i in p['cells']:
+            mark[i] = 1
+    for i in a['journey']['path_cells']:
+        mark[i] = 1
+    for role in ('village', 'marina', 'fishing'):
+        for site in a['sites'][role]:
+            mark[site['approach']] = 1
+    return mark
+
+
+def add_skerries(grid, elev, seed, protect):
+    """Scatter skerries over a jittered 64 m site lattice; returns (elev, stats).
+
+    Probability rises over shoals (small depth), peaks where the 480 m neighbourhood is 10-35 %
+    land (headlands and outer water), drops in enclosed basins (> 50 % land) and is zero in
+    straits and within `protect_cells` of `protect` (passages, journey path, site fronts).
+    """
+    fine = DERIVED['fine']
+    S, N, P = grid.S, grid.N, grid.P
+    out = list(elev)
+    keep = summed_area(protect, grid)
+    pr = fine['protect_cells']
+    # skerries ---------------------------------------------------------------------------------
+    land = bytearray(1 if v > 0 else 0 for v in out)
+    sat = summed_area(land, grid)
+    r = fine['land_window_cells']
+    area = (2 * r + 1) ** 2
+    cluster = iso_layer(hash32(seed, 0xD1, 1), N, fine['cluster_cells'])
+    blk = fine['skerry_block_cells']
+    radii = fine['skerry_radius_cells']
+    count = 0
+    for by in range(0, N - blk, blk):
+        for bx in range(0, N - blk, blk):
+            h = hash32(seed, 0xD2 + bx, by)
+            x = bx + (h & 0xFF) % blk
+            y = by + ((h >> 8) & 0xFF) % blk
+            if x <= r or y <= r or x >= N - r or y >= N - r:
+                continue
+            i = (y + 1) * S + x + 1
+            e = out[i]
+            if e > 0 or -e >= fine['skerry_depth_mm']:
+                continue
+            if box_sum(keep, x + 1, y + 1, pr):
+                continue
+            if in_strait(land, i, S, fine['strait_reach_cells']):
+                continue                                              # keep channels clear
+            shoal = 1000 - (-e) * 1000 // fine['skerry_depth_mm']
+            frac = box_sum(sat, x + 1, y + 1, r) * 1000 // area       # land per mille
+            if frac >= 500:
+                site = 150                                            # enclosed basin
+            else:
+                tent = max(0, 1000 - abs(frac - 220) * 1000 // 280)
+                site = 400 + 600 * tent // 1000
+            clump = 300 + 1400 * cluster[y][x] // 65536
+            if ((h >> 16) & 0xFFFF) * 10 ** 12 >= fine['skerry_p_permille'] * shoal * site * clump * 65536:
+                continue
+            k = (h >> 24) & 31
+            rad = radii[3] if k == 0 else radii[2] if k < 6 else radii[1] if k < 16 else radii[0]
+            peak = fine['skerry_peak_mm']
+            lim = (rad * 2 + 1) ** 2 // 4 if rad else 0
+            for dy in range(-rad, rad + 1):
+                for dx in range(-rad, rad + 1):
+                    d2 = dx * dx + dy * dy
+                    if rad and d2 + hash32(seed, i + dy * S + dx, 0xD3) % 3 - 1 > lim:
+                        continue                                      # ragged rock outline
+                    j = i + dy * S + dx
+                    v = peak * (lim + 1 - d2) // (lim + 1)
+                    if v > out[j]:
+                        out[j] = v
+            count += 1
+    return out, {'skerries': count}
+
+
 # ---------------------------------------------------------------------------------------------
 # Image helpers (palette PNG, 3x5 font)
 # ---------------------------------------------------------------------------------------------
@@ -391,6 +518,13 @@ class Canvas:
                 if hi > lo:
                     s = r * other.w + (lo - x)
                     self.px[(y + r) * self.w + lo:(y + r) * self.w + hi] = other.px[s:s + hi - lo]
+
+    def crop(self, x, y, w, h):
+        out = Canvas(w, h)
+        for r in range(h):
+            s = (y + r) * self.w + x
+            out.px[r * w:(r + 1) * w] = self.px[s:s + w]
+        return out
 
     def png(self):
         def chunk(kind, data):
@@ -1436,18 +1570,76 @@ def legend_canvas(width):
     return cv
 
 
-def run_candidate(seed, index, cell_m, crop_m=None, halo_m=None):
-    cseed = derive_seed(seed, index)
-    controls = sample_controls(cseed)
+def candidate_grid(cell_m, crop_m=None, halo_m=None):
     crop = (crop_m or G0['crop_m']) // cell_m
     halo = -(-(halo_m or DERIVED['halo_m']) // cell_m)
-    grid = Grid(crop, halo, cell_m)
+    return Grid(crop, halo, cell_m)
+
+
+def candidate_elevation(seed, index, grid, detail=True):
+    """Elevation field of candidate `index` of `seed`, before skerries (shore detail optional)."""
+    cseed = derive_seed(seed, index)
+    controls = sample_controls(cseed)
+    elev, _ = elevation_field(grid, build_field(cseed, grid, controls), controls['coverage'])
+    return add_shore_detail(grid, elev, cseed) if detail else elev
+
+
+def land_blocks(grid, elev, block_m=128):
+    """Crop land mask downsampled to block_m cells: a block is land when at least half is."""
+    b = max(1, block_m // grid.cell)
+    S = grid.S
+    out = []
+    for by in range(grid.C // b):
+        for bx in range(grid.C // b):
+            n = 0
+            for y in range(grid.c0 + by * b, grid.c0 + (by + 1) * b):
+                row = y * S + grid.c0 + bx * b
+                n += sum(1 for v in elev[row:row + b] if v > 0)
+            out.append(2 * n >= b * b)
+    return out
+
+
+def mask_iou(a, b):
+    both = sum(1 for x, y in zip(a, b) if x and y)
+    either = sum(1 for x, y in zip(a, b) if x or y)
+    return both / either if either else 1.0
+
+
+def run_candidate(seed, index, cell_m, crop_m=None, halo_m=None, detail=True):
+    cseed = derive_seed(seed, index)
+    controls = sample_controls(cseed)
+    grid = candidate_grid(cell_m, crop_m, halo_m)
     timing = {}
     t0 = time.perf_counter()
     heights = build_field(cseed, grid, controls)
     timing['field'] = round(time.perf_counter() - t0, 3)
     elev, sea = elevation_field(grid, heights, controls['coverage'])
+    fine_stats = {}
     res = analyze_field(grid, elev)
+    g = res['diag']['gates']
+    if detail and all(g.values()):
+        # The world the gates accepted keeps its layout: shore indentation and skerries stay
+        # clear of its passages, journey path and site fronts, and the detailed world is
+        # analysed again. Detail that still breaks a gate is re-rolled with another detail
+        # seed; if every variant breaks one, the accepted world is kept without detail.
+        protect = protection_mask(grid, res)
+        base_elev, base_res = elev, res
+        fine_stats = {'variants_tried': 0, 'withheld': True}
+        for variant in range(DERIVED['fine']['variants']):
+            dseed = cseed if variant == 0 else hash32(cseed, 0xDD, variant)
+            t0 = time.perf_counter()
+            elev = add_shore_detail(grid, base_elev, dseed, protect)
+            elev, stats = add_skerries(grid, elev, dseed, protect)
+            timing['detail'] = round(time.perf_counter() - t0, 3)
+            res = analyze_field(grid, elev)
+            fine_stats = dict(stats, variants_tried=variant + 1, withheld=False)
+            if all(res['diag']['gates'].values()):
+                break
+        else:
+            elev, res = base_elev, base_res
+            fine_stats = {'variants_tried': DERIVED['fine']['variants'], 'withheld': True,
+                          'skerries': 0}
+    res['elev'] = elev
     res['timing'].update(timing)
     diag = res['diag']
     reasons = []
@@ -1459,21 +1651,22 @@ def run_candidate(seed, index, cell_m, crop_m=None, halo_m=None):
         reasons.append('journey: ' + (diag['journey']['reason'] or 'failed'))
     if not g['capacity']:
         reasons.append('capacity: short of ' + ','.join(diag['capacity']['short']))
-    attempt = {'index': index, 'derived_seed': cseed, 'controls': controls, 'sea_level': sea,
+    attempt = {'index': index, 'derived_seed': cseed, 'controls': controls, 'sea_level': sea, 'detail': fine_stats,
                'crop_hash': crop_hash(grid, res['arrays']['cls']), 'accepted': not reasons,
                'reasons': reasons, 'analysis': diag}
     return attempt, res, grid
 
 
 def process_seed(args):
-    seed, cell_m, retries, out_dir = args
+    seed, cell_m, retries, out_dir = args[:4]
+    detail = args[4] if len(args) > 4 else True
     attempts = []
     tiles = {}
     timings = []
     accepted = None
     first_tile = final_tile = None
     for index in range(retries + 1):
-        attempt, res, grid = run_candidate(seed, index, cell_m)
+        attempt, res, grid = run_candidate(seed, index, cell_m, detail=detail)
         timings.append({'index': index, **res['timing']})
         label = 'S%d A%d %s' % (seed, index, 'OK' if attempt['accepted'] else 'FAIL')
         tile = render_map(grid, res, 1, label)
@@ -1487,9 +1680,13 @@ def process_seed(args):
             full = render_map(grid, res, 2, label)
             break
     final_tile = (grid.C, tiles[final_index])
+    iou = None
+    if detail:
+        base = candidate_elevation(seed, final_index, grid, False)
+        iou = round(mask_iou(land_blocks(grid, base), land_blocks(grid, res['elev'])), 4)
     doc = {'recipe': RECIPE, 'seed': seed, 'cell_m': cell_m, 'retry_limit': retries,
            'thresholds': {'g0': G0, 'derived': DERIVED},
-           'accepted_candidate': accepted, 'final_candidate': final_index,
+           'accepted_candidate': accepted, 'final_candidate': final_index, 'detail_iou_128m': iou,
            'attempts': attempts}
     canonical = json.dumps(doc, sort_keys=True, default=list)
     doc['output_hash'] = hashlib.sha256(canonical.encode()).hexdigest()
@@ -1524,6 +1721,52 @@ def compose_sheet(entries, key, title, side=4):
         tile.px[:] = e[key][1]
         cv.blit(tile, x, y)
     return cv
+
+
+def compare_sheet(seeds, scale=4, window_m=1500):
+    """Side-by-side crops (before | after G1c detail) of the accepted world of each seed.
+
+    The window is the 1.5 km square where the detail changed the most land."""
+    cells = window_m // DERIVED['cell_m']
+    rows = []
+    for seed in seeds:
+        for index in range(DERIVED['retry_limit'] + 1):
+            attempt, res, grid = run_candidate(seed, index, DERIVED['cell_m'])
+            if attempt['accepted']:
+                break
+        base = analyze_field(grid, candidate_elevation(seed, index, grid, False))
+        after = res['elev']
+        before = candidate_elevation(seed, index, grid, False)
+        S = grid.S
+        step = 8
+        scored = []
+        for y in range(0, grid.C - cells, step):
+            for x in range(0, grid.C - cells, step):
+                diff = 0
+                for yy in range(y, y + cells, 2):
+                    r = (grid.c0 + yy) * S + grid.c0 + x
+                    diff += sum(1 for u, v in zip(before[r:r + cells:2], after[r:r + cells:2])
+                                if (u > 0) != (v > 0))
+                scored.append((diff, x, y))
+        scored.sort()
+        _, wx, wy = scored[len(scored) * 3 // 4]
+        pair = []
+        for k, (r, label) in enumerate(((base, 'S%d G1A' % seed), (res, 'S%d G1C' % seed))):
+            cv = render_map(grid, r, scale).crop(wx * scale, wy * scale, cells * scale,
+                                                 cells * scale)
+            cv.rect(0, 0, 4 * len(label) * 2 + 3, 14, 0)
+            cv.text(2, 2, label, 20, 2)
+            pair.append(cv)
+        rows.append(pair)
+    gap = 6
+    w = 2 * cells * scale + 3 * gap
+    h = len(rows) * (cells * scale + gap) + gap
+    sheet = Canvas(w, h, 21)
+    for n, (left, right) in enumerate(rows):
+        y = gap + n * (cells * scale + gap)
+        sheet.blit(left, gap, y)
+        sheet.blit(right, 2 * gap + cells * scale, y)
+    return sheet
 
 
 def parse_seeds(text):
@@ -1565,6 +1808,7 @@ def summarize(name, results):
                                      if r['doc']['attempts'][0]['analysis']['gates']['capacity']),
             'per_seed': [{'seed': r['seed'], 'accepted_candidate': r['doc']['accepted_candidate'],
                           'attempts': len(r['doc']['attempts']),
+                          'detail_iou_128m': r['doc']['detail_iou_128m'],
                           'capacity': {k: r['doc']['attempts'][-1]['analysis']['capacity'][k]
                                        for k in ('counts', 'separated', 'target')},
                           'reasons': [a['reasons'] for a in r['doc']['attempts']],
@@ -1572,7 +1816,7 @@ def summarize(name, results):
 
 
 def run_set(name, seeds, args, out):
-    work = [(s, args.cell, args.retries, str(out)) for s in seeds]
+    work = [(s, args.cell, args.retries, str(out), not args.no_detail) for s in seeds]
     if args.jobs > 1:
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
             results = list(pool.map(process_seed, work))
@@ -1587,6 +1831,9 @@ def main(argv=None):
     ap.add_argument('--out', default='build/coast_atlas')
     ap.add_argument('--cell', type=int, default=DERIVED['cell_m'])
     ap.add_argument('--retries', type=int, default=DERIVED['retry_limit'])
+    ap.add_argument('--compare', help='write a before/after crop sheet for these seeds and exit')
+    ap.add_argument('--no-detail', action='store_true',
+                    help='G1a baseline: skip G1c shoreline detail and skerries')
     ap.add_argument('--jobs', type=int, default=0)
     args = ap.parse_args(argv)
     if args.jobs <= 0:
@@ -1594,6 +1841,9 @@ def main(argv=None):
         args.jobs = max(1, min(8, os.cpu_count() or 1))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    if args.compare:
+        (out / 'compare-g1a-g1c.png').write_bytes(compare_sheet(parse_seeds(args.compare)).png())
+        return 0
     sets = [('custom', parse_seeds(args.seeds))] if args.seeds else \
         [('discovery', list(DISCOVERY_SEEDS)), ('heldout', list(HELDOUT_SEEDS))]
     summaries = []

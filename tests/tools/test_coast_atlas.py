@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """G1a coast atlas: G0 constants, adversarial fixtures, determinism and output files."""
 import json
-from pathlib import Path
+import os
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -21,6 +23,21 @@ G0_EXPECTED = {
     'marina_pier_m': 120, 'fishing_count': (1, 2), 'fishing_quay_m': 80, 'boathouse_min': 15,
     'boathouse_shore_m': 30, 'building_plinth_m': 4, 'discovery_seeds': 16, 'heldout_seeds': 16,
 }
+
+# accepted candidate per discovery seed (same layouts as G1a except seed 7, moved by the
+# capacity gate); regenerate from summary.json when the generator changes
+ACCEPTED = {1: 6, 2: 3, 3: 3, 4: 6, 5: 0, 6: 0, 7: 4, 8: 1, 9: 0, 10: 1, 11: 1, 12: 0,
+            13: 3, 14: 0, 15: 0, 16: 1}
+
+
+def _detail_iou_worker(args):
+    """ProcessPoolExecutor worker: accepted flag, skerry count and layout IoU."""
+    seed, index = args
+    attempt, res, grid = atlas.run_candidate(seed, index, 16)
+    base = atlas.candidate_elevation(seed, index, grid, False)
+    iou = atlas.mask_iou(atlas.land_blocks(grid, base), atlas.land_blocks(grid, res['elev']))
+    detail = attempt['detail']
+    return seed, attempt['accepted'], detail.get('skerries', 0), iou, detail.get('withheld', False)
 
 
 class CoastAtlas(unittest.TestCase):
@@ -115,6 +132,50 @@ class CoastAtlas(unittest.TestCase):
     def test_derived_seed_changes_with_index(self):
         self.assertNotEqual(atlas.derive_seed(5, 0), atlas.derive_seed(5, 1))
         self.assertEqual(atlas.derive_seed(5, 1), atlas.derive_seed(5, 1))
+
+    def test_detail_keeps_layout_iou(self):
+        jobs = list(ACCEPTED.items())
+        with ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            results = list(pool.map(_detail_iou_worker, jobs))
+        withheld = 0
+        for (seed, index), (s, accepted, skerry_count, iou, held) in zip(jobs, results):
+            with self.subTest(seed=seed, index=index):
+                self.assertEqual(s, seed)
+                self.assertIs(accepted, True)
+                withheld += held
+                self.assertTrue(skerry_count > 0 or held)
+                self.assertGreaterEqual(iou, 0.85)
+        self.assertLessEqual(withheld, 2)       # detail that breaks a gate is the exception
+
+    def test_detail_deterministic(self):
+        grid = atlas.candidate_grid(16)
+        elev = atlas.candidate_elevation(3, 2, grid, False)
+        seed = atlas.derive_seed(3, 2)
+        shore_a = atlas.add_shore_detail(grid, elev, seed)
+        shore_b = atlas.add_shore_detail(grid, elev, seed)
+        self.assertEqual(shore_a, shore_b)
+        protect = bytearray(grid.P)
+        skerry_a, stats_a = atlas.add_skerries(grid, shore_a, seed, protect)
+        skerry_b, stats_b = atlas.add_skerries(grid, shore_a, seed, protect)
+        self.assertEqual(skerry_a, skerry_b)
+        self.assertEqual(stats_a, stats_b)
+        out, stats = atlas.add_skerries(grid, shore_a, seed, bytearray([1]) * grid.P)
+        self.assertEqual(out, shore_a)
+        self.assertEqual(stats, {'skerries': 0})
+
+    def test_mask_iou_basics(self):
+        self.assertEqual(atlas.mask_iou([], []), 1.0)
+        self.assertEqual(atlas.mask_iou([True], [True]), 1.0)
+        self.assertEqual(atlas.mask_iou([True], [False]), 0.0)
+        self.assertEqual(atlas.mask_iou([True, False], [False, True]), 0.0)
+        self.assertEqual(atlas.mask_iou([True, True], [True, False]), 0.5)
+
+    def test_no_detail_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(atlas.main(['--seeds', '3', '--retries', '0', '--jobs', '1',
+                                         '--no-detail', '--out', tmp]), 0)
+            summary = json.loads((Path(tmp) / 'summary.json').read_text())
+            self.assertIsNone(summary[0]['per_seed'][0]['detail_iou_128m'])
 
 
 if __name__ == '__main__':
