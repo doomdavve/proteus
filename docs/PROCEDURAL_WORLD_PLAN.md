@@ -3,9 +3,9 @@
 **State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
 **Open** — G0–G7, including the G1b pilot; remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
-**G0** — Provisional quality contract drafted 2026-11-28 (below); user review of its numbers owed.
-**G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); human atlas review owed; helm views (G1b exporter) not done.
-**Next** — Review the atlas with the user, then G1 helm views, then the recommended G1b dressed drive.
+**G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
+**G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; capacity gate still non-discriminating; helm views not done.
+**Next** — G1c: tighten the capacity gate and add fine shore indentation/skerries without changing island layouts; then G1b dressed drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -248,6 +248,13 @@ largest scene known to play acceptably.
 | Adversarial fixtures | The six listed in the gates above, each failing its intended gate. |
 
 ### G1a atlas — 2026-11-28
+
+**User review, 2026-11-28:** "I like them a lot! Lot's of cool variations. The numbers look
+excellent!" This accepts the G1a island layouts and the G0 numbers as the working contract.
+It is an overhead-atlas review, not a helm-level or play acceptance. Agent follow-ups (G1c):
+the capacity gate passes every attempt so it cannot yet choose sites; coasts are smooth at
+small scale and skerry fields are sparse compared with the references; first-attempt yield
+is 14/32. G1c must keep the accepted large-scale layouts recognisable per seed.
 
 **Built.** `tools/coast_atlas.py` (standard library only; the shipped archipelago bake is untouched)
 generates a 1.5 km-halo height field per candidate (integer-lattice hash noise; cluster envelope,
