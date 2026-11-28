@@ -6,7 +6,8 @@
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
-**Next** — G1b dressed drive (helm-level view and its user check); the G1c look needs the user's eye first.
+**G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)); undressed, no user drive yet.
+**Next** — G1b-2/3: dress seed 5 (village, marina, fishing, boathouses, gulls) and add the three docking voyages; then the user drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -374,6 +375,63 @@ protected zones keep G1a shores around passages and sites.
 rules were never the binding rule on real seeds, so they are tested only against the open-sea
 fixture. Skerries ignore grain direction. Detail finer than 16 m and the helm-level look belong to
 G1b/G6.
+
+### G1b-1 pilot bake — 2026-11-28
+
+Agent-implemented on `feat/living-archipelago` (macOS, Python 3.14, Debug build). Geography only:
+the atlas height field is meshed and playable; nothing is dressed.
+
+**Seed 5 (discovery set).** Accepted on the first attempt (candidate 0, detail kept), unlike
+seeds 1 and 4 which needed the seventh. Its 8 passages and 9 substantial islands give a journey of
+about 5.5 km; capacity is the richest of the discovery set (40 marina, 42 village, 126 fishing and
+758 boathouse spaced candidates; 12/8/4/30 selected sites). Seeds 2 and 7 (detail withheld)
+were excluded as asked. Seed 11 (16 islands) was the runner-up; it has fewer candidates. This is a
+choice by the numbers; no one has looked at helm level yet.
+
+**Mode.** `tools/generate_archipelago.py --coast-atlas-seed N [--shore-step 8|16] [--output DIR]`
+(default `build/archipelago-pilot`, 8 m) runs `tools/archipelago_atlas_bake.py`: it re-runs the
+atlas to the accepted candidate and meshes its elevation field with the shipped marching-triangle
+mesher (`World.terrain`, now parameterised by bounds, lattice and cell choice; the shipped bake is
+byte-identical). The grid is turned by whole quarter turns (here 0) so the best village approach
+has a clear run along the default heading (-z); that approach is the origin and spawn. Bounds are
+5,984 m square (`-1664..4320`, `-1312..4672`). Shore cells (those crossing the coast) use 8 m,
+other land 16 m, open water 32 m (hull clearance of at least 56 m), stitched by the existing
+conformer. Land heights are bilinear in the clamped 16 m heights so cells of different size leave
+no crack (a first version showed light cracks at 8/16 junctions).
+
+**Budget (G0: 650k triangles, 6 MB pack).** 8 m shore: 419,282 triangles (233,603 water, 185,679
+land), scenery.bin 2.77 MB, compiled `water.h` 17.8 MB of source. 16 m shore: 269,148 triangles,
+1.75 MB, 9.8 MB. Both fit; 8 m is the default. Generation takes about 20 s. Eight water bodies
+exist; the spawn body holds 199,557 of the water triangles; the others are lakes, kept as water
+and given no places (an earlier version filled them with rock, which looked false).
+
+**Places.** Names are placeholders from short lists. The manifest lists SALTVIK (the spawn
+village), HAMNHOLM and KYRKVIK; GASTHAMN and BATVIK (marinas); FISKELAGE and SILLVIK (fishing);
+BADHUS and NOTHUS (boathouse groups), each with a position, arrival radius and `capture.start`
+and heading toward the site's shore. Each approach is checked against the emitted mesh: inside the
+spawn water body and at least 18 m from the shore. `atlas.sites` keeps all 8/12/4/30 role sites.
+
+**Delivery.** CMake cache variable `PROTEUS_ARCHIPELAGO_BAKE_DIR` (empty: shipped bake). Set, it
+compiles the pilot's `water.h`, `places.h` and `life.h` through forwarding headers and overlays
+its `scenery.bin` on the build tree's assets; `boat_archipelago.c` takes counts and the ground
+table origin from the bake when it states them. Commands: [procedural README](procedural/README.md#atlas-pilot-drive--g1b-1-2026-11-28).
+The bake is not committed (it would add about 21 MB).
+
+**Missing for parts 2 and 3.** `life.h` states zero berths, residents, lanterns and windows and an
+empty scene (`.berth_count = 0`); there is no traffic, harbour layout, building, dock or gull
+placement, no route data (`routes.h` is not emitted) and no ambient or water-atlas sidecar.
+The `archipelago-free` plugin's goals were not checked against the new coordinates. Land relief
+tops out near 35 m over kilometres, so the islands read as low and flat from the water. Shore
+notches at 16 m cells remain faceted. The core boundary lint now also allows `archipelago_bake/*.h`.
+
+**Verification 2026-11-28.** `tests/tools/test_archipelago_atlas_bake.py` (`archipelago_atlas_bake`,
+cpu;slow, about 16 s; seed 5, 16 m shore) checks closed shore loops, manifold water, the 650k and 6 MB
+budgets, spawn clearance and the 60 m forward run, every place inside the spawn water body and 18 m
+from shore, and the untouched shipped bake. `archipelago_generator`, `boat_archipelago`,
+`boat_core_boundary`, `module_includes` and `test_time` pass; `ctest --preset quick` 412 of 412
+passed. CPU captures from `build-pilot` at the spawn and five places (`--renderer cpu --start`) show
+water, headlands and a plain green-grey shore; a thin dark line over land at FISKELAGE is probably a narrow inlet. No GPU run, no windowed drive, no user
+review.
 
 ### Astra plan review — 2026-11-28
 

@@ -265,3 +265,24 @@ Left G1a, right G1c, seeds 12, 102, 116 and 8; 1.5 km windows. Tan tiles now inc
 
 Tile labels read `S<seed> A<attempt> OK|FAIL`. [Summary](atlas/summary.json). Regenerate with
 `python3 tools/coast_atlas.py --out build/coast_atlas` (per-seed JSON and PNGs land there); add `--no-detail` for the G1a baseline or `--compare 12,102,116,8` for the comparison sheet.
+
+## Atlas pilot drive — G1b-1, 2026-11-28
+
+The accepted atlas seed 5 as playable geography (undressed: no buildings, berths, craft or
+lights yet). The bake is deterministic and not checked in (its `water.h` is 17.8 MB of source);
+reproduce it from the repository root, in a separate build directory so the shipped game and its
+tests are untouched:
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 5          # -> build/archipelago-pilot (about 20 s)
+cmake -S . -B build-pilot -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_ARCHIPELAGO_BAKE_DIR=build/archipelago-pilot
+cmake --build build-pilot --target wake_velocity -j
+./build-pilot/wake_velocity --no-audio --location archipelago          # spawn at the first village
+./build-pilot/wake_velocity --no-audio --location archipelago --start 3744,592,-45   # HAMNHOLM
+```
+
+`--shore-step 16` selects the coarser shore lattice. Every named place and its `--start X,Z,DEG`
+are in `build/archipelago-pilot/manifest.json` (`places`, and `atlas.sites` for all role sites).
+Use `--renderer cpu --screenshot FILE --time 3` for display-free captures. `build-pilot` runs
+only the game; build the archipelago validators from the normal build, which checks the shipped
+bake. Results and limits: [G1b-1 pilot bake](../PROCEDURAL_WORLD_PLAN.md#g1b-1-pilot-bake--2026-11-28).
