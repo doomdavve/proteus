@@ -23,6 +23,8 @@ ALLOWED_QUOTED = {
     # Generated immutable approach-point data, alongside the compiled shoreline.
     "../../assets/geometry/archipelago/places.h",
     "../../assets/geometry/archipelago/life.h",
+    # The same data from an alternative bake (PROTEUS_ARCHIPELAGO_BAKE_DIR forwarding headers).
+    "archipelago_bake/life.h", "archipelago_bake/places.h", "archipelago_bake/water.h",
 }
 GEOMETRY_INCLUDE = re.compile(r"\.\./\.\./assets/geometry/[a-z]+/water\.h")
 ALLOWED_SYSTEM = {
