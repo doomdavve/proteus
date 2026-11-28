@@ -1,13 +1,13 @@
 # Skerry Reach native review
 
-The [additional art direction](../PROCEDURAL_WORLD_PLAN.md#additional-art-direction--2026-11-25)
+The [additional art direction](../PROCEDURAL_WORLD_HISTORY.md#additional-art-direction--2026-11-25)
 records the user’s fishing-boat, sea, sunset and marina photographs for future iterations.
 
 ## Three procedural harbours — 2026-11-27
 
 Current native experiment: seeded layouts feed building recipes, resident paths and berth
 positions. Captures are agent-inspected game frames, not human acceptance. The
-[plan](../PROCEDURAL_WORLD_PLAN.md#l2a-procedural-harbour-experiment--authorized-2026-11-27)
+[plan](../PROCEDURAL_WORLD_HISTORY.md#l2a-procedural-harbour-experiment--authorized-2026-11-27)
 records qualification and the [world guide](../PROCEDURAL_WORLD.md#harbour-composition-and-local-seeds)
 explains offline overrides and limits.
 
@@ -49,7 +49,7 @@ Historical Home Harbour revision following the user's L1 drive: twelve dedicated
 boat stores in adjoining rows of six on shared raised timber quays. Wide double doors
 and four real open bays replace residential facades. Homes retain their windows behind the
 rows. Agent-inspected game captures; human review of this revision remains pending.
-The [owning plan](../PROCEDURAL_WORLD_PLAN.md#l1-boathouse-correction--2026-11-27)
+The [owning plan](../PROCEDURAL_WORLD_HISTORY.md#l1-boathouse-correction--2026-11-27)
 records verification and limits.
 
 | CPU day | GPU day | GPU evening |
@@ -73,7 +73,7 @@ records verification and limits.
 
 ## Living harbour L1 baseline — 2026-11-27 (history)
 
-The [milestone plan](../PROCEDURAL_WORLD_PLAN.md#living-harbour-and-neighbouring-islands--2026-11-27)
+The [milestone plan](../PROCEDURAL_WORLD_HISTORY.md#living-harbour-and-neighbouring-islands--2026-11-27)
 uses the user's waterfront, skerry and village references. L1 connects twelve shed fronts,
 six homes, waterfront walks and lanes, with six home-village resident trips and four residents
 at other landings. CPU/GPU captures below are agent-inspected native game frames, not human
@@ -106,7 +106,7 @@ Reproduce from the repository root (use `--renderer gpu` for the GPU variants):
 The current house panes use Outer's glass palette, residential occupancy and day/night blend.
 These Home Harbour captures use `--no-audio --location archipelago --start -28,-24,-55
 --demo-idle --time 0`, CPU at hours 12/21/3 and GPU at 21. Water now continues below the
-solid jetty decks. The [plan](../PROCEDURAL_WORLD_PLAN.md#jetty-water-and-outer-style-house-windows--2026-11-27)
+solid jetty decks. The [plan](../PROCEDURAL_WORLD_HISTORY.md#jetty-water-and-outer-style-house-windows--2026-11-27)
 records the geometry, checks and user acceptance for PR review.
 
 | CPU, noon | CPU, 21:00 | CPU, 03:00 |
@@ -130,7 +130,7 @@ on macOS; they are geometry reviews, not game-camera captures or concept art.
 | --- | --- |
 | ![Red house with terracotta roof, white verge boards and divided windows](red-house-recipe.png) | ![Lower red hut without a chimney](red-hut-recipe.png) |
 
-The [plan](../PROCEDURAL_WORLD_PLAN.md#red-house-rebuild--2026-11-27) records the
+The [plan](../PROCEDURAL_WORLD_HISTORY.md#red-house-rebuild--2026-11-27) records the
 user's references, revised roof construction, home rock shelf, checks and remaining review.
 CPU game-camera captures at Home Harbour (1 s, start `-28,-24,-55`) and Net Sheds
 (0 s, start `-683.287,-650.992,-90`) use `--no-audio --renderer cpu --demo-idle`:
@@ -141,7 +141,7 @@ CPU game-camera captures at Home Harbour (1 s, start `-28,-24,-55`) and Net Shed
 
 Lighthouse CPU captures from `--start -70,-260,90`, at fixed hours 12 and 23.
 Night times 0 and 2 show the rotating lens brightness; see the
-[lamp checks and open jetty issue](../PROCEDURAL_WORLD_PLAN.md#lighthouse-lamps--2026-11-27).
+[lamp checks and open jetty issue](../PROCEDURAL_WORLD_HISTORY.md#lighthouse-lamps--2026-11-27).
 
 | Day | Night | Night, two seconds later |
 | --- | --- | --- |

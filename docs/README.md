@@ -55,7 +55,7 @@ noon-start day/night cycle. Runtime seed selection, jobs and reactive traffic AI
 The procedural-harbour experiment now composes Home Harbour's fishing village, Net Sheds'
 working marina and Hidden Lagoon's cottage landing from independent local seeds, sharing
 layout data between building recipes, walking trips and berths. The
-[living-harbour milestone](PROCEDURAL_WORLD_PLAN.md#l2a-procedural-harbour-experiment--authorized-2026-11-27)
+[living-harbour milestone](PROCEDURAL_WORLD_HISTORY.md#l2a-procedural-harbour-experiment--authorized-2026-11-27)
 owns review and follow-ups. No PR or publication is authorized for this milestone.
 
 ## Empty-room server CPU
