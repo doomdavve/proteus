@@ -202,7 +202,7 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
     if (hulls > BOAT_SCENE_BERTHS)
         return fail(d, "scene.marina.vessels",
             "plus static berth hulls exceed the 32-hull drawing capacity");
-    uint64_t begin[BOAT_SCENE_SERVICES], end[BOAT_SCENE_SERVICES];
+    BoatServiceDefinition defs[BOAT_SCENE_SERVICES];
     int actor[BOAT_SCENE_SERVICES];
     for (unsigned i = 0; i < scene->service_count; ++i) {
         const BoatSceneService *s = &scene->services[i];
@@ -239,7 +239,9 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
         indexed(at, sizeof(at), "scene.marina.services", i + 1, ".kind");
         if (s->kind >= BOAT_SERVICE_KINDS)
             return fail(d, at, "must be resident or visitor");
-        BoatServiceDefinition def = { (BoatServiceKind)s->kind, s->start_tick, s->dock_piece };
+        BoatServiceDefinition def = { (BoatServiceKind)s->kind, s->start_tick, s->dock_piece,
+            s->repeat_ticks, s->runs };
+        defs[i] = def;
         BoatServiceBerthPose pose = { berth->x, berth->z, berth->heading };
         BoatRoutePose got = { 0 };
         BoatServiceFault fault = boat_service_validate(&def, &route->open_path, pose, &got);
@@ -254,18 +256,17 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
                     ? "is not a valid open path"
                     : "must start/end (resident) or dock (visitor) exactly at the berth pose");
         }
-        boat_service_reservation(&def, &route->open_path, &begin[i], &end[i]);
         for (unsigned j = 0; j < i; ++j) {
             const BoatSceneService *o = &scene->services[j];
             bool resident = s->kind == BOAT_SERVICE_RESIDENT || o->kind == BOAT_SERVICE_RESIDENT;
-            if (!strcmp(o->berth, s->berth)
-                && boat_service_intervals_overlap(begin[j], end[j], begin[i], end[i])) {
+            bool overlap = boat_service_reservations_overlap(&defs[j],
+                &scene->traffic.actors[actor[j]].open_path, &def, &route->open_path);
+            if (!strcmp(o->berth, s->berth) && overlap) {
                 indexed(at, sizeof(at), "scene.marina.services", i + 1, ".berth");
                 return fail(d, at, "double-books the berth over an arrival/stay/departure window");
             }
             if (!strcmp(o->vessel, s->vessel)
-                && (resident
-                    || boat_service_intervals_overlap(begin[j], end[j], begin[i], end[i]))) {
+                && (resident || overlap)) {
                 indexed(at, sizeof(at), "scene.marina.services", i + 1, ".vessel");
                 return fail(
                     d, at, "has overlapping services; a resident vessel has no other service");
@@ -589,6 +590,10 @@ uint64_t boat_scene_digest(const BoatSceneDefinition *scene)
             count(&hash, "service.kind", sv->kind);
             count(&hash, "service.dock", sv->dock_piece);
             count(&hash, "service.start", sv->start_tick);
+            if (sv->runs > 1) { // One-shot services keep their earlier digests.
+                count(&hash, "service.repeat", sv->repeat_ticks);
+                count(&hash, "service.runs", sv->runs);
+            }
         }
     }
     if (scene->gulls_present) {

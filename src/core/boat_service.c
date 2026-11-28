@@ -40,8 +40,24 @@ bool boat_service_dock_interval(
 
 static bool usable(const BoatServiceDefinition *s, const BoatRoutePath *path, uint64_t *total)
 {
-    return s && path && s->kind < BOAT_SERVICE_KINDS && !path->loop
-        && boat_route_path_validate(path, total) && *total <= UINT64_MAX - s->start_tick;
+    if (!s || !path || s->kind >= BOAT_SERVICE_KINDS || path->loop
+        || !boat_route_path_validate(path, total) || *total > UINT64_MAX - s->start_tick)
+        return false;
+    if (s->runs <= 1)
+        return true;
+    // Runs never overlap one another, and the last run's end must fit.
+    return s->runs <= BOAT_SERVICE_MAX_RUNS && s->repeat_ticks >= *total
+        && s->repeat_ticks <= (UINT64_MAX - s->start_tick - *total) / (s->runs - 1);
+}
+
+uint64_t boat_service_run_start(const BoatServiceDefinition *s, uint64_t tick)
+{
+    if (!s || tick < s->start_tick || s->runs <= 1 || !s->repeat_ticks)
+        return s ? s->start_tick : 0;
+    uint64_t run = (tick - s->start_tick) / s->repeat_ticks;
+    if (run > s->runs - 1)
+        run = s->runs - 1;
+    return s->start_tick + run * s->repeat_ticks;
 }
 
 bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePath *path,
@@ -54,13 +70,14 @@ bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePat
     if (visitor && !boat_service_dock_interval(path, service->dock_piece, &begin, &end))
         return false;
     BoatServiceState out = { 0 };
-    if (tick < service->start_tick) {
+    uint64_t run = boat_service_run_start(service, tick);
+    if (tick < run) {
         out.owner = visitor ? BOAT_OWNER_ABSENT : BOAT_OWNER_MOORED;
-    } else if (tick - service->start_tick >= total) {
+    } else if (tick - run >= total) {
         out.owner = visitor ? BOAT_OWNER_ABSENT : BOAT_OWNER_MOORED;
         out.path_tick = total;
     } else {
-        out.path_tick = tick - service->start_tick;
+        out.path_tick = tick - run;
         out.owner = visitor && out.path_tick >= begin && out.path_tick < end
             ? BOAT_OWNER_MOORED
             : BOAT_OWNER_TRAVELLING;
@@ -121,7 +138,8 @@ bool boat_service_reservation(
         *end = UINT64_MAX;
     } else {
         *begin = service->start_tick;
-        *end = service->start_tick + total;
+        *end = service->start_tick
+            + (service->runs > 1 ? (service->runs - 1) * service->repeat_ticks : 0) + total;
     }
     return true;
 }
@@ -129,4 +147,23 @@ bool boat_service_reservation(
 bool boat_service_intervals_overlap(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1)
 {
     return a0 < b1 && b0 < a1;
+}
+
+bool boat_service_reservations_overlap(const BoatServiceDefinition *a, const BoatRoutePath *pa,
+    const BoatServiceDefinition *b, const BoatRoutePath *pb)
+{
+    uint64_t ta, tb;
+    if (!usable(a, pa, &ta) || !usable(b, pb, &tb))
+        return false;
+    if (a->kind == BOAT_SERVICE_RESIDENT || b->kind == BOAT_SERVICE_RESIDENT)
+        return true;
+    for (uint64_t i = 0; i < (a->runs > 1 ? a->runs : 1); ++i) {
+        uint64_t a0 = a->start_tick + i * a->repeat_ticks;
+        for (uint64_t j = 0; j < (b->runs > 1 ? b->runs : 1); ++j) {
+            uint64_t b0 = b->start_tick + j * b->repeat_ticks;
+            if (boat_service_intervals_overlap(a0, a0 + ta, b0, b0 + tb))
+                return true;
+        }
+    }
+    return false;
 }

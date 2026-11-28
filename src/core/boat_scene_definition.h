@@ -91,6 +91,10 @@ typedef struct {
     unsigned char kind; // BoatServiceKind
     unsigned dock_piece; // Visitor: the path piece whose dwell is the stay.
     uint32_t start_tick; // Simulation tick at which path tick zero occurs.
+    // Native-only repeat (see BoatServiceDefinition): zero runs is a one-shot service. Neither
+    // field is in the room or plugin wire formats, so authored scenes stay one-shot.
+    uint32_t repeat_ticks;
+    unsigned runs;
 } BoatSceneService;
 
 typedef struct {

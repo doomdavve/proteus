@@ -4,7 +4,10 @@
 #include "core/boat_route_arc.h"
 #include "core/boat_route_leg.h"
 
-#define BOAT_ROUTE_PATH_PIECES 4
+// Capacity of a path in memory. Native authors (the archipelago bake) may use all of it; the
+// room and plugin wire formats and the Lua schema keep their original 1..4 pieces.
+#define BOAT_ROUTE_PATH_PIECES 16
+#define BOAT_ROUTE_PATH_WIRE_PIECES 4
 
 typedef enum { BOAT_ROUTE_PATH_LINE, BOAT_ROUTE_PATH_ARC } BoatRoutePathKind;
 

@@ -1523,7 +1523,8 @@ static bool same_services(const BoatSceneDefinition *a, const BoatSceneDefinitio
         if (strncmp(x->id, y->id, sizeof(x->id)) || strncmp(x->vessel, y->vessel, sizeof(x->vessel))
             || strncmp(x->berth, y->berth, sizeof(x->berth))
             || strncmp(x->route, y->route, sizeof(x->route)) || x->kind != y->kind
-            || x->dock_piece != y->dock_piece || x->start_tick != y->start_tick)
+            || x->dock_piece != y->dock_piece || x->start_tick != y->start_tick
+            || x->repeat_ticks != y->repeat_ticks || x->runs != y->runs)
             return false;
     }
     return true;

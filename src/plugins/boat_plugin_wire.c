@@ -85,7 +85,7 @@ static void string(Wire *w, char *s, size_t capacity)
 static void open_path_wire(Wire *w, BoatRoutePath *path)
 {
     path->count = (unsigned)integer(w, path->count, 1);
-    if (path->count < 1 || path->count > BOAT_ROUTE_PATH_PIECES) {
+    if (path->count < 1 || path->count > BOAT_ROUTE_PATH_WIRE_PIECES) {
         w->ok = false;
         return;
     }

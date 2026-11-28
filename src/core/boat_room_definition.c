@@ -202,7 +202,7 @@ static void combat_rules_wire(RoomWire *w, BoatCombatRules *r)
 static void open_path_wire(RoomWire *w, BoatRoutePath *path)
 {
     path->count = (unsigned)integer(w, path->count, 1);
-    if (!path->count || path->count > BOAT_ROUTE_PATH_PIECES) {
+    if (!path->count || path->count > BOAT_ROUTE_PATH_WIRE_PIECES) {
         w->ok = false;
         return;
     }

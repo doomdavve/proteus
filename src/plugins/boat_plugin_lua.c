@@ -727,7 +727,7 @@ static bool scene_services(lua_State *L, Vm *vm, int marina, BoatSceneDefinition
         if (k == BOAT_SERVICE_VISITOR || dock_type != LUA_TNIL) {
             if (k == BOAT_SERVICE_RESIDENT)
                 return reject(vm, dock_at, "applies only to a visitor");
-            if (!whole_number(L, vm, entry, path, "dock_piece", BOAT_ROUTE_PATH_PIECES, 1, &dock))
+            if (!whole_number(L, vm, entry, path, "dock_piece", BOAT_ROUTE_PATH_WIRE_PIECES, 1, &dock))
                 return false;
         }
         v->kind = (unsigned char)k;
@@ -1117,8 +1117,8 @@ static bool scene_open_path(
             return reject(vm, at, "must be a list numbered from 1 without gaps");
         ++entries;
     }
-    if (entries != count || count < 1 || count > BOAT_ROUTE_PATH_PIECES)
-        return reject(vm, at, "must contain 1..%d route pieces", BOAT_ROUTE_PATH_PIECES);
+    if (entries != count || count < 1 || count > BOAT_ROUTE_PATH_WIRE_PIECES)
+        return reject(vm, at, "must contain 1..%d route pieces", BOAT_ROUTE_PATH_WIRE_PIECES);
     actor->open_path.count = (unsigned)count;
     for (unsigned i = 0; i < count; ++i) {
         char part_path[64], kind[16];

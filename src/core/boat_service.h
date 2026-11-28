@@ -24,10 +24,15 @@ typedef enum {
 
 typedef struct {
     BoatServiceKind kind;
-    uint64_t start_tick; // Path tick 0 occurs at this simulation tick. One shot: no repeat.
+    uint64_t start_tick; // Path tick 0 of the first run occurs at this simulation tick.
     // Visitor: the path piece whose dwell is the stay; its end pose is the berth pose.
     // Resident: ignored; the path starts and ends at the berth pose.
     unsigned dock_piece;
+    // Native-only repeat (not in the room or plugin wire formats): RUNS (at least 2) runs of the
+    // same path start REPEAT_TICKS apart, each at least one path window long. RUNS 0 or 1 is
+    // the one-shot service. Between runs a resident rests moored at its berth; a visitor is absent.
+    uint64_t repeat_ticks;
+    unsigned runs;
 } BoatServiceDefinition;
 
 typedef struct {
@@ -74,5 +79,13 @@ BoatServiceFault boat_service_validate(const BoatServiceDefinition *service,
 bool boat_service_reservation(const BoatServiceDefinition *service, const BoatRoutePath *path,
     uint64_t *begin, uint64_t *end);
 bool boat_service_intervals_overlap(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1);
+// Simulation tick at which the run holding TICK began (the first run's start before it). Not
+// bounded by the path window: a tick after a run's window belongs to that run.
+uint64_t boat_service_run_start(const BoatServiceDefinition *service, uint64_t tick);
+#define BOAT_SERVICE_MAX_RUNS 256
+// True when the berth reservations of A and B ever overlap, comparing every run exactly. A
+// resident reserves from tick zero for ever. False when either service/path is invalid.
+bool boat_service_reservations_overlap(const BoatServiceDefinition *a, const BoatRoutePath *pa,
+    const BoatServiceDefinition *b, const BoatRoutePath *pb);
 
 #endif
