@@ -268,8 +268,9 @@ Tile labels read `S<seed> A<attempt> OK|FAIL`. [Summary](atlas/summary.json). Re
 
 ## Atlas pilot drive — G1b-1, 2026-11-28
 
-The accepted atlas seed 5 as playable geography (undressed: no buildings, berths, craft or
-lights yet). The bake is deterministic and not checked in (its `water.h` is 17.8 MB of source);
+The accepted atlas seed 5 as playable geography. G1b-2 (below) dresses it with a village, a marina,
+a fishing harbour and boathouse groups; there are still no craft traffic, residents, lights or gulls.
+The bake is deterministic and not checked in (its `water.h` is 17.8 MB of source);
 reproduce it from the repository root, in a separate build directory so the shipped game and its
 tests are untouched:
 
@@ -286,3 +287,20 @@ are in `build/archipelago-pilot/manifest.json` (`places`, and `atlas.sites` for 
 Use `--renderer cpu --screenshot FILE --time 3` for display-free captures. `build-pilot` runs
 only the game; build the archipelago validators from the normal build, which checks the shipped
 bake. Results and limits: [G1b-1 pilot bake](../PROCEDURAL_WORLD_PLAN.md#g1b-1-pilot-bake--2026-11-28).
+
+### Dressed seed 5 — G1b-2, 2026-11-28
+
+Same bake command (about 30 s). Agent-inspected CPU frames (`--renderer cpu`), not user acceptance:
+
+| Village approach, `0,-100,140` | Village from the water, `0,-40,155` |
+| --- | --- |
+| ![Village approach](g1b2-village-approach.png) | ![Village close](g1b2-village-close.png) |
+| **Marina GASTHAMN, `2087,1022,-135`** | **Fishing harbour FISKELAGE, `-648,-601,118.6`** |
+| ![Marina](g1b2-marina.png) | ![Fishing harbour](g1b2-fishing-harbour.png) |
+| **Boathouse group NOTHUS, `-503,329,45`** | **Granite shore, `2224,-844,-58.7`** |
+| ![Boathouse group](g1b2-boathouse-group.png) | ![Granite shore](g1b2-granite-shore.png) |
+
+Start any of them with `./build-pilot/wake_velocity --no-audio --renderer cpu --location archipelago
+--start X,Z,DEG --screenshot FILE --time 3`. The manifest's `settlements` lists every dressed site with
+its approach, buildings and berths (id, recipe, pose, ties, free visitor slots). Results and limits:
+[G1b-2 pilot settlements](../PROCEDURAL_WORLD_PLAN.md#g1b-2-pilot-settlements--2026-11-28).

@@ -6,8 +6,9 @@
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
-**G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)); undressed, no user drive yet.
-**Next** — G1b-2/3: dress seed 5 (village, marina, fishing, boathouses, gulls) and add the three docking voyages; then the user drive.
+**G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
+**G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); agent-inspected only, no user drive yet.
+**Next** — G1b-3: gulls and the three docking voyages at the recorded berths; then the user drive.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -432,6 +433,82 @@ from shore, and the untouched shipped bake. `archipelago_generator`, `boat_archi
 passed. CPU captures from `build-pilot` at the spawn and five places (`--renderer cpu --start`) show
 water, headlands and a plain green-grey shore; a thin dark line over land at FISKELAGE is probably a narrow inlet. No GPU run, no windowed drive, no user
 review.
+
+### G1b-2 pilot settlements — 2026-11-28
+
+Agent-implemented on `feat/living-archipelago` (macOS, Python 3.14, Debug build). Pilot mode only:
+the shipped bake is byte-identical (regenerated and compared file by file). The bake takes about
+30 s; commands as in [G1b-1](#g1b-1-pilot-bake--2026-11-28).
+
+**Relief.** `AtlasWorld.shaped_heights` adds granite domes and ridges over the atlas heights:
+anisotropic noise along the atlas `grain_deg`, up to 64 m (the atlas stopped at 35 m), plus an 8 m
+rocky shoulder on exposed shores. The shoreline and water are untouched (relief only above sea
+level; the contour and every navigation check are as before). Ground within 45-75 m of a role site
+(plus a 100 m fade) keeps the atlas shelf, so settlements stand on gentle land with hills behind.
+Cells above 30 m rose from 86 to 2,961 of 103,579 land cells; above 40 m from 0 to 984. Low skerries
+are unchanged. Land colour now has grey shore rock, heath and pale granite on the domes.
+
+**Shore-local frames.** `tools/archipelago_settlements.py` plans from the continuous field before the
+water is meshed. A frame has x along the inland normal (smoothed field gradient) and z along the
+shore; each building, wharf and finger gets its own frame, so houses turn to the local contour and
+rows follow the coast. Rendering reuses `World.house`, `boathouse`, `dock`, `shore_workshop` and
+`footpath`: `AtlasWorld` applies the frame in `tri`, `ground` and `terrain_height`, and turns the
+emitted window records with it. Houses are dry with 1 m to spare and their footprint relief is at
+most 3.4 m (skirts step the plinth; measured maximum on the emitted mesh 2.3 m against the G0 4 m);
+steeper parcels are skipped. Boathouses stand on a plinth flush with the wharf deck; they are the
+windowless boat-store family and no residential house is reused as one. Wharves are 12 m
+docks stepping with the coast, so they are real collision (cut from the water) and carry real berths.
+
+**Dressing for seed 5** (counts from `manifest.json`):
+
+| Site | What | Berths |
+| --- | --- | --- |
+| SALTVIK (spawn village) | 48 houses (white, yellow, red; orange roofs) climbing the slope, 11 red boathouses on two wharves, two jetties, 47 footways | 7 incl. `saltvik_visit` |
+| GASTHAMN (marina) | three finger piers on a stepped wharf, sail and motor boats, a service building | 13 incl. `gasthamn_visit` |
+| FISKELAGE (fishing) | stepped wharf, a finger of work boats (ochre hulls, QUAY mooring), hardstand, fish hall and net loft (grey), a derrick with net racks, 18 crate stacks | 7 incl. `fiskelage_visit` |
+| BADHUS, NOTHUS, STRANDHUS, BOTVIK, KLINTHUS | five adjoining boathouses on a wharf plus a jetty with one small boat | 1 each |
+
+**Budget (G0: 650k triangles, 6 MB pack).** 494,405 triangles (234,420 water, 185,679 land, the rest
+buildings, docks and footways), `scenery.bin` 3.49 MB, `water.h` 17.9 MB of source. Totals: 49 houses,
+38 boathouses, 28 docks, 32 berths, 482 residential windows, 47 footways.
+
+**Limits hit.**
+1. `BOAT_SCENE_BERTHS` is 32 and the pilot uses all 32 (village 7, marina 13, fishing 7, groups 5). A
+   bigger marina or more groups with boats needs that constant raised.
+2. Windows: `boat_archipelago_windows_evaluate` draws three panes per window within 430 m, capped by the
+   1,536-part scene. 472 of the 482 windows lie within 430 m of the spawn (1,416 panes), leaving 120 parts; the
+   cap binds at about 51 houses (10 windows each), so the village stops at 48 and no window is dropped.
+   The evaluator drew axis-aligned panes only; it now yaws a pane along its normal when the normal is
+   not axis-aligned (axis-aligned windows keep the old transform).
+3. The village is not at the 80 end of the 30-80 aim because of limit 2; the 8 m shore lattice and
+   straight wharf runs of 40-64 m also limit where marinas and fishing quays fit (spread of up to
+   9 m with 2.6 m steps per 12 m segment).
+
+**Verification 2026-11-28 (macOS, Debug, CPU renderer).** `tests/tools/test_archipelago_atlas_bake.py`
+(`archipelago_atlas_bake`, 10 tests, about 22 s) now also checks the dressed counts and free visitor
+slots, `life.h` counts, every berth hull inside the spawn water body and 0.3 m from any shore or
+pier edge on the emitted pack, no hull overlaps, dry building footprints with plinths within 4 m,
+and relief above 55 m. The generator also asserts building overlaps and drops (and counts) any berth
+that fails the mesh check; none were dropped. `ctest --preset quick` 412 of 412 passed; the
+`archipelago` tests pass; the shipped bake regenerates byte-identical. Captures in
+[the procedural README](procedural/README.md#dressed-seed-5--g1b-2-2026-11-28) were inspected by
+the agent only.
+
+**Visual verdict (agent, honest).** From the water the village reads as a village: red boathouses on
+a wharf, then rows of yellow, white and red houses with orange roofs, turned along the shore. The
+marina, fishing harbour and boathouse group each read as distinct places and the moored sail and
+work boats are legible. It does not yet match the reference: the village sits on a gentle shelf
+rather than climbing bare granite, houses are in loose rows with lawns of bare shelf between them
+and the water, there are no trees, quay cranes, ferry or wakes, and the domes are visible only
+on the larger islands (low-poly facets at 16 m). Nothing was judged in motion.
+
+**Gaps and handoff to G1b-3.** No gulls, residents, lanterns, traffic or voyages; no routes.h;
+the spawn still looks away from the village (heading -z); no GPU or windowed run, no frame timing;
+only one marina and one fishing harbour are dressed although the atlas holds 12 and 4 sites.
+Berth IDs, poses (renderer heading, simulation x/z), mooring ties, deck heights, free visitor
+slots and per-site approach points are in `manifest.json` under `settlements` and in
+`build/archipelago-pilot/life.h` (`archipelago_life.berths`, `archipelago_moorings`); free visitor
+slots are `saltvik_visit`, `gasthamn_visit` and `fiskelage_visit` (empty work-boat slots, 11 x 3.7 m).
 
 ### Astra plan review — 2026-11-28
 
