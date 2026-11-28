@@ -8,7 +8,8 @@
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
 **G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); agent-inspected only, no user drive yet.
-**Next** — G1b-3: gulls and the three docking voyages at the recorded berths; then the user drive.
+**G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; agent-inspected only.
+**Next** — The user drive of the pilot (voyages, settlements, GPU feel); G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -513,6 +514,66 @@ slots are `saltvik_visit`, `gasthamn_visit` and `fiskelage_visit` (empty work-bo
 ### G1b GPU water fix — 2026-11-28
 
 The GPU renderer built the map water as one static mesh and failed to bind a map whose water exceeded one 16-bit index range (the seed-5 pilot, about 234k water triangles), so the default renderer exited 1 silently. `build_city` now uploads the water as further ranges (`scene->water_more`) when needed; a map whose water fits one range is unchanged. Bind and draw failures name the failing part on stderr, and `gpu_fixture --city --check` binds a 260 x 260 quad synthetic map (`large_water`). Verified 2026-11-28 on macOS: pilot `--frames 120` exit 0, GPU screenshot, GPU and quick CTest lanes.
+
+### G1b-3 pilot voyages — 2026-11-28
+
+Agent-implemented on `feat/living-archipelago` (macOS, Debug, GPU). Data comes from
+`tools/archipelago_voyages.py`, called by the pilot bake; the shipped bake is untouched.
+
+**Timetable (first run, simulated seconds; period 1,740 s = 29 min, nine runs cover 4.35 h).**
+The ferry (work boat, 10 m/s on the open legs, 2.2 m/s on the dock arcs) sails SALTVIK to
+GASTHAMN in 781 s and lies at the visitor berth `gasthamn_visit` 781-871 s, sails back and lies at
+`saltvik_visit` 1,638-1,728 s, then repeats. The fishing boat leaves `fiskelage_dock` at 30 s, is
+at its ground (it turns at (-1547, 1221), open water about 2 km out past the outer islands)
+542-692 s and is back at 1,143 s. The leisure cruiser leaves `gasthamn_dock` at 0 s,
+turns at the KLINTHUS boathouse group (4259, 2787) at 704-750 s and is back at 1,417 s. The phases
+are chosen so that every pair of craft stays at least 568 m apart over the whole period (checked
+at 10 s steps); craft never yield to the player. Services are validated by the shared
+`boat_service_validate` (berth pose at the dock dwell, residents start and end at their berth).
+
+**Routing (replaces the slow first approach; a bake's voyage step takes about 20 s).** A
+clearance grid (8 m cells: shore segments stamped, flood fill from the spawn water, chamfer
+distance) is built once; within 48 m of shore the exact shore distance is used. A* runs on a 16 m
+lattice at 22 m centreline clearance (4 m on the harbour aprons), then the route is shortcut-smoothed
+and corners are filleted with radii 7-60 m. Each berth has docking arcs that are hull-swept (6 m
+small craft, 10 m ferry/fishing hull rectangles against the baked shore, piers and the other
+moored hulls); every finished path is hull-swept again near its ends and must hold 11 m centreline
+clearance elsewhere, and the validator re-checks 6 m of water clearance more than 150 m from any
+berth or start. A path cannot reverse, so a bow-out slip boxed in by neighbours has no arrival
+arc: only berths with free water behind them are used (the visitor slots on the landing piers and
+`fiskelage_dock`).
+
+**Limit changes and the Docking gaps they close.** `BOAT_ROUTE_PATH_PIECES` 16 to 48 (in-memory
+only; the plugin wire still carries four pieces) because a 7 km route needs about 35 pieces;
+the native owner assertion (`WakePlugin`, 1.376 MB with the longer paths) 1.25 to 1.5 MiB, both
+approved by the coordinator. `boat_service` repeats (`repeat_ticks`, `runs`; commit 3a48650) and
+the archipelago scene now draws service hulls, so of the G0 gaps: one-shot services, archipelago
+`life.h` craft not using services, and the route-point capacity are closed for the pilot. A visitor
+still has one `dock_piece`, so each call is its own service (the ferry is two chained services);
+that gap stays with G4.
+
+**Dropped.** The FISKELAGE ferry call. Its visitor berth lies in a basin about 30 m deep whose
+entrance admits no fillet-safe arrival leg once exact shore clearance is enforced (leaving it
+worked). One fix attempt (heading-consistent entry cells, exact clearance, longer lead set) did not
+find an arrival, so the ferry calls at two places, short of the G0 target of three.
+
+**Verification 2026-11-28 (macOS, Debug).** In `build-pilot`, `ctest -R archipelago` 9 of 9 passed
+(`boat_archipelago_pilot` checks service validity, hull-clear paths, berth reservations, ownership,
+separation and the spawn run; `archipelago_atlas_bake` also proves the shipped default bake
+unchanged and the pilot validator is registered only when `PROTEUS_ARCHIPELAGO_BAKE_DIR` is set;
+the shipped-bake `boat_archipelago` test is registered only without it). In `build`,
+`ctest -L quick` 412 of 412 passed. Windowed
+`caffeinate -diu ./build-pilot/wake_velocity --no-audio --location archipelago --frames 300`
+exit 0. GPU screenshots (`--renderer gpu --lighting-hour 14`) inspected by the agent: the ferry docked at
+GASTHAMN (`--time 830 --start 2040,995,116`; absent in the same view at `--time 300`) and the
+fishing boat at its ground (`--time 600 --start -1535,1250,-26`); see
+[the captures](procedural/README.md#voyages--g1b-3-2026-11-28). Captures stop at 900 s, so the
+ferry's SALTVIK call (1,638 s) is not reachable by `--time`.
+
+**Gaps.** No user drive; the fishing boat under way (rather than at its ground) and the leisure
+cruiser were not captured; the ferry's first call (GASTHAMN) is 13 minutes in; no frame timing with traffic; paths clear shore but not the
+player (no yielding by design); the repeats cover 4.35 simulated hours and then the craft rest
+at their berths.
 
 ### Astra plan review — 2026-11-28
 

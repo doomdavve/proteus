@@ -284,9 +284,9 @@ cmake --build build-pilot --target wake_velocity -j
 
 `--shore-step 16` selects the coarser shore lattice. Every named place and its `--start X,Z,DEG`
 are in `build/archipelago-pilot/manifest.json` (`places`, and `atlas.sites` for all role sites).
-Use `--renderer cpu --screenshot FILE --time 3` for display-free captures. `build-pilot` runs
-only the game; build the archipelago validators from the normal build, which checks the shipped
-bake. Results and limits: [G1b-1 pilot bake](../PROCEDURAL_WORLD_PLAN.md#g1b-1-pilot-bake--2026-11-28).
+Use `--renderer cpu --screenshot FILE --time 3` for display-free captures. A `build-pilot`
+configured this way also registers `boat_archipelago_pilot` (the pilot's voyages and berths) and
+omits the shipped-bake `boat_archipelago` test; the normal build checks the shipped bake. Results and limits: [G1b-1 pilot bake](../PROCEDURAL_WORLD_PLAN.md#g1b-1-pilot-bake--2026-11-28).
 
 ### Dressed seed 5 — G1b-2, 2026-11-28
 
@@ -304,3 +304,14 @@ Start any of them with `./build-pilot/wake_velocity --no-audio --renderer cpu --
 --start X,Z,DEG --screenshot FILE --time 3`. The manifest's `settlements` lists every dressed site with
 its approach, buildings and berths (id, recipe, pose, ties, free visitor slots). Results and limits:
 [G1b-2 pilot settlements](../PROCEDURAL_WORLD_PLAN.md#g1b-2-pilot-settlements--2026-11-28).
+
+### Voyages — G1b-3, 2026-11-28
+
+GPU frames (`--renderer gpu --lighting-hour 14`), agent-inspected. The ferry is absent from the same
+view at `--time 300`; the player's boat is the one in the foreground.
+
+| Ferry docked at GASTHAMN, `--time 830 --start 2040,995,116` | Fishing boat at its ground, `--time 600 --start -1535,1250,-26` |
+| --- | --- |
+| ![Ferry docked](g1b3-ferry-docked-gasthamn.png) | ![Fishing boat](g1b3-fishing-boat-at-ground.png) |
+
+Timetable and limits: [G1b-3 pilot voyages](../PROCEDURAL_WORLD_PLAN.md#g1b-3-pilot-voyages--2026-11-28).
