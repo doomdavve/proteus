@@ -510,6 +510,10 @@ slots and per-site approach points are in `manifest.json` under `settlements` an
 `build/archipelago-pilot/life.h` (`archipelago_life.berths`, `archipelago_moorings`); free visitor
 slots are `saltvik_visit`, `gasthamn_visit` and `fiskelage_visit` (empty work-boat slots, 11 x 3.7 m).
 
+### G1b GPU water fix — 2026-11-28
+
+The GPU renderer built the map water as one static mesh and failed to bind a map whose water exceeded one 16-bit index range (the seed-5 pilot, about 234k water triangles), so the default renderer exited 1 silently. `build_city` now uploads the water as further ranges (`scene->water_more`) when needed; a map whose water fits one range is unchanged. Bind and draw failures name the failing part on stderr, and `gpu_fixture --city --check` binds a 260 x 260 quad synthetic map (`large_water`). Verified 2026-11-28 on macOS: pilot `--frames 120` exit 0, GPU screenshot, GPU and quick CTest lanes.
+
 ### Astra plan review — 2026-11-28
 
 At the user's request, GPT-6.2 Astra reviewed the plan, current generator and Marstrand

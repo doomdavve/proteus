@@ -48,6 +48,8 @@ typedef struct {
     Vector2 contacts[WATERFRONT_WATER_HISTORY_CONTACTS]; // Things bobbing in the surface.
     Vector4 rain; // Squall centre X/Z, radius and how grown (0..1); zero means no rain.
     const Mesh *water; // Water surface for the shore mask; NULL keeps all texels open.
+    const Mesh *water_more; // Further ranges of the same surface.
+    int water_more_count;
     unsigned int stamp; // The G3a stamped field seeding foam, or 0.
     float stamp_rect[4]; // Its waterfront_wake_stamp_rect.
 } WaterfrontWaterHistoryInput;

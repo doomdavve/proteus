@@ -124,7 +124,10 @@ typedef struct {
     WaterfrontGpuTiled facades;
     WaterfrontGpuTiled roofs;
     WaterfrontGpuTiled quay; // All ground materials, including authored pavement tops.
-    Mesh water;
+    Mesh water; // The map water's first index range (all of it unless it is large).
+    Mesh *water_more; // Further ranges, drawn only while water is still the bound map's.
+    int water_more_count;
+    unsigned int water_head; // VAO of the bound map's first range.
     Mesh near_water; // Borrowed boat wave patch; owned by BoatGpu, never unloaded here.
     Mesh near_water_extra; // Optional second indexed candidate strip, same lifetime.
     Texture2D object_wakes; // Owned compact object records; not a sampled water height field.

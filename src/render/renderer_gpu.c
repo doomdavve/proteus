@@ -501,6 +501,36 @@ static Mesh builder_finish_static(MeshBuilder *builder, StaticSurface surface)
     return mesh;
 }
 
+// The map water: the first index range in scene->water, which is unchanged for a map whose
+// water fits one, and any further ranges in scene->water_more. Consumes the builder.
+static bool builder_finish_water(MeshBuilder *builder, WaterfrontGpuScene *scene)
+{
+    bool ok = true;
+    for (int first = 0; ok && first < builder->count;) {
+        Mesh mesh = builder_static_chunk(builder, STATIC_FLAT, first, &first);
+        if (!mesh.vaoId) {
+            ok = false;
+            break;
+        }
+        if (!scene->water.vaoId) {
+            scene->water = mesh;
+            scene->water_head = mesh.vaoId;
+            continue;
+        }
+        Mesh *more
+            = realloc(scene->water_more, (size_t)(scene->water_more_count + 1) * sizeof(*more));
+        if (!more) {
+            unload_mesh(&mesh);
+            ok = false;
+            break;
+        }
+        scene->water_more = more;
+        more[scene->water_more_count++] = mesh;
+    }
+    builder_destroy(builder);
+    return ok && scene->water.vaoId != 0;
+}
+
 // Uniform locations are resolved once per shader and then by hash. These calls sit in the
 // per-frame and per-draw paths; the GL name lookup itself is not repeated there.
 #define LOCATION_CACHE_SLOTS 32
@@ -1088,8 +1118,9 @@ static bool builder_facade_triangle(MeshBuilder *builder, Vector3 a, Vector3 b, 
 // triangle of each generated wall pair joins the first's tile, so that every facade mesh keeps
 // its a,c,b / a,d,c pairs adjacent.
 static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *city_mesh,
-    WaterfrontGpuTiled *facades, WaterfrontGpuTiled *roofs, WaterfrontGpuTiled *quay, Mesh *water,
-    WaterfrontGpuTiled *corner, WaterfrontGpuTiled *corner_far, WaterfrontGpuTiled *corner_emissive)
+    WaterfrontGpuTiled *facades, WaterfrontGpuTiled *roofs, WaterfrontGpuTiled *quay,
+    WaterfrontGpuScene *scene, WaterfrontGpuTiled *corner, WaterfrontGpuTiled *corner_far,
+    WaterfrontGpuTiled *corner_emissive)
 {
     const Mesh3D *city = scenery->full->mesh;
     // Baked corners exist only for a loaded pack, in its own triangle order.
@@ -1193,8 +1224,8 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
     ok = tiled_builder_finish(&builders[CITY_SURFACE_FACADE], facades, STATIC_MAPPED) && ok;
     ok = tiled_builder_finish(&builders[CITY_SURFACE_ROOF], roofs, STATIC_MAPPED) && ok;
     ok = tiled_builder_finish(&builders[CITY_SURFACE_QUAY], quay, STATIC_GROUND) && ok;
-    *water = builder_finish_static(&water_builder, STATIC_FLAT);
-    return ok && water->vaoId != 0;
+    ok = builder_finish_water(&water_builder, scene) && ok;
+    return ok;
 failed:
     for (size_t i = 0; i < sizeof(builders) / sizeof(builders[0]); ++i)
         tiled_builder_destroy(&builders[i]);
@@ -1838,6 +1869,13 @@ static void copy_scene_depth(WaterfrontGpuScene *scene, int width, int height)
     scene->scene_depth_valid = true;
 }
 
+// The extra water ranges belong to the bound map's water; a caller that swaps scene->water (the
+// basin plane, a fixture's hidden water) leaves them out.
+static bool water_more_bound(const WaterfrontGpuScene *scene)
+{
+    return scene->water_more_count > 0 && scene->water.vaoId == scene->water_head;
+}
+
 static void unbind_map(WaterfrontGpuScene *scene)
 {
     tiled_destroy(&scene->city);
@@ -1845,6 +1883,12 @@ static void unbind_map(WaterfrontGpuScene *scene)
     tiled_destroy(&scene->roofs);
     tiled_destroy(&scene->quay);
     unload_mesh(&scene->water);
+    for (int i = 0; i < scene->water_more_count; ++i)
+        unload_mesh(&scene->water_more[i]);
+    free(scene->water_more);
+    scene->water_more = NULL;
+    scene->water_more_count = 0;
+    scene->water_head = 0;
     tiled_destroy(&scene->windows);
     tiled_destroy(&scene->corner);
     tiled_destroy(&scene->corner_emissive);
@@ -1896,7 +1940,7 @@ bool waterfront_gpu_scene_bind(WaterfrontGpuScene *scene, const WaterfrontScener
         return true;
     binding_scene = scene;
     bool built = build_city(scenery, &scene->city, &scene->facades, &scene->roofs, &scene->quay,
-                     &scene->water, &scene->corner, &scene->corner_far, &scene->corner_emissive)
+                     scene, &scene->corner, &scene->corner_far, &scene->corner_emissive)
         && build_windows(scenery, &scene->windows, &scene->windows_far)
         && build_window_data(scenery, scene)
         && (!scenery->river || build_crane(&scene->crane, scenery));
@@ -3763,11 +3807,13 @@ static void prepare_water_history(WaterfrontGpuScene *scene, const WaterfrontSce
     WaterfrontWaterHistoryInput input = {
         .time = frame->time,
         .content = (uint64_t)(uintptr_t)scene->map * 31 + scene->water.vaoId * 2
-            + (frame->boating_basin ? 1 : 0),
+            + (uint64_t)scene->water_more_count * 7 + (frame->boating_basin ? 1 : 0),
         .centre = { frame->player.hull.position.x, frame->player.hull.position.z },
         .rain = { frame->squall.centre.x, frame->squall.centre.y, frame->squall.radius,
             frame->squall.grown },
         .water = scene->water.vaoId ? &scene->water : NULL,
+        .water_more = water_more_bound(scene) ? scene->water_more : NULL,
+        .water_more_count = water_more_bound(scene) ? scene->water_more_count : 0,
     };
     // Hull discs in a fixed slot order: the player, then the rivals.
     const Transform3D *hulls[1 + WATERFRONT_RIVALS] = { &frame->player.hull };
@@ -3844,6 +3890,10 @@ static void draw_water(
     SetShaderValue(scene->water_shader, location, &pass, SHADER_UNIFORM_INT);
     if (scene->water.vaoId)
         submit(scene->water, scene->water_material, MatrixIdentity(), WATERFRONT_GPU_GROUP_WATER);
+    if (water_more_bound(scene))
+        for (int i = 0; i < scene->water_more_count; ++i)
+            submit(scene->water_more[i], scene->water_material, MatrixIdentity(),
+                WATERFRONT_GPU_GROUP_WATER);
     if (pass) {
         pass = 2;
         set_object_color(scene->water_shader, WHITE);

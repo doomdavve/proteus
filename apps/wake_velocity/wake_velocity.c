@@ -2412,6 +2412,8 @@ static int study(int argc, char **argv)
             boat_gpu_draw_scene(&gpu, view, view_presentation, view_world, camera_settings, &rivals,
                 ghost_view, ghost_view_flag, ghost_opacity);
             if (gpu.failed) {
+                fprintf(
+                    stderr, "GPU renderer failed; see the message above. Try --renderer cpu.\n");
                 result = 1;
                 break;
             }
