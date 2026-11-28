@@ -20,3 +20,4 @@ build-fuzz/
 build-san/
 build-linux/
 build-sanitize/
+build-pilot/

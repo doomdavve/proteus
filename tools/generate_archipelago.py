@@ -1265,6 +1265,11 @@ def main():
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--output", type=Path, default=ROOT/"assets/geometry/archipelago")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--coast-atlas-seed", type=int, metavar="N",
+                        help="Offline pilot: mesh tools/coast_atlas.py seed N instead of the "
+                             "fixed island skeleton (geography only; see docs/procedural/README.md)")
+    parser.add_argument("--shore-step", type=int, choices=(8, 16), default=8,
+                        help="Shore lattice in metres for --coast-atlas-seed (default 8)")
     parser.add_argument("--harbor-seed", action="append", default=[], metavar="ID=SEED",
                         help="Change only home, net_sheds or lagoon; offline bake only")
     args = parser.parse_args()
@@ -1277,6 +1282,15 @@ def main():
             overrides[identity] = int(seed)
         except ValueError:
             parser.error('--harbor-seed requires a unique home, net_sheds or lagoon ID and integer seed')
+    if args.coast_atlas_seed is not None:
+        if args.self_test or overrides:
+            parser.error('--coast-atlas-seed cannot be combined with --self-test or --harbor-seed')
+        import archipelago_atlas_bake as atlas_bake
+        output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
+            ROOT/"build/archipelago-pilot"
+        result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step)
+        print(f'archipelago atlas seed={args.coast_atlas_seed}: {result["counts"]}')
+        return
     if args.self_test and overrides:
         parser.error('--harbor-seed cannot be combined with --self-test')
     if args.self_test:
