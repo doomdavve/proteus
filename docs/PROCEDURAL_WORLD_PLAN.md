@@ -9,7 +9,8 @@
 **G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
 **G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); the user drove it on GPU 2026-11-28 (feedback below), G1b acceptance still owed.
 **G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; the user drove it on GPU 2026-11-29 and followed boats ("Looks great! I followed some boats around and it looked good.").
-**Next** — G1b part 4: GPU frame time at the densest village view, then G1b acceptance; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
+**G1b-4** — GPU frame time measured on seed 5 at the spawn village, SALTVIK and GASTHAMN: gpu p99 at most 3.4 ms, no frame over 16.7 ms ([results](#g1b-4-pilot-frame-timing--2026-11-29)); the target is met on this machine.
+**Next** — G1b acceptance by the user, then G2; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -576,6 +577,44 @@ ferry's SALTVIK call (1,638 s) is not reachable by `--time`.
 cruiser were not captured; the ferry's first call (GASTHAMN) is 13 minutes in; no frame timing with traffic; paths clear shore but not the
 player (no yielding by design); the repeats cover 4.35 simulated hours and then the craft rest
 at their berths.
+
+### G1b-4 pilot frame timing — 2026-11-29
+
+Agent-measured on `feat/living-archipelago` (b200174), `--location archipelago` with the seed-5 pilot
+bake. Machine: Apple M1 Max, macOS 26.6.2, Release (`build-pilot-release`, AppleClang 21), GPU
+renderer, default preset (960x600 window, 320x200 scene, 160x120 reflection, AA off), vsync off
+(`--no-vsync` paces gameplay at 60 Hz). Audio off, other work idle. Each run is 900 frames of an idle
+boat (`--demo-idle`, so ferry, fishing boat, cruiser and gulls run from t=0), 897 after dropping the
+first three:
+
+```sh
+caffeinate -diu ./build-pilot-release/wake_velocity --no-audio --location archipelago --demo-idle \
+  --no-vsync --demo --frames 900 [--start X,Z,DEG] --performance-report build/g1b4/NAME
+```
+
+Tool: `--performance-report` (the F4 bundle's `summary.json` and `samples.csv`). The benchmark tool
+`boat_water_review --benchmark` takes only `river|outer|stress`, so it cannot target this map. `gpu_ms`
+is the GL timer query; `frame_ms` is held near 16.7 ms by the 60 Hz pacing, so it cannot show headroom.
+
+| View | frame p50 / p95 / p99 (ms) | render submit p50 / p99 (ms) | gpu p50 / p95 / p99 (ms) | frames over 16.7 ms (gpu / frame) |
+|---|---|---|---|---|
+| Default spawn (-22.4,-44.7, 153 deg, faces the SALTVIK village) | 16.68 / 16.85 / 16.95 | 6.12 / 6.78 | 3.21 / 3.31 / 3.35 | 0 / 406 |
+| SALTVIK, `--start 98.5,-100,90` | 16.64 / 17.97 / 18.32 | 6.28 / 6.94 | 2.33 / 2.56 / 2.67 | 0 / 440 |
+| GASTHAMN, `--start 2032,928,-168.75` | 16.66 / 16.79 / 16.94 | 6.24 / 6.74 | 2.41 / 2.55 / 2.61 | 0 / 209 |
+
+**Verdict.** Target met on this machine: GPU time is 2.3-3.4 ms (p99), about a fifth of the 16.7 ms
+budget, and no frame's GPU time reached 16.7 ms (worst 4.6 ms). The "frames over 16.7 ms" in the frame
+column are 60 Hz pacing jitter around 16.67 ms, not slow frames: only one frame exceeded 20 ms
+(20.9 ms, at SALTVIK). The spawn village is the densest view (gpu 3.2 ms against 2.4 ms elsewhere).
+The only outliers are the first one to three frames (render submit up to 126 ms, frame up to 143 ms,
+shader and resource warmup).
+
+**Limits.** One machine, one run per view, no repeat or interleaving. Idle boat on a fixed view, not
+a driven route, so no motion, wake or camera-sweep cost; no night or `--waves` runs. The user's own
+drive (above) is the human check of smoothness. The berth coordinate (98.5,-84.0) is not navigable, so
+the SALTVIK view is the nearest navigable water east of it, facing east. Scene parts, window records
+and visible boat counts were not recorded. The CPU renderer was not measured (the G0 "playable" CPU
+criterion remains unmeasured; the user plays GPU only). Debug and `build-pilot` were not measured.
 
 ### Astra plan review — 2026-11-28
 
