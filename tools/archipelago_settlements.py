@@ -220,11 +220,19 @@ class Shore:
 class Wharf:
     """A wharf made of 12 m straight docks stepping with the coast: segments (za, zb, x_w)."""
 
-    def __init__(self, fr, segments):
+    def __init__(self, fr, segments, smooth=False):
         self.fr, self.segments = fr, segments
+        # G3b: where the coast bends, the docks join at knots (z, x) and turn with it instead of
+        # stepping; knots[0] and knots[-1] are the ends, the others sit between two segments.
+        self.knots = None
+        xs = [x for _, _, x in segments]
+        if smooth and len(segments) > 1 and max(xs) - min(xs) >= 0.8:
+            self.knots = ([(segments[0][0], xs[0])]
+                          + [(a[1], (a[2] + b[2]) / 2) for a, b in zip(segments, segments[1:])]
+                          + [(segments[-1][1], xs[-1])])
 
     @classmethod
-    def fit(cls, fr, z0, xs, zstep=4.0, chunk=3, spread=2.6, step=2.2):
+    def fit(cls, fr, z0, xs, zstep=4.0, chunk=3, spread=2.6, step=2.2, smooth=False):
         segments = []
         for k in range(0, len(xs) - 1, chunk):
             part = xs[k:k + chunk + 1]
@@ -233,9 +241,14 @@ class Wharf:
             segments.append((z0 + k * zstep, z0 + (k + len(part) - 1) * zstep, (max(part) + min(part)) / 2))
         if any(abs(a[2] - b[2]) > step for a, b in zip(segments, segments[1:])):
             return None
-        return cls(fr, segments)
+        return cls(fr, segments, smooth)
 
     def x(self, z):
+        if self.knots:
+            for (za, xa), (zb, xb) in zip(self.knots, self.knots[1:]):
+                if z <= zb:
+                    return xa + (xb - xa) * min(1.0, max(0.0, (z - za) / (zb - za)))
+            return self.knots[-1][1]
         for za, zb, x in self.segments:
             if z <= zb:
                 return x
@@ -243,9 +256,24 @@ class Wharf:
 
     def seaward(self, za, zb):
         """Local x of the wharf face over a stretch: the most seaward segment edge."""
+        if self.knots:
+            xs = [self.x(za), self.x(zb)] + [x for z, x in self.knots if za <= z <= zb]
+            return min(xs) - DECK_HALF
         return min(x for a, b, x in self.segments if b >= za and a <= zb) - DECK_HALF
 
     def docks(self):
+        if self.knots:
+            # Each dock runs 0.5 m past the knots it shares, so the outer corner of a bend stays
+            # decked (the turn is under 10 degrees, a wedge of about 0.3 m).
+            last = len(self.knots) - 2
+            out = []
+            for k, ((za, xa), (zb, xb)) in enumerate(zip(self.knots, self.knots[1:])):
+                run = math.hypot(zb - za, xb - xa)
+                dz, dx = (zb - za) / run, (xb - xa) / run
+                lo, hi = (0.5 if k else 0.0), (0.5 if k < last else 0.0)
+                out.append((self.fr.world(xa - dx * lo, za - dz * lo),
+                            self.fr.world(xb + dx * hi, zb + dz * hi)))
+            return out
         last = len(self.segments) - 1
         return [(self.fr.world(x, za - (0.3 if k else 0)), self.fr.world(x, zb + (0.3 if k < last else 0)))
                 for k, (za, zb, x) in enumerate(self.segments)]
@@ -257,7 +285,7 @@ class Wharf:
         xs = [x for _, _, x in self.segments]
         return dict(normal_degrees=round(math.degrees(self.fr.angle), 1), bend_m=round(max(xs) - min(xs), 1),
                     docks=len(self.segments), length_m=round(self.length, 1),
-                    curved_fit=bool(getattr(self, 'curved', False)))
+                    curved_fit=bool(getattr(self, 'curved', False)), turned_docks=bool(self.knots))
 
     @property
     def z0(self):
@@ -293,6 +321,7 @@ class Planner:
         self.routes = RouteIndex([])  # coarse routes that docks must not block (G3a)
         self.dropped = []            # sites tried and dropped, with the reason
         self.limits = {}             # berths each role may take (empty: first come, first served)
+        self.smooth = False          # wharves turn with a bent coast (G3b)
 
     # --- shared queries ------------------------------------------------------------------
     def field(self, x, z):
@@ -715,7 +744,7 @@ def wharf_options(P, shore, anchor, wharf_len, want=10):
     for fit, chunk, spread, step in ((False, 3, 2.6, 2.2), (True, 3, 2.6, 2.2), (True, 2, 2.6, 2.2),
                                      (True, 2, 3.6, 3.2)):
         for _, fr, z0, _, xs in P.frontage(shore, anchor, wharf_len, 130, 9.0, fit=fit):
-            wharf = Wharf.fit(fr, z0, xs, chunk=chunk, spread=spread, step=step)
+            wharf = Wharf.fit(fr, z0, xs, chunk=chunk, spread=spread, step=step, smooth=P.smooth)
             if wharf:
                 wharf.curved = fit
                 wharves.append(wharf)
@@ -897,7 +926,8 @@ def select_sites(world):
             if not world.in_crop(ax, ay) or s['approach'] not in world.reachable:
                 continue
             entries.append(dict(role=role, rank=rank, score=s['score'], approach=world.to_sim(ax, ay),
-                                shore=world.to_sim(s['x'], s['y'])))
+                                shore=world.to_sim(s['x'], s['y']),
+                                failing=s['approach'] in getattr(world, 'failing_sites', ())))
         out[role] = entries
     return out
 
@@ -925,8 +955,13 @@ def plan(world, names, group_count=5, routes=None, exclude=(), quota=None, limit
     P.routes = RouteIndex(routes or [])
     P.exclude = set(exclude)
     P.limits = dict(limits or {})
+    P.smooth = limits is not None            # turned docks on bent coasts (the pilot keeps its steps)
     P.tried = set()
     sites = select_sites(world)
+    if limits is not None:
+        # G3b: sites whose coarse leg failed come last (stable, so rank order is otherwise kept);
+        # the pilot seed keeps its sites and its known narrow gap.
+        sites = {role: sorted(entries, key=lambda e: e['failing']) for role, entries in sites.items()}
     P.reserved.append(make_rect(0, -122, 76, 270, 0))
     for role in sites:
         for e in sites[role]:
@@ -1003,7 +1038,7 @@ def plan(world, names, group_count=5, routes=None, exclude=(), quota=None, limit
         fill(role, LEGACY[role])
     picked = [dict(shore=p.centre) for p in P.plans]
     groups = []
-    for e in sorted(sites['boathouse'], key=lambda e: -e['score']):
+    for e in sorted(sites['boathouse'], key=lambda e: (e['failing'] and limits is not None, -e['score'])):
         if len(groups) >= group_count:
             break
         if (('boathouse', e['rank']) in P.exclude or any(math.dist(e['shore'], o['shore']) < 600 for o in groups)
@@ -1028,7 +1063,7 @@ def plan(world, names, group_count=5, routes=None, exclude=(), quota=None, limit
     free_names = [n for n in legacy_names if n not in used]
     serial = len(groups)
     done = {id(e) for e in groups}
-    for e in sorted(sites['boathouse'], key=lambda e: -e['score']):
+    for e in sorted(sites['boathouse'], key=lambda e: (e['failing'] and limits is not None, -e['score'])):
         if len(made['boathouse']) >= quota['boathouse']:
             break
         if id(e) in done or ('boathouse', e['rank']) in P.exclude or not free_names:

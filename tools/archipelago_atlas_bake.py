@@ -430,6 +430,10 @@ class AtlasWorld(gen.World):
         the corridors docks must not squeeze (G3a)."""
         import coast_navigation as navigation
         report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
+        # G3b: the atlas sites whose own coarse leg failed (boundary shortcut, pinch, no turning
+        # room, pond): the planner dresses the others first.
+        self.failing_sites = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
+                              for leg in report['legs'] if not leg['ok'] and leg.get('site')}
         return [([self.crop_to_sim(p) for p in leg['route_m']], leg['hull_m'])
                 for leg in report['legs'] if leg.get('route_m')]
 
@@ -568,7 +572,9 @@ class AtlasWorld(gen.World):
         def small(ids):
             # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
             a, b, c = [tuple(f32(k) for k in self.vertices[i]) for i in ids]
-            return abs((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) < 2 * area
+            cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
+            # a thin sliver far from the origin may turn inside out in 32 bits (error ~ edge * ulp)
+            return abs(cross) < 2 * area or (float32 and cross <= 1e-7)
         keep = [n for n, (ids, _) in enumerate(self.triangles)
                 if n >= self.water_count or not small(ids)]
         dropped = self.water_count - sum(1 for n in keep if n < self.water_count)

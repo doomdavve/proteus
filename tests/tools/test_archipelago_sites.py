@@ -178,6 +178,41 @@ class BerthCap(unittest.TestCase):
         plan = settle.Plan('B', 'marina', (0, 0))
         self.assertEqual(planner.berths_left(plan), 0)
 
+    def test_a_bent_wharf_turns_its_docks_and_joins_them(self):
+        # G3b: x(z) bends by 2 m over 36 m; with `smooth` the docks join at knots and turn.
+        fr = settle.Frame(0.0, 0.0, 0.0)
+        segments = [(0.0, 12.0, 0.0), (12.0, 24.0, 1.0), (24.0, 36.0, 2.0)]
+        stepped = settle.Wharf(fr, segments)
+        turned = settle.Wharf(fr, segments, smooth=True)
+        self.assertIsNone(stepped.knots)
+        self.assertEqual(len(turned.docks()), len(stepped.docks()))
+        angles = [math.atan2(b[1] - a[1], b[0] - a[0]) for a, b in turned.docks()]
+        self.assertLess(max(angles) - min(angles), math.radians(10))
+        self.assertGreater(max(angles) - min(angles), math.radians(1))
+        # continuous: each dock starts within 1 m of where the last ended, and x(z) is linear
+        for (a, b), (c, d) in zip(turned.docks(), turned.docks()[1:]):
+            self.assertLess(math.dist(b, c), 1.0)
+        self.assertAlmostEqual(turned.x(18.0), 1.0, places=6)   # knots (12, .5) and (24, 1.5)
+        # a straight run keeps its single stepped description
+        flat = settle.Wharf(fr, [(0.0, 12.0, 1.0), (12.0, 24.0, 1.2)], smooth=True)
+        self.assertIsNone(flat.knots)
+
+    def test_ribbon_cutters_share_the_joint_edge(self):
+        import archipelago_atlas_bake as bake
+        world = bake.AtlasWorld.__new__(bake.AtlasWorld)
+        world.ribbon = True
+        # two docks 0.6 m apart end to end, 0.5 degrees off line: the rectangles would cross at a
+        # sliver, the ribbon cuts share one edge
+        world.docks = [((0.0, 0.0), (11.5, 0.0)), ((10.9, 0.05), (22.4, 0.2)), ((50.0, 40.0), (50.0, 52.0))]
+        cutters = world.dock_cutters()
+        self.assertEqual(len(cutters), 3)
+        first, second = cutters[0], cutters[1]
+        shared = set(first) & set(second)
+        self.assertEqual(len(shared), 2)
+        self.assertEqual(len(cutters[2]), 4)
+        world.ribbon = False
+        self.assertEqual(len(world.dock_cutters()), 3)
+
 
 if __name__ == '__main__':
     unittest.main()
