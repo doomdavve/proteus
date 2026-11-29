@@ -765,8 +765,8 @@ void boat_step_handling(
         if (boat->physical_wake_time >= .4f) {
             Vector2 flow = boat_water_current(world->water, boat->position);
             float speed = Vector2Length(Vector2Subtract(boat->velocity, flow));
-            if (handling && handling->wake_scale > 0)
-                speed *= handling->wake_scale;
+            if (handling && handling->wake_scale > 0 && speed > 2)
+                speed = 2 + (speed - 2) * handling->wake_scale;
             // Move the source behind the hull so fresh packets cannot lift their emitter.
             Vector2 offset = Vector2Scale(forward, -engine_arm);
             boat_water_emit_wake(&world->water, Vector2Add(boat->physical_wake_start, offset),

@@ -781,15 +781,21 @@ static void check_playable_hulls(BoatWorld *world)
     BoatModel mesh;
     CHECK(boat_model_generate(&mesh, skiff.visual) && !mesh.overflow && mesh.mesh.triangle_count);
 
-    // R0 skiff tops out around 9-11 knots and stays displacement (never planes).
+    // R0 skiff tops out around 9-11 knots, stays displacement and still emits a modest wake.
+    BoatWorld wake_world = *world;
+    wake_world.water.player_wake_enabled = true;
     Boat boat;
     boat_reset(&boat);
     BoatHandling h = boat_cargo_handling(&skiff);
     BoatInput full = { .throttle_rate = 1 };
     for (int i = 0; i < 1800; ++i)
-        boat_step_handling(&boat, world, boat_tick_seconds((uint64_t)i + 1), full, &h);
+        boat_step_handling(&boat, &wake_world, boat_tick_seconds((uint64_t)i + 1), full, &h);
     float top = Vector2Length(boat.velocity);
     CHECK(top > 4.2f && top < 6.0f && boat.planing == 0);
+    CHECK(wake_world.water.player_wake_count > 0);
+    int latest = (wake_world.water.player_wake_next + BOAT_WAKE_SEGMENTS - 1) % BOAT_WAKE_SEGMENTS;
+    float skiff_amp = wake_world.water.player_wake[latest].amplitude;
+    CHECK(skiff_amp > .03f && skiff_amp < .2f);
 
     // S4 precision-speed hook caps forward speed gently without stranding.
     boat_reset(&boat);

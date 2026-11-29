@@ -338,6 +338,12 @@ Implemented on `feat/citizen-ladder` (local worktree):
   hull box (`hull_box`) so crates rest on the hull instead of ghosting through, start in helm view
   (`G UNMOOR`), and explain clearly when `L` refuses lashing (`No cargo deck on this boat. Needs a
   workboat to lash crates.`).
+- Wake visibility fix after user playtest (2026-11-29): GPU mode previously skipped player foam
+  and prop-wash particles whenever `hide_player` was set (hiding all white aerated wash behind
+  working-harbour boats unlike CPU mode), and `wake_scale` multiplied raw speed before the
+  `speed <= 2` cutoff in `boat_water_emit_wake`, silencing the R0 skiff's physical wake. GPU now
+  draws `draw_boat_particles` regardless of `hide_player`, and `wake_scale` scales only the excess
+  above `2 m/s` (`2 + (speed - 2) * wake_scale`).
 - Updated [PLUGIN_API](PLUGIN_API.md#work-sites-s1a) and
   [PLUGIN_PLAN](PLUGIN_PLAN.md#working-harbour-contract-proposed-2026-11-07).
 
