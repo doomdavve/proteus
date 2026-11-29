@@ -8,8 +8,8 @@
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
 **G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); the user drove it on GPU 2026-11-28 (feedback below), G1b acceptance still owed.
-**G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; agent-inspected only.
-**Next** — The user drive of the pilot (voyages, settlements, GPU feel); G4 owns multi-stop shared services and FISKELAGE as a ferry call.
+**G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; the user drove it on GPU 2026-11-29 and followed boats ("Looks great! I followed some boats around and it looked good.").
+**Next** — G1b part 4: GPU frame time at the densest village view, then G1b acceptance; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ## Invented coastlines — plan requested 2026-11-28
 
