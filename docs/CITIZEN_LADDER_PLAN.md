@@ -1,9 +1,9 @@
 # Citizen ladder: becoming part of the harbour
 
-Status, 2026-11-29: **CL0 and CL1a complete locally (`feat/citizen-ladder`); CL1b next; no pull
-request is authorized.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is one
-menu entry with one delivery job, automatic save/resume and a day/night clock, and no money, fuel,
-boat choice or progression. This plan makes the working harbour the active sandbox track and
+Status, 2026-11-29: **CL0, CL1a and CL1b complete locally (`feat/citizen-ladder`); CL1c next; no
+pull request is authorized.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is
+one menu entry with one delivery job, automatic save/resume and a day/night clock, and no money,
+fuel, boat choice or progression. This plan makes the working harbour the active sandbox track and
 default new-player path, giving it a capability-first ladder: start on the lowest rung with a small
 outboard skiff and free local errands, then earn capability and freedom (more places, heavier work,
 faster hulls).
@@ -14,7 +14,7 @@ boat. Decided 2026-11-29: playable hulls and plugin-declared handling move immed
 not required yet (experimental saves break cleanly on format bump).
 Done when: a new player lands in the harbour on R0, completes free errands, earns the first boat
 offer and switches at a quay into R1, all surviving save/resume, with the user's acceptance.
-Next task: CL1b (non-crane `"quay"` preset, raised site cap, parcel hand-off and sheltered Eriksberg quays).
+Next task: CL1c (Working Harbour default Single Player entry and R0 first run in `outer-work`).
 This plan owns the player-facing ladder; the sandbox plan keeps cargo physics, S2 Creative,
 S3 economy detail and S4 fuel. It supersedes the sandbox plan's S3 wording where they differ
 (see [Relation to S0-S7](#relation-to-s0-s7)).
@@ -269,8 +269,8 @@ acceptance.
 | --- | --- | --- | --- |
 | CL0 | Specify the plugin surface per step, hull-handling-as-data boundary, R0 skiff, sheltered reach, quay/parcel hand-off, focused quay menu and save split | User decisions (2026-11-21, 2026-11-29) | Done (2026-11-29) |
 | CL1a | Playable hulls and plugin-declared boat catalogue: extended `BoatHandling` (buoyancy support span, inertia, drag, displacement/planing, wake scale, precision-speed hook), `scene.work.boats[]` with staging range checks, and recipe-based workboat rendering (`skiff` with outboard + existing `flat_deck`) | CL0 | Done (2026-11-29, local) |
-| CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Next |
-| CL1c | Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Pending |
+| CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Done (2026-11-29, local) |
+| CL1c | Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Next |
 | CL2 | Focused quay menu (`E QUAY` while moored) driven by plugin commands/events; 3–5 varied R0/R1 errands in `outer-work`, per-place standing counter and chaining; free, no money | CL1c | Pending |
 | CL3 | Save format v3 (clean break from S1 saves): active/owned boats, parcel state and Lua progression checkpoint saved atomically with autosave milestones | CL2 | Pending |
 | CL4 | First boat offer from standing (free R1 `flat_deck`), moored owned boats rendered/contact-tested at quays, and quay boat switching (moored, at rest, no cargo/parcel/tow) | CL3, user R0 play check | Pending |
@@ -360,6 +360,44 @@ Automated verification, 2026-11-29, Apple Silicon/macOS, Debug (`PROTEUS_GPU_TES
   of a plugin-declared R0 `skiff` with 1 outboard moored at Eriksberg was rendered and visually
   inspected.
 
-Not verified / limits: no human driving feel check of the R0 skiff yet, no GPU CTest matrix, no
-windowed GPU motion check, and no Windows/Linux/browser runs. Next: CL1b (non-crane quays,
-parcel hand-off and sheltered Eriksberg reach).
+Not verified / limits: no GPU CTest matrix, and no Windows/Linux/browser runs. User playtested
+the R0 skiff driving feel and wake fix on macOS Debug on 2026-11-29 ("This looks good! Approved.").
+
+### CL1b result (2026-11-29)
+
+Implemented on `feat/citizen-ladder` (local worktree):
+
+- Raised `BOAT_SCENE_WORK_SITES` from 4 to 12 (`src/core/boat_scene_definition.h`), widened
+  `receivers` to `uint16_t` (`boat_cargo.h`, `boat_work_session.h`, `boat_work_local.c`), and
+  raised `BOAT_MODEL_MAX_TRIANGLES` to 3072 (`src/core/boat_model.h`) so up to 12 sites, boats,
+  crates and parcels fit without mesh overflow.
+- Added the non-crane `"quay"` site preset (`BOAT_SCENE_WORK_QUAY`) and `"parcel"` cargo preset
+  (`BOAT_SCENE_CARGO_PARCEL`, optional on `"quay"`), rendered in `src/render/boat_cargo_view.c` as
+  a low timber-and-stone mooring quay with fenders, iron bollards aligned to the mooring lines, a
+  parcel bench and a sign post. Quay-only packages run without crate physics (`has_crate == false`)
+  and keep helm view when moored at a quay.
+- Added lightweight parcel hand-off (`BoatCargoParcel`, `boat_cargo_parcel_give/clear`), subtle
+  skiff parcel trim/mass feel, a tied parcel prop on the skiff forward bench, `PARCEL ABOARD` HUD
+  state, session events `work.moored` / `work.unmoored`, and work-grant commands `parcel.give` /
+  `parcel.clear` (`src/plugins/boat_plugin_state.c`, `src/session/boat_work_session.c`,
+  `src/session/boat_work_local.c`).
+- Surveyed three sheltered Eriksberg inlet quays on `outer` alongside the four existing R1 sites
+  (all seven pass the staging water/berth/module/traffic survey together):
+  - `home_quay`: `(10, 270, heading = 0)` — north end of Eriksberg inlet
+  - `inlet_quay`: `(-15, 165, heading = 3.14)` — east bank inside Eriksberg inlet
+  - `mouth_quay`: `(0, 120, heading = 0)` — inlet mouth overlooking the river
+- Updated [PLUGIN_API](PLUGIN_API.md#work-sites-s1a) and
+  [PLUGIN_PLAN](PLUGIN_PLAN.md#working-harbour-contract-proposed-2026-11-07).
+
+Verification, 2026-11-29, Apple Silicon/macOS, Debug (`PROTEUS_GPU_TESTS=OFF`):
+
+- Warning-free Debug build and `clang-format` clean; new unit coverage in `validate_boat_cargo`,
+  `validate_boat_plugin` and `validate_boat_plugin_state`.
+- Deterministic CPU capture of the timber `home_quay`, R0 skiff with outboard, aligned bollard
+  mooring lines, tied parcel prop, and distant `eriksberg`/`inlet_quay`/`mouth_quay` sites was
+  rendered and visually inspected.
+- Full CTest preset passed all **619 of 619** enabled tests (601 non-socket tests + 18
+  local-socket ENet/process tests).
+
+Not verified / limits: human playtest of the sheltered quay parcel loop, GPU CTest matrix, and
+Windows/Linux/browser runs. Next: CL1c (Working Harbour default entry and R0 first run).

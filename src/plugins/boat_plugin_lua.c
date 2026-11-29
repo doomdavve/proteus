@@ -1582,7 +1582,6 @@ static bool scene_work(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s)
         if (!only(L, vm, entry, path, WORK_SITE)
             || !string(L, vm, entry, path, "id", w->id, sizeof(w->id))
             || !string(L, vm, entry, path, "preset", preset, sizeof(preset))
-            || !string(L, vm, entry, path, "cargo", cargo, sizeof(cargo))
             || !number(L, vm, entry, path, "x", &x) || !number(L, vm, entry, path, "z", &z)
             || !number(L, vm, entry, path, "heading", &heading))
             return false;
@@ -1596,15 +1595,21 @@ static bool scene_work(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s)
         w->hidden = lua_toboolean(L, -1);
         lua_pop(L, 1);
         BoatSceneWorkPreset p;
-        BoatSceneCargoPreset c;
+        BoatSceneCargoPreset c = BOAT_SCENE_CARGO_PARCEL;
         char field_at[64];
         if (!boat_scene_work_preset_from_name(preset, &p)) {
             join(field_at, sizeof(field_at), path, "preset");
             return reject(vm, field_at, "is not a registered work-site preset");
         }
-        if (!boat_scene_cargo_preset_from_name(cargo, &c)) {
-            join(field_at, sizeof(field_at), path, "cargo");
-            return reject(vm, field_at, "is not a registered cargo preset");
+        int cargo_type = field(L, entry, "cargo", path, field_at);
+        lua_pop(L, 1);
+        if (cargo_type != LUA_TNIL || p != BOAT_SCENE_WORK_QUAY) {
+            if (!string(L, vm, entry, path, "cargo", cargo, sizeof(cargo)))
+                return false;
+            if (!boat_scene_cargo_preset_from_name(cargo, &c)) {
+                join(field_at, sizeof(field_at), path, "cargo");
+                return reject(vm, field_at, "is not a registered cargo preset");
+            }
         }
         w->preset = (unsigned char)p;
         w->cargo = (unsigned char)c;

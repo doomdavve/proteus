@@ -138,10 +138,10 @@ return {
 
 | Field | Accepted value |
 | --- | --- |
-| `work.sites` | 1–4 sites, a list numbered from 1 |
+| `work.sites` | 1–12 sites, a list numbered from 1 |
 | `id` | 1–23 characters of `a-z 0-9 _`, starting with a letter; unique among sites |
-| `preset` | `"service_platform"`: the S0 temporary 3 × 6 m platform, service crane, 1 m pad and assisted workboat berth, fixed relative to the site; the load starts on its pad. `"receiving_platform"`: the same layout, starting empty, with its pad marked as the place to set the load down. A list needs at least one `service_platform`; the sandbox starts moored at the first |
-| `cargo` | `"crate"`: one upright 0.8 m crate; the load a service platform starts with, or the one a receiving platform takes |
+| `preset` | `"service_platform"`: the S0 temporary 3 × 6 m platform, service crane, 1 m pad and assisted workboat berth, fixed relative to the site; the load starts on its pad. `"receiving_platform"`: the same layout, starting empty, with its pad marked as the place to set the load down. `"quay"` (CL1b): a low timber-and-stone mooring quay with fenders, bollards, parcel bench and assisted berth, with no crane. A list needs at least one visible `service_platform` or `quay`; the sandbox starts moored at the first |
+| `cargo` | `"crate"` (one upright 0.8 m crate; required for `service_platform` and `receiving_platform`) or `"parcel"` (CL1b lightweight hand-off parcel; optional on `"quay"`, where it defaults to `"parcel"`) |
 | `x`, `z` | The workboat's final berth in simulation metres (x = −east, z = north), within 20000 m |
 | `heading` | Required. The moored workboat's heading in radians, \|h\| ≤ 2π, with the voyage API's forward `(sin, −cos)`; the platform, crane, pad, capture zone and survey envelope turn with it. At 0 the bow faces south and the platform lies 5 m toward +x |
 | `hidden` | Optional boolean, default `false`. A hidden site has no platform, berth, pad or contact until its job builds it with `work.enable`; staging surveys it like any other site. The site the sandbox starts at must be a visible `service_platform`. Only `true` changes the scene digest |
@@ -225,9 +225,11 @@ and live reload are not offered. A job may also return `migrate(context, state)`
 (P3.3b contract, at the saved tick, with the fresh generation; queued events stay unacknowledged)
 and the job continues from the migrated state. A package without `migrate` leaves such a save
 unavailable (`PROGRESS FORMAT CHANGED`); a failing `migrate` does the same and touches no file. A
-non-function `migrate` is a schema error. Free packages have no live reload; a reset restarts the job at a new generation. The catalog
-generator probes `init` at build time. S1d (2026-11-07) added `cargo.supply`,
-`work.guide` and the events' `load`. `plugins/outer-work` is the reference:
+non-function `migrate` is a schema error. Free packages have no live reload; a reset restarts the job at a new generation. The catalog generator probes `init` at build time. S1d (2026-11-07) added `cargo.supply`,
+`work.guide` and the events' `load`. CL1b (2026-11-29) added `work.moored` and `work.unmoored`
+events (with `id = "<site_id>"`) and `parcel.give {id}` / `parcel.clear {id}` commands (at most
+one parcel command per batch; requires the boat to be moored at built site `id`, with one active
+parcel at a time). `plugins/outer-work` is the reference:
 
 ```lua
 update = function(c, s)

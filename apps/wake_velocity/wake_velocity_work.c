@@ -213,8 +213,9 @@ const BoatViewProps *wake_work_props(WakeWork *work)
     Mesh3D receiving = work->solids.mesh;
     receiving.triangle_count = receivers;
     boat_model_begin(&work->decal);
-    bool decal = boat_cargo_decal(&work->decal, &receiving, s->sandbox.cargo.position, NULL, 0,
-        (Vector2) { 0 }, (Color) { 0 });
+    bool decal = s->sandbox.has_crate
+        && boat_cargo_decal(&work->decal, &receiving, s->sandbox.cargo.position, NULL, 0,
+            (Vector2) { 0 }, (Color) { 0 });
     work->props = (BoatViewProps) { .solids = &work->solids.mesh,
         .decal = decal ? &work->decal.mesh : NULL,
         .hide_player = true,
@@ -352,12 +353,15 @@ void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int wid
     }
     static const char *const states[]
         = { "ON PAD", "ON HOOK", "LOOSE ON DECK", "LASHED", "FREE / FLOATING" };
+    const char *load_state = s->sandbox.parcel.carried ? "PARCEL ABOARD"
+        : s->sandbox.has_crate                         ? states[c->state]
+                                                       : "NO LOAD";
     BoatCargoMoorStatus berth = boat_cargo_moor_status(&s->sandbox, &s->boat);
     label(TextFormat("%s / %s / %s", s->crane_view ? "CRANE" : "HELM",
               s->sandbox.moored        ? "MOORED"
                   : s->sandbox.mooring ? "MOORING"
                                        : "UNMOORED",
-              states[c->state]),
+              load_state),
         4, y, text);
     y += 14;
     if (!s->crane_view && !s->sandbox.moored && !s->sandbox.mooring

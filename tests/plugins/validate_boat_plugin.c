@@ -2823,7 +2823,10 @@ static int work_sites(void)
         { "{ sites = {" WORK_SITE("a", 10, 245) "," WORK_SITE("a", -105, 0) "} }",
             "scene.work.sites[2].id" },
         { "{ sites = {" WORK_SITE("a", 1, 1) "," WORK_SITE("b", 2, 2) "," WORK_SITE(
-              "c", 3, 3) "," WORK_SITE("d", 4, 4) "," WORK_SITE("e", 5, 5) "} }",
+              "c", 3, 3) "," WORK_SITE("d", 4, 4) "," WORK_SITE("e", 5, 5) "," WORK_SITE("f", 6,
+              6) "," WORK_SITE("g", 7, 7) "," WORK_SITE("h", 8, 8) "," WORK_SITE("i", 9,
+              9) "," WORK_SITE("j", 10, 10) "," WORK_SITE("k", 11, 11) "," WORK_SITE("l", 12,
+              12) "," WORK_SITE("m", 13, 13) "} }",
             "scene.work.sites" },
         { "{ notices = { delivered = '100% done' }, sites = {" WORK_SITE("a", 10, 245) "} }",
             "scene.work.notices" },
@@ -2955,6 +2958,17 @@ static int work_sites(void)
         show("bad boat", &d);
         CHECK(!strcmp(d.field, bad_boats[i].field));
     }
+    // CL1b: non-crane "quay" preset (cargo optional, defaults to parcel) starts without a crane.
+    CHECK(load_work(WORK_MANIFEST("outer"),
+              "{ sites = { { id = 'home', preset = 'quay', x = 10, z = 245, heading = 0 },"
+              "  { id = 'pier', preset = 'quay', cargo = 'parcel', x = -105, z = 0,"
+              "    heading = -0.45 } } }",
+              &free, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(free.scene.work_count == 2 && free.scene.work[0].preset == BOAT_SCENE_WORK_QUAY
+        && free.scene.work[0].cargo == BOAT_SCENE_CARGO_PARCEL
+        && free.scene.work[1].preset == BOAT_SCENE_WORK_QUAY
+        && free.scene.work[1].cargo == BOAT_SCENE_CARGO_PARCEL);
     // Voyages, races and matches cannot author work sites in S1a.
     const char *voyage = variant("return {",
         "return { scene = { version = 3, work = { sites = {" WORK_SITE("a", 10, 245) "} } },");

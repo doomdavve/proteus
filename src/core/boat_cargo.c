@@ -160,6 +160,7 @@ bool boat_cargo_reset_sites_boat(BoatCargoSandbox *s, const BoatCargoWorkboat *w
         return false;
     s->crane_count = count;
     s->active = count;
+    unsigned source = count;
     for (unsigned i = 0; i < count; ++i) {
         s->cranes[i] = (BoatCargoCrane) { .origin = { -sites[i].x, 0, sites[i].z },
             .heading = sites[i].heading,
@@ -168,19 +169,24 @@ bool boat_cargo_reset_sites_boat(BoatCargoSandbox *s, const BoatCargoWorkboat *w
             .rope = 3.2f,
             .preset = sites[i].preset,
             .hidden = sites[i].hidden };
-        if (s->active == count && sites[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM
-            && !sites[i].hidden)
+        if (s->active == count && !sites[i].hidden
+            && (sites[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM
+                || sites[i].preset == BOAT_SCENE_WORK_QUAY))
             s->active = i;
+        if (source == count && !sites[i].hidden
+            && sites[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM)
+            source = i;
     }
     if (s->active == count) {
         s->active = 0;
         return false;
     }
-    s->source = s->active;
-    s->cargo.pad = (unsigned char)s->active;
+    s->has_crate = source < count;
+    s->source = s->has_crate ? source : s->active;
+    s->cargo.pad = (unsigned char)s->source;
     s->cargo.support
-        = (BoatCargoSupport) { .kind = BOAT_CARGO_SUPPORT_PAD, .pad = (unsigned char)s->active };
-    s->cargo.position = boat_cargo_site_point(&s->cranes[s->active], (Vector3) { -5, 1.4f, 0 });
+        = (BoatCargoSupport) { .kind = BOAT_CARGO_SUPPORT_PAD, .pad = (unsigned char)s->source };
+    s->cargo.position = boat_cargo_site_point(&s->cranes[s->source], (Vector3) { -5, 1.4f, 0 });
     return true;
 }
 
@@ -202,7 +208,7 @@ unsigned boat_cargo_take_events(BoatCargoSandbox *s, BoatCargoEvent *events, uns
 bool boat_cargo_recover(BoatCargoSandbox *s)
 {
     BoatCargo *c = &s->cargo;
-    if (c->state == BOAT_CARGO_HANGING || c->state == BOAT_CARGO_SECURED)
+    if (!s->has_crate || c->state == BOAT_CARGO_HANGING || c->state == BOAT_CARGO_SECURED)
         return false;
     *c = (BoatCargo) { .state = BOAT_CARGO_PAD,
         .position = boat_cargo_site_point(&s->cranes[s->source], (Vector3) { -5, 1.4f, 0 }),
@@ -218,7 +224,28 @@ bool boat_cargo_recover(BoatCargoSandbox *s)
 bool boat_cargo_supply_ready(const BoatCargoSandbox *s)
 {
     const BoatCargo *c = &s->cargo;
-    return c->delivered && (c->state == BOAT_CARGO_PAD || c->state == BOAT_CARGO_FLOATING);
+    return s->has_crate && c->delivered
+        && (c->state == BOAT_CARGO_PAD || c->state == BOAT_CARGO_FLOATING);
+}
+
+bool boat_cargo_parcel_give(BoatCargoSandbox *s, unsigned site)
+{
+    if (!s || site >= s->crane_count || s->cranes[site].hidden || !s->moored || s->active != site
+        || s->parcel.carried || (s->has_crate && s->cargo.state == BOAT_CARGO_SECURED))
+        return false;
+    s->parcel.carried = true;
+    s->parcel.origin = site;
+    s->parcel.load += 1;
+    return true;
+}
+
+bool boat_cargo_parcel_clear(BoatCargoSandbox *s, unsigned site)
+{
+    if (!s || site >= s->crane_count || s->cranes[site].hidden || !s->moored || s->active != site
+        || !s->parcel.carried)
+        return false;
+    s->parcel.carried = false;
+    return true;
 }
 
 bool boat_cargo_supply(BoatCargoSandbox *s, unsigned site)
@@ -507,6 +534,8 @@ void boat_cargo_motor(BoatCargoCrane *c, float slew, float reach, float hoist)
 bool boat_cargo_hook_toggle(BoatCargoSandbox *s)
 {
     BoatCargo *c = &s->cargo;
+    if (!s->has_crate || s->cranes[s->active].preset == BOAT_SCENE_WORK_QUAY)
+        return false;
     if (c->state == BOAT_CARGO_HANGING) {
         c->state = c->deck_contact ? BOAT_CARGO_LOOSE : BOAT_CARGO_FLOATING;
         c->settled = 0;
@@ -767,6 +796,8 @@ static void contact(BoatCargo *c, const Boat *boat, const BoatCargoWorkboat *wb)
 
 void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *world, double now)
 {
+    if (!s->has_crate)
+        return;
     BoatCargo *c = &s->cargo;
     if (c->state == BOAT_CARGO_SECURED) {
         c->position = boat_pose_attachment(boat, c->deck_local);
@@ -849,9 +880,9 @@ void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *wor
     bool receiving = c->state == BOAT_CARGO_PAD
         && s->cranes[c->pad].preset == BOAT_SCENE_WORK_RECEIVING_PLATFORM;
     c->rest = receiving && Vector3Length(c->velocity) < .18f ? c->rest + BOAT_STEP : 0;
-    if (!(c->receivers & 1u << c->pad) && c->rest >= .5f) {
+    if (!(c->receivers & (uint16_t)(1u << c->pad)) && c->rest >= .5f) {
         c->delivered = true;
-        c->receivers |= (unsigned char)(1u << c->pad);
+        c->receivers |= (uint16_t)(1u << c->pad);
         event(s, BOAT_CARGO_EVENT_DELIVERED, c->pad);
     }
     if (c->state == BOAT_CARGO_FLOATING && world->definition->mapped
@@ -867,14 +898,20 @@ void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *wor
 
 void boat_cargo_load_effect(const BoatCargoSandbox *s, const Boat *before, Boat *boat)
 {
-    if (s->cargo.state != BOAT_CARGO_SECURED)
+    if (s->has_crate && s->cargo.state == BOAT_CARGO_SECURED) {
+        // Added mass reduces changes of speed (including braking), preserving empty physics.
+        boat->velocity = Vector2Lerp(before->velocity, boat->velocity, .68f);
+        float trim = Clamp(s->cargo.deck_local.z * .035f, -.055f, .055f);
+        float heel = Clamp(-s->cargo.deck_local.x * .09f, -.075f, .075f);
+        // Approximate the existing six supports' angular stiffness, giving a readable 3–4 degree
+        // equilibrium at the deck edges. This is authored balance, not a wider buoyancy model.
+        boat->pitch_velocity += (trim * 45 - boat->pitch_velocity * .6f) * BOAT_STEP;
+        boat->roll_velocity += (heel * 60 - boat->roll_velocity * .6f) * BOAT_STEP;
         return;
-    // Added mass reduces changes of speed (including braking), preserving empty physics.
-    boat->velocity = Vector2Lerp(before->velocity, boat->velocity, .68f);
-    float trim = Clamp(s->cargo.deck_local.z * .035f, -.055f, .055f);
-    float heel = Clamp(-s->cargo.deck_local.x * .09f, -.075f, .075f);
-    // Approximate the existing six supports' angular stiffness, giving a readable 3–4 degree
-    // equilibrium at the deck edges. This is authored balance, not a wider buoyancy model.
-    boat->pitch_velocity += (trim * 45 - boat->pitch_velocity * .6f) * BOAT_STEP;
-    boat->roll_velocity += (heel * 60 - boat->roll_velocity * .6f) * BOAT_STEP;
+    }
+    if (s->parcel.carried && !s->boat.has_deck) {
+        // A parcel on a small skiff adds a modest, tangible touch of weight and bow trim.
+        boat->velocity = Vector2Lerp(before->velocity, boat->velocity, .93f);
+        boat->pitch_velocity += (-.018f * 30 - boat->pitch_velocity * .4f) * BOAT_STEP;
+    }
 }

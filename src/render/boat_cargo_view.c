@@ -145,12 +145,33 @@ static void berth_line(const BoatCargoView *v, const BoatCargoCrane *c, BoatMode
     boat_model_beam(m, berth_point(v, c, ax, az), berth_point(v, c, bx, bz), .065f, color);
 }
 
-// A site's platform and crane. A receiving platform's pad is marked as the delivery surface.
+// A site's platform and crane, or a low non-crane timber mooring quay (CL1b).
 static void site_parts(const BoatCargoView *v, BoatModel *m, unsigned index)
 {
     const BoatCargoSandbox *s = v->sandbox;
     const BoatCargoCrane *crane = &s->cranes[index];
     size_t first = m->mesh.triangle_count * 3;
+    if (crane->preset == BOAT_SCENE_WORK_QUAY) {
+        // Low Nordic stone-and-timber mooring quay with fenders, iron bollards and a parcel bench.
+        Color stone = { 118, 124, 122, 255 };
+        Color timber = { 156, 118, 78, 255 };
+        Color post = { 186, 86, 54, 255 };
+        box(m, (Vector3) { -5, -.15f, 1 }, (Vector3) { 2.8f, 1.55f, 6 }, stone);
+        box(m, (Vector3) { -5, .69f, 1 }, (Vector3) { 2.95f, .14f, 6.1f }, timber);
+        for (int i = 0; i < 4; ++i)
+            box(m, (Vector3) { -3.52f, .52f, -1.5f + i * 1.5f }, (Vector3) { .09f, .28f, .55f },
+                ink);
+        // Two iron mooring bollards along the quay edge, aligned with the mooring lines.
+        box(m, (Vector3) { -3.65f, .88f, -1.1f }, (Vector3) { .22f, .24f, .22f }, ink);
+        box(m, (Vector3) { -3.65f, .88f, 2.2f }, (Vector3) { .22f, .24f, .22f }, ink);
+        // Small wooden parcel bench and harbour sign post at the far end of the quay.
+        box(m, (Vector3) { -5.4f, .96f, 0.4f }, (Vector3) { .85f, .4f, 1.4f },
+            (Color) { 126, 92, 62, 255 });
+        box(m, (Vector3) { -5.7f, 1.65f, 3.2f }, (Vector3) { .14f, 1.8f, .14f }, post);
+        box(m, (Vector3) { -5.7f, 2.35f, 3.2f }, (Vector3) { .55f, .32f, .16f }, yellow);
+        to_site(v, m, first, crane);
+        return;
+    }
     bool receiving = crane->preset == BOAT_SCENE_WORK_RECEIVING_PLATFORM;
     box(m, (Vector3) { -5, 0, 1 }, (Vector3) { 3, 2, 6 }, (Color) { 126, 134, 132, 255 });
     box(m, (Vector3) { -5, 1.01f, 0 }, (Vector3) { 2, .03f, 2.8f },
@@ -213,7 +234,7 @@ size_t boat_cargo_view_scene(const BoatCargoView *v, BoatModel *m)
                 boat_pose_attachment(b, (Vector3) { -1.25f, .8f, 1.5f }), .04f, yellow);
         }
     } else {
-        BoatModel hull_mesh;
+        static BoatModel hull_mesh; // Large; view evaluation is single-threaded.
         if (boat_model_generate(&hull_mesh, s->boat.visual)) {
             for (size_t i = 0; i < hull_mesh.mesh.triangle_count; ++i) {
                 Triangle3D t = hull_mesh.mesh.triangles[i];
@@ -223,29 +244,44 @@ size_t boat_cargo_view_scene(const BoatCargoView *v, BoatModel *m)
             }
         }
         if (s->moored) {
+            float quay_y = active_crane(v)->preset == BOAT_SCENE_WORK_QUAY ? .86f : 1.0f;
             float line_x = -s->boat.hull.half_beam;
             float line_y = s->boat.visual.freeboard > 0 ? s->boat.visual.freeboard : .65f;
             float fore_z = fminf(1.0f, s->boat.hull.bow * .6f);
             float aft_z = fminf(1.5f, s->boat.hull.stern * .65f);
-            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, -1 }),
+            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.55f, quay_y, -1.1f }),
                 boat_pose_attachment(b, (Vector3) { line_x, line_y, -fore_z }), .04f, yellow);
-            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, 1.5f }),
+            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.55f, quay_y, 2.2f }),
                 boat_pose_attachment(b, (Vector3) { line_x, line_y, aft_z }), .04f, yellow);
         }
     }
+    if (s->parcel.carried) {
+        // CL1b: a tied parcel resting neatly on the forward skiff bench (or flat-deck bow).
+        float py = s->boat.has_deck
+            ? s->boat.deck_y + .17f
+            : (s->boat.visual.freeboard > 0 ? s->boat.visual.freeboard * .72f : .48f) + .16f;
+        float pz = s->boat.has_deck ? -.7f : -.55f;
+        boat_box(m, b, (Vector3) { 0, py, pz }, (Vector3) { .48f, .32f, .40f },
+            (Color) { 205, 152, 86, 255 });
+        boat_box(m, b, (Vector3) { 0, py, pz }, (Vector3) { .50f, .05f, .07f }, yellow);
+        boat_box(m, b, (Vector3) { 0, py, pz }, (Vector3) { .07f, .34f, .42f }, yellow);
+    }
     size_t receivers = m->mesh.triangle_count;
-    size_t start = receivers * 3;
-    box(m, (Vector3) { 0 }, (Vector3) { .8f, .8f, .8f },
-        c->state == BOAT_CARGO_SECURED ? green : (Color) { 196, 111, 59, 255 });
-    box(m, (Vector3) { 0, -.32f, 0 }, (Vector3) { .92f, .12f, .92f }, (Color) { 116, 78, 50, 255 });
-    box(m, (Vector3) { 0, .05f, -.405f }, (Vector3) { .18f, .45f, .025f }, yellow);
-    Matrix rotation = MatrixRotateXYZ(c->rotation);
-    for (size_t i = start; i < m->mesh.triangle_count * 3; ++i)
-        m->vertices[i] = Vector3Add(c->position, Vector3Transform(m->vertices[i], rotation));
-    if (c->state == BOAT_CARGO_SECURED) {
-        for (int side = -1; side <= 1; side += 2)
-            boat_model_beam(m, boat_pose_attachment(b, (Vector3) { side * 1.2f, .78f, .65f }),
-                Vector3Add(c->position, (Vector3) { 0, .43f, 0 }), .04f, ink);
+    if (s->has_crate) {
+        size_t start = receivers * 3;
+        box(m, (Vector3) { 0 }, (Vector3) { .8f, .8f, .8f },
+            c->state == BOAT_CARGO_SECURED ? green : (Color) { 196, 111, 59, 255 });
+        box(m, (Vector3) { 0, -.32f, 0 }, (Vector3) { .92f, .12f, .92f },
+            (Color) { 116, 78, 50, 255 });
+        box(m, (Vector3) { 0, .05f, -.405f }, (Vector3) { .18f, .45f, .025f }, yellow);
+        Matrix rotation = MatrixRotateXYZ(c->rotation);
+        for (size_t i = start; i < m->mesh.triangle_count * 3; ++i)
+            m->vertices[i] = Vector3Add(c->position, Vector3Transform(m->vertices[i], rotation));
+        if (c->state == BOAT_CARGO_SECURED) {
+            for (int side = -1; side <= 1; side += 2)
+                boat_model_beam(m, boat_pose_attachment(b, (Vector3) { side * 1.2f, .78f, .65f }),
+                    Vector3Add(c->position, (Vector3) { 0, .43f, 0 }), .04f, ink);
+        }
     }
     BoatCargoMoorStatus berth = boat_cargo_moor_status(s, v->boat);
     for (unsigned i = 0; i < s->crane_count; ++i) {

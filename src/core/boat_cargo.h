@@ -61,7 +61,7 @@ typedef struct {
     // commits once at each receiver (RECEIVERS has a bit per site), so a load set down at the
     // wrong one can still reach the right one.
     bool delivered;
-    unsigned char receivers;
+    uint16_t receivers;
     BoatCargoSupport support; // Last stable support: a pad, or the lashed deck.
     unsigned load; // S1d: which load this is, from 1; a supply starts the next.
     bool wet; // Resting in water since its last support; a LOST event marks the first touch.
@@ -93,8 +93,17 @@ typedef struct {
 } BoatCargoEvent;
 #define BOAT_CARGO_EVENTS 8 // One tick and one action add at most two; drain every tick.
 
+// CL1b: lightweight hand-off parcel (one active parcel at a time; no multi-body solver).
+typedef struct {
+    bool carried;
+    unsigned origin; // Site index where the parcel was picked up.
+    unsigned load; // Monotonic count of parcels taken aboard in this session.
+} BoatCargoParcel;
+
 typedef struct {
     BoatCargo cargo;
+    bool has_crate; // False when the package has only non-crane quay sites.
+    BoatCargoParcel parcel;
     BoatCargoCrane cranes[BOAT_SCENE_WORK_SITES];
     unsigned crane_count;
     unsigned active; // The berth moored at, or being moored at; its crane holds the hook.
@@ -110,7 +119,7 @@ typedef struct {
 typedef struct {
     unsigned load, source;
     bool delivered;
-    unsigned char receivers;
+    uint16_t receivers;
     BoatCargoSupport support; // Where it rests on resume: PAD or a lashed DECK only.
 } BoatCargoLoadSnapshot;
 typedef struct {
@@ -219,6 +228,10 @@ bool boat_cargo_supply_ready(const BoatCargoSandbox *sandbox);
 // SITE's pad, which becomes its source. Refused, changing nothing, unless the load is ready and
 // SITE is a visible service platform. Queues no event: the job asked for it.
 bool boat_cargo_supply(BoatCargoSandbox *sandbox, unsigned site);
+// CL1b: lightweight parcel hand-off while moored at built SITE. GIVE places a parcel aboard
+// (refused if already carrying a parcel or secured crate); CLEAR hands it off at SITE.
+bool boat_cargo_parcel_give(BoatCargoSandbox *sandbox, unsigned site);
+bool boat_cargo_parcel_clear(BoatCargoSandbox *sandbox, unsigned site);
 // Explicit generous attachment; release keeps the instantaneous load velocity.
 bool boat_cargo_hook_toggle(BoatCargoSandbox *sandbox);
 bool boat_cargo_lash_toggle(BoatCargoSandbox *sandbox, const Boat *boat);

@@ -526,7 +526,7 @@ bool boat_scene_validate(const BoatSceneDefinition *scene, BoatSceneDiagnostic *
     if (!validate_services(scene, diagnostic))
         return false;
     if (scene->work_count > BOAT_SCENE_WORK_SITES)
-        return fail(diagnostic, "scene.work.sites", "exceeds the 4-site capacity");
+        return fail(diagnostic, "scene.work.sites", "exceeds the 12-site capacity");
     if (scene->work_present && !scene->work_count)
         return fail(diagnostic, "scene.work.sites", "must list at least one site");
     if (!scene->work_present && scene->work_count)
@@ -575,11 +575,12 @@ bool boat_scene_validate(const BoatSceneDefinition *scene, BoatSceneDiagnostic *
     }
     bool source = false;
     for (unsigned i = 0; i < scene->work_count; ++i)
-        source
-            |= scene->work[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM && !scene->work[i].hidden;
+        source |= (scene->work[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM
+                      || scene->work[i].preset == BOAT_SCENE_WORK_QUAY)
+            && !scene->work[i].hidden;
     if (scene->work_count && !source)
-        return fail(
-            diagnostic, "scene.work.sites", "needs a visible service_platform site to start from");
+        return fail(diagnostic, "scene.work.sites",
+            "needs a visible service_platform or quay site to start from");
     return true;
 }
 
@@ -1031,7 +1032,7 @@ const BoatSceneModule *boat_scene_find_module(const BoatSceneDefinition *scene, 
     return NULL;
 }
 
-static const char *const work_presets[] = { "service_platform", "receiving_platform" };
+static const char *const work_presets[] = { "service_platform", "receiving_platform", "quay" };
 
 const char *boat_scene_work_preset_name(BoatSceneWorkPreset preset)
 {
@@ -1141,17 +1142,21 @@ BoatModelSpec boat_scene_work_boat_spec(const BoatSceneWorkBoat *boat)
     return spec;
 }
 
+static const char *const cargo_presets[] = { "crate", "parcel" };
+
 const char *boat_scene_cargo_preset_name(BoatSceneCargoPreset preset)
 {
-    return preset == BOAT_SCENE_CARGO_CRATE ? "crate" : "unknown";
+    return (unsigned)preset < BOAT_SCENE_CARGO_PRESETS ? cargo_presets[preset] : "unknown";
 }
 
 bool boat_scene_cargo_preset_from_name(const char *name, BoatSceneCargoPreset *preset)
 {
-    if (strcmp(name, "crate"))
-        return false;
-    *preset = BOAT_SCENE_CARGO_CRATE;
-    return true;
+    for (unsigned i = 0; i < BOAT_SCENE_CARGO_PRESETS; ++i)
+        if (!strcmp(name, cargo_presets[i])) {
+            *preset = (BoatSceneCargoPreset)i;
+            return true;
+        }
+    return false;
 }
 
 static const char *const notice_keys[BOAT_SCENE_NOTICES]

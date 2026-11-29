@@ -819,6 +819,49 @@ static void check_playable_hulls(BoatWorld *world)
     CHECK(s.cargo.deck_contact && s.cargo.state == BOAT_CARGO_LOOSE
         && s.cargo.position.y >= skiff_top + BOAT_CARGO_HALF - .05f
         && !boat_cargo_lash_toggle(&s, &boat));
+
+    // CL1b: non-crane quay sites and lightweight parcel hand-off.
+    BoatSceneWorkSite quays[2] = {
+        { .id = "home_quay",
+            .preset = BOAT_SCENE_WORK_QUAY,
+            .cargo = BOAT_SCENE_CARGO_PARCEL,
+            .x = 10,
+            .z = 245,
+            .heading = 0 },
+        { .id = "east_quay",
+            .preset = BOAT_SCENE_WORK_QUAY,
+            .cargo = BOAT_SCENE_CARGO_PARCEL,
+            .x = -20,
+            .z = 190,
+            .heading = 0 },
+    };
+    BoatCargoSandbox q;
+    CHECK(boat_cargo_reset_sites_boat(&q, &skiff, quays, 2));
+    CHECK(!q.has_crate && q.active == 0 && q.moored && !q.parcel.carried);
+    CHECK(!boat_cargo_hook_toggle(&q) && !boat_cargo_recover(&q) && !boat_cargo_supply_ready(&q));
+    CHECK(!boat_cargo_parcel_clear(&q, 0));
+    CHECK(!boat_cargo_parcel_give(&q, 1)); // Not moored at site 1.
+    CHECK(boat_cargo_parcel_give(&q, 0) && q.parcel.carried && q.parcel.load == 1);
+    CHECK(!boat_cargo_parcel_give(&q, 0)); // Already carrying one parcel.
+    Boat before = { .velocity = { 0, -4 } }, after = { .velocity = { 0, -5 } };
+    boat_cargo_load_effect(&q, &before, &after);
+    CHECK(after.velocity.y > -5 && after.velocity.y < -4 && after.pitch_velocity < 0);
+    q.moored = false;
+    CHECK(!boat_cargo_parcel_clear(&q, 0)); // Must be moored to hand off.
+    q.moored = true;
+    CHECK(boat_cargo_parcel_clear(&q, 0) && !q.parcel.carried);
+    // Mixed quay + service_platform starts at the first visible quay while keeping crate physics.
+    BoatSceneWorkSite mixed[2] = {
+        quays[0],
+        { .id = "crane",
+            .preset = BOAT_SCENE_WORK_SERVICE_PLATFORM,
+            .cargo = BOAT_SCENE_CARGO_CRATE,
+            .x = -105,
+            .z = 0,
+            .heading = 0 },
+    };
+    CHECK(boat_cargo_reset_sites_boat(&q, &skiff, mixed, 2));
+    CHECK(q.has_crate && q.active == 0 && q.source == 1);
 }
 
 int main(int argc, char **argv)

@@ -24,7 +24,7 @@
 #define BOAT_SCENE_GANGWAY_MAX_LENGTH 20.0f
 #define BOAT_SCENE_VESSELS 4
 #define BOAT_SCENE_SERVICES 8
-#define BOAT_SCENE_WORK_SITES 4
+#define BOAT_SCENE_WORK_SITES 12
 #define BOAT_SCENE_WORK_BOATS 8
 #define BOAT_SCENE_NOTICE_TEXT 64 // One notice template, including the terminator.
 
@@ -111,9 +111,14 @@ typedef struct {
 typedef enum {
     BOAT_SCENE_WORK_SERVICE_PLATFORM,
     BOAT_SCENE_WORK_RECEIVING_PLATFORM,
+    BOAT_SCENE_WORK_QUAY,
     BOAT_SCENE_WORK_PRESETS
 } BoatSceneWorkPreset;
-typedef enum { BOAT_SCENE_CARGO_CRATE, BOAT_SCENE_CARGO_PRESETS } BoatSceneCargoPreset;
+typedef enum {
+    BOAT_SCENE_CARGO_CRATE,
+    BOAT_SCENE_CARGO_PARCEL,
+    BOAT_SCENE_CARGO_PRESETS
+} BoatSceneCargoPreset;
 // The hull and deck a work site's assisted berth belongs to (legacy single-preset fallback).
 typedef enum { BOAT_SCENE_WORKBOAT_FLAT_DECK, BOAT_SCENE_WORKBOATS } BoatSceneWorkboat;
 // CL1a: visual mesh family for a plugin-declared workboat in scene.work.boats[].
