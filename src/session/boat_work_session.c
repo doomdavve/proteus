@@ -240,8 +240,8 @@ void boat_work_session_reset_world(BoatWorkSession *e)
     e->world.scene = scene;
     e->world.water.upstream = e->resources->definition->upstream;
     e->world.water.player_wake_enabled = true;
-    boat_cargo_reset_sites_with(
-        &e->sandbox, e->world.scene ? e->world.scene->work_boat : 0, e->sites, e->site_count);
+    BoatCargoWorkboat wb = boat_cargo_scene_start_boat(e->world.scene);
+    boat_cargo_reset_sites_boat(&e->sandbox, &wb, e->sites, e->site_count);
     e->boat = (Boat) { .position = boat_cargo_berth(boat_work_active(e)),
         .heading = boat_work_active(e)->heading };
     e->target = boat_work_next_site(e, e->sandbox.active);
@@ -263,7 +263,8 @@ void boat_work_session_reset(BoatWorkSession *e)
 void boat_work_session_restart(BoatWorkSession *e)
 {
     const Boat boat = e->boat;
-    bool under_way = !e->sandbox.moored && !e->sandbox.mooring && boat.motion_state != BOAT_CAPSIZED;
+    bool under_way
+        = !e->sandbox.moored && !e->sandbox.mooring && boat.motion_state != BOAT_CAPSIZED;
     boat_work_session_reset(e);
     if (under_way) {
         e->boat = boat;
@@ -351,8 +352,8 @@ bool boat_work_session_resume(BoatWorkSession *e, const BoatSandboxSave *save)
             return false;
     BoatCargoSandbox sandbox;
     Boat boat;
-    if (!boat_cargo_restore(&sandbox, e->revision->free.scene.work_boat, e->sites, e->site_count,
-            &save->cargo, &boat))
+    BoatCargoWorkboat wb = boat_cargo_scene_start_boat(&e->revision->free.scene);
+    if (!boat_cargo_restore_boat(&sandbox, &wb, e->sites, e->site_count, &save->cargo, &boat))
         return false;
     boat_work_session_reset_world(e);
     e->sandbox = sandbox;
@@ -408,7 +409,7 @@ void boat_work_session_tick(
     }
     Boat before = e->boat;
     bool assisting = s->mooring;
-    BoatHandling handling = { .thrust = s->boat->thrust, .hull = &s->boat->hull };
+    BoatHandling handling = boat_cargo_handling(&s->boat);
     boat_step_handling(&e->boat, &e->world, boat_tick_seconds(++e->tick),
         s->moored || s->mooring ? (BoatInput) { 0 } : input, &handling);
     if (assisting) {

@@ -191,22 +191,47 @@ size_t boat_cargo_view_scene(const BoatCargoView *v, BoatModel *m)
     Boat local_boat = *v->boat;
     local_boat.position = Vector2Subtract(local_boat.position, boat_cargo_berth(&s->cranes[0]));
     const Boat *b = &local_boat;
-    boat_box(m, b, (Vector3) { 0, .18f, 0 }, (Vector3) { 2.6f, .85f, 4.6f }, teal);
-    boat_box(m, b, (Vector3) { 0, .69f, 0 }, (Vector3) { 2.6f, .12f, 3.8f },
-        (Color) { 176, 151, 106, 255 });
-    boat_box(m, b, (Vector3) { 0, 1.05f, -1.95f }, (Vector3) { 1.1f, .8f, .45f }, ink);
-    boat_box(m, b, (Vector3) { 0, .45f, 2.4f }, (Vector3) { .5f, .7f, .5f }, ink);
-    for (int side = -1; side <= 1; side += 2) {
-        boat_box(m, b, (Vector3) { side * 1.32f, .35f, -.9f }, (Vector3) { .14f, .45f, .6f }, ink);
-        boat_box(m, b, (Vector3) { side * 1.32f, .35f, 1.1f }, (Vector3) { .14f, .45f, .6f }, ink);
-        boat_box(m, b, boat_cargo_deck_aim_point(side < 0 ? 2 : 3), (Vector3) { .85f, .025f, .85f },
-            (Color) { 220, 207, 144, 255 });
-    }
-    if (s->moored) {
-        boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, -1 }),
-            boat_pose_attachment(b, (Vector3) { -1.25f, .8f, -1 }), .04f, yellow);
-        boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, 1.5f }),
-            boat_pose_attachment(b, (Vector3) { -1.25f, .8f, 1.5f }), .04f, yellow);
+    if (s->boat.model == BOAT_SCENE_WORK_MODEL_FLAT_DECK) {
+        boat_box(m, b, (Vector3) { 0, .18f, 0 }, (Vector3) { 2.6f, .85f, 4.6f }, teal);
+        boat_box(m, b, (Vector3) { 0, .69f, 0 }, (Vector3) { 2.6f, .12f, 3.8f },
+            (Color) { 176, 151, 106, 255 });
+        boat_box(m, b, (Vector3) { 0, 1.05f, -1.95f }, (Vector3) { 1.1f, .8f, .45f }, ink);
+        boat_box(m, b, (Vector3) { 0, .45f, 2.4f }, (Vector3) { .5f, .7f, .5f }, ink);
+        for (int side = -1; side <= 1; side += 2) {
+            boat_box(
+                m, b, (Vector3) { side * 1.32f, .35f, -.9f }, (Vector3) { .14f, .45f, .6f }, ink);
+            boat_box(
+                m, b, (Vector3) { side * 1.32f, .35f, 1.1f }, (Vector3) { .14f, .45f, .6f }, ink);
+            if (s->boat.has_deck)
+                boat_box(m, b, boat_cargo_deck_aim_point(side < 0 ? 2 : 3),
+                    (Vector3) { .85f, .025f, .85f }, (Color) { 220, 207, 144, 255 });
+        }
+        if (s->moored) {
+            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, -1 }),
+                boat_pose_attachment(b, (Vector3) { -1.25f, .8f, -1 }), .04f, yellow);
+            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, 1.5f }),
+                boat_pose_attachment(b, (Vector3) { -1.25f, .8f, 1.5f }), .04f, yellow);
+        }
+    } else {
+        BoatModel hull_mesh;
+        if (boat_model_generate(&hull_mesh, s->boat.visual)) {
+            for (size_t i = 0; i < hull_mesh.mesh.triangle_count; ++i) {
+                Triangle3D t = hull_mesh.mesh.triangles[i];
+                boat_model_triangle(m, boat_pose_attachment(b, hull_mesh.vertices[t.vertices[0]]),
+                    boat_pose_attachment(b, hull_mesh.vertices[t.vertices[1]]),
+                    boat_pose_attachment(b, hull_mesh.vertices[t.vertices[2]]), t.color);
+            }
+        }
+        if (s->moored) {
+            float line_x = -s->boat.hull.half_beam;
+            float line_y = s->boat.visual.freeboard > 0 ? s->boat.visual.freeboard : .65f;
+            float fore_z = fminf(1.0f, s->boat.hull.bow * .6f);
+            float aft_z = fminf(1.5f, s->boat.hull.stern * .65f);
+            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, -1 }),
+                boat_pose_attachment(b, (Vector3) { line_x, line_y, -fore_z }), .04f, yellow);
+            boat_model_beam(m, site_vertex(v, active_crane(v), (Vector3) { -3.4f, 1, 1.5f }),
+                boat_pose_attachment(b, (Vector3) { line_x, line_y, aft_z }), .04f, yellow);
+        }
     }
     size_t receivers = m->mesh.triangle_count;
     size_t start = receivers * 3;
@@ -231,13 +256,17 @@ size_t boat_cargo_view_scene(const BoatCargoView *v, BoatModel *m)
             ? green
             : (Color) { 178, 220, 220, 255 };
         // The outline marks the actual final hull pose; the bow arrow faces the site heading.
-        berth_line(v, crane, m, -1.45f, -2.45f, 1.45f, -2.45f, berth_color);
-        berth_line(v, crane, m, -1.45f, 2.45f, 1.45f, 2.45f, berth_color);
-        berth_line(v, crane, m, -1.45f, -2.45f, -1.45f, 2.45f, berth_color);
-        berth_line(v, crane, m, 1.45f, -2.45f, 1.45f, 2.45f, berth_color);
-        berth_line(v, crane, m, 0, -3.2f, -.5f, -2.6f, berth_color);
-        berth_line(v, crane, m, 0, -3.2f, .5f, -2.6f, berth_color);
-        berth_line(v, crane, m, 0, -3.2f, 0, -2.2f, berth_color);
+        bool flat = s->boat.model == BOAT_SCENE_WORK_MODEL_FLAT_DECK;
+        float bx = flat ? 1.45f : s->boat.hull.half_beam + .15f;
+        float bfront = flat ? -2.45f : -(s->boat.hull.bow + .15f);
+        float bback = flat ? 2.45f : s->boat.hull.stern + .15f;
+        berth_line(v, crane, m, -bx, bfront, bx, bfront, berth_color);
+        berth_line(v, crane, m, -bx, bback, bx, bback, berth_color);
+        berth_line(v, crane, m, -bx, bfront, -bx, bback, berth_color);
+        berth_line(v, crane, m, bx, bfront, bx, bback, berth_color);
+        berth_line(v, crane, m, 0, bfront - .75f, -.5f, bfront - .15f, berth_color);
+        berth_line(v, crane, m, 0, bfront - .75f, .5f, bfront - .15f, berth_color);
+        berth_line(v, crane, m, 0, bfront - .75f, 0, bfront + .25f, berth_color);
         // Turning references and a berth approach, away from the work surface.
         size_t first = m->mesh.triangle_count * 3;
         for (int side = -1; side <= 1; side += 2) {

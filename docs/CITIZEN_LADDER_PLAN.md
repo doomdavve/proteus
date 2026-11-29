@@ -1,11 +1,12 @@
 # Citizen ladder: becoming part of the harbour
 
-Status, 2026-11-29: **CL0 complete (refined and specified); CL1a next; no pull request is
-authorized.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is one menu entry
-with one delivery job, automatic save/resume and a day/night clock, and no money, fuel, boat choice
-or progression. This plan makes the working harbour the active sandbox track and default new-player
-path, giving it a capability-first ladder: start on the lowest rung with a small outboard skiff and
-free local errands, then earn capability and freedom (more places, heavier work, faster hulls).
+Status, 2026-11-29: **CL0 and CL1a complete locally (`feat/citizen-ladder`); CL1b next; no pull
+request is authorized.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is one
+menu entry with one delivery job, automatic save/resume and a day/night clock, and no money, fuel,
+boat choice or progression. This plan makes the working harbour the active sandbox track and
+default new-player path, giving it a capability-first ladder: start on the lowest rung with a small
+outboard skiff and free local errands, then earn capability and freedom (more places, heavier work,
+faster hulls).
 Decided 2026-11-21: [boat switching](#boat-switching-decided-2026-11-21) is at a quay, and
 [the first-purchase model](#the-first-purchase-decided-2026-11-21) is standing, then a free first
 boat. Decided 2026-11-29: playable hulls and plugin-declared handling move immediately after CL0
@@ -13,7 +14,7 @@ boat. Decided 2026-11-29: playable hulls and plugin-declared handling move immed
 not required yet (experimental saves break cleanly on format bump).
 Done when: a new player lands in the harbour on R0, completes free errands, earns the first boat
 offer and switches at a quay into R1, all surviving save/resume, with the user's acceptance.
-Next task: CL1a (playable hulls and plugin-declared boat catalogue).
+Next task: CL1b (non-crane `"quay"` preset, raised site cap, parcel hand-off and sheltered Eriksberg quays).
 This plan owns the player-facing ladder; the sandbox plan keeps cargo physics, S2 Creative,
 S3 economy detail and S4 fuel. It supersedes the sandbox plan's S3 wording where they differ
 (see [Relation to S0-S7](#relation-to-s0-s7)).
@@ -267,8 +268,8 @@ acceptance.
 | Step | Result | Needs | Status |
 | --- | --- | --- | --- |
 | CL0 | Specify the plugin surface per step, hull-handling-as-data boundary, R0 skiff, sheltered reach, quay/parcel hand-off, focused quay menu and save split | User decisions (2026-11-21, 2026-11-29) | Done (2026-11-29) |
-| CL1a | Playable hulls and plugin-declared boat catalogue: extended `BoatHandling` (buoyancy support span, inertia, drag, displacement/planing, wake scale, precision-speed hook), `scene.work.boats[]` with staging range checks, and recipe-based workboat rendering (`skiff` with outboard + existing `flat_deck`) | CL0 | Next |
-| CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Pending |
+| CL1a | Playable hulls and plugin-declared boat catalogue: extended `BoatHandling` (buoyancy support span, inertia, drag, displacement/planing, wake scale, precision-speed hook), `scene.work.boats[]` with staging range checks, and recipe-based workboat rendering (`skiff` with outboard + existing `flat_deck`) | CL0 | Done (2026-11-29, local) |
+| CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Next |
 | CL1c | Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Pending |
 | CL2 | Focused quay menu (`E QUAY` while moored) driven by plugin commands/events; 3–5 varied R0/R1 errands in `outer-work`, per-place standing counter and chaining; free, no money | CL1c | Pending |
 | CL3 | Save format v3 (clean break from S1 saves): active/owned boats, parcel state and Lua progression checkpoint saved atomically with autosave milestones | CL2 | Pending |
@@ -312,3 +313,42 @@ multiplayer sandbox (S7) is out of scope.
   and keep free ride one click away.
 - **Quay menu scope creep**: keep the quay menu to a single clean list of options supplied by Lua
   so it stays fast to build and readable at 320×200 / 480×300.
+
+## Verification
+
+### CL1a result (2026-11-29)
+
+Implemented on `feat/citizen-ladder` (local worktree):
+
+- Extended `BoatHandling` (`src/core/boat.[ch]`) with optional hull-dynamics overrides
+  (`support_fore/across`, `pitch/roll_inertia`, `engine_arm`, `drag_linear/quadratic`,
+  `displacement` / `planing_enter/exit`, `lateral_grip`, `max_engine_angle`, `wake_scale`, and the
+  reserved S4 `precision_speed` / `precision_active` cap). Zero/false defaults keep existing
+  `speedboat`, `explorer`, `cabin` and `grodan` physics bit-for-bit (`BOAT_PHYSICS_REVISION` stays
+  9).
+- Added pointer-free `BoatSceneWorkBoat` and `scene.work.boats[]` (1–8 entries) with staging range
+  validation (`src/core/boat_scene_definition.[ch]`), Lua decoding (`src/plugins/boat_plugin_lua.c`),
+  staging wire serialization (`src/plugins/boat_plugin_wire.c`) and by-value resolved
+  `BoatCargoWorkboat` (`src/core/boat_cargo.[ch]`, `src/session/boat_work_session.c`).
+- Updated `src/render/boat_cargo_view.c` to render non-`flat_deck` models (such as `skiff` with
+  outboard) via `boat_model_generate` with hull-derived mooring lines and berth outlines, while
+  preserving `flat_deck` rendering and skipping crate deck aim pads/contact on parcel-only boats.
+- Updated [PLUGIN_API](PLUGIN_API.md#work-sites-s1a) and
+  [PLUGIN_PLAN](PLUGIN_PLAN.md#working-harbour-contract-proposed-2026-11-07).
+
+Automated verification, 2026-11-29, Apple Silicon/macOS, Debug (`PROTEUS_GPU_TESTS=OFF`):
+
+- Warning-free Debug build and `clang-format` clean across all modified C/H files.
+- Full CTest preset passed all **619 of 619** enabled tests (603 non-socket tests in the standard
+  run plus all 16 local-socket ENet/process tests on `--rerun-failed`), including new unit coverage
+  in `validate_boat_cargo` (bit-for-bit speedboat preservation, displacement skiff top speed and
+  non-planing, `precision_speed` cap, parcel-only deck rejection) and `validate_boat_plugin`
+  (`scene.work.boats[]` decode, wire round-trip, cosmetic digest separation and 11 staging range
+  rejections).
+- Deterministic display-free CPU capture (`wake_velocity --no-audio --renderer cpu --plugin ...`)
+  of a plugin-declared R0 `skiff` with 1 outboard moored at Eriksberg was rendered and visually
+  inspected.
+
+Not verified / limits: no human driving feel check of the R0 skiff yet, no GPU CTest matrix, no
+windowed GPU motion check, and no Windows/Linux/browser runs. Next: CL1b (non-crane quays,
+parcel hand-off and sheltered Eriksberg reach).

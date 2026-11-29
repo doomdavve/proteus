@@ -25,6 +25,7 @@
 #define BOAT_SCENE_VESSELS 4
 #define BOAT_SCENE_SERVICES 8
 #define BOAT_SCENE_WORK_SITES 4
+#define BOAT_SCENE_WORK_BOATS 8
 #define BOAT_SCENE_NOTICE_TEXT 64 // One notice template, including the terminator.
 
 typedef enum {
@@ -113,8 +114,48 @@ typedef enum {
     BOAT_SCENE_WORK_PRESETS
 } BoatSceneWorkPreset;
 typedef enum { BOAT_SCENE_CARGO_CRATE, BOAT_SCENE_CARGO_PRESETS } BoatSceneCargoPreset;
-// The hull and deck a work site's assisted berth belongs to.
+// The hull and deck a work site's assisted berth belongs to (legacy single-preset fallback).
 typedef enum { BOAT_SCENE_WORKBOAT_FLAT_DECK, BOAT_SCENE_WORKBOATS } BoatSceneWorkboat;
+// CL1a: visual mesh family for a plugin-declared workboat in scene.work.boats[].
+typedef enum {
+    BOAT_SCENE_WORK_MODEL_FLAT_DECK,
+    BOAT_SCENE_WORK_MODEL_SKIFF,
+    BOAT_SCENE_WORK_MODEL_RUNABOUT,
+    BOAT_SCENE_WORK_MODEL_CRUISER,
+    BOAT_SCENE_WORK_MODEL_SAILBOAT,
+    BOAT_SCENE_WORK_MODEL_WORKBOAT,
+    BOAT_SCENE_WORK_MODEL_SPEEDBOAT,
+    BOAT_SCENE_WORK_MODELS
+} BoatSceneWorkModel;
+typedef enum {
+    BOAT_SCENE_PLANING_DEFAULT,
+    BOAT_SCENE_PLANING_DISPLACEMENT,
+    BOAT_SCENE_PLANING_ENABLED
+} BoatScenePlaningMode;
+// CL1a: one plugin-declared playable boat in scene.work.boats[]. Zero optional fields inherit
+// safe model defaults; staging checks every non-zero field against native solver bounds.
+typedef struct {
+    char id[BOAT_SCENE_TEXT];
+    unsigned char model; // BoatSceneWorkModel
+    float length, beam; // Optional overrides (m); zero inherits model preset.
+    signed char engines; // -1 inherits model preset; 0..2 overrides outboard count.
+    Color hull_color, deck_color, trim_color; // All-zero alpha inherits model preset.
+    char name[BOAT_MODEL_NAME_BYTES]; // Empty omits painted hull name.
+    bool has_deck; // True enables crane-loadable deck and lashing.
+    float deck_x, deck_y, deck_z;
+    bool has_berth; // True overrides the derived assisted-berth capture box.
+    float berth_left, berth_right, berth_front, berth_back;
+    // Bounded handling parameters (zero inherits safe model defaults).
+    float thrust, yaw_inertia;
+    float support_fore, support_across;
+    float pitch_inertia, roll_inertia;
+    float engine_arm;
+    float drag_linear, drag_quadratic;
+    float planing_enter, planing_exit;
+    float lateral_grip, max_engine_angle;
+    float wake_scale, precision_speed;
+    unsigned char planing_mode; // BoatScenePlaningMode
+} BoatSceneWorkBoat;
 // F3: the job's feedback lines. Each key is an optional template; absent keeps the native text.
 typedef enum {
     BOAT_SCENE_NOTICE_DELIVERED,
@@ -155,10 +196,13 @@ typedef struct BoatSceneDefinition {
     unsigned vessel_count, service_count;
     BoatSceneVessel vessels[BOAT_SCENE_VESSELS];
     BoatSceneService services[BOAT_SCENE_SERVICES];
-    // S1a: cargo work sites. Only free packages may author them; nothing is compiled by default.
+    // S1a / CL1a: cargo work sites and optional plugin-declared boat catalogue.
     bool work_present;
     unsigned work_count;
-    unsigned char work_boat; // BoatSceneWorkboat; zero is flat_deck
+    unsigned char work_boat; // BoatSceneWorkboat; legacy fallback when work_boat_count == 0
+    unsigned work_boat_count; // 0: legacy single built-in workboat preset
+    unsigned work_boat_start; // Starting boat index into work_boats[] when work_boat_count > 0
+    BoatSceneWorkBoat work_boats[BOAT_SCENE_WORK_BOATS];
     BoatSceneWorkSite work[BOAT_SCENE_WORK_SITES];
     char work_notice[BOAT_SCENE_NOTICES][BOAT_SCENE_NOTICE_TEXT]; // empty: native default
 } BoatSceneDefinition;
@@ -212,6 +256,11 @@ const char *boat_scene_work_preset_name(BoatSceneWorkPreset preset);
 bool boat_scene_work_preset_from_name(const char *name, BoatSceneWorkPreset *preset);
 const char *boat_scene_workboat_name(BoatSceneWorkboat b);
 bool boat_scene_workboat_from_name(const char *name, BoatSceneWorkboat *b);
+const char *boat_scene_work_model_name(BoatSceneWorkModel model);
+bool boat_scene_work_model_from_name(const char *name, BoatSceneWorkModel *model);
+int boat_scene_find_work_boat(const BoatSceneDefinition *scene, const char *id);
+// Resolved visual spec for a plugin-declared work boat (non-flat_deck models use boat_model).
+BoatModelSpec boat_scene_work_boat_spec(const BoatSceneWorkBoat *boat);
 const char *boat_scene_cargo_preset_name(BoatSceneCargoPreset preset);
 bool boat_scene_cargo_preset_from_name(const char *name, BoatSceneCargoPreset *preset);
 // F3: the Lua key for a notice, and the template rule (non-empty is required; empty entries are
