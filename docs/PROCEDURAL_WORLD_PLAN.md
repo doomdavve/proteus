@@ -9,7 +9,7 @@
 **G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
 **G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); the user drove it on GPU 2026-11-28 (feedback below), G1b acceptance still owed.
 **G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; the user drove it on GPU 2026-11-29 and followed boats ("Looks great! I followed some boats around and it looked good.").
-**G1b-4** — GPU frame time measured on seed 5 at the spawn village, SALTVIK and GASTHAMN: gpu p99 at most 3.4 ms, no frame over 16.7 ms ([results](#g1b-4-pilot-frame-timing--2026-11-29)); the target is met on this machine.
+**G1b-4** — GPU frame time measured on seed 5 at the spawn village, SALTVIK and GASTHAMN: gpu p99 at most 3.4 ms, no GPU frame over 16.7 ms (paced frame intervals jitter around 16.7 ms) ([results](#g1b-4-pilot-frame-timing--2026-11-29)); the target is met on this machine.
 **Next** — G1b acceptance by the user, then G2; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ## Invented coastlines — plan requested 2026-11-28
