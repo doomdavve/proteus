@@ -842,8 +842,8 @@ is now dropped with the other slivers.
 
 **2. The white rectangle (seed 22 fishing pier).** Cause: `World.dock` winds the four deck skirts inward,
 so every skirt is back-face culled and the pale render-only sea under the decks (`pier_water`) shows
-through the side and end of every pier, wharf and finger; the pier end is simply where a skirt face is
-longest. Atlas bakes now wind the skirts outward (`AtlasWorld.dock`); the shipped bake keeps the old
+through the sides and ends of every pier, wharf and finger (a white rectangle wherever the view looks
+under a deck end, as at this finger). Atlas bakes now wind the skirts outward (`AtlasWorld.dock`); the shipped bake keeps the old
 geometry (`test_default_bake_untouched`) and carries the same defect, to be fixed when that bake is next
 regenerated. GPU screenshot of the same spot: [fishing pier](procedural/g3b/s22-fishing-finger.png)
 (solid brown skirts, no rectangle) and [FISKELAGE](procedural/g3b/s22-fishing-fiskelage.png).
@@ -859,15 +859,16 @@ the turned dock.
 
 **4. G2 backlog.** Dressed seeds now carry the planner's `failing_sites`: atlas sites whose own coarse leg
 failed are tried last. On the ten seeds the exact legs to *dressed* sites that fail are: seed 5 four
-(sharp bends at three fishing fronts and the village, not the (-320,1542) gap; unchanged, pilot), seed 23
+(the ferry to SALTVIK and three fishing legs, coarse/exact disagreements or `sharp_bend`, not the
+(-320,1542) gap; unchanged, pilot), seed 23
 two (`pinch`), seed 113 three (`pinch`); seeds 22, 6, 9, 12, 24, 103 and 107 none (seed 103 had three before
 the reorder). The other failing legs (seed 6's 13 `boundary_shortcut`, seed 12's 8, 103's 6 and the rest) go
 to atlas sites that are not dressed, so no dressed place depends on them. Accepted geography, with
-reasons: seed 23 and 113 pinch legs are 3-12 m short of the hull need in channels that are real geography
-and cannot be moved by site choice (every other village/boathouse site would take the same detour); the
+reasons: the seed 23 and 113 `pinch` legs cross narrow channels that are real geography; their
+destinations were the best remaining sites of their roles, so site choice did not avoid them; the
 34 m gap at (-320, 1542) lies on no pilot voyage: the ferry runs SALTVIK-GASTHAMN (0,0)-(2032,928) and the
 fishing and leisure craft run from FISKELAGE (-512,-480) and GASTHAMN, all checked by the exact router in
-G1b-3, so the 10 m ferry never meets it. A hull of 10 m cannot pass the gap, 6 m craft can.
+G1b-3, so the 10 m ferry never meets it.
 
 | Seed | exact legs agree pass / fail / repaired | to dressed sites failing (G3a) | (G3b) |
 | --- | --- | --- | --- |
@@ -907,7 +908,7 @@ is pacing jitter, as there):
 | seed 103 spawn (56 houses) | 16.62 / 20.00 | 5.21 / 7.98 | 4.39 / 5.65 / 6.41 / 6.90 | 1.29M |
 
 No frame's GPU time reached 16.7 ms: the 60 fps target holds with all three villages, 621k triangles (seed 5,
-about 1 ms more than G1b-4's 3.2 ms at 495k) and the 56-house spawn villages. Seeds 22 and 103 have the
+about 0.5-0.7 ms more than G1b-4's 3.2 ms at 495k) and the 56-house spawn villages. Seeds 22 and 103 have the
 longer tails (p99 6.4-7.4 ms, one 10.5 ms frame). Limits as in G1b-4: one machine, one run per view, an idle boat, no
 motion, wakes, night or CPU renderer.
 
