@@ -1,7 +1,7 @@
 # Skerry Reach procedural archipelago
 
 **State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
-**Open** — G0–G7 (G3 continues after the G3a review); remaining L2/L3–L6 work stays with the owners below.
+**Open** — G0–G7 (G3 closes after the G3b drive); remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
@@ -9,7 +9,8 @@
 **G1b** — Accepted by the user 2026-11-29 after GPU drives of seed 5: realistic islands, a 48-house village, marina, fishing harbour, boathouse groups and three timetabled docking craft; gpu p99 ≤ 3.4 ms ([bake](#g1b-1-pilot-bake--2026-11-28), [settlements](#g1b-2-pilot-settlements--2026-11-28), [voyages](#g1b-3-pilot-voyages--2026-11-28), [timing](#g1b-4-pilot-frame-timing--2026-11-29)).
 **G2** — Implemented 2026-11-29, user review owed: coarse navigation over 116 seeds ([G2a](#g2a-coarse-navigation--2026-11-29): 98/100 accepted, first-attempt yield 33%) and exact mesh/hull/turning checks plus GPU drives on seeds 5, 22, 6 and 23 ([G2b](#g2b-exact-navigation--2026-11-29)); the exact checks disagree with the coarse pass on 2-30 of 55 legs per seed (1-15 of them unrepaired).
 **G3a** — Implemented 2026-11-29; the user drove seeds 5/22/103 2026-11-29: "quite good", villages look similar across maps (variety later, not a blocker), more marinas and villages wanted in places ([results](#g3a-site-discovery--2026-11-29)): site discovery fits the G0 role mix to the coast of any G2a-accepted seed (ten seeds baked dressed, seed 5 keeps its pilot layout and voyages); the berth cap (32) and, on one seed, the triangle budget bind.
-**Next** — G3b (started 2026-11-29): curved-quay frames and stepped foundations beyond the pilot's recipes, the wharf cut that still drops sites (`water_not_manifold`), and the G2 backlog (`boundary_shortcut`, `pinch`, the seed-5 narrow gap). G4 owns multi-stop shared services, berths beyond 32 and FISKELAGE as a ferry call.
+**G3b** — Implemented 2026-11-29, user drive owed ([results](#g3b-shore-frames-and-repairs--2026-11-29)): the wharf cut keeps its sites (one `water_not_manifold` drop left of 14), the white pier rectangle was culled dock skirts (fixed), bent coasts get turned docks, the scene part budget is 3,072 and the spawn village 56 houses beyond seed 5; GPU p99 4.0 ms (seed 5) to 7.4 ms (seed 22).
+**Next** — The user drives the G3b bins (`build/g3-{5,22,103}-bin`), then G4: multi-stop shared services, berths beyond 32, FISKELAGE as a ferry call; village variety and more villages/marinas wait on the triangle budget (proposal in the G3b section).
 
 ### Staged implementation
 
@@ -819,6 +820,120 @@ measured. `water_not_manifold` drops and the berth shares are pragmatic, not tun
 review.
 
 User feedback 2026-11-29 after driving seeds 5, 22 and 103 on GPU: "Yes, the villages are quite similar in each map. I'm not sure it's a big problem. I guess we can add some entropy to them later? There could be more marinas in places, and more villages. But this is quite good too. It's far from a blocker." Open items from this: per-village variety (layout, palette, building mix, landmarks) is deferred to a later step and does not block G3; more marinas and villages per seed need the berth (32) and scene-part (1,536) caps raised, which G3b/G4 own. This is feedback, not G3 acceptance.
+
+### G3b shore frames and repairs — 2026-11-29
+
+Agent-implemented on `feat/living-archipelago` (macOS, Python 3.14, Apple M1 Max, Release GPU builds). Not
+user accepted; the screenshots were inspected by the agent only and nothing was judged in motion.
+
+**1. Wharf cut (`water_not_manifold`).** Cause: the docks of one wharf overlap by 0.6 m and differ by a
+fraction of a degree, so successive rectangle subtractions leave sub-decimetre slivers where nearly
+parallel sides cross, and the cut mesh has edges shared by three to seven triangles. Fix
+(`AtlasWorld.dock_cutters`): when a dressing fails the manifold check, it is cut again with each wharf's
+consecutive docks (start within 1.5 m of the last end, bend under 20 degrees) as a mitred ribbon whose
+neighbours share the joint edge exactly; layouts that mesh cleanly keep the rectangles, so seed 5 does not
+move (the manifest reports `site_discovery.wharf_cut`: seeds 22, 6, 23 and 107 needed the ribbon). Drops
+over the G3a set: G3a recorded 14 on seven seeds (22: 4, 23: 3, 12: 3, 9, 24, 103, 107: 1 each); the cut
+now leaves **1** (seed 23, marina rank 1, an edge shared by three triangles that the ribbon also fails).
+A re-run of the old rectangle cut on the current code still fails the first dressing of seeds 22 and 107;
+it did not reproduce all 14 (several arose in later re-dressings), so the 14 is the G3a record. A float32
+sliver that turns inside out far from the origin (seed 12, 0.4 mm2, only visible to `archipelago_exact`)
+is now dropped with the other slivers.
+
+**2. The white rectangle (seed 22 fishing pier).** Cause: `World.dock` winds the four deck skirts inward,
+so every skirt is back-face culled and the pale render-only sea under the decks (`pier_water`) shows
+through the side and end of every pier, wharf and finger; the pier end is simply where a skirt face is
+longest. Atlas bakes now wind the skirts outward (`AtlasWorld.dock`); the shipped bake keeps the old
+geometry (`test_default_bake_untouched`) and carries the same defect, to be fixed when that bake is next
+regenerated. GPU screenshot of the same spot: [fishing pier](procedural/g3b/s22-fishing-finger.png)
+(solid brown skirts, no rectangle) and [FISKELAGE](procedural/g3b/s22-fishing-fiskelage.png).
+
+**3. Curved quays and foundations.** On bent coasts (x of the waterline varying by 0.8 m or more over the
+wharf) beyond seed 5, the docks join at knots and turn with the coast instead of stepping 1-2 m
+between straight 12 m segments (`Wharf.knots`; each dock runs 0.5 m past a shared knot so the outer corner
+of the turn stays decked); fingers and berths read the interpolated waterline. Bends in the ten seeds are
+0.5-4.5 m over 52 m, so the visible gain is small: seed 12 LUGNVIK (4.5 m) is the clearest case and was not
+photographed. Not done: house foundations beyond the existing stone skirt that follows the ground (plinths
+stay at most 4 m, G3a), terraced parcels and curved paths. Berths still lie along the frame direction, not
+the turned dock.
+
+**4. G2 backlog.** Dressed seeds now carry the planner's `failing_sites`: atlas sites whose own coarse leg
+failed are tried last. On the ten seeds the exact legs to *dressed* sites that fail are: seed 5 four
+(sharp bends at three fishing fronts and the village, not the (-320,1542) gap; unchanged, pilot), seed 23
+two (`pinch`), seed 113 three (`pinch`); seeds 22, 6, 9, 12, 24, 103 and 107 none (seed 103 had three before
+the reorder). The other failing legs (seed 6's 13 `boundary_shortcut`, seed 12's 8, 103's 6 and the rest) go
+to atlas sites that are not dressed, so no dressed place depends on them. Accepted geography, with
+reasons: seed 23 and 113 pinch legs are 3-12 m short of the hull need in channels that are real geography
+and cannot be moved by site choice (every other village/boathouse site would take the same detour); the
+34 m gap at (-320, 1542) lies on no pilot voyage: the ferry runs SALTVIK-GASTHAMN (0,0)-(2032,928) and the
+fishing and leisure craft run from FISKELAGE (-512,-480) and GASTHAMN, all checked by the exact router in
+G1b-3, so the 10 m ferry never meets it. A hull of 10 m cannot pass the gap, 6 m craft can.
+
+| Seed | exact legs agree pass / fail / repaired | to dressed sites failing (G3a) | (G3b) |
+| --- | --- | --- | --- |
+| 5 | 43 / 6 / 0 | 4 | 4 |
+| 22 | 54 / 0 / 1 | 0 | 0 |
+| 6 | 42 / 13 / 0 | 0 | 0 |
+| 23 | 48 / 6 / 0 | 2 | 2 |
+| 103 | 45 / 6 / 0 | 3 | 0 |
+| 113 | 41 / 5 / 0 | 3 | 3 |
+
+**5. Capacity survey.** `WaterfrontSceneFrame.scenery[1536]` (`src/render/waterfront_scene.h`) is read
+and bounded by every emitter through `sizeof` (archipelago windows and lanterns, basin boxes, GPU/CPU
+draw loops), so raising it is a one-number change that costs 44 bytes per part (67 KB more per frame
+struct; frames are static or on the main stack) and one draw call per part. Done: 3,072, in its own commit
+(`quick` lane 409 of 409). It buys the spawn village only: a village counts 3 panes per window within 430 m,
+the other villages are at least 1 km away, so the extra villages never needed it. The spawn village of
+seeds beyond 5 now places 56 houses (1,584-1,656 parts; the 64 tried cost 19k triangles, 1.2k per house,
+and pushed seed 24 to 653k). *The triangle budget, not the part budget, limits villages*: more houses,
+villages or marinas cost triangles. Proposal for the user: raise the G0 budget (650k triangles; the shipped
+`outer` reference is 648k, seed 5 is at 621k, seed 24 at 642k and trims boathouse groups) to about 700k,
+measure again, and spend the headroom on a fourth village rather than on bigger ones. Berths
+(`BOAT_SCENE_BERTHS` 32) are not local: the scene definition, `waterfront_harbor` frame arrays, GPU harbour
+meshes (`harbor_custom`), the plugin wire and Lua descriptor limits and several tests share it (about 25
+sites); they stay with G4. `boat_plugin_map.c` footprints and `validate_scene_site.c` follow the constant.
+
+**6. Frame time** (Release `build/g3b-<seed>-bin`, GPU, default preset, `--no-vsync --demo --demo-idle --frames
+900`, 897 samples, audio off; the method of [G1b-4](#g1b-4-pilot-frame-timing--2026-11-29), here with
+`--performance-report build/g3b/perf-NAME`; the machine's target interval was 8.33 ms so the frame column
+is pacing jitter, as there):
+
+| View | frame p50 / p99 (ms) | submit p50 / p99 (ms) | gpu p50 / p95 / p99 / max (ms) | scene triangles |
+| --- | --- | --- | --- | --- |
+| seed 5 spawn (SALTVIK, 48 houses) | 16.67 / 19.18 | 5.91 / 6.48 | 3.74 / 3.95 / 4.02 / 4.15 | 1.36M |
+| seed 5 SALTVIK `--start 98.5,-100,90` | 16.66 / 16.94 | 5.67 / 6.06 | 2.47 / 2.62 / 2.69 / 2.93 | 0.94M |
+| seed 5 GASTHAMN `--start 2032,928,-168.75` | 16.66 / 19.55 | 6.05 / 6.84 | 3.03 / 3.14 / 3.17 / 3.25 | 1.18M |
+| seed 22 spawn (56 houses) | 16.67 / 22.29 | 5.06 / 8.60 | 3.72 / 6.19 / 7.44 / 10.52 | 0.82M |
+| seed 103 spawn (56 houses) | 16.62 / 20.00 | 5.21 / 7.98 | 4.39 / 5.65 / 6.41 / 6.90 | 1.29M |
+
+No frame's GPU time reached 16.7 ms: the 60 fps target holds with all three villages, 621k triangles (seed 5,
+about 1 ms more than G1b-4's 3.2 ms at 495k) and the 56-house spawn villages. Seeds 22 and 103 have the
+longer tails (p99 6.4-7.4 ms, one 10.5 ms frame). Limits as in G1b-4: one machine, one run per view, an idle boat, no
+motion, wakes, night or CPU renderer.
+
+**Tests and builds.** `tests/tools/test_archipelago_sites.py` (`archipelago_sites`) gained a bent-wharf test
+(turned docks join, a straight run keeps steps) and a ribbon test (joint edge shared, rectangles for
+isolated docks and when disabled). `archipelago_atlas_bake` (106 s) passes with the 3,072-part check and a
+second dressed seed; `archipelago_generator`, `archipelago_exact` and `coast_navigation` pass;
+`ctest --test-dir build -L quick` 409 of 409 (Debug); in `build-pilot` (seed-5 bake from this branch)
+`boat_archipelago_pilot`, `boat_local.archipelago_1x` and the other archipelago tests pass. The shipped
+bake is unchanged. Ten seeds were baked dressed (about 2 minutes each in parallel): the counts are
+3 / 4 / 2 / 15 everywhere except seed 24 (5 boathouse groups; 642k triangles with the trimming now allowed
+six re-dressings, `rebuilds=6`) with 28-32 berths and 3.96-4.89 MB of scenery.
+
+**GPU evidence.** `caffeinate -diu build/g3-<seed>-bin/wake_velocity --no-audio --location archipelago
+--frames 300` exited 0 for seeds 5, 22 and 103 (these replace the G3a review binaries, which were built from
+the G3a bakes). Screenshots in [docs/procedural/g3b](procedural/g3b) (`--renderer gpu --lighting-hour 14 --time 3`):
+`s5-village-spawn`, `s22-village-spawn`, `s103-village-spawn`, `s5-marina-gasthamn`, `s22-marina-gasthamn`,
+`s103-marina-gasthamn`, `s22-fishing-fiskelage`, `s22-fishing-finger`, `s103-fishing-fiskelage`.
+Skirts and piers read solid in all of them; no white patch was seen.
+
+**Limits.** No user review and nothing seen in motion. Seed 12's curved marina, the strongest bend, was not
+photographed, and the G3a screenshots of the other sites were not retaken. The one remaining
+`water_not_manifold` drop (seed 23) and the pinch legs on seeds 23 and 113 are unresolved. The ribbon cut
+applies only to chains of docks that start within 1.5 m of each other. The old shipped bake still has inward
+skirts. Variety between villages, a fourth village and more marinas remain deferred (triangle budget above).
+Seeds beyond 5 still have no voyages or gulls (G4).
 
 ### Astra plan review — 2026-11-28
 
