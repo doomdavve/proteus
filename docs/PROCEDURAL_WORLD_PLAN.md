@@ -8,8 +8,8 @@
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b** — Accepted by the user 2026-11-29 after GPU drives of seed 5: realistic islands, a 48-house village, marina, fishing harbour, boathouse groups and three timetabled docking craft; gpu p99 ≤ 3.4 ms ([bake](#g1b-1-pilot-bake--2026-11-28), [settlements](#g1b-2-pilot-settlements--2026-11-28), [voyages](#g1b-3-pilot-voyages--2026-11-28), [timing](#g1b-4-pilot-frame-timing--2026-11-29)).
 **G2** — Implemented 2026-11-29, user review owed: coarse navigation over 116 seeds ([G2a](#g2a-coarse-navigation--2026-11-29): 98/100 accepted, first-attempt yield 33%) and exact mesh/hull/turning checks plus GPU drives on seeds 5, 22, 6 and 23 ([G2b](#g2b-exact-navigation--2026-11-29)); the exact checks disagree with the coarse pass on 2-30 of 55 legs per seed (1-15 of them unrepaired).
-**G3a** — Implemented 2026-11-29, user review owed ([results](#g3a-site-discovery--2026-11-29)): site discovery fits the G0 role mix to the coast of any G2a-accepted seed (ten seeds baked dressed, seed 5 keeps its pilot layout and voyages); the berth cap (32) and, on one seed, the triangle budget bind.
-**Next** — User review of the G3a screenshots and a drive, then G3b: curved-quay frames and stepped foundations beyond the pilot's recipes, the wharf cut that still drops sites (`water_not_manifold`), and the G2 backlog (`boundary_shortcut`, `pinch`, the seed-5 narrow gap). G4 owns multi-stop shared services, berths beyond 32 and FISKELAGE as a ferry call.
+**G3a** — Implemented 2026-11-29; the user drove seeds 5/22/103 2026-11-29: "quite good", villages look similar across maps (variety later, not a blocker), more marinas and villages wanted in places ([results](#g3a-site-discovery--2026-11-29)): site discovery fits the G0 role mix to the coast of any G2a-accepted seed (ten seeds baked dressed, seed 5 keeps its pilot layout and voyages); the berth cap (32) and, on one seed, the triangle budget bind.
+**Next** — G3b (started 2026-11-29): curved-quay frames and stepped foundations beyond the pilot's recipes, the wharf cut that still drops sites (`water_not_manifold`), and the G2 backlog (`boundary_shortcut`, `pinch`, the seed-5 narrow gap). G4 owns multi-stop shared services, berths beyond 32 and FISKELAGE as a ferry call.
 
 ### Staged implementation
 
@@ -817,6 +817,8 @@ dressed bake was exercised on ten of the 43 seeds (of 46 in 1-30 and 101-116) wh
 candidate passes navigation; the rest are untested. Frame time of the 621k-triangle seed 5 and the GPU timing of the other seeds were not
 measured. `water_not_manifold` drops and the berth shares are pragmatic, not tuned. No user
 review.
+
+User feedback 2026-11-29 after driving seeds 5, 22 and 103 on GPU: "Yes, the villages are quite similar in each map. I'm not sure it's a big problem. I guess we can add some entropy to them later? There could be more marinas in places, and more villages. But this is quite good too. It's far from a blocker." Open items from this: per-village variety (layout, palette, building mix, landmarks) is deferred to a later step and does not block G3; more marinas and villages per seed need the berth (32) and scene-part (1,536) caps raised, which G3b/G4 own. This is feedback, not G3 acceptance.
 
 ### Astra plan review — 2026-11-28
 
