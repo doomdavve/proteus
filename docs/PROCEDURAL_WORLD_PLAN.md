@@ -7,7 +7,8 @@
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b** — Accepted by the user 2026-11-29 after GPU drives of seed 5: realistic islands, a 48-house village, marina, fishing harbour, boathouse groups and three timetabled docking craft; gpu p99 ≤ 3.4 ms ([bake](#g1b-1-pilot-bake--2026-11-28), [settlements](#g1b-2-pilot-settlements--2026-11-28), [voyages](#g1b-3-pilot-voyages--2026-11-28), [timing](#g1b-4-pilot-frame-timing--2026-11-29)).
-**Next** — G2 exact navigation over ≥ 100 seeds (started 2026-11-29); G4 owns multi-stop shared services and FISKELAGE as a ferry call.
+**G2a** — Coarse navigation over 116 seeds implemented 2026-11-29 ([results](#g2a-coarse-navigation--2026-11-29)): 98/100 accepted, first-attempt yield still 33%.
+**Next** — G2b: exact mesh/hull/turning checks and drives on a fixed small seed set; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ## Invented coastlines — plan requested 2026-11-28
 
@@ -612,6 +613,87 @@ drive (above) is the human check of smoothness. The berth coordinate (98.5,-84.0
 the SALTVIK view is the nearest navigable water east of it, facing east. Scene parts, window records
 and visible boat counts were not recorded. The CPU renderer was not measured (the G0 "playable" CPU
 criterion remains unmeasured; the user plays GPU only). Debug and `build-pilot` were not measured.
+
+### G2a coarse navigation — 2026-11-29
+
+Agent-implemented on `feat/living-archipelago`; offline Python, standard library only, no change
+to `tools/coast_atlas.py`, so the seed 5 pilot bake and the shipped bake are unchanged.
+`tools/coast_navigation.py` reads each accepted atlas candidate and routes on its 16 m hull-clear
+lattice. It does not reuse the pilot's `archipelago_voyages.Router`: that router is built from a
+baked world's shore segments (8 m cells, exact shore distance) and has no atlas input, so the
+coarse pass has its own integer-cost Dijkstra over the atlas distance field. The exact router
+stays the G2b reference.
+
+```sh
+python3 tools/coast_navigation.py --out build/coast_navigation --overlay 5,3,9    # 1-100 plus held-out
+python3 tools/coast_navigation.py --seeds 5 --overlay 5 --out build/coast_navigation
+ctest --test-dir build -R coast_navigation
+```
+
+**Method.** The launch is the atlas launch (a village or marina approach; up to three launch
+candidates are scored). Legs: ferry (other villages, 10 m hull), fishing (each harbour, 10 m), ground
+(best harbour to open water in the outer 1.5 km ring, at least 1 km away, 200 m hull-clear, 10 m),
+leisure (marinas and boathouse groups, 6 m) and the passage trip (launch through the journey's
+through-passages in order, 6 m, at most 14 km). Masks keep 12 m shore clearance and the 50 m
+boundary inset. Turning room is a hull-clear circle of 30 m within 160 m of each site front (so 52 m
+centreline clearance for 10 m hulls) and at every chord bend over 70 degrees. The journey proof is
+physical: the trip must cross at least two through-passages that separate at least three
+substantial islands, so a loop round one island, a pond or a boundary shortcut cannot qualify. A
+seed passes with the trip, the ground leg and the G0 minimum of reachable sites per role (2
+villages, 3 marinas, 1 fishing harbour, 15 boathouse groups). Failing legs never fail a seed
+alone; each carries a reason (`pond`, `boundary_shortcut` with `via` `outside_crop` or
+`boundary_strip`, `pinch` with width and need, `no_turning_room`, `sharp_bend`,
+`no_fishing_ground`, `passages_unreached`, `one_island_bypass`, `trip_too_long`) and a place.
+Attempts keep the atlas bound (seven) and are scored (journey, ground, reach fraction, detour,
+turning rooms); `--best-of K` keeps the best of K passing attempts (default: the first).
+Outputs: `navigation-summary.json`, `navigation-timings.json` (timings only) and optional overhead
+overlays; [seed 5](procedural/navigation/nav-seed-005.png) shows routes (cyan leisure, green ferry,
+orange fishing, red trip, yellow-and-red marks at failing legs).
+
+**Results (2026-11-29, macOS, Python 3.14, default recipe, 10 workers).**
+
+| Set | First attempt (atlas / navigation) | Accepted within 7 attempts | Attempts |
+| --- | --- | --- | --- |
+| Seeds 1-100 | 33 / 33 of 100 | 98 of 100 | 278 |
+| of which discovery 1-16 | 6 / 6 of 16 | 16 of 16 | 45 |
+| of which 17-100 | 27 / 27 of 84 | 82 of 84 | 233 |
+| Held-out 101-116 | 6 / 5 of 16 | 16 of 16 | 46 |
+
+Seeds 20 and 60 fail all seven attempts on the atlas journey gate (existing G1a defect: a launch
+component reaching 0-1 separating passages). Rejected attempts, reasons (1-100): atlas journey
+169, atlas capacity 26, atlas islands 2, navigation reach 2 (marina 0 of 3, boathouse 13 of 30).
+Legs that failed in the accepted worlds of all 116 seeds, by reason: `boundary_shortcut` 202
+(leisure 146, ferry 40, fishing 16; the destination's water joins the launch sea only outside the
+crop), ferry `no_turning_room` 62 (the atlas sites keep 6 m turning room, the 10 m ferry needs
+4 m more), `pinch` 63, `pond` 44, `sharp_bend` 21. No world fails for a single such leg because the
+minimums are met; the list is the repair queue for G3 site selection. Sites whose water is cut off
+at the crop edge should be dropped or the crop widened.
+
+**Runtime.** 184 s wall for all 116 seeds (10 workers); per seed 14.3 s of one process on
+average (median 13.5, maximum 31), mostly atlas attempts; navigation adds about 2.5 s per
+accepted attempt. A single seed takes 6 s.
+
+**First-attempt yield: not raised.** I tried an opt-in control profile that narrowed two controls
+whose low ends passed least often (inlet reach 0.6-1.0, lattice wave 360-560 m, from the 1-100
+attempts). It raised discovery first attempts from 6 to 9 of 16 but cut held-out from 6 to 2 of 16
+(14 of 16 accepted), so it overfit and any default change would also move the layouts the user
+accepted and the seed 5 bake. I reverted it; yield stays 33 percent, a generator defect still open
+for G3 (cluster count 15-18 and large `scale_max_m` pass more often in the same data).
+
+**Fixtures** (`tests/tools/test_coast_navigation.py`, `coast_navigation`, slow, about 12 s):
+positive control (two passages, three islands, ferry turning room); 32 m gap pinch against a 44 m
+need (a 64 m gap passes); dead-end 64 m inlet without turning room beside a passing basin;
+destination reachable only through the boundary strip (reachable with the inset off); destination
+joined only outside the crop; pond-locked launch (leg `pond`, trip `passages_unreached`); one
+island pair gives no journey; pinched passages give no trip; identical repeated output; seed 5
+summary and overlay.
+
+**Limits.** Coarse 16 m lattice and distance field, not the final collision meshes or the exact
+hull sweeps of the pilot router; turning room is a clearance circle, not a drive. The 1-100 list
+overlaps the discovery set, and controls analysis used those attempts. No human review of the
+overlays; no helm drives. Boathouse legs need only an approach, not turning room. Not done:
+G2b exact mesh/hull/turning checks and drives on a fixed small seed set, and the repairs the
+reason histogram points at.
 
 ### Astra plan review — 2026-11-28
 
