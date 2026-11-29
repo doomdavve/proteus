@@ -799,15 +799,20 @@ static void check_playable_hulls(BoatWorld *world)
     float capped = Vector2Length(boat.velocity);
     CHECK(capped >= 1.4f && capped <= 2.2f);
 
-    // Parcel-only skiff refuses crate deck contact and lashing.
+    // Parcel-only skiff still stops a lowered crate solidly on the hull (never sinks through)
+    // while refusing crate lashing.
     BoatCargoSandbox s;
     CHECK(boat_cargo_reset_sites_boat(&s, &skiff, scene.work, 1));
     boat = (Boat) { .position = boat_cargo_berth(&s.cranes[0]) };
+    float skiff_top = skiff.visual.freeboard * .75f;
     s.cargo.state = BOAT_CARGO_LOOSE;
-    s.cargo.position = boat_pose_attachment(&boat, (Vector3) { 0, BOAT_CARGO_DECK_Y + .4f, 0 });
+    s.cargo.position = boat_pose_attachment(&boat, (Vector3) { 0, skiff_top + BOAT_CARGO_HALF, 0 });
     s.cargo.velocity = (Vector3) { 0 };
-    step(&s, &boat, world, 1);
-    CHECK(!s.cargo.deck_contact && !boat_cargo_lash_toggle(&s, &boat));
+    for (int i = 0; i < 120; ++i)
+        step(&s, &boat, world, i + 1);
+    CHECK(s.cargo.deck_contact && s.cargo.state == BOAT_CARGO_LOOSE
+        && s.cargo.position.y >= skiff_top + BOAT_CARGO_HALF - .05f
+        && !boat_cargo_lash_toggle(&s, &boat));
 }
 
 int main(int argc, char **argv)

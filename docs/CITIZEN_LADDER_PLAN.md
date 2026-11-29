@@ -332,7 +332,12 @@ Implemented on `feat/citizen-ladder` (local worktree):
   `BoatCargoWorkboat` (`src/core/boat_cargo.[ch]`, `src/session/boat_work_session.c`).
 - Updated `src/render/boat_cargo_view.c` to render non-`flat_deck` models (such as `skiff` with
   outboard) via `boat_model_generate` with hull-derived mooring lines and berth outlines, while
-  preserving `flat_deck` rendering and skipping crate deck aim pads/contact on parcel-only boats.
+  preserving `flat_deck` rendering and omitting crane deck aim pads on parcel-only boats.
+- Follow-up fix after user playtest (2026-11-29): parcel-only hulls (`!has_deck`) originally
+  skipped crate hull contact, letting a lowered crate sink through the skiff; they now use a solid
+  hull box (`hull_box`) so crates rest on the hull instead of ghosting through, start in helm view
+  (`G UNMOOR`), and explain clearly when `L` refuses lashing (`No cargo deck on this boat. Needs a
+  workboat to lash crates.`).
 - Updated [PLUGIN_API](PLUGIN_API.md#work-sites-s1a) and
   [PLUGIN_PLAN](PLUGIN_PLAN.md#working-harbour-contract-proposed-2026-11-07).
 

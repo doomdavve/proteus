@@ -640,6 +640,19 @@ void boat_cargo_moor_step(BoatCargoSandbox *s, Boat *boat)
     }
 }
 
+static void hull_box(const BoatCargoWorkboat *wb, float *dx, float *dy, float *dz)
+{
+    if (wb->has_deck) {
+        *dx = wb->deck_x;
+        *dy = wb->deck_y;
+        *dz = wb->deck_z;
+    } else {
+        *dx = wb->hull.half_beam;
+        *dy = wb->visual.freeboard > 0 ? wb->visual.freeboard * .75f : .45f;
+        *dz = fminf(wb->hull.bow, wb->hull.stern);
+    }
+}
+
 BoatCargoShadow boat_cargo_shadow(const BoatCargoSandbox *s, const Boat *boat,
     const BoatWorld *world, double now, BoatCargoSurface surface)
 {
@@ -648,21 +661,21 @@ BoatCargoShadow boat_cargo_shadow(const BoatCargoSandbox *s, const Boat *boat,
     float level = 0, min_x = p.x - .48f, max_x = p.x + .48f;
     float min_z = p.z - .48f, max_z = p.z + .48f;
     if (surface == BOAT_CARGO_SHADOW_DECK) {
-        if (!s->boat.has_deck)
-            return result;
         Vector3 normal = Vector3Transform((Vector3) { 0, 1, 0 }, boat_pose_rotation(boat));
         if (normal.y < .75f)
             return result;
-        Vector3 deck = boat_pose_attachment(boat, (Vector3) { 0, s->boat.deck_y, 0 });
+        float dx, dy, dz;
+        hull_box(&s->boat, &dx, &dy, &dz);
+        Vector3 deck = boat_pose_attachment(boat, (Vector3) { 0, dy, 0 });
         p.y = deck.y - (normal.x * (p.x - deck.x) + normal.z * (p.z - deck.z)) / normal.y;
         level = p.y;
         p = Vector3Transform(Vector3Subtract(p, boat_pose_hull(boat).position),
             MatrixTranspose(boat_pose_rotation(boat)));
-        min_x = fmaxf(p.x - .48f, -s->boat.deck_x);
-        max_x = fminf(p.x + .48f, s->boat.deck_x);
-        min_z = fmaxf(p.z - .48f, -s->boat.deck_z);
-        max_z = fminf(p.z + .48f, s->boat.deck_z);
-        p.y = s->boat.deck_y + .04f;
+        min_x = fmaxf(p.x - .48f, -dx);
+        max_x = fminf(p.x + .48f, dx);
+        min_z = fmaxf(p.z - .48f, -dz);
+        max_z = fminf(p.z + .48f, dz);
+        p.y = dy + .04f;
     } else if (surface == BOAT_CARGO_SHADOW_PAD) {
         // The active crane's pad; clip in its site frame.
         p = boat_cargo_site_local(&s->cranes[s->active], p);
@@ -702,20 +715,19 @@ BoatCargoShadow boat_cargo_shadow(const BoatCargoSandbox *s, const Boat *boat,
 static void contact(BoatCargo *c, const Boat *boat, const BoatCargoWorkboat *wb)
 {
     c->deck_contact = false;
-    if (!wb->has_deck)
-        return;
+    float dx, dy, dz;
+    hull_box(wb, &dx, &dy, &dz);
     Matrix inverse = MatrixTranspose(boat_pose_rotation(boat));
     Vector3 centre = boat_pose_attachment(boat, (Vector3) { 0 });
     Vector3 local = Vector3Transform(Vector3Subtract(c->position, centre), inverse);
-    float level = wb->deck_y + BOAT_CARGO_HALF;
-    // The deck tops a solid hull box. Before this, a crate overlapping the deck edge found no
-    // support and sank through the hull to the water.
-    float over_x = wb->deck_x + BOAT_CARGO_HALF - fabsf(local.x);
-    float over_z = wb->deck_z + BOAT_CARGO_HALF - fabsf(local.z);
+    float level = dy + BOAT_CARGO_HALF;
+    // The deck (or open hull benches) tops a solid hull box so a crate never sinks through.
+    float over_x = dx + BOAT_CARGO_HALF - fabsf(local.x);
+    float over_z = dz + BOAT_CARGO_HALF - fabsf(local.z);
     if (boat_pose_up(boat) < .75f || over_x <= 0 || over_z <= 0 || local.y > level + .03f
         || local.y < level - 1.5f)
         return;
-    if (fabsf(local.x) > wb->deck_x || fabsf(local.z) > wb->deck_z) {
+    if (fabsf(local.x) > dx || fabsf(local.z) > dz) {
         // Its centre is past the edge: below deck level, the hull's side pushes it out along
         // the shallower overlap and stops it moving inward; it then falls beside the boat.
         if (local.y >= level)

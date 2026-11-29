@@ -247,11 +247,11 @@ void boat_work_session_reset_world(BoatWorkSession *e)
     e->target = boat_work_next_site(e, e->sandbox.active);
     e->tick = 0;
     lighting_ensure_defaults(e);
-    e->crane_view = true;
+    e->crane_view = e->sandbox.boat.has_deck;
     e->aim = 0;
     e->paused = false;
     e->braking = false;
-    e->notice = "F HOOK";
+    e->notice = e->sandbox.boat.has_deck ? "F HOOK" : "G UNMOOR";
 }
 
 void boat_work_session_reset(BoatWorkSession *e)
@@ -362,7 +362,7 @@ bool boat_work_session_resume(BoatWorkSession *e, const BoatSandboxSave *save)
     // Resume the exact unwrapped clock (cycle count included); no offline progression.
     e->lighting_hours = save->lighting_hours;
     e->lighting_cycle_seconds = save->lighting_cycle_seconds;
-    e->crane_view = e->sandbox.moored;
+    e->crane_view = e->sandbox.moored && e->sandbox.boat.has_deck;
     e->guide = save->guide;
     e->target = save->target;
     e->notice = "Resumed the saved session.";
@@ -462,6 +462,10 @@ void boat_work_lash_action(BoatWorkSession *e)
 {
     if (e->sandbox.mooring) {
         e->notice = "Wait for mooring to finish, or G to cancel, before unlashing.";
+        return;
+    }
+    if (!e->sandbox.boat.has_deck) {
+        e->notice = "No cargo deck on this boat. Needs a workboat to lash crates.";
         return;
     }
     e->notice = boat_cargo_lash_toggle(&e->sandbox, &e->boat)
