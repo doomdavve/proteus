@@ -1,14 +1,15 @@
 # Touch title menu
 
-Status: implemented locally on `feat/touch-title`, 2026-11-28. A coarse primary pointer (or
-`--touch-menu`) replaces the 320×200 title composition with a full-viewport list whose rows are
-at least 44–49 CSS pixels on a phone. Desktop keeps the existing title byte-for-byte.
-Open: physical iPhone/Android review; NAME/ADDRESS text entry, browser/Android back, and the
-in-game pause menu still use the desktop-sized layout.
+Status: [PR #235](https://github.com/doomdavve/proteus/pull/235) opened 2026-11-29; all four
+routine CI build jobs passed. A coarse primary pointer (or `--touch-menu`) replaces the 320×200
+title composition with a full-viewport list whose rows are at least 44–49 CSS pixels on a phone.
+Desktop keeps the existing title byte-for-byte.
+Open: review/merge; physical iPhone/Android review; NAME/ADDRESS text entry, browser/Android
+back, and the in-game pause menu still use the desktop-sized layout.
 Done when: the touch menu is reviewed on at least one physical phone in portrait and landscape,
 the open rows below are either done or explicitly deferred, and the native/mobile checks pass
 (the stale desktop Playwright rows are fixed separately or accepted).
-Next: physical-device review; then extend the shared touch rows to the pause menu.
+Next: review/merge and physical-device review; then extend the shared touch rows to the pause menu.
 
 ## Layout
 
@@ -69,6 +70,9 @@ applies to the session.
 - **Physical review.** No iPhone/Android, Safari/Firefox, soft-keyboard or audio review was run.
 
 ## Verification
+
+2026-11-29: PR #235's four routine CI build jobs passed (1m08–1m40 each). The local checks below
+are the 2026-11-28 evidence.
 
 2026-11-28, Apple Silicon/macOS:
 
