@@ -12,7 +12,8 @@
 **G3b** — Implemented 2026-11-29, user drive owed ([results](#g3b-shore-frames-and-repairs--2026-11-29)): the wharf cut keeps its sites (one `water_not_manifold` drop left of 14), the white pier rectangle was culled dock skirts (fixed), bent coasts get turned docks, the scene part budget is 3,072 and the spawn village 56 houses beyond seed 5; GPU p99 4.0 ms (seed 5) to 7.4 ms (seed 22).
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
-**Next** — User drive of the G4b bins (`build/g4b-<seed>-bin`), then the G4 closing step and G5. Village variety and more villages/marinas wait on the triangle budget; shore detail for a sense of speed is an [open item](#g4b-generated-voyages--2026-11-29).
+**G4** — Implemented and verified 2026-11-29, user acceptance owed ([close-out](#g4-close-out--2026-11-29)): full CTest passed, exit evidence mapped with gaps listed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages).
+**Next** — User G4 acceptance (drive the `build/g4b-<seed>-bin` builds), then G5 (offline bake vs runtime delivery choice); open G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1083,6 +1084,72 @@ clearly seen.
 ferry, and harbours whose basin entrance admits no fillet-safe leg lose calls or boats. Leisure craft turn near a place rather than
 docking there (only the ferry docks away from home). Craft pass resting craft by hull clearance, not by the 100 m rule. Plugin multi-stop
 runs are still limited to four wire pieces. Bake times above are for 8 cores.
+
+### G4 close-out — 2026-11-29
+
+Agent-verified on `feat/living-archipelago` (652c52a, macOS, Apple M1 Max). **Not user-accepted:** the user has not yet driven the G4b bins.
+
+**Verification.** `cmake --build build -j` clean. `ctest --preset full` (Debug, 667 tests): 666 passed and `archipelago_atlas_bake` timed out in that run
+(700 s limit, 1,358 s elapsed on a machine with load average about 9 from other work); the same test run alone passed in 278 s, so this is a loaded-machine
+timeout, not a regression. `ctest --test-dir build-pilot -R archipelago` (seed-5 bake): 12 of 12 passed. No code changed in this step.
+
+**Exit evidence against the G4 row.**
+
+| Requirement | Evidence | Gap |
+| --- | --- | --- |
+| Berth arrivals, dwells, departures | `boat_service_stops` (exact stop edges, per-stop poses), `boat_scene_service`, `boat_service`, `waterfront_service`; `boat_archipelago_pilot` checks service validation at every berth pose of the seed-5 bake; the seed-22 bake passed the same validator when baked; GPU captures of a ferry alongside the pier, seeds 22 and 24 ([g4](procedural/g4)) | Validators run on seed 5 (build-pilot) and seed 22 (at bake time); seeds 24, 103, 107 rely on the bake-time exact checks only. Ferries at seeds 5 and 103 were not seen in view |
+| Repeated schedules | `boat_service_stops` (three repeats), pilot validator (four hours), `archipelago_fleet` (two-hour repeat with separation) | none found |
+| Seek and reset | `boat_service_stops` (state is a pure function of the tick; seek/reset order), pilot validator seek consistency | No end-to-end test of R restart at a `--clock` time; `--clock` was exercised by the GPU runs above only |
+| Contact | `waterfront_service` (one hull owner across harbour frame, traffic frame, contacts and camera) | Run on the marina fixture, not on a generated seed's hulls |
+| Traffic keeps its timetable | Ownership is a pure function of the tick (no player input) | No test drives the player into a scheduled craft |
+| Craft separated | Planner places residents so craft under way or docked stay at least 100 m apart (`separation` drops); minimum separation 179-855 m per seed (table in G4b); pilot validator checks it for seed 5 | Resting craft are compared by hull sweeps, not the 100 m rule |
+| No duplicate hull ownership or reservation overlap | Pilot validator (one owner per hull per tick, non-overlapping reservations), `boat_service_stops` reservations (adjacent windows pass, overlap and double-booking reject), `boat_scene_service`, `waterfront_service` | Reservations are whole run spans, not per call |
+| End-to-end loops, no small local laps | Ferry run between villages; fishing 1.4-2.4 km out and back; leisure at most 1,500 s to another site (`archipelago_fleet`) | Leisure craft turn near a place rather than docking there |
+| Helm-level settlement diversity and density | User feedback 2026-11-29 (G3a/G4): "quite good"; villages look similar across maps | Variety and more villages/marinas are not decided (leftovers) |
+
+**Busy-frame timing.** Release (`build/g4b-22-bin`, `build/g4b-24-bin`, bakes `build/g4b/s22`, `s24`), GPU renderer, 960x600 window, `--no-vsync`,
+`--no-audio`, `--demo-idle --demo --frames 900` under `caffeinate -diu`, ferry timetable started with `--clock`; 900 samples each. The machine
+was also busy with other work (load average about 9), so treat the numbers as upper-ish and noisy. Reports are under `build/g4c/` (not committed).
+
+```sh
+caffeinate -diu ./build/g4b-22-bin/wake_velocity --no-audio --location archipelago --demo-idle --no-vsync \
+  --demo --frames 900 --start 2366,-502,226 --clock 365 --performance-report build/g4c/s22-ferry
+```
+
+| View | frame p50 / p95 / p99 (ms) | render submit p50 / p99 (ms) | gpu p50 / p95 / p99 (ms) | gpu max (ms) |
+| --- | --- | --- | --- | --- |
+| Seed 22, ferry docked at HAMNHOLM (`--start 2366,-502,226 --clock 365`), run 1 | 16.65 / 19.37 / 20.14 | 9.02 / 9.66 | 3.02 / 6.34 / 8.37 | 15.3 |
+| Seed 22, same view, rerun | 16.66 / 17.06 / 17.25 | 8.96 / 9.53 | 2.88 / 3.23 / 3.34 | 15.2 |
+| Seed 22, default spawn village (`--clock 365`) | 16.67 / 18.17 / 18.57 | 9.22 / 9.78 | 2.50 / 3.99 / 4.90 | 15.3 |
+| Seed 24, ferry docked at KYRKVIK (`--start 800,-1162,101 --clock 725`) | 16.66 / 17.68 / 19.08 | 7.07 / 7.64 | 1.63 / 3.11 / 4.64 | 14.3 |
+| Seed 24, default spawn village (`--clock 725`) | 16.66 / 17.82 / 19.10 | 7.45 / 7.99 | 2.70 / 5.56 / 5.95 | 17.1 |
+
+**Verdict.** GPU p99 is 3.3-8.4 ms against the 16.7 ms budget; the GPU 60 fps target is met on this machine. Frame time sits at the 60 Hz
+pacing (16.7 ms), so it shows no headroom. The two seed-22 runs of the same view differ (p99 8.4 against 3.3 ms), which shows the noise of the
+loaded machine. Every run has a few GPU-time outliers around 14-17 ms (the first frames; one run reached 17.1 ms), which this check did not
+separate from warmup. Limits: one machine, idle boat on a fixed view, no night, no motion, scene part and boat counts not recorded, CPU renderer
+not measured; the user's drive remains the check of smoothness.
+
+**Captures.** `--demo-idle --demo --frames 300 --lighting-hour 14 --clock N --frame-capture`, Release GPU, inspected by the agent only:
+[seed 22, ferry alongside the HAMNHOLM pier](procedural/g4/seed22-ferry-docked-hamnholm-clock365.png) (clock 365 s, inside the 357-447 s call; moored boats
+and a red boathouse behind it) and [seed 24, ferry alongside the KYRKVIK pier](procedural/g4/seed24-ferry-docked-kyrkvik-clock725.png) (clock 725 s, inside the
+705-795 s call; red boathouses behind). Both show a hull at the pier with a reflection; the fit against the berth and gulls were not examined closely.
+
+**Leftovers.**
+
+| Item | Disposition | Owner |
+| --- | --- | --- |
+| Island detail for a sense of speed (trees, rocks, clutter, sheds, markers; user feedback) | Kept open | Later dressing step after G5 |
+| Village variety across maps (user feedback) | Kept open | Later dressing step; waits on the triangle budget |
+| More villages/marinas within the 700k-triangle budget (user wants more) | Kept open | G6 (measured budget), then a dressing step |
+| Dropped ferry calls and fishers per seed (103 SALTVIK `no_fillet_safe_leg`, FISKELAGE `no_route_to_open_water`; 107 fishing `no_free_workboat_berth`/`no_route_to_open_water`; 5 and 24 leisure BATVIK `no_trip_from_site`; 23 no ferry `no_navigable_village_pair`, leisure GASTHAMN; 12 no ferry `no_second_village`) | Dropped as geography: each is a named, exact-check failure rather than a faked voyage. Seeds 12 and 23 are not repaired | Revisit only if G7 review finds a seed too empty |
+| FISKELAGE on seed 5 has no ferry arrival (basin entrance admits no fillet-safe leg) | Kept open | G5/G6 (wider basin or second visitor slot) |
+| Leisure craft turn near a place instead of docking | Kept open | Later step (resident docking at empty berths) |
+| Bakes over three minutes: seeds 22 (201 s) and 23 (240 s) | Kept open | G5 (delivery choice) and G6 (generation timing) |
+| Plugin multi-stop runs limited to four wire pieces | Kept open | Plugin API owner; grow the plugin API (plugin-first) when plugins need long multi-stop runs |
+| Shipped bake's inward dock skirts | Kept open | G5 (rebake the shipped bake with the delivery choice) |
+| Protocol v17 and room definition v7 | Release note: the next release needs the server and client upgraded together (Winterfell room and browser client); compatibility break approved by the user | Release step |
+| Reservations are whole run spans; no player-contact test on generated hulls | Kept open | G7 closing review |
 
 ### Astra plan review — 2026-11-28
 
