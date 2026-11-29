@@ -1,14 +1,15 @@
 # Skerry Reach procedural archipelago
 
 **State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
-**Open** — G0–G7, including the G1b pilot; remaining L2/L3–L6 work stays with the owners below.
+**Open** — G0–G7 (G3 continues after the G3a review); remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b** — Accepted by the user 2026-11-29 after GPU drives of seed 5: realistic islands, a 48-house village, marina, fishing harbour, boathouse groups and three timetabled docking craft; gpu p99 ≤ 3.4 ms ([bake](#g1b-1-pilot-bake--2026-11-28), [settlements](#g1b-2-pilot-settlements--2026-11-28), [voyages](#g1b-3-pilot-voyages--2026-11-28), [timing](#g1b-4-pilot-frame-timing--2026-11-29)).
 **G2** — Implemented 2026-11-29, user review owed: coarse navigation over 116 seeds ([G2a](#g2a-coarse-navigation--2026-11-29): 98/100 accepted, first-attempt yield 33%) and exact mesh/hull/turning checks plus GPU drives on seeds 5, 22, 6 and 23 ([G2b](#g2b-exact-navigation--2026-11-29)); the exact checks disagree with the coarse pass on 2-30 of 55 legs per seed (1-15 of them unrepaired).
-**Next** — G3 site discovery and shore frames. It inherits the G2 repair backlog (`boundary_shortcut`, `pinch`, turning room, piers across village fronts that the atlas cannot see) and the pilot bake's seed-5 specifics (spawn proof, voyages; other seeds bake only with `--geography-only`). G4 owns multi-stop shared services and FISKELAGE as a ferry call.
+**G3a** — Implemented 2026-11-29, user review owed ([results](#g3a-site-discovery--2026-11-29)): site discovery fits the G0 role mix to the coast of any G2a-accepted seed (ten seeds baked dressed, seed 5 keeps its pilot layout and voyages); the berth cap (32) and, on one seed, the triangle budget bind.
+**Next** — User review of the G3a screenshots and a drive, then G3b: curved-quay frames and stepped foundations beyond the pilot's recipes, the wharf cut that still drops sites (`water_not_manifold`), and the G2 backlog (`boundary_shortcut`, `pinch`, the seed-5 narrow gap). G4 owns multi-stop shared services, berths beyond 32 and FISKELAGE as a ferry call.
 
 ### Staged implementation
 
@@ -659,6 +660,163 @@ were checked exactly, one fully dressed; the geography-only bakes have no voyage
 origin, which for seed 22 is 9.6 m from shore. The 1-100 list overlaps the discovery set. No user
 review. Not done: repairs (the backlog is `boundary_shortcut`, `pinch`, turning room, quays across
 village fronts, launch fronts), making the pilot bake generic, and a drive along a routed leg.
+
+### G3a site discovery — 2026-11-29
+
+Agent-implemented on `feat/living-archipelago` (macOS, Python 3.14, Release GPU builds). Not user
+accepted; the screenshots were inspected by the agent only and nothing was judged in motion.
+
+**What changed (`tools/archipelago_settlements.py`, `tools/archipelago_atlas_bake.py`).**
+
+- *Role mix.* `plan()` dresses the spawn place first, then the pilot's marina, fishing harbour and
+  five boathouse groups (so seed 5 keeps them), then fills the G0 quotas from the atlas sites in
+  score order: 3 villages (2-4), 4 marinas (3-6), 2 fishing harbours (1-2) and 15 boathouse groups,
+  with 120 m between sites and 250-500 m between sites of one role. Villages beyond the first take
+  40 houses; a village that cannot place 24 is dropped (`too_few_parcels`). Quieter stretches stay
+  empty: 30 groups are available and 15 are dressed.
+- *Frames.* Every wharf has its own frame (x on the inland normal, z along the shore). Where no
+  straight frontage exists, the frame is turned to the least-squares line of the contour (`fit`)
+  and the wharf is cut into 8 m docks that step more often and further (`wharf_options`); fingers
+  stand on that frame. Only seeds 9 and 12 needed the fitted pass (one site each); the other
+  marinas and fishing harbours found straight-enough frontage once the 9 m spread was allowed, and
+  the manifest reports each wharf's frame direction, bend (0-4.5 m) and fit (`site_discovery.frames`).
+  The old restriction of one marina/fishing site was a quota, not the coast.
+- *Passages.* The coarse G2a routes of the accepted candidate (`coast_navigation`, turned into
+  simulation X/Z) are a `RouteIndex`; a planned site whose docks come within hull + 6 m of a route
+  (12 m clearance with the lattice's half-cell of tolerance; hull only inside the 130 m apron of a
+  route end) is dropped (`blocks_passage`, with the sample, clearance and need) and the next site
+  is tried. The spawn place cannot be dropped; its squeeze (if any) is recorded.
+- *Entrances on the mesh.* After the water is cut, every planned village, marina and fishing front
+  must be spawn-body water at least 18 m from shore and hold a 30 m hull-clear turning circle
+  within 160 m (`Exact.room`, hull 10 m, 6 m for marinas). A failing site is excluded and the world
+  is dressed again (`no_turning_room`, `front_too_close`, `approach_outside_spawn_water`). The same
+  loop drops the site nearest a non-manifold dock cut (`water_not_manifold`) and trims boathouse
+  groups when the world is over 640k triangles (`triangle_budget`). Up to four re-dressings.
+- *Building pruning.* Houses and boathouses whose footprint on the emitted mesh stands on water or
+  spans more than 4 m are removed before drawing (counted in `pruned_buildings`; none was needed).
+- *Berths.* Seed 5 keeps the pilot's allocation (7 + 13 + 7 + 5). Other seeds share the 32 scene
+  berths (`FAIR_BERTHS`: spawn place 6, villages 2, marinas 4, fishing 3, groups 0); a finger past
+  its share stays bare.
+- *Spawn.* The spawn approach must lie in the largest sea (seed 12 started in a 16k-triangle bay).
+  Seeds beyond 5 spawn facing the first place and have no voyages or gulls (G4).
+- *Water cleanup.* Beyond seed 5, water triangles under 1 cm2 as 32-bit floats are dropped (seed
+  107's `water.h` held one that is exactly zero once written). `archipelago_exact` loads it.
+
+**Seeds and counts** (shore step 8 m, default recipe; first atlas-accepted candidate, which G2a also
+accepts; 22, 6 and 23 are the G2b set, 103, 107 and 113 are held-out):
+
+| Seed | Villages / marinas / fishing / groups (G0 2-4 / 3-6 / 1-2 / 15) | Main village houses | Berths (cap 32) | Triangles (budget 650k) | `scenery.bin` MB (6) | Scene parts near spawn (1,536) | Spawn |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 | 3 / 4 / 2 / 15 | 48 | 32 | 621k | 4.62 | 1,392 | village, 70 m run |
+| 22 | 3 / 4 / 1 / 15 | 48 | 29 | 548k | 4.10 | 1,404 | village, 70 m |
+| 6 | 3 / 4 / 2 / 15 | 48 | 28 | 585k | 4.37 | 1,392 | village, 94 m |
+| 23 | 3 / 4 / 2 / 15 | 48 | 32 | 558k | 4.19 | 1,416 | village, 186 m |
+| 9 | 3 / 4 / 2 / 15 | 48 | 29 | 577k | 4.24 | 1,362 | village, 154 m |
+| 12 | 3 / 4 / 2 / 15 | 48 | 32 | 550k | 4.11 | 1,416 | village, 78 m |
+| 24 | 3 / 4 / 2 / **9** | 48 | 26 | 639k | 4.75 | 1,356 | village, 178 m |
+| 103 | 3 / 4 / 2 / 15 | 48 | 32 | 514k | 3.88 | 1,368 | village, 82 m |
+| 107 | 3 / 4 / 2 / 15 | 48 | 29 | 516k | 3.91 | 1,404 | village, 182 m |
+| 113 | 3 / 4 / 2 / 15 | 48 | 32 | 569k | 4.23 | 1,344 | village, 186 m |
+
+All ten bake dressed (`generate_archipelago.py --coast-atlas-seed N`, exit 0, about 60-110 s each
+on one core including the coarse routes and one to four dressings). Seed 5 is at least as dressed
+as the accepted pilot: SALTVIK 48 houses and 11 boathouses, GASTHAMN, FISKELAGE and the five
+pilot groups identical field by field (SALTVIK differs by one footway and the plinth values of its
+same 59 buildings), the voyage document and the spawn identical (period 1,740 s, ferry legs, fishing and leisure trips); it
+gained two villages, three marinas, one fishing harbour and ten groups. The pilot's quota minimum
+holds everywhere except seed 24's groups. Seed 22 ended with one fishing harbour, which meets G0 (1-2).
+
+**Binding caps (none raised).**
+
+1. *Berths (`BOAT_SCENE_BERTHS` 32)* bind on every seed: seed 5 uses all 32 on its first eight sites
+   and 16 of its 24 sites carry no boat; the other seeds use 26-32 by their shares and 15-17 sites
+   carry none (their boathouse groups, and the fingers of any marina past its share, stay bare). A cap raise touches the
+   scene definition, the plugin wire and the GPU harbour meshes, so it is not small; G4 owns it.
+2. *Scene parts (1,536)*: the spawn village stops at 48 houses (1,344-1,416 parts within 430 m of the
+   spawn, 88-92 percent). Other villages are more than 430 m away; their 40 houses fit alone.
+3. *Triangles (650k)* bind on seed 24 only (land 207k): the loop trimmed boathouse groups from 15
+   to 9 (639k). Seed 5 is at 621k, so the pilot's headroom is gone; frame time with all three
+   villages is not re-measured (G1b-4 measured the 495k pilot).
+4. Houses: every seed's main village placed its 48 houses, which is the window cap, so the coast did
+   not limit it; `HOUSE_RELIEF` stays 3.4 m and every plinth on the mesh is at most 4 m.
+
+**Dropped sites and why** (`site_discovery.dropped`; counts of entries across the dressings):
+
+| Reason | Where | Meaning |
+| --- | --- | --- |
+| `blocks_passage` | seed 22 (marina rank 0), 23 | docks within hull + 6 m of a coarse route outside its apron (a first test with a 1 m tolerance also dropped the pilot's GASTHAMN site on 0.6 m of lattice noise, so the tolerance is 6 m) |
+| `no_turning_room` | 5 (village), 23, 12, 103 | front has 44-48 m against 52 m for a 10 m hull |
+| `front_too_close` | 6, 23, 113 (2) | the site's own docks leave under 18 m at its approach |
+| `water_not_manifold` | 22 (4), 23 (3), 12 (3), 9, 24, 103, 107 | the dock cut left an edge shared by three triangles or an open shore; dock ends near the 8 m lattice are the cause; the site is dropped and the next is dressed |
+| `no_fit` | 22 (2), 24, 113 (2) | no frontage or hardstand fits (boathouse rows need 3-5 dry sheds within the 2.4 m ground limit) |
+| `triangle_budget` | 24 (6 groups) | over 640k |
+
+Most seeds lose one to four sites before the quota fills; the atlas lists 8 villages, 4-12
+marinas, 4 fishing and 30 groups, so no quota ran short of candidates. `water_not_manifold` is the
+robustness limit of the existing cut (14 drops on seven of the ten seeds); G3b should nudge dock ends
+off the lattice instead of dropping sites.
+
+**Coarse and exact legs after dressing** (`coast_navigation.py --routes`, `archipelago_exact.py` on
+each dressed bake, 47-55 legs per seed, about 6 s each; G2b's geography-only numbers in brackets):
+
+| Seed | agree pass | agree fail | repaired | coarse pass, exact fail | coarse fail, exact pass |
+| --- | --- | --- | --- | --- | --- |
+| 5 | 43 (43) | 6 (6) | 0 (0) | 5 (5) | 1 (1) |
+| 22 | 54 (25) | 0 (0) | 1 (15) | 0 (15) | 0 (0) |
+| 6 | 42 (37) | 13 (13) | 0 (0) | 0 (5) | 0 (0) |
+| 23 | 48 (47) | 6 (6) | 0 (1) | 1 (1) | 0 (0) |
+| 9 | 54 | 1 | 0 | 0 | 0 |
+| 12 | 46 | 8 | 0 | 0 | 1 |
+| 24 | 54 | 0 | 0 | 1 | 0 |
+| 103 | 45 | 6 | 0 | 2 | 0 |
+| 107 | 47 | 0 | 1 | 0 | 0 |
+| 113 | 41 | 5 | 0 | 1 | 0 |
+
+The G2b quay disagreements are gone: seed 22's 15 quay crossings and 15 repairs are 1 repair, and
+seed 6's five legs through the village front pass. What remains is not caused by new quays: seed 5's
+five legs are the narrow gap at (-320, 1542) (G2 backlog); seed 23's ferry to (544, -2128) has
+50.1 of 52 m of turning room and that village is now undressed; the fishing sites that miss turning
+room by 3-5 m on seeds 24 and 103 are also undressed; seed 113's ferry goes to an undressed
+village without an exact route. `boundary_shortcut`, `pinch` and `no_turning_room` coarse failures
+(agree fail) are unchanged and remain the G2 repair queue.
+
+**Tests.** `tests/tools/test_archipelago_sites.py` (`archipelago_sites`, 10 fast fixtures, 0.7 s,
+registered slow): a wharf fitted to a 60 m radius cove with docks on the circle; fingers within 32
+degrees of the local normal; straight frontage kept first; gentle rock takes houses with plinths at
+most 4 m and a 60 percent slope takes none; a pier across a route is a squeeze and distant or apron
+piers pass; a marina site that blocks a route is dropped for the next (`plan()` on a fixture coast);
+the berth limit and shared cap. `tests/tools/test_archipelago_atlas_bake.py` (about 103 s, timeout
+400 s) now checks seed 5's G0 counts (at least 48 houses in the main village) and a second dressed
+seed (22): no voyages, G0 mix, fronts and plinths, scene parts, triangles and pack size.
+`archipelago_exact` and `coast_navigation` pass; `ctest --test-dir build -L quick` passed 409 of
+409 (Debug); the shipped bake is unchanged (`test_default_bake_untouched`).
+
+**GPU evidence** (Release builds `build/g3-<seed>-bin` with `-DPROTEUS_ARCHIPELAGO_BAKE_DIR`, macOS).
+`caffeinate -diu ./build/g3-<seed>-bin/wake_velocity --no-audio --location archipelago --frames 300`
+exited 0 for seeds 5, 22 and 103. GPU screenshots (`--renderer gpu --lighting-hour 14 --time 3
+--start X,Z,DEG`, 45-60 m off the site on its frame's normal) in [docs/procedural/g3](procedural/g3):
+`s<seed>-village-*`, `-marina-gasthamn`, `-fishing-fiskelage`, `-boathouse-nothus` for seeds 5, 22
+and 103, and overhead overlays `overlay-seed-005.png`, `-022.png` and `-103.png` (white village,
+cyan marina, orange fishing, magenta boathouse group; the red dot is the spawn; the red line is the
+G1 journey, yellow the through-passages).
+
+**Visual verdict (agent, honest).** Seed 5's second village (HAMNHOLM) reads as a village with
+boathouses on a wharf; the GASTHAMN marina reads as a marina with moored sail and motor boats and
+FISKELAGE close-up as a working quay. On seeds 22 and 103 the villages sit on a shelf with orange
+roofs, the marinas stand with fingers and moored boats on a straight run, and the fishing harbours
+show work boats at a quay with grey halls. Seed 22's fishing pier has a white rectangle between
+two fingers that I have not explained (a deck gap or a light patch). Boathouse groups past the
+berth cap have no jetty boat and their wharf blends into the shore; seed 103's group view looks at
+a bare apron. The 320 x 200 captures are small; extra marinas and the groups without boats look
+sparse. Nothing was seen moving and no boat was driven.
+
+**Limits.** No voyages or gulls beyond seed 5; seeds beyond 5 spawn facing their first village. Curved
+fronts are fitted by a chord and 8 m docks, not by turning each dock; the fit mattered on two sites
+in ten seeds. All ten seeds were checked exactly; only seeds 5, 22 and 103 were run and photographed on the GPU. The
+dressed bake was exercised on ten of the 43 seeds (of 46 in 1-30 and 101-116) whose first atlas
+candidate passes navigation; the rest are untested. Frame time of the 621k-triangle seed 5 and the GPU timing of the other seeds were not
+measured. `water_not_manifold` drops and the berth shares are pragmatic, not tuned. No user
+review.
 
 ### Astra plan review — 2026-11-28
 
