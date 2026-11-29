@@ -83,11 +83,13 @@ typedef struct {
     bool boating_basin;
     bool map_only; // Baked scenery without the compiled Gothenburg actors and fixtures.
     int scenery_count;
+    // Baked window panes (three per window within 430 m) and lantern faces for the archipelago, and
+    // the basin's boxes: G3b doubled this from 1,536 so a 60-house village fits with its neighbours.
     struct {
         Transform3D transform;
         Color color;
         bool emissive;
-    } scenery[1536];
+    } scenery[3072];
     BoatWater player_water; // Shared analytic boating parameters.
     WaterfrontPlayerState player;
     int rival_count;
