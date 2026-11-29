@@ -9,6 +9,9 @@ set_tests_properties(coast_atlas PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
 add_test(NAME coast_navigation COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_coast_navigation.py)
 set_tests_properties(coast_navigation PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
+add_test(NAME archipelago_exact COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_exact.py)
+set_tests_properties(archipelago_exact PROPERTIES LABELS "cpu;slow" TIMEOUT 120)
 add_test(NAME archipelago_atlas_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py)
 set_tests_properties(archipelago_atlas_bake PROPERTIES LABELS "cpu;slow" TIMEOUT 180)

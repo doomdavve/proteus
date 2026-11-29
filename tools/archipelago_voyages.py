@@ -98,9 +98,10 @@ class Router:
     distances). `clear` is a table lookup; the exact hull sweeps verify finished paths."""
     CELL = 8.0
 
-    def __init__(self, world, hulls):
+    def __init__(self, world, hulls, origin=(0.0, 0.0)):
         self.w = world
         self.hulls = hulls
+        self.origin = origin     # a point of the water body the router floods from
         b = world.bounds
         self.x0, self.z0 = b[0], b[1]
         self.nx = int((b[2] - b[0]) / self.CELL) + 1
@@ -121,7 +122,7 @@ class Router:
                     ix, iz = int((x - self.x0) / C), int((z - self.z0) / C)
                     if 0 <= ix < nx and 0 <= iz < nz:
                         wall[iz * nx + ix] = 1
-        sx, sz = int((0 - self.x0) / C), int((0 - self.z0) / C)
+        sx, sz = int((self.origin[0] - self.x0) / C), int((self.origin[1] - self.z0) / C)
         water = bytearray(nx * nz)
         stack = [sz * nx + sx]
         water[stack[0]] = 1
@@ -197,9 +198,13 @@ class Router:
         return all(self.clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) >= thr
                    for i in range(n + 1))
 
-    def astar(self, start, goal, thr=ROUTE_CLEAR, relax=130.0, blocked=()):
+    def astar(self, start, goal, thr=ROUTE_CLEAR, relax=130.0, blocked=(), relax_start=None,
+              relax_goal=None):
         """Cell path from START to GOAL through water of centreline clearance THR; a point within
-        RELAX metres of either end accepts a smaller clearance (the harbour apron)."""
+        RELAX metres of either end accepts a smaller clearance (the harbour apron). RELAX_START and
+        RELAX_GOAL override it per end (0: that end has no apron)."""
+        rs = relax if relax_start is None else relax_start
+        rg = relax if relax_goal is None else relax_goal
         b = self.w.bounds
         x0, z0 = b[0] + 40, b[1] + 40
 
@@ -226,9 +231,9 @@ class Router:
                 return False
             if base[j * nxl + i]:
                 return True
-            if abs(x - start[0]) > relax and abs(x - goal[0]) > relax:
+            if abs(x - start[0]) > rs and abs(x - goal[0]) > rg:
                 return False
-            near = min(math.dist((x, z), start), math.dist((x, z), goal)) < relax
+            near = math.dist((x, z), start) < rs or math.dist((x, z), goal) < rg
             return near and self.clear(x, z) >= 4.0
 
         def cell(p):

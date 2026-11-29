@@ -496,6 +496,12 @@ def navigate(grid, arrays, sites=None, launch=None, options=None, tries=None):
             break
     rep, legs, _ = best
     out = [{k: v for k, v in l.items() if k != '_path'} for l in legs]
+    if nav.opts.get('routes'):
+        # G2b: keep each routed leg as crop-relative metres (east, south) so the exact checks can
+        # sweep the very path the coarse pass accepted.
+        for rec, l in zip(out, legs):
+            if l.get('_path'):
+                rec['route_m'] = [list(nav.m(c)) for c in l['_path']]
     rep = dict(rep, legs=out, tried=len(cands[:tries or NAV['launch_tries']]))
     return rep, {'legs': legs, 'nav': nav}
 
@@ -524,7 +530,7 @@ def overlay(grid, res, drawn, label, scale=2):
 
 
 def run_seed(args):
-    seed, cell_m, retries, best_of, out_dir, want_overlay = args
+    seed, cell_m, retries, best_of, out_dir, want_overlay, routes = args
     attempts, passing = [], []
     t0 = time.perf_counter()
     drawn = None
@@ -534,7 +540,7 @@ def run_seed(args):
         rec = {'index': index, 'atlas_ok': attempt['accepted'], 'atlas_reasons': attempt['reasons'],
                'controls': attempt['controls']}
         if attempt['accepted']:
-            nav_rep, d = navigate(grid, res['arrays'])
+            nav_rep, d = navigate(grid, res['arrays'], options={'routes': True} if routes else None)
             rec['nav'] = nav_rep
             rec['accepted'] = nav_rep['ok']
             if nav_rep['ok']:
@@ -599,6 +605,8 @@ def main(argv=None):
     ap.add_argument('--best-of', type=int, default=1,
                     help='score this many passing attempts and keep the best (default: first)')
     ap.add_argument('--overlay', help='seeds that also get an overhead route overlay PNG')
+    ap.add_argument('--routes', action='store_true',
+                    help='keep every routed leg as crop-relative metres (G2b exact checks)')
     ap.add_argument('--jobs', type=int, default=0)
     args = ap.parse_args(argv)
     if args.jobs <= 0:
@@ -612,7 +620,8 @@ def main(argv=None):
     summaries, timings, per_seed = [], {}, {}
     t0 = time.perf_counter()
     for name, seeds in sets:
-        work = [(s, args.cell, args.retries, args.best_of, str(out), s in overlays) for s in seeds]
+        work = [(s, args.cell, args.retries, args.best_of, str(out), s in overlays, args.routes)
+                for s in seeds]
         if args.jobs > 1:
             with ProcessPoolExecutor(max_workers=args.jobs) as pool:
                 results = list(pool.map(run_seed, work))
