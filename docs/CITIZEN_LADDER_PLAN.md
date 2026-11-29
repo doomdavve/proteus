@@ -1,16 +1,19 @@
 # Citizen ladder: becoming part of the harbour
 
-Status, 2026-11-21: **proposed, nothing implemented; no pull request is authorized.** The
-working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is one menu entry with one
-delivery job, automatic save/resume and a day/night clock, and no money, fuel, boat choice or
-progression. This plan makes the working harbour what a new player gets by default and gives it a
-ladder: start on the lowest rung with a small boat and free local errands, then earn capability
-and freedom (more places, heavier work, faster hulls).
+Status, 2026-11-29: **CL0 complete (refined and specified); CL1a next; no pull request is
+authorized.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is one menu entry
+with one delivery job, automatic save/resume and a day/night clock, and no money, fuel, boat choice
+or progression. This plan makes the working harbour the active sandbox track and default new-player
+path, giving it a capability-first ladder: start on the lowest rung with a small outboard skiff and
+free local errands, then earn capability and freedom (more places, heavier work, faster hulls).
 Decided 2026-11-21: [boat switching](#boat-switching-decided-2026-11-21) is at a quay, and
-[the first-purchase model](#the-first-purchase-decided-2026-11-21) is standing, then a free first boat.
-Done when: a new player lands in the harbour, completes errands without money, earns a first
-purchase, and reaches a second rung that plays differently, all surviving save/resume, with the
-user's acceptance. Next task: CL0 (R0 boat and reach, progression state sketch).
+[the first-purchase model](#the-first-purchase-decided-2026-11-21) is standing, then a free first
+boat. Decided 2026-11-29: playable hulls and plugin-declared handling move immediately after CL0
+(CL1a); quay interaction uses a simple focused quay menu opened while moored; S1 save migration is
+not required yet (experimental saves break cleanly on format bump).
+Done when: a new player lands in the harbour on R0, completes free errands, earns the first boat
+offer and switches at a quay into R1, all surviving save/resume, with the user's acceptance.
+Next task: CL1a (playable hulls and plugin-declared boat catalogue).
 This plan owns the player-facing ladder; the sandbox plan keeps cargo physics, S2 Creative,
 S3 economy detail and S4 fuel. It supersedes the sandbox plan's S3 wording where they differ
 (see [Relation to S0-S7](#relation-to-s0-s7)).
@@ -68,13 +71,13 @@ package data or plugin rules.
 
 | Plugin (package data or rules) | Native C |
 | --- | --- |
-| Errand board, errand definitions, chaining, standing and unlock conditions | Delivery detection and the events it emits (exists, S1c) |
-| Progression rules: what standing unlocks, the first-boat offer, later prices and payouts | Exactly-once transaction commit, save format and migration, file I/O |
+| Errand board, errand definitions, chaining, standing and unlock conditions | Delivery detection, quay menu rendering/input and the events they emit |
+| Progression rules: what standing unlocks, the first-boat offer, later prices and payouts | Exactly-once transaction commit, save format, file I/O |
 | Boat catalogue: which hulls exist, their class, speed within the class, appearance and livery, where they are moored | Solver, contact and support geometry, and the bounded envelope a hull definition must fit |
-| Hull handling parameters, declared within validated ranges (see below) | Validation of those ranges and the physics revision they run under |
+| Hull handling parameters, declared within validated ranges (see [CL0](#cl0-specification-2026-11-29)) | Validation of those ranges and the physics stepping they run under |
 | Reaches, chart marks, quays and berths; which boat a site lends | Placement, clearance and navigation validation |
 | The precision-speed rule (threshold, speed) and fuel numbers when S4 arrives | Applying a speed cap and the fuel tick deterministically |
-| HUD text and errand notices | Drawing, input, cameras |
+| HUD text, quay menu options and errand notices | Drawing, input, cameras |
 
 Consequences:
 
@@ -85,97 +88,194 @@ Consequences:
 - **Hull handling as data is now in scope.** The earlier guardrail ("presets, not raw tuning")
   protected the solver's tested envelope. The way to keep that protection while moving content
   out is bounded, validated declarations: a package declares a hull's handling within native
-  ranges, and invalid values fail at staging, as invalid work sites do. CL0 decides the exact
-  boundary; the default is plugin-declared with native range checks, not registered native presets.
+  ranges, and invalid values fail at staging, as invalid work sites do.
 - **Progression state is plugin-shaped, committed natively.** Rules and definitions live in the
-  package; the save stores stable IDs and counters and commits transactions exactly once.
+  package; the save stores stable IDs, owned/active boat state, cargo/parcel state and the
+  plugin's committed objective checkpoint atomically.
 - **Native solo first** still holds: rooms, replays and browser imports reject new grants until
   qualified, as for `scene.define` and the working-harbour grant.
-- **Package identity and reload:** a changed package that removes an owned boat or errand needs a
-  stated policy (keep, rename or re-lend), decided in CL3 with the save migration.
+- **Package identity and reload:** a changed package that changes work sites or boat definitions
+  invalidates incompatible experimental saves cleanly (via `work_digest` and save format version)
+  until S3 settles long-lived save migration.
 
 ## Boat switching (decided 2026-11-21)
 
 Decision (the user, 2026-11-21): **switch at a quay**, option 1 below. A boat is a moored
 object at the player's home quay or any quay with a berth. Switching is a menu action available
 only while moored and at rest with no cargo or tow, and keeps one active boat. Options 2-4 are
-recorded as rejected alternatives. Facts that constrained it:
-
-- Playable hull recipes need separately tuned handling data, support dimensions from the hull
-  and a physics revision bump before they can be selected ([boat docs](HARBOR_BOATS.md#future-playable-boats)).
-  Today the Nordic liveries share handling; the working harbour has one registered workboat.
-- Cargo, mooring and the crane are tied to the hull's deck and berth; switching mid-job must
-  reject or resolve unresolved cargo, tow and lashing state (the sandbox plan's sale rule).
-- Saves must not duplicate boats or goods, and the day/night session persists across switches.
-
-Candidates considered:
-
-1. **Switch at a quay (chosen).** A boat is a moored object at the player's home quay (or any
-   quay with a berth). Walk-up switching is a menu action available only while moored and at
-   rest with no cargo or tow. It reuses the berth system, keeps one active boat, and makes
-   physical ownership visible in the harbour. Cost: it needs moored player boats in the scene.
-2. **Switch from a boat menu anywhere safe.** Fastest to build, weakest as a citizen fantasy,
-   and open to abuse (swap to dodge a job).
-3. **A job brings its boat.** Each errand lends the right boat and returns it afterwards. Cheap
-   and tidy, but the player owns nothing; it conflicts with purchases.
-4. **A rental/borrow step first, quay ownership later.** Start as 3 to teach capability, grow into 1
-   when the first purchase arrives.
+recorded as rejected alternatives.
 
 Consequence: the scene needs moored player boats, and CL4 must render and contact-test them
 through the harbour's berth system.
 
 ## R0 boat (decided 2026-11-21)
 
-Decision (the user, 2026-11-21): R0 is **a rowing boat with a small attached motor**. Notes for
-CL0, not yet designed:
+Decision (the user, 2026-11-21): R0 is **a rowing boat with a small attached motor**:
 
-- The visual starting point is the existing `BOAT_MODEL_SKIFF` recipe (4.5 x 1.9 m, open hull and
-  benches), whose `engines` field allows one outboard; no new mesh family is needed to try it.
-  Oars and a rowing animation would be new work and are not assumed.
-- Handling is new data: slow, light and responsive, with a small motor (a few knots to low
-  teens, to be tuned by driving), a weak wake and strong sensitivity to waves and passing
-  ferries. This is the playable-hull work in [HARBOR_BOATS](HARBOR_BOATS.md#future-playable-boats)
-  (separate handling data, support dimensions from the hull, a physics revision bump).
-- Rowing is **only the look** (decided 2026-11-21): no oar mode, no oar animation and no separate rowing handling.
-  A near-empty tank instead allows a "precision" speed: a slow, steady, still-controllable
-  pace, so an empty tank never strands the player (the no-debt-spiral rule). Realism is not a
-  goal. Fuel itself is S4; CL0 only reserves the precision-speed hook in the R0 handling data, and
-  S4 decides the threshold and whether it applies to the later boats.
-- Parcels are small enough to hand over at a quay without the crane; the workboat and crane
-  arrive at R1 as capability, so R0 teaches mooring and reading the harbour.
+- The visual starting point is the existing `BOAT_MODEL_SKIFF` recipe (4.5 × 1.9 m, open hull and
+  benches), with `engines = 1` for a small outboard; no new mesh family is needed.
+- Rowing is **only the look** (no oar mode, no oar animation, no separate rowing handling).
+- Handling is plugin-declared data within native bounds: slow (~9–11 knots flat out, displacement
+  hull that does not plane), light and nimble for tight quay approaches, a weak physical wake, and
+  strong sensitivity to waves and passing ferries.
+- A near-empty tank will allow a "precision" speed (a slow, steady, controllable pace so an empty
+  tank never strands the player). Fuel itself stays in S4; CL1a reserves `precision_speed` in
+  `BoatHandling` and the plugin boat schema.
+- Parcels are small enough to hand over at a quay without a crane; the workboat and crane arrive
+  at R1 as capability, so R0 teaches mooring, reading wakes/currents and navigating the harbour.
 
 ## The first purchase (decided 2026-11-21)
-
-"Free errands until the first purchase" needs a trigger when there is no money. The user
-confirmed this reading on 2026-11-21:
 
 - **Errands pay nothing visible.** Completing them records a count of finished errands per
   place ("standing"), not money.
 - **The first boat comes from standing, not a payment**: after a set number of errands the
-  harbourmaster offers a loan or a first purchase, which the player accepts at no price. This
-  is the "borrowing preview" the sandbox plan already wanted.
+  harbourmaster offers the R1 flat-deck workboat at no price via the quay menu.
 - **Money starts after that**, with the first paid errand, posted prices and the S3 rules (single
   currency, fixed quoted payouts, no market).
 
-Rejected: money that exists from the start but stays hidden, which would read as a hidden
-feature.
+## CL0 specification (2026-11-29)
+
+CL0 settles the plugin surface, hull-handling boundary, R0 boat/reach, quay/parcel hand-off,
+focused quay menu and progression state split before implementation begins.
+
+### 1. Hull-handling-as-data boundary (CL1a)
+
+Native `BoatHandling` (`src/core/boat.h`) gains optional hull-dynamics fields whose zero values
+reproduce the existing `speedboat`, `explorer`, `cabin` and `grodan` constants bit-for-bit.
+Because recorded/networked speedboat handling is untouched, **`BOAT_PHYSICS_REVISION` stays 9**
+(no break to course replays, network peers or Winterfell); sandbox saves guard boat definitions
+through `boat_scene_work_digest`.
+
+A free work package may declare `scene.work.boats`, a list of 1 to `BOAT_SCENE_WORK_BOATS` (8)
+boat entries, and select the starting boat with `scene.work.boat = "<id>"`. When `scene.work.boats`
+is omitted, `scene.work.boat = "flat_deck"` (or omitted) selects the existing built-in flat-deck
+workboat so existing packages (`outer-work`, `basin-work`) remain valid unchanged.
+
+Each `scene.work.boats[i]` entry declares:
+
+| Field | Type / range | Notes |
+| --- | --- | --- |
+| `id` | string, 1–23 ASCII id chars, unique | Stable ID referenced by `scene.work.boat`, offers and saves |
+| `model` | `"flat_deck"` or `BoatModelKind` name (`"skiff"`, `"runabout"`, `"cruiser"`, `"sailboat"`, `"workboat"`, `"speedboat"`) | Visual mesh family; `"flat_deck"` keeps the open cargo-deck mesh |
+| `length`, `beam` | optional numbers (`3.0..16.0` m, `1.2..5.0` m) | Overrides model preset dimensions and derives default hull contact footprint if `hull` is omitted |
+| `engines` | optional integer `0..2` | Overrides outboard count (e.g. `1` on `"skiff"` for R0) |
+| `hull`, `deck`, `trim` | optional RGB `{r, g, b}` (`0..255`) | Optional livery override |
+| `name` | optional string (valid painted hull name) | Optional painted name on the hull |
+| `cargo_deck` | optional table `{ x, y, z }` (`x: 0.5..2.5`, `y: 0.3..2.0`, `z: 0.5..4.0`) | Present enables crane-loadable deck + lashing; absent means parcel-only boat |
+| `berth` | optional table `{ left, right, front, back }` | Assisted berth capture box in site frame; derived from hull size when omitted |
+| `handling` | optional table (bounded ranges below) | Validated at staging; invalid values reject the package |
+
+Validated native `handling` ranges (`src/core/boat.c` / `src/core/boat_scene_definition.c`):
+
+| Parameter | Validated range | Default (0 = speedboat / derived) | R0 `skiff` target | R1 `flat_deck` target |
+| --- | --- | --- | --- | --- |
+| `thrust` | `0.5 .. 25.0` | `3.1` (`flat_deck`) | `2.05` (~5.1 m/s / ~10 kt) | `3.1` |
+| `yaw_inertia` | `0.8 .. 40.0` | derived from hull | `1.5` (nimble turns) | `5.0` |
+| `support_fore` | `0.6 .. 8.0` m (`<= length * 0.48`) | `1.4` m (speedboat) | `1.55` m | `1.8` m |
+| `support_across` | `0.3 .. 3.0` m (`<= beam * 0.48`) | `0.65` m (speedboat) | `0.72` m | `1.05` m |
+| `pitch_inertia` | `0.5 .. 40.0` | `2.0` | `1.25` (lively pitch on waves) | `3.4` |
+| `roll_inertia` | `0.15 .. 15.0` | `0.45` | `0.28` (feels wakes strongly) | `0.95` |
+| `engine_arm` | `0.8 .. 8.0` m (`<= stern + 0.3`) | `1.6` m | `2.05` m | `2.1` m |
+| `drag_linear` | `0.08 .. 1.0` | `0.22` | `0.26` | `0.22` |
+| `drag_quadratic` | `0.005 .. 0.25` | `0.025` | `0.032` | `0.025` |
+| `planing` | boolean or `{ enter, exit }` (`2.5..20.0`, `exit < enter`) | `true` (`6.5 / 5.0`) | `false` (displacement) | `false` |
+| `lateral_grip` | `0.3 .. 3.0` | `1.0` | `0.85` | `1.0` |
+| `max_engine_angle` | `0.25 .. 0.85` rad | `0.55` | `0.68` (tight quay pivot) | `0.55` |
+| `wake_scale` | `0.1 .. 2.0` | `1.0` | `0.35` (weak skiff wake) | `0.75` |
+| `precision_speed` | `0.5 .. 4.0` m/s (optional; S4 hook) | `0` (inactive) | `1.8` m/s | `1.8` m/s |
+
+### 2. Sheltered reach, non-crane quays and parcel hand-off (CL1b)
+
+- Raise `BOAT_SCENE_WORK_SITES` from `4` to `12` (`receivers` bitmask widened to `uint16_t`).
+- Add work-site preset `"quay"` (`BOAT_SCENE_WORK_QUAY`): a low timber/stone mooring quay with
+  fenders, bollards and an assisted berth — **no crane and no heavy cargo pad**. Surveyed by the
+  same map/berth/module/traffic clearance checker as platforms, with a tighter non-crane footprint.
+- **Parcel hand-off** stays strictly one active job load at a time (no S0c multi-body solver):
+  - Native parcel state tracks whether a parcel is carried (`bool carried`, `unsigned load`,
+    `char label`, `unsigned origin_site`, `unsigned destination_site`), rendered as a visible tied
+    bundle/box resting on the skiff bench or workboat deck with a small trim/mass effect.
+  - Loading or handing off a parcel happens while moored at a matching site through the quay menu
+    (Lua issues `parcel.load` / `parcel.deliver` or native commits and emits `parcel.delivered` /
+    `parcel.loaded`), keeping physics simple and deterministic.
+- **Sheltered Eriksberg reach** (surveyed in CL1b against `outer` water, marina and traffic):
+  - Home quay at the north end of the Eriksberg inlet (near the existing service site), plus 2–3
+    sheltered quays around Eriksberg / the marina entrance / nearby south-bank or pier landings so
+    R0 errands take 1–3 minutes each, cross gentle wakes and traffic lanes, and stay readable by
+    sight and chart buoys — with **no invisible walls** if the player ventures out into the river.
+
+### 3. Focused quay menu contract (CL2)
+
+Keep the sailing HUD minimal (no on-screen help text). While moored at any built work site in helm
+view, a single prompt (`E QUAY`, or `ENTER QUAY`) opens a compact, keyboard-navigable quay menu
+(Up/Down, Enter to select, Escape/E to close). The world continues on its tick clock (or pauses
+cleanly while browsing — decide in CL2; keeping ticks running while moored matches crane mode).
+
+Plugin surface for the quay menu:
+
+- **Native event → Lua:**
+  - `work.moored { id = "<site_id>" }` and `work.unmoored { id = "<site_id>" }` so Lua knows
+    which quay the player is moored at and refreshes contextual options.
+  - `quay.select { id = "<option_id>" }` when the player activates an option in the quay menu.
+- **Lua commands → Native:**
+  - `quay.clear {}` and `quay.option { id, label, value }` (up to 8 options per moored site, using
+    the existing `BoatPluginCommand` shape: `kind`, `id`, `label`, `value`, `generation`) to list
+    available errands, parcel pickup/handoff, boat offers, or owned-boat switches at the current
+    quay.
+  - `boat.unlock { id = "<boat_id>" }` (CL4) and `boat.switch { id = "<boat_id>" }` (CL4, rejected
+    unless moored at rest with no cargo/parcel/tow).
+  - `parcel.give { id = "<site_id>" }` / `parcel.clear {}` (CL1b/CL2) to place or clear the
+    visible parcel prop on the active boat.
+
+This reuses the exact existing `BoatPluginCommand` / `BoatPluginEvent` transaction pipeline (12-tick
+committed batches, deterministic replay, no new Lua callbacks).
+
+### 4. Progression state & save format split (CL3)
+
+- **Clean break from S1 saves (decided 2026-11-29):** bump `BOAT_SANDBOX_SAVE_FORMAT` to `3`.
+  Format 1/2 experimental saves are cleanly rejected/set aside rather than carrying S1 migration
+  code.
+- **Ownership split (zero duplication):**
+  - **Lua `objective.state`** (already saved atomically in `BoatSandboxSave.objective`): owns all
+    game rules and progression numbers — per-place standing, active/completed errands, money (CL5),
+    offer flags and unlocked reaches.
+  - **Native `BoatSandboxSave` v3**: owns physical/world state — active boat ID, owned boat IDs
+    and moored berth assignments (CL4), parcel carried state (CL1b), crate/crane snapshot, site
+    built flags, boat pose, and T4 day/night clock.
+- **Exactly-once commits:** every errand completion, boat offer acceptance and purchase commits in
+  one 12-tick objective batch alongside native state changes and marks an autosave milestone.
+
+### 5. Plugin surface summary by step
+
+| Step | New plugin schema / commands / events | Docs updated in step |
+| --- | --- | --- |
+| CL1a | `scene.work.boats[]`, `scene.work.boat` (by ID), validated `handling` & visual recipe | `PLUGIN_API.md`, `PLUGIN_PLAN.md` |
+| CL1b | `BOAT_SCENE_WORK_SITES` → 12, site preset `"quay"`, parcel commands/events (`parcel.give`, `parcel.clear`, `work.moored`, `work.unmoored`) | `PLUGIN_API.md`, `PLUGIN_PLAN.md` |
+| CL1c | `outer-work` starts on R0 `skiff` at home quay; Working Harbour default Single Player entry | `PLAYING.md`, `COMMAND_LINE.md` |
+| CL2 | Quay menu commands (`quay.clear`, `quay.option`) and `quay.select` event; 3–5 R0/R1 errands + standing in `outer-work` | `PLUGIN_API.md`, `BOAT_HUD.md` |
+| CL3 | `BOAT_SANDBOX_SAVE_FORMAT` v3 (active/owned boats, parcel state, atomic objective state) | `PLUGIN_API.md` |
+| CL4 | `boat.unlock`, `boat.switch`, moored player-boat berths (`home_berth` on sites/boats) | `PLUGIN_API.md`, `HARBOR_BOATS.md` |
+| CL5 | Paid errands, currency HUD/quay options and boat purchases in `outer-work` (uses existing commands) | `PLUGIN_API.md` |
+| CL6 | Tow fitting & disabled-craft site/errand surface (specified before CL6) | `PLUGIN_API.md` |
 
 ## Steps
 
-One branch and one pull request for the whole track once the user approves a PR, built from small,
-focused commits (one per step). Each step ends with its plan status, evidence and limits updated.
-Playable steps need the user to play; the plan never infers acceptance.
+One branch (`feat/citizen-ladder`) and one pull request for the milestone once the user approves a
+PR, built from small, focused commits (one per step). Each step ends with its plan status,
+evidence and limits updated. Playable steps need the user to play; the plan never infers
+acceptance.
 
-| Step | Result | Needs |
-| --- | --- | --- |
-| CL0 | Name the plugin surface each step needs and settle the hull-handling-as-data boundary; specify the R0 rowing boat (see [R0 boat](#r0-boat-decided-2026-11-21)), the sheltered reach and a parcel hand-off; write the progression state sketch | | None; decisions made |
-| CL1 | The working harbour becomes the default new-player path (title/menu), still reachable and still leaving free ride untouched; first-run flow lands on R0 with no HUD help text over the screen | CL0 |
-| CL2 | The errand board: three to five varied R0/R1 errands as package data, a local standing counter, errand chaining that reuses S1's delivery events; free, no money | CL1 |
-| CL3 | Progression state in the save (versioned, migrating the existing S1 save): standing, owned boats, unlocked reaches, completed projects; exactly-once for rewards; autosaves as today | CL2 |
-| CL4 | The first boat offer and the chosen switching mechanism, with a second playable hull (handling data, support dimensions, physics revision bump) | CL3, boat work |
-| CL5 | Money and the first paid errand and purchase, with posted prices; S3's rules | CL4, user fun check |
-| CL6 | Rung R2: T0 towing toy as the next capability | CL5 |
-| CL7 | Closing step: move the ladder's contract into a spec (`docs/WORKING_HARBOUR.md`, already a listed candidate), drop or schedule leftovers, mark this plan done or history | all |
+| Step | Result | Needs | Status |
+| --- | --- | --- | --- |
+| CL0 | Specify the plugin surface per step, hull-handling-as-data boundary, R0 skiff, sheltered reach, quay/parcel hand-off, focused quay menu and save split | User decisions (2026-11-21, 2026-11-29) | Done (2026-11-29) |
+| CL1a | Playable hulls and plugin-declared boat catalogue: extended `BoatHandling` (buoyancy support span, inertia, drag, displacement/planing, wake scale, precision-speed hook), `scene.work.boats[]` with staging range checks, and recipe-based workboat rendering (`skiff` with outboard + existing `flat_deck`) | CL0 | Next |
+| CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Pending |
+| CL1c | Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Pending |
+| CL2 | Focused quay menu (`E QUAY` while moored) driven by plugin commands/events; 3–5 varied R0/R1 errands in `outer-work`, per-place standing counter and chaining; free, no money | CL1c | Pending |
+| CL3 | Save format v3 (clean break from S1 saves): active/owned boats, parcel state and Lua progression checkpoint saved atomically with autosave milestones | CL2 | Pending |
+| CL4 | First boat offer from standing (free R1 `flat_deck`), moored owned boats rendered/contact-tested at quays, and quay boat switching (moored, at rest, no cargo/parcel/tow) | CL3, user R0 play check | Pending |
+| CL5 | Money (`KR`), first paid errands, posted prices and purchasing additional hulls within R0/R1 classes (S3 rules) | CL4, user R1 play check | Pending |
+| CL6 | Rung R2: T0 towing toy as the next capability | CL5 | Pending |
+| CL7 | Closing step: move the ladder's contract into `docs/WORKING_HARBOUR.md`, drop or schedule leftovers, mark this plan done or history | All | Pending |
 
 Later rungs (R3, R4) and S4 fuel are scheduled only after R2 is judged fun.
 
@@ -183,28 +283,32 @@ Later rungs (R3, R4) and S4 fuel are scheduled only after R2 is judged fun.
 
 This plan reorders the sandbox plan's later slices around the player's role, not their number:
 
-- CL0-CL2 build on S1 (merged) and need nothing from S2.
-- CL3-CL5 are S3 (saved Working Harbour), split by ladder rung; the sandbox plan's S3 text on
+- CL0–CL2 build on S1 (merged) and need nothing from S2.
+- CL3–CL5 are S3 (saved Working Harbour), split by ladder rung; the sandbox plan's S3 text on
   currency, prices and exactly-once remains the contract.
 - CL6 is T0 and the front of S5; S4 fuel follows R2.
 - S2 Creative harbour stays a separate toybox and is not on the ladder's critical path.
 - S7 cooperative play stays deferred to the plugin P5 follow-up.
 
-## Defers (Open loops board check, 2026-11-21)
+## Defers (Open loops board check, 2026-11-29)
 
-Named so this plan does not quietly absorb them: S1 fun review and S0c qualification stay with
-the sandbox plan; the structured HUD proposal ([BOAT_HUD](BOAT_HUD.md#structured-contextual-information-proposed-2026-11-07))
-stays proposed but CL1 should not add help text; the user's night/cargo/cycle acceptance of T4 and
-the DAMAGED hint check stay open; sandbox authoring leftovers stay unscheduled; marina resident
-routes and collision avoidance stay with the marina plan; Vinga and the Gothenburg landmarks stay
-on the adventure plans; multiplayer sandbox (S7) is out of scope.
+Named so this plan does not quietly absorb them: S1 fun review and S0c qualification (16-body
+stress ceiling, crane/cargo audio, browser/touch) stay with the sandbox plan; the broader
+structured HUD proposal ([BOAT_HUD](BOAT_HUD.md#structured-contextual-information-proposed-2026-11-07))
+stays proposed while CL2 uses a small focused quay menu; T4 night/cargo/cycle user acceptance and
+the DAMAGED/`.rejected` manual check stay open; sandbox authoring leftovers stay unscheduled;
+marina resident routes and collision avoidance stay with the marina plan; Skerry Reach
+(`archipelago`) stays separate; Vinga and Gothenburg landmarks stay on the adventure plans;
+multiplayer sandbox (S7) is out of scope.
 
 ## Risks
 
-- **Boat work is the long pole.** A second playable hull needs handling, support and physics
-  revisions before any rung beyond R1 works.
+- **Boat feel is the first gate.** Moving playable hulls to CL1a lets the user drive the R0 skiff
+  early; if it feels sluggish or too twitchy on wakes, tune the Lua handling values before adding
+  more errands.
 - **Free errands may feel aimless** without a reward; standing and unlocking places must show
   visible change in the harbour (a quay that opens, a boat that appears at the berth).
 - **Default entry changes first impressions**; keep the controls teachable without on-screen help
   and keep free ride one click away.
-- **Save migration**: the S1 save must load into the ladder without a reset or duplicated goods.
+- **Quay menu scope creep**: keep the quay menu to a single clean list of options supplied by Lua
+  so it stays fast to build and readable at 320×200 / 480×300.
