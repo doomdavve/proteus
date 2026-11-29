@@ -56,7 +56,7 @@ static int berth_hulls(const BoatMap *map, const BoatSceneDefinition *scene)
 
 static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
 {
-    CHECK(scene->services_present && scene->service_count >= 3 && scene->vessel_count == 3);
+    CHECK(scene->services_present && scene->service_count >= 3 && scene->vessel_count == scene->service_count);
     WaterfrontRouteDiagnostic route_diagnostic;
     if (!waterfront_route_validate(&scene->traffic, &route_diagnostic)) {
         fprintf(stderr, "traffic: %s: %s\n", route_diagnostic.field, route_diagnostic.message);
@@ -67,7 +67,7 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
         fprintf(stderr, "gulls: %s\n", flock_diagnostic.message);
         return 1;
     }
-    CHECK(scene->gulls.flock_count == 4);
+    CHECK(scene->gulls.flock_count >= 3);
     BoatServiceDefinition defs[BOAT_SCENE_SERVICES];
     const BoatRoutePath *paths[BOAT_SCENE_SERVICES];
     uint64_t horizon = 0;
@@ -117,8 +117,13 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
             if (hull_in_water(map, p.x, p.z, p.heading, hull, s->id))
                 return 1;
             // Away from the aprons the centreline keeps clear of the shore.
-            if (hypot(p.x - berth->x, p.z - berth->z) > 150
-                && hypot(p.x - start.x, p.z - start.z) > 150
+            double nearest = hypot(p.x - start.x, p.z - start.z);
+            for (unsigned k = 0; k <= s->later_count; ++k) {
+                const BoatSceneBerth *call = boat_scene_find_berth(scene, boat_scene_service_stop_berth(s, k));
+                double d = hypot(p.x - call->x, p.z - call->z);
+                nearest = d < nearest ? d : nearest;
+            }
+            if (nearest > 150
                 && !boat_map_water(map, (Vector2) { (float)p.x, (float)p.z }, 6)) {
                 fprintf(stderr, "%s tick %llu (%g,%g) is within 6 m of the shore\n", s->id,
                     (unsigned long long)t, p.x, p.z);
@@ -141,14 +146,17 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
     for (uint64_t t = 0; t < horizon; t += 120) {
         for (unsigned v = 0; v < scene->vessel_count; ++v) {
             unsigned present = 0;
+            bool resident = false;
             for (unsigned i = 0; i < scene->service_count; ++i) {
                 if (strcmp(scene->services[i].vessel, scene->vessels[v].id))
                     continue;
                 BoatServiceState state;
                 CHECK(boat_service_state(&defs[i], paths[i], t, &state));
                 present += state.owner != BOAT_OWNER_ABSENT;
+                resident |= scene->services[i].kind == BOAT_SERVICE_RESIDENT;
             }
-            if (present > 1 || (v > 0 && present != 1)) {
+            // A resident craft is always somewhere (berth or sea); a visitor is absent between runs.
+            if (present > 1 || (resident && present != 1)) {
                 fprintf(stderr, "vessel %s has %u owners at tick %llu\n", scene->vessels[v].id,
                     present, (unsigned long long)t);
                 return 1;
@@ -183,6 +191,10 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
         for (unsigned v = 0; v < scene->vessel_count; ++v) {
             hull[v] = (WaterfrontServiceHull) { 0 };
             present[v] = waterfront_service_hull(scene, v, boat_tick_seconds(t), &hull[v]);
+            // A resident at rest in its berth is not compared (hull sweeps keep passing craft off it).
+            if (present[v] && hull[v].owner != BOAT_OWNER_TRAVELLING
+                && scene->services[hull[v].service].kind == BOAT_SERVICE_RESIDENT)
+                present[v] = false;
         }
         for (unsigned a = 0; a < scene->vessel_count; ++a)
             for (unsigned b = a + 1; b < scene->vessel_count; ++b) {

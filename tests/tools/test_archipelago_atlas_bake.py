@@ -28,6 +28,45 @@ def segment_distance(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
 
 
+def check_voyages(test, manifest):
+    """G4b: generated voyages from the discovered sites (any dressed seed)."""
+    v = manifest['voyages']
+    test.assertIsNotNone(v)
+    kinds = [c['kind'] for c in v['craft']]
+    places = {p['name']: p['role'] for p in manifest['places']}
+    sites = {s['name']: s['role'] for s in manifest['settlements']}
+    fishing = [n for n, r in sites.items() if r == 'fishing']
+    dropped = {(d['craft'], d['site']): d['reason'] for d in v['drops']}
+    for d in v['drops']:
+        test.assertTrue(d['reason'] and d['craft'], d)
+    ferry = [c for c in v['craft'] if c['kind'] == 'ferry']
+    villages = [n for n, r in sites.items() if r == 'village']
+    if len(villages) >= 2 and ('ferry', None) not in dropped:
+        test.assertEqual(len(ferry), 1, v['drops'])
+        calls = ferry[0]['calls']
+        test.assertTrue(2 <= len(calls) <= 4, calls)
+        test.assertGreaterEqual(len({b.split('_')[0] for b in calls}), 2)
+        test.assertEqual(calls[-1], ferry[0]['tour'][0].lower() + '_visit')   # back where it began
+        test.assertTrue(all(sites[n] == 'village' for n in ferry[0]['tour']))
+    fishers = [c for c in v['craft'] if c['kind'] == 'fisher']
+    test.assertEqual(len(fishers) + sum(1 for (k, _) in dropped if k == 'fisher'), len(fishing), v['drops'])
+    # Two leisure craft between distinct sites; a seed that cannot route a second one says so.
+    test.assertGreaterEqual(kinds.count('leisure'), 1, v['drops'])
+    if kinds.count('leisure') < 2:
+        test.assertIn(('leisure', None), dropped, v['drops'])
+    homes = {c['home'] for c in v['craft'] if c['kind'] == 'leisure'}
+    test.assertEqual(len(homes), kinds.count('leisure'))
+    for c in v['craft']:
+        if c['kind'] == 'leisure':
+            test.assertNotEqual(c['target'], c['home'])
+            test.assertIn(c['target'], sites)
+        test.assertTrue(c['exact']['hull_swept'])
+        test.assertLessEqual(c['pieces'], 96)
+    test.assertGreaterEqual(v['covers_hours'], 2.0)
+    test.assertGreater(v['min_separation_m'], 100)
+    test.assertEqual(len({c['berth'] for c in v['craft']}), len(v['craft']))
+
+
 class AtlasBake(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -235,6 +274,11 @@ class AtlasBake(unittest.TestCase):
         tops = [max(v[1] for v in self.vertices) for _ in (0,)]
         self.assertGreaterEqual(tops[0], 55)
 
+    def test_pilot_seed_keeps_its_voyages(self):
+        check_voyages(self, self.manifest)
+        kinds = {c['kind'] for c in self.manifest['voyages']['craft']}
+        self.assertEqual(kinds, {'ferry', 'fisher', 'leisure'})
+
     def test_default_bake_untouched(self):
         shipped = ROOT / "assets/geometry/archipelago"
         manifest = json.loads((shipped / "manifest.json").read_text())
@@ -245,7 +289,7 @@ class AtlasBake(unittest.TestCase):
 
 
 class DressedOtherSeed(unittest.TestCase):
-    """G3a: a seed beyond the pilot bakes fully dressed (voyages wait for G4)."""
+    """G3a/G4b: a seed beyond the pilot bakes fully dressed with its own generated voyages."""
 
     OTHER = 22
 
@@ -262,10 +306,10 @@ class DressedOtherSeed(unittest.TestCase):
     def tearDownClass(cls):
         cls.directory.cleanup()
 
-    def test_dressed_without_voyages(self):
+    def test_dressed_with_voyages(self):
         m = self.manifest
         self.assertNotIn('geography_only', m)
-        self.assertIsNone(m['voyages'])
+        check_voyages(self, m)
         self.assertGreaterEqual(m['spawn']['clear_run_m'], 60)
         self.assertIn(m['spawn']['role'], ('village', 'marina'))
 

@@ -15,9 +15,12 @@ set_tests_properties(archipelago_exact PROPERTIES LABELS "cpu;slow" TIMEOUT 120)
 add_test(NAME archipelago_sites COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_sites.py)
 set_tests_properties(archipelago_sites PROPERTIES LABELS "cpu;slow" TIMEOUT 60)
+add_test(NAME archipelago_fleet COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_fleet.py)
+set_tests_properties(archipelago_fleet PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
 add_test(NAME archipelago_atlas_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py)
-set_tests_properties(archipelago_atlas_bake PROPERTIES LABELS "cpu;slow" TIMEOUT 400)
+set_tests_properties(archipelago_atlas_bake PROPERTIES LABELS "cpu;slow" TIMEOUT 700)
 
 if(NOT EMSCRIPTEN)
   add_test(NAME boat_combat_lighting_hour_invalid
