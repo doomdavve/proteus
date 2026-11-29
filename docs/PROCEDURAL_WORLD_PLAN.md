@@ -11,7 +11,8 @@
 **G3a** — Implemented 2026-11-29; the user drove seeds 5/22/103 2026-11-29: "quite good", villages look similar across maps (variety later, not a blocker), more marinas and villages wanted in places ([results](#g3a-site-discovery--2026-11-29)): site discovery fits the G0 role mix to the coast of any G2a-accepted seed (ten seeds baked dressed, seed 5 keeps its pilot layout and voyages); the berth cap (32) and, on one seed, the triangle budget bind.
 **G3b** — Implemented 2026-11-29, user drive owed ([results](#g3b-shore-frames-and-repairs--2026-11-29)): the wharf cut keeps its sites (one `water_not_manifold` drop left of 14), the white pier rectangle was culled dock skirts (fixed), bent coasts get turned docks, the scene part budget is 3,072 and the spawn village 56 houses beyond seed 5; GPU p99 4.0 ms (seed 5) to 7.4 ms (seed 22).
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
-**Next** — G4b: generated voyages on every seed (ferry, fishing and leisure paths and services from the discovered sites); the user drives the G3b/G4a bins first. Village variety and more villages/marinas wait on the triangle budget.
+**G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
+**Next** — User drive of the G4b bins (`build/g4b-<seed>-bin`), then the G4 closing step and G5. Village variety and more villages/marinas wait on the triangle budget; shore detail for a sense of speed is an [open item](#g4b-generated-voyages--2026-11-29).
 
 ### Staged implementation
 
@@ -935,7 +936,7 @@ photographed, and the G3a screenshots of the other sites were not retaken. The o
 `water_not_manifold` drop (seed 23) and the pinch legs on seeds 23 and 113 are unresolved. The ribbon cut
 applies only to chains of docks that start within 1.5 m of each other. The old shipped bake still has inward
 skirts. Variety between villages, a fourth village and more marinas remain deferred (triangle budget above).
-Seeds beyond 5 still have no voyages or gulls (G4b).
+Seeds beyond 5 have generated voyages and gulls since G4b.
 
 ### G4a berths and multi-stop services — 2026-11-29
 
@@ -997,10 +998,91 @@ title start, manifest and rejection cases). The shipped bake is unchanged. **GPU
 GASTHAMN call: the ferry's cabin stands behind the pier) against `gasthamn-before-call.png` (`--time 300`, no ferry). The view was not framed on the hull, so
 this shows presence at the call, not the berth fit; the SALTVIK call (1,638 s) is beyond the 900 s capture limit. Inspected by the agent only.
 
-**Limits.** No user drive. FISKELAGE is not a ferry call. Reservations are the whole run span, not per-call windows, so a berth cannot be
+**User feedback (2026-11-29), a drive of the seed-5 ferry, not G4 acceptance:** "It works great! I think it's a tad slow but functionally it works great." The ferry speed was first to be raised to about 13 m/s; the user then corrected that ("13 m/s quite fast actually. Perhaps we just need more things on the islands to have a frame of reference of how fast it is."), so the ferry stays at 10 m/s (see G4b).
+
+**Limits.** No user drive of the other seeds. FISKELAGE is not a ferry call. Reservations are the whole run span, not per-call windows, so a berth cannot be
 shared between two services inside one service window. The multi-stop ferry exists on seed 5 only; seeds 22 and later still have no
 voyages (G4b). A craft only docks at empty visitor slots; fishing and leisure runs remain residents. Plugin multi-stop runs are limited
 by four wire pieces per path. The world's 128 berths raise the dressed-seed boat counts (boat meshes per scene) and were not re-timed.
+
+### G4b generated voyages — 2026-11-29
+
+Agent-implemented on `feat/living-archipelago` (macOS; Debug tests, Release GPU bins). Not user-accepted. The user's drive of the seed-5
+ferry (G4a) said "It works great! I think it's a tad slow but functionally it works great." and, on a proposed 13 m/s, "13 m/s quite
+fast actually. Perhaps we just need more things on the islands to have a frame of reference of how fast it is." The ferry therefore stays
+at 10 m/s. **Open item (a later dressing step, not G4b):** the ferry feels a tad slow probably because the islands lack nearby detail for
+a sense of speed (trees, rocks, shore clutter, sheds, markers).
+
+**What it does.** `tools/archipelago_fleet.py` (planning, schedule, scene data, gulls) over the routing primitives of
+`tools/archipelago_voyages.py`; the seed-5 names and the `PILOT_SEED` voyage branch are gone (`PILOT_SEED` still keeps seed 5's settlement
+layout). For any dressed seed, from the sites the settlement step discovered:
+- **Ferry:** one multi-stop visitor run home village - villages - home (nearest-neighbour order, at most 4 calls, the way home included),
+  every call at the village's empty visitor berth. Fewer than two villages: skipped (`no_second_village`). A village without a fillet-safe
+  leg is dropped (`no_fillet_safe_leg`); calls beyond 96 pieces or about 45 minutes are left out (`path_pieces`, `tour_length`).
+- **Fishing:** one boat per fishing harbour from a free work-boat berth to open water 1.4-2.4 km out (outermost first: 300, 200 or 120 m of
+  open sea all round, joined to the berth by water of route clearance), dwell 150 s, and back. Drops: `no_open_water_ground`,
+  `no_route_to_open_water`, `no_free_workboat_berth`.
+- **Leisure:** two cruisers from different marinas, each to a boathouse group (else nearest village or marina), at most 1,500 s a trip;
+  no small local laps. Drops: `no_trip_from_site`, `fewer_than_wanted`.
+- **Gulls:** the seed-5 four flocks by role (fishing harbour, followers of the first fishing boat, spawn village, a boathouse group).
+- **Exact checks:** each leg or trip is hull-swept at 2 m against the final mesh (0.15 m outline clearance, evaluated on a 0.1 m lattice so
+  the answer never depends on sweep order), fillets use radii 7-60 m, and every finished path is swept again against the resting hulls
+  of the other craft (`exact_hull_check`). A call or craft that fails is dropped, never faked; `manifest.json` "voyages.drops" has the reason.
+- **Timetable:** all services share one period (the longest run, whole minutes, at least 25 min) and repeat for four hours (at least
+  two). Residents are phased by search so craft that are under way or docked stay at least 100 m apart (`separation` drops a craft that
+  cannot); craft resting in their berths are not compared, the hull sweeps keep passing craft off them. Berth reservations come from
+  the shared validator (the ferry's three berths and every resident's own).
+- **Contract changes:** `BOAT_SCENE_VESSELS` 4 to 6 (two fishing harbours, two leisure craft and the ferry need five); `BOAT_ROUTE_PATH_PIECES`
+  72 to 96 (a three-call 20 km run is 93 pieces; the plugin wire still carries four); `sizeof(WakePlugin)` stays within 2 MiB. Plugin
+  and room wires read the counts from the constants, so no byte layout changed.
+
+**Speed of the bake.** The route searches dominate, so the likely legs, fishing grounds and trips are searched in parallel in forked workers
+(deterministic: the same results for any worker count; failed searches stop at a work budget of 60 searches, never a clock) and the
+sequential planners read the caches. Voyage planning is about 30-90 s of a bake on 8 cores; the dressed bake itself is about 100-170 s.
+Bakes (8 cores, one at a time): seed 5 109 s, 24 108 s, 103 116 s, 107 122 s, 22 201 s, 23 240 s. **Seeds 22 and 23 are over the
+three-minute guide** (their dressing is the slower share and their failed searches the rest); not optimised further.
+
+| Seed | Ferry run (calls) | Fishing | Leisure | Period | Min. separation | Drops |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 | SALTVIK - KYRKVIK - SALTVIK (2), 46 pieces | 2 (FISKELAGE, SILLVIK) | 2 (SEGELHAMN to KLINTHUS, GASTHAMN to ALHOLMEN) | 1,500 s | 521 m | leisure BATVIK `no_trip_from_site` |
+| 22 | SALTVIK - HAMNHOLM - KYRKVIK - SALTVIK (3), 93 pieces, 20.4 km | 2 | 2 (GASTHAMN to HOLMEN, BATVIK to NOTHUS) | 2,400 s | 254 m | none |
+| 103 | HAMNHOLM - KYRKVIK - HAMNHOLM (2) | 0 of 1 | 2 | 1,500 s | 252 m | FISKELAGE `no_route_to_open_water`; ferry calls at SALTVIK `no_fillet_safe_leg` |
+| 24 | HAMNHOLM - KYRKVIK - HAMNHOLM (2), 65 pieces | 1 | 2 | 1,620 s | 237 m | leisure BATVIK `no_trip_from_site` |
+| 107 | SALTVIK - HAMNHOLM - SALTVIK (2) | 0 | 2 | 1,500 s | 855 m | fishing `no_free_workboat_berth`, `no_route_to_open_water` |
+| 23 | none: `no_navigable_village_pair` | 2 | 2 | 1,620 s | 787 m | ferry; leisure GASTHAMN `no_trip_from_site` |
+| 12 | none: `no_second_village` (one village; baked by an earlier revision of this step) | 2 | 2 | 1,620 s | 179 m | ferry |
+
+Seed 5's voyages changed (timetable, ferry to KYRKVIK instead of GASTHAMN, a second fishing boat and cruiser); the shipped bake is unchanged.
+The seed-5 ferry's FISKELAGE call is still not made.
+
+**Tests.** `tests/tools/test_archipelago_fleet.py` (`archipelago_fleet`, `cpu;quick`, 17 fast fixtures with fake legs): no second village skips the
+ferry with a reason, two villages give a run that ends at home, four calls at most and nearest first, a village without a safe leg or
+a run over the piece capacity loses its call by name, a fishing harbour with no open-water ground or no open-water path is a named drop,
+grounds of two harbours stay apart, leisure craft use distinct sites with shortfall and out-of-range drops, labels and ids, a two-hour
+repeat with separation, and the scene text (vessel, service, later-call and flock counts). `archipelago_atlas_bake` checks the voyages of
+seeds 5 and 22 (its timeout is now 700 s), and `validate_boat_archipelago_pilot` was generalised (any vessel and flock count, every
+call's berth exempt from the 6 m shore rule, resting residents not compared for separation).
+
+**Verification 2026-11-29 (macOS).** In `build`: `ctest -L quick` 411 of 411; `archipelago_generator`, `archipelago_exact`, `archipelago_sites`
+and `archipelago_atlas_bake` (277 s) passed. In `build-pilot` (Debug) `PROTEUS_ARCHIPELAGO_BAKE_DIR` now points at the new seed-5 bake (`build/g4b/s5`, gitignored) and `ctest -R archipelago` passed 12 of 12. The seed-22 bake passes `validate_boat_archipelago_pilot` (3 calls, 5 services, closest 254 m,
+4.0 h). **GPU (Release `build/g4b-5-bin`, `-22-`, `-103-`, `-24-`):** `caffeinate -diu ./build/g4b-<seed>-bin/wake_velocity --no-audio
+--location archipelago --frames 300` exit 0 for seeds 5, 22 and 103. Screenshots in [docs/procedural/g4b](procedural/g4b) (`--renderer gpu
+--lighting-hour 14`), inspected by the agent only: `seed22-ferry-docked-hamnholm.png` (ferry alongside the pier), `seed22-fishing-boat-under-way.png`
+(a red fishing boat with its wake), `seed24-ferry-docked-kyrkvik.png`, `seed24-fishing-boat-under-way.png` (a small boat far out). Several
+starts gave only open water or the pier without the hull in view: a ferry call is hidden behind a pier from some angles, and a start next
+to a berth is often not navigable, so a call is found from the place approach. The ferry at seed 103 KYRKVIK and seed 5 KYRKVIK was not
+clearly seen.
+
+**How to watch (`--start x,z,heading_degrees`, `--time` seconds, at most 900).**
+- Seed 22: ferry at HAMNHOLM `--start 2366,-502,226 --time 400` (call 357-447 s); fishing boat from SILLVIK `--start 4468,2851,315 --time 190`.
+- Seed 24: ferry at KYRKVIK `--start 800,-1162,101 --time 750` (call 705-795 s); fishing boat from FISKELAGE `--start -1138,-3136,45 --time 190`.
+- Seed 103: ferry at KYRKVIK `--start -348,-1305,289 --time 185` (call 137-227 s; not confirmed in view).
+- Seed 5: ferry at KYRKVIK `--start -1440,3900,357 --time 550` (call 512-602 s; not confirmed in view); the SALTVIK call is after 900 s.
+
+**Limits.** No user drive. Ferry piece capacity limits a run to about 20 km. Seeds with one village or no navigable village pair have no
+ferry, and harbours whose basin entrance admits no fillet-safe leg lose calls or boats. Leisure craft turn near a place rather than
+docking there (only the ferry docks away from home). Craft pass resting craft by hull clearance, not by the 100 m rule. Plugin multi-stop
+runs are still limited to four wire pieces. Bake times above are for 8 cores.
 
 ### Astra plan review — 2026-11-28
 
