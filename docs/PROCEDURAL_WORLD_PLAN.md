@@ -6,11 +6,8 @@
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
-**G1b-1** — Atlas seed 5 plays natively through a non-default bake ([results](#g1b-1-pilot-bake--2026-11-28)).
-**G1b-2** — Seed 5 dressed with granite relief, a 48-house village, a marina, a fishing harbour and five boathouse groups ([results](#g1b-2-pilot-settlements--2026-11-28)); the user drove it on GPU 2026-11-28 (feedback below), G1b acceptance still owed.
-**G1b-3** — Seed 5 now has a ferry, a fishing boat, a leisure cruiser and gulls on repeating timetables ([results](#g1b-3-pilot-voyages--2026-11-28)); the ferry calls at two places, not three; the user drove it on GPU 2026-11-29 and followed boats ("Looks great! I followed some boats around and it looked good.").
-**G1b-4** — GPU frame time measured on seed 5 at the spawn village, SALTVIK and GASTHAMN: gpu p99 at most 3.4 ms, no GPU frame over 16.7 ms (paced frame intervals jitter around 16.7 ms) ([results](#g1b-4-pilot-frame-timing--2026-11-29)); the target is met on this machine.
-**Next** — G1b acceptance by the user, then G2; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
+**G1b** — Accepted by the user 2026-11-29 after GPU drives of seed 5: realistic islands, a 48-house village, marina, fishing harbour, boathouse groups and three timetabled docking craft; gpu p99 ≤ 3.4 ms ([bake](#g1b-1-pilot-bake--2026-11-28), [settlements](#g1b-2-pilot-settlements--2026-11-28), [voyages](#g1b-3-pilot-voyages--2026-11-28), [timing](#g1b-4-pilot-frame-timing--2026-11-29)).
+**Next** — G2 exact navigation over ≥ 100 seeds (started 2026-11-29); G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ## Invented coastlines — plan requested 2026-11-28
 
