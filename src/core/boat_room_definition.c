@@ -395,6 +395,17 @@ static void service_wire(RoomWire *w, BoatSceneDefinition *s)
             w->ok = false;
         v->dock_piece = (unsigned)integer(w, v->dock_piece, 1);
         v->start_tick = (uint32_t)integer(w, v->start_tick, 4);
+        v->repeat_ticks = (uint32_t)integer(w, v->repeat_ticks, 4);
+        v->runs = (unsigned)integer(w, v->runs, 2);
+        v->later_count = (unsigned)integer(w, v->later_count, 1);
+        if (v->runs > BOAT_SERVICE_MAX_RUNS || v->later_count > BOAT_SERVICE_MAX_STOPS - 1) {
+            w->ok = false;
+            return;
+        }
+        for (unsigned k = 0; k < v->later_count; ++k) {
+            text(w, v->later[k].berth, sizeof(v->later[k].berth));
+            v->later[k].dock_piece = (unsigned)integer(w, v->later[k].dock_piece, 1);
+        }
     }
 }
 

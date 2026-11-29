@@ -10,6 +10,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define BOAT_SERVICE_MAX_STOPS 4 // Berths one visitor run calls at, including the first.
+
 typedef enum {
     BOAT_SERVICE_RESIDENT, // Moored at its berth outside the path window.
     BOAT_SERVICE_VISITOR, // Absent outside the path window; moored during the dock dwell.
@@ -33,11 +35,17 @@ typedef struct {
     // the one-shot service. Between runs a resident rests moored at its berth; a visitor is absent.
     uint64_t repeat_ticks;
     unsigned runs;
+    // G4a multi-stop visitor: LATER_COUNT further dock pieces, strictly after DOCK_PIECE in path
+    // order, each with its own dwell and berth. Zero is the single-stop service. The vessel is
+    // moored over every stop's dwell and travelling between them; a resident takes no stops.
+    unsigned later_count;
+    unsigned later_docks[BOAT_SERVICE_MAX_STOPS - 1];
 } BoatServiceDefinition;
 
 typedef struct {
     BoatOwner owner;
     uint64_t path_tick; // Path tick for TRAVELLING, or the visitor's dock dwell while MOORED.
+    unsigned stop; // While MOORED: the index of the stop (0 is DOCK_PIECE); otherwise zero.
 } BoatServiceState;
 
 // Berth pose in simulation metres; HEADING uses the path convention atan2(dx, -dz).
@@ -66,9 +74,19 @@ typedef enum {
     BOAT_SERVICE_FAULT_DWELL, // Visitor dock piece is missing or has no dwell.
     BOAT_SERVICE_FAULT_START, // Resident path start is not the berth pose.
     BOAT_SERVICE_FAULT_END, // Resident path end is not the berth pose.
-    BOAT_SERVICE_FAULT_DOCK // Visitor dock piece end is not the berth pose.
+    BOAT_SERVICE_FAULT_DOCK, // Visitor dock piece end is not the berth pose.
+    BOAT_SERVICE_FAULT_STOPS // Later stops: a resident's, too many, or not increasing in path order.
 } BoatServiceFault;
 
+// Stops in a run: one for a resident or a single-stop visitor, 1 + LATER_COUNT for a visitor.
+unsigned boat_service_stop_count(const BoatServiceDefinition *service);
+// Path piece of stop STOP (0 is DOCK_PIECE); UINT_MAX when STOP is out of range.
+unsigned boat_service_stop_piece(const BoatServiceDefinition *service, unsigned stop);
+// The pose check of boat_service_validate for one visitor stop against that stop's berth pose.
+// FAULT_DWELL for a missing dwell, FAULT_DOCK for a pose off the berth, FAULT_STOPS for a bad stop
+// index or list. boat_service_validate checks the stop list's shape and stop 0 only.
+BoatServiceFault boat_service_validate_stop(const BoatServiceDefinition *service,
+    const BoatRoutePath *path, unsigned stop, BoatServiceBerthPose berth, BoatRoutePose *got);
 // Terminal poses equal the berth pose within BOAT_SERVICE_POSE_TOLERANCE: resident start and
 // end; visitor dock piece end. The path must be an open path (not a loop). On a pose fault,
 // GOT (optional) receives the offending path pose so a caller can name it with the berth pose.

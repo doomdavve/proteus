@@ -52,8 +52,7 @@ bool waterfront_service_hull(
         if (strncmp(s->vessel, vessel->id, BOAT_SCENE_TEXT) || route < 0 || !berth)
             continue;
         const BoatRoutePath *path = &scene->traffic.actors[route].open_path;
-        BoatServiceDefinition def = { (BoatServiceKind)s->kind, s->start_tick, s->dock_piece, s->repeat_ticks,
-            s->runs };
+        BoatServiceDefinition def = boat_scene_service_definition(s);
         BoatServiceState state;
         if (!boat_service_state(&def, path, tick, &state) || state.owner == BOAT_OWNER_ABSENT)
             continue;
@@ -65,6 +64,9 @@ bool waterfront_service_hull(
         *hull = (WaterfrontServiceHull) { .present = true,
             .owner = state.owner,
             .service = i,
+            .berth = state.owner == BOAT_OWNER_MOORED
+                ? boat_scene_service_stop_berth(s, state.stop)
+                : s->berth,
             .position = { (float)-pose.x, 0, (float)pose.z },
             .velocity = { -sinf(heading) * speed, 0, -cosf(heading) * speed },
             .heading = heading,

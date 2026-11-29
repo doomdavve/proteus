@@ -368,7 +368,9 @@ static const char *const MARINA[]
     = { "entrance", "berths", "modules", "vessels", "services", NULL };
 static const char *const MARINA_VESSEL[] = { "id", "recipe", "appearance", NULL };
 static const char *const MARINA_SERVICE[]
-    = { "id", "vessel", "berth", "route", "kind", "dock_piece", "start_tick", NULL };
+    = { "id", "vessel", "berth", "route", "kind", "dock_piece", "start_tick", "repeat_ticks",
+          "runs", "stops", NULL };
+static const char *const MARINA_STOP[] = { "berth", "dock_piece", NULL };
 static const char *const TRAFFIC[] = { "vessels", NULL };
 static const char *const GULLS[] = { "flocks", NULL };
 static const char *const FLOCK[] = { "id", "recipe", "x", "z", "count", "seed", "phase", "radius",
@@ -682,6 +684,56 @@ static bool whole_number(lua_State *L, Vm *vm, int entry, const char *path, cons
     return true;
 }
 
+// G4a: a visitor's later calls, `stops = { { berth = "...", dock_piece = n }, ... }`, in path order
+// after the first call (`berth`, `dock_piece`). At most BOAT_SERVICE_MAX_STOPS - 1 entries.
+static bool service_stops(
+    lua_State *L, Vm *vm, int entry, const char *path, BoatServiceKind kind, BoatSceneService *v)
+{
+    char at[64];
+    int type = field(L, entry, "stops", path, at);
+    if (type == LUA_TNIL) {
+        lua_pop(L, 1);
+        return true;
+    }
+    if (type != LUA_TTABLE)
+        return reject(vm, at, "must be a table, not a %s", lua_typename(L, type));
+    if (kind != BOAT_SERVICE_VISITOR)
+        return reject(vm, at, "applies only to a visitor");
+    int list = lua_absindex(L, -1);
+    lua_Unsigned length = lua_rawlen(L, list), entries = 0;
+    lua_pushnil(L);
+    while (lua_next(L, list)) {
+        lua_pop(L, 1);
+        if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 1
+            || (lua_Unsigned)lua_tointeger(L, -1) > length)
+            return reject(vm, at, "must be a list numbered from 1 without gaps");
+        ++entries;
+    }
+    if (entries != length)
+        return reject(vm, at, "must be a list numbered from 1 without gaps");
+    if (length > BOAT_SERVICE_MAX_STOPS - 1)
+        return reject(vm, at, "must list 0 to %d later calls, not %llu",
+            BOAT_SERVICE_MAX_STOPS - 1, (unsigned long long)length);
+    v->later_count = (unsigned)length;
+    for (unsigned k = 0; k < length; ++k) {
+        char item[64];
+        element(item, sizeof(item), at, k + 1);
+        lua_rawgeti(L, list, k + 1);
+        if (lua_type(L, -1) != LUA_TTABLE)
+            return reject(vm, item, "must be a table, not a %s", luaL_typename(L, -1));
+        int stop = lua_absindex(L, -1);
+        double dock;
+        if (!only(L, vm, stop, item, MARINA_STOP)
+            || !string(L, vm, stop, item, "berth", v->later[k].berth, sizeof(v->later[k].berth))
+            || !whole_number(L, vm, stop, item, "dock_piece", BOAT_ROUTE_PATH_WIRE_PIECES, 1, &dock))
+            return false;
+        v->later[k].dock_piece = (unsigned)dock - 1;
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return true;
+}
+
 static bool scene_services(lua_State *L, Vm *vm, int marina, BoatSceneDefinition *s)
 {
     char at[64];
@@ -733,6 +785,22 @@ static bool scene_services(lua_State *L, Vm *vm, int marina, BoatSceneDefinition
         v->kind = (unsigned char)k;
         v->dock_piece = (unsigned)dock - 1;
         v->start_tick = (uint32_t)start;
+        // Optional repeat: RUNS (2 to 256) runs of the path, REPEAT_TICKS apart.
+        char repeat_at[64];
+        double repeat = 0, runs = 0;
+        int repeat_type = field(L, entry, "repeat_ticks", path, repeat_at);
+        lua_pop(L, 1);
+        int runs_type = field(L, entry, "runs", path, repeat_at);
+        lua_pop(L, 1);
+        if (repeat_type != LUA_TNIL || runs_type != LUA_TNIL) {
+            if (!whole_number(L, vm, entry, path, "repeat_ticks", 4294967295.0, 1, &repeat)
+                || !whole_number(L, vm, entry, path, "runs", BOAT_SERVICE_MAX_RUNS, 2, &runs))
+                return false;
+            v->repeat_ticks = (uint32_t)repeat;
+            v->runs = (unsigned)runs;
+        }
+        if (!service_stops(L, vm, entry, path, k, v))
+            return false;
         lua_pop(L, 1);
     }
     lua_pop(L, 1);

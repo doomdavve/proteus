@@ -1182,7 +1182,7 @@ class Worker(unittest.TestCase):
                              set(data["schemas"]["manifest"]["required"]))
         self.assertEqual(data["schemas"]["race"]["properties"]["gates"]["maxItems"], 8)
         marina = data["schemas"]["scene"]["properties"]["marina"]["properties"]
-        self.assertEqual(marina["berths"]["maxItems"], 32)
+        self.assertEqual(marina["berths"]["maxItems"], 128)
         self.assertEqual(marina["modules"]["maxItems"], 64)
         self.assertIn("schema", author.capabilities()["operations"])
         self.assertIn("preview", author.capabilities()["operations"])

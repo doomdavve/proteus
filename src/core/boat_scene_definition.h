@@ -15,7 +15,7 @@
 
 #define BOAT_SCENE_VERSION 3
 #define BOAT_SCENE_TEXT 24 // ID and attachment capacity, including the terminator.
-#define BOAT_SCENE_BERTHS 32
+#define BOAT_SCENE_BERTHS 128
 #define BOAT_SCENE_MODULES 64
 #define BOAT_SCENE_HALF_EXTENT 20000.0f
 #define BOAT_SCENE_ENTRANCE_MIN_WIDTH 4.0f
@@ -91,11 +91,22 @@ typedef struct {
     unsigned char kind; // BoatServiceKind
     unsigned dock_piece; // Visitor: the path piece whose dwell is the stay.
     uint32_t start_tick; // Simulation tick at which path tick zero occurs.
-    // Native-only repeat (see BoatServiceDefinition): zero runs is a one-shot service. Neither
-    // field is in the room or plugin wire formats, so authored scenes stay one-shot.
+    // Repeat (see BoatServiceDefinition): zero runs is a one-shot service.
     uint32_t repeat_ticks;
     unsigned runs;
+    // G4a multi-stop visitor: LATER_COUNT further calls after BERTH/DOCK_PIECE, each at its own
+    // empty berth with the dock piece (path order, strictly increasing) whose dwell is the stay.
+    unsigned later_count;
+    struct {
+        char berth[BOAT_SCENE_TEXT];
+        unsigned dock_piece;
+    } later[BOAT_SERVICE_MAX_STOPS - 1];
 } BoatSceneService;
+
+// The core service definition of S (stops and repeat included).
+BoatServiceDefinition boat_scene_service_definition(const BoatSceneService *s);
+// Berth ID of stop STOP of S (0 is S->berth), or NULL out of range.
+const char *boat_scene_service_stop_berth(const BoatSceneService *s, unsigned stop);
 
 typedef struct {
     char id[BOAT_SCENE_TEXT];

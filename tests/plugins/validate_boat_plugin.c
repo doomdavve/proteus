@@ -592,6 +592,49 @@ static int marina_service_decode(void)
     CHECK(room_back.scene.services[0].dock_piece == 2);
     CHECK(!boat_room_definition_decode(room_bytes, room_size - 1, &room_back, &rd));
 
+    // G4a: repeats and later calls decode, and survive the staging wire and the room definition.
+    const char *multi = service_variant("start_tick = 120",
+        "start_tick = 120, repeat_ticks = 9000, runs = 3,\n"
+        "        stops = { { berth = \"slip\", dock_piece = 4 }, { berth = \"slip\", dock_piece = 2 } }");
+    CHECK(multi);
+    static BoatPluginDecoded repeated, repeated_back;
+    CHECK(boat_plugin_lua_voyage(multi, strlen(multi), "@main.lua", &boat_plugin_default_limits,
+              &repeated.voyage, &d)
+        == BOAT_PLUGIN_OK);
+    const BoatSceneService *sv = &repeated.voyage.scene.services[0];
+    CHECK(sv->repeat_ticks == 9000 && sv->runs == 3 && sv->later_count == 2);
+    CHECK(sv->later[0].dock_piece == 3 && sv->later[1].dock_piece == 1
+        && !strcmp(sv->later[1].berth, "slip"));
+    CHECK(boat_scene_digest(&repeated.voyage.scene) != boat_scene_digest(scene));
+    repeated.kind = BOAT_PLUGIN_KIND_VOYAGE;
+    repeated.parsed = decoded.parsed;
+    memcpy(repeated.manifest, MANIFEST, sizeof(MANIFEST));
+    repeated.manifest_size = strlen(MANIFEST);
+    memcpy(repeated.source, multi, strlen(multi) + 1);
+    repeated.source_size = strlen(multi);
+    CHECK(boat_plugin_wire_encode(&repeated, wire, sizeof(wire), &encoded));
+    CHECK(boat_plugin_wire_decode(wire, encoded, &repeated_back, &d));
+    CHECK(boat_scene_digest(&repeated_back.voyage.scene)
+        == boat_scene_digest(&repeated.voyage.scene));
+    static const struct {
+        const char *to, *field;
+    } later[] = { { "start_tick = 120, stops = { { berth = \"slip\" } }", "stops[1]" },
+        { "start_tick = 120, stops = { { berth = \"slip\", dock_piece = 5 } }", "dock_piece" },
+        { "start_tick = 120, stops = { { berth = \"slip\", dock_piece = 4, x = 1 } }", "stops[1]" },
+        { "start_tick = 120, stops = { {}, {}, {}, {} }", "stops" },
+        { "start_tick = 120, runs = 3", "repeat_ticks" },
+        { "start_tick = 120, repeat_ticks = 9, runs = 1", "runs" } };
+    for (unsigned i = 0; i < sizeof(later) / sizeof(later[0]); ++i) {
+        const char *source = service_variant("start_tick = 120", later[i].to);
+        CHECK(source);
+        static BoatPluginVoyageData voyage;
+        status = boat_plugin_lua_voyage(
+            source, strlen(source), "@main.lua", &boat_plugin_default_limits, &voyage, &d);
+        if (status != BOAT_PLUGIN_SCHEMA || !strstr(d.field, later[i].field))
+            printf("later %u: %s [%s] %s\n", i, boat_plugin_status_name(status), d.field, d.message);
+        CHECK(status == BOAT_PLUGIN_SCHEMA && strstr(d.field, later[i].field));
+    }
+
     // Malformed fields name their path.
     static const struct {
         const char *from, *to, *field;
@@ -1464,7 +1507,7 @@ static int scene_berths(void)
     // Capacity + 1 is rejected by the Lua list decoder before native validation.
     BoatPluginVoyage too_many;
     const char *capacity = variant("return {",
-        "return { scene = { version = 3, marina = { berths = (function() local t={} for i=1,33 do "
+        "return { scene = { version = 3, marina = { berths = (function() local t={} for i=1,129 do "
         "t[i]={} end return t end)() } },");
     CHECK(load(files.manifest, capacity, strlen(capacity), NULL, &too_many, &d)
         == BOAT_PLUGIN_SCHEMA);

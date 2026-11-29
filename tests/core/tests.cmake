@@ -105,6 +105,12 @@ target_compile_options(validate_boat_service PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_service COMMAND validate_boat_service)
 set_tests_properties(boat_service PROPERTIES LABELS "core;cpu;quick")
 # Marina M4: scene vessels and services validate IDs, fit, berth pose binding and reservations.
+add_executable(validate_boat_service_stops tests/core/validate_boat_service_stops.c)
+target_link_libraries(validate_boat_service_stops PRIVATE proteus_boat_core)
+target_compile_options(validate_boat_service_stops PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_service_stops COMMAND validate_boat_service_stops)
+set_tests_properties(boat_service_stops PROPERTIES LABELS "core;cpu;quick")
+
 add_executable(validate_boat_scene_service tests/core/validate_boat_scene_service.c)
 target_link_libraries(validate_boat_scene_service PRIVATE proteus_boat_core)
 target_compile_options(validate_boat_scene_service PRIVATE ${PROTEUS_WARNINGS})

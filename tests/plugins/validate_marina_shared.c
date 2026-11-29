@@ -25,7 +25,7 @@
 #define OLD_VOYAGE_DIGEST 0xe8509272172cb7c4ULL
 #define OLD_LIFE_ENTRY_DIGEST 0xe8509272172cb7c4ULL
 #define OLD_ROOM_ENTRY_DIGEST 0x0692ebb6e02eca36ULL
-#define OLD_ROOM_DIGEST 0x914a7a169b542df6ULL
+#define OLD_ROOM_DIGEST 0xd536aabd921269e9ULL
 
 static BoatWorldResources outer;
 static BoatPluginRevision revision;

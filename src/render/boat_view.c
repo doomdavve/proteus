@@ -888,12 +888,13 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         // Wakes and gulls share the frame's unlit tint; navigation lamps keep their own colour.
         renderer->emissive_tint = lighting.unlit;
         waterfront_draw_traffic(renderer, &traffic);
-        WaterfrontHarborFrame harbor;
+        static WaterfrontHarborFrame harbor; // Large frames stay off the stack (single-threaded).
         waterfront_harbor_evaluate_scene(view->scene, world->water, time,
             waterfront_kit_ground(world->definition->map), &harbor);
         if (!waterfront_draw_harbor(renderer, &cpu->harbor, &harbor))
             return false;
-        WaterfrontSceneFrame birds = { 0 };
+        static WaterfrontSceneFrame birds;
+        birds = (WaterfrontSceneFrame) { 0 };
         waterfront_boating_gulls_scene(view->scene, time,
             (Vector3) { -boat->position.x, boat->height, boat->position.y },
             (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, &birds);
@@ -904,7 +905,8 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         renderer->emissive_tint = (Vector3) { 1, 1, 1 };
     }
     if (world->definition->map == &boat_archipelago_map) {
-        WaterfrontSceneFrame life = { 0 };
+        static WaterfrontSceneFrame life;
+        life = (WaterfrontSceneFrame) { 0 };
         boat_archipelago_evaluate(world->water, time,
             (Vector3) { -boat->position.x, boat->height, boat->position.y },
             (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, &life);

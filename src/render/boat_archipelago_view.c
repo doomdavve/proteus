@@ -131,7 +131,7 @@ void boat_archipelago_evaluate(
             water, time, hull.position, hull.heading, hull.spec.length, hull.spec.beam);
         if (hull.owner == BOAT_OWNER_MOORED) {
             const BoatSceneBerth *berth
-                = boat_scene_find_berth(life, life->services[hull.service].berth);
+                = boat_scene_find_berth(life, hull.berth);
             tie_hull(frame, (unsigned)(berth - life->berths), frame->harbor.boats[slot],
                 &hull.spec, hull.heading);
         }

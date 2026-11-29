@@ -167,6 +167,22 @@ static bool scene_id_taken(const BoatSceneDefinition *scene, const char *id)
     return boat_scene_find_berth(scene, id) || boat_scene_find_module(scene, id);
 }
 
+BoatServiceDefinition boat_scene_service_definition(const BoatSceneService *s)
+{
+    BoatServiceDefinition def = { (BoatServiceKind)s->kind, s->start_tick, s->dock_piece,
+        s->repeat_ticks, s->runs, s->later_count, { 0 } };
+    for (unsigned i = 0; i < s->later_count && i < BOAT_SERVICE_MAX_STOPS - 1; ++i)
+        def.later_docks[i] = s->later[i].dock_piece;
+    return def;
+}
+
+const char *boat_scene_service_stop_berth(const BoatSceneService *s, unsigned stop)
+{
+    if (!s || stop > s->later_count || stop > BOAT_SERVICE_MAX_STOPS - 1)
+        return NULL;
+    return stop ? s->later[stop - 1].berth : s->berth;
+}
+
 // M4: vessels, services and their cross-checks against berths and the traffic routes.
 static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnostic *d)
 {
@@ -201,7 +217,7 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
         hulls += !scene->berths[i].empty;
     if (hulls > BOAT_SCENE_BERTHS)
         return fail(d, "scene.marina.vessels",
-            "plus static berth hulls exceed the 32-hull drawing capacity");
+            "plus static berth hulls exceed the 128-hull drawing capacity");
     BoatServiceDefinition defs[BOAT_SCENE_SERVICES];
     int actor[BOAT_SCENE_SERVICES];
     for (unsigned i = 0; i < scene->service_count; ++i) {
@@ -216,16 +232,28 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
         const BoatSceneVessel *vessel = boat_scene_find_vessel(scene, s->vessel);
         if (!vessel)
             return fail(d, at, "names a missing vessel");
-        indexed(at, sizeof(at), "scene.marina.services", i + 1, ".berth");
-        const BoatSceneBerth *berth = boat_scene_find_berth(scene, s->berth);
-        if (!berth)
-            return fail(d, at, "names a missing berth");
-        if (!berth->empty)
-            return fail(d, at, "names a berth that holds a static hull; use an empty berth");
-        BoatModelSpec slot = boat_scene_berth_resolve(berth);
         BoatModelSpec hull = boat_scene_vessel_resolve(vessel);
-        if (hull.length > slot.length + .001f || hull.beam > slot.beam + .001f)
-            return fail(d, at, "names a berth too small for the vessel's length and beam");
+        const BoatSceneBerth *stop_berth[BOAT_SERVICE_MAX_STOPS];
+        if (s->later_count > BOAT_SERVICE_MAX_STOPS - 1 || (s->later_count && s->kind != BOAT_SERVICE_VISITOR)) {
+            indexed(at, sizeof(at), "scene.marina.services", i + 1, ".stops");
+            return fail(d, at, "are for visitors only and at most 4 calls in all");
+        }
+        for (unsigned k = 0; k <= s->later_count; ++k) {
+            if (k)
+                indexed(at, sizeof(at), "scene.marina.services", i + 1, ".stops");
+            else
+                indexed(at, sizeof(at), "scene.marina.services", i + 1, ".berth");
+            const char *stop_id = boat_scene_service_stop_berth(s, k);
+            stop_berth[k] = boat_scene_find_berth(scene, stop_id);
+            if (!stop_berth[k])
+                return fail(d, at, "names a missing berth");
+            if (!stop_berth[k]->empty)
+                return fail(d, at, "names a berth that holds a static hull; use an empty berth");
+            BoatModelSpec slot = boat_scene_berth_resolve(stop_berth[k]);
+            if (hull.length > slot.length + .001f || hull.beam > slot.beam + .001f)
+                return fail(d, at, "names a berth too small for the vessel's length and beam");
+        }
+        const BoatSceneBerth *berth = stop_berth[0];
         indexed(at, sizeof(at), "scene.marina.services", i + 1, ".route");
         actor[i] = boat_scene_find_route(scene, s->route);
         if (actor[i] < 0)
@@ -239,12 +267,19 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
         indexed(at, sizeof(at), "scene.marina.services", i + 1, ".kind");
         if (s->kind >= BOAT_SERVICE_KINDS)
             return fail(d, at, "must be resident or visitor");
-        BoatServiceDefinition def = { (BoatServiceKind)s->kind, s->start_tick, s->dock_piece,
-            s->repeat_ticks, s->runs };
+        BoatServiceDefinition def = boat_scene_service_definition(s);
         defs[i] = def;
         BoatServiceBerthPose pose = { berth->x, berth->z, berth->heading };
         BoatRoutePose got = { 0 };
         BoatServiceFault fault = boat_service_validate(&def, &route->open_path, pose, &got);
+        for (unsigned k = 1; !fault && k <= s->later_count; ++k) {
+            BoatServiceBerthPose later = { stop_berth[k]->x, stop_berth[k]->z, stop_berth[k]->heading };
+            fault = boat_service_validate_stop(&def, &route->open_path, k, later, &got);
+        }
+        if (fault == BOAT_SERVICE_FAULT_STOPS) {
+            indexed(at, sizeof(at), "scene.marina.services", i + 1, ".stops");
+            return fail(d, at, "must follow the first dock piece in strictly increasing path order");
+        }
         if (fault == BOAT_SERVICE_FAULT_DWELL) {
             indexed(at, sizeof(at), "scene.marina.services", i + 1, ".dock_piece");
             return fail(d, at, "must name a path piece with a positive dwell");
@@ -261,7 +296,12 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
             bool resident = s->kind == BOAT_SERVICE_RESIDENT || o->kind == BOAT_SERVICE_RESIDENT;
             bool overlap = boat_service_reservations_overlap(&defs[j],
                 &scene->traffic.actors[actor[j]].open_path, &def, &route->open_path);
-            if (!strcmp(o->berth, s->berth) && overlap) {
+            bool shared = false;
+            for (unsigned a = 0; a <= o->later_count && !shared; ++a)
+                for (unsigned c = 0; c <= s->later_count; ++c)
+                    shared |= !strcmp(boat_scene_service_stop_berth(o, a),
+                        boat_scene_service_stop_berth(s, c));
+            if (shared && overlap) {
                 indexed(at, sizeof(at), "scene.marina.services", i + 1, ".berth");
                 return fail(d, at, "double-books the berth over an arrival/stay/departure window");
             }
@@ -284,7 +324,7 @@ bool boat_scene_validate(const BoatSceneDefinition *scene, BoatSceneDiagnostic *
     if (scene->version != BOAT_SCENE_VERSION)
         return fail(diagnostic, "scene.version", "must be 3");
     if (scene->berth_count > BOAT_SCENE_BERTHS)
-        return fail(diagnostic, "scene.marina.berths", "exceeds the 32-berth capacity");
+        return fail(diagnostic, "scene.marina.berths", "exceeds the 128-berth capacity");
     if (scene->module_count > BOAT_SCENE_MODULES)
         return fail(diagnostic, "scene.marina.modules", "exceeds the 64-module capacity");
     if (!scene->berths_present && scene->berth_count)
@@ -593,6 +633,11 @@ uint64_t boat_scene_digest(const BoatSceneDefinition *scene)
             if (sv->runs > 1) { // One-shot services keep their earlier digests.
                 count(&hash, "service.repeat", sv->repeat_ticks);
                 count(&hash, "service.runs", sv->runs);
+            }
+            for (unsigned k = 0; k < sv->later_count && k < BOAT_SERVICE_MAX_STOPS - 1; ++k) {
+                fold(&hash, "service.later", 14);
+                fold(&hash, sv->later[k].berth, strlen(sv->later[k].berth) + 1);
+                count(&hash, "service.later_dock", sv->later[k].dock_piece);
             }
         }
     }

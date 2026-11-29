@@ -982,8 +982,9 @@ static BoatPluginStatus check_open_path_traffic(const BoatSceneDefinition *scene
 // M4: a service vessel may touch its own pier or quay while it docks, and nothing else. The dock
 // window is the path piece that holds the stay (visitor) or the first and last pieces (resident).
 typedef struct {
-    int module; // The module exempt from the swept-hull check, or -1.
-    uint64_t begin[2], end[2]; // Path-tick windows, half-open; end == begin when unused.
+    unsigned count; // Windows in use: one per stop, or a resident's first and last pieces.
+    int module[BOAT_SERVICE_MAX_STOPS + 1]; // The module exempt in each window, or -1.
+    uint64_t begin[BOAT_SERVICE_MAX_STOPS + 1], end[BOAT_SERVICE_MAX_STOPS + 1]; // Half-open.
 } DockExemption;
 
 static uint64_t piece_ticks_of(const BoatRoutePathPiece *p)
@@ -992,17 +993,10 @@ static uint64_t piece_ticks_of(const BoatRoutePathPiece *p)
                                            : p->shape.arc.duration_ticks;
 }
 
-static DockExemption dock_exemption(const BoatSceneDefinition *scene, unsigned actor)
+// The pier or quay module nearest BERTH within rope reach, or -1.
+static int dock_module(const BoatSceneDefinition *scene, const BoatSceneBerth *berth)
 {
-    DockExemption x = { .module = -1 };
-    int service = waterfront_service_for_route(scene, actor);
-    if (service < 0)
-        return x;
-    const BoatSceneService *sv = &scene->services[service];
-    const BoatSceneBerth *berth = boat_scene_find_berth(scene, sv->berth);
-    const BoatRoutePath *path = &scene->traffic.actors[actor].open_path;
-    if (!berth || !path->count)
-        return x;
+    int found = -1;
     float best = 20; // Rope reach, as for berth mooring.
     for (unsigned m = 0; m < scene->module_count; ++m) {
         if (scene->modules[m].kind == BOAT_SCENE_MODULE_GANGWAY)
@@ -1010,28 +1004,50 @@ static DockExemption dock_exemption(const BoatSceneDefinition *scene, unsigned a
         float distance = boat_scene_module_distance(&scene->modules[m], berth->x, berth->z);
         if (distance < best) {
             best = distance;
-            x.module = (int)m;
+            found = (int)m;
         }
     }
+    return found;
+}
+
+static DockExemption dock_exemption(const BoatSceneDefinition *scene, unsigned actor)
+{
+    DockExemption x = { 0 };
+    int service = waterfront_service_for_route(scene, actor);
+    if (service < 0)
+        return x;
+    const BoatSceneService *sv = &scene->services[service];
+    const BoatRoutePath *path = &scene->traffic.actors[actor].open_path;
+    if (!path->count)
+        return x;
     uint64_t start[BOAT_ROUTE_PATH_PIECES + 1] = { 0 };
     for (unsigned i = 0; i < path->count; ++i)
         start[i + 1] = start[i] + piece_ticks_of(&path->pieces[i]) + path->pieces[i].dwell_ticks;
-    unsigned first = sv->kind == BOAT_SERVICE_VISITOR ? sv->dock_piece : 0;
-    if (first >= path->count)
-        return x;
-    x.begin[0] = start[first];
-    x.end[0] = start[first + 1];
-    if (sv->kind == BOAT_SERVICE_RESIDENT) {
-        x.begin[1] = start[path->count - 1];
-        x.end[1] = start[path->count];
+    BoatServiceDefinition def = boat_scene_service_definition(sv);
+    unsigned stops = boat_service_stop_count(&def);
+    for (unsigned k = 0; k < stops; ++k) {
+        const BoatSceneBerth *berth = boat_scene_find_berth(scene, boat_scene_service_stop_berth(sv, k));
+        unsigned piece = sv->kind == BOAT_SERVICE_VISITOR ? boat_service_stop_piece(&def, k) : 0;
+        if (!berth || piece >= path->count)
+            continue;
+        x.module[x.count] = dock_module(scene, berth);
+        x.begin[x.count] = start[piece];
+        x.end[x.count++] = start[piece + 1];
+        if (sv->kind == BOAT_SERVICE_RESIDENT) {
+            x.module[x.count] = x.module[0];
+            x.begin[x.count] = start[path->count - 1];
+            x.end[x.count++] = start[path->count];
+        }
     }
     return x;
 }
 
 static bool dock_exempt(const DockExemption *x, unsigned module, uint64_t tick)
 {
-    return x->module == (int)module
-        && ((tick >= x->begin[0] && tick < x->end[0]) || (tick >= x->begin[1] && tick < x->end[1]));
+    for (unsigned i = 0; i < x->count; ++i)
+        if (x->module[i] == (int)module && tick >= x->begin[i] && tick < x->end[i])
+            return true;
+    return false;
 }
 
 // One authored path craft's hull at an absolute simulation tick, as the world shows it: a
@@ -1524,8 +1540,13 @@ static bool same_services(const BoatSceneDefinition *a, const BoatSceneDefinitio
             || strncmp(x->berth, y->berth, sizeof(x->berth))
             || strncmp(x->route, y->route, sizeof(x->route)) || x->kind != y->kind
             || x->dock_piece != y->dock_piece || x->start_tick != y->start_tick
-            || x->repeat_ticks != y->repeat_ticks || x->runs != y->runs)
+            || x->repeat_ticks != y->repeat_ticks || x->runs != y->runs
+            || x->later_count != y->later_count)
             return false;
+        for (unsigned k = 0; k < x->later_count && k < BOAT_SERVICE_MAX_STOPS - 1; ++k)
+            if (strncmp(x->later[k].berth, y->later[k].berth, sizeof(x->later[k].berth))
+                || x->later[k].dock_piece != y->later[k].dock_piece)
+                return false;
     }
     return true;
 }

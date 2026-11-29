@@ -115,8 +115,7 @@ static bool service_interval(
         return false;
     const BoatRoutePath *path = &scene->traffic.actors[route].open_path;
     uint64_t first = waterfront_service_tick(earlier), last = waterfront_service_tick(later);
-    BoatServiceDefinition def = { (BoatServiceKind)s->kind, s->start_tick, s->dock_piece,
-        s->repeat_ticks, s->runs };
+    BoatServiceDefinition def = boat_scene_service_definition(s);
     if (path->loop || first < s->start_tick)
         return false;
     uint64_t run = boat_service_run_start(&def, first);

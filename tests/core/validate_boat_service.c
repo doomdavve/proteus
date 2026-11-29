@@ -52,7 +52,7 @@ int main(void)
     CHECK(!boat_service_dock_interval(&path, 0, &begin, &end)); // No dwell.
     CHECK(!boat_service_dock_interval(&path, 4, &begin, &end)); // No such piece.
 
-    BoatServiceDefinition visitor = { BOAT_SERVICE_VISITOR, 1000, 2, 0, 0 };
+    BoatServiceDefinition visitor = { BOAT_SERVICE_VISITOR, 1000, 2, 0, 0, 0, { 0 } };
     BoatServiceState s;
     CHECK(boat_service_state(&visitor, &path, 999, &s) && s.owner == BOAT_OWNER_ABSENT);
     CHECK(boat_service_state(&visitor, &path, 1000, &s) && s.owner == BOAT_OWNER_TRAVELLING
@@ -76,7 +76,7 @@ int main(void)
     CHECK(fabs(got.x - 12) < 1e-9);
     BoatServiceBerthPose turned = { 12, 195, 0 };
     CHECK(boat_service_validate(&visitor, &path, turned, NULL) == BOAT_SERVICE_FAULT_DOCK);
-    BoatServiceDefinition no_dwell = { BOAT_SERVICE_VISITOR, 0, 0, 0, 0 };
+    BoatServiceDefinition no_dwell = { BOAT_SERVICE_VISITOR, 0, 0, 0, 0, 0, { 0 } };
     CHECK(boat_service_validate(&no_dwell, &path, berth, NULL) == BOAT_SERVICE_FAULT_DWELL);
 
     // Moored pose is the berth pose for the whole stay; direct seeks equal stepped evaluation.
@@ -104,7 +104,7 @@ int main(void)
     out.pieces[1] = arc(10, -30, 10, M_PI, M_PI, 1200);
     out.pieces[2] = line(20, -30, 20, 0, 1200, 0);
     CHECK(boat_route_path_validate(&out, &total));
-    BoatServiceDefinition resident = { BOAT_SERVICE_RESIDENT, 500, 0, 0, 0 };
+    BoatServiceDefinition resident = { BOAT_SERVICE_RESIDENT, 500, 0, 0, 0, 0, { 0 } };
     BoatServiceBerthPose start = { 0, 0, 0 };
     // Ends at (20, 0), not the start: a resident must return to the same berth.
     CHECK(boat_service_validate(&resident, &out, start, NULL) == BOAT_SERVICE_FAULT_END);
@@ -139,13 +139,13 @@ int main(void)
     BoatRoutePath looped = path;
     looped.loop = true;
     CHECK(!boat_service_state(&visitor, &looped, 0, &s));
-    BoatServiceDefinition bad = { BOAT_SERVICE_KINDS, 0, 0, 0, 0 };
+    BoatServiceDefinition bad = { BOAT_SERVICE_KINDS, 0, 0, 0, 0, 0, { 0 } };
     CHECK(!boat_service_state(&bad, &path, 0, &s));
 
     // Repeat: three runs a period apart. Resident rests moored between runs, visitor is absent.
     CHECK(boat_route_path_validate(&path, &total));
     uint64_t period = total + 3000;
-    BoatServiceDefinition again = { BOAT_SERVICE_VISITOR, 1000, 2, period, 3 };
+    BoatServiceDefinition again = { BOAT_SERVICE_VISITOR, 1000, 2, period, 3, 0, { 0 } };
     for (unsigned run = 0; run < 3; ++run) {
         uint64_t at = 1000 + run * period;
         CHECK(boat_service_state(&again, &path, at - 1, &s)
@@ -162,13 +162,13 @@ int main(void)
     CHECK(boat_service_reservation(&again, &path, &a0, &a1) && a0 == 1000
         && a1 == 1000 + 2 * period + total);
     // Interleaved windows of two services on one berth do not collide; exact comparison.
-    BoatServiceDefinition other = { BOAT_SERVICE_VISITOR, 1000 + total, 2, period, 3 };
+    BoatServiceDefinition other = { BOAT_SERVICE_VISITOR, 1000 + total, 2, period, 3, 0, { 0 } };
     CHECK(!boat_service_reservations_overlap(&again, &path, &other, &path));
     other.start_tick = 1000 + total - 1;
     CHECK(boat_service_reservations_overlap(&again, &path, &other, &path));
-    BoatServiceDefinition tight = { BOAT_SERVICE_VISITOR, 0, 2, total - 1, 2 };
+    BoatServiceDefinition tight = { BOAT_SERVICE_VISITOR, 0, 2, total - 1, 2, 0, { 0 } };
     CHECK(!boat_service_state(&tight, &path, 0, &s)); // Runs may not overlap themselves.
-    BoatServiceDefinition rest = { BOAT_SERVICE_RESIDENT, 500, 0, period, 2 };
+    BoatServiceDefinition rest = { BOAT_SERVICE_RESIDENT, 500, 0, period, 2, 0, { 0 } };
     CHECK(boat_service_validate(&rest, &loop4, start, NULL) == BOAT_SERVICE_OK);
     CHECK(boat_service_state(&rest, &loop4, 500 + 1200, &s) && s.owner == BOAT_OWNER_TRAVELLING);
     uint64_t loop_total;
