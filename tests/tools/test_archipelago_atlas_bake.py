@@ -194,9 +194,9 @@ class AtlasBake(unittest.TestCase):
         windows = self.manifest['counts']['residential_windows']
         self.assertIn(f'#define ARCHIPELAGO_WINDOW_COUNT {windows}u', life)
         # the scene draws three panes per window within 430 m of the player: no more than the
-        # 1,536-part scene holds where the player spawns (other villages are 1 km or more away)
+        # 3,072-part scene holds where the player spawns (other villages are 1 km or more away)
         self.assertLessEqual(self.manifest['site_discovery']['caps']['scene_parts_near_spawn']['parts'],
-                             1536, 'window panes must fit the 1,536-part scene')
+                             3072, 'window panes must fit the 3,072-part scene')
 
     def test_berth_hulls_are_clear_water(self):
         """Every moored hull lies in the spawn water body, 0.3 m from any shore or pier edge."""
@@ -282,7 +282,7 @@ class DressedOtherSeed(unittest.TestCase):
                 self.assertGreaterEqual(check['turning_clear_m'], check['need_clear_m'] - 1.0, check)
         caps = d['caps']
         self.assertLessEqual(caps['berths']['used'], caps['berths']['cap'])
-        self.assertLessEqual(caps['scene_parts_near_spawn']['parts'], 1536)
+        self.assertLessEqual(caps['scene_parts_near_spawn']['parts'], 3072)
         self.assertLessEqual(self.manifest['counts']['triangles'], 650_000)
         self.assertLessEqual(self.manifest['counts']['scenery_bytes'], 6_000_000)
         for entry in d['dropped']:

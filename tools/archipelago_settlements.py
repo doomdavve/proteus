@@ -932,6 +932,7 @@ def select_sites(world):
     return out
 
 
+SPAWN_HOUSES = 56           # beyond the pilot: the spawn village, which the 3,072-part scene holds (G3b)
 MIN_VILLAGE_HOUSES = 24     # a village that cannot hold this many houses on its coast is dropped
 SITE_GAP_M = {'village': 500, 'marina': 400, 'fishing': 500, 'boathouse': 250}
 # G0 capacity targets (docs/PROCEDURAL_WORLD_PLAN.md): 2-4 villages, 3-6 marinas, 1-2 fishing
@@ -1024,7 +1025,8 @@ def plan(world, names, group_count=5, routes=None, exclude=(), quota=None, limit
 
     # 1. the spawn place (never dropped: the player starts there)
     if spawn_role == 'village':
-        village = plan_village(P, names['village'][0], spawn, rng)
+        village = plan_village(P, names['village'][0], spawn, rng,
+                               houses=48 if limits is None else SPAWN_HOUSES)
         P.plans.append(village)
     else:
         village = plan_marina(P, names['marina'][0], spawn, world.seed + 11)

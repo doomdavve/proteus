@@ -742,7 +742,7 @@ class AtlasWorld(gen.World):
 
     def site_discovery(self, berths):
         """G3a: what the coast could hold against the G0 targets, what was dropped and why, and
-        which engine caps are used (BOAT_SCENE_BERTHS, the 1,536-part scene, the G0 budgets)."""
+        which engine caps are used (BOAT_SCENE_BERTHS, the 3,072-part scene, the G0 budgets)."""
         P = self.planner
         roles = {r: [p for p in P.plans if p.role == r] for r in ('village', 'marina', 'fishing', 'boathouse')}
         near = sum(1 for w in self.windows if math.hypot(-w['position'][0] - self.spawn[0],
@@ -766,7 +766,7 @@ class AtlasWorld(gen.World):
             "caps": {"berths": {"used": len(berths), "cap": settle.BERTH_CAP,
                                 "sites_without_berths": [p.name for p in P.plans if not p.berths]},
                      "scene_parts_near_spawn": {"windows_within_430_m": near, "parts": 3 * near,
-                                                "cap": 1536},
+                                                "cap": SCENE_PARTS},
                      "triangles": {"used": len(self.triangles), "budget": 650000},
                      "note": "berths bind first: sites past the 32-hull scene definition keep "
                              "their quays and fingers but carry no moored boats"},
@@ -1118,13 +1118,14 @@ class AtlasWorld(gen.World):
         return manifest
 
 
+SCENE_PARTS = 3072                     # WaterfrontSceneFrame.scenery (1,536 until G3b)
 TRIANGLE_TARGET = 640000               # the G0 budget is 650k; keep a margin for the sky and boats
 TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for trimming only
 
 
-def bake(seed, output, shore_step=CELL, geography=False, rebuilds=4):
+def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
     """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
-    excluded and the world is dressed again (at most REBUILDS times); the drop is recorded."""
+    excluded and the world is dressed again (at most `rebuilds` times); the drop is recorded."""
     exclude, drops, trim = set(), [], 0
     for attempt in range(rebuilds + 1):
         try:
