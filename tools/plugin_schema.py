@@ -288,7 +288,7 @@ def schema():
                     "Mast height is sailboat-only, freeboard + 2 through 12 metres; RGB triples are opaque integers",
                     "Painted names use 1..16 A-Z/0-9/space/period/hyphen/apostrophe, including a letter or digit",
                     "marina.modules is 0..64; missing modules keeps the compiled dock furniture",
-                    "marina.vessels is 0..4 and marina.services 0..8; a service names a vessel, an empty",
+                    "marina.vessels is 0..6 and marina.services 0..8; a service names a vessel, an empty",
                     "berth and an open-path traffic route used by no other service; the route's berth pose",
                     "is the berth's; a resident has no dock_piece and a berth holds one service at a time;",
                     "a visitor may list up to three later calls in stops (path order) and repeat with runs",

@@ -187,7 +187,7 @@ const char *boat_scene_service_stop_berth(const BoatSceneService *s, unsigned st
 static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnostic *d)
 {
     if (scene->vessel_count > BOAT_SCENE_VESSELS)
-        return fail(d, "scene.marina.vessels", "exceeds the 4-vessel capacity");
+        return fail(d, "scene.marina.vessels", "exceeds the 6-vessel capacity");
     if (scene->service_count > BOAT_SCENE_SERVICES)
         return fail(d, "scene.marina.services", "exceeds the 8-service capacity");
     if (!scene->services_present)

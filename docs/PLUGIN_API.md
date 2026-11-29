@@ -762,7 +762,7 @@ return {
 | `appearance.hull`, `appearance.deck`, `appearance.trim` | dense triples of Lua integers 0–255 | Opaque RGB; alpha, extra/missing channels, fractions and coercion reject. |
 | `appearance.name` | optional 1–16 ASCII characters: A–Z, 0–9, space, period, hyphen, apostrophe; include a letter/digit | Painted on both hull sides. Empty, unsupported or overlong text rejects without truncation. No lowercase/accented glyphs. |
 | `berths[i].empty` | optional boolean, default false | M4: a slot with no static hull. Its recipe/appearance give the largest hull it fits (length and beam). It has no static contact or camera exclusion; a vessel service occupies it. |
-| `marina.vessels` | dense list of 0–4 records | M4: vessel identity and appearance, separate from any berth. A vessel is drawn only where a service places it. |
+| `marina.vessels` | dense list of 0–6 records | M4: vessel identity and appearance, separate from any berth. A vessel is drawn only where a service places it. |
 | `vessels[i].id`, `.recipe`, `.appearance` | as a berth's | IDs are unique across berths, modules and vessels. `appearance` is validated like a berth's and is the hull every renderer, contact and camera check uses. |
 | `marina.services` | dense list of 0–8 records | M4: a service binds a vessel to empty berths along an open path; G4a adds repeats and later calls. A resident is moored at its berth outside its path window; a visitor is absent outside it and moored during the dock dwell. |
 | `services[i].id` | 1–23, same spelling; unique among services | Stable service identity. |
@@ -904,7 +904,7 @@ an authored open path. The contract:
 - **Reload.** A service timetable (any service field) is a schedule edit: held for Apply, it
   restarts the session, and Undo restores the previous revision under the same rule.
 - **Wire and budgets.** The staging wire is `PSTC`, the room definition v7 inside protocol v17;
-  older content is refused by version (G4a: berths to 128 and repeats and later calls on the wire, breaking compatibility by the owner's decision). Limits: 4 vessels, 8 services, 4 calls per run, 256 runs, 128 hulls.
+  older content is refused by version (G4a: berths to 128 and repeats and later calls on the wire, breaking compatibility by the owner's decision). Limits: 6 vessels, 8 services, 4 calls per run, 256 runs, 128 hulls.
 - **Not provided.** Service trails are cosmetic only, depth is unsurveyed, and nothing
   chooses slips or avoids traffic reactively. The reference package is
   [`marina-berth-demo`](../plugins/marina-berth-demo/README.md); the
