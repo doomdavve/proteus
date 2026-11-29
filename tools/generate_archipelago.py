@@ -294,13 +294,7 @@ class World:
         self.pier_water = []
         # Piers have actual collision footprints. Subtract their convex deck rectangle
         # before compiling water, then conform shared triangle edges after clipping.
-        for start, end in self.docks:
-            dx, dz = end[0]-start[0], end[1]-start[1]
-            length = math.hypot(dx, dz)
-            nx, nz = -dz/length*2.1, dx/length*2.1
-            cutter = [(start[0]+nx, start[1]+nz), (end[0]+nx, end[1]+nz),
-                      (end[0]-nx, end[1]-nz), (start[0]-nx, start[1]-nz)]
-            cutter.reverse()  # Counterclockwise in simulation X/Z.
+        for cutter in self.dock_cutters():
             new_water = []
             for triangle in water:
                 polygon = list(triangle)
@@ -343,6 +337,19 @@ class World:
             # Broad weathered granite shore, heath above it, wooded inner islands.
             self.tri(points, self.land_color(cx, cz, y))
         self.terrain_end = len(self.triangles)
+
+    def dock_cutters(self, docks=None):
+        """The deck rectangles subtracted from the water, one convex polygon per dock."""
+        cutters = []
+        for start, end in (self.docks if docks is None else docks):
+            dx, dz = end[0]-start[0], end[1]-start[1]
+            length = math.hypot(dx, dz)
+            nx, nz = -dz/length*2.1, dx/length*2.1
+            cutter = [(start[0]+nx, start[1]+nz), (end[0]+nx, end[1]+nz),
+                      (end[0]-nx, end[1]-nz), (start[0]-nx, start[1]-nz)]
+            cutter.reverse()  # Counterclockwise in simulation X/Z.
+            cutters.append(cutter)
+        return cutters
 
     def mesh_cells(self, field):
         """Lattice cells (x, z, size): coarse where every sample is deep open water."""

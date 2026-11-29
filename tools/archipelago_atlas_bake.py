@@ -126,7 +126,8 @@ class AtlasWorld(gen.World):
         v = self.vertices[i]
         return (-v[0], v[2])
 
-    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0):
+    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0, ribbon=False):
+        self.ribbon = ribbon                   # cut consecutive wharf docks as a mitred ribbon
         self.trim = trim                       # extra boathouse groups left out for the budget
         self.exclude = set(exclude)            # (role, rank) sites that failed a mesh check
         self.earlier_drops = list(dropped)
@@ -308,6 +309,75 @@ class AtlasWorld(gen.World):
     def clearance(self, x, z):
         iu, iv = (round(t) for t in self.grid_position(x, z))
         return self.dm[iv * self.S + iu]
+
+    def dock(self, start, end):
+        """The base dock with its four skirts wound outward. The base world winds them inward, so
+        the GPU culled them and the pale render-only sea under every deck showed through as white
+        rectangles (the G3a seed-22 fishing pier); the shipped bake keeps its old geometry."""
+        x, z = start
+        ex, ez = end
+        length = math.hypot(ex - x, ez - z)
+        dx, dz = (ex - x) / length, (ez - z) / length
+        half = 2.1
+        a, b = (x - dz * half, 1.6, z + dx * half), (ex - dz * half, 1.6, ez + dx * half)
+        c, d = (ex + dz * half, 1.6, ez - dx * half), (x + dz * half, 1.6, z - dx * half)
+        low = lambda p: (p[0], -.7, p[2])
+        self.quad(a, b, c, d, (142, 119, 86))
+        for p, q in ((a, b), (b, c), (c, d), (d, a)):
+            self.quad(low(q), q, p, low(p), (100, 83, 62))
+        steps = max(1, math.ceil(length / 5))
+        for i in range(steps + 1):
+            t = i / steps
+            for side in (-1, 1):
+                self.box(x + (ex - x) * t + side * dz * half, z + (ez - z) * t - side * dx * half,
+                         .6, .6, -.7, 3.2, (94, 78, 59))
+
+    def dock_cutters(self):
+        """Deck cutters of the base world. With `ribbon` set, consecutive docks of one wharf (each
+        starts within 1.5 m of where the last ended, bending under 20 degrees) are cut as a mitred
+        ribbon: neighbours share the joint edge exactly instead of leaving sub-decimetre slivers
+        where two nearly parallel rectangle sides cross (G3b: the `water_not_manifold` drops)."""
+        def unit(d):
+            n = math.hypot(*d)
+            return (d[0] / n, d[1] / n)
+
+        def joined(a, b):
+            ua = unit((a[1][0] - a[0][0], a[1][1] - a[0][1]))
+            ub = unit((b[1][0] - b[0][0], b[1][1] - b[0][1]))
+            return (math.hypot(b[0][0] - a[1][0], b[0][1] - a[1][1]) < 1.5
+                    and ua[0] * ub[0] + ua[1] * ub[1] > math.cos(math.radians(20)))
+
+        if not self.ribbon:
+            return gen.World.dock_cutters(self)
+        docks, half, cutters, i = self.docks, 2.1, [], 0
+        while i < len(docks):
+            j = i
+            while j + 1 < len(docks) and joined(docks[j], docks[j + 1]):
+                j += 1
+            run = docks[i:j + 1]
+            i = j + 1
+            if len(run) == 1:
+                cutters.extend(gen.World.dock_cutters(self, run))
+                continue
+            dirs = [unit((e[0] - s[0], e[1] - s[1])) for s, e in run]
+            # Left/right edge points at each station: ends take the dock's own normal, joints the
+            # bisector of the neighbours (the joint line is perpendicular to their mean direction).
+            left, right = [], []
+            for k in range(len(run) + 1):
+                if k == 0:
+                    centre, d = run[0][0], dirs[0]
+                elif k == len(run):
+                    centre, d = run[-1][1], dirs[-1]
+                else:
+                    a, b = run[k - 1][1], run[k][0]
+                    centre = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                    d = unit((dirs[k - 1][0] + dirs[k][0], dirs[k - 1][1] + dirs[k][1]))
+                left.append((centre[0] - d[1] * half, centre[1] + d[0] * half))
+                right.append((centre[0] + d[1] * half, centre[1] - d[0] * half))
+            for k in range(len(run)):
+                cutters.append([(left[k][0], left[k][1]), (left[k + 1][0], left[k + 1][1]),
+                                (right[k + 1][0], right[k + 1][1]), (right[k][0], right[k][1])][::-1])
+        return cutters
 
     def mesh_cells(self, field):
         x0, z0, x1, z1 = self.bounds
@@ -681,6 +751,7 @@ class AtlasWorld(gen.World):
             "front_checks": self.front_checks,
             "spawn_place": {"role": P.spawn['role'], "rank": P.spawn['rank'],
                             "docks_squeeze_route": P.spawn['blocks']},
+            "wharf_cut": "ribbon" if self.ribbon else "rectangles",
             "curved_wharves": sum(1 for p in P.plans if p.role in ('marina', 'fishing')
                                   and getattr(p, 'curved', False)),
             "frames": [dict(site=p.name, role=p.role, **p.notes['wharf']) for p in P.plans
@@ -1050,9 +1121,16 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=4):
     excluded and the world is dressed again (at most REBUILDS times); the drop is recorded."""
     exclude, drops, trim = set(), [], 0
     for attempt in range(rebuilds + 1):
-        world = AtlasWorld(seed, shore_step, exclude, drops, trim)
         try:
-            world.build(geography)
+            try:
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim)
+                world.build(geography)
+            except MeshProblem:
+                # G3b: the rectangle cut left sub-decimetre slivers between nearly parallel docks of
+                # a wharf; cut them as a ribbon before giving the site up. Layouts that mesh
+                # cleanly keep the rectangles, so seed 5's pilot geometry does not move.
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True)
+                world.build(geography)
         except MeshProblem as problem:
             # A dock cut left the water non-manifold: drop the site nearest the evidence.
             plans = world.planner.plans[1:]
