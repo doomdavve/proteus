@@ -1073,11 +1073,11 @@ starts gave only open water or the pier without the hull in view: a ferry call i
 to a berth is often not navigable, so a call is found from the place approach. The ferry at seed 103 KYRKVIK and seed 5 KYRKVIK was not
 clearly seen.
 
-**How to watch (`--start x,z,heading_degrees`, `--time` seconds, at most 900).**
-- Seed 22: ferry at HAMNHOLM `--start 2366,-502,226 --time 400` (call 357-447 s); fishing boat from SILLVIK `--start 4468,2851,315 --time 190`.
-- Seed 24: ferry at KYRKVIK `--start 800,-1162,101 --time 750` (call 705-795 s); fishing boat from FISKELAGE `--start -1138,-3136,45 --time 190`.
-- Seed 103: ferry at KYRKVIK `--start -348,-1305,289 --time 185` (call 137-227 s; not confirmed in view).
-- Seed 5: ferry at KYRKVIK `--start -1440,3900,357 --time 550` (call 512-602 s; not confirmed in view); the SALTVIK call is after 900 s.
+**How to watch (`--start x,z,heading_degrees`, `--clock` world seconds: the live game starts with the timetable already at that time, set about 20 s before each call).**
+- Seed 22: ferry at HAMNHOLM `--start 2366,-502,226 --clock 337` (call 357-447 s); fishing boat from SILLVIK `--start 4468,2851,315 --clock 170`.
+- Seed 24: ferry at KYRKVIK `--start 800,-1162,101 --clock 685` (call 705-795 s); fishing boat from FISKELAGE `--start -1138,-3136,45 --clock 170`.
+- Seed 103: ferry at KYRKVIK `--start -348,-1305,289 --clock 117` (call 137-227 s; not confirmed in view).
+- Seed 5: ferry at KYRKVIK `--start -1440,3900,357 --clock 492` (call 512-602 s; not confirmed in view); the SALTVIK call is after 900 s.
 
 **Limits.** No user drive. Ferry piece capacity limits a run to about 20 km. Seeds with one village or no navigable village pair have no
 ferry, and harbours whose basin entrance admits no fillet-safe leg lose calls or boats. Leisure craft turn near a place rather than

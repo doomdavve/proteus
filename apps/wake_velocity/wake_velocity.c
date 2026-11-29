@@ -126,6 +126,30 @@ static void draw_touch_controls(
 
 // D6 (ledger L8): developer studies run on the direct path in their own executable, wake_study,
 // built from this file; the game names it instead of running them.
+// The world clock of --clock: SECONDS (decimals allowed) or MM:SS, at most one day.
+static bool parse_clock_seconds(const char *text, double *seconds)
+{
+    char *end;
+    double minutes = 0, value = strtod(text, &end);
+    if (end == text || !isfinite(value) || value < 0)
+        return false;
+    if (*end == ':') {
+        const char *rest = end + 1;
+        minutes = value;
+        value = strtod(rest, &end);
+        if (end == rest || *end || !isfinite(value) || value < 0 || value >= 60
+            || minutes != floor(minutes))
+            return false;
+    } else if (*end) {
+        return false;
+    }
+    double total = minutes * 60 + value;
+    if (total > 86400)
+        return false;
+    *seconds = total;
+    return true;
+}
+
 static bool study_option(const char *argument)
 {
 #ifdef WAKE_VELOCITY_STUDY
@@ -223,6 +247,8 @@ static void usage(void)
     cli_usage_line(stdout, "--solo --ask --content NAME --save-mode MODE --data-dir DIR",
         "Title capture options; --save-mode is continue, new or delete");
     cli_usage_line(stdout, "--time SECONDS", "Screenshot: 0..60; archipelago 0..900; replay 0..600");
+    cli_usage_line(
+        stdout, "--clock SECONDS", "Start solo play with the world clock advanced (or MM:SS)");
     cli_usage_line(
         stdout, "--time-scale N", "Initial solo live speed 0.25, 0.5, 1, 2, 4 or 8 (default 1)");
     cli_usage_line(stdout, "--frames COUNT", "Stop a smoke run after COUNT frames");
@@ -692,6 +718,8 @@ static int study(int argc, char **argv)
     bool daylight_set = false;
     int time_speed_index = BOAT_TIME_NORMAL; // Solo live play; --time-scale sets its start.
     bool time_scale_set = false;
+    double clock_seconds = 0; // Solo world clock at the start; --clock.
+    bool clock_set = false;
     bool profiler_visible = false;
     const char *performance_report = NULL;
     bool performance_capture = true;
@@ -876,6 +904,10 @@ static int study(int argc, char **argv)
                 goto invalid;
             time_speed_index = matched;
             time_scale_set = true;
+        } else if (strcmp(argv[i], "--clock") == 0 && i + 1 < argc) {
+            if (!parse_clock_seconds(argv[++i], &clock_seconds))
+                goto invalid;
+            clock_set = true;
         } else if (strcmp(argv[i], "--fixed-fov") == 0) {
             camera_settings.fixed_fov = true;
         } else if ((strcmp(argv[i], "--camera-distance") == 0
@@ -939,6 +971,10 @@ static int study(int argc, char **argv)
         && (!(screenshot || demo) || connect_to || host_mode || work_mode || replay_path
             || ghost_path || course || object_crossing)) {
         fprintf(stderr, "--demo-idle needs a solo free/voyage --demo or --screenshot.\n");
+        goto invalid;
+    }
+    if (clock_set && (connect_to || host_mode)) {
+        fprintf(stderr, "--clock is for solo live play; a room keeps its own time.\n");
         goto invalid;
     }
     if (time_scale_set && (connect_to || host_mode)) {
@@ -1384,6 +1420,9 @@ static int study(int argc, char **argv)
     // its authority evaluating objectives and migrations on the isolated worker.
     static WakeLocal local;
     static const BoatLocalScript idle_script = { NULL, idle_demo_input };
+    uint64_t clock_tick = (uint64_t)llround(clock_seconds * BOAT_TICK_HZ);
+    local.start_tick = clock_tick;
+    (void)clock_tick;
     local.script = demo_idle ? &idle_script : NULL;
 #ifdef __EMSCRIPTEN__
     static const WakeObjectiveWorker web_worker = { wake_web_objective_start,
@@ -1406,6 +1445,13 @@ static int study(int argc, char **argv)
         && (course ? plugin.host.kind == BOAT_PLUGIN_KIND_COURSE                                   \
                    : plugin.host.kind == BOAT_PLUGIN_KIND_FREE                                     \
                     || (plugin.host.kind == BOAT_PLUGIN_KIND_VOYAGE && session.voyage_route)))
+    if (clock_set) {
+        if (!LOCAL_ELIGIBLE()) {
+            fprintf(stderr, "--clock needs a solo free boating or voyage session.\n");
+            goto cleanup;
+        }
+        boat_session_set_tick(&session, clock_tick);
+    }
 #endif
     // A neutral review starts looking along the placed hull immediately, including tick zero.
     if (demo_idle)
@@ -1452,7 +1498,7 @@ static int study(int argc, char **argv)
         if (scripted_local
             && (!wake_local_open(&local, &session, objects, worlds, 0)
                 || !wake_local_scripted_drive(
-                    &local, &session, objects, (uint64_t)round(time / BOAT_TICK_SECONDS)))) {
+                    &local, &session, objects, clock_tick + (uint64_t)round(time / BOAT_TICK_SECONDS)))) {
             fprintf(stderr, "Single player could not start: %s.\n", local.local.failure);
             goto cleanup;
         }

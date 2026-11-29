@@ -767,6 +767,39 @@ static int repeated_sessions(void)
     return clean_commands();
 }
 
+// --clock: a session opened at tick START_TICK holds the world clock there on both endpoints and
+// the session, and drives the same boat as a session that opened at zero (calm basin water has
+// no traffic or waves, so the clock changes nothing physical). Time-keyed services are pure functions of the
+// tick, so this clock is the only thing they need.
+static int clock_offset(void)
+{
+    enum { START = 705 * 120, DRIVE = 90 };
+    static const World calm = { BOAT_LOCATION_BASIN, false, false, false, NULL };
+    world = calm;
+    scripted = autopilot = voyaging = false;
+    game.script = NULL;
+    game.traced = NULL;
+    Boat boats[2];
+    for (unsigned run = 0; run < 2; ++run) {
+        game.start_tick = run ? START : 0;
+        play_open(&play);
+        CHECK(wake_local_open(&game, &play.session, &play.objects, worlds(), 100));
+        CHECK(lp->tick == game.start_tick);
+        CHECK(lp->server.fleet.state.tick == game.start_tick
+            && lp->server.fleet.state.wakes.tick == game.start_tick);
+        CHECK(lp->client.fleet.state.tick == game.start_tick);
+        CHECK(wake_local_scripted_drive(
+            &game, &play.session, &play.objects, game.start_tick + DRIVE));
+        CHECK(play.session.tick == game.start_tick + DRIVE);
+        CHECK(boat_session_time(&play.session) == boat_tick_seconds(game.start_tick + DRIVE));
+        CHECK(lp->server.fleet.state.wakes.tick == game.start_tick + DRIVE);
+        boats[run] = play.session.boat;
+    }
+    CHECK(memcmp(&boats[0], &boats[1], sizeof(Boat)) == 0);
+    game.start_tick = 0;
+    return 0;
+}
+
 static int startup_failure(void)
 {
     world = BASIN;
@@ -2855,6 +2888,7 @@ int main(int argc, char **argv)
         TEST_CASE(restart_generation),
         TEST_CASE(repeated_sessions),
         TEST_CASE(startup_failure),
+        TEST_CASE(clock_offset),
         TEST_CASE(queue_saturation),
         TEST_CASE(resync_escalation),
         TEST_CASE(resync_8x),

@@ -369,6 +369,15 @@ attempt's ticks). The developer studies, voyages, working-harbour packages, room
 session path. At exit the game
 prints a `Local session:` line with its generation, ticks, chunks and restarts.
 
+`--clock SECONDS` starts a solo session with the world clock already advanced, so a timetable
+moment (a ferry docking at 705 s) can be watched without waiting. SECONDS is non-negative and may
+be decimal, or `MM:SS` (`--clock 11:45` is 705 s). The local authority's fleet and wake pool begin
+at that tick, so traffic, harbour services, gulls and archipelago lighting see the time exactly as
+if the world had run that long, while the boat keeps its normal start or `--start` pose. R restarts
+at the same clock. With `--screenshot`, a capture runs `--time` seconds on from the clock. It needs
+a solo free or voyage session and is rejected with `--connect` or `--host`; rooms keep their own
+time. Not to be confused with `--time`, the scripted capture length.
+
 `--time-scale N` sets the initial solo live speed to 0.25, 0.5, 1, 2, 4 or 8 (default 1). The
 existing `[` / `]` (or typed brackets and `,` / `.`) steps and `\` restore continue to work. It
 is rejected with `--connect` or `--host`; rooms keep their own time. A scripted `--time` capture
