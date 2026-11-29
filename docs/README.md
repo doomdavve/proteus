@@ -18,7 +18,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 | Area | Open loop (human check or unfinished step) | Since | Owner |
 | --- | --- | --- | --- |
-| Procedural world | Reviewed plan reconciled with the original boating/living-harbour scope and recorded density/docking decisions. Next: G0 bounded quality/frame contract, G1 coast-and-settlement-capacity atlas, then recommended G1b dressed drive. Generated voyages reuse shared marina services; runtime is optional, and extra reviewer ingredients remain suggestions. | 2026-11-28 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md#invented-coastlines--plan-requested-2026-11-28) |
+| Procedural world | New-coast generator: G0 contract, G1 atlas and the G1b dressed pilot (seed 5: village, marina, fishing harbour, boathouses, docking craft) accepted by the user. Next: G2 exact navigation over ≥ 100 seeds. Generated voyages reuse shared marina services; runtime is optional. | 2026-11-29 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md#invented-coastlines--plan-requested-2026-11-28) |
 | Wakes | R2b experimental CPU basin trial available; curved handling preservation failed, user comparison next; production recipe unchanged, broader performance/platform review open | 2026-11-19 | [wake research](WAKE_RESEARCH_PLAN.md) |
 | Citizen ladder | Proposed 2026-11-21: boat switching (at a quay) and the first-purchase model (standing, then a free first boat) decided; next task CL0 | 2026-11-21 | [citizen ladder plan](CITIZEN_LADDER_PLAN.md) |
 | Sandbox | S1 fun review; broader S0c qualification; the DAMAGED hint and `.rejected` set-aside were not exercised by hand; structured HUD and T0/S2 proposed, unscheduled | 2026-11-07 | [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md) |
