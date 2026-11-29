@@ -165,17 +165,24 @@ class AtlasBake(unittest.TestCase):
         """G1b-2: counts, free visitor berths, and the life.h tables match the manifest."""
         settlements = {s['name']: s for s in self.manifest['settlements']}
         roles = Counter(s['role'] for s in settlements.values())
-        self.assertEqual((roles['village'], roles['marina'], roles['fishing']), (1, 1, 1))
-        self.assertGreaterEqual(roles['boathouse'], 3)
+        # G3a: the role mix reaches the G0 capacity (2-4 villages, 3-6 marinas, 1-2 fishing
+        # harbours, 15 boathouse groups) and the pilot's own places keep their dressing.
+        self.assertTrue(2 <= roles['village'] <= 4, roles)
+        self.assertTrue(3 <= roles['marina'] <= 6, roles)
+        self.assertTrue(1 <= roles['fishing'] <= 2, roles)
+        self.assertGreaterEqual(roles['boathouse'], 15)
         village = next(s for s in settlements.values() if s['role'] == 'village')
-        self.assertGreaterEqual(village['houses'], 30)
+        self.assertGreaterEqual(village['houses'], 48)
         self.assertGreaterEqual(village['boathouses'], 6)
+        for name in ('SALTVIK', 'GASTHAMN', 'FISKELAGE', 'BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS'):
+            self.assertIn(name, settlements)
         berths = [b for s in settlements.values() for b in s['berths']]
         self.assertLessEqual(len(berths), 32, 'BOAT_SCENE_BERTHS')
         self.assertEqual(len({b['id'] for b in berths}), len(berths))
         for s in settlements.values():
-            if s['role'] in ('village', 'marina', 'fishing'):
+            if s['name'] in ('SALTVIK', 'GASTHAMN', 'FISKELAGE'):
                 self.assertTrue(s['free_visitor_berths'], s['name'])
+            if s['role'] in ('village', 'marina', 'fishing'):
                 self.assertIsNotNone(s['approach'], s['name'])
         for b in berths:
             self.assertLessEqual(len(b['id']), 23)
@@ -186,7 +193,10 @@ class AtlasBake(unittest.TestCase):
         self.assertEqual(berth_table.count('.recipe = BOAT_SCENE_BERTH_'), len(berths))
         windows = self.manifest['counts']['residential_windows']
         self.assertIn(f'#define ARCHIPELAGO_WINDOW_COUNT {windows}u', life)
-        self.assertLessEqual(windows * 3, 1536, 'window panes must fit the 1,536-part scene')
+        # the scene draws three panes per window within 430 m of the player: no more than the
+        # 1,536-part scene holds where the player spawns (other villages are 1 km or more away)
+        self.assertLessEqual(self.manifest['site_discovery']['caps']['scene_parts_near_spawn']['parts'],
+                             1536, 'window panes must fit the 1,536-part scene')
 
     def test_berth_hulls_are_clear_water(self):
         """Every moored hull lies in the spawn water body, 0.3 m from any shore or pier edge."""
@@ -231,6 +241,55 @@ class AtlasBake(unittest.TestCase):
                          manifest['scenery_sha256'])
         self.assertEqual(manifest['seed'], 41717)
         self.assertEqual(manifest['recipe'], 7)
+
+
+class DressedOtherSeed(unittest.TestCase):
+    """G3a: a seed beyond the pilot bakes fully dressed (voyages wait for G4)."""
+
+    OTHER = 22
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        out = Path(cls.directory.name)
+        subprocess.run([sys.executable, str(ROOT / "tools/generate_archipelago.py"),
+                        "--coast-atlas-seed", str(cls.OTHER), "--shore-step", "16",
+                        "--output", str(out)], check=True, capture_output=True)
+        cls.manifest = json.loads((out / "manifest.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def test_dressed_without_voyages(self):
+        m = self.manifest
+        self.assertNotIn('geography_only', m)
+        self.assertIsNone(m['voyages'])
+        self.assertGreaterEqual(m['spawn']['clear_run_m'], 60)
+        self.assertIn(m['spawn']['role'], ('village', 'marina'))
+
+    def test_role_mix_reaches_the_g0_capacity(self):
+        found = self.manifest['site_discovery']['found']
+        self.assertTrue(all(self.manifest['site_discovery']['met'].values()), found)
+        self.assertTrue(2 <= found['village'] <= 4 and 3 <= found['marina'] <= 6
+                        and 1 <= found['fishing'] <= 2 and found['boathouse'] >= 15, found)
+
+    def test_sites_pass_their_entrance_checks_and_caps(self):
+        d = self.manifest['site_discovery']
+        for check in d['front_checks']:
+            self.assertTrue(check['ok'], check)
+            if 'turning_clear_m' in check:
+                self.assertGreaterEqual(check['turning_clear_m'], check['need_clear_m'] - 1.0, check)
+        caps = d['caps']
+        self.assertLessEqual(caps['berths']['used'], caps['berths']['cap'])
+        self.assertLessEqual(caps['scene_parts_near_spawn']['parts'], 1536)
+        self.assertLessEqual(self.manifest['counts']['triangles'], 650_000)
+        self.assertLessEqual(self.manifest['counts']['scenery_bytes'], 6_000_000)
+        for entry in d['dropped']:
+            self.assertIn('reason', entry)
+        for s in self.manifest['settlements']:
+            for b in s['buildings']:
+                self.assertLessEqual(b['plinth_m'], 4.0, (s['name'], b))
 
 
 if __name__ == "__main__":

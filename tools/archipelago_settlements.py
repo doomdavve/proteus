@@ -21,6 +21,11 @@ PLINTH_MAX = 4.0              # G0: stepped plinths up to 4 m, steeper parcels r
 HOUSE_RELIEF = 3.4            # ground range under a house; the skirt adds the roof of the plinth
 SHED_GROUND_MAX = 2.4         # highest ground under a boathouse row; its floor stands on a plinth
 
+BERTH_CAP = 32                # BOAT_SCENE_BERTHS: moored hulls the scene definition can hold
+CLEARANCE_M = 12              # G0 shore clearance of a route
+ROUTE_APRON_M = 130           # route ends: only the no-clip rule applies this close to an end
+ROUTE_TOLERANCE_M = 6.0       # coarse routes are 16 m staircases: a dock only blocks one it nearly clips
+
 WHITE, YELLOW, RED, PALE = (228, 224, 205), (222, 192, 108), (150, 56, 44), (196, 206, 208)
 HOUSE_COLOURS = [WHITE] * 4 + [YELLOW] * 2 + [RED] * 3 + [PALE] + [(216, 214, 198)] * 2
 SHED_RED = [(147, 56, 44), (160, 62, 46), (132, 50, 41), (150, 60, 45), (147, 56, 44)]
@@ -32,6 +37,55 @@ GREY_ROOF = (110, 118, 124)
 def smoothstep(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3 - 2 * t)
+
+
+def segment_distance(p, a, b):
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / max(dx * dx + dz * dz, 1e-9)))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
+
+
+class RouteIndex:
+    """Coarse routes (simulation X/Z polylines with a hull radius) as 4 m samples bucketed by
+    128 m cells, so a planned dock can ask whether it blocks a passage the routes need.
+
+    The contract is the exact check's (tools/archipelago_exact.py): a route keeps the hull plus
+    12 m from shore, to within a metre; inside the 130 m apron of either route end only the hull
+    itself must clear.
+    """
+
+    def __init__(self, routes, step=4.0, cell=128.0):
+        self.cell, self.cells, self.count = cell, {}, 0
+        for points, hull in routes:
+            if len(points) < 2:
+                continue
+            samples = [points[0]]
+            for a, b in zip(points, points[1:]):
+                n = max(1, int(math.dist(a, b) / step))
+                samples += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+                            for k in range(1, n + 1)]
+            for p in samples:
+                apron = math.dist(p, points[0]) < ROUTE_APRON_M or math.dist(p, points[-1]) < ROUTE_APRON_M
+                self.cells.setdefault((math.floor(p[0] / cell), math.floor(p[1] / cell)), []).append(
+                    (p[0], p[1], hull, apron))
+                self.count += 1
+
+    def blocked(self, docks):
+        """The worst sample a dock (start, end) pair list squeezes below the contract, or None."""
+        worst = None
+        for a, b in docks:
+            reach = 10 + CLEARANCE_M + DECK_HALF + 2
+            x0, x1 = min(a[0], b[0]) - reach, max(a[0], b[0]) + reach
+            z0, z1 = min(a[1], b[1]) - reach, max(a[1], b[1]) + reach
+            for cx in range(math.floor(x0 / self.cell), math.floor(x1 / self.cell) + 1):
+                for cz in range(math.floor(z0 / self.cell), math.floor(z1 / self.cell) + 1):
+                    for x, z, hull, apron in self.cells.get((cx, cz), ()):
+                        clear = segment_distance((x, z), a, b) - DECK_HALF
+                        need = hull if apron else hull + CLEARANCE_M - ROUTE_TOLERANCE_M
+                        if clear < need and (worst is None or clear - need < worst['clear_m'] - worst['need_m']):
+                            worst = dict(at=[round(x), round(z)], clear_m=round(clear, 1),
+                                         need_m=round(need, 1), hull_m=hull, apron=apron)
+        return worst
 
 
 class Frame:
@@ -227,6 +281,9 @@ class Planner:
         self.docks = []              # every planned dock (start, end), shared by all plans
         self.plans = []
         self.reserved = []           # rectangles the plans must keep free (spawn run)
+        self.routes = RouteIndex([])  # coarse routes that docks must not block (G3a)
+        self.dropped = []            # sites tried and dropped, with the reason
+        self.limits = {}             # berths each role may take (empty: first come, first served)
 
     # --- shared queries ------------------------------------------------------------------
     def field(self, x, z):
@@ -291,7 +348,7 @@ class Planner:
             previous_wet = wet
         return None
 
-    def frontage(self, shore, anchor, length, radius=110, spread=3.0, zstep=4.0, toward=None):
+    def frontage(self, shore, anchor, length, radius=110, spread=3.0, zstep=4.0, toward=None, fit=False):
         """Straight runs of coast that a wharf of LENGTH fits, best first.
 
         Each entry is (score, frame, z0, x_w): the wharf centre line is x_w in the frame, running
@@ -312,6 +369,18 @@ class Planner:
                 fr = Frame(x, z, math.atan2(nz, nx))
                 zs = [-length / 2 + k * zstep for k in range(int(length / zstep) + 1)]
                 xs = [self.contour_x(fr, zz) for zz in zs]
+                if fit and any(v is not None for v in xs) and (any(v is None for v in xs)
+                                                               or max(xs) - min(xs) > spread):
+                    # Curved coast: turn the frame to the least-squares line of the contour so the
+                    # wharf and its fingers follow the arc's chord and stand on its normal.
+                    pts = [(zz, v) for zz, v in zip(zs, xs) if v is not None]
+                    if len(pts) >= 3:
+                        mz = sum(p[0] for p in pts) / len(pts)
+                        mx = sum(p[1] for p in pts) / len(pts)
+                        var = sum((p[0] - mz) ** 2 for p in pts)
+                        slope = sum((p[0] - mz) * (p[1] - mx) for p in pts) / var if var else 0.0
+                        fr = Frame(x, z, fr.angle - math.atan(slope))
+                        xs = [self.contour_x(fr, zz) for zz in zs]
                 if any(v is None for v in xs) or max(xs) - min(xs) > spread:
                     continue
                 found.append((math.dist((x, z), anchor) / 100.0 + 0.2 * (max(xs) - min(xs)),
@@ -324,7 +393,21 @@ class Planner:
         length, beam = BOATS[kind]
         return make_rect(x, z, length + 0.6, beam + 0.5, math.atan2(fz, fx))
 
+    def berths_left(self, plan):
+        """Hulls the scene definition can still hold (BOAT_SCENE_BERTHS, shared by every site)."""
+        left = BERTH_CAP - len(plan.berths) - sum(len(p.berths) for p in self.plans if p is not plan)
+        limit = getattr(plan, 'berth_limit', None)
+        return left if limit is None else min(left, limit - len(plan.berths))
+
+    def new_plan(self, name, role, centre):
+        """A plan with its share of the berth cap (G3a: seeds beyond the pilot share it fairly)."""
+        plan = Plan(name, role, centre)
+        plan.berth_limit = self.limits.get(role if self.plans else 'spawn')
+        return plan
+
     def accept_hull(self, plan, x, z, fx, fz, kind, axis, deck, visitor):
+        if self.berths_left(plan) <= 0:
+            return None
         hull = self.hull(x, z, fx, fz, kind)
         if not self.wet(hull) or not self.free(hull, 0.15):
             return None
@@ -368,13 +451,16 @@ class Planner:
             berth = self.accept_hull(plan, px, pz, fx, fz, kind, axis, deck, visitor)
             if berth:
                 made.append(berth)
-        return (start, end) if made else None
+        # A finger past the berth cap stays a bare finger: the cap, not the water, ends it.
+        return (start, end) if made or self.berths_left(plan) <= 0 else None
 
     def landing(self, plan, fr, z0, length, x_at, kinds, gap=38.0):
         """A long finger for craft that dock bow first (G1b-3): its slots lie GAP metres out from
         the wharf, so the water behind them is open for an approach along an arc. Tries the wharf
         from its far end; all or nothing. Returns the dock or None."""
         want = sum(len(v) for v in kinds.values())
+        if self.berths_left(plan) < want:
+            return None
         for frac in (0.92, 0.08, 0.5, 0.72, 0.28):
             z = z0 + length * frac
             mark = self.mark()
@@ -414,7 +500,8 @@ class Planner:
         return made
 
     # --- boathouse row on a wharf -----------------------------------------------------
-    def row(self, plan, shore, anchor, count, colours, rng, radius=120, extra=0.0, skip=0, toward=None):
+    def row(self, plan, shore, anchor, count, colours, rng, radius=120, extra=0.0, skip=0, toward=None,
+            fit=False):
         """A wharf with adjoining boathouses behind it; returns the row or None.
 
         Fronts stand against the wharf's back edge, level with its deck (ground must stay under
@@ -424,7 +511,7 @@ class Planner:
         length = rng.uniform(9.0, 10.5)
         wharf_len = count * width + 4 + extra
         tried = 0
-        for score, fr, z0, x_w, _ in self.frontage(shore, anchor, wharf_len, radius, 3.0, toward=toward):
+        for score, fr, z0, x_w, _ in self.frontage(shore, anchor, wharf_len, radius, 3.0, toward=toward, fit=fit):
             front = x_w + DECK_HALF
             rects, highs = [], []
             for k in range(count):
@@ -575,7 +662,7 @@ def rear_node(row, extra=1.5):
 
 def plan_village(P, name, site, rng, houses=48, rows=(6, 5)):
     world = P.world
-    plan = Plan(name, 'village', site['shore'])
+    plan = P.new_plan(name, 'village', site['shore'])
     plan.site = site
     shore = Shore(world, site['shore'][0], site['shore'][1], 250, 4.0)
     anchor = site['shore']
@@ -589,7 +676,7 @@ def plan_village(P, name, site, rng, houses=48, rows=(6, 5)):
     # two-boat jetty on this or the second wharf, and a free visitor slot on the first wharf's face.
     big = {-1: pick_boats(rng, 2, SMALL_POOL), 1: pick_boats(rng, 2, SAIL_POOL)}
     small = {-1: ['SKIFF'], 1: ['SAILBOAT_7M']}
-    if plan.rows:
+    if plan.rows and P.berths_left(plan) > 0:
         row = plan.rows[0]
         span = row['wharf_len']
         P.pier(plan, row['frame'], row['z0'] + span * 0.3, row['x_w'], big)
@@ -599,9 +686,35 @@ def plan_village(P, name, site, rng, houses=48, rows=(6, 5)):
         P.landing(plan, row['frame'], row['z0'], span, lambda z: row['x_w'],
                   {1: [('WORKBOAT', 'visit')]})
     P.houses(plan, shore, centre, houses, rng, 190, spacing=5.5)
-    P.footways(plan, shore, [rear_node(r) for r in plan.rows])
+    roots = [rear_node(r) for r in plan.rows]
+    if not roots:
+        # no wharf row on this coast: the network grows from the waterline at the village centre
+        roots = [(site['shore'][0] + up[0] * 6, site['shore'][1] + up[1] * 6)]
+    P.footways(plan, shore, roots)
     plan.notes['shore'] = shore
     return plan
+
+
+def wharf_options(P, shore, anchor, wharf_len, want=10):
+    """Wharves of WHARF_LEN fitted to the coast near ANCHOR, best first.
+
+    Straight frontage comes first (the pilot's choice). Where the coast has none, the frame is
+    turned to the least-squares line of the contour, which follows a curved waterfront by its
+    chord, and then the wharf is cut into 8 m docks that step more often and further (a tighter arc).
+    """
+    wharves = []
+    for fit, chunk, spread, step in ((False, 3, 2.6, 2.2), (True, 3, 2.6, 2.2), (True, 2, 2.6, 2.2),
+                                     (True, 2, 3.6, 3.2)):
+        for _, fr, z0, _, xs in P.frontage(shore, anchor, wharf_len, 130, 9.0, fit=fit):
+            wharf = Wharf.fit(fr, z0, xs, chunk=chunk, spread=spread, step=step)
+            if wharf:
+                wharf.curved = fit
+                wharves.append(wharf)
+            if len(wharves) >= want:
+                break
+        if wharves:
+            break
+    return wharves
 
 
 def plan_marina(P, name, site, rng_seed, fingers=3):
@@ -609,14 +722,7 @@ def plan_marina(P, name, site, rng_seed, fingers=3):
     shore = Shore(world, site['shore'][0], site['shore'][1], 170, 4.0)
     spacing = 13.5
     wharf_len = 8 + (fingers - 1) * spacing + 17
-    cands = P.frontage(shore, site['shore'], wharf_len, 130, 9.0)
-    wharves = []
-    for _, fr, z0, _, xs in cands:
-        wharf = Wharf.fit(fr, z0, xs)
-        if wharf:
-            wharves.append(wharf)
-        if len(wharves) >= 10:
-            break
+    wharves = wharf_options(P, shore, site['shore'], wharf_len)
     best = None
     for attempt in range(len(wharves) + 1):
         if attempt < len(wharves):
@@ -628,7 +734,7 @@ def plan_marina(P, name, site, rng_seed, fingers=3):
         fr, z0 = wharf.fr, wharf.z0
         rng = random.Random(rng_seed)
         mark = P.mark()
-        plan = Plan(name, 'marina', site['shore'])
+        plan = P.new_plan(name, 'marina', site['shore'])
         plan.site = site
         if P.add_wharf(plan, wharf):
             for k in range(fingers):
@@ -638,7 +744,8 @@ def plan_marina(P, name, site, rng_seed, fingers=3):
                                                   1: pick_boats(rng, 1 if last else 2, MOTOR_POOL)})
             P.landing(plan, fr, z0, wharf.length, wharf.x,
                       {1: [('WORKBOAT', 'visit')], -1: [('CRUISER', 'visit')]})
-        count = len(plan.berths)
+        count = len(plan.berths) + (len(plan.docks) - len(wharf.segments)
+                                    if P.berths_left(plan) <= 0 else 0)
         if attempt == len(wharves) and count:
             build_marina_land(P, plan, shore, wharf, rng)
             plan.notes['shore'] = shore
@@ -673,13 +780,7 @@ def plan_fishing(P, name, site, rng_seed):
     world = P.world
     shore = Shore(world, site['shore'][0], site['shore'][1], 170, 4.0)
     wharf_len = 3 * 12.2 + 13 + 3
-    wharves = []
-    for _, fr, z0, _, xs in P.frontage(shore, site['shore'], wharf_len, 130, 9.0):
-        wharf = Wharf.fit(fr, z0, xs)
-        if wharf:
-            wharves.append(wharf)
-        if len(wharves) >= 10:
-            break
+    wharves = wharf_options(P, shore, site['shore'], wharf_len)
     best = None
     for attempt in range(len(wharves) + 1):
         if attempt < len(wharves):
@@ -691,7 +792,7 @@ def plan_fishing(P, name, site, rng_seed):
         fr, z0 = wharf.fr, wharf.z0
         rng = random.Random(rng_seed)
         mark = P.mark()
-        plan = Plan(name, 'fishing', site['shore'])
+        plan = P.new_plan(name, 'fishing', site['shore'])
         plan.site = site
         if P.add_wharf(plan, wharf):
             zp = z0 + 6.5
@@ -699,7 +800,8 @@ def plan_fishing(P, name, site, rng_seed):
             P.wharf_berths(plan, wharf, z0 + 13.5, ['WORKBOAT'])
             P.landing(plan, fr, z0, wharf.length, wharf.x,
                       {1: [('WORKBOAT', 'visit')], -1: [('WORKBOAT', 'visit')]})
-        count = len(plan.berths)
+        count = len(plan.berths) + (len(plan.docks) - len(wharf.segments)
+                                    if P.berths_left(plan) <= 0 else 0)
         if attempt == len(wharves) and count:
             build_fishing_land(P, plan, shore, wharf, rng)
             plan.notes['shore'] = shore
@@ -753,16 +855,23 @@ def build_fishing_land(P, plan, shore, wharf, rng):
 
 def plan_group(P, name, site, rng, count=5):
     world = P.world
-    plan = Plan(name, 'boathouse', site['shore'])
+    plan = P.new_plan(name, 'boathouse', site['shore'])
     plan.site = site
     shore = Shore(world, site['shore'][0], site['shore'][1], 120, 4.0)
     row = P.row(plan, shore, site['shore'], count, SHED_MIXED, rng, 90)
     if row is None and count > 3:
         row = P.row(plan, shore, site['shore'], 3, SHED_MIXED, rng, 90)
     if row is None:
+        # a gently curved shore: follow the arc's chord
+        row = P.row(plan, shore, site['shore'], count, SHED_MIXED, rng, 90, fit=True)
+    if row is None and count > 3:
+        row = P.row(plan, shore, site['shore'], 3, SHED_MIXED, rng, 90, fit=True)
+    if row is None:
         return None
     fr, x_w = row['frame'], row['x_w']
-    P.pier(plan, fr, row['z0'] + row['wharf_len'] * 0.5, x_w, {-1: [rng.choice(['SKIFF', 'RUNABOUT'])]})
+    boat = [rng.choice(['SKIFF', 'RUNABOUT'])]            # drawn always: the stream stays stable
+    if P.berths_left(plan) > 0:
+        P.pier(plan, fr, row['z0'] + row['wharf_len'] * 0.5, x_w, {-1: boat})
     P.plans.append(plan)
     return plan
 
@@ -782,34 +891,146 @@ def select_sites(world):
     return out
 
 
-def plan(world, names, group_count=5):
-    """Dress the world: the spawn village, one marina, one fishing harbour and boathouse groups."""
+MIN_VILLAGE_HOUSES = 24     # a village that cannot hold this many houses on its coast is dropped
+SITE_GAP_M = {'village': 500, 'marina': 400, 'fishing': 500, 'boathouse': 250}
+# G0 capacity targets (docs/PROCEDURAL_WORLD_PLAN.md): 2-4 villages, 3-6 marinas, 1-2 fishing
+# harbours, 15+ boathouse groups. The planner aims at these quotas and reports what it reaches.
+QUOTA = {'village': 3, 'marina': 4, 'fishing': 2, 'boathouse': 15}
+LEGACY = {'village': 1, 'marina': 1, 'fishing': 1}
+
+
+def plan(world, names, group_count=5, routes=None, exclude=(), quota=None, limits=None):
+    """Dress the world with the role mix the coast can hold.
+
+    The spawn place is dressed first, then (as in the G1b pilot) one marina, one fishing harbour
+    and `group_count` boathouse groups, so those keep their layout; further villages, marinas,
+    fishing harbours and groups follow up to the quota. `routes` are coarse (points, hull)
+    polylines in simulation X/Z that no dock may squeeze; `exclude` holds (role, rank) pairs
+    that failed a check on the finished mesh. `limits` caps the berths per role and for the spawn
+    place, so that a world with more sites than hulls shares them (None: the pilot's allocation).
+    """
+    quota = dict(QUOTA, **(quota or {}))
     P = Planner(world, world.seed)
+    P.routes = RouteIndex(routes or [])
+    P.exclude = set(exclude)
+    P.limits = dict(limits or {})
+    P.tried = set()
     sites = select_sites(world)
     P.reserved.append(make_rect(0, -122, 76, 270, 0))
     for role in sites:
         for e in sites[role]:
             P.reserved.append(make_rect(e['approach'][0], e['approach'][1], 52, 52, 0))
-    chosen = {'village': next(e for e in sites['village'] if math.dist(e['approach'], (0, 0)) < 1),
-              'marina': sites['marina'][0], 'fishing': sites['fishing'][0]}
+    # The spawn is a village or marina approach at the origin: keep its disc and run free of docks.
+    P.obstacles.append((make_rect(0, 0, 60, 60, 0), 'keepout'))
+    P.obstacles.append((make_rect(0, -60, 40, 160, 0), 'keepout'))
+    spawn_role = next(r for r in ('village', 'marina') for e in sites[r] if math.dist(e['approach'], (0, 0)) < 1)
+    spawn = next(e for e in sites[spawn_role] if math.dist(e['approach'], (0, 0)) < 1)
     rng = random.Random(world.seed * 31 + 7)
-    village = plan_village(P, names['village'], chosen['village'], rng)
-    P.plans.append(village)
-    plan_marina(P, names['marina'], chosen['marina'], world.seed + 11)
-    plan_fishing(P, names['fishing'], chosen['fishing'], world.seed + 23)
-    picked = [chosen['village'], chosen['marina'], chosen['fishing']]
+    made = {role: [] for role in sites}
+
+    def name_for(role):
+        return names[role][len(made[role]) % len(names[role])]
+
+    def try_site(role, e, build, checked=True):
+        mark = P.mark()
+        plan = build(name_for(role))
+        reason = None
+        if plan is None:
+            reason = 'no_fit'
+        elif checked:
+            block = P.routes.blocked(plan.docks)
+            if block:
+                reason, detail = 'blocks_passage', block
+            elif role == 'village' and len(plan.houses) < MIN_VILLAGE_HOUSES:
+                reason = 'too_few_parcels'
+        if reason:
+            P.rollback(mark)
+            P.dropped.append(dict(role=role, rank=e['rank'], shore=[round(v, 1) for v in e['shore']],
+                                  reason=reason, **({'at': detail} if reason == 'blocks_passage' else {})))
+            return None
+        return plan
+
+    def far(role, e):
+        return all(math.dist(e['shore'], p.centre) >= (SITE_GAP_M[role] if p.role == role else 120)
+                   for p in P.plans)
+
+    builders = {
+        'village': lambda e: (lambda n: plan_village(P, n, e, rng, houses=48 if made['village'] == [] else 40,
+                                                     rows=(6, 5) if made['village'] == [] else (4, 3))),
+        'marina': lambda e: (lambda n: plan_marina(P, n, e, world.seed + 11 + 7 * len(made['marina']))),
+        'fishing': lambda e: (lambda n: plan_fishing(P, n, e, world.seed + 23 + 7 * len(made['fishing']))),
+    }
+
+    def fill(role, count):
+        for e in sites[role]:
+            if len(made[role]) >= count:
+                break
+            if (role, e['rank']) in P.exclude or (role, e['rank']) in P.tried or e is spawn \
+                    or not far(role, e):
+                continue
+            P.tried.add((role, e['rank']))
+            plan = try_site(role, e, builders[role](e))
+            if plan is not None:
+                if role == 'village':
+                    P.plans.append(plan)
+                made[role].append(plan)
+                plan.site = e
+
+    # 1. the spawn place (never dropped: the player starts there)
+    if spawn_role == 'village':
+        village = plan_village(P, names['village'][0], spawn, rng)
+        P.plans.append(village)
+    else:
+        village = plan_marina(P, names['marina'][0], spawn, world.seed + 11)
+        if village is None:
+            raise AssertionError('the spawn marina has no wharf')
+    made[spawn_role].append(village)
+    spawn_block = P.routes.blocked(village.docks)
+    P.spawn = dict(role=spawn_role, rank=spawn['rank'], blocks=spawn_block)
+    # 2. the pilot's marina, fishing harbour and groups, then the rest of the mix
+    for role in ('marina', 'fishing'):
+        fill(role, LEGACY[role])
+    picked = [dict(shore=p.centre) for p in P.plans]
     groups = []
     for e in sorted(sites['boathouse'], key=lambda e: -e['score']):
         if len(groups) >= group_count:
             break
-        if any(math.dist(e['shore'], o['shore']) < 600 for o in groups):
-            continue
-        if any(math.dist(e['shore'], o['shore']) < 300 for o in picked):
+        if (('boathouse', e['rank']) in P.exclude or any(math.dist(e['shore'], o['shore']) < 600 for o in groups)
+                or any(math.dist(e['shore'], o['shore']) < 300 for o in picked)):
             continue
         groups.append(e)
-    spare = [n for k, n in enumerate(names['boathouse']) if k >= 2 or k not in (g['rank'] for g in groups)]
+    legacy_names = names['boathouse']
+    spare = [n for k, n in enumerate(legacy_names) if k >= 2 or k not in (g['rank'] for g in groups)]
+    used = set()
     for n, e in enumerate(groups):
-        name = names['boathouse'][e['rank']] if e['rank'] < 2 else spare.pop(0)
-        plan_group(P, name, e, random.Random(world.seed * 13 + n))
-    P.sites = dict(chosen, boathouse=groups)
+        name = legacy_names[e['rank']] if e['rank'] < 2 else spare.pop(0)
+        used.add(name)
+        plan = try_site('boathouse', e, lambda _n, e=e, name=name, n=n: plan_group(
+            P, name, e, random.Random(world.seed * 13 + n)))
+        if plan is not None:
+            plan.site = e
+            made['boathouse'].append(plan)
+    P.legacy_count = len(P.plans)        # plans past this are G3 extras, the first to go under a budget
+    # 3. the remaining quota
+    for role in ('village', 'marina', 'fishing'):
+        fill(role, quota[role])
+    free_names = [n for n in legacy_names if n not in used]
+    serial = len(groups)
+    done = {id(e) for e in groups}
+    for e in sorted(sites['boathouse'], key=lambda e: -e['score']):
+        if len(made['boathouse']) >= quota['boathouse']:
+            break
+        if id(e) in done or ('boathouse', e['rank']) in P.exclude or not free_names:
+            continue
+        if any(math.dist(e['shore'], p.centre) < SITE_GAP_M['boathouse'] for p in P.plans):
+            continue
+        name = free_names.pop(0)
+        serial += 1
+        plan = try_site('boathouse', e, lambda _n, e=e, name=name, serial=serial: plan_group(
+            P, name, e, random.Random(world.seed * 13 + serial)))
+        if plan is not None:
+            plan.site = e
+            made['boathouse'].append(plan)
+    P.sites = made
+    P.quota = quota
     return P

@@ -27,9 +27,12 @@ COARSE_CLEAR = 56                      # a 32 m open-water cell needs this much 
 SPAWN_RUN_M = 160                      # clear run required along the spawn heading
 NAMES = {
     'village': ['SALTVIK', 'HAMNHOLM', 'KYRKVIK', 'NORDVAG', 'GRYTHOLM', 'SKARVIK'],
-    'marina': ['GASTHAMN', 'BATVIK', 'SEGELHAMN', 'LUGNVIK'],
+    'marina': ['GASTHAMN', 'BATVIK', 'SEGELHAMN', 'LUGNVIK', 'ROSHAMN', 'KALVHAMN'],
     'fishing': ['FISKELAGE', 'SILLVIK', 'LANGHAMN'],
-    'boathouse': ['BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS'],
+    # the first five are the pilot's; names past them are for the G3 groups
+    'boathouse': ['BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS', 'SJOBOD', 'NAUST', 'VIKEN',
+                  'HOLMEN', 'BRYGGAN', 'SKAGET', 'LILLEVIK', 'STORVIK', 'ROSVIK', 'ALHOLMEN',
+                  'KALVSUND', 'SNACKVIK', 'HAMNVIK', 'BERGSHAMN', 'BATHUS'],
 }
 # Relief (G1b-2): granite domes and ridges above the atlas heights; the shoreline is untouched.
 # Metres around a role site (and the 100 m fade beyond) that keep the atlas's gentle shelf.
@@ -46,15 +49,24 @@ HULLS = {
     'WORKBOAT': [((43, 83, 90), (222, 158, 58)), ((120, 52, 44), (214, 206, 180)), ((70, 76, 80), (222, 158, 58))],
 }
 ARRIVAL_M = {'village': 75, 'marina': 70, 'fishing': 70, 'boathouse': 60}
+# Seeds beyond the pilot share the 32 scene berths (BOAT_SCENE_BERTHS) between all sites.
+FAIR_BERTHS = {'spawn': 6, 'village': 2, 'marina': 4, 'fishing': 3, 'boathouse': 0}
+PILOT_SEED = 5                          # the accepted G1b pilot: the only seed with voyages
 WANTED = {'village': 3, 'marina': 2, 'fishing': 2, 'boathouse': 2}
+
+
+_ACCEPTED = {}
 
 
 def accepted(seed):
     """First accepted candidate of the seed, exactly as the atlas run would pick it."""
+    if seed in _ACCEPTED:
+        return _ACCEPTED[seed]
     for index in range(atlas.DERIVED['retry_limit'] + 1):
         attempt, res, grid = atlas.run_candidate(seed, index, CELL)
         if attempt['accepted']:
-            return index, attempt, res, grid
+            _ACCEPTED[seed] = (index, attempt, res, grid)
+            return _ACCEPTED[seed]
     raise SystemExit(f'coast atlas seed {seed} has no accepted candidate')
 
 
@@ -67,6 +79,32 @@ def rotate_cell(x, y, S):
     return S - 1 - y, x
 
 
+def water_components(elev, S, lo, hi):
+    """Label the water lattice points of the crop (joined as the emitted triangulation joins
+    them); returns (label per point, -1 on land, size per label)."""
+    label, sizes = [-1] * (S * S), []
+    offsets = (1, -1, S, -S, S + 1, -S - 1)
+    for y in range(lo, hi + 1):
+        for x in range(lo, hi + 1):
+            start = y * S + x
+            if label[start] >= 0 or elev[start] > 0:
+                continue
+            n = len(sizes)
+            label[start] = n
+            pending, size = [start], 0
+            while pending:
+                i = pending.pop()
+                size += 1
+                for o in offsets:
+                    j = i + o
+                    jx, jy = j % S, j // S
+                    if lo <= jx <= hi and lo <= jy <= hi and label[j] < 0 and elev[j] <= 0:
+                        label[j] = n
+                        pending.append(j)
+            sizes.append(size)
+    return label, sizes
+
+
 def run_length(dm, S, i, step, limit):
     n = 0
     while n < limit and dm[i + (n + 1) * step] >= CLEAR:
@@ -74,8 +112,22 @@ def run_length(dm, S, i, step, limit):
     return n
 
 
+class MeshProblem(AssertionError):
+    """The cut water is not a manifold; `at` is the simulation X/Z of the first evidence."""
+
+    def __init__(self, message, at):
+        AssertionError.__init__(self, message)
+        self.at = at
+
+
 class AtlasWorld(gen.World):
-    def __init__(self, seed, shore_step=CELL):
+    def vertex_xz(self, i):
+        v = self.vertices[i]
+        return (-v[0], v[2])
+
+    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=()):
+        self.exclude = set(exclude)            # (role, rank) sites that failed a mesh check
+        self.earlier_drops = list(dropped)
         if shore_step not in (8, 16):
             raise ValueError('shore step is 8 or 16 m')
         gen.World.__init__(self, seed)
@@ -84,6 +136,7 @@ class AtlasWorld(gen.World):
         self.structures, self.tree_count = [], 0
         self.index, self.attempt, res, self.grid = accepted(seed)
         g, a = self.grid, res['arrays']
+        self.arrays = a
         S = self.S = g.S
         launch = a['journey']['launch']
         sites = {role: [dict(s) for s in lst] for role, lst in a['sites'].items()}
@@ -98,12 +151,18 @@ class AtlasWorld(gen.World):
         order.sort(key=lambda t: sites[t[0]][t[1]]['approach'] != launch['y'] * S + launch['x'])
         want = SPAWN_RUN_M // CELL
         best = None
+        components = {}
         for role, n in order:
             for rot in range(4):
                 e, d, st = turns[rot]
                 ap = st[role][n]['approach']
                 if d[ap] < CLEAR:
                     continue
+                if rot not in components:
+                    components[rot] = water_components(e, S, g.c0, g.c0 + g.C - 1)
+                label, sizes = components[rot]
+                if label[ap] < 0 or sizes[label[ap]] < max(sizes):
+                    continue        # the spawn belongs to the largest sea (G3a: seed 12 did not)
                 # Heading 0 looks down -z, which is +y in the (north-up) grid.
                 run = run_length(d, S, ap, S, 60)
                 if run >= want and (best is None or run > best[0]):
@@ -286,11 +345,26 @@ class AtlasWorld(gen.World):
         return (87 + tone, 108 + tone, 72 + tone)
 
     # --- dressing (G1b-2) ------------------------------------------------------------------
+    def crop_to_sim(self, p):
+        """Crop-relative metres (east, south) of the atlas grid to simulation X/Z of this bake."""
+        x0, z0, x1, z1 = self.bounds
+        size, (x, y) = x1 - x0, p
+        for _ in range(self.rot):
+            x, y = size - y, x
+        return (x1 - x, z1 - y)
+
+    def coarse_routes(self):
+        """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):
+        the corridors docks must not squeeze (G3a)."""
+        import coast_navigation as navigation
+        report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
+        return [([self.crop_to_sim(p) for p in leg['route_m']], leg['hull_m'])
+                for leg in report['legs'] if leg.get('route_m')]
+
     def plan_dressing(self):
         """Plan the settlements from the continuous field; their docks are cut from the water."""
-        names = {'village': NAMES['village'][0], 'marina': NAMES['marina'][0],
-                 'fishing': NAMES['fishing'][0], 'boathouse': NAMES['boathouse']}
-        self.planner = settle.plan(self, names)
+        self.planner = settle.plan(self, NAMES, routes=self.coarse_routes(), exclude=self.exclude,
+                                    limits=None if self.seed == PILOT_SEED else FAIR_BERTHS)
         self.docks.extend(self.planner.docks)
 
     class framed:
@@ -371,15 +445,20 @@ class AtlasWorld(gen.World):
     def validate(self):
         edges = gen.Counter(tuple(sorted((a, b))) for (ids, _) in self.triangles[:self.water_count]
                             for a, b in zip(ids, ids[1:] + ids[:1]))
-        assert max(edges.values()) == 2
+        for edge, count in edges.items():
+            if count > 2:
+                raise MeshProblem('water edge shared by %d triangles' % count, self.vertex_xz(edge[0]))
         self.shore_edges = [edge for edge, count in edges.items() if count == 1]
         degree = gen.Counter(i for edge in self.shore_edges for i in edge)
         # Two shore loops that touch at a pinch (G2b) share a vertex pair of degree 4; an odd
         # degree is an open shoreline.
-        assert set(degree.values()) <= {2, 4}, 'Unstitched shoreline'
+        for i, d in degree.items():
+            if d not in (2, 4):
+                raise MeshProblem('Unstitched shoreline', self.vertex_xz(i))
         for ids, _ in self.triangles[:self.water_count]:
             a, b, c = [self.vertices[i] for i in ids]
-            assert (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 1e-7
+            if not (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 1e-7:
+                raise MeshProblem('inverted or empty water triangle', self.vertex_xz(ids[0]))
         # Water bodies of the emitted mesh. The atlas may hold lakes the boat cannot reach;
         # they stay water, no place is put in them, and the spawn body must be the largest.
         owners = {}
@@ -458,8 +537,10 @@ class AtlasWorld(gen.World):
                 self.spawn_problem = str(problem)
         else:
             self.check_spawn()
-        self.dressing()
         self.check_dressing()
+        self.check_sites()
+        self.dressing()
+        self.windows_total = len(self.windows)
         return self
 
     # --- dressing checks on the emitted mesh -----------------------------------------------
@@ -474,13 +555,20 @@ class AtlasWorld(gen.World):
         spawn = self.body_at(0, 0)
         rects = []
         worst = 0.0
+        self.pruned = []
         for plan in P.plans:
             for kind, items in (('house', plan.houses), ('shed', plan.sheds)):
-                for it in items:
+                for it in list(items):
                     heights = [self.terrain_height(*p) for p in settle.rect_points(it['rect'], 2.0)]
-                    assert None not in heights, f'{plan.name} {kind} stands on water'
-                    it['plinth'] = max(heights) - min(heights)
-                    assert it['plinth'] <= settle.PLINTH_MAX, (plan.name, kind, it['plinth'])
+                    plinth = None if None in heights else max(heights) - min(heights)
+                    if plinth is None or plinth > settle.PLINTH_MAX:
+                        # the continuous field promised a gentler parcel than the mesh holds
+                        items.remove(it)
+                        self.pruned.append(dict(site=plan.name, kind=kind,
+                                                reason='water' if plinth is None else 'plinth',
+                                                plinth_m=None if plinth is None else round(plinth, 2)))
+                        continue
+                    it['plinth'] = plinth
                     worst = max(worst, it['plinth'])
                     rects.append((it['rect'], plan.name, kind))
         for n, (a, pa, ka) in enumerate(rects):
@@ -503,7 +591,34 @@ class AtlasWorld(gen.World):
                 assert not settle.rect_overlap(a, b, 0.0), 'moored hulls overlap'
         self.dropped_berths = len(dropped)
         self.max_plinth = worst
-        self.windows_total = len(self.windows)
+
+    def check_sites(self):
+        """Entrances on the finished mesh (G3a): every planned village, marina and fishing front
+        must be water of the spawn body at least CLEAR from shore and hold a 30 m hull-clear
+        turning circle within 160 m (hull 10 m for villages and fishing, 6 m for marinas, as the
+        exact navigation checks). Sites that fail go to `failed_sites`; bake() drops them and
+        dresses again."""
+        import archipelago_exact as exact
+        self.front_checks, self.failed_sites = [], []
+        ex = exact.Exact(self, (0.0, 0.0))
+        for plan in self.planner.plans:
+            entry = next((e for e in self.sites_report[plan.site['role']]
+                          if e['rank'] == plan.site['rank']), None)
+            rec = dict(site=plan.name, role=plan.role, rank=plan.site['rank'], ok=True)
+            if entry is None or not entry['approach_in_spawn_water']:
+                rec.update(ok=False, reason='approach_outside_spawn_water')
+            elif plan is not self.planner.plans[0] and plan.role != 'boathouse':
+                hull = 6 if plan.role == 'marina' else 10
+                ok, best, where = ex.room(tuple(entry['approach']), exact.ROOM_REACH_M, hull)
+                rec.update(clear_m=entry['shore_clearance_m'], turning_clear_m=round(best, 1),
+                           need_clear_m=exact.need_turn(hull), hull_m=hull)
+                if entry['shore_clearance_m'] < CLEAR:
+                    rec.update(ok=False, reason='front_too_close')
+                elif not ok:
+                    rec.update(ok=False, reason='no_turning_room')
+            self.front_checks.append(rec)
+            if not rec['ok'] and plan is not self.planner.plans[0]:
+                self.failed_sites.append(rec)
 
     def settlement_records(self, berths):
         out = []
@@ -532,6 +647,35 @@ class AtlasWorld(gen.World):
                             "ties": [[round(v, 2) for v in t] for t in b['ties']],
                             "deck_m": b['deck']} for b in mine]})
         return out
+
+    def site_discovery(self, berths):
+        """G3a: what the coast could hold against the G0 targets, what was dropped and why, and
+        which engine caps are used (BOAT_SCENE_BERTHS, the 1,536-part scene, the G0 budgets)."""
+        P = self.planner
+        roles = {r: [p for p in P.plans if p.role == r] for r in ('village', 'marina', 'fishing', 'boathouse')}
+        near = sum(1 for w in self.windows if math.hypot(-w['position'][0] - self.spawn[0],
+                                                          w['position'][2] - self.spawn[1]) <= 430)
+        targets = {'village': [2, 4], 'marina': [3, 6], 'fishing': [1, 2], 'boathouse': [15, None]}
+        found = {r: len(v) for r, v in roles.items()}
+        return {
+            "found": found, "g0_targets": targets,
+            "met": {r: found[r] >= targets[r][0] for r in found},
+            "available": {r: len(l) for r, l in self.atlas_sites.items()},
+            "dropped": self.earlier_drops + P.dropped, "pruned_buildings": self.pruned,
+            "front_checks": self.front_checks,
+            "spawn_place": {"role": P.spawn['role'], "rank": P.spawn['rank'],
+                            "docks_squeeze_route": P.spawn['blocks']},
+            "curved_wharves": sum(1 for p in P.plans if p.role in ('marina', 'fishing')
+                                  and getattr(p, 'curved', False)),
+            "houses_per_village": {p.name: len(p.houses) for p in roles['village']},
+            "caps": {"berths": {"used": len(berths), "cap": settle.BERTH_CAP,
+                                "sites_without_berths": [p.name for p in P.plans if not p.berths]},
+                     "scene_parts_near_spawn": {"windows_within_430_m": near, "parts": 3 * near,
+                                                "cap": 1536},
+                     "triangles": {"used": len(self.triangles), "budget": 650000},
+                     "note": "berths bind first: sites past the 32-hull scene definition keep "
+                             "their quays and fingers but carry no moored boats"},
+            "routes_checked": P.routes.count}
 
     def berth_records(self):
         """Stable berth table: id, recipe, pose, mooring, ties, colours; visitors first per site."""
@@ -624,15 +768,21 @@ class AtlasWorld(gen.World):
         return g.c0 <= x < g.c0 + g.C and g.c0 <= y < g.c0 + g.C
 
     def named_places(self):
-        """(name, role, entry) for the sites that become places: water approach, clear mesh."""
-        chosen = []
-        for role, count in WANTED.items():
-            usable = [e for e in self.sites_report[role]
-                      if e['approach_in_spawn_water'] and e['shore_clearance_m'] >= CLEAR
-                      and abs(e['approach'][0]) + abs(e['approach'][1]) > 1]
-            taken = 1 if role == self.spawn_role else 0   # the spawn place uses the first name
-            for n, entry in enumerate(usable[:count - taken]):
-                chosen.append((NAMES[role][(n + taken) % len(NAMES[role])], role, entry))
+        """(name, role, entry) for the planned places: the other villages, marinas and fishing
+        harbours and the first two boathouse groups (G3a; they keep the names they are dressed as)."""
+        chosen, groups = [], 0
+        spawn = self.planner.plans[0]
+        for plan in self.planner.plans:
+            if plan is spawn:
+                continue
+            if plan.role == 'boathouse':
+                groups += 1
+                if groups > WANTED['boathouse']:
+                    continue
+            entry = next((e for e in self.sites_report[plan.site['role']]
+                          if e['rank'] == plan.site['rank']), None)
+            if entry and entry['approach_in_spawn_water'] and entry['shore_clearance_m'] >= CLEAR:
+                chosen.append((plan.name, plan.role, entry))
         return chosen
 
     def spawn_pose(self):
@@ -641,7 +791,7 @@ class AtlasWorld(gen.World):
         The place SALTVIK stays at the origin (the village approach); the boat starts D metres
         out along the line from the village shore through the origin, heading for the shore, with
         every point of the run at least CLEAR from the coast."""
-        village = self.planner.plans[0]
+        village = self.planner.plans[0]      # the spawn place is always planned first
         ux, uz = village.centre
         n = math.hypot(ux, uz)
         ux, uz = ux / n, uz / n
@@ -730,6 +880,11 @@ class AtlasWorld(gen.World):
             except AssertionError:
                 self.spawn, self.spawn_heading, self.spawn_run = (0.0, 0.0), 0.0, 0
             self.voyage, self.timetable, scene = None, [], []
+        elif self.seed != PILOT_SEED:
+            # G3a: seeds beyond the pilot are fully dressed and spawn facing their first place,
+            # but their voyages and gulls wait for G4 (the pilot's routes are seed-5 specific).
+            self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
+            self.voyage, self.timetable, scene = None, [], []
         else:
             self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
             self.voyage = voyages.build(self, berths)
@@ -809,7 +964,7 @@ class AtlasWorld(gen.World):
                   "footways": sum(len(p.paths) for p in self.planner.plans),
                   "dropped_berths": self.dropped_berths,
                   "max_plinth_m": round(self.max_plinth, 2)}
-        voyage_doc = None if self.geography else {
+        voyage_doc = None if self.geography or self.voyage is None else {
             "period_s": period / voyages.TICKS, "runs": runs,
             "covers_hours": round(runs * period / voyages.TICKS / 3600, 2),
             "min_separation_m": round(separation),
@@ -849,6 +1004,7 @@ class AtlasWorld(gen.World):
                       "note": "Site approach, shore and start are simulation X/Z; the atlas grid "
                               "was turned by quarter_turns_clockwise before the origin was set."},
             "settlements": self.settlement_records(berths),
+            "site_discovery": self.site_discovery(berths),
             "relief": {"dome_m": DOME_M, "top_m": TOP_M, "shoulder_m": SHOULDER_M,
                        "keep_radius_m": RELIEF_KEEP,
                        "max_ground_m": round(max(self.heights), 1) if hasattr(self, 'heights') else 0},
@@ -867,6 +1023,47 @@ class AtlasWorld(gen.World):
         return manifest
 
 
-def bake(seed, output, shore_step=CELL, geography=False):
-    world = AtlasWorld(seed, shore_step).build(geography)
+TRIANGLE_TARGET = 640000               # the G0 budget is 650k; keep a margin for the sky and boats
+TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for trimming only
+
+
+def bake(seed, output, shore_step=CELL, geography=False, rebuilds=4):
+    """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
+    excluded and the world is dressed again (at most REBUILDS times); the drop is recorded."""
+    exclude, drops = set(), []
+    for attempt in range(rebuilds + 1):
+        world = AtlasWorld(seed, shore_step, exclude, drops)
+        try:
+            world.build(geography)
+        except MeshProblem as problem:
+            # A dock cut left the water non-manifold: drop the site nearest the evidence.
+            plans = world.planner.plans[1:]
+            near = min(((min(settle.segment_distance(problem.at, a, b) for a, b in p.docks), p)
+                        for p in plans if p.docks), default=(1e9, None), key=lambda t: t[0])
+            if attempt == rebuilds or near[1] is None or near[0] > 60:
+                raise
+            site = near[1].site
+            exclude.add((site['role'], site['rank']))
+            drops.append(dict(role=site['role'], rank=site['rank'], site=near[1].name, stage='mesh',
+                              reason='water_not_manifold', detail={'message': str(problem),
+                                                                   'at': [round(v) for v in problem.at]}))
+            continue
+        new = [f for f in world.failed_sites if (f['role'], f['rank']) not in exclude]
+        over = len(world.triangles) - TRIANGLE_TARGET
+        if not new and over > 0 and attempt < rebuilds:
+            # G0 budget (650k triangles): drop the last-planned extras, groups first.
+            extras = world.planner.plans[world.planner.legacy_count:]
+            for plan in extras[::-1][:max(1, math.ceil(over / TRIANGLES_PER_SITE))]:
+                exclude.add((plan.site['role'], plan.site['rank']))
+                drops.append(dict(role=plan.site['role'], rank=plan.site['rank'], site=plan.name,
+                                  stage='mesh', reason='triangle_budget',
+                                  detail={'triangles_over_target': over}))
+            continue
+        if not new or attempt == rebuilds:
+            break
+        for f in new:
+            exclude.add((f['role'], f['rank']))
+            drops.append(dict(role=f['role'], rank=f['rank'], site=f['site'], reason=f['reason'],
+                              stage='mesh', detail={k: f[k] for k in ('turning_clear_m', 'need_clear_m',
+                                                                      'clear_m') if k in f}))
     return world.write(output)
