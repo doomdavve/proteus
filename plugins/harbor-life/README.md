@@ -32,7 +32,7 @@ the second walkway at `(-22, 175)`. Eight fingers attach along the two walkways.
 `quay_deck` stands wholly on land at `(38, 173)`. The gangway runs from land at `(34.1, 161.5)`
 to the first walkway's shore-side midpoint. The rows leave the central approach lane clear.
 
-Scene v3 supports 32 berths and 64 structures. Each structure specifies finite `length`,
+Scene v3 supports 128 berths (32 before protocol v17) and 64 structures. Each structure specifies finite `length`,
 `width` and `deck_height` in metres. Floating `attaches` references an earlier floating parent,
 with an orthogonal edge join and equal deck height; connected pieces share heave. See the
 [API contract](../../docs/PLUGIN_API.md#scene-schema-v3) for ranges and placement rules.

@@ -10,7 +10,8 @@
 **G2** — Implemented 2026-11-29, user review owed: coarse navigation over 116 seeds ([G2a](#g2a-coarse-navigation--2026-11-29): 98/100 accepted, first-attempt yield 33%) and exact mesh/hull/turning checks plus GPU drives on seeds 5, 22, 6 and 23 ([G2b](#g2b-exact-navigation--2026-11-29)); the exact checks disagree with the coarse pass on 2-30 of 55 legs per seed (1-15 of them unrepaired).
 **G3a** — Implemented 2026-11-29; the user drove seeds 5/22/103 2026-11-29: "quite good", villages look similar across maps (variety later, not a blocker), more marinas and villages wanted in places ([results](#g3a-site-discovery--2026-11-29)): site discovery fits the G0 role mix to the coast of any G2a-accepted seed (ten seeds baked dressed, seed 5 keeps its pilot layout and voyages); the berth cap (32) and, on one seed, the triangle budget bind.
 **G3b** — Implemented 2026-11-29, user drive owed ([results](#g3b-shore-frames-and-repairs--2026-11-29)): the wharf cut keeps its sites (one `water_not_manifold` drop left of 14), the white pier rectangle was culled dock skirts (fixed), bent coasts get turned docks, the scene part budget is 3,072 and the spawn village 56 houses beyond seed 5; GPU p99 4.0 ms (seed 5) to 7.4 ms (seed 22).
-**Next** — The user drives the G3b bins (`build/g3-{5,22,103}-bin`), then G4: multi-stop shared services, berths beyond 32, FISKELAGE as a ferry call; village variety and more villages/marinas wait on the triangle budget (proposal in the G3b section).
+**G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
+**Next** — G4b: generated voyages on every seed (ferry, fishing and leisure paths and services from the discovered sites); the user drives the G3b/G4a bins first. Village variety and more villages/marinas wait on the triangle budget.
 
 ### Staged implementation
 
@@ -98,7 +99,7 @@ largest scene known to play acceptably.
 | Settlement capacity (G1) | Per world, distinct candidate sites for the accepted density: 2–4 villages (sheltered frontage ≥ 150 m with ≥ 20,000 m² of rock shelf within 150 m of the water), 3–6 marinas (sheltered basin holding a 30 m turning circle plus ≥ 120 m of pier line), 1–2 fishing harbours (quay frontage ≥ 80 m, 10 m-radius hull approach to open water), 15+ boathouse groups (≥ 30 m of gentle shore each). Shelter means fetch below the seed's median open-water fetch. Sites may share frontage when counted once. |
 | Slopes | Buildings may step up rock; stepped plinths up to 4 m per building. Steeper parcels are rejected, not flattened. |
 | Voyages (G1b/G4) | Ferry calls at ≥ 2 villages per run; fishing boats leave for open water beyond the outer islands and return; leisure craft travel between distinct sites. Timetabled, no yielding to the player; scheduled craft separated by construction. Uses shared `BoatRoutePath`/`boat_service` data. |
-| Docking gaps to close | `boat_service` is one-shot (`start_tick`, no repeat); a visitor has one `dock_piece`; archipelago `life.h` craft do not use services; `WATERFRONT_ROUTE_POINT_CAPACITY` is 32 points. G1b may run one-shot pilot journeys; G4 extends the shared contract for repeats and multi-stop calls. |
+| Docking gaps to close | `boat_service` is one-shot (`start_tick`, no repeat); a visitor has one `dock_piece` (G4a closed repeats and multi-stop calls: [results](#g4a-berths-and-multi-stop-services--2026-11-29)); archipelago `life.h` craft do not use services; `WATERFRONT_ROUTE_POINT_CAPACITY` is 32 points. G1b may run one-shot pilot journeys; G4 extends the shared contract for repeats and multi-stop calls. |
 | World budget | Total scene ≤ 700k triangles (raised from 650k with user approval 2026-11-29: "Raising the budget is ok. I think the 'outer' location is far beyond that.") and pack ≤ 6 MB until G6 measures otherwise. |
 | Frame budget | Measured, not assumed: G1b records GPU and CPU frame time at the densest village view on the Apple Silicon dev machine, plus scene parts (1,536 now), window records and moored/moving boats in view. Acceptance: GPU holds 60 fps there; CPU renderer stays playable as `outer` does today. G6 chooses merging/instancing/LOD from these numbers. |
 | Generation | Offline Python prototype; per-stage timing recorded for information only. Deterministic integer-lattice hashing and canonical ordering; repeat bakes byte-identical on the dev machine. |
@@ -934,7 +935,72 @@ photographed, and the G3a screenshots of the other sites were not retaken. The o
 `water_not_manifold` drop (seed 23) and the pinch legs on seeds 23 and 113 are unresolved. The ribbon cut
 applies only to chains of docks that start within 1.5 m of each other. The old shipped bake still has inward
 skirts. Variety between villages, a fourth village and more marinas remain deferred (triangle budget above).
-Seeds beyond 5 still have no voyages or gulls (G4).
+Seeds beyond 5 still have no voyages or gulls (G4b).
+
+### G4a berths and multi-stop services — 2026-11-29
+
+Agent-implemented on `feat/living-archipelago` (macOS, Debug and Release). The shared-contract groundwork for G4;
+G4b (generated voyages on every seed) is not started. The user decided on 2026-11-29 that breaking compatibility is
+fine ("Breaking compat is fine."), so the wire and descriptor changes below bump the protocol and **the next release
+needs a matching server and client upgrade** (Winterfell room and browser client included).
+
+**Berth capacity: 32 to 128 (`BOAT_SCENE_BERTHS`).** Measured with the berth cap lifted: seed 5 needs 94 berths for all
+its sites (the pilot allocation truncated it to 32), seed 22 101, seed 103 94, seed 24 87, seed 12 86; so 128. The
+generator (`tools/archipelago_settlements.py` `BERTH_CAP`) no longer shares a smaller cap by role (`FAIR_BERTHS` is empty,
+which still selects turned docks), and the atlas test asserts 33-128 berths. Owners changed together: the scene definition
+and validation, `waterfront_harbor` frame arrays and its rope-line capacity (`WATERFRONT_HARBOR_LINES` 520 to 904), the CPU
+and GPU harbour model arrays (`harbor_custom`), the room wire and the plugin wire (the berth count was already wide enough),
+the Lua descriptor limit and `tools/plugin_schema.py` (0-128), and the tests that size to the constant.
+
+**Memory.** `BoatSceneDefinition` 51,096 to 60,248 bytes before the path change below (berths and service stops), then 77,144
+with the 72-piece paths; `WaterfrontHarborFrame` 25,220 to 50,372; `WaterfrontSceneFrame` 219,360 to 244,512. The production
+frames that lived on the stack (`waterfront.c` river bridge, `boat_view.c` harbour, gull and life frames on the CPU path) are now
+`static` (drawing is single-threaded; the GPU path and `cargo_sandbox` already kept theirs static), so stack use did not grow.
+`BOAT_ROUTE_PATH_PIECES` 48 to 72 because a multi-stop run is one path (the ferry's two legs are 64 pieces together; wires keep four);
+`sizeof(WakePlugin)` 1,468,320 to 1,637,280 bytes, so its assertion is now 2 MiB. `BOAT_ROOM_BYTES_MAX` 16 to 32 KiB (a maximal
+128-berth room is about 20 KiB); the client/server definition buffers grow with it.
+
+**Multi-stop contract (`core/boat_service.h`, `core/boat_scene_definition.h`).**
+- `BoatServiceDefinition` gains `later_count` and `later_docks[3]`: a visitor calls at up to four berths per run, at the dwell of
+  `dock_piece` then of each later piece (strictly increasing, each with a dwell); a resident takes none. `BoatServiceState` reports the
+  `stop` while moored; `boat_service_stop_count/_piece`, `boat_service_validate_stop` (per-stop berth pose; `FAULT_STOPS` for a bad list)
+  and `boat_scene_service_definition` are the shared accessors. Ownership stays a pure function of the tick, so seeks, resets and
+  repeats agree; single-stop and repeat services behave exactly as before (their digests and the marina tests are unchanged).
+- `BoatSceneService` gains `later[]` (a berth ID and dock piece per call), and `repeat_ticks`/`runs`, previously native only, are now
+  on the room and plugin wires and in Lua (`repeat_ticks`, `runs`, `stops = { { berth, dock_piece }, ... }`).
+- Reservations: every call's berth is reserved over the service's whole run span (every run compared exactly), as a one-shot visitor
+  already was; two services whose berth sets intersect must not overlap in time, and the validator rejects a double-booked berth, a vessel
+  on overlapping services, an unknown, non-empty or too-small berth at any call, or a path whose dwell is not at that berth's pose.
+  The moored hull ties up at the current call's berth (`WaterfrontServiceHull.berth`); the plugin survey exempts each call's own pier.
+- Protocol v17 and room definition v7 carry the new service fields ([protocol](MULTIPLAYER_PROTOCOL.md)); [PLUGIN_API](PLUGIN_API.md)
+  documents the descriptor fields. Plugin paths keep four pieces, so a plugin multi-stop run is short.
+
+**Seed-5 ferry.** One service `ferry_tour` (one vessel, one route, 64 pieces, 14.9 km) replaces the two chained legs and calls at
+GASTHAMN (781-871 s) and SALTVIK (1,638-1,728 s) in the first run; the period (1,740 s), nine runs and the fishing and leisure timetables
+are unchanged (minimum separation 568 m). **FISKELAGE remains dropped:** the tool now tries SALTVIK, GASTHAMN, FISKELAGE, SALTVIK first
+and falls back when `ferry_leg gasthamn_visit->fiskelage_visit` finds no fillet-safe route (recorded in the manifest as `ferry_skipped`);
+the basin entrance (about 30 m deep, exact shore clearance 22 m) still admits none, and no new approach search was done. A later
+step could widen the fishing basin or add a second visitor slot on open water. The pilot validator now checks every call's pose and
+reservation.
+
+**Tests.** `boat_service_stops` (quick, 0.01 s) drives virtual ticks only: exact stop edges, per-stop poses and dock/dwell/shape faults,
+seek and reset order, three repeats, reservations (adjacent windows pass, overlap and double-booked berths reject), moored berth per
+stop, the room wire round trip and the digest. `boat_plugin.marina_service_decode` covers the Lua fields, bad `stops`, `runs`
+and `repeat_ticks`, and the staging wire; the protocol golden bytes and the digest were re-pinned for v17 (`marina_shared` room digest too).
+
+**Verification 2026-11-29 (macOS, Debug unless noted).** `ctest --test-dir build -L quick` 410 of 410 passed; `ctest --preset full` 661 of 661
+passed (267 s, including `archipelago_atlas_bake` 241 s with the 128-berth, multi-stop bake); in `build-pilot` (seed-5 bake from this branch) the
+archipelago tests passed (`boat_archipelago_pilot`, `boat_local.archipelago_1x`, `archipelago_generator`, `archipelago_exact`, `archipelago_sites`,
+title start, manifest and rejection cases). The shipped bake is unchanged. **GPU (Release `build-pilot-release`, seed-5 bake):**
+`caffeinate -diu ./build-pilot-release/wake_velocity --no-audio --location archipelago --frames 300` exited 0. Screenshots in
+[docs/procedural/g4a](procedural/g4a) (`--renderer gpu --lighting-hour 14 --start 2040,995,116`): `ferry-gasthamn-call.png` (`--time 830`, inside the
+GASTHAMN call: the ferry's cabin stands behind the pier) against `gasthamn-before-call.png` (`--time 300`, no ferry). The view was not framed on the hull, so
+this shows presence at the call, not the berth fit; the SALTVIK call (1,638 s) is beyond the 900 s capture limit. Inspected by the agent only.
+
+**Limits.** No user drive. FISKELAGE is not a ferry call. Reservations are the whole run span, not per-call windows, so a berth cannot be
+shared between two services inside one service window. The multi-stop ferry exists on seed 5 only; seeds 22 and later still have no
+voyages (G4b). A craft only docks at empty visitor slots; fishing and leisure runs remain residents. Plugin multi-stop runs are limited
+by four wire pieces per path. The world's 128 berths raise the dressed-seed boat counts (boat meshes per scene) and were not re-timed.
 
 ### Astra plan review — 2026-11-28
 

@@ -65,7 +65,7 @@ budget includes retained services. There is no interactive route editor.
 Native evaluation supplies the same pose for hull rendering, contacts, camera and visual wakes.
 Zero-dwell joins preserve speed; a positive dwell holds the endpoint and tangent heading.
 Restart Apply/Undo installs the complete scene revision atomically. Room definition v6 and
-[protocol v16](MULTIPLAYER_PROTOCOL.md#room-definition) carry finite/loop paths and M4 vessel
+[protocol v17](MULTIPLAYER_PROTOCOL.md#room-definition) carry finite/loop paths and M4 vessel
 services; browser staging uses PSTC checked data.
 
 The conservative survey checks water, static hulls/structures and scheduled craft between
