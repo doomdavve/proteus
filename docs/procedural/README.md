@@ -288,6 +288,21 @@ Use `--renderer cpu --screenshot FILE --time 3` for display-free captures. A `bu
 configured this way also registers `boat_archipelago_pilot` (the pilot's voyages and berths) and
 omits the shipped-bake `boat_archipelago` test; the normal build checks the shipped bake. Results and limits: [G1b-1 pilot bake](../PROCEDURAL_WORLD_PLAN.md#g1b-1-pilot-bake--2026-11-28).
 
+### Exact navigation checks — G2b, 2026-11-29
+
+Other seeds bake with `--geography-only` (mesh, docks, houses and sites; no voyages, gulls or
+spawn proof, which only seed 5 satisfies) and are checked against their compiled `water.h`:
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --geography-only --output build/g2b/geo22
+python3 tools/coast_navigation.py --seeds 22 --routes --out build/g2b/routes
+python3 tools/archipelago_exact.py --bake build/g2b/geo22 --coarse build/g2b/routes/navigation-summary.json
+```
+
+Captures (GPU, `--lighting-hour 14`, agent-inspected): [seed 5 passage `-320,1584,-9`](navigation/g2b-seed5-passage.png)
+and [seed 23 village front `0,-112,180`](navigation/g2b-seed23-village-front.png), whose quay
+runs across the water the coarse route used. Results: [G2b](../PROCEDURAL_WORLD_PLAN.md#g2b-exact-navigation--2026-11-29).
+
 ### Dressed seed 5 — G1b-2, 2026-11-28
 
 Same bake command (about 30 s). Agent-inspected CPU frames (`--renderer cpu`), not user acceptance:

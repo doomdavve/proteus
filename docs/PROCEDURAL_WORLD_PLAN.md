@@ -7,155 +7,8 @@
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
 **G1c** — Implemented 2026-11-28 ([results](#g1c-capacity-gate-shore-detail-and-skerries--2026-11-28)): capacity gate now discriminates (marina binds), shore detail and skerries added; user review of the shore/skerry look owed.
 **G1b** — Accepted by the user 2026-11-29 after GPU drives of seed 5: realistic islands, a 48-house village, marina, fishing harbour, boathouse groups and three timetabled docking craft; gpu p99 ≤ 3.4 ms ([bake](#g1b-1-pilot-bake--2026-11-28), [settlements](#g1b-2-pilot-settlements--2026-11-28), [voyages](#g1b-3-pilot-voyages--2026-11-28), [timing](#g1b-4-pilot-frame-timing--2026-11-29)).
-**G2a** — Coarse navigation over 116 seeds implemented 2026-11-29 ([results](#g2a-coarse-navigation--2026-11-29)): 98/100 accepted, first-attempt yield still 33%.
-**Next** — G2b: exact mesh/hull/turning checks and drives on a fixed small seed set; G4 owns multi-stop shared services and FISKELAGE as a ferry call.
-
-## Invented coastlines — plan requested 2026-11-28
-
-The user reports that different seeds look the same. Inspection confirms the current seed
-41318 was baked and the executable rebuilt, while Home Harbour still has two opposing rows,
-Net Sheds three jetties and the lagoon a cottage strip. Counts/contours change, but the region,
-route graph, harbour roles and layout patterns remain recognizable. Geometry hashes and
-successful clearance checks did not establish perceptual variety. This track supersedes
-further small seed-jitter work; the existing implementation remains a comparison baseline.
-
-The user also permits another implementation language and runtime generation. Neither Python
-nor offline C-header bakes is a requirement for the replacement. Generate geography first,
-then discover navigable connections and settlement sites in that geography. Reusable building
-recipes remain useful; fixed island centres, destination coordinates and canal carving do not
-form the new region skeleton.
-
-### Alignment with the original direction — reconciled 2026-11-28
-
-The owning goal remains the [boating playground](BOATING_PLAN.md#direction): enjoyable free
-boating, recognizable places, low-resolution integer-scaled presentation, expressive water
-and an archipelago worth exploring. The [living-harbour milestone](PROCEDURAL_WORLD_HISTORY.md#living-harbour-and-neighbouring-islands--2026-11-27)
-adds coherent waterfront settlements and purposeful local life. New regional generation is
-the response to the user's finding that seeds look the same; it supports that experience,
-not a separate terrain-engine or city-simulator project. The mapped
-[Vinga adventure](FREE_RIDING_ADVENTURE_PLAN.md#experience-and-geographic-scope) remains a
-separate geographic track; fictional Skerry Reach does not replace or block it.
-
-The [recorded user decisions](#user-decisions-adopted-2026-11-28) extend the initial small
-harbour experiment with village density, real NPC docking and timetabled travel. Preserve
-those later decisions, while retaining the original playable-slice workflow and scope limits.
-The G-steps and current scope below are authoritative; review prose is rationale/history,
-not an additional checklist of features to implement.
-
-| Original intention / accepted extension | Owning implementation and limit |
-| --- | --- |
-| Different coastlines with several substantial islands and usable passages | G1/G2; prove this in the atlas and at the helm, without requiring a particular map silhouette or tracing Marstrand. |
-| More procedural houses, harbours and marinas that feel inhabited | G1 capacity, G1b character pilot, G3/G4 full composition. Use the accepted provisional density ranges below; examples of buildings/services in review prose are not all mandatory assets. |
-| Purposeful local life, boats connecting real places | G4 extends L4's NPC arrival/departure slice through shared paths/services. Reuse existing hulls, workboat, residents, gulls, moorings and clock where possible. |
-| Free exploration and a satisfying boat trip | User can launch, reset, explore and return without jobs, economy, boarding, progression or a precision player-docking objective. Include nearby starts so a larger region does not force a long voyage for every review. |
-| Simple, locally reviewable engineering | Reuse the world/render/resource boundaries and shared plugin-capable contracts. Do not create parallel archipelago docking, a general editor, a new rendering engine or an ecosystem simulator. |
-| World quality ahead of generation cost | An offline bake can deliver the milestone. Runtime, porting and workers are conditional delivery work, not prerequisites for proving the world. |
-
-### Marstrand reference and quality priority — 2026-11-28
-
-The user supplied a [Marstrand satellite reference](procedural/references/marstrand-coast-reference.png)
-and explicitly prioritizes a well-built world over generation-time cost. The reference shows
-several substantial islands interleaved with water passages, wider reaches, sheltered coves
-and smaller skerries. Settlement concentrates near useful sheltered water. It is inspiration
-for spatial relationships and boating experiences, not a map to trace or duplicate. The
-screenshot visibly carries Google imagery/map markings; original source URL and reuse rights
-were not supplied. Keep it as a planning reference, not a game texture or geographic dataset.
-The image alone establishes neither actual water depth nor the navigability of every inlet.
-
-Quality priority: convincing multi-island geography, enjoyable navigable journeys and coherent
-settlements come before generation latency. Keep gameplay frame-rate and memory limits
-separate: expensive world creation may be acceptable, while an unplayable finished scene is
-not. Profiling informs engineering choices; it cannot reject a better coastline merely for
-taking longer to build. Runtime generation remains an option after the world is convincing.
-
-### Scope and decisions
-
-- Begin with one bounded region. The user permits growing it beyond the current trip scale
-  to fit convincing villages rather than thinning them out. G0 chooses a finite region size
-  and scene/resource envelope, preserving short starts and reviewable boat trips. Generate
-  its coast, passages, terrain, launch, site roles and route graph; streaming/infinite geography
-  is unnecessary.
-- Sample continuous geography parameters from the seed: land coverage, island scale spectrum,
-  clustering, ridge direction/strength, inlet reach and exposure. These are generative controls,
-  not a small library of complete map silhouettes or a randomly rotated existing map.
-- Preserve rounded Swedish coastal granite, several substantial islands, offlying skerries,
-  sparse exposed vegetation and clustered villages around sheltered water. Adopt provisional
-  per-world targets of 2–4 villages around 30–80 buildings each, 3–6 marinas/guest harbours,
-  1–2 industrial fishing harbours and 15+ boathouse groups, plus scattered cottages. G0/G1b
-  tune these targets against the reference, site capacity and finished-frame measurements;
-  count shared/overlapping facilities explicitly rather than double-counting them. Quiet
-  water and bare islands provide contrast within a recognizably inhabited region.
-- Runtime is an explicit delivery option. Keep the production language/delivery choice open
-  until the atlas and native pilot trips establish geographic quality. Then use measurements
-  and integration cost to choose the implementation. C17 is a natural runtime path, fitting
-  the engine and pure core boundary; Python can remain a prototype/atlas or offline driver.
-  Do not build a Python runtime dependency or port unmeasured code.
-- First support one complete, quality-reviewed solo world snapshot. Offline generation can
-  take longer and use richer analysis/meshing; native runtime is optional. A runtime loading
-  flow must remain responsive and support progress/cancellation if generation is lengthy.
-  Seamless changes, multiplayer and plugins are separate follow-ups. Keep the current recipe
-  available for comparisons and recovery.
-
-### Pipeline
-
-1. **Generate a regional land/height field.** Combine deterministic low-frequency fields for
-   large land masses and water basins with anisotropic ridge fields and smaller-scale granite
-   detail. Sample island clusters and scale distributions across the region instead of
-   perturbing a fixed ellipse list. Choose sea level against a sampled land-coverage target;
-   refine contours locally around coasts. Prototype broad overlapping granite ridges/shelves
-   with a shared regional grain, local bends and drowned saddles/bedrock depressions between
-   clusters. Vary cluster count, size and spacing, with fine detail controlled by scale.
-   This should create coves, broad interiors, uneven shoulders and skerry groups without
-   stipulating routes or parallel canal tracks. Fine detail cannot merge important water
-   connections or reduce islands to decorative confetti.
-   A height-only noise texture is insufficient unless its thresholded geography produces
-   several substantial islands with usable water between them. Generate a surrounding halo
-   before choosing the playable crop, so component identity and exposure are not artifacts
-   of the rectangular boundary. Components touching the halo perimeter have unresolved
-   external connections: expand analysis or exclude them from distinct-island proof.
-2. **Measure the resulting geography.** Extract coast loops and island components; compute
-   water connectivity, horizontal hull clearance, local slope, shoreline curvature, open-water
-   fetch and shelter proxies. Fetch expresses geographic exposure; this does not add tides,
-   bathymetry, breaking surf or new water physics.
-3. **Select a playable water region and discover routes.** Build a clearance-aware water graph
-   and find actual channels through the generated land. Select destinations by shelter,
-   separation and route distance. Prefer loops and alternative passages when geography permits;
-   do not require every seed to reproduce the current ten-edge graph. A route around the
-   outside of one large island is insufficient: qualify actual travel through the region,
-   between distinct substantial islands, with wider water beyond the straits. Use the halo
-   to distinguish separate islands from two cropped tips of one land mass and to reject
-   boundary shortcuts. Reject unsuitable candidates rather than cutting straight channels
-   through every inconvenient island.
-4. **Choose spawn and settlement sites.** Survey shoreline arcs for usable water approaches,
-   protected berths, adequate land area and tolerable slopes. Generate varied site counts and
-   distribution against the accepted settlement-role/density targets. Three useful
-   destinations are only the early navigation-fixture floor, not the final inhabited-world
-   target. Include sufficient sheltered frontage and inland rock shelves for villages and
-   fishing/marina work sites before accepting the geography; quiet coves and seamarks add
-   contrast without substituting for village capacity. Prefer plausible stepped foundations
-   and local terraces where suitable, rather than forcing every site flat. Choose a safe launch
-   and its heading from the site; normalize coordinates only after generation if required by
-   the game. Rotation/translation alone must not count as geographic diversity.
-5. **Fit local layouts.** Replace X-facing-bank assumptions with local shore tangent/inland
-   frames. Follow curved waterfronts, fit footprints to real buildable parcels, and select
-   patterns by site shape: cove-edge settlement, compact quay village, asymmetric finger
-   marina, small landing. Preserve adjoining boat stores where that pattern is selected;
-   homes cluster into villages, step up rock or become isolated cottages according to role.
-   Derive footways, berths and life destinations from the accepted layout; reserve entrances
-   before filling berths. Generate travelling voyages between distinct sites, with actual
-   arrivals, dock dwells and departures, using the shared path/service machinery. A small
-   circle at one site cannot count as an inter-place voyage.
-6. **Bake a coherent world snapshot.** Mesh land/water, solid pier footprints and rendered sea
-   beneath decks from the same source. Produce collision resources, scenery, spawn/places,
-   routes, layouts and life together. Run exact mesh/hull checks after coarse field checks;
-   the approximate clearance field cannot certify the final triangulation.
-
-Generation uses separate deterministic streams for region, detail, each site and local life.
-Record recipe version, seed, sampled controls, accepted candidate index, site IDs, diagnostics
-and output hashes. Deterministic bounded retries may explore derived candidates. Set retry
-limits and report failure with diagnostics; never silently substitute the same fallback world
-for many seeds. Any local coast repair has a fixed size/count budget and is recorded, so
-playability repairs cannot erase the generated regional character.
+**G2** — Implemented 2026-11-29, user review owed: coarse navigation over 116 seeds ([G2a](#g2a-coarse-navigation--2026-11-29): 98/100 accepted, first-attempt yield 33%) and exact mesh/hull/turning checks plus GPU drives on seeds 5, 22, 6 and 23 ([G2b](#g2b-exact-navigation--2026-11-29)); the exact checks disagree with the coarse pass on 2-30 of 55 legs per seed (1-15 of them unrepaired).
+**Next** — G3 site discovery and shore frames. It inherits the G2 repair backlog (`boundary_shortcut`, `pinch`, turning room, piers across village fronts that the atlas cannot see) and the pilot bake's seed-5 specifics (spawn proof, voyages; other seeds bake only with `--geography-only`). G4 owns multi-stop shared services and FISKELAGE as a ferry call.
 
 ### Staged implementation
 
@@ -694,6 +547,118 @@ overlaps the discovery set, and controls analysis used those attempts. No human 
 overlays; no helm drives. Boathouse legs need only an approach, not turning room. Not done:
 G2b exact mesh/hull/turning checks and drives on a fixed small seed set, and the repairs the
 reason histogram points at.
+
+### G2b exact navigation — 2026-11-29
+
+Agent-implemented on `feat/living-archipelago` (macOS, Python 3.14, Release GPU builds). Not user
+accepted; the GPU captures were inspected by the agent only.
+
+**Fixed set.** Seed 5 (the accepted pilot; full bake) and three seeds G2a accepts on their first
+candidate, chosen for what they stress: 22 (no failing coarse leg; the cleanest case, so every
+exact disagreement is new information), 6 (13 `boundary_shortcut` legs; water cut off at the crop
+edge) and 23 (`pinch` and `no_turning_room` legs; narrow channels). Deliberate failures: seed 20
+(and 60), which the atlas rejects on all seven attempts (`coast atlas seed 20 has no accepted
+candidate`: the bake refuses it), and the synthetic fixtures below.
+
+**Bake finding: only seed 5 baked.** `generate_archipelago.py --coast-atlas-seed N` failed for 10
+of 10 other seeds tried (1, 2, 3, 4, 8, 9, 10, 11, 12, 13) and for 22, 6 and 23: a non-manifold or
+unstitched water mesh where chained piers leave zero-area slivers (22, 6, 23, 8, 11), then the
+pilot's seed-5 specifics (spawn run or clearance, "no spawn facing the village", `saltvik_visit`,
+a ferry leg without a fillet-safe route, an empty village list). Two bake changes, neither touching
+seed 5 (all five files byte-identical to the earlier bake, 2026-11-29): `validate` failures retry once
+after dropping water triangles under 1 cm² (`drop_slivers`; 120-153 per fixed seed) and accept
+degree-4 shore vertices (two shores touching at a pinch); `--geography-only` keeps the mesh, docks,
+houses and sites and skips the spawn proof, voyages and gulls (`geography_only` in the manifest).
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 5 --output build/g2b/seed5      # full pilot, unchanged
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --geography-only --output build/g2b/geo22   # also 6, 23
+python3 tools/coast_navigation.py --seeds 5,22,6,23 --routes --out build/g2b/routes
+python3 tools/archipelago_exact.py --bake build/g2b/geo22 --seed 22 --coarse build/g2b/routes/navigation-summary.json --out build/g2b/exact-22.json
+```
+
+**Method (`tools/archipelago_exact.py`, about 6 s per seed).** Reads only the bake: the compiled
+`water.h` (the water triangles the game's `boat_map` loads; piers are cut out of it, so their decks
+and tips are shore edges) with the bake's own `shore_distance`/`body_at`, and `manifest.json`
+(bounds, quarter turns). The coarse routes come from `coast_navigation.py --routes` (new, off by
+default) and are turned into simulation X/Z. Every coarse leg is swept every 2 m with the hull
+circle (6 m leisure/trip, 10 m ferry/fishing/ground): 12 m clearance to within 1 m (`short`), never
+below the hull radius (`clip`), none inside 50 m of the crop edge; within 130 m of a route end
+(harbour apron) only the no-clip rule applies. Turning room is a 30 m hull-clear circle (centre
+clearance 30 + hull + 12) within 160 m of every ferry, fishing and marina front and within 48 m
+of every chord bend over 70 degrees. A leg whose coarse path fails is re-routed with the pilot's
+`Router.astar` (now with `origin`, `relax_start` and `relax_goal` options; defaults unchanged) at
+the hull's clearance between anchors 600 m apart, simplified and swept again. The coarse launch is
+moved to the nearest point (within 160 m) holding the contract when its own front does not.
+Categories: `agree_pass`, `agree_fail`, `repaired` (coarse ok, coarse path does not hold, an exact
+route does), `coarse_pass_exact_fail`, `coarse_fail_exact_pass`. Exact fail means the pilot router
+finds no clean path; it is not a proof that none exists.
+
+**Coarse versus exact (55 legs per seed).**
+
+| Seed | agree pass | agree fail | repaired | coarse pass, exact fail | coarse fail, exact pass | launch front |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 | 43 | 6 | 0 | 5 | 1 | 38.9 m, kept |
+| 22 | 25 | 0 | 15 | 15 | 0 | 8.9 m, moved 18 m |
+| 6 | 37 | 13 | 0 | 5 | 0 | 25.6 m, kept |
+| 23 | 47 | 6 | 1 | 1 | 0 | 38.3 m, kept |
+
+Where they disagree (simulation X/Z, path metres from the launch):
+
+- **Seed 5, narrow gap.** Every 10 m ferry/fishing/ground leg through (-320, 1542) passes the
+  coarse check and holds only 17.2 m of centreline clearance (30 m of path, 4.8 m short of the 22 m
+  contract; the 6 m leisure legs there are within the 1 m tolerance). The router's detour (1.1 km
+  longer) is a zigzag with a bend lacking turning room at (-312, 1576) (33.5 of 52 m): ferry to
+  SALTVIK, fishing to three harbours and the ground leg fail exactly (5 legs). One coarse
+  `sharp_bend` fishing leg to (1264, 2960) is clean exactly (coarse false fail).
+- **Seed 22, launch front and quay.** The coarse launch (0, 0) is 8.9 m from a pier (a 10 m hull
+  would touch it); after moving it 18 m, 15 legs repair around the village quay and 15 more do not (8 `sharp_bend`, 7
+  `no_exact_route`; the coarse paths cross the quay at (3, 3) and (16, 4)).
+- **Seed 6, village front.** Five legs (the ferry to the SALTVIK front and four marinas) pass the
+  coarse check although the baked mesh has land or a pier at (-57, 73), 0 m of clearance: coarse
+  false pass, and no exact route at the hull's clearance exists through that front. The 13
+  `boundary_shortcut` legs agree (exact also finds no route inside the crop).
+- **Seed 23.** The ferry to (544, -2128) has 50.1 of 52 m of turning room (1.9 m short), and the
+  ferry to the village at the origin passes a quay at (0, -62) that the coarse route crosses
+  (repaired). Its six `pinch`/`no_turning_room` coarse failures agree.
+
+**Deliberate failures** (`tests/tools/test_archipelago_exact.py`, `archipelago_exact`, `cpu;slow`,
+about 0.6 s, no clock): every fixture hands the exact check a coarse leg marked ok. A 6 m pier
+reaching 76 m into a 160 m channel is hit (`clip`) and repaired round its tip; two piers leaving
+a 16 m gap are a `coarse_pass_exact_fail` for 10 m and 6 m hulls (`no_exact_route`); a 40 m opening
+is `short` of the contract without a clip while a 64 m one agrees; a 50 m dead-end inlet 260 m
+long has 25 of 52 m of turning room while its open channel front has room; a route 20 m from the
+crop edge is outside the 50 m boundary; a launch 5 m from a pier moves to a clean point; the
+parser round-trips a written `water.h` to the same shore and body queries; the frame maps the
+seed 5 launch (576, 4080) to HAMNHOLM (3744, 592); `drop_slivers` removes only zero-area water
+triangles.
+
+**GPU drives (Release, `build/g2b-<seed>-bin`, `-DPROTEUS_ARCHIPELAGO_BAKE_DIR`).**
+`caffeinate -diu ./build/g2b-<seed>-bin/wake_velocity --no-audio --location archipelago --frames 300`
+exited 0 for seeds 5, 22 and 23. GPU screenshots (`--renderer gpu --lighting-hour 14 --time 3
+--start X,Z,DEG`): seed 5 at HAMNHOLM `3744,592,-45` and at the passage `-320,1584,-9` (open
+water between two banks; the 34 m gap is 40 m ahead); seed 22 at `3488,-2368,63` (the boat
+faces a bare shore: this site's dressing is not planned) and at the quay `16,-48,180`; seed 23 at
+`1008,992,-135` and at the village front `0,-112,180`. In both quay views a pier line crosses the
+water straight ahead of the route the coarse pass accepted, which is the disagreement above.
+Kept: [seed 5 passage](procedural/navigation/g2b-seed5-passage.png) and
+[seed 23 village front](procedural/navigation/g2b-seed23-village-front.png). No drive of seed 6;
+no windowed drive was steered along a routed leg.
+
+**Verification 2026-11-29 (macOS, Debug `build`).** The seed 5 bake (all five files) is
+byte-identical to the earlier pilot bake after the bake changes (`cmp`). `ctest --test-dir build
+-L quick` passed 409 of 409 (the five archipelago tool tests, which carry the slow label in
+`tests/tools`, were also running in the quick lane and are now listed in `PROTEUS_SLOW_TESTS`);
+`ctest -R "archipelago_exact|coast_navigation|archipelago_atlas_bake|boat_archipelago"` passed 4 of 4.
+
+**Limits.** Exact means the baked water mesh at the sample points, with the router's 0.7 m
+conservatism and 1 m tolerance; moored hulls, moving craft and the berths' own approaches are not
+swept (G1b-3 covers the pilot's berths), and a turning circle is a clearance disc, not a drive.
+The coarse routes are 16 m staircases, so some `short` spans are lattice noise. Only four seeds
+were checked exactly, one fully dressed; the geography-only bakes have no voyages and spawn at the
+origin, which for seed 22 is 9.6 m from shore. The 1-100 list overlaps the discovery set. No user
+review. Not done: repairs (the backlog is `boundary_shortcut`, `pinch`, turning room, quays across
+village fronts, launch fronts), making the pilot bake generic, and a drive along a routed leg.
 
 ### Astra plan review — 2026-11-28
 
