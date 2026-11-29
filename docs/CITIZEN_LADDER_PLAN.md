@@ -1,7 +1,7 @@
 # Citizen ladder: becoming part of the harbour
 
-Status, 2026-11-29: **CL0, CL1a and CL1b complete locally (`feat/citizen-ladder`); CL1c next; no
-pull request is authorized.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is
+Status, 2026-11-29: **CL0, CL1a and CL1b complete and user-accepted for PR/CI review
+(`feat/citizen-ladder`); CL1c next.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is
 one menu entry with one delivery job, automatic save/resume and a day/night clock, and no money,
 fuel, boat choice or progression. This plan makes the working harbour the active sandbox track and
 default new-player path, giving it a capability-first ladder: start on the lowest rung with a small
@@ -399,5 +399,6 @@ Verification, 2026-11-29, Apple Silicon/macOS, Debug (`PROTEUS_GPU_TESTS=OFF`):
 - Full CTest preset passed all **619 of 619** enabled tests (601 non-socket tests + 18
   local-socket ENet/process tests).
 
-Not verified / limits: human playtest of the sheltered quay parcel loop, GPU CTest matrix, and
-Windows/Linux/browser runs. Next: CL1c (Working Harbour default entry and R0 first run).
+Not verified / limits: GPU CTest matrix and Windows/Linux/browser runs. User playtested the
+sheltered quay parcel loop on macOS Debug on 2026-11-29 and approved opening a PR ("I like this.
+Let's open a PR with this."). Next: CL1c (Working Harbour default entry and R0 first run).
