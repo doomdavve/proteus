@@ -74,7 +74,8 @@ typedef struct {
 // the ten revision-slot scene copies. G1b-3 raised it to 1.5 MiB: native open paths hold up to
 // BOAT_ROUTE_PATH_PIECES (48) pieces for the archipelago voyages, 88 bytes in each of the eight
 // route actors of those ten copies (the plugin wire still carries four). G4a raised it to 2 MiB:
-// 128 berths (88 bytes each) and 72 pieces for a multi-stop ferry run (1.56 MiB in all).
+// 128 berths (88 bytes each) and 72 pieces for a multi-stop ferry run (1.56 MiB in all); G4b: 96
+// pieces and 6 vessels, still within it.
 _Static_assert(sizeof(WakePlugin) <= (1u << 21), "plugin native owner exceeds 2 MiB");
 
 // The location DIRECTORY's manifest names, or NULL with the reason printed.

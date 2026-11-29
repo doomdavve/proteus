@@ -4,10 +4,10 @@
 #include "core/boat_route_arc.h"
 #include "core/boat_route_leg.h"
 
-// Capacity of a path in memory (G4a: 72, for a multi-stop ferry run of 64). Native authors (the
+// Capacity of a path in memory (G4b: 96, for a multi-stop ferry run of up to four calls; G4a had 72). Native authors (the
 // archipelago bake) may use all of it; the
 // room and plugin wire formats and the Lua schema keep their original 1..4 pieces.
-#define BOAT_ROUTE_PATH_PIECES 72
+#define BOAT_ROUTE_PATH_PIECES 96
 #define BOAT_ROUTE_PATH_WIRE_PIECES 4
 
 typedef enum { BOAT_ROUTE_PATH_LINE, BOAT_ROUTE_PATH_ARC } BoatRoutePathKind;
