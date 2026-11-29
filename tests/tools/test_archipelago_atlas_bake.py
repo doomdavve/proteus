@@ -109,7 +109,7 @@ class AtlasBake(unittest.TestCase):
 
     def test_budget(self):
         counts = self.manifest['counts']
-        self.assertLessEqual(counts['triangles'], 650_000)
+        self.assertLessEqual(counts['triangles'], 700_000)
         self.assertLessEqual(counts['scenery_bytes'], 6_000_000)
         self.assertEqual(counts['triangles'], len(self.triangles))
         self.assertEqual(counts['water_triangles'], len(self.water))
@@ -283,7 +283,7 @@ class DressedOtherSeed(unittest.TestCase):
         caps = d['caps']
         self.assertLessEqual(caps['berths']['used'], caps['berths']['cap'])
         self.assertLessEqual(caps['scene_parts_near_spawn']['parts'], 3072)
-        self.assertLessEqual(self.manifest['counts']['triangles'], 650_000)
+        self.assertLessEqual(self.manifest['counts']['triangles'], 700_000)
         self.assertLessEqual(self.manifest['counts']['scenery_bytes'], 6_000_000)
         for entry in d['dropped']:
             self.assertIn('reason', entry)

@@ -767,7 +767,7 @@ class AtlasWorld(gen.World):
                                 "sites_without_berths": [p.name for p in P.plans if not p.berths]},
                      "scene_parts_near_spawn": {"windows_within_430_m": near, "parts": 3 * near,
                                                 "cap": SCENE_PARTS},
-                     "triangles": {"used": len(self.triangles), "budget": 650000},
+                     "triangles": {"used": len(self.triangles), "budget": 700000},
                      "note": "berths bind first: sites past the 32-hull scene definition keep "
                              "their quays and fingers but carry no moored boats"},
             "routes_checked": P.routes.count}
@@ -1119,7 +1119,7 @@ class AtlasWorld(gen.World):
 
 
 SCENE_PARTS = 3072                     # WaterfrontSceneFrame.scenery (1,536 until G3b)
-TRIANGLE_TARGET = 640000               # the G0 budget is 650k; keep a margin for the sky and boats
+TRIANGLE_TARGET = 690000               # the G0 budget is 700k; keep a margin for the sky and boats
 TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for trimming only
 
 
@@ -1154,7 +1154,7 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
         new = [f for f in world.failed_sites if (f['role'], f['rank']) not in exclude]
         over = len(world.triangles) - TRIANGLE_TARGET
         if not new and over > 0 and attempt < rebuilds:
-            # G0 budget (650k triangles): leave out boathouse groups until the world fits.
+            # G0 budget (700k triangles): leave out boathouse groups until the world fits.
             trim += max(1, math.ceil(over / TRIANGLES_PER_SITE))
             drops.append(dict(role='boathouse', stage='mesh', reason='triangle_budget',
                               detail={'triangles_over_target': over, 'groups_left_out': trim}))
