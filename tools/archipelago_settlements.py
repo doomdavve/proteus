@@ -250,6 +250,15 @@ class Wharf:
         return [(self.fr.world(x, za - (0.3 if k else 0)), self.fr.world(x, zb + (0.3 if k < last else 0)))
                 for k, (za, zb, x) in enumerate(self.segments)]
 
+    def describe(self):
+        """The wharf as the manifest reports it: frame direction (degrees), the bend of its run
+        (largest step of the centre line across the coast), segment count and whether the frame
+        was fitted to a curved front."""
+        xs = [x for _, _, x in self.segments]
+        return dict(normal_degrees=round(math.degrees(self.fr.angle), 1), bend_m=round(max(xs) - min(xs), 1),
+                    docks=len(self.segments), length_m=round(self.length, 1),
+                    curved_fit=bool(getattr(self, 'curved', False)))
+
     @property
     def z0(self):
         return self.segments[0][0]
@@ -748,6 +757,7 @@ def plan_marina(P, name, site, rng_seed, fingers=3):
                                     if P.berths_left(plan) <= 0 else 0)
         if attempt == len(wharves) and count:
             build_marina_land(P, plan, shore, wharf, rng)
+            plan.notes['wharf'] = wharf.describe()
             plan.notes['shore'] = shore
             P.plans.append(plan)
             return plan
@@ -804,6 +814,7 @@ def plan_fishing(P, name, site, rng_seed):
                                     if P.berths_left(plan) <= 0 else 0)
         if attempt == len(wharves) and count:
             build_fishing_land(P, plan, shore, wharf, rng)
+            plan.notes['wharf'] = wharf.describe()
             plan.notes['shore'] = shore
             P.plans.append(plan)
             return plan

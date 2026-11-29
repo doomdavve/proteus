@@ -64,6 +64,7 @@ class BakedWorld:
     shore_distance = bake.AtlasWorld.shore_distance
     body_at = bake.AtlasWorld.body_at
     validate = bake.AtlasWorld.validate
+    vertex_xz = bake.AtlasWorld.vertex_xz
 
     def __init__(self, vertices, triangles, bounds):
         self.vertices = vertices                       # mesh X = -simulation X

@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import random
+import struct
 from pathlib import Path
 import sys
 
@@ -125,7 +126,8 @@ class AtlasWorld(gen.World):
         v = self.vertices[i]
         return (-v[0], v[2])
 
-    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=()):
+    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0):
+        self.trim = trim                       # extra boathouse groups left out for the budget
         self.exclude = set(exclude)            # (role, rank) sites that failed a mesh check
         self.earlier_drops = list(dropped)
         if shore_step not in (8, 16):
@@ -364,7 +366,8 @@ class AtlasWorld(gen.World):
     def plan_dressing(self):
         """Plan the settlements from the continuous field; their docks are cut from the water."""
         self.planner = settle.plan(self, NAMES, routes=self.coarse_routes(), exclude=self.exclude,
-                                    limits=None if self.seed == PILOT_SEED else FAIR_BERTHS)
+                                    limits=None if self.seed == PILOT_SEED else FAIR_BERTHS,
+                                    quota={'boathouse': max(5, settle.QUOTA['boathouse'] - self.trim)})
         self.docks.extend(self.planner.docks)
 
     class framed:
@@ -487,16 +490,21 @@ class AtlasWorld(gen.World):
                         pending.append(m)
             self.body_sizes.append(size)
 
-    def drop_slivers(self, area=1e-4):
+    def drop_slivers(self, area=1e-4, float32=False):
         """Remove water triangles of under 1 cm2 (no hole: they cover nothing) and renumber."""
+        def f32(v):
+            return struct.unpack('f', struct.pack('f', v))[0] if float32 else v
+
         def small(ids):
-            a, b, c = [self.vertices[i] for i in ids]
+            # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
+            a, b, c = [tuple(f32(k) for k in self.vertices[i]) for i in ids]
             return abs((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) < 2 * area
         keep = [n for n, (ids, _) in enumerate(self.triangles)
                 if n >= self.water_count or not small(ids)]
-        self.sliver_triangles = self.water_count - sum(1 for n in keep if n < self.water_count)
-        self.terrain_end -= self.sliver_triangles
-        self.water_count -= self.sliver_triangles
+        dropped = self.water_count - sum(1 for n in keep if n < self.water_count)
+        self.sliver_triangles = getattr(self, 'sliver_triangles', 0) + dropped
+        self.terrain_end -= dropped
+        self.water_count -= dropped
         self.triangles = [self.triangles[n] for n in keep]
 
     def body_at(self, x, z):
@@ -528,6 +536,14 @@ class AtlasWorld(gen.World):
             # them and check again; seeds that validate first time keep every triangle.
             self.drop_slivers()
             self.validate()
+        if self.seed != PILOT_SEED:
+            # A sliver of a few mm2 passes the checks above but is exactly zero once water.h is
+            # written as 32-bit floats (seed 107): beyond the pilot, drop those too. The pilot's
+            # bake stays byte-identical.
+            before = self.water_count
+            self.drop_slivers(float32=True)
+            if self.water_count != before:
+                self.validate()
         self.sites_report = self.place_sites()
         self.spawn_problem = None
         if geography:
@@ -667,6 +683,8 @@ class AtlasWorld(gen.World):
                             "docks_squeeze_route": P.spawn['blocks']},
             "curved_wharves": sum(1 for p in P.plans if p.role in ('marina', 'fishing')
                                   and getattr(p, 'curved', False)),
+            "frames": [dict(site=p.name, role=p.role, **p.notes['wharf']) for p in P.plans
+                       if 'wharf' in p.notes],
             "houses_per_village": {p.name: len(p.houses) for p in roles['village']},
             "caps": {"berths": {"used": len(berths), "cap": settle.BERTH_CAP,
                                 "sites_without_berths": [p.name for p in P.plans if not p.berths]},
@@ -1030,9 +1048,9 @@ TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for tri
 def bake(seed, output, shore_step=CELL, geography=False, rebuilds=4):
     """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
     excluded and the world is dressed again (at most REBUILDS times); the drop is recorded."""
-    exclude, drops = set(), []
+    exclude, drops, trim = set(), [], 0
     for attempt in range(rebuilds + 1):
-        world = AtlasWorld(seed, shore_step, exclude, drops)
+        world = AtlasWorld(seed, shore_step, exclude, drops, trim)
         try:
             world.build(geography)
         except MeshProblem as problem:
@@ -1051,13 +1069,10 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=4):
         new = [f for f in world.failed_sites if (f['role'], f['rank']) not in exclude]
         over = len(world.triangles) - TRIANGLE_TARGET
         if not new and over > 0 and attempt < rebuilds:
-            # G0 budget (650k triangles): drop the last-planned extras, groups first.
-            extras = world.planner.plans[world.planner.legacy_count:]
-            for plan in extras[::-1][:max(1, math.ceil(over / TRIANGLES_PER_SITE))]:
-                exclude.add((plan.site['role'], plan.site['rank']))
-                drops.append(dict(role=plan.site['role'], rank=plan.site['rank'], site=plan.name,
-                                  stage='mesh', reason='triangle_budget',
-                                  detail={'triangles_over_target': over}))
+            # G0 budget (650k triangles): leave out boathouse groups until the world fits.
+            trim += max(1, math.ceil(over / TRIANGLES_PER_SITE))
+            drops.append(dict(role='boathouse', stage='mesh', reason='triangle_budget',
+                              detail={'triangles_over_target': over, 'groups_left_out': trim}))
             continue
         if not new or attempt == rebuilds:
             break
