@@ -19,7 +19,7 @@ import archipelago_settlements as settle
 TICKS = 120
 LEAD_MIN = 8.0   # straight metres the docking arcs keep clear before/after
 LEADS = (110.0, 80.0, 55.0, 36.0, 22.0, 14.0, 8.0)                     # straight metres kept clear before and after a docking arc
-PIECES = 48                    # BOAT_ROUTE_PATH_PIECES
+PIECES = 72                    # BOAT_ROUTE_PATH_PIECES
 ROUTE_CLEAR = 22.0             # centreline distance to shore on open legs (hull radius 10 + 12)
 STEP = 16                      # routing lattice, metres
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
@@ -624,10 +624,11 @@ class Timed:
 
 
 class Service:
-    def __init__(self, sid, vessel, berth, kind, pieces, start, repeat, runs, dock_piece=0):
+    def __init__(self, sid, vessel, berth, kind, pieces, start, repeat, runs, dock_piece=0, later=()):
         self.id, self.vessel, self.berth, self.kind = sid, vessel, berth, kind
         self.timed = Timed(pieces)
         self.start, self.repeat, self.runs, self.dock_piece = start, repeat, runs, dock_piece
+        self.later = list(later)     # (berth, dock piece) of each call after the first
 
     def hull(self, tick):
         """Position of the craft at TICK, or None when absent; moored craft report the berth."""
@@ -649,9 +650,11 @@ FERRY_DWELL = 90.0         # seconds moored at each call
 FISH_DWELL = 150.0         # seconds the fishing boat lies at its ground
 LEISURE_DWELL = 45.0
 HOURS = 4.0                # repeats cover this much simulated time
-# FISKELAGE is not a call: its visitor berth sits in a 30 m basin whose entrance admits no fillet-safe
-# arrival leg (leaving it works); the ferry shuttles SALTVIK - GASTHAMN.
-FERRY_LEGS = [('saltvik_visit', 'gasthamn_visit'), ('gasthamn_visit', 'saltvik_visit')]
+# G4a: one multi-stop run: the ferry leaves SALTVIK, calls at GASTHAMN and FISKELAGE and returns to
+# SALTVIK. FISKELAGE's visitor berth sits in a 30 m basin; when no fillet-safe arrival is found the
+# tour falls back to SALTVIK - GASTHAMN - SALTVIK (G1b-3's dropped call) and records why.
+FERRY_TOUR = ['saltvik_visit', 'gasthamn_visit', 'fiskelage_visit', 'saltvik_visit']
+FERRY_FALLBACK = ['saltvik_visit', 'gasthamn_visit', 'saltvik_visit']
 FISH_COLOURS = dict(hull=(203, 151, 53), deck=(156, 116, 65), trim=(70, 62, 45))
 
 
@@ -775,9 +778,18 @@ def build(world, records):
     router = Router(world, {})
     harbour = Harbour(world, router, berths)
     body = world.body_at(0, 0)
-    legs = []
-    for a, b in FERRY_LEGS:
-        legs.append((a, b, ferry_leg(harbour, router, a, b, SPEEDS['ferry'], FERRY_DWELL)))
+    legs, skipped = [], None
+    for tour in (FERRY_TOUR, FERRY_FALLBACK):
+        try:
+            legs = [(a, b, ferry_leg(harbour, router, a, b, SPEEDS['ferry'], FERRY_DWELL))
+                    for a, b in zip(tour, tour[1:])]
+            break
+        except RuntimeError as e:
+            skipped = str(e)[:200]
+            print('ferry tour', tour, 'failed:', skipped, flush=True)
+            legs = []
+    if not legs:
+        raise RuntimeError('no ferry tour')
     fish_far, fish = pick_far(router, harbour, harbour.berths['fiskelage_dock'], body)
     leisure_far = leisure = None
     for name in ('KLINTHUS', 'STRANDHUS', 'BADHUS', 'BOTVIK', 'NOTHUS'):
@@ -804,7 +816,7 @@ def build(world, records):
             break
     if leisure is None:
         raise RuntimeError('no leisure trip to a boathouse group')
-    return dict(legs=legs, fish=fish, fish_far=fish_far, leisure=leisure, leisure_far=leisure_far, leisure_site=site,
+    return dict(legs=legs, ferry_skipped=skipped if len(legs) < len(FERRY_TOUR) - 1 else None, fish=fish, fish_far=fish_far, leisure=leisure, leisure_far=leisure_far, leisure_site=site,
                 harbour=harbour, router=router)
 
 
@@ -821,12 +833,14 @@ def schedule(res, hours=HOURS):
     tour = sum(totals)
     period = -(-tour // 7200) * 7200          # whole minutes
     runs = int(math.ceil(hours * 3600 * TICKS / period))
-    ferry = []
-    at = 0
-    for n, (a, b, pieces) in enumerate(legs):
-        ferry.append(Service(f'ferry_leg_{n + 1}', 'ferry', b, 'visitor', pieces, at, period, runs,
-                             len(pieces) - 1))
-        at += totals[n]
+    # One multi-stop service: the legs joined, every leg's last piece a dwell at its berth.
+    joined, stops = [], []
+    for a, b, pieces in legs:
+        joined += pieces
+        stops.append((b, len(joined) - 1))
+    assert len(joined) <= PIECES, f'the ferry run has {len(joined)} pieces (capacity {PIECES})'
+    ferry = [Service('ferry_tour', 'ferry', stops[0][0], 'visitor', joined, 0, period, runs,
+                     stops[0][1], stops[1:])]
     fish_t, leis_t = Timed(res['fish']), Timed(res['leisure'])
     assert fish_t.total <= period and leis_t.total <= period, 'a trip is longer than the tour'
     sample = list(range(period, 2 * period, 10 * TICKS))
@@ -923,7 +937,10 @@ def c_scene(ferry, fisher, leisure, period, runs, flocks):
         kind = 'BOAT_SERVICE_VISITOR' if s.kind == 'visitor' else 'BOAT_SERVICE_RESIDENT'
         out.append(f'        {{ .id = "{s.id}", .vessel = "{s.vessel}", .berth = "{s.berth}", '
                    f'.route = "{s.id}", .kind = {kind}, .dock_piece = {s.dock_piece}, '
-                   f'.start_tick = {s.start}, .repeat_ticks = {s.repeat}, .runs = {s.runs} }},')
+                   f'.start_tick = {s.start}, .repeat_ticks = {s.repeat}, .runs = {s.runs}'
+                   + (f', .later_count = {len(s.later)}, .later = {{ '
+                      + ', '.join(f'{{ .berth = "{b}", .dock_piece = {n} }}' for b, n in s.later)
+                      + ' }' if s.later else '') + ' },')
     out.append('    },')
     out.append(f'    .gulls_present = true, .gulls = {{ .flock_count = {len(flocks)}, .flocks = {{')
     for f in flocks:
@@ -940,10 +957,11 @@ def timetable(ferry, fisher, leisure, period):
     ev = []
     for s in ferry:
         at, t = 0, s.timed
+        berths = {s.dock_piece: s.berth, **{n: b for b, n in s.later}}
         for i, p in enumerate(t.pieces):
             at += p.ticks
             if p.dwell_ticks:
-                ev.append(('ferry', 'docked', s.berth, (s.start + at) / TICKS,
+                ev.append(('ferry', 'docked', berths.get(i, '?'), (s.start + at) / TICKS,
                            (s.start + at + p.dwell_ticks) / TICKS))
             at += p.dwell_ticks
     for s, name in ((fisher, 'fishing boat'), (leisure, 'leisure craft')):

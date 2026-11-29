@@ -21,7 +21,7 @@ PLINTH_MAX = 4.0              # G0: stepped plinths up to 4 m, steeper parcels r
 HOUSE_RELIEF = 3.4            # ground range under a house; the skirt adds the roof of the plinth
 SHED_GROUND_MAX = 2.4         # highest ground under a boathouse row; its floor stands on a plinth
 
-BERTH_CAP = 32                # BOAT_SCENE_BERTHS: moored hulls the scene definition can hold
+BERTH_CAP = 128               # BOAT_SCENE_BERTHS: moored hulls the scene definition can hold
 CLEARANCE_M = 12              # G0 shore clearance of a route
 ROUTE_APRON_M = 130           # route ends: only the no-clip rule applies this close to an end
 ROUTE_TOLERANCE_M = 6.0       # coarse routes are 16 m staircases: a dock only blocks one it nearly clips

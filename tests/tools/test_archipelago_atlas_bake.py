@@ -177,7 +177,8 @@ class AtlasBake(unittest.TestCase):
         for name in ('SALTVIK', 'GASTHAMN', 'FISKELAGE', 'BADHUS', 'NOTHUS', 'STRANDHUS', 'BOTVIK', 'KLINTHUS'):
             self.assertIn(name, settlements)
         berths = [b for s in settlements.values() for b in s['berths']]
-        self.assertLessEqual(len(berths), 32, 'BOAT_SCENE_BERTHS')
+        self.assertLessEqual(len(berths), 128, 'BOAT_SCENE_BERTHS')
+        self.assertGreater(len(berths), 32, 'G4a: boats at every site, past the old 32-hull cap')
         self.assertEqual(len({b['id'] for b in berths}), len(berths))
         for s in settlements.values():
             if s['name'] in ('SALTVIK', 'GASTHAMN', 'FISKELAGE'):

@@ -56,7 +56,7 @@ static int berth_hulls(const BoatMap *map, const BoatSceneDefinition *scene)
 
 static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
 {
-    CHECK(scene->services_present && scene->service_count >= 4 && scene->vessel_count == 3);
+    CHECK(scene->services_present && scene->service_count >= 3 && scene->vessel_count == 3);
     WaterfrontRouteDiagnostic route_diagnostic;
     if (!waterfront_route_validate(&scene->traffic, &route_diagnostic)) {
         fprintf(stderr, "traffic: %s: %s\n", route_diagnostic.field, route_diagnostic.message);
@@ -71,7 +71,7 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
     BoatServiceDefinition defs[BOAT_SCENE_SERVICES];
     const BoatRoutePath *paths[BOAT_SCENE_SERVICES];
     uint64_t horizon = 0;
-    unsigned max_pieces = 0;
+    unsigned max_pieces = 0, most_stops = 0;
     for (unsigned i = 0; i < scene->service_count; ++i) {
         const BoatSceneService *s = &scene->services[i];
         const BoatSceneBerth *berth = boat_scene_find_berth(scene, s->berth);
@@ -80,11 +80,8 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
         CHECK(berth && berth->empty && route >= 0 && vessel);
         CHECK(scene->traffic.actors[route].shape == WATERFRONT_ROUTE_OPEN_PATH);
         paths[i] = &scene->traffic.actors[route].open_path;
-        defs[i] = (BoatServiceDefinition) { .kind = (BoatServiceKind)s->kind,
-            .start_tick = s->start_tick,
-            .dock_piece = s->dock_piece,
-            .repeat_ticks = s->repeat_ticks,
-            .runs = s->runs };
+        defs[i] = boat_scene_service_definition(s);
+        most_stops = s->later_count + 1 > most_stops ? s->later_count + 1 : most_stops;
         BoatServiceBerthPose pose = { berth->x, berth->z, berth->heading };
         BoatRoutePose got = { 0 };
         if (boat_service_validate(&defs[i], paths[i], pose, &got) != BOAT_SERVICE_OK) {
@@ -93,8 +90,19 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
             return 1;
         }
         BoatModelSpec hull = boat_scene_vessel_resolve(vessel);
-        BoatModelSpec slot = boat_scene_berth_resolve(berth);
-        CHECK(hull.length <= slot.length + .001f && hull.beam <= slot.beam + .001f);
+        // Every call of a multi-stop run docks exactly at its own empty berth.
+        for (unsigned k = 0; k <= s->later_count; ++k) {
+            const BoatSceneBerth *stop = boat_scene_find_berth(scene, boat_scene_service_stop_berth(s, k));
+            CHECK(stop && stop->empty);
+            BoatModelSpec slot = boat_scene_berth_resolve(stop);
+            CHECK(hull.length <= slot.length + .001f && hull.beam <= slot.beam + .001f);
+            BoatServiceBerthPose stop_pose = { stop->x, stop->z, stop->heading };
+            BoatRoutePose off = { 0 };
+            if (k && boat_service_validate_stop(&defs[i], paths[i], k, stop_pose, &off) != BOAT_SERVICE_OK) {
+                fprintf(stderr, "service %s stop %u: path pose (%g,%g,%g)\n", s->id, k, off.x, off.z, off.heading);
+                return 1;
+            }
+        }
         max_pieces = paths[i]->count > max_pieces ? paths[i]->count : max_pieces;
         uint64_t total;
         CHECK(boat_route_path_validate(paths[i], &total));
@@ -124,8 +132,11 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
             const BoatSceneService *a = &scene->services[i], *b = &scene->services[j];
             bool overlap
                 = boat_service_reservations_overlap(&defs[i], paths[i], &defs[j], paths[j]);
-            if (!strcmp(a->berth, b->berth))
-                CHECK(!overlap);
+            for (unsigned x = 0; x <= a->later_count; ++x)
+                for (unsigned y = 0; y <= b->later_count; ++y)
+                    if (!strcmp(boat_scene_service_stop_berth(a, x),
+                            boat_scene_service_stop_berth(b, y)))
+                        CHECK(!overlap);
         }
     for (uint64_t t = 0; t < horizon; t += 120) {
         for (unsigned v = 0; v < scene->vessel_count; ++v) {
@@ -183,8 +194,9 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
             }
     }
     CHECK(closest > 100);
-    printf("voyages services=%u max_pieces=%u period=%.0fs closest=%.0fm horizon=%.1fh\n",
-        scene->service_count, max_pieces, boat_tick_seconds(period), closest,
+    CHECK(most_stops >= 2); // The ferry calls at two or more places in one run.
+    printf("voyages stops=%u services=%u max_pieces=%u period=%.0fs closest=%.0fm horizon=%.1fh\n",
+        most_stops, scene->service_count, max_pieces, boat_tick_seconds(period), closest,
         boat_tick_seconds(horizon) / 3600);
     return 0;
 }

@@ -50,8 +50,9 @@ HULLS = {
     'WORKBOAT': [((43, 83, 90), (222, 158, 58)), ((120, 52, 44), (214, 206, 180)), ((70, 76, 80), (222, 158, 58))],
 }
 ARRIVAL_M = {'village': 75, 'marina': 70, 'fishing': 70, 'boathouse': 60}
-# Seeds beyond the pilot share the 32 scene berths (BOAT_SCENE_BERTHS) between all sites.
-FAIR_BERTHS = {'spawn': 6, 'village': 2, 'marina': 4, 'fishing': 3, 'boathouse': 0}
+# G4a: the scene holds BOAT_SCENE_BERTHS hulls, enough for every site, so seeds beyond the pilot no
+# longer share a smaller cap by role; an empty dict still selects their turned docks.
+FAIR_BERTHS = {}
 PILOT_SEED = 5                          # the accepted G1b pilot: the only seed with voyages
 WANTED = {'village': 3, 'marina': 2, 'fishing': 2, 'boathouse': 2}
 
@@ -1066,8 +1067,10 @@ class AtlasWorld(gen.World):
             "craft": [{"id": s.id, "vessel": s.vessel, "berth": s.berth, "kind": s.kind,
                        "pieces": len(s.timed.pieces), "start_s": s.start / voyages.TICKS,
                        "path_s": s.timed.total / voyages.TICKS,
-                       "length_m": round(sum(p.length for p in s.timed.pieces))}
+                       "length_m": round(sum(p.length for p in s.timed.pieces)),
+                       "stops": [s.berth] + [b for b, _ in s.later] if s.later else None}
                       for s in ferry + [fisher, leisure]],
+            "ferry_skipped": self.voyage.get('ferry_skipped'),
             "timetable_first_run": [{"craft": c, "event": e, "where": w, "from_s": round(a, 1),
                                      "to_s": round(b, 1)} for c, e, w, a, b in self.timetable],
             "fishing_ground": [round(v) for v in self.voyage['fish_far']],
