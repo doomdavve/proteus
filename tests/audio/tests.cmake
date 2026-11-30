@@ -35,6 +35,14 @@ add_test(NAME music_package_is_valid COMMAND validate_music_package
   ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
 set_tests_properties(music_package_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
+add_executable(validate_music_scheduler tests/audio/validate_music_scheduler.c)
+target_link_libraries(validate_music_scheduler PRIVATE proteus_music_package)
+target_compile_options(validate_music_scheduler PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME music_scheduler_is_valid COMMAND validate_music_scheduler
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+  ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
+set_tests_properties(music_scheduler_is_valid PROPERTIES LABELS "audio;cpu;quick")
+
 if(TARGET music_audition)
   get_target_property(_music_sdk_library music_audition PROTEUS_SUNVOX_LIBRARY)
   add_executable(validate_music_render tests/audio/validate_music_render.c tools/music_am1_render.c tools/music_am1_voice.c)
