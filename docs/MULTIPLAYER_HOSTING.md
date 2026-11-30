@@ -289,6 +289,16 @@ be rejected; use the release checkout's bot instead. Browser testing must reach 
 receive snapshots and play alongside a native client, then leave and rejoin. Inspect the
 selected ICE candidate pair to distinguish direct connectivity from relay verification.
 
+## Status and verification — 2026-11-30 (v0.0.33)
+
+**v0.0.33** (source `6284fc6`, hosting pin `d567da7`) is deployed on Winterfell with protocol 17 /
+physics 9; the host vars keep `wake_velocity_lockdown: kill`. `tools/cut_release.py` verified the room and relay
+active on the tagged commit, the hosted and GitHub Pages browser versions and joins, the directory entry
+(`wss://wake.davve.net/room`, `wake.davve.net:24680`) and a native bot join with zero decode errors.
+v0.0.32 was tagged but never published or deployed, because its release qualification failed (see [the release notes](RELEASES.md#v0033--2026-11-30)); the pin went
+from v0.0.31 straight to v0.0.33. Not checked: a relay join from outside the LAN, long soaks and the
+TURN allocation leak noted under v0.0.31.
+
 ## Status and verification — 2026-11-14 (v0.0.31, lockdown kill and relay quota)
 
 **v0.0.31** (source `f8c3fbf`, hosting pin `1869475`) is deployed and the unit now sets

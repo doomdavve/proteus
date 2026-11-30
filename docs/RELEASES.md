@@ -217,9 +217,44 @@ and map the hosted hostname away. Protocol and physics remain v9 / 9, so Cutover
 
 ## Status and verification
 
+### v0.0.33 — 2026-11-30
+
+Current release: **[v0.0.33](https://github.com/doomdavve/proteus/releases/tag/v0.0.33)** is
+published at `6284fc652d8f92f3c322004006bce7cb66518a15` (the merge of PR #240). It collects the work
+merged since v0.0.31, including the Living Archipelago generator (G0–G4, #237), the citizen ladder and
+touch title, and adaptive-music plugin planning (#239). Compatibility is protocol 17 / physics 9. The
+Winterfell room runs it (hosting pin `d567da7`, on `davve-srv` `origin/main`).
+
+On Apple Silicon/macOS, **632 CPU CTests** passed through `tools/cut_release.py` (Debug, GPU tests off).
+The GitHub release workflow qualified and packaged both platforms; the two ZIPs and their SHA-256 files
+were downloaded and verified. The hosted and GitHub Pages browser checks passed, the directory reports
+Winterfell at protocol 17 / physics 9, and the matching native bot joined `wake.davve.net:24680` with
+zero decode errors (`control: commands=600 … resets=0 decode_errors=0`). Room and relay report active on
+the tagged commit. Not performed: human package/input/audio review, physical devices, a relay join from
+outside the LAN, a long soak. Evidence:
+`/private/tmp/proteus-release-v0.0.32/build/releases/v0.0.33/` (the directory name is the worktree's).
+
+**v0.0.32 is an orphan tag and was never published.** Its release workflow
+([run](https://github.com/doomdavve/proteus/actions/runs/46379639956)) failed qualification on
+macOS and Windows, so no release, Pages build or deployment exists for it and Winterfell stayed on
+v0.0.31. The qualification lane runs the full suite and had not run since v0.0.31, because routine PR/main CI runs
+only the `ci` label. Three problems had built up unseen: `tools/plugin_author.py` assumed `./build/`
+(qualification builds in `build-mac`/`build-win`; it now honours `PROTEUS_BIN_DIR`), the POSIX-only `./wv`
+workspace tests and a path-separator assertion ran on Windows, and the 128-berth scene structs (about
+96 KB each) overflowed MSVC's 1 MB stack in the net validators and the game (now 8 MB on MSVC). PR #240 fixed
+these and added a nightly run of both native qualification lanes (see
+[the testing guide](TESTING.md#routine-ci-budget)). Both lanes passed on the branch by manual dispatch
+before the merge.
+
+Known limit: the qualification lane is slow. On macOS the full suite runs serially (`ctest` without
+`--parallel`): v0.0.32's 632 tests took 944 s, and the macOS job took about 1061 s against 430–530 s for
+v0.0.26–v0.0.31. The v0.0.33 release took about 36 minutes end to end, longer than the 14–25 minutes of
+earlier releases. Whether all that CPU time is needed is an open investigation; use
+`tools/test_timing.py` for per-test timings.
+
 ### v0.0.31 — 2026-11-14
 
-Current release: **[v0.0.31](https://github.com/doomdavve/proteus/releases/tag/v0.0.31)** is
+Earlier release: **[v0.0.31](https://github.com/doomdavve/proteus/releases/tag/v0.0.31)** is
 published at `f8c3fbf9a34864cfa1f76014e1b7a49157964073` (the merge of PR #200). It sets glibc's malloc
 arena limit before the lockdown (`mallopt(M_ARENA_MAX, 8)`), so a later browser join no longer makes glibc
 read the CPU count after the seccomp filter is installed. Compatibility remains protocol 14 / physics 9.
