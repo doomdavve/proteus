@@ -664,6 +664,10 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   count, a pack round trip, and the version 3 building records (round trip, version 1 packs, every
   invalid-record case for buildings, runs, facades and styles, identity independent of input order
   and of other buildings).
+- `world_pack` runs `tests/tools/test_world_pack.py` (quick): the world pack format over a tiny
+  synthetic world (round trip of every section, the byte layout, determinism, the content hash, a
+  refused pack for every validity rule) and the bake's filling of it from a stub. `--bake DIR`
+  compares a real pack with that bake's `life.h`, `places.h`, `water.h` and manifest.
 - `building_windows` runs `validate_building_windows` (quick): the seeds, glass and occupancy
   against values computed with Python's `zlib.crc32` and murmur3's finalizer (the formulas the
   facade shader repeats), a synthetic wall's exact window corners, determinism, independence of

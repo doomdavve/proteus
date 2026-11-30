@@ -698,22 +698,24 @@ def gull_flocks(world, fleet):
     return flocks[:4]
 
 
-def piece_c(p):
-    ticks = p.ticks
-    seconds = ticks / TICKS
+def piece_values(p):
+    """(kind, shape values, max speed, max acceleration) of a timed piece, as doubles."""
+    seconds = p.ticks / TICKS
     peak = 1.5 * p.length / seconds
     accel = 6 * p.length / seconds ** 2 + (peak ** 2 / p.radius if p.kind == 'A' else 0)
-    mv, ma = peak * 1.05 + 0.1, accel * 1.05 + 0.1
     if p.kind == 'L':
-        shape = (f'.shape.line = {{ {num(p.p0[0])}, {num(p.p0[1])}, {num(p.p1[0])}, {num(p.p1[1])}, '
-                 f'{ticks}, BOAT_TICK_SECONDS, {num(mv)}, {num(ma)} }}')
-        kind = 'BOAT_ROUTE_PATH_LINE'
+        kind, shape = 'LINE', (p.p0[0], p.p0[1], p.p1[0], p.p1[1])
     else:
         a0 = math.atan2(math.sin(p.a0), math.cos(p.a0))
-        shape = (f'.shape.arc = {{ {num(p.centre[0])}, {num(p.centre[1])}, {num(p.radius)}, '
-                 f'{num(a0)}, {num(p.sweep)}, {ticks}, BOAT_TICK_SECONDS, {num(mv)}, {num(ma)} }}')
-        kind = 'BOAT_ROUTE_PATH_ARC'
-    return f'{{ .kind = {kind}, {shape}, .dwell_ticks = {p.dwell_ticks} }}'
+        kind, shape = 'ARC', (p.centre[0], p.centre[1], p.radius, a0, p.sweep)
+    return kind, tuple(map(float, shape)), peak * 1.05 + 0.1, accel * 1.05 + 0.1
+
+
+def piece_c(p):
+    kind, shape, mv, ma = piece_values(p)
+    values = ', '.join(num(v) for v in shape)
+    return (f'{{ .kind = BOAT_ROUTE_PATH_{kind}, .shape.{kind.lower()} = {{ {values}, '
+            f'{p.ticks}, BOAT_TICK_SECONDS, {num(mv)}, {num(ma)} }}, .dwell_ticks = {p.dwell_ticks} }}')
 
 
 def c_scene(services, vessels, flocks):

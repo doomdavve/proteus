@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5h ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5h2, the pack loader ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1173,7 +1173,8 @@ the browser build until that open item is done, so the old generator and its tes
 | G5e | Nearby starts and reset | Implemented 2026-11-30 |
 | G5f | Failure and seed diagnostics | Implemented 2026-11-30 |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Implemented 2026-11-30; GPU half not run (no display) |
-| G5h | World pack format and writer; bounds-checked loader with corrupt-file tests | Open |
+| G5h1 | World pack format and writer ([spec](PROCEDURAL_WORLD.md#world-pack-format)), Python reader | Implemented 2026-11-30 |
+| G5h2 | Bounds-checked C loader with corrupt-file tests | Open |
 | G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
 | G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
 
@@ -1356,6 +1357,25 @@ Agent-verified (macOS, Debug, 2026-11-30): 0 violations on Skerry Reach and, in 
 through the GPU source alone. Warning-clean build and the eight tests `boat_world_agreement`, `boat_archipelago`, `boat_scenery`,
 `boat_world_lifetime`, `module_includes`, `boat_core_boundary`, `test_time` and `bake_diagnostics` pass.
 Not checked: GPU (screen locked), full CTest.
+
+**G5h1 (2026-11-30).** The [world pack format](PROCEDURAL_WORLD.md#world-pack-format), version 1: a header with seed, recipe
+and a whole-file SHA-256, a section table, fixed-width sections for every field the snapshot's suppliers state, and the
+unchanged `scenery.bin` embedded, whose leading water is the collision water, so water is stored once. `tools/world_pack.py`
+(standard library only) writes, reads and refuses; `tools/archipelago_pack.py` fills it from the bake; a dressed coast-atlas bake
+writes `world.pack` beside its other files. The manifest does not mention the pack, so it stays unchanged. Starts are the
+places' `capture` starts (radians); home has none, the spawn serves it. Not in the format because no bake states them: scene
+entrance, modules, work sites, ellipse, dock-circuit and bridge craft. For G5h2: the shipped `sinfl` must not read a pack (it does
+not bound its output), and `boat_scene_validate` refuses generated life (no entrance, quay moorings). 41717 is not packed; its
+field kinds (point routes, stops, lanterns, residents, deck sea, hyphenated ids) are covered by the synthetic tests only.
+
+Agent-verified (macOS, Debug, 2026-11-30). `world_pack` (22 cases; every rule has a refused pack). One full bake of seed 24 (107 s,
+`build/g5h1/s24`, not in git): `life.h`, `places.h`, `scenery.bin` and `water.h` are byte-identical to the G4b bake and the
+manifest differs from it only in `diagnostics` and the G5f `limits` text. Its `world.pack` is 5,060,760 bytes (scenery 4,911,850),
+SHA-256 `8b38978ff07147633ca5095ae0685eba726b51472600dc0bf4fb3a7a7b2d981d`; the reader accepts it, 1,007,175 values equal what
+`life.h`, `places.h`, `water.h` and the manifest state (parsed independently as the C compiler reads them), and writing the decoded
+world again gives the same bytes and hash. With `archipelago_fleet` and `map_pack` and the eight tests above, 11 of 11 pass;
+`ctest --preset quick` 427 of 427. Not checked: packs of other seeds (only their scenery limits were measured), a second bake's
+pack, another zlib, `archipelago_atlas_bake`, full CTest, GPU (screen locked), other platforms.
 
 ### Astra plan review — 2026-11-28
 

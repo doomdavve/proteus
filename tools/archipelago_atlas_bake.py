@@ -5,7 +5,9 @@
 the fixed island skeleton and is meshed with the existing marching-triangle machinery
 (World.terrain), dressed with settlements, berths and wharves, and given generated voyages and gulls
 (--geography-only stops after the dressing). Hooks: manifest["atlas"]["sites"] (role sites with
-approach points and starts), places.h and life.h. manifest["diagnostics"] (bake_diagnostics.py) holds
+approach points and starts), places.h and life.h. A dressed bake also writes
+world.pack, the whole world in one file (tools/world_pack.py, docs/PROCEDURAL_WORLD.md); the other
+files do not depend on it. manifest["diagnostics"] (bake_diagnostics.py) holds
 the seed, recipe, atlas attempts and their rejection reasons, stage timings, dressing attempts and
 drops; it is not an input of any generated file. A bake that fails writes DIR.failure.json and
 exits with one line, leaving no partial DIR; a success replaces DIR's bake files with
@@ -28,6 +30,8 @@ import generate_archipelago as gen
 import archipelago_settlements as settle
 import archipelago_voyages as voyages
 import archipelago_fleet as fleet
+import archipelago_pack
+import world_pack
 import bake_diagnostics as diagnostics
 from bake_diagnostics import BakeFailure
 
@@ -1058,6 +1062,13 @@ class AtlasWorld(gen.World):
         for i in range(0, len(values), 16):
             life.append('    ' + ', '.join(str(v) for v in values[i:i + 16]) + ',')
         (output / "life.h").write_text('\n'.join(life + ['};', '']), newline='\n')
+        if not self.geography:
+            home = (NAMES[self.spawn_role][0], (0.0, 0.0), 65, None)
+            pack = archipelago_pack.world_pack_of(
+                self, blob, berths, [home] + [(name, entry['approach'], ARRIVAL_M[role], entry)
+                                              for name, role, entry in places],
+                (cols, rows, values), flocks)
+            (output / world_pack.FILE).write_bytes(world_pack.write_bytes(pack))
         named = [{"name": NAMES[self.spawn_role][0], "role": self.spawn_role, "position": [0.0, 0.0],
                   "arrival_radius_m": 65, "heading_degrees": 0.0}]
         for name, role, entry in places:
@@ -1169,6 +1180,7 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None):
     # A directory is complete when it has manifest.json: drop the old one first, add the new last.
     output.mkdir(parents=True, exist_ok=True)
     (output / "manifest.json").unlink(missing_ok=True)
+    (output / world_pack.FILE).unlink(missing_ok=True)  # a geography-only bake writes none
     for name in sorted(staging.iterdir(), key=lambda f: f.name == "manifest.json"):
         shutil.move(str(name), str(output / name.name))
     staging.rmdir()
