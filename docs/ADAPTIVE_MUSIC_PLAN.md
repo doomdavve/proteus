@@ -289,3 +289,18 @@ of those 17 (2.70 seconds). A corrected 720-frame native window/audio demo selec
 moods and closed cleanly; its screenshot was inspected. New recipe browser/Windows playback
 was not checked. The user confirmed the corrected melody: “Yes, now we're back!” This
 accepts the melody correction, not future live transitions or broader platform qualification.
+
+## PR integration verification — 2026-11-30
+
+The user authorised opening [PR #239](https://github.com/doomdavve/proteus/pull/239).
+Current main was merged into the track; the documentation index retains both music ownership
+and the newer unrelated plan summaries. AM2 remains next; this PR does not change the game's
+playback path, soundtrack selection or existing XM assets.
+
+On macOS Apple Silicon, a fresh normal Debug configure/build passed using the existing pinned
+raylib/ENet source caches. After merging main, all 620 enabled CTests passed in 119.14 seconds
+with local socket/process access. The original branch's 598 enabled tests also passed across
+the sandbox run and a successful rerun of its 17 restricted socket/process tests. Diff whitespace
+checks passed. SunVox was not configured for this verification: opt-in audition/render checks,
+new manual listening and Windows/browser audio were not rerun. Earlier SDK evidence remains
+historical; Windows production admission and live mood/transition acceptance remain open.
