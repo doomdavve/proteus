@@ -1286,23 +1286,24 @@ static int free_location_contacts(void)
 // Free scenes on the basin or without a map, bad berths and traffic conflicts.
 static int free_location_diagnostics(void)
 {
+    // Scene structs are ~100 KB each; keep them off the 1 MB Windows stack.
     static BoatPluginFiles files;
+    static BoatPluginVoyage voyage, traffic;
+    static BoatPluginFree free, plain, basin_free, bad, bad_traffic;
     BoatPluginDiagnostic d;
-    BoatPluginVoyage voyage;
-    BoatPluginFree free;
     BoatWorldResources world;
     const BoatWorldDefinition *outer;
     CHECK(free_location_open(&files, &voyage, &free, &world, &outer) == 0);
 
     // A free scene without marina or traffic keeps the old path, even on the unmapped basin.
     const BoatWorldDefinition *basin = boat_location_find("basin");
-    BoatPluginFree plain = free;
+    plain = free;
     plain.scene = (BoatSceneDefinition) { .version = BOAT_SCENE_VERSION };
     strcpy(plain.manifest.location, "basin");
     CHECK(boat_plugin_free_check_location(&plain, basin, NULL, &d) == BOAT_PLUGIN_OK);
 
     // Marina content on the unmapped basin is rejected just like a voyage scene.
-    BoatPluginFree basin_free = free;
+    basin_free = free;
     strcpy(basin_free.manifest.location, "basin");
     CHECK(boat_plugin_free_check_location(&basin_free, basin, NULL, &d) == BOAT_PLUGIN_MANIFEST);
     show("free scene on basin", &d);
@@ -1315,7 +1316,7 @@ static int free_location_diagnostics(void)
         && strstr(d.message, "map"));
 
     // Invalid free berth placement on land uses the voyage structural diagnostic.
-    BoatPluginFree bad = free;
+    bad = free;
     bad.scene.berths[0].x = 500;
     bad.scene.berths[0].z = 500;
     CHECK(boat_plugin_free_check_location(&bad, outer, &world.map, &d) == BOAT_PLUGIN_SCHEMA);
@@ -1332,9 +1333,8 @@ static int free_location_diagnostics(void)
         = harbor_variant("route = \"marina_pass\",\n        speed = 4, phase = 0, period = 24.8540",
             "route = \"river_runabout\",\n        speed = 2.2, phase = 70, period = 158.165");
     CHECK(conflict);
-    BoatPluginVoyage traffic;
     CHECK(load(files.manifest, conflict, strlen(conflict), NULL, &traffic, &d) == BOAT_PLUGIN_OK);
-    BoatPluginFree bad_traffic = free;
+    bad_traffic = free;
     bad_traffic.scene = traffic.scene;
     CHECK(
         boat_plugin_free_check_location(&bad_traffic, outer, &world.map, &d) == BOAT_PLUGIN_SCHEMA);
