@@ -11,15 +11,19 @@ Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
 The title offers SINGLE PLAYER, MULTIPLAYER, SETTINGS and CREDITS. SETTINGS remembers your
-name, boat livery, steering mode, soundtrack, PICTURE and LIGHTING. LIGHTING cycles DAY
+name, boat livery, steering mode, soundtrack, RESOLUTION, EDGES and LIGHTING. LIGHTING cycles DAY
 (the default), SUNSET, DUSK, then 00:00 through 23:00 with Left/Right, Enter or a click.
 It sets your view in each new solo or multiplayer session; other players keep their own choice.
 Working Harbour is the exception: it starts at noon and follows its own day/night clock by
-default, so the saved LIGHTING choice does not fix that view.
-PICTURE also appears in the single-player setup: PIXEL is the plain 320×200 scene,
-SMOOTH (the default) supersamples it,
-and HIGH RES draws the scene at up to 1280×800 behind a HUD drawn on a finer 640×400 grid (half the size); it needs a GPU
-and looks sharpest in a window of 1280×800 or a whole multiple of it. Choose A LITTLE BOAT, ACID WAKE or OFF;
+default, so the saved LIGHTING choice does not fix that view. Skerry Reach also cycles from
+noon when LIGHTING is left at DAY; SUNSET, DUSK and specific hours remain fixed there.
+RESOLUTION (LOW or HIGH) applies to the title screen and to each new session. LOW is the plain
+320×200 scene; HIGH draws the scene at up to 1280×800 behind a HUD and title menu on a finer
+640×400 grid (half the old size), with a matching 1280×800 title backdrop. HIGH needs a GPU and
+looks sharpest in a window of 1280×800 or a whole multiple of it. EDGES chooses PIXEL or SMOOTH
+(the default) for the low-resolution scene; HIGH already replaces smoothing. Both rows also appear
+in the single-player setup.
+The soundtrack cycles A LITTLE BOAT, ACID WAKE or OFF;
 Off leaves engine and water sounds enabled. The Nordic liveries share handling. The
 cabin boat reaches about 25 knots on calm water, the explorer has a stronger engine during
 solo free boating, and the GRODAN is a slow 15 m open canal tour boat (about 8 knots, with
@@ -95,6 +99,21 @@ capsize the boat and stop propulsion; hold Backspace or choose the menu's explic
 reset/recovery action to get moving again.
 
 ## Explore
+
+SKERRY REACH is a separate fictional archipelago. In a source build, choose SINGLE PLAYER,
+PLACE SKERRY REACH, or run `./build/wake_velocity --location archipelago`. Leave the home
+harbour to explore the island channels and outer coast, then find your way back. The chart
+(`N`) names the landings and navigation landmarks; approaching a place shows its name once
+per trip. Holding Backspace resets the boat to the home harbour. Discoveries are not saved.
+Local boats travel and pause on their own schedules, with gulls around the fishing circuit
+and people near the landings. Give moving boats room: their hulls are solid and their routes
+do not react to you. Their foam trails are cosmetic. Four moored boats populate the home
+jetties; leave room for their solid hulls. A day/night cycle takes 15 simulated minutes and
+pauses with the world; select a fixed LIGHTING choice or use `--daylight day` to hold the light.
+This first procedural location is solo free boating, with a fixed baked seed; it has no
+work jobs or multiplayer rooms. See [the world guide](PROCEDURAL_WORLD.md) for the generation
+recipe and alternate-seed review commands. Public downloads and the hosted browser change
+only when a release containing this work is published.
 
 Gothenburg Harbour (the title's default PLACE; `--location outer`) starts in the Eriksberg dock, with moored craft,
 moving traffic and gulls. Leave the dock and follow the river southwest towards Älvsborgsbron.
@@ -291,3 +310,30 @@ limited; see [mobile controls and qualification](WEB_BUILD.md#mobile-controls-an
 Authority developers can capture a hosted session with `boat_server --record PATH` and inspect
 it with the headless reconstruction tool; see [session recordings](SESSION_RECORDING.md).
 These files use separate commands from solo course replays.
+
+## Experimental wake research basin
+
+The local research branch provides a separate CPU-only basin trial:
+
+```sh
+cmake --build build-release --target wake_transport_basin -j
+./build-release/wake_transport_basin
+```
+
+Run it from the research worktree. W/S or Up/Down adjust throttle; A/D or Left/Right steer.
+Throttle holds when released. R resets; B switches baseline/spread and resets the boat, clock
+and wakes; Esc closes. The spread model can produce substantially larger launches in curved
+old wakes. Its handling-preservation screen failed, so this trial is for comparing changed
+gameplay. It has no audio, networking, plugins or saved preferences. The normal game retains
+its existing wake recipe. [Research status and evidence](WAKE_RESEARCH_PLAN.md).
+
+## Shore impacts
+
+The bow and stern rebound symmetrically from shore and basin walls.
+Firm impacts reflect the velocity into the shore with up to 90% restitution, retaining
+most motion along the edge. Corner hits add an exaggerated turning kick without instantly
+changing the hull's heading. Extra yaw damping settles the turn while moving away from a
+nearby shore; normal open-water steering uses its existing resistance. Normal impact speeds below 0.5 m/s are absorbed for gentle docking;
+the bounce increases smoothly to full strength at 3 m/s. Holding throttle still applies
+engine thrust after the rebound. Moored craft, moving craft and boat-to-boat contacts retain their
+existing softer response.

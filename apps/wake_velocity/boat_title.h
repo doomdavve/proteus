@@ -1,5 +1,7 @@
 #ifndef BOAT_TITLE_H
 #define BOAT_TITLE_H
+#include "render/boat_screen.h"
+
 #include <stdbool.h>
 
 // Wake Velocity title screen for wake_velocity's no-argument launch. It draws into the already open
@@ -9,7 +11,7 @@ typedef struct {
     char address[64]; // HOST:PORT for MULTIPLAYER.
     unsigned location; // Single-player location; BOAT_LOCATION_COUNT selects the basin trial.
     bool waves, smooth_edges;
-    bool high_resolution; // PICTURE HIGH RES: --resolution high, which replaces smooth_edges.
+    BoatResolution resolution; // Scene pixels for the title and every launch from it.
     unsigned skin; // Single-player livery; rooms colour boats by slot.
     bool mouse_steering; // Sessions start with captured mouse steering; in-game changes return.
     unsigned soundtrack; // Local music choice, including off; shared by single player and rooms.
@@ -22,6 +24,8 @@ typedef struct {
         *data_dir; // Not remembered: --data-dir for the title, so tests never use the player's.
     bool work_new; // Set by START on WORKING HARBOUR: begin a new job instead of continuing.
     char message[160]; // Shown under the menu, e.g. why the last connection ended.
+    bool touch; // Presentation override for review/captures; coarse pointers select it themselves.
+    // It is never saved: a desktop can capture the phone layout without changing its own menu.
 } BoatTitleSettings;
 
 typedef enum {

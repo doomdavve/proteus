@@ -25,9 +25,11 @@
     } while (0)
 
 // Recorded at 413460d from boat_map_water_contact() before the A1.1 ownership change; re-recorded
-// once floating-point contraction was disabled on every platform.
-#define RIVER_QUERY_DIGEST UINT64_C(0x2cb7d1c44dfa671a)
-#define RIVER_QUERY_WATER 20356
+// once floating-point contraction was disabled on every platform. Buildings track B3: the query
+// grid spans the pack's vertex bounds, which grew by about 2 m at two corners when every building
+// went through the kit (roof overhang past the crop); the compiled water is unchanged.
+#define RIVER_QUERY_DIGEST UINT64_C(0xa861f6ce13d829ac)
+#define RIVER_QUERY_WATER 20330
 
 // Synthetic 10 m square of water in map east/Z, with one raised land triangle after it.
 static const Vector3 square_vertices[]
@@ -282,10 +284,17 @@ static int worlds(void)
         start.x += 1;
     Run alone;
     run_start(&alone, &first, start);
-    for (uint64_t t = 0; t < TICKS; ++t)
+    bool touched_bank = false;
+    for (uint64_t t = 0; t < TICKS; ++t) {
+        Boat projected = alone.boat;
+        projected.position
+            = Vector2Add(projected.position, Vector2Scale(projected.velocity, BOAT_STEP));
+        touched_bank |= !boat_hull_clear(&projected, &alone.world, boat_tick_seconds(t + 1));
         run_step(&alone, t);
-    // 30 s at full throttle ends held at the bank, so the map shapes the trace.
-    CHECK(alone.boat.position.x < start.x + 25);
+        CHECK(boat_hull_clear(&alone.boat, &alone.world, boat_tick_seconds(t + 1)));
+    }
+    // The map shapes the trace even when a rebound carries the boat along another bank.
+    CHECK(touched_bank);
 
     Run a, b, shared, small;
     run_start(&a, &first, start);

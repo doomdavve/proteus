@@ -131,6 +131,8 @@ set(PROTEUS_SLOW_TESTS
   cargo_sandbox_jetty-approach_screenshot cargo_sandbox_jetty-delivered_screenshot
   cargo_sandbox_site cargo_sandbox_outer_left_screenshot cargo_sandbox_outer_right_screenshot
   release_command
+  wake_research_contract wake_research_encounters wake_research_coverage wake_research_scene
+  wake_geometry_contract wake_capture_contract wake_transport_contract wake_transport_basin_contract
   acid_xm_is_valid boat_audio_is_valid boating_xm_is_valid starter_xm_is_valid
   boat_banking_presentation boat_benchmark_contract boat_clock_soak_smoke boat_combat
   boat_lighting_qualification_contract
@@ -146,9 +148,9 @@ set(PROTEUS_SLOW_TESTS
   waterfront_actors waterfront_lighting_sky scene_site harbor_life_qualification
   boat_crossing_wake_screenshot boat_default_player_wake_screenshot boat_environment_screenshot
   boat_environment_outer_screenshot boat_object_wake_screenshot boat_player_wake_screenshot
-  boat_outer_screenshot wake_velocity_work_cpu_screenshot wake_velocity_work_delivered_cpu_screenshot
+  boat_outer_screenshot boat_archipelago wake_velocity_work_cpu_screenshot wake_velocity_work_delivered_cpu_screenshot
   wake_velocity_work_refuses_package wake_velocity_work_save_write wake_velocity_work_save_resume
-  wake_velocity_title_start.basin
+  wake_velocity_title_start.basin wake_velocity_title_start.archipelago
   wake_velocity_title_start.outer-standard wake_velocity_title_start.outer-harbor-life
   wake_velocity_title_start.outer-grodan wake_velocity_title_start.outer-canal-tour
   wake_velocity_title_start.outer-working-harbour wake_velocity_title_start.basin-trial)
@@ -210,3 +212,5 @@ if(PROTEUS_OPTIMIZE_TESTS)
       $<$<AND:$<CONFIG:Debug>,$<C_COMPILER_ID:AppleClang,Clang,GNU>>:-O2>)
   endforeach()
 endif()
+
+proteus_scale_test_timeouts()

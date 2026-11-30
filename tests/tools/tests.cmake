@@ -1,5 +1,9 @@
 # tests/tools: registered from tests/tests.cmake in the project root's directory scope.
 
+add_test(NAME archipelago_generator COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_generate_archipelago.py)
+set_tests_properties(archipelago_generator PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
+
 if(NOT EMSCRIPTEN)
   add_test(NAME boat_combat_lighting_hour_invalid
     COMMAND boat_combat_review --lighting-hour nope)
@@ -60,6 +64,26 @@ set_tests_properties(boat_plugin_catalog_invalid PROPERTIES LABELS "cpu" TIMEOUT
 add_test(NAME map_pack COMMAND ${Python3_EXECUTABLE} -I
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/map_pack.py --self-test)
 set_tests_properties(map_pack PROPERTIES PASS_REGULAR_EXPRESSION "map pack fixtures OK")
+add_test(NAME building_packs COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_building_packs.py)
+set_tests_properties(building_packs PROPERTIES PASS_REGULAR_EXPRESSION "building_packs=ok"
+  ENVIRONMENT PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/tools LABELS "cpu;quick")
+add_test(NAME building_report COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/building_report.py --check)
+set_tests_properties(building_report PROPERTIES
+  PASS_REGULAR_EXPRESSION "overrides naming no baked building: none" LABELS "cpu;quick")
+# The shared building kit needs the offline bake tooling (docs/adventure/requirements.txt).
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import shapely, numpy, pyproj"
+  RESULT_VARIABLE PROTEUS_BAKE_TOOLS OUTPUT_QUIET ERROR_QUIET)
+if(PROTEUS_BAKE_TOOLS EQUAL 0)
+  add_test(NAME building_kit COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/building_kit.py)
+  set_tests_properties(building_kit PROPERTIES PASS_REGULAR_EXPRESSION "building kit fixtures OK")
+  add_test(NAME building_families COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/building_families.py)
+  set_tests_properties(building_families PROPERTIES
+    PASS_REGULAR_EXPRESSION "building families OK")
+endif()
 foreach(map river outer)
   add_test(NAME water_atlas_${map} COMMAND water_atlas_bake --map ${map}
     --check ${CMAKE_CURRENT_SOURCE_DIR}/assets/geometry/${map}/water_atlas.bin)
@@ -81,3 +105,71 @@ add_test(NAME ferry_cpu_screenshot COMMAND harbor_review --renderer cpu --view f
   --time 40 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/ferry-cpu.png)
 add_test(NAME harbor_cpu_screenshot COMMAND harbor_review --renderer cpu --view marina
   --screenshot ${CMAKE_CURRENT_BINARY_DIR}/harbor-marina-cpu.png)
+
+# R0 is an opt-in measurement tool: never gate tests on elapsed timing.
+add_executable(wake_research tools/wake_research.c)
+target_include_directories(wake_research PRIVATE ${raylib_SOURCE_DIR}/src)
+target_link_libraries(wake_research PRIVATE proteus_boat_session proteus_gpu proteus_plugins)
+target_compile_options(wake_research PRIVATE ${PROTEUS_WARNINGS})
+add_dependencies(wake_research proteus_assets)
+add_test(NAME wake_research_contract COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_wake_research.py $<TARGET_FILE:wake_research>
+  $<TARGET_FILE:wake_turn_probes>)
+set_tests_properties(wake_research_contract PROPERTIES LABELS "cpu;slow"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+add_executable(wake_coverage tools/wake_coverage.c)
+target_link_libraries(wake_coverage PRIVATE proteus_plugins)
+target_compile_options(wake_coverage PRIVATE ${PROTEUS_WARNINGS})
+add_executable(wake_encounters tools/wake_encounters.c)
+target_link_libraries(wake_encounters PRIVATE proteus_boat_session)
+target_compile_options(wake_encounters PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_research_encounters COMMAND wake_encounters
+  ${CMAKE_CURRENT_BINARY_DIR}/wake-research-encounters)
+set_tests_properties(wake_research_encounters PROPERTIES LABELS "cpu;core;slow")
+add_executable(wake_turn_probes tools/wake_turn_probes.c)
+target_link_libraries(wake_turn_probes PRIVATE proteus_boat_core)
+target_compile_options(wake_turn_probes PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_research_coverage COMMAND wake_coverage
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/marina-berth-demo
+  ${CMAKE_CURRENT_BINARY_DIR}/wake-research-coverage.csv)
+set_tests_properties(wake_research_coverage PROPERTIES LABELS "cpu;slow"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_test(NAME wake_research_scene COMMAND wake_research
+  --output ${CMAKE_CURRENT_BINARY_DIR}/wake-research-scene --location outer
+  --scene plugins/marina-berth-demo --check-scene)
+set_tests_properties(wake_research_scene PROPERTIES LABELS "cpu;render;slow"
+  PASS_REGULAR_EXPRESSION "wake_research_scene=ok"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Isolated R2a field screen: deliberately not linked into a production target.
+add_executable(wake_geometry tools/wake_geometry.c tools/wake_geometry_review.c)
+target_link_libraries(wake_geometry PRIVATE proteus_boat_core)
+target_compile_options(wake_geometry PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_geometry_contract COMMAND wake_geometry --check)
+set_tests_properties(wake_geometry_contract PROPERTIES LABELS "cpu;slow")
+
+add_executable(wake_capture tools/wake_geometry.c tools/wake_capture.c tools/wake_capture_review.c)
+target_link_libraries(wake_capture PRIVATE proteus_boat_core)
+target_compile_options(wake_capture PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_capture_contract COMMAND wake_capture)
+set_tests_properties(wake_capture_contract PROPERTIES LABELS "cpu;slow")
+
+add_executable(wake_transport tools/wake_geometry.c tools/wake_capture.c
+    tools/wake_transport.c tools/wake_transport_review.c)
+target_link_libraries(wake_transport PRIVATE proteus_boat_core)
+target_compile_options(wake_transport PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_transport_contract COMMAND wake_transport --check)
+set_tests_properties(wake_transport_contract PROPERTIES LABELS "cpu;slow")
+
+add_executable(wake_transport_basin tools/wake_geometry.c tools/wake_capture.c
+    tools/wake_transport.c tools/wake_transport_basin.c)
+target_link_libraries(wake_transport_basin PRIVATE proteus_boat_session proteus_gpu)
+target_compile_options(wake_transport_basin PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_transport_basin_contract COMMAND wake_transport_basin --check)
+set_tests_properties(wake_transport_basin_contract PROPERTIES LABELS "cpu;render;slow"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME wake_transport_basin_gpu_rejected COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_wake_transport_basin.py
+    $<TARGET_FILE:wake_transport_basin>)
+set_tests_properties(wake_transport_basin_gpu_rejected PROPERTIES LABELS "cpu;quick")

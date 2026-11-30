@@ -275,6 +275,129 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
     return true;
 }
 
+static bool validate_work_boats(const BoatSceneDefinition *scene, BoatSceneDiagnostic *diagnostic)
+{
+    char path[64];
+    if (scene->work_boat_count > BOAT_SCENE_WORK_BOATS)
+        return fail(diagnostic, "scene.work.boats", "exceeds the 8-boat capacity");
+    if (!scene->work_present && (scene->work_boat_count || scene->work_boat_start))
+        return fail(diagnostic, "scene.work.boats", "is absent but has entries");
+    if (scene->work_boat_count && scene->work_boat_start >= scene->work_boat_count)
+        return fail(diagnostic, "scene.work.boat", "does not name an entry in scene.work.boats");
+    for (unsigned i = 0; i < scene->work_boat_count; ++i) {
+        const BoatSceneWorkBoat *b = &scene->work_boats[i];
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".id");
+        if (!bounded_text(b->id, sizeof(b->id)) || !boat_scene_identifier(b->id))
+            return fail(diagnostic, path, "must be 1-23 characters of a-z, 0-9 and _");
+        for (unsigned j = 0; j < i; ++j)
+            if (!strcmp(scene->work_boats[j].id, b->id))
+                return fail(diagnostic, path, "repeats an earlier boat id");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".model");
+        if (b->model >= BOAT_SCENE_WORK_MODELS)
+            return fail(diagnostic, path, "is not a registered boat model");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".length");
+        if (b->length != 0 && !finite_in(b->length, 3.0f, 16.0f))
+            return fail(diagnostic, path, "must be between 3 and 16 m");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".beam");
+        if (b->beam != 0 && !finite_in(b->beam, 1.2f, 5.0f))
+            return fail(diagnostic, path, "must be between 1.2 and 5 m");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".engines");
+        if (b->engines < -1 || b->engines > 2)
+            return fail(diagnostic, path, "must be 0, 1 or 2");
+        const Color colors[] = { b->hull_color, b->deck_color, b->trim_color };
+        const char *const color_names[] = { ".hull", ".deck", ".trim" };
+        for (unsigned c = 0; c < 3; ++c) {
+            indexed(path, sizeof(path), "scene.work.boats", i + 1, color_names[c]);
+            if (colors[c].a != 255
+                && (colors[c].a != 0 || colors[c].r || colors[c].g || colors[c].b))
+                return fail(diagnostic, path, "must be opaque RGB or the all-zero inherited color");
+        }
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".name");
+        if (b->name[0]
+            && (!bounded_text(b->name, sizeof(b->name)) || !boat_model_name_valid(b->name)))
+            return fail(diagnostic, path, "must be 1-16 printable ASCII characters");
+        BoatModelSpec spec = boat_scene_work_boat_spec(b);
+        float length = spec.length, beam = spec.beam;
+        if (b->model != BOAT_SCENE_WORK_MODEL_FLAT_DECK && !boat_model_spec_valid(spec)) {
+            indexed(path, sizeof(path), "scene.work.boats", i + 1, "");
+            return fail(diagnostic, path, "visual dimensions are outside the model bounds");
+        }
+        if (b->has_deck) {
+            indexed(path, sizeof(path), "scene.work.boats", i + 1, ".cargo_deck.x");
+            if (!finite_in(b->deck_x, 0.5f, 2.5f) || b->deck_x > beam * .52f)
+                return fail(diagnostic, path, "must be 0.5-2.5 m within the hull beam");
+            indexed(path, sizeof(path), "scene.work.boats", i + 1, ".cargo_deck.y");
+            if (!finite_in(b->deck_y, 0.3f, 2.0f))
+                return fail(diagnostic, path, "must be between 0.3 and 2 m");
+            indexed(path, sizeof(path), "scene.work.boats", i + 1, ".cargo_deck.z");
+            if (!finite_in(b->deck_z, 0.5f, 4.0f) || b->deck_z > length * .48f)
+                return fail(diagnostic, path, "must be 0.5-4 m within the hull length");
+        }
+        if (b->has_berth) {
+            indexed(path, sizeof(path), "scene.work.boats", i + 1, ".berth");
+            if (!finite_in(b->berth_left, -4.0f, 0.0f) || !finite_in(b->berth_right, 0.5f, 6.0f)
+                || !(b->berth_left < b->berth_right) || !finite_in(b->berth_front, -10.0f, -0.5f)
+                || !finite_in(b->berth_back, 0.5f, 12.0f) || !(b->berth_front < b->berth_back))
+                return fail(diagnostic, path, "capture box bounds are out of range");
+        }
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.thrust");
+        if (b->thrust != 0 && !finite_in(b->thrust, 0.5f, 25.0f))
+            return fail(diagnostic, path, "must be between 0.5 and 25");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.yaw_inertia");
+        if (b->yaw_inertia != 0 && !finite_in(b->yaw_inertia, 0.8f, 40.0f))
+            return fail(diagnostic, path, "must be between 0.8 and 40");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.support_fore");
+        if (b->support_fore != 0
+            && (!finite_in(b->support_fore, 0.6f, 8.0f) || b->support_fore > length * .48f))
+            return fail(diagnostic, path, "must be 0.6-8 m and at most 0.48 * length");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.support_across");
+        if (b->support_across != 0
+            && (!finite_in(b->support_across, 0.3f, 3.0f) || b->support_across > beam * .48f))
+            return fail(diagnostic, path, "must be 0.3-3 m and at most 0.48 * beam");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.pitch_inertia");
+        if (b->pitch_inertia != 0 && !finite_in(b->pitch_inertia, 0.5f, 40.0f))
+            return fail(diagnostic, path, "must be between 0.5 and 40");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.roll_inertia");
+        if (b->roll_inertia != 0 && !finite_in(b->roll_inertia, 0.15f, 15.0f))
+            return fail(diagnostic, path, "must be between 0.15 and 15");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.engine_arm");
+        if (b->engine_arm != 0
+            && (!finite_in(b->engine_arm, 0.8f, 8.0f) || b->engine_arm > length * .5f + 0.3f))
+            return fail(diagnostic, path, "must be 0.8-8 m and within the stern");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.drag_linear");
+        if (b->drag_linear != 0 && !finite_in(b->drag_linear, 0.08f, 1.0f))
+            return fail(diagnostic, path, "must be between 0.08 and 1.0");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.drag_quadratic");
+        if (b->drag_quadratic != 0 && !finite_in(b->drag_quadratic, 0.005f, 0.25f))
+            return fail(diagnostic, path, "must be between 0.005 and 0.25");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.planing");
+        if (b->planing_mode > BOAT_SCENE_PLANING_ENABLED)
+            return fail(diagnostic, path, "is invalid");
+        if (b->planing_mode == BOAT_SCENE_PLANING_DISPLACEMENT) {
+            if (b->planing_enter != 0 || b->planing_exit != 0)
+                return fail(diagnostic, path, "cannot set thresholds on a displacement hull");
+        } else if (b->planing_enter != 0 || b->planing_exit != 0) {
+            if (!finite_in(b->planing_enter, 2.5f, 20.0f)
+                || !finite_in(b->planing_exit, 1.5f, 19.5f)
+                || !(b->planing_exit < b->planing_enter))
+                return fail(diagnostic, path, "must have 1.5 <= exit < enter <= 20 m/s");
+        }
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.lateral_grip");
+        if (b->lateral_grip != 0 && !finite_in(b->lateral_grip, 0.3f, 3.0f))
+            return fail(diagnostic, path, "must be between 0.3 and 3.0");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.max_engine_angle");
+        if (b->max_engine_angle != 0 && !finite_in(b->max_engine_angle, 0.25f, 0.85f))
+            return fail(diagnostic, path, "must be between 0.25 and 0.85 rad");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.wake_scale");
+        if (b->wake_scale != 0 && !finite_in(b->wake_scale, 0.1f, 2.0f))
+            return fail(diagnostic, path, "must be between 0.1 and 2.0");
+        indexed(path, sizeof(path), "scene.work.boats", i + 1, ".handling.precision_speed");
+        if (b->precision_speed != 0 && !finite_in(b->precision_speed, 0.5f, 4.0f))
+            return fail(diagnostic, path, "must be between 0.5 and 4.0 m/s");
+    }
+    return true;
+}
+
 bool boat_scene_validate(const BoatSceneDefinition *scene, BoatSceneDiagnostic *diagnostic)
 {
     char path[64];
@@ -403,13 +526,15 @@ bool boat_scene_validate(const BoatSceneDefinition *scene, BoatSceneDiagnostic *
     if (!validate_services(scene, diagnostic))
         return false;
     if (scene->work_count > BOAT_SCENE_WORK_SITES)
-        return fail(diagnostic, "scene.work.sites", "exceeds the 4-site capacity");
+        return fail(diagnostic, "scene.work.sites", "exceeds the 12-site capacity");
     if (scene->work_present && !scene->work_count)
         return fail(diagnostic, "scene.work.sites", "must list at least one site");
     if (!scene->work_present && scene->work_count)
         return fail(diagnostic, "scene.work.sites", "is absent but has entries");
     if (scene->work_boat >= BOAT_SCENE_WORKBOATS)
         return fail(diagnostic, "scene.work.boat", "is not a registered workboat preset");
+    if (!validate_work_boats(scene, diagnostic))
+        return false;
     bool notices = false;
     for (unsigned i = 0; i < BOAT_SCENE_NOTICES; ++i)
         notices |= scene->work_notice[i][0] != 0;
@@ -450,11 +575,12 @@ bool boat_scene_validate(const BoatSceneDefinition *scene, BoatSceneDiagnostic *
     }
     bool source = false;
     for (unsigned i = 0; i < scene->work_count; ++i)
-        source
-            |= scene->work[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM && !scene->work[i].hidden;
+        source |= (scene->work[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM
+                      || scene->work[i].preset == BOAT_SCENE_WORK_QUAY)
+            && !scene->work[i].hidden;
     if (scene->work_count && !source)
-        return fail(
-            diagnostic, "scene.work.sites", "needs a visible service_platform site to start from");
+        return fail(diagnostic, "scene.work.sites",
+            "needs a visible service_platform or quay site to start from");
     return true;
 }
 
@@ -493,6 +619,61 @@ static void count(uint64_t *hash, const char *name, unsigned number)
     unsigned char bytes[4] = { (unsigned char)number, (unsigned char)(number >> 8),
         (unsigned char)(number >> 16), (unsigned char)(number >> 24) };
     fold(hash, bytes, sizeof(bytes));
+}
+
+static void fold_work_boats(uint64_t *hash, const BoatSceneDefinition *scene, bool include_cosmetic)
+{
+    if (!scene->work_boat_count)
+        return;
+    count(hash, "work.boats", scene->work_boat_count);
+    count(hash, "work.boat_start", scene->work_boat_start);
+    for (unsigned i = 0; i < scene->work_boat_count; ++i) {
+        const BoatSceneWorkBoat *b = &scene->work_boats[i];
+        fold(hash, "wb.id", 6);
+        fold(hash, b->id, strlen(b->id) + 1);
+        count(hash, "wb.model", b->model);
+        value(hash, "wb.length", b->length);
+        value(hash, "wb.beam", b->beam);
+        count(hash, "wb.engines", (unsigned)(b->engines + 1));
+        if (include_cosmetic) {
+            const unsigned char colors[] = { b->hull_color.r, b->hull_color.g, b->hull_color.b,
+                b->hull_color.a, b->deck_color.r, b->deck_color.g, b->deck_color.b, b->deck_color.a,
+                b->trim_color.r, b->trim_color.g, b->trim_color.b, b->trim_color.a };
+            fold(hash, "wb.colors", 10);
+            fold(hash, colors, sizeof(colors));
+            fold(hash, "wb.name", 8);
+            fold(hash, b->name, strlen(b->name) + 1);
+        }
+        count(hash, "wb.has_deck", (unsigned)b->has_deck);
+        if (b->has_deck) {
+            value(hash, "wb.dx", b->deck_x);
+            value(hash, "wb.dy", b->deck_y);
+            value(hash, "wb.dz", b->deck_z);
+        }
+        count(hash, "wb.has_berth", (unsigned)b->has_berth);
+        if (b->has_berth) {
+            value(hash, "wb.bl", b->berth_left);
+            value(hash, "wb.br", b->berth_right);
+            value(hash, "wb.bf", b->berth_front);
+            value(hash, "wb.bb", b->berth_back);
+        }
+        value(hash, "wb.thrust", b->thrust);
+        value(hash, "wb.yaw", b->yaw_inertia);
+        value(hash, "wb.sf", b->support_fore);
+        value(hash, "wb.sa", b->support_across);
+        value(hash, "wb.pi", b->pitch_inertia);
+        value(hash, "wb.ri", b->roll_inertia);
+        value(hash, "wb.ea", b->engine_arm);
+        value(hash, "wb.dl", b->drag_linear);
+        value(hash, "wb.dq", b->drag_quadratic);
+        count(hash, "wb.pm", b->planing_mode);
+        value(hash, "wb.pe", b->planing_enter);
+        value(hash, "wb.px", b->planing_exit);
+        value(hash, "wb.lg", b->lateral_grip);
+        value(hash, "wb.ma", b->max_engine_angle);
+        value(hash, "wb.ws", b->wake_scale);
+        value(hash, "wb.ps", b->precision_speed);
+    }
 }
 
 uint64_t boat_scene_digest(const BoatSceneDefinition *scene)
@@ -618,6 +799,7 @@ uint64_t boat_scene_digest(const BoatSceneDefinition *scene)
             fold(&hash, "work.boat", 10);
             count(&hash, "work.boat", scene->work_boat);
         }
+        fold_work_boats(&hash, scene, true);
         for (unsigned i = 0; i < BOAT_SCENE_NOTICES; ++i) {
             if (!scene->work_notice[i][0])
                 continue;
@@ -648,6 +830,7 @@ uint64_t boat_scene_work_digest(const BoatSceneDefinition *scene)
         count(&hash, "work.hidden", (unsigned)w->hidden);
     }
     count(&hash, "work.boat", scene->work_boat);
+    fold_work_boats(&hash, scene, false);
     return hash;
 }
 
@@ -663,6 +846,13 @@ bool boat_scene_same_except_cosmetics(
         ca.berths[i].appearance.trim = cb.berths[i].appearance.trim = (Color) { 0 };
         memset(ca.berths[i].appearance.name, 0, BOAT_MODEL_NAME_BYTES);
         memset(cb.berths[i].appearance.name, 0, BOAT_MODEL_NAME_BYTES);
+    }
+    for (unsigned i = 0; berth_appearance && i < BOAT_SCENE_WORK_BOATS; ++i) {
+        ca.work_boats[i].hull_color = cb.work_boats[i].hull_color = (Color) { 0 };
+        ca.work_boats[i].deck_color = cb.work_boats[i].deck_color = (Color) { 0 };
+        ca.work_boats[i].trim_color = cb.work_boats[i].trim_color = (Color) { 0 };
+        memset(ca.work_boats[i].name, 0, BOAT_MODEL_NAME_BYTES);
+        memset(cb.work_boats[i].name, 0, BOAT_MODEL_NAME_BYTES);
     }
     for (unsigned i = 0; i < WATERFRONT_FLOCKS; ++i) {
         ca.gulls.flocks[i].cue_count = 0;
@@ -842,7 +1032,7 @@ const BoatSceneModule *boat_scene_find_module(const BoatSceneDefinition *scene, 
     return NULL;
 }
 
-static const char *const work_presets[] = { "service_platform", "receiving_platform" };
+static const char *const work_presets[] = { "service_platform", "receiving_platform", "quay" };
 
 const char *boat_scene_work_preset_name(BoatSceneWorkPreset preset)
 {
@@ -876,17 +1066,97 @@ bool boat_scene_workboat_from_name(const char *name, BoatSceneWorkboat *b)
     return false;
 }
 
+static const char *const work_models[BOAT_SCENE_WORK_MODELS]
+    = { "flat_deck", "skiff", "runabout", "cruiser", "sailboat", "workboat", "speedboat" };
+
+const char *boat_scene_work_model_name(BoatSceneWorkModel model)
+{
+    return (unsigned)model < BOAT_SCENE_WORK_MODELS ? work_models[model] : "unknown";
+}
+
+bool boat_scene_work_model_from_name(const char *name, BoatSceneWorkModel *model)
+{
+    if (!name)
+        return false;
+    for (unsigned i = 0; i < BOAT_SCENE_WORK_MODELS; ++i)
+        if (!strcmp(name, work_models[i])) {
+            *model = (BoatSceneWorkModel)i;
+            return true;
+        }
+    return false;
+}
+
+int boat_scene_find_work_boat(const BoatSceneDefinition *scene, const char *id)
+{
+    if (!scene || !id)
+        return -1;
+    for (unsigned i = 0; i < scene->work_boat_count; ++i)
+        if (!strncmp(scene->work_boats[i].id, id, BOAT_SCENE_TEXT))
+            return (int)i;
+    return -1;
+}
+
+BoatModelSpec boat_scene_work_boat_spec(const BoatSceneWorkBoat *boat)
+{
+    static const BoatModelKind kinds[BOAT_SCENE_WORK_MODELS] = {
+        BOAT_MODEL_WORKBOAT, // flat_deck uses its own box mesh; dimensions overridden below.
+        BOAT_MODEL_SKIFF,
+        BOAT_MODEL_RUNABOUT,
+        BOAT_MODEL_CRUISER,
+        BOAT_MODEL_SAILBOAT,
+        BOAT_MODEL_WORKBOAT,
+        BOAT_MODEL_SPEEDBOAT,
+    };
+    BoatSceneWorkModel model = boat && boat->model < BOAT_SCENE_WORK_MODELS
+        ? (BoatSceneWorkModel)boat->model
+        : BOAT_SCENE_WORK_MODEL_FLAT_DECK;
+    BoatModelSpec spec = boat_model_preset(kinds[model]);
+    if (model == BOAT_SCENE_WORK_MODEL_FLAT_DECK) {
+        spec.length = 4.6f;
+        spec.beam = 2.6f;
+        spec.draft = .4f;
+        spec.freeboard = .75f;
+        spec.cabin_length = 0;
+        spec.cabin_height = 0;
+        spec.engines = 1;
+        spec.work_deck = true;
+    }
+    if (!boat)
+        return spec;
+    if (boat->length > 0)
+        spec.length = boat->length;
+    if (boat->beam > 0)
+        spec.beam = boat->beam;
+    if (boat->engines >= 0)
+        spec.engines = boat->engines;
+    if (boat->hull_color.a)
+        spec.hull = boat->hull_color;
+    if (boat->deck_color.a)
+        spec.deck = boat->deck_color;
+    if (boat->trim_color.a)
+        spec.trim = boat->trim_color;
+    if (boat->name[0]) {
+        memcpy(spec.name, boat->name, sizeof(spec.name));
+        spec.name[sizeof(spec.name) - 1] = 0;
+    }
+    return spec;
+}
+
+static const char *const cargo_presets[] = { "crate", "parcel" };
+
 const char *boat_scene_cargo_preset_name(BoatSceneCargoPreset preset)
 {
-    return preset == BOAT_SCENE_CARGO_CRATE ? "crate" : "unknown";
+    return (unsigned)preset < BOAT_SCENE_CARGO_PRESETS ? cargo_presets[preset] : "unknown";
 }
 
 bool boat_scene_cargo_preset_from_name(const char *name, BoatSceneCargoPreset *preset)
 {
-    if (strcmp(name, "crate"))
-        return false;
-    *preset = BOAT_SCENE_CARGO_CRATE;
-    return true;
+    for (unsigned i = 0; i < BOAT_SCENE_CARGO_PRESETS; ++i)
+        if (!strcmp(name, cargo_presets[i])) {
+            *preset = (BoatSceneCargoPreset)i;
+            return true;
+        }
+    return false;
 }
 
 static const char *const notice_keys[BOAT_SCENE_NOTICES]

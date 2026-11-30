@@ -11,9 +11,18 @@
 static const Vector3 crane_base = { -4, 5.5f, 3 };
 
 static const BoatCargoWorkboat workboats[] = {
-    { .name = "flat_deck",
+    { .id = "flat_deck",
+        .model = BOAT_SCENE_WORK_MODEL_FLAT_DECK,
+        .visual = { .length = 4.6f,
+            .beam = 2.6f,
+            .draft = .4f,
+            .freeboard = .75f,
+            .engines = 1,
+            .work_deck = true },
         .hull = { 2.3f, 2.3f, 1.3f, 5 },
         .thrust = 3.1f,
+        .handling = { .thrust = 3.1f },
+        .has_deck = true,
         .deck_x = BOAT_CARGO_DECK_X,
         .deck_y = BOAT_CARGO_DECK_Y,
         .deck_z = BOAT_CARGO_DECK_Z,
@@ -27,6 +36,98 @@ const BoatCargoWorkboat *boat_cargo_workboat(unsigned preset)
 {
     unsigned count = (unsigned)(sizeof(workboats) / sizeof(workboats[0]));
     return &workboats[preset < count ? preset : 0];
+}
+
+BoatHandling boat_cargo_handling(const BoatCargoWorkboat *wb)
+{
+    BoatHandling h = wb ? wb->handling : workboats[0].handling;
+    h.hull = wb ? &wb->hull : &workboats[0].hull;
+    return h;
+}
+
+bool boat_cargo_workboat_equal(const BoatCargoWorkboat *a, const BoatCargoWorkboat *b)
+{
+    if (!a || !b)
+        return a == b;
+    return strcmp(a->id, b->id) == 0 && a->model == b->model
+        && boat_model_spec_equal(&a->visual, &b->visual) && a->hull.bow == b->hull.bow
+        && a->hull.stern == b->hull.stern && a->hull.half_beam == b->hull.half_beam
+        && a->hull.yaw_inertia == b->hull.yaw_inertia && a->thrust == b->thrust
+        && a->handling.thrust == b->handling.thrust
+        && a->handling.support_fore == b->handling.support_fore
+        && a->handling.support_across == b->handling.support_across
+        && a->handling.pitch_inertia == b->handling.pitch_inertia
+        && a->handling.roll_inertia == b->handling.roll_inertia
+        && a->handling.engine_arm == b->handling.engine_arm
+        && a->handling.drag_linear == b->handling.drag_linear
+        && a->handling.drag_quadratic == b->handling.drag_quadratic
+        && a->handling.planing_enter == b->handling.planing_enter
+        && a->handling.planing_exit == b->handling.planing_exit
+        && a->handling.lateral_grip == b->handling.lateral_grip
+        && a->handling.max_engine_angle == b->handling.max_engine_angle
+        && a->handling.wake_scale == b->handling.wake_scale
+        && a->handling.precision_speed == b->handling.precision_speed
+        && a->handling.displacement == b->handling.displacement
+        && a->handling.precision_active == b->handling.precision_active
+        && a->has_deck == b->has_deck && a->deck_x == b->deck_x && a->deck_y == b->deck_y
+        && a->deck_z == b->deck_z && a->berth_left == b->berth_left
+        && a->berth_right == b->berth_right && a->berth_front == b->berth_front
+        && a->berth_back == b->berth_back;
+}
+
+BoatCargoWorkboat boat_cargo_workboat_from_scene(const BoatSceneDefinition *scene, unsigned index)
+{
+    if (!scene || !scene->work_boat_count)
+        return *boat_cargo_workboat(scene ? scene->work_boat : 0);
+    const BoatSceneWorkBoat *src = &scene->work_boats[index < scene->work_boat_count ? index : 0];
+    BoatModelSpec spec = boat_scene_work_boat_spec(src);
+    bool flat = src->model == BOAT_SCENE_WORK_MODEL_FLAT_DECK;
+    float yaw = src->yaw_inertia > 0
+        ? src->yaw_inertia
+        : (flat ? 5.0f : Clamp(spec.length * spec.length * .10f, 1.2f, 35.0f));
+    float thrust = src->thrust > 0 ? src->thrust : (flat ? 3.1f : 2.05f);
+    BoatCargoWorkboat wb = {
+        .model = src->model,
+        .visual = spec,
+        .hull = { spec.length * .5f, spec.length * .5f, spec.beam * .5f, yaw },
+        .thrust = thrust,
+        .handling = {
+            .thrust = thrust,
+            .support_fore = src->support_fore,
+            .support_across = src->support_across,
+            .pitch_inertia = src->pitch_inertia,
+            .roll_inertia = src->roll_inertia,
+            .engine_arm = src->engine_arm,
+            .drag_linear = src->drag_linear,
+            .drag_quadratic = src->drag_quadratic,
+            .planing_enter = src->planing_enter,
+            .planing_exit = src->planing_exit,
+            .lateral_grip = src->lateral_grip,
+            .max_engine_angle = src->max_engine_angle,
+            .wake_scale = src->wake_scale,
+            .precision_speed = src->precision_speed,
+            .displacement = src->planing_mode == BOAT_SCENE_PLANING_DISPLACEMENT,
+        },
+        .has_deck = src->has_deck || flat,
+        .deck_x = src->has_deck ? src->deck_x : (flat ? BOAT_CARGO_DECK_X : 0),
+        .deck_y = src->has_deck ? src->deck_y : (flat ? BOAT_CARGO_DECK_Y : 0),
+        .deck_z = src->has_deck ? src->deck_z : (flat ? BOAT_CARGO_DECK_Z : 0),
+        .berth_left = src->has_berth ? src->berth_left : BOAT_CARGO_BERTH_LEFT,
+        .berth_right = src->has_berth ? src->berth_right : BOAT_CARGO_BERTH_RIGHT,
+        .berth_front = src->has_berth ? src->berth_front
+                                      : (flat ? BOAT_CARGO_BERTH_FRONT : -(spec.length * .5f + 1.2f)),
+        .berth_back = src->has_berth ? src->berth_back
+                                     : (flat ? BOAT_CARGO_BERTH_BACK : spec.length * .5f + 2.7f),
+    };
+    memcpy(wb.id, src->id, sizeof(wb.id));
+    return wb;
+}
+
+BoatCargoWorkboat boat_cargo_scene_start_boat(const BoatSceneDefinition *scene)
+{
+    if (!scene || !scene->work_boat_count)
+        return *boat_cargo_workboat(scene ? scene->work_boat : 0);
+    return boat_cargo_workboat_from_scene(scene, scene->work_boat_start);
 }
 
 void boat_cargo_reset(BoatCargoSandbox *s) { boat_cargo_reset_at(s, (Vector2) { 0 }); }
@@ -45,13 +146,21 @@ bool boat_cargo_reset_sites(BoatCargoSandbox *s, const BoatSceneWorkSite *sites,
 bool boat_cargo_reset_sites_with(
     BoatCargoSandbox *s, unsigned workboat, const BoatSceneWorkSite *sites, unsigned count)
 {
-    *s = (BoatCargoSandbox) { .cargo = { .state = BOAT_CARGO_PAD, .load = 1 },
-        .moored = true,
-        .boat = boat_cargo_workboat(workboat) };
+    return boat_cargo_reset_sites_boat(s, boat_cargo_workboat(workboat), sites, count);
+}
+
+bool boat_cargo_reset_sites_boat(BoatCargoSandbox *s, const BoatCargoWorkboat *workboat,
+    const BoatSceneWorkSite *sites, unsigned count)
+{
+    const BoatCargoWorkboat *wb = workboat ? workboat : boat_cargo_workboat(0);
+    *s = (BoatCargoSandbox) {
+        .cargo = { .state = BOAT_CARGO_PAD, .load = 1 }, .moored = true, .boat = *wb
+    };
     if (!count || count > BOAT_SCENE_WORK_SITES)
         return false;
     s->crane_count = count;
     s->active = count;
+    unsigned source = count;
     for (unsigned i = 0; i < count; ++i) {
         s->cranes[i] = (BoatCargoCrane) { .origin = { -sites[i].x, 0, sites[i].z },
             .heading = sites[i].heading,
@@ -60,19 +169,24 @@ bool boat_cargo_reset_sites_with(
             .rope = 3.2f,
             .preset = sites[i].preset,
             .hidden = sites[i].hidden };
-        if (s->active == count && sites[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM
-            && !sites[i].hidden)
+        if (s->active == count && !sites[i].hidden
+            && (sites[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM
+                || sites[i].preset == BOAT_SCENE_WORK_QUAY))
             s->active = i;
+        if (source == count && !sites[i].hidden
+            && sites[i].preset == BOAT_SCENE_WORK_SERVICE_PLATFORM)
+            source = i;
     }
     if (s->active == count) {
         s->active = 0;
         return false;
     }
-    s->source = s->active;
-    s->cargo.pad = (unsigned char)s->active;
+    s->has_crate = source < count;
+    s->source = s->has_crate ? source : s->active;
+    s->cargo.pad = (unsigned char)s->source;
     s->cargo.support
-        = (BoatCargoSupport) { .kind = BOAT_CARGO_SUPPORT_PAD, .pad = (unsigned char)s->active };
-    s->cargo.position = boat_cargo_site_point(&s->cranes[s->active], (Vector3) { -5, 1.4f, 0 });
+        = (BoatCargoSupport) { .kind = BOAT_CARGO_SUPPORT_PAD, .pad = (unsigned char)s->source };
+    s->cargo.position = boat_cargo_site_point(&s->cranes[s->source], (Vector3) { -5, 1.4f, 0 });
     return true;
 }
 
@@ -94,7 +208,7 @@ unsigned boat_cargo_take_events(BoatCargoSandbox *s, BoatCargoEvent *events, uns
 bool boat_cargo_recover(BoatCargoSandbox *s)
 {
     BoatCargo *c = &s->cargo;
-    if (c->state == BOAT_CARGO_HANGING || c->state == BOAT_CARGO_SECURED)
+    if (!s->has_crate || c->state == BOAT_CARGO_HANGING || c->state == BOAT_CARGO_SECURED)
         return false;
     *c = (BoatCargo) { .state = BOAT_CARGO_PAD,
         .position = boat_cargo_site_point(&s->cranes[s->source], (Vector3) { -5, 1.4f, 0 }),
@@ -110,7 +224,28 @@ bool boat_cargo_recover(BoatCargoSandbox *s)
 bool boat_cargo_supply_ready(const BoatCargoSandbox *s)
 {
     const BoatCargo *c = &s->cargo;
-    return c->delivered && (c->state == BOAT_CARGO_PAD || c->state == BOAT_CARGO_FLOATING);
+    return s->has_crate && c->delivered
+        && (c->state == BOAT_CARGO_PAD || c->state == BOAT_CARGO_FLOATING);
+}
+
+bool boat_cargo_parcel_give(BoatCargoSandbox *s, unsigned site)
+{
+    if (!s || site >= s->crane_count || s->cranes[site].hidden || !s->moored || s->active != site
+        || s->parcel.carried || (s->has_crate && s->cargo.state == BOAT_CARGO_SECURED))
+        return false;
+    s->parcel.carried = true;
+    s->parcel.origin = site;
+    s->parcel.load += 1;
+    return true;
+}
+
+bool boat_cargo_parcel_clear(BoatCargoSandbox *s, unsigned site)
+{
+    if (!s || site >= s->crane_count || s->cranes[site].hidden || !s->moored || s->active != site
+        || !s->parcel.carried)
+        return false;
+    s->parcel.carried = false;
+    return true;
 }
 
 bool boat_cargo_supply(BoatCargoSandbox *s, unsigned site)
@@ -165,6 +300,12 @@ static bool finite3(Vector3 v) { return isfinite(v.x) && isfinite(v.y) && isfini
 bool boat_cargo_restore(BoatCargoSandbox *s, unsigned workboat, const BoatSceneWorkSite *sites,
     unsigned count, const BoatCargoSnapshot *snap, Boat *boat)
 {
+    return boat_cargo_restore_boat(s, boat_cargo_workboat(workboat), sites, count, snap, boat);
+}
+
+bool boat_cargo_restore_boat(BoatCargoSandbox *s, const BoatCargoWorkboat *workboat,
+    const BoatSceneWorkSite *sites, unsigned count, const BoatCargoSnapshot *snap, Boat *boat)
+{
     if (!s || !sites || !snap || !boat || count < 1 || count > BOAT_SCENE_WORK_SITES
         || snap->crane_count != count || snap->load_count != 1)
         return false;
@@ -183,13 +324,13 @@ bool boat_cargo_restore(BoatCargoSandbox *s, unsigned workboat, const BoatSceneW
             return false;
     if (load->delivered != (load->receivers != 0))
         return false;
-    const BoatCargoWorkboat *wb = boat_cargo_workboat(workboat);
+    const BoatCargoWorkboat *wb = workboat ? workboat : boat_cargo_workboat(0);
     if (load->support.kind == BOAT_CARGO_SUPPORT_PAD) {
         if (load->support.pad >= count || !snap->built[load->support.pad])
             return false;
     } else if (load->support.kind == BOAT_CARGO_SUPPORT_DECK) {
         Vector3 p = load->support.deck_local;
-        if (!finite3(p) || fabsf(p.x) > wb->deck_x - BOAT_CARGO_HALF
+        if (!wb->has_deck || !finite3(p) || fabsf(p.x) > wb->deck_x - BOAT_CARGO_HALF
             || fabsf(p.z) > wb->deck_z - BOAT_CARGO_HALF)
             return false;
     } else
@@ -200,7 +341,7 @@ bool boat_cargo_restore(BoatCargoSandbox *s, unsigned workboat, const BoatSceneW
     BoatSceneWorkSite local[BOAT_SCENE_WORK_SITES];
     memcpy(local, sites, count * sizeof(local[0]));
     BoatCargoSandbox tmp;
-    if (!boat_cargo_reset_sites_with(&tmp, workboat, local, count))
+    if (!boat_cargo_reset_sites_boat(&tmp, wb, local, count))
         return false;
     for (unsigned i = 0; i < count; ++i)
         tmp.cranes[i].hidden = !snap->built[i];
@@ -393,6 +534,8 @@ void boat_cargo_motor(BoatCargoCrane *c, float slew, float reach, float hoist)
 bool boat_cargo_hook_toggle(BoatCargoSandbox *s)
 {
     BoatCargo *c = &s->cargo;
+    if (!s->has_crate || s->cranes[s->active].preset == BOAT_SCENE_WORK_QUAY)
+        return false;
     if (c->state == BOAT_CARGO_HANGING) {
         c->state = c->deck_contact ? BOAT_CARGO_LOOSE : BOAT_CARGO_FLOATING;
         c->settled = 0;
@@ -429,8 +572,8 @@ bool boat_cargo_lash_toggle(BoatCargoSandbox *s, const Boat *boat)
         return true;
     }
     // A crate resting across the deck edge is supported but cannot be lashed.
-    if (c->state != BOAT_CARGO_LOOSE || !c->deck_contact || c->settled < .5f
-        || !deck_inside(s->boat, c->deck_local))
+    if (!s->boat.has_deck || c->state != BOAT_CARGO_LOOSE || !c->deck_contact || c->settled < .5f
+        || !deck_inside(&s->boat, c->deck_local))
         return false;
     c->state = BOAT_CARGO_SECURED;
     c->support = (BoatCargoSupport) { BOAT_CARGO_SUPPORT_DECK, 0, c->deck_local };
@@ -479,8 +622,8 @@ BoatCargoMoorStatus boat_cargo_moor_status(const BoatCargoSandbox *s, const Boat
         .site = site };
     if (boat_pose_up(boat) < .75f || boat->motion_state == BOAT_CAPSIZED)
         status.reason = BOAT_CARGO_MOOR_UPRIGHT;
-    else if (offset.x < s->boat->berth_left || offset.x > s->boat->berth_right
-        || offset.y < s->boat->berth_front || offset.y > s->boat->berth_back)
+    else if (offset.x < s->boat.berth_left || offset.x > s->boat.berth_right
+        || offset.y < s->boat.berth_front || offset.y > s->boat.berth_back)
         status.reason = BOAT_CARGO_MOOR_DISTANCE;
     else if (fabsf(status.heading_error) > BOAT_CARGO_MOOR_ANGLE)
         status.reason = BOAT_CARGO_MOOR_HEADING;
@@ -526,6 +669,19 @@ void boat_cargo_moor_step(BoatCargoSandbox *s, Boat *boat)
     }
 }
 
+static void hull_box(const BoatCargoWorkboat *wb, float *dx, float *dy, float *dz)
+{
+    if (wb->has_deck) {
+        *dx = wb->deck_x;
+        *dy = wb->deck_y;
+        *dz = wb->deck_z;
+    } else {
+        *dx = wb->hull.half_beam;
+        *dy = wb->visual.freeboard > 0 ? wb->visual.freeboard * .75f : .45f;
+        *dz = fminf(wb->hull.bow, wb->hull.stern);
+    }
+}
+
 BoatCargoShadow boat_cargo_shadow(const BoatCargoSandbox *s, const Boat *boat,
     const BoatWorld *world, double now, BoatCargoSurface surface)
 {
@@ -537,16 +693,18 @@ BoatCargoShadow boat_cargo_shadow(const BoatCargoSandbox *s, const Boat *boat,
         Vector3 normal = Vector3Transform((Vector3) { 0, 1, 0 }, boat_pose_rotation(boat));
         if (normal.y < .75f)
             return result;
-        Vector3 deck = boat_pose_attachment(boat, (Vector3) { 0, s->boat->deck_y, 0 });
+        float dx, dy, dz;
+        hull_box(&s->boat, &dx, &dy, &dz);
+        Vector3 deck = boat_pose_attachment(boat, (Vector3) { 0, dy, 0 });
         p.y = deck.y - (normal.x * (p.x - deck.x) + normal.z * (p.z - deck.z)) / normal.y;
         level = p.y;
         p = Vector3Transform(Vector3Subtract(p, boat_pose_hull(boat).position),
             MatrixTranspose(boat_pose_rotation(boat)));
-        min_x = fmaxf(p.x - .48f, -s->boat->deck_x);
-        max_x = fminf(p.x + .48f, s->boat->deck_x);
-        min_z = fmaxf(p.z - .48f, -s->boat->deck_z);
-        max_z = fminf(p.z + .48f, s->boat->deck_z);
-        p.y = s->boat->deck_y + .04f;
+        min_x = fmaxf(p.x - .48f, -dx);
+        max_x = fminf(p.x + .48f, dx);
+        min_z = fmaxf(p.z - .48f, -dz);
+        max_z = fminf(p.z + .48f, dz);
+        p.y = dy + .04f;
     } else if (surface == BOAT_CARGO_SHADOW_PAD) {
         // The active crane's pad; clip in its site frame.
         p = boat_cargo_site_local(&s->cranes[s->active], p);
@@ -585,19 +743,20 @@ BoatCargoShadow boat_cargo_shadow(const BoatCargoSandbox *s, const Boat *boat,
 
 static void contact(BoatCargo *c, const Boat *boat, const BoatCargoWorkboat *wb)
 {
+    c->deck_contact = false;
+    float dx, dy, dz;
+    hull_box(wb, &dx, &dy, &dz);
     Matrix inverse = MatrixTranspose(boat_pose_rotation(boat));
     Vector3 centre = boat_pose_attachment(boat, (Vector3) { 0 });
     Vector3 local = Vector3Transform(Vector3Subtract(c->position, centre), inverse);
-    float level = wb->deck_y + BOAT_CARGO_HALF;
-    c->deck_contact = false;
-    // The deck tops a solid hull box. Before this, a crate overlapping the deck edge found no
-    // support and sank through the hull to the water.
-    float over_x = wb->deck_x + BOAT_CARGO_HALF - fabsf(local.x);
-    float over_z = wb->deck_z + BOAT_CARGO_HALF - fabsf(local.z);
+    float level = dy + BOAT_CARGO_HALF;
+    // The deck (or open hull benches) tops a solid hull box so a crate never sinks through.
+    float over_x = dx + BOAT_CARGO_HALF - fabsf(local.x);
+    float over_z = dz + BOAT_CARGO_HALF - fabsf(local.z);
     if (boat_pose_up(boat) < .75f || over_x <= 0 || over_z <= 0 || local.y > level + .03f
         || local.y < level - 1.5f)
         return;
-    if (fabsf(local.x) > wb->deck_x || fabsf(local.z) > wb->deck_z) {
+    if (fabsf(local.x) > dx || fabsf(local.z) > dz) {
         // Its centre is past the edge: below deck level, the hull's side pushes it out along
         // the shallower overlap and stops it moving inward; it then falls beside the boat.
         if (local.y >= level)
@@ -637,6 +796,8 @@ static void contact(BoatCargo *c, const Boat *boat, const BoatCargoWorkboat *wb)
 
 void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *world, double now)
 {
+    if (!s->has_crate)
+        return;
     BoatCargo *c = &s->cargo;
     if (c->state == BOAT_CARGO_SECURED) {
         c->position = boat_pose_attachment(boat, c->deck_local);
@@ -675,7 +836,7 @@ void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *wor
         c->velocity.x *= .997f;
         c->velocity.z *= .997f;
     }
-    contact(c, boat, s->boat);
+    contact(c, boat, &s->boat);
     if (!c->deck_contact) {
         c->settled = 0;
         c->rotation = (Vector3) { 0 };
@@ -719,9 +880,9 @@ void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *wor
     bool receiving = c->state == BOAT_CARGO_PAD
         && s->cranes[c->pad].preset == BOAT_SCENE_WORK_RECEIVING_PLATFORM;
     c->rest = receiving && Vector3Length(c->velocity) < .18f ? c->rest + BOAT_STEP : 0;
-    if (!(c->receivers & 1u << c->pad) && c->rest >= .5f) {
+    if (!(c->receivers & (uint16_t)(1u << c->pad)) && c->rest >= .5f) {
         c->delivered = true;
-        c->receivers |= (unsigned char)(1u << c->pad);
+        c->receivers |= (uint16_t)(1u << c->pad);
         event(s, BOAT_CARGO_EVENT_DELIVERED, c->pad);
     }
     if (c->state == BOAT_CARGO_FLOATING && world->definition->mapped
@@ -737,14 +898,20 @@ void boat_cargo_step(BoatCargoSandbox *s, const Boat *boat, const BoatWorld *wor
 
 void boat_cargo_load_effect(const BoatCargoSandbox *s, const Boat *before, Boat *boat)
 {
-    if (s->cargo.state != BOAT_CARGO_SECURED)
+    if (s->has_crate && s->cargo.state == BOAT_CARGO_SECURED) {
+        // Added mass reduces changes of speed (including braking), preserving empty physics.
+        boat->velocity = Vector2Lerp(before->velocity, boat->velocity, .68f);
+        float trim = Clamp(s->cargo.deck_local.z * .035f, -.055f, .055f);
+        float heel = Clamp(-s->cargo.deck_local.x * .09f, -.075f, .075f);
+        // Approximate the existing six supports' angular stiffness, giving a readable 3–4 degree
+        // equilibrium at the deck edges. This is authored balance, not a wider buoyancy model.
+        boat->pitch_velocity += (trim * 45 - boat->pitch_velocity * .6f) * BOAT_STEP;
+        boat->roll_velocity += (heel * 60 - boat->roll_velocity * .6f) * BOAT_STEP;
         return;
-    // Added mass reduces changes of speed (including braking), preserving empty physics.
-    boat->velocity = Vector2Lerp(before->velocity, boat->velocity, .68f);
-    float trim = Clamp(s->cargo.deck_local.z * .035f, -.055f, .055f);
-    float heel = Clamp(-s->cargo.deck_local.x * .09f, -.075f, .075f);
-    // Approximate the existing six supports' angular stiffness, giving a readable 3–4 degree
-    // equilibrium at the deck edges. This is authored balance, not a wider buoyancy model.
-    boat->pitch_velocity += (trim * 45 - boat->pitch_velocity * .6f) * BOAT_STEP;
-    boat->roll_velocity += (heel * 60 - boat->roll_velocity * .6f) * BOAT_STEP;
+    }
+    if (s->parcel.carried && !s->boat.has_deck) {
+        // A parcel on a small skiff adds a modest, tangible touch of weight and bow trim.
+        boat->velocity = Vector2Lerp(before->velocity, boat->velocity, .93f);
+        boat->pitch_velocity += (-.018f * 30 - boat->pitch_velocity * .4f) * BOAT_STEP;
+    }
 }

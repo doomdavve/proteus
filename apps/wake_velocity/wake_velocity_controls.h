@@ -8,6 +8,10 @@
 // game keeps every decision (when controls are active, drawing, steering); these only reach the
 // platform.
 
+// The primary pointer is coarse (a phone/tablet touch screen), so UI may choose a touch layout.
+// Native: false. The page answers this before a session starts (the menu needs it).
+bool wake_touch_pointer(void);
+
 // Start or stop the touch session (the page clears held controls and any pending tap).
 // Native: nothing.
 void wake_touch_session(bool enabled);
@@ -33,6 +37,11 @@ int wake_touch_state(void);
 // Publish 8 hit rectangles (x, y, width, height as fractions of the canvas; 32 floats).
 // Native: nothing.
 void wake_touch_layout(const float *rects);
+
+#define WAKE_TOUCH_MENU_RECTS 32
+// Publish the title's touch-menu rectangles (x, y, width, height as fractions of the canvas) so
+// browser checks can tap them by name instead of guessing coordinates. Native: nothing.
+void wake_touch_menu_layout(const float *rects, int count);
 
 // The page's status line, NUL-terminated. Native: empty.
 void wake_touch_status(char *text, int capacity);

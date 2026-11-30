@@ -760,7 +760,9 @@ a service vessel uses its own hull, may touch only its berth's pier during docki
 empty berths are open water. Cases `marina_service_decode` and `marina_service_survey`; the full
 run passed 573/573. The JSON schema tool lists the new fields. Not yet done: the example package,
 CPU/GPU frames, browser/Wasm and room end-to-end runs, and a loop-path service.
-Limits: a serviced vessel has no visual wake yet.
+Historical M4 limit: a serviced vessel had no visual wake. Local R1 of the
+[wake research](WAKE_RESEARCH_PLAN.md#r1-design-and-source-policy--2026-11-15) now adds cosmetic
+service trails; physical waves remain a separate budgeted decision.
 
 O4 status, 2026-11-15 (macOS Debug, local): `plugins/marina-berth-demo` has two empty berths, a
 resident round trip (5–25 s) and a visitor stay (2–21 s, moored 14–16 s). CPU and GPU stills
@@ -1147,14 +1149,20 @@ The closing step (W7) moved the module contract into
 [Package modules](PLUGIN_API.md#package-modules-m5) and the M4 contract was already in the Plugin API.
 Nothing below is built. Each item is open unless marked dropped; none is scheduled.
 
+Added 2026-11-19: the agent map query (`./wv map`, [Map query](PLUGIN_API.md#map-query)) gives an authoring
+agent exact water/land probes and an ASCII grid with the draft overlaid. Still owed for agent-written
+marinas: curated anchors for the other Eriksberg basins (the east side and Lilla Bommen) once their
+coordinates are read off the grid, and human review of what an agent produces.
+
 Open, product and behaviour:
 
 - M4 leftovers: a parked visitor needs a second resting place; repeating services; services on loop
   paths; and the weakly tested dock exemption in the pairwise survey (`dock_exemption` and `dock_exempt`
   in `src/plugins/boat_plugin.c`, which let a serviced vessel's route clear its own berth's module while it
   docks).
-- Visual wakes for serviced vessels: undecided and deferred. The user never answered the deferral
-  recommendation.
+- Visual wakes for serviced vessels: cosmetic service trails are implemented locally by R1 of the
+  [wake research](WAKE_RESEARCH_PLAN.md#r1-design-and-source-policy--2026-11-15); physical waves remain
+  undecided and deferred. The user never answered the deferral recommendation.
 - Diagnostics for a module-assembled scene: a decoder rejection names the scene field under `main.lua`,
   not the module that built it.
 - `error(msg, 0)` and out-of-memory errors in a module report the entry file.

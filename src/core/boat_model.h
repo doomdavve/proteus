@@ -30,7 +30,7 @@ typedef struct {
     char name[BOAT_MODEL_NAME_BYTES]; // Empty omits lettering; see boat_model_name_valid.
 } BoatModelSpec;
 
-#define BOAT_MODEL_MAX_TRIANGLES 1024
+#define BOAT_MODEL_MAX_TRIANGLES 3072
 // Caller-owned fixed storage. No allocation or random state; rebuild after changing a recipe.
 // Do not copy an initialized model: its Mesh3D view points into its own arrays.
 typedef struct {
@@ -51,6 +51,8 @@ bool boat_model_name_valid(const char name[BOAT_MODEL_NAME_BYTES]);
 bool boat_model_spec_valid(BoatModelSpec spec);
 bool boat_model_spec_equal(const BoatModelSpec *a, const BoatModelSpec *b);
 bool boat_model_generate(BoatModel *model, BoatModelSpec spec);
+// Native fishing dressing; the caller supplies a matching aft-wheelhouse/mast recipe.
+bool boat_model_generate_fishing(BoatModel *model, BoatModelSpec spec);
 // The CPU view's existing mirrored camera basis needs mirrored glyph layout (hull unchanged).
 bool boat_model_generate_oriented(BoatModel *model, BoatModelSpec spec, bool mirror_lettering);
 // Small shared geometry helpers, also used to build the pontoon and quay equipment.

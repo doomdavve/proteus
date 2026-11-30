@@ -41,8 +41,9 @@ static bool same_sandbox(const BoatCargoSandbox *a, const BoatCargoSandbox *b)
         || x->support.pad != y->support.pad
         || !same_vector(x->support.deck_local, y->support.deck_local) || x->load != y->load
         || x->wet != y->wet || x->rest != y->rest || a->crane_count != b->crane_count
-        || a->active != b->active || a->source != b->source || a->boat != b->boat
-        || a->moored != b->moored || a->mooring != b->mooring || a->event_count != b->event_count)
+        || a->active != b->active || a->source != b->source
+        || !boat_cargo_workboat_equal(&a->boat, &b->boat) || a->moored != b->moored
+        || a->mooring != b->mooring || a->event_count != b->event_count)
         return false;
     for (unsigned i = 0; i < BOAT_SCENE_WORK_SITES; ++i)
         if (!same_crane(&a->cranes[i], &b->cranes[i]))
@@ -728,6 +729,141 @@ static void check_snapshot(BoatWorld *world)
     }
 }
 
+static void check_playable_hulls(BoatWorld *world)
+{
+    // Zero-override BoatHandling stays bit-for-bit identical to boat_handling_speedboat.
+    Boat a, b;
+    boat_reset(&a);
+    boat_reset(&b);
+    BoatHandling explicit_default = { .thrust = 11.0f };
+    BoatInput full_turn = { .throttle_rate = 1, .steering_rate = .4f };
+    for (int i = 0; i < 240; ++i) {
+        double now = boat_tick_seconds((uint64_t)i + 1);
+        boat_step(&a, world, now, full_turn);
+        boat_step_handling(&b, world, now, full_turn, &explicit_default);
+        CHECK(memcmp(&a, &b, sizeof(Boat)) == 0);
+    }
+
+    // Plugin-declared R0 skiff (displacement, small outboard, no crane deck) + R1 flat_deck.
+    BoatSceneDefinition scene = { .version = BOAT_SCENE_VERSION,
+        .work_present = true,
+        .work_count = 1,
+        .work_boat_count = 2,
+        .work_boat_start = 0,
+        .work = { { .id = "eriksberg", .preset = BOAT_SCENE_WORK_SERVICE_PLATFORM } },
+        .work_boats = {
+            { .id = "skiff",
+                .model = BOAT_SCENE_WORK_MODEL_SKIFF,
+                .engines = 1,
+                .thrust = 2.05f,
+                .yaw_inertia = 1.5f,
+                .support_fore = 1.55f,
+                .support_across = .72f,
+                .pitch_inertia = 1.25f,
+                .roll_inertia = .28f,
+                .engine_arm = 2.05f,
+                .drag_linear = .26f,
+                .drag_quadratic = .032f,
+                .planing_mode = BOAT_SCENE_PLANING_DISPLACEMENT,
+                .lateral_grip = .85f,
+                .max_engine_angle = .68f,
+                .wake_scale = .35f,
+                .precision_speed = 1.8f },
+            { .id = "flat_deck", .model = BOAT_SCENE_WORK_MODEL_FLAT_DECK, .engines = -1 },
+        } };
+    BoatSceneDiagnostic diag = { 0 };
+    CHECK(boat_scene_validate(&scene, &diag));
+    BoatCargoWorkboat skiff = boat_cargo_scene_start_boat(&scene);
+    BoatCargoWorkboat flat = boat_cargo_workboat_from_scene(&scene, 1);
+    CHECK(!strcmp(skiff.id, "skiff") && !skiff.has_deck && skiff.visual.engines == 1);
+    CHECK(fabsf(skiff.hull.bow - 2.25f) < .001f && fabsf(skiff.hull.half_beam - .95f) < .001f);
+    CHECK(!strcmp(flat.id, "flat_deck") && flat.has_deck && flat.deck_x == BOAT_CARGO_DECK_X);
+    BoatModel mesh;
+    CHECK(boat_model_generate(&mesh, skiff.visual) && !mesh.overflow && mesh.mesh.triangle_count);
+
+    // R0 skiff tops out around 9-11 knots, stays displacement and still emits a modest wake.
+    BoatWorld wake_world = *world;
+    wake_world.water.player_wake_enabled = true;
+    Boat boat;
+    boat_reset(&boat);
+    BoatHandling h = boat_cargo_handling(&skiff);
+    BoatInput full = { .throttle_rate = 1 };
+    for (int i = 0; i < 1800; ++i)
+        boat_step_handling(&boat, &wake_world, boat_tick_seconds((uint64_t)i + 1), full, &h);
+    float top = Vector2Length(boat.velocity);
+    CHECK(top > 4.2f && top < 6.0f && boat.planing == 0);
+    CHECK(wake_world.water.player_wake_count > 0);
+    int latest = (wake_world.water.player_wake_next + BOAT_WAKE_SEGMENTS - 1) % BOAT_WAKE_SEGMENTS;
+    float skiff_amp = wake_world.water.player_wake[latest].amplitude;
+    CHECK(skiff_amp > .03f && skiff_amp < .2f);
+
+    // S4 precision-speed hook caps forward speed gently without stranding.
+    boat_reset(&boat);
+    h.precision_active = true;
+    for (int i = 0; i < 1800; ++i)
+        boat_step_handling(&boat, world, boat_tick_seconds((uint64_t)i + 1), full, &h);
+    float capped = Vector2Length(boat.velocity);
+    CHECK(capped >= 1.4f && capped <= 2.2f);
+
+    // Parcel-only skiff still stops a lowered crate solidly on the hull (never sinks through)
+    // while refusing crate lashing.
+    BoatCargoSandbox s;
+    CHECK(boat_cargo_reset_sites_boat(&s, &skiff, scene.work, 1));
+    boat = (Boat) { .position = boat_cargo_berth(&s.cranes[0]) };
+    float skiff_top = skiff.visual.freeboard * .75f;
+    s.cargo.state = BOAT_CARGO_LOOSE;
+    s.cargo.position = boat_pose_attachment(&boat, (Vector3) { 0, skiff_top + BOAT_CARGO_HALF, 0 });
+    s.cargo.velocity = (Vector3) { 0 };
+    for (int i = 0; i < 120; ++i)
+        step(&s, &boat, world, i + 1);
+    CHECK(s.cargo.deck_contact && s.cargo.state == BOAT_CARGO_LOOSE
+        && s.cargo.position.y >= skiff_top + BOAT_CARGO_HALF - .05f
+        && !boat_cargo_lash_toggle(&s, &boat));
+
+    // CL1b: non-crane quay sites and lightweight parcel hand-off.
+    BoatSceneWorkSite quays[2] = {
+        { .id = "home_quay",
+            .preset = BOAT_SCENE_WORK_QUAY,
+            .cargo = BOAT_SCENE_CARGO_PARCEL,
+            .x = 10,
+            .z = 245,
+            .heading = 0 },
+        { .id = "east_quay",
+            .preset = BOAT_SCENE_WORK_QUAY,
+            .cargo = BOAT_SCENE_CARGO_PARCEL,
+            .x = -20,
+            .z = 190,
+            .heading = 0 },
+    };
+    BoatCargoSandbox q;
+    CHECK(boat_cargo_reset_sites_boat(&q, &skiff, quays, 2));
+    CHECK(!q.has_crate && q.active == 0 && q.moored && !q.parcel.carried);
+    CHECK(!boat_cargo_hook_toggle(&q) && !boat_cargo_recover(&q) && !boat_cargo_supply_ready(&q));
+    CHECK(!boat_cargo_parcel_clear(&q, 0));
+    CHECK(!boat_cargo_parcel_give(&q, 1)); // Not moored at site 1.
+    CHECK(boat_cargo_parcel_give(&q, 0) && q.parcel.carried && q.parcel.load == 1);
+    CHECK(!boat_cargo_parcel_give(&q, 0)); // Already carrying one parcel.
+    Boat before = { .velocity = { 0, -4 } }, after = { .velocity = { 0, -5 } };
+    boat_cargo_load_effect(&q, &before, &after);
+    CHECK(after.velocity.y > -5 && after.velocity.y < -4 && after.pitch_velocity < 0);
+    q.moored = false;
+    CHECK(!boat_cargo_parcel_clear(&q, 0)); // Must be moored to hand off.
+    q.moored = true;
+    CHECK(boat_cargo_parcel_clear(&q, 0) && !q.parcel.carried);
+    // Mixed quay + service_platform starts at the first visible quay while keeping crate physics.
+    BoatSceneWorkSite mixed[2] = {
+        quays[0],
+        { .id = "crane",
+            .preset = BOAT_SCENE_WORK_SERVICE_PLATFORM,
+            .cargo = BOAT_SCENE_CARGO_CRATE,
+            .x = -105,
+            .z = 0,
+            .heading = 0 },
+    };
+    CHECK(boat_cargo_reset_sites_boat(&q, &skiff, mixed, 2));
+    CHECK(q.has_crate && q.active == 0 && q.source == 1);
+}
+
 int main(int argc, char **argv)
 {
     BoatWorldResources resources = { 0 };
@@ -742,6 +878,7 @@ int main(int argc, char **argv)
     check_supply(&world);
     check_snapshot(&world);
     check_deck_edge(&world);
+    check_playable_hulls(&world);
     Boat boat = { 0 };
     BoatCargoSandbox s, repeat;
     boat_cargo_reset(&s);

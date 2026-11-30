@@ -3,7 +3,8 @@
 Current status reconciled on 2026-11-07. The main program is the boating game `wake_velocity`
 (formerly `boat_study`; [rename record](MULTIPLAYER_PLAN.md#host-from-the-game--2026-10-25))
 (Wake Velocity), with quiet engine/water audio and a choice of the gentle A little boat loop,
-Acid Wake techno or Off. It provides free boating in the basin and in Gothenburg Harbour (`outer`), a
+Acid Wake techno or Off. It provides free boating in the basin and in Gothenburg Harbour (`outer`),
+plus the local experimental Skerry Reach archipelago (`archipelago`), a
 basin time trial, the Långedrag voyage and multiplayer rooms. It defaults to GPU rendering; the CPU reference supports
 display-free captures. The four-minute Eriksberg demo (`proteus`), its soundtrack, the separate
 Eriksberg boating location and their plans were removed on 2026-10-25; they remain in the git
@@ -18,7 +19,10 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Area | Open loop (human check or unfinished step) | Since | Owner |
 | --- | --- | --- | --- |
 | Adaptive music | AM1 corrected melody accepted; next is AM2 live mood scheduling/control; Windows production admission remains | 2026-11-21 | [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) |
-| Wakes | Research planned: moving-hull coverage, continuous turns and 24–32 s persistence; every step requires paired demos and performance numbers; R0 baseline next | 2026-11-15 | [wake research](WAKE_RESEARCH_PLAN.md) |
+| Touch title | Large-row touch title in [PR #235](https://github.com/doomdavve/proteus/pull/235); physical iPhone/Android review, NAME/ADDRESS text entry, browser/Android back and the in-game pause menu remain open | 2026-11-28 | [touch menu plan](TOUCH_MENU_PLAN.md) |
+| Procedural world | Reference-led fishing boat, home marina and solo day/night cycle accepted by the user ([PR #232](https://github.com/doomdavve/proteus/pull/232)). Local villager-pose fixes and reference-led red-house rebuild include longer roof overhangs, warm windows and dusk-to-dawn lighthouse lamps; jetty water is restored and house windows now share Outer’s lighting/schedule. The user accepted this shore iteration for PR/CI review; broader interactive/platform qualification remains deferred. | 2026-11-27 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md) |
+| Wakes | R2b experimental CPU basin trial available; curved handling preservation failed, user comparison next; production recipe unchanged, broader performance/platform review open | 2026-11-19 | [wake research](WAKE_RESEARCH_PLAN.md) |
+| Citizen ladder | CL0, CL1a (playable hulls + plugin boat catalogue) and CL1b (non-crane quays, 12-site cap, parcel hand-off, surveyed Eriksberg quays) implemented and user-accepted for PR/CI review; broader GPU/platform qualification and CL1c–CL7 remain | 2026-11-29 | [citizen ladder plan](CITIZEN_LADDER_PLAN.md) |
 | Sandbox | S1 fun review; broader S0c qualification; the DAMAGED hint and `.rejected` set-aside were not exercised by hand; structured HUD and T0/S2 proposed, unscheduled | 2026-11-07 | [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md) |
 | Plugins | P5 follow-ups: hunt tick cost has Debug and Release numbers (M1 Max, ENet bots) but no WebRTC clients or other platform, and Release reading slower than Debug is unexplained (the browser hunt case and old-bundle rejection passed on Chrome/macOS 2026-11-14); P5g recording not qualified beyond macOS Debug, with disk cost and a human view of a reconstruction open; R2 loaded maps not scheduled | 2026-11-14 | [P5 plan](PLUGIN_P5_PLAN.md#p5i-closing-step) |
 | Plugins | Marina M1-M5 complete (M4 merged #209; M5 merged #211). Open: M4 leftovers (parked visitor, serviced-vessel wakes undecided, repeat and loop-path services); browser/Wasm, room, Windows/Linux and Release runs of module packages; motion of both demos watched by the user 2026-11-15 ("Looks ok"); an unconfirmed mirrored-lettering observation in GPU stills | 2026-11-15 | [marina closing leftovers](MARINA_AUTHORING_PLAN.md#closing-leftovers--2026-11-15) |
@@ -50,6 +54,27 @@ remain deferred. The [plugin plan](PLUGIN_PLAN.md) owns the general Lua host, an
 UI. Detailed steps and evidence stay in those owning plans; this index provides the
 project-wide overview.
 
+## Skerry Reach
+
+Skerry Reach is a local solo boating location generated from a repeatable seed, with branching
+routes, six named places and solid jetties. The first user drive found it bland; the native
+revision adds a granite passage, enclosed wooded lagoon and more distinct shore sites. The
+user found it better; the follow-up adds finer shores, local craft, seabirds and shore residents.
+The [world guide](PROCEDURAL_WORLD.md) owns the current contract; the
+[plan](PROCEDURAL_WORLD_PLAN.md) records checks, limitations and the next human review.
+The reference-led follow-up adds a wooden fishing boat, four moored home-marina craft and a
+noon-start day/night cycle. Runtime seed selection, jobs and reactive traffic AI remain deferred.
+No PR or publication is authorized.
+
+## Shore bounce trial
+
+[Shore bounce](SHORE_BOUNCE_PLAN.md) implements a local handling trial: symmetric bow/stern
+rebounds at speed and soft docking. A cartoon pass raises rebound to 90% and doubles
+the turning lever, with extra damping near shore. The Debug build, all 609 CTests and
+silent basin/outer demo smoke checks passed on macOS 2026-11-22. The user accepted the
+cartoon handling and authorized a PR that day. [Playing](PLAYING.md#shore-impacts) owns
+the behavior; boat-to-boat contacts retain their existing response.
+
 ## Empty-room server CPU
 
 [Idle server work](SERVER_IDLE_PLAN.md) fixes fractional-millisecond polling and pauses ordinary
@@ -57,14 +82,13 @@ empty rooms after ten seconds while keeping connections and maintenance alive. I
 locally; the Debug build and all 571 CTests passed on macOS on 2026-11-15, including real-ENet
 pause/resume checks. Winterfell CPU and native/browser qualification remain after release.
 
-## Building architecture overhaul — 2026-11-11
+## Building architecture overhaul — done 2026-11-21
 
-The [building overhaul plan](BUILDINGS_PLAN.md) defines an Eriksberg pilot followed by
-reusable building families across the city: distinct silhouettes, facade depth and readable
-street edges at the default resolution. The deliverable includes implementation and a
-`BUILDINGS.md` specification of the source-to-rendering construction system. Planning only;
-B0 baseline and architecture decisions are next. Crane/landmark work and living-city actors
-remain with their existing owners. No implementation PR is authorized.
+Eriksberg pilot, reusable families across the outer city and per-window lighting by hour and
+district shipped (B0 to B4, #226 and #228). The contract is the [buildings spec](BUILDINGS.md);
+the [plan](BUILDINGS_PLAN.md) is history and lists the open items (browser, Windows and Linux
+visuals, dusk and night in motion). Crane/landmark work and living-city actors remain with their
+existing owners.
 
 ## Cloud deck — grouping and drift follow-up, 2026-11-10
 
@@ -176,10 +200,11 @@ and broader network/platform qualification remain open.
 | Area and owning document | Implemented | Remaining / next task |
 | --- | --- | --- |
 | [Free ride sandbox / working harbour](FREE_RIDE_SANDBOX_PLAN.md) | S0a-S0b and S1a-S1e are merged and user-accepted, with fixtures as plugin package data, automatic save/resume and a WORKING HARBOUR Single Player entry with discovered saves (SV1, [#169](https://github.com/doomdavve/proteus/pull/169), 2026-11-07); no economy, fuel or progression. | S1 fun review, then broader S0c qualification; T4 day/night cycling is implemented (15 minutes at 1×, 112.5 seconds at 8×); the user accepted the documented playtest invocation; nothing is scheduled and future PRs need approval ([status](FREE_RIDE_SANDBOX_PLAN.md)). |
+| [Citizen ladder](CITIZEN_LADDER_PLAN.md) | CL0–CL1b implemented and user-accepted on macOS Debug (2026-11-29): plugin-declared playable boat catalogue (`scene.work.boats[]`) with validated handling ranges, extended `BoatHandling`, non-crane `"quay"` preset, 12-site cap, parcel hand-off (`parcel.give`/`parcel.clear`, `work.moored`/`unmoored`) and surveyed sheltered Eriksberg quays; PR opened with user approval | CL1c (Working Harbour default entry & R0 first run), then CL2–CL7 |
 | [Marina authoring expansion](MARINA_AUTHORING_PLAN.md) | Done 2026-11-15: M1 structures, M2 appearance, M3 authored routes/clearance (#201), M4 vessel services (#209) and M5 package-local modules with an integrated example (#211); contract in the [Plugin API](PLUGIN_API.md#package-modules-m5) | Open items are on the [Open loops](#open-loops) board; nothing is scheduled |
 | [Room content loading and distribution](ROOM_CONTENT_PLAN.md) | Overall architecture and staged direction documented (2026-10-30); no implementation | Select a first map/scenario and refine the manifest/loading contract with plugin P5; then local loading, preinstalled room packages and automatic distribution |
 | [Free-riding adventure / Vinga](FREE_RIDING_ADVENTURE_PLAN.md) | A0–A2 foundations and the A3 outer-river/Långedrag outing implemented; city coverage extends upstream. Vinga terrain catalogue and download authentication verified 2026-11-15; full raster coverage remains uninspected. | [Vinga integration V0–V6](VINGA_INTEGRATION_PLAN.md): acquire/validate terrain and corridor, extend the connected map, qualify rendering costs, add full/short voyages and lighthouse, then compatibility/playtest and spec closure. Planning only; V0 next. |
-| [Boating title and main program](TITLE_SCREEN_PLAN.md) | Marine cartoon daylight (default, blue panels/yellow title after user feedback) and retained cyan dusk menus selected with `PROTEUS_WARM_MENU`; shared backdrop/title geometry and in-game m5x7/m3x6 typography implemented 2026-10-28; setup/join/host/settings retained; dedicated [Credits screen](TITLE_SCREEN_PLAN.md#credits-screen-2026-10-28) with a vertical roll, Thanks to section and antialiased animated water grid; user-approved two-tower [bridge/river app icon](TITLE_SCREEN_PLAN.md#app-icon-2026-10-28) with shared web/desktop exports | Marine blue/yellow palette user-approved 2026-10-28; physical input/playback review pending; current verification and package limits in the owning plan; live backdrop, title music and volume deferred |
+| [Boating title and main program](TITLE_SCREEN_PLAN.md) | Large-row touch title in [PR #235](https://github.com/doomdavve/proteus/pull/235) ([plan](TOUCH_MENU_PLAN.md)); desktop composition unchanged. Marine cartoon daylight (default, blue panels/yellow title after user feedback) and retained cyan dusk menus selected with `PROTEUS_WARM_MENU`; shared backdrop/title geometry and in-game m5x7/m3x6 typography implemented 2026-10-28; setup/join/host/settings retained; dedicated [Credits screen](TITLE_SCREEN_PLAN.md#credits-screen-2026-10-28) with a vertical roll, Thanks to section and antialiased animated water grid; user-approved two-tower [bridge/river app icon](TITLE_SCREEN_PLAN.md#app-icon-2026-10-28) with shared web/desktop exports | Marine blue/yellow palette user-approved 2026-10-28; physical input/playback review pending; current verification and package limits in the owning plan; live backdrop, title music and volume deferred |
 | [Graphics overhaul](GRAPHICS_OVERHAUL_PLAN.md) | P1 merged: measured budgets and Windows capture tooling, byte-identical instancing, smaller map storage and distance detail, accepted in Batch A on Mac 2026-11-02. P2 merged: G3a stamped wake shading cuts four-boat stress GPU time by two thirds within declared bounds; G3b adds deterministic foam history and ripples for about 0.1 ms; G4 adds per-map water atlases, quay contact and far-water gusts and glitter; Batch B accepted on Mac (outer and basin) 2026-11-03. P3 in progress: G5a adds an optional high-resolution scene with a crisp 320×200 HUD and an HDR path with restrained bloom and an 8-bit fallback (machine-verified; low resolution unchanged); G5b adds clustered lights for city, reflection and water, dusk lamplight and stepped streaks and harbour lamps (machine-verified); G5c adds baked ambient occlusion for map scenery, keeps cube foam on the CPU after profiling and records a final Release matrix within every G0 budget (machine-verified). Three packages still align with three human playtests and a documented split rule | Batch C, with a Windows report from the P3 artifact; recurring GeForce river hitch deferred |
 | [Lighting through the day](SUNSET_PLAN.md) | Full-day lighting and renderer qualification merged in #171; T3 fixed-hour controls and persistence locally implemented, with the user accepting the controls (2026-11-08) and native/browser checks recorded; T4 Working Harbour session clock locally implemented (900 active scaled seconds per day, 112.5 at 8×; v2 save, analytic glitter, work night fill); CPU reference misses interactive budget | User night/cargo/cycle acceptance and broader platform coverage; actual 8×, native GPU tests/captures and supported Web packaging verified; general Auto deferred |
 | [Plugins by default](PLUGIN_DEFAULT_PLAN.md) | PD1, PC, Rooms, Browser and Cutover are implemented and released as [v0.0.24](RELEASES.md#status-and-verification) (2026-11-01): every solo session opens a build-time catalog entry, a live console edits it, rooms run from protocol-v9 package definitions, and Harbor life is the `outer` default after the user's iPhone run (#123, #124). | Human scene/GPU checks from the [PD5 result](PLUGIN_DEFAULT_PLAN.md#pd5-result-2026-10-31); round-boundary revisions were delivered by the [P5 plan](PLUGIN_P5_PLAN.md) (protocol v14). |
@@ -196,7 +221,7 @@ and broader network/platform qualification remain open.
 | [Adaptive music and plugins](ADAPTIVE_MUSIC_PLAN.md) | AM1: validated Lua-generated A little boat reconstruction, bounded synth bank and native matched-level audition; production playback unchanged | AM2 live scheduling and transition acceptance; Windows admission remains ([plan](ADAPTIVE_MUSIC_PLAN.md)) |
 | [Boating music](BOATING_PLAN.md#selectable-soundtracks--2026-10-24) | Saved native soundtrack choice and browser selector: A little boat (default), original Acid Wake techno (132 BPM), or Off; new XM decoder/loop check and native Wayland menu/playback checks passed | Listen to Acid Wake and play the selector; connected, browser and packaged playback pending; Fedora suite retains the earlier CPU checksum failure |
 | [Boat physics](BOAT_PHYSICS_PLAN.md) | Accepted H3 grip and turn banking retained; [arcade stability study](ARCADE_STABILITY.md) adds recovery and steering air roll (revision 7), integrated into main | User requested heavier, more satisfying landings (2026-10-24); [landing candidate L1](BOAT_PHYSICS_PLAN.md#l1-candidate--2026-10-24) (landing speed scrub, revision 8; splash, hull slap) played 2026-10-25: the user liked the impact feel after the camera dip was removed; stability candidate needs play feedback; combined multiplayer feel and platform qualification pending |
-| [Wake rewrite](WAKE_REWRITE_PLAN.md) | Bounded arcade objects remain default; [stability study](ARCADE_STABILITY.md) lowers default crests to 1.2 m while retaining signed overlap and jumps | Play the stability/roll candidate; tight-turn readability and platform/fleet costs remain open |
+| [Wake research](WAKE_RESEARCH_PLAN.md) | R1 cosmetic trails local; R2a alternatives rejected; R2b design reviewed, physical recipe unchanged | [R2b proposal](WAKE_R2B_DESIGN.md) and [algebra evidence](evidence/wakes/r2b/README.md); private p=1 screen next; HDR tails and acceptance open; [wake rewrite](WAKE_REWRITE_PLAN.md) is historical evidence |
 | [Living city](LIVING_CITY_PLAN.md) | 01–05: city dressing, materials, berths, shared actors; travelling boats and a compact ferry brought forward; 32 reactive boating gulls; blended near/far gameplay shadows | 06 people/cyclists; varied road traffic, building activity, ferry polish, perched gulls, and final review remain |
 | [Gothenburg Harbour and Grodan](GOTHENBURG_HARBOUR_PLAN.md) | 2026-11-04: `outer` shown as GOTHENBURG HARBOUR; the Grodan canal boat, tour format and Grodan canal tour (also in your own boat); canal bridges with estimated heights and a camera that drops under them. All on stacked branches, unplayed since the user's first tour run ("not fun yet") | Low-bridge duck and scrape score in the tour, then sights along the route |
 | [River location retirement](RIVER_RETIREMENT_PLAN.md) | `river` retired into `outer` (2026-11-04): title default, races and rooms on outer, protocol v12; crop kept as kit layout data and validator fixture | Set Winterfell's room to `outer` with the next release; play solo, deathmatch and a race on outer |

@@ -1,6 +1,9 @@
 #include "render/waterfront.h"
 #include "core/waterfront_upstream.h"
+#include "render/boat_water_mesh.h"
 #include "render/waterfront_corner.h"
+#include "scenery/boat_scenery.h"
+#include "scenery/building_windows.h"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -100,16 +103,11 @@ static void light_box(Renderer3D *r, Vector3 position, Vector3 scale, Color colo
 // Daytime glass, toward warm occupied rooms and darkened empty ones as the window light rises.
 static Color window_color(unsigned int seed, const WaterfrontLighting *lighting)
 {
-    Color glass = waterfront_window_glass(seed);
-    float t = lighting->window_light;
-    if (!(t > 0))
-        return glass;
-    Vector3 day = { glass.r, glass.g, glass.b };
-    Vector3 night = waterfront_window_occupied(seed) ? Vector3Scale(lighting->window_lit, 255)
-                                                     : Vector3Multiply(day, lighting->window_dark);
-    Vector3 c = Vector3Lerp(day, night, t);
-    return (Color) { (unsigned char)roundf(Clamp(c.x, 0, 255)),
-        (unsigned char)roundf(Clamp(c.y, 0, 255)), (unsigned char)roundf(Clamp(c.z, 0, 255)), 255 };
+    return waterfront_window_tint(waterfront_window_glass(seed),
+        building_window_lit(BUILDING_PROFILE_RESIDENTIAL, seed, waterfront_window_minute(lighting))
+            ? 1.0f
+            : 0.0f,
+        lighting);
 }
 
 // Windows of the land triangles of one tile, in index order.
@@ -120,11 +118,14 @@ static void windows(Renderer3D *r, const BoatMapDescription *map, const unsigned
     // Derive inset windows from that edge, preserving arbitrary facade orientation.
     // Rows are measured from the wall's base, which is 3.5 m in the river.
     const Mesh3D *city = map->mesh;
+    const unsigned char *roles = boat_scenery_roles(map);
     for (size_t k = 0; k < count; ++k) {
         size_t i = triangles[k];
         if (boat_map_is_bridge_triangle(map, i))
             continue;
         const Triangle3D *t = &city->triangles[i];
+        if (roles && roles[i] != BOAT_SCENERY_ROLE_NONE)
+            continue; // Migrated building: no generic windows on its walls.
         Vector3 a = city->vertices[t->vertices[0]];
         Vector3 c = city->vertices[t->vertices[1]];
         Vector3 b = city->vertices[t->vertices[2]];
@@ -148,6 +149,80 @@ static void windows(Renderer3D *r, const BoatMapDescription *map, const unsigned
                 Vector3 up = { 0, floor == 0 ? 1.9f : 1.5f, 0 };
                 glow_quad(r, p, Vector3Add(p, up), Vector3Add(q, up), q, color);
             }
+        }
+    }
+}
+
+typedef struct {
+    Renderer3D *r;
+    const WaterfrontLighting *lighting;
+    const BuildingWall *wall;
+    Vector3 eye;
+} WindowDraw;
+
+static void draw_face(const BuildingWindowFace *face, const WindowDraw *draw)
+{
+    glow_quad(draw->r, face->corners[0], face->corners[1], face->corners[2], face->corners[3],
+        waterfront_window_tint(face->color, face->color.a / 255.0f, draw->lighting));
+}
+
+// A window: its pane and the reveal bands on it, and within the deep range its relief too, from
+// the shared generator (scenery/building_windows.h) the GPU expands the same way.
+static void draw_window(const BuildingWindow *w, void *user)
+{
+    const WindowDraw *draw = user;
+    BuildingWindowFace faces[BUILDING_WINDOW_REVEAL_MAX];
+    BuildingWindow lit = *w;
+    lit.occupied
+        = building_window_lit(w->profile, w->seed, waterfront_window_minute(draw->lighting));
+    size_t n = building_window_faces(&lit, faces);
+    for (size_t i = 0; i < n; ++i)
+        draw_face(&faces[i], draw);
+    float dx = draw->eye.x - w->corners[0].x, dz = draw->eye.z - w->corners[0].z;
+    if (dx * dx + dz * dz <= BUILDING_WINDOW_DEEP_RANGE * BUILDING_WINDOW_DEEP_RANGE) {
+        n = building_window_reveal(w, draw->wall, faces);
+        for (size_t i = 0; i < n; ++i)
+            draw_face(&faces[i], draw);
+    }
+}
+
+// Windows of the migrated buildings (their facade records, scenery/building_windows.h) near the
+// camera: each wall that faces it, in view and within the generator's near range, is expanded into
+// quads drawn as the generic ones are. Beyond the range the CPU view draws no windows, as for the
+// generic ones.
+static void facade_windows(
+    Renderer3D *r, const BoatMapDescription *map, const WaterfrontLighting *lighting)
+{
+    size_t count = 0, facade_count = 0, style_count = 0;
+    const BoatSceneryBuilding *buildings = boat_scenery_buildings(map, &count);
+    const BoatSceneryFacade *facades = boat_scenery_facades(map, &facade_count);
+    const BoatSceneryWindowStyle *styles = boat_scenery_window_styles(map, &style_count);
+    if (!buildings || !facades || !styles)
+        return;
+    const Vector3 eye = r->camera.position;
+    const float range = BUILDING_WINDOW_NEAR_RANGE;
+    for (size_t b = 0; b < count; ++b) {
+        const BoatSceneryBuilding *building = &buildings[b];
+        if (!building->facade_count)
+            continue;
+        // Horizontal distance from the camera to the building's box, then the frustum.
+        float dx = fmaxf(fmaxf(building->min.x - eye.x, eye.x - building->max.x), 0);
+        float dz = fmaxf(fmaxf(building->min.z - eye.z, eye.z - building->max.z), 0);
+        if (dx * dx + dz * dz > range * range
+            || !renderer3d_box_visible(r,
+                Vector3SubtractValue(building->min, BUILDING_WINDOW_MARGIN),
+                Vector3AddValue(building->max, BUILDING_WINDOW_MARGIN)))
+            continue;
+        for (size_t f = 0; f < building->facade_count; ++f) {
+            const BoatSceneryFacade *facade = &facades[building->facade_first + f];
+            BuildingWall wall;
+            if (!building_wall(map->mesh, facade, &wall)
+                || Vector3DotProduct(wall.normal, Vector3Subtract(eye, wall.origin)) <= 0
+                || Vector3Distance(eye, wall.origin) > range)
+                continue;
+            const BoatSceneryWindowStyle *style = &styles[facade->style];
+            WindowDraw draw = { r, lighting, &wall, eye };
+            building_windows(facade, style, &wall, draw_window, &draw);
         }
     }
 }
@@ -216,7 +291,8 @@ bool waterfront_draw_harbor(
         renderer3d_draw_mesh(r, waterfront_harbor_pontoon_mesh(), frame->pontoon);
         renderer3d_draw_box(r, frame->gangway, (Color) { 154, 123, 84, 255 });
     }
-    renderer3d_draw_mesh(r, waterfront_harbor_ferry_mesh(), frame->ferry);
+    if (!frame->omit_ferry)
+        renderer3d_draw_mesh(r, waterfront_harbor_ferry_mesh(), frame->ferry);
     for (int i = 0; i < frame->berth_count; ++i)
         if (frame->visible[i])
             renderer3d_draw_mesh(
@@ -246,6 +322,9 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
     if (!omit_water) {
         Mesh3D water = *city;
         water.triangle_count = tiles->water_count;
+        const BoatMapDescription *surface = boat_water_render_map(scenery->map);
+        if (surface != scenery->map)
+            water = *surface->mesh;
         // Apply the frame water light once with the normal CPU ambient/direct/tint shading.
         // The same ordering is used by the basin's flat-water block.
         Vector3 tint = r->tint;
@@ -276,6 +355,7 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
                 r, Vector3Subtract(tile->land_min, grow), Vector3Add(tile->land_max, grow)))
             windows(r, scenery->full, &tiles->land[tile->land_first], tile->land_count, lighting);
     }
+    facade_windows(r, scenery->full, lighting);
     if (scenery->river)
         crane(r, scenery);
     return true;

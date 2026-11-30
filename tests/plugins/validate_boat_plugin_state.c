@@ -613,6 +613,9 @@ static int supply_commands(void)
          "{kind='cargo.supply',generation=c.generation,id='b'}"),
         ("{kind='work.guide',generation=c.generation,id='a'},"
          "{kind='work.guide',generation=c.generation,id='b'}"),
+        ("{kind='parcel.give',generation=c.generation,id='a'},"
+         "{kind='parcel.clear',generation=c.generation,id='b'}"),
+        ("{kind='parcel.give',generation=c.generation,id='a',value=1}"),
         "{kind='cargo.supply',generation=c.generation,id='a',value=1}",
         "{kind='work.guide',generation=c.generation}",
         "{kind='cargo.supply',generation=0,id='a'}",
@@ -625,6 +628,23 @@ static int supply_commands(void)
         CHECK(step(&rejected, source, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0)
             == BOAT_PLUGIN_SCHEMA);
         CHECK(rejected.quarantined && rejected.tick == o.tick && rejected.command_count == 4);
+    }
+    // CL1b: parcel.give and parcel.clear require work_enabled and accept one per batch.
+    {
+        static const char parcel_script[]
+            = "return {init=function(c) return {}, {} end,"
+              "update=function(c,s) return s, {"
+              "{kind='parcel.give',generation=c.generation,id='home'}} end}";
+        BoatPluginObjective p = fresh();
+        CHECK(step(&p, parcel_script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+        BoatPluginObjective no_grant = p;
+        CHECK(step(&no_grant, parcel_script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0)
+            == BOAT_PLUGIN_SCHEMA);
+        CHECK(no_grant.quarantined && strstr(diagnostic.message, "parcel.give requires"));
+        p.work_enabled = true;
+        CHECK(step(&p, parcel_script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+        CHECK(p.command_count == 1 && !strcmp(p.commands[0].kind, "parcel.give")
+            && !strcmp(p.commands[0].id, "home"));
     }
     return 0;
 }
