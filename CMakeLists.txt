@@ -176,6 +176,10 @@ list(APPEND PROTEUS_SLOW_TESTS plugin_stage_backend_self_test plugin_data_bounda
 list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigation archipelago_exact
   archipelago_sites archipelago_atlas_bake)
 
+if(TEST music_render_is_valid)
+  list(APPEND PROTEUS_SLOW_TESTS music_render_is_valid music_original_arrangement music_original_articulation)
+endif()
+
 # Labels: core (display-free core and net library gates, fleet, server and bot), render (CPU captures), gpu (graphics context)
 # and cpu (everything else that runs without a display).
 get_property(PROTEUS_TESTS DIRECTORY PROPERTY TESTS)

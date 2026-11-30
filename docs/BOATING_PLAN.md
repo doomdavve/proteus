@@ -916,6 +916,11 @@ decoding cannot establish that.
 
 ## Selectable soundtracks — 2026-10-24
 
+Ownership: this section retains the fixed-track baseline and its outstanding checks. New
+programmable music work belongs to the [adaptive plan](ADAPTIVE_MUSIC_PLAN.md); the
+[documentation index](README.md#music-plan-ownership) maps plan ownership. The historical next task below is deferred
+while AM0 proceeds; its listening/platform checks are not cancelled or completed.
+
 Implemented: native SETTINGS → SOUNDTRACK selects A LITTLE BOAT / ACID WAKE / OFF with
 Left/Right, Enter or a click. The choice is saved as `soundtrack=` in `title.txt` and
 passed to both single-player and joined-room sessions. Old or unknown settings keep the

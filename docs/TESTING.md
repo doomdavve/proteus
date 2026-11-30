@@ -480,6 +480,19 @@ Boating music checks are `boating_xm_is_valid` (A little boat) and `acid_xm_is_v
 The Acid Wake check renders 235 seconds at 132 BPM. These do not establish listening
 acceptance or menu interaction; see [boating music evidence](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
 
+The standalone AM1 package decoder adds `music_package_is_valid`: strict schema/assets,
+restricted Lua budgets, canonical hash vectors, transactional failure and release-aware
+polyphony. With `PROTEUS_SUNVOX_SDK` configured, `music_render_is_valid` additionally renders
+through the optional SDK and checks repeatability, frame timing, note-off/release preservation,
+late silence and overflow rejection. With that optional tool, `music_original_arrangement` also checks every melody pitch/onset
+in both moods against the actual original XM, Harbour arpeggio/bass events, 84 BPM and the
+one-beat lagging lead entry. `music_original_articulation` additionally compares all three
+host-generated samples against original XM PCM (within one 16-bit quantisation step), and
+isolates the actual rendered lead to compare its early decay and four note pitches. This
+checks a limited audio excerpt, not whole-song perceptual equivalence. These are slow-lane offline tests; no device or wall-clock
+wait is used. The game/catalog does not link the audition decoder or renderer. Musical
+acceptance and physical playback are separate from these checks; see [music](MUSIC.md#standalone-music-package-audition-am1).
+
 The [arcade stability candidate](ARCADE_STABILITY.md) extends the `wake_objects` cases
 with held-turn automatic stabilization, neutral/held recovery equivalence, dry-flight momentum and inverted
 capsize checks. Its encounter envelope covers both the earlier 1.8 m stress setting and

@@ -58,6 +58,22 @@ persisted objective state is saved automatically, never by a
 player action. The milestones below are this plan's
 P0–P6, independent of similarly named foundation tasks.
 
+## Adaptive music track — proposed 2026-11-21
+
+The [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) owns evaluating SunVox and a music package
+interface together. It proposes bounded cue definitions, musical rules/assets and mood/control
+requests using the existing capability/transaction model, with host-owned DSP, scheduling and
+explicit owner selection. Music asset transport, browser loading, room references and safe
+reload need design; current manifests do not grant these proposed capabilities. The current
+API remains in [PLUGIN_API.md](PLUGIN_API.md). The [AM0 report](MUSIC_AM0.md) and
+[v1 proposal](MUSIC_PLUGIN_V1_PROPOSAL.md) specify the draft bank/score/ownership boundary;
+native/browser audio probes passed, with platform admission still open. AM1 now has a separate
+native audition decoder/tool and an A little boat source reconstruction (superseding the
+initial River Glass sketch);
+the [current interface](PLUGIN_API.md#standalone-music-audition-am1) documents its scope.
+This track does not reopen the completed P5 or marina milestones or
+include title music and unrelated plugin follow-ups.
+
 ## Intended experience and scope
 
 A player or an LLM should be able to change a destination, create a course or add a small

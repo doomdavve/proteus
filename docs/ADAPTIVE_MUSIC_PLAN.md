@@ -1,0 +1,306 @@
+# Adaptive music and plugin authoring
+
+Status: AM1 corrected melody accepted by the user; live mood scheduling is next.
+Completed: AM0 local feasibility/resource checks; validated generated-score package and native audition.
+Open: mood/transition acceptance, AM2 live scheduling/control and Windows production admission.
+Done when: one plugin-authored cue transforms between recognisable moods in native/browser
+play, with safe loading/reload, measured costs and accepted musical results.
+Next: AM2 live scheduling/control, retaining song position on a shorter transition grid.
+
+## Ownership and supersession
+
+The [documentation index](README.md#music-plan-ownership) provides the project-wide overview
+and music plan ownership; this document owns AM0–AM5 implementation and evidence. It **supersedes the original adaptive
+XM audition plan** at this same path on `music-conductor-prototype` (`c92fc91`). That plan's
+"listen and revise the XM joins" next task is retired; its prototype remains available for
+reference. It does not supersede the fixed-track baseline in BOATING_PLAN.md, the general
+plugin host plan or the title plan. Their retained/deferred responsibilities are listed in
+the index. Do not merge the old branch's planning text over this replacement.
+
+## Direction and scope
+
+Make the music itself programmable: shared motifs, harmony, rhythm, density, instrumentation
+and timbre can produce different moods of one composition. Starting from scratch is allowed;
+reuse of the XM assets, decoder or section-switching prototype is not a requirement.
+The user welcomed evaluating SunVox and requested a plugin interface from the planning stage.
+That is direction approval, not adoption of a backend or acceptance of unheard music.
+
+Check the [open loops board](README.md#open-loops) before implementation. This track defers
+existing fixed-soundtrack listening/package checks, title music/volume UI, plugin P5/marina
+follow-ups and unrelated gameplay, scenery and release work. Existing A little boat, Acid Wake
+and Off remain available until an explicit integration step changes their selection contract.
+
+The local `music-conductor-prototype` branch at `c92fc91` contains the earlier standalone XM
+audition. It predecodes two eight-bar themes and two two-bar bridges at 100 BPM, schedules
+joins by output frames, and uses private raylib decoder symbols. It does not demonstrate
+live note/timbre transformation; joins cut tails and may click. Its plan records macOS Debug
+build/test evidence dated 2026-11-14, with network reruns outside the sandbox; manual listening,
+user acceptance and browser playback remained unverified. These are historical prototype
+claims, not verification of this plan or code on main. The old commands require that branch.
+
+## Engine evaluation
+
+First evaluate [SunVox Library](https://warmplace.ru/soft/sunvox/sunvox_lib.php): its editor,
+modular instruments/effects, public pattern editing, event scheduling and PCM rendering could
+provide an authoring-to-runtime path without a private XM fork. Review the actual pinned
+[SDK distribution](https://raw.githubusercontent.com/warmplace/sunvox_dll/master/sunvox_lib/docs/readme.txt),
+licence/redistribution notices, native binaries/source build options, supported architectures
+and [JS/WASM path](https://warmplace.ru/soft/sunvox/jsplay/) before adopting it. Browser demos
+are evidence of feasibility, not proof of integration with our Emscripten/raylib build.
+
+Runner-up: a game-owned arranger and instruments/effects compiled to C with
+[Faust](https://faustdoc.grame.fr/manual/compiler/). Evaluate if SunVox cannot deliver the
+sound, package boundary or platform fit. TinySoundFont is a smaller sampled-instrument option;
+libopenmpt is an option when tracker playback is desired. Do not implement several backends
+before an audition establishes a need. Keep a narrow host adapter so musical rules and the
+plugin contract do not expose SunVox module numbers or other backend internals.
+
+## Proposed plugin interface (not implemented)
+
+Use the existing [Lua package and capability model](PLUGIN_API.md#package), not native shared
+libraries or a second executable plugin system. Music content and musical rules belong in
+packages; the host owns DSP, audio devices, scheduling, mixing and resource limits. Plugins
+must be able to author a new cue, not merely select a hard-coded built-in soundtrack.
+
+The [AM0 report](MUSIC_AM0.md) records feasibility and the remaining admission gates. The
+[v1 proposal](MUSIC_PLUGIN_V1_PROPOSAL.md) settles the draft field names, capability grants,
+bounds and [example package](examples/music-v1/README.md) for AM1. These are proposed fields,
+not accepted API fields in the current host. The following summarises the requirements:
+
+- A proposed `music.define` grant supplies a versioned cue definition: stable cue/part/motif
+  IDs, tempo/meter, phrase boundaries, allowed mood parameters, musical rules and references
+  to package-local score/instrument assets. Define whether rules generate the score at load
+  or generate bounded upcoming phrases; support the first case before requiring callbacks.
+- A separate proposed `music.control` grant requests a cue/mood and bounded intensity or
+  named arrangement parameters through the normal host transaction path. An optional bounded
+  phrase-generation callback may return symbolic events (notes, durations, velocities,
+  instruments/controllers), never rendered PCM or arbitrary DSP code. Set explicit work,
+  event, voice, graph and asset limits; no Lua execution, file loading or allocation-heavy
+  work in the audio callback. Validation precedes atomic installation of a prepared phrase.
+- Export semantic musical controls such as part gain, articulation and brightness. The cue
+  maps them to its instruments. Define ranges, smoothing, note release and controller reset;
+  unsupported controls produce useful diagnostics rather than silently changing meaning.
+- Host inputs are a documented presentation context, for example local speed, named area,
+  activity and intensity. Define units, ranges, update cadence, seed and available events.
+  Generate repeated auditions from a fixed seed; separate simulation context time from the
+  output-sample musical clock. A stalled script must never stall audio rendering.
+- The host explicitly selects one active music owner. Define precedence for a room package,
+  local soundtrack choice and fallback; never let callback arrival order decide. Off and
+  listener volume always win. Music remains local presentation: no audio engine in core,
+  net or the headless server, and no per-note networking. Room-owned cues use validated
+  content/control data; decide shared seeds/state and late-join behaviour explicitly.
+- Extend package/canonical-data handling deliberately: safe relative asset IDs, byte budgets,
+  content identity, version compatibility, packaging and loading in native and browser.
+  Current package modules are Lua source, not an asset transport. The first bank is a
+  bounded declarative JSON attachment; arbitrary binary projects/samples stay deferred. Do not assume
+  existing room payloads or browser source bundles can already carry music assets. No automatic
+  remote downloads; define how room cue references resolve and how missing assets fall back.
+- Stage assets and validate engine graphs outside the audio path. Audit backend loaders and
+  permitted modules before accepting imported files. Failed staging retains the active cue.
+  Reload/Undo retires voices/resources predictably and changes at a musical boundary, keeping
+  valid release/effect tails without unbounded accumulation. Specify incompatible revisions,
+  missing cues, owner removal, session exit and repeated reload cleanup.
+
+Local source packages should have validation, actionable diagnostics and a preview command
+that can render a seeded audition to audio without opening a window. Native/browser plugin
+paths must share the same semantic validation. Runtime scripting is optional until measured;
+backend suitability includes how well its assets can be inspected and bounded at import.
+
+## Focused implementation steps
+
+One branch/PR for this track, with small focused commits per step. Keep work local until
+explicit PR approval. Each step updates this plan with status, evidence, limits and next task.
+
+| Step | Deliverable and completion gate | Status |
+| --- | --- | --- |
+| AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local audio, lifecycle/resource and relocation checks passed; Windows production gate open ([report](MUSIC_AM0.md)) |
+| AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Implemented locally; automated/native demo checks passed, human listening pending |
+| AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Planned |
+| AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
+| AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
+| AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, then close the plan. | Planned |
+
+AM1 listening asks: is the motif recognisable in both moods, is their emotional difference
+clear without simply adding drums or volume, and can one motif edit be heard in both versions?
+AM2 requests changes halfway through held notes and reverses them before/after a phrase join.
+Validate event timing using a virtual clock and rendered frames, never wall-clock sleeps.
+
+## Planning baseline — 2026-11-21 (historical)
+
+At the planning-only baseline, no backend had been downloaded, integrated, compiled or auditioned.
+Research establishes candidate public interfaces, not timing, audio quality or platform fit.
+No new audiovisual review is needed for documentation changes; future implementation requires
+build/full CTest, native/browser audio checks and separate human musical acceptance.
+
+Documentation verification on macOS, Debug, 2026-11-21: configure/build passed in the isolated
+worktree using the already-fetched raylib/ENet sources. Full CTest ran 597 enabled tests:
+580 passed in the sandbox, and all 17 socket/process failures passed on an unsandboxed
+`ctest --preset full --rerun-failed` run (2.73 seconds). The full run took 104.51 seconds. Local file links and
+`git diff --check` passed. These checks cover the existing application, not an adaptive backend or the proposed plugin API.
+
+Plan maintenance, 2026-11-21: removed the separate music roadmap at the user's request.
+The documentation index owns the cross-plan overview; this plan retains supersession,
+implementation gates and evidence. Local links and whitespace were checked again. No runtime
+code changed after the build/full CTest verification above; no additional playback review
+or backend qualification is claimed.
+
+## AM0 local result — 2026-11-21
+
+Three delegated reviews covered SDK/licences/platforms, browser audio and the plugin boundary.
+The [AM0 report](MUSIC_AM0.md) records the SDK pin, reproducible probes, actual evidence and
+open platform/resource gates. The [v1 proposal](MUSIC_PLUGIN_V1_PROPOSAL.md) is the implementation
+input, with a generated-score example and separately hashed declarative synth bank. Old API
+behaviour is unchanged and current hosts intentionally reject the proposed music grants.
+
+Native offline and Core Audio/raylib mixing passed with live cutoff, note-off and retained
+tails. Chromium/Emscripten mixing passed through the existing raylib audio implementation with
+an independently measured sound effect and one running output context. No production game
+integration, MSVC run or human musical acceptance is claimed. AM0 remains open for the stated
+admission checks. The follow-up below adjusts sequencing for local musical work.
+
+The final AM0 Debug build and full 597-check suite passed across the sandboxed run and an
+unsandboxed rerun of 17 socket/process cases; exact timings and probe/platform limits are in
+the report. Source formatting, Python syntax, local links/anchors and example asset identity
+also passed. Candidate 96-note native resource stress fits the proposed target in one measured
+configuration; broader resource admission and MSVC remain open.
+
+### Resource/packaging follow-up and sequencing — 2026-11-21
+
+Native 100-cycle and browser 64-cycle stage/retire tests passed all 32 permitted waveform,
+envelope and cutoff corners, with silent clean/reopened slots and measured memory plateaus
+below the candidate budget. The locally ad-hoc signed ARM64 probe also passed offline/device
+playback after relocation to a path with spaces. The [AM0 report](MUSIC_AM0.md#lifecycle-and-relocation-follow-up--2026-11-21)
+owns exact evidence, reproduction and limits. Windows qualification tooling is prepared but
+not executed; there is no Windows runner here and no push or CI dispatch was authorised.
+
+Next is AM1's reversible local plugin/composition audition. Windows ABI/mixer and production
+packaging remain mandatory before AM3 game cutover; this sequencing change does not mark
+AM0 fully done or imply production backend adoption. Human musical acceptance is still open.
+
+Follow-up Debug build and full 597-check suite passed across sandbox/network reruns; native
+lifecycle, browser capacity and both mixer rates passed. Exact timings and remaining platform
+limits are in the report. This step changes engineering tools/documentation only, with no
+production music or plugin API change and no human musical acceptance claimed.
+
+## AM1 local implementation — 2026-11-21 (initial River Glass sketch; superseded below)
+
+The [River Glass package](../plugins/music-audition/README.md) generates harbour and open-water
+arrangements from one four-bar motif in Lua. Four voices and 87 notes across the two moods
+change harmony, gate density, register, brightness and accompaniment without a drum layer.
+The bank is separately hashed JSON; no rendered mood audio is stored in the package.
+
+The separate `proteus_music_package` decoder reuses the existing restricted Lua VM, with
+strict native acquisition, manifest/bank/score checks, SHA-256 identity and conservative
+polyphony across the full release horizon of every permitted mood sequence. Its implemented
+subset is free-kind/plain-entry only, with no package modules or other gameplay grants.
+The game, catalog, worker and room APIs are unchanged. The [plugin API](PLUGIN_API.md#standalone-music-audition-am1)
+and [music guide](MUSIC.md#standalone-music-package-audition-am1) describe actual tool behaviour;
+future game/browser/control contracts remain in the v1 proposal.
+
+`music_audition` renders exact integer-frame note events through the optional pinned SunVox
+adapter, keeps gate release tails across repeated phrases and drains a 2.5-second final tail.
+Both exported moods contain two phrases (921,600 program frames) plus tail (120,000 frames),
+21.7 seconds total. Program RMS matches 0.06; peaks are 0.197117 Harbour and 0.211324 Open water.
+RMS matching is an engineering comparison aid, not a perceptual-loudness or musical judgment.
+Harbour has a nonzero final release; Open water's shorter gates already retire before the
+boundary. A separate terminal-held-note test verifies the full two-second release case.
+
+Outputs in ignored `build/music-am1/`: both WAVs, `score.json`, `report.json`, and the demo's
+`audition.png`. Native and Emscripten/Node validation agree on content identity
+`0e874c81b93855bd8d82ccb8155132ca4d2a9a17cb81f97a66bbd98ff16b562f`;
+Python hashlib independently reproduced that identity from the exported canonical score and
+bank hash. Native tests cover SHA padding-boundary vectors and escaped duplicate JSON keys.
+
+Native manual demo on macOS Apple Silicon: `--play --frames 180` opened the window/audio,
+selected the second mood halfway through, captured the window and closed cleanly; the capture
+was inspected. This is agent-scripted playback, not human musical acceptance or physical
+keyboard review. The tool selects each mood from its start. Live changes preserving a shared
+playing phrase, context integration, reload/Undo and game/browser playback remain AM2/AM3.
+Windows admission and broader device/load qualification remain open. Work stays local; no
+PR has been opened or approved.
+
+Verification on macOS Apple Silicon, Debug, pinned SDK enabled: full build passed warning-clean;
+all 599 enabled CTests passed across the sandboxed run (582 passed, 17 socket/process failures;
+56.66 seconds) and an unsandboxed rerun of those 17 (7.97 seconds). Native decoder validation
+passed 92 checks; Emscripten 6.0.12/Node passed its 76 memory/fixture checks with the same hash.
+Native-only symlink/FIFO acquisition checks are intentionally excluded in Node. Renderer tests
+passed local byte-identical repeat PCM, rational frame timing, terminal release/silence and
+failure-output preservation. Formatting, local links/anchors and both fixture asset hashes
+passed. No Windows execution, browser audio for this package, human listening or PR is claimed.
+
+## Original melody feasibility — 2026-11-21
+
+The user found the initial sketch primitive and requested at least the original melody,
+built up by arpeggios with the melody lagging. The audition package now reconstructs the
+complete 32-bar A little boat score at 84 BPM. Direct comparison against the unchanged original
+XM verifies all 56 melody pitches/onsets in both moods, Harbour's 192 arpeggio/32 bass events,
+rolled chord onsets at rows 0/1/2 and melody entry at row 4 (one beat later). Subsequent lead
+onsets advance by six rows (one-and-a-half beats), as in the accepted original. The second
+half's original phrase variation and rests are retained. Open water adds intermediate rolls
+while leaving the melody and harmony intact.
+
+The bounded score period increased from 8 to 32 bars, retaining the 4096-note and instrument
+limits. The audition now defaults to one complete pass to stay within its 128 MiB PCM budget;
+explicit 1..4 repeats remain available when they fit. Each current export is 4,508,571 frames
+(about 93.93 seconds), including the 2.5-second final tail. This is a score-period change, not a
+live-transition implementation: AM2 must use a shorter musical grid while retaining song
+position rather than waiting 91 seconds for a repeat. Its polyphony validation must cover
+that shorter grid when implemented.
+
+At that iteration, voices approximated the original keys/hum/bass using a triangle/sine bank
+(superseded by the articulation correction below).
+Pitches/onsets match; sampled envelopes, stereo placement and timbre are not identical PCM.
+Program RMS is matched at 0.06; measured peaks are 0.283949 Harbour and 0.260952 Open water.
+The original asset and generator are read-only references, not regenerated or replaced.
+Human recognition/listening acceptance remains pending, and no PR is authorised.
+
+Verification: Debug full build passed warning-clean. All 600 enabled CTests passed across the
+sandbox run (583 passed; 17 local socket/process failures; 53.19 seconds) and unsandboxed rerun
+of those 17 (2.73 seconds). Native decoder tests passed 96 checks; Emscripten/Node passed 80 checks
+and reproduced the new identity
+`03e769f90be98808242209f195df8d3a3cbe31cd53586aa2d88c7354a586aca5`.
+The new original-XM comparison test passed all melody/arpeggio/bass onset checks. A 720-frame
+native window/audio run selected both moods and exited cleanly; its updated screenshot was
+inspected. Physical listening/recognition remains unverified. Original XM SHA-256 remains
+`9aeaea6f8e0ec3d23a742e2234a2e3916dfb9277c55b2a239e1d5de140a5377d`.
+
+## AM1 articulation correction — 2026-11-21
+
+The user rejected the previous reconstruction: matching note pitches/onsets did not make its
+melody sound right. Isolated rendering showed the oscillator lead held too loudly and then
+cut off early. The earlier structural comparison did not check this behaviour.
+
+The host now generates the original three bounded PCM recipes during preparation, with the
+original sample volume and corrected Sampler tuning. Lead, arpeggio and bass gates extend
+to their next onset, allowing natural sampled decay. No original asset was changed, no
+package-provided samples or opaque projects are admitted, and no production game path changed.
+
+The new automated articulation comparison matches all three original sample arrays within
+one 16-bit quantisation step. Over nine early-lead envelope windows the maximum normalised
+RMS difference is 0.0017; four pitch windows also pass. This is limited excerpt evidence,
+not a claim of identical full-mix audio or user acceptance. Corrected exports and 12-second
+original/rebuilt comparisons are in `build/music-am1-articulation/`. Harbour/Open water
+program RMS is 0.06; peaks are 0.301747/0.276556. Browser/Windows sample-recipe resource
+qualification and human listening remain open. No PR is authorised.
+
+Verification: Debug full build passed. All 601 enabled CTests passed across the sandbox run
+(584 passed, 17 local socket/process failures; 51.20 seconds) and the unsandboxed rerun
+of those 17 (2.70 seconds). A corrected 720-frame native window/audio demo selected both
+moods and closed cleanly; its screenshot was inspected. New recipe browser/Windows playback
+was not checked. The user confirmed the corrected melody: “Yes, now we're back!” This
+accepts the melody correction, not future live transitions or broader platform qualification.
+
+## PR integration verification — 2026-11-30
+
+The user authorised opening [PR #239](https://github.com/doomdavve/proteus/pull/239).
+Current main was merged into the track; the documentation index retains both music ownership
+and the newer unrelated plan summaries. AM2 remains next; this PR does not change the game's
+playback path, soundtrack selection or existing XM assets.
+
+On macOS Apple Silicon, a fresh normal Debug configure/build passed using the existing pinned
+raylib/ENet source caches. After merging main, all 620 enabled CTests passed in 119.14 seconds
+with local socket/process access. The original branch's 598 enabled tests also passed across
+the sandbox run and a successful rerun of its 17 restricted socket/process tests. Diff whitespace
+checks passed. SunVox was not configured for this verification: opt-in audition/render checks,
+new manual listening and Windows/browser audio were not rerun. Earlier SDK evidence remains
+historical; Windows production admission and live mood/transition acceptance remain open.

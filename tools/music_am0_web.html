@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AM0 SunVox/raylib browser audio spike</title>
+<button id="start">Run two-second audio probe</button>
+<pre id="status">Ready</pre>
+<p>Powered by SunVox (modular synth &amp; tracker)<br>
+Copyright (c) 2008 - 2026, Alexander Zolotov &lt;nightradio@gmail.com&gt;, WarmPlace.ru<br>
+<a href="sunvox-license/LICENSE.txt">SunVox and dependency notices</a></p>
+<script>
+window.musicAM0Contexts = [];
+const OriginalAudioContext = window.AudioContext;
+window.AudioContext = new Proxy(OriginalAudioContext, {
+    construct(target, args) {
+        const context = new target(...args);
+        window.musicAM0Contexts.push(context);
+        return context;
+    }
+});
+</script>
+<script src="sunvox.js"></script>
+<script src="sunvox_lib_loader.js"></script>
+<script>
+let engine;
+let buffer = 0;
+const capacity = 4096;
+let renderedFrames = 0;
+let ticksPerSecond;
+const check = (result, operation) => {
+    if (result < 0) throw Error(operation + " failed: " + result);
+    return result;
+};
+window.musicAM0Render = function(frames) {
+    if (frames > capacity) throw Error("Unexpected raylib audio block size");
+    const outputTime = Math.floor(renderedFrames * ticksPerSecond / 48000) >>> 0;
+    check(engine._sv_audio_callback(buffer, frames, 0, outputTime), "SunVox render");
+    renderedFrames += frames;
+    return engine.HEAPF32.subarray(buffer >> 2, (buffer >> 2) + frames * 2);
+};
+const sdkReady = svlib.then(function(module) {
+    engine = module;
+    // Offline suppresses SunVox's own AudioContext. Raylib remains the sole device owner.
+    const version = engine._sv_init(0, 48000, 2, (1 << 1) | (1 << 3) | (1 << 4));
+    if (version < 0) throw Error("SunVox init failed: " + version);
+    check(engine._sv_open_slot(0), "SunVox open slot");
+    ticksPerSecond = engine._sv_get_ticks_per_second();
+    if (ticksPerSecond <= 0) throw Error("SunVox reported invalid tick frequency");
+    buffer = engine._malloc(capacity * 8);
+    if (!buffer) throw Error("SunVox PCM buffer allocation failed");
+    check(engine._sv_lock_slot(0), "SunVox lock slot");
+    const text = value => { const bytes = new TextEncoder().encode(value + "\0");
+        const address = engine._malloc(bytes.length);
+        if (!address) throw Error("SunVox text allocation failed");
+        engine.HEAPU8.set(bytes, address); return address; };
+    const type = text("Generator");
+    const name = text("AM0 voice");
+    const mod = engine._sv_new_module(0, type, name, 0, 0, 0);
+    engine._free(type); engine._free(name);
+    if (mod < 0) throw Error("SunVox Generator creation failed");
+    check(engine._sv_connect_module(0, mod, 0), "SunVox connect module");
+    check(engine._sv_unlock_slot(0), "SunVox unlock slot");
+    check(engine._sv_set_event_t(0, 1, 0), "SunVox set event time");
+    check(engine._sv_send_event(0, 0, 49, 80, mod + 1, 0, 0), "SunVox send note");
+    window.musicAM0Version = version;
+    window.musicAM0BeforeRaylib = window.musicAM0Contexts.map(c => c.state);
+});
+window.musicAM0Cleanup = function() {
+    check(engine._sv_close_slot(0), "SunVox close slot");
+    check(engine._sv_deinit(), "SunVox deinit");
+    engine._free(buffer);
+    buffer = 0;
+    document.getElementById("status").textContent = "Complete; reload to run again";
+};
+window.addEventListener("error", event => { window.musicAM0Error = event.message; });
+window.addEventListener("unhandledrejection", event => {
+    window.musicAM0Error = String(event.reason);
+});
+window.Module = {print: console.log, printErr: console.error};
+document.getElementById("start").onclick = async function() {
+    this.disabled = true;
+    this.onclick = null;
+    await sdkReady;
+    window.musicAM0Ready = true;
+    const script = document.createElement("script");
+    script.src = "music_am0_web.js";
+    document.body.appendChild(script);
+    document.getElementById("status").textContent = "Running";
+};
+</script>

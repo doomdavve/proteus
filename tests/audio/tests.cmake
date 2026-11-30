@@ -26,3 +26,49 @@ add_test(NAME boating_xm_is_valid
   COMMAND validate_xm ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm --background)
 add_test(NAME acid_xm_is_valid
   COMMAND validate_xm ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/acid-wake.xm --acid)
+
+add_executable(validate_music_package tests/audio/validate_music_package.c)
+target_link_libraries(validate_music_package PRIVATE proteus_music_package)
+target_compile_options(validate_music_package PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME music_package_is_valid COMMAND validate_music_package
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+  ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
+set_tests_properties(music_package_is_valid PROPERTIES LABELS "audio;cpu;quick")
+
+if(TARGET music_audition)
+  get_target_property(_music_sdk_library music_audition PROTEUS_SUNVOX_LIBRARY)
+  add_executable(validate_music_render tests/audio/validate_music_render.c tools/music_am1_render.c tools/music_am1_voice.c)
+  target_include_directories(validate_music_render PRIVATE ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
+  target_include_directories(validate_music_render SYSTEM PRIVATE "${PROTEUS_SUNVOX_SDK}/headers")
+  target_link_libraries(validate_music_render PRIVATE proteus_music_package ${CMAKE_DL_LIBS})
+  if(NOT APPLE)
+    target_link_libraries(validate_music_render PRIVATE m)
+  endif()
+  target_compile_options(validate_music_render PRIVATE ${PROTEUS_WARNINGS})
+  add_test(NAME music_render_is_valid COMMAND validate_music_render
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition "${_music_sdk_library}")
+  set_tests_properties(music_render_is_valid PROPERTIES LABELS "audio;cpu;slow")
+endif()
+
+if(TARGET music_audition)
+  add_test(NAME music_original_arrangement COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/audio/check_music_original.py
+    $<TARGET_FILE:music_audition> ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+    "${_music_sdk_library}" ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm)
+  set_tests_properties(music_original_arrangement PROPERTIES LABELS "audio;cpu;slow")
+endif()
+
+if(TARGET music_audition)
+  add_executable(music_reference tests/audio/music_reference.c tools/music_am1_voice.c)
+  target_include_directories(music_reference PRIVATE ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src
+    ${raylib_SOURCE_DIR}/src ${raylib_SOURCE_DIR}/src/external)
+  if(NOT MSVC)
+    target_link_libraries(music_reference PRIVATE m)
+  endif()
+  add_test(NAME music_original_articulation COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/audio/check_music_articulation.py
+    $<TARGET_FILE:music_reference> $<TARGET_FILE:music_audition>
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition "${_music_sdk_library}"
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm)
+  set_tests_properties(music_original_articulation PROPERTIES LABELS "audio;cpu;slow")
+endif()

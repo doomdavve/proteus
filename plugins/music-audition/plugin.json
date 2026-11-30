@@ -1,0 +1,22 @@
+{
+  "id": "proteus.music-audition",
+  "name": "A little boat music audition",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "location": "outer",
+  "capabilities": [
+    "free.define",
+    "music.define"
+  ],
+  "state_version": 1,
+  "assets": [
+    {
+      "id": "instruments",
+      "path": "bank.json",
+      "format": "proteus.synth-bank.v1",
+      "bytes": 485,
+      "sha256": "f1ba6c1dc43a6ddfea588ddc270003413545922dd8995ee7e0245cb1107583ab"
+    }
+  ]
+}

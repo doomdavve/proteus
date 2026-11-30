@@ -13,6 +13,71 @@ helper only while the audio stream is stopped.
 For graphics-only runs, pass `--no-audio` to disable both music and sound effects without
 changing saved preferences. `--soundtrack off` disables music alone.
 
+## Planned adaptive music
+
+The [documentation index](README.md#music-plan-ownership) maps plan ownership. The
+[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and evaluates SunVox and plugin-authored musical
+rules for different moods of shared material. It owns backend selection, proposed plugin
+capabilities, asset loading and qualification. The [AM0 report](MUSIC_AM0.md) documents opt-in engineering probes and the
+[draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md); neither is integrated into the game. The
+runtime playback and soundtrack selection described below remain the implemented behaviour.
+
+## Standalone music package audition (AM1)
+
+`music_audition` evaluates a free-kind source package with the existing restricted Lua VM,
+validates its generated score and separately hashed synth bank, then renders each mood through
+the pinned SunVox SDK. The tool accepts the experimental music extension; the game catalog,
+plugin worker and room paths keep their existing contracts. The example is
+[A little boat](../plugins/music-audition/README.md), preserving the original 32-bar melody,
+arpeggios and delayed lead entry, with harbour and open-water arrangements. Its three voices
+are defined in `bank.json` as fixed host-generated recipes matching the original sample PCM;
+there are no recorded mood variants in the package.
+
+With the optional SDK prepared as described in [AM0](MUSIC_AM0.md#native-probe), run from the
+repository root:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+  -DPROTEUS_SUNVOX_SDK="$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib"
+cmake --build build --target music_audition -j
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --output build/music-am1 --play
+```
+
+Use the corresponding x64 macOS or Linux library path on those hosts. The tool currently
+builds on the same native platforms as the AM0 probe; Windows qualification remains open.
+Press **1** for Harbour, **2** for Open water, **Space** to restart the selected mood and
+**Escape** to exit. Selection starts a fresh audition; live phrase-boundary mood changes are
+AM2 work. Omit `--play` for display/device-free rendering. `--repeats 1..4` chooses how many
+complete phrases to render (one by default). A scripted `--play --frames 180` check selects the
+next mood halfway through and saves `audition.png` before closing.
+
+Outputs are `harbour.wav`, `open-water.wav`, canonical `score.json` and `report.json` in the
+output directory; rerunning refreshes them. WAVs are 48 kHz stereo float, with complete musical
+phrases followed by a 2.5-second tail. The original-song audition lasts about 93.93 seconds
+per mood at one repeat. Program RMS is matched across moods to a common target
+with peak headroom. RMS is a comparison aid, not a claim of equal perceived loudness or human
+musical acceptance. The tool retains release tails across repeated phrases and drains them
+before the final silence window. Preview PCM is limited to 128 MiB.
+
+The current standalone subset is one `free` package, a plain Lua entry (no package modules),
+exactly `free.define`/`music.define`, one bounded JSON bank and a returned `free`/`music` table.
+The [music interface](PLUGIN_API.md#standalone-music-audition-am1) and
+[v1 design](MUSIC_PLUGIN_V1_PROPOSAL.md) describe the scope and schema. Generation uses the
+existing 2 MiB Lua heap and instruction limits; source cannot access files/audio or use
+ambient random state. A local arithmetic seed can generate repeatable note variations. The current original-song
+package uses fixed shared melody/chord tables and reproduces the original onset grid.
+Its lead now decays naturally until the next onset; an isolated-audio comparison checks pitch
+and envelope against the original XM. Listening acceptance remains open.
+
+Native acquisition trusts the caller-selected package-directory path, rejects links/nonregular
+member files and checks exact bank length/SHA-256 before decoding. Directory ancestors are
+not an OS sandbox boundary. The music decoder uses immutable bytes and does not load opaque
+SunVox projects, native modules or sample files. Failed validation leaves the caller's previous
+decoded package unchanged. Playback is local engineering tooling; no game soundtrack choice,
+saved preference or production plugin API is changed by running it.
+
 ## Boating background loop
 
 `wake_velocity` defaults to [A little boat](../assets/music/a-little-boat.xm): an
