@@ -161,6 +161,20 @@ void boat_work_job_queue_events(BoatWorkSession *e)
     }
 }
 
+static void queue_session_event(BoatWorkSession *e, const char *kind, unsigned site)
+{
+    if (!e->revision || e->objective.quarantined || site >= e->site_count)
+        return;
+    if (e->event_count == BOAT_PLUGIN_EVENTS) {
+        boat_work_job_suspend(e, "event queue full");
+        return;
+    }
+    BoatPluginEvent *event = &e->events[e->event_count++];
+    *event = (BoatPluginEvent) { .tick = (int64_t)e->tick, .sequence = ++e->sequence };
+    snprintf(event->kind, sizeof(event->kind), "%s", kind);
+    snprintf(event->id, sizeof(event->id), "%s", e->sites[site].id);
+}
+
 // After each tick: queue the native cargo events, and at each 12-tick boundary run the update.
 // Its work.enable intents are checked against the live boat and crate before the batch commits;
 // a refusal keeps the previous checkpoint and its unacknowledged events for the next boundary.
@@ -180,10 +194,13 @@ void boat_work_job_tick(BoatWorkSession *e)
     // Check every intent against the live sandbox first; apply them only if all can happen.
     bool build[BOAT_SCENE_WORK_SITES] = { false };
     unsigned supply = e->site_count, guide = e->site_count;
+    unsigned parcel_give = e->site_count, parcel_clear = e->site_count;
     for (unsigned i = 0; i < next.command_count; ++i) {
         const char *kind = next.commands[i].kind;
         bool enable = !strcmp(kind, "work.enable"), supplying = !strcmp(kind, "cargo.supply");
-        if (!enable && !supplying && strcmp(kind, "work.guide"))
+        bool guiding = !strcmp(kind, "work.guide");
+        bool giving = !strcmp(kind, "parcel.give"), clearing = !strcmp(kind, "parcel.clear");
+        if (!enable && !supplying && !guiding && !giving && !clearing)
             continue;
         unsigned site = 0;
         while (site < e->site_count && strcmp(e->sites[site].id, next.commands[i].id))
@@ -194,8 +211,12 @@ void boat_work_job_tick(BoatWorkSession *e)
         }
         if (supplying)
             supply = site;
-        else if (!enable)
+        else if (guiding)
             guide = site;
+        else if (giving)
+            parcel_give = site;
+        else if (clearing)
+            parcel_clear = site;
         else if (e->sandbox.cranes[site].hidden) { // Building a visible site is idempotent.
             if (boat_cargo_site_occupied(&e->sandbox, site, &e->boat)) {
                 e->waiting = "BUILD WAITING: MOVE CLEAR";
@@ -206,6 +227,16 @@ void boat_work_job_tick(BoatWorkSession *e)
     }
     if (guide < e->site_count && e->sandbox.cranes[guide].hidden && !build[guide]) {
         boat_work_job_suspend(e, "work.guide names a site that is not built");
+        return;
+    }
+    if (parcel_give < e->site_count && e->sandbox.cranes[parcel_give].hidden
+        && !build[parcel_give]) {
+        boat_work_job_suspend(e, "parcel.give names a site that is not built");
+        return;
+    }
+    if (parcel_clear < e->site_count && e->sandbox.cranes[parcel_clear].hidden
+        && !build[parcel_clear]) {
+        boat_work_job_suspend(e, "parcel.clear names a site that is not built");
         return;
     }
     if (supply < e->site_count) {
@@ -224,6 +255,10 @@ void boat_work_job_tick(BoatWorkSession *e)
             boat_work_notice(e, BOAT_SCENE_NOTICE_BUILT, i);
     if (supply < e->site_count && boat_cargo_supply(&e->sandbox, supply))
         boat_work_notice(e, BOAT_SCENE_NOTICE_SUPPLIED, supply);
+    if (parcel_give < e->site_count && boat_cargo_parcel_give(&e->sandbox, parcel_give))
+        e->notice = "Parcel aboard.";
+    if (parcel_clear < e->site_count && boat_cargo_parcel_clear(&e->sandbox, parcel_clear))
+        e->notice = "Parcel handed over.";
     if (guide < e->site_count)
         e->guide = e->target = guide;
     e->waiting = NULL;
@@ -240,18 +275,20 @@ void boat_work_session_reset_world(BoatWorkSession *e)
     e->world.scene = scene;
     e->world.water.upstream = e->resources->definition->upstream;
     e->world.water.player_wake_enabled = true;
-    boat_cargo_reset_sites_with(
-        &e->sandbox, e->world.scene ? e->world.scene->work_boat : 0, e->sites, e->site_count);
+    BoatCargoWorkboat wb = boat_cargo_scene_start_boat(e->world.scene);
+    boat_cargo_reset_sites_boat(&e->sandbox, &wb, e->sites, e->site_count);
     e->boat = (Boat) { .position = boat_cargo_berth(boat_work_active(e)),
         .heading = boat_work_active(e)->heading };
     e->target = boat_work_next_site(e, e->sandbox.active);
     e->tick = 0;
     lighting_ensure_defaults(e);
-    e->crane_view = true;
+    bool crane_ready
+        = e->sandbox.boat.has_deck && boat_work_active(e)->preset != BOAT_SCENE_WORK_QUAY;
+    e->crane_view = crane_ready;
     e->aim = 0;
     e->paused = false;
     e->braking = false;
-    e->notice = "F HOOK";
+    e->notice = crane_ready ? "F HOOK" : "G UNMOOR";
 }
 
 void boat_work_session_reset(BoatWorkSession *e)
@@ -263,7 +300,8 @@ void boat_work_session_reset(BoatWorkSession *e)
 void boat_work_session_restart(BoatWorkSession *e)
 {
     const Boat boat = e->boat;
-    bool under_way = !e->sandbox.moored && !e->sandbox.mooring && boat.motion_state != BOAT_CAPSIZED;
+    bool under_way
+        = !e->sandbox.moored && !e->sandbox.mooring && boat.motion_state != BOAT_CAPSIZED;
     boat_work_session_reset(e);
     if (under_way) {
         e->boat = boat;
@@ -351,8 +389,8 @@ bool boat_work_session_resume(BoatWorkSession *e, const BoatSandboxSave *save)
             return false;
     BoatCargoSandbox sandbox;
     Boat boat;
-    if (!boat_cargo_restore(&sandbox, e->revision->free.scene.work_boat, e->sites, e->site_count,
-            &save->cargo, &boat))
+    BoatCargoWorkboat wb = boat_cargo_scene_start_boat(&e->revision->free.scene);
+    if (!boat_cargo_restore_boat(&sandbox, &wb, e->sites, e->site_count, &save->cargo, &boat))
         return false;
     boat_work_session_reset_world(e);
     e->sandbox = sandbox;
@@ -361,7 +399,8 @@ bool boat_work_session_resume(BoatWorkSession *e, const BoatSandboxSave *save)
     // Resume the exact unwrapped clock (cycle count included); no offline progression.
     e->lighting_hours = save->lighting_hours;
     e->lighting_cycle_seconds = save->lighting_cycle_seconds;
-    e->crane_view = e->sandbox.moored;
+    e->crane_view = e->sandbox.moored && e->sandbox.boat.has_deck
+        && boat_work_active(e)->preset != BOAT_SCENE_WORK_QUAY;
     e->guide = save->guide;
     e->target = save->target;
     e->notice = "Resumed the saved session.";
@@ -408,7 +447,7 @@ void boat_work_session_tick(
     }
     Boat before = e->boat;
     bool assisting = s->mooring;
-    BoatHandling handling = { .thrust = s->boat->thrust, .hull = &s->boat->hull };
+    BoatHandling handling = boat_cargo_handling(&s->boat);
     boat_step_handling(&e->boat, &e->world, boat_tick_seconds(++e->tick),
         s->moored || s->mooring ? (BoatInput) { 0 } : input, &handling);
     if (assisting) {
@@ -421,7 +460,10 @@ void boat_work_session_tick(
     boat_cargo_load_effect(s, &before, &e->boat);
     if (e->braking && !s->moored)
         boat_cargo_brake(&e->boat);
+    bool was_moored = s->moored;
     boat_cargo_moor_step(s, &e->boat);
+    if (!was_moored && s->moored)
+        queue_session_event(e, "work.moored", s->active);
     if (s->moored) {
         // Assisted berth constrains only horizontal movement; wave heave/roll remain live.
         e->boat.position = boat_cargo_berth(boat_work_active(e));
@@ -463,6 +505,10 @@ void boat_work_lash_action(BoatWorkSession *e)
         e->notice = "Wait for mooring to finish, or G to cancel, before unlashing.";
         return;
     }
+    if (!e->sandbox.boat.has_deck) {
+        e->notice = "No cargo deck on this boat. Needs a workboat to lash crates.";
+        return;
+    }
     e->notice = boat_cargo_lash_toggle(&e->sandbox, &e->boat)
         ? "Lashing changed. Green crate + straps = secured."
         : "Detach hook, settle fully inside deck, stop boat, then lash.";
@@ -472,14 +518,17 @@ void boat_work_moor_action(BoatWorkSession *e)
 {
     bool moored = e->sandbox.moored;
     bool changed = boat_cargo_moor_toggle(&e->sandbox, &e->boat);
+    if (changed && moored && !e->sandbox.moored)
+        queue_session_event(e, "work.unmoored", e->sandbox.active);
     if (changed && e->sandbox.mooring)
         e->target = e->sandbox.active;
     else if (changed && moored) // Departure: guide toward the job's site, else the next one.
         e->target = e->guide < e->site_count && e->guide != e->sandbox.active
             ? e->guide
             : boat_work_next_site(e, e->sandbox.active);
+    bool at_quay = e->sandbox.cranes[e->sandbox.active].preset == BOAT_SCENE_WORK_QUAY;
     e->notice = changed
-        ? (e->sandbox.moored           ? "Moored. TAB: crane controls."
+        ? (e->sandbox.moored ? (at_quay ? "Moored at quay." : "Moored. TAB: crane controls.")
                   : e->sandbox.mooring ? "Mooring assist active. G cancels."
                                        : "Ready to drive. TAB: helm controls.")
         : (e->sandbox.moored
@@ -499,6 +548,11 @@ void boat_work_recover_action(BoatWorkSession *e)
 
 void boat_work_view_action(BoatWorkSession *e)
 {
+    if (!e->crane_view && e->sandbox.moored
+        && e->sandbox.cranes[e->sandbox.active].preset == BOAT_SCENE_WORK_QUAY) {
+        e->notice = "No crane at this quay.";
+        return;
+    }
     if (e->crane_view || e->sandbox.moored) {
         e->crane_view = !e->crane_view;
         e->aim = 0;
@@ -681,7 +735,9 @@ BoatWorkWatch boat_work_watch(const BoatWorkSession *e)
         .delivered = e->sandbox.cargo.delivered,
         .receivers = e->sandbox.cargo.receivers,
         .secured = e->sandbox.cargo.state == BOAT_CARGO_SECURED,
-        .on_pad = e->sandbox.cargo.state == BOAT_CARGO_PAD };
+        .on_pad = e->sandbox.cargo.state == BOAT_CARGO_PAD,
+        .parcel_carried = e->sandbox.parcel.carried,
+        .parcel_load = e->sandbox.parcel.load };
     for (unsigned i = 0; i < e->sandbox.crane_count; ++i)
         w.built |= (unsigned)!e->sandbox.cranes[i].hidden << i;
     const BoatPluginObjective *o = &e->objective;
@@ -705,7 +761,8 @@ static void boat_work_watch_note(
         || before->load != now->load || before->active != now->active
         || before->moored != now->moored || before->delivered != now->delivered
         || before->receivers != now->receivers || before->secured != now->secured
-        || before->on_pad != now->on_pad;
+        || before->on_pad != now->on_pad || before->parcel_carried != now->parcel_carried
+        || before->parcel_load != now->parcel_load;
     boat_autosave_note(autosave, tick, pose || milestone, milestone);
 }
 

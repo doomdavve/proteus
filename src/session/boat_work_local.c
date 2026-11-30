@@ -255,7 +255,7 @@ static void put_cargo(Writer *w, const BoatCargo *c)
     put8(w, c->pad);
     put8(w, c->deck_contact);
     put8(w, c->delivered);
-    put8(w, c->receivers);
+    put32(w, c->receivers);
     put8(w, (unsigned)c->support.kind);
     put8(w, c->support.pad);
     put3(w, c->support.deck_local);
@@ -278,7 +278,7 @@ static void get_cargo(Reader *r, BoatCargo *c)
     c->pad = (unsigned char)get8(r);
     c->deck_contact = get_bool(r);
     c->delivered = get_bool(r);
-    c->receivers = (unsigned char)get8(r);
+    c->receivers = (uint16_t)get32(r);
     unsigned kind = get8(r);
     if (kind > BOAT_CARGO_SUPPORT_DECK)
         r->error = true;
@@ -329,6 +329,10 @@ size_t boat_work_encode_motion(
     putd(&w, e->lighting_cycle_seconds);
     put_boat(&w, &e->boat);
     put_cargo(&w, &s->cargo);
+    put8(&w, s->has_crate);
+    put8(&w, s->parcel.carried);
+    put8(&w, s->parcel.origin);
+    put32(&w, s->parcel.load);
     put8(&w, s->crane_count);
     for (unsigned i = 0; i < s->crane_count && i < BOAT_SCENE_WORK_SITES; ++i) {
         const BoatCargoCrane *c = &s->cranes[i];
@@ -374,6 +378,10 @@ bool boat_work_decode_motion(const uint8_t *data, size_t size, uint64_t tick, Bo
     v.lighting_cycle_seconds = getd(&r);
     get_boat(&r, &v.boat);
     get_cargo(&r, &s->cargo);
+    s->has_crate = get_bool(&r);
+    s->parcel.carried = get_bool(&r);
+    s->parcel.origin = get8(&r);
+    s->parcel.load = get32(&r);
     s->crane_count = get8(&r);
     if (s->crane_count > BOAT_SCENE_WORK_SITES || v.aim > 3)
         return false;

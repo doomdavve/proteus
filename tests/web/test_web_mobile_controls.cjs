@@ -50,6 +50,9 @@ function setup(permission = 'granted', secure = true, sensor = true, coarse = tr
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 (async () => {
   const s = setup();
+  assert.equal(s.mobile.menuRegions().length, 0);
+  s.mobile.menuLayout([[.1, .2, .3, .4], [.5, .6, .7, .8]]);
+  assert.deepEqual(s.mobile.menuRegions(), [[.1, .2, .3, .4], [.5, .6, .7, .8]]);
   assert.equal(s.mobile.click(), null);
   const scene = {clientX: 220, clientY: 130};
   s.canvas.emit('pointerdown', scene);
@@ -111,6 +114,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve()
   s.pointer(0, 'pointerdown'); s.window.emit('resize'); assert.equal(s.sample(), 0);
   assert.equal(s.mobile.regions().length, 0); s.layout();
   s.mobile.session(false); assert.equal(s.mobile.state() & 1, 0);
+  assert.equal(s.mobile.menuRegions().length, 0); // A session start leaves no stale title rows.
   s.mobile.session(true); s.layout(); assert.equal(s.sample(), 0);
   for (const [permission, secure, sensor] of [['denied', true, true], ['reject', true, true],
     ['granted', false, true], ['granted', true, false]]) {

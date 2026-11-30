@@ -46,7 +46,22 @@ typedef struct {
     Vector3 window_lit, window_dark;
     // Multiplies self-coloured surfaces that are not lights, such as gulls and traffic wakes.
     Vector3 unlit;
+    // The clock behind the window light, from waterfront_lighting_hour: lit windows then follow
+    // their schedule (building_window_lit) at WINDOW_MINUTE, the minute of the day. A fixed
+    // daylight phase has none and lights every occupied window.
+    bool window_clock;
+    int window_minute;
 } WaterfrontLighting;
+
+// Shared window blend: daylight glass toward occupied warm light or dark unoccupied glass.
+// LIT is a lit share in 0..1 (also used for reveal bands by the Outer renderer).
+Color waterfront_window_tint(Color glass, float lit, const WaterfrontLighting *lighting);
+
+// The minute building_window_lit takes: the lighting's clock, or -1 without one.
+static inline int waterfront_window_minute(const WaterfrontLighting *lighting)
+{
+    return lighting->window_clock ? lighting->window_minute : -1;
+}
 
 // The light at PHASE (clamped to 0..1), interpolating day, sunset and dusk. Each fixed phase
 // returns its preset exactly; phase zero reproduces the original daytime constants.

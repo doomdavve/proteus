@@ -57,13 +57,28 @@ typedef struct {
     float yaw_inertia;
 } BoatHull;
 
-// Engine class: the forward thrust behind the hull's top speed, and optionally a larger hull.
-// Everything else is shared. Courses, rooms, recordings and bests use the speedboat; the explorer
-// is the solo free-riding boat, faster for long outings (about 30 m/s flat out against the
-// speedboat's 23 m/s). The Grodan (GH3) is the solo canal tour boat: 15 m long and slow.
+// Engine and hull handling: forward thrust, optional larger hull, and optional hull-dynamics
+// overrides. Any zero/false override keeps the speedboat's literals bit-for-bit, so courses,
+// rooms, recordings and bests stay unchanged under BOAT_PHYSICS_REVISION.
 typedef struct {
     float thrust;
     const BoatHull *hull; // NULL: the speedboat's 3.6 x 1.5 m footprint.
+    // Optional hull-dynamics overrides (CL1a); zero keeps the speedboat's literals.
+    float support_fore; // Longitudinal buoyancy support half-span (m); 0 -> 1.4.
+    float support_across; // Lateral buoyancy support half-span (m); 0 -> 0.65.
+    float pitch_inertia; // Normalized pitch inertia; 0 -> 2.0.
+    float roll_inertia; // Normalized roll inertia; 0 -> 0.45.
+    float engine_arm; // Propulsion/rudder lever arm aft of origin (m); 0 -> BOAT_ENGINE_ARM.
+    float drag_linear; // Linear forward drag; 0 -> 0.22.
+    float drag_quadratic; // Quadratic forward drag; 0 -> 0.025.
+    float planing_enter; // Forward speed to enter plane (m/s); 0 -> 6.5.
+    float planing_exit; // Forward speed to drop off plane (m/s); 0 -> 5.0.
+    float lateral_grip; // Multiplier on hull lateral grip; 0 -> 1.0.
+    float max_engine_angle; // Maximum outboard deflection (rad); 0 -> 0.55.
+    float wake_scale; // Multiplier on emitted physical wake speed; 0 -> 1.0.
+    float precision_speed; // S4 hook: optional forward speed cap (m/s); 0 -> inactive.
+    bool displacement; // True disables planing (rowing skiffs, heavy workboats, barges).
+    bool precision_active; // S4 hook: when true and precision_speed > 0, caps forward speed.
 } BoatHandling;
 extern const BoatHandling boat_handling_speedboat;
 extern const BoatHandling boat_handling_explorer;

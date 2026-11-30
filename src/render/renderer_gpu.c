@@ -154,6 +154,25 @@ static bool builder_quad(
     return builder_triangle(builder, a, b, c, color) && builder_triangle(builder, a, c, d, color);
 }
 
+// A window face for the windows pass, which decides at draw time whether it is lit (the schedule
+// building_window_lit repeats in assets/shaders/waterfront_city.fs): the texture coordinates carry
+// the window seed (low and high 16 bits) and the alpha the face's lit share in 6 bits over the
+// facade's lighting profile in 2.
+static bool builder_window_quad(
+    MeshBuilder *builder, const BuildingWindowFace *face, uint32_t seed, unsigned profile)
+{
+    Color color = face->color;
+    color.a = (unsigned char)(((color.a * 63u + 127u) / 255u) << 2 | (profile & 3u));
+    if (!builder_quad(
+            builder, face->corners[0], face->corners[1], face->corners[2], face->corners[3], color))
+        return false;
+    for (int i = 1; i <= 6; ++i) {
+        builder->texcoords[(builder->count - i) * 2] = (float)(seed & 0xFFFFu);
+        builder->texcoords[(builder->count - i) * 2 + 1] = (float)(seed >> 16);
+    }
+    return true;
+}
+
 static bool builder_box(MeshBuilder *builder, Vector3 a, Vector3 b, float width, float depth)
 {
     Vector3 direction = Vector3Normalize(Vector3Subtract(b, a));
@@ -219,6 +238,7 @@ typedef enum {
     STATIC_FLAT, // Lit on a white 1x1 texture: the coordinates cannot change a pixel.
     STATIC_GROUND, // Lit, and coordinate x is a small WaterfrontGroundMaterial integer.
     STATIC_MAPPED, // Lit, with facade wall metres or roof texture coordinates.
+    STATIC_WINDOW, // Emissive, and the coordinates carry the window seed (builder_window_quad).
 } StaticSurface;
 
 // WebGL2 always treats index 65535 as primitive restart, so 65,535 vertices are addressable.
@@ -295,11 +315,11 @@ static int static_vertices_pack(
     const StaticVertex *vertices, int count, StaticSurface surface, unsigned char **out)
 {
     int stride = (int)(sizeof(vertices->position) + sizeof(vertices->color));
-    if (surface != STATIC_UNLIT)
+    if (surface != STATIC_UNLIT && surface != STATIC_WINDOW)
         stride += STATIC_NORMAL_BYTES;
     if (surface == STATIC_GROUND)
         stride += 4;
-    else if (surface == STATIC_MAPPED)
+    else if (surface == STATIC_MAPPED || surface == STATIC_WINDOW)
         stride += (int)sizeof(vertices->texcoord);
     *out = calloc((size_t)count, (size_t)stride);
     if (!*out)
@@ -310,7 +330,7 @@ static int static_vertices_pack(
         p += sizeof(vertices[i].position);
         memcpy(p, vertices[i].color, sizeof(vertices[i].color));
         p += sizeof(vertices[i].color);
-        if (surface != STATIC_UNLIT) {
+        if (surface != STATIC_UNLIT && surface != STATIC_WINDOW) {
             short normal[3];
             static_normal_pack(vertices[i].normal, normal, &binding_scene->geometry.normal_error);
             // A migrated facade wall is horizontal, so its normal's y short is free: it carries
@@ -325,7 +345,7 @@ static int static_vertices_pack(
         }
         if (surface == STATIC_GROUND)
             *p = (unsigned char)vertices[i].texcoord[0];
-        else if (surface == STATIC_MAPPED)
+        else if (surface == STATIC_MAPPED || surface == STATIC_WINDOW)
             memcpy(p, vertices[i].texcoord, sizeof(vertices[i].texcoord));
     }
     return stride;
@@ -361,15 +381,15 @@ static Mesh static_mesh_upload(const StaticVertex *vertices, int vertex_count,
         RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR, 4, RL_UNSIGNED_BYTE, true, stride, offset);
     rlEnableVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR);
     offset += (int)sizeof(vertices->color);
-    if (surface != STATIC_UNLIT) {
+    if (surface != STATIC_UNLIT && surface != STATIC_WINDOW) {
         rlSetVertexAttribute(
             RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL, 4, STATIC_NORMAL_TYPE, false, stride, offset);
         rlEnableVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL);
         offset += STATIC_NORMAL_BYTES;
     }
-    if (surface == STATIC_GROUND || surface == STATIC_MAPPED) {
+    if (surface == STATIC_GROUND || surface == STATIC_MAPPED || surface == STATIC_WINDOW) {
         rlSetVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD, 2,
-            surface == STATIC_MAPPED ? RL_FLOAT : RL_UNSIGNED_BYTE, false, stride, offset);
+            surface != STATIC_GROUND ? RL_FLOAT : RL_UNSIGNED_BYTE, false, stride, offset);
         rlEnableVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD);
     }
     mesh.vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_INDICES]
@@ -438,13 +458,13 @@ static Mesh builder_static_chunk(
             break;
         StaticVertex vertex = static_vertex(builder, source);
         // What the surface never reads must not split a vertex.
-        if (surface != STATIC_MAPPED) {
+        if (surface != STATIC_MAPPED && surface != STATIC_WINDOW) {
             vertex.texcoord[1] = 0;
             vertex.facade = 0;
         }
         if (surface == STATIC_UNLIT || surface == STATIC_FLAT)
             vertex.texcoord[0] = 0;
-        if (surface == STATIC_UNLIT) {
+        if (surface == STATIC_UNLIT || surface == STATIC_WINDOW) {
             memset(vertex.normal, 0, sizeof(vertex.normal));
             vertex.occlusion = 0;
         }
@@ -567,10 +587,11 @@ static const char *const known_uniforms[] = { "objectColor", "emissive", "instan
     "surfacePixelScale", "presentedPixelScale", "waterPatchPass", "skyForward", "skyRight", "skyUp",
     "skyScale", "skyEye", "squallArea", "squallHeight", "stampEnabled", "stampField", "stampRect",
     "stampOutsideCount", "historyEnabled", "historyField", "historyRect", "historySlopeGain",
-    "sceneDepthEnabled", "sceneDepth", "sceneDepthParams", "windowPass", "windowLight", "windowLit",
-    "windowDark", "waterLight", "waterShadowFloor", "glintColor", "highlightTint", "glintSheen",
-    "glintSparkle", "lightClusterMode", "lightClusters", "lightClusterCount", "lightClusterLayout",
-    "emissiveGain", "reflectionTexel", NULL };
+    "sceneDepthEnabled", "sceneDepth", "sceneDepthParams", "windowPass", "windowMinute",
+    "windowMean", "windowLight", "windowLit", "windowDark", "waterLight", "waterShadowFloor",
+    "glintColor", "highlightTint", "glintSheen", "glintSparkle", "lightClusterMode",
+    "lightClusters", "lightClusterCount", "lightClusterLayout", "emissiveGain", "reflectionTexel",
+    NULL };
 
 // Resolve every name the renderer uses for each shader once, while the program is valid.
 static void prewarm_locations(Shader shader)
@@ -1084,7 +1105,19 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
     size_t tiles = boat_map_tiles_count(&scenery->tiles);
     TiledBuilder builders[4] = { 0 };
     MeshBuilder water_builder = { 0 };
+    const BoatMapDescription *surface_water = boat_water_render_map(scenery->map);
+    bool separate_water = surface_water != scenery->map;
     size_t facade_count = 0, facade_tile = 0;
+    if (separate_water) {
+        const Mesh3D *surface = surface_water->mesh;
+        for (size_t i = 0; i < surface->triangle_count; ++i) {
+            const Triangle3D *t = &surface->triangles[i];
+            if (!builder_triangle(&water_builder, surface->vertices[t->vertices[0]],
+                    surface->vertices[t->vertices[1]], surface->vertices[t->vertices[2]],
+                    (Color) { 67, 151, 180, 255 }))
+                goto failed;
+        }
+    }
     for (size_t i = 0; i < sizeof(builders) / sizeof(builders[0]); ++i)
         if (!tiled_builder_init(&builders[i], tiles))
             goto failed;
@@ -1096,7 +1129,8 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
         const unsigned char *corners = occlusion ? &occlusion[i * 3] : NULL;
         unsigned char role = roles ? roles[i] : 0;
         if (is_water_triangle(triangle)) {
-            if (!builder_triangle(&water_builder, a, b, c, (Color) { 67, 151, 180, 255 }))
+            if (!separate_water
+                && !builder_triangle(&water_builder, a, b, c, (Color) { 67, 151, 180, 255 }))
                 goto failed;
             continue;
         }
@@ -1173,7 +1207,8 @@ failed:
 typedef struct {
     Vector3 low, high;
     float area;
-    int r, g, b, occupied, count;
+    int r, g, b, count;
+    uint32_t seed; // The first window's: the block lights as one window.
 } WindowBlock;
 
 static bool window_block_flush(MeshBuilder *builder, WindowBlock *block, Vector3 along)
@@ -1187,10 +1222,11 @@ static bool window_block_flush(MeshBuilder *builder, WindowBlock *block, Vector3
     p.y = q.y = center.y - side * .5f;
     Vector3 up = { 0, side, 0 };
     Color color = { (unsigned char)(block->r / block->count),
-        (unsigned char)(block->g / block->count), (unsigned char)(block->b / block->count),
-        (unsigned char)(255 * block->occupied / block->count) };
+        (unsigned char)(block->g / block->count), (unsigned char)(block->b / block->count), 255 };
+    uint32_t seed = block->seed;
     *block = (WindowBlock) { 0 };
-    return builder_quad(builder, p, Vector3Add(p, up), Vector3Add(q, up), q, color);
+    BuildingWindowFace face = { { p, Vector3Add(p, up), Vector3Add(q, up), q }, color };
+    return builder_window_quad(builder, &face, seed, BUILDING_PROFILE_RESIDENTIAL);
 }
 
 // Windows join the fine cell of the wall triangle they are derived from, in both levels.
@@ -1237,9 +1273,7 @@ static bool build_windows(
                         ++column) {
                         unsigned int seed = waterfront_window_seed(i, column, floor);
                         Color color = waterfront_window_glass(seed);
-                        // Alpha carries occupancy to the windows pass, which draws opaque.
-                        bool occupied = waterfront_window_occupied(seed);
-                        color.a = occupied ? 255 : 0;
+                        color.a = 255;
                         Vector3 p = Vector3Add(
                             Vector3Add(a, Vector3Scale(along, 2.5f + (float)column * 4)),
                             Vector3Scale(normal, .035f));
@@ -1247,8 +1281,10 @@ static bool build_windows(
                         float width = floor == 0 ? 2.2f : 1.5f, height = floor == 0 ? 1.9f : 1.5f;
                         Vector3 q = Vector3Add(p, Vector3Scale(along, width));
                         Vector3 up = { 0, height, 0 };
-                        if (!builder_quad(
-                                builder, p, Vector3Add(p, up), Vector3Add(q, up), q, color))
+                        BuildingWindowFace face
+                            = { { p, Vector3Add(p, up), Vector3Add(q, up), q }, color };
+                        if (!builder_window_quad(
+                                builder, &face, seed, BUILDING_PROFILE_RESIDENTIAL))
                             goto failed;
                         Vector3 top = Vector3Add(q, up);
                         block.low = block.count ? Vector3Min(block.low, Vector3Min(p, top))
@@ -1259,7 +1295,8 @@ static bool build_windows(
                         block.r += color.r;
                         block.g += color.g;
                         block.b += color.b;
-                        block.occupied += occupied;
+                        if (!block.count)
+                            block.seed = seed;
                         ++block.count;
                     }
                 }
@@ -1268,8 +1305,8 @@ static bool build_windows(
             }
         }
     }
-    bool ok = tiled_builder_finish(&tiled, mesh, STATIC_UNLIT);
-    bool far_ok = tiled_builder_finish_far(&far_tiled, far_mesh, STATIC_UNLIT);
+    bool ok = tiled_builder_finish(&tiled, mesh, STATIC_WINDOW);
+    bool far_ok = tiled_builder_finish_far(&far_tiled, far_mesh, STATIC_WINDOW);
     return ok && far_ok;
 failed:
     tiled_builder_destroy(&tiled);
@@ -1345,8 +1382,9 @@ static bool build_window_data(const WaterfrontScenery *scenery, WaterfrontGpuSce
         float *t = &texels[((i / FACADE_ROW) * FACADE_ROW * 3 + (i % FACADE_ROW) * 3) * 4];
         memcpy(t,
             (float[]) { (float)(seed & 0xFFFF), (float)(seed >> 16), (float)f->bays,
-                (float)f->floors, st->first_bay, st->bay_pitch, st->first_floor, st->floor_pitch,
-                st->ground_width, st->ground_height, st->upper_width, st->upper_height },
+                (float)(f->floors | (unsigned)f->profile << 16), st->first_bay, st->bay_pitch,
+                st->first_floor, st->floor_pitch, st->ground_width, st->ground_height,
+                st->upper_width, st->upper_height },
             12 * sizeof(float));
     }
     Image image = { texels, FACADE_ROW * 3, (int)rows, 1, PIXELFORMAT_UNCOMPRESSED_R32G32B32A32 };
@@ -1372,11 +1410,12 @@ static void add_window_quad(const BuildingWindow *w, void *user)
     // The pane and its reveal bands; alpha carries each face's lit share to the windows pass,
     // which draws opaque.
     BuildingWindowFace faces[BUILDING_WINDOW_FACES_MAX];
-    size_t n = building_window_faces(w, faces);
+    BuildingWindow potential = *w;
+    potential.occupied = true; // The lit share of every face; the shader applies the schedule.
+    size_t n = building_window_faces(&potential, faces);
     for (size_t i = 0; i < n; ++i)
-        quads->ok = quads->ok
-            && builder_quad(quads->builder, faces[i].corners[0], faces[i].corners[1],
-                faces[i].corners[2], faces[i].corners[3], faces[i].color);
+        quads->ok
+            = quads->ok && builder_window_quad(quads->builder, &faces[i], w->seed, w->profile);
 }
 
 typedef struct {
@@ -1469,7 +1508,7 @@ static bool window_cell_expand(WaterfrontGpuScene *scene, int cell)
     }
     WaterfrontGpuGeometry saved = scene->geometry;
     binding_scene = scene;
-    bool ok = tiled_builder_finish(&one, &scene->window_cells[cell], STATIC_UNLIT);
+    bool ok = tiled_builder_finish(&one, &scene->window_cells[cell], STATIC_WINDOW);
     binding_scene = NULL;
     scene->geometry = saved;
     for (int i = 0; ok && i < scene->window_cells[cell].count; ++i)
@@ -1541,8 +1580,8 @@ static void reveal_select(WaterfrontGpuScene *scene, Vector3 anchor)
             bool far = dx * dx + dz * dz > reach * reach;
             if (far && !scene->window_cell_reveals[cell])
                 continue;
-            for (unsigned k = scene->window_cell_start[cell]; k < scene->window_cell_start[cell + 1];
-                 ++k) {
+            for (unsigned k = scene->window_cell_start[cell];
+                k < scene->window_cell_start[cell + 1]; ++k) {
                 unsigned i = scene->window_cell_facades[k];
                 if (i >= count || i >= scene->window_facade_total)
                     continue;
@@ -2378,7 +2417,7 @@ static const Color QUAY_LIGHT_COLOR = { 255, 206, 128, 255 };
 // lenses and light scale with the window light, so daytime has none.
 static int dusk_fixtures(const WaterfrontSceneFrame *frame, Vector3 *lenses, int capacity)
 {
-    if (frame->boating_basin || frame->lighting.window_light <= 0)
+    if (frame->boating_basin || frame->map_only || frame->lighting.window_light <= 0)
         return 0;
     const WaterfrontHarborFrame *harbor = &frame->harbor;
     const WaterfrontFerry *ferry = waterfront_harbor_ferry();
@@ -2618,7 +2657,8 @@ static bool light_clusters_ready(WaterfrontGpuScene *scene)
 static void prepare_lights(WaterfrontGpuScene *scene, const WaterfrontSceneFrame *frame)
 {
     static LightCandidate candidates[LIGHT_CANDIDATES]; // Drawing is single-threaded.
-    int candidate_count = frame->boating_basin ? 0 : gather_lights(scene, frame, candidates);
+    int candidate_count
+        = frame->boating_basin || frame->map_only ? 0 : gather_lights(scene, frame, candidates);
     scene->light_clusters_active = false;
     scene->light_stats = (WaterfrontLightStats) { 0 };
     scene->light_rows = 0;
@@ -2724,6 +2764,14 @@ static void set_lighting_uniforms(WaterfrontGpuScene *scene, const WaterfrontLig
         = { lighting->window_dark.x, lighting->window_dark.y, lighting->window_dark.z };
     SetShaderValue(scene->shader, cached_location(scene->shader, "windowLight"),
         &lighting->window_light, SHADER_UNIFORM_FLOAT);
+    int window_minute = waterfront_window_minute(lighting);
+    SetShaderValue(scene->shader, cached_location(scene->shader, "windowMinute"), &window_minute,
+        SHADER_UNIFORM_INT);
+    float window_mean[BUILDING_PROFILE_COUNT];
+    for (unsigned i = 0; i < BUILDING_PROFILE_COUNT; ++i)
+        window_mean[i] = building_window_lit_share(i, window_minute);
+    SetShaderValue(scene->shader, cached_location(scene->shader, "windowMean"), window_mean,
+        SHADER_UNIFORM_VEC4);
     SetShaderValue(scene->shader, cached_location(scene->shader, "windowLit"), window_lit,
         SHADER_UNIFORM_VEC3);
     SetShaderValue(scene->shader, cached_location(scene->shader, "windowDark"), window_dark,
@@ -3142,7 +3190,8 @@ static void draw_harbor(const WaterfrontGpuScene *scene, Material material,
         draw_colored_mesh(
             scene->cube, material, harbor->gangway, (Color) { 154, 123, 84, 255 }, false);
     }
-    draw_colored_mesh(scene->harbor_ferry, material, harbor->ferry, WHITE, false);
+    if (!harbor->omit_ferry)
+        draw_colored_mesh(scene->harbor_ferry, material, harbor->ferry, WHITE, false);
     for (int i = 0; i < harbor->berth_count; ++i)
         if (harbor->visible[i])
             draw_colored_mesh(scene->harbor_custom[i].vaoId
@@ -3190,6 +3239,18 @@ typedef struct {
     int particle_count;
 } BoatDrawParts;
 
+static void draw_boat_particles(const WaterfrontGpuScene *scene, Material material,
+    const WaterfrontPlayerParticle *particles, int particle_count, bool emissive)
+{
+    for (int i = 0; !scene->particles_disabled && i < particle_count; ++i) {
+        // Surface foam receives shadows/depth but does not cast a solid slab shadow.
+        // Airborne spray participates in both the reflection and shadow passes.
+        if (!emissive && !particles[i].spray)
+            continue;
+        draw_colored_mesh(scene->cube, material, particles[i].transform, particles[i].color, false);
+    }
+}
+
 static void draw_boat(
     const WaterfrontGpuScene *scene, Material material, BoatDrawParts b, bool emissive)
 {
@@ -3200,25 +3261,17 @@ static void draw_boat(
         draw_colored_mesh(scene->player_engine[index], material,
             boat_skin_outboard_pose(b.hull, b.engine, side), WHITE, false);
     Mesh flag = b.flag;
-    const WaterfrontPlayerParticle *particles = b.particles;
-    int particle_count = b.particle_count;
     if (flag.vaoId)
         draw_colored_mesh(flag, material, (Transform3D) { .scale = { 1, 1, 1 } }, WHITE, false);
-    for (int i = 0; !scene->particles_disabled && i < particle_count; ++i) {
-        // Surface foam receives shadows/depth but does not cast a solid slab shadow.
-        // Airborne spray participates in both the reflection and shadow passes.
-        if (!emissive && !particles[i].spray)
-            continue;
-        draw_colored_mesh(scene->cube, material, particles[i].transform, particles[i].color, false);
-    }
+    draw_boat_particles(scene, material, b.particles, b.particle_count, emissive);
 }
 
 static void add_scenery(
     const WaterfrontGpuScene *scene, const WaterfrontSceneFrame *frame, Material material)
 {
     for (int i = 0; i < frame->scenery_count; ++i)
-        draw_colored_mesh(
-            scene->cube, material, frame->scenery[i].transform, frame->scenery[i].color, false);
+        draw_colored_mesh(scene->cube, material, frame->scenery[i].transform,
+            frame->scenery[i].color, frame->scenery[i].emissive);
 }
 
 static void draw_scenery(
@@ -3234,7 +3287,9 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
 {
     if (!frame->boating_basin) {
         add_scenery(scene, frame, material);
-        draw_harbor(scene, material, frame, emissive);
+        if (!frame->map_only || frame->harbor.berth_count) {
+            draw_harbor(scene, material, frame, emissive);
+        }
         draw_traffic(scene, material, frame, emissive);
     }
     // By part, so each part's flock forms one instanced run. Gulls are self-coloured.
@@ -3260,6 +3315,8 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 (BoatDrawParts) { p->hull, p->cabin, p->engine, p->skin, scene->player_flag,
                     p->particles, p->particle_count },
                 emissive);
+        else
+            draw_boat_particles(scene, material, p->particles, p->particle_count, emissive);
         for (int i = 0; i < frame->rival_count; ++i) {
             const WaterfrontRivalState *r = &frame->rivals[i];
             draw_boat(scene, material,

@@ -29,6 +29,15 @@ bool boat_replay_data_directory(char *path, size_t size)
     return count > 0 && (size_t)count < size;
 }
 
+// The settings tests never allocate or present the touch title; native has no page viewport.
+bool wake_app_viewport(int *width, int *height)
+{
+    (void)width;
+    (void)height;
+    return false;
+}
+void wake_app_canvas_fit(void) { }
+
 // These settings tests never enter the Single Player working-harbour panel.
 void wake_work_title_scan(const char *data_dir, BoatTitleSave *save)
 {
@@ -140,6 +149,36 @@ static void check_missing_and_old(void)
         "name=legacy\naddress=127.0.0.1:24680\nskin=sweden\nsoundtrack=off\nwaves=off\n");
     CHECK(settings.lighting == BOAT_TITLE_LIGHTING_DAY);
     CHECK(!strcmp(settings.name, "legacy"));
+}
+
+static void check_resolution(void)
+{
+    BoatTitleSettings settings;
+    boat_title_defaults(&settings);
+    CHECK(settings.resolution == BOAT_RESOLUTION_LOW);
+    CHECK(settings.smooth_edges);
+
+    load_text(&settings, "name=figure\nresolution=high\n");
+    CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);
+    load_text(&settings, "name=figure\nresolution=low\n");
+    CHECK(settings.resolution == BOAT_RESOLUTION_LOW);
+    load_text(&settings, "name=figure\nresolution=ultra\n");
+    CHECK(settings.resolution == BOAT_RESOLUTION_LOW);
+
+    settings.resolution = BOAT_RESOLUTION_HIGH;
+    settings.smooth_edges = false;
+    boat_title_save(&settings);
+    CHECK(file_contains("resolution=high\n"));
+    CHECK(file_contains("smooth_edges=off\n"));
+    BoatTitleSettings again;
+    boat_title_load(&again);
+    CHECK(again.resolution == BOAT_RESOLUTION_HIGH);
+    CHECK(!again.smooth_edges);
+
+    // Legacy high-resolution saves keep working after PICTURE became two rows.
+    load_text(&settings, "name=legacy\nsmooth_edges=on\nresolution=high\n");
+    CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);
+    CHECK(settings.smooth_edges);
 }
 
 static void check_legacy_and_hours(void)
@@ -257,7 +296,7 @@ static void check_other_fields(void)
     saved.location = BOAT_LOCATION_BASIN;
     saved.waves = false;
     saved.smooth_edges = false;
-    saved.high_resolution = true;
+    saved.resolution = BOAT_RESOLUTION_HIGH;
     saved.outer_content = BOAT_TITLE_OUTER_GRODAN;
     saved.lighting = BOAT_TITLE_LIGHTING_HOURS + 17;
     saved.host_mode = BOAT_TITLE_HOST_RACE;
@@ -274,7 +313,7 @@ static void check_other_fields(void)
     CHECK(loaded.location == BOAT_LOCATION_BASIN);
     CHECK(!loaded.waves);
     CHECK(!loaded.smooth_edges);
-    CHECK(loaded.high_resolution);
+    CHECK(loaded.resolution == BOAT_RESOLUTION_HIGH);
     CHECK(loaded.outer_content == BOAT_TITLE_OUTER_GRODAN);
     CHECK(loaded.lighting == BOAT_TITLE_LIGHTING_HOURS + 17);
     CHECK(boat_title_lighting_hour(loaded.lighting) == 17);
@@ -282,6 +321,28 @@ static void check_other_fields(void)
     CHECK(loaded.host_location == BOAT_LOCATION_BASIN);
     CHECK(loaded.host_waves);
     CHECK(file_contains("lighting=hour-v1:17\n"));
+}
+
+static void check_archipelago_selection(void)
+{
+    BoatTitleSettings saved, loaded;
+    boat_title_defaults(&saved);
+    saved.location = BOAT_LOCATION_ARCHIPELAGO;
+    saved.host_location = BOAT_LOCATION_OUTER;
+    boat_title_save(&saved);
+    boat_title_load(&loaded);
+    CHECK(loaded.location == BOAT_LOCATION_ARCHIPELAGO);
+    CHECK(loaded.host_location == BOAT_LOCATION_OUTER);
+    CHECK(file_contains("location=archipelago\n"));
+    // A hand-edited title file cannot offer the solo-only pilot as a hosted room.
+    load_text(&loaded, "location=archipelago\nhost_location=archipelago\n");
+    CHECK(loaded.location == BOAT_LOCATION_ARCHIPELAGO);
+    CHECK(loaded.host_location == BOAT_LOCATION_OUTER);
+    saved.location = BOAT_LOCATION_COUNT;
+    boat_title_save(&saved);
+    boat_title_load(&loaded);
+    CHECK(loaded.location == BOAT_LOCATION_COUNT);
+    CHECK(file_contains("location=course\n"));
 }
 
 int main(int argc, char **argv)
@@ -292,12 +353,14 @@ int main(int argc, char **argv)
     remove(settings_file);
 
     check_missing_and_old();
+    check_resolution();
     check_legacy_and_hours();
     check_rejected();
     check_invalid_enum();
     check_cli();
     check_cli_priority();
     check_other_fields();
+    check_archipelago_selection();
     printf("boat title settings checks passed\n");
     return 0;
 }
