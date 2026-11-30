@@ -12,8 +12,8 @@
 **G3b** — Implemented 2026-11-29, user drive owed ([results](#g3b-shore-frames-and-repairs--2026-11-29)): the wharf cut keeps its sites (one `water_not_manifold` drop left of 14), the white pier rectangle was culled dock skirts (fixed), bent coasts get turned docks, the scene part budget is 3,072 and the spawn village 56 houses beyond seed 5; GPU p99 4.0 ms (seed 5) to 7.4 ms (seed 22).
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
-**G4** — Implemented and verified 2026-11-29, user acceptance owed ([close-out](#g4-close-out--2026-11-29)): full CTest passed, exit evidence mapped with gaps listed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages).
-**Next** — User G4 acceptance (drive the `build/g4b-<seed>-bin` builds), then G5 (offline bake vs runtime delivery choice); open G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
+**Next** — G5 (offline bake, launch-time generation or both); G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1087,7 +1087,7 @@ runs are still limited to four wire pieces. Bake times above are for 8 cores.
 
 ### G4 close-out — 2026-11-29
 
-Agent-verified on `feat/living-archipelago` (652c52a, macOS, Apple M1 Max). **Not user-accepted:** the user has not yet driven the G4b bins.
+Agent-verified on `feat/living-archipelago` (652c52a, macOS, Apple M1 Max). The user accepted G4 on 2026-11-30 after this close-out (no further changes).
 
 **Verification.** `cmake --build build -j` clean. `ctest --preset full` (Debug, 667 tests): 666 passed and `archipelago_atlas_bake` timed out in that run
 (700 s limit, 1,358 s elapsed on a machine with load average about 9 from other work); the same test run alone passed in 278 s, so this is a loaded-machine
