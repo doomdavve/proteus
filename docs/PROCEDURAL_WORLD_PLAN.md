@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5b ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5c ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1167,8 +1167,8 @@ the browser build until that open item is done, so the old generator and its tes
 | Step | Work | Status |
 | --- | --- | --- |
 | G5a | Caller-owned snapshot type; the compiled bake is one const instance | Implemented 2026-11-30 |
-| G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Next |
-| G5c | Places, minimap and lighting consumers read the snapshot | Open |
+| G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Implemented 2026-11-30 |
+| G5c | Places, minimap and lighting consumers read the snapshot | Next |
 | G5d | Slot unload, generation IDs and borrow refusal | Open |
 | G5e | Nearby starts and reset | Open |
 | G5f | Failure and seed diagnostics | Open |
@@ -1194,6 +1194,23 @@ snapshot check), `boat_core_boundary`, `module_includes` and `boat_net_boundary`
 417; `wake_velocity` and `validate_boat_archipelago_pilot` built with `PROTEUS_ARCHIPELAGO_BAKE_DIR` set to the G4b
 seed-5 bake, and the pilot validator passed; `--no-audio --renderer cpu --location archipelago --time 3` captures from
 the parent commit (6284fc6) and this step are byte-identical. Not checked: full CTest, GPU, other seeds, a pilot capture, any drive.
+
+**G5b (2026-11-30).** `BoatMapDescription.generated` links a navigation map to its snapshot, and `boat_generated_world(map)`
+reads it (NULL for any other map, and for a copied description whose link was not set again). Spawn, berth and vessel
+contacts, the render water, the baked shore and the CPU/GPU scene branches use it; no address comparison against
+`boat_archipelago_map`, its water surface or its life remains in `src`. Fishing hulls are a data flag on the routes
+(`fishing_workboats`, outside wires and digests); baked life headers do not state it, so `boat_archipelago.c` sets it while
+including them. A pack loader must set both the link and the flag. Route meshes are one shared instance per recipe variant,
+never rebuilt. Until G5c the native scene evaluators still read the compiled life, residents, lanterns and windows, so a
+second world would draw Skerry Reach's. Scenery pack slots, map-address caches and slot lifetime stay with G5d.
+
+Agent-verified (macOS, Debug): warning-clean build; the 17 tests matching the step's list and `ctest --preset quick`
+417 of 417 passed, and 56 map, scenery, traffic, dressing and protocol tests; `boat_archipelago` gained a second run-time
+world with its own map, life, start, berth and timetable, stepped alternately with the first. It fails when the old
+comparison is restored at the spawn, the berth contact or the vessel contact (tried one at a time). Archipelago and outer
+captures at `--time 3`, CPU and GPU, and archipelago GPU captures at 12 and 40 s, are byte-identical to 1537632; a
+120-frame GPU demo ran. The content digest is unchanged. The G4b seed-5 bake builds and its pilot validator passes.
+Not checked: full CTest, other seeds, browser and Windows builds, any interactive drive.
 
 ### Astra plan review — 2026-11-28
 

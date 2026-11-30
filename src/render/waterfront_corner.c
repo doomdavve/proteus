@@ -1,7 +1,7 @@
 #include "render/waterfront_corner.h"
 #include "scenery/building_windows.h"
 
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 #include "core/waterfront_city.h"
 #include "render/waterfront_scene.h"
 #include "scenery/boat_scenery.h"
@@ -787,8 +787,8 @@ bool waterfront_scenery_init_tiled(
         *scenery = (WaterfrontScenery) { 0 };
         return false;
     }
-    // Skerry Reach bakes its own quays, frontages and shore fittings into the map.
-    if (map == &boat_archipelago_map) {
+    // Generated worlds bake their own quays, frontages and shore fittings into the map.
+    if (boat_generated_world(map)) {
         scenery->ready = true;
         return true;
     }

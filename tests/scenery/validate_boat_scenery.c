@@ -189,9 +189,10 @@ int main(void)
     static const Triangle3D triangles[]
         = { { { 0, 1, 2 }, { 40, 60, 80, 255 } }, { { 3, 4, 5 }, { 120, 120, 120, 255 } } };
     static const Mesh3D test_mesh = { vertices, triangles, 2 };
-    static const BoatMapDescription test_map = { &test_mesh, 2 };
+    static const BoatMapDescription test_map = { .mesh = &test_mesh, .bridge_first_triangle = 2 };
     static const Mesh3D water_mesh = { vertices, triangles, 1 };
-    static const BoatMapDescription water_only = { &water_mesh, 1 };
+    static const BoatMapDescription water_only
+        = { .mesh = &water_mesh, .bridge_first_triangle = 1 };
     CHECK(boat_scenery_drawn(&test_map) == &test_map && !boat_scenery_drawn(&water_only));
 
     // Paths are relative to the asset directory; the basin has no pack.

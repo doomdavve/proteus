@@ -5,12 +5,18 @@
 // PROTEUS_ARCHIPELAGO_BAKE_DIR (CMake) swaps in another bake through forwarding headers in the
 // build tree: an offline pilot such as assets/geometry/archipelago-pilot. Unset, the shipped bake
 // below is compiled exactly as before.
+//
+// Baked life does not state WaterfrontRouteDefinition.fishing_workboats, which every Skerry Reach
+// bake means; its only actor_count field opens the traffic definition, so it is set there.
+#define actor_count fishing_workboats = true, .actor_count
 #ifdef PROTEUS_ARCHIPELAGO_BAKE
 #include "archipelago_bake/life.h"
+#undef actor_count
 #include "archipelago_bake/places.h"
 #include "archipelago_bake/water.h"
 #else
 #include "../../assets/geometry/archipelago/life.h"
+#undef actor_count
 #include "../../assets/geometry/archipelago/places.h"
 #include "../../assets/geometry/archipelago/water.h"
 #endif
@@ -45,9 +51,12 @@ static const Mesh3D archipelago
 static const Mesh3D archipelago_surface = { archipelago_water_vertices, archipelago_water_triangles,
     sizeof(archipelago_water_triangles) / sizeof(archipelago_water_triangles[0]) };
 
-const BoatMapDescription boat_archipelago_map = { &archipelago, archipelago_navigation_triangles };
-const BoatMapDescription boat_archipelago_water_surface = { &archipelago_surface,
-    sizeof(archipelago_water_triangles) / sizeof(archipelago_water_triangles[0]) };
+const BoatMapDescription boat_archipelago_map = { .mesh = &archipelago,
+    .bridge_first_triangle = archipelago_navigation_triangles,
+    .generated = &boat_archipelago_world };
+const BoatMapDescription boat_archipelago_water_surface = { .mesh = &archipelago_surface,
+    .bridge_first_triangle
+    = sizeof(archipelago_water_triangles) / sizeof(archipelago_water_triangles[0]) };
 
 // The identity stays unset: the compiled headers carry no seed, recipe or content hash (the bake's
 // manifest.json does, and is not compiled).

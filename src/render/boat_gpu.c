@@ -1,5 +1,5 @@
 #include "render/boat_gpu.h"
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 #include "platform/boat_assets.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -381,7 +381,7 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
     } else {
         frame.lighting = waterfront_lighting(gpu->daylight);
     }
-    if (map == &boat_archipelago_map) {
+    if (boat_generated_world(map)) {
         boat_archipelago_lanterns_evaluate(view->time, &frame);
         boat_archipelago_windows_evaluate(&frame);
     }

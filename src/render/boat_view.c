@@ -1,6 +1,6 @@
 #include "render/boat_view.h"
-#include "core/boat_archipelago.h"
 #include "core/boat_combat.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_map.h"
 #include "core/boat_pose.h"
 #include "core/boat_race.h"
@@ -715,7 +715,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     if (waterfront_map_has_river_kit(world->definition->map))
         waterfront_boating_gulls_scene(view->scene, time, p->hull.position,
             (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
-    else if (world->definition->map == &boat_archipelago_map)
+    else if (boat_generated_world(world->definition->map))
         boat_archipelago_evaluate(world->water, time, p->hull.position,
             (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
     p->particle_count
@@ -904,7 +904,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
                     renderer, waterfront_gull_mesh(part), birds.gulls[i][part]);
         renderer->emissive_tint = (Vector3) { 1, 1, 1 };
     }
-    if (world->definition->map == &boat_archipelago_map) {
+    if (boat_generated_world(world->definition->map)) {
         static WaterfrontSceneFrame life;
         life = (WaterfrontSceneFrame) { 0 };
         boat_archipelago_evaluate(world->water, time,

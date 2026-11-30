@@ -146,10 +146,8 @@ static struct {
 static int crossing_count;
 static uint64_t cache_digest;
 static bool cache_ready;
-static BoatModel models[WATERFRONT_ROUTE_ACTORS];
-static uint64_t model_digest;
-static bool models_ready;
 static BoatModel recipe_models[WATERFRONT_CRAFT_RECIPES];
+static BoatModel orange_runabout_model, fishing_model;
 static bool recipe_models_ready;
 
 static const char *const shape_names[WATERFRONT_ROUTE_SHAPES]
@@ -820,7 +818,7 @@ BoatModelSpec waterfront_route_spec(const WaterfrontRouteDefinition *routes, int
     const WaterfrontRouteActor *actor = actor_at(routes, index, &compiled_actor);
     if (!actor)
         return (BoatModelSpec) { 0 };
-    if (routes == &boat_archipelago_life()->traffic && actor->recipe == WATERFRONT_CRAFT_WORKBOAT)
+    if (routes && routes->fishing_workboats && actor->recipe == WATERFRONT_CRAFT_WORKBOAT)
         return boat_archipelago_fishing_spec();
     return recipe_spec(
         actor->recipe, compiled_actor && actor->recipe == WATERFRONT_CRAFT_RUNABOUT && index == 0);
@@ -861,48 +859,40 @@ static void build_schooner(BoatModel *m)
         m->mesh.triangle_count = 0;
 }
 
+// Every mesh depends only on its recipe variant, so worlds share them and none is ever rebuilt.
+static void prepare_models(void)
+{
+    if (recipe_models_ready)
+        return;
+    for (unsigned i = 0; i < WATERFRONT_CRAFT_RECIPES; ++i)
+        if (i == WATERFRONT_CRAFT_SCHOONER)
+            build_schooner(&recipe_models[i]);
+        else
+            boat_model_generate(&recipe_models[i], recipe_spec(i, false));
+    boat_model_generate(&orange_runabout_model, recipe_spec(WATERFRONT_CRAFT_RUNABOUT, true));
+    boat_model_generate_fishing(&fishing_model, boat_archipelago_fishing_spec());
+    recipe_models_ready = true;
+}
+
 const Mesh3D *waterfront_route_mesh(const WaterfrontRouteDefinition *routes, int index)
 {
     bool compiled_actor = false;
     const WaterfrontRouteActor *actor = actor_at(routes, index, &compiled_actor);
-    if (!actor)
+    if (!actor || actor->recipe >= WATERFRONT_CRAFT_RECIPES)
         return NULL;
-    uint64_t digest = waterfront_route_digest(routes);
-    static bool fishing_ready;
-    bool fishing = routes == &boat_archipelago_life()->traffic;
-    if (!models_ready || model_digest != digest || fishing_ready != fishing) {
-        unsigned count = routes ? routes->actor_count : WATERFRONT_ROUTE_ACTORS;
-        if (count > WATERFRONT_ROUTE_ACTORS)
-            count = WATERFRONT_ROUTE_ACTORS;
-        for (unsigned i = 0; i < count; ++i) {
-            WaterfrontCraftRecipe recipe = routes ? (WaterfrontCraftRecipe)routes->actors[i].recipe
-                                                  : (WaterfrontCraftRecipe)compiled[i].recipe;
-            if (recipe == WATERFRONT_CRAFT_SCHOONER)
-                build_schooner(&models[i]);
-            else if (fishing && recipe == WATERFRONT_CRAFT_WORKBOAT)
-                boat_model_generate_fishing(&models[i], waterfront_route_spec(routes, (int)i));
-            else
-                boat_model_generate(&models[i], waterfront_route_spec(routes, (int)i));
-        }
-        fishing_ready = fishing;
-        model_digest = digest;
-        models_ready = true;
-    }
-    return &models[index].mesh;
+    prepare_models();
+    if (compiled_actor && actor->recipe == WATERFRONT_CRAFT_RUNABOUT && index == 0)
+        return &orange_runabout_model.mesh;
+    if (routes && routes->fishing_workboats && actor->recipe == WATERFRONT_CRAFT_WORKBOAT)
+        return &fishing_model.mesh;
+    return &recipe_models[actor->recipe].mesh;
 }
 
 const Mesh3D *waterfront_route_recipe_mesh(WaterfrontCraftRecipe recipe)
 {
     if (recipe >= WATERFRONT_CRAFT_RECIPES)
         return NULL;
-    if (!recipe_models_ready) {
-        for (unsigned i = 0; i < WATERFRONT_CRAFT_RECIPES; ++i)
-            if (i == WATERFRONT_CRAFT_SCHOONER)
-                build_schooner(&recipe_models[i]);
-            else
-                boat_model_generate(&recipe_models[i], recipe_spec(i, false));
-        recipe_models_ready = true;
-    }
+    prepare_models();
     return &recipe_models[recipe].mesh;
 }
 

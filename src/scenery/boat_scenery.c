@@ -386,7 +386,8 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
             return false;
         }
     }
-    slot->description = (BoatMapDescription) { &slot->mesh, bridge };
+    slot->description
+        = (BoatMapDescription) { .mesh = &slot->mesh, .bridge_first_triangle = bridge };
     return true;
 }
 

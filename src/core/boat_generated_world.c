@@ -2,6 +2,12 @@
 
 #include <math.h>
 
+const BoatGeneratedWorld *boat_generated_world(const BoatMapDescription *map)
+{
+    const BoatGeneratedWorld *world = map ? map->generated : NULL;
+    return world && world->map == map ? world : NULL;
+}
+
 float boat_generated_ground(const BoatGeneratedGround *ground, Vector2 position)
 {
     float u = (position.x - ground->x0) / ground->step,

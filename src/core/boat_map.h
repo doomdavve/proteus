@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 
+struct BoatGeneratedWorld;
+
 // Read-only, process-lifetime map description. Water triangles come first (all three vertices at
 // y = 0), followed by raised land and buildings; triangles from bridge_first_triangle on are
 // authored geometry in flat colours, kept out of facade texturing and windows: the bridge and its
@@ -13,6 +15,9 @@
 typedef struct {
     const Mesh3D *mesh;
     size_t bridge_first_triangle;
+    // The generated world this is the navigation water of; NULL for any other map. Read it through
+    // boat_generated_world (core/boat_generated_world.h).
+    const struct BoatGeneratedWorld *generated;
 } BoatMapDescription;
 
 typedef struct {

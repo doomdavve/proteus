@@ -1228,7 +1228,7 @@ static const Vector3 pond_vertices[]
 static const Triangle3D pond_triangles[] = { { { 0, 2, 1 }, { 255, 255, 255, 255 } },
     { { 0, 3, 2 }, { 255, 255, 255, 255 } }, { { 1, 2, 4 }, { 0, 228, 48, 255 } } };
 static const Mesh3D pond_mesh = { pond_vertices, pond_triangles, 3 };
-static const BoatMapDescription pond = { &pond_mesh, 3 };
+static const BoatMapDescription pond = { .mesh = &pond_mesh, .bridge_first_triangle = 3 };
 
 // Patch digest built alone in a fresh cache: the reference for interleaved caches.
 static uint64_t patch_alone(const BoatMapDescription *map, Vector2 center, bool fine)

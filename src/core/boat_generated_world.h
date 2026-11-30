@@ -59,12 +59,16 @@ typedef struct {
 // Ownership: the caller owns this struct and everything it points to; the snapshot borrows all of
 // it and frees nothing. A shallow copy is another view of the same storage.
 //
+// Linkage: MAP->generated must point back here. Consumers reach the world through that link, never
+// by comparing addresses, so set it again in every copy of a description: a copied map whose link
+// still names another world's snapshot is not a generated map. WATER_SURFACE leaves it NULL.
+//
 // Lifetime: fill it completely, then treat it and its storage as immutable and fixed in memory.
-// Consumers compare MAP and LIFE by address, so two live worlds must not share either. Its
+// Caches still key on MAP's address, so two live worlds must not share MAP or LIFE. Its
 // storage must outlive everything built from it, in this order: BoatWorldDefinition (whose map is
 // MAP), BoatWorldResources (the collision index, still owned as in core/boat_world.h), then
 // worlds, sessions and views. Destroy in reverse. The compiled snapshot lives for the process.
-typedef struct {
+typedef struct BoatGeneratedWorld {
     BoatGeneratedIdentity identity;
     const BoatMapDescription *map; // Navigation water, shared by collision and scenery checks.
     // Presentation water: MAP's leading triangles, then sea below solid decks. Not for navigation.
@@ -86,6 +90,8 @@ typedef struct {
     size_t resident_count;
 } BoatGeneratedWorld;
 
+// The generated world MAP is the navigation water of, or NULL (no map, or any other map).
+const BoatGeneratedWorld *boat_generated_world(const BoatMapDescription *map);
 // Bilinear height in metres at a simulation X/Z position; zero outside the table.
 float boat_generated_ground(const BoatGeneratedGround *ground, Vector2 position);
 

@@ -116,7 +116,8 @@ static bool corridor_init(Corridor *c, int count)
                 c->triangles[out++] = t;
             }
     c->mesh = (Mesh3D) { c->vertices, c->triangles, out };
-    c->description = (BoatMapDescription) { &c->mesh, count * bridge };
+    c->description
+        = (BoatMapDescription) { .mesh = &c->mesh, .bridge_first_triangle = count * bridge };
     return true;
 }
 

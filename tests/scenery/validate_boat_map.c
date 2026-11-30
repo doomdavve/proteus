@@ -37,13 +37,13 @@ static const Vector3 square_vertices[]
 static const Triangle3D square_triangles[] = { { { 0, 2, 1 }, { 255, 255, 255, 255 } },
     { { 0, 3, 2 }, { 255, 255, 255, 255 } }, { { 1, 2, 4 }, { 0, 228, 48, 255 } } };
 static const Mesh3D square_mesh = { square_vertices, square_triangles, 3 };
-static const BoatMapDescription square = { &square_mesh, 3 };
+static const BoatMapDescription square = { .mesh = &square_mesh, .bridge_first_triangle = 3 };
 // Only raised land: no leading water, so preparation must fail.
 static const Mesh3D land_mesh = { square_vertices, square_triangles + 2, 1 };
-static const BoatMapDescription land = { &land_mesh, 1 };
+static const BoatMapDescription land = { .mesh = &land_mesh, .bridge_first_triangle = 1 };
 static const Mesh3D empty_mesh = { square_vertices, square_triangles, 0 };
-static const BoatMapDescription empty = { &empty_mesh, 0 };
-static const BoatMapDescription missing_mesh = { NULL, 0 };
+static const BoatMapDescription empty = { .mesh = &empty_mesh };
+static const BoatMapDescription missing_mesh = { .mesh = NULL };
 
 static void mix(uint64_t *hash, const void *data, size_t size)
 {
