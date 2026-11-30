@@ -11,16 +11,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Clearances, in metres, the check asks of the navigable water (collision queries with BoatMap):
-//  - starts, spawn and places: BOAT_START_CLEARANCE, the routing radius of player craft. The
-//    generator keeps its masks 12 m from shore and its places 18 m (docs/PROCEDURAL_WORLD_PLAN.md).
-//  - berth and travelling hulls: 0, every hull outline sample (5 x 3 grid) is water; the generator
-//    sweeps hull rectangles against the baked shore.
-//  - voyage centrelines: BOAT_WORLD_ROUTE_CLEARANCE, except within BOAT_WORLD_APRON_RANGE of the
-//    service's first position or one of its calls, where docking arcs approach the shore. The
-//    generator holds 11 m centreline clearance elsewhere and its own validator re-checks 6 m.
+// "Agreement" means the parts do not contradict each other. It is not the generator's margin:
+//                                          this check          the coast-atlas bake targets
+//  starts, spawn, places (centre point)    BOAT_START_CLEARANCE (6 m)   18 m for places' fronts and
+//                                                              sites (12 m hull radius + 6 m shore)
+//  berth hulls                             0 m, 5 x 3 grid     0.3 m to any shore edge
+//  travelling hulls (services, traffic)    0 m, 5 x 3 grid     the hull swept on the baked water
+//  centrelines beyond the aprons           6 m                 11 m
+// A hull that touches the shore without crossing it passes here. The 6 m centreline rule
+// (BOAT_WORLD_ROUTE_CLEARANCE) is waived within BOAT_WORLD_APRON_RANGE of a service's first
+// position or one of its calls, where docking arcs approach the shore; closed traffic routes are
+// held to hulls only. The bake's margins are stated in docs/PROCEDURAL_WORLD_PLAN.md and checked
+// only by the bake itself.
 #define BOAT_WORLD_ROUTE_CLEARANCE 6.0f
 #define BOAT_WORLD_APRON_RANGE 150.0
+// Drawn water after the navigation water is sea below solid decks. Each such triangle must be flat
+// sea facing up inside the map, and overlap neither navigable water nor (with a pack) terrain by
+// more than BOAT_WORLD_DECK_OVERLAP metres; with a pack, a structure stands above its centre.
+#define BOAT_WORLD_DECK_TRIANGLES 1024
+#define BOAT_WORLD_DECK_OVERLAP .001
 #define BOAT_WORLD_PLACES 32 // Places a world may list.
 #define BOAT_WORLD_BOUNDS_MARGIN 2.0f // Metres beyond the drawn extent that items may lie.
 #define BOAT_WORLD_SAMPLE_TICKS 60 // Voyage sampling interval.
@@ -45,7 +54,8 @@ typedef struct {
     // The loaded scenery pack's description (boat_scenery_of), or NULL to skip its checks.
     const BoatMapDescription *scenery;
     // The water each renderer draws. The CPU one is boat_water_render_map(map)->mesh; the GPU one
-    // is the unindexed source it uploaded, GPU_TRIANGLES triangles. NULL skips the check.
+    // is the unindexed source it uploaded, GPU_TRIANGLES triangles. NULL skips the check; with
+    // both NULL the deck sea of the world's own water surface is still checked.
     const Mesh3D *cpu_water;
     const float *gpu_water_xyz;
     size_t gpu_water_triangles;

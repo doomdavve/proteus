@@ -169,6 +169,104 @@ static bool find_dry(Vector2 *at)
     return false;
 }
 
+// Replace the first drawn deck-sea triangle (added when the bake has none) by A, B, C, in the CPU
+// and GPU sources and in the world's own surface, so only its place is wrong.
+static int deck_sea_at(const char *what, const char *check, Vector3 a, Vector3 b, Vector3 c)
+{
+    size_t nav = copy.map.mesh->triangle_count, full = copy.cpu.triangle_count;
+    size_t shape = full > nav ? full : nav + 1;
+    Mesh3D kept = copy.cpu;
+    float *kept_xyz = copy.gpu_xyz;
+    const BoatMapDescription *kept_surface = copy.world.water_surface;
+    size_t vertices = vertex_count(&kept);
+    Vector3 *v = malloc((vertices + 3) * sizeof(*v));
+    Triangle3D *t = malloc(shape * sizeof(*t));
+    CHECK(v && t);
+    memcpy(v, kept.vertices, vertices * sizeof(*v));
+    memcpy(t, kept.triangles, full * sizeof(*t));
+    t[nav] = t[0];
+    for (unsigned j = 0; j < 3; ++j)
+        t[nav].vertices[j] = (unsigned)vertices + j;
+    v[vertices] = a;
+    v[vertices + 1] = b;
+    v[vertices + 2] = c;
+    copy.cpu = (Mesh3D) { v, t, shape };
+    copy.gpu_xyz = test_world_check_flatten(&copy.cpu, &copy.gpu_triangles);
+    CHECK(copy.gpu_xyz);
+    BoatMapDescription surface = { .mesh = &copy.cpu, .bridge_first_triangle = shape };
+    copy.world.water_surface = &surface;
+    char item[40];
+    snprintf(item, sizeof(item), "cpu[0]");
+    int result = named(what, check, item);
+    if (!result) { // The GPU source alone is held to the same rules.
+        BoatWorldCheckInput input = copy_input();
+        input.cpu_water = NULL;
+        BoatWorldViolation found[64];
+        size_t count = boat_world_check(&input, found, 64);
+        bool hit = false;
+        for (size_t i = 0; i < count && i < 64; ++i)
+            hit |= !strcmp(found[i].check, check) && !strcmp(found[i].item, "gpu[0]");
+        result = hit ? 0 : 1;
+    }
+    free(copy.gpu_xyz);
+    free(v);
+    free(t);
+    copy.cpu = kept;
+    copy.gpu_xyz = kept_xyz;
+    copy.gpu_triangles = full;
+    copy.world.water_surface = kept_surface;
+    return result;
+}
+
+static int damage_deck_sea(size_t nav)
+{
+    const Mesh3D *water = copy.map.mesh, *pack = &copy.scenery_mesh;
+    const Vector3 *v = water->vertices;
+    const unsigned *w = water->triangles[nav / 2].vertices;
+    Vector3 a = v[w[0]], b = v[w[1]], c = v[w[2]];
+    CHECK(deck_sea_at("deck sea over navigable water", "deck_sea_water", a, b, c) == 0);
+    Vector3 far = { 1e6f, 0, 1e6f };
+    CHECK(deck_sea_at("deck sea outside the map", "deck_sea_bounds", far,
+              (Vector3) { 1e6f, 0, 1e6f + 9 }, (Vector3) { 1e6f + 9, 0, 1e6f })
+        == 0);
+    Vector3 up = a;
+    up.y = 2;
+    CHECK(deck_sea_at("deck sea above sea level", "deck_sea_flat", up, b, c) == 0);
+    CHECK(deck_sea_at("deck sea facing down", "deck_sea_flat", a, c, b) == 0);
+    CHECK(deck_sea_at("deck sea NaN", "deck_sea_finite", (Vector3) { NAN, 0, 0 }, b, c) == 0);
+    // The first terrain triangle of some size, flattened to sea level; nothing built above either.
+    size_t land = nav;
+    for (; land < copy.scenery.bridge_first_triangle; ++land) {
+        const unsigned *l = pack->triangles[land].vertices;
+        Vector3 p = pack->vertices[l[0]], q = pack->vertices[l[1]], s = pack->vertices[l[2]];
+        if ((q.x - p.x) * (s.z - p.z) - (q.z - p.z) * (s.x - p.x) < -20)
+            break;
+    }
+    CHECK(land < copy.scenery.bridge_first_triangle);
+    const unsigned *l = pack->triangles[land].vertices;
+    a = pack->vertices[l[0]];
+    b = pack->vertices[l[1]];
+    c = pack->vertices[l[2]];
+    a.y = b.y = c.y = 0;
+    CHECK(deck_sea_at("deck sea over land", "deck_sea_land", a, b, c) == 0);
+    // Away from any structure: the same wrong place over open water.
+    a = v[w[0]];
+    b = v[w[1]];
+    c = v[w[2]];
+    CHECK(deck_sea_at("deck sea below no structure", "deck_sea_cover", a, b, c) == 0);
+    // A triangle only the GPU draws, and one the world's surface does not hold.
+    if (copy.cpu.triangle_count > nav) {
+        copy.cpu.triangle_count -= 1;
+        CHECK(named("cpu loses a deck triangle", "water_surface", "cpu") == 0);
+        copy.cpu.triangle_count += 1;
+        float kept = copy.gpu_xyz[nav * 9];
+        copy.gpu_xyz[nav * 9] += .25f;
+        CHECK(named("gpu deck triangle shifted", "water_surface", "gpu") == 0);
+        copy.gpu_xyz[nav * 9] = kept;
+    }
+    return 0;
+}
+
 static int damage(void)
 {
     CHECK(clean("run-time copy") == 0);
@@ -217,6 +315,9 @@ static int damage(void)
     copy.gpu_xyz[1] = NAN;
     CHECK(named("gpu water NaN", "water_finite", "gpu") == 0);
     copy.gpu_xyz[1] = gpu;
+
+    // The deck sea: what is drawn after the navigation water (a bake may have none).
+    CHECK(damage_deck_sea(nav) == 0);
 
     // Starts, spawn and berths.
     Vector2 dry;

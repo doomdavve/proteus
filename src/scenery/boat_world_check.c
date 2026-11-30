@@ -344,10 +344,8 @@ static void voyages(Report *r, const BoatMap *map, const BoatSceneDefinition *li
     }
 }
 
-// Closed and analytic routes (traffic no service owns): every sampled hull is on water, and the
-// centreline keeps BOAT_WORLD_ROUTE_CLEARANCE away from the shore outside the aprons, which here
-// are the places the craft stops (landing berths are not named, so the whole route is held to
-// water clearance only where it moves at speed).
+// Closed and analytic routes (traffic no service owns): every sampled hull is on water and solid
+// where it is drawn. Their centrelines have no clearance rule: landing berths are not named.
 static void traffic(Report *r, const BoatMap *map, const BoatSceneDefinition *life)
 {
     const WaterfrontRouteDefinition *routes = life->traffic_present ? &life->traffic : NULL;
@@ -457,6 +455,147 @@ static void placed(Report *r, const BoatGeneratedWorld *world, const BoatMap *ma
 }
 
 // ---------------------------------------------------------------------------------------------
+// Deck sea: the triangles a renderer draws after the navigation water. The generator removes each
+// jetty's footprint from the navigation water (it is solid) and appends that same polygon here, so
+// sea shows below the deck (tools/generate_archipelago.py, pier_water).
+
+// One drawn source: an indexed mesh, or the unindexed floats a GPU keeps.
+typedef struct {
+    const char *name;
+    const Mesh3D *mesh;
+    const float *xyz;
+    size_t count;
+} Drawn;
+
+static Vector3 drawn_vertex(const Drawn *d, size_t triangle, int corner)
+{
+    if (d->mesh)
+        return d->mesh->vertices[d->mesh->triangles[triangle].vertices[corner]];
+    const float *v = &d->xyz[(triangle * 3 + (size_t)corner) * 3];
+    return (Vector3) { v[0], v[1], v[2] };
+}
+
+// Horizontal overlap of triangles A and B: how far the one must move to leave the other, in
+// metres, at most 0 when they are apart or only touch. A degenerate triangle overlaps nothing.
+static double overlap(const Vector3 a[3], const Vector3 b[3])
+{
+    double least = INFINITY;
+    for (int k = 0; k < 6; ++k) {
+        const Vector3 *t = k < 3 ? a : b;
+        Vector3 p = t[k % 3], q = t[(k + 1) % 3];
+        double nx = (double)q.z - p.z, nz = (double)p.x - q.x, length = hypot(nx, nz);
+        if (!(length > 0))
+            return 0;
+        double low[2] = { INFINITY, INFINITY }, high[2] = { -INFINITY, -INFINITY };
+        for (int j = 0; j < 6; ++j) {
+            Vector3 v = j < 3 ? a[j] : b[j - 3];
+            double d = ((v.x - (double)p.x) * nx + (v.z - (double)p.z) * nz) / length;
+            low[j / 3] = fmin(low[j / 3], d);
+            high[j / 3] = fmax(high[j / 3], d);
+        }
+        double depth = fmin(high[0], high[1]) - fmax(low[0], low[1]);
+        if (depth <= 0)
+            return depth;
+        least = fmin(least, depth);
+    }
+    return least;
+}
+
+static bool covers(const Vector3 t[3], double x, double z)
+{
+    int left = 0, right = 0;
+    double area = ((double)t[1].x - t[0].x) * ((double)t[2].z - t[0].z)
+        - ((double)t[1].z - t[0].z) * ((double)t[2].x - t[0].x);
+    if (fabs(area) < 1e-6)
+        return false; // A vertical face covers nothing.
+    for (int k = 0; k < 3; ++k) {
+        Vector3 p = t[k], q = t[(k + 1) % 3];
+        double side = ((double)q.x - p.x) * (z - p.z) - ((double)q.z - p.z) * (x - p.x);
+        left += side > 1e-3;
+        right += side < -1e-3;
+    }
+    return !left || !right;
+}
+
+static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
+    const BoatMapDescription *scenery, size_t leading)
+{
+    if (drawn->count <= water->triangle_count)
+        return;
+    size_t extra = drawn->count - water->triangle_count;
+    if (extra > BOAT_WORLD_DECK_TRIANGLES) {
+        fail(r, "cap", "deck sea", "%zu triangles drawn, at most %d", extra,
+            BOAT_WORLD_DECK_TRIANGLES);
+        return;
+    }
+    Bounds extent = { 0 };
+    bounds_mesh(&extent, water);
+    const Mesh3D *pack = scenery ? scenery->mesh : NULL;
+    bounds_mesh(&extent, pack);
+    for (size_t i = 0; i < extra; ++i) {
+        char item[40];
+        snprintf(item, sizeof(item), "%s[%zu]", drawn->name, i);
+        Vector3 t[3];
+        bool finite = true;
+        for (int j = 0; j < 3; ++j) {
+            t[j] = drawn_vertex(drawn, water->triangle_count + i, j);
+            finite = finite && finite3(t[j]);
+        }
+        if (!finite) {
+            fail(r, "deck_sea_finite", item, "a vertex is not finite");
+            continue;
+        }
+        for (int j = 0; j < 3; ++j)
+            if (!inside(&extent, t[j].x, t[j].z)) {
+                point_in_map(r, "deck_sea_bounds", item, &extent, t[j]);
+                break;
+            }
+        // Flat at sea level and facing up, as all water (Z runs against X seen from above).
+        double area = ((double)t[1].x - t[0].x) * ((double)t[2].z - t[0].z)
+            - ((double)t[1].z - t[0].z) * ((double)t[2].x - t[0].x);
+        if (t[0].y != 0 || t[1].y != 0 || t[2].y != 0 || !(area < 0))
+            fail(r, "deck_sea_flat", item, "heights %g, %g, %g or winding (%g m2) is not water's",
+                t[0].y, t[1].y, t[2].y, area * .5);
+        float x0 = fminf(t[0].x, fminf(t[1].x, t[2].x)), x1 = fmaxf(t[0].x, fmaxf(t[1].x, t[2].x));
+        float z0 = fminf(t[0].z, fminf(t[1].z, t[2].z)), z1 = fmaxf(t[0].z, fmaxf(t[1].z, t[2].z));
+        double cx = ((double)t[0].x + t[1].x + t[2].x) / 3,
+               cz = ((double)t[0].z + t[1].z + t[2].z) / 3;
+        // Navigable water (pass 0) is not drawn twice, terrain (1) is not flooded, and an authored
+        // structure (2) stands above.
+        bool above = !pack;
+        for (int pass = 0; pass < (pack ? 3 : 1); ++pass) {
+            const Mesh3D *mesh = pass ? pack : water;
+            size_t from = !pass ? 0 : pass == 1 ? leading : scenery->bridge_first_triangle;
+            size_t to = pass == 1 ? scenery->bridge_first_triangle : mesh->triangle_count;
+            to = to < mesh->triangle_count ? to : mesh->triangle_count;
+            for (size_t k = from; k < to; ++k) {
+                Vector3 u[3];
+                for (int j = 0; j < 3; ++j)
+                    u[j] = mesh->vertices[mesh->triangles[k].vertices[j]];
+                if (fminf(u[0].x, fminf(u[1].x, u[2].x)) > x1
+                    || fmaxf(u[0].x, fmaxf(u[1].x, u[2].x)) < x0
+                    || fminf(u[0].z, fminf(u[1].z, u[2].z)) > z1
+                    || fmaxf(u[0].z, fmaxf(u[1].z, u[2].z)) < z0)
+                    continue;
+                if (pass == 2) {
+                    above
+                        = above || (covers(u, cx, cz) && fmaxf(u[0].y, fmaxf(u[1].y, u[2].y)) > 0);
+                } else if (overlap(t, u) > BOAT_WORLD_DECK_OVERLAP) {
+                    fail(r, pass ? "deck_sea_land" : "deck_sea_water", item,
+                        "near (%g,%g) it overlaps %s triangle %zu by %g m", cx, cz,
+                        pass ? "land" : "navigable water", k, overlap(t, u));
+                    break;
+                }
+                if (pass == 2 && above)
+                    break;
+            }
+        }
+        if (!above)
+            fail(r, "deck_sea_cover", item, "no structure stands above (%g,%g)", cx, cz);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 
 size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, size_t capacity)
 {
@@ -487,7 +626,7 @@ size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, 
         if (in->gpu_water_xyz) {
             BoatWaterFingerprint gpu
                 = boat_water_fingerprint_positions(in->gpu_water_xyz, in->gpu_water_triangles);
-            // The GPU draws exactly what the CPU draws, then the head equals collision as above.
+            // The GPU draws exactly what the CPU draws, whose head equals collision as above.
             compare_water(r, "gpu_water", "gpu", &gpu, &all);
         }
     } else if (in->gpu_water_xyz) {
@@ -498,8 +637,39 @@ size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, 
             fail(r, "water_count", "gpu", "gpu water has %zu triangles, collision water %zu",
                 in->gpu_water_triangles, collision.triangles);
     }
+    // Everything after it comes from the world's own water surface, in either renderer.
+    const Mesh3D *surface = world->water_surface ? world->water_surface->mesh : NULL;
+    if (!surface)
+        fail(r, "water_surface", "", "the world has no water surface");
+    else {
+        BoatWaterFingerprint whole = boat_water_fingerprint(surface, SIZE_MAX), got;
+        if (in->cpu_water) {
+            got = boat_water_fingerprint(in->cpu_water, SIZE_MAX);
+            if (got.triangles != whole.triangles || got.hash != whole.hash)
+                fail(r, "water_surface", "cpu",
+                    "%zu triangles drawn, the world's surface has %zu%s", got.triangles,
+                    whole.triangles, got.triangles == whole.triangles ? ", at other places" : "");
+        }
+        if (in->gpu_water_xyz) {
+            got = boat_water_fingerprint_positions(in->gpu_water_xyz, in->gpu_water_triangles);
+            if (got.triangles != whole.triangles || got.hash != whole.hash)
+                fail(r, "water_surface", "gpu",
+                    "%zu triangles drawn, the world's surface has %zu%s", got.triangles,
+                    whole.triangles, got.triangles == whole.triangles ? ", at other places" : "");
+        }
+    }
+    size_t leading
+        = in->scenery && in->scenery->mesh ? boat_map_leading_water(in->scenery->mesh) : 0;
+    if (in->cpu_water)
+        deck_sea(r, &(Drawn) { "cpu", in->cpu_water, NULL, in->cpu_water->triangle_count },
+            description->mesh, in->scenery, leading);
+    else if (in->gpu_water_xyz)
+        deck_sea(r, &(Drawn) { "gpu", NULL, in->gpu_water_xyz, in->gpu_water_triangles },
+            description->mesh, in->scenery, leading);
+    else if (surface)
+        deck_sea(r, &(Drawn) { "surface", surface, NULL, surface->triangle_count },
+            description->mesh, in->scenery, leading);
     if (in->scenery) {
-        size_t leading = in->scenery->mesh ? boat_map_leading_water(in->scenery->mesh) : 0;
         BoatWaterFingerprint head = boat_water_fingerprint(in->scenery->mesh, leading);
         compare_water(r, "scenery_water", "scenery", &head, &collision);
         // The pack also keeps each triangle's colour, as its loader does.

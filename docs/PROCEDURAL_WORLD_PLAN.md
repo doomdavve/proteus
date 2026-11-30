@@ -1318,7 +1318,7 @@ scenery and GPU rules, those meshes. Rules: drawn water's leading triangles, the
 equal collision water in count, bounds and a vertex hash (`boat_water_fingerprint[_positions]`, equal for indexed and
 unindexed data); every vertex finite; spawn, starts and places navigable with `BOAT_START_CLEARANCE` (6 m, the player routing
 radius; the generator keeps 12 m shore masks and its atlas test 18 m for places); berth, service-path and closed-route hulls
-on a 5 x 3 grid in water (0 m); service and traffic centrelines 6 m from shore beyond 150 m of the service's start and calls
+on a 5 x 3 grid in water (0 m); service centrelines 6 m from shore beyond 150 m of the service's start and calls
 (the bake's own validator rule, which the generator exceeds with 11 m); berths and moving craft have contacts where drawn;
 moorings, windows, lanterns, places and residents finite and inside the water and pack extent plus 2 m; caps (berths 128,
 parts, which are the scene modules, 64, vessels 6, services 8, places 32, moorings at most one per berth, resident points 24).
@@ -1339,6 +1339,23 @@ and 23 (each with its own `scenery.bin`; 173,735 to 250,890 water triangles). Th
 so `gpu_world_agreement` compiled but did not run, ten `gpu_view_lifecycle` runs all stopped at window creation, and the
 `--start` GPU capture against 38eec88 was not made; the navigable start for it is `0,-40,0` (6 m collision query: water with
 12 m clearance, CPU `--start 0,-40,0` loads). Also not checked: full CTest, seeds without a bake, other platforms.
+
+**G5g follow-up (2026-11-30).** The 65 triangles Skerry Reach draws after its 36,239 navigation triangles are the sea below
+the jetties: the generator cuts each pier's footprint out of the navigation water (a pier is solid) and appends the same
+polygon to `water_surface` (`pier_water`, `pier_surface_triangles` in the manifest). The seven seed bakes have none. Measured
+on the bake: all 65 are flat at 0 m, face up, overlap neither navigation water, terrain nor each other, and lie below pier
+geometry. `boat_world_check` now requires that (`deck_sea_finite`, `_bounds`, `_flat`, `_water`, `_land`, `_cover`; at most 1,024,
+1 mm overlap tolerance), and that the CPU and GPU sources each equal the world's whole `water_surface` (`water_surface`).
+Agreement is not the generator's margin: the check holds every hull to **0 m** (a 5 x 3 grid of water samples), service
+centrelines to **6 m** beyond the aprons and starts and places to 6 m, while the bake targets 0.3 m from any shore edge for
+moored hulls, 11 m for centrelines and 18 m for fronts and sites. Closed traffic routes have no centreline rule (the paragraph
+above used to say they did); `boat_world_check.h` has the table.
+
+Agent-verified (macOS, Debug, 2026-11-30): 0 violations on Skerry Reach and, in scratch builds, on the G4b bakes of seeds 5, 22,
+24, 103, 107, 12 and 23; nine new damage cases each named (seven on every bake, two need deck sea), the seven placement cases also
+through the GPU source alone. Warning-clean build and the eight tests `boat_world_agreement`, `boat_archipelago`, `boat_scenery`,
+`boat_world_lifetime`, `module_includes`, `boat_core_boundary`, `test_time` and `bake_diagnostics` pass.
+Not checked: GPU (screen locked), full CTest.
 
 ### Astra plan review — 2026-11-28
 
