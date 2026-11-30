@@ -138,19 +138,46 @@ return {
 
 | Field | Accepted value |
 | --- | --- |
-| `work.sites` | 1–4 sites, a list numbered from 1 |
+| `work.sites` | 1–12 sites, a list numbered from 1 |
 | `id` | 1–23 characters of `a-z 0-9 _`, starting with a letter; unique among sites |
-| `preset` | `"service_platform"`: the S0 temporary 3 × 6 m platform, service crane, 1 m pad and assisted workboat berth, fixed relative to the site; the load starts on its pad. `"receiving_platform"`: the same layout, starting empty, with its pad marked as the place to set the load down. A list needs at least one `service_platform`; the sandbox starts moored at the first |
-| `cargo` | `"crate"`: one upright 0.8 m crate; the load a service platform starts with, or the one a receiving platform takes |
+| `preset` | `"service_platform"`: the S0 temporary 3 × 6 m platform, service crane, 1 m pad and assisted workboat berth, fixed relative to the site; the load starts on its pad. `"receiving_platform"`: the same layout, starting empty, with its pad marked as the place to set the load down. `"quay"` (CL1b): a low timber-and-stone mooring quay with fenders, bollards, parcel bench and assisted berth, with no crane. A list needs at least one visible `service_platform` or `quay`; the sandbox starts moored at the first |
+| `cargo` | `"crate"` (one upright 0.8 m crate; required for `service_platform` and `receiving_platform`) or `"parcel"` (CL1b lightweight hand-off parcel; optional on `"quay"`, where it defaults to `"parcel"`) |
 | `x`, `z` | The workboat's final berth in simulation metres (x = −east, z = north), within 20000 m |
 | `heading` | Required. The moored workboat's heading in radians, \|h\| ≤ 2π, with the voyage API's forward `(sin, −cos)`; the platform, crane, pad, capture zone and survey envelope turn with it. At 0 the bow faces south and the platform lies 5 m toward +x |
 | `hidden` | Optional boolean, default `false`. A hidden site has no platform, berth, pad or contact until its job builds it with `work.enable`; staging surveys it like any other site. The site the sandbox starts at must be a visible `service_platform`. Only `true` changes the scene digest |
 
-`work` may also carry an optional `boat` string naming the registered native workboat preset
-(`"flat_deck"`, the default, S1e/F1): the workboat's hull, thrust, deck rectangle and mooring
-capture box. One preset applies to every site; unknown names are rejected at staging
-(`scene.work.boat` "is not a registered workboat preset"). Mooring speed and angle limits stay
-native. Only a non-default preset changes the scene digest.
+`work` may also carry an optional `boat` string and an optional `boats` catalogue (CL1a):
+
+- When `work.boats` is omitted, `work.boat` names a registered native workboat preset
+  (`"flat_deck"`, the default, S1e/F1). Unknown names are rejected at staging
+  (`scene.work.boat` "is not a registered workboat preset"). Only a non-default preset changes
+  the scene digest.
+- When `work.boats` is present, it is a list numbered from 1 with 1–8 boat entries, and
+  `work.boat` (optional, defaults to the first entry) names one of their `id` strings (unknown
+  names are rejected at `scene.work.boat`). Each entry declares:
+  - `id`: unique 1–23 character identifier (`a-z 0-9 _`, starting with a letter);
+  - `model`: `"flat_deck"` (the open cargo-deck workboat mesh) or a registered boat model
+    (`"skiff"`, `"runabout"`, `"cruiser"`, `"sailboat"`, `"workboat"`, `"speedboat"`);
+  - optional visual overrides: `length` (3–16 m), `beam` (1.2–5 m), `engines` (integer 0–2),
+    `hull`/`deck`/`trim` RGB triples (`0..255`), and painted `name` (valid hull name);
+  - optional `cargo_deck = { x, y, z }` (`x` 0.5–2.5 m within hull beam, `y` 0.3–2 m, `z` 0.5–4 m
+    within hull length): enables crane-loadable deck contact and lashing (`"flat_deck"` defaults
+    to the standard loading deck; other models are parcel-only when omitted);
+  - optional `berth = { left, right, front, back }`: assisted berth capture box in the site frame
+    (`left` −4..0, `right` 0.5..6, `front` −10..−0.5, `back` 0.5..12); derived from hull size
+    when omitted;
+  - optional `handling` table with bounded positive numbers validated at staging: `thrust`
+    (0.5–25), `yaw_inertia` (0.8–40), `support_fore` (0.6–8 m, ≤ 0.48 × length),
+    `support_across` (0.3–3 m, ≤ 0.48 × beam), `pitch_inertia` (0.5–40), `roll_inertia`
+    (0.15–15), `engine_arm` (0.8–8 m, within stern + 0.3 m), `drag_linear` (0.08–1),
+    `drag_quadratic` (0.005–0.25), `planing` (`false` for displacement, `true`, or
+    `{ enter, exit }` with 1.5 ≤ exit < enter ≤ 20), `lateral_grip` (0.3–3),
+    `max_engine_angle` (0.25–0.85 rad), `wake_scale` (0.1–2) and `precision_speed` (0.5–4 m/s,
+    reserved S4 low-fuel speed cap).
+
+Cosmetic boat colors and names affect `scene_digest` (and reload checks) but are excluded from
+`work_digest` (save compatibility), matching `work.notices`. Mooring speed and angle limits stay
+native.
 
 `work.notices` (S1e/F3) is an optional table of the job's feedback lines, with the optional string
 keys `delivered`, `built`, `supplied` and `returned`. Each is 1-63 printable ASCII characters and
@@ -198,9 +225,11 @@ and live reload are not offered. A job may also return `migrate(context, state)`
 (P3.3b contract, at the saved tick, with the fresh generation; queued events stay unacknowledged)
 and the job continues from the migrated state. A package without `migrate` leaves such a save
 unavailable (`PROGRESS FORMAT CHANGED`); a failing `migrate` does the same and touches no file. A
-non-function `migrate` is a schema error. Free packages have no live reload; a reset restarts the job at a new generation. The catalog
-generator probes `init` at build time. S1d (2026-11-07) added `cargo.supply`,
-`work.guide` and the events' `load`. `plugins/outer-work` is the reference:
+non-function `migrate` is a schema error. Free packages have no live reload; a reset restarts the job at a new generation. The catalog generator probes `init` at build time. S1d (2026-11-07) added `cargo.supply`,
+`work.guide` and the events' `load`. CL1b (2026-11-29) added `work.moored` and `work.unmoored`
+events (with `id = "<site_id>"`) and `parcel.give {id}` / `parcel.clear {id}` commands (at most
+one parcel command per batch; requires the boat to be moored at built site `id`, with one active
+parcel at a time). `plugins/outer-work` is the reference:
 
 ```lua
 update = function(c, s)

@@ -70,7 +70,8 @@ void boat_work_session_reset_world(BoatWorkSession *e);
 void boat_work_session_reset(BoatWorkSession *e);
 // A package change's restart: the cargo, sites and job start over at the new definition, while a
 // boat that is under way (not moored, mooring or capsized) keeps its pose and motion, stays in the
-// helm view, and the presentation clock keeps its hour. Otherwise the same as boat_work_session_reset.
+// helm view, and the presentation clock keeps its hour. Otherwise the same as
+// boat_work_session_reset.
 void boat_work_session_restart(BoatWorkSession *e);
 
 // One 120 Hz tick of the boat, crane motors and cargo, then the job. Each physical tick also
@@ -127,8 +128,9 @@ typedef struct {
     uint64_t progress; // The committed job state, HUD and timers, not its tick.
     unsigned built, load, active;
     double lighting_hours, lighting_cycle_seconds; // Idle light and rate changes still save.
-    bool moored, delivered, secured, on_pad;
-    unsigned char receivers;
+    bool moored, delivered, secured, on_pad, parcel_carried;
+    unsigned parcel_load;
+    uint16_t receivers;
 } BoatWorkWatch;
 typedef struct {
     BoatWorkWatch last;

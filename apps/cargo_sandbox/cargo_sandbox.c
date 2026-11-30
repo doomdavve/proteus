@@ -855,7 +855,8 @@ static bool scene_check(BoatWorkSession *e, BoatPluginRevision *revision)
         fprintf(stderr, "Scene check: notice is \"%s\", expected \"%s\"\n", text, expected);
         return false;
     }
-    if (e->sandbox.boat != boat_cargo_workboat(revision->free.scene.work_boat)) {
+    BoatCargoWorkboat expected_boat = boat_cargo_scene_start_boat(&revision->free.scene);
+    if (!boat_cargo_workboat_equal(&e->sandbox.boat, &expected_boat)) {
         fprintf(stderr, "Scene check: the workboat is not the package's\n");
         return false;
     }

@@ -262,7 +262,7 @@ static void commands(lua_State *L, Transition *t, int list)
     char touched[BOAT_PLUGIN_COMMANDS][BOAT_PLUGIN_TEXT];
     // Separate ID namespaces: HUD rows, timers, and each work/cargo command kind.
     int space[BOAT_PLUGIN_COMMANDS];
-    unsigned supplies = 0, guides = 0;
+    unsigned supplies = 0, guides = 0, parcels = 0;
     for (unsigned i = 0; i < count; ++i) {
         lua_rawgeti(L, list, i + 1);
         if (!lua_istable(L, -1))
@@ -275,7 +275,10 @@ static void commands(lua_State *L, Transition *t, int list)
         bool remove = !strcmp(kind, "hud.remove");
         bool enable = !strcmp(kind, "work.enable"), supply = !strcmp(kind, "cargo.supply");
         bool guide = !strcmp(kind, "work.guide");
-        bool work = enable || supply || guide;
+        bool parcel_give = !strcmp(kind, "parcel.give");
+        bool parcel_clear = !strcmp(kind, "parcel.clear");
+        bool parcel = parcel_give || parcel_clear;
+        bool work = enable || supply || guide || parcel;
         if (lua_rawlen(L, -1) != strlen(kind)
             || (!timer && !remove && !work && strcmp(kind, "hud.set")))
             invalid(L, t, "unsupported command kind");
@@ -283,12 +286,16 @@ static void commands(lua_State *L, Transition *t, int list)
             invalid(L, t, "timer commands require objective.timers");
         if (work && !t->next.work_enabled)
             invalid(L, t,
-                enable       ? "work.enable requires a free package with scene.work"
-                    : supply ? "cargo.supply requires a free package with scene.work"
-                             : "work.guide requires a free package with scene.work");
-        // One crate and one guidance target: a batch can ask for each at most once.
+                enable            ? "work.enable requires a free package with scene.work"
+                    : supply      ? "cargo.supply requires a free package with scene.work"
+                    : guide       ? "work.guide requires a free package with scene.work"
+                    : parcel_give ? "parcel.give requires a free package with scene.work"
+                                  : "parcel.clear requires a free package with scene.work");
+        // One crate, one guidance target and one parcel action per batch.
         if ((supply && supplies++) || (guide && guides++))
             invalid(L, t, "one cargo.supply and one work.guide per batch");
+        if (parcel && parcels++)
+            invalid(L, t, "one parcel command per batch");
         BoatPluginCommand *intent = &t->next.commands[i];
         snprintf(intent->kind, sizeof(intent->kind), "%s", kind);
         intent->generation = t->next.generation;
@@ -310,7 +317,7 @@ static void commands(lua_State *L, Transition *t, int list)
         lua_pop(L, 1);
         BoatPluginHud hud = { 0 };
         command_text(L, t, command, "id", hud.id);
-        space[i] = timer ? 1 : enable ? 2 : supply ? 3 : guide ? 4 : 0;
+        space[i] = timer ? 1 : enable ? 2 : supply ? 3 : guide ? 4 : parcel ? 5 : 0;
         for (unsigned j = 0; j < i; ++j)
             if (space[j] == space[i] && !strcmp(touched[j], hud.id))
                 invalid(L, t, "conflicting commands for one resource id");
