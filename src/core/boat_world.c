@@ -2,6 +2,7 @@
 #include "core/boat_generated_world.h"
 
 #include <assert.h>
+#include <math.h>
 
 bool boat_world_resources_init(BoatWorldResources *resources, const BoatWorldDefinition *definition)
 {
@@ -36,6 +37,55 @@ bool boat_world_resources_ready(const BoatWorldResources *resources)
     return boat_map_ready(&resources->map)
         && resources->map.description == resources->definition->map
         && resources->generation == boat_map_generation(resources->definition->map);
+}
+
+bool boat_world_start_valid(const BoatWorldResources *resources, const BoatGeneratedStart *start)
+{
+    return start && start->name && start->name[0] && isfinite(start->position.x)
+        && isfinite(start->position.y) && isfinite(start->heading)
+        && boat_world_resources_ready(resources) && resources->definition->mapped
+        && boat_map_water(&resources->map, start->position, BOAT_START_CLEARANCE);
+}
+
+static char fold(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }
+
+static bool same_name(const char *a, const char *b)
+{
+    for (; *a && *b; ++a, ++b)
+        if (fold(*a) != fold(*b))
+            return false;
+    return *a == *b;
+}
+
+bool boat_world_launch(
+    const BoatWorldResources *resources, const char *name, BoatLaunch *out, const char **rejected)
+{
+    if (rejected)
+        *rejected = NULL;
+    const BoatGeneratedWorld *world = boat_world_resources_ready(resources)
+        ? boat_generated_world(resources->definition->map)
+        : NULL;
+    if (!world)
+        return false;
+    BoatLaunch spawn = { .position = world->spawn, .heading = world->spawn_heading };
+    if (!name || !name[0]) {
+        *out = spawn;
+        return true;
+    }
+    for (size_t i = 0; world->starts && i < world->start_count; ++i) {
+        const BoatGeneratedStart *start = &world->starts[i];
+        if (!start->name || !same_name(start->name, name))
+            continue;
+        if (boat_world_start_valid(resources, start)) {
+            *out = (BoatLaunch) { start->name, start->position, start->heading };
+        } else {
+            *out = spawn;
+            if (rejected)
+                *rejected = start->name;
+        }
+        return true;
+    }
+    return false;
 }
 
 void boat_world_init(BoatWorld *world, const BoatWorldResources *resources, BoatWater water)

@@ -165,6 +165,12 @@ target_compile_options(validate_boat_local PRIVATE ${PROTEUS_WARNINGS})
 target_compile_definitions(validate_boat_local PRIVATE
   BOAT_LOCAL_PLUGIN="${CMAKE_CURRENT_SOURCE_DIR}/plugins/shelter-tour")
 proteus_add_case_tests(boat_local validate_boat_local LABELS core cpu)
+# G5e: a generated world's launch, reset and named starts.
+add_executable(validate_boat_launch tests/app/validate_boat_launch.c)
+target_link_libraries(validate_boat_launch PRIVATE proteus_local_drive proteus_render
+  proteus_boat_session)
+target_compile_options(validate_boat_launch PRIVATE ${PROTEUS_WARNINGS})
+proteus_add_case_tests(boat_local_launch validate_boat_launch LABELS core cpu)
 # Every PLACE the title offers opens its package through the title's own arguments.
 foreach(place_package
     "basin=proteus.basin-free" "outer-standard=proteus.langedrag"

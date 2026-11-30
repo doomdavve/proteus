@@ -1,6 +1,7 @@
 #ifndef PROTEUS_BOAT_WORLD_H
 #define PROTEUS_BOAT_WORLD_H
 
+#include "core/boat_generated_world.h"
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
 #include "core/boat_water.h"
@@ -23,6 +24,25 @@ bool boat_world_resources_init(
 // Safe on a zeroed, failed or already destroyed owner.
 void boat_world_resources_destroy(BoatWorldResources *resources);
 bool boat_world_resources_ready(const BoatWorldResources *resources);
+
+// Where a free run begins and where a reset returns: a generated world's spawn or one of its
+// named starts. Position and heading are in the simulation's frame.
+typedef struct {
+    const char *name; // The chosen start's name (borrowed from the world); NULL for the spawn.
+    Vector2 position;
+    float heading;
+} BoatLaunch;
+
+// Hull clearance in metres a start needs from shore, the routing radius of player craft.
+#define BOAT_START_CLEARANCE 6.0f
+// Whether START is finite, on navigable water of RESOURCES' map with BOAT_START_CLEARANCE.
+bool boat_world_start_valid(const BoatWorldResources *resources, const BoatGeneratedStart *start);
+// Choose a launch in RESOURCES' generated world: NAME (matched ignoring case) or, for NULL or
+// "", the spawn. False, leaving OUT untouched, for an unknown name or a world that is not
+// generated. A start that is not valid water falls back to the spawn: OUT is the spawn and
+// *REJECTED (if not NULL) its name, else NULL. The compiled world's spawn is trusted.
+bool boat_world_launch(
+    const BoatWorldResources *resources, const char *name, BoatLaunch *out, const char **rejected);
 
 // One physical environment. Assignment clones it: the water history is held by value and the
 // resources, arcade wake objects are borrowed, never owned or freed here.

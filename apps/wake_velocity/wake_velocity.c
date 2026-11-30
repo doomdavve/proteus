@@ -192,8 +192,9 @@ static void usage(void)
     cli_usage_section(stdout, "WORLD");
     cli_usage_line(
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
-    cli_usage_line(
-        stdout, "--start X,Z[,DEGREES]", "Place the boat on mapped water (heading 0 faces -Z)");
+    cli_usage_line(stdout, "--start X,Z[,DEGREES]|NAME",
+        "Place the boat on mapped water (heading 0 faces -Z)");
+    cli_usage_line(stdout, "", "NAME is a generated world's named start; R returns to it");
     cli_usage_line(stdout, "--skin NAME", "sweden|finland|denmark|norway|explorer|cabin|grodan");
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
     cli_usage_line(
@@ -738,6 +739,7 @@ static int study(int argc, char **argv)
     bool location_set = false;
     bool start_set = false;
     Vector3 start = { 0 }; // --start: simulation X, Z and heading in degrees.
+    const char *start_name = NULL; // --start NAME: a generated world's named start instead.
     long host_port = 0; // --port: the hosted room's UDP port.
     const char *plugin_path = NULL; // --plugin: the solo voyage's Lua package.
     const char *package_id = NULL; // --package: a bundled catalog entry in runtime mode.
@@ -864,11 +866,17 @@ static int study(int argc, char **argv)
         } else if (strcmp(argv[i], "--mouse-steering") == 0) {
             mouse_steering = true;
         } else if (strcmp(argv[i], "--start") == 0 && i + 1 < argc) {
-            float values[3] = { 0 };
-            int count = sscanf(argv[++i], "%f,%f,%f", &values[0], &values[1], &values[2]);
-            if (count < 2 || !isfinite(values[0]) || !isfinite(values[1]) || !isfinite(values[2]))
-                goto invalid;
-            start = (Vector3) { values[0], values[1], values[2] };
+            const char *argument = argv[++i];
+            if (strchr(argument, ',')) {
+                float values[3] = { 0 };
+                int count = sscanf(argument, "%f,%f,%f", &values[0], &values[1], &values[2]);
+                if (count < 2 || !isfinite(values[0]) || !isfinite(values[1])
+                    || !isfinite(values[2]))
+                    goto invalid;
+                start = (Vector3) { values[0], values[1], values[2] };
+            } else {
+                start_name = argument; // A generated world's named start.
+            }
             start_set = true;
         } else if (strcmp(argv[i], "--plugin") == 0 && i + 1 < argc) {
             plugin_path = argv[++i];
@@ -1155,6 +1163,10 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--start places the boat in a mapped location's free boating.\n");
         goto invalid;
     }
+    if (start_name && !boat_generated_world(location->map)) {
+        fprintf(stderr, "--start NAME names a start of a generated world such as archipelago.\n");
+        goto invalid;
+    }
     if (frame_capture && (!frame_limit || screenshot)) {
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
@@ -1270,10 +1282,6 @@ static int study(int argc, char **argv)
     BoatSession session;
     boat_session_init(&session, &worlds[location->id],
         study_water(location, waves, current, crossing_wake, player_wake));
-    if (start_set) {
-        session.boat.position = (Vector2) { start.x, start.y };
-        session.boat.heading = start.z * DEG2RAD;
-    }
     session.runs.ghost_visible = true;
     session.runs.export_path = export_path;
     ObjectStudy object_world = { 0 };
@@ -1288,6 +1296,30 @@ static int study(int argc, char **argv)
     static WorkRequests work_requests;
     wake_console_init(&console);
     wake_command_init(&command, wake_console_print, wake_console_clear, console_save, &console);
+    if (start_set || boat_generated_world(location->map)) {
+        BoatLaunch launch = { .position = { start.x, start.y }, .heading = start.z * DEG2RAD };
+        if (start_name) {
+            const char *rejected = NULL;
+            if (!boat_world_launch(&worlds[location->id], start_name, &launch, &rejected)) {
+                snprintf(study_failure, sizeof(study_failure), "No start named \"%s\" in %s.",
+                    start_name, location->name);
+                fprintf(stderr, "%s\n", study_failure);
+                goto cleanup;
+            }
+            if (rejected)
+                fprintf(stderr, "Start \"%s\" is not clear water; launching from the spawn.\n",
+                    rejected);
+        }
+        if (start_set) {
+            // A generated world's reset returns here; the other locations keep the definition's.
+            if (boat_generated_world(location->map)) {
+                boat_session_set_launch(&session, launch.position, launch.heading);
+            } else {
+                session.boat.position = launch.position;
+                session.boat.heading = launch.heading;
+            }
+        }
+    }
     if (plugin_path) {
         if (!wake_plugin_open(&plugin, plugin_path, &session, wake_app_now())) {
             snprintf(study_failure, sizeof(study_failure), "%s", plugin.host.diagnostic.message);

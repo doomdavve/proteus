@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5e ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5f ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1170,7 +1170,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Implemented 2026-11-30 |
 | G5c | Places, minimap and lighting consumers read the snapshot | Implemented 2026-11-30 |
 | G5d | Slot unload, generation IDs and borrow refusal | Implemented 2026-11-30 |
-| G5e | Nearby starts and reset | Open |
+| G5e | Nearby starts and reset | Implemented 2026-11-30 |
 | G5f | Failure and seed diagnostics | Open |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Open |
 | G5h | World pack format and writer; bounds-checked loader with corrupt-file tests | Open |
@@ -1265,6 +1265,23 @@ or the view check in release fails too. Not mutated: the foam-history key, the c
 `gpu_view_lifecycle` run exited 1 without a message, on a mutated build; the same build and the unmutated one did not repeat it
 (5 and 16 runs). Archipelago and outer captures at `--time 3`, CPU and GPU, are byte-identical to b79dcdf.
 Not checked: full CTest, `archipelago_atlas_bake`, frame times, an interactive drive, other seeds, browser and Windows.
+
+**G5e (2026-11-30).** R in a generated world returned to the snapshot spawn and dropped `--start` (`--start` was applied once
+at session init). `BoatSession` now keeps an optional launch pose (`boat_session_set_launch`) that restarts and respawns
+reuse, with the same open resources; the game sets it for `--start` in generated worlds only, so `basin` and `outer` still
+reset to the spawn. `--clock` already survived R (the local authority keeps `start_tick`). The snapshot gained an optional list
+of named starts (`BoatGeneratedStart`: name, position, heading); `boat_world_launch` picks one by name (ignoring case) or the
+spawn, and `boat_world_start_valid` requires a finite pose and `boat_map_water` with 6 m clearance. A bad start is reported by name
+and replaced by the spawn. `--start NAME` (a value without a comma) uses it. No title UI, and the compiled bake has no starts:
+the pack carries them in G5h, and G5i offers them. Races, work sessions, plugins with a tour or voyage keep their own start
+(an ordered tour's first shelter still wins on restart); multiplayer rooms reject `--start`.
+
+Agent-verified (macOS, Debug, 2026-11-30). New `boat_local_launch.*` (6 cases): R regressions on the compiled archipelago (the
+launch pose and `--clock` through the local authority, equal to a fresh launch), a runtime world with three starts, bad starts
+(land, outside the map, within clearance, NaN, infinite, empty name), no starts, and 20 resets with balanced borrows (close
+succeeds). With restarts forced to the spawn the two R regressions fail. Targeted tests (79) and `ctest --preset quick` (423) pass.
+CPU `archipelago` and `outer` at `--time 3` are byte-identical to 38eec88. Not checked: GPU frames (no display in this
+session), full CTest, a manual R drive.
 
 ### Astra plan review — 2026-11-28
 

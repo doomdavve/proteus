@@ -16,6 +16,13 @@ typedef struct {
     float radius; // First-arrival radius in metres.
 } BoatArchipelagoPlace;
 
+// A named place to launch from, in addition to the spawn.
+typedef struct {
+    const char *name; // Non-empty, unique in the world; matched ignoring case.
+    Vector2 position; // Simulation X/Z, navigable water with hull clearance.
+    float heading; // As SPAWN_HEADING.
+} BoatGeneratedStart;
+
 typedef struct {
     Vector3 position, normal; // Pane centre and outward normal in renderer coordinates.
     float width, height;
@@ -90,6 +97,10 @@ typedef struct BoatGeneratedWorld {
     size_t lantern_count;
     const BoatArchipelagoResident *residents;
     size_t resident_count;
+    // Named starts besides SPAWN; zero or NULL means only the spawn. A start is checked when it
+    // is chosen (boat_world_launch), never trusted.
+    const BoatGeneratedStart *starts;
+    size_t start_count;
 } BoatGeneratedWorld;
 
 // The generated world MAP is the navigation water of, or NULL (no map, or any other map).

@@ -49,7 +49,7 @@ The boat starts at Home Harbour, facing the harbour mouth. The inner channels an
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`
 for the chart. Place names appear on first approach during the current trip; they do not
 create a persistent save or a timed objective. Normal free-boating reset returns to the
-location's start. The bounded map ends at a collision boundary.
+start the run was launched with (`--start`), else the location's start. The bounded map ends at a collision boundary.
 
 Needle Pass runs between steep granite shoulders. Hidden Lagoon is surrounded by lower,
 wooded island lobes; its small shore terrace contrasts with the workshops and lifting derrick

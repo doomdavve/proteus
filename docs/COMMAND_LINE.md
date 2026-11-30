@@ -116,7 +116,12 @@ water, was retired on 2026-11-04; `--location river` now names `outer` and exits
 into the build, so there is no runtime `--seed` option. Generation and comparison commands
 are in [the world guide](PROCEDURAL_WORLD.md). Hosting and server rooms use `basin` or `outer`.
 `--start X,Z[,DEGREES]` places a boat on mapped water using simulation coordinates; heading zero
-faces −Z. It is for solo mapped free boating, not courses or rooms. Rooms on `outer` have no voyage
+faces −Z. It is for solo mapped free boating, not courses or rooms. In a generated world
+(`archipelago`) holding Backspace or R returns to that start, not the spawn; on `basin` and
+`outer` a reset still returns to the location's spawn. `--start NAME` launches from a generated
+world's named start (matched ignoring case; a name without a comma). A start that is not clear
+water is reported by name and the boat launches from the spawn; an unknown name exits. The
+compiled Skerry Reach lists no named starts yet. Rooms on `outer` have no voyage
 or solo squall.
 
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger

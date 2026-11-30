@@ -10,9 +10,27 @@ static void place_at_tour_start(BoatSession *session, const BoatVoyageRoute *rou
     session->boat.heading = route->shelters[0].heading;
 }
 
-static void reset(BoatSession *session)
+static void place_at_spawn(BoatSession *session)
 {
     boat_reset_location(&session->boat, session->world.definition);
+    if (session->launch_set) {
+        session->boat.position = session->launch_position;
+        session->boat.heading = session->launch_heading;
+    }
+}
+
+void boat_session_set_launch(BoatSession *session, Vector2 position, float heading)
+{
+    session->launch_set = true;
+    session->launch_position = position;
+    session->launch_heading = heading;
+    place_at_spawn(session);
+    boat_presentation_reset(&session->presentation);
+}
+
+static void reset(BoatSession *session)
+{
+    place_at_spawn(session);
     if (session->voyage_route && session->voyage_route->ordered)
         place_at_tour_start(session, session->voyage_route);
     boat_presentation_reset(&session->presentation);
@@ -32,6 +50,7 @@ void boat_session_init(BoatSession *session, const BoatWorldResources *resources
     boat_world_init(&session->world, resources, water);
     session->voyage_route = NULL;
     session->course_definition = NULL;
+    session->launch_set = false;
     reset(session);
     session->handling = &boat_handling_speedboat;
 }
@@ -90,7 +109,7 @@ BoatViewState boat_session_view(const BoatSession *session)
 
 void boat_session_respawn(BoatSession *session)
 {
-    boat_reset_location(&session->boat, session->world.definition);
+    place_at_spawn(session);
     boat_presentation_reset(&session->presentation);
 }
 
