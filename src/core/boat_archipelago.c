@@ -2,8 +2,6 @@
 #include "core/boat_clock.h"
 #include "core/boat_scene_definition.h"
 
-#include <math.h>
-
 // PROTEUS_ARCHIPELAGO_BAKE_DIR (CMake) swaps in another bake through forwarding headers in the
 // build tree: an offline pilot such as assets/geometry/archipelago-pilot. Unset, the shipped bake
 // below is compiled exactly as before.
@@ -19,7 +17,8 @@
 
 // A bake may state its own counts (an undressed pilot has none) and ground-table origin.
 #ifndef ARCHIPELAGO_RESIDENT_COUNT
-#define ARCHIPELAGO_RESIDENT_COUNT (sizeof(archipelago_residents) / sizeof(archipelago_residents[0]))
+#define ARCHIPELAGO_RESIDENT_COUNT                                                                 \
+    (sizeof(archipelago_residents) / sizeof(archipelago_residents[0]))
 #endif
 #ifndef ARCHIPELAGO_MOORING_COUNT
 #define ARCHIPELAGO_MOORING_COUNT (sizeof(archipelago_moorings) / sizeof(archipelago_moorings[0]))
@@ -50,18 +49,39 @@ const BoatMapDescription boat_archipelago_map = { &archipelago, archipelago_navi
 const BoatMapDescription boat_archipelago_water_surface = { &archipelago_surface,
     sizeof(archipelago_water_triangles) / sizeof(archipelago_water_triangles[0]) };
 
+// The identity stays unset: the compiled headers carry no seed, recipe or content hash (the bake's
+// manifest.json does, and is not compiled).
+const BoatGeneratedWorld boat_archipelago_world = {
+    .map = &boat_archipelago_map,
+    .water_surface = &boat_archipelago_water_surface,
+    .life = &archipelago_life,
+    .spawn = { ARCHIPELAGO_SPAWN_X, ARCHIPELAGO_SPAWN_Z },
+    .spawn_heading = ARCHIPELAGO_SPAWN_HEADING,
+    .ground = { archipelago_ground_cm, archipelago_ground_columns, archipelago_ground_rows,
+        ARCHIPELAGO_GROUND_X0, ARCHIPELAGO_GROUND_Z0, ARCHIPELAGO_GROUND_STEP },
+    .places = archipelago_places,
+    .place_count = sizeof(archipelago_places) / sizeof(archipelago_places[0]),
+    .moorings = archipelago_moorings,
+    .mooring_count = ARCHIPELAGO_MOORING_COUNT,
+    .windows = archipelago_windows,
+    .window_count = ARCHIPELAGO_WINDOW_COUNT,
+    .lanterns = archipelago_lanterns,
+    .lantern_count = ARCHIPELAGO_LANTERN_COUNT,
+    .residents = archipelago_residents,
+    .resident_count = ARCHIPELAGO_RESIDENT_COUNT,
+};
+
 const BoatArchipelagoPlace *boat_archipelago_places(size_t *count)
 {
     if (count)
-        *count = sizeof(archipelago_places) / sizeof(archipelago_places[0]);
-    return archipelago_places;
+        *count = boat_archipelago_world.place_count;
+    return boat_archipelago_world.places;
 }
 
 const Vector3 *boat_archipelago_moorings(unsigned berth)
 {
-    return berth < ARCHIPELAGO_MOORING_COUNT
-        ? archipelago_moorings[berth]
-        : NULL;
+    return berth < boat_archipelago_world.mooring_count ? boat_archipelago_world.moorings[berth]
+                                                        : NULL;
 }
 
 BoatModelSpec boat_archipelago_fishing_spec(void)
@@ -84,44 +104,34 @@ BoatModelSpec boat_archipelago_fishing_spec(void)
 Vector2 boat_archipelago_spawn(float *heading)
 {
     if (heading)
-        *heading = ARCHIPELAGO_SPAWN_HEADING;
-    return (Vector2) { ARCHIPELAGO_SPAWN_X, ARCHIPELAGO_SPAWN_Z };
+        *heading = boat_archipelago_world.spawn_heading;
+    return boat_archipelago_world.spawn;
 }
 
-const BoatSceneDefinition *boat_archipelago_life(void) { return &archipelago_life; }
+const BoatSceneDefinition *boat_archipelago_life(void) { return boat_archipelago_world.life; }
 
 const BoatArchipelagoResident *boat_archipelago_residents(size_t *count)
 {
     if (count)
-        *count = ARCHIPELAGO_RESIDENT_COUNT;
-    return archipelago_residents;
+        *count = boat_archipelago_world.resident_count;
+    return boat_archipelago_world.residents;
 }
 
 float boat_archipelago_ground(Vector2 position)
 {
-    float u = (position.x - ARCHIPELAGO_GROUND_X0) / ARCHIPELAGO_GROUND_STEP,
-          v = (position.y - ARCHIPELAGO_GROUND_Z0) / ARCHIPELAGO_GROUND_STEP;
-    if (!(u >= 0 && v >= 0 && u < archipelago_ground_columns - 1
-            && v < archipelago_ground_rows - 1))
-        return 0;
-    int x = (int)floorf(u), z = (int)floorf(v);
-    float tx = u - x, tz = v - z;
-    const unsigned short *a = archipelago_ground_cm + z * archipelago_ground_columns + x;
-    const unsigned short *b = a + archipelago_ground_columns;
-    return ((a[0] + (a[1] - (float)a[0]) * tx) * (1 - tz) + (b[0] + (b[1] - (float)b[0]) * tx) * tz)
-        * .01f;
+    return boat_generated_ground(&boat_archipelago_world.ground, position);
 }
 
 const BoatArchipelagoLantern *boat_archipelago_lanterns(size_t *count)
 {
     if (count)
-        *count = ARCHIPELAGO_LANTERN_COUNT;
-    return archipelago_lanterns;
+        *count = boat_archipelago_world.lantern_count;
+    return boat_archipelago_world.lanterns;
 }
 
 const BoatArchipelagoWindow *boat_archipelago_windows(size_t *count)
 {
     if (count)
-        *count = ARCHIPELAGO_WINDOW_COUNT;
-    return archipelago_windows;
+        *count = boat_archipelago_world.window_count;
+    return boat_archipelago_world.windows;
 }

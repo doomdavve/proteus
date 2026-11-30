@@ -1,7 +1,7 @@
 # Skerry Reach procedural archipelago
 
 **State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
-**Open** — G0–G7 (G3 closes after the G3b drive); remaining L2/L3–L6 work stays with the owners below.
+**Open** — G5–G7, the G1c, G2 and G3 user reviews (G3 closes after the G3b drive); remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 (offline bake, launch-time generation or both); G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5b ([steps](#g5-steps)); delivery (offline bake, launch-time generation or both) undecided. G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1150,6 +1150,31 @@ and a red boathouse behind it) and [seed 24, ferry alongside the KYRKVIK pier](p
 | Shipped bake's inward dock skirts | Kept open | G5 (rebake the shipped bake with the delivery choice) |
 | Protocol v17 and room definition v7 | Release note: the next release needs the server and client upgraded together (Winterfell room and browser client); compatibility break approved by the user | Release step |
 | Reservations are whole run spans; no player-contact test on generated hulls | Kept open | G7 closing review |
+
+### G5 steps
+
+The snapshot must serve offline packs, a native runtime or both; the user has not chosen delivery.
+
+| Step | Work | Status |
+| --- | --- | --- |
+| G5a | Caller-owned snapshot type; the compiled bake is one const instance | Implemented 2026-11-30 |
+| G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Next |
+| G5c | Places, minimap and lighting consumers read the snapshot | Open |
+| G5d | Slot unload, generation IDs and borrow refusal | Open |
+| G5e | Nearby starts and reset | Open |
+| G5f | Failure and seed diagnostics | Open |
+| G5g | Generated-seed agreement check (CPU, GPU and collision) | Open |
+
+**G5a (2026-11-30).** `BoatGeneratedWorld` (`src/core/boat_generated_world.h`, which owns the ownership and lifetime
+rules) borrows map and render water, life, spawn, ground, places, moorings, windows, lanterns and residents, plus an
+identity. `boat_archipelago_world` is the compiled instance; the old accessors read it. Its seed, recipe and content
+hash are unset: the baked headers do not carry them (only `manifest.json` does). The pointer comparisons are unchanged.
+
+Agent-verified (macOS, Debug): clean build (only raylib's own `stb_vorbis.c` warning); `boat_archipelago` (with a new
+snapshot check), `boat_core_boundary`, `module_includes` and `boat_net_boundary` passed; `ctest --preset quick` 417 of
+417; `wake_velocity` and `validate_boat_archipelago_pilot` built with `PROTEUS_ARCHIPELAGO_BAKE_DIR` set to the G4b
+seed-5 bake, and the pilot validator passed; `--no-audio --renderer cpu --location archipelago --time 3` captures from
+the parent commit (6284fc6) and this step are byte-identical. Not checked: full CTest, GPU, other seeds, a pilot capture, any drive.
 
 ### Astra plan review — 2026-11-28
 

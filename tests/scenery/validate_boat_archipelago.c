@@ -519,6 +519,33 @@ static int house_windows(void)
     return 0;
 }
 
+static int snapshot(void)
+{
+    const BoatGeneratedWorld *world = &boat_archipelago_world;
+    CHECK(world->map == &boat_archipelago_map
+        && world->map == boat_location(BOAT_LOCATION_ARCHIPELAGO)->map);
+    CHECK(world->water_surface == &boat_archipelago_water_surface);
+    CHECK(world->life == boat_archipelago_life());
+    CHECK(world->mooring_count == world->life->berth_count);
+    CHECK(boat_archipelago_moorings(0) == world->moorings[0]);
+    CHECK(!boat_archipelago_moorings((unsigned)world->mooring_count));
+    CHECK(
+        !world->identity.seed_set && !world->identity.recipe && !world->identity.content_sha256[0]);
+
+    // A second instance, filled at run time from caller-owned arrays.
+    unsigned short heights[6];
+    for (int i = 0; i < 6; ++i)
+        heights[i] = (unsigned short)(i * 100);
+    BoatGeneratedWorld loaded
+        = { .identity = { .seed_set = true }, .ground = { heights, 3, 2, 10, 20, 4 } };
+    CHECK(boat_generated_ground(&loaded.ground, (Vector2) { 12, 22 }) == 2);
+    CHECK(boat_generated_ground(&loaded.ground, (Vector2) { 18, 22 }) == 0);
+    CHECK(boat_generated_ground(&loaded.ground, (Vector2) { 12, 24 }) == 0);
+    CHECK(boat_generated_ground(&loaded.ground, (Vector2) { NAN, 22 }) == 0);
+    puts("archipelago_snapshot=ok");
+    return 0;
+}
+
 static int scenery(void)
 {
     const BoatWorldDefinition *location = boat_location(BOAT_LOCATION_ARCHIPELAGO);
@@ -566,6 +593,7 @@ int main(void)
     CHECK(lanterns() == 0);
     CHECK(pier_surface() == 0);
     CHECK(house_windows() == 0);
+    CHECK(snapshot() == 0);
     CHECK(scenery() == 0);
     puts("boat_archipelago=ok");
     return 0;
