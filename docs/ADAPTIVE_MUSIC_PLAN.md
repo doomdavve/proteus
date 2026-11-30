@@ -352,7 +352,13 @@ Audition commands (run from the repository root with the pinned SDK configured):
   --write-wav build/am2-transition-check.wav
 ```
 
-Verification on macOS Apple Silicon, Debug, pinned SunVox SDK enabled: targeted CTest lane
+Verification on macOS Apple Silicon, Debug, pinned SunVox SDK enabled: full and `--target ci`
+builds passed warning-clean; `ctest --preset full` passed 622/639 tests in the sandbox
+(16 loopback-socket/process failures and `archipelago_atlas_bake` timing out at its 700 s
+limit under 8-way parallel load), `archipelago_atlas_bake` passed 1/1 standalone in 263.46 s,
+the 16 socket/process tests passed 16/16 outside the sandbox in 5.20 s, and `ctest --preset ci`
+passed 137/137 outside the sandbox in 6.93 s (after stopping at 128/130 in the sandbox on
+loopback sockets). Targeted CTest lane
 `ctest --test-dir build --output-on-failure -R "music|plugin_data_boundary|module_includes|core_boundary|test_time"`
 passed 14/14 tests (`boat_plugin_state.music_control_capabilities`,
 `boat_plugin_state.music_requests`, `music_package_is_valid`, `music_scheduler_is_valid`,
