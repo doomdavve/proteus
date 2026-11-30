@@ -277,6 +277,17 @@ owner and its view are destroyed, and over three view recreate cycles with the c
 It also resizes a view through portrait, wide and default targets with smoothing off/on;
 returning to the default target must reproduce the exact original pixels. Invalid dimensions
 must leave the existing renderable targets intact.
+`boat_world_agreement` (`core;cpu`, about 1.3 s; G5g) runs `scenery/boat_world_check.h` on the
+compiled Skerry Reach with its pack: the water each renderer draws and the pack's leading water
+must equal collision water (count, bounds, vertex hash), and starts, berths, service stops,
+voyage and traffic samples, places, moorings, windows, lanterns, residents and list caps must lie
+in navigable water and in the map, with finite values. It then damages a run-time copy one thing
+at a time (scenery and drawn water, a berth or start onto land, a route across land, NaN or
+far-away items, caps) and requires the check to name each. It is registered in shipped and pilot
+(`PROTEUS_ARCHIPELAGO_BAKE_DIR`) builds alike, and the pilot's `boat_archipelago_pilot` runs the
+same check first. `gpu_world_agreement` (`boat_water_review --check-gpu-world`, `gpu`) draws the
+compiled world and two run-time worlds on one kept view and compares the water the GPU uploaded
+(its retained unindexed source) with the world's, through the same check.
 `tile_culling` (`boat_water_review --check-culling`, `gpu`, about 9 s; adventure A2.3)
 renders 144 river poses (512 m and 1 km tiles, six route stops, four headings, default, close
 and overview cameras) culled and unculled, on the GPU with waves and on the CPU on flat water.

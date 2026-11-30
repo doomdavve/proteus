@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5g ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5h ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1172,7 +1172,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5d | Slot unload, generation IDs and borrow refusal | Implemented 2026-11-30 |
 | G5e | Nearby starts and reset | Implemented 2026-11-30 |
 | G5f | Failure and seed diagnostics | Implemented 2026-11-30 |
-| G5g | Generated-seed agreement check (CPU, GPU and collision) | Open |
+| G5g | Generated-seed agreement check (CPU, GPU and collision) | Implemented 2026-11-30; GPU half not run (no display) |
 | G5h | World pack format and writer; bounds-checked loader with corrupt-file tests | Open |
 | G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
 | G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
@@ -1308,6 +1308,37 @@ CPU `archipelago` and `outer` at `--time 3` are byte-identical to fb10e07. GPU (
 `archipelago` and `outer` at `--time 3` are byte-identical between 38eec88, fb10e07 and this build (the owed G5e GPU check).
 Not checked: full CTest, `archipelago_atlas_bake`, the `--start 60,-80,90` capture (every build, including 38eec88, refuses it
 on the compiled bake: "Map spawn is not navigable", so no frame exists), a manual play, other platforms.
+
+**G5g (2026-11-30).** `scenery/boat_world_check.[ch]` (`proteus_boat_scenery`) is one function over a ready
+`BoatWorldResources` (its generated world and collision map) plus optional data built from it: the loaded pack's description,
+the water the CPU draws (`boat_water_render_map(map)->mesh`) and the unindexed water source a GPU uploaded. It returns every
+violation with a stable check name, item and values (`boat_world_check(input, out, capacity)`), allocates nothing and reads no
+file, so G5h's loader can call it on a just-loaded pack and a run-time snapshot alike; it needs the resources and, for the
+scenery and GPU rules, those meshes. Rules: drawn water's leading triangles, the pack's leading water and the GPU's bound water
+equal collision water in count, bounds and a vertex hash (`boat_water_fingerprint[_positions]`, equal for indexed and
+unindexed data); every vertex finite; spawn, starts and places navigable with `BOAT_START_CLEARANCE` (6 m, the player routing
+radius; the generator keeps 12 m shore masks and its atlas test 18 m for places); berth, service-path and closed-route hulls
+on a 5 x 3 grid in water (0 m); service and traffic centrelines 6 m from shore beyond 150 m of the service's start and calls
+(the bake's own validator rule, which the generator exceeds with 11 m); berths and moving craft have contacts where drawn;
+moorings, windows, lanterns, places and residents finite and inside the water and pack extent plus 2 m; caps (berths 128,
+parts, which are the scene modules, 64, vessels 6, services 8, places 32, moorings at most one per berth, resident points 24).
+The apron exception is the only one encoded. `boat_archipelago_pilot` now runs the check first and keeps its remaining
+assertions; the check is registered as `boat_world_agreement` (about 1.3 s, `core;cpu`, in shipped and pilot builds) and also
+damages a run-time copy one thing at a time, requiring each to be named. `gpu_world_agreement`
+(`boat_water_review --check-gpu-world`, `gpu`) feeds the GPU's retained water source (`retain_map_sources`) through the same
+check for the compiled world and compares it with two run-time worlds on one kept view.
+
+Agent-verified (macOS, Debug, 2026-11-30). `boat_world_agreement` passes on the shipped Skerry Reach with its pack (36,239
+collision water triangles, 36,304 drawn) and, in scratch builds configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR` for the
+read-only seed bakes under `build/g4b/` of the living-archipelago tree, with no violation on seeds 5, 22, 24, 103, 107, 12
+and 23 (each with its own `scenery.bin`; 173,735 to 250,890 water triangles). The seed-shaped assertions of
+`boat_archipelago_pilot` that follow the check fail on four seeds, unchanged from before: fewer than three gull flocks on 103 and
+107, and no multi-stop ferry on 12 and 23 (pass on 5, 22, 24). Targeted tests (`boat_archipelago`, `boat_world_agreement`,
+`boat_world_lifetime`, `boat_local_launch.*`, `boat_scenery`, `boat_core_boundary`, `module_includes`, `test_time`: 14) and
+`ctest --preset quick` (426) pass. Not checked: the GPU half. The display was unavailable (`Failed to initialize platform`),
+so `gpu_world_agreement` compiled but did not run, ten `gpu_view_lifecycle` runs all stopped at window creation, and the
+`--start` GPU capture against 38eec88 was not made; the navigable start for it is `0,-40,0` (6 m collision query: water with
+12 m clearance, CPU `--start 0,-40,0` loads). Also not checked: full CTest, seeds without a bake, other platforms.
 
 ### Astra plan review — 2026-11-28
 

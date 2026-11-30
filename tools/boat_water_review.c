@@ -12,10 +12,12 @@
 #include "render/boat_gpu.h"
 #include "render/boat_rearview.h"
 #include "render/boat_screen.h"
+#include "render/boat_water_mesh.h"
 #include "rlgl.h"
 #include "support/boat_test_generated.h"
 #include "support/boat_test_maps.h"
 #include "support/boat_test_session.h"
+#include "support/boat_test_world_check.h"
 #include "wake_velocity/boat_profile.h"
 
 #include <math.h>
@@ -1247,6 +1249,122 @@ static bool gpu_world_reuse(void)
     free(w);
     printf("gpu_world_reuse=%s cycles=6\n", ok ? "ok" : "failed");
     return ok;
+}
+
+// G5g: what a GPU binds for a world is that world's own water. The scene keeps the unindexed source
+// of every water range it uploaded (retain_map_sources); this gathers it, freed by the caller.
+static float *gpu_bound_water(const WaterfrontGpuScene *scene, size_t *triangles)
+{
+    size_t vertices = scene->water.vaoId ? (size_t)scene->water.vertexCount : 0;
+    for (int i = 0; i < scene->water_more_count; ++i)
+        vertices += (size_t)scene->water_more[i].vertexCount;
+    float *xyz = malloc(vertices * 3 * sizeof(float) + 1);
+    size_t at = 0;
+    for (int i = -1; xyz && i < scene->water_more_count; ++i) {
+        const Mesh *mesh = i < 0 ? &scene->water : &scene->water_more[i];
+        if (!mesh->vaoId || !mesh->vertices)
+            continue;
+        memcpy(xyz + at * 3, mesh->vertices, (size_t)mesh->vertexCount * 3 * sizeof(float));
+        at += (size_t)mesh->vertexCount;
+    }
+    *triangles = xyz && at == vertices ? vertices / 3 : 0;
+    return xyz;
+}
+
+// The compiled Skerry Reach passes boat_world_check with the GPU's own bound water; then one kept
+// view binds two run-time worlds in turn and holds each one's mesh, never the other's.
+static int check_gpu_world(void)
+{
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
+    InitWindow(320, 200, "World agreement probe");
+    if (!IsWindowReady())
+        return 1;
+    static BoatSession session;
+    BoatGpu gpu = { 0 };
+    int result = 1;
+    TestGenerated *w = NULL;
+#define EXPECT(test)                                                                               \
+    do {                                                                                           \
+        if (!(test)) {                                                                             \
+            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #test);                             \
+            goto cleanup;                                                                          \
+        }                                                                                          \
+    } while (0)
+    EXPECT(boat_gpu_init(&gpu, false));
+    gpu.scene.retain_map_sources = true;
+    const BoatWorldResources *resources = test_world(BOAT_LOCATION_ARCHIPELAGO);
+    boat_session_init(&session, resources, boat_water_gentle());
+    Image frame = { 0 };
+    EXPECT(gpu_frame(&gpu, &session, &frame));
+    UnloadImage(frame);
+    size_t bound = 0;
+    float *xyz = gpu_bound_water(&gpu.scene, &bound);
+    const BoatMapDescription *map = resources->map.description;
+    const Mesh3D *drawn = boat_water_render_map(map)->mesh;
+    BoatWorldViolation violations[32];
+    size_t found = xyz ? boat_world_check(&(BoatWorldCheckInput) { .resources = resources,
+                                              .scenery = boat_scenery_of(map),
+                                              .cpu_water = drawn,
+                                              .gpu_water_xyz = xyz,
+                                              .gpu_water_triangles = bound },
+                             violations, 32)
+                       : 1;
+    test_world_check_print("compiled Skerry Reach (GPU)", violations, found < 32 ? found : 32);
+    WaterfrontGpuGeometry geometry = waterfront_gpu_scene_geometry(&gpu.scene);
+    printf("gpu_world compiled: bound_triangles=%zu bound_vertices=%zu bound_bytes=%zu "
+           "ranges=%d drawn_triangles=%zu collision_triangles=%zu violations=%zu "
+           "retained_cpu_bytes=%zu\n",
+        bound, bound * 3, bound * 3 * 3 * sizeof(float), 1 + gpu.scene.water_more_count,
+        drawn->triangle_count, map->mesh->triangle_count, found, geometry.retained_cpu_bytes);
+    free(xyz);
+    boat_session_destroy(&session);
+    EXPECT(found == 0 && bound == drawn->triangle_count);
+    boat_gpu_destroy(&gpu);
+    gpu = (BoatGpu) { 0 };
+
+    // Run-time worlds through one kept view.
+    w = malloc(sizeof(*w));
+    EXPECT(w && boat_gpu_init(&gpu, false));
+    gpu.scene.retain_map_sources = true;
+    BoatWaterFingerprint seen[2] = { 0 };
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        int kind = cycle % 2;
+        BoatWorldResources own = { 0 };
+        EXPECT(test_generated_open(w, kind) && test_generated_load(w)
+            && boat_world_resources_init(&own, &w->definition));
+        boat_session_init(&session, &own, boat_water_gentle());
+        EXPECT(gpu_frame(&gpu, &session, &frame));
+        UnloadImage(frame);
+        size_t triangles = 0;
+        float *source = gpu_bound_water(&gpu.scene, &triangles);
+        BoatWaterFingerprint bound_print = boat_water_fingerprint_positions(source, triangles);
+        BoatWaterFingerprint world_print
+            = boat_water_fingerprint(boat_water_render_map(&w->map)->mesh, SIZE_MAX);
+        printf("gpu_world runtime kind=%d: bound_triangles=%zu world_triangles=%zu "
+               "bound_hash=%016llx world_hash=%016llx\n",
+            kind, bound_print.triangles, world_print.triangles,
+            (unsigned long long)bound_print.hash, (unsigned long long)world_print.hash);
+        bool same = triangles == world_print.triangles && bound_print.hash == world_print.hash
+            && bound_print.min.x == world_print.min.x && bound_print.max.x == world_print.max.x;
+        free(source);
+        seen[kind] = bound_print;
+        boat_session_destroy(&session);
+        boat_world_resources_destroy(&own);
+        boat_gpu_release_map(&gpu);
+        EXPECT(boat_scenery_release(&w->map) && boat_generated_world_close(&w->world));
+        test_generated_free(w);
+        EXPECT(same);
+    }
+    EXPECT(seen[0].hash != seen[1].hash);
+#undef EXPECT
+    printf("gpu_world=ok\n");
+    result = 0;
+cleanup:
+    boat_gpu_destroy(&gpu);
+    if (w)
+        TEST_ARENA_UNPOISON(w, sizeof(*w));
+    free(w);
+    return result;
 }
 
 // A1.5: GPU views with private owners and waves, so both patch caches build. Two river owners,
@@ -3907,6 +4025,7 @@ int main(int argc, char **argv)
     bool use_gpu = true, waves = false, check = false, sequence = false, visible = false;
     bool instancing = false, geometry = false;
     bool gpu_check = false, gpu_views = false, gpu_lifecycle = false, culling = false;
+    bool gpu_world = false;
     bool presentation_check = false, light_clusters_check = false;
     bool detail = false, wake_stamp = false, water_history = false, scene_depth = false;
     const char *clip_dir = NULL, *place_dir = NULL;
@@ -3947,6 +4066,8 @@ int main(int argc, char **argv)
             gpu_views = true;
         else if (strcmp(argv[i], "--check-gpu-lifecycle") == 0)
             gpu_lifecycle = true;
+        else if (strcmp(argv[i], "--check-gpu-world") == 0)
+            gpu_world = true;
         else if (strcmp(argv[i], "--check-culling") == 0)
             culling = true;
         else if (strcmp(argv[i], "--check-presentation") == 0)
@@ -4063,7 +4184,8 @@ int main(int argc, char **argv)
             use_gpu = strcmp(name, "gpu") == 0;
         } else {
             puts("Usage: boat_water_review --check [--waves] | --check-gpu | --check-gpu-views\n"
-                 "       boat_water_review --check-gpu-lifecycle | --check-culling\n"
+                 "       boat_water_review --check-gpu-lifecycle | --check-gpu-world\n"
+                 "       boat_water_review --check-culling\n"
                  "       boat_water_review --check-presentation | --check-light-clusters\n"
                  "       boat_water_review --check-instancing | --geometry | --compare A B\n"
                  "       boat_water_review --stress-state\n"
@@ -4146,7 +4268,8 @@ int main(int argc, char **argv)
             : scenario && strcmp(scenario, "river") && strcmp(scenario, "outer")
                 && strcmp(scenario, "stress")
             ? "--scenario must be river, outer or stress"
-            : check || gpu_check || gpu_views || gpu_lifecycle || output || sequence || review_dir
+            : check || gpu_check || gpu_views || gpu_lifecycle || gpu_world || output || sequence
+                || review_dir
             ? "--benchmark excludes --check, --check-gpu*, --output, --review and --sequence"
             : !use_gpu ? "--benchmark supports only --renderer gpu"
             : !*bench || strlen(bench) > 4000 || bench[strlen(bench) - 1] == '/'
@@ -4168,7 +4291,7 @@ int main(int argc, char **argv)
             = !*qualify || strlen(qualify) > 4000 || qualify[strlen(qualify) - 1] == '/'
             ? "--lighting-qualify needs a file prefix of 1..4000 bytes"
             : bench || check || output || review_dir || sequence || gpu_check || gpu_views
-                || gpu_lifecycle || culling || instancing || detail || geometry
+                || gpu_lifecycle || gpu_world || culling || instancing || detail || geometry
                 || presentation_check || light_clusters_check || wake_stamp || water_history
                 || scene_depth || clip_dir || place_dir || aa_name || pacing || visible
             ? "--lighting-qualify excludes benchmark, check, review, output and pacing modes"
@@ -4190,7 +4313,7 @@ int main(int argc, char **argv)
     }
     if (review_dir
         && (check || output || sequence || visible || aa_name || pacing || scenario || gpu_check
-            || gpu_views || gpu_lifecycle || culling || instancing))
+            || gpu_views || gpu_lifecycle || gpu_world || culling || instancing))
         return 2;
     if ((review_resolution != BOAT_RESOLUTION_LOW || review_hdr >= 0)
         && !(qualify || (use_gpu && (review_dir || bench)))) {
@@ -4199,9 +4322,9 @@ int main(int argc, char **argv)
             "lighting-qualification runs.\n");
         return 2;
     }
-    if (gpu_check || gpu_views || gpu_lifecycle || culling || detail || instancing || geometry
-        || presentation_check || light_clusters_check || wake_stamp || water_history || scene_depth
-        || clip_dir || place_dir) {
+    if (gpu_check || gpu_views || gpu_lifecycle || gpu_world || culling || detail || instancing
+        || geometry || presentation_check || light_clusters_check || wake_stamp || water_history
+        || scene_depth || clip_dir || place_dir) {
         SetTraceLogLevel(LOG_WARNING);
         if (place_dir)
             return clip_frames > 0 && clip_frames <= 3600
@@ -4218,6 +4341,7 @@ int main(int argc, char **argv)
             : instancing           ? check_instancing()
             : culling              ? check_culling()
             : detail               ? check_detail()
+            : gpu_world            ? check_gpu_world()
             : gpu_lifecycle        ? check_gpu_lifecycle()
             : gpu_views            ? check_gpu_views()
                                    : check_gpu_water();

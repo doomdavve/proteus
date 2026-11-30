@@ -1,7 +1,10 @@
 /* G1b-3: the coast-atlas pilot bake (PROTEUS_ARCHIPELAGO_BAKE_DIR) keeps its voyages honest:
  * hull-clear berths and paths, service validation at every berth pose, one owner per hull,
  * non-overlapping berth reservations, seek consistency, separation between the scheduled craft
- * and a spawn that faces the village. Virtual clock only: ticks are evaluated directly. */
+ * and a spawn that faces the village. Virtual clock only: ticks are evaluated directly.
+ * G5g: hull-in-water for berths and voyage samples, and the 6 m shore clearance of open legs, are
+ * rules of scenery/boat_world_check.h (the same function every generated world passes), run here
+ * first; this validator keeps the rest of the voyage rules and takes the world it checks. */
 #include "core/boat.h"
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
@@ -12,6 +15,8 @@
 #include "core/waterfront_flock.h"
 #include "core/waterfront_route.h"
 #include "core/waterfront_service.h"
+#include "scenery/boat_world_check.h"
+#include "support/boat_test_world_check.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -25,36 +30,7 @@
         }                                                                                          \
     } while (0)
 
-// Hull samples (a 5 x 3 grid) in simulation X/Z for a hull at X,Z with path heading H: forward
-// is (sin h, -cos h) and right is (cos h, sin h).
-static int hull_in_water(
-    const BoatMap *map, double x, double z, double h, BoatModelSpec spec, const char *what)
-{
-    double fx = sin(h), fz = -cos(h), rx = cos(h), rz = sin(h);
-    for (int i = -2; i <= 2; ++i)
-        for (int j = -1; j <= 1; ++j) {
-            double a = i * spec.length * .25, b = j * spec.beam * .5;
-            Vector2 p = { (float)(x + fx * a + rx * b), (float)(z + fz * a + rz * b) };
-            if (!boat_map_water(map, p, 0)) {
-                fprintf(stderr, "%s: hull sample (%g,%g) of pose (%g,%g,%g) is not water\n", what,
-                    p.x, p.y, x, z, h);
-                return 1;
-            }
-        }
-    return 0;
-}
-
-static int berth_hulls(const BoatMap *map, const BoatSceneDefinition *scene)
-{
-    for (unsigned i = 0; i < scene->berth_count; ++i) {
-        const BoatSceneBerth *b = &scene->berths[i];
-        if (hull_in_water(map, b->x, b->z, b->heading, boat_scene_berth_resolve(b), b->id))
-            return 1;
-    }
-    return 0;
-}
-
-static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
+static int voyages(const BoatSceneDefinition *scene)
 {
     CHECK(scene->services_present && scene->service_count >= 3 && scene->vessel_count == scene->service_count);
     WaterfrontRouteDiagnostic route_diagnostic;
@@ -109,27 +85,6 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
         uint64_t last
             = s->start_tick + (s->runs > 1 ? (uint64_t)(s->runs - 1) * s->repeat_ticks : 0);
         horizon = last + total > horizon ? last + total : horizon;
-        BoatRoutePose start;
-        CHECK(boat_route_path_evaluate(paths[i], 0, &start, NULL));
-        for (uint64_t t = 0; t <= total; t += 60) {
-            BoatRoutePose p;
-            CHECK(boat_route_path_evaluate(paths[i], t, &p, NULL));
-            if (hull_in_water(map, p.x, p.z, p.heading, hull, s->id))
-                return 1;
-            // Away from the aprons the centreline keeps clear of the shore.
-            double nearest = hypot(p.x - start.x, p.z - start.z);
-            for (unsigned k = 0; k <= s->later_count; ++k) {
-                const BoatSceneBerth *call = boat_scene_find_berth(scene, boat_scene_service_stop_berth(s, k));
-                double d = hypot(p.x - call->x, p.z - call->z);
-                nearest = d < nearest ? d : nearest;
-            }
-            if (nearest > 150
-                && !boat_map_water(map, (Vector2) { (float)p.x, (float)p.z }, 6)) {
-                fprintf(stderr, "%s tick %llu (%g,%g) is within 6 m of the shore\n", s->id,
-                    (unsigned long long)t, p.x, p.z);
-                return 1;
-            }
-        }
     }
     // Berth reservations never overlap; a vessel is owned by one service at a time.
     for (unsigned i = 0; i < scene->service_count; ++i)
@@ -213,10 +168,10 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
     return 0;
 }
 
-static int spawn_faces_village(const BoatMap *map)
+static int spawn_faces_village(const BoatMap *map, const BoatGeneratedWorld *world)
 {
-    float heading = boat_archipelago_world.spawn_heading;
-    Vector2 at = boat_archipelago_world.spawn;
+    float heading = world->spawn_heading;
+    Vector2 at = world->spawn;
     CHECK(boat_map_water(map, at, 10));
     Vector2 forward = { sinf(heading), -cosf(heading) };
     int run = 0;
@@ -224,11 +179,26 @@ static int spawn_faces_village(const BoatMap *map)
         && boat_map_water(map, (Vector2) { at.x + forward.x * run, at.y + forward.y * run }, 4))
         run += 2;
     // The village is dead ahead and the open run reaches at least 60 m (the shore ends it).
-    const BoatArchipelagoPlace *places = boat_archipelago_world.places;
-    CHECK(boat_archipelago_world.place_count > 0);
+    const BoatArchipelagoPlace *places = world->places;
+    CHECK(world->place_count > 0);
     Vector2 to = { places[0].position.x - at.x, places[0].position.y - at.y };
     CHECK(to.x * forward.x + to.y * forward.y > 0);
     CHECK(run >= 60);
+    return 0;
+}
+
+// One world: the shared agreement check first, then this validator's own voyage rules.
+static int validate_world(const BoatWorldResources *resources)
+{
+    const BoatGeneratedWorld *world = resources->map.description->generated;
+    CHECK(world);
+    BoatWorldViolation violations[32];
+    size_t found = boat_world_check(&(BoatWorldCheckInput) { .resources = resources }, violations,
+        sizeof(violations) / sizeof(*violations));
+    test_world_check_print("pilot", violations, found < 32 ? found : 32);
+    CHECK(found == 0);
+    CHECK(voyages(world->life) == 0);
+    CHECK(spawn_faces_village(&resources->map, world) == 0);
     return 0;
 }
 
@@ -236,11 +206,10 @@ int main(void)
 {
     BoatWorldResources resources;
     CHECK(boat_world_resources_init(&resources, boat_location(BOAT_LOCATION_ARCHIPELAGO)));
-    const BoatSceneDefinition *scene = boat_archipelago_world.life;
-    CHECK(berth_hulls(&resources.map, scene) == 0);
-    CHECK(voyages(&resources.map, scene) == 0);
-    CHECK(spawn_faces_village(&resources.map) == 0);
+    int result = validate_world(&resources);
     boat_world_resources_destroy(&resources);
+    if (result)
+        return result;
     puts("boat_archipelago_pilot=ok");
     return 0;
 }

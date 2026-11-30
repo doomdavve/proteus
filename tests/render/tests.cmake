@@ -149,6 +149,10 @@ if(PROTEUS_GPU_TESTS)
     PASS_REGULAR_EXPRESSION "scene_depth=ok")
   add_test(NAME gpu_view_lifecycle COMMAND boat_water_review --check-gpu-lifecycle)
   set_tests_properties(gpu_view_lifecycle PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
+  # G5g: the water a GPU binds for the compiled and for run-time worlds is the world's own.
+  add_test(NAME gpu_world_agreement COMMAND boat_water_review --check-gpu-world)
+  set_tests_properties(gpu_world_agreement PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
+    PASS_REGULAR_EXPRESSION "gpu_world=ok")
   add_test(NAME boat_river_benchmark_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/render/validate_boat_water_benchmark.py
     $<TARGET_FILE:boat_water_review>)

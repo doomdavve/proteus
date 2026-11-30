@@ -50,6 +50,24 @@ add_test(NAME boat_world_lifetime COMMAND validate_boat_world_lifetime)
 set_tests_properties(boat_world_lifetime PROPERTIES LABELS "cpu"
   PASS_REGULAR_EXPRESSION "boat_world_lifetime=ok")
 
+# G5g: CPU drawing, GPU source data, collision and the life scene agree on the compiled world; a
+# run-time copy is damaged one thing at a time. Its pack is the shipped one, or the pilot bake's.
+add_executable(validate_boat_world_agreement tests/scenery/validate_boat_world_agreement.c)
+target_link_libraries(validate_boat_world_agreement PRIVATE proteus_render)
+target_compile_options(validate_boat_world_agreement PRIVATE ${PROTEUS_WARNINGS})
+if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
+  get_filename_component(PROTEUS_ARCHIPELAGO_PACK_DIR "${PROTEUS_ARCHIPELAGO_BAKE_DIR}" ABSOLUTE
+    BASE_DIR "${PROJECT_SOURCE_DIR}")
+  target_compile_definitions(validate_boat_world_agreement PRIVATE
+    PROTEUS_ARCHIPELAGO_PACK="${PROTEUS_ARCHIPELAGO_PACK_DIR}/scenery.bin")
+else()
+  target_compile_definitions(validate_boat_world_agreement PRIVATE
+    PROTEUS_ARCHIPELAGO_PACK="${PROJECT_SOURCE_DIR}/assets/geometry/archipelago/scenery.bin")
+endif()
+add_test(NAME boat_world_agreement COMMAND validate_boat_world_agreement)
+set_tests_properties(boat_world_agreement PROPERTIES LABELS "core;cpu"
+  PASS_REGULAR_EXPRESSION "boat_world_agreement=ok")
+
 # G1b-3: only a build configured with PROTEUS_ARCHIPELAGO_BAKE_DIR holds the pilot's voyages.
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   add_executable(validate_boat_archipelago_pilot tests/scenery/validate_boat_archipelago_pilot.c)
