@@ -1,9 +1,9 @@
 # Music plugin v1 proposal (AM0)
 
-Status: AM1 standalone free-package subset implemented; game/control/browser integration proposed.
+Status: AM1 standalone package and AM2 scheduler/audition implemented locally; AM3 game/browser integration proposed.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md). Evidence: [AM0](MUSIC_AM0.md).
 The [current API](PLUGIN_API.md#standalone-music-audition-am1) describes the implemented
-standalone scope; gameplay grants, control requests and browser carriers below remain planned.
+standalone scope; AM3 game ownership, browser carriers and room references below remain planned.
 
 ## Versioning and package
 
@@ -193,7 +193,7 @@ separate manual qualification. AM1 implements the descriptor, not this entire ro
 
 The audition accepts a 32-bar score period so the complete original A little boat melody
 can be compared at 84 BPM, including its one-beat delayed entry over rolled chords. This period
-is for score repetition. AM2 must introduce a shorter musical transition grid and preserve
-song position when selecting a mood; waiting for the full 32-bar repeat would be unresponsive.
-Transition polyphony must be checked against that grid when it is introduced. The current
-standalone tool still starts selected moods afresh and implements no live transition API.
+is for score repetition. AM2 adds optional `transition_ticks` (default 384, 768 in A little boat)
+so `music_audition --live` and `--switch` preserve song position across shorter harmonic joins
+rather than waiting for the full 32-bar repeat, with grid-aware cross-mood release polyphony
+validation.

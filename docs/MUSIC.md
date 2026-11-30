@@ -48,10 +48,31 @@ cmake --build build --target music_audition -j
 Use the corresponding x64 macOS or Linux library path on those hosts. The tool currently
 builds on the same native platforms as the AM0 probe; Windows qualification remains open.
 Press **1** for Harbour, **2** for Open water, **Space** to restart the selected mood and
-**Escape** to exit. Selection starts a fresh audition; live phrase-boundary mood changes are
-AM2 work. Omit `--play` for display/device-free rendering. `--repeats 1..4` chooses how many
-complete phrases to render (one by default). A scripted `--play --frames 180` check selects the
-next mood halfway through and saves `audition.png` before closing.
+**Escape** to exit in AM1 `--play` mode (which starts each mood from its beginning). Omit
+`--play` for display/device-free AM1 rendering. `--repeats 1..4` chooses how many complete
+phrases to render (one by default). A scripted `--play --frames 180` check selects the next
+mood halfway through and saves `audition.png` before closing.
+
+For AM2 live position-preserving transitions, reload, and scripted transition exports:
+
+```sh
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --live
+
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --no-audio --duration 14 --seed 42 \
+  --switch 1.5:open-water --switch 2.2:harbour --switch 3.0:open-water --switch 9.0:harbour \
+  --write-wav build/am2-transition-check.wav
+```
+
+In `--live` terminal playback, press **1**–**8** (or **m**) to request a mood at the next
+`transition_ticks` boundary while retaining song position, **r** to reload the package from
+disk off the audio path and commit at the next grid boundary, **u** to Undo to the prior
+retained revision, and **q** to quit. Use `--no-audio`, `--duration <seconds>`, `--seed <u32>`,
+repeatable `--switch <seconds>:<mood>`, and `--write-wav <path.wav>` for deterministic
+headless transition auditions with queued-frame latency and concurrency telemetry.
 
 Outputs are `harbour.wav`, `open-water.wav`, canonical `score.json` and `report.json` in the
 output directory; rerunning refreshes them. WAVs are 48 kHz stereo float, with complete musical

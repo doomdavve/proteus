@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM1 corrected melody accepted by the user; live mood scheduling is next.
-Completed: AM0 local feasibility/resource checks; validated generated-score package and native audition.
-Open: mood/transition acceptance, AM2 live scheduling/control and Windows production admission.
+Status: AM2 live scheduling/engine/audition implemented locally; human transition listening pending.
+Completed: AM0 local feasibility/resource checks; AM1 audition; AM2 scheduler, engine, and audition.
+Open: mood/transition listening acceptance, Windows production admission, browser/Wasm AM2 checks.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: AM2 live scheduling/control, retaining song position on a shorter transition grid.
+Next: human transition listening on `music_audition --live`, then AM3 game/browser integration.
 
 ## Ownership and supersession
 
@@ -115,7 +115,7 @@ explicit PR approval. Each step updates this plan with status, evidence, limits 
 | --- | --- | --- |
 | AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local audio, lifecycle/resource and relocation checks passed; Windows production gate open ([report](MUSIC_AM0.md)) |
 | AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Implemented locally; automated/native demo checks passed, human listening pending |
-| AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Planned |
+| AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Implemented locally; automated scheduler/PCM/CLI checks passed, human transition listening pending |
 | AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
 | AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
 | AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, then close the plan. | Planned |
@@ -304,3 +304,69 @@ the sandbox run and a successful rerun of its 17 restricted socket/process tests
 checks passed. SunVox was not configured for this verification: opt-in audition/render checks,
 new manual listening and Windows/browser audio were not rerun. Earlier SDK evidence remains
 historical; Windows production admission and live mood/transition acceptance remain open.
+
+## AM2 local implementation — 2026-11-30
+
+Implemented AM2 on `feat/adaptive-music-am2` across four focused steps:
+
+- **Grants and `music.request` (`src/plugins/boat_plugin*.[ch]`)**: wired `music.define` and
+  `music.control` manifest capability grants (rejecting `music.control` without `music.define`)
+  and `music.request { cue, mood }` objective commands with validation, queue/bounds checks, and
+  actionable diagnostics (`boat_plugin_state.music_control_capabilities`,
+  `boat_plugin_state.music_requests`).
+- **`transition_ticks` and `BoatMusicScheduler` (`src/plugins/boat_music_package.[ch]`,
+  `src/plugins/boat_music_scheduler.[ch]`)**: added optional `transition_ticks` (default 384,
+  authored as 768 in [A little boat](../plugins/music-audition/main.lua) and 384 in
+  [music-v1](examples/music-v1/main.lua)) dividing `phrase_ticks` on whole-bar multiples of
+  384, plus grid-aware cross-mood release polyphony validation. `BoatMusicScheduler` drives a
+  virtual 48 kHz integer-frame clock with rational tempo arithmetic, position-preserving
+  grid-quantized mood switching, pending request replacement/cancellation, 50 ms linear Q16
+  control smoothing, bounded 8-deep main-thread queue, and 3-slot staged/active/retiring
+  reload/Undo with 2.5-second (120,000-frame) tail drain.
+- **3-slot SunVox adapter (`tools/music_am2_engine.[ch]`, `tools/music_sunvox_graph.[ch]`)**:
+  `BoatMusicEngine` runs `USER_AUDIO_CALLBACK | AUDIO_FLOAT32 | ONE_THREAD` under mutex
+  serialization, decodes Lua/bundles off the mutex and audio path, dispatches sub-block exact
+  events across up to three prepared SunVox slots, tracks `mood_switches`, queued-frame latency,
+  transition latency, and concurrent slot count, and zeroes output on error.
+- **Live and scripted audition (`tools/music_audition.c`)**: preserved all AM1 CLI/export/window
+  behaviour and added AM2 `--live`, `--switch <seconds>:<mood>`, `--duration <seconds>`,
+  `--seed <u32>`, `--write-wav <path>`, and `--no-audio` modes backed by `BoatMusicEngine` with
+  AM1 matched-loudness scaling. Live terminal playback (`--live`) streams via raylib
+  `AudioStream` with no Lua/file I/O on the audio callback and supports non-blocking `1..8`
+  (mood), `m` (next mood), `r` (reload package off-audio-path + commit at next grid boundary),
+  `u` (Undo), and `q` (quit).
+
+Audition commands (run from the repository root with the pinned SDK configured):
+
+```sh
+# Live interactive transitions, reload ('r'), and Undo ('u'):
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --live
+
+# Deterministic scripted mid-note switch, reversal before join, switch, and return WAV:
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --no-audio --duration 14 --seed 42 \
+  --switch 1.5:open-water --switch 2.2:harbour --switch 3.0:open-water --switch 9.0:harbour \
+  --write-wav build/am2-transition-check.wav
+```
+
+Verification on macOS Apple Silicon, Debug, pinned SunVox SDK enabled: targeted CTest lane
+`ctest --test-dir build --output-on-failure -R "music|plugin_data_boundary|module_includes|core_boundary|test_time"`
+passed 14/14 tests (`boat_plugin_state.music_control_capabilities`,
+`boat_plugin_state.music_requests`, `music_package_is_valid`, `music_scheduler_is_valid`,
+`music_render_is_valid`, `music_am2_render_is_valid`, `music_original_arrangement`,
+`music_original_articulation`, `test_time`, `plugin_data_boundary`,
+`plugin_data_boundary_self_test`, `boat_core_boundary`, `module_includes`,
+`module_includes_self_test`). Scripted AM2 `--no-audio --duration 14 --seed 42` WAV export
+produced byte-identical 672,000-frame 48 kHz stereo float PCM across repeated runs
+(`mood_switches=2`, `max_queued_frames=202286`, `last_queued_frames=116571`,
+`max_concurrent_slots=1`, `peak=0.292845`, `rms=0.065886`, `non_finite=0`). Headless `--live
+--no-audio` stdin smoke checks passed mood queuing, off-audio-path disk reload (`rev=2`,
+`max_concurrent_slots=2`), and slot retirement drain.
+
+Limits: human listening acceptance for live mood transitions, reload/Undo feel, and musical
+joining remains pending; physical audio-device `--live` playback was not auditioned by a human;
+Windows MSVC admission and Emscripten/browser AM2 checks remain open; game/room integration and
+browser asset carriers stay deferred to AM3.
