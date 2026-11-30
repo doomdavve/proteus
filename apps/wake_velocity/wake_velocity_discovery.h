@@ -1,7 +1,7 @@
 #ifndef PROTEUS_WAKE_VELOCITY_DISCOVERY_H
 #define PROTEUS_WAKE_VELOCITY_DISCOVERY_H
 
-#include "core/boat_location.h"
+#include "core/boat_map.h"
 
 #include <stdint.h>
 
@@ -13,9 +13,10 @@ typedef struct {
     double until, previous_time;
 } WakeDiscovery;
 
-// The newly reached place remains visible for six simulated seconds. NULL outside Skerry Reach
-// or after the notice expires. Neither map/physics nor save data is changed.
+// The newly reached place remains visible for six simulated seconds. NULL when MAP is not a
+// generated world (boat_generated_world) or after the notice expires. Neither map/physics nor save
+// data is changed.
 const char *wake_discovery_update(
-    WakeDiscovery *discovery, BoatLocationId location, Vector2 position, double now);
+    WakeDiscovery *discovery, const BoatMapDescription *map, Vector2 position, double now);
 
 #endif

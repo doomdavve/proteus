@@ -1,5 +1,5 @@
 #include "render/boat_minimap.h"
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
 #include "render/boat_hud.h"
@@ -680,10 +680,10 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
             dot(layer, x, y, ink);
         }
     }
-    if (minimap->location->id == BOAT_LOCATION_ARCHIPELAGO) {
-        size_t count;
-        const BoatArchipelagoPlace *places = boat_archipelago_places(&count);
-        for (size_t i = 0; i < count; ++i) {
+    const BoatGeneratedWorld *generated = boat_generated_world(minimap->location->map);
+    if (generated) {
+        const BoatArchipelagoPlace *places = generated->places;
+        for (size_t i = 0; places && i < generated->place_count; ++i) {
             Vector2 p = project_map(layer, to_map(places[i].position));
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             if (!inside(layer, x, y))

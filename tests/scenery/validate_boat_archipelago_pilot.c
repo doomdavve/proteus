@@ -215,8 +215,8 @@ static int voyages(const BoatMap *map, const BoatSceneDefinition *scene)
 
 static int spawn_faces_village(const BoatMap *map)
 {
-    float heading;
-    Vector2 at = boat_archipelago_spawn(&heading);
+    float heading = boat_archipelago_world.spawn_heading;
+    Vector2 at = boat_archipelago_world.spawn;
     CHECK(boat_map_water(map, at, 10));
     Vector2 forward = { sinf(heading), -cosf(heading) };
     int run = 0;
@@ -224,9 +224,8 @@ static int spawn_faces_village(const BoatMap *map)
         && boat_map_water(map, (Vector2) { at.x + forward.x * run, at.y + forward.y * run }, 4))
         run += 2;
     // The village is dead ahead and the open run reaches at least 60 m (the shore ends it).
-    size_t count;
-    const BoatArchipelagoPlace *places = boat_archipelago_places(&count);
-    CHECK(count > 0);
+    const BoatArchipelagoPlace *places = boat_archipelago_world.places;
+    CHECK(boat_archipelago_world.place_count > 0);
     Vector2 to = { places[0].position.x - at.x, places[0].position.y - at.y };
     CHECK(to.x * forward.x + to.y * forward.y > 0);
     CHECK(run >= 60);
@@ -237,7 +236,7 @@ int main(void)
 {
     BoatWorldResources resources;
     CHECK(boat_world_resources_init(&resources, boat_location(BOAT_LOCATION_ARCHIPELAGO)));
-    const BoatSceneDefinition *scene = boat_archipelago_life();
+    const BoatSceneDefinition *scene = boat_archipelago_world.life;
     CHECK(berth_hulls(&resources.map, scene) == 0);
     CHECK(voyages(&resources.map, scene) == 0);
     CHECK(spawn_faces_village(&resources.map) == 0);

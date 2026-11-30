@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5c ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5d ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1168,7 +1168,7 @@ the browser build until that open item is done, so the old generator and its tes
 | --- | --- | --- |
 | G5a | Caller-owned snapshot type; the compiled bake is one const instance | Implemented 2026-11-30 |
 | G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Implemented 2026-11-30 |
-| G5c | Places, minimap and lighting consumers read the snapshot | Next |
+| G5c | Places, minimap and lighting consumers read the snapshot | Implemented 2026-11-30 |
 | G5d | Slot unload, generation IDs and borrow refusal | Open |
 | G5e | Nearby starts and reset | Open |
 | G5f | Failure and seed diagnostics | Open |
@@ -1211,6 +1211,32 @@ comparison is restored at the spawn, the berth contact or the vessel contact (tr
 captures at `--time 3`, CPU and GPU, and archipelago GPU captures at 12 and 40 s, are byte-identical to 1537632; a
 120-frame GPU demo ran. The content digest is unchanged. The G4b seed-5 bake builds and its pilot validator passes.
 Not checked: full CTest, other seeds, browser and Windows builds, any interactive drive.
+
+**G5c (2026-11-30).** Drawing, lighting, the chart and discovery read the world's own snapshot.
+`boat_archipelago_evaluate`, `_lanterns_evaluate` and `_windows_evaluate` take the `BoatGeneratedWorld`
+(`boat_generated_world(map)`) and read its life, moorings, ground, residents, lanterns and windows;
+the minimap reads `places` through `location->map`, and `wake_discovery_update` takes the map instead of a
+location id. Lists may be NULL when their count is 0 (or even when it is not): nothing is read. The
+zero-argument accessors for places, windows, lanterns, residents, moorings, life, ground and spawn are
+removed (tests read `boat_archipelago_world`); `boat_archipelago_fishing_spec` stays, read by
+`waterfront_route.c` for the compiled fishing hull. `BOAT_LOCATION_ARCHIPELAGO` in `wake_velocity.c`: the
+capture limit (900 s) and the day-cycle lighting default now ask `boat_generated_world(location->map)`;
+the two in the launcher argument builder (no `--current`/`--crossing-wake`; default Day lighting) choose a
+location for the title and stay for G5i, as does the "SKERRY REACH /" discovery caption and the
+`BOAT_LOCATION_ARCHIPELAGO` table row. Discovery remembers at most 32 places.
+
+Agent-verified (macOS, Debug): warning-clean build; the 19 tests matching the step's list and
+`ctest --preset quick` (417 of 417) passed. `boat_archipelago`'s second world now has its own moorings,
+windows, lantern, resident, places, ground and flock, and the test checks its evaluated frame holds those
+(one berth hull and two ties at its berth, other timetables, three gulls over its own 30 m ground, one
+walker, one lantern, two windows) and a bare snapshot draws nothing; the chart marks its places and not
+Skerry Reach's, also with zero places and with a NULL array. `wake_discovery` covers a second world, zero
+places, NULL arrays and 33 places. Restoring the compiled residents in drawing fails `boat_archipelago`
+(`fb.scenery_count == 10`); restoring the compiled places in discovery aborts `wake_discovery` (tried one at a
+time, not committed). Archipelago CPU and GPU at `--time 3`, GPU at 12 and 40 s, outer CPU and GPU at 3 s, and
+archipelago at dark and dusk hours (`--clock 600` CPU and GPU, `--clock 330 --time 25` GPU) are byte-identical to
+4b94eba; lit panes and a lantern are faintly visible in the dark GPU frame. The G4b seed-5 pilot builds and
+`boat_archipelago_pilot` passes. Not checked: full CTest, other seeds, an interactive drive, browser and Windows.
 
 ### Astra plan review — 2026-11-28
 

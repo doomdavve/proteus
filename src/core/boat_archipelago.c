@@ -80,19 +80,6 @@ const BoatGeneratedWorld boat_archipelago_world = {
     .resident_count = ARCHIPELAGO_RESIDENT_COUNT,
 };
 
-const BoatArchipelagoPlace *boat_archipelago_places(size_t *count)
-{
-    if (count)
-        *count = boat_archipelago_world.place_count;
-    return boat_archipelago_world.places;
-}
-
-const Vector3 *boat_archipelago_moorings(unsigned berth)
-{
-    return berth < boat_archipelago_world.mooring_count ? boat_archipelago_world.moorings[berth]
-                                                        : NULL;
-}
-
 BoatModelSpec boat_archipelago_fishing_spec(void)
 {
     BoatModelSpec s = boat_model_preset(BOAT_MODEL_WORKBOAT);
@@ -108,39 +95,4 @@ BoatModelSpec boat_archipelago_fishing_spec(void)
     s.deck = (Color) { 156, 116, 65, 255 };
     s.trim = (Color) { 70, 62, 45, 255 };
     return s;
-}
-
-Vector2 boat_archipelago_spawn(float *heading)
-{
-    if (heading)
-        *heading = boat_archipelago_world.spawn_heading;
-    return boat_archipelago_world.spawn;
-}
-
-const BoatSceneDefinition *boat_archipelago_life(void) { return boat_archipelago_world.life; }
-
-const BoatArchipelagoResident *boat_archipelago_residents(size_t *count)
-{
-    if (count)
-        *count = boat_archipelago_world.resident_count;
-    return boat_archipelago_world.residents;
-}
-
-float boat_archipelago_ground(Vector2 position)
-{
-    return boat_generated_ground(&boat_archipelago_world.ground, position);
-}
-
-const BoatArchipelagoLantern *boat_archipelago_lanterns(size_t *count)
-{
-    if (count)
-        *count = boat_archipelago_world.lantern_count;
-    return boat_archipelago_world.lanterns;
-}
-
-const BoatArchipelagoWindow *boat_archipelago_windows(size_t *count)
-{
-    if (count)
-        *count = boat_archipelago_world.window_count;
-    return boat_archipelago_world.windows;
 }

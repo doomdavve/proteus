@@ -381,9 +381,10 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
     } else {
         frame.lighting = waterfront_lighting(gpu->daylight);
     }
-    if (boat_generated_world(map)) {
-        boat_archipelago_lanterns_evaluate(view->time, &frame);
-        boat_archipelago_windows_evaluate(&frame);
+    const BoatGeneratedWorld *generated = boat_generated_world(map);
+    if (generated) {
+        boat_archipelago_lanterns_evaluate(generated, view->time, &frame);
+        boat_archipelago_windows_evaluate(generated, &frame);
     }
     boat_scene_rivals(rivals, world, view->time, &frame);
     if (ghost && opacity > 0) {

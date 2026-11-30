@@ -4,6 +4,7 @@
 
 #include "audio/boat_audio.h"
 #include "boat_version.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_helm.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
@@ -1145,8 +1146,9 @@ static int study(int argc, char **argv)
         }
     }
     // A full Skerry Reach day can be captured directly; other modes keep their bounded limits.
-    double capture_limit = replay_path ? BOAT_REPLAY_MAX_SECONDS
-        : location->id == BOAT_LOCATION_ARCHIPELAGO ? 900 : 60;
+    double capture_limit = replay_path        ? BOAT_REPLAY_MAX_SECONDS
+        : boat_generated_world(location->map) ? 900
+                                              : 60;
     if (time > capture_limit)
         goto invalid;
     if (start_set && (!location->mapped || course || replay_path || ghost_path || connect_to)) {
@@ -1461,7 +1463,7 @@ static int study(int argc, char **argv)
     if (demo_idle)
         session.presentation.camera_heading = session.boat.heading;
     // A replay is viewed in its own recorded water, never by writing into the live session.
-    const bool archipelago_cycle = location->id == BOAT_LOCATION_ARCHIPELAGO && !daylight_set
+    const bool archipelago_cycle = boat_generated_world(location->map) && !daylight_set
         && !lighting_hour_set && !work_mode && !course;
     BoatViewProps archipelago_light = { 0 };
     BoatViewState live_view, playback;
@@ -2593,9 +2595,9 @@ static int study(int argc, char **argv)
             boat_voyage_hud(&session.voyage, &session.boat, live_view.time, GetScreenWidth());
         if (plugin_active && plugin.authoring)
             wake_plugin_draw(&plugin, 12, (int)destination.y + (height - 48) * scale - 20);
-        const char *discovered = !networked
-            ? wake_discovery_update(&discoveries, location->id, view->boat.position, live_view.time)
-            : NULL;
+        const char *discovered = !networked ? wake_discovery_update(&discoveries, location->map,
+                                                  view->boat.position, live_view.time)
+                                            : NULL;
         if (discovered)
             boat_ui_text(TextFormat("SKERRY REACH / %s", discovered), 12, 64, 16, SKYBLUE);
         if (notice)

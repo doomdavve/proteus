@@ -7,6 +7,7 @@
 #include "core/boat_throttle.h"
 #include "core/boat_world.h"
 #include "core/waterfront_city.h"
+#include "core/waterfront_flock.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
 #include "raymath.h"
@@ -54,8 +55,8 @@ static int geometry(void)
     for (int z = 0; z >= -60; --z)
         CHECK(boat_map_water(&resources.map, (Vector2) { 0, z }, 3));
     CHECK(!boat_map_water(&resources.map, (Vector2) { 10000, 10000 }, 0));
-    size_t place_count;
-    const BoatArchipelagoPlace *places = boat_archipelago_places(&place_count);
+    const BoatArchipelagoPlace *places = boat_archipelago_world.places;
+    const size_t place_count = boat_archipelago_world.place_count;
     CHECK(places && place_count >= 4 && place_count <= 64);
     CHECK(!strcmp(places[0].name, "HOME HARBOUR"));
     for (size_t i = 0; i < place_count; ++i) {
@@ -221,7 +222,7 @@ static int isolation(void)
 
 static int life(void)
 {
-    const BoatSceneDefinition *scene = boat_archipelago_life();
+    const BoatSceneDefinition *scene = boat_archipelago_world.life;
     WaterfrontRouteDiagnostic route_diagnostic;
     if (!waterfront_route_validate(&scene->traffic, &route_diagnostic)) {
         fprintf(stderr, "%s: %s\n", route_diagnostic.field, route_diagnostic.message);
@@ -271,8 +272,8 @@ static int life(void)
         }
     }
     CHECK(moving > 1000 && stopped > 20);
-    size_t count;
-    const BoatArchipelagoResident *residents = boat_archipelago_residents(&count);
+    const BoatArchipelagoResident *residents = boat_archipelago_world.residents;
+    const size_t count = boat_archipelago_world.resident_count;
     CHECK(count >= 4 && count <= 16);
     for (size_t i = 0; i < count; ++i) {
         const BoatArchipelagoResident *r = &residents[i];
@@ -304,16 +305,18 @@ static int life(void)
     }
     WaterfrontSceneFrame a = { 0 }, b = { 0 }, other = { 0 };
     Vector3 player = { 0 };
-    boat_archipelago_evaluate((BoatWater) { 0 }, 73, player, player, &a);
-    boat_archipelago_evaluate((BoatWater) { 0 }, 5000, player, player, &other);
-    boat_archipelago_evaluate((BoatWater) { 0 }, 73, player, player, &b);
+    boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, &a);
+    boat_archipelago_evaluate(
+        &boat_archipelago_world, (BoatWater) { 0 }, 5000, player, player, &other);
+    boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, &b);
     CHECK(memcmp(&a, &b, sizeof(a)) == 0); // Pause or seeking never accumulates actor state.
     CHECK(a.scenery_count > 0 && a.gull_count == 26 && a.traffic.wake_count > 0);
     CHECK(a.scenery_count == b.scenery_count);
     CHECK(memcmp(a.gulls, other.gulls, sizeof(a.gulls)) != 0);
     for (int i = 0; i < a.gull_count; ++i) {
         Vector3 p = a.gulls[i][0].position;
-        CHECK(p.y >= boat_archipelago_ground((Vector2) { -p.x, p.z }) + 3.99f);
+        CHECK(p.y >= boat_generated_ground(&boat_archipelago_world.ground, (Vector2) { -p.x, p.z })
+                + 3.99f);
     }
     boat_world_resources_destroy(&resources);
     printf("archipelago_life=ok vessels=%u gulls=%d residents=%zu moving=%zu stopped=%zu\n",
@@ -327,7 +330,7 @@ static int marina_and_clock(void)
     CHECK(boat_world_resources_init(&resources, boat_location(BOAT_LOCATION_ARCHIPELAGO)));
     BoatWorld world;
     boat_world_init(&world, &resources, (BoatWater) { 0 });
-    const BoatSceneDefinition *scene = boat_archipelago_life();
+    const BoatSceneDefinition *scene = boat_archipelago_world.life;
     BoatModelSpec fishing = waterfront_route_spec(&scene->traffic, 1);
     CHECK(fishing.mast_height > 6 && fishing.cabin_offset > 0);
     CHECK(boat_model_spec_valid(fishing));
@@ -348,7 +351,8 @@ static int marina_and_clock(void)
         motion.position.z, motion.heading * RAD2DEG, mesh->triangle_count);
     CHECK(scene->berths_present && scene->berth_count >= 9 && scene->berth_count <= 12);
     WaterfrontSceneFrame frame = { 0 };
-    boat_archipelago_evaluate(world.water, 0, (Vector3) { 0 }, (Vector3) { 0 }, &frame);
+    boat_archipelago_evaluate(
+        &boat_archipelago_world, world.water, 0, (Vector3) { 0 }, (Vector3) { 0 }, &frame);
     for (unsigned i = 0; i < scene->berth_count; ++i) {
         const BoatSceneBerth *berth = &scene->berths[i];
         BoatModelSpec spec = boat_scene_berth_resolve(berth);
@@ -400,8 +404,8 @@ static int marina_and_clock(void)
 
 static int lanterns(void)
 {
-    size_t count;
-    const BoatArchipelagoLantern *lamps = boat_archipelago_lanterns(&count);
+    const BoatArchipelagoLantern *lamps = boat_archipelago_world.lanterns;
+    const size_t count = boat_archipelago_world.lantern_count;
     CHECK(count >= 2 && count <= 8);
     for (size_t i = 0; i < count; ++i) {
         CHECK(lamps[i].width > 2 && lamps[i].width < 6);
@@ -411,7 +415,7 @@ static int lanterns(void)
     for (size_t h = 0; h < sizeof(hours) / sizeof(hours[0]); ++h) {
         WaterfrontSceneFrame frame = { 0 };
         CHECK(waterfront_lighting_hour(hours[h], &frame.lighting));
-        boat_archipelago_lanterns_evaluate(0, &frame);
+        boat_archipelago_lanterns_evaluate(&boat_archipelago_world, 0, &frame);
         bool night = hours[h] >= 18 || hours[h] < 6;
         CHECK(frame.scenery_count == (night ? (int)count * 4 : 0));
         for (int i = 0; i < frame.scenery_count; ++i)
@@ -420,15 +424,15 @@ static int lanterns(void)
     WaterfrontSceneFrame first = { 0 }, later = { 0 }, repeat = { 0 };
     first.lighting = later.lighting = repeat.lighting
         = waterfront_lighting(WATERFRONT_DAYLIGHT_DUSK);
-    boat_archipelago_lanterns_evaluate(0, &first);
-    boat_archipelago_lanterns_evaluate(2, &later);
-    boat_archipelago_lanterns_evaluate(8, &repeat);
+    boat_archipelago_lanterns_evaluate(&boat_archipelago_world, 0, &first);
+    boat_archipelago_lanterns_evaluate(&boat_archipelago_world, 2, &later);
+    boat_archipelago_lanterns_evaluate(&boat_archipelago_world, 8, &repeat);
     CHECK(first.scenery_count == (int)count * 4);
     CHECK(first.scenery[0].color.r > later.scenery[0].color.r);
     CHECK(first.scenery[1].color.r < later.scenery[1].color.r);
     CHECK(memcmp(first.scenery, repeat.scenery, sizeof(first.scenery)) == 0);
     repeat.scenery_count = 0;
-    boat_archipelago_lanterns_evaluate(NAN, &repeat);
+    boat_archipelago_lanterns_evaluate(&boat_archipelago_world, NAN, &repeat);
     CHECK(repeat.scenery_count == 0);
     puts("archipelago_lanterns=ok dusk_dawn=ok rotating_lens=ok seek=ok");
     return 0;
@@ -481,15 +485,15 @@ static int pier_surface(void)
 
 static int house_windows(void)
 {
-    size_t count;
-    const BoatArchipelagoWindow *windows = boat_archipelago_windows(&count);
+    const BoatArchipelagoWindow *windows = boat_archipelago_world.windows;
+    const size_t count = boat_archipelago_world.window_count;
     CHECK(count > 40);
     int evening = 0, late = 0;
     const float hours[] = { 12, 18, 21, 3, 6, 12 };
     for (size_t h = 0; h < sizeof(hours) / sizeof(hours[0]); ++h) {
         WaterfrontSceneFrame frame = { 0 };
         CHECK(waterfront_lighting_hour(hours[h], &frame.lighting));
-        boat_archipelago_windows_evaluate(&frame);
+        boat_archipelago_windows_evaluate(&boat_archipelago_world, &frame);
         int emitted = 0;
         for (size_t i = 0; i < count; ++i) {
             const BoatArchipelagoWindow *w = &windows[i];
@@ -526,10 +530,7 @@ static int snapshot(void)
     CHECK(world->map == &boat_archipelago_map
         && world->map == boat_location(BOAT_LOCATION_ARCHIPELAGO)->map);
     CHECK(world->water_surface == &boat_archipelago_water_surface);
-    CHECK(world->life == boat_archipelago_life());
     CHECK(world->mooring_count == world->life->berth_count);
-    CHECK(boat_archipelago_moorings(0) == world->moorings[0]);
-    CHECK(!boat_archipelago_moorings((unsigned)world->mooring_count));
     CHECK(
         !world->identity.seed_set && !world->identity.recipe && !world->identity.content_sha256[0]);
 
@@ -658,7 +659,39 @@ static int second_world(void)
     life->berth_count = 1;
     life->berths[0].x = open.x;
     life->berths[0].z = open.y;
+    // B's own local life, all placed at B's berth: renderer X is the simulation X reflected.
+    const Vector3 at = { -open.x, 0, open.y };
+    const Vector3 b_moorings[1][2] = { { { at.x - 2, 1, at.z - 4 }, { at.x + 2, 1, at.z - 4 } } };
+    const BoatArchipelagoWindow b_windows[]
+        = { { { at.x, 8, at.z + 20 }, { 0, 0, 1 }, 1.2f, 1.6f, 7 },
+              { { at.x + 5, 8, at.z + 20 }, { 0, 0, 1 }, 1.2f, 1.6f, 11 } };
+    const BoatArchipelagoLantern b_lanterns[] = { { { at.x, 20, at.z + 30 }, 3 } };
+    const BoatArchipelagoResident b_residents[] = { { .start = { open.x, 5, open.y + 8 },
+        .end = { open.x + 6, 5, open.y + 8 },
+        .period = 20,
+        .pause = 2,
+        .coat = { 1, 2, 3, 255 } } };
+    const BoatArchipelagoPlace b_places[] = { { "OUTPOST", { open.x, open.y + 12 }, 30 },
+        { "PIER TWO", { open.x + 60, open.y + 12 }, 30 } };
+    unsigned short b_heights[4] = { 3000, 3000, 3000, 3000 }; // A 30 m plateau everywhere.
     b.mooring_count = 1;
+    b.moorings = b_moorings;
+    b.windows = b_windows;
+    b.window_count = 2;
+    b.lanterns = b_lanterns;
+    b.lantern_count = 1;
+    b.residents = b_residents;
+    b.resident_count = 1;
+    b.places = b_places;
+    b.place_count = 2;
+    b.ground = (BoatGeneratedGround) { b_heights, 2, 2, -100000, -100000, 200000 };
+    life->gulls = *waterfront_flock_defaults();
+    life->gulls.flock_count = 1;
+    life->gulls.flocks[0] = a->life->gulls.flocks[0];
+    life->gulls.flocks[0].x = open.x;
+    life->gulls.flocks[0].z = open.y;
+    life->gulls.flocks[0].count = 3;
+    life->gulls.flocks[0].follow_actor = -1;
     for (unsigned i = 0; i < life->traffic.actor_count; ++i)
         life->traffic.actors[i].phase += (float)(life->traffic.actors[i].period * .5);
     CHECK(a->life->traffic.fishing_workboats);
@@ -747,6 +780,78 @@ static int second_world(void)
     free(kept);
     free(same);
 
+    // Evaluated life: each world's frame holds its own berths, vessels, gulls, residents and
+    // lights, never the other's.
+    static WaterfrontSceneFrame fa, fb;
+    const BoatWater calm = { 0 };
+    fa = (WaterfrontSceneFrame) { 0 };
+    fb = (WaterfrontSceneFrame) { 0 };
+    boat_archipelago_evaluate(a, calm, 40, at, (Vector3) { 0 }, &fa);
+    boat_archipelago_evaluate(&b, calm, 40, at, (Vector3) { 0 }, &fb);
+    // Berths and ties: B's single berth hull sits on its berth, A's first hull does not.
+    CHECK(fb.harbor.berth_count > 0 && fa.harbor.berth_count > fb.harbor.berth_count);
+    CHECK(fb.harbor.visible[0] && fabsf(fb.harbor.boats[0].position.x - at.x) < 20
+        && fabsf(fb.harbor.boats[0].position.z - at.z) < 20);
+    CHECK(fabsf(fa.harbor.boats[0].position.x - at.x) > 50
+        || fabsf(fa.harbor.boats[0].position.z - at.z) > 50);
+    CHECK(fb.harbor.line_count >= 2);
+    for (int i = 0; i < 2; ++i)
+        CHECK(fabsf(fb.harbor.lines[i].position.x - at.x) < 20
+            && fabsf(fb.harbor.lines[i].position.z - at.z) < 20);
+    // Vessels: the half-period timetable puts B's first actor elsewhere at the same time.
+    CHECK(fa.traffic.vessel_count > 0 && fb.traffic.vessel_count > 0);
+    CHECK(memcmp(&fa.traffic, &fb.traffic, sizeof(fa.traffic)) != 0);
+    // Gulls: B's one flock of three, lifted over B's own ground (30 m plateau), near its centre.
+    CHECK(fb.gull_count == 3 && fa.gull_count != 3);
+    for (int i = 0; i < fb.gull_count; ++i)
+        CHECK(fb.gulls[i][0].position.y >= 33.99f && fabsf(fb.gulls[i][0].position.x - at.x) < 400
+            && fabsf(fb.gulls[i][0].position.z - at.z) < 400);
+    // Residents: B's one walker (ten parts, its coat), where B's route is.
+    CHECK(fb.scenery_count == 10);
+    for (int i = 0; i < fb.scenery_count; ++i)
+        CHECK(fabsf(fb.scenery[i].transform.position.x - at.x) < 10
+            && fabsf(fb.scenery[i].transform.position.z - (at.z + 8)) < 10);
+    CHECK(ColorIsEqual(fb.scenery[2].color, b_residents[0].coat));
+    // Lights, at night and from a camera at B's windows.
+    static WaterfrontSceneFrame lit_a, lit_b;
+    lit_a = (WaterfrontSceneFrame) { 0 };
+    lit_b = (WaterfrontSceneFrame) { 0 };
+    CHECK(waterfront_lighting_hour(21, &lit_a.lighting)
+        && waterfront_lighting_hour(21, &lit_b.lighting));
+    lit_a.camera.position = lit_b.camera.position = b_windows[0].position;
+    boat_archipelago_lanterns_evaluate(a, 0, &lit_a);
+    boat_archipelago_lanterns_evaluate(&b, 0, &lit_b);
+    CHECK(lit_b.scenery_count == 4 && lit_a.scenery_count == (int)a->lantern_count * 4);
+    for (int i = 0; i < 4; ++i)
+        CHECK(fabsf(lit_b.scenery[i].transform.position.x - b_lanterns[0].position.x) < 3
+            && fabsf(lit_b.scenery[i].transform.position.z - b_lanterns[0].position.z) < 3);
+    lit_a.scenery_count = lit_b.scenery_count = 0;
+    boat_archipelago_windows_evaluate(a, &lit_a);
+    boat_archipelago_windows_evaluate(&b, &lit_b);
+    CHECK(lit_b.scenery_count == 6);
+    CHECK(Vector3Equals(lit_b.scenery[0].transform.position, b_windows[0].position));
+    CHECK(Vector3Equals(lit_b.scenery[3].transform.position, b_windows[1].position));
+    for (int i = 0; i < lit_a.scenery_count; ++i)
+        CHECK(!Vector3Equals(lit_a.scenery[i].transform.position, b_windows[0].position));
+    // Optional lists left empty draw nothing (a runtime snapshot may leave them NULL).
+    BoatGeneratedWorld bare = b;
+    bare.windows = NULL;
+    bare.window_count = 0;
+    bare.lanterns = NULL;
+    bare.lantern_count = 9;
+    bare.residents = NULL;
+    bare.resident_count = 0;
+    bare.moorings = NULL;
+    bare.mooring_count = 0;
+    static WaterfrontSceneFrame fe;
+    fe = (WaterfrontSceneFrame) { 0 };
+    boat_archipelago_evaluate(&bare, calm, 40, at, (Vector3) { 0 }, &fe);
+    CHECK(fe.scenery_count == 0 && fe.harbor.line_count == 0);
+    CHECK(waterfront_lighting_hour(21, &fe.lighting));
+    boat_archipelago_lanterns_evaluate(&bare, 0, &fe);
+    boat_archipelago_windows_evaluate(&bare, &fe);
+    CHECK(fe.scenery_count == 0);
+
     // Rendering: its own water surface, baked shore without the river kit, and local life.
     CHECK(boat_water_render_map(&map) == &surface && boat_water_render_map(&plain) == &plain);
     boat_scenery_unload();
@@ -755,6 +860,42 @@ static int second_world(void)
     CHECK(waterfront_scenery_init(&drawn, &map));
     CHECK(drawn.ready && drawn.map == &map && !drawn.count && !drawn.boxes && !drawn.river);
     waterfront_scenery_destroy(&drawn);
+    // Chart places come from the world's own snapshot: B's two, never Skerry Reach's.
+    BoatMinimap chart;
+    CHECK(boat_minimap_init(&chart, &test_worlds[WORLD_B].definition));
+    const Image *marked
+        = boat_minimap_compose(&chart, BOAT_MINIMAP_CHART, NULL, (Vector2) { 0, 0 }, 0);
+    CHECK(marked);
+    Image marked_copy = ImageCopy(*marked);
+    for (size_t i = 0; i < b.place_count; ++i) {
+        Vector2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, b_places[i].position);
+        CHECK(ColorIsEqual(GetImageColor(marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
+            (Color) { 30, 32, 36, 255 }));
+    }
+    for (size_t i = 0; i < a->place_count; ++i) {
+        Vector2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, a->places[i].position);
+        CHECK(!ColorIsEqual(GetImageColor(marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
+            (Color) { 30, 32, 36, 255 }));
+    }
+    // Zero places, and a count whose array is NULL, mark nothing.
+    const BoatArchipelagoPlace *own_places = b.places;
+    const size_t own_count = b.place_count;
+    b.places = NULL;
+    for (int again = 0; again < 2; ++again) {
+        b.place_count = again ? 0 : own_count;
+        const Image *bare_chart
+            = boat_minimap_compose(&chart, BOAT_MINIMAP_CHART, NULL, (Vector2) { 0, 0 }, 0);
+        CHECK(bare_chart);
+        for (size_t i = 0; i < own_count; ++i) {
+            Vector2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, own_places[i].position);
+            CHECK(!ColorIsEqual(GetImageColor(*bare_chart, (int)floorf(p.x), (int)floorf(p.y)),
+                (Color) { 30, 32, 36, 255 }));
+        }
+    }
+    b.places = own_places;
+    b.place_count = own_count;
+    UnloadImage(marked_copy);
+    boat_minimap_destroy(&chart);
     boat_scenery_unload();
     BoatPresentation presentation = { 0 };
     BoatViewState view = { .boat = turn[WORLD_B] };
@@ -788,7 +929,8 @@ static int scenery(void)
     for (size_t i = location->map->mesh->triangle_count; i < full->bridge_first_triangle; ++i)
         for (int j = 0; j < 3; ++j) {
             Vector3 p = full->mesh->vertices[full->mesh->triangles[i].vertices[j]];
-            CHECK(boat_archipelago_ground((Vector2) { -p.x, p.z }) >= p.y - .02f);
+            CHECK(boat_generated_ground(&boat_archipelago_world.ground, (Vector2) { -p.x, p.z })
+                >= p.y - .02f);
         }
     CHECK(!boat_scenery_of(&waterfront_outer_map));
     CHECK(!boat_scenery_of(&waterfront_city_river_map));
