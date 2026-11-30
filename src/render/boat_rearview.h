@@ -16,6 +16,7 @@ typedef struct {
     Texture2D texture;
     RenderTexture2D target;
     const BoatWorldDefinition *location;
+    uint64_t generation; // Of the sampled location's map.
     double sampled_time;
     // Renderer light requested for the CPU mirror. GPU callers select it on their own BoatGpu.
     float daylight, hour;

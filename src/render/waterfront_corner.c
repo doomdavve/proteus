@@ -787,6 +787,13 @@ bool waterfront_scenery_init_tiled(
         *scenery = (WaterfrontScenery) { 0 };
         return false;
     }
+    if (!boat_generated_borrow(map->generation)) {
+        boat_map_tiles_destroy(&scenery->tiles);
+        *scenery = (WaterfrontScenery) { 0 };
+        return false;
+    }
+    scenery->generation = map->generation;
+    boat_scenery_borrow(scenery->full);
     // Generated worlds bake their own quays, frontages and shore fittings into the map.
     if (boat_generated_world(map)) {
         scenery->ready = true;
@@ -885,6 +892,8 @@ void waterfront_scenery_destroy(WaterfrontScenery *scenery)
     free(scenery->boxes);
     free(scenery->bounds);
     boat_map_tiles_destroy(&scenery->tiles);
+    boat_scenery_return(scenery->full);
+    boat_generated_return(scenery->generation);
     *scenery = (WaterfrontScenery) { 0 };
 }
 
@@ -895,7 +904,7 @@ float waterfront_scenery_ground(const WaterfrontScenery *scenery, float x, float
 
 bool waterfront_scenery_bind(WaterfrontScenery *scenery, const BoatMapDescription *map)
 {
-    if (scenery->ready && scenery->map == map)
+    if (scenery->ready && scenery->map == map && scenery->generation == boat_map_generation(map))
         return true;
     float tile_size = scenery->tile_size > 0 ? scenery->tile_size : WATERFRONT_TILE_SIZE;
     waterfront_scenery_destroy(scenery);

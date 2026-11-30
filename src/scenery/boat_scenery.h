@@ -10,8 +10,10 @@
 // whole bake: its water, exactly the triangles of the compiled collision description, followed
 // by land, quay walls, buildings, the bridge and dressing. The renderers, minimap and river kit
 // draw these; physics, the server and the multiplayer content digest use only the compiled
-// water. A loaded pack is read-only and lives until boat_scenery_unload. Not thread-safe: load
-// and unload from the thread that draws, never while a view borrows a mesh.
+// water. A loaded pack is read-only and lives until boat_scenery_release or boat_scenery_unload,
+// which keep a pack a bound view borrows. A slot belongs to one generation of its map
+// (core/boat_generated_world.h): a later world at the same address does not see it, and its load
+// replaces it. Not thread-safe: load and release from the thread that draws.
 
 // Version 3 packs also carry per-building records (tools/map_pack.py documents the layout): a
 // stable id hash, the building's triangle range and bounds, where its attached detail starts, the
@@ -96,8 +98,10 @@ const BoatSceneryWindowStyle *boat_scenery_window_styles(
 // What presentation draws for MAP: its loaded scenery; else MAP itself when it holds land after
 // its water (a test map); else NULL (a water-only compiled map whose pack is not loaded).
 const BoatMapDescription *boat_scenery_drawn(const BoatMapDescription *map);
-// Load pack file PATH as MAP's scenery; true at once when MAP is already loaded. Fails, loading
-// nothing, for an unreadable or malformed pack or one whose leading water is not exactly MAP's.
+// Load pack file PATH as MAP's scenery; true at once when this generation of MAP is already loaded.
+// Fails, for a closed run-time world or while a view borrows an earlier generation's pack; also
+// loading nothing, for an unreadable or malformed pack or one whose leading water is not exactly
+// MAP's.
 bool boat_scenery_load(const BoatMapDescription *map, const char *path);
 // The same from pack bytes, which are not kept.
 bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, size_t size);
@@ -114,7 +118,16 @@ bool boat_scenery_load_location(const BoatWorldDefinition *location, const char 
 bool boat_scenery_load_all(const char *assets);
 // Bytes MAP's loaded scenery holds (0 when not loaded).
 size_t boat_scenery_bytes(const BoatMapDescription *map);
-// Release every loaded pack and its sidecars.
-void boat_scenery_unload(void);
+// Release MAP's pack and sidecars and leave every other map's. False, releasing nothing, while a
+// view borrows the pack or, for a run-time world, anything else borrows the world; true when
+// nothing is (or remains) loaded. The slots are then free for another map.
+bool boat_scenery_release(const BoatMapDescription *map);
+// Release every loaded pack and its sidecars, except those of packs a view borrows; false if any
+// was kept.
+bool boat_scenery_unload(void);
+// For views: keep the pack FULL (from boat_scenery_of) loaded until the matching return. A
+// description that is no loaded pack (a test map's own mesh, NULL) is not counted.
+void boat_scenery_borrow(const BoatMapDescription *full);
+void boat_scenery_return(const BoatMapDescription *full);
 
 #endif

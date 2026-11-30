@@ -1,4 +1,5 @@
 #include "scenery/boat_water_atlas.h"
+#include "core/boat_generated_world.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@ typedef struct {
     const BoatMapDescription *map; // NULL: free slot.
     BoatWaterAtlas atlas;
     unsigned char *texels;
+    uint64_t generation; // Borrowed while the slot is loaded.
 } Atlas;
 
 // Every location, plus a validator's Eriksberg river crop fixture.
@@ -21,7 +23,7 @@ static Atlas loaded[SLOTS];
 static Atlas *find(const BoatMapDescription *map)
 {
     for (size_t i = 0; map && i < SLOTS; ++i)
-        if (loaded[i].map == map)
+        if (loaded[i].map == map && loaded[i].generation == map->generation)
             return &loaded[i];
     return NULL;
 }
@@ -107,6 +109,7 @@ bool boat_water_atlas_load_bytes(const BoatMapDescription *map, const void *byte
         return true;
     if (!map || !map->mesh || !bytes || size < BOAT_WATER_ATLAS_HEADER)
         return false;
+    boat_water_atlas_release(map); // An earlier generation at this address.
     Atlas *slot = NULL;
     for (size_t i = 0; !slot && i < SLOTS; ++i)
         slot = loaded[i].map ? NULL : &loaded[i];
@@ -140,7 +143,11 @@ bool boat_water_atlas_load_bytes(const BoatMapDescription *map, const void *byte
             return false;
         }
     }
-    *slot = (Atlas) { .map = map, .texels = texels };
+    if (!boat_generated_borrow(map->generation)) {
+        free(texels);
+        return false;
+    }
+    *slot = (Atlas) { .map = map, .texels = texels, .generation = map->generation };
     slot->atlas = (BoatWaterAtlas) { (int)width, (int)height, origin_x, origin_z, spacing, texels };
     return true;
 }
@@ -182,10 +189,18 @@ bool boat_water_atlas_load_location(const BoatWorldDefinition *location, const c
         && boat_water_atlas_load(location->map, path);
 }
 
+void boat_water_atlas_release(const BoatMapDescription *map)
+{
+    for (size_t i = 0; map && i < SLOTS; ++i)
+        if (loaded[i].map == map) {
+            boat_generated_return(loaded[i].generation);
+            free(loaded[i].texels);
+            loaded[i] = (Atlas) { 0 };
+        }
+}
+
 void boat_water_atlas_unload(void)
 {
-    for (size_t i = 0; i < SLOTS; ++i) {
-        free(loaded[i].texels);
-        loaded[i] = (Atlas) { 0 };
-    }
+    for (size_t i = 0; i < SLOTS; ++i)
+        boat_water_atlas_release(loaded[i].map);
 }

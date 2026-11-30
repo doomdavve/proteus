@@ -214,7 +214,7 @@ static int resources(void)
     land_river.map = &land;
     const BoatWorldDefinition *invalid[] = { NULL, &unmapped_river, &mapped_basin, &land_river };
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
-        r = (BoatWorldResources) { river, { &square, NULL, 9, 9, { 0 } } };
+        r = (BoatWorldResources) { river, { &square, NULL, 9, 9, { 0 } }, 0 };
         CHECK(!boat_world_resources_init(&r, invalid[i]));
         CHECK(zeroed_resources(&r) && !boat_world_resources_ready(&r));
         boat_world_resources_destroy(&r);

@@ -13,6 +13,7 @@
 #include "render/boat_rearview.h"
 #include "render/boat_screen.h"
 #include "rlgl.h"
+#include "support/boat_test_generated.h"
 #include "support/boat_test_maps.h"
 #include "support/boat_test_session.h"
 #include "wake_velocity/boat_profile.h"
@@ -1143,6 +1144,111 @@ cleanup:
 #undef EXPECT
 }
 
+// G5d: run-time worlds at one reused address. A view and a mirror that outlive them draw each as a
+// fresh view does, and their bound map refuses the release until they let go of it.
+static bool gpu_world_reuse(void)
+{
+    static BoatSession session;
+    TestGenerated *w = malloc(sizeof(*w));
+    BoatGpu kept = { 0 }, fresh = { 0 };
+    BoatRearview mirror = { 0 }, fresh_mirror = { 0 };
+    Image first[2] = { 0 };
+    bool ok = w && boat_gpu_init(&kept, false);
+    for (int cycle = 0; ok && cycle < 6; ++cycle) {
+        int kind = cycle % 2;
+        BoatWorldResources resources = { 0 };
+        Image frame = { 0 }, own = { 0 }, seen = { 0 }, seen_own = { 0 };
+        bool opened = test_generated_open(w, kind);
+        ok = opened && test_generated_load(w)
+            && boat_world_resources_init(&resources, &w->definition);
+        if (ok) {
+            boat_session_init(&session, &resources, boat_water_gentle());
+            session.boat.position = (Vector2) { 0, 0 }; // One patch centre in both worlds.
+        }
+        // The water history follows time, so the kept view meets the new world at the same time.
+        ok = ok && boat_gpu_init(&fresh, false) && gpu_frame(&fresh, &session, &own)
+            && gpu_frame(&kept, &session, &frame) && same_image(own, frame);
+        if (!ok)
+            fprintf(stderr, "gpu_world_reuse: cycle %d frame differs\n", cycle);
+        BoatViewState *state = SESSION_VIEW(&session);
+        if (ok) {
+            ok = boat_rearview_update(
+                     &mirror, &kept, state, &session.presentation, &session.world, NULL)
+                && boat_rearview_update(
+                    &fresh_mirror, &fresh, state, &session.presentation, &session.world, NULL);
+            seen = LoadImageFromTexture(mirror.target.texture);
+            seen_own = LoadImageFromTexture(fresh_mirror.target.texture);
+            ok = ok && seen.data && same_image(seen, seen_own);
+            if (!ok)
+                fprintf(stderr, "gpu_world_reuse: cycle %d mirror differs\n", cycle);
+        }
+        if (ok && !first[kind].data)
+            first[kind] = ImageCopy(frame);
+        ok = ok && same_image(first[kind], frame)
+            && !(first[!kind].data && same_image(first[!kind], frame));
+        boat_rearview_destroy(&fresh_mirror);
+        boat_gpu_destroy(&fresh);
+        boat_gpu_destroy(&fresh);
+        boat_session_destroy(&session);
+        boat_world_resources_destroy(&resources);
+        if (ok) { // Only the kept view borrows the world now; a refusal leaves it drawing.
+            Image again = { 0 };
+            ok = !boat_scenery_release(&w->map) && !boat_generated_world_close(&w->world)
+                && kept.scene.map == &w->map && boat_scenery_of(&w->map)
+                && boat_world_resources_init(&resources, &w->definition)
+                && gpu_frame(&kept, &session, &again) && same_image(again, frame);
+            if (again.data)
+                UnloadImage(again);
+            boat_world_resources_destroy(&resources);
+        }
+        boat_gpu_release_map(&kept);
+        ok = ok && !kept.scene.map && !kept.scene.geometry.meshes;
+        if (opened)
+            ok = boat_scenery_release(&w->map) && boat_generated_world_close(&w->world) && ok;
+        Image images[] = { frame, own, seen, seen_own };
+        for (size_t i = 0; i < sizeof(images) / sizeof(images[0]); ++i)
+            if (images[i].data)
+                UnloadImage(images[i]);
+        test_generated_free(w);
+    }
+    // Storage refilled without closing, under a bound view: it refuses the frame rather than show
+    // the old meshes, its borrow blocks the new pack until it lets go, and it then draws the new.
+    for (int kind = 0; ok && kind < 2; ++kind) {
+        BoatWorldResources resources = { 0 };
+        Image frame = { 0 };
+        ok = test_generated_open(w, kind);
+        if (kind) {
+            ok = ok && boat_world_resources_init(&resources, &w->definition);
+            if (ok)
+                boat_session_init(&session, &resources, boat_water_gentle());
+            ok = ok && !gpu_frame(&kept, &session, &frame) && !test_generated_load(w);
+            boat_gpu_release_map(&kept);
+            boat_world_resources_destroy(&resources);
+        }
+        ok = ok && test_generated_load(w) && boat_world_resources_init(&resources, &w->definition);
+        if (ok)
+            boat_session_init(&session, &resources, boat_water_gentle());
+        ok = ok && gpu_frame(&kept, &session, &frame);
+        if (frame.data)
+            UnloadImage(frame);
+        boat_world_resources_destroy(&resources);
+        if (kind) {
+            boat_gpu_release_map(&kept);
+            ok = boat_scenery_release(&w->map) && boat_generated_world_close(&w->world) && ok;
+        }
+    }
+    for (int i = 0; i < 2; ++i)
+        if (first[i].data)
+            UnloadImage(first[i]);
+    boat_rearview_destroy(&mirror);
+    boat_gpu_destroy(&kept);
+    if (w)
+        TEST_ARENA_UNPOISON(w, sizeof(*w));
+    free(w);
+    printf("gpu_world_reuse=%s cycles=6\n", ok ? "ok" : "failed");
+    return ok;
+}
+
 // A1.5: GPU views with private owners and waves, so both patch caches build. Two river owners,
 // the harbor and the basin render in fresh views as references; then shared views reproduce
 // them interleaved, after the first owner and its view are destroyed, and across repeated
@@ -1242,6 +1348,7 @@ static int check_gpu_lifecycle(void)
     // G5c: the river's baked ambient occlusion reaches its uploaded vertices.
     EXPECT(a.scene.geometry.occluded_vertices > 0);
     boat_gpu_destroy(&a);
+    EXPECT(gpu_world_reuse());
 #undef MATCHES
 #undef EXPECT
     printf("gpu_lifecycle=ok views=river-a,river-b-arcade,harbor,basin cycles=%d "

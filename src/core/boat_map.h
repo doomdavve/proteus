@@ -4,21 +4,30 @@
 #include "core/geometry3d.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 
 struct BoatGeneratedWorld;
 
-// Read-only, process-lifetime map description. Water triangles come first (all three vertices at
-// y = 0), followed by raised land and buildings; triangles from bridge_first_triangle on are
-// authored geometry in flat colours, kept out of facade texturing and windows: the bridge and its
-// approaches, then in the outer map the A3.5a dressing. Coordinates use the map's east axis,
-// reflected relative to simulation X.
+// Read-only map description: process-lifetime, or a run-time world's (generation below). Water
+// triangles come first (all three vertices at y = 0), followed by raised land and buildings;
+// triangles from bridge_first_triangle on are authored geometry in flat colours, kept out of facade
+// texturing and windows: the bridge and its approaches, then in the outer map the A3.5a dressing.
+// Coordinates use the map's east axis, reflected relative to simulation X.
 typedef struct {
     const Mesh3D *mesh;
     size_t bridge_first_triangle;
     // The generated world this is the navigation water of; NULL for any other map. Read it through
     // boat_generated_world (core/boat_generated_world.h).
     const struct BoatGeneratedWorld *generated;
+    // 0 for a description that lives for the whole process (every compiled map). A run-time
+    // world's two maps carry the number boat_generated_world_open gave them, never used again.
+    uint64_t generation;
 } BoatMapDescription;
+
+static inline uint64_t boat_map_generation(const BoatMapDescription *map)
+{
+    return map ? map->generation : 0;
+}
 
 typedef struct {
     unsigned int a, b;

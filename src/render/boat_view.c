@@ -760,6 +760,8 @@ void boat_cpu_view_destroy(BoatCpuView *cpu)
     waterfront_harbor_models_destroy(&cpu->harbor);
 }
 
+void boat_cpu_view_release_map(BoatCpuView *cpu) { waterfront_scenery_bind(&cpu->scenery, NULL); }
+
 bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width, int height,
     const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
     BoatCamera camera_settings)

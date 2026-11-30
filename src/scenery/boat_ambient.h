@@ -45,6 +45,9 @@ bool boat_ambient_load_location(const BoatWorldDefinition *location, const char 
 // The header of a sidecar for TRIANGLES corner triples with KEY whose stream is COMPRESSED bytes.
 void boat_ambient_header(
     unsigned char out[BOAT_AMBIENT_HEADER], size_t triangles, uint64_t key, size_t compressed);
+// Release MAP's loaded sidecar, if any, whatever its generation; the others stay. Views copy what
+// they read, so this is never refused.
+void boat_ambient_release(const BoatMapDescription *map);
 // Release every loaded sidecar.
 void boat_ambient_unload(void);
 

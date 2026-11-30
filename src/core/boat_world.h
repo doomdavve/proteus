@@ -12,10 +12,12 @@
 typedef struct {
     const BoatWorldDefinition *definition;
     BoatMap map; // Ready exactly when the definition is mapped.
+    uint64_t generation; // The run-time world it borrows; 0 for any other location.
 } BoatWorldResources;
 
 // False, leaving RESOURCES zeroed, for a missing definition, a mapped flag that disagrees with
-// the map description, or a map that cannot be prepared. The basin allocates nothing.
+// the map description, a closed run-time world, or a map that cannot be prepared. The basin
+// allocates nothing.
 bool boat_world_resources_init(
     BoatWorldResources *resources, const BoatWorldDefinition *definition);
 // Safe on a zeroed, failed or already destroyed owner.

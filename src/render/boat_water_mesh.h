@@ -41,6 +41,7 @@ typedef struct {
 
 typedef struct {
     const BoatMapDescription *map;
+    uint64_t generation; // MAP's when it was bound; another one at the same address rebinds.
     BoatWaterIndex index;
     BoatWaterMeshSurface rest; // Undisplaced tessellation of the water triangles used so far.
     unsigned int *rest_first, *rest_end; // Per water triangle: its rest range; first is UINT_MAX

@@ -42,6 +42,14 @@ if(NOT PROTEUS_ARCHIPELAGO_BAKE_DIR)
     PASS_REGULAR_EXPRESSION "boat_archipelago=ok")
 endif()
 
+# G5d: load, play and leave run-time worlds at reused addresses; release refusal and slots.
+add_executable(validate_boat_world_lifetime tests/scenery/validate_boat_world_lifetime.c)
+target_link_libraries(validate_boat_world_lifetime PRIVATE proteus_render proteus_boat_session)
+target_compile_options(validate_boat_world_lifetime PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_world_lifetime COMMAND validate_boat_world_lifetime)
+set_tests_properties(boat_world_lifetime PROPERTIES LABELS "cpu"
+  PASS_REGULAR_EXPRESSION "boat_world_lifetime=ok")
+
 # G1b-3: only a build configured with PROTEUS_ARCHIPELAGO_BAKE_DIR holds the pilot's voyages.
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   add_executable(validate_boat_archipelago_pilot tests/scenery/validate_boat_archipelago_pilot.c)

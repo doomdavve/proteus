@@ -854,7 +854,6 @@ static int second_world(void)
 
     // Rendering: its own water surface, baked shore without the river kit, and local life.
     CHECK(boat_water_render_map(&map) == &surface && boat_water_render_map(&plain) == &plain);
-    boat_scenery_unload();
     CHECK(boat_scenery_load(&map, PROTEUS_SOURCE_DIR "/assets/geometry/archipelago/scenery.bin"));
     WaterfrontScenery drawn;
     CHECK(waterfront_scenery_init(&drawn, &map));
@@ -896,7 +895,7 @@ static int second_world(void)
     b.place_count = own_count;
     UnloadImage(marked_copy);
     boat_minimap_destroy(&chart);
-    boat_scenery_unload();
+    CHECK(boat_scenery_release(&map));
     BoatPresentation presentation = { 0 };
     BoatViewState view = { .boat = turn[WORLD_B] };
     static WaterfrontSceneFrame frame;

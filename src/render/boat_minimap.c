@@ -382,6 +382,11 @@ bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location
             boat_minimap_destroy(minimap);
             return false;
         }
+    if (!boat_generated_borrow(location->map->generation)) {
+        boat_minimap_destroy(minimap);
+        return false;
+    }
+    minimap->generation = location->map->generation;
     minimap->location = location;
     return true;
 }
@@ -390,6 +395,7 @@ void boat_minimap_destroy(BoatMinimap *minimap)
 {
     for (int mode = BOAT_MINIMAP_CORNER; mode < BOAT_MINIMAP_MODES; ++mode)
         destroy_layer(&minimap->layers[mode]);
+    boat_generated_return(minimap->generation);
     *minimap = (BoatMinimap) { 0 };
 }
 

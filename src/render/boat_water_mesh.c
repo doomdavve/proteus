@@ -78,9 +78,10 @@ void boat_water_mesh_cache_destroy(BoatWaterMeshCache *cache)
 // Map-dependent surfaces rebuild after a rebind; their storage is reused.
 static void cache_bind(BoatWaterMeshCache *cache, const BoatMapDescription *map)
 {
-    if (cache->map == map)
+    if (cache->map == map && cache->generation == boat_map_generation(map))
         return;
     cache->map = map;
+    cache->generation = boat_map_generation(map);
     cache->index.ready = false;
     cache->rest.count = 0;
     cache->rest_ready = false;

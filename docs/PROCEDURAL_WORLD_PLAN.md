@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5d ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5e ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1169,7 +1169,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5a | Caller-owned snapshot type; the compiled bake is one const instance | Implemented 2026-11-30 |
 | G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Implemented 2026-11-30 |
 | G5c | Places, minimap and lighting consumers read the snapshot | Implemented 2026-11-30 |
-| G5d | Slot unload, generation IDs and borrow refusal | Open |
+| G5d | Slot unload, generation IDs and borrow refusal | Implemented 2026-11-30 |
 | G5e | Nearby starts and reset | Open |
 | G5f | Failure and seed diagnostics | Open |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Open |
@@ -1237,6 +1237,34 @@ time, not committed). Archipelago CPU and GPU at `--time 3`, GPU at 12 and 40 s,
 archipelago at dark and dusk hours (`--clock 600` CPU and GPU, `--clock 330 --time 25` GPU) are byte-identical to
 4b94eba; lit panes and a lantern are faintly visible in the dark GPU frame. The G4b seed-5 pilot builds and
 `boat_archipelago_pilot` passes. Not checked: full CTest, other seeds, an interactive drive, browser and Windows.
+
+**G5d (2026-11-30).** A run-time world is opened (`boat_generated_world_open`, which numbers its two maps with a
+process-unique generation) and closed (`boat_generated_world_close`, refused while anything borrows it). The contract is in
+`src/core/boat_generated_world.h`. Every cache that keeps a map address across calls compares the generation beside it: scenery,
+atlas and ambient slots, water meshes, scenery and GPU scene, the GPU wave patch and foam history, and the rear-view mirror.
+World resources, loaded slots, bound CPU/GPU scenery and the chart borrow. `boat_scenery_release(map)` frees one map's pack and
+sidecars; `boat_scenery_unload` now keeps (and reports) packs a view still borrows. A view that stays calls
+`boat_gpu_release_map` or `boat_cpu_view_release_map`. Compiled maps have generation 0 and are never counted, though a bound
+view also keeps their pack. Read and left unchanged: the route path cache and route meshes, the `static` frames in
+`boat_view.c` and the GPU object bounds hold no pointers into a world.
+
+Limits: sessions are counted through their `BoatWorldResources`, so destroying the resources under a live session is still
+undetected. Storage refilled without closing is detected, but its old generation keeps one of the four open places. Run-time
+worlds belong to the drawing thread. Nothing in the game opens one yet (G5h).
+
+Agent-verified (macOS, Debug). On b79dcdf before any edit: the step's 20 CPU tests and `gpu_view_lifecycle` (built
+with `PROTEUS_GPU_TESTS=ON`) passed, and quick 417 of 417. After: a warning-clean build, the same 21 tests and quick 417 of 417;
+also `boat_world_lifetime`, `gpu_view_binding`, `water_history`, `city_dressing`, `water_atlas_river`, `water_atlas_outer`,
+`ambient_river` and `ambient_outer`.
+`boat_world_lifetime` (24 load/play/leave cycles of two worlds in one poisoned block, neighbours, capacity, refusals, failed
+loads, refill without closing) and `boat_archipelago` also passed under AddressSanitizer and UBSan with no reports; leak checking
+was not run. `gpu_view_lifecycle` gained six reuse cycles and the refill case with a kept view and mirror. Dropping one
+comparison at a time (not committed) fails `boat_world_lifetime` for the water mesh, scenery, atlas and ambient slots and
+scenery bind, and `gpu_view_lifecycle` for the wave patch, GPU scene bind and mirror; dropping the borrow check in close
+or the view check in release fails too. Not mutated: the foam-history key, the chart's and GPU scene's own borrows. One
+`gpu_view_lifecycle` run exited 1 without a message, on a mutated build; the same build and the unmutated one did not repeat it
+(5 and 16 runs). Archipelago and outer captures at `--time 3`, CPU and GPU, are byte-identical to b79dcdf.
+Not checked: full CTest, `archipelago_atlas_bake`, frame times, an interactive drive, other seeds, browser and Windows.
 
 ### Astra plan review — 2026-11-28
 

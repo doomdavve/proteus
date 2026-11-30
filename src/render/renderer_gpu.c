@@ -1,5 +1,6 @@
 #include "render/renderer_gpu.h"
 #include "core/boat_clock.h"
+#include "core/boat_generated_world.h"
 #include "core/waterfront_city.h"
 #include "core/waterfront_upstream.h"
 #include "render/boat_water_mesh.h"
@@ -1926,6 +1927,10 @@ static void unbind_map(WaterfrontGpuScene *scene)
         UnloadTexture(scene->water_atlas);
     scene->water_atlas = (Texture2D) { 0 };
     scene->geometry = (WaterfrontGpuGeometry) { 0 };
+    boat_scenery_return(scene->borrowed);
+    boat_generated_return(scene->generation);
+    scene->borrowed = NULL;
+    scene->generation = 0;
     scene->map = NULL;
     scene->river = false;
     scene->cafe_lift = 0;
@@ -1938,6 +1943,11 @@ bool waterfront_gpu_scene_bind(WaterfrontGpuScene *scene, const WaterfrontScener
         return false;
     if (!scenery->map)
         return true;
+    if (!boat_generated_borrow(scenery->generation))
+        return false;
+    scene->generation = scenery->generation;
+    scene->borrowed = scenery->full;
+    boat_scenery_borrow(scene->borrowed);
     binding_scene = scene;
     bool built = build_city(scenery, &scene->city, &scene->facades, &scene->roofs, &scene->quay,
                      scene, &scene->corner, &scene->corner_far, &scene->corner_emissive)
@@ -3812,8 +3822,9 @@ static void prepare_water_history(WaterfrontGpuScene *scene, const WaterfrontSce
         return;
     WaterfrontWaterHistoryInput input = {
         .time = frame->time,
-        .content = (uint64_t)(uintptr_t)scene->map * 31 + scene->water.vaoId * 2
-            + (uint64_t)scene->water_more_count * 7 + (frame->boating_basin ? 1 : 0),
+        .content = (uint64_t)(uintptr_t)scene->map * 31 + scene->generation * 1000003
+            + scene->water.vaoId * 2 + (uint64_t)scene->water_more_count * 7
+            + (frame->boating_basin ? 1 : 0),
         .centre = { frame->player.hull.position.x, frame->player.hull.position.z },
         .rain = { frame->squall.centre.x, frame->squall.centre.y, frame->squall.radius,
             frame->squall.grown },

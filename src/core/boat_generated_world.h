@@ -64,10 +64,12 @@ typedef struct {
 // still names another world's snapshot is not a generated map. WATER_SURFACE leaves it NULL.
 //
 // Lifetime: fill it completely, then treat it and its storage as immutable and fixed in memory.
-// Caches still key on MAP's address, so two live worlds must not share MAP or LIFE. Its
+// Two live worlds must not share MAP or LIFE. A world whose storage will be freed or refilled must
+// be opened before use and closed before that (boat_generated_world_open below). Its
 // storage must outlive everything built from it, in this order: BoatWorldDefinition (whose map is
 // MAP), BoatWorldResources (the collision index, still owned as in core/boat_world.h), then
-// worlds, sessions and views. Destroy in reverse. The compiled snapshot lives for the process.
+// worlds, sessions and views. Destroy in reverse. The compiled snapshot lives for the process and
+// is never opened or closed.
 typedef struct BoatGeneratedWorld {
     BoatGeneratedIdentity identity;
     const BoatMapDescription *map; // Navigation water, shared by collision and scenery checks.
@@ -92,6 +94,31 @@ typedef struct BoatGeneratedWorld {
 
 // The generated world MAP is the navigation water of, or NULL (no map, or any other map).
 const BoatGeneratedWorld *boat_generated_world(const BoatMapDescription *map);
+
+// Run-time worlds. Opening gives the world a generation, and everything that keeps MAP's address
+// across calls keeps the generation beside it, so a later world at the same address is a new one.
+// Who counts: boat_world_resources_init, the scenery, atlas and ambient slots, WaterfrontScenery,
+// WaterfrontGpuScene and BoatMinimap borrow on load or bind and return on destroy or unbind.
+// Sessions and their copies borrow the resources, which must outlive them, so they count through
+// them. Who checks: close, and boat_scenery_release for the packs. Generation 0 (compiled maps) is
+// never counted: a borrow always succeeds and nothing has to be returned. Not thread-safe: use
+// run-time worlds from the thread that draws.
+#define BOAT_GENERATED_WORLDS 4 // Open at once.
+
+// Number WORLD's two maps, MAP and SURFACE, which it must already link to (and MAP back to it).
+// False, changing nothing, for a missing or wrong link, a world that is open already, or
+// BOAT_GENERATED_WORLDS open worlds.
+bool boat_generated_world_open(
+    const BoatGeneratedWorld *world, BoatMapDescription *map, BoatMapDescription *surface);
+// False, changing nothing, while anything borrows WORLD or it is not open; its storage must then
+// stay. True: nothing holds it, its generation is retired, and the caller may free or refill it.
+bool boat_generated_world_close(const BoatGeneratedWorld *world);
+// Borrow or return a generation. Borrowing fails for a closed one; returning 0 or a closed one
+// does nothing.
+bool boat_generated_borrow(uint64_t generation);
+void boat_generated_return(uint64_t generation);
+unsigned boat_generated_borrows(uint64_t generation);
+
 // Bilinear height in metres at a simulation X/Z position; zero outside the table.
 float boat_generated_ground(const BoatGeneratedGround *ground, Vector2 position);
 

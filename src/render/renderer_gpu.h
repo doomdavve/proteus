@@ -117,6 +117,8 @@ typedef struct {
 // map-derived meshes below from one scenery owner.
 typedef struct {
     const BoatMapDescription *map; // Bound map; NULL: unbound, which draws only basin frames.
+    uint64_t generation; // MAP's when it was bound, borrowed until unbound.
+    const BoatMapDescription *borrowed; // The drawn description whose pack is borrowed.
     bool river; // The bound map carries the authored river crane, bridge deck and fixtures.
     float cafe_lift; // The kit ground at the cafe less the river's 3.5 m, for its light.
     // Per-tile map classes, each culled against every pass's view volume.

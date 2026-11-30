@@ -1,4 +1,5 @@
 #include "scenery/boat_scenery.h"
+#include "core/boat_generated_world.h"
 #include "core/waterfront_city.h"
 #include "core/waterfront_outer.h"
 #include "scenery/boat_ambient.h"
@@ -43,6 +44,8 @@ typedef struct {
     BoatSceneryWindowStyle *styles;
     size_t building_count, run_count, facade_count, style_count;
     unsigned char *roles; // One per triangle when there are records.
+    uint64_t generation; // Borrowed while the slot is loaded.
+    unsigned views; // Bound views reading this pack.
 } Scenery;
 
 // Every location, plus the Eriksberg river crop (the river kit's layout source).
@@ -52,7 +55,9 @@ static Scenery loaded[SLOTS];
 static Scenery *find(const BoatMapDescription *map)
 {
     for (size_t i = 0; map && i < SLOTS; ++i)
-        if (loaded[i].map == map || (loaded[i].map && &loaded[i].description == map))
+        if (loaded[i].map
+            && (&loaded[i].description == map
+                || (loaded[i].map == map && loaded[i].generation == map->generation)))
             return &loaded[i];
     return NULL;
 }
@@ -133,6 +138,8 @@ static void scenery_free(Scenery *s)
     free(s->facades);
     free(s->styles);
     free(s->roles);
+    if (s->map)
+        boat_generated_return(s->generation);
     *s = (Scenery) { 0 };
 }
 
@@ -324,6 +331,12 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
     if (!map || !bytes || size < PACK_HEADER || *(const unsigned char *)&one != 1)
         return false; // The payload is read in place, so the host must be little-endian.
     Scenery *slot = NULL;
+    for (size_t i = 0; i < SLOTS; ++i)
+        if (loaded[i].map == map) { // An earlier generation at this address.
+            if (loaded[i].views)
+                return false;
+            scenery_free(&loaded[i]);
+        }
     for (size_t i = 0; !slot && i < SLOTS; ++i)
         slot = loaded[i].map ? NULL : &loaded[i];
     if (!slot)
@@ -363,7 +376,13 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
         free(out);
         return false;
     }
-    *slot = (Scenery) { .map = map, .mesh = mesh, .payload = out, .bytes = payload };
+    if (!boat_generated_borrow(map->generation)) {
+        free(out);
+        return false;
+    }
+    *slot = (Scenery) {
+        .map = map, .mesh = mesh, .payload = out, .bytes = payload, .generation = map->generation
+    };
     if (version == PACK_VERSION_3
         && !read_buildings(slot, h + PACK_HEADER + packed, tail, triangles, water)) {
         scenery_free(slot);
@@ -386,8 +405,9 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
             return false;
         }
     }
-    slot->description
-        = (BoatMapDescription) { .mesh = &slot->mesh, .bridge_first_triangle = bridge };
+    slot->description = (BoatMapDescription) {
+        .mesh = &slot->mesh, .bridge_first_triangle = bridge, .generation = map->generation
+    };
     return true;
 }
 
@@ -456,10 +476,61 @@ size_t boat_scenery_bytes(const BoatMapDescription *map)
     return s ? s->bytes : 0;
 }
 
-void boat_scenery_unload(void)
+bool boat_scenery_release(const BoatMapDescription *map)
 {
-    boat_ambient_unload();
-    boat_water_atlas_unload();
-    for (size_t i = 0; i < SLOTS; ++i)
-        scenery_free(&loaded[i]);
+    if (!map)
+        return true;
+    Scenery *s = find(map);
+    if (s)
+        map = s->map;
+    unsigned own
+        = (s != NULL) + (boat_water_atlas_of(map) != NULL) + (boat_ambient_of(map) != NULL);
+    if ((s && s->views) || boat_generated_borrows(map->generation) > own)
+        return false;
+    boat_ambient_release(map);
+    boat_water_atlas_release(map);
+    if (s)
+        scenery_free(s);
+    return true;
+}
+
+bool boat_scenery_unload(void)
+{
+    bool kept = false;
+    for (size_t i = 0; i < SLOTS; ++i) {
+        kept = kept || loaded[i].views;
+        if (loaded[i].map && !loaded[i].views) {
+            boat_ambient_release(loaded[i].map);
+            boat_water_atlas_release(loaded[i].map);
+            scenery_free(&loaded[i]);
+        }
+    }
+    if (!kept) { // Also sidecars without a pack.
+        boat_ambient_unload();
+        boat_water_atlas_unload();
+    }
+    return !kept;
+}
+
+// The loaded pack whose full description FULL is.
+static Scenery *pack(const BoatMapDescription *full)
+{
+    for (size_t i = 0; full && i < SLOTS; ++i)
+        if (loaded[i].map && &loaded[i].description == full)
+            return &loaded[i];
+    return NULL;
+}
+
+void boat_scenery_borrow(const BoatMapDescription *full)
+{
+    Scenery *s = pack(full);
+    if (s)
+        ++s->views;
+}
+
+void boat_scenery_return(const BoatMapDescription *full)
+{
+    Scenery *s = pack(full);
+    if (s && s->views)
+        --s->views;
 }
