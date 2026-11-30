@@ -185,7 +185,9 @@ broader qualification paths; tagged release calls retain macOS/Windows packaging
 existing longer timeouts. Linux manual dispatch retains the full CPU suite, benchmarks and
 Wayland/X11 smoke checks. Browser manual qualification keeps its three-engine checks and
 30-minute limit. PR/main jobs no longer produce native download packages; use release or
-manual qualification when a package is needed.
+manual qualification when a package is needed. The native macOS and Windows qualification lanes
+also run nightly from `main` (03:00/03:30 UTC) so slow-lane regressions surface within a day
+instead of at the next release tag; v0.0.32's qualification failures built up unseen that way.
 
 Windows routine builds use Ninja with the same MSVC compiler; manual/release qualification
 keeps the Visual Studio generator. Windows routine Release builds use `x64-windows-static-release` to avoid compiling unused
