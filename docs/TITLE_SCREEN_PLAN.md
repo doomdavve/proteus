@@ -1,7 +1,9 @@
 # Boating game title screen and main-program plan
 
-Status: revised 2026-11-08. This document owns the title, menu and promotion of
-**Wake Velocity**. Two compile-time palettes now share the same backdrop placement, geometric
+Status: revised 2026-11-28. This document owns the title, menu and promotion of
+**Wake Velocity**. A coarse-pointer touch layout is implemented locally: full-viewport large
+rows, chooser sheets and a bottom-start action, with the desktop composition unchanged; see
+[the touch menu plan](TOUCH_MENU_PLAN.md) for its status and open rows. Two compile-time palettes now share the same backdrop placement, geometric
 wordmark, m5x7/m3x6 fonts and menu flows. Marine cartoon daylight is the default; configure with
 `-DPROTEUS_WARM_MENU=OFF` to retain the user-selected cyan dusk design from 2026-10-27.
 The shared title retains single-player setup, public/LAN/address joining, hosting and saved

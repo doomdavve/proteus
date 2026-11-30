@@ -360,7 +360,16 @@ static int record(lua_State *L, Vm *vm, int table, const char *path, const char 
 
 static const char *const ROOT[] = { "voyage", "tour", "scene", "init", "update", "migrate", NULL };
 static const char *const SCENE[] = { "version", "marina", "traffic", "gulls", "work", NULL };
-static const char *const WORK[] = { "sites", "boat", "notices", NULL };
+static const char *const WORK[] = { "sites", "boat", "boats", "notices", NULL };
+static const char *const WORK_BOAT[] = { "id", "model", "length", "beam", "engines", "hull", "deck",
+    "trim", "name", "cargo_deck", "berth", "handling", NULL };
+static const char *const WORK_CARGO_DECK[] = { "x", "y", "z", NULL };
+static const char *const WORK_BERTH[] = { "left", "right", "front", "back", NULL };
+static const char *const WORK_HANDLING[]
+    = { "thrust", "yaw_inertia", "support_fore", "support_across", "pitch_inertia", "roll_inertia",
+          "engine_arm", "drag_linear", "drag_quadratic", "planing", "lateral_grip",
+          "max_engine_angle", "wake_scale", "precision_speed", NULL };
+static const char *const WORK_PLANING[] = { "enter", "exit", NULL };
 static const char *const NOTICES[] = { "delivered", "built", "supplied", "returned", NULL };
 static const char *const WORK_SITE[]
     = { "id", "preset", "cargo", "x", "z", "heading", "hidden", NULL };
@@ -1399,7 +1408,202 @@ static bool scene_marina(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s
     return true;
 }
 
-// S1a/S1b: optional work sites, chosen from registered native presets.
+static bool optional_rgb(
+    lua_State *L, Vm *vm, int table, const char *path, const char *key, Color *out)
+{
+    char at[64];
+    int type = field(L, table, key, path, at);
+    if (type == LUA_TNIL) {
+        lua_pop(L, 1);
+        return true;
+    }
+    if (type != LUA_TTABLE || lua_rawlen(L, -1) != 3)
+        return reject(vm, at, "must be a dense RGB triple of integers 0..255");
+    int color = lua_absindex(L, -1);
+    unsigned entries = 0;
+    lua_pushnil(L);
+    while (lua_next(L, color)) {
+        if (!lua_isinteger(L, -2) || lua_tointeger(L, -2) < 1 || lua_tointeger(L, -2) > 3
+            || !lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0 || lua_tointeger(L, -1) > 255)
+            return reject(vm, at, "must be a dense RGB triple of integers 0..255");
+        ++entries;
+        lua_pop(L, 1);
+    }
+    if (entries != 3)
+        return reject(vm, at, "must have exactly three RGB channels");
+    unsigned char rgb[3];
+    for (unsigned c = 0; c < 3; ++c) {
+        lua_rawgeti(L, color, c + 1);
+        rgb[c] = (unsigned char)lua_tointeger(L, -1);
+        lua_pop(L, 1);
+    }
+    *out = (Color) { rgb[0], rgb[1], rgb[2], 255 };
+    lua_pop(L, 1);
+    return true;
+}
+
+static bool optional_positive(
+    lua_State *L, Vm *vm, int table, const char *path, const char *key, float *out)
+{
+    char at[64];
+    int type = field(L, table, key, path, at);
+    if (type == LUA_TNIL) {
+        lua_pop(L, 1);
+        return true;
+    }
+    if (type != LUA_TNUMBER || !isfinite(lua_tonumber(L, -1)) || !((float)lua_tonumber(L, -1) > 0))
+        return reject(vm, at, "must be a positive finite number");
+    *out = (float)lua_tonumber(L, -1);
+    lua_pop(L, 1);
+    return true;
+}
+
+static bool scene_work_boats(lua_State *L, Vm *vm, int work, BoatSceneDefinition *s)
+{
+    char at[64];
+    int type = field(L, work, "boats", "scene.work", at);
+    if (type == LUA_TNIL) {
+        lua_pop(L, 1);
+        return true;
+    }
+    if (type != LUA_TTABLE)
+        return reject(vm, at, "must be a table, not a %s", lua_typename(L, type));
+    int list = lua_absindex(L, -1);
+    lua_Unsigned length = lua_rawlen(L, list), entries = 0;
+    lua_pushnil(L);
+    while (lua_next(L, list)) {
+        lua_pop(L, 1);
+        if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 1
+            || (lua_Unsigned)lua_tointeger(L, -1) > length)
+            return reject(vm, at, "must be a list numbered from 1 without gaps");
+        ++entries;
+    }
+    if (entries != length)
+        return reject(vm, at, "must be a list numbered from 1 without gaps");
+    if (length < 1 || length > BOAT_SCENE_WORK_BOATS)
+        return reject(vm, at, "must list 1 to %d boats, not %llu", BOAT_SCENE_WORK_BOATS,
+            (unsigned long long)length);
+    s->work_boat_count = (unsigned)length;
+    for (unsigned i = 0; i < length; ++i) {
+        BoatSceneWorkBoat *b = &s->work_boats[i];
+        *b = (BoatSceneWorkBoat) { .engines = -1 };
+        char path[64], model[24], sub_at[64];
+        element(path, sizeof(path), at, i + 1);
+        lua_rawgeti(L, list, i + 1);
+        if (lua_type(L, -1) != LUA_TTABLE)
+            return reject(vm, path, "must be a table, not a %s", luaL_typename(L, -1));
+        int entry = lua_absindex(L, -1);
+        if (!only(L, vm, entry, path, WORK_BOAT)
+            || !string(L, vm, entry, path, "id", b->id, sizeof(b->id))
+            || !string(L, vm, entry, path, "model", model, sizeof(model)))
+            return false;
+        BoatSceneWorkModel m;
+        if (!boat_scene_work_model_from_name(model, &m)) {
+            join(sub_at, sizeof(sub_at), path, "model");
+            return reject(vm, sub_at, "is not a registered boat model");
+        }
+        b->model = (unsigned char)m;
+        if (!optional_positive(L, vm, entry, path, "length", &b->length)
+            || !optional_positive(L, vm, entry, path, "beam", &b->beam)
+            || !optional_rgb(L, vm, entry, path, "hull", &b->hull_color)
+            || !optional_rgb(L, vm, entry, path, "deck", &b->deck_color)
+            || !optional_rgb(L, vm, entry, path, "trim", &b->trim_color))
+            return false;
+        type = field(L, entry, "engines", path, sub_at);
+        if (type != LUA_TNIL) {
+            if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0 || lua_tointeger(L, -1) > 2)
+                return reject(vm, sub_at, "must be an integer 0, 1 or 2");
+            b->engines = (signed char)lua_tointeger(L, -1);
+        }
+        lua_pop(L, 1);
+        type = field(L, entry, "name", path, sub_at);
+        lua_pop(L, 1);
+        if (type != LUA_TNIL && !string(L, vm, entry, path, "name", b->name, sizeof(b->name)))
+            return false;
+        type = field(L, entry, "cargo_deck", path, sub_at);
+        if (type != LUA_TNIL) {
+            if (type != LUA_TTABLE)
+                return reject(vm, sub_at, "must be a table, not a %s", lua_typename(L, type));
+            int deck = lua_absindex(L, -1);
+            double dx, dy, dz;
+            if (!only(L, vm, deck, sub_at, WORK_CARGO_DECK)
+                || !number(L, vm, deck, sub_at, "x", &dx) || !number(L, vm, deck, sub_at, "y", &dy)
+                || !number(L, vm, deck, sub_at, "z", &dz))
+                return false;
+            b->has_deck = true;
+            b->deck_x = (float)dx;
+            b->deck_y = (float)dy;
+            b->deck_z = (float)dz;
+        }
+        lua_pop(L, 1);
+        type = field(L, entry, "berth", path, sub_at);
+        if (type != LUA_TNIL) {
+            if (type != LUA_TTABLE)
+                return reject(vm, sub_at, "must be a table, not a %s", lua_typename(L, type));
+            int berth = lua_absindex(L, -1);
+            double bl, br, bf, bb;
+            if (!only(L, vm, berth, sub_at, WORK_BERTH)
+                || !number(L, vm, berth, sub_at, "left", &bl)
+                || !number(L, vm, berth, sub_at, "right", &br)
+                || !number(L, vm, berth, sub_at, "front", &bf)
+                || !number(L, vm, berth, sub_at, "back", &bb))
+                return false;
+            b->has_berth = true;
+            b->berth_left = (float)bl;
+            b->berth_right = (float)br;
+            b->berth_front = (float)bf;
+            b->berth_back = (float)bb;
+        }
+        lua_pop(L, 1);
+        type = field(L, entry, "handling", path, sub_at);
+        if (type != LUA_TNIL) {
+            if (type != LUA_TTABLE)
+                return reject(vm, sub_at, "must be a table, not a %s", lua_typename(L, type));
+            int h = lua_absindex(L, -1);
+            if (!only(L, vm, h, sub_at, WORK_HANDLING)
+                || !optional_positive(L, vm, h, sub_at, "thrust", &b->thrust)
+                || !optional_positive(L, vm, h, sub_at, "yaw_inertia", &b->yaw_inertia)
+                || !optional_positive(L, vm, h, sub_at, "support_fore", &b->support_fore)
+                || !optional_positive(L, vm, h, sub_at, "support_across", &b->support_across)
+                || !optional_positive(L, vm, h, sub_at, "pitch_inertia", &b->pitch_inertia)
+                || !optional_positive(L, vm, h, sub_at, "roll_inertia", &b->roll_inertia)
+                || !optional_positive(L, vm, h, sub_at, "engine_arm", &b->engine_arm)
+                || !optional_positive(L, vm, h, sub_at, "drag_linear", &b->drag_linear)
+                || !optional_positive(L, vm, h, sub_at, "drag_quadratic", &b->drag_quadratic)
+                || !optional_positive(L, vm, h, sub_at, "lateral_grip", &b->lateral_grip)
+                || !optional_positive(L, vm, h, sub_at, "max_engine_angle", &b->max_engine_angle)
+                || !optional_positive(L, vm, h, sub_at, "wake_scale", &b->wake_scale)
+                || !optional_positive(L, vm, h, sub_at, "precision_speed", &b->precision_speed))
+                return false;
+            char planing_at[64];
+            int pt = field(L, h, "planing", sub_at, planing_at);
+            if (pt == LUA_TBOOLEAN) {
+                b->planing_mode = lua_toboolean(L, -1) ? BOAT_SCENE_PLANING_ENABLED
+                                                       : BOAT_SCENE_PLANING_DISPLACEMENT;
+            } else if (pt == LUA_TTABLE) {
+                int ptable = lua_absindex(L, -1);
+                double enter, exit_speed;
+                if (!only(L, vm, ptable, planing_at, WORK_PLANING)
+                    || !number(L, vm, ptable, planing_at, "enter", &enter)
+                    || !number(L, vm, ptable, planing_at, "exit", &exit_speed))
+                    return false;
+                b->planing_mode = BOAT_SCENE_PLANING_ENABLED;
+                b->planing_enter = (float)enter;
+                b->planing_exit = (float)exit_speed;
+            } else if (pt != LUA_TNIL) {
+                return reject(vm, planing_at, "must be a boolean or {enter, exit}, not a %s",
+                    lua_typename(L, pt));
+            }
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return true;
+}
+
+// S1a/S1b/CL1a: optional work sites and boat catalogue.
 static bool scene_work(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s)
 {
     char at[64];
@@ -1446,7 +1650,6 @@ static bool scene_work(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s)
         if (!only(L, vm, entry, path, WORK_SITE)
             || !string(L, vm, entry, path, "id", w->id, sizeof(w->id))
             || !string(L, vm, entry, path, "preset", preset, sizeof(preset))
-            || !string(L, vm, entry, path, "cargo", cargo, sizeof(cargo))
             || !number(L, vm, entry, path, "x", &x) || !number(L, vm, entry, path, "z", &z)
             || !number(L, vm, entry, path, "heading", &heading))
             return false;
@@ -1460,30 +1663,46 @@ static bool scene_work(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s)
         w->hidden = lua_toboolean(L, -1);
         lua_pop(L, 1);
         BoatSceneWorkPreset p;
-        BoatSceneCargoPreset c;
+        BoatSceneCargoPreset c = BOAT_SCENE_CARGO_PARCEL;
         char field_at[64];
         if (!boat_scene_work_preset_from_name(preset, &p)) {
             join(field_at, sizeof(field_at), path, "preset");
             return reject(vm, field_at, "is not a registered work-site preset");
         }
-        if (!boat_scene_cargo_preset_from_name(cargo, &c)) {
-            join(field_at, sizeof(field_at), path, "cargo");
-            return reject(vm, field_at, "is not a registered cargo preset");
+        int cargo_type = field(L, entry, "cargo", path, field_at);
+        lua_pop(L, 1);
+        if (cargo_type != LUA_TNIL || p != BOAT_SCENE_WORK_QUAY) {
+            if (!string(L, vm, entry, path, "cargo", cargo, sizeof(cargo)))
+                return false;
+            if (!boat_scene_cargo_preset_from_name(cargo, &c)) {
+                join(field_at, sizeof(field_at), path, "cargo");
+                return reject(vm, field_at, "is not a registered cargo preset");
+            }
         }
         w->preset = (unsigned char)p;
         w->cargo = (unsigned char)c;
         lua_pop(L, 1);
     }
     s->work_boat = BOAT_SCENE_WORKBOAT_FLAT_DECK;
+    if (!scene_work_boats(L, vm, work, s))
+        return false;
     char boat_at[64];
     int boat = field(L, work, "boat", "scene.work", boat_at);
     if (boat != LUA_TNIL) {
         if (boat != LUA_TSTRING)
             return reject(vm, boat_at, "must be a string, not a %s", lua_typename(L, boat));
-        BoatSceneWorkboat wb;
-        if (!boat_scene_workboat_from_name(lua_tostring(L, -1), &wb))
-            return reject(vm, boat_at, "is not a registered workboat preset");
-        s->work_boat = (unsigned char)wb;
+        const char *name = lua_tostring(L, -1);
+        if (s->work_boat_count) {
+            int found = boat_scene_find_work_boat(s, name);
+            if (found < 0)
+                return reject(vm, boat_at, "is not listed in scene.work.boats");
+            s->work_boat_start = (unsigned)found;
+        } else {
+            BoatSceneWorkboat wb;
+            if (!boat_scene_workboat_from_name(name, &wb))
+                return reject(vm, boat_at, "is not a registered workboat preset");
+            s->work_boat = (unsigned char)wb;
+        }
     }
     lua_pop(L, 1);
     // F3: optional per-notice templates; an absent key keeps the native text.

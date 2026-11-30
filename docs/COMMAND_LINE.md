@@ -342,12 +342,16 @@ or renderer. GPU captures need a graphics context; CPU captures need no window.
 ./build/wake_velocity --renderer cpu --location outer --screenshot build/outer.png --time 3
 ./build/wake_velocity --location outer --gpu-aa --screenshot build/outer-gpu.png --time 3
 ./build/wake_velocity --title --screenshot build/title.png
+./build/wake_velocity --title --touch-menu
+./build/wake_velocity --title --screenshot build/title-touch.png --touch-menu
 ./build/wake_velocity --title --screenshot build/title-save.png --content working-harbour --data-dir build/work-profile --save-mode new --ask
 ./build/wake_velocity --renderer cpu --replay build/my-run.run --screenshot build/replay.png --time 5
 ```
 
 The title capture follows the saved RESOLUTION and EDGES settings: `--title --screenshot` writes
-320×200 at LOW and 1280×800 at HIGH.
+320×200 at LOW and 1280×800 at HIGH. `--touch-menu` forces the large-row touch title for native
+review and writes a 320×692 portrait capture; browsers select it themselves on a coarse pointer.
+The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).
 
 Screenshots use a deterministic scripted drive, not interactive elapsed time. `--time`
 selects simulated seconds: 0–60 normally, or 0–600 for replay, clamped to its finish.

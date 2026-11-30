@@ -2866,7 +2866,10 @@ static int work_sites(void)
         { "{ sites = {" WORK_SITE("a", 10, 245) "," WORK_SITE("a", -105, 0) "} }",
             "scene.work.sites[2].id" },
         { "{ sites = {" WORK_SITE("a", 1, 1) "," WORK_SITE("b", 2, 2) "," WORK_SITE(
-              "c", 3, 3) "," WORK_SITE("d", 4, 4) "," WORK_SITE("e", 5, 5) "} }",
+              "c", 3, 3) "," WORK_SITE("d", 4, 4) "," WORK_SITE("e", 5, 5) "," WORK_SITE("f", 6,
+              6) "," WORK_SITE("g", 7, 7) "," WORK_SITE("h", 8, 8) "," WORK_SITE("i", 9,
+              9) "," WORK_SITE("j", 10, 10) "," WORK_SITE("k", 11, 11) "," WORK_SITE("l", 12,
+              12) "," WORK_SITE("m", 13, 13) "} }",
             "scene.work.sites" },
         { "{ notices = { delivered = '100% done' }, sites = {" WORK_SITE("a", 10, 245) "} }",
             "scene.work.notices" },
@@ -2897,6 +2900,118 @@ static int work_sites(void)
         == BOAT_PLUGIN_SCHEMA);
     show("workboat", &d);
     CHECK(!strcmp(d.field, "scene.work.boat") && strstr(d.message, "registered workboat preset"));
+    // CL1a: plugin-declared boat catalogue with validated handling ranges and wire round-trip.
+    const char *boats_work
+        = "{ boat = 'skiff', boats = {"
+          "{ id = 'skiff', model = 'skiff', engines = 1,"
+          "  hull = { 70, 120, 118 }, name = 'LILLA',"
+          "  handling = { thrust = 2.05, yaw_inertia = 1.5,"
+          "    support_fore = 1.55, support_across = 0.72,"
+          "    pitch_inertia = 1.25, roll_inertia = 0.28,"
+          "    engine_arm = 2.05, drag_linear = 0.26, drag_quadratic = 0.032,"
+          "    planing = false, lateral_grip = 0.85, max_engine_angle = 0.68,"
+          "    wake_scale = 0.35, precision_speed = 1.8 } },"
+          "{ id = 'flat_deck', model = 'flat_deck',"
+          "  cargo_deck = { x = 1.3, y = 0.75, z = 1.9 },"
+          "  berth = { left = -0.6, right = 2.4, front = -3.5, back = 5.0 },"
+          "  handling = { thrust = 3.1, planing = { enter = 7.0, exit = 5.5 } } }"
+          "}, sites = {" WORK_SITE("a", 10, 245) "} }";
+    CHECK(load_work(WORK_MANIFEST("outer"), boats_work, &free, &d) == BOAT_PLUGIN_OK);
+    CHECK(free.scene.work_boat_count == 2 && free.scene.work_boat_start == 0);
+    CHECK(!strcmp(free.scene.work_boats[0].id, "skiff")
+        && free.scene.work_boats[0].model == BOAT_SCENE_WORK_MODEL_SKIFF
+        && free.scene.work_boats[0].engines == 1
+        && free.scene.work_boats[0].planing_mode == BOAT_SCENE_PLANING_DISPLACEMENT
+        && !free.scene.work_boats[0].has_deck);
+    CHECK(!strcmp(free.scene.work_boats[1].id, "flat_deck") && free.scene.work_boats[1].has_deck
+        && free.scene.work_boats[1].has_berth
+        && free.scene.work_boats[1].planing_mode == BOAT_SCENE_PLANING_ENABLED
+        && fabsf(free.scene.work_boats[1].planing_enter - 7.0f) < .001f);
+    // Cosmetic boat color/name edits change scene_digest but keep work_digest stable.
+    BoatSceneDefinition repainted = free.scene;
+    repainted.work_boats[0].hull_color = (Color) { 180, 70, 55, 255 };
+    CHECK(boat_scene_digest(&repainted) != boat_scene_digest(&free.scene));
+    CHECK(boat_scene_work_digest(&repainted) == boat_scene_work_digest(&free.scene));
+    // Round-trip scene.work.boats through the staging wire.
+    {
+        char lua_src[2048];
+        snprintf(lua_src, sizeof(lua_src),
+            "return { free = { version = 1, scene = { version = 3, work = %s } } }", boats_work);
+        BoatPluginDecoded bdec = { .kind = BOAT_PLUGIN_KIND_FREE };
+        BoatPluginDecoded bback = { 0 };
+        BoatPluginRevision brev = { 0 };
+        const char *wm = WORK_MANIFEST("outer");
+        bdec.manifest_size = strlen(wm);
+        memcpy(bdec.manifest, wm, bdec.manifest_size);
+        bdec.source_size = strlen(lua_src);
+        memcpy(bdec.source, lua_src, bdec.source_size);
+        CHECK(boat_plugin_parse_manifest(wm, bdec.manifest_size, NULL, &bdec.parsed, &d)
+            == BOAT_PLUGIN_OK);
+        CHECK(boat_plugin_lua_free(lua_src, bdec.source_size, "main.lua",
+                  &boat_plugin_default_limits, &bdec.free, &d)
+            == BOAT_PLUGIN_OK);
+        size_t bencoded;
+        CHECK(boat_plugin_wire_encode(&bdec, wire, sizeof(wire), &bencoded));
+        CHECK(boat_plugin_wire_decode(wire, bencoded, &bback, &d));
+        CHECK(boat_plugin_decoded_revision(&bback, &brev, &d));
+        CHECK(brev.free.scene_digest == free.scene_digest);
+        CHECK(brev.free.scene.work_boat_count == 2 && brev.free.scene.work_boat_start == 0);
+        CHECK(!strcmp(brev.free.scene.work_boats[0].name, "LILLA")
+            && brev.free.scene.work_boats[0].engines == 1);
+    }
+    struct {
+        const char *work, *field;
+    } bad_boats[] = {
+        { "{ boats = {}, sites = {" WORK_SITE("a", 10, 245) "} }", "scene.work.boats" },
+        { "{ boat = 'missing', boats = { { id = 'skiff', model = 'skiff' } }, sites = {" WORK_SITE(
+              "a", 10, 245) "} }",
+            "scene.work.boat" },
+        { "{ boats = { { id = 'a', model = 'hovercraft' } }, sites = {" WORK_SITE(
+              "a", 10, 245) "} }",
+            "scene.work.boats[1].model" },
+        { "{ boats = { { id = 'a', model = 'skiff' }, { id = 'a', model = 'flat_deck' } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[2].id" },
+        { "{ boats = { { id = 'a', model = 'skiff', engines = 3 } }, sites = {" WORK_SITE(
+              "a", 10, 245) "} }",
+            "scene.work.boats[1].engines" },
+        { "{ boats = { { id = 'a', model = 'skiff', handling = { thrust = 50 } } }, sites = "
+          "{" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].handling.thrust" },
+        { "{ boats = { { id = 'a', model = 'skiff', handling = { support_fore = 3.0 } } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].handling.support_fore" },
+        { "{ boats = { { id = 'a', model = 'skiff', handling = { support_across = 1.5 } } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].handling.support_across" },
+        { "{ boats = { { id = 'a', model = 'skiff',"
+          " handling = { planing = { enter = 5, exit = 6 } } } }, sites = {" WORK_SITE(
+              "a", 10, 245) "} }",
+            "scene.work.boats[1].handling.planing" },
+        { "{ boats = { { id = 'a', model = 'skiff', handling = { precision_speed = 9 } } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].handling.precision_speed" },
+        { "{ boats = { { id = 'a', model = 'skiff', cargo_deck = { x = 1.5, y = 0.7, z = 1.0 } } },"
+          " sites = {" WORK_SITE("a", 10, 245) "} }",
+            "scene.work.boats[1].cargo_deck.x" },
+    };
+    for (unsigned i = 0; i < sizeof(bad_boats) / sizeof(bad_boats[0]); ++i) {
+        CHECK(
+            load_work(WORK_MANIFEST("outer"), bad_boats[i].work, &free, &d) == BOAT_PLUGIN_SCHEMA);
+        show("bad boat", &d);
+        CHECK(!strcmp(d.field, bad_boats[i].field));
+    }
+    // CL1b: non-crane "quay" preset (cargo optional, defaults to parcel) starts without a crane.
+    CHECK(load_work(WORK_MANIFEST("outer"),
+              "{ sites = { { id = 'home', preset = 'quay', x = 10, z = 245, heading = 0 },"
+              "  { id = 'pier', preset = 'quay', cargo = 'parcel', x = -105, z = 0,"
+              "    heading = -0.45 } } }",
+              &free, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(free.scene.work_count == 2 && free.scene.work[0].preset == BOAT_SCENE_WORK_QUAY
+        && free.scene.work[0].cargo == BOAT_SCENE_CARGO_PARCEL
+        && free.scene.work[1].preset == BOAT_SCENE_WORK_QUAY
+        && free.scene.work[1].cargo == BOAT_SCENE_CARGO_PARCEL);
     // Voyages, races and matches cannot author work sites in S1a.
     const char *voyage = variant("return {",
         "return { scene = { version = 3, work = { sites = {" WORK_SITE("a", 10, 245) "} } },");

@@ -2,7 +2,10 @@
 
 ## Current status
 
-The browser enters the shared Wake Velocity title after the page's PLAY gesture. SINGLE PLAYER
+The browser enters the shared Wake Velocity title after the page's PLAY gesture. On a coarse
+pointer the title itself becomes a full-viewport touch menu with at least 48-pixel rows and
+chooser sheets; desktop keeps the 320x200 composition. See [the touch menu
+plan](TOUCH_MENU_PLAN.md) for its layout, open rows and checks. SINGLE PLAYER
 opens PLACE (GOTHENBURG HARBOUR by default, BASIN, BASIN TRIAL), WAVES, RESOLUTION, EDGES and
 START. (From 2026-10-25 until its 2026-11-01 fix, Basin trial could not
 start from the title: the title passed free-boating options the course rejects.) SETTINGS

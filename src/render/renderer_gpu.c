@@ -3283,6 +3283,18 @@ typedef struct {
     int particle_count;
 } BoatDrawParts;
 
+static void draw_boat_particles(const WaterfrontGpuScene *scene, Material material,
+    const WaterfrontPlayerParticle *particles, int particle_count, bool emissive)
+{
+    for (int i = 0; !scene->particles_disabled && i < particle_count; ++i) {
+        // Surface foam receives shadows/depth but does not cast a solid slab shadow.
+        // Airborne spray participates in both the reflection and shadow passes.
+        if (!emissive && !particles[i].spray)
+            continue;
+        draw_colored_mesh(scene->cube, material, particles[i].transform, particles[i].color, false);
+    }
+}
+
 static void draw_boat(
     const WaterfrontGpuScene *scene, Material material, BoatDrawParts b, bool emissive)
 {
@@ -3293,17 +3305,9 @@ static void draw_boat(
         draw_colored_mesh(scene->player_engine[index], material,
             boat_skin_outboard_pose(b.hull, b.engine, side), WHITE, false);
     Mesh flag = b.flag;
-    const WaterfrontPlayerParticle *particles = b.particles;
-    int particle_count = b.particle_count;
     if (flag.vaoId)
         draw_colored_mesh(flag, material, (Transform3D) { .scale = { 1, 1, 1 } }, WHITE, false);
-    for (int i = 0; !scene->particles_disabled && i < particle_count; ++i) {
-        // Surface foam receives shadows/depth but does not cast a solid slab shadow.
-        // Airborne spray participates in both the reflection and shadow passes.
-        if (!emissive && !particles[i].spray)
-            continue;
-        draw_colored_mesh(scene->cube, material, particles[i].transform, particles[i].color, false);
-    }
+    draw_boat_particles(scene, material, b.particles, b.particle_count, emissive);
 }
 
 static void add_scenery(
@@ -3355,6 +3359,8 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 (BoatDrawParts) { p->hull, p->cabin, p->engine, p->skin, scene->player_flag,
                     p->particles, p->particle_count },
                 emissive);
+        else
+            draw_boat_particles(scene, material, p->particles, p->particle_count, emissive);
         for (int i = 0; i < frame->rival_count; ++i) {
             const WaterfrontRivalState *r = &frame->rivals[i];
             draw_boat(scene, material,
