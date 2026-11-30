@@ -54,6 +54,11 @@ else()
     wake_velocity_controls.c)
   target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 endif()
+# Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
+# Linux/macOS stack instead of MSVC's 1 MB default.
+if(MSVC)
+  target_link_options(wake_velocity PRIVATE /STACK:8388608)
+endif()
 target_include_directories(wake_velocity PRIVATE ${raylib_SOURCE_DIR}/src)
 target_compile_options(wake_velocity PRIVATE ${PROTEUS_WARNINGS})
 target_compile_definitions(wake_velocity PRIVATE

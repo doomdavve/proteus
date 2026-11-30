@@ -433,6 +433,7 @@ FIXTURE = ROOT / "tests/support/fixtures/plugins/modules-route"
 GOLDEN = ROOT / "tests/support/fixtures/plugin_image_golden.hex"
 
 
+@unittest.skipIf(os.name == "nt", "./wv is a POSIX shell wrapper; Windows has no workspace launcher")
 class AgentWorkspace(unittest.TestCase):
     """`init` scaffolds an agent workspace; `./wv` pins every live request from the game."""
 
@@ -885,7 +886,7 @@ class Modules(unittest.TestCase):
 
         def spy(directory, *rest):
             real(directory, *rest)
-            captured["files"] = sorted(str(p.relative_to(directory))
+            captured["files"] = sorted(p.relative_to(directory).as_posix()
                                        for p in Path(directory).rglob("*.lua"))
 
         with patch.object(author, "write_package", spy), \
@@ -946,9 +947,10 @@ class Packaged(unittest.TestCase):
             code, result = tool("init", str(workspace), "--from", data["examples"][0], "--bridge",
                               str(Path(scratch) / "bridge"))
             self.assertEqual((code, result["status"]), (0, "ok"), result)
-            run = subprocess.run([str(workspace / "wv"), "check"], cwd=scratch,
-                                 capture_output=True, timeout=60)
-            self.assertEqual((run.returncode, json.loads(run.stdout)["status"]), (0, "ok"))
+            if os.name != "nt":  # ./wv is a POSIX shell wrapper
+                run = subprocess.run([str(workspace / "wv"), "check"], cwd=scratch,
+                                     capture_output=True, timeout=60)
+                self.assertEqual((run.returncode, json.loads(run.stdout)["status"]), (0, "ok"))
             if GAME:
                 frame = Path(scratch) / "frame.png"
                 code, result = tool("capture", data["examples"][0], "--time", "0",
@@ -1286,4 +1288,6 @@ if __name__ == "__main__":
     BRIDGE_SERVER = str(Path(args.bridge_server).resolve()) if args.bridge_server else None
     WORKER = str(Path(args.worker).resolve())
     GAME = str(Path(args.game).resolve()) if args.game else None
+    # Source-layout tools find the binaries here, whatever the build directory is called.
+    os.environ["PROTEUS_BIN_DIR"] = str(Path(WORKER).parent)
     unittest.main(argv=[__file__] + remaining)

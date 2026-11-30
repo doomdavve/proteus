@@ -56,9 +56,12 @@ def load_layout():
     here = Path(__file__).resolve().parent
     path = here / "plugin_tools.json"
     if not path.exists():
+        # PROTEUS_BIN_DIR names the build output directory when it is not ./build (qualification
+        # builds use build-mac/build-win and multi-config generators add a Release folder).
+        binaries = Path(os.environ.get("PROTEUS_BIN_DIR") or ROOT / "build")
         return {"kind": "source", "base": ROOT,
-                "worker": ROOT / "build" / executable("boat_plugin_worker"),
-                "game": ROOT / "build" / executable("wake_velocity"),
+                "worker": binaries / executable("boat_plugin_worker"),
+                "game": binaries / executable("wake_velocity"),
                 "anchors": ROOT / "tools" / "plugin_anchors.json",
                 "anchors_name": "tools/plugin_anchors.json",
                 "api_document": "docs/PLUGIN_API.md",
