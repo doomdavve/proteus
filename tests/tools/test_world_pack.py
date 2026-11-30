@@ -184,8 +184,10 @@ class Format(unittest.TestCase):
 class Refusals(unittest.TestCase):
     """Every rule, by its name."""
     used = set()
+    blobs = []  # (rule, pack) of every refusal: world_pack_fixtures.py gives them to the C loader.
 
     def refuse(self, rule, blob):
+        Refusals.blobs.append((rule, blob))
         with self.assertRaises(pack.PackError) as caught:
             pack.read_bytes(blob)
         self.assertEqual(caught.exception.rule, rule, str(caught.exception))

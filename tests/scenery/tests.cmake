@@ -68,6 +68,31 @@ add_test(NAME boat_world_agreement COMMAND validate_boat_world_agreement)
 set_tests_properties(boat_world_agreement PROPERTIES LABELS "core;cpu"
   PASS_REGULAR_EXPRESSION "boat_world_agreement=ok")
 
+# G5h2: the world pack loader over the packs of tests/tools/world_pack_fixtures.py. The mutations
+# list (Python's verdict on seeded damage) and the byte-by-byte sweeps are slow.
+add_executable(validate_boat_world_pack tests/scenery/validate_boat_world_pack.c)
+target_link_libraries(validate_boat_world_pack PRIVATE proteus_render proteus_boat_session)
+target_compile_options(validate_boat_world_pack PRIVATE ${PROTEUS_WARNINGS})
+if(Python3_FOUND)
+  set(PROTEUS_WORLD_PACKS "${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures")
+  set(PROTEUS_WORLD_PACK_TOOL ${Python3_EXECUTABLE}
+    ${PROJECT_SOURCE_DIR}/tests/tools/world_pack_fixtures.py ${PROTEUS_WORLD_PACKS})
+  add_test(NAME boat_world_pack_fixtures COMMAND ${PROTEUS_WORLD_PACK_TOOL})
+  add_test(NAME boat_world_pack_mutations COMMAND ${PROTEUS_WORLD_PACK_TOOL} --mutations 4000)
+  set_tests_properties(boat_world_pack_fixtures PROPERTIES FIXTURES_SETUP world_packs TIMEOUT 60)
+  set_tests_properties(boat_world_pack_mutations PROPERTIES FIXTURES_SETUP world_pack_mutations
+    TIMEOUT 120)
+  foreach(case primitives contents verdicts loads files truncation flips extremes sealed_flips
+      random_damage mutations lifetime)
+    add_test(NAME boat_world_pack.${case}
+      COMMAND validate_boat_world_pack ${PROTEUS_WORLD_PACKS} --case ${case})
+    set_tests_properties(boat_world_pack.${case} PROPERTIES FIXTURES_REQUIRED world_packs
+      TIMEOUT 300 PASS_REGULAR_EXPRESSION "boat_world_pack=ok")
+  endforeach()
+  set_tests_properties(boat_world_pack.mutations PROPERTIES
+    FIXTURES_REQUIRED "world_packs;world_pack_mutations")
+endif()
+
 # G1b-3: only a build configured with PROTEUS_ARCHIPELAGO_BAKE_DIR holds the pilot's voyages.
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   add_executable(validate_boat_archipelago_pilot tests/scenery/validate_boat_archipelago_pilot.c)

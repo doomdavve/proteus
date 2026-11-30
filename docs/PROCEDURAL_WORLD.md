@@ -211,7 +211,7 @@ A world pack (`world.pack`) is one generated world in one file: everything `Boat
 `tools/world_pack.py` writes, reads and verifies it with the Python standard library;
 `tools/archipelago_pack.py` fills it from a coast-atlas bake, which writes `world.pack` beside its
 other files (a `--geography-only` bake writes none, and no other file depends on it). The compiled
-map, the browser and the 41717 generator do not use packs, and nothing in the game reads one yet.
+map, the browser and the 41717 generator do not use packs, and the game does not offer one yet; its [loader](#loading) is in the scenery library.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 24 --output build/g5h1/s24
@@ -348,9 +348,37 @@ can wrap. The names are those `tools/world_pack.py` reports.
 The file rules say nothing about the map's geography. `boat_world_check` then requires that starts,
 hulls, voyages and drawn water agree with the loaded collision map.
 
-The shipped `sinfl` decoder does not bound its output (a stored block is copied unchecked), so it
-must not be given a pack's `SCEN` stream, whatever its hash. A loader needs an inflater bounded on
-input and output.
+### Loading
+
+`src/scenery/boat_world_pack.h` loads a pack into an open world. The caller owns a zeroed
+`BoatWorldPack` at a stable address, one per world; `boat_world_pack_load` (a path) or
+`boat_world_pack_load_bytes` fills it, `boat_world_pack_leave` empties it, and both belong to the
+drawing thread. `boat_world_pack_verify` judges the file rules alone.
+
+- A file's size is checked (96 bytes to 32 MiB) before it is read. The content hash is verified
+  before any section is interpreted; it shows damage and does not authenticate.
+- The stated scenery counts are bounded, then one arena is allocated for the decoded world. The
+  inflater (`boat_inflate`) checks every write against that payload's exact size and every read
+  against the stream, allocates nothing and must end at both. The shipped `sinfl` decoder does not
+  bound its output and never reads a pack.
+- The order is fill, `boat_generated_world_open`, adopt the scenery (borrowed, not copied),
+  resources (with the collision index), `boat_world_check`. A failure at any point undoes what came
+  before it, leaves the struct zeroed and says why: a stage, a rule, the section tag, the byte offset
+  and a text (`boat_world_pack_failure_text`).
+- Stages: `file` (`missing`, `not_a_file`, `unreadable`, `size`), `format` (the rules above, under the
+  same names), `life` (`routes`, `flocks`, `services`: the core validators, whose route, stop and
+  flock ids also refuse a hyphen the format allows), `open` (`loaded`, `worlds`, `scenery`,
+  `collision`), `check` (the first failed check of `boat_world_check` and how many there were) and
+  `memory`.
+- `boat_world_pack_leave` refuses, changing nothing, while a view, a second set of resources, a
+  minimap or another borrower holds the world. Sessions borrow the pack's own resources and are not
+  counted: destroy them first. At most four worlds are open, and one beside every compiled map has a
+  scenery slot.
+- The identity is the header's seed, recipe and hash. Version 1 carries no atlas or ambient sidecars.
+
+Memory is bounded by the format; time is not. `boat_world_check` costs about (water triangles near a
+service's or route's path) x (its period), and no rule limits how many water triangles share a place,
+so a crafted pack of a few kilobytes within every limit can hold the loader for minutes or longer.
 
 ### Limits
 

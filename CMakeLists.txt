@@ -157,6 +157,9 @@ set(PROTEUS_SLOW_TESTS
   boat_scenery ambient_river ambient_outer
   boat_river_benchmark_options boat_river_route boat_river_wave_route boat_outer_route
   boat_voyage
+  boat_world_pack_fixtures boat_world_pack_mutations boat_world_pack.truncation
+  boat_world_pack.flips boat_world_pack.extremes boat_world_pack.sealed_flips boat_world_pack.random_damage
+  boat_world_pack.mutations boat_world_pack.lifetime
   boat_server_scripted_deathmatch boat_turn_entry city_dressing harbor_geometry harbor_traffic
   waterfront_actors waterfront_lighting_sky scene_site harbor_life_qualification
   boat_crossing_wake_screenshot boat_default_player_wake_screenshot boat_environment_screenshot

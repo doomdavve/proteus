@@ -36,7 +36,7 @@ typedef struct {
     const BoatMapDescription *map; // The compiled description it belongs to; NULL: free slot.
     BoatMapDescription description;
     Mesh3D mesh;
-    void *payload; // Vertices, then triangles.
+    void *payload; // Vertices, then triangles; NULL when MESH is adopted.
     size_t bytes;
     BoatSceneryBuilding *buildings; // Version 2 records; NULL for version 1.
     BoatSceneryRun *runs;
@@ -324,6 +324,24 @@ static bool water_matches(const Mesh3D *mesh, size_t water, const Mesh3D *compil
     return true;
 }
 
+// A free slot for MAP, dropping an earlier generation's pack at its address; NULL sets *CAUSE.
+static Scenery *free_slot(const BoatMapDescription *map, BoatSceneryCause *cause)
+{
+    for (size_t i = 0; i < SLOTS; ++i)
+        if (loaded[i].map == map) { // An earlier generation at this address.
+            if (loaded[i].views) {
+                *cause = BOAT_SCENERY_VIEWED;
+                return NULL;
+            }
+            scenery_free(&loaded[i]);
+        }
+    for (size_t i = 0; i < SLOTS; ++i)
+        if (!loaded[i].map)
+            return &loaded[i];
+    *cause = BOAT_SCENERY_NO_SLOT;
+    return NULL;
+}
+
 static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *bytes, size_t size)
 {
     if (find(map))
@@ -332,17 +350,10 @@ static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *by
     if (!map || !bytes || size < PACK_HEADER || *(const unsigned char *)&one != 1)
         return BOAT_SCENERY_MALFORMED; // The payload is read in place, so the host must be
                                        // little-endian.
-    Scenery *slot = NULL;
-    for (size_t i = 0; i < SLOTS; ++i)
-        if (loaded[i].map == map) { // An earlier generation at this address.
-            if (loaded[i].views)
-                return BOAT_SCENERY_VIEWED;
-            scenery_free(&loaded[i]);
-        }
-    for (size_t i = 0; !slot && i < SLOTS; ++i)
-        slot = loaded[i].map ? NULL : &loaded[i];
+    BoatSceneryCause cause = BOAT_SCENERY_OK;
+    Scenery *slot = free_slot(map, &cause);
     if (!slot)
-        return BOAT_SCENERY_NO_SLOT;
+        return cause;
     const unsigned char *h = bytes;
     uint32_t vertices = u32(h + 8), triangles = u32(h + 12), water = u32(h + 16);
     uint32_t bridge = u32(h + 20), payload = u32(h + 24), packed = u32(h + 28);
@@ -420,6 +431,42 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
 {
     last_cause = load_bytes(map, bytes, size);
     return last_cause == BOAT_SCENERY_OK;
+}
+
+static BoatSceneryCause adopt(const BoatMapDescription *map, const Mesh3D *mesh, size_t bridge)
+{
+    if (find(map))
+        return BOAT_SCENERY_OK;
+    if (!map || !map->generation || !mesh || !mesh->triangle_count || bridge > mesh->triangle_count)
+        return BOAT_SCENERY_MALFORMED;
+    if (!water_matches(mesh, boat_map_leading_water(mesh), map->mesh))
+        return BOAT_SCENERY_WATER_DIFFERS;
+    BoatSceneryCause cause = BOAT_SCENERY_OK;
+    Scenery *slot = free_slot(map, &cause);
+    if (!slot)
+        return cause;
+    if (!boat_generated_borrow(map->generation))
+        return BOAT_SCENERY_WORLD_CLOSED;
+    *slot = (Scenery) { .map = map,
+        .mesh = *mesh,
+        .bytes = mesh->triangle_count * sizeof(Triangle3D),
+        .generation = map->generation };
+    slot->description = (BoatMapDescription) {
+        .mesh = &slot->mesh, .bridge_first_triangle = bridge, .generation = map->generation
+    };
+    return BOAT_SCENERY_OK;
+}
+
+bool boat_scenery_adopt(const BoatMapDescription *map, const Mesh3D *mesh, size_t bridge_first)
+{
+    last_cause = adopt(map, mesh, bridge_first);
+    return last_cause == BOAT_SCENERY_OK;
+}
+
+unsigned boat_scenery_views(const BoatMapDescription *map)
+{
+    Scenery *s = find(map);
+    return s ? s->views : 0;
 }
 
 BoatSceneryCause boat_scenery_last_cause(void) { return last_cause; }

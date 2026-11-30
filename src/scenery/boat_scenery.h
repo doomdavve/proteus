@@ -119,6 +119,13 @@ BoatSceneryCause boat_scenery_last_cause(void);
 const char *boat_scenery_cause_text(BoatSceneryCause cause);
 // The same from pack bytes, which are not kept.
 bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, size_t size);
+// Show MESH, whose triangles from BRIDGE_FIRST on are authored structures, as run-time world MAP's
+// scenery without copying it: for a loader that has already decoded and checked it. The caller
+// keeps MESH and what it points to until the world is closed, which waits for the release. Fails
+// as above, and for a MAP that is not a run-time world's.
+bool boat_scenery_adopt(const BoatMapDescription *map, const Mesh3D *mesh, size_t bridge_first);
+// Bound views borrowing MAP's pack.
+unsigned boat_scenery_views(const BoatMapDescription *map);
 // The pack path of a mapped LOCATION in the asset directory ASSETS (ending in '/', such as
 // "assets/"): ASSETS "geometry/<name>/scenery.bin". False if it does not fit.
 bool boat_scenery_path(

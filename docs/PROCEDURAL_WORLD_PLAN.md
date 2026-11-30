@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5h2, the pack loader ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5i, seed registry and title/CLI choice ([steps](#g5-steps)); open decision: a bound on the pack check's time (G5h2); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1174,7 +1174,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5f | Failure and seed diagnostics | Implemented 2026-11-30 |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Implemented 2026-11-30; GPU half not run (no display) |
 | G5h1 | World pack format and writer ([spec](PROCEDURAL_WORLD.md#world-pack-format)), Python reader | Implemented 2026-11-30 |
-| G5h2 | Bounds-checked C loader with corrupt-file tests | Open |
+| G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load-time limit for untrusted packs undecided |
 | G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
 | G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
 
@@ -1376,6 +1376,21 @@ SHA-256 `8b38978ff07147633ca5095ae0685eba726b51472600dc0bf4fb3a7a7b2d981d`; the 
 world again gives the same bytes and hash. With `archipelago_fleet` and `map_pack` and the eight tests above, 11 of 11 pass;
 `ctest --preset quick` 427 of 427. Not checked: packs of other seeds (only their scenery limits were measured), a second bake's
 pack, another zlib, `archipelago_atlas_bake`, full CTest, GPU (screen locked), other platforms.
+
+**G5h2 (2026-11-30).** The [pack loader](PROCEDURAL_WORLD.md#loading) in the scenery library, its own inflater and SHA-256, and
+scenery adoption without a copy. No registry, title or command-line choice (G5i) and no shipped pack (G5j). **Open decision:**
+memory is bounded but `boat_world_check`'s time is not. Measured in Release, crafted packs of a few kilobytes (200,000 water
+triangles in one place with a 1,000 s period more, or 20,000 with 10,000 s) load in about 9 s; by extrapolation the format's limits
+allow roughly 45 minutes per route. Choices: a density or period rule in the format, a work budget in the check, or packs from us only.
+
+Agent-verified (macOS, 2026-11-30). 542 fixture packs (all 45 rules, 28 accepted) and 4,000 seeded mutations (450 accepted) get one
+verdict and rule from C and Python, 0 differences. The whole set, `boat_world_lifetime` and a load of seed 24 are clean under
+ASan+UBSan. Removing each inflater bound (match, literal, stored, distance), the borrow check in leave or the index check fails the
+tests. Seed 24's pack loads with 0 check violations, and 4,692,911 values equal a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build of G4b's
+bake and its scenery, 0 differ; only the pack states starts (9) and an identity. Load: 498 ms Debug, 337 ms Release, of which the
+index about 110 ms; peak RSS 43 MB for the whole process. CPU archipelago and outer captures equal 0eccd85's. GPU:
+`gpu_world_agreement` passes, `gpu_view_lifecycle` 10 of 10, the skerry capture equals 38eec88's, and a pack-loaded seed 24 draws.
+Not checked: Windows, Linux, the browser, the full suite, a drive of a pack.
 
 ### Astra plan review — 2026-11-28
 

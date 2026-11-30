@@ -668,6 +668,15 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   synthetic world (round trip of every section, the byte layout, determinism, the content hash, a
   refused pack for every validity rule) and the bake's filling of it from a stub. `--bake DIR`
   compares a real pack with that bake's `life.h`, `places.h`, `water.h` and manifest.
+- `boat_world_pack.<case>` runs `validate_boat_world_pack`, the C pack loader, over packs that
+  `tests/tools/world_pack_fixtures.py` writes to `build/world-pack-fixtures` (the slow
+  `boat_world_pack_fixtures` and `boat_world_pack_mutations` setup tests). Quick cases: the inflater and
+  SHA-256, the decoded fields, the Python reader's verdict on every refused and accepted pack, the
+  later stages' reasons, and files. Slow cases: truncation and flips at every byte, extreme counts and
+  offsets, 6,000 seeded damaged packs, 4,000 with Python's verdict, and load/leave (two packs at one
+  address, borrowers, full slots). Outside CTest, `--load PACK`, `--load-once PACK`,
+  `--compare PACK [scenery.bin]` (against a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build) and
+  `--image PACK OUT.png`.
 - `building_windows` runs `validate_building_windows` (quick): the seeds, glass and occupancy
   against values computed with Python's `zlib.crc32` and murmur3's finalizer (the formulas the
   facade shader repeats), a synthetic wall's exact window corners, determinism, independence of
