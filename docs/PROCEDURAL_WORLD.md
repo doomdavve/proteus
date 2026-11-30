@@ -21,6 +21,30 @@ The sea surface continues beneath jetty decks; their solid collision footprints 
 holes in the rendered water.
 The central launch/departure lane stays open.
 
+Three shore sites use offline, locally seeded harbour composition:
+
+- **Home Harbour — fishing village:** adjoining windowless boathouses on common quays,
+  pale homes behind them and paths around the rows. The default bake has eleven boathouses,
+  four homes and the existing four moored craft.
+- **Net Sheds — working marina:** a smaller boat-store row, three homes, the lifting derrick
+  and workshop, three jetties and six moored craft, including three seven-metre sailboats.
+- **Hidden Lagoon — cottage landing:** three smaller cottages on a quieter shore, a narrow
+  common timber walk and one moored runabout at its landing.
+
+Counts, footprint proportions, colours, frontage fit and path connections depend on each
+site's seed. The three sites remain anchored to the existing region's surveyed X-facing
+banks. Their authored patterns supply the character; the generator composes the parcels and
+access graph. It does not search every island for arbitrary harbour sites or generate an
+unrestricted town street network.
+
+Boat stores have plain pitched roofs and broad braced double doors, with occasional real
+open bays, closed roof undersides and no residential windows or chimneys. Party walls and
+roof valleys meet without gaps. Each bank shares a level piled timber quay, steps to its
+jetty and ramped paths to the homes. Benches and planters occupy safe spaces beside the lanes.
+The quays sit over dry rock; jetty footprints are solid to boats, with sea rendered beneath
+their decks. Homes, stores and shore furniture remain scenery viewed from aboard, without
+walkable-player interactions, navigable interiors or drive-in boat access.
+
 The boat starts at Home Harbour, facing the harbour mouth. The inner channels and more open
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`
 for the chart. Place names appear on first approach during the current trip; they do not
@@ -36,8 +60,13 @@ an aft wheelhouse, working mast and Swedish ensign. This is a native local recip
 registered workboat used by other scenes retains its existing appearance and name budget.
 A harbour launch waits and departs, the fishing boat makes a circuit, a sailboat travels
 the outer reach and a small runabout circles the lagoon. Their routes include pauses and
-repeat independently. Gulls circle the inhabited shores and follow the fishing boat; shore
-residents walk and carry crates near the landings, with relaxed, bent-elbow arm swings.
+repeat independently. Gulls circle the inhabited shores and follow the fishing boat.
+Residents follow trips generated from the harbour doors and connected public paths. The
+default has eight residents: four home-village trips, two at the marina and two at the cottage landing;
+three carry supplies. They walk at a steady pace, pause at each destination, then return.
+Feet follow baked terrain, raised quay decks and connecting ramps. Arms swing when walking
+or hold carried crates. These are repeating independent routines, without shared supply
+jobs, seating/chatting, day-specific attendance or reactive pedestrian avoidance.
 Timber houses have terracotta pitched roofs with solid overhangs (0.70 m at the gables and
 0.75 m at the eaves), white verge boards and corner posts, divided windows, framed doors
 and attic windows. Runtime panes use the same glass palette, residential occupancy schedule
@@ -98,7 +127,7 @@ python3 tools/generate_archipelago.py --self-test
 ```
 
 Each output contains `scenery.bin`, `water.h`, `places.h`, `routes.h`, `life.h`, `manifest.json`,
-`preview.svg` and `preview.png`. The SVG shows the coast, place names and proposed routes;
+`preview.svg`, `preview.png`, `harbors.svg` and `harbors.png`. The SVG shows the coast, place names and proposed routes;
 the PNG provides a compact coast-and-route preview. The manifest records the recipe
 version, seed, bounds, mesh counts, hashes, approach positions and route samples. Changing
 an experimental output directory does not change the running world. To play another seed,
@@ -114,8 +143,40 @@ The spawn is simulation `(0,0)`, heading zero towards decreasing Z.
 Terrain and shores use a 16 m lattice. Water clear of land stays at 32 m, with explicitly
 stitched shared edges at transitions and jetties. This increases shore detail while keeping
 offshore collision and rendering data compact. `life.h` contains the seed's local traffic,
-gull groups, surveyed resident paths, window identities and pane geometry, lighthouse
+gull groups, surveyed resident paths with per-destination pauses and carry flags, window identities and pane geometry, lighthouse
 lantern geometry and a smooth conservative terrain envelope for birds.
+
+## Harbour composition and local seeds
+
+`tools/archipelago_harbors.py` composes a JSON-compatible layout description before
+`tools/generate_archipelago.py` emits meshes. Each harbour records its ID, kind and seed,
+water approach, building footprints and recipe parameters, quays, pier indices, berth/tie
+positions, semantic door/quay/lane destinations, footpath edges and resident trips. These
+private experimental descriptions are stored under `harbors` in the manifest. Mesh recipes
+consume the description; residents use shortest connected paths between its destinations,
+and native boat poses/contacts consume its berth records.
+
+Site seeds are derived from the world seed and harbour ID with SHA-256. Each site has a
+separate random stream. A local override changes that harbour's composition while retaining
+the coast and the other two harbour descriptions. House window identities include the
+harbour/building identity, so inserting a house elsewhere does not change their room seeds.
+
+```sh
+# Compare another Home Harbour layout without replacing the shipped bake.
+python3 tools/generate_archipelago.py --harbor-seed home=3084981942 \
+  --output build/home-variant
+# Other supported IDs: net_sheds and lagoon. Overrides can be combined.
+python3 tools/generate_archipelago.py --harbor-seed net_sheds=2570976037 \
+  --output build/marina-variant
+```
+
+Inspect `harbors.svg` (labelled) or `harbors.png` (left Home Harbour, centre Net Sheds,
+right Hidden Lagoon), then compare the native helm views. The diagrams show the actual
+shore field, footprints, common quays, access paths, piers and berth positions; boat symbols
+are schematic. The manifest records all three effective seeds. A new local seed remains an
+offline source-build experiment, requiring a matching bake and rebuild to play it. These
+are generator options, not game flags. Runtime seed selection, authored-layout imports, Lua
+harbour authoring and public multiplayer remain unavailable.
 
 ## Resource contract
 

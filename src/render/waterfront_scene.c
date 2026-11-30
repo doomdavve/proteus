@@ -1,6 +1,7 @@
 #include "render/waterfront_scene.h"
 
 #include "core/boat_clock.h"
+#include "core/waterfront_service.h"
 #include "raylib.h"
 #include "raymath.h"
 
@@ -540,6 +541,27 @@ void waterfront_boating_gulls(
     waterfront_boating_gulls_scene(NULL, time, player, velocity, frame);
 }
 
+// A serviced actor's route alone does not say where its vessel is: ask the service.
+static int service_motion(
+    const void *user, int actor, double time, WaterfrontVesselMotion *motion)
+{
+    const BoatSceneDefinition *scene = user;
+    int service = waterfront_service_for_route(scene, (unsigned)actor);
+    if (service < 0)
+        return 0;
+    for (unsigned v = 0; v < scene->vessel_count; ++v) {
+        if (strncmp(scene->vessels[v].id, scene->services[service].vessel, BOAT_SCENE_TEXT))
+            continue;
+        WaterfrontServiceHull hull;
+        if (!waterfront_service_hull(scene, v, time, &hull) || hull.service != (unsigned)service)
+            return -1;
+        *motion = (WaterfrontVesselMotion) { .position = hull.position, .velocity = hull.velocity,
+            .heading = hull.heading, .yaw_rate = hull.yaw_rate };
+        return 1;
+    }
+    return -1;
+}
+
 void waterfront_boating_gulls_scene(const BoatSceneDefinition *scene, double time, Vector3 player,
     Vector3 velocity, WaterfrontSceneFrame *frame)
 {
@@ -548,8 +570,10 @@ void waterfront_boating_gulls_scene(const BoatSceneDefinition *scene, double tim
     _Static_assert(
         WATERFRONT_FLOCK_PARTS == WATERFRONT_GULL_PARTS, "flock and scene gull parts must agree");
     WaterfrontFlockFrame gulls;
-    waterfront_flock_evaluate(scene && scene->gulls_present ? &scene->gulls : NULL,
-        scene && scene->traffic_present ? &scene->traffic : NULL, time, player, velocity, &gulls);
+    waterfront_flock_evaluate_with(scene && scene->gulls_present ? &scene->gulls : NULL,
+        scene && scene->traffic_present ? &scene->traffic : NULL,
+        scene && scene->services_present ? service_motion : NULL, scene, time, player, velocity,
+        &gulls);
     frame->gull_count = gulls.count;
     memcpy(frame->gulls, gulls.birds, sizeof(gulls.birds));
 }

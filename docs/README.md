@@ -19,7 +19,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Area | Open loop (human check or unfinished step) | Since | Owner |
 | --- | --- | --- | --- |
 | Touch title | Large-row touch title in [PR #235](https://github.com/doomdavve/proteus/pull/235); physical iPhone/Android review, NAME/ADDRESS text entry, browser/Android back and the in-game pause menu remain open | 2026-11-28 | [touch menu plan](TOUCH_MENU_PLAN.md) |
-| Procedural world | Reference-led fishing boat, home marina and solo day/night cycle accepted by the user ([PR #232](https://github.com/doomdavve/proteus/pull/232)). Local villager-pose fixes and reference-led red-house rebuild include longer roof overhangs, warm windows and dusk-to-dawn lighthouse lamps; jetty water is restored and house windows now share Outer’s lighting/schedule. The user accepted this shore iteration for PR/CI review; broader interactive/platform qualification remains deferred. | 2026-11-27 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md) |
+| Procedural world | New-coast generator: G0 contract, G1 atlas and the G1b dressed pilot (seed 5: village, marina, fishing harbour, boathouses, docking craft) accepted by the user. G2a coarse navigation over 100+ seeds and G2b exact checks plus GPU drives on four seeds are implemented (user review owed); G3 site discovery, G4a berths/multi-stop services and G4b generated voyages are implemented and verified; the user accepted G4 2026-11-30; next: G5 delivery choice. Generated voyages reuse shared marina services; runtime is optional. | 2026-11-30 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md#invented-coastlines--plan-requested-2026-11-28) |
 | Wakes | R2b experimental CPU basin trial available; curved handling preservation failed, user comparison next; production recipe unchanged, broader performance/platform review open | 2026-11-19 | [wake research](WAKE_RESEARCH_PLAN.md) |
 | Citizen ladder | CL0, CL1a (playable hulls + plugin boat catalogue) and CL1b (non-crane quays, 12-site cap, parcel hand-off, surveyed Eriksberg quays) implemented and user-accepted for PR/CI review; broader GPU/platform qualification and CL1c–CL7 remain | 2026-11-29 | [citizen ladder plan](CITIZEN_LADDER_PLAN.md) |
 | Sandbox | S1 fun review; broader S0c qualification; the DAMAGED hint and `.rejected` set-aside were not exercised by hand; structured HUD and T0/S2 proposed, unscheduled | 2026-11-07 | [sandbox plan](FREE_RIDE_SANDBOX_PLAN.md) |
@@ -53,7 +53,11 @@ The [world guide](PROCEDURAL_WORLD.md) owns the current contract; the
 [plan](PROCEDURAL_WORLD_PLAN.md) records checks, limitations and the next human review.
 The reference-led follow-up adds a wooden fishing boat, four moored home-marina craft and a
 noon-start day/night cycle. Runtime seed selection, jobs and reactive traffic AI remain deferred.
-No PR or publication is authorized.
+The procedural-harbour experiment now composes Home Harbour's fishing village, Net Sheds'
+working marina and Hidden Lagoon's cottage landing from independent local seeds, sharing
+layout data between building recipes, walking trips and berths. The
+[living-harbour milestone](PROCEDURAL_WORLD_HISTORY.md#l2a-procedural-harbour-experiment--authorized-2026-11-27)
+owns review and follow-ups. No PR or publication is authorized for this milestone.
 
 ## Shore bounce trial
 
@@ -226,7 +230,7 @@ does not authorize advancing every plan. Use the requested track's scope and acc
 ## Guides and evidence
 
 - [Boating performance](BOATING_PERFORMANCE.md): headless arcade benchmark contract, P2a verification, P3a baseline and C1 clock comparison.
-- [Multiplayer protocol](MULTIPLAYER_PROTOCOL.md): protocol v16 byte layout, channels, validation
+- [Multiplayer protocol](MULTIPLAYER_PROTOCOL.md): protocol v17 byte layout, channels, validation
   envelope, authority rules carried on the wire, version policy and fixtures.
 - [Architecture restructuring plan](ARCHITECTURE_PLAN.md): AR0 merged baseline/contracts and CPU
   verification complete (2026-11-09); the [AR1 authority/client design](ARCHITECTURE_AR1.md),

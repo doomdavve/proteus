@@ -538,7 +538,7 @@ void waterfront_harbor_evaluate_scene(const BoatSceneDefinition *scene, BoatWate
             water, time, hull.position, hull.heading, hull.spec.length, hull.spec.beam);
         if (hull.owner == BOAT_OWNER_MOORED) {
             const BoatSceneBerth *source
-                = boat_scene_find_berth(scene, scene->services[hull.service].berth);
+                = boat_scene_find_berth(scene, hull.berth);
             WaterfrontBerth berth = { .mooring = source->mooring,
                 .position = { -source->x, 0, source->z },
                 .heading = source->heading };

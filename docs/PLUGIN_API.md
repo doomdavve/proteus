@@ -779,7 +779,7 @@ return {
 | `scene.version` | integer `3` | M2 per-berth appearance. A different version is rejected, not migrated. |
 | `marina` | table; absent means compiled marina | `entrance`, `berths` and `modules` are supported. Each present list replaces only its subsystem. |
 | `marina.entrance` | `{ x, z, width }`, finite, \|x/z\| ≤ 20 000 m, width 4–40 m | Required when `berths` is non-empty. Validation requires open water with half the width clear and no hull overlap. |
-| `marina.berths` | dense list of 0–32 records | A present list replaces the entire compiled moored collection. Empty means no authored moored hulls. |
+| `marina.berths` | dense list of 0–128 records | A present list replaces the entire compiled moored collection. Empty means no authored moored hulls. |
 | `berths[i].id` | 1–23 of `a-z 0-9 _`, starting with a letter; unique in the scene | Stable authored identity; diagnostics and later occupancy. Reordering does not change identity. |
 | `berths[i].recipe` | `skiff`, `runabout`, `sailboat`, `cruiser`, `speedboat`, `sailboat_7m`, `workboat` | Registered native hull recipe; optional `appearance` overrides supported dimensions/colors/name. No custom vertices or renderer transforms. |
 | `berths[i].x`, `.z` | finite, \|v\| ≤ 20 000 m | Berth centre in simulation metres. |
@@ -791,14 +791,16 @@ return {
 | `appearance.hull`, `appearance.deck`, `appearance.trim` | dense triples of Lua integers 0–255 | Opaque RGB; alpha, extra/missing channels, fractions and coercion reject. |
 | `appearance.name` | optional 1–16 ASCII characters: A–Z, 0–9, space, period, hyphen, apostrophe; include a letter/digit | Painted on both hull sides. Empty, unsupported or overlong text rejects without truncation. No lowercase/accented glyphs. |
 | `berths[i].empty` | optional boolean, default false | M4: a slot with no static hull. Its recipe/appearance give the largest hull it fits (length and beam). It has no static contact or camera exclusion; a vessel service occupies it. |
-| `marina.vessels` | dense list of 0–4 records | M4: vessel identity and appearance, separate from any berth. A vessel is drawn only where a service places it. |
+| `marina.vessels` | dense list of 0–6 records | M4: vessel identity and appearance, separate from any berth. A vessel is drawn only where a service places it. |
 | `vessels[i].id`, `.recipe`, `.appearance` | as a berth's | IDs are unique across berths, modules and vessels. `appearance` is validated like a berth's and is the hull every renderer, contact and camera check uses. |
-| `marina.services` | dense list of 0–8 records | M4: one-shot services (no repeat). A resident is moored at its berth outside its path window; a visitor is absent outside it and moored during the dock dwell. |
+| `marina.services` | dense list of 0–8 records | M4: a service binds a vessel to empty berths along an open path; G4a adds repeats and later calls. A resident is moored at its berth outside its path window; a visitor is absent outside it and moored during the dock dwell. |
 | `services[i].id` | 1–23, same spelling; unique among services | Stable service identity. |
-| `services[i].vessel`, `.berth` | a vessel ID; an **empty** berth ID | The vessel must fit the berth's resolved length and beam. A berth holds one service over its reserved window; a resident reserves it forever. |
+| `services[i].vessel`, `.berth` | a vessel ID; an **empty** berth ID | The vessel must fit the berth's resolved length and beam. A berth holds one service over its reserved window; a resident reserves it forever. For a multi-stop visitor this is the first call's berth (see `stops`). |
 | `services[i].route` | a `traffic.vessels` entry with `route = "open"` and no `loop` | Its path is the vessel's motion; that actor is hidden. The service hull supplies cosmetic trails once, without physical waves. Each route belongs to one service. |
 | `services[i].kind` | `resident` or `visitor` | Resident: the path starts and ends at the berth pose. Visitor: the path's `dock_piece` ends at the berth pose and its dwell is the stay. |
 | `services[i].dock_piece` | whole number 1–4 (visitor only) | The 1-based path piece whose dwell is the stay. A resident rejects the field. |
+| `services[i].repeat_ticks`, `.runs` | whole numbers 1–4294967295 and 2–256; both or neither | G4a: `runs` runs of the same path start `repeat_ticks` apart, each at least one path window long. Between runs a resident rests moored at its berth and a visitor is absent. Absent: one run. |
+| `services[i].stops` | list of 0–3 `{ berth, dock_piece }` (visitor only) | G4a multi-stop: further calls after the first (`berth`, `dock_piece`), in path order (strictly increasing 1-based pieces, each with a dwell). Each `berth` is an empty berth that fits the vessel, and the path's piece ends at that berth's pose. The vessel is moored over every stay and travelling between them. A resident rejects the field. |
 | `services[i].start_tick` | whole number 0–4294967295 | 120 Hz simulation tick at which the path's tick zero occurs. Windows are half-open: the first tick travels, the tick after the last is moored (resident) or absent (visitor). |
 | `marina.modules` | dense list of 0–64 records | A present list replaces the entire compiled dock furniture. Empty disables it. The ferry and bridge stay independent. |
 | `modules[i].id` | 1–23, same spelling; unique across the scene including berths | Stable attachment identity. |
@@ -913,16 +915,16 @@ an authored open path. The contract:
   Seeks, restarts and independent sessions agree because nothing is stored.
 - **Windows are half-open** `[start_tick, start_tick + path ticks)`. A resident is travelling in
   the window and moored at its berth outside it. A visitor is travelling in the window except
-  *moored* over the `dock_piece` dwell, and absent outside it. Services are one-shot: no repeat.
+  *moored* over the dwell of each call (`dock_piece`, then `stops`), and absent outside it. A service runs once, or `runs` times `repeat_ticks` apart; between runs a resident is moored and a visitor absent. Moored at stop *k* the hull belongs to stop *k*'s berth.
   A visitor parked elsewhere before arrival is not supported.
 - **The berth owns the terminal pose.** A resident's path starts and ends at the berth pose; a
   visitor's `dock_piece` ends there. Positions agree within 1 mm and 0.001 rad, otherwise
   validation names the field and prints the expected pose. The route must be an open, non-looping
   path used by only one service.
 - **Fit and reservations.** The vessel's resolved length and beam must fit the empty berth's
-  recipe/appearance. A berth holds one service over its reserved window (forever for a resident);
+  recipe/appearance, at every call. A berth holds one service over its reserved window (forever for a resident; the whole run span, every run, for a visitor, whichever call it makes there);
   one vessel cannot have overlapping services; a resident has no other service. Missing vessel,
-  berth or route IDs, static-hull berths and more than 32 hulls reject.
+  berth or route IDs, static-hull berths and more than 128 hulls reject.
 - **Survey.** Authored paths are checked pairwise over their shared window at up to 12-tick
   samples inside a 1,800-sample budget. A service vessel is checked with its own hull; it may touch
   only the pier or quay nearest its berth and only during its dock pieces. Empty berths are open
@@ -930,8 +932,8 @@ an authored open path. The contract:
   (`scene.traffic.vessels[n] crosses scene.traffic.vessels[m]`).
 - **Reload.** A service timetable (any service field) is a schedule edit: held for Apply, it
   restarts the session, and Undo restores the previous revision under the same rule.
-- **Wire and budgets.** The staging wire is `PSTC`, the room definition v6 inside protocol v16;
-  older content is refused by version. Limits: 4 vessels, 8 services, 32 hulls.
+- **Wire and budgets.** The staging wire is `PSTC`, the room definition v7 inside protocol v17;
+  older content is refused by version (G4a: berths to 128 and repeats and later calls on the wire, breaking compatibility by the owner's decision). Limits: 6 vessels, 8 services, 4 calls per run, 256 runs, 128 hulls.
 - **Not provided.** Service trails are cosmetic only, depth is unsurveyed, and nothing
   chooses slips or avoids traffic reactively. The reference package is
   [`marina-berth-demo`](../plugins/marina-berth-demo/README.md); the
@@ -993,9 +995,9 @@ plugin bytes -> candidate BoatSceneDefinition (copied, no Lua pointers)
 
 | Resource | Capacity | Existing owner |
 | --- | --- | --- |
-| Authored berths | 32 | `BOAT_SCENE_BERTHS`; compiled fallback stays seven, mesh caches stay seven recipes |
+| Authored berths | 128 | `BOAT_SCENE_BERTHS` (G4a; 32 before); compiled fallback stays seven, mesh caches stay seven recipes |
 | Dock modules | 64 | Unit-box instances in both renderers; no per-piece mesh allocation |
-| Rope/line transforms | 520 | 32 berths × four segments + 64 modules × six rail segments + four ferry lines × two. A 63-gangway runtime fixture uses 514; compiled default uses 42 |
+| Rope/line transforms | 904 | 128 berths × four segments + 64 modules × six rail segments + four ferry lines × two. A 63-gangway runtime fixture uses 514; compiled default uses 42 |
 | Berth/module IDs | 23 bytes | Same text capacity and spelling as shelter IDs; no new string pool |
 | Scene payload | inside the existing 64 KiB source | One `scene` table; no assets, modules or bytecode |
 
@@ -1723,7 +1725,7 @@ Payload is a subset of the reservation, so adding the two would double count it.
 Native inspection and the benchmark report the complete `WakePlugin` reservation (all ten
 revision slots, files, state/pending output, events, diagnostics and trace) plus the single
 allowed Lua heap as `owned_ceiling`. A compile-time assertion keeps the native owner within
-1.25 MiB (raised from 1 MiB by Marina M4's vessel and service data); Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
+1.5 MiB (raised from 1 MiB by Marina M4's vessel and service data, then from 1.25 MiB by the archipelago's 48-piece native paths); Lua adds at most 2 MiB. This is owned storage, excluding allocator metadata, C stack,
 borrowed directory/map/world/view resources and process RSS. Stack scratch includes candidate
 revisions, transaction copies and recursive state decoding; the validators also run under a
 1 MiB stack limit. Preview checkpoints own another full plugin/session/wake copy; their

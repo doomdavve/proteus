@@ -1,4 +1,4 @@
-# Multiplayer protocol v16
+# Multiplayer protocol v17
 
 Written 2026-10-23 with multiplayer M3 (v1); v2, 2026-10-24, adds the
 [deathmatch](DEATHMATCH_PLAN.md) room mode in Accept and the MatchState and MatchEvent messages. This document owns the byte layout, delivery classes,
@@ -7,7 +7,9 @@ and acceptance stay in the [multiplayer plan](MULTIPLAYER_PLAN.md); the codec is
 [`src/net/boat_net_protocol.[ch]`](../src/net/boat_net_protocol.h) and its fixtures are in
 [`tests/net/validate_boat_net.c`](../tests/net/validate_boat_net.c).
 
-v16 uses room definition version 6. It adds the Marina M4 scene blocks to the definition: a
+v17 uses room definition version 7 (G4a, 2026-11-29; the owner accepted the compatibility break). It raises the scene berth capacity from 32 to 128 (the count stays one byte) and the encoded definition limit from 16384 to 32768 bytes (`DefinitionBegin` and `RevisionBegin` accept 1–32768; the world checkpoint limit is unchanged), and extends each service after `u32` start tick with `u32` repeat ticks, `u16` runs (0 or 1 is one run, at most 256), `u8` later-call count (0–3) and, per later call, the berth ID and a `u8` dock piece. The service wire and room digest change; the scene digest is unchanged for services without repeats or later calls. v16 peers reject v17 at Hello.
+
+v16 used room definition version 6. It added the Marina M4 scene blocks to the definition: a
 per-berth `empty` byte, a scene flag bit (32) for services, and, between the module list and
 traffic, `u8` vessel and service counts followed by vessels (ID, recipe, appearance) and services
 (vessel, berth and route IDs, `u8` kind, `u8` dock piece, `u32` start tick). v15 added finite and
@@ -276,7 +278,7 @@ already installed and a reconnect receives them again.
 
 | Message | Payload |
 | --- | --- |
-| DefinitionBegin | `u32` definition ID, `u32` byte count (1–16384), `u16` page count (= `ceil(bytes / 1024)`), `u16` reserved, `u64` FNV-1a 64 of the definition bytes |
+| DefinitionBegin | `u32` definition ID, `u32` byte count (1–32768), `u16` page count (= `ceil(bytes / 1024)`), `u16` reserved, `u64` FNV-1a 64 of the definition bytes |
 | DefinitionPage | `u32` definition ID, `u16` index, `u16` count, then 1–1024 bytes |
 | DefinitionEnd | `u32` definition ID, `u32` reserved |
 
@@ -588,7 +590,7 @@ invalid one, leaving the running revision.
 
 | Message | Payload |
 | --- | --- |
-| RevisionBegin | `u32` revision (> running), `u32` byte count (1–16384), `u16` page count (= `ceil(bytes / 1024)`), `u16` reserved, `u64` FNV-1a 64 of the bytes, `u64` commit tick (> the header tick) |
+| RevisionBegin | `u32` revision (> running), `u32` byte count (1–32768), `u16` page count (= `ceil(bytes / 1024)`), `u16` reserved, `u64` FNV-1a 64 of the bytes, `u64` commit tick (> the header tick) |
 | RevisionPage | `u32` revision, `u16` index, `u16` count, then 1–1024 bytes (the DefinitionPage layout) |
 | RevisionEnd | `u32` revision, `u32` reserved |
 | RevisionReady (C→S) | `u32` revision, `u32` reserved |
@@ -824,7 +826,7 @@ rate limit in the process; the firewall owns that (hardening plan H4).
 ## Version rules
 
 - Any change to a byte layout, a message type, a channel or a rule above increments the
-  protocol version. v16 rejects every other version, v1–v15 included; there is no negotiation or
+  protocol version. v17 rejects every other version, v1–v16 included; there is no negotiation or
   migration.
 - A handling change increments `BOAT_PHYSICS_REVISION`; a change to public-room location/shore geometry, the
   cannon constants, the fleet/wake contract or a weather recipe changes the content digest.
@@ -848,7 +850,7 @@ rate limit in the process; the firewall owns that (hardening plan H4).
   `objective_state` memory-transport case, where two clients and a late joiner mirror the
   server's HUD, including under loss profile F;
 - the snapshot size (768), the race GO tick and held flag, slot field offsets and an FNV-1a 64
-  digest of a hand-built snapshot's bytes (`ba5cc3b24b7e9b48` at v16, `4a3e64a040257a35` at v15, `4fc3a7e799ace302` at v14 and `84f8b6b8504d881f` at v13, only the header's version byte changing; `7bb4635201d38223` earlier; v8 was `413083c341105850`, v5 was
+  digest of a hand-built snapshot's bytes (`8900f33b2bbf9abb` at v17, `ba5cc3b24b7e9b48` at v16, `4a3e64a040257a35` at v15, `4fc3a7e799ace302` at v14 and `84f8b6b8504d881f` at v13, only the header's version byte changing; `7bb4635201d38223` earlier; v8 was `413083c341105850`, v5 was
   `4de7f51f1c0586cc`, v4's was `9f816f6333e7646f`, v3's `690c711d99578e10`);
 - round trips of all 29 types (Accept now carries the revision), rejection of every truncation, and a declared extra byte;
 - header, field, non-finite and range faults, including the room mode, a race room away from

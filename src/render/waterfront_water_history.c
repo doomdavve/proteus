@@ -217,11 +217,12 @@ static void clear_states(WaterfrontWaterHistory *history)
 
 // Mark water texels from the water surface seen straight down over the field; without a
 // surface every texel is open.
-static void draw_mask(WaterfrontWaterHistory *history, const Mesh *water)
+static void draw_mask(WaterfrontWaterHistory *history, const WaterfrontWaterHistoryInput *input)
 {
     float spacing = WATERFRONT_WATER_HISTORY_SPACING;
     float extent = WATERFRONT_WATER_HISTORY_SIZE * spacing;
     float x0 = history->origin_x * spacing, z0 = history->origin_z * spacing;
+    const Mesh *water = input->water;
     BeginTextureMode(history->mask);
     unsigned char open = water && water->vaoId ? 0 : 255;
     rlClearColor(open, open, open, 255);
@@ -238,6 +239,8 @@ static void draw_mask(WaterfrontWaterHistory *history, const Mesh *water)
         set_mode(history, 1, (Vector4) { 1, 1, 1, 1 });
         bind_samplers(0, 0, 0);
         DrawMesh(*water, history->material, MatrixIdentity());
+        for (int i = 0; i < input->water_more_count; ++i)
+            DrawMesh(input->water_more[i], history->material, MatrixIdentity());
         unbind_samplers();
         EndShaderMode();
         rlEnableColorBlend();
@@ -376,7 +379,7 @@ int waterfront_water_history_advance(
         place_origin(history, input->centre);
         clear_states(history);
         history->current = 0;
-        draw_mask(history, input->water);
+        draw_mask(history, input);
         ++history->resets;
     } else {
         long long behind = target - history->step;
@@ -396,7 +399,7 @@ int waterfront_water_history_advance(
         shift_x = history->origin_x - old_x;
         shift_z = history->origin_z - old_z;
         if (history->origin_x != history->mask_x || history->origin_z != history->mask_z)
-            draw_mask(history, input->water);
+            draw_mask(history, input);
     }
     history->centre = input->centre;
     history->hull_count = clamped.hull_count;

@@ -12,6 +12,7 @@ typedef struct {
     bool present; // False while absent: no hull, contact, camera exclusion or new trail emission.
     BoatOwner owner; // MOORED at the service berth, or TRAVELLING its route.
     unsigned service; // Index of the controlling service.
+    const char *berth; // While MOORED: the ID of the berth of the current stop (scene storage).
     Vector3 position, velocity; // Renderer coordinates; rest waterline Y=0.
     float heading, yaw_rate;
     BoatModelSpec spec; // The vessel's resolved appearance.

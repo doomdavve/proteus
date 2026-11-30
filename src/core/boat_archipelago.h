@@ -41,13 +41,20 @@ struct BoatSceneDefinition;
 const struct BoatSceneDefinition *boat_archipelago_life(void);
 
 typedef struct {
-    Vector3 start, end; // Simulation X, terrain Y, simulation Z; reflected only by presentation.
+    Vector3 start, end; // Simulation X/Z, walking-surface Y; presentation reflects X.
     float period, phase;
     Color coat;
+    float pause; // Seconds at each destination; remainder of period is the return walk.
+    bool carry;
+    unsigned point_count; // Zero retains the two-endpoint shore route.
+    Vector3 points[24]; // Surveyed simulation-space footway, including quay/ramp heights.
 } BoatArchipelagoResident;
 
 const BoatArchipelagoResident *boat_archipelago_residents(size_t *count);
 // Smooth conservative terrain envelope for flying scenery; not water depth or collision.
 float boat_archipelago_ground(Vector2 position);
+// The free-boating start pose of the baked seed: simulation X/Z and heading (path convention,
+// forward is (sin, -cos)). The shipped bake starts at the origin facing -z.
+Vector2 boat_archipelago_spawn(float *heading);
 
 #endif

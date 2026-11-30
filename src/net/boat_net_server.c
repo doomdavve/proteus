@@ -65,9 +65,11 @@ bool boat_net_server_init(
                                                   : BOAT_OBJECT_DEFAULT_HEIGHT,
             room->has_scene ? &room->scene : NULL))
         return false;
-    if (local->enabled)
+    if (local->enabled) {
+        server->fleet.state.tick = server->fleet.state.wakes.tick = local->start_tick;
         for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
             server->fleet.handling[i] = local->handling;
+    }
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         server->slot_peer[i] = -1;
     server->deferred_slot = -1;

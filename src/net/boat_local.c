@@ -38,6 +38,7 @@ bool boat_local_start(
     local->stats = stats;
     local->config = *config;
     local->generation = generation;
+    local->tick = config->world.start_tick;
     if (!generation || !config->resources || config->location >= BOAT_LOCATION_COUNT) {
         fail(local, "invalid local session configuration");
         return false;

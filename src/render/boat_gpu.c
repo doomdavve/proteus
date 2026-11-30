@@ -344,16 +344,21 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
     gpu->failed = false;
     if (world->water.object_sample) {
         // A local CPU adapter has no matching shader recipe. Refuse a mismatched surface.
+        fprintf(stderr, "GPU renderer: the water surface has no matching shader recipe.\n");
         gpu->failed = true;
         return;
     }
     bool mapped = world->definition->mapped;
     const BoatMapDescription *map = world->definition->map;
-    if (mapped && gpu->scene.map != map
-        && (!waterfront_scenery_bind(&gpu->scenery, map)
-            || !waterfront_gpu_scene_bind(&gpu->scene, &gpu->scenery))) {
-        gpu->failed = true;
-        return;
+    if (mapped && gpu->scene.map != map) {
+        bool scenery_ok = waterfront_scenery_bind(&gpu->scenery, map);
+        if (!scenery_ok || !waterfront_gpu_scene_bind(&gpu->scene, &gpu->scenery)) {
+            fprintf(stderr, "GPU renderer: could not %s.\n",
+                scenery_ok ? "upload the map's scenery and water meshes"
+                           : "load the map's scenery");
+            gpu->failed = true;
+            return;
+        }
     }
     static WaterfrontSceneFrame frame; // Large; drawing is single-threaded.
     boat_scene_frame(view, presentation, world, camera, &frame);

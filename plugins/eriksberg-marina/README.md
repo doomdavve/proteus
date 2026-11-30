@@ -4,7 +4,7 @@ An agent-authored rebuild of the marina along the east quay of the Eriksberg bas
 
 - Seven pontoon sections off the east quay: three north of the Dockbron footbridge (z 236, 199, 161)
   and four south of it (z 94, 48, -6, -62). The southernmost has boats on its north side only.
-- 32 berths and 63 modules, the schema caps. That leaves 2-3 boats per side, not the ~5 of the real marina.
+- 32 berths and 63 modules; the schema now allows 128 berths, but the pontoon geometry here fixes 32. That leaves 2-3 boats per side, not the ~5 of the real marina.
 - Two resident vessels (`ruth`, `nore`) berthed alongside the south side of the last section. They
   leave 6 s and 25 s after the start, make a lap at the basin mouth or in the river, and return.
   Services are one-shot and routes cannot reverse, so `ruth`'s lap is small.

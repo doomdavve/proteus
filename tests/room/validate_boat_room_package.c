@@ -352,7 +352,7 @@ static int definition_size(void)
         b->recipe = i % BOAT_SCENE_BERTH_RECIPES;
         b->x = -100.0f + 10.0f * (float)i;
         b->z = 50;
-        b->heading = .1f * i;
+        b->heading = .1f * (float)(i % 32);
         BoatModelSpec spec = boat_scene_berth_spec((BoatSceneBerthRecipe)b->recipe);
         b->appearance = (BoatSceneAppearance) { .length = spec.length * 1.25f,
             .beam = spec.beam * 1.25f,

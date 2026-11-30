@@ -115,10 +115,14 @@ static bool service_interval(
         return false;
     const BoatRoutePath *path = &scene->traffic.actors[route].open_path;
     uint64_t first = waterfront_service_tick(earlier), last = waterfront_service_tick(later);
+    BoatServiceDefinition def = boat_scene_service_definition(s);
     if (path->loop || first < s->start_tick)
         return false;
-    first -= s->start_tick;
-    last -= s->start_tick;
+    uint64_t run = boat_service_run_start(&def, first);
+    if (run != boat_service_run_start(&def, last))
+        return false; // A segment never spans two runs.
+    first -= run;
+    last -= run;
     uint64_t at = 0;
     for (unsigned i = 0; i < path->count; ++i) {
         const BoatRoutePathPiece *p = &path->pieces[i];

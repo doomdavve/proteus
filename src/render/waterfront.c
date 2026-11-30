@@ -343,7 +343,7 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
                 r, city, &tiles->land[tile->land_first], tile->land_count);
     }
     if (scenery->river) {
-        WaterfrontSceneFrame frame;
+        static WaterfrontSceneFrame frame; // Large (hundreds of KB); drawing is single-threaded.
         waterfront_scene_evaluate(0, (BoatWater) { 0 }, &frame);
         renderer3d_draw_box(r, frame.bridge, frame.bridge_color);
     }

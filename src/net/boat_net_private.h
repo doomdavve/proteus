@@ -19,6 +19,9 @@ typedef struct {
     unsigned wake_life_ticks; // Wake object pool; zero for BOAT_OBJECT_LIFE_TICKS.
     float crest_height; // Zero for BOAT_OBJECT_DEFAULT_HEIGHT.
     Boat spawn; // Authority only: the accepted player's boat, placed before its checkpoint.
+    // Authority only: the world clock the session starts at (the fleet and wake pool begin at
+    // this tick, as if the world had run that long). Zero starts a fresh world.
+    uint64_t start_tick;
 } BoatNetPrivateSession;
 
 // L1b: what a private commit changes besides the adapter's own state. L4b: an adapter that cannot

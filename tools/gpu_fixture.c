@@ -958,6 +958,60 @@ static bool init_city_scene(WaterfrontGpuScene *scene)
     return bound;
 }
 
+// A map whose water needs more than one 16-bit index range binds, keeps every triangle and draws
+// every range into the mask target. The map is a flat 260 x 260 metre square of unit quads.
+static bool verify_large_water(void)
+{
+    enum { SIDE = 260, POINTS = (SIDE + 1) * (SIDE + 1), TRIANGLES = 2 * SIDE * SIDE };
+    Vector3 *vertices = malloc((POINTS + 3) * sizeof(*vertices));
+    Triangle3D *triangles = malloc((TRIANGLES + 1) * sizeof(*triangles));
+    if (!vertices || !triangles) {
+        free(vertices);
+        free(triangles);
+        return false;
+    }
+    for (int z = 0; z <= SIDE; ++z)
+        for (int x = 0; x <= SIDE; ++x)
+            vertices[z * (SIDE + 1) + x] = (Vector3) { x - SIDE / 2, 0, z - SIDE / 2 };
+    size_t count = 0;
+    for (int z = 0; z < SIDE; ++z)
+        for (int x = 0; x < SIDE; ++x) {
+            unsigned int a = (unsigned int)(z * (SIDE + 1) + x), b = a + 1, c = a + SIDE + 1,
+                         d = c + 1;
+            triangles[count++] = (Triangle3D) { { a, c, b }, { 45, 79, 104, 255 } };
+            triangles[count++] = (Triangle3D) { { b, c, d }, { 45, 79, 104, 255 } };
+        }
+    // One raised triangle after the water, so that the map has land to draw.
+    vertices[POINTS] = (Vector3) { -SIDE / 2, 0, SIDE / 2 };
+    vertices[POINTS + 1] = (Vector3) { -SIDE / 2, 3, SIDE / 2 + 8 };
+    vertices[POINTS + 2] = (Vector3) { -SIDE / 2 + 8, 0, SIDE / 2 };
+    triangles[count++]
+        = (Triangle3D) { { POINTS, POINTS + 1, POINTS + 2 }, { 150, 140, 120, 255 } };
+    Mesh3D mesh = { vertices, triangles, count };
+    BoatMapDescription map = { &mesh, count };
+    size_t water = count - 1;
+    WaterfrontGpuScene other = { 0 };
+    char shader_path[1024];
+    snprintf(shader_path, sizeof(shader_path), "%s/shaders/waterfront_city.fs", PROTEUS_ASSET_DIR);
+    WaterfrontScenery scenery = { 0 };
+    bool ok = waterfront_gpu_scene_init(&other, shader_path)
+        && waterfront_scenery_init(&scenery, &map) && waterfront_gpu_scene_bind(&other, &scenery);
+    int triangles_drawn = 0;
+    if (ok) {
+        triangles_drawn = other.water.triangleCount;
+        for (int i = 0; i < other.water_more_count; ++i)
+            triangles_drawn += other.water_more[i].triangleCount;
+        ok = other.water_more_count > 0 && triangles_drawn == (int)water;
+    }
+    printf("large_water=%s ranges=%d triangles=%d of %zu\n", ok ? "ok" : "failed",
+        other.water_more_count + 1, triangles_drawn, water);
+    waterfront_scenery_destroy(&scenery);
+    waterfront_gpu_scene_destroy(&other);
+    free(vertices);
+    free(triangles);
+    return ok;
+}
+
 static bool verify_sky_scene_lifecycle(WaterfrontGpuScene *scene)
 {
     RenderTexture2D target = LoadRenderTexture(320, 200);
@@ -1074,7 +1128,7 @@ static bool draw_city(RenderTexture2D target, WaterfrontGpuScene *scene, Fixture
             || !verify_shadow_cascades(scene) || !verify_sky_targets(scene)
             || !verify_sky_lighting_targets(scene) || !verify_sky_seeks(scene)
             || !verify_sky_resource_stability(scene) || !verify_sky_scene_lifecycle(scene)
-            || !verify_reflection_waterline(scene)))
+            || !verify_reflection_waterline(scene) || !verify_large_water()))
         return false;
     waterfront_gpu_scene_set_lighting_enabled(scene, options.lighting);
     waterfront_gpu_scene_set_shadows_enabled(scene, options.shadows);

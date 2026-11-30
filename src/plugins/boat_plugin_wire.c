@@ -85,7 +85,7 @@ static void string(Wire *w, char *s, size_t capacity)
 static void open_path_wire(Wire *w, BoatRoutePath *path)
 {
     path->count = (unsigned)integer(w, path->count, 1);
-    if (path->count < 1 || path->count > BOAT_ROUTE_PATH_PIECES) {
+    if (path->count < 1 || path->count > BOAT_ROUTE_PATH_WIRE_PIECES) {
         w->ok = false;
         return;
     }
@@ -284,6 +284,17 @@ static void service_wire(Wire *w, BoatSceneDefinition *s)
             w->ok = false;
         v->dock_piece = (unsigned)integer(w, v->dock_piece, 1);
         v->start_tick = (uint32_t)integer(w, v->start_tick, 4);
+        v->repeat_ticks = (uint32_t)integer(w, v->repeat_ticks, 4);
+        v->runs = (unsigned)integer(w, v->runs, 2);
+        v->later_count = (unsigned)integer(w, v->later_count, 1);
+        if (v->runs > BOAT_SERVICE_MAX_RUNS || v->later_count > BOAT_SERVICE_MAX_STOPS - 1) {
+            w->ok = false;
+            return;
+        }
+        for (unsigned k = 0; k < v->later_count; ++k) {
+            string(w, v->later[k].berth, sizeof(v->later[k].berth));
+            v->later[k].dock_piece = (unsigned)integer(w, v->later[k].dock_piece, 1);
+        }
     }
 }
 

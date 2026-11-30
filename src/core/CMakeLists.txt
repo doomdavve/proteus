@@ -36,3 +36,19 @@ target_include_directories(proteus_boat_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 # Types and raymath only; Debug builds resolve raymath's out-of-line definitions from raylib.
 target_link_libraries(proteus_boat_core PUBLIC raylib)
 target_compile_options(proteus_boat_core PRIVATE ${PROTEUS_WARNINGS})
+if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
+  get_filename_component(PROTEUS_ARCHIPELAGO_BAKE_ABS "${PROTEUS_ARCHIPELAGO_BAKE_DIR}" ABSOLUTE
+    BASE_DIR "${PROJECT_SOURCE_DIR}")
+  foreach(header life.h places.h water.h)
+    if(NOT EXISTS "${PROTEUS_ARCHIPELAGO_BAKE_ABS}/${header}")
+      message(FATAL_ERROR "PROTEUS_ARCHIPELAGO_BAKE_DIR lacks ${header}: ${PROTEUS_ARCHIPELAGO_BAKE_ABS}")
+    endif()
+    file(WRITE "${CMAKE_BINARY_DIR}/archipelago_bake/archipelago_bake/${header}"
+      "#include \"${PROTEUS_ARCHIPELAGO_BAKE_ABS}/${header}\"\n")
+  endforeach()
+  target_include_directories(proteus_boat_core PRIVATE "${CMAKE_BINARY_DIR}/archipelago_bake")
+  target_compile_definitions(proteus_boat_core PRIVATE PROTEUS_ARCHIPELAGO_BAKE=1)
+  set_property(SOURCE boat_archipelago.c APPEND PROPERTY OBJECT_DEPENDS
+    "${PROTEUS_ARCHIPELAGO_BAKE_ABS}/life.h" "${PROTEUS_ARCHIPELAGO_BAKE_ABS}/places.h"
+    "${PROTEUS_ARCHIPELAGO_BAKE_ABS}/water.h")
+endif()

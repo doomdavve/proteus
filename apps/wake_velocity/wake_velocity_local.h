@@ -25,6 +25,8 @@ typedef struct {
     // none) and the generation the next open or restart starts it as. Set by the game.
     const BoatPluginRevision *revision;
     unsigned generation;
+    // The world clock a (re)started session begins at, in ticks (--clock); zero for a fresh world.
+    uint64_t start_tick;
     // L1b: the host's revision table, through which the authority resolves a commit's revision.
     WakeVoyageResolve resolve;
     void *resolve_context;

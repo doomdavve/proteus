@@ -365,6 +365,17 @@ set_tests_properties(
   wake_velocity_time_scale_missing_rejected
   wake_velocity_time_scale_multiplayer_rejected
   PROPERTIES WILL_FAIL TRUE LABELS "quick" TIMEOUT 10)
+add_test(NAME wake_velocity_clock_negative_rejected COMMAND wake_velocity --clock -5)
+add_test(NAME wake_velocity_clock_junk_rejected COMMAND wake_velocity --clock 1:75)
+add_test(NAME wake_velocity_clock_missing_rejected COMMAND wake_velocity --clock)
+add_test(NAME wake_velocity_clock_multiplayer_rejected
+  COMMAND wake_velocity --host free --clock 705)
+set_tests_properties(
+  wake_velocity_clock_negative_rejected
+  wake_velocity_clock_junk_rejected
+  wake_velocity_clock_missing_rejected
+  wake_velocity_clock_multiplayer_rejected
+  PROPERTIES WILL_FAIL TRUE LABELS "quick" TIMEOUT 10)
 # Extending Skerry Reach to a full lighting day keeps the older mode limits intact.
 add_test(NAME wake_velocity_capture_basin_limit_rejected COMMAND wake_velocity --no-audio --renderer cpu
   --location basin --time 61 --screenshot unused.png)

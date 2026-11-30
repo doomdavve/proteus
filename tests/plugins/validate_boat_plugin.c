@@ -592,6 +592,49 @@ static int marina_service_decode(void)
     CHECK(room_back.scene.services[0].dock_piece == 2);
     CHECK(!boat_room_definition_decode(room_bytes, room_size - 1, &room_back, &rd));
 
+    // G4a: repeats and later calls decode, and survive the staging wire and the room definition.
+    const char *multi = service_variant("start_tick = 120",
+        "start_tick = 120, repeat_ticks = 9000, runs = 3,\n"
+        "        stops = { { berth = \"slip\", dock_piece = 4 }, { berth = \"slip\", dock_piece = 2 } }");
+    CHECK(multi);
+    static BoatPluginDecoded repeated, repeated_back;
+    CHECK(boat_plugin_lua_voyage(multi, strlen(multi), "@main.lua", &boat_plugin_default_limits,
+              &repeated.voyage, &d)
+        == BOAT_PLUGIN_OK);
+    const BoatSceneService *sv = &repeated.voyage.scene.services[0];
+    CHECK(sv->repeat_ticks == 9000 && sv->runs == 3 && sv->later_count == 2);
+    CHECK(sv->later[0].dock_piece == 3 && sv->later[1].dock_piece == 1
+        && !strcmp(sv->later[1].berth, "slip"));
+    CHECK(boat_scene_digest(&repeated.voyage.scene) != boat_scene_digest(scene));
+    repeated.kind = BOAT_PLUGIN_KIND_VOYAGE;
+    repeated.parsed = decoded.parsed;
+    memcpy(repeated.manifest, MANIFEST, sizeof(MANIFEST));
+    repeated.manifest_size = strlen(MANIFEST);
+    memcpy(repeated.source, multi, strlen(multi) + 1);
+    repeated.source_size = strlen(multi);
+    CHECK(boat_plugin_wire_encode(&repeated, wire, sizeof(wire), &encoded));
+    CHECK(boat_plugin_wire_decode(wire, encoded, &repeated_back, &d));
+    CHECK(boat_scene_digest(&repeated_back.voyage.scene)
+        == boat_scene_digest(&repeated.voyage.scene));
+    static const struct {
+        const char *to, *field;
+    } later[] = { { "start_tick = 120, stops = { { berth = \"slip\" } }", "stops[1]" },
+        { "start_tick = 120, stops = { { berth = \"slip\", dock_piece = 5 } }", "dock_piece" },
+        { "start_tick = 120, stops = { { berth = \"slip\", dock_piece = 4, x = 1 } }", "stops[1]" },
+        { "start_tick = 120, stops = { {}, {}, {}, {} }", "stops" },
+        { "start_tick = 120, runs = 3", "repeat_ticks" },
+        { "start_tick = 120, repeat_ticks = 9, runs = 1", "runs" } };
+    for (unsigned i = 0; i < sizeof(later) / sizeof(later[0]); ++i) {
+        const char *source = service_variant("start_tick = 120", later[i].to);
+        CHECK(source);
+        static BoatPluginVoyageData voyage;
+        status = boat_plugin_lua_voyage(
+            source, strlen(source), "@main.lua", &boat_plugin_default_limits, &voyage, &d);
+        if (status != BOAT_PLUGIN_SCHEMA || !strstr(d.field, later[i].field))
+            printf("later %u: %s [%s] %s\n", i, boat_plugin_status_name(status), d.field, d.message);
+        CHECK(status == BOAT_PLUGIN_SCHEMA && strstr(d.field, later[i].field));
+    }
+
     // Malformed fields name their path.
     static const struct {
         const char *from, *to, *field;
@@ -1243,23 +1286,24 @@ static int free_location_contacts(void)
 // Free scenes on the basin or without a map, bad berths and traffic conflicts.
 static int free_location_diagnostics(void)
 {
+    // Scene structs are ~100 KB each; keep them off the 1 MB Windows stack.
     static BoatPluginFiles files;
+    static BoatPluginVoyage voyage, traffic;
+    static BoatPluginFree free, plain, basin_free, bad, bad_traffic;
     BoatPluginDiagnostic d;
-    BoatPluginVoyage voyage;
-    BoatPluginFree free;
     BoatWorldResources world;
     const BoatWorldDefinition *outer;
     CHECK(free_location_open(&files, &voyage, &free, &world, &outer) == 0);
 
     // A free scene without marina or traffic keeps the old path, even on the unmapped basin.
     const BoatWorldDefinition *basin = boat_location_find("basin");
-    BoatPluginFree plain = free;
+    plain = free;
     plain.scene = (BoatSceneDefinition) { .version = BOAT_SCENE_VERSION };
     strcpy(plain.manifest.location, "basin");
     CHECK(boat_plugin_free_check_location(&plain, basin, NULL, &d) == BOAT_PLUGIN_OK);
 
     // Marina content on the unmapped basin is rejected just like a voyage scene.
-    BoatPluginFree basin_free = free;
+    basin_free = free;
     strcpy(basin_free.manifest.location, "basin");
     CHECK(boat_plugin_free_check_location(&basin_free, basin, NULL, &d) == BOAT_PLUGIN_MANIFEST);
     show("free scene on basin", &d);
@@ -1272,7 +1316,7 @@ static int free_location_diagnostics(void)
         && strstr(d.message, "map"));
 
     // Invalid free berth placement on land uses the voyage structural diagnostic.
-    BoatPluginFree bad = free;
+    bad = free;
     bad.scene.berths[0].x = 500;
     bad.scene.berths[0].z = 500;
     CHECK(boat_plugin_free_check_location(&bad, outer, &world.map, &d) == BOAT_PLUGIN_SCHEMA);
@@ -1289,9 +1333,8 @@ static int free_location_diagnostics(void)
         = harbor_variant("route = \"marina_pass\",\n        speed = 4, phase = 0, period = 24.8540",
             "route = \"river_runabout\",\n        speed = 2.2, phase = 70, period = 158.165");
     CHECK(conflict);
-    BoatPluginVoyage traffic;
     CHECK(load(files.manifest, conflict, strlen(conflict), NULL, &traffic, &d) == BOAT_PLUGIN_OK);
-    BoatPluginFree bad_traffic = free;
+    bad_traffic = free;
     bad_traffic.scene = traffic.scene;
     CHECK(
         boat_plugin_free_check_location(&bad_traffic, outer, &world.map, &d) == BOAT_PLUGIN_SCHEMA);
@@ -1464,7 +1507,7 @@ static int scene_berths(void)
     // Capacity + 1 is rejected by the Lua list decoder before native validation.
     BoatPluginVoyage too_many;
     const char *capacity = variant("return {",
-        "return { scene = { version = 3, marina = { berths = (function() local t={} for i=1,33 do "
+        "return { scene = { version = 3, marina = { berths = (function() local t={} for i=1,129 do "
         "t[i]={} end return t end)() } },");
     CHECK(load(files.manifest, capacity, strlen(capacity), NULL, &too_many, &d)
         == BOAT_PLUGIN_SCHEMA);

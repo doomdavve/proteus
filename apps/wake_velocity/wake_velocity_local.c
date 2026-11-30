@@ -28,7 +28,8 @@ static BoatLocalConfig config_of(WakeLocal *local, const BoatSession *session,
             .handling = session->handling,
             .wake_life_ticks = objects->wakes.life_ticks,
             .crest_height = objects->wakes.crest_height,
-            .spawn = session->boat } };
+            .spawn = session->boat,
+            .start_tick = local->start_tick } };
     if (local->course_active) {
         // A course always runs the speedboat, as boat_session_step does. The local session has
         // one player in slot zero.
@@ -117,10 +118,17 @@ static void present(void *context, const BoatFleet *view, unsigned slot, uint64_
 }
 
 // The scripted drive's helm: demo_input at the tick before TICK, from the predicted boat.
+// The drive counts from the session's start clock, so a --clock capture drives as a fresh one.
+typedef struct {
+    const BoatSession *session;
+    uint64_t start_tick;
+} Drive;
+
 static BoatInput scripted(void *context, const Boat *predicted, uint64_t tick)
 {
-    const BoatSession *session = context;
-    return demo_input(predicted, &session->world.water, true, (int)(tick - 1));
+    const Drive *drive = context;
+    return demo_input(
+        predicted, &drive->session->world.water, true, (int)(tick - 1 - drive->start_tick));
 }
 
 // One grant of the player's helm, or of the scripted drive's when SCRIPT.
@@ -133,7 +141,8 @@ static bool run(WakeLocal *local, BoatSession *session, ObjectStudy *objects, un
         wake_course_practice(&local->course);
     Present context = { local, session };
     BoatLocalObserver observer = { &context, present };
-    BoatLocalScript drive = { session, scripted };
+    Drive drive_context = { session, local->start_tick };
+    BoatLocalScript drive = { &drive_context, scripted };
     const BoatLocalScript *source = local->script ? local->script : &drive;
     bool ok = script ? boat_local_frame_scripted(&local->local, now, grant, source, &observer)
                      : boat_local_frame(&local->local, now, grant, input, thrust_target,

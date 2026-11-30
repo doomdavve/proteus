@@ -10,11 +10,11 @@
 #include "core/boat_race.h"
 #include "core/boat_scene_definition.h"
 
-#define BOAT_ROOM_VERSION 6
+#define BOAT_ROOM_VERSION 7
 #define BOAT_ROOM_ID_BYTES 64
 #define BOAT_ROOM_NAME_BYTES 64
 // The largest encoded definition: a scene, a course and their rules. The codec rejects more.
-#define BOAT_ROOM_BYTES_MAX 16384
+#define BOAT_ROOM_BYTES_MAX 32768
 
 typedef enum {
     BOAT_ROOM_MODE_FREE, // Shared free boating.

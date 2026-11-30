@@ -1,0 +1,1599 @@
+[
+ {
+  "accepted_within_limit": 16,
+  "attempts_total": 45,
+  "capacity_fail_attempts": 4,
+  "capacity_ok_final": 16,
+  "capacity_ok_first": 16,
+  "capacity_short_by_role": {
+   "boathouse": 0,
+   "fishing": 0,
+   "marina": 4,
+   "village": 0
+  },
+  "count": 16,
+  "first_attempt_accepted": 6,
+  "islands_ok_final": 16,
+  "journey_ok_final": 16,
+  "journey_ok_first": 6,
+  "per_seed": [
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 11,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 506,
+      "fishing": 50,
+      "marina": 11,
+      "village": 17
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9555,
+    "hash": "9f2709f1ef189936bc962c5c2fcb01ef31fc682c79b85e7be159bbecca150789",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 1
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 9,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 621,
+      "fishing": 60,
+      "marina": 9,
+      "village": 18
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 1.0,
+    "hash": "a2c084c7ba254d8cda4fd1b342ce096ac5634177e7431b4016a159ef451bf663",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 2
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 573,
+      "fishing": 87,
+      "marina": 29,
+      "village": 29
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9507,
+    "hash": "2a3b4886c57255146a31fd9fdded44cbdfcccaf9d79ad52d3fe928e942b4314a",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 3
+   },
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 7,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 488,
+      "fishing": 37,
+      "marina": 7,
+      "village": 12
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9618,
+    "hash": "1eb71acac0769efde8742526415cd5a5a6df95234dd89a68f4f55c8e10fdb0aa",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 4
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 758,
+      "fishing": 126,
+      "marina": 40,
+      "village": 42
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9395,
+    "hash": "c15e2aaf4a8412717d107b2bd0c8f7a19468f300bc3bbcba8b6a414dfefe7d4c",
+    "reasons": [
+     []
+    ],
+    "seed": 5
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 545,
+      "fishing": 77,
+      "marina": 21,
+      "village": 31
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9544,
+    "hash": "3bc9705e6a689bdc4468830a86b494900dff1311d32f9f107b7977495e987f4b",
+    "reasons": [
+     []
+    ],
+    "seed": 6
+   },
+   {
+    "accepted_candidate": 4,
+    "attempts": 5,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 4,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 490,
+      "fishing": 33,
+      "marina": 4,
+      "village": 12
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 1.0,
+    "hash": "37a859f143fdfba9efcb5666a854135f7460cc4886a2e9522e4999eff6aa37d0",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages",
+      "capacity: short of marina"
+     ],
+     [
+      "capacity: short of marina"
+     ],
+     []
+    ],
+    "seed": 7
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 679,
+      "fishing": 85,
+      "marina": 18,
+      "village": 34
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9308,
+    "hash": "0b2ae40be43c682f51f9c4865611af2c88824b042d8bad00972416c29cc37ded",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 8
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 581,
+      "fishing": 75,
+      "marina": 14,
+      "village": 29
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9109,
+    "hash": "4d3f58bb336a4020f9c6cf99bff477a9c6118ee7ba8ef04de5f480709b9450aa",
+    "reasons": [
+     []
+    ],
+    "seed": 9
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 703,
+      "fishing": 88,
+      "marina": 26,
+      "village": 26
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9362,
+    "hash": "ffa1585a41f5cab764ced09a8ba5eedb4a2b963109666effe4fdf6421c07feb7",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 10
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 718,
+      "fishing": 95,
+      "marina": 26,
+      "village": 30
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9532,
+    "hash": "86451a9f7bb8aa2f6bcfed417fa56b753f54b71d12de73f33b3824f06eac6c9a",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 11
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 596,
+      "fishing": 75,
+      "marina": 24,
+      "village": 25
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9573,
+    "hash": "b9841bdace4697effe1688ef759204f9fef28877a539115a6153df79d482ccb1",
+    "reasons": [
+     []
+    ],
+    "seed": 12
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 6,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 549,
+      "fishing": 50,
+      "marina": 6,
+      "village": 14
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9565,
+    "hash": "ea02095bc66053c40a3430b92a98bb4b1566fae35498b99d406e9bbcc3c0eaca",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages",
+      "capacity: short of marina"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages",
+      "capacity: short of marina"
+     ],
+     []
+    ],
+    "seed": 13
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 9,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 566,
+      "fishing": 54,
+      "marina": 9,
+      "village": 16
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9498,
+    "hash": "5952e9bc03d6914c98e793c971a5364e0dc113b212e3f1b40b0ee35f3f38eb1a",
+    "reasons": [
+     []
+    ],
+    "seed": 14
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 11,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 578,
+      "fishing": 65,
+      "marina": 11,
+      "village": 21
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9473,
+    "hash": "734355687f0ac4e29c91aba83393d0ff6c86e9bb5d20de2f01591195c48b8637",
+    "reasons": [
+     []
+    ],
+    "seed": 15
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 666,
+      "fishing": 91,
+      "marina": 21,
+      "village": 31
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9131,
+    "hash": "151b6c390d1b23fbff3a5d84900c62652ac2a3b8c2101cd9213645beb0fc63d3",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 16
+   }
+  ],
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16
+  ],
+  "set": "discovery"
+ },
+ {
+  "accepted_within_limit": 16,
+  "attempts_total": 43,
+  "capacity_fail_attempts": 5,
+  "capacity_ok_final": 16,
+  "capacity_ok_first": 13,
+  "capacity_short_by_role": {
+   "boathouse": 0,
+   "fishing": 0,
+   "marina": 5,
+   "village": 0
+  },
+  "count": 16,
+  "first_attempt_accepted": 6,
+  "islands_ok_final": 16,
+  "journey_ok_final": 16,
+  "journey_ok_first": 8,
+  "per_seed": [
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 631,
+      "fishing": 74,
+      "marina": 23,
+      "village": 33
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9394,
+    "hash": "27038453b72338d29bcd739d206fb7ad5924229b9fb71c6284f793c59dec7f82",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 101
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 641,
+      "fishing": 89,
+      "marina": 20,
+      "village": 27
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9587,
+    "hash": "c8b0b321d21a2d0660627af0258ac2947075c155c9a0520b2d83cc15d08df9f7",
+    "reasons": [
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 102
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 10,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 516,
+      "fishing": 44,
+      "marina": 10,
+      "village": 17
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9496,
+    "hash": "f900b1d5938a25547183fc7623b8cdcdad688302812435a588f1b8805ff58b88",
+    "reasons": [
+     []
+    ],
+    "seed": 103
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 658,
+      "fishing": 138,
+      "marina": 50,
+      "village": 50
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9581,
+    "hash": "2fee1f6ff6c01fb9412561b548ce2d809c16562cd1c7eab477eb21e91cbc32f2",
+    "reasons": [
+     []
+    ],
+    "seed": 104
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 11,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 649,
+      "fishing": 63,
+      "marina": 11,
+      "village": 22
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.931,
+    "hash": "98b064452382ffe27947ac6d193f6001d61d739f1f624687c39ef2b0f10c66cd",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages",
+      "capacity: short of marina"
+     ],
+     []
+    ],
+    "seed": 105
+   },
+   {
+    "accepted_candidate": 2,
+    "attempts": 3,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 601,
+      "fishing": 95,
+      "marina": 34,
+      "village": 36
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9562,
+    "hash": "8e0b2409eb1f6e2e6e0babc53de21e0d606998adfe2c0e632c203b1fc6a5fa5f",
+    "reasons": [
+     [
+      "capacity: short of marina"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     []
+    ],
+    "seed": 106
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 5,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 464,
+      "fishing": 27,
+      "marina": 5,
+      "village": 10
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9621,
+    "hash": "0a8bc192b88917be0895ab4d52a81d8c4d1493eedf8a39fc0b2a50fad173af04",
+    "reasons": [
+     []
+    ],
+    "seed": 107
+   },
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 607,
+      "fishing": 56,
+      "marina": 13,
+      "village": 17
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9594,
+    "hash": "547ae84c1c5e03c27b21fada96296a3c0f6ce89c149a29b125b1c96a81828ecc",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "islands: 2 substantial (need 3)",
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 108
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 678,
+      "fishing": 99,
+      "marina": 24,
+      "village": 29
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9657,
+    "hash": "d40f8043ad3804aa89d1673c9101d33f938c97fd19659c7695cdb2fb553dc36c",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 109
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 582,
+      "fishing": 96,
+      "marina": 26,
+      "village": 31
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9601,
+    "hash": "6d87d5add8dff222f9c06076dc72aabb4c38e0c0d3abb58b17b2e597374ed47c",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages",
+      "capacity: short of marina"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 110
+   },
+   {
+    "accepted_candidate": 3,
+    "attempts": 4,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 703,
+      "fishing": 111,
+      "marina": 25,
+      "village": 34
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9479,
+    "hash": "b43cbc519ec04727e4181bda9da4ee88390464280c83edbc7354fa94a75414eb",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 111
+   },
+   {
+    "accepted_candidate": 1,
+    "attempts": 2,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 664,
+      "fishing": 61,
+      "marina": 19,
+      "village": 21
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 1.0,
+    "hash": "1cd08eae48a770fbdf53060c3da31ff3d96151460492052cc6812626409f7c23",
+    "reasons": [
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 112
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 4,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 648,
+      "fishing": 47,
+      "marina": 4,
+      "village": 18
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9375,
+    "hash": "069a5301b1b226110a44eab91ebb6792f39dd0f6fb3336813887d1a99304f817",
+    "reasons": [
+     []
+    ],
+    "seed": 113
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 10,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 614,
+      "fishing": 58,
+      "marina": 10,
+      "village": 20
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 1.0,
+    "hash": "f957de79959d109ada715b52c32075f2d77fd31836d948b56730ecde5b02d582",
+    "reasons": [
+     []
+    ],
+    "seed": 114
+   },
+   {
+    "accepted_candidate": 6,
+    "attempts": 7,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 606,
+      "fishing": 70,
+      "marina": 21,
+      "village": 29
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9028,
+    "hash": "0d1781c4b6b046224da484fd33317234a2eeb9b0997abd302118914c332b7e9e",
+    "reasons": [
+     [
+      "capacity: short of marina"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 1 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages",
+      "capacity: short of marina"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     [
+      "journey: launch component reaches 0 separating passages"
+     ],
+     []
+    ],
+    "seed": 115
+   },
+   {
+    "accepted_candidate": 0,
+    "attempts": 1,
+    "capacity": {
+     "counts": {
+      "boathouse": 30,
+      "fishing": 4,
+      "marina": 12,
+      "village": 8
+     },
+     "separated": {
+      "boathouse": 630,
+      "fishing": 71,
+      "marina": 25,
+      "village": 30
+     },
+     "target": {
+      "boathouse": [
+       15,
+       null
+      ],
+      "fishing": [
+       1,
+       2
+      ],
+      "marina": [
+       3,
+       6
+      ],
+      "village": [
+       2,
+       4
+      ]
+     }
+    },
+    "detail_iou_128m": 0.9547,
+    "hash": "92a2bcc64518763d6b2588d5da17f83cd4b2d235311ee480836626e830806e9a",
+    "reasons": [
+     []
+    ],
+    "seed": 116
+   }
+  ],
+  "seeds": [
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116
+  ],
+  "set": "heldout"
+ }
+]
