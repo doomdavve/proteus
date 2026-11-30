@@ -14,10 +14,17 @@ set_tests_properties(boat_net_sdp PROPERTIES LABELS "core;cpu;quick" PASS_REGULA
 
 add_executable(validate_boat_net tests/net/validate_boat_net.c)
 target_link_libraries(validate_boat_net PRIVATE proteus_boat_net)
+# Revision cases hold several ~100 KB scene copies; match the 8 MB Linux/macOS stack on Windows.
+if(MSVC)
+  target_link_options(validate_boat_net PRIVATE /STACK:8388608)
+endif()
 # The same room harness over real ENet sockets on 127.0.0.1, still on a virtual clock. Cases
 # that need the memory network's impairment are left out, hence -Wno-unused-function.
 add_executable(validate_boat_net_enet tests/net/validate_boat_net.c)
 target_link_libraries(validate_boat_net_enet PRIVATE proteus_boat_net_enet)
+if(MSVC)
+  target_link_options(validate_boat_net_enet PRIVATE /STACK:8388608)
+endif()
 target_compile_definitions(validate_boat_net_enet PRIVATE BOAT_NET_TEST_ENET)
 target_compile_options(validate_boat_net_enet PRIVATE ${PROTEUS_WARNINGS}
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wno-unused-function>)

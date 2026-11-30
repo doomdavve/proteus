@@ -10,6 +10,9 @@ on:
     paths-ignore:
       - '**/*.md'
       - '**/README.txt'
+  # Nightly qualification: the full test lane otherwise runs only for tags.
+  schedule:
+    - cron: '30 3 * * *'
   workflow_dispatch:
   workflow_call:
 
@@ -25,10 +28,10 @@ jobs:
   build:
     runs-on: windows-2022
     env:
-      PROTEUS_VCPKG_TRIPLET: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 'x64-windows-static' || 'x64-windows-static-release' }}
-      PROTEUS_QUALIFY: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
+      PROTEUS_VCPKG_TRIPLET: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/')) && 'x64-windows-static' || 'x64-windows-static-release' }}
+      PROTEUS_QUALIFY: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') }}
       PACKAGE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 20 || 3 }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/')) && 20 || 3 }}
     defaults:
       run:
         shell: pwsh
