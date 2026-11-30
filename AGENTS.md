@@ -20,6 +20,9 @@ playground for iterating on effects, timing, audio, and presentation.
   independent branches conflict.
 - Reserve the main checkout for the user to explore and run different branches; do not use it
   for implementation work.
+- For plans with two or more steps, coordinate them as described in
+  `.agents/skills/plan-coordinator/SKILL.md` (also linked from `.claude/skills/`); it maps its
+  terms to Claude Code, Gemini and Codex.
 
 ## Layout
 
