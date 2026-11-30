@@ -1022,3 +1022,19 @@ BoatPluginStatus boat_music_package_read(
     free(candidate);
     return status;
 }
+
+BoatPluginStatus boat_music_package_check_objective(const BoatMusicPackage *package,
+    const BoatPluginObjective *objective, BoatPluginDiagnostic *diagnostic)
+{
+    BoatPluginDiagnostic local = { 0 };
+    BoatPluginDiagnostic *d = diagnostic ? diagnostic : &local;
+    if (!package || package->mood_count > BOAT_MUSIC_MOODS_MAX)
+        return fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music", "invalid music package");
+    const char *moods[BOAT_MUSIC_MOODS_MAX] = { 0 };
+    for (unsigned i = 0; i < package->mood_count; ++i)
+        moods[i] = package->moods[i].id;
+    BoatPluginMusicCatalog catalog
+        = { .cue = package->cue, .moods = moods, .mood_count = package->mood_count };
+    return boat_plugin_objective_check_music(objective, "main.lua", &catalog, d) ? BOAT_PLUGIN_OK
+                                                                                 : d->status;
+}

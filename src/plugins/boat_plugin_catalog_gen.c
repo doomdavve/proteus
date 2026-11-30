@@ -149,6 +149,7 @@ static bool evaluate(const char *directory, Entry *entry)
         BoatPluginObjective probe = { .generation = 1,
             .rng = 12345,
             .work_enabled = true,
+            .music_control_enabled = entry->manifest.music_control,
             .state_version = entry->manifest.state_version };
         status = boat_plugin_objective_step(&probe, files.source, files.source_size,
             BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d);

@@ -1,5 +1,7 @@
 #include "plugins/boat_plugin_objective.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 // The objective's canonical byte codec and timer validation. Kept apart from boat_plugin_state.c
@@ -72,7 +74,7 @@ bool boat_plugin_objective_encode(
         return false; // Never write what decode would refuse.
     unsigned char flags = (unsigned char)((objective->timers_enabled ? 1u : 0u)
         | (objective->work_enabled ? 2u : 0u) | (objective->initialized ? 4u : 0u)
-        | (objective->quarantined ? 8u : 0u));
+        | (objective->quarantined ? 8u : 0u) | (objective->music_control_enabled ? 16u : 0u));
     size_t at = 0;
     if (!objective_put_uint(out, capacity, &at, (uint64_t)flags, 1)
         || !objective_put_uint(out, capacity, &at, (uint64_t)objective->state_version, 4)
@@ -249,7 +251,7 @@ bool boat_plugin_objective_decode(
         return false;
     size_t at = 0;
     uint64_t flags = 0, state_version = 0, generation = 0, rng = 0, acknowledged = 0, tick = 0;
-    if (!objective_read_uint(bytes, size, &at, 1, &flags) || (flags & ~UINT64_C(15))
+    if (!objective_read_uint(bytes, size, &at, 1, &flags) || (flags & ~UINT64_C(31))
         || !objective_read_uint(bytes, size, &at, 4, &state_version)
         || !objective_read_uint(bytes, size, &at, 4, &generation)
         || !objective_read_uint(bytes, size, &at, 4, &rng)
@@ -262,6 +264,7 @@ bool boat_plugin_objective_decode(
     next.work_enabled = (flags & 2) != 0;
     next.initialized = (flags & 4) != 0;
     next.quarantined = (flags & 8) != 0;
+    next.music_control_enabled = (flags & 16) != 0;
     next.state_version = (unsigned)state_version;
     next.generation = (uint32_t)generation;
     next.rng = (uint32_t)rng;
@@ -357,5 +360,89 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
             hash_integer(&hash, (uint64_t)objective->timers[i].tick);
         }
     }
+    if (objective->music_control_enabled)
+        hash_bytes(&hash, "music", 5);
     return hash;
+}
+
+static bool music_fail(
+    BoatPluginDiagnostic *d, const char *file, const char *field, const char *format, ...)
+{
+    if (!d)
+        return false;
+    *d = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_SCHEMA };
+    snprintf(d->file, sizeof(d->file), "%s", file && file[0] ? file : "main.lua");
+    snprintf(d->field, sizeof(d->field), "%s", field ? field : "");
+    va_list args;
+    va_start(args, format);
+    vsnprintf(d->message, sizeof(d->message), format, args);
+    va_end(args);
+    return false;
+}
+
+bool boat_plugin_music_id_valid(const char *id, size_t capacity)
+{
+    if (!id || capacity < 2 || capacity > BOAT_PLUGIN_MUSIC_TEXT)
+        return false;
+    const char *end = memchr(id, 0, capacity);
+    if (!end || end == id || id[0] < 'a' || id[0] > 'z')
+        return false;
+    for (const char *p = id; p < end; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || strchr("._-", *p)))
+            return false;
+    return true;
+}
+
+bool boat_plugin_objective_check_music(const BoatPluginObjective *objective, const char *file,
+    const BoatPluginMusicCatalog *catalog, BoatPluginDiagnostic *diagnostic)
+{
+    if (!objective || objective->command_count > BOAT_PLUGIN_COMMANDS)
+        return music_fail(diagnostic, file, "commands", "invalid objective command batch");
+    unsigned requests = 0;
+    for (unsigned i = 0; i < objective->command_count; ++i) {
+        const BoatPluginCommand *cmd = &objective->commands[i];
+        if (!memchr(cmd->kind, 0, sizeof(cmd->kind)))
+            return music_fail(diagnostic, file, "commands", "malformed command kind");
+        if (strcmp(cmd->kind, "music.request"))
+            continue;
+        char path[32], at[64];
+        snprintf(path, sizeof(path), "commands[%u]", i + 1);
+        if (!objective->music_control_enabled)
+            return music_fail(diagnostic, file, path, "music.request requires music.control");
+        if (requests++)
+            return music_fail(diagnostic, file, path, "one music.request per batch");
+        if (cmd->generation != objective->generation) {
+            snprintf(at, sizeof(at), "%s.generation", path);
+            return music_fail(diagnostic, file, at, "stale resource generation");
+        }
+        if (cmd->id[0] || cmd->label[0] || cmd->value)
+            return music_fail(diagnostic, file, path, "unexpected fields on music.request");
+        if (!boat_plugin_music_id_valid(cmd->cue, sizeof(cmd->cue))) {
+            snprintf(at, sizeof(at), "%s.cue", path);
+            return music_fail(diagnostic, file, at, "malformed music cue id");
+        }
+        if (!boat_plugin_music_id_valid(cmd->mood, sizeof(cmd->mood))) {
+            snprintf(at, sizeof(at), "%s.mood", path);
+            return music_fail(diagnostic, file, at, "malformed music mood id");
+        }
+        if (!catalog || !catalog->cue
+            || !boat_plugin_music_id_valid(catalog->cue, BOAT_PLUGIN_MUSIC_TEXT)
+            || strcmp(cmd->cue, catalog->cue)) {
+            snprintf(at, sizeof(at), "%s.cue", path);
+            return music_fail(diagnostic, file, at, "unknown music cue \"%s\"", cmd->cue);
+        }
+        bool found = false;
+        for (unsigned m = 0; m < catalog->mood_count && catalog->moods; ++m)
+            if (catalog->moods[m] && !strcmp(catalog->moods[m], cmd->mood)) {
+                found = true;
+                break;
+            }
+        if (!found) {
+            snprintf(at, sizeof(at), "%s.mood", path);
+            return music_fail(diagnostic, file, at, "unknown music mood \"%s\"", cmd->mood);
+        }
+    }
+    if (diagnostic)
+        *diagnostic = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_OK };
+    return true;
 }

@@ -218,6 +218,10 @@ static void print_capabilities(WakeCommand *command, const WakePlugin *plugin)
         emit(command, "objective.hud");
     if (m->timers)
         emit(command, "objective.timers");
+    if (m->music_define)
+        emit(command, "music.define");
+    if (m->music_control)
+        emit(command, "music.control");
 }
 
 static void print_recipes(WakeCommand *command)

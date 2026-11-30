@@ -218,6 +218,24 @@ static bool run(void)
         "\"id\":\"example.test\",\"\\u0069d\":\"other\""));
     CHECK(decode(SOURCE, BANK, p, &d) == BOAT_PLUGIN_MANIFEST);
     CHECK(!memcmp(p, before, sizeof(*p)));
+    // Music request command validation against the decoded package's cue and moods.
+    BoatPluginObjective objective = { .generation = 3, .rng = 1, .music_control_enabled = true };
+    objective.command_count = 1;
+    snprintf(objective.commands[0].kind, sizeof(objective.commands[0].kind), "music.request");
+    snprintf(objective.commands[0].cue, sizeof(objective.commands[0].cue), "%s", p->cue);
+    snprintf(objective.commands[0].mood, sizeof(objective.commands[0].mood), "open-water");
+    objective.commands[0].generation = 3;
+    CHECK(boat_music_package_check_objective(p, &objective, &d) == BOAT_PLUGIN_OK);
+    snprintf(objective.commands[0].mood, sizeof(objective.commands[0].mood), "unknown-mood");
+    CHECK(boat_music_package_check_objective(p, &objective, &d) == BOAT_PLUGIN_SCHEMA);
+    CHECK(!strcmp(d.file, "main.lua") && !strcmp(d.field, "commands[1].mood"));
+    snprintf(objective.commands[0].cue, sizeof(objective.commands[0].cue), "wrong-cue");
+    snprintf(objective.commands[0].mood, sizeof(objective.commands[0].mood), "harbour");
+    CHECK(boat_music_package_check_objective(p, &objective, &d) == BOAT_PLUGIN_SCHEMA);
+    CHECK(!strcmp(d.file, "main.lua") && !strcmp(d.field, "commands[1].cue"));
+    objective.music_control_enabled = false;
+    CHECK(boat_music_package_check_objective(p, &objective, &d) == BOAT_PLUGIN_SCHEMA);
+    CHECK(!strcmp(d.file, "main.lua") && !strcmp(d.field, "commands[1]"));
     free(before);
     free(p);
     return true;

@@ -22,6 +22,8 @@
 
 #define BOAT_PLUGIN_API 1
 #define BOAT_PLUGIN_STATE_VERSION 1 // Descriptor schema; objectives author their own 1..65535.
+#define BOAT_PLUGIN_MUSIC_VERSION 1 // Music descriptor schema; independent of objective state.
+#define BOAT_PLUGIN_MUSIC_TEXT 32 // Cue, mood, part, voice and bank IDs: up to 31 chars + NUL.
 // Host capacities. Limits passed to a load may be lower, never higher.
 #define BOAT_PLUGIN_MANIFEST_MAX 4096
 #define BOAT_PLUGIN_SOURCE_MAX 65536
@@ -99,9 +101,13 @@ typedef struct {
     char modules[BOAT_PLUGIN_MODULES_MAX][BOAT_PLUGIN_MODULE_NAME_MAX + 1];
     unsigned module_count;
     unsigned api, state_version;
-    bool scene; // Explicit scene.define capability (voyages only).
-    bool objective; // Explicit objective.hud capability (voyages only).
+    unsigned
+        music_version; // 1 when music.define is granted (independent of state_version), else 0.
+    bool scene; // Explicit scene.define capability.
+    bool objective; // Explicit objective.hud capability.
     bool timers; // objective.timers additionally grants bounded tick timers.
+    bool music_define; // Explicit music.define capability.
+    bool music_control; // Explicit music.control capability (requires music.define).
 } BoatPluginManifest;
 
 // Owns its strings: ROUTE's shelter names and captions point into SHELTER_NAMES and

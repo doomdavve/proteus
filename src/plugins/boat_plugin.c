@@ -172,60 +172,53 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
         : kind == BOAT_PLUGIN_KIND_RACE                 ? "race.define"
                                                         : "match.define";
     const jsmntok_t *capabilities = &tokens[at[6]];
-    unsigned maximum = kind == BOAT_PLUGIN_KIND_VOYAGE ? 4 : kind == BOAT_PLUGIN_KIND_FREE ? 3 : 2;
+    unsigned maximum = kind == BOAT_PLUGIN_KIND_VOYAGE ? 6 : kind == BOAT_PLUGIN_KIND_FREE ? 5 : 4;
     if (capabilities->type != JSMN_ARRAY || capabilities->size < 1
         || capabilities->size > (int)maximum)
         return diagnose(d, BOAT_PLUGIN_MANIFEST, file, "capabilities",
             kind == BOAT_PLUGIN_KIND_VOYAGE ? "must contain voyage.define and optional grants"
                 : kind == BOAT_PLUGIN_KIND_FREE
-                ? "must contain free.define, optionally scene.define and objective.hud"
-                : "must contain one kind grant and optionally scene.define");
+                ? "must contain free.define and optional scene/objective/music grants"
+                : "must contain one kind grant and optional scene/music grants");
     char capability[32];
     if (!boat_json_text(json, &tokens[at[6] + 1], capability, sizeof(capability))
         || strcmp(capability, grant))
         return diagnose(
             d, BOAT_PLUGIN_MANIFEST, file, "capabilities[1]", "is not granted for this kind");
-    // Voyage grants are a canonical prefix: scene.define, objective.hud, objective.timers.
-    // A package cannot reorder or repeat them, and timers require HUD. Other kinds may add only
-    // scene.define, immediately after their kind grant; a free package may then add
-    // objective.hud (S1c, for its work sites' job; P5a, for its marks' room objective).
+    // Canonical capability order: scene.define, objective.hud (voyage/free), objective.timers
+    // (voyage, requires objective.hud), music.define, music.control (requires music.define).
     int order = 0;
-    bool extra_scene = false;
     for (int i = 1; i < capabilities->size; ++i) {
         char path[32];
         snprintf(path, sizeof(path), "capabilities[%u]", i + 1);
         if (!boat_json_text(json, &tokens[at[6] + i + 1], capability, sizeof(capability)))
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path, "is not a string");
-        if (kind != BOAT_PLUGIN_KIND_VOYAGE) {
-            if (!strcmp(capability, "scene.define") && !extra_scene && !m.objective) {
-                m.scene = true;
-                extra_scene = true;
-            } else if (kind == BOAT_PLUGIN_KIND_FREE && !strcmp(capability, "objective.hud")
-                && !m.objective)
-                m.objective = true;
-            else
-                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path,
-                    kind == BOAT_PLUGIN_KIND_FREE
-                        ? "must be an optional scene.define, then an optional objective.hud"
-                        : "must be scene.define and may appear once");
-            continue;
-        }
         if (!strcmp(capability, "scene.define") && order == 0) {
             m.scene = true;
             order = 1;
-        } else if (!strcmp(capability, "objective.hud") && order <= 1) {
+        } else if ((kind == BOAT_PLUGIN_KIND_VOYAGE || kind == BOAT_PLUGIN_KIND_FREE)
+            && !strcmp(capability, "objective.hud") && order <= 1) {
             m.objective = true;
             order = 2;
-        } else if (!strcmp(capability, "objective.timers") && order == 2) {
+        } else if (kind == BOAT_PLUGIN_KIND_VOYAGE && !strcmp(capability, "objective.timers")
+            && order == 2) {
             m.timers = true;
             order = 3;
+        } else if (!strcmp(capability, "music.define") && order <= 3) {
+            m.music_define = true;
+            m.music_version = BOAT_PLUGIN_MUSIC_VERSION;
+            order = 4;
+        } else if (!strcmp(capability, "music.control") && order == 4) {
+            m.music_control = true;
+            order = 5;
         } else
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path,
-                "is not granted in the order scene.define, objective.hud, objective.timers");
+                "is not granted in canonical order for this kind");
     }
     // The procedural pilot has baked scenery and local presentation discoveries only. Its
     // scene/default actor and room-objective contracts are not exposed to authored packages.
-    if (!strcmp(m.location, "archipelago") && (m.scene || m.objective))
+    if (!strcmp(m.location, "archipelago")
+        && (m.scene || m.objective || m.music_define || m.music_control))
         return diagnose(d, BOAT_PLUGIN_MANIFEST, file, "capabilities",
             "archipelago currently supports free.define only");
     if (!boat_json_int(json, &tokens[at[7]], &state) || state < 1 || state > 65535

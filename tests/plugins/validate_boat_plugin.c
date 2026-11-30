@@ -203,8 +203,18 @@ static int scene_contract(void)
         { "[\"voyage.define\", \"scene.define\", \"scene.define\"]", "capabilities[3]" },
         { "[\"voyage.define\", \"scene.define\", \"objective.hud\", \"objective.timers\", "
           "\"objective.timers\"]",
+            "capabilities[5]" },
+        { "[\"voyage.define\", \"scene.define\", \"objective.hud\", \"objective.timers\", "
+          "\"music.define\", \"music.control\", \"music.control\"]",
             "capabilities" },
         { "[\"race.define\", \"scene.define\"]", "capabilities[1]" },
+        { "[\"voyage.define\", \"music.control\"]", "capabilities[2]" },
+        { "[\"voyage.define\", \"music.control\", \"music.define\"]", "capabilities[2]" },
+        { "[\"voyage.define\", \"music.define\", \"objective.hud\"]", "capabilities[3]" },
+        { "[\"voyage.define\", \"music.define\", \"scene.define\"]", "capabilities[3]" },
+        { "[\"voyage.define\", \"music.define\", \"music.define\"]", "capabilities[3]" },
+        { "[\"voyage.define\", \"music.define\", \"music.control\", \"music.control\"]",
+            "capabilities[4]" },
     };
     for (size_t i = 0; i < sizeof(grants) / sizeof(grants[0]); ++i) {
         char json[512];
@@ -222,10 +232,48 @@ static int scene_contract(void)
         = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,"
           "\"kind\":\"voyage\",\"entry\":\"main.lua\",\"location\":\"outer\","
           "\"capabilities\":[\"voyage.define\",\"scene.define\",\"objective.hud\","
-          "\"objective.timers\"],\"state_version\":9}";
+          "\"objective.timers\",\"music.define\",\"music.control\"],\"state_version\":9}";
     CHECK(boat_plugin_parse_manifest(canonical, strlen(canonical), NULL, &manifest, &d)
         == BOAT_PLUGIN_OK);
-    CHECK(manifest.scene && manifest.objective && manifest.timers && manifest.state_version == 9);
+    CHECK(manifest.scene && manifest.objective && manifest.timers && manifest.music_define
+        && manifest.music_control && manifest.music_version == BOAT_PLUGIN_MUSIC_VERSION
+        && manifest.state_version == 9);
+    // music.version = 1 is independent of state_version; music grants alone do not unlock
+    // state_version > 1, and non-voyage kinds append music.define / music.control canonically.
+    static const char free_music[]
+        = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+          "\"entry\":\"main.lua\",\"location\":\"outer\","
+          "\"capabilities\":[\"free.define\",\"music.define\",\"music.control\"],"
+          "\"state_version\":1}";
+    CHECK(boat_plugin_parse_manifest(free_music, strlen(free_music), NULL, &manifest, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(!manifest.scene && !manifest.objective && manifest.music_define && manifest.music_control
+        && manifest.music_version == 1 && manifest.state_version == 1);
+    static const char free_bad_state[]
+        = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+          "\"entry\":\"main.lua\",\"location\":\"outer\","
+          "\"capabilities\":[\"free.define\",\"music.define\",\"music.control\"],"
+          "\"state_version\":2}";
+    CHECK(boat_plugin_parse_manifest(free_bad_state, strlen(free_bad_state), NULL, &manifest, &d)
+        == BOAT_PLUGIN_MANIFEST);
+    CHECK(!strcmp(d.field, "state_version"));
+    static const char free_obj_music[]
+        = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+          "\"entry\":\"main.lua\",\"location\":\"outer\","
+          "\"capabilities\":[\"free.define\",\"objective.hud\",\"music.define\",\"music.control\"],"
+          "\"state_version\":4}";
+    CHECK(boat_plugin_parse_manifest(free_obj_music, strlen(free_obj_music), NULL, &manifest, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(manifest.objective && manifest.music_define && manifest.music_control
+        && manifest.music_version == 1 && manifest.state_version == 4);
+    static const char archipelago_music[]
+        = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+          "\"entry\":\"main.lua\",\"location\":\"archipelago\","
+          "\"capabilities\":[\"free.define\",\"music.define\"],\"state_version\":1}";
+    CHECK(boat_plugin_parse_manifest(
+              archipelago_music, strlen(archipelago_music), NULL, &manifest, &d)
+        == BOAT_PLUGIN_MANIFEST);
+    CHECK(!strcmp(d.field, "capabilities"));
 
     // Typed definition validation: planned fields are strict before L2 exposes them in Lua.
     BoatSceneDefinition scene = { .version = BOAT_SCENE_VERSION };
@@ -3152,7 +3200,9 @@ static int free_objective(void)
         { JOB_MANIFEST("\"free.define\", \"objective.hud\", \"scene.define\""), "return {}",
             BOAT_PLUGIN_MANIFEST, "capabilities[3]" },
         { JOB_MANIFEST(JOB_GRANT ", \"objective.timers\""), "return {}", BOAT_PLUGIN_MANIFEST,
-            "capabilities" },
+            "capabilities[4]" },
+        { JOB_MANIFEST(JOB_GRANT ", \"music.define\", \"music.control\", \"extra\""), "return {}",
+            BOAT_PLUGIN_MANIFEST, "capabilities" },
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         BoatPluginBundle bundle = { cases[i].manifest, strlen(cases[i].manifest), cases[i].source,

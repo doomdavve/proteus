@@ -2,7 +2,7 @@
 #define PROTEUS_BOAT_MUSIC_PACKAGE_H
 
 // AM1 standalone audition data. Not a grant in the production plugin host yet.
-#include "plugins/boat_plugin.h"
+#include "plugins/boat_plugin_objective.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -23,12 +23,12 @@ typedef enum {
     BOAT_MUSIC_BOATING_BASS
 } BoatMusicWave;
 typedef struct {
-    char id[32];
+    char id[BOAT_PLUGIN_MUSIC_TEXT];
     BoatMusicWave wave;
     unsigned attack_ms, release_ms, polyphony;
 } BoatMusicVoice;
 typedef struct {
-    char id[32];
+    char id[BOAT_PLUGIN_MUSIC_TEXT];
     unsigned voice;
 } BoatMusicPart;
 typedef struct {
@@ -38,12 +38,13 @@ typedef struct {
     unsigned tick, duration, part, note, velocity;
 } BoatMusicNote;
 typedef struct {
-    char id[32];
+    char id[BOAT_PLUGIN_MUSIC_TEXT];
     BoatMusicControl controls[BOAT_MUSIC_PARTS_MAX];
     unsigned first_note, note_count;
 } BoatMusicMood;
 typedef struct {
-    char id[64], name[64], cue[32], bank_id[32], digest[65], bank_digest[65];
+    char id[64], name[64], cue[BOAT_PLUGIN_MUSIC_TEXT], bank_id[BOAT_PLUGIN_MUSIC_TEXT], digest[65],
+        bank_digest[65];
     unsigned tempo_milli_bpm, beats_per_bar, ticks_per_quarter, phrase_ticks, default_mood;
     unsigned voice_count, part_count, mood_count, note_count;
     BoatMusicVoice voices[BOAT_MUSIC_PARTS_MAX];
@@ -62,5 +63,8 @@ BoatPluginStatus boat_music_package_decode(const BoatPluginBundle *bundle, const
 // excluding terminator. Accepts successfully decoded packages; basic structural guards return
 // zero for unusable input but are not a substitute for decode validation. NULL,0 sizes allocation.
 size_t boat_music_package_canonical(const BoatMusicPackage *package, char *out, size_t capacity);
+// Validate any music.request commands in OBJECTIVE against PACKAGE's cue and moods.
+BoatPluginStatus boat_music_package_check_objective(const BoatMusicPackage *package,
+    const BoatPluginObjective *objective, BoatPluginDiagnostic *diagnostic);
 
 #endif

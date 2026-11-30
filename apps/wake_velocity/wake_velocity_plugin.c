@@ -640,9 +640,10 @@ static size_t manifest_json(const BoatPluginManifest *m, char *out, size_t capac
         snprintf(modules + at, sizeof(modules) - at, "]");
     int n = snprintf(out, capacity,
         "{\"id\":\"%s\",\"name\":\"%s\",\"api\":%u,\"kind\":\"%s\",\"entry\":\"%s\","
-        "\"location\":\"%s\",\"capabilities\":[\"%s.define\"%s%s%s],\"state_version\":%u%s}",
+        "\"location\":\"%s\",\"capabilities\":[\"%s.define\"%s%s%s%s%s],\"state_version\":%u%s}",
         id, name, m->api, kind, entry, location, m->kind, m->scene ? ",\"scene.define\"" : "",
         m->objective ? ",\"objective.hud\"" : "", m->timers ? ",\"objective.timers\"" : "",
+        m->music_define ? ",\"music.define\"" : "", m->music_control ? ",\"music.control\"" : "",
         m->state_version, modules);
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
