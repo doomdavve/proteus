@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5b ([steps](#g5-steps)); delivery (offline bake, launch-time generation or both) undecided. G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5b ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1153,7 +1153,16 @@ and a red boathouse behind it) and [seed 24, ferry alongside the KYRKVIK pier](p
 
 ### G5 steps
 
-The snapshot must serve offline packs, a native runtime or both; the user has not chosen delivery.
+**User decisions (2026-11-30, made by choosing options in a multiple-choice question):**
+
+- Delivery: offline packs. No native runtime generation in G5.
+- World set: a few new seeds, replacing today's Skerry Reach, offered as seeds the user picks after driving them.
+  The question named candidates 5, 22, 24, 103 and 107; the specific seeds are not chosen yet.
+- Multiplayer: not in G5, but kept possible. Snapshot and packs carry a content hash; no protocol or server change now.
+- Browser: native first. New worlds reach it later (open item); the option said the browser keeps today's Skerry Reach.
+
+Coordinator's reading, not a user statement: the old bake is replaced in the native game but has to stay available to
+the browser build until that open item is done, so the old generator and its tests cannot be retired in G5.
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -1164,6 +1173,16 @@ The snapshot must serve offline packs, a native runtime or both; the user has no
 | G5e | Nearby starts and reset | Open |
 | G5f | Failure and seed diagnostics | Open |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Open |
+| G5h | World pack format and writer; bounds-checked loader with corrupt-file tests | Open |
+| G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
+| G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
+
+**G5i packaging item.** Packages copy `assets/geometry/archipelago/scenery.bin` from the source tree, not from the
+build's asset overlay: `tools/macos/package.py`, `.github/workflows/windows-boat.yml` and `cmake/Web.cmake` all do. The
+water compiled into the binary follows `PROTEUS_ARCHIPELAGO_BAKE_DIR`, so packaging a build configured with it would
+ship mismatched water and scenery (the loader then refuses the pack). Make the package lists follow the build's worlds.
+
+**Open after G5:** new worlds in the browser; worlds in multiplayer rooms.
 
 **G5a (2026-11-30).** `BoatGeneratedWorld` (`src/core/boat_generated_world.h`, which owns the ownership and lifetime
 rules) borrows map and render water, life, spawn, ground, places, moorings, windows, lanterns and residents, plus an
