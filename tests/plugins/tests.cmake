@@ -9,6 +9,10 @@ set_tests_properties(boat_plugin_data PROPERTIES LABELS "cpu;quick")
 add_executable(validate_boat_plugin tests/plugins/validate_boat_plugin.c)
 target_link_libraries(validate_boat_plugin PRIVATE proteus_plugins)
 target_compile_options(validate_boat_plugin PRIVATE ${PROTEUS_WARNINGS})
+# Cases hold several ~100 KB scene copies; match the 8 MB Linux/macOS stack on Windows.
+if(MSVC)
+  target_link_options(validate_boat_plugin PRIVATE /STACK:8388608)
+endif()
 set(BOAT_PLUGIN_TEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/boat-plugin-test")
 file(MAKE_DIRECTORY "${BOAT_PLUGIN_TEST_DIR}")
 target_compile_definitions(validate_boat_plugin PRIVATE
