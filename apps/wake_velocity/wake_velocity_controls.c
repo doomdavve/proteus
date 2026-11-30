@@ -4,6 +4,8 @@
 
 #include <math.h>
 
+bool wake_touch_pointer(void) { return false; }
+
 void wake_touch_session(bool enabled) { (void)enabled; }
 
 bool wake_touch_menu_pressed(void) { return false; }
@@ -25,6 +27,12 @@ int wake_touch_button_height(int width)
 int wake_touch_state(void) { return 0; }
 
 void wake_touch_layout(const float *rects) { (void)rects; }
+
+void wake_touch_menu_layout(const float *rects, int count)
+{
+    (void)rects;
+    (void)count;
+}
 
 void wake_touch_status(char *text, int capacity)
 {

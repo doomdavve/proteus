@@ -153,6 +153,8 @@ static void usage(void)
     cli_usage_line(stdout, "", "settings and credits");
     cli_usage_line(stdout, "--title", "Open the title screen explicitly");
     cli_usage_line(
+        stdout, "--title --touch-menu", "Use the large touch title layout (review/captures)");
+    cli_usage_line(
         stdout, "--title-start PLACE", "Start a PLACE as the title's START does (tests)");
     cli_usage_line(stdout, "--course", "Timed S course in the basin");
     cli_usage_line(stdout, "--replay FILE", "Watch a saved course run");
@@ -3042,10 +3044,12 @@ int main(int argc, char **argv)
     if (argc > 2 && !strcmp(argv[1], "--title-start"))
         return title_start(argc, argv);
     bool capture = argc >= 4 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--screenshot");
-    if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture)
+    bool touch_menu = argc == 3 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--touch-menu");
+    if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture && !touch_menu)
         return study(argc, argv);
     BoatTitleSettings settings;
     boat_title_load(&settings);
+    settings.touch = touch_menu;
     BoatTitleCapture capture_options = { false, false, 0 };
     if (capture) {
         for (int i = 4; i < argc; ++i) {
@@ -3081,7 +3085,9 @@ int main(int argc, char **argv)
                     return 1;
                 }
                 capture_options.solo = true;
-            } else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc)
+            } else if (!strcmp(argv[i], "--touch-menu"))
+                settings.touch = true;
+            else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc)
                 settings.data_dir = argv[++i];
             else {
                 fprintf(stderr, "--title --screenshot: unknown option %s.\n", argv[i]);

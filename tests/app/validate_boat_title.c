@@ -29,6 +29,15 @@ bool boat_replay_data_directory(char *path, size_t size)
     return count > 0 && (size_t)count < size;
 }
 
+// The settings tests never allocate or present the touch title; native has no page viewport.
+bool wake_app_viewport(int *width, int *height)
+{
+    (void)width;
+    (void)height;
+    return false;
+}
+void wake_app_canvas_fit(void) { }
+
 // These settings tests never enter the Single Player working-harbour panel.
 void wake_work_title_scan(const char *data_dir, BoatTitleSave *save)
 {

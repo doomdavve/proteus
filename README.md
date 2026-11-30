@@ -27,7 +27,7 @@ boat handling, chunky low-resolution scenery, and an original tracker soundtrack
 
 The browser version is the quickest way to try it. Press **PLAY**, then choose
 **SINGLE PLAYER** or **MULTIPLAYER**. Desktop keyboard and mouse controls are supported;
-phones also have touch controls and optional tilt steering.
+phones get a large-row touch menu, touch controls and optional tilt steering.
 
 On desktop, hold **W/S** for forward/reverse thrust and **A/D** to steer. Press **?** for
 help or **P** for the menu. The [playing guide](docs/PLAYING.md) covers exploring, racing,
