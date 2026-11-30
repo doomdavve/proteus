@@ -37,6 +37,26 @@ typedef struct {
 #define BOAT_START_CLEARANCE 6.0f
 // Whether START is finite, on navigable water of RESOURCES' map with BOAT_START_CLEARANCE.
 bool boat_world_start_valid(const BoatWorldResources *resources, const BoatGeneratedStart *start);
+// Why a start is refused (BOAT_START_OK when it is not), for the caller to report.
+typedef enum {
+    BOAT_START_OK,
+    BOAT_START_UNNAMED,
+    BOAT_START_NOT_FINITE,
+    BOAT_START_NO_WORLD, // RESOURCES are not ready or not a mapped location.
+    BOAT_START_NOT_WATER // Not navigable with BOAT_START_CLEARANCE.
+} BoatStartReason;
+BoatStartReason boat_world_start_reason(
+    const BoatWorldResources *resources, const BoatGeneratedStart *start);
+const char *boat_start_reason_text(BoatStartReason reason);
+// Check every named start of RESOURCES' generated world. Writes up to CAPACITY refused starts to
+// REFUSED (any may be NULL with CAPACITY 0) and returns how many are refused in all; 0 for a
+// world with none or a map that is not generated.
+typedef struct {
+    const char *name;
+    BoatStartReason reason;
+} BoatStartRefusal;
+size_t boat_world_refused_starts(
+    const BoatWorldResources *resources, BoatStartRefusal *refused, size_t capacity);
 // Choose a launch in RESOURCES' generated world: NAME (matched ignoring case) or, for NULL or
 // "", the spawn. False, leaving OUT untouched, for an unknown name or a world that is not
 // generated. A start that is not valid water falls back to the spawn: OUT is the spawn and

@@ -18,11 +18,12 @@ if(PROTEUS_WEBRTC)
   enable_language(CXX)
 endif()
 
-# Offline pilot bake for Skerry Reach, for example assets/geometry/archipelago-pilot (written by
+# Offline pilot bake for Skerry Reach, for example build/archipelago-pilot (the default output of
 # tools/generate_archipelago.py --coast-atlas-seed N). Empty compiles and ships the baked default.
 # The pilot's water.h/life.h/places.h are compiled into the game and its scenery.bin replaces the
 # default pack in this build tree's assets; use a separate build directory and the
-# wake_velocity target (archipelago validators still check the shipped bake).
+# wake_velocity target. Such a build does not register boat_archipelago (the shipped bake's
+# validator) but boat_archipelago_pilot.
 set(PROTEUS_ARCHIPELAGO_BAKE_DIR "" CACHE PATH "Archipelago bake to compile in (default: shipped)")
 option(PROTEUS_GPU_TESTS "Enable GPU-context CTest cases" OFF)
 option(PROTEUS_OPTIMIZE_TESTS "Optimize numerical validators in Debug, retaining assertions" ON)

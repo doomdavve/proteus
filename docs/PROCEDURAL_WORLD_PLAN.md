@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5f ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5g ([steps](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1171,7 +1171,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5c | Places, minimap and lighting consumers read the snapshot | Implemented 2026-11-30 |
 | G5d | Slot unload, generation IDs and borrow refusal | Implemented 2026-11-30 |
 | G5e | Nearby starts and reset | Implemented 2026-11-30 |
-| G5f | Failure and seed diagnostics | Open |
+| G5f | Failure and seed diagnostics | Implemented 2026-11-30 |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Open |
 | G5h | World pack format and writer; bounds-checked loader with corrupt-file tests | Open |
 | G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
@@ -1282,6 +1282,32 @@ launch pose and `--clock` through the local authority, equal to a fresh launch),
 succeeds). With restarts forced to the spawn the two R regressions fail. Targeted tests (79) and `ctest --preset quick` (423) pass.
 CPU `archipelago` and `outer` at `--time 3` are byte-identical to 38eec88. Not checked: GPU frames (no display in this
 session), full CTest, a manual R drive.
+
+**G5f (2026-11-30).** The bake writes `manifest.json["diagnostics"]` (version 1, `tools/bake_diagnostics.py`): seed, recipe,
+every atlas attempt with its rejection reasons, wall and CPU seconds per stage (`atlas`, `navigation`, `dressing`, `meshing`,
+`sites`, `voyages`, `pack`; worker-process CPU is a separate `children_cpu_s`, and `pack` ends before the manifest is written),
+each dressing attempt and outcome, `dropped_sites`, `voyage_drops` and the result. Timings feed no header, pack or hash. A bake
+goes to `DIR.partial` and is moved into `DIR` with `manifest.json` last; a failure removes the partial, keeps an older `DIR`,
+writes `DIR.failure.json` (stage, attempts, reasons) and exits with one line (`bake failed: seed N, stage S: reason`). The
+tool's docstring, the manifest `limits` text and the `CMakeLists.txt` comment (the pilot output is `build/archipelago-pilot`;
+a pilot build does not register `boat_archipelago` but `boat_archipelago_pilot`) no longer say the bake is undressed.
+In the game, a generated world prints `Generated world <name>: seed S, recipe R, hash H` on stderr (`unset` for each part the
+snapshot lacks: all three for the compiled bake) and one line per named start refused (`boat_world_refused_starts`, reasons
+`BoatStartReason`); core only returns reasons. `boat_scenery_last_cause()` names why a pack load or release was refused
+(unreadable, malformed, water differs, world closed, no slot, view borrows), and the startup, deferred-load and exit paths
+print location and cause. Nothing in the game opens a run-time world yet, so open and close failures are reported when G5h
+adds the loader (it should use the same `boat_scenery_cause_text` and `boat_world_refused_starts`).
+
+Agent-verified (macOS, Debug, 2026-11-30). New: `bake_diagnostics` (5 cases: exclusive stage times on a fake clock, the block,
+a failure record and no bake directory, an old bake kept and replaced, an exhausted atlas naming every rejection),
+`boat_local_launch.start_reasons`, and cause checks in `boat_scenery`. Targeted tests (the brief's list plus `bake_diagnostics`
+and `boat_scenery`: 17) and `ctest --preset quick` (425) pass. Seed-24 bakes with the fb10e07 tools and with these (`--geography-only`, and one full dressed bake with voyages): `life.h`,
+`places.h`, `scenery.bin`, `water.h` byte-identical in both; the geography-only manifest is equal apart from `diagnostics` and the
+`limits` text. The dressed bake's diagnostics show 92 s of worker CPU under `voyages` against 4.5 s in the process itself.
+CPU `archipelago` and `outer` at `--time 3` are byte-identical to fb10e07. GPU (the display was available this time):
+`archipelago` and `outer` at `--time 3` are byte-identical between 38eec88, fb10e07 and this build (the owed G5e GPU check).
+Not checked: full CTest, `archipelago_atlas_bake`, the `--start 60,-80,90` capture (every build, including 38eec88, refuses it
+on the compiled bake: "Map spawn is not navigable", so no frame exists), a manual play, other platforms.
 
 ### Astra plan review — 2026-11-28
 

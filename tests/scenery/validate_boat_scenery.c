@@ -376,6 +376,15 @@ int main(void)
     copy = malloc(size);
     CHECK(copy);
 
+    // A refusal names its cause for the caller to report.
+    CHECK(!boat_scenery_load(&waterfront_outer_map, "/nonexistent")
+        && boat_scenery_last_cause() == BOAT_SCENERY_UNREADABLE);
+    CHECK(!boat_scenery_load(&waterfront_outer_map, NULL)
+        && boat_scenery_last_cause() == BOAT_SCENERY_NO_PATH);
+    CHECK(!boat_scenery_load_bytes(&waterfront_outer_map, pack, 8)
+        && boat_scenery_last_cause() == BOAT_SCENERY_MALFORMED);
+    CHECK(strlen(boat_scenery_cause_text(BOAT_SCENERY_WATER_DIFFERS)) > 4);
+
     // A well-formed pack loads once; its water is the compiled map's, triangle for triangle.
     CHECK(boat_scenery_load_bytes(&waterfront_outer_map, pack, size));
     const BoatMapDescription *full = boat_scenery_of(&waterfront_outer_map);

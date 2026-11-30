@@ -306,6 +306,33 @@ static void usage(void)
     puts("\nSee docs/COMMAND_LINE.md for examples, restrictions and defaults.");
 }
 
+// stderr diagnostics for a generated world: its identity (unset parts say so) and every named
+// start its water refuses, with the reason. Compiled maps have no identity, so they print "unset".
+static void report_generated_world(
+    const BoatWorldDefinition *location, const BoatWorldResources *resources)
+{
+    const BoatGeneratedWorld *world = boat_generated_world(location->map);
+    if (!world)
+        return;
+    const BoatGeneratedIdentity *id = &world->identity;
+    char seed[16] = "unset", recipe[16] = "unset", hash[16] = "unset";
+    if (id->seed_set)
+        snprintf(seed, sizeof(seed), "%u", (unsigned)id->seed);
+    if (id->recipe)
+        snprintf(recipe, sizeof(recipe), "%u", id->recipe);
+    if (id->content_sha256[0])
+        snprintf(hash, sizeof(hash), "%.12s", id->content_sha256);
+    fprintf(stderr, "Generated world %s: seed %s, recipe %s, hash %s\n", location->name, seed,
+        recipe, hash);
+    BoatStartRefusal refused[16];
+    size_t count = boat_world_refused_starts(resources, refused, 16);
+    for (size_t i = 0; i < count && i < 16; ++i)
+        fprintf(stderr, "Start \"%s\" %s.\n", refused[i].name ? refused[i].name : "(unnamed)",
+            boat_start_reason_text(refused[i].reason));
+    if (count > 16)
+        fprintf(stderr, "%zu more starts are refused.\n", count - 16);
+}
+
 // LOCATION's scenery, loaded now if it is not yet. Acquisition (wake_velocity_scenery.h) is
 // immediate in native builds, which read every pack at start; the browser fetches the outer pack
 // when a session there first needs it, and this draws its progress until it arrives. The river
@@ -1252,7 +1279,15 @@ static int study(int argc, char **argv)
     // compiled water). The browser fetches the outer pack the first time it is needed.
     char assets[4096];
     if (!boat_asset_path(assets, sizeof(assets), "") || !wake_scenery_startup(assets)) {
-        fprintf(stderr, "Cannot load the map scenery from %sgeometry/.\n", assets);
+        const char *failed = "a map";
+        for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
+            if (boat_location((BoatLocationId)i)->mapped
+                && !boat_scenery_of(boat_location((BoatLocationId)i)->map)) {
+                failed = boat_location((BoatLocationId)i)->name;
+                break;
+            }
+        fprintf(stderr, "Cannot load the %s scenery from %sgeometry/: %s.\n", failed, assets,
+            boat_scenery_cause_text(boat_scenery_last_cause()));
         for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
             boat_world_resources_destroy(&worlds[i]);
         free(pixels);
@@ -1296,6 +1331,7 @@ static int study(int argc, char **argv)
     static WorkRequests work_requests;
     wake_console_init(&console);
     wake_command_init(&command, wake_console_print, wake_console_clear, console_save, &console);
+    report_generated_world(location, &worlds[location->id]);
     if (start_set || boat_generated_world(location->map)) {
         BoatLaunch launch = { .position = { start.x, start.y }, .heading = start.z * DEG2RAD };
         if (start_name) {
@@ -1616,7 +1652,8 @@ static int study(int argc, char **argv)
         goto cleanup;
     wake_app_session_open(vsync);
     if (scenery_deferred && !scenery_ready(location, assets)) {
-        fprintf(stderr, "Cannot load the %s scenery.\n", location->name);
+        fprintf(stderr, "Cannot load the %s scenery: %s.\n", location->name,
+            boat_scenery_cause_text(boat_scenery_last_cause()));
         goto cleanup;
     }
     if (initial_cpu_draw_pending) {
@@ -2487,7 +2524,8 @@ static int study(int argc, char **argv)
             && boat_gpu_timer_begin(&performance_timer, performance_frame);
         // A joined room may select a location whose pack the browser has not fetched yet.
         if (!scenery_ready(view_world->definition, assets)) {
-            fprintf(stderr, "Cannot load the %s scenery.\n", view_world->definition->name);
+            fprintf(stderr, "Cannot load the %s scenery: %s.\n", view_world->definition->name,
+                boat_scenery_cause_text(boat_scenery_last_cause()));
             result = 1;
             break;
         }
@@ -2939,7 +2977,9 @@ cleanup:
     boat_cpu_view_destroy(&cpu_view);
     for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
         boat_world_resources_destroy(&worlds[i]);
-    boat_scenery_unload(); // After every view that borrowed it.
+    if (!boat_scenery_unload()) // After every view that borrowed it.
+        fprintf(stderr, "Scenery release refused: %s.\n",
+            boat_scenery_cause_text(boat_scenery_last_cause()));
     renderer3d_destroy(&renderer);
     free(pixels);
     return result;

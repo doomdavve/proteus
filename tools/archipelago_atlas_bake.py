@@ -1,11 +1,15 @@
-"""Bake a coast_atlas height field as Skerry Reach geography (G1b-1 pilot).
+"""Bake a coast_atlas height field as an archipelago world (Skerry Reach).
 
-`python3 tools/generate_archipelago.py --coast-atlas-seed N --output DIR` calls bake() here.
-The accepted atlas candidate's 16 m elevation field replaces the fixed island skeleton and is
-meshed with the existing marching-triangle machinery (World.terrain). The geography is
-undressed: no buildings, berths, traffic or residents yet. Part 2/3 hooks:
-manifest["atlas"]["sites"] (role sites with approach points and starts), places.h and life.h
-(counts of zero until dressed). All coordinates are simulation X/Z: x = -east, z = north, with
+`python3 tools/generate_archipelago.py --coast-atlas-seed N --output DIR` calls bake() here
+(DIR defaults to build/archipelago-pilot). The accepted atlas candidate's elevation field replaces
+the fixed island skeleton and is meshed with the existing marching-triangle machinery
+(World.terrain), dressed with settlements, berths and wharves, and given generated voyages and gulls
+(--geography-only stops after the dressing). Hooks: manifest["atlas"]["sites"] (role sites with
+approach points and starts), places.h and life.h. manifest["diagnostics"] (bake_diagnostics.py) holds
+the seed, recipe, atlas attempts and their rejection reasons, stage timings, dressing attempts and
+drops; it is not an input of any generated file. A bake that fails writes DIR.failure.json and
+exits with one line, leaving no partial DIR; a success replaces DIR's bake files with
+manifest.json last. All coordinates are simulation X/Z: x = -east, z = north, with
 the spawn at (0, 0) and heading 0 looking down -z, as for the shipped bake.
 """
 import hashlib
@@ -13,6 +17,7 @@ import json
 import math
 import time
 import random
+import shutil
 import struct
 from pathlib import Path
 import sys
@@ -23,6 +28,8 @@ import generate_archipelago as gen
 import archipelago_settlements as settle
 import archipelago_voyages as voyages
 import archipelago_fleet as fleet
+import bake_diagnostics as diagnostics
+from bake_diagnostics import BakeFailure
 
 CELL = atlas.DERIVED['cell_m']        # the atlas lattice; shore refinement subdivides it
 CLEAR = atlas.G0['hull_radius_player_m'] + atlas.G0['shore_clearance_m']   # 18 m
@@ -62,16 +69,30 @@ WANTED = {'village': 3, 'marina': 2, 'fishing': 2, 'boathouse': 2}
 _ACCEPTED = {}
 
 
+# Diagnostics of the bake in progress (bake_diagnostics.py). They go to manifest.json and the
+# failure record only, never into the generated headers, scenery.bin or any hash.
+DIAG = diagnostics.Diagnostics(None, None)
+_ATTEMPTS = {}
+
+
 def accepted(seed):
     """First accepted candidate of the seed, exactly as the atlas run would pick it."""
     if seed in _ACCEPTED:
+        if not DIAG.attempts:
+            DIAG.attempts = list(_ATTEMPTS[seed])
         return _ACCEPTED[seed]
-    for index in range(atlas.DERIVED['retry_limit'] + 1):
-        attempt, res, grid = atlas.run_candidate(seed, index, CELL)
-        if attempt['accepted']:
-            _ACCEPTED[seed] = (index, attempt, res, grid)
-            return _ACCEPTED[seed]
-    raise SystemExit(f'coast atlas seed {seed} has no accepted candidate')
+    with DIAG.stage('atlas'):
+        for index in range(atlas.DERIVED['retry_limit'] + 1):
+            attempt, res, grid = atlas.run_candidate(seed, index, CELL)
+            DIAG.attempt(index, attempt['accepted'], attempt['reasons'])
+            if attempt['accepted']:
+                _ACCEPTED[seed] = (index, attempt, res, grid)
+                _ATTEMPTS[seed] = list(DIAG.attempts)
+                return _ACCEPTED[seed]
+        why = '; '.join(f"candidate {a['candidate']}: {', '.join(a['reasons']) or 'rejected'}"
+                        for a in DIAG.attempts)
+        raise BakeFailure(f'coast atlas has no accepted candidate in {len(DIAG.attempts)} '
+                          f'attempts ({why})')
 
 
 def rotate(array, S):
@@ -176,7 +197,7 @@ class AtlasWorld(gen.World):
             if best:
                 break
         if best is None:
-            raise SystemExit('no village or marina approach has a clear spawn run')
+            raise BakeFailure('no village or marina approach has a clear spawn run')
         run, self.rot, self.spawn_role, ap = best
         self.elev, self.dm, self.atlas_sites = turns[self.rot]
         self.ox, self.oy = ap % S, ap // S
@@ -432,7 +453,8 @@ class AtlasWorld(gen.World):
         """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):
         the corridors docks must not squeeze (G3a)."""
         import coast_navigation as navigation
-        report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
+        with DIAG.stage('navigation'):
+            report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
         # G3b: the atlas sites whose own coarse leg failed (boundary shortcut, pinch, no turning
         # room, pond): the planner dresses the others first.
         self.failing_sites = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
@@ -606,35 +628,41 @@ class AtlasWorld(gen.World):
 
     def build(self, geography=False):
         self.geography = geography
-        self.plan_dressing()
-        self.terrain()
-        try:
-            self.validate()
-        except AssertionError:
-            # Chained piers can leave collinear zero-area slivers in the cut water (G2b). Drop
-            # them and check again; seeds that validate first time keep every triangle.
-            self.drop_slivers()
-            self.validate()
-        if self.seed != PILOT_SEED:
-            # A sliver of a few mm2 passes the checks above but is exactly zero once water.h is
-            # written as 32-bit floats (seed 107): beyond the pilot, drop those too. The pilot's
-            # bake stays byte-identical.
-            before = self.water_count
-            self.drop_slivers(float32=True)
-            if self.water_count != before:
-                self.validate()
-        self.sites_report = self.place_sites()
-        self.spawn_problem = None
-        if geography:
+        with DIAG.stage('dressing'):
+            self.plan_dressing()
+        with DIAG.stage('meshing'):
+            self.terrain()
             try:
+                self.validate()
+            except AssertionError:
+                # Chained piers can leave collinear zero-area slivers in the cut water (G2b). Drop
+                # them and check again; seeds that validate first time keep every triangle.
+                self.drop_slivers()
+                self.validate()
+            if self.seed != PILOT_SEED:
+                # A sliver of a few mm2 passes the checks above but is exactly zero once water.h
+                # is written as 32-bit floats (seed 107): beyond the pilot, drop those too. The
+                # pilot's bake stays byte-identical.
+                before = self.water_count
+                self.drop_slivers(float32=True)
+                if self.water_count != before:
+                    self.validate()
+        with DIAG.stage('sites'):
+            self.sites_report = self.place_sites()
+            self.spawn_problem = None
+            if geography:
+                try:
+                    self.check_spawn()
+                except AssertionError as problem:
+                    self.spawn_problem = str(problem)
+            else:
                 self.check_spawn()
-            except AssertionError as problem:
-                self.spawn_problem = str(problem)
-        else:
-            self.check_spawn()
-        self.check_dressing()
-        self.check_sites()
-        self.dressing()
+        with DIAG.stage('dressing'):
+            self.check_dressing()
+        with DIAG.stage('sites'):
+            self.check_sites()
+        with DIAG.stage('dressing'):
+            self.dressing()
         self.windows_total = len(self.windows)
         return self
 
@@ -932,6 +960,10 @@ class AtlasWorld(gen.World):
         return cols, rows, values
 
     def write(self, output):
+        with DIAG.stage('pack'):
+            return self._write(output)
+
+    def _write(self, output):
         output.mkdir(parents=True, exist_ok=True)
         blob = map_pack.write(output, "archipelago", "tools/generate_archipelago.py",
                               self.vertices, self.triangles, self.terrain_end,
@@ -956,26 +988,29 @@ class AtlasWorld(gen.World):
         if self.geography:
             # G2b geography-only bake: the final mesh, dressing and sites, but no spawn proof,
             # voyages or gulls (the pilot's seed-5 specifics); the game spawns at the origin.
-            try:
-                self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
-            except AssertionError:
-                self.spawn, self.spawn_heading, self.spawn_run = (0.0, 0.0), 0.0, 0
+            with DIAG.stage('sites'):
+                try:
+                    self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
+                except AssertionError:
+                    self.spawn, self.spawn_heading, self.spawn_run = (0.0, 0.0), 0.0, 0
             self.voyage, self.timetable, scene = None, [], []
         else:
             # G4b: every dressed seed gets generated voyages from its discovered sites.
-            self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
-            began = time.time()
-            self.voyage = fleet.plan_world(self, berths)
-            kept, services, period, runs, least = fleet.schedule_fleet(
-                self.voyage['crafts'], self.voyage['drops'])
-            self.voyage['crafts'] = kept
-            for key in ('fishers', 'leisure'):
-                self.voyage[key] = [c for c in self.voyage[key] if c in kept]
-            self.timetable = fleet.timetable(services)
-            print(f'voyages planned in {time.time() - began:.0f} s', flush=True)
-            self.services, self.period, self.runs, self.least = services, period, runs, least
-            flocks = fleet.gull_flocks(self, self.voyage)
-            scene = fleet.c_scene(services, fleet.vessels_of(self.voyage['crafts']), flocks)
+            with DIAG.stage('sites'):
+                self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
+            with DIAG.stage('voyages'):
+                began = time.time()
+                self.voyage = fleet.plan_world(self, berths)
+                kept, services, period, runs, least = fleet.schedule_fleet(
+                    self.voyage['crafts'], self.voyage['drops'])
+                self.voyage['crafts'] = kept
+                for key in ('fishers', 'leisure'):
+                    self.voyage[key] = [c for c in self.voyage[key] if c in kept]
+                self.timetable = fleet.timetable(services)
+                print(f'voyages planned in {time.time() - began:.0f} s', flush=True)
+                self.services, self.period, self.runs, self.least = services, period, runs, least
+                flocks = fleet.gull_flocks(self, self.voyage)
+                scene = fleet.c_scene(services, fleet.vessels_of(self.voyage['crafts']), flocks)
         life = ['// Generated by tools/generate_archipelago.py --coast-atlas-seed. Do not edit.',
                 '// G1b-2: dressed settlements. Berths, mooring ties and residential windows are real;',
                 '// G1b-3: voyages (traffic, vessels, services) and gulls; no residents or lanterns. The counts override',
@@ -1080,8 +1115,9 @@ class AtlasWorld(gen.World):
             "relief": {"dome_m": DOME_M, "top_m": TOP_M, "shoulder_m": SHOULDER_M,
                        "keep_radius_m": RELIEF_KEEP,
                        "max_ground_m": round(max(self.heights), 1) if hasattr(self, 'heights') else 0},
-            "limits": ["Dressed (G1b-2): houses, boathouses, wharves, piers, berths and footways; no "
-                       "residents, lanterns, traffic, gulls or voyages yet",
+            "limits": ["Dressed: houses, boathouses, wharves, piers, berths and footways, with "
+                       "generated voyages (traffic, vessels, services) and gulls unless "
+                       "geography_only; no residents or lanterns",
                        "Outside the rectangle is collision shore",
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
@@ -1091,6 +1127,14 @@ class AtlasWorld(gen.World):
                         "spawn proof. The spawn is the origin and may be too close to shore.",
                 "spawn_problem": self.spawn_problem,
                 "sliver_triangles_dropped": getattr(self, 'sliver_triangles', 0)}
+        # Diagnostics are for people: nothing above reads them, and no header or pack does.
+        manifest["diagnostics"] = DIAG.block(
+            dropped_sites=manifest["site_discovery"]["dropped"],
+            voyage_drops=voyage_doc["drops"] if voyage_doc else [],
+            result={"status": "ok", "geography_only": bool(self.geography),
+                    "triangles": len(self.triangles), "berths": len(berths),
+                    "scenery_sha256": manifest["scenery_sha256"],
+                    "water_header_sha256": manifest["water_header_sha256"]})
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + '\n', newline='\n')
         return manifest
 
@@ -1100,7 +1144,39 @@ TRIANGLE_TARGET = 690000               # the G0 budget is 700k; keep a margin fo
 TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for trimming only
 
 
-def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
+def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None):
+    """Bake one seed into OUTPUT and return its manifest; see _bake for the dressing rounds.
+
+    The files are written to OUTPUT.partial and moved into OUTPUT with manifest.json last, so a
+    directory with a manifest is a complete bake. A failure removes the partial directory, leaves
+    OUTPUT as it was, writes OUTPUT.failure.json (stage, attempts, reasons) and raises SystemExit
+    with a one-line reason. DIAG injects the clocks for a test."""
+    global DIAG
+    DIAG = diag or diagnostics.Diagnostics(seed, f"{gen.RECIPE}-atlas/{atlas.RECIPE}", geography)
+    output = Path(output)
+    staging = output.with_name(output.name + '.partial')
+    failure = output.with_name(output.name + '.failure.json')
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        manifest = _bake(seed, staging, shore_step, geography, rebuilds)
+    except (Exception, SystemExit) as error:
+        shutil.rmtree(staging, ignore_errors=True)
+        reason = error.code if isinstance(error, SystemExit) and error.code else \
+            f'{type(error).__name__}: {error}' if str(error) else type(error).__name__
+        record = DIAG.failure_record(diagnostics.one_line(reason))
+        diagnostics.write_failure(failure, record)
+        raise SystemExit(diagnostics.failure_message(record) + f' [{failure}]') from None
+    # A directory is complete when it has manifest.json: drop the old one first, add the new last.
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "manifest.json").unlink(missing_ok=True)
+    for name in sorted(staging.iterdir(), key=lambda f: f.name == "manifest.json"):
+        shutil.move(str(name), str(output / name.name))
+    staging.rmdir()
+    failure.unlink(missing_ok=True)
+    return manifest
+
+
+def _bake(seed, output, shore_step, geography, rebuilds):
     """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
     excluded and the world is dressed again (at most `rebuilds` times); the drop is recorded."""
     exclude, drops, trim = set(), [], 0
@@ -1110,6 +1186,7 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
                 world = AtlasWorld(seed, shore_step, exclude, drops, trim)
                 world.build(geography)
             except MeshProblem:
+                DIAG.rebuild(attempt, 'sliver_ribbon_retry')
                 # G3b: the rectangle cut left sub-decimetre slivers between nearly parallel docks of
                 # a wharf; cut them as a ribbon before giving the site up. Layouts that mesh
                 # cleanly keep the rectangles, so seed 5's pilot geometry does not move.
@@ -1123,6 +1200,7 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
             if attempt == rebuilds or near[1] is None or near[0] > 60:
                 raise
             site = near[1].site
+            DIAG.rebuild(attempt, 'water_not_manifold', {'site': near[1].name})
             exclude.add((site['role'], site['rank']))
             drops.append(dict(role=site['role'], rank=site['rank'], site=near[1].name, stage='mesh',
                               reason='water_not_manifold', detail={'message': str(problem),
@@ -1132,12 +1210,16 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
         over = len(world.triangles) - TRIANGLE_TARGET
         if not new and over > 0 and attempt < rebuilds:
             # G0 budget (700k triangles): leave out boathouse groups until the world fits.
+            DIAG.rebuild(attempt, 'triangle_budget', {'triangles_over_target': over})
             trim += max(1, math.ceil(over / TRIANGLES_PER_SITE))
             drops.append(dict(role='boathouse', stage='mesh', reason='triangle_budget',
                               detail={'triangles_over_target': over, 'groups_left_out': trim}))
             continue
         if not new or attempt == rebuilds:
+            DIAG.rebuild(attempt, 'kept' if not new else 'kept_with_failed_sites',
+                         {'failed_sites': [f['site'] for f in new]} if new else None)
             break
+        DIAG.rebuild(attempt, 'sites_dropped', {'sites': [f['site'] for f in new]})
         for f in new:
             exclude.add((f['role'], f['rank']))
             drops.append(dict(role=f['role'], rank=f['rank'], site=f['site'], reason=f['reason'],

@@ -288,6 +288,21 @@ Use `--renderer cpu --screenshot FILE --time 3` for display-free captures. A `bu
 configured this way also registers `boat_archipelago_pilot` (the pilot's voyages and berths) and
 omits the shipped-bake `boat_archipelago` test; the normal build checks the shipped bake. Results and limits: [G1b-1 pilot bake](../PROCEDURAL_WORLD_PLAN.md#g1b-1-pilot-bake--2026-11-28).
 
+### Bake and start diagnostics — G5f, 2026-11-30
+
+`manifest.json["diagnostics"]` (`tools/bake_diagnostics.py`, `version` 1) holds the seed, the recipe (`<generator>-atlas/<atlas>`),
+every atlas attempt with its rejection reasons, per-stage wall and CPU seconds (`atlas`, `navigation`, `dressing`, `meshing`,
+`sites`, `voyages`, `pack`; a nested stage is not counted twice, retries add up, `children_cpu_s` is the CPU time of the voyage
+planner's worker processes, which `cpu_s` leaves out), each dressing attempt and its outcome, `dropped_sites`, `voyage_drops`
+and the result. Timings are never an input of the headers, `scenery.bin` or any hash. A bake is written to `DIR.partial` and
+moved into `DIR` with `manifest.json` last, so a directory with a manifest is a complete bake. A bake that cannot finish removes
+the partial directory, leaves `DIR` as it was, writes `DIR.failure.json` (stage, attempts, reasons) and exits with one line:
+`bake failed: seed 24, stage atlas: ...`. A successful bake removes an older failure record.
+
+The game prints, for a generated world only (`archipelago`), `Generated world archipelago: seed unset, recipe unset, hash unset` on
+stderr (a part the snapshot does not know says `unset`; the compiled bake carries none), then one line per named start the water
+refuses, and names the location and cause when a scenery pack cannot be loaded or released.
+
 ### Exact navigation checks — G2b, 2026-11-29
 
 Other seeds bake with `--geography-only` (mesh, docks, houses and sites; no voyages, gulls or

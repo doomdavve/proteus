@@ -51,6 +51,7 @@ typedef struct {
 // Every location, plus the Eriksberg river crop (the river kit's layout source).
 enum { SLOTS = BOAT_LOCATION_COUNT + 1 };
 static Scenery loaded[SLOTS];
+static BoatSceneryCause last_cause; // The latest refusal; not thread-safe, like the slots.
 
 static Scenery *find(const BoatMapDescription *map)
 {
@@ -323,24 +324,25 @@ static bool water_matches(const Mesh3D *mesh, size_t water, const Mesh3D *compil
     return true;
 }
 
-bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, size_t size)
+static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *bytes, size_t size)
 {
     if (find(map))
-        return true;
+        return BOAT_SCENERY_OK;
     const uint32_t one = 1;
     if (!map || !bytes || size < PACK_HEADER || *(const unsigned char *)&one != 1)
-        return false; // The payload is read in place, so the host must be little-endian.
+        return BOAT_SCENERY_MALFORMED; // The payload is read in place, so the host must be
+                                       // little-endian.
     Scenery *slot = NULL;
     for (size_t i = 0; i < SLOTS; ++i)
         if (loaded[i].map == map) { // An earlier generation at this address.
             if (loaded[i].views)
-                return false;
+                return BOAT_SCENERY_VIEWED;
             scenery_free(&loaded[i]);
         }
     for (size_t i = 0; !slot && i < SLOTS; ++i)
         slot = loaded[i].map ? NULL : &loaded[i];
     if (!slot)
-        return false;
+        return BOAT_SCENERY_NO_SLOT;
     const unsigned char *h = bytes;
     uint32_t vertices = u32(h + 8), triangles = u32(h + 12), water = u32(h + 16);
     uint32_t bridge = u32(h + 20), payload = u32(h + 24), packed = u32(h + 28);
@@ -351,11 +353,11 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
         || (version != PACK_VERSION_1 && version != PACK_VERSION_3 && version != PACK_VERSION)
         || payload != expected || payload > INT32_MAX || packed > size - PACK_HEADER
         || water > bridge || bridge > triangles || !water)
-        return false;
+        return BOAT_SCENERY_MALFORMED;
     _Static_assert(sizeof(Vector3) == 12 && sizeof(Triangle3D) == 16, "Pack payload layout");
     unsigned char *out = malloc(payload ? payload : 1);
     if (!out)
-        return false;
+        return BOAT_SCENERY_MALFORMED;
     // Version 1 ends with its stream; the others continue with exactly the record block (version 4:
     // deflated, behind its raw size).
     size_t tail = size - PACK_HEADER - packed;
@@ -363,7 +365,7 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
         || (version == PACK_VERSION && tail < 8 + 2)
         || sinflate(out, (int)payload, h + PACK_HEADER, (int)packed) != (int)payload) {
         free(out);
-        return false;
+        return BOAT_SCENERY_MALFORMED;
     }
     Mesh3D mesh = { (const Vector3 *)out,
         (const Triangle3D *)(out + (size_t)vertices * sizeof(Vector3)), triangles };
@@ -371,14 +373,17 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
     for (size_t i = 0; valid && i < triangles; ++i)
         for (int j = 0; j < 3; ++j)
             valid = valid && mesh.triangles[i].vertices[j] < vertices;
-    if (!valid || boat_map_leading_water(&mesh) != water
-        || !water_matches(&mesh, water, map->mesh)) {
+    if (!valid) {
         free(out);
-        return false;
+        return BOAT_SCENERY_MALFORMED;
+    }
+    if (boat_map_leading_water(&mesh) != water || !water_matches(&mesh, water, map->mesh)) {
+        free(out);
+        return BOAT_SCENERY_WATER_DIFFERS;
     }
     if (!boat_generated_borrow(map->generation)) {
         free(out);
-        return false;
+        return BOAT_SCENERY_WORLD_CLOSED;
     }
     *slot = (Scenery) {
         .map = map, .mesh = mesh, .payload = out, .bytes = payload, .generation = map->generation
@@ -386,7 +391,7 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
     if (version == PACK_VERSION_3
         && !read_buildings(slot, h + PACK_HEADER + packed, tail, triangles, water)) {
         scenery_free(slot);
-        return false;
+        return BOAT_SCENERY_MALFORMED;
     }
     if (version == PACK_VERSION) {
         const unsigned char *block = h + PACK_HEADER + packed;
@@ -402,13 +407,29 @@ bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, s
         free(records);
         if (!read) {
             scenery_free(slot);
-            return false;
+            return BOAT_SCENERY_MALFORMED;
         }
     }
     slot->description = (BoatMapDescription) {
         .mesh = &slot->mesh, .bridge_first_triangle = bridge, .generation = map->generation
     };
-    return true;
+    return BOAT_SCENERY_OK;
+}
+
+bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, size_t size)
+{
+    last_cause = load_bytes(map, bytes, size);
+    return last_cause == BOAT_SCENERY_OK;
+}
+
+BoatSceneryCause boat_scenery_last_cause(void) { return last_cause; }
+
+const char *boat_scenery_cause_text(BoatSceneryCause cause)
+{
+    static const char *const text[] = { "none", "no pack path", "pack file unreadable",
+        "pack malformed", "pack water differs from the map", "world is closed",
+        "no free scenery slot", "a view still borrows the pack" };
+    return (unsigned)cause < sizeof(text) / sizeof(text[0]) ? text[cause] : "unknown";
 }
 
 bool boat_scenery_load(const BoatMapDescription *map, const char *path)
@@ -416,8 +437,10 @@ bool boat_scenery_load(const BoatMapDescription *map, const char *path)
     if (find(map))
         return true;
     FILE *file = path ? fopen(path, "rb") : NULL;
-    if (!file)
+    if (!file) {
+        last_cause = path ? BOAT_SCENERY_UNREADABLE : BOAT_SCENERY_NO_PATH;
         return false;
+    }
     unsigned char *bytes = NULL;
     long size = -1;
     if (fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) > 0 && fseek(file, 0, SEEK_SET) == 0
@@ -427,6 +450,8 @@ bool boat_scenery_load(const BoatMapDescription *map, const char *path)
     }
     fclose(file);
     bool ok = bytes && boat_scenery_load_bytes(map, bytes, (size_t)size);
+    if (!bytes)
+        last_cause = BOAT_SCENERY_UNREADABLE;
     free(bytes);
     return ok;
 }
@@ -445,8 +470,11 @@ bool boat_scenery_load_location(const BoatWorldDefinition *location, const char 
     if (location && !location->mapped)
         return true;
     char path[4096];
-    if (!boat_scenery_path(location, assets, path, sizeof(path))
-        || !boat_scenery_load(location->map, path))
+    if (!boat_scenery_path(location, assets, path, sizeof(path))) {
+        last_cause = BOAT_SCENERY_NO_PATH;
+        return false;
+    }
+    if (!boat_scenery_load(location->map, path))
         return false;
     // A map with a kit ground lays the river kit out from the Eriksberg crop's pack.
     if (waterfront_kit_ground(location->map)) {
@@ -485,8 +513,10 @@ bool boat_scenery_release(const BoatMapDescription *map)
         map = s->map;
     unsigned own
         = (s != NULL) + (boat_water_atlas_of(map) != NULL) + (boat_ambient_of(map) != NULL);
-    if ((s && s->views) || boat_generated_borrows(map->generation) > own)
+    if ((s && s->views) || boat_generated_borrows(map->generation) > own) {
+        last_cause = BOAT_SCENERY_VIEWED;
         return false;
+    }
     boat_ambient_release(map);
     boat_water_atlas_release(map);
     if (s)
@@ -509,6 +539,8 @@ bool boat_scenery_unload(void)
         boat_ambient_unload();
         boat_water_atlas_unload();
     }
+    if (kept)
+        last_cause = BOAT_SCENERY_VIEWED;
     return !kept;
 }
 

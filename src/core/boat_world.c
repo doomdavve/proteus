@@ -39,12 +39,58 @@ bool boat_world_resources_ready(const BoatWorldResources *resources)
         && resources->generation == boat_map_generation(resources->definition->map);
 }
 
+BoatStartReason boat_world_start_reason(
+    const BoatWorldResources *resources, const BoatGeneratedStart *start)
+{
+    if (!start || !start->name || !start->name[0])
+        return BOAT_START_UNNAMED;
+    if (!isfinite(start->position.x) || !isfinite(start->position.y) || !isfinite(start->heading))
+        return BOAT_START_NOT_FINITE;
+    if (!boat_world_resources_ready(resources) || !resources->definition->mapped)
+        return BOAT_START_NO_WORLD;
+    return boat_map_water(&resources->map, start->position, BOAT_START_CLEARANCE)
+        ? BOAT_START_OK
+        : BOAT_START_NOT_WATER;
+}
+
 bool boat_world_start_valid(const BoatWorldResources *resources, const BoatGeneratedStart *start)
 {
-    return start && start->name && start->name[0] && isfinite(start->position.x)
-        && isfinite(start->position.y) && isfinite(start->heading)
-        && boat_world_resources_ready(resources) && resources->definition->mapped
-        && boat_map_water(&resources->map, start->position, BOAT_START_CLEARANCE);
+    return boat_world_start_reason(resources, start) == BOAT_START_OK;
+}
+
+const char *boat_start_reason_text(BoatStartReason reason)
+{
+    switch (reason) {
+    case BOAT_START_OK:
+        return "valid";
+    case BOAT_START_UNNAMED:
+        return "has no name";
+    case BOAT_START_NOT_FINITE:
+        return "has a non-finite position or heading";
+    case BOAT_START_NO_WORLD:
+        return "has no ready mapped world";
+    case BOAT_START_NOT_WATER:
+        return "is not navigable water with hull clearance";
+    }
+    return "unknown";
+}
+
+size_t boat_world_refused_starts(
+    const BoatWorldResources *resources, BoatStartRefusal *refused, size_t capacity)
+{
+    const BoatGeneratedWorld *world = boat_world_resources_ready(resources)
+        ? boat_generated_world(resources->definition->map)
+        : NULL;
+    size_t count = 0;
+    for (size_t i = 0; world && world->starts && i < world->start_count; ++i) {
+        BoatStartReason reason = boat_world_start_reason(resources, &world->starts[i]);
+        if (reason == BOAT_START_OK)
+            continue;
+        if (refused && count < capacity)
+            refused[count] = (BoatStartRefusal) { world->starts[i].name, reason };
+        ++count;
+    }
+    return count;
 }
 
 static char fold(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }

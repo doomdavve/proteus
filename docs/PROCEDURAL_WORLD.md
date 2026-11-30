@@ -134,6 +134,10 @@ an experimental output directory does not change the running world. To play anot
 bake it into `assets/geometry/archipelago/` and rebuild so collision and presentation agree;
 restore the default bake afterwards. Keep comparison bakes under ignored `build/`.
 
+The coast-atlas bake (`--coast-atlas-seed N`, default output `build/archipelago-pilot`) records its seed, recipe, atlas
+rejections, stage timings and drops in `manifest.json["diagnostics"]` and, when it fails, writes `<output>.failure.json` and
+no bake directory; see [bake and start diagnostics](procedural/README.md#bake-and-start-diagnostics--g5f-2026-11-30).
+
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route
 grammar; they do not yet generate entirely different regional layouts. Mesh positions are

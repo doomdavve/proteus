@@ -217,6 +217,51 @@ static int bad_starts(void)
     return 0;
 }
 
+// The reasons the app prints: each refusal is named, counted and explained; good starts and
+// worlds without starts or generation report nothing.
+static int start_reasons(void)
+{
+    static TestGenerated w;
+    const BoatGeneratedStart mixed[] = { { "Fine", { 0, 0 }, 1 }, { "Land", { 170, 0 }, 0 },
+        { "NaNx", { NAN, 0 }, 0 }, { "", { 0, 0 }, 0 }, { NULL, { 0, 0 }, 0 },
+        { "Good", { 0, 0 }, 2 }, { "Inf", { 0, 0 }, INFINITY } };
+    CHECK(!open_runtime(&w, mixed, sizeof(mixed) / sizeof(mixed[0])));
+    BoatWorldResources resources;
+    CHECK(boat_world_resources_init(&resources, &w.definition));
+    CHECK(boat_world_start_reason(&resources, &mixed[0]) == BOAT_START_OK);
+    CHECK(boat_world_start_reason(&resources, &mixed[1]) == BOAT_START_NOT_WATER);
+    CHECK(boat_world_start_reason(&resources, &mixed[2]) == BOAT_START_NOT_FINITE);
+    CHECK(boat_world_start_reason(&resources, &mixed[3]) == BOAT_START_UNNAMED);
+    CHECK(boat_world_start_reason(&resources, &mixed[4]) == BOAT_START_UNNAMED);
+    CHECK(boat_world_start_reason(&resources, NULL) == BOAT_START_UNNAMED);
+    CHECK(boat_world_start_reason(NULL, &mixed[0]) == BOAT_START_NO_WORLD);
+    BoatStartRefusal refused[8];
+    CHECK(boat_world_refused_starts(&resources, refused, 8) == 5);
+    CHECK(!strcmp(refused[0].name, "Land") && refused[0].reason == BOAT_START_NOT_WATER);
+    CHECK(!strcmp(refused[1].name, "NaNx") && refused[1].reason == BOAT_START_NOT_FINITE);
+    CHECK(refused[2].reason == BOAT_START_UNNAMED && !strcmp(refused[2].name, ""));
+    CHECK(refused[3].reason == BOAT_START_UNNAMED && !refused[3].name);
+    CHECK(refused[4].reason == BOAT_START_NOT_FINITE);
+    // A short buffer still counts every refusal and writes only what fits.
+    CHECK(boat_world_refused_starts(&resources, refused, 1) == 5);
+    CHECK(boat_world_refused_starts(&resources, NULL, 0) == 5);
+    for (int i = 1; i <= 4; ++i)
+        CHECK(strlen(boat_start_reason_text((BoatStartReason)i)) > 4);
+    boat_world_resources_destroy(&resources);
+    CHECK(boat_generated_world_close(&w.world));
+    test_generated_free(&w);
+    // Nothing is refused where there is nothing to refuse.
+    CHECK(!open_runtime(&w, GOOD, 3));
+    CHECK(boat_world_resources_init(&resources, &w.definition));
+    CHECK(boat_world_refused_starts(&resources, refused, 8) == 0);
+    boat_world_resources_destroy(&resources);
+    CHECK(boat_generated_world_close(&w.world));
+    test_generated_free(&w);
+    CHECK(boat_world_refused_starts(test_world(BOAT_LOCATION_BASIN), refused, 8) == 0);
+    CHECK(boat_world_refused_starts(test_world(BOAT_LOCATION_ARCHIPELAGO), refused, 8) == 0);
+    return 0;
+}
+
 static int no_starts(void)
 {
     static TestGenerated w;
@@ -273,7 +318,8 @@ int main(int argc, char **argv)
     static const TestCase cases[] = { { "reset_returns_to_start", reset_returns_to_start, false },
         { "reset_keeps_clock", reset_keeps_clock, false },
         { "runtime_starts", runtime_starts, false }, { "bad_starts", bad_starts, false },
-        { "no_starts", no_starts, false }, { "reset_balance", reset_balance, false } };
+        { "start_reasons", start_reasons, false }, { "no_starts", no_starts, false },
+        { "reset_balance", reset_balance, false } };
     int result = test_cases_main(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
     test_worlds_close();
     return result;

@@ -103,6 +103,20 @@ const BoatMapDescription *boat_scenery_drawn(const BoatMapDescription *map);
 // loading nothing, for an unreadable or malformed pack or one whose leading water is not exactly
 // MAP's.
 bool boat_scenery_load(const BoatMapDescription *map, const char *path);
+// Why the latest load or release was refused (BOAT_SCENERY_OK until one is), for the caller to
+// report; this module prints nothing.
+typedef enum {
+    BOAT_SCENERY_OK,
+    BOAT_SCENERY_NO_PATH,
+    BOAT_SCENERY_UNREADABLE,
+    BOAT_SCENERY_MALFORMED,
+    BOAT_SCENERY_WATER_DIFFERS,
+    BOAT_SCENERY_WORLD_CLOSED,
+    BOAT_SCENERY_NO_SLOT,
+    BOAT_SCENERY_VIEWED
+} BoatSceneryCause;
+BoatSceneryCause boat_scenery_last_cause(void);
+const char *boat_scenery_cause_text(BoatSceneryCause cause);
 // The same from pack bytes, which are not kept.
 bool boat_scenery_load_bytes(const BoatMapDescription *map, const void *bytes, size_t size);
 // The pack path of a mapped LOCATION in the asset directory ASSETS (ending in '/', such as
