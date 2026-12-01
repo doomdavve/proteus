@@ -165,6 +165,9 @@ jobs:
           # is not a location and loads none).
           Copy-Item "assets/geometry/outer/water_atlas.bin" "$package/assets/geometry/outer"
           Copy-Item "assets/geometry/outer/ambient.bin" "$package/assets/geometry/outer"
+          # The generated worlds the game offers; refuses a missing pack or another bake's build.
+          python tools/world_registry.py --build build-win --output "$package/assets"
+          if ($LASTEXITCODE -ne 0) { throw "Registered worlds packaging failed: $LASTEXITCODE" }
           # Reference Lua plugins (--plugin assets/plugins/langedrag, copied to edit) and the
           # authoring tools with their isolated validator beside the game.
           python tools/package_plugin_tools.py --authoring "$package/authoring" `

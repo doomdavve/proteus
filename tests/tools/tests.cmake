@@ -24,6 +24,9 @@ set_tests_properties(bake_diagnostics PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
 add_test(NAME world_pack COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_world_pack.py)
 set_tests_properties(world_pack PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
+add_test(NAME world_registry COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_world_registry.py)
+set_tests_properties(world_registry PROPERTIES LABELS "cpu;slow" TIMEOUT 30)
 add_test(NAME archipelago_atlas_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py)
 set_tests_properties(archipelago_atlas_bake PROPERTIES LABELS "cpu;slow" TIMEOUT 700)
