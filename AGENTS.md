@@ -87,6 +87,11 @@ While iterating, `ctest --preset quick` runs the tests labelled `quick` (each un
 about a second in all). Heavy validators are split into `<prefix>.<case>` tests; see
 `docs/TESTING.md` for the lanes, the case runner and `tools/test_timing.py`.
 
+World generation has its own lane outside `full`. Run `ctest --preset worldgen` before handing off
+only if you changed the generator: `tools/generate_archipelago.py`, `tools/archipelago_*.py`,
+`tools/coast_*.py`, `tools/map_pack.py`, another module or data file they use, or their tests.
+Other work does not need it.
+
 Routine PR/main CI builds `--target ci` and runs `ctest --preset ci` under a three-minute
 workflow cap; exhaustive checks and packaging are manual/release qualification. See
 `docs/TESTING.md#routine-ci-budget`. The required local full verification below is unchanged.

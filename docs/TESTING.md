@@ -390,11 +390,18 @@ Use the quick lane while editing and the full suite before handing off:
 cmake --preset dev            # Same as: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ctest --preset quick          # Under 1 s: 140 tests on an M1 Max (2026-10-26)
-ctest --preset full           # About 11 s without GPU tests; everything enabled
+ctest --preset full           # Everything enabled except world generation
+ctest --preset worldgen       # Minutes of baking; only for generator changes
 ctest --preset full -L core   # Presets combine with the usual filters and -j N
 ```
 
-Both test presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
+`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact` and
+`archipelago_atlas_bake`. Only generator changes can break them, so `full` (and the release tool,
+which runs it) skips them; `archipelago_shipped` keeps the shipped pack's hash check in `full` and
+`quick`. Plain `ctest` still runs all of them: the macOS workflow does so nightly, and the
+macOS and Linux workflows do on manual dispatch and release tags. The module and data list is in `AGENTS.md`.
+
+These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running
 beside them. CTest also runs the fixture setups a selected test requires, so a quick run can
 include a slow setup such as `boat_replay`.
