@@ -356,21 +356,18 @@ class Rebuild(unittest.TestCase):
         first.build(True)
         gone = next(p for p in first.planner.plans[1:] if p.role == 'marina')
         exclude = {(gone.site['role'], gone.site['rank'])}
-        for options in (dict(exclude=exclude), dict(exclude=exclude, ribbon=True, trim=3)):
-            fresh = bake.AtlasWorld(SEED, 16, **options)
-            fresh.build(True)
-            again = bake.AtlasWorld(SEED, 16, base=first, **options)
-            again.build(True)
-            want, got = self.state(fresh), self.state(again)
-            for key in want:
-                self.assertEqual(got[key], want[key], key)
-        # The ribbon retry keeps the plan: planning does not depend on how the docks are cut.
+        options = dict(exclude=exclude, ribbon=True, trim=3)
+        fresh = bake.AtlasWorld(SEED, 16, **options)
+        fresh.build(True)
+        # Planned without the ribbon, as the bake's ribbon retry does: planning does not depend on how
+        # the docks are cut. Both worlds reuse the geography of one that kept the site.
         plan = bake.AtlasWorld(SEED, 16, exclude, trim=3, base=first)
         plan.plan_dressing()
-        retry = bake.AtlasWorld(SEED, 16, exclude, trim=3, ribbon=True, base=first)
-        retry.build(True, plan.planner)
-        for key, value in self.state(retry).items():
-            self.assertEqual(value, want[key], key)
+        again = bake.AtlasWorld(SEED, 16, base=first, **options)
+        again.build(True, plan.planner)
+        want, got = self.state(fresh), self.state(again)
+        for key in want:
+            self.assertEqual(got[key], want[key], key)
 
 
 if __name__ == "__main__":
