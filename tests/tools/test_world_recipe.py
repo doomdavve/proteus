@@ -5,14 +5,17 @@ import json
 import math
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import skyline_measure as sky  # noqa: E402
 import world_recipe as wr  # noqa: E402
+import world_stamps as ws  # noqa: E402
 
-GOOD = json.loads((ROOT / "tools/recipes/lofoten.json").read_text())
+GOOD = json.loads((ROOT / "tools/recipes/lofoten-tw1.json").read_text())
 
 
 def parse(doc):
@@ -32,7 +35,7 @@ class RecipeTest(unittest.TestCase):
         return doc
 
     def test_shipped_recipe(self):
-        r = wr.load(ROOT / "tools/recipes/lofoten.json")
+        r = wr.load(ROOT / "tools/recipes/lofoten-tw1.json")
         self.assertEqual((r.name, r.seed), ("lofoten", 22))
         self.assertEqual(len(r.sha256), 64)
         self.assertEqual(r.color(10), (78, 116, 62))
@@ -81,6 +84,166 @@ class RecipeTest(unittest.TestCase):
             r.name = "x"
         with self.assertRaises(Exception):
             r.relief.gain_m = 1.0
+
+
+PEAK = {"kind": "peak", "at": [0, 0], "height_m": 400, "radius_m": 300}
+RIDGE = {"kind": "ridge", "points": [[-200, 0], [200, 50]], "height_m": 300, "radius_m": 200}
+CLIFF = {"kind": "cliff", "at": [0, 0], "radius_m": 400, "slope": 4}
+
+
+def stamps(*docs):
+    return parse({"name": "s", "version": 1, "seed": 1, "stamps": list(docs)}).stamps
+
+
+class StampRecipeTest(unittest.TestCase):
+    def rejects(self, text, doc, **change):
+        doc = {k: v for k, v in dict(doc, **change).items() if v is not None}
+        with self.assertRaises(wr.RecipeError) as caught:
+            stamps(doc)
+        self.assertIn(text, str(caught.exception))
+        self.assertNotIn("\n", str(caught.exception))
+
+    def test_accepts(self):
+        peak, ridge, cliff = stamps(dict(PEAK, rough=0, sharp=2), RIDGE, CLIFF)
+        self.assertEqual((peak.kind, peak.points, peak.rough, peak.sharp), ("peak", ((0, 0),), 0, 2))
+        self.assertEqual((len(ridge.points), cliff.slope), (2, 4))
+        self.assertEqual(parse({"name": "s", "version": 1, "seed": 1}).stamps, ())
+
+    def test_rejects(self):
+        self.rejects("kind must be one of cliff, peak, ridge", PEAK, kind="volcano")
+        self.rejects("kind must be one of", PEAK, kind=None)
+        self.rejects("kind must be one of", PEAK, kind=["peak"])
+        self.rejects("missing 'height_m'", PEAK, height_m=None)
+        self.rejects("missing 'slope'", CLIFF, slope=None)
+        self.rejects("unknown key 'slope'", PEAK, slope=2)
+        self.rejects("unknown key 'height_m'", CLIFF, height_m=20)
+        self.rejects("unknown key 'at'", RIDGE, at=[0, 0])
+        self.rejects("height_m must be in 1..655.35", PEAK, height_m=656)
+        self.rejects("radius_m must be in 32..3000", PEAK, radius_m=0)
+        self.rejects("slope must be in 0.1..8", CLIFF, slope=9)
+        self.rejects("rough must be in 0..1", RIDGE, rough=1.1)
+        self.rejects("sharp must be in 0.25..4", PEAK, sharp=0)
+        self.rejects("must be [x, z]", PEAK, at=[1, 2, 3])
+        self.rejects("must be in -16000..16000", PEAK, at=[0, 20000])
+        self.rejects("at must be a number", PEAK, at=[0, "1"])
+        self.rejects("2..16 points", RIDGE, points=[[0, 0]])
+        self.rejects("2..16 points", RIDGE, points=[[0, 0]] * 17)
+        for text, listed in (("stamps must be a list", {}), ("stamps must be a list", [PEAK] * 129),
+                             ("stamps[0] must be an object", ["peak"])):
+            with self.assertRaises(wr.RecipeError) as caught:
+                parse({"name": "s", "version": 1, "seed": 1, "stamps": listed})
+            self.assertIn(text, str(caught.exception))
+
+    def test_village_shelf(self):
+        doc = {"name": "s", "version": 1, "seed": 1}
+        self.assertEqual(parse(doc).village_shelf_m, 0)
+        self.assertEqual(parse(dict(doc, village_shelf_m=90)).village_shelf_m, 90)
+        for bad in (-1, 401, "90", True):
+            with self.assertRaises(wr.RecipeError):
+                parse(dict(doc, village_shelf_m=bad))
+
+    def test_shipped_recipes_parse(self):
+        self.assertEqual(wr.load(ROOT / "tools/recipes/lofoten-tw1.json").sha256,
+                         "21b660077f7e028d37207c925ca35eaee899bae93360438ddab509778c8d9bc1")
+        self.assertTrue(wr.load(ROOT / "tools/recipes/lofoten.json").stamps)
+
+
+def noise(tag, x, y):
+    return 0.5 + 0.5 * math.sin(tag + 1.7 * x + 2.3 * y) * math.cos(0.9 * x - 1.3 * y)
+
+
+class StampShapeTest(unittest.TestCase):
+    SIZE, CELL = 60, 16
+
+    def field(self, keep=1.0):
+        n = self.SIZE
+        land = [1000 if 5 <= i < 55 and 5 <= j < 55 else -1000 for j in range(n) for i in range(n)]
+        return [2.0 if e > 0 else 0.5 for e in land], land, [keep] * (n * n)
+
+    def raised(self, *docs, keep=1.0, noise=noise):
+        heights, land, keeps = self.field(keep)
+        ws.apply(heights, land, keeps, self.SIZE, self.CELL, (30, 30), stamps(*docs), noise)
+        return heights
+
+    def test_deterministic_and_bounded(self):
+        a = self.raised(PEAK, RIDGE, CLIFF)
+        self.assertEqual(a, self.raised(PEAK, RIDGE, CLIFF))
+        before, land, _ = self.field()
+        self.assertTrue(all(h == b for h, b, e in zip(a, before, land) if e <= 0))
+        self.assertTrue(all(h >= b for h, b in zip(a, before)))
+        self.assertLessEqual(max(a), 400)
+        self.assertGreater(max(a), 150)
+
+    def test_orientation(self):
+        a = self.raised(dict(PEAK, at=[160, -80], rough=0, radius_m=120), noise=lambda *_: 0.5)
+        k = 35 * self.SIZE + 20                   # x = -east, z = north: cell (30 - 10, 30 + 5)
+        self.assertGreater(a[k], 2.0)
+        mirrored = 25 * self.SIZE + 40
+        self.assertEqual(a[mirrored], 2.0)
+        mean = [sum((h - 2) * v for h, v in zip(a, axis) if h > 2) / sum(h - 2 for h in a if h > 2)
+                for axis in ([i % self.SIZE for i in range(len(a))],
+                             [i // self.SIZE for i in range(len(a))])]
+        self.assertAlmostEqual(mean[0], 20, delta=1.5)
+        self.assertAlmostEqual(mean[1], 35, delta=1.5)
+
+    def test_shelves_and_shore_stay(self):
+        before, _, _ = self.field()
+        self.assertEqual(self.raised(PEAK, CLIFF, keep=0.0), before)
+        a = self.raised(dict(PEAK, radius_m=3000), CLIFF)
+        self.assertEqual(a[30 * self.SIZE + 5], 2.0)    # the first land cell from the water
+
+    def test_cliff_steepens_only(self):
+        wide = dict(PEAK, radius_m=3000)
+        plain, steep = self.raised(wide), self.raised(wide, dict(CLIFF, at=[320, 0], radius_m=200))
+        k = 30 * self.SIZE + 8
+        self.assertGreater(steep[k], plain[k] * 2)
+        self.assertTrue(all(s >= p for s, p in zip(steep, plain)))
+        self.assertEqual(self.raised(CLIFF), self.field()[0])
+
+    def test_not_a_smooth_cone(self):
+        a = self.raised(dict(PEAK, rough=0.6))
+        ring = [a[(30 + dj) * self.SIZE + 30 + di]
+                for di, dj in ((8, 0), (0, 8), (-8, 0), (0, -8))]
+        self.assertGreater(max(ring) - min(ring), 20)
+
+    def test_shore_cells(self):
+        _, land, _ = self.field()
+        d = ws.shore_cells(land, self.SIZE)
+        self.assertEqual((d[0], d[30 * self.SIZE + 5], d[30 * self.SIZE + 8]), (0, 1, 4))
+
+
+class StampBakeTest(unittest.TestCase):
+    """The bake's own checks, on a stub world: water at X > 0, a 60 x 60 cell map."""
+
+    def world(self, *docs, shelf=0):
+        n = 60
+        return SimpleNamespace(
+            recipe=parse({"name": "s", "version": 1, "seed": 1, "stamps": list(docs),
+                          "village_shelf_m": shelf}),
+            bounds=(-400, -400, 400, 400), S=n, ox=30, oy=30, vnoise=noise,
+            elev=[1000 if i >= 30 else -1000 for j in range(n) for i in range(n)],
+            field=lambda x, z: (-x, 0), atlas_sites={"village": [{"x": 40, "y": 30}]})
+
+    def test_points_must_fit_the_map(self):
+        def fails(text, *docs):
+            with self.assertRaises(SystemExit) as caught:
+                atlas_bake.AtlasWorld.recipe_stamps(self.world(*docs), [1.0] * 3600, [1.0] * 3600)
+            self.assertIn(text, str(caught.exception))
+        fails("stamps[1] at 500,0 is outside the map", dict(PEAK, at=[-80, 0]), dict(CLIFF, at=[500, 0]))
+        fails("outside the map", dict(RIDGE, points=[[-80, 0], [-80, 401]]))
+        fails("on water", dict(PEAK, at=[80, 0]))
+        heights = [1.0] * 3600
+        atlas_bake.AtlasWorld.recipe_stamps(self.world(dict(PEAK, at=[-200, 0]), RIDGE), heights,
+                                            [1.0] * 3600)
+        self.assertGreater(max(heights), 50)
+
+    def test_village_shelf_widens_only(self):
+        keep = [1.0] * 3600
+        wide = atlas_bake.AtlasWorld.village_shelf(self.world(shelf=90), keep)
+        self.assertEqual(keep, [1.0] * 3600)
+        self.assertEqual(wide[30 * 60 + 50], 0.0)          # 160 m from the site, the shelf is 165 m
+        self.assertEqual(wide[30 * 60 + 57], 1.0)          # 272 m away, past the 100 m fade
+        self.assertTrue(all(w <= k for w, k in zip(wide, keep)))
 
 
 def grid(cols, rows, heights=None, step=32):

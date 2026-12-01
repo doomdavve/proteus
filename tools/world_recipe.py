@@ -2,8 +2,8 @@
 """Per-world recipe files for the atlas bake (docs/THEMED_WORLDS_PLAN.md, TW1).
 
 A recipe is a JSON object that belongs to one atlas seed. It holds inland relief added above the
-generated land (never near the shore or the settlement shelves) and the land palette as height
-bands. Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
+generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
+cliffs, see world_stamps.py) and the land palette as height bands. Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
 and is passed to every AtlasWorld the bake builds."""
 import hashlib
@@ -14,8 +14,16 @@ from pathlib import Path
 
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
-KEYS = {"name", "version", "seed", "relief", "palette"}
+KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
+STAMP_KEYS = {            # key -> required
+    "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
+             "sharp": False},
+    "ridge": {"kind": True, "points": True, "height_m": True, "radius_m": True, "rough": False,
+              "sharp": False},
+    "cliff": {"kind": True, "at": True, "radius_m": True, "slope": True},
+}
+MAX_STAMPS, MAX_POINTS, MAP_M = 128, 16, 16000
 BAND_KEYS = {"below_m", "rgb"}
 
 
@@ -36,12 +44,25 @@ class Relief:
 
 
 @dataclass(frozen=True)
+class Stamp:
+    kind: str                 # 'peak', 'ridge' or 'cliff'
+    points: tuple             # ((x, z), ...) simulation metres; one for a peak or cliff
+    radius_m: float
+    height_m: float = 0.0     # peak, ridge: the summit above the sea
+    rough: float = 0.5        # peak, ridge: 0 smooth .. 1 broken
+    sharp: float = 1.3        # peak, ridge: below 1 a dome, above 1 a horn
+    slope: float = 0.0        # cliff: metres of rise per metre from the shore
+
+
+@dataclass(frozen=True)
 class Recipe:
     name: str
     seed: int
     relief: Relief            # or None
     bands: tuple              # ((below_m, (r, g, b)), ...) ascending; the last has below_m None
     sha256: str
+    stamps: tuple = ()
+    village_shelf_m: float = 0.0   # extra gentle ground round village sites, for relief and stamps
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -67,6 +88,41 @@ def _object(value, where, keys):
     if unknown:
         raise RecipeError(f"{where} has unknown key {unknown[0]!r}")
     return value
+
+
+def _point(value, where):
+    if not isinstance(value, list) or len(value) != 2:
+        raise RecipeError(f"{where} must be [x, z] in simulation metres")
+    return tuple(_number(v, where, -MAP_M, MAP_M) for v in value)
+
+
+def _stamp(value, where):
+    if not isinstance(value, dict):
+        raise RecipeError(f"{where} must be an object")
+    kind = value.get("kind")
+    if not isinstance(kind, str) or kind not in STAMP_KEYS:
+        raise RecipeError(f"{where}.kind must be one of {', '.join(sorted(STAMP_KEYS))}")
+    keys = STAMP_KEYS[kind]
+    _object(value, where, set(keys))
+    missing = sorted(k for k, needed in keys.items() if needed and k not in value)
+    if missing:
+        raise RecipeError(f"{where} is missing {missing[0]!r}")
+    if kind == "ridge":
+        line = value["points"]
+        if not isinstance(line, list) or not 2 <= len(line) <= MAX_POINTS:
+            raise RecipeError(f"{where}.points must be a list of 2..{MAX_POINTS} points")
+        points = tuple(_point(p, f"{where}.points[{n}]") for n, p in enumerate(line))
+    else:
+        points = (_point(value["at"], f"{where}.at"),)
+    out = {"radius_m": _number(value["radius_m"], f"{where}.radius_m", 32, 3000)}
+    if kind == "cliff":
+        out["slope"] = _number(value["slope"], f"{where}.slope", 0.1, 8)
+    else:
+        out["height_m"] = _number(value["height_m"], f"{where}.height_m", 1, GROUND_LIMIT_M)
+        for key, low, high in (("rough", 0, 1), ("sharp", 0.25, 4)):
+            if key in value:
+                out[key] = _number(value[key], f"{where}.{key}", low, high)
+    return Stamp(kind, points, **out)
 
 
 def parse(data, source="recipe"):
@@ -114,6 +170,14 @@ def _build(doc, digest):
         peak = TOP_M + relief.gain_m * (relief.base + relief.noise + relief.ridge)
         if peak > GROUND_LIMIT_M:
             raise RecipeError(f"relief could reach {peak:.0f} m, above the {GROUND_LIMIT_M} m ground limit")
+    shelf = (_number(doc["village_shelf_m"], "village_shelf_m", 0, 400)
+             if "village_shelf_m" in doc else 0.0)
+    stamps = ()
+    if "stamps" in doc:
+        listed = doc["stamps"]
+        if not isinstance(listed, list) or len(listed) > MAX_STAMPS:
+            raise RecipeError(f"stamps must be a list of at most {MAX_STAMPS}")
+        stamps = tuple(_stamp(s, f"stamps[{i}]") for i, s in enumerate(listed))
     bands = ()
     if "palette" in doc:
         palette = doc["palette"]
@@ -140,7 +204,7 @@ def _build(doc, digest):
                 last = below
                 out.append((below, tuple(rgb)))
         bands = tuple(out)
-    return Recipe(name, doc["seed"], relief, bands, digest)
+    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf)
 
 
 def load(path):

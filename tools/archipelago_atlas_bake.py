@@ -33,6 +33,7 @@ import archipelago_fleet as fleet
 import archipelago_pack
 import world_pack
 import world_recipe
+import world_stamps
 import bake_diagnostics as diagnostics
 from bake_diagnostics import BakeFailure
 
@@ -313,9 +314,42 @@ class AtlasWorld(gen.World):
                 shoulder = SHOULDER_M * math.tanh(h / 5.0) * min(1.0, max(0.0, 0.35 + 0.9 * expo))
                 h = max(h, min(TOP_M, h + keep[i] * (dome + shoulder)))
             heights.append(max(0.5, h))
+        if self.recipe is not None and self.recipe.village_shelf_m > 0:
+            keep = self.village_shelf(keep)
         if self.recipe is not None and self.recipe.relief is not None:
             self.recipe_relief(heights, keep)
+        if self.recipe is not None and self.recipe.stamps:
+            self.recipe_stamps(heights, keep)
         return heights
+
+    def village_shelf(self, keep):
+        """KEEP with the villages' shelves widened by the recipe's village_shelf_m. Houses, wharves
+        and footways read the ground well past the plain shelf, so steeper land there changes which
+        of them fit and, through the wharves, the ferry's legs."""
+        S, keep = self.S, list(keep)
+        near = RELIEF_KEEP['village'] + self.recipe.village_shelf_m
+        reach = int((near + 100) / CELL) + 1
+        for site in self.atlas_sites.get('village', ()):
+            for y in range(max(0, site['y'] - reach), min(S - 1, site['y'] + reach) + 1):
+                for x in range(max(0, site['x'] - reach), min(S - 1, site['x'] + reach) + 1):
+                    d = math.hypot(x - site['x'], y - site['y']) * CELL
+                    k = settle.smoothstep((d - near) / 100.0)
+                    keep[y * S + x] = min(keep[y * S + x], k)
+        return keep
+
+    def recipe_stamps(self, heights, keep):
+        """Placed peaks, ridges and cliffs on top of everything else (world_stamps.py). A peak off
+        the land or any point off the map is a mistake in the recipe, not a smaller mountain."""
+        x0, z0, x1, z1 = self.bounds
+        for n, s in enumerate(self.recipe.stamps):
+            where = f'recipe {self.recipe.name}: stamps[{n}]'
+            for x, z in s.points:
+                if not (x0 <= x <= x1 and z0 <= z <= z1):
+                    raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {self.bounds}')
+            if s.kind == 'peak' and self.field(*s.points[0])[0] <= 0:
+                raise SystemExit(f'{where}: the peak at {s.points[0]} is on water')
+        world_stamps.apply(heights, self.elev, keep, self.S, CELL, (self.ox, self.oy),
+                           self.recipe.stamps, self.vnoise)
 
     def recipe_relief(self, heights, keep):
         """Recipe inland relief above the plain heights: only where the atlas is inland (the
