@@ -1,6 +1,6 @@
 // Opt-in native SunVox AM2 PCM verification: virtual 48 kHz frames only, no devices or sleeps.
+#include "music/boat_music_engine.h"
 #include "plugins/boat_music_package.h"
-#include "tools/music_am2_engine.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -561,6 +561,10 @@ int main(int argc, char **argv)
     if (argc < 2 || argc > 3) {
         fprintf(stderr, "usage: %s /absolute/path/to/sunvox.dylib [package-directory]\n", argv[0]);
         return 2;
+    }
+    if (!boat_music_engine_has_backend()) {
+        fprintf(stderr, "boat_music_engine_has_backend() returned false in SunVox build\n");
+        return 1;
     }
     const char *sdk_library = argv[1];
     const char *audition_dir = argc > 2 ? argv[2] : NULL;

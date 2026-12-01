@@ -69,6 +69,10 @@ endif()
 
 set(PROTEUS_WARNINGS $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 
+# MSVC gates C11 atomics behind an opt-in even in C17 mode. Music headers expose
+# atomic fields to the game, study and validators; enable support for all project C targets.
+add_compile_options($<$<COMPILE_LANG_AND_ID:C,MSVC>:/experimental:c11atomics>)
+
 # Imported targets are directory-scoped: find them here so the game and its tests see them.
 if(NOT EMSCRIPTEN)
   find_package(CURL REQUIRED)
@@ -88,6 +92,7 @@ add_subdirectory(src/plugins)
 add_subdirectory(src/session)
 add_subdirectory(src/render)
 add_subdirectory(src/platform)
+add_subdirectory(src/music)
 add_subdirectory(src/net)
 add_subdirectory(apps/wake_velocity)
 add_subdirectory(tools)

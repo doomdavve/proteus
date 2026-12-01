@@ -11,6 +11,7 @@
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
 #include "platform/cli_usage.h"
+#include "plugins/boat_music_catalog.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_course_view.h"
@@ -37,6 +38,7 @@
 #include "wake_velocity/wake_velocity_input.h"
 #include "wake_velocity/wake_velocity_lighting_review.h"
 #include "wake_velocity/wake_velocity_menu.h"
+#include "wake_velocity/wake_velocity_music.h"
 #include "wake_velocity/wake_velocity_performance.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 #include "wake_velocity/wake_velocity_scenery.h"
@@ -53,7 +55,6 @@
 #include "wake_velocity/wake_velocity_local.h"
 #include "wake_velocity/wake_velocity_net.h"
 #endif
-#include "audio/xm_audio.h"
 #include "platform/frame_pacer.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -196,7 +197,7 @@ static void usage(void)
     cli_usage_line(stdout, "--skin NAME", "sweden|finland|denmark|norway|explorer|cabin|grodan");
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
     cli_usage_line(
-        stdout, "--soundtrack NAME", "a-little-boat|acid-wake|off (default a-little-boat)");
+        stdout, "--soundtrack NAME", "a-little-boat|acid-wake|auto|off (default a-little-boat)");
     cli_usage_line(stdout, "--mouse-steering", "Start with captured mouse steering");
     cli_usage_line(stdout, "--plugin DIR", "Solo voyage or working harbour from a Lua plugin");
     cli_usage_line(stdout, "", "Saves reload; F5 reload, F6 undo, F7 apply migration/restart");
@@ -248,7 +249,8 @@ static void usage(void)
     cli_usage_line(stdout, "--title --screenshot FILE [OPTIONS]", "Capture the title screen");
     cli_usage_line(stdout, "--solo --ask --content NAME --save-mode MODE --data-dir DIR",
         "Title capture options; --save-mode is continue, new or delete");
-    cli_usage_line(stdout, "--time SECONDS", "Screenshot: 0..60; archipelago 0..900; replay 0..600");
+    cli_usage_line(
+        stdout, "--time SECONDS", "Screenshot: 0..60; archipelago 0..900; replay 0..600");
     cli_usage_line(
         stdout, "--clock SECONDS", "Start solo play with the world clock advanced (or MM:SS)");
     cli_usage_line(
@@ -475,12 +477,14 @@ static bool console_save(
         snprintf(message, capacity, "cannot export this package");
         return false;
     }
-    const char *manifest = NULL, *source = NULL;
+    const char *manifest = NULL, *source = NULL, *asset = NULL;
     size_t manifest_size = wake_plugin_manifest(plugin, &manifest);
     size_t source_size = wake_plugin_source(plugin, &source);
+    size_t asset_size = wake_plugin_asset(plugin, &asset);
     if (!manifest_size || !source_size
         || !wake_web_plugin_export((const unsigned char *)manifest, (unsigned)manifest_size,
-            (const unsigned char *)source, (unsigned)source_size)) {
+            (const unsigned char *)source, (unsigned)source_size, (const unsigned char *)asset,
+            (unsigned)asset_size)) {
         snprintf(message, capacity, "the browser export is unavailable");
         return false;
     }
@@ -688,6 +692,37 @@ static BoatInput idle_demo_input(void *context, const Boat *boat, uint64_t tick)
     (void)boat;
     (void)tick;
     return (BoatInput) { 0 };
+}
+
+static void sync_room_music(WakeMusic *music, BoatMusicCatalog *catalog, const WakeRoom *net,
+    BoatPluginMusic **room_music, uint32_t *last_revision, uint64_t *last_digest)
+{
+    if (!net)
+        return;
+    uint32_t revision = boat_net_client_revision(&net->client);
+    uint64_t digest = net->client.room_digest;
+    if (*last_revision == revision && *last_digest == digest)
+        return;
+    *last_revision = revision;
+    *last_digest = digest;
+    const BoatRoomDefinition *room = boat_net_client_room(&net->client);
+    BoatPluginMusic *next = NULL;
+    if (room && room->music.present) {
+        BoatMusicCatalogResolution res = boat_music_catalog_resolve(catalog, &room->music);
+        if (res.status == BOAT_MUSIC_CATALOG_RESOLVED && res.music) {
+            next = res.music;
+            TraceLog(LOG_INFO, "Room music resolved: %s (%s)", room->music.package_id,
+                room->music.cue_id);
+        } else {
+            TraceLog(LOG_WARNING,
+                "Room music %s (%s) unavailable (%s): %s; falling back to default soundtrack",
+                room->music.package_id, room->music.cue_id,
+                boat_music_catalog_status_name(res.status), res.detail);
+        }
+    }
+    wake_music_set_room_music(music, next);
+    boat_plugin_music_release(*room_music);
+    *room_music = next;
 }
 #endif
 
@@ -1097,8 +1132,8 @@ static int study(int argc, char **argv)
                 "course, replay or ghost.\n");
             goto invalid;
         }
-        const BoatWorldDefinition *named
-            = work_mode ? wake_plugin_location_work(plugin_path) : wake_plugin_location(plugin_path);
+        const BoatWorldDefinition *named = work_mode ? wake_plugin_location_work(plugin_path)
+                                                     : wake_plugin_location(plugin_path);
         if (!named)
             return 1;
         if (location_set && named != location) {
@@ -1119,8 +1154,8 @@ static int study(int argc, char **argv)
     // name this location's kind. The browser builds the same catalog into the game Wasm.
     const BoatPluginCatalogEntry *catalog = NULL;
     if (!plugin_path && !connect_to && !(work_mode && !package_id)) {
-        BoatPluginKind kind = work_mode               ? BOAT_PLUGIN_KIND_FREE
-            : course              ? BOAT_PLUGIN_KIND_COURSE
+        BoatPluginKind kind = work_mode           ? BOAT_PLUGIN_KIND_FREE
+            : course                              ? BOAT_PLUGIN_KIND_COURSE
             : location->id == BOAT_LOCATION_OUTER ? BOAT_PLUGIN_KIND_VOYAGE
                                                   : BOAT_PLUGIN_KIND_FREE;
         catalog = package_id ? boat_plugin_catalog_find(package_id)
@@ -1145,8 +1180,9 @@ static int study(int argc, char **argv)
         }
     }
     // A full Skerry Reach day can be captured directly; other modes keep their bounded limits.
-    double capture_limit = replay_path ? BOAT_REPLAY_MAX_SECONDS
-        : location->id == BOAT_LOCATION_ARCHIPELAGO ? 900 : 60;
+    double capture_limit = replay_path              ? BOAT_REPLAY_MAX_SECONDS
+        : location->id == BOAT_LOCATION_ARCHIPELAGO ? 900
+                                                    : 60;
     if (time > capture_limit)
         goto invalid;
     if (start_set && (!location->mapped || course || replay_path || ghost_path || connect_to)) {
@@ -1261,8 +1297,10 @@ static int study(int argc, char **argv)
     RenderTexture2D frame_target = { 0 };
     bool window_ready = false, window_owned = false, mouse_captured = false;
     BoatAudio audio = { 0 };
-    Music music = { 0 };
-    bool music_ready = false;
+    static WakeMusic wake_music;
+    memset(&wake_music, 0, sizeof(wake_music));
+    BoatMusicCatalog music_catalog = { 0 };
+    BoatPluginMusic *room_music = NULL;
     float thrust_target = 0;
     BoatResetHold reset_hold = { 0 };
     BoatSession session;
@@ -1501,8 +1539,8 @@ static int study(int argc, char **argv)
         }
         if (scripted_local
             && (!wake_local_open(&local, &session, objects, worlds, 0)
-                || !wake_local_scripted_drive(
-                    &local, &session, objects, clock_tick + (uint64_t)round(time / BOAT_TICK_SECONDS)))) {
+                || !wake_local_scripted_drive(&local, &session, objects,
+                    clock_tick + (uint64_t)round(time / BOAT_TICK_SECONDS)))) {
             fprintf(stderr, "Single player could not start: %s.\n", local.local.failure);
             goto cleanup;
         }
@@ -1652,24 +1690,33 @@ static int study(int argc, char **argv)
     }
     if (!study_no_audio)
         boat_audio_init(&audio, BOAT_ENGINE_DEFAULT);
-    char music_path[4096];
-    const BoatMusic *track = boat_music(soundtrack);
-    if (!study_no_audio && track->asset && !boat_asset_path(music_path, sizeof(music_path), track->asset))
-        goto cleanup;
-    if (!study_no_audio && IsAudioDeviceReady() && track->asset) {
-        music = LoadMusicStream(music_path);
-        music_ready = IsMusicValid(music);
-        if (music_ready && !xm_music_start_at(&music, music_path, 0)) {
-            UnloadMusicStream(music);
-            music_ready = false;
-        }
-        if (music_ready) {
-            music.looping = true;
-            SetMusicVolume(music, track->volume);
-            PlayMusicStream(music);
-        } else {
-            TraceLog(LOG_WARNING, "Boating background music could not be loaded");
-        }
+    wake_music_init(&wake_music, soundtrack, study_no_audio);
+    boat_music_catalog_init(&music_catalog,
+        &(BoatMusicCatalogConfig) {
+            .plugins_dir = "plugins",
+            .bundled = boat_plugin_catalog_table,
+            .bundled_count = boat_plugin_catalog_count,
+        });
+    uint32_t last_room_music_revision = 0;
+    uint64_t last_room_music_digest = 0;
+#ifdef PROTEUS_BOAT_NET
+    sync_room_music(&wake_music, &music_catalog, net, &room_music, &last_room_music_revision,
+        &last_room_music_digest);
+#else
+    (void)last_room_music_revision;
+    (void)last_room_music_digest;
+#endif
+    uint64_t last_music_plugin_epoch = plugin_active ? plugin.host.epoch : 0;
+    unsigned last_music_plugin_number = plugin_active && boat_plugin_host_active(&plugin.host)
+        ? boat_plugin_host_active(&plugin.host)->number
+        : 0;
+    unsigned last_music_plugin_requests = plugin_active ? plugin.requests : 0;
+    int64_t last_music_objective_tick = -1;
+    if (plugin_active) {
+        const BoatPluginRevision *active_rev = boat_plugin_host_active(&plugin.host);
+        wake_music_set_session_music(&wake_music,
+            active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
+            false);
     }
     double accumulator = 0;
     bool work_was_active = false;
@@ -2179,7 +2226,9 @@ static int study(int argc, char **argv)
             work_frame_sent = true;
             if (work_mode && plugin_restart && plugin_active)
                 wake_work_use(&work, boat_plugin_host_active(&plugin.host));
-            if (work_mode && !wake_work_reset(&work, &session, plugin_restart && !reset_requested, GetTime())) {
+            if (work_mode
+                && !wake_work_reset(
+                    &work, &session, plugin_restart && !reset_requested, GetTime())) {
                 // D10: back to the title; the leave-time save below still runs.
                 snprintf(study_failure, sizeof(study_failure), "Working harbour stopped: %s.",
                     work.local.failure);
@@ -2401,15 +2450,57 @@ static int study(int argc, char **argv)
                     audio_input.grenade_tick = c->waves[i].born;
         }
 #endif
-        boat_audio_update(&audio, audio_input,
-            (active || console_simulating) && (!session.runs.playing || !session.runs.paused));
-        if (music_ready) {
-            if (active && (!session.runs.playing || !session.runs.paused))
-                ResumeMusicStream(music);
-            else
-                PauseMusicStream(music);
-            UpdateMusicStream(music);
+        if (plugin_active) {
+            const BoatPluginRevision *active_rev = boat_plugin_host_active(&plugin.host);
+            if (plugin.host.epoch != last_music_plugin_epoch) {
+                unsigned rev_number = active_rev ? active_rev->number : 0;
+                bool is_undo = rev_number < last_music_plugin_number;
+                wake_music_set_session_music(&wake_music,
+                    active_rev && active_rev->has_music ? active_rev->music : NULL,
+                    plugin.host.epoch, is_undo);
+                last_music_plugin_epoch = plugin.host.epoch;
+                last_music_plugin_number = rev_number;
+            } else if (plugin.requests != last_music_plugin_requests && !plugin.staging
+                && plugin.alert && plugin.outcome && strcmp(plugin.outcome, "rejected") == 0) {
+                wake_music_note_reload_failure(&wake_music);
+                last_music_plugin_requests = plugin.requests;
+            }
+            if (!plugin.staging)
+                last_music_plugin_requests = plugin.requests;
+            if (!plugin.authority && plugin.run.objective.initialized
+                && plugin.run.objective.music_control_enabled
+                && plugin.run.objective.command_count > 0
+                && plugin.run.objective.tick != last_music_objective_tick) {
+                wake_music_consume_objective(
+                    &wake_music, &plugin.run.objective, last_music_plugin_number);
+                last_music_objective_tick = plugin.run.objective.tick;
+            }
         }
+        bool room_race = false;
+        bool room_racing = false;
+        bool room_deathmatch = false;
+#ifdef PROTEUS_BOAT_NET
+        if (net) {
+            sync_room_music(&wake_music, &music_catalog, net, &room_music,
+                &last_room_music_revision, &last_room_music_digest);
+            room_race = wake_room_race(net);
+            room_racing = room_race && net->client.race.phase == BOAT_RACE_RACING;
+            room_deathmatch = wake_room_deathmatch(net);
+        }
+#endif
+        bool course_racing = course && !session.runs.playing && session.course.enabled
+            && session.course.next_gate >= 1 && session.course.next_gate < BOAT_COURSE_GATES;
+        bool music_paused = help_visible || menu.open || menu_was_open
+            || (session.runs.playing && session.runs.paused);
+        BoatMusicContext music_context = wake_music_build_context(view_world->definition->id,
+            view->boat.position, water_speed, view->boat.planing, view->boat.wave_spray,
+            view->boat.engine_response, session.voyage.exposed, work_mode, course, course_racing,
+            room_race, room_racing, room_deathmatch, music_paused, IsWindowFocused());
+        BoatMusicSelectDecision music_decision
+            = wake_music_update(&wake_music, &music_context, fmin((double)GetFrameTime(), 0.1));
+        boat_audio_update(&audio, audio_input,
+            music_decision.allow_sfx && (active || console_simulating)
+                && (!session.runs.playing || !session.runs.paused));
         metrics.audio_ms = (float)((boat_profile_time(true) - audio_started_at) * 1000.0);
         double ghost_started_at = boat_profile_time(true);
         ghost_view = NULL;
@@ -2520,8 +2611,7 @@ static int study(int argc, char **argv)
                 .steering = view->boat.wheel,
                 .precision = precision,
                 .reset_progress = reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
-            hw,
-            hh > hw ? hh - ((mobile_buttons & 16) ? 2 * mobile_button_height + 24 : 80) : hh);
+            hw, hh > hw ? hh - ((mobile_buttons & 16) ? 2 * mobile_button_height + 24 : 80) : hh);
         if (work_mode)
             wake_work_hud(&work,
                 &(WakeWorkProjection) { .view = view,
@@ -2540,8 +2630,7 @@ static int study(int argc, char **argv)
         }
 #ifdef PROTEUS_BOAT_NET
         if (net)
-            wake_room_combat_hud(
-                net, hw, hh, view, view_presentation, view_world, camera_settings);
+            wake_room_combat_hud(net, hw, hh, view, view_presentation, view_world, camera_settings);
 #endif
         if (mirror_visible)
             boat_rearview_draw(&mirror, hw);
@@ -2612,12 +2701,14 @@ static int study(int argc, char **argv)
 #ifdef PROTEUS_BOAT_NET
             boat_ui_text(wake_room_status(net), 12, (int)destination.y + (height - 48) * scale - 16,
                 12, SKYBLUE);
-            int match_top
-                = mirror_visible ? (int)destination.y + (BOAT_REARVIEW_BOTTOM + 2) * scale / hud_scale : 12;
+            int match_top = mirror_visible
+                ? (int)destination.y + (BOAT_REARVIEW_BOTTOM + 2) * scale / hud_scale
+                : 12;
             int roster_top = mirror_visible ? match_top + 28 : 12;
             if (minimap_mode == BOAT_MINIMAP_CORNER) // The roster continues below the map.
                 roster_top = (int)fmaxf((float)roster_top,
-                    destination.y + (minimap_bounds.y + minimap_bounds.height + 2) * scale / hud_scale);
+                    destination.y
+                        + (minimap_bounds.y + minimap_bounds.height + 2) * scale / hud_scale);
             int feed_top = wake_room_draw_roster(net, GetScreenWidth() - 12, roster_top);
             int objective_bottom
                 = wake_room_draw_objective(net, GetScreenWidth() - 12, feed_top + 8);
@@ -2863,8 +2954,11 @@ cleanup:
             (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
             object_life, object_height);
     }
-    if (music_ready)
-        UnloadMusicStream(music);
+    wake_music_set_room_music(&wake_music, NULL);
+    boat_plugin_music_release(room_music);
+    room_music = NULL;
+    boat_music_catalog_destroy(&music_catalog);
+    wake_music_close(&wake_music);
     boat_audio_destroy(&audio);
 #ifdef PROTEUS_BOAT_NET
     if (net)
@@ -2877,8 +2971,10 @@ cleanup:
     if (bridge_path)
         wake_bridge_close(&bridge);
 #endif
-    if (plugin_active)
+    if (plugin_active) {
         wake_plugin_close(&plugin, &session);
+        boat_plugin_host_destroy(&plugin.host);
+    }
     boat_session_flush(&session);
     boat_session_destroy(&session);
     if (performance_timer.supported)

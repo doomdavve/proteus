@@ -76,21 +76,20 @@ static uint64_t revision_digest(const BoatPluginRevision *r, BoatPluginKind kind
 
 static int entries_equal_source(void)
 {
+    // Keep the three large comparison buffers off Windows' 1 MiB main-thread stack.
+    static BoatPluginRevision decoded_revision, catalog_revision, evaluated_revision;
     CHECK(boat_plugin_catalog_count >= 6);
     for (unsigned i = 0; i < boat_plugin_catalog_count; ++i) {
         const BoatPluginCatalogEntry *entry = boat_plugin_catalog_at(i);
         CHECK(entry);
         BoatPluginDecoded *decoded = malloc(sizeof(*decoded));
-        BoatPluginRevision decoded_revision;
         BoatPluginDiagnostic d = { 0 };
         CHECK(decoded);
         CHECK(boat_plugin_wire_decode(entry->wire, entry->wire_size, decoded, &d));
         CHECK(boat_plugin_decoded_revision(decoded, &decoded_revision, &d));
         unsigned before = boat_plugin_lua_states();
-        BoatPluginRevision catalog_revision;
         CHECK(boat_plugin_catalog_decode(entry, &catalog_revision, &d));
         CHECK(boat_plugin_lua_states() == before); // The runtime never starts a Lua VM.
-        BoatPluginRevision evaluated_revision;
         CHECK(load_source(decoded, &evaluated_revision, &d) == BOAT_PLUGIN_OK);
         CHECK(evaluated_revision.manifest.api == catalog_revision.manifest.api);
         CHECK(!strcmp(evaluated_revision.manifest.id, entry->id));
@@ -109,6 +108,8 @@ static int entries_equal_source(void)
         if (decoded->kind == BOAT_PLUGIN_KIND_COURSE)
             CHECK(!memcmp(&evaluated_revision.course.course, &catalog_revision.course.course,
                 sizeof(BoatCourseDefinition)));
+        boat_plugin_revision_release(&decoded_revision);
+        boat_plugin_revision_release(&catalog_revision);
         free(decoded);
     }
     return 0;

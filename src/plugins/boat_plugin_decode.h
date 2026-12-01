@@ -11,7 +11,7 @@ typedef struct {
 } BoatPluginShelterData;
 
 typedef struct {
-    bool callbacks, migrates, has_scene;
+    bool callbacks, migrates, has_scene, has_music;
     bool tour; // The entry returned `tour` (stops and arrival) instead of `voyage`.
     BoatSceneDefinition scene; // Copied native/worker data; no Lua pointers.
     unsigned shelter_count;
@@ -37,7 +37,7 @@ typedef struct {
     double start[5], gates[BOAT_RACE_GATES][5], grid[BOAT_FLEET_SLOTS][2];
     unsigned gate_count;
     double source[12], storm[8], rules[9];
-    bool has_scene;
+    bool has_scene, has_music;
     BoatSceneDefinition scene; // Copied native/worker data; no Lua pointers.
 } BoatPluginRaceData;
 
@@ -45,7 +45,7 @@ typedef struct {
     double version;
     bool callbacks; // S1c: init and update beside `free`, for objective.hud.
     bool migrates; // SV1i: optional migrate beside them.
-    bool has_scene;
+    bool has_scene, has_music;
     BoatSceneDefinition scene;
     // P5a: optional marks for a room objective; copied as given, checked in boat_plugin.c.
     unsigned mark_count;
@@ -58,6 +58,7 @@ typedef struct {
 typedef struct {
     double start[3], gates[BOAT_COURSE_GATES][3];
     unsigned gate_count;
+    bool has_music;
 } BoatPluginCourseData;
 
 #define BOAT_PLUGIN_MATCH_RULE_FIELDS                                                              \
@@ -75,7 +76,7 @@ typedef struct {
 typedef struct {
     double version;
     double rules[9], combat[23];
-    bool has_scene;
+    bool has_scene, has_music;
     BoatSceneDefinition scene;
 } BoatPluginMatchData;
 
@@ -89,6 +90,8 @@ BoatPluginStatus boat_plugin_bundle_manifest(const BoatPluginBundle *bundle,
 BoatPluginStatus boat_plugin_take_scene(const BoatPluginManifest *manifest, bool has_scene,
     const BoatSceneDefinition *scene, bool *out_has_scene, BoatSceneDefinition *out_scene,
     uint64_t *out_digest, BoatPluginDiagnostic *diagnostic);
+BoatPluginStatus boat_plugin_take_music(
+    const BoatPluginManifest *manifest, bool has_music, BoatPluginDiagnostic *diagnostic);
 
 // PD1: decode already evaluated free/course data without opening a Lua VM.
 BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,

@@ -684,13 +684,18 @@ static int music_control_capabilities(void)
         { "free", "archipelago", "\"free.define\",\"music.define\"", 1, BOAT_PLUGIN_MANIFEST,
             "capabilities" },
     };
+    static const char test_assets[]
+        = ",\"assets\":[{\"id\":\"instruments\",\"path\":\"bank.json\","
+          "\"format\":\"proteus.synth-bank.v1\",\"bytes\":10,"
+          "\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}]";
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         char json[1024];
         snprintf(json, sizeof(json),
             "{\"id\":\"test.music\",\"name\":\"Music\",\"api\":1,\"kind\":\"%s\","
             "\"entry\":\"main.lua\",\"location\":\"%s\",\"capabilities\":[%s],\"state_version\":%"
-            "u}",
-            cases[i].kind, cases[i].location, cases[i].caps, cases[i].state_version);
+            "u%s}",
+            cases[i].kind, cases[i].location, cases[i].caps, cases[i].state_version,
+            strstr(cases[i].caps, "\"music.define\"") ? test_assets : "");
         BoatPluginManifest manifest = { 0 };
         BoatPluginStatus status
             = boat_plugin_parse_manifest(json, strlen(json), NULL, &manifest, &diagnostic);

@@ -495,6 +495,71 @@ static void marks_wire(RoomWire *w, BoatMarkSet *marks)
     }
 }
 
+static bool music_id_valid(const char *id, size_t capacity)
+{
+    const char *end = memchr(id, 0, capacity);
+    if (!end || end == id || id[0] < 'a' || id[0] > 'z')
+        return false;
+    for (const char *p = id; p < end; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '.' || *p == '_'
+                || *p == '-'))
+            return false;
+    return true;
+}
+
+static bool sha256_nonzero(const uint8_t sha256[32])
+{
+    for (size_t i = 0; i < 32; ++i)
+        if (sha256[i] != 0)
+            return true;
+    return false;
+}
+
+static void music_wire(RoomWire *w, BoatRoomMusicRef *m)
+{
+    unsigned present = (unsigned)integer(w, m->present ? 1u : 0u, 1);
+    if (present > 1) {
+        w->ok = false;
+        return;
+    }
+    m->present = present != 0;
+    if (!m->present) {
+        *m = (BoatRoomMusicRef) { 0 };
+        return;
+    }
+    m->version = (uint8_t)integer(w, m->version, 1);
+    if (m->version != BOAT_ROOM_MUSIC_VERSION) {
+        w->ok = false;
+        return;
+    }
+    if (!w->reading
+        && (!music_id_valid(m->package_id, sizeof(m->package_id))
+            || !music_id_valid(m->cue_id, sizeof(m->cue_id)) || !sha256_nonzero(m->sha256))) {
+        w->ok = false;
+        return;
+    }
+    text(w, m->package_id, sizeof(m->package_id));
+    text(w, m->cue_id, sizeof(m->cue_id));
+    if (w->reading) {
+        if (w->at + sizeof(m->sha256) > w->size) {
+            w->ok = false;
+            return;
+        }
+        memcpy(m->sha256, w->bytes + w->at, sizeof(m->sha256));
+        w->at += sizeof(m->sha256);
+        if (!music_id_valid(m->package_id, sizeof(m->package_id))
+            || !music_id_valid(m->cue_id, sizeof(m->cue_id)) || !sha256_nonzero(m->sha256))
+            w->ok = false;
+    } else {
+        if (w->at + sizeof(m->sha256) > w->capacity) {
+            w->ok = false;
+            return;
+        }
+        memcpy(w->bytes + w->at, m->sha256, sizeof(m->sha256));
+        w->at += sizeof(m->sha256);
+    }
+}
+
 static void definition_wire(RoomWire *w, BoatRoomDefinition *r)
 {
     r->version = (unsigned)integer(w, r->version, 1);
@@ -534,6 +599,7 @@ static void definition_wire(RoomWire *w, BoatRoomDefinition *r)
         marks_wire(w, &r->marks);
     else
         r->marks = (BoatMarkSet) { 0 };
+    music_wire(w, &r->music);
 }
 
 size_t boat_room_definition_encode(const BoatRoomDefinition *room, uint8_t *out, size_t capacity)
@@ -764,7 +830,7 @@ bool boat_room_definition_validate(const BoatRoomDefinition *r, BoatRoomDiagnost
         return false;
     }
     if (r->version != BOAT_ROOM_VERSION) {
-        fail(diagnostic, "version", "must be 4");
+        fail(diagnostic, "version", "must be 8");
         return false;
     }
     if (r->has_scene && (r->scene.work_present || r->scene.work_count)) {
@@ -815,6 +881,24 @@ bool boat_room_definition_validate(const BoatRoomDefinition *r, BoatRoomDiagnost
         BoatMarkDiagnostic marks;
         if (!boat_marks_validate(&r->marks, &marks)) {
             fail(diagnostic, marks.field[0] ? marks.field : "marks", marks.message);
+            return false;
+        }
+    }
+    if (r->music.present) {
+        if (r->music.version != BOAT_ROOM_MUSIC_VERSION) {
+            fail(diagnostic, "music.version", "must be 1");
+            return false;
+        }
+        if (!music_id_valid(r->music.package_id, sizeof(r->music.package_id))) {
+            fail(diagnostic, "music.package_id", "must be a valid 1..31 character package id");
+            return false;
+        }
+        if (!music_id_valid(r->music.cue_id, sizeof(r->music.cue_id))) {
+            fail(diagnostic, "music.cue_id", "must be a valid 1..31 character cue id");
+            return false;
+        }
+        if (!sha256_nonzero(r->music.sha256)) {
+            fail(diagnostic, "music.sha256", "must be a non-zero 32-byte digest");
             return false;
         }
     }

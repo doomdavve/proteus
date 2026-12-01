@@ -1,12 +1,25 @@
 #include "plugins/boat_plugin_host.h"
+#include "plugins/boat_music_package.h"
 #include "plugins/boat_plugin_load.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SLOTS (BOAT_PLUGIN_UNDO + 2)
 
-static bool load_revision(
-    BoatPluginHost *host, const BoatPluginBundle *bundle, BoatPluginRevision *revision)
+static void accumulate_cost(BoatPluginDiagnostic *d, BoatPluginCost previous)
+{
+    d->cost.instructions += previous.instructions;
+    d->cost.entry_instructions += previous.entry_instructions;
+    d->cost.fields += previous.fields;
+    d->cost.leaked_bytes += previous.leaked_bytes;
+    if (previous.peak_bytes > d->cost.peak_bytes)
+        d->cost.peak_bytes = previous.peak_bytes;
+}
+
+static bool load_revision(BoatPluginHost *host, const BoatPluginBundle *bundle, const char *asset,
+    size_t asset_size, BoatPluginRevision *revision)
 {
     BoatPluginDiagnostic *d = &host->diagnostic;
     BoatPluginStatus status;
@@ -57,6 +70,44 @@ static bool load_revision(
     d->cost = cost; // Location validation clears diagnostics, but did not undo the Lua work.
     if (status != BOAT_PLUGIN_OK)
         return false;
+    if (!manifest.music_define && asset_size) {
+        *d = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_MANIFEST, .cost = cost };
+        snprintf(d->file, sizeof(d->file), "plugin.json");
+        snprintf(d->field, sizeof(d->field), "assets");
+        snprintf(d->message, sizeof(d->message), "unexpected asset payload without music.define");
+        return false;
+    }
+    BoatMusicPackage *music = NULL;
+    if (manifest.music_define) {
+        if (!asset || asset_size != manifest.assets[0].bytes) {
+            *d = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_SCHEMA, .cost = cost };
+            snprintf(d->file, sizeof(d->file), "%s", manifest.assets[0].path);
+            snprintf(d->field, sizeof(d->field), "bytes");
+            snprintf(d->message, sizeof(d->message), "missing or mismatched asset payload");
+            return false;
+        }
+        music = calloc(1, sizeof(*music));
+        if (!music) {
+            *d = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_MEMORY, .cost = cost };
+            snprintf(d->message, sizeof(d->message), "not enough memory for music package");
+            return false;
+        }
+        status = boat_music_package_decode_manifest(&manifest, bundle, asset, asset_size, music, d);
+        accumulate_cost(d, cost);
+        cost = d->cost;
+        if (status != BOAT_PLUGIN_OK) {
+            free(music);
+            return false;
+        }
+        revision->music = boat_plugin_music_create(music, asset, asset_size);
+        if (!revision->music) {
+            free(music);
+            *d = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_MEMORY, .cost = cost };
+            snprintf(d->message, sizeof(d->message), "not enough memory for music asset");
+            return false;
+        }
+        revision->has_music = true;
+    }
     bool free_objective = host->kind == BOAT_PLUGIN_KIND_FREE && revision->free.manifest.objective;
     if ((host->kind == BOAT_PLUGIN_KIND_VOYAGE && revision->voyage.manifest.objective)
         || free_objective) {
@@ -69,17 +120,21 @@ static bool load_revision(
                                             : revision->voyage.manifest.state_version };
         status = boat_plugin_objective_step(&probe, bundle->source, bundle->source_size,
             BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, d);
-        d->cost.instructions += cost.instructions;
-        d->cost.entry_instructions += cost.entry_instructions;
-        d->cost.fields += cost.fields;
-        d->cost.leaked_bytes += cost.leaked_bytes;
-        if (cost.peak_bytes > d->cost.peak_bytes)
-            d->cost.peak_bytes = cost.peak_bytes;
-        if (status != BOAT_PLUGIN_OK)
+        accumulate_cost(d, cost);
+        if (status == BOAT_PLUGIN_OK && music && manifest.music_control)
+            status = boat_music_package_check_objective(music, &probe, d);
+        if (status != BOAT_PLUGIN_OK) {
+            free(music);
+            boat_plugin_revision_release(revision);
             return false;
+        }
+    }
+    if ((host->kind == BOAT_PLUGIN_KIND_VOYAGE && revision->voyage.manifest.objective)
+        || free_objective || manifest.music_define) {
         memcpy(revision->source, bundle->source, bundle->source_size);
         revision->source_size = bundle->source_size;
     }
+    free(music);
     return true;
 }
 
@@ -89,6 +144,7 @@ static void copy_revision(
     out->manifest = in->manifest;
     out->source_size = in->source_size;
     memcpy(out->source, in->source, in->source_size);
+    boat_plugin_revision_copy_music(out, in);
     switch (host->kind) {
     case BOAT_PLUGIN_KIND_RACE:
         out->race = in->race;
@@ -147,11 +203,17 @@ static BoatPluginChange classify(
         change = a->voyage.manifest.objective && b->voyage.manifest.objective && b->voyage.migrates
             ? BOAT_PLUGIN_MIGRATE
             : BOAT_PLUGIN_RESTART_VOYAGE;
+    if (change < BOAT_PLUGIN_LIVE
+        && (a->has_music != b->has_music
+            || (a->has_music && a->music && b->music
+                && strcmp(a->music->package.digest, b->music->package.digest) != 0)
+            || a->manifest.music_control != b->manifest.music_control))
+        change = BOAT_PLUGIN_LIVE;
     return change;
 }
 
-bool boat_plugin_host_start(BoatPluginHost *host, const BoatWorldDefinition *location,
-    const BoatMap *map, const BoatPluginBundle *bundle)
+static bool start_with(BoatPluginHost *host, const BoatWorldDefinition *location,
+    const BoatMap *map, const BoatPluginBundle *bundle, const char *asset, size_t asset_size)
 {
     // Clear in place: a compound literal duplicates the revision history on the stack.
     memset(host, 0, sizeof(*host));
@@ -164,12 +226,37 @@ bool boat_plugin_host_start(BoatPluginHost *host, const BoatWorldDefinition *loc
         return false;
     host->kind = boat_plugin_kind_parse(manifest.kind);
     BoatPluginRevision revision = { 0 };
-    if (!load_revision(host, bundle, &revision))
+    if (!load_revision(host, bundle, asset, asset_size, &revision))
         return false;
     copy_revision(host, &host->slots[0], &revision);
+    boat_plugin_revision_release(&revision);
     host->slots[0].number = host->numbered = 1;
     host->depth = 1;
     return true;
+}
+
+bool boat_plugin_host_start(BoatPluginHost *host, const BoatWorldDefinition *location,
+    const BoatMap *map, const BoatPluginBundle *bundle)
+{
+    return start_with(host, location, map, bundle, NULL, 0);
+}
+
+bool boat_plugin_host_start_files(BoatPluginHost *host, const BoatWorldDefinition *location,
+    const BoatMap *map, const BoatPluginFiles *files)
+{
+    if (!files)
+        return false;
+    BoatPluginBundle bundle = boat_plugin_bundle(files);
+    return start_with(host, location, map, &bundle, files->asset, files->asset_size);
+}
+
+void boat_plugin_host_destroy(BoatPluginHost *host)
+{
+    if (!host)
+        return;
+    for (unsigned i = 0; i < SLOTS; ++i)
+        boat_plugin_revision_release(&host->slots[i]);
+    memset(host, 0, sizeof(*host));
 }
 
 bool boat_plugin_host_start_decoded(BoatPluginHost *host, const BoatWorldDefinition *location,
@@ -229,15 +316,31 @@ static unsigned free_slot(const BoatPluginHost *host)
     }
 }
 
-bool boat_plugin_host_stage(BoatPluginHost *host, const BoatPluginBundle *bundle)
+static bool stage_with(
+    BoatPluginHost *host, const BoatPluginBundle *bundle, const char *asset, size_t asset_size)
 {
     BoatPluginRevision candidate = { 0 };
-    if (!load_revision(host, bundle, &candidate)) {
+    if (!load_revision(host, bundle, asset, asset_size, &candidate)) {
         boat_plugin_host_discard(host);
         return false;
     }
-    return boat_plugin_host_stage_decoded(
+    bool ok = boat_plugin_host_stage_decoded(
         host, &candidate, boat_plugin_host_active(host)->number, host->epoch);
+    boat_plugin_revision_release(&candidate);
+    return ok;
+}
+
+bool boat_plugin_host_stage(BoatPluginHost *host, const BoatPluginBundle *bundle)
+{
+    return stage_with(host, bundle, NULL, 0);
+}
+
+bool boat_plugin_host_stage_files(BoatPluginHost *host, const BoatPluginFiles *files)
+{
+    if (!files)
+        return false;
+    BoatPluginBundle bundle = boat_plugin_bundle(files);
+    return stage_with(host, &bundle, files->asset, files->asset_size);
 }
 
 bool boat_plugin_host_stage_decoded(
@@ -348,10 +451,12 @@ uint64_t boat_plugin_read_key(
     unsigned char code = (unsigned char)status;
     fold(&hash, &code, 1);
     if (status == BOAT_PLUGIN_OK) {
-        uint64_t sizes[2] = { files->manifest_size, files->source_size };
+        uint64_t sizes[3] = { files->manifest_size, files->source_size, files->asset_size };
         fold(&hash, sizes, sizeof(sizes));
         fold(&hash, files->manifest, files->manifest_size);
         fold(&hash, files->source, files->source_size);
+        if (files->asset_size)
+            fold(&hash, files->asset, files->asset_size);
     } else {
         fold(&hash, diagnostic->file, strlen(diagnostic->file));
         fold(&hash, diagnostic->message, strlen(diagnostic->message));

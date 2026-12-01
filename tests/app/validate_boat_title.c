@@ -345,6 +345,24 @@ static void check_archipelago_selection(void)
     CHECK(file_contains("location=course\n"));
 }
 
+static void check_soundtrack_auto(void)
+{
+    BoatTitleSettings saved, loaded;
+    boat_title_defaults(&saved);
+    CHECK(saved.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
+    CHECK(BOAT_MUSIC_OFF == BOAT_MUSIC_COUNT - 1);
+    CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->id, "auto"));
+
+    saved.soundtrack = BOAT_MUSIC_AUTO;
+    boat_title_save(&saved);
+    CHECK(file_contains("soundtrack=auto\n"));
+    boat_title_load(&loaded);
+    CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
+
+    load_text(&loaded, "name=badmusic\nsoundtrack=bogus-track\n");
+    CHECK(loaded.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -361,6 +379,7 @@ int main(int argc, char **argv)
     check_cli_priority();
     check_other_fields();
     check_archipelago_selection();
+    check_soundtrack_auto();
     printf("boat title settings checks passed\n");
     return 0;
 }

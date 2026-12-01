@@ -1,9 +1,10 @@
 # Music plugin v1 proposal (AM0)
 
-Status: AM1 standalone package and AM2 scheduler/audition implemented locally; AM3 game/browser integration proposed.
+Status: AM1–AM3 implemented locally (AM3 pending full-suite/browser/Windows qualification); contract remains proposed here until AM5 moves it into `PLUGIN_API.md`.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md). Evidence: [AM0](MUSIC_AM0.md).
-The [current API](PLUGIN_API.md#standalone-music-audition-am1) describes the implemented
-standalone scope; AM3 game ownership, browser carriers and room references below remain planned.
+The [current API](PLUGIN_API.md#standalone-music-audition-am1) describes the standalone scope;
+AM3 game ownership, context hysteresis, `PSTD` wire, browser v3 export and room references
+below align with the local AM3 implementation ahead of AM4/AM5 qualification and promotion.
 
 ## Versioning and package
 
@@ -43,9 +44,10 @@ bank ID, but no Lua source or local path. The bank hash still covers its origina
 This gives native and browser a specified common identity; AM1 must implement golden vectors.
 
 The [example directory](examples/music-v1/README.md) contains the proposed manifest, Lua
-composition and bank. It is accepted by the standalone audition and excluded from the runtime catalog. The game
-rejects its experimental grants. [A little boat](../plugins/music-audition/README.md) is the
-musical audition package; both use the same native decoder.
+composition and bank. [A little boat](../plugins/music-audition/README.md) and the second
+package [Night Harbour](../plugins/music-night-harbour/README.md) (`proteus.music-night-harbour`,
+cue `night-harbour`) are complete `music.define` packages using the same native decoder and
+`BoatMusicCatalog` resolution.
 
 ## Music descriptor
 
@@ -150,30 +152,40 @@ changes affect only newly scheduled notes. Preview reports queued-frame latency.
 unknown IDs or stale owner revisions yield diagnostics without changing the active cue.
 The exact C transaction opcode/codec is AM2 implementation work, not a new shipped Lua method.
 
-Off always wins. Existing explicit fixed-track selection wins over a package suggestion.
-AM3 adds Auto/package selection; there the explicitly selected session package is the sole
-music owner, with no racing callbacks or implicit stacking. Missing assets, unsupported
-versions, failed initial preparation or owner removal choose the existing default fixed track;
-a failed reload retains the previous working cue. Music does not affect authoritative gameplay.
-Pause/focus follows the current music policy; Off does not mute engine/water effects.
+Off always wins. Existing explicit fixed-track selection wins over `Auto` and package
+suggestions (`Off > explicit fixed track > Auto`). `Auto` selects the explicitly active session
+package (or locally resolved room cue, with room cues overriding the solo session owner when
+joined) as sole music owner, with no racing callbacks or implicit stacking. Missing assets,
+unsupported versions, unavailable backends or failed initial preparation fall back to the
+default fixed track (`A little boat`); a failed reload retains the previous working cue.
+`BoatMusicContext` samples virtual simulation state (`speed_mps`, `speed_norm`, `area`,
+`activity`, `intensity`, `paused`, `focused`) with Schmitt-trigger energy tiers `0..3` and a
+750 ms default virtual-clock dwell (`BoatMusicContextState`), mapping calm/open/work/race/storm
+mood IDs cleanly and freezing dwell while paused or unfocused. Music does not affect
+authoritative gameplay. Pause/focus follows the current music policy; Off does not mute
+engine/water effects.
 
-A room carries only a small presentation reference: version, package ID, cue ID and SHA-256
-content identity. Its identity covers canonical score plus bank bytes; no source, score arrays,
-engine graphs or note stream enters core room definitions. Clients resolve only an installed
-catalog/cache entry with the exact hash. Missing music never blocks joining. Late join begins
-a local phrase; exact synchronisation between listeners is not a v1 goal. Protocol/schema
-changes and maximum reference wire size must be assigned in AM3 rather than silently extending
-current 16 KiB room definitions or 1100-byte net messages.
+A room carries only a compact `BoatRoomMusicRef` presentation reference (`BOAT_ROOM_VERSION = 8`,
+`BOAT_NET_VERSION = 18`; see [protocol v18](MULTIPLAYER_PROTOCOL.md)): `present` (1 byte) plus,
+when present, version 1, `package_id` (1–31 bytes), `cue_id` (1–31 bytes) and 32-byte raw
+SHA-256 content identity. Its identity covers canonical score plus bank bytes; no source, score
+arrays, engine graphs or note stream enters core room definitions. Clients resolve only an
+installed `BoatMusicCatalog` / cache / bundled entry with the exact `package_id`, `cue_id` and
+`sha256` (no automatic remote downloads). Missing music never blocks joining. Late join begins
+a local phrase; exact synchronisation between listeners is not a v1 goal.
 
 ## Browser carrier, staging and failure
 
-AM3 introduces source-export wrapper v3 for packages with assets, retaining v2 for packages
-without them. V3 includes the existing manifest/source/modules and a separate `assets` array
-of `{ id, encoding = "utf8", text }`; hashing uses the UTF-8 bytes of text. No base64 or binary
-payload in Lua source. One 8 KiB bank and a 512 KiB JSON wrapper ceiling allow escaped source
-without enlarging Lua limits. Bank bytes travel once into the asset store; worker descriptor
-results carry checked metadata/handles. Update PSTC/staging record versions and capacities
-explicitly; current source images and worker records do not transport this field.
+AM3 implements source-export wrapper v3 (`version: 3`) for packages with assets, retaining v2
+for packages without them. V3 includes the existing manifest/source/modules and a separate
+`assets` array of `{ id, encoding: "utf8", text }`; hashing uses the UTF-8 bytes of `text`.
+No base64 or binary payload enters Lua source. One 8 KiB bank and a 512 KiB JSON wrapper
+ceiling allow escaped source without enlarging Lua limits. Bank bytes travel once into the
+asset store and across the `PSTD` (`0x50535444`) wire format (`BoatPluginDecoded` /
+`BoatPluginRevision.music`). Browser playback uses `web/music_bridge.js` and
+`boat_music_sunvox_graph_web.c` (`OFFLINE | FLOAT32` pull bridge) when `tools/package_web.py
+--sunvox-sdk <dir>` stages `sunvox/*` and `licenses/sunvox/*`, falling back cleanly to fixed
+XM playback when absent.
 
 Validate complete candidates before atomic installation: definition, asset identity, bank
 schema, controller mapping, computed polyphony and prepared render resources. Failed staging

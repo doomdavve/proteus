@@ -14,7 +14,7 @@ typedef struct {
     BoatResolution resolution; // Scene pixels for the title and every launch from it.
     unsigned skin; // Single-player livery; rooms colour boats by slot.
     bool mouse_steering; // Sessions start with captured mouse steering; in-game changes return.
-    unsigned soundtrack; // Local music choice, including off; shared by single player and rooms.
+    unsigned soundtrack; // Local music choice (fixed, auto, or off); shared by solo and rooms.
     unsigned lighting; // Fixed local lighting choice, shared by single player and rooms.
     unsigned host_mode; // HOST A ROOM: a BoatTitleHostMode, a boat_location id and the water.
     unsigned host_location;

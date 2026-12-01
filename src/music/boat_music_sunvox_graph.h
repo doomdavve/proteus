@@ -1,7 +1,7 @@
-#ifndef PROTEUS_MUSIC_SUNVOX_GRAPH_H
-#define PROTEUS_MUSIC_SUNVOX_GRAPH_H
+#ifndef PROTEUS_BOAT_MUSIC_SUNVOX_GRAPH_H
+#define PROTEUS_BOAT_MUSIC_SUNVOX_GRAPH_H
 
-// Shared bounded SunVox SDK graph builder and note/control helpers for AM1 and AM2.
+// Shared bounded SunVox SDK graph builder and note/control helpers for adaptive playback/audition.
 // No audio devices, Lua evaluation, or package file acquisition here.
 #include "plugins/boat_music_package.h"
 
@@ -14,6 +14,11 @@ enum {
     BOAT_MUSIC_SUNVOX_SAMPLE_RATE = 48000,
     BOAT_MUSIC_SUNVOX_TRACKS_PER_PART = 4
 };
+
+typedef enum {
+    BOAT_MUSIC_SUNVOX_MODE_OFFLINE = 0,
+    BOAT_MUSIC_SUNVOX_MODE_REALTIME
+} BoatMusicSunvoxMode;
 
 typedef struct {
     unsigned char *wav[3];
@@ -32,9 +37,16 @@ typedef struct {
     int last_cutoff_ctl[BOAT_MUSIC_PARTS_MAX];
 } BoatMusicSunvoxSlotGraph;
 
+bool boat_music_sunvox_available(void);
 bool boat_music_sunvox_load(const char *sdk_library, uint32_t init_flags,
     uint32_t *out_ticks_per_second, char *error, size_t error_capacity);
+bool boat_music_sunvox_load_mode(const char *sdk_library, BoatMusicSunvoxMode mode,
+    uint32_t *out_ticks_per_second, char *error, size_t error_capacity);
 void boat_music_sunvox_unload(void);
+
+bool boat_music_sunvox_open_slot(int slot);
+bool boat_music_sunvox_close_slot(int slot);
+bool boat_music_sunvox_render(float *stereo_out, unsigned frames, uint32_t sv_ticks);
 
 bool boat_music_sunvox_ref_cache_init(BoatMusicSunvoxRefCache *cache);
 void boat_music_sunvox_ref_cache_free(BoatMusicSunvoxRefCache *cache);

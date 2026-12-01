@@ -24,7 +24,7 @@
 // --- Model of Transport: at most two live jobs; status 0 running, 1/2 replied, -1 failed. ---
 
 enum { MODEL_RUN, MODEL_HANG, MODEL_FAIL, MODEL_REPLY };
-enum { MODEL_JOBS = 64, MODEL_REQUEST_MAX = 131072, MODEL_RESULT_LIMIT = 163840 };
+enum { MODEL_JOBS = 64, MODEL_REQUEST_MAX = 131072, MODEL_RESULT_LIMIT = 262144 };
 
 typedef struct {
     bool live;
@@ -117,7 +117,7 @@ int browser_status(unsigned id)
 int browser_read(unsigned id, unsigned char *data)
 {
     const ModelJob *job = id < MODEL_JOBS ? &model_jobs[id] : NULL;
-    if (!job || !job->live || !job->response || job->size > 163840)
+    if (!job || !job->live || !job->response || job->size > 262144)
         return -1;
     memcpy(data, job->response, job->size);
     return (int)job->size;
@@ -210,15 +210,15 @@ int main(void)
     // Failed and unreadable queries release their jobs: three in a row, then one still starts.
     for (unsigned i = 0; i < 3; ++i) {
         model_mode = i == 1 ? MODEL_REPLY : MODEL_FAIL;
-        model_reply_size = 163841; // Over the bridge limit: browser_read refuses it.
+        model_reply_size = 262145; // Over the bridge limit: browser_read refuses it.
         job = query(&files, "def.voyage.shelters[1].name", 0);
         CHECK(job && answered(job, text, sizeof(text), &d) == -1);
         boat_plugin_stage_close(job);
         CHECK(model_live() == 0);
     }
-    // A reply at the 160 KiB bridge limit is copied whole, then rejected by the query parser.
+    // A reply at the 256 KiB bridge limit is copied whole, then rejected by the query parser.
     model_mode = MODEL_REPLY;
-    model_reply_size = 163840;
+    model_reply_size = 262144;
     job = query(&files, "def.voyage.shelters[1].name", 0);
     CHECK(job && answered(job, text, sizeof(text), &d) == -1);
     boat_plugin_stage_close(job);
@@ -260,6 +260,23 @@ int main(void)
     d = (BoatPluginDiagnostic) { 0 };
     CHECK(job && answered(job, text, sizeof(text), &d) == 1 && strstr(text, "DOCK"));
     boat_plugin_stage_close(job);
+    CHECK(model_live() == 0);
+
+    // AM3.1: music package with bounded JSON bank asset travels through the browser stage wire.
+    static BoatPluginFiles music_files;
+    static BoatPluginHost music_host;
+    CHECK(boat_plugin_read("plugins/music-audition", NULL, &music_files, &d) == BOAT_PLUGIN_OK);
+    CHECK(music_files.asset_size == 485);
+    music_host = (BoatPluginHost) {
+        .location = resources.definition, .map = &resources.map, .kind = BOAT_PLUGIN_KIND_FREE
+    };
+    job = boat_plugin_stage_start(NULL, &music_host, &music_files, 0);
+    CHECK(job && completed(job, &music_host) == 1 && music_host.depth == 1);
+    const BoatPluginRevision *music_rev = boat_plugin_host_active(&music_host);
+    CHECK(music_rev->has_music && music_rev->music && music_rev->music->asset_size == 485);
+    CHECK(!strcmp(music_rev->music->package.cue, "a-little-boat"));
+    boat_plugin_stage_close(job);
+    boat_plugin_host_destroy(&music_host);
     CHECK(model_live() == 0);
 
     boat_world_resources_destroy(&resources);

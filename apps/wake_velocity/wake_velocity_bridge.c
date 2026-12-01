@@ -392,6 +392,7 @@ static bool unpack(const Request *q, BoatPluginFiles *files)
     files->manifest_size = manifest;
     memcpy(files->source, p + 8 + manifest, source);
     files->source_size = source;
+    files->asset_size = 0;
     return true;
 }
 

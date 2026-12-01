@@ -4,6 +4,7 @@
 #endif
 #include "plugins/boat_plugin_io.h"
 
+#include "plugins/boat_music_data.h"
 #include "plugins/boat_plugin_image.h"
 
 #include <stdio.h>
@@ -199,6 +200,21 @@ BoatPluginStatus boat_plugin_read(const char *directory, const BoatPluginLimits 
                 status = failed(diagnostic, BOAT_PLUGIN_IO, "", "could not be packed");
         }
     }
+    if (status == BOAT_PLUGIN_OK && manifest.asset_count > 0) {
+        status = slurp(directory, manifest.assets[0].path, BOAT_PLUGIN_ASSET_BYTES_MAX, read->asset,
+            &read->asset_size, diagnostic);
+        if (status == BOAT_PLUGIN_OK) {
+            char digest[65];
+            boat_music_sha256_hex(read->asset, read->asset_size, digest);
+            if (read->asset_size != manifest.assets[0].bytes
+                || strcmp(digest, manifest.assets[0].sha256)) {
+                status = failed(diagnostic, BOAT_PLUGIN_SCHEMA, manifest.assets[0].path,
+                    "asset byte count or SHA-256 does not match manifest");
+                if (diagnostic)
+                    snprintf(diagnostic->field, sizeof(diagnostic->field), "sha256");
+            }
+        }
+    }
     if (status == BOAT_PLUGIN_OK) {
         memcpy(files->manifest, read->manifest, read->manifest_size);
         files->manifest_size = read->manifest_size;
@@ -208,6 +224,12 @@ BoatPluginStatus boat_plugin_read(const char *directory, const BoatPluginLimits 
         } else {
             memcpy(files->source, read->source, read->source_size);
             files->source_size = read->source_size;
+        }
+        if (manifest.asset_count > 0) {
+            memcpy(files->asset, read->asset, read->asset_size);
+            files->asset_size = read->asset_size;
+        } else {
+            files->asset_size = 0;
         }
         if (diagnostic)
             *diagnostic = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_OK };

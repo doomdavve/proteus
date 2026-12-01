@@ -9,6 +9,7 @@ GRAPH = {
     'core': set(), 'json': set(), 'platform': set(), 'audio': set(),
     'scenery': {'core'}, 'net': {'core'}, 'render': {'scenery', 'platform'},
     'plugins': {'core', 'json', 'platform'},
+    'music': {'plugins', 'platform'},
     'session': {'render', 'net', 'plugins'},
     'room': {'net', 'plugins', 'platform'},
 }

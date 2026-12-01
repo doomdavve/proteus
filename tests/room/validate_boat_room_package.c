@@ -7,6 +7,7 @@
 #include "net/boat_net_client.h"
 #include "net/boat_net_server.h"
 #include "net/boat_net_transport.h"
+#include "plugins/boat_music_package.h"
 #include "plugins/boat_plugin.h"
 #include "plugins/boat_plugin_image.h"
 #include "plugins/boat_plugin_io.h"
@@ -16,8 +17,8 @@
 #include "room/boat_fleet_bots.h"
 #include "room/boat_room_package.h"
 #include "support/boat_test_cases.h"
-#include "support/boat_test_module_package.h"
 #include "support/boat_test_flat_package.h"
+#include "support/boat_test_module_package.h"
 
 #include "support/boat_fixtures.h"
 #include <math.h>
@@ -873,12 +874,58 @@ static int module_directory(void)
     return 0;
 }
 
+static int music_room_package(void)
+{
+    BoatRoomDefinition definition;
+    BoatRoomObjectiveSource objective;
+    char error[220];
+    CHECK(boat_room_package_load_objective("plugins/music-audition", false, false,
+        BOAT_LOCATION_OUTER, world(), &definition, &objective, error, sizeof(error)));
+    CHECK(!objective.present);
+    CHECK(definition.music.present && definition.music.version == BOAT_ROOM_MUSIC_VERSION);
+    CHECK(!strcmp(definition.music.package_id, "proteus.music-audition"));
+    CHECK(!strcmp(definition.music.cue_id, "a-little-boat"));
+
+    BoatMusicPackage *pkg = calloc(1, sizeof(*pkg));
+    CHECK(pkg != NULL);
+    BoatPluginDiagnostic diag = { 0 };
+    CHECK(boat_music_package_read("plugins/music-audition", pkg, &diag) == BOAT_PLUGIN_OK);
+    uint8_t expected_sha[32];
+    CHECK(boat_music_hex_to_raw(pkg->digest, expected_sha));
+    CHECK(memcmp(definition.music.sha256, expected_sha, sizeof(expected_sha)) == 0);
+    free(pkg);
+
+    size_t wire_size = room_definition_size(&definition);
+    CHECK(wire_size > 0 && wire_size < 512);
+
+    static Room room;
+    CHECK(room_open(&room, &definition, true));
+    unsigned c0 = join(&room, "alice", true);
+    unsigned c1 = join(&room, "bob", true);
+    run(&room, 0.5);
+    CHECK(room.clients[c0].phase == BOAT_NET_CLIENT_PLAYING
+        && room.clients[c1].phase == BOAT_NET_CLIENT_PLAYING);
+    const BoatRoomDefinition *r0 = boat_net_client_room(&room.clients[c0]);
+    const BoatRoomDefinition *r1 = boat_net_client_room(&room.clients[c1]);
+    CHECK(r0 && r1);
+    CHECK(r0->music.present && r0->music.version == BOAT_ROOM_MUSIC_VERSION
+        && !strcmp(r0->music.package_id, "proteus.music-audition")
+        && !strcmp(r0->music.cue_id, "a-little-boat")
+        && !memcmp(r0->music.sha256, expected_sha, 32));
+    CHECK(boat_room_definition_digest(r0) == boat_room_definition_digest(&definition));
+    CHECK(boat_room_definition_digest(r1) == boat_room_definition_digest(&definition));
+    boat_net_memory_destroy(room.network);
+    puts("room_package music: music-audition populates compact BoatRoomMusicRef over net");
+    return 0;
+}
+
 static const TestCase cases[] = {
     SLOW_CASE(scene_contact_room),
     SLOW_CASE(scene_moving_contact_room),
     SLOW_CASE(scene_resync_contact_room),
     TEST_CASE(catalog_rooms),
     TEST_CASE(module_directory),
+    TEST_CASE(music_room_package),
     SLOW_CASE(race_room),
     SLOW_CASE(match_room),
     TEST_CASE(definition_size),
