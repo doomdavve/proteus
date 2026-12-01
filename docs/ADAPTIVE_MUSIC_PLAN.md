@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM3 and the 20-voice host sound bank are implemented and locally verified on macOS; audition WAVs are ready for listening and review.
-Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and macOS verification; 13 new sound-bank voices, stereo BBD chorus bus, web bridge parity, docs, audition WAV renders, and full Debug/CTest verification on `feat/music-sound-bank`.
-Open: Windows MSVC production admission, Emscripten/browser live Wasm compilation and playback, user listening and sound-bank acceptance, and AM4–AM5.
+Status: AM3 and the 20-voice host sound bank are implemented, user-accepted on audition WAVs, rebased onto `main` (`b938e7c`), and locally verified on macOS; ready to open PR for CI.
+Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and macOS verification; 13 new sound-bank voices, stereo BBD chorus bus, web bridge parity, docs, audition WAV renders + user acceptance, and post-rebase Debug/CTest verification on `feat/music-sound-bank`.
+Open: Windows MSVC CI/production admission, Emscripten/browser live Wasm compilation and playback, live game cue listening, and AM4–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: User listening/review of the rendered sound-bank WAVs and `feat/music-sound-bank`, then continue AM4 qualification.
+Next: Push `feat/music-sound-bank` and open PR for CI, then continue AM4 qualification.
 
 ## Ownership and supersession
 
@@ -624,22 +624,31 @@ Implemented the 20-voice host-owned sound bank on `feat/music-sound-bank` withou
     `fanfare`, 2 switches, `peak=0.516485`, `rms=0.075829`, `non_finite=0`; showcases
     `juno-strings`, `analog-brass`, `fm-bass`, `warm-organ`, and `punch-kick`).
 
-Full-suite verification on macOS Apple Silicon (Debug, pinned `PROTEUS_SUNVOX_SDK` enabled),
-2026-12-01:
+User audition acceptance on macOS, 2026-12-01: the user listened to the rendered audition WAVs
+(`roland-showcase.wav`, `brass-strings-organ.wav`), responded "This is awesome!!", and approved
+rebasing `feat/music-sound-bank` onto `main` after PR #244 (`b938e7c`) and opening a PR for CI.
+
+Post-rebase verification on `origin/main` (`b938e7c`) on macOS Apple Silicon (Debug, pinned
+`PROTEUS_SUNVOX_SDK` enabled), 2026-12-01:
 
 - `cmake --build build -j` passed with 0 errors and 0 compiler warnings.
-- `clang-format --dry-run --Werror` on all 14 changed `.c`/`.h` files in `dee9940..HEAD`,
-  `node --check web/music_bridge.js`, and `git diff --check dee9940..HEAD` all passed.
-- `ctest --preset full --output-on-failure` passed 633/649 tests in the sandbox in 390.15 s
-  (including `archipelago_atlas_bake` in 323.66 s and all music/audio/plugin/web-bridge checks),
+- 1 MiB stack-limit checks (`ulimit -s 1024`) passed with 0 crashes on `validate_music_package`
+  (287 checks), `validate_music_scheduler` (76,830 checks), `validate_music_bank_render`
+  (6,442,251 checks), and `validate_boat_plugin --case music_assets_and_wire` (plus 13
+  `music_*` / `boat_music_catalog` / `boat_plugin.music_assets_and_wire` CTests in 9.79 s and 9
+  `boat_plugin_state.music_*` / `boat_room_package.music_*` / `boat_plugin_catalog.*` /
+  `web_music_bridge` CTests in 0.15 s).
+- `clang-format --dry-run --Werror` on all 14 changed `.c`/`.h` files in `origin/main..HEAD`,
+  `node --check web/music_bridge.js`, and `git diff --check origin/main..HEAD` all passed.
+- `ctest --preset full --output-on-failure` passed 634/650 tests in the sandbox in 380.45 s
+  (including `archipelago_atlas_bake` in 378.51 s and all music/audio/plugin/web-bridge checks),
   with the 16 failures all being sandbox-restricted loopback-socket/process tests (13
   `boat_net_enet.*` cases, `boat_net_process`, `boat_session_record_process`, `boat_host`).
 - `ctest --preset full --rerun-failed --output-on-failure` outside the sandbox passed 16/16 in
-  2.82 s (649/649 total across the two runs).
+  4.41 s (650/650 total across the two runs).
 
 Unverified limits for this sound-bank milestone:
-- User listening and musical acceptance of `roland-showcase.wav`, `brass-strings-organ.wav`, and
-  live game cues.
 - Emscripten Wasm compilation/linking and live browser playback verification (only JS syntax and
   the native `web_music_bridge` Node/C checks ran).
-- Windows MSVC build and test qualification.
+- Windows MSVC CI build and test qualification (to be verified on PR CI).
+- Live game cue listening in `wake_velocity` (only offline audition WAV renders were listened to).
