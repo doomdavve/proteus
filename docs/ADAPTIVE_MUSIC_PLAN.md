@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM3 implemented and locally verified on macOS across AM3.1–AM3.6 (2026-12-01); ready for user review.
+Status: AM3 implemented on macOS. The preferred G-minor Night Harbour arrangement has a new instrument mix ready for comparison.
 Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and full-suite macOS verification.
-Open: Windows MSVC production admission, Emscripten/browser live Wasm compilation and playback, manual speaker listening / user acceptance for AM3 (`Auto` game playback and `night-harbour`), and AM4–AM5.
+Open: Windows MSVC production admission, Emscripten/browser live Wasm compilation and playback, live game listening and broader AM3 acceptance, and AM4–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: User listening/review of AM3 on macOS, then AM4 native/browser qualification and human listening.
+Next: Compare the two Night Harbour instrument mixes, review live game playback with `Auto`, then continue AM4 qualification.
 
 ## Ownership and supersession
 
@@ -409,7 +409,7 @@ Implemented AM3 on `feat/adaptive-music-am3` across five focused steps:
   `BoatMusicCatalog` (`src/plugins/boat_music_catalog.[ch]`) resolving installed/cached/bundled
   local packages by exact `package_id` + `cue_id` + `sha256` without remote downloads.
 - **AM3.5 — Second package and zero-C-edit proof (`plugins/music-night-harbour/`)**: authored
-  `proteus.music-night-harbour` (cue `night-harbour`, 72 BPM D Dorian 8-bar progression,
+  `proteus.music-night-harbour` (cue `night-harbour`, originally a 72 BPM D Dorian 8-bar progression,
   1-bar `transition_ticks = 384`, 4-voice pure-oscillator `bank.json` with SHA-256
   `0854e03e9fe93cab3418cc7aab8590630e048c6d509c93c18426367d4d5c5b84`, `harbour` and
   `open-water` moods) with zero C edits in `src/` or `apps/`. Added
@@ -417,7 +417,7 @@ Implemented AM3 on `feat/adaptive-music-am3` across five focused steps:
   resolution, `BoatMusicContext` + `BoatMusicScheduler` transitions, and distinct bounded
   stereo PCM output vs `plugins/music-audition`.
 
-AM3.5 package checks on macOS Apple Silicon (Debug, pinned `PROTEUS_SUNVOX_SDK` enabled):
+Original D Dorian package checks on macOS Apple Silicon (Debug, pinned `PROTEUS_SUNVOX_SDK` enabled):
 `validate_music_package` (143 checks) and `validate_music_scheduler` (76,742 checks) passed on
 `plugins/music-night-harbour`; `validate_music_second_package` passed 768,256 checks
 (`audition_rms=0.00092`, `night_rms=0.00788`, `diff_rms=0.00790`, `max_diff=0.03064`,
@@ -463,3 +463,65 @@ Unverified limits:
   audio playback (only JS syntax and the native `web_music_bridge` CTest ran).
 - Manual speaker listening and human musical acceptance for live game `--soundtrack auto`
   playback and `plugins/music-night-harbour`.
+
+## Night Harbour composition trial (superseded) — 2026-12-01
+
+The trial introduced a G-minor call and response over two four-bar phrases.
+The second statement shifts the D–G–F hook to G–C–B♭. A borrowed F minor gives
+the high point an A♭ that falls to G. A short F♯–G pluck connects the end to
+the beginning. Harbour leaves bar four to the instruments. Open-water adds
+melodic pickups, a second bass pulse and alternating pluck figures. The pad
+uses two voices under the tune, with shorter release times on pluck, lead and
+bass. The package keeps its 72 BPM clock, eight bars, two moods and one-bar
+transition grid. The [package guide](../plugins/music-night-harbour/README.md)
+has the listening command.
+
+On macOS Apple Silicon with the pinned SunVox SDK, the package, scheduler and
+second-package CTests passed (3/3). A 62-second headless stereo render wrapped
+the loop in each mood and switched at 30 and 60 seconds (48 kHz, peak 0.335224,
+RMS 0.071168, zero non-finite samples). Separate full-phrase exports matched
+program RMS 0.06 and peaked at 0.236820 (harbour) and 0.249436 (open-water).
+These render measurements preceded the listening review below.
+
+Final verification of the revision on 2026-12-01 (macOS Apple Silicon, Debug,
+pinned SunVox SDK): `cmake --build build -j` passed. `ctest --preset full`
+passed 631/648 tests in 310.67 seconds, including the music checks and
+`archipelago_atlas_bake` (309.94 seconds). The 17 socket-dependent tests could
+not open local sockets inside the sandbox; `ctest --preset full --rerun-failed`
+outside the sandbox then passed 17/17 in 2.77 seconds. Changed documentation
+local link paths and the bank manifest size/SHA-256 were checked. No speaker
+listening or user acceptance is claimed by these automated checks.
+
+## Night Harbour listening review — 2026-12-01
+
+The user preferred the earlier G-minor audition and heard an awkward break in
+the trial melody. The active package again uses the earlier continuous lead in
+both moods. On macOS Apple Silicon, the restored package passed the package,
+scheduler and second-package CTests (3/3). Its 32-second render with both mood
+changes matched the earlier audition WAV byte for byte. Live game `Auto`
+playback and broader AM3 acceptance remain open.
+
+## Night Harbour instrument audition — 2026-12-01
+
+The instrument trial pairs the original saw pad and triangle lead with the
+generated boating keys on arpeggio and boating bass on bass. Lua gain and filter
+brightness set the blend in each mood. Comparison of both decoded scores found
+identical parts, pitches, onsets, gates and velocities for all 76 harbour and
+132 open-water events. The [package guide](../plugins/music-night-harbour/README.md)
+contains the render command.
+
+On macOS Apple Silicon with the pinned SDK, all three package, scheduler and
+second-package CTests passed. The two 32-second auditions use seed 7 and request
+open-water at 12 seconds and harbour at 24 seconds. The existing oscillator WAV
+is `build/night_harbour_audition.wav`. The new `build/night-harbour-instruments.wav`
+rendered both switches with peak 0.581965, RMS 0.095131 and zero non-finite
+samples. Listening preference for this mix is pending.
+
+Final instrument-trial verification on 2026-12-01 (macOS Apple Silicon, Debug,
+pinned SunVox SDK): `cmake --build build -j` passed. `ctest --preset full`
+passed 631/648 tests in 340.81 seconds, including the music checks and
+`archipelago_atlas_bake` (338.69 seconds). The 17 socket-dependent tests failed
+under sandbox restrictions; an explicit rerun of those tests outside the sandbox
+passed 17/17 in 2.76 seconds. Changed documentation local link paths and the bank
+manifest size/SHA-256 were checked. Speaker listening and preference for the
+instrument trial remain unverified by these automated checks.

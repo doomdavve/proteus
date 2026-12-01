@@ -3,32 +3,32 @@
   "format": "proteus.synth-bank",
   "voices": [
     {
-      "id": "bell-pad",
-      "wave": "sine",
-      "attack_ms": 45,
-      "release_ms": 400,
+      "id": "dark-pad",
+      "wave": "saw",
+      "attack_ms": 380,
+      "release_ms": 1150,
       "polyphony": 4
     },
     {
-      "id": "glass-arp",
-      "wave": "triangle",
-      "attack_ms": 8,
-      "release_ms": 280,
+      "id": "water-arp",
+      "wave": "boating-keys",
+      "attack_ms": 12,
+      "release_ms": 10,
       "polyphony": 4
     },
     {
       "id": "night-lead",
-      "wave": "square",
-      "attack_ms": 18,
-      "release_ms": 420,
-      "polyphony": 2
+      "wave": "triangle",
+      "attack_ms": 55,
+      "release_ms": 920,
+      "polyphony": 4
     },
     {
       "id": "deep-bass",
-      "wave": "saw",
-      "attack_ms": 14,
-      "release_ms": 350,
-      "polyphony": 2
+      "wave": "boating-bass",
+      "attack_ms": 12,
+      "release_ms": 10,
+      "polyphony": 3
     }
   ]
 }

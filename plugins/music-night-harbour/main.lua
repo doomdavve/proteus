@@ -1,39 +1,108 @@
--- Night Harbour: D Dorian adaptive composition at 72 BPM (8 bars, 1-bar transition grid).
--- Demonstrates a completely different key, tempo, synth bank, and arrangement without C edits.
+-- Night Harbour: dark G minor nocturnal adaptive composition (8 bars, 1-bar transition grid).
+-- Uses the 72 BPM host tick grid (384 ticks = 3.333 s per bar) subdivided into a slow 6/8
+-- maritime swell (64-tick eighth-notes = 108 pulses/min, ~54 BPM quarter / 36 BPM swell feel),
+-- breathing slowly and heavily between fogbound stillness (harbour) and brooding open-sea
+-- momentum (open-water) over one shared dark harmonic skeleton and melodic motif.
 
+-- 8-bar all-minor G Aeolian / Phrygian-shadowed progression (zero bright major-9 lift):
+--   Sentence 1 (bars 1-4): Gm -> Gm/F -> Cm/Eb -> Dm       (descending lament bass G-F-Eb-D)
+--   Sentence 2 (bars 5-8): Cm -> Fm -> Cm/Eb -> Dm         (deep C2 trough, dark Phrygian Fm Ab->G)
+-- Registers are deeply grounded and cleanly separated:
+--   deep-bass  : C2..C3 (MIDI 36..48)
+--   dark-pad   : C3..D4 (MIDI 48..62)
+--   water-arp  : C3..Eb4 (MIDI 48..63)
+--   night-lead : C4..C5 (MIDI 60..72)
 local progression = {
-    { bass = 38, fifth = 45, pad = { 53, 57, 60 }, arp = { 53, 57, 60, 64 } }, -- Dm9
-    { bass = 45, fifth = 52, pad = { 53, 57, 64 }, arp = { 57, 60, 64, 62 } }, -- Dm9/A
-    { bass = 43, fifth = 50, pad = { 53, 59, 62 }, arp = { 53, 59, 62, 64 } }, -- G13
-    { bass = 38, fifth = 45, pad = { 53, 59, 67 }, arp = { 59, 62, 67, 65 } }, -- G7/D
-    { bass = 36, fifth = 43, pad = { 52, 55, 59 }, arp = { 52, 55, 59, 62 } }, -- Cmaj7
-    { bass = 43, fifth = 50, pad = { 55, 59, 64 }, arp = { 55, 59, 64, 62 } }, -- Cmaj7/G
-    { bass = 40, fifth = 47, pad = { 55, 59, 62 }, arp = { 55, 59, 62, 67 } }, -- Em7
-    { bass = 45, fifth = 52, pad = { 55, 60, 64 }, arp = { 60, 64, 67, 62 } }, -- Am7
+    { -- Bar 1: Gm
+        bass = 43, bass_alt = 46, bass_pass = 41, -- G2, Bb2, F2 -> F2
+        pad_calm = { 50, 55, 58 }, -- D3, G3, Bb3
+        pad_open = { 50, 58, 62 }, -- D3, Bb3, D4
+        arp = { 50, 55, 58, 62 },  -- D3, G3, Bb3, D4
+    },
+    { -- Bar 2: Gm/F (dark descending bass under static minor)
+        bass = 41, bass_alt = 48, bass_pass = 41, -- F2, C3, F2 -> Eb2
+        pad_calm = { 50, 55, 58 }, -- D3, G3, Bb3
+        pad_open = { 50, 55, 58 }, -- D3, G3, Bb3
+        arp = { 50, 53, 58, 62 },  -- D3, F3, Bb3, D4
+    },
+    { -- Bar 3: Cm/Eb (shadowed first-inversion minor, replaces bright Ebmaj9)
+        bass = 39, bass_alt = 46, bass_pass = 41, -- Eb2, Bb2, F2 -> D2
+        pad_calm = { 51, 55, 60 }, -- Eb3, G3, C4
+        pad_open = { 51, 55, 60 }, -- Eb3, G3, C4
+        arp = { 51, 55, 60, 63 },  -- Eb3, G3, C4, Eb4
+    },
+    { -- Bar 4: Dm (stark dark minor cadence)
+        bass = 38, bass_alt = 45, bass_pass = 38, -- D2, A2, D2 -> C2
+        pad_calm = { 50, 53, 57 }, -- D3, F3, A3
+        pad_open = { 50, 57, 62 }, -- D3, A3, D4
+        arp = { 50, 53, 57, 62 },  -- D3, F3, A3, D4
+    },
+    { -- Bar 5: Cm (deepest C2 trough)
+        bass = 36, bass_alt = 43, bass_pass = 39, -- C2, G2, Eb2 -> F2
+        pad_calm = { 51, 55, 60 }, -- Eb3, G3, C4
+        pad_open = { 48, 55, 60 }, -- C3, G3, C4
+        arp = { 48, 55, 60, 63 },  -- C3, G3, C4, Eb4
+    },
+    { -- Bar 6: Fm (Phrygian-shadowed minor crest with Ab)
+        bass = 41, bass_alt = 48, bass_pass = 41, -- F2, C3, F2 -> Eb2
+        pad_calm = { 48, 53, 56 }, -- C3, F3, Ab3
+        pad_open = { 53, 56, 60 }, -- F3, Ab3, C4
+        arp = { 48, 53, 56, 60 },  -- C3, F3, Ab3, C4
+    },
+    { -- Bar 7: Cm/Eb (Phrygian sigh Ab->G into shadowed lament)
+        bass = 39, bass_alt = 46, bass_pass = 41, -- Eb2, Bb2, F2 -> D2
+        pad_calm = { 51, 55, 60 }, -- Eb3, G3, C4
+        pad_open = { 51, 55, 60 }, -- Eb3, G3, C4
+        arp = { 51, 55, 60, 63 },  -- Eb3, G3, C4, Eb4
+    },
+    { -- Bar 8: Dm (hushed dark resolution back to Gm)
+        bass = 38, bass_alt = 45, bass_pass = 41, -- D2, A2, F2 -> G2
+        pad_calm = { 50, 53, 57 }, -- D3, F3, A3
+        pad_open = { 50, 53, 57 }, -- D3, F3, A3
+        arp = { 50, 53, 57, 60 },  -- D3, F3, A3, C4
+    },
 }
 
--- Each motif entry is { offset_ticks, duration_ticks, midi_note, velocity } within one 384-tick bar.
+-- Shared 8-bar nocturnal motif in brooding low-mid register (C4..C5):
+--   { offset_ticks, duration_ticks, midi_note, velocity } per 384-tick (6/8) bar.
+-- Harbour uses sparse, unhurried gates with deep nocturnal silence between phrases.
 local harbour_melody = {
-    { { 96, 120, 69, 76 }, { 240, 72, 67, 66 } },
-    { { 48, 96, 65, 74 }, { 192, 120, 64, 68 } },
-    { { 96, 120, 71, 78 }, { 240, 72, 69, 68 } },
-    { { 48, 168, 67, 74 } },
-    { { 96, 120, 64, 74 }, { 240, 72, 67, 66 } },
-    { { 48, 96, 72, 80 }, { 192, 120, 71, 70 } },
-    { { 96, 120, 67, 74 }, { 240, 72, 64, 66 } },
-    { { 48, 192, 62, 72 } },
+    { { 64, 72, 62, 54 }, { 192, 84, 67, 62 }, { 320, 52, 65, 50 } }, -- D4 -> G4 -> F4
+    { { 64, 72, 67, 56 }, { 192, 96, 70, 64 } },                      -- G4 -> Bb4 (breathe)
+    { { 64, 72, 67, 58 }, { 192, 72, 63, 54 }, { 288, 68, 60, 48 } }, -- G4 -> Eb4 -> C4
+    { { 64, 84, 65, 56 }, { 192, 108, 62, 48 } },                     -- F4 -> D4 (rest)
+    { { 64, 72, 67, 60 }, { 192, 88, 72, 68 }, { 320, 52, 70, 56 } }, -- G4 -> C5 -> Bb4
+    { { 64, 92, 68, 70 }, { 192, 84, 72, 72 }, { 320, 52, 68, 58 } }, -- Ab4 -> C5 -> Ab4 (crest)
+    { { 64, 84, 67, 62 }, { 192, 72, 63, 54 }, { 288, 68, 60, 48 } }, -- G4 -> Eb4 -> C4
+    { { 64, 72, 65, 52 }, { 192, 108, 62, 44 } },                     -- F4 -> D4 (settle)
 }
 
+-- Open-water transforms the exact same motif into singing dark legato with weighted pickups
+-- and brooding dynamic swells peaking across bars 5-6 (C5 and Phrygian Ab4).
 local open_water_melody = {
-    { { 0, 72, 69, 88 }, { 96, 72, 72, 92 }, { 192, 96, 74, 96 } },
-    { { 0, 72, 72, 86 }, { 144, 72, 69, 84 }, { 240, 72, 67, 82 } },
-    { { 0, 72, 71, 90 }, { 96, 72, 74, 94 }, { 192, 96, 76, 98 } },
-    { { 0, 72, 74, 88 }, { 144, 72, 71, 86 }, { 240, 72, 67, 84 } },
-    { { 0, 72, 72, 90 }, { 96, 72, 76, 94 }, { 192, 96, 79, 98 } },
-    { { 0, 72, 76, 88 }, { 144, 72, 74, 86 }, { 240, 72, 72, 84 } },
-    { { 0, 72, 71, 88 }, { 96, 72, 74, 92 }, { 192, 96, 76, 94 } },
-    { { 0, 72, 72, 88 }, { 144, 72, 69, 84 }, { 240, 72, 64, 82 } },
+    { { 0, 56, 62, 68 }, { 64, 112, 67, 82 }, { 192, 116, 65, 76 }, { 320, 56, 62, 68 } },
+    { { 0, 56, 65, 72 }, { 64, 112, 67, 84 }, { 192, 116, 70, 90 }, { 320, 56, 67, 74 } },
+    { { 0, 112, 67, 84 }, { 128, 56, 65, 72 }, { 192, 112, 63, 80 }, { 320, 56, 60, 70 } },
+    { { 0, 168, 65, 82 }, { 192, 148, 62, 74 } },
+    { { 0, 56, 63, 74 }, { 64, 112, 67, 88 }, { 192, 116, 72, 98 }, { 320, 56, 70, 84 } },
+    { { 0, 116, 68, 96 }, { 128, 56, 70, 84 }, { 192, 116, 72, 104 }, { 320, 56, 68, 86 } },
+    { { 0, 116, 67, 92 }, { 128, 56, 65, 78 }, { 192, 116, 63, 84 }, { 320, 56, 60, 74 } },
+    { { 0, 168, 65, 80 }, { 192, 144, 62, 70 } },
 }
+
+-- Slow dynamic ebb and flow peaking across the dark trough/Phrygian crest (bars 5-6).
+local bar_dynamics = { 0.90, 0.88, 0.94, 0.84, 1.00, 1.08, 0.96, 0.86 }
+
+local function scale_vel(v, factor)
+    local out = math.floor(v * factor + 0.5)
+    if out < 1 then return 1 end
+    if out > 127 then return 127 end
+    return out
+end
+
+-- Rolling slow 6/8 dark-water ostinato across six 64-tick steps (0..5 = 0.556 s/step).
+local open_arp_order = { 1, 2, 3, 4, 3, 2 }
+local open_arp_vels  = { 76, 52, 60, 74, 58, 50 }
 
 local function build_mood(open_water)
     local notes = {}
@@ -50,45 +119,54 @@ local function build_mood(open_water)
     for bar = 0, 7 do
         local ch = progression[bar + 1]
         local bar_tick = bar * 384
+        local dyn = bar_dynamics[bar + 1]
 
-        -- Harmonic bell-pad: sustained 3-note chord in harbour, 2-note rhythmic pulse in open-water.
+        -- Dark analog pad: slow staggered 3-note bloom releasing cleanly before the next barline
+        -- (latest onset 48 ticks + 180..204 dur = 1.98..2.19 s + 1.15 s release <= 3.34 s).
+        local pad_notes = open_water and ch.pad_open or ch.pad_calm
+        local pad_base_vel = open_water and 78 or 58
+        for idx, pitch in ipairs(pad_notes) do
+            local stagger = (idx - 1) * (open_water and 20 or 24)
+            local voice_tilt = (idx == 3) and 0.86 or 1.0
+            push(bar_tick + stagger, open_water and 200 or 180, "dark-pad", pitch,
+                scale_vel(pad_base_vel * voice_tilt, dyn))
+        end
+
+        -- Deep bass:
+        --   harbour    : slow, lingering dark root anchor with hushed cadence turns
+        --   open-water : heavy, weighted 6/8 nocturnal ocean-swell pulse (4 strokes/bar)
         if open_water then
-            push(bar_tick, 144, "bell-pad", ch.pad[1], 78)
-            push(bar_tick, 144, "bell-pad", ch.pad[3], 78)
-            push(bar_tick + 192, 120, "bell-pad", ch.pad[1], 68)
-            push(bar_tick + 192, 120, "bell-pad", ch.pad[3], 68)
+            push(bar_tick + 0,   96, "deep-bass", ch.bass,      scale_vel(108, dyn))
+            push(bar_tick + 128, 44, "deep-bass", ch.bass,      scale_vel(64,  dyn))
+            push(bar_tick + 192, 92, "deep-bass", ch.bass_alt,  scale_vel(92,  dyn))
+            push(bar_tick + 320, 48, "deep-bass", ch.bass_pass, scale_vel(74,  dyn))
         else
-            for _, pitch in ipairs(ch.pad) do
-                push(bar_tick, 288, "bell-pad", pitch, 66)
+            push(bar_tick, 264, "deep-bass", ch.bass, scale_vel(86, dyn))
+            if bar == 3 or bar == 5 or bar == 7 then
+                push(bar_tick + 256, 64, "deep-bass", ch.bass_alt, scale_vel(54, dyn))
             end
         end
 
-        -- Deep bass: half-note anchor in harbour, driving octave eighth-note pulse in open-water.
+        -- Water arpeggio (short gates on the host's generated boating keys):
+        --   harbour    : ultra-sparse 2-3 slow droplets per bar (~1.1 s spacing)
+        --   open-water : rolling slow 6/8 wave ostinato (6 steps/bar, 0.556 s/step)
         if open_water then
-            for step = 0, 6 do
-                local pitch = (step % 2 == 0) and ch.bass or (ch.bass + 12)
-                local vel = (step % 2 == 0) and 92 or 76
-                push(bar_tick + step * 48, 32, "deep-bass", pitch, vel)
+            for step = 0, 5 do
+                local pitch = ch.arp[open_arp_order[step + 1]]
+                push(bar_tick + step * 64, 28, "water-arp", pitch,
+                    scale_vel(open_arp_vels[step + 1], dyn))
             end
         else
-            push(bar_tick, 144, "deep-bass", ch.bass, 78)
-            push(bar_tick + 192, 120, "deep-bass", ch.fifth, 62)
-        end
-
-        -- Glass arpeggio: gentle quarter ripples in harbour, 8-step ostinato in open-water.
-        if open_water then
-            for step = 0, 7 do
-                local idx = (step < 4) and (step + 1) or (8 - step)
-                local vel = (step % 2 == 0) and 74 or 62
-                push(bar_tick + step * 48, 24, "glass-arp", ch.arp[idx], vel)
-            end
-        else
-            for step = 0, 3 do
-                push(bar_tick + step * 96 + 24, 44, "glass-arp", ch.arp[step + 1], 58)
+            local calm_steps = (bar % 2 == 0)
+                and { { 64, 1, 52 }, { 192, 3, 56 }, { 320, 2, 46 } }
+                or  { { 128, 2, 50 }, { 256, 4, 54 } }
+            for _, item in ipairs(calm_steps) do
+                push(bar_tick + item[1], 28, "water-arp", ch.arp[item[2]],
+                    scale_vel(item[3], dyn))
             end
         end
 
-        -- Lead voice: lyrical D Dorian phrasing in harbour, brighter active line in open-water.
+        -- Brooding low-register nocturnal lead voice.
         local phrase = open_water and open_water_melody[bar + 1] or harbour_melody[bar + 1]
         for _, item in ipairs(phrase) do
             push(bar_tick + item[1], item[2], "night-lead", item[3], item[4])
@@ -98,10 +176,10 @@ local function build_mood(open_water)
     return {
         id = open_water and "open-water" or "harbour",
         controls = {
-            { part = "bell-pad", gain = open_water and 0.72 or 0.56, brightness = open_water and 0.64 or 0.34 },
-            { part = "glass-arp", gain = open_water and 0.68 or 0.42, brightness = open_water and 0.78 or 0.38 },
-            { part = "night-lead", gain = open_water and 0.84 or 0.62, brightness = open_water and 0.84 or 0.42 },
-            { part = "deep-bass", gain = open_water and 0.86 or 0.66, brightness = open_water and 0.62 or 0.24 },
+            { part = "dark-pad",   gain = open_water and 0.38 or 0.32, brightness = open_water and 0.14 or 0.02 },
+            { part = "water-arp",  gain = open_water and 0.84 or 0.73, brightness = open_water and 0.52 or 0.40 },
+            { part = "night-lead", gain = open_water and 0.43 or 0.39, brightness = open_water and 0.22 or 0.12 },
+            { part = "deep-bass",  gain = open_water and 0.96 or 0.86, brightness = open_water and 0.30 or 0.23 },
         },
         notes = notes,
     }
@@ -119,10 +197,10 @@ return {
         phrase_ticks = 3072,
         transition_ticks = 384,
         parts = {
-            { id = "bell-pad", voice = "bell-pad" },
-            { id = "glass-arp", voice = "glass-arp" },
+            { id = "dark-pad",   voice = "dark-pad" },
+            { id = "water-arp",  voice = "water-arp" },
             { id = "night-lead", voice = "night-lead" },
-            { id = "deep-bass", voice = "deep-bass" },
+            { id = "deep-bass",  voice = "deep-bass" },
         },
         moods = { build_mood(false), build_mood(true) },
         default_mood = "harbour",
