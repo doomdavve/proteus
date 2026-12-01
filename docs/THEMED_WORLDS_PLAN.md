@@ -1,7 +1,8 @@
 # Themed worlds
 
 **State** — Started 2026-12-01 on local branch `feat/themed-worlds` (from `feat/procedural-world-g5`).
-**Open** — TW1–TW5 below. No GPU frame time or reflection cost has been measured for mountains.
+**Open** — TW3–TW5 below. The chase camera enters the rock beside a sea cliff (TW2d). No GPU frame
+time or reflection cost has been measured for mountains.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
 **Next** — the user's GPU drive of `build/tw2d/lofoten` (TW2 and TW2d are implemented and agent-checked,
@@ -278,4 +279,9 @@ of dicts. sin, cos and atan2 come from the platform libm in both.
 Verified 2026-12-01 on the Debug build: 29 selected CTest tests pass (generator, exact, sites, fleet,
 recipe, coast, pack, diagnostics, atlas bake). The voyage plan of seeds 5, 22 and 24 is the same with
 1, 3 and 8 workers. New tests compare a cached rebuild with a fresh one, and the search, indexes and
-memos with their plain definitions. The full suite, other seeds and other platforms were not run.
+memos with their plain definitions. The full suite, other seeds and other platforms were not run at that step.
+
+Later on 2026-12-01: seeds 103 and 107, unused while optimising, also bake byte-identically to their
+G5j references (33 s and 27 s). The rebuild test builds three worlds instead of six (36 s) and fails when
+the shared terrain or the shared heights are broken on purpose. The full CTest suite passes 674 of
+674 (`793ac7f`, M1 Max, Debug, GPU tests off, 8 jobs, 126 s).
