@@ -30,10 +30,19 @@
     },
     {
       "name": "full",
-      "displayName": "Every enabled test, before handing off",
+      "displayName": "Every enabled test but world generation, before handing off",
       "configurePreset": "dev",
+      "filter": { "exclude": { "label": "^worldgen$" } },
       "output": { "outputOnFailure": true },
       "execution": { "jobs": 8 }
+    },
+    {
+      "name": "worldgen",
+      "displayName": "World generation bakes, before handing off generator changes",
+      "configurePreset": "dev",
+      "filter": { "include": { "label": "^worldgen$" } },
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 8, "noTestsAction": "error" }
     }
   ]
 }

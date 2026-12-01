@@ -649,7 +649,195 @@ static int supply_commands(void)
     return 0;
 }
 
+static int music_control_capabilities(void)
+{
+    static const struct {
+        const char *kind, *location, *caps;
+        unsigned state_version;
+        BoatPluginStatus status;
+        const char *field;
+    } cases[] = {
+        { "voyage", "outer",
+            "\"voyage.define\",\"scene.define\",\"objective.hud\",\"objective.timers\","
+            "\"music.define\",\"music.control\"",
+            3, BOAT_PLUGIN_OK, "" },
+        { "voyage", "outer", "\"voyage.define\",\"objective.hud\",\"music.define\"", 2,
+            BOAT_PLUGIN_OK, "" },
+        { "free", "outer", "\"free.define\",\"music.define\",\"music.control\"", 1, BOAT_PLUGIN_OK,
+            "" },
+        { "free", "outer", "\"free.define\",\"objective.hud\",\"music.define\",\"music.control\"",
+            5, BOAT_PLUGIN_OK, "" },
+        { "race", "outer", "\"race.define\",\"music.define\",\"music.control\"", 1, BOAT_PLUGIN_OK,
+            "" },
+        { "match", "any", "\"match.define\",\"music.define\",\"music.control\"", 1, BOAT_PLUGIN_OK,
+            "" },
+        { "course", "basin", "\"course.define\",\"music.define\",\"music.control\"", 1,
+            BOAT_PLUGIN_OK, "" },
+        { "voyage", "outer", "\"voyage.define\",\"music.control\"", 1, BOAT_PLUGIN_MANIFEST,
+            "capabilities[2]" },
+        { "free", "outer", "\"free.define\",\"music.control\",\"music.define\"", 1,
+            BOAT_PLUGIN_MANIFEST, "capabilities[2]" },
+        { "voyage", "outer", "\"voyage.define\",\"music.define\",\"objective.hud\"", 1,
+            BOAT_PLUGIN_MANIFEST, "capabilities[3]" },
+        { "free", "outer", "\"free.define\",\"music.define\",\"music.control\"", 2,
+            BOAT_PLUGIN_MANIFEST, "state_version" },
+        { "free", "archipelago", "\"free.define\",\"music.define\"", 1, BOAT_PLUGIN_MANIFEST,
+            "capabilities" },
+    };
+    static const char test_assets[]
+        = ",\"assets\":[{\"id\":\"instruments\",\"path\":\"bank.json\","
+          "\"format\":\"proteus.synth-bank.v1\",\"bytes\":10,"
+          "\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}]";
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        char json[1024];
+        snprintf(json, sizeof(json),
+            "{\"id\":\"test.music\",\"name\":\"Music\",\"api\":1,\"kind\":\"%s\","
+            "\"entry\":\"main.lua\",\"location\":\"%s\",\"capabilities\":[%s],\"state_version\":%"
+            "u%s}",
+            cases[i].kind, cases[i].location, cases[i].caps, cases[i].state_version,
+            strstr(cases[i].caps, "\"music.define\"") ? test_assets : "");
+        BoatPluginManifest manifest = { 0 };
+        BoatPluginStatus status
+            = boat_plugin_parse_manifest(json, strlen(json), NULL, &manifest, &diagnostic);
+        CHECK(status == cases[i].status);
+        if (status == BOAT_PLUGIN_OK) {
+            CHECK(manifest.music_define && manifest.music_version == BOAT_PLUGIN_MUSIC_VERSION);
+            CHECK(manifest.state_version == cases[i].state_version);
+        } else {
+            CHECK(!strcmp(diagnostic.file, "plugin.json")
+                && !strcmp(diagnostic.field, cases[i].field));
+        }
+    }
+    return 0;
+}
+
+static int music_requests(void)
+{
+    static const char cue31[] = "c234567890123456789012345678901";
+    static const char mood31[] = "m234567890123456789012345678901";
+    CHECK(strlen(cue31) == 31 && strlen(mood31) == 31);
+    static const char script[]
+        = "return {"
+          "init=function(c) return {mood='harbour'}, {"
+          "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='harbour'}} end,"
+          "update=function(c,s) s.mood='open-water'; return s, {"
+          "{kind='hud.set',generation=c.generation,id='mood',label='MOOD',value=1},"
+          "{kind='music.request',generation=c.generation,"
+          "cue='c234567890123456789012345678901',mood='m234567890123456789012345678901'}} end,"
+          "migrate=function(c,s) return s, {"
+          "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='harbour'}} end}";
+    BoatPluginObjective o = fresh();
+    BoatPluginObjective denied = o;
+    CHECK(step(&denied, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+    CHECK(!denied.initialized && !denied.command_count && !strcmp(diagnostic.file, "main.lua")
+        && !strcmp(diagnostic.field, "commands[1]") && strstr(diagnostic.message, "music.control"));
+    o.music_control_enabled = true;
+    uint64_t before_init_digest = boat_plugin_objective_digest(&o);
+    CHECK(before_init_digest);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.command_count == 1 && !strcmp(o.commands[0].kind, "music.request")
+        && !strcmp(o.commands[0].cue, "a-little-boat") && !strcmp(o.commands[0].mood, "harbour")
+        && !o.commands[0].id[0] && !o.commands[0].label[0] && !o.commands[0].value);
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_UPDATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.command_count == 2 && !strcmp(o.commands[1].kind, "music.request")
+        && !strcmp(o.commands[1].cue, cue31) && !strcmp(o.commands[1].mood, mood31)
+        && o.hud_count == 1);
+    const char *moods[] = { "harbour", mood31 };
+    BoatPluginMusicCatalog catalog = { .cue = cue31, .moods = moods, .mood_count = 2 };
+    CHECK(boat_plugin_objective_check_music(&o, "main.lua", &catalog, &diagnostic));
+    // Unknown cue or mood IDs fail with structured diagnostics and leave active state untouched.
+    BoatPluginMusicCatalog wrong_cue = { .cue = "other-cue", .moods = moods, .mood_count = 2 };
+    CHECK(!boat_plugin_objective_check_music(&o, "main.lua", &wrong_cue, &diagnostic));
+    CHECK(diagnostic.status == BOAT_PLUGIN_SCHEMA && !strcmp(diagnostic.file, "main.lua")
+        && !strcmp(diagnostic.field, "commands[2].cue"));
+    const char *only_harbour[] = { "harbour" };
+    BoatPluginMusicCatalog wrong_mood = { .cue = cue31, .moods = only_harbour, .mood_count = 1 };
+    CHECK(!boat_plugin_objective_check_music(&o, "main.lua", &wrong_mood, &diagnostic));
+    CHECK(diagnostic.status == BOAT_PLUGIN_SCHEMA && !strcmp(diagnostic.file, "main.lua")
+        && !strcmp(diagnostic.field, "commands[2].mood"));
+
+    // Invalid music.request forms: missing/malformed/non-string/extra/duplicate/stale generation.
+    static const struct {
+        const char *cmds, *field;
+    } bad[] = {
+        { "{kind='music.request',generation=c.generation,mood='harbour'}", "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat'}",
+            "commands[1].mood" },
+        { "{kind='music.request',generation=c.generation,cue=123,mood='harbour'}",
+            "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood=true}",
+            "commands[1].mood" },
+        { "{kind='music.request',generation=c.generation,cue={},mood='harbour'}",
+            "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,cue='',mood='harbour'}",
+            "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,"
+          "cue='c2345678901234567890123456789012',mood='harbour'}",
+            "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',"
+          "mood='m2345678901234567890123456789012'}",
+            "commands[1].mood" },
+        { "{kind='music.request',generation=c.generation,cue='BadCue',mood='harbour'}",
+            "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='1mood'}",
+            "commands[1].mood" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='a/b'}",
+            "commands[1].mood" },
+        { "{kind='music.request',generation=c.generation,cue='a'..string.char(0)..'b',mood='ok'}",
+            "commands[1].cue" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='harbour',"
+          "id='x'}",
+            "commands[1].id" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='harbour',"
+          "value=1}",
+            "commands[1].value" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='harbour',"
+          "extra=1}",
+            "commands[1].extra" },
+        { "{kind='music.request',generation=0,cue='a-little-boat',mood='harbour'}",
+            "commands[1].generation" },
+        { "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='harbour'},"
+          "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='open-water'}",
+            "commands[2]" },
+        { "{kind='hud.set',generation=c.generation,id='ok',label='OK',value=1},"
+          "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='bad mood'}",
+            "commands[2].mood" },
+    };
+    BoatPluginObjective committed = o;
+    uint64_t committed_digest = boat_plugin_objective_digest(&committed);
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        BoatPluginObjective rejected = committed;
+        char source[1024];
+        snprintf(source, sizeof(source),
+            "return {update=function(c,s) s.mood='mutated'; c.random(); return s,{%s} end}",
+            bad[i].cmds);
+        CHECK(step(&rejected, source, BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0)
+            == BOAT_PLUGIN_SCHEMA);
+        CHECK(rejected.quarantined);
+        CHECK(boat_plugin_objective_digest(&rejected) == committed_digest);
+        CHECK(!memcmp(&rejected.state, &committed.state, sizeof(committed.state)));
+        CHECK(rejected.command_count == committed.command_count);
+        CHECK(!strcmp(diagnostic.file, "main.lua") && !strcmp(diagnostic.field, bad[i].field));
+    }
+    // Non-music commands reject music fields.
+    BoatPluginObjective rejected = committed;
+    CHECK(step(&rejected,
+              "return {update=function(c,s) return s,{{kind='hud.set',generation=c.generation,"
+              "id='x',label='X',value=1,cue='a-little-boat'}} end}",
+              BOAT_PLUGIN_OBJECTIVE_UPDATE, 24, NULL, 0)
+        == BOAT_PLUGIN_SCHEMA);
+    CHECK(rejected.quarantined && !strcmp(diagnostic.field, "commands[1].cue"));
+    CHECK(boat_plugin_objective_digest(&rejected) == committed_digest);
+    // Migration may emit music.request too.
+    o = committed;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_MIGRATE, 12, NULL, 0) == BOAT_PLUGIN_OK);
+    CHECK(o.command_count == 1 && !strcmp(o.commands[0].mood, "harbour"));
+    return 0;
+}
+
 static const TestCase cases[] = {
+    TEST_CASE(music_control_capabilities),
+    TEST_CASE(music_requests),
     TEST_CASE(work_commands),
     TEST_CASE(supply_commands),
     TEST_CASE(independent_budgets),

@@ -1,9 +1,10 @@
 # Music plugin v1 proposal (AM0)
 
-Status: AM1 standalone free-package subset implemented; game/control/browser integration proposed.
+Status: AM1–AM3 implemented locally (AM3 pending full-suite/browser/Windows qualification); contract remains proposed here until AM5 moves it into `PLUGIN_API.md`.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md). Evidence: [AM0](MUSIC_AM0.md).
-The [current API](PLUGIN_API.md#standalone-music-audition-am1) describes the implemented
-standalone scope; gameplay grants, control requests and browser carriers below remain planned.
+The [current API](PLUGIN_API.md#standalone-music-audition-am1) describes the standalone scope;
+AM3 game ownership, context hysteresis, `PSTD` wire, browser v3 export and room references
+below align with the local AM3 implementation ahead of AM4/AM5 qualification and promotion.
 
 ## Versioning and package
 
@@ -43,9 +44,10 @@ bank ID, but no Lua source or local path. The bank hash still covers its origina
 This gives native and browser a specified common identity; AM1 must implement golden vectors.
 
 The [example directory](examples/music-v1/README.md) contains the proposed manifest, Lua
-composition and bank. It is accepted by the standalone audition and excluded from the runtime catalog. The game
-rejects its experimental grants. [A little boat](../plugins/music-audition/README.md) is the
-musical audition package; both use the same native decoder.
+composition and bank. [A little boat](../plugins/music-audition/README.md) and the second
+package [Night Harbour](../plugins/music-night-harbour/README.md) (`proteus.music-night-harbour`,
+cue `night-harbour`) are complete `music.define` packages using the same native decoder and
+`BoatMusicCatalog` resolution.
 
 ## Music descriptor
 
@@ -94,19 +96,35 @@ integer in authored generation code for reproducible auditions, not wall time or
 
 A bank has exactly `version = 1`, `format = "proteus.synth-bank"` and `voices` (1–8).
 Each voice has exactly `id`, `wave`, `attack_ms`, `release_ms`, `polyphony`.
-Wave is `sine`, `triangle`, `saw`, `square`, `boating-keys`, `boating-hum` or `boating-bass`. Attack is integer 4..500 ms, release is integer
-10..2000 ms, polyphony is integer 1..4. Sum of all voice polyphonies is at most 32. Each part
-uses a distinct voice in v1, so the polyphony sum bounds active notes across parts.
+All 20 `wave` values are: basic oscillators `sine`, `triangle`, `saw`, `square`; boating recipes
+`boating-keys`, `boating-hum`, `boating-bass`; analog synth `juno-pad`, `juno-strings`, `sh101-bass`,
+`synth-pluck`, `analog-lead`, `analog-brass`, `sub-bass`; FM synth `fm-epiano`, `fm-bell`,
+`fm-bass`, `warm-organ`; and percussion `drum-kit`, `punch-kick`. Attack is integer 4..500 ms,
+release is integer 10..2000 ms, and polyphony is integer 1..4 (sum across voices at most 32).
+Each part uses a distinct voice in v1, so the polyphony sum bounds active notes across parts.
 
 The three boating recipes generate fixed three-second, 22050 Hz mono PCM during preparation.
 Their attack metadata is fixed at 12/75/12 ms respectively and release at 10 ms; the sample
-carries its natural decay. Arbitrary sample files remain excluded.
+carries its natural decay. Basic oscillators and all 13 analog/FM/percussion sound-bank voices
+use their declared `4..500` ms attack and `10..2000` ms release bounds. Arbitrary sample files
+remain excluded. `drum-kit` (`DrumSynth`) repeats its pitch-class layout each octave across MIDI
+`12..127`: `C..D#` (`0..3`) = kick/bass, `E..F#` (`4..6`) = hi-hat (`E`/`F` longer, `F#`
+shorter/tighter), and `G..B` (`7..11`) = snare, with higher octaves shifting pitch and decay.
 
-The pinned SunVox adapter constructs a Generator or Sampler -> Filter -> Output path per voice; no
-SunVox project is loaded. At most 16 created modules plus the slot Output, one slot per render
-instance. Set waveform, attack, release and polyphony through named, verified controller
-mappings in the host. Round envelope values to the engine's available units and report them
-in preview diagnostics. Brightness maps exponentially from 400 to 8000 Hz (14000 Hz for boating recipes), using the Filter's
+The pinned SunVox adapter constructs a `<Generator|Sampler|Analog generator|FM|DrumSynth|Kicker>`
+-> `Filter` -> sink path per voice; no SunVox project is loaded. Chorus-enabled voices (`juno-pad`,
+`juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`, `fm-bell`, `warm-organ`) route into a
+lazy shared 3-module stereo BBD chorus bus (`chorus_in` `Amplifier` -> `chorus_fl` `Flanger` ->
+`chorus_dl` `Delay` -> sink) created once per slot only when at least one chorus voice is present;
+all other 13 voices route dry to the slot sink (either Output `0` or the optional `slot_master`
+`Amplifier`). This uses at most 20 created modules per slot (up to 16 part modules + 1 optional
+`slot_master` + 3 optional chorus bus modules) plus Output `0`, one slot per render instance. Set
+waveform, attack, release and polyphony through named, verified controller mappings in the host;
+in the browser Wasm bridge (`web/music_bridge.js` / `boat_music_sunvox_graph_web.c`), `sendNote`
+applies the voice's `relnote` offset because pinned `sunvox.wasm` 2.1.4 omits
+`_sv_set_module_relnote`. Round envelope values to the engine's available units and report them
+in preview diagnostics. Brightness maps exponentially from 400 to 8000 Hz for basic oscillators,
+and from 400 to 14000 Hz for boating recipes and all 13 sound-bank voices, using the Filter's
 low-pass mode. Controller quantisation is permitted within one raw controller unit; byte-exact
 PCM across architectures is not promised. Gain is applied to the part, with host headroom
 and independent listener gain; it is never a master volume command.
@@ -150,30 +168,40 @@ changes affect only newly scheduled notes. Preview reports queued-frame latency.
 unknown IDs or stale owner revisions yield diagnostics without changing the active cue.
 The exact C transaction opcode/codec is AM2 implementation work, not a new shipped Lua method.
 
-Off always wins. Existing explicit fixed-track selection wins over a package suggestion.
-AM3 adds Auto/package selection; there the explicitly selected session package is the sole
-music owner, with no racing callbacks or implicit stacking. Missing assets, unsupported
-versions, failed initial preparation or owner removal choose the existing default fixed track;
-a failed reload retains the previous working cue. Music does not affect authoritative gameplay.
-Pause/focus follows the current music policy; Off does not mute engine/water effects.
+Off always wins. Existing explicit fixed-track selection wins over `Auto` and package
+suggestions (`Off > explicit fixed track > Auto`). `Auto` selects the explicitly active session
+package (or locally resolved room cue, with room cues overriding the solo session owner when
+joined) as sole music owner, with no racing callbacks or implicit stacking. Missing assets,
+unsupported versions, unavailable backends or failed initial preparation fall back to the
+default fixed track (`A little boat`); a failed reload retains the previous working cue.
+`BoatMusicContext` samples virtual simulation state (`speed_mps`, `speed_norm`, `area`,
+`activity`, `intensity`, `paused`, `focused`) with Schmitt-trigger energy tiers `0..3` and a
+750 ms default virtual-clock dwell (`BoatMusicContextState`), mapping calm/open/work/race/storm
+mood IDs cleanly and freezing dwell while paused or unfocused. Music does not affect
+authoritative gameplay. Pause/focus follows the current music policy; Off does not mute
+engine/water effects.
 
-A room carries only a small presentation reference: version, package ID, cue ID and SHA-256
-content identity. Its identity covers canonical score plus bank bytes; no source, score arrays,
-engine graphs or note stream enters core room definitions. Clients resolve only an installed
-catalog/cache entry with the exact hash. Missing music never blocks joining. Late join begins
-a local phrase; exact synchronisation between listeners is not a v1 goal. Protocol/schema
-changes and maximum reference wire size must be assigned in AM3 rather than silently extending
-current 16 KiB room definitions or 1100-byte net messages.
+A room carries only a compact `BoatRoomMusicRef` presentation reference (`BOAT_ROOM_VERSION = 8`,
+`BOAT_NET_VERSION = 18`; see [protocol v18](MULTIPLAYER_PROTOCOL.md)): `present` (1 byte) plus,
+when present, version 1, `package_id` (1–31 bytes), `cue_id` (1–31 bytes) and 32-byte raw
+SHA-256 content identity. Its identity covers canonical score plus bank bytes; no source, score
+arrays, engine graphs or note stream enters core room definitions. Clients resolve only an
+installed `BoatMusicCatalog` / cache / bundled entry with the exact `package_id`, `cue_id` and
+`sha256` (no automatic remote downloads). Missing music never blocks joining. Late join begins
+a local phrase; exact synchronisation between listeners is not a v1 goal.
 
 ## Browser carrier, staging and failure
 
-AM3 introduces source-export wrapper v3 for packages with assets, retaining v2 for packages
-without them. V3 includes the existing manifest/source/modules and a separate `assets` array
-of `{ id, encoding = "utf8", text }`; hashing uses the UTF-8 bytes of text. No base64 or binary
-payload in Lua source. One 8 KiB bank and a 512 KiB JSON wrapper ceiling allow escaped source
-without enlarging Lua limits. Bank bytes travel once into the asset store; worker descriptor
-results carry checked metadata/handles. Update PSTC/staging record versions and capacities
-explicitly; current source images and worker records do not transport this field.
+AM3 implements source-export wrapper v3 (`version: 3`) for packages with assets, retaining v2
+for packages without them. V3 includes the existing manifest/source/modules and a separate
+`assets` array of `{ id, encoding: "utf8", text }`; hashing uses the UTF-8 bytes of `text`.
+No base64 or binary payload enters Lua source. One 8 KiB bank and a 512 KiB JSON wrapper
+ceiling allow escaped source without enlarging Lua limits. Bank bytes travel once into the
+asset store and across the `PSTD` (`0x50535444`) wire format (`BoatPluginDecoded` /
+`BoatPluginRevision.music`). Browser playback uses `web/music_bridge.js` and
+`boat_music_sunvox_graph_web.c` (`OFFLINE | FLOAT32` pull bridge) when `tools/package_web.py
+--sunvox-sdk <dir>` stages `sunvox/*` and `licenses/sunvox/*`, falling back cleanly to fixed
+XM playback when absent.
 
 Validate complete candidates before atomic installation: definition, asset identity, bank
 schema, controller mapping, computed polyphony and prepared render resources. Failed staging
@@ -193,7 +221,7 @@ separate manual qualification. AM1 implements the descriptor, not this entire ro
 
 The audition accepts a 32-bar score period so the complete original A little boat melody
 can be compared at 84 BPM, including its one-beat delayed entry over rolled chords. This period
-is for score repetition. AM2 must introduce a shorter musical transition grid and preserve
-song position when selecting a mood; waiting for the full 32-bar repeat would be unresponsive.
-Transition polyphony must be checked against that grid when it is introduced. The current
-standalone tool still starts selected moods afresh and implements no live transition API.
+is for score repetition. AM2 adds optional `transition_ticks` (default 384, 768 in A little boat)
+so `music_audition --live` and `--switch` preserve song position across shorter harmonic joins
+rather than waiting for the full 32-bar repeat, with grid-aware cross-mood release polyphony
+validation.

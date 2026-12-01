@@ -1,5 +1,5 @@
 // Device-free original audio reference for the AM1 articulation regression.
-#include "tools/music_am1_voice.h"
+#include "music/boat_music_voice.h"
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>

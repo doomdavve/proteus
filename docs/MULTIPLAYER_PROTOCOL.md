@@ -1,4 +1,4 @@
-# Multiplayer protocol v17
+# Multiplayer protocol v18
 
 Written 2026-10-23 with multiplayer M3 (v1); v2, 2026-10-24, adds the
 [deathmatch](DEATHMATCH_PLAN.md) room mode in Accept and the MatchState and MatchEvent messages. This document owns the byte layout, delivery classes,
@@ -6,6 +6,12 @@ validation rules and version policy of the boating network protocol. Task status
 and acceptance stay in the [multiplayer plan](MULTIPLAYER_PLAN.md); the codec is
 [`src/net/boat_net_protocol.[ch]`](../src/net/boat_net_protocol.h) and its fixtures are in
 [`tests/net/validate_boat_net.c`](../tests/net/validate_boat_net.c).
+
+v18 uses room definition version 8 (AM3.4, 2026-12-01). It appends a compact `BoatRoomMusicRef`
+presentation reference to every room definition after marks (`u8` present 0 or 1; when 1: `u8`
+version 1, `u8` length + printable ASCII package ID 1–31, `u8` length + cue ID 1–31, and 32 raw
+SHA-256 bytes). Rooms without music add a single zero byte; scores and synth banks never travel on
+the wire. v17 peers reject v18 at Hello.
 
 v17 uses room definition version 7 (G4a, 2026-11-29; the owner accepted the compatibility break). It raises the scene berth capacity from 32 to 128 (the count stays one byte) and the encoded definition limit from 16384 to 32768 bytes (`DefinitionBegin` and `RevisionBegin` accept 1–32768; the world checkpoint limit is unchanged), and extends each service after `u32` start tick with `u32` repeat ticks, `u16` runs (0 or 1 is one run, at most 256), `u8` later-call count (0–3) and, per later call, the berth ID and a `u8` dock piece. The service wire and room digest change; the scene digest is unchanged for services without repeats or later calls. v16 peers reject v17 at Hello.
 
@@ -287,7 +293,7 @@ instead of entering the world. The definition is a fieldwise, pointer-free encod
 
 | Field | Type |
 | --- | --- |
-| version (5) | u8 |
+| version (8) | u8 |
 | mode (0 free, 1 deathmatch, 2 race) | u8 |
 | location (0 basin, 1 outer; v12) | u8 |
 | flags: bit 0 has rules, bit 1 has a scene, bit 2 has marks | u8 |
@@ -296,6 +302,7 @@ instead of entering the world. The definition is a fieldwise, pointer-free encod
 | deathmatch: match rules and combat rules | `u32`/`f32` fields as in the checkpoint's rules |
 | scene, when present | the L1–L4 fieldwise scene (marina, traffic, gulls) |
 | marks, when flagged | `u8` count 1–16; per mark `u8` length + id, `u8` length + name, `f32` x, z, radius |
+| music reference | `u8` present (0/1); when 1: `u8` version (1), `u8` length + package ID (1–31), `u8` length + cue ID (1–31), 32-byte SHA-256 |
 
 For an open-path traffic actor, its existing traffic fields are followed by a `u8` piece count
 (1–4) and a `u8` loop flag (0 or 1). Each piece carries `u8` kind (0 line, 1 arc), `u64` dwell ticks, `u64` duration ticks,
@@ -826,7 +833,7 @@ rate limit in the process; the firewall owns that (hardening plan H4).
 ## Version rules
 
 - Any change to a byte layout, a message type, a channel or a rule above increments the
-  protocol version. v17 rejects every other version, v1–v16 included; there is no negotiation or
+  protocol version. v18 rejects every other version, v1–v17 included; there is no negotiation or
   migration.
 - A handling change increments `BOAT_PHYSICS_REVISION`; a change to public-room location/shore geometry, the
   cannon constants, the fleet/wake contract or a weather recipe changes the content digest.
@@ -850,7 +857,7 @@ rate limit in the process; the firewall owns that (hardening plan H4).
   `objective_state` memory-transport case, where two clients and a late joiner mirror the
   server's HUD, including under loss profile F;
 - the snapshot size (768), the race GO tick and held flag, slot field offsets and an FNV-1a 64
-  digest of a hand-built snapshot's bytes (`8900f33b2bbf9abb` at v17, `ba5cc3b24b7e9b48` at v16, `4a3e64a040257a35` at v15, `4fc3a7e799ace302` at v14 and `84f8b6b8504d881f` at v13, only the header's version byte changing; `7bb4635201d38223` earlier; v8 was `413083c341105850`, v5 was
+  digest of a hand-built snapshot's bytes (`1b8e01b7ca8977ee` at v18, `8900f33b2bbf9abb` at v17, `ba5cc3b24b7e9b48` at v16, `4a3e64a040257a35` at v15, `4fc3a7e799ace302` at v14 and `84f8b6b8504d881f` at v13, only the header's version byte changing; `7bb4635201d38223` earlier; v8 was `413083c341105850`, v5 was
   `4de7f51f1c0586cc`, v4's was `9f816f6333e7646f`, v3's `690c711d99578e10`);
 - round trips of all 29 types (Accept now carries the revision), rejection of every truncation, and a declared extra byte;
 - header, field, non-finite and range faults, including the room mode, a race room away from

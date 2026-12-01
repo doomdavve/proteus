@@ -279,14 +279,6 @@ class AtlasBake(unittest.TestCase):
         kinds = {c['kind'] for c in self.manifest['voyages']['craft']}
         self.assertEqual(kinds, {'ferry', 'fisher', 'leisure'})
 
-    def test_default_bake_untouched(self):
-        shipped = ROOT / "assets/geometry/archipelago"
-        manifest = json.loads((shipped / "manifest.json").read_text())
-        self.assertEqual(hashlib.sha256((shipped / "scenery.bin").read_bytes()).hexdigest(),
-                         manifest['scenery_sha256'])
-        self.assertEqual(manifest['seed'], 41717)
-        self.assertEqual(manifest['recipe'], 7)
-
 
 class DressedOtherSeed(unittest.TestCase):
     """G3a/G4b: a seed beyond the pilot bakes fully dressed with its own generated voyages."""
@@ -368,6 +360,18 @@ class Rebuild(unittest.TestCase):
         want, got = self.state(fresh), self.state(again)
         for key in want:
             self.assertEqual(got[key], want[key], key)
+
+
+class ShippedBake(unittest.TestCase):
+    """The shipped pack is the recorded one. Bakes nothing: its own test in the full lane."""
+
+    def test_default_bake_untouched(self):
+        shipped = ROOT / "assets/geometry/archipelago"
+        manifest = json.loads((shipped / "manifest.json").read_text())
+        self.assertEqual(hashlib.sha256((shipped / "scenery.bin").read_bytes()).hexdigest(),
+                         manifest['scenery_sha256'])
+        self.assertEqual(manifest['seed'], 41717)
+        self.assertEqual(manifest['recipe'], 7)
 
 
 if __name__ == "__main__":

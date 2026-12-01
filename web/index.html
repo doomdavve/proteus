@@ -138,6 +138,19 @@
     const script = document.createElement('script');
     script.src = webFiles['wake_velocity.js'];
     script.onerror = () => Module.onAbort();
+    const loadOptionalScript = src => {
+      const s = document.createElement('script');
+      s.async = false;
+      s.src = src;
+      s.onerror = () => {};
+      document.body.appendChild(s);
+    };
+    if (webFiles['sunvox.js'] && webFiles['sunvox_lib_loader.js']) {
+      loadOptionalScript(webFiles['sunvox.js']);
+      loadOptionalScript(webFiles['sunvox_lib_loader.js']);
+    }
+    loadOptionalScript(webFiles['music_bridge.js'] || 'music_bridge.js');
+    script.async = false;
     document.body.appendChild(script);
   </script>
 </body>

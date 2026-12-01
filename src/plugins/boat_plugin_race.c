@@ -49,6 +49,8 @@ BoatPluginStatus boat_plugin_decode_race(const BoatPluginManifest *manifest,
     BoatPluginDiagnostic *d = diagnostic ? diagnostic : &scratch;
     if (boat_plugin_kind_parse(manifest->kind) != BOAT_PLUGIN_KIND_RACE)
         return fail(d, BOAT_PLUGIN_MANIFEST, "plugin.json", "kind", "requires a race host");
+    if (boat_plugin_take_music(manifest, data->has_music, d) != BOAT_PLUGIN_OK)
+        return d->status;
     const char *file = manifest->entry;
     BoatPluginRace r = { .manifest = *manifest };
     static const char *const gate_names[] = { BOAT_PLUGIN_GATE_FIELDS };

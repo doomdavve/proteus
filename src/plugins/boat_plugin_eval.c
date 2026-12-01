@@ -171,10 +171,19 @@ static bool checkpoint(const BoatPluginObjective *o)
             if (!strcmp(o->timers[j].id, t->id))
                 return false;
     }
+    unsigned musics = 0;
     for (unsigned i = 0; i < o->command_count; ++i) {
         const BoatPluginCommand *c = &o->commands[i];
-        if (!text(c->kind, sizeof(c->kind), false) || !text(c->id, sizeof(c->id), false)
-            || !text(c->label, sizeof(c->label), true) || c->generation != o->generation)
+        if (!text(c->kind, sizeof(c->kind), false) || c->generation != o->generation)
+            return false;
+        if (!strcmp(c->kind, "music.request")) {
+            if (!o->music_control_enabled || ++musics > 1 || c->id[0] || c->label[0] || c->value
+                || !boat_plugin_music_id_valid(c->cue, sizeof(c->cue))
+                || !boat_plugin_music_id_valid(c->mood, sizeof(c->mood)))
+                return false;
+            continue;
+        }
+        if (!text(c->id, sizeof(c->id), false) || !text(c->label, sizeof(c->label), true))
             return false;
         bool timer = !strcmp(c->kind, "timer.set") || !strcmp(c->kind, "timer.cancel");
         bool set = !strcmp(c->kind, "hud.set");
@@ -238,7 +247,12 @@ static void objective_wire(Wire *w, BoatPluginObjective *o)
         string(w, c->label, sizeof(c->label));
         c->value = signed_integer(w, c->value);
         c->generation = (unsigned)integer(w, c->generation, 4);
+        if (!strcmp(c->kind, "music.request")) {
+            string(w, c->cue, sizeof(c->cue));
+            string(w, c->mood, sizeof(c->mood));
+        }
     }
+    o->music_control_enabled = boolean(w, o->music_control_enabled);
 }
 
 static bool request_valid(const BoatPluginEvalRequest *r)

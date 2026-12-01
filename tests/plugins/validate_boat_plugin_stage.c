@@ -1,8 +1,8 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
-#include "wake_velocity/wake_velocity_plugin.h"
 #include "support/boat_test_flat_package.h"
+#include "wake_velocity/wake_velocity_plugin.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -260,6 +260,35 @@ int main(int argc, char **argv)
     CHECK(boat_plugin_host_active(&scene_host)->voyage.scene_digest == scene_digest);
     boat_plugin_stage_close(job);
     free(scene_files);
+
+    // AM3.1: music.define package with bank.json stages through the isolated worker and retains its
+    // validated BoatMusicPackage + asset across edit and Undo.
+    BoatPluginFiles *music_files = calloc(1, sizeof(*music_files));
+    static BoatPluginHost music_host;
+    CHECK(music_files
+        && boat_plugin_read("plugins/music-audition", NULL, music_files, &d) == BOAT_PLUGIN_OK
+        && music_files->asset_size == 485);
+    CHECK(boat_plugin_host_start_files(
+        &music_host, resources.definition, &resources.map, music_files));
+    const BoatPluginRevision *m1 = boat_plugin_host_active(&music_host);
+    CHECK(m1->has_music && m1->music && m1->music->asset_size == 485);
+    char expected_digest[65];
+    snprintf(expected_digest, sizeof(expected_digest), "%s", m1->music->package.digest);
+    CHECK(replace_once(music_files->source, &music_files->source_size, sizeof(music_files->source),
+        "tempo_milli_bpm = 84000", "tempo_milli_bpm = 86000"));
+    job = boat_plugin_stage_start(argv[0], &music_host, music_files, 0);
+    CHECK(job && completed(job, &music_host) == 1);
+    CHECK(music_host.change == BOAT_PLUGIN_LIVE && boat_plugin_host_held(&music_host));
+    const BoatPluginRevision *m2 = boat_plugin_host_commit(&music_host);
+    CHECK(m2 && m2->has_music && m2->music && m2->music->package.tempo_milli_bpm == 86000);
+    CHECK(strcmp(m2->music->package.digest, expected_digest) != 0);
+    boat_plugin_stage_close(job);
+    CHECK(boat_plugin_host_undo(&music_host));
+    const BoatPluginRevision *m_undo = boat_plugin_host_commit(&music_host);
+    CHECK(m_undo && m_undo->has_music && m_undo->music
+        && !strcmp(m_undo->music->package.digest, expected_digest));
+    boat_plugin_host_destroy(&music_host);
+    free(music_files);
 
     // Drive the actual live F5/async completion path through a relocated executable/package.
     CHECK(boat_plugin_read("plugins/shelter-tour", NULL, files, &d) == BOAT_PLUGIN_OK);

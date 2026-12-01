@@ -33,6 +33,13 @@ set_tests_properties(world_registry PROPERTIES LABELS "cpu;slow" TIMEOUT 30)
 add_test(NAME archipelago_atlas_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py)
 set_tests_properties(archipelago_atlas_bake PROPERTIES LABELS "cpu;slow" TIMEOUT 700)
+add_test(NAME archipelago_shipped COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py ShippedBake)
+set_tests_properties(archipelago_shipped PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
+# Minutes of baking that only generator changes can break: outside `ctest --preset full`.
+foreach(test archipelago_generator coast_atlas coast_navigation archipelago_exact archipelago_atlas_bake)
+  set_property(TEST ${test} APPEND PROPERTY LABELS worldgen)
+endforeach()
 
 if(NOT EMSCRIPTEN)
   add_test(NAME boat_combat_lighting_hour_invalid
@@ -68,6 +75,9 @@ add_test(NAME performance_analyzer COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_compare_performance_reports.py)
 set_tests_properties(performance_analyzer PROPERTIES LABELS "cpu")
 set_tests_properties(web_endpoint_configuration PROPERTIES LABELS "cpu")
+add_test(NAME worktree_gc COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_worktree_gc.py)
+set_tests_properties(worktree_gc PROPERTIES LABELS "cpu;quick")
 add_test(NAME boat_benchmark_contract COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/validate_boat_benchmark.py $<TARGET_FILE:boat_benchmark>)
 

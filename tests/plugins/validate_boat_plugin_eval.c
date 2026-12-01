@@ -318,10 +318,43 @@ static int image_source(void)
     return 0;
 }
 
+static int music_request_wire(void)
+{
+    setup();
+    request.objective.music_control_enabled = true;
+    const char *script
+        = "return {init=function(c) return {n=1}, {"
+          "{kind='music.request',generation=c.generation,"
+          "cue='c234567890123456789012345678901',mood='m234567890123456789012345678901'}} end,"
+          "update=function(c,s) return s, {"
+          "{kind='music.request',generation=c.generation,cue='a-little-boat',mood='open-water'}}"
+          " end}";
+    request.source_size = strlen(script);
+    memcpy(request.source, script, request.source_size);
+    BoatPluginObjective actual = { 0 }, native = request.objective;
+    BoatPluginDiagnostic d, local;
+    CHECK(!run(&actual, &d) && d.status == BOAT_PLUGIN_OK);
+    CHECK(boat_plugin_objective_step(
+              &native, script, strlen(script), BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &local)
+        == BOAT_PLUGIN_OK);
+    CHECK(boat_plugin_objective_digest(&actual) == boat_plugin_objective_digest(&native));
+    CHECK(actual.music_control_enabled && actual.command_count == 1);
+    CHECK(!strcmp(actual.commands[0].kind, "music.request")
+        && !strcmp(actual.commands[0].cue, "c234567890123456789012345678901")
+        && !strcmp(actual.commands[0].mood, "m234567890123456789012345678901"));
+    request.objective = actual;
+    request.transition = BOAT_PLUGIN_OBJECTIVE_UPDATE;
+    request.tick = 12;
+    CHECK(!run(&actual, &d) && d.status == BOAT_PLUGIN_OK);
+    CHECK(actual.command_count == 1 && !strcmp(actual.commands[0].cue, "a-little-boat")
+        && !strcmp(actual.commands[0].mood, "open-water"));
+    return 0;
+}
+
 int main(void)
 {
     if (parity() || framing() || maximum_state() || failure() || protected_output() || capacities()
-        || image_source())
+        || image_source() || music_request_wire())
         return 1;
     puts("boat_plugin_eval=ok");
     return 0;

@@ -76,6 +76,7 @@ return {
         version = 1, cue = "a-little-boat", bank = "instruments",
         tempo_milli_bpm = 84000, beats_per_bar = 4,
         ticks_per_quarter = 96, phrase_ticks = 12288, -- Original complete 32 bars.
+        transition_ticks = 768, -- Two-bar harmonic grid for responsive mood switches.
         parts = {
             { id = "arpeggio", voice = "rounded-keys" },
             { id = "melody", voice = "humming-lead" },

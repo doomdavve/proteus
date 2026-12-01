@@ -21,13 +21,20 @@ typedef struct {
     unsigned seen_count;
     BoatPluginState encoded;
     unsigned offset;
+    char field[64];
     bool schema;
 } Transition;
 
-static int invalid(lua_State *L, Transition *t, const char *message)
+static int invalid_field(lua_State *L, Transition *t, const char *field, const char *message)
 {
     t->schema = true;
+    snprintf(t->field, sizeof(t->field), "%s", field ? field : "");
     return luaL_error(L, "%s", message);
+}
+
+static int invalid(lua_State *L, Transition *t, const char *message)
+{
+    return invalid_field(L, t, "", message);
 }
 
 static void write_bytes(lua_State *L, Transition *t, const void *bytes, size_t size)
@@ -240,36 +247,58 @@ static void command_text(lua_State *L, Transition *t, int table, const char *key
     lua_pop(L, 1);
 }
 
+static void command_music_id(
+    lua_State *L, Transition *t, int table, const char *cmd_path, const char *key, char *out)
+{
+    char field_path[64];
+    snprintf(field_path, sizeof(field_path), "%s.%s", cmd_path, key);
+    lua_getfield(L, table, key);
+    size_t size = 0;
+    const char *value = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &size) : NULL;
+    if (!value || !size || size >= BOAT_PLUGIN_MUSIC_TEXT || memchr(value, 0, size))
+        invalid_field(L, t, field_path,
+            "music id requires 1..31 characters of a-z, 0-9, '.', '_' or '-' starting with a-z");
+    memcpy(out, value, size);
+    out[size] = 0;
+    if (!boat_plugin_music_id_valid(out, BOAT_PLUGIN_MUSIC_TEXT))
+        invalid_field(L, t, field_path,
+            "music id requires 1..31 characters of a-z, 0-9, '.', '_' or '-' starting with a-z");
+    lua_pop(L, 1);
+}
+
 static void commands(lua_State *L, Transition *t, int list)
 {
     if (!lua_istable(L, list))
-        invalid(L, t, "commands must be a dense list");
+        invalid_field(L, t, "commands", "commands must be a dense list");
     size_t count = lua_rawlen(L, list), entries = 0;
     if (count > BOAT_PLUGIN_COMMANDS)
-        invalid(L, t, "command capacity exceeded");
+        invalid_field(L, t, "commands", "command capacity exceeded");
     lua_pushnil(L);
     while (lua_next(L, list)) {
         lua_pop(L, 1);
         if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 1
             || (lua_Unsigned)lua_tointeger(L, -1) > count)
-            invalid(L, t, "commands must be a dense list");
+            invalid_field(L, t, "commands", "commands must be a dense list");
         ++entries;
     }
     if (entries != count)
-        invalid(L, t, "command list has gaps");
+        invalid_field(L, t, "commands", "command list has gaps");
     t->next.command_count = (unsigned)count;
     memset(t->next.commands, 0, sizeof(t->next.commands));
     char touched[BOAT_PLUGIN_COMMANDS][BOAT_PLUGIN_TEXT];
-    // Separate ID namespaces: HUD rows, timers, and each work/cargo command kind.
+    // Separate ID namespaces: HUD rows, timers, each work/cargo command kind, and music.request.
     int space[BOAT_PLUGIN_COMMANDS];
-    unsigned supplies = 0, guides = 0, parcels = 0;
+    unsigned supplies = 0, guides = 0, parcels = 0, musics = 0;
     for (unsigned i = 0; i < count; ++i) {
+        char cmd_path[32], field_path[64];
+        snprintf(cmd_path, sizeof(cmd_path), "commands[%u]", i + 1);
         lua_rawgeti(L, list, i + 1);
         if (!lua_istable(L, -1))
-            invalid(L, t, "command must be a record");
+            invalid_field(L, t, cmd_path, "command must be a record");
         int command = lua_absindex(L, -1);
         lua_getfield(L, command, "kind");
-        const char *kind = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        size_t kind_len = 0;
+        const char *kind = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &kind_len) : "";
         bool set = !strcmp(kind, "timer.set"), cancel = !strcmp(kind, "timer.cancel");
         bool timer = set || cancel;
         bool remove = !strcmp(kind, "hud.remove");
@@ -279,23 +308,30 @@ static void commands(lua_State *L, Transition *t, int list)
         bool parcel_clear = !strcmp(kind, "parcel.clear");
         bool parcel = parcel_give || parcel_clear;
         bool work = enable || supply || guide || parcel;
-        if (lua_rawlen(L, -1) != strlen(kind)
-            || (!timer && !remove && !work && strcmp(kind, "hud.set")))
-            invalid(L, t, "unsupported command kind");
+        bool music = !strcmp(kind, "music.request");
+        if (kind_len != strlen(kind)
+            || (!timer && !remove && !work && !music && strcmp(kind, "hud.set"))) {
+            snprintf(field_path, sizeof(field_path), "%s.kind", cmd_path);
+            invalid_field(L, t, field_path, "unsupported command kind");
+        }
         if (timer && !t->next.timers_enabled)
-            invalid(L, t, "timer commands require objective.timers");
+            invalid_field(L, t, cmd_path, "timer commands require objective.timers");
         if (work && !t->next.work_enabled)
-            invalid(L, t,
+            invalid_field(L, t, cmd_path,
                 enable            ? "work.enable requires a free package with scene.work"
                     : supply      ? "cargo.supply requires a free package with scene.work"
                     : guide       ? "work.guide requires a free package with scene.work"
                     : parcel_give ? "parcel.give requires a free package with scene.work"
                                   : "parcel.clear requires a free package with scene.work");
-        // One crate, one guidance target and one parcel action per batch.
+        if (music && !t->next.music_control_enabled)
+            invalid_field(L, t, cmd_path, "music.request requires music.control");
+        // One crate, one guidance target, one parcel action and one music request per batch.
         if ((supply && supplies++) || (guide && guides++))
-            invalid(L, t, "one cargo.supply and one work.guide per batch");
+            invalid_field(L, t, cmd_path, "one cargo.supply and one work.guide per batch");
         if (parcel && parcels++)
-            invalid(L, t, "one parcel command per batch");
+            invalid_field(L, t, cmd_path, "one parcel command per batch");
+        if (music && musics++)
+            invalid_field(L, t, cmd_path, "one music.request per batch");
         BoatPluginCommand *intent = &t->next.commands[i];
         snprintf(intent->kind, sizeof(intent->kind), "%s", kind);
         intent->generation = t->next.generation;
@@ -303,24 +339,44 @@ static void commands(lua_State *L, Transition *t, int list)
         lua_pushnil(L);
         while (lua_next(L, command)) {
             lua_pop(L, 1);
-            const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
-            if (lua_rawlen(L, -1) != strlen(key)
-                || (strcmp(key, "kind") && strcmp(key, "id") && strcmp(key, "generation")
-                    && (timer
-                            ? (!set || strcmp(key, "tick"))
-                            : (remove || work || (strcmp(key, "label") && strcmp(key, "value"))))))
-                invalid(L, t, "unknown command field");
+            size_t key_len = 0;
+            const char *key = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &key_len) : "";
+            bool allowed = lua_type(L, -1) == LUA_TSTRING && key_len == strlen(key)
+                && (!strcmp(key, "kind") || !strcmp(key, "generation")
+                    || (music ? (!strcmp(key, "cue") || !strcmp(key, "mood"))
+                              : (!strcmp(key, "id")
+                                    || (timer ? (set && !strcmp(key, "tick"))
+                                              : (!remove && !work
+                                                    && (!strcmp(key, "label")
+                                                        || !strcmp(key, "value")))))));
+            if (!allowed) {
+                if (lua_type(L, -1) == LUA_TSTRING && key_len == strlen(key) && key_len < 32)
+                    snprintf(field_path, sizeof(field_path), "%s.%s", cmd_path, key);
+                else
+                    snprintf(field_path, sizeof(field_path), "%s", cmd_path);
+                invalid_field(L, t, field_path, "unknown command field");
+            }
         }
         lua_getfield(L, command, "generation");
-        if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) != t->next.generation)
-            invalid(L, t, "stale resource generation");
+        if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) != t->next.generation) {
+            snprintf(field_path, sizeof(field_path), "%s.generation", cmd_path);
+            invalid_field(L, t, field_path, "stale resource generation");
+        }
         lua_pop(L, 1);
+        if (music) {
+            space[i] = 6;
+            touched[i][0] = 0;
+            command_music_id(L, t, command, cmd_path, "cue", intent->cue);
+            command_music_id(L, t, command, cmd_path, "mood", intent->mood);
+            lua_pop(L, 1);
+            continue;
+        }
         BoatPluginHud hud = { 0 };
         command_text(L, t, command, "id", hud.id);
         space[i] = timer ? 1 : enable ? 2 : supply ? 3 : guide ? 4 : parcel ? 5 : 0;
         for (unsigned j = 0; j < i; ++j)
             if (space[j] == space[i] && !strcmp(touched[j], hud.id))
-                invalid(L, t, "conflicting commands for one resource id");
+                invalid_field(L, t, cmd_path, "conflicting commands for one resource id");
         memcpy(intent->id, hud.id, sizeof(hud.id));
         memcpy(touched[i], hud.id, sizeof(hud.id));
         if (work) {
@@ -548,8 +604,11 @@ static BoatPluginStatus step(BoatPluginObjective *objective, const char *source,
         action == BOAT_PLUGIN_OBJECTIVE_MIGRATE ? BOAT_PLUGIN_MIGRATION_INSTRUCTIONS
                                                 : BOAT_PLUGIN_CALLBACK_INSTRUCTIONS,
         transition, &t, diagnostic);
-    if (t.schema)
+    if (t.schema) {
         status = diagnostic->status = BOAT_PLUGIN_SCHEMA;
+        if (t.field[0])
+            snprintf(diagnostic->field, sizeof(diagnostic->field), "%s", t.field);
+    }
     if (status == BOAT_PLUGIN_OK)
         *objective = t.next;
     else if (action != BOAT_PLUGIN_OBJECTIVE_MIGRATE)

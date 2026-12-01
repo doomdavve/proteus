@@ -35,6 +35,7 @@ return {
         version = 1, cue = "harbour-theme", bank = "instruments",
         tempo_milli_bpm = 100000, beats_per_bar = 4,
         ticks_per_quarter = 96, phrase_ticks = 1536,
+        transition_ticks = 384,
         parts = { { id = "melody", voice = "keys" }, { id = "bass", voice = "bass" } },
         moods = { arrange(false), arrange(true) }, default_mood = "harbour",
     },

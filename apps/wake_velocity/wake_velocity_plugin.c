@@ -214,9 +214,10 @@ bool wake_plugin_open(WakePlugin *plugin, const char *directory, BoatSession *se
     boat_plugin_stage_close(launch);
     plugin->stage_executable = "browser-worker";
 #else
+    (void)bundle;
     bool started = read
-        && boat_plugin_host_start(
-            &plugin->host, session->world.definition, &session->world.resources->map, &bundle);
+        && boat_plugin_host_start_files(&plugin->host, session->world.definition,
+            &session->world.resources->map, &plugin->files);
 #endif
     if (!started) {
         const BoatPluginDiagnostic *d = &plugin->host.diagnostic;
@@ -287,10 +288,12 @@ bool wake_plugin_open_catalog(
     // The browser stages edits in a worker; there is no executable path.
     plugin->stage_executable = "browser-worker";
 #endif
-    BoatPluginRevision revision;
-    if (!boat_plugin_catalog_decode(entry, &revision, &plugin->host.diagnostic)
-        || !boat_plugin_host_start_decoded(
-            &plugin->host, session->world.definition, &session->world.resources->map, &revision)) {
+    BoatPluginRevision revision = { 0 };
+    bool ok = boat_plugin_catalog_decode(entry, &revision, &plugin->host.diagnostic)
+        && boat_plugin_host_start_decoded(
+            &plugin->host, session->world.definition, &session->world.resources->map, &revision);
+    boat_plugin_revision_release(&revision);
+    if (!ok) {
         const BoatPluginDiagnostic *d = &plugin->host.diagnostic;
         fprintf(stderr, "Package %s: %s error in %s %s: %s\n", entry->id,
             boat_plugin_status_name(d->status), d->file, d->field, d->message);
@@ -444,9 +447,9 @@ static bool commit(WakePlugin *plugin, BoatSession *session)
     default:
         session->voyage_route = route; // The caller's restart begins it.
         report(plugin, "applied", false,
-            work_package(plugin)  ? "WORK SESSION RESTARTED WITH THE NEW PACKAGE"
-                : scene_restart ? "SESSION RESTARTED WITH THE NEW MARINA LAYOUT"
-                                : "SESSION RESTARTED WITH THE NEW WATER",
+            work_package(plugin) ? "WORK SESSION RESTARTED WITH THE NEW PACKAGE"
+                : scene_restart  ? "SESSION RESTARTED WITH THE NEW MARINA LAYOUT"
+                                 : "SESSION RESTARTED WITH THE NEW WATER",
             "R%u %s", revision->number, how);
         return true;
     }
@@ -536,7 +539,8 @@ static bool stage(WakePlugin *plugin, BoatSession *session, bool read_ok, double
     report_failure(plugin);
     return false;
 #else
-    if (!boat_plugin_host_stage(&plugin->host, &bundle)) {
+    (void)bundle;
+    if (!boat_plugin_host_stage_files(&plugin->host, &plugin->files)) {
         report_failure(plugin);
         return false;
     }
@@ -638,12 +642,21 @@ static size_t manifest_json(const BoatPluginManifest *m, char *out, size_t capac
             i ? "," : ",\"modules\":[", m->modules[i]);
     if (m->module_count)
         snprintf(modules + at, sizeof(modules) - at, "]");
+    char assets[512] = "";
+    if (m->asset_count > 0) {
+        const BoatPluginAsset *a = &m->assets[0];
+        snprintf(assets, sizeof(assets),
+            ",\"assets\":[{\"id\":\"%s\",\"path\":\"%s\",\"format\":\"%s\","
+            "\"bytes\":%u,\"sha256\":\"%s\"}]",
+            a->id, a->path, a->format, a->bytes, a->sha256);
+    }
     int n = snprintf(out, capacity,
         "{\"id\":\"%s\",\"name\":\"%s\",\"api\":%u,\"kind\":\"%s\",\"entry\":\"%s\","
-        "\"location\":\"%s\",\"capabilities\":[\"%s.define\"%s%s%s],\"state_version\":%u%s}",
+        "\"location\":\"%s\",\"capabilities\":[\"%s.define\"%s%s%s%s%s],\"state_version\":%u%s%s}",
         id, name, m->api, kind, entry, location, m->kind, m->scene ? ",\"scene.define\"" : "",
         m->objective ? ",\"objective.hud\"" : "", m->timers ? ",\"objective.timers\"" : "",
-        m->state_version, modules);
+        m->music_define ? ",\"music.define\"" : "", m->music_control ? ",\"music.control\"" : "",
+        m->state_version, modules, assets);
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
 
@@ -661,6 +674,14 @@ bool wake_plugin_promote(WakePlugin *plugin)
     plugin->files.manifest_size = manifest_size;
     plugin->files.source_size = active->source_size;
     memcpy(plugin->files.source, active->source, active->source_size);
+    if (active->has_music && active->music) {
+        if (active->music->asset_size > sizeof(plugin->files.asset))
+            return false;
+        plugin->files.asset_size = active->music->asset_size;
+        memcpy(plugin->files.asset, active->music->asset, active->music->asset_size);
+    } else {
+        plugin->files.asset_size = 0;
+    }
     plugin->authoring = true;
     plugin->watching = false;
     plugin->directory = NULL;
@@ -690,6 +711,24 @@ size_t wake_plugin_source(const WakePlugin *plugin, const char **text)
     const BoatPluginRevision *active = boat_plugin_host_active(&plugin->host);
     *text = active->source;
     return plugin->host.depth ? active->source_size : 0;
+}
+
+size_t wake_plugin_asset(const WakePlugin *plugin, const char **text)
+{
+    if (!plugin || !plugin->host.depth) {
+        if (text)
+            *text = NULL;
+        return 0;
+    }
+    const BoatPluginRevision *active = boat_plugin_host_active(&plugin->host);
+    if (!active->has_music || !active->music) {
+        if (text)
+            *text = NULL;
+        return 0;
+    }
+    if (text)
+        *text = active->music->asset;
+    return active->music->asset_size;
 }
 
 bool wake_plugin_grant(WakePlugin *plugin, const char *capability, char *message, size_t capacity)
@@ -926,9 +965,13 @@ bool wake_plugin_save(
         manifest = generated;
     }
     const BoatPluginRevision *active = boat_plugin_host_active(&plugin->host);
+    bool asset_ok = !active->has_music || !active->music || !active->manifest.asset_count
+        || replace_file(directory, active->manifest.assets[0].path, active->music->asset,
+            active->music->asset_size);
     if (!manifest_size || !active->source_size
         || !replace_file(directory, "plugin.json", manifest, manifest_size)
-        || !save_source(directory, &active->manifest, active->source, active->source_size)) {
+        || !save_source(directory, &active->manifest, active->source, active->source_size)
+        || !asset_ok) {
         snprintf(message, capacity, "cannot write the package files");
         return false;
     }
@@ -1173,9 +1216,14 @@ void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom)
             i == 0 ? (plugin->alert ? warning : accent) : RAYWHITE);
 }
 
-// Route strings point into revision storage: ordinary struct assignment is insufficient.
+// Route strings and ref-counted music assets live in revision storage: ordinary struct
+// assignment is insufficient.
 static void copy_plugin(WakePlugin *destination, const WakePlugin *source)
 {
+    for (unsigned i = 0; i < BOAT_PLUGIN_UNDO + 2; ++i)
+        boat_plugin_music_retain(source->host.slots[i].music);
+    for (unsigned i = 0; i < BOAT_PLUGIN_UNDO + 2; ++i)
+        boat_plugin_revision_release(&destination->host.slots[i]);
     *destination = *source;
     for (unsigned i = 0; i < BOAT_PLUGIN_UNDO + 2; ++i)
         boat_plugin_voyage_copy(&destination->host.slots[i].voyage, &source->host.slots[i].voyage);

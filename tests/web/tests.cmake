@@ -4,6 +4,10 @@ add_test(NAME web_plugin_wire COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/check_web_wire.py)
 set_tests_properties(web_plugin_wire PROPERTIES LABELS "cpu;quick"
   PASS_REGULAR_EXPRESSION "web_plugin_wire=ok")
+add_test(NAME web_package_bundle COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_package_web.py)
+set_tests_properties(web_package_bundle PROPERTIES LABELS "cpu;quick"
+  PASS_REGULAR_EXPRESSION "web_package_bundle=ok")
 if(PROTEUS_NODE_EXECUTABLE)
   add_test(NAME web_plugin_author COMMAND ${PROTEUS_NODE_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_web_plugin_author.cjs)
@@ -29,4 +33,8 @@ if(PROTEUS_NODE_EXECUTABLE)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_web_mouse_controls.cjs)
   set_tests_properties(web_mouse_controls PROPERTIES LABELS "cpu"
     PASS_REGULAR_EXPRESSION "web_mouse_controls=ok")
+  add_test(NAME web_music_bridge COMMAND ${PROTEUS_NODE_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_web_music_bridge.cjs)
+  set_tests_properties(web_music_bridge PROPERTIES LABELS "cpu;quick"
+    PASS_REGULAR_EXPRESSION "web_music_bridge=ok")
 endif()

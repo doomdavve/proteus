@@ -37,6 +37,7 @@ typedef struct {
 
 typedef struct {
     char kind[16], id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];
+    char cue[BOAT_PLUGIN_MUSIC_TEXT], mood[BOAT_PLUGIN_MUSIC_TEXT];
     int64_t value; // HUD value or timer deadline; zero for removal.
     unsigned generation;
 } BoatPluginCommand;
@@ -57,6 +58,7 @@ typedef struct {
     // record intent in COMMANDS; the host validates and applies them before it commits the
     // batch, and keeps the previous checkpoint if it cannot.
     bool work_enabled;
+    bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;
     unsigned state_version; // Zero in older harness fixtures means schema 1.
@@ -73,5 +75,18 @@ bool boat_plugin_objective_encode(
     const BoatPluginObjective *objective, unsigned char *out, size_t capacity, size_t *size);
 bool boat_plugin_objective_decode(
     const unsigned char *bytes, size_t size, BoatPluginObjective *objective);
+
+typedef struct {
+    const char *cue;
+    const char *const *moods;
+    unsigned mood_count;
+} BoatPluginMusicCatalog;
+
+// True when ID is 1..31 characters of [a-z][a-z0-9._-]* and NUL-terminated within CAPACITY.
+bool boat_plugin_music_id_valid(const char *id, size_t capacity);
+// Validate every music.request command in OBJECTIVE against CATALOG (grant, generation, ID
+// grammar, known cue and known mood). Writes DIAGNOSTIC (may be NULL).
+bool boat_plugin_objective_check_music(const BoatPluginObjective *objective, const char *file,
+    const BoatPluginMusicCatalog *catalog, BoatPluginDiagnostic *diagnostic);
 
 #endif

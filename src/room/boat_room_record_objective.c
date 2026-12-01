@@ -182,6 +182,10 @@ static void checkpoint(Codec *c, BoatRoomObjective *o)
         text(c, command->label, sizeof(command->label));
         signed64(c, &command->value);
         count(c, &command->generation, UINT_MAX);
+        if (!c->failed && !strcmp(command->kind, "music.request")) {
+            text(c, command->cue, sizeof(command->cue));
+            text(c, command->mood, sizeof(command->mood));
+        }
     }
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         boolean(c, &o->present[i]);

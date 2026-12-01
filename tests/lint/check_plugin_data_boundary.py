@@ -20,7 +20,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-DATA_FILES = ("src/plugins/boat_plugin.c", "src/plugins/boat_plugin.h", "src/plugins/boat_plugin_decode.h",
+DATA_FILES = ("src/plugins/boat_plugin.c", "src/plugins/boat_plugin.h",
+              "src/plugins/boat_music_context.c", "src/plugins/boat_music_context.h",
+              "src/plugins/boat_music_data.c", "src/plugins/boat_music_data.h",
+              "src/plugins/boat_plugin_decode.h",
               "src/plugins/boat_plugin_revision.h", "src/plugins/boat_plugin_race.c",
               "src/plugins/boat_plugin_objective.h", "src/plugins/boat_plugin_objective_codec.c",
               "src/plugins/boat_plugin_wire.c", "src/plugins/boat_plugin_wire.h",

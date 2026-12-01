@@ -41,12 +41,21 @@ self.onmessage = async ({data}) => {
       self.postMessage({exit, bytes: new Uint8Array(output)});
       return;
     }
-    if (!(data.bytes instanceof Uint8Array) || data.bytes.length > 8 + 4096 + 65536)
+    if (!(data.bytes instanceof Uint8Array) || data.bytes.length < 8
+        || data.bytes.length > 8 + 4096 + 65536 + 4 + 8192)
       throw Error('Invalid package frame');
     const view = new DataView(data.bytes.buffer, data.bytes.byteOffset, data.bytes.byteLength);
     const manifestSize = view.getUint32(0);
-    if (manifestSize > 4096)
-      throw Error('Invalid package manifest size');
+    const sourceSize = view.getUint32(4);
+    if (manifestSize > 4096 || sourceSize > 65536 || 8 + manifestSize + sourceSize > data.bytes.length)
+      throw Error('Invalid package manifest or source size');
+    const remainder = data.bytes.length - (8 + manifestSize + sourceSize);
+    if (remainder !== 0) {
+      if (remainder < 4) throw Error('Invalid package asset header');
+      const assetSize = view.getUint32(8 + manifestSize + sourceSize);
+      if (assetSize < 1 || assetSize > 8192 || remainder !== 4 + assetSize)
+        throw Error('Invalid package asset size');
+    }
     const manifest = JSON.parse(new TextDecoder().decode(
       data.bytes.slice(8, 8 + manifestSize)));
     if (manifest && (manifest.kind === 'race' || manifest.kind === 'match'))
@@ -57,7 +66,7 @@ self.onmessage = async ({data}) => {
     const runtime = await create({
       locateFile: () => data.wasm,
       stdin: () => offset < data.bytes.length ? data.bytes[offset++] : null,
-      stdout: byte => { if (output.length >= 163840) throw Error('Worker output exceeds limit'); output.push(byte); },
+      stdout: byte => { if (output.length >= 262144) throw Error('Worker output exceeds limit'); output.push(byte); },
       stderr: () => {},
       print: () => {}, printErr: () => {}
     });

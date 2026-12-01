@@ -410,7 +410,8 @@ static bool same_committed(const BoatPluginObjective *a, const BoatPluginObjecti
     for (unsigned i = 0; i < a->command_count; ++i) {
         const BoatPluginCommand *x = &a->commands[i], *y = &b->commands[i];
         if (strcmp(x->kind, y->kind) || strcmp(x->id, y->id) || strcmp(x->label, y->label)
-            || x->value != y->value || x->generation != y->generation)
+            || strcmp(x->cue, y->cue) || strcmp(x->mood, y->mood) || x->value != y->value
+            || x->generation != y->generation)
             return false;
     }
     return true;

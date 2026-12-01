@@ -10,7 +10,8 @@
 #include "core/boat_race.h"
 #include "core/boat_scene_definition.h"
 
-#define BOAT_ROOM_VERSION 7
+#define BOAT_ROOM_VERSION 8
+#define BOAT_ROOM_MUSIC_VERSION 1
 #define BOAT_ROOM_ID_BYTES 64
 #define BOAT_ROOM_NAME_BYTES 64
 // The largest encoded definition: a scene, a course and their rules. The codec rejects more.
@@ -28,6 +29,14 @@ typedef struct {
     char message[160];
 } BoatRoomDiagnostic;
 
+typedef struct {
+    bool present;
+    uint8_t version;
+    char package_id[32];
+    char cue_id[32];
+    uint8_t sha256[32];
+} BoatRoomMusicRef;
+
 // Package identity and every value the room's simulation and presentation needs. `mode` decides
 // which of the optional blocks apply; the others are zero and are not encoded.
 typedef struct {
@@ -43,6 +52,7 @@ typedef struct {
     bool has_scene;
     BoatSceneDefinition scene;
     BoatMarkSet marks; // Free rooms only; count 0 is none.
+    BoatRoomMusicRef music; // Optional presentation music reference; no scores or banks.
 } BoatRoomDefinition;
 
 // Structural validation without a map: version, mode/location, names, course geometry and rules,

@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // A bounded byte writer/reader. Nothing here trusts the reader's input.
@@ -621,6 +622,159 @@ static void payload(Wire *w, BoatPluginDecoded *d)
     }
 }
 
+static void music_wire(Wire *w, BoatPluginDecoded *d)
+{
+    unsigned has_music = (unsigned)integer(w, d->has_music ? 1u : 0u, 1);
+    if (has_music > 1) {
+        w->ok = false;
+        return;
+    }
+    d->has_music = has_music != 0;
+    if (!d->has_music) {
+        d->asset_size = 0;
+        return;
+    }
+    d->asset_size = (size_t)integer(w, d->asset_size, 4);
+    if (!d->asset_size || d->asset_size > BOAT_PLUGIN_ASSET_BYTES_MAX) {
+        w->ok = false;
+        return;
+    }
+    if (w->reading) {
+        if (w->at + d->asset_size > w->size) {
+            w->ok = false;
+            return;
+        }
+        memcpy(d->asset, w->bytes + w->at, d->asset_size);
+        w->at += d->asset_size;
+    } else if (w->bytes) {
+        if (w->at + d->asset_size > w->capacity) {
+            w->ok = false;
+            return;
+        }
+        memcpy(w->bytes + w->at, d->asset, d->asset_size);
+        w->at += d->asset_size;
+    } else {
+        w->at += d->asset_size;
+    }
+    BoatMusicPackage *m = &d->music;
+    string(w, m->cue, sizeof(m->cue));
+    string(w, m->bank_id, sizeof(m->bank_id));
+    string(w, m->digest, sizeof(m->digest));
+    string(w, m->bank_digest, sizeof(m->bank_digest));
+    m->tempo_milli_bpm = (unsigned)integer(w, m->tempo_milli_bpm, 4);
+    m->beats_per_bar = (unsigned)integer(w, m->beats_per_bar, 1);
+    m->ticks_per_quarter = (unsigned)integer(w, m->ticks_per_quarter, 2);
+    m->phrase_ticks = (unsigned)integer(w, m->phrase_ticks, 2);
+    m->transition_ticks = (unsigned)integer(w, m->transition_ticks, 2);
+    m->default_mood = (unsigned)integer(w, m->default_mood, 1);
+    m->voice_count = (unsigned)integer(w, m->voice_count, 1);
+    m->part_count = (unsigned)integer(w, m->part_count, 1);
+    m->mood_count = (unsigned)integer(w, m->mood_count, 1);
+    m->note_count = (unsigned)integer(w, m->note_count, 2);
+    if (m->voice_count < 1 || m->voice_count > BOAT_MUSIC_PARTS_MAX || m->part_count < 1
+        || m->part_count > BOAT_MUSIC_PARTS_MAX || m->mood_count < 2
+        || m->mood_count > BOAT_MUSIC_MOODS_MAX || m->note_count < 2
+        || m->note_count > BOAT_MUSIC_NOTES_MAX) {
+        w->ok = false;
+        return;
+    }
+    for (unsigned i = 0; i < m->voice_count; ++i) {
+        BoatMusicVoice *v = &m->voices[i];
+        string(w, v->id, sizeof(v->id));
+        v->wave = (BoatMusicWave)integer(w, v->wave, 1);
+        if (w->reading && !boat_music_wave_is_valid(v->wave)) {
+            w->ok = false;
+            return;
+        }
+        v->attack_ms = (unsigned)integer(w, v->attack_ms, 2);
+        v->release_ms = (unsigned)integer(w, v->release_ms, 2);
+        v->polyphony = (unsigned)integer(w, v->polyphony, 1);
+    }
+    for (unsigned i = 0; i < m->part_count; ++i) {
+        BoatMusicPart *p = &m->parts[i];
+        string(w, p->id, sizeof(p->id));
+        p->voice = (unsigned)integer(w, p->voice, 1);
+    }
+    for (unsigned i = 0; i < m->mood_count; ++i) {
+        BoatMusicMood *mood = &m->moods[i];
+        string(w, mood->id, sizeof(mood->id));
+        mood->first_note = (unsigned)integer(w, mood->first_note, 2);
+        mood->note_count = (unsigned)integer(w, mood->note_count, 2);
+        for (unsigned k = 0; k < m->part_count; ++k) {
+            mood->controls[k].gain = (uint16_t)integer(w, mood->controls[k].gain, 2);
+            mood->controls[k].brightness = (uint16_t)integer(w, mood->controls[k].brightness, 2);
+        }
+    }
+    for (unsigned i = 0; i < m->note_count; ++i) {
+        BoatMusicNote *n = &m->notes[i];
+        n->tick = (unsigned)integer(w, n->tick, 2);
+        n->duration = (unsigned)integer(w, n->duration, 2);
+        n->part = (unsigned)integer(w, n->part, 1);
+        n->note = (unsigned)integer(w, n->note, 1);
+        n->velocity = (unsigned)integer(w, n->velocity, 1);
+    }
+}
+
+static void set_kind_has_music(BoatPluginDecoded *d, bool has_music)
+{
+    switch (d->kind) {
+    case BOAT_PLUGIN_KIND_VOYAGE:
+        d->voyage.has_music = has_music;
+        break;
+    case BOAT_PLUGIN_KIND_RACE:
+        d->race.has_music = has_music;
+        break;
+    case BOAT_PLUGIN_KIND_FREE:
+        d->free.has_music = has_music;
+        break;
+    case BOAT_PLUGIN_KIND_COURSE:
+        d->course.has_music = has_music;
+        break;
+    case BOAT_PLUGIN_KIND_MATCH:
+        d->match.has_music = has_music;
+        break;
+    default:
+        break;
+    }
+}
+
+static bool verify_decoded_music(BoatPluginDecoded *d, BoatPluginDiagnostic *diagnostic)
+{
+    if (d->has_music != d->parsed.music_define)
+        return false;
+    set_kind_has_music(d, d->has_music);
+    if (!d->has_music)
+        return true;
+    if (d->parsed.asset_count != 1 || d->asset_size != d->parsed.assets[0].bytes
+        || strcmp(d->music.bank_id, d->parsed.assets[0].id))
+        return false;
+    snprintf(d->music.id, sizeof(d->music.id), "%s", d->parsed.id);
+    snprintf(d->music.name, sizeof(d->music.name), "%s", d->parsed.name);
+    BoatMusicPackage *bank_check = calloc(1, sizeof(*bank_check));
+    if (!bank_check)
+        return false;
+    bool bank_ok = boat_music_bank_decode(d->asset, d->asset_size, d->parsed.assets[0].path,
+        d->parsed.assets[0].bytes, d->parsed.assets[0].sha256, bank_check, diagnostic);
+    if (bank_ok) {
+        bank_ok = !strcmp(bank_check->bank_digest, d->music.bank_digest)
+            && bank_check->voice_count == d->music.voice_count;
+        for (unsigned i = 0; bank_ok && i < bank_check->voice_count; ++i)
+            bank_ok = !strcmp(bank_check->voices[i].id, d->music.voices[i].id)
+                && bank_check->voices[i].wave == d->music.voices[i].wave
+                && bank_check->voices[i].attack_ms == d->music.voices[i].attack_ms
+                && bank_check->voices[i].release_ms == d->music.voices[i].release_ms
+                && bank_check->voices[i].polyphony == d->music.voices[i].polyphony;
+    }
+    free(bank_check);
+    if (!bank_ok || boat_music_package_validate(&d->music, diagnostic) != BOAT_PLUGIN_OK)
+        return false;
+    char digest[65];
+    if (!boat_music_package_compute_digest(&d->music, d->asset, d->asset_size, digest, diagnostic)
+        || strcmp(digest, d->music.digest))
+        return false;
+    return true;
+}
+
 static bool encode(
     const BoatPluginDecoded *decoded, unsigned char *bytes, size_t capacity, size_t *size)
 {
@@ -651,8 +805,10 @@ static bool encode(
         }
     } else
         w.at += decoded->source_size;
-    BoatPluginDecoded copy = *decoded;
-    payload(&w, &copy);
+    // w.reading is false, so payload and music_wire only read fields from decoded.
+    BoatPluginDecoded *mutable_decoded = (BoatPluginDecoded *)decoded;
+    payload(&w, mutable_decoded);
+    music_wire(&w, mutable_decoded);
     if (size)
         *size = w.at;
     return w.ok;
@@ -716,6 +872,10 @@ bool boat_plugin_wire_decode(const unsigned char *bytes, size_t size, BoatPlugin
         w.ok = false;
     if (w.ok)
         payload(&w, decoded);
+    if (w.ok)
+        music_wire(&w, decoded);
+    if (w.ok && !verify_decoded_music(decoded, diagnostic))
+        w.ok = false;
     if (!w.ok || w.at != w.size) {
         if (diagnostic) {
             diagnostic->status = BOAT_PLUGIN_SCHEMA;
@@ -763,5 +923,20 @@ bool boat_plugin_decoded_revision(const BoatPluginDecoded *decoded, BoatPluginRe
         status = BOAT_PLUGIN_MANIFEST;
         break;
     }
-    return status == BOAT_PLUGIN_OK;
+    if (status != BOAT_PLUGIN_OK)
+        return false;
+    if (decoded->has_music) {
+        revision->music
+            = boat_plugin_music_create(&decoded->music, decoded->asset, decoded->asset_size);
+        if (!revision->music) {
+            if (diagnostic) {
+                diagnostic->status = BOAT_PLUGIN_MEMORY;
+                snprintf(diagnostic->message, sizeof(diagnostic->message),
+                    "not enough memory for music package");
+            }
+            return false;
+        }
+        revision->has_music = true;
+    }
+    return true;
 }

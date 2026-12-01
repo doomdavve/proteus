@@ -183,20 +183,25 @@ async function main() {
     original.source), /room content/);
   assert.throws(() => bundle(original.manifest.replace('"kind": "voyage"', '"kind": "match"'),
     original.source), /room content/);
-  assert.throws(() => encode(bundle('', '\u0001'.repeat(65536))));
+  // The 512 KiB wrapper ceiling accommodates worst-case escaped 64 KiB Lua source + 8 KiB bank,
+  // while still refusing bundles over 512 KiB.
+  assert.ok(encode(bundle('', '\u0001'.repeat(65536))).length <= 524288);
+  assert.throws(() => encode({format: 'wake-velocity-plugin', version: 2, manifest: '',
+    source: 'x'.repeat(524289), modules: {}}), /512 KB/);
   const framed = frame(original), view = new DataView(framed.buffer);
   assert.equal(view.getUint32(0), Buffer.byteLength(original.manifest));
   assert.equal(view.getUint32(4), Buffer.byteLength(original.source));
   assert.equal(new TextDecoder().decode(framed.slice(8, 8 + view.getUint32(0))), original.manifest);
   for (const invalid of ['null', '[]', '{}', '{', JSON.stringify({...original, version: 3}),
     JSON.stringify({...original, version: 1}), JSON.stringify((({modules, ...rest}) => rest)(original)),
-    JSON.stringify({...original, extra: 'value'}), 'x'.repeat(200001)]) {
+    JSON.stringify({...original, extra: 'value'}), 'x'.repeat(524289)]) {
     assert.throws(() => decode(invalid));
   }
   assert.equal(original.version, 2); assert.deepEqual(original.modules, {});
   assert.throws(() => decode(JSON.stringify({format: 'wake-velocity-plugin', version: 1,
     manifest: original.manifest, source: original.source})), /version 1 bundles are not supported; re-export/);
   moduleTests(root);
+  assetTests(root);
   assert.throws(() => bundle('x'.repeat(4097), ''));
   assert.throws(() => bundle('', 'é'.repeat(32769)));
   assert.equal(bundle('x'.repeat(4096), 'x'.repeat(65536)).source.length, 65536);
@@ -248,13 +253,13 @@ async function main() {
   assert.equal(t.jobs.size, 0); assert.equal(timers.size, 0);
   assert.equal(message(new Uint8Array()), 'Worker replied with an unrecognised wire version');
   assert.equal(t.start(new Uint8Array(131073), base), 0);
-  // M2 maximum scenes retain full source in the reply; the old 16 KiB cap rejected them.
-  for (const size of [16385, 163840, 163841]) {
+  // M2/AM3 maximum scenes and music packages fit inside the 256 KiB reply cap.
+  for (const size of [16385, 163840, 262144, 262145]) {
     const request = t.start(framed, base);
     const bytes = new Uint8Array(size);
     bytes.set(response().bytes);
     workers.at(-1).onmessage({data: {exit: 0, bytes}});
-    assert.equal(t.status(request), size <= 163840 ? 1 : -1);
+    assert.equal(t.status(request), size <= 262144 ? 1 : -1);
     t.close(request);
   }
   // Objective transitions reuse Wasm, but never share an outstanding callback or its result.
@@ -296,5 +301,57 @@ async function main() {
   assert.equal(o.status(cancel), -1); assert.equal(otimers.size, 0);
   assert.equal(o.start(new Uint8Array(131073)), 0);
   console.log('web_plugin_author=ok');
+}
+function assetTests(root) {
+  const dir = path.join(root, 'plugins/music-audition');
+  const manifest = fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8');
+  const main = fs.readFileSync(path.join(dir, 'main.lua'), 'utf8');
+  const bank = fs.readFileSync(path.join(dir, 'bank.json'), 'utf8');
+  const assets = [{id: 'instruments', encoding: 'utf8', text: bank}];
+  const v3 = bundle(manifest, main, {}, assets);
+  assert.equal(v3.version, 3);
+  assert.deepEqual(v3.assets, assets);
+  assert.deepEqual(decode(encode(v3)), v3);
+  // Framing carries [u32 m, u32 s, m, s, u32 a, a] for asset-bearing packages.
+  const framed = frame(v3), view = new DataView(framed.buffer);
+  const mLen = view.getUint32(0), sLen = view.getUint32(4);
+  const aLen = view.getUint32(8 + mLen + sLen);
+  assert.equal(aLen, Buffer.byteLength(bank));
+  assert.equal(framed.length, 8 + mLen + sLen + 4 + aLen);
+  assert.equal(decoder.decode(framed.slice(8 + mLen + sLen + 4)), bank);
+  // fromWasm emits v3 when assets exist and v2 when absent.
+  assert.deepEqual(fromWasm(encoder.encode(manifest), encoder.encode(main), encoder.encode(bank)), v3);
+  assert.throws(() => fromWasm(encoder.encode(manifest), encoder.encode(main)), /no asset bytes/);
+  // writePackage writes bank.json and clears stale JSON files when switching back to v2.
+  const tree = new Map([['/plugins/browser/stale.json', 'x']]), dirs = new Set(['/plugins/browser']);
+  const fakeFs = {
+    analyzePath: p => ({exists: dirs.has(p)}),
+    readdir: p => ['.', '..', ...[...tree.keys(), ...dirs].filter(k => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(k => k.slice(p.length + 1))],
+    stat: p => ({mode: dirs.has(p) ? 1 : 0}), isDir: mode => mode === 1,
+    unlink: p => tree.delete(p), rmdir: p => dirs.delete(p),
+    mkdirTree: p => { let at = ''; for (const part of p.split('/').slice(1)) dirs.add(at += '/' + part); },
+    writeFile: (p, bytes) => tree.set(p, decoder.decode(bytes))};
+  writePackage(fakeFs, v3);
+  assert.deepEqual([...tree.keys()].sort(),
+    ['/plugins/browser/bank.json', '/plugins/browser/main.lua', '/plugins/browser/plugin.json']);
+  assert.equal(tree.get('/plugins/browser/bank.json'), bank);
+  const v2 = bundle(fs.readFileSync(path.join(root, 'plugins/langedrag/plugin.json'), 'utf8'),
+    fs.readFileSync(path.join(root, 'plugins/langedrag/main.lua'), 'utf8'));
+  writePackage(fakeFs, v2);
+  assert.deepEqual([...tree.keys()].sort(),
+    ['/plugins/browser/main.lua', '/plugins/browser/plugin.json']);
+  // Malformed and oversized v3 bundles / unsafe paths are rejected.
+  assert.throws(() => decode(JSON.stringify({...v3, version: 2})), /Expected a Wake Velocity version 2/);
+  assert.throws(() => decode(JSON.stringify({...v2, assets})), /Expected a Wake Velocity version 2/);
+  assert.throws(() => decode(JSON.stringify({...v3, assets: []})), /version 3/);
+  assert.throws(() => decode(JSON.stringify({...v3, assets: [{...assets[0], encoding: 'base64'}]})),
+    /UTF-8 asset entry/);
+  assert.throws(() => bundle(manifest, main, {}, [{...assets[0], text: 'x'.repeat(8193)}]),
+    /8192-byte asset limit/);
+  assert.throws(() => bundle(manifest.replace('"bank.json"', '"con.json"'), main, {}, assets),
+    /reserved stems/);
+  assert.throws(() => bundle(manifest.replace('"bank.json"', '"../bank.json"'), main, {}, assets),
+    /reserved stems/);
+  assert.throws(() => bundle(manifest, main, {}, []), /missing/);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

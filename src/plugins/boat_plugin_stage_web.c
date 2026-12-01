@@ -8,7 +8,7 @@
 #endif
 
 // The bridge's reply ceiling, matching browser_read below.
-#define BROWSER_REPLY_MAX 163840u
+#define BROWSER_REPLY_MAX 262144u
 // The bridge's request ceiling, matching Transport.start in web/plugin_author.js.
 #define BROWSER_REQUEST_MAX 131072u
 
@@ -38,7 +38,7 @@ EM_JS(int, browser_status, (unsigned job),
     { return Module.boatPluginStage ? Module.boatPluginStage.status(job) : -1; })
 EM_JS(int, browser_read, (unsigned job, unsigned char *data), {
     const bytes = Module.boatPluginStage.read(job);
-    if (!bytes || bytes.length > 163840)
+    if (!bytes || bytes.length > 262144)
         return -1;
     HEAPU8.set(bytes, data);
     return bytes.length;

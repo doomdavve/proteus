@@ -47,6 +47,7 @@ bool wake_objective_clear(WakeObjective *run, const BoatPluginRevision *revision
     if (!revision)
         return false;
     run->objective.timers_enabled = revision->voyage.manifest.timers;
+    run->objective.music_control_enabled = revision->voyage.manifest.music_control;
     run->objective.state_version = revision->voyage.manifest.state_version;
     if (!revision->voyage.manifest.objective)
         return false;

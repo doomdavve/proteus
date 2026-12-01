@@ -30,9 +30,10 @@ void wake_web_objective_shutdown(void);
 void wake_web_objective_snapshot(unsigned low, unsigned high, unsigned native_low,
     unsigned native_high, unsigned generation, bool initialized, bool quarantined, unsigned events,
     bool waiting, const unsigned char *bytes, unsigned size);
-// Hand the manifest and source to the page's download; 0 when unavailable.
+// Hand the manifest, source and optional asset to the page's download; 0 when unavailable.
 int wake_web_plugin_export(const unsigned char *manifest, unsigned manifest_size,
-    const unsigned char *source, unsigned source_size);
+    const unsigned char *source, unsigned source_size, const unsigned char *asset,
+    unsigned asset_size);
 // Tell the page whether a reset is pending and the menu is open.
 void wake_web_plugin_controls(bool pending, bool menu_open);
 

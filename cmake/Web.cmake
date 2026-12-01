@@ -69,7 +69,8 @@ set_target_properties(wake_velocity PROPERTIES SUFFIX ".js")
 # Asyncify is raylib's supported way to yield from its existing synchronous loop.
 # Keep optimization enabled for Asyncify even in a development build.
 foreach(target wake_velocity proteus_boat_core proteus_render proteus_gpu proteus_boat_session
-    proteus_boat_drive proteus_boat_net proteus_plugins proteus_lua)
+    proteus_boat_drive proteus_boat_net proteus_plugins proteus_lua
+    proteus_music_runtime proteus_music_voice)
   target_compile_options(${target} PRIVATE -Os)
   target_compile_definitions(${target} PRIVATE _POSIX_C_SOURCE=200809L)
 endforeach()

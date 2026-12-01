@@ -13,14 +13,16 @@ helper only while the audio stream is stopped.
 For graphics-only runs, pass `--no-audio` to disable both music and sound effects without
 changing saved preferences. `--soundtrack off` disables music alone.
 
-## Planned adaptive music
+## Adaptive music (AM1–AM3)
 
 The [documentation index](README.md#music-plan-ownership) maps plan ownership. The
-[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and evaluates SunVox and plugin-authored musical
-rules for different moods of shared material. It owns backend selection, proposed plugin
-capabilities, asset loading and qualification. The [AM0 report](MUSIC_AM0.md) documents opt-in engineering probes and the
-[draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md); neither is integrated into the game. The
-runtime playback and soundtrack selection described below remain the implemented behaviour.
+[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and defines
+plugin-authored cues whose moods respond to boating context. The [AM0 report](MUSIC_AM0.md)
+documents opt-in engineering probes and the [draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
+Both [A little boat](../plugins/music-audition/README.md) and the second package
+[Night Harbour](../plugins/music-night-harbour/README.md) run through `music_audition` as well
+as `wake_velocity --soundtrack auto --plugin ...`. The fixed-track XM playback and selection
+contract below remain intact.
 
 ## Standalone music package audition (AM1)
 
@@ -48,10 +50,31 @@ cmake --build build --target music_audition -j
 Use the corresponding x64 macOS or Linux library path on those hosts. The tool currently
 builds on the same native platforms as the AM0 probe; Windows qualification remains open.
 Press **1** for Harbour, **2** for Open water, **Space** to restart the selected mood and
-**Escape** to exit. Selection starts a fresh audition; live phrase-boundary mood changes are
-AM2 work. Omit `--play` for display/device-free rendering. `--repeats 1..4` chooses how many
-complete phrases to render (one by default). A scripted `--play --frames 180` check selects the
-next mood halfway through and saves `audition.png` before closing.
+**Escape** to exit in AM1 `--play` mode (which starts each mood from its beginning). Omit
+`--play` for display/device-free AM1 rendering. `--repeats 1..4` chooses how many complete
+phrases to render (one by default). A scripted `--play --frames 180` check selects the next
+mood halfway through and saves `audition.png` before closing.
+
+For AM2 live position-preserving transitions, reload, and scripted transition exports:
+
+```sh
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --live
+
+./build/music_audition plugins/music-audition \
+  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
+  --no-audio --duration 14 --seed 42 \
+  --switch 1.5:open-water --switch 2.2:harbour --switch 3.0:open-water --switch 9.0:harbour \
+  --write-wav build/am2-transition-check.wav
+```
+
+In `--live` terminal playback, press **1**–**8** (or **m**) to request a mood at the next
+`transition_ticks` boundary while retaining song position, **r** to reload the package from
+disk off the audio path and commit at the next grid boundary, **u** to Undo to the prior
+retained revision, and **q** to quit. Use `--no-audio`, `--duration <seconds>`, `--seed <u32>`,
+repeatable `--switch <seconds>:<mood>`, and `--write-wav <path.wav>` for deterministic
+headless transition auditions with queued-frame latency and concurrency telemetry.
 
 Outputs are `harbour.wav`, `open-water.wav`, canonical `score.json` and `report.json` in the
 output directory; rerunning refreshes them. WAVs are 48 kHz stereo float, with complete musical
@@ -78,6 +101,40 @@ SunVox projects, native modules or sample files. Failed validation leaves the ca
 decoded package unchanged. Playback is local engineering tooling; no game soundtrack choice,
 saved preference or production plugin API is changed by running it.
 
+### Host sound-bank voices and authoring
+
+`proteus.synth-bank` exports 20 host-owned voices (`wave`) across five families. Each voice takes
+`attack_ms` (`4..500`), `release_ms` (`10..2000`), and `polyphony` (`1..4`, sum `<= 32` across
+at most 8 voices), except `boating-*` recipes which require fixed `12`/`75`/`12` ms attack and
+`10` ms release metadata:
+
+| Family | `wave` values | Routing | Notes |
+| --- | --- | --- | --- |
+| Basic oscillators | `sine`, `triangle`, `saw`, `square` | Dry | Simple waveforms; cutoff `400..8000 Hz`. |
+| Boating recipes | `boating-keys`, `boating-hum`, `boating-bass` | Dry | Generated 22050 Hz mono PCM; fixed `12`/`75`/`12` ms attack, `10` ms release; cutoff `400..14000 Hz`. |
+| Analog synth | `juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass` | Stereo chorus | Warm detuned pads, strings, plucks, and brass through the shared BBD chorus bus; cutoff `400..14000 Hz`. |
+| Analog synth (dry) | `sh101-bass`, `analog-lead`, `sub-bass` | Dry | Focused mono-like bass, lead, and sub without chorus smear; cutoff `400..14000 Hz`. |
+| FM synth | `fm-epiano`, `fm-bell`, `warm-organ` | Stereo chorus | Velocity-responsive EP, bell chimes, and organ with stereo BBD width; cutoff `400..14000 Hz`. |
+| FM synth (dry) | `fm-bass` | Dry | Tight percussive FM bass; cutoff `400..14000 Hz`. |
+| Percussion | `drum-kit`, `punch-kick` | Dry | `drum-kit` (`DrumSynth`) maps pitch classes per octave; `punch-kick` (`Kicker`) is a dedicated kick drum; cutoff `400..14000 Hz`. |
+
+Authoring tips:
+
+- **`drum-kit` pitch classes (MIDI `12..127`, repeats every octave)**: `C..D#` (`0..3`) =
+  kick/bass, `E..F#` (`4..6`) = hi-hat (`E`/`F` longer open hat, `F#` shorter/tighter closed
+  hat), `G..B` (`7..11`) = snare. Higher octaves shift pitch and decay.
+- **`brightness` (`0..1`)**: controls each part's per-voice low-pass `Filter` cutoff exponentially
+  (`400..8000 Hz` on basic oscillators, `400..14000 Hz` on `boating-*` and all 13 sound-bank
+  voices) and smooths during mood transitions. Keep `brightness` around `0.35..0.65` for pads and
+  keys, raising it on plucks, leads, brass, and drums in higher-energy moods.
+- **Polyphony and transitions**: keep `release_ms` short enough (`40..240 ms` on arps/bass/drums,
+  `250..650 ms` on pads/strings/keys) or size `polyphony` up to `4` so decaying tails do not exceed
+  a voice's polyphony across `transition_ticks` mood switches.
+- **Dry vs chorus layering**: anchor low end and leads with dry voices (`sub-bass`, `sh101-bass`,
+  `fm-bass`, `analog-lead`, `drum-kit`, `punch-kick`) and reserve the shared stereo BBD chorus bus
+  (`juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`, `fm-bell`, `warm-organ`)
+  for harmonic and melodic width.
+
 ## Boating background loop
 
 `wake_velocity` defaults to [A little boat](../assets/music/a-little-boat.xm): an
@@ -98,10 +155,12 @@ finite unclipped samples, and continued sound across two loop boundaries.
 ### Acid Wake and soundtrack selection
 
 Choose SETTINGS → SOUNDTRACK on the native title, or Soundtrack in the browser launcher's
-Settings before PLAY. The choices are A LITTLE BOAT, ACID WAKE and OFF. Native settings
+Settings before PLAY. The choices are A LITTLE BOAT, ACID WAKE, AUTO and OFF. Native settings
 persist in `title.txt` and apply to both single player and multiplayer; the choice is local
-to each listener. Direct command-line sessions accept `--soundtrack a-little-boat|acid-wake|off`
-and default to A little boat. Off leaves the engine and water mix active.
+to each listener. Direct command-line sessions accept
+`--soundtrack a-little-boat|acid-wake|auto|off` and default to A little boat. `AUTO` plays an
+active adaptive `music.define` cue when prepared, or falls back to A little boat otherwise; Off
+always wins and leaves the engine and water mix active.
 
 [Acid Wake](../assets/music/acid-wake.xm) is an original 64-bar D-minor acid techno piece
 at 132 BPM / speed 6, with a 116.36-second loop. A resonant saw/square bass uses sixteenth-note

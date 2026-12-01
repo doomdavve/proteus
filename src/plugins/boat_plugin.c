@@ -84,6 +84,7 @@ static const char *const MANIFEST_KEYS[]
 #define MANIFEST_KEY_COUNT (sizeof(MANIFEST_KEYS) / sizeof(MANIFEST_KEYS[0]))
 // Optional members; absent means none.
 static const char MANIFEST_MODULES[] = "modules";
+static const char MANIFEST_ASSETS[] = "assets";
 
 static bool identifier(const char *id)
 {
@@ -101,6 +102,54 @@ static bool plain_file(const char *name)
     return *name && *name != '.' && !strpbrk(name, "/\\:") && !strstr(name, "..");
 }
 
+bool boat_plugin_asset_path_valid(const char *path)
+{
+    if (!path)
+        return false;
+    size_t n = strlen(path);
+    if (n < 6 || n > 36 || strcmp(path + n - 5, ".json") || !strcmp(path, "plugin.json"))
+        return false;
+    size_t stem = n - 5;
+    if (stem > 31 || path[0] < 'a' || path[0] > 'z')
+        return false;
+    for (size_t i = 0; i < stem; ++i)
+        if (!((path[i] >= 'a' && path[i] <= 'z') || (path[i] >= '0' && path[i] <= '9')
+                || path[i] == '_' || path[i] == '-'))
+            return false;
+    char name[32];
+    memcpy(name, path, stem);
+    name[stem] = 0;
+    if (!strcmp(name, "con") || !strcmp(name, "prn") || !strcmp(name, "aux")
+        || !strcmp(name, "nul"))
+        return false;
+    return !(stem == 4 && (!memcmp(name, "com", 3) || !memcmp(name, "lpt", 3)) && name[3] >= '1'
+        && name[3] <= '9');
+}
+
+static bool sha256_hex_valid(const char *text)
+{
+    if (strlen(text) != 64)
+        return false;
+    for (unsigned i = 0; i < 64; ++i)
+        if (!((text[i] >= '0' && text[i] <= '9') || (text[i] >= 'a' && text[i] <= 'f')))
+            return false;
+    return true;
+}
+
+static bool has_escaped_member(const char *json, const jsmntok_t *tokens, int count, int object,
+    const char *file, const char *field, BoatPluginDiagnostic *d)
+{
+    for (int i = object + 1; i < boat_json_next(tokens, count, object);
+        i = boat_json_next(tokens, count, i + 1)) {
+        if (tokens[i].type == JSMN_STRING
+            && memchr(json + tokens[i].start, '\\', (size_t)(tokens[i].end - tokens[i].start))) {
+            diagnose(d, BOAT_PLUGIN_MANIFEST, file, field, "escaped member names are not allowed");
+            return true;
+        }
+    }
+    return false;
+}
+
 BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
     const BoatPluginLimits *limits, BoatPluginManifest *out, BoatPluginDiagnostic *d)
 {
@@ -112,10 +161,12 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
         return diagnose(d, BOAT_PLUGIN_LIMIT, file, "", "is %zu bytes; the limit is %zu", size,
             limits->manifest_bytes < BOAT_PLUGIN_MANIFEST_MAX ? limits->manifest_bytes
                                                               : (size_t)BOAT_PLUGIN_MANIFEST_MAX);
-    jsmntok_t tokens[64];
-    int count = boat_json_parse(json, size, tokens, 64);
+    jsmntok_t tokens[128];
+    int count = boat_json_parse(json, size, tokens, 128);
     if (count < 0)
         return diagnose(d, BOAT_PLUGIN_MANIFEST, file, "", "is not one well-formed JSON object");
+    if (has_escaped_member(json, tokens, count, 0, file, "", d))
+        return BOAT_PLUGIN_MANIFEST;
     // Every member is known and appears once.
     for (int i = 1; i < count; i = boat_json_next(tokens, count, i + 1)) {
         char key[32];
@@ -124,7 +175,7 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
         bool known = false;
         for (size_t k = 0; k < MANIFEST_KEY_COUNT; ++k)
             known |= !strcmp(key, MANIFEST_KEYS[k]);
-        known |= !strcmp(key, MANIFEST_MODULES);
+        known |= !strcmp(key, MANIFEST_MODULES) || !strcmp(key, MANIFEST_ASSETS);
         if (!known)
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, key, "is not a known field");
         if (boat_json_member(json, tokens, count, 0, key) == -2)
@@ -172,60 +223,53 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
         : kind == BOAT_PLUGIN_KIND_RACE                 ? "race.define"
                                                         : "match.define";
     const jsmntok_t *capabilities = &tokens[at[6]];
-    unsigned maximum = kind == BOAT_PLUGIN_KIND_VOYAGE ? 4 : kind == BOAT_PLUGIN_KIND_FREE ? 3 : 2;
+    unsigned maximum = kind == BOAT_PLUGIN_KIND_VOYAGE ? 6 : kind == BOAT_PLUGIN_KIND_FREE ? 5 : 4;
     if (capabilities->type != JSMN_ARRAY || capabilities->size < 1
         || capabilities->size > (int)maximum)
         return diagnose(d, BOAT_PLUGIN_MANIFEST, file, "capabilities",
             kind == BOAT_PLUGIN_KIND_VOYAGE ? "must contain voyage.define and optional grants"
                 : kind == BOAT_PLUGIN_KIND_FREE
-                ? "must contain free.define, optionally scene.define and objective.hud"
-                : "must contain one kind grant and optionally scene.define");
+                ? "must contain free.define and optional scene/objective/music grants"
+                : "must contain one kind grant and optional scene/music grants");
     char capability[32];
     if (!boat_json_text(json, &tokens[at[6] + 1], capability, sizeof(capability))
         || strcmp(capability, grant))
         return diagnose(
             d, BOAT_PLUGIN_MANIFEST, file, "capabilities[1]", "is not granted for this kind");
-    // Voyage grants are a canonical prefix: scene.define, objective.hud, objective.timers.
-    // A package cannot reorder or repeat them, and timers require HUD. Other kinds may add only
-    // scene.define, immediately after their kind grant; a free package may then add
-    // objective.hud (S1c, for its work sites' job; P5a, for its marks' room objective).
+    // Canonical capability order: scene.define, objective.hud (voyage/free), objective.timers
+    // (voyage, requires objective.hud), music.define, music.control (requires music.define).
     int order = 0;
-    bool extra_scene = false;
     for (int i = 1; i < capabilities->size; ++i) {
         char path[32];
         snprintf(path, sizeof(path), "capabilities[%u]", i + 1);
         if (!boat_json_text(json, &tokens[at[6] + i + 1], capability, sizeof(capability)))
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path, "is not a string");
-        if (kind != BOAT_PLUGIN_KIND_VOYAGE) {
-            if (!strcmp(capability, "scene.define") && !extra_scene && !m.objective) {
-                m.scene = true;
-                extra_scene = true;
-            } else if (kind == BOAT_PLUGIN_KIND_FREE && !strcmp(capability, "objective.hud")
-                && !m.objective)
-                m.objective = true;
-            else
-                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path,
-                    kind == BOAT_PLUGIN_KIND_FREE
-                        ? "must be an optional scene.define, then an optional objective.hud"
-                        : "must be scene.define and may appear once");
-            continue;
-        }
         if (!strcmp(capability, "scene.define") && order == 0) {
             m.scene = true;
             order = 1;
-        } else if (!strcmp(capability, "objective.hud") && order <= 1) {
+        } else if ((kind == BOAT_PLUGIN_KIND_VOYAGE || kind == BOAT_PLUGIN_KIND_FREE)
+            && !strcmp(capability, "objective.hud") && order <= 1) {
             m.objective = true;
             order = 2;
-        } else if (!strcmp(capability, "objective.timers") && order == 2) {
+        } else if (kind == BOAT_PLUGIN_KIND_VOYAGE && !strcmp(capability, "objective.timers")
+            && order == 2) {
             m.timers = true;
             order = 3;
+        } else if (!strcmp(capability, "music.define") && order <= 3) {
+            m.music_define = true;
+            m.music_version = BOAT_PLUGIN_MUSIC_VERSION;
+            order = 4;
+        } else if (!strcmp(capability, "music.control") && order == 4) {
+            m.music_control = true;
+            order = 5;
         } else
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path,
-                "is not granted in the order scene.define, objective.hud, objective.timers");
+                "is not granted in canonical order for this kind");
     }
     // The procedural pilot has baked scenery and local presentation discoveries only. Its
     // scene/default actor and room-objective contracts are not exposed to authored packages.
-    if (!strcmp(m.location, "archipelago") && (m.scene || m.objective))
+    if (!strcmp(m.location, "archipelago")
+        && (m.scene || m.objective || m.music_define || m.music_control))
         return diagnose(d, BOAT_PLUGIN_MANIFEST, file, "capabilities",
             "archipelago currently supports free.define only");
     if (!boat_json_int(json, &tokens[at[7]], &state) || state < 1 || state > 65535
@@ -257,6 +301,91 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
                     return diagnose(
                         d, BOAT_PLUGIN_MANIFEST, file, path, "repeats modules[%d]", j + 1);
             m.module_count = (unsigned)i + 1;
+        }
+    }
+    int assets = boat_json_member(json, tokens, count, 0, MANIFEST_ASSETS);
+    if (assets >= 0 && !m.music_define)
+        return diagnose(
+            d, BOAT_PLUGIN_MANIFEST, file, MANIFEST_ASSETS, "requires the music.define capability");
+    if (assets < 0 && m.music_define)
+        return diagnose(d, BOAT_PLUGIN_MANIFEST, file, MANIFEST_ASSETS,
+            "is required when music.define is granted");
+    if (assets >= 0) {
+        static const char *const asset_keys[] = { "id", "path", "format", "bytes", "sha256" };
+        const jsmntok_t *list = &tokens[assets];
+        if (list->type != JSMN_ARRAY || list->size < 1 || list->size > BOAT_PLUGIN_ASSETS_MAX)
+            return diagnose(d, BOAT_PLUGIN_MANIFEST, file, MANIFEST_ASSETS,
+                "must be a non-empty array of at most %d asset", BOAT_PLUGIN_ASSETS_MAX);
+        int item = assets + 1;
+        for (int i = 0; i < list->size; ++i, item = boat_json_next(tokens, count, item)) {
+            char path[32];
+            snprintf(path, sizeof(path), "assets[%d]", i + 1);
+            if (tokens[item].type != JSMN_OBJECT)
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path, "must be an object");
+            if (has_escaped_member(json, tokens, count, item, file, path, d))
+                return BOAT_PLUGIN_MANIFEST;
+            for (int k = item + 1; k < boat_json_next(tokens, count, item);
+                k = boat_json_next(tokens, count, k + 1)) {
+                char key[32];
+                if (!boat_json_text(json, &tokens[k], key, sizeof(key)))
+                    return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path, "has an unreadable key");
+                bool known = false;
+                for (size_t ak = 0; ak < sizeof(asset_keys) / sizeof(asset_keys[0]); ++ak)
+                    known |= !strcmp(key, asset_keys[ak]);
+                if (!known)
+                    return diagnose(
+                        d, BOAT_PLUGIN_MANIFEST, file, path, "contains unknown field \"%s\"", key);
+                if (boat_json_member(json, tokens, count, item, key) == -2)
+                    return diagnose(
+                        d, BOAT_PLUGIN_MANIFEST, file, path, "repeats field \"%s\"", key);
+            }
+            int field_at[5];
+            for (size_t ak = 0; ak < sizeof(asset_keys) / sizeof(asset_keys[0]); ++ak)
+                if ((field_at[ak] = boat_json_member(json, tokens, count, item, asset_keys[ak]))
+                    < 0) {
+                    char field_path[48];
+                    snprintf(field_path, sizeof(field_path), "%s.%s", path, asset_keys[ak]);
+                    return diagnose(d, BOAT_PLUGIN_MANIFEST, file, field_path, "is missing");
+                }
+            BoatPluginAsset asset = { 0 };
+            char field_path[48];
+            snprintf(field_path, sizeof(field_path), "%s.id", path);
+            if (!boat_json_text(json, &tokens[field_at[0]], asset.id, sizeof(asset.id))
+                || !identifier(asset.id))
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, field_path,
+                    "must be 1-31 characters of a-z, 0-9, '.', '_' or '-', starting with a letter");
+            snprintf(field_path, sizeof(field_path), "%s.path", path);
+            if (!boat_json_text(json, &tokens[field_at[1]], asset.path, sizeof(asset.path))
+                || !boat_plugin_asset_path_valid(asset.path))
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, field_path,
+                    "must match [a-z][a-z0-9_-]{0,30}.json without reserved stems");
+            snprintf(field_path, sizeof(field_path), "%s.format", path);
+            if (!boat_json_text(json, &tokens[field_at[2]], asset.format, sizeof(asset.format))
+                || strcmp(asset.format, BOAT_PLUGIN_ASSET_FORMAT))
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, field_path, "must be \"%s\"",
+                    BOAT_PLUGIN_ASSET_FORMAT);
+            snprintf(field_path, sizeof(field_path), "%s.bytes", path);
+            int bytes = 0;
+            if (!boat_json_int(json, &tokens[field_at[3]], &bytes) || bytes < 1
+                || bytes > BOAT_PLUGIN_ASSET_BYTES_MAX)
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, field_path,
+                    "must be an integer in 1..%d", BOAT_PLUGIN_ASSET_BYTES_MAX);
+            asset.bytes = (unsigned)bytes;
+            snprintf(field_path, sizeof(field_path), "%s.sha256", path);
+            if (!boat_json_text(json, &tokens[field_at[4]], asset.sha256, sizeof(asset.sha256))
+                || !sha256_hex_valid(asset.sha256))
+                return diagnose(d, BOAT_PLUGIN_MANIFEST, file, field_path,
+                    "must be 64 lowercase hexadecimal characters");
+            for (int j = 0; j < i; ++j) {
+                if (!strcmp(m.assets[j].id, asset.id))
+                    return diagnose(
+                        d, BOAT_PLUGIN_MANIFEST, file, path, "repeats assets[%d].id", j + 1);
+                if (!strcmp(m.assets[j].path, asset.path))
+                    return diagnose(
+                        d, BOAT_PLUGIN_MANIFEST, file, path, "repeats assets[%d].path", j + 1);
+            }
+            m.assets[i] = asset;
+            m.asset_count = (unsigned)i + 1;
         }
     }
     m.api = (unsigned)api;
@@ -498,6 +627,8 @@ BoatPluginStatus boat_plugin_decode_voyage(const BoatPluginManifest *manifest,
     if (data->has_scene && !manifest->scene)
         return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "scene",
             "requires the scene.define capability");
+    if (boat_plugin_take_music(manifest, data->has_music, d) != BOAT_PLUGIN_OK)
+        return d->status;
     if (data->has_scene && data->scene.version != BOAT_SCENE_VERSION)
         return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "scene.version",
             "must be %d, the supported scene schema", BOAT_SCENE_VERSION);
@@ -1026,7 +1157,8 @@ static DockExemption dock_exemption(const BoatSceneDefinition *scene, unsigned a
     BoatServiceDefinition def = boat_scene_service_definition(sv);
     unsigned stops = boat_service_stop_count(&def);
     for (unsigned k = 0; k < stops; ++k) {
-        const BoatSceneBerth *berth = boat_scene_find_berth(scene, boat_scene_service_stop_berth(sv, k));
+        const BoatSceneBerth *berth
+            = boat_scene_find_berth(scene, boat_scene_service_stop_berth(sv, k));
         unsigned piece = sv->kind == BOAT_SERVICE_VISITOR ? boat_service_stop_piece(&def, k) : 0;
         if (!berth || piece >= path->count)
             continue;
@@ -1639,6 +1771,18 @@ BoatPluginStatus boat_plugin_take_scene(const BoatPluginManifest *manifest, bool
     return BOAT_PLUGIN_OK;
 }
 
+BoatPluginStatus boat_plugin_take_music(
+    const BoatPluginManifest *manifest, bool has_music, BoatPluginDiagnostic *diagnostic)
+{
+    if (has_music && !manifest->music_define)
+        return diagnose(diagnostic, BOAT_PLUGIN_MANIFEST, "plugin.json", "capabilities",
+            "music requires the music.define capability");
+    if (manifest->music_define && !has_music)
+        return diagnose(diagnostic, BOAT_PLUGIN_SCHEMA, manifest->entry, "music",
+            "is required when music.define is granted");
+    return BOAT_PLUGIN_OK;
+}
+
 BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
     const BoatPluginFreeData *data, BoatPluginFree *out, BoatPluginDiagnostic *d)
 {
@@ -1648,6 +1792,8 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
     if (data->callbacks != manifest->objective)
         return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "init/update",
             "callbacks require objective.hud and that capability requires both callbacks");
+    if (boat_plugin_take_music(manifest, data->has_music, d) != BOAT_PLUGIN_OK)
+        return d->status;
     BoatPluginFree candidate = { .manifest = *manifest, .migrates = data->migrates, .digest = 0 };
     if (boat_plugin_take_scene(manifest, data->has_scene, &data->scene, &candidate.has_scene,
             &candidate.scene, &candidate.scene_digest, d)
@@ -1695,6 +1841,8 @@ BoatPluginStatus boat_plugin_decode_course(const BoatPluginManifest *manifest,
     const BoatPluginCourseData *data, BoatPluginCourse *out, BoatPluginDiagnostic *d)
 {
     Check check = { d, manifest->entry };
+    if (boat_plugin_take_music(manifest, data->has_music, d) != BOAT_PLUGIN_OK)
+        return d->status;
     if (data->gate_count != BOAT_COURSE_GATES)
         return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "course.gates",
             "requires exactly %d gates", BOAT_COURSE_GATES);
@@ -1978,6 +2126,8 @@ BoatPluginStatus boat_plugin_decode_match(const BoatPluginManifest *manifest,
     if (data->version != 1)
         return diagnose(
             d, BOAT_PLUGIN_SCHEMA, file, "match.version", "must be 1, the supported match schema");
+    if (boat_plugin_take_music(manifest, data->has_music, d) != BOAT_PLUGIN_OK)
+        return d->status;
     static const double low[] = { 1, 0, 1, 0, 0, 0, 0, 0, 1 };
     static const double high[]
         = { 432000, 432000, 432000, 432000, 432000, 432000, 1e5, 100, BOAT_FLEET_SLOTS };

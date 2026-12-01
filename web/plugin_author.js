@@ -1,14 +1,15 @@
 // Browser voyage authoring. Transport and bundle functions are also exercised under Node.
-// A bundle is the version 2 `wake-velocity-plugin` form: {format, version, manifest, source, modules}.
+// A bundle is the version 2 `wake-velocity-plugin` form: {format, version, manifest, source, modules},
+// or version 3 when assets are attached: {format, version, manifest, source, modules, assets}.
 (function (root) {
   'use strict';
   const encoder = new TextEncoder();
   const FORMAT = 'wake-velocity-plugin';
   const STORAGE = 'wake-velocity-plugin-v1';
   // Must equal BOAT_PLUGIN_WIRE_VERSION in src/plugins/boat_plugin_wire.h; web_plugin_wire checks it.
-  const WIRE_MAGIC = 0x50535443;
-  // Matches the Wasm host read buffer: source plus bounded decoded scenes and diagnostics.
-  const RESULT_LIMIT = 163840;
+  const WIRE_MAGIC = 0x50535444;
+  // Matches the Wasm host read buffer: source plus bounded decoded scenes, music and diagnostics.
+  const RESULT_LIMIT = 262144;
   function scenes(manifest) {
     try {
       const data = JSON.parse(manifest);
@@ -26,6 +27,14 @@
   const IMAGE_MAGIC = [0, 0x50, 0x4d, 0x49, 1];
   const ENTRY = 'main.lua', MANIFEST_MAX = 4096, SOURCE_MAX = 65536;
   const MODULES_MAX = 8, NAME_MAX = 32;
+  const ASSETS_MAX = 1, ASSET_MAX = 8192, BUNDLE_MAX = 524288;
+  const ASSET_FORMAT = 'proteus.synth-bank.v1';
+  const ASSET_ID = /^[a-z][a-z0-9._-]{0,30}$/;
+  const ASSET_PATH = /^[a-z][a-z0-9_-]{0,30}\.json$/;
+  const ASSET_SHA256 = /^[0-9a-f]{64}$/;
+  const RESERVED_STEMS = new Set(['con', 'prn', 'aux', 'nul',
+    'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
+    'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9']);
   const NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,2}$/;
   const NAME_RULE = "must be 1-3 dot-separated names of a-z, 0-9 and '_', each starting with a "
     + `letter, in at most ${NAME_MAX} bytes`;
@@ -149,16 +158,76 @@
       return {entry: decoder.decode(files[0].data), modules};
     } catch (_) { throw Error('package source image is not UTF-8 text'); }
   }
-  function bundle(manifest, source, modules = {}) {
+  function assetPathValid(path) {
+    if (typeof path !== 'string' || path === 'plugin.json' || !ASSET_PATH.test(path)) return false;
+    return !RESERVED_STEMS.has(path.slice(0, -5));
+  }
+  function declaredAssets(manifest) {
+    let data;
+    try { data = JSON.parse(manifest); } catch (_) { return null; }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !('assets' in data)) return [];
+    const list = data.assets;
+    if (!Array.isArray(list) || list.length < 1 || list.length > ASSETS_MAX)
+      throw Error(`plugin.json assets must be a non-empty array of at most ${ASSETS_MAX} asset`);
+    const ids = new Set(), paths = new Set();
+    list.forEach((item, i) => {
+      const label = `plugin.json assets[${i + 1}]`;
+      if (!item || typeof item !== 'object' || Array.isArray(item)
+          || Object.keys(item).sort().join(',') !== 'bytes,format,id,path,sha256')
+        throw Error(`${label} must have exact keys id, path, format, bytes, sha256`);
+      if (typeof item.id !== 'string' || !ASSET_ID.test(item.id))
+        throw Error(`${label}.id must be 1-31 characters of a-z, 0-9, '.', '_' or '-', starting with a letter`);
+      if (!assetPathValid(item.path))
+        throw Error(`${label}.path must match [a-z][a-z0-9_-]{0,30}.json without reserved stems`);
+      if (item.format !== ASSET_FORMAT)
+        throw Error(`${label}.format must be "${ASSET_FORMAT}"`);
+      if (!Number.isInteger(item.bytes) || item.bytes < 1 || item.bytes > ASSET_MAX)
+        throw Error(`${label}.bytes must be an integer in 1..${ASSET_MAX}`);
+      if (typeof item.sha256 !== 'string' || !ASSET_SHA256.test(item.sha256))
+        throw Error(`${label}.sha256 must be 64 lowercase hexadecimal characters`);
+      if (ids.has(item.id) || paths.has(item.path))
+        throw Error(`${label} repeats an earlier asset id or path`);
+      ids.add(item.id); paths.add(item.path);
+    });
+    return list;
+  }
+  function assetBytes(manifest, assets = []) {
+    const decl = declaredAssets(manifest) || [];
+    if (!Array.isArray(assets)) throw Error('Expected asset list');
+    const byId = new Map();
+    for (const entry of assets) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+          || typeof entry.id !== 'string' || entry.encoding !== 'utf8' || typeof entry.text !== 'string')
+        throw Error('Expected UTF-8 asset entry {id, encoding: "utf8", text}');
+      if (byId.has(entry.id)) throw Error(`bundle assets repeats "${entry.id}"`);
+      if (!decl.some(d => d.id === entry.id))
+        throw Error(`bundle assets holds "${entry.id}", which plugin.json does not declare`);
+      byId.set(entry.id, entry);
+    }
+    for (const d of decl) {
+      if (!byId.has(d.id))
+        throw Error(`plugin.json declares asset "${d.id}" (${d.path}) which is missing`);
+    }
+    if (!decl.length) return null;
+    const raw = encoder.encode(byId.get(decl[0].id).text);
+    if (raw.length < 1 || raw.length > ASSET_MAX)
+      throw Error(`${decl[0].path} exceeds the ${ASSET_MAX}-byte asset limit`);
+    return raw;
+  }
+  function bundle(manifest, source, modules = {}, assets = []) {
     if (typeof manifest !== 'string' || typeof source !== 'string') throw Error('Expected source text');
     if (!modules || typeof modules !== 'object' || Array.isArray(modules)
         || Object.values(modules).some(text => typeof text !== 'string'))
       throw Error('Expected module text');
+    if (!Array.isArray(assets)) throw Error('Expected asset list');
     if (encoder.encode(manifest).length > MANIFEST_MAX)
       throw Error('Package exceeds the 4 KiB manifest or 64 KiB source limit');
     if (declared(manifest) === null && Object.keys(modules).length)
       throw Error('plugin.json is not valid JSON, so its modules cannot be matched');
+    if (declaredAssets(manifest) === null && assets.length)
+      throw Error('plugin.json is not valid JSON, so its assets cannot be matched');
     sourceBytes(manifest, source, modules); // Limits and consistency; the bytes are rebuilt on use.
+    assetBytes(manifest, assets);
     // Native scene authoring is not part of the browser subset; reject before the worker starts.
     // Imported scenes and all solo kinds share the worker's bounded stage wire.
     const type = kind(manifest);
@@ -166,32 +235,76 @@
       throw Error(`${type} packages are room content; import them through a room`);
     const ordered = {};
     for (const name of declared(manifest) || []) ordered[name] = modules[name];
+    const declAssets = declaredAssets(manifest) || [];
+    if (declAssets.length) {
+      const byId = new Map(assets.map(a => [a.id, a]));
+      const orderedAssets = declAssets.map(d => ({
+        id: d.id, encoding: 'utf8', text: byId.get(d.id).text
+      }));
+      return {format: FORMAT, version: 3, manifest, source, modules: ordered, assets: orderedAssets};
+    }
     return {format: FORMAT, version: 2, manifest, source, modules: ordered};
   }
   function decode(text) {
-    if (typeof text !== 'string' || encoder.encode(text).length > 200000)
-      throw Error('Bundle exceeds the 200 KB import limit');
+    if (typeof text !== 'string' || encoder.encode(text).length > BUNDLE_MAX)
+      throw Error('Bundle exceeds the 512 KB import limit');
     const data = JSON.parse(text);
     if (data && data.format === FORMAT && data.version === 1) throw Error(V1_MESSAGE);
-    if (!data || data.format !== FORMAT || data.version !== 2
-        || Object.keys(data).sort().join(',') !== 'format,manifest,modules,source,version')
-      throw Error('Expected a Wake Velocity version 2 plugin bundle');
-    return bundle(data.manifest, data.source, data.modules);
+    if (!data || data.format !== FORMAT)
+      throw Error('Expected a Wake Velocity version 2 or 3 plugin bundle');
+    if (data.version === 2) {
+      if (Object.keys(data).sort().join(',') !== 'format,manifest,modules,source,version')
+        throw Error('Expected a Wake Velocity version 2 plugin bundle');
+      if ((declaredAssets(data.manifest) || []).length)
+        throw Error('plugin.json declares assets; expected a version 3 plugin bundle');
+      return bundle(data.manifest, data.source, data.modules);
+    }
+    if (data.version === 3) {
+      if (Object.keys(data).sort().join(',') !== 'assets,format,manifest,modules,source,version'
+          || !Array.isArray(data.assets) || data.assets.length < 1 || data.assets.length > ASSETS_MAX)
+        throw Error('Expected a Wake Velocity version 3 plugin bundle');
+      for (const a of data.assets) {
+        if (!a || typeof a !== 'object' || Array.isArray(a)
+            || Object.keys(a).sort().join(',') !== 'encoding,id,text'
+            || typeof a.id !== 'string' || a.encoding !== 'utf8' || typeof a.text !== 'string')
+          throw Error('Expected UTF-8 asset entry {id, encoding: "utf8", text}');
+      }
+      return bundle(data.manifest, data.source, data.modules, data.assets);
+    }
+    throw Error('Expected a Wake Velocity version 2 or 3 plugin bundle');
   }
   function encode(data) {
     const text = JSON.stringify(data, null, 2) + '\n';
-    if (encoder.encode(text).length > 200000) throw Error('Bundle exceeds the 200 KB import limit');
+    if (encoder.encode(text).length > BUNDLE_MAX) throw Error('Bundle exceeds the 512 KB import limit');
     return text;
   }
   function frame(data) {
     const m = encoder.encode(data.manifest), s = sourceBytes(data.manifest, data.source, data.modules);
-    const result = new Uint8Array(8 + m.length + s.length), view = new DataView(result.buffer);
+    const a = assetBytes(data.manifest, data.assets || []);
+    const extra = a ? 4 + a.length : 0;
+    const result = new Uint8Array(8 + m.length + s.length + extra), view = new DataView(result.buffer);
     view.setUint32(0, m.length); view.setUint32(4, s.length);
-    result.set(m, 8); result.set(s, 8 + m.length); return result;
+    result.set(m, 8); result.set(s, 8 + m.length);
+    if (a) {
+      view.setUint32(8 + m.length + s.length, a.length);
+      result.set(a, 8 + m.length + s.length + 4);
+    }
+    return result;
   }
-  // A bundle from the (manifest, source) bytes the Wasm side holds, as the console /save exports.
-  function fromWasm(manifestBytes, source) {
+  // A bundle from the (manifest, source, asset) bytes the Wasm side holds, as /save exports.
+  function fromWasm(manifestBytes, source, assetData = null) {
     const manifest = decoder.decode(manifestBytes), {entry, modules} = unpackSource(manifest, source);
+    const decl = declaredAssets(manifest) || [];
+    if (decl.length) {
+      if (!(assetData instanceof Uint8Array) || !assetData.length)
+        throw Error('plugin.json declares assets but no asset bytes were provided');
+      let text;
+      try { text = decoder.decode(assetData); }
+      catch (_) { throw Error('package asset is not UTF-8 text'); }
+      return bundle(manifest, entry, modules, [{id: decl[0].id, encoding: 'utf8', text}]);
+    }
+    if (assetData && assetData.length)
+      throw Error('plugin.json declares no assets');
     return bundle(manifest, entry, modules);
   }
   // plugin.json with NAME added to, or removed from, its modules array (reformatted JSON).
@@ -218,12 +331,21 @@
     };
     fs.mkdirTree(base);
     clear(base + '/modules');
+    for (const name of fs.readdir(base)) {
+      if (name !== '.' && name !== '..' && name.endsWith('.json'))
+        fs.unlink(base + '/' + name);
+    }
     fs.writeFile(base + '/plugin.json', encoder.encode(data.manifest));
     fs.writeFile(base + '/' + ENTRY, encoder.encode(data.source));
     for (const [name, text] of Object.entries(data.modules)) {
       const path = base + '/' + moduleFile(name);
       fs.mkdirTree(path.slice(0, path.lastIndexOf('/')));
       fs.writeFile(path, encoder.encode(text));
+    }
+    const declAssets = declaredAssets(data.manifest) || [];
+    for (const asset of data.assets || []) {
+      const decl = declAssets.find(d => d.id === asset.id);
+      if (decl) fs.writeFile(base + '/' + decl.path, encoder.encode(asset.text));
     }
   }
   // The saved draft, or why it cannot be restored (a version 1 save names the re-export).
@@ -320,6 +442,7 @@
     // Module texts by name. The selector shows them; plugin.json's modules array fixes the
     // names and order the package uses, and a mismatch is reported when staging or exporting.
     const texts = {};
+    let assets = [];
     let selected = '';
     const stage = get('plugin-stage'), play = get('plugin-play');
     const makeWorker = () => {
@@ -337,7 +460,7 @@
     Module.boatPluginStage = transport;
     let sequence = 0, pending = 0, accepted = null, ready = false;
     const base = () => (Module.boatPluginOwner || [0, 0, 0]).slice();
-    const current = () => { keep(); return bundle(manifest.value, source.value, {...texts}); };
+    const current = () => { keep(); return bundle(manifest.value, source.value, {...texts}, assets); };
     const show = text => { status.textContent = text; };
     function keep() { if (selected in texts) texts[selected] = moduleText.value; }
     function listModules() {
@@ -361,7 +484,9 @@
     const set = data => {
       manifest.value = data.manifest; source.value = data.source;
       for (const name of Object.keys(texts)) delete texts[name];
-      Object.assign(texts, data.modules); selected = ''; listModules();
+      Object.assign(texts, data.modules);
+      assets = (data.assets || []).map(a => ({...a}));
+      selected = ''; listModules();
     };
     moduleList.onchange = () => { keep(); selected = moduleList.value; listModules(); };
     get('plugin-module-add').onclick = () => {
@@ -444,21 +569,21 @@
     get('plugin-export').onclick = () => {
       try {
         const data = current();
-        downloadBundle(data.manifest, data.source, data.modules);
+        downloadBundle(data.manifest, data.source, data.modules, data.assets);
       } catch (error) { show(error.message); }
     };
-    function downloadBundle(manifestText, sourceText, modules) {
-      const url = URL.createObjectURL(new Blob([encode(bundle(manifestText, sourceText, modules))],
+    function downloadBundle(manifestText, sourceText, modules, assetList = []) {
+      const url = URL.createObjectURL(new Blob([encode(bundle(manifestText, sourceText, modules, assetList))],
         {type: 'application/json'}));
       const link = document.createElement('a'); link.href = url;
       link.download = 'voyage.wake-plugin.json'; link.click(); URL.revokeObjectURL(url);
     }
     // The native console's /save reaches this export path instead of writing a directory.
     // The Wasm side holds the source as the native side does: an image when modules exist.
-    Module.boatPluginExport = (manifestBytes, sourceBytes) => {
+    Module.boatPluginExport = (manifestBytes, sourceBytes, assetData = null) => {
       try {
-        const data = fromWasm(manifestBytes, sourceBytes);
-        downloadBundle(data.manifest, data.source, data.modules);
+        const data = fromWasm(manifestBytes, sourceBytes, assetData);
+        downloadBundle(data.manifest, data.source, data.modules, data.assets);
       } catch (error) { show('Export failed: ' + error.message); }
     };
     get('plugin-import').onchange = async event => {
@@ -466,7 +591,7 @@
       try {
         const file = event.target.files[0];
         if (!file) return;
-        if (file.size > 200000) throw Error('Bundle exceeds the 200 KB import limit');
+        if (file.size > BUNDLE_MAX) throw Error('Bundle exceeds the 512 KB import limit');
         const data = decode(await file.text());
         if (request !== sequence) return;
         set(data); show('Imported draft. Stage it to validate before play.');
@@ -504,5 +629,5 @@
   root.installBoatPluginAuthor = install;
   if (typeof module === 'object') module.exports = {bundle, decode, encode, frame, Transport, message, install, scenes, WIRE_MAGIC,
     packImage, unpackImage, imageIs, sourceBytes, unpackSource, fromWasm, editModules, writePackage,
-    restoreSaved, moduleNameValid, moduleFile};
+    restoreSaved, moduleNameValid, moduleFile, declaredAssets, assetBytes, assetPathValid};
 })(globalThis);

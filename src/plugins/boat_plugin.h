@@ -22,9 +22,16 @@
 
 #define BOAT_PLUGIN_API 1
 #define BOAT_PLUGIN_STATE_VERSION 1 // Descriptor schema; objectives author their own 1..65535.
+#define BOAT_PLUGIN_MUSIC_VERSION 1 // Music descriptor schema; independent of objective state.
+#define BOAT_PLUGIN_MUSIC_TEXT 32 // Cue, mood, part, voice and bank IDs: up to 31 chars + NUL.
 // Host capacities. Limits passed to a load may be lower, never higher.
 #define BOAT_PLUGIN_MANIFEST_MAX 4096
 #define BOAT_PLUGIN_SOURCE_MAX 65536
+#define BOAT_PLUGIN_ASSETS_MAX 1
+#define BOAT_PLUGIN_ASSET_BYTES_MAX 8192
+#define BOAT_PLUGIN_ASSET_TEXT 32 // Asset ID up to 31 chars + NUL.
+#define BOAT_PLUGIN_ASSET_PATH_MAX 40 // [a-z][a-z0-9_-]{0,30}\.json + NUL.
+#define BOAT_PLUGIN_ASSET_FORMAT "proteus.synth-bank.v1"
 // PC console: one query expression and its bounded rendering.
 #define BOAT_PLUGIN_QUERY_MAX 2048
 #define BOAT_PLUGIN_QUERY_REPLY_MAX 4096
@@ -94,14 +101,28 @@ typedef struct {
 } BoatPluginBundle;
 
 typedef struct {
+    char id[BOAT_PLUGIN_ASSET_TEXT];
+    char path[BOAT_PLUGIN_ASSET_PATH_MAX];
+    char format[32];
+    unsigned bytes;
+    char sha256[65];
+} BoatPluginAsset;
+
+typedef struct {
     char id[64], name[64], kind[16], entry[16], location[16];
     // M5: declared module names (boat_plugin_image.h), in manifest order; none by default.
     char modules[BOAT_PLUGIN_MODULES_MAX][BOAT_PLUGIN_MODULE_NAME_MAX + 1];
     unsigned module_count;
+    BoatPluginAsset assets[BOAT_PLUGIN_ASSETS_MAX];
+    unsigned asset_count;
     unsigned api, state_version;
-    bool scene; // Explicit scene.define capability (voyages only).
-    bool objective; // Explicit objective.hud capability (voyages only).
+    unsigned
+        music_version; // 1 when music.define is granted (independent of state_version), else 0.
+    bool scene; // Explicit scene.define capability.
+    bool objective; // Explicit objective.hud capability.
     bool timers; // objective.timers additionally grants bounded tick timers.
+    bool music_define; // Explicit music.define capability.
+    bool music_control; // Explicit music.control capability (requires music.define).
 } BoatPluginManifest;
 
 // Owns its strings: ROUTE's shelter names and captions point into SHELTER_NAMES and
@@ -192,6 +213,9 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
 // Lua runs. DIAGNOSTIC (may be NULL) names plugin.json or the entry on failure.
 BoatPluginStatus boat_plugin_check_source(const BoatPluginManifest *manifest, const char *source,
     size_t size, BoatPluginDiagnostic *diagnostic);
+// Validate an asset path against [a-z][a-z0-9_-]{0,30}\.json without Windows device stems or
+// reserved manifest/entry names.
+bool boat_plugin_asset_path_valid(const char *path);
 void boat_plugin_voyage_copy(BoatPluginVoyage *destination, const BoatPluginVoyage *source);
 // FNV-1a over every field of ROUTE, names included, with float bits least significant first.
 uint64_t boat_plugin_route_digest(const BoatVoyageRoute *route);

@@ -45,17 +45,23 @@ BoatPluginHostMemory boat_plugin_host_memory(const BoatPluginHost *host);
 // Load, check and activate BUNDLE as revision 1 for LOCATION. False with DIAGNOSTIC filled.
 bool boat_plugin_host_start(BoatPluginHost *host, const BoatWorldDefinition *location,
     const BoatMap *map, const BoatPluginBundle *bundle);
+// Load, check and activate FILES (including any bounded asset payload) as revision 1.
+bool boat_plugin_host_start_files(BoatPluginHost *host, const BoatWorldDefinition *location,
+    const BoatMap *map, const BoatPluginFiles *files);
 // PD1 catalog runtime: install an already decoded and build-time validated revision as
 // revision 1. This trusts the same-build catalog generator's receipt; no Lua is evaluated and
 // no map sweep runs. The host's KIND comes from the revision's manifest.
 bool boat_plugin_host_start_decoded(BoatPluginHost *host, const BoatWorldDefinition *location,
     const BoatMap *map, const BoatPluginRevision *revision);
+// Release retained immutable music/asset references held by HOST's revision slots.
+void boat_plugin_host_destroy(BoatPluginHost *host);
 const BoatPluginRevision *boat_plugin_host_active(const BoatPluginHost *host);
 const BoatPluginRevision *boat_plugin_host_held(const BoatPluginHost *host);
 // Stage BUNDLE in place of any held candidate. A failure fills DIAGNOSTIC and drops the held
 // candidate; the active revision is never touched. Success holds a renamed or restarting
 // candidate; an unchanged or incompatible one is not held. On success CHANGE says how it compares.
 bool boat_plugin_host_stage(BoatPluginHost *host, const BoatPluginBundle *bundle);
+bool boat_plugin_host_stage_files(BoatPluginHost *host, const BoatPluginFiles *files);
 // Internal isolated-worker completion only: checked decoded data, pinned to this commit epoch.
 // Callers must not treat external bytes/digests as this trusted receipt. No Lua is evaluated.
 bool boat_plugin_host_stage_decoded(

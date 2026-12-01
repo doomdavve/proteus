@@ -358,7 +358,8 @@ static int record(lua_State *L, Vm *vm, int table, const char *path, const char 
     return only(L, vm, index, at, keys) ? index : 0;
 }
 
-static const char *const ROOT[] = { "voyage", "tour", "scene", "init", "update", "migrate", NULL };
+static const char *const ROOT[]
+    = { "voyage", "tour", "scene", "init", "update", "migrate", "music", NULL };
 static const char *const SCENE[] = { "version", "marina", "traffic", "gulls", "work", NULL };
 static const char *const WORK[] = { "sites", "boat", "boats", "notices", NULL };
 static const char *const WORK_BOAT[] = { "id", "model", "length", "beam", "engines", "hull", "deck",
@@ -376,9 +377,8 @@ static const char *const WORK_SITE[]
 static const char *const MARINA[]
     = { "entrance", "berths", "modules", "vessels", "services", NULL };
 static const char *const MARINA_VESSEL[] = { "id", "recipe", "appearance", NULL };
-static const char *const MARINA_SERVICE[]
-    = { "id", "vessel", "berth", "route", "kind", "dock_piece", "start_tick", "repeat_ticks",
-          "runs", "stops", NULL };
+static const char *const MARINA_SERVICE[] = { "id", "vessel", "berth", "route", "kind",
+    "dock_piece", "start_tick", "repeat_ticks", "runs", "stops", NULL };
 static const char *const MARINA_STOP[] = { "berth", "dock_piece", NULL };
 static const char *const TRAFFIC[] = { "vessels", NULL };
 static const char *const GULLS[] = { "flocks", NULL };
@@ -721,8 +721,8 @@ static bool service_stops(
     if (entries != length)
         return reject(vm, at, "must be a list numbered from 1 without gaps");
     if (length > BOAT_SERVICE_MAX_STOPS - 1)
-        return reject(vm, at, "must list 0 to %d later calls, not %llu",
-            BOAT_SERVICE_MAX_STOPS - 1, (unsigned long long)length);
+        return reject(vm, at, "must list 0 to %d later calls, not %llu", BOAT_SERVICE_MAX_STOPS - 1,
+            (unsigned long long)length);
     v->later_count = (unsigned)length;
     for (unsigned k = 0; k < length; ++k) {
         char item[64];
@@ -734,7 +734,8 @@ static bool service_stops(
         double dock;
         if (!only(L, vm, stop, item, MARINA_STOP)
             || !string(L, vm, stop, item, "berth", v->later[k].berth, sizeof(v->later[k].berth))
-            || !whole_number(L, vm, stop, item, "dock_piece", BOAT_ROUTE_PATH_WIRE_PIECES, 1, &dock))
+            || !whole_number(
+                L, vm, stop, item, "dock_piece", BOAT_ROUTE_PATH_WIRE_PIECES, 1, &dock))
             return false;
         v->later[k].dock_piece = (unsigned)dock - 1;
         lua_pop(L, 1);
@@ -788,7 +789,8 @@ static bool scene_services(lua_State *L, Vm *vm, int marina, BoatSceneDefinition
         if (k == BOAT_SERVICE_VISITOR || dock_type != LUA_TNIL) {
             if (k == BOAT_SERVICE_RESIDENT)
                 return reject(vm, dock_at, "applies only to a visitor");
-            if (!whole_number(L, vm, entry, path, "dock_piece", BOAT_ROUTE_PATH_WIRE_PIECES, 1, &dock))
+            if (!whole_number(
+                    L, vm, entry, path, "dock_piece", BOAT_ROUTE_PATH_WIRE_PIECES, 1, &dock))
                 return false;
         }
         v->kind = (unsigned char)k;
@@ -1790,6 +1792,9 @@ static int decode(lua_State *L)
     // validate them with the same copied-data rules.
     if (!read_scene(L, vm, 2, &d->scene, &d->has_scene))
         return 0;
+    lua_getfield(L, 2, "music");
+    d->has_music = !lua_isnil(L, -1);
+    lua_pop(L, 1);
     // Exactly one of a destination voyage and a tour.
     lua_getfield(L, 2, "tour");
     lua_getfield(L, 2, "voyage");
@@ -1857,7 +1862,7 @@ static void failure(
     text(d->message, sizeof(d->message), "%s", message ? message : "unknown error");
 }
 
-static const char *const RACE_ROOT[] = { "race", NULL };
+static const char *const RACE_ROOT[] = { "race", "music", NULL };
 static const char *const RACE[]
     = { "start", "gates", "grid", "source", "storm", "rules", "scene", NULL };
 static const char *const GATE[] = { BOAT_PLUGIN_GATE_FIELDS, NULL };
@@ -1948,10 +1953,13 @@ static int decode_race(lua_State *L)
         return 0;
     if (!read_scene(L, vm, race, &d->scene, &d->has_scene))
         return 0;
+    lua_getfield(L, 2, "music");
+    d->has_music = !lua_isnil(L, -1);
+    lua_pop(L, 1);
     return 0;
 }
 
-static const char *const MATCH_ROOT[] = { "match", NULL };
+static const char *const MATCH_ROOT[] = { "match", "music", NULL };
 static const char *const MATCH[] = { "version", "rules", "combat", "scene", NULL };
 static const char *const MATCH_RULES[] = { BOAT_PLUGIN_MATCH_RULE_FIELDS, NULL };
 static const char *const MATCH_COMBAT[] = { BOAT_PLUGIN_COMBAT_FIELDS, NULL };
@@ -1974,10 +1982,13 @@ static int decode_match(lua_State *L)
         return 0;
     if (!read_scene(L, vm, match, &d->scene, &d->has_scene))
         return 0;
+    lua_getfield(L, 2, "music");
+    d->has_music = !lua_isnil(L, -1);
+    lua_pop(L, 1);
     return 0;
 }
 
-static const char *const FREE_ROOT[] = { "free", "init", "update", "migrate", NULL };
+static const char *const FREE_ROOT[] = { "free", "init", "update", "migrate", "music", NULL };
 static const char *const FREE[] = { "version", "scene", "marks", NULL };
 static const char *const MARK[] = { "id", "name", "x", "z", "radius", NULL };
 
@@ -2027,7 +2038,7 @@ static bool free_marks(lua_State *L, Vm *vm, int free, BoatPluginFreeData *d)
     lua_pop(L, 1);
     return true;
 }
-static const char *const COURSE_ROOT[] = { "course", NULL };
+static const char *const COURSE_ROOT[] = { "course", "music", NULL };
 static const char *const COURSE[] = { "start", "gates", NULL };
 static const char *const COURSE_START[] = { "x", "z", "heading", NULL };
 static const char *const COURSE_GATE[] = { "x", "z", "half_width", NULL };
@@ -2065,6 +2076,9 @@ static int decode_free(lua_State *L)
         return 0;
     if (!free_marks(L, vm, free, d))
         return 0;
+    lua_getfield(L, 2, "music");
+    d->has_music = !lua_isnil(L, -1);
+    lua_pop(L, 1);
     return 0;
 }
 
@@ -2086,6 +2100,9 @@ static int decode_course(lua_State *L)
             BOAT_COURSE_GATES, BOAT_COURSE_GATES, &gate_count))
         return 0;
     d->gate_count = gate_count;
+    lua_getfield(L, 2, "music");
+    d->has_music = !lua_isnil(L, -1);
+    lua_pop(L, 1);
     return 0;
 }
 

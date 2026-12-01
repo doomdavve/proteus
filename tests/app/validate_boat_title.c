@@ -408,6 +408,24 @@ static void check_worlds(void)
     remove(settings_file);
 }
 
+static void check_soundtrack_auto(void)
+{
+    BoatTitleSettings saved, loaded;
+    boat_title_defaults(&saved);
+    CHECK(saved.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
+    CHECK(BOAT_MUSIC_OFF == BOAT_MUSIC_COUNT - 1);
+    CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->id, "auto"));
+
+    saved.soundtrack = BOAT_MUSIC_AUTO;
+    boat_title_save(&saved);
+    CHECK(file_contains("soundtrack=auto\n"));
+    boat_title_load(&loaded, NULL);
+    CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
+
+    load_text(&loaded, "name=badmusic\nsoundtrack=bogus-track\n");
+    CHECK(loaded.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -425,6 +443,7 @@ int main(int argc, char **argv)
     check_other_fields();
     check_archipelago_selection();
     check_worlds();
+    check_soundtrack_auto();
     printf("boat title settings checks passed\n");
     return 0;
 }

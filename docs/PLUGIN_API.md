@@ -2261,11 +2261,37 @@ preserved, controls are canonicalised to part order and notes sort by tick/part/
 onset/part/pitch entries are rejected. Canonical JSON plus the bank hash produce SHA-256 content
 identity. All file acquisition and Lua evaluation finish before rendering starts.
 
-The bank contains at most eight independent oscillator or fixed boating sample-recipe voices,
-each with bounded attack/release and polyphony. The host generates recipe PCM during preparation;
-packages cannot supply arbitrary sample files. The adapter constructs Generator or Sampler -> Filter -> Output paths and
-maps semantic brightness to cutoff. Numeric engine module/controller IDs are private to the
-adapter. The implemented decoder bounds/field tables are documented in the
+The bank contains at most eight voices (`voices`, 1–8) using host-owned synthesis or fixed
+boating sample recipes; packages cannot supply arbitrary sample files. All 20 permitted `wave`
+names fall into five families:
+
+- **Basic oscillators** (dry, `Generator`): `sine`, `triangle`, `saw`, `square`.
+- **Boating sample recipes** (dry, `Sampler`, 22050 Hz generated mono PCM): `boating-keys`,
+  `boating-hum`, `boating-bass`.
+- **Analog synth recipes** (`Analog generator`): `juno-pad` (chorus), `juno-strings` (chorus),
+  `sh101-bass` (dry), `synth-pluck` (chorus), `analog-lead` (dry), `analog-brass` (chorus),
+  `sub-bass` (dry).
+- **FM synth recipes** (`FM`): `fm-epiano` (chorus), `fm-bell` (chorus), `fm-bass` (dry),
+  `warm-organ` (chorus).
+- **Percussion recipes** (dry): `drum-kit` (`DrumSynth`), `punch-kick` (`Kicker`).
+
+Basic oscillators and the 13 analog/FM/percussion sound-bank voices accept integer `attack_ms`
+(`4..500`), `release_ms` (`10..2000`), and `polyphony` (`1..4`, total across voices at most `32`).
+The three `boating-*` sample recipes require fixed envelope metadata (`attack_ms` `12` for
+`boating-keys`/`boating-bass` and `75` for `boating-hum`; `release_ms` `10`).
+
+`drum-kit` maps MIDI pitch classes across every octave (`12..127`): `C..D#` (`0..3`) trigger
+kick/bass, `E..F#` (`4..6`) trigger hi-hat (`E`/`F` longer open-hat decay, `F#` shorter/tighter
+closed hat), and `G..B` (`7..11`) trigger snare; higher octaves shift pitch and decay.
+
+The adapter constructs per-part generator/sampler -> low-pass `Filter` -> sink paths (plus an
+optional `slot_master` `Amplifier` when slot gain is used) and lazily adds one shared 3-module
+stereo BBD chorus bus (`Amplifier` -> `Flanger` -> `Delay`) per slot when any part uses a
+chorus-enabled voice (`juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`,
+`fm-bell`, `warm-organ`). All other 13 voices route dry. Semantic `brightness` (`0..1`) maps
+exponentially to `Filter` cutoff (`400..8000 Hz` for basic oscillators; `400..14000 Hz` for
+`boating-*` and the 13 sound-bank voices). Numeric engine module/controller IDs remain private to
+the adapter. The implemented decoder bounds/field tables are documented in the
 [v1 schema](MUSIC_PLUGIN_V1_PROPOSAL.md#music-descriptor); its control requests, browser asset
 carrier, room references and live reload sections are future contracts.
 

@@ -23,8 +23,15 @@ RESOLUTION (LOW or HIGH) applies to the title screen and to each new session. LO
 looks sharpest in a window of 1280×800 or a whole multiple of it. EDGES chooses PIXEL or SMOOTH
 (the default) for the low-resolution scene; HIGH already replaces smoothing. Both rows also appear
 in the single-player setup.
-The soundtrack cycles A LITTLE BOAT, ACID WAKE or OFF;
-Off leaves engine and water sounds enabled. The Nordic liveries share handling. The
+The soundtrack cycles A LITTLE BOAT, ACID WAKE, AUTO or OFF;
+Off leaves engine and water sounds enabled. Selection precedence is `OFF` > explicit fixed track
+(`A LITTLE BOAT` or `ACID WAKE`) > `AUTO`. When `AUTO` is selected and an active `music.define`
+session package or locally resolved room music reference is prepared with an available SunVox
+backend, music adapts to local boating context (area, activity, speed and intensity). If no
+adaptive cue or backend is available, or if initial cue preparation fails, `AUTO` falls back to
+`A LITTLE BOAT`. A failed live plugin reload retains the currently playing adaptive cue rather
+than interrupting playback. Opening a pause/help menu or losing window/tab focus pauses music
+(and freezes adaptive mood dwell) until play and focus resume. The Nordic liveries share handling. The
 cabin boat reaches about 25 knots on calm water, the explorer has a stronger engine during
 solo free boating, and the GRODAN is a slow 15 m open canal tour boat (about 8 knots, with
 its own long hull and a camera pulled back to see it); timed courses use the standard engine and multiplayer assigns Nordic liveries by player slot.
