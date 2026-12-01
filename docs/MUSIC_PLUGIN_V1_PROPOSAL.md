@@ -44,10 +44,11 @@ bank ID, but no Lua source or local path. The bank hash still covers its origina
 This gives native and browser a specified common identity; AM1 must implement golden vectors.
 
 The [example directory](examples/music-v1/README.md) contains the proposed manifest, Lua
-composition and bank. [A little boat](../plugins/music-audition/README.md) and the second
-package [Night Harbour](../plugins/music-night-harbour/README.md) (`proteus.music-night-harbour`,
-cue `night-harbour`) are complete `music.define` packages using the same native decoder and
-`BoatMusicCatalog` resolution.
+composition and bank. [A little boat](../plugins/music-audition/README.md),
+[Night Harbour](../plugins/music-night-harbour/README.md) (`proteus.music-night-harbour`,
+cue `night-harbour`) and [Fjords](../plugins/music-fjords/README.md) (`proteus.music-fjords`,
+cue `fjords`, adapting *"Fjords"* by Pip Malt, CC BY) are complete `music.define` packages using
+the same native decoder and `BoatMusicCatalog` resolution.
 
 ## Music descriptor
 

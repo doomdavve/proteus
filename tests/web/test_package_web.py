@@ -24,7 +24,7 @@ def test_bundles():
     assert v2["format"] == "wake-velocity-plugin" and v2["version"] == 2
     assert "assets" not in v2 and v2["modules"] == {}
 
-    for pkg in ("plugins/music-audition", "docs/examples/music-v1"):
+    for pkg in ("plugins/music-audition", "plugins/music-fjords", "docs/examples/music-v1"):
         pkg_dir = ROOT / pkg
         raw = package_web.build_plugin_bundle(pkg_dir)
         v3 = json.loads(raw.decode("utf-8"))

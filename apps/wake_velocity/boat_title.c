@@ -935,6 +935,11 @@ static void draw_credits(const Title *t)
         { "m5x7 / m3x6", false },
         { "", false },
         { "", false },
+        { "MUSIC", true },
+        { "Fjords by Pip Malt", false },
+        { "CC BY", false },
+        { "", false },
+        { "", false },
         { "MAP DATA", true },
         { "OpenStreetMap contributors", false },
         { "ODbL 1.0", false },
@@ -1073,8 +1078,7 @@ static void touch_backdrop(const Title *t, const TouchLayout *l)
     if (l->wide) {
         float scale = fmaxf((float)t->width / 320.0f, (float)t->height / 200.0f);
         float sw = (float)t->width / scale, sh = (float)t->height / scale;
-        DrawTexturePro(t->backdrop,
-            (Rectangle) { (320.0f - sw) / 2, (200.0f - sh) / 2, sw, sh },
+        DrawTexturePro(t->backdrop, (Rectangle) { (320.0f - sw) / 2, (200.0f - sh) / 2, sw, sh },
             (Rectangle) { 0, 0, (float)t->width, (float)t->height }, (Vector2) { 0 }, 0, WHITE);
         DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .38f));
         return;
@@ -1101,10 +1105,7 @@ static void touch_logo(const Title *t, const TouchLayout *l)
     DrawTexture(t->wordmark, (t->width - t->wordmark.width) / 2, y, WHITE);
 }
 
-static int touch_chevron_size(const TouchLayout *l)
-{
-    return l->row / 2 + l->font * 2;
-}
+static int touch_chevron_size(const TouchLayout *l) { return l->row / 2 + l->font * 2; }
 
 static void touch_chevron_right(int x, int y, int size, Color ink)
 {
@@ -1169,18 +1170,18 @@ static void touch_play_subtitle(const BoatTitleSettings *s, char *out, size_t si
         snprintf(out, size, "%s", place);
 }
 
-static void touch_draw_main(const Title *t, const BoatTitleSettings *s, const TouchLayout *l,
-    TouchHitRects *hits)
+static void touch_draw_main(
+    const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
 {
     BoatUiPalette p = boat_ui_palette();
-    static const char *const labels[TOUCH_MAIN_ROWS] = { "PLAY", "SETUP", "ROOMS", "OPTIONS",
-        "CREDITS",
+    static const char *const labels[TOUCH_MAIN_ROWS]
+        = { "PLAY", "SETUP", "ROOMS", "OPTIONS", "CREDITS",
 #if defined(__EMSCRIPTEN__)
-        "LAUNCHER"
+              "LAUNCHER"
 #else
-        "QUIT"
+              "QUIT"
 #endif
-    };
+          };
     Rectangle first = touch_main_bounds(t, l, TOUCH_PLAY);
     int top = (int)first.y - l->gap * 2;
     DrawRectangle(0, top, t->width, t->height - top, Fade(p.shadow, .58f));
@@ -1215,8 +1216,8 @@ static void touch_draw_main(const Title *t, const BoatTitleSettings *s, const To
                 int room = (int)(r.x + r.width) - x - touch_text_width(t->ui, labels[row], l->font)
                     - l->gap * 2;
                 const char *shown = touch_fit(t->small, subtitle, l->small, room);
-                touch_text_right(t->small, shown, (int)(r.x + r.width) - l->gap, text_y,
-                    l->small, Fade(ink, .8f));
+                touch_text_right(t->small, shown, (int)(r.x + r.width) - l->gap, text_y, l->small,
+                    Fade(ink, .8f));
             } else {
                 touch_text(t->ui, labels[row], x, (int)r.y + l->gap, l->font, ink);
                 touch_text(t->small, subtitle, x, (int)r.y + l->gap + 8 * l->font + 2, l->small,
@@ -1251,8 +1252,7 @@ static int touch_panel_rows(const Title *t, TouchRow *rows, int capacity)
         if (t->panel == PANEL_SETTINGS && (i == ROW_NAME || i == ROW_MOUSE || i == ROW_DONE))
             continue;
         // The address field needs a soft keyboard; touch joins from the server/LAN chooser.
-        if (t->panel == PANEL_JOIN
-            && (i == ROW_ADDRESS || i == ROW_CONNECT || i == ROW_BACK))
+        if (t->panel == PANEL_JOIN && (i == ROW_ADDRESS || i == ROW_CONNECT || i == ROW_BACK))
             continue;
         if (t->panel == PANEL_HOST && i == ROW_HOST_BACK)
             continue;
@@ -1299,8 +1299,8 @@ static Rectangle touch_panel_bounds(
     const Title *t, const TouchLayout *l, int position, int count, bool sticky_last)
 {
     if (sticky_last && position == count - 1)
-        return (Rectangle) { l->margin, t->height - l->margin - l->row,
-            t->width - 2 * l->margin, l->row };
+        return (Rectangle) { l->margin, t->height - l->margin - l->row, t->width - 2 * l->margin,
+            l->row };
     return touch_row_bounds(t, l, position, count);
 }
 
@@ -1379,23 +1379,23 @@ static int touch_paragraph(
 static void touch_draw_message_at(const Title *t, const TouchLayout *l, const char *text, int y)
 {
     BoatUiPalette p = boat_ui_palette();
-    DrawRectangle(l->margin - 3, y - 2, t->width - 2 * l->margin + 6,
-        2 * (8 * l->small + 2) + 2, p.shadow);
+    DrawRectangle(
+        l->margin - 3, y - 2, t->width - 2 * l->margin + 6, 2 * (8 * l->small + 2) + 2, p.shadow);
     touch_paragraph(t, l, text, y, 2);
 }
 
 static void touch_draw_message(const Title *t, const TouchLayout *l, const char *text)
 {
-    touch_draw_message_at(t, l, text,
-        t->height - l->margin - l->row - l->gap - 2 * (8 * l->small + 2));
+    touch_draw_message_at(
+        t, l, text, t->height - l->margin - l->row - l->gap - 2 * (8 * l->small + 2));
 }
 
-static void touch_draw_panel(const Title *t, const BoatTitleSettings *s, const TouchLayout *l,
-    TouchHitRects *hits)
+static void touch_draw_panel(
+    const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
 {
     BoatUiPalette p = boat_ui_palette();
-    static const char *const titles[] = { "", "SINGLE PLAYER", "ROOMS", "HOST A ROOM", "OPTIONS",
-        "CREDITS" };
+    static const char *const titles[]
+        = { "", "SINGLE PLAYER", "ROOMS", "HOST A ROOM", "OPTIONS", "CREDITS" };
     DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .55f));
     Rectangle back;
     touch_draw_header(t, l, titles[t->panel], hits, &back);
@@ -1423,15 +1423,15 @@ static void touch_draw_panel(const Title *t, const BoatTitleSettings *s, const T
             int label_width = touch_text_width(t->ui, label, l->font);
             if (label_width + value_width + l->font * 8 > available) {
                 touch_text(t->small, label, x, text_y, l->small, ink);
-                touch_text_right(t->small, plain, chevron_x - l->gap, text_y, l->small,
-                    Fade(ink, .85f));
+                touch_text_right(
+                    t->small, plain, chevron_x - l->gap, text_y, l->small, Fade(ink, .85f));
             } else {
                 touch_text(t->ui, label, x, text_y, l->font, ink);
-                touch_text_right(t->small, plain, chevron_x - l->gap, text_y, l->small,
-                    Fade(ink, .85f));
+                touch_text_right(
+                    t->small, plain, chevron_x - l->gap, text_y, l->small, Fade(ink, .85f));
             }
-            touch_chevron_right(chevron_x, (int)(r.y + r.height / 2), touch_chevron_size(l),
-                p.hint);
+            touch_chevron_right(
+                chevron_x, (int)(r.y + r.height / 2), touch_chevron_size(l), p.hint);
         } else {
             const char *shown = touch_fit(t->ui, label, l->font, available);
             touch_text(t->ui, shown, x, text_y, l->font, ink);
@@ -1600,8 +1600,8 @@ static void touch_option_text(const Title *t, const BoatTitleSettings *s, int pa
     }
 }
 
-static void touch_finish_save(Title *t, BoatTitleSettings *s, BoatSaveAction action,
-    BoatTitleChoice *choice, bool *chosen)
+static void touch_finish_save(
+    Title *t, BoatTitleSettings *s, BoatSaveAction action, BoatTitleChoice *choice, bool *chosen)
 {
     if (action == BOAT_SAVE_START_CONTINUE || action == BOAT_SAVE_START_NEW) {
         s->work_new = action == BOAT_SAVE_START_NEW;
@@ -1724,8 +1724,8 @@ static int touch_sheet_current(const Title *t, const BoatTitleSettings *s)
     return -1;
 }
 
-static void touch_sheet_label(const Title *t, const BoatTitleSettings *s, int index, char *out,
-    size_t size)
+static void touch_sheet_label(
+    const Title *t, const BoatTitleSettings *s, int index, char *out, size_t size)
 {
     if (t->sheet == SHEET_LEAVE) {
         snprintf(out, size, "%s", index == 0 ? "LEAVE" : "CANCEL");
@@ -1763,11 +1763,11 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
             : "SAVE";
     const char *label = "CHOOSE";
     if (t->panel == PANEL_SETTINGS)
-        label = t->sheet_row == ROW_BOAT        ? "BOAT"
-            : t->sheet_row == ROW_MUSIC         ? "SOUNDTRACK"
-            : t->sheet_row == ROW_RESOLUTION    ? "RESOLUTION"
-            : t->sheet_row == ROW_EDGES         ? "EDGES"
-                                                : "LIGHTING";
+        label = t->sheet_row == ROW_BOAT     ? "BOAT"
+            : t->sheet_row == ROW_MUSIC      ? "SOUNDTRACK"
+            : t->sheet_row == ROW_RESOLUTION ? "RESOLUTION"
+            : t->sheet_row == ROW_EDGES      ? "EDGES"
+                                             : "LIGHTING";
     else if (t->sheet_row == ROW_SOLO_PLACE)
         label = "PLACE";
     else if (t->sheet_row == ROW_SOLO_CONTENT)
@@ -1794,8 +1794,8 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
     return label;
 }
 
-static void touch_apply_sheet(Title *t, BoatTitleSettings *s, int index, BoatTitleChoice *choice,
-    bool *chosen)
+static void touch_apply_sheet(
+    Title *t, BoatTitleSettings *s, int index, BoatTitleChoice *choice, bool *chosen)
 {
     if (t->sheet == SHEET_LEAVE) {
         if (index == 0)
@@ -1805,8 +1805,7 @@ static void touch_apply_sheet(Title *t, BoatTitleSettings *s, int index, BoatTit
     }
     if (t->sheet == SHEET_SAVE) {
         if (t->save.confirming) {
-            BoatSaveAction action
-                = index == 0 ? boat_save_row_start(&t->save) : BOAT_SAVE_NOTHING;
+            BoatSaveAction action = index == 0 ? boat_save_row_start(&t->save) : BOAT_SAVE_NOTHING;
             if (index != 0)
                 boat_save_row_cancel(&t->save);
             t->sheet = SHEET_NONE;
@@ -1836,8 +1835,8 @@ static void touch_apply_sheet(Title *t, BoatTitleSettings *s, int index, BoatTit
     touch_option_apply(t, s, panel, row, index, choice, chosen);
 }
 
-static void touch_draw_sheet(const Title *t, const BoatTitleSettings *s, const TouchLayout *l,
-    TouchHitRects *hits)
+static void touch_draw_sheet(
+    const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
 {
     BoatUiPalette p = boat_ui_palette();
     Color cover = p.shadow;
@@ -1886,10 +1885,10 @@ static void touch_draw_sheet(const Title *t, const BoatTitleSettings *s, const T
 static void touch_draw_credits(const Title *t, const TouchLayout *l, TouchHitRects *hits)
 {
     BoatUiPalette p = boat_ui_palette();
-    static const char *const lines[] = { "THANKS TO", "erik", "bjoto", "w", "", "",
-        "FONTS", "Daniel Linssen", "m5x7 / m3x6", "", "", "MAP DATA",
-        "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "raylib", "ENet", "libcurl",
-        "", "", "A PROTEUS GAME" };
+    static const char *const lines[] = { "THANKS TO", "erik", "bjoto", "w", "", "", "FONTS",
+        "Daniel Linssen", "m5x7 / m3x6", "", "", "MUSIC", "Fjords by Pip Malt", "CC BY", "", "",
+        "MAP DATA", "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "raylib", "ENet",
+        "libcurl", "", "", "A PROTEUS GAME" };
     DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .62f));
     Rectangle back;
     touch_draw_header(t, l, "CREDITS", hits, &back);
@@ -1906,11 +1905,11 @@ static void touch_draw_credits(const Title *t, const TouchLayout *l, TouchHitRec
             if (y + line_height < top || y > bottom)
                 continue;
             bool heading = !strcmp(lines[i], "THANKS TO") || !strcmp(lines[i], "FONTS")
-                || !strcmp(lines[i], "MAP DATA") || !strcmp(lines[i], "LIBRARIES")
-                || !strcmp(lines[i], "A PROTEUS GAME");
+                || !strcmp(lines[i], "MUSIC") || !strcmp(lines[i], "MAP DATA")
+                || !strcmp(lines[i], "LIBRARIES") || !strcmp(lines[i], "A PROTEUS GAME");
             int width = touch_text_width(t->ui, lines[i], l->font);
-            touch_text(t->ui, lines[i], (t->width - width) / 2, y, l->font,
-                heading ? p.selected : p.text);
+            touch_text(
+                t->ui, lines[i], (t->width - width) / 2, y, l->font, heading ? p.selected : p.text);
         }
     EndScissorMode();
 }
@@ -1940,7 +1939,8 @@ static void draw_touch_ui(const Title *t, const BoatTitleSettings *s, const char
         int x = (t->width - width) / 2, y = t->height / 2;
         DrawRectangle(x - l.row / 2, y - l.row / 2, width + l.row, l.row * 2, p.shadow);
         DrawRectangleLinesEx((Rectangle) { (float)(x - l.row / 2), (float)(y - l.row / 2),
-            (float)(width + l.row), (float)(l.row * 2) }, 1, p.edge);
+                                 (float)(width + l.row), (float)(l.row * 2) },
+            1, p.edge);
         touch_text(t->ui, shown, x, y, l.font, p.selected);
     } else if (s->message[0] && t->sheet == SHEET_NONE) {
         if (t->panel == PANEL_MAIN) {
@@ -1989,8 +1989,8 @@ static void touch_back(Title *t, BoatTitleSettings *s, BoatTitleChoice *choice, 
     }
 }
 
-static void touch_activate_main(Title *t, BoatTitleSettings *s, int row, BoatTitleChoice *choice,
-    bool *chosen)
+static void touch_activate_main(
+    Title *t, BoatTitleSettings *s, int row, BoatTitleChoice *choice, bool *chosen)
 {
     s->message[0] = 0;
     if (row == TOUCH_PLAY) {
@@ -2031,8 +2031,8 @@ static void touch_activate_main(Title *t, BoatTitleSettings *s, int row, BoatTit
     }
 }
 
-static void touch_activate_panel(Title *t, BoatTitleSettings *s, TouchRow row,
-    BoatTitleChoice *choice, bool *chosen)
+static void touch_activate_panel(
+    Title *t, BoatTitleSettings *s, TouchRow row, BoatTitleChoice *choice, bool *chosen)
 {
     s->message[0] = 0;
     t->selected = row.index;
@@ -2529,8 +2529,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
                 else if (t.selected == ROW_EDGES && turn)
                     s->smooth_edges = !s->smooth_edges;
                 else if (t.selected == ROW_LIGHTING)
-                    s->lighting
-                        = (s->lighting + BOAT_TITLE_LIGHTING_COUNT + turn)
+                    s->lighting = (s->lighting + BOAT_TITLE_LIGHTING_COUNT + turn)
                         % BOAT_TITLE_LIGHTING_COUNT;
                 else if (t.selected == ROW_MOUSE && turn)
                     s->mouse_steering = !s->mouse_steering;

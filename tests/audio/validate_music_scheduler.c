@@ -698,16 +698,15 @@ static bool test_reload_retire_rapid_and_undo(void)
     return true;
 }
 
-static bool test_fixtures_transition_live(const char *audition_dir, const char *example_dir)
+static bool test_fixtures_transition_live(int argc, char **argv)
 {
-    const char *dirs[2] = { audition_dir, example_dir };
-    for (int d = 0; d < 2; d++) {
-        if (!dirs[d])
+    for (int d = 1; d < argc; d++) {
+        if (!argv[d])
             continue;
         BoatMusicPackage *pkg = malloc(sizeof(*pkg));
         CHECK(pkg);
         BoatPluginDiagnostic diag;
-        CHECK(boat_music_package_read(dirs[d], pkg, &diag) == BOAT_PLUGIN_OK);
+        CHECK(boat_music_package_read(argv[d], pkg, &diag) == BOAT_PLUGIN_OK);
         BoatMusicScheduler sched;
         CHECK(boat_music_scheduler_init(&sched));
         CHECK(boat_music_scheduler_start(&sched, pkg, 1, 99u, &diag));
@@ -787,13 +786,11 @@ static bool test_sound_bank_voices_schedule(void)
 
 int main(int argc, char **argv)
 {
-    const char *audition_dir = argc > 1 ? argv[1] : NULL;
-    const char *example_dir = argc > 2 ? argv[2] : NULL;
     if (!test_rational_tempo_drift() || !test_transition_grid_retains_position()
         || !test_mid_note_switch_and_reversals() || !test_smoothing_and_mid_ramp_reversal()
         || !test_queue_and_diagnostics_and_objective() || !test_fixed_seed_determinism()
         || !test_reload_retire_rapid_and_undo() || !test_sound_bank_voices_schedule()
-        || !test_fixtures_transition_live(audition_dir, example_dir))
+        || !test_fixtures_transition_live(argc, argv))
         return 1;
     printf("music scheduler: %u checks passed\n", checks);
     return 0;

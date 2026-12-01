@@ -19,10 +19,11 @@ The [documentation index](README.md#music-plan-ownership) maps plan ownership. T
 [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and defines
 plugin-authored cues whose moods respond to boating context. The [AM0 report](MUSIC_AM0.md)
 documents opt-in engineering probes and the [draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
-Both [A little boat](../plugins/music-audition/README.md) and the second package
-[Night Harbour](../plugins/music-night-harbour/README.md) run through `music_audition` as well
-as `wake_velocity --soundtrack auto --plugin ...`. The fixed-track XM playback and selection
-contract below remain intact.
+[A little boat](../plugins/music-audition/README.md),
+[Night Harbour](../plugins/music-night-harbour/README.md) and
+[Fjords](../plugins/music-fjords/README.md) (adapting *"Fjords"* by Pip Malt, CC BY) run through
+`music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`. The fixed-track XM
+playback and selection contract below remain intact.
 
 ## Standalone music package audition (AM1)
 

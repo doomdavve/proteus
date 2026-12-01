@@ -66,3 +66,5 @@ and pull request; [AGENTS.md](AGENTS.md) describes the project workflow.
 
 Code is [MIT licensed](LICENSE). Map data © OpenStreetMap contributors, ODbL 1.0;
 see the [map sources and attribution](docs/adventure/README.md).
+Adaptive music package [Fjords](plugins/music-fjords/README.md) adapts *"Fjords"* by Pip Malt
+(ModArchive #162633, CC BY).
