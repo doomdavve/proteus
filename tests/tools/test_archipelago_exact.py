@@ -6,7 +6,10 @@ leg record in the shape tools/coast_navigation.py writes (`ok`, `route_m`, `site
 record says "ok" in every case; the exact check has to find the pier tip, the pier gap, the
 pinch or the dead end the 16 m atlas lattice does not hold.
 """
+import heapq
 import json
+import math
+import random
 import sys
 import tempfile
 import types
@@ -17,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import archipelago_exact as exact  # noqa: E402
+import archipelago_settlements as settle  # noqa: E402
+import archipelago_voyages as voyages  # noqa: E402
+import generate_archipelago as gen  # noqa: E402
 import map_pack  # noqa: E402
 
 BOUNDS = (0, 0, 640, 400)
@@ -175,6 +181,222 @@ class Reading(unittest.TestCase):
         atlas_bake.AtlasWorld.drop_slivers(world)
         self.assertEqual([t[1] for t in world.triangles], ['a', 'b', 'land'])
         self.assertEqual((world.water_count, world.terrain_end, world.sliver_triangles), (2, 3, 1))
+
+
+def plain_search(router, start, goal, thr, relax=130.0, blocked=(), relax_start=None, relax_goal=None):
+    """Router.astar without its tables: the definition of its answer."""
+    rs = relax if relax_start is None else relax_start
+    rg = relax if relax_goal is None else relax_goal
+    base, x0, z0, nxl, nzl = router.base_lattice(thr)
+    step = voyages.STEP
+
+    def cell(p):
+        return round((p[0] - x0) / step), round((p[1] - z0) / step)
+
+    stamped = {(cell(q)[0] + i, cell(q)[1] + j) for q in blocked for i in range(-2, 3) for j in range(-2, 3)
+               if math.hypot(i, j) * step < 24}
+
+    def ok(i, j):
+        if not (0 <= i < nxl and 0 <= j < nzl) or (i, j) in stamped:
+            return False
+        p = x0 + i * step, z0 + j * step
+        return bool(base[j * nxl + i]) or ((math.dist(p, start) < rs or math.dist(p, goal) < rg)
+                                           and router.clear(*p) >= 4.0)
+
+    def snap(p):
+        c = cell(p)
+        for r in range(6):
+            for i in range(-r, r + 1):
+                for j in range(-r, r + 1):
+                    if max(abs(i), abs(j)) == r and ok(c[0] + i, c[1] + j):
+                        return c[0] + i, c[1] + j
+        raise RuntimeError(f'route end not clear {p}')
+
+    s, g = snap(start), snap(goal)
+    queue, best, came = [(0, s)], {s: 0.0}, {}
+    while queue:
+        _, c = heapq.heappop(queue)
+        if c == g:
+            path = [c]
+            while c in came:
+                c = came[c]
+                path.append(c)
+            return [(x0 + i * step, z0 + j * step) for i, j in reversed(path)]
+        for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            n = c[0] + i, c[1] + j
+            if ok(*n) and (not (i and j) or (ok(n[0], c[1]) and ok(c[0], n[1]))):
+                cost = best[c] + (1.4142 if i and j else 1.0)
+                if cost < best.get(n, 1e18):
+                    best[n], came[n] = cost, c
+                    heapq.heappush(queue, (cost + 1.35 * math.hypot(g[0] - n[0], g[1] - n[1]), n))
+    raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
+
+
+class Tables(unittest.TestCase):
+    """The indexes and memos of the route planning give the answers of the plain definitions."""
+
+    @classmethod
+    def setUpClass(cls):
+        rng = random.Random(22)
+        islands = [(rng.uniform(0, 960), rng.uniform(0, 800), rng.uniform(16, 70)) for _ in range(22)]
+        cls.bounds = (0, 0, 960, 800)
+        cls.world = build(lambda x, z: any(math.hypot(x - ix, z - iz) < r for ix, iz, r in islands)
+                          or (600 <= x < 616 and z < 500), cls.bounds)
+        p, q, r = (100.0, 0.0, 100.0), (100.000000001, 0.0, 160.0), (100.0, 0.0, 190.0)
+        n = len(cls.world.vertices)                     # a sliver, which the point test accepts far out
+        cls.world.vertices += [(-x, y, z) for x, y, z in (p, q, r)]
+        cls.world.triangles.insert(0, ((n, n + 1, n + 2), (45, 79, 104)))
+        cls.world.water_count += 1
+        cls.world.body.insert(0, 77)
+        cls.router = voyages.Router(cls.world, {}, origin=(480, 400))
+
+    def points(self, count, seed):
+        rng = random.Random(seed)
+        return [(rng.uniform(-70, 1030), rng.uniform(-70, 870)) for _ in range(count)]
+
+    def test_route_search(self):
+        rng, found, failed = random.Random(5), 0, 0
+        for k in range(150):
+            a, b = self.points(2, 1000 + k)
+            kw = dict(thr=rng.choice((22.0, 16.0)), blocked=self.points(rng.choice((0, 0, 2)), 5000 + k))
+            if k % 3 == 0:
+                kw.update(relax_start=0.0, relax_goal=rng.choice((0.0, 130)))
+            try:
+                want = plain_search(self.router, a, b, **kw)
+                found += 1
+            except RuntimeError as e:
+                want, failed = str(e), failed + 1
+            try:
+                got = self.router.astar(a, b, **kw)
+            except RuntimeError as e:
+                got = str(e)
+            self.assertEqual(got, want, (a, b, kw))
+        self.assertGreater(min(found, failed), 20)
+
+    def test_lines_of_sight_remembered_between_clearances(self):
+        for k in range(20):
+            pts, seen = self.points(40, k), {}
+            for thr in (28, 24, 22, 19, 16, 13, 4):
+                self.assertEqual(self.router.simplify(pts, thr, 240, seen), self.router.simplify(pts, thr, 240))
+
+    def test_first_below_is_clear(self):
+        for k in range(300):
+            p, q = self.points(2, k)
+            n = max(1, int(math.dist(p, q) / 6.0))
+            clear = [self.router.clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)
+                     for i in range(n + 1)]
+            want = next(((i, v) for i, v in enumerate(clear) if v < 20), None)
+            self.assertEqual(self.router.first_below(p, q, 20), want)
+
+    def test_shore_distance_and_body(self):
+        world, rng = self.world, random.Random(9)
+        shore = [[(-world.vertices[i][0], world.vertices[i][2]) for i in edge] for edge in world.shore_edges]
+        triangles = [[(-world.vertices[i][0], world.vertices[i][2]) for i in ids] for ids, _ in world.triangles]
+        near = [(p[0] + rng.uniform(-9, 9), p[1] + rng.uniform(-9, 9)) for p, _ in rng.sample(shore, 60)]
+        sliver = [(100.0, z) for z in (70.0, 100.0, 130.0, 189.0, 250.0)]
+        for x, z in self.points(60, 1) + near + sliver + [p for p, _ in rng.sample(shore, 20)]:
+            for limit in (8, 60, 64):
+                want = min([limit] + [gen.segment_distance((x, z), p, q) for p, q in shore])
+                self.assertEqual(world.shore_distance(x, z, limit), want)
+            body = -1
+            for n, pts in enumerate(triangles):
+                if not all(math.floor(min(p[k] for p in pts) / 64) <= math.floor(v / 64)
+                           <= math.floor(max(p[k] for p in pts) / 64) for k, v in ((0, x), (1, z))):
+                    continue
+                cross = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
+                         for a, b in zip(pts, pts[1:] + pts[:1])]
+                if min(cross) >= -1e-6 or max(cross) <= 1e-6:
+                    body = world.body[n]
+                    break
+            self.assertEqual(world.body_at(x, z), body, (x, z))
+        self.assertEqual(world.body_at(100.0, 70.0), 77)      # on the sliver's line, off its bounds
+
+    def test_resting_hulls(self):
+        berths = [dict(id=f'b{n}', x=x, z=z, heading=n * .7, recipe='WORKBOAT', free=n % 3 == 0)
+                  for n, (x, z) in enumerate(self.points(60, 3))]
+        harbour = voyages.Harbour(self.world, self.router, berths)
+
+        def check():
+            for x, z in self.points(150, 4):
+                want = [k for k in harbour.rects if abs(harbour.centres[k][0] - x) <= voyages.NEAR_M
+                        and abs(harbour.centres[k][1] - z) <= voyages.NEAR_M]
+                self.assertEqual([k for k, c, _ in harbour.near_rects(x, z) if abs(c[0] - x) <= voyages.NEAR_M
+                                  and abs(c[1] - z) <= voyages.NEAR_M], want)
+        check()
+        harbour.occupy('b0')
+        check()
+        harbour.vacate('b1')
+        check()
+
+    def test_rectangles_skipped_by_distance(self):
+        rng, hits = random.Random(8), 0
+        for _ in range(4000):
+            a, b = [settle.make_rect(rng.uniform(-25, 25), rng.uniform(-25, 25), rng.uniform(.2, 30),
+                                     rng.uniform(.2, 8), rng.uniform(-4, 4)) for _ in 'ab']
+            margin = rng.choice((0.0, -1e-6, .1, 5.5))
+            apart = False
+            for ax, az in ((a[4], a[5]), (-a[5], a[4]), (b[4], b[5]), (-b[5], b[4])):
+                lo, hi = [], []
+                for q in (a, b):
+                    c = q[0] * ax + q[1] * az
+                    e = abs(q[4] * ax + q[5] * az) * q[2] + abs(-q[5] * ax + q[4] * az) * q[3]
+                    lo.append(c - e)
+                    hi.append(c + e)
+                apart = apart or hi[0] + margin <= lo[1] or hi[1] + margin <= lo[0]
+            self.assertEqual(settle.rect_overlap(a, b, margin), not apart)
+            hits += not apart
+        self.assertGreater(hits, 100)
+
+
+class Islet(gen.World):
+    """A small real terrain: one round island, meshed by the shared machinery."""
+    bounds = (-256, -256, 256, 256)
+
+    def field(self, x, z):
+        return 110.3 - math.hypot(x - 8, z + 5) + 18 * math.sin(x / 37), 30
+
+    def ground(self, x, z):
+        return max(0, self.field(x, z)[0]) * .3
+
+
+class CutTerrain(unittest.TestCase):
+    def test_a_local_cut_equals_splitting_the_whole_sea(self):
+        uncut = Islet(1).uncut_terrain()
+
+        class Shared(Islet):
+            def uncut_terrain(self):
+                return uncut
+
+        for seed in range(6):
+            rng = random.Random(seed)
+            docks = []
+            for _ in range(seed * 2):
+                x, z, a = rng.uniform(-170, 170), rng.uniform(-170, 170), rng.uniform(0, 7)
+                docks.append(((x, z), (x + 30 * math.cos(a), z + 30 * math.sin(a))))
+                docks.append((docks[-1][1], (x + 60 * math.cos(a + .1), z + 60 * math.sin(a + .1))))
+            fresh, shared = Islet(1), Shared(1)
+            for world in (fresh, shared):
+                world.docks = list(docks)
+                world.terrain()
+            self.assertEqual((fresh.vertices, fresh.triangles, fresh.pier_water),
+                             (shared.vertices, shared.triangles, shared.pier_water))
+            # Every water vertex that lies inside another triangle's edge was split into it.
+            full = gen.UncutTerrain([tuple((-x, y, z) for x, y, z in (fresh.vertices[i] for i in ids))
+                                     for ids, _ in fresh.triangles[:fresh.water_count]], [], 0)
+            self.assertTrue(all(len(part) == 1 for part in full.sea), seed)
+
+    def test_the_pieces_of_a_cut_are_split_like_a_sea_made_of_them(self):
+        uncut = Islet(1).uncut_terrain()
+        rng = random.Random(2)
+        for _ in range(5):
+            cut = {}
+            for k in rng.sample(range(len(uncut.water)), 12):
+                a, b, c = uncut.water[k]
+                m = tuple((p + q) / 2 for p, q in zip(a, b))
+                cut[k] = [(a, m, c), (m, b, c)] if rng.random() < .7 else []
+            sea = [t for part in uncut.sea_with(cut) for t in part]
+            whole = [t for k, triangle in enumerate(uncut.water) for t in cut.get(k, [triangle])]
+            self.assertEqual(sea, [t for part in gen.UncutTerrain(whole, [], 0).sea for t in part])
 
 
 if __name__ == '__main__':
