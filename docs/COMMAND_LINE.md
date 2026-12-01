@@ -124,8 +124,12 @@ engine in free boating; the cabin boat reaches about 25 knots on calm water; the
 15 m canal tour boat, about 8 knots, whose default camera sits 12 m farther back and 4 m higher.
 Courses retain
 the standard engine. Multiplayer assigns liveries
-by slot. `--soundtrack a-little-boat|acid-wake|off` selects local music. `--mouse-steering`
-starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md).
+by slot. `--soundtrack a-little-boat|acid-wake|auto|off` selects local music (default
+`a-little-boat`; `auto` plays an active `music.define` session or resolved room cue when
+available and falls back to `a-little-boat` otherwise). `--mouse-steering`
+starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md). For
+browser packaging with adaptive SunVox audio, pass `--sunvox-sdk DIR` to
+`tools/package_web.py` so `sunvox/*` and `licenses/sunvox/*` are staged alongside `music_bridge.js`.
 
 ### Bundled packages
 

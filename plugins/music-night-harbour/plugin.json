@@ -1,0 +1,22 @@
+{
+  "id": "proteus.music-night-harbour",
+  "name": "Night Harbour adaptive music",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "location": "outer",
+  "capabilities": [
+    "free.define",
+    "music.define"
+  ],
+  "state_version": 1,
+  "assets": [
+    {
+      "id": "instruments",
+      "path": "bank.json",
+      "format": "proteus.synth-bank.v1",
+      "bytes": 591,
+      "sha256": "0854e03e9fe93cab3418cc7aab8590630e048c6d509c93c18426367d4d5c5b84"
+    }
+  ]
+}

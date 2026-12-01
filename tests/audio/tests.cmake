@@ -32,6 +32,7 @@ target_link_libraries(validate_music_package PRIVATE proteus_music_package)
 target_compile_options(validate_music_package PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME music_package_is_valid COMMAND validate_music_package
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-night-harbour
   ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
 set_tests_properties(music_package_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
@@ -40,8 +41,25 @@ target_link_libraries(validate_music_scheduler PRIVATE proteus_music_package)
 target_compile_options(validate_music_scheduler PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME music_scheduler_is_valid COMMAND validate_music_scheduler
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-night-harbour
   ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
 set_tests_properties(music_scheduler_is_valid PROPERTIES LABELS "audio;cpu;quick")
+
+add_executable(validate_music_second_package tests/audio/validate_music_second_package.c)
+target_link_libraries(validate_music_second_package PRIVATE proteus_music_runtime
+  proteus_plugin_catalog)
+if(NOT APPLE AND NOT MSVC)
+  target_link_libraries(validate_music_second_package PRIVATE m)
+endif()
+target_compile_options(validate_music_second_package PRIVATE ${PROTEUS_WARNINGS})
+get_target_property(_music_second_sdk_library proteus_music_runtime PROTEUS_SUNVOX_LIBRARY)
+if(_music_second_sdk_library)
+  target_compile_definitions(validate_music_second_package PRIVATE
+    PROTEUS_TEST_SUNVOX_LIBRARY="${_music_second_sdk_library}")
+endif()
+add_test(NAME music_second_package_is_valid COMMAND validate_music_second_package)
+set_tests_properties(music_second_package_is_valid PROPERTIES LABELS "audio;cpu;quick"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(validate_music_context tests/audio/validate_music_context.c)
 target_link_libraries(validate_music_context PRIVATE proteus_plugin_data)

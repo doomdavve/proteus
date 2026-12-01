@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM1/AM2 accepted by the user (2026-12-01); AM2 PR opened for CI review.
-Completed: AM0 local feasibility/resource checks; AM1 audition; AM2 scheduler, engine, and live audition.
-Open: Windows production admission, browser/Wasm AM2 checks, and AM3–AM5.
+Status: AM3 implemented locally across AM3.1–AM3.5 (2026-12-01); full-suite verification pending.
+Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, and second package.
+Open: Step 6 full-suite/Emscripten verification, Windows MSVC production admission, live browser runtime playback, and AM4–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: Windows production admission and AM3 game/browser/room integration.
+Next: AM3.6 full verification and AM4 native/browser qualification and human listening.
 
 ## Ownership and supersession
 
@@ -116,7 +116,7 @@ explicit PR approval. Each step updates this plan with status, evidence, limits 
 | AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local audio, lifecycle/resource and relocation checks passed; Windows production gate open ([report](MUSIC_AM0.md)) |
 | AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Implemented and user-accepted (2026-12-01) |
 | AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Implemented, verified and user-accepted on macOS (2026-12-01); PR opened for CI |
-| AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
+| AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Implemented locally across AM3.1–AM3.5 (2026-12-01); full-suite/browser verification next |
 | AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
 | AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, then close the plan. | Planned |
 
@@ -378,3 +378,57 @@ works great. Open PR.").
 
 Limits: Windows MSVC production admission and Emscripten/browser AM2 checks remain open; game/room
 integration and browser asset carriers stay deferred to AM3.
+
+## AM3 local implementation — 2026-12-01
+
+Implemented AM3 on `feat/adaptive-music-am3` across five focused steps:
+
+- **AM3.1 — Asset transport, `PSTD` wire, and browser export v3 (`3043ae1`)**: extended
+  `BoatPluginManifest.assets[1]` (`bytes <= 8192`, lowercase 64-hex `sha256`,
+  `format: "proteus.synth-bank.v1"`, safe relative path) across native I/O, worker staging,
+  `PSTD` (`0x50535444`) wire encoding, `BoatPluginRevision.music`, `tools/package_web.py`
+  (`version: 3` bundles with UTF-8 `assets[]`), and `web/plugin_author.js` /
+  `web/plugin_worker.js`.
+- **AM3.2 — Runtime promotion, context hysteresis, and `Auto` selection (`1c1d958`)**: promoted
+  the SunVox engine and voice recipes to `src/music/` (`proteus_music_runtime`, with a clean
+  fallback stub when `PROTEUS_SUNVOX_SDK` is unset or `EMSCRIPTEN` is active), added pure
+  virtual-clock `BoatMusicContext` / `BoatMusicContextState` hysteresis (750 ms default dwell,
+  Schmitt-trigger energy tiers `0..3`, semantic calm/open/work/race/storm mood matching, and
+  pause/focus dwell suspension) in `src/plugins/boat_music_context.[ch]`, and added
+  `BOAT_MUSIC_AUTO` (`auto`) to `boat_music.h`, `boat_title.h`, `wake_velocity.c`, and
+  `boat_music_select.[ch]` (`Off > fixed track > Auto`, fallback to `A little boat`).
+- **AM3.3 — Live game controller and browser pull bridge (`cccf785`)**: added
+  `WakeMusicController` / `WakeMusic` (`apps/wake_velocity/wake_velocity_music*.[ch]`) with
+  session/room ownership, live mood context driving, reload/Undo/fallback/failed-reload cue
+  retention, pause/focus muting and resume fade, `web/music_bridge.js` +
+  `src/music/boat_music_sunvox_graph_web.c` (`OFFLINE | FLOAT32` SunVox Wasm pull bridge),
+  and `tools/package_web.py --sunvox-sdk <dir>` (`sunvox/*` + `licenses/sunvox/*`).
+- **AM3.4 — Room music references and local catalog (`6292391`)**: bumped
+  `BOAT_ROOM_VERSION` to `8` (`BoatRoomMusicRef`: version 1, package ID, cue ID, 32-byte
+  SHA-256) and `BOAT_NET_VERSION` to `18` (`docs/MULTIPLAYER_PROTOCOL.md`), and added
+  `BoatMusicCatalog` (`src/plugins/boat_music_catalog.[ch]`) resolving installed/cached/bundled
+  local packages by exact `package_id` + `cue_id` + `sha256` without remote downloads.
+- **AM3.5 — Second package and zero-C-edit proof (`plugins/music-night-harbour/`)**: authored
+  `proteus.music-night-harbour` (cue `night-harbour`, 72 BPM D Dorian 8-bar progression,
+  1-bar `transition_ticks = 384`, 4-voice pure-oscillator `bank.json` with SHA-256
+  `0854e03e9fe93cab3418cc7aab8590630e048c6d509c93c18426367d4d5c5b84`, `harbour` and
+  `open-water` moods) with zero C edits in `src/` or `apps/`. Added
+  `tests/audio/validate_music_second_package.c` verifying game-pipeline loading, catalog
+  resolution, `BoatMusicContext` + `BoatMusicScheduler` transitions, and distinct bounded
+  stereo PCM output vs `plugins/music-audition`.
+
+Local checks performed on macOS Apple Silicon (Debug, pinned `PROTEUS_SUNVOX_SDK` enabled):
+`validate_music_package` (143 checks) and `validate_music_scheduler` (76,742 checks) passed on
+`plugins/music-night-harbour`; `validate_music_second_package` passed 768,256 checks
+(`audition_rms=0.00092`, `night_rms=0.00788`, `diff_rms=0.00790`, `max_diff=0.03064`,
+`night_switches=1`); `music_audition plugins/music-night-harbour --no-audio --duration 12
+--seed 7 --switch 2.5:open-water --switch 7.5:harbour` passed (`mood_switches=2`,
+`peak=0.343788`, `rms=0.079663`, `non_finite=0`); `wake_velocity --no-audio --soundtrack auto
+--plugin plugins/music-night-harbour --renderer cpu --time 2` exited cleanly with screenshot
+capture. Targeted CTest lane
+`ctest --test-dir build --output-on-failure -R "music|plugin_data_boundary|module_includes|boat_core_boundary|test_time"`
+passed 22/22 tests in 6.71 s.
+
+Limits: full-suite `ctest --preset full` and Emscripten build/runtime browser playback
+verification remain for Step 6; Windows MSVC production admission and human musical acceptance
+for `night-harbour` remain open.

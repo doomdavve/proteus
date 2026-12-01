@@ -13,14 +13,16 @@ helper only while the audio stream is stopped.
 For graphics-only runs, pass `--no-audio` to disable both music and sound effects without
 changing saved preferences. `--soundtrack off` disables music alone.
 
-## Planned adaptive music
+## Adaptive music (AM1–AM3)
 
 The [documentation index](README.md#music-plan-ownership) maps plan ownership. The
-[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and evaluates SunVox and plugin-authored musical
-rules for different moods of shared material. It owns backend selection, proposed plugin
-capabilities, asset loading and qualification. The [AM0 report](MUSIC_AM0.md) documents opt-in engineering probes and the
-[draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md); neither is integrated into the game. The
-runtime playback and soundtrack selection described below remain the implemented behaviour.
+[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and defines
+plugin-authored cues whose moods respond to boating context. The [AM0 report](MUSIC_AM0.md)
+documents opt-in engineering probes and the [draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
+Both [A little boat](../plugins/music-audition/README.md) and the second package
+[Night Harbour](../plugins/music-night-harbour/README.md) run through `music_audition` as well
+as `wake_velocity --soundtrack auto --plugin ...`. The fixed-track XM playback and selection
+contract below remain intact.
 
 ## Standalone music package audition (AM1)
 
@@ -119,10 +121,12 @@ finite unclipped samples, and continued sound across two loop boundaries.
 ### Acid Wake and soundtrack selection
 
 Choose SETTINGS → SOUNDTRACK on the native title, or Soundtrack in the browser launcher's
-Settings before PLAY. The choices are A LITTLE BOAT, ACID WAKE and OFF. Native settings
+Settings before PLAY. The choices are A LITTLE BOAT, ACID WAKE, AUTO and OFF. Native settings
 persist in `title.txt` and apply to both single player and multiplayer; the choice is local
-to each listener. Direct command-line sessions accept `--soundtrack a-little-boat|acid-wake|off`
-and default to A little boat. Off leaves the engine and water mix active.
+to each listener. Direct command-line sessions accept
+`--soundtrack a-little-boat|acid-wake|auto|off` and default to A little boat. `AUTO` plays an
+active adaptive `music.define` cue when prepared, or falls back to A little boat otherwise; Off
+always wins and leaves the engine and water mix active.
 
 [Acid Wake](../assets/music/acid-wake.xm) is an original 64-bar D-minor acid techno piece
 at 132 BPM / speed 6, with a 116.36-second loop. A resonant saw/square bass uses sixteenth-note
