@@ -13,7 +13,8 @@ static const Triangle3D test_harbor_triangles[]
           { { 3, 5, 2 }, { 135, 139, 144, 255 } }, { { 4, 6, 5 }, { 135, 139, 144, 255 } },
           { { 4, 7, 6 }, { 135, 139, 144, 255 } }, { { 9, 8, 10 }, { 185, 120, 90, 255 } } };
 static const Mesh3D test_harbor_mesh = { test_harbor_vertices, test_harbor_triangles, 6 };
-static const BoatMapDescription test_harbor_map = { &test_harbor_mesh, 6 };
+static const BoatMapDescription test_harbor_map
+    = { .mesh = &test_harbor_mesh, .bridge_first_triangle = 6 };
 
 // The river location's definition on the synthetic harbor, spawning in its basin.
 static inline BoatWorldDefinition test_harbor_definition(const BoatWorldDefinition *river)

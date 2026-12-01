@@ -6,6 +6,7 @@
 set(PROTEUS_BOAT_CORE_SOURCES
   boat_archipelago.c boat_archipelago.h
   boat_cargo.c boat_cargo.h
+  boat_generated_world.c boat_generated_world.h
   boat_vessel_wake.c boat_vessel_wake.h
   boat.c boat.h boat_clock.h boat_course.c boat_course.h
   boat_combat.c boat_combat.h boat_fleet.c boat_fleet.h boat_match.c boat_match.h boat_race.c boat_race.h boat_location.c boat_location.h boat_map.c
@@ -23,7 +24,7 @@ set(PROTEUS_BOAT_CORE_SOURCES
   waterfront_flock.c waterfront_flock.h
   boat_input.h boat_helm.h boat_reset_hold.h boat_throttle.h boat_steering.h boat_view_state.h boat_wake_objects.c
   boat_wake_objects.h boat_water.c
-  boat_voyage.c boat_voyage.h boat_water.h boat_world.c boat_world.h
+  boat_voyage.c boat_voyage.h boat_water.h boat_work.h boat_world.c boat_world.h
   geometry3d.h
   waterfront_city.c waterfront_city.h waterfront_harbor.c waterfront_harbor.h
   waterfront_outer.c waterfront_outer.h

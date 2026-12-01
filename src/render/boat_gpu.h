@@ -16,6 +16,7 @@ typedef struct {
     Mesh basin_water;
     Vector2 wave_center;
     const BoatMapDescription *wave_map; // Map whose patch wave_mesh holds (NULL: basin).
+    uint64_t wave_generation; // That map's generation.
     BoatWaterMeshCache water_mesh; // This view's own patches; never shared with CPU views.
     WaterfrontScenery scenery; // Scenery the scene's map meshes were built from.
     int wave_capacity, wave_peak_triangles, wave_rebuilds;
@@ -43,6 +44,9 @@ bool boat_gpu_resize(BoatGpu *gpu, int width, int height);
 void boat_gpu_draw(BoatGpu *gpu, const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera camera);
 void boat_gpu_destroy(BoatGpu *gpu);
+// Drop the bound map's meshes and scenery, so its world can be released while the view stays (a
+// basin frame alone keeps them). The next mapped draw binds again. Drawing thread only.
+void boat_gpu_release_map(BoatGpu *gpu);
 // Request (or release) HDR presentation at the target's size and return whether it is active.
 // It needs float render targets with blending; otherwise the 8-bit presentation remains, as it
 // does after a failed allocation here or in a later resize.

@@ -22,6 +22,7 @@ static BoatLocalConfig config_of(WakeLocal *local, const BoatSession *session,
     water.objects = NULL; // Each endpoint's fleet owns its pool.
     local->course_active = session->course.enabled;
     BoatLocalConfig config = { .resources = worlds,
+        .world_resources = session->world.resources,
         .location = session->world.definition->id,
         .scene = session->world.scene,
         .world = { .water = water,

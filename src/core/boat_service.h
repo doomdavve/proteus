@@ -68,6 +68,10 @@ bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePat
 // Pose on the path while TRAVELLING; the berth pose while MOORED. False when ABSENT or invalid.
 bool boat_service_pose(const BoatServiceDefinition *service, const BoatRoutePath *path,
     uint64_t tick, BoatRoutePose *pose, double *yaw_rate);
+// State and pose together, validating the path once. False, leaving STATE unchanged, when ABSENT
+// or invalid.
+bool boat_service_motion(const BoatServiceDefinition *service, const BoatRoutePath *path,
+    uint64_t tick, BoatServiceState *state, BoatRoutePose *pose, double *yaw_rate);
 typedef enum {
     BOAT_SERVICE_OK,
     BOAT_SERVICE_FAULT_PATH, // Not a valid open path, or an invalid service.

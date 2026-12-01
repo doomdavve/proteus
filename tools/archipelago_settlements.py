@@ -112,16 +112,18 @@ def make_rect(cx, cz, width, depth, angle):
 
 def rect_overlap(a, b, margin=0.0):
     """Separating-axis test of two oriented rectangles, inflated by MARGIN each."""
-    for r in (a, b):
-        for ax, az in ((r[4], r[5]), (-r[5], r[4])):
-            def project(q):
-                centre = q[0] * ax + q[1] * az
-                extent = (abs(q[4] * ax + q[5] * az) * q[2] + abs(-q[5] * ax + q[4] * az) * q[3])
-                return centre - extent, centre + extent
-            lo_a, hi_a = project(a)
-            lo_b, hi_b = project(b)
-            if hi_a + margin <= lo_b or hi_b + margin <= lo_a:
-                return False
+    acx, acz, ahx, ahz, ac, as_ = a
+    bcx, bcz, bhx, bhz, bc, bs = b
+    dx, dz, reach = bcx - acx, bcz - acz, ahx + ahz + bhx + bhz + margin
+    if reach > 0 and dx * dx + dz * dz > 2.001 * reach * reach:
+        return False              # an axis of A within 45 degrees of the line between the centres separates them
+    for ax, az in ((ac, as_), (-as_, ac), (bc, bs), (-bs, bc)):
+        centre_a, centre_b = acx * ax + acz * az, bcx * ax + bcz * az
+        extent_a = abs(ac * ax + as_ * az) * ahx + abs(-as_ * ax + ac * az) * ahz
+        extent_b = abs(bc * ax + bs * az) * bhx + abs(-bs * ax + bc * az) * bhz
+        if (centre_a + extent_a + margin <= centre_b - extent_b
+                or centre_b + extent_b + margin <= centre_a - extent_a):
+            return False
     return True
 
 
@@ -157,6 +159,7 @@ class Shore:
     """Signed distance to the coast on a local grid: positive on land, negative in water."""
 
     def __init__(self, world, cx, cz, radius, step=4.0):
+        self.key = (cx, cz, radius, step)
         self.step, self.x0, self.z0 = step, cx - radius, cz - radius
         self.n = int(2 * radius / step) + 1
         n = self.n
@@ -337,6 +340,14 @@ class Planner:
         length = math.hypot(gx, gz)
         return (gx / length, gz / length) if length > 1e-6 else (1.0, 0.0)
 
+    def once(self, key, make):
+        """MAKE(), or what an earlier plan of the same world made: only for what no plan changes."""
+        return self.world.once(key, make) if hasattr(self.world, 'once') else make()
+
+    def shore(self, site, radius):
+        x, z = site['shore']
+        return self.once(('shore', x, z, radius), lambda: Shore(self.world, x, z, radius, 4.0))
+
     def mark(self):
         return (len(self.obstacles), len(self.docks), len(self.plans))
 
@@ -392,6 +403,12 @@ class Planner:
         Each entry is (score, frame, z0, x_w): the wharf centre line is x_w in the frame, running
         from z0 to z0 + length; the whole run changes less than SPREAD metres across the coast.
         """
+        key = ('frontage', shore.key, anchor, length, radius, spread, zstep, toward, fit,
+               tuple(self.reserved))
+        return self.once(key, lambda: self.find_frontage(
+            shore, anchor, length, radius, spread, zstep, toward, fit))
+
+    def find_frontage(self, shore, anchor, length, radius, spread, zstep, toward, fit):
         found = []
         r = int(radius / 6)
         for i in range(-r, r + 1):
@@ -634,12 +651,18 @@ class Planner:
     def segment_clear(self, a, b, shore):
         length = math.dist(a, b)
         n = max(2, int(length / 2.5))
+        near = []                  # the buildings whose surroundings the footway's bounds reach
+        for rect, tag in self.obstacles:
+            if tag in ('house', 'shed'):
+                r = rect[2] + rect[3] + 2.0        # over point_in_rect's reach, 0.9 m pad included
+                if (min(a[0], b[0]) - r <= rect[0] <= max(a[0], b[0]) + r
+                        and min(a[1], b[1]) - r <= rect[1] <= max(a[1], b[1]) + r):
+                    near.append(rect)
         for k in range(n + 1):
             p = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
             if self.field(*p) < 0.6:
                 return False
-            if k and k < n and any(point_in_rect(rect, p[0], p[1], 0.9)
-                                   for rect, tag in self.obstacles if tag in ('house', 'shed')):
+            if k and k < n and any(point_in_rect(rect, p[0], p[1], 0.9) for rect in near):
                 return False
         # Steep slopes make footways cling to terraces: reject climbs over 30 percent.
         climb = abs(self.ground(*b) - self.ground(*a)) / max(length, 1)
@@ -699,10 +722,9 @@ def rear_node(row, extra=1.5):
 
 
 def plan_village(P, name, site, rng, houses=48, rows=(6, 5)):
-    world = P.world
     plan = P.new_plan(name, 'village', site['shore'])
     plan.site = site
-    shore = Shore(world, site['shore'][0], site['shore'][1], 250, 4.0)
+    shore = P.shore(site, 250)
     anchor = site['shore']
     up = P.uphill(*site['shore'], 10.0)
     centre = (site['shore'][0] + up[0] * 45, site['shore'][1] + up[1] * 45)
@@ -756,8 +778,7 @@ def wharf_options(P, shore, anchor, wharf_len, want=10):
 
 
 def plan_marina(P, name, site, rng_seed, fingers=3):
-    world = P.world
-    shore = Shore(world, site['shore'][0], site['shore'][1], 170, 4.0)
+    shore = P.shore(site, 170)
     spacing = 13.5
     wharf_len = 8 + (fingers - 1) * spacing + 17
     wharves = wharf_options(P, shore, site['shore'], wharf_len)
@@ -816,8 +837,7 @@ def build_marina_land(P, plan, shore, wharf, rng):
 
 
 def plan_fishing(P, name, site, rng_seed):
-    world = P.world
-    shore = Shore(world, site['shore'][0], site['shore'][1], 170, 4.0)
+    shore = P.shore(site, 170)
     wharf_len = 3 * 12.2 + 13 + 3
     wharves = wharf_options(P, shore, site['shore'], wharf_len)
     best = None
@@ -894,10 +914,9 @@ def build_fishing_land(P, plan, shore, wharf, rng):
 
 
 def plan_group(P, name, site, rng, count=5):
-    world = P.world
     plan = P.new_plan(name, 'boathouse', site['shore'])
     plan.site = site
-    shore = Shore(world, site['shore'][0], site['shore'][1], 120, 4.0)
+    shore = P.shore(site, 120)
     row = P.row(plan, shore, site['shore'], count, SHED_MIXED, rng, 90)
     if row is None and count > 3:
         row = P.row(plan, shore, site['shore'], 3, SHED_MIXED, rng, 90)

@@ -28,7 +28,8 @@ typedef struct {
 // land-only catalogue at TILE_SIZE, which both renderers cull by; it is empty for the basin.
 typedef struct {
     const BoatMapDescription *map;
-    const BoatMapDescription *full; // Water, land, buildings, bridge; NULL for the basin.
+    const BoatMapDescription *full; // Water, land, buildings, bridge; borrowed. NULL: the basin.
+    uint64_t generation; // MAP's when it was bound, borrowed until destroy.
     bool ready, river;
     WaterfrontGround ground;
     WaterfrontCornerBox *boxes;

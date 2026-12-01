@@ -18,11 +18,12 @@ if(PROTEUS_WEBRTC)
   enable_language(CXX)
 endif()
 
-# Offline pilot bake for Skerry Reach, for example assets/geometry/archipelago-pilot (written by
+# Offline pilot bake for Skerry Reach, for example build/archipelago-pilot (the default output of
 # tools/generate_archipelago.py --coast-atlas-seed N). Empty compiles and ships the baked default.
 # The pilot's water.h/life.h/places.h are compiled into the game and its scenery.bin replaces the
 # default pack in this build tree's assets; use a separate build directory and the
-# wake_velocity target (archipelago validators still check the shipped bake).
+# wake_velocity target. Such a build does not register boat_archipelago (the shipped bake's
+# validator) but boat_archipelago_pilot.
 set(PROTEUS_ARCHIPELAGO_BAKE_DIR "" CACHE PATH "Archipelago bake to compile in (default: shipped)")
 option(PROTEUS_GPU_TESTS "Enable GPU-context CTest cases" OFF)
 option(PROTEUS_OPTIMIZE_TESTS "Optimize numerical validators in Debug, retaining assertions" ON)
@@ -161,11 +162,16 @@ set(PROTEUS_SLOW_TESTS
   boat_scenery ambient_river ambient_outer
   boat_river_benchmark_options boat_river_route boat_river_wave_route boat_outer_route
   boat_voyage
+  wake_world_cli wake_world_title wake_worlds.reenter wake_worlds.switching
+  boat_world_pack_fixtures boat_world_pack_mutations boat_world_pack.truncation
+  boat_world_pack.flips boat_world_pack.extremes boat_world_pack.sealed_flips boat_world_pack.random_damage
+  boat_world_pack.mutations boat_world_pack.lifetime boat_world_pack.budget_stops
+  boat_world_pack.budget boat_world_pack_budget_fixtures
   boat_server_scripted_deathmatch boat_turn_entry city_dressing harbor_geometry harbor_traffic
   waterfront_actors waterfront_lighting_sky scene_site harbor_life_qualification
   boat_crossing_wake_screenshot boat_default_player_wake_screenshot boat_environment_screenshot
   boat_environment_outer_screenshot boat_object_wake_screenshot boat_player_wake_screenshot
-  boat_outer_screenshot boat_archipelago wake_velocity_work_cpu_screenshot wake_velocity_work_delivered_cpu_screenshot
+  boat_outer_screenshot boat_archipelago boat_world_lifetime wake_velocity_work_cpu_screenshot wake_velocity_work_delivered_cpu_screenshot
   wake_velocity_work_refuses_package wake_velocity_work_save_write wake_velocity_work_save_resume
   wake_velocity_title_start.basin wake_velocity_title_start.archipelago
   wake_velocity_title_start.outer-standard wake_velocity_title_start.outer-harbor-life

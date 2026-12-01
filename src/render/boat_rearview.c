@@ -15,6 +15,7 @@ bool boat_rearview_update(BoatRearview *m, BoatGpu *gpu, const BoatViewState *vi
     float hour = gpu_mode ? gpu->hour : m->hour;
     bool hour_set = gpu_mode ? gpu->hour_set : m->hour_set;
     if (m->sampled && m->gpu == gpu_mode && m->location == world->definition
+        && m->generation == boat_map_generation(world->definition->map)
         && m->sampled_daylight == daylight && m->sampled_hour == hour
         && m->sampled_hour_set == hour_set && view->time >= m->sampled_time
         && view->time - m->sampled_time + 1e-9 < 1.0 / 30)
@@ -60,6 +61,7 @@ bool boat_rearview_update(BoatRearview *m, BoatGpu *gpu, const BoatViewState *vi
     m->sampled_hour = hour;
     m->sampled_hour_set = hour_set;
     m->location = world->definition;
+    m->generation = boat_map_generation(world->definition->map);
     return true;
 }
 

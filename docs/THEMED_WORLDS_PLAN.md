@@ -1,0 +1,287 @@
+# Themed worlds
+
+**State** — Started 2026-12-01 on local branch `feat/themed-worlds` (from `feat/procedural-world-g5`).
+**Open** — TW3–TW5 below. The chase camera enters the rock beside a sea cliff (TW2d). No GPU frame
+time or reflection cost has been measured for mountains.
+**Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
+the sea, meets the frame budget and is accepted by the user after a GPU drive.
+**Next** — the user's GPU drive of `build/tw2d/lofoten` (TW2 and TW2d are implemented and agent-checked,
+see their results), then TW3. TW1 and TW2b are done. TW2c (native) waits for the user's answer: the
+gain left is small, see [Bake time](#bake-time--2026-12-01).
+Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
+the generator, packs, registry and G5j's final checks.
+
+## Why
+
+On 2026-12-01 the user judged the five G5j candidates not ready: fixed seeds should be made unique by
+custom authoring, unlike Minecraft's biomes, which look the same wherever they occur. A throwaway
+mountain bake of seed 22 was called "a much more interesting place now!", because:
+
+> You see a lot more from a distance. If all land are low in dynamic, you only see sky, a small share
+> of land (a couple of lines in the distance) and sea. Now you see mountains in the distance and the
+> mountains reflect in the see. A very different experience!
+
+The probe overrode only inland height (maximum 349 m, was 64 m) and land colour. With `--shore-step 8`
+it kept 562k triangles, 137 houses and 101 berths. Footways fell from 126 to 97 and the ferry lost its
+HAMNHOLM call (`no_fillet_safe_leg`, cause unknown). Only CPU stills were inspected by the agent;
+the user drove it. Peaks stayed where noise put them, and some starts still saw only low hills.
+
+## Design
+
+A world is a seed plus a recipe file. An absent or empty recipe changes nothing. A recipe may hold:
+
+- **Shape stamps** — placed peaks, ridges, cliffs, craters, skerries, channels. Stamps that move the
+  shoreline apply before `analyze_field`, so sites and routes adapt; height-only stamps apply after.
+- **Palette** — land colour by height and slope. Water and light may need engine changes.
+- **Settlement rules and names** — quotas and gates per world; today's are global.
+- **Landmarks** — placed models with protected sightlines and nearby starts.
+
+Ground heights are u16 centimetres (655 m at most), land cells are 16 m and the far plane is 4.5 km.
+Keep the 700k-triangle budget. Pack format changes need their own step and a version decision.
+
+**Skyline measure.** From fixed open-water camera points, and from the starts as their own set, the
+elevation angle of the land horizon over all bearings, taken from baked heights. Report the median
+and the share of bearings above 3 degrees for the plain seed, the probe and each Lofoten bake. It guides placement; the user's drive decides.
+
+## Steps (first milestone: Lofoten, summer green)
+
+| Step | Work | Exit evidence | Status |
+| --- | --- | --- | --- |
+| TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
+| TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Open: implemented and checked 2026-12-01, user drive owed |
+| TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
+| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Waiting for the user's answer |
+| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drive owed |
+| TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
+| TW4 | Slope colours, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
+| TW5 | GPU frame times, full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
+
+## TW1 result (2026-12-01)
+
+`tools/world_recipe.py` (strict JSON reader), `tools/recipes/lofoten.json`, `--recipe PATH` and
+`tools/skyline_measure.py`; usage is in [the spec](PROCEDURAL_WORLD.md). The recipe is kept under
+`tools/` so packaging does not ship it. Checked on macOS, CPU-only, `--shore-step 8`, seed 22:
+
+- No recipe: `scenery.bin`, `water.h`, `life.h`, `places.h` and `world.pack` are byte-identical to
+  the G5j bake `build/g5j/s22` (manifest equal apart from `diagnostics`).
+- `lofoten` recipe: the same five files are byte-identical to the throwaway probe's output
+  (`themed-probe/real8`); counts and maximum ground (349.2 m) equal. The manifest adds
+  `world_recipe` (name, SHA-256) only when a recipe is used.
+- Skyline (helm 6 m, 360 bearings, out to 4.5 km): median elevation angle / share of bearings above
+  3 degrees, re-measured in TW2 from the same two bakes:
+
+  | Points | plain | lofoten recipe (= probe) |
+  | --- | --- | --- |
+  | Open water (12) | 0.24 deg / 0.1% | 1.57 deg / 40.2% |
+  | Spawn and named starts (11) | 0.46 deg / 3.5% | 3.32 deg / 51.9% |
+
+  These replace TW1's 0.15 deg / 0.0% and 0.59 deg / 25.9%: TW1 took every k-th water cell in
+  row-major order, which put most of its 12 points along one column of the map. The points are now
+  chosen farthest from each other, from the plain bake's water alone, and the starts are a set of
+  their own because they are what the player sees first.
+- Unit tests `world_recipe` (quick), plus `archipelago_sites`, `archipelago_exact` and
+  `archipelago_fleet` pass. The full suite, GPU frames and any user drive were not run.
+
+Known limits: the lost HAMNHOLM ferry call and the missing starts with only low hills (see Why)
+are unchanged; peaks are still where noise puts them.
+
+## TW2 result (2026-12-01)
+
+Recipes may place `peak`, `ridge` and `cliff` stamps and widen the village shelves
+(`tools/world_stamps.py`; keys in [the spec](PROCEDURAL_WORLD.md)). Height only: the shoreline, water,
+sites, pack format and C code are untouched. `tools/recipes/lofoten.json` is the placed world;
+`lofoten-tw1.json` is the TW1 probe, byte for byte (an old path to it is now this name).
+
+**Seed.** The same cheap test on each G5j seed: land raised as 42-degree massifs to at most 450 m,
+limited only by distance from the shore. It measures the room for mountains, not a bake.
+
+| Seed | open water above 3 deg / 8 deg | starts above 8 deg | land over 300 m inland | water within 150 m of shore |
+| --- | --- | --- | --- | --- |
+| 5 | 73.5% / 31.6% | 86.0% | 0% | 78% |
+| 22 | 64.9% / 38.6% | 88.8% | 11% | 59% |
+| 24 | 93.4% / 38.3% | 90.7% | 0% | 87% |
+| 103 | 56.5% / 27.9% | 91.4% | 10% | 52% |
+| 107 | 75.1% / 38.2% | 83.3% | 9% | 53% |
+
+Seed 22 is kept: the deepest land (880 m inland, others 384 to 596 m) gives the tallest and most varied
+massifs, and it keeps a large open bay. Seed 24 has the narrowest sounds but no deep land, so a
+near-uniform wall of lower hills. No seed was clearly better.
+
+**Bakes** (seed 22, `--shore-step 8`, macOS):
+
+| | plain | lofoten-tw1 | lofoten |
+| --- | --- | --- | --- |
+| Open water: median / above 3 deg | 0.24 deg / 0.1% | 1.57 deg / 40.2% | 5.23 deg / 58.4% |
+| Starts: median / above 3 deg | 0.46 deg / 3.5% | 3.32 deg / 51.9% | 8.91 deg / 74.1% |
+| GASTHAMN: median / above 3 deg | 0.17 deg / 0% | 1.01 deg / 37.2% | 11.61 deg / 96.4% |
+| Maximum ground | 64.0 m | 349.2 m | 498.9 m |
+| Triangles | 562,490 | 561,896 | 562,430 |
+| Houses / berths / footways | 137 / 101 / 126 | 137 / 101 / 97 | 137 / 101 / 126 |
+| Ferry calls | HAMNHOLM, KYRKVIK, SALTVIK | KYRKVIK, SALTVIK | HAMNHOLM, KYRKVIK, SALTVIK |
+
+Dropped sites (8), dropped berths (1) and all voyages are those of the plain seed.
+
+**Village shelf, and the cause for TW3.** The first draft had no wider shelf and lost 31 houses; the
+second lost village 2 (its wharf `blocks_passage`) and so moved KYRKVIK. Houses, wharves and
+footways read ground well beyond the plain 75 m shelf, and a steeper slope there moves them. `village_shelf_m: 90` keeps
+every village layout equal to plain. With the TW1 recipe the planner moves the docks of HAMNHOLM and KYRKVIK
+and has 97 footways; the same recipe with the 90 m shelf has
+plain's docks at all 24 sites and 126 footways. So the HAMNHOLM call was most likely lost because
+a wharf moved. TW3 should confirm it on a bake of TW1 with the shelf.
+
+**Checked.** No recipe gives a bake byte-identical to
+the plain one and `lofoten-tw1` to TW1's (`scenery.bin`,
+`water.h`, `life.h`, `places.h`, `world.pack`). `world_pack.py` and `validate_boat_world_pack --load`
+accept the pack. Tests `world_recipe` (28), `archipelago_fleet` (17), `archipelago_sites` (12) and
+`archipelago_exact` (10) pass; the full suite was not run. A windowed GPU run (`--demo --frames 120`)
+opened and ended normally; its picture, reflections and frame time were not observed.
+
+**CPU captures** (11 starts, 4 sea views; CPU shading differs from GPU). Good: separate jagged
+massifs and needles with sea gaps from the bay; walls behind KYRKVIK, HAMNHOLM and SALTVIK; GASTHAMN
+now under peaks. Seaward the horizon is empty, as wanted. Bad: some walls read as pleated curtains
+and, shaded, as nearly black-green; lower slopes are plain green, because colour follows height
+only (TW4); colour bands are hard, level lines; the snow band (above 440 m) hardly shows;
+near village and marina shelves the hills stay smooth and green (GASTHAMN, BATVIK, SEGELHAMN);
+LUGNVIK and SILLVIK see mostly gaps; faces are coarse 16 m facets up close. The walls in
+the narrow sounds at (2064, 1440) and (4240, 1440) fill the frame. HAMNHOLM and KYRKVIK have a dark wall
+above their roofs. No floating or buried houses or wharves were seen.
+
+**Moved shoreline.** Not needed. The low strip left here everywhere is removed in places by TW2d.
+
+## TW2d result (2026-12-01)
+
+**Where the strip came from.** The stamps' `TOE_M` (10 m), not the coastline. The first land cell is at
+0.5 cells = 8 m, inside the toe, so it stayed at 0.5-7 m and the wall began one cell further in. Baking TW2
+with the toe at 0 and nothing else changed lifts the median first face at the five stretches from
+15-34 to 68-84 degrees. Still only 14-28 m high within 8 m, since the half-cell land vertices average in the
+0.5 m of the water cells. The mesh itself has room: the shoreline (height 0) is joined straight to land vertices 0-11 m inland.
+
+**Change.** A `sea_cliff` stamp lifts those first vertices, including the water cells they are
+interpolated from, and colours the steep triangles with its own rock. `lofoten.json` has five;
+`lofoten-tw2.json` is the TW2 world. `water.h` and `places.h` equal TW2's; `life.h` differs in 55 lines of the
+gulls' ground table only. All counts are equal (562,430 triangles, 137 houses, 101 berths, 126 footways).
+
+Medians over the mesh triangles that stand on the shoreline in the middle of each stretch, TW2 -> TW2d:
+
+| Stretch (simulation X,Z) | Seen from | First face | Highest within 8 m | 16 m | 32 m |
+| --- | --- | --- | --- | --- | --- |
+| A 1424,-288 to 1576,-164 | ferry, at 50-150 m | 34 -> 89 deg | 3 -> 84 m | 12 -> 93 | 52 -> 120 |
+| B -288,-448 to -312,-624 | spawn (SALTVIK), at 500-680 m | 17 -> 88 | 3 -> 101 | 6 -> 111 | 15 -> 123 |
+| C 4064,-1728 to 4000,-1584 | GASTHAMN, at 600-700 m | 15 -> 89 | 4 -> 109 | 18 -> 115 | 64 -> 120 |
+| D 3904,2400 to 3960,2592 | ferry, at 50-160 m | 17 -> 88 | 2 -> 97 | 8 -> 100 | 41 -> 120 |
+| E 2960,1304 to 2864,1456 | ferry, at 30-100 m | 21 -> 86 | 4 -> 85 | 15 -> 100 | 49 -> 115 |
+
+The shore over 70 degrees is 0% (A 14%) before and 100% after. Skyline: open water 5.23 -> 5.34 deg
+median, starts 8.91 -> 9.01.
+
+**Checked.** Plain, `lofoten-tw1` and `lofoten-tw2` bake byte-identically to their references (all five
+files); the pack decodes in Python and passes `validate_boat_world_pack --load`. 12 selected CTest tests pass on
+the Debug build (`world_recipe` has 34 cases, 6 of them new). 771 of 345,328 scenery vertices moved, all up, none
+sideways, none outside the stretches, none of a building or footway. GPU (1280x800) and CPU stills of all five
+and one windowed GPU run (GASTHAMN, 240 frames, one frame captured) were inspected: no holes and no
+floating or buried buildings. Collision is the unchanged water mesh; at B the game refuses a start nearer
+the face than X -297, and a scripted drive against it stayed outside.
+
+**Seen wrong.** (1) The chase camera has no terrain collision: pinned sideways against a face
+(`--start -285,-535,-90 --time 5`) it ends inside the rock, which is one-sided, so sky shows on one side
+and a sliver crosses the boat. It needs a camera change in C. (2) Where the coast runs diagonally the
+16 m lattice makes regular flutes (C). (3) A face is one band of triangles, so close up it is
+smooth with vertical streaks only, and the colour edge at a stretch's end is a hard zigzag over green.
+(4) Single dark pixels at some shoreline vertices close up.
+
+**Not checked.** Motion, frame time, sunset and dusk, the full suite, browser. Stills do not establish
+acceptance: the user's drive does.
+
+## Deferred
+
+Lighthouse island (calm water), volcano island with a plume effect, then heavy seas and surf as a
+separate track. Snowy blue dusk is a later look for Lofoten. Summer green was the agent's default:
+the user approved continuing without choosing. Browser and room use of new worlds stay with the
+procedural world plan, as do its G6 items. No other [open loop](README.md#open-loops) is resumed.
+
+## Frame cost of scheduled boats — 2026-12-01
+
+The user reported about 70 fps in the TW2 world ("when a lot is going on"). It is not the terrain:
+plain seed 22 cost the same, and the GPU took 3–6 ms in every world. Each gull asked for every
+vessel's pose at three times, and each pose validated the vessel's whole path (93 pieces for the
+three-call ferry, 70 in TW1, which had lost a call) up to about nine times. `boat_service_motion`
+validates once per query, and one flock evaluation now remembers each vessel's pose per time.
+
+Release, M1 Max, GPU, TW2 world, 1280x800, median `render_submit_ms` old -> new (idle runs): GASTHAMN
+8.0 -> 3.5, sea start 8.3 -> 4.0, SALTVIK 8.9 -> 4.5; the moving scripted drive 9.1 -> 4.4. GPU time
+read higher in the new runs (moving drive 3.5 -> 5.9 ms); cause not established. CPU captures at three
+starts and clocks are byte-identical. `harbor_traffic` counts pose queries and fails without
+the cache. The quick lane passed (Debug); full CTest not run. Scripted windows were paced at 60 Hz here
+for every world, so the frame rate itself was not observed: the user's drive decides.
+
+The user drove the fix on 2026-12-01: "Great, now it feels like it should again." Bake times are a user
+concern: "There must be more to trim here. And move to native code once there isn't."
+
+## Bake time — 2026-12-01
+
+The dock cut tested every dock against every water triangle. Indexing docks by 64 m square took seed
+22's meshing from 82 s to 33 s: plain bake 197 -> 149 s (M1 Max). The `lofoten` bake now takes 161 s.
+All five outputs are byte-identical for plain and `lofoten`; the shipped 41717 bake matches before and
+after, manifest included. The seven generator and coast tests selected passed. What remains of plain: voyages 75 s,
+meshing 33 s over four builds, dressing about 22 s, packing about 10 s.
+
+### TW2b
+
+Seed 22, M1 Max, sum of stage wall seconds. Two runs per commit on a machine over 75% idle agreed
+within 1 s, except where the voyage pool varied by up to 0.6 s.
+
+| Stage | Before | After | What changed |
+| --- | --- | --- | --- |
+| voyages | 74.3 (workers 184 CPU) | 8.0 (44 CPU) | numbered-cell search -30; finer water and shore indexes -24; lines and hulls looked at once -6; fishing targets -5.5 and leisure targets (seed 5 plan 9.5 -> 7.3 s, no gain on 22) planned in the workers |
+| meshing | 32.6 | 9.3 | four builds share geography, plan and uncut terrain -32 over all stages; single-pass checks -3; no cycle collector -2 over all stages |
+| dressing | 21.5 | 6.9 | shared plan (above); far pairs skipped -2; shared shore grids -2 |
+| pack | 9.8 | 0.9 | exact fractions only at float32 ties -5; written beside the voyage workers -4 |
+| atlas, sites, navigation | 9.4 | 8.7 | navigation shared between builds |
+| **Sum** | **147.4** | **33.7** | whole commands 34-35 s; `lofoten` 38, `lofoten-tw1` 36, seed 5 29, seed 24 30, shipped 9 |
+
+The uncut-terrain commit alone is 1 s slower; it is what makes the sharing after it pay. Every commit's
+five seed 22 outputs equal `build/tw1/plain`. At the end plain, `lofoten`, `lofoten-tw1`, seeds 5 and 24
+and the shipped 41717 equal their references, manifests too apart from diagnostics.
+
+Dropped: ten workers, collector tricks in the workers only, a bounding-box index for terrain height
+(slower), a faster clearance chamfer (0.06 s), sharing the router between entrance checks and voyages
+(0.7 s CPU), search memo (2 of 861 searches repeat). Not tried: skipping the checks of worlds a later
+build discards (it would skip validation).
+
+### What is left, for TW2c
+
+Seed 22 voyages in one process are about 33 s of CPU; a bake spreads 44 s over eight workers, which
+take about 6 s, plus 1-2 s serial. Unprofiled self seconds and calls, then the arithmetic:
+
+- `Router.astar` 13.2 s, 917 calls, 15M heap operations: add, compare, one table of hypot; `math.dist`
+  for the relaxed aprons.
+- `simplify` with its line looks (`first_below`) 9.3 s, 509k lines looked along: `math.dist`, `int`,
+  `round` half-even, a dict of clearances filled by `shore_distance` (460k, hypot and floor) and `body_at` (461k).
+- `sweep_ok` 3.2 s: the same clearances plus hull tests with sin, cos and atan2.
+- `reach` 1.0 s, `base_lattice` 0.8 s, `build_grid` 0.8 s (and twice more in the entrance checks).
+- Main process: terrain 7.7 s (edge splitting 3.1 s once, clipping and colours 3.1 s once), atlas 5.1 s,
+  planning 4.1 s, dressing 2.4 s, `place_sites` 1.7 s, `check_sites` 1.7 s, `validate` 1.7 s,
+  `check_dressing` 1.4 s, `add_mesh_triangles` 1.1 s, `drop_slivers` 1.0 s. No one function is over 3.2 s.
+- Packing: zlib takes 2.9 s of the 4.4 s child, beside the voyages.
+
+Estimates, not measurements: search, line looks and clearances native save about 5 s of wall on
+eight workers (30 s of CPU, so more on fewer cores). Edge splitting, validate, slivers and the mesh
+append native save another 4-5 s. The remaining 20 s is spread thin. Port in that order, the first as
+one unit (grid, search, `clear`, `first_below`); it is the only part with a simple interface: arrays
+and floats in, a cell path out. Not worth porting: dressing, planning, site checks, the atlas, packing.
+
+Traps: the bake uses CPython's `math.hypot` and `math.dist`, which are not libm's; pass tables in, or
+copy CPython's algorithm. arm64 clang contracts to fused multiply-add unless `-ffp-contract=off`.
+`round(x)` is half-even and `round(x, 4)` is correctly rounded decimal. Heap order breaks ties on the
+cell number; the weighted heuristic reopens cells. Water tests and mesh keys depend on first-found order
+of dicts. sin, cos and atan2 come from the platform libm in both.
+
+Verified 2026-12-01 on the Debug build: 29 selected CTest tests pass (generator, exact, sites, fleet,
+recipe, coast, pack, diagnostics, atlas bake). The voyage plan of seeds 5, 22 and 24 is the same with
+1, 3 and 8 workers. New tests compare a cached rebuild with a fresh one, and the search, indexes and
+memos with their plain definitions. The full suite, other seeds and other platforms were not run at that step.
+
+Later on 2026-12-01: seeds 103 and 107, unused while optimising, also bake byte-identically to their
+G5j references (33 s and 27 s). The rebuild test builds three worlds instead of six (36 s) and fails when
+the shared terrain or the shared heights are broken on purpose. The full CTest suite passes 674 of
+674 (`793ac7f`, M1 Max, Debug, GPU tests off, 8 jobs, 126 s).

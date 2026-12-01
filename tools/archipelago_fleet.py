@@ -10,6 +10,7 @@ timetable so scheduled craft are separated by construction, and writes the scene
 The planners take their routing as callables, so a world with no second village or a harbour with
 no open-water path is a fast test with fake legs (`tests/tools/test_archipelago_fleet.py`).
 """
+import contextlib
 import itertools
 import math
 import time
@@ -453,6 +454,23 @@ def run_jobs(jobs, workers):
         _JOBS.clear()
 
 
+@contextlib.contextmanager
+def beside(fn, *args):
+    """Run FN(*ARGS), which only writes files, in a forked process beside the body of the block."""
+    process = None
+    if default_workers() > 1:
+        import multiprocessing
+        process = multiprocessing.get_context('fork').Process(target=fn, args=args)
+        process.start()
+    try:
+        yield
+    finally:
+        if process:
+            process.join()
+    if process is None or process.exitcode:     # if it failed, fail here with the reason
+        fn(*args)
+
+
 def default_workers():
     import os
     return max(1, min(8, os.cpu_count() or 1))
@@ -465,6 +483,7 @@ def plan_world(world, records, log=print, workers=None):
                    free=b['free']) for b in records]
     router = V.Router(world, {})
     harbour = V.Harbour(world, router, berths)
+    router.base_lattice(V.ROUTE_CLEAR)      # and the shore distances it looks up, for every worker
     body = world.body_at(0, 0)
     sites = sites_of(world.planner.plans, records, lambda x, z: world.body_at(x, z) == body)
     by_id = harbour.berths
@@ -565,10 +584,10 @@ def plan_world(world, records, log=print, workers=None):
     for site in fishing:
         grounds = done[('grounds', site.name)][0]
         for n, berth in enumerate(fishing_berths(site)):
-            for ground in grounds[:3 if n == 0 else 1]:
+            for ground in grounds[:6 if n == 0 else 1]:    # plan_fishing tries six from the first berth
                 wanted_trips[trip_key(berth, ground)] = (berth, ground, V.SPEEDS['fishing'], FISH_DWELL)
     for site, berth in homes[:LEISURE_WANTED + 1]:
-        for target in leisure_order(site, targets)[:2]:
+        for target in leisure_order(site, targets)[:3]:
             for point in target_points(target, router.clear)[:2]:
                 wanted_trips[trip_key(berth, point)] = (berth, point, V.SPEEDS['leisure'], LEISURE_DWELL)
     jobs = {('leg', a.name, b.name): (lambda a=a, b=b: safely(raw_leg, a.visit, b.visit))
@@ -625,7 +644,7 @@ def plan_world(world, records, log=print, workers=None):
         drop(drops, kind, 'exact_hull_check', craft.home.name, berth=craft.berth, at=block[:2],
              blocked_by=block[2])
         if craft.berth in harbour.rects and craft.kind != 'ferry':
-            del harbour.rects[craft.berth]
+            harbour.vacate(craft.berth)
         return False
     if ferry and not verified(ferry, 'ferry'):
         ferry = None
@@ -698,22 +717,24 @@ def gull_flocks(world, fleet):
     return flocks[:4]
 
 
-def piece_c(p):
-    ticks = p.ticks
-    seconds = ticks / TICKS
+def piece_values(p):
+    """(kind, shape values, max speed, max acceleration) of a timed piece, as doubles."""
+    seconds = p.ticks / TICKS
     peak = 1.5 * p.length / seconds
     accel = 6 * p.length / seconds ** 2 + (peak ** 2 / p.radius if p.kind == 'A' else 0)
-    mv, ma = peak * 1.05 + 0.1, accel * 1.05 + 0.1
     if p.kind == 'L':
-        shape = (f'.shape.line = {{ {num(p.p0[0])}, {num(p.p0[1])}, {num(p.p1[0])}, {num(p.p1[1])}, '
-                 f'{ticks}, BOAT_TICK_SECONDS, {num(mv)}, {num(ma)} }}')
-        kind = 'BOAT_ROUTE_PATH_LINE'
+        kind, shape = 'LINE', (p.p0[0], p.p0[1], p.p1[0], p.p1[1])
     else:
         a0 = math.atan2(math.sin(p.a0), math.cos(p.a0))
-        shape = (f'.shape.arc = {{ {num(p.centre[0])}, {num(p.centre[1])}, {num(p.radius)}, '
-                 f'{num(a0)}, {num(p.sweep)}, {ticks}, BOAT_TICK_SECONDS, {num(mv)}, {num(ma)} }}')
-        kind = 'BOAT_ROUTE_PATH_ARC'
-    return f'{{ .kind = {kind}, {shape}, .dwell_ticks = {p.dwell_ticks} }}'
+        kind, shape = 'ARC', (p.centre[0], p.centre[1], p.radius, a0, p.sweep)
+    return kind, tuple(map(float, shape)), peak * 1.05 + 0.1, accel * 1.05 + 0.1
+
+
+def piece_c(p):
+    kind, shape, mv, ma = piece_values(p)
+    values = ', '.join(num(v) for v in shape)
+    return (f'{{ .kind = BOAT_ROUTE_PATH_{kind}, .shape.{kind.lower()} = {{ {values}, '
+            f'{p.ticks}, BOAT_TICK_SECONDS, {num(mv)}, {num(ma)} }}, .dwell_ticks = {p.dwell_ticks} }}')
 
 
 def c_scene(services, vessels, flocks):

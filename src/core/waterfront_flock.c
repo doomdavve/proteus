@@ -257,19 +257,48 @@ static float cue_envelope(const WaterfrontFlockCue *cue, double time)
     return (float)(cue->amplitude * edge);
 }
 
+// Every bird asks for every vessel at the same three times: remember one evaluation's answers.
+enum { MEMO_TIMES = 3, MEMO_ACTORS = WATERFRONT_ROUTE_ACTORS };
+typedef struct {
+    double times[MEMO_TIMES];
+    int time_count;
+    signed char state[MEMO_TIMES][MEMO_ACTORS]; // 0 unknown, 1 present, -1 no hull.
+    WaterfrontVesselMotion motion[MEMO_TIMES][MEMO_ACTORS];
+} MotionMemo;
+
 typedef struct {
     const WaterfrontRouteDefinition *traffic;
     WaterfrontFlockMotionFn motion;
     const void *user;
+    MotionMemo *memo;
 } Traffic;
 
-// 1 with MOTION filled, 0 when the actor has no hull right now.
-static int actor_motion(const Traffic *t, int actor, double time, WaterfrontVesselMotion *motion)
+static int actor_motion_now(const Traffic *t, int actor, double time, WaterfrontVesselMotion *motion)
 {
     int served = t->motion ? t->motion(t->user, actor, time, motion) : 0;
     if (served)
         return served > 0;
     *motion = waterfront_traffic_motion_routes(t->traffic, actor, time);
+    return 1;
+}
+
+// 1 with MOTION filled, 0 when the actor has no hull right now.
+static int actor_motion(const Traffic *t, int actor, double time, WaterfrontVesselMotion *motion)
+{
+    MotionMemo *memo = t->memo;
+    int slot = 0;
+    while (slot < memo->time_count && memo->times[slot] != time)
+        ++slot;
+    if (slot == MEMO_TIMES || actor < 0 || actor >= MEMO_ACTORS)
+        return actor_motion_now(t, actor, time, motion);
+    if (slot == memo->time_count)
+        memo->times[memo->time_count++] = time;
+    if (!memo->state[slot][actor])
+        memo->state[slot][actor]
+            = actor_motion_now(t, actor, time, &memo->motion[slot][actor]) ? 1 : -1;
+    if (memo->state[slot][actor] < 0)
+        return 0;
+    *motion = memo->motion[slot][actor];
     return 1;
 }
 
@@ -383,7 +412,8 @@ void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
     const WaterfrontRouteDefinition *routes, WaterfrontFlockMotionFn motion, const void *user,
     double time, Vector3 player, Vector3 velocity, WaterfrontFlockFrame *frame)
 {
-    const Traffic context = { routes, motion, user };
+    MotionMemo memo = { 0 };
+    const Traffic context = { routes, motion, user, &memo };
     const Traffic *traffic = &context;
     const WaterfrontFlockDefinition *def = flocks ? flocks : waterfront_flock_defaults();
     *frame = (WaterfrontFlockFrame) { 0 };

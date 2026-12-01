@@ -39,7 +39,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   wake_velocity_music.c wake_velocity_music.h
   wake_velocity_music_platform.h
   wake_velocity_lighting_review.c wake_velocity_lighting_review.h
-  wake_velocity_work.h wake_velocity_scenery.h wake_velocity_app.h
+  wake_velocity_work.h wake_velocity_worlds.h wake_velocity_scenery.h wake_velocity_app.h
   wake_velocity_controls.h
   boat_title.c
   ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/render/profiler.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
@@ -54,12 +54,12 @@ endif()
 # WORKING HARBOUR steps the work package's Lua, so it is native-only: the browser game links stubs
 # (tools/check_web_wasm.py proves it carries no Lua).
 if(EMSCRIPTEN)
-  target_sources(wake_velocity PRIVATE wake_velocity_work_web.c
+  target_sources(wake_velocity PRIVATE wake_velocity_work_web.c wake_velocity_worlds_web.c
     wake_velocity_scenery_web.c wake_velocity_app_web.c
     wake_console_bridge_web.c wake_velocity_controls_web.c
     wake_velocity_music_platform_web.c)
 else()
-  target_sources(wake_velocity PRIVATE wake_velocity_work.c
+  target_sources(wake_velocity PRIVATE wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c)
   target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)

@@ -1,5 +1,5 @@
 #include "render/boat_water_mesh.h"
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 #include "raylib.h"
 #include "raymath.h"
 
@@ -12,7 +12,8 @@ typedef BoatWaterMeshSurface Surface;
 
 const BoatMapDescription *boat_water_render_map(const BoatMapDescription *map)
 {
-    return map == &boat_archipelago_map ? &boat_archipelago_water_surface : map;
+    const BoatGeneratedWorld *generated = boat_generated_world(map);
+    return generated ? generated->water_surface : map;
 }
 
 static bool surface_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c)
@@ -77,9 +78,10 @@ void boat_water_mesh_cache_destroy(BoatWaterMeshCache *cache)
 // Map-dependent surfaces rebuild after a rebind; their storage is reused.
 static void cache_bind(BoatWaterMeshCache *cache, const BoatMapDescription *map)
 {
-    if (cache->map == map)
+    if (cache->map == map && cache->generation == boat_map_generation(map))
         return;
     cache->map = map;
+    cache->generation = boat_map_generation(map);
     cache->index.ready = false;
     cache->rest.count = 0;
     cache->rest_ready = false;

@@ -1,6 +1,7 @@
 #ifndef PROTEUS_BOAT_WORLD_H
 #define PROTEUS_BOAT_WORLD_H
 
+#include "core/boat_generated_world.h"
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
 #include "core/boat_water.h"
@@ -12,15 +13,59 @@
 typedef struct {
     const BoatWorldDefinition *definition;
     BoatMap map; // Ready exactly when the definition is mapped.
+    uint64_t generation; // The run-time world it borrows; 0 for any other location.
 } BoatWorldResources;
 
 // False, leaving RESOURCES zeroed, for a missing definition, a mapped flag that disagrees with
-// the map description, or a map that cannot be prepared. The basin allocates nothing.
+// the map description, a closed run-time world, or a map that cannot be prepared. The basin
+// allocates nothing.
 bool boat_world_resources_init(
     BoatWorldResources *resources, const BoatWorldDefinition *definition);
+// The same, spending the collision index from WORK (boat_map_init_work).
+bool boat_world_resources_init_work(
+    BoatWorldResources *resources, const BoatWorldDefinition *definition, BoatWork *work);
 // Safe on a zeroed, failed or already destroyed owner.
 void boat_world_resources_destroy(BoatWorldResources *resources);
 bool boat_world_resources_ready(const BoatWorldResources *resources);
+
+// Where a free run begins and where a reset returns: a generated world's spawn or one of its
+// named starts. Position and heading are in the simulation's frame.
+typedef struct {
+    const char *name; // The chosen start's name (borrowed from the world); NULL for the spawn.
+    Vector2 position;
+    float heading;
+} BoatLaunch;
+
+// Hull clearance in metres a start needs from shore, the routing radius of player craft.
+#define BOAT_START_CLEARANCE 6.0f
+// Whether START is finite, on navigable water of RESOURCES' map with BOAT_START_CLEARANCE.
+bool boat_world_start_valid(const BoatWorldResources *resources, const BoatGeneratedStart *start);
+// Why a start is refused (BOAT_START_OK when it is not), for the caller to report.
+typedef enum {
+    BOAT_START_OK,
+    BOAT_START_UNNAMED,
+    BOAT_START_NOT_FINITE,
+    BOAT_START_NO_WORLD, // RESOURCES are not ready or not a mapped location.
+    BOAT_START_NOT_WATER // Not navigable with BOAT_START_CLEARANCE.
+} BoatStartReason;
+BoatStartReason boat_world_start_reason(
+    const BoatWorldResources *resources, const BoatGeneratedStart *start);
+const char *boat_start_reason_text(BoatStartReason reason);
+// Check every named start of RESOURCES' generated world. Writes up to CAPACITY refused starts to
+// REFUSED (any may be NULL with CAPACITY 0) and returns how many are refused in all; 0 for a
+// world with none or a map that is not generated.
+typedef struct {
+    const char *name;
+    BoatStartReason reason;
+} BoatStartRefusal;
+size_t boat_world_refused_starts(
+    const BoatWorldResources *resources, BoatStartRefusal *refused, size_t capacity);
+// Choose a launch in RESOURCES' generated world: NAME (matched ignoring case) or, for NULL or
+// "", the spawn. False, leaving OUT untouched, for an unknown name or a world that is not
+// generated. A start that is not valid water falls back to the spawn: OUT is the spawn and
+// *REJECTED (if not NULL) its name, else NULL. The compiled world's spawn is trusted.
+bool boat_world_launch(
+    const BoatWorldResources *resources, const char *name, BoatLaunch *out, const char **rejected);
 
 // One physical environment. Assignment clones it: the water history is held by value and the
 // resources, arcade wake objects are borrowed, never owned or freed here.

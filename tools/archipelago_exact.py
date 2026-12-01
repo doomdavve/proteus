@@ -63,6 +63,8 @@ class BakedWorld:
     shore_segments = bake.AtlasWorld.shore_segments
     shore_distance = bake.AtlasWorld.shore_distance
     body_at = bake.AtlasWorld.body_at
+    water_cells = bake.AtlasWorld.water_cells
+    near_shore = bake.AtlasWorld.near_shore
     validate = bake.AtlasWorld.validate
     vertex_xz = bake.AtlasWorld.vertex_xz
 

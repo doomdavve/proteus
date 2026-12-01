@@ -988,7 +988,7 @@ static bool verify_large_water(void)
     triangles[count++]
         = (Triangle3D) { { POINTS, POINTS + 1, POINTS + 2 }, { 150, 140, 120, 255 } };
     Mesh3D mesh = { vertices, triangles, count };
-    BoatMapDescription map = { &mesh, count };
+    BoatMapDescription map = { .mesh = &mesh, .bridge_first_triangle = count };
     size_t water = count - 1;
     WaterfrontGpuScene other = { 0 };
     char shader_path[1024];

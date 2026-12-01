@@ -16,12 +16,11 @@ static bool piece_ticks(const BoatRoutePathPiece *p, uint64_t *ticks)
     return true;
 }
 
-bool boat_service_dock_interval(
+// The dwell interval of PIECE on a valid path.
+static bool dock_interval(
     const BoatRoutePath *path, unsigned piece, uint64_t *begin, uint64_t *end)
 {
-    uint64_t total;
-    if (!path || !begin || !end || !boat_route_path_validate(path, &total) || piece >= path->count
-        || !path->pieces[piece].dwell_ticks)
+    if (piece >= path->count || !path->pieces[piece].dwell_ticks)
         return false;
     uint64_t at = 0;
     for (unsigned i = 0; i <= piece; ++i) {
@@ -37,6 +36,14 @@ bool boat_service_dock_interval(
         at += path->pieces[i].dwell_ticks;
     }
     return false;
+}
+
+bool boat_service_dock_interval(
+    const BoatRoutePath *path, unsigned piece, uint64_t *begin, uint64_t *end)
+{
+    uint64_t total;
+    return path && begin && end && boat_route_path_validate(path, &total)
+        && dock_interval(path, piece, begin, end);
 }
 
 unsigned boat_service_stop_count(const BoatServiceDefinition *s)
@@ -89,8 +96,9 @@ uint64_t boat_service_run_start(const BoatServiceDefinition *s, uint64_t tick)
     return s->start_tick + run * s->repeat_ticks;
 }
 
-bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePath *path,
-    uint64_t tick, BoatServiceState *state)
+// TOTAL_TICKS is the path's, from the one validation this makes.
+static bool state_at(const BoatServiceDefinition *service, const BoatRoutePath *path,
+    uint64_t tick, BoatServiceState *state, uint64_t *total_ticks)
 {
     uint64_t total, begin[BOAT_SERVICE_MAX_STOPS], end[BOAT_SERVICE_MAX_STOPS];
     if (!state || !usable(service, path, &total))
@@ -98,8 +106,7 @@ bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePat
     bool visitor = service->kind == BOAT_SERVICE_VISITOR;
     unsigned stops = visitor ? boat_service_stop_count(service) : 0;
     for (unsigned k = 0; k < stops; ++k)
-        if (!boat_service_dock_interval(
-                path, boat_service_stop_piece(service, k), &begin[k], &end[k]))
+        if (!dock_interval(path, boat_service_stop_piece(service, k), &begin[k], &end[k]))
             return false;
     BoatServiceState out = { 0 };
     uint64_t run = boat_service_run_start(service, tick);
@@ -118,6 +125,27 @@ bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePat
             }
     }
     *state = out;
+    *total_ticks = total;
+    return true;
+}
+
+bool boat_service_state(const BoatServiceDefinition *service, const BoatRoutePath *path,
+    uint64_t tick, BoatServiceState *state)
+{
+    uint64_t total;
+    return state_at(service, path, tick, state, &total);
+}
+
+bool boat_service_motion(const BoatServiceDefinition *service, const BoatRoutePath *path,
+    uint64_t tick, BoatServiceState *state, BoatRoutePose *pose, double *yaw_rate)
+{
+    uint64_t total;
+    BoatServiceState at;
+    if (!state || !pose || !state_at(service, path, tick, &at, &total)
+        || at.owner == BOAT_OWNER_ABSENT
+        || !boat_route_path_evaluate_valid(path, total, at.path_tick, pose, yaw_rate))
+        return false;
+    *state = at;
     return true;
 }
 
@@ -125,10 +153,8 @@ bool boat_service_pose(const BoatServiceDefinition *service, const BoatRoutePath
     uint64_t tick, BoatRoutePose *pose, double *yaw_rate)
 {
     BoatServiceState state;
-    if (!boat_service_state(service, path, tick, &state) || state.owner == BOAT_OWNER_ABSENT)
-        return false;
     // Before its window a resident rests at the path start (tick 0); after it, at the end.
-    return boat_route_path_evaluate(path, state.path_tick, pose, yaw_rate);
+    return boat_service_motion(service, path, tick, &state, pose, yaw_rate);
 }
 
 static bool near_pose(const BoatRoutePose *p, BoatServiceBerthPose b)

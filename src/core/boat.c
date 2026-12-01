@@ -1,5 +1,5 @@
 #include "core/boat.h"
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_map.h"
 #include "core/boat_model.h"
 #include "core/boat_pose.h"
@@ -122,8 +122,11 @@ void boat_reset_location(Boat *boat, const BoatWorldDefinition *definition)
 {
     boat_reset(boat);
     boat->position = definition->spawn;
-    if (definition->map == &boat_archipelago_map)
-        boat->position = boat_archipelago_spawn(&boat->heading);
+    const BoatGeneratedWorld *generated = boat_generated_world(definition->map);
+    if (generated) {
+        boat->position = generated->spawn;
+        boat->heading = generated->spawn_heading;
+    }
 }
 
 typedef struct {
@@ -160,6 +163,7 @@ static bool hull_contact(const Boat *boat, const BoatHull *hull, const BoatWorld
     hull_vertical_bounds(boat, hull, &bottom, &top);
     Vector2 samples[HULL_SAMPLES_MAX];
     size_t count = hull_samples(hull, 0, samples);
+    const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
     Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
     Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
     for (size_t i = 0; i < count; ++i) {
@@ -174,8 +178,8 @@ static bool hull_contact(const Boat *boat, const BoatHull *hull, const BoatWorld
                 && waterfront_harbor_contact_height_scene(world->scene, point, HULL_SHORE_CLEARANCE,
                     bottom, top, world->water, time, &normal))
                 water = false;
-            if (water && world->definition->map == &boat_archipelago_map
-                && waterfront_harbor_berths_contact_height_scene(boat_archipelago_life(), point,
+            if (water && generated
+                && waterfront_harbor_berths_contact_height_scene(generated->life, point,
                     HULL_SHORE_CLEARANCE, bottom, top, world->water, time, &normal))
                 water = false;
         } else {
@@ -272,10 +276,10 @@ static void damp_shore_exit(Boat *boat, const BoatHull *hull, const BoatWorld *w
 
 static void resolve_traffic(Boat *boat, const BoatHull *hull, const BoatWorld *world, double time)
 {
-    bool archipelago = world->definition->map == &boat_archipelago_map;
-    if (!archipelago && !waterfront_map_has_river_kit(world->definition->map))
+    const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
+    if (!generated && !waterfront_map_has_river_kit(world->definition->map))
         return;
-    const BoatSceneDefinition *scene = archipelago ? boat_archipelago_life() : world->scene;
+    const BoatSceneDefinition *scene = generated ? generated->life : world->scene;
     float bottom, top;
     hull_vertical_bounds(boat, hull, &bottom, &top);
     // Separate the full hull footprints, then match contact velocity against the moving hull.

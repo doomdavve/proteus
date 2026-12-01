@@ -30,6 +30,7 @@ typedef struct {
 // Caller-owned; zero-initialized is an empty minimap that composes nothing.
 typedef struct {
     const BoatWorldDefinition *location;
+    uint64_t generation; // Of the location's map, borrowed until destroy.
     // A room's objective marks (P5d), drawn by every compose; NULL or empty draws none. The caller
     // owns the set and may change it between compositions.
     const BoatMarkSet *room_marks;
@@ -37,7 +38,8 @@ typedef struct {
 } BoatMinimap;
 
 // Draws the location's loaded scenery (boat_scenery_drawn). Fails for an unmapped location, one
-// whose scenery is not loaded, or on allocation failure, leaving the minimap zeroed.
+// whose scenery is not loaded, a closed run-time world, or on allocation failure, leaving the
+// minimap zeroed.
 bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location);
 // Safe on a zeroed, failed or already destroyed minimap.
 void boat_minimap_destroy(BoatMinimap *minimap);

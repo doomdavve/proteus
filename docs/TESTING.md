@@ -277,6 +277,17 @@ owner and its view are destroyed, and over three view recreate cycles with the c
 It also resizes a view through portrait, wide and default targets with smoothing off/on;
 returning to the default target must reproduce the exact original pixels. Invalid dimensions
 must leave the existing renderable targets intact.
+`boat_world_agreement` (`core;cpu`, about 1.3 s; G5g) runs `scenery/boat_world_check.h` on the
+compiled Skerry Reach with its pack: the water each renderer draws and the pack's leading water
+must equal collision water (count, bounds, vertex hash), and starts, berths, service stops,
+voyage and traffic samples, places, moorings, windows, lanterns, residents and list caps must lie
+in navigable water and in the map, with finite values. It then damages a run-time copy one thing
+at a time (scenery and drawn water, a berth or start onto land, a route across land, NaN or
+far-away items, caps) and requires the check to name each. It is registered in shipped and pilot
+(`PROTEUS_ARCHIPELAGO_BAKE_DIR`) builds alike, and the pilot's `boat_archipelago_pilot` runs the
+same check first. `gpu_world_agreement` (`boat_water_review --check-gpu-world`, `gpu`) draws the
+compiled world and two run-time worlds on one kept view and compares the water the GPU uploaded
+(its retained unindexed source) with the world's, through the same check.
 `tile_culling` (`boat_water_review --check-culling`, `gpu`, about 9 s; adventure A2.3)
 renders 144 river poses (512 m and 1 km tiles, six route stops, four headings, default, close
 and overview cameras) culled and unculled, on the GPU with waves and on the CPU on flat water.
@@ -660,6 +671,25 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   count, a pack round trip, and the version 3 building records (round trip, version 1 packs, every
   invalid-record case for buildings, runs, facades and styles, identity independent of input order
   and of other buildings).
+- `world_pack` runs `tests/tools/test_world_pack.py` (quick): the world pack format over a tiny
+  synthetic world (round trip of every section, the byte layout, determinism, the content hash, a
+  refused pack for every validity rule) and the bake's filling of it from a stub. `--bake DIR`
+  compares a real pack with that bake's `life.h`, `places.h`, `water.h` and manifest.
+- `boat_world_pack.<case>` runs `validate_boat_world_pack`, the C pack loader, over packs that
+  `tests/tools/world_pack_fixtures.py` writes to `build/world-pack-fixtures` (the slow
+  `boat_world_pack_fixtures`, `boat_world_pack_mutations` and `boat_world_pack_budget_fixtures` setup tests). Quick cases: the inflater and
+  SHA-256, the decoded fields, the Python reader's verdict on every refused and accepted pack, the
+  later stages' reasons, and files. Slow cases: truncation and flips at every byte, extreme counts and
+  offsets, 6,000 seeded damaged packs, 4,000 with Python's verdict, and load/leave (two packs at one
+  address, borrowers, full slots), packs crafted to cost much work (refused over budget at the stated
+  step, or accepted within stated units; about 15 s in Debug) and a load stopped at many budgets. Outside
+  CTest, `--load PACK`, `--load-once PACK`, `--work PACK UNITS`, `--compiled-work scenery.bin`,
+  `--compare PACK [scenery.bin]` (against a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build) and
+  `--image PACK OUT.png`.
+- `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave),
+  `wake_world_title` (the title's launches through the game's session function) and `wake_world_cli`
+  (options and refusals) use the same fixture packs and the CPU renderer. `world_registry` tests
+  `tools/world_registry.py`.
 - `building_windows` runs `validate_building_windows` (quick): the seeds, glass and occupancy
   against values computed with Python's `zlib.crc32` and murmur3's finalizer (the formulas the
   facade shader repeats), a synthetic wall's exact window corners, determinism, independence of

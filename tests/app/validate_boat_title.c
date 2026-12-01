@@ -116,7 +116,7 @@ static void write_text(const char *text)
 static void load_text(BoatTitleSettings *settings, const char *text)
 {
     write_text(text);
-    boat_title_load(settings);
+    boat_title_load(settings, NULL);
 }
 
 static void load_lighting(BoatTitleSettings *settings, const char *lighting)
@@ -142,7 +142,7 @@ static void check_missing_and_old(void)
 {
     BoatTitleSettings settings;
     remove(settings_file);
-    boat_title_load(&settings);
+    boat_title_load(&settings, NULL);
     CHECK(settings.lighting == BOAT_TITLE_LIGHTING_DAY);
 
     load_text(&settings,
@@ -171,7 +171,7 @@ static void check_resolution(void)
     CHECK(file_contains("resolution=high\n"));
     CHECK(file_contains("smooth_edges=off\n"));
     BoatTitleSettings again;
-    boat_title_load(&again);
+    boat_title_load(&again, NULL);
     CHECK(again.resolution == BOAT_RESOLUTION_HIGH);
     CHECK(!again.smooth_edges);
 
@@ -206,7 +206,7 @@ static void check_legacy_and_hours(void)
         snprintf(line, sizeof(line), "lighting=%s\n", value);
         CHECK(file_contains(line));
         BoatTitleSettings again;
-        boat_title_load(&again);
+        boat_title_load(&again, NULL);
         CHECK(again.lighting == expected);
         CHECK(boat_title_lighting_hour(again.lighting) == (int)hour);
     }
@@ -304,7 +304,7 @@ static void check_other_fields(void)
     saved.host_waves = true;
 
     boat_title_save(&saved);
-    boat_title_load(&loaded);
+    boat_title_load(&loaded, NULL);
     CHECK(!strcmp(loaded.name, "T3 Tester"));
     CHECK(!strcmp(loaded.address, "example.test:24680"));
     CHECK(loaded.skin == BOAT_SKIN_CABIN);
@@ -330,7 +330,7 @@ static void check_archipelago_selection(void)
     saved.location = BOAT_LOCATION_ARCHIPELAGO;
     saved.host_location = BOAT_LOCATION_OUTER;
     boat_title_save(&saved);
-    boat_title_load(&loaded);
+    boat_title_load(&loaded, NULL);
     CHECK(loaded.location == BOAT_LOCATION_ARCHIPELAGO);
     CHECK(loaded.host_location == BOAT_LOCATION_OUTER);
     CHECK(file_contains("location=archipelago\n"));
@@ -340,9 +340,72 @@ static void check_archipelago_selection(void)
     CHECK(loaded.host_location == BOAT_LOCATION_OUTER);
     saved.location = BOAT_LOCATION_COUNT;
     boat_title_save(&saved);
-    boat_title_load(&loaded);
+    boat_title_load(&loaded, NULL);
     CHECK(loaded.location == BOAT_LOCATION_COUNT);
     CHECK(file_contains("location=course\n"));
+}
+
+// G5i: registered worlds follow the built-in places and are remembered by id.
+static void check_worlds(void)
+{
+    WakeWorlds worlds;
+    static const char text[] = "a|KIRKVIK|a.pack|X\nb|BATVIK|b.pack|X\nc|NOTVIK|c.pack|X\n";
+    wake_worlds_parse(&worlds, text, sizeof(text) - 1);
+    CHECK(worlds.count == 3);
+    BoatTitleSettings saved, loaded;
+    boat_title_defaults(&saved);
+    CHECK(!boat_title_select_world(&saved, "a") && !boat_title_world(&saved));
+    static const char *const built_in[]
+        = { "BASIN", "GOTHENBURG HARBOUR", "SKERRY REACH", "BASIN TRIAL" };
+    static const char *const offered[] = { "KIRKVIK", "BATVIK", "NOTVIK" };
+    // Without worlds the list is the four built-in places, in both directions.
+    saved.location = BOAT_LOCATION_BASIN;
+    for (int i = 0; i < 9; ++i, boat_title_turn_place(&saved, 1))
+        CHECK(!strcmp(boat_title_place(&saved), built_in[i % 4])
+            && saved.location == (unsigned)i % 4);
+    boat_title_turn_place(&saved, -1);
+    CHECK(saved.location == 0);
+    boat_title_turn_place(&saved, -1);
+    CHECK(saved.location == BOAT_LOCATION_COUNT);
+    saved.worlds = &worlds;
+    for (int i = 0; i < 3; ++i) {
+        boat_title_turn_place(&saved, 1);
+        CHECK(!strcmp(boat_title_place(&saved), offered[i]));
+        CHECK(boat_title_world(&saved) == &worlds.worlds[i]);
+    }
+    boat_title_turn_place(&saved, 1);
+    CHECK(saved.location == BOAT_LOCATION_BASIN);
+    // Remembered by id; the same id after the registry changed is the same world.
+    CHECK(boat_title_select_world(&saved, "b"));
+    boat_title_save(&saved);
+    CHECK(file_contains("location=b\n"));
+    boat_title_load(&loaded, &worlds);
+    CHECK(boat_title_world(&loaded) == &worlds.worlds[1] && loaded.worlds == &worlds);
+    static const char moved[] = "z|ZOOVIK|z.pack|X\nb|BATVIK|b.pack|X\n";
+    WakeWorlds later;
+    wake_worlds_parse(&later, moved, sizeof(moved) - 1);
+    boat_title_load(&loaded, &later);
+    CHECK(boat_title_world(&loaded) == &later.worlds[1]);
+    // One that has gone, or is refused, falls back; the list skips it and moves no other.
+    boat_title_load(&loaded, NULL);
+    CHECK(loaded.location == BOAT_LOCATION_OUTER && !boat_title_world(&loaded));
+    worlds.worlds[1].offered = false;
+    boat_title_load(&loaded, &worlds);
+    CHECK(loaded.location == BOAT_LOCATION_OUTER);
+    CHECK(boat_title_select_world(&loaded, "c"));
+    boat_title_turn_place(&loaded, -1);
+    CHECK(boat_title_world(&loaded) == &worlds.worlds[0]);
+    boat_title_turn_place(&loaded, 1);
+    CHECK(boat_title_world(&loaded) == &worlds.worlds[2]);
+    CHECK(boat_title_world(&saved) == &worlds.worlds[1]); // Selected when it was refused.
+    boat_title_check_place(&saved);
+    CHECK(saved.location == BOAT_LOCATION_OUTER);
+    boat_title_check_place(&loaded);
+    CHECK(boat_title_world(&loaded) == &worlds.worlds[2]);
+    // A world is never a room's place, also by hand.
+    load_text(&loaded, "location=c\nhost_location=c\n");
+    CHECK(loaded.location == BOAT_LOCATION_OUTER && loaded.host_location == BOAT_LOCATION_OUTER);
+    remove(settings_file);
 }
 
 static void check_soundtrack_auto(void)
@@ -356,7 +419,7 @@ static void check_soundtrack_auto(void)
     saved.soundtrack = BOAT_MUSIC_AUTO;
     boat_title_save(&saved);
     CHECK(file_contains("soundtrack=auto\n"));
-    boat_title_load(&loaded);
+    boat_title_load(&loaded, NULL);
     CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
 
     load_text(&loaded, "name=badmusic\nsoundtrack=bogus-track\n");
@@ -379,6 +442,7 @@ int main(int argc, char **argv)
     check_cli_priority();
     check_other_fields();
     check_archipelago_selection();
+    check_worlds();
     check_soundtrack_auto();
     printf("boat title settings checks passed\n");
     return 0;

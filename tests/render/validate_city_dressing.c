@@ -19,7 +19,7 @@
     } while (0)
 
 static const Mesh3D empty_mesh = { test_harbor_vertices, test_harbor_triangles, 0 };
-static const BoatMapDescription empty = { &empty_mesh, 0 };
+static const BoatMapDescription empty = { .mesh = &empty_mesh };
 
 // Box geometry, colours, flags and a clearance grid: recorded from the process-global dressing
 // at 2ea4755 (7944 boxes) before the scenery became caller-owned.

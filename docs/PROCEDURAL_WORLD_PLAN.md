@@ -1,7 +1,7 @@
 # Skerry Reach procedural archipelago
 
 **State** — Coastline and living-harbour plans reconciled with the recorded 2026-11-28 user decisions.
-**Open** — G0–G7 (G3 closes after the G3b drive); remaining L2/L3–L6 work stays with the owners below.
+**Open** — G5–G7, the G1c, G2 and G3 user reviews (G3 closes after the G3b drive); remaining L2/L3–L6 work stays with the owners below.
 **Done when** — Distinct, navigable multi-island worlds feel inhabited from the helm, with shared-service docking voyages.
 **G0** — Quality contract drafted 2026-11-28 (below); user approved its numbers 2026-11-28.
 **G1a** — Overhead atlas implemented 2026-11-28 (`tools/coast_atlas.py`, [results](#g1a-atlas--2026-11-28)); user liked the variations 2026-11-28; helm views not done.
@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 (offline bake, launch-time generation or both); G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5j, bake, drive and select the candidate seeds ([steps](#g5-steps)); G5i's final GPU and title checks owed; pack load time is bounded by a work budget (G5h3); open: the first frame of a crafted pack is not ([G5h3](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1150,6 +1150,314 @@ and a red boathouse behind it) and [seed 24, ferry alongside the KYRKVIK pier](p
 | Shipped bake's inward dock skirts | Kept open | G5 (rebake the shipped bake with the delivery choice) |
 | Protocol v17 and room definition v7 | Release note: the next release needs the server and client upgraded together (Winterfell room and browser client); compatibility break approved by the user | Release step |
 | Reservations are whole run spans; no player-contact test on generated hulls | Kept open | G7 closing review |
+
+### G5 steps
+
+**User decisions (2026-11-30, made by choosing options in a multiple-choice question):**
+
+- Delivery: offline packs. No native runtime generation in G5.
+- World set: a few new seeds, replacing today's Skerry Reach, offered as seeds the user picks after driving them.
+  The question named candidates 5, 22, 24, 103 and 107; the specific seeds are not chosen yet.
+- Multiplayer: not in G5, but kept possible. Snapshot and packs carry a content hash; no protocol or server change now.
+- Browser: native first. New worlds reach it later (open item); the option said the browser keeps today's Skerry Reach.
+- Load time of a crafted pack (asked after G5h2): a deterministic work budget in the check; the format is unchanged, and a
+  pack past a fixed limit, well above the real seeds, is refused. A format rule and packs from us only were not chosen.
+
+Coordinator's reading, not a user statement: the old bake is replaced in the native game but has to stay available to
+the browser build until that open item is done, so the old generator and its tests cannot be retired in G5.
+
+| Step | Work | Status |
+| --- | --- | --- |
+| G5a | Caller-owned snapshot type; the compiled bake is one const instance | Implemented 2026-11-30 |
+| G5b | Identity and capability: replace map/life pointer comparisons with the snapshot | Implemented 2026-11-30 |
+| G5c | Places, minimap and lighting consumers read the snapshot | Implemented 2026-11-30 |
+| G5d | Slot unload, generation IDs and borrow refusal | Implemented 2026-11-30 |
+| G5e | Nearby starts and reset | Implemented 2026-11-30 |
+| G5f | Failure and seed diagnostics | Implemented 2026-11-30 |
+| G5g | Generated-seed agreement check (CPU, GPU and collision) | Implemented 2026-11-30; GPU half not run (no display) |
+| G5h1 | World pack format and writer ([spec](PROCEDURAL_WORLD.md#world-pack-format)), Python reader | Implemented 2026-11-30 |
+| G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load time bounded by G5h3 |
+| G5h3 | Work budget for loading a pack ([spec](PROCEDURAL_WORLD.md#work-budget)) | Implemented 2026-12-01 |
+| G5i | World registry, title/CLI choice and native package lists ([spec](PROCEDURAL_WORLD.md#world-registry)) | Implemented 2026-12-01; final GPU and title comparison owed |
+| G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | G5j1 baked and verified five candidates 2026-12-01 (no GPU); selection paused 2026-12-01: the user wants uniquely authored worlds ([themed worlds](THEMED_WORLDS_PLAN.md)) |
+
+**G5i packaging item (closed by G5i; baseline finding).** Packages copied `assets/geometry/archipelago/scenery.bin` from the source tree, not from the
+build's asset overlay: `tools/macos/package.py`, `.github/workflows/windows-boat.yml` and `cmake/Web.cmake` all do. The
+water compiled into the binary follows `PROTEUS_ARCHIPELAGO_BAKE_DIR`, so packaging a build configured with it would
+ship mismatched water and scenery (the loader then refuses the pack). Make the package lists follow the build's worlds.
+
+**Open after G5:** new worlds in the browser; worlds in multiplayer rooms.
+
+**G5a (2026-11-30).** `BoatGeneratedWorld` (`src/core/boat_generated_world.h`, which owns the ownership and lifetime
+rules) borrows map and render water, life, spawn, ground, places, moorings, windows, lanterns and residents, plus an
+identity. `boat_archipelago_world` is the compiled instance; the old accessors read it. Its seed, recipe and content
+hash are unset: the baked headers do not carry them (only `manifest.json` does). The pointer comparisons are unchanged.
+
+Agent-verified (macOS, Debug): clean build (only raylib's own `stb_vorbis.c` warning); `boat_archipelago` (with a new
+snapshot check), `boat_core_boundary`, `module_includes` and `boat_net_boundary` passed; `ctest --preset quick` 417 of
+417; `wake_velocity` and `validate_boat_archipelago_pilot` built with `PROTEUS_ARCHIPELAGO_BAKE_DIR` set to the G4b
+seed-5 bake, and the pilot validator passed; `--no-audio --renderer cpu --location archipelago --time 3` captures from
+the parent commit (6284fc6) and this step are byte-identical. Not checked: full CTest, GPU, other seeds, a pilot capture, any drive.
+
+**G5b (2026-11-30).** `BoatMapDescription.generated` links a navigation map to its snapshot, and `boat_generated_world(map)`
+reads it (NULL for any other map, and for a copied description whose link was not set again). Spawn, berth and vessel
+contacts, the render water, the baked shore and the CPU/GPU scene branches use it; no address comparison against
+`boat_archipelago_map`, its water surface or its life remains in `src`. Fishing hulls are a data flag on the routes
+(`fishing_workboats`, outside wires and digests); baked life headers do not state it, so `boat_archipelago.c` sets it while
+including them. A pack loader must set both the link and the flag. Route meshes are one shared instance per recipe variant,
+never rebuilt. Until G5c the native scene evaluators still read the compiled life, residents, lanterns and windows, so a
+second world would draw Skerry Reach's. Scenery pack slots, map-address caches and slot lifetime stay with G5d.
+
+Agent-verified (macOS, Debug): warning-clean build; the 17 tests matching the step's list and `ctest --preset quick`
+417 of 417 passed, and 56 map, scenery, traffic, dressing and protocol tests; `boat_archipelago` gained a second run-time
+world with its own map, life, start, berth and timetable, stepped alternately with the first. It fails when the old
+comparison is restored at the spawn, the berth contact or the vessel contact (tried one at a time). Archipelago and outer
+captures at `--time 3`, CPU and GPU, and archipelago GPU captures at 12 and 40 s, are byte-identical to 1537632; a
+120-frame GPU demo ran. The content digest is unchanged. The G4b seed-5 bake builds and its pilot validator passes.
+Not checked: full CTest, other seeds, browser and Windows builds, any interactive drive.
+
+**G5c (2026-11-30).** Drawing, lighting, the chart and discovery read the world's own snapshot.
+`boat_archipelago_evaluate`, `_lanterns_evaluate` and `_windows_evaluate` take the `BoatGeneratedWorld`
+(`boat_generated_world(map)`) and read its life, moorings, ground, residents, lanterns and windows;
+the minimap reads `places` through `location->map`, and `wake_discovery_update` takes the map instead of a
+location id. Lists may be NULL when their count is 0 (or even when it is not): nothing is read. The
+zero-argument accessors for places, windows, lanterns, residents, moorings, life, ground and spawn are
+removed (tests read `boat_archipelago_world`); `boat_archipelago_fishing_spec` stays, read by
+`waterfront_route.c` for the compiled fishing hull. `BOAT_LOCATION_ARCHIPELAGO` in `wake_velocity.c`: the
+capture limit (900 s) and the day-cycle lighting default now ask `boat_generated_world(location->map)`;
+the two in the launcher argument builder (no `--current`/`--crossing-wake`; default Day lighting) choose a
+location for the title and stay for G5i, as does the "SKERRY REACH /" discovery caption and the
+`BOAT_LOCATION_ARCHIPELAGO` table row. Discovery remembers at most 32 places.
+
+Agent-verified (macOS, Debug): warning-clean build; the 19 tests matching the step's list and
+`ctest --preset quick` (417 of 417) passed. `boat_archipelago`'s second world now has its own moorings,
+windows, lantern, resident, places, ground and flock, and the test checks its evaluated frame holds those
+(one berth hull and two ties at its berth, other timetables, three gulls over its own 30 m ground, one
+walker, one lantern, two windows) and a bare snapshot draws nothing; the chart marks its places and not
+Skerry Reach's, also with zero places and with a NULL array. `wake_discovery` covers a second world, zero
+places, NULL arrays and 33 places. Restoring the compiled residents in drawing fails `boat_archipelago`
+(`fb.scenery_count == 10`); restoring the compiled places in discovery aborts `wake_discovery` (tried one at a
+time, not committed). Archipelago CPU and GPU at `--time 3`, GPU at 12 and 40 s, outer CPU and GPU at 3 s, and
+archipelago at dark and dusk hours (`--clock 600` CPU and GPU, `--clock 330 --time 25` GPU) are byte-identical to
+4b94eba; lit panes and a lantern are faintly visible in the dark GPU frame. The G4b seed-5 pilot builds and
+`boat_archipelago_pilot` passes. Not checked: full CTest, other seeds, an interactive drive, browser and Windows.
+
+**G5d (2026-11-30).** A run-time world is opened (`boat_generated_world_open`, which numbers its two maps with a
+process-unique generation) and closed (`boat_generated_world_close`, refused while anything borrows it). The contract is in
+`src/core/boat_generated_world.h`. Every cache that keeps a map address across calls compares the generation beside it: scenery,
+atlas and ambient slots, water meshes, scenery and GPU scene, the GPU wave patch and foam history, and the rear-view mirror.
+World resources, loaded slots, bound CPU/GPU scenery and the chart borrow. `boat_scenery_release(map)` frees one map's pack and
+sidecars; `boat_scenery_unload` now keeps (and reports) packs a view still borrows. A view that stays calls
+`boat_gpu_release_map` or `boat_cpu_view_release_map`. Compiled maps have generation 0 and are never counted, though a bound
+view also keeps their pack. Read and left unchanged: the route path cache and route meshes, the `static` frames in
+`boat_view.c` and the GPU object bounds hold no pointers into a world.
+
+Limits: sessions are counted through their `BoatWorldResources`, so destroying the resources under a live session is still
+undetected. Storage refilled without closing is detected, but its old generation keeps one of the four open places. Run-time
+worlds belong to the drawing thread. Nothing in the game opens one yet (G5h).
+
+Agent-verified (macOS, Debug). On b79dcdf before any edit: the step's 20 CPU tests and `gpu_view_lifecycle` (built
+with `PROTEUS_GPU_TESTS=ON`) passed, and quick 417 of 417. After: a warning-clean build, the same 21 tests and quick 417 of 417;
+also `boat_world_lifetime`, `gpu_view_binding`, `water_history`, `city_dressing`, `water_atlas_river`, `water_atlas_outer`,
+`ambient_river` and `ambient_outer`.
+`boat_world_lifetime` (24 load/play/leave cycles of two worlds in one poisoned block, neighbours, capacity, refusals, failed
+loads, refill without closing) and `boat_archipelago` also passed under AddressSanitizer and UBSan with no reports; leak checking
+was not run. `gpu_view_lifecycle` gained six reuse cycles and the refill case with a kept view and mirror. Dropping one
+comparison at a time (not committed) fails `boat_world_lifetime` for the water mesh, scenery, atlas and ambient slots and
+scenery bind, and `gpu_view_lifecycle` for the wave patch, GPU scene bind and mirror; dropping the borrow check in close
+or the view check in release fails too. Not mutated: the foam-history key, the chart's and GPU scene's own borrows. One
+`gpu_view_lifecycle` run exited 1 without a message, on a mutated build; the same build and the unmutated one did not repeat it
+(5 and 16 runs). Archipelago and outer captures at `--time 3`, CPU and GPU, are byte-identical to b79dcdf.
+Not checked: full CTest, `archipelago_atlas_bake`, frame times, an interactive drive, other seeds, browser and Windows.
+
+**G5e (2026-11-30).** R in a generated world returned to the snapshot spawn and dropped `--start` (`--start` was applied once
+at session init). `BoatSession` now keeps an optional launch pose (`boat_session_set_launch`) that restarts and respawns
+reuse, with the same open resources; the game sets it for `--start` in generated worlds only, so `basin` and `outer` still
+reset to the spawn. `--clock` already survived R (the local authority keeps `start_tick`). The snapshot gained an optional list
+of named starts (`BoatGeneratedStart`: name, position, heading); `boat_world_launch` picks one by name (ignoring case) or the
+spawn, and `boat_world_start_valid` requires a finite pose and `boat_map_water` with 6 m clearance. A bad start is reported by name
+and replaced by the spawn. `--start NAME` (a value without a comma) uses it. No title UI, and the compiled bake has no starts:
+the pack carries them in G5h, and G5i offers them. Races, work sessions, plugins with a tour or voyage keep their own start
+(an ordered tour's first shelter still wins on restart); multiplayer rooms reject `--start`.
+
+Agent-verified (macOS, Debug, 2026-11-30). New `boat_local_launch.*` (6 cases): R regressions on the compiled archipelago (the
+launch pose and `--clock` through the local authority, equal to a fresh launch), a runtime world with three starts, bad starts
+(land, outside the map, within clearance, NaN, infinite, empty name), no starts, and 20 resets with balanced borrows (close
+succeeds). With restarts forced to the spawn the two R regressions fail. Targeted tests (79) and `ctest --preset quick` (423) pass.
+CPU `archipelago` and `outer` at `--time 3` are byte-identical to 38eec88. Not checked: GPU frames (no display in this
+session), full CTest, a manual R drive.
+
+**G5f (2026-11-30).** The bake writes `manifest.json["diagnostics"]` (version 1, `tools/bake_diagnostics.py`): seed, recipe,
+every atlas attempt with its rejection reasons, wall and CPU seconds per stage (`atlas`, `navigation`, `dressing`, `meshing`,
+`sites`, `voyages`, `pack`; worker-process CPU is a separate `children_cpu_s`, and `pack` ends before the manifest is written),
+each dressing attempt and outcome, `dropped_sites`, `voyage_drops` and the result. Timings feed no header, pack or hash. A bake
+goes to `DIR.partial` and is moved into `DIR` with `manifest.json` last; a failure removes the partial, keeps an older `DIR`,
+writes `DIR.failure.json` (stage, attempts, reasons) and exits with one line (`bake failed: seed N, stage S: reason`). The
+tool's docstring, the manifest `limits` text and the `CMakeLists.txt` comment (the pilot output is `build/archipelago-pilot`;
+a pilot build does not register `boat_archipelago` but `boat_archipelago_pilot`) no longer say the bake is undressed.
+In the game, a generated world prints `Generated world <name>: seed S, recipe R, hash H` on stderr (`unset` for each part the
+snapshot lacks: all three for the compiled bake) and one line per named start refused (`boat_world_refused_starts`, reasons
+`BoatStartReason`); core only returns reasons. `boat_scenery_last_cause()` names why a pack load or release was refused
+(unreadable, malformed, water differs, world closed, no slot, view borrows), and the startup, deferred-load and exit paths
+print location and cause. Nothing in the game opens a run-time world yet, so open and close failures are reported when G5h
+adds the loader (it should use the same `boat_scenery_cause_text` and `boat_world_refused_starts`).
+
+Agent-verified (macOS, Debug, 2026-11-30). New: `bake_diagnostics` (5 cases: exclusive stage times on a fake clock, the block,
+a failure record and no bake directory, an old bake kept and replaced, an exhausted atlas naming every rejection),
+`boat_local_launch.start_reasons`, and cause checks in `boat_scenery`. Targeted tests (the brief's list plus `bake_diagnostics`
+and `boat_scenery`: 17) and `ctest --preset quick` (425) pass. Seed-24 bakes with the fb10e07 tools and with these (`--geography-only`, and one full dressed bake with voyages): `life.h`,
+`places.h`, `scenery.bin`, `water.h` byte-identical in both; the geography-only manifest is equal apart from `diagnostics` and the
+`limits` text. The dressed bake's diagnostics show 92 s of worker CPU under `voyages` against 4.5 s in the process itself.
+CPU `archipelago` and `outer` at `--time 3` are byte-identical to fb10e07. GPU (the display was available this time):
+`archipelago` and `outer` at `--time 3` are byte-identical between 38eec88, fb10e07 and this build (the owed G5e GPU check).
+Not checked: full CTest, `archipelago_atlas_bake`, the `--start 60,-80,90` capture (every build, including 38eec88, refuses it
+on the compiled bake: "Map spawn is not navigable", so no frame exists), a manual play, other platforms.
+
+**G5g (2026-11-30).** `scenery/boat_world_check.[ch]` (`proteus_boat_scenery`) is one function over a ready
+`BoatWorldResources` (its generated world and collision map) plus optional data built from it: the loaded pack's description,
+the water the CPU draws (`boat_water_render_map(map)->mesh`) and the unindexed water source a GPU uploaded. It returns every
+violation with a stable check name, item and values (`boat_world_check(input, out, capacity)`), allocates nothing and reads no
+file, so G5h's loader can call it on a just-loaded pack and a run-time snapshot alike; it needs the resources and, for the
+scenery and GPU rules, those meshes. Rules: drawn water's leading triangles, the pack's leading water and the GPU's bound water
+equal collision water in count, bounds and a vertex hash (`boat_water_fingerprint[_positions]`, equal for indexed and
+unindexed data); every vertex finite; spawn, starts and places navigable with `BOAT_START_CLEARANCE` (6 m, the player routing
+radius; the generator keeps 12 m shore masks and its atlas test 18 m for places); berth, service-path and closed-route hulls
+on a 5 x 3 grid in water (0 m); service centrelines 6 m from shore beyond 150 m of the service's start and calls
+(the bake's own validator rule, which the generator exceeds with 11 m); berths and moving craft have contacts where drawn;
+moorings, windows, lanterns, places and residents finite and inside the water and pack extent plus 2 m; caps (berths 128,
+parts, which are the scene modules, 64, vessels 6, services 8, places 32, moorings at most one per berth, resident points 24).
+The apron exception is the only one encoded. `boat_archipelago_pilot` now runs the check first and keeps its remaining
+assertions; the check is registered as `boat_world_agreement` (about 1.3 s, `core;cpu`, in shipped and pilot builds) and also
+damages a run-time copy one thing at a time, requiring each to be named. `gpu_world_agreement`
+(`boat_water_review --check-gpu-world`, `gpu`) feeds the GPU's retained water source (`retain_map_sources`) through the same
+check for the compiled world and compares it with two run-time worlds on one kept view.
+
+Agent-verified (macOS, Debug, 2026-11-30). `boat_world_agreement` passes on the shipped Skerry Reach with its pack (36,239
+collision water triangles, 36,304 drawn) and, in scratch builds configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR` for the
+read-only seed bakes under `build/g4b/` of the living-archipelago tree, with no violation on seeds 5, 22, 24, 103, 107, 12
+and 23 (each with its own `scenery.bin`; 173,735 to 250,890 water triangles). The seed-shaped assertions of
+`boat_archipelago_pilot` that follow the check fail on four seeds, unchanged from before: fewer than three gull flocks on 103 and
+107, and no multi-stop ferry on 12 and 23 (pass on 5, 22, 24). Targeted tests (`boat_archipelago`, `boat_world_agreement`,
+`boat_world_lifetime`, `boat_local_launch.*`, `boat_scenery`, `boat_core_boundary`, `module_includes`, `test_time`: 14) and
+`ctest --preset quick` (426) pass. Not checked: the GPU half. The display was unavailable (`Failed to initialize platform`),
+so `gpu_world_agreement` compiled but did not run, ten `gpu_view_lifecycle` runs all stopped at window creation, and the
+`--start` GPU capture against 38eec88 was not made; the navigable start for it is `0,-40,0` (6 m collision query: water with
+12 m clearance, CPU `--start 0,-40,0` loads). Also not checked: full CTest, seeds without a bake, other platforms.
+
+**G5g follow-up (2026-11-30).** The 65 triangles Skerry Reach draws after its 36,239 navigation triangles are the sea below
+the jetties: the generator cuts each pier's footprint out of the navigation water (a pier is solid) and appends the same
+polygon to `water_surface` (`pier_water`, `pier_surface_triangles` in the manifest). The seven seed bakes have none. Measured
+on the bake: all 65 are flat at 0 m, face up, overlap neither navigation water, terrain nor each other, and lie below pier
+geometry. `boat_world_check` now requires that (`deck_sea_finite`, `_bounds`, `_flat`, `_water`, `_land`, `_cover`; at most 1,024,
+1 mm overlap tolerance), and that the CPU and GPU sources each equal the world's whole `water_surface` (`water_surface`).
+Agreement is not the generator's margin: the check holds every hull to **0 m** (a 5 x 3 grid of water samples), service
+centrelines to **6 m** beyond the aprons and starts and places to 6 m, while the bake targets 0.3 m from any shore edge for
+moored hulls, 11 m for centrelines and 18 m for fronts and sites. Closed traffic routes have no centreline rule (the paragraph
+above used to say they did); `boat_world_check.h` has the table.
+
+Agent-verified (macOS, Debug, 2026-11-30): 0 violations on Skerry Reach and, in scratch builds, on the G4b bakes of seeds 5, 22,
+24, 103, 107, 12 and 23; nine new damage cases each named (seven on every bake, two need deck sea), the seven placement cases also
+through the GPU source alone. Warning-clean build and the eight tests `boat_world_agreement`, `boat_archipelago`, `boat_scenery`,
+`boat_world_lifetime`, `module_includes`, `boat_core_boundary`, `test_time` and `bake_diagnostics` pass.
+Not checked: GPU (screen locked), full CTest.
+
+**G5h1 (2026-11-30).** The [world pack format](PROCEDURAL_WORLD.md#world-pack-format), version 1: a header with seed, recipe
+and a whole-file SHA-256, a section table, fixed-width sections for every field the snapshot's suppliers state, and the
+unchanged `scenery.bin` embedded, whose leading water is the collision water, so water is stored once. `tools/world_pack.py`
+(standard library only) writes, reads and refuses; `tools/archipelago_pack.py` fills it from the bake; a dressed coast-atlas bake
+writes `world.pack` beside its other files. The manifest does not mention the pack, so it stays unchanged. Starts are the
+places' `capture` starts (radians); home has none, the spawn serves it. Not in the format because no bake states them: scene
+entrance, modules, work sites, ellipse, dock-circuit and bridge craft. For G5h2: the shipped `sinfl` must not read a pack (it does
+not bound its output), and `boat_scene_validate` refuses generated life (no entrance, quay moorings). 41717 is not packed; its
+field kinds (point routes, stops, lanterns, residents, deck sea, hyphenated ids) are covered by the synthetic tests only.
+
+Agent-verified (macOS, Debug, 2026-11-30). `world_pack` (22 cases; every rule has a refused pack). One full bake of seed 24 (107 s,
+`build/g5h1/s24`, not in git): `life.h`, `places.h`, `scenery.bin` and `water.h` are byte-identical to the G4b bake and the
+manifest differs from it only in `diagnostics` and the G5f `limits` text. Its `world.pack` is 5,060,760 bytes (scenery 4,911,850),
+SHA-256 `8b38978ff07147633ca5095ae0685eba726b51472600dc0bf4fb3a7a7b2d981d`; the reader accepts it, 1,007,175 values equal what
+`life.h`, `places.h`, `water.h` and the manifest state (parsed independently as the C compiler reads them), and writing the decoded
+world again gives the same bytes and hash. With `archipelago_fleet` and `map_pack` and the eight tests above, 11 of 11 pass;
+`ctest --preset quick` 427 of 427. Not checked: packs of other seeds (only their scenery limits were measured), a second bake's
+pack, another zlib, `archipelago_atlas_bake`, full CTest, GPU (screen locked), other platforms.
+
+**G5h2 (2026-11-30).** The [pack loader](PROCEDURAL_WORLD.md#loading) in the scenery library, its own inflater and SHA-256, and
+scenery adoption without a copy. No registry, title or command-line choice (G5i) and no shipped pack (G5j). Finding, answered
+by G5h3: memory was bounded but `boat_world_check`'s time was not. Measured in Release, crafted packs of a few kilobytes (200,000 water
+triangles in one place with a 1,000 s period more, or 20,000 with 10,000 s) load in about 9 s; by extrapolation the format's limits
+allowed roughly 45 minutes per route. The choices were a density or period rule in the format, a work budget in the check, or packs
+from us only.
+
+Agent-verified (macOS, 2026-11-30). 542 fixture packs (all 45 rules, 28 accepted) and 4,000 seeded mutations (450 accepted) get one
+verdict and rule from C and Python, 0 differences. The whole set, `boat_world_lifetime` and a load of seed 24 are clean under
+ASan+UBSan. Removing each inflater bound (match, literal, stored, distance), the borrow check in leave or the index check fails the
+tests. Seed 24's pack loads with 0 check violations, and 4,692,911 values equal a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build of G4b's
+bake and its scenery, 0 differ; only the pack states starts (9) and an identity. Load: 498 ms Debug, 337 ms Release, of which the
+index about 110 ms; peak RSS 43 MB for the whole process. CPU archipelago and outer captures equal 0eccd85's. GPU:
+`gpu_world_agreement` passes, `gpu_view_lifecycle` 10 of 10, the skerry capture equals 38eec88's, and a pack-loaded seed 24 draws.
+Not checked: Windows, Linux, the browser, the full suite, a drive of a pack.
+
+**G5h3 (2026-12-01).** `BoatWork` (`src/core/boat_work.h`) counts units before they are spent, through the inflater, the collision
+index and `boat_world_check`; a load may spend 800,000,000 ([what is counted and what is not](PROCEDURAL_WORLD.md#work-budget)).
+The audit found drivers G5h2 did not name: ten-bit empty DEFLATE blocks that each rebuild two code tables (a 32 MiB file holds
+about 26 million), deck sea against every drawn triangle, the index itself (every edge a shore's, 64 m items, a 40 km grid), up to
+128 berths over dense water, 96-piece paths judged at every sample, and the route definition hashed for every pose of a
+closed route. Shore edges are now merge sorted: C does not bound `qsort`'s worst case. Maps and their queries are unchanged.
+
+Agent-verified (macOS, 2026-12-01, one machine with other work running). Units: seed 24's pack 95,470,072 (the compiled bake gives
+95,469,307); compiled bakes 22: 90,469,260, 5: 86,253,600, 12: 61,977,401, 23: 59,885,630, 103: 56,089,881, 107: 51,520,327; Skerry
+Reach 41,730,359. The limit is 8.4 times the largest. Crafted packs near and over it, most of three runs or more: 3.4 s Debug and 1.8 s
+Release (deck sea and shuffled water, 32 MiB), 3.0 s and 2.1 s (a voyage through shuffled water), 2.6 s and 2.1 s (shuffled shore),
+2.2 s and 1.6 s (widest shuffled index), 1.4 s for empty blocks in either, the rest less; peak RSS 113 MB for the second. Seed 24:
+486 ms Debug, 322 ms Release, as before. `boat_world_pack.budget` (18 crafted packs, 10 refused, one accepted at 794.5 million) and
+`boat_world_pack.budget_stops` (every step, a unit before and after it begins) pass, as do the other targeted tests and
+`ctest --preset quick` (433 of 433). All pack cases, the lifetime, map and agreement validators and seed 24 run clean under ASan+UBSan;
+`leaks` finds 0 in both budget cases. Removing the spend at each of 12 sites, or not passing the budget on at each of 3, fails a test.
+CPU archipelago and outer captures equal 3eafe32's. Not checked: Windows, Linux, the browser, GPU, the full suite.
+
+**Open after G5h3:** only loading is bounded. Found with a crafted pack the loader accepts in 0.4 s (400,000 slivers beside a
+start): its run and first CPU frame took 53 s Release, sampled in `boat_water_surface_visible`'s subdivision; the GPU path was not
+measured. From the code, not measured: every water query in a session reads its whole cell, a hull far from any shore may search
+a 40 km grid, and each frame evaluates every path, service and (closed routes) the definition's hash. Also seen: a zero-area water
+triangle "contains" every point of its cells, so a crafted pack can make land navigable; that is a verdict, not a cost.
+
+**G5i (2026-12-01).** Registry, `--world`, `--world-pack`, the title's PLACE row and packaging, as
+[specified](PROCEDURAL_WORLD.md#world-registry). Mode decisions: a pack world is free boating without a plugin on the private
+local authority; races and replays, recordings, plugins and packages, work sessions and rooms are refused with a message, and
+Skerry Reach's entry in the session's world table is never ready, so nothing can fall back to it. No protocol, save or room change.
+Checked on macOS: the tests named in [TESTING](TESTING.md) pass; eight single-line mutations (world override, withdrawal, leave,
+view destruction, room refusal, persistence) each fail one. With the final binary, CPU: archipelago and outer at `--time 3` equal 28e04ec's, and
+seed 24's pack equals a build of G4b's seed-24 bake in five captures. GPU comparisons (the same five, high resolution, and both built-in
+places) were equal on an earlier state of the change; the display was unavailable at the end, so the final binary has no GPU evidence. `package.py`
+ran locally with a temporary registry: its app draws the registered pack on CPU as the build does, and a missing
+pack or a bake-directory build is refused. `ctest --preset quick`: 442 of 442 (an earlier run, across a machine sleep, timed out in two fuzz tests that then passed), and 144 of 144 targeted tests.
+Not checked: the title with an empty registry against 28e04ec's pixels (one capture differed as a file; the version text is the suspected
+but unconfirmed cause), the title with a world selected, human input, the Windows workflow, Windows, Linux, the browser build, the full suite.
+
+**Open after G5i.** (1) An accepted crafted pack can have very long first frames (400,000 slivers: 53 s on CPU, GPU unmeasured).
+(2) A zero-area water triangle can make land navigable. Both stay open because packs the game offers come from its own list, and another
+file is loaded only when the person names it; revisit before packs arrive any other way.
+
+**G5j1 (2026-12-01): candidate bakes.** `python3 tools/generate_archipelago.py --coast-atlas-seed N --output build/g5j/sN`, macOS,
+sequential, one process each. No seed was chosen, registered or committed. Each pack passed `tools/world_pack.py`,
+`tests/tools/test_world_pack.py --bake` and the C loader (`validate_boat_world_pack --load`, Release build; a load runs
+`boat_world_check` and refuses on a violation, so all five have 0). Load time is the median of five Release loads; work is of the 800M budget.
+
+| Seed | Pack | Load | Work | Triangles | Villages / marinas / fishing / boathouse groups | Named starts (excl. default SALTVIK) | Services (ferry/fisher/leisure) | Dropped | Bake |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 | 4,768,624 B, 2088010f | 305 ms | 86.3M (10.8%) | 621,130 | 3 / 4 / 2 / 15 | 10 | 1 / 2 / 2 (5 of 5 craft) | leisure BATVIK `no_trip_from_site`; 5 sites `blocks_passage` | 111 s |
+| 22 | 4,385,024 B, 98f31bd7 | 309 ms | 90.5M (11.3%) | 562,490 | 3 / 4 / 2 / 15 | 10 | 1 / 2 / 2 | no craft; 8 sites (`blocks_passage`, `front_too_close`, `no_fit`) | 198 s |
+| 24 | 5,060,760 B, 8b38978f | 362 ms | 95.5M (11.9%) | 661,541 | 3 / 4 / 1 / 15 | 9 | 1 / 1 / 2 | leisure BATVIK `no_trip_from_site`; 7 sites | 109 s |
+| 103 | 4,119,512 B, ef528c9d | 260 ms | 56.1M (7.0%) | 524,898 | 3 / 4 / 1 / 15 | 8 | 1 / 0 / 2 | 3 ferry calls `no_fillet_safe_leg`, fisher FISKELAGE `no_route_to_open_water`; 6 sites | 121 s |
+| 107 | 4,164,128 B, 254ad6dc | 228 ms | 51.5M (6.4%) | 529,015 | 3 / 4 / 2 / 15 | 10 | 1 / 0 / 2 | fisher FISKELAGE `no_free_workboat_berth`, SILLVIK `no_route_to_open_water`; no site | 130 s |
+
+Seed 24's hash equals the G4b bake's (`8b38978f...`, same zlib). The five packs share the place names SALTVIK (default spawn),
+GASTHAMN, FISKELAGE, HAMNHOLM, KYRKVIK, BATVIK, SEGELHAMN and LUGNVIK; BADHUS, NOTHUS and SILLVIK are present in some. A CPU headless
+capture ran with every named start of every pack (and with `--clock 19:30`); `--start SALTVIK` is refused because it is the default spawn.
+Drive commands: `build/g5j/DRIVE.md` (not committed), using a Release build in `build/g5j-release` (`PROTEUS_VERSION` empty).
+**Not checked (the GPU window did not open: "Failed to initialize platform"):** all of G5i's owed GPU captures against 28e04ec and the G4b
+bake, the title comparison with an empty registry and with a world selected, the 600-frame GPU runs and their frame statistics,
+`boat_water_review --check-gpu-world` and `gpu_view_lifecycle` (both exited 1 for the same reason), and any look at a village start on GPU.
+Also not checked: human drive, Windows, Linux, the browser build, the full suite.
 
 ### Astra plan review — 2026-11-28
 

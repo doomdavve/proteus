@@ -69,6 +69,8 @@ typedef struct {
 
 // Safe on a zeroed or destroyed view.
 void boat_cpu_view_destroy(BoatCpuView *cpu);
+// Drop the bound map's scenery, so its world can be released while the view stays.
+void boat_cpu_view_release_map(BoatCpuView *cpu);
 
 // FLAG may be NULL or uninitialized; the cloth then starts at rest on the hoist.
 void boat_player_pose(

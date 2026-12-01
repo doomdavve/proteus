@@ -1,14 +1,15 @@
 #include "wake_velocity/wake_velocity_discovery.h"
 
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 
 const char *wake_discovery_update(
-    WakeDiscovery *discovery, BoatLocationId location, Vector2 position, double now)
+    WakeDiscovery *discovery, const BoatMapDescription *map, Vector2 position, double now)
 {
-    if (location != BOAT_LOCATION_ARCHIPELAGO)
+    const BoatGeneratedWorld *world = boat_generated_world(map);
+    if (!world)
         return NULL;
-    size_t count;
-    const BoatArchipelagoPlace *places = boat_archipelago_places(&count);
+    const BoatArchipelagoPlace *places = world->places;
+    size_t count = places ? world->place_count : 0;
     // Recovering the boat rewinds the session clock, but does not erase the trip's visits.
     if (now < discovery->previous_time)
         discovery->notice = 0;
@@ -25,5 +26,7 @@ const char *wake_discovery_update(
             break;
         }
     }
-    return discovery->notice && now < discovery->until ? places[discovery->notice - 1].name : NULL;
+    return discovery->notice && discovery->notice <= count && now < discovery->until
+        ? places[discovery->notice - 1].name
+        : NULL;
 }

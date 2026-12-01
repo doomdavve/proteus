@@ -176,6 +176,10 @@ standalone playbook. Keep the server and hosted browser client on the same relea
 | `wake_velocity-<version>-windows-x64.zip` | Portable folder containing `launch.bat`, `wake_velocity.exe`, `boat_plugin_worker.exe`, assets and the `authoring` tools |
 | Matching `.zip.sha256` files | SHA-256 checksums for both archives |
 
+Both packages copy the [registered worlds](PROCEDURAL_WORLD.md#world-registry) with
+`tools/world_registry.py`, which stops the packaging when a registered pack is missing or refused,
+or the build was configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
+
 Here `<version>` is the full release tag, including its `v` prefix (for example,
 `wake_velocity-v0.1.0-windows-x64.zip` or `wake_velocity-v0.1.0-rc.1-macos-arm64.zip`).
 The Windows ZIP contains a folder with the same versioned stem. The Mac app is

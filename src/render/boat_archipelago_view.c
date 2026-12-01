@@ -73,10 +73,10 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 }
 
 // Two baked tie lines from the hull's deck to the jetty bollards of berth index BERTH.
-static void tie_hull(WaterfrontSceneFrame *frame, unsigned berth, Transform3D pose,
-    const BoatModelSpec *spec, float heading)
+static void tie_hull(const BoatGeneratedWorld *world, WaterfrontSceneFrame *frame, unsigned berth,
+    Transform3D pose, const BoatModelSpec *spec, float heading)
 {
-    const Vector3 *ties = boat_archipelago_moorings(berth);
+    const Vector3 *ties = berth < world->mooring_count ? world->moorings[berth] : NULL;
     for (int end = 0; ties && end < 2; ++end) {
         Vector3 local = Vector3Transform(
             Vector3Subtract(ties[end], pose.position), MatrixRotateY(-heading));
@@ -92,10 +92,10 @@ static void tie_hull(WaterfrontSceneFrame *frame, unsigned berth, Transform3D po
     }
 }
 
-void boat_archipelago_evaluate(
-    BoatWater water, double time, Vector3 player, Vector3 velocity, WaterfrontSceneFrame *frame)
+void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
+    Vector3 player, Vector3 velocity, WaterfrontSceneFrame *frame)
 {
-    const BoatSceneDefinition *life = boat_archipelago_life();
+    const BoatSceneDefinition *life = world->life;
     // The baked piers supply static collision. Borrow only authored hull recipes and poses;
     // the Gothenburg ferry, quay and furniture do not belong to this local marina.
     frame->harbor.modules_authored = true;
@@ -113,7 +113,7 @@ void boat_archipelago_evaluate(
         frame->harbor.visible[slot] = true;
         frame->harbor.boats[slot]
             = boat_water_pose(water, time, berth.position, berth.heading, spec.length, spec.beam);
-        tie_hull(frame, i, frame->harbor.boats[slot], &spec, berth.heading);
+        tie_hull(world, frame, i, frame->harbor.boats[slot], &spec, berth.heading);
         ++slot;
     }
     for (unsigned v = 0; life->services_present && v < life->vessel_count && slot < BOAT_SCENE_BERTHS;
@@ -130,10 +130,10 @@ void boat_archipelago_evaluate(
         frame->harbor.boats[slot] = boat_water_pose(
             water, time, hull.position, hull.heading, hull.spec.length, hull.spec.beam);
         if (hull.owner == BOAT_OWNER_MOORED) {
-            const BoatSceneBerth *berth
-                = boat_scene_find_berth(life, hull.berth);
-            tie_hull(frame, (unsigned)(berth - life->berths), frame->harbor.boats[slot],
-                &hull.spec, hull.heading);
+            const BoatSceneBerth *berth = boat_scene_find_berth(life, hull.berth);
+            if (berth)
+                tie_hull(world, frame, (unsigned)(berth - life->berths), frame->harbor.boats[slot],
+                    &hull.spec, hull.heading);
         }
     }
     frame->harbor.berth_count = slot;
@@ -141,14 +141,13 @@ void boat_archipelago_evaluate(
     waterfront_boating_gulls_scene(life, time, player, velocity, frame);
     for (int i = 0; i < frame->gull_count; ++i) {
         Vector3 p = frame->gulls[i][0].position;
-        float lift = fmaxf(0, boat_archipelago_ground((Vector2) { -p.x, p.z }) + 4 - p.y);
+        float lift
+            = fmaxf(0, boat_generated_ground(&world->ground, (Vector2) { -p.x, p.z }) + 4 - p.y);
         for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
             frame->gulls[i][part].position.y += lift;
     }
-    size_t count;
-    const BoatArchipelagoResident *residents = boat_archipelago_residents(&count);
-    for (size_t i = 0; i < count; ++i) {
-        const BoatArchipelagoResident *r = &residents[i];
+    for (size_t i = 0; world->residents && i < world->resident_count; ++i) {
+        const BoatArchipelagoResident *r = &world->residents[i];
         BoatArchipelagoResidentPose pose = boat_archipelago_resident_pose(r, time);
         Vector3 position = pose.position;
         position.x = -position.x;
@@ -186,7 +185,8 @@ void boat_archipelago_evaluate(
     }
 }
 
-void boat_archipelago_lanterns_evaluate(double time, WaterfrontSceneFrame *frame)
+void boat_archipelago_lanterns_evaluate(
+    const BoatGeneratedWorld *world, double time, WaterfrontSceneFrame *frame)
 {
     const WaterfrontLighting *light = &frame->lighting;
     bool night = light->window_clock
@@ -194,8 +194,8 @@ void boat_archipelago_lanterns_evaluate(double time, WaterfrontSceneFrame *frame
         : light->phase >= .75f;
     if (!night || !isfinite(time))
         return;
-    size_t count;
-    const BoatArchipelagoLantern *lamps = boat_archipelago_lanterns(&count);
+    size_t count = world->lanterns ? world->lantern_count : 0;
+    const BoatArchipelagoLantern *lamps = world->lanterns;
     float rotation = (float)remainder(time, 8) * (2 * PI / 8);
     for (size_t lamp = 0; lamp < count; ++lamp) {
         for (int face = 0; face < 4; ++face) {
@@ -216,10 +216,10 @@ void boat_archipelago_lanterns_evaluate(double time, WaterfrontSceneFrame *frame
     }
 }
 
-void boat_archipelago_windows_evaluate(WaterfrontSceneFrame *frame)
+void boat_archipelago_windows_evaluate(const BoatGeneratedWorld *world, WaterfrontSceneFrame *frame)
 {
-    size_t count;
-    const BoatArchipelagoWindow *windows = boat_archipelago_windows(&count);
+    size_t count = world->windows ? world->window_count : 0;
+    const BoatArchipelagoWindow *windows = world->windows;
     for (size_t window = 0; window < count; ++window) {
         const BoatArchipelagoWindow *w = &windows[window];
         float dx = w->position.x - frame->camera.position.x;

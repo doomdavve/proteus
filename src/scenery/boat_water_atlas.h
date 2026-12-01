@@ -60,6 +60,9 @@ bool boat_water_atlas_load_location(const BoatWorldDefinition *location, const c
 // stream of exactly those bytes. Writes HEADER bytes of header to OUT.
 void boat_water_atlas_header(unsigned char out[BOAT_WATER_ATLAS_HEADER], int width, int height,
     float origin_x, float origin_z, float spacing, uint64_t key, size_t compressed);
+// Release MAP's loaded atlas, if any, whatever its generation; the others stay. Views copy what
+// they read, so this is never refused.
+void boat_water_atlas_release(const BoatMapDescription *map);
 // Release every loaded atlas.
 void boat_water_atlas_unload(void);
 

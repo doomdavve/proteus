@@ -1,4 +1,5 @@
 #include "scenery/boat_ambient.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_map.h"
 #include "scenery/boat_scenery.h"
 
@@ -12,6 +13,7 @@ extern int sinflate(void *out, int cap, const void *in, int size);
 typedef struct {
     const BoatMapDescription *map; // NULL: free slot.
     unsigned char *corners;
+    uint64_t generation; // Borrowed while the slot is loaded.
 } Ambient;
 
 // Every location, plus a validator's Eriksberg river crop fixture.
@@ -21,7 +23,7 @@ static Ambient loaded[SLOTS];
 static Ambient *find(const BoatMapDescription *map)
 {
     for (size_t i = 0; map && i < SLOTS; ++i)
-        if (loaded[i].map == map)
+        if (loaded[i].map == map && loaded[i].generation == map->generation)
             return &loaded[i];
     return NULL;
 }
@@ -94,6 +96,7 @@ bool boat_ambient_load_bytes(const BoatMapDescription *map, const void *bytes, s
     const BoatMapDescription *scenery = boat_scenery_of(map);
     if (!scenery || !bytes || size < BOAT_AMBIENT_HEADER)
         return false;
+    boat_ambient_release(map); // An earlier generation at this address.
     Ambient *slot = NULL;
     for (size_t i = 0; !slot && i < SLOTS; ++i)
         slot = loaded[i].map ? NULL : &loaded[i];
@@ -122,7 +125,11 @@ bool boat_ambient_load_bytes(const BoatMapDescription *map, const void *bytes, s
             free(corners);
             return false;
         }
-    *slot = (Ambient) { .map = map, .corners = corners };
+    if (!boat_generated_borrow(map->generation)) {
+        free(corners);
+        return false;
+    }
+    *slot = (Ambient) { .map = map, .corners = corners, .generation = map->generation };
     return true;
 }
 
@@ -162,10 +169,18 @@ bool boat_ambient_load_location(const BoatWorldDefinition *location, const char 
         && boat_ambient_load(location->map, path);
 }
 
+void boat_ambient_release(const BoatMapDescription *map)
+{
+    for (size_t i = 0; map && i < SLOTS; ++i)
+        if (loaded[i].map == map) {
+            boat_generated_return(loaded[i].generation);
+            free(loaded[i].corners);
+            loaded[i] = (Ambient) { 0 };
+        }
+}
+
 void boat_ambient_unload(void)
 {
-    for (size_t i = 0; i < SLOTS; ++i) {
-        free(loaded[i].corners);
-        loaded[i] = (Ambient) { 0 };
-    }
+    for (size_t i = 0; i < SLOTS; ++i)
+        boat_ambient_release(loaded[i].map);
 }

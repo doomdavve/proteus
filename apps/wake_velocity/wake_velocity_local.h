@@ -45,11 +45,11 @@ typedef struct {
     const BoatLocalScript *script;
 } WakeLocal;
 
-// Start a session from SESSION's location, water, scene, handling and boat and OBJECTS' pool
-// recipe. WORLDS is the game's location table. A session with its course enabled is a time trial
-// (L2): speedboat handling and the course adapter on the authority, recording when SESSION
-// records runs, against its best. A session with a voyage route runs the voyage adapter (L1).
-// False with LOCAL's failure text.
+// Start a session from SESSION's location and its resources, water, scene, handling and boat and
+// OBJECTS' pool recipe. WORLDS is the game's location table. A session with its course enabled is a
+// time trial (L2): speedboat handling and the course adapter on the authority, recording when
+// SESSION records runs, against its best. A session with a voyage route runs the voyage adapter
+// (L1). False with LOCAL's failure text.
 bool wake_local_open(WakeLocal *local, const BoatSession *session, const ObjectStudy *objects,
     const BoatWorldResources *worlds, double now);
 // After the game restarted SESSION and OBJECTS: a new generation from their reset state.

@@ -279,8 +279,9 @@ static int tiles(void)
     CHECK(!boat_map_tiles_init(&catalogue, &map, 0) && !catalogue.tiles);
     const Mesh3D empty_mesh = { mesh->vertices, mesh->triangles, 0 };
     const Mesh3D land_mesh = { mesh->vertices, mesh->triangles + map.water_count, 1 };
-    const BoatMapDescription empty = { &empty_mesh, 0 }, land_only = { &land_mesh, 1 },
-                             missing = { NULL, 0 };
+    const BoatMapDescription empty = { .mesh = &empty_mesh },
+                             land_only = { .mesh = &land_mesh, .bridge_first_triangle = 1 },
+                             missing = { .mesh = NULL };
     CHECK(!boat_map_tiles_init_land(&catalogue, NULL, 512) && !catalogue.tiles);
     CHECK(!boat_map_tiles_init_land(&catalogue, &missing, 512) && !catalogue.tiles);
     CHECK(!boat_map_tiles_init_land(&catalogue, &empty, 512) && !catalogue.tiles);

@@ -78,6 +78,9 @@ typedef struct {
 
 typedef struct WaterfrontRouteDefinition {
     unsigned actor_count; // 0..WATERFRONT_ROUTE_ACTORS
+    // Generated worlds only: WORKBOAT actors use the fishing boat's hull. Not encoded by the plugin
+    // and room wires, and not digested: it changes no path or timetable.
+    bool fishing_workboats;
     WaterfrontRouteActor actors[WATERFRONT_ROUTE_ACTORS];
 } WaterfrontRouteDefinition;
 

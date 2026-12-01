@@ -28,8 +28,8 @@ float waterfront_outer_ground(float x, float z)
     return (south + (north - south) * fv) * .01f;
 }
 
-const BoatMapDescription waterfront_outer_map
-    = { &outer, sizeof(outer_water_triangles) / sizeof(outer_water_triangles[0]) };
+const BoatMapDescription waterfront_outer_map = { .mesh = &outer,
+    .bridge_first_triangle = sizeof(outer_water_triangles) / sizeof(outer_water_triangles[0]) };
 
 WaterfrontGround waterfront_kit_ground(const BoatMapDescription *map)
 {

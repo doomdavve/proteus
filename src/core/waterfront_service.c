@@ -54,11 +54,9 @@ bool waterfront_service_hull(
         const BoatRoutePath *path = &scene->traffic.actors[route].open_path;
         BoatServiceDefinition def = boat_scene_service_definition(s);
         BoatServiceState state;
-        if (!boat_service_state(&def, path, tick, &state) || state.owner == BOAT_OWNER_ABSENT)
-            continue;
         BoatRoutePose pose;
         double yaw = 0;
-        if (!boat_service_pose(&def, path, tick, &pose, &yaw))
+        if (!boat_service_motion(&def, path, tick, &state, &pose, &yaw))
             continue;
         float heading = (float)pose.heading, speed = (float)pose.speed;
         *hull = (WaterfrontServiceHull) { .present = true,

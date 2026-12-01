@@ -8,6 +8,7 @@ fails the exact checks, too many pieces) are checked here with straight pieces.
 import math
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -225,6 +226,25 @@ class Timetable(unittest.TestCase):
         events = fleet.timetable(services)
         self.assertEqual([e[1] for e in events if e[0] == 'ferry_tour'], ['docked', 'docked'])
         self.assertTrue(all(math.isfinite(e[3]) for e in events))
+
+
+class Beside(unittest.TestCase):
+    def test_the_file_is_there_after_the_block(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'out'
+            with fleet.beside(path.write_text, 'done'):
+                pass
+            self.assertEqual(path.read_text(), 'done')
+
+    def test_a_failure_is_raised_with_its_reason(self):
+        def fail():
+            raise ValueError('no space')
+        with self.assertRaisesRegex(ValueError, 'no space'):
+            with fleet.beside(fail):
+                pass
+        with self.assertRaisesRegex(KeyError, 'body'):      # the block's own failure comes first
+            with fleet.beside(fail):
+                raise KeyError('body')
 
 
 if __name__ == "__main__":

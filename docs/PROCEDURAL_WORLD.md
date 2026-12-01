@@ -49,7 +49,7 @@ The boat starts at Home Harbour, facing the harbour mouth. The inner channels an
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`
 for the chart. Place names appear on first approach during the current trip; they do not
 create a persistent save or a timed objective. Normal free-boating reset returns to the
-location's start. The bounded map ends at a collision boundary.
+start the run was launched with (`--start`), else the location's start. The bounded map ends at a collision boundary.
 
 Needle Pass runs between steep granite shoulders. Hidden Lagoon is surrounded by lower,
 wooded island lobes; its small shore terrace contrasts with the workshops and lifting derrick
@@ -134,6 +134,50 @@ an experimental output directory does not change the running world. To play anot
 bake it into `assets/geometry/archipelago/` and rebuild so collision and presentation agree;
 restore the default bake afterwards. Keep comparison bakes under ignored `build/`.
 
+The coast-atlas bake (`--coast-atlas-seed N`, default output `build/archipelago-pilot`) records its seed, recipe, atlas
+rejections, stage timings and drops in `manifest.json["diagnostics"]` and, when it fails, writes `<output>.failure.json` and
+no bake directory; see [bake and start diagnostics](procedural/README.md#bake-and-start-diagnostics--g5f-2026-11-30).
+
+`--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
+carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
+`village_shelf_m` and a land `palette` of height bands (`tools/world_recipe.py` validates it strictly;
+`tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
+shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
+one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
+`python3 -I tools/skyline_measure.py PLAIN_DIR [BAKE_DIR...]` prints the land horizon's elevation
+angles (median, and share of bearings above 3 degrees) of each bake from two sets of points taken
+from the first: open water at least 300 m from land (farthest-point sampling of the water cells) and
+the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
+when comparing with the shipped bakes: the bake function's own default is 16.
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
+  --recipe tools/recipes/lofoten.json --output build/tw2/lofoten
+```
+
+**Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
+manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the
+bake's quarter turns. They only raise heights, so they cannot change the water, its shoreline or collision.
+
+| Kind | Keys |
+| --- | --- |
+| `peak` | `at` [x, z] on land, `height_m` 1..655.35, `radius_m` 32..3000; optional `rough` 0..1 (0.5), `sharp` 0.25..4 (1.3) |
+| `ridge` | `points` 2..16 of [x, z] (it may cross water), otherwise as `peak` |
+| `cliff` | `at`, `radius_m`, `slope` 0.1..8: steepens the rise from the shore there, raises nothing itself |
+| `sea_cliff` | `points` 2..16 of [x, z] along a shore, `height_m` 1..655.35, `radius_m` 32..3000; optional `rough` 0..1 (0.5), `rgb` |
+
+`height_m` is an upper bound above the sea; the highest stamp wins. `sharp` below 1 makes a dome,
+above 1 a horn; `rough` bends the plan and cuts the crest with noise of the seed. From 10 m inland
+the ground may rise 0.85 m per metre from the shore (or the cliff's `slope`), varied by gullies, so
+a summit needs land around it. The shelves' keep factor scales every stamp. `village_shelf_m`
+(0..400, default 0) widens the shelf of every village site for relief and stamps: house, wharf and
+footway layouts read the ground beyond the plain 75 m, and steeper ground there moves or drops them.
+A `sea_cliff` drops straight into the water: it lifts the land vertices beside the shoreline to
+`height_m` near its line (to nothing at `radius_m`), lowered by up to `rough` in towers and clefts,
+and a peak's wall behind goes on from its top. `rgb` colours its land steeper than 1.3 m per metre,
+in streaks; without it the palette does. The shoreline stays, so every stretch has to lie on one.
+A point outside the map or a peak on water fails the bake. The bake's shape is a function of recipe and seed.
+
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route
 grammar; they do not yet generate entirely different regional layouts. Mesh positions are
@@ -199,6 +243,275 @@ seed is a different build-time world, not a downloaded room or a Lua scene repla
 The map contains synthetic geometry and requires no geographic-source attribution.
 Compressed bytes can vary between zlib versions; repeatability checks compare two local
 bakes byte for byte and compare the shipped pack's decoded geometry independently.
+
+## World pack format
+
+A world pack (`world.pack`) is one generated world in one file: everything `BoatGeneratedWorld`
+(`src/core/boat_generated_world.h`) points to, and its scenery. This is format **version 1**.
+`tools/world_pack.py` writes, reads and verifies it with the Python standard library;
+`tools/archipelago_pack.py` fills it from a coast-atlas bake, which writes `world.pack` beside its
+other files (a `--geography-only` bake writes none, and no other file depends on it). The compiled
+map, the browser and the 41717 generator do not use packs, and the game does not offer one yet; its [loader](#loading) is in the scenery library.
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 24 --output build/g5h1/s24
+python3 -I tools/world_pack.py build/g5h1/s24/world.pack      # verify and describe
+python3 tests/tools/test_world_pack.py --bake build/g5h1/s24  # compare with life.h, places.h, water.h
+```
+
+### Container
+
+Integers and IEEE-754 floats are little-endian with fixed widths; there are no pointers or struct
+dumps, so a reader takes each field from its bytes. The file is a 96-byte header, the section
+table, then the sections in the table's order. Sections start on multiples of 8 and are padded with
+zero bytes to the next one. Each starts exactly where the previous one ends, and the file ends with
+the last, so one world has one layout.
+
+| Header bytes | Field |
+| --- | --- |
+| 0 | magic `50 57 4C 44 0D 0A 1A 0A` ("PWLD", CR LF, SUB, LF) |
+| 8, 12 | u32 format version (1), u32 header size (96) |
+| 16 | u64 file size |
+| 24, 28 | u32 section count, u32 section entry size (32) |
+| 32, 36, 40 | u32 flags (bit 0: the seed is set), u32 seed, u32 recipe (the generator's `RECIPE`) |
+| 44 | 20 zero bytes |
+| 64 | 32-byte SHA-256 content hash |
+
+A section entry is a 4-byte tag, u32 flags (0), u32 record size, u64 offset from the start of the
+file, u64 size in bytes (record size x count) and u32 count.
+
+**Content hash.** SHA-256 over every byte of the file, with the 32 hash bytes themselves taken as
+zero. It covers the seed, the recipe, the section table, the padding and all contents. Timings,
+paths, dates, the manifest and the bake diagnostics are not in the file. The hash identifies and
+detects damage; it authenticates nothing, because whoever alters a file can recompute it. It covers
+the DEFLATE bytes of the scenery, so another zlib version can give the same world another hash: a
+pack is distributed, not rebuilt, where hashes are compared.
+
+**Evolution.** A reader refuses a version, tag, flag or record size it does not know. A new optional
+section or a changed record is therefore refused by version 1 readers, never misread.
+
+### Sections
+
+Sections appear in this order. A section with no records is left out; `WRLD`, `SCEN`, `GRND` and
+`PLAC` are required. Text is a fixed-width field of printable ASCII (0x20..0x7E) with at least one
+terminating zero and only zeros after it: `text24` is 24 bytes, so at most 23 characters. `look` is
+f32 length, beam and mast height, then RGBA u8 x 4 hull, deck and trim, and `text20` painted name:
+44 bytes, as `BoatSceneAppearance`, where zero means the recipe's own.
+
+| Tag | Bytes | Most | Record |
+| --- | --- | --- | --- |
+| `WRLD` | 72 | 1 | text24 coast recipe; u32 scene version (3); u32 life flags; f32 spawn X, Z, heading; u32 navigation triangles; u32 ground columns, rows; f32 ground X0, Z0, step; u32 0 |
+| `SCEN` | 1 | file | a whole version 1 `scenery.bin` (below) |
+| `DECK` | 40 | 1,024 | sea below a deck: f32 x 9 (three vertices), RGBA |
+| `GRND` | 2 | 1,562,500 | u16 terrain height in cm, row by row from (X0, Z0) |
+| `PLAC` | 44 | 32 | text32 name; f32 X, Z, arrival radius; home first |
+| `STRT` | 44 | 32 | text32 name; f32 X, Z, heading |
+| `BRTH` | 84 | 128 | text24 id; u8 recipe, mooring, empty, 0; f32 X, Z, heading; look |
+| `MOOR` | 24 | 128 | f32 x 6: two renderer-space tie points of the berth with the same index |
+| `ROUT` | 64 | 8 | text24 id; u8 shape (2 points, 3 open leg, 4 open path), craft recipe, retain (255), loop; f32 speed, acceleration, phase; f64 period; u32 first, count in `RPNT` (points) or `RPCE`; u32 first, count in `RSTP` |
+| `RPNT` | 12 | 256 | f32 X (renderer east), Z, corner radius |
+| `RSTP` | 32 | 64 | text24 id; u32 segment; f32 dwell, -1 to share the remainder |
+| `RPCE` | 88 | 768 | u32 kind (0 line, 1 arc), 0; f64 x 5 (start X, Z, end X, Z, 0, or centre X, Z, radius, start angle, sweep); u64 ticks; f64 seconds per tick; f64 largest speed, acceleration; u64 dwell ticks |
+| `VESL` | 72 | 6 | text24 id; u8 recipe, 0, 0, 0; look |
+| `SERV` | 204 | 8 | text24 id, vessel, berth, route; u32 kind, dock piece, start tick, repeat ticks, runs, later stops; text24 x 3 later berths; u32 x 3 later dock pieces |
+| `FLOK` | 72 | 4 | text24 id; u8 recipe, implicit cues, 0, 0; f32 X, Z; u32 birds, seed; f32 phase, radius, height, rate; i32 followed route or -1; u32 first, count in `FCUE` |
+| `FCUE` | 20 | 64 | u32 start, end, fade tick, kind; f32 amplitude |
+| `WIND` | 36 | 8,192 | f32 x 3 position, x 3 normal; f32 width, height; u32 room seed |
+| `LANT` | 16 | 64 | f32 x 3 position; f32 width |
+| `RESD` | 336 | 256 | f32 x 3 start, x 3 end; f32 period, phase; RGBA coat; f32 pause; u32 carry, point count; f32 x 72 (24 points, unused ones zero) |
+
+Life flags: 1 berths, 2 traffic, 4 fishing workboats, 8 services, 16 gulls (the scene's `*_present`
+and `fishing_workboats`). Enumerators have the values of their C enums. Simulation and renderer
+coordinates are those of the C fields; the reader converts nothing.
+
+**Water.** `SCEN` is the bytes of the bake's `scenery.bin`, unchanged. Water is stored once: its
+leading water triangles (all three vertices at height 0) are the collision mesh, in order, with the
+same vertices; the map's `bridge_first_triangle` is the navigation triangle count, and the pack
+header's own value belongs to the scenery description. The render water is those triangles followed
+by `DECK`. The collision index is not stored: `boat_map_init` builds it, as for compiled maps.
+
+**What the snapshot's fields come from.** `identity`: header. `map`, `water_surface`: `SCEN`, `DECK`
+(links, generations and index belong to the loader). `life`: `BRTH`, `ROUT` with its lists and the
+fishing flag, `VESL`, `SERV`, `FLOK`, `FCUE`. `spawn`, `spawn_heading`, `ground`: `WRLD`, `GRND`.
+`places`, `starts`, `moorings`, `windows`, `lanterns`, `residents`: their sections. A bake's starts
+are the manifest's `capture` start and heading of each place but home, which the spawn serves. No
+bake states an entrance, modules, work sites, ellipses, dock circuits or bridge craft: version 1
+has no field for them and they are absent in every loaded world.
+
+`boat_scene_validate` is the rule for authored plugin scenes and refuses generated ones (no
+entrance, quay moorings, a hyphen in an id). A loader uses the rules here,
+`waterfront_route_validate`, `waterfront_flock_validate`, the service rules and `boat_world_check`.
+
+### Validity
+
+A pack is untrusted. A reader checks every rule before using what it guards, allocates nothing from
+an unchecked count, and compares lengths by subtraction from a known bound, so no sum or product
+can wrap. The names are those `tools/world_pack.py` reports.
+
+- Header: `size` (96 bytes to 32 MiB; the stated size is the real one, with nothing after the last
+  section), `magic`, `version`, `layout` (header and entry sizes), `section_count` (1..19),
+  `reserved` (every reserved byte and unknown flag is 0; the seed is 0 when unset), `hash`.
+- Table: `section_unknown` tag, `section_order` (strictly the order above, so no repeats),
+  `section_missing`, `stride` (the record size above), `count` (1 to the limit above),
+  `section_size` (record size x count), `offset` (exactly where the last section ended, and inside
+  the file), `padding` (zero).
+- Fields: `text`, `finite` (every f32 and f64, scenery vertices included), `enum` (registered values;
+  flags are 0 or 1), `range`: coordinates within 20,000 m, headings within a turn, and the limits of
+  the C validators: route speed 0..40, acceleration 0..120, phase within 86,400 s, period
+  5..86,400 s, corner radius 0..5,000 m, stop dwell -1..86,400 s; piece ticks 1..2^32-1 and dwell
+  below 2^32, positive speed and acceleration limits, arc radius above 0, sweep within half a turn
+  and not 0; flock count 1..8, radius and height 0.5..200 m, rate within 5 and not 0; cue start
+  before end, fade within it, amplitude 0..1; place radius 1..1,000 m; ground step 1..1,000 m; hull
+  length, beam and mast at most 60, 20 and 30 m; windows and lanterns above 0 and at most 100 m;
+  resident period 0.001..86,400 s and pause 0..86,400 s; a repeated service repeats after more than
+  0 ticks.
+- Scenery: `scenery` (magic, version 1), `scenery_counts` (vertices 3..700,000, triangles
+  1..700,000, 1 <= water <= bridge <= triangles), `scenery_size` (the payload is 12 bytes per vertex
+  and 16 per triangle, the stream is the rest of the section), `scenery_stream` (it inflates to
+  exactly the payload and ends with the section), `scenery_index` (every vertex exists),
+  `scenery_water` (the leading water is as counted), `water_span` (no water triangle is wider or
+  longer than 64 m, which bounds the collision grid), `navigation` (`WRLD` counts the leading water).
+- World: `life_version`, `ground` (2..1,250 columns and rows whose product is `GRND`'s count),
+  `deck_sea` (at height 0), `name` (not blank, no comma; a painted name holds A-Z, 0-9, space, `.`,
+  `-`, `'` and a letter or digit), `unique` (place and start names ignoring case; ids within their
+  list, berths and vessels together).
+- Life: `present` (a listed kind has its life flag; fishing workboats need traffic), `id` (a-z first,
+  then a-z, 0-9, `_`, `-`), `color` (opaque or all zero), `hulls` (vessels and occupied berths, at
+  most 128), `moorings` (no more than berths), `span` (points, pieces, stops and cues are claimed
+  in order with none left over; 3..32 points, 1..96 path pieces, one leg, at most 8 stops), `tick`
+  (seconds per tick is 1/120), `period` (an open route's equals its ticks within 1e-6), `reference`
+  (a service's vessel, empty berths and unshared open path exist; dock pieces exist and increase;
+  stop segments exist and increase; a flock follows an existing route), `stops` (only a visitor has
+  later stops, at most 3; unused ones are zero), `birds` (at most 32), `normal` (unit length within
+  0.01), `points` (at most 24; unused ones zero).
+
+The file rules say nothing about the map's geography. `boat_world_check` then requires that starts,
+hulls, voyages and drawn water agree with the loaded collision map.
+
+### Loading
+
+`src/scenery/boat_world_pack.h` loads a pack into an open world. The caller owns a zeroed
+`BoatWorldPack` at a stable address, one per world; `boat_world_pack_load` (a path) or
+`boat_world_pack_load_bytes` fills it, `boat_world_pack_leave` empties it, and both belong to the
+drawing thread. `boat_world_pack_verify` judges the file rules alone.
+
+- A file's size is checked (96 bytes to 32 MiB) before it is read. The content hash is verified
+  before any section is interpreted; it shows damage and does not authenticate.
+- The stated scenery counts are bounded, then one arena is allocated for the decoded world. The
+  inflater (`boat_inflate`) checks every write against that payload's exact size and every read
+  against the stream, allocates nothing and must end at both. The shipped `sinfl` decoder does not
+  bound its output and never reads a pack.
+- The order is fill, `boat_generated_world_open`, adopt the scenery (borrowed, not copied),
+  resources (with the collision index), `boat_world_check`. A failure at any point undoes what came
+  before it, leaves the struct zeroed and says why: a stage, a rule, the section tag, the byte offset
+  and a text (`boat_world_pack_failure_text`).
+- Stages: `file` (`missing`, `not_a_file`, `unreadable`, `size`), `format` (the rules above, under the
+  same names), `life` (`routes`, `flocks`, `services`: the core validators, whose route, stop and
+  flock ids also refuse a hyphen the format allows), `open` (`loaded`, `worlds`, `scenery`,
+  `collision`), `check` (the first failed check of `boat_world_check` and how many there were) and
+  `memory`.
+- `boat_world_pack_leave` refuses, changing nothing, while a view, a second set of resources, a
+  minimap or another borrower holds the world. Sessions borrow the pack's own resources and are not
+  counted: destroy them first. At most four worlds are open, and one beside every compiled map has a
+  scenery slot.
+- The identity is the header's seed, recipe and hash. Version 1 carries no atlas or ambient sidecars.
+
+- The stage `budget` says that the pack costs more than the work budget below: its rule is the step
+  that asked for more (`inflate`, `index`, `deck_sea`, `starts`, `berths`, `contacts`, `voyages`,
+  `traffic` or `places`) and its text starts with the item, such as a service's or a berth's id.
+
+#### Work budget
+
+The format bounds memory, and `BOAT_WORLD_PACK_WORK`, 800,000,000 units, bounds time. A unit is
+about one cheap step of an inner loop. Units count operations, never a clock, so a pack gets one
+verdict on every machine. Each step spends units before it works, stops at the first
+spend that does not fit, and unwinds as any refusal does. `pack.work` and `failure.work` say how many
+were spent. `boat_world_check`, `boat_map_init` and `boat_inflate` without a budget are unbounded and
+judge as they always do; with one, an unfinished `boat_world_check` reports the violation `work`.
+
+| Step | Cost driver | Units |
+| --- | --- | --- |
+| `inflate` | blocks that hold nothing: ten bits each, and a set of code tables | 1,500 per fixed or dynamic block |
+| `index` | shore edges (sorted by merging, without `qsort`'s open worst case), then water and edges times the grid cells they may touch | 1 per edge and sorting level; 16 per item and cell; 4 per cell of each list |
+| `deck_sea` | deck triangles x drawn triangles | 4 per pair, 32 when their bounds meet |
+| every water query (`starts`, `berths`, `voyages`, `traffic`, `places`) | triangles and edges listed in the cells it may read | 4 each |
+| `contacts` | berths x berths; the services of each vessel x path pieces, at 400 times | 64 per pair; 32 per piece judged |
+| `voyages` | samples (period / 0.5 s) x (path pieces + 15 hull queries) | 32 per piece judged, and the queries |
+| `traffic` | samples (period / 2 s) x every other route's and service's pieces | as `contacts`, 1 per byte of route definition hashed |
+
+Everything else is linear in what the limits below already bound, or small within them, and is not
+counted: the hash, the rest of inflating, reading and checking fields, comparing every name of a list
+with every other (at most 128), copying, water fingerprints, the route, flock and service validators
+(at most 256 x 256 runs for each of 28 pairs of services), and opening. A load builds no atlas, ambient
+occlusion, view or chart.
+
+The value is 8.4 times the largest known world: seed 24's pack spends 95,470,072 units, seeds 22 and 5
+spend 90.5 and 86.3 million, 12, 23, 103 and 107 between 51.5 and 62.0 million, and the compiled
+Skerry Reach 41.7 million. A world with more than 800 million needs the value raised, after measuring
+again. The budget belongs to the loader, not to the format: `tools/world_pack.py` does not apply it,
+so it accepts packs the loader refuses. `boat_world_pack_verify` applies it to inflating.
+
+Only loading is bounded. A pack of a world that loads still decides what its frames cost, such as the
+water in one collision cell or the services' path pieces.
+
+### World registry
+
+`assets/worlds/worlds.txt` lists the worlds the native game offers, one per line in the title's order,
+as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. It is empty
+in the repository. The game offers a pack from this list only, and loads another file only when it is
+named with `--world-pack`.
+
+- At most 8 worlds and 8 KiB. Lengths: id 23 (`a-z`, `0-9`, `-`), name 23, path 95, description 63.
+  A path is relative, with forward slashes and no part that starts or ends with a dot. A repeated id or
+  name, or one a built-in place has, is refused. A bad line costs only itself.
+- At start every entry's pack is checked against the file rules (`boat_world_pack_verify_file`, about
+  85 ms in Debug for seed 24's pack). An entry that fails is reported on standard error with the
+  failure and is not offered. Only the chosen world is loaded, after its progress text is shown. A load that
+  fails returns to the title with the reason and withdraws the entry for that run, unless the cause
+  was the game's (memory, or no free slot).
+- The title saves the world's id. One that has gone or is refused falls back to `outer`.
+- The order of leaving is session and local authority, views, minimap, then
+  `boat_world_pack_leave`. A refused leave is reported as a bug; nothing is freed and no other world
+  is entered.
+- The session uses the pack's own resources. Skerry Reach's table entry is never ready in it.
+
+| Mode | With a pack world |
+| --- | --- |
+| Free boating, R, named starts, discovery, chart, clock, waves, skins, captures, `--demo` | Works |
+| Courses, replays, ghosts, run recording | Refused |
+| Plugins, packages, plugin bridge, console | Refused; no plugin runs |
+| Working harbour and its saves | Refused |
+| Hosting and joining rooms; session recording (a server option) | Refused; the server has no `--world` |
+| Browser | Not offered; it keeps the compiled Skerry Reach |
+
+Packages are made with `tools/world_registry.py`, which copies the registry and its packs. It refuses
+a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
+
+### Limits
+
+| Limit | Value | Source |
+| --- | --- | --- |
+| Berths, hulls | 128 | `BOAT_SCENE_BERTHS` |
+| Moorings | one per berth | `BoatGeneratedWorld.moorings`, by berth index |
+| Vessels, services | 6, 8 | `BOAT_SCENE_VESSELS`, `BOAT_SCENE_SERVICES` |
+| Calls of a service | 4 | `BOAT_SERVICE_MAX_STOPS` |
+| Routes, points, stops, pieces | 8, 32, 8, 96 (each route) | `WATERFRONT_ROUTE_ACTORS`, `_POINT_CAPACITY`, `_STOPS`, `BOAT_ROUTE_PATH_PIECES` |
+| Flocks, birds, cues | 4, 8 each and 32 in all, 16 each | `WATERFRONT_FLOCKS`, `_BIRDS`, `_MAX_BIRDS`, `_CUES` |
+| Places | 32 | `BOAT_WORLD_PLACES`; discovery remembers 32 |
+| Starts | 32 | the format's choice: one per place |
+| Resident points | 24 | `BoatArchipelagoResident.points` |
+| Id, painted name | 23, 16 characters | `BOAT_SCENE_TEXT`, `BOAT_MODEL_NAME_BYTES` |
+| Triangles | 700,000 | the G0 budget (seeds have up to 661,541) |
+| Vertices | 700,000 | the format's choice (seeds have up to 396,079, always fewer than triangles) |
+| Water triangle span | 64 m | the format's choice: twice the bake's 32 m open-water cell |
+| Deck sea | 1,024 | `BOAT_WORLD_DECK_TRIANGLES` (Skerry Reach has 65, seeds none) |
+| Coordinates | 20,000 m | `BOAT_SCENE_HALF_EXTENT` |
+| Ground side | 1,250 samples | 40 km at the bake's 32 m step |
+| Windows, lanterns, residents | 8,192, 64, 256 | the format's choice (seeds have up to 1,354 windows, Skerry Reach 2 lanterns and 8 residents) |
+| File | 32 MiB | the format's choice: above the uncompressed scenery of the largest world |
+
+The 3,072 scene parts (`WaterfrontSceneFrame.scenery`) limit what one frame draws, three parts per
+window near the boat. They are a check of the bake (`site_discovery.caps`), not a rule of the file.
 
 ## Comparing it with Gothenburg
 

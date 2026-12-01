@@ -1,5 +1,5 @@
 #include "render/boat_gpu.h"
-#include "core/boat_archipelago.h"
+#include "core/boat_generated_world.h"
 #include "platform/boat_assets.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -212,6 +212,12 @@ void boat_gpu_present_hdr(BoatGpu *gpu, float phase)
     present_grade(gpu, waterfront_grade(phase));
 }
 
+void boat_gpu_release_map(BoatGpu *gpu)
+{
+    waterfront_scenery_bind(&gpu->scenery, NULL);
+    waterfront_gpu_scene_bind(&gpu->scene, &gpu->scenery);
+}
+
 void boat_gpu_destroy(BoatGpu *gpu)
 {
     unload_hdr_targets(&gpu->hdr_target, gpu->bloom);
@@ -350,7 +356,8 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
     }
     bool mapped = world->definition->mapped;
     const BoatMapDescription *map = world->definition->map;
-    if (mapped && gpu->scene.map != map) {
+    uint64_t generation = boat_map_generation(map);
+    if (mapped && (gpu->scene.map != map || gpu->scene.generation != generation)) {
         bool scenery_ok = waterfront_scenery_bind(&gpu->scenery, map);
         if (!scenery_ok || !waterfront_gpu_scene_bind(&gpu->scene, &gpu->scenery)) {
             fprintf(stderr, "GPU renderer: could not %s.\n",
@@ -381,9 +388,10 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
     } else {
         frame.lighting = waterfront_lighting(gpu->daylight);
     }
-    if (map == &boat_archipelago_map) {
-        boat_archipelago_lanterns_evaluate(view->time, &frame);
-        boat_archipelago_windows_evaluate(&frame);
+    const BoatGeneratedWorld *generated = boat_generated_world(map);
+    if (generated) {
+        boat_archipelago_lanterns_evaluate(generated, view->time, &frame);
+        boat_archipelago_windows_evaluate(generated, &frame);
     }
     boat_scene_rivals(rivals, world, view->time, &frame);
     if (ghost && opacity > 0) {
@@ -416,7 +424,8 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
         Vector2 center
             = { roundf(-boat->position.x / 12) * 12, roundf(boat->position.y / 12) * 12 };
         Mesh *mesh = &gpu->wave_mesh;
-        if (!mesh->vaoId || !Vector2Equals(center, gpu->wave_center) || map != gpu->wave_map) {
+        if (!mesh->vaoId || !Vector2Equals(center, gpu->wave_center) || map != gpu->wave_map
+            || generation != gpu->wave_generation) {
             Vector2 world_center = { -boat->position.x, boat->position.y };
             const Mesh3D *surface = (world->water.objects || world->water.traffic_objects)
                 ? boat_water_patch_arcade(&gpu->water_mesh, map, world_center)
@@ -451,6 +460,7 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
             mesh->triangleCount = count / 3;
             gpu->wave_center = center;
             gpu->wave_map = map;
+            gpu->wave_generation = generation;
             gpu->wave_peak_triangles
                 = count / 3 > gpu->wave_peak_triangles ? count / 3 : gpu->wave_peak_triangles;
             ++gpu->wave_rebuilds;

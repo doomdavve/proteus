@@ -1,6 +1,6 @@
 #include "render/boat_view.h"
-#include "core/boat_archipelago.h"
 #include "core/boat_combat.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_map.h"
 #include "core/boat_pose.h"
 #include "core/boat_race.h"
@@ -715,9 +715,9 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     if (waterfront_map_has_river_kit(world->definition->map))
         waterfront_boating_gulls_scene(view->scene, time, p->hull.position,
             (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
-    else if (world->definition->map == &boat_archipelago_map)
-        boat_archipelago_evaluate(world->water, time, p->hull.position,
-            (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
+    else if (boat_generated_world(world->definition->map))
+        boat_archipelago_evaluate(boat_generated_world(world->definition->map), world->water, time,
+            p->hull.position, (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
     p->particle_count
         = pose_particles(presentation, world, time, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
@@ -759,6 +759,8 @@ void boat_cpu_view_destroy(BoatCpuView *cpu)
     waterfront_scenery_destroy(&cpu->scenery);
     waterfront_harbor_models_destroy(&cpu->harbor);
 }
+
+void boat_cpu_view_release_map(BoatCpuView *cpu) { waterfront_scenery_bind(&cpu->scenery, NULL); }
 
 bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width, int height,
     const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
@@ -904,16 +906,17 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
                     renderer, waterfront_gull_mesh(part), birds.gulls[i][part]);
         renderer->emissive_tint = (Vector3) { 1, 1, 1 };
     }
-    if (world->definition->map == &boat_archipelago_map) {
+    const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
+    if (generated) {
         static WaterfrontSceneFrame life;
         life = (WaterfrontSceneFrame) { 0 };
-        boat_archipelago_evaluate(world->water, time,
+        boat_archipelago_evaluate(generated, world->water, time,
             (Vector3) { -boat->position.x, boat->height, boat->position.y },
             (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, &life);
         life.camera = renderer->camera;
         life.lighting = lighting;
-        boat_archipelago_lanterns_evaluate(time, &life);
-        boat_archipelago_windows_evaluate(&life);
+        boat_archipelago_lanterns_evaluate(generated, time, &life);
+        boat_archipelago_windows_evaluate(generated, &life);
         renderer->emissive_tint = lighting.unlit;
         waterfront_draw_traffic(renderer, &life.traffic);
         if (!waterfront_draw_harbor(renderer, &cpu->harbor, &life.harbor))

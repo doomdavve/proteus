@@ -1,18 +1,26 @@
-"""Bake a coast_atlas height field as Skerry Reach geography (G1b-1 pilot).
+"""Bake a coast_atlas height field as an archipelago world (Skerry Reach).
 
-`python3 tools/generate_archipelago.py --coast-atlas-seed N --output DIR` calls bake() here.
-The accepted atlas candidate's 16 m elevation field replaces the fixed island skeleton and is
-meshed with the existing marching-triangle machinery (World.terrain). The geography is
-undressed: no buildings, berths, traffic or residents yet. Part 2/3 hooks:
-manifest["atlas"]["sites"] (role sites with approach points and starts), places.h and life.h
-(counts of zero until dressed). All coordinates are simulation X/Z: x = -east, z = north, with
+`python3 tools/generate_archipelago.py --coast-atlas-seed N --output DIR` calls bake() here
+(DIR defaults to build/archipelago-pilot). The accepted atlas candidate's elevation field replaces
+the fixed island skeleton and is meshed with the existing marching-triangle machinery
+(World.terrain), dressed with settlements, berths and wharves, and given generated voyages and gulls
+(--geography-only stops after the dressing). Hooks: manifest["atlas"]["sites"] (role sites with
+approach points and starts), places.h and life.h. A dressed bake also writes
+world.pack, the whole world in one file (tools/world_pack.py, docs/PROCEDURAL_WORLD.md); the other
+files do not depend on it. manifest["diagnostics"] (bake_diagnostics.py) holds
+the seed, recipe, atlas attempts and their rejection reasons, stage timings, dressing attempts and
+drops; it is not an input of any generated file. A bake that fails writes DIR.failure.json and
+exits with one line, leaving no partial DIR; a success replaces DIR's bake files with
+manifest.json last. All coordinates are simulation X/Z: x = -east, z = north, with
 the spawn at (0, 0) and heading 0 looking down -z, as for the shipped bake.
 """
+import gc
 import hashlib
 import json
 import math
 import time
 import random
+import shutil
 import struct
 from pathlib import Path
 import sys
@@ -23,6 +31,12 @@ import generate_archipelago as gen
 import archipelago_settlements as settle
 import archipelago_voyages as voyages
 import archipelago_fleet as fleet
+import archipelago_pack
+import world_pack
+import world_recipe
+import world_stamps
+import bake_diagnostics as diagnostics
+from bake_diagnostics import BakeFailure
 
 CELL = atlas.DERIVED['cell_m']        # the atlas lattice; shore refinement subdivides it
 CLEAR = atlas.G0['hull_radius_player_m'] + atlas.G0['shore_clearance_m']   # 18 m
@@ -62,16 +76,30 @@ WANTED = {'village': 3, 'marina': 2, 'fishing': 2, 'boathouse': 2}
 _ACCEPTED = {}
 
 
+# Diagnostics of the bake in progress (bake_diagnostics.py). They go to manifest.json and the
+# failure record only, never into the generated headers, scenery.bin or any hash.
+DIAG = diagnostics.Diagnostics(None, None)
+_ATTEMPTS = {}
+
+
 def accepted(seed):
     """First accepted candidate of the seed, exactly as the atlas run would pick it."""
     if seed in _ACCEPTED:
+        if not DIAG.attempts:
+            DIAG.attempts = list(_ATTEMPTS[seed])
         return _ACCEPTED[seed]
-    for index in range(atlas.DERIVED['retry_limit'] + 1):
-        attempt, res, grid = atlas.run_candidate(seed, index, CELL)
-        if attempt['accepted']:
-            _ACCEPTED[seed] = (index, attempt, res, grid)
-            return _ACCEPTED[seed]
-    raise SystemExit(f'coast atlas seed {seed} has no accepted candidate')
+    with DIAG.stage('atlas'):
+        for index in range(atlas.DERIVED['retry_limit'] + 1):
+            attempt, res, grid = atlas.run_candidate(seed, index, CELL)
+            DIAG.attempt(index, attempt['accepted'], attempt['reasons'])
+            if attempt['accepted']:
+                _ACCEPTED[seed] = (index, attempt, res, grid)
+                _ATTEMPTS[seed] = list(DIAG.attempts)
+                return _ACCEPTED[seed]
+        why = '; '.join(f"candidate {a['candidate']}: {', '.join(a['reasons']) or 'rejected'}"
+                        for a in DIAG.attempts)
+        raise BakeFailure(f'coast atlas has no accepted candidate in {len(DIAG.attempts)} '
+                          f'attempts ({why})')
 
 
 def rotate(array, S):
@@ -129,7 +157,13 @@ class AtlasWorld(gen.World):
         v = self.vertices[i]
         return (-v[0], v[2])
 
-    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0, ribbon=False):
+    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0, ribbon=False,
+                 recipe=None, base=None):
+        # What never depends on the docks (heights, uncut terrain, coarse routes, shore grids), worked
+        # out once and read by every rebuild of one bake: BASE is the world built before this one.
+        self.geography_cache = {} if base is None else base.geography_cache
+        assert base is None or (base.seed, base.shore_step, base.recipe) == (seed, shore_step, recipe)
+        self.recipe = recipe                   # immutable world_recipe.Recipe or None
         self.ribbon = ribbon                   # cut consecutive wharf docks as a mitred ribbon
         self.trim = trim                       # extra boathouse groups left out for the budget
         self.exclude = set(exclude)            # (role, rank) sites that failed a mesh check
@@ -140,7 +174,22 @@ class AtlasWorld(gen.World):
         # The fixed skeleton's nodes, islands and routes do not apply to atlas geography.
         self.nodes, self.routes, self.corridors, self.islands, self.places = {}, [], [], [], []
         self.structures, self.tree_count = [], 0
-        self.index, self.attempt, res, self.grid = accepted(seed)
+        self.frame = None          # (ox, oz, cos, sin): local frame of the recipe being drawn
+        self.step = self.shore_step = shore_step
+        self.water_step = 2 * CELL
+        for name, value in self.once('place', self.place).items():
+            setattr(self, name, value)
+
+    def once(self, key, make):
+        """MAKE() of the first world of the bake that asks: for geography that no dock can change."""
+        if key not in self.geography_cache:
+            self.geography_cache[key] = make()
+        return self.geography_cache[key]
+
+    def place(self):
+        """Find the turn and the spawn of the accepted atlas candidate: the attributes they give."""
+        before = set(vars(self))
+        self.index, self.attempt, res, self.grid = accepted(self.seed)
         g, a = self.grid, res['arrays']
         self.arrays = a
         S = self.S = g.S
@@ -176,7 +225,7 @@ class AtlasWorld(gen.World):
             if best:
                 break
         if best is None:
-            raise SystemExit('no village or marina approach has a clear spawn run')
+            raise BakeFailure('no village or marina approach has a clear spawn run')
         run, self.rot, self.spawn_role, ap = best
         self.elev, self.dm, self.atlas_sites = turns[self.rot]
         self.ox, self.oy = ap % S, ap // S
@@ -185,11 +234,8 @@ class AtlasWorld(gen.World):
         # Crop vertices c0 .. c0+C-1 (5,984 m, a whole number of 32 m open-water cells).
         self.bounds = (-(c0 + C - 1 - self.ox) * CELL, (self.oy - c0 - C + 1) * CELL,
                        -(c0 - self.ox) * CELL, (self.oy - c0) * CELL)
-        self.frame = None          # (ox, oz, cos, sin): local frame of the recipe being drawn
-        self.step = shore_step
-        self.water_step = 2 * CELL
-        self.shore_step = shore_step
         self.reachable = self.reachable_water()
+        return {name: value for name, value in vars(self).items() if name not in before}
 
     def turn_site(self, s):
         S = self.S
@@ -221,15 +267,12 @@ class AtlasWorld(gen.World):
         return self.ox - x / CELL, self.oy - z / CELL
 
     def sample(self, array, x, z):
-        u, v = self.grid_position(x, z)
+        u, v, S = self.ox - x / CELL, self.oy - z / CELL, self.S
         iu, iv = math.floor(u), math.floor(v)
-        iu, iv = min(max(iu, 0), self.S - 2), min(max(iv, 0), self.S - 2)
-        tu, tv = u - iu, v - iv
-        a = array[iv * self.S + iu]
-        b = array[iv * self.S + iu + 1]
-        c = array[(iv + 1) * self.S + iu]
-        d = array[(iv + 1) * self.S + iu + 1]
-        return (a * (1 - tu) + b * tu) * (1 - tv) + (c * (1 - tu) + d * tu) * tv
+        iu, iv = 0 if iu < 0 else S - 2 if iu > S - 2 else iu, 0 if iv < 0 else S - 2 if iv > S - 2 else iv
+        tu, tv, i = u - iu, v - iv, iv * S + iu
+        return ((array[i] * (1 - tu) + array[i + 1] * tu) * (1 - tv)
+                + (array[i + S] * (1 - tu) + array[i + S + 1] * tu) * tv)
 
     def field(self, x, z):
         # Half a millimetre below the integer field keeps a zero sample off the contour.
@@ -285,7 +328,57 @@ class AtlasWorld(gen.World):
                 shoulder = SHOULDER_M * math.tanh(h / 5.0) * min(1.0, max(0.0, 0.35 + 0.9 * expo))
                 h = max(h, min(TOP_M, h + keep[i] * (dome + shoulder)))
             heights.append(max(0.5, h))
+        if self.recipe is not None and self.recipe.village_shelf_m > 0:
+            keep = self.village_shelf(keep)
+        if self.recipe is not None and self.recipe.relief is not None:
+            self.recipe_relief(heights, keep)
+        if self.recipe is not None and self.recipe.stamps:
+            self.recipe_stamps(heights, keep)
         return heights
+
+    def village_shelf(self, keep):
+        """KEEP with the villages' shelves widened by the recipe's village_shelf_m. Houses, wharves
+        and footways read the ground well past the plain shelf, so steeper land there changes which
+        of them fit and, through the wharves, the ferry's legs."""
+        S, keep = self.S, list(keep)
+        near = RELIEF_KEEP['village'] + self.recipe.village_shelf_m
+        reach = int((near + 100) / CELL) + 1
+        for site in self.atlas_sites.get('village', ()):
+            for y in range(max(0, site['y'] - reach), min(S - 1, site['y'] + reach) + 1):
+                for x in range(max(0, site['x'] - reach), min(S - 1, site['x'] + reach) + 1):
+                    d = math.hypot(x - site['x'], y - site['y']) * CELL
+                    k = settle.smoothstep((d - near) / 100.0)
+                    keep[y * S + x] = min(keep[y * S + x], k)
+        return keep
+
+    def recipe_stamps(self, heights, keep):
+        """Placed peaks, ridges and cliffs on top of everything else (world_stamps.py). A peak off
+        the land or any point off the map is a mistake in the recipe, not a smaller mountain."""
+        x0, z0, x1, z1 = self.bounds
+        for n, s in enumerate(self.recipe.stamps):
+            where = f'recipe {self.recipe.name}: stamps[{n}]'
+            for x, z in s.points:
+                if not (x0 <= x <= x1 and z0 <= z <= z1):
+                    raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {self.bounds}')
+            if s.kind == 'peak' and self.field(*s.points[0])[0] <= 0:
+                raise SystemExit(f'{where}: the peak at {s.points[0]} is on water')
+        world_stamps.apply(heights, self.elev, keep, self.S, CELL, (self.ox, self.oy),
+                           self.recipe.stamps, self.vnoise)
+
+    def recipe_relief(self, heights, keep):
+        """Recipe inland relief above the plain heights: only where the atlas is inland (the
+        shoreline and elev stay), and fading out near role sites with the same keep rule."""
+        S, r = self.S, self.recipe.relief
+        for i, e in enumerate(self.elev):
+            e = e / 1000.0
+            if e > r.onset_m:
+                x, y = i % S, i // S
+                n = self.vnoise(31, x / r.noise_cells, y / r.noise_cells)
+                ridge = 1 - abs(2 * self.vnoise(32, x / r.ridge_cells, y / r.ridge_cells) - 1)
+                heights[i] += (keep[i] * r.gain_m * settle.smoothstep((e - r.onset_m) / r.ramp_m)
+                               * (r.base + r.noise * n + r.ridge * ridge * ridge))
+        if max(heights) > world_recipe.GROUND_LIMIT_M:
+            raise SystemExit(f'recipe {self.recipe.name}: ground exceeds the u16 centimetre limit')
 
     def frame_xz(self, x, z):
         ox, oz, c, s = self.frame
@@ -295,7 +388,7 @@ class AtlasWorld(gen.World):
         if self.frame:
             x, z = self.frame_xz(x, z)
         if not hasattr(self, 'heights'):
-            self.heights = self.shaped_heights()
+            self.heights = self.once('heights', self.shaped_heights)
         return self.sample(self.heights, x, z)
 
     def terrain_height(self, x, z):
@@ -406,8 +499,17 @@ class AtlasWorld(gen.World):
                             cells.append((xx, zz, CELL))
         return cells
 
+    def face_color(self, points):
+        if not hasattr(self, 'sea_cliffs'):
+            self.sea_cliffs = [s for s in (self.recipe.stamps if self.recipe is not None else ())
+                               if s.kind == 'sea_cliff']
+        return world_stamps.face_color(self.sea_cliffs, points, self.vnoise) if self.sea_cliffs else None
+
     def land_color(self, cx, cz, y):
-        """Grey shore rock, heath and moss on the slopes, pale granite on the domes."""
+        """Grey shore rock, heath and moss on the slopes, pale granite on the domes. A recipe
+        palette replaces it by height."""
+        if self.recipe is not None and self.recipe.bands:
+            return self.recipe.color(y)
         tone = int(5 * math.sin(cx / 180 + cz / 137))
         patch = math.sin(cx / 41 + 1.3) * math.sin(cz / 53 - .7) + .6 * math.sin((cx + cz) / 29)
         if y < 3:
@@ -428,17 +530,25 @@ class AtlasWorld(gen.World):
             x, y = size - y, x
         return (x1 - x, z1 - y)
 
+    def uncut_terrain(self):
+        return self.once('terrain', lambda: gen.World.uncut_terrain(self))
+
     def coarse_routes(self):
         """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):
         the corridors docks must not squeeze (G3a)."""
+        routes, self.failing_sites = self.once('routes', self.find_coarse_routes)
+        return routes
+
+    def find_coarse_routes(self):
         import coast_navigation as navigation
-        report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
+        with DIAG.stage('navigation'):
+            report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
         # G3b: the atlas sites whose own coarse leg failed (boundary shortcut, pinch, no turning
         # room, pond): the planner dresses the others first.
-        self.failing_sites = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
-                              for leg in report['legs'] if not leg['ok'] and leg.get('site')}
+        failing = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
+                   for leg in report['legs'] if not leg['ok'] and leg.get('site')}
         return [([self.crop_to_sim(p) for p in leg['route_m']], leg['hull_m'])
-                for leg in report['legs'] if leg.get('route_m')]
+                for leg in report['legs'] if leg.get('route_m')], failing
 
     def plan_dressing(self):
         """Plan the settlements from the continuous field; their docks are cut from the water."""
@@ -523,12 +633,18 @@ class AtlasWorld(gen.World):
             self.structures.append(dict(place=plan.name, role=plan.role, shore=list(plan.centre)))
 
     def validate(self):
-        edges = gen.Counter(tuple(sorted((a, b))) for (ids, _) in self.triangles[:self.water_count]
-                            for a, b in zip(ids, ids[1:] + ids[:1]))
-        for edge, count in edges.items():
-            if count > 2:
-                raise MeshProblem('water edge shared by %d triangles' % count, self.vertex_xz(edge[0]))
-        self.shore_edges = [edge for edge, count in edges.items() if count == 1]
+        owners = {}                    # edge (lower vertex first) -> its water triangles
+        for n, ((a, b, c), _) in enumerate(self.triangles[:self.water_count]):
+            for edge in ((a, b) if a < b else (b, a), (b, c) if b < c else (c, b),
+                         (c, a) if c < a else (a, c)):
+                if edge in owners:
+                    owners[edge].append(n)
+                else:
+                    owners[edge] = [n]
+        for edge, pair in owners.items():
+            if len(pair) > 2:
+                raise MeshProblem('water edge shared by %d triangles' % len(pair), self.vertex_xz(edge[0]))
+        self.shore_edges = [edge for edge, pair in owners.items() if len(pair) == 1]
         degree = gen.Counter(i for edge in self.shore_edges for i in edge)
         # Two shore loops that touch at a pinch (G2b) share a vertex pair of degree 4; an odd
         # degree is an open shoreline.
@@ -541,10 +657,6 @@ class AtlasWorld(gen.World):
                 raise MeshProblem('inverted or empty water triangle', self.vertex_xz(ids[0]))
         # Water bodies of the emitted mesh. The atlas may hold lakes the boat cannot reach;
         # they stay water, no place is put in them, and the spawn body must be the largest.
-        owners = {}
-        for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
-            for a, b in zip(ids, ids[1:] + ids[:1]):
-                owners.setdefault(tuple(sorted((a, b))), []).append(n)
         adjacent = {}
         for pair in owners.values():
             if len(pair) == 2:
@@ -569,12 +681,14 @@ class AtlasWorld(gen.World):
 
     def drop_slivers(self, area=1e-4, float32=False):
         """Remove water triangles of under 1 cm2 (no hole: they cover nothing) and renumber."""
-        def f32(v):
-            return struct.unpack('f', struct.pack('f', v))[0] if float32 else v
+        # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
+        vertices = self.vertices
+        if float32:
+            layout = struct.Struct('3f')
+            vertices = [layout.unpack(layout.pack(*v)) for v in vertices]
 
         def small(ids):
-            # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
-            a, b, c = [tuple(f32(k) for k in self.vertices[i]) for i in ids]
+            a, b, c = [vertices[i] for i in ids]
             cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
             # a thin sliver far from the origin may turn inside out in 32 bits (error ~ edge * ulp)
             return abs(cross) < 2 * area or (float32 and cross <= 1e-7)
@@ -586,55 +700,82 @@ class AtlasWorld(gen.World):
         self.water_count -= dropped
         self.triangles = [self.triangles[n] for n in keep]
 
+    def water_cells(self):
+        """Water triangles per 16 m square, in mesh order: (number, its corners) for `body_at`. A
+        square holds every triangle whose bounds reach its 64 m square and that the point test can
+        accept in it: the test allows 1e-6 m2, which lets a sound triangle reach under 0.1 m beyond its
+        bounds but a near-empty sliver match anywhere along its line."""
+        if not hasattr(self, '_triangle_cells'):
+            cells = self._triangle_cells = {}
+            for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
+                (ax, _, az), (bx, _, bz), (cx, _, cz) = [self.vertices[i] for i in ids]
+                ax, bx, cx = -ax, -bx, -cx
+                x0, x1, z0, z1 = min(ax, bx, cx), max(ax, bx, cx), min(az, bz, cz), max(az, bz, cz)
+                pad = 0.1 if abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) > 1e-3 else 64.0
+                item = (n, (ax, az, bx, bz, cx, cz))
+                for i in range(max(math.floor(x0 / 64) * 4, math.floor((x0 - pad) / 16)),
+                               min(math.floor(x1 / 64) * 4 + 3, math.floor((x1 + pad) / 16)) + 1):
+                    for j in range(max(math.floor(z0 / 64) * 4, math.floor((z0 - pad) / 16)),
+                                   min(math.floor(z1 / 64) * 4 + 3, math.floor((z1 + pad) / 16)) + 1):
+                        cells.setdefault((i, j), []).append(item)
+        return self._triangle_cells
+
     def body_at(self, x, z):
         """Water body label containing the point, or -1 (on land)."""
-        if not hasattr(self, '_triangle_cells'):
-            self._triangle_cells = {}
-            for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
-                pts = [(-self.vertices[i][0], self.vertices[i][2]) for i in ids]
-                for cx in range(math.floor(min(p[0] for p in pts) / 64),
-                                math.floor(max(p[0] for p in pts) / 64) + 1):
-                    for cz in range(math.floor(min(p[1] for p in pts) / 64),
-                                    math.floor(max(p[1] for p in pts) / 64) + 1):
-                        self._triangle_cells.setdefault((cx, cz), []).append((n, pts))
-        for n, pts in self._triangle_cells.get((math.floor(x / 64), math.floor(z / 64)), ()):
-            cross = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
-                     for a, b in zip(pts, pts[1:] + pts[:1])]
-            if min(cross) >= -1e-6 or max(cross) <= 1e-6:
+        for n, (ax, az, bx, bz, cx, cz) in self.water_cells().get(
+                (math.floor(x / 16), math.floor(z / 16)), ()):
+            p = (bx - ax) * (z - az) - (bz - az) * (x - ax)
+            q = (cx - bx) * (z - bz) - (cz - bz) * (x - bx)
+            if p >= -1e-6 and q >= -1e-6:
+                if (ax - cx) * (z - cz) - (az - cz) * (x - cx) >= -1e-6:
+                    return self.body[n]
+            if p <= 1e-6 and q <= 1e-6 and (ax - cx) * (z - cz) - (az - cz) * (x - cx) <= 1e-6:
                 return self.body[n]
         return -1
 
-    def build(self, geography=False):
+    def build(self, geography=False, planner=None):
+        """Dress and mesh the world. PLANNER: the plan of a world that differs in `ribbon` only, which
+        no plan depends on, and whose mesh failed before the plan was checked against it."""
         self.geography = geography
-        self.plan_dressing()
-        self.terrain()
-        try:
-            self.validate()
-        except AssertionError:
-            # Chained piers can leave collinear zero-area slivers in the cut water (G2b). Drop
-            # them and check again; seeds that validate first time keep every triangle.
-            self.drop_slivers()
-            self.validate()
-        if self.seed != PILOT_SEED:
-            # A sliver of a few mm2 passes the checks above but is exactly zero once water.h is
-            # written as 32-bit floats (seed 107): beyond the pilot, drop those too. The pilot's
-            # bake stays byte-identical.
-            before = self.water_count
-            self.drop_slivers(float32=True)
-            if self.water_count != before:
-                self.validate()
-        self.sites_report = self.place_sites()
-        self.spawn_problem = None
-        if geography:
+        with DIAG.stage('dressing'):
+            if planner is None:
+                self.plan_dressing()
+            else:
+                self.planner = planner
+                self.docks.extend(planner.docks)
+        with DIAG.stage('meshing'):
+            self.terrain()
             try:
+                self.validate()
+            except AssertionError:
+                # Chained piers can leave collinear zero-area slivers in the cut water (G2b). Drop
+                # them and check again; seeds that validate first time keep every triangle.
+                self.drop_slivers()
+                self.validate()
+            if self.seed != PILOT_SEED:
+                # A sliver of a few mm2 passes the checks above but is exactly zero once water.h
+                # is written as 32-bit floats (seed 107): beyond the pilot, drop those too. The
+                # pilot's bake stays byte-identical.
+                before = self.water_count
+                self.drop_slivers(float32=True)
+                if self.water_count != before:
+                    self.validate()
+        with DIAG.stage('sites'):
+            self.sites_report = self.place_sites()
+            self.spawn_problem = None
+            if geography:
+                try:
+                    self.check_spawn()
+                except AssertionError as problem:
+                    self.spawn_problem = str(problem)
+            else:
                 self.check_spawn()
-            except AssertionError as problem:
-                self.spawn_problem = str(problem)
-        else:
-            self.check_spawn()
-        self.check_dressing()
-        self.check_sites()
-        self.dressing()
+        with DIAG.stage('dressing'):
+            self.check_dressing()
+        with DIAG.stage('sites'):
+            self.check_sites()
+        with DIAG.stage('dressing'):
+            self.dressing()
         self.windows_total = len(self.windows)
         return self
 
@@ -811,11 +952,42 @@ class AtlasWorld(gen.World):
                         self._segments.setdefault((cx, cz), []).append((p, q))
         return self._segments
 
+    def near_shore(self, reach):
+        """The shore segments of `shore_segments` within REACH metres of each 16 m square: their
+        first end, direction and squared length."""
+        if not hasattr(self, '_near_shore'):
+            self._near_shore = {}
+        cells = self._near_shore.get(reach)
+        if cells is None:
+            cells = self._near_shore[reach] = {}
+            for a, b in self.shore_edges:
+                (px, _, pz), (qx, _, qz) = self.vertices[a], self.vertices[b]
+                px, qx = -px, -qx
+                dx, dz = qx - px, qz - pz
+                item = (px, pz, dx, dz, dx * dx + dz * dz)
+                x0, x1, z0, z1 = min(px, qx), max(px, qx), min(pz, qz), max(pz, qz)
+                for i in range(math.floor((x0 - reach - .01) / 16), math.floor((x1 + reach + .01) / 16) + 1):
+                    for j in range(math.floor((z0 - reach - .01) / 16),
+                                   math.floor((z1 + reach + .01) / 16) + 1):
+                        cells.setdefault((i, j), []).append(item)
+        return cells
+
     def shore_distance(self, x, z, limit=64):
-        cx, cz = math.floor(x / 64), math.floor(z / 64)
-        best = limit
-        for p, q in self.shore_segments().get((cx, cz), ()):
-            best = min(best, gen.segment_distance((x, z), p, q))
+        """Metres to the nearest shore segment, at most LIMIT (64 or less)."""
+        best, square = limit, limit * limit * 1.0000001   # over best squared: only then is it compared exactly
+        for px, pz, dx, dz, length in self.near_shore(8 if limit <= 8 else 64).get(
+                (math.floor(x / 16), math.floor(z / 16)), ()):
+            ox, oz = x - px, z - pz
+            t = (ox * dx + oz * dz) / length
+            if t > 0:
+                if t > 1:
+                    t = 1
+                ox -= t * dx
+                oz -= t * dz
+            if ox * ox + oz * oz < square:
+                d = math.hypot(ox, oz)
+                if d < best:
+                    best, square = d, d * d * 1.0000001 + 1e-30
         return best
 
     def to_sim(self, gx, gy):
@@ -932,38 +1104,25 @@ class AtlasWorld(gen.World):
         return cols, rows, values
 
     def write(self, output):
-        output.mkdir(parents=True, exist_ok=True)
-        blob = map_pack.write(output, "archipelago", "tools/generate_archipelago.py",
-                              self.vertices, self.triangles, self.terrain_end,
-                              f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n")
-        header = (output / "water.h").read_text().replace(
-            "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
-            "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")
-        (output / "water.h").write_text(header, newline='\n')
-        places = self.named_places()
-        lines = ['// Generated by tools/generate_archipelago.py --coast-atlas-seed. Do not edit.',
-                 'static const BoatArchipelagoPlace archipelago_places[] = {',
-                 f'    {{ "{NAMES[self.spawn_role][0]}", {{ 0.0f, 0.0f }}, 65.0f }},']
-        for name, role, entry in places:
-            x, z = entry['approach']
-            lines.append(f'    {{ "{name}", {{ {map_pack.c_float(x)}, {map_pack.c_float(z)} }}, '
-                         f'{map_pack.c_float(ARRIVAL_M[role])} }},')
-        (output / "places.h").write_text('\n'.join(lines + ['};', '']), newline='\n')
-        cols, rows, values = self.ground_table()
-        x0, z0 = self.bounds[:2]
-        f = map_pack.c_float
-        berths = self.berth_records()
+        with DIAG.stage('pack'):
+            return self._write(output)
+
+    def plan_voyages(self, berths):
+        """Set the spawn, the voyages and their timetable; returns the scene lines and the gull flocks."""
         if self.geography:
             # G2b geography-only bake: the final mesh, dressing and sites, but no spawn proof,
             # voyages or gulls (the pilot's seed-5 specifics); the game spawns at the origin.
-            try:
-                self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
-            except AssertionError:
-                self.spawn, self.spawn_heading, self.spawn_run = (0.0, 0.0), 0.0, 0
-            self.voyage, self.timetable, scene = None, [], []
-        else:
-            # G4b: every dressed seed gets generated voyages from its discovered sites.
+            with DIAG.stage('sites'):
+                try:
+                    self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
+                except AssertionError:
+                    self.spawn, self.spawn_heading, self.spawn_run = (0.0, 0.0), 0.0, 0
+            self.voyage, self.timetable = None, []
+            return [], []
+        # G4b: every dressed seed gets generated voyages from its discovered sites.
+        with DIAG.stage('sites'):
             self.spawn, self.spawn_heading, self.spawn_run = self.spawn_pose()
+        with DIAG.stage('voyages'):
             began = time.time()
             self.voyage = fleet.plan_world(self, berths)
             kept, services, period, runs, least = fleet.schedule_fleet(
@@ -976,6 +1135,33 @@ class AtlasWorld(gen.World):
             self.services, self.period, self.runs, self.least = services, period, runs, least
             flocks = fleet.gull_flocks(self, self.voyage)
             scene = fleet.c_scene(services, fleet.vessels_of(self.voyage['crafts']), flocks)
+            return scene, flocks
+
+    def _write(self, output):
+        output.mkdir(parents=True, exist_ok=True)
+        # The mesh is final and the voyages wait for their workers, so the pack is written meanwhile.
+        with fleet.beside(map_pack.write, output, "archipelago", "tools/generate_archipelago.py",
+                          self.vertices, self.triangles, self.terrain_end,
+                          f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n"):
+            places = self.named_places()
+            cols, rows, values = self.ground_table()
+            berths = self.berth_records()
+            scene, flocks = self.plan_voyages(berths)
+        blob = (output / "scenery.bin").read_bytes()
+        header = (output / "water.h").read_text().replace(
+            "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
+            "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")
+        (output / "water.h").write_text(header, newline='\n')
+        lines = ['// Generated by tools/generate_archipelago.py --coast-atlas-seed. Do not edit.',
+                 'static const BoatArchipelagoPlace archipelago_places[] = {',
+                 f'    {{ "{NAMES[self.spawn_role][0]}", {{ 0.0f, 0.0f }}, 65.0f }},']
+        for name, role, entry in places:
+            x, z = entry['approach']
+            lines.append(f'    {{ "{name}", {{ {map_pack.c_float(x)}, {map_pack.c_float(z)} }}, '
+                         f'{map_pack.c_float(ARRIVAL_M[role])} }},')
+        (output / "places.h").write_text('\n'.join(lines + ['};', '']), newline='\n')
+        x0, z0 = self.bounds[:2]
+        f = map_pack.c_float
         life = ['// Generated by tools/generate_archipelago.py --coast-atlas-seed. Do not edit.',
                 '// G1b-2: dressed settlements. Berths, mooring ties and residential windows are real;',
                 '// G1b-3: voyages (traffic, vessels, services) and gulls; no residents or lanterns. The counts override',
@@ -1023,6 +1209,13 @@ class AtlasWorld(gen.World):
         for i in range(0, len(values), 16):
             life.append('    ' + ', '.join(str(v) for v in values[i:i + 16]) + ',')
         (output / "life.h").write_text('\n'.join(life + ['};', '']), newline='\n')
+        if not self.geography:
+            home = (NAMES[self.spawn_role][0], (0.0, 0.0), 65, None)
+            pack = archipelago_pack.world_pack_of(
+                self, blob, berths, [home] + [(name, entry['approach'], ARRIVAL_M[role], entry)
+                                              for name, role, entry in places],
+                (cols, rows, values), flocks)
+            (output / world_pack.FILE).write_bytes(world_pack.write_bytes(pack))
         named = [{"name": NAMES[self.spawn_role][0], "role": self.spawn_role, "position": [0.0, 0.0],
                   "arrival_radius_m": 65, "heading_degrees": 0.0}]
         for name, role, entry in places:
@@ -1077,11 +1270,14 @@ class AtlasWorld(gen.World):
                               "was turned by quarter_turns_clockwise before the origin was set."},
             "settlements": self.settlement_records(berths),
             "site_discovery": self.site_discovery(berths),
+            **({"world_recipe": {"name": self.recipe.name, "sha256": self.recipe.sha256}}
+               if self.recipe is not None else {}),
             "relief": {"dome_m": DOME_M, "top_m": TOP_M, "shoulder_m": SHOULDER_M,
                        "keep_radius_m": RELIEF_KEEP,
                        "max_ground_m": round(max(self.heights), 1) if hasattr(self, 'heights') else 0},
-            "limits": ["Dressed (G1b-2): houses, boathouses, wharves, piers, berths and footways; no "
-                       "residents, lanterns, traffic, gulls or voyages yet",
+            "limits": ["Dressed: houses, boathouses, wharves, piers, berths and footways, with "
+                       "generated voyages (traffic, vessels, services) and gulls unless "
+                       "geography_only; no residents or lanterns",
                        "Outside the rectangle is collision shore",
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
@@ -1091,6 +1287,14 @@ class AtlasWorld(gen.World):
                         "spawn proof. The spawn is the origin and may be too close to shore.",
                 "spawn_problem": self.spawn_problem,
                 "sliver_triangles_dropped": getattr(self, 'sliver_triangles', 0)}
+        # Diagnostics are for people: nothing above reads them, and no header or pack does.
+        manifest["diagnostics"] = DIAG.block(
+            dropped_sites=manifest["site_discovery"]["dropped"],
+            voyage_drops=voyage_doc["drops"] if voyage_doc else [],
+            result={"status": "ok", "geography_only": bool(self.geography),
+                    "triangles": len(self.triangles), "berths": len(berths),
+                    "scenery_sha256": manifest["scenery_sha256"],
+                    "water_header_sha256": manifest["water_header_sha256"]})
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + '\n', newline='\n')
         return manifest
 
@@ -1100,21 +1304,62 @@ TRIANGLE_TARGET = 690000               # the G0 budget is 700k; keep a margin fo
 TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for trimming only
 
 
-def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
+def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None, recipe=None):
+    """Bake one seed into OUTPUT and return its manifest; see _bake for the dressing rounds.
+
+    The files are written to OUTPUT.partial and moved into OUTPUT with manifest.json last, so a
+    directory with a manifest is a complete bake. A failure removes the partial directory, leaves
+    OUTPUT as it was, writes OUTPUT.failure.json (stage, attempts, reasons) and raises SystemExit
+    with a one-line reason. DIAG injects the clocks for a test."""
+    global DIAG
+    DIAG = diag or diagnostics.Diagnostics(seed, f"{gen.RECIPE}-atlas/{atlas.RECIPE}", geography)
+    output = Path(output)
+    staging = output.with_name(output.name + '.partial')
+    failure = output.with_name(output.name + '.failure.json')
+    shutil.rmtree(staging, ignore_errors=True)
+    collecting = gc.isenabled()
+    gc.disable()               # a bake keeps what it makes: looking for cycles only costs time
+    try:
+        manifest = _bake(seed, staging, shore_step, geography, rebuilds, recipe)
+    except (Exception, SystemExit) as error:
+        shutil.rmtree(staging, ignore_errors=True)
+        reason = error.code if isinstance(error, SystemExit) and error.code else \
+            f'{type(error).__name__}: {error}' if str(error) else type(error).__name__
+        record = DIAG.failure_record(diagnostics.one_line(reason))
+        diagnostics.write_failure(failure, record)
+        raise SystemExit(diagnostics.failure_message(record) + f' [{failure}]') from None
+    finally:
+        if collecting:
+            gc.enable()
+    # A directory is complete when it has manifest.json: drop the old one first, add the new last.
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "manifest.json").unlink(missing_ok=True)
+    (output / world_pack.FILE).unlink(missing_ok=True)  # a geography-only bake writes none
+    for name in sorted(staging.iterdir(), key=lambda f: f.name == "manifest.json"):
+        shutil.move(str(name), str(output / name.name))
+    staging.rmdir()
+    failure.unlink(missing_ok=True)
+    return manifest
+
+
+def _bake(seed, output, shore_step, geography, rebuilds, recipe=None):
     """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
     excluded and the world is dressed again (at most `rebuilds` times); the drop is recorded."""
-    exclude, drops, trim = set(), [], 0
+    exclude, drops, trim, world = set(), [], 0, None
     for attempt in range(rebuilds + 1):
         try:
             try:
-                world = AtlasWorld(seed, shore_step, exclude, drops, trim)
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, recipe=recipe, base=world)
                 world.build(geography)
             except MeshProblem:
+                DIAG.rebuild(attempt, 'sliver_ribbon_retry')
                 # G3b: the rectangle cut left sub-decimetre slivers between nearly parallel docks of
                 # a wharf; cut them as a ribbon before giving the site up. Layouts that mesh
                 # cleanly keep the rectangles, so seed 5's pilot geometry does not move.
-                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True)
-                world.build(geography)
+                planner = world.planner
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True, recipe=recipe,
+                                   base=world)
+                world.build(geography, planner)
         except MeshProblem as problem:
             # A dock cut left the water non-manifold: drop the site nearest the evidence.
             plans = world.planner.plans[1:]
@@ -1123,6 +1368,7 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
             if attempt == rebuilds or near[1] is None or near[0] > 60:
                 raise
             site = near[1].site
+            DIAG.rebuild(attempt, 'water_not_manifold', {'site': near[1].name})
             exclude.add((site['role'], site['rank']))
             drops.append(dict(role=site['role'], rank=site['rank'], site=near[1].name, stage='mesh',
                               reason='water_not_manifold', detail={'message': str(problem),
@@ -1132,12 +1378,16 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6):
         over = len(world.triangles) - TRIANGLE_TARGET
         if not new and over > 0 and attempt < rebuilds:
             # G0 budget (700k triangles): leave out boathouse groups until the world fits.
+            DIAG.rebuild(attempt, 'triangle_budget', {'triangles_over_target': over})
             trim += max(1, math.ceil(over / TRIANGLES_PER_SITE))
             drops.append(dict(role='boathouse', stage='mesh', reason='triangle_budget',
                               detail={'triangles_over_target': over, 'groups_left_out': trim}))
             continue
         if not new or attempt == rebuilds:
+            DIAG.rebuild(attempt, 'kept' if not new else 'kept_with_failed_sites',
+                         {'failed_sites': [f['site'] for f in new]} if new else None)
             break
+        DIAG.rebuild(attempt, 'sites_dropped', {'sites': [f['site'] for f in new]})
         for f in new:
             exclude.add((f['role'], f['rank']))
             drops.append(dict(role=f['role'], rank=f['rank'], site=f['site'], reason=f['reason'],

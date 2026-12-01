@@ -1,19 +1,34 @@
 #ifndef PROTEUS_BOAT_MAP_H
 #define PROTEUS_BOAT_MAP_H
 
+#include "core/boat_work.h"
 #include "core/geometry3d.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 
-// Read-only, process-lifetime map description. Water triangles come first (all three vertices at
-// y = 0), followed by raised land and buildings; triangles from bridge_first_triangle on are
-// authored geometry in flat colours, kept out of facade texturing and windows: the bridge and its
-// approaches, then in the outer map the A3.5a dressing. Coordinates use the map's east axis,
-// reflected relative to simulation X.
+struct BoatGeneratedWorld;
+
+// Read-only map description: process-lifetime, or a run-time world's (generation below). Water
+// triangles come first (all three vertices at y = 0), followed by raised land and buildings;
+// triangles from bridge_first_triangle on are authored geometry in flat colours, kept out of facade
+// texturing and windows: the bridge and its approaches, then in the outer map the A3.5a dressing.
+// Coordinates use the map's east axis, reflected relative to simulation X.
 typedef struct {
     const Mesh3D *mesh;
     size_t bridge_first_triangle;
+    // The generated world this is the navigation water of; NULL for any other map. Read it through
+    // boat_generated_world (core/boat_generated_world.h).
+    const struct BoatGeneratedWorld *generated;
+    // 0 for a description that lives for the whole process (every compiled map). A run-time
+    // world's two maps carry the number boat_generated_world_open gave them, never used again.
+    uint64_t generation;
 } BoatMapDescription;
+
+static inline uint64_t boat_map_generation(const BoatMapDescription *map)
+{
+    return map ? map->generation : 0;
+}
 
 typedef struct {
     unsigned int a, b;
@@ -54,6 +69,9 @@ size_t boat_map_leading_water(const Mesh3D *mesh);
 bool boat_map_init(BoatMap *map, const BoatMapDescription *description);
 // The same with a chosen positive collision cell size, for comparisons.
 bool boat_map_init_cell(BoatMap *map, const BoatMapDescription *description, float cell_size);
+// The same, with every step of the build spent from WORK (stage "index"); fails once it is over.
+bool boat_map_init_work(
+    BoatMap *map, const BoatMapDescription *description, float cell_size, BoatWork *work);
 // Safe on a zeroed, failed or already destroyed map.
 void boat_map_destroy(BoatMap *map);
 bool boat_map_ready(const BoatMap *map);
@@ -66,6 +84,8 @@ bool boat_map_water_contact(
 // boat_map_water_contact, adding the candidates it inspected to COST (may be NULL).
 bool boat_map_water_contact_cost(const BoatMap *map, Vector2 position, float clearance,
     Vector2 *water_normal, BoatMapQueryCost *cost);
+// The most candidates boat_map_water may inspect for this query, found without inspecting any.
+uint64_t boat_map_water_bound(const BoatMap *map, Vector2 position, float clearance);
 // The exhaustive scan of every water triangle and shore edge that the indexed queries reproduce
 // exactly: the same containment, nearest edge (the first in shore order on a tie), clearance
 // comparison and normal. For tests and review only.

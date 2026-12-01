@@ -4,6 +4,7 @@
 
 #include "audio/boat_audio.h"
 #include "boat_version.h"
+#include "core/boat_generated_world.h"
 #include "core/boat_helm.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
@@ -44,6 +45,7 @@
 #include "wake_velocity/wake_velocity_scenery.h"
 #include "wake_velocity/wake_velocity_servers.h"
 #include "wake_velocity/wake_velocity_work.h"
+#include "wake_velocity/wake_velocity_worlds.h"
 #if !defined(__EMSCRIPTEN__)
 #include "wake_velocity/wake_velocity_bridge.h"
 #endif
@@ -192,8 +194,11 @@ static void usage(void)
     cli_usage_section(stdout, "WORLD");
     cli_usage_line(
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
-    cli_usage_line(
-        stdout, "--start X,Z[,DEGREES]", "Place the boat on mapped water (heading 0 faces -Z)");
+    cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
+    cli_usage_line(stdout, "--world-pack FILE", "A world pack file named explicitly (developers)");
+    cli_usage_line(stdout, "--start X,Z[,DEGREES]|NAME",
+        "Place the boat on mapped water (heading 0 faces -Z)");
+    cli_usage_line(stdout, "", "NAME is a generated world's named start; R returns to it");
     cli_usage_line(stdout, "--skin NAME", "sweden|finland|denmark|norway|explorer|cabin|grodan");
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
     cli_usage_line(
@@ -250,7 +255,7 @@ static void usage(void)
     cli_usage_line(stdout, "--solo --ask --content NAME --save-mode MODE --data-dir DIR",
         "Title capture options; --save-mode is continue, new or delete");
     cli_usage_line(
-        stdout, "--time SECONDS", "Screenshot: 0..60; archipelago 0..900; replay 0..600");
+        stdout, "--time SECONDS", "Screenshot: 0..60; generated worlds 0..900; replay 0..600");
     cli_usage_line(
         stdout, "--clock SECONDS", "Start solo play with the world clock advanced (or MM:SS)");
     cli_usage_line(
@@ -306,6 +311,45 @@ static void usage(void)
     puts("\nSee docs/COMMAND_LINE.md for examples, restrictions and defaults.");
 }
 
+// stderr diagnostics for a generated world: its identity (unset parts say so) and every named
+// start its water refuses, with the reason. Compiled maps have no identity, so they print "unset".
+static void report_generated_world(
+    const BoatWorldDefinition *location, const BoatWorldResources *resources)
+{
+    const BoatGeneratedWorld *world = boat_generated_world(location->map);
+    if (!world)
+        return;
+    const BoatGeneratedIdentity *id = &world->identity;
+    char seed[16] = "unset", recipe[16] = "unset", hash[16] = "unset";
+    if (id->seed_set)
+        snprintf(seed, sizeof(seed), "%u", (unsigned)id->seed);
+    if (id->recipe)
+        snprintf(recipe, sizeof(recipe), "%u", id->recipe);
+    if (id->content_sha256[0])
+        snprintf(hash, sizeof(hash), "%.12s", id->content_sha256);
+    fprintf(stderr, "Generated world %s: seed %s, recipe %s, hash %s\n", location->name, seed,
+        recipe, hash);
+    BoatStartRefusal refused[16];
+    size_t count = boat_world_refused_starts(resources, refused, 16);
+    for (size_t i = 0; i < count && i < 16; ++i)
+        fprintf(stderr, "Start \"%s\" %s.\n", refused[i].name ? refused[i].name : "(unnamed)",
+            boat_start_reason_text(refused[i].reason));
+    if (count > 16)
+        fprintf(stderr, "%zu more starts are refused.\n", count - 16);
+}
+
+// One frame of progress text in the open window.
+static void draw_loading(const char *text)
+{
+    int scale = GetScreenHeight() / 200 > 1 ? GetScreenHeight() / 200 : 1;
+    BoatUiPalette palette = boat_ui_palette();
+    BeginDrawing();
+    ClearBackground(palette.panel);
+    boat_ui_text(text, (GetScreenWidth() - boat_ui_width(text, 8 * scale)) / 2,
+        GetScreenHeight() / 2 - 4 * scale, 8 * scale, palette.text);
+    EndDrawing();
+}
+
 // LOCATION's scenery, loaded now if it is not yet. Acquisition (wake_velocity_scenery.h) is
 // immediate in native builds, which read every pack at start; the browser fetches the outer pack
 // when a session there first needs it, and this draws its progress until it arrives. The river
@@ -322,13 +366,7 @@ static bool scenery_ready(const BoatWorldDefinition *location, const char *asset
         && !WindowShouldClose()) {
         char text[64];
         snprintf(text, sizeof(text), "LOADING %s %d%%", location->title, (int)(100 * progress));
-        int scale = GetScreenHeight() / 200 > 1 ? GetScreenHeight() / 200 : 1;
-        BoatUiPalette palette = boat_ui_palette();
-        BeginDrawing();
-        ClearBackground(palette.panel);
-        boat_ui_text(text, (GetScreenWidth() - boat_ui_width(text, 8 * scale)) / 2,
-            GetScreenHeight() / 2 - 4 * scale, 8 * scale, palette.text);
-        EndDrawing(); // Yields to the page, which receives the pack meanwhile.
+        draw_loading(text); // Yields to the page, which receives the pack meanwhile.
     }
     if (status != WAKE_SCENERY_READY)
         return false;
@@ -726,8 +764,48 @@ static void sync_room_music(WakeMusic *music, BoatMusicCatalog *catalog, const W
 }
 #endif
 
+// The worlds the game offers beside its built-in places.
+static WakeWorlds *registry(void)
+{
+    char assets[4096];
+    return wake_worlds(boat_asset_path(assets, sizeof(assets), "") ? assets : "");
+}
+
+// Load the world of a pack: registry entry ID, or FILE as named. Loading blocks, so it is announced
+// before: in the title's window, or on stderr when the session has not opened one yet. False with
+// study_failure set and nothing loaded.
+static bool enter_world(const char *id, const char *file)
+{
+    char path[4096];
+    WakeWorld named = wake_world_file(), *world = &named;
+    if (id) {
+        WakeWorlds *worlds = registry();
+        world = wake_worlds_find(worlds, id);
+        if (!world || !world->offered || !wake_worlds_path(worlds, world, path, sizeof(path))) {
+            if (world)
+                snprintf(study_failure, sizeof(study_failure), "World %s is not offered: %s.", id,
+                    world->refusal);
+            else
+                snprintf(study_failure, sizeof(study_failure), "No world called \"%s\".", id);
+            fprintf(stderr, "%s\n", study_failure);
+            return false;
+        }
+    }
+    if (IsWindowReady() && boat_ui_load())
+        draw_loading(TextFormat("LOADING %s", world->title));
+    else
+        fprintf(stderr, "Loading world %s.\n", file ? file : id);
+    if (wake_world_enter(world, file ? file : path, study_failure, sizeof(study_failure)))
+        return true;
+    fprintf(stderr, "%s\n", study_failure);
+    if (IsWindowReady())
+        boat_ui_unload();
+    return false;
+}
+
 static int study(int argc, char **argv)
 {
+    study_failure[0] = 0;
     WakeLightingReview lighting_review = { 0 };
     // Read by cleanup:, which early exits reach before the capture setup below.
     BoatGpuTimer performance_timer = { 0 };
@@ -770,8 +848,10 @@ static int study(int argc, char **argv)
     bool networked = false; // Joined a room with --connect (native builds only).
     const char *host_mode = NULL; // --host: the room this session starts and joins.
     bool location_set = false;
+    const char *world_id = NULL, *world_file = NULL; // --world, --world-pack.
     bool start_set = false;
     Vector3 start = { 0 }; // --start: simulation X, Z and heading in degrees.
+    const char *start_name = NULL; // --start NAME: a generated world's named start instead.
     long host_port = 0; // --port: the hosted room's UDP port.
     const char *plugin_path = NULL; // --plugin: the solo voyage's Lua package.
     const char *package_id = NULL; // --package: a bundled catalog entry in runtime mode.
@@ -805,6 +885,10 @@ static int study(int argc, char **argv)
             if (!location)
                 goto invalid;
             location_set = true;
+        } else if (strcmp(argv[i], "--world") == 0 && i + 1 < argc) {
+            world_id = argv[++i];
+        } else if (strcmp(argv[i], "--world-pack") == 0 && i + 1 < argc) {
+            world_file = argv[++i];
         } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
             const char *name = argv[++i];
             if (strcmp(name, "gpu") == 0)
@@ -898,11 +982,17 @@ static int study(int argc, char **argv)
         } else if (strcmp(argv[i], "--mouse-steering") == 0) {
             mouse_steering = true;
         } else if (strcmp(argv[i], "--start") == 0 && i + 1 < argc) {
-            float values[3] = { 0 };
-            int count = sscanf(argv[++i], "%f,%f,%f", &values[0], &values[1], &values[2]);
-            if (count < 2 || !isfinite(values[0]) || !isfinite(values[1]) || !isfinite(values[2]))
-                goto invalid;
-            start = (Vector3) { values[0], values[1], values[2] };
+            const char *argument = argv[++i];
+            if (strchr(argument, ',')) {
+                float values[3] = { 0 };
+                int count = sscanf(argument, "%f,%f,%f", &values[0], &values[1], &values[2]);
+                if (count < 2 || !isfinite(values[0]) || !isfinite(values[1])
+                    || !isfinite(values[2]))
+                    goto invalid;
+                start = (Vector3) { values[0], values[1], values[2] };
+            } else {
+                start_name = argument; // A generated world's named start.
+            }
             start_set = true;
         } else if (strcmp(argv[i], "--plugin") == 0 && i + 1 < argc) {
             plugin_path = argv[++i];
@@ -995,6 +1085,28 @@ static int study(int argc, char **argv)
         } else {
             goto invalid;
         }
+    }
+    // A pack world is free boating in its own water: every other mode names its reason.
+    const bool pack_world = world_id || world_file;
+    if (world_id && world_file) {
+        fprintf(stderr, "--world names a registered world; it cannot take --world-pack.\n");
+        goto invalid;
+    }
+    if (pack_world) {
+        const char *refusal = wake_world_refusal(&(WakeWorldModes) { .location = location_set,
+            .room = connect_to || host_mode || host_port,
+            .course = course,
+            .recording = data_dir || export_path,
+            .plugin = plugin_path || bridge_path,
+            .package = package_id,
+            .work = save_path || fresh_work || save_now,
+            .study = player_wake_set || object_crossing });
+        if (refusal) {
+            fprintf(stderr, "%s\n", refusal);
+            return 1;
+        }
+        // What the options below are checked against, until the pack replaces it.
+        location = boat_location(BOAT_LOCATION_ARCHIPELAGO);
     }
     // A working harbour is a package like any other: a free package with work sites, named by
     // --plugin DIR or --package ID, runs the work session.
@@ -1153,7 +1265,7 @@ static int study(int argc, char **argv)
     // Every solo session starts from a build-time catalog entry. Explicit --package IDs must
     // name this location's kind. The browser builds the same catalog into the game Wasm.
     const BoatPluginCatalogEntry *catalog = NULL;
-    if (!plugin_path && !connect_to && !(work_mode && !package_id)) {
+    if (!pack_world && !plugin_path && !connect_to && !(work_mode && !package_id)) {
         BoatPluginKind kind = work_mode           ? BOAT_PLUGIN_KIND_FREE
             : course                              ? BOAT_PLUGIN_KIND_COURSE
             : location->id == BOAT_LOCATION_OUTER ? BOAT_PLUGIN_KIND_VOYAGE
@@ -1180,13 +1292,17 @@ static int study(int argc, char **argv)
         }
     }
     // A full Skerry Reach day can be captured directly; other modes keep their bounded limits.
-    double capture_limit = replay_path              ? BOAT_REPLAY_MAX_SECONDS
-        : location->id == BOAT_LOCATION_ARCHIPELAGO ? 900
-                                                    : 60;
+    double capture_limit = replay_path        ? BOAT_REPLAY_MAX_SECONDS
+        : boat_generated_world(location->map) ? 900
+                                              : 60;
     if (time > capture_limit)
         goto invalid;
     if (start_set && (!location->mapped || course || replay_path || ghost_path || connect_to)) {
         fprintf(stderr, "--start places the boat in a mapped location's free boating.\n");
+        goto invalid;
+    }
+    if (start_name && !boat_generated_world(location->map)) {
+        fprintf(stderr, "--start NAME names a start of a generated world such as archipelago.\n");
         goto invalid;
     }
     if (frame_capture && (!frame_limit || screenshot)) {
@@ -1254,29 +1370,50 @@ static int study(int argc, char **argv)
         camera_settings.height = camera_default.height;
 
     SetTraceLogLevel(verbose ? LOG_INFO : LOG_WARNING);
+    if (pack_world) {
+        if (!enter_world(world_id, world_file))
+            return 1;
+        location = &wake_world()->definition;
+    }
     int width = 320, height = 200;
     Color *pixels = malloc(width * height * sizeof(*pixels));
-    if (!pixels)
+    if (!pixels) {
+        wake_world_leave();
         return 1;
+    }
     // Every location's physical resources: a joined room picks its own. Sessions, fleets and
     // replay views borrow them until shutdown.
     static BoatWorldResources worlds[BOAT_LOCATION_COUNT];
+    // A pack world stands in for the archipelago, whose own entry stays unready.
     for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
-        if (!boat_world_resources_init(&worlds[i], boat_location((BoatLocationId)i))) {
+        if (!(pack_world && i == BOAT_LOCATION_ARCHIPELAGO)
+            && !boat_world_resources_init(&worlds[i], boat_location((BoatLocationId)i))) {
             fprintf(
                 stderr, "Cannot prepare the %s world.\n", boat_location((BoatLocationId)i)->name);
             while (i--)
                 boat_world_resources_destroy(&worlds[i]);
+            wake_world_leave();
             free(pixels);
             return 1;
         }
+    const BoatWorldResources *resources
+        = pack_world ? &wake_world()->resources : &worlds[location->id];
     // The mapped locations' scenery packs, which every view draws (the core uses only their
     // compiled water). The browser fetches the outer pack the first time it is needed.
     char assets[4096];
     if (!boat_asset_path(assets, sizeof(assets), "") || !wake_scenery_startup(assets)) {
-        fprintf(stderr, "Cannot load the map scenery from %sgeometry/.\n", assets);
+        const char *failed = "a map";
+        for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
+            if (boat_location((BoatLocationId)i)->mapped
+                && !boat_scenery_of(boat_location((BoatLocationId)i)->map)) {
+                failed = boat_location((BoatLocationId)i)->name;
+                break;
+            }
+        fprintf(stderr, "Cannot load the %s scenery from %sgeometry/: %s.\n", failed, assets,
+            boat_scenery_cause_text(boat_scenery_last_cause()));
         for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
             boat_world_resources_destroy(&worlds[i]);
+        wake_world_leave();
         free(pixels);
         return 1;
     }
@@ -1304,19 +1441,14 @@ static int study(int argc, char **argv)
     float thrust_target = 0;
     BoatResetHold reset_hold = { 0 };
     BoatSession session;
-    boat_session_init(&session, &worlds[location->id],
-        study_water(location, waves, current, crossing_wake, player_wake));
-    if (start_set) {
-        session.boat.position = (Vector2) { start.x, start.y };
-        session.boat.heading = start.z * DEG2RAD;
-    }
+    boat_session_init(
+        &session, resources, study_water(location, waves, current, crossing_wake, player_wake));
     session.runs.ghost_visible = true;
     session.runs.export_path = export_path;
     ObjectStudy object_world = { 0 };
     ObjectStudy *objects = wake_objects ? &object_world : NULL;
     int result = 1;
     bool plugin_active = false;
-    study_failure[0] = 0;
     // Owns the revisions the session borrows, so it outlives the session (static, like WORLDS).
     static WakePlugin plugin;
     static WakeConsole console;
@@ -1324,6 +1456,31 @@ static int study(int argc, char **argv)
     static WorkRequests work_requests;
     wake_console_init(&console);
     wake_command_init(&command, wake_console_print, wake_console_clear, console_save, &console);
+    report_generated_world(location, resources);
+    if (start_set || boat_generated_world(location->map)) {
+        BoatLaunch launch = { .position = { start.x, start.y }, .heading = start.z * DEG2RAD };
+        if (start_name) {
+            const char *rejected = NULL;
+            if (!boat_world_launch(resources, start_name, &launch, &rejected)) {
+                snprintf(study_failure, sizeof(study_failure), "No start named \"%s\" in %s.",
+                    start_name, location->name);
+                fprintf(stderr, "%s\n", study_failure);
+                goto cleanup;
+            }
+            if (rejected)
+                fprintf(stderr, "Start \"%s\" is not clear water; launching from the spawn.\n",
+                    rejected);
+        }
+        if (start_set) {
+            // A generated world's reset returns here; the other locations keep the definition's.
+            if (boat_generated_world(location->map)) {
+                boat_session_set_launch(&session, launch.position, launch.heading);
+            } else {
+                session.boat.position = launch.position;
+                session.boat.heading = launch.heading;
+            }
+        }
+    }
     if (plugin_path) {
         if (!wake_plugin_open(&plugin, plugin_path, &session, wake_app_now())) {
             snprintf(study_failure, sizeof(study_failure), "%s", plugin.host.diagnostic.message);
@@ -1483,10 +1640,12 @@ static int study(int argc, char **argv)
     };
 #define LOCAL_ELIGIBLE()                                                                           \
     (!networked && !work_mode && objects && !objects->crossing && !session.runs.playing            \
-        && plugin_active                                                                           \
-        && (course ? plugin.host.kind == BOAT_PLUGIN_KIND_COURSE                                   \
-                   : plugin.host.kind == BOAT_PLUGIN_KIND_FREE                                     \
-                    || (plugin.host.kind == BOAT_PLUGIN_KIND_VOYAGE && session.voyage_route)))
+        && (pack_world                                                                             \
+            || (plugin_active                                                                      \
+                && (course ? plugin.host.kind == BOAT_PLUGIN_KIND_COURSE                           \
+                           : plugin.host.kind == BOAT_PLUGIN_KIND_FREE                             \
+                            || (plugin.host.kind == BOAT_PLUGIN_KIND_VOYAGE                        \
+                                && session.voyage_route)))))
     if (clock_set) {
         if (!LOCAL_ELIGIBLE()) {
             fprintf(stderr, "--clock needs a solo free boating or voyage session.\n");
@@ -1499,7 +1658,7 @@ static int study(int argc, char **argv)
     if (demo_idle)
         session.presentation.camera_heading = session.boat.heading;
     // A replay is viewed in its own recorded water, never by writing into the live session.
-    const bool archipelago_cycle = location->id == BOAT_LOCATION_ARCHIPELAGO && !daylight_set
+    const bool archipelago_cycle = boat_generated_world(location->map) && !daylight_set
         && !lighting_hour_set && !work_mode && !course;
     BoatViewProps archipelago_light = { 0 };
     BoatViewState live_view, playback;
@@ -1535,7 +1694,8 @@ static int study(int argc, char **argv)
         scripted_local = LOCAL_ELIGIBLE();
         if (scripted_local) {
             local_plugin(&local, &plugin, plugin_active);
-            wake_plugin_attach(&plugin, &plugin_authority);
+            if (plugin_active)
+                wake_plugin_attach(&plugin, &plugin_authority);
         }
         if (scripted_local
             && (!wake_local_open(&local, &session, objects, worlds, 0)
@@ -1620,7 +1780,8 @@ static int study(int argc, char **argv)
         goto cleanup;
     wake_app_session_open(vsync);
     if (scenery_deferred && !scenery_ready(location, assets)) {
-        fprintf(stderr, "Cannot load the %s scenery.\n", location->name);
+        fprintf(stderr, "Cannot load the %s scenery: %s.\n", location->name,
+            boat_scenery_cause_text(boat_scenery_last_cause()));
         goto cleanup;
     }
     if (initial_cpu_draw_pending) {
@@ -1786,7 +1947,8 @@ static int study(int argc, char **argv)
     // A capture's local session already ran its scripted drive (L6).
     if (!local.active && LOCAL_ELIGIBLE()) {
         local_plugin(&local, &plugin, plugin_active);
-        wake_plugin_attach(&plugin, &plugin_authority);
+        if (plugin_active)
+            wake_plugin_attach(&plugin, &plugin_authority);
         if (!wake_local_open(&local, &session, objects, worlds, GetTime())) {
             snprintf(study_failure, sizeof(study_failure), "Single player could not start: %s.",
                 local.local.failure);
@@ -2263,7 +2425,8 @@ static int study(int argc, char **argv)
                 // L7: a session that started by viewing a replay (--replay) runs no authority;
                 // its restart is the first live run, which starts the local session.
                 local_plugin(&local, &plugin, plugin_active);
-                wake_plugin_attach(&plugin, &plugin_authority);
+                if (plugin_active)
+                    wake_plugin_attach(&plugin, &plugin_authority);
                 if (!wake_local_open(&local, &session, objects, worlds, GetTime())) {
                     snprintf(study_failure, sizeof(study_failure),
                         "Single player could not start: %s.", local.local.failure);
@@ -2544,7 +2707,8 @@ static int study(int argc, char **argv)
             && boat_gpu_timer_begin(&performance_timer, performance_frame);
         // A joined room may select a location whose pack the browser has not fetched yet.
         if (!scenery_ready(view_world->definition, assets)) {
-            fprintf(stderr, "Cannot load the %s scenery.\n", view_world->definition->name);
+            fprintf(stderr, "Cannot load the %s scenery: %s.\n", view_world->definition->name,
+                boat_scenery_cause_text(boat_scenery_last_cause()));
             result = 1;
             break;
         }
@@ -2682,11 +2846,11 @@ static int study(int argc, char **argv)
             boat_voyage_hud(&session.voyage, &session.boat, live_view.time, GetScreenWidth());
         if (plugin_active && plugin.authoring)
             wake_plugin_draw(&plugin, 12, (int)destination.y + (height - 48) * scale - 20);
-        const char *discovered = !networked
-            ? wake_discovery_update(&discoveries, location->id, view->boat.position, live_view.time)
-            : NULL;
+        const char *discovered = !networked ? wake_discovery_update(&discoveries, location->map,
+                                                  view->boat.position, live_view.time)
+                                            : NULL;
         if (discovered)
-            boat_ui_text(TextFormat("SKERRY REACH / %s", discovered), 12, 64, 16, SKYBLUE);
+            boat_ui_text(TextFormat("%s / %s", location->title, discovered), 12, 64, 16, SKYBLUE);
         if (notice)
             boat_ui_text(notice, 12, 36, 20, ORANGE);
         else if (view->boat.motion_state == BOAT_CAPSIZED)
@@ -3001,7 +3165,11 @@ cleanup:
     boat_cpu_view_destroy(&cpu_view);
     for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
         boat_world_resources_destroy(&worlds[i]);
-    boat_scenery_unload(); // After every view that borrowed it.
+    if (!wake_world_leave()) // After every session, view and chart of it; reports the bug.
+        result = 1;
+    if (!boat_scenery_unload()) // After every view that borrowed it.
+        fprintf(stderr, "Scenery release refused: %s.\n",
+            boat_scenery_cause_text(boat_scenery_last_cause()));
     renderer3d_destroy(&renderer);
     free(pixels);
     return result;
@@ -3035,7 +3203,10 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
             arguments[count++] = "--data-dir";
             arguments[count++] = (char *)settings->data_dir;
         }
-    } else if (settings->location == BOAT_LOCATION_COUNT)
+    } else if (boat_title_world(settings)) {
+        arguments[count++] = "--world";
+        arguments[count++] = boat_title_world(settings)->id;
+    } else if (settings->location >= BOAT_LOCATION_COUNT)
         arguments[count++] = "--course";
     else {
         if (settings->location != BOAT_LOCATION_ARCHIPELAGO) {
@@ -3068,7 +3239,9 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     const char *lighting_option, *lighting_value;
     // Working Harbour owns a saved cycle. Skerry Reach uses a simulation-time cycle when
     // the title keeps the default Day choice; explicit CLI light and other title choices win.
-    bool archipelago_default = settings->location == BOAT_LOCATION_ARCHIPELAGO
+    // So do the pack worlds.
+    bool archipelago_default
+        = (settings->location == BOAT_LOCATION_ARCHIPELAGO || boat_title_world(settings))
         && settings->lighting == BOAT_TITLE_LIGHTING_DAY;
     if (!working_harbour && !archipelago_default
         && boat_title_lighting_cli(
@@ -3087,12 +3260,13 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
 
 // --title-start PLACE [OPTIONS]: the title's START with default settings and no menu, so a test
 // proves that every PLACE the panel offers opens. PLACE is basin, outer, outer-standard,
-// archipelago, outer-harbor-life, outer-grodan, outer-canal-tour, outer-working-harbour or
-// basin-trial.
+// archipelago, outer-harbor-life, outer-grodan, outer-canal-tour, outer-working-harbour,
+// basin-trial or a registered world's id.
 static int title_start(int argc, char **argv)
 {
     BoatTitleSettings settings;
     boat_title_defaults(&settings);
+    settings.worlds = registry();
     const char *place = argv[2];
     const BoatWorldDefinition *location = boat_location_find(place);
     bool known = location != NULL;
@@ -3108,6 +3282,7 @@ static int title_start(int argc, char **argv)
                 settings.outer_content = i;
                 known = true;
             }
+    known = known || boat_title_select_world(&settings, place);
     if (!known) {
         fprintf(stderr, "--title-start: unknown place %s.\n", place);
         return 1;
@@ -3192,7 +3367,7 @@ int main(int argc, char **argv)
     if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture && !touch_menu)
         return study(argc, argv);
     BoatTitleSettings settings;
-    boat_title_load(&settings);
+    boat_title_load(&settings, registry());
     settings.touch = touch_menu;
     BoatTitleCapture capture_options = { false, false, 0 };
     if (capture) {
@@ -3261,6 +3436,7 @@ int main(int argc, char **argv)
         if (choice == BOAT_TITLE_SINGLE && title_single(&settings, 0, NULL))
             snprintf(settings.message, sizeof(settings.message), "%s",
                 study_failure[0] ? study_failure : "Single player stopped.");
+        boat_title_check_place(&settings); // A world whose pack was refused is no longer offered.
 #ifdef PROTEUS_BOAT_NET
         if (choice == BOAT_TITLE_JOIN || choice == BOAT_TITLE_HOST)
             title_join(&settings, choice == BOAT_TITLE_HOST);

@@ -505,7 +505,7 @@ static int lifecycle(void)
     participant_end(a);
     BoatWorldDefinition unmapped_river = *river;
     unmapped_river.mapped = false;
-    a->resources = (BoatWorldResources) { river, { 0 } };
+    a->resources = (BoatWorldResources) { river, { 0 }, 0 };
     CHECK(!boat_world_resources_init(&a->resources, &unmapped_river));
     CHECK(!boat_world_resources_ready(&a->resources) && !a->resources.definition);
 

@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import package_plugin_tools  # noqa: E402
+import world_registry  # noqa: E402
 
 
 def run(*args):
@@ -35,6 +36,10 @@ def main():
     app = output / "Wake Velocity.app"
     if app.exists():
         raise SystemExit(f"Refusing to overwrite existing app: {app}")
+    try:
+        world_registry.install(build)  # Every registered pack is there, before anything is made.
+    except world_registry.RegistryError as error:
+        raise SystemExit(f"Refusing to package: {error}")
     executable = build / "wake_velocity"
     # The plugin authoring tools' isolated validator ships beside the game.
     worker = build / "boat_plugin_worker"
@@ -72,6 +77,8 @@ def main():
         sidecars = ("water_atlas.bin", "ambient.bin") if name == "outer" else ()
         for file in ("manifest.json", "scenery.bin", *sidecars):
             shutil.copy2(root / "assets/geometry" / name / file, assets / "geometry" / name)
+    # The generated worlds the game offers.
+    world_registry.install(build, assets)
     # Reference Lua plugins (--plugin) and their authoring tools; authors copy an example
     # somewhere writable to edit it. Nested code must live in Contents/MacOS to be signed.
     package_plugin_tools.install(resources / "authoring", worker,
