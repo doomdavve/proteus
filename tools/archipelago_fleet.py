@@ -569,7 +569,7 @@ def plan_world(world, records, log=print, workers=None):
             for ground in grounds[:6 if n == 0 else 1]:    # plan_fishing tries six from the first berth
                 wanted_trips[trip_key(berth, ground)] = (berth, ground, V.SPEEDS['fishing'], FISH_DWELL)
     for site, berth in homes[:LEISURE_WANTED + 1]:
-        for target in leisure_order(site, targets)[:2]:
+        for target in leisure_order(site, targets)[:3]:
             for point in target_points(target, router.clear)[:2]:
                 wanted_trips[trip_key(berth, point)] = (berth, point, V.SPEEDS['leisure'], LEISURE_DWELL)
     jobs = {('leg', a.name, b.name): (lambda a=a, b=b: safely(raw_leg, a.visit, b.visit))
