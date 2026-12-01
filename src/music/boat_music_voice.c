@@ -19,7 +19,7 @@ static void u32(unsigned char *p, unsigned v)
 
 bool boat_music_reference_wave(BoatMusicWave kind, unsigned char **wav, size_t *size)
 {
-    if (!wav || !size || kind < BOAT_MUSIC_BOATING_KEYS || kind > BOAT_MUSIC_BOATING_BASS)
+    if (!wav || !size || !boat_music_wave_is_boating_ref(kind))
         return false;
     enum { RATE = 22050, COUNT = RATE * 3, BYTES = 44 + COUNT * 2 };
     double *values = malloc(COUNT * sizeof(*values));

@@ -682,6 +682,10 @@ static void music_wire(Wire *w, BoatPluginDecoded *d)
         BoatMusicVoice *v = &m->voices[i];
         string(w, v->id, sizeof(v->id));
         v->wave = (BoatMusicWave)integer(w, v->wave, 1);
+        if (w->reading && !boat_music_wave_is_valid(v->wave)) {
+            w->ok = false;
+            return;
+        }
         v->attack_ms = (unsigned)integer(w, v->attack_ms, 2);
         v->release_ms = (unsigned)integer(w, v->release_ms, 2);
         v->polyphony = (unsigned)integer(w, v->polyphony, 1);

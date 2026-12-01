@@ -385,7 +385,7 @@ float wake_music_controller_package_gain(const BoatMusicPackage *package)
     unsigned ref_parts = 0;
     for (unsigned p = 0; p < package->part_count && p < BOAT_MUSIC_PARTS_MAX; ++p) {
         unsigned v = package->parts[p].voice;
-        if (v < package->voice_count && package->voices[v].wave >= BOAT_MUSIC_BOATING_KEYS)
+        if (v < package->voice_count && boat_music_wave_is_boating_ref(package->voices[v].wave))
             ref_parts++;
     }
     if (ref_parts == package->part_count)

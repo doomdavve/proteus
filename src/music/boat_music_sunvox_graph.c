@@ -124,7 +124,12 @@ bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, u
     for (unsigned part = 0; ok && part < package->part_count; ++part) {
         const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
         const BoatMusicControl *control = &selection->controls[part];
-        bool reference = voice->wave >= BOAT_MUSIC_BOATING_KEYS;
+        bool reference = boat_music_wave_is_boating_ref(voice->wave);
+        if (!boat_music_wave_is_valid(voice->wave)
+            || (!reference && (unsigned)voice->wave >= sizeof(waveform) / sizeof(waveform[0]))) {
+            ok = false;
+            break;
+        }
         int generator = sv_new_module(
             slot, reference ? "Sampler" : "Generator", package->parts[part].id, 0, 0, 0);
         int filter = sv_new_module(slot, "Filter", package->parts[part].id, 0, 0, 0);

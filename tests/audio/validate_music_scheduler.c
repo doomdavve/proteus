@@ -726,6 +726,65 @@ static bool test_fixtures_transition_live(const char *audition_dir, const char *
     return true;
 }
 
+static bool test_sound_bank_voices_schedule(void)
+{
+    static const char *const new_waves[13] = {
+        "juno-pad",
+        "juno-strings",
+        "sh101-bass",
+        "synth-pluck",
+        "analog-lead",
+        "analog-brass",
+        "sub-bass",
+        "fm-epiano",
+        "fm-bell",
+        "fm-bass",
+        "warm-organ",
+        "drum-kit",
+        "punch-kick",
+    };
+    const char *src
+        = "return { free={version=1}, music={version=1,cue='bank-check',bank='instruments',"
+          "tempo_milli_bpm=100000,beats_per_bar=4,ticks_per_quarter=96,phrase_ticks=1536,"
+          "transition_ticks=384,parts={{id='lead',voice='keys'}},default_mood='calm',moods={"
+          "{id='calm',controls={{part='lead',gain=.5,brightness=.5}},"
+          "notes={{tick=0,duration=96,part='lead',note=60,velocity=90}}},"
+          "{id='bright',controls={{part='lead',gain=.7,brightness=.8}},"
+          "notes={{tick=0,duration=96,part='lead',note=64,velocity=90}}}}}}";
+    BoatMusicScheduler sched;
+    CHECK(boat_music_scheduler_init(&sched));
+    BoatPluginDiagnostic diag;
+    for (unsigned i = 0; i < 13; i++) {
+        char bank[256], bank_sha[65];
+        snprintf(bank, sizeof(bank),
+            "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","
+            "\"wave\":\"%s\",\"attack_ms\":20,\"release_ms\":250,\"polyphony\":2}]}",
+            new_waves[i]);
+        boat_music_sha256_hex(bank, strlen(bank), bank_sha);
+        BoatMusicPackage pkg;
+        CHECK(decode_source(src, bank, bank_sha, &pkg, &diag));
+        CHECK(pkg.voices[0].wave == (BoatMusicWave)(BOAT_MUSIC_JUNO_PAD + i));
+        if (i == 0) {
+            CHECK(boat_music_scheduler_start(&sched, &pkg, 1, 0x55u, &diag));
+        } else {
+            CHECK(boat_music_scheduler_stage_package(&sched, &pkg, &diag));
+            CHECK(boat_music_scheduler_commit(&sched, &diag));
+            CHECK(boat_music_scheduler_step(&sched, 19200, NULL, 0, NULL, &diag));
+        }
+        BoatMusicEvent events[64];
+        size_t count = 0;
+        CHECK(boat_music_scheduler_step(&sched, 4096, events, 64, &count, &diag));
+    }
+    // Invalid wave enum cannot be staged in the scheduler.
+    BoatMusicPackage bad_pkg;
+    CHECK(decode_source(src, BANK, BANK_DIGEST, &bad_pkg, &diag));
+    bad_pkg.voices[0].wave = BOAT_MUSIC_WAVE_COUNT;
+    CHECK(!boat_music_scheduler_stage_package(&sched, &bad_pkg, &diag));
+    CHECK(diag.status == BOAT_PLUGIN_SCHEMA);
+    boat_music_scheduler_shutdown(&sched);
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     const char *audition_dir = argc > 1 ? argv[1] : NULL;
@@ -733,7 +792,7 @@ int main(int argc, char **argv)
     if (!test_rational_tempo_drift() || !test_transition_grid_retains_position()
         || !test_mid_note_switch_and_reversals() || !test_smoothing_and_mid_ramp_reversal()
         || !test_queue_and_diagnostics_and_objective() || !test_fixed_seed_determinism()
-        || !test_reload_retire_rapid_and_undo()
+        || !test_reload_retire_rapid_and_undo() || !test_sound_bank_voices_schedule()
         || !test_fixtures_transition_live(audition_dir, example_dir))
         return 1;
     printf("music scheduler: %u checks passed\n", checks);

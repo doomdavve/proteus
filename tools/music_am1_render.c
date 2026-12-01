@@ -74,11 +74,11 @@ static bool check_package(const BoatMusicPackage *package, unsigned mood, unsign
         if (voice_index >= package->voice_count)
             return false;
         const BoatMusicVoice *voice = &package->voices[voice_index];
-        if (voice->wave < BOAT_MUSIC_SINE || voice->wave > BOAT_MUSIC_BOATING_BASS
-            || !voice->polyphony || voice->polyphony > 4 || voice->attack_ms < 4
-            || voice->attack_ms > 500 || voice->release_ms < 10 || voice->release_ms > 2000)
+        if (!boat_music_wave_is_valid(voice->wave) || !voice->polyphony || voice->polyphony > 4
+            || voice->attack_ms < 4 || voice->attack_ms > 500 || voice->release_ms < 10
+            || voice->release_ms > 2000)
             return false;
-        if (voice->wave >= BOAT_MUSIC_BOATING_KEYS
+        if (boat_music_wave_is_boating_ref(voice->wave)
             && (voice->attack_ms != (voice->wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
                 || voice->release_ms != 10))
             return false;

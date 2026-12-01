@@ -317,16 +317,38 @@ bool boat_music_bank_decode(const char *bytes, size_t size, const char *file,
             || !json_integer(&j, at, "release_ms", 10, 2000, &v->release_ms)
             || !json_integer(&j, at, "polyphony", 1, 4, &v->polyphony))
             goto bad;
-        static const char *const waves[] = { "sine", "triangle", "saw", "square", "boating-keys",
-            "boating-hum", "boating-bass" };
+        static const char *const waves[] = {
+            "sine",
+            "triangle",
+            "saw",
+            "square",
+            "boating-keys",
+            "boating-hum",
+            "boating-bass",
+            "juno-pad",
+            "juno-strings",
+            "sh101-bass",
+            "synth-pluck",
+            "analog-lead",
+            "analog-brass",
+            "sub-bass",
+            "fm-epiano",
+            "fm-bell",
+            "fm-bass",
+            "warm-organ",
+            "drum-kit",
+            "punch-kick",
+        };
+        _Static_assert(sizeof(waves) / sizeof(waves[0]) == BOAT_MUSIC_WAVE_COUNT,
+            "wave table must match BoatMusicWave");
         unsigned wave = 0;
-        while (wave < sizeof(waves) / sizeof(waves[0]) && strcmp(text, waves[wave]))
+        while (wave < BOAT_MUSIC_WAVE_COUNT && strcmp(text, waves[wave]))
             wave++;
-        if (wave == sizeof(waves) / sizeof(waves[0]))
+        if (wave == BOAT_MUSIC_WAVE_COUNT)
             goto bad;
         v->wave = (BoatMusicWave)wave;
-        if (wave >= BOAT_MUSIC_BOATING_KEYS
-            && (v->attack_ms != (wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
+        if (boat_music_wave_is_boating_ref(v->wave)
+            && (v->attack_ms != (v->wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
                 || v->release_ms != 10)) {
             fail(d, BOAT_PLUGIN_SCHEMA, file, "voices",
                 "boating voice recipes require their reference attack and 10 ms retirement bound");
@@ -483,10 +505,10 @@ static bool package_structure_valid(const BoatMusicPackage *p, BoatPluginDiagnos
     for (unsigned i = 0; i < p->voice_count; i++) {
         const BoatMusicVoice *voice = &p->voices[i];
         if (!boat_music_id_valid(voice->id, sizeof(voice->id))
-            || voice->wave > BOAT_MUSIC_BOATING_BASS || voice->attack_ms < 4
+            || !boat_music_wave_is_valid(voice->wave) || voice->attack_ms < 4
             || voice->attack_ms > 500 || voice->release_ms < 10 || voice->release_ms > 2000
             || voice->polyphony < 1 || voice->polyphony > 4
-            || (voice->wave >= BOAT_MUSIC_BOATING_KEYS
+            || (boat_music_wave_is_boating_ref(voice->wave)
                 && (voice->attack_ms != (voice->wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
                     || voice->release_ms != 10))) {
             fail(d, BOAT_PLUGIN_SCHEMA, "bank.json", "voices", "invalid voice definition");

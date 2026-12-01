@@ -142,7 +142,10 @@ bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, u
     for (unsigned part = 0; part < package->part_count; ++part) {
         const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
         const BoatMusicControl *control = &selection->controls[part];
-        bool reference = voice->wave >= BOAT_MUSIC_BOATING_KEYS;
+        bool reference = boat_music_wave_is_boating_ref(voice->wave);
+        if (!boat_music_wave_is_valid(voice->wave)
+            || (!reference && (unsigned)voice->wave > (unsigned)BOAT_MUSIC_SQUARE))
+            return false;
         int ref_idx = reference ? (int)(voice->wave - BOAT_MUSIC_BOATING_KEYS) : -1;
         if (reference) {
             if (ref_idx < 0 || ref_idx >= 3)
