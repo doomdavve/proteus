@@ -1,5 +1,11 @@
 # Windows Wake Velocity builds
 
+C17 atomics: the project CMake configuration enables `/experimental:c11atomics` for MSVC C
+compilation, in addition to C17. This is required by the adaptive music headers shared by the
+game, study and validators. It applies to both Ninja and Visual Studio generators; no extra
+manual configure option is needed. See
+[Microsoft's conformance notes](https://learn.microsoft.com/en-us/cpp/overview/visual-cpp-language-conformance?view=msvc-170).
+
 Plugin authoring tools (P4.7, 2026-10-30): the ZIP also carries `boat_plugin_worker.exe`, the
 `authoring` tools and the three example plugins in `assets/plugins`, installed by
 `tools/package_plugin_tools.py`; the relocated check runs the packaged tools' validate, preview

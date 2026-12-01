@@ -525,3 +525,26 @@ under sandbox restrictions; an explicit rerun of those tests outside the sandbox
 passed 17/17 in 2.76 seconds. Changed documentation local link paths and the bank
 manifest size/SHA-256 were checked. Speaker listening and preference for the
 instrument trial remain unverified by these automated checks.
+
+## AM3 Windows C atomics build fix — 2026-12-01
+
+Windows [PR #244 CI run](https://github.com/doomdavve/proteus/actions/runs/46712789115/job/142876567821)
+failed with C1189 in `vcruntime_c11_stdatomic.h`: the game, controller and music translation
+units include music headers containing C atomic fields. MSVC's C17 mode alone does not enable
+these; the project now supplies `/experimental:c11atomics` to MSVC C targets after dependency
+setup and before project modules and validators. This also covers `wake_study` and the music
+controller validator, independently of generator and optional SunVox backend selection.
+The [Windows guide](WINDOWS_BUILD.md) records the build requirement.
+
+Current state: fix implemented locally; Windows production admission remains open.
+Next: apply the fix to PR #244 and verify its Windows CI build. This build-only change does
+not alter the remaining browser, human listening or AM4–AM5 work.
+
+Verification on macOS Apple Silicon, Debug, 2026-12-01: configure and full build passed with
+SunVox SDK unset (fallback backend); the only compiler warning was in raylib's bundled
+`stb_vorbis.c`. Full CTest ran all 644 enabled tests: 627 passed under the sandbox and 17
+socket-dependent tests failed there. `ctest --preset full --rerun-failed` outside the sandbox
+passed all 17, completing the suite across both runs. `git diff --check` passed; changed local
+document links resolve. No new playback check was needed for this build-only change. MSVC
+and Windows execution are unavailable on this host; no Windows pass or playback acceptance
+is claimed.
