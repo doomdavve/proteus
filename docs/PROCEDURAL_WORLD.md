@@ -144,8 +144,10 @@ height bands (`tools/world_recipe.py` validates it strictly; `tools/recipes/lofo
 example). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
-`python3 -I tools/skyline_measure.py BAKE_DIR...` prints the land horizon's elevation angles from fixed
-open-water points of a bake (median, and share of bearings above 3 degrees). Pass `--shore-step 8`
+`python3 -I tools/skyline_measure.py PLAIN_DIR [BAKE_DIR...]` prints the land horizon's elevation
+angles (median, and share of bearings above 3 degrees) of each bake from two sets of points taken
+from the first: open water at least 300 m from land (farthest-point sampling of the water cells) and
+the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
 when comparing with the shipped bakes: the bake function's own default is 16.
 
 ```sh

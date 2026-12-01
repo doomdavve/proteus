@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Skyline measure of a bake (docs/THEMED_WORLDS_PLAN.md, TW1), standard library only.
+"""Skyline measure of a bake (docs/THEMED_WORLDS_PLAN.md), standard library only.
 
-From fixed open-water points the land horizon's elevation angle is found for evenly spaced
-bearings, from the baked ground table in life.h (32 m cells, 0 on water, the maximum of nine
-samples per cell) out to the far plane, for a helm at 6 m. A bearing with no land above eye level
-counts 0 degrees. The points come from the water alone (at least 300 m from any land cell, spread
-evenly in row-major order), so every bake of one seed with the same shoreline gets the same
-points. It guides placement; it is not a judgement of the look.
+The land horizon's elevation angle is found for evenly spaced bearings, from the baked ground table
+in life.h (32 m cells, 0 on water, the maximum of nine samples per cell) out to the far plane, for a
+helm at 6 m. A bearing with no land above eye level counts 0 degrees. Two sets of points are
+reported, both from the first bake given (the plain seed), so every bake of the seed is measured
+from the same places: open water (at least 300 m from land, see water_points) and the spawn and
+named starts of its world.pack, which are what the player sees first. A bake whose land cells differ from the
+first one's is refused. It guides placement; it is not a judgement of the look.
 
-    python -I tools/skyline_measure.py BAKE_DIR [BAKE_DIR ...]
+    python -I tools/skyline_measure.py PLAIN_BAKE_DIR [BAKE_DIR ...]
 """
 import argparse
 import math
@@ -53,22 +54,45 @@ def read_ground(life_text):
                   [int(v) for v in re.findall(r"\d+", body)])
 
 
-def water_points(ground, count=POINTS, clear_m=CLEAR_M):
-    """Deterministic open-water points: water cells at least clear_m from any land cell (and from
-    the table's edge), every k-th in row-major order so they spread over the map."""
+def clear_cells(ground, clear_m=CLEAR_M):
+    """Water cells at least clear_m from any land cell and from the table's edge, row by row."""
     reach = math.ceil(clear_m / ground.step)
-    land = [(i, j) for j in range(ground.rows) for i in range(ground.cols)
-            if ground.cm[j * ground.cols + i] > 0]
+    disc = [(di, dj) for dj in range(-reach, reach + 1) for di in range(-reach, reach + 1)
+            if math.hypot(di, dj) * ground.step < clear_m]
     near = set()
-    for i, j in land:
-        for dj in range(-reach, reach + 1):
-            for di in range(-reach, reach + 1):
-                if math.hypot(di, dj) * ground.step < clear_m:
-                    near.add((i + di, j + dj))
-    found = [(i, j) for j in range(reach, ground.rows - reach) for i in range(reach, ground.cols - reach)
-             if (i, j) not in near]
-    stride = max(1, len(found) // count)
-    return [(ground.x0 + i * ground.step, ground.z0 + j * ground.step) for i, j in found[::stride][:count]]
+    for k, cm in enumerate(ground.cm):
+        if cm > 0:
+            i, j = k % ground.cols, k // ground.cols
+            near.update((i + di, j + dj) for di, dj in disc)
+    return [(i, j) for j in range(reach, ground.rows - reach)
+            for i in range(reach, ground.cols - reach) if (i, j) not in near]
+
+
+def spread(cells, count):
+    """Farthest-point sampling: first the cell nearest the cells' mean, then each time the cell
+    farthest from those chosen (ties to the smallest cell), so every separate water is reached."""
+    if not cells:
+        return []
+    cells = sorted(cells)
+    mi, mj = sum(c[0] for c in cells) / len(cells), sum(c[1] for c in cells) / len(cells)
+    chosen = [min(cells, key=lambda c: ((c[0] - mi) ** 2 + (c[1] - mj) ** 2, c))]
+    away = [math.inf] * len(cells)
+    while len(chosen) < min(count, len(cells)):
+        i, j = chosen[-1]
+        away = [min(d, (c[0] - i) ** 2 + (c[1] - j) ** 2) for d, c in zip(away, cells)]
+        chosen.append(cells[away.index(max(away))])
+    return chosen
+
+
+def water_points(ground, count=POINTS, clear_m=CLEAR_M):
+    """Deterministic open-water points spread over the water, in metres."""
+    return [(ground.x0 + i * ground.step, ground.z0 + j * ground.step)
+            for i, j in spread(clear_cells(ground, clear_m), count)]
+
+
+def same_land(a, b):
+    return ((a.x0, a.z0, a.step, a.cols, a.rows) == (b.x0, b.z0, b.step, b.cols, b.rows)
+            and all((p > 0) == (q > 0) for p, q in zip(a.cm, b.cm)))
 
 
 def horizon_deg(ground, point, bearing_deg, helm_m=HELM_M, far_m=FAR_M, step_m=STEP_M):
@@ -99,14 +123,26 @@ def measure(ground, points=None, bearings=BEARINGS):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("bakes", nargs="+", type=Path)
-    for bake in parser.parse_args().bakes:
-        result = measure(read_ground((bake / "life.h").read_text()))
-        print(f"{bake}: {len(result['points'])} points, median {result['median_deg']:.2f} deg, "
-              f"{100 * result['share_above']:.1f}% of bearings above {ABOVE_DEG:g} deg")
-        for p in result["points"]:
-            print(f"  ({p['point'][0]:6d},{p['point'][1]:6d}) median {p['median_deg']:5.2f} deg  "
-                  f"above {100 * p['share_above']:5.1f}%")
+    parser.add_argument("bakes", nargs="+", type=Path, help="bake directories, the plain seed first")
+    bakes = parser.parse_args().bakes
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import world_pack
+    plain = read_ground((bakes[0] / "life.h").read_text())
+    pack = world_pack.decode((bakes[0] / "world.pack").read_bytes())
+    starts = [dict(pack["world"], name="(spawn)", position=pack["world"]["spawn"])] + pack["starts"]
+    sets = [("open water", [""] * POINTS, water_points(plain)),
+            ("starts", [s["name"] for s in starts], [s["position"] for s in starts])]
+    for bake in bakes:
+        ground = read_ground((bake / "life.h").read_text())
+        if not same_land(plain, ground):
+            raise SystemExit(f"{bake}: land cells differ from {bakes[0]}")
+        for label, names, points in sets:
+            result = measure(ground, points)
+            print(f"{bake}: {label}, {len(points)} points: median {result['median_deg']:.2f} deg, "
+                  f"{100 * result['share_above']:.1f}% of bearings above {ABOVE_DEG:g} deg")
+            for name, p in zip(names, result["points"]):
+                print(f"  ({p['point'][0]:6.0f},{p['point'][1]:6.0f}) median {p['median_deg']:5.2f} deg  "
+                      f"above {100 * p['share_above']:5.1f}%  {name}")
 
 
 if __name__ == "__main__":

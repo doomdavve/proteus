@@ -2,6 +2,7 @@
 """TW1: recipe validation and the skyline measure, on synthetic data (no bake, no waiting)."""
 import copy
 import json
+import math
 from pathlib import Path
 import sys
 import unittest
@@ -121,6 +122,32 @@ class SkylineTest(unittest.TestCase):
     def test_points_same_when_only_heights_change(self):
         a, b = grid(60, 60, {(30, 30): 20}), grid(60, 60, {(30, 30): 500})
         self.assertEqual(sky.water_points(a), sky.water_points(b))
+
+    def test_points_spread(self):
+        # Every k-th cell in row-major order put most points in one column (TW1). On an open
+        # square every quarter gets points and no two are close, whatever the row length.
+        pts = sky.water_points(grid(60, 60), count=12)
+        self.assertEqual(len(set(pts)), 12)
+        mid = 30 * 32
+        self.assertEqual(len({(x < mid, z < mid) for x, z in pts}), 4)
+        self.assertGreaterEqual(min(math.dist(a, b) for k, a in enumerate(pts) for b in pts[:k]), 320)
+
+    def test_spread_reaches_every_separate_water(self):
+        big = [(i, j) for i in range(30) for j in range(30)]
+        pond = [(60, 60), (61, 60)]
+        self.assertTrue(set(sky.spread(big + pond, 4)) & set(pond))
+        self.assertEqual(sky.spread(big + pond, 4)[0], (15, 15))
+
+    def test_spread_is_order_free_and_bounded(self):
+        cells = [(i, j) for j in range(5) for i in range(7)]
+        self.assertEqual(sky.spread(cells, 4), sky.spread(cells[::-1], 4))
+        self.assertEqual(sky.spread([], 4), [])
+        self.assertEqual(len(sky.spread(cells[:2], 4)), 2)
+
+    def test_same_land(self):
+        a = grid(60, 60, {(30, 30): 20})
+        self.assertTrue(sky.same_land(a, grid(60, 60, {(30, 30): 500})))
+        self.assertFalse(sky.same_land(a, grid(60, 60, {(30, 31): 20})))
 
     def test_read_ground(self):
         text = ("#define ARCHIPELAGO_GROUND_X0 -64\n#define ARCHIPELAGO_GROUND_Z0 32\n"

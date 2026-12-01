@@ -36,7 +36,7 @@ A world is a seed plus a recipe file. An absent or empty recipe changes nothing.
 Ground heights are u16 centimetres (655 m at most), land cells are 16 m and the far plane is 4.5 km.
 Keep the 700k-triangle budget. Pack format changes need their own step and a version decision.
 
-**Skyline measure.** From fixed open-water camera points, the elevation angle of the land horizon over
+**Skyline measure.** From fixed open-water camera points, and from the starts as their own set, the elevation angle of the land horizon over
 all bearings, taken from baked heights. Report the median and the share of bearings above 3 degrees
 for the plain seed, the probe and each Lofoten bake. It guides placement; the user's drive decides.
 
@@ -61,9 +61,18 @@ for the plain seed, the probe and each Lofoten bake. It guides placement; the us
 - `lofoten` recipe: the same five files are byte-identical to the throwaway probe's output
   (`themed-probe/real8`); counts and maximum ground (349.2 m) equal. The manifest adds
   `world_recipe` (name, SHA-256) only when a recipe is used.
-- Skyline (12 open-water points at least 300 m from land, 360 bearings, helm 6 m, 4.5 km): median
-  elevation angle / share of bearings above 3 degrees: plain 0.15 deg / 0.0%; probe 0.59 deg / 25.9%;
-  lofoten recipe 0.59 deg / 25.9%. The points lie mostly along one column of the map.
+- Skyline (helm 6 m, 360 bearings, out to 4.5 km): median elevation angle / share of bearings above
+  3 degrees, re-measured in TW2 from the same two bakes:
+
+  | Points | plain | lofoten recipe (= probe) |
+  | --- | --- | --- |
+  | Open water (12) | 0.24 deg / 0.1% | 1.57 deg / 40.2% |
+  | Spawn and named starts (11) | 0.46 deg / 3.5% | 3.32 deg / 51.9% |
+
+  These replace TW1's 0.15 deg / 0.0% and 0.59 deg / 25.9%: TW1 took every k-th water cell in
+  row-major order, which put most of its 12 points along one column of the map. The points are now
+  chosen farthest from each other, from the plain bake's water alone, and the starts are a set of
+  their own because they are what the player sees first.
 - Unit tests `world_recipe` (quick), plus `archipelago_sites`, `archipelago_exact` and
   `archipelago_fleet` pass. The full suite, GPU frames and any user drive were not run.
 
