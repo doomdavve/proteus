@@ -292,40 +292,57 @@ class World:
                     for i in range(1, len(poly) - 1):
                         target.append((poly[0], poly[i], poly[i + 1]))
         self.pier_water = []
-        # Piers have actual collision footprints. Subtract their convex deck rectangle
-        # before compiling water, then conform shared triangle edges after clipping.
-        for cutter in self.dock_cutters():
-            new_water = []
-            for triangle in water:
-                polygon = list(triangle)
-                if (max(p[0] for p in polygon) < min(p[0] for p in cutter)
-                    or min(p[0] for p in polygon) > max(p[0] for p in cutter)
-                    or max(p[2] for p in polygon) < min(p[1] for p in cutter)
-                    or min(p[2] for p in polygon) > max(p[1] for p in cutter)):
-                    new_water.append(triangle)
-                    continue
-                for a,b in zip(cutter, cutter[1:]+cutter[:1]):
-                    inside, outside = [], []
-                    def side(p):
-                        return (b[0]-a[0])*(p[2]-a[1])-(b[1]-a[1])*(p[0]-a[0])
-                    for p,q in zip(polygon, polygon[1:]+polygon[:1]):
-                        dp,dq = side(p), side(q)
-                        (inside if dp >= 0 else outside).append(p)
-                        if (dp >= 0) != (dq >= 0):
-                            t = dp/(dp-dq)
-                            cross = (p[0]+t*(q[0]-p[0]), 0, p[2]+t*(q[2]-p[2]))
-                            inside.append(cross)
-                            outside.append(cross)
-                    for i in range(1, len(outside)-1):
-                        new_water.append((outside[0], outside[i], outside[i+1]))
-                    polygon = inside
-                    if len(polygon) < 3:
-                        break
-                # Keep exactly the removed sea for presentation, not navigation. The deck
-                # remains solid to boats while water still runs underneath it.
-                for i in range(1, len(polygon)-1):
-                    self.pier_water.append((polygon[0], polygon[i], polygon[i+1]))
-            water = new_water
+        cutters = list(self.dock_cutters())
+        grid, size = {}, 64
+        for n, cutter in enumerate(cutters):
+            xs, zs = [p[0] for p in cutter], [p[1] for p in cutter]
+            for gx in range(math.floor((min(xs)-1)/size), math.floor((max(xs)+1)/size)+1):
+                for gz in range(math.floor((min(zs)-1)/size), math.floor((max(zs)+1)/size)+1):
+                    grid.setdefault((gx, gz), []).append(n)
+        boxes = [(min(p[0] for p in c), max(p[0] for p in c), min(p[1] for p in c), max(p[1] for p in c))
+                 for c in cutters]
+        removed = [[] for _ in cutters]
+        new_water = []
+        for triangle in water:
+            p, q, r = triangle
+            hit = set()
+            for gx in range(math.floor(min(p[0], q[0], r[0])/size), math.floor(max(p[0], q[0], r[0])/size)+1):
+                for gz in range(math.floor(min(p[2], q[2], r[2])/size), math.floor(max(p[2], q[2], r[2])/size)+1):
+                    hit.update(grid.get((gx, gz), ()))
+            pieces = [triangle]
+            for n in sorted(hit):
+                cutter, (bx0, bx1, bz0, bz1) = cutters[n], boxes[n]
+                out = []
+                for piece in pieces:
+                    polygon = list(piece)
+                    if (max(p[0] for p in polygon) < bx0 or min(p[0] for p in polygon) > bx1
+                        or max(p[2] for p in polygon) < bz0 or min(p[2] for p in polygon) > bz1):
+                        out.append(piece)
+                        continue
+                    for a,b in zip(cutter, cutter[1:]+cutter[:1]):
+                        inside, outside = [], []
+                        def side(p):
+                            return (b[0]-a[0])*(p[2]-a[1])-(b[1]-a[1])*(p[0]-a[0])
+                        for p,q in zip(polygon, polygon[1:]+polygon[:1]):
+                            dp,dq = side(p), side(q)
+                            (inside if dp >= 0 else outside).append(p)
+                            if (dp >= 0) != (dq >= 0):
+                                t = dp/(dp-dq)
+                                cross = (p[0]+t*(q[0]-p[0]), 0, p[2]+t*(q[2]-p[2]))
+                                inside.append(cross)
+                                outside.append(cross)
+                        for i in range(1, len(outside)-1):
+                            out.append((outside[0], outside[i], outside[i+1]))
+                        polygon = inside
+                        if len(polygon) < 3:
+                            break
+                    for i in range(1, len(polygon)-1):
+                        removed[n].append((polygon[0], polygon[i], polygon[i+1]))
+                pieces = out
+            new_water.extend(pieces)
+        for part in removed:
+            self.pier_water.extend(part)
+        water = new_water
         water = conform_water(water)
         for points in water:
             self.tri(points, WATER)

@@ -47,6 +47,9 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | --- | --- | --- | --- |
 | TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
 | TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Open: implemented and checked 2026-12-01, user drive owed |
+| TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Dock cut done 2026-12-01; rest next |
+| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | |
+| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
 | TW4 | Slope colours, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW5 | GPU frame times, full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -165,3 +168,14 @@ read higher in the new runs (moving drive 3.5 -> 5.9 ms); cause not established.
 starts and clocks are byte-identical. `harbor_traffic` counts pose queries and fails without
 the cache. The quick lane passed (Debug); full CTest not run. Scripted windows were paced at 60 Hz here
 for every world, so the frame rate itself was not observed: the user's drive decides.
+
+The user drove the fix on 2026-12-01: "Great, now it feels like it should again." Bake times are a user
+concern: "There must be more to trim here. And move to native code once there isn't."
+
+## Bake time — 2026-12-01
+
+The dock cut tested every dock against every water triangle. Indexing docks by 64 m square took seed
+22's meshing from 82 s to 33 s: plain bake 197 -> 149 s (M1 Max). The `lofoten` bake now takes 161 s.
+All five outputs are byte-identical for plain and `lofoten`; the shipped 41717 bake matches before and
+after, manifest included. The seven generator and coast tests selected passed. What remains of plain: voyages 75 s,
+meshing 33 s over four builds, dressing about 22 s, packing about 10 s.
