@@ -1,0 +1,22 @@
+{
+  "id": "proteus.music-fjords",
+  "name": "Fjords (Pip Malt)",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "location": "outer",
+  "capabilities": [
+    "free.define",
+    "music.define"
+  ],
+  "state_version": 1,
+  "assets": [
+    {
+      "id": "instruments",
+      "path": "bank.json",
+      "format": "proteus.synth-bank.v1",
+      "bytes": 1156,
+      "sha256": "c2475251b2f246f7fb89258ff0768e8278bc4135ba2c552de7f60702869a929e"
+    }
+  ]
+}
