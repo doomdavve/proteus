@@ -26,8 +26,9 @@ atmospheric showcase for Nordic / Lofoten-inspired waters.
   - **Bars 25–32:** Nordic Bridge C (`Cm -> Bb -> Ab -> G -> F -> C -> G`) with cascading
     16th-note bells, octave pad swells, and dotted-eighth flute echoes resolving seamlessly back
     into bar 1.
-- **All 8 sound-bank voices (4 stereo chorus + 4 dry):**
-  - `bell` → `fm-epiano` (chorus): Pip Malt's *Looped Bell* (1:2 harmonic FM matching the original's pure fundamental + 2nd-harmonic bell tone without metallic clang).
+- **All 8 voice slots (3 stereo chorus + 5 dry):**
+  - `bell` → `sine` (dry): Pip Malt's *Looped Bell*, voiced as a pure sine fundamental with a
+    quiet, fast-decaying `+12` (2nd-harmonic) overtone on spaced hits for clear, glassy warmth.
   - `pad` → `juno-pad` (chorus): *Sweep Pad*.
   - `strings` → `juno-strings` (chorus): *Strings* drones and scalar runs.
   - `echo` → `synth-pluck` (chorus): *Click with Echo* water-drop plucks on beats 2 & 4.

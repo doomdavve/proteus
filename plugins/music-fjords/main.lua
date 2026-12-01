@@ -41,7 +41,7 @@ local bell_bars = {
     { { 0, 24, 60, 78 }, { 24, 24, 65, 78 }, { 48, 24, 55, 78 }, { 72, 120, 60, 78 } }, -- Bar 25
     { { 0, 24, 58, 78 }, { 24, 24, 65, 78 }, { 48, 24, 55, 78 }, { 72, 120, 58, 78 } }, -- Bar 26
     { { 0, 120, 56, 78 }, { 192, 120, 55, 78 } }, -- Bar 27
-    { { 0, 120, 65, 78 }, { 192, 96, 60, 78 }, { 288, 75, 55, 78 } }, -- Bar 28
+    { { 0, 120, 65, 78 }, { 192, 96, 60, 78 }, { 288, 96, 55, 78 } }, -- Bar 28
     { { 0, 24, 60, 78 }, { 24, 24, 65, 78 }, { 48, 24, 55, 78 }, { 72, 120, 60, 78 } }, -- Bar 29
     { { 0, 24, 58, 78 }, { 24, 24, 65, 78 }, { 48, 24, 55, 78 }, { 72, 120, 58, 78 } }, -- Bar 30
     { { 0, 120, 56, 78 }, { 192, 120, 55, 78 } }, -- Bar 31
@@ -287,9 +287,16 @@ local function arrange(open_water)
     for bar = 1, NUM_BARS do
         local bar_tick = (bar - 1) * TICKS_PER_BAR
 
-        -- 1. Looped Bell (FM bell shimmer).
-        for _, item in ipairs(bell_bars[bar]) do
-            push(bar_tick + item[1], item[2], "bell", item[3], item[4] * (open_water and 1.00 or 0.92))
+        -- 1. Looped Bell (pure sine + quiet, fast-decaying +12 2nd-harmonic overtone on spaced hits).
+        for idx, item in ipairs(bell_bars[bar]) do
+            local v = item[4] * (open_water and 1.00 or 0.92)
+            local nxt = bell_bars[bar][idx + 1]
+            local gap = nxt and (nxt[1] - item[1]) or (TICKS_PER_BAR - item[1])
+            local dur = (gap >= 96) and math.min(item[2], 72) or math.min(item[2], 24)
+            push(bar_tick + item[1], dur, "bell", item[3], v)
+            if gap >= 96 and item[3] + 12 <= 108 then
+                push(bar_tick + item[1], 18, "bell", item[3] + 12, v * 0.24)
+            end
         end
 
         -- 2. Sweep Pad (lush Juno pad bed).

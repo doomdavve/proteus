@@ -317,7 +317,7 @@ def convert_fjords(it, pat_indices, tempo_milli_bpm):
 
     # Enforce release-aware polyphony matching bank.json specs.
     clamped = {
-        "bell": clamp_part_notes(bell, phrase_ticks, tempo_milli_bpm, 520, 4),
+        "bell": clamp_part_notes(bell, phrase_ticks, tempo_milli_bpm, 260, 4),
         "pad": clamp_part_notes(pad, phrase_ticks, tempo_milli_bpm, 440, 4),
         "strings": clamp_part_notes(strings, phrase_ticks, tempo_milli_bpm, 220, 3),
         "flute": clamp_part_notes(flute, phrase_ticks, tempo_milli_bpm, 200, 3),
@@ -333,7 +333,7 @@ def build_bank_json():
         "version": 1,
         "format": "proteus.synth-bank",
         "voices": [
-            {"id": "fjord-bell",    "wave": "fm-epiano",    "attack_ms": 6,   "release_ms": 520, "polyphony": 4},
+            {"id": "fjord-bell",    "wave": "sine",         "attack_ms": 6,   "release_ms": 260, "polyphony": 4},
             {"id": "sweep-pad",     "wave": "juno-pad",     "attack_ms": 260, "release_ms": 440, "polyphony": 4},
             {"id": "nordic-strings","wave": "juno-strings", "attack_ms": 55,  "release_ms": 220, "polyphony": 3},
             {"id": "fjord-flute",   "wave": "analog-lead",  "attack_ms": 24,  "release_ms": 200, "polyphony": 3},
@@ -455,9 +455,16 @@ local function arrange(open_water)
     for bar = 1, NUM_BARS do
         local bar_tick = (bar - 1) * TICKS_PER_BAR
 
-        -- 1. Looped Bell (FM bell shimmer).
-        for _, item in ipairs(bell_bars[bar]) do
-            push(bar_tick + item[1], item[2], "bell", item[3], item[4] * (open_water and 1.00 or 0.92))
+        -- 1. Looped Bell (pure sine + quiet, fast-decaying +12 2nd-harmonic overtone on spaced hits).
+        for idx, item in ipairs(bell_bars[bar]) do
+            local v = item[4] * (open_water and 1.00 or 0.92)
+            local nxt = bell_bars[bar][idx + 1]
+            local gap = nxt and (nxt[1] - item[1]) or (TICKS_PER_BAR - item[1])
+            local dur = (gap >= 96) and math.min(item[2], 72) or math.min(item[2], 24)
+            push(bar_tick + item[1], dur, "bell", item[3], v)
+            if gap >= 96 and item[3] + 12 <= 108 then
+                push(bar_tick + item[1], 18, "bell", item[3] + 12, v * 0.24)
+            end
         end
 
         -- 2. Sweep Pad (lush Juno pad bed).

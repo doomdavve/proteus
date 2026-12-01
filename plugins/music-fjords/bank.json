@@ -4,9 +4,9 @@
   "voices": [
     {
       "id": "fjord-bell",
-      "wave": "fm-epiano",
+      "wave": "sine",
       "attack_ms": 6,
-      "release_ms": 520,
+      "release_ms": 260,
       "polyphony": 4
     },
     {
