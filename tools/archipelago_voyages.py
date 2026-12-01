@@ -22,6 +22,7 @@ LEADS = (110.0, 80.0, 55.0, 36.0, 22.0, 14.0, 8.0)                     # straigh
 PIECES = 96                    # BOAT_ROUTE_PATH_PIECES
 ROUTE_CLEAR = 22.0             # centreline distance to shore on open legs (hull radius 10 + 12)
 STEP = 16                      # routing lattice, metres
+WEIGHT = 1.35                  # of the distance to the goal in the route search
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
 SPEEDS = {'ferry': 10.0, 'fishing': 4.6, 'leisure': 7.0}
 POINT_CLEAR_M = 0.15           # hull outline points keep this far from the shore (the C validator asks for 0)
@@ -108,7 +109,9 @@ class Router:
         self.nx = int((b[2] - b[0]) / self.CELL) + 1
         self.nz = int((b[3] - b[1]) / self.CELL) + 1
         self.exact = {}
-        self.lattice = {}
+        self.lattice = {}        # clearance -> base lattice
+        self.links = {}          # clearance -> (open cells, moves per cell), see astar_links
+        self.distances = []      # lattice distances, see astar_heuristic
         self.budget = None       # route searches left for the current trip (None: unlimited); deterministic
         self.build_grid()
 
@@ -247,6 +250,33 @@ class Router:
         _, x0, z0, _, _ = self.base_lattice(thr)
         return (round((p[0] - x0) / STEP), round((p[1] - z0) / STEP))
 
+    def astar_links(self, thr):
+        """The routing lattice of THR for `astar`: (open, links). Cell (i, j) has the number
+        (i + 1) * (rows + 2) + j + 1, so numbers order as (i, j) pairs do and a closed border needs no
+        range checks. OPEN is 1 for the cells of the base lattice; LINKS caches their moves."""
+        found = self.links.get(thr)
+        if found is None:
+            base, _, _, nxl, nzl = self.base_lattice(thr)
+            column = b'\0' * (nzl + 2)
+            cells = bytearray(column + b''.join(b'\0' + bytes(base[i::nxl]) + b'\0' for i in range(nxl))
+                              + column)
+            found = self.links[thr] = (cells, [None] * len(cells))
+        return found
+
+    def astar_heuristic(self, g):
+        """WEIGHT * lattice distance to the cell G, for every cell number (see `astar_links`)."""
+        _, _, _, nxl, nzl = self.base_lattice(ROUTE_CLEAR)
+        if not self.distances:
+            for di in range(nxl):
+                half = [WEIGHT * math.hypot(di, dj) for dj in range(nzl)]
+                self.distances.append(half[:0:-1] + half)
+        out = [0.0] * (nzl + 2)
+        for i in range(nxl):
+            out.append(0.0)
+            out += self.distances[abs(g[0] - i)][nzl - 1 - g[1]:2 * nzl - 1 - g[1]]
+            out.append(0.0)
+        return out + [0.0] * (nzl + 2)
+
     def astar(self, start, goal, thr=ROUTE_CLEAR, relax=130.0, blocked=(), relax_start=None,
               relax_goal=None):
         """Cell path from START to GOAL through water of centreline clearance THR; a point within
@@ -259,66 +289,90 @@ class Router:
         rs = relax if relax_start is None else relax_start
         rg = relax if relax_goal is None else relax_goal
         base, x0, z0, nxl, nzl = self.base_lattice(thr)
-
-        stamped = set()
-        for q in blocked:
-            ci, cj = round((q[0] - x0) / STEP), round((q[1] - z0) / STEP)
-            for di in range(-2, 3):
-                for dj in range(-2, 3):
-                    if math.hypot(di, dj) * STEP < 24:
-                        stamped.add((ci + di, cj + dj))
-
-        def ok(i, j):
-            if not (0 <= i < nxl and 0 <= j < nzl):
-                return False
-            x, z = x0 + i * STEP, z0 + j * STEP
-            if (i, j) in stamped:
-                return False
-            if base[j * nxl + i]:
-                return True
-            if abs(x - start[0]) > rs and abs(x - goal[0]) > rg:
-                return False
-            near = math.dist((x, z), start) < rs or math.dist((x, z), goal) < rg
-            return near and self.clear(x, z) >= 4.0
+        shared_cells, shared_links = self.astar_links(thr)
+        cells = bytearray(shared_cells)
+        stride = nzl + 2
 
         def cell(p):
             return (round((p[0] - x0) / STEP), round((p[1] - z0) / STEP))
+
+        changed = []
+        for end, r in ((start, rs), (goal, rg)):       # the aprons open cells, the blocked points close them
+            reach = int(r / STEP) + 2
+            ci, cj = cell(end)
+            for i in range(max(0, ci - reach), min(nxl, ci + reach + 1)):
+                for j in range(max(0, cj - reach), min(nzl, cj + reach + 1)):
+                    n = (i + 1) * stride + j + 1
+                    if not cells[n]:
+                        x, z = x0 + i * STEP, z0 + j * STEP
+                        if math.dist((x, z), end) < r and self.clear(x, z) >= 4.0:
+                            cells[n] = 1
+                            changed.append(n)
+        for q in blocked:
+            ci, cj = cell(q)
+            for di in range(-2, 3):
+                for dj in range(-2, 3):
+                    i, j = ci + di, cj + dj
+                    if math.hypot(di, dj) * STEP < 24 and 0 <= i < nxl and 0 <= j < nzl:
+                        cells[(i + 1) * stride + j + 1] = 0
+                        changed.append((i + 1) * stride + j + 1)
+
+        def links_of(c):
+            e, w, n, s = c + stride, c - stride, c + 1, c - 1
+            out = [(k, 1.0) for k in (e, w, n, s) if cells[k]]
+            out += [(k, 1.4142) for k, a, b in ((e + 1, e, n), (e - 1, e, s), (w + 1, w, n), (w - 1, w, s))
+                    if cells[k] and cells[a] and cells[b]]
+            return out
+
+        # Cells next to a changed one have their own links in this search; all others share theirs.
+        own = {n + d: None for n in changed
+               for d in (0, 1, -1, stride, -stride, stride + 1, stride - 1, 1 - stride, -stride - 1)}
 
         def snap(p):
             c = cell(p)
             for r in range(0, 6):
                 for dx in range(-r, r + 1):
                     for dz in range(-r, r + 1):
-                        if max(abs(dx), abs(dz)) == r and ok(c[0] + dx, c[1] + dz):
-                            return (c[0] + dx, c[1] + dz)
+                        i, j = c[0] + dx, c[1] + dz
+                        if max(abs(dx), abs(dz)) == r and 0 <= i < nxl and 0 <= j < nzl \
+                                and cells[(i + 1) * stride + j + 1]:
+                            return (i, j)
             raise RuntimeError(f'route end not clear {p}')
 
-        s, g = snap(start), snap(goal)
-        weight = 1.35
-        openq = [(0, s)]
-        best = {s: 0.0}
+        (si, sj), (gi, gj) = snap(start), snap(goal)
+        s, g = (si + 1) * stride + sj + 1, (gi + 1) * stride + gj + 1
+        ahead = self.astar_heuristic((gi, gj))
+        best = [1e18] * len(cells)
+        best[s] = 0.0
         came = {}
-        moves = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+        openq = [(ahead[s], s)]
+        pop, push = heapq.heappop, heapq.heappush
         while openq:
-            _, c = heapq.heappop(openq)
+            f, c = pop(openq)
             if c == g:
                 path = [c]
                 while c in came:
                     c = came[c]
                     path.append(c)
                 path.reverse()
-                return [(x0 + i * STEP, z0 + j * STEP) for i, j in path]
-            for dx, dz in moves:
-                n = (c[0] + dx, c[1] + dz)
-                if not ok(*n):
-                    continue
-                if dx and dz and not (ok(c[0] + dx, c[1]) and ok(c[0], c[1] + dz)):
-                    continue
-                cost = best[c] + (1.4142 if dx and dz else 1.0)
-                if cost < best.get(n, 1e18):
+                return [(x0 + (n // stride - 1) * STEP, z0 + (n % stride - 1) * STEP) for n in path]
+            here = best[c]
+            if f != here + ahead[c]:
+                continue                # superseded: a cheaper entry of this cell was expanded before
+            if c in own:
+                links = own[c]
+                if links is None:
+                    links = own[c] = links_of(c)
+            else:
+                links = shared_links[c]
+                if links is None:
+                    links = shared_links[c] = links_of(c)
+            for n, step in links:
+                cost = here + step
+                if cost < best[n]:
                     best[n] = cost
                     came[n] = c
-                    heapq.heappush(openq, (cost + weight * math.hypot(g[0] - n[0], g[1] - n[1]), n))
+                    push(openq, (cost + ahead[n], n))
         raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
 
     def simplify(self, pts, thr, reach=90):
