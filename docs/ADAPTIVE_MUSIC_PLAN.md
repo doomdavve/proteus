@@ -548,3 +548,20 @@ passed all 17, completing the suite across both runs. `git diff --check` passed;
 document links resolve. No new playback check was needed for this build-only change. MSVC
 and Windows execution are unavailable on this host; no Windows pass or playback acceptance
 is claimed.
+
+## AM3 Windows example-package checkout fix — 2026-12-01
+
+Current state: the C atomics fix let Windows CI reach the plugin tests, where
+`boat_plugin.music_assets_and_wire` failed loading `docs/examples/music-v1`.
+Reproduced with `git -c core.autocrlf=true cat-file --filters`: the bank became 261 bytes
+instead of the manifest's 253, with a different SHA-256. The existing LF checkout rule covered
+`plugins/**` but omitted this documented package. `.gitattributes` now pins the entire example
+package to LF as well, preserving strict asset validation.
+
+Verification: Debug build and the focused music-assets-and-wire test passed on macOS.
+Windows-style filtered checkout bytes match the manifest sizes and hashes for the example,
+Music Audition and Night Harbour packages. All 644 enabled tests passed in the full CTest
+preset with local networking allowed. `git diff --check` passed; changed local documentation
+links resolve. No new visual/audio review is needed for this checkout-only change.
+Next: push this follow-up to PR #244 and verify Windows CI; native Windows execution remains
+unavailable locally. Browser playback, human listening and AM4–AM5 remain open.
