@@ -248,7 +248,8 @@ static void usage(void)
     cli_usage_line(stdout, "--title --screenshot FILE [OPTIONS]", "Capture the title screen");
     cli_usage_line(stdout, "--solo --ask --content NAME --save-mode MODE --data-dir DIR",
         "Title capture options; --save-mode is continue, new or delete");
-    cli_usage_line(stdout, "--time SECONDS", "Screenshot: 0..60; archipelago 0..900; replay 0..600");
+    cli_usage_line(
+        stdout, "--time SECONDS", "Screenshot: 0..60; archipelago 0..900; replay 0..600");
     cli_usage_line(
         stdout, "--clock SECONDS", "Start solo play with the world clock advanced (or MM:SS)");
     cli_usage_line(
@@ -475,12 +476,14 @@ static bool console_save(
         snprintf(message, capacity, "cannot export this package");
         return false;
     }
-    const char *manifest = NULL, *source = NULL;
+    const char *manifest = NULL, *source = NULL, *asset = NULL;
     size_t manifest_size = wake_plugin_manifest(plugin, &manifest);
     size_t source_size = wake_plugin_source(plugin, &source);
+    size_t asset_size = wake_plugin_asset(plugin, &asset);
     if (!manifest_size || !source_size
         || !wake_web_plugin_export((const unsigned char *)manifest, (unsigned)manifest_size,
-            (const unsigned char *)source, (unsigned)source_size)) {
+            (const unsigned char *)source, (unsigned)source_size, (const unsigned char *)asset,
+            (unsigned)asset_size)) {
         snprintf(message, capacity, "the browser export is unavailable");
         return false;
     }
@@ -1097,8 +1100,8 @@ static int study(int argc, char **argv)
                 "course, replay or ghost.\n");
             goto invalid;
         }
-        const BoatWorldDefinition *named
-            = work_mode ? wake_plugin_location_work(plugin_path) : wake_plugin_location(plugin_path);
+        const BoatWorldDefinition *named = work_mode ? wake_plugin_location_work(plugin_path)
+                                                     : wake_plugin_location(plugin_path);
         if (!named)
             return 1;
         if (location_set && named != location) {
@@ -1119,8 +1122,8 @@ static int study(int argc, char **argv)
     // name this location's kind. The browser builds the same catalog into the game Wasm.
     const BoatPluginCatalogEntry *catalog = NULL;
     if (!plugin_path && !connect_to && !(work_mode && !package_id)) {
-        BoatPluginKind kind = work_mode               ? BOAT_PLUGIN_KIND_FREE
-            : course              ? BOAT_PLUGIN_KIND_COURSE
+        BoatPluginKind kind = work_mode           ? BOAT_PLUGIN_KIND_FREE
+            : course                              ? BOAT_PLUGIN_KIND_COURSE
             : location->id == BOAT_LOCATION_OUTER ? BOAT_PLUGIN_KIND_VOYAGE
                                                   : BOAT_PLUGIN_KIND_FREE;
         catalog = package_id ? boat_plugin_catalog_find(package_id)
@@ -1145,8 +1148,9 @@ static int study(int argc, char **argv)
         }
     }
     // A full Skerry Reach day can be captured directly; other modes keep their bounded limits.
-    double capture_limit = replay_path ? BOAT_REPLAY_MAX_SECONDS
-        : location->id == BOAT_LOCATION_ARCHIPELAGO ? 900 : 60;
+    double capture_limit = replay_path              ? BOAT_REPLAY_MAX_SECONDS
+        : location->id == BOAT_LOCATION_ARCHIPELAGO ? 900
+                                                    : 60;
     if (time > capture_limit)
         goto invalid;
     if (start_set && (!location->mapped || course || replay_path || ghost_path || connect_to)) {
@@ -1501,8 +1505,8 @@ static int study(int argc, char **argv)
         }
         if (scripted_local
             && (!wake_local_open(&local, &session, objects, worlds, 0)
-                || !wake_local_scripted_drive(
-                    &local, &session, objects, clock_tick + (uint64_t)round(time / BOAT_TICK_SECONDS)))) {
+                || !wake_local_scripted_drive(&local, &session, objects,
+                    clock_tick + (uint64_t)round(time / BOAT_TICK_SECONDS)))) {
             fprintf(stderr, "Single player could not start: %s.\n", local.local.failure);
             goto cleanup;
         }
@@ -1654,7 +1658,8 @@ static int study(int argc, char **argv)
         boat_audio_init(&audio, BOAT_ENGINE_DEFAULT);
     char music_path[4096];
     const BoatMusic *track = boat_music(soundtrack);
-    if (!study_no_audio && track->asset && !boat_asset_path(music_path, sizeof(music_path), track->asset))
+    if (!study_no_audio && track->asset
+        && !boat_asset_path(music_path, sizeof(music_path), track->asset))
         goto cleanup;
     if (!study_no_audio && IsAudioDeviceReady() && track->asset) {
         music = LoadMusicStream(music_path);
@@ -2179,7 +2184,9 @@ static int study(int argc, char **argv)
             work_frame_sent = true;
             if (work_mode && plugin_restart && plugin_active)
                 wake_work_use(&work, boat_plugin_host_active(&plugin.host));
-            if (work_mode && !wake_work_reset(&work, &session, plugin_restart && !reset_requested, GetTime())) {
+            if (work_mode
+                && !wake_work_reset(
+                    &work, &session, plugin_restart && !reset_requested, GetTime())) {
                 // D10: back to the title; the leave-time save below still runs.
                 snprintf(study_failure, sizeof(study_failure), "Working harbour stopped: %s.",
                     work.local.failure);
@@ -2520,8 +2527,7 @@ static int study(int argc, char **argv)
                 .steering = view->boat.wheel,
                 .precision = precision,
                 .reset_progress = reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
-            hw,
-            hh > hw ? hh - ((mobile_buttons & 16) ? 2 * mobile_button_height + 24 : 80) : hh);
+            hw, hh > hw ? hh - ((mobile_buttons & 16) ? 2 * mobile_button_height + 24 : 80) : hh);
         if (work_mode)
             wake_work_hud(&work,
                 &(WakeWorkProjection) { .view = view,
@@ -2540,8 +2546,7 @@ static int study(int argc, char **argv)
         }
 #ifdef PROTEUS_BOAT_NET
         if (net)
-            wake_room_combat_hud(
-                net, hw, hh, view, view_presentation, view_world, camera_settings);
+            wake_room_combat_hud(net, hw, hh, view, view_presentation, view_world, camera_settings);
 #endif
         if (mirror_visible)
             boat_rearview_draw(&mirror, hw);
@@ -2612,12 +2617,14 @@ static int study(int argc, char **argv)
 #ifdef PROTEUS_BOAT_NET
             boat_ui_text(wake_room_status(net), 12, (int)destination.y + (height - 48) * scale - 16,
                 12, SKYBLUE);
-            int match_top
-                = mirror_visible ? (int)destination.y + (BOAT_REARVIEW_BOTTOM + 2) * scale / hud_scale : 12;
+            int match_top = mirror_visible
+                ? (int)destination.y + (BOAT_REARVIEW_BOTTOM + 2) * scale / hud_scale
+                : 12;
             int roster_top = mirror_visible ? match_top + 28 : 12;
             if (minimap_mode == BOAT_MINIMAP_CORNER) // The roster continues below the map.
                 roster_top = (int)fmaxf((float)roster_top,
-                    destination.y + (minimap_bounds.y + minimap_bounds.height + 2) * scale / hud_scale);
+                    destination.y
+                        + (minimap_bounds.y + minimap_bounds.height + 2) * scale / hud_scale);
             int feed_top = wake_room_draw_roster(net, GetScreenWidth() - 12, roster_top);
             int objective_bottom
                 = wake_room_draw_objective(net, GetScreenWidth() - 12, feed_top + 8);
@@ -2877,8 +2884,10 @@ cleanup:
     if (bridge_path)
         wake_bridge_close(&bridge);
 #endif
-    if (plugin_active)
+    if (plugin_active) {
         wake_plugin_close(&plugin, &session);
+        boat_plugin_host_destroy(&plugin.host);
+    }
     boat_session_flush(&session);
     boat_session_destroy(&session);
     if (performance_timer.supported)

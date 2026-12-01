@@ -5,10 +5,78 @@ import hashlib
 import html
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
 from check_web_wasm import assert_no_lua
+
+BUNDLE_MAX = 524288
+ASSET_MAX = 8192
+ASSET_FORMAT = "proteus.synth-bank.v1"
+ASSET_PATH_RE = re.compile(r"^[a-z][a-z0-9_-]{0,30}\.json\Z")
+RESERVED_STEMS = frozenset({
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+})
+
+
+def build_plugin_bundle(package_dir):
+    """Build a version 2 (no assets) or version 3 (bounded UTF-8 assets) plugin bundle JSON."""
+    package_dir = Path(package_dir)
+    manifest_path = package_dir / "plugin.json"
+    source_path = package_dir / "main.lua"
+    if manifest_path.is_symlink() or source_path.is_symlink():
+        raise ValueError("Package files must not be symlinks")
+    manifest_text = manifest_path.read_text(encoding="utf-8")
+    source_text = source_path.read_text(encoding="utf-8")
+    manifest = json.loads(manifest_text)
+    modules = {}
+    for name in manifest.get("modules", []):
+        rel = Path("modules") / Path(*name.split(".")).with_suffix(".lua")
+        mod_path = package_dir / rel
+        if mod_path.is_symlink():
+            raise ValueError(f"{rel} must not be a symlink")
+        modules[name] = mod_path.read_text(encoding="utf-8")
+    declared_assets = manifest.get("assets")
+    if declared_assets:
+        if not isinstance(declared_assets, list) or len(declared_assets) != 1:
+            raise ValueError("v1 packages support exactly 1 asset when assets is present")
+        decl = declared_assets[0]
+        rel = decl["path"]
+        if rel == "plugin.json" or not ASSET_PATH_RE.match(rel) or rel[:-5] in RESERVED_STEMS:
+            raise ValueError(f"Unsafe asset path: {rel}")
+        if decl.get("format") != ASSET_FORMAT:
+            raise ValueError(f"Unsupported asset format: {decl.get('format')}")
+        asset_path = package_dir / rel
+        if asset_path.is_symlink() or not asset_path.is_file():
+            raise ValueError(f"Asset {rel} must be a regular file")
+        raw = asset_path.read_bytes()
+        if len(raw) < 1 or len(raw) > ASSET_MAX or len(raw) != decl["bytes"]:
+            raise ValueError(f"Asset {rel} size {len(raw)} does not match manifest {decl['bytes']}")
+        if hashlib.sha256(raw).hexdigest() != decl["sha256"]:
+            raise ValueError(f"Asset {rel} SHA-256 does not match manifest")
+        bundle = {
+            "format": "wake-velocity-plugin",
+            "version": 3,
+            "manifest": manifest_text,
+            "source": source_text,
+            "modules": modules,
+            "assets": [{"id": decl["id"], "encoding": "utf8", "text": raw.decode("utf-8")}],
+        }
+    else:
+        bundle = {
+            "format": "wake-velocity-plugin",
+            "version": 2,
+            "manifest": manifest_text,
+            "source": source_text,
+            "modules": modules,
+        }
+    encoded = json.dumps(bundle, sort_keys=True).encode("utf-8")
+    if len(encoded) > BUNDLE_MAX:
+        raise ValueError(f"Bundle exceeds {BUNDLE_MAX} byte ceiling")
+    return encoded
 
 
 def build_version(root):
@@ -54,9 +122,7 @@ def main():
     worker_name = f"plugin_worker-{hashlib.sha256(worker).hexdigest()[:16]}.js"
     (site / worker_name).write_bytes(worker)
     files["plugin_worker.js"] = worker_name
-    example = json.dumps({"format": "wake-velocity-plugin", "version": 2, "modules": {},
-        "manifest": (root / "plugins/langedrag/plugin.json").read_text(),
-        "source": (root / "plugins/langedrag/main.lua").read_text()}, sort_keys=True).encode()
+    example = build_plugin_bundle(root / "plugins/langedrag")
     example_name = f"plugin_example-{hashlib.sha256(example).hexdigest()[:16]}.json"
     (site / example_name).write_bytes(example)
     files["plugin_example.json"] = example_name

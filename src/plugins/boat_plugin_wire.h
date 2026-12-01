@@ -5,10 +5,12 @@
 // consumer come from one build, so the format needs no compatibility promise with older
 // releases, only with itself. Byte arrays, not structs, cross the boundary: padding and native
 // endianness never become content.
+#include "plugins/boat_music_data.h"
 #include "plugins/boat_plugin_decode.h"
 #include "plugins/boat_plugin_revision.h"
 
-#define BOAT_PLUGIN_WIRE_VERSION 0x50535443u // PSTC: PSTB plus empty berths, vessels and services.
+// PSTD: PSTC plus music bank assets and validated music packages.
+#define BOAT_PLUGIN_WIRE_VERSION 0x50535444u
 
 typedef struct {
     BoatPluginKind kind;
@@ -22,6 +24,10 @@ typedef struct {
     BoatPluginMatchData match;
     char source[BOAT_PLUGIN_SOURCE_MAX];
     size_t source_size;
+    bool has_music;
+    BoatMusicPackage music;
+    char asset[BOAT_PLUGIN_ASSET_BYTES_MAX];
+    size_t asset_size;
 } BoatPluginDecoded;
 
 // Exact encoded size, or 0 if the decoded values are outside the wire's bounds.

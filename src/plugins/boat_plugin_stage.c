@@ -1,6 +1,7 @@
 #include "plugins/boat_plugin_stage.h"
 #include "core/boat_scene_definition.h"
 #include "core/boat_world.h"
+#include "plugins/boat_music_package.h"
 #include "plugins/boat_plugin_lua.h"
 #include "plugins/boat_plugin_stage_backend.h"
 #include "plugins/boat_plugin_wire.h"
@@ -12,7 +13,7 @@
 
 // Common staging: request/reply wire framing, limits, deadlines and revision validity. Launch,
 // polling, byte transfer and termination live in the CMake-selected backend.
-#define BOAT_PLUGIN_STAGE_RESPONSE_MAX (BOAT_PLUGIN_SOURCE_MAX + 32768u)
+#define BOAT_PLUGIN_STAGE_RESPONSE_MAX 229376u
 
 // Deliberately fieldwise: network-order unsigned integers and IEEE-754 binary64 values;
 // strings have bounded uint32 lengths, with no NUL on the wire.
@@ -78,23 +79,42 @@ static bool files_wire(Wire *w, BoatPluginFiles *f)
     if (w->reading) {
         w->ok &= fread(f->manifest, 1, f->manifest_size, w->file) == f->manifest_size;
         w->ok &= fread(f->source, 1, f->source_size, w->file) == f->source_size;
-        w->ok &= fgetc(w->file) == EOF && !ferror(w->file);
+        int next = fgetc(w->file);
+        if (next == EOF) {
+            w->ok &= !ferror(w->file);
+            f->asset_size = 0;
+        } else {
+            if (ungetc(next, w->file) == EOF)
+                w->ok = false;
+            f->asset_size = (size_t)integer(w, 0, 4);
+            if (!f->asset_size || f->asset_size > BOAT_PLUGIN_ASSET_BYTES_MAX)
+                return false;
+            w->ok &= fread(f->asset, 1, f->asset_size, w->file) == f->asset_size;
+            w->ok &= fgetc(w->file) == EOF && !ferror(w->file);
+        }
     } else {
+        if (f->asset_size > BOAT_PLUGIN_ASSET_BYTES_MAX)
+            return false;
         w->ok &= fwrite(f->manifest, 1, f->manifest_size, w->file) == f->manifest_size;
         w->ok &= fwrite(f->source, 1, f->source_size, w->file) == f->source_size;
+        if (f->asset_size > 0) {
+            integer(w, f->asset_size, 4);
+            w->ok &= fwrite(f->asset, 1, f->asset_size, w->file) == f->asset_size;
+        }
     }
     return w->ok;
 }
 
 // PC query request: manifest, source and expression, each with a 32-bit length. The reply is a
 // diagnostic followed by the bounded rendered text.
-static void query_write(Wire *w, const BoatPluginFiles *f, const char *expression)
+static void query_write(Wire *w, const char *manifest, size_t manifest_size, const char *source,
+    size_t source_size, const char *expression)
 {
-    integer(w, f->manifest_size, 4);
-    integer(w, f->source_size, 4);
+    integer(w, manifest_size, 4);
+    integer(w, source_size, 4);
     integer(w, strlen(expression), 4);
-    w->ok &= fwrite(f->manifest, 1, f->manifest_size, w->file) == f->manifest_size;
-    w->ok &= fwrite(f->source, 1, f->source_size, w->file) == f->source_size;
+    w->ok &= fwrite(manifest, 1, manifest_size, w->file) == manifest_size;
+    w->ok &= fwrite(source, 1, source_size, w->file) == source_size;
     w->ok &= fwrite(expression, 1, strlen(expression), w->file) == strlen(expression);
 }
 
@@ -191,6 +211,20 @@ int boat_plugin_stage_worker_streams(FILE *input, FILE *output)
             "%s packages are room content; join a room instead of importing one", m.kind);
         goto done;
     }
+    if (!m.music_define && f->asset_size) {
+        d.status = BOAT_PLUGIN_MANIFEST;
+        snprintf(d.file, sizeof(d.file), "plugin.json");
+        snprintf(d.field, sizeof(d.field), "assets");
+        snprintf(d.message, sizeof(d.message), "unexpected asset payload without music.define");
+        goto done;
+    }
+    if (m.music_define && (m.asset_count != 1 || f->asset_size != m.assets[0].bytes)) {
+        d.status = BOAT_PLUGIN_SCHEMA;
+        snprintf(d.file, sizeof(d.file), "%s", m.asset_count ? m.assets[0].path : "plugin.json");
+        snprintf(d.field, sizeof(d.field), "%s", m.asset_count ? "bytes" : "assets");
+        snprintf(d.message, sizeof(d.message), "missing or mismatched asset payload");
+        goto done;
+    }
     decoded->kind = kind;
     decoded->manifest_size = f->manifest_size;
     memcpy(decoded->manifest, f->manifest, f->manifest_size);
@@ -238,6 +272,22 @@ int boat_plugin_stage_worker_streams(FILE *input, FILE *output)
     }
     if (status != BOAT_PLUGIN_OK)
         goto done;
+    if (m.music_define) {
+        BoatPluginCost cost = d.cost;
+        status = boat_music_package_decode_manifest(
+            &m, &bundle, f->asset, f->asset_size, &decoded->music, &d);
+        d.cost.instructions += cost.instructions;
+        d.cost.entry_instructions += cost.entry_instructions;
+        d.cost.fields += cost.fields;
+        d.cost.leaked_bytes += cost.leaked_bytes;
+        if (cost.peak_bytes > d.cost.peak_bytes)
+            d.cost.peak_bytes = cost.peak_bytes;
+        if (status != BOAT_PLUGIN_OK)
+            goto done;
+        decoded->has_music = true;
+        decoded->asset_size = f->asset_size;
+        memcpy(decoded->asset, f->asset, f->asset_size);
+    }
     revision->manifest = m;
     if (!boat_world_resources_init(&resources, boat_location_find(m.location))) {
         d.status = BOAT_PLUGIN_MEMORY;
@@ -272,14 +322,17 @@ int boat_plugin_stage_worker_streams(FILE *input, FILE *output)
             .rng = 12345,
             .timers_enabled = m.timers,
             .work_enabled = kind == BOAT_PLUGIN_KIND_FREE,
+            .music_control_enabled = m.music_control,
             .state_version = m.state_version };
-        boat_plugin_objective_step(&probe, bundle.source, bundle.source_size,
+        status = boat_plugin_objective_step(&probe, bundle.source, bundle.source_size,
             BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0, NULL, &d);
         d.cost.instructions += cost.instructions;
         d.cost.entry_instructions += cost.entry_instructions;
         d.cost.fields += cost.fields;
         if (cost.peak_bytes > d.cost.peak_bytes)
             d.cost.peak_bytes = cost.peak_bytes;
+        if (status == BOAT_PLUGIN_OK && decoded->has_music && m.music_control)
+            boat_music_package_check_objective(&decoded->music, &probe, &d);
     }
 done:
     integer(&out, BOAT_PLUGIN_WIRE_VERSION, 4);
@@ -307,7 +360,6 @@ done:
 }
 
 struct BoatPluginStageJob {
-    BoatPluginFiles files;
     char expression[BOAT_PLUGIN_QUERY_MAX];
     char query_text[BOAT_PLUGIN_QUERY_REPLY_MAX];
     FILE *input, *output;
@@ -354,13 +406,12 @@ failed:
 BoatPluginStageJob *boat_plugin_stage_start(
     const char *executable, const BoatPluginHost *host, const BoatPluginFiles *files, double now)
 {
-    if (!isfinite(now) || (boat_plugin_worker_traits.needs_executable && !executable)
+    if (!isfinite(now) || !files || (boat_plugin_worker_traits.needs_executable && !executable)
         || (!boat_plugin_worker_traits.launch_receipt && !host->depth))
         return NULL;
     BoatPluginStageJob *j = calloc(1, sizeof(*j));
     if (!j)
         return NULL;
-    j->files = *files;
     j->epoch = host->epoch;
     j->base = host->depth ? boat_plugin_host_active(host)->number : 0;
     j->deadline = now + boat_plugin_worker_traits.deadline;
@@ -369,7 +420,7 @@ BoatPluginStageJob *boat_plugin_stage_start(
     if (!j->input || !j->output)
         goto failed;
     Wire in = { j->input, false, true };
-    if (!files_wire(&in, &j->files) || fflush(j->input))
+    if (!files_wire(&in, (BoatPluginFiles *)files) || fflush(j->input))
         goto failed;
     return launch(j, executable, BOAT_PLUGIN_WORKER_STAGE);
 failed:
@@ -467,6 +518,7 @@ int boat_plugin_stage_poll(BoatPluginStageJob *j, BoatPluginHost *host, double n
         host->diagnostic = d;
     }
     free(decoded);
+    boat_plugin_revision_release(r);
     free(r);
     return ok ? 1 : -1;
 }
@@ -483,10 +535,6 @@ BoatPluginStageJob *boat_plugin_query_start(const char *executable, const char *
     if (!j)
         return NULL;
     j->query = true;
-    j->files.manifest_size = manifest_size;
-    j->files.source_size = source_size;
-    memcpy(j->files.manifest, manifest, manifest_size);
-    memcpy(j->files.source, source, source_size);
     snprintf(j->expression, sizeof(j->expression), "%s", expression);
     j->deadline = now + boat_plugin_worker_traits.deadline;
     j->input = tmpfile();
@@ -494,7 +542,7 @@ BoatPluginStageJob *boat_plugin_query_start(const char *executable, const char *
     if (!j->input || !j->output)
         goto failed;
     Wire in = { j->input, false, true };
-    query_write(&in, &j->files, j->expression);
+    query_write(&in, manifest, manifest_size, source, source_size, j->expression);
     if (!in.ok || fflush(j->input))
         goto failed;
     return launch(j, executable, BOAT_PLUGIN_WORKER_QUERY);

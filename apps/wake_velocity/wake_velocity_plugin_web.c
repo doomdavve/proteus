@@ -5,10 +5,10 @@
 
 EM_JS(void, wake_js_plugin_owner,
     (unsigned revision, unsigned low, unsigned high, const char *status), {
-    Module.boatPluginOwner = [ revision >>> 0, low >>> 0, high >>> 0 ];
-    if (Module.boatPluginNotice)
-        Module.boatPluginNotice(UTF8ToString(status));
-})
+        Module.boatPluginOwner = [ revision >>> 0, low >>> 0, high >>> 0 ];
+        if (Module.boatPluginNotice)
+            Module.boatPluginNotice(UTF8ToString(status));
+    })
 EM_JS(bool, wake_js_plugin_editing, (void), { return !!Module.boatPluginEditing; })
 EM_JS(unsigned, wake_js_plugin_actions, (void), {
     const flags = Module.boatPluginActions || 0;
@@ -51,12 +51,13 @@ EM_JS(void, wake_js_objective_snapshot,
 
 EM_JS(int, wake_js_plugin_export,
     (const unsigned char *manifest, unsigned manifest_size, const unsigned char *source,
-        unsigned source_size),
+        unsigned source_size, const unsigned char *asset, unsigned asset_size),
     {
         if (!Module.boatPluginExport)
             return 0;
         Module.boatPluginExport(HEAPU8.slice(manifest, manifest + manifest_size),
-            HEAPU8.slice(source, source + source_size));
+            HEAPU8.slice(source, source + source_size),
+            asset_size ? HEAPU8.slice(asset, asset + asset_size) : null);
         return 1;
     })
 
@@ -90,9 +91,10 @@ void wake_web_objective_snapshot(unsigned low, unsigned high, unsigned native_lo
         quarantined, events, waiting, bytes, size);
 }
 int wake_web_plugin_export(const unsigned char *manifest, unsigned manifest_size,
-    const unsigned char *source, unsigned source_size)
+    const unsigned char *source, unsigned source_size, const unsigned char *asset,
+    unsigned asset_size)
 {
-    return wake_js_plugin_export(manifest, manifest_size, source, source_size);
+    return wake_js_plugin_export(manifest, manifest_size, source, source_size, asset, asset_size);
 }
 void wake_web_plugin_controls(bool pending, bool menu_open)
 {

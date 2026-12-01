@@ -179,9 +179,10 @@ bool wake_plugin_promote(WakePlugin *plugin);
 // Stage SOURCE (copied) as the console's candidate revision. True when a worker started.
 bool wake_plugin_stage_source(
     WakePlugin *plugin, BoatSession *session, const char *source, size_t size, double now);
-// The session's manifest text and the active revision's source, borrowed.
+// The session's manifest text and the active revision's source and optional asset, borrowed.
 size_t wake_plugin_manifest(const WakePlugin *plugin, const char **text);
 size_t wake_plugin_source(const WakePlugin *plugin, const char **text);
+size_t wake_plugin_asset(const WakePlugin *plugin, const char **text);
 // Add a canonical optional voyage grant to this session's manifest copy. False with MESSAGE.
 bool wake_plugin_grant(WakePlugin *plugin, const char *capability, char *message, size_t capacity);
 // Start a read-only expression query in the isolated worker. One at a time.

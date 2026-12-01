@@ -4,6 +4,10 @@ add_test(NAME web_plugin_wire COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/check_web_wire.py)
 set_tests_properties(web_plugin_wire PROPERTIES LABELS "cpu;quick"
   PASS_REGULAR_EXPRESSION "web_plugin_wire=ok")
+add_test(NAME web_package_bundle COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_package_web.py)
+set_tests_properties(web_package_bundle PROPERTIES LABELS "cpu;quick"
+  PASS_REGULAR_EXPRESSION "web_package_bundle=ok")
 if(PROTEUS_NODE_EXECUTABLE)
   add_test(NAME web_plugin_author COMMAND ${PROTEUS_NODE_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_web_plugin_author.cjs)

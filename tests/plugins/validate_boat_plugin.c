@@ -9,7 +9,9 @@
 #include "core/boat_map.h"
 #include "core/boat_room_definition.h"
 #include "core/boat_world.h"
+#include "plugins/boat_music_package.h"
 #include "plugins/boat_plugin.h"
+#include "plugins/boat_plugin_host.h"
 #include "plugins/boat_plugin_image.h"
 #include "plugins/boat_plugin_io.h"
 #include "plugins/boat_plugin_load.h"
@@ -228,32 +230,37 @@ static int scene_contract(void)
         CHECK(status == BOAT_PLUGIN_MANIFEST);
         CHECK(!strcmp(d.field, grants[i].field));
     }
+#define TEST_ASSET                                                                                 \
+    "\"assets\":[{\"id\":\"instruments\",\"path\":\"bank.json\","                                  \
+    "\"format\":\"proteus.synth-bank.v1\",\"bytes\":10,"                                           \
+    "\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}]"
     static const char canonical[]
         = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,"
           "\"kind\":\"voyage\",\"entry\":\"main.lua\",\"location\":\"outer\","
           "\"capabilities\":[\"voyage.define\",\"scene.define\",\"objective.hud\","
-          "\"objective.timers\",\"music.define\",\"music.control\"],\"state_version\":9}";
+          "\"objective.timers\",\"music.define\",\"music.control\"],\"state_version\":9," TEST_ASSET
+          "}";
     CHECK(boat_plugin_parse_manifest(canonical, strlen(canonical), NULL, &manifest, &d)
         == BOAT_PLUGIN_OK);
     CHECK(manifest.scene && manifest.objective && manifest.timers && manifest.music_define
         && manifest.music_control && manifest.music_version == BOAT_PLUGIN_MUSIC_VERSION
-        && manifest.state_version == 9);
+        && manifest.state_version == 9 && manifest.asset_count == 1);
     // music.version = 1 is independent of state_version; music grants alone do not unlock
     // state_version > 1, and non-voyage kinds append music.define / music.control canonically.
     static const char free_music[]
         = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
           "\"entry\":\"main.lua\",\"location\":\"outer\","
           "\"capabilities\":[\"free.define\",\"music.define\",\"music.control\"],"
-          "\"state_version\":1}";
+          "\"state_version\":1," TEST_ASSET "}";
     CHECK(boat_plugin_parse_manifest(free_music, strlen(free_music), NULL, &manifest, &d)
         == BOAT_PLUGIN_OK);
     CHECK(!manifest.scene && !manifest.objective && manifest.music_define && manifest.music_control
-        && manifest.music_version == 1 && manifest.state_version == 1);
+        && manifest.music_version == 1 && manifest.state_version == 1 && manifest.asset_count == 1);
     static const char free_bad_state[]
         = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
           "\"entry\":\"main.lua\",\"location\":\"outer\","
           "\"capabilities\":[\"free.define\",\"music.define\",\"music.control\"],"
-          "\"state_version\":2}";
+          "\"state_version\":2," TEST_ASSET "}";
     CHECK(boat_plugin_parse_manifest(free_bad_state, strlen(free_bad_state), NULL, &manifest, &d)
         == BOAT_PLUGIN_MANIFEST);
     CHECK(!strcmp(d.field, "state_version"));
@@ -261,7 +268,7 @@ static int scene_contract(void)
         = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
           "\"entry\":\"main.lua\",\"location\":\"outer\","
           "\"capabilities\":[\"free.define\",\"objective.hud\",\"music.define\",\"music.control\"],"
-          "\"state_version\":4}";
+          "\"state_version\":4," TEST_ASSET "}";
     CHECK(boat_plugin_parse_manifest(free_obj_music, strlen(free_obj_music), NULL, &manifest, &d)
         == BOAT_PLUGIN_OK);
     CHECK(manifest.objective && manifest.music_define && manifest.music_control
@@ -274,6 +281,7 @@ static int scene_contract(void)
               archipelago_music, strlen(archipelago_music), NULL, &manifest, &d)
         == BOAT_PLUGIN_MANIFEST);
     CHECK(!strcmp(d.field, "capabilities"));
+#undef TEST_ASSET
 
     // Typed definition validation: planned fields are strict before L2 exposes them in Lua.
     BoatSceneDefinition scene = { .version = BOAT_SCENE_VERSION };
@@ -643,11 +651,12 @@ static int marina_service_decode(void)
     // G4a: repeats and later calls decode, and survive the staging wire and the room definition.
     const char *multi = service_variant("start_tick = 120",
         "start_tick = 120, repeat_ticks = 9000, runs = 3,\n"
-        "        stops = { { berth = \"slip\", dock_piece = 4 }, { berth = \"slip\", dock_piece = 2 } }");
+        "        stops = { { berth = \"slip\", dock_piece = 4 }, { berth = \"slip\", dock_piece = "
+        "2 } }");
     CHECK(multi);
     static BoatPluginDecoded repeated, repeated_back;
-    CHECK(boat_plugin_lua_voyage(multi, strlen(multi), "@main.lua", &boat_plugin_default_limits,
-              &repeated.voyage, &d)
+    CHECK(boat_plugin_lua_voyage(
+              multi, strlen(multi), "@main.lua", &boat_plugin_default_limits, &repeated.voyage, &d)
         == BOAT_PLUGIN_OK);
     const BoatSceneService *sv = &repeated.voyage.scene.services[0];
     CHECK(sv->repeat_ticks == 9000 && sv->runs == 3 && sv->later_count == 2);
@@ -679,7 +688,8 @@ static int marina_service_decode(void)
         status = boat_plugin_lua_voyage(
             source, strlen(source), "@main.lua", &boat_plugin_default_limits, &voyage, &d);
         if (status != BOAT_PLUGIN_SCHEMA || !strstr(d.field, later[i].field))
-            printf("later %u: %s [%s] %s\n", i, boat_plugin_status_name(status), d.field, d.message);
+            printf(
+                "later %u: %s [%s] %s\n", i, boat_plugin_status_name(status), d.field, d.message);
         CHECK(status == BOAT_PLUGIN_SCHEMA && strstr(d.field, later[i].field));
     }
 
@@ -3423,6 +3433,236 @@ static int hunt_objective(void)
     return 0;
 }
 
+static int music_assets_and_wire(void)
+{
+    BoatPluginDiagnostic d = { 0 };
+    BoatPluginManifest manifest = { 0 };
+    static const char valid_sha[]
+        = "4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f";
+    // Manifest assets[] validation: required for music.define, absent otherwise, strict bounds.
+    static const char missing_assets[]
+        = "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+          "\"entry\":\"main.lua\",\"location\":\"outer\","
+          "\"capabilities\":[\"free.define\",\"music.define\"],\"state_version\":1}";
+    CHECK(boat_plugin_parse_manifest(missing_assets, strlen(missing_assets), NULL, &manifest, &d)
+            == BOAT_PLUGIN_MANIFEST
+        && !strcmp(d.field, "assets"));
+    char json[2048];
+    snprintf(json, sizeof(json),
+        "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+        "\"entry\":\"main.lua\",\"location\":\"outer\","
+        "\"capabilities\":[\"free.define\"],\"state_version\":1,"
+        "\"assets\":[{\"id\":\"instruments\",\"path\":\"bank.json\","
+        "\"format\":\"proteus.synth-bank.v1\",\"bytes\":10,\"sha256\":\"%s\"}]}",
+        valid_sha);
+    CHECK(
+        boat_plugin_parse_manifest(json, strlen(json), NULL, &manifest, &d) == BOAT_PLUGIN_MANIFEST
+        && !strcmp(d.field, "assets"));
+    static const struct {
+        const char *assets_json;
+    } bad_assets[] = {
+        { "[]" },
+        { "[{\"id\":\"a\",\"path\":\"a.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"},"
+          "{\"id\":\"b\",\"path\":\"b.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"Bad\",\"path\":\"bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"a2345678901234567890123456789012\",\"path\":\"bank.json\","
+          "\"format\":\"proteus.synth-bank.v1\",\"bytes\":10,"
+          "\"sha256\":\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"../bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"sub/"
+          "bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"plugin.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"con.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"prn.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"aux.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"nul.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"com1.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"lpt9.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"bank.json\",\"format\":\"proteus.synth-bank.v2\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":0,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":8193,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4D6DD56E8658345F985E3FD950122D491A19B944A88522F3536895D610FC454F\"}]" },
+        { "[{\"id\":\"instruments\",\"\\u0070ath\":\"bank.json\",\"format\":\"proteus.synth-bank."
+          "v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\"}]" },
+        { "[{\"id\":\"instruments\",\"path\":\"bank.json\",\"format\":\"proteus.synth-bank.v1\","
+          "\"bytes\":10,\"sha256\":"
+          "\"4d6dd56e8658345f985e3fd950122d491a19b944a88522f3536895d610fc454f\","
+          "\"extra\":1}]" },
+    };
+    for (size_t i = 0; i < sizeof(bad_assets) / sizeof(bad_assets[0]); ++i) {
+        snprintf(json, sizeof(json),
+            "{\"id\":\"t\",\"name\":\"T\",\"api\":1,\"kind\":\"free\","
+            "\"entry\":\"main.lua\",\"location\":\"outer\","
+            "\"capabilities\":[\"free.define\",\"music.define\"],\"state_version\":1,"
+            "\"assets\":%s}",
+            bad_assets[i].assets_json);
+        CHECK(boat_plugin_parse_manifest(json, strlen(json), NULL, &manifest, &d)
+            == BOAT_PLUGIN_MANIFEST);
+    }
+
+    // Native I/O bank loading on real music packages + security/size/hash rejections.
+    static BoatPluginFiles files, example_files;
+    CHECK(boat_plugin_read("plugins/music-audition", NULL, &files, &d) == BOAT_PLUGIN_OK);
+    CHECK(files.asset_size == 485);
+    CHECK(boat_plugin_read("docs/examples/music-v1", NULL, &example_files, &d) == BOAT_PLUGIN_OK);
+    CHECK(example_files.asset_size == 253);
+
+#ifndef _WIN32
+    char dir[] = BOAT_PLUGIN_TEST_DIR "/music-io";
+    mkdir(dir, 0755);
+    char p_manifest[512], p_main[512], p_bank[512], p_real[512];
+    snprintf(p_manifest, sizeof(p_manifest), "%s/plugin.json", dir);
+    snprintf(p_main, sizeof(p_main), "%s/main.lua", dir);
+    snprintf(p_bank, sizeof(p_bank), "%s/bank.json", dir);
+    snprintf(p_real, sizeof(p_real), "%s/real.json", dir);
+    unlink(p_bank);
+    unlink(p_real);
+    unlink(p_main);
+    unlink(p_manifest);
+    FILE *fp = fopen(p_manifest, "wb");
+    CHECK(fp && fwrite(files.manifest, 1, files.manifest_size, fp) == files.manifest_size
+        && !fclose(fp));
+    fp = fopen(p_main, "wb");
+    CHECK(fp && fwrite(files.source, 1, files.source_size, fp) == files.source_size && !fclose(fp));
+    fp = fopen(p_real, "wb");
+    CHECK(fp && fwrite(files.asset, 1, files.asset_size, fp) == files.asset_size && !fclose(fp));
+    // Symlink rejected before reading.
+    CHECK(symlink("real.json", p_bank) == 0);
+    BoatPluginFiles scratch = { 0 };
+    CHECK(boat_plugin_read(dir, NULL, &scratch, &d) == BOAT_PLUGIN_IO);
+    CHECK(unlink(p_bank) == 0);
+    // FIFO rejected as non-regular file.
+    CHECK(mkfifo(p_bank, 0600) == 0);
+    CHECK(boat_plugin_read(dir, NULL, &scratch, &d) == BOAT_PLUGIN_IO);
+    CHECK(unlink(p_bank) == 0);
+    // Hash mismatch (same length, 1 byte altered).
+    char altered[BOAT_PLUGIN_ASSET_BYTES_MAX];
+    memcpy(altered, files.asset, files.asset_size);
+    altered[files.asset_size - 2] = altered[files.asset_size - 2] == ' ' ? '\n' : ' ';
+    fp = fopen(p_bank, "wb");
+    CHECK(fp && fwrite(altered, 1, files.asset_size, fp) == files.asset_size && !fclose(fp));
+    CHECK(boat_plugin_read(dir, NULL, &scratch, &d) == BOAT_PLUGIN_SCHEMA
+        && !strcmp(d.file, "bank.json") && !strcmp(d.field, "sha256"));
+    // Size mismatch (truncated by 1 byte).
+    fp = fopen(p_bank, "wb");
+    CHECK(fp && fwrite(files.asset, 1, files.asset_size - 1, fp) == files.asset_size - 1
+        && !fclose(fp));
+    CHECK(boat_plugin_read(dir, NULL, &scratch, &d) == BOAT_PLUGIN_SCHEMA);
+    // Oversize > 8192 bytes rejected with BOAT_PLUGIN_LIMIT.
+    char huge[BOAT_PLUGIN_ASSET_BYTES_MAX + 1];
+    memset(huge, ' ', sizeof(huge));
+    fp = fopen(p_bank, "wb");
+    CHECK(fp && fwrite(huge, 1, sizeof(huge), fp) == sizeof(huge) && !fclose(fp));
+    CHECK(boat_plugin_read(dir, NULL, &scratch, &d) == BOAT_PLUGIN_LIMIT);
+    CHECK(unlink(p_bank) == 0 && unlink(p_real) == 0 && unlink(p_main) == 0
+        && unlink(p_manifest) == 0 && rmdir(dir) == 0);
+#endif
+
+    // read_key changes when asset bytes change.
+    BoatPluginFiles key_copy = files;
+    uint64_t k1 = boat_plugin_read_key(BOAT_PLUGIN_OK, &files, NULL);
+    key_copy.asset[0] = ' ';
+    CHECK(boat_plugin_read_key(BOAT_PLUGIN_OK, &key_copy, NULL) != k1);
+
+    // PSTD wire round-trip of music package + asset payload, and parity with standalone decoder.
+    BoatMusicPackage *direct = calloc(1, sizeof(*direct));
+    BoatPluginDecoded *decoded = calloc(1, sizeof(*decoded));
+    BoatPluginDecoded *back = calloc(1, sizeof(*back));
+    BoatPluginRevision *rev = calloc(1, sizeof(*rev));
+    CHECK(direct && decoded && back && rev);
+    CHECK(boat_music_package_read("plugins/music-audition", direct, &d) == BOAT_PLUGIN_OK);
+    BoatPluginBundle b = boat_plugin_bundle(&files);
+    CHECK(boat_plugin_parse_manifest(files.manifest, files.manifest_size, NULL, &manifest, &d)
+        == BOAT_PLUGIN_OK);
+    decoded->kind = BOAT_PLUGIN_KIND_FREE;
+    decoded->manifest_size = files.manifest_size;
+    memcpy(decoded->manifest, files.manifest, files.manifest_size);
+    decoded->source_size = files.source_size;
+    memcpy(decoded->source, files.source, files.source_size);
+    CHECK(boat_plugin_lua_free(files.source, files.source_size, manifest.entry,
+              &boat_plugin_default_limits, &decoded->free, &d)
+        == BOAT_PLUGIN_OK);
+    CHECK(boat_music_package_decode_manifest(
+              &manifest, &b, files.asset, files.asset_size, &decoded->music, &d)
+        == BOAT_PLUGIN_OK);
+    decoded->has_music = true;
+    decoded->asset_size = files.asset_size;
+    memcpy(decoded->asset, files.asset, files.asset_size);
+    CHECK(!strcmp(decoded->music.digest, direct->digest));
+    size_t wire_size = boat_plugin_wire_size(decoded);
+    CHECK(wire_size > 0);
+    unsigned char *wire = malloc(wire_size);
+    size_t written = 0;
+    CHECK(wire && boat_plugin_wire_encode(decoded, wire, wire_size, &written)
+        && written == wire_size);
+    CHECK(wire[0] == 'P' && wire[1] == 'S' && wire[2] == 'T' && wire[3] == 'D');
+    CHECK(boat_plugin_wire_decode(wire, wire_size, back, &d));
+    CHECK(back->has_music && back->asset_size == files.asset_size
+        && !memcmp(back->asset, files.asset, files.asset_size));
+    CHECK(!strcmp(back->music.digest, direct->digest)
+        && !strcmp(back->music.bank_digest, direct->bank_digest)
+        && back->music.note_count == direct->note_count);
+    CHECK(boat_plugin_decoded_revision(back, rev, &d) && rev->has_music && rev->music);
+    CHECK(rev->music->asset_size == files.asset_size
+        && !strcmp(rev->music->package.digest, direct->digest));
+    boat_plugin_revision_release(rev);
+    // Reject old PSTC magic, tampered digest, and tampered asset bytes on the wire.
+    wire[3] = 'C';
+    CHECK(!boat_plugin_wire_decode(wire, wire_size, back, &d));
+    wire[3] = 'D';
+    decoded->music.digest[0] = decoded->music.digest[0] == '0' ? '1' : '0';
+    CHECK(boat_plugin_wire_encode(decoded, wire, wire_size, &written));
+    CHECK(!boat_plugin_wire_decode(wire, wire_size, back, &d));
+    // Reject music table returned without music.define in manifest.
+    BoatPluginFreeData no_grant = decoded->free;
+    no_grant.has_music = true;
+    BoatPluginManifest plain_manifest = manifest;
+    plain_manifest.music_define = false;
+    BoatPluginFree free_out = { 0 };
+    CHECK(
+        boat_plugin_decode_free(&plain_manifest, &no_grant, &free_out, &d) == BOAT_PLUGIN_MANIFEST);
+    free(wire);
+    free(rev);
+    free(back);
+    free(decoded);
+    free(direct);
+    return 0;
+}
+
 static const TestCase cases[] = {
     TEST_CASE(reference_matches_compiled),
     TEST_CASE(computed_definition),
@@ -3464,6 +3704,7 @@ static const TestCase cases[] = {
     TEST_CASE(free_objective),
     TEST_CASE(marks),
     TEST_CASE(hunt_objective),
+    TEST_CASE(music_assets_and_wire),
 };
 
 int main(int argc, char **argv)

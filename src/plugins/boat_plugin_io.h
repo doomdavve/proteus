@@ -11,6 +11,8 @@ typedef struct {
     size_t manifest_size;
     char source[BOAT_PLUGIN_SOURCE_MAX];
     size_t source_size;
+    char asset[BOAT_PLUGIN_ASSET_BYTES_MAX];
+    size_t asset_size;
 } BoatPluginFiles;
 
 // Read DIRECTORY/plugin.json, check it, then read its entry. Each must be a regular file, not a

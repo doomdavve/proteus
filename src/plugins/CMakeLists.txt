@@ -32,6 +32,7 @@ endif()
 # stage wire codec and the objective checkpoint codec over caller-owned bytes; no Lua, files,
 # processes or browser bridges (plugin_data_boundary). Data-only consumers link only this.
 add_library(proteus_plugin_data STATIC boat_plugin.c boat_plugin.h
+  boat_music_data.c boat_music_data.h
   boat_plugin_decode.h boat_plugin_revision.h boat_plugin_race.c
   boat_plugin_objective.h boat_plugin_objective_codec.c boat_plugin_wire.c
   boat_plugin_image.c boat_plugin_image.h boat_plugin_wire.h)
@@ -42,7 +43,8 @@ target_compile_options(proteus_plugin_data PRIVATE ${PROTEUS_WARNINGS})
 # staging and boat_plugin_io for reading a package directory. Core and net never link it.
 add_library(proteus_plugins STATIC boat_plugin_load.c boat_plugin_load.h
   boat_plugin_lua.c boat_plugin_lua.h boat_plugin_io.c boat_plugin_io.h
-  boat_plugin_host.c boat_plugin_host.h boat_plugin_state.c boat_plugin_state.h)
+  boat_plugin_host.c boat_plugin_host.h boat_plugin_state.c boat_plugin_state.h
+  boat_music_package.c boat_music_package.h)
 target_link_libraries(proteus_plugins PUBLIC proteus_plugin_data PRIVATE proteus_json proteus_lua)
 target_compile_options(proteus_plugins PRIVATE ${PROTEUS_WARNINGS})
 target_sources(proteus_plugins PRIVATE boat_plugin_stage.c boat_plugin_stage.h
@@ -114,7 +116,6 @@ target_compile_options(proteus_plugin_catalog PRIVATE ${PROTEUS_WARNINGS})
 # AM1/AM2 standalone audition and musical scheduler: same restricted evaluator, separate
 # content/asset decoder and pure-C host scheduler. Not linked by game, catalog, core or net.
 add_library(proteus_music_package STATIC
-  boat_music_package.c boat_music_package.h
   boat_music_scheduler.c boat_music_scheduler.h)
 target_link_libraries(proteus_music_package PUBLIC proteus_plugins PRIVATE proteus_lua proteus_json)
 target_compile_options(proteus_music_package PRIVATE ${PROTEUS_WARNINGS})
