@@ -4,8 +4,9 @@
 **Open** — TW1–TW5 below. No GPU frame time or reflection cost has been measured for mountains.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — the user's GPU drive of `build/tw2/lofoten` (TW2 is implemented and agent-checked, see its
-result); TW2c (native search) from the profile under [Bake time](#bake-time--2026-12-01), then TW3. TW1 and TW2b are done.
+**Next** — the user's GPU drive of `build/tw2d/lofoten` (TW2 and TW2d are implemented and agent-checked,
+see their results), then TW3. TW1 and TW2b are done. TW2c (native) waits for the user's answer: the
+gain left is small, see [Bake time](#bake-time--2026-12-01).
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -48,8 +49,8 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
 | TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Open: implemented and checked 2026-12-01, user drive owed |
 | TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
-| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | |
-| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | |
+| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Waiting for the user's answer |
+| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drive owed |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
 | TW4 | Slope colours, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW5 | GPU frame times, full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -144,8 +145,51 @@ LUGNVIK and SILLVIK see mostly gaps; faces are coarse 16 m facets up close. The 
 the narrow sounds at (2064, 1440) and (4240, 1440) fill the frame. HAMNHOLM and KYRKVIK have a dark wall
 above their roofs. No floating or buried houses or wharves were seen.
 
-**Moved shoreline.** Not needed for this look, but it limits it: the shore keeps a low strip
-everywhere, so no cliff falls straight into the sea.
+**Moved shoreline.** Not needed. The low strip left here everywhere is removed in places by TW2d.
+
+## TW2d result (2026-12-01)
+
+**Where the strip came from.** The stamps' `TOE_M` (10 m), not the coastline. The first land cell is at
+0.5 cells = 8 m, inside the toe, so it stayed at 0.5-7 m and the wall began one cell further in. Baking TW2
+with the toe at 0 and nothing else changed lifts the median first face at the five stretches from
+15-34 to 68-84 degrees. Still only 14-28 m high within 8 m, since the half-cell land vertices average in the
+0.5 m of the water cells. The mesh itself has room: the shoreline (height 0) is joined straight to land vertices 0-11 m inland.
+
+**Change.** A `sea_cliff` stamp lifts those first vertices, including the water cells they are
+interpolated from, and colours the steep triangles with its own rock. `lofoten.json` has five;
+`lofoten-tw2.json` is the TW2 world. `water.h` and `places.h` equal TW2's; `life.h` differs in 55 lines of the
+gulls' ground table only. All counts are equal (562,430 triangles, 137 houses, 101 berths, 126 footways).
+
+Medians over the mesh triangles that stand on the shoreline in the middle of each stretch, TW2 -> TW2d:
+
+| Stretch (simulation X,Z) | Seen from | First face | Highest within 8 m | 16 m | 32 m |
+| --- | --- | --- | --- | --- | --- |
+| A 1424,-288 to 1576,-164 | ferry, at 50-150 m | 34 -> 89 deg | 3 -> 84 m | 12 -> 93 | 52 -> 120 |
+| B -288,-448 to -312,-624 | spawn (SALTVIK), at 500-680 m | 17 -> 88 | 3 -> 101 | 6 -> 111 | 15 -> 123 |
+| C 4064,-1728 to 4000,-1584 | GASTHAMN, at 600-700 m | 15 -> 89 | 4 -> 109 | 18 -> 115 | 64 -> 120 |
+| D 3904,2400 to 3960,2592 | ferry, at 50-160 m | 17 -> 88 | 2 -> 97 | 8 -> 100 | 41 -> 120 |
+| E 2960,1304 to 2864,1456 | ferry, at 30-100 m | 21 -> 86 | 4 -> 85 | 15 -> 100 | 49 -> 115 |
+
+The shore over 70 degrees is 0% (A 14%) before and 100% after. Skyline: open water 5.23 -> 5.34 deg
+median, starts 8.91 -> 9.01.
+
+**Checked.** Plain, `lofoten-tw1` and `lofoten-tw2` bake byte-identically to their references (all five
+files); the pack decodes in Python and passes `validate_boat_world_pack --load`. 12 selected CTest tests pass on
+the Debug build (`world_recipe` has 34 cases, 6 of them new). 771 of 345,328 scenery vertices moved, all up, none
+sideways, none outside the stretches, none of a building or footway. GPU (1280x800) and CPU stills of all five
+and one windowed GPU run (GASTHAMN, 240 frames, one frame captured) were inspected: no holes and no
+floating or buried buildings. Collision is the unchanged water mesh; at B the game refuses a start nearer
+the face than X -297, and a scripted drive against it stayed outside.
+
+**Seen wrong.** (1) The chase camera has no terrain collision: pinned sideways against a face
+(`--start -285,-535,-90 --time 5`) it ends inside the rock, which is one-sided, so sky shows on one side
+and a sliver crosses the boat. It needs a camera change in C. (2) Where the coast runs diagonally the
+16 m lattice makes regular flutes (C). (3) A face is one band of triangles, so close up it is
+smooth with vertical streaks only, and the colour edge at a stretch's end is a hard zigzag over green.
+(4) Single dark pixels at some shoreline vertices close up.
+
+**Not checked.** Motion, frame time, sunset and dusk, the full suite, browser. Stills do not establish
+acceptance: the user's drive does.
 
 ## Deferred
 
