@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """G5h2: packs for tests/scenery/validate_boat_world_pack.c, with the verdict of tools/world_pack.py.
 
-    python3 tests/tools/world_pack_fixtures.py OUT [--mutations N]
+    python3 tests/tools/world_pack_fixtures.py OUT [--mutations N | --budget]
 
 OUT/cases.bin holds every pack test_world_pack.py refuses (with its rule) and accepts; loads.bin,
 packs the format accepts with the C loader's verdict "stage:rule"; a.pack and b.pack are two small
 worlds that can be opened; tiny.pack is test_world_pack.tiny(). --mutations writes only
 OUT/mutations.bin: N seeded random changes of a.pack and tiny.pack, sealed again, with the rule the
-Python reader gives. A list is (u32 length, verdict, u32 length, pack) to the end of the file.
+Python reader gives. --budget writes only OUT/budget.bin: packs crafted to cost the loader as much
+as the format allows, with the step that must refuse them ("budget:STEP") or the millions of work
+units they are accepted with ("accepted:FROM-TO"). A list is (u32 length, verdict, u32 length, pack) to the end of the file.
 """
 import argparse
 import copy
@@ -122,6 +124,144 @@ def loads():
     yield change("check:traffic_hull", "route_points", 0, "x", -190.0)
 
 
+# --- packs that cost much work -------------------------------------------------------------------
+def crowded(vertices, records, kind="water", prefix=b"", base=None):
+    """playable() whose scenery has more VERTICES and triangles: RECORDS is [((a, b, c), copies)] into
+    them, before all other water, or the last of the land or structures by KIND. PREFIX goes before
+    the DEFLATE stream."""
+    world = base or playable()
+    scenery, water = sea(5.0)
+    head = map_pack.HEADER.unpack(scenery[:32])
+    count, bridge = head[2], head[5]
+    payload = zlib.decompress(scenery[32:], -15)
+    corners, triangles = payload[:12 * count], payload[12 * count:]
+    corners += b"".join(struct.pack("<3f", *v) for v in vertices)
+    color = dict(water=WATER, land=LAND, structure=TIMBER)[kind]
+    extra = b"".join(map_pack.TRIANGLE.pack(*(count + i for i in ids), *color, 255) * copies
+                     for ids, copies in records)
+    at = dict(water=0, land=16 * bridge, structure=16 * bridge)[kind]
+    triangles = triangles[:at] + extra + triangles[at:]
+    n = len(extra) // 16
+    water += n if kind == "water" else 0
+    bridge += n if kind != "structure" else 0
+    deflate = zlib.compressobj(1, zlib.DEFLATED, -15)
+    stream = prefix + deflate.compress(corners + triangles) + deflate.flush()
+    world["scenery"] = map_pack.HEADER.pack(
+        head[0], head[1], count + len(vertices), len(triangles) // 16, water, bridge,
+        len(corners) + len(triangles), len(stream)) + stream
+    world["world"] = dict(world["world"], navigation_triangles=water)
+    return world
+
+
+def waiting(world, seconds):
+    """WORLD's tour waits SECONDS longer at its first call, at (-30, 60)."""
+    world["route_pieces"][0]["dwell"] += seconds * 120
+    world["routes"][0]["period"] += seconds
+    world["services"][0]["repeat_ticks"] += seconds * 120
+    return world
+
+
+def blind_water(copies, base=None):
+    """COPIES of one water sliver of 64 m beside the tour's first call that covers no hull sample."""
+    return crowded([(0.0, 0.0, 56.1), (0.0, 0.0, 56.11), (64.0, 0.0, 56.1)], [((0, 1, 2), copies)],
+                   base=base)
+
+
+def empty_blocks(count):
+    """COUNT fixed blocks of DEFLATE that hold nothing, ten bits each."""
+    bits = "0100000000" * 4
+    return bytes(int(bits[i:i + 8][::-1], 2) for i in range(0, 40, 8)) * (count // 4)
+
+
+def fleet(services, seconds, around=0):
+    """SERVICES visitors of six vessels that sail 96 arcs round a circle, with four calls each and
+    SECONDS more of waiting, and then a closed route with a period of AROUND."""
+    world = playable()
+    base, closed = world["services"][0], world["routes"][1]
+    empty = world["berths"][1]
+    world.update(berths=world["berths"][:1], moorings=[], routes=[], route_pieces=[], services=[],
+                 vessels=[dict(tests.LOOK, id=f"v{i}", recipe=6, reserved=(0, 0, 0)) for i in range(6)])
+    calls = (23, 47, 71, 94)
+    for n in range(services):
+        x, radius, step = -60.0 + 15 * n, 30.0, 2 * math.pi / 96
+        pieces = [piece(1, (x, 0, radius, (math.pi * 1.5 - i * step) % (2 * math.pi) - math.pi, -step),
+                        600, 1 if i in calls else seconds * 120 if i == 40 else 0) for i in range(96)]
+        ticks = sum(p["duration"] + p["dwell"] for p in pieces)
+        for k, i in enumerate(calls):
+            angle = math.pi / 2 - (i + 1) * step
+            world["berths"].append(dict(
+                empty, id=f"b{n}{k}", x=x + radius * math.cos(angle), z=radius * math.sin(angle),
+                heading=math.atan2(math.sin(angle), math.cos(angle))))
+        world["routes"].append(route(f"r{n}", pack.OPEN_PATH, 96 * n, 96, ticks / 120))
+        world["route_pieces"] += pieces
+        world["services"].append(dict(
+            base, id=f"s{n}", vessel=f"v{n % 6}", berth=f"b{n}0", route=f"r{n}", dock_piece=calls[0],
+            start_tick=0 if n < 6 else ticks + 10, repeat_ticks=0, runs=1, later_count=3,
+            later_berth_1=f"b{n}1", later_berth_2=f"b{n}2", later_berth_3=f"b{n}3",
+            later_pieces=calls[1:]))
+    if around:
+        world["routes"].append(dict(closed, period=float(around)))
+    else:
+        world.update(route_points=[], route_stops=[])
+    return world
+
+
+def names():
+    """Every list of names at its limit, each name equal to the others until its last characters."""
+    world = playable()
+    world["starts"] = [dict(world["starts"][0], name="S" * 29 + f"{i:02d}") for i in range(32)]
+    world["places"] = [dict(world["places"][1], name="P" * 29 + f"{i:02d}") for i in range(32)]
+    first = world["berths"][0]
+    world["berths"] += [dict(first, id="a" * 20 + f"{i:03d}", x=-120.0 + i % 20 * 2,
+                             z=-120.0 + i // 20 * 6) for i in range(124)]
+    return world
+
+
+def budget():
+    """(verdict, pack) at BOAT_WORLD_PACK_WORK."""
+    yield "accepted:1-2", pack.encode(names())
+    yield "budget:inflate", pack.encode(crowded([], [], prefix=empty_blocks(2000000)))
+    # The index: 690,000 triangles over the same 5 x 5 cells, then again with every edge a shore's.
+    corner = [(91.0, 0.0, -14.0), (91.0, 0.0, -13.99), (153.0, 0.0, 46.0)]  # No hull comes near.
+    yield "accepted:250-300", pack.encode(crowded(corner, [((0, 1, 2), 690000)]))
+    ends = [(i / 32768 + 63 * k, 0.0, 63.0 * k) for k in range(2) for i in range(20000)]
+    edges = [((i % 20000, 20000 + (i * 7 + i // 20000) % 20000, (i * 3 + i // 20000 * 11 + 1) % 20000), 1)
+             for i in range(650000)]
+    yield "budget:index", pack.encode(crowded(ends, edges))
+    far = [(x, 0.0, z) for k in (-1, 1) for x, z in ((k * 19990.0, k * 19990.0), (k * 19999.0, k * 19990.0),
+                                                     (k * 19990.0, k * 19999.0))]
+    yield "accepted:40-60", pack.encode(crowded(far, [((0, 1, 2), 1), ((3, 4, 5), 1)]))  # 40 km.
+    # Deck sea against far water, and against land whose bounds it meets.
+    world = crowded([(0.0, 0.0, -140.0), (0.0, 0.0, -139.0), (1.0, 0.0, -140.0)], [((0, 1, 2), 690000)])
+    yield "budget:deck_sea", pack.encode(dict(world, deck_sea=world["deck_sea"] * 512))
+    world = crowded([(161.0, 9.0, 128.5), (161.0, 9.0, 161.0), (128.5, 9.0, 161.0)],
+                    [((0, 1, 2), 690000)], "land")
+    yield "accepted:24-28", pack.encode(dict(world, deck_sea=world["deck_sea"][:1]))
+    yield "budget:deck_sea", pack.encode(dict(world, deck_sea=world["deck_sea"][:1] * 1024))
+    # Water that every query looks through: at starts and places, at berths, on a voyage.
+    world = crowded([(-122.0, 0.0, 33.0), (-122.0, 0.0, 33.01), (-58.0, 0.0, 33.0)],
+                    [((0, 1, 2), 400000)])
+    world["starts"] = names()["starts"]
+    yield "accepted:100-800", pack.encode(world)
+    world = blind_water(400000)
+    world["berths"] += [dict(world["berths"][1], id=f"more_{i:03d}") for i in range(125)]
+    yield "budget:berths", pack.encode(world)
+    yield "budget:voyages", pack.encode(blind_water(690000, waiting(playable(), 100)))  # Dense.
+    yield "accepted:30-200", pack.encode(waiting(playable(), 86000))  # Long.
+    yield "budget:voyages", pack.encode(blind_water(20000, waiting(playable(), 10000)))  # Both.
+    yield "accepted:780-800", pack.encode(blind_water(20000, waiting(playable(), 295)))
+    # Shore beside it: edges rather than triangles.
+    shore = [(30.0 + i * 1e-4 + x, 0.0, 52.5 + z) for i in range(20000)
+             for x, z in ((0.0, 0.0), (0.0, 0.4), (0.4, 0.2))]
+    yield "budget:voyages", pack.encode(crowded(
+        shore, [((3 * i, 3 * i + 1, 3 * i + 2), 1) for i in range(20000)],
+        base=waiting(playable(), 10000)))
+    # Many long paths: their own pieces, and a closed route's contacts with all of them.
+    yield "accepted:121-124", pack.encode(fleet(8, 0))
+    yield "budget:voyages", pack.encode(fleet(8, 80000))
+    yield "budget:traffic", pack.encode(fleet(7, 0, 86400))
+
+
 def write_list(path, entries):
     with open(path, "wb") as f:
         for verdict, blob in entries:
@@ -204,10 +344,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=Path)
     parser.add_argument("--mutations", type=int, default=0)
+    parser.add_argument("--budget", action="store_true")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.mutations:
         write_list(args.out / "mutations.bin", mutations(args.mutations))
+        return
+    if args.budget:
+        write_list(args.out / "budget.bin", budget())
         return
     write_list(args.out / "cases.bin", cases())
     write_list(args.out / "loads.bin", loads())

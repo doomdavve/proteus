@@ -670,11 +670,13 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   compares a real pack with that bake's `life.h`, `places.h`, `water.h` and manifest.
 - `boat_world_pack.<case>` runs `validate_boat_world_pack`, the C pack loader, over packs that
   `tests/tools/world_pack_fixtures.py` writes to `build/world-pack-fixtures` (the slow
-  `boat_world_pack_fixtures` and `boat_world_pack_mutations` setup tests). Quick cases: the inflater and
+  `boat_world_pack_fixtures`, `boat_world_pack_mutations` and `boat_world_pack_budget_fixtures` setup tests). Quick cases: the inflater and
   SHA-256, the decoded fields, the Python reader's verdict on every refused and accepted pack, the
   later stages' reasons, and files. Slow cases: truncation and flips at every byte, extreme counts and
   offsets, 6,000 seeded damaged packs, 4,000 with Python's verdict, and load/leave (two packs at one
-  address, borrowers, full slots). Outside CTest, `--load PACK`, `--load-once PACK`,
+  address, borrowers, full slots), packs crafted to cost much work (refused over budget at the stated
+  step, or accepted within stated units; about 15 s in Debug) and a load stopped at many budgets. Outside
+  CTest, `--load PACK`, `--load-once PACK`, `--work PACK UNITS`, `--compiled-work scenery.bin`,
   `--compare PACK [scenery.bin]` (against a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build) and
   `--image PACK OUT.png`.
 - `building_windows` runs `validate_building_windows` (quick): the seeds, glass and occupancy

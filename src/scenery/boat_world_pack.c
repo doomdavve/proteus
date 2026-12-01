@@ -119,6 +119,7 @@ typedef struct {
     const char *tag;
     uint64_t offset;
     BoatWorldPackFailure *failure;
+    BoatWork work;
 } Reader;
 
 static bool refuse(Reader *r, BoatWorldPackStage stage, const char *rule, const char *format, ...)
@@ -126,7 +127,7 @@ static bool refuse(Reader *r, BoatWorldPackStage stage, const char *rule, const 
     BoatWorldPackFailure *f = r->failure;
     if (!f)
         return false;
-    *f = (BoatWorldPackFailure) { .stage = stage, .offset = r->offset };
+    *f = (BoatWorldPackFailure) { .stage = stage, .offset = r->offset, .work = r->work.used };
     snprintf(f->rule, sizeof(f->rule), "%s", rule);
     snprintf(f->tag, sizeof(f->tag), "%s", r->tag ? r->tag : "");
     va_list args;
@@ -134,6 +135,13 @@ static bool refuse(Reader *r, BoatWorldPackStage stage, const char *rule, const 
     vsnprintf(f->text, sizeof(f->text), format, args);
     va_end(args);
     return false;
+}
+
+// The budget is over: name the step and item that asked for more, where the reader is.
+static bool over_budget(Reader *r)
+{
+    return refuse(r, BOAT_WORLD_PACK_BUDGET, r->work.stage,
+        "[%s] needs more than %llu units of work", r->work.item, (unsigned long long)r->work.limit);
 }
 
 // Return false from the caller, naming RULE, unless TEST holds.
@@ -372,8 +380,11 @@ static bool read_scenery(
 {
     const unsigned char *stream = record(r, SCEN, 0) + SCENERY_HEADER;
     unsigned char *payload = (unsigned char *)vertices;
-    REQUIRE(boat_inflate(stream, count(r, SCEN) - SCENERY_HEADER, payload, c->payload),
-        "scenery_stream", "the stream does not hold exactly the payload");
+    bool inflated
+        = boat_inflate_work(stream, count(r, SCEN) - SCENERY_HEADER, payload, c->payload, &r->work);
+    if (boat_work_over(&r->work))
+        return over_budget(r);
+    REQUIRE(inflated, "scenery_stream", "the stream does not hold exactly the payload");
     bool finite = true, near = true, exists = true;
     for (uint32_t i = 0; i < c->vertices; ++i) {
         Vector3 v = vec3(payload + (size_t)i * 12);
@@ -1213,8 +1224,11 @@ static bool world_agrees(Reader *r, const BoatWorldPack *pack)
     BoatWorldViolation first = { 0 };
     const BoatWorldCheckInput input = { .resources = &pack->resources,
         .scenery = boat_scenery_of(&pack->map),
-        .cpu_water = &pack->surface_mesh };
+        .cpu_water = &pack->surface_mesh,
+        .work = &r->work };
     size_t found = boat_world_check(&input, &first, 1);
+    if (boat_work_over(&r->work))
+        return over_budget(r);
     if (!found)
         return true;
     refuse(r, BOAT_WORLD_PACK_CHECK, first.check, "[%s] %s", first.item, first.text);
@@ -1244,8 +1258,10 @@ static bool open_world(Reader *r, BoatWorldPack *pack)
     if (!boat_scenery_adopt(&pack->map, &pack->scenery, bridge))
         refuse(r, BOAT_WORLD_PACK_OPEN, "scenery", "%s",
             boat_scenery_cause_text(boat_scenery_last_cause()));
-    else if (!boat_world_resources_init(&pack->resources, &pack->definition))
-        refuse(r, BOAT_WORLD_PACK_OPEN, "collision", "the collision map could not be built");
+    else if (!boat_world_resources_init_work(&pack->resources, &pack->definition, &r->work))
+        boat_work_over(&r->work)
+            ? over_budget(r)
+            : refuse(r, BOAT_WORLD_PACK_OPEN, "collision", "the collision map could not be built");
     else if (world_agrees(r, pack))
         return true;
     boat_world_resources_destroy(&pack->resources);
@@ -1254,16 +1270,16 @@ static bool open_world(Reader *r, BoatWorldPack *pack)
     return false;
 }
 
-static Reader reader(const void *bytes, size_t size, BoatWorldPackFailure *failure)
+static Reader reader(const void *bytes, size_t size, uint64_t limit, BoatWorldPackFailure *failure)
 {
     if (failure)
         *failure = (BoatWorldPackFailure) { 0 };
-    return (Reader) { .bytes = bytes, .size = size, .failure = failure };
+    return (Reader) { .bytes = bytes, .size = size, .failure = failure, .work.limit = limit };
 }
 
 bool boat_world_pack_verify(const void *bytes, size_t size, BoatWorldPackFailure *failure)
 {
-    Reader r = reader(bytes, size, failure);
+    Reader r = reader(bytes, size, BOAT_WORLD_PACK_WORK, failure);
     SceneryCounts c;
     Lists lists;
     unsigned char *arena = NULL;
@@ -1284,7 +1300,13 @@ static bool loaded(const BoatWorldPack *pack, Reader *r)
 bool boat_world_pack_load_bytes(
     BoatWorldPack *pack, const void *bytes, size_t size, BoatWorldPackFailure *failure)
 {
-    Reader r = reader(bytes, size, failure);
+    return boat_world_pack_load_work(pack, bytes, size, BOAT_WORLD_PACK_WORK, failure);
+}
+
+bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t size, uint64_t limit,
+    BoatWorldPackFailure *failure)
+{
+    Reader r = reader(bytes, size, limit, failure);
     if (loaded(pack, &r))
         return false;
     memset(pack, 0, sizeof(*pack));
@@ -1300,6 +1322,7 @@ bool boat_world_pack_load_bytes(
         fill_map(&r, pack, &c, &lists);
         ok = life_agrees(&r, &pack->life) && open_world(&r, pack);
     }
+    pack->work = r.work.used;
     if (!ok)
         reset(pack);
     return ok;
@@ -1321,7 +1344,7 @@ static bool regular(const char *path, bool *exists)
 
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure)
 {
-    Reader r = reader(NULL, 0, failure);
+    Reader r = reader(NULL, 0, 0, failure);
     if (loaded(pack, &r))
         return false;
     bool exists = false;
@@ -1373,8 +1396,8 @@ bool boat_world_pack_leave(BoatWorldPack *pack)
 
 void boat_world_pack_failure_text(const BoatWorldPackFailure *f, char *out, size_t size)
 {
-    static const char *const stages[]
-        = { "accepted", "file", "format", "life", "not opened", "agreement", "out of memory" };
+    static const char *const stages[] = { "accepted", "file", "format", "life", "not opened",
+        "agreement", "out of memory", "over budget" };
     const char *stage
         = (unsigned)f->stage < sizeof(stages) / sizeof(stages[0]) ? stages[f->stage] : "unknown";
     if (f->stage == BOAT_WORLD_PACK_OK)

@@ -14,7 +14,20 @@
 typedef struct {
     BoatWorldViolation *out;
     size_t capacity, count;
+    BoatWork *work;
+    const char *stage; // Which part of the check is spending.
 } Report;
+
+// Work units of what costs more than looking at one triangle.
+enum {
+    LOOK_UNITS = 4, // One triangle or edge a water query may inspect, wherever it is in memory.
+    PIECE_UNITS = 32, // Judging or finding one path piece, at both its ends.
+    BYTE_UNITS = 1, // Hashing one byte of the route definition.
+    MOTION_UNITS = 64, // One hull's pose, contact and names.
+    BERTH_UNITS = 64, // One berth's contact envelope.
+    NEAR_UNITS = 4, // One triangle against a deck triangle's bounds,
+    OVERLAP_UNITS = 32 // and against the triangle itself.
+};
 
 static void fail(Report *r, const char *check, const char *item, const char *format, ...)
 {
@@ -28,6 +41,12 @@ static void fail(Report *r, const char *check, const char *item, const char *for
         va_end(args);
     }
     ++r->count;
+}
+
+// Spend UNITS before doing them; false: stop, the budget is over.
+static bool spend(Report *r, const char *item, uint64_t units)
+{
+    return boat_work_spend(r->work, units, r->stage, item);
 }
 
 static bool finite3(Vector3 v) { return isfinite(v.x) && isfinite(v.y) && isfinite(v.z); }
@@ -162,17 +181,31 @@ static void point_in_map(Report *r, const char *check, const char *item, const B
 // ---------------------------------------------------------------------------------------------
 // Water queries.
 
+// Spend what boat_map_water would cost at P.
+static bool spend_query(Report *r, const BoatMap *map, const char *item, Vector2 p, float clearance)
+{
+    return !r->work || spend(r, item, 1 + LOOK_UNITS * boat_map_water_bound(map, p, clearance));
+}
+
+// Whether P is water. True also when the budget is over, which then ends the check.
+static bool is_water(Report *r, const BoatMap *map, const char *item, Vector2 p, float clearance)
+{
+    if (!spend_query(r, map, item, p, clearance))
+        return true;
+    return boat_map_water(map, p, clearance);
+}
+
 // Hull samples (a 5 x 3 grid) in simulation X/Z for a hull at X,Z with path heading H: forward is
 // (sin h, -cos h) and right is (cos h, sin h). Returns the first sample that is not water.
-static bool hull_dry(
-    const BoatMap *map, double x, double z, double h, BoatModelSpec spec, Vector2 *dry)
+static bool hull_dry(Report *r, const char *item, const BoatMap *map, double x, double z, double h,
+    BoatModelSpec spec, Vector2 *dry)
 {
     double fx = sin(h), fz = -cos(h), rx = cos(h), rz = sin(h);
     for (int i = -2; i <= 2; ++i)
         for (int j = -1; j <= 1; ++j) {
             double a = i * spec.length * .25, b = j * spec.beam * .5;
             Vector2 p = { (float)(x + fx * a + rx * b), (float)(z + fz * a + rz * b) };
-            if (!boat_map_water(map, p, 0)) {
+            if (!is_water(r, map, item, p, 0)) {
                 *dry = p;
                 return true;
             }
@@ -185,7 +218,7 @@ static void point_in_water(
 {
     if (!isfinite(p.x) || !isfinite(p.y))
         fail(r, check, item, "(%g,%g) is not finite", p.x, p.y);
-    else if (!boat_map_water(map, p, clearance))
+    else if (!is_water(r, map, item, p, clearance))
         fail(r, check, item, "(%g,%g) is not water with %g m clearance", p.x, p.y, clearance);
 }
 
@@ -198,7 +231,7 @@ static void berth_hull(Report *r, const BoatMap *map, const BoatSceneBerth *b)
         return;
     }
     Vector2 dry;
-    if (hull_dry(map, b->x, b->z, b->heading, boat_scene_berth_resolve(b), &dry))
+    if (hull_dry(r, b->id, map, b->x, b->z, b->heading, boat_scene_berth_resolve(b), &dry))
         fail(r, "berth_hull", b->id, "hull sample (%g,%g) of pose (%g,%g,%g) is not water", dry.x,
             dry.y, b->x, b->z, b->heading);
 }
@@ -235,8 +268,59 @@ static void caps(Report *r, const BoatGeneratedWorld *world, const BoatSceneDefi
         fail(r, "cap", "residents", "%zu residents without a list", world->resident_count);
 }
 
+// Units of judging PATH once. Evaluating it judges it first and then looks for the piece.
+static uint64_t path_units(const BoatRoutePath *path)
+{
+    return (uint64_t)path->count * PIECE_UNITS;
+}
+
+// Units of finding where vessel V is: each of its services judges its path for its state and each
+// call, for its pose the same again, and evaluates it.
+static uint64_t hull_units(const BoatSceneDefinition *life, unsigned v)
+{
+    uint64_t units = MOTION_UNITS;
+    for (unsigned i = 0; i < life->service_count && i < BOAT_SCENE_SERVICES; ++i) {
+        const BoatSceneService *s = &life->services[i];
+        int route = boat_scene_find_route(life, s->route);
+        if (route >= 0 && !strcmp(s->vessel, life->vessels[v].id))
+            units += (2 * (2 + (uint64_t)s->later_count) + 2)
+                * path_units(&life->traffic.actors[route].open_path);
+    }
+    return units;
+}
+
+// Units of where actor I is: a route of points first hashes the whole definition.
+static uint64_t motion_units(const WaterfrontRouteDefinition *routes, unsigned i)
+{
+    const WaterfrontRouteActor *actor = &routes->actors[i];
+    if (actor->shape == WATERFRONT_ROUTE_OPEN_PATH)
+        return MOTION_UNITS + 3 * path_units(&actor->open_path);
+    if (actor->shape != WATERFRONT_ROUTE_POINTS)
+        return MOTION_UNITS + PIECE_UNITS;
+    uint64_t bytes = 0;
+    for (unsigned k = 0; k < routes->actor_count && k < WATERFRONT_ROUTE_ACTORS; ++k) {
+        const WaterfrontRouteActor *a = &routes->actors[k];
+        bytes += 128 + 12 * (uint64_t)a->point_count + 32 * (uint64_t)a->stop_count;
+        if (a->shape == WATERFRONT_ROUTE_OPEN_PATH)
+            bytes += 88 * (uint64_t)a->open_path.count;
+    }
+    return MOTION_UNITS + bytes * BYTE_UNITS;
+}
+
+// Units of one contact query against every hull.
+static uint64_t contact_units(const BoatSceneDefinition *life)
+{
+    uint64_t units = 0;
+    for (unsigned i = 0; i < life->traffic.actor_count && i < WATERFRONT_ROUTE_ACTORS; ++i)
+        units += motion_units(&life->traffic, i);
+    for (unsigned v = 0; v < life->vessel_count && v < BOAT_SCENE_VESSELS; ++v)
+        units += hull_units(life, v);
+    return units;
+}
+
 static void contacts(Report *r, const BoatSceneDefinition *life)
 {
+    uint64_t solid_units = contact_units(life);
     char item[40];
     BoatWater water = { 0 };
     Vector2 normal;
@@ -244,6 +328,8 @@ static void contacts(Report *r, const BoatSceneDefinition *life)
         const BoatSceneBerth *b = &life->berths[i];
         if (b->empty || !isfinite(b->x) || !isfinite(b->z))
             continue;
+        if (!spend(r, b->id, (uint64_t)life->berth_count * BERTH_UNITS))
+            return;
         if (!waterfront_harbor_berths_contact_height_scene(
                 life, (Vector2) { b->x, b->z }, .1f, -.2f, 1, water, 1, &normal))
             fail(r, "berth_contact", b->id, "no contact at the hull centre (%g,%g)", b->x, b->z);
@@ -253,12 +339,17 @@ static void contacts(Report *r, const BoatSceneDefinition *life)
         ++v) {
         snprintf(item, sizeof(item), "%s", life->vessels[v].id);
         unsigned seen = 0, solid = 0;
+        uint64_t find_units = hull_units(life, v);
         for (int k = 0; k < 400 && seen < 6; ++k) {
             WaterfrontServiceHull hull;
             double time = k * 97.0;
+            if (!spend(r, item, find_units))
+                return;
             if (!waterfront_service_hull(life, v, time, &hull))
                 continue;
             ++seen;
+            if (!spend(r, item, solid_units))
+                return;
             WaterfrontTrafficContact contact;
             solid += waterfront_traffic_contact_height_scene(life,
                 (Vector2) { -hull.position.x, hull.position.z }, 0, .1f, .1f, .1f, -.2f, 1, water,
@@ -304,13 +395,15 @@ static void voyages(Report *r, const BoatMap *map, const BoatSceneDefinition *li
         }
         for (unsigned k = 0; k <= s->later_count; ++k)
             if (!isfinite(calls[k]->x) || !isfinite(calls[k]->z)
-                || !boat_map_water(map, (Vector2) { calls[k]->x, calls[k]->z }, 0))
+                || !is_water(r, map, s->id, (Vector2) { calls[k]->x, calls[k]->z }, 0))
                 fail(r, "service_stop", s->id, "stop %u berth '%s' (%g,%g) is not water", k,
                     calls[k]->id, calls[k]->x, calls[k]->z);
         BoatModelSpec hull = boat_scene_vessel_resolve(vessel);
         for (uint64_t t = 0; t <= total; t += BOAT_WORLD_SAMPLE_TICKS) {
             BoatRoutePose p;
             Vector2 dry;
+            if (!spend(r, s->id, 2 * path_units(path)))
+                return;
             if (!boat_route_path_evaluate(path, t, &p, NULL)) {
                 fail(r, "service_path", s->id, "tick %llu has no pose", (unsigned long long)t);
                 break;
@@ -320,7 +413,7 @@ static void voyages(Report *r, const BoatMap *map, const BoatSceneDefinition *li
                     (unsigned long long)t);
                 break;
             }
-            if (hull_dry(map, p.x, p.z, p.heading, hull, &dry)) {
+            if (hull_dry(r, s->id, map, p.x, p.z, p.heading, hull, &dry)) {
                 fail(r, "voyage_hull", s->id,
                     "tick %llu hull sample (%g,%g) of pose (%g,%g) is dry", (unsigned long long)t,
                     dry.x, dry.y, p.x, p.z);
@@ -333,8 +426,8 @@ static void voyages(Report *r, const BoatMap *map, const BoatSceneDefinition *li
                 nearest = d < nearest ? d : nearest;
             }
             if (nearest > BOAT_WORLD_APRON_RANGE
-                && !boat_map_water(
-                    map, (Vector2) { (float)p.x, (float)p.z }, BOAT_WORLD_ROUTE_CLEARANCE)) {
+                && !is_water(r, map, s->id, (Vector2) { (float)p.x, (float)p.z },
+                    BOAT_WORLD_ROUTE_CLEARANCE)) {
                 fail(r, "voyage_clearance", s->id,
                     "tick %llu (%g,%g) is within %g m of the shore, %.0f m from the nearest call",
                     (unsigned long long)t, p.x, p.z, BOAT_WORLD_ROUTE_CLEARANCE, nearest);
@@ -360,7 +453,10 @@ static void traffic(Report *r, const BoatMap *map, const BoatSceneDefinition *li
             continue;
         }
         BoatModelSpec hull = waterfront_traffic_spec_routes(routes, (int)i);
+        uint64_t sample_units = motion_units(routes, i) + contact_units(life);
         for (double t = 0; t < period; t += BOAT_WORLD_TRAFFIC_STEP) {
+            if (!spend(r, actor->id, sample_units))
+                return;
             WaterfrontVesselMotion m = waterfront_traffic_motion_routes(routes, (int)i, t);
             Vector2 dry;
             // Renderer coordinates mirror simulation X, and the heading with it.
@@ -368,7 +464,7 @@ static void traffic(Report *r, const BoatMap *map, const BoatSceneDefinition *li
                 fail(r, "traffic_sample", actor->id, "t=%g s pose is not finite", t);
                 break;
             }
-            if (hull_dry(map, -m.position.x, m.position.z, -m.heading, hull, &dry)) {
+            if (hull_dry(r, actor->id, map, -m.position.x, m.position.z, -m.heading, hull, &dry)) {
                 fail(r, "traffic_hull", actor->id,
                     "t=%g s hull sample (%g,%g) of pose (%g,%g) is dry", t, dry.x, dry.y,
                     -m.position.x, m.position.z);
@@ -568,6 +664,8 @@ static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
             size_t from = !pass ? 0 : pass == 1 ? leading : scenery->bridge_first_triangle;
             size_t to = pass == 1 ? scenery->bridge_first_triangle : mesh->triangle_count;
             to = to < mesh->triangle_count ? to : mesh->triangle_count;
+            if (from < to && !spend(r, item, (uint64_t)(to - from) * NEAR_UNITS))
+                return;
             for (size_t k = from; k < to; ++k) {
                 Vector3 u[3];
                 for (int j = 0; j < 3; ++j)
@@ -577,6 +675,8 @@ static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
                     || fminf(u[0].z, fminf(u[1].z, u[2].z)) > z1
                     || fmaxf(u[0].z, fmaxf(u[1].z, u[2].z)) < z0)
                     continue;
+                if (!spend(r, item, OVERLAP_UNITS))
+                    return;
                 if (pass == 2) {
                     above
                         = above || (covers(u, cx, cz) && fmaxf(u[0].y, fmaxf(u[1].y, u[2].y)) > 0);
@@ -597,9 +697,17 @@ static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
 
 // ---------------------------------------------------------------------------------------------
 
+// The budget is over: a violation of its own, after any found before.
+static size_t stopped(Report *r)
+{
+    fail(r, "work", r->work->item, "%s needs more than %llu units of work", r->work->stage,
+        (unsigned long long)r->work->limit);
+    return r->count;
+}
+
 size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, size_t capacity)
 {
-    Report report = { out, capacity, 0 };
+    Report report = { out, capacity, 0, in ? in->work : NULL, "deck_sea" };
     Report *r = &report;
     const BoatWorldResources *resources = in ? in->resources : NULL;
     const BoatMapDescription *description
@@ -669,6 +777,8 @@ size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, 
     else if (surface)
         deck_sea(r, &(Drawn) { "surface", surface, NULL, surface->triangle_count },
             description->mesh, in->scenery, leading);
+    if (boat_work_over(r->work))
+        return stopped(r);
     if (in->scenery) {
         BoatWaterFingerprint head = boat_water_fingerprint(in->scenery->mesh, leading);
         compare_water(r, "scenery_water", "scenery", &head, &collision);
@@ -682,9 +792,16 @@ size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, 
     }
 
     // Starts.
+    r->stage = "starts";
     point_in_water(r, "spawn_water", "spawn", &resources->map, world->spawn, BOAT_START_CLEARANCE);
     if (!isfinite(world->spawn_heading))
         fail(r, "spawn_water", "spawn", "heading %g is not finite", world->spawn_heading);
+    for (size_t i = 0; world->starts && i < world->start_count; ++i) {
+        const BoatGeneratedStart *start = &world->starts[i];
+        if (!spend_query(r, map, start->name ? start->name : "(unnamed)", start->position,
+                BOAT_START_CLEARANCE))
+            return stopped(r);
+    }
     BoatStartRefusal refused[16];
     size_t refusals = boat_world_refused_starts(resources, refused, 16);
     for (size_t i = 0; i < refusals && i < 16; ++i)
@@ -698,11 +815,20 @@ size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, 
     Bounds bounds = { 0 };
     bounds_mesh(&bounds, in->cpu_water ? in->cpu_water : description->mesh);
     bounds_mesh(&bounds, in->scenery ? in->scenery->mesh : NULL);
+    r->stage = "berths";
     for (unsigned i = 0; i < life->berth_count && i < BOAT_SCENE_BERTHS; ++i)
         berth_hull(r, map, &life->berths[i]);
-    contacts(r, life);
-    voyages(r, map, life);
-    traffic(r, map, life);
-    placed(r, world, map, &bounds);
-    return report.count;
+    r->stage = "contacts";
+    if (!boat_work_over(r->work))
+        contacts(r, life);
+    r->stage = "voyages";
+    if (!boat_work_over(r->work))
+        voyages(r, map, life);
+    r->stage = "traffic";
+    if (!boat_work_over(r->work))
+        traffic(r, map, life);
+    r->stage = "places";
+    if (!boat_work_over(r->work))
+        placed(r, world, map, &bounds);
+    return boat_work_over(r->work) ? stopped(r) : report.count;
 }

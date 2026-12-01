@@ -376,9 +376,43 @@ drawing thread. `boat_world_pack_verify` judges the file rules alone.
   scenery slot.
 - The identity is the header's seed, recipe and hash. Version 1 carries no atlas or ambient sidecars.
 
-Memory is bounded by the format; time is not. `boat_world_check` costs about (water triangles near a
-service's or route's path) x (its period), and no rule limits how many water triangles share a place,
-so a crafted pack of a few kilobytes within every limit can hold the loader for minutes or longer.
+- The stage `budget` says that the pack costs more than the work budget below: its rule is the step
+  that asked for more (`inflate`, `index`, `deck_sea`, `starts`, `berths`, `contacts`, `voyages`,
+  `traffic` or `places`) and its text starts with the item, such as a service's or a berth's id.
+
+#### Work budget
+
+The format bounds memory, and `BOAT_WORLD_PACK_WORK`, 800,000,000 units, bounds time. A unit is
+about one cheap step of an inner loop. Units count operations, never a clock, so a pack gets one
+verdict on every machine. Each step spends units before it works, stops at the first
+spend that does not fit, and unwinds as any refusal does. `pack.work` and `failure.work` say how many
+were spent. `boat_world_check`, `boat_map_init` and `boat_inflate` without a budget are unbounded and
+judge as they always do; with one, an unfinished `boat_world_check` reports the violation `work`.
+
+| Step | Cost driver | Units |
+| --- | --- | --- |
+| `inflate` | blocks that hold nothing: ten bits each, and a set of code tables | 1,500 per fixed or dynamic block |
+| `index` | shore edges (sorted by merging, without `qsort`'s open worst case), then water and edges times the grid cells they may touch | 1 per edge and sorting level; 16 per item and cell; 4 per cell of each list |
+| `deck_sea` | deck triangles x drawn triangles | 4 per pair, 32 when their bounds meet |
+| every water query (`starts`, `berths`, `voyages`, `traffic`, `places`) | triangles and edges listed in the cells it may read | 4 each |
+| `contacts` | berths x berths; the services of each vessel x path pieces, at 400 times | 64 per pair; 32 per piece judged |
+| `voyages` | samples (period / 0.5 s) x (path pieces + 15 hull queries) | 32 per piece judged, and the queries |
+| `traffic` | samples (period / 2 s) x every other route's and service's pieces | as `contacts`, 1 per byte of route definition hashed |
+
+Everything else is linear in what the limits below already bound, or small within them, and is not
+counted: the hash, the rest of inflating, reading and checking fields, comparing every name of a list
+with every other (at most 128), copying, water fingerprints, the route, flock and service validators
+(at most 256 x 256 runs for each of 28 pairs of services), and opening. A load builds no atlas, ambient
+occlusion, view or chart.
+
+The value is 8.4 times the largest known world: seed 24's pack spends 95,470,072 units, seeds 22 and 5
+spend 90.5 and 86.3 million, 12, 23, 103 and 107 between 51.5 and 62.0 million, and the compiled
+Skerry Reach 41.7 million. A world with more than 800 million needs the value raised, after measuring
+again. The budget belongs to the loader, not to the format: `tools/world_pack.py` does not apply it,
+so it accepts packs the loader refuses. `boat_world_pack_verify` applies it to inflating.
+
+Only loading is bounded. A pack of a world that loads still decides what its frames cost, such as the
+water in one collision cell or the services' path pieces.
 
 ### Limits
 

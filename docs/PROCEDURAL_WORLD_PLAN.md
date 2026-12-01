@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5i, seed registry and title/CLI choice ([steps](#g5-steps)); open decision: a bound on the pack check's time (G5h2); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5i, seed registry and title/CLI choice ([steps](#g5-steps)); pack load time is bounded by a work budget (G5h3); open: the first frame of a crafted pack is not ([G5h3](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1160,6 +1160,8 @@ and a red boathouse behind it) and [seed 24, ferry alongside the KYRKVIK pier](p
   The question named candidates 5, 22, 24, 103 and 107; the specific seeds are not chosen yet.
 - Multiplayer: not in G5, but kept possible. Snapshot and packs carry a content hash; no protocol or server change now.
 - Browser: native first. New worlds reach it later (open item); the option said the browser keeps today's Skerry Reach.
+- Load time of a crafted pack (asked after G5h2): a deterministic work budget in the check; the format is unchanged, and a
+  pack past a fixed limit, well above the real seeds, is refused. A format rule and packs from us only were not chosen.
 
 Coordinator's reading, not a user statement: the old bake is replaced in the native game but has to stay available to
 the browser build until that open item is done, so the old generator and its tests cannot be retired in G5.
@@ -1174,7 +1176,8 @@ the browser build until that open item is done, so the old generator and its tes
 | G5f | Failure and seed diagnostics | Implemented 2026-11-30 |
 | G5g | Generated-seed agreement check (CPU, GPU and collision) | Implemented 2026-11-30; GPU half not run (no display) |
 | G5h1 | World pack format and writer ([spec](PROCEDURAL_WORLD.md#world-pack-format)), Python reader | Implemented 2026-11-30 |
-| G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load-time limit for untrusted packs undecided |
+| G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load time bounded by G5h3 |
+| G5h3 | Work budget for loading a pack ([spec](PROCEDURAL_WORLD.md#work-budget)) | Implemented 2026-12-01 |
 | G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
 | G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
 
@@ -1378,10 +1381,11 @@ world again gives the same bytes and hash. With `archipelago_fleet` and `map_pac
 pack, another zlib, `archipelago_atlas_bake`, full CTest, GPU (screen locked), other platforms.
 
 **G5h2 (2026-11-30).** The [pack loader](PROCEDURAL_WORLD.md#loading) in the scenery library, its own inflater and SHA-256, and
-scenery adoption without a copy. No registry, title or command-line choice (G5i) and no shipped pack (G5j). **Open decision:**
-memory is bounded but `boat_world_check`'s time is not. Measured in Release, crafted packs of a few kilobytes (200,000 water
+scenery adoption without a copy. No registry, title or command-line choice (G5i) and no shipped pack (G5j). Finding, answered
+by G5h3: memory was bounded but `boat_world_check`'s time was not. Measured in Release, crafted packs of a few kilobytes (200,000 water
 triangles in one place with a 1,000 s period more, or 20,000 with 10,000 s) load in about 9 s; by extrapolation the format's limits
-allow roughly 45 minutes per route. Choices: a density or period rule in the format, a work budget in the check, or packs from us only.
+allowed roughly 45 minutes per route. The choices were a density or period rule in the format, a work budget in the check, or packs
+from us only.
 
 Agent-verified (macOS, 2026-11-30). 542 fixture packs (all 45 rules, 28 accepted) and 4,000 seeded mutations (450 accepted) get one
 verdict and rule from C and Python, 0 differences. The whole set, `boat_world_lifetime` and a load of seed 24 are clean under
@@ -1391,6 +1395,30 @@ bake and its scenery, 0 differ; only the pack states starts (9) and an identity.
 index about 110 ms; peak RSS 43 MB for the whole process. CPU archipelago and outer captures equal 0eccd85's. GPU:
 `gpu_world_agreement` passes, `gpu_view_lifecycle` 10 of 10, the skerry capture equals 38eec88's, and a pack-loaded seed 24 draws.
 Not checked: Windows, Linux, the browser, the full suite, a drive of a pack.
+
+**G5h3 (2026-12-01).** `BoatWork` (`src/core/boat_work.h`) counts units before they are spent, through the inflater, the collision
+index and `boat_world_check`; a load may spend 800,000,000 ([what is counted and what is not](PROCEDURAL_WORLD.md#work-budget)).
+The audit found drivers G5h2 did not name: ten-bit empty DEFLATE blocks that each rebuild two code tables (a 32 MiB file holds
+about 26 million), deck sea against every drawn triangle, the index itself (every edge a shore's, 64 m items, a 40 km grid), up to
+128 berths over dense water, 96-piece paths judged at every sample, and the route definition hashed for every pose of a
+closed route. Shore edges are now merge sorted: C does not bound `qsort`'s worst case. Maps and their queries are unchanged.
+
+Agent-verified (macOS, 2026-12-01, one machine with other work running). Units: seed 24's pack 95,470,072 (the compiled bake gives
+95,469,307); compiled bakes 22: 90,469,260, 5: 86,253,600, 12: 61,977,401, 23: 59,885,630, 103: 56,089,881, 107: 51,520,327; Skerry
+Reach 41,730,359. The limit is 8.4 times the largest. Crafted packs near and over it, most of three runs or more: 3.4 s Debug and 1.8 s
+Release (deck sea and shuffled water, 32 MiB), 3.0 s and 2.1 s (a voyage through shuffled water), 2.6 s and 2.1 s (shuffled shore),
+2.2 s and 1.6 s (widest shuffled index), 1.4 s for empty blocks in either, the rest less; peak RSS 113 MB for the second. Seed 24:
+486 ms Debug, 322 ms Release, as before. `boat_world_pack.budget` (18 crafted packs, 10 refused, one accepted at 794.5 million) and
+`boat_world_pack.budget_stops` (every step, a unit before and after it begins) pass, as do the other targeted tests and
+`ctest --preset quick` (433 of 433). All pack cases, the lifetime, map and agreement validators and seed 24 run clean under ASan+UBSan;
+`leaks` finds 0 in both budget cases. Removing the spend at each of 12 sites, or not passing the budget on at each of 3, fails a test.
+CPU archipelago and outer captures equal 3eafe32's. Not checked: Windows, Linux, the browser, GPU, the full suite.
+
+**Open after G5h3:** only loading is bounded. Found with a crafted pack the loader accepts in 0.4 s (400,000 slivers beside a
+start): its run and first CPU frame took 53 s Release, sampled in `boat_water_surface_visible`'s subdivision; the GPU path was not
+measured. From the code, not measured: every water query in a session reads its whole cell, a hull far from any shore may search
+a 40 km grid, and each frame evaluates every path, service and (closed routes) the definition's hash. Also seen: a zero-area water
+triangle "contains" every point of its cells, so a crafted pack can make land navigable; that is a verdict, not a cost.
 
 ### Astra plan review — 2026-11-28
 

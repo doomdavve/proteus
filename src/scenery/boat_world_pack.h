@@ -13,6 +13,9 @@
 #include <stdint.h>
 
 #define BOAT_WORLD_PACK_BYTES (32u << 20) // Largest file.
+// Most work one load may cost, in core/boat_work.h's units. docs/PROCEDURAL_WORLD.md#work-budget
+// has the measurements behind it.
+#define BOAT_WORLD_PACK_WORK UINT64_C(800000000)
 
 typedef enum {
     BOAT_WORLD_PACK_OK,
@@ -21,7 +24,10 @@ typedef enum {
     BOAT_WORLD_PACK_LIFE, // "routes", "flocks" or "services": the core's own validators.
     BOAT_WORLD_PACK_OPEN, // "loaded", "worlds", "scenery" or "collision": nothing wrong with it.
     BOAT_WORLD_PACK_CHECK, // RULE is a boat_world_check violation, the first of VIOLATIONS.
-    BOAT_WORLD_PACK_MEMORY
+    BOAT_WORLD_PACK_MEMORY,
+    // The pack costs more than BOAT_WORLD_PACK_WORK. RULE is the step that was spending: "inflate",
+    // "index" or one of boat_world_check; TEXT starts with its item in brackets.
+    BOAT_WORLD_PACK_BUDGET
 } BoatWorldPackStage;
 
 // Why a pack was refused. RULE is stable text; TAG is the section ("" for the header, the table or
@@ -32,6 +38,7 @@ typedef struct {
     char tag[5];
     uint64_t offset;
     size_t violations;
+    uint64_t work; // Spent until then.
     char text[224];
 } BoatWorldPackFailure;
 
@@ -48,10 +55,12 @@ typedef struct {
     BoatSceneDefinition life;
     void *arena; // Everything else, in one block.
     size_t arena_bytes;
+    uint64_t work; // Spent by the load.
 } BoatWorldPack;
 
 // The format's rules alone, as tools/world_pack.py applies them: opens nothing. FAILURE may be NULL
 // in every function here.
+// The budget is the only exception: it also bounds the decoding here.
 bool boat_world_pack_verify(const void *bytes, size_t size, BoatWorldPackFailure *failure);
 // Fill PACK, which must be zeroed or left, with a checked world: the format, the core's route,
 // flock and service validators, then open, scenery, collision map and boat_world_check, which must
@@ -60,6 +69,9 @@ bool boat_world_pack_verify(const void *bytes, size_t size, BoatWorldPackFailure
 // BYTES are not kept.
 bool boat_world_pack_load_bytes(
     BoatWorldPack *pack, const void *bytes, size_t size, BoatWorldPackFailure *failure);
+// The same with another work budget than BOAT_WORLD_PACK_WORK, for tests and measurements.
+bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t size, uint64_t limit,
+    BoatWorldPackFailure *failure);
 // The same from a regular file of at most BOAT_WORLD_PACK_BYTES.
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure);
 // Return the resources, release the scenery and its sidecars, close the world and free everything,

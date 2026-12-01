@@ -21,6 +21,9 @@ typedef struct {
 // allocates nothing.
 bool boat_world_resources_init(
     BoatWorldResources *resources, const BoatWorldDefinition *definition);
+// The same, spending the collision index from WORK (boat_map_init_work).
+bool boat_world_resources_init_work(
+    BoatWorldResources *resources, const BoatWorldDefinition *definition, BoatWork *work);
 // Safe on a zeroed, failed or already destroyed owner.
 void boat_world_resources_destroy(BoatWorldResources *resources);
 bool boat_world_resources_ready(const BoatWorldResources *resources);

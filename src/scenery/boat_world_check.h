@@ -6,6 +6,7 @@
 // compiled bake, a run-time snapshot and (G5h) a pack that was just loaded. It allocates nothing,
 // reads no file and never waits for time: voyages are sampled at fixed ticks.
 #include "core/boat_generated_world.h"
+#include "core/boat_work.h"
 #include "core/boat_world.h"
 
 #include <stddef.h>
@@ -59,6 +60,9 @@ typedef struct {
     const Mesh3D *cpu_water;
     const float *gpu_water_xyz;
     size_t gpu_water_triangles;
+    // Bounds the check, in boat_work.h's units; NULL: no bound. Once it is over the check stops,
+    // reports "work" for the item and has not judged the rest.
+    BoatWork *work;
 } BoatWorldCheckInput;
 
 #define BOAT_WORLD_VIOLATION_TEXT 160

@@ -3,6 +3,8 @@
  * or gives a wholly checked world, and load and leave hold nothing afterwards. By hand:
  *   validate_boat_world_pack --load PACK      load, time its parts and describe it
  *   validate_boat_world_pack --load-once PACK   load once and nothing else, to measure memory
+ *   validate_boat_world_pack --work PACK UNITS   load once with that budget: time and units
+ *   validate_boat_world_pack --compiled-work SCENERY   the units of the compiled world, by part
  *   validate_boat_world_pack --compare PACK   field by field with the compiled world
  *   validate_boat_world_pack --image PACK OUT.png   the CPU frame of a run in it */
 #include "core/boat_archipelago.h"
@@ -15,6 +17,7 @@
 #include "scenery/boat_inflate.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_sha256.h"
+#include "scenery/boat_world_check.h"
 #include "scenery/boat_world_pack.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_session.h"
@@ -103,8 +106,28 @@ static bool clean(void)
     return memcmp(&pack, &zero, sizeof(pack)) == 0;
 }
 
+// Every world slot is free: as many worlds open as there may be, and close again.
+static bool none_open(void)
+{
+    static struct {
+        BoatGeneratedWorld world;
+        BoatMapDescription map, surface;
+    } all[BOAT_GENERATED_WORLDS];
+    bool ok = true;
+    memset(all, 0, sizeof(all));
+    for (int i = 0; i < BOAT_GENERATED_WORLDS; ++i) {
+        all[i].world.map = &all[i].map;
+        all[i].world.water_surface = &all[i].surface;
+        all[i].map.generated = &all[i].world;
+        ok = ok && boat_generated_world_open(&all[i].world, &all[i].map, &all[i].surface);
+    }
+    for (int i = 0; i < BOAT_GENERATED_WORLDS; ++i)
+        ok = boat_generated_world_close(&all[i].world) && ok;
+    return ok;
+}
+
 static const char *const stage_names[]
-    = { "accepted", "file", "format", "life", "open", "check", "memory" };
+    = { "accepted", "file", "format", "life", "open", "check", "memory", "budget" };
 
 // Load B: 1 for a checked world, which is left again, 0 for a clean refusal and -1 for neither.
 static int attempt(Blob b, BoatWorldPackFailure *f)
@@ -113,6 +136,8 @@ static int attempt(Blob b, BoatWorldPackFailure *f)
         if (f->stage > BOAT_WORLD_PACK_OK && f->stage < BOAT_WORLD_PACK_OPEN && f->rule[0]
             && clean())
             return 0;
+        if (f->stage == BOAT_WORLD_PACK_BUDGET)
+            return f->rule[0] && f->work <= BOAT_WORLD_PACK_WORK && clean() && none_open() ? 0 : -1;
         return f->stage == BOAT_WORLD_PACK_CHECK && f->violations && clean() ? 0 : -1;
     }
     bool ready = f->stage == BOAT_WORLD_PACK_OK && boat_world_resources_ready(&pack.resources)
@@ -405,6 +430,98 @@ static int random_damage(void)
     free(sources[1].bytes);
     printf("refused %zu, accepted %zu\n", results[0], results[1]);
     CHECK(results[0] && results[1]);
+    return 0;
+}
+
+// The crafted packs are refused at the stated step, or accepted within the stated units.
+static int budget(void)
+{
+    Blob list = read_file("budget.bin"), b;
+    char verdict[64], line[512], got[64];
+    size_t at = 0, wrong = 0, refused = 0, n = 0;
+    for (; next_entry(list, &at, verdict, &b); ++n, free(b.bytes)) {
+        BoatWorldPackFailure f;
+        bool ok = boat_world_pack_load_bytes(&pack, b.bytes, b.size, &f);
+        uint64_t work = ok ? pack.work : f.work;
+        unsigned from = 0, to = 0;
+        bool expected;
+        if (sscanf(verdict, "accepted:%u-%u", &from, &to) == 2) {
+            expected = ok && work >= from * UINT64_C(1000000) && work <= to * UINT64_C(1000000);
+        } else {
+            snprintf(got, sizeof(got), "%s:%s", stage_names[f.stage], f.rule);
+            expected = !ok && !strcmp(got, verdict) && f.text[0] == '[' && f.text[1] != ']'
+                && !strcmp(f.tag, strcmp(f.rule, "inflate") ? "" : "SCEN");
+            ++refused;
+        }
+        expected = expected && work <= BOAT_WORLD_PACK_WORK;
+        expected = boat_world_pack_leave(&pack) && clean() && none_open() && expected;
+        boat_world_pack_failure_text(&f, line, sizeof(line));
+        printf("%s: %llu units, %s\n", verdict, (unsigned long long)work, line);
+        if (!expected) {
+            fprintf(stderr, "expected %s, got that\n", verdict);
+            ++wrong;
+        }
+        // Decoding is bounded without loading, too.
+        if (!strcmp(verdict, "budget:inflate"))
+            CHECK(
+                !boat_world_pack_verify(b.bytes, b.size, &f) && f.stage == BOAT_WORLD_PACK_BUDGET);
+    }
+    free(list.bytes);
+    CHECK(!wrong && n == 18 && refused == 10);
+    return 0;
+}
+
+static const char *const work_steps[] = { "inflate", "index", "deck_sea", "starts", "berths",
+    "contacts", "voyages", "traffic", "places" };
+enum { WORK_STEPS = sizeof(work_steps) / sizeof(work_steps[0]) };
+
+// The step that stops a load of B with LIMIT, or WORK_STEPS when it is accepted; -1 is an error.
+static int stops_at(Blob b, uint64_t limit)
+{
+    BoatWorldPackFailure f;
+    if (boat_world_pack_load_work(&pack, b.bytes, b.size, limit, &f))
+        return pack.work <= limit && boat_world_pack_leave(&pack) && clean() ? WORK_STEPS : -1;
+    int at = 0;
+    while (at < WORK_STEPS && strcmp(f.rule, work_steps[at]))
+        ++at;
+    bool told = f.stage == BOAT_WORLD_PACK_BUDGET && f.text[0] == '[' && f.text[1] != ']';
+    return told && at < WORK_STEPS && f.work <= limit && clean() ? at : -1;
+}
+
+// Stopped at any point a load leaves nothing, says where, and spends no more than it was given.
+static int budget_stops(void)
+{
+    const char *const names[] = { "a.pack", "b.pack" };
+    for (int k = 0; k < 2; ++k) {
+        Blob b = read_file(names[k]);
+        BoatWorldPackFailure f;
+        CHECK(boat_world_pack_load_bytes(&pack, b.bytes, b.size, &f));
+        uint64_t work = pack.work;
+        CHECK(work && work < BOAT_WORLD_PACK_WORK / 100 && boat_world_pack_leave(&pack));
+        CHECK(stops_at(b, work) == WORK_STEPS && stops_at(b, work - 1) == WORK_STEPS - 1);
+        int step = 0;
+        for (uint64_t limit = 0; limit < work; limit += work / 300 + 1) {
+            int at = stops_at(b, limit);
+            CHECK(at >= step && at < WORK_STEPS); // The steps come in order.
+            step = at;
+        }
+        // Every step spends something: the limits on both sides of where it begins.
+        uint64_t begins = 0;
+        for (step = 1; step < WORK_STEPS; ++step) {
+            uint64_t low = begins, high = work;
+            while (high - low > 1) {
+                uint64_t middle = low + (high - low) / 2;
+                int at = stops_at(b, middle);
+                CHECK(at >= 0);
+                *(at < step ? &low : &high) = middle;
+            }
+            CHECK(stops_at(b, low) == step - 1 && stops_at(b, high) == step);
+            begins = high;
+        }
+        CHECK(none_open() && attempt(b, &f) == 1); // The world is whole afterwards.
+        printf("%s: %llu units\n", names[k], (unsigned long long)work);
+        free(b.bytes);
+    }
     return 0;
 }
 
@@ -708,12 +825,61 @@ static int load_by_hand(const char *path, bool parts)
             CHECK(boat_world_pack_leave(&pack) && clean());
     }
     const BoatGeneratedWorld *w = &pack.world;
+    printf("work %llu units, %.2f %% of %llu\n", (unsigned long long)pack.work,
+        100.0 * (double)pack.work / (double)BOAT_WORLD_PACK_WORK,
+        (unsigned long long)BOAT_WORLD_PACK_WORK);
     printf("seed %u recipe %u (%s) hash %s water %zu scenery %zu berths %u services %u\n",
         (unsigned)w->identity.seed, w->identity.recipe, pack.coast_recipe,
         w->identity.content_sha256, pack.water.triangle_count, pack.scenery.triangle_count,
         pack.life.berth_count, pack.life.service_count);
     CHECK(boat_world_pack_leave(&pack));
     return 0;
+}
+
+// Time one load with any budget, to relate units to time. Refusals are printed, not failures.
+static int work_by_hand(const char *path, const char *limit)
+{
+    Blob b = read_file(path);
+    BoatWorldPackFailure f;
+    char line[512];
+    double start = seconds();
+    bool ok = boat_world_pack_load_work(&pack, b.bytes, b.size, strtoull(limit, NULL, 10), &f);
+    double taken = seconds() - start;
+    uint64_t work = ok ? pack.work : f.work;
+    boat_world_pack_failure_text(&f, line, sizeof(line));
+    printf("%.0f ms, %llu units, %.2f ns each: %s\n", 1e3 * taken, (unsigned long long)work,
+        1e9 * taken / (double)(work ? work : 1), line);
+    free(b.bytes);
+    return !boat_world_pack_leave(&pack);
+}
+
+// The units a pack of the compiled bake (PROTEUS_ARCHIPELAGO_BAKE_DIR) would spend, bar its starts;
+// SCENERY is the bake's scenery.bin.
+static int compiled_work(const char *scenery)
+{
+    const BoatWorldDefinition *location = boat_location(BOAT_LOCATION_ARCHIPELAGO);
+    BoatWork work = { .limit = UINT64_MAX };
+    Blob b = read_file(scenery);
+    uint32_t size = get32(b.bytes + 24);
+    unsigned char *payload = malloc(size);
+    CHECK(payload && boat_inflate_work(b.bytes + 32, get32(b.bytes + 28), payload, size, &work));
+    free(payload);
+    free(b.bytes);
+    uint64_t inflate = work.used;
+    BoatWorldResources resources;
+    CHECK(boat_world_resources_init_work(&resources, location, &work));
+    uint64_t index = work.used - inflate;
+    CHECK(boat_scenery_load(location->map, scenery));
+    const BoatWorldCheckInput input = { .resources = &resources,
+        .scenery = boat_scenery_of(location->map),
+        .cpu_water = boat_water_render_map(location->map)->mesh,
+        .work = &work };
+    size_t found = boat_world_check(&input, NULL, 0);
+    printf("%s: %llu units: inflate %llu, index %llu, check %llu; %zu violations\n", scenery,
+        (unsigned long long)work.used, (unsigned long long)inflate, (unsigned long long)index,
+        (unsigned long long)(work.used - inflate - index), found);
+    boat_world_resources_destroy(&resources);
+    return !boat_scenery_release(location->map);
 }
 
 static size_t compared, differ;
@@ -953,12 +1119,16 @@ int main(int argc, char **argv)
     static const TestCase cases[] = { TEST_CASE(primitives), TEST_CASE(contents),
         TEST_CASE(verdicts), TEST_CASE(loads), TEST_CASE(files), SLOW_CASE(truncation),
         SLOW_CASE(flips), SLOW_CASE(extremes), SLOW_CASE(sealed_flips), SLOW_CASE(random_damage),
-        SLOW_CASE(mutations), SLOW_CASE(lifetime) };
+        SLOW_CASE(mutations), SLOW_CASE(lifetime), SLOW_CASE(budget_stops), SLOW_CASE(budget) };
     SetTraceLogLevel(LOG_WARNING);
     if (argc == 3 && !strcmp(argv[1], "--load"))
         return load_by_hand(argv[2], true);
     if (argc == 3 && !strcmp(argv[1], "--load-once"))
         return load_by_hand(argv[2], false);
+    if (argc == 3 && !strcmp(argv[1], "--compiled-work"))
+        return compiled_work(argv[2]);
+    if (argc == 4 && !strcmp(argv[1], "--work"))
+        return work_by_hand(argv[2], argv[3]);
     if ((argc == 3 || argc == 4) && !strcmp(argv[1], "--compare"))
         return compare(argv[2], argc == 4 ? argv[3] : NULL);
     if (argc == 4 && !strcmp(argv[1], "--image"))
@@ -966,6 +1136,7 @@ int main(int argc, char **argv)
     if (argc < 2) {
         fprintf(stderr,
             "Usage: %s FIXTURES [--list | --case NAME] | --load PACK | --load-once PACK | "
+            "--work PACK UNITS | --compiled-work SCENERY | "
             "--compare PACK [SCENERY] | --image PACK OUT.png\n",
             argv[0]);
         return 2;

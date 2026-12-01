@@ -6,13 +6,20 @@
 
 bool boat_world_resources_init(BoatWorldResources *resources, const BoatWorldDefinition *definition)
 {
+    return boat_world_resources_init_work(resources, definition, NULL);
+}
+
+bool boat_world_resources_init_work(
+    BoatWorldResources *resources, const BoatWorldDefinition *definition, BoatWork *work)
+{
     *resources = (BoatWorldResources) { 0 };
     if (!definition || definition->mapped != (definition->map != NULL))
         return false;
     uint64_t generation = boat_map_generation(definition->map);
     if (!boat_generated_borrow(generation))
         return false;
-    if (definition->mapped && !boat_map_init(&resources->map, definition->map)) {
+    if (definition->mapped
+        && !boat_map_init_work(&resources->map, definition->map, BOAT_MAP_CELL_SIZE, work)) {
         boat_generated_return(generation);
         return false;
     }

@@ -83,7 +83,7 @@ if(Python3_FOUND)
   set_tests_properties(boat_world_pack_mutations PROPERTIES FIXTURES_SETUP world_pack_mutations
     TIMEOUT 120)
   foreach(case primitives contents verdicts loads files truncation flips extremes sealed_flips
-      random_damage mutations lifetime)
+      random_damage mutations lifetime budget_stops budget)
     add_test(NAME boat_world_pack.${case}
       COMMAND validate_boat_world_pack ${PROTEUS_WORLD_PACKS} --case ${case})
     set_tests_properties(boat_world_pack.${case} PROPERTIES FIXTURES_REQUIRED world_packs
@@ -91,6 +91,10 @@ if(Python3_FOUND)
   endforeach()
   set_tests_properties(boat_world_pack.mutations PROPERTIES
     FIXTURES_REQUIRED "world_packs;world_pack_mutations")
+  add_test(NAME boat_world_pack_budget_fixtures COMMAND ${PROTEUS_WORLD_PACK_TOOL} --budget)
+  set_tests_properties(boat_world_pack_budget_fixtures PROPERTIES
+    FIXTURES_SETUP world_pack_budget TIMEOUT 120)
+  set_tests_properties(boat_world_pack.budget PROPERTIES FIXTURES_REQUIRED world_pack_budget)
 endif()
 
 # G1b-3: only a build configured with PROTEUS_ARCHIPELAGO_BAKE_DIR holds the pilot's voyages.

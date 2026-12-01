@@ -3,19 +3,43 @@
 #include "raymath.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 // Registration margin around each cell. It exceeds any float rounding in the containment and
 // cell-coordinate arithmetic by orders of magnitude, so no candidate can be missed.
 #define GRID_MARGIN BOAT_MAP_MARGIN
 // Distance slack when proving that unvisited edges cannot be nearer than the best found.
 #define SEARCH_SLACK .05f
+// Work units: one near-rectangle test of both registration passes, and one grid cell's lists.
+enum { NEAR_UNITS = 16, CELL_UNITS = 4 };
 
-static int compare_edge(const void *left, const void *right)
+static int compare_edge(const BoatMapEdge *a, const BoatMapEdge *b)
 {
-    const BoatMapEdge *a = left, *b = right;
     if (a->a != b->a)
         return a->a < b->a ? -1 : 1;
     return a->b < b->b ? -1 : a->b > b->b;
+}
+
+// Sort COUNT edges by merging between EDGES and SCRATCH of the same size. Unlike qsort, whose worst
+// case C leaves open, it makes at most COUNT comparisons on each of its levels.
+static void sort_edges(BoatMapEdge *edges, BoatMapEdge *scratch, size_t count)
+{
+    BoatMapEdge *from = edges, *to = scratch;
+    for (size_t width = 1; width < count; width *= 2) {
+        for (size_t start = 0; start < count; start += 2 * width) {
+            size_t middle = start + width < count ? start + width : count;
+            size_t end = middle + width < count ? middle + width : count;
+            for (size_t i = start, j = middle, k = start; k < end; ++k)
+                to[k] = i < middle && (j == end || compare_edge(&from[i], &from[j]) <= 0)
+                    ? from[i++]
+                    : from[j++];
+        }
+        BoatMapEdge *swap = from;
+        from = to;
+        to = swap;
+    }
+    if (from != edges)
+        memcpy(edges, from, count * sizeof(*edges));
 }
 
 static Vector2 point(Vector3 p) { return (Vector2) { p.x, p.z }; }
@@ -103,9 +127,10 @@ static Shape shore_shape(const BoatMap *map, size_t index)
 }
 
 // Lists every item near each cell: counts when LIST is NULL, otherwise fills it using and
-// advancing the per-cell CURSOR offsets.
-static void register_items(const BoatMap *map, const BoatMapGrid *grid, size_t count,
-    Shape (*shape)(const BoatMap *, size_t), unsigned int *cursor, unsigned int *list)
+// advancing the per-cell CURSOR offsets. The counting pass spends WORK for both; false once over.
+static bool register_items(const BoatMap *map, const BoatMapGrid *grid, size_t count,
+    Shape (*shape)(const BoatMap *, size_t), unsigned int *cursor, unsigned int *list,
+    BoatWork *work)
 {
     for (size_t i = 0; i < count; ++i) {
         Shape s = shape(map, i);
@@ -118,6 +143,11 @@ static void register_items(const BoatMap *map, const BoatMapGrid *grid, size_t c
         int x0, z0, x1, z1;
         if (!cell_range(grid, Vector2Subtract(lo, m), Vector2Add(hi, m), &x0, &z0, &x1, &z1))
             continue;
+        uint64_t cells = ((uint64_t)(x1 - x0) + 1) * ((uint64_t)(z1 - z0) + 1);
+        if (!list
+            && !boat_work_spend(
+                work, (1 + cells) * NEAR_UNITS, "index", shape == water_shape ? "water" : "shore"))
+            return false;
         for (int z = z0; z <= z1; ++z)
             for (int x = x0; x <= x1; ++x) {
                 Vector2 cell_lo, cell_hi;
@@ -131,16 +161,21 @@ static void register_items(const BoatMap *map, const BoatMapGrid *grid, size_t c
                     ++cursor[cell];
             }
     }
+    return true;
 }
 
 static bool build_list(const BoatMap *map, BoatMapGrid *grid, size_t count,
-    Shape (*shape)(const BoatMap *, size_t), unsigned int **start, unsigned int **list)
+    Shape (*shape)(const BoatMap *, size_t), unsigned int **start, unsigned int **list,
+    BoatWork *work)
 {
     size_t cells = (size_t)grid->columns * (size_t)grid->rows;
+    if (!boat_work_spend(work, (uint64_t)cells * CELL_UNITS, "index", "grid"))
+        return false;
     *start = calloc(cells + 1, sizeof(**start));
     if (!*start)
         return false;
-    register_items(map, grid, count, shape, *start + 1, NULL);
+    if (!register_items(map, grid, count, shape, *start + 1, NULL, work))
+        return false;
     for (size_t i = 0; i < cells; ++i)
         (*start)[i + 1] += (*start)[i];
     *list = malloc(((size_t)(*start)[cells] + 1) * sizeof(**list));
@@ -151,7 +186,7 @@ static bool build_list(const BoatMap *map, BoatMapGrid *grid, size_t count,
     }
     for (size_t i = 0; i < cells; ++i)
         cursor[i] = (*start)[i];
-    register_items(map, grid, count, shape, cursor, *list);
+    register_items(map, grid, count, shape, cursor, *list, NULL);
     free(cursor);
     return true;
 }
@@ -165,7 +200,7 @@ static void grid_destroy(BoatMapGrid *grid)
     *grid = (BoatMapGrid) { 0 };
 }
 
-static bool build_grid(BoatMap *map, float cell_size)
+static bool build_grid(BoatMap *map, float cell_size, BoatWork *work)
 {
     Vector2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
     for (size_t i = 0; i < map->water_count; ++i) {
@@ -185,11 +220,14 @@ static bool build_grid(BoatMap *map, float cell_size)
     grid->rows = (int)ceilf((hi.y + GRID_MARGIN - grid->origin_z) / cell_size);
     if (grid->columns <= 0 || grid->rows <= 0)
         return false;
-    return build_list(map, grid, map->water_count, water_shape, &grid->water_start, &grid->water)
-        && build_list(map, grid, map->shore_count, shore_shape, &grid->shore_start, &grid->shore);
+    return build_list(
+               map, grid, map->water_count, water_shape, &grid->water_start, &grid->water, work)
+        && build_list(
+            map, grid, map->shore_count, shore_shape, &grid->shore_start, &grid->shore, work);
 }
 
-bool boat_map_init_cell(BoatMap *map, const BoatMapDescription *description, float cell_size)
+bool boat_map_init_work(
+    BoatMap *map, const BoatMapDescription *description, float cell_size, BoatWork *work)
 {
     *map = (BoatMap) { 0 };
     if (!description || !description->mesh || !(cell_size > 0))
@@ -198,9 +236,18 @@ bool boat_map_init_cell(BoatMap *map, const BoatMapDescription *description, flo
     size_t water_count = boat_map_leading_water(mesh);
     if (!water_count)
         return false;
-    BoatMapEdge *shore = malloc(water_count * 3 * sizeof(*shore));
-    if (!shore)
+    uint64_t levels = 1;
+    while ((uint64_t)water_count * 3 >> levels)
+        ++levels;
+    if (!boat_work_spend(work, (uint64_t)water_count * 3 * levels, "index", "edges"))
         return false;
+    BoatMapEdge *shore = malloc(water_count * 3 * sizeof(*shore));
+    BoatMapEdge *scratch = malloc(water_count * 3 * sizeof(*scratch));
+    if (!shore || !scratch) {
+        free(shore);
+        free(scratch);
+        return false;
+    }
     size_t count = 0;
     for (size_t i = 0; i < water_count; ++i) {
         for (int j = 0; j < 3; ++j) {
@@ -209,7 +256,8 @@ bool boat_map_init_cell(BoatMap *map, const BoatMapDescription *description, flo
             shore[count++] = a < b ? (BoatMapEdge) { a, b } : (BoatMapEdge) { b, a };
         }
     }
-    qsort(shore, count, sizeof(*shore), compare_edge);
+    sort_edges(shore, scratch, count);
+    free(scratch);
     size_t shore_count = 0;
     for (size_t i = 0; i < count;) {
         size_t end = i + 1;
@@ -221,11 +269,16 @@ bool boat_map_init_cell(BoatMap *map, const BoatMapDescription *description, flo
         i = end;
     }
     *map = (BoatMap) { description, shore, shore_count, water_count, { 0 } };
-    if (!build_grid(map, cell_size)) {
+    if (!build_grid(map, cell_size, work)) {
         boat_map_destroy(map);
         return false;
     }
     return true;
+}
+
+bool boat_map_init_cell(BoatMap *map, const BoatMapDescription *description, float cell_size)
+{
+    return boat_map_init_work(map, description, cell_size, NULL);
 }
 
 size_t boat_map_leading_water(const Mesh3D *mesh)
@@ -446,6 +499,30 @@ static bool clear_of_shore(const BoatMap *map, Vector2 p, float clearance, BoatM
             }
         }
     return true;
+}
+
+uint64_t boat_map_water_bound(const BoatMap *map, Vector2 position, float clearance)
+{
+    if (!boat_map_ready(map))
+        return 0;
+    const BoatMapGrid *grid = &map->grid;
+    Vector2 p = { -position.x, position.y };
+    if (!(fabsf(p.x) < 1e6f && fabsf(p.y) < 1e6f))
+        return (uint64_t)map->water_count + map->shore_count;
+    int x0, z0, x1, z1;
+    if (!cell_range(grid, p, p, &x0, &z0, &x1, &z1))
+        return 0;
+    size_t cell = (size_t)z0 * (size_t)grid->columns + (size_t)x0;
+    uint64_t bound = (uint64_t)grid->water_start[cell + 1] - grid->water_start[cell];
+    float reach = fabsf(clearance) + SEARCH_SLACK;
+    Vector2 r = { reach, reach };
+    if (cell_range(grid, Vector2Subtract(p, r), Vector2Add(p, r), &x0, &z0, &x1, &z1))
+        for (int z = z0; z <= z1; ++z) {
+            size_t row = (size_t)z * (size_t)grid->columns;
+            bound += (uint64_t)grid->shore_start[row + (size_t)x1 + 1]
+                - grid->shore_start[row + (size_t)x0];
+        }
+    return bound;
 }
 
 bool boat_map_water_contact_cost(const BoatMap *map, Vector2 position, float clearance,

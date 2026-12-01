@@ -4,6 +4,7 @@
 #include <string.h>
 
 enum { MAX_BITS = 15, FAST_BITS = 10, LITERALS = 288, DISTANCES = 32, INVALID = -1 };
+enum { BLOCK_UNITS = 1500 }; // The two or three tables of one fixed or dynamic block.
 
 typedef struct {
     const unsigned char *in, *end;
@@ -192,6 +193,11 @@ static bool compressed(Input *s, const Huffman *literal, const Huffman *distance
 
 bool boat_inflate(const void *in, size_t in_size, void *out, size_t out_size)
 {
+    return boat_inflate_work(in, in_size, out, out_size, NULL);
+}
+
+bool boat_inflate_work(const void *in, size_t in_size, void *out, size_t out_size, BoatWork *work)
+{
     Input s = { in, (const unsigned char *)in + in_size, 0, 0 };
     Huffman literal, distance;
     size_t n = 0;
@@ -216,6 +222,8 @@ bool boat_inflate(const void *in, size_t in_size, void *out, size_t out_size)
             n += (size_t)length;
             continue;
         }
+        if (!boat_work_spend(work, BLOCK_UNITS, "inflate", "blocks"))
+            return false;
         if (type == 1) {
             unsigned char length[LITERALS];
             for (int i = 0; i < LITERALS; ++i)
