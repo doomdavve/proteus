@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM3 implemented on macOS. The preferred G-minor Night Harbour arrangement has a new instrument mix ready for comparison.
-Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and full-suite macOS verification.
-Open: Windows MSVC production admission, Emscripten/browser live Wasm compilation and playback, live game listening and broader AM3 acceptance, and AM4–AM5.
+Status: AM3 and the 20-voice host sound bank are implemented locally on macOS; audition WAVs are ready for listening and full verification is next.
+Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and macOS verification; 13 new sound-bank voices, stereo BBD chorus bus, web bridge parity, docs, and audition WAV renders.
+Open: Full-suite verification on `feat/music-sound-bank`, Windows MSVC production admission, Emscripten/browser live Wasm compilation and playback, live game listening and sound-bank acceptance, and AM4–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: Compare the two Night Harbour instrument mixes, review live game playback with `Auto`, then continue AM4 qualification.
+Next: Run full build/CTest verification for `feat/music-sound-bank`, audition the rendered sound-bank WAVs, and continue AM4 qualification.
 
 ## Ownership and supersession
 
@@ -586,3 +586,46 @@ network-test failure remains a verification limitation; it is outside this catal
 was needed for this validator-only change.
 Next: push this follow-up to PR #244 and verify Windows CI. MSVC execution remains unavailable
 locally; browser playback, human listening and AM4–AM5 remain open.
+
+## Expanded host sound bank — 2026-12-01
+
+Implemented the 20-voice host-owned sound bank on `feat/music-sound-bank` without changing the
+7 existing voices (`sine`, `triangle`, `saw`, `square`, `boating-keys`, `boating-hum`,
+`boating-bass`) or adding bundled packages to `plugins/`:
+
+- **13 new `BoatMusicWave` voices**: added `juno-pad`, `juno-strings`, `sh101-bass`,
+  `synth-pluck`, `analog-lead`, `analog-brass`, `sub-bass` (`Analog generator`), `fm-epiano`,
+  `fm-bell`, `fm-bass`, `warm-organ` (`FM`), `drum-kit` (`DrumSynth`), and `punch-kick` (`Kicker`)
+  in `src/plugins/boat_music_data.[ch]`, all accepting standard `4..500` ms attack, `10..2000` ms
+  release, `1..4` polyphony, and `400..14000 Hz` brightness cutoff scaling. `drum-kit` repeats its
+  pitch-class layout every octave across MIDI `12..127`: `C..D#` (`0..3`) = kick/bass, `E..F#`
+  (`4..6`) = hi-hat (`E`/`F` longer, `F#` shorter/tighter), `G..B` (`7..11`) = snare.
+- **Native SunVox recipes and lazy stereo BBD chorus bus**: implemented the shared
+  recipe table (`boat_music_sunvox_common.c` / `boat_music_sunvox_graph.c`) and a lazy 3-module
+  stereo BBD chorus bus (`chorus_in` `Amplifier` -> `chorus_fl` `Flanger` -> `chorus_dl` `Delay`)
+  enabled automatically on `juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`,
+  `fm-bell`, and `warm-organ` (all other 13 voices route dry), capped at 20 created modules per
+  slot (up to 16 part modules + 1 optional `slot_master` + 3 optional chorus modules) plus Output
+  `0`. Added `music_bank_render_is_valid` (`tests/audio/validate_music_bank_render.c`).
+- **Browser bridge parity**: mirrored the declarative recipe and chorus bus spec across
+  `src/music/boat_music_sunvox_graph_web.c` and `web/music_bridge.js` (including a `sendNote`
+  `relnote` offset fallback because pinned `sunvox.wasm` 2.1.4 omits `_sv_set_module_relnote`),
+  with unit coverage in `tests/web/test_web_music_bridge.cjs`.
+- **Documentation and audition WAV renders**: updated [PLUGIN_API.md](PLUGIN_API.md#standalone-music-audition-am1),
+  [MUSIC.md](MUSIC.md#host-sound-bank-voices-and-authoring), and
+  [MUSIC_PLUGIN_V1_PROPOSAL.md](MUSIC_PLUGIN_V1_PROPOSAL.md#bounded-instrument-banks), and rendered
+  two 48 kHz stereo audition WAVs from untracked packages in `build/music-bank-audition/` via
+  `build/music_audition` on macOS Apple Silicon:
+  - `build/music-bank-audition/roland-showcase.wav` (36.0 s, 1,728,000 frames, `harbour` <->
+    `open-water`, 2 switches, `peak=0.429646`, `rms=0.070550`, `non_finite=0`; showcases
+    `juno-pad`, `fm-epiano`, `sub-bass`, `fm-bell`, `sh101-bass`, `synth-pluck`, `analog-lead`,
+    and `drum-kit`).
+  - `build/music-bank-audition/brass-strings-organ.wav` (32.0 s, 1,536,000 frames, `warmth` <->
+    `fanfare`, 2 switches, `peak=0.516485`, `rms=0.075829`, `non_finite=0`; showcases
+    `juno-strings`, `analog-brass`, `fm-bass`, `warm-organ`, and `punch-kick`).
+
+Open items for this sound-bank milestone:
+- Full build and CTest verification across `feat/music-sound-bank` (pending next step).
+- User listening acceptance of `roland-showcase.wav`, `brass-strings-organ.wav`, and live game cues.
+- Emscripten Wasm compilation/linking and live browser playback verification.
+- Windows MSVC build and test qualification.

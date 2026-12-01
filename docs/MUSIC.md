@@ -101,6 +101,40 @@ SunVox projects, native modules or sample files. Failed validation leaves the ca
 decoded package unchanged. Playback is local engineering tooling; no game soundtrack choice,
 saved preference or production plugin API is changed by running it.
 
+### Host sound-bank voices and authoring
+
+`proteus.synth-bank` exports 20 host-owned voices (`wave`) across five families. Each voice takes
+`attack_ms` (`4..500`), `release_ms` (`10..2000`), and `polyphony` (`1..4`, sum `<= 32` across
+at most 8 voices), except `boating-*` recipes which require fixed `12`/`75`/`12` ms attack and
+`10` ms release metadata:
+
+| Family | `wave` values | Routing | Notes |
+| --- | --- | --- | --- |
+| Basic oscillators | `sine`, `triangle`, `saw`, `square` | Dry | Simple waveforms; cutoff `400..8000 Hz`. |
+| Boating recipes | `boating-keys`, `boating-hum`, `boating-bass` | Dry | Generated 22050 Hz mono PCM; fixed `12`/`75`/`12` ms attack, `10` ms release; cutoff `400..14000 Hz`. |
+| Analog synth | `juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass` | Stereo chorus | Warm detuned pads, strings, plucks, and brass through the shared BBD chorus bus; cutoff `400..14000 Hz`. |
+| Analog synth (dry) | `sh101-bass`, `analog-lead`, `sub-bass` | Dry | Focused mono-like bass, lead, and sub without chorus smear; cutoff `400..14000 Hz`. |
+| FM synth | `fm-epiano`, `fm-bell`, `warm-organ` | Stereo chorus | Velocity-responsive EP, bell chimes, and organ with stereo BBD width; cutoff `400..14000 Hz`. |
+| FM synth (dry) | `fm-bass` | Dry | Tight percussive FM bass; cutoff `400..14000 Hz`. |
+| Percussion | `drum-kit`, `punch-kick` | Dry | `drum-kit` (`DrumSynth`) maps pitch classes per octave; `punch-kick` (`Kicker`) is a dedicated kick drum; cutoff `400..14000 Hz`. |
+
+Authoring tips:
+
+- **`drum-kit` pitch classes (MIDI `12..127`, repeats every octave)**: `C..D#` (`0..3`) =
+  kick/bass, `E..F#` (`4..6`) = hi-hat (`E`/`F` longer open hat, `F#` shorter/tighter closed
+  hat), `G..B` (`7..11`) = snare. Higher octaves shift pitch and decay.
+- **`brightness` (`0..1`)**: controls each part's per-voice low-pass `Filter` cutoff exponentially
+  (`400..8000 Hz` on basic oscillators, `400..14000 Hz` on `boating-*` and all 13 sound-bank
+  voices) and smooths during mood transitions. Keep `brightness` around `0.35..0.65` for pads and
+  keys, raising it on plucks, leads, brass, and drums in higher-energy moods.
+- **Polyphony and transitions**: keep `release_ms` short enough (`40..240 ms` on arps/bass/drums,
+  `250..650 ms` on pads/strings/keys) or size `polyphony` up to `4` so decaying tails do not exceed
+  a voice's polyphony across `transition_ticks` mood switches.
+- **Dry vs chorus layering**: anchor low end and leads with dry voices (`sub-bass`, `sh101-bass`,
+  `fm-bass`, `analog-lead`, `drum-kit`, `punch-kick`) and reserve the shared stereo BBD chorus bus
+  (`juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`, `fm-bell`, `warm-organ`)
+  for harmonic and melodic width.
+
 ## Boating background loop
 
 `wake_velocity` defaults to [A little boat](../assets/music/a-little-boat.xm): an
