@@ -1277,12 +1277,17 @@ def main():
                              "fixed island skeleton (geography only; see docs/procedural/README.md)")
     parser.add_argument("--shore-step", type=int, choices=(8, 16), default=8,
                         help="Shore lattice in metres for --coast-atlas-seed (default 8)")
+    parser.add_argument("--recipe", type=Path, metavar="PATH",
+                        help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); its seed "
+                             "must match")
     parser.add_argument("--geography-only", action="store_true",
                         help="With --coast-atlas-seed: mesh and dress without the seed-5 pilot "
                              "voyages, gulls or spawn proof (G2b exact navigation checks)")
     parser.add_argument("--harbor-seed", action="append", default=[], metavar="ID=SEED",
                         help="Change only home, net_sheds or lagoon; offline bake only")
     args = parser.parse_args()
+    if args.recipe is not None and args.coast_atlas_seed is None:
+        parser.error('--recipe requires --coast-atlas-seed')
     overrides = {}
     for value in args.harbor_seed:
         try:
@@ -1296,10 +1301,20 @@ def main():
         if args.self_test or overrides:
             parser.error('--coast-atlas-seed cannot be combined with --self-test or --harbor-seed')
         import archipelago_atlas_bake as atlas_bake
+        recipe = None
+        if args.recipe is not None:
+            import world_recipe
+            try:
+                recipe = world_recipe.load(args.recipe)
+            except world_recipe.RecipeError as error:
+                parser.error(str(error))
+            if recipe.seed != args.coast_atlas_seed:
+                parser.error(f'recipe {recipe.name} is for seed {recipe.seed}, '
+                             f'not --coast-atlas-seed {args.coast_atlas_seed}')
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,
-                                 args.geography_only)
+                                 args.geography_only, recipe=recipe)
         print(f'archipelago atlas seed={args.coast_atlas_seed}: {result["counts"]}')
         return
     if args.self_test and overrides:

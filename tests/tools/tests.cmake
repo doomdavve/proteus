@@ -18,6 +18,9 @@ set_tests_properties(archipelago_sites PROPERTIES LABELS "cpu;slow" TIMEOUT 60)
 add_test(NAME archipelago_fleet COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_fleet.py)
 set_tests_properties(archipelago_fleet PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
+add_test(NAME world_recipe COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_world_recipe.py)
+set_tests_properties(world_recipe PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
 add_test(NAME bake_diagnostics COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_bake_diagnostics.py)
 set_tests_properties(bake_diagnostics PROPERTIES LABELS "cpu;quick" TIMEOUT 30)

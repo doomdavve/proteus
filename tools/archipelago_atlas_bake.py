@@ -32,6 +32,7 @@ import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
 import world_pack
+import world_recipe
 import bake_diagnostics as diagnostics
 from bake_diagnostics import BakeFailure
 
@@ -154,7 +155,9 @@ class AtlasWorld(gen.World):
         v = self.vertices[i]
         return (-v[0], v[2])
 
-    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0, ribbon=False):
+    def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0, ribbon=False,
+                 recipe=None):
+        self.recipe = recipe                   # immutable world_recipe.Recipe or None
         self.ribbon = ribbon                   # cut consecutive wharf docks as a mitred ribbon
         self.trim = trim                       # extra boathouse groups left out for the budget
         self.exclude = set(exclude)            # (role, rank) sites that failed a mesh check
@@ -310,7 +313,24 @@ class AtlasWorld(gen.World):
                 shoulder = SHOULDER_M * math.tanh(h / 5.0) * min(1.0, max(0.0, 0.35 + 0.9 * expo))
                 h = max(h, min(TOP_M, h + keep[i] * (dome + shoulder)))
             heights.append(max(0.5, h))
+        if self.recipe is not None and self.recipe.relief is not None:
+            self.recipe_relief(heights, keep)
         return heights
+
+    def recipe_relief(self, heights, keep):
+        """Recipe inland relief above the plain heights: only where the atlas is inland (the
+        shoreline and elev stay), and fading out near role sites with the same keep rule."""
+        S, r = self.S, self.recipe.relief
+        for i, e in enumerate(self.elev):
+            e = e / 1000.0
+            if e > r.onset_m:
+                x, y = i % S, i // S
+                n = self.vnoise(31, x / r.noise_cells, y / r.noise_cells)
+                ridge = 1 - abs(2 * self.vnoise(32, x / r.ridge_cells, y / r.ridge_cells) - 1)
+                heights[i] += (keep[i] * r.gain_m * settle.smoothstep((e - r.onset_m) / r.ramp_m)
+                               * (r.base + r.noise * n + r.ridge * ridge * ridge))
+        if max(heights) > world_recipe.GROUND_LIMIT_M:
+            raise SystemExit(f'recipe {self.recipe.name}: ground exceeds the u16 centimetre limit')
 
     def frame_xz(self, x, z):
         ox, oz, c, s = self.frame
@@ -432,7 +452,10 @@ class AtlasWorld(gen.World):
         return cells
 
     def land_color(self, cx, cz, y):
-        """Grey shore rock, heath and moss on the slopes, pale granite on the domes."""
+        """Grey shore rock, heath and moss on the slopes, pale granite on the domes. A recipe
+        palette replaces it by height."""
+        if self.recipe is not None and self.recipe.bands:
+            return self.recipe.color(y)
         tone = int(5 * math.sin(cx / 180 + cz / 137))
         patch = math.sin(cx / 41 + 1.3) * math.sin(cz / 53 - .7) + .6 * math.sin((cx + cz) / 29)
         if y < 3:
@@ -1123,6 +1146,8 @@ class AtlasWorld(gen.World):
                               "was turned by quarter_turns_clockwise before the origin was set."},
             "settlements": self.settlement_records(berths),
             "site_discovery": self.site_discovery(berths),
+            **({"world_recipe": {"name": self.recipe.name, "sha256": self.recipe.sha256}}
+               if self.recipe is not None else {}),
             "relief": {"dome_m": DOME_M, "top_m": TOP_M, "shoulder_m": SHOULDER_M,
                        "keep_radius_m": RELIEF_KEEP,
                        "max_ground_m": round(max(self.heights), 1) if hasattr(self, 'heights') else 0},
@@ -1155,7 +1180,7 @@ TRIANGLE_TARGET = 690000               # the G0 budget is 700k; keep a margin fo
 TRIANGLES_PER_SITE = 3000              # a rough cost of one extra site, for trimming only
 
 
-def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None):
+def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None, recipe=None):
     """Bake one seed into OUTPUT and return its manifest; see _bake for the dressing rounds.
 
     The files are written to OUTPUT.partial and moved into OUTPUT with manifest.json last, so a
@@ -1169,7 +1194,7 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None):
     failure = output.with_name(output.name + '.failure.json')
     shutil.rmtree(staging, ignore_errors=True)
     try:
-        manifest = _bake(seed, staging, shore_step, geography, rebuilds)
+        manifest = _bake(seed, staging, shore_step, geography, rebuilds, recipe)
     except (Exception, SystemExit) as error:
         shutil.rmtree(staging, ignore_errors=True)
         reason = error.code if isinstance(error, SystemExit) and error.code else \
@@ -1188,21 +1213,21 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None):
     return manifest
 
 
-def _bake(seed, output, shore_step, geography, rebuilds):
+def _bake(seed, output, shore_step, geography, rebuilds, recipe=None):
     """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
     excluded and the world is dressed again (at most `rebuilds` times); the drop is recorded."""
     exclude, drops, trim = set(), [], 0
     for attempt in range(rebuilds + 1):
         try:
             try:
-                world = AtlasWorld(seed, shore_step, exclude, drops, trim)
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, recipe=recipe)
                 world.build(geography)
             except MeshProblem:
                 DIAG.rebuild(attempt, 'sliver_ribbon_retry')
                 # G3b: the rectangle cut left sub-decimetre slivers between nearly parallel docks of
                 # a wharf; cut them as a ribbon before giving the site up. Layouts that mesh
                 # cleanly keep the rectangles, so seed 5's pilot geometry does not move.
-                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True)
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True, recipe=recipe)
                 world.build(geography)
         except MeshProblem as problem:
             # A dock cut left the water non-manifold: drop the site nearest the evidence.

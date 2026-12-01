@@ -138,6 +138,21 @@ The coast-atlas bake (`--coast-atlas-seed N`, default output `build/archipelago-
 rejections, stage timings and drops in `manifest.json["diagnostics"]` and, when it fails, writes `<output>.failure.json` and
 no bake directory; see [bake and start diagnostics](procedural/README.md#bake-and-start-diagnostics--g5f-2026-11-30).
 
+`--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
+carries its own seed (a mismatch is an error) with optional inland `relief` and a land `palette` of
+height bands (`tools/world_recipe.py` validates it strictly; `tools/recipes/lofoten.json` is the
+example). Relief is added above the plain heights only inland and away from role sites, so the
+shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
+one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
+`python3 -I tools/skyline_measure.py BAKE_DIR...` prints the land horizon's elevation angles from fixed
+open-water points of a bake (median, and share of bearings above 3 degrees). Pass `--shore-step 8`
+when comparing with the shipped bakes: the bake function's own default is 16.
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
+  --recipe tools/recipes/lofoten.json --output build/tw1/lofoten
+```
+
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route
 grammar; they do not yet generate entirely different regional layouts. Mesh positions are

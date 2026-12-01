@@ -4,7 +4,7 @@
 **Open** — TW1–TW5 below. No GPU frame time or reflection cost has been measured for mountains.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — TW1, the recipe file.
+**Next** — TW2, placed peaks. TW1 (recipe file, skyline measure) is implemented and checked on 2026-12-01; see its result below.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -44,11 +44,31 @@ for the plain seed, the probe and each Lofoten bake. It guides placement; the us
 
 | Step | Work | Exit evidence | Status |
 | --- | --- | --- | --- |
-| TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Next |
+| TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
 | TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
 | TW4 | Slope colours, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW5 | GPU frame times, full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
+
+## TW1 result (2026-12-01)
+
+`tools/world_recipe.py` (strict JSON reader), `tools/recipes/lofoten.json`, `--recipe PATH` and
+`tools/skyline_measure.py`; usage is in [the spec](PROCEDURAL_WORLD.md). The recipe is kept under
+`tools/` so packaging does not ship it. Checked on macOS, CPU-only, `--shore-step 8`, seed 22:
+
+- No recipe: `scenery.bin`, `water.h`, `life.h`, `places.h` and `world.pack` are byte-identical to
+  the G5j bake `build/g5j/s22` (manifest equal apart from `diagnostics`).
+- `lofoten` recipe: the same five files are byte-identical to the throwaway probe's output
+  (`themed-probe/real8`); counts and maximum ground (349.2 m) equal. The manifest adds
+  `world_recipe` (name, SHA-256) only when a recipe is used.
+- Skyline (12 open-water points at least 300 m from land, 360 bearings, helm 6 m, 4.5 km): median
+  elevation angle / share of bearings above 3 degrees: plain 0.15 deg / 0.0%; probe 0.59 deg / 25.9%;
+  lofoten recipe 0.59 deg / 25.9%. The points lie mostly along one column of the map.
+- Unit tests `world_recipe` (quick), plus `archipelago_sites`, `archipelago_exact` and
+  `archipelago_fleet` pass. The full suite, GPU frames and any user drive were not run.
+
+Known limits: the lost HAMNHOLM ferry call and the missing starts with only low hills (see Why)
+are unchanged; peaks are still where noise puts them.
 
 ## Deferred
 
