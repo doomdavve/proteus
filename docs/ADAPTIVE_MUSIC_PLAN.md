@@ -1,11 +1,11 @@
 # Adaptive music and plugin authoring
 
-Status: AM2 live scheduling/engine/audition implemented locally; human transition listening pending.
-Completed: AM0 local feasibility/resource checks; AM1 audition; AM2 scheduler, engine, and audition.
-Open: mood/transition listening acceptance, Windows production admission, browser/Wasm AM2 checks.
+Status: AM1/AM2 accepted by the user (2026-12-01); AM2 PR opened for CI review.
+Completed: AM0 local feasibility/resource checks; AM1 audition; AM2 scheduler, engine, and live audition.
+Open: Windows production admission, browser/Wasm AM2 checks, and AM3–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
-Next: human transition listening on `music_audition --live`, then AM3 game/browser integration.
+Next: Windows production admission and AM3 game/browser/room integration.
 
 ## Ownership and supersession
 
@@ -114,8 +114,8 @@ explicit PR approval. Each step updates this plan with status, evidence, limits 
 | Step | Deliverable and completion gate | Status |
 | --- | --- | --- |
 | AM0 | Pin/evaluate SunVox SDK, licences, native/MSVC and actual Emscripten integration; prove float output mixes with raylib effects. Design package asset transport, ownership, budgets and the versioned plugin contract with one example. Choose backend or document why to try Faust. | Local audio, lifecycle/resource and relocation checks passed; Windows production gate open ([report](MUSIC_AM0.md)) |
-| AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Implemented locally; automated/native demo checks passed, human listening pending |
-| AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Implemented locally; automated scheduler/PCM/CLI checks passed, human transition listening pending |
+| AM1 | Standalone audition driven by a validated plugin definition: one four-bar motif, two moods with meaningful note/harmony/rhythm/timbre changes; seeded offline generation first. Match loudness and retain releases/effect tails. | Implemented and user-accepted (2026-12-01) |
+| AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Implemented, verified and user-accepted on macOS (2026-12-01); PR opened for CI |
 | AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Planned |
 | AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
 | AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, then close the plan. | Planned |
@@ -372,7 +372,9 @@ produced byte-identical 672,000-frame 48 kHz stereo float PCM across repeated ru
 --no-audio` stdin smoke checks passed mood queuing, off-audio-path disk reload (`rev=2`,
 `max_concurrent_slots=2`), and slot retirement drain.
 
-Limits: human listening acceptance for live mood transitions, reload/Undo feel, and musical
-joining remains pending; physical audio-device `--live` playback was not auditioned by a human;
-Windows MSVC admission and Emscripten/browser AM2 checks remain open; game/room integration and
-browser asset carriers stay deferred to AM3.
+User acceptance on macOS, 2026-12-01: the user auditioned AM1/AM2 live playback, transitions,
+reload, and Undo and accepted them ("AM1/AM2 sounds great. Transitions works." / "reload and undo
+works great. Open PR.").
+
+Limits: Windows MSVC production admission and Emscripten/browser AM2 checks remain open; game/room
+integration and browser asset carriers stay deferred to AM3.
