@@ -3,7 +3,7 @@
 
 A recipe is a JSON object that belongs to one atlas seed. It holds inland relief added above the
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
-cliffs, see world_stamps.py) and the land palette as height bands. Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
+cliffs, some of them straight into the sea, see world_stamps.py) and the land palette as height bands. Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
 and is passed to every AtlasWorld the bake builds."""
 import hashlib
@@ -22,6 +22,8 @@ STAMP_KEYS = {            # key -> required
     "ridge": {"kind": True, "points": True, "height_m": True, "radius_m": True, "rough": False,
               "sharp": False},
     "cliff": {"kind": True, "at": True, "radius_m": True, "slope": True},
+    "sea_cliff": {"kind": True, "points": True, "height_m": True, "radius_m": True, "rough": False,
+                  "rgb": False},
 }
 MAX_STAMPS, MAX_POINTS, MAP_M = 128, 16, 16000
 BAND_KEYS = {"below_m", "rgb"}
@@ -45,13 +47,14 @@ class Relief:
 
 @dataclass(frozen=True)
 class Stamp:
-    kind: str                 # 'peak', 'ridge' or 'cliff'
+    kind: str                 # 'peak', 'ridge', 'cliff' or 'sea_cliff'
     points: tuple             # ((x, z), ...) simulation metres; one for a peak or cliff
     radius_m: float
-    height_m: float = 0.0     # peak, ridge: the summit above the sea
+    height_m: float = 0.0     # peak, ridge: the summit above the sea; sea_cliff: the face's top
     rough: float = 0.5        # peak, ridge: 0 smooth .. 1 broken
     sharp: float = 1.3        # peak, ridge: below 1 a dome, above 1 a horn
     slope: float = 0.0        # cliff: metres of rise per metre from the shore
+    rgb: tuple = None         # sea_cliff: colour of its steep triangles, None is the palette
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,13 @@ def _point(value, where):
     return tuple(_number(v, where, -MAP_M, MAP_M) for v in value)
 
 
+def _rgb(value, where):
+    if (not isinstance(value, list) or len(value) != 3 or any(
+            isinstance(c, bool) or not isinstance(c, int) or not 0 <= c <= 255 for c in value)):
+        raise RecipeError(f"{where} must be three integers 0..255")
+    return tuple(value)
+
+
 def _stamp(value, where):
     if not isinstance(value, dict):
         raise RecipeError(f"{where} must be an object")
@@ -107,7 +117,7 @@ def _stamp(value, where):
     missing = sorted(k for k, needed in keys.items() if needed and k not in value)
     if missing:
         raise RecipeError(f"{where} is missing {missing[0]!r}")
-    if kind == "ridge":
+    if kind in ("ridge", "sea_cliff"):
         line = value["points"]
         if not isinstance(line, list) or not 2 <= len(line) <= MAX_POINTS:
             raise RecipeError(f"{where}.points must be a list of 2..{MAX_POINTS} points")
@@ -122,6 +132,8 @@ def _stamp(value, where):
         for key, low, high in (("rough", 0, 1), ("sharp", 0.25, 4)):
             if key in value:
                 out[key] = _number(value[key], f"{where}.{key}", low, high)
+    if "rgb" in value:
+        out["rgb"] = _rgb(value["rgb"], f"{where}.rgb")
     return Stamp(kind, points, **out)
 
 
@@ -187,14 +199,11 @@ def _build(doc, digest):
         for i, band in enumerate(palette):
             where = f"palette[{i}]"
             _object(band, where, BAND_KEYS)
-            rgb = band.get("rgb")
-            if (not isinstance(rgb, list) or len(rgb) != 3 or any(
-                    isinstance(c, bool) or not isinstance(c, int) or not 0 <= c <= 255 for c in rgb)):
-                raise RecipeError(f"{where}.rgb must be three integers 0..255")
+            rgb = _rgb(band.get("rgb"), f"{where}.rgb")
             if i == len(palette) - 1:
                 if "below_m" in band:
                     raise RecipeError(f"{where} is the last band and must not have below_m")
-                out.append((None, tuple(rgb)))
+                out.append((None, rgb))
             else:
                 if "below_m" not in band:
                     raise RecipeError(f"{where} needs below_m")
@@ -202,7 +211,7 @@ def _build(doc, digest):
                 if below <= last:
                     raise RecipeError(f"{where}.below_m must be above the previous band")
                 last = below
-                out.append((below, tuple(rgb)))
+                out.append((below, rgb))
         bands = tuple(out)
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf)
 

@@ -499,6 +499,12 @@ class AtlasWorld(gen.World):
                             cells.append((xx, zz, CELL))
         return cells
 
+    def face_color(self, points):
+        if not hasattr(self, 'sea_cliffs'):
+            self.sea_cliffs = [s for s in (self.recipe.stamps if self.recipe is not None else ())
+                               if s.kind == 'sea_cliff']
+        return world_stamps.face_color(self.sea_cliffs, points, self.vnoise) if self.sea_cliffs else None
+
     def land_color(self, cx, cz, y):
         """Grey shore rock, heath and moss on the slopes, pale granite on the domes. A recipe
         palette replaces it by height."""

@@ -88,6 +88,7 @@ class RecipeTest(unittest.TestCase):
 
 PEAK = {"kind": "peak", "at": [0, 0], "height_m": 400, "radius_m": 300}
 RIDGE = {"kind": "ridge", "points": [[-200, 0], [200, 50]], "height_m": 300, "radius_m": 200}
+SEA = {"kind": "sea_cliff", "points": [[370, -200], [370, 200]], "height_m": 90, "radius_m": 120}
 CLIFF = {"kind": "cliff", "at": [0, 0], "radius_m": 400, "slope": 4}
 
 
@@ -110,7 +111,7 @@ class StampRecipeTest(unittest.TestCase):
         self.assertEqual(parse({"name": "s", "version": 1, "seed": 1}).stamps, ())
 
     def test_rejects(self):
-        self.rejects("kind must be one of cliff, peak, ridge", PEAK, kind="volcano")
+        self.rejects("kind must be one of cliff, peak, ridge, sea_cliff", PEAK, kind="volcano")
         self.rejects("kind must be one of", PEAK, kind=None)
         self.rejects("kind must be one of", PEAK, kind=["peak"])
         self.rejects("missing 'height_m'", PEAK, height_m=None)
@@ -134,6 +135,18 @@ class StampRecipeTest(unittest.TestCase):
                 parse({"name": "s", "version": 1, "seed": 1, "stamps": listed})
             self.assertIn(text, str(caught.exception))
 
+    def test_sea_cliff(self):
+        s, = stamps(dict(SEA, rgb=[1, 2, 3]))
+        self.assertEqual((s.height_m, len(s.points), s.rgb), (90, 2, (1, 2, 3)))
+        self.assertIsNone(stamps(SEA)[0].rgb)
+        self.rejects("missing 'height_m'", SEA, height_m=None)
+        self.rejects("unknown key 'sharp'", SEA, sharp=1)
+        self.rejects("unknown key 'rgb'", RIDGE, rgb=[1, 2, 3])
+        self.rejects("height_m must be in", SEA, height_m=656)
+        self.rejects("2..16 points", SEA, points=[[0, 0]])
+        for bad in ([1, 2], [1, 2, 256], [1, 2, True], "red"):
+            self.rejects("rgb must be three integers", SEA, rgb=bad)
+
     def test_village_shelf(self):
         doc = {"name": "s", "version": 1, "seed": 1}
         self.assertEqual(parse(doc).village_shelf_m, 0)
@@ -145,7 +158,10 @@ class StampRecipeTest(unittest.TestCase):
     def test_shipped_recipes_parse(self):
         self.assertEqual(wr.load(ROOT / "tools/recipes/lofoten-tw1.json").sha256,
                          "21b660077f7e028d37207c925ca35eaee899bae93360438ddab509778c8d9bc1")
-        self.assertTrue(wr.load(ROOT / "tools/recipes/lofoten.json").stamps)
+        self.assertEqual(wr.load(ROOT / "tools/recipes/lofoten-tw2.json").sha256,
+                         "9c89bc965c7a0c2d352f01b22752775255e89f7db7dabad615c4339323118a24")
+        shipped = wr.load(ROOT / "tools/recipes/lofoten.json").stamps
+        self.assertEqual(sum(s.kind == "sea_cliff" for s in shipped), 5)
 
 
 def noise(tag, x, y):
@@ -205,6 +221,51 @@ class StampShapeTest(unittest.TestCase):
         ring = [a[(30 + dj) * self.SIZE + 30 + di]
                 for di, dj in ((8, 0), (0, 8), (-8, 0), (0, -8))]
         self.assertGreater(max(ring) - min(ring), 20)
+
+    def test_sea_cliff_lifts_the_shore(self):
+        # Cell (5, 30) is the first land cell at X = 400, cell (4, 30) the water beside it.
+        a, before = self.raised(dict(SEA, rough=0)), self.field()[0]
+        row = 30 * self.SIZE
+        self.assertEqual([a[row + i] for i in (4, 5, 6)], [90, 90, 90])
+        self.assertEqual(a[row + 3], before[row + 3])          # water no land vertex reads
+        self.assertTrue(all(h >= b for h, b in zip(a, before)))
+        self.assertLessEqual(max(a), 90)
+        # A stretch, not the coast: past the radius the shore keeps its strip.
+        self.assertEqual(a[10 * self.SIZE + 5], 2.0)
+        self.assertEqual(a[row + 54], 2.0)
+        self.assertEqual(a, self.raised(dict(SEA, rough=0)))
+
+    def test_sea_cliff_keeps_the_shelves(self):
+        before = self.field()[0]
+        self.assertEqual(self.raised(SEA, keep=0.0), before)
+        half = self.raised(dict(SEA, rough=0), keep=0.5)
+        self.assertEqual(half[30 * self.SIZE + 5], 46.0)
+
+    def test_sea_cliff_carries_the_wall_behind(self):
+        wide = dict(PEAK, radius_m=3000, rough=0)
+        low, high = self.raised(wide), self.raised(wide, dict(SEA, rough=0))
+        k = 30 * self.SIZE + 7
+        self.assertGreater(high[k], 90)
+        self.assertGreater(high[k], low[k] + 40)
+        self.assertEqual(low[k + 30], high[k + 30])
+
+    def test_sea_cliff_breaks_its_top(self):
+        a = self.raised(dict(SEA, rough=0.8))
+        top = [a[j * self.SIZE + 5] for j in range(22, 39)]
+        self.assertGreater(max(top) - min(top), 15)
+        self.assertGreaterEqual(min(top), 90 * 0.2)
+
+    def test_face_color(self):
+        s = stamps(dict(SEA, rgb=[100, 110, 250]))
+        flat = [(370, 5, 0), (378, 5, 0), (370, 6, 8)]
+        face = [(370, 0, 0), (370, 0, 8), (366, 60, 0)]
+        self.assertIsNone(ws.face_color(s, flat, noise))
+        self.assertEqual(ws.face_color(s, face, lambda *_: 0.5), (100, 110, 250))
+        self.assertEqual(ws.face_color(s, face, lambda *_: 1.0), (113, 123, 255))
+        self.assertIsNone(ws.face_color(s, [(x - 300, y, z) for x, y, z in face], noise))
+        self.assertIsNone(ws.face_color(stamps(SEA), face, noise))
+        self.assertEqual(atlas_bake.AtlasWorld.face_color(
+            SimpleNamespace(recipe=SimpleNamespace(stamps=s), vnoise=noise), flat), None)
 
     def test_shore_cells(self):
         _, land, _ = self.field()

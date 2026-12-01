@@ -69,7 +69,12 @@
     {"kind": "peak", "at": [3440, -304], "height_m": 320, "radius_m": 320, "sharp": 1.1},
     {"kind": "cliff", "at": [3376, -192], "radius_m": 260, "slope": 2.0},
     {"kind": "peak", "at": [3440, 1344], "height_m": 200, "radius_m": 240},
-    {"kind": "peak", "at": [5200, 2864], "height_m": 300, "radius_m": 300}
+    {"kind": "peak", "at": [5200, 2864], "height_m": 300, "radius_m": 300},
+    {"kind": "sea_cliff", "points": [[1424, -288], [1488, -232], [1576, -164]], "radius_m": 70, "height_m": 150, "rough": 0.85, "rgb": [136, 132, 125]},
+    {"kind": "sea_cliff", "points": [[-288, -448], [-320, -544], [-312, -624]], "radius_m": 110, "height_m": 150, "rough": 0.85, "rgb": [136, 132, 125]},
+    {"kind": "sea_cliff", "points": [[4064, -1728], [4016, -1672], [4000, -1584]], "radius_m": 90, "height_m": 140, "rough": 0.85, "rgb": [136, 132, 125]},
+    {"kind": "sea_cliff", "points": [[3904, 2400], [3920, 2512], [3960, 2592]], "radius_m": 80, "height_m": 165, "rough": 0.85, "rgb": [136, 132, 125]},
+    {"kind": "sea_cliff", "points": [[2960, 1304], [2912, 1392], [2864, 1456]], "radius_m": 75, "height_m": 120, "rough": 0.85, "rgb": [136, 132, 125]}
   ],
   "palette": [
     {"below_m": 38, "rgb": [78, 116, 62]},

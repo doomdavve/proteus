@@ -336,7 +336,8 @@ class World:
             cz = sum(p[2] for p in points) / 3
             y = sum(p[1] for p in points) / 3
             # Broad weathered granite shore, heath above it, wooded inner islands.
-            colored.append((mesh_triangle(points), self.land_color(cx, cz, y)))
+            colored.append((mesh_triangle(points),
+                            self.face_color(points) or self.land_color(cx, cz, y)))
         return UncutTerrain(water, colored, filled_pockets)
 
     def terrain(self):
@@ -438,6 +439,10 @@ class World:
                     cells.extend((xx,zz,STEP) for xx in range(x,x+WATER_STEP,STEP)
                                  for zz in range(z,z+WATER_STEP,STEP))
         return cells
+
+    def face_color(self, points):
+        """The colour of a land triangle whose slope decides it; None leaves it to land_color."""
+        return None
 
     def land_color(self, cx, cz, y):
         # Broad weathered granite shore, heath above it, wooded inner islands.
