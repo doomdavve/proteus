@@ -669,21 +669,36 @@ class AtlasWorld(gen.World):
         self.water_count -= dropped
         self.triangles = [self.triangles[n] for n in keep]
 
+    def water_cells(self):
+        """Water triangles per 16 m square, in mesh order: (number, its corners) for `body_at`. A
+        square holds every triangle whose bounds reach its 64 m square and that the point test can
+        accept in it: the test allows 1e-6 m2, which lets a sound triangle reach under 0.1 m beyond its
+        bounds but a near-empty sliver match anywhere along its line."""
+        if not hasattr(self, '_triangle_cells'):
+            cells = self._triangle_cells = {}
+            for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
+                (ax, _, az), (bx, _, bz), (cx, _, cz) = [self.vertices[i] for i in ids]
+                ax, bx, cx = -ax, -bx, -cx
+                x0, x1, z0, z1 = min(ax, bx, cx), max(ax, bx, cx), min(az, bz, cz), max(az, bz, cz)
+                pad = 0.1 if abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) > 1e-3 else 64.0
+                item = (n, (ax, az, bx, bz, cx, cz))
+                for i in range(max(math.floor(x0 / 64) * 4, math.floor((x0 - pad) / 16)),
+                               min(math.floor(x1 / 64) * 4 + 3, math.floor((x1 + pad) / 16)) + 1):
+                    for j in range(max(math.floor(z0 / 64) * 4, math.floor((z0 - pad) / 16)),
+                                   min(math.floor(z1 / 64) * 4 + 3, math.floor((z1 + pad) / 16)) + 1):
+                        cells.setdefault((i, j), []).append(item)
+        return self._triangle_cells
+
     def body_at(self, x, z):
         """Water body label containing the point, or -1 (on land)."""
-        if not hasattr(self, '_triangle_cells'):
-            self._triangle_cells = {}
-            for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
-                pts = [(-self.vertices[i][0], self.vertices[i][2]) for i in ids]
-                for cx in range(math.floor(min(p[0] for p in pts) / 64),
-                                math.floor(max(p[0] for p in pts) / 64) + 1):
-                    for cz in range(math.floor(min(p[1] for p in pts) / 64),
-                                    math.floor(max(p[1] for p in pts) / 64) + 1):
-                        self._triangle_cells.setdefault((cx, cz), []).append((n, pts))
-        for n, pts in self._triangle_cells.get((math.floor(x / 64), math.floor(z / 64)), ()):
-            cross = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
-                     for a, b in zip(pts, pts[1:] + pts[:1])]
-            if min(cross) >= -1e-6 or max(cross) <= 1e-6:
+        for n, (ax, az, bx, bz, cx, cz) in self.water_cells().get(
+                (math.floor(x / 16), math.floor(z / 16)), ()):
+            p = (bx - ax) * (z - az) - (bz - az) * (x - ax)
+            q = (cx - bx) * (z - bz) - (cz - bz) * (x - bx)
+            if p >= -1e-6 and q >= -1e-6:
+                if (ax - cx) * (z - cz) - (az - cz) * (x - cx) >= -1e-6:
+                    return self.body[n]
+            if p <= 1e-6 and q <= 1e-6 and (ax - cx) * (z - cz) - (az - cz) * (x - cx) <= 1e-6:
                 return self.body[n]
         return -1
 
@@ -900,11 +915,35 @@ class AtlasWorld(gen.World):
                         self._segments.setdefault((cx, cz), []).append((p, q))
         return self._segments
 
+    def near_shore(self, reach):
+        """The shore segments of `shore_segments` within REACH metres of each 16 m square: their
+        first end, direction and squared length."""
+        if not hasattr(self, '_near_shore'):
+            self._near_shore = {}
+        cells = self._near_shore.get(reach)
+        if cells is None:
+            cells = self._near_shore[reach] = {}
+            for a, b in self.shore_edges:
+                (px, _, pz), (qx, _, qz) = self.vertices[a], self.vertices[b]
+                px, qx = -px, -qx
+                dx, dz = qx - px, qz - pz
+                item = (px, pz, dx, dz, dx * dx + dz * dz)
+                x0, x1, z0, z1 = min(px, qx), max(px, qx), min(pz, qz), max(pz, qz)
+                for i in range(math.floor((x0 - reach - .01) / 16), math.floor((x1 + reach + .01) / 16) + 1):
+                    for j in range(math.floor((z0 - reach - .01) / 16),
+                                   math.floor((z1 + reach + .01) / 16) + 1):
+                        cells.setdefault((i, j), []).append(item)
+        return cells
+
     def shore_distance(self, x, z, limit=64):
-        cx, cz = math.floor(x / 64), math.floor(z / 64)
+        """Metres to the nearest shore segment, at most LIMIT (64 or less)."""
         best = limit
-        for p, q in self.shore_segments().get((cx, cz), ()):
-            best = min(best, gen.segment_distance((x, z), p, q))
+        for px, pz, dx, dz, square in self.near_shore(8 if limit <= 8 else 64).get(
+                (math.floor(x / 16), math.floor(z / 16)), ()):
+            t = max(0, min(1, ((x - px) * dx + (z - pz) * dz) / square))
+            d = math.hypot(x - px - t * dx, z - pz - t * dz)
+            if d < best:
+                best = d
         return best
 
     def to_sim(self, gx, gy):
