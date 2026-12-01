@@ -32,6 +32,7 @@ endif()
 # stage wire codec and the objective checkpoint codec over caller-owned bytes; no Lua, files,
 # processes or browser bridges (plugin_data_boundary). Data-only consumers link only this.
 add_library(proteus_plugin_data STATIC boat_plugin.c boat_plugin.h
+  boat_music_context.c boat_music_context.h
   boat_music_data.c boat_music_data.h
   boat_plugin_decode.h boat_plugin_revision.h boat_plugin_race.c
   boat_plugin_objective.h boat_plugin_objective_codec.c boat_plugin_wire.c

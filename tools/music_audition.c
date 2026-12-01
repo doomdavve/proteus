@@ -1,9 +1,9 @@
 // AM1/AM2 standalone package audition. Game integration belongs to AM3.
 #define _POSIX_C_SOURCE 200809L
+#include "music/boat_music_engine.h"
 #include "plugins/boat_music_package.h"
 #include "raylib.h"
 #include "tools/music_am1_render.h"
-#include "tools/music_am2_engine.h"
 
 #include <errno.h>
 #include <math.h>

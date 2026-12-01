@@ -34,6 +34,7 @@ endif()
 
 add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   wake_velocity_menu.c
+  boat_music_select.c boat_music_select.h
   wake_velocity_lighting_review.c wake_velocity_lighting_review.h
   wake_velocity_work.h wake_velocity_scenery.h wake_velocity_app.h
   wake_velocity_controls.h
@@ -41,7 +42,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/render/profiler.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
-  proteus_work_save)
+  proteus_work_save proteus_music_runtime)
 # WORKING HARBOUR steps the work package's Lua, so it is native-only: the browser game links stubs
 # (tools/check_web_wasm.py proves it carries no Lua).
 if(EMSCRIPTEN)

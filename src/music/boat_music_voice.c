@@ -1,4 +1,5 @@
-#include "tools/music_am1_voice.h"
+#include "music/boat_music_voice.h"
+
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -9,11 +10,13 @@ static void u16(unsigned char *p, unsigned v)
     p[0] = (unsigned char)v;
     p[1] = (unsigned char)(v >> 8);
 }
+
 static void u32(unsigned char *p, unsigned v)
 {
     u16(p, v);
     u16(p + 2, v >> 16);
 }
+
 bool boat_music_reference_wave(BoatMusicWave kind, unsigned char **wav, size_t *size)
 {
     if (!wav || !size || kind < BOAT_MUSIC_BOATING_KEYS || kind > BOAT_MUSIC_BOATING_BASS)

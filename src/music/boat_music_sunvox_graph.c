@@ -1,11 +1,19 @@
-#include "tools/music_sunvox_graph.h"
-#include "tools/music_am1_voice.h"
+#include "music/boat_music_sunvox_graph.h"
+#include "music/boat_music_voice.h"
 
-#include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #define SUNVOX_MAIN
 #include <sunvox.h>
@@ -17,10 +25,24 @@ static bool fail_msg(char *error, size_t capacity, const char *message)
     return false;
 }
 
+static bool is_absolute_library_path(const char *path)
+{
+    if (!path || !path[0])
+        return false;
+#ifdef _WIN32
+    if (((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':'
+        && (path[2] == '\\' || path[2] == '/'))
+        return true;
+    return path[0] == '\\' && path[1] == '\\';
+#else
+    return path[0] == '/';
+#endif
+}
+
 bool boat_music_sunvox_load(const char *sdk_library, uint32_t init_flags,
     uint32_t *out_ticks_per_second, char *error, size_t error_capacity)
 {
-    if (!sdk_library || sdk_library[0] != '/')
+    if (!is_absolute_library_path(sdk_library))
         return fail_msg(error, error_capacity, "invalid SunVox SDK library path");
     if (sv_load_dll2(sdk_library) != 0) {
         sv_unload_dll();
@@ -46,10 +68,33 @@ bool boat_music_sunvox_load(const char *sdk_library, uint32_t init_flags,
     return true;
 }
 
+bool boat_music_sunvox_load_mode(const char *sdk_library, BoatMusicSunvoxMode mode,
+    uint32_t *out_ticks_per_second, char *error, size_t error_capacity)
+{
+    uint32_t flags
+        = SV_INIT_FLAG_AUDIO_FLOAT32 | SV_INIT_FLAG_ONE_THREAD | SV_INIT_FLAG_NO_DEBUG_OUTPUT;
+    flags |= mode == BOAT_MUSIC_SUNVOX_MODE_REALTIME ? SV_INIT_FLAG_USER_AUDIO_CALLBACK
+                                                     : SV_INIT_FLAG_OFFLINE;
+    return boat_music_sunvox_load(sdk_library, flags, out_ticks_per_second, error, error_capacity);
+}
+
 void boat_music_sunvox_unload(void)
 {
     sv_deinit();
     sv_unload_dll();
+}
+
+bool boat_music_sunvox_open_slot(int slot) { return sv_open_slot(slot) == 0; }
+
+bool boat_music_sunvox_close_slot(int slot) { return sv_close_slot(slot) == 0; }
+
+bool boat_music_sunvox_render(float *stereo_out, unsigned frames, uint32_t sv_ticks)
+{
+    if (!frames)
+        return true;
+    if (!stereo_out)
+        return false;
+    return sv_audio_callback(stereo_out, (int)frames, 0, sv_ticks) >= 0;
 }
 
 bool boat_music_sunvox_ref_cache_init(BoatMusicSunvoxRefCache *cache)

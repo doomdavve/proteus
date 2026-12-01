@@ -1,13 +1,11 @@
 #include "tools/music_am1_render.h"
-#include "tools/music_sunvox_graph.h"
+#include "music/boat_music_sunvox_graph.h"
 
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include <sunvox.h>
 
 enum {
     RATE = BOAT_MUSIC_SUNVOX_SAMPLE_RATE,
@@ -129,9 +127,8 @@ static bool render_frames(float *samples, uint64_t start, uint64_t end, uint32_t
 {
     while (start < end) {
         unsigned count = end - start < BLOCK ? (unsigned)(end - start) : BLOCK;
-        if (sv_audio_callback(
-                samples + start * 2, (int)count, 0, (uint32_t)(start * tick_rate / RATE))
-            < 0)
+        if (!boat_music_sunvox_render(
+                samples + start * 2, count, (uint32_t)(start * tick_rate / RATE)))
             return false;
         start += count;
     }
@@ -178,14 +175,12 @@ bool boat_music_render(const BoatMusicPackage *package, unsigned mood, unsigned 
         }
     qsort(events, note_count * 2, sizeof(*events), compare_events);
     uint32_t tick_rate = 0;
-    bool loaded = boat_music_sunvox_load(sdk_library,
-        SV_INIT_FLAG_OFFLINE | SV_INIT_FLAG_AUDIO_FLOAT32 | SV_INIT_FLAG_ONE_THREAD
-            | SV_INIT_FLAG_NO_DEBUG_OUTPUT,
-        &tick_rate, error, error_capacity);
+    bool loaded = boat_music_sunvox_load_mode(
+        sdk_library, BOAT_MUSIC_SUNVOX_MODE_OFFLINE, &tick_rate, error, error_capacity);
     bool opened = false, ok = loaded;
     const char *reason = error && error[0] ? error : "cannot load the SunVox SDK library";
     if (ok) {
-        opened = sv_open_slot(0) == 0;
+        opened = boat_music_sunvox_open_slot(0);
         ok = opened && boat_music_sunvox_prepare_slot(0, package, mood, false, NULL, &state.graph);
         reason = "cannot prepare the bounded instrument bank";
     }
@@ -233,7 +228,7 @@ bool boat_music_render(const BoatMusicPackage *package, unsigned mood, unsigned 
             reason = "audition is clipped, silent or has an unretired tail";
         }
     }
-    if (opened && sv_close_slot(0) != 0) {
+    if (opened && !boat_music_sunvox_close_slot(0)) {
         ok = false;
         reason = "SunVox slot cleanup failed";
     }

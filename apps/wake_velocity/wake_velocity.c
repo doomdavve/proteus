@@ -8,6 +8,7 @@
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
+#include "music/boat_music_engine.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
 #include "platform/cli_usage.h"
@@ -26,6 +27,7 @@
 #include "session/boat_time_control.h"
 #include "wake_velocity/boat_gpu_timer.h"
 #include "wake_velocity/boat_music.h"
+#include "wake_velocity/boat_music_select.h"
 #include "wake_velocity/boat_profile.h"
 #include "wake_velocity/wake_command.h"
 #include "wake_velocity/wake_console.h"
@@ -196,7 +198,7 @@ static void usage(void)
     cli_usage_line(stdout, "--skin NAME", "sweden|finland|denmark|norway|explorer|cabin|grodan");
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
     cli_usage_line(
-        stdout, "--soundtrack NAME", "a-little-boat|acid-wake|off (default a-little-boat)");
+        stdout, "--soundtrack NAME", "a-little-boat|acid-wake|auto|off (default a-little-boat)");
     cli_usage_line(stdout, "--mouse-steering", "Start with captured mouse steering");
     cli_usage_line(stdout, "--plugin DIR", "Solo voyage or working harbour from a Lua plugin");
     cli_usage_line(stdout, "", "Saves reload; F5 reload, F6 undo, F7 apply migration/restart");
@@ -1657,11 +1659,25 @@ static int study(int argc, char **argv)
     if (!study_no_audio)
         boat_audio_init(&audio, BOAT_ENGINE_DEFAULT);
     char music_path[4096];
-    const BoatMusic *track = boat_music(soundtrack);
-    if (!study_no_audio && track->asset
+    BoatMusicSelectInput music_select = {
+        .user_choice = soundtrack,
+        .no_audio = study_no_audio,
+        .audio_device_ready = !study_no_audio && IsAudioDeviceReady(),
+        .backend_available = boat_music_engine_has_backend(),
+        .adaptive_state = BOAT_MUSIC_ADAPTIVE_NONE,
+        .has_active_cue = false,
+        .paused = false,
+        .focused = true,
+    };
+    BoatMusicSelectDecision music_decision = boat_music_select_resolve(&music_select);
+    const BoatMusic *track = music_decision.mode == BOAT_MUSIC_MODE_FIXED_XM
+        ? boat_music(music_decision.fixed_track)
+        : NULL;
+    if (!study_no_audio && track && track->asset
         && !boat_asset_path(music_path, sizeof(music_path), track->asset))
         goto cleanup;
-    if (!study_no_audio && IsAudioDeviceReady() && track->asset) {
+    if (music_decision.mode == BOAT_MUSIC_MODE_FIXED_XM && music_select.audio_device_ready && track
+        && track->asset) {
         music = LoadMusicStream(music_path);
         music_ready = IsMusicValid(music);
         if (music_ready && !xm_music_start_at(&music, music_path, 0)) {
@@ -2408,10 +2424,15 @@ static int study(int argc, char **argv)
                     audio_input.grenade_tick = c->waves[i].born;
         }
 #endif
+        music_select.paused = help_visible || menu.open || menu_was_open
+            || (session.runs.playing && session.runs.paused);
+        music_select.focused = IsWindowFocused();
+        music_decision = boat_music_select_resolve(&music_select);
         boat_audio_update(&audio, audio_input,
-            (active || console_simulating) && (!session.runs.playing || !session.runs.paused));
+            music_decision.allow_sfx && (active || console_simulating)
+                && (!session.runs.playing || !session.runs.paused));
         if (music_ready) {
-            if (active && (!session.runs.playing || !session.runs.paused))
+            if (music_decision.play_music)
                 ResumeMusicStream(music);
             else
                 PauseMusicStream(music);

@@ -1,18 +1,20 @@
-#ifndef PROTEUS_MUSIC_AM2_ENGINE_H
-#define PROTEUS_MUSIC_AM2_ENGINE_H
+#ifndef PROTEUS_BOAT_MUSIC_ENGINE_H
+#define PROTEUS_BOAT_MUSIC_ENGINE_H
 
-// AM2 SunVox live/block engine adapter driven by BoatMusicScheduler.
-// Runs SunVox with USER_AUDIO_CALLBACK | AUDIO_FLOAT32 | ONE_THREAD under mutex serialization.
-// All Lua decoding and SunVox slot graph construction run off the audio render path.
+// Adaptive music live/block engine adapter driven by BoatMusicScheduler.
+// Runs the active backend (e.g. SunVox in USER_AUDIO_CALLBACK | AUDIO_FLOAT32 | ONE_THREAD) under
+// mutex serialization, or links as a clean fallback stub when no backend is enabled.
+// All Lua decoding and slot graph construction run off the audio render path.
+#include "music/boat_music_sunvox_graph.h"
 #include "plugins/boat_music_scheduler.h"
-#include "tools/music_sunvox_graph.h"
 
-#include <pthread.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 enum { BOAT_MUSIC_ENGINE_CHUNK_FRAMES = 512, BOAT_MUSIC_ENGINE_EVENT_CAP = 1024 };
+
+typedef struct BoatMusicEngineLock BoatMusicEngineLock;
 
 typedef struct {
     unsigned sample_rate;
@@ -62,7 +64,7 @@ typedef struct {
 typedef struct {
     bool initialized;
     bool sdk_loaded;
-    pthread_mutex_t mutex;
+    BoatMusicEngineLock *lock;
     uint32_t sv_ticks_per_second;
     BoatMusicSunvoxRefCache ref_cache;
     BoatMusicScheduler scheduler;
@@ -71,6 +73,9 @@ typedef struct {
     double sum_sq;
     uint64_t last_seen_queued_latency;
 } BoatMusicEngine;
+
+// True when this build includes a live adaptive synth backend (e.g. SunVox SDK on desktop).
+bool boat_music_engine_has_backend(void);
 
 // Initialize scheduler, synchronization, reference sample cache, and global SunVox instance.
 // Calls across engines in a process must be serial (SunVox SDK has one global instance).

@@ -1,11 +1,76 @@
-#include "tools/music_am2_engine.h"
+#include "music/boat_music_engine.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <sunvox.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#define NOGDI
+#define NOUSER
+#include <windows.h>
+
+struct BoatMusicEngineLock {
+    CRITICAL_SECTION cs;
+};
+
+static bool lock_init(BoatMusicEngine *engine)
+{
+    engine->lock = calloc(1, sizeof(*engine->lock));
+    if (!engine->lock)
+        return false;
+    InitializeCriticalSection(&engine->lock->cs);
+    return true;
+}
+
+static void lock_destroy(BoatMusicEngine *engine)
+{
+    if (!engine->lock)
+        return;
+    DeleteCriticalSection(&engine->lock->cs);
+    free(engine->lock);
+    engine->lock = NULL;
+}
+
+static void lock_acquire(BoatMusicEngine *engine) { EnterCriticalSection(&engine->lock->cs); }
+
+static void lock_release(BoatMusicEngine *engine) { LeaveCriticalSection(&engine->lock->cs); }
+#else
+#include <pthread.h>
+
+struct BoatMusicEngineLock {
+    pthread_mutex_t mutex;
+};
+
+static bool lock_init(BoatMusicEngine *engine)
+{
+    engine->lock = calloc(1, sizeof(*engine->lock));
+    if (!engine->lock)
+        return false;
+    if (pthread_mutex_init(&engine->lock->mutex, NULL) != 0) {
+        free(engine->lock);
+        engine->lock = NULL;
+        return false;
+    }
+    return true;
+}
+
+static void lock_destroy(BoatMusicEngine *engine)
+{
+    if (!engine->lock)
+        return;
+    pthread_mutex_destroy(&engine->lock->mutex);
+    free(engine->lock);
+    engine->lock = NULL;
+}
+
+static void lock_acquire(BoatMusicEngine *engine) { pthread_mutex_lock(&engine->lock->mutex); }
+
+static void lock_release(BoatMusicEngine *engine) { pthread_mutex_unlock(&engine->lock->mutex); }
+#endif
 
 static bool fail_err(char *error, size_t capacity, const char *message)
 {
@@ -48,7 +113,7 @@ static void close_all_slots_locked(BoatMusicEngine *engine)
 {
     for (unsigned s = 0; s < BOAT_MUSIC_SLOTS; ++s) {
         if (engine->slots[s].opened) {
-            sv_close_slot((int)s);
+            boat_music_sunvox_close_slot((int)s);
             memset(&engine->slots[s], 0, sizeof(engine->slots[s]));
         }
     }
@@ -62,16 +127,16 @@ static bool sync_slots_locked(BoatMusicEngine *engine, char *error, size_t error
         if (info.generation == slot_state->prepared_generation)
             continue;
         if (slot_state->opened) {
-            if (sv_close_slot((int)s) != 0)
+            if (!boat_music_sunvox_close_slot((int)s))
                 return fail_err(error, error_capacity, "cannot close retired SunVox slot");
             memset(slot_state, 0, sizeof(*slot_state));
         }
         if (info.state != BOAT_MUSIC_SLOT_FREE && info.package != NULL) {
-            if (sv_open_slot((int)s) != 0)
+            if (!boat_music_sunvox_open_slot((int)s))
                 return fail_err(error, error_capacity, "cannot open SunVox slot");
             if (!boat_music_sunvox_prepare_slot((int)s, info.package, info.package->default_mood,
                     true, &engine->ref_cache, &slot_state->graph)) {
-                sv_close_slot((int)s);
+                boat_music_sunvox_close_slot((int)s);
                 memset(slot_state, 0, sizeof(*slot_state));
                 return fail_err(
                     error, error_capacity, "cannot prepare SunVox synth graph for slot");
@@ -91,7 +156,7 @@ static bool render_subblock_locked(BoatMusicEngine *engine, float *out, unsigned
     if (!frames)
         return true;
     uint32_t sv_t = (uint32_t)((abs_frame * engine->sv_ticks_per_second) / BOAT_MUSIC_SAMPLE_RATE);
-    if (sv_audio_callback(out, (int)frames, 0, sv_t) < 0)
+    if (!boat_music_sunvox_render(out, frames, sv_t))
         return fail_err(error, error_capacity, "SunVox audio render callback failed");
     return true;
 }
@@ -127,7 +192,7 @@ static bool dispatch_event_locked(
         }
         engine->stats.retire_completions++;
         if (slot_state->opened && slot_state->revision == ev->revision) {
-            if (sv_close_slot((int)ev->slot) != 0)
+            if (!boat_music_sunvox_close_slot((int)ev->slot))
                 return fail_err(error, error_capacity, "cannot close retired SunVox slot");
             BoatMusicSlotInfo info = boat_music_scheduler_slot_info(&engine->scheduler, ev->slot);
             memset(slot_state, 0, sizeof(*slot_state));
@@ -162,32 +227,32 @@ static bool dispatch_event_locked(
     return fail_err(error, error_capacity, "unknown scheduler event kind");
 }
 
+bool boat_music_engine_has_backend(void) { return true; }
+
 bool boat_music_engine_init(
     BoatMusicEngine *engine, const char *sdk_library, char *error, size_t error_capacity)
 {
     if (!engine)
         return fail_err(error, error_capacity, "missing music engine");
     memset(engine, 0, sizeof(*engine));
-    if (pthread_mutex_init(&engine->mutex, NULL) != 0)
+    if (!lock_init(engine))
         return fail_err(error, error_capacity, "cannot initialize music engine mutex");
     if (!boat_music_scheduler_init(&engine->scheduler)) {
-        pthread_mutex_destroy(&engine->mutex);
+        lock_destroy(engine);
         memset(engine, 0, sizeof(*engine));
         return fail_err(error, error_capacity, "cannot initialize music scheduler");
     }
     if (!boat_music_sunvox_ref_cache_init(&engine->ref_cache)) {
         boat_music_scheduler_shutdown(&engine->scheduler);
-        pthread_mutex_destroy(&engine->mutex);
+        lock_destroy(engine);
         memset(engine, 0, sizeof(*engine));
         return fail_err(error, error_capacity, "cannot synthesize reference instrument waves");
     }
-    if (!boat_music_sunvox_load(sdk_library,
-            SV_INIT_FLAG_USER_AUDIO_CALLBACK | SV_INIT_FLAG_AUDIO_FLOAT32 | SV_INIT_FLAG_ONE_THREAD
-                | SV_INIT_FLAG_NO_DEBUG_OUTPUT,
+    if (!boat_music_sunvox_load_mode(sdk_library, BOAT_MUSIC_SUNVOX_MODE_REALTIME,
             &engine->sv_ticks_per_second, error, error_capacity)) {
         boat_music_sunvox_ref_cache_free(&engine->ref_cache);
         boat_music_scheduler_shutdown(&engine->scheduler);
-        pthread_mutex_destroy(&engine->mutex);
+        lock_destroy(engine);
         memset(engine, 0, sizeof(*engine));
         return false;
     }
@@ -203,7 +268,7 @@ void boat_music_engine_shutdown(BoatMusicEngine *engine)
 {
     if (!engine || !engine->initialized)
         return;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     close_all_slots_locked(engine);
     boat_music_scheduler_shutdown(&engine->scheduler);
     if (engine->sdk_loaded) {
@@ -212,8 +277,8 @@ void boat_music_engine_shutdown(BoatMusicEngine *engine)
     }
     boat_music_sunvox_ref_cache_free(&engine->ref_cache);
     engine->initialized = false;
-    pthread_mutex_unlock(&engine->mutex);
-    pthread_mutex_destroy(&engine->mutex);
+    lock_release(engine);
+    lock_destroy(engine);
     memset(engine, 0, sizeof(*engine));
 }
 
@@ -222,27 +287,27 @@ void boat_music_engine_set_asset_check(
 {
     if (!engine || !engine->initialized)
         return;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     boat_music_scheduler_set_asset_check(&engine->scheduler, check, user);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
 }
 
 void boat_music_engine_evict_undo_resource(BoatMusicEngine *engine, const char *bank_digest)
 {
     if (!engine || !engine->initialized)
         return;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     boat_music_scheduler_evict_undo_resource(&engine->scheduler, bank_digest);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
 }
 
 void boat_music_engine_set_owner_generation(BoatMusicEngine *engine, unsigned owner_generation)
 {
     if (!engine || !engine->initialized)
         return;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     boat_music_scheduler_set_owner_generation(&engine->scheduler, owner_generation);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
 }
 
 bool boat_music_engine_start(BoatMusicEngine *engine, const BoatMusicPackage *package,
@@ -251,13 +316,13 @@ bool boat_music_engine_start(BoatMusicEngine *engine, const BoatMusicPackage *pa
 {
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     BoatPluginDiagnostic local = { 0 };
     if (!boat_music_scheduler_start(&engine->scheduler, package, owner_generation, seed, &local)) {
         if (diagnostic)
             *diagnostic = local;
         fail_diag_msg(engine, &local, error, error_capacity);
-        pthread_mutex_unlock(&engine->mutex);
+        lock_release(engine);
         return false;
     }
     close_all_slots_locked(engine);
@@ -276,7 +341,7 @@ bool boat_music_engine_start(BoatMusicEngine *engine, const BoatMusicPackage *pa
         if (error && error_capacity)
             error[0] = '\0';
     }
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -285,7 +350,7 @@ bool boat_music_engine_stage_package(BoatMusicEngine *engine, const BoatMusicPac
 {
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     BoatPluginDiagnostic local = { 0 };
     bool staged = boat_music_scheduler_stage_package(&engine->scheduler, package, &local);
     if (!staged) {
@@ -293,7 +358,7 @@ bool boat_music_engine_stage_package(BoatMusicEngine *engine, const BoatMusicPac
         if (diagnostic)
             *diagnostic = local;
         fail_diag_msg(engine, &local, error, error_capacity);
-        pthread_mutex_unlock(&engine->mutex);
+        lock_release(engine);
         return false;
     }
     bool synced = sync_slots_locked(engine, error, error_capacity);
@@ -310,7 +375,7 @@ bool boat_music_engine_stage_package(BoatMusicEngine *engine, const BoatMusicPac
         *diagnostic = local;
     if (synced && error && error_capacity)
         error[0] = '\0';
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return synced;
 }
 
@@ -320,9 +385,9 @@ bool boat_music_engine_stage_bundle(BoatMusicEngine *engine, const BoatPluginBun
 {
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool active = boat_music_scheduler_is_active(&engine->scheduler);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     if (!active) {
         BoatPluginDiagnostic local = { .status = BOAT_PLUGIN_SCHEMA };
         snprintf(local.file, sizeof(local.file), "main.lua");
@@ -340,14 +405,14 @@ bool boat_music_engine_stage_bundle(BoatMusicEngine *engine, const BoatPluginBun
     BoatPluginStatus status = boat_music_package_decode(bundle, bank, bank_size, candidate, &local);
     if (status != BOAT_PLUGIN_OK) {
         free(candidate);
-        pthread_mutex_lock(&engine->mutex);
+        lock_acquire(engine);
         engine->scheduler.last_diagnostic = local;
         if (!engine->scheduler.commit_pending) {
             boat_music_scheduler_discard(&engine->scheduler);
             sync_slots_locked(engine, NULL, 0);
         }
         fail_diag_msg(engine, &local, error, error_capacity);
-        pthread_mutex_unlock(&engine->mutex);
+        lock_release(engine);
         if (diagnostic)
             *diagnostic = local;
         return false;
@@ -361,9 +426,9 @@ bool boat_music_engine_commit(BoatMusicEngine *engine, BoatPluginDiagnostic *dia
 {
     if (!engine || !engine->initialized)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool ok = boat_music_scheduler_commit(&engine->scheduler, diagnostic);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -372,13 +437,13 @@ bool boat_music_engine_undo(
 {
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     BoatPluginDiagnostic local = { 0 };
     if (!boat_music_scheduler_undo(&engine->scheduler, &local)) {
         if (diagnostic)
             *diagnostic = local;
         fail_diag_msg(engine, &local, error, error_capacity);
-        pthread_mutex_unlock(&engine->mutex);
+        lock_release(engine);
         return false;
     }
     bool synced = sync_slots_locked(engine, error, error_capacity);
@@ -395,7 +460,7 @@ bool boat_music_engine_undo(
         *diagnostic = local;
     if (synced && error && error_capacity)
         error[0] = '\0';
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return synced;
 }
 
@@ -403,21 +468,21 @@ void boat_music_engine_discard(BoatMusicEngine *engine)
 {
     if (!engine || !engine->initialized)
         return;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     boat_music_scheduler_discard(&engine->scheduler);
     sync_slots_locked(engine, NULL, 0);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
 }
 
 bool boat_music_engine_sync_slots(BoatMusicEngine *engine, char *error, size_t error_capacity)
 {
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool ok = sync_slots_locked(engine, error, error_capacity);
     if (ok && error && error_capacity)
         error[0] = '\0';
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -426,10 +491,10 @@ bool boat_music_engine_request_mood(BoatMusicEngine *engine, const char *cue, co
 {
     if (!engine || !engine->initialized)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool ok = boat_music_scheduler_request_mood(
         &engine->scheduler, cue, mood, owner_revision, owner_generation, diagnostic);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -438,10 +503,10 @@ bool boat_music_engine_consume_objective(BoatMusicEngine *engine,
 {
     if (!engine || !engine->initialized)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool ok = boat_music_scheduler_consume_objective(
         &engine->scheduler, objective, owner_revision, diagnostic);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -450,16 +515,18 @@ bool boat_music_engine_set_part_control(BoatMusicEngine *engine, unsigned part, 
 {
     if (!engine || !engine->initialized)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool ok = boat_music_scheduler_set_part_control(
         &engine->scheduler, part, gain_q16, brightness_q16, diagnostic);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
 bool boat_music_engine_render(
     BoatMusicEngine *engine, float *stereo_out, unsigned frames, char *error, size_t error_capacity)
 {
+    if (stereo_out && frames)
+        memset(stereo_out, 0, (size_t)frames * 2 * sizeof(*stereo_out));
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
     if (frames == 0) {
@@ -469,11 +536,10 @@ bool boat_music_engine_render(
     }
     if (!stereo_out)
         return fail_err(error, error_capacity, "missing stereo output buffer");
-    memset(stereo_out, 0, (size_t)frames * 2 * sizeof(*stereo_out));
 
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     if (!boat_music_scheduler_is_active(&engine->scheduler)) {
-        pthread_mutex_unlock(&engine->mutex);
+        lock_release(engine);
         return fail_err(error, error_capacity, "music scheduler is not active");
     }
 
@@ -560,7 +626,7 @@ bool boat_music_engine_render(
         memset(stereo_out, 0, (size_t)frames * 2 * sizeof(*stereo_out));
     else if (error && error_capacity)
         error[0] = '\0';
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -571,7 +637,7 @@ void boat_music_engine_snapshot(BoatMusicEngine *engine, BoatMusicEngineSnapshot
     memset(out, 0, sizeof(*out));
     if (!engine || !engine->initialized)
         return;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     out->initialized = engine->initialized;
     out->active = boat_music_scheduler_is_active(&engine->scheduler);
     out->current_frame = boat_music_scheduler_current_frame(&engine->scheduler);
@@ -594,16 +660,16 @@ void boat_music_engine_snapshot(BoatMusicEngine *engine, BoatMusicEngineSnapshot
     for (unsigned s = 0; s < BOAT_MUSIC_SLOTS; ++s)
         out->slots[s] = boat_music_scheduler_slot_info(&engine->scheduler, s);
     out->stats = engine->stats;
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
 }
 
 bool boat_music_engine_stats(BoatMusicEngine *engine, BoatMusicEngineStats *out)
 {
     if (!engine || !engine->initialized || !out)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     *out = engine->stats;
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return true;
 }
 
@@ -611,9 +677,9 @@ bool boat_music_engine_slot_info(BoatMusicEngine *engine, unsigned slot, BoatMus
 {
     if (!engine || !engine->initialized || !out || slot >= BOAT_MUSIC_SLOTS)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     *out = boat_music_scheduler_slot_info(&engine->scheduler, slot);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return true;
 }
 
@@ -622,9 +688,9 @@ bool boat_music_engine_part_control(
 {
     if (!engine || !engine->initialized)
         return false;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     bool ok = boat_music_scheduler_part_control(&engine->scheduler, part, gain_q16, brightness_q16);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return ok;
 }
 
@@ -633,9 +699,9 @@ size_t boat_music_engine_format_diagnostic(
 {
     if (!engine || !engine->initialized)
         return 0;
-    pthread_mutex_lock(&engine->mutex);
+    lock_acquire(engine);
     size_t n
         = boat_music_scheduler_format_diagnostic(&engine->scheduler, diagnostic, out, capacity);
-    pthread_mutex_unlock(&engine->mutex);
+    lock_release(engine);
     return n;
 }

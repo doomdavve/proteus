@@ -43,17 +43,35 @@ add_test(NAME music_scheduler_is_valid COMMAND validate_music_scheduler
   ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
 set_tests_properties(music_scheduler_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
+add_executable(validate_music_context tests/audio/validate_music_context.c)
+target_link_libraries(validate_music_context PRIVATE proteus_plugin_data)
+target_compile_options(validate_music_context PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME music_context_is_valid COMMAND validate_music_context)
+set_tests_properties(music_context_is_valid PROPERTIES LABELS "audio;cpu;quick")
+
+add_executable(validate_music_select tests/audio/validate_music_select.c
+  apps/wake_velocity/boat_music_select.c)
+target_link_libraries(validate_music_select PRIVATE proteus_music_runtime)
+target_compile_options(validate_music_select PRIVATE ${PROTEUS_WARNINGS})
+if(TARGET music_audition)
+  target_compile_definitions(validate_music_select PRIVATE PROTEUS_EXPECT_SUNVOX_BACKEND=1)
+else()
+  target_compile_definitions(validate_music_select PRIVATE PROTEUS_EXPECT_SUNVOX_BACKEND=0)
+endif()
+add_test(NAME music_select_is_valid COMMAND validate_music_select)
+set_tests_properties(music_select_is_valid PROPERTIES LABELS "audio;cpu;quick")
+
 if(TARGET music_audition)
   get_target_property(_music_sdk_library music_audition PROTEUS_SUNVOX_LIBRARY)
   add_executable(validate_music_render tests/audio/validate_music_render.c)
-  target_link_libraries(validate_music_render PRIVATE proteus_music_sunvox)
+  target_link_libraries(validate_music_render PRIVATE proteus_music_am1)
   target_compile_options(validate_music_render PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME music_render_is_valid COMMAND validate_music_render
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition "${_music_sdk_library}")
   set_tests_properties(music_render_is_valid PROPERTIES LABELS "audio;cpu;slow")
 
   add_executable(validate_music_am2_render tests/audio/validate_music_am2_render.c)
-  target_link_libraries(validate_music_am2_render PRIVATE proteus_music_sunvox)
+  target_link_libraries(validate_music_am2_render PRIVATE proteus_music_runtime)
   target_compile_options(validate_music_am2_render PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME music_am2_render_is_valid COMMAND validate_music_am2_render
     "${_music_sdk_library}" ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition)
@@ -69,9 +87,10 @@ if(TARGET music_audition)
 endif()
 
 if(TARGET music_audition)
-  add_executable(music_reference tests/audio/music_reference.c tools/music_am1_voice.c)
+  add_executable(music_reference tests/audio/music_reference.c)
   target_include_directories(music_reference PRIVATE ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src
     ${raylib_SOURCE_DIR}/src ${raylib_SOURCE_DIR}/src/external)
+  target_link_libraries(music_reference PRIVATE proteus_music_voice)
   if(NOT MSVC)
     target_link_libraries(music_reference PRIVATE m)
   endif()
