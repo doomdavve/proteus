@@ -40,6 +40,7 @@ VERSION_3 = 3  # the record block stored raw (read, no longer written)
 VERSION = 4  # the record block deflated: u32 raw size, u32 crc32 of the stream, one raw DEFLATE stream
 HEADER = struct.Struct("<8I")
 TRIANGLE = struct.Struct("<3I4B")
+_FLOAT = struct.Struct("<f")
 
 # Version 3 building-record block, little-endian, directly after the DEFLATE stream and ending
 # the file exactly: a 20-byte head of five u32 (magic "PBLD", building count, run count, facade
@@ -87,14 +88,17 @@ NO_FACADE = 255
 def f32(text):
     """The float32 nearest the decimal TEXT, as a C compiler reads "TEXTf"."""
     value = float(text)
-    rounded = struct.unpack("<f", struct.pack("<f", value))[0]
+    rounded = _FLOAT.unpack(_FLOAT.pack(value))[0]
     if rounded != value:
         # Python rounds the decimal to double first. That only goes wrong when the double is a
-        # tie between two float32: settle it from the exact decimal.
-        exact = Fraction(text)
-        other = struct.unpack("<f", struct.pack("<f", float(2 * Fraction(value) - Fraction(rounded))))[0]
-        if abs(Fraction(other) - exact) < abs(Fraction(rounded) - exact):
-            rounded = other
+        # tie between two float32 (then its mirror image is a float32 too): settle it from the
+        # exact decimal.
+        mirror = 2 * value - rounded
+        other = _FLOAT.unpack(_FLOAT.pack(mirror))[0]
+        if other == mirror:
+            exact = Fraction(text)
+            if abs(Fraction(other) - exact) < abs(Fraction(rounded) - exact):
+                rounded = other
     return rounded
 
 
