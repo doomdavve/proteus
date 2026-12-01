@@ -937,13 +937,20 @@ class AtlasWorld(gen.World):
 
     def shore_distance(self, x, z, limit=64):
         """Metres to the nearest shore segment, at most LIMIT (64 or less)."""
-        best = limit
-        for px, pz, dx, dz, square in self.near_shore(8 if limit <= 8 else 64).get(
+        best, square = limit, limit * limit * 1.0000001   # over best squared: only then is it compared exactly
+        for px, pz, dx, dz, length in self.near_shore(8 if limit <= 8 else 64).get(
                 (math.floor(x / 16), math.floor(z / 16)), ()):
-            t = max(0, min(1, ((x - px) * dx + (z - pz) * dz) / square))
-            d = math.hypot(x - px - t * dx, z - pz - t * dz)
-            if d < best:
-                best = d
+            ox, oz = x - px, z - pz
+            t = (ox * dx + oz * dz) / length
+            if t > 0:
+                if t > 1:
+                    t = 1
+                ox -= t * dx
+                oz -= t * dz
+            if ox * ox + oz * oz < square:
+                d = math.hypot(ox, oz)
+                if d < best:
+                    best, square = d, d * d * 1.0000001 + 1e-30
         return best
 
     def to_sim(self, gx, gy):

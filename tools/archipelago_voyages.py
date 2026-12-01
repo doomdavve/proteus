@@ -26,6 +26,7 @@ WEIGHT = 1.35                  # of the distance to the goal in the route search
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
 SPEEDS = {'ferry': 10.0, 'fishing': 4.6, 'leisure': 7.0}
 POINT_CLEAR_M = 0.15           # hull outline points keep this far from the shore (the C validator asks for 0)
+NEAR_M = 45                    # resting hulls farther off along an axis cannot touch a sweeping hull
 TURN_R = [60, 40, 28, 20, 14, 10, 7]  # fillet radii tried in turn
 
 
@@ -198,10 +199,33 @@ class Router:
                                    if self.w.body_at(key[0], key[1]) >= 0 else -1.0)
         return v - 0.7 if v >= 0 else -1.0
 
-    def segment_ok(self, p, q, thr, step=6.0):
-        n = max(1, int(math.dist(p, q) / step))
-        return all(self.clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) >= thr
-                   for i in range(n + 1))
+    def first_below(self, p, q, thr, start=0, step=6.0):
+        """The first sample of the segment P-Q, from number START on, where `clear` is under THR, as
+        (number, clearance), or None. The loop is `clear` written out: it runs tens of millions of times."""
+        (px, pz), n = p, max(1, int(math.dist(p, q) / step))
+        dx, dz, x0, z0, cell, nx, nz, grid = (q[0] - px, q[1] - pz, self.x0, self.z0, self.CELL, self.nx,
+                                              self.nz, self.grid)
+        exact = self.exact
+        for i in range(start, n + 1):
+            x, z = px + dx * i / n, pz + dz * i / n
+            ix, iz = int((x - x0) / cell), int((z - z0) / cell)
+            if not (0 <= ix < nx and 0 <= iz < nz):
+                v = -1.0
+            else:
+                g = grid[iz * nx + ix]
+                if g > 48.0:
+                    v = min(g - 11.0, 60.0)
+                elif g < 0:
+                    v = -1.0
+                else:
+                    v = exact.get((round(x), round(z)))
+                    if v is None:
+                        v = self.clear(x, z)
+                    else:
+                        v = v - 0.7 if v >= 0 else -1.0
+            if v < thr:
+                return i, v
+        return None
 
     def base_lattice(self, thr):
         """(cells, x0, z0, columns, rows): the routing lattice, 1 where a point keeps THR from shore."""
@@ -375,12 +399,21 @@ class Router:
                     push(openq, (cost + ahead[n], n))
         raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
 
-    def simplify(self, pts, thr, reach=90):
+    def simplify(self, pts, thr, reach=90, seen=None):
+        """PTS with the points a straight line of clearance THR can pass left out. SEEN (a dict) keeps
+        what is known of each line for another call with the same PTS and at most the same THR: the
+        samples before the one that failed are clear enough for that call too."""
+        seen = {} if seen is None else seen
         out = [pts[0]]
         i = 0
         while i < len(pts) - 1:
             j = min(len(pts) - 1, i + reach)
-            while j > i + 1 and not self.segment_ok(pts[i], pts[j], thr):
+            while j > i + 1:
+                stop = seen.get((i, j), (0, thr))
+                if stop is not None and stop[1] >= thr:
+                    stop = seen[i, j] = self.first_below(pts[i], pts[j], thr, stop[0])
+                if stop is None:
+                    break
                 j -= 1
             out.append(pts[j])
             i = j
@@ -467,6 +500,7 @@ class Harbour:
         for b in berths:
             if not b.get('free'):      # an empty berth holds no hull until a resident craft is placed
                 self.rects[b['id']] = self.rect(b['x'], b['z'], b['heading'], b['recipe'])
+        self.near = None         # see `near_rects`
         self.memo = {}
         self.dock_cache = {}
         self.centres = {b['id']: (b['x'], b['z']) for b in berths}
@@ -475,7 +509,27 @@ class Harbour:
         """A resident craft rests at BERTH_ID between its trips: its hull now blocks other sweeps."""
         b = self.berths[berth_id]
         self.rects[berth_id] = self.rect(b['x'], b['z'], b['heading'], b['recipe'])
+        self.near = None
         self.dock_cache.clear()
+
+    def vacate(self, berth_id):
+        """The opposite of `occupy`, for a craft that is not kept after all."""
+        if self.rects.pop(berth_id, None):
+            self.near = None
+            self.dock_cache.clear()
+
+    def near_rects(self, x, z):
+        """The resting hulls whose berth is within NEAR_M of (X, Z) along both axes, and perhaps a few
+        more, in `rects` order, as (id, berth, hull)."""
+        if self.near is None:
+            self.near = {}
+            for k, o in self.rects.items():
+                c = self.centres[k]
+                for i in range(math.floor((c[0] - NEAR_M - 1) / 32), math.floor((c[0] + NEAR_M + 1) / 32) + 1):
+                    for j in range(math.floor((c[1] - NEAR_M - 1) / 32),
+                                   math.floor((c[1] + NEAR_M + 1) / 32) + 1):
+                        self.near.setdefault((i, j), []).append((k, c, o))
+        return self.near.get((math.floor(x / 32), math.floor(z / 32)), ())
 
     @staticmethod
     def rect(x, z, h, recipe, pad=0.0):
@@ -505,11 +559,10 @@ class Harbour:
                 return 'shore'
         else:
             r = None
-        for k, o in self.rects.items():
+        for k, c, o in self.near_rects(x, z):
             if k in ignore:
                 continue
-            c = self.centres[k]
-            if abs(c[0] - x) > 45 or abs(c[1] - z) > 45:
+            if abs(c[0] - x) > NEAR_M or abs(c[1] - z) > NEAR_M:
                 continue
             if r is None:
                 r = self.rect(x, z, h, recipe)
@@ -618,7 +671,6 @@ def join(harbour, router, start_piece_end, end_piece_start, thr=ROUTE_CLEAR, hul
     of LEADS metres (longest first) that must keep the HULL (recipe, ignore) clear."""
     (p0, h0), (p1, h1) = start_piece_end, end_piece_start
     best = None
-    last_error = None
     errors = []
     for lead in LEADS:
         a = (p0[0] + lead * fwd(h0)[0], p0[1] + lead * fwd(h0)[1])
@@ -629,7 +681,7 @@ def join(harbour, router, start_piece_end, end_piece_start, thr=ROUTE_CLEAR, hul
             try:
                 raw = router.astar(a, g, thr, blocked=blocked)
             except RuntimeError as e:
-                last_error = (lead, 'astar', str(e)); errors.append((lead, 'astar', str(e)[:22]))
+                errors.append((lead, 'astar', str(e)[:22]))
                 break
             cells = [a] + [c for c in raw[1:-1] if math.dist(c, a) > 24 and math.dist(c, g) > 24] + [g]
             # The first and last segments must agree with the lead headings; block a cell that
@@ -646,16 +698,24 @@ def join(harbour, router, start_piece_end, end_piece_start, thr=ROUTE_CLEAR, hul
             cells = None
         if cells is None:
             continue
+        seen, tried = {}, {}       # lines of sight; polyline -> why it failed, if it did
         for margin in (6, 2, 0, -3, -6, -9):
-            poly = router.simplify(cells, thr + margin, reach=240)
+            poly = router.simplify(cells, thr + margin, reach=240, seen=seen)
+            if tuple(poly) in tried:
+                if tried[tuple(poly)]:
+                    errors.append((lead, margin, tried[tuple(poly)]))
+                continue
             pts = [p0] + poly + [p1]
+            tried[tuple(poly)] = None
             try:
                 pieces = fillet(pts, 0)
             except RuntimeError as e:
-                last_error = (lead, margin, len(pts), str(e)); errors.append((lead, margin, str(e)[:30]))
+                tried[tuple(poly)] = str(e)[:30]
+                errors.append((lead, margin, str(e)[:30]))
                 continue
             if hull and not harbour.sweep_ok(near_ends(pieces, p0, p1), *hull):
-                last_error = 0; errors.append((lead, margin, 'hull'))
+                tried[tuple(poly)] = 'hull'
+                errors.append((lead, margin, 'hull'))
                 continue
             if all(router.clear(*pos) >= 11 or min(math.dist(pos, p0) if aprons[0] else 1e9,
                                                    math.dist(pos, p1) if aprons[1] else 1e9) < 140

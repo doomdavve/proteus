@@ -625,7 +625,7 @@ def plan_world(world, records, log=print, workers=None):
         drop(drops, kind, 'exact_hull_check', craft.home.name, berth=craft.berth, at=block[:2],
              blocked_by=block[2])
         if craft.berth in harbour.rects and craft.kind != 'ferry':
-            del harbour.rects[craft.berth]
+            harbour.vacate(craft.berth)
         return False
     if ferry and not verified(ferry, 'ferry'):
         ferry = None
