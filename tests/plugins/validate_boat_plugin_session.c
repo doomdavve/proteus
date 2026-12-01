@@ -1765,7 +1765,8 @@ static bool same_trace(const WakePlugin *a, const WakePlugin *b)
         for (unsigned j = 0; j < x->command_count; ++j) {
             const BoatPluginCommand *u = &x->commands[j], *v = &y->commands[j];
             if (strcmp(u->kind, v->kind) || strcmp(u->id, v->id) || strcmp(u->label, v->label)
-                || u->value != v->value || u->generation != v->generation)
+                || strcmp(u->cue, v->cue) || strcmp(u->mood, v->mood) || u->value != v->value
+                || u->generation != v->generation)
                 return false;
         }
     }

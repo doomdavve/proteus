@@ -1,17 +1,20 @@
 #include "tools/music_am1_render.h"
-#include "tools/music_am1_voice.h"
+#include "tools/music_sunvox_graph.h"
 
-#include <dlfcn.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define SUNVOX_MAIN
 #include <sunvox.h>
 
-enum { RATE = 48000, TAIL = RATE * 5 / 2, BLOCK = 512, TRACKS_PER_PART = 4 };
+enum {
+    RATE = BOAT_MUSIC_SUNVOX_SAMPLE_RATE,
+    TAIL = RATE * 5 / 2,
+    BLOCK = 512,
+    TRACKS_PER_PART = BOAT_MUSIC_SUNVOX_TRACKS_PER_PART
+};
 
 typedef struct {
     uint64_t frame;
@@ -20,11 +23,8 @@ typedef struct {
 } Event;
 
 typedef struct {
-    int generators[BOAT_MUSIC_PARTS_MAX];
-    unsigned tracks[BOAT_MUSIC_PARTS_MAX][TRACKS_PER_PART];
+    BoatMusicSunvoxSlotGraph graph;
     uint64_t available[BOAT_MUSIC_PARTS_MAX][TRACKS_PER_PART];
-    uint64_t release_frames[BOAT_MUSIC_PARTS_MAX];
-    unsigned polyphony[BOAT_MUSIC_PARTS_MAX];
     unsigned *note_tracks;
 } RenderState;
 
@@ -39,12 +39,6 @@ static uint64_t tick_frame(const BoatMusicPackage *package, uint64_t tick)
 {
     uint64_t denominator = (uint64_t)package->tempo_milli_bpm * package->ticks_per_quarter;
     return (tick * RATE * 60000 + denominator / 2) / denominator;
-}
-
-static unsigned envelope(unsigned milliseconds)
-{
-    unsigned raw = (milliseconds * 256 + 500) / 1000;
-    return raw ? raw : 1;
 }
 
 static int compare_events(const void *left, const void *right)
@@ -107,92 +101,28 @@ static bool check_package(const BoatMusicPackage *package, unsigned mood, unsign
     return true;
 }
 
-static bool prepare(const BoatMusicPackage *package, unsigned mood, RenderState *state)
-{
-    static const int waveform[] = { 5, 0, 1, 2 };
-    const BoatMusicMood *selection = &package->moods[mood];
-    if (sv_lock_slot(0) != 0)
-        return false;
-    bool ok = sv_set_event_t(0, 1, 0) == 0;
-    for (unsigned part = 0; ok && part < package->part_count; ++part) {
-        const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
-        const BoatMusicControl *control = &selection->controls[part];
-        bool reference = voice->wave >= BOAT_MUSIC_BOATING_KEYS;
-        int generator = sv_new_module(
-            0, reference ? "Sampler" : "Generator", package->parts[part].id, 0, 0, 0);
-        int filter = sv_new_module(0, "Filter", package->parts[part].id, 0, 0, 0);
-        state->generators[part] = generator;
-        state->polyphony[part] = voice->polyphony;
-        unsigned release = envelope(voice->release_ms);
-        state->release_frames[part] = ((uint64_t)release * RATE + 255) / 256;
-        int gain = (control->gain * 128u + 32767) / 65535;
-        int cutoff
-            = (int)lround(400 * pow(reference ? 35 : 20, (double)control->brightness / 65535));
-        ok = generator >= 0 && filter >= 0;
-        if (ok && reference) {
-            unsigned char *wav = NULL;
-            size_t size = 0;
-            ok = boat_music_reference_wave(voice->wave, &wav, &size)
-                && sv_sampler_load_from_memory(0, generator, wav, (uint32_t)size, -1) == 0;
-            free(wav);
-            if (ok) {
-                int relative = sv_sampler_par(0, generator, 0, 7, 0, 0);
-                sv_sampler_par(0, generator, 0, 7, relative + 12, 1);
-                sv_sampler_par(0, generator, 0, 4, 56, 1);
-                ok = sv_set_module_ctl_value(0, generator, 0, gain, 0) == 0
-                    && sv_set_module_ctl_value(0, generator, 4, voice->polyphony, 0) == 0
-                    && sv_set_module_ctl_value(0, generator, 10, 0, 0) == 0;
-            }
-        } else if (ok) {
-            ok = sv_set_module_ctl_value(0, generator, 0, gain, 0) == 0
-                && sv_set_module_ctl_value(0, generator, 1, waveform[voice->wave], 0) == 0
-                && sv_set_module_ctl_value(0, generator, 3, envelope(voice->attack_ms), 0) == 0
-                && sv_set_module_ctl_value(0, generator, 4, release, 0) == 0
-                && sv_set_module_ctl_value(0, generator, 5, voice->polyphony, 0) == 0
-                && sv_set_module_ctl_value(0, generator, 7, 1, 0) == 0
-                && sv_set_module_ctl_value(0, generator, 8, 0, 0) == 0;
-        }
-        if (ok)
-            ok = sv_connect_module(0, generator, filter) == 0
-                && sv_connect_module(0, filter, 0) == 0
-                && sv_set_module_ctl_value(0, filter, 1, cutoff, 0) == 0
-                && sv_set_module_ctl_value(0, filter, 2, 0, 0) == 0
-                && sv_set_module_ctl_value(0, filter, 3, 0, 0) == 0
-                && sv_set_module_ctl_value(0, filter, 6, 0, 0) == 0
-                && sv_set_module_ctl_value(0, filter, 9, 0, 0) == 0;
-        for (unsigned track = 0; track < voice->polyphony; ++track)
-            state->tracks[part][track] = part * TRACKS_PER_PART + track;
-    }
-    bool unlocked = sv_unlock_slot(0) == 0;
-    if (ok && unlocked)
-        sv_volume(0, 8); // 32 half-amplitude voices sum below one before frontend gain.
-    return ok && unlocked;
-}
-
 static bool apply(const Event *event, RenderState *state)
 {
     unsigned track;
     if (event->on) {
         unsigned voice = 0;
-        while (voice < state->polyphony[event->part]
+        while (voice < state->graph.polyphony[event->part]
             && state->available[event->part][voice] > event->frame)
             ++voice;
-        if (voice == state->polyphony[event->part])
+        if (voice == state->graph.polyphony[event->part])
             return false;
-        track = state->tracks[event->part][voice];
+        track = voice;
         state->note_tracks[event->index] = track;
         state->available[event->part][voice] = UINT64_MAX;
     } else {
         track = state->note_tracks[event->index];
-        unsigned voice = track % TRACKS_PER_PART;
-        if (voice >= state->polyphony[event->part])
+        if (track >= state->graph.polyphony[event->part])
             return false;
-        state->available[event->part][voice] = event->frame + state->release_frames[event->part];
+        state->available[event->part][track]
+            = event->frame + state->graph.release_frames[event->part];
     }
-    return sv_send_event(0, (int)track, event->on ? (int)event->note - 11 : NOTECMD_NOTE_OFF,
-               event->on ? (int)((event->velocity * 128u + 63) / 127 + 1) : 0,
-               state->generators[event->part] + 1, 0, 0)
-        == 0;
+    return boat_music_sunvox_send_note(
+        0, &state->graph, event->part, track, event->note, event->velocity, event->on);
 }
 
 static bool render_frames(float *samples, uint64_t start, uint64_t end, uint32_t tick_rate)
@@ -247,21 +177,16 @@ bool boat_music_render(const BoatMusicPackage *package, unsigned mood, unsigned 
                 .on = false };
         }
     qsort(events, note_count * 2, sizeof(*events), compare_events);
-    bool loaded = sv_load_dll2(sdk_library) == 0;
-    bool initialised = false, opened = false, ok = loaded;
-    const char *reason = "cannot load the SunVox SDK library";
-    if (ok) {
-        int version = sv_init(NULL, RATE, 2,
-            SV_INIT_FLAG_OFFLINE | SV_INIT_FLAG_AUDIO_FLOAT32 | SV_INIT_FLAG_ONE_THREAD
-                | SV_INIT_FLAG_NO_DEBUG_OUTPUT);
-        initialised = version >= 0;
-        ok = initialised && version == 0x020104 && sv_get_sample_rate() == RATE;
-        reason = "SunVox SDK version/rate mismatch or initialisation failed";
-    }
-    uint32_t tick_rate = ok ? sv_get_ticks_per_second() : 0;
+    uint32_t tick_rate = 0;
+    bool loaded = boat_music_sunvox_load(sdk_library,
+        SV_INIT_FLAG_OFFLINE | SV_INIT_FLAG_AUDIO_FLOAT32 | SV_INIT_FLAG_ONE_THREAD
+            | SV_INIT_FLAG_NO_DEBUG_OUTPUT,
+        &tick_rate, error, error_capacity);
+    bool opened = false, ok = loaded;
+    const char *reason = error && error[0] ? error : "cannot load the SunVox SDK library";
     if (ok) {
         opened = sv_open_slot(0) == 0;
-        ok = opened && tick_rate && prepare(package, mood, &state);
+        ok = opened && boat_music_sunvox_prepare_slot(0, package, mood, false, NULL, &state.graph);
         reason = "cannot prepare the bounded instrument bank";
     }
     uint64_t position = 0;
@@ -269,7 +194,7 @@ bool boat_music_render(const BoatMusicPackage *package, unsigned mood, unsigned 
         ok = render_frames(output, position, events[event].frame, tick_rate);
         position = events[event].frame;
         if (ok)
-            ok = sv_set_event_t(0, 1, 0) == 0 && apply(&events[event], &state);
+            ok = apply(&events[event], &state);
         reason = "invalid polyphony schedule or SunVox event/render failure";
     }
     if (ok) {
@@ -312,17 +237,13 @@ bool boat_music_render(const BoatMusicPackage *package, unsigned mood, unsigned 
         ok = false;
         reason = "SunVox slot cleanup failed";
     }
-    if (initialised && sv_deinit() != 0) {
-        ok = false;
-        reason = "SunVox engine cleanup failed";
-    }
-    // The SDK loader may retain a handle even when an expected export is missing.
-    sv_unload_dll();
+    if (loaded)
+        boat_music_sunvox_unload();
     free(events);
     free(state.note_tracks);
     if (!ok) {
         free(output);
-        return fail(error, error_capacity, reason);
+        return loaded ? fail(error, error_capacity, reason) : false;
     }
     *samples = output;
     *frames = (size_t)total;

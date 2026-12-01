@@ -126,6 +126,8 @@ static void hex(const unsigned char raw[32], char out[65])
 static BoatPluginStatus fail(BoatPluginDiagnostic *d, BoatPluginStatus status, const char *file,
     const char *field, const char *format, ...)
 {
+    if (!d)
+        return status;
     d->status = status;
     snprintf(d->file, sizeof(d->file), "%s", file);
     snprintf(d->field, sizeof(d->field), "%s", field);
@@ -392,8 +394,8 @@ static bool lua_fail(Decode *c, const char *field, const char *message)
     c->failed = true;
     return false;
 }
-static bool fields(
-    lua_State *L, int index, const char *const *keys, unsigned count, Decode *c, const char *path)
+static bool fields_with_optional(lua_State *L, int index, const char *const *keys, unsigned count,
+    const char *const *optional, unsigned opt_count, Decode *c, const char *path)
 {
     index = lua_absindex(L, index);
     if (lua_type(L, index) != LUA_TTABLE)
@@ -414,6 +416,8 @@ static bool fields(
             const char *key = lua_tolstring(L, -2, &n);
             for (unsigned k = 0; k < count; k++)
                 known |= strlen(keys[k]) == n && !memcmp(key, keys[k], n);
+            for (unsigned k = 0; k < opt_count; k++)
+                known |= strlen(optional[k]) == n && !memcmp(key, optional[k], n);
         }
         lua_pop(L, 1);
         if (!known) {
@@ -422,6 +426,11 @@ static bool fields(
         }
     }
     return true;
+}
+static bool fields(
+    lua_State *L, int index, const char *const *keys, unsigned count, Decode *c, const char *path)
+{
+    return fields_with_optional(L, index, keys, count, NULL, 0, c, path);
 }
 static bool array(lua_State *L, int index, unsigned low, unsigned high, unsigned *count, Decode *c,
     const char *path)
@@ -529,6 +538,7 @@ static int lua_decode(lua_State *L)
     static const char *const free_keys[] = { "version" };
     static const char *const music_keys[] = { "version", "cue", "bank", "tempo_milli_bpm",
         "beats_per_bar", "ticks_per_quarter", "phrase_ticks", "parts", "moods", "default_mood" };
+    static const char *const music_optional[] = { "transition_ticks" };
     if (!fields(L, 2, root_keys, 2, c, "definition"))
         return 0;
     field(L, 2, "free");
@@ -539,7 +549,7 @@ static int lua_decode(lua_State *L)
     lua_pop(L, 1);
     field(L, 2, "music");
     int music = lua_absindex(L, -1);
-    if (!fields(L, music, music_keys, 10, c, "music")
+    if (!fields_with_optional(L, music, music_keys, 10, music_optional, 1, c, "music")
         || !integer_field(L, music, "version", 1, 1, &n, c, "music.version")
         || !string_field(L, music, "cue", p->cue, sizeof(p->cue), c, "music.cue"))
         return 0;
@@ -556,14 +566,27 @@ static int lua_decode(lua_State *L)
         || !integer_field(L, music, "ticks_per_quarter", 96, 96, &p->ticks_per_quarter, c,
             "music.ticks_per_quarter")
         || !integer_field(L, music, "phrase_ticks", 384, BOAT_MUSIC_PHRASE_TICKS_MAX,
-            &p->phrase_ticks, c, "music.phrase_ticks")
-        || p->phrase_ticks % 384
-        || !string_field(L, music, "default_mood", default_mood, sizeof(default_mood), c,
-            "music.default_mood")) {
-        if (!c->failed)
-            lua_fail(c, "music.phrase_ticks", "must contain whole 4/4 bars");
+            &p->phrase_ticks, c, "music.phrase_ticks"))
+        return 0;
+    if (p->phrase_ticks % 384) {
+        lua_fail(c, "music.phrase_ticks", "must contain whole 4/4 bars");
         return 0;
     }
+    field(L, music, "transition_ticks");
+    bool has_transition = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+    if (!has_transition)
+        p->transition_ticks = BOAT_MUSIC_DEFAULT_TRANSITION_TICKS;
+    else if (!integer_field(L, music, "transition_ticks", BOAT_MUSIC_DEFAULT_TRANSITION_TICKS,
+                 p->phrase_ticks, &p->transition_ticks, c, "music.transition_ticks"))
+        return 0;
+    else if (p->transition_ticks % 384 || p->phrase_ticks % p->transition_ticks) {
+        lua_fail(c, "music.transition_ticks", "must be a whole-bar divisor of phrase_ticks");
+        return 0;
+    }
+    if (!string_field(
+            L, music, "default_mood", default_mood, sizeof(default_mood), c, "music.default_mood"))
+        return 0;
     field(L, music, "parts");
     int parts = lua_absindex(L, -1);
     if (!array(L, parts, 1, 8, &p->part_count, c, "music.parts"))
@@ -705,14 +728,19 @@ static uint64_t frame_at(const BoatMusicPackage *p, unsigned tick)
 static bool polyphony(const BoatMusicPackage *p, BoatPluginDiagnostic *d)
 {
     int64_t phrase = (int64_t)frame_at(p, p->phrase_ticks);
+    unsigned grid_count = p->phrase_ticks / p->transition_ticks;
     for (unsigned part = 0; part < p->part_count; part++) {
         const BoatMusicVoice *voice = &p->voices[p->parts[part].voice];
         unsigned raw = (voice->release_ms * 256 + 500) / 1000;
         uint64_t release = ((uint64_t)raw * 48000 + 255) / 256 + 2;
         unsigned horizon = (unsigned)((release + phrase - 1) / phrase) + 1;
+        unsigned slots = (horizon + 1) * grid_count;
         size_t capacity = (size_t)p->note_count * (horizon + 1) * 2;
         Occupancy *events = malloc(capacity * sizeof(*events));
-        if (!events) {
+        int *counts = calloc((size_t)slots * p->mood_count, sizeof(*counts));
+        if (!events || !counts) {
+            free(events);
+            free(counts);
             fail(d, BOAT_PLUGIN_MEMORY, "main.lua", "music",
                 "not enough memory to validate polyphony");
             return false;
@@ -723,6 +751,7 @@ static bool polyphony(const BoatMusicPackage *p, BoatPluginDiagnostic *d)
                 const BoatMusicNote *note = &p->notes[p->moods[m].first_note + i];
                 if (note->part != part)
                     continue;
+                unsigned g = note->tick / p->transition_ticks;
                 for (unsigned k = 0; k <= horizon; k++) {
                     int64_t start = (int64_t)frame_at(p, note->tick) - (int64_t)k * phrase;
                     int64_t end = (int64_t)(frame_at(p, note->tick + note->duration) + release)
@@ -733,12 +762,12 @@ static bool polyphony(const BoatMusicPackage *p, BoatPluginDiagnostic *d)
                         start = 0;
                     if (end > phrase)
                         end = phrase;
-                    events[used++] = (Occupancy) { start, k * p->mood_count + m, 1 };
-                    events[used++] = (Occupancy) { end, k * p->mood_count + m, -1 };
+                    unsigned group = (k * grid_count + g) * p->mood_count + m;
+                    events[used++] = (Occupancy) { start, group, 1 };
+                    events[used++] = (Occupancy) { end, group, -1 };
                 }
             }
         qsort(events, used, sizeof(*events), occupancy_order);
-        int counts[40] = { 0 };
         bool ok = true;
         for (unsigned i = 0; i < used;) {
             int64_t at = events[i].at;
@@ -749,11 +778,11 @@ static bool polyphony(const BoatMusicPackage *p, BoatPluginDiagnostic *d)
             if (at >= phrase)
                 break;
             unsigned worst = 0;
-            for (unsigned k = 0; k <= horizon; k++) {
+            for (unsigned s = 0; s < slots; s++) {
                 int maximum = 0;
                 for (unsigned m = 0; m < p->mood_count; m++)
-                    if (counts[k * p->mood_count + m] > maximum)
-                        maximum = counts[k * p->mood_count + m];
+                    if (counts[s * p->mood_count + m] > maximum)
+                        maximum = counts[s * p->mood_count + m];
                 worst += (unsigned)maximum;
             }
             if (worst > voice->polyphony) {
@@ -762,6 +791,7 @@ static bool polyphony(const BoatMusicPackage *p, BoatPluginDiagnostic *d)
             }
         }
         free(events);
+        free(counts);
         if (!ok) {
             fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.moods.notes",
                 "release-aware transition polyphony exceeds voice '%s' capacity %u", voice->id,
@@ -791,45 +821,101 @@ static void write_text(Writer *w, const char *format, ...)
     }
     w->size += (size_t)n;
 }
-size_t boat_music_package_canonical(const BoatMusicPackage *p, char *out, size_t capacity)
+static bool package_structure_valid(const BoatMusicPackage *p, BoatPluginDiagnostic *d)
 {
-    if (!p || (!out && capacity) || !id_valid(p->cue, sizeof(p->cue))
-        || !id_valid(p->bank_id, sizeof(p->bank_id)) || p->part_count < 1 || p->part_count > 8
-        || p->mood_count < 2 || p->mood_count > 8 || p->default_mood >= p->mood_count
-        || p->note_count < 2 || p->note_count > 4096 || p->voice_count < 1 || p->voice_count > 8
-        || p->tempo_milli_bpm < 40000 || p->tempo_milli_bpm > 200000 || p->beats_per_bar != 4
-        || p->ticks_per_quarter != 96 || p->phrase_ticks < 384
-        || p->phrase_ticks > BOAT_MUSIC_PHRASE_TICKS_MAX || p->phrase_ticks % 384)
-        return 0;
+    if (!p || !id_valid(p->cue, sizeof(p->cue)) || !id_valid(p->bank_id, sizeof(p->bank_id))
+        || p->part_count < 1 || p->part_count > BOAT_MUSIC_PARTS_MAX || p->mood_count < 2
+        || p->mood_count > BOAT_MUSIC_MOODS_MAX || p->default_mood >= p->mood_count
+        || p->note_count < 2 || p->note_count > BOAT_MUSIC_NOTES_MAX || p->voice_count < 1
+        || p->voice_count > BOAT_MUSIC_PARTS_MAX || p->tempo_milli_bpm < 40000
+        || p->tempo_milli_bpm > 200000 || p->beats_per_bar != 4 || p->ticks_per_quarter != 96
+        || p->phrase_ticks < 384 || p->phrase_ticks > BOAT_MUSIC_PHRASE_TICKS_MAX
+        || p->phrase_ticks % 384 || p->transition_ticks < BOAT_MUSIC_DEFAULT_TRANSITION_TICKS
+        || p->transition_ticks > p->phrase_ticks || p->transition_ticks % 384
+        || p->phrase_ticks % p->transition_ticks) {
+        fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music", "invalid music header or grid bounds");
+        return false;
+    }
+    unsigned total_polyphony = 0;
     for (unsigned i = 0; i < p->voice_count; i++) {
         const BoatMusicVoice *voice = &p->voices[i];
         if (!id_valid(voice->id, sizeof(voice->id)) || voice->wave > BOAT_MUSIC_BOATING_BASS
             || voice->attack_ms < 4 || voice->attack_ms > 500 || voice->release_ms < 10
-            || voice->release_ms > 2000 || voice->polyphony < 1 || voice->polyphony > 4)
-            return 0;
+            || voice->release_ms > 2000 || voice->polyphony < 1 || voice->polyphony > 4
+            || (voice->wave >= BOAT_MUSIC_BOATING_KEYS
+                && (voice->attack_ms != (voice->wave == BOAT_MUSIC_BOATING_HUM ? 75u : 12u)
+                    || voice->release_ms != 10))) {
+            fail(d, BOAT_PLUGIN_SCHEMA, "bank.json", "voices", "invalid voice definition");
+            return false;
+        }
+        for (unsigned k = 0; k < i; k++)
+            if (!strcmp(voice->id, p->voices[k].id)) {
+                fail(d, BOAT_PLUGIN_SCHEMA, "bank.json", "voices", "duplicate voice id");
+                return false;
+            }
+        total_polyphony += voice->polyphony;
     }
-    for (unsigned i = 0; i < p->part_count; i++)
+    if (total_polyphony > 32) {
+        fail(d, BOAT_PLUGIN_SCHEMA, "bank.json", "voices", "total polyphony exceeds 32");
+        return false;
+    }
+    for (unsigned i = 0; i < p->part_count; i++) {
         if (!id_valid(p->parts[i].id, sizeof(p->parts[i].id)) || p->parts[i].voice >= p->voice_count
-            || p->parts[i].voice >= 8 || !id_valid(p->voices[p->parts[i].voice].id, 32))
-            return 0;
+            || p->parts[i].voice >= BOAT_MUSIC_PARTS_MAX
+            || !id_valid(p->voices[p->parts[i].voice].id, BOAT_PLUGIN_MUSIC_TEXT)) {
+            fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.parts", "invalid music part");
+            return false;
+        }
+        for (unsigned k = 0; k < i; k++)
+            if (!strcmp(p->parts[i].id, p->parts[k].id) || p->parts[i].voice == p->parts[k].voice) {
+                fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.parts",
+                    "duplicate part ID or shared voice");
+                return false;
+            }
+    }
     unsigned expected_note = 0;
     for (unsigned m = 0; m < p->mood_count; m++) {
         const BoatMusicMood *mood = &p->moods[m];
-        if (mood->first_note != expected_note || !mood->note_count || !id_valid(mood->id, 32)
-            || mood->first_note > p->note_count
-            || mood->note_count > p->note_count - mood->first_note)
-            return 0;
+        if (mood->first_note != expected_note || !mood->note_count
+            || !id_valid(mood->id, BOAT_PLUGIN_MUSIC_TEXT) || mood->first_note > p->note_count
+            || mood->note_count > p->note_count - mood->first_note) {
+            fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.moods", "invalid mood metadata");
+            return false;
+        }
+        for (unsigned k = 0; k < m; k++)
+            if (!strcmp(mood->id, p->moods[k].id)) {
+                fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.moods.id", "duplicate mood id");
+                return false;
+            }
         expected_note += mood->note_count;
+        unsigned ends[BOAT_MUSIC_PARTS_MAX][128] = { { 0 } };
         for (unsigned i = 0; i < mood->note_count; i++) {
             const BoatMusicNote *n = &p->notes[mood->first_note + i];
-            if ((i && note_order(n - 1, n) > 0) || n->part >= p->part_count
+            if ((i && note_order(n - 1, n) >= 0) || n->part >= p->part_count
                 || n->tick >= p->phrase_ticks || !n->duration
                 || n->duration > p->phrase_ticks - n->tick || n->note < 12 || n->note > 127
-                || n->velocity < 1 || n->velocity > 127)
-                return 0;
+                || n->velocity < 1 || n->velocity > 127) {
+                fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.moods.notes",
+                    "invalid or unsorted note");
+                return false;
+            }
+            if (n->tick < ends[n->part][n->note]) {
+                fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.moods.notes",
+                    "same-pitch gates overlap on one part");
+                return false;
+            }
+            ends[n->part][n->note] = n->tick + n->duration;
         }
     }
-    if (expected_note != p->note_count)
+    if (expected_note != p->note_count) {
+        fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music.moods.notes", "note count mismatch");
+        return false;
+    }
+    return true;
+}
+size_t boat_music_package_canonical(const BoatMusicPackage *p, char *out, size_t capacity)
+{
+    if (!p || (!out && capacity) || !package_structure_valid(p, NULL))
         return 0;
     Writer w = { out, capacity, 0, true };
     write_text(&w,
@@ -855,9 +941,20 @@ size_t boat_music_package_canonical(const BoatMusicPackage *p, char *out, size_t
         write_text(&w, "%s{\"id\":\"%s\",\"voice\":\"%s\"}", i ? "," : "", p->parts[i].id,
             p->voices[p->parts[i].voice].id);
     write_text(&w,
-        "],\"phrase_ticks\":%u,\"tempo_milli_bpm\":%u,\"ticks_per_quarter\":96,\"version\":1}",
-        p->phrase_ticks, p->tempo_milli_bpm);
+        "],\"phrase_ticks\":%u,\"tempo_milli_bpm\":%u,\"ticks_per_quarter\":96,"
+        "\"transition_ticks\":%u,\"version\":1}",
+        p->phrase_ticks, p->tempo_milli_bpm, p->transition_ticks);
     return w.valid ? w.size : 0;
+}
+BoatPluginStatus boat_music_package_validate(
+    const BoatMusicPackage *package, BoatPluginDiagnostic *diagnostic)
+{
+    BoatPluginDiagnostic local = { 0 };
+    BoatPluginDiagnostic *d = diagnostic ? diagnostic : &local;
+    *d = (BoatPluginDiagnostic) { 0 };
+    if (!package_structure_valid(package, d) || !polyphony(package, d))
+        return d->status;
+    return BOAT_PLUGIN_OK;
 }
 BoatPluginStatus boat_music_package_decode(const BoatPluginBundle *b, const char *bank,
     size_t bank_size, BoatMusicPackage *out, BoatPluginDiagnostic *diagnostic)
@@ -1021,4 +1118,20 @@ BoatPluginStatus boat_music_package_read(
     free(bank);
     free(candidate);
     return status;
+}
+
+BoatPluginStatus boat_music_package_check_objective(const BoatMusicPackage *package,
+    const BoatPluginObjective *objective, BoatPluginDiagnostic *diagnostic)
+{
+    BoatPluginDiagnostic local = { 0 };
+    BoatPluginDiagnostic *d = diagnostic ? diagnostic : &local;
+    if (!package || package->mood_count > BOAT_MUSIC_MOODS_MAX)
+        return fail(d, BOAT_PLUGIN_SCHEMA, "main.lua", "music", "invalid music package");
+    const char *moods[BOAT_MUSIC_MOODS_MAX] = { 0 };
+    for (unsigned i = 0; i < package->mood_count; ++i)
+        moods[i] = package->moods[i].id;
+    BoatPluginMusicCatalog catalog
+        = { .cue = package->cue, .moods = moods, .mood_count = package->mood_count };
+    return boat_plugin_objective_check_music(objective, "main.lua", &catalog, d) ? BOAT_PLUGIN_OK
+                                                                                 : d->status;
 }

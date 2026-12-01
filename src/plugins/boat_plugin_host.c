@@ -64,6 +64,7 @@ static bool load_revision(
             .rng = 12345,
             .timers_enabled = !free_objective && revision->voyage.manifest.timers,
             .work_enabled = free_objective,
+            .music_control_enabled = revision->manifest.music_control,
             .state_version = free_objective ? revision->free.manifest.state_version
                                             : revision->voyage.manifest.state_version };
         status = boat_plugin_objective_step(&probe, bundle->source, bundle->source_size,
@@ -140,6 +141,7 @@ static BoatPluginChange classify(
         && (a->voyage.manifest.objective || b->voyage.manifest.objective)
         && (a->voyage.manifest.objective != b->voyage.manifest.objective
             || a->voyage.manifest.timers != b->voyage.manifest.timers
+            || a->voyage.manifest.music_control != b->voyage.manifest.music_control
             || a->voyage.manifest.state_version != b->voyage.manifest.state_version
             || a->source_size != b->source_size || memcmp(a->source, b->source, a->source_size)))
         change = a->voyage.manifest.objective && b->voyage.manifest.objective && b->voyage.migrates

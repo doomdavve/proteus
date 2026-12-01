@@ -127,14 +127,22 @@ if(PROTEUS_SUNVOX_SDK AND NOT EMSCRIPTEN)
   if(NOT EXISTS "${PROTEUS_SUNVOX_SDK}/headers/sunvox.h" OR NOT EXISTS "${_am0_sunvox_library}")
     message(FATAL_ERROR "PROTEUS_SUNVOX_SDK must name the pinned SDK root; see docs/MUSIC_AM0.md")
   endif()
-  add_executable(music_audition music_audition.c music_am1_render.c music_am1_voice.c)
-  set_property(TARGET music_audition PROPERTY PROTEUS_SUNVOX_LIBRARY "${_am0_sunvox_library}")
-  target_include_directories(music_audition PRIVATE ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
-  target_include_directories(music_audition SYSTEM PRIVATE "${PROTEUS_SUNVOX_SDK}/headers")
-  target_link_libraries(music_audition PRIVATE proteus_music_package raylib ${CMAKE_DL_LIBS})
+  add_library(proteus_music_sunvox STATIC
+    music_sunvox_graph.c music_sunvox_graph.h
+    music_am1_render.c music_am1_render.h
+    music_am1_voice.c music_am1_voice.h
+    music_am2_engine.c music_am2_engine.h)
+  target_include_directories(proteus_music_sunvox PUBLIC ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
+  target_include_directories(proteus_music_sunvox SYSTEM PRIVATE "${PROTEUS_SUNVOX_SDK}/headers")
+  target_link_libraries(proteus_music_sunvox PUBLIC proteus_music_package Threads::Threads ${CMAKE_DL_LIBS})
   if(NOT APPLE)
-    target_link_libraries(music_audition PRIVATE m)
+    target_link_libraries(proteus_music_sunvox PUBLIC m)
   endif()
+  target_compile_options(proteus_music_sunvox PRIVATE ${PROTEUS_WARNINGS})
+
+  add_executable(music_audition music_audition.c)
+  set_property(TARGET music_audition PROPERTY PROTEUS_SUNVOX_LIBRARY "${_am0_sunvox_library}")
+  target_link_libraries(music_audition PRIVATE proteus_music_sunvox raylib)
   target_compile_options(music_audition PRIVATE ${PROTEUS_WARNINGS})
   add_executable(music_am0_native music_am0_native.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c)
   target_include_directories(music_am0_native PRIVATE ${PROJECT_SOURCE_DIR}/src)

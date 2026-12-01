@@ -111,8 +111,10 @@ add_library(proteus_plugin_catalog STATIC
 target_link_libraries(proteus_plugin_catalog PUBLIC proteus_plugin_data)
 target_compile_options(proteus_plugin_catalog PRIVATE ${PROTEUS_WARNINGS})
 
-# AM1 standalone audition: same restricted evaluator, separate content/asset decoder.
-# Not linked by the game, catalog, core, net or browser worker.
-add_library(proteus_music_package STATIC boat_music_package.c boat_music_package.h)
+# AM1/AM2 standalone audition and musical scheduler: same restricted evaluator, separate
+# content/asset decoder and pure-C host scheduler. Not linked by game, catalog, core or net.
+add_library(proteus_music_package STATIC
+  boat_music_package.c boat_music_package.h
+  boat_music_scheduler.c boat_music_scheduler.h)
 target_link_libraries(proteus_music_package PUBLIC proteus_plugins PRIVATE proteus_lua proteus_json)
 target_compile_options(proteus_music_package PRIVATE ${PROTEUS_WARNINGS})
