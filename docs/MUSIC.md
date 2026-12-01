@@ -22,8 +22,10 @@ documents opt-in engineering probes and the [draft plugin contract](MUSIC_PLUGIN
 [A little boat](../plugins/music-audition/README.md),
 [Night Harbour](../plugins/music-night-harbour/README.md) and
 [Fjords](../plugins/music-fjords/README.md) (adapting *"Fjords"* by Pip Malt, CC BY) run through
-`music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`. The fixed-track XM
-playback and selection contract below remain intact.
+`music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`; launching a Lofoten
+world pack (`--world lofoten` or `--world-pack .../lofoten/world.pack`) also loads `Fjords`
+automatically under `--soundtrack auto`. The fixed-track XM playback and selection contract below
+remain intact.
 
 ## Standalone music package audition (AM1)
 

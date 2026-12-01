@@ -23,6 +23,13 @@ const char *wake_world_refusal(const WakeWorldModes *modes)
     return "World packs are only available in native builds.";
 }
 
+const char *wake_world_music_package(const char *id, const char *path)
+{
+    (void)id;
+    (void)path;
+    return NULL;
+}
+
 bool wake_worlds_path(const WakeWorlds *worlds, const WakeWorld *world, char *path, size_t size)
 {
     (void)worlds;

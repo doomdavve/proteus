@@ -386,12 +386,30 @@ static int named_file(void)
     return 0;
 }
 
+static int music_package(void)
+{
+    const char *fjords = "plugins/music-fjords";
+    CHECK(wake_world_music_package("lofoten", NULL)
+        && !strcmp(wake_world_music_package("lofoten", NULL), fjords));
+    CHECK(wake_world_music_package("lofoten-tw2", NULL)
+        && !strcmp(wake_world_music_package("lofoten-tw2", NULL), fjords));
+    CHECK(wake_world_music_package(NULL, "build/tw2b/lofoten/world.pack")
+        && !strcmp(wake_world_music_package(NULL, "build/tw2b/lofoten/world.pack"), fjords));
+    CHECK(wake_world_music_package(NULL, "worlds/Lofoten.pack")
+        && !strcmp(wake_world_music_package(NULL, "worlds/Lofoten.pack"), fjords));
+    CHECK(!wake_world_music_package("s24", NULL));
+    CHECK(!wake_world_music_package("lofotenish", NULL));
+    CHECK(!wake_world_music_package(NULL, "worlds/a.pack"));
+    CHECK(!wake_world_music_package(NULL, NULL));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(parsing), TEST_CASE(bad_lines),
         TEST_CASE(conflicts), TEST_CASE(packs_are_checked), TEST_CASE(modes), TEST_CASE(reenter),
         TEST_CASE(switching), TEST_CASE(refused_leave), TEST_CASE(failed_load),
-        TEST_CASE(named_file) };
+        TEST_CASE(named_file), TEST_CASE(music_package) };
     if (argc < 2)
         return 2;
     snprintf(fixtures, sizeof(fixtures), "%s/", argv[1]);

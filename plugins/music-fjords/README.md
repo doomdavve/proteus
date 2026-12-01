@@ -52,4 +52,8 @@ atmospheric showcase for Nordic / Lofoten-inspired waters.
 
 # Play in Wake Velocity with adaptive harbour / open-water switching:
 ./build/wake_velocity --soundtrack auto --plugin plugins/music-fjords
+
+# Or sail in the Lofoten world pack (loads plugins/music-fjords automatically under --soundtrack auto):
+./build/wake_velocity --soundtrack auto --world lofoten
+./build/wake_velocity --soundtrack auto --world-pack path/to/lofoten/world.pack
 ```

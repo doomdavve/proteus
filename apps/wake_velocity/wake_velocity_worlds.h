@@ -50,6 +50,9 @@ typedef struct {
 } WakeWorldModes;
 // Why a pack world cannot be combined with MODES, or NULL. Free boating is all it offers.
 const char *wake_world_refusal(const WakeWorldModes *modes);
+// Adaptive music package directory for a pack world (by registered ID or --world-pack PATH),
+// or NULL when the world has no dedicated cue.
+const char *wake_world_music_package(const char *id, const char *path);
 
 // Load WORLD (copied) from the pack file at PATH. The last world is left first. False with FAILURE
 // (never empty): the world is not loaded. An entry whose pack was refused is no longer offered.
