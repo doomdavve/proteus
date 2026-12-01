@@ -58,7 +58,7 @@ SSH alias. The vault path can also come from `ANSIBLE_VAULT_PASSWORD_FILE`, fall
 A full run:
 
 1. Configures the source worktree's `build/` as Debug with GPU tests off, builds all targets
-   (including the matching native bot), and runs `ctest --preset full`.
+   (including the matching native bot), and runs `ctest --preset full` (not the `worldgen` lane).
 2. Creates/pushes the immutable tag, waits for native publication and Pages, downloads both
    ZIPs and verifies SHA-256, ZIP integrity and embedded version/commit.
 3. Commits and pushes the hosting version pin, then fast-forwards its private remote baseline

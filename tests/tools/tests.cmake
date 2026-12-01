@@ -21,6 +21,13 @@ set_tests_properties(archipelago_fleet PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
 add_test(NAME archipelago_atlas_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py)
 set_tests_properties(archipelago_atlas_bake PROPERTIES LABELS "cpu;slow" TIMEOUT 700)
+add_test(NAME archipelago_shipped COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py ShippedBake)
+set_tests_properties(archipelago_shipped PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
+# Minutes of baking that only generator changes can break: outside `ctest --preset full`.
+foreach(test archipelago_generator coast_atlas coast_navigation archipelago_exact archipelago_atlas_bake)
+  set_property(TEST ${test} APPEND PROPERTY LABELS worldgen)
+endforeach()
 
 if(NOT EMSCRIPTEN)
   add_test(NAME boat_combat_lighting_hour_invalid
