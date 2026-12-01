@@ -159,6 +159,7 @@ class Shore:
     """Signed distance to the coast on a local grid: positive on land, negative in water."""
 
     def __init__(self, world, cx, cz, radius, step=4.0):
+        self.key = (cx, cz, radius, step)
         self.step, self.x0, self.z0 = step, cx - radius, cz - radius
         self.n = int(2 * radius / step) + 1
         n = self.n
@@ -339,6 +340,14 @@ class Planner:
         length = math.hypot(gx, gz)
         return (gx / length, gz / length) if length > 1e-6 else (1.0, 0.0)
 
+    def once(self, key, make):
+        """MAKE(), or what an earlier plan of the same world made: only for what no plan changes."""
+        return self.world.once(key, make) if hasattr(self.world, 'once') else make()
+
+    def shore(self, site, radius):
+        x, z = site['shore']
+        return self.once(('shore', x, z, radius), lambda: Shore(self.world, x, z, radius, 4.0))
+
     def mark(self):
         return (len(self.obstacles), len(self.docks), len(self.plans))
 
@@ -394,6 +403,12 @@ class Planner:
         Each entry is (score, frame, z0, x_w): the wharf centre line is x_w in the frame, running
         from z0 to z0 + length; the whole run changes less than SPREAD metres across the coast.
         """
+        key = ('frontage', shore.key, anchor, length, radius, spread, zstep, toward, fit,
+               tuple(self.reserved))
+        return self.once(key, lambda: self.find_frontage(
+            shore, anchor, length, radius, spread, zstep, toward, fit))
+
+    def find_frontage(self, shore, anchor, length, radius, spread, zstep, toward, fit):
         found = []
         r = int(radius / 6)
         for i in range(-r, r + 1):
@@ -707,10 +722,9 @@ def rear_node(row, extra=1.5):
 
 
 def plan_village(P, name, site, rng, houses=48, rows=(6, 5)):
-    world = P.world
     plan = P.new_plan(name, 'village', site['shore'])
     plan.site = site
-    shore = Shore(world, site['shore'][0], site['shore'][1], 250, 4.0)
+    shore = P.shore(site, 250)
     anchor = site['shore']
     up = P.uphill(*site['shore'], 10.0)
     centre = (site['shore'][0] + up[0] * 45, site['shore'][1] + up[1] * 45)
@@ -764,8 +778,7 @@ def wharf_options(P, shore, anchor, wharf_len, want=10):
 
 
 def plan_marina(P, name, site, rng_seed, fingers=3):
-    world = P.world
-    shore = Shore(world, site['shore'][0], site['shore'][1], 170, 4.0)
+    shore = P.shore(site, 170)
     spacing = 13.5
     wharf_len = 8 + (fingers - 1) * spacing + 17
     wharves = wharf_options(P, shore, site['shore'], wharf_len)
@@ -824,8 +837,7 @@ def build_marina_land(P, plan, shore, wharf, rng):
 
 
 def plan_fishing(P, name, site, rng_seed):
-    world = P.world
-    shore = Shore(world, site['shore'][0], site['shore'][1], 170, 4.0)
+    shore = P.shore(site, 170)
     wharf_len = 3 * 12.2 + 13 + 3
     wharves = wharf_options(P, shore, site['shore'], wharf_len)
     best = None
@@ -902,10 +914,9 @@ def build_fishing_land(P, plan, shore, wharf, rng):
 
 
 def plan_group(P, name, site, rng, count=5):
-    world = P.world
     plan = P.new_plan(name, 'boathouse', site['shore'])
     plan.site = site
-    shore = Shore(world, site['shore'][0], site['shore'][1], 120, 4.0)
+    shore = P.shore(site, 120)
     row = P.row(plan, shore, site['shore'], count, SHED_MIXED, rng, 90)
     if row is None and count > 3:
         row = P.row(plan, shore, site['shore'], 3, SHED_MIXED, rng, 90)
