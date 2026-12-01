@@ -183,7 +183,7 @@ list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigatio
 
 if(TEST music_render_is_valid)
   list(APPEND PROTEUS_SLOW_TESTS music_render_is_valid music_am2_render_is_valid
-    music_original_arrangement music_original_articulation)
+    music_bank_render_is_valid music_original_arrangement music_original_articulation)
 endif()
 
 # Labels: core (display-free core and net library gates, fleet, server and bot), render (CPU captures), gpu (graphics context)

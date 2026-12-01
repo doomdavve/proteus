@@ -131,6 +131,7 @@ bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, u
     BoatMusicSunvoxSlotGraph graph = { 0 };
     graph.part_count = package->part_count;
     graph.master_amp = with_master_amp ? 0 : -1;
+    graph.chorus_in = -1;
     const BoatMusicMood *selection = &package->moods[mood];
 
     char spec[2048];
@@ -178,7 +179,8 @@ bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, u
         graph.polyphony[part] = voice->polyphony;
         graph.release_frames[part]
             = ((uint64_t)release * BOAT_MUSIC_SUNVOX_SAMPLE_RATE + 255u) / 256u;
-        graph.is_reference[part] = reference;
+        graph.base_vol[part] = 128u;
+        graph.wide_cutoff[part] = reference;
         graph.last_gain_ctl[part] = gain;
         graph.last_cutoff_ctl[part] = cutoff;
 
@@ -213,8 +215,8 @@ bool boat_music_sunvox_set_part_control(int slot, BoatMusicSunvoxSlotGraph *grap
 {
     if (!graph || part >= graph->part_count)
         return false;
-    int gain = boat_music_sunvox_gain_ctl(gain_q16);
-    int cutoff = boat_music_sunvox_cutoff_ctl(graph->is_reference[part], brightness_q16);
+    int gain = boat_music_sunvox_gain_ctl_base(graph->base_vol[part], gain_q16);
+    int cutoff = boat_music_sunvox_cutoff_ctl(graph->wide_cutoff[part], brightness_q16);
     if (gain == graph->last_gain_ctl[part] && cutoff == graph->last_cutoff_ctl[part])
         return true;
     if (!web_sv_set_part_control(slot, part, gain, cutoff))

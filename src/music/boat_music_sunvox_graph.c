@@ -39,6 +39,66 @@ static bool is_absolute_library_path(const char *path)
 #endif
 }
 
+static bool apply_ctls(int slot, int mod, const BoatMusicSunvoxCtl *ctls, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        if (sv_set_module_ctl_value(slot, mod, ctls[i].ctl, ctls[i].val, 0) != 0)
+            return false;
+    }
+    return true;
+}
+
+static bool load_reference_sampler(
+    int slot, int generator, BoatMusicWave wave, int ref_idx, const BoatMusicSunvoxRefCache *cache)
+{
+    unsigned char *owned_wav = NULL;
+    const unsigned char *wav = NULL;
+    size_t size = 0;
+    if (cache && ref_idx >= 0 && ref_idx < 3 && cache->wav[ref_idx] && cache->size[ref_idx]) {
+        wav = cache->wav[ref_idx];
+        size = cache->size[ref_idx];
+    } else if (boat_music_reference_wave(wave, &owned_wav, &size)) {
+        wav = owned_wav;
+    } else {
+        return false;
+    }
+    bool ok
+        = sv_sampler_load_from_memory(slot, generator, (void *)(uintptr_t)wav, (uint32_t)size, -1)
+        == 0;
+    free(owned_wav);
+    if (!ok)
+        return false;
+    int relative = sv_sampler_par(slot, generator, 0, 7, 0, 0);
+    sv_sampler_par(slot, generator, 0, 7, relative + 12, 1);
+    sv_sampler_par(slot, generator, 0, 4, 56, 1);
+    return true;
+}
+
+static bool create_chorus_bus(int slot, int sink, int *out_chorus_in)
+{
+    BoatMusicSunvoxChorusSpec chorus;
+    boat_music_sunvox_chorus_spec(&chorus);
+    int mods[BOAT_MUSIC_SUNVOX_CHORUS_MODULES] = { -1, -1, -1 };
+    for (unsigned i = 0; i < BOAT_MUSIC_SUNVOX_CHORUS_MODULES; ++i) {
+        const BoatMusicSunvoxChorusModule *m = &chorus.modules[i];
+        mods[i] = sv_new_module(slot, m->module_type, m->name, 0, 0, 0);
+        if (mods[i] < 0 || !apply_ctls(slot, mods[i], m->ctls, m->ctl_count))
+            return false;
+    }
+    for (unsigned i = 0; i < BOAT_MUSIC_SUNVOX_CHORUS_MODULES; ++i) {
+        const BoatMusicSunvoxChorusModule *m = &chorus.modules[i];
+        if (m->connect_sink && sv_connect_module(slot, mods[i], sink) != 0)
+            return false;
+        if (m->next_module >= 0) {
+            if ((unsigned)m->next_module >= BOAT_MUSIC_SUNVOX_CHORUS_MODULES
+                || sv_connect_module(slot, mods[i], mods[m->next_module]) != 0)
+                return false;
+        }
+    }
+    *out_chorus_in = mods[0];
+    return true;
+}
+
 bool boat_music_sunvox_available(void) { return true; }
 
 bool boat_music_sunvox_load(const char *sdk_library, uint32_t init_flags,
@@ -102,12 +162,13 @@ bool boat_music_sunvox_render(float *stereo_out, unsigned frames, uint32_t sv_ti
 bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, unsigned mood,
     bool with_master_amp, const BoatMusicSunvoxRefCache *cache, BoatMusicSunvoxSlotGraph *out_graph)
 {
-    if (!package || mood >= package->mood_count || !out_graph)
+    if (!package || !package->part_count || package->part_count > BOAT_MUSIC_PARTS_MAX
+        || mood >= package->mood_count || !out_graph)
         return false;
-    static const int waveform[] = { 5, 0, 1, 2 };
     BoatMusicSunvoxSlotGraph graph = { 0 };
     graph.part_count = package->part_count;
     graph.master_amp = -1;
+    graph.chorus_in = -1;
     const BoatMusicMood *selection = &package->moods[mood];
 
     if (sv_lock_slot(slot) != 0)
@@ -122,75 +183,54 @@ bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, u
         sink = graph.master_amp;
     }
     for (unsigned part = 0; ok && part < package->part_count; ++part) {
-        const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
-        const BoatMusicControl *control = &selection->controls[part];
-        bool reference = boat_music_wave_is_boating_ref(voice->wave);
-        if (!boat_music_wave_is_valid(voice->wave)
-            || (!reference && (unsigned)voice->wave >= sizeof(waveform) / sizeof(waveform[0]))) {
+        if (package->parts[part].voice >= package->voice_count) {
             ok = false;
             break;
         }
-        int generator = sv_new_module(
-            slot, reference ? "Sampler" : "Generator", package->parts[part].id, 0, 0, 0);
+        const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
+        const BoatMusicControl *control = &selection->controls[part];
+        BoatMusicSunvoxVoiceSpec spec;
+        if (!boat_music_sunvox_build_voice_spec(voice, &spec)) {
+            ok = false;
+            break;
+        }
+        if (spec.use_chorus && graph.chorus_in < 0
+            && !create_chorus_bus(slot, sink, &graph.chorus_in)) {
+            ok = false;
+            break;
+        }
+        int generator = sv_new_module(slot, spec.module_type, package->parts[part].id, 0, 0, 0);
         int filter = sv_new_module(slot, "Filter", package->parts[part].id, 0, 0, 0);
         graph.generators[part] = generator;
         graph.filters[part] = filter;
         graph.polyphony[part] = voice->polyphony;
-        graph.is_reference[part] = reference;
         unsigned release = boat_music_sunvox_envelope_ticks(voice->release_ms);
         graph.release_frames[part]
             = ((uint64_t)release * BOAT_MUSIC_SUNVOX_SAMPLE_RATE + 255u) / 256u;
-        int gain = boat_music_sunvox_gain_ctl(control->gain);
-        int cutoff = boat_music_sunvox_cutoff_ctl(reference, control->brightness);
+        graph.base_vol[part] = spec.base_vol;
+        graph.wide_cutoff[part] = spec.wide_cutoff;
+        int gain = boat_music_sunvox_gain_ctl_base(spec.base_vol, control->gain);
+        int cutoff = boat_music_sunvox_cutoff_ctl(spec.wide_cutoff, control->brightness);
         graph.last_gain_ctl[part] = gain;
         graph.last_cutoff_ctl[part] = cutoff;
         ok = generator >= 0 && filter >= 0;
-        if (ok && reference) {
-            unsigned char *owned_wav = NULL;
-            const unsigned char *wav = NULL;
-            size_t size = 0;
-            unsigned ref_idx = (unsigned)(voice->wave - BOAT_MUSIC_BOATING_KEYS);
-            if (cache && ref_idx < 3 && cache->wav[ref_idx] && cache->size[ref_idx]) {
-                wav = cache->wav[ref_idx];
-                size = cache->size[ref_idx];
-            } else if (boat_music_reference_wave(voice->wave, &owned_wav, &size)) {
-                wav = owned_wav;
-            } else {
-                ok = false;
-            }
-            if (ok) {
-                ok = sv_sampler_load_from_memory(
-                         slot, generator, (void *)(uintptr_t)wav, (uint32_t)size, -1)
-                    == 0;
-            }
-            free(owned_wav);
-            if (ok) {
-                int relative = sv_sampler_par(slot, generator, 0, 7, 0, 0);
-                sv_sampler_par(slot, generator, 0, 7, relative + 12, 1);
-                sv_sampler_par(slot, generator, 0, 4, 56, 1);
-                ok = sv_set_module_ctl_value(slot, generator, 0, gain, 0) == 0
-                    && sv_set_module_ctl_value(slot, generator, 4, (int)voice->polyphony, 0) == 0
-                    && sv_set_module_ctl_value(slot, generator, 10, 0, 0) == 0;
-            }
-        } else if (ok) {
-            ok = sv_set_module_ctl_value(slot, generator, 0, gain, 0) == 0
-                && sv_set_module_ctl_value(slot, generator, 1, waveform[voice->wave], 0) == 0
-                && sv_set_module_ctl_value(slot, generator, 3,
-                       (int)boat_music_sunvox_envelope_ticks(voice->attack_ms), 0)
-                    == 0
-                && sv_set_module_ctl_value(slot, generator, 4, (int)release, 0) == 0
-                && sv_set_module_ctl_value(slot, generator, 5, (int)voice->polyphony, 0) == 0
-                && sv_set_module_ctl_value(slot, generator, 7, 1, 0) == 0
-                && sv_set_module_ctl_value(slot, generator, 8, 0, 0) == 0;
+        if (ok && spec.relnote != 0)
+            ok = sv_set_module_relnote(slot, generator, spec.relnote) == 0;
+        if (ok && spec.ref_index >= 0) {
+            ok = load_reference_sampler(slot, generator, voice->wave, spec.ref_index, cache);
         }
         if (ok) {
+            ok = sv_set_module_ctl_value(slot, generator, 0, gain, 0) == 0
+                && apply_ctls(slot, generator, spec.ctls, spec.ctl_count);
+        }
+        if (ok) {
+            int part_sink = spec.use_chorus ? graph.chorus_in : sink;
+            const BoatMusicSunvoxCtl filter_ctls[]
+                = { { 1, cutoff }, { 2, 0 }, { 3, 0 }, { 6, 0 }, { 9, 0 } };
             ok = sv_connect_module(slot, generator, filter) == 0
-                && sv_connect_module(slot, filter, sink) == 0
-                && sv_set_module_ctl_value(slot, filter, 1, cutoff, 0) == 0
-                && sv_set_module_ctl_value(slot, filter, 2, 0, 0) == 0
-                && sv_set_module_ctl_value(slot, filter, 3, 0, 0) == 0
-                && sv_set_module_ctl_value(slot, filter, 6, 0, 0) == 0
-                && sv_set_module_ctl_value(slot, filter, 9, 0, 0) == 0;
+                && sv_connect_module(slot, filter, part_sink) == 0
+                && apply_ctls(slot, filter, filter_ctls,
+                    (unsigned)(sizeof(filter_ctls) / sizeof(filter_ctls[0])));
         }
     }
     bool unlocked = sv_unlock_slot(slot) == 0;
@@ -219,8 +259,8 @@ bool boat_music_sunvox_set_part_control(int slot, BoatMusicSunvoxSlotGraph *grap
 {
     if (!graph || part >= graph->part_count)
         return false;
-    int gain = boat_music_sunvox_gain_ctl(gain_q16);
-    int cutoff = boat_music_sunvox_cutoff_ctl(graph->is_reference[part], brightness_q16);
+    int gain = boat_music_sunvox_gain_ctl_base(graph->base_vol[part], gain_q16);
+    int cutoff = boat_music_sunvox_cutoff_ctl(graph->wide_cutoff[part], brightness_q16);
     if (gain == graph->last_gain_ctl[part] && cutoff == graph->last_cutoff_ctl[part])
         return true;
     if (sv_set_event_t(slot, 1, 0) != 0)
