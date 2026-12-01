@@ -10,6 +10,7 @@ timetable so scheduled craft are separated by construction, and writes the scene
 The planners take their routing as callables, so a world with no second village or a harbour with
 no open-water path is a fast test with fake legs (`tests/tools/test_archipelago_fleet.py`).
 """
+import contextlib
 import itertools
 import math
 import time
@@ -451,6 +452,23 @@ def run_jobs(jobs, workers):
             return dict(zip(keys, pool.map(_run_job, keys, chunksize=1)))
     finally:
         _JOBS.clear()
+
+
+@contextlib.contextmanager
+def beside(fn, *args):
+    """Run FN(*ARGS), which only writes files, in a forked process beside the body of the block."""
+    process = None
+    if default_workers() > 1:
+        import multiprocessing
+        process = multiprocessing.get_context('fork').Process(target=fn, args=args)
+        process.start()
+    try:
+        yield
+    finally:
+        if process:
+            process.join()
+    if process is None or process.exitcode:     # if it failed, fail here with the reason
+        fn(*args)
 
 
 def default_workers():
