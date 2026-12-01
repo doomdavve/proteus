@@ -14,6 +14,7 @@ exits with one line, leaving no partial DIR; a success replaces DIR's bake files
 manifest.json last. All coordinates are simulation X/Z: x = -east, z = north, with
 the spawn at (0, 0) and heading 0 looking down -z, as for the shipped bake.
 """
+import gc
 import hashlib
 import json
 import math
@@ -1303,6 +1304,8 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None, 
     staging = output.with_name(output.name + '.partial')
     failure = output.with_name(output.name + '.failure.json')
     shutil.rmtree(staging, ignore_errors=True)
+    collecting = gc.isenabled()
+    gc.disable()               # a bake keeps what it makes: looking for cycles only costs time
     try:
         manifest = _bake(seed, staging, shore_step, geography, rebuilds, recipe)
     except (Exception, SystemExit) as error:
@@ -1312,6 +1315,9 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None, 
         record = DIAG.failure_record(diagnostics.one_line(reason))
         diagnostics.write_failure(failure, record)
         raise SystemExit(diagnostics.failure_message(record) + f' [{failure}]') from None
+    finally:
+        if collecting:
+            gc.enable()
     # A directory is complete when it has manifest.json: drop the old one first, add the new last.
     output.mkdir(parents=True, exist_ok=True)
     (output / "manifest.json").unlink(missing_ok=True)
