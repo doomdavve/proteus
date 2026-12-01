@@ -31,6 +31,9 @@ typedef struct {
 // preserves speed across a join; a positive dwell stops at the endpoint. All pieces share the
 // simulation tick. Total includes the final dwell.
 bool boat_route_path_validate(const BoatRoutePath *path, uint64_t *total_ticks);
+// As boat_route_path_evaluate, for a path this caller has just validated with TOTAL_TICKS.
+bool boat_route_path_evaluate_valid(const BoatRoutePath *path, uint64_t total_ticks, uint64_t tick,
+    BoatRoutePose *pose, double *yaw_rate);
 bool boat_route_path_evaluate(
     const BoatRoutePath *path, uint64_t tick, BoatRoutePose *pose, double *yaw_rate);
 

@@ -1181,6 +1181,29 @@ static int check_bridge_safety(void)
     return 0;
 }
 
+static int counted_motion(
+    const void *user, int actor, double time, WaterfrontVesselMotion *motion)
+{
+    ++*(int *)user;
+    *motion = waterfront_traffic_motion(actor, time);
+    return 1;
+}
+
+// A vessel's pose can cost a whole route validation: every bird of a frame shares the answers.
+static int check_flock_motion_queries(void)
+{
+    int calls = 0;
+    WaterfrontFlockFrame counted, plain;
+    waterfront_flock_evaluate_with(NULL, NULL, counted_motion, &calls, 17.25,
+        (Vector3) { 1e6f, 0, 1e6f }, (Vector3) { 0 }, &counted);
+    CHECK(counted.count > 1);
+    CHECK(calls > 0 && calls <= 3 * WATERFRONT_TRAFFIC_VESSELS);
+    waterfront_flock_evaluate(
+        NULL, NULL, 17.25, (Vector3) { 1e6f, 0, 1e6f }, (Vector3) { 0 }, &plain);
+    CHECK(memcmp(&counted, &plain, sizeof(plain)) == 0);
+    return 0;
+}
+
 int main(void)
 {
     CHECK(check_vertical_contacts() == 0);
@@ -1192,6 +1215,7 @@ int main(void)
     CHECK(check_ferry_schedule() == 0);
     CHECK(check_bridge_safety() == 0);
     CHECK(check_flock_definition() == 0);
+    CHECK(check_flock_motion_queries() == 0);
     CHECK(check_upstream() == 0);
     if (check_gulls() || check_long_session())
         return 1;

@@ -122,8 +122,13 @@ bool boat_route_path_evaluate(
     const BoatRoutePath *path, uint64_t tick, BoatRoutePose *pose, double *yaw_rate)
 {
     uint64_t total;
-    if (!pose || !boat_route_path_validate(path, &total))
-        return false;
+    return pose && boat_route_path_validate(path, &total)
+        && boat_route_path_evaluate_valid(path, total, tick, pose, yaw_rate);
+}
+
+bool boat_route_path_evaluate_valid(const BoatRoutePath *path, uint64_t total, uint64_t tick,
+    BoatRoutePose *pose, double *yaw_rate)
+{
     if (path->loop)
         tick %= total;
     BoatRoutePose result;

@@ -150,3 +150,18 @@ Lighthouse island (calm water), volcano island with a plume effect, then heavy s
 separate track. Snowy blue dusk is a later look for Lofoten. Summer green was the agent's default:
 the user approved continuing without choosing. Browser and room use of new worlds stay with the
 procedural world plan, as do its G6 items. No other [open loop](README.md#open-loops) is resumed.
+
+## Frame cost of scheduled boats — 2026-12-01
+
+The user reported about 70 fps in the TW2 world ("when a lot is going on"). It is not the terrain:
+plain seed 22 cost the same, and the GPU took 3–6 ms in every world. Each gull asked for every
+vessel's pose at three times, and each pose validated the vessel's whole path (93 pieces for the
+three-call ferry, 70 in TW1, which had lost a call) up to about nine times. `boat_service_motion`
+validates once per query, and one flock evaluation now remembers each vessel's pose per time.
+
+Release, M1 Max, GPU, TW2 world, 1280x800, median `render_submit_ms` old -> new (idle runs): GASTHAMN
+8.0 -> 3.5, sea start 8.3 -> 4.0, SALTVIK 8.9 -> 4.5; the moving scripted drive 9.1 -> 4.4. GPU time
+read higher in the new runs (moving drive 3.5 -> 5.9 ms); cause not established. CPU captures at three
+starts and clocks are byte-identical. `harbor_traffic` counts pose queries and fails without
+the cache. The quick lane passed (Debug); full CTest not run. Scripted windows were paced at 60 Hz here
+for every world, so the frame rate itself was not observed: the user's drive decides.
