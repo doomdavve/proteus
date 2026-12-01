@@ -565,3 +565,24 @@ preset with local networking allowed. `git diff --check` passed; changed local d
 links resolve. No new visual/audio review is needed for this checkout-only change.
 Next: push this follow-up to PR #244 and verify Windows CI; native Windows execution remains
 unavailable locally. Browser playback, human listening and AM4–AM5 remain open.
+
+## AM3 Windows catalog validator stack fix — 2026-12-01
+
+Current state: Windows CI advanced to `boat_plugin_catalog.entries_equal_source`, then crashed
+before reporting an assertion. Reproduced locally by running that case with `ulimit -s 1024`:
+the unmodified Debug validator exited with signal 11. Its three local `BoatPluginRevision`
+comparison buffers consume 500,736 bytes on macOS before nested decode/evaluation frames.
+Those single-process test buffers now use static storage, and the two decoded revisions release
+their retained music references after each entry before reuse. No production stack size or
+catalog behavior changes.
+
+Verification: Debug full build passed. All five catalog CTests pass under a 1 MiB stack limit
+on macOS, including the formerly crashing case. The full preset completed all 644 tests:
+643 passed, while `boat_net_enet.race_room` failed its output-fault/state-matching assertion.
+That case then passed both a direct isolated run (2563 exact mirrors) and CTest's
+`--rerun-failed`. Networking was allowed for the full run and retries. This intermittent
+network-test failure remains a verification limitation; it is outside this catalog test fix.
+`git diff --check` passed; changed local documentation links resolve. No audiovisual review
+was needed for this validator-only change.
+Next: push this follow-up to PR #244 and verify Windows CI. MSVC execution remains unavailable
+locally; browser playback, human listening and AM4–AM5 remain open.

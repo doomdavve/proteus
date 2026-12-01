@@ -10,6 +10,10 @@ Plugin package checkouts use LF, including the documented `docs/examples/music-v
 Its manifest records the bank's exact byte count and SHA-256; CRLF conversion invalidates it.
 The repository's `.gitattributes` enforces these bytes even with `core.autocrlf=true`.
 
+The catalog equivalence validator keeps its three large revision comparison buffers in static
+storage so nested decode/evaluation fits the default 1 MiB Windows stack. Retained music
+references are released between entries; the validator still compares every bundled package.
+
 Plugin authoring tools (P4.7, 2026-10-30): the ZIP also carries `boat_plugin_worker.exe`, the
 `authoring` tools and the three example plugins in `assets/plugins`, installed by
 `tools/package_plugin_tools.py`; the relocated check runs the packaged tools' validate, preview
