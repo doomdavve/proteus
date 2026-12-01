@@ -465,6 +465,7 @@ def plan_world(world, records, log=print, workers=None):
                    free=b['free']) for b in records]
     router = V.Router(world, {})
     harbour = V.Harbour(world, router, berths)
+    router.base_lattice(V.ROUTE_CLEAR)      # and the shore distances it looks up, for every worker
     body = world.body_at(0, 0)
     sites = sites_of(world.planner.plans, records, lambda x, z: world.body_at(x, z) == body)
     by_id = harbour.berths
@@ -565,7 +566,7 @@ def plan_world(world, records, log=print, workers=None):
     for site in fishing:
         grounds = done[('grounds', site.name)][0]
         for n, berth in enumerate(fishing_berths(site)):
-            for ground in grounds[:3 if n == 0 else 1]:
+            for ground in grounds[:6 if n == 0 else 1]:    # plan_fishing tries six from the first berth
                 wanted_trips[trip_key(berth, ground)] = (berth, ground, V.SPEEDS['fishing'], FISH_DWELL)
     for site, berth in homes[:LEISURE_WANTED + 1]:
         for target in leisure_order(site, targets)[:2]:
