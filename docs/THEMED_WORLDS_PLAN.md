@@ -5,7 +5,7 @@
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
 **Next** — the user's GPU drive of `build/tw2/lofoten` (TW2 is implemented and agent-checked, see its
-result), then TW3. TW1 is done.
+result); TW2c (native search) from the profile under [Bake time](#bake-time--2026-12-01), then TW3. TW1 and TW2b are done.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -47,7 +47,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | --- | --- | --- | --- |
 | TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
 | TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Open: implemented and checked 2026-12-01, user drive owed |
-| TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Dock cut done 2026-12-01; rest next |
+| TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
@@ -179,3 +179,59 @@ The dock cut tested every dock against every water triangle. Indexing docks by 6
 All five outputs are byte-identical for plain and `lofoten`; the shipped 41717 bake matches before and
 after, manifest included. The seven generator and coast tests selected passed. What remains of plain: voyages 75 s,
 meshing 33 s over four builds, dressing about 22 s, packing about 10 s.
+
+### TW2b
+
+Seed 22, M1 Max, sum of stage wall seconds. Two runs per commit on a machine over 75% idle agreed
+within 1 s, except where the voyage pool varied by up to 0.6 s.
+
+| Stage | Before | After | What changed |
+| --- | --- | --- | --- |
+| voyages | 74.3 (workers 184 CPU) | 8.0 (44 CPU) | numbered-cell search -30; finer water and shore indexes -24; lines and hulls looked at once -6; fishing targets -5.5 and leisure targets (seed 5 plan 9.5 -> 7.3 s, no gain on 22) planned in the workers |
+| meshing | 32.6 | 9.3 | four builds share geography, plan and uncut terrain -32 over all stages; single-pass checks -3; no cycle collector -2 over all stages |
+| dressing | 21.5 | 6.9 | shared plan (above); far pairs skipped -2; shared shore grids -2 |
+| pack | 9.8 | 0.9 | exact fractions only at float32 ties -5; written beside the voyage workers -4 |
+| atlas, sites, navigation | 9.4 | 8.7 | navigation shared between builds |
+| **Sum** | **147.4** | **33.7** | whole commands 34-35 s; `lofoten` 38, `lofoten-tw1` 36, seed 5 29, seed 24 30, shipped 9 |
+
+The uncut-terrain commit alone is 1 s slower; it is what makes the sharing after it pay. Every commit's
+five seed 22 outputs equal `build/tw1/plain`. At the end plain, `lofoten`, `lofoten-tw1`, seeds 5 and 24
+and the shipped 41717 equal their references, manifests too apart from diagnostics.
+
+Dropped: ten workers, collector tricks in the workers only, a bounding-box index for terrain height
+(slower), a faster clearance chamfer (0.06 s), sharing the router between entrance checks and voyages
+(0.7 s CPU), search memo (2 of 861 searches repeat). Not tried: skipping the checks of worlds a later
+build discards (it would skip validation).
+
+### What is left, for TW2c
+
+Seed 22 voyages in one process are about 33 s of CPU; a bake spreads 44 s over eight workers, which
+take about 6 s, plus 1-2 s serial. Unprofiled self seconds and calls, then the arithmetic:
+
+- `Router.astar` 13.2 s, 917 calls, 15M heap operations: add, compare, one table of hypot; `math.dist`
+  for the relaxed aprons.
+- `simplify` with its line looks (`first_below`) 9.3 s, 509k lines looked along: `math.dist`, `int`,
+  `round` half-even, a dict of clearances filled by `shore_distance` (460k, hypot and floor) and `body_at` (461k).
+- `sweep_ok` 3.2 s: the same clearances plus hull tests with sin, cos and atan2.
+- `reach` 1.0 s, `base_lattice` 0.8 s, `build_grid` 0.8 s (and twice more in the entrance checks).
+- Main process: terrain 7.7 s (edge splitting 3.1 s once, clipping and colours 3.1 s once), atlas 5.1 s,
+  planning 4.1 s, dressing 2.4 s, `place_sites` 1.7 s, `check_sites` 1.7 s, `validate` 1.7 s,
+  `check_dressing` 1.4 s, `add_mesh_triangles` 1.1 s, `drop_slivers` 1.0 s. No one function is over 3.2 s.
+- Packing: zlib takes 2.9 s of the 4.4 s child, beside the voyages.
+
+Estimates, not measurements: search, line looks and clearances native save about 5 s of wall on
+eight workers (30 s of CPU, so more on fewer cores). Edge splitting, validate, slivers and the mesh
+append native save another 4-5 s. The remaining 20 s is spread thin. Port in that order, the first as
+one unit (grid, search, `clear`, `first_below`); it is the only part with a simple interface: arrays
+and floats in, a cell path out. Not worth porting: dressing, planning, site checks, the atlas, packing.
+
+Traps: the bake uses CPython's `math.hypot` and `math.dist`, which are not libm's; pass tables in, or
+copy CPython's algorithm. arm64 clang contracts to fused multiply-add unless `-ffp-contract=off`.
+`round(x)` is half-even and `round(x, 4)` is correctly rounded decimal. Heap order breaks ties on the
+cell number; the weighted heuristic reopens cells. Water tests and mesh keys depend on first-found order
+of dicts. sin, cos and atan2 come from the platform libm in both.
+
+Verified 2026-12-01 on the Debug build: 29 selected CTest tests pass (generator, exact, sites, fleet,
+recipe, coast, pack, diagnostics, atlas bake). The voyage plan of seeds 5, 22 and 24 is the same with
+1, 3 and 8 workers. New tests compare a cached rebuild with a fresh one, and the search, indexes and
+memos with their plain definitions. The full suite, other seeds and other platforms were not run.
