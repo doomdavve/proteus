@@ -679,6 +679,10 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   CTest, `--load PACK`, `--load-once PACK`, `--work PACK UNITS`, `--compiled-work scenery.bin`,
   `--compare PACK [scenery.bin]` (against a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build) and
   `--image PACK OUT.png`.
+- `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave),
+  `wake_world_title` (the title's launches through the game's session function) and `wake_world_cli`
+  (options and refusals) use the same fixture packs and the CPU renderer. `world_registry` tests
+  `tools/world_registry.py`.
 - `building_windows` runs `validate_building_windows` (quick): the seeds, glass and occupancy
   against values computed with Python's `zlib.crc32` and murmur3's finalizer (the formulas the
   facade shader repeats), a synthetic wall's exact window corners, determinism, independence of

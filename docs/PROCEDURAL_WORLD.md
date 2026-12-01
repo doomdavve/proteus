@@ -414,6 +414,39 @@ so it accepts packs the loader refuses. `boat_world_pack_verify` applies it to i
 Only loading is bounded. A pack of a world that loads still decides what its frames cost, such as the
 water in one collision cell or the services' path pieces.
 
+### World registry
+
+`assets/worlds/worlds.txt` lists the worlds the native game offers, one per line in the title's order,
+as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. It is empty
+in the repository. The game offers a pack from this list only, and loads another file only when it is
+named with `--world-pack`.
+
+- At most 8 worlds and 8 KiB. Lengths: id 23 (`a-z`, `0-9`, `-`), name 23, path 95, description 63.
+  A path is relative, with forward slashes and no part that starts or ends with a dot. A repeated id or
+  name, or one a built-in place has, is refused. A bad line costs only itself.
+- At start every entry's pack is checked against the file rules (`boat_world_pack_verify_file`, about
+  85 ms in Debug for seed 24's pack). An entry that fails is reported on standard error with the
+  failure and is not offered. Only the chosen world is loaded, after its progress text is shown. A load that
+  fails returns to the title with the reason and withdraws the entry for that run, unless the cause
+  was the game's (memory, or no free slot).
+- The title saves the world's id. One that has gone or is refused falls back to `outer`.
+- The order of leaving is session and local authority, views, minimap, then
+  `boat_world_pack_leave`. A refused leave is reported as a bug; nothing is freed and no other world
+  is entered.
+- The session uses the pack's own resources. Skerry Reach's table entry is never ready in it.
+
+| Mode | With a pack world |
+| --- | --- |
+| Free boating, R, named starts, discovery, chart, clock, waves, skins, captures, `--demo` | Works |
+| Courses, replays, ghosts, run recording | Refused |
+| Plugins, packages, plugin bridge, console | Refused; no plugin runs |
+| Working harbour and its saves | Refused |
+| Hosting and joining rooms; session recording (a server option) | Refused; the server has no `--world` |
+| Browser | Not offered; it keeps the compiled Skerry Reach |
+
+Packages are made with `tools/world_registry.py`, which copies the registry and its packs. It refuses
+a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
+
 ### Limits
 
 | Limit | Value | Source |

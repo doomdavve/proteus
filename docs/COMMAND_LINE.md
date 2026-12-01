@@ -124,6 +124,14 @@ water is reported by name and the boat launches from the spawn; an unknown name 
 compiled Skerry Reach lists no named starts yet. Rooms on `outer` have no voyage
 or solo squall.
 
+`--world ID` starts free boating in a [registered world](PROCEDURAL_WORLD.md#world-registry)
+(none is registered yet), and `--world-pack FILE` in a pack named by its file, for development. Both
+print the identity line (seed, recipe and hash) and take `--start NAME`. They are native, solo and
+free boating only: `--location`, courses, replays, ghosts, recordings, plugins, packages, work
+saves, hosting and joining are refused with a message. A registered world that is refused is
+reported at start. A pack's load is checked and bounded, but not what its frames cost or whether its
+water is sensible, so name only files you trust.
+
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger
 engine in free boating; the cabin boat reaches about 25 knots on calm water; the Grodan is a
 15 m canal tour boat, about 8 knots, whose default camera sits 12 m farther back and 4 m higher.

@@ -120,6 +120,10 @@ work jobs or multiplayer rooms. See [the world guide](PROCEDURAL_WORLD.md) for t
 recipe and alternate-seed review commands. Public downloads and the hosted browser change
 only when a release containing this work is published.
 
+The native game also lists generated worlds on PLACE, after the built-in ones, when its
+[registry](PROCEDURAL_WORLD.md#world-registry) holds any (it holds none yet). They are solo free
+boating: the choice is remembered, and the title explains a world that could not be loaded.
+
 Gothenburg Harbour (the title's default PLACE; `--location outer`) starts in the Eriksberg dock, with moored craft,
 moving traffic and gulls. Leave the dock and follow the river southwest towards Älvsborgsbron.
 The basin provides an open practice area. Player wakes are rideable; crossing your own trail or another

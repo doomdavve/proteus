@@ -13,7 +13,7 @@
 **G4a** — Implemented 2026-11-29, user drive owed ([results](#g4a-berths-and-multi-stop-services--2026-11-29)): 128 scene berths (every site of the G3b seeds can moor a boat; 86-101 needed), multi-stop repeating visitor services in the shared contract and plugin/room wires (protocol v17, compatibility break approved: "Breaking compat is fine."), the seed-5 ferry as one two-call run; FISKELAGE still has no arrival.
 **G4b** — Implemented 2026-11-29, user drive owed ([results](#g4b-generated-voyages--2026-11-29)): every dressed seed gets generated voyages from its discovered sites (ferry run between villages, a fishing boat per harbour, two leisure craft; each dropped with a reason when it fails the exact checks); seeds 22 and 24 shown on GPU; a seed with one village (12) or no navigable village pair (23) has no ferry.
 **G4** — Accepted by the user 2026-11-30 after drives of the `build/g4b-<seed>-bin` builds; full CTest passed, GPU gpu p99 at most 8.4 ms (seeds 22 and 24, ferry docked and spawn villages) ([close-out](#g4-close-out--2026-11-29)).
-**Next** — G5 in progress: G5i, seed registry and title/CLI choice ([steps](#g5-steps)); pack load time is bounded by a work budget (G5h3); open: the first frame of a crafted pack is not ([G5h3](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
+**Next** — G5 in progress: G5j, bake, drive and select the candidate seeds ([steps](#g5-steps)); G5i's final GPU and title checks owed; pack load time is bounded by a work budget (G5h3); open: the first frame of a crafted pack is not ([G5h3](#g5-steps)); delivery decided 2026-11-30: offline packs, a few new seeds (not yet picked), native first ([decisions](#g5-steps)). G4 leftovers are listed in the [close-out](#g4-close-out--2026-11-29).
 
 ### Staged implementation
 
@@ -1178,10 +1178,10 @@ the browser build until that open item is done, so the old generator and its tes
 | G5h1 | World pack format and writer ([spec](PROCEDURAL_WORLD.md#world-pack-format)), Python reader | Implemented 2026-11-30 |
 | G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load time bounded by G5h3 |
 | G5h3 | Work budget for loading a pack ([spec](PROCEDURAL_WORLD.md#work-budget)) | Implemented 2026-12-01 |
-| G5i | Seed registry, title/CLI choice and native package lists (see the packaging item below) | Open |
+| G5i | World registry, title/CLI choice and native package lists ([spec](PROCEDURAL_WORLD.md#world-registry)) | Implemented 2026-12-01; final GPU and title comparison owed |
 | G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
 
-**G5i packaging item.** Packages copy `assets/geometry/archipelago/scenery.bin` from the source tree, not from the
+**G5i packaging item (closed by G5i; baseline finding).** Packages copied `assets/geometry/archipelago/scenery.bin` from the source tree, not from the
 build's asset overlay: `tools/macos/package.py`, `.github/workflows/windows-boat.yml` and `cmake/Web.cmake` all do. The
 water compiled into the binary follows `PROTEUS_ARCHIPELAGO_BAKE_DIR`, so packaging a build configured with it would
 ship mismatched water and scenery (the loader then refuses the pack). Make the package lists follow the build's worlds.
@@ -1419,6 +1419,23 @@ start): its run and first CPU frame took 53 s Release, sampled in `boat_water_su
 measured. From the code, not measured: every water query in a session reads its whole cell, a hull far from any shore may search
 a 40 km grid, and each frame evaluates every path, service and (closed routes) the definition's hash. Also seen: a zero-area water
 triangle "contains" every point of its cells, so a crafted pack can make land navigable; that is a verdict, not a cost.
+
+**G5i (2026-12-01).** Registry, `--world`, `--world-pack`, the title's PLACE row and packaging, as
+[specified](PROCEDURAL_WORLD.md#world-registry). Mode decisions: a pack world is free boating without a plugin on the private
+local authority; races and replays, recordings, plugins and packages, work sessions and rooms are refused with a message, and
+Skerry Reach's entry in the session's world table is never ready, so nothing can fall back to it. No protocol, save or room change.
+Checked on macOS: the tests named in [TESTING](TESTING.md) pass; eight single-line mutations (world override, withdrawal, leave,
+view destruction, room refusal, persistence) each fail one. With the final binary, CPU: archipelago and outer at `--time 3` equal 28e04ec's, and
+seed 24's pack equals a build of G4b's seed-24 bake in five captures. GPU comparisons (the same five, high resolution, and both built-in
+places) were equal on an earlier state of the change; the display was unavailable at the end, so the final binary has no GPU evidence. `package.py`
+ran locally with a temporary registry: its app draws the registered pack on CPU as the build does, and a missing
+pack or a bake-directory build is refused. `ctest --preset quick`: 442 of 442 (an earlier run, across a machine sleep, timed out in two fuzz tests that then passed), and 144 of 144 targeted tests.
+Not checked: the title with an empty registry against 28e04ec's pixels (one capture differed as a file; the version text is the suspected
+but unconfirmed cause), the title with a world selected, human input, the Windows workflow, Windows, Linux, the browser build, the full suite.
+
+**Open after G5i.** (1) An accepted crafted pack can have very long first frames (400,000 slivers: 53 s on CPU, GPU unmeasured).
+(2) A zero-area water triangle can make land navigable. Both stay open because packs the game offers come from its own list, and another
+file is loaded only when the person names it; revisit before packs arrive any other way.
 
 ### Astra plan review — 2026-11-28
 
