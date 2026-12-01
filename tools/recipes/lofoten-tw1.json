@@ -1,0 +1,16 @@
+{
+  "name": "lofoten",
+  "version": 1,
+  "seed": 22,
+  "relief": {
+    "gain_m": 260, "onset_m": 3, "ramp_m": 18,
+    "base": 0.25, "noise": 0.45, "ridge": 0.5,
+    "noise_cells": 15, "ridge_cells": 9
+  },
+  "palette": [
+    {"below_m": 45, "rgb": [78, 116, 62]},
+    {"below_m": 95, "rgb": [104, 112, 74]},
+    {"below_m": 190, "rgb": [104, 104, 106]},
+    {"rgb": [226, 230, 234]}
+  ]
+}
