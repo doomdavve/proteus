@@ -45,6 +45,18 @@ target_compile_options(validate_boat_plugin_catalog PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_plugin_catalog validate_boat_plugin_catalog LABELS core cpu
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
+# AM3.4: local room music catalog/cache resolution without remote downloads.
+add_executable(validate_boat_music_catalog tests/plugins/validate_boat_music_catalog.c)
+target_link_libraries(validate_boat_music_catalog PRIVATE proteus_plugins proteus_plugin_catalog)
+target_compile_options(validate_boat_music_catalog PRIVATE ${PROTEUS_WARNINGS})
+set(BOAT_MUSIC_CATALOG_TEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/boat-music-catalog-test")
+file(MAKE_DIRECTORY "${BOAT_MUSIC_CATALOG_TEST_DIR}")
+target_compile_definitions(validate_boat_music_catalog PRIVATE
+  BOAT_MUSIC_CATALOG_TEST_DIR="${BOAT_MUSIC_CATALOG_TEST_DIR}")
+add_test(NAME boat_music_catalog COMMAND validate_boat_music_catalog)
+set_tests_properties(boat_music_catalog PROPERTIES LABELS "core;cpu;quick"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
 if(NOT EMSCRIPTEN)
   add_executable(validate_boat_plugin_eval tests/plugins/validate_boat_plugin_eval.c)
   target_link_libraries(validate_boat_plugin_eval PRIVATE proteus_plugins)

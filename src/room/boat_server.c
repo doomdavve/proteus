@@ -605,6 +605,9 @@ static int room(const RoomOptions *options)
         options->waves ? "wave" : "calm", boat_room_mode_name(options->room.mode), BOAT_NET_VERSION,
         BOAT_PHYSICS_REVISION, config.epoch, options->players, lan_note);
     printf("room package: %s (%s)\n", options->room.id, options->room.name);
+    if (options->room.music.present)
+        printf(
+            "room music: %s cue %s\n", options->room.music.package_id, options->room.music.cue_id);
     if (objective_on) {
         printf("room objective: %u marks, Lua on this authority only\n",
             options->objective->marks.count);
@@ -995,13 +998,15 @@ int boat_server_main(int argc, char **argv)
     }
     static char reload_path[256];
     if (room_options.lockdown && package_reload) {
-        fprintf(stderr, "boat_server: --lockdown removes file access; it excludes "
-                        "--package-reload.\n");
+        fprintf(stderr,
+            "boat_server: --lockdown removes file access; it excludes "
+            "--package-reload.\n");
         return 2;
     }
     if (room_options.lockdown && !boat_lockdown_supported()) {
-        fprintf(stderr, "boat_server: --lockdown is only available on Linux "
-                        "(x86-64, aarch64).\n");
+        fprintf(stderr,
+            "boat_server: --lockdown is only available on Linux "
+            "(x86-64, aarch64).\n");
         return 2;
     }
     if (package_reload) {

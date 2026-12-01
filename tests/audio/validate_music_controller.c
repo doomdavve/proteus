@@ -514,6 +514,82 @@ static bool test_reload_undo_owner_and_context(void)
     return true;
 }
 
+static bool test_room_music_behavior(void)
+{
+    BoatPluginMusic *m_room = make_test_music("proteus.room-cue", "room-sail", 384, 21);
+    CHECK(m_room != NULL);
+
+    // 1. Late joiner starts a fresh local phrase at frame/tick 0 independent of earlier peer.
+    FakeBackend fb_early = { .available = true };
+    FakeBackend fb_late = { .available = true };
+    WakeMusicBackendOps ops_early = fake_ops(&fb_early);
+    WakeMusicBackendOps ops_late = fake_ops(&fb_late);
+    WakeMusicController early, late;
+    wake_music_controller_init(&early,
+        &(WakeMusicControllerConfig) {
+            .user_choice = BOAT_MUSIC_AUTO,
+            .audio_device_ready = true,
+            .backend = &ops_early,
+        });
+    wake_music_controller_set_room_music(&early, m_room);
+    BoatMusicContext ctx = { .area = BOAT_MUSIC_AREA_HARBOUR, .focused = true };
+    BoatMusicSelectDecision d = wake_music_controller_update(&early, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music);
+    float pcm[1024];
+    for (unsigned step = 0; step < 120; ++step)
+        CHECK(wake_music_controller_render_pcm(&early, pcm, 500));
+    BoatMusicEngineSnapshot snap_early = { 0 };
+    wake_music_controller_snapshot(&early, &snap_early);
+    CHECK(snap_early.current_frame == 60000 && snap_early.song_tick > 0);
+
+    wake_music_controller_init(&late,
+        &(WakeMusicControllerConfig) {
+            .user_choice = BOAT_MUSIC_AUTO,
+            .audio_device_ready = true,
+            .backend = &ops_late,
+        });
+    wake_music_controller_set_room_music(&late, m_room);
+    d = wake_music_controller_update(&late, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music);
+    BoatMusicEngineSnapshot snap_late = { 0 };
+    wake_music_controller_snapshot(&late, &snap_late);
+    CHECK(snap_late.current_frame == 0 && snap_late.song_tick == 0);
+    CHECK(wake_music_controller_render_pcm(&late, pcm, 512) && pcm_peak(pcm, 512) > 0.01f);
+
+    // 2. Explicit Off and fixed tracks override room music; Auto restores it cleanly.
+    wake_music_controller_set_choice(&late, BOAT_MUSIC_OFF);
+    d = wake_music_controller_update(&late, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !d.play_music && d.allow_sfx);
+
+    wake_music_controller_set_choice(&late, BOAT_MUSIC_ACID_WAKE);
+    d = wake_music_controller_update(&late, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_ACID_WAKE
+        && !d.fallback_to_fixed);
+
+    wake_music_controller_set_choice(&late, BOAT_MUSIC_LITTLE_BOAT);
+    d = wake_music_controller_update(&late, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT
+        && !d.fallback_to_fixed);
+
+    wake_music_controller_set_choice(&late, BOAT_MUSIC_AUTO);
+    d = wake_music_controller_update(&late, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music);
+    CHECK(late.active_music && !strcmp(late.active_music->package.digest, m_room->package.digest));
+
+    // 3. Missing/mismatched room music passes NULL -> falls back to default fixed XM under Auto.
+    wake_music_controller_set_room_music(&late, NULL);
+    d = wake_music_controller_update(&late, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT
+        && d.fallback_to_fixed && !late.has_active_cue);
+
+    wake_music_controller_destroy(&late);
+    wake_music_controller_destroy(&early);
+    fake_shutdown(&fb_late);
+    fake_shutdown(&fb_early);
+    boat_plugin_music_release(m_room);
+    return true;
+}
+
 #ifdef PROTEUS_TEST_SUNVOX_LIBRARY
 static bool test_live_sunvox_controller(void)
 {
@@ -557,7 +633,8 @@ static bool test_live_sunvox_controller(void)
 
 int main(void)
 {
-    if (!test_selection_and_fallbacks() || !test_reload_undo_owner_and_context())
+    if (!test_selection_and_fallbacks() || !test_reload_undo_owner_and_context()
+        || !test_room_music_behavior())
         return 1;
 #ifdef PROTEUS_TEST_SUNVOX_LIBRARY
     if (!test_live_sunvox_controller())

@@ -81,6 +81,7 @@ void boat_plugin_music_release(BoatPluginMusic *music);
 
 void boat_music_sha256_raw(const void *bytes, size_t size, unsigned char out[32]);
 void boat_music_sha256_hex(const void *bytes, size_t size, char out[65]);
+bool boat_music_hex_to_raw(const char *hex, unsigned char out[32]);
 
 // Validate bank size, SHA-256 against EXPECTED_DIGEST, and bounded synth-bank JSON schema; fill
 // voice_count, voices and bank_digest in OUT.

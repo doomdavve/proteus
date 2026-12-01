@@ -1,11 +1,13 @@
 #include "room/boat_room_package.h"
 
 #include "core/waterfront_harbor.h"
+#include "plugins/boat_music_package.h"
 #include "plugins/boat_plugin_io.h"
 #include "plugins/boat_plugin_load.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void reason(char *error, size_t size, const char *text)
@@ -149,6 +151,22 @@ static bool convert(const BoatPluginRevision *revision, BoatPluginKind kind,
         reason(error, size, "the package kind cannot define a room");
         return false;
     }
+    if (revision->has_music && revision->music) {
+        const BoatMusicPackage *m = &revision->music->package;
+        if (strlen(revision->manifest.id) >= sizeof(room.music.package_id)
+            || strlen(m->cue) >= sizeof(room.music.cue_id)) {
+            reason(error, size, "room music package_id or cue_id exceeds 31 bytes");
+            return false;
+        }
+        if (!boat_music_hex_to_raw(m->digest, room.music.sha256)) {
+            reason(error, size, "room music sha256 digest is invalid");
+            return false;
+        }
+        room.music.present = true;
+        room.music.version = BOAT_ROOM_MUSIC_VERSION;
+        copy_text(room.music.package_id, sizeof(room.music.package_id), revision->manifest.id);
+        copy_text(room.music.cue_id, sizeof(room.music.cue_id), m->cue);
+    }
     BoatRoomDiagnostic diagnostic;
     if (!boat_room_definition_validate(&room, &diagnostic)) {
         char text[200];
@@ -191,7 +209,9 @@ static bool load_catalog(const char *id, BoatLocationId location, const BoatWorl
         return false;
     }
     BoatPluginKind kind = boat_plugin_kind_parse(entry->kind);
-    return convert(&revision, kind, location, world, definition, objective, error, size);
+    bool ok = convert(&revision, kind, location, world, definition, objective, error, size);
+    boat_plugin_revision_release(&revision);
+    return ok;
 }
 
 static bool load_directory(const char *directory, BoatLocationId location,
@@ -244,7 +264,32 @@ static bool load_directory(const char *directory, BoatLocationId location,
             "a room package must be free, match or race");
         break;
     }
+    if (status == BOAT_PLUGIN_OK && manifest.music_define) {
+        BoatMusicPackage *music = calloc(1, sizeof(*music));
+        if (!music) {
+            status = BOAT_PLUGIN_MEMORY;
+            snprintf(diagnostic.field, sizeof(diagnostic.field), "%s", "music");
+            snprintf(diagnostic.message, sizeof(diagnostic.message),
+                "not enough memory for music package");
+        } else {
+            status = boat_music_package_decode_manifest(
+                &manifest, &bundle, files.asset, files.asset_size, music, &diagnostic);
+            if (status == BOAT_PLUGIN_OK) {
+                revision.music = boat_plugin_music_create(music, files.asset, files.asset_size);
+                if (!revision.music) {
+                    status = BOAT_PLUGIN_MEMORY;
+                    snprintf(diagnostic.field, sizeof(diagnostic.field), "%s", "music");
+                    snprintf(diagnostic.message, sizeof(diagnostic.message),
+                        "not enough memory for music asset");
+                } else {
+                    revision.has_music = true;
+                }
+            }
+            free(music);
+        }
+    }
     if (status != BOAT_PLUGIN_OK) {
+        boat_plugin_revision_release(&revision);
         char text[220];
         // A failure inside a module names its file (modules/<name>.lua:LINE) first.
         if (!strncmp(diagnostic.file, "modules/", 8))
@@ -258,7 +303,9 @@ static bool load_directory(const char *directory, BoatLocationId location,
     revision.manifest = manifest;
     revision.source_size = files.source_size;
     memcpy(revision.source, files.source, files.source_size);
-    if (!convert(&revision, kind, location, world, definition, objective, error, size))
+    bool ok = convert(&revision, kind, location, world, definition, objective, error, size);
+    boat_plugin_revision_release(&revision);
+    if (!ok)
         return false;
     copy_text(definition->id, sizeof(definition->id), manifest.id);
     copy_text(definition->name, sizeof(definition->name), manifest.name);

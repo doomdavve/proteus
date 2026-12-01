@@ -11,6 +11,7 @@
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
 #include "platform/cli_usage.h"
+#include "plugins/boat_music_catalog.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_course_view.h"
@@ -692,6 +693,37 @@ static BoatInput idle_demo_input(void *context, const Boat *boat, uint64_t tick)
     (void)tick;
     return (BoatInput) { 0 };
 }
+
+static void sync_room_music(WakeMusic *music, BoatMusicCatalog *catalog, const WakeRoom *net,
+    BoatPluginMusic **room_music, uint32_t *last_revision, uint64_t *last_digest)
+{
+    if (!net)
+        return;
+    uint32_t revision = boat_net_client_revision(&net->client);
+    uint64_t digest = net->client.room_digest;
+    if (*last_revision == revision && *last_digest == digest)
+        return;
+    *last_revision = revision;
+    *last_digest = digest;
+    const BoatRoomDefinition *room = boat_net_client_room(&net->client);
+    BoatPluginMusic *next = NULL;
+    if (room && room->music.present) {
+        BoatMusicCatalogResolution res = boat_music_catalog_resolve(catalog, &room->music);
+        if (res.status == BOAT_MUSIC_CATALOG_RESOLVED && res.music) {
+            next = res.music;
+            TraceLog(LOG_INFO, "Room music resolved: %s (%s)", room->music.package_id,
+                room->music.cue_id);
+        } else {
+            TraceLog(LOG_WARNING,
+                "Room music %s (%s) unavailable (%s): %s; falling back to default soundtrack",
+                room->music.package_id, room->music.cue_id,
+                boat_music_catalog_status_name(res.status), res.detail);
+        }
+    }
+    wake_music_set_room_music(music, next);
+    boat_plugin_music_release(*room_music);
+    *room_music = next;
+}
 #endif
 
 static int study(int argc, char **argv)
@@ -1267,6 +1299,8 @@ static int study(int argc, char **argv)
     BoatAudio audio = { 0 };
     static WakeMusic wake_music;
     memset(&wake_music, 0, sizeof(wake_music));
+    BoatMusicCatalog music_catalog = { 0 };
+    BoatPluginMusic *room_music = NULL;
     float thrust_target = 0;
     BoatResetHold reset_hold = { 0 };
     BoatSession session;
@@ -1657,6 +1691,21 @@ static int study(int argc, char **argv)
     if (!study_no_audio)
         boat_audio_init(&audio, BOAT_ENGINE_DEFAULT);
     wake_music_init(&wake_music, soundtrack, study_no_audio);
+    boat_music_catalog_init(&music_catalog,
+        &(BoatMusicCatalogConfig) {
+            .plugins_dir = "plugins",
+            .bundled = boat_plugin_catalog_table,
+            .bundled_count = boat_plugin_catalog_count,
+        });
+    uint32_t last_room_music_revision = 0;
+    uint64_t last_room_music_digest = 0;
+#ifdef PROTEUS_BOAT_NET
+    sync_room_music(&wake_music, &music_catalog, net, &room_music, &last_room_music_revision,
+        &last_room_music_digest);
+#else
+    (void)last_room_music_revision;
+    (void)last_room_music_digest;
+#endif
     uint64_t last_music_plugin_epoch = plugin_active ? plugin.host.epoch : 0;
     unsigned last_music_plugin_number = plugin_active && boat_plugin_host_active(&plugin.host)
         ? boat_plugin_host_active(&plugin.host)->number
@@ -2432,6 +2481,8 @@ static int study(int argc, char **argv)
         bool room_deathmatch = false;
 #ifdef PROTEUS_BOAT_NET
         if (net) {
+            sync_room_music(&wake_music, &music_catalog, net, &room_music,
+                &last_room_music_revision, &last_room_music_digest);
             room_race = wake_room_race(net);
             room_racing = room_race && net->client.race.phase == BOAT_RACE_RACING;
             room_deathmatch = wake_room_deathmatch(net);
@@ -2903,6 +2954,10 @@ cleanup:
             (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
             object_life, object_height);
     }
+    wake_music_set_room_music(&wake_music, NULL);
+    boat_plugin_music_release(room_music);
+    room_music = NULL;
+    boat_music_catalog_destroy(&music_catalog);
     wake_music_close(&wake_music);
     boat_audio_destroy(&audio);
 #ifdef PROTEUS_BOAT_NET

@@ -126,6 +126,29 @@ void boat_music_sha256_hex(const void *bytes, size_t size, char out[65])
     hex(raw, out);
 }
 
+static int hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return 10 + (c - 'a');
+    return -1;
+}
+
+bool boat_music_hex_to_raw(const char *hex_text, unsigned char out[32])
+{
+    if (!hex_text || !out)
+        return false;
+    for (unsigned i = 0; i < 32; ++i) {
+        int hi = hex_nibble(hex_text[i * 2]);
+        int lo = hex_nibble(hex_text[i * 2 + 1]);
+        if (hi < 0 || lo < 0)
+            return false;
+        out[i] = (unsigned char)((hi << 4) | lo);
+    }
+    return hex_text[64] == '\0';
+}
+
 static BoatPluginStatus fail(BoatPluginDiagnostic *d, BoatPluginStatus status, const char *file,
     const char *field, const char *format, ...)
 {

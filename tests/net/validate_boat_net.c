@@ -94,7 +94,7 @@ static int golden(void)
         bytes);
     CHECK(size == 40);
     CHECK(same_bytes(bytes, size,
-        "50424e5400110d0001020304a0b0c0d01122334455667788000800000000000001020304050607"
+        "50424e5400120d0001020304a0b0c0d01122334455667788000800000000000001020304050607"
         "08"));
     BoatNetMessage input = { .header = { .type = BOAT_NET_INPUT_BATCH, .epoch = 9, .tick = 200 },
         .input = { .life = 7, .count = 2, .snapshot_tick = 100 } };
@@ -104,7 +104,7 @@ static int golden(void)
     size = encode(input, bytes);
     CHECK(size == 60);
     CHECK(same_bytes(bytes, size,
-        "50424e54001109000000000900000000000000000000"
+        "50424e54001209000000000900000000000000000000"
         "00c8001c000000000000"
         "00000007020000000000000000000064" // Life, count, latest snapshot tick.
         "7f81000000ff" // Steering +1, throttle -1.
@@ -226,8 +226,9 @@ static int golden(void)
     CHECK(boat_net_decode(bytes, size, &hud_back) != BOAT_NET_OK);
     // Snapshot layout: sizes and a pinned digest of a hand-built state's bytes.
     BoatFleetState state = { .tick = 1000, .next_request = 5 };
-    BoatNetSlotInput records[BOAT_FLEET_SLOTS]
-        = { { .tick = 999, .state = 1, .used = { .steering = 127, .throttle = -64, .flags = 1, .torpedo = 17 } } };
+    BoatNetSlotInput records[BOAT_FLEET_SLOTS] = { { .tick = 999,
+        .state = 1,
+        .used = { .steering = 127, .throttle = -64, .flags = 1, .torpedo = 17 } } };
     state.slots[0] = (BoatFleetSlot) { .requested = 3, .life = 2, .request = 1, .active = true };
     state.slots[0].boat.position = (Vector2) { 12.5f, -3.25f };
     state.slots[0].boat.heading = 1.5f;
@@ -257,7 +258,7 @@ static int golden(void)
     CHECK(bytes[32 + 40 + 29] == 0xc0); // -64 as a two's-complement byte.
     uint64_t digest = boat_net_bytes_digest(bytes, size);
     printf("golden: snapshot digest %016" PRIx64 "\n", digest);
-    CHECK(digest == UINT64_C(0x8900f33b2bbf9abb)); // v17 header; snapshot payload unchanged.
+    CHECK(digest == UINT64_C(0x1b8e01b7ca8977ee)); // v18 header; snapshot payload unchanged.
     // Command quantization: keyboard values survive exactly.
     for (float value = -1; value <= 1; value += 1) {
         BoatInput back = boat_net_command_input(
@@ -1211,7 +1212,7 @@ static int lan_discovery(void)
 {
     uint8_t query[BOAT_NET_DISCOVERY_BYTES], bytes[BOAT_NET_DISCOVERY_BYTES];
     CHECK(boat_net_lan_query_encode(query) == BOAT_NET_DISCOVERY_BYTES);
-    CHECK(same_bytes(query, 8, "50424c5100010011"));
+    CHECK(same_bytes(query, 8, "50424c5100010012"));
     CHECK(boat_net_lan_query_decode(query, sizeof(query)));
     CHECK(!boat_net_lan_query_decode(query, sizeof(query) - 1));
     query[51] = 1;
@@ -3042,6 +3043,64 @@ static int room_definition_codec(void)
     CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
     bytes[at] = BOAT_MARKS_MAX + 1;
     CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    // AM3.4: room music presentation reference round trip and strict validation.
+    CHECK(plain[plain_size - 1] == 0); // Absent music adds only one zero byte.
+    BoatRoomDefinition with_music = d;
+    with_music.music.present = true;
+    with_music.music.version = BOAT_ROOM_MUSIC_VERSION;
+    snprintf(with_music.music.package_id, sizeof(with_music.music.package_id), "%s",
+        "proteus.music-audition");
+    snprintf(with_music.music.cue_id, sizeof(with_music.music.cue_id), "%s", "a-little-boat");
+    for (unsigned i = 0; i < 32; ++i)
+        with_music.music.sha256[i] = (uint8_t)(i + 1u);
+    CHECK(boat_room_definition_validate(&with_music, &rd));
+    size = boat_room_definition_encode(&with_music, bytes, sizeof(bytes));
+    CHECK(size == plain_size + 1 + 1 + 22 + 1 + 13 + 32);
+    CHECK(boat_room_definition_decode(bytes, size, &back, &rd));
+    CHECK(back.music.present && back.music.version == BOAT_ROOM_MUSIC_VERSION
+        && !strcmp(back.music.package_id, "proteus.music-audition")
+        && !strcmp(back.music.cue_id, "a-little-boat")
+        && !memcmp(back.music.sha256, with_music.music.sha256, 32)
+        && boat_room_definition_digest(&back) == boat_room_definition_digest(&with_music));
+    for (size_t length = plain_size - 1; length < size; ++length)
+        CHECK(!boat_room_definition_decode(bytes, length, &back, &rd));
+    // Invalid music reference bytes on wire are rejected cleanly.
+    uint8_t saved_byte = bytes[plain_size - 1];
+    bytes[plain_size - 1] = 2; // present == 2
+    CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    bytes[plain_size - 1] = saved_byte;
+    bytes[plain_size] = 2; // version == 2
+    CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    bytes[plain_size] = 0; // version == 0
+    CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    bytes[plain_size] = BOAT_ROOM_MUSIC_VERSION;
+    uint8_t saved_char = bytes[plain_size + 2];
+    bytes[plain_size + 2] = 'A'; // Invalid uppercase in package_id.
+    CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    bytes[plain_size + 2] = saved_char;
+    uint8_t saved_cue_char = bytes[plain_size + 1 + 1 + 22 + 1];
+    bytes[plain_size + 1 + 1 + 22 + 1] = ' '; // Invalid space in cue_id.
+    CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    bytes[plain_size + 1 + 1 + 22 + 1] = saved_cue_char;
+    memset(bytes + size - 32, 0, 32); // All-zero sha256.
+    CHECK(!boat_room_definition_decode(bytes, size, &back, &rd));
+    // Structural validation also rejects invalid music references directly.
+    bad = with_music;
+    bad.music.version = 2;
+    CHECK(!boat_room_definition_validate(&bad, &rd)
+        && !boat_room_definition_encode(&bad, bytes, sizeof(bytes)));
+    bad = with_music;
+    bad.music.package_id[0] = 0;
+    CHECK(!boat_room_definition_validate(&bad, &rd)
+        && !boat_room_definition_encode(&bad, bytes, sizeof(bytes)));
+    bad = with_music;
+    bad.music.cue_id[0] = 0;
+    CHECK(!boat_room_definition_validate(&bad, &rd)
+        && !boat_room_definition_encode(&bad, bytes, sizeof(bytes)));
+    bad = with_music;
+    memset(bad.music.sha256, 0, 32);
+    CHECK(!boat_room_definition_validate(&bad, &rd)
+        && !boat_room_definition_encode(&bad, bytes, sizeof(bytes)));
     // Definition paging, as the bootstrap channel carries it.
     static uint8_t definition[BOAT_ROOM_BYTES_MAX];
     size = boat_room_definition_encode(&race, definition, sizeof(definition));

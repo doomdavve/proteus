@@ -45,6 +45,7 @@ target_compile_options(proteus_plugin_data PRIVATE ${PROTEUS_WARNINGS})
 add_library(proteus_plugins STATIC boat_plugin_load.c boat_plugin_load.h
   boat_plugin_lua.c boat_plugin_lua.h boat_plugin_io.c boat_plugin_io.h
   boat_plugin_host.c boat_plugin_host.h boat_plugin_state.c boat_plugin_state.h
+  boat_music_catalog.c boat_music_catalog.h
   boat_music_package.c boat_music_package.h)
 target_link_libraries(proteus_plugins PUBLIC proteus_plugin_data PRIVATE proteus_json proteus_lua)
 target_compile_options(proteus_plugins PRIVATE ${PROTEUS_WARNINGS})
