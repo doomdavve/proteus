@@ -157,7 +157,11 @@ class AtlasWorld(gen.World):
         return (-v[0], v[2])
 
     def __init__(self, seed, shore_step=CELL, exclude=(), dropped=(), trim=0, ribbon=False,
-                 recipe=None):
+                 recipe=None, base=None):
+        # What never depends on the docks (heights, uncut terrain, coarse routes, shore grids), worked
+        # out once and read by every rebuild of one bake: BASE is the world built before this one.
+        self.geography_cache = {} if base is None else base.geography_cache
+        assert base is None or (base.seed, base.shore_step, base.recipe) == (seed, shore_step, recipe)
         self.recipe = recipe                   # immutable world_recipe.Recipe or None
         self.ribbon = ribbon                   # cut consecutive wharf docks as a mitred ribbon
         self.trim = trim                       # extra boathouse groups left out for the budget
@@ -169,7 +173,22 @@ class AtlasWorld(gen.World):
         # The fixed skeleton's nodes, islands and routes do not apply to atlas geography.
         self.nodes, self.routes, self.corridors, self.islands, self.places = {}, [], [], [], []
         self.structures, self.tree_count = [], 0
-        self.index, self.attempt, res, self.grid = accepted(seed)
+        self.frame = None          # (ox, oz, cos, sin): local frame of the recipe being drawn
+        self.step = self.shore_step = shore_step
+        self.water_step = 2 * CELL
+        for name, value in self.once('place', self.place).items():
+            setattr(self, name, value)
+
+    def once(self, key, make):
+        """MAKE() of the first world of the bake that asks: for geography that no dock can change."""
+        if key not in self.geography_cache:
+            self.geography_cache[key] = make()
+        return self.geography_cache[key]
+
+    def place(self):
+        """Find the turn and the spawn of the accepted atlas candidate: the attributes they give."""
+        before = set(vars(self))
+        self.index, self.attempt, res, self.grid = accepted(self.seed)
         g, a = self.grid, res['arrays']
         self.arrays = a
         S = self.S = g.S
@@ -214,11 +233,8 @@ class AtlasWorld(gen.World):
         # Crop vertices c0 .. c0+C-1 (5,984 m, a whole number of 32 m open-water cells).
         self.bounds = (-(c0 + C - 1 - self.ox) * CELL, (self.oy - c0 - C + 1) * CELL,
                        -(c0 - self.ox) * CELL, (self.oy - c0) * CELL)
-        self.frame = None          # (ox, oz, cos, sin): local frame of the recipe being drawn
-        self.step = shore_step
-        self.water_step = 2 * CELL
-        self.shore_step = shore_step
         self.reachable = self.reachable_water()
+        return {name: value for name, value in vars(self).items() if name not in before}
 
     def turn_site(self, s):
         S = self.S
@@ -374,7 +390,7 @@ class AtlasWorld(gen.World):
         if self.frame:
             x, z = self.frame_xz(x, z)
         if not hasattr(self, 'heights'):
-            self.heights = self.shaped_heights()
+            self.heights = self.once('heights', self.shaped_heights)
         return self.sample(self.heights, x, z)
 
     def terrain_height(self, x, z):
@@ -510,18 +526,25 @@ class AtlasWorld(gen.World):
             x, y = size - y, x
         return (x1 - x, z1 - y)
 
+    def uncut_terrain(self):
+        return self.once('terrain', lambda: gen.World.uncut_terrain(self))
+
     def coarse_routes(self):
         """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):
         the corridors docks must not squeeze (G3a)."""
+        routes, self.failing_sites = self.once('routes', self.find_coarse_routes)
+        return routes
+
+    def find_coarse_routes(self):
         import coast_navigation as navigation
         with DIAG.stage('navigation'):
             report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
         # G3b: the atlas sites whose own coarse leg failed (boundary shortcut, pinch, no turning
         # room, pond): the planner dresses the others first.
-        self.failing_sites = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
-                              for leg in report['legs'] if not leg['ok'] and leg.get('site')}
+        failing = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
+                   for leg in report['legs'] if not leg['ok'] and leg.get('site')}
         return [([self.crop_to_sim(p) for p in leg['route_m']], leg['hull_m'])
-                for leg in report['legs'] if leg.get('route_m')]
+                for leg in report['legs'] if leg.get('route_m')], failing
 
     def plan_dressing(self):
         """Plan the settlements from the continuous field; their docks are cut from the water."""
@@ -702,10 +725,16 @@ class AtlasWorld(gen.World):
                 return self.body[n]
         return -1
 
-    def build(self, geography=False):
+    def build(self, geography=False, planner=None):
+        """Dress and mesh the world. PLANNER: the plan of a world that differs in `ribbon` only, which
+        no plan depends on, and whose mesh failed before the plan was checked against it."""
         self.geography = geography
         with DIAG.stage('dressing'):
-            self.plan_dressing()
+            if planner is None:
+                self.plan_dressing()
+            else:
+                self.planner = planner
+                self.docks.extend(planner.docks)
         with DIAG.stage('meshing'):
             self.terrain()
             try:
@@ -1296,19 +1325,21 @@ def bake(seed, output, shore_step=CELL, geography=False, rebuilds=6, diag=None, 
 def _bake(seed, output, shore_step, geography, rebuilds, recipe=None):
     """Dress and write one seed. A site whose entrance fails the checks on the finished mesh is
     excluded and the world is dressed again (at most `rebuilds` times); the drop is recorded."""
-    exclude, drops, trim = set(), [], 0
+    exclude, drops, trim, world = set(), [], 0, None
     for attempt in range(rebuilds + 1):
         try:
             try:
-                world = AtlasWorld(seed, shore_step, exclude, drops, trim, recipe=recipe)
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, recipe=recipe, base=world)
                 world.build(geography)
             except MeshProblem:
                 DIAG.rebuild(attempt, 'sliver_ribbon_retry')
                 # G3b: the rectangle cut left sub-decimetre slivers between nearly parallel docks of
                 # a wharf; cut them as a ribbon before giving the site up. Layouts that mesh
                 # cleanly keep the rectangles, so seed 5's pilot geometry does not move.
-                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True, recipe=recipe)
-                world.build(geography)
+                planner = world.planner
+                world = AtlasWorld(seed, shore_step, exclude, drops, trim, ribbon=True, recipe=recipe,
+                                   base=world)
+                world.build(geography, planner)
         except MeshProblem as problem:
             # A dock cut left the water non-manifold: drop the site nearest the evidence.
             plans = world.planner.plans[1:]
