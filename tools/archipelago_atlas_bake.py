@@ -266,15 +266,12 @@ class AtlasWorld(gen.World):
         return self.ox - x / CELL, self.oy - z / CELL
 
     def sample(self, array, x, z):
-        u, v = self.grid_position(x, z)
+        u, v, S = self.ox - x / CELL, self.oy - z / CELL, self.S
         iu, iv = math.floor(u), math.floor(v)
-        iu, iv = min(max(iu, 0), self.S - 2), min(max(iv, 0), self.S - 2)
-        tu, tv = u - iu, v - iv
-        a = array[iv * self.S + iu]
-        b = array[iv * self.S + iu + 1]
-        c = array[(iv + 1) * self.S + iu]
-        d = array[(iv + 1) * self.S + iu + 1]
-        return (a * (1 - tu) + b * tu) * (1 - tv) + (c * (1 - tu) + d * tu) * tv
+        iu, iv = 0 if iu < 0 else S - 2 if iu > S - 2 else iu, 0 if iv < 0 else S - 2 if iv > S - 2 else iv
+        tu, tv, i = u - iu, v - iv, iv * S + iu
+        return ((array[i] * (1 - tu) + array[i + 1] * tu) * (1 - tv)
+                + (array[i + S] * (1 - tu) + array[i + S + 1] * tu) * tv)
 
     def field(self, x, z):
         # Half a millimetre below the integer field keeps a zero sample off the contour.
@@ -629,12 +626,18 @@ class AtlasWorld(gen.World):
             self.structures.append(dict(place=plan.name, role=plan.role, shore=list(plan.centre)))
 
     def validate(self):
-        edges = gen.Counter(tuple(sorted((a, b))) for (ids, _) in self.triangles[:self.water_count]
-                            for a, b in zip(ids, ids[1:] + ids[:1]))
-        for edge, count in edges.items():
-            if count > 2:
-                raise MeshProblem('water edge shared by %d triangles' % count, self.vertex_xz(edge[0]))
-        self.shore_edges = [edge for edge, count in edges.items() if count == 1]
+        owners = {}                    # edge (lower vertex first) -> its water triangles
+        for n, ((a, b, c), _) in enumerate(self.triangles[:self.water_count]):
+            for edge in ((a, b) if a < b else (b, a), (b, c) if b < c else (c, b),
+                         (c, a) if c < a else (a, c)):
+                if edge in owners:
+                    owners[edge].append(n)
+                else:
+                    owners[edge] = [n]
+        for edge, pair in owners.items():
+            if len(pair) > 2:
+                raise MeshProblem('water edge shared by %d triangles' % len(pair), self.vertex_xz(edge[0]))
+        self.shore_edges = [edge for edge, pair in owners.items() if len(pair) == 1]
         degree = gen.Counter(i for edge in self.shore_edges for i in edge)
         # Two shore loops that touch at a pinch (G2b) share a vertex pair of degree 4; an odd
         # degree is an open shoreline.
@@ -647,10 +650,6 @@ class AtlasWorld(gen.World):
                 raise MeshProblem('inverted or empty water triangle', self.vertex_xz(ids[0]))
         # Water bodies of the emitted mesh. The atlas may hold lakes the boat cannot reach;
         # they stay water, no place is put in them, and the spawn body must be the largest.
-        owners = {}
-        for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
-            for a, b in zip(ids, ids[1:] + ids[:1]):
-                owners.setdefault(tuple(sorted((a, b))), []).append(n)
         adjacent = {}
         for pair in owners.values():
             if len(pair) == 2:
@@ -675,12 +674,14 @@ class AtlasWorld(gen.World):
 
     def drop_slivers(self, area=1e-4, float32=False):
         """Remove water triangles of under 1 cm2 (no hole: they cover nothing) and renumber."""
-        def f32(v):
-            return struct.unpack('f', struct.pack('f', v))[0] if float32 else v
+        # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
+        vertices = self.vertices
+        if float32:
+            layout = struct.Struct('3f')
+            vertices = [layout.unpack(layout.pack(*v)) for v in vertices]
 
         def small(ids):
-            # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
-            a, b, c = [tuple(f32(k) for k in self.vertices[i]) for i in ids]
+            a, b, c = [vertices[i] for i in ids]
             cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
             # a thin sliver far from the origin may turn inside out in 32 bits (error ~ edge * ulp)
             return abs(cross) < 2 * area or (float32 and cross <= 1e-7)
