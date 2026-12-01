@@ -32,7 +32,7 @@ atmospheric showcase for Nordic / Lofoten-inspired waters.
   - `strings` → `juno-strings` (chorus): *Strings* drones and scalar runs.
   - `echo` → `synth-pluck` (chorus): *Click with Echo* water-drop plucks on beats 2 & 4.
   - `flute` → `analog-lead` (dry): *Flute* singing lead + half-volume tracker echo.
-  - `bass` → `sh101-bass` (dry): grounded anchors in `harbour`, syncopated bassline in `open-water`.
+  - `bass` → `sub-bass` (dry): sustained warm bass foundation in `harbour`, full syncopated groove in `open-water`.
   - `kick` → `punch-kick` (dry): downtempo breakbeat kick (`open-water` only).
   - `drums` → `drum-kit` (dry): shuffling 8th-note closed hi-hat, snare, and open-hat swells (`open-water` only).
 

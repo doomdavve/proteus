@@ -276,7 +276,7 @@ def convert_fjords(it, pat_indices, tempo_milli_bpm):
 
     # 5. Bass (ch 1, Ins 8): concert pitch = IT note - 12, lifting sub-F1 bridge notes into F1..C2
     #    so Pat 19/20 plays the smooth descending C2 -> Bb1 -> Ab1 -> G1 -> F1 -> C2 -> G1 line.
-    raw_bass = extract_channel_notes(patterns, pat_indices, {1}, default_dur_rows=16, max_dur_rows=28)
+    raw_bass = extract_channel_notes(patterns, pat_indices, {1}, default_dur_rows=32, max_dur_rows=64)
     bass = []
     for tick, dur, note, ins, v64, _ in raw_bass:
         if ins != 8:
@@ -285,7 +285,7 @@ def convert_fjords(it, pat_indices, tempo_milli_bpm):
         while midi < 29:  # F1 (43.6 Hz) floor
             midi += 12
         vel = int(round(88 * (0.65 + 0.35 * (v64 / 64.0))))
-        bass.append((tick, min(dur, 600), midi, vel))
+        bass.append((tick, min(dur, 768), midi, vel))
 
     # 6. Kick (ch 5, Ins 3): exact downtempo breakbeat (r00, ghost r14, r16, r32, ghost r46, r48).
     raw_kick = extract_channel_notes(patterns, pat_indices, {5}, default_dur_rows=2, max_dur_rows=4)
@@ -321,7 +321,7 @@ def convert_fjords(it, pat_indices, tempo_milli_bpm):
         "pad": clamp_part_notes(pad, phrase_ticks, tempo_milli_bpm, 440, 4),
         "strings": clamp_part_notes(strings, phrase_ticks, tempo_milli_bpm, 220, 3),
         "flute": clamp_part_notes(flute, phrase_ticks, tempo_milli_bpm, 200, 3),
-        "bass": clamp_part_notes(bass, phrase_ticks, tempo_milli_bpm, 130, 2),
+        "bass": clamp_part_notes(bass, phrase_ticks, tempo_milli_bpm, 260, 2),
         "kick": clamp_part_notes(kick, phrase_ticks, tempo_milli_bpm, 90, 2),
         "drums": clamp_part_notes(drums, phrase_ticks, tempo_milli_bpm, 70, 3),
     }
@@ -337,7 +337,7 @@ def build_bank_json():
             {"id": "sweep-pad",     "wave": "juno-pad",     "attack_ms": 260, "release_ms": 440, "polyphony": 4},
             {"id": "nordic-strings","wave": "juno-strings", "attack_ms": 55,  "release_ms": 220, "polyphony": 3},
             {"id": "fjord-flute",   "wave": "analog-lead",  "attack_ms": 24,  "release_ms": 200, "polyphony": 3},
-            {"id": "fjord-bass",    "wave": "sh101-bass",   "attack_ms": 10,  "release_ms": 130, "polyphony": 2},
+            {"id": "fjord-bass",    "wave": "sub-bass",     "attack_ms": 18,  "release_ms": 260, "polyphony": 2},
             {"id": "echo-click",    "wave": "synth-pluck",  "attack_ms": 6,   "release_ms": 220, "polyphony": 3},
             {"id": "fjord-kick",    "wave": "punch-kick",   "attack_ms": 4,   "release_ms": 90,  "polyphony": 2},
             {"id": "fjord-drums",   "wave": "drum-kit",     "attack_ms": 4,   "release_ms": 70,  "polyphony": 3},
@@ -475,12 +475,11 @@ local function arrange(open_water)
             push(bar_tick + item[1], item[2], "flute", item[3], item[4] * (open_water and 1.00 or 0.90))
         end
 
-        -- 5. Bass: in harbour keep only the grounded beat-1 / beat-3 anchors; in open-water
-        --    unleash Pip Malt's full syncopated chillout bass groove.
+        -- 5. Bass: in harbour keep full sustained bass lines and bridge walks (omitting only the
+        --    syncopated 16th-note ghost kicks at +336); in open-water play the full groove.
         for _, item in ipairs(bass_bars[bar]) do
-            if open_water or item[1] == 0 or item[1] == 192 then
-                local dur = open_water and item[2] or math.min(item[2], 168)
-                push(bar_tick + item[1], dur, "bass", item[3], item[4] * (open_water and 1.00 or 0.80))
+            if open_water or item[1] ~= 336 then
+                push(bar_tick + item[1], item[2], "bass", item[3], item[4] * (open_water and 1.00 or 0.84))
             end
         end
 
@@ -513,7 +512,7 @@ local function arrange(open_water)
             {{ part = "pad",     gain = open_water and 0.40 or 0.44, brightness = open_water and 0.42 or 0.30 }},
             {{ part = "strings", gain = open_water and 0.44 or 0.36, brightness = open_water and 0.48 or 0.34 }},
             {{ part = "flute",   gain = open_water and 0.62 or 0.56, brightness = open_water and 0.38 or 0.28 }},
-            {{ part = "bass",    gain = open_water and 0.36 or 0.30, brightness = open_water and 0.40 or 0.22 }},
+            {{ part = "bass",    gain = open_water and 0.44 or 0.38, brightness = open_water and 0.36 or 0.24 }},
             {{ part = "echo",    gain = open_water and 0.42 or 0.54, brightness = open_water and 0.56 or 0.44 }},
             {{ part = "kick",    gain = open_water and 0.38 or 0.00, brightness = open_water and 0.55 or 0.30 }},
             {{ part = "drums",   gain = open_water and 0.88 or 0.00, brightness = open_water and 0.90 or 0.60 }},

@@ -32,9 +32,9 @@
     },
     {
       "id": "fjord-bass",
-      "wave": "sh101-bass",
-      "attack_ms": 10,
-      "release_ms": 130,
+      "wave": "sub-bass",
+      "attack_ms": 18,
+      "release_ms": 260,
       "polyphony": 2
     },
     {

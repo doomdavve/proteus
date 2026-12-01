@@ -170,13 +170,13 @@ local bass_bars = {
     { { 0, 288, 36, 88 } }, -- Bar 14
     { { 0, 288, 31, 88 }, { 336, 48, 31, 88 } }, -- Bar 15
     { { 0, 192, 31, 88 }, { 192, 48, 41, 88 }, { 240, 144, 43, 88 } }, -- Bar 16
-    { { 0, 600, 31, 88 } }, -- Bar 17
+    { { 0, 768, 31, 88 } }, -- Bar 17
     {}, -- Bar 18
-    { { 0, 600, 29, 88 } }, -- Bar 19
+    { { 0, 768, 29, 88 } }, -- Bar 19
     {}, -- Bar 20
-    { { 0, 600, 31, 88 } }, -- Bar 21
+    { { 0, 768, 31, 88 } }, -- Bar 21
     {}, -- Bar 22
-    { { 0, 600, 36, 88 } }, -- Bar 23
+    { { 0, 768, 36, 88 } }, -- Bar 23
     {}, -- Bar 24
     { { 0, 384, 36, 88 } }, -- Bar 25
     { { 0, 384, 34, 88 } }, -- Bar 26
@@ -307,12 +307,11 @@ local function arrange(open_water)
             push(bar_tick + item[1], item[2], "flute", item[3], item[4] * (open_water and 1.00 or 0.90))
         end
 
-        -- 5. Bass: in harbour keep only the grounded beat-1 / beat-3 anchors; in open-water
-        --    unleash Pip Malt's full syncopated chillout bass groove.
+        -- 5. Bass: in harbour keep full sustained bass lines and bridge walks (omitting only the
+        --    syncopated 16th-note ghost kicks at +336); in open-water play the full groove.
         for _, item in ipairs(bass_bars[bar]) do
-            if open_water or item[1] == 0 or item[1] == 192 then
-                local dur = open_water and item[2] or math.min(item[2], 168)
-                push(bar_tick + item[1], dur, "bass", item[3], item[4] * (open_water and 1.00 or 0.80))
+            if open_water or item[1] ~= 336 then
+                push(bar_tick + item[1], item[2], "bass", item[3], item[4] * (open_water and 1.00 or 0.84))
             end
         end
 
@@ -345,7 +344,7 @@ local function arrange(open_water)
             { part = "pad",     gain = open_water and 0.40 or 0.44, brightness = open_water and 0.42 or 0.30 },
             { part = "strings", gain = open_water and 0.44 or 0.36, brightness = open_water and 0.48 or 0.34 },
             { part = "flute",   gain = open_water and 0.62 or 0.56, brightness = open_water and 0.38 or 0.28 },
-            { part = "bass",    gain = open_water and 0.36 or 0.30, brightness = open_water and 0.40 or 0.22 },
+            { part = "bass",    gain = open_water and 0.44 or 0.38, brightness = open_water and 0.36 or 0.24 },
             { part = "echo",    gain = open_water and 0.42 or 0.54, brightness = open_water and 0.56 or 0.44 },
             { part = "kick",    gain = open_water and 0.38 or 0.00, brightness = open_water and 0.55 or 0.30 },
             { part = "drums",   gain = open_water and 0.88 or 0.00, brightness = open_water and 0.90 or 0.60 },
