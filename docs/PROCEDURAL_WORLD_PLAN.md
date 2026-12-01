@@ -1179,7 +1179,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load time bounded by G5h3 |
 | G5h3 | Work budget for loading a pack ([spec](PROCEDURAL_WORLD.md#work-budget)) | Implemented 2026-12-01 |
 | G5i | World registry, title/CLI choice and native package lists ([spec](PROCEDURAL_WORLD.md#world-registry)) | Implemented 2026-12-01; final GPU and title comparison owed |
-| G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | Open |
+| G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | G5j1 baked and verified five candidates 2026-12-01 (no GPU); user drive and selection open |
 
 **G5i packaging item (closed by G5i; baseline finding).** Packages copied `assets/geometry/archipelago/scenery.bin` from the source tree, not from the
 build's asset overlay: `tools/macos/package.py`, `.github/workflows/windows-boat.yml` and `cmake/Web.cmake` all do. The
@@ -1436,6 +1436,28 @@ but unconfirmed cause), the title with a world selected, human input, the Window
 **Open after G5i.** (1) An accepted crafted pack can have very long first frames (400,000 slivers: 53 s on CPU, GPU unmeasured).
 (2) A zero-area water triangle can make land navigable. Both stay open because packs the game offers come from its own list, and another
 file is loaded only when the person names it; revisit before packs arrive any other way.
+
+**G5j1 (2026-12-01): candidate bakes.** `python3 tools/generate_archipelago.py --coast-atlas-seed N --output build/g5j/sN`, macOS,
+sequential, one process each. No seed was chosen, registered or committed. Each pack passed `tools/world_pack.py`,
+`tests/tools/test_world_pack.py --bake` and the C loader (`validate_boat_world_pack --load`, Release build; a load runs
+`boat_world_check` and refuses on a violation, so all five have 0). Load time is the median of five Release loads; work is of the 800M budget.
+
+| Seed | Pack | Load | Work | Triangles | Villages / marinas / fishing / boathouse groups | Named starts (excl. default SALTVIK) | Services (ferry/fisher/leisure) | Dropped | Bake |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 | 4,768,624 B, 2088010f | 305 ms | 86.3M (10.8%) | 621,130 | 3 / 4 / 2 / 15 | 10 | 1 / 2 / 2 (5 of 5 craft) | leisure BATVIK `no_trip_from_site`; 5 sites `blocks_passage` | 111 s |
+| 22 | 4,385,024 B, 98f31bd7 | 309 ms | 90.5M (11.3%) | 562,490 | 3 / 4 / 2 / 15 | 10 | 1 / 2 / 2 | no craft; 8 sites (`blocks_passage`, `front_too_close`, `no_fit`) | 198 s |
+| 24 | 5,060,760 B, 8b38978f | 362 ms | 95.5M (11.9%) | 661,541 | 3 / 4 / 1 / 15 | 9 | 1 / 1 / 2 | leisure BATVIK `no_trip_from_site`; 7 sites | 109 s |
+| 103 | 4,119,512 B, ef528c9d | 260 ms | 56.1M (7.0%) | 524,898 | 3 / 4 / 1 / 15 | 8 | 1 / 0 / 2 | 3 ferry calls `no_fillet_safe_leg`, fisher FISKELAGE `no_route_to_open_water`; 6 sites | 121 s |
+| 107 | 4,164,128 B, 254ad6dc | 228 ms | 51.5M (6.4%) | 529,015 | 3 / 4 / 2 / 15 | 10 | 1 / 0 / 2 | fisher FISKELAGE `no_free_workboat_berth`, SILLVIK `no_route_to_open_water`; no site | 130 s |
+
+Seed 24's hash equals the G4b bake's (`8b38978f...`, same zlib). The five packs share the place names SALTVIK (default spawn),
+GASTHAMN, FISKELAGE, HAMNHOLM, KYRKVIK, BATVIK, SEGELHAMN and LUGNVIK; BADHUS, NOTHUS and SILLVIK are present in some. A CPU headless
+capture ran with every named start of every pack (and with `--clock 19:30`); `--start SALTVIK` is refused because it is the default spawn.
+Drive commands: `build/g5j/DRIVE.md` (not committed), using a Release build in `build/g5j-release` (`PROTEUS_VERSION` empty).
+**Not checked (the GPU window did not open: "Failed to initialize platform"):** all of G5i's owed GPU captures against 28e04ec and the G4b
+bake, the title comparison with an empty registry and with a world selected, the 600-frame GPU runs and their frame statistics,
+`boat_water_review --check-gpu-world` and `gpu_view_lifecycle` (both exited 1 for the same reason), and any look at a village start on GPU.
+Also not checked: human drive, Windows, Linux, the browser build, the full suite.
 
 ### Astra plan review — 2026-11-28
 
