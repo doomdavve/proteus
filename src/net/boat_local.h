@@ -18,6 +18,8 @@ typedef struct {
     // Location owners indexed by BoatLocationId (the client's table); RESOURCES[LOCATION] must be
     // ready. Borrowed for the session's lifetime.
     const BoatWorldResources *resources;
+    // The location's owner when it is not RESOURCES[LOCATION] (a world pack's), or NULL.
+    const BoatWorldResources *world_resources;
     unsigned location; // BoatLocationId
     const BoatSceneDefinition *scene; // Copied into the room definition; NULL keeps the defaults.
     BoatNetPrivateSession world; // Water, handling, wake pool and the spawned boat.

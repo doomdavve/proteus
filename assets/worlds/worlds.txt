@@ -1,0 +1,2 @@
+# Worlds the native game offers beside its built-in places (docs/PROCEDURAL_WORLD.md#world-registry).
+# One per line, in the title's order: id | DISPLAY NAME | path below assets/ | DESCRIPTION

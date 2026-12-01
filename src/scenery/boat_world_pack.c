@@ -1342,39 +1342,70 @@ static bool regular(const char *path, bool *exists)
 #endif
 }
 
+// The bytes of the file at PATH, which the caller frees, or NULL.
+static unsigned char *read_file(Reader *r, const char *path, size_t *length)
+{
+    bool exists = false;
+    bool plain = path && regular(path, &exists);
+    FILE *file = plain ? fopen(path, "rb") : NULL;
+    if (!file) {
+        refuse(r, BOAT_WORLD_PACK_FILE,
+            !path || !exists ? "missing"
+                : !plain     ? "not_a_file"
+                             : "unreadable",
+            "the file cannot be opened");
+        return NULL;
+    }
+    unsigned char *bytes = NULL;
+    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    bool ok = false;
+    if (size < 0 || fseek(file, 0, SEEK_SET) != 0)
+        refuse(r, BOAT_WORLD_PACK_FILE, "unreadable", "the file has no size");
+    else if (size < HEADER || size > (long)BOAT_WORLD_PACK_BYTES)
+        refuse(r, BOAT_WORLD_PACK_FILE, "size", "%ld bytes, a pack has %d to %lu", size, HEADER,
+            (unsigned long)BOAT_WORLD_PACK_BYTES);
+    else if (!(bytes = malloc((size_t)size)))
+        refuse(r, BOAT_WORLD_PACK_MEMORY, "memory", "%ld bytes", size);
+    else if (fread(bytes, 1, (size_t)size, file) != (size_t)size || fgetc(file) != EOF
+        || ferror(file))
+        refuse(r, BOAT_WORLD_PACK_FILE, "unreadable", "the file changed or could not be read");
+    else
+        ok = true;
+    fclose(file);
+    if (!ok) {
+        free(bytes);
+        return NULL;
+    }
+    *length = (size_t)size;
+    return bytes;
+}
+
+bool boat_world_pack_verify_file(const char *path, BoatWorldPackFailure *failure)
+{
+    Reader r = reader(NULL, 0, 0, failure);
+    size_t size = 0;
+    unsigned char *bytes = read_file(&r, path, &size);
+    bool ok = bytes && boat_world_pack_verify(bytes, size, failure);
+    free(bytes);
+    return ok;
+}
+
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure)
 {
     Reader r = reader(NULL, 0, 0, failure);
     if (loaded(pack, &r))
         return false;
-    bool exists = false;
-    bool plain = path && regular(path, &exists);
-    FILE *file = plain ? fopen(path, "rb") : NULL;
-    if (!file)
-        return refuse(&r, BOAT_WORLD_PACK_FILE,
-            !path || !exists ? "missing"
-                : !plain     ? "not_a_file"
-                             : "unreadable",
-            "the file cannot be opened");
-    unsigned char *bytes = NULL;
-    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
-    bool ok = false;
-    if (size < 0 || fseek(file, 0, SEEK_SET) != 0)
-        refuse(&r, BOAT_WORLD_PACK_FILE, "unreadable", "the file has no size");
-    else if (size < HEADER || size > (long)BOAT_WORLD_PACK_BYTES)
-        refuse(&r, BOAT_WORLD_PACK_FILE, "size", "%ld bytes, a pack has %d to %lu", size, HEADER,
-            (unsigned long)BOAT_WORLD_PACK_BYTES);
-    else if (!(bytes = malloc((size_t)size)))
-        refuse(&r, BOAT_WORLD_PACK_MEMORY, "memory", "%ld bytes", size);
-    else if (fread(bytes, 1, (size_t)size, file) != (size_t)size || fgetc(file) != EOF
-        || ferror(file))
-        refuse(&r, BOAT_WORLD_PACK_FILE, "unreadable", "the file changed or could not be read");
-    else
-        ok = true;
-    fclose(file);
-    ok = ok && boat_world_pack_load_bytes(pack, bytes, (size_t)size, failure);
+    size_t size = 0;
+    unsigned char *bytes = read_file(&r, path, &size);
+    bool ok = bytes && boat_world_pack_load_bytes(pack, bytes, size, failure);
     free(bytes);
     return ok;
+}
+
+void boat_world_pack_name(BoatWorldPack *pack, const char *name, const char *title)
+{
+    pack->definition.name = name;
+    pack->definition.title = title;
 }
 
 bool boat_world_pack_leave(BoatWorldPack *pack)

@@ -1,0 +1,274 @@
+#include "wake_velocity/wake_velocity_worlds.h"
+
+#include "core/boat_location.h"
+#include "scenery/boat_scenery.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 'a' - 'A') : c; }
+
+static bool same_text(const char *a, const char *b)
+{
+    while (*a && lower(*a) == lower(*b)) {
+        ++a;
+        ++b;
+    }
+    return lower(*a) == lower(*b);
+}
+
+// The names the command line, --title-start and the title's settings file already use.
+static bool reserved(const char *name)
+{
+    static const char *const names[] = { "course", "river", "pack", "basin trial" };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (same_text(name, names[i]))
+            return true;
+    for (int i = 0; i < BOAT_LOCATION_COUNT; ++i) {
+        const BoatWorldDefinition *location = boat_location((BoatLocationId)i);
+        if (same_text(name, location->name) || same_text(name, location->title))
+            return true;
+    }
+    return !strncmp(name, "outer-", 6) || !strncmp(name, "basin-", 6);
+}
+
+// FIELD trimmed into OUT; its fault, or NULL.
+static const char *take(char *out, size_t size, const char *field, size_t length)
+{
+    while (length && (*field == ' ' || *field == '\t')) {
+        ++field;
+        --length;
+    }
+    while (length && (field[length - 1] == ' ' || field[length - 1] == '\t'))
+        --length;
+    if (!length)
+        return "is empty";
+    if (length >= size)
+        return "is too long";
+    memcpy(out, field, length);
+    out[length] = 0;
+    return NULL;
+}
+
+static bool only(const char *text, const char *marks, bool upper)
+{
+    for (; *text; ++text) {
+        bool letter = upper ? *text >= 'A' && *text <= 'Z' : *text >= 'a' && *text <= 'z';
+        if (!letter && !(*text >= '0' && *text <= '9') && !strchr(marks, *text))
+            return false;
+    }
+    return true;
+}
+
+// A relative path of plain names: nothing outside the assets directory on any platform.
+static bool inside(const char *path)
+{
+    for (const char *part = path;;) {
+        size_t length = strcspn(part, "/");
+        if (!length || *part == '.' || part[length - 1] == '.')
+            return false;
+        if (!part[length])
+            return true;
+        part += length + 1;
+    }
+}
+
+static const char *parse_line(const WakeWorlds *worlds, WakeWorld *w, const char *line, size_t size)
+{
+    static const char *const names[] = { "id", "name", "path", "description" };
+    static char text[64];
+    char *const out[] = { w->id, w->title, w->path, w->description };
+    const size_t room[]
+        = { sizeof(w->id), sizeof(w->title), sizeof(w->path), sizeof(w->description) };
+    const char *const end = line + size;
+    for (int i = 0; i < 4; ++i) {
+        const char *bar = memchr(line, '|', (size_t)(end - line));
+        if ((bar != NULL) != (i < 3))
+            return "does not have four fields: id | name | path | description";
+        const char *fault = take(out[i], room[i], line, (size_t)((bar ? bar : end) - line));
+        if (fault) {
+            snprintf(text, sizeof(text), "%s %s", names[i], fault);
+            return text;
+        }
+        line = bar ? bar + 1 : end;
+    }
+    if (!only(w->id, "-", false) || w->id[0] == '-')
+        return "id has other characters than a-z, 0-9 and -";
+    if (!only(w->title, " '-.", true))
+        return "name has other characters than A-Z, 0-9, space, ', - and .";
+    if (!only(w->description, " '-.,;:()", true))
+        return "description has characters the title does not draw";
+    for (const char *c = w->path; *c; ++c) {
+        char one[2] = { lower(*c), 0 };
+        if (!only(one, "/_-.", false))
+            return "path has other characters than letters, digits, /, _, - and .";
+    }
+    if (!inside(w->path))
+        return "path leaves the assets directory";
+    if (reserved(w->id) || reserved(w->title))
+        return "is a built-in place";
+    for (unsigned i = 0; i < worlds->count; ++i)
+        if (same_text(w->id, worlds->worlds[i].id) || same_text(w->title, worlds->worlds[i].title))
+            return "repeats an earlier world";
+    return worlds->count == WAKE_WORLDS ? "is one world too many" : NULL;
+}
+
+void wake_worlds_parse(WakeWorlds *worlds, const char *text, size_t size)
+{
+    *worlds = (WakeWorlds) { 0 };
+    const char *end = text + size;
+    for (unsigned number = 1; text < end; ++number) {
+        const char *stop = memchr(text, '\n', (size_t)(end - text));
+        size_t length = (size_t)((stop ? stop : end) - text);
+        const char *line = text;
+        text = stop ? stop + 1 : end;
+        if (length && line[length - 1] == '\r')
+            --length;
+        while (length && (*line == ' ' || *line == '\t')) {
+            ++line;
+            --length;
+        }
+        if (!length || *line == '#')
+            continue;
+        WakeWorld world = { .offered = true };
+        const char *fault = memchr(line, 0, length) ? "has a zero byte"
+                                                    : parse_line(worlds, &world, line, length);
+        if (!fault)
+            worlds->worlds[worlds->count++] = world;
+        else if (!worlds->problems++)
+            snprintf(worlds->problem, sizeof(worlds->problem), "line %u %s", number, fault);
+    }
+}
+
+static void refuse(WakeWorld *world, const BoatWorldPackFailure *failure)
+{
+    world->offered = false;
+    boat_world_pack_failure_text(failure, world->refusal, sizeof(world->refusal));
+}
+
+bool wake_worlds_path(const WakeWorlds *worlds, const WakeWorld *world, char *path, size_t size)
+{
+    int count = snprintf(path, size, "%s%s", worlds->assets, world->path);
+    return count > 0 && (size_t)count < size;
+}
+
+void wake_worlds_check(WakeWorlds *worlds, const char *assets)
+{
+    snprintf(worlds->assets, sizeof(worlds->assets), "%s", assets);
+    for (unsigned i = 0; i < worlds->count; ++i) {
+        char path[4096];
+        BoatWorldPackFailure failure = { .stage = BOAT_WORLD_PACK_FILE, .rule = "missing" };
+        if (!wake_worlds_path(worlds, &worlds->worlds[i], path, sizeof(path))
+            || !boat_world_pack_verify_file(path, &failure))
+            refuse(&worlds->worlds[i], &failure);
+    }
+}
+
+WakeWorlds *wake_worlds(const char *assets)
+{
+    static WakeWorlds worlds;
+    static bool read;
+    if (read)
+        return &worlds;
+    read = true;
+    static char text[WAKE_WORLDS_BYTES + 1];
+    char path[4096];
+    int count = snprintf(path, sizeof(path), "%s%s", assets, WAKE_WORLDS_FILE);
+    FILE *file = count > 0 && (size_t)count < sizeof(path) ? fopen(path, "rb") : NULL;
+    if (!file)
+        return &worlds;
+    size_t size = fread(text, 1, sizeof(text), file);
+    bool failed = ferror(file) != 0;
+    fclose(file);
+    if (failed || size > WAKE_WORLDS_BYTES) {
+        fprintf(stderr, "World registry %s is %s.\n", path, failed ? "unreadable" : "too long");
+        return &worlds;
+    }
+    wake_worlds_parse(&worlds, text, size);
+    if (worlds.problems)
+        fprintf(stderr, "World registry %s: %s (%u bad line%s left out).\n", path, worlds.problem,
+            worlds.problems, worlds.problems == 1 ? "" : "s");
+    wake_worlds_check(&worlds, assets);
+    for (unsigned i = 0; i < worlds.count; ++i)
+        if (!worlds.worlds[i].offered)
+            fprintf(stderr, "World %s is not offered: %s.\n", worlds.worlds[i].id,
+                worlds.worlds[i].refusal);
+    return &worlds;
+}
+
+WakeWorld *wake_worlds_find(WakeWorlds *worlds, const char *id)
+{
+    for (unsigned i = 0; i < worlds->count; ++i)
+        if (!strcmp(id, worlds->worlds[i].id))
+            return &worlds->worlds[i];
+    return NULL;
+}
+
+const char *wake_world_refusal(const WakeWorldModes *modes)
+{
+    if (modes->location)
+        return "--world and --world-pack choose the place; they cannot be combined with "
+               "--location.";
+    if (modes->room)
+        return "A world pack is solo-only; it cannot host or join a room.";
+    if (modes->course)
+        return "A world pack is free boating; it has no course, replay or ghost.";
+    if (modes->recording)
+        return "A world pack is free boating; it records no runs and takes no --save-run or "
+               "--data-dir.";
+    if (modes->work)
+        return "A world pack has no working harbour and no save.";
+    if (modes->plugin)
+        return "A world pack runs no plugin; --plugin packages belong to a built-in location.";
+    if (modes->package)
+        return "A world pack runs no bundled package; --package belongs to a built-in location.";
+    if (modes->study)
+        return "A world pack does not run the player-wake studies.";
+    return NULL;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The world being played. The definition's name and title point into CURRENT, so both are static.
+static BoatWorldPack pack;
+static WakeWorld current;
+
+WakeWorld wake_world_file(void)
+{
+    return (WakeWorld) { .id = "pack", .title = "WORLD PACK", .offered = true };
+}
+
+bool wake_world_enter(WakeWorld *world, const char *path, char *failure, size_t size)
+{
+    if (!wake_world_leave()) {
+        snprintf(failure, size, "%s is still in use.", current.title);
+        return false;
+    }
+    BoatWorldPackFailure fault;
+    if (!boat_world_pack_load(&pack, path, &fault)) {
+        char text[320];
+        boat_world_pack_failure_text(&fault, text, sizeof(text));
+        snprintf(failure, size, "%s: %s", world->title, text);
+        // What another try can change is not the pack's fault.
+        if (fault.stage != BOAT_WORLD_PACK_OPEN && fault.stage != BOAT_WORLD_PACK_MEMORY)
+            refuse(world, &fault);
+        return false;
+    }
+    current = *world;
+    const BoatGeneratedIdentity *id = &pack.world.identity;
+    if (!strcmp(current.id, "pack") && id->seed_set)
+        snprintf(current.title, sizeof(current.title), "SEED %u", (unsigned)id->seed);
+    boat_world_pack_name(&pack, current.id, current.title);
+    return true;
+}
+
+const BoatWorldPack *wake_world(void) { return pack.arena ? &pack : NULL; }
+
+bool wake_world_leave(void)
+{
+    if (boat_world_pack_leave(&pack))
+        return true;
+    fprintf(stderr, "Bug: world %s is still borrowed (%u views, %u borrows); it stays loaded.\n",
+        current.id, boat_scenery_views(&pack.map), boat_generated_borrows(pack.map.generation));
+    return false;
+}

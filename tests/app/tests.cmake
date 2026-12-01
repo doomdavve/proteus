@@ -14,7 +14,8 @@ endif()
 set(BOAT_TITLE_SETTINGS_DIR "${CMAKE_CURRENT_BINARY_DIR}/boat-title-settings-tests")
 file(MAKE_DIRECTORY "${BOAT_TITLE_SETTINGS_DIR}")
 add_executable(validate_boat_title tests/app/validate_boat_title.c apps/wake_velocity/boat_title.c
-  apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_controls.c)
+  apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_controls.c
+  apps/wake_velocity/wake_velocity_worlds.c)
 target_include_directories(validate_boat_title PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The title reaches discovery only through wake_velocity_servers.h (stubbed here), so it links
 # the pure protocol for LAN room lists and no transport.
@@ -426,3 +427,42 @@ set_tests_properties(wake_velocity_archipelago_host_rejected PROPERTIES WILL_FAI
 add_test(NAME boat_server_archipelago_rejected
   COMMAND boat_server --location archipelago --scripted)
 set_tests_properties(boat_server_archipelago_rejected PROPERTIES WILL_FAIL TRUE)
+
+# G5i: pack worlds from the registry and the command line. The packs are small generated fixtures.
+if(Python3_FOUND)
+  add_executable(validate_wake_worlds tests/app/validate_wake_worlds.c
+    apps/wake_velocity/wake_velocity_worlds.c)
+  target_link_libraries(validate_wake_worlds PRIVATE proteus_local_drive proteus_render
+    proteus_boat_session)
+  target_compile_options(validate_wake_worlds PRIVATE ${PROTEUS_WARNINGS})
+  foreach(case parsing bad_lines conflicts packs_are_checked modes reenter switching refused_leave
+      failed_load named_file)
+    add_test(NAME wake_worlds.${case}
+      COMMAND validate_wake_worlds ${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures --case ${case})
+    set_tests_properties(wake_worlds.${case} PROPERTIES FIXTURES_REQUIRED world_packs LABELS cpu
+      TIMEOUT 60 PASS_REGULAR_EXPRESSION "wake_worlds=ok")
+  endforeach()
+  # The game's own sources with the test's main around wake_velocity.c.
+  get_target_property(WAKE_WORLD_TITLE_SOURCES wake_velocity SOURCES)
+  list(REMOVE_ITEM WAKE_WORLD_TITLE_SOURCES wake_velocity.c)
+  list(TRANSFORM WAKE_WORLD_TITLE_SOURCES PREPEND "${PROJECT_SOURCE_DIR}/apps/wake_velocity/"
+    REGEX "^[^/]")
+  add_executable(validate_wake_world_title tests/app/validate_wake_world_title.c
+    ${WAKE_WORLD_TITLE_SOURCES})
+  foreach(property LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS
+      LINK_OPTIONS)
+    get_target_property(value wake_velocity ${property})
+    if(value)
+      set_property(TARGET validate_wake_world_title PROPERTY ${property} "${value}")
+    endif()
+  endforeach()
+  add_dependencies(validate_wake_world_title proteus_assets)
+  set(WAKE_WORLD_CHECK ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/app/world_cli_check.py --game $<TARGET_FILE:wake_velocity>
+    --fixtures ${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures)
+  add_test(NAME wake_world_cli COMMAND ${WAKE_WORLD_CHECK})
+  add_test(NAME wake_world_title COMMAND ${WAKE_WORLD_CHECK}
+    --title $<TARGET_FILE:validate_wake_world_title>)
+  set_tests_properties(wake_world_cli wake_world_title PROPERTIES FIXTURES_REQUIRED world_packs
+    LABELS cpu TIMEOUT 240 PASS_REGULAR_EXPRESSION "world_cli=ok")
+endif()

@@ -23,6 +23,7 @@ void boat_net_client_init(BoatNetClient *client, BoatNetTransport transport,
         .local = config->local,
         .first_sequence = config->first_sequence,
         .resources = config->resources,
+        .world = config->local.enabled ? config->world : NULL,
         .predict = config->predict,
         .defer_ready = config->defer_ready,
         .started_at = now,
@@ -166,7 +167,8 @@ static void install(BoatNetClient *c, double now)
                     && boat_combat_rules_equal(&state.combat.rules, &c->room.combat_rules)
                                                       : !state.combat.enabled);
     BoatFleet fleet;
-    const BoatWorldResources *resources = c->resources && c->accept.location < BOAT_LOCATION_COUNT
+    const BoatWorldResources *resources = c->world ? c->world
+        : c->resources && c->accept.location < BOAT_LOCATION_COUNT
         ? &c->resources[c->accept.location]
         : NULL;
     complete = complete && boat_world_resources_ready(resources)

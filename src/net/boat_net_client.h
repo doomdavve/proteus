@@ -32,6 +32,9 @@ typedef struct {
     // BOAT_LOCATION_COUNT owners indexed by location ID, borrowed for the client's lifetime.
     // The room picks the location; an unready entry fails its bootstrap.
     const BoatWorldResources *resources;
+    // A private session's own world (a world pack's), used instead of RESOURCES' entry for the
+    // location; NULL otherwise. Hosted rooms ignore it.
+    const BoatWorldResources *world;
     // AR6: a private session's world, as its authority's (spawn unused). Requires PREDICT; the
     // host drives it with boat_net_client_command/flush/local_service only.
     BoatNetPrivateSession local;
@@ -113,6 +116,7 @@ typedef struct {
     char build[BOAT_NET_BUILD_BYTES + 1];
     uint32_t first_sequence;
     const BoatWorldResources *resources; // Borrowed per-location owners (see the config).
+    const BoatWorldResources *world; // Config: a private session's own; NULL in hosted rooms.
     bool predict, predict_dirty;
     bool defer_ready; // Config: hold the first READY until the caller is ready to service frames.
     bool ready_pending; // The installed world waits for boat_net_client_ready().

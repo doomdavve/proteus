@@ -39,11 +39,13 @@ bool boat_local_start(
     local->config = *config;
     local->generation = generation;
     local->tick = config->world.start_tick;
-    if (!generation || !config->resources || config->location >= BOAT_LOCATION_COUNT) {
+    if (!generation || (!config->resources && !config->world_resources)
+        || config->location >= BOAT_LOCATION_COUNT) {
         fail(local, "invalid local session configuration");
         return false;
     }
-    const BoatWorldResources *resources = &config->resources[config->location];
+    const BoatWorldResources *resources
+        = config->world_resources ? config->world_resources : &config->resources[config->location];
     BoatRoomDefinition *room = &local->room;
     *room = (BoatRoomDefinition) { .version = BOAT_ROOM_VERSION,
         .mode = BOAT_ROOM_MODE_FREE,
@@ -83,6 +85,7 @@ bool boat_local_start(
         .token = "",
         .predict = true,
         .resources = config->resources,
+        .world = config->world_resources,
         .local = world };
     boat_net_client_init(&local->client, client_transport, &client, now);
     local->running = true;

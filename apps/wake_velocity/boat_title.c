@@ -377,6 +377,79 @@ static void crosshair(const Title *t, int x, int y, Color ink)
     DrawPixel(cx, cy, (PROTEUS_WARM_MENU ? boat_ui_palette().text : rgb(188, 255, 243)));
 }
 
+// PLACE lists the locations, the basin trial and then the worlds that are offered. A location
+// code keeps its registry index, so one that is withdrawn moves no other.
+static unsigned place_count(const BoatTitleSettings *s)
+{
+    unsigned count = BOAT_LOCATION_COUNT + 1;
+    for (unsigned i = 0; s->worlds && i < s->worlds->count; ++i)
+        count += s->worlds->worlds[i].offered;
+    return count;
+}
+
+// The location code of the list's INDEX-th place.
+static unsigned place_at(const BoatTitleSettings *s, unsigned index)
+{
+    if (index <= BOAT_LOCATION_COUNT)
+        return index;
+    index -= BOAT_LOCATION_COUNT + 1;
+    for (unsigned i = 0; s->worlds && i < s->worlds->count; ++i)
+        if (s->worlds->worlds[i].offered && !index--)
+            return BOAT_LOCATION_COUNT + 1 + i;
+    return BOAT_LOCATION_OUTER;
+}
+
+static unsigned place_index(const BoatTitleSettings *s)
+{
+    for (unsigned i = 0; i < place_count(s); ++i)
+        if (place_at(s, i) == s->location)
+            return i;
+    return BOAT_LOCATION_OUTER;
+}
+
+static const char *place_title(const BoatTitleSettings *s, unsigned location)
+{
+    if (location < BOAT_LOCATION_COUNT)
+        return boat_location(location)->title;
+    if (location == BOAT_LOCATION_COUNT)
+        return "BASIN TRIAL";
+    unsigned world = location - BOAT_LOCATION_COUNT - 1;
+    return s->worlds && world < s->worlds->count ? s->worlds->worlds[world].title : "";
+}
+
+WakeWorld *boat_title_world(const BoatTitleSettings *s)
+{
+    unsigned first = BOAT_LOCATION_COUNT + 1;
+    return s->worlds && s->location >= first && s->location - first < s->worlds->count
+        ? &s->worlds->worlds[s->location - first]
+        : NULL;
+}
+
+bool boat_title_select_world(BoatTitleSettings *s, const char *id)
+{
+    for (unsigned i = 0; s->worlds && i < s->worlds->count; ++i)
+        if (s->worlds->worlds[i].offered && !strcmp(id, s->worlds->worlds[i].id)) {
+            s->location = BOAT_LOCATION_COUNT + 1 + i;
+            return true;
+        }
+    return false;
+}
+
+void boat_title_turn_place(BoatTitleSettings *s, int turn)
+{
+    int count = (int)place_count(s);
+    s->location = place_at(s, (unsigned)(((int)place_index(s) + turn + count) % count));
+}
+
+void boat_title_check_place(BoatTitleSettings *s)
+{
+    const WakeWorld *world = boat_title_world(s);
+    if (s->location > BOAT_LOCATION_COUNT && (!world || !world->offered))
+        s->location = BOAT_LOCATION_OUTER;
+}
+
+const char *boat_title_place(const BoatTitleSettings *s) { return place_title(s, s->location); }
+
 // A SOLO row is shown unless it is the content row off the outer location, the SAVE row off
 // WORKING HARBOUR, or the water row on WORKING HARBOUR (its job uses the sandbox's calm water).
 static bool solo_visible(const Title *t, int logical)
@@ -498,9 +571,7 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
         int logical = solo_row(t, row);
         *label = labels[logical];
         if (logical == ROW_SOLO_PLACE)
-            snprintf(value, size, "< %s >",
-                s->location == BOAT_LOCATION_COUNT ? "BASIN TRIAL"
-                                                   : boat_location(s->location)->title);
+            snprintf(value, size, "< %s >", boat_title_place(s));
         else if (logical == ROW_SOLO_CONTENT)
             snprintf(value, size, "< %s >", outer_contents[s->outer_content].label);
         else if (logical == ROW_SOLO_SAVE)
@@ -731,6 +802,8 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
                                                      : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
     if (!hint && t->solo_save && (solo == ROW_SOLO_SAVE || solo == ROW_SOLO_START))
         hint = work_hint(t, work_text, sizeof(work_text));
+    if (!hint && solo == ROW_SOLO_PLACE && boat_title_world(s))
+        hint = boat_title_world(s)->description;
     if (!hint && solo == ROW_SOLO_CONTENT)
         hint = outer_contents[s->outer_content].hint;
     char public_hint[96];
@@ -1089,8 +1162,7 @@ static Rectangle touch_main_bounds(const Title *t, const TouchLayout *l, int row
 
 static void touch_play_subtitle(const BoatTitleSettings *s, char *out, size_t size)
 {
-    const char *place = s->location == BOAT_LOCATION_COUNT ? "BASIN TRIAL"
-                                                           : boat_location(s->location)->title;
+    const char *place = boat_title_place(s);
     if (s->location == BOAT_LOCATION_OUTER)
         snprintf(out, size, "%s  %s", place, outer_contents[s->outer_content].label);
     else
@@ -1374,7 +1446,7 @@ static int touch_option_count(const Title *t, const BoatTitleSettings *s, int pa
     (void)s;
     if (panel == PANEL_SINGLE) {
         if (row == ROW_SOLO_PLACE)
-            return BOAT_LOCATION_COUNT + 1;
+            return (int)place_count(s);
         if (row == ROW_SOLO_CONTENT)
             return (int)content_count();
         if (row == ROW_SOLO_WATER || row == ROW_SOLO_EDGES)
@@ -1420,7 +1492,7 @@ static int touch_option_current(const Title *t, const BoatTitleSettings *s, int 
 {
     if (panel == PANEL_SINGLE) {
         if (row == ROW_SOLO_PLACE)
-            return (int)s->location;
+            return (int)place_index(s);
         if (row == ROW_SOLO_CONTENT)
             return (int)s->outer_content;
         if (row == ROW_SOLO_WATER)
@@ -1466,8 +1538,7 @@ static void touch_option_text(const Title *t, const BoatTitleSettings *s, int pa
     out[0] = 0;
     if (panel == PANEL_SINGLE) {
         if (row == ROW_SOLO_PLACE)
-            snprintf(out, size, "%s",
-                index == BOAT_LOCATION_COUNT ? "BASIN TRIAL" : boat_location(index)->title);
+            snprintf(out, size, "%s", place_title(s, place_at(s, (unsigned)index)));
         else if (row == ROW_SOLO_CONTENT)
             snprintf(out, size, "%s", outer_contents[index].label);
         else if (row == ROW_SOLO_WATER)
@@ -1549,7 +1620,7 @@ static void touch_option_apply(Title *t, BoatTitleSettings *s, int panel, int ro
 {
     if (panel == PANEL_SINGLE) {
         if (row == ROW_SOLO_PLACE) {
-            s->location = (unsigned)index;
+            s->location = place_at(s, (unsigned)index);
             solo_refresh(t, s);
         } else if (row == ROW_SOLO_CONTENT) {
             s->outer_content = (unsigned)index;
@@ -2410,8 +2481,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
                     int step_turn = in.right - in.left;
                     int turn = step_turn + activate > 1 ? 1 : step_turn + activate;
                     if (sel == ROW_SOLO_PLACE) {
-                        s->location = (s->location + BOAT_LOCATION_COUNT + 1 + turn)
-                            % (BOAT_LOCATION_COUNT + 1);
+                        boat_title_turn_place(s, turn);
                         solo_refresh(&t, s);
                     } else if (sel == ROW_SOLO_CONTENT && turn) {
                         s->outer_content
@@ -2672,9 +2742,10 @@ void boat_title_defaults(BoatTitleSettings *s)
 #endif
 }
 
-void boat_title_load(BoatTitleSettings *s)
+void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)
 {
     boat_title_defaults(s);
+    s->worlds = worlds;
     char path[4096], line[160];
     FILE *file = settings_path(path, sizeof(path)) ? fopen(path, "r") : NULL;
     if (!file)
@@ -2706,6 +2777,8 @@ void boat_title_load(BoatTitleSettings *s)
                 s->location = BOAT_LOCATION_COUNT;
             else if (location)
                 s->location = location->id;
+            else
+                boat_title_select_world(s, value); // One that has gone keeps the default place.
         } else if (!strcmp(line, "waves"))
             s->waves = !strcmp(value, "on");
         else if (!strcmp(line, "smooth_edges"))
@@ -2742,8 +2815,11 @@ void boat_title_save(const BoatTitleSettings *s)
     fprintf(file, "name=%s\naddress=%s\nskin=%s\nmouse_steering=%s\nsoundtrack=%s\n", s->name,
         s->address, boat_skin_name(s->skin), s->mouse_steering ? "on" : "off",
         boat_music(s->soundtrack)->id);
+    const WakeWorld *world = boat_title_world(s);
     fprintf(file, "location=%s\nwaves=%s\nsmooth_edges=%s\nouter_content=%s\n",
-        s->location == BOAT_LOCATION_COUNT ? "course" : boat_location(s->location)->name,
+        world                                    ? world->id
+            : s->location >= BOAT_LOCATION_COUNT ? "course"
+                                                 : boat_location(s->location)->name,
         s->waves ? "on" : "off", s->smooth_edges ? "on" : "off",
         boat_title_outer_content(s->outer_content));
     fprintf(file, "resolution=%s\n", boat_resolution_name(s->resolution));

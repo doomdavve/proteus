@@ -1,6 +1,7 @@
 #ifndef BOAT_TITLE_H
 #define BOAT_TITLE_H
 #include "render/boat_screen.h"
+#include "wake_velocity/wake_velocity_worlds.h"
 
 #include <stdbool.h>
 
@@ -9,7 +10,10 @@
 typedef struct {
     char name[17]; // The multiplayer nick: BOAT_NET_NAME_BYTES.
     char address[64]; // HOST:PORT for MULTIPLAYER.
-    unsigned location; // Single-player location; BOAT_LOCATION_COUNT selects the basin trial.
+    // Single-player place: a location, BOAT_LOCATION_COUNT for the basin trial, or
+    // BOAT_LOCATION_COUNT + 1 + N for entry N of WORLDS.
+    unsigned location;
+    WakeWorlds *worlds; // Not remembered: the registry's offers; NULL (defaults) for none.
     bool waves, smooth_edges;
     BoatResolution resolution; // Scene pixels for the title and every launch from it.
     unsigned skin; // Single-player livery; rooms colour boats by slot.
@@ -77,8 +81,18 @@ bool boat_title_lighting_cli(
     unsigned lighting, int extra_count, char **extra, const char **option, const char **value);
 
 void boat_title_defaults(BoatTitleSettings *settings);
+// The entry a place selects, or NULL for a built-in place.
+WakeWorld *boat_title_world(const BoatTitleSettings *settings);
+// The place of WORLDS' entry ID, if it is offered.
+bool boat_title_select_world(BoatTitleSettings *settings, const char *id);
+// The PLACE row TURN steps on, in its order: the locations, the basin trial, the offered worlds.
+void boat_title_turn_place(BoatTitleSettings *settings, int turn);
+// Back to the default place when the selected world is no longer offered.
+void boat_title_check_place(BoatTitleSettings *settings);
+// The place's player-facing name.
+const char *boat_title_place(const BoatTitleSettings *settings);
 // Remembered between launches in the per-user data directory; defaults when absent.
-void boat_title_load(BoatTitleSettings *settings);
+void boat_title_load(BoatTitleSettings *settings, WakeWorlds *worlds);
 void boat_title_save(const BoatTitleSettings *settings);
 // Run the menu until the player chooses. JOIN and HOST have already shown a status frame.
 BoatTitleChoice boat_title_run(BoatTitleSettings *settings);

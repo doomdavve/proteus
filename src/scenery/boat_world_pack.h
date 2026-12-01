@@ -62,6 +62,8 @@ typedef struct {
 // in every function here.
 // The budget is the only exception: it also bounds the decoding here.
 bool boat_world_pack_verify(const void *bytes, size_t size, BoatWorldPackFailure *failure);
+// The same for a regular file of at most BOAT_WORLD_PACK_BYTES.
+bool boat_world_pack_verify_file(const char *path, BoatWorldPackFailure *failure);
 // Fill PACK, which must be zeroed or left, with a checked world: the format, the core's route,
 // flock and service validators, then open, scenery, collision map and boat_world_check, which must
 // find nothing. Version 1 packs carry no water atlas or ambient occlusion. True: the world is open
@@ -74,6 +76,9 @@ bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t si
     BoatWorldPackFailure *failure);
 // The same from a regular file of at most BOAT_WORLD_PACK_BYTES.
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure);
+// Give a loaded PACK's definition its own command-line and player-facing spelling, borrowed until
+// it is left. Loading copies Skerry Reach's.
+void boat_world_pack_name(BoatWorldPack *pack, const char *name, const char *title);
 // Return the resources, release the scenery and its sidecars, close the world and free everything,
 // in that order; PACK is zeroed. False, changing nothing, while a view, chart or other resources
 // borrow the world. Sessions borrow PACK's resources uncounted: destroy them first. True for a
