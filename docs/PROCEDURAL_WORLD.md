@@ -139,9 +139,9 @@ rejections, stage timings and drops in `manifest.json["diagnostics"]` and, when 
 no bake directory; see [bake and start diagnostics](procedural/README.md#bake-and-start-diagnostics--g5f-2026-11-30).
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
-carries its own seed (a mismatch is an error) with optional inland `relief` and a land `palette` of
-height bands (`tools/world_recipe.py` validates it strictly; `tools/recipes/lofoten.json` is the
-example). Relief is added above the plain heights only inland and away from role sites, so the
+carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
+`village_shelf_m` and a land `palette` of height bands (`tools/world_recipe.py` validates it strictly;
+`tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
 `python3 -I tools/skyline_measure.py PLAIN_DIR [BAKE_DIR...]` prints the land horizon's elevation
@@ -152,8 +152,26 @@ when comparing with the shipped bakes: the bake function's own default is 16.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
-  --recipe tools/recipes/lofoten.json --output build/tw1/lofoten
+  --recipe tools/recipes/lofoten.json --output build/tw2/lofoten
 ```
+
+**Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
+manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the
+bake's quarter turns. They only raise land, so they cannot change the water.
+
+| Kind | Keys |
+| --- | --- |
+| `peak` | `at` [x, z] on land, `height_m` 1..655.35, `radius_m` 32..3000; optional `rough` 0..1 (0.5), `sharp` 0.25..4 (1.3) |
+| `ridge` | `points` 2..16 of [x, z] (it may cross water), otherwise as `peak` |
+| `cliff` | `at`, `radius_m`, `slope` 0.1..8: steepens the rise from the shore there, raises nothing itself |
+
+`height_m` is an upper bound above the sea; the highest stamp wins. `sharp` below 1 makes a dome,
+above 1 a horn; `rough` bends the plan and cuts the crest with noise of the seed. From 10 m inland
+the ground may rise 0.85 m per metre from the shore (or the cliff's `slope`), varied by gullies, so
+a summit needs land around it. The shelves' keep factor scales every stamp. `village_shelf_m`
+(0..400, default 0) widens the shelf of every village site for relief and stamps: house, wharf and
+footway layouts read the ground beyond the plain 75 m, and steeper ground there moves or drops them.
+A point outside the map or a peak on water fails the bake. The bake's shape is a function of recipe and seed.
 
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route
