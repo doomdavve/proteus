@@ -2,6 +2,7 @@
 #include "music/boat_music_voice.h"
 
 #include <emscripten.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,75 +124,140 @@ bool boat_music_sunvox_render(float *stereo_out, unsigned frames, uint32_t sv_ti
     return web_sv_render(stereo_out, frames, sv_ticks) != 0;
 }
 
+typedef struct {
+    char *buf;
+    size_t cap;
+    size_t len;
+} JsonWriter;
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 2, 3)))
+#endif
+static bool json_appendf(JsonWriter *w, const char *fmt, ...)
+{
+    if (!w || !w->buf || w->len >= w->cap)
+        return false;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(w->buf + w->len, w->cap - w->len, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= w->cap - w->len)
+        return false;
+    w->len += (size_t)n;
+    return true;
+}
+
+static bool json_append_ctls(JsonWriter *w, const BoatMusicSunvoxCtl *ctls, unsigned count)
+{
+    if (!json_appendf(w, "["))
+        return false;
+    for (unsigned i = 0; i < count; ++i) {
+        if (!json_appendf(w, "%s[%d,%d]", i ? "," : "", ctls[i].ctl, ctls[i].val))
+            return false;
+    }
+    return json_appendf(w, "]");
+}
+
+static bool upload_ref_wave(const BoatMusicSunvoxRefCache *cache, BoatMusicWave wave, int ref_idx)
+{
+    if (ref_idx < 0 || ref_idx >= 3)
+        return false;
+    if (web_sv_has_ref_wave((unsigned)ref_idx))
+        return true;
+    unsigned char *owned = NULL;
+    const unsigned char *wav = NULL;
+    size_t size = 0;
+    if (cache && cache->wav[ref_idx] && cache->size[ref_idx]) {
+        wav = cache->wav[ref_idx];
+        size = cache->size[ref_idx];
+    } else if (boat_music_reference_wave(wave, &owned, &size)) {
+        wav = owned;
+    } else {
+        return false;
+    }
+    bool uploaded = web_sv_set_ref_wave((unsigned)ref_idx, wav, (unsigned)size) != 0;
+    free(owned);
+    return uploaded;
+}
+
 bool boat_music_sunvox_prepare_slot(int slot, const BoatMusicPackage *package, unsigned mood,
     bool with_master_amp, const BoatMusicSunvoxRefCache *cache, BoatMusicSunvoxSlotGraph *out_graph)
 {
-    if (!package || mood >= package->mood_count || !out_graph)
+    if (!package || !package->part_count || package->part_count > BOAT_MUSIC_PARTS_MAX
+        || mood >= package->mood_count || !out_graph)
         return false;
     BoatMusicSunvoxSlotGraph graph = { 0 };
     graph.part_count = package->part_count;
     graph.master_amp = with_master_amp ? 0 : -1;
+    graph.chorus_in = -1;
     const BoatMusicMood *selection = &package->moods[mood];
 
-    char spec[2048];
-    int n = snprintf(spec, sizeof(spec), "{\"master\":%d,\"parts\":[", with_master_amp ? 1 : 0);
-    if (n < 0 || (size_t)n >= sizeof(spec))
+    char spec_json[8192];
+    JsonWriter w = { .buf = spec_json, .cap = sizeof(spec_json), .len = 0 };
+    if (!json_appendf(&w, "{\"master\":%d,\"parts\":[", with_master_amp ? 1 : 0))
         return false;
-    size_t at = (size_t)n;
 
+    bool any_chorus = false;
     for (unsigned part = 0; part < package->part_count; ++part) {
+        if (package->parts[part].voice >= package->voice_count)
+            return false;
         const BoatMusicVoice *voice = &package->voices[package->parts[part].voice];
         const BoatMusicControl *control = &selection->controls[part];
-        bool reference = voice->wave >= BOAT_MUSIC_BOATING_KEYS;
-        int ref_idx = reference ? (int)(voice->wave - BOAT_MUSIC_BOATING_KEYS) : -1;
-        if (reference) {
-            if (ref_idx < 0 || ref_idx >= 3)
-                return false;
-            if (!web_sv_has_ref_wave((unsigned)ref_idx)) {
-                unsigned char *owned = NULL;
-                const unsigned char *wav = NULL;
-                size_t size = 0;
-                if (cache && cache->wav[ref_idx] && cache->size[ref_idx]) {
-                    wav = cache->wav[ref_idx];
-                    size = cache->size[ref_idx];
-                } else if (boat_music_reference_wave(voice->wave, &owned, &size)) {
-                    wav = owned;
-                } else {
-                    return false;
-                }
-                bool uploaded = web_sv_set_ref_wave((unsigned)ref_idx, wav, (unsigned)size) != 0;
-                free(owned);
-                if (!uploaded)
-                    return false;
-            }
-        }
-        unsigned attack = boat_music_sunvox_envelope_ticks(voice->attack_ms);
+        BoatMusicSunvoxVoiceSpec spec;
+        if (!boat_music_sunvox_build_voice_spec(voice, &spec))
+            return false;
+        if (spec.ref_index >= 0 && !upload_ref_wave(cache, voice->wave, spec.ref_index))
+            return false;
+        if (spec.use_chorus)
+            any_chorus = true;
+
         unsigned release = boat_music_sunvox_envelope_ticks(voice->release_ms);
-        int gain = boat_music_sunvox_gain_ctl(control->gain);
-        int cutoff = boat_music_sunvox_cutoff_ctl(reference, control->brightness);
+        int gain = boat_music_sunvox_gain_ctl_base(spec.base_vol, control->gain);
+        int cutoff = boat_music_sunvox_cutoff_ctl(spec.wide_cutoff, control->brightness);
 
         graph.generators[part] = (int)part;
         graph.filters[part] = (int)part;
         graph.polyphony[part] = voice->polyphony;
         graph.release_frames[part]
             = ((uint64_t)release * BOAT_MUSIC_SUNVOX_SAMPLE_RATE + 255u) / 256u;
-        graph.is_reference[part] = reference;
+        graph.base_vol[part] = spec.base_vol;
+        graph.wide_cutoff[part] = spec.wide_cutoff;
         graph.last_gain_ctl[part] = gain;
         graph.last_cutoff_ctl[part] = cutoff;
 
-        n = snprintf(spec + at, sizeof(spec) - at,
-            "%s{\"wave\":%d,\"ref\":%d,\"att\":%u,\"rel\":%u,\"poly\":%u,\"gain\":%d,\"cut\":%d}",
-            part ? "," : "", (int)voice->wave, ref_idx, attack, release, voice->polyphony, gain,
-            cutoff);
-        if (n < 0 || (size_t)n >= sizeof(spec) - at)
+        if (!json_appendf(&w,
+                "%s{\"mod\":\"%s\",\"relnote\":%d,\"ref\":%d,\"poly\":%u,\"gain\":%d,\"cut\":%d,"
+                "\"chorus\":%s,\"ctls\":",
+                part ? "," : "", spec.module_type, spec.relnote, spec.ref_index, voice->polyphony,
+                gain, cutoff, spec.use_chorus ? "true" : "false")
+            || !json_append_ctls(&w, spec.ctls, spec.ctl_count) || !json_appendf(&w, "}"))
             return false;
-        at += (size_t)n;
     }
-    n = snprintf(spec + at, sizeof(spec) - at, "]}");
-    if (n < 0 || (size_t)n >= sizeof(spec) - at)
+
+    if (!json_appendf(&w, "]"))
+        return false;
+    if (any_chorus) {
+        graph.chorus_in = 0;
+        BoatMusicSunvoxChorusSpec chorus;
+        boat_music_sunvox_chorus_spec(&chorus);
+        if (!json_appendf(&w, ",\"chorus\":["))
+            return false;
+        for (unsigned i = 0; i < BOAT_MUSIC_SUNVOX_CHORUS_MODULES; ++i) {
+            const BoatMusicSunvoxChorusModule *m = &chorus.modules[i];
+            if (!json_appendf(&w,
+                    "%s{\"mod\":\"%s\",\"name\":\"%s\",\"sink\":%s,\"next\":%d,\"ctls\":",
+                    i ? "," : "", m->module_type, m->name, m->connect_sink ? "true" : "false",
+                    m->next_module)
+                || !json_append_ctls(&w, m->ctls, m->ctl_count) || !json_appendf(&w, "}"))
+                return false;
+        }
+        if (!json_appendf(&w, "]"))
+            return false;
+    }
+    if (!json_appendf(&w, "}"))
         return false;
 
-    if (!web_sv_prepare_slot(slot, spec))
+    if (!web_sv_prepare_slot(slot, spec_json))
         return false;
     *out_graph = graph;
     return true;
@@ -210,8 +276,8 @@ bool boat_music_sunvox_set_part_control(int slot, BoatMusicSunvoxSlotGraph *grap
 {
     if (!graph || part >= graph->part_count)
         return false;
-    int gain = boat_music_sunvox_gain_ctl(gain_q16);
-    int cutoff = boat_music_sunvox_cutoff_ctl(graph->is_reference[part], brightness_q16);
+    int gain = boat_music_sunvox_gain_ctl_base(graph->base_vol[part], gain_q16);
+    int cutoff = boat_music_sunvox_cutoff_ctl(graph->wide_cutoff[part], brightness_q16);
     if (gain == graph->last_gain_ctl[part] && cutoff == graph->last_cutoff_ctl[part])
         return true;
     if (!web_sv_set_part_control(slot, part, gain, cutoff))

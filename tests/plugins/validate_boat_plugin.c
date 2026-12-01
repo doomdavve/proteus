@@ -3656,6 +3656,73 @@ static int music_assets_and_wire(void)
     CHECK(
         boat_plugin_decode_free(&plain_manifest, &no_grant, &free_out, &d) == BOAT_PLUGIN_MANIFEST);
     free(wire);
+    // Wire round-trip and invalid-wave rejection for the 13 new host-owned sound-bank voices.
+    {
+        static const char bank_json[]
+            = "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":["
+              "{\"id\":\"pad\",\"wave\":\"juno-pad\",\"attack_ms\":80,\"release_ms\":600,"
+              "\"polyphony\":3},"
+              "{\"id\":\"ep\",\"wave\":\"fm-epiano\",\"attack_ms\":6,\"release_ms\":300,"
+              "\"polyphony\":2},"
+              "{\"id\":\"kick\",\"wave\":\"punch-kick\",\"attack_ms\":4,\"release_ms\":120,"
+              "\"polyphony\":1}]}";
+        static const char lua_src[]
+            = "return { free={version=1}, music={version=1,cue='bank-wire',bank='instruments',"
+              "tempo_milli_bpm=100000,beats_per_bar=4,ticks_per_quarter=96,phrase_ticks=1536,"
+              "parts={{id='p1',voice='pad'},{id='p2',voice='ep'},{id='p3',voice='kick'}},"
+              "default_mood='calm',moods={"
+              "{id='calm',controls={{part='p1',gain=.5,brightness=.4},"
+              "{part='p2',gain=.6,brightness=.5},{part='p3',gain=.8,brightness=.7}},"
+              "notes={{tick=0,duration=96,part='p1',note=60,velocity=80}}},"
+              "{id='live',controls={{part='p1',gain=.6,brightness=.6},"
+              "{part='p2',gain=.7,brightness=.7},{part='p3',gain=.9,brightness=.8}},"
+              "notes={{tick=0,duration=96,part='p2',note=64,velocity=90}}}}}}";
+        char bank_sha[65], mf_buf[1024];
+        boat_music_sha256_hex(bank_json, strlen(bank_json), bank_sha);
+        snprintf(mf_buf, sizeof(mf_buf),
+            "{\"id\":\"example.bankwire\",\"name\":\"Bank Wire\",\"api\":1,\"kind\":\"free\","
+            "\"entry\":\"main.lua\",\"location\":\"outer\","
+            "\"capabilities\":[\"free.define\",\"music.define\"],\"state_version\":1,"
+            "\"assets\":[{\"id\":\"instruments\",\"path\":\"bank.json\","
+            "\"format\":\"proteus.synth-bank.v1\",\"bytes\":%zu,\"sha256\":\"%s\"}]}",
+            strlen(bank_json), bank_sha);
+        BoatPluginManifest mf = { 0 };
+        CHECK(boat_plugin_parse_manifest(mf_buf, strlen(mf_buf), NULL, &mf, &d) == BOAT_PLUGIN_OK);
+        memset(decoded, 0, sizeof(*decoded));
+        decoded->kind = BOAT_PLUGIN_KIND_FREE;
+        decoded->manifest_size = strlen(mf_buf);
+        memcpy(decoded->manifest, mf_buf, decoded->manifest_size);
+        decoded->source_size = strlen(lua_src);
+        memcpy(decoded->source, lua_src, decoded->source_size);
+        CHECK(boat_plugin_lua_free(lua_src, strlen(lua_src), mf.entry, &boat_plugin_default_limits,
+                  &decoded->free, &d)
+            == BOAT_PLUGIN_OK);
+        BoatPluginBundle bundle = { .manifest = mf_buf,
+            .manifest_size = strlen(mf_buf),
+            .source = lua_src,
+            .source_size = strlen(lua_src) };
+        CHECK(boat_music_package_decode_manifest(
+                  &mf, &bundle, bank_json, strlen(bank_json), &decoded->music, &d)
+            == BOAT_PLUGIN_OK);
+        decoded->has_music = true;
+        decoded->asset_size = strlen(bank_json);
+        memcpy(decoded->asset, bank_json, decoded->asset_size);
+        size_t sz = boat_plugin_wire_size(decoded);
+        CHECK(sz > 0);
+        unsigned char *wbytes = malloc(sz);
+        size_t wlen = 0;
+        CHECK(wbytes && boat_plugin_wire_encode(decoded, wbytes, sz, &wlen) && wlen == sz);
+        CHECK(boat_plugin_wire_decode(wbytes, sz, back, &d));
+        CHECK(back->has_music && back->music.voice_count == 3);
+        CHECK(back->music.voices[0].wave == BOAT_MUSIC_JUNO_PAD
+            && back->music.voices[1].wave == BOAT_MUSIC_FM_EPIANO
+            && back->music.voices[2].wave == BOAT_MUSIC_PUNCH_KICK);
+        // Reject out-of-range wave enum encoded onto the wire.
+        decoded->music.voices[0].wave = BOAT_MUSIC_WAVE_COUNT;
+        CHECK(boat_plugin_wire_encode(decoded, wbytes, sz, &wlen));
+        CHECK(!boat_plugin_wire_decode(wbytes, sz, back, &d));
+        free(wbytes);
+    }
     free(rev);
     free(back);
     free(decoded);

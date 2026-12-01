@@ -291,6 +291,124 @@ static bool run(void)
     objective.music_control_enabled = false;
     CHECK(boat_music_package_check_objective(p, &objective, &d) == BOAT_PLUGIN_SCHEMA);
     CHECK(!strcmp(d.file, "main.lua") && !strcmp(d.field, "commands[1]"));
+
+    // All 13 new host-owned voice names decode with standard envelope bounds and distinct digests.
+    static const struct {
+        const char *name;
+        BoatMusicWave wave;
+        unsigned attack_ms;
+        unsigned release_ms;
+        unsigned polyphony;
+    } new_voices[] = {
+        { "juno-pad", BOAT_MUSIC_JUNO_PAD, 4, 10, 4 },
+        { "juno-strings", BOAT_MUSIC_JUNO_STRINGS, 80, 450, 4 },
+        { "sh101-bass", BOAT_MUSIC_SH101_BASS, 6, 80, 1 },
+        { "synth-pluck", BOAT_MUSIC_SYNTH_PLUCK, 5, 160, 3 },
+        { "analog-lead", BOAT_MUSIC_ANALOG_LEAD, 10, 120, 2 },
+        { "analog-brass", BOAT_MUSIC_ANALOG_BRASS, 45, 220, 3 },
+        { "sub-bass", BOAT_MUSIC_SUB_BASS, 8, 90, 1 },
+        { "fm-epiano", BOAT_MUSIC_FM_EPIANO, 6, 300, 4 },
+        { "fm-bell", BOAT_MUSIC_FM_BELL, 4, 800, 3 },
+        { "fm-bass", BOAT_MUSIC_FM_BASS, 5, 70, 1 },
+        { "warm-organ", BOAT_MUSIC_WARM_ORGAN, 12, 110, 4 },
+        { "drum-kit", BOAT_MUSIC_DRUM_KIT, 4, 180, 4 },
+        { "punch-kick", BOAT_MUSIC_PUNCH_KICK, 500, 2000, 2 },
+    };
+    CHECK(!boat_music_wave_is_valid((BoatMusicWave)-1));
+    CHECK(!boat_music_wave_is_valid(BOAT_MUSIC_WAVE_COUNT));
+    for (int w = BOAT_MUSIC_SINE; w <= BOAT_MUSIC_SQUARE; w++) {
+        CHECK(boat_music_wave_is_valid((BoatMusicWave)w));
+        CHECK(!boat_music_wave_is_boating_ref((BoatMusicWave)w));
+    }
+    char prev_digest[65] = { 0 };
+    for (unsigned i = 0; i < sizeof(new_voices) / sizeof(new_voices[0]); i++) {
+        char sha[65], recomputed[65];
+        snprintf(bank, sizeof(bank),
+            "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","
+            "\"wave\":\"%s\",\"attack_ms\":%u,\"release_ms\":%u,\"polyphony\":%u}]}",
+            new_voices[i].name, new_voices[i].attack_ms, new_voices[i].release_ms,
+            new_voices[i].polyphony);
+        boat_music_sha256_hex(bank, strlen(bank), sha);
+        make_manifest(bank, sha);
+        CHECK(decode(SOURCE, bank, p, &d) == BOAT_PLUGIN_OK);
+        CHECK(p->voices[0].wave == new_voices[i].wave);
+        CHECK(boat_music_wave_is_valid(p->voices[0].wave));
+        CHECK(!boat_music_wave_is_boating_ref(p->voices[0].wave));
+        CHECK(boat_music_package_validate(p, &d) == BOAT_PLUGIN_OK);
+        CHECK(boat_music_package_compute_digest(p, bank, strlen(bank), recomputed, &d));
+        CHECK(!strcmp(recomputed, p->digest));
+        if (prev_digest[0])
+            CHECK(strcmp(prev_digest, p->digest) != 0);
+        snprintf(prev_digest, sizeof(prev_digest), "%s", p->digest);
+    }
+    // Standard attack/release bounds (4..500, 10..2000) apply to the new voices; out-of-range
+    // fails.
+    static const unsigned bad_env[][2] = { { 3, 10 }, { 501, 10 }, { 4, 9 }, { 4, 2001 } };
+    *before = *p;
+    for (unsigned i = 0; i < sizeof(bad_env) / sizeof(bad_env[0]); i++) {
+        char sha[65];
+        snprintf(bank, sizeof(bank),
+            "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","
+            "\"wave\":\"juno-pad\",\"attack_ms\":%u,\"release_ms\":%u,\"polyphony\":2}]}",
+            bad_env[i][0], bad_env[i][1]);
+        boat_music_sha256_hex(bank, strlen(bank), sha);
+        make_manifest(bank, sha);
+        CHECK(decode(SOURCE, bank, p, &d) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!memcmp(p, before, sizeof(*p)));
+    }
+    // Unknown wave name and invalid enum values are rejected.
+    {
+        char sha[65];
+        snprintf(bank, sizeof(bank),
+            "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","
+            "\"wave\":\"unknown-synth\",\"attack_ms\":16,\"release_ms\":250,\"polyphony\":2}]}");
+        boat_music_sha256_hex(bank, strlen(bank), sha);
+        make_manifest(bank, sha);
+        CHECK(decode(SOURCE, bank, p, &d) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!memcmp(p, before, sizeof(*p)));
+        p->voices[0].wave = BOAT_MUSIC_WAVE_COUNT;
+        CHECK(boat_music_package_validate(p, &d) == BOAT_PLUGIN_SCHEMA);
+        p->voices[0].wave = (BoatMusicWave)-1;
+        CHECK(boat_music_package_validate(p, &d) == BOAT_PLUGIN_SCHEMA);
+        *p = *before;
+    }
+    // Legacy boating-* reference voices retain their strict attack (12/75 ms) and 10 ms release.
+    static const struct {
+        const char *name;
+        BoatMusicWave wave;
+        unsigned good_attack;
+        unsigned bad_attack;
+        unsigned bad_release;
+    } boating_voices[] = {
+        { "boating-keys", BOAT_MUSIC_BOATING_KEYS, 12, 16, 250 },
+        { "boating-hum", BOAT_MUSIC_BOATING_HUM, 75, 12, 10 },
+        { "boating-bass", BOAT_MUSIC_BOATING_BASS, 12, 16, 20 },
+    };
+    for (unsigned i = 0; i < sizeof(boating_voices) / sizeof(boating_voices[0]); i++) {
+        char sha[65];
+        snprintf(bank, sizeof(bank),
+            "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","
+            "\"wave\":\"%s\",\"attack_ms\":%u,\"release_ms\":10,\"polyphony\":2}]}",
+            boating_voices[i].name, boating_voices[i].good_attack);
+        boat_music_sha256_hex(bank, strlen(bank), sha);
+        make_manifest(bank, sha);
+        CHECK(decode(SOURCE, bank, p, &d) == BOAT_PLUGIN_OK);
+        CHECK(p->voices[0].wave == boating_voices[i].wave);
+        CHECK(boat_music_wave_is_valid(p->voices[0].wave));
+        CHECK(boat_music_wave_is_boating_ref(p->voices[0].wave));
+        *before = *p;
+
+        snprintf(bank, sizeof(bank),
+            "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","
+            "\"wave\":\"%s\",\"attack_ms\":%u,\"release_ms\":%u,\"polyphony\":2}]}",
+            boating_voices[i].name, boating_voices[i].bad_attack, boating_voices[i].bad_release);
+        boat_music_sha256_hex(bank, strlen(bank), sha);
+        make_manifest(bank, sha);
+        CHECK(decode(SOURCE, bank, p, &d) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!memcmp(p, before, sizeof(*p)));
+    }
+    p->voices[0].release_ms = 20;
+    CHECK(boat_music_package_validate(p, &d) == BOAT_PLUGIN_SCHEMA);
     free(before);
     free(p);
     return true;

@@ -110,6 +110,16 @@ if(TARGET music_audition)
   add_test(NAME music_am2_render_is_valid COMMAND validate_music_am2_render
     "${_music_sdk_library}" ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition)
   set_tests_properties(music_am2_render_is_valid PROPERTIES LABELS "audio;cpu;slow")
+
+  add_executable(validate_music_bank_render tests/audio/validate_music_bank_render.c)
+  target_link_libraries(validate_music_bank_render PRIVATE proteus_music_am1)
+  if(NOT APPLE AND NOT MSVC)
+    target_link_libraries(validate_music_bank_render PRIVATE m)
+  endif()
+  target_compile_options(validate_music_bank_render PRIVATE ${PROTEUS_WARNINGS})
+  add_test(NAME music_bank_render_is_valid COMMAND validate_music_bank_render
+    "${_music_sdk_library}")
+  set_tests_properties(music_bank_render_is_valid PROPERTIES LABELS "audio;cpu;slow")
 endif()
 
 if(TARGET music_audition)

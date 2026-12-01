@@ -26,8 +26,32 @@ typedef enum {
     BOAT_MUSIC_SQUARE,
     BOAT_MUSIC_BOATING_KEYS,
     BOAT_MUSIC_BOATING_HUM,
-    BOAT_MUSIC_BOATING_BASS
+    BOAT_MUSIC_BOATING_BASS,
+    BOAT_MUSIC_JUNO_PAD,
+    BOAT_MUSIC_JUNO_STRINGS,
+    BOAT_MUSIC_SH101_BASS,
+    BOAT_MUSIC_SYNTH_PLUCK,
+    BOAT_MUSIC_ANALOG_LEAD,
+    BOAT_MUSIC_ANALOG_BRASS,
+    BOAT_MUSIC_SUB_BASS,
+    BOAT_MUSIC_FM_EPIANO,
+    BOAT_MUSIC_FM_BELL,
+    BOAT_MUSIC_FM_BASS,
+    BOAT_MUSIC_WARM_ORGAN,
+    BOAT_MUSIC_DRUM_KIT,
+    BOAT_MUSIC_PUNCH_KICK,
+    BOAT_MUSIC_WAVE_COUNT
 } BoatMusicWave;
+
+static inline bool boat_music_wave_is_valid(BoatMusicWave w)
+{
+    return (unsigned)w < (unsigned)BOAT_MUSIC_WAVE_COUNT;
+}
+
+static inline bool boat_music_wave_is_boating_ref(BoatMusicWave w)
+{
+    return w >= BOAT_MUSIC_BOATING_KEYS && w <= BOAT_MUSIC_BOATING_BASS;
+}
 
 typedef struct {
     char id[BOAT_PLUGIN_MUSIC_TEXT];
