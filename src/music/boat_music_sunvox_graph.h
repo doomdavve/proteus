@@ -37,6 +37,7 @@ typedef struct {
     int last_cutoff_ctl[BOAT_MUSIC_PARTS_MAX];
 } BoatMusicSunvoxSlotGraph;
 
+bool boat_music_sunvox_available(void);
 bool boat_music_sunvox_load(const char *sdk_library, uint32_t init_flags,
     uint32_t *out_ticks_per_second, char *error, size_t error_capacity);
 bool boat_music_sunvox_load_mode(const char *sdk_library, BoatMusicSunvoxMode mode,

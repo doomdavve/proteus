@@ -61,6 +61,22 @@ endif()
 add_test(NAME music_select_is_valid COMMAND validate_music_select)
 set_tests_properties(music_select_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
+add_executable(validate_music_controller tests/audio/validate_music_controller.c
+  apps/wake_velocity/wake_velocity_music_controller.c
+  apps/wake_velocity/boat_music_select.c)
+target_link_libraries(validate_music_controller PRIVATE proteus_music_runtime)
+if(NOT APPLE AND NOT MSVC)
+  target_link_libraries(validate_music_controller PRIVATE m)
+endif()
+target_compile_options(validate_music_controller PRIVATE ${PROTEUS_WARNINGS})
+if(TARGET music_audition)
+  get_target_property(_music_ctrl_sdk_library music_audition PROTEUS_SUNVOX_LIBRARY)
+  target_compile_definitions(validate_music_controller PRIVATE
+    PROTEUS_TEST_SUNVOX_LIBRARY="${_music_ctrl_sdk_library}")
+endif()
+add_test(NAME music_controller_is_valid COMMAND validate_music_controller)
+set_tests_properties(music_controller_is_valid PROPERTIES LABELS "audio;cpu;quick")
+
 if(TARGET music_audition)
   get_target_property(_music_sdk_library music_audition PROTEUS_SUNVOX_LIBRARY)
   add_executable(validate_music_render tests/audio/validate_music_render.c)

@@ -8,7 +8,6 @@
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
-#include "music/boat_music_engine.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
 #include "platform/cli_usage.h"
@@ -27,7 +26,6 @@
 #include "session/boat_time_control.h"
 #include "wake_velocity/boat_gpu_timer.h"
 #include "wake_velocity/boat_music.h"
-#include "wake_velocity/boat_music_select.h"
 #include "wake_velocity/boat_profile.h"
 #include "wake_velocity/wake_command.h"
 #include "wake_velocity/wake_console.h"
@@ -39,6 +37,7 @@
 #include "wake_velocity/wake_velocity_input.h"
 #include "wake_velocity/wake_velocity_lighting_review.h"
 #include "wake_velocity/wake_velocity_menu.h"
+#include "wake_velocity/wake_velocity_music.h"
 #include "wake_velocity/wake_velocity_performance.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 #include "wake_velocity/wake_velocity_scenery.h"
@@ -55,7 +54,6 @@
 #include "wake_velocity/wake_velocity_local.h"
 #include "wake_velocity/wake_velocity_net.h"
 #endif
-#include "audio/xm_audio.h"
 #include "platform/frame_pacer.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -1267,8 +1265,8 @@ static int study(int argc, char **argv)
     RenderTexture2D frame_target = { 0 };
     bool window_ready = false, window_owned = false, mouse_captured = false;
     BoatAudio audio = { 0 };
-    Music music = { 0 };
-    bool music_ready = false;
+    static WakeMusic wake_music;
+    memset(&wake_music, 0, sizeof(wake_music));
     float thrust_target = 0;
     BoatResetHold reset_hold = { 0 };
     BoatSession session;
@@ -1658,39 +1656,18 @@ static int study(int argc, char **argv)
     }
     if (!study_no_audio)
         boat_audio_init(&audio, BOAT_ENGINE_DEFAULT);
-    char music_path[4096];
-    BoatMusicSelectInput music_select = {
-        .user_choice = soundtrack,
-        .no_audio = study_no_audio,
-        .audio_device_ready = !study_no_audio && IsAudioDeviceReady(),
-        .backend_available = boat_music_engine_has_backend(),
-        .adaptive_state = BOAT_MUSIC_ADAPTIVE_NONE,
-        .has_active_cue = false,
-        .paused = false,
-        .focused = true,
-    };
-    BoatMusicSelectDecision music_decision = boat_music_select_resolve(&music_select);
-    const BoatMusic *track = music_decision.mode == BOAT_MUSIC_MODE_FIXED_XM
-        ? boat_music(music_decision.fixed_track)
-        : NULL;
-    if (!study_no_audio && track && track->asset
-        && !boat_asset_path(music_path, sizeof(music_path), track->asset))
-        goto cleanup;
-    if (music_decision.mode == BOAT_MUSIC_MODE_FIXED_XM && music_select.audio_device_ready && track
-        && track->asset) {
-        music = LoadMusicStream(music_path);
-        music_ready = IsMusicValid(music);
-        if (music_ready && !xm_music_start_at(&music, music_path, 0)) {
-            UnloadMusicStream(music);
-            music_ready = false;
-        }
-        if (music_ready) {
-            music.looping = true;
-            SetMusicVolume(music, track->volume);
-            PlayMusicStream(music);
-        } else {
-            TraceLog(LOG_WARNING, "Boating background music could not be loaded");
-        }
+    wake_music_init(&wake_music, soundtrack, study_no_audio);
+    uint64_t last_music_plugin_epoch = plugin_active ? plugin.host.epoch : 0;
+    unsigned last_music_plugin_number = plugin_active && boat_plugin_host_active(&plugin.host)
+        ? boat_plugin_host_active(&plugin.host)->number
+        : 0;
+    unsigned last_music_plugin_requests = plugin_active ? plugin.requests : 0;
+    int64_t last_music_objective_tick = -1;
+    if (plugin_active) {
+        const BoatPluginRevision *active_rev = boat_plugin_host_active(&plugin.host);
+        wake_music_set_session_music(&wake_music,
+            active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
+            false);
     }
     double accumulator = 0;
     bool work_was_active = false;
@@ -2424,20 +2401,55 @@ static int study(int argc, char **argv)
                     audio_input.grenade_tick = c->waves[i].born;
         }
 #endif
-        music_select.paused = help_visible || menu.open || menu_was_open
+        if (plugin_active) {
+            const BoatPluginRevision *active_rev = boat_plugin_host_active(&plugin.host);
+            if (plugin.host.epoch != last_music_plugin_epoch) {
+                unsigned rev_number = active_rev ? active_rev->number : 0;
+                bool is_undo = rev_number < last_music_plugin_number;
+                wake_music_set_session_music(&wake_music,
+                    active_rev && active_rev->has_music ? active_rev->music : NULL,
+                    plugin.host.epoch, is_undo);
+                last_music_plugin_epoch = plugin.host.epoch;
+                last_music_plugin_number = rev_number;
+            } else if (plugin.requests != last_music_plugin_requests && !plugin.staging
+                && plugin.alert && plugin.outcome && strcmp(plugin.outcome, "rejected") == 0) {
+                wake_music_note_reload_failure(&wake_music);
+                last_music_plugin_requests = plugin.requests;
+            }
+            if (!plugin.staging)
+                last_music_plugin_requests = plugin.requests;
+            if (!plugin.authority && plugin.run.objective.initialized
+                && plugin.run.objective.music_control_enabled
+                && plugin.run.objective.command_count > 0
+                && plugin.run.objective.tick != last_music_objective_tick) {
+                wake_music_consume_objective(
+                    &wake_music, &plugin.run.objective, last_music_plugin_number);
+                last_music_objective_tick = plugin.run.objective.tick;
+            }
+        }
+        bool room_race = false;
+        bool room_racing = false;
+        bool room_deathmatch = false;
+#ifdef PROTEUS_BOAT_NET
+        if (net) {
+            room_race = wake_room_race(net);
+            room_racing = room_race && net->client.race.phase == BOAT_RACE_RACING;
+            room_deathmatch = wake_room_deathmatch(net);
+        }
+#endif
+        bool course_racing = course && !session.runs.playing && session.course.enabled
+            && session.course.next_gate >= 1 && session.course.next_gate < BOAT_COURSE_GATES;
+        bool music_paused = help_visible || menu.open || menu_was_open
             || (session.runs.playing && session.runs.paused);
-        music_select.focused = IsWindowFocused();
-        music_decision = boat_music_select_resolve(&music_select);
+        BoatMusicContext music_context = wake_music_build_context(view_world->definition->id,
+            view->boat.position, water_speed, view->boat.planing, view->boat.wave_spray,
+            view->boat.engine_response, session.voyage.exposed, work_mode, course, course_racing,
+            room_race, room_racing, room_deathmatch, music_paused, IsWindowFocused());
+        BoatMusicSelectDecision music_decision
+            = wake_music_update(&wake_music, &music_context, fmin((double)GetFrameTime(), 0.1));
         boat_audio_update(&audio, audio_input,
             music_decision.allow_sfx && (active || console_simulating)
                 && (!session.runs.playing || !session.runs.paused));
-        if (music_ready) {
-            if (music_decision.play_music)
-                ResumeMusicStream(music);
-            else
-                PauseMusicStream(music);
-            UpdateMusicStream(music);
-        }
         metrics.audio_ms = (float)((boat_profile_time(true) - audio_started_at) * 1000.0);
         double ghost_started_at = boat_profile_time(true);
         ghost_view = NULL;
@@ -2891,8 +2903,7 @@ cleanup:
             (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
             object_life, object_height);
     }
-    if (music_ready)
-        UnloadMusicStream(music);
+    wake_music_close(&wake_music);
     boat_audio_destroy(&audio);
 #ifdef PROTEUS_BOAT_NET
     if (net)

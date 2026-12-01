@@ -5,7 +5,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
+#ifdef __EMSCRIPTEN__
+struct BoatMusicEngineLock {
+    int unused;
+};
+
+static bool lock_init(BoatMusicEngine *engine)
+{
+    (void)engine;
+    return true;
+}
+
+static void lock_destroy(BoatMusicEngine *engine) { (void)engine; }
+
+static void lock_acquire(BoatMusicEngine *engine) { (void)engine; }
+
+static void lock_release(BoatMusicEngine *engine) { (void)engine; }
+#elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -227,7 +243,7 @@ static bool dispatch_event_locked(
     return fail_err(error, error_capacity, "unknown scheduler event kind");
 }
 
-bool boat_music_engine_has_backend(void) { return true; }
+bool boat_music_engine_has_backend(void) { return boat_music_sunvox_available(); }
 
 bool boat_music_engine_init(
     BoatMusicEngine *engine, const char *sdk_library, char *error, size_t error_capacity)
@@ -383,6 +399,19 @@ bool boat_music_engine_stage_bundle(BoatMusicEngine *engine, const BoatPluginBun
     const char *bank, size_t bank_size, BoatPluginDiagnostic *diagnostic, char *error,
     size_t error_capacity)
 {
+#ifdef __EMSCRIPTEN__
+    (void)engine;
+    (void)bundle;
+    (void)bank;
+    (void)bank_size;
+    BoatPluginDiagnostic local = { .status = BOAT_PLUGIN_IO };
+    snprintf(local.file, sizeof(local.file), "main.lua");
+    snprintf(local.field, sizeof(local.field), "music.stage");
+    snprintf(local.message, sizeof(local.message), "browser staging decodes in worker");
+    if (diagnostic)
+        *diagnostic = local;
+    return fail_err(error, error_capacity, "browser staging decodes in worker");
+#else
     if (!engine || !engine->initialized)
         return fail_err(error, error_capacity, "music engine is not initialized");
     lock_acquire(engine);
@@ -420,6 +449,7 @@ bool boat_music_engine_stage_bundle(BoatMusicEngine *engine, const BoatPluginBun
     bool ok = boat_music_engine_stage_package(engine, candidate, diagnostic, error, error_capacity);
     free(candidate);
     return ok;
+#endif
 }
 
 bool boat_music_engine_commit(BoatMusicEngine *engine, BoatPluginDiagnostic *diagnostic)

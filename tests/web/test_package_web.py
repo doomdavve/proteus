@@ -112,9 +112,67 @@ def test_package_web_main():
         worker_text = (ROOT / "web/plugin_worker.js").read_bytes()
         worker_digest = hashlib.sha256(worker_text).hexdigest()[:16]
         assert (site / f"plugin_worker-{worker_digest}.js").is_file()
+        bridge_text = (ROOT / "web/music_bridge.js").read_bytes()
+        bridge_digest = hashlib.sha256(bridge_text).hexdigest()[:16]
+        assert (site / f"music_bridge-{bridge_digest}.js").is_file()
+        assert not (site / "sunvox").exists()
+        assert not (site / "licenses/sunvox").exists()
+        index_text = (site / "index.html").read_text(encoding="utf-8")
+        marker = "const webFiles = "
+        start = index_text.index(marker) + len(marker)
+        end = index_text.index(";\n", start)
+        web_files = json.loads(index_text[start:end])
+        assert web_files["music_bridge.js"] == f"music_bridge-{bridge_digest}.js"
+        assert "sunvox.js" not in web_files and "sunvox.wasm" not in web_files
         examples = list(site.glob("plugin_example-*.json"))
         assert len(examples) == 1
         assert json.loads(examples[0].read_text(encoding="utf-8"))["version"] == 2
+
+        # Optional --sunvox-sdk packaging copies SunVox JS/Wasm and all 4 notice files.
+        sdk_dir = Path(tmp) / "sunvox-sdk"
+        (sdk_dir / "js/lib").mkdir(parents=True)
+        (sdk_dir / "docs/license").mkdir(parents=True)
+        (sdk_dir / "js/lib/sunvox.js").write_text("// sunvox\n", encoding="utf-8")
+        (sdk_dir / "js/lib/sunvox.wasm").write_bytes(make_wasm([b"sunvox"]))
+        (sdk_dir / "js/lib/sunvox_lib_loader.js").write_text("// loader\n", encoding="utf-8")
+        for lic in package_web.SUNVOX_LICENSE_FILES:
+            (sdk_dir / "docs/license" / lic).write_text(f"notice {lic}\n", encoding="utf-8")
+        try:
+            sys.argv = [
+                "package_web.py", "--build-dir", str(build_dir),
+                "--raylib-license", str(raylib_lic), "--lua-license", str(lua_lic),
+                "--sunvox-sdk", str(sdk_dir), "--version", "test-v3-sunvox",
+            ]
+            package_web.main()
+        finally:
+            sys.argv = argv
+        assert (site / "sunvox/sunvox.js").is_file()
+        assert (site / "sunvox/sunvox.wasm").is_file()
+        assert (site / "sunvox/sunvox_lib_loader.js").is_file()
+        for lic in package_web.SUNVOX_LICENSE_FILES:
+            assert (site / "licenses/sunvox" / lic).is_file()
+        index_sv = (site / "index.html").read_text(encoding="utf-8")
+        start_sv = index_sv.index(marker) + len(marker)
+        end_sv = index_sv.index(";\n", start_sv)
+        web_files_sv = json.loads(index_sv[start_sv:end_sv])
+        assert web_files_sv["sunvox.js"] == "sunvox/sunvox.js"
+        assert web_files_sv["sunvox.wasm"] == "sunvox/sunvox.wasm"
+        assert web_files_sv["sunvox_lib_loader.js"] == "sunvox/sunvox_lib_loader.js"
+        assert web_files_sv["music_bridge.js"] == f"music_bridge-{bridge_digest}.js"
+
+        # Re-running without --sunvox-sdk removes stale SunVox artifacts.
+        try:
+            sys.argv = [
+                "package_web.py", "--build-dir", str(build_dir),
+                "--raylib-license", str(raylib_lic), "--lua-license", str(lua_lic),
+                "--version", "test-v3-clean",
+            ]
+            package_web.main()
+        finally:
+            sys.argv = argv
+        assert not (site / "sunvox").exists()
+        assert not (site / "licenses/sunvox").exists()
+
         # Positive check that assert_no_lua rejects Lua strings in wake_velocity.wasm.
         (build_dir / "wake_velocity.wasm").write_bytes(make_wasm([b"Lua 5.4"]))
         try:

@@ -412,33 +412,6 @@ bool boat_music_scheduler_stage_package(BoatMusicScheduler *scheduler,
     return true;
 }
 
-bool boat_music_scheduler_stage_bundle(BoatMusicScheduler *scheduler,
-    const BoatPluginBundle *bundle, const char *bank, size_t bank_size,
-    BoatPluginDiagnostic *diagnostic)
-{
-    if (!scheduler || !scheduler->initialized || !scheduler->started)
-        return fail_diag(scheduler, diagnostic, BOAT_PLUGIN_SCHEMA, "main.lua", "music",
-            "package '%s': scheduler is not active", active_pkg_name(scheduler));
-    BoatMusicPackage *candidate = calloc(1, sizeof(*candidate));
-    if (!candidate)
-        return fail_diag(scheduler, diagnostic, BOAT_PLUGIN_MEMORY, "main.lua", "music",
-            "package '%s': out of memory staging candidate", active_pkg_name(scheduler));
-    BoatPluginDiagnostic local = { 0 };
-    BoatPluginStatus status = boat_music_package_decode(bundle, bank, bank_size, candidate, &local);
-    if (status != BOAT_PLUGIN_OK) {
-        free(candidate);
-        scheduler->last_diagnostic = local;
-        if (diagnostic)
-            *diagnostic = local;
-        if (!scheduler->commit_pending)
-            boat_music_scheduler_discard(scheduler);
-        return false;
-    }
-    bool ok = boat_music_scheduler_stage_package(scheduler, candidate, diagnostic);
-    free(candidate);
-    return ok;
-}
-
 bool boat_music_scheduler_commit(BoatMusicScheduler *scheduler, BoatPluginDiagnostic *diagnostic)
 {
     if (!scheduler || !scheduler->started)

@@ -90,11 +90,39 @@ def build_version(root):
         return "unknown"
 
 
+SUNVOX_JS_FILES = ("sunvox.js", "sunvox.wasm", "sunvox_lib_loader.js")
+SUNVOX_LICENSE_FILES = ("LICENSE.txt", "libflac.txt", "sundog.txt", "tremor.txt")
+
+
+def stage_sunvox_sdk(sdk_dir, site, files):
+    """Copy pinned SunVox JS/Wasm files and license notices into the packaged web site."""
+    sdk_dir = Path(sdk_dir)
+    js_dir = sdk_dir / "js/lib"
+    license_dir = sdk_dir / "docs/license"
+    sunvox_out = site / "sunvox"
+    licenses_out = site / "licenses/sunvox"
+    sunvox_out.mkdir(parents=True, exist_ok=True)
+    licenses_out.mkdir(parents=True, exist_ok=True)
+    for name in SUNVOX_JS_FILES:
+        src = js_dir / name
+        if not src.is_file():
+            raise ValueError(f"Missing SunVox SDK web file: {src}")
+        shutil.copyfile(src, sunvox_out / name)
+        files[name] = f"sunvox/{name}"
+    for name in SUNVOX_LICENSE_FILES:
+        src = license_dir / name
+        if not src.is_file():
+            raise ValueError(f"Missing SunVox license notice: {src}")
+        shutil.copyfile(src, licenses_out / name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, required=True)
     parser.add_argument("--raylib-license", type=Path, required=True)
     parser.add_argument("--lua-license", type=Path)
+    parser.add_argument("--sunvox-sdk", type=Path,
+                        help="Optional SunVox SDK directory containing js/lib and docs/license")
     parser.add_argument("--version", help="Override the Git build version (e.g. source archives)")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
@@ -122,6 +150,16 @@ def main():
     worker_name = f"plugin_worker-{hashlib.sha256(worker).hexdigest()[:16]}.js"
     (site / worker_name).write_bytes(worker)
     files["plugin_worker.js"] = worker_name
+    bridge = (root / "web/music_bridge.js").read_bytes()
+    bridge_name = f"music_bridge-{hashlib.sha256(bridge).hexdigest()[:16]}.js"
+    (site / bridge_name).write_bytes(bridge)
+    files["music_bridge.js"] = bridge_name
+    if args.sunvox_sdk:
+        stage_sunvox_sdk(args.sunvox_sdk, site, files)
+    else:
+        for stale in (site / "sunvox", site / "licenses/sunvox"):
+            if stale.exists():
+                shutil.rmtree(stale)
     example = build_plugin_bundle(root / "plugins/langedrag")
     example_name = f"plugin_example-{hashlib.sha256(example).hexdigest()[:16]}.json"
     (site / example_name).write_bytes(example)
@@ -149,7 +187,8 @@ def main():
     # Remove outputs from earlier builds only, never unrelated files.
     for pattern in ("wake_velocity-*.js", "wake_velocity-*.wasm", "wake_velocity-*.data",
                     "scenery-*.bin", "water-atlas-*.bin", "ambient-*.bin", "plugin_stage-*.js",
-                    "plugin_stage-*.wasm", "plugin_worker-*.js", "plugin_example-*.json"):
+                    "plugin_stage-*.wasm", "plugin_worker-*.js", "music_bridge-*.js",
+                    "plugin_example-*.json"):
         for path in site.glob(pattern):
             if path.name not in files.values():
                 path.unlink()

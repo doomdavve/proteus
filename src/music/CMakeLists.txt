@@ -37,10 +37,16 @@ if(PROTEUS_SUNVOX_SDK AND NOT EMSCRIPTEN)
   endif()
 endif()
 
-if(_proteus_sunvox_library)
+if(EMSCRIPTEN)
   add_library(proteus_music_runtime STATIC
     boat_music_engine.c boat_music_engine.h
-    boat_music_sunvox_graph.c boat_music_sunvox_graph.h)
+    boat_music_sunvox_common.c boat_music_sunvox_graph_web.c boat_music_sunvox_graph.h)
+  target_include_directories(proteus_music_runtime PUBLIC ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_music_package)
+elseif(_proteus_sunvox_library)
+  add_library(proteus_music_runtime STATIC
+    boat_music_engine.c boat_music_engine.h
+    boat_music_sunvox_common.c boat_music_sunvox_graph.c boat_music_sunvox_graph.h)
   target_include_directories(proteus_music_runtime PUBLIC ${PROJECT_SOURCE_DIR}/src)
   target_include_directories(proteus_music_runtime SYSTEM PRIVATE "${PROTEUS_SUNVOX_SDK}/headers")
   target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_music_package

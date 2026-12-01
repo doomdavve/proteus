@@ -33,4 +33,8 @@ if(PROTEUS_NODE_EXECUTABLE)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_web_mouse_controls.cjs)
   set_tests_properties(web_mouse_controls PROPERTIES LABELS "cpu"
     PASS_REGULAR_EXPRESSION "web_mouse_controls=ok")
+  add_test(NAME web_music_bridge COMMAND ${PROTEUS_NODE_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_web_music_bridge.cjs)
+  set_tests_properties(web_music_bridge PROPERTIES LABELS "cpu;quick"
+    PASS_REGULAR_EXPRESSION "web_music_bridge=ok")
 endif()
