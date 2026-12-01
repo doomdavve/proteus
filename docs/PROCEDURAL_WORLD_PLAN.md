@@ -1179,7 +1179,7 @@ the browser build until that open item is done, so the old generator and its tes
 | G5h2 | Bounds-checked C loader with corrupt-file tests ([spec](PROCEDURAL_WORLD.md#loading)) | Implemented 2026-11-30; load time bounded by G5h3 |
 | G5h3 | Work budget for loading a pack ([spec](PROCEDURAL_WORLD.md#work-budget)) | Implemented 2026-12-01 |
 | G5i | World registry, title/CLI choice and native package lists ([spec](PROCEDURAL_WORLD.md#world-registry)) | Implemented 2026-12-01; final GPU and title comparison owed |
-| G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | G5j1 baked and verified five candidates 2026-12-01 (no GPU); user drive and selection open |
+| G5j | Bake the candidate seeds; user drive and selection; replace Skerry Reach in the native game | G5j1 baked and verified five candidates 2026-12-01 (no GPU); selection paused 2026-12-01: the user wants uniquely authored worlds ([themed worlds](THEMED_WORLDS_PLAN.md)) |
 
 **G5i packaging item (closed by G5i; baseline finding).** Packages copied `assets/geometry/archipelago/scenery.bin` from the source tree, not from the
 build's asset overlay: `tools/macos/package.py`, `.github/workflows/windows-boat.yml` and `cmake/Web.cmake` all do. The
