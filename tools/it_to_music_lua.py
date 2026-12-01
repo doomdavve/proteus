@@ -333,7 +333,7 @@ def build_bank_json():
         "version": 1,
         "format": "proteus.synth-bank",
         "voices": [
-            {"id": "fjord-bell",    "wave": "fm-bell",      "attack_ms": 8,   "release_ms": 520, "polyphony": 4},
+            {"id": "fjord-bell",    "wave": "fm-epiano",    "attack_ms": 6,   "release_ms": 520, "polyphony": 4},
             {"id": "sweep-pad",     "wave": "juno-pad",     "attack_ms": 260, "release_ms": 440, "polyphony": 4},
             {"id": "nordic-strings","wave": "juno-strings", "attack_ms": 55,  "release_ms": 220, "polyphony": 3},
             {"id": "fjord-flute",   "wave": "analog-lead",  "attack_ms": 24,  "release_ms": 200, "polyphony": 3},
@@ -508,7 +508,7 @@ local function arrange(open_water)
     return {{
         id = open_water and "open-water" or "harbour",
         controls = {{
-            {{ part = "bell",    gain = open_water and 0.72 or 0.76, brightness = open_water and 0.62 or 0.48 }},
+            {{ part = "bell",    gain = open_water and 0.78 or 0.82, brightness = open_water and 0.72 or 0.58 }},
             {{ part = "pad",     gain = open_water and 0.40 or 0.44, brightness = open_water and 0.42 or 0.30 }},
             {{ part = "strings", gain = open_water and 0.44 or 0.36, brightness = open_water and 0.48 or 0.34 }},
             {{ part = "flute",   gain = open_water and 0.62 or 0.56, brightness = open_water and 0.38 or 0.28 }},

@@ -340,7 +340,7 @@ local function arrange(open_water)
     return {
         id = open_water and "open-water" or "harbour",
         controls = {
-            { part = "bell",    gain = open_water and 0.72 or 0.76, brightness = open_water and 0.62 or 0.48 },
+            { part = "bell",    gain = open_water and 0.78 or 0.82, brightness = open_water and 0.72 or 0.58 },
             { part = "pad",     gain = open_water and 0.40 or 0.44, brightness = open_water and 0.42 or 0.30 },
             { part = "strings", gain = open_water and 0.44 or 0.36, brightness = open_water and 0.48 or 0.34 },
             { part = "flute",   gain = open_water and 0.62 or 0.56, brightness = open_water and 0.38 or 0.28 },

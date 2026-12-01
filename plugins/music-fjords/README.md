@@ -27,7 +27,7 @@ atmospheric showcase for Nordic / Lofoten-inspired waters.
     16th-note bells, octave pad swells, and dotted-eighth flute echoes resolving seamlessly back
     into bar 1.
 - **All 8 sound-bank voices (4 stereo chorus + 4 dry):**
-  - `bell` → `fm-bell` (chorus): Pip Malt's *Looped Bell*.
+  - `bell` → `fm-epiano` (chorus): Pip Malt's *Looped Bell* (1:2 harmonic FM matching the original's pure fundamental + 2nd-harmonic bell tone without metallic clang).
   - `pad` → `juno-pad` (chorus): *Sweep Pad*.
   - `strings` → `juno-strings` (chorus): *Strings* drones and scalar runs.
   - `echo` → `synth-pluck` (chorus): *Click with Echo* water-drop plucks on beats 2 & 4.
