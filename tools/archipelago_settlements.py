@@ -112,16 +112,18 @@ def make_rect(cx, cz, width, depth, angle):
 
 def rect_overlap(a, b, margin=0.0):
     """Separating-axis test of two oriented rectangles, inflated by MARGIN each."""
-    for r in (a, b):
-        for ax, az in ((r[4], r[5]), (-r[5], r[4])):
-            def project(q):
-                centre = q[0] * ax + q[1] * az
-                extent = (abs(q[4] * ax + q[5] * az) * q[2] + abs(-q[5] * ax + q[4] * az) * q[3])
-                return centre - extent, centre + extent
-            lo_a, hi_a = project(a)
-            lo_b, hi_b = project(b)
-            if hi_a + margin <= lo_b or hi_b + margin <= lo_a:
-                return False
+    acx, acz, ahx, ahz, ac, as_ = a
+    bcx, bcz, bhx, bhz, bc, bs = b
+    dx, dz, reach = bcx - acx, bcz - acz, ahx + ahz + bhx + bhz + margin
+    if reach > 0 and dx * dx + dz * dz > 2.001 * reach * reach:
+        return False              # an axis of A within 45 degrees of the line between the centres separates them
+    for ax, az in ((ac, as_), (-as_, ac), (bc, bs), (-bs, bc)):
+        centre_a, centre_b = acx * ax + acz * az, bcx * ax + bcz * az
+        extent_a = abs(ac * ax + as_ * az) * ahx + abs(-as_ * ax + ac * az) * ahz
+        extent_b = abs(bc * ax + bs * az) * bhx + abs(-bs * ax + bc * az) * bhz
+        if (centre_a + extent_a + margin <= centre_b - extent_b
+                or centre_b + extent_b + margin <= centre_a - extent_a):
+            return False
     return True
 
 
@@ -634,12 +636,18 @@ class Planner:
     def segment_clear(self, a, b, shore):
         length = math.dist(a, b)
         n = max(2, int(length / 2.5))
+        near = []                  # the buildings whose surroundings the footway's bounds reach
+        for rect, tag in self.obstacles:
+            if tag in ('house', 'shed'):
+                r = rect[2] + rect[3] + 2.0        # over point_in_rect's reach, 0.9 m pad included
+                if (min(a[0], b[0]) - r <= rect[0] <= max(a[0], b[0]) + r
+                        and min(a[1], b[1]) - r <= rect[1] <= max(a[1], b[1]) + r):
+                    near.append(rect)
         for k in range(n + 1):
             p = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
             if self.field(*p) < 0.6:
                 return False
-            if k and k < n and any(point_in_rect(rect, p[0], p[1], 0.9)
-                                   for rect, tag in self.obstacles if tag in ('house', 'shed')):
+            if k and k < n and any(point_in_rect(rect, p[0], p[1], 0.9) for rect in near):
                 return False
         # Steep slopes make footways cling to terraces: reject climbs over 30 percent.
         climb = abs(self.ground(*b) - self.ground(*a)) / max(length, 1)
