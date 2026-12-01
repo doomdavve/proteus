@@ -445,10 +445,16 @@ if(Python3_FOUND)
   # The game's own sources with the test's main around wake_velocity.c.
   get_target_property(WAKE_WORLD_TITLE_SOURCES wake_velocity SOURCES)
   list(REMOVE_ITEM WAKE_WORLD_TITLE_SOURCES wake_velocity.c)
-  list(TRANSFORM WAKE_WORLD_TITLE_SOURCES PREPEND "${PROJECT_SOURCE_DIR}/apps/wake_velocity/"
-    REGEX "^[^/]")
+  # An absolute path may begin with a drive letter, so let CMake tell.
+  set(wake_world_title_sources)
+  foreach(source IN LISTS WAKE_WORLD_TITLE_SOURCES)
+    if(NOT IS_ABSOLUTE "${source}" AND NOT source MATCHES "^\\$<")
+      string(PREPEND source "${PROJECT_SOURCE_DIR}/apps/wake_velocity/")
+    endif()
+    list(APPEND wake_world_title_sources "${source}")
+  endforeach()
   add_executable(validate_wake_world_title tests/app/validate_wake_world_title.c
-    ${WAKE_WORLD_TITLE_SOURCES})
+    ${wake_world_title_sources})
   foreach(property LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS
       LINK_OPTIONS)
     get_target_property(value wake_velocity ${property})
