@@ -196,3 +196,11 @@ if(PROTEUS_GPU_TESTS)
   add_test(NAME gpu_surface_materials COMMAND gpu_fixture --city --check)
   set_tests_properties(gpu_surface_materials PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
 endif()
+
+# TW4b: the chase camera keeps out of a generated world's land.
+add_executable(validate_boat_camera tests/render/validate_boat_camera.c)
+target_link_libraries(validate_boat_camera PRIVATE proteus_render)
+target_compile_options(validate_boat_camera PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_camera COMMAND validate_boat_camera)
+set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"
+  PASS_REGULAR_EXPRESSION "boat_camera=ok")
