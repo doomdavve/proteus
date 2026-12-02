@@ -2,12 +2,11 @@
 
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
-TW4a-1 (shore colour bands) is implemented on `feat/lofoten-shores`; the user's drive is owed.
-**Open** — TW4–TW6 below: shore look and slope colour, camera against terrain,
-closing step. TW2c (native bake) is deferred by the user.
+TW4a-1 (shore colour bands) and TW4b (camera against terrain) are implemented on `feat/lofoten-shores`; the user's drive is owed.
+**Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — TW4b (chase camera against terrain). TW3 (the HAMNHOLM ferry call) is explained and guarded.
+**Next** — full verification, then the user's GPU drive of shores, ferry and camera. TW3 is explained and guarded.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -55,7 +54,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
 | TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) implemented 2026-12-02, see [TW4a-1 result](#tw4a-1-result-2026-12-02); user drive owed. Rhythm, boulders and foam open |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
-| TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | |
+| TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
 
 ## TW1 result (2026-12-01)
@@ -274,6 +273,39 @@ any finer band, boulder or foam work sits on that lattice. The rhythm is the 8/1
 breaking it needs moved shoreline vertices or a jittered clip, which changes `water.h` and collision,
 unlike this colour step. Boulders can be placed as dressing along the shoreline segments that
 `land_shoreline` now collects. A wet line on sea cliffs needs a split of the face triangles near 0 m.
+
+## TW4b result (2026-12-02)
+
+**Change.** `boat_view_camera` (was the static `boat_camera`, `src/render/boat_view.c`; the CPU frame,
+the GPU frame and `boat_view_project` all use it, the stern view is untouched) shortens the chase arm in
+a generated world (SKERRY REACH and `--world-pack`). It samples the arm every metre to 1 m past the eye;
+navigation water (`boat_map_water`, 1 m wide near the eye, narrower near the boat) says where land
+starts, bisected at each shore, and the world's conservative 32 m ground table gives its height. Land
+that rises from 1 m below the line eye -> sight point (0.9 m over the boat) to 3 m above it eases the eye
+in until it stands 1 m in front of that land, never nearer than 3 m. The eye's height shrinks with the
+square root of the arm, so a short arm looks down on the boat. Then GH2's deck bounds run on the shorter
+arm. Pose only, no history. Built-in maps (outer, basin) have no ground over the whole map and are unchanged.
+
+**Checked (agent, macOS, Debug).** New quick test `boat_camera` (SKERRY REACH): every open-water arm at
+the spawn gives a view byte-equal to the one without the land query; a pose with land 24+ m high at the
+plain eye gets an arm of 14.4 m, an eye above the ground and a clear line to the boat; sweeping the arm 90
+degrees into the land in 1000 steps moves the eye at most 0.055 m a step (0.031 m for the plain arm).
+`ctest --preset quick` 459 of 459 pass; 18 selected tests (camera, archipelago, wake worlds, boundary and
+include lints) pass. GPU stills, 1280x800, noon, before and after, under `build/tw4b/` of the worktree:
+the TW2d B drive (`--start -285,-535,-90`, t = 3-8 s) no longer puts the eye in the rock at 5 s; the
+eye comes in to about 3 m over the boat between 4.75 and 5 s and goes back out by 7 s. Byte-identical
+before and after: B at 3 and 8 s, the spawn (idle and 8 s drive), HAMNHOLM, KYRKVIK, the B, C and
+skerry drives of the capture script, and outer under Kungsportsbron (idle and 4 s drive). One windowed
+GPU run along the B face (480 frames) ran to the end; nobody watched it.
+
+**Seen.** Pinned against the face the view is a close, steep look down on the boat with the rock
+beside it: readable, but much nearer than the usual chase view, and the pull happens within about a
+quarter of a second while the camera heading swings towards the face. Not established: whether that
+reads as a snap in play.
+
+**Not checked.** Motion by eye, frame time (about 21-40 point queries per camera, twice a frame), the
+full suite, CPU renderer, browser. Outer hills and other built-in locations: not covered (no ground there)
+and no clipping start searched for. The user's drive decides.
 
 ## Deferred
 

@@ -130,6 +130,8 @@ only when a release containing this work is published.
 The native game also lists generated worlds on PLACE, after the built-in ones, when its
 [registry](PROCEDURAL_WORLD.md#world-registry) holds any (it holds none yet). They are solo free
 boating: the choice is remembered, and the title explains a world that could not be loaded.
+In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more
+steeply, when land rises behind the boat, so it does not end up inside a cliff.
 
 Gothenburg Harbour (the title's default PLACE; `--location outer`) starts in the Eriksberg dock, with moored craft,
 moving traffic and gulls. Leave the dock and follow the river southwest towards Älvsborgsbron.
