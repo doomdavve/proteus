@@ -400,3 +400,10 @@ Later on 2026-12-01: seeds 103 and 107, unused while optimising, also bake byte-
 G5j references (33 s and 27 s). The rebuild test builds three worlds instead of six (36 s) and fails when
 the shared terrain or the shared heights are broken on purpose. The full CTest suite passes 674 of
 674 (`793ac7f`, M1 Max, Debug, GPU tests off, 8 jobs, 126 s).
+
+## Verification (2026-12-02)
+
+macOS, Debug build of `feat/lofoten-shores` (TW4a part 1, TW3, TW4b): build warning-clean;
+`clang-format --dry-run --Werror` clean on the changed C files; `ctest --preset full` 685/685 passed;
+`ctest --preset worldgen` 5/5 passed; local links and anchors in this plan, `PROCEDURAL_WORLD.md` and
+`PLAYING.md` resolve. No GPU drive or manual playback was run; that is still owed.
