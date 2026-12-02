@@ -140,7 +140,7 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
 carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m` and a land `palette` of height bands (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands and `shore` bands (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -177,6 +177,15 @@ A `sea_cliff` drops straight into the water: it lifts the land vertices beside t
 and a peak's wall behind goes on from its top. `rgb` colours its land steeper than 1.3 m per metre,
 in streaks; without it the palette does. The shoreline stays, so every stretch has to lie on one.
 A point outside the map or a peak on water fails the bake. The bake's shape is a function of recipe and seed.
+
+**Shore bands** (`shore`, 1..8, optional) colour land by height and distance from the shoreline before
+the `palette` does: wet rock at the waterline, weed above it, bare rock before the green. Each band has
+`below_m` (0..655.35), `within_m` (0..48), `rgb` and an optional `tone` (0..64, default 0). A land
+triangle takes the first band whose `below_m` is above its mean height and whose `within_m` is above
+the distance from its centre to the nearest shoreline segment (the land edges at height 0); with no
+such band the palette decides. `tone` shifts the colour by up to half of it either way with noise of the
+seed, about 11 m across. A sea cliff's steep faces keep their own `rgb`. Only colours change: the
+geometry, water, sites and counts are those of the same recipe without `shore`.
 
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route

@@ -2,6 +2,7 @@
 
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
+TW4a-1 (shore colour bands) is implemented on `feat/lofoten-shores`; the user's drive is owed.
 **Open** — TW3–TW6 below: the lost ferry call, shore look and slope colour, camera against terrain,
 closing step. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
@@ -52,7 +53,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
-| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) implemented 2026-12-02, see [TW4a-1 result](#tw4a-1-result-2026-12-02); user drive owed. Rhythm, boulders and foam open |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -210,6 +211,44 @@ The user drove the merged Lofoten on GPU (macOS; exact build not recorded). Reco
 - TW2c: "No, we can delay it."
 
 No acceptance of TW2 or TW2d was given.
+
+## TW4a-1 result (2026-12-02)
+
+**Change.** A recipe may hold `shore` bands ([spec](PROCEDURAL_WORLD.md)): a colour for land below a
+height and within a distance of the shoreline, the first band that fits wins, before the palette. The
+distance is measured from a triangle's centre to the nearest shoreline segment (land edges at height 0,
+found in `uncut_terrain` through a new no-op hook `land_shoreline`). A first try with the cells' chamfer
+distance missed the waterline: where deep water meets low land the shoreline lies near the land cell, so
+the first ring read 6-8 m inland. `lofoten.json` has four bands: wet rock (50, 52, 50) below 1.5 m within
+2 m, weed (78, 70, 40) below 3 m within 4.5 m, rock (112, 110, 102) below 8 m within 10 m and below 2 m
+within 16 m, with a per-triangle tone. Sea cliff faces keep their own rock.
+
+**Checked (agent, macOS, Debug).** Plain seed 22, `lofoten-tw1` and `lofoten-tw2` bake byte-identically
+to bakes of `origin/main` (`scenery.bin`, `water.h`, `life.h`, `places.h`, `world.pack`). `lofoten`:
+`water.h`, `places.h` and `life.h` equal; in `scenery.bin` only colours differ (56,566 of 171,898 land
+triangles); counts equal (562,430 triangles, 137 houses, 101 berths, 126 footways);
+`validate_boat_world_pack --load` accepts the pack. Meshing stage CPU 10.4 -> 10.5 s. `world_recipe` (39
+cases, 5 new), `archipelago_sites`, `archipelago_fleet`, `bake_diagnostics`, the worldgen tests
+`archipelago_generator`, `archipelago_exact` and `archipelago_atlas_bake`, and `ctest --preset quick`
+(458) pass. GPU stills at 1280x800, noon, before and after, under `build/tw4a/` of the worktree: the
+spawn (SALTVIK), stretch B, GASTHAMN towards C, HAMNHOLM, KYRKVIK, a low skerry at (938, -645) and
+LUGNVIK; sunset and dusk at LUGNVIK and KYRKVIK.
+
+**Seen.** Right: a dark wet line, an olive weed rim and grey rock before the green on low shores
+(LUGNVIK reads most like a northern shore); still fine at sunset and dusk. Wrong or unsure: (1) the bands
+follow the 8 m shore triangles, so the weed band is a zigzag of triangles, not a line; (2) village fronts
+(KYRKVIK, HAMNHOLM) get a broad flat grey apron that can read as gravel or paving; (3) low skerries are
+mostly grey slabs with a green middle, as flat as before; (4) the tone is hardly visible; (5) sea cliffs
+(B, C) have no wet line at their foot, because their face is one band of triangles from 0 m up.
+
+**Not checked.** Motion, a windowed drive, frame time (colours only, the mesh is the same size), the
+full suite, CPU renderer, browser. The user's drive decides.
+
+**For the other TW4a parts.** About a third of the land triangles lie in the shore rings (8 m cells), so
+any finer band, boulder or foam work sits on that lattice. The rhythm is the 8/16 m lattice itself:
+breaking it needs moved shoreline vertices or a jittered clip, which changes `water.h` and collision,
+unlike this colour step. Boulders can be placed as dressing along the shoreline segments that
+`land_shoreline` now collects. A wet line on sea cliffs needs a split of the face triangles near 0 m.
 
 ## Deferred
 
