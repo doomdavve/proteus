@@ -330,6 +330,7 @@ class World:
                     poly = clip(points, wet)
                     for i in range(1, len(poly) - 1):
                         target.append((poly[0], poly[i], poly[i + 1]))
+        self.land_shoreline(land)
         colored = []
         for points in land:
             cx = sum(p[0] for p in points) / 3
@@ -443,6 +444,10 @@ class World:
     def face_color(self, points):
         """The colour of a land triangle whose slope decides it; None leaves it to land_color."""
         return None
+
+    def land_shoreline(self, land):
+        """Called with the land triangles before they are coloured; the shoreline is their edges at
+        height 0."""
 
     def land_color(self, cx, cz, y):
         # Broad weathered granite shore, heath above it, wooded inner islands.

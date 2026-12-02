@@ -78,6 +78,72 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual(r.bands, ())
         self.assertNotEqual(r.sha256, wr.parse(b'{"name":"plain","version":1,"seed":4}').sha256)
 
+    def test_shore_bands(self):
+        wet, weed, rock = [40, 40, 40], [70, 60, 30], [120, 120, 120]
+        r = parse(self.edit(lambda d: d.update(shore=[
+            {"below_m": 1, "within_m": 6, "rgb": wet},
+            {"below_m": 3, "within_m": 12, "rgb": weed},
+            {"below_m": 8, "within_m": 30, "rgb": rock}])))
+        self.assertEqual(len(r.shore), 3)
+        self.assertEqual(r.shore_color(0.5, 2), tuple(wet))
+        self.assertEqual(r.shore_color(0.5, 8), tuple(weed))     # low, but past the wet band
+        self.assertEqual(r.shore_color(2, 2), tuple(weed))
+        self.assertEqual(r.shore_color(5, 2), tuple(rock))
+        self.assertIsNone(r.shore_color(9, 2))                    # above every band: the palette
+        self.assertIsNone(r.shore_color(0.5, 30))                 # low ground far inland
+        self.assertEqual(parse(GOOD).shore, ())
+        self.assertIsNone(parse(GOOD).shore_color(0, 0))
+
+    def test_shore_tone(self):
+        r = parse(self.edit(lambda d: d.update(shore=[
+            {"below_m": 1, "within_m": 6, "rgb": [100, 100, 250], "tone": 20}])))
+        self.assertEqual(r.shore[0][3], 20)
+        self.assertEqual(r.shore_top, 1)
+        self.assertEqual(r.shore_color(0, 0), (100, 100, 250))
+        self.assertEqual(r.shore_color(0, 0, lambda: 0.5), (100, 100, 250))
+        self.assertEqual(r.shore_color(0, 0, lambda: 1.0), (110, 110, 255))
+        self.assertEqual(r.shore_color(0, 0, lambda: 0.0), (90, 90, 240))
+
+    def test_shore_rejects(self):
+        band = {"below_m": 1, "within_m": 6, "rgb": [1, 2, 3]}
+        def shore(value):
+            return self.edit(lambda d: d.update(shore=value))
+        self.rejects(shore([]), "shore must be a list of 1..8 bands")
+        self.rejects(shore(band), "shore must be a list")
+        self.rejects(shore([band] * 9), "1..8 bands")
+        self.rejects(shore([dict(band, depth=1)]), "shore[0] has unknown key 'depth'")
+        self.rejects(shore([{"below_m": 1, "rgb": [1, 2, 3]}]), "shore[0] is missing 'within_m'")
+        self.rejects(shore([dict(band, within_m=-1)]), "shore[0].within_m must be in 0..48")
+        self.rejects(shore([dict(band, within_m=49)]), "shore[0].within_m must be in 0..48")
+        self.rejects(shore([dict(band, below_m=700)]), "shore[0].below_m must be in")
+        self.rejects(shore([dict(band, tone=65)]), "shore[0].tone must be in 0..64")
+        self.rejects(shore([band, dict(band, rgb=[1, 2])]), "shore[1].rgb must be three integers")
+
+    def test_bake_land_color_reads_shore_then_palette(self):
+        r = parse(self.edit(lambda d: d.update(shore=[{"below_m": 2, "within_m": 10,
+                                                       "rgb": [9, 9, 9], "tone": 4}])))
+        world = SimpleNamespace(recipe=r, inland_m=lambda x, z: abs(x), vnoise=lambda *_: 0.5)
+        color = lambda x, y: atlas_bake.AtlasWorld.land_color(world, x, 0, y)
+        self.assertEqual(color(5, 1), (9, 9, 9))
+        self.assertEqual(color(20, 1), r.color(1))
+        self.assertEqual(color(5, 3), r.color(3))
+
+    def test_bake_inland_m(self):
+        """The shoreline is the land triangles' edges at height 0, nothing else."""
+        r = parse(self.edit(lambda d: d.update(shore=[{"below_m": 2, "within_m": 20,
+                                                       "rgb": [9, 9, 9]}])))
+        world = SimpleNamespace(recipe=r)
+        land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)),      # shoreline along X = 0 from Z 0 to 8
+                ((-8, 1, 0), (0, 0, 8), (-8, 2, 8))]     # inland: no edge at height 0
+        atlas_bake.AtlasWorld.land_shoreline(world, land)
+        inland = lambda x, z: atlas_bake.AtlasWorld.inland_m(world, x, z)
+        self.assertAlmostEqual(inland(-5, 4), 5)
+        self.assertAlmostEqual(inland(-3, -4), 5)
+        self.assertEqual(inland(-200, 4), math.inf)    # beyond the widest band
+        world = SimpleNamespace(recipe=parse(GOOD))
+        atlas_bake.AtlasWorld.land_shoreline(world, land)
+        self.assertFalse(hasattr(world, "shoreline"))   # no shore bands: no work
+
     def test_immutable(self):
         r = parse(GOOD)
         with self.assertRaises(Exception):

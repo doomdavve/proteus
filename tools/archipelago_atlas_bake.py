@@ -505,9 +505,43 @@ class AtlasWorld(gen.World):
                                if s.kind == 'sea_cliff']
         return world_stamps.face_color(self.sea_cliffs, points, self.vnoise) if self.sea_cliffs else None
 
+    def land_shoreline(self, land):
+        """With recipe shore bands: the shoreline's segments (land edges at height 0, simulation
+        X/Z) near every 16 m square, for inland_m."""
+        if self.recipe is None or not self.recipe.shore:
+            return
+        reach = max(band[1] for band in self.recipe.shore)
+        self.shoreline = near = {}
+        for points in land:
+            for a, b in ((points[0], points[1]), (points[1], points[2]), (points[2], points[0])):
+                if a[1] == 0 and b[1] == 0:
+                    item = (a[0], a[2], b[0] - a[0], b[2] - a[2])
+                    for i in range(math.floor((min(a[0], b[0]) - reach) / 16),
+                                   math.floor((max(a[0], b[0]) + reach) / 16) + 1):
+                        for j in range(math.floor((min(a[2], b[2]) - reach) / 16),
+                                       math.floor((max(a[2], b[2]) + reach) / 16) + 1):
+                            near.setdefault((i, j), []).append(item)
+
+    def inland_m(self, x, z):
+        """Metres from simulation X/Z to the nearest shoreline segment that land_shoreline found
+        within reach of its 16 m square, or infinity."""
+        best = math.inf
+        for px, pz, dx, dz in self.shoreline.get((math.floor(x / 16), math.floor(z / 16)), ()):
+            n = dx * dx + dz * dz
+            t = 0.0 if n == 0 else min(1.0, max(0.0, ((x - px) * dx + (z - pz) * dz) / n))
+            d = math.hypot(x - px - t * dx, z - pz - t * dz)
+            if d < best:
+                best = d
+        return best
+
     def land_color(self, cx, cz, y):
-        """Grey shore rock, heath and moss on the slopes, pale granite on the domes. A recipe
-        palette replaces it by height."""
+        """Grey shore rock, heath and moss on the slopes, pale granite on the domes. A recipe's
+        shore bands, then its palette, replace it by height (and distance from the shoreline)."""
+        if self.recipe is not None and self.recipe.shore and y < self.recipe.shore_top:
+            rgb = self.recipe.shore_color(y, self.inland_m(cx, cz), lambda: self.vnoise(
+                52, cx / 11.0, cz / 11.0))
+            if rgb is not None:
+                return rgb
         if self.recipe is not None and self.recipe.bands:
             return self.recipe.color(y)
         tone = int(5 * math.sin(cx / 180 + cz / 137))
