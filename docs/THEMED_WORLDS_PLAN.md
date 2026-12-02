@@ -1,13 +1,12 @@
 # Themed worlds
 
-**State** — Started 2026-12-01 on local branch `feat/themed-worlds` (from `feat/procedural-world-g5`).
-**Open** — TW3–TW5 below. The chase camera enters the rock beside a sea cliff (TW2d). No GPU frame
-time or reflection cost has been measured for mountains.
+**State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
+The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
+**Open** — TW3–TW6 below: the lost ferry call, shore look and slope colour, camera against terrain,
+closing step. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — the user's GPU drive of `build/tw2d/lofoten` (TW2 and TW2d are implemented and agent-checked,
-see their results), then TW3. TW1 and TW2b are done. TW2c (native) waits for the user's answer: the
-gain left is small, see [Bake time](#bake-time--2026-12-01).
+**Next** — TW3 (explain and restore the HAMNHOLM ferry call).
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -48,13 +47,14 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | Step | Work | Exit evidence | Status |
 | --- | --- | --- | --- |
 | TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
-| TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Open: implemented and checked 2026-12-01, user drive owed |
+| TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Implemented 2026-12-01; user drove it 2026-12-02, frame time fine, see [User drive](#user-drive-2026-12-02) |
 | TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
-| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Waiting for the user's answer |
-| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drive owed |
+| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
+| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
-| TW4 | Slope colours, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
-| TW5 | GPU frame times, full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
+| TW4 | Shores that are less plain (the user's open complaint, no fix chosen yet), slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
+| TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | |
+| TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
 
 ## TW1 result (2026-12-01)
 
@@ -191,6 +191,21 @@ smooth with vertical streaks only, and the colour edge at a stretch's end is a h
 
 **Not checked.** Motion, frame time, sunset and dusk, the full suite, browser. Stills do not establish
 acceptance: the user's drive does.
+
+## User drive (2026-12-02)
+
+The user drove the merged Lofoten on GPU (macOS; exact build not recorded). Recorded words:
+
+- Frame rate: "The framerate looks fine to me (using F3 and frame times of 2-3 ms)." TW5 still
+  measures it.
+- Faces: confirmed the flutes on diagonal coasts, the smooth streaky faces and the hard zigzag colour
+  edges. "Also the shores are quite ugly and boring for some reason. Not sure how to improve them
+  though." Moved to TW4.
+- Camera: seen in other locations too, "not a big problem"; suggested reusing the bridge camera
+  adjustment (GH2). Moved to TW4b.
+- TW2c: "No, we can delay it."
+
+No acceptance of TW2 or TW2d was given.
 
 ## Deferred
 
