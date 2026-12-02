@@ -3,11 +3,11 @@
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
 TW4a-1 (shore colour bands) is implemented on `feat/lofoten-shores`; the user's drive is owed.
-**Open** — TW3–TW6 below: the lost ferry call, shore look and slope colour, camera against terrain,
+**Open** — TW4–TW6 below: shore look and slope colour, camera against terrain,
 closing step. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — TW3 (explain and restore the HAMNHOLM ferry call).
+**Next** — TW4b (chase camera against terrain). TW3 (the HAMNHOLM ferry call) is explained and guarded.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -52,7 +52,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
-| TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
+| TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
 | TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) implemented 2026-12-02, see [TW4a-1 result](#tw4a-1-result-2026-12-02); user drive owed. Rhythm, boulders and foam open |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | |
@@ -129,7 +129,7 @@ footways read ground well beyond the plain 75 m shelf, and a steeper slope there
 every village layout equal to plain. With the TW1 recipe the planner moves the docks of HAMNHOLM and KYRKVIK
 and has 97 footways; the same recipe with the 90 m shelf has
 plain's docks at all 24 sites and 126 footways. So the HAMNHOLM call was most likely lost because
-a wharf moved. TW3 should confirm it on a bake of TW1 with the shelf.
+a wharf moved. TW3 confirmed it, see [TW3 result](#tw3-result-2026-12-02).
 
 **Checked.** No recipe gives a bake byte-identical to
 the plain one and `lofoten-tw1` to TW1's (`scenery.bin`,
@@ -211,6 +211,31 @@ The user drove the merged Lofoten on GPU (macOS; exact build not recorded). Reco
 - TW2c: "No, we can delay it."
 
 No acceptance of TW2 or TW2d was given.
+
+## TW3 result (2026-12-02)
+
+Agent checks only; no user acceptance is implied.
+
+**Cause confirmed.** Baked `lofoten-tw1` plus `village_shelf_m: 90` (a temporary recipe,
+`build/tw3/tw1-shelf.json`, seed 22, `--shore-step 8`). Compared with the plain seed and the TW1 bake:
+
+| | plain | TW1 | TW1 + 90 m shelf |
+|---|---|---|---|
+| Triangles / footways | 562,490 / 126 | 561,896 / 97 | 562,490 / 126 |
+| `water.h` | A | differs | identical to plain |
+| Settlements (24, manifest) | | 3 villages differ | none differ |
+| Ferry tour | SALTVIK, HAMNHOLM, KYRKVIK | SALTVIK, KYRKVIK | same as plain |
+
+In TW1 the steeper slope around the HAMNHOLM shelf moved its wharf: the `hamnholm_visit` berth went
+from (2343.67, -480.15) to (2350.91, -483.34), heading 2.6043 to 2.6261 rad, about 8 m. The planner then
+reported `no_fillet_safe_leg` for SALTVIK->HAMNHOLM ("no route ... -> (2350.9, -483.3) at clearance 22.0")
+and left HAMNHOLM out. Not established: which water cells make that point unroutable (not inspected).
+With the shelf the wharf, and so the call, are plain's. The shipped `lofoten.json` (shelf 90) and the TW2 bake
+already have HAMNHOLM, KYRKVIK and SALTVIK, so nothing needed restoring and `lofoten.json` is unchanged.
+
+**Guard.** `test_lofoten_keeps_village_shelf` in `world_recipe` (quick) requires `lofoten` and
+`lofoten-tw2` to keep a shelf of at least 90 m. It does not bake; a ferry-call check needs a 35-40 s bake
+and is left to the manual compare above (no worldgen test added).
 
 ## TW4a-1 result (2026-12-02)
 

@@ -229,6 +229,14 @@ class StampRecipeTest(unittest.TestCase):
         shipped = wr.load(ROOT / "tools/recipes/lofoten.json").stamps
         self.assertEqual(sum(s.kind == "sea_cliff" for s in shipped), 5)
 
+    def test_lofoten_keeps_village_shelf(self):
+        # TW3: the TW1 recipe (no shelf) moved the HAMNHOLM visit berth about 8 m, and its ferry
+        # leg then had no route at 22 m clearance. A 90 m shelf gives plain seed 22's docks and
+        # all three ferry calls (a bake in build/tw3, not rerun here). Dropping it is a regression.
+        self.assertEqual(wr.load(ROOT / "tools/recipes/lofoten-tw1.json").village_shelf_m, 0)
+        for name in ("lofoten-tw2", "lofoten"):
+            self.assertGreaterEqual(wr.load(ROOT / f"tools/recipes/{name}.json").village_shelf_m, 90)
+
 
 def noise(tag, x, y):
     return 0.5 + 0.5 * math.sin(tag + 1.7 * x + 2.3 * y) * math.cos(0.9 * x - 1.3 * y)
