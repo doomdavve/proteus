@@ -145,8 +145,9 @@ static Color sky_texel(
     // A warm, crisp disc with a quiet halo, anchored to the lighting direction.
     color = sky_mix(
         color, l->sun_halo, l->halo_strength * (1 - Clamp(sun_distance / l->halo_radius, 0, 1)));
-    color = sky_mix(
-        color, l->sun_disc, l->disc_strength * Clamp((.047f - sun_distance) / .004f, 0, 1));
+    float above_horizon = elevation > 0 ? 1.0f : 0.0f;
+    color = sky_mix(color, l->sun_disc,
+        l->disc_strength * above_horizon * Clamp((.047f - sun_distance) / .004f, 0, 1));
     if (elevation > .075f) {
         // Looking up through a shallow slab: its underside covers the distant rim. Two
         // ray/plane samples give the cloud deck a little visible thickness.

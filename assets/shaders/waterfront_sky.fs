@@ -119,7 +119,9 @@ void main()
     float sunDistance = sqrt(sunX * sunX + sunY * sunY);
     // A warm, crisp disc with a quiet halo, anchored to the lighting direction.
     color = skyMix(color, sunHalo, haloStrength * (1.0 - clamp(sunDistance / haloRadius, 0.0, 1.0)));
-    color = skyMix(color, sunDisc, discStrength * clamp((0.047 - sunDistance) / 0.004, 0.0, 1.0));
+    float aboveHorizon = elevation > 0.0 ? 1.0 : 0.0;
+    color = skyMix(color, sunDisc,
+        discStrength * aboveHorizon * clamp((0.047 - sunDistance) / 0.004, 0.0, 1.0));
     if (elevation > 0.075) {
         float horizontal = sqrt(1.0 - elevation * elevation) / elevation;
         vec2 plane = vec2(sin(azimuth), cos(azimuth)) * horizontal;

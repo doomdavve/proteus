@@ -375,22 +375,26 @@ static Vector3 sun_path(float elevation, float azimuth)
 
 static float smooth(float t) { return t * t * (3 - 2 * t); }
 
-// Direct light, disc, glitter, highlight and cast water shadow share one horizon gate. At and
-// below the horizon the first five are exactly zero and the water keeps its fully unshadowed
-// brightness.
+// Three horizon gates keep the setting/rising sun disc visible until its upper limb sinks below
+// the sea while turning off direct scene light at 0 degrees:
+// - Direct light, CPU direct light and cast water shadow fade to zero over 5..0 degrees.
+// - The sky sun disc stays at full strength down to -2.8 degrees (past the ~2.7-degree disc
+//   radius) and fades out below the horizon over -2.8..-5.8 degrees before dusk at -6 degrees.
+// - Water glint, highlight, sheen and sparkle fade smoothly as the disc crosses +2.7..-2.7 deg.
 static void apply_horizon(WaterfrontLighting *lighting, float elevation_degrees)
 {
-    float visible = elevation_degrees <= 0
+    float sun_lit = elevation_degrees <= 0
         ? 0
         : smooth(Clamp(elevation_degrees / 5.0f, 0, 1)); // Five-degree fade, in degrees.
-    lighting->direct_intensity *= visible;
-    lighting->cpu_direct *= visible;
-    lighting->disc_strength *= visible;
-    lighting->glint = Vector3Scale(lighting->glint, visible);
-    lighting->highlight = Vector3Scale(lighting->highlight, visible);
-    lighting->glint_sheen *= visible;
-    lighting->glint_sparkle *= visible;
-    lighting->water_shadow = Lerp(1, lighting->water_shadow, visible);
+    float glint_visible = smooth(Clamp((elevation_degrees + 2.7f) / 5.4f, 0, 1));
+    lighting->direct_intensity *= sun_lit;
+    lighting->cpu_direct *= sun_lit;
+    lighting->disc_strength = smooth(Clamp((elevation_degrees + 5.8f) / 3.0f, 0, 1));
+    lighting->glint = Vector3Scale(lighting->glint, glint_visible);
+    lighting->highlight = Vector3Scale(lighting->highlight, glint_visible);
+    lighting->glint_sheen *= glint_visible;
+    lighting->glint_sparkle *= glint_visible;
+    lighting->water_shadow = Lerp(1, lighting->water_shadow, sun_lit);
 }
 
 bool waterfront_hour_normalize(float hour, float *wrapped)

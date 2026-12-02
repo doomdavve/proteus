@@ -412,40 +412,68 @@ static int check_hour_looks(void)
             = sqrtf(l.sun_direction.x * l.sun_direction.x + l.sun_direction.z * l.sun_direction.z);
         CHECK(horizontal > .4f); // Below the noon zenith, so no shadow direction collapses.
         if (l.sun_direction.y <= 0) {
-            CHECK(l.direct_intensity == 0 && l.cpu_direct == 0 && l.disc_strength == 0);
-            CHECK(same3(l.glint, (Vector3) { 0 }) && same3(l.highlight, (Vector3) { 0 }));
-            CHECK(l.water_shadow == 1);
+            CHECK(l.direct_intensity == 0 && l.cpu_direct == 0 && l.water_shadow == 1);
+            if (l.sun_direction.y <= sinf(-6.0f * DEG2RAD) + 1e-5f) {
+                CHECK(l.disc_strength == 0);
+                CHECK(same3(l.glint, (Vector3) { 0 }) && same3(l.highlight, (Vector3) { 0 }));
+            }
         }
     }
 
-    WaterfrontLighting midnight, day, night, dusk, sunrise, sunset;
+    WaterfrontLighting midnight, day, night, dawn, dusk, sunrise, sunset;
     CHECK(waterfront_lighting_hour(24, &midnight));
     CHECK(waterfront_lighting_hour(0, &midnight) && midnight.window_light == 1);
-    CHECK(midnight.direct_intensity == 0 && midnight.cpu_direct == 0);
+    CHECK(
+        midnight.direct_intensity == 0 && midnight.cpu_direct == 0 && midnight.disc_strength == 0);
+    CHECK(same3(midnight.glint, (Vector3) { 0 }) && same3(midnight.highlight, (Vector3) { 0 }));
     CHECK(waterfront_lighting_hour(12, &day) && day.direct_intensity > 0 && day.window_light == 0);
     CHECK(waterfront_lighting_hour(21.5f, &night));
-    CHECK(waterfront_lighting_hour(19.5f, &dusk));
+    CHECK(waterfront_lighting_hour(4.5f, &dawn) && dawn.disc_strength == 0);
+    CHECK(same3(dawn.glint, (Vector3) { 0 }) && same3(dawn.highlight, (Vector3) { 0 }));
+    CHECK(waterfront_lighting_hour(19.5f, &dusk) && dusk.disc_strength == 0);
+    CHECK(same3(dusk.glint, (Vector3) { 0 }) && same3(dusk.highlight, (Vector3) { 0 }));
     CHECK(night.sky_zenith.x + night.sky_zenith.y + night.sky_zenith.z
         < dusk.sky_zenith.x + dusk.sky_zenith.y + dusk.sky_zenith.z);
     CHECK(!same3(night.cpu_tint, dusk.cpu_tint));
 
-    // Sunrise and sunset are on opposite sides of the scene.
+    // Sunrise and sunset are on opposite sides of the scene, and the sun disc stays at full
+    // strength while any limb of the disc remains above the sea horizon.
     CHECK(waterfront_lighting_hour(6, &sunrise));
     CHECK(waterfront_lighting_hour(18, &sunset));
+    CHECK(sunrise.disc_strength == 1.0f && sunset.disc_strength == 1.0f);
+    WaterfrontLighting horizon_sunset, setting_limb;
+    CHECK(waterfront_lighting_hour(18.65f, &horizon_sunset));
+    CHECK(waterfront_lighting_hour(18.85f, &setting_limb));
+    CHECK(horizon_sunset.disc_strength == 1.0f && setting_limb.disc_strength == 1.0f);
     Vector3 rise
         = Vector3Normalize((Vector3) { sunrise.sun_direction.x, 0, sunrise.sun_direction.z });
     Vector3 set = Vector3Normalize((Vector3) { sunset.sun_direction.x, 0, sunset.sun_direction.z });
     CHECK(Vector3DotProduct(rise, set) < -.999f);
 
-    // A five-degree fade: just above the horizon each direct effect is only a small share of its
-    // anchor value, not already fully lit.
+    // At the sea horizon, the sun disc paints texels just above elevation 0 and clips below it.
+    Image horizon_sky = waterfront_sky_image(&horizon_sunset);
+    const Color *horizon_pixels = horizon_sky.data;
+    float sun_u
+        = atan2f(horizon_sunset.sun_direction.x, horizon_sunset.sun_direction.z) / (2 * PI) + .5f;
+    int sun_x = ((int)floorf(sun_u * horizon_sky.width) % horizon_sky.width + horizon_sky.width)
+        % horizon_sky.width;
+    Color above_horizon = horizon_pixels[254 * horizon_sky.width + sun_x];
+    Color below_horizon = horizon_pixels[257 * horizon_sky.width + sun_x];
+    CHECK(fabsf((float)above_horizon.r - horizon_sunset.sun_disc.x) <= 2.0f);
+    CHECK(fabsf((float)above_horizon.g - horizon_sunset.sun_disc.y) <= 2.0f);
+    CHECK(fabsf((float)above_horizon.b - horizon_sunset.sun_disc.z) <= 2.0f);
+    CHECK((int)below_horizon.g + 20 < (int)above_horizon.g
+        && (int)below_horizon.b + 20 < (int)above_horizon.b);
+
+    // A five-degree fade for direct scene light: just above the horizon each direct effect is
+    // only a small share of its anchor value, while the sun disc stays at full strength.
     WaterfrontLighting just_above, low_sun;
     CHECK(waterfront_lighting_hour(6.1f, &just_above));
     CHECK(just_above.sun_direction.y > 0);
     CHECK(just_above.direct_intensity > 0 && just_above.direct_intensity < .005f);
     CHECK(just_above.cpu_direct > 0 && just_above.cpu_direct < .01f);
-    CHECK(just_above.disc_strength > 0 && just_above.disc_strength < .01f);
-    CHECK(Vector3Length(just_above.glint) > 0 && Vector3Length(just_above.glint) < .02f);
+    CHECK(just_above.disc_strength == 1.0f);
+    CHECK(Vector3Length(just_above.glint) > .5f);
     CHECK(waterfront_lighting_hour(6.3f, &low_sun));
     CHECK(low_sun.direct_intensity > .05f && low_sun.direct_intensity < .2f);
     CHECK(low_sun.cpu_direct > .03f && low_sun.cpu_direct < .15f);
