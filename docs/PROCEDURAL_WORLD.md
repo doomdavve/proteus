@@ -140,7 +140,7 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
 carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands and `shore` bands (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands and `shore` bands, which no shipped recipe uses (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.

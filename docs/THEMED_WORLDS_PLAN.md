@@ -2,11 +2,11 @@
 
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
-TW4a-1 (shore colour bands) and TW4b (camera against terrain) are implemented on `feat/lofoten-shores`; the user's drive is owed.
+On `feat/lofoten-shores`: TW3 explained and guarded; TW4b (camera against terrain) implemented, drive owed; TW4a-1 shore bands rejected by the user and taken out of `lofoten.json`.
 **Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — full verification, then the user's GPU drive of shores, ferry and camera. TW3 is explained and guarded.
+**Next** — the user's GPU drive of the ferry and camera; boulders (TW4a-2) later, by the user's decision.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -52,7 +52,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
-| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) implemented 2026-12-02, see [TW4a-1 result](#tw4a-1-result-2026-12-02); user drive owed. Rhythm, boulders and foam open |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Boulders next, later; then rhythm and foam |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -237,6 +237,14 @@ already have HAMNHOLM, KYRKVIK and SALTVIK, so nothing needed restoring and `lof
 and is left to the manual compare above (no worldgen test added).
 
 ## TW4a-1 result (2026-12-02)
+
+**Rejected.** The user drove it on GPU the same day: "The shore almost looks even worse now." The
+bands colour whole 8-16 m triangles, so the shore became a patchwork of brown, grey and dark wedges
+that shows the lattice instead of hiding it; colour cannot fix a smooth ramp of large facets. The user
+agreed to take it out ("Yes, take it out. We do boulders later."): `lofoten.json` has no `shore` bands
+again; it equals `main`'s, and a rebake is byte-identical to the pre-TW4a-1 bake in all five files. The `shore` key, its validation and tests stay, unused. The shape needs
+work instead: boulders at the waterline first (`land_shoreline` already gathers the segments).
+
 
 **Change.** A recipe may hold `shore` bands ([spec](PROCEDURAL_WORLD.md)): a colour for land below a
 height and within a distance of the shoreline, the first band that fits wins, before the palette. The

@@ -76,12 +76,6 @@
     {"kind": "sea_cliff", "points": [[3904, 2400], [3920, 2512], [3960, 2592]], "radius_m": 80, "height_m": 165, "rough": 0.85, "rgb": [136, 132, 125]},
     {"kind": "sea_cliff", "points": [[2960, 1304], [2912, 1392], [2864, 1456]], "radius_m": 75, "height_m": 120, "rough": 0.85, "rgb": [136, 132, 125]}
   ],
-  "shore": [
-    {"below_m": 1.5, "within_m": 2, "rgb": [50, 52, 50], "tone": 8},
-    {"below_m": 3, "within_m": 4.5, "rgb": [78, 70, 40], "tone": 14},
-    {"below_m": 8, "within_m": 10, "rgb": [112, 110, 102], "tone": 22},
-    {"below_m": 2, "within_m": 16, "rgb": [112, 110, 102], "tone": 22}
-  ],
   "palette": [
     {"below_m": 38, "rgb": [78, 116, 62]},
     {"below_m": 85, "rgb": [98, 116, 72]},
