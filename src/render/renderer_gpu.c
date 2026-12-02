@@ -535,7 +535,7 @@ static bool builder_finish_water(MeshBuilder *builder, WaterfrontGpuScene *scene
 // Uniform locations are resolved once per shader and then by hash. These calls sit in the
 // per-frame and per-draw paths; the GL name lookup itself is not repeated there.
 #define LOCATION_CACHE_SLOTS 32
-#define LOCATION_CACHE_ENTRIES 128
+#define LOCATION_CACHE_ENTRIES 192
 typedef struct {
     unsigned int hash;
     int location;
@@ -622,7 +622,8 @@ static const char *const known_uniforms[] = { "objectColor", "emissive", "instan
     "windowMean", "windowLight", "windowLit", "windowDark", "waterLight", "waterShadowFloor",
     "glintColor", "highlightTint", "glintSheen", "glintSparkle", "lightClusterMode",
     "lightClusters", "lightClusterCount", "lightClusterLayout", "emissiveGain", "reflectionTexel",
-    NULL };
+    "moonDirection", "moonHalo", "moonDisc", "moonHaloStrength", "moonHaloRadius",
+    "moonDiscStrength", NULL };
 
 // Resolve every name the renderer uses for each shader once, while the program is valid.
 static void prewarm_locations(Shader shader)
@@ -2794,7 +2795,7 @@ static void set_lighting_uniforms(WaterfrontGpuScene *scene, const WaterfrontLig
 {
     float ambient_color[] = { lighting->ambient.x, lighting->ambient.y, lighting->ambient.z };
     float directional_color[] = { lighting->direct.x, lighting->direct.y, lighting->direct.z };
-    Vector3 sun = lighting->sun_direction;
+    Vector3 sun = waterfront_lighting_light_direction(lighting);
     float directional_direction[] = { sun.x, sun.y, sun.z };
     int location = cached_location(scene->shader, "ambientColor");
     if (location >= 0)
@@ -3080,7 +3081,7 @@ static void set_water_uniforms(WaterfrontGpuScene *scene, const WaterfrontSceneF
     }
     int shadows = scene->shadows_enabled && frame->player_active;
     const WaterfrontLighting *lighting = &frame->lighting;
-    Vector3 sun = lighting->sun_direction;
+    Vector3 sun = waterfront_lighting_light_direction(lighting);
     float sun_direction[] = { sun.x, sun.y, sun.z };
     SetShaderValue(scene->water_shader, cached_location(scene->water_shader, "sunDirection"),
         sun_direction, SHADER_UNIFORM_VEC3);
@@ -3507,6 +3508,15 @@ static void set_sky_lighting_uniforms(
         SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader, cached_location(shader, "glowStrength"), &lighting->glow_strength,
         SHADER_UNIFORM_FLOAT);
+    set_sky_vector(shader, "moonDirection", lighting->moon_direction);
+    set_sky_vector(shader, "moonHalo", lighting->moon_halo);
+    set_sky_vector(shader, "moonDisc", lighting->moon_disc);
+    SetShaderValue(shader, cached_location(shader, "moonHaloStrength"),
+        &lighting->moon_halo_strength, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader, cached_location(shader, "moonHaloRadius"), &lighting->moon_halo_radius,
+        SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader, cached_location(shader, "moonDiscStrength"),
+        &lighting->moon_disc_strength, SHADER_UNIFORM_FLOAT);
 }
 
 static void draw_sky(const WaterfrontGpuScene *scene, View3D camera, WaterfrontSquall squall,
@@ -3684,7 +3694,7 @@ static Camera3D shadow_camera(
     const WaterfrontSceneFrame *frame, float coverage, int map_size, float light_distance)
 {
     const float texel_size = coverage / map_size;
-    Vector3 light_direction = frame->lighting.sun_direction;
+    Vector3 light_direction = waterfront_lighting_light_direction(&frame->lighting);
     Vector3 right = Vector3Normalize(Vector3CrossProduct((Vector3) { 0, 1, 0 }, light_direction));
     Vector3 up = Vector3CrossProduct(light_direction, right);
     Vector3 target = frame->camera.target;

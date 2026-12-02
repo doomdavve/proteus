@@ -854,7 +854,8 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         // mapped flat-water path does; displaced water keeps its emissive water-tint path.
         waterfront_sky_draw_at(
             pixels, width, height, camera, boat_view_squall(world, time), &lighting, time);
-        if (!renderer3d_begin(renderer, pixels, width, height, camera, lighting.sun_direction))
+        if (!renderer3d_begin(renderer, pixels, width, height, camera,
+                waterfront_lighting_light_direction(&lighting)))
             return false;
         renderer->ambient = lighting.cpu_ambient;
         renderer->diffuse = lighting.cpu_direct;

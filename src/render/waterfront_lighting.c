@@ -48,6 +48,7 @@ static WaterfrontLighting day(void)
         .glint_speed = .55f,
         .window_dark = { 1, 1, 1 },
         .unlit = { 1, 1, 1 },
+        .moon_direction = { 0, -1, 0 },
     };
 }
 
@@ -96,6 +97,7 @@ static WaterfrontLighting sunset(void)
         .window_lit = { 1.0f, .80f, .48f },
         .window_dark = { .92f, .82f, .80f },
         .unlit = { .92f, .76f, .68f },
+        .moon_direction = { 0, -1, 0 },
     };
 }
 
@@ -136,6 +138,7 @@ static WaterfrontLighting dusk(void)
         .window_lit = { 1.0f, .80f, .45f },
         .window_dark = { .30f, .40f, .60f },
         .unlit = { .40f, .50f, .72f },
+        .moon_direction = { 0, -1, 0 },
     };
 }
 
@@ -147,35 +150,36 @@ static WaterfrontLighting night(void)
     return (WaterfrontLighting) {
         .phase = WATERFRONT_DAYLIGHT_DAY,
         .sun_direction = { 0, 0, 1 },
-        .ambient = { .10f, .15f, .26f },
-        .direct = { .55f, .68f, .95f },
+        .ambient = { .11f, .16f, .28f },
+        .direct = { .62f, .76f, 1.0f },
         .direct_intensity = 0,
-        .cpu_ambient = .36f,
+        .cpu_ambient = .26f,
         .cpu_direct = 0,
-        .cpu_tint = { .34f, .44f, .62f },
-        .sky_horizon = { 26, 36, 62 },
-        .sky_zenith = { 4, 9, 24 },
+        .cpu_tint = { .40f, .52f, .76f },
+        .sky_horizon = { 34, 48, 80 },
+        .sky_zenith = { 6, 13, 34 },
         .sky_gradient = .90f,
         .sun_halo = { 90, 110, 150 },
         .sun_disc = { 120, 140, 180 },
         .halo_strength = 0,
         .halo_radius = .35f,
         .disc_strength = 0,
-        .cloud_underside = { 20, 28, 46 },
-        .cloud_rim = { 28, 36, 56 },
-        .fog = { 18.0f / 255.0f, 26.0f / 255.0f, 44.0f / 255.0f },
+        .cloud_underside = { 24, 34, 58 },
+        .cloud_rim = { 56, 74, 112 },
+        .fog = { 24.0f / 255.0f, 34.0f / 255.0f, 58.0f / 255.0f },
         .fog_start = 90,
         .fog_end = 460,
         .fog_opacity = .50f,
-        .water = { .36f, .50f, .72f },
+        .water = { .38f, .52f, .76f },
         .water_shadow = 1,
         .glint = { 0 },
         .highlight = { 0 },
-        .glint_speed = 0,
+        .glint_speed = .35f,
         .window_light = 1,
         .window_lit = { 1.0f, .82f, .52f },
         .window_dark = { .26f, .34f, .50f },
-        .unlit = { .34f, .42f, .58f },
+        .unlit = { .42f, .52f, .72f },
+        .moon_direction = { 0, -1, 0 },
     };
 }
 
@@ -216,6 +220,7 @@ static WaterfrontLighting dawn(void)
         .window_lit = { 1.0f, .80f, .48f },
         .window_dark = { .45f, .50f, .66f },
         .unlit = { .55f, .60f, .76f },
+        .moon_direction = { 0, -1, 0 },
     };
 }
 
@@ -257,6 +262,7 @@ static WaterfrontLighting sunrise(void)
         .window_lit = { 1.0f, .80f, .48f },
         .window_dark = { .90f, .82f, .82f },
         .unlit = { .90f, .76f, .70f },
+        .moon_direction = { 0, -1, 0 },
     };
 }
 
@@ -328,6 +334,13 @@ static WaterfrontLighting mix(WaterfrontLighting a, WaterfrontLighting b, float 
         .window_lit = mix3(a.window_lit, b.window_lit, t),
         .window_dark = mix3(a.window_dark, b.window_dark, t),
         .unlit = mix3(a.unlit, b.unlit, t),
+        .moon_direction = a.moon_direction,
+        .moon_halo = mix3(a.moon_halo, b.moon_halo, t),
+        .moon_disc = mix3(a.moon_disc, b.moon_disc, t),
+        .moon_halo_strength = Lerp(a.moon_halo_strength, b.moon_halo_strength, t),
+        .moon_halo_radius = Lerp(a.moon_halo_radius, b.moon_halo_radius, t),
+        .moon_disc_strength = Lerp(a.moon_disc_strength, b.moon_disc_strength, t),
+        .moonlight = Lerp(a.moonlight, b.moonlight, t),
     };
 }
 
@@ -348,23 +361,26 @@ WaterfrontLighting waterfront_lighting(float phase)
 }
 
 // Artistic hours, not solar claims. Azimuth advances through the day so sunrise and sunset are
-// opposite; each segment interpolates angle, never a direction vector through zero.
+// opposite; each segment interpolates angle, never a direction vector through zero. The moon
+// follows an opposite night arc, peaking at +12 deg / 180 deg at midnight so it is visible in the
+// playable viewport over the water and casts clean long shadows.
 typedef struct {
-    float hour, elevation, azimuth; // Degrees.
+    float hour, elevation, azimuth; // Sun angles, in degrees.
+    float moon_elevation, moon_azimuth; // Moon angles, in degrees.
     WaterfrontLighting (*recipe)(void);
 } HourAnchor;
 
 static const HourAnchor hour_anchors[] = {
-    { 0, -35, 0, night },
-    { 4.5f, -12, 30, dawn },
-    { 6, 0, 90, sunrise },
-    { 9, 38, 135, morning },
-    { 12, 58, 180, day },
-    { 15, 38, 225, afternoon },
-    { 18, 4, 270, sunset },
-    { 19.5f, -6, 290, dusk },
-    { 21.5f, -25, 320, night },
-    { 24, -35, 360, night },
+    { 0, -35, 0, 6.5f, 180, night },
+    { 4.5f, -12, 30, 1, 250, dawn },
+    { 6, 0, 90, -9, 280, sunrise },
+    { 9, 38, 135, -24, 320, morning },
+    { 12, 58, 180, -35, 360, day },
+    { 15, 38, 225, -24, 400, afternoon },
+    { 18, 4, 270, -9, 440, sunset },
+    { 19.5f, -6, 290, 1, 470, dusk },
+    { 21.5f, -25, 320, 5, 505, night },
+    { 24, -35, 360, 6.5f, 540, night },
 };
 
 static Vector3 sun_path(float elevation, float azimuth)
@@ -395,6 +411,30 @@ static void apply_horizon(WaterfrontLighting *lighting, float elevation_degrees)
     lighting->glint_sheen *= glint_visible;
     lighting->glint_sparkle *= glint_visible;
     lighting->water_shadow = Lerp(1, lighting->water_shadow, sun_lit);
+}
+
+// Moonlight takes over directional shading, soft shadows and silver water glitter once the moon
+// rises above the sea horizon (after a brief dark handover lull while both sun and moon are down).
+static void apply_moonlight(WaterfrontLighting *lighting, float moon_el)
+{
+    lighting->moon_disc = (Vector3) { 236, 242, 255 };
+    lighting->moon_halo = (Vector3) { 108, 144, 210 };
+    lighting->moon_halo_radius = .34f;
+    lighting->moon_disc_strength = smooth(Clamp((moon_el + 5.3f) / 3.0f, 0, 1));
+    lighting->moon_halo_strength = .44f * smooth(Clamp((moon_el + 6.0f) / 10.0f, 0, 1));
+    float color_blend = smooth(Clamp((moon_el + 4.0f) / 6.0f, 0, 1));
+    lighting->direct = mix3(lighting->direct, (Vector3) { .62f, .76f, 1.0f }, color_blend);
+    float moon_lit = moon_el <= 0 ? 0 : smooth(Clamp(moon_el / 5.0f, 0, 1));
+    lighting->moonlight = moon_lit;
+    if (moon_lit > 0) {
+        lighting->direct_intensity = .42f * moon_lit;
+        lighting->cpu_direct = .42f * moon_lit;
+        lighting->water_shadow = Lerp(1.0f, .72f, moon_lit);
+        lighting->glint = Vector3Scale((Vector3) { .74f, .86f, 1.0f }, moon_lit);
+        lighting->highlight = Vector3Scale((Vector3) { .66f, .78f, 1.0f }, moon_lit);
+        lighting->glint_sheen = .48f * moon_lit;
+        lighting->glint_sparkle = .26f * moon_lit;
+    }
 }
 
 bool waterfront_hour_normalize(float hour, float *wrapped)
@@ -430,6 +470,7 @@ bool waterfront_lighting_hour(float hour, WaterfrontLighting *lighting)
         ++i;
     const HourAnchor *a = &hour_anchors[i], *b = &hour_anchors[i + 1];
     float elevation = a->elevation, azimuth = a->azimuth;
+    float moon_elevation = a->moon_elevation, moon_azimuth = a->moon_azimuth;
     WaterfrontLighting result;
     if (h == a->hour) {
         result = a->recipe();
@@ -438,12 +479,16 @@ bool waterfront_lighting_hour(float hour, WaterfrontLighting *lighting)
         result = mix(a->recipe(), b->recipe(), t, WATERFRONT_DAYLIGHT_DAY);
         elevation = Lerp(a->elevation, b->elevation, t);
         azimuth = Lerp(a->azimuth, b->azimuth, t);
+        moon_elevation = Lerp(a->moon_elevation, b->moon_elevation, t);
+        moon_azimuth = Lerp(a->moon_azimuth, b->moon_azimuth, t);
     }
     result.phase = WATERFRONT_DAYLIGHT_DAY;
     result.window_clock = true;
     result.window_minute = (int)floorf(h * 60.0f) % 1440;
     result.sun_direction = sun_path(elevation, azimuth);
+    result.moon_direction = sun_path(moon_elevation, moon_azimuth);
     apply_horizon(&result, elevation);
+    apply_moonlight(&result, moon_elevation);
     *lighting = result;
     return true;
 }
@@ -511,7 +556,11 @@ bool waterfront_lighting_same_sky(const WaterfrontLighting *a, const WaterfrontL
         && same3(a->horizon_glow, b->horizon_glow) && a->halo_strength == b->halo_strength
         && a->halo_radius == b->halo_radius && a->disc_strength == b->disc_strength
         && a->glow_strength == b->glow_strength && same3(a->cloud_underside, b->cloud_underside)
-        && same3(a->cloud_rim, b->cloud_rim);
+        && same3(a->cloud_rim, b->cloud_rim) && same3(a->moon_direction, b->moon_direction)
+        && same3(a->moon_halo, b->moon_halo) && same3(a->moon_disc, b->moon_disc)
+        && a->moon_halo_strength == b->moon_halo_strength
+        && a->moon_halo_radius == b->moon_halo_radius
+        && a->moon_disc_strength == b->moon_disc_strength;
 }
 
 bool waterfront_daylight_parse(const char *text, float *phase)

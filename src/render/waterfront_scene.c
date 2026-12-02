@@ -148,6 +148,35 @@ static Color sky_texel(
     float above_horizon = elevation > 0 ? 1.0f : 0.0f;
     color = sky_mix(color, l->sun_disc,
         l->disc_strength * above_horizon * Clamp((.047f - sun_distance) / .004f, 0, 1));
+    if (l->moon_halo_strength > 0 || l->moon_disc_strength > 0) {
+        Vector3 moon = l->moon_direction;
+        float moon_azimuth = atan2f(moon.x, moon.z);
+        float moon_bearing = remainderf(azimuth - moon_azimuth, 2 * PI);
+        float moon_width = sqrtf(fmaxf(1 - moon.y * moon.y, 1e-6f));
+        float moon_x = moon_bearing * moon_width;
+        float moon_y = (elevation - moon.y) / moon_width;
+        float moon_distance = sqrtf(moon_x * moon_x + moon_y * moon_y);
+        if (l->moon_halo_strength > 0 && l->moon_halo_radius > 0) {
+            float h = 1 - Clamp(moon_distance / l->moon_halo_radius, 0, 1);
+            color = sky_mix(color, l->moon_halo, l->moon_halo_strength * h * h);
+        }
+        if (l->moon_disc_strength > 0 && above_horizon > 0) {
+            float disc = Clamp((.038f - moon_distance) / .0035f, 0, 1);
+            if (disc > 0) {
+                float mu = moon_x / .038f;
+                float mv = moon_y / .038f;
+                float m1 = Clamp(
+                    1 - sqrtf((mu + .25f) * (mu + .25f) + (mv - .22f) * (mv - .22f)) / .48f, 0, 1);
+                float m2 = Clamp(
+                    1 - sqrtf((mu - .28f) * (mu - .28f) + (mv + .15f) * (mv + .15f)) / .42f, 0, 1);
+                float m3 = Clamp(
+                    1 - sqrtf((mu + .05f) * (mu + .05f) + (mv + .30f) * (mv + .30f)) / .32f, 0, 1);
+                float mare = Clamp(m1 * .7f + m2 * .6f + m3 * .5f, 0, 1);
+                Vector3 face = Vector3Lerp(l->moon_disc, Vector3Scale(l->moon_disc, .80f), mare);
+                color = sky_mix(color, face, l->moon_disc_strength * above_horizon * disc);
+            }
+        }
+    }
     if (elevation > .075f) {
         // Looking up through a shallow slab: its underside covers the distant rim. Two
         // ray/plane samples give the cloud deck a little visible thickness.

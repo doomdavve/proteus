@@ -1,5 +1,15 @@
 # Lighting through the day
 
+Horizon sunset and moonlit night follow-up, 2026-12-02: implemented locally in the feature
+worktree. Both CPU and GPU skies now clip the sun disc cleanly at the sea horizon
+(`elevation > 0`) while keeping full disc strength until its upper limb sets, instead of fading
+out above the water. The full-day hour path also adds an opposite-arc full moon (peaking at
++6.5 deg at midnight with a cool halo, subtle lunar maria and horizon clipping) and switches
+directional shading, soft shadows and silver water glitter/sheen/highlight onto the moon at night
+via `waterfront_lighting_light_direction()`, with a brief zero-direct handover lull at dusk and
+dawn. Legacy fixed phases (`day`, `sunset`, `dusk`) keep the moon hidden and remain unchanged.
+Visual review and user acceptance remain pending.
+
 Archipelago follow-up, 2026-11-25: the [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md)
 extends the existing shared cycle to solo exploration, starting at noon with one day per
 900 simulated seconds. Its title-default DAY enables the cycle; other saved choices and
