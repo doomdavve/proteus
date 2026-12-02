@@ -24,10 +24,18 @@ const Mesh3D *waterfront_player_engine_mesh(void)
     return boat_skin_mesh(BOAT_SKIN_SWEDEN, BOAT_SKIN_ENGINE);
 }
 
-static Vector3 sky_mix(Vector3 a, Vector3 b, float t)
+static float sky_smooth(float t)
 {
     t = Clamp(t, 0, 1);
-    return Vector3Lerp(a, b, t * t * (3 - 2 * t));
+    return t * t * (3 - 2 * t);
+}
+
+static Vector3 sky_mix(Vector3 a, Vector3 b, float t) { return Vector3Lerp(a, b, sky_smooth(t)); }
+
+static float moon_spot(float u, float v, float cx, float cy, float outer, float inner)
+{
+    float d = sqrtf((u - cx) * (u - cx) + (v - cy) * (v - cy));
+    return sky_smooth((outer - d) / (outer - inner));
 }
 
 // A shallow cloud deck sampled in world X/Z, receding toward the horizon.
@@ -142,12 +150,12 @@ static Color sky_texel(
     float sun_x = bearing * sqrtf(1 - sun.y * sun.y);
     float sun_y = (elevation - sun.y) / sqrtf(1 - sun.y * sun.y);
     float sun_distance = sqrtf(sun_x * sun_x + sun_y * sun_y);
-    // A warm, crisp disc with a quiet halo, anchored to the lighting direction.
+    // A warm, crisp disc with a quiet halo, anchored to the lighting direction. The 3D sea and
+    // terrain occlude the sinking disc directly so no floating horizon gap opens near world edges.
     color = sky_mix(
         color, l->sun_halo, l->halo_strength * (1 - Clamp(sun_distance / l->halo_radius, 0, 1)));
-    float above_horizon = elevation > 0 ? 1.0f : 0.0f;
-    color = sky_mix(color, l->sun_disc,
-        l->disc_strength * above_horizon * Clamp((.047f - sun_distance) / .004f, 0, 1));
+    color = sky_mix(
+        color, l->sun_disc, l->disc_strength * Clamp((.047f - sun_distance) / .004f, 0, 1));
     if (l->moon_halo_strength > 0 || l->moon_disc_strength > 0) {
         Vector3 moon = l->moon_direction;
         float moon_azimuth = atan2f(moon.x, moon.z);
@@ -160,20 +168,32 @@ static Color sky_texel(
             float h = 1 - Clamp(moon_distance / l->moon_halo_radius, 0, 1);
             color = sky_mix(color, l->moon_halo, l->moon_halo_strength * h * h);
         }
-        if (l->moon_disc_strength > 0 && above_horizon > 0) {
-            float disc = Clamp((.038f - moon_distance) / .0035f, 0, 1);
+        if (l->moon_disc_strength > 0) {
+            float disc = Clamp((.042f - moon_distance) / .0035f, 0, 1);
             if (disc > 0) {
-                float mu = moon_x / .038f;
-                float mv = moon_y / .038f;
-                float m1 = Clamp(
-                    1 - sqrtf((mu + .25f) * (mu + .25f) + (mv - .22f) * (mv - .22f)) / .48f, 0, 1);
-                float m2 = Clamp(
-                    1 - sqrtf((mu - .28f) * (mu - .28f) + (mv + .15f) * (mv + .15f)) / .42f, 0, 1);
-                float m3 = Clamp(
-                    1 - sqrtf((mu + .05f) * (mu + .05f) + (mv + .30f) * (mv + .30f)) / .32f, 0, 1);
-                float mare = Clamp(m1 * .7f + m2 * .6f + m3 * .5f, 0, 1);
-                Vector3 face = Vector3Lerp(l->moon_disc, Vector3Scale(l->moon_disc, .80f), mare);
-                color = sky_mix(color, face, l->moon_disc_strength * above_horizon * disc);
+                float mu = moon_x / .042f;
+                float mv = moon_y / .042f;
+                float r2 = fminf(mu * mu + mv * mv, 1.0f);
+                float mz = sqrtf(fmaxf(1.0f - r2, 0.0f));
+                // Gentle spherical relief and asymmetric cool-silver maria sweeping across the
+                // upper-left to right arc, leaving the southern highlands bright with soft detail.
+                float relief = Clamp(mu * .38f + mv * .32f + mz * .87f, 0, 1);
+                float shade = .84f + .16f * relief;
+                float mare = moon_spot(mu, mv, -.32f, .24f, .44f, .18f);
+                mare = fmaxf(mare, moon_spot(mu, mv, -.50f, -.04f, .36f, .14f) * .88f);
+                mare = fmaxf(mare, moon_spot(mu, mv, .14f, .30f, .30f, .12f) * .78f);
+                mare = fmaxf(mare, moon_spot(mu, mv, .38f, .06f, .34f, .14f) * .85f);
+                mare = fmaxf(mare, moon_spot(mu, mv, .48f, -.22f, .24f, .10f) * .72f);
+                float crater_pit = moon_spot(mu, mv, -.06f, -.44f, .18f, .06f);
+                float crater_rim = moon_spot(mu, mv, .02f, -.38f, .17f, .05f) * (1.0f - crater_pit);
+                float ridge = moon_spot(mu, mv, -.04f, .04f, .24f, .08f);
+                mare = Clamp(mare - ridge * .30f, 0, 1);
+                Vector3 mare_color
+                    = { l->moon_disc.x * .77f, l->moon_disc.y * .80f, l->moon_disc.z * .87f };
+                Vector3 face = Vector3Lerp(l->moon_disc, mare_color, mare);
+                face = Vector3Scale(face, shade * (1.0f - .09f * crater_pit));
+                face = Vector3Lerp(face, (Vector3) { 255, 255, 255 }, .22f * crater_rim);
+                color = sky_mix(color, face, l->moon_disc_strength * disc);
             }
         }
     }

@@ -513,9 +513,22 @@ static int check_hour_looks(void)
     Color moon_pixel = midnight_pixels[moon_y * midnight_sky.width + moon_x];
     Color opposite_sky = midnight_pixels[moon_y * midnight_sky.width
         + (moon_x + midnight_sky.width / 2) % midnight_sky.width];
-    CHECK(moon_pixel.r > 180 && moon_pixel.g > 185 && moon_pixel.b > 200
-        && moon_pixel.b > moon_pixel.r);
+    CHECK(moon_pixel.r > 150 && moon_pixel.g > 160 && moon_pixel.b > 180
+        && moon_pixel.b >= moon_pixel.r);
     CHECK(opposite_sky.b < 100);
+    // Lunar relief: highlands and maria basins differ gently across the clear lower/mid disc.
+    int moon_min = 255, moon_max = 0;
+    for (int dy = -2; dy <= 6; ++dy)
+        for (int dx = -6; dx <= 6; ++dx)
+            if (dx * dx + dy * dy <= 36) {
+                Color p = midnight_pixels[(moon_y + dy) * midnight_sky.width
+                    + (moon_x + dx + midnight_sky.width) % midnight_sky.width];
+                if (p.r < moon_min)
+                    moon_min = p.r;
+                if (p.r > moon_max)
+                    moon_max = p.r;
+            }
+    CHECK(moon_max > 220 && moon_max - moon_min >= 25 && moon_max - moon_min <= 80);
     WaterfrontLighting moonrise;
     CHECK(waterfront_lighting_hour(19.2f, &moonrise));
     CHECK(moonrise.moon_disc_strength == 1.0f);
@@ -527,9 +540,7 @@ static int check_hour_looks(void)
         % moonrise_sky.width;
     Color moon_above = moonrise_pixels[254 * moonrise_sky.width + rise_x];
     Color moon_below = moonrise_pixels[257 * moonrise_sky.width + rise_x];
-    CHECK(moon_above.r > 180 && moon_above.g > 185 && moon_above.b > 200);
-    CHECK((int)moon_below.r + 40 < (int)moon_above.r && (int)moon_below.g + 40 < (int)moon_above.g
-        && (int)moon_below.b + 40 < (int)moon_above.b);
+    CHECK(moon_above.b > 140 && moon_below.b > 140);
 
     // Sunrise and sunset are on opposite sides of the scene, and the sun disc stays at full
     // strength while any limb of the disc remains above the sea horizon.
@@ -545,7 +556,8 @@ static int check_hour_looks(void)
     Vector3 set = Vector3Normalize((Vector3) { sunset.sun_direction.x, 0, sunset.sun_direction.z });
     CHECK(Vector3DotProduct(rise, set) < -.999f);
 
-    // At the sea horizon, the sun disc paints texels just above elevation 0 and clips below it.
+    // At the sea horizon, the sky paints the sun disc continuously across elevation 0 so the 3D
+    // water mesh occludes it without a mid-air gap near world edges; by dusk the disc is gone.
     Image horizon_sky = waterfront_sky_image(&horizon_sunset);
     const Color *horizon_pixels = horizon_sky.data;
     float sun_u
@@ -557,8 +569,9 @@ static int check_hour_looks(void)
     CHECK(fabsf((float)above_horizon.r - horizon_sunset.sun_disc.x) <= 2.0f);
     CHECK(fabsf((float)above_horizon.g - horizon_sunset.sun_disc.y) <= 2.0f);
     CHECK(fabsf((float)above_horizon.b - horizon_sunset.sun_disc.z) <= 2.0f);
-    CHECK((int)below_horizon.g + 20 < (int)above_horizon.g
-        && (int)below_horizon.b + 20 < (int)above_horizon.b);
+    CHECK(fabsf((float)below_horizon.r - horizon_sunset.sun_disc.x) <= 2.0f);
+    CHECK(fabsf((float)below_horizon.g - horizon_sunset.sun_disc.y) <= 2.0f);
+    CHECK(fabsf((float)below_horizon.b - horizon_sunset.sun_disc.z) <= 2.0f);
 
     // A five-degree fade for direct scene light: just above the horizon each direct effect is
     // only a small share of its anchor value, while the sun disc stays at full strength.

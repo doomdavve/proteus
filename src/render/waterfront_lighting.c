@@ -392,10 +392,10 @@ static Vector3 sun_path(float elevation, float azimuth)
 static float smooth(float t) { return t * t * (3 - 2 * t); }
 
 // Three horizon gates keep the setting/rising sun disc visible until its upper limb sinks below
-// the sea while turning off direct scene light at 0 degrees:
+// the sea (even near finite water map edges) while turning off direct scene light at 0 degrees:
 // - Direct light, CPU direct light and cast water shadow fade to zero over 5..0 degrees.
-// - The sky sun disc stays at full strength down to -2.8 degrees (past the ~2.7-degree disc
-//   radius) and fades out below the horizon over -2.8..-5.8 degrees before dusk at -6 degrees.
+// - The sky sun disc stays at full strength down to -3.0 degrees and fades out below the horizon
+//   over -3.0..-6.0 degrees before dusk at -6 degrees.
 // - Water glint, highlight, sheen and sparkle fade smoothly as the disc crosses +2.7..-2.7 deg.
 static void apply_horizon(WaterfrontLighting *lighting, float elevation_degrees)
 {
@@ -405,7 +405,7 @@ static void apply_horizon(WaterfrontLighting *lighting, float elevation_degrees)
     float glint_visible = smooth(Clamp((elevation_degrees + 2.7f) / 5.4f, 0, 1));
     lighting->direct_intensity *= sun_lit;
     lighting->cpu_direct *= sun_lit;
-    lighting->disc_strength = smooth(Clamp((elevation_degrees + 5.8f) / 3.0f, 0, 1));
+    lighting->disc_strength = smooth(Clamp((elevation_degrees + 6.0f) / 3.0f, 0, 1));
     lighting->glint = Vector3Scale(lighting->glint, glint_visible);
     lighting->highlight = Vector3Scale(lighting->highlight, glint_visible);
     lighting->glint_sheen *= glint_visible;
@@ -417,10 +417,10 @@ static void apply_horizon(WaterfrontLighting *lighting, float elevation_degrees)
 // rises above the sea horizon (after a brief dark handover lull while both sun and moon are down).
 static void apply_moonlight(WaterfrontLighting *lighting, float moon_el)
 {
-    lighting->moon_disc = (Vector3) { 236, 242, 255 };
+    lighting->moon_disc = (Vector3) { 240, 246, 255 };
     lighting->moon_halo = (Vector3) { 108, 144, 210 };
     lighting->moon_halo_radius = .34f;
-    lighting->moon_disc_strength = smooth(Clamp((moon_el + 5.3f) / 3.0f, 0, 1));
+    lighting->moon_disc_strength = smooth(Clamp((moon_el + 6.0f) / 3.0f, 0, 1));
     lighting->moon_halo_strength = .44f * smooth(Clamp((moon_el + 6.0f) / 10.0f, 0, 1));
     float color_blend = smooth(Clamp((moon_el + 4.0f) / 6.0f, 0, 1));
     lighting->direct = mix3(lighting->direct, (Vector3) { .62f, .76f, 1.0f }, color_blend);
