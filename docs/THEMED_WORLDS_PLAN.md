@@ -52,7 +52,8 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
-| TW4 | Shores that are less plain (the user's open complaint, no fix chosen yet), slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | |
+| TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
 
@@ -200,7 +201,10 @@ The user drove the merged Lofoten on GPU (macOS; exact build not recorded). Reco
   measures it.
 - Faces: confirmed the flutes on diagonal coasts, the smooth streaky faces and the hard zigzag colour
   edges. "Also the shores are quite ugly and boring for some reason. Not sure how to improve them
-  though." Moved to TW4.
+  though." Moved to TW4a. The agent's diagnosis, which the user called "spot on": the green land
+  runs straight to the waterline with no band of bare rock, wet rock, weed or pebbles; the coast
+  follows the regular 16 m grid, so every shore has the same rhythm; nothing small sits at the
+  waterline (boulders, loose rock, a broken edge); the water shows nothing where it meets land.
 - Camera: seen in other locations too, "not a big problem"; suggested reusing the bridge camera
   adjustment (GH2). Moved to TW4b.
 - TW2c: "No, we can delay it."
