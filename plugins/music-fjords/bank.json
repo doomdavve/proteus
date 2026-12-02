@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "format": "proteus.synth-bank",
+  "voices": [
+    {
+      "id": "fjord-bell",
+      "wave": "sine",
+      "attack_ms": 6,
+      "release_ms": 260,
+      "polyphony": 4
+    },
+    {
+      "id": "sweep-pad",
+      "wave": "juno-pad",
+      "attack_ms": 260,
+      "release_ms": 440,
+      "polyphony": 4
+    },
+    {
+      "id": "nordic-strings",
+      "wave": "juno-strings",
+      "attack_ms": 55,
+      "release_ms": 220,
+      "polyphony": 3
+    },
+    {
+      "id": "fjord-flute",
+      "wave": "analog-lead",
+      "attack_ms": 24,
+      "release_ms": 200,
+      "polyphony": 3
+    },
+    {
+      "id": "fjord-bass",
+      "wave": "sub-bass",
+      "attack_ms": 18,
+      "release_ms": 260,
+      "polyphony": 2
+    },
+    {
+      "id": "echo-click",
+      "wave": "synth-pluck",
+      "attack_ms": 6,
+      "release_ms": 220,
+      "polyphony": 3
+    },
+    {
+      "id": "fjord-kick",
+      "wave": "punch-kick",
+      "attack_ms": 4,
+      "release_ms": 90,
+      "polyphony": 2
+    },
+    {
+      "id": "fjord-drums",
+      "wave": "drum-kit",
+      "attack_ms": 4,
+      "release_ms": 70,
+      "polyphony": 3
+    }
+  ]
+}

@@ -13,6 +13,10 @@
 #include "platform/boat_capture.h"
 #include "platform/cli_usage.h"
 #include "plugins/boat_music_catalog.h"
+#if !defined(__EMSCRIPTEN__)
+#include "plugins/boat_music_package.h"
+#include "plugins/boat_plugin_io.h"
+#endif
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_course_view.h"
@@ -803,6 +807,54 @@ static bool enter_world(const char *id, const char *file)
     return false;
 }
 
+// Load a pack world's dedicated adaptive music package when one is configured (e.g. Fjords for
+// Lofoten). Returns a retained BoatPluginMusic* for the caller to release, or NULL on absence or
+// failure (missing music never blocks entering a world).
+static BoatPluginMusic *load_world_music(const char *world_id, const char *world_file)
+{
+#if defined(__EMSCRIPTEN__)
+    (void)world_id;
+    (void)world_file;
+    return NULL;
+#else
+    const char *dir = wake_world_music_package(world_id, world_file);
+    if (!dir)
+        return NULL;
+    BoatPluginFiles *files = malloc(sizeof(*files));
+    BoatMusicPackage *pkg = calloc(1, sizeof(*pkg));
+    if (!files || !pkg) {
+        free(pkg);
+        free(files);
+        return NULL;
+    }
+    BoatPluginManifest manifest = { 0 };
+    BoatPluginDiagnostic diag = { 0 };
+    BoatPluginStatus status = boat_plugin_read(dir, NULL, files, &diag);
+    if (status == BOAT_PLUGIN_OK)
+        status = boat_plugin_parse_manifest(
+            files->manifest, files->manifest_size, NULL, &manifest, &diag);
+    if (status == BOAT_PLUGIN_OK && manifest.music_define) {
+        BoatPluginBundle bundle = boat_plugin_bundle(files);
+        status = boat_music_package_decode_manifest(
+            &manifest, &bundle, files->asset, files->asset_size, pkg, &diag);
+    } else if (status == BOAT_PLUGIN_OK) {
+        status = BOAT_PLUGIN_MANIFEST;
+    }
+    BoatPluginMusic *loaded = NULL;
+    if (status == BOAT_PLUGIN_OK)
+        loaded = boat_plugin_music_create(pkg, files->asset, files->asset_size);
+    if (loaded)
+        TraceLog(LOG_INFO, "World music loaded: %s (%s) from %s", loaded->package.id,
+            loaded->package.cue, dir);
+    else
+        TraceLog(LOG_WARNING, "World music %s unavailable: %s", dir,
+            diag.message[0] ? diag.message : boat_plugin_status_name(status));
+    free(pkg);
+    free(files);
+    return loaded;
+#endif
+}
+
 static int study(int argc, char **argv)
 {
     study_failure[0] = 0;
@@ -1438,6 +1490,7 @@ static int study(int argc, char **argv)
     memset(&wake_music, 0, sizeof(wake_music));
     BoatMusicCatalog music_catalog = { 0 };
     BoatPluginMusic *room_music = NULL;
+    BoatPluginMusic *world_music = NULL;
     float thrust_target = 0;
     BoatResetHold reset_hold = { 0 };
     BoatSession session;
@@ -1878,6 +1931,10 @@ static int study(int argc, char **argv)
         wake_music_set_session_music(&wake_music,
             active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
             false);
+    } else if (pack_world) {
+        world_music = load_world_music(world_id, world_file);
+        if (world_music)
+            wake_music_set_session_music(&wake_music, world_music, 1, false);
     }
     double accumulator = 0;
     bool work_was_active = false;
@@ -3118,6 +3175,9 @@ cleanup:
             (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
             object_life, object_height);
     }
+    wake_music_set_session_music(&wake_music, NULL, 0, false);
+    boat_plugin_music_release(world_music);
+    world_music = NULL;
     wake_music_set_room_music(&wake_music, NULL);
     boat_plugin_music_release(room_music);
     room_music = NULL;

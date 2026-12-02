@@ -436,7 +436,7 @@ if(Python3_FOUND)
     proteus_boat_session)
   target_compile_options(validate_wake_worlds PRIVATE ${PROTEUS_WARNINGS})
   foreach(case parsing bad_lines conflicts packs_are_checked modes reenter switching refused_leave
-      failed_load named_file)
+      failed_load named_file music_package)
     add_test(NAME wake_worlds.${case}
       COMMAND validate_wake_worlds ${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures --case ${case})
     set_tests_properties(wake_worlds.${case} PROPERTIES FIXTURES_REQUIRED world_packs LABELS cpu

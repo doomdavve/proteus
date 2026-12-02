@@ -228,6 +228,44 @@ const char *wake_world_refusal(const WakeWorldModes *modes)
     return NULL;
 }
 
+static bool has_prefix_ci(const char *text, const char *prefix)
+{
+    for (; *prefix; ++text, ++prefix)
+        if (lower(*text) != lower(*prefix))
+            return false;
+    return true;
+}
+
+static bool is_lofoten_name(const char *name, size_t length)
+{
+    if (length < 7 || !has_prefix_ci(name, "lofoten"))
+        return false;
+    if (length == 7)
+        return true;
+    char next = name[7];
+    return next == '-' || next == '_' || next == '.';
+}
+
+const char *wake_world_music_package(const char *id, const char *path)
+{
+    if (id && is_lofoten_name(id, strlen(id)))
+        return "plugins/music-fjords";
+    if (path) {
+        const char *part = path;
+        while (*part) {
+            while (*part == '/' || *part == '\\')
+                ++part;
+            const char *end = part;
+            while (*end && *end != '/' && *end != '\\')
+                ++end;
+            if (is_lofoten_name(part, (size_t)(end - part)))
+                return "plugins/music-fjords";
+            part = end;
+        }
+    }
+    return NULL;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The world being played. The definition's name and title point into CURRENT, so both are static.
 static BoatWorldPack pack;
