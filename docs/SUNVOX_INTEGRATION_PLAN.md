@@ -102,3 +102,12 @@ package verification covers macOS ARM64 only; Windows packaging is wired but not
 No generator, audio score, synth parameters or visual effects changed, so no worldgen or new
 visual comparison lane is required. All deferred platform/listening work stays with the
 [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md); this SDK integration milestone is complete.
+
+## PR Windows header correction — 2026-12-03
+
+Windows PR CI exposed conflicting Win32/raylib declarations in the SunVox graph backend.
+Exclude GDI declarations and rename the Win32 `CloseWindow`/`ShowCursor` declarations only
+around `windows.h`. Keep user APIs available because the pinned SDK loader uses `MessageBoxA`.
+Other raylib-facing Windows include sites already exclude GDI and user declarations.
+The macOS Debug build and full CTest preset passed after this correction. Windows compilation
+must be confirmed by the PR CI rerun; these local checks do not compile the Windows branch.
