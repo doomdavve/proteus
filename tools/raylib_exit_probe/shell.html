@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>RE1.3 candidate proof</title>
+<canvas id="canvas" width="512" height="256"></canvas>
+<pre id="result"></pre>
+<script>
+var Module = {
+    canvas: document.querySelector("#canvas"),
+    print(line) {
+        console.log(line);
+        document.querySelector("#result").append(line + "\n");
+    }
+};
+</script>
+{{{ SCRIPT }}}
+</html>

@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 research in progress. RE1.1 inventory and RE1.2 native baseline are recorded.
+Status: RE1 research in progress. RE1.1 inventory, RE1.2 baseline and RE1.3 candidate proof are recorded.
 Current milestone: RE1, establish baselines and compare replacement stacks.
-Open: candidate proof, user stack decision, interactive input/audio and other-platform qualification.
+Open: RE1.4 user stack decision, interactive input/audio and other-platform/browser qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE1.3 candidate proof. Use the RE1.1 inventory and RE1.2 native references.
+Next: RE1.4 decision. Review RE1.2 baseline and RE1.3 candidates and obtain user stack selection.
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Current runtime contracts remain in the existing guides/specs.
 
@@ -120,6 +120,23 @@ Use these results for same-mode comparisons in RE1.3 and later migrations.
 Interactive keyboard/pointer/focus and listening acceptance, Windows/Linux
 and browser/device coverage, and cross-backend visual tolerances remain open.
 
+## RE1.3 candidate proof
+
+On 2026-12-03, built and ran the isolated [candidate proof](../tools/raylib_exit_probe/CMakeLists.txt)
+comparing Sokol windowing (`probe_sokol`: `sokol_app` + `sokol_gfx`) and SDL3 windowing
+(`probe_sdl`: SDL 3.4.22 + `sokol_gfx`), both using `sokol-shdc` for MSL and GLSL ES 3.00.
+Production code and default CMake targets remain unchanged. Both candidates passed natively
+on macOS Metal (`Apple M1 Max`) and in Chrome 158 WebGL 2 (`ANGLE Metal`, Emscripten 6.0.12,
+no Asyncify) across `RGBA8` and `RGBA16F` offscreen targets, instanced additive draws, nearest
+integer-scaled presentation and pixel readback with bit-identical FNV-1a digests (`b8c05dc5`
+and `6133b5c5`) and visually inspected captures. Key RE1.4 decision inputs recorded in
+[RE1.3 candidates](RAYLIB_EXIT_CANDIDATES.md): `sokol_app` requires macOS 14.0+ (`CADisplayLink`),
+locks macOS Metal to vsync, and supports Linux X11 only (no Wayland), whereas SDL3 preserves
+macOS 13.0, app-owned native loops, Wayland/X11 and gamepads at higher binary size; `SDL_GPU`
+has no browser backend in 3.4.22; `sokol-shdc` raises desktop GL to 4.1 (`glsl410`); and
+`sokol_gfx` lacks a built-in GPU elapsed-time query API. Windows, Linux, Firefox/Safari, mobile
+devices, `FALLBACK_ONLY` hardware, input/audio and game shaders remain open.
+
 ## Execution protocol
 
 Use [plan-coordinator](../.agents/skills/plan-coordinator/SKILL.md): thin coordinator, fresh
@@ -158,7 +175,7 @@ RE1.1–RE1.3 may proceed as research; RE1.4 is the user decision gate.
 | --- | --- | --- |
 | RE1.1 Inventory | Audit all `src/`, `apps/`, `tools/`, tests, CMake/web/package scripts and third-party symbols. Classify public types, math, IO/assets, GPU, UI, platform, audio; list every shipped/demo/tool target | Write a compact dependency/ownership ledger here, including symbols missed by include searches, current minimum OS/browser targets and license obligations. Check CMake transitive links and core/net boundary allowlists |
 | [RE1.2 Baselines](#re12-runtime-baseline) | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record SunVox PCM, lifecycle and input behavior to compare later; unavailable platforms remain explicit |
-| RE1.3 Candidate proof | After RE1.1, compare at most two viable stacks on identical optional isolated targets; start with Sokol-based graphics/platform and SDL3-based platform plus GPU choices. Prove native Metal window, textured/integer-scaled quad, instanced mesh, offscreen float target and readable capture; compile/run the intended browser route too | Pin dependencies and shader tooling; log Metal/backend identity, toolchain/build size, shader conversion, timer support/fallback and packaging cost. No second window system inside the production loop. If browser toolchain is unavailable, decision remains provisional |
+| [RE1.3 Candidate proof](#re13-candidate-proof) | After RE1.1, compare at most two viable stacks on identical optional isolated targets; start with Sokol-based graphics/platform and SDL3-based platform plus GPU choices. Prove native Metal window, textured/integer-scaled quad, instanced mesh, offscreen float target and readable capture; compile/run the intended browser route too | Pin dependencies and shader tooling; log Metal/backend identity, toolchain/build size, shader conversion, timer support/fallback and packaging cost. No second window system inside the production loop. If browser toolchain is unavailable, decision remains provisional |
 | RE1.4 Decision | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
 | RE1.5 Close/verify | After decision, record accepted architecture boundaries and pin versions; refine RE2 into worker-sized tasks based on the ledger | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
 
