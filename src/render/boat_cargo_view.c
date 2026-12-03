@@ -431,7 +431,8 @@ static void cargo_gpu_draw(BoatCargoViewGpu *g, const Mesh3D *m, CargoGpuShading
         else if (shading == CARGO_GPU_FRAME) {
             float brightness = lighting->cpu_ambient
                 + lighting->cpu_direct
-                    * fmaxf(0, Vector3DotProduct(normal, lighting->sun_direction));
+                    * fmaxf(0,
+                        Vector3DotProduct(normal, waterfront_lighting_light_direction(lighting)));
             levels = (Vector3) { Clamp(brightness * lighting->cpu_tint.x, 0, 1),
                 Clamp(brightness * lighting->cpu_tint.y, 0, 1),
                 Clamp(brightness * lighting->cpu_tint.z, 0, 1) };

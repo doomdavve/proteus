@@ -36,10 +36,16 @@ static bool same(WaterfrontLighting a, WaterfrontLighting b)
 
 static bool same3(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
-// The sun is checked by angle; its members come first after the phase.
+// The sun and moon directions are checked by angle.
 static bool sun_field(size_t i)
 {
     size_t first = offsetof(WaterfrontLighting, sun_direction) / sizeof(float);
+    return i >= first && i < first + 3;
+}
+
+static bool moon_field(size_t i)
+{
+    size_t first = offsetof(WaterfrontLighting, moon_direction) / sizeof(float);
     return i >= first && i < first + 3;
 }
 
@@ -49,14 +55,16 @@ static float field_step_limit(size_t i)
 {
     if (i == offsetof(WaterfrontLighting, phase) / sizeof(float))
         return 0;
-    if (sun_field(i))
+    if (sun_field(i) || moon_field(i))
         return .02f;
     size_t sky_horizon = offsetof(WaterfrontLighting, sky_horizon) / sizeof(float);
     size_t sky_zenith = offsetof(WaterfrontLighting, sky_zenith) / sizeof(float);
     size_t sun_halo = offsetof(WaterfrontLighting, sun_halo) / sizeof(float);
     size_t cloud_underside = offsetof(WaterfrontLighting, cloud_underside) / sizeof(float);
+    size_t moon_halo = offsetof(WaterfrontLighting, moon_halo) / sizeof(float);
     if ((i >= sky_horizon && i < sky_horizon + 3) || (i >= sky_zenith && i < sky_zenith + 3)
-        || (i >= sun_halo && i < sun_halo + 9) || (i >= cloud_underside && i < cloud_underside + 6))
+        || (i >= sun_halo && i < sun_halo + 9) || (i >= cloud_underside && i < cloud_underside + 6)
+        || (i >= moon_halo && i < moon_halo + 6))
         return 3.0f;
     if (i == offsetof(WaterfrontLighting, fog_start) / sizeof(float)
         || i == offsetof(WaterfrontLighting, fog_end) / sizeof(float))
@@ -95,6 +103,13 @@ static int check_presets(void)
     CHECK(sunset.direct.z < sunset.direct.x && dusk.window_light == 1);
     CHECK(dusk.sky_zenith.x + dusk.sky_zenith.y + dusk.sky_zenith.z
         < day.sky_zenith.x + day.sky_zenith.y + day.sky_zenith.z);
+    // Legacy fixed phases keep the moon hidden and route directional light to the sun.
+    const WaterfrontLighting legacy[] = { day, sunset, dusk };
+    for (size_t i = 0; i < sizeof(legacy) / sizeof(*legacy); ++i) {
+        CHECK(legacy[i].moon_disc_strength == 0 && legacy[i].moon_halo_strength == 0
+            && legacy[i].moonlight == 0);
+        CHECK(same3(waterfront_lighting_light_direction(&legacy[i]), legacy[i].sun_direction));
+    }
     // The CPU flat shading never exceeds full brightness.
     for (float p = 0; p <= 1; p += .125f) {
         WaterfrontLighting l = waterfront_lighting(p);
@@ -280,8 +295,27 @@ static int check_sky(void)
     WaterfrontLighting hazy = day;
     hazy.fog_opacity = .9f;
     hazy.window_light = 1;
+    hazy.moonlight = 1;
     CHECK(waterfront_lighting_same_sky(&day, &hazy));
     CHECK(!waterfront_lighting_same_sky(&day, &dusk));
+    WaterfrontLighting moon_sky = day;
+    moon_sky.moon_direction = (Vector3) { 0, .2f, -.98f };
+    CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
+    moon_sky = day;
+    moon_sky.moon_halo = (Vector3) { 100, 120, 180 };
+    CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
+    moon_sky = day;
+    moon_sky.moon_disc = (Vector3) { 230, 240, 255 };
+    CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
+    moon_sky = day;
+    moon_sky.moon_halo_strength = .3f;
+    CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
+    moon_sky = day;
+    moon_sky.moon_halo_radius = .3f;
+    CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
+    moon_sky = day;
+    moon_sky.moon_disc_strength = 1;
+    CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
     Image image = waterfront_sky_image(&day);
     size_t bytes = (size_t)image.width * (size_t)image.height * sizeof(Color);
     Color *painted = malloc(bytes);
@@ -408,44 +442,146 @@ static int check_hour_looks(void)
         CHECK(isfinite(l.sun_direction.x) && isfinite(l.sun_direction.y)
             && isfinite(l.sun_direction.z));
         CHECK(fabsf(Vector3Length(l.sun_direction) - 1) < 1e-5f);
+        CHECK(isfinite(l.moon_direction.x) && isfinite(l.moon_direction.y)
+            && isfinite(l.moon_direction.z));
+        CHECK(fabsf(Vector3Length(l.moon_direction) - 1) < 1e-5f);
         float horizontal
             = sqrtf(l.sun_direction.x * l.sun_direction.x + l.sun_direction.z * l.sun_direction.z);
-        CHECK(horizontal > .4f); // Below the noon zenith, so no shadow direction collapses.
-        if (l.sun_direction.y <= 0) {
-            CHECK(l.direct_intensity == 0 && l.cpu_direct == 0 && l.disc_strength == 0);
-            CHECK(same3(l.glint, (Vector3) { 0 }) && same3(l.highlight, (Vector3) { 0 }));
-            CHECK(l.water_shadow == 1);
+        float moon_horizontal = sqrtf(
+            l.moon_direction.x * l.moon_direction.x + l.moon_direction.z * l.moon_direction.z);
+        CHECK(horizontal > .4f && moon_horizontal > .4f); // Below zenith: no shadow collapse.
+        float peak = (l.cpu_ambient + l.cpu_direct)
+            * fmaxf(l.cpu_tint.x, fmaxf(l.cpu_tint.y, l.cpu_tint.z));
+        CHECK(peak <= 1.0001f);
+        if (l.sun_direction.y <= 0 && l.moon_direction.y <= 0)
+            CHECK(l.direct_intensity == 0 && l.cpu_direct == 0 && l.water_shadow == 1);
+        if (l.sun_direction.y <= sinf(-6.0f * DEG2RAD) + 1e-5f)
+            CHECK(l.disc_strength == 0);
+        if (l.moon_direction.y > 0) {
+            CHECK(l.sun_direction.y <= 0 && l.moonlight > 0);
+            CHECK(same3(waterfront_lighting_light_direction(&l), l.moon_direction));
+        } else {
+            CHECK(l.moonlight == 0);
+            CHECK(same3(waterfront_lighting_light_direction(&l), l.sun_direction));
         }
     }
 
-    WaterfrontLighting midnight, day, night, dusk, sunrise, sunset;
-    CHECK(waterfront_lighting_hour(24, &midnight));
-    CHECK(waterfront_lighting_hour(0, &midnight) && midnight.window_light == 1);
-    CHECK(midnight.direct_intensity == 0 && midnight.cpu_direct == 0);
-    CHECK(waterfront_lighting_hour(12, &day) && day.direct_intensity > 0 && day.window_light == 0);
+    WaterfrontLighting midnight, midnight24, day, night, dawn, dusk, sunrise, sunset;
+    CHECK(waterfront_lighting_hour(24, &midnight24));
+    CHECK(waterfront_lighting_hour(0, &midnight) && same(midnight24, midnight));
+    CHECK(midnight.window_light == 1 && midnight.disc_strength == 0);
     CHECK(waterfront_lighting_hour(21.5f, &night));
-    CHECK(waterfront_lighting_hour(19.5f, &dusk));
+    const WaterfrontLighting moonlit[] = { midnight, night };
+    for (size_t i = 0; i < sizeof(moonlit) / sizeof(*moonlit); ++i) {
+        CHECK(moonlit[i].moon_direction.y > 0 && moonlit[i].moon_disc_strength == 1.0f);
+        CHECK(moonlit[i].moon_halo_strength > 0 && moonlit[i].moonlight > 0);
+        CHECK(moonlit[i].direct_intensity > 0 && moonlit[i].cpu_direct > 0);
+        CHECK(moonlit[i].water_shadow < 1.0f);
+        CHECK(moonlit[i].glint.x > 0 && moonlit[i].glint.z > moonlit[i].glint.x);
+        CHECK(moonlit[i].highlight.x > 0 && moonlit[i].highlight.z > moonlit[i].highlight.x);
+        CHECK(moonlit[i].glint_sheen > 0);
+        CHECK(same3(waterfront_lighting_light_direction(&moonlit[i]), moonlit[i].moon_direction));
+    }
+    CHECK(waterfront_lighting_hour(12, &day) && day.direct_intensity > 0 && day.window_light == 0);
+    CHECK(day.moon_disc_strength == 0 && day.moonlight == 0);
+    CHECK(same3(waterfront_lighting_light_direction(&day), day.sun_direction));
+    CHECK(waterfront_lighting_hour(4.5f, &dawn) && dawn.disc_strength == 0);
+    CHECK(waterfront_lighting_hour(19.5f, &dusk) && dusk.disc_strength == 0);
+    // Dusk and dawn handover lulls drop all direct light, shadows and glitter to zero.
+    WaterfrontLighting dusk_lull, dawn_lull;
+    CHECK(waterfront_lighting_hour(19.0f, &dusk_lull));
+    CHECK(dusk_lull.direct_intensity == 0 && dusk_lull.cpu_direct == 0
+        && dusk_lull.water_shadow == 1 && dusk_lull.moonlight == 0);
+    CHECK(same3(dusk_lull.glint, (Vector3) { 0 }) && same3(dusk_lull.highlight, (Vector3) { 0 }));
+    CHECK(waterfront_lighting_hour(5.2f, &dawn_lull));
+    CHECK(dawn_lull.direct_intensity == 0 && dawn_lull.cpu_direct == 0
+        && dawn_lull.water_shadow == 1 && dawn_lull.moonlight == 0);
+    CHECK(same3(dawn_lull.glint, (Vector3) { 0 }) && same3(dawn_lull.highlight, (Vector3) { 0 }));
     CHECK(night.sky_zenith.x + night.sky_zenith.y + night.sky_zenith.z
         < dusk.sky_zenith.x + dusk.sky_zenith.y + dusk.sky_zenith.z);
     CHECK(!same3(night.cpu_tint, dusk.cpu_tint));
 
-    // Sunrise and sunset are on opposite sides of the scene.
+    // Midnight sky paints the bright cool moon disc at moon_direction; moonrise clips below sea.
+    Image midnight_sky = waterfront_sky_image(&midnight);
+    const Color *midnight_pixels = midnight_sky.data;
+    float moon_u = atan2f(midnight.moon_direction.x, midnight.moon_direction.z) / (2 * PI) + .5f;
+    int moon_x
+        = ((int)floorf(moon_u * midnight_sky.width) % midnight_sky.width + midnight_sky.width)
+        % midnight_sky.width;
+    int moon_y = (int)Clamp(
+        (1 - midnight.moon_direction.y) * .5f * midnight_sky.height, 0, midnight_sky.height - 1);
+    Color moon_pixel = midnight_pixels[moon_y * midnight_sky.width + moon_x];
+    Color opposite_sky = midnight_pixels[moon_y * midnight_sky.width
+        + (moon_x + midnight_sky.width / 2) % midnight_sky.width];
+    CHECK(moon_pixel.r > 150 && moon_pixel.g > 160 && moon_pixel.b > 180
+        && moon_pixel.b >= moon_pixel.r);
+    CHECK(opposite_sky.b < 100);
+    // Lunar relief: highlands and maria basins differ gently across the clear lower/mid disc.
+    int moon_min = 255, moon_max = 0;
+    for (int dy = -2; dy <= 6; ++dy)
+        for (int dx = -6; dx <= 6; ++dx)
+            if (dx * dx + dy * dy <= 36) {
+                Color p = midnight_pixels[(moon_y + dy) * midnight_sky.width
+                    + (moon_x + dx + midnight_sky.width) % midnight_sky.width];
+                if (p.r < moon_min)
+                    moon_min = p.r;
+                if (p.r > moon_max)
+                    moon_max = p.r;
+            }
+    CHECK(moon_max > 220 && moon_max - moon_min >= 25 && moon_max - moon_min <= 80);
+    WaterfrontLighting moonrise;
+    CHECK(waterfront_lighting_hour(19.2f, &moonrise));
+    CHECK(moonrise.moon_disc_strength == 1.0f);
+    Image moonrise_sky = waterfront_sky_image(&moonrise);
+    const Color *moonrise_pixels = moonrise_sky.data;
+    float rise_u = atan2f(moonrise.moon_direction.x, moonrise.moon_direction.z) / (2 * PI) + .5f;
+    int rise_x
+        = ((int)floorf(rise_u * moonrise_sky.width) % moonrise_sky.width + moonrise_sky.width)
+        % moonrise_sky.width;
+    Color moon_above = moonrise_pixels[254 * moonrise_sky.width + rise_x];
+    Color moon_below = moonrise_pixels[257 * moonrise_sky.width + rise_x];
+    CHECK(moon_above.b > 140 && moon_below.b > 140);
+
+    // Sunrise and sunset are on opposite sides of the scene, and the sun disc stays at full
+    // strength while any limb of the disc remains above the sea horizon.
     CHECK(waterfront_lighting_hour(6, &sunrise));
     CHECK(waterfront_lighting_hour(18, &sunset));
+    CHECK(sunrise.disc_strength == 1.0f && sunset.disc_strength == 1.0f);
+    WaterfrontLighting horizon_sunset, setting_limb;
+    CHECK(waterfront_lighting_hour(18.65f, &horizon_sunset));
+    CHECK(waterfront_lighting_hour(18.85f, &setting_limb));
+    CHECK(horizon_sunset.disc_strength == 1.0f && setting_limb.disc_strength == 1.0f);
     Vector3 rise
         = Vector3Normalize((Vector3) { sunrise.sun_direction.x, 0, sunrise.sun_direction.z });
     Vector3 set = Vector3Normalize((Vector3) { sunset.sun_direction.x, 0, sunset.sun_direction.z });
     CHECK(Vector3DotProduct(rise, set) < -.999f);
 
-    // A five-degree fade: just above the horizon each direct effect is only a small share of its
-    // anchor value, not already fully lit.
+    // At the sea horizon, the sky paints the sun disc continuously across elevation 0 so the 3D
+    // water mesh occludes it without a mid-air gap near world edges; by dusk the disc is gone.
+    Image horizon_sky = waterfront_sky_image(&horizon_sunset);
+    const Color *horizon_pixels = horizon_sky.data;
+    float sun_u
+        = atan2f(horizon_sunset.sun_direction.x, horizon_sunset.sun_direction.z) / (2 * PI) + .5f;
+    int sun_x = ((int)floorf(sun_u * horizon_sky.width) % horizon_sky.width + horizon_sky.width)
+        % horizon_sky.width;
+    Color above_horizon = horizon_pixels[254 * horizon_sky.width + sun_x];
+    Color below_horizon = horizon_pixels[257 * horizon_sky.width + sun_x];
+    CHECK(fabsf((float)above_horizon.r - horizon_sunset.sun_disc.x) <= 2.0f);
+    CHECK(fabsf((float)above_horizon.g - horizon_sunset.sun_disc.y) <= 2.0f);
+    CHECK(fabsf((float)above_horizon.b - horizon_sunset.sun_disc.z) <= 2.0f);
+    CHECK(fabsf((float)below_horizon.r - horizon_sunset.sun_disc.x) <= 2.0f);
+    CHECK(fabsf((float)below_horizon.g - horizon_sunset.sun_disc.y) <= 2.0f);
+    CHECK(fabsf((float)below_horizon.b - horizon_sunset.sun_disc.z) <= 2.0f);
+
+    // A five-degree fade for direct scene light: just above the horizon each direct effect is
+    // only a small share of its anchor value, while the sun disc stays at full strength.
     WaterfrontLighting just_above, low_sun;
     CHECK(waterfront_lighting_hour(6.1f, &just_above));
     CHECK(just_above.sun_direction.y > 0);
     CHECK(just_above.direct_intensity > 0 && just_above.direct_intensity < .005f);
     CHECK(just_above.cpu_direct > 0 && just_above.cpu_direct < .01f);
-    CHECK(just_above.disc_strength > 0 && just_above.disc_strength < .01f);
-    CHECK(Vector3Length(just_above.glint) > 0 && Vector3Length(just_above.glint) < .02f);
+    CHECK(just_above.disc_strength == 1.0f);
+    CHECK(Vector3Length(just_above.glint) > .5f);
     CHECK(waterfront_lighting_hour(6.3f, &low_sun));
     CHECK(low_sun.direct_intensity > .05f && low_sun.direct_intensity < .2f);
     CHECK(low_sun.cpu_direct > .03f && low_sun.cpu_direct < .15f);
@@ -453,9 +589,11 @@ static int check_hour_looks(void)
     // Midnight wraps continuously and evaluation is independent of the previous hour.
     WaterfrontLighting fresh, forward, backward;
     CHECK(waterfront_lighting_hour(23.9999f, &fresh));
-    CHECK(fresh.sun_direction.y < 0 && fresh.direct_intensity == 0);
+    CHECK(fresh.sun_direction.y < 0 && fresh.moon_direction.y > 0 && fresh.moonlight > 0
+        && fresh.direct_intensity > 0);
     CHECK(waterfront_lighting_hour(1e-6f, &fresh));
-    CHECK(fresh.sun_direction.y < 0 && fresh.direct_intensity == 0);
+    CHECK(fresh.sun_direction.y < 0 && fresh.moon_direction.y > 0 && fresh.moonlight > 0
+        && fresh.direct_intensity > 0);
     CHECK(waterfront_lighting_hour(17.3f, &fresh));
     for (float h = 0; h < 17.3f; h += .37f)
         CHECK(waterfront_lighting_hour(h, &forward));
@@ -477,9 +615,12 @@ static int check_hour_looks(void)
         WaterfrontLighting l;
         CHECK(waterfront_lighting_hour(hour, &l));
         CHECK(fabsf(Vector3Length(l.sun_direction) - 1) < 1e-5f);
+        CHECK(fabsf(Vector3Length(l.moon_direction) - 1) < 1e-5f);
         float turn
             = acosf(Clamp(Vector3DotProduct(l.sun_direction, previous.sun_direction), -1, 1));
-        CHECK(turn < .02f);
+        float moon_turn
+            = acosf(Clamp(Vector3DotProduct(l.moon_direction, previous.moon_direction), -1, 1));
+        CHECK(turn < .02f && moon_turn < .02f);
         for (size_t i = 0; i < FIELDS; ++i) {
             CHECK(isfinite(fields(&l)[i]));
             CHECK(fabsf(fields(&l)[i] - fields(&previous)[i]) <= field_step_limit(i));

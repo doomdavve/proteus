@@ -309,7 +309,8 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
     if (!scenery->ready || !scenery->map)
         return false;
     waterfront_sky_draw_at(pixels, width, height, camera, squall, lighting, time);
-    if (!renderer3d_begin(r, pixels, width, height, camera, lighting->sun_direction))
+    if (!renderer3d_begin(
+            r, pixels, width, height, camera, waterfront_lighting_light_direction(lighting)))
         return false;
     r->ambient = lighting->cpu_ambient;
     r->diffuse = lighting->cpu_direct;

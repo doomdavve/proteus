@@ -46,12 +46,25 @@ typedef struct {
     Vector3 window_lit, window_dark;
     // Multiplies self-coloured surfaces that are not lights, such as gulls and traffic wakes.
     Vector3 unlit;
+    // Moon panorama, in 0..255 channel values: unit direction toward the moon, soft cool halo
+    // and crisp disc. Zero strengths hide the moon (legacy fixed day/sunset/dusk phases).
+    Vector3 moon_direction;
+    Vector3 moon_halo, moon_disc;
+    float moon_halo_strength, moon_halo_radius, moon_disc_strength;
+    // 0 when the sun drives directional shading/shadows/glitter; >0 when the moon does.
+    float moonlight;
     // The clock behind the window light, from waterfront_lighting_hour: lit windows then follow
     // their schedule (building_window_lit) at WINDOW_MINUTE, the minute of the day. A fixed
     // daylight phase has none and lights every occupied window.
     bool window_clock;
     int window_minute;
 } WaterfrontLighting;
+
+// Active directional light: the moon at night when moonlight > 0, otherwise the sun.
+static inline Vector3 waterfront_lighting_light_direction(const WaterfrontLighting *lighting)
+{
+    return lighting->moonlight > 0 ? lighting->moon_direction : lighting->sun_direction;
+}
 
 // Shared window blend: daylight glass toward occupied warm light or dark unoccupied glass.
 // LIT is a lit share in 0..1 (also used for reveal bands by the Outer renderer).

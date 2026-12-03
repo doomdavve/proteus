@@ -23,6 +23,12 @@ uniform float discStrength;
 uniform float glowStrength;
 uniform vec3 cloudUnderside;
 uniform vec3 cloudRim;
+uniform vec3 moonDirection;
+uniform vec3 moonHalo;
+uniform vec3 moonDisc;
+uniform float moonHaloStrength;
+uniform float moonHaloRadius;
+uniform float moonDiscStrength;
 // A3.5 weather patch: centre X/Z, radius and grown fraction; base and top heights. Keep in
 // step with waterfront_squall_sky (src/waterfront_scene.c).
 uniform vec4 squallArea;
@@ -33,10 +39,21 @@ const float SKY_PI = 3.14159265358979323846;
 const float SKY_WIDTH = 1024.0;
 const float SKY_HEIGHT = 512.0;
 
-vec3 skyMix(vec3 a, vec3 b, float t)
+float skySmooth(float t)
 {
     t = clamp(t, 0.0, 1.0);
-    return mix(a, b, t * t * (3.0 - 2.0 * t));
+    return t * t * (3.0 - 2.0 * t);
+}
+
+vec3 skyMix(vec3 a, vec3 b, float t)
+{
+    return mix(a, b, skySmooth(t));
+}
+
+float moonSpot(float u, float v, float cx, float cy, float outer, float inner)
+{
+    float d = length(vec2(u - cx, v - cy));
+    return skySmooth((outer - d) / (outer - inner));
 }
 
 // C's remainderf: the quotient is rounded to the nearest integer, not floored.
@@ -117,9 +134,48 @@ void main()
     float sunX = bearing * sunWidth;
     float sunY = (elevation - sunDirection.y) / sunWidth;
     float sunDistance = sqrt(sunX * sunX + sunY * sunY);
-    // A warm, crisp disc with a quiet halo, anchored to the lighting direction.
+    // A warm, crisp disc with a quiet halo, anchored to the lighting direction. The 3D sea and
+    // terrain occlude the sinking disc directly so no floating horizon gap opens near world edges.
     color = skyMix(color, sunHalo, haloStrength * (1.0 - clamp(sunDistance / haloRadius, 0.0, 1.0)));
-    color = skyMix(color, sunDisc, discStrength * clamp((0.047 - sunDistance) / 0.004, 0.0, 1.0));
+    color = skyMix(color, sunDisc,
+        discStrength * clamp((0.047 - sunDistance) / 0.004, 0.0, 1.0));
+    if (moonHaloStrength > 0.0 || moonDiscStrength > 0.0) {
+        float moonAzimuth = atan(moonDirection.x, moonDirection.z);
+        float moonBearing = skyRemainder(azimuth - moonAzimuth, 2.0 * SKY_PI);
+        float moonWidth = sqrt(max(1.0 - moonDirection.y * moonDirection.y, 1e-6));
+        float moonX = moonBearing * moonWidth;
+        float moonY = (elevation - moonDirection.y) / moonWidth;
+        float moonDistance = sqrt(moonX * moonX + moonY * moonY);
+        if (moonHaloStrength > 0.0 && moonHaloRadius > 0.0) {
+            float h = 1.0 - clamp(moonDistance / moonHaloRadius, 0.0, 1.0);
+            color = skyMix(color, moonHalo, moonHaloStrength * h * h);
+        }
+        if (moonDiscStrength > 0.0) {
+            float disc = clamp((0.042 - moonDistance) / 0.0035, 0.0, 1.0);
+            if (disc > 0.0) {
+                float mu = moonX / 0.042;
+                float mv = moonY / 0.042;
+                float r2 = min(mu * mu + mv * mv, 1.0);
+                float mz = sqrt(max(1.0 - r2, 0.0));
+                float relief = clamp(mu * 0.38 + mv * 0.32 + mz * 0.87, 0.0, 1.0);
+                float shade = 0.84 + 0.16 * relief;
+                float mare = moonSpot(mu, mv, -0.32, 0.24, 0.44, 0.18);
+                mare = max(mare, moonSpot(mu, mv, -0.50, -0.04, 0.36, 0.14) * 0.88);
+                mare = max(mare, moonSpot(mu, mv, 0.14, 0.30, 0.30, 0.12) * 0.78);
+                mare = max(mare, moonSpot(mu, mv, 0.38, 0.06, 0.34, 0.14) * 0.85);
+                mare = max(mare, moonSpot(mu, mv, 0.48, -0.22, 0.24, 0.10) * 0.72);
+                float craterPit = moonSpot(mu, mv, -0.06, -0.44, 0.18, 0.06);
+                float craterRim = moonSpot(mu, mv, 0.02, -0.38, 0.17, 0.05) * (1.0 - craterPit);
+                float ridge = moonSpot(mu, mv, -0.04, 0.04, 0.24, 0.08);
+                mare = clamp(mare - ridge * 0.30, 0.0, 1.0);
+                vec3 mareColor = moonDisc * vec3(0.77, 0.80, 0.87);
+                vec3 face = mix(moonDisc, mareColor, mare);
+                face *= shade * (1.0 - 0.09 * craterPit);
+                face = mix(face, vec3(255.0), 0.22 * craterRim);
+                color = skyMix(color, face, moonDiscStrength * disc);
+            }
+        }
+    }
     if (elevation > 0.075) {
         float horizontal = sqrt(1.0 - elevation * elevation) / elevation;
         vec2 plane = vec2(sin(azimuth), cos(azimuth)) * horizontal;
