@@ -140,7 +140,7 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
 carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses) and `boulders` (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough` and `boulders` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -186,6 +186,17 @@ the distance from its centre to the nearest shoreline segment (the land edges at
 such band the palette decides. `tone` shifts the colour by up to half of it either way with noise of the
 seed, about 11 m across. A sea cliff's steep faces keep their own `rgb`. Only colours change: the
 geometry, water, sites and counts are those of the same recipe without `shore`.
+
+**Shore roughness** (`shore_rough`, optional) makes the land beside the water knobbly instead of one
+smooth ramp of facets: `height_m` (0.1..12) is the most the first lattice ring of land vertices from the
+shoreline rises, and `jitter_m` (0..3, default 0) the most the second and third rings move sideways. The
+rings get 1, 0.65 and 0.3 of it; the lift mixes per-vertex noise with noise about 20 m across. Where an 8 m
+shore cell meets a 16 m cell, the midpoint on the coarse edge follows that edge's moved ends, so no crack
+opens. The shoreline's vertices (height 0) never move: water, collision, places, life and every count are
+those of the same recipe without `shore_rough`. The ground stays as it was within 270 m of a village
+site, 190 m of a marina or fishing site and 140 m of a boathouse site (rising over the next 100 m), so
+buildings, wharves and footways stand on the ground they were planned on. Only the mesh changes: the
+32 m ground table (gulls, chase camera) does not see the knobs. Boulders sit on the roughened ground.
 
 **Boulders** (`boulders`, optional) scatter clusters of low-poly rocks along the shoreline
 (`tools/world_boulders.py`): `every_m` (2..1000) is the mean shoreline distance between clusters,

@@ -2,11 +2,11 @@
 
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
-TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-boulders`: TW4a-2 boulders at the waterline, liked by the user (2026-12-03); TW4a-3 (coast rhythm) in progress.
+TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-boulders`: TW4a-2 boulders, liked by the user (2026-12-03); TW4a-3 knobbly shore land, implemented, user drive owed.
 **Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — the 16 m rhythm of the coast (TW4a-3), then foam. More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
+**Next** — the user's drive of TW4a-3, then foam. More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -52,7 +52,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
-| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03); then rhythm and foam |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, user drive owed, see [TW4a-3 result](#tw4a-3-result-2026-12-03); then foam |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -329,6 +329,43 @@ hull is already at the shore); (5) the green still runs to the waterline between
 
 **User (2026-12-03).** "Yes, it's much better already. I might want more boulders later and more
 variation, but we can continue for now." Not recorded: which build or views were looked at.
+
+## TW4a-3 result (2026-12-03)
+
+**Moving the coastline, tried and dropped.** A `coast` recipe key added noise (24-56 m wavelengths) to
+the field whose zero is the shoreline, scaled by the atlas slope so the shore moved about `shift_m`
+either way, held still within 180-370 m of role sites and faded out in narrow water. With `shift_m` 12
+every settlement record, dropped site and ferry tour equalled the bake without it (one tiny water body
+fewer), but GPU stills at six shores showed only the odd new cove: the 8 m shore lattice smooths small
+bumps, and the smooth green facets, not the outline, dominate. Smaller site margins moved village
+layouts (the village planner reads a 250 m square shore grid) and once dropped HAMNHOLM
+(`water_not_manifold`). The user chose the render-only option instead ("Go with 1, drop the coast
+noise"); the key was removed before any commit.
+
+**Change.** `shore_rough` ([spec](PROCEDURAL_WORLD.md)); `lofoten.json` has `height_m` 7, `jitter_m`
+2. `rough_land`, a new hook called on the land triangles before `land_shoreline`, lifts the first three
+lattice rings of land vertices from the shoreline and jitters rings two and three. The first try froze
+every T-junction to avoid cracks, which froze most of the first ring (its corners sit where 8 m shore
+cells meet 16 m cells); the midpoint now follows its coarse edge instead. A try at `height_m` 4 with a
+softer noise curve was hardly visible.
+
+**Checked (agent, macOS, Debug).** Seed 22, `--shore-step 8`. Plain seed 22 bakes byte-identically to
+`main` (all five files). `lofoten` against the TW4a-2 bake: `water.h`, `life.h` and `places.h` equal;
+triangles, houses, boathouses, berths, footways, boulders and settlement records equal; 20,922 of
+103,481 land vertices (20%) moved, lift median 2.2 m, at most 6.8 m, sideways at most 1.3 m. Meshing
+CPU 9.5 -> 10.4 s. `validate_boat_world_pack --load` accepts the pack. `world_recipe` has 50 cases (4
+new: the key, shoreline kept and rings fading, the T-junction, no key). GPU stills at 1280x800, noon, of
+six shores, under `build/tw4a3/` of the worktree (`rough4/` is the final set; `rough/` showed the cracks
+the T-junction fix removed). GPU time not measured: the mesh has the same triangles. Full CTest 691/691 and worldgen 5/5 pass (Debug, 8cdca54).
+
+**Seen.** Right: the bank beside the water breaks into knobs and irregular facets, and low islands get a
+bumpy skyline against the water. Wrong or unsure: (1) the knobs are green, like the slopes; (2) 16% of
+the shore (atlas shore cells) lies fully in the site zones and stays smooth, including the skerry at
+(938, -645), because the zones are drawn round every atlas site candidate (54), used or not; (3) the
+ground table does not see the knobs, so the chase camera's terrain check can miss them (not seen in the
+stills).
+
+**Not checked.** Motion, a drive by the user, CPU renderer, browser, sunset and dusk.
 
 ## TW4b result (2026-12-02)
 
