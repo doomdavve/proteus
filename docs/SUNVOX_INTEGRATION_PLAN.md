@@ -112,6 +112,7 @@ Other raylib-facing Windows include sites already exclude GDI and user declarati
 The macOS Debug build and full CTest preset passed after this correction. Windows compilation
 compilation passed in the PR CI rerun, exposing a subsequent duplicate `CloseWindow` link
 symbol: the explicit runtime `user32` dependency preceded raylib. Remove that redundant link
-entry; CMake's Windows standard libraries already supply `user32` after raylib. The corrected
-Windows link and bounded checks still require the next CI rerun. Local checks do not compile
-the Windows branch.
+entry; CMake's Windows standard libraries already supply `user32` after raylib.
+[Windows CI run 47084569405](https://github.com/doomdavve/proteus/actions/runs/47084569405)
+passed the corrected MSVC Release build and bounded PR checks at `d70e38e`. This does not
+establish Windows packaging, physical audio or listening acceptance.
