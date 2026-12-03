@@ -87,7 +87,8 @@ python3 tools/macos/package.py --build-dir build-mac --output-dir build-mac/pack
 
 Use a fresh output directory when packaging again; the script refuses to overwrite
 an existing app. It checks architecture and system-only dynamic dependencies,
-creates the bundle, ad-hoc signs it, verifies the signature, and creates the ZIP
+bundles the required SunVox dylib and its complete notice directory, ad-hoc signs the
+dylib and app, verifies the signature, and creates the ZIP
 with `ditto`. The plist records the executable's minimum macOS version.
 `--version v0.1.0` sets the ZIP name, build record and bundle version; the default
 local version is `dev`. An optional `--raylib-source PATH` supports a custom CMake

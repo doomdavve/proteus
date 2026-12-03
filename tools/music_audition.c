@@ -870,7 +870,9 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
 
     bool ok = true;
     bool want_quit = false;
+#ifndef _WIN32
     bool stdin_eof = false;
+#endif
     unsigned sw_idx = 0;
     uint64_t last_printed_frame = 0;
     BoatMusicEngineSnapshot prev_snap = { 0 };

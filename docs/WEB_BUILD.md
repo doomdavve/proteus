@@ -525,7 +525,10 @@ output and applies its size optimization to the executable and each boating libr
 validators and studies are excluded from web configuration.
 No CTest executables are run as web programs.
 
-The first configure needs network access to fetch raylib; SDK installation also needs network.
+The first configure needs network access to fetch raylib and the required pinned SunVox SDK;
+Emscripten SDK installation also needs network. The `web` target automatically packages the
+SunVox JavaScript/Wasm files and full notices from that configured SDK. See
+[music setup](MUSIC.md#sunvox-build-dependency) for offline reuse.
 A local raylib checkout can be reused with CMake's `FETCHCONTENT_SOURCE_DIR_RAYLIB` option.
 The web build requires GNU extensions only in raylib for its `EM_ASM` macros; application
 sources remain C17. Its POSIX clock calls are enabled through `_POSIX_C_SOURCE=200809L`.

@@ -7,6 +7,11 @@ Done when: one plugin-authored cue transforms between recognisable moods in nati
 play, with safe loading/reload, measured costs and accepted musical results.
 Next: Push `feat/music-sound-bank` and open PR for CI, then continue AM4 qualification.
 
+The required default SDK/build/tool distribution contract is in
+[the music guide](MUSIC.md#sunvox-build-dependency); its completed integration is recorded in
+[the SDK integration plan](SUNVOX_INTEGRATION_PLAN.md). Earlier dated optional-backend results
+below describe their original configurations.
+
 ## Ownership and supersession
 
 The [documentation index](README.md#music-plan-ownership) provides the project-wide overview

@@ -54,6 +54,9 @@ def main():
     for binary in (executable, worker, sunvox):
         for line in run("otool", "-L", str(binary)).splitlines()[1:]:
             library = line.strip().split(" (", 1)[0]
+            # otool lists a dylib's own install name before its dependencies.
+            if binary == sunvox and library == "sunvox.dylib":
+                continue
             if not library.startswith(("/System/Library/", "/usr/lib/")):
                 raise SystemExit(f"Unbundled dependency of {binary.name}: {library}")
     commit = run("git", "-C", str(root), "rev-parse", "HEAD")

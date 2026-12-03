@@ -200,9 +200,9 @@ No base64 or binary payload enters Lua source. One 8 KiB bank and a 512 KiB JSON
 ceiling allow escaped source without enlarging Lua limits. Bank bytes travel once into the
 asset store and across the `PSTD` (`0x50535444`) wire format (`BoatPluginDecoded` /
 `BoatPluginRevision.music`). Browser playback uses `web/music_bridge.js` and
-`boat_music_sunvox_graph_web.c` (`OFFLINE | FLOAT32` pull bridge) when `tools/package_web.py
---sunvox-sdk <dir>` stages `sunvox/*` and `licenses/sunvox/*`, falling back cleanly to fixed
-XM playback when absent.
+`boat_music_sunvox_graph_web.c` (`OFFLINE | FLOAT32` pull bridge). `tools/package_web.py` stages required `sunvox/*` and
+`licenses/sunvox/*` from the configured SDK, with `--sunvox-sdk <dir>` available as an override.
+Missing SDK files fail packaging; runtime cue preparation failures retain fixed XM fallback.
 
 Validate complete candidates before atomic installation: definition, asset identity, bank
 schema, controller mapping, computed polyphony and prepared render resources. Failed staging

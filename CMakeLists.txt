@@ -190,7 +190,7 @@ list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigatio
   archipelago_sites archipelago_atlas_bake)
 
 if(TEST music_render_is_valid)
-  list(APPEND PROTEUS_SLOW_TESTS music_render_is_valid music_am2_render_is_valid
+  list(APPEND PROTEUS_SLOW_TESTS music_audition_default_sdk music_render_is_valid music_am2_render_is_valid
     music_bank_render_is_valid music_original_arrangement music_original_articulation)
 endif()
 

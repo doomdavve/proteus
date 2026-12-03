@@ -1,11 +1,11 @@
 # SunVox build integration
 
-Status: SI1 implemented and targeted checks passed; SI2 closing pending.
-Completed: SI1 pinned default SDK, mandatory backend/tools, audition discovery and packaging wiring.
-Open: SI2 documentation and full verification closing; platform/manual limits below.
+Status: complete; SI1/SI2 implemented and locally verified on macOS Apple Silicon.
+Completed: pinned default SDK, mandatory backend/tools, audition discovery, packaging and active guides.
+Open: deferred Windows/Linux/browser runtime and physical audio/listening qualification below.
 Done when: normal configuration provides mandatory pinned SunVox, audition needs no SDK argument,
 packages carry runtime/notices, and build/full CTest evidence and limitations are recorded.
-Next: SI2 update active guides/spec and run full build/CTest and package checks.
+Next: review local branch; broader audio/platform qualification stays with the adaptive music plan.
 Owner: [music guide](MUSIC.md); [documentation index](README.md).
 
 ## Scope and deferrals
@@ -27,7 +27,7 @@ by their existing plans.
    make native backend/tools mandatory, supply audition default library discovery, wire browser
    packaging, native runtime copies/notices and packaging paths. Cover meaningful regressions
    with targeted checks; commit the implementation and this plan locally.
-2. **SI2 — documentation and closing verification (pending).** Update active build/music/plugin
+2. **SI2 — documentation and closing verification (complete).** Update active build/music/plugin
    commands and superseded live fallback claims, retaining clearly labelled historical evidence.
    Update the owning spec (music guide), index area summary and this plan. Build and run the full
    CTest preset once; run appropriate noninteractive audition and runtime/package checks, and
@@ -67,3 +67,38 @@ by their existing plans.
   unverified here; no Emscripten executable is available in this shell.
 
 Full CTest, packaged relocation and manual audio acceptance are not claimed by SI1.
+
+## SI2 closing evidence — 2026-12-03, macOS Apple Silicon
+
+- `cmake --build build -j 8` passed. `ctest --preset full` ran 690 tests in 86.92 seconds:
+  673 passed, while 17 socket-dependent tests could not bind inside the sandbox. An authorized
+  `ctest --preset full --rerun-failed` outside the sandbox passed all 17 in 2.76 seconds.
+- Active setup, audition, packaging and testing guides describe the required SDK; AM0's old
+  opt-in instructions and dated adaptive-plan results are explicitly marked as historical.
+  The present build/distribution contract is in [MUSIC.md](MUSIC.md#sunvox-build-dependency).
+- `python3 tools/macos/package.py --build-dir build --output-dir build/si2-package-verified
+  --raylib-source /Users/davve/src/proteus/build/_deps/raylib-src --version si2` produced the
+  ad-hoc signed ZIP. The build reused existing raylib/ENet source caches; its ENet source was
+  linked into the expected build cache location for the packager's license copy.
+  Review corrected the dependency scan to skip the dylib's own install name, while retaining
+  checks of its actual dependencies. Deep/strict signature verification passed before and
+  after extracting the ZIP. All four SDK notices were present in the extracted app.
+- The extracted app rendered a CPU screenshot from `/private/tmp` with `--no-audio`, confirming
+  relocated asset loading. A 30-frame `--no-audio --demo --frames 30` native GPU run passed
+  outside the sandbox; the sandbox attempt could not connect to macOS services and was stopped.
+  This is startup/demo smoke, not human visual or audio acceptance.
+- A copied `music_audition` and bundled dylib rendered Fjords for two seconds from `/private/tmp`
+  with no `--sunvox`, while its configured SDK dylib was temporarily hidden and then restored.
+  Telemetry reported zero non-finite samples. This proves bundled-library discovery without
+  reliance on the configured SDK, but does not establish listening quality.
+- `python3 tests/web/test_package_web.py`, Python package compilation and `git diff --check`
+  passed. Changed Markdown local link paths were checked: 500 paths, none missing. After a
+  Windows-only unused-variable guard, audition rebuilt and its default-SDK CTest passed again.
+  The roughly two-second render check is registered in the slow lane, keeping it out of quick.
+
+No Windows/MSVC or Linux compilation/runtime, Emscripten compilation/browser playback,
+physical speaker/input or user listening acceptance was performed in this track. Native
+package verification covers macOS ARM64 only; Windows packaging is wired but not executed.
+No generator, audio score, synth parameters or visual effects changed, so no worldgen or new
+visual comparison lane is required. All deferred platform/listening work stays with the
+[adaptive music plan](ADAPTIVE_MUSIC_PLAN.md); this SDK integration milestone is complete.

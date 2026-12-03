@@ -18,7 +18,7 @@ changing saved preferences. `--soundtrack off` disables music alone.
 The [documentation index](README.md#music-plan-ownership) maps plan ownership. The
 [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) supersedes the old XM audition and defines
 plugin-authored cues whose moods respond to boating context. The [AM0 report](MUSIC_AM0.md)
-documents opt-in engineering probes and the [draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
+records the original engineering probes and the [draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
 [A little boat](../plugins/music-audition/README.md),
 [Night Harbour](../plugins/music-night-harbour/README.md) and
 [Fjords](../plugins/music-fjords/README.md) (adapting *"Fjords"* by Pip Malt, CC BY) run through
@@ -26,6 +26,37 @@ documents opt-in engineering probes and the [draft plugin contract](MUSIC_PLUGIN
 world pack (`--world lofoten` or `--world-pack .../lofoten/world.pack`) also loads `Fjords`
 automatically under `--soundtrack auto`. The fixed-track XM playback and selection contract below
 remain intact.
+
+## SunVox build dependency
+
+SunVox 2.1.4d is required. A normal `cmake -S . -B build` downloads and verifies the SDK
+against SHA-256 `abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057`.
+The SDK stays under the ignored build directory; no SDK binaries are tracked. Unsupported
+native platforms or missing SDK files fail configuration instead of selecting a silent backend.
+Supported native runtimes are macOS ARM64/x64, Linux ARM64/x64 and Windows x86/x64;
+macOS builds select one architecture. Emscripten uses the SDK's JavaScript/Wasm runtime.
+Build support does not establish physical audio or browser qualification.
+
+For an offline SDK, verify/extract the pinned archive with
+`python3 tools/music_am0_sdk.py /path/to/sunvox_lib-2.1.4d.zip /path/to/sdk`, then configure:
+
+```sh
+cmake -S . -B build -DPROTEUS_SUNVOX_SDK=/path/to/sdk/sunvox_lib/sunvox_lib
+```
+
+This path names the directory containing `headers/`, `docs/`, and platform libraries.
+An empty override (`-DPROTEUS_SUNVOX_SDK=`) restores the pinned download. Other fetched
+dependencies must also be cached for a completely offline build.
+
+CMake copies the native library and `sunvox-license/` beside `wake_velocity` and
+`music_audition`. Native packages retain both, and the macOS packager signs the bundled dylib.
+Browser packaging reads the resolved SDK from the build's `sunvox-sdk-path.txt`; its
+`--sunvox-sdk DIR` override remains available. It includes `sunvox/*` and `licenses/sunvox/*`
+and rejects missing SDK files/notices. The archive license requires the full notice directory
+and this credit in distributed product documentation:
+
+> Powered by SunVox (modular synth & tracker)
+> Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru
 
 ## Standalone music package audition (AM1)
 
@@ -38,20 +69,17 @@ arpeggios and delayed lead entry, with harbour and open-water arrangements. Its 
 are defined in `bank.json` as fixed host-generated recipes matching the original sample PCM;
 there are no recorded mood variants in the package.
 
-With the optional SDK prepared as described in [AM0](MUSIC_AM0.md#native-probe), run from the
-repository root:
+Run from the repository root; the normal build includes the audition tool:
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
-  -DPROTEUS_SUNVOX_SDK="$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib"
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --target music_audition -j
 ./build/music_audition plugins/music-audition \
-  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
   --output build/music-am1 --play
 ```
 
-Use the corresponding x64 macOS or Linux library path on those hosts. The tool currently
-builds on the same native platforms as the AM0 probe; Windows qualification remains open.
+The tool finds SunVox beside its executable, then in the configured SDK. `--sunvox /absolute/library`
+selects an explicit runtime for engineering checks. Windows runtime qualification remains open.
 Press **1** for Harbour, **2** for Open water, **Space** to restart the selected mood and
 **Escape** to exit in AM1 `--play` mode (which starts each mood from its beginning). Omit
 `--play` for display/device-free AM1 rendering. `--repeats 1..4` chooses how many complete
@@ -62,11 +90,9 @@ For AM2 live position-preserving transitions, reload, and scripted transition ex
 
 ```sh
 ./build/music_audition plugins/music-audition \
-  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
   --live
 
 ./build/music_audition plugins/music-audition \
-  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
   --no-audio --duration 14 --seed 42 \
   --switch 1.5:open-water --switch 2.2:harbour --switch 3.0:open-water --switch 9.0:harbour \
   --write-wav build/am2-transition-check.wav
