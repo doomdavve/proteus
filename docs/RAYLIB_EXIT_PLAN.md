@@ -1,11 +1,12 @@
 # Raylib exit plan
 
-Status: proposed; planning only, no migration code implemented or replacement selected.
-Current milestone: RE1, establish evidence and choose a bounded replacement path.
-Open: dependency inventory, baseline, candidate proof, stack decision and platform qualification.
+Status: RE1 research in progress. RE1.1 dependency inventory is complete.
+Current milestone: RE1, establish baselines and compare replacement stacks.
+Open: baseline matrix, candidate proof, user stack decision and platform qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE1.1 dependency inventory in a fresh milestone worktree.
-Owner: this plan; current contracts remain in the existing guides/specs.
+Next: RE1.2 baselines. RE1.3 may use the inventory independently.
+Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
+Owner: this plan. Current runtime contracts remain in the existing guides/specs.
 
 ## Goal and boundaries
 
@@ -29,19 +30,85 @@ cover affected behavior without marking those older loops accepted. Coordinate a
 with the [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md); keep required SunVox integration.
 No deployment, release, network-protocol redesign or visual redesign belongs to this track.
 
-## Repository findings — 2026-12-03
+## RE1.1 dependency and ownership ledger — 2026-12-03
 
-This is a focused planning audit at `65935a4`, not an exhaustive dependency inventory.
+Audited the production tree at `f6cfee5` on macOS 26.6.2 arm64. The user chose SunVox as
+the sole future music provider on 2026-12-03. This supersedes the initial XM preservation
+proposal. The graphics, windowing and audio device stack remain a decision for RE1.4.
 
-| Area | Concrete seam or hidden dependency | Migration constraint |
+| Owner | Current dependency | Contract or removal work |
 | --- | --- | --- |
-| Core and shared types | `src/core/geometry3d.h` uses raylib `Color`/`Vector3`; `src/core/CMakeLists.txt` publicly links raylib for types and out-of-line Debug raymath definitions | Pure core already forbids drawing/input/files, but is not raylib independent. Preserve layout, winding, matrix order and floating-point results; retain `-ffp-contract=off` |
-| Session/network | Session/replay and app glue include raymath; public types propagate transitively | Audit headers and linked symbols, not just direct rendering calls; preserve wire encoding and replay determinism |
-| Scene/render | `src/render/waterfront_scene.*`, `renderer3d.*` and `renderer_gpu.*` share scene evaluation; GPU uses `rlgl`, raylib meshes and render textures | Keep CPU reference; inventory instancing, shaders, water history, HDR/bloom, lighting, rearview and GPU timers before choosing backend |
-| Window/UI/input | `BoatAppInput` exists but still contains raylib `Vector2`; title/HUD/console use raylib; `frame_pacer.c` uses its platform calls | Preserve focus, text entry, clipboard, controllers/pedals, high-DPI coordinates, touch, fullscreen, browser events and pacing |
-| Assets/scenery | `boat_scenery.c`, `boat_water_atlas.c`, `boat_ambient.c` call raylib's private `sinflate` symbol | Existing bounded `boat_inflate.*` serves world packs; assess reuse with shipped-pack compatibility/corruption tests before replacing these calls |
-| Audio | `src/audio/xm_audio.c` replaces `Music.ctxData` using private `jar_xm` calls; game music uses raylib `AudioStream` | Preserve XM seeking and dance-study timing; retain SunVox runtime, scheduling, pause/focus, callback ownership and no-audio behavior |
-| Build/tooling | Root fetches raylib 6.0; web CMake depends on its shader conventions and Asyncify; audio/review tools include fetched private headers | Migrate all targets, packaging/notices, screenshots, probes and CI; a raylib-free game target alone is insufficient |
+| RE2 types and math | `core/geometry3d.h` exposes byte RGBA `Color` and float `Vector3` through indexed meshes and transforms. `Vector2` flows through boat/water/contact queries, net prediction, plugin descriptors and input. Consumers use raymath vector arithmetic, normalization, interpolation, distances, quaternion-to-matrix, transforms, look-at, projection, transpose and multiply. | Preserve Y-up, CCW winding, X/Y/Z rotation order, matrix storage/upload and separate float rounding. Root applies `-ffp-contract=off` before compiling raylib. Check map/scenery digests, replay/prediction and byte codecs across Debug and Release. |
+| RE2 core, net and headless tools | `proteus_boat_core PUBLIC raylib` supplies types and out-of-line Debug raymath symbols. Net, scenery and plugin data link core publicly. Render links core/scenery, session links render, GPU links render, plugin hosts/catalog and SunVox libraries inherit core via plugin data. Server and bot inherit raylib through net even on display-free runs. Frame pacer also links raylib directly. | `tests/lint/check_core_boundary.py` allows raylib/raymath includes, raymath PascalCase calls and undefined math symbols. Core/net archive checks permit standard math, memory, clock and Accelerate. The net scan excludes native/browser transport adapters. Tighten source **and** link checks as RE2 removes these allowances. |
+| RE2 asset packs | `boat_scenery.c`, `boat_water_atlas.c` and `boat_ambient.c` declare the private raw-DEFLATE `sinflate` symbol. Scenery decompresses both main payload and optional records. `water_atlas_bake` and `ambient_bake` emit compatible payloads via raylib `CompressData`. Tests manufacture compressed fixtures too. | Check shipped formats, lengths, corruption, and output ownership in both directions. `boat_world_pack.c` already uses bounded project `boat_inflate` for imported worlds. Keep cooperative loading, limits and byte digests. |
+| RE3 CPU scene and images | Shared `waterfront_scene` evaluates scenery, fleet, sky and lighting. `renderer3d` rasterizes project mesh data into a color buffer. The app exports a CPU buffer as a raylib `Image` and uploads it to a texture for windowed presentation. Title/minimap/review paths additionally load, convert, flip, recolor, export and unload images. | Keep windowless CPU capture, PNG decoding/encoding, pixel orientation, palette/alpha and allocation ownership. Preserve exact CPU reference pixels per supported configuration. |
+| RE3 GPU | `renderer_gpu`, `boat_gpu`, `waterfront_wake_stamp`, `waterfront_water_history` and `boat_rearview` own mesh/material/shader/texture handles. `rlgl` changes depth/cull/blend state, matrices and viewport, binds FBOs, blits depth, updates buffers/textures and draws instanced vertex arrays. Shadows, reflections, rearview, wake stamps and ping-pong history use offscreen passes. Facades/lights use float data textures. HDR scene, bloom, post and downsample use shader passes and target fallbacks. | Test renderability, blending and readback on actual formats (including RGBA16F and RGBA8), resize/release and state restoration. Retain the existing capability fallback, GPU capture orientation, AA, scene/HUD resolution and filters. |
+| RE3 probes and timing | App and review tools include private `external/glad.h` on desktop and use GLES3 in web code. `boat_gpu_timer.h` polls an eight-slot `GL_TIME_ELAPSED` ring tagged by frame. Web timer currently returns unsupported. `gpu_fixture` and lighting review replace GLAD calls to count texture writes/uniforms. Other probes call GL directly for renderer identity, readback and synchronization. | Preserve frame identity, busy-slot skipping, missing GPU samples and renderer reporting. Replace GL spy assertions with observable equivalents. Browser checks in `tests/web/` also inspect real program/viewport state. |
+| RE3 UI and fonts | `boat_ui`, `boat_screen`, HUD, profiler, title, pause/console and minimap draw shapes, textures and glyphs. They measure text, map hit targets and clip. Game loads point-filtered BMFont metrics/PNG atlases, raylib default-font fallback, title art and tiled assets. | Keep logical coordinates, integer-scale overlay, premultiplied composition, character input and text measurements. Preserve high-resolution scene filtering and mobile logical layouts. |
+| RE4 platform and files | `wake_velocity_app`, input, title and console read focus, resize, DPI, clipboard, keyboard repeat/character queue, pointer, wheel and capture state. Native borderless/fullscreen, hidden capture windows and close events use raylib. Touch tap/hold, pedals, tilt, pointer lock and navigation have JS owners. `frame_pacer` uses monitor refresh, `GetTime` and `WaitTime`; web keeps a page clock. File/path helpers include `GetApplicationDirectory`, `FileExists`, `MakeDirectory` and directory/name parsing beside project `boat_file` persistence. | Preserve level/edge semantics and pointer mapping, focus/pause/reset behavior, vsync/deadline and Web loop ownership, asset lookup after relocation, browser IndexedDB saves and no-window commands. |
+| RE4 retained audio | `boat_audio` pushes mono 48 kHz float engine/water/effects PCM into processed stream blocks. `wake_velocity_music` installs a callback for stereo SunVox PCM. `src/music/` owns scheduler/runtime adapters and native SDK loading, `web/music_bridge.js` pulls offline-rendered samples from SunVox Wasm. `music_audition` and AM0 probes exercise device/offline flows. | Retain only SunVox for music. Preserve independent effects, callback lifetime/teardown, scheduling, focus/pause, volume, web user-gesture startup and `--no-audio`. Keep pinned SunVox SDK/runtime and required credit. |
+| RE4 XM retirement | `src/audio/xm_audio.*` replaces a stopped raylib `Music.ctxData` with a fresh private `jar_xm` decoder and advances samples to seek. `boat_music*` and game music expose fixed selections and Auto fallback. The dance demo seeks starter XM to its choreography. `validate_xm` and `music_reference` compile bundled `jar_xm.h` via `JAR_XM_IMPLEMENTATION`. Some arrangement tests take XM reference audio. | Remove legacy music paths, migrate saved fixed selections, and give the dance study a SunVox music path. Replace XM-only reference checks with SunVox coverage. Retire XM outputs of `tools/generate_{audio,boating_music,acid_music}.py`, the three files in `assets/music/*.xm`, preload/copy rules and obsolete CLI/menu/docs references. Keep distinct WAV/sample and choreography inputs needed by surviving consumers. |
+| RE5 browser and distribution | Root fetches raylib 6.0; Linux conditionally patches bundled GLFW Wayland startup. `cmake/Web.cmake` rewrites GLSL 330 to 300 es, matches built-in vertex-shader varying precision, enables raylib GNU extensions and Asyncify, and preloads fonts/textures/shaders/music. Scenery is partly fetched on demand. The site packages JS/Wasm/data with hashes, worker, bridges and SunVox files. | Audit native CI dependencies/flags/log assertions, Linux sanitizer scripts, release packagers, SunVox AM0 scripts, Winterfell web builder, browser probes and repackaging tests. Keep `web` and `web-serve`, isolated plugin worker, relative assets and content hashes usable after shader/device changes. |
+
+### Executables and distribution
+
+| Delivery or usage | Executables and dependencies |
+| --- | --- |
+| Release and hosting | macOS/Windows ship `wake_velocity` (includes native `--serve`), `boat_plugin_worker` and the Python authoring kit (`plugin_author.py`, `plugin_schema.py`, `plugin_workspace.py`). Windows also ships `boat_water_review` and its performance collector. Native `boat_server` and `boat_bot` remain standalone. Optional WebRTC builds add `boat_rtc_echo`. The browser site serves `wake_velocity` and isolated `plugin_stage`; `boat_plugin_catalog_gen` runs at build time natively or under Node. |
+| Demos and visual tools | `wake_study`, `cargo_sandbox`, `dance_study`, `title_backdrop`, `gpu_fixture`, `harbor_review`, `boat_{banking,combat,flag,fleet,hud,hunt,water}_review`, `boat_race_trial` and `boat_benchmark`. The game and study share sources via a copied target-property list. Reviews span CPU/headless validation and actual GPU passes. |
+| Bake, research and diagnostic tools | `water_atlas_bake`, `ambient_bake`, `boat_plugin_review`, `boat_plugin_bench`, `measure_marina_package`, `validate_boat_session_record`, `wake_objects_review`, `wake_research`, `wake_coverage`, `wake_encounters`, `wake_turn_probes`, `wake_geometry`, `wake_capture`, `wake_transport`, `wake_transport_basin`. Several research executables are declared in `tests/tools/tests.cmake`. |
+| Music and validators | `music_audition`, `music_am0_native`, `music_am0_budget`, standalone MSVC/web AM0 probes, `music_reference`, `validate_xm` and `validate_boat_audio`. Module validators and their concrete executables are registered in `tests/*/tests.cmake`; the conditional `validate_boat_archipelago_pilot` and Node plugin validator have separate build paths. Four fuzz targets (`fuzz_net_decode`, `fuzz_net_sdp`, `fuzz_net_server`, `fuzz_session_record`) optionally build matching `_seeds` tools. |
+
+On the local default native Debug configuration, 145 of 149 project executable link commands
+contain `libraylib.a`. Exceptions are `music_am0_budget`, `validate_boat_file`,
+`validate_wake_velocity_host` and `validate_xm`; the last still requires fetched headers.
+The `boat_server` link line includes core, raylib, OpenGL, Cocoa, IOKit and CoreFoundation.
+These are configured link inputs. Archive extraction and runtime device use depend on the target.
+To reproduce the trace with the Unix Makefiles generator, inspect
+`build/re11/**/CMakeFiles/<target>.dir/link.txt`. Target definitions live in
+[tools](../tools/CMakeLists.txt), [test registration](../tests/tests.cmake),
+[web](../cmake/Web.cmake) and the application/module CMake files.
+
+### Platform floors and notices
+
+| Platform | Repository evidence to carry into RE1.3 |
+| --- | --- |
+| macOS | Apple Silicon arm64 release targets macOS 13.0 on the macos-15 CI runner. Packaging reads Mach-O minimum OS into the plist and ad-hoc signs executable/dependencies. The migration must demonstrate actual Metal and retain the deployment target or request a new floor. [Mac build](MACOS_BUILD.md) |
+| Windows | x64 portable Release, static MSVC runtime, OpenGL 3.3 GPU/driver today, windows-2022 CI. The project gives no numerical minimum client Windows release. The pinned SunVox SDK lacks a Windows arm64 runtime. [Windows build](WINDOWS_BUILD.md) |
+| Linux | Wayland and X11 are enabled, including separate Weston/Xvfb smoke jobs. Ubuntu 24.04 is the CI image. The project specifies no minimum distro/glibc version. The native SDK selects x86_64 or arm64 runtime. [Linux build](LINUX_BUILD.md) |
+| Web | Current route requires WebAssembly and WebGL 2, using pinned Emscripten 6.0.12. Browser flows use canvas, events and Web Audio. Persistence uses IndexedDB and multiplayer adds WebRTC. The project specifies no numerical minimum Chrome, Firefox or Safari version. Playwright engine coverage and physical Safari/device evidence are tracked separately. [Web build](WEB_BUILD.md) |
+
+Native packagers copy raylib and GLFW notices from fetched source, plus ENet, Lua, jsmn and
+SunVox notices (Windows also copies curl's). Web packaging explicitly copies raylib, Lua and
+SunVox notices. Keep the SDK credit and its license bundle including libflac, sundog and tremor.
+Retain Daniel Linssen's font credits and OSM/ODbL attribution alongside the assets that use them.
+[Music](MUSIC.md) · [fonts](../assets/fonts/README.md) · [native package contents](RELEASES.md#downloads-and-trust)
+
+For any copied raymath/rlgl code, raylib's zlib/libpng notice requires preserving the source
+notice, identifying altered source and acknowledging its origin accurately. Bundled GLFW has
+its own zlib-style notice. The fetched `src/external/` headers carry separate terms, including
+WTFPL v2 for jar_xm's libxm, MIT/public-domain alternatives for sinfl, and embedded registry
+notices in generated GLAD. Image and font loading/writing (stb), audio device (miniaudio) and
+compression implementations may arrive through raylib even when no application includes their
+headers. Inventory the actual standalone components, licenses and selected alternatives when
+pinned. RE4 retires XM dependencies. RE5 reconciles notices against the final native/web payloads.
+
+### RE1.1 checks and limits
+
+On 2026-12-03, configured Debug with local pinned raylib/ENet source and SunVox SDK paths,
+built the core/net archives, then ran the source and archive allowlist checks. Both passed.
+
+```sh
+cmake -S . -B build/re11 -DCMAKE_BUILD_TYPE=Debug \
+  -DFETCHCONTENT_SOURCE_DIR_RAYLIB="$deps/raylib-src" -DFETCHCONTENT_SOURCE_DIR_ENET="$deps/enet-src" \
+  -DPROTEUS_SUNVOX_SDK="$deps/proteus_sunvox-src/sunvox_lib"
+cmake --build build/re11 --target proteus_boat_core proteus_boat_net -j 6
+ctest --test-dir build/re11 -R '^boat_(core|net)_boundary$' --output-on-failure
+```
+
+Here `deps` points to an existing native build's `_deps` directory. The inventory covers source,
+CMake links, package recipes and pinned headers. Runtime image, timing, input and SunVox baselines
+belong to RE1.2. Windows/Linux/browser runtime qualification and the stack decision remain open.
 
 ## Execution protocol
 
@@ -54,8 +121,8 @@ acceptance criteria and targeted commands. Return compact reports and commit eac
 One separate worktree/branch per milestone, based on the integrated prerequisite milestone;
 one focused commit per step, including its documentation. Keep implementation out of the main
 checkout. Do not stack milestone PRs. Push/open the milestone's single PR only after explicit
-user approval. The planning branch is `docs/raylib-exit-plan`; implementation should use a new
-branch/worktree. User authorization here covers the plan, not execution of all milestones.
+user approval. RE1 research uses the local milestone branch `feat/raylib-exit-m1`. RE1.4 requires user
+selection before adoption. Later milestones retain their separate authorization gates.
 
 Maintain this short status header plus dated evidence below each completed milestone: completed
 step, next step, exact platform/options/checks, limitations and decision records. Run targeted
@@ -80,9 +147,9 @@ RE1.1–RE1.3 may proceed as research; RE1.4 is the user decision gate.
 | Step | Scope and dependencies | Acceptance and targeted verification |
 | --- | --- | --- |
 | RE1.1 Inventory | Audit all `src/`, `apps/`, `tools/`, tests, CMake/web/package scripts and third-party symbols. Classify public types, math, IO/assets, GPU, UI, platform, audio; list every shipped/demo/tool target | Write a compact dependency/ownership ledger here, including symbols missed by include searches, current minimum OS/browser targets and license obligations. Check CMake transitive links and core/net boundary allowlists |
-| RE1.2 Baselines | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record audio/XM seek and input behavior to compare later; unavailable platforms remain explicit |
+| RE1.2 Baselines | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record SunVox PCM, lifecycle and input behavior to compare later; unavailable platforms remain explicit |
 | RE1.3 Candidate proof | After RE1.1, compare at most two viable stacks on identical optional isolated targets; start with Sokol-based graphics/platform and SDL3-based platform plus GPU choices. Prove native Metal window, textured/integer-scaled quad, instanced mesh, offscreen float target and readable capture; compile/run the intended browser route too | Pin dependencies and shader tooling; log Metal/backend identity, toolchain/build size, shader conversion, timer support/fallback and packaging cost. No second window system inside the production loop. If browser toolchain is unavailable, decision remains provisional |
-| RE1.4 Decision | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE/XM providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
+| RE1.4 Decision | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
 | RE1.5 Close/verify | After decision, record accepted architecture boundaries and pin versions; refine RE2 into worker-sized tasks based on the ledger | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
 
 Candidate research sources checked 2026-12-03: [SDL GPU documentation](https://wiki.libsdl.org/SDL3/CategoryGPU),
@@ -145,11 +212,12 @@ prerequisite may move ahead of RE3 only by updating dependencies and retaining a
 - **RE4.2 PCM/device:** isolate stream/device lifecycle, format/rate conversion, mixing, callback
   synchronization, underflow handling, volume and `--no-audio`. Route SunVox output and sound
   effects without modifying the scheduler or making core depend on devices/files.
-- **RE4.3 XM:** pin a standalone decoder with notices; remove private raylib `Music.ctxData`
-  access. Preserve reset/seek/start position, all existing XM validators, selectable soundtracks
-  and dance study's original 125 BPM starter timing. Keep generated XM/WAV assets unchanged.
+- **RE4.3 SunVox-only music:** remove fixed XM selections, Auto's XM fallback, decoder/seek
+  code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
+  playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the
+  surviving sample-generation workflow and update controls, audio guides and attribution.
 - **RE4.4 Close/verify:** full build/CTest, synthetic input/lifecycle tests, virtual-time scheduler
-  tests, headless PCM/XM render checks, manual input/motion and actual audio listening separately
+  tests, headless SunVox PCM render checks, manual input/motion and actual audio listening separately
   recorded. Verify pause/resume, device teardown and browser user-gesture audio startup. Update
   music/platform/playing/command-line contracts and document hardware gaps.
 

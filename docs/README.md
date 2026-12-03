@@ -47,10 +47,10 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 ## Raylib exit planning
 
-The [raylib exit plan](RAYLIB_EXIT_PLAN.md) proposes a staged removal of raylib while retaining
-native/browser behavior and a Metal graphics path on macOS. Planning only: dependency inventory,
-baselines and a small candidate proof precede the stack decision; no replacement is selected.
-RE1.1 is next. Existing graphics, music and platform acceptance loops remain with their owners.
+The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks native/browser behavior and a Metal graphics
+path on macOS. RE1 research is under way. Baselines and a candidate proof precede the stack
+decision. The music migration will retain SunVox and retire XM. Existing graphics, music and
+platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 
