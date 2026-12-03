@@ -2,11 +2,11 @@
 
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
-TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-boulders`: TW4a-2 boulders, liked by the user (2026-12-03); TW4a-3 knobbly shore land, implemented, user drive owed.
+TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-boulders`: TW4a-2 boulders, liked by the user (2026-12-03); TW4a-3 knobbly shore land, called "a big improvement" by the user (2026-12-03).
 **Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — the user's drive of TW4a-3, then foam. More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
+**Next** — foam or a contact line at the waterline (TW4a-4). More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -52,7 +52,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
-| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, user drive owed, see [TW4a-3 result](#tw4a-3-result-2026-12-03); then foam |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, liked by the user, see [TW4a-3 result](#tw4a-3-result-2026-12-03); then foam |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -365,7 +365,9 @@ the shore (atlas shore cells) lies fully in the site zones and stays smooth, inc
 ground table does not see the knobs, so the chase camera's terrain check can miss them (not seen in the
 stills).
 
-**Not checked.** Motion, a drive by the user, CPU renderer, browser, sunset and dusk.
+**Not checked.** Motion, CPU renderer, browser, sunset and dusk.
+
+**User (2026-12-03).** "Yes, this is a big improvement." Not recorded: which build or views were looked at.
 
 ## TW4b result (2026-12-02)
 
