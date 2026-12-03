@@ -110,8 +110,8 @@ foreach(target IN LISTS PROTEUS_TOOL_TARGETS)
   target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/tests ${PROJECT_SOURCE_DIR}/apps)
 endforeach()
 
-# AM0/AM1/AM2 offline tools: opt-in when PROTEUS_SUNVOX_SDK is configured.
-if(PROTEUS_SUNVOX_SDK AND NOT EMSCRIPTEN)
+# AM0/AM1/AM2 native music tools use the mandatory SDK.
+if(NOT EMSCRIPTEN)
   get_target_property(_am0_sunvox_library proteus_music_runtime PROTEUS_SUNVOX_LIBRARY)
   if(NOT _am0_sunvox_library)
     message(FATAL_ERROR "proteus_music_runtime is missing PROTEUS_SUNVOX_LIBRARY")
@@ -122,6 +122,7 @@ if(PROTEUS_SUNVOX_SDK AND NOT EMSCRIPTEN)
   target_compile_options(proteus_music_am1 PRIVATE ${PROTEUS_WARNINGS})
 
   add_executable(music_audition music_audition.c)
+  proteus_stage_sunvox(music_audition)
   set_property(TARGET music_audition PROPERTY PROTEUS_SUNVOX_LIBRARY "${_am0_sunvox_library}")
   target_link_libraries(music_audition PRIVATE proteus_music_am1 raylib)
   target_compile_options(music_audition PRIVATE ${PROTEUS_WARNINGS})

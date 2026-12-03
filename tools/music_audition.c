@@ -7,7 +7,6 @@
 
 #include <errno.h>
 #include <math.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -15,9 +14,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <termios.h>
 #include <time.h>
+#ifdef _WIN32
+#include <conio.h>
+#include <io.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOGDI
+#define NOUSER
+#include <windows.h>
+#else
+#include <poll.h>
+#include <termios.h>
 #include <unistd.h>
+#endif
 
 #define PREVIEW_BYTES_MAX (128u * 1024u * 1024u)
 enum { AM2_SWITCHES_MAX = 64 };
@@ -839,6 +848,9 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
         PlayAudioStream(stream);
     }
 
+#ifdef _WIN32
+    bool stdout_tty = _isatty(_fileno(stdout)) != 0;
+#else
     bool stdin_tty = isatty(STDIN_FILENO) != 0;
     bool stdout_tty = isatty(STDOUT_FILENO) != 0;
     struct termios orig_termios = { 0 };
@@ -852,10 +864,9 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
         stdin_tty = false;
     }
 
-    struct sigaction sa = { 0 };
-    sa.sa_handler = on_signal_quit;
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
+#endif
+    signal(SIGINT, on_signal_quit);
+    signal(SIGTERM, on_signal_quit);
 
     bool ok = true;
     bool want_quit = false;
@@ -873,6 +884,14 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
 
     while (!want_quit && !g_signal_quit
         && !atomic_load_explicit(&g_live_audio.render_error, memory_order_acquire)) {
+#ifdef _WIN32
+        while (_kbhit()) {
+            handle_live_command(
+                (char)_getch(), directory, engine, &tracker, stdout_tty, &want_quit);
+            if (want_quit)
+                break;
+        }
+#else
         if (!stdin_eof) {
             struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN };
             while (poll(&pfd, 1, 0) > 0 && (pfd.revents & (POLLIN | POLLHUP))) {
@@ -888,6 +907,7 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
                 }
             }
         }
+#endif
         if (want_quit || g_signal_quit)
             break;
 
@@ -936,7 +956,11 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
             }
             headless_frames += chunk;
         } else {
+#ifdef _WIN32
+            Sleep(15);
+#else
             nanosleep(&(struct timespec) { .tv_nsec = 15000000L }, NULL);
+#endif
         }
 
         boat_music_engine_snapshot(engine, &snap);
@@ -960,8 +984,10 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
 
     if (stdout_tty)
         putchar('\n');
+#ifndef _WIN32
     if (stdin_tty)
         tcsetattr(STDIN_FILENO, TCSANOW, &orig_termios);
+#endif
     if (atomic_load_explicit(&g_live_audio.render_error, memory_order_acquire)) {
         fprintf(stderr, "Live audio render error: %s\n", g_live_audio.error_msg);
         ok = false;
@@ -989,11 +1015,33 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
     return ok;
 }
 
+static const char *default_sdk_path(char *path, size_t capacity)
+{
+#if defined(_WIN32)
+    const char *name = "sunvox.dll";
+#elif defined(__APPLE__)
+    const char *name = "sunvox.dylib";
+#else
+    const char *name = "sunvox.so";
+#endif
+    const char *directory = GetApplicationDirectory();
+    if (directory && directory[0]) {
+        int n = snprintf(path, capacity, "%s%s", directory, name);
+        if (n > 0 && (size_t)n < capacity && FileExists(path))
+            return path;
+    }
+    if (FileExists(PROTEUS_SUNVOX_LIBRARY))
+        return PROTEUS_SUNVOX_LIBRARY;
+    return NULL;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc < 4)
+    if (argc < 2)
         goto usage;
-    const char *directory = argv[1], *sdk = NULL, *output = "build/music-am1";
+    char sdk_path[4096];
+    const char *directory = argv[1], *sdk = default_sdk_path(sdk_path, sizeof(sdk_path));
+    const char *output = "build/music-am1";
     const char *write_wav = NULL;
     unsigned repeats = 1, demo_frames = 0;
     bool playback = false, live = false, no_audio = false;
@@ -1048,8 +1096,12 @@ int main(int argc, char **argv)
 
     bool am2_mode
         = live || switch_count > 0 || write_wav != NULL || no_audio || has_duration || has_seed;
-    if (!sdk)
-        goto usage;
+    if (!sdk) {
+        fprintf(stderr,
+            "SunVox runtime not found beside music_audition or in the configured SDK; "
+            "rebuild the target or pass --sunvox /absolute/library.\n");
+        return 1;
+    }
     if (!am2_mode && demo_frames && !playback)
         goto usage;
     if (am2_mode && demo_frames && !live && !playback)
@@ -1089,9 +1141,9 @@ int main(int argc, char **argv)
 
 usage:
     fprintf(stderr,
-        "usage: music_audition PACKAGE --sunvox /absolute/library "
+        "usage: music_audition PACKAGE [--sunvox /absolute/library] "
         "[--output build/music-am1] [--repeats 1..4] [--play [--frames N]]\n"
-        "       music_audition PACKAGE --sunvox /absolute/library "
+        "       music_audition PACKAGE [--sunvox /absolute/library] "
         "[--live | --no-audio] [--write-wav out.wav] [--duration SEC] "
         "[--seed U32] [--switch SEC:MOOD ...]\n");
     return 2;

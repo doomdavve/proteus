@@ -85,6 +85,8 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
+include(cmake/SunVox.cmake) # Mandatory pinned SDK, shared by native and web packaging.
+
 # Modules, in dependency order. Each owns a CMakeLists.txt beside its sources.
 add_subdirectory(src/core)
 add_subdirectory(src/scenery)

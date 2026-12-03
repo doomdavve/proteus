@@ -119,7 +119,7 @@ target_link_options(plugin_stage PRIVATE -Os -sMODULARIZE=1 -sEXPORT_ES6=1
 # Only this directory is served/deployed. Content hashes keep JS, Wasm and data in sync.
 add_custom_target(web ALL
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/package_web.py
-    --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+    --build-dir ${CMAKE_CURRENT_BINARY_DIR} --sunvox-sdk ${PROTEUS_SUNVOX_SDK}
     --raylib-license ${raylib_SOURCE_DIR}/LICENSE --lua-license ${CMAKE_BINARY_DIR}/lua-LICENSE.txt
   DEPENDS wake_velocity plugin_stage
   VERBATIM)

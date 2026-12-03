@@ -50,7 +50,8 @@ def main():
     if not minimum_os:
         raise SystemExit("Could not determine executable's minimum macOS version")
     # The game is also its own room authority (wake_velocity --serve), so it ships alone.
-    for binary in (executable, worker):
+    sunvox = build / "sunvox.dylib"
+    for binary in (executable, worker, sunvox):
         for line in run("otool", "-L", str(binary)).splitlines()[1:]:
             library = line.strip().split(" (", 1)[0]
             if not library.startswith(("/System/Library/", "/usr/lib/")):
@@ -62,6 +63,8 @@ def main():
     (contents / "MacOS").mkdir(parents=True)
     resources.mkdir()
     shutil.copy2(executable, contents / "MacOS" / "wake_velocity")
+    shutil.copy2(sunvox, contents / "MacOS" / "sunvox.dylib")
+    shutil.copytree(build / "sunvox-license", resources / "sunvox-license")
     assets = resources / "assets"
     assets.mkdir()
     for directory in ("shaders", "textures", "title", "fonts"):
@@ -109,6 +112,7 @@ def main():
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": minimum_os.group(1),
         }, stream)
+    run("codesign", "--force", "--sign", "-", str(contents / "MacOS" / "sunvox.dylib"))
     run("codesign", "--force", "--sign", "-", str(contents / "MacOS" / "boat_plugin_worker"))
     run("codesign", "--force", "--sign", "-", str(app))
     run("codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app))
