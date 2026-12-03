@@ -46,10 +46,8 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
   proteus_work_save proteus_music_runtime)
-get_target_property(_wake_sunvox_library proteus_music_runtime PROTEUS_SUNVOX_LIBRARY)
-if(_wake_sunvox_library)
-  target_compile_definitions(wake_velocity PRIVATE
-    PROTEUS_SUNVOX_LIBRARY="${_wake_sunvox_library}")
+if(NOT EMSCRIPTEN)
+  proteus_stage_sunvox(wake_velocity)
 endif()
 # WORKING HARBOUR steps the work package's Lua, so it is native-only: the browser game links stubs
 # (tools/check_web_wasm.py proves it carries no Lua).

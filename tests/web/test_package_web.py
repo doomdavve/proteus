@@ -97,6 +97,16 @@ def test_package_web_main():
         lua_lic = build_dir / "lua-LICENSE.txt"
         raylib_lic.write_text("raylib\n", encoding="utf-8")
         lua_lic.write_text("lua\n", encoding="utf-8")
+        # The configured SDK is mandatory, including all four notice files.
+        sdk_dir = Path(tmp) / "sunvox-sdk"
+        (sdk_dir / "js/lib").mkdir(parents=True)
+        (sdk_dir / "docs/license").mkdir(parents=True)
+        (sdk_dir / "js/lib/sunvox.js").write_text("// sunvox\n", encoding="utf-8")
+        (sdk_dir / "js/lib/sunvox.wasm").write_bytes(make_wasm([b"sunvox"]))
+        (sdk_dir / "js/lib/sunvox_lib_loader.js").write_text("// loader\n", encoding="utf-8")
+        for lic in package_web.SUNVOX_LICENSE_FILES:
+            (sdk_dir / "docs/license" / lic).write_text(f"notice {lic}\n", encoding="utf-8")
+        (build_dir / "sunvox-sdk-path.txt").write_text(str(sdk_dir) + "\n", encoding="utf-8")
         argv = sys.argv
         try:
             sys.argv = [
@@ -115,28 +125,19 @@ def test_package_web_main():
         bridge_text = (ROOT / "web/music_bridge.js").read_bytes()
         bridge_digest = hashlib.sha256(bridge_text).hexdigest()[:16]
         assert (site / f"music_bridge-{bridge_digest}.js").is_file()
-        assert not (site / "sunvox").exists()
-        assert not (site / "licenses/sunvox").exists()
+        assert (site / "sunvox").is_dir()
+        assert (site / "licenses/sunvox").is_dir()
         index_text = (site / "index.html").read_text(encoding="utf-8")
         marker = "const webFiles = "
         start = index_text.index(marker) + len(marker)
         end = index_text.index(";\n", start)
         web_files = json.loads(index_text[start:end])
         assert web_files["music_bridge.js"] == f"music_bridge-{bridge_digest}.js"
-        assert "sunvox.js" not in web_files and "sunvox.wasm" not in web_files
+        assert web_files["sunvox.js"] == "sunvox/sunvox.js"
         examples = list(site.glob("plugin_example-*.json"))
         assert len(examples) == 1
         assert json.loads(examples[0].read_text(encoding="utf-8"))["version"] == 2
 
-        # Optional --sunvox-sdk packaging copies SunVox JS/Wasm and all 4 notice files.
-        sdk_dir = Path(tmp) / "sunvox-sdk"
-        (sdk_dir / "js/lib").mkdir(parents=True)
-        (sdk_dir / "docs/license").mkdir(parents=True)
-        (sdk_dir / "js/lib/sunvox.js").write_text("// sunvox\n", encoding="utf-8")
-        (sdk_dir / "js/lib/sunvox.wasm").write_bytes(make_wasm([b"sunvox"]))
-        (sdk_dir / "js/lib/sunvox_lib_loader.js").write_text("// loader\n", encoding="utf-8")
-        for lic in package_web.SUNVOX_LICENSE_FILES:
-            (sdk_dir / "docs/license" / lic).write_text(f"notice {lic}\n", encoding="utf-8")
         try:
             sys.argv = [
                 "package_web.py", "--build-dir", str(build_dir),
@@ -160,18 +161,13 @@ def test_package_web_main():
         assert web_files_sv["sunvox_lib_loader.js"] == "sunvox/sunvox_lib_loader.js"
         assert web_files_sv["music_bridge.js"] == f"music_bridge-{bridge_digest}.js"
 
-        # Re-running without --sunvox-sdk removes stale SunVox artifacts.
+        # A missing mandatory notice must fail rather than produce an incomplete package.
+        (sdk_dir / "docs/license/tremor.txt").unlink()
         try:
-            sys.argv = [
-                "package_web.py", "--build-dir", str(build_dir),
-                "--raylib-license", str(raylib_lic), "--lua-license", str(lua_lic),
-                "--version", "test-v3-clean",
-            ]
-            package_web.main()
-        finally:
-            sys.argv = argv
-        assert not (site / "sunvox").exists()
-        assert not (site / "licenses/sunvox").exists()
+            package_web.stage_sunvox_sdk(sdk_dir, site, {})
+            raise AssertionError("expected missing SunVox license failure")
+        except ValueError as err:
+            assert "tremor.txt" in str(err)
 
         # Positive check that assert_no_lua rejects Lua strings in wake_velocity.wasm.
         (build_dir / "wake_velocity.wasm").write_bytes(make_wasm([b"Lua 5.4"]))

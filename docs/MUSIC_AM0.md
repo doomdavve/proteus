@@ -7,6 +7,11 @@ Done when: platform admission and resource gates pass, with the v1 contract read
 Next: review the implemented AM1 audition; retain Windows checks as a production-admission gate.
 Owner: [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md); [draft contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
 
+This document records the AM0 feasibility baseline. Its opt-in setup and production-dependency
+conclusions below are historical and superseded by the required pinned dependency described in
+[the music guide](MUSIC.md#sunvox-build-dependency). An empty `PROTEUS_SUNVOX_SDK` now fetches
+the SDK; it no longer disables SunVox.
+
 ## Decision and scope
 
 Continue evaluating SunVox for AM1; do not adopt it in production or start a private XM fork.

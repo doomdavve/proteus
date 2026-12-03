@@ -39,7 +39,6 @@ state to `open-water` with 750 ms virtual-clock hysteresis.
 
 ```sh
 ./build/music_audition plugins/music-night-harbour \
-  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
   --no-audio --duration 32 --seed 7 --switch 12:open-water --switch 24:harbour \
   --write-wav build/night-harbour-instruments.wav
 

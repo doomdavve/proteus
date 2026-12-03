@@ -9,6 +9,10 @@ they also carry the plugin authoring tools' `boat_plugin_worker` helper. M6 will
 identity, native cross-platform checks and a separate Linux headless-server distribution to
 release documentation. A future native multiplayer release need not imply browser multiplayer parity.
 
+Native packages include the required SunVox runtime and complete `sunvox-license/` notices;
+browser packages include its JavaScript/Wasm runtime and `licenses/sunvox/`. Normal CMake
+configuration supplies the pinned SDK; see [music setup](MUSIC.md#sunvox-build-dependency).
+
 Every release includes upgrading the [Winterfell room](MULTIPLAYER_HOSTING.md) and its
 matching hosted browser client. The `wake_velocity` role in `../davve-srv/ansible` owns
 this required step: pin the published version, commit/push, then run the ordinary Ansible

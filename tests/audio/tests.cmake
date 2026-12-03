@@ -98,6 +98,10 @@ add_test(NAME music_controller_is_valid COMMAND validate_music_controller)
 set_tests_properties(music_controller_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
 if(TARGET music_audition)
+  add_test(NAME music_audition_default_sdk COMMAND music_audition
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-fjords --no-audio --duration 1)
+  set_tests_properties(music_audition_default_sdk PROPERTIES LABELS "audio;cpu;slow"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   get_target_property(_music_sdk_library music_audition PROTEUS_SUNVOX_LIBRARY)
   add_executable(validate_music_render tests/audio/validate_music_render.c)
   target_link_libraries(validate_music_render PRIVATE proteus_music_am1)

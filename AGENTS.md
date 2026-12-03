@@ -73,8 +73,9 @@ playground for iterating on effects, timing, audio, and presentation.
 
 ## Build and verify
 
-The first configure fetches pinned raylib 6.0 sources (and, for native builds, ENet v1.3.18)
-and therefore needs network access. Lua 5.4.9 is extracted from the checksum-verified
+The first configure fetches pinned raylib 6.0 sources, the required SunVox 2.1.4d SDK
+(and, for native builds, ENet v1.3.18), so it needs network access. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
+for an offline SunVox SDK override. Lua 5.4.9 is extracted from the checksum-verified
 archive shipped in `third_party/lua`, without a network request.
 
 ```sh

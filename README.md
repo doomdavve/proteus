@@ -48,7 +48,9 @@ provide machine-readable schemas and isolated, deterministic voyage/race preview
 You'll need CMake 3.24+, a C compiler and native libcurl development files. Check the
 [Linux](docs/LINUX_BUILD.md), [macOS](docs/MACOS_BUILD.md) or
 [Windows](docs/WINDOWS_BUILD.md) guide for platform setup. The first configure downloads
-pinned dependencies. Run these commands from the repository root:
+pinned raylib, SunVox and native ENet dependencies. SunVox is required and configured
+automatically; [music setup](docs/MUSIC.md#sunvox-build-dependency) covers offline SDK reuse.
+Run these commands from the repository root:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
@@ -68,3 +70,6 @@ Code is [MIT licensed](LICENSE). Map data © OpenStreetMap contributors, ODbL 1.
 see the [map sources and attribution](docs/adventure/README.md).
 Adaptive music package [Fjords](plugins/music-fjords/README.md) adapts *"Fjords"* by Pip Malt
 (ModArchive #162633, CC BY).
+
+Powered by SunVox (modular synth & tracker)
+Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru

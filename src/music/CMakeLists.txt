@@ -1,7 +1,4 @@
-# Adaptive music runtime (AM3.2): optional pinned SunVox dynamic backend on desktop platforms,
-# or a clean fallback stub when PROTEUS_SUNVOX_SDK is unset or EMSCRIPTEN is active.
-set(PROTEUS_SUNVOX_SDK "" CACHE PATH "Extracted SunVox SDK directory containing headers/")
-
+# Mandatory SunVox runtime; SDK resolution is shared in cmake/SunVox.cmake.
 add_library(proteus_music_voice STATIC boat_music_voice.c boat_music_voice.h)
 target_include_directories(proteus_music_voice PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(proteus_music_voice PUBLIC proteus_plugin_data)
@@ -10,40 +7,13 @@ if(NOT APPLE AND NOT MSVC)
   target_link_libraries(proteus_music_voice PRIVATE m)
 endif()
 
-set(_proteus_sunvox_library "")
-if(PROTEUS_SUNVOX_SDK AND NOT EMSCRIPTEN)
-  if(APPLE)
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-      set(_proteus_sunvox_library "${PROTEUS_SUNVOX_SDK}/macos/lib_arm64/sunvox.dylib")
-    else()
-      set(_proteus_sunvox_library "${PROTEUS_SUNVOX_SDK}/macos/lib_x86_64/sunvox.dylib")
-    endif()
-  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-      set(_proteus_sunvox_library "${PROTEUS_SUNVOX_SDK}/linux/lib_arm64/sunvox.so")
-    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-      set(_proteus_sunvox_library "${PROTEUS_SUNVOX_SDK}/linux/lib_x86_64/sunvox.so")
-    endif()
-  elseif(WIN32)
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-      set(_proteus_sunvox_library "${PROTEUS_SUNVOX_SDK}/windows/lib_x86_64/sunvox.dll")
-    else()
-      set(_proteus_sunvox_library "${PROTEUS_SUNVOX_SDK}/windows/lib_x86/sunvox.dll")
-    endif()
-  endif()
-  if(NOT _proteus_sunvox_library OR NOT EXISTS "${PROTEUS_SUNVOX_SDK}/headers/sunvox.h"
-      OR NOT EXISTS "${_proteus_sunvox_library}")
-    message(FATAL_ERROR "PROTEUS_SUNVOX_SDK must name the pinned SDK root; see docs/MUSIC_AM0.md")
-  endif()
-endif()
-
 if(EMSCRIPTEN)
   add_library(proteus_music_runtime STATIC
     boat_music_engine.c boat_music_engine.h
     boat_music_sunvox_common.c boat_music_sunvox_graph_web.c boat_music_sunvox_graph.h)
   target_include_directories(proteus_music_runtime PUBLIC ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_music_package)
-elseif(_proteus_sunvox_library)
+else()
   add_library(proteus_music_runtime STATIC
     boat_music_engine.c boat_music_engine.h
     boat_music_sunvox_common.c boat_music_sunvox_graph.c boat_music_sunvox_graph.h)
@@ -51,16 +21,11 @@ elseif(_proteus_sunvox_library)
   target_include_directories(proteus_music_runtime SYSTEM PRIVATE "${PROTEUS_SUNVOX_SDK}/headers")
   target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_music_package
     PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
-  if(WIN32)
-    target_link_libraries(proteus_music_runtime PRIVATE user32)
-  elseif(NOT APPLE AND NOT MSVC)
+  # Windows gets user32 from CMake's standard libraries, after raylib. Listing it here
+  # resolves CloseWindow from user32 before raylib and causes an MSVC duplicate symbol.
+  if(NOT WIN32 AND NOT APPLE AND NOT MSVC)
     target_link_libraries(proteus_music_runtime PRIVATE m)
   endif()
-  set_property(TARGET proteus_music_runtime PROPERTY PROTEUS_SUNVOX_LIBRARY "${_proteus_sunvox_library}")
-else()
-  add_library(proteus_music_runtime STATIC
-    boat_music_engine_stub.c boat_music_engine.h boat_music_sunvox_graph.h)
-  target_include_directories(proteus_music_runtime PUBLIC ${PROJECT_SOURCE_DIR}/src)
-  target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_music_package)
+  set_property(TARGET proteus_music_runtime PROPERTY PROTEUS_SUNVOX_LIBRARY "${PROTEUS_SUNVOX_LIBRARY}")
 endif()
 target_compile_options(proteus_music_runtime PRIVATE ${PROTEUS_WARNINGS})

@@ -4,7 +4,7 @@ Extract the entire ZIP, then double-click launch.bat (or wake_velocity.exe) to o
 the Wake Velocity title. Pick NAME, BOAT and STEERING under SETTINGS, then SINGLE PLAYER for the river, or
 MULTIPLAYER to join a published SERVER, a room found on the network (LAN), or a HOST:PORT address.
 Esc in a session opens a menu; BACK TO TITLE (or LEAVE ROOM) returns to the title.
-Keep assets beside wake_velocity.exe.
+Keep assets, sunvox.dll and sunvox-license beside wake_velocity.exe.
 
 To host a room for friends on the same network, choose MULTIPLAYER > HOST A ROOM,
 pick the mode, place and water, then START ROOM, and allow wake_velocity.exe through
@@ -76,3 +76,6 @@ Map data (c) OpenStreetMap contributors, ODbL 1.0:
 https://www.openstreetmap.org/copyright
 Source details: assets/geometry/outer/manifest.json and assets/geometry/river/manifest.json
 raylib, GLFW and ENet license notices are included alongside this file.
+
+Powered by SunVox (modular synth & tracker)
+Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru

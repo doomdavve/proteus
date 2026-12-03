@@ -42,12 +42,10 @@ atmospheric showcase for Nordic / Lofoten-inspired waters.
 ```sh
 # Render both moods and audition interactively (keys 1/2 switch moods, Space restarts):
 ./build/music_audition plugins/music-fjords \
-  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
   --output build/music-fjords --play
 
 # Live terminal audition with bar-grid mood transitions (1/2 switch moods, r reloads main.lua):
 ./build/music_audition plugins/music-fjords \
-  --sunvox "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
   --live
 
 # Play in Wake Velocity with adaptive harbour / open-water switching:
