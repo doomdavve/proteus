@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 research in progress. RE1.1 dependency inventory is complete.
+Status: RE1 research in progress. RE1.1 inventory and RE1.2 native baseline are recorded.
 Current milestone: RE1, establish baselines and compare replacement stacks.
-Open: baseline matrix, candidate proof, user stack decision and platform qualification.
+Open: candidate proof, user stack decision, interactive input/audio and other-platform qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE1.2 baselines. RE1.3 may use the inventory independently.
+Next: RE1.3 candidate proof. Use the RE1.1 inventory and RE1.2 native references.
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Current runtime contracts remain in the existing guides/specs.
 
@@ -107,8 +107,18 @@ ctest --test-dir build/re11 -R '^boat_(core|net)_boundary$' --output-on-failure
 ```
 
 Here `deps` points to an existing native build's `_deps` directory. The inventory covers source,
-CMake links, package recipes and pinned headers. Runtime image, timing, input and SunVox baselines
-belong to RE1.2. Windows/Linux/browser runtime qualification and the stack decision remain open.
+CMake links, package recipes and pinned headers. The RE1.2 baseline below records runtime evidence. Windows/Linux/browser
+runtime qualification and the stack decision remain open.
+
+## RE1.2 runtime baseline
+
+On 2026-12-03, recorded the macOS ARM64 Release reference from `e2610cc`.
+The [native baseline](RAYLIB_EXIT_BASELINE.md) has the reproducible capture
+matrix and hashes, game and G0 frame-time distributions, HDR allocation
+fallback, SunVox PCM and lifecycle checks, and synthetic menu-input behavior.
+Use these results for same-mode comparisons in RE1.3 and later migrations.
+Interactive keyboard/pointer/focus and listening acceptance, Windows/Linux
+and browser/device coverage, and cross-backend visual tolerances remain open.
 
 ## Execution protocol
 
@@ -147,7 +157,7 @@ RE1.1–RE1.3 may proceed as research; RE1.4 is the user decision gate.
 | Step | Scope and dependencies | Acceptance and targeted verification |
 | --- | --- | --- |
 | RE1.1 Inventory | Audit all `src/`, `apps/`, `tools/`, tests, CMake/web/package scripts and third-party symbols. Classify public types, math, IO/assets, GPU, UI, platform, audio; list every shipped/demo/tool target | Write a compact dependency/ownership ledger here, including symbols missed by include searches, current minimum OS/browser targets and license obligations. Check CMake transitive links and core/net boundary allowlists |
-| RE1.2 Baselines | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record SunVox PCM, lifecycle and input behavior to compare later; unavailable platforms remain explicit |
+| [RE1.2 Baselines](#re12-runtime-baseline) | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record SunVox PCM, lifecycle and input behavior to compare later; unavailable platforms remain explicit |
 | RE1.3 Candidate proof | After RE1.1, compare at most two viable stacks on identical optional isolated targets; start with Sokol-based graphics/platform and SDL3-based platform plus GPU choices. Prove native Metal window, textured/integer-scaled quad, instanced mesh, offscreen float target and readable capture; compile/run the intended browser route too | Pin dependencies and shader tooling; log Metal/backend identity, toolchain/build size, shader conversion, timer support/fallback and packaging cost. No second window system inside the production loop. If browser toolchain is unavailable, decision remains provisional |
 | RE1.4 Decision | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
 | RE1.5 Close/verify | After decision, record accepted architecture boundaries and pin versions; refine RE2 into worker-sized tasks based on the ledger | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
