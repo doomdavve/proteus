@@ -169,6 +169,82 @@ def outward(faces, centre):
     return signs
 
 
+class ShoreRoughTest(unittest.TestCase):
+    """TW4a-3: render-only roughness of the land next to the shoreline."""
+
+    @staticmethod
+    def strip():
+        """Land west of a shoreline along X = 0 (Z 0..32): 8 m cells out to X = -24 (rings 1-3), whose
+        west edge meets one 16 m cell (X -24..-40, Z 0..16) in a T-junction at (-24, 8)."""
+        y = lambda x, z: 0.0 if x == 0 else 1.0 + 0.1 * -x
+        land = []
+        for x in range(0, -24, -8):
+            for z in range(0, 32, 8):
+                a, b = (x, y(x, z), z), (x, y(x, z + 8), z + 8)
+                c, d = (x - 8, y(x - 8, z + 8), z + 8), (x - 8, y(x - 8, z), z)
+                land += [(a, b, c), (a, c, d)]
+        a, b = (-24, y(-24, 0), 0), (-24, y(-24, 16), 16)
+        c, d = (-40, y(-40, 16), 16), (-40, y(-40, 0), 0)
+        land += [(a, b, c), (a, c, d)]
+        return land
+
+    def rough(self, land, keep=1.0, **change):
+        r = parse(dict(GOOD, shore_rough=dict(dict(height_m=5, jitter_m=2), **change)))
+        world = SimpleNamespace(recipe=r, seed=22, once=lambda key, make: make(),
+                                site_keep=lambda nears: None, sample=lambda array, x, z: keep,
+                                vnoise=lambda tag, x, z: 0.5)
+        return atlas_bake.AtlasWorld.rough_land(world, land)
+
+    def test_recipe(self):
+        r = parse(dict(GOOD, shore_rough={"height_m": 5}))
+        self.assertEqual(r.shore_rough, wr.ShoreRough(5, 0))
+        self.assertIsNone(parse(GOOD).shore_rough)
+        def rejects(value, text):
+            RecipeTest.rejects(self, dict(GOOD, shore_rough=value), text)
+        rejects({"jitter_m": 1}, "shore_rough is missing 'height_m'")
+        rejects({"height_m": 13}, "shore_rough.height_m must be in 0.1..12")
+        rejects({"height_m": 2, "jitter_m": 4}, "shore_rough.jitter_m must be in 0..3")
+        rejects({"height_m": 2, "depth": 1}, "shore_rough has unknown key 'depth'")
+
+    def test_shoreline_stays_and_rings_fade(self):
+        land = self.strip()
+        out = self.rough(land)
+        self.assertEqual(len(out), len(land))
+        moved = {}
+        for before, after in zip(land, out):
+            for p, q in zip(before, after):
+                self.assertEqual(moved.setdefault(p, q), q)       # one place per vertex
+        for p, q in moved.items():
+            if p[1] == 0:
+                self.assertEqual(p, q)                            # the shoreline
+            elif p[0] == -8:                                      # ring 1: lifted, not moved aside
+                self.assertEqual((p[0], p[2]), (q[0], q[2]))
+                self.assertTrue(0 <= q[1] - p[1] <= 5)
+            elif p[0] <= -40:
+                self.assertEqual(p, q)                            # ring 4 and beyond
+            self.assertLessEqual(math.hypot(q[0] - p[0], q[2] - p[2]), 2 + 1e-9)
+        self.assertTrue(any(q[1] > p[1] for p, q in moved.items() if p[0] == -8))
+        self.assertTrue(any((q[0], q[2]) != (p[0], p[2]) for p, q in moved.items()))
+        self.assertEqual(out, self.rough(land))                   # deterministic
+        self.assertEqual(self.rough(land, keep=0.0), land)        # settlement grounds stay
+
+    def test_t_junction_follows_the_coarse_edge(self):
+        out = self.rough(self.strip())
+        at = {}
+        for before, after in zip(self.strip(), out):
+            for p, q in zip(before, after):
+                at[(p[0], p[2])] = q
+        a, b, mid = at[(-24, 0)], at[(-24, 16)], at[(-24, 8)]
+        self.assertNotEqual(a, (-24, 3.4, 0))                      # the ends moved
+        for k in range(3):
+            self.assertAlmostEqual(mid[k], (a[k] + b[k]) / 2)
+
+    def test_absent_is_a_no_op(self):
+        land = self.strip()
+        world = SimpleNamespace(recipe=parse(GOOD))
+        self.assertIs(atlas_bake.AtlasWorld.rough_land(world, land), land)
+
+
 class BoulderTest(unittest.TestCase):
     # A straight shore along Z at X = 0, land at X < 0 rising 0.25 m per metre (TW4a-2).
     SHORE = [((0, 0, z), (0, 0, z + 8), (-8, 2, z)) for z in range(0, 400, 8)]

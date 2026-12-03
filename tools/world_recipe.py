@@ -17,7 +17,7 @@ from pathlib import Path
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
-        "boulders"}
+        "boulders", "shore_rough"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -72,6 +72,12 @@ class Boulders:
 
 
 @dataclass(frozen=True)
+class ShoreRough:
+    height_m: float           # the most the first ring of land from the shoreline rises
+    jitter_m: float           # the most rings two and three move sideways
+
+
+@dataclass(frozen=True)
 class Recipe:
     name: str
     seed: int
@@ -82,6 +88,7 @@ class Recipe:
     village_shelf_m: float = 0.0   # extra gentle ground round village sites, for relief and stamps
     shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
     boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
+    shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -277,7 +284,15 @@ def _build(doc, digest):
         boulders = Boulders(_number(b["every_m"], "boulders.every_m", 2, 1000), size,
                             _rgb(b["rgb"], "boulders.rgb"),
                             _number(b.get("tone", 0), "boulders.tone", 0, 64))
-    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders)
+    shore_rough = None
+    if "shore_rough" in doc:
+        r = _object(doc["shore_rough"], "shore_rough", {"height_m", "jitter_m"})
+        if "height_m" not in r:
+            raise RecipeError("shore_rough is missing 'height_m'")
+        shore_rough = ShoreRough(_number(r["height_m"], "shore_rough.height_m", 0.1, 12),
+                                 _number(r.get("jitter_m", 0), "shore_rough.jitter_m", 0, 3))
+    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
+                  shore_rough)
 
 
 def load(path):

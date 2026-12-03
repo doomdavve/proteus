@@ -55,6 +55,11 @@ NAMES = {
 # Relief (G1b-2): granite domes and ridges above the atlas heights; the shoreline is untouched.
 # Metres around a role site (and the 100 m fade beyond) that keep the atlas's gentle shelf.
 RELIEF_KEEP = {'village': 75, 'marina': 70, 'fishing': 80, 'boathouse': 45}
+# TW4a-3: shore roughness stays off the ground within these metres of a role site, 20 m past the
+# square shore grid each layout reads (archipelago_settlements: 250, 170, 170, 120 m half sides),
+# so houses, sheds, wharves and footways stand on the ground they were planned on.
+ROUGH_KEEP = {'village': 270, 'marina': 190, 'fishing': 190, 'boathouse': 140}
+ROUGH_RINGS = (1.0, 0.65, 0.3)          # share of the roughness by lattice ring from the shoreline
 DOME_M, TOP_M, SHOULDER_M = 32.0, 64.0, 8.0
 # (hull, trim) choices per berth recipe: white and coloured leisure hulls, dark work hulls.
 HULLS = {
@@ -505,6 +510,74 @@ class AtlasWorld(gen.World):
             self.sea_cliffs = [s for s in (self.recipe.stamps if self.recipe is not None else ())
                                if s.kind == 'sea_cliff']
         return world_stamps.face_color(self.sea_cliffs, points, self.vnoise) if self.sea_cliffs else None
+
+    def rough_land(self, land):
+        """TW4a-3: with a recipe's `shore_rough`, the land vertices of the first three lattice rings
+        from the shoreline rise by knobbly noise (the first ring most) and those of rings two and
+        three move sideways a little. The shoreline's vertices (height 0) stay, so the water,
+        collision and navigation are unchanged; settlement grounds (ROUGH_KEEP) stay flat."""
+        if self.recipe is None or self.recipe.shore_rough is None:
+            return land
+        rough = self.recipe.shore_rough
+        ring = {}
+        for n in range(len(ROUGH_RINGS)):
+            inner = (lambda p: p[1] == 0) if n == 0 else (lambda p, n=n: ring.get(p) == n - 1)
+            for points in land:
+                if any(inner(p) for p in points):
+                    for p in points:
+                        if p[1] > 0 and p not in ring:
+                            ring[p] = n
+        if not ring:
+            return land
+        # Where a 16 m cell meets 8 m cells, the fine side's midpoint lies on the coarse edge (a
+        # T-junction): it follows the moved ends of that edge, so the edge stays straight and whole.
+        at = {(p[0], p[2]): p for points in land for p in points}
+        junctions = {}
+        for points in land:
+            for a, b in ((points[0], points[1]), (points[1], points[2]), (points[2], points[0])):
+                mid = at.get(((a[0] + b[0]) / 2, (a[2] + b[2]) / 2))
+                if mid is not None and mid != a and mid != b:
+                    junctions[mid] = (a, b) if a < b else (b, a)
+        keep =self.once('rough_keep', lambda: self.site_keep(ROUGH_KEEP))
+        seed = self.seed * 977 + 71
+        moved = {}
+        for p, n in ring.items():
+            x, y, z = p
+            k = self.sample(keep, x, z) * ROUGH_RINGS[n]
+            if k <= 0:
+                continue
+            ix, iz = round(x * 8), round(z * 8)
+            white = (atlas.hash32(seed, ix & 0xFFFFF, iz & 0xFFFFF) & 0xFFFF) / 65535.0
+            clump = self.vnoise(72, x / 20.0, z / 20.0)
+            lift = rough.height_m * k * (0.55 * white + 0.45 * clump)
+            dx = dz = 0.0
+            if n > 0 and rough.jitter_m > 0:
+                a = (atlas.hash32(seed + 1, ix & 0xFFFFF, iz & 0xFFFFF) & 0xFFFF) / 65535.0
+                r = rough.jitter_m * k * (atlas.hash32(seed + 2, ix & 0xFFFFF, iz & 0xFFFFF) & 0xFFFF) / 65535.0
+                dx, dz = r * math.cos(2 * math.pi * a), r * math.sin(2 * math.pi * a)
+            moved[p] = (x + dx, y + lift, z + dz)
+        for mid in sorted(junctions):
+            a, b = (moved.get(q, q) for q in junctions[mid])
+            moved[mid] = tuple((u + v) / 2 for u, v in zip(a, b))
+        return [tuple(moved.get(p, p) for p in points) for points in land]
+
+    def site_keep(self, nears):
+        """Per atlas cell, 1 away from role sites, 0 within NEARS[role] metres of one, rising over
+        the next 100 m."""
+        S = self.S
+        keep = [1.0] * (S * S)
+        for role, lst in self.atlas_sites.items():
+            near = nears[role]
+            reach = int((near + 100) / CELL) + 1
+            for site in lst:
+                for dy in range(-reach, reach + 1):
+                    for dx in range(-reach, reach + 1):
+                        x, y = site['x'] + dx, site['y'] + dy
+                        if 0 <= x < S and 0 <= y < S:
+                            k = settle.smoothstep((math.hypot(dx, dy) * CELL - near) / 100.0)
+                            if k < keep[y * S + x]:
+                                keep[y * S + x] = k
+        return keep
 
     def land_shoreline(self, land):
         """With recipe shore bands: the shoreline's segments (land edges at height 0, simulation
