@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 research in progress. RE1.1 inventory, RE1.2 baseline and RE1.3 candidate proof are recorded.
+Status: RE1 research in progress. RE1.1 inventory, RE1.2 baseline and RE1.3/RE1.3b candidate proofs are recorded.
 Current milestone: RE1, establish baselines and compare replacement stacks.
-Open: RE1.4 user stack decision, interactive input/audio and other-platform/browser qualification.
+Open: RE1.4 decision record/confirmation, interactive input/audio and other-platform/browser qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE1.4 decision. Review RE1.2 baseline and RE1.3 candidates and obtain user stack selection.
+Next: RE1.4 decision record. Finalize SDL3 + `SDL_GPU` (optional Web / WebGPU-only) stack architecture and boundaries.
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Current runtime contracts remain in the existing guides/specs.
 
@@ -123,19 +123,25 @@ and browser/device coverage, and cross-backend visual tolerances remain open.
 ## RE1.3 candidate proof
 
 On 2026-12-03, built and ran the isolated [candidate proof](../tools/raylib_exit_probe/CMakeLists.txt)
-comparing Sokol windowing (`probe_sokol`: `sokol_app` + `sokol_gfx`) and SDL3 windowing
-(`probe_sdl`: SDL 3.4.22 + `sokol_gfx`), both using `sokol-shdc` for MSL and GLSL ES 3.00.
-Production code and default CMake targets remain unchanged. Both candidates passed natively
-on macOS Metal (`Apple M1 Max`) and in Chrome 158 WebGL 2 (`ANGLE Metal`, Emscripten 6.0.12,
-no Asyncify) across `RGBA8` and `RGBA16F` offscreen targets, instanced additive draws, nearest
-integer-scaled presentation and pixel readback with bit-identical FNV-1a digests (`b8c05dc5`
-and `6133b5c5`) and visually inspected captures. Key RE1.4 decision inputs recorded in
+comparing Sokol windowing (`probe_sokol`: `sokol_app` + `sokol_gfx`), SDL3 windowing + Sokol
+(`probe_sdl`: SDL 3.4.22 + `sokol_gfx`), and (in RE1.3b) pure-C17 `SDL3 + SDL_GPU`
+(`probe_sdl_gpu`: SDL 3.4.22 + `SDL_GPU` on native macOS Metal). Production code and default CMake
+targets remain unchanged. `probe_sokol` and `probe_sdl` passed natively on macOS Metal
+(`Apple M1 Max`) and in Chrome 158 WebGL 2 (`ANGLE Metal`, Emscripten 6.0.12, no Asyncify);
+`probe_sdl_gpu` passed natively on macOS Metal (`SDL_GPU/metal`, `Apple M1 Max`,
+`present_immediate=1`) using trimmed SDL3 (2.47 MB binary, 0 warnings, `minos 13.0`). All proofs
+verified `RGBA8` and `RGBA16F` offscreen targets, instanced additive draws, nearest integer-scaled
+presentation and pixel readback with bit-identical FNV-1a digests (`b8c05dc5` and `6133b5c5`),
+identical PPMs and visually inspected PNG captures. Key RE1.4 decision inputs recorded in
 [RE1.3 candidates](RAYLIB_EXIT_CANDIDATES.md): `sokol_app` requires macOS 14.0+ (`CADisplayLink`),
 locks macOS Metal to vsync, and supports Linux X11 only (no Wayland), whereas SDL3 preserves
-macOS 13.0, app-owned native loops, Wayland/X11 and gamepads at higher binary size; `SDL_GPU`
-has no browser backend in 3.4.22; `sokol-shdc` raises desktop GL to 4.1 (`glsl410`); and
-`sokol_gfx` lacks a built-in GPU elapsed-time query API. Windows, Linux, Firefox/Safari, mobile
-devices, `FALLBACK_ONLY` hardware, input/audio and game shaders remain open.
+macOS 13.0, app-owned native loops, `IMMEDIATE` presentation, Wayland/X11 and gamepads;
+`SDL_GPU` removes per-OS Objective-C/swapchain/readback glue and needs no `sokol_gfx` dependency,
+at the cost of no built-in GPU elapsed-time query API (unsupported without patching SDL3),
+requiring an offline multi-OS shader pipeline (`SDL_shadercross` or `dxc`/`glslang`+`spirv-cross`)
+in RE3, and having no browser driver in SDL 3.4.22 (Web becomes optional / future WebGPU-only;
+upstream SDL3 `main` WebGPU is experimental and unproven here). Windows, Linux, Firefox/Safari,
+mobile devices, `FALLBACK_ONLY` hardware, input/audio and game shaders remain open.
 
 ## Execution protocol
 
