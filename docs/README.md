@@ -47,10 +47,10 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 ## Raylib exit planning
 
-The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks native/browser behavior and a Metal graphics
-path on macOS. RE1 research is under way. Baselines and a candidate proof precede the stack
-decision. The music migration will retain SunVox and retire XM. Existing graphics, music and
-platform acceptance loops remain with their owners.
+The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks moving off raylib to trimmed SDL3 + `SDL_GPU`
+(native Metal on macOS 13.0+, D3D12 on Windows x64, Vulkan on Linux x64/arm64), with Web optional
+and future WebGPU-only. The stack decision is recorded; music retains SunVox and retires XM.
+Existing graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 

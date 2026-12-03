@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 research in progress. RE1.1 inventory, RE1.2 baseline and RE1.3/RE1.3b candidate proofs are recorded.
-Current milestone: RE1, establish baselines and compare replacement stacks.
-Open: RE1.4 decision record/confirmation, interactive input/audio and other-platform/browser qualification.
+Status: RE1.1–RE1.4 complete; trimmed SDL3 + `SDL_GPU` (optional Web / WebGPU-only) accepted on 2026-12-03.
+Current milestone: RE1, establish baselines, stack decision and architecture boundaries.
+Open: RE1.5 close/verify; Windows/Linux/shader/audio/input and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE1.4 decision record. Finalize SDL3 + `SDL_GPU` (optional Web / WebGPU-only) stack architecture and boundaries.
+Next: RE1.5 close/verify (dedicated full build/CTest, proof check, `docs/ARCHITECTURE.md` boundaries).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Current runtime contracts remain in the existing guides/specs.
 
@@ -143,6 +143,103 @@ in RE3, and having no browser driver in SDL 3.4.22 (Web becomes optional / futur
 upstream SDL3 `main` WebGPU is experimental and unproven here). Windows, Linux, Firefox/Safari,
 mobile devices, `FALLBACK_ONLY` hardware, input/audio and game shaders remain open.
 
+## RE1.4 stack decision — 2026-12-03
+
+Following RE1.1 inventory, the [RE1.2 baseline](RAYLIB_EXIT_BASELINE.md) and the
+[RE1.3/RE1.3b candidate proofs](RAYLIB_EXIT_CANDIDATES.md), the user approved adopting **trimmed
+SDL 3.4.22 + `SDL_GPU`** for native platform and graphics services and making **Web optional /
+WebGPU-only**. `probe_sdl_gpu` proved native macOS Metal (`Apple M1 Max`, `minos 13.0`, pure C17,
+2.36 MiB trimmed binary, 0 warnings, `present_immediate=1`, `RGBA16F` sample+render+combined,
+`SDL_DownloadFromGPUTexture`, bit-identical `RGBA8 = b8c05dc5` and `RGBA16F = 6133b5c5` digests
+across all proofs, visually inspected). Other platforms, shaders, input/audio and WebGPU remain
+unverified until their owning milestones.
+
+### Accepted stack
+
+| Subsystem | Accepted provider | Pin, license and adoption point |
+| --- | --- | --- |
+| Platform, windowing, events, gamepads | Trimmed static **SDL 3.4.22** (`SDL_VIDEO`, `SDL_GPU`, `SDL_AUDIO`, `SDL_JOYSTICK`; disable `SDL_RENDER`, `SDL_CAMERA`, `SDL_DIALOG`, `SDL_TRAY`, `SDL_HAPTIC`, `SDL_SENSOR`) | Proven pin `4efb4a0d95e8187a77f2574d197e6843e483c5bf` (SHA-256 `712c9ca4...`, zlib/libpng). Minimal window/event/clock shell enters in RE3.1–RE3.2; full input/file migration finishes in RE4.1. |
+| GPU rendering | **`SDL_GPU`** (bundled in SDL 3.4.22; pure C17 host, zero per-OS Objective-C/swapchain/readback glue) | Same SDL 3.4.22 pin and zlib/libpng notice. Production graphics port in RE3. |
+| Shader pipeline | Offline **`SDL_shadercross`** (host/authoring-time CLI only, never shipped in runtime packages) emitting MSL (macOS 13.0+ Metal), DXIL/DXBC (Windows x64 D3D12), SPIR-V (Linux x64/arm64 Vulkan) and future WGSL/SPIR-V for WebGPU | Pin `SDL_shadercross` revision/checksum in RE3 before translating production shaders. `SDL_GPU_SHADERFORMAT_MSL` compiles natively via Metal's `newLibraryWithSource:` without Xcode's downloadable `MetalToolchain`. |
+| Audio device and music | SDL3 **`SDL_AudioStream`** natively (`miniaudio` kept as a documented fallback if RE4 encounters blocking device/callback issues) + **SunVox 2.1.4d** only | SDL 3.4.22 (zlib/libpng) + existing [SunVox pin](../cmake/SunVox.cmake) (SHA-256 `abe851de...`, retain credit and `docs/license/` TXT bundle). Legacy XM retired in RE4.3. |
+| Images (decode and PNG export) | Standalone **`stb_image` 2.30** + **`stb_image_write` 1.16** | Candidate SHA-256s recorded in [RE1.3 pins](RAYLIB_EXIT_CANDIDATES.md#pins-and-checksums) (MIT option). Pin and vendor under `third_party/` in RE2.4. |
+| Fonts | Shipped **BMFont** `.fnt` text metrics + PNG atlases (`m5x7`, `m3x6` via `stb_image`) + tiny project-embedded fallback bitmap font | Retain [font assets and Daniel Linssen's credits](../assets/fonts/README.md) (`m5x7` CC0, `m3x6` attribution). Parser and fallback added in RE2.4; UI cutover in RE3.4. |
+| Asset pack DEFLATE | Bounded project **`boat_inflate`** (`src/scenery/boat_inflate.[ch]`) + standalone **`sdefl.h`** for bake tools and test fixtures | `sdefl.h` candidate SHA-256 recorded in [RE1.3 pins](RAYLIB_EXIT_CANDIDATES.md#pins-and-checksums) (MIT option). Pin and vendor in RE2.3; verify byte compatibility with raylib 6.0 `CompressData` for `scenery.bin`, `water_atlas.bin` and `ambient.bin`. |
+| Core types and math | Project-owned C17 value types and math in `src/core/` | Preserve Y-up, CCW winding, X/Y/Z Euler order, matrix layout/multiply order, `-ffp-contract=off` float rounding and Debug/Release determinism. Retain raylib zlib/libpng attribution for any formulas derived from raymath. Migrated in RE2.1–RE2.2. |
+
+### Web scope, releases and compatibility floor
+
+- **Web is optional and WebGPU-only.** Pinned SDL 3.4.22 `src/gpu/` ships only `d3d12`, `metal`
+  and `vulkan` (no WebGL 2 or WebGPU browser driver); upstream SDL3 `main` WebGPU work is
+  experimental and unproven here. Native RE2–RE4 require **no temporary raylib browser bridge**.
+  Browser migration waits for upstream SDL3 WebGPU stabilization plus a bounded browser proof, or
+  an explicit future decision to re-prioritize WebGL 2.
+- **GitHub Pages and Winterfell (`wake.davve.net`) impact.** Existing released browser builds
+  remain untouched during local native RE2–RE4 work. Because `tools/cut_release.py` and the
+  [hosting workflow](MULTIPLAYER_HOSTING.md) currently require upgrading a matching browser client
+  with each release, RE5 (or any release before WebGPU readiness) must explicitly reconcile or
+  decouple browser deployment before removing raylib from web builds.
+- **Supported native floor:**
+  - **macOS:** Apple Silicon arm64, **macOS 13.0+** with **Metal** (`minos 13.0` verified in
+    RE1.3b; retains existing deployment target).
+  - **Windows:** **x64** with **D3D12** (Windows 10+, Feature Level 11_0; matches SunVox SDK x64
+    runtime availability).
+  - **Linux:** **x64 / arm64** with **Wayland + X11** windowing and **Vulkan 1.0+** driver
+    (retains native Weston and Xvfb CI routes).
+  - **Web (optional / deferred):** future **WebGPU-capable** browsers only.
+- **Explicitly unsupported under the accepted stack:** macOS < 13.0 or macOS OpenGL; non-D3D12
+  Windows and Windows arm64; non-Vulkan Linux (OpenGL-only drivers without a Vulkan ICD); WebGL 1
+  and WebGL 2 under `SDL_GPU`; legacy XM playback and XM distribution inputs (retired in RE4.3).
+
+### GPU timing, visual tolerances and RE3/RE4 ordering
+
+- **Metal / `SDL_GPU` GPU timing:** Audited SDL 3.4.22 `SDL_gpu.h` and `SDL_gpu_metal.m` expose no
+  GPU timestamp query API and no public `MTLCommandBuffer` (or D3D12/Vulkan command-buffer) handle.
+  Decision: **`boat_gpu_timer` reports explicit `unsupported` (`has_gpu = false`) on `SDL_GPU`**.
+  Do not patch SDL3 internals and never report CPU submission time as GPU time. Use Xcode
+  Instruments / Metal System Trace (and RenderDoc / `SDL_PushGPUDebugGroup` markers) for GPU
+  profiling until upstream SDL3 adds timestamp queries.
+- **Visual tolerances:**
+  - **CPU reference captures and unchanged same-backend GPU repeats:** exact **0-diff RGBA byte
+    identity** on decoded pixels (PNG byte equality additionally checks encoder stability).
+  - **Cross-backend GPU comparisons (raylib OpenGL vs `SDL_GPU` Metal/D3D12/Vulkan):** fixed
+    numeric pixel thresholds are **deferred until RE3** measures actual diffs on Wake Velocity
+    scenes (basin, `outer`, `archipelago`, day/dusk, low/high, LDR/HDR). RE3 acceptance requires
+    **human visual inspection** of representative captures, recorded changed-pixel and max/mean
+    channel error metrics, and **zero NaN, vertical/horizontal inversion or alpha-corruption
+    regressions**.
+- **RE3/RE4 ordering:** Pull the minimal trimmed-SDL3 window, event and monotonic-clock shell
+  (RE4.1 subset) ahead of or into **RE3.1–RE3.2** alongside the runnable raylib baseline so
+  `SDL_GPU` owns a real `SDL_Window` and swapchain without temporary GL/GLFW/Metal bridging. Keep
+  full input/file completion (RE4.1), audio streams (RE4.2) and XM retirement (RE4.3) in RE4.
+
+### Rejected alternatives
+
+- **`sokol_app` (+ `sokol_gfx`):** Rejected. Raises the macOS floor to 14.0+ (`CADisplayLink`),
+  locks macOS Metal to vsync (breaking uncapped benchmarks and `--frames` runs), drops Linux
+  Wayland (X11 only) and lacks a gamepad/joystick API.
+- **`SDL3 + sokol_gfx`:** Rejected as primary stack. Requires maintaining per-OS native swapchain
+  and readback adapters (Objective-C Metal, D3D11, OpenGL 4.1) plus a second graphics/shader
+  toolchain (`sokol_gfx` + `sokol-shdc`), while still lacking built-in Metal GPU timing. Kept as
+  the **proven fallback** (passed native Metal + Chrome WebGL 2 in RE1.3) if WebGL 2 browser
+  continuity is later re-prioritized by an explicit user decision.
+- **`miniz` / `zlib`:** Rejected. Proteus already maintains bounded `boat_inflate`; pairing it
+  with `sdefl.h` gives exact raw-DEFLATE compatibility with raylib 6.0 without extra library surface.
+- **ANGLE:** Rejected as an exit architecture; remains only a contingency if migration must pause.
+
+### Open qualification gaps carried past RE1.4
+
+- Windows x64 (`D3D12` + `DXIL`/`DXBC`) and Linux x64/arm64 (Wayland + X11 + `Vulkan` + `SPIR-V`)
+  build and runtime verification.
+- Offline `SDL_shadercross` pinning, CI availability and production Wake Velocity shader
+  translation (RE3).
+- `FALLBACK_ONLY` hardware lacking renderable/blendable `RGBA16F` color targets.
+- Interactive keyboard, mouse, pointer lock, focus/resize/DPI, gamepad/pedal hotplug and SDL3
+  `SDL_AudioStream` + SunVox mixing/teardown qualification (RE3–RE4).
+- Measured cross-backend GL vs Metal visual diffs on Wake Velocity scenes (RE3).
+- Optional WebGPU browser readiness (upstream SDL3 WebGPU stabilization, bounded browser proof and
+  Winterfell/Pages release-policy reconciliation).
+
 ## Execution protocol
 
 Use [plan-coordinator](../.agents/skills/plan-coordinator/SKILL.md): thin coordinator, fresh
@@ -182,8 +279,8 @@ RE1.1–RE1.3 may proceed as research; RE1.4 is the user decision gate.
 | RE1.1 Inventory | Audit all `src/`, `apps/`, `tools/`, tests, CMake/web/package scripts and third-party symbols. Classify public types, math, IO/assets, GPU, UI, platform, audio; list every shipped/demo/tool target | Write a compact dependency/ownership ledger here, including symbols missed by include searches, current minimum OS/browser targets and license obligations. Check CMake transitive links and core/net boundary allowlists |
 | [RE1.2 Baselines](#re12-runtime-baseline) | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record SunVox PCM, lifecycle and input behavior to compare later; unavailable platforms remain explicit |
 | [RE1.3 Candidate proof](#re13-candidate-proof) | After RE1.1, compare at most two viable stacks on identical optional isolated targets; start with Sokol-based graphics/platform and SDL3-based platform plus GPU choices. Prove native Metal window, textured/integer-scaled quad, instanced mesh, offscreen float target and readable capture; compile/run the intended browser route too | Pin dependencies and shader tooling; log Metal/backend identity, toolchain/build size, shader conversion, timer support/fallback and packaging cost. No second window system inside the production loop. If browser toolchain is unavailable, decision remains provisional |
-| RE1.4 Decision | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
-| RE1.5 Close/verify | After decision, record accepted architecture boundaries and pin versions; refine RE2 into worker-sized tasks based on the ledger | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
+| [RE1.4 Decision](#re14-stack-decision--2026-12-03) | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
+| RE1.5 Close/verify | After decision, verify accepted architecture boundaries, pinned versions and the refined RE2 task breakdown | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
 
 Candidate research sources checked 2026-12-03: [SDL GPU documentation](https://wiki.libsdl.org/SDL3/CategoryGPU),
 [SDL supported platforms](https://github.com/libsdl-org/SDL/blob/main/docs/README-platforms.md) and
@@ -204,78 +301,152 @@ its acceptance checks; avoid a permanent duplicate backend maintenance commitmen
 
 ### RE2 — remove simulation and asset dependencies (after RE1)
 
-- **RE2.1 Types:** introduce only needed project-owned vector/color/matrix/geometry types; migrate
-  core/net/session interfaces with boundary conversions in remaining raylib adapters. Validate
-  size/layout where serialization or generated data relies on it; never serialize raw new structs.
-- **RE2.2 Math:** extract needed math with attribution or implement equivalent operations under
-  project ownership. Preserve raymath multiplication order, handedness, rounding and Debug/Release
-  behavior. Run core/net/replay and generated-digest checks; do not casually regenerate goldens.
-- **RE2.3 Assets:** replace private `sinflate` calls, then move required image/font/file decoding
-  behind narrow ownership. Test shipped pack versions, exact output sizes, truncation/corruption,
-  world-pack load cancellation and missing assets; preserve formats and generator outputs.
-- **RE2.4 Close/verify:** core/net and headless simulation/asset targets link without raylib;
-  enforce this through meaningful source/symbol/build boundary checks. Update architecture/testing
-  contracts, run full verification, compare CPU reference captures and determinism evidence.
+Refined from the RE1.1 ledger and RE1.4 decisions into five ordered, worker-sized steps on a fresh
+milestone branch once RE1 is closed and integrated. All five steps keep the shipped raylib app
+playable and obey `tests/lint/check_module_includes.py`.
+
+- **RE2.1 Project value types and geometry boundary:** Introduce minimal project-owned 2D/3D
+  vector, quaternion, 4×4 matrix and byte RGBA color types under `src/core/` (using non-colliding
+  project names so translation units that still include `raylib.h` in RE2–RE4 compile cleanly),
+  and migrate `src/core/geometry3d.h` plus public headers across `proteus_boat_core`,
+  `proteus_boat_net`, `proteus_plugin_data`, `proteus_boat_scenery` and `proteus_work_session`.
+  Keep thin boundary conversions only inside still-raylib downstream modules (`proteus_render`,
+  `proteus_gpu`, `apps/`, `tools/`). Verify layout and explicit codec mapping where generated data
+  or wire/save formats inspect coordinates (`assets/geometry/*/water.h`, `boat_net_protocol`,
+  `boat_plugin_wire`, `boat_sandbox_save`); never serialize raw C structs.
+  *Acceptance:* `ctest --preset quick`, `module_includes`, `plugin_data_boundary` and protocol /
+  plugin / sandbox-save validators pass warning-free.
+- **RE2.2 Project math and core/net raylib unlink:** Implement or extract (with raylib
+  zlib/libpng attribution where derived from raymath) the required vector, quaternion, matrix,
+  look-at, projection, transform and scalar math operations in `src/core/`, preserving column/row
+  storage, multiplication order, Y-up CCW handedness, X/Y/Z Euler order and `-ffp-contract=off`
+  rounding. Remove `#include "raylib.h"` and `#include "raymath.h"` from `src/core/`, `src/net/`,
+  `src/plugins/`, `src/room/boat_fleet_bots.h`, `src/scenery/building_windows.*` and
+  `src/session/boat_work_session.c`. Remove `PUBLIC raylib` from `proteus_boat_core` in
+  `src/core/CMakeLists.txt`, moving explicit `raylib` links onto only the downstream targets that
+  still need it in RE3–RE4 (`proteus_render`, `proteus_frame_pacer`, review/app targets).
+  *Acceptance:* Debug and Release determinism checks pass (map/scenery digests, replay/prediction
+  and race fixtures unchanged — do not casually regenerate goldens); `boat_server` and `boat_bot`
+  link without `libraylib.a`.
+- **RE2.3 Bounded DEFLATE and bake tools (`boat_inflate` + `sdefl.h`):** Pin and vendor `sdefl.h`
+  (MIT option, matching the RE1.3 checksum with license notice) under `third_party/`. Replace all
+  private `extern int sinflate(...)` declarations in `src/scenery/boat_scenery.c`,
+  `src/scenery/boat_water_atlas.c` and `src/scenery/boat_ambient.c` with bounded
+  `src/scenery/boat_inflate.[ch]`. Replace raylib `CompressData` in `tools/water_atlas_bake.c`,
+  `tools/ambient_bake.c`, `tests/scenery/validate_boat_scenery.c`,
+  `tests/scenery/validate_boat_world_pack.c` and `tests/support/boat_test_generated.h` with
+  `sdefl`.
+  *Acceptance:* `validate_boat_scenery`, `validate_boat_world_pack` and water-atlas/ambient checks
+  pass against shipped `assets/geometry/*/{scenery,water_atlas,ambient}.bin`, verifying exact
+  output sizes, truncated/corrupt/oversized rejection, cooperative load cancellation and
+  round-trip byte compatibility with raylib 6.0 `CompressData`; `ambient_bake` links without
+  `libraylib.a`.
+- **RE2.4 Standalone image and BMFont decoders (`stb_image`, `stb_image_write`, BMFont):** Pin
+  and vendor `stb_image.h` (2.30) and `stb_image_write.h` (1.16, MIT option, matching RE1.3
+  checksums with license notices) under `third_party/`. Add a narrow raylib-free image buffer +
+  PNG read/write helper (RGBA8 decode, top-left PNG export, vertical/horizontal flip and color
+  replace) and a raylib-free BMFont `.fnt` metrics parser + tiny embedded fallback bitmap font
+  (preserving `m5x7`/`m3x6` integer metrics and Daniel Linssen's credits) outside
+  `proteus_boat_core` (respecting `check_module_includes.py` so core stays free of file I/O).
+  Migrate display-free CPU PNG export (`wake_velocity --renderer cpu --screenshot` and
+  `tools/water_atlas_bake.c`) to the new writer.
+  *Acceptance:* Decoded RGBA pixels of CPU captures match the RE1.2 reference captures with exact
+  0-diff identity; malformed PNG/BMFont unit tests pass; `water_atlas_bake` links without
+  `libraylib.a`.
+- **RE2.5 Boundary enforcement and RE2 close/verify:** Tighten `tests/lint/check_core_boundary.py`
+  by removing `"raylib.h"` / `"raymath.h"` from `ALLOWED_QUOTED` and removing `RAYMATH_CALL` from
+  source and archive symbol allowlists (updating `--self-test` to reject raylib/raymath leaks).
+  Add a build/link guard in `tests/lint/` confirming `proteus_boat_core`, `proteus_boat_net`,
+  `proteus_boat_scenery`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
+  `boat_server`, `boat_bot`, `water_atlas_bake` and `ambient_bake` carry no `raylib` link
+  dependency. Dedicated final verification worker runs full Debug configure/build,
+  `ctest --preset full`, Release determinism/digest spot-check and exact 0-diff CPU capture
+  comparison against RE1.2; updates `docs/ARCHITECTURE.md` and `docs/TESTING.md` and closes RE2.
 
 ### RE3 — replace graphics and presentation (after RE2)
 
-- **RE3.1 Scene boundary:** remove raylib resource types from renderer interfaces; define resource
-  ownership/lifetime and camera/matrix conventions using the real shared frame. Keep scene
-  evaluation independent and CPU capture display-free, including image encoding.
-- **RE3.2 Basic graphics:** port boat/scenery geometry, vertex color, depth/culling, instancing,
-  textures and low-resolution nearest-neighbour presentation to the accepted backend.
-- **RE3.3 Effects:** port water/wakes/history, lights/shadows/ambient grading, rearview, HDR/bloom
-  and fallback targets. Translate shaders through the chosen pinned pipeline. Define capability
-  fallbacks and GPU timing alternatives; do not silently report CPU time as GPU time.
-- **RE3.4 UI/assets:** port title, menus, HUD, profiler, minimap, console, fonts/text measurement,
-  clipping, screenshots and review tools. Preserve crisp HUD composition at all scene resolutions.
-- **RE3.5 Close/verify:** full build/CTest, inspected matched CPU/GPU captures with recorded
-  tolerances, no-audio manual drives, resource lifecycle/load/unload checks and Release budget
-  comparison on available native/browser targets. Record human/platform gaps. Update owning
-  playing/command-line/architecture contracts before closing.
+Per RE1.4, RE3 targets trimmed **SDL 3.4.22 + `SDL_GPU`** (native Metal on macOS 13.0+, D3D12 on
+Windows x64, Vulkan on Linux x64/arm64; optional Web / WebGPU-only deferred) and pulls the minimal
+SDL3 window/event/clock shell (RE4.1 subset) into RE3.1–RE3.2 alongside the runnable raylib
+baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal bridging.
+
+- **RE3.1 Scene boundary and minimal SDL3 shell:** Remove raylib resource types from renderer
+  interfaces; define resource ownership/lifetime and camera/matrix conventions using the real
+  shared frame, and wire trimmed static SDL 3.4.22 into CMake for a minimal window/event/clock
+  shell alongside the runnable raylib path. Keep scene evaluation independent and CPU capture
+  display-free.
+- **RE3.2 Basic `SDL_GPU` graphics:** Port boat/scenery geometry, vertex color, depth/culling,
+  instancing, textures and low-resolution nearest-neighbour presentation to `SDL_GPU` over the
+  RE3.1 SDL3 window shell.
+- **RE3.3 Effects and `SDL_shadercross` pipeline:** Pin offline `SDL_shadercross` (MSL, DXIL/DXBC,
+  SPIR-V; host-only) and translate production shaders. Port water/wakes/history, lights/shadows/
+  ambient grading, rearview, HDR/bloom and `RGBA8` fallback targets. Keep `boat_gpu_timer`
+  reporting explicit `unsupported` (`has_gpu = false`) on `SDL_GPU` without patching SDL3 or
+  substituting CPU time.
+- **RE3.4 UI and font cutover:** Port title, menus, HUD, profiler, minimap, console, BMFont +
+  embedded fallback text measurement/drawing, clipping, screenshots (`SDL_DownloadFromGPUTexture`)
+  and review tools. Preserve crisp 320×200 HUD composition at all scene resolutions.
+- **RE3.5 Close/verify:** Dedicated final worker runs full build/CTest, records actual GL vs
+  `SDL_GPU` Metal diff metrics on Wake Velocity captures alongside human visual inspection (zero
+  NaN, inversion or alpha-corruption regressions; exact 0-diff on CPU and same-backend GPU
+  repeats), no-audio manual drives, resource lifecycle checks and Release CPU/frame-work budget
+  comparison (using Xcode Instruments / Metal System Trace for macOS GPU profiling). Record
+  Windows/Linux/hardware gaps and update owning playing/command-line/architecture contracts.
 
 ### RE4 — replace platform and audio services (after RE3)
 
-RE1 decides any temporary context/window glue needed by RE3. RE4 removes it; an audited platform
-prerequisite may move ahead of RE3 only by updating dependencies and retaining a runnable baseline.
+The minimal trimmed-SDL3 window/event/clock shell enters during RE3.1–RE3.2 per RE1.4; RE4
+finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` and retires XM.
 
-- **RE4.1 Platform loop:** replace window/input/timing with chosen services, retaining explicit
-  input snapshots. Cover focus/pause, high DPI/fullscreen/resize, keyboard/text/clipboard, mouse,
-  gamepad/pedals, touch, browser back/paste/fullscreen and main-loop ownership/Asyncify implications.
-- **RE4.2 PCM/device:** isolate stream/device lifecycle, format/rate conversion, mixing, callback
-  synchronization, underflow handling, volume and `--no-audio`. Route SunVox output and sound
-  effects without modifying the scheduler or making core depend on devices/files.
-- **RE4.3 SunVox-only music:** remove fixed XM selections, Auto's XM fallback, decoder/seek
+- **RE4.1 Complete platform loop and files:** Finish migrating input snapshots, focus/pause, high
+  DPI/fullscreen/resize, keyboard/text/clipboard, mouse/pointer lock, gamepad/pedals, file/asset
+  paths (`boat_assets.h`, `frame_pacer`) and no-window commands to SDL3 / project helpers, and
+  remove remaining raylib window/platform glue. (Browser touch/back/Asyncify items apply only if
+  the optional WebGPU route is later enabled.)
+- **RE4.2 PCM/device (`SDL_AudioStream`):** Isolate stream/device lifecycle, format/rate
+  conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`
+  on SDL3 `SDL_AudioStream` (`miniaudio` as documented fallback if needed). Route SunVox output
+  and sound effects without modifying the scheduler or making core depend on devices/files.
+- **RE4.3 SunVox-only music:** Remove fixed XM selections, Auto's XM fallback, decoder/seek
   code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
   playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the
   surviving sample-generation workflow and update controls, audio guides and attribution.
-- **RE4.4 Close/verify:** full build/CTest, synthetic input/lifecycle tests, virtual-time scheduler
-  tests, headless SunVox PCM render checks, manual input/motion and actual audio listening separately
-  recorded. Verify pause/resume, device teardown and browser user-gesture audio startup. Update
-  music/platform/playing/command-line contracts and document hardware gaps.
+- **RE4.4 Close/verify:** Dedicated final worker runs full build/CTest, synthetic input/lifecycle
+  tests, virtual-time scheduler tests, headless SunVox PCM render checks, manual input/motion and
+  actual audio listening separately recorded. Verify pause/resume and device teardown on native
+  targets. Update music/platform/playing/command-line contracts and document platform/hardware
+  gaps.
 
 ### RE5 — remove dependency and qualify distribution (after RE4)
 
-- **RE5.1 Remaining consumers:** port dance study, cargo sandbox, review/capture/benchmark tools,
+Web migration is optional / WebGPU-only per RE1.4: wait for upstream SDL3 WebGPU stabilization
+plus a bounded browser proof (or an explicit separate decision) before migrating the browser build,
+and explicitly reconcile `tools/cut_release.py` and Winterfell (`wake.davve.net`) browser-client
+coupling before dropping raylib from web builds.
+
+- **RE5.1 Remaining consumers:** Port dance study, cargo sandbox, review/capture/benchmark tools,
   audio tools and validators enumerated by RE1. Deliberate retirement requires user approval.
-- **RE5.2 Build/distribution:** remove raylib fetch/link/includes, private headers and obsolete
-  GLFW patch; update shader generation, native/browser packaging, CI lanes, offline dependency
-  overrides and complete third-party notices. Verify clean configuration without raylib present,
-  headless server independence, package relocation and browser bundle assets/SunVox loading.
-- **RE5.3 Qualification:** dedicated final worker runs full build/CTest, existing CI target/lane,
-  inspected visual matrix, Release budgets, manual motion/input/audio and packaged native/browser
-  checks. Confirm macOS GPU path actually uses Metal. Record Windows/Linux/browser/device results
-  separately; absent environments remain open acceptance items, not passes.
-- **RE5.4 Spec closure:** move the final module/backend/resource/build contracts into architecture
+- **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
+  GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline
+  dependency overrides and complete third-party notices (SDL3, `stb_image`, `stb_image_write`,
+  `sdefl`, ENet, Lua, jsmn, SunVox, fonts, OSM). Verify clean configuration without raylib
+  present, headless server independence and package relocation; handle web packaging per the
+  optional WebGPU gate above.
+- **RE5.3 Qualification:** Dedicated final worker runs full build/CTest, existing CI target/lane,
+  inspected visual matrix, Release budgets, manual motion/input/audio and packaged native checks
+  (plus browser checks if the optional WebGPU route is active). Confirm macOS GPU path actually
+  uses Metal. Record Windows/Linux/browser/device results separately; absent environments remain
+  open acceptance items, not passes.
+- **RE5.4 Spec closure:** Move the final module/backend/resource/build contracts into architecture
   and affected existing specs/guides; search README/docs/asset guides for live raylib instructions.
   Preserve dated history and attribution. Update this plan/index, explicitly carry or drop leftovers,
   and mark the track done only when the agreed completion scope and acceptance are met. Release
   and hosting rollout remain a separately authorized task.
 
-## Planning evidence and limits — 2026-12-03
+## Initial planning evidence — 2026-12-03 (historical)
 
-Documentation-only preparation: reviewed focused source/CMake/test ownership and open loops;
-checked local document links and whitespace. No implementation, build, CTest, audiovisual review
-or user stack acceptance is claimed. Repository-required build/full CTest and relevant manual
-checks are mandatory for implementation milestone handoff, as specified above. The later
-milestones require RE1 inventory/decision before their exact work packages can be finalized.
+Initial documentation-only preparation before RE1.1–RE1.4 (superseded by the dated RE1.1–RE1.4
+sections above): reviewed focused source/CMake/test ownership and open loops; checked local
+document links and whitespace. No implementation, build, CTest, audiovisual review or user stack
+acceptance was claimed at that step. Repository-required build/full CTest and relevant manual
+checks remain mandatory for implementation milestone handoff and RE1.5 closure.
