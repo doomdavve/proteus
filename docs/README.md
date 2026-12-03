@@ -45,6 +45,13 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Platforms | Human checks on macOS 13, Windows and Linux builds, browsers and physical devices | 2026-10-24 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md), [web](WEB_BUILD.md) |
 | Releases | v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
 
+## Raylib exit planning
+
+The [raylib exit plan](RAYLIB_EXIT_PLAN.md) proposes a staged removal of raylib while retaining
+native/browser behavior and a Metal graphics path on macOS. Planning only: dependency inventory,
+baselines and a small candidate proof precede the stack decision; no replacement is selected.
+RE1.1 is next. Existing graphics, music and platform acceptance loops remain with their owners.
+
 ## Music plan ownership
 
 The [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md) is the active plan for programmable music
