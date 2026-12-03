@@ -49,8 +49,10 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks moving off raylib to trimmed SDL3 + `SDL_GPU`
 (native Metal on macOS 13.0+, D3D12 on Windows x64, Vulkan on Linux x64/arm64), with Web optional
-and future WebGPU-only. The stack decision is recorded; music retains SunVox and retires XM.
-Existing graphics, music and platform acceptance loops remain with their owners.
+and future WebGPU-only. Milestone RE1 is complete (inventory, macOS baseline, isolated proofs,
+accepted stack decision and [architecture target boundaries](ARCHITECTURE.md) verified); music
+retains SunVox and retires XM, and RE2 starts after RE1 is approved and integrated. Existing
+graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 
@@ -132,15 +134,15 @@ verification limits.
 Plans describe work to do; a spec describes the system as it is, in the present tense and
 without dated results (see [Documentation maintenance](../AGENTS.md#documentation-maintenance)).
 
-- Existing specs: [Lua plugin API](PLUGIN_API.md), [multiplayer protocol](MULTIPLAYER_PROTOCOL.md),
+- Existing specs: [architecture](ARCHITECTURE.md) (live module/library boundaries and accepted
+  raylib-exit targets; preserves open items in [architecture review](ARCHITECTURE_REVIEW.md) while
+  AR10 of the [restructuring plan](ARCHITECTURE_PLAN.md) adds authority/client closure),
+  [Lua plugin API](PLUGIN_API.md), [multiplayer protocol](MULTIPLAYER_PROTOCOL.md),
   [testing](TESTING.md), [playing](PLAYING.md), [authority recordings](SESSION_RECORDING.md) and
   the [command-line reference](COMMAND_LINE.md).
 - Candidates, to be written at the closing step of the milestone that settles them (not yet
-  written): `ARCHITECTURE.md` (modules, libraries, boundaries, clock, world ownership; the
-  [restructuring plan](ARCHITECTURE_PLAN.md) will become this spec and subsume the
-  [architecture review](ARCHITECTURE_REVIEW.md); it also owns authority/client composition),
-  `MULTIPLAYER.md` (rooms, hosting, remote prediction tuning) and `WORKING_HARBOUR.md` (cargo rules, save format, autosave
-  policy).
+  written): `MULTIPLAYER.md` (rooms, hosting, remote prediction tuning) and `WORKING_HARBOUR.md`
+  (cargo rules, save format, autosave policy).
 
 ## River location retired — 2026-11-04
 
@@ -259,8 +261,8 @@ does not authorize advancing every plan. Use the requested track's scope and acc
   verification complete (2026-11-09); the [AR1 authority/client design](ARCHITECTURE_AR1.md),
   including offline single player, is reviewed with its product decisions accepted. Its
   [rules in force](ARCHITECTURE_PLAN.md#rules-in-force-now) apply to all new work now.
-  Owns migration, platform/module restructuring and review reconciliation, then becomes
-  `ARCHITECTURE.md`. The AR2–AR6 milestone (input and capabilities, platform services and the
+  Owns migration, platform/module restructuring and review reconciliation, then expands
+  [ARCHITECTURE.md](ARCHITECTURE.md) at AR10. The AR2–AR6 milestone (input and capabilities, platform services and the
   objective seam, plugin worker backends, the plugin data split and the AR6 local
   authority/client pilot) merged as PR #178 (2026-11-10); played on macOS by the user, with
   browser and Windows checks still owed. AR7's ledger is implemented (PRs #181, #184, #185 and

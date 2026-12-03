@@ -1,12 +1,12 @@
 # Raylib exit plan
 
-Status: RE1.1–RE1.4 complete; trimmed SDL3 + `SDL_GPU` (optional Web / WebGPU-only) accepted on 2026-12-03.
-Current milestone: RE1, establish baselines, stack decision and architecture boundaries.
-Open: RE1.5 close/verify; Windows/Linux/shader/audio/input and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); trimmed SDL 3.4.22 + `SDL_GPU` (optional Web / WebGPU-only) accepted and verified.
+Current milestone: RE1 closed; ready for user approval and PR integration before branching RE2.
+Open: Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE1.5 close/verify (dedicated full build/CTest, proof check, `docs/ARCHITECTURE.md` boundaries).
+Next: RE2 (branch from integrated RE1 after user approval / PR merge; start RE2.1 value types and geometry boundary).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
-Owner: this plan. Current runtime contracts remain in the existing guides/specs.
+Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
 ## Goal and boundaries
 
@@ -240,6 +240,26 @@ unverified until their owning milestones.
 - Optional WebGPU browser readiness (upstream SDL3 WebGPU stabilization, bounded browser proof and
   Winterfell/Pages release-policy reconciliation).
 
+## RE1.5 closing verification — 2026-12-03
+
+Closed Milestone 1 on `feat/raylib-exit-m1` (macOS 26.6.2 arm64, `Apple M1 Max`, Debug build with
+`PROTEUS_GPU_TESTS=OFF` and local offline pinned raylib 6.0 / ENet / SunVox 2.1.4d sources).
+Production code and default CMake targets remain unchanged.
+
+- **Full Debug build & CTest:**
+  - `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DFETCHCONTENT_SOURCE_DIR_RAYLIB=... -DFETCHCONTENT_SOURCE_DIR_ENET=... -DPROTEUS_SUNVOX_SDK=...` and `cmake --build build -j`: passed with 0 project compiler warnings (1 known upstream warning in raylib's `stb_vorbis.c:1404`).
+  - Initial sandboxed `ctest --preset full --output-on-failure --quiet` passed 673/691 and caught two real lint violations in RE1.3's `tools/raylib_exit_probe/` (`module_includes` on unqualified `"probe.h"` and `platform_bridges` on inline `emscripten_run_script_string` in `probe.c`), plus 16 local-UDP socket tests (`boat_net_enet.*` ×13, `boat_net_process`, `boat_session_record_process`, `boat_host`) blocked by the sandbox.
+  - Fixed the two lint findings inside `tools/raylib_exit_probe/` (qualified `"tools/raylib_exit_probe/probe.h"` and moved the WebGL 2 renderer query into CMake-selected `probe_web.c` under `if(EMSCRIPTEN)`). Re-ran `ctest --preset full --output-on-failure` with local sockets allowed: **691/691 passed (100%, 63.08 s)** (`module_includes` and `platform_bridges` also verified inside the sandbox). `ctest --preset worldgen` (5 tests) was not run because generator inputs and code are unchanged.
+- **Isolated proof targets & formatting:**
+  - Rebuilt `build/re13/native-sdl-gpu` (`probe_sdl_gpu`), `build/re13/native` (`probe_sokol`, `probe_sdl`) and `build/re13/web` (`probe_sokol.html`, `probe_sdl.html`, Emscripten 6.0.12) cleanly after the lint fix.
+  - Ran native Metal binaries on `Apple M1 Max`: `probe_sdl_gpu` (`SDL_GPU/metal`, `present_immediate=1`, `rgba16f sample=1 render=1 combined=1`), `probe_sokol` and `probe_sdl` all passed (`RE13 PASS`) with identical digests (`RGBA8 = b8c05dc5`, `RGBA16F = 6133b5c5`).
+  - `clang-format --dry-run --Werror tools/raylib_exit_probe/*.c tools/raylib_exit_probe/*.h`: passed.
+- **Architecture reconciliation and docs:**
+  - Created present-tense [ARCHITECTURE.md](ARCHITECTURE.md) documenting the current module/library dependency graph, enforced CTest boundaries, current raylib runtime layer, and accepted RE2–RE5 target boundaries/pins/visual contract. Explicitly preserved unrelated open findings in [ARCHITECTURE_REVIEW.md](ARCHITECTURE_REVIEW.md) and [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md)'s AR8–AR10 authority/client closure rather than silently superseding them.
+  - Updated [README.md](README.md) to register `ARCHITECTURE.md` among existing specs and record RE1 completion at the area overview level.
+  - Verified local Markdown links/anchors across `docs/ARCHITECTURE.md`, `docs/RAYLIB_EXIT_PLAN.md`, `docs/RAYLIB_EXIT_BASELINE.md`, `docs/RAYLIB_EXIT_CANDIDATES.md`, and modified sections of `docs/README.md`, plus `git diff --check`.
+- **Open limitations carried out of RE1:** Windows x64 (`D3D12` + `DXIL`/`DXBC`), Linux x64/arm64 (Wayland + X11 + `Vulkan` + `SPIR-V`), offline `SDL_shadercross` pinning and game shader translation, `FALLBACK_ONLY` hardware without blendable/renderable `RGBA16F`, interactive input/pointer/focus/gamepad and `SDL_AudioStream` + SunVox listening/teardown checks, measured cross-backend GL vs Metal visual diffs on Wake Velocity scenes, and optional WebGPU browser proof plus Winterfell/Pages release decoupling.
+
 ## Execution protocol
 
 Use [plan-coordinator](../.agents/skills/plan-coordinator/SKILL.md): thin coordinator, fresh
@@ -280,7 +300,7 @@ RE1.1–RE1.3 may proceed as research; RE1.4 is the user decision gate.
 | [RE1.2 Baselines](#re12-runtime-baseline) | After RE1.1, record reproducible CPU/GPU captures and Release performance for basin/outer plus representative generated world, daylight/dusk, low/high resolution, HDR/fallback and four-boat stress | Use existing graphics-plan budgets and capture scripts; record exact commands, hardware, median/tail frame times and image comparison policy. Save evidence paths/hashes without committing build outputs. Record SunVox PCM, lifecycle and input behavior to compare later; unavailable platforms remain explicit |
 | [RE1.3 Candidate proof](#re13-candidate-proof) | After RE1.1, compare at most two viable stacks on identical optional isolated targets; start with Sokol-based graphics/platform and SDL3-based platform plus GPU choices. Prove native Metal window, textured/integer-scaled quad, instanced mesh, offscreen float target and readable capture; compile/run the intended browser route too | Pin dependencies and shader tooling; log Metal/backend identity, toolchain/build size, shader conversion, timer support/fallback and packaging cost. No second window system inside the production loop. If browser toolchain is unavailable, decision remains provisional |
 | [RE1.4 Decision](#re14-stack-decision--2026-12-03) | After RE1.2–RE1.3, document recommendation and alternatives: platform/window, renderer, shader pipeline, audio device, image/font/DEFLATE providers, web backend and compatibility floor | User selects or requests another bounded proof. Explicitly decide WebGL2 preservation versus a WebGPU requirement, any temporary raylib browser bridge, unsupported targets and permitted visual tolerances. An unresolved capability blocks adoption, not independent cleanup |
-| RE1.5 Close/verify | After decision, verify accepted architecture boundaries, pinned versions and the refined RE2 task breakdown | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
+| [RE1.5 Close/verify](#re15-closing-verification--2026-12-03) | After decision, verify accepted architecture boundaries, pinned versions and the refined RE2 task breakdown | Dedicated full build/CTest and proof-target checks, manual native/browser proof review as available. Put accepted boundaries into `docs/ARCHITECTURE.md` only after reconciling its proposed scope with `ARCHITECTURE_REVIEW.md`; do not supersede unrelated architecture findings. Mark RE1 complete only with evidence and open limitations |
 
 Candidate research sources checked 2026-12-03: [SDL GPU documentation](https://wiki.libsdl.org/SDL3/CategoryGPU),
 [SDL supported platforms](https://github.com/libsdl-org/SDL/blob/main/docs/README-platforms.md) and

@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #define SOKOL_IMPL
-#include "probe.h"
 #include "sokol_log.h"
+#include "tools/raylib_exit_probe/probe.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #else

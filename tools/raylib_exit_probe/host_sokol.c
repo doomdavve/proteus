@@ -1,5 +1,6 @@
 #define SOKOL_IMPL
-#include "probe.h"
+#include "tools/raylib_exit_probe/probe.h"
+
 #include "sokol_app.h"
 #include "sokol_glue.h"
 #include "sokol_log.h"

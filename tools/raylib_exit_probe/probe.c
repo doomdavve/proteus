@@ -1,4 +1,4 @@
-#include "probe.h"
+#include "tools/raylib_exit_probe/probe.h"
 #include "probe.glsl.h"
 #include "sokol_log.h"
 #include <inttypes.h>
@@ -8,7 +8,6 @@
 #include <time.h>
 #ifdef __EMSCRIPTEN__
 #include <GLES3/gl3.h>
-#include <emscripten.h>
 #else
 #import <Metal/Metal.h>
 #endif
@@ -88,10 +87,7 @@ void probe_init(sg_environment environment)
 #ifdef __EMSCRIPTEN__
     if (backend != SG_BACKEND_GLES3)
         fail("expected WebGL2");
-    const char *device = emscripten_run_script_string(
-        "(()=>{const g=Module.canvas.getContext('webgl2');"
-        "const e=g.getExtension('WEBGL_debug_renderer_info');"
-        "return g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER)})()");
+    const char *device = probe_web_renderer();
     printf("backend=WebGL2 version=%s device=%s\n", (const char *)glGetString(GL_VERSION), device);
 #else
     if (backend != SG_BACKEND_METAL_MACOS)
