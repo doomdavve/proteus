@@ -140,7 +140,7 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
 carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands and `shore` bands, which no shipped recipe uses (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses) and `boulders` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -186,6 +186,20 @@ the distance from its centre to the nearest shoreline segment (the land edges at
 such band the palette decides. `tone` shifts the colour by up to half of it either way with noise of the
 seed, about 11 m across. A sea cliff's steep faces keep their own `rgb`. Only colours change: the
 geometry, water, sites and counts are those of the same recipe without `shore`.
+
+**Boulders** (`boulders`, optional) scatter clusters of low-poly rocks along the shoreline
+(`tools/world_boulders.py`): `every_m` (2..1000) is the mean shoreline distance between clusters,
+`size_m` [smallest, largest] the rock radius (0.2..6 m), `rgb` the dry granite and `tone` (0..64,
+default 0) a per-rock shift. A cluster holds one to five rocks, most within a couple of metres of the
+waterline on either side; rocks in the water stand on -0.35 m so they break the surface and have a darker
+wet lower band. A smooth density field of the seed, about 150 m across, makes some stretches boulder
+beaches (up to three times as many clusters) and leaves others almost bare. On a shore rising more than
+1.2 m per metre (a sea cliff) rocks lie only at the foot, in the water. Rocks keep 6 m from every
+settlement obstacle (buildings, docks, moored hulls, keep-outs) and footway. They are drawn last, as
+render-only scenery: water, collision, places, life and every earlier triangle are those of the same
+recipe without `boulders`, and the counts gain `boulders` (`placed`, `drawn`, `triangles`). If they
+would take the bake past its 690k-triangle target, every k-th rock is left out (`drawn` < `placed`),
+so they never cost a boathouse.
 
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route

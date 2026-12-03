@@ -2,11 +2,11 @@
 
 **State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
 The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
-On `feat/lofoten-shores`: TW3 explained and guarded; TW4b (camera against terrain) implemented, drive owed; TW4a-1 shore bands rejected by the user and taken out of `lofoten.json`.
+TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-boulders`: TW4a-2 boulders at the waterline, GPU stills taken, user drive owed.
 **Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — the user's GPU drive of the ferry and camera; boulders (TW4a-2) later, by the user's decision.
+**Next** — the user's GPU drive of the boulders (TW4a-2); then the 16 m rhythm of the coast (TW4a-3). The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -52,7 +52,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
-| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Boulders next, later; then rhythm and foam |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) implemented 2026-12-03, user drive owed, see [TW4a-2 result](#tw4a-2-result-2026-12-03); then rhythm and foam |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -281,6 +281,51 @@ any finer band, boulder or foam work sits on that lattice. The rhythm is the 8/1
 breaking it needs moved shoreline vertices or a jittered clip, which changes `water.h` and collision,
 unlike this colour step. Boulders can be placed as dressing along the shoreline segments that
 `land_shoreline` now collects. A wet line on sea cliffs needs a split of the face triangles near 0 m.
+
+## TW4a-2 result (2026-12-03)
+
+**Change.** A recipe may hold `boulders` ([spec](PROCEDURAL_WORLD.md)); `lofoten.json` has
+`every_m` 30, `size_m` [0.45, 2.2], `rgb` (150, 146, 138), `tone` 24. `tools/world_boulders.py` walks the
+shoreline segments that `land_shoreline` gathers (each with its land triangle, whose plane gives inland
+and the ground's rise), places clusters of one to five rocks across the waterline, thins or thickens them
+by a 150 m density field (beaches and bare stretches), keeps them 6 m from the planner's obstacles and
+footways, and only at the foot of sea cliffs. A rock is a jittered, squashed 5- or 6-sided ring sunk
+into the ground, a waist (radius 0.9 m and up) and a top: 13 to 28 triangles. The bake draws them
+after all other dressing and never past its triangle target.
+
+**Iterations (agent stills only).** First try: every 22 m, 11,084 rocks that would have needed 127k
+triangles, so the cap drew 5,171; they were near-black lumps, single, some on lawns, and those at the
+cliff foot barely broke the surface. Then: lighter granite, positions concentrated at the waterline
+(triangular, 1.8 m out to 2 m in), sea rocks on -0.35 m, cheaper small rocks, the density field. Last:
+flatter small rocks (they read as frustums) and denser beaches.
+
+**Checked (agent, macOS, Debug).** Seed 22, `--shore-step 8`. Plain seed 22 bakes byte-identically to
+`main` (all five files). `lofoten` against the same recipe without `boulders`: `water.h`, `life.h`,
+`places.h` and the building records equal; `scenery.bin` keeps every vertex and triangle and appends
+67,608 triangles of 3,683 rocks (none left out; 630,038 in all, target 690,000); houses, boathouses,
+berths and footways unchanged (137 / 93 / 101 / 126). `validate_boat_world_pack --load` accepts the pack.
+`world_recipe` has 46 cases (6 new: recipe, spread and determinism, obstacles and cliffs, faces and their
+winding against `World.box`, the bake's segment gathering). GPU stills at 1280x800, noon, before and
+after, at SALTVIK, NOTHUS, KYRKVIK, HAMNHOLM, LUGNVIK, GASTHAMN, the skerry at (938, -645) and
+stretch B, under `build/tw4a2/` of the worktree. Full CTest 691/691 and worldgen 5/5 pass.
+
+GPU time (Debug build, M1 Max, default preset, `--no-vsync --demo --demo-idle --frames 900`, audio off,
+`--performance-report`, one run each; gpu p50 / p95 / p99 ms, without -> with boulders):
+
+| View | gpu |
+| --- | --- |
+| Spawn | 3.96 / 4.53 / 6.76 -> 4.11 / 6.51 / 6.77 |
+| NOTHUS `--start 597,1204,-90` | 1.99 / 2.28 / 2.64 -> 2.02 / 2.48 / 2.75 |
+| LUGNVIK `--start 4546,3032,-15` | 3.45 / 3.68 / 3.85 -> 3.71 / 4.26 / 4.49 |
+
+**Seen.** Right: clusters at the waterline break the even edge and reflect; NOTHUS and LUGNVIK read as
+rocky shores with bare stretches between. Wrong or unsure: (1) still sparse on most of the coast,
+because the budget allows about 3,700 rocks for about 100 km of shoreline; (2) rocks are flat-shaded
+lumps, convincing at 20-60 m, plain up close; (3) at the sea cliffs they are few and small; (4) a boat
+can sail through a rock in the water (render-only; they lie within 1.8 m of the shore line, where the
+hull is already at the shore); (5) the green still runs to the waterline between clusters.
+
+**Not checked.** Motion, a windowed drive by the user, CPU renderer, browser, sunset and dusk.
 
 ## TW4b result (2026-12-02)
 
