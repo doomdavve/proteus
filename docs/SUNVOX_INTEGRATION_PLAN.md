@@ -110,4 +110,8 @@ Exclude GDI declarations and rename the Win32 `CloseWindow`/`ShowCursor` declara
 around `windows.h`. Keep user APIs available because the pinned SDK loader uses `MessageBoxA`.
 Other raylib-facing Windows include sites already exclude GDI and user declarations.
 The macOS Debug build and full CTest preset passed after this correction. Windows compilation
-must be confirmed by the PR CI rerun; these local checks do not compile the Windows branch.
+compilation passed in the PR CI rerun, exposing a subsequent duplicate `CloseWindow` link
+symbol: the explicit runtime `user32` dependency preceded raylib. Remove that redundant link
+entry; CMake's Windows standard libraries already supply `user32` after raylib. The corrected
+Windows link and bounded checks still require the next CI rerun. Local checks do not compile
+the Windows branch.

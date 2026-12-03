@@ -21,9 +21,9 @@ else()
   target_include_directories(proteus_music_runtime SYSTEM PRIVATE "${PROTEUS_SUNVOX_SDK}/headers")
   target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_music_package
     PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
-  if(WIN32)
-    target_link_libraries(proteus_music_runtime PRIVATE user32)
-  elseif(NOT APPLE AND NOT MSVC)
+  # Windows gets user32 from CMake's standard libraries, after raylib. Listing it here
+  # resolves CloseWindow from user32 before raylib and causes an MSVC duplicate symbol.
+  if(NOT WIN32 AND NOT APPLE AND NOT MSVC)
     target_link_libraries(proteus_music_runtime PRIVATE m)
   endif()
   set_property(TARGET proteus_music_runtime PROPERTY PROTEUS_SUNVOX_LIBRARY "${PROTEUS_SUNVOX_LIBRARY}")
