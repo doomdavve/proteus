@@ -4,7 +4,8 @@
 A recipe is a JSON object that belongs to one atlas seed. It holds inland relief added above the
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
 cliffs, some of them straight into the sea, see world_stamps.py), the land palette as height bands and
-shore bands (rock, wet rock and weed by height and distance from the shoreline). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
+shore bands (rock, wet rock and weed by height and distance from the shoreline) and boulders at the
+waterline (world_boulders.py). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
 and is passed to every AtlasWorld the bake builds."""
 import hashlib
@@ -15,7 +16,8 @@ from pathlib import Path
 
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
-KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore"}
+KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
+        "boulders"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -30,6 +32,7 @@ MAX_STAMPS, MAX_POINTS, MAP_M = 128, 16, 16000
 BAND_KEYS = {"below_m", "rgb"}
 SHORE_KEYS = {"below_m": True, "within_m": True, "rgb": True, "tone": False}   # key -> required
 MAX_SHORE_BANDS, MAX_SHORE_M = 8, 48
+BOULDER_KEYS = {"every_m": True, "size_m": True, "rgb": True, "tone": False}   # key -> required
 
 
 class RecipeError(ValueError):
@@ -61,6 +64,14 @@ class Stamp:
 
 
 @dataclass(frozen=True)
+class Boulders:
+    every_m: float            # mean shoreline metres between clusters
+    size_m: tuple             # (smallest, largest) rock radius
+    rgb: tuple
+    tone: float = 0.0         # per-rock shift, up to half of it either way
+
+
+@dataclass(frozen=True)
 class Recipe:
     name: str
     seed: int
@@ -70,6 +81,7 @@ class Recipe:
     stamps: tuple = ()
     village_shelf_m: float = 0.0   # extra gentle ground round village sites, for relief and stamps
     shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
+    boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -250,7 +262,22 @@ def _build(doc, digest):
                         _rgb(band["rgb"], f"{where}.rgb"),
                         _number(band.get("tone", 0), f"{where}.tone", 0, 64)))
         shore = tuple(out)
-    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore)
+    boulders = None
+    if "boulders" in doc:
+        b = _object(doc["boulders"], "boulders", set(BOULDER_KEYS))
+        missing = sorted(k for k, needed in BOULDER_KEYS.items() if needed and k not in b)
+        if missing:
+            raise RecipeError(f"boulders is missing {missing[0]!r}")
+        size = b["size_m"]
+        if not isinstance(size, list) or len(size) != 2:
+            raise RecipeError("boulders.size_m must be [smallest, largest] radius in metres")
+        size = tuple(_number(v, "boulders.size_m", 0.2, 6) for v in size)
+        if size[0] > size[1]:
+            raise RecipeError("boulders.size_m must be [smallest, largest] radius in metres")
+        boulders = Boulders(_number(b["every_m"], "boulders.every_m", 2, 1000), size,
+                            _rgb(b["rgb"], "boulders.rgb"),
+                            _number(b.get("tone", 0), "boulders.tone", 0, 64))
+    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders)
 
 
 def load(path):

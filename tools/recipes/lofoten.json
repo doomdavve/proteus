@@ -76,6 +76,7 @@
     {"kind": "sea_cliff", "points": [[3904, 2400], [3920, 2512], [3960, 2592]], "radius_m": 80, "height_m": 165, "rough": 0.85, "rgb": [136, 132, 125]},
     {"kind": "sea_cliff", "points": [[2960, 1304], [2912, 1392], [2864, 1456]], "radius_m": 75, "height_m": 120, "rough": 0.85, "rgb": [136, 132, 125]}
   ],
+  "boulders": {"every_m": 30, "size_m": [0.45, 2.2], "rgb": [150, 146, 138], "tone": 24},
   "palette": [
     {"below_m": 38, "rgb": [78, 116, 62]},
     {"below_m": 85, "rgb": [98, 116, 72]},

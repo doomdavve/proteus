@@ -3,6 +3,7 @@
 import copy
 import json
 import math
+import random
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import skyline_measure as sky  # noqa: E402
+import world_boulders as wb  # noqa: E402
 import world_recipe as wr  # noqa: E402
 import world_stamps as ws  # noqa: E402
 
@@ -150,6 +152,108 @@ class RecipeTest(unittest.TestCase):
             r.name = "x"
         with self.assertRaises(Exception):
             r.relief.gain_m = 1.0
+
+
+BOULDERS = {"every_m": 10, "size_m": [0.5, 2], "rgb": [110, 108, 100], "tone": 20}
+
+
+def outward(faces, centre):
+    """Signs of (b - a) x (c - a) . (face centre - CENTRE) over FACES ((a, b, c), ...)."""
+    signs = set()
+    for a, b, c in faces:
+        u = [b[k] - a[k] for k in range(3)]
+        v = [c[k] - a[k] for k in range(3)]
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        m = [(a[k] + b[k] + c[k]) / 3 - centre[k] for k in range(3)]
+        signs.add(sum(n[k] * m[k] for k in range(3)) > 0)
+    return signs
+
+
+class BoulderTest(unittest.TestCase):
+    # A straight shore along Z at X = 0, land at X < 0 rising 0.25 m per metre (TW4a-2).
+    SHORE = [((0, 0, z), (0, 0, z + 8), (-8, 2, z)) for z in range(0, 400, 8)]
+
+    def place(self, segments=None, blocked=lambda x, z, r: False, seed="t",
+              density=lambda x, z: 1.0, **change):
+        settings = wr.Boulders(**dict(dict(every_m=10, size_m=(0.5, 2), rgb=(110, 108, 100),
+                                           tone=20), **change))
+        return wb.place(self.SHORE if segments is None else segments, settings,
+                        random.Random(seed), blocked, density)
+
+    def test_recipe(self):
+        r = parse(dict(GOOD, boulders=BOULDERS))
+        self.assertEqual(r.boulders, wr.Boulders(10, (0.5, 2), (110, 108, 100), 20))
+        self.assertIsNone(parse(GOOD).boulders)
+        self.assertIsNotNone(wr.load(ROOT / "tools/recipes/lofoten.json").boulders)
+        def rejects(value, text):
+            RecipeTest.rejects(self, dict(GOOD, boulders=value), text)
+        rejects([], "boulders must be an object")
+        rejects(dict(BOULDERS, depth=1), "boulders has unknown key 'depth'")
+        rejects({"every_m": 10, "rgb": [1, 2, 3]}, "boulders is missing 'size_m'")
+        rejects(dict(BOULDERS, every_m=1), "boulders.every_m must be in 2..1000")
+        rejects(dict(BOULDERS, size_m=[2, 1]), "[smallest, largest]")
+        rejects(dict(BOULDERS, size_m=[1]), "[smallest, largest]")
+        rejects(dict(BOULDERS, size_m=[0.1, 1]), "boulders.size_m must be in 0.2..6")
+        rejects(dict(BOULDERS, rgb=[1, 2]), "boulders.rgb must be three integers")
+        rejects(dict(BOULDERS, tone=65), "boulders.tone must be in 0..64")
+
+    def test_deterministic_spread_and_size(self):
+        rocks = self.place()
+        again = self.place()
+        self.assertEqual([(r.x, r.z, r.radius) for r in rocks], [(r.x, r.z, r.radius) for r in again])
+        self.assertNotEqual([r.x for r in rocks], [r.x for r in self.place(seed="u")])
+        # About one cluster of 1-5 rocks per 10 m of the 400 m shore.
+        self.assertTrue(40 <= len(rocks) <= 160, len(rocks))
+        self.assertTrue(all(0.37 <= r.radius <= 2 for r in rocks))
+        # Inland is -X: from 2 m inland to 1.8 m out, plus the cluster's spread along Z only.
+        self.assertTrue(all(-2.0 <= r.x <= 1.8 for r in rocks))
+        wet = [r for r in rocks if r.x > 0]
+        self.assertTrue(0.2 < len(wet) / len(rocks) < 0.6)             # some in the water
+        self.assertTrue(all(r.ground == max(wb.SEA_FLOOR_M, -0.25 * r.x) for r in rocks))
+        self.assertLess(len(self.place(every_m=40)), len(rocks))
+        sparse = self.place(density=lambda x, z: 0.2 if z < 200 else 2.0)
+        self.assertLess(3 * sum(r.z < 200 for r in sparse), sum(r.z >= 200 for r in sparse))
+
+    def test_blocked_and_cliffs(self):
+        blocked = wb.Blocked([(0, 200, 10, 20, 1, 0)], [((-30, 50), (-30, 90))])
+        rocks = self.place(blocked=blocked)
+        self.assertFalse(any(blocked(r.x, r.z, r.radius) for r in rocks))
+        self.assertFalse(any(174 <= r.z <= 226 for r in rocks))        # the obstacle and 6 m
+        self.assertTrue(any(r.z < 170 for r in rocks) and any(r.z > 230 for r in rocks))
+        steep = [((0, 0, z), (0, 0, z + 8), (-8, 60, z)) for z in range(0, 400, 8)]
+        rocks = self.place(steep)
+        self.assertTrue(rocks)
+        self.assertTrue(all(r.x > 0 for r in rocks))                   # only at the foot, in water
+
+    def test_faces(self):
+        for rock in self.place():
+            faces = wb.faces(rock, (110, 108, 100), 20)
+            rings = 3 if rock.radius >= wb.SMALL_M else 2
+            self.assertEqual(len(faces), 2 * (rings - 1) * rock.sides + rock.sides - 2)
+            top = max(p[1] for f, _ in faces for p in f)
+            low = min(p[1] for f, _ in faces for p in f)
+            self.assertLess(low, min(rock.surface(rock.x, rock.z), rock.ground))   # sunk in
+            self.assertGreater(top, rock.ground)
+            self.assertGreaterEqual(low, -1.4)
+            centre = (rock.x, (top + low) / 2, rock.z)
+            self.assertEqual(outward([f for f, _ in faces], centre), {False})   # as boxes
+            colours = {c for _, c in faces}
+            self.assertTrue(all(0 <= k <= 255 for c in colours for k in c))
+
+    def test_faces_wind_like_boxes(self):
+        """Solids wind clockwise in simulation X/Z (outward once mesh X reflects it), and rocks
+        (test_faces) wind the same way."""
+        drawn = []
+        world = SimpleNamespace(quad=lambda a, b, c, d, color: drawn.extend(((a, c, b), (a, d, c))))
+        atlas_bake.gen.World.box(world, 0, 0, 2, 2, 0, 2, (1, 1, 1))
+        self.assertEqual(outward(drawn, (0, 1, 0)), {False})
+
+    def test_bake_gathers_segments(self):
+        world = SimpleNamespace(recipe=parse(dict(GOOD, boulders=BOULDERS)), geography_cache={})
+        land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)), ((-8, 1, 0), (0, 0, 8), (-8, 2, 8))]
+        atlas_bake.AtlasWorld.land_shoreline(world, land)
+        self.assertEqual(world.geography_cache["shore_segments"],
+                         [((0, 0, 0), (0, 0, 8), (-8, 1, 0))])
 
 
 PEAK = {"kind": "peak", "at": [0, 0], "height_m": 400, "radius_m": 300}

@@ -34,6 +34,7 @@ import archipelago_fleet as fleet
 import archipelago_pack
 import world_pack
 import world_recipe
+import world_boulders
 import world_stamps
 import bake_diagnostics as diagnostics
 from bake_diagnostics import BakeFailure
@@ -507,7 +508,16 @@ class AtlasWorld(gen.World):
 
     def land_shoreline(self, land):
         """With recipe shore bands: the shoreline's segments (land edges at height 0, simulation
-        X/Z) near every 16 m square, for inland_m."""
+        X/Z) near every 16 m square, for inland_m. With boulders: each segment with the third
+        corner of its land triangle, in mesh order, kept for every rebuild of the bake."""
+        if self.recipe is not None and self.recipe.boulders is not None:
+            segments = []
+            for points in land:
+                for i in range(3):
+                    a, b, c = points[i], points[(i + 1) % 3], points[(i + 2) % 3]
+                    if a[1] == 0 and b[1] == 0:
+                        segments.append((a, b, c))
+            self.geography_cache['shore_segments'] = segments
         if self.recipe is None or not self.recipe.shore:
             return
         reach = max(band[1] for band in self.recipe.shore)
@@ -665,6 +675,36 @@ class AtlasWorld(gen.World):
             for a, b in plan.paths:
                 self.footpath(a, b)
             self.structures.append(dict(place=plan.name, role=plan.role, shore=list(plan.centre)))
+        if self.recipe is not None and self.recipe.boulders is not None:
+            self.draw_boulders()
+
+    def draw_boulders(self):
+        """The recipe's rocks at the waterline (TW4a-2), after everything else and never past the
+        triangle target: when they would not fit, every k-th is left out so the spread stays even."""
+        settings = self.recipe.boulders
+        P = self.planner
+        blocked = world_boulders.Blocked([rect for rect, _ in P.obstacles],
+                                         [ab for plan in P.plans for ab in plan.paths])
+        rng = random.Random(f'{self.recipe.name}/{self.seed}/boulders')
+        self.uncut_terrain()               # land_shoreline gathered the segments
+        # Boulder beaches and bare stretches, about 150 m across: 0.1 to 3 clusters per every_m.
+        density = lambda x, z: 0.1 + 2.9 * world_stamps.smoothstep(
+            (self.vnoise(53, x / 150.0, z / 150.0) - 0.35) / 0.4)
+        rocks = world_boulders.place(self.geography_cache['shore_segments'], settings, rng, blocked,
+                                     density)
+        meshes = [world_boulders.faces(rock, settings.rgb, settings.tone) for rock in rocks]
+        need = sum(len(m) for m in meshes)
+        room = max(0, TRIANGLE_TARGET - len(self.triangles))
+        kept = meshes
+        if need > room:
+            ratio = room / need
+            kept = [m for i, m in enumerate(meshes) if math.floor((i + 1) * ratio) > math.floor(i * ratio)]
+        first = len(self.triangles)
+        for mesh in kept:
+            for points, colour in mesh:
+                self.tri(points, colour)
+        self.boulder_counts = {"placed": len(rocks), "drawn": len(kept),
+                               "triangles": len(self.triangles) - first}
 
     def validate(self):
         owners = {}                    # edge (lower vertex first) -> its water triangles
@@ -1275,6 +1315,8 @@ class AtlasWorld(gen.World):
                   "footways": sum(len(p.paths) for p in self.planner.plans),
                   "dropped_berths": self.dropped_berths,
                   "max_plinth_m": round(self.max_plinth, 2)}
+        if hasattr(self, 'boulder_counts'):
+            counts["boulders"] = self.boulder_counts
         voyage_doc = None if self.geography or self.voyage is None else fleet.manifest_block(
             self.voyage, self.services, self.period, self.runs, self.least, self.timetable)
         manifest = {
