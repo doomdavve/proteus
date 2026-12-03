@@ -33,6 +33,11 @@ bool boat_view_lighting_clock(const BoatViewState *view, float *hour, double *gl
 // The sky's cloud and rain for WORLD's weather patch at TIME; none for the race's squall.
 WaterfrontSquall boat_view_squall(const BoatWorld *world, double time);
 
+// The scene's camera for BOAT: the stern view, or the chase camera behind PRESENTATION's camera
+// heading, kept under canal bridge decks (GH2) and in front of a generated world's land (TW4b). A
+// function of the pose alone, so replays and seeking give the same view.
+View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera settings);
 // Project a world point with the same camera as the scene. False behind the near plane.
 bool boat_view_project(const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera settings, Vector3 point, int width, int height,

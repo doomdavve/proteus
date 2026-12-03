@@ -27,6 +27,13 @@ static const float CAMERA_SPEED_FULL = 18.0f;
 static const float CAMERA_BOAT_SIGHT = .9f, CAMERA_DECK_MARGIN = .3f, CAMERA_LOWEST = 1.0f;
 // Metres the eye climbs per metre it travels clear of a deck (GH2, after the user's drive).
 static const float CAMERA_RISE = .5f;
+// TW4b: in a generated world the arm shortens in front of land that rises over the line from the
+// eye to the sight point (CAMERA_BOAT_SIGHT over the boat). Land counts from CAMERA_LAND_MARGIN
+// below the line, fully once CAMERA_LAND_BAND higher; the eye then stays CAMERA_LAND_PAD in front
+// of it, never nearer the boat than CAMERA_NEAREST. The arm is CAMERA_ARM_WIDTH wide at the eye
+// (narrower near the boat), sampled every CAMERA_ARM_STEP and refined at each shore it crosses.
+static const float CAMERA_LAND_MARGIN = 1.0f, CAMERA_LAND_BAND = 4.0f, CAMERA_LAND_PAD = 1.0f;
+static const float CAMERA_NEAREST = 3.0f, CAMERA_ARM_WIDTH = 1.0f, CAMERA_ARM_STEP = 1.0f;
 
 void boat_player_pose(
     const BoatViewState *view, const BoatFlag *flag, WaterfrontPlayerState *player)
@@ -67,9 +74,63 @@ static void box(Renderer3D *renderer, Vector3 position, Vector3 scale, Color col
     renderer3d_draw_box(renderer, (Transform3D) { .position = position, .scale = scale }, color);
 }
 
-static View3D boat_camera(const Boat *boat, const BoatPresentation *presentation,
-    const BoatWorldDefinition *definition, BoatCamera camera_settings)
+// TW4b: one point B metres along the arm. Water (with the arm's width there) stands for no land.
+static bool arm_water(const BoatMap *map, Vector3 boat, Vector3 follow, float b)
 {
+    Vector3 p = Vector3Subtract(boat, Vector3Scale(follow, b));
+    return boat_map_water(map, (Vector2) { -p.x, p.z }, fminf(CAMERA_ARM_WIDTH, b * .1f));
+}
+
+// The arm length that keeps the eye out of, and its line to the boat clear of, a generated
+// world's land: DISTANCE in open water. The ground table is conservative (core/
+// boat_generated_world.h) and the navigation water decides where land starts, so land well
+// below the line, such as a quay, does not move the eye. The result is a continuous function of the
+// pose: each sample's limit eases in with its height over the line, and shore crossings are
+// bisected.
+static float terrain_arm(
+    const BoatWorld *world, Vector3 boat, Vector3 follow, float distance, float height)
+{
+    const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
+    const BoatMap *map = world->resources ? &world->resources->map : NULL;
+    if (!generated || !map || !boat_map_ready(map))
+        return distance;
+    float arm = distance, slope = (height - CAMERA_BOAT_SIGHT) / distance;
+    bool water = true;
+    for (float b = CAMERA_ARM_STEP; b <= distance + CAMERA_LAND_PAD; b += CAMERA_ARM_STEP) {
+        float at = b;
+        if (arm_water(map, boat, follow, b)) {
+            water = true;
+            continue;
+        }
+        if (water) {
+            // Bisect the shore between the last water sample and this land one.
+            float lo = b - CAMERA_ARM_STEP;
+            for (int i = 0; i < 6; ++i) {
+                float mid = (lo + at) * .5f;
+                if (arm_water(map, boat, follow, mid))
+                    lo = mid;
+                else
+                    at = mid;
+            }
+        }
+        water = false;
+        Vector3 p = Vector3Subtract(boat, Vector3Scale(follow, at));
+        float ground = boat_generated_ground(&generated->ground, (Vector2) { -p.x, p.z });
+        float over
+            = (ground + CAMERA_LAND_MARGIN - (CAMERA_BOAT_SIGHT + slope * at)) / CAMERA_LAND_BAND;
+        if (over <= 0)
+            continue;
+        over = fminf(over, 1);
+        over = over * over * (3 - 2 * over);
+        arm = fminf(arm, distance - over * (distance - (at - CAMERA_LAND_PAD)));
+    }
+    return fmaxf(arm, fminf(CAMERA_NEAREST, distance));
+}
+
+View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera camera_settings)
+{
+    const BoatWorldDefinition *definition = world->definition;
     if (camera_settings.rear_view) {
         Vector3 aft = { sinf(boat->heading), 0, cosf(boat->heading) };
         Vector3 eye = { -boat->position.x + aft.x * 2.4f, boat->height + 2.4f,
@@ -95,6 +156,16 @@ static View3D boat_camera(const Boat *boat, const BoatPresentation *presentation
     Vector3 boat_position = { -boat->position.x, 0, boat->position.y };
     Vector3 follow
         = { -sinf(presentation->camera_heading), 0, -cosf(presentation->camera_heading) };
+    // TW4b: in front of land the eye comes in over the water, losing height more slowly than
+    // the arm (square root) so a short arm looks down on the boat; the deck bounds below then use
+    // the shortened arm.
+    float arm = terrain_arm(
+        world, boat_position, follow, camera_settings.distance, camera_settings.height);
+    if (arm < camera_settings.distance) {
+        camera_settings.height = CAMERA_BOAT_SIGHT
+            + (camera_settings.height - CAMERA_BOAT_SIGHT) * sqrtf(arm / camera_settings.distance);
+        camera_settings.distance = arm;
+    }
     Vector3 eye = Vector3Subtract(boat_position, Vector3Scale(follow, camera_settings.distance));
     eye.y = camera_settings.height;
     // GH2: under a canal bridge the eye drops until its line to the boat passes below the deck.
@@ -129,7 +200,7 @@ bool boat_view_project(const BoatViewState *view, const BoatPresentation *presen
     const BoatWorld *world, BoatCamera settings, Vector3 point, int width, int height,
     Vector2 *screen)
 {
-    View3D camera = boat_camera(&view->boat, presentation, world->definition, settings);
+    View3D camera = boat_view_camera(&view->boat, presentation, world, settings);
     Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
     Vector3 right = Vector3Normalize(Vector3CrossProduct(camera.up, forward));
     Vector3 up = Vector3CrossProduct(forward, right);
@@ -699,7 +770,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     else
         waterfront_scene_evaluate_ground_scene(
             view->scene, time, world->water, waterfront_kit_ground(world->definition->map), frame);
-    frame->camera = boat_camera(boat, presentation, world->definition, camera);
+    frame->camera = boat_view_camera(boat, presentation, world, camera);
     frame->player_active = true;
     frame->hide_player = view->props && view->props->hide_player;
     if (!world->definition->mapped)
@@ -831,7 +902,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
     Vector2 half = world->definition->half_extent;
     for (int i = 0; i < width * height; ++i)
         pixels[i] = (Color) { 21, 36, 48, 255 };
-    View3D camera = boat_camera(boat, presentation, world->definition, camera_settings);
+    View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
     WaterfrontLighting lighting;
     float hour = 0;
     double glitter_seconds = 0;

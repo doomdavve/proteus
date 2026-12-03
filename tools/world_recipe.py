@@ -3,7 +3,8 @@
 
 A recipe is a JSON object that belongs to one atlas seed. It holds inland relief added above the
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
-cliffs, some of them straight into the sea, see world_stamps.py) and the land palette as height bands. Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
+cliffs, some of them straight into the sea, see world_stamps.py), the land palette as height bands and
+shore bands (rock, wet rock and weed by height and distance from the shoreline). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
 and is passed to every AtlasWorld the bake builds."""
 import hashlib
@@ -14,7 +15,7 @@ from pathlib import Path
 
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
-KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette"}
+KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -27,6 +28,8 @@ STAMP_KEYS = {            # key -> required
 }
 MAX_STAMPS, MAX_POINTS, MAP_M = 128, 16, 16000
 BAND_KEYS = {"below_m", "rgb"}
+SHORE_KEYS = {"below_m": True, "within_m": True, "rgb": True, "tone": False}   # key -> required
+MAX_SHORE_BANDS, MAX_SHORE_M = 8, 48
 
 
 class RecipeError(ValueError):
@@ -66,12 +69,29 @@ class Recipe:
     sha256: str
     stamps: tuple = ()
     village_shelf_m: float = 0.0   # extra gentle ground round village sites, for relief and stamps
+    shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
 
     def color(self, y):
         for below, rgb in self.bands:
             if below is None or y < below:
                 return rgb
         return self.bands[-1][1]
+
+    @property
+    def shore_top(self):
+        """Ground at or above this height is never in a shore band."""
+        return max((below for below, _, _, _ in self.shore), default=0.0)
+
+    def shore_color(self, y, inland_m, noise=None):
+        """The first shore band whose height and distance from the shoreline both hold, or None.
+        NOISE() in 0..1 shifts a band with a tone by up to half of it either way."""
+        for below, within, rgb, tone in self.shore:
+            if y < below and inland_m < within:
+                if not tone or noise is None:
+                    return rgb
+                shift = round(tone * (noise() - 0.5))
+                return tuple(min(255, max(0, c + shift)) for c in rgb)
+        return None
 
 
 def _number(value, where, low=None, high=None):
@@ -213,7 +233,24 @@ def _build(doc, digest):
                 last = below
                 out.append((below, rgb))
         bands = tuple(out)
-    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf)
+    shore = ()
+    if "shore" in doc:
+        listed = doc["shore"]
+        if not isinstance(listed, list) or not 1 <= len(listed) <= MAX_SHORE_BANDS:
+            raise RecipeError(f"shore must be a list of 1..{MAX_SHORE_BANDS} bands")
+        out = []
+        for i, band in enumerate(listed):
+            where = f"shore[{i}]"
+            _object(band, where, set(SHORE_KEYS))
+            missing = sorted(k for k, needed in SHORE_KEYS.items() if needed and k not in band)
+            if missing:
+                raise RecipeError(f"{where} is missing {missing[0]!r}")
+            out.append((_number(band["below_m"], f"{where}.below_m", 0, GROUND_LIMIT_M),
+                        _number(band["within_m"], f"{where}.within_m", 0, MAX_SHORE_M),
+                        _rgb(band["rgb"], f"{where}.rgb"),
+                        _number(band.get("tone", 0), f"{where}.tone", 0, 64)))
+        shore = tuple(out)
+    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore)
 
 
 def load(path):

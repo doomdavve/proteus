@@ -1,13 +1,12 @@
 # Themed worlds
 
-**State** — Started 2026-12-01 on local branch `feat/themed-worlds` (from `feat/procedural-world-g5`).
-**Open** — TW3–TW5 below. The chase camera enters the rock beside a sea cliff (TW2d). No GPU frame
-time or reflection cost has been measured for mountains.
+**State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
+The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
+On `feat/lofoten-shores`: TW3 explained and guarded; TW4b (camera against terrain) implemented, drive owed; TW4a-1 shore bands rejected by the user and taken out of `lofoten.json`.
+**Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
-**Next** — the user's GPU drive of `build/tw2d/lofoten` (TW2 and TW2d are implemented and agent-checked,
-see their results), then TW3. TW1 and TW2b are done. TW2c (native) waits for the user's answer: the
-gain left is small, see [Bake time](#bake-time--2026-12-01).
+**Next** — the user's GPU drive of the ferry and camera; boulders (TW4a-2) later, by the user's decision.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -48,13 +47,15 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | Step | Work | Exit evidence | Status |
 | --- | --- | --- | --- |
 | TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
-| TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Open: implemented and checked 2026-12-01, user drive owed |
+| TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Implemented 2026-12-01; user drove it 2026-12-02, frame time fine, see [User drive](#user-drive-2026-12-02) |
 | TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
-| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Waiting for the user's answer |
-| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drive owed |
-| TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | |
-| TW4 | Slope colours, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
-| TW5 | GPU frame times, full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
+| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
+| TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
+| TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Boulders next, later; then rhythm and foam |
+| TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
+| TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
+| TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
 
 ## TW1 result (2026-12-01)
 
@@ -127,7 +128,7 @@ footways read ground well beyond the plain 75 m shelf, and a steeper slope there
 every village layout equal to plain. With the TW1 recipe the planner moves the docks of HAMNHOLM and KYRKVIK
 and has 97 footways; the same recipe with the 90 m shelf has
 plain's docks at all 24 sites and 126 footways. So the HAMNHOLM call was most likely lost because
-a wharf moved. TW3 should confirm it on a bake of TW1 with the shelf.
+a wharf moved. TW3 confirmed it, see [TW3 result](#tw3-result-2026-12-02).
 
 **Checked.** No recipe gives a bake byte-identical to
 the plain one and `lofoten-tw1` to TW1's (`scenery.bin`,
@@ -191,6 +192,128 @@ smooth with vertical streaks only, and the colour edge at a stretch's end is a h
 
 **Not checked.** Motion, frame time, sunset and dusk, the full suite, browser. Stills do not establish
 acceptance: the user's drive does.
+
+## User drive (2026-12-02)
+
+The user drove the merged Lofoten on GPU (macOS; exact build not recorded). Recorded words:
+
+- Frame rate: "The framerate looks fine to me (using F3 and frame times of 2-3 ms)." TW5 still
+  measures it.
+- Faces: confirmed the flutes on diagonal coasts, the smooth streaky faces and the hard zigzag colour
+  edges. "Also the shores are quite ugly and boring for some reason. Not sure how to improve them
+  though." Moved to TW4a. The agent's diagnosis, which the user called "spot on": the green land
+  runs straight to the waterline with no band of bare rock, wet rock, weed or pebbles; the coast
+  follows the regular 16 m grid, so every shore has the same rhythm; nothing small sits at the
+  waterline (boulders, loose rock, a broken edge); the water shows nothing where it meets land.
+- Camera: seen in other locations too, "not a big problem"; suggested reusing the bridge camera
+  adjustment (GH2). Moved to TW4b.
+- TW2c: "No, we can delay it."
+
+No acceptance of TW2 or TW2d was given.
+
+## TW3 result (2026-12-02)
+
+Agent checks only; no user acceptance is implied.
+
+**Cause confirmed.** Baked `lofoten-tw1` plus `village_shelf_m: 90` (a temporary recipe,
+`build/tw3/tw1-shelf.json`, seed 22, `--shore-step 8`). Compared with the plain seed and the TW1 bake:
+
+| | plain | TW1 | TW1 + 90 m shelf |
+|---|---|---|---|
+| Triangles / footways | 562,490 / 126 | 561,896 / 97 | 562,490 / 126 |
+| `water.h` | A | differs | identical to plain |
+| Settlements (24, manifest) | | 3 villages differ | none differ |
+| Ferry tour | SALTVIK, HAMNHOLM, KYRKVIK | SALTVIK, KYRKVIK | same as plain |
+
+In TW1 the steeper slope around the HAMNHOLM shelf moved its wharf: the `hamnholm_visit` berth went
+from (2343.67, -480.15) to (2350.91, -483.34), heading 2.6043 to 2.6261 rad, about 8 m. The planner then
+reported `no_fillet_safe_leg` for SALTVIK->HAMNHOLM ("no route ... -> (2350.9, -483.3) at clearance 22.0")
+and left HAMNHOLM out. Not established: which water cells make that point unroutable (not inspected).
+With the shelf the wharf, and so the call, are plain's. The shipped `lofoten.json` (shelf 90) and the TW2 bake
+already have HAMNHOLM, KYRKVIK and SALTVIK, so nothing needed restoring and `lofoten.json` is unchanged.
+
+**Guard.** `test_lofoten_keeps_village_shelf` in `world_recipe` (quick) requires `lofoten` and
+`lofoten-tw2` to keep a shelf of at least 90 m. It does not bake; a ferry-call check needs a 35-40 s bake
+and is left to the manual compare above (no worldgen test added).
+
+## TW4a-1 result (2026-12-02)
+
+**Rejected.** The user drove it on GPU the same day: "The shore almost looks even worse now." The
+bands colour whole 8-16 m triangles, so the shore became a patchwork of brown, grey and dark wedges
+that shows the lattice instead of hiding it; colour cannot fix a smooth ramp of large facets. The user
+agreed to take it out ("Yes, take it out. We do boulders later."): `lofoten.json` has no `shore` bands
+again; it equals `main`'s, and a rebake is byte-identical to the pre-TW4a-1 bake in all five files. The `shore` key, its validation and tests stay, unused. The shape needs
+work instead: boulders at the waterline first (`land_shoreline` already gathers the segments).
+
+
+**Change.** A recipe may hold `shore` bands ([spec](PROCEDURAL_WORLD.md)): a colour for land below a
+height and within a distance of the shoreline, the first band that fits wins, before the palette. The
+distance is measured from a triangle's centre to the nearest shoreline segment (land edges at height 0,
+found in `uncut_terrain` through a new no-op hook `land_shoreline`). A first try with the cells' chamfer
+distance missed the waterline: where deep water meets low land the shoreline lies near the land cell, so
+the first ring read 6-8 m inland. `lofoten.json` has four bands: wet rock (50, 52, 50) below 1.5 m within
+2 m, weed (78, 70, 40) below 3 m within 4.5 m, rock (112, 110, 102) below 8 m within 10 m and below 2 m
+within 16 m, with a per-triangle tone. Sea cliff faces keep their own rock.
+
+**Checked (agent, macOS, Debug).** Plain seed 22, `lofoten-tw1` and `lofoten-tw2` bake byte-identically
+to bakes of `origin/main` (`scenery.bin`, `water.h`, `life.h`, `places.h`, `world.pack`). `lofoten`:
+`water.h`, `places.h` and `life.h` equal; in `scenery.bin` only colours differ (56,566 of 171,898 land
+triangles); counts equal (562,430 triangles, 137 houses, 101 berths, 126 footways);
+`validate_boat_world_pack --load` accepts the pack. Meshing stage CPU 10.4 -> 10.5 s. `world_recipe` (39
+cases, 5 new), `archipelago_sites`, `archipelago_fleet`, `bake_diagnostics`, the worldgen tests
+`archipelago_generator`, `archipelago_exact` and `archipelago_atlas_bake`, and `ctest --preset quick`
+(458) pass. GPU stills at 1280x800, noon, before and after, under `build/tw4a/` of the worktree: the
+spawn (SALTVIK), stretch B, GASTHAMN towards C, HAMNHOLM, KYRKVIK, a low skerry at (938, -645) and
+LUGNVIK; sunset and dusk at LUGNVIK and KYRKVIK.
+
+**Seen.** Right: a dark wet line, an olive weed rim and grey rock before the green on low shores
+(LUGNVIK reads most like a northern shore); still fine at sunset and dusk. Wrong or unsure: (1) the bands
+follow the 8 m shore triangles, so the weed band is a zigzag of triangles, not a line; (2) village fronts
+(KYRKVIK, HAMNHOLM) get a broad flat grey apron that can read as gravel or paving; (3) low skerries are
+mostly grey slabs with a green middle, as flat as before; (4) the tone is hardly visible; (5) sea cliffs
+(B, C) have no wet line at their foot, because their face is one band of triangles from 0 m up.
+
+**Not checked.** Motion, a windowed drive, frame time (colours only, the mesh is the same size), the
+full suite, CPU renderer, browser. The user's drive decides.
+
+**For the other TW4a parts.** About a third of the land triangles lie in the shore rings (8 m cells), so
+any finer band, boulder or foam work sits on that lattice. The rhythm is the 8/16 m lattice itself:
+breaking it needs moved shoreline vertices or a jittered clip, which changes `water.h` and collision,
+unlike this colour step. Boulders can be placed as dressing along the shoreline segments that
+`land_shoreline` now collects. A wet line on sea cliffs needs a split of the face triangles near 0 m.
+
+## TW4b result (2026-12-02)
+
+**Change.** `boat_view_camera` (was the static `boat_camera`, `src/render/boat_view.c`; the CPU frame,
+the GPU frame and `boat_view_project` all use it, the stern view is untouched) shortens the chase arm in
+a generated world (SKERRY REACH and `--world-pack`). It samples the arm every metre to 1 m past the eye;
+navigation water (`boat_map_water`, 1 m wide near the eye, narrower near the boat) says where land
+starts, bisected at each shore, and the world's conservative 32 m ground table gives its height. Land
+that rises from 1 m below the line eye -> sight point (0.9 m over the boat) to 3 m above it eases the eye
+in until it stands 1 m in front of that land, never nearer than 3 m. The eye's height shrinks with the
+square root of the arm, so a short arm looks down on the boat. Then GH2's deck bounds run on the shorter
+arm. Pose only, no history. Built-in maps (outer, basin) have no ground over the whole map and are unchanged.
+
+**Checked (agent, macOS, Debug).** New quick test `boat_camera` (SKERRY REACH): every open-water arm at
+the spawn gives a view byte-equal to the one without the land query; a pose with land 24+ m high at the
+plain eye gets an arm of 14.4 m, an eye above the ground and a clear line to the boat; sweeping the arm 90
+degrees into the land in 1000 steps moves the eye at most 0.055 m a step (0.031 m for the plain arm).
+`ctest --preset quick` 459 of 459 pass; 18 selected tests (camera, archipelago, wake worlds, boundary and
+include lints) pass. GPU stills, 1280x800, noon, before and after, under `build/tw4b/` of the worktree:
+the TW2d B drive (`--start -285,-535,-90`, t = 3-8 s) no longer puts the eye in the rock at 5 s; the
+eye comes in to about 3 m over the boat between 4.75 and 5 s and goes back out by 7 s. Byte-identical
+before and after: B at 3 and 8 s, the spawn (idle and 8 s drive), HAMNHOLM, KYRKVIK, the B, C and
+skerry drives of the capture script, and outer under Kungsportsbron (idle and 4 s drive). One windowed
+GPU run along the B face (480 frames) ran to the end; nobody watched it.
+
+**Seen.** Pinned against the face the view is a close, steep look down on the boat with the rock
+beside it: readable, but much nearer than the usual chase view, and the pull happens within about a
+quarter of a second while the camera heading swings towards the face. Not established: whether that
+reads as a snap in play.
+
+**Not checked.** Motion by eye, frame time (about 21-40 point queries per camera, twice a frame), the
+full suite, CPU renderer, browser. Outer hills and other built-in locations: not covered (no ground there)
+and no clipping start searched for. The user's drive decides.
 
 ## Deferred
 
@@ -285,3 +408,10 @@ Later on 2026-12-01: seeds 103 and 107, unused while optimising, also bake byte-
 G5j references (33 s and 27 s). The rebuild test builds three worlds instead of six (36 s) and fails when
 the shared terrain or the shared heights are broken on purpose. The full CTest suite passes 674 of
 674 (`793ac7f`, M1 Max, Debug, GPU tests off, 8 jobs, 126 s).
+
+## Verification (2026-12-02)
+
+macOS, Debug build of `feat/lofoten-shores` (TW4a part 1, TW3, TW4b): build warning-clean;
+`clang-format --dry-run --Werror` clean on the changed C files; `ctest --preset full` 685/685 passed;
+`ctest --preset worldgen` 5/5 passed; local links and anchors in this plan, `PROCEDURAL_WORLD.md` and
+`PLAYING.md` resolve. No GPU drive or manual playback was run; that is still owed.
