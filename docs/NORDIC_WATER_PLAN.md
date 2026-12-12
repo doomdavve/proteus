@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W4 complete. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
-Open — W5–W6 remain. Harbour playtest feedback is pending.
+State — W5 partially measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
+Open — W5 timing gaps, harbour playtest feedback and the W6 default decision.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — W5, measure GPU time and visible pacing.
+Next — Finish W5 on an active display. W6 awaits the user’s default decision.
 
 ## Scope
 
@@ -35,7 +35,7 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
   refraction against the existing depth information. Check hull edges and foam.
 - **W4 · Harbour, complete.** Check mapped water, shelter, quays, reflections, traffic wakes
   and changing light in Gothenburg Harbour before broadening availability.
-- **W5 · Performance.** Measure GPU time and visible pacing separately. Target
+- **W5 · Performance, partial.** Measure GPU time and visible pacing separately. Target
   120 Hz on M1 Max with the preferred 2× detail, then assess AA, 4× and browser
   support. The lab's 2× setting has no direct game preset today.
 - **W6 · Close.** Record the user's default decision, move the supported behaviour
@@ -86,7 +86,7 @@ with SwiftShader. Browser gameplay, manual jumps and user review were pending at
 
 ### W1 comparison · 2026-12-12
 
-On the same M1 Max, repeated the W0 windowed drive with Nordic enabled.
+On the same M1 Max, repeated the W0 hidden report drive with Nordic enabled.
 
 ```sh
 ./build/wake_velocity --no-audio --renderer gpu --location basin --water-style nordic --demo --frames 360 --performance-report build/w1-report
@@ -228,3 +228,36 @@ The muted demo completed and the five W3 quick checks passed. GPU CTests
 were disabled. The new sunset smoke test's capture ran directly. This
 covers fixed light presets and scripted drives. Manual harbour driving and
 user acceptance remain unchecked.
+
+## W5 · Scene cost and visible pacing · 2026-12-12
+
+On the W0 machine, the stock Debug basin report at low resolution with default
+water again recorded a 16.68 ms median interval over 180 frames. Like W0 and
+W1, scripted reports request a hidden window. The observed 60 Hz cadence
+cannot establish visible pacing.
+
+For the visible comparison a temporary build changed the window flag argument
+in `wake_velocity.c` from `screenshot || performance_report` to
+`screenshot != NULL`. Both runs used `--no-audio --renderer gpu --location basin
+--demo --frames 180`, a fresh `--performance-report` directory per water style,
+vsync and a 960×600 window on the reported 120 Hz display. The scene was
+320×200 without AA. The build recorded the configure-time ID `763103a-dirty`.
+Each column gives median / p95 milliseconds, including startup frames.
+
+| Water style | GPU scene | Present and wait | Frame interval |
+|---|---:|---:|---:|
+| default | 1.74 / 2.11 | 6.82 / 12.66 | 8.20 / 13.94 |
+| nordic | 1.80 / 2.29 | 7.77 / 16.63 | 8.96 / 17.87 |
+
+All 180 GPU queries per style returned. Both scene p95s fit within 8.33 ms,
+but neither run sustained 120 Hz. Presentation and wait dominated. The two
+short drives covered different simulation tick counts (196 and 174), and the
+display became unavailable during testing. The interval difference cannot be
+attributed to water shading alone. These samples do not measure scan-out.
+
+GLFW could no longer find a monitor and the remaining runs stopped before
+simulation. Repeat both styles on an active display in the basin and harbour
+at low, AA and high (4×). Measure a true 640×400 scene separately for the 2×
+target. The temporary window scale override only resizes the window.
+Chrome WebGL 2 compiled and linked the water shader pair with the web GLSL ES
+preamble. Browser gameplay and performance remain unverified.
