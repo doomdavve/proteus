@@ -357,6 +357,8 @@ or renderer. GPU captures need a graphics context; CPU captures need no window.
 Use `--water-style nordic` for the experimental GPU surface in the basin or
 Gothenburg Harbour. It changes ripple shading, reflections and highlights. In the
 harbour, ripples soften in shelter and shallow water takes on a green tint.
+Launching Nordic in the harbour uses at least 320×200 for reflections, including
+with `--gpu-aa`. Reflection offsets and brightness steps soften near the horizon.
 Wake physics and spray are shared with `--water-style default`, the normal
 appearance. The CPU renderer and `--location archipelago` reject Nordic at launch.
 An archipelago room selected after connection keeps the normal appearance.

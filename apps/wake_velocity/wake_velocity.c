@@ -665,8 +665,13 @@ static const char *presentation_preset(bool aa, BoatResolution resolution, const
 }
 
 // Size the GPU scene and its reflection for LAYOUT; failure keeps the previous targets.
-static bool apply_screen_layout(BoatGpu *gpu, BoatScreenLayout layout)
+static bool apply_screen_layout(BoatGpu *gpu, BoatScreenLayout layout, bool nordic_harbour)
 {
+    // Resolve the skyline at least once per desktop logical pixel, even under SSAA.
+    if (nordic_harbour && layout.scene_scale == 1) {
+        layout.reflection_width = 320;
+        layout.reflection_height = 200;
+    }
     return boat_gpu_resize(gpu, layout.scene_width, layout.scene_height)
         && waterfront_gpu_scene_set_reflection_size(
             &gpu->scene, layout.reflection_width, layout.reflection_height);
@@ -1860,6 +1865,7 @@ static int study(int argc, char **argv)
     }
     FramePacer pacer;
     frame_pacer_init_window(&pacer);
+    const bool nordic_harbour = nordic && location->id == BOAT_LOCATION_OUTER;
     if (gpu_enabled) {
         if (!boat_gpu_init(&gpu, gpu_aa)) {
             fprintf(stderr, "Could not initialize GPU boating resources.\n");
@@ -1874,8 +1880,8 @@ static int study(int argc, char **argv)
         gpu.hour = lighting_hour;
         gpu.hour_set = lighting_hour_set;
         if (!apply_screen_layout(&gpu,
-                boat_screen_layout(
-                    resolution, width, height, GetScreenWidth(), GetScreenHeight()))) {
+                boat_screen_layout(resolution, width, height, GetScreenWidth(), GetScreenHeight()),
+                nordic_harbour)) {
             fprintf(stderr, "Could not allocate the %s-resolution scene.\n",
                 boat_resolution_name(resolution));
             goto cleanup;
@@ -2040,7 +2046,8 @@ static int study(int argc, char **argv)
             int window_scale = wake_app_canvas_scale(resolution, next_width, next_height);
             BoatScreenLayout next_layout = boat_screen_layout(resolution, next_width, next_height,
                 next_width * window_scale, next_height * window_scale);
-            if (!IsRenderTextureValid(next_frame) || !apply_screen_layout(&gpu, next_layout)) {
+            if (!IsRenderTextureValid(next_frame)
+                || !apply_screen_layout(&gpu, next_layout, nordic_harbour)) {
                 if (next_frame.id)
                     UnloadRenderTexture(next_frame);
                 result = 1;
@@ -2136,7 +2143,7 @@ static int study(int argc, char **argv)
         Rectangle destination = layout.destination;
         // A failed high-resolution reallocation keeps drawing at the previous size.
         if (gpu_enabled && (resolution != BOAT_RESOLUTION_LOW || hdr)
-            && apply_screen_layout(&gpu, layout))
+            && apply_screen_layout(&gpu, layout, nordic_harbour))
             texture = gpu.target.texture;
         // High resolution draws the menu at the HUD's finer grid (never below one pixel).
         int menu_zoom = scale / hud_scale < 1 ? 1 : scale / hud_scale;

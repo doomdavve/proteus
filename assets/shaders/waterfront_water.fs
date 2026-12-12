@@ -674,7 +674,7 @@ vec2 nordicSlope(vec2 p, float span)
     return (0.32 + 0.76 * strength) * (swell + 0.87 * chop + 0.55 * fine);
 }
 
-vec3 nordicColor(vec3 base, vec3 reflection, float coverage, vec3 normal, vec3 view)
+vec3 nordicColor(vec3 base, vec3 reflection, float coverage, vec3 normal, vec3 view, float skyline)
 {
     float cosine = clamp(dot(normal, view), 0.0, 1.0);
     float fresnel = 0.04 + 0.96 * pow(1.0 - cosine, 3.8);
@@ -682,7 +682,7 @@ vec3 nordicColor(vec3 base, vec3 reflection, float coverage, vec3 normal, vec3 v
     reflection.g = max(reflection.g, 0.84 * reflection.b);
     vec3 color = sqrt(mix(base * base, reflection * reflection, coverage * fresnel));
     float luma = dot(color, vec3(0.24, 0.66, 0.10));
-    float level = round(luma * 13.0) / 13.0;
+    float level = mix(round(luma * 13.0) / 13.0, luma, skyline);
     vec3 ink = mix(vec3(0.016, 0.09, 0.19), vec3(0.61, 0.86, 0.91), level);
     color = mix(color + level - luma, ink, 0.18);
     float shine = max(0.0, dot(normal, normalize(view + normalize(sunDirection))));
@@ -785,9 +785,13 @@ void main()
     if (physicalWaves != 0) ripple = normal.xz * 0.08;
     if (waterfrontWater != 0 && physicalWaves == 0)
         ripple = normal.xz * 0.06 + ripple * mix(0.25, 0.75, exposed);
+    float skyline = 0.0;
     if (nordicEnabled != 0) {
+        // At grazing angles, fade out two-pixel jumps and flat bands under the skyline.
+        if (waterfrontWater != 0) skyline = 1.0 - smoothstep(0.10, 0.30, viewDirection.y);
         vec2 grid = vec2(320.0, 200.0);
-        ripple = round(-normal.xz * vec2(0.09, 0.24) * grid * 0.5) * 2.0 / grid;
+        vec2 offset = -normal.xz * vec2(0.09, 0.24);
+        ripple = mix(round(offset * grid * 0.5) * 2.0 / grid, offset, skyline);
     }
     reflectionUv += ripple;
     vec2 edge = min(reflectionUv, vec2(1.0) - reflectionUv);
@@ -804,7 +808,7 @@ void main()
     reflectionAmount *= 1.0 - 0.5 * gust;
     vec3 color = mix(base, reflection * vec3(0.96, 0.99, 1.0), reflectionAmount * coverage);
     if (nordicEnabled != 0)
-        color = nordicColor(base, reflection, coverage, normal, viewDirection)
+        color = nordicColor(base, reflection, coverage, normal, viewDirection, skyline)
             + vec3(0.12, 0.22, 0.18) * clamp(wake.x, 0.0, 1.0) * waterLight;
     else if (physicalWaves != 0) {
         vec3 halfVector = normalize(viewDirection + normalize(sunDirection));

@@ -1,7 +1,7 @@
 # Nordic water in Wake Velocity
 
 State — W5 partially measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
-Open — W5 timing gaps, harbour playtest feedback and the W6 default decision.
+Open — W5 timing gaps, revised skyline review and the W6 default decision.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
 Next — Finish W5 on an active display. W6 awaits the user’s default decision.
@@ -274,3 +274,25 @@ spray was harder to see at dusk in both styles. Default AA day, sunset and
 dusk PNGs matched the pre-W4 images byte for byte. macOS reported the display
 asleep, so the earlier W4 demo was not repeated. W5 timings remain partial
 and the W6 default decision is still open.
+
+## Harbour skyline follow-up · 2026-12-12
+
+The user flagged oversized blocks beneath distant buildings. The low and AA
+harbour launch now uses a 320×200 Nordic mirror in place of 160×120. Keep
+point sampling for narrow towers. Fade the two-pixel reflection offsets and
+brightness quantization at grazing angles. The foreground retains both effects.
+The higher scene scales keep their existing target sizes.
+
+On the W0 Mac, compared AA captures before and after at headings 195, 215
+and 240. A filtered 160×120 trial softened the buildings too much. The larger
+mirror kept the chimney narrow. Reproduce the nearby view with
+
+```sh
+./build/wake_velocity --no-audio --location outer --water-style nordic --gpu-aa --demo-idle --start -78,-370,215 --time 6 --screenshot build/sky-harbour.png
+```
+
+Also inspected low and high at 215 and AA at dusk. The default AA harbour
+at 3 s and Nordic AA basin at 9 s matched W4 and W1 respectively byte for
+byte. Debug build and full CTest passed (694 tests, GPU checks run separately
+as captures). GLFW lost monitor access before the performance comparison and
+windowed demo could start. Check motion and measure the larger target in W5.
