@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W1 playtested. The user preferred the Nordic look and felt no handling change.
-Open — W2–W6 remain unscheduled. Nordic stays opt-in.
+State — W2 complete. The basin jump matched across water styles and display settings.
+Open — W3–W6 remain. Nordic stays opt-in.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — If the user continues, compare wake jumps in W2.
+Next — W3, evaluate depth and optics in the basin.
 
 ## Scope
 
@@ -28,7 +28,7 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
   reflections and intermittent glitter. Keep artistic detail fixed across
   resolutions and filter distant detail. Compare matched frames and run a demo.
   Pause here for a decision on further integration.
-- **W2 · Wake readability.** Accelerate, turn back across the wake and jump.
+- **W2 · Wake readability, complete.** Accelerate, turn back across the wake and jump.
   Compare identical-input trajectories, approaching crest, cube splash, takeoff
   and landing in motion at low, AA and high resolution.
 - **W3 · Depth and optics.** Evaluate absorption, shallow water colour and
@@ -110,5 +110,52 @@ The changed C files and header passed `clang-format --dry-run --Werror`.
 
 After driving the Nordic basin on macOS, the user reported “It feels exactly
 the same as before. It's just prettier!” This supports keeping the current
-handling. Specific jump manoeuvres and identical-input trajectories remain
-unverified.
+handling. The user also reported “Looks good in --gpu-aa too!”
+Specific jumps and identical-input trajectories were still unchecked at W1.
+
+## W2 · Own-wake jump · 2026-12-12
+
+The stock basin drive accelerates from rest and turns hard right at 3.5 s
+(tick 420), crossing its own arcade wake under power. On the W0 machine,
+repeat the following with each style and preset from the repository root.
+
+```sh
+for preset in low aa high; do (
+  set --
+  case "$preset" in
+    aa) set -- --gpu-aa ;;
+    high) set -- --resolution high ;;
+  esac
+  for style in default nordic; do
+    for t in 8.6 9 9.275 10 10.783 10.95; do
+      ./build/wake_velocity --no-audio --location basin --renderer gpu --water-style "$style" \
+        "$@" --time "$t" --screenshot "build/w2-$preset-$style-$t.png"
+    done
+    ./build/wake_velocity --no-audio --location basin --renderer gpu --water-style "$style" \
+      "$@" --demo --no-vsync --frames 720
+  done
+) done
+```
+
+For the trajectory check, the Debug executable used a build-only copy of
+`apps/wake_velocity/wake_velocity_local.c`. To repeat, in `scripted()` save
+the existing `demo_input()` result, log one row and return that same result.
+Log the completed tick (`tick - 1`), predicted motion state and landing count,
+then use C `%a` for both input rates and predicted position, velocity, heading,
+height, vertical velocity, pitch, roll, wheel, throttle and wave spray. Compare
+rows by tick, since windowed runs end at different ticks. A screenshot at
+tick N includes input rows up through N−1. No logging ships with the game.
+
+Across the six muted 720-frame GPU demos, the first 1,440 rows matched
+exactly. All 36 capture traces matched over their respective tick ranges.
+The hull went airborne at tick 1,113 (9.275 s), peaked at 4.194 m above
+the rest waterline at tick 1,184, entered landing at tick 1,294 (10.783 s)
+and returned to waterborne at tick 1,335. Each run recorded one landing.
+
+In the matched sequence at low, low with AA and high, Nordic's turquoise
+crest stood out ahead of the bow at 8.6 s and passed beneath the stern at
+takeoff. At 10 s glints overlapped part of the fading trail, but the cubes
+next to the hull remained distinct. The paired columns of spray were clear
+at 10.95 s in both styles. Kept the art and handling unchanged. This check
+covers one scripted trajectory and sampled images. Manual jump playtesting
+and a user verdict on the jump remain open.
