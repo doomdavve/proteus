@@ -192,7 +192,7 @@ typedef struct {
     Shader shadow_shader;
     Shader water_shader;
     Shader sky_shader;
-    Texture2D nordic_ripples; // Optional basin slope and gust tile.
+    Texture2D nordic_ripples; // Optional Nordic slope and gust tile.
     Texture2D sky_mask; // Static cloud coverage/rim/terrace mask, uploaded once per scene.
     RenderTexture2D shadow_map;
     RenderTexture2D far_shadow_map;

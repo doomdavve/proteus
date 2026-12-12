@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W3 complete. Mapped depth tint tested in a private build.
-Open — W4–W6 remain. Nordic stays opt-in on GPU in the basin.
+State — W4 complete. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
+Open — W5–W6 remain. Harbour playtest feedback is pending.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — W4, review Gothenburg Harbour before enabling mapped water.
+Next — W5, measure GPU time and visible pacing.
 
 ## Scope
 
@@ -33,7 +33,7 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
   and landing in motion at low, AA and high resolution.
 - **W3 · Depth and optics, complete.** Evaluate absorption, shallow water colour and
   refraction against the existing depth information. Check hull edges and foam.
-- **W4 · Harbour.** Check mapped water, shelter, quays, reflections, traffic wakes
+- **W4 · Harbour, complete.** Check mapped water, shelter, quays, reflections, traffic wakes
   and changing light in Gothenburg Harbour before broadening availability.
 - **W5 · Performance.** Measure GPU time and visible pacing separately. Target
   120 Hz on M1 Max with the preferred 2× detail, then assess AA, 4× and browser
@@ -185,3 +185,46 @@ In the production basin executable the 9 and 10.95 s AA captures in both
 styles matched W2 byte for byte. The five quick checks selected by
 `-R 'boat_water_style|water_atlas'` passed. Mapped play, changing light
 and user review remain for W4.
+
+## W4 · Gothenburg Harbour · 2026-12-12
+
+Enabled Nordic on `outer`. The river's existing exposure value softens the
+added ripple slopes in sheltered water. The shallow tint and reflection
+steps carry over from W3. Archipelago remains outside this review and keeps
+its normal water. No changes to wake dynamics, spray or the default style.
+
+On the W0 machine, compared both styles with the Debug GPU build. Reproduce
+from the repository root with each style and the following capture options.
+
+```sh
+for style in default nordic; do
+  capture_water() {
+    name=$1
+    shift
+    ./build/wake_velocity --no-audio --renderer gpu --location outer --water-style "$style" \
+      "$@" --screenshot "build/w4-$name-$style.png"
+  }
+  for light in day sunset dusk; do
+    capture_water "$light" --gpu-aa --daylight "$light" --time 3
+  done
+  capture_water high --resolution high --daylight sunset --time 3
+  capture_water dock --start -3,87,180 --time 0
+  capture_water crossing --time 9
+  capture_water traffic --gpu-aa --demo-idle --start -11,22,130 --time 6
+  capture_water open --gpu-aa --demo-idle --start -78,-370,230 --time 6
+done
+./build/wake_velocity --no-audio --location outer --water-style nordic --gpu-aa --demo --frames 180
+```
+
+The sheltered dock retained the quay and building reflections. At 3 s the
+sunset reflection and spray were distinct at AA and high. The cubes had
+lower contrast at dusk in both styles. At 9 s the bright crest crossed
+under the boat. The small runabout's lines sometimes blended into reflected
+windows. Both branches of the ferry wake were clear on open water.
+
+The three default AA captures matched the private W3 build byte for byte,
+as did the default 9 s harbour and Nordic 9 s basin AA captures against W3.
+The muted demo completed and the five W3 quick checks passed. GPU CTests
+were disabled. The new sunset smoke test's capture ran directly. This
+covers fixed light presets and scripted drives. Manual harbour driving and
+user acceptance remain unchecked.

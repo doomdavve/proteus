@@ -756,6 +756,7 @@ void main()
     }
     if (nordicEnabled != 0) {
         vec2 tilt = nordicSlope(fragWorldPosition.xz, footprint);
+        if (waterfrontWater != 0) tilt *= mix(0.45, 1.0, exposed);
         normal = normalize(normal - vec3(tilt.x, 0.0, tilt.y) * normal.y);
         vec3 body = vec3(0.025, 0.29, 0.36);
         if (waterfrontWater != 0 && atlasEnabled != 0) {

@@ -2954,7 +2954,7 @@ enum { NORDIC_SIZE = 256 };
 static void set_nordic_uniforms(WaterfrontGpuScene *scene, const WaterfrontSceneFrame *frame)
 {
     Shader shader = scene->water_shader;
-    int enabled = frame->boating_basin;
+    int enabled = frame->player_active && !frame->map_only;
     SetShaderValue(shader, cached_location(shader, "nordicEnabled"), &enabled, SHADER_UNIFORM_INT);
     if (!enabled)
         return;

@@ -235,8 +235,7 @@ static void usage(void)
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu", "Renderer (default gpu)");
     cli_usage_line(stdout, "--gpu", "Alias for --renderer gpu");
-    cli_usage_line(
-        stdout, "--water-style default|nordic", "Water appearance (Nordic needs GPU basin)");
+    cli_usage_line(stdout, "--water-style default|nordic", "Nordic needs GPU in basin or outer");
     cli_usage_line(stdout, "--gpu-aa", "4x supersampling");
     cli_usage_line(stdout, "--resolution low|high",
         "Scene pixels: 320x200 (default) or up to 1280x800; high is GPU only, without --gpu-aa");
@@ -1369,8 +1368,8 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
     }
-    if (nordic && (!gpu_enabled || location->mapped)) {
-        fprintf(stderr, "--water-style nordic needs the GPU renderer in the basin.\n");
+    if (nordic && (!gpu_enabled || location->id == BOAT_LOCATION_ARCHIPELAGO)) {
+        fprintf(stderr, "--water-style nordic needs the GPU renderer in basin or outer.\n");
         goto invalid;
     }
     if (resolution == BOAT_RESOLUTION_HIGH && (!gpu_enabled || gpu_aa)) {
