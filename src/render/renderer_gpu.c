@@ -623,7 +623,7 @@ static const char *const known_uniforms[] = { "objectColor", "emissive", "instan
     "glintColor", "highlightTint", "glintSheen", "glintSparkle", "lightClusterMode",
     "lightClusters", "lightClusterCount", "lightClusterLayout", "emissiveGain", "reflectionTexel",
     "moonDirection", "moonHalo", "moonDisc", "moonHaloStrength", "moonHaloRadius",
-    "moonDiscStrength", NULL };
+    "moonDiscStrength", "nordicEnabled", "nordicTile", "nordicPhase", "gustOffset", NULL };
 
 // Resolve every name the renderer uses for each shader once, while the program is valid.
 static void prewarm_locations(Shader shader)
@@ -2949,6 +2949,31 @@ static const float gust_waves[GUST_WAVES][2]
 static const float glitter_waves[GLITTER_WAVES][2] = { { 4.415f, 1.874f }, { -.716f, 5.828f },
     { -3.177f, 1.761f }, { -5.791f, -3.480f }, { 1.648f, -3.882f } };
 
+enum { NORDIC_SIZE = 256 };
+
+static void set_nordic_uniforms(WaterfrontGpuScene *scene, const WaterfrontSceneFrame *frame)
+{
+    Shader shader = scene->water_shader;
+    int enabled = frame->boating_basin;
+    SetShaderValue(shader, cached_location(shader, "nordicEnabled"), &enabled, SHADER_UNIFORM_INT);
+    if (!enabled)
+        return;
+
+    // Reduce tile travel in texels before narrowing, independently for each layer.
+    double t = frame->time;
+    float phases[] = { boat_cycle(.69 * 4, t, NORDIC_SIZE), boat_cycle(.41 * 10, t, NORDIC_SIZE),
+        boat_cycle(.34 * 17, t, NORDIC_SIZE), boat_cycle(.25 * 32, t, NORDIC_SIZE) };
+    float gust[] = { boat_cycle(.02, t, NORDIC_SIZE), boat_cycle(.07, t, NORDIC_SIZE) };
+    SetShaderValue(shader, cached_location(shader, "nordicPhase"), phases, SHADER_UNIFORM_VEC4);
+    SetShaderValue(shader, cached_location(shader, "gustOffset"), gust, SHADER_UNIFORM_VEC2);
+    int slot = 13;
+    rlEnableShader(shader.id);
+    rlActiveTextureSlot(slot);
+    rlEnableTexture(scene->nordic_ripples.id);
+    rlSetUniform(cached_location(shader, "nordicTile"), &slot, SHADER_UNIFORM_INT, 1);
+    rlActiveTextureSlot(0);
+}
+
 static void set_water_uniforms(WaterfrontGpuScene *scene, const WaterfrontSceneFrame *frame)
 {
     BoatWater water = frame->player_water;
@@ -3065,6 +3090,8 @@ static void set_water_uniforms(WaterfrontGpuScene *scene, const WaterfrontSceneF
             cached_location(scene->water_shader, "playerWakeParameters[0]"), wake_parameters,
             SHADER_UNIFORM_VEC4, wake_count);
     }
+    if (scene->nordic_ripples.id)
+        set_nordic_uniforms(scene, frame);
     int waterfront_water = frame->player_active && !frame->boating_basin;
     SetShaderValue(scene->water_shader, cached_location(scene->water_shader, "waterfrontWater"),
         &waterfront_water, SHADER_UNIFORM_INT);
@@ -4166,6 +4193,65 @@ void waterfront_gpu_scene_set_atmosphere_enabled(WaterfrontGpuScene *scene, bool
     scene->atmosphere_enabled = enabled;
 }
 
+// Blur periodic noise with a binomial kernel. RG holds its slopes for mip filtering.
+// The blue channel keeps the original noise for the much larger moving wind patches.
+bool waterfront_gpu_scene_enable_nordic(WaterfrontGpuScene *scene)
+{
+    if (scene->nordic_ripples.id)
+        return true;
+    if (cached_location(scene->water_shader, "nordicEnabled") < 0)
+        return false;
+    enum { N = NORDIC_SIZE };
+    struct Tile {
+        float noise[N][N], height[N][N];
+        Color pixels[N][N];
+    } *data = malloc(sizeof(*data));
+    if (!data)
+        return false;
+    float (*noise)[N] = data->noise, (*height)[N] = data->height;
+    Color(*pixels)[N] = data->pixels;
+    uint32_t seed = 8191;
+    for (int y = 0; y < N; y++) {
+        for (int x = 0; x < N; x++) {
+            seed = 1664525u * seed + 1013904223u;
+            noise[y][x] = (float)(seed >> 24) - 127.5f;
+        }
+    }
+    const float kernel[] = { 1, 4, 6, 4, 1 };
+    for (int y = 0; y < N; y++) {
+        for (int x = 0; x < N; x++) {
+            float sum = 0;
+            for (int j = 0; j < 5; j++)
+                for (int i = 0; i < 5; i++)
+                    sum += kernel[i] * kernel[j] * noise[(y + j + N - 2) % N][(x + i + N - 2) % N];
+            height[y][x] = sum / 256;
+        }
+    }
+    for (int y = 0; y < N; y++) {
+        for (int x = 0; x < N; x++) {
+            float dx = height[y][(x + 1) % N] - height[y][(x + N - 1) % N];
+            float dy = height[(y + 1) % N][x] - height[(y + N - 1) % N][x];
+            pixels[y][x] = (Color) { (unsigned char)Clamp(128.5f + dx, 0, 255),
+                (unsigned char)Clamp(128.5f + dy, 0, 255), (unsigned char)(noise[y][x] + 127.5f),
+                255 };
+        }
+    }
+    Image image = { pixels, N, N, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+    Texture tile = LoadTextureFromImage(image);
+    free(data);
+    if (!tile.id)
+        return false;
+    GenTextureMipmaps(&tile);
+    if (tile.mipmaps <= 1) {
+        UnloadTexture(tile);
+        return false;
+    }
+    SetTextureFilter(tile, TEXTURE_FILTER_TRILINEAR);
+    SetTextureWrap(tile, TEXTURE_WRAP_REPEAT);
+    scene->nordic_ripples = tile;
+    return true;
+}
+
 void waterfront_gpu_scene_set_reflections_enabled(WaterfrontGpuScene *scene, bool enabled)
 {
     scene->reflections_enabled = enabled;
@@ -4300,6 +4386,8 @@ void waterfront_gpu_scene_destroy(WaterfrontGpuScene *scene)
     free(scene->light_texels);
     MemFree(scene->object_records);
     waterfront_wake_stamp_destroy(&scene->wake_stamp);
+    if (scene->nordic_ripples.id)
+        UnloadTexture(scene->nordic_ripples);
     waterfront_water_history_destroy(&scene->water_history);
     if (scene->sky_shader.id != 0 && scene->sky_shader.id != rlGetShaderIdDefault()) {
         forget_locations(scene->sky_shader);

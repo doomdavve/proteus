@@ -235,6 +235,8 @@ static void usage(void)
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu", "Renderer (default gpu)");
     cli_usage_line(stdout, "--gpu", "Alias for --renderer gpu");
+    cli_usage_line(
+        stdout, "--water-style default|nordic", "Water appearance (Nordic needs GPU basin)");
     cli_usage_line(stdout, "--gpu-aa", "4x supersampling");
     cli_usage_line(stdout, "--resolution low|high",
         "Scene pixels: 320x200 (default) or up to 1280x800; high is GPU only, without --gpu-aa");
@@ -877,6 +879,7 @@ static int study(int argc, char **argv)
     bool wake_objects = false, object_crossing = false, object_tuning = false;
     unsigned object_life = BOAT_OBJECT_LIFE_TICKS;
     float object_height = BOAT_OBJECT_DEFAULT_HEIGHT;
+    bool nordic = false;
     bool gpu_enabled = true, gpu_aa = false, far_detail = true;
     BoatResolution resolution = BOAT_RESOLUTION_LOW;
     int hud_scale = 1; // High resolution draws the HUD on a finer grid so it takes less room.
@@ -953,6 +956,11 @@ static int study(int argc, char **argv)
             gpu_enabled = true;
         } else if (strcmp(argv[i], "--gpu-aa") == 0) {
             gpu_aa = true;
+        } else if (strcmp(argv[i], "--water-style") == 0 && i + 1 < argc) {
+            const char *style = argv[++i];
+            if (strcmp(style, "default") && strcmp(style, "nordic"))
+                goto invalid;
+            nordic = !strcmp(style, "nordic");
         } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
             if (!boat_resolution_parse(argv[++i], &resolution))
                 goto invalid;
@@ -1359,6 +1367,10 @@ static int study(int argc, char **argv)
     }
     if (frame_capture && (!frame_limit || screenshot)) {
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
+        goto invalid;
+    }
+    if (nordic && (!gpu_enabled || location->mapped)) {
+        fprintf(stderr, "--water-style nordic needs the GPU renderer in the basin.\n");
         goto invalid;
     }
     if (resolution == BOAT_RESOLUTION_HIGH && (!gpu_enabled || gpu_aa)) {
@@ -1852,6 +1864,10 @@ static int study(int argc, char **argv)
     if (gpu_enabled) {
         if (!boat_gpu_init(&gpu, gpu_aa)) {
             fprintf(stderr, "Could not initialize GPU boating resources.\n");
+            goto cleanup;
+        }
+        if (nordic && !waterfront_gpu_scene_enable_nordic(&gpu.scene)) {
+            fprintf(stderr, "Could not load Nordic ripples.\n");
             goto cleanup;
         }
         waterfront_gpu_scene_set_detail_enabled(&gpu.scene, far_detail);

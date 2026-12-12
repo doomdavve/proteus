@@ -354,6 +354,17 @@ for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 
+Use `--water-style nordic` for the experimental GPU basin surface. It changes ripple
+shading, reflections and highlights. Wake physics and spray are shared with
+`--water-style default`, the normal appearance. The CPU renderer and mapped locations
+reject Nordic at launch. A room that supplies a mapped location after connection keeps
+the normal appearance. See the [comparison plan](NORDIC_WATER_PLAN.md).
+
+```sh
+./build/wake_velocity --no-audio --renderer gpu --location basin --water-style default
+./build/wake_velocity --no-audio --renderer gpu --location basin --water-style nordic
+```
+
 ```sh
 ./build/wake_velocity --renderer cpu --location basin --screenshot build/basin.png --time 3
 ./build/wake_velocity --renderer cpu --location outer --screenshot build/outer.png --time 3

@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W0 complete. The current basin GPU renderer is the comparison baseline.
-Open — W1 playable comparison and user review. W2–W6 depend on that review.
+State — W1 implemented. The basin GPU comparison is playable.
+Open — Final verification and user review. W2–W6 depend on that review.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — W1 only, then stop for user review.
+Next — Finish verification, then stop for the user to drive both looks.
 
 ## Scope
 
@@ -22,7 +22,7 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
 
 - **W0 · Baseline, complete.** Record the current game at repeatable drive times
   and measure a bounded GPU run.
-- **W1 · Playable basin.** Opt in with `--water-style nordic` on GPU in the basin.
+- **W1 · Playable basin, implemented.** Opt in with `--water-style nordic` on GPU in the basin.
   Keep the current look by default. Mix irregular short ripples at different
   headings and speeds with calmer patches, petrol blues and greens, stepped
   reflections and intermittent glitter. Keep artistic detail fixed across
@@ -65,3 +65,21 @@ The default 320×200 report recorded 360 GPU samples, median 2.29 ms and p95
 on a reported 120 Hz monitor. This single scripted run establishes a local
 comparison only. Physical display cadence, manual jumps and user acceptance
 remain unchecked.
+
+## W1 evidence · 2026-12-12
+
+From this worktree, use the [two launch commands](COMMAND_LINE.md) to drive either
+look. The Nordic option builds a single 256×256 mipmapped slope and gust texture
+at startup and samples it in the existing water pass. Four world-space layers
+use the same 320-wide filtering footprint and reflection steps in all presets.
+The brighter crest uses the existing wake height. The water mesh, physics, wake
+history, foam and cube spray code are unchanged.
+
+On the W0 machine, the Debug game built and the three `boat_water_style` CLI
+rejection checks passed. Repeated the W0 captures with `--water-style default`
+and `--water-style nordic`. All five default PNGs matched W0 byte for byte.
+Inspected the Nordic sun glints and stern trail at 3 s, the curved green crest
+beside the boat at 9 s in all three presets and the receding crest at 15 s.
+A muted 120-frame GPU basin demo completed. The production water shader pair
+with the web build's GLSL ES preamble compiled and linked in Chrome WebGL 2
+with SwiftShader. Browser gameplay, manual jumps and user acceptance remain open.
