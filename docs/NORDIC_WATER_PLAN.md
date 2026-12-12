@@ -261,3 +261,16 @@ at low, AA and high (4×). Measure a true 640×400 scene separately for the 2×
 target. The temporary window scale override only resizes the window.
 Chrome WebGL 2 compiled and linked the water shader pair with the web GLSL ES
 preamble. Browser gameplay and performance remain unverified.
+
+### W2–W5 verification · 2026-12-12
+
+At `2d9517c` on the W0 machine, the Debug build (`cmake --build build -j`)
+and `ctest --preset full` passed (694 tests, GPU CTests disabled). The changed
+C sources and header passed `clang-format --dry-run --Werror`. Checked local
+links, shell syntax in this plan, CLI help and `git diff --check`.
+
+Rechecked the W4 capture pairs. The crest was clear at the crossing and the
+spray was harder to see at dusk in both styles. Default AA day, sunset and
+dusk PNGs matched the pre-W4 images byte for byte. macOS reported the display
+asleep, so the earlier W4 demo was not repeated. W5 timings remain partial
+and the W6 default decision is still open.
