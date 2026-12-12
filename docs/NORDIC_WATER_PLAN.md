@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
 State — W1 implemented. The basin GPU comparison is playable.
-Open — Final verification and user review. W2–W6 depend on that review.
+Open — User review. W2–W6 depend on that review.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — Finish verification, then stop for the user to drive both looks.
+Next — User drives both looks and decides whether to continue.
 
 ## Scope
 
@@ -83,3 +83,26 @@ beside the boat at 9 s in all three presets and the receding crest at 15 s.
 A muted 120-frame GPU basin demo completed. The production water shader pair
 with the web build's GLSL ES preamble compiled and linked in Chrome WebGL 2
 with SwiftShader. Browser gameplay, manual jumps and user acceptance remain open.
+
+### W1 comparison · 2026-12-12
+
+On the same M1 Max, repeated the W0 windowed drive with Nordic enabled.
+
+```sh
+./build/wake_velocity --no-audio --renderer gpu --location basin --water-style nordic --demo --frames 360 --performance-report build/w1-report
+```
+
+All 360 GPU samples were available. GPU time was 2.08 ms median and 2.33 ms p95.
+Frame intervals were 16.67 ms median and 16.83 ms p95. Both reports flagged
+358 hitches against the 8.33 ms target with vsync enabled. The typical interval
+corresponds to about 60 fps. One run per style cannot establish a speedup or
+confirm physical display cadence. The W1 report carries the configure-time
+version `2aeb31a-dirty` from before the W1 commit. The verification build ran
+at `710462a` with a clean worktree.
+
+The Debug build (`cmake --build build -j`) and `ctest --preset full` passed
+(all 694 tests). GPU CTests were disabled. Separately, rechecked all five
+default PNGs against W0 byte for byte and inspected the five Nordic captures.
+The curved crest and box trail remained distinct across all three 9 s views.
+The changed C files and header passed `clang-format --dry-run --Werror`.
+User review in motion is pending.
