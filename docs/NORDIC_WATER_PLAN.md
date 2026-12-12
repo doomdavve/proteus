@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W2 complete. The basin jump matched across water styles and display settings.
-Open — W3–W6 remain. Nordic stays opt-in.
+State — W3 complete. Mapped depth tint tested in a private build.
+Open — W4–W6 remain. Nordic stays opt-in on GPU in the basin.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — W3, evaluate depth and optics in the basin.
+Next — W4, review Gothenburg Harbour before enabling mapped water.
 
 ## Scope
 
@@ -31,7 +31,7 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
 - **W2 · Wake readability, complete.** Accelerate, turn back across the wake and jump.
   Compare identical-input trajectories, approaching crest, cube splash, takeoff
   and landing in motion at low, AA and high resolution.
-- **W3 · Depth and optics.** Evaluate absorption, shallow water colour and
+- **W3 · Depth and optics, complete.** Evaluate absorption, shallow water colour and
   refraction against the existing depth information. Check hull edges and foam.
 - **W4 · Harbour.** Check mapped water, shelter, quays, reflections, traffic wakes
   and changing light in Gothenburg Harbour before broadening availability.
@@ -159,3 +159,29 @@ next to the hull remained distinct. The paired columns of spray were clear
 at 10.95 s in both styles. Kept the art and handling unchanged. This check
 covers one scripted trajectory and sampled images. Manual jump playtesting
 and a user verdict on the jump remain open.
+
+## W3 · Depth and optics · 2026-12-12
+
+The basin has no bed or depth atlas. The opaque depth copy sees submerged
+parts of walls and hulls, so using it to estimate depth would make every boat
+look grounded in shallows. Keep it for the existing contact band. Defer
+refraction until the water pass has submerged colour to sample. There is no
+bed to distort in open water and no extra scene copy in this change.
+
+On mapped water, the atlas estimates depth as 0.5 m plus a quarter of the
+distance to shore. Nordic fades a green bank tint exponentially with that
+estimate, absorbing red fastest. The tint shares the shelter lookup and its
+edge fade and applies before reflections and foam. It has no effect on
+navigation or water without an atlas.
+
+On the W0 machine, a build-only copy removed the mapped CLI rejection and
+set Nordic's renderer gate to `frame->player_active`. Captured muted GPU
+`--location outer` at 0, 3 and 9 s in both styles at low resolution, plus
+Nordic at 0 s with `--start -3,87,180` and `--start -5,80,200`. Compared
+the W1 and W3 shaders staged in `build/assets/shaders`. All three default
+PNGs matched byte for byte. The subtle colour change along the dock left
+the hull edge clear and the 3 s foam trail and 9 s crossing crest distinct.
+In the production basin executable the 9 and 10.95 s AA captures in both
+styles matched W2 byte for byte. The five quick checks selected by
+`-R 'boat_water_style|water_atlas'` passed. Mapped play, changing light
+and user review remain for W4.

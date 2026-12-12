@@ -113,10 +113,8 @@ float handExposure(vec2 p)
 
 // 0.18 in a closed dock to 1 on open water. The atlas maps upwind fetch (chop) onto the hand
 // field's range, and land closing in all round (shelter) calms it further.
-float exposure(vec2 p)
+float exposure(vec2 p, vec4 place, float weight)
 {
-    float weight;
-    vec4 place = atlasPlace(p, weight);
     float atlas = 0.18 + 0.82 * smoothstep(0.10, 0.65, place.w)
         * (1.0 - 0.4 * smoothstep(0.3, 0.8, place.z));
     return mix(handExposure(p), atlas, weight);
@@ -701,7 +699,9 @@ void main()
     if (waterPatchPass == 2 && boatDistance >= wavePatch.w) discard;
     vec3 base = texture(texture0, fragTexCoord).rgb * objectColor.rgb * fragColor.rgb * waterLight;
     vec3 normal = normalize(fragWorldNormal);
-    float exposed = exposure(fragWorldPosition.xz);
+    float weight;
+    vec4 place = atlasPlace(fragWorldPosition.xz, weight);
+    float exposed = exposure(fragWorldPosition.xz, place, weight);
     float gust = gustAmount(fragWorldPosition.xz, exposed);
     vec3 wake = vec3(0.0);
     vec3 vessel = vesselWake(fragWorldPosition.xz).xyz;
@@ -740,8 +740,6 @@ void main()
         normal = normalize(vec3(slope.x, normal.y, slope.y));
         base *= mix(vec3(0.97, 1.01, 1.0), vec3(1.04, 1.07, 0.98), exposed);
         // Estimated shallows warm and lighten a little; the last metres before a shore lighten.
-        float weight;
-        vec4 place = atlasPlace(fragWorldPosition.xz, weight);
         float shallow = (1.0 - smoothstep(0.8, 2.0, place.y)) * weight;
         float shore = (1.0 - smoothstep(0.5, 4.0, place.x)) * weight;
         base = mix(base, base * vec3(1.06, 1.10, 1.0) + vec3(0.02, 0.03, 0.01), 0.35 * shallow);
@@ -759,7 +757,14 @@ void main()
     if (nordicEnabled != 0) {
         vec2 tilt = nordicSlope(fragWorldPosition.xz, footprint);
         normal = normalize(normal - vec3(tilt.x, 0.0, tilt.y) * normal.y);
-        base = vec3(0.025, 0.29, 0.36) * waterLight;
+        vec3 body = vec3(0.025, 0.29, 0.36);
+        if (waterfrontWater != 0 && atlasEnabled != 0) {
+            // Fade the green bank tint with estimated depth. The depth copy sees hulls
+            // and walls, so using it here would paint a shallow halo around every boat.
+            vec3 transmission = exp(-vec3(1.13, 0.42, 0.29) * place.y);
+            body += vec3(0.16, 0.15, 0.04) * transmission * weight;
+        }
+        base = body * waterLight;
         base *= 1.0 + clamp(dot(tilt, vec2(0.65, 1.15)), -0.36, 0.44);
     }
     vec3 viewDirection = normalize(cameraPosition - fragWorldPosition);
