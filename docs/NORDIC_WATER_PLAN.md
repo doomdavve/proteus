@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W1 implemented. The basin GPU comparison is playable.
-Open — User review. W2–W6 depend on that review.
+State — W1 playtested. The user preferred the Nordic look and felt no handling change.
+Open — W2–W6 remain unscheduled. Nordic stays opt-in.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — User drives both looks and decides whether to continue.
+Next — If the user continues, compare wake jumps in W2.
 
 ## Scope
 
@@ -22,12 +22,12 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
 
 - **W0 · Baseline, complete.** Record the current game at repeatable drive times
   and measure a bounded GPU run.
-- **W1 · Playable basin, implemented.** Opt in with `--water-style nordic` on GPU in the basin.
+- **W1 · Playable basin, reviewed.** Opt in with `--water-style nordic` on GPU in the basin.
   Keep the current look by default. Mix irregular short ripples at different
   headings and speeds with calmer patches, petrol blues and greens, stepped
   reflections and intermittent glitter. Keep artistic detail fixed across
   resolutions and filter distant detail. Compare matched frames and run a demo.
-  **Stop for the user to drive both looks and decide whether to continue.**
+  Pause here for a decision on further integration.
 - **W2 · Wake readability.** Accelerate, turn back across the wake and jump.
   Compare identical-input trajectories, approaching crest, cube splash, takeoff
   and landing in motion at low, AA and high resolution.
@@ -64,7 +64,7 @@ The default 320×200 report recorded 360 GPU samples, median 2.29 ms and p95
 4.08 ms. Frame intervals were 16.67 ms median and 17.04 ms p95 with vsync
 on a reported 120 Hz monitor. This single scripted run establishes a local
 comparison only. Physical display cadence, manual jumps and user acceptance
-remain unchecked.
+were unchecked at baseline.
 
 ## W1 evidence · 2026-12-12
 
@@ -82,7 +82,7 @@ Inspected the Nordic sun glints and stern trail at 3 s, the curved green crest
 beside the boat at 9 s in all three presets and the receding crest at 15 s.
 A muted 120-frame GPU basin demo completed. The production water shader pair
 with the web build's GLSL ES preamble compiled and linked in Chrome WebGL 2
-with SwiftShader. Browser gameplay, manual jumps and user acceptance remain open.
+with SwiftShader. Browser gameplay, manual jumps and user review were pending at this point.
 
 ### W1 comparison · 2026-12-12
 
@@ -105,4 +105,10 @@ The Debug build (`cmake --build build -j`) and `ctest --preset full` passed
 default PNGs against W0 byte for byte and inspected the five Nordic captures.
 The curved crest and box trail remained distinct across all three 9 s views.
 The changed C files and header passed `clang-format --dry-run --Werror`.
-User review in motion is pending.
+
+### W1 playtest · 2026-12-12
+
+After driving the Nordic basin on macOS, the user reported “It feels exactly
+the same as before. It's just prettier!” This supports keeping the current
+handling. Specific jump manoeuvres and identical-input trajectories remain
+unverified.
