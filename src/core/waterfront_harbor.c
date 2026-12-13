@@ -3,8 +3,7 @@
 #include "core/waterfront_outer.h"
 #include "core/waterfront_service.h"
 
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 #include <string.h>
@@ -27,7 +26,7 @@ static const WaterfrontBerth berths[WATERFRONT_HARBOR_BOATS] = {
     { "workboat", BOAT_MODEL_WORKBOAT, BOAT_SCENE_BERTH_WORKBOAT, BOAT_SCENE_MOORING_QUAY,
         { 44, 0, 35 }, -.10f, { 0 }, false },
 };
-static const Vector3 dock_center = { -20, 0, 182 };
+static const BoatVec3 dock_center = { -20, 0, 182 };
 // The user asked for a Stena Line ferry "docked right across the Eriksbergs crane" (A3.5e): an
 // authored berth on the quay facing the crane, not the real terminal, clear of the race start
 // and the traffic circuits, 2-7 m off the mapped bank (its bollards stand 12 m off the hull's
@@ -36,9 +35,9 @@ static const Vector3 dock_center = { -20, 0, 182 };
 // company's name and logo are not reproduced. The bow points upstream, so the river side shows
 // the name reading from bow to stern, as in the user's photo.
 static const WaterfrontFerry ferry = { { 237, 0, -376 }, 2.865f, 155, 28, 6.3f, 34 };
-static const Color timber = { 154, 123, 84, 255 };
-static const Color rubber = { 44, 52, 55, 255 };
-static const Color steel = { 128, 144, 146, 255 };
+static const BoatColor timber = { 154, 123, 84, 255 };
+static const BoatColor rubber = { 44, 52, 55, 255 };
+static const BoatColor steel = { 128, 144, 146, 255 };
 static BoatModel boats[BOAT_SCENE_BERTH_RECIPES], pontoon, quay, ferry_model;
 static bool initialized;
 
@@ -113,7 +112,7 @@ static const char *glyph(char c)
 // that side. Cells are CELL metres; the text starts at local z = START and rows run down from TOP.
 // Each run of filled cells is one outward panel just off the hull.
 static void lettering(
-    BoatModel *m, const char *text, int side, float start, float top, float cell, Color color)
+    BoatModel *m, const char *text, int side, float start, float top, float cell, BoatColor color)
 {
     float x = side * (ferry.beam * .5f + .05f);
     float column = 0;
@@ -132,11 +131,11 @@ static void lettering(
                     z1 = swap;
                 }
                 if (side > 0)
-                    boat_model_quad(m, (Vector3) { x, y0, z0 }, (Vector3) { x, y1, z0 },
-                        (Vector3) { x, y1, z1 }, (Vector3) { x, y0, z1 }, color);
+                    boat_model_quad(m, (BoatVec3) { x, y0, z0 }, (BoatVec3) { x, y1, z0 },
+                        (BoatVec3) { x, y1, z1 }, (BoatVec3) { x, y0, z1 }, color);
                 else
-                    boat_model_quad(m, (Vector3) { x, y0, z0 }, (Vector3) { x, y0, z1 },
-                        (Vector3) { x, y1, z1 }, (Vector3) { x, y1, z0 }, color);
+                    boat_model_quad(m, (BoatVec3) { x, y0, z0 }, (BoatVec3) { x, y0, z1 },
+                        (BoatVec3) { x, y1, z1 }, (BoatVec3) { x, y1, z0 }, color);
                 run = -1;
             }
             if (!*q)
@@ -156,9 +155,9 @@ static void lettering(
 // Blocky ro-pax: bow at local -z, waterline at y = 0, river side +x.
 static void build_ferry(BoatModel *m)
 {
-    const Color white = { 236, 238, 240, 255 }, navy = { 27, 49, 104, 255 };
-    const Color antifouling = { 118, 46, 40, 255 }, glass = { 38, 52, 66, 255 };
-    const Color green = { 73, 168, 82, 255 }, orange = { 228, 112, 34, 255 };
+    const BoatColor white = { 236, 238, 240, 255 }, navy = { 27, 49, 104, 255 };
+    const BoatColor antifouling = { 118, 46, 40, 255 }, glass = { 38, 52, 66, 255 };
+    const BoatColor green = { 73, 168, 82, 255 }, orange = { 228, 112, 34, 255 };
     float l = ferry.length, b = ferry.beam, d = ferry.draft;
     boat_model_begin(m);
     // Hull: a square stern, a parallel body and a bow stepped narrower toward the stem.
@@ -167,19 +166,19 @@ static void build_ferry(BoatModel *m)
         float front = -l * .5f + 30 - i * 5, back = i ? front + 5 : l * .5f;
         float width = i ? b * bow_widths[i - 1] : b;
         float z = (front + back) * .5f, length = back - front;
-        boat_model_box(m, (Vector3) { 0, (-d - .5f) * .5f, z },
-            (Vector3) { width, d - .5f, length }, antifouling);
-        boat_model_box(m, (Vector3) { 0, 1.5f, z }, (Vector3) { width, 4, length }, navy);
-        boat_model_box(m, (Vector3) { 0, 7.25f, z }, (Vector3) { width, 7.5f, length }, white);
+        boat_model_box(m, (BoatVec3) { 0, (-d - .5f) * .5f, z },
+            (BoatVec3) { width, d - .5f, length }, antifouling);
+        boat_model_box(m, (BoatVec3) { 0, 1.5f, z }, (BoatVec3) { width, 4, length }, navy);
+        boat_model_box(m, (BoatVec3) { 0, 7.25f, z }, (BoatVec3) { width, 7.5f, length }, white);
     }
     // The car deck's stern door, and the name in navy on both sides with the green wave aft.
-    boat_model_box(m, (Vector3) { 0, 7, l * .5f + .05f }, (Vector3) { 16, 6, .14f }, glass);
+    boat_model_box(m, (BoatVec3) { 0, 7, l * .5f + .05f }, (BoatVec3) { 16, 6, .14f }, glass);
     for (int side = -1; side <= 1; side += 2) {
         lettering(m, "VINGA LINE", side, side > 0 ? -38 : 22, 10.2f, 1.2f, navy);
         for (int stripe = 0; stripe < 2; ++stripe) {
             float z = 26 + stripe * 2.4f;
-            boat_model_beam(m, (Vector3) { side * (b * .5f + .08f), 4.6f, z },
-                (Vector3) { side * (b * .5f + .08f), 10.4f, z + 9 }, 1.1f, green);
+            boat_model_beam(m, (BoatVec3) { side * (b * .5f + .08f), 4.6f, z },
+                (BoatVec3) { side * (b * .5f + .08f), 10.4f, z + 9 }, 1.1f, green);
         }
     }
     // Superstructure tiers (bottom, top, front, back, inset) with window bands, the bridge
@@ -189,20 +188,20 @@ static void build_ferry(BoatModel *m)
     for (int i = 0; i < 3; ++i) {
         const float *t = tiers[i];
         float z = (t[2] + t[3]) * .5f, length = t[3] - t[2];
-        boat_model_box(m, (Vector3) { 0, (t[0] + t[1]) * .5f, z },
-            (Vector3) { b - t[4], t[1] - t[0], length }, white);
-        boat_model_box(m, (Vector3) { 0, t[0] + (t[1] - t[0]) * .55f, z },
-            (Vector3) { b - t[4] + .2f, 1.3f, length - 1 }, glass);
+        boat_model_box(m, (BoatVec3) { 0, (t[0] + t[1]) * .5f, z },
+            (BoatVec3) { b - t[4], t[1] - t[0], length }, white);
+        boat_model_box(m, (BoatVec3) { 0, t[0] + (t[1] - t[0]) * .55f, z },
+            (BoatVec3) { b - t[4] + .2f, 1.3f, length - 1 }, glass);
     }
-    boat_model_box(m, (Vector3) { 0, 25, -44.2f }, (Vector3) { b + 1, 2.6f, 3 }, white);
-    boat_model_box(m, (Vector3) { 0, 25.3f, -45.8f }, (Vector3) { b + 1.2f, 1.2f, .3f }, glass);
+    boat_model_box(m, (BoatVec3) { 0, 25, -44.2f }, (BoatVec3) { b + 1, 2.6f, 3 }, white);
+    boat_model_box(m, (BoatVec3) { 0, 25.3f, -45.8f }, (BoatVec3) { b + 1.2f, 1.2f, .3f }, glass);
     for (int side = -1; side <= 1; side += 2)
         for (int i = 0; i < 3; ++i)
-            boat_model_box(m, (Vector3) { side * (b * .5f - .6f), 18.6f, -20 + i * 22 },
-                (Vector3) { 2.4f, 2.2f, 8.5f }, orange);
-    boat_model_box(m, (Vector3) { 0, 28.5f, 32 }, (Vector3) { 6, 9, 9 }, white);
-    boat_model_box(m, (Vector3) { 0, 33.4f, 32 }, (Vector3) { 6.2f, 1.2f, 9.2f }, navy);
-    boat_model_beam(m, (Vector3) { 0, 27, -36 }, (Vector3) { 0, ferry.height, -36 }, .5f, white);
+            boat_model_box(m, (BoatVec3) { side * (b * .5f - .6f), 18.6f, -20 + i * 22 },
+                (BoatVec3) { 2.4f, 2.2f, 8.5f }, orange);
+    boat_model_box(m, (BoatVec3) { 0, 28.5f, 32 }, (BoatVec3) { 6, 9, 9 }, white);
+    boat_model_box(m, (BoatVec3) { 0, 33.4f, 32 }, (BoatVec3) { 6.2f, 1.2f, 9.2f }, navy);
+    boat_model_beam(m, (BoatVec3) { 0, 27, -36 }, (BoatVec3) { 0, ferry.height, -36 }, .5f, white);
 }
 
 static void initialize(void)
@@ -213,46 +212,48 @@ static void initialize(void)
     for (int i = 0; i < BOAT_SCENE_BERTH_RECIPES; ++i)
         boat_model_generate(&boats[i], boat_scene_berth_spec((BoatSceneBerthRecipe)i));
     boat_model_begin(&pontoon);
-    boat_model_box(&pontoon, (Vector3) { 0, .26f, 0 }, (Vector3) { 2.1f, .7f, 37 }, rubber);
+    boat_model_box(&pontoon, (BoatVec3) { 0, .26f, 0 }, (BoatVec3) { 2.1f, .7f, 37 }, rubber);
     // Individual broad planks and exposed dark floats, rather than a featureless slab.
     for (int i = 0; i < 56; ++i)
-        boat_model_box(&pontoon, (Vector3) { 0, .65f, -18.15f + i * .66f },
-            (Vector3) { 2.35f, .12f, .62f }, timber);
+        boat_model_box(&pontoon, (BoatVec3) { 0, .65f, -18.15f + i * .66f },
+            (BoatVec3) { 2.35f, .12f, .62f }, timber);
     for (int i = 0; i < 3; ++i) {
         float z = -12 + i * 12;
-        boat_model_box(&pontoon, (Vector3) { 4.6f, .35f, z }, (Vector3) { 7, .45f, .85f }, rubber);
-        boat_model_box(&pontoon, (Vector3) { 4.6f, .65f, z }, (Vector3) { 7.25f, .12f, 1 }, timber);
         boat_model_box(
-            &pontoon, (Vector3) { 7.8f, .83f, z }, (Vector3) { .14f, .26f, .14f }, steel);
+            &pontoon, (BoatVec3) { 4.6f, .35f, z }, (BoatVec3) { 7, .45f, .85f }, rubber);
         boat_model_box(
-            &pontoon, (Vector3) { 7.8f, .99f, z }, (Vector3) { .16f, .10f, .34f }, steel);
+            &pontoon, (BoatVec3) { 4.6f, .65f, z }, (BoatVec3) { 7.25f, .12f, 1 }, timber);
+        boat_model_box(
+            &pontoon, (BoatVec3) { 7.8f, .83f, z }, (BoatVec3) { .14f, .26f, .14f }, steel);
+        boat_model_box(
+            &pontoon, (BoatVec3) { 7.8f, .99f, z }, (BoatVec3) { .16f, .10f, .34f }, steel);
     }
     for (int i = 0; i < 7; ++i) {
         float z = -18 + i * 6;
         boat_model_box(
-            &pontoon, (Vector3) { 1.05f, .87f, z }, (Vector3) { .14f, .35f, .14f }, steel);
+            &pontoon, (BoatVec3) { 1.05f, .87f, z }, (BoatVec3) { .14f, .35f, .14f }, steel);
         boat_model_box(
-            &pontoon, (Vector3) { 1.05f, 1.04f, z }, (Vector3) { .16f, .10f, .38f }, steel);
+            &pontoon, (BoatVec3) { 1.05f, 1.04f, z }, (BoatVec3) { .16f, .10f, .38f }, steel);
     }
     build_ferry(&ferry_model);
     boat_model_begin(&quay);
     // East quay working berth: grounded gear, a coiled hose and an equipment stack. Vertices are
     // local to (50, 3.5, 35), so an authored quay can move and rotate the recipe.
     for (int i = 0; i < 3; ++i)
-        boat_model_box(&quay, (Vector3) { .7f, .35f + i * .48f, 2.8f },
-            (Vector3) { 1.4f, .46f, 1.1f }, (Color) { 156, 112, 64, 255 });
-    boat_model_box(&quay, (Vector3) { -.4f, .55f, -3 }, (Vector3) { .85f, 1.1f, .85f },
-        (Color) { 57, 102, 111, 255 });
+        boat_model_box(&quay, (BoatVec3) { .7f, .35f + i * .48f, 2.8f },
+            (BoatVec3) { 1.4f, .46f, 1.1f }, (BoatColor) { 156, 112, 64, 255 });
+    boat_model_box(&quay, (BoatVec3) { -.4f, .55f, -3 }, (BoatVec3) { .85f, 1.1f, .85f },
+        (BoatColor) { 57, 102, 111, 255 });
     for (int i = 0; i < 12; ++i) {
         float a = i * PI / 6, b = (i + 1) * PI / 6;
-        boat_model_beam(&quay, (Vector3) { .8f * cosf(a), .10f, -1 + .8f * sinf(a) },
-            (Vector3) { .8f * cosf(b), .10f, -1 + .8f * sinf(b) }, .11f, rubber);
+        boat_model_beam(&quay, (BoatVec3) { .8f * cosf(a), .10f, -1 + .8f * sinf(a) },
+            (BoatVec3) { .8f * cosf(b), .10f, -1 + .8f * sinf(b) }, .11f, rubber);
     }
     for (int i = 0; i < 2; ++i) {
         float z = -5 + i * 10;
         float x = -2.73f - .099f * (5 + z);
-        boat_model_box(&quay, (Vector3) { x, .25f, z }, (Vector3) { .4f, .5f, .4f }, steel);
-        boat_model_box(&quay, (Vector3) { x, .5f, z }, (Vector3) { .7f, .12f, .4f }, steel);
+        boat_model_box(&quay, (BoatVec3) { x, .25f, z }, (BoatVec3) { .4f, .5f, .4f }, steel);
+        boat_model_box(&quay, (BoatVec3) { x, .5f, z }, (BoatVec3) { .7f, .12f, .4f }, steel);
     }
 }
 
@@ -287,18 +288,18 @@ const Mesh3D *waterfront_harbor_ferry_mesh(void)
     return &ferry_model.mesh;
 }
 
-Vector3 waterfront_harbor_attachment(Transform3D pose, Vector3 local)
+BoatVec3 waterfront_harbor_attachment(Transform3D pose, BoatVec3 local)
 {
     return boat_model_point(pose, local);
 }
 
-static Transform3D segment(Vector3 a, Vector3 b, float width)
+static Transform3D segment(BoatVec3 a, BoatVec3 b, float width)
 {
-    Vector3 forward = Vector3Normalize(Vector3Subtract(b, a));
-    Vector3 reference = fabsf(forward.y) > .9f ? (Vector3) { 1, 0, 0 } : (Vector3) { 0, 1, 0 };
-    Vector3 right = Vector3Normalize(Vector3CrossProduct(reference, forward));
-    Vector3 up = Vector3CrossProduct(forward, right);
-    Matrix r = { .m0 = right.x,
+    BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(b, a));
+    BoatVec3 reference = fabsf(forward.y) > .9f ? (BoatVec3) { 1, 0, 0 } : (BoatVec3) { 0, 1, 0 };
+    BoatVec3 right = boat_vec3_norm(boat_vec3_cross(reference, forward));
+    BoatVec3 up = boat_vec3_cross(forward, right);
+    BoatMat4 r = { .m0 = right.x,
         .m1 = right.y,
         .m2 = right.z,
         .m4 = up.x,
@@ -308,14 +309,14 @@ static Transform3D segment(Vector3 a, Vector3 b, float width)
         .m9 = forward.y,
         .m10 = forward.z,
         .m15 = 1 };
-    return (Transform3D) { .position = Vector3Scale(Vector3Add(a, b), .5f),
+    return (Transform3D) { .position = boat_vec3_scale(boat_vec3_add(a, b), .5f),
         .rotation = boat_model_rotation(r),
-        .scale = { width, width, Vector3Distance(a, b) } };
+        .scale = { width, width, boat_vec3_dist(a, b) } };
 }
 
-static void mooring(WaterfrontHarborFrame *frame, Vector3 a, Vector3 b)
+static void mooring(WaterfrontHarborFrame *frame, BoatVec3 a, BoatVec3 b)
 {
-    Vector3 middle = Vector3Scale(Vector3Add(a, b), .5f);
+    BoatVec3 middle = boat_vec3_scale(boat_vec3_add(a, b), .5f);
     middle.y -= .18f;
     frame->lines[frame->line_count++] = segment(a, middle, .055f);
     frame->lines[frame->line_count++] = segment(middle, b, .055f);
@@ -338,7 +339,7 @@ static int module_index(const BoatSceneDefinition *scene, const char *id)
     return module ? (int)(module - scene->modules) : -1;
 }
 
-static int nearest_pontoon(const BoatSceneDefinition *scene, Vector3 position)
+static int nearest_pontoon(const BoatSceneDefinition *scene, BoatVec3 position)
 {
     int best = -1;
     float distance = INFINITY;
@@ -369,7 +370,7 @@ static Transform3D module_pose(
     }
     float heave = 0;
     if (m->kind != BOAT_SCENE_MODULE_QUAY) {
-        Transform3D wave = boat_water_pose(water, time, (Vector3) { -root->x, 0, root->z },
+        Transform3D wave = boat_water_pose(water, time, (BoatVec3) { -root->x, 0, root->z },
             root->heading, root->length, root->width);
         heave = wave.position.y;
     }
@@ -379,12 +380,12 @@ static Transform3D module_pose(
         .scale = { m->width, m->deck_height - bottom, m->length } };
 }
 
-static Vector3 module_landing(
+static BoatVec3 module_landing(
     const BoatSceneDefinition *scene, unsigned index, BoatWater water, double time)
 {
     const BoatSceneModule *m = &scene->modules[index];
     Transform3D pose = module_pose(scene, index, water, time);
-    return (Vector3) { -m->x - m->width * .5f * cosf(m->heading),
+    return (BoatVec3) { -m->x - m->width * .5f * cosf(m->heading),
         pose.position.y + pose.scale.y * .5f, m->z - m->width * .5f * sinf(m->heading) };
 }
 
@@ -405,22 +406,22 @@ static void evaluate_modules(const BoatSceneDefinition *scene, BoatWater water, 
         int target = module_index(scene, m->attaches);
         if (target < 0)
             continue;
-        Vector3 landing = module_landing(scene, (unsigned)target, water, time);
-        Vector3 shore = { -m->anchor_x, (ground ? ground(-m->anchor_x, m->anchor_z) : 3.5f) + .07f,
+        BoatVec3 landing = module_landing(scene, (unsigned)target, water, time);
+        BoatVec3 shore = { -m->anchor_x, (ground ? ground(-m->anchor_x, m->anchor_z) : 3.5f) + .07f,
             m->anchor_z };
         frame->modules[i] = (WaterfrontModuleFrame) { m->kind, segment(shore, landing, m->width) };
         frame->modules[i].pose.scale.y = .18f;
         for (int side = -1; side <= 1; side += 2) {
-            Vector3 a = shore, b = landing;
+            BoatVec3 a = shore, b = landing;
             a.y += .95f;
             b.y += .95f;
             a.z += side * .64f;
             b.z += side * .64f;
             frame->lines[frame->line_count++] = segment(a, b, .065f);
             frame->lines[frame->line_count++]
-                = segment(Vector3Subtract(a, (Vector3) { 0, .95f, 0 }), a, .065f);
+                = segment(boat_vec3_sub(a, (BoatVec3) { 0, .95f, 0 }), a, .065f);
             frame->lines[frame->line_count++]
-                = segment(Vector3Subtract(b, (Vector3) { 0, .95f, 0 }), b, .065f);
+                = segment(boat_vec3_sub(b, (BoatVec3) { 0, .95f, 0 }), b, .065f);
         }
     }
 }
@@ -431,16 +432,16 @@ static void moor_hull(const BoatSceneDefinition *scene, bool authored, bool auth
     Transform3D pose, WaterfrontHarborFrame *frame)
 {
     for (int end = -1; end <= 1; end += 2) {
-        Vector3 attachment = waterfront_harbor_attachment(pose,
-            (Vector3) { spec->beam * .39f, spec->freeboard + .10f, end * spec->length * .24f });
-        Vector3 anchor;
+        BoatVec3 attachment = waterfront_harbor_attachment(pose,
+            (BoatVec3) { spec->beam * .39f, spec->freeboard + .10f, end * spec->length * .24f });
+        BoatVec3 anchor;
         if (!authored_modules && !authored && compiled < 6) {
             anchor = waterfront_harbor_attachment(frame->pontoon,
-                end > 0 ? (Vector3) { 1.05f, 1.04f, -18 + (int)compiled * 6 }
-                        : (Vector3) { 7.8f, 1.04f, -12 + ((int)compiled / 2) * 12 });
+                end > 0 ? (BoatVec3) { 1.05f, 1.04f, -18 + (int)compiled * 6 }
+                        : (BoatVec3) { 7.8f, 1.04f, -12 + ((int)compiled / 2) * 12 });
         } else if (!authored_modules && !authored) {
             float z = 35 + end * 5;
-            anchor = (Vector3) { 47.27f - .099f * (z - 30), 4.02f + quay_lift, z };
+            anchor = (BoatVec3) { 47.27f - .099f * (z - 30), 4.02f + quay_lift, z };
         } else if (berth->mooring == BOAT_SCENE_MOORING_PONTOON) {
             if (authored_modules) {
                 int pier = nearest_pontoon(scene, berth->position);
@@ -449,19 +450,19 @@ static void moor_hull(const BoatSceneDefinition *scene, bool authored, bool auth
                 WaterfrontModuleSpec ps = (WaterfrontModuleSpec) { scene->modules[pier].length,
                     scene->modules[pier].width, scene->modules[pier].deck_height };
                 Transform3D pose = frame->modules[pier].pose;
-                Vector3 local = Vector3Transform(Vector3Subtract(berth->position, pose.position),
-                    MatrixInvert(MatrixRotateXYZ(pose.rotation)));
+                BoatVec3 local = boat_vec3_transform(boat_vec3_sub(berth->position, pose.position),
+                    boat_mat4_invert(boat_mat4_rotate_xyz(pose.rotation)));
                 float reach = fmaxf(0, ps.length * .5f - .2f);
                 float deck = pose.scale.y * .5f;
-                pose.scale = (Vector3) { 1, 1, 1 };
+                pose.scale = (BoatVec3) { 1, 1, 1 };
                 anchor = waterfront_harbor_attachment(pose,
-                    (Vector3) { local.x < 0 ? -ps.beam * .5f : ps.beam * .5f, deck,
+                    (BoatVec3) { local.x < 0 ? -ps.beam * .5f : ps.beam * .5f, deck,
                         Clamp(local.z + end * 2, -reach, reach) });
             } else {
                 float reach = 37 * .5f - 1;
                 float local = Clamp(berth->position.z - dock_center.z + end * 2, -reach, reach);
                 anchor = waterfront_harbor_attachment(
-                    frame->pontoon, (Vector3) { 1.05f, 1.04f, local });
+                    frame->pontoon, (BoatVec3) { 1.05f, 1.04f, local });
             }
         } else {
             continue;
@@ -482,26 +483,26 @@ void waterfront_harbor_evaluate_scene(const BoatSceneDefinition *scene, BoatWate
     float quay_lift = ground ? ground(50, 35) - 3.5f : 0;
     if (!authored_modules) {
         frame->pontoon = boat_water_pose(water, time, dock_center, 0, 37, 2.1f);
-        Vector3 shore = { -34.1f, 3.57f, 182 };
+        BoatVec3 shore = { -34.1f, 3.57f, 182 };
         if (ground)
             shore.y += ground(shore.x, shore.z) - 3.5f;
         // The quay recipe's mesh is local to its footing; the pose carries the ground height.
         frame->quay
             = (Transform3D) { .position = { 50, 3.5f + quay_lift, 35 }, .scale = { 1, 1, 1 } };
-        Vector3 landing = waterfront_harbor_attachment(frame->pontoon, (Vector3) { -1, .74f, 0 });
+        BoatVec3 landing = waterfront_harbor_attachment(frame->pontoon, (BoatVec3) { -1, .74f, 0 });
         frame->gangway = segment(shore, landing, 1.5f);
         frame->gangway.scale.y = .18f;
         for (int side = -1; side <= 1; side += 2) {
-            Vector3 a = shore, b = landing;
+            BoatVec3 a = shore, b = landing;
             a.y += .95f;
             b.y += .95f;
             a.z += side * .64f;
             b.z += side * .64f;
             frame->lines[frame->line_count++] = segment(a, b, .065f);
             frame->lines[frame->line_count++]
-                = segment(Vector3Subtract(a, (Vector3) { 0, .95f, 0 }), a, .065f);
+                = segment(boat_vec3_sub(a, (BoatVec3) { 0, .95f, 0 }), a, .065f);
             frame->lines[frame->line_count++]
-                = segment(Vector3Subtract(b, (Vector3) { 0, .95f, 0 }), b, .065f);
+                = segment(boat_vec3_sub(b, (BoatVec3) { 0, .95f, 0 }), b, .065f);
         }
     } else
         evaluate_modules(scene, water, time, ground, frame);
@@ -537,8 +538,7 @@ void waterfront_harbor_evaluate_scene(const BoatSceneDefinition *scene, BoatWate
         frame->boats[slot] = boat_water_pose(
             water, time, hull.position, hull.heading, hull.spec.length, hull.spec.beam);
         if (hull.owner == BOAT_OWNER_MOORED) {
-            const BoatSceneBerth *source
-                = boat_scene_find_berth(scene, hull.berth);
+            const BoatSceneBerth *source = boat_scene_find_berth(scene, hull.berth);
             WaterfrontBerth berth = { .mooring = source->mooring,
                 .position = { -source->x, 0, source->z },
                 .heading = source->heading };
@@ -552,15 +552,15 @@ void waterfront_harbor_evaluate_scene(const BoatSceneDefinition *scene, BoatWate
     frame->ferry
         = boat_water_pose(water, time, ferry.position, ferry.heading, ferry.length, ferry.beam);
     Transform3D rest = { .position = ferry.position,
-        .rotation = boat_model_rotation(MatrixRotateY(ferry.heading)),
+        .rotation = boat_model_rotation(boat_mat4_rotate_y(ferry.heading)),
         .scale = { 1, 1, 1 } };
     static const float line_z[WATERFRONT_FERRY_LINES][2]
         = { { -70, -82 }, { -30, -12 }, { 30, 12 }, { 70, 82 } };
     for (int i = 0; i < WATERFRONT_FERRY_LINES; ++i) {
-        Vector3 deck = waterfront_harbor_attachment(
-            frame->ferry, (Vector3) { -ferry.beam * .5f + 1, 11.2f, line_z[i][0] });
-        Vector3 bollard = waterfront_harbor_attachment(
-            rest, (Vector3) { -ferry.beam * .5f - 12, 0, line_z[i][1] });
+        BoatVec3 deck = waterfront_harbor_attachment(
+            frame->ferry, (BoatVec3) { -ferry.beam * .5f + 1, 11.2f, line_z[i][0] });
+        BoatVec3 bollard = waterfront_harbor_attachment(
+            rest, (BoatVec3) { -ferry.beam * .5f - 12, 0, line_z[i][1] });
         bollard.y = (ground ? ground(bollard.x, bollard.z) : 3.5f) + .4f;
         mooring(frame, deck, bollard);
     }
@@ -568,31 +568,31 @@ void waterfront_harbor_evaluate_scene(const BoatSceneDefinition *scene, BoatWate
 
 // Conservative OBBs use rest poses, padded by 0.45 m for modest wave attitude and fenders.
 static bool obstacle(
-    Vector2 p, Vector2 center, Vector2 half, float yaw, float clearance, Vector2 *normal)
+    BoatVec2 p, BoatVec2 center, BoatVec2 half, float yaw, float clearance, BoatVec2 *normal)
 {
-    Vector2 delta = Vector2Subtract(p, center);
-    Vector2 q
+    BoatVec2 delta = boat_vec2_sub(p, center);
+    BoatVec2 q
         = { cosf(yaw) * delta.x - sinf(yaw) * delta.y, sinf(yaw) * delta.x + cosf(yaw) * delta.y };
     half.x += clearance;
     half.y += clearance;
     if (fabsf(q.x) >= half.x || fabsf(q.y) >= half.y)
         return false;
-    Vector2 n = half.x - fabsf(q.x) < half.y - fabsf(q.y) ? (Vector2) { q.x < 0 ? -1 : 1, 0 }
-                                                          : (Vector2) { 0, q.y < 0 ? -1 : 1 };
+    BoatVec2 n = half.x - fabsf(q.x) < half.y - fabsf(q.y) ? (BoatVec2) { q.x < 0 ? -1 : 1, 0 }
+                                                           : (BoatVec2) { 0, q.y < 0 ? -1 : 1 };
     if (normal)
         *normal
-            = (Vector2) { cosf(yaw) * n.x + sinf(yaw) * n.y, -sinf(yaw) * n.x + cosf(yaw) * n.y };
+            = (BoatVec2) { cosf(yaw) * n.x + sinf(yaw) * n.y, -sinf(yaw) * n.x + cosf(yaw) * n.y };
     return true;
 }
 
-bool waterfront_harbor_contact(Vector2 position, float clearance, Vector2 *normal)
+bool waterfront_harbor_contact(BoatVec2 position, float clearance, BoatVec2 *normal)
 {
     return waterfront_harbor_contact_height(
         position, clearance, -INFINITY, INFINITY, (BoatWater) { 0 }, 0, normal);
 }
 
-bool waterfront_harbor_contact_height(Vector2 position, float clearance, float bottom, float top,
-    BoatWater water, double time, Vector2 *normal)
+bool waterfront_harbor_contact_height(BoatVec2 position, float clearance, float bottom, float top,
+    BoatWater water, double time, BoatVec2 *normal)
 {
     return waterfront_harbor_contact_height_scene(
         NULL, position, clearance, bottom, top, water, time, normal);
@@ -600,12 +600,12 @@ bool waterfront_harbor_contact_height(Vector2 position, float clearance, float b
 
 // The docked ferry, compiled pontoon and quay/land fittings. P is renderer X/Z; the normal is
 // renderer-oriented and the caller converts it once. Authored hulls are deliberately excluded.
-static bool fixtures_contact(Vector2 p, float clearance, float bottom, float top, BoatWater water,
-    double time, bool default_dock, Vector2 *normal)
+static bool fixtures_contact(BoatVec2 p, float clearance, float bottom, float top, BoatWater water,
+    double time, bool default_dock, BoatVec2 *normal)
 {
-    Vector2 world_normal;
-    bool hit = obstacle(p, (Vector2) { ferry.position.x, ferry.position.z },
-        (Vector2) { ferry.beam * .5f + .45f, ferry.length * .5f + .9f }, ferry.heading, clearance,
+    BoatVec2 world_normal;
+    bool hit = obstacle(p, (BoatVec2) { ferry.position.x, ferry.position.z },
+        (BoatVec2) { ferry.beam * .5f + .45f, ferry.length * .5f + .9f }, ferry.heading, clearance,
         &world_normal);
     if (hit && (isfinite(bottom) || isfinite(top))) {
         Transform3D pose
@@ -628,22 +628,22 @@ static bool fixtures_contact(Vector2 p, float clearance, float bottom, float top
         dock_overlap = bottom <= high && top >= low;
     }
     if (!hit && dock_overlap)
-        hit = obstacle(p, (Vector2) { dock_center.x, dock_center.z }, (Vector2) { 1.6f, 19 }, 0,
+        hit = obstacle(p, (BoatVec2) { dock_center.x, dock_center.z }, (BoatVec2) { 1.6f, 19 }, 0,
             clearance, &world_normal);
     for (int i = 0; i < 3 && !hit && dock_overlap; ++i)
-        hit = obstacle(p, (Vector2) { dock_center.x + 4.6f, dock_center.z - 12 + i * 12 },
-            (Vector2) { 4.1f, 1 }, 0, clearance, &world_normal);
+        hit = obstacle(p, (BoatVec2) { dock_center.x + 4.6f, dock_center.z - 12 + i * 12 },
+            (BoatVec2) { 4.1f, 1 }, 0, clearance, &world_normal);
     if (!hit && bottom <= 4.5f && top >= -.5f)
         hit = obstacle(
-            p, (Vector2) { -27.55f, 182 }, (Vector2) { 7.0f, 1.1f }, 0, clearance, &world_normal);
+            p, (BoatVec2) { -27.55f, 182 }, (BoatVec2) { 7.0f, 1.1f }, 0, clearance, &world_normal);
     if (hit && normal)
         *normal = world_normal;
     return hit;
 }
 
 // Authored pontoons/quays. P is renderer X/Z and the returned normal is renderer-oriented.
-static bool module_contact(const BoatSceneDefinition *scene, Vector2 p, float clearance,
-    float bottom, float top, BoatWater water, double time, Vector2 *normal)
+static bool module_contact(const BoatSceneDefinition *scene, BoatVec2 p, float clearance,
+    float bottom, float top, BoatWater water, double time, BoatVec2 *normal)
 {
     for (unsigned i = 0; i < scene->module_count; ++i) {
         const BoatSceneModule *m = &scene->modules[i];
@@ -653,8 +653,8 @@ static bool module_contact(const BoatSceneDefinition *scene, Vector2 p, float cl
             int target = module_index(scene, m->attaches);
             if (target < 0)
                 continue;
-            Vector3 landing = module_landing(scene, (unsigned)target, water, time);
-            Vector3 shore = { -m->anchor_x,
+            BoatVec3 landing = module_landing(scene, (unsigned)target, water, time);
+            BoatVec3 shore = { -m->anchor_x,
                 (water.upstream ? waterfront_outer_ground(-m->anchor_x, m->anchor_z) : 3.5f) + .07f,
                 m->anchor_z };
             float dx = landing.x - shore.x, dz = landing.z - shore.z;
@@ -675,8 +675,8 @@ static bool module_contact(const BoatSceneDefinition *scene, Vector2 p, float cl
         }
         // Include excursion and a little edge clearance, with the same authored footprint.
         if (bottom <= high + .25f && top >= low - .25f
-            && obstacle(p, (Vector2) { pose.position.x, pose.position.z },
-                (Vector2) { pose.scale.x * .5f, pose.scale.z * .5f }, pose.rotation.y, clearance,
+            && obstacle(p, (BoatVec2) { pose.position.x, pose.position.z },
+                (BoatVec2) { pose.scale.x * .5f, pose.scale.z * .5f }, pose.rotation.y, clearance,
                 normal))
             return true;
     }
@@ -684,23 +684,23 @@ static bool module_contact(const BoatSceneDefinition *scene, Vector2 p, float cl
 }
 
 static bool module_camera(
-    const BoatSceneDefinition *scene, Vector3 p, float clearance, BoatWater water, double time)
+    const BoatSceneDefinition *scene, BoatVec3 p, float clearance, BoatWater water, double time)
 {
     // Camera API has no clock: cover the supported vertical wave excursion conservatively.
-    if (module_contact(scene, (Vector2) { p.x, p.z }, clearance, p.y - clearance - 2,
+    if (module_contact(scene, (BoatVec2) { p.x, p.z }, clearance, p.y - clearance - 2,
             p.y + clearance + 2, water, time, NULL))
         return false;
     // This clock-free API also covers the outer terrain's fixed gangway endpoints.
     water.upstream = true;
-    return !module_contact(scene, (Vector2) { p.x, p.z }, clearance, p.y - clearance - 2,
+    return !module_contact(scene, (BoatVec2) { p.x, p.z }, clearance, p.y - clearance - 2,
         p.y + clearance + 2, water, time, NULL);
 }
 
 bool waterfront_harbor_berths_contact_height_scene(const BoatSceneDefinition *scene,
-    Vector2 position, float clearance, float bottom, float top, BoatWater water, double time,
-    Vector2 *normal)
+    BoatVec2 position, float clearance, float bottom, float top, BoatWater water, double time,
+    BoatVec2 *normal)
 {
-    Vector2 p = { -position.x, position.y }, world_normal;
+    BoatVec2 p = { -position.x, position.y }, world_normal;
     bool hit = false;
     unsigned count = waterfront_harbor_berth_count(scene);
     for (unsigned i = 0; i < count && !hit; ++i) {
@@ -708,8 +708,8 @@ bool waterfront_harbor_berths_contact_height_scene(const BoatSceneDefinition *sc
         if (berth.empty)
             continue;
         BoatModelSpec s = waterfront_harbor_berth_spec(&berth);
-        hit = obstacle(p, (Vector2) { berth.position.x, berth.position.z },
-            (Vector2) { s.beam * .5f + .45f, s.length * .5f + .9f }, berth.heading, clearance,
+        hit = obstacle(p, (BoatVec2) { berth.position.x, berth.position.z },
+            (BoatVec2) { s.beam * .5f + .45f, s.length * .5f + .9f }, berth.heading, clearance,
             &world_normal);
         if (hit && (isfinite(bottom) || isfinite(top))) {
             Transform3D pose
@@ -720,17 +720,17 @@ bool waterfront_harbor_berths_contact_height_scene(const BoatSceneDefinition *sc
         }
     }
     if (hit && normal)
-        *normal = (Vector2) { -world_normal.x, world_normal.y };
+        *normal = (BoatVec2) { -world_normal.x, world_normal.y };
     return hit;
 }
 
-bool waterfront_harbor_contact_height_scene(const BoatSceneDefinition *scene, Vector2 position,
-    float clearance, float bottom, float top, BoatWater water, double time, Vector2 *normal)
+bool waterfront_harbor_contact_height_scene(const BoatSceneDefinition *scene, BoatVec2 position,
+    float clearance, float bottom, float top, BoatWater water, double time, BoatVec2 *normal)
 {
     if (waterfront_harbor_berths_contact_height_scene(
             scene, position, clearance, bottom, top, water, time, normal))
         return true;
-    Vector2 p = { -position.x, position.y }, world_normal;
+    BoatVec2 p = { -position.x, position.y }, world_normal;
     bool hit = false;
     bool authored_modules = scene && scene->modules_present;
     if (!hit && authored_modules)
@@ -739,17 +739,17 @@ bool waterfront_harbor_contact_height_scene(const BoatSceneDefinition *scene, Ve
         hit = fixtures_contact(
             p, clearance, bottom, top, water, time, !authored_modules, &world_normal);
     if (hit && normal)
-        *normal = (Vector2) { -world_normal.x, world_normal.y };
+        *normal = (BoatVec2) { -world_normal.x, world_normal.y };
     return hit;
 }
 
-bool waterfront_harbor_camera_clear(Vector3 p, float clearance)
+bool waterfront_harbor_camera_clear(BoatVec3 p, float clearance)
 {
     return waterfront_harbor_camera_clear_scene(NULL, p, clearance);
 }
 
 bool waterfront_harbor_camera_clear_scene(
-    const BoatSceneDefinition *scene, Vector3 p, float clearance)
+    const BoatSceneDefinition *scene, BoatVec3 p, float clearance)
 {
     unsigned count = waterfront_harbor_berth_count(scene);
     for (unsigned i = 0; i < count; ++i) {
@@ -759,21 +759,21 @@ bool waterfront_harbor_camera_clear_scene(
         BoatModelSpec s = waterfront_harbor_berth_spec(&berth);
         float top = fmaxf(s.mast_height, s.freeboard + s.cabin_height + .8f);
         if (p.y < top + clearance && p.y > -s.draft - clearance
-            && obstacle((Vector2) { p.x, p.z }, (Vector2) { berth.position.x, berth.position.z },
-                (Vector2) { s.beam * .5f + .5f, s.length * .5f + 1 }, berth.heading, clearance,
+            && obstacle((BoatVec2) { p.x, p.z }, (BoatVec2) { berth.position.x, berth.position.z },
+                (BoatVec2) { s.beam * .5f + .5f, s.length * .5f + 1 }, berth.heading, clearance,
                 NULL))
             return false;
     }
     if (p.y < ferry.height + clearance && p.y > -ferry.draft - clearance
-        && obstacle((Vector2) { p.x, p.z }, (Vector2) { ferry.position.x, ferry.position.z },
-            (Vector2) { ferry.beam * .5f + .5f, ferry.length * .5f + 1 }, ferry.heading, clearance,
+        && obstacle((BoatVec2) { p.x, p.z }, (BoatVec2) { ferry.position.x, ferry.position.z },
+            (BoatVec2) { ferry.beam * .5f + .5f, ferry.length * .5f + 1 }, ferry.heading, clearance,
             NULL))
         return false;
     if (scene && scene->modules_present) {
         if (!module_camera(scene, p, clearance, (BoatWater) { 0 }, 0))
             return false;
     } else if (p.y < 4.5f + clearance && p.y > -.5f - clearance
-        && fixtures_contact((Vector2) { p.x, p.z }, clearance, -INFINITY, INFINITY,
+        && fixtures_contact((BoatVec2) { p.x, p.z }, clearance, -INFINITY, INFINITY,
             (BoatWater) { 0 }, 0, true, NULL))
         return false;
     return true;

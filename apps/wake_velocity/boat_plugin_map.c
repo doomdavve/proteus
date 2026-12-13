@@ -79,23 +79,23 @@ bool boat_plugin_map_parse(
 // Oriented footprints of the draft, in simulation metres. Hulls and modules share the validator's
 // frame: forward is (sin h, -cos h), beam is (cos h, sin h).
 typedef struct {
-    Vector2 centre, length, beam;
+    BoatVec2 centre, length, beam;
     float half_length, half_beam;
     char glyph;
     const char *id;
     const char *kind;
 } Footprint;
 
-static Footprint footprint(Vector2 centre, float heading, float half_length, float half_beam,
+static Footprint footprint(BoatVec2 centre, float heading, float half_length, float half_beam,
     char glyph, const char *id, const char *kind)
 {
     return (Footprint) { centre, { sinf(heading), -cosf(heading) },
         { cosf(heading), sinf(heading) }, half_length, half_beam, glyph, id, kind };
 }
 
-static bool inside(const Footprint *f, Vector2 p, float margin)
+static bool inside(const Footprint *f, BoatVec2 p, float margin)
 {
-    Vector2 d = { p.x - f->centre.x, p.y - f->centre.y };
+    BoatVec2 d = { p.x - f->centre.x, p.y - f->centre.y };
     return fabsf(d.x * f->length.x + d.y * f->length.y) <= f->half_length + margin
         && fabsf(d.x * f->beam.x + d.y * f->beam.y) <= f->half_beam + margin;
 }
@@ -111,7 +111,7 @@ static unsigned footprints(const BoatSceneDefinition *scene, Footprint *out)
         const BoatSceneBerth *b = &scene->berths[i];
         BoatModelSpec spec = boat_scene_berth_resolve(b);
         // Empty slots keep their largest-hull size, with a lowercase glyph.
-        out[n++] = footprint((Vector2) { b->x, b->z }, b->heading, spec.length * .5f,
+        out[n++] = footprint((BoatVec2) { b->x, b->z }, b->heading, spec.length * .5f,
             spec.beam * .5f, b->empty ? 'b' : 'B', b->id, b->empty ? "berth_slot" : "berth");
     }
     for (unsigned i = 0; scene->modules_present && i < scene->module_count; ++i) {
@@ -120,9 +120,9 @@ static unsigned footprints(const BoatSceneDefinition *scene, Footprint *out)
             const BoatSceneModule *t = boat_scene_find_module(scene, m->attaches);
             if (!t)
                 continue;
-            Vector2 landing = { t->x + t->width * .5f * cosf(t->heading),
+            BoatVec2 landing = { t->x + t->width * .5f * cosf(t->heading),
                 t->z + t->width * .5f * sinf(t->heading) };
-            Vector2 d = { m->anchor_x - landing.x, m->anchor_z - landing.y };
+            BoatVec2 d = { m->anchor_x - landing.x, m->anchor_z - landing.y };
             float span = hypotf(d.x, d.y);
             if (span < .01f)
                 continue;
@@ -131,21 +131,21 @@ static unsigned footprints(const BoatSceneDefinition *scene, Footprint *out)
                 '=', m->id, "gangway" };
             out[n++] = f;
         } else
-            out[n++] = footprint((Vector2) { m->x, m->z }, m->heading, m->length * .5f,
+            out[n++] = footprint((BoatVec2) { m->x, m->z }, m->heading, m->length * .5f,
                 m->width * .5f, m->kind == BOAT_SCENE_MODULE_QUAY ? 'Q' : '+', m->id,
                 boat_scene_module_kind_name((BoatSceneModuleKind)m->kind));
     }
     return n;
 }
 
-static bool in_entrance(const BoatSceneDefinition *scene, Vector2 p)
+static bool in_entrance(const BoatSceneDefinition *scene, BoatVec2 p)
 {
     return scene && scene->entrance_present
         && hypotf(p.x - scene->entrance_x, p.y - scene->entrance_z) <= scene->entrance_width * .5f;
 }
 
 // Highest-priority overlay glyph at P, or 0.
-static char overlay(const BoatSceneDefinition *scene, const Footprint *f, unsigned n, Vector2 p)
+static char overlay(const BoatSceneDefinition *scene, const Footprint *f, unsigned n, BoatVec2 p)
 {
     char best = 0;
     static const char order[] = "=+QBbE"; // earlier wins
@@ -173,7 +173,7 @@ static void json_text(const char *text)
 }
 
 static void print_probe(const BoatMap *map, const BoatSceneDefinition *scene, const Footprint *f,
-    unsigned n, WaterfrontGround ground, WaterfrontOverhead over, Vector2 p)
+    unsigned n, WaterfrontGround ground, WaterfrontOverhead over, BoatVec2 p)
 {
     bool water = boat_map_water(map, p, 0);
     printf("{\"x\":%.9g,\"z\":%.9g,\"surface\":\"%s\"", (double)p.x, (double)p.y,
@@ -234,11 +234,11 @@ static void mark_traffic(const BoatPluginMapRequest *r, const BoatSceneDefinitio
         if (!(period > 0) || period > 4000)
             continue;
         const unsigned samples = 800;
-        Vector2 last = { 0, 0 };
+        BoatVec2 last = { 0, 0 };
         for (unsigned k = 0; k <= samples; ++k) {
             WaterfrontVesselMotion m
                 = waterfront_traffic_motion_routes(routes, a, period * k / samples);
-            Vector2 p = { -m.position.x, m.position.z }; // renderer X is minus simulation x
+            BoatVec2 p = { -m.position.x, m.position.z }; // renderer X is minus simulation x
             unsigned pieces = 1;
             if (k) {
                 float gap = hypotf(p.x - last.x, p.y - last.y);
@@ -247,9 +247,9 @@ static void mark_traffic(const BoatPluginMapRequest *r, const BoatSceneDefinitio
                     pieces = 64;
             }
             for (unsigned j = 1; j <= pieces; ++j) {
-                Vector2 q = k ? (Vector2) { last.x + (p.x - last.x) * j / pieces,
+                BoatVec2 q = k ? (BoatVec2) { last.x + (p.x - last.x) * j / pieces,
                     last.y + (p.y - last.y) * j / pieces }
-                              : p;
+                               : p;
                 float fc = (r->x1 - q.x) / r->step, fr = (r->z1 - q.y) / r->step;
                 if (fc < -.5f || fr < -.5f)
                     continue;
@@ -299,7 +299,7 @@ void boat_plugin_map_print(
             if (i)
                 putchar(',');
             print_probe(
-                map, scene, f, n, ground, over, (Vector2) { r->probe[i][0], r->probe[i][1] });
+                map, scene, f, n, ground, over, (BoatVec2) { r->probe[i][0], r->probe[i][1] });
         }
         printf("]}");
         return;
@@ -315,7 +315,7 @@ void boat_plugin_map_print(
     }
     for (unsigned row = 0; row < rows; ++row)
         for (unsigned col = 0; col < cols; ++col) {
-            Vector2 p = { r->x1 - (float)col * r->step, r->z1 - (float)row * r->step };
+            BoatVec2 p = { r->x1 - (float)col * r->step, r->z1 - (float)row * r->step };
             char c = overlay(scene, f, n, p);
             cells[row * cols + col] = c ? c : boat_map_water(map, p, 0) ? '~' : '#';
         }

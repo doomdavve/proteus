@@ -1,7 +1,9 @@
 #include "core/waterfront_outer.h"
 #include "core/waterfront_city.h"
 
+#define Vector3 BoatVec3
 #include "../../assets/geometry/outer/water.h"
+#undef Vector3
 
 #include <math.h>
 

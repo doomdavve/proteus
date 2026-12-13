@@ -3,9 +3,11 @@
 #include "core/boat_archipelago.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
+#include "raylib.h"
 #include "raymath.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "support/boat_test_generated.h"
 #include "support/boat_test_session.h"
@@ -32,8 +34,8 @@ static bool same_mesh(const Mesh3D *a, const Mesh3D *b)
         return false;
     for (size_t i = 0; i < a->triangle_count; ++i)
         for (int j = 0; j < 3; ++j)
-            if (!Vector3Equals(a->vertices[a->triangles[i].vertices[j]],
-                    b->vertices[b->triangles[i].vertices[j]]))
+            if (!Vector3Equals(boat_vec3_to_rl(a->vertices[a->triangles[i].vertices[j]]),
+                    boat_vec3_to_rl(b->vertices[b->triangles[i].vertices[j]])))
                 return false;
     return true;
 }
@@ -56,15 +58,15 @@ static int play(TestGenerated *w)
     CHECK(boat_world_resources_init(&resources, &w->definition));
     CHECK(boat_world_resources_ready(&resources));
     boat_session_init(&session, &resources, boat_water_gentle());
-    CHECK(Vector2Equals(session.boat.position, w->world.spawn));
+    CHECK(Vector2Equals(boat_vec2_to_rl(session.boat.position), boat_vec2_to_rl(w->world.spawn)));
     for (int i = 0; i < TICKS; ++i)
         boat_session_step(&session, (BoatInput) { .throttle_rate = 1 });
 
     // Water and contacts.
-    CHECK(boat_map_water(&resources.map, (Vector2) { 60, 0 }, 1) == !kind);
-    CHECK(boat_map_water(&resources.map, (Vector2) { 0, 0 }, 1));
-    Vector2 normal;
-    const Vector2 berths[2] = { { 40, -60 }, { -8, 50 } };
+    CHECK(boat_map_water(&resources.map, (BoatVec2) { 60, 0 }, 1) == !kind);
+    CHECK(boat_map_water(&resources.map, (BoatVec2) { 0, 0 }, 1));
+    BoatVec2 normal;
+    const BoatVec2 berths[2] = { { 40, -60 }, { -8, 50 } };
     for (int k = 0; k < 2; ++k)
         CHECK(waterfront_harbor_berths_contact_height_scene(
                   w->world.life, berths[k], .1f, -.2f, 1, (BoatWater) { 0 }, 1, &normal)

@@ -50,7 +50,7 @@ typedef struct {
     uint32_t detail_first; // Attached detail starts here; walls and roof come before it.
     uint32_t run_first, run_count; // Index range into boat_scenery_runs.
     uint32_t facade_first, facade_count; // Index range into boat_scenery_facades.
-    Vector3 min, max; // Bounds of its triangles (base y is min.y, top y max.y).
+    BoatVec3 min, max; // Bounds of its triangles (base y is min.y, top y max.y).
 } BoatSceneryBuilding;
 
 typedef struct {

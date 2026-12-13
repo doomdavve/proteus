@@ -32,7 +32,7 @@ bool boat_world_resources_ready(const BoatWorldResources *resources);
 // named starts. Position and heading are in the simulation's frame.
 typedef struct {
     const char *name; // The chosen start's name (borrowed from the world); NULL for the spawn.
-    Vector2 position;
+    BoatVec2 position;
     float heading;
 } BoatLaunch;
 

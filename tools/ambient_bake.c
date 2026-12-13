@@ -12,6 +12,7 @@
 #include "core/boat_location.h"
 #include "core/boat_map.h"
 #include "raylib.h"
+#include "render/boat_raylib_types.h"
 #include "render/waterfront_corner.h"
 #include "scenery/boat_ambient.h"
 #include "scenery/boat_scenery.h"
@@ -44,7 +45,7 @@ static const float rays[BOAT_AMBIENT_RAYS][3]
 #define LIFT .02f // ...and this far off its face.
 
 typedef struct {
-    Vector3 a, e1, e2;
+    BoatVec3 a, e1, e2;
 } Occluder;
 
 typedef struct {
@@ -54,15 +55,21 @@ typedef struct {
     unsigned *items; // Occluder triangle indices, ascending within each cell.
 } Grid;
 
-static Vector3 sub(Vector3 a, Vector3 b) { return (Vector3) { a.x - b.x, a.y - b.y, a.z - b.z }; }
-static Vector3 add(Vector3 a, Vector3 b) { return (Vector3) { a.x + b.x, a.y + b.y, a.z + b.z }; }
-static Vector3 scale(Vector3 a, float s) { return (Vector3) { a.x * s, a.y * s, a.z * s }; }
-static float dot(Vector3 a, Vector3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-static Vector3 cross(Vector3 a, Vector3 b)
+static BoatVec3 sub(BoatVec3 a, BoatVec3 b)
 {
-    return (Vector3) { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+    return (BoatVec3) { a.x - b.x, a.y - b.y, a.z - b.z };
 }
-static Vector3 normalized(Vector3 a)
+static BoatVec3 add(BoatVec3 a, BoatVec3 b)
+{
+    return (BoatVec3) { a.x + b.x, a.y + b.y, a.z + b.z };
+}
+static BoatVec3 scale(BoatVec3 a, float s) { return (BoatVec3) { a.x * s, a.y * s, a.z * s }; }
+static float dot(BoatVec3 a, BoatVec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static BoatVec3 cross(BoatVec3 a, BoatVec3 b)
+{
+    return (BoatVec3) { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+}
+static BoatVec3 normalized(BoatVec3 a)
 {
     float length = sqrtf(dot(a, a));
     return length > 0 ? scale(a, 1 / length) : a;
@@ -84,7 +91,7 @@ static bool grid_init(Grid *g, const Mesh3D *mesh, size_t first)
     float lx = INFINITY, lz = INFINITY, hx = -INFINITY, hz = -INFINITY;
     for (size_t i = first; i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             lx = fminf(lx, v.x), hx = fmaxf(hx, v.x), lz = fminf(lz, v.z), hz = fmaxf(hz, v.z);
         }
     *g = (Grid) { .origin_x = lx,
@@ -98,8 +105,8 @@ static bool grid_init(Grid *g, const Mesh3D *mesh, size_t first)
     for (int pass = 0; pass < 2; ++pass) {
         for (size_t i = first; i < mesh->triangle_count; ++i) {
             const Triangle3D *t = &mesh->triangles[i];
-            Vector3 a = mesh->vertices[t->vertices[0]], b = mesh->vertices[t->vertices[1]];
-            Vector3 c = mesh->vertices[t->vertices[2]];
+            BoatVec3 a = mesh->vertices[t->vertices[0]], b = mesh->vertices[t->vertices[1]];
+            BoatVec3 c = mesh->vertices[t->vertices[2]];
             int i0, i1, j0, j1;
             cell_range(
                 g, fminf(a.x, fminf(b.x, c.x)), fmaxf(a.x, fmaxf(b.x, c.x)), false, &i0, &i1);
@@ -129,18 +136,18 @@ static bool grid_init(Grid *g, const Mesh3D *mesh, size_t first)
 }
 
 // Distance along unit DIRECTION from O to occluder T, or RANGE when there is no hit before it.
-static float hit(const Occluder *t, Vector3 o, Vector3 direction, float range)
+static float hit(const Occluder *t, BoatVec3 o, BoatVec3 direction, float range)
 {
-    Vector3 p = cross(direction, t->e2);
+    BoatVec3 p = cross(direction, t->e2);
     float det = dot(t->e1, p);
     if (fabsf(det) < 1e-9f)
         return range;
     float inverse = 1 / det;
-    Vector3 s = sub(o, t->a);
+    BoatVec3 s = sub(o, t->a);
     float u = dot(s, p) * inverse;
     if (u < 0 || u > 1)
         return range;
-    Vector3 q = cross(s, t->e1);
+    BoatVec3 q = cross(s, t->e1);
     float v = dot(direction, q) * inverse;
     if (v < 0 || u + v > 1)
         return range;
@@ -160,13 +167,13 @@ typedef struct {
 
 // The share of the hemisphere above point P of triangle I (unit normal N, centroid C) that
 // nearby scenery closes off, 0..1. P moves INSET toward C and LIFT off the face first.
-static float closed_at(Bake *b, size_t i, Vector3 n, Vector3 c, Vector3 p, unsigned *serial)
+static float closed_at(Bake *b, size_t i, BoatVec3 n, BoatVec3 c, BoatVec3 p, unsigned *serial)
 {
     const Mesh3D *mesh = b->mesh;
-    Vector3 toward = sub(c, p);
+    BoatVec3 toward = sub(c, p);
     float length = sqrtf(dot(toward, toward));
     float inset = length > 2 * INSET ? INSET / length : .5f;
-    Vector3 o = add(add(p, scale(toward, inset)), scale(n, LIFT));
+    BoatVec3 o = add(add(p, scale(toward, inset)), scale(n, LIFT));
     const float range = BOAT_AMBIENT_RANGE;
     // Candidates: occluders in the cells around O with a vertex in front of the face.
     int i0, i1, j0, j1, count = 0;
@@ -184,7 +191,7 @@ static float closed_at(Bake *b, size_t i, Vector3 n, Vector3 c, Vector3 p, unsig
                 const Triangle3D *u = &mesh->triangles[other];
                 bool front = false, low = true, high = true;
                 for (int m = 0; m < 3; ++m) {
-                    Vector3 q = sub(mesh->vertices[u->vertices[m]], o);
+                    BoatVec3 q = sub(mesh->vertices[u->vertices[m]], o);
                     front = front || dot(q, n) > 0;
                     low = low && q.y < -range;
                     high = high && q.y > range;
@@ -195,11 +202,11 @@ static float closed_at(Bake *b, size_t i, Vector3 n, Vector3 c, Vector3 p, unsig
         }
     if (!count)
         return 0;
-    Vector3 helper = fabsf(n.y) < .9f ? (Vector3) { 0, 1, 0 } : (Vector3) { 1, 0, 0 };
-    Vector3 tx = normalized(cross(helper, n)), ty = cross(n, tx);
+    BoatVec3 helper = fabsf(n.y) < .9f ? (BoatVec3) { 0, 1, 0 } : (BoatVec3) { 1, 0, 0 };
+    BoatVec3 tx = normalized(cross(helper, n)), ty = cross(n, tx);
     float closed = 0;
     for (int r = 0; r < BOAT_AMBIENT_RAYS; ++r) {
-        Vector3 direction
+        BoatVec3 direction
             = add(add(scale(tx, rays[r][0]), scale(ty, rays[r][1])), scale(n, rays[r][2]));
         float nearest = range;
         for (int k = 0; k < count; ++k)
@@ -221,19 +228,20 @@ static unsigned char corner(Bake *b, size_t i, int j, unsigned *serial)
 {
     const Mesh3D *mesh = b->mesh;
     const Triangle3D *t = &mesh->triangles[i];
-    Vector3 v[3] = { mesh->vertices[t->vertices[0]], mesh->vertices[t->vertices[1]],
+    BoatVec3 v[3] = { mesh->vertices[t->vertices[0]], mesh->vertices[t->vertices[1]],
         mesh->vertices[t->vertices[2]] };
-    Vector3 n = normalized(cross(sub(v[1], v[0]), sub(v[2], v[0])));
+    BoatVec3 n = normalized(cross(sub(v[1], v[0]), sub(v[2], v[0])));
     if (dot(n, n) == 0)
         return 0;
-    Vector3 c = scale(add(add(v[0], v[1]), v[2]), 1 / 3.0f);
+    BoatVec3 c = scale(add(add(v[0], v[1]), v[2]), 1 / 3.0f);
     const unsigned char *roles = boat_scenery_roles(b->scenery);
     bool facade = !boat_map_is_bridge_triangle(b->scenery, i)
-        && waterfront_facade_role(roles ? roles[i] : 0, v[0], v[1], v[2], t->color);
+        && waterfront_facade_role(roles ? roles[i] : 0, boat_vec3_to_rl(v[0]),
+            boat_vec3_to_rl(v[1]), boat_vec3_to_rl(v[2]), boat_color_to_rl(t->color));
     int samples = facade ? 1 : (int)(sizeof(region) / sizeof(region[0]));
     float closed = 0;
     for (int s = 0; s < samples; ++s) {
-        Vector3 p = add(add(scale(v[j], region[s][0]), scale(v[(j + 1) % 3], region[s][1])),
+        BoatVec3 p = add(add(scale(v[j], region[s][0]), scale(v[(j + 1) % 3], region[s][1])),
             scale(v[(j + 2) % 3], region[s][2]));
         closed += closed_at(b, i, n, c, p, serial);
     }
@@ -252,7 +260,7 @@ static unsigned char *bake(const BoatMapDescription *scenery, unsigned char **co
     bool ok = corners && b.occluders && b.stamp && b.near && grid_init(&b.grid, mesh, b.water);
     for (size_t i = b.water; ok && i < mesh->triangle_count; ++i) {
         const Triangle3D *t = &mesh->triangles[i];
-        Vector3 a = mesh->vertices[t->vertices[0]];
+        BoatVec3 a = mesh->vertices[t->vertices[0]];
         b.occluders[i] = (Occluder) { a, sub(mesh->vertices[t->vertices[1]], a),
             sub(mesh->vertices[t->vertices[2]], a) };
     }

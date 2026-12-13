@@ -6,11 +6,11 @@
  * with a mid-race checkpoint restore. */
 #include "core/boat_map.h"
 #include "core/boat_race.h"
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_city.h"
 #include "plugins/boat_plugin_load.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "room/boat_fleet_bots.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -45,11 +45,11 @@ static BoatRaceOutput out;
 
 static const BoatRaceGate *gate(unsigned i) { return &race.course.gates[i]; }
 
-static Vector2 along(const BoatRaceGate *g, float forward, float side)
+static BoatVec2 along(const BoatRaceGate *g, float forward, float side)
 {
-    Vector2 across = { -g->direction.y, g->direction.x };
-    return Vector2Add(
-        g->centre, Vector2Add(Vector2Scale(g->direction, forward), Vector2Scale(across, side)));
+    BoatVec2 across = { -g->direction.y, g->direction.x };
+    return boat_vec2_add(g->centre,
+        boat_vec2_add(boat_vec2_scale(g->direction, forward), boat_vec2_scale(across, side)));
 }
 
 static bool fresh(BoatRaceRules rules)
@@ -66,7 +66,7 @@ static void at(uint64_t tick)
     boat_race_observe(&race, &fleet, &out);
 }
 
-static void move(unsigned slot, Vector2 position)
+static void move(unsigned slot, BoatVec2 position)
 {
     fleet.state.slots[slot].boat.position = position;
 }
@@ -104,11 +104,11 @@ static int geometry(void)
         // Straight lines between anchors keep 12 m of mapped clearance.
         const BoatRaceGate *from = i ? gate(i - 1) : &c->start;
         for (int k = 0; k <= 100; ++k) {
-            CHECK(test_outer_water(Vector2Lerp(from->centre, g->centre, k / 100.0f), 12));
+            CHECK(test_outer_water(boat_vec2_lerp(from->centre, g->centre, k / 100.0f), 12));
             // Include the outer racing lanes, not just the centre line.
             for (int side = -1; side <= 1; side += 2)
                 CHECK(test_outer_water(
-                    Vector2Lerp(along(from, 0, (float)side * fminf(21, from->half_width - 4)),
+                    boat_vec2_lerp(along(from, 0, (float)side * fminf(21, from->half_width - 4)),
                         along(g, 0, (float)side * fminf(21, g->half_width - 4)), k / 100.0f),
                     12));
         }
@@ -122,17 +122,17 @@ static int geometry(void)
     // This guards the slalom's actual steering demand, including corner-cutting at edges.
     for (unsigned i = 1; i + 2 < c->gate_count; ++i) {
         const BoatRaceGate *g = gate(i), *from = gate(i - 1), *to = gate(i + 1);
-        Vector2 side = { -g->direction.y, g->direction.x };
+        BoatVec2 side = { -g->direction.y, g->direction.x };
         float low = INFINITY, high = -INFINITY;
         for (int a = -1; a <= 1; a += 2)
             for (int b = -1; b <= 1; b += 2) {
-                Vector2 start = along(from, 0, (float)a * from->half_width);
-                Vector2 end = along(to, 0, (float)b * to->half_width);
-                float da = Vector2DotProduct(Vector2Subtract(start, g->centre), g->direction);
-                float db = Vector2DotProduct(Vector2Subtract(end, g->centre), g->direction);
+                BoatVec2 start = along(from, 0, (float)a * from->half_width);
+                BoatVec2 end = along(to, 0, (float)b * to->half_width);
+                float da = boat_vec2_dot(boat_vec2_sub(start, g->centre), g->direction);
+                float db = boat_vec2_dot(boat_vec2_sub(end, g->centre), g->direction);
                 CHECK(da < 0 && db > 0);
-                Vector2 at = Vector2Lerp(start, end, da / (da - db));
-                float offset = Vector2DotProduct(Vector2Subtract(at, g->centre), side);
+                BoatVec2 at = boat_vec2_lerp(start, end, da / (da - db));
+                float offset = boat_vec2_dot(boat_vec2_sub(at, g->centre), side);
                 low = fminf(low, offset);
                 high = fmaxf(high, offset);
             }
@@ -140,10 +140,10 @@ static int geometry(void)
     }
     // Grid places face the start, behind it, clear of land and of each other.
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
-        Vector2 offset = Vector2Subtract(c->grid[i], c->start.centre);
-        CHECK(Vector2DotProduct(offset, c->start.direction) < -10);
+        BoatVec2 offset = boat_vec2_sub(c->grid[i], c->start.centre);
+        CHECK(boat_vec2_dot(offset, c->start.direction) < -10);
         for (unsigned j = 0; j < i; ++j)
-            CHECK(Vector2Distance(c->grid[i], c->grid[j]) >= 13.9f);
+            CHECK(boat_vec2_dist(c->grid[i], c->grid[j]) >= 13.9f);
         Boat boat;
         boat_reset(&boat);
         boat.position = c->grid[i];
@@ -152,7 +152,7 @@ static int geometry(void)
     }
     float length = 0;
     for (unsigned i = 0; i < c->gate_count; ++i)
-        length += Vector2Distance(i ? gate(i - 1)->centre : c->start.centre, gate(i)->centre);
+        length += boat_vec2_dist(i ? gate(i - 1)->centre : c->start.centre, gate(i)->centre);
     printf("course gates=%u centre_line_m=%.1f\n", c->gate_count, length);
     return 0;
 }
@@ -165,22 +165,26 @@ static int storm_surface(void)
     for (int z = -160; z <= 160; z += 17)
         for (int x = -160; x <= 160; x += 19) {
             double t = 12.345;
-            Vector2 centre = boat_water_storm_centre(storm, t);
-            Vector2 p = Vector2Add(centre, (Vector2) { (float)x, (float)z });
+            BoatVec2 centre = boat_water_storm_centre(storm, t);
+            BoatVec2 p = boat_vec2_add(centre, (BoatVec2) { (float)x, (float)z });
             BoatStormSample q = boat_water_storm_query(storm, p, t);
             peak = fmaxf(peak, fabsf(q.height));
-            if (Vector2Distance(p, centre) >= storm.radius) {
+            if (boat_vec2_dist(p, centre) >= storm.radius) {
                 CHECK(q.height == 0 && q.vertical_velocity == 0);
                 CHECK(q.gradient.x == 0 && q.gradient.y == 0);
             }
             float dx
-                = (boat_water_storm_query(storm, Vector2Add(p, (Vector2) { epsilon, 0 }), t).height
-                      - boat_water_storm_query(storm, Vector2Add(p, (Vector2) { -epsilon, 0 }), t)
+                = (boat_water_storm_query(storm, boat_vec2_add(p, (BoatVec2) { epsilon, 0 }), t)
+                          .height
+                      - boat_water_storm_query(
+                          storm, boat_vec2_add(p, (BoatVec2) { -epsilon, 0 }), t)
                           .height)
                 / (2 * epsilon);
             float dz
-                = (boat_water_storm_query(storm, Vector2Add(p, (Vector2) { 0, epsilon }), t).height
-                      - boat_water_storm_query(storm, Vector2Add(p, (Vector2) { 0, -epsilon }), t)
+                = (boat_water_storm_query(storm, boat_vec2_add(p, (BoatVec2) { 0, epsilon }), t)
+                          .height
+                      - boat_water_storm_query(
+                          storm, boat_vec2_add(p, (BoatVec2) { 0, -epsilon }), t)
                           .height)
                 / (2 * epsilon);
             const double time_epsilon = .004;
@@ -199,11 +203,11 @@ static int storm_surface(void)
     CHECK(peak > 1);
     BoatWater water = { .storm = storm };
     CHECK(boat_water_displaced(water));
-    Vector2 rendezvous = boat_water_storm_centre(storm, 45);
-    CHECK(Vector2Distance(rendezvous, (Vector2) { 345, -600 }) < .01f);
-    CHECK(fabsf(Vector2Length(storm.velocity) - 8) < .01f);
-    Vector2 outside
-        = Vector2Add(boat_water_storm_centre(storm, 12.345), (Vector2) { storm.radius + 1, 0 });
+    BoatVec2 rendezvous = boat_water_storm_centre(storm, 45);
+    CHECK(boat_vec2_dist(rendezvous, (BoatVec2) { 345, -600 }) < .01f);
+    CHECK(fabsf(boat_vec2_len(storm.velocity) - 8) < .01f);
+    BoatVec2 outside
+        = boat_vec2_add(boat_water_storm_centre(storm, 12.345), (BoatVec2) { storm.radius + 1, 0 });
     BoatWaterSample calm = boat_water_query(water, outside, 12.345);
     CHECK(calm.height == 0 && calm.normal.y == 1 && calm.velocity.y == 0);
     CHECK(boat_water_storm_query((BoatStorm) { 0 }, storm.centre, 1).height == 0);
@@ -240,7 +244,7 @@ static int grid_to_go(unsigned players, uint64_t *go)
     for (unsigned i = 0; i < players; ++i) {
         CHECK(boat_race_entrant(&race, i));
         CHECK(fleet.state.slots[i].active && fleet.state.slots[i].held);
-        CHECK(Vector2Equals(fleet.state.slots[i].boat.position, race.course.grid[i]));
+        CHECK(boat_vec2_equals(fleet.state.slots[i].boat.position, race.course.grid[i]));
     }
     CHECK(fleet.world.water.vessel.height > 0);
     CHECK(fleet.world.water.storm.height > 0);
@@ -357,7 +361,7 @@ static int progress_and_places(void)
     CHECK(race.phase == BOAT_RACE_GRID && race.round == 2);
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         CHECK(boat_race_entrant(&race, i) && race.entrants[i].status == BOAT_RACE_RUNNING);
-        CHECK(Vector2Equals(
+        CHECK(boat_vec2_equals(
             fleet.state.slots[i].boat.position, race.course.grid[(i + 1) % BOAT_FLEET_SLOTS]));
     }
     return 0;
@@ -418,15 +422,14 @@ static int parking(void)
     const BoatRaceGate *finish = gate(race.course.gate_count - 1);
     for (unsigned i = 0; i < 2; ++i) {
         const BoatFleetSlot *f = &fleet.state.slots[i];
-        Vector2 offset = Vector2Subtract(f->boat.position, finish->centre);
+        BoatVec2 offset = boat_vec2_sub(f->boat.position, finish->centre);
         CHECK(f->held && f->life == life + 1); // Every slot started on life 1 at the grid.
-        CHECK(Vector2DotProduct(offset, finish->direction) >= 60);
-        CHECK(
-            Vector2Distance(fleet.state.slots[0].boat.position, fleet.state.slots[1].boat.position)
+        CHECK(boat_vec2_dot(offset, finish->direction) >= 60);
+        CHECK(boat_vec2_dist(fleet.state.slots[0].boat.position, fleet.state.slots[1].boat.position)
             > 20);
         // Facing back towards the line; no recovery is counted.
-        Vector2 forward = { sinf(f->boat.heading), -cosf(f->boat.heading) };
-        CHECK(Vector2DotProduct(forward, finish->direction) < -.99f);
+        BoatVec2 forward = { sinf(f->boat.heading), -cosf(f->boat.heading) };
+        CHECK(boat_vec2_dot(forward, finish->direction) < -.99f);
         CHECK(race.entrants[i].recoveries == 0 && race.entrants[i].place == i + 1);
     }
     boat_race_reset(&race, &fleet, 0);
@@ -461,8 +464,8 @@ static int recovery(void)
     CHECK(fleet.state.slots[0].life == life);
     at(capsized + race.rules.recovery_ticks);
     CHECK(fleet.state.slots[0].life == life + 1 && count(BOAT_RACE_RECOVER, 0) == 1);
-    Vector2 p = fleet.state.slots[0].boat.position;
-    CHECK(Vector2DotProduct(Vector2Subtract(p, gate(0)->centre), gate(0)->direction) < -20);
+    BoatVec2 p = fleet.state.slots[0].boat.position;
+    CHECK(boat_vec2_dot(boat_vec2_sub(p, gate(0)->centre), gate(0)->direction) < -20);
     CHECK(race.entrants[0].gates == 1 && race.entrants[0].recoveries == 1);
     CHECK(fleet.state.slots[0].boat.motion_state != BOAT_CAPSIZED);
     // Driving forward through the cleared gate again gains nothing; the next gate still does.
@@ -484,19 +487,18 @@ static int recovery(void)
     at(capsized + race.rules.skip_ticks);
     CHECK(race.entrants[0].recoveries == 3);
     // An occupied recovery point moves the boat to the next clear candidate.
-    Vector2 first = fleet.state.slots[0].boat.position;
+    BoatVec2 first = fleet.state.slots[0].boat.position;
     move(1, first);
     boat_race_reset(&race, &fleet, 0);
     at(++t);
     CHECK(race.entrants[0].recoveries == 4
-        && Vector2Distance(fleet.state.slots[0].boat.position, first) > 10);
+        && boat_vec2_dist(fleet.state.slots[0].boat.position, first) > 10);
     // Before any gate, recovery is behind the start line.
     move(1, along(&race.course.start, 30, 0));
     boat_race_reset(&race, &fleet, 1);
     at(++t);
     p = fleet.state.slots[1].boat.position;
-    CHECK(
-        Vector2DotProduct(Vector2Subtract(p, race.course.start.centre), race.course.start.direction)
+    CHECK(boat_vec2_dot(boat_vec2_sub(p, race.course.start.centre), race.course.start.direction)
         < -20);
     return 0;
 }
@@ -570,7 +572,7 @@ static int rejects(void)
     course.gate_count = 0;
     CHECK(!boat_race_init(&race, &rules, &course));
     course = *fixture_course();
-    course.gates[1].direction = (Vector2) { 1, 1 };
+    course.gates[1].direction = (BoatVec2) { 1, 1 };
     CHECK(!boat_race_init(&race, &rules, &course));
     course = *fixture_course();
     course.source.speed = 0;
@@ -632,7 +634,7 @@ static int hold(void)
         for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
             const Boat *b = &fleet.state.slots[i].boat;
             unsigned place = (i + race.round - 1) % BOAT_FLEET_SLOTS;
-            CHECK(Vector2Equals(b->position, race.course.grid[place]));
+            CHECK(boat_vec2_equals(b->position, race.course.grid[place]));
             CHECK(b->velocity.x == 0 && b->velocity.y == 0);
         }
     }
@@ -641,12 +643,12 @@ static int hold(void)
         CHECK(fleet.state.slots[i].boat.throttle == 1
             && fleet.state.slots[i].boat.engine_response > .5f);
     // Released on one tick: every boat moves on the first free step.
-    Vector2 before[BOAT_FLEET_SLOTS];
+    BoatVec2 before[BOAT_FLEET_SLOTS];
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         before[i] = fleet.state.slots[i].boat.position;
     step(&fleet, &race, NULL);
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
-        CHECK(Vector2Distance(before[i], fleet.state.slots[i].boat.position) > 0);
+        CHECK(boat_vec2_dist(before[i], fleet.state.slots[i].boat.position) > 0);
     return 0;
 }
 

@@ -2,6 +2,7 @@
 #define PROTEUS_RENDERER3D_H
 
 #include "core/geometry3d.h"
+#include "raylib.h"
 
 #include <stdbool.h>
 #include <stddef.h>

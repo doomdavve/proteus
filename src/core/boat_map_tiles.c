@@ -1,14 +1,13 @@
 #include "core/boat_map_tiles.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <stdlib.h>
 
 typedef enum { LIST_WATER, LIST_SHORE, LIST_LAND, LIST_COUNT } TileList;
 
-static Vector2 point(Vector3 p) { return (Vector2) { p.x, p.z }; }
+static BoatVec2 point(BoatVec3 p) { return (BoatVec2) { p.x, p.z }; }
 
-size_t boat_map_tiles_owner(const BoatMapTiles *tiles, Vector2 p)
+size_t boat_map_tiles_owner(const BoatMapTiles *tiles, BoatVec2 p)
 {
     int x = (int)floorf((p.x - tiles->origin.x) / tiles->tile_size);
     int z = (int)floorf((p.y - tiles->origin.y) / tiles->tile_size);
@@ -30,7 +29,7 @@ static void assign(
         : list == LIST_WATER         ? water_count
                                      : map->shore_count;
     for (size_t i = 0; i < count; ++i) {
-        Vector2 p[3];
+        BoatVec2 p[3];
         int n = 3;
         if (list == LIST_SHORE) {
             p[0] = point(mesh->vertices[map->shore[i].a]);
@@ -43,7 +42,8 @@ static void assign(
         }
         unsigned int value = list == LIST_LAND ? (unsigned int)(water_count + i) : (unsigned int)i;
         if (list == LIST_LAND) {
-            Vector2 centroid = Vector2Scale(Vector2Add(Vector2Add(p[0], p[1]), p[2]), 1 / 3.0f);
+            BoatVec2 centroid
+                = boat_vec2_scale(boat_vec2_add(boat_vec2_add(p[0], p[1]), p[2]), 1 / 3.0f);
             size_t tile = boat_map_tiles_owner(tiles, centroid);
             if (out)
                 out[cursor[tile]++] = value;
@@ -103,19 +103,19 @@ static bool build(BoatMapTiles *tiles, const BoatMapDescription *description, co
     size_t water_count, float tile_size)
 {
     const Mesh3D *mesh = description->mesh;
-    Vector2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
+    BoatVec2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
     for (size_t i = 0; i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector2 p = point(mesh->vertices[mesh->triangles[i].vertices[j]]);
-            lo = Vector2Min(lo, p);
-            hi = Vector2Max(hi, p);
+            BoatVec2 p = point(mesh->vertices[mesh->triangles[i].vertices[j]]);
+            lo = boat_vec2_min(lo, p);
+            hi = boat_vec2_max(hi, p);
         }
     tiles->description = description;
     tiles->map = map;
     tiles->water_count = water_count;
     tiles->tile_size = tile_size;
     tiles->origin
-        = (Vector2) { floorf(lo.x / tile_size) * tile_size, floorf(lo.y / tile_size) * tile_size };
+        = (BoatVec2) { floorf(lo.x / tile_size) * tile_size, floorf(lo.y / tile_size) * tile_size };
     // A vertex exactly on the far seam still lies inside the last tile.
     tiles->columns = (int)floorf((hi.x - tiles->origin.x) / tile_size) + 1;
     tiles->rows = (int)floorf((hi.y - tiles->origin.y) / tile_size) + 1;
@@ -128,8 +128,9 @@ static bool build(BoatMapTiles *tiles, const BoatMapDescription *description, co
     for (int z = 0; z < tiles->rows; ++z)
         for (int x = 0; x < tiles->columns; ++x) {
             BoatMapTile *t = &tiles->tiles[(size_t)z * (size_t)tiles->columns + (size_t)x];
-            t->min = (Vector2) { tiles->origin.x + x * tile_size, tiles->origin.y + z * tile_size };
-            t->max = (Vector2) { t->min.x + tile_size, t->min.y + tile_size };
+            t->min
+                = (BoatVec2) { tiles->origin.x + x * tile_size, tiles->origin.y + z * tile_size };
+            t->max = (BoatVec2) { t->min.x + tile_size, t->min.y + tile_size };
         }
     if (!build_list(tiles, LIST_WATER, &tiles->water, &tiles->water_entries)
         || !build_list(tiles, LIST_SHORE, &tiles->shore, &tiles->shore_entries)
@@ -139,13 +140,13 @@ static bool build(BoatMapTiles *tiles, const BoatMapDescription *description, co
     }
     for (size_t i = 0; i < n; ++i) {
         BoatMapTile *t = &tiles->tiles[i];
-        t->land_min = (Vector3) { INFINITY, INFINITY, INFINITY };
-        t->land_max = (Vector3) { -INFINITY, -INFINITY, -INFINITY };
+        t->land_min = (BoatVec3) { INFINITY, INFINITY, INFINITY };
+        t->land_max = (BoatVec3) { -INFINITY, -INFINITY, -INFINITY };
         for (unsigned int k = 0; k < t->land_count; ++k) {
             const Triangle3D *triangle = &mesh->triangles[tiles->land[t->land_first + k]];
             for (int j = 0; j < 3; ++j) {
-                t->land_min = Vector3Min(t->land_min, mesh->vertices[triangle->vertices[j]]);
-                t->land_max = Vector3Max(t->land_max, mesh->vertices[triangle->vertices[j]]);
+                t->land_min = boat_vec3_min(t->land_min, mesh->vertices[triangle->vertices[j]]);
+                t->land_max = boat_vec3_max(t->land_max, mesh->vertices[triangle->vertices[j]]);
             }
         }
     }
@@ -187,7 +188,7 @@ void boat_map_tiles_destroy(BoatMapTiles *tiles)
     *tiles = (BoatMapTiles) { 0 };
 }
 
-const BoatMapTile *boat_map_tiles_at(const BoatMapTiles *tiles, Vector2 p)
+const BoatMapTile *boat_map_tiles_at(const BoatMapTiles *tiles, BoatVec2 p)
 {
     if (!tiles->tiles)
         return NULL;

@@ -3,7 +3,7 @@
 #include "core/boat_generated_world.h"
 
 const char *wake_discovery_update(
-    WakeDiscovery *discovery, const BoatMapDescription *map, Vector2 position, double now)
+    WakeDiscovery *discovery, const BoatMapDescription *map, BoatVec2 position, double now)
 {
     const BoatGeneratedWorld *world = boat_generated_world(map);
     if (!world)

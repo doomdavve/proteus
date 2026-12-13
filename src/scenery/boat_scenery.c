@@ -149,8 +149,8 @@ static void scenery_free(Scenery *s)
 static bool wall_pair(const Scenery *s, uint32_t wall, float *length, float *height)
 {
     const Triangle3D *t = &s->mesh.triangles[wall], *u = &s->mesh.triangles[wall + 1];
-    Vector3 a = s->mesh.vertices[t->vertices[0]], c = s->mesh.vertices[t->vertices[1]];
-    Vector3 b = s->mesh.vertices[t->vertices[2]];
+    BoatVec3 a = s->mesh.vertices[t->vertices[0]], c = s->mesh.vertices[t->vertices[1]];
+    BoatVec3 b = s->mesh.vertices[t->vertices[2]];
     if (!boat_scenery_role_is_wall(s->roles[wall]) || s->roles[wall] != s->roles[wall + 1]
         || u->vertices[0] != t->vertices[0] || u->vertices[2] != t->vertices[1] || a.y != b.y
         || c.x != b.x || c.z != b.z || !(c.y > a.y))
@@ -306,7 +306,7 @@ static bool read_buildings(
     return next_run == runs && next_facade == facades;
 }
 
-static bool same_vertex(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool same_vertex(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 // The pack's leading water must be the compiled map's, triangle for triangle.
 static bool water_matches(const Mesh3D *mesh, size_t water, const Mesh3D *compiled)
@@ -358,14 +358,14 @@ static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *by
     uint32_t vertices = u32(h + 8), triangles = u32(h + 12), water = u32(h + 16);
     uint32_t bridge = u32(h + 20), payload = u32(h + 24), packed = u32(h + 28);
     uint64_t expected
-        = (uint64_t)vertices * sizeof(Vector3) + (uint64_t)triangles * sizeof(Triangle3D);
+        = (uint64_t)vertices * sizeof(BoatVec3) + (uint64_t)triangles * sizeof(Triangle3D);
     uint32_t version = u32(h + 4);
     if (u32(h) != PACK_MAGIC
         || (version != PACK_VERSION_1 && version != PACK_VERSION_3 && version != PACK_VERSION)
         || payload != expected || payload > INT32_MAX || packed > size - PACK_HEADER
         || water > bridge || bridge > triangles || !water)
         return BOAT_SCENERY_MALFORMED;
-    _Static_assert(sizeof(Vector3) == 12 && sizeof(Triangle3D) == 16, "Pack payload layout");
+    _Static_assert(sizeof(BoatVec3) == 12 && sizeof(Triangle3D) == 16, "Pack payload layout");
     unsigned char *out = malloc(payload ? payload : 1);
     if (!out)
         return BOAT_SCENERY_MALFORMED;
@@ -378,8 +378,8 @@ static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *by
         free(out);
         return BOAT_SCENERY_MALFORMED;
     }
-    Mesh3D mesh = { (const Vector3 *)out,
-        (const Triangle3D *)(out + (size_t)vertices * sizeof(Vector3)), triangles };
+    Mesh3D mesh = { (const BoatVec3 *)out,
+        (const Triangle3D *)(out + (size_t)vertices * sizeof(BoatVec3)), triangles };
     bool valid = true;
     for (size_t i = 0; valid && i < triangles; ++i)
         for (int j = 0; j < 3; ++j)

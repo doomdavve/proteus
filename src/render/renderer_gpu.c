@@ -12,6 +12,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "rlgl.h"
 
 #include <math.h>
@@ -162,10 +163,10 @@ static bool builder_quad(
 static bool builder_window_quad(
     MeshBuilder *builder, const BuildingWindowFace *face, uint32_t seed, unsigned profile)
 {
-    Color color = face->color;
+    Color color = boat_color_to_rl(face->color);
     color.a = (unsigned char)(((color.a * 63u + 127u) / 255u) << 2 | (profile & 3u));
-    if (!builder_quad(
-            builder, face->corners[0], face->corners[1], face->corners[2], face->corners[3], color))
+    if (!builder_quad(builder, boat_vec3_to_rl(face->corners[0]), boat_vec3_to_rl(face->corners[1]),
+            boat_vec3_to_rl(face->corners[2]), boat_vec3_to_rl(face->corners[3]), color))
         return false;
     for (int i = 1; i <= 6; ++i) {
         builder->texcoords[(builder->count - i) * 2] = (float)(seed & 0xFFFFu);
@@ -871,7 +872,7 @@ static bool tiled_builder_finish(
 static size_t tile_of(const WaterfrontScenery *scenery, Vector3 a, Vector3 b, Vector3 c)
 {
     return boat_map_tiles_owner(
-        &scenery->tiles, (Vector2) { (a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3 });
+        &scenery->tiles, (BoatVec2) { (a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3 });
 }
 
 // The fine grid of the detailed classes subdivides the render tiles.
@@ -914,8 +915,9 @@ static bool build_source_mesh(Mesh *mesh, const Mesh3D *source)
     MeshBuilder builder = { 0 };
     for (size_t i = 0; i < source->triangle_count; ++i) {
         const Triangle3D *t = &source->triangles[i];
-        if (!builder_triangle(&builder, source->vertices[t->vertices[0]],
-                source->vertices[t->vertices[1]], source->vertices[t->vertices[2]], t->color)) {
+        if (!builder_triangle(&builder, boat_vec3_to_rl(source->vertices[t->vertices[0]]),
+                boat_vec3_to_rl(source->vertices[t->vertices[1]]),
+                boat_vec3_to_rl(source->vertices[t->vertices[2]]), boat_color_to_rl(t->color))) {
             builder_destroy(&builder);
             return false;
         }
@@ -934,17 +936,22 @@ static void update_flag_mesh(Mesh *mesh, const BoatFlagSurface *surface, unsigne
     }
     for (size_t i = 0; i < source.triangle_count; ++i) {
         const Triangle3D *triangle = &source.triangles[i];
-        Vector3 a = source.vertices[triangle->vertices[0]];
-        Vector3 b = source.vertices[triangle->vertices[1]];
-        Vector3 c = source.vertices[triangle->vertices[2]];
+        Vector3 a = boat_vec3_to_rl(source.vertices[triangle->vertices[0]]);
+        Vector3 b = boat_vec3_to_rl(source.vertices[triangle->vertices[1]]);
+        Vector3 c = boat_vec3_to_rl(source.vertices[triangle->vertices[2]]);
         Vector3 normal
             = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
         for (int j = 0; j < 3; ++j) {
             size_t v = i * 3 + j;
-            memcpy(
-                &mesh->vertices[v * 3], &source.vertices[triangle->vertices[j]], sizeof(Vector3));
+            BoatVec3 pos = source.vertices[triangle->vertices[j]];
+            mesh->vertices[v * 3] = pos.x;
+            mesh->vertices[v * 3 + 1] = pos.y;
+            mesh->vertices[v * 3 + 2] = pos.z;
             memcpy(&mesh->normals[v * 3], &normal, sizeof(Vector3));
-            memcpy(&mesh->colors[v * 4], &triangle->color, sizeof(Color));
+            mesh->colors[v * 4] = triangle->color.r;
+            mesh->colors[v * 4 + 1] = triangle->color.g;
+            mesh->colors[v * 4 + 2] = triangle->color.b;
+            mesh->colors[v * 4 + 3] = triangle->color.a;
         }
     }
     UpdateMeshBuffer(*mesh, 0, mesh->vertices, mesh->vertexCount * 3 * (int)sizeof(float), 0);
@@ -996,7 +1003,7 @@ static bool build_corner(const WaterfrontScenery *scenery, WaterfrontGpuTiled *o
             low = Vector3Min(low, boxes[i].vertices[v]);
             high = Vector3Max(high, boxes[i].vertices[v]);
         }
-        size_t tile = boat_map_tiles_owner(&scenery->tiles, (Vector2) { center.x, center.z });
+        size_t tile = boat_map_tiles_owner(&scenery->tiles, (BoatVec2) { center.x, center.z });
         size_t cell = detail_cell_of(scenery, center);
         Vector3 size = Vector3Subtract(high, low);
         // Far, a box under half a presented pixel in every direction is gone, not a landmark.
@@ -1145,8 +1152,10 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
         const Mesh3D *surface = surface_water->mesh;
         for (size_t i = 0; i < surface->triangle_count; ++i) {
             const Triangle3D *t = &surface->triangles[i];
-            if (!builder_triangle(&water_builder, surface->vertices[t->vertices[0]],
-                    surface->vertices[t->vertices[1]], surface->vertices[t->vertices[2]],
+            if (!builder_triangle(&water_builder,
+                    boat_vec3_to_rl(surface->vertices[t->vertices[0]]),
+                    boat_vec3_to_rl(surface->vertices[t->vertices[1]]),
+                    boat_vec3_to_rl(surface->vertices[t->vertices[2]]),
                     (Color) { 67, 151, 180, 255 }))
                 goto failed;
         }
@@ -1156,9 +1165,10 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
             goto failed;
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *triangle = &city->triangles[i];
-        Vector3 a = city->vertices[triangle->vertices[0]];
-        Vector3 b = city->vertices[triangle->vertices[1]];
-        Vector3 c = city->vertices[triangle->vertices[2]];
+        Vector3 a = boat_vec3_to_rl(city->vertices[triangle->vertices[0]]);
+        Vector3 b = boat_vec3_to_rl(city->vertices[triangle->vertices[1]]);
+        Vector3 c = boat_vec3_to_rl(city->vertices[triangle->vertices[2]]);
+        Color color = boat_color_to_rl(triangle->color);
         const unsigned char *corners = occlusion ? &occlusion[i * 3] : NULL;
         unsigned char role = roles ? roles[i] : 0;
         if (is_water_triangle(triangle)) {
@@ -1167,16 +1177,15 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
                 goto failed;
             continue;
         }
-        bool planting = (triangle->color.r == 72 && triangle->color.g == 105)
-            || (triangle->color.r == 61 && triangle->color.g == 91);
+        bool planting = (color.r == 72 && color.g == 105) || (color.r == 61 && color.g == 91);
         // Authored bridge beams retain their flat steel/concrete colors.
         bool bridge = boat_map_is_bridge_triangle(scenery->full, i);
         CitySurface surface
-            = planting || bridge ? CITY_SURFACE_FLAT : city_surface(a, b, c, triangle->color, role);
+            = planting || bridge ? CITY_SURFACE_FLAT : city_surface(a, b, c, color, role);
         Vector3 normal
             = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
-        bool road = ColorIsEqual(triangle->color, (Color) { 83, 89, 99, 255 });
-        bool land = ColorIsEqual(triangle->color, (Color) { 135, 139, 144, 255 });
+        bool road = ColorIsEqual(color, (Color) { 83, 89, 99, 255 });
+        bool land = ColorIsEqual(color, (Color) { 135, 139, 144, 255 });
         size_t tile = tile_of(scenery, a, b, c);
         // Roads and planting painted on terrain (the outer map) keep their finish at any
         // height; the bridge deck's road colour stays out of it.
@@ -1187,7 +1196,7 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
             if (road)
                 finish = WATERFRONT_GROUND_ASPHALT;
             MeshBuilder *ground = &builders[CITY_SURFACE_QUAY].tiles[tile];
-            if (!builder_ground_triangle(ground, a, b, c, triangle->color, finish))
+            if (!builder_ground_triangle(ground, a, b, c, color, finish))
                 goto failed;
             builder_occlusion(ground, corners);
             continue;
@@ -1206,8 +1215,8 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
                 facade_id = (unsigned)next_record + 1;
         }
         bool ok = surface == CITY_SURFACE_FACADE
-            ? builder_facade_triangle(builder, a, b, c, triangle->color, role, facade_id)
-            : builder_triangle(builder, a, b, c, triangle->color);
+            ? builder_facade_triangle(builder, a, b, c, color, role, facade_id)
+            : builder_triangle(builder, a, b, c, color);
         if (!ok)
             goto failed;
         builder_occlusion(builder, corners);
@@ -1258,7 +1267,9 @@ static bool window_block_flush(MeshBuilder *builder, WindowBlock *block, Vector3
         (unsigned char)(block->g / block->count), (unsigned char)(block->b / block->count), 255 };
     uint32_t seed = block->seed;
     *block = (WindowBlock) { 0 };
-    BuildingWindowFace face = { { p, Vector3Add(p, up), Vector3Add(q, up), q }, color };
+    BuildingWindowFace face = { { boat_vec3_from_rl(p), boat_vec3_from_rl(Vector3Add(p, up)),
+                                    boat_vec3_from_rl(Vector3Add(q, up)), boat_vec3_from_rl(q) },
+        boat_color_from_rl(color) };
     return builder_window_quad(builder, &face, seed, BUILDING_PROFILE_RESIDENTIAL);
 }
 
@@ -1279,10 +1290,10 @@ static bool build_windows(
         const Triangle3D *triangle = &city->triangles[i];
         if (roles && roles[i] != BOAT_SCENERY_ROLE_NONE)
             continue; // Migrated building: no generic windows (its facade records have them).
-        Vector3 a = city->vertices[triangle->vertices[0]];
-        Vector3 c = city->vertices[triangle->vertices[1]];
-        Vector3 b = city->vertices[triangle->vertices[2]];
-        if (!waterfront_window_wall(triangle->color, a, c, b))
+        Vector3 a = boat_vec3_to_rl(city->vertices[triangle->vertices[0]]);
+        Vector3 c = boat_vec3_to_rl(city->vertices[triangle->vertices[1]]);
+        Vector3 b = boat_vec3_to_rl(city->vertices[triangle->vertices[2]]);
+        if (!waterfront_window_wall(boat_color_to_rl(triangle->color), a, c, b))
             continue;
         Vector3 edge = Vector3Subtract(b, a);
         float length = Vector3Length(edge);
@@ -1315,7 +1326,9 @@ static bool build_windows(
                         Vector3 q = Vector3Add(p, Vector3Scale(along, width));
                         Vector3 up = { 0, height, 0 };
                         BuildingWindowFace face
-                            = { { p, Vector3Add(p, up), Vector3Add(q, up), q }, color };
+                            = { { boat_vec3_from_rl(p), boat_vec3_from_rl(Vector3Add(p, up)),
+                                    boat_vec3_from_rl(Vector3Add(q, up)), boat_vec3_from_rl(q) },
+                                  boat_color_from_rl(color) };
                         if (!builder_window_quad(
                                 builder, &face, seed, BUILDING_PROFILE_RESIDENTIAL))
                             goto failed;
@@ -1385,7 +1398,8 @@ static bool build_window_data(const WaterfrontScenery *scenery, WaterfrontGpuSce
             free(cell_of);
             return false;
         }
-        Vector3 middle = Vector3Scale(Vector3Add(wall.origin, wall.end), .5f);
+        Vector3 middle = Vector3Scale(
+            Vector3Add(boat_vec3_to_rl(wall.origin), boat_vec3_to_rl(wall.end)), .5f);
         cell_of[i] = (unsigned)detail_cell_of(scenery, middle);
         ++scene->window_cell_start[cell_of[i] + 1];
     }
@@ -1464,8 +1478,9 @@ static void add_reveal(const BuildingWindow *w, void *user)
     size_t n = building_window_reveal(w, quads->wall, faces);
     for (size_t i = 0; i < n; ++i)
         quads->ok = quads->ok
-            && builder_quad(quads->builder, faces[i].corners[0], faces[i].corners[1],
-                faces[i].corners[2], faces[i].corners[3], faces[i].color);
+            && builder_quad(quads->builder, boat_vec3_to_rl(faces[i].corners[0]),
+                boat_vec3_to_rl(faces[i].corners[1]), boat_vec3_to_rl(faces[i].corners[2]),
+                boat_vec3_to_rl(faces[i].corners[3]), boat_color_to_rl(faces[i].color));
 }
 
 // The relief (building_window_reveal) of every facade marked active, as one mesh set, so the
@@ -1968,7 +1983,7 @@ bool waterfront_gpu_scene_bind(WaterfrontGpuScene *scene, const WaterfrontScener
         }
     }
     int factor = detail_factor(scenery);
-    scene->detail_origin = scenery->tiles.origin;
+    scene->detail_origin = boat_vec2_to_rl(scenery->tiles.origin);
     scene->detail_cell = scenery->tiles.tile_size / (float)factor;
     scene->detail_columns = scenery->tiles.columns * factor;
     scene->detail_rows = scenery->tiles.rows * factor;
@@ -2104,7 +2119,7 @@ static Matrix transform_matrix(Transform3D transform)
     // explicit order: scale a mesh vertex, rotate it, then add its world position.
     return MatrixMultiply(
         MatrixMultiply(MatrixScale(transform.scale.x, transform.scale.y, transform.scale.z),
-            MatrixRotateXYZ(transform.rotation)),
+            MatrixRotateXYZ(boat_vec3_to_rl(transform.rotation))),
         MatrixTranslate(transform.position.x, transform.position.y, transform.position.z));
 }
 
@@ -2479,18 +2494,19 @@ static int dusk_fixtures(const WaterfrontSceneFrame *frame, Vector3 *lenses, int
     int count = 0;
     for (int side = -1; side <= 1; side += 2)
         for (int i = 0; i < 5 && count < capacity; ++i)
-            lenses[count++] = waterfront_harbor_attachment(
-                harbor->ferry, (Vector3) { side * (ferry->beam * .5f - .6f), 12, -56 + i * 28.0f });
+            lenses[count++] = boat_vec3_to_rl(waterfront_harbor_attachment(harbor->ferry,
+                (BoatVec3) { side * (ferry->beam * .5f - .6f), 12, -56 + i * 28.0f }));
     if (!harbor->modules_authored) {
         for (int i = 0; i < 3 && count < capacity; ++i)
-            lenses[count++] = waterfront_harbor_attachment(
-                harbor->pontoon, (Vector3) { .6f, 3.4f, -15 + i * 15.0f });
+            lenses[count++] = boat_vec3_to_rl(waterfront_harbor_attachment(
+                harbor->pontoon, (BoatVec3) { .6f, 3.4f, -15 + i * 15.0f }));
     } else {
         for (int i = 0; i < harbor->module_count && count < capacity; ++i) {
             const WaterfrontModuleFrame *m = &harbor->modules[i];
             if (m->kind == BOAT_SCENE_MODULE_GANGWAY)
                 continue;
-            lenses[count++] = waterfront_harbor_attachment(m->pose, (Vector3) { 0, 2.6f, 0 });
+            lenses[count++]
+                = boat_vec3_to_rl(waterfront_harbor_attachment(m->pose, (BoatVec3) { 0, 2.6f, 0 }));
         }
     }
     return count;
@@ -2599,7 +2615,8 @@ static int gather_lights(
     if (scene->stress_lights > 0) {
         int side = (int)ceilf(sqrtf((float)scene->stress_lights));
         float spacing = 12; // With radii up to 12 m, no slot exceeds its capacity.
-        Vector3 focus = frame->player_active ? frame->player.hull.position : frame->camera.target;
+        Vector3 focus = frame->player_active ? boat_vec3_to_rl(frame->player.hull.position)
+                                             : frame->camera.target;
         float x0 = 64 * floorf(focus.x / 64) - spacing * (side - 1) * .5f;
         float z0 = 64 * floorf(focus.z / 64) - spacing * (side - 1) * .5f;
         static const Color hues[] = { { 255, 196, 112, 255 }, { 120, 170, 255, 255 },
@@ -3231,8 +3248,8 @@ static void draw_harbor(const WaterfrontGpuScene *scene, Material material,
     int fixtures = emissive ? dusk_fixtures(frame, lenses, 32) : 0;
     for (int i = 0; i < fixtures; ++i)
         draw_colored_mesh(scene->cube, material,
-            (Transform3D) { .position = lenses[i], .scale = { .7f, .32f, .7f } }, QUAY_LIGHT_COLOR,
-            true);
+            (Transform3D) { .position = boat_vec3_from_rl(lenses[i]), .scale = { .7f, .32f, .7f } },
+            QUAY_LIGHT_COLOR, true);
     const WaterfrontHarborFrame *harbor = &frame->harbor;
     if (harbor->modules_authored) {
         for (int i = 0; i < harbor->module_count; ++i) {
@@ -3282,8 +3299,8 @@ static void draw_traffic(const WaterfrontGpuScene *scene, Material material,
     if (traffic->lift)
         draw_colored_mesh(scene->lift_span, material, traffic->lift_pose, WHITE, false);
     for (int i = 0; foam && i < traffic->wake_count; ++i)
-        draw_colored_mesh(
-            scene->plane, material, traffic->wakes[i].pose, traffic->wakes[i].color, false);
+        draw_colored_mesh(scene->plane, material, traffic->wakes[i].pose,
+            boat_color_to_rl(traffic->wakes[i].color), false);
 }
 
 typedef struct {
@@ -3361,7 +3378,8 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 scene->cube, material, lamp->pole, (Color) { 58, 66, 79, 255 }, false);
             if (emissive)
                 draw_colored_mesh(scene->cube, material,
-                    (Transform3D) { .position = lamp->lens, .scale = { .85f, .38f, .85f } },
+                    (Transform3D) {
+                        .position = boat_vec3_from_rl(lamp->lens), .scale = { .85f, .38f, .85f } },
                     LAMP_LENS_COLOR, true);
         }
         const WaterfrontPlayerState *p = &frame->player;
@@ -3390,7 +3408,8 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 scene->cube, material, lamp->pole, (Color) { 58, 66, 79, 255 }, false);
             if (emissive)
                 draw_colored_mesh(scene->cube, material,
-                    (Transform3D) { .position = lamp->lens, .scale = { .85f, .38f, .85f } },
+                    (Transform3D) {
+                        .position = boat_vec3_from_rl(lamp->lens), .scale = { .85f, .38f, .85f } },
                     LAMP_LENS_COLOR, true);
         }
         for (int car = 0; car < WATERFRONT_CAR_COUNT; ++car) {
@@ -3406,7 +3425,8 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 for (int end = -1; end <= 1; end += 2) {
                     for (int side = -1; side <= 1; side += 2) {
                         draw_colored_mesh(scene->cube, material,
-                            (Transform3D) { .position = state->lenses[end > 0][side > 0],
+                            (Transform3D) {
+                                .position = boat_vec3_from_rl(state->lenses[end > 0][side > 0]),
                                 .scale = { .48f, .34f, .48f } },
                             end > 0 ? HEADLIGHT_LENS_COLOR : (Color) { 240, 56, 34, 255 }, true);
                     }
@@ -3429,13 +3449,16 @@ static void draw_crane_lights(const WaterfrontGpuScene *scene, Material material
     // Source fixtures stay intentionally chunky: at virtual resolution they read as the coloured
     // work lights in the reference rather than as a row of sub-pixel bulbs.
     draw_colored_mesh(scene->cube, material,
-        (Transform3D) { .position = crane_point(-42, 75, -5), .scale = { 1.3f, .45f, .7f } },
+        (Transform3D) {
+            .position = boat_vec3_from_rl(crane_point(-42, 75, -5)), .scale = { 1.3f, .45f, .7f } },
         (Color) { 255, 92, 48, 255 }, true);
     draw_colored_mesh(scene->cube, material,
-        (Transform3D) { .position = crane_point(5, 75, -5), .scale = { .85f, .85f, .85f } },
+        (Transform3D) {
+            .position = boat_vec3_from_rl(crane_point(5, 75, -5)), .scale = { .85f, .85f, .85f } },
         (Color) { 122, 145, 255, 255 }, true);
     draw_colored_mesh(scene->cube, material,
-        (Transform3D) { .position = crane_point(40, 75, -5), .scale = { 1.15f, .4f, .65f } },
+        (Transform3D) {
+            .position = boat_vec3_from_rl(crane_point(40, 75, -5)), .scale = { 1.15f, .4f, .65f } },
         (Color) { 255, 86, 44, 255 }, true);
 }
 

@@ -14,7 +14,7 @@
 
 typedef struct {
     const char *name; // HUD spelling, upper-case ASCII.
-    Vector2 position; // Recovery position in open, navigable water.
+    BoatVec2 position; // Recovery position in open, navigable water.
     float heading; // Recovery heading in radians; forward is (sin, -cos).
     float radius; // Passing within this distance reaches the shelter.
     const char *caption; // A tour stop's HUD line on passing; NULL for voyages.
@@ -27,7 +27,7 @@ typedef struct BoatVoyageRoute {
     // A tour: shelters are reached only in order, the session starts the boat at shelter 0's
     // pose, and arrival needs every shelter before the destination's.
     bool ordered;
-    Vector2 arrival_centre;
+    BoatVec2 arrival_centre;
     float arrival_radius;
     float arrival_speed; // Arrive inside the area at or below this ground speed (m/s).
     // Stationary rough water carried by the location's free-boating water. Inside
@@ -89,21 +89,21 @@ void boat_voyage_restart(BoatVoyage *voyage, const BoatVoyageRoute *route, doubl
 void boat_voyage_rebind(BoatVoyage *voyage, const BoatVoyageRoute *route, const char *old_id,
     const char *const *new_ids, unsigned new_count);
 // Observe the boat after a tick at TIME.
-void boat_voyage_step_events(
-    BoatVoyage *voyage, Vector2 position, Vector2 velocity, double time, BoatVoyageEvents *events);
-void boat_voyage_step(BoatVoyage *voyage, Vector2 position, Vector2 velocity, double time);
+void boat_voyage_step_events(BoatVoyage *voyage, BoatVec2 position, BoatVec2 velocity, double time,
+    BoatVoyageEvents *events);
+void boat_voyage_step(BoatVoyage *voyage, BoatVec2 position, BoatVec2 velocity, double time);
 // The exposure as the location's water carries it now: flat until the weather begins.
 BoatStorm boat_voyage_weather(const BoatVoyage *voyage);
 // Put a reset BOAT at the most recently reached shelter.
 void boat_voyage_recover(BoatVoyage *voyage, Boat *boat, double time);
 // Where the boat is heading: a tour's next stop, else the arrival area's centre.
-Vector2 boat_voyage_target(const BoatVoyage *voyage);
+BoatVec2 boat_voyage_target(const BoatVoyage *voyage);
 // The tour's next stop, or the destination's shelter once every other stop is passed.
 unsigned boat_voyage_next(const BoatVoyage *voyage);
 // Metres to boat_voyage_target and the bearing to it relative to HEADING, in radians,
 // positive toward the boat's right (the direction its heading turns with right steering).
 float boat_voyage_bearing(
-    const BoatVoyage *voyage, Vector2 position, float heading, float *distance);
+    const BoatVoyage *voyage, BoatVec2 position, float heading, float *distance);
 // The destination's name: its shelter's.
 const char *boat_voyage_destination(const BoatVoyageRoute *route);
 

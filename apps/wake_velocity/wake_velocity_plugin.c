@@ -1313,7 +1313,7 @@ bool wake_plugin_preview_seek(const WakePluginPreview *c, WakePlugin *p, BoatSes
             return false;
         if (c->has_objects) {
             BoatWakeStern stern = boat_wake_stern(&s->boat, &s->world, boat_session_time(s));
-            if (!boat_wake_objects_track(objects, 0, (Vector2) { (float)stern.x, (float)stern.z },
+            if (!boat_wake_objects_track(objects, 0, (BoatVec2) { (float)stern.x, (float)stern.z },
                     (float)hypot(stern.vx, stern.vz), (float)stern.wet))
                 return false;
         }

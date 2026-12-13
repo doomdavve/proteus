@@ -1,6 +1,5 @@
 #include "core/boat_wake_objects.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 #include <math.h>
 #include <string.h>
 
@@ -27,7 +26,7 @@ void boat_wake_objects_advance(BoatWakeObjects *w)
 }
 
 bool boat_wake_objects_track(
-    BoatWakeObjects *w, unsigned boat, Vector2 stern, float speed, float wet)
+    BoatWakeObjects *w, unsigned boat, BoatVec2 stern, float speed, float wet)
 {
     if (!w || boat >= BOAT_OBJECT_BOATS || !isfinite(stern.x) || !isfinite(stern.y)
         || !isfinite(speed) || speed < 0 || !isfinite(wet) || wet < 0 || wet > 1)
@@ -51,14 +50,14 @@ bool boat_wake_objects_track(
     e->strength_sum += e->strength;
     if (w->tick - e->started < BOAT_OBJECT_EMIT_TICKS)
         return true;
-    Vector2 delta = Vector2Subtract(stern, e->start);
-    float length = Vector2Length(delta);
+    BoatVec2 delta = boat_vec2_sub(stern, e->start);
+    float length = boat_vec2_len(delta);
     if (length >= .5f) {
         BoatWakeObject *o = &w->objects[boat * BOAT_OBJECT_PER_BOAT + e->next];
         if (o->amplitude != 0)
             return false; // A caller violated the emission/lifetime capacity contract.
-        *o = (BoatWakeObject) { .position = Vector2Scale(Vector2Add(e->start, stern), .5f),
-            .direction = Vector2Scale(delta, 1 / length),
+        *o = (BoatWakeObject) { .position = boat_vec2_scale(boat_vec2_add(e->start, stern), .5f),
+            .direction = boat_vec2_scale(delta, 1 / length),
             .length = fmaxf(length, 2),
             .amplitude = e->strength_sum / (float)(w->tick - e->started),
             .inverse_speed = (float)(w->tick - e->started) / (120 * length),
@@ -98,13 +97,13 @@ static float bump(float q, float width, float *slope)
  * Age is relative integer ticks. The crest moves at 2.4 m/s, with a steeper outer
  * launch face and a broad inner landing slope followed by a smaller signed trough.
  * Pieces are independent: there is no connected ribbon inversion at tight turns. */
-BoatWakeObjectSample boat_wake_objects_query(const BoatWakeObjects *w, Vector2 p)
+BoatWakeObjectSample boat_wake_objects_query(const BoatWakeObjects *w, BoatVec2 p)
 {
     return boat_wake_objects_query_at(w, p, w ? w->tick : 0);
 }
 
 static BoatWakeObjectSample query_range(
-    const BoatWakeObjects *w, Vector2 p, uint64_t tick, unsigned first, unsigned end)
+    const BoatWakeObjects *w, BoatVec2 p, uint64_t tick, unsigned first, unsigned end)
 {
     BoatWakeObjectSample s = { 0 };
     if (!w || tick < w->tick)
@@ -114,12 +113,12 @@ static BoatWakeObjectSample query_range(
         const BoatWakeObject *o = &w->objects[i];
         if (!o->amplitude)
             continue;
-        Vector2 delta = Vector2Subtract(p, o->position);
-        float u = Vector2DotProduct(delta, o->direction);
+        BoatVec2 delta = boat_vec2_sub(p, o->position);
+        float u = boat_vec2_dot(delta, o->direction);
         if (fabsf(u) >= o->length)
             continue;
-        Vector2 normal = { -o->direction.y, o->direction.x };
-        float v = Vector2DotProduct(delta, normal), radius = sqrtf(v * v + .25f);
+        BoatVec2 normal = { -o->direction.y, o->direction.x };
+        float v = boat_vec2_dot(delta, normal), radius = sqrtf(v * v + .25f);
         float clock = (float)(tick - o->born) / 120;
         float age = clock - u * o->inverse_speed;
         float q = radius - .9f - 2.4f * age;
@@ -140,8 +139,8 @@ static BoatWakeObjectSample query_range(
         float envelope_t = db / .3f * rise * fall + envelope_age;
         float angle = PI * u / (2 * o->length), c = cosf(angle);
         float window = c * c, window_u = -PI / o->length * c * sinf(angle);
-        Vector2 qg = Vector2Add(
-            Vector2Scale(normal, v / radius), Vector2Scale(o->direction, 2.4f * o->inverse_speed));
+        BoatVec2 qg = boat_vec2_add(boat_vec2_scale(normal, v / radius),
+            boat_vec2_scale(o->direction, 2.4f * o->inverse_speed));
         float a = o->amplitude;
         s.height += a * window * envelope * shape;
         float narrow = fmaxf(0, 1 - q * q / (.45f * .45f));
@@ -149,26 +148,27 @@ static BoatWakeObjectSample query_range(
             = .55f + .225f * sinf(2.3f * u + 3 * age) + .225f * sinf(5.1f * u - 4.2f * age);
         s.crest_foam += fminf(1, fmaxf(0, a / 1.8f)) * window * envelope * narrow * narrow * narrow
             * breakup;
-        Vector2 geometry = Vector2Scale(
-            Vector2Add(Vector2Scale(o->direction, window_u * shape), Vector2Scale(qg, window * ds)),
-            envelope);
-        Vector2 age_gradient = Vector2Scale(o->direction, -o->inverse_speed);
-        s.gradient = Vector2Add(s.gradient,
-            Vector2Scale(
-                Vector2Add(geometry, Vector2Scale(age_gradient, window * shape * envelope_age)),
+        BoatVec2 geometry
+            = boat_vec2_scale(boat_vec2_add(boat_vec2_scale(o->direction, window_u * shape),
+                                  boat_vec2_scale(qg, window * ds)),
+                envelope);
+        BoatVec2 age_gradient = boat_vec2_scale(o->direction, -o->inverse_speed);
+        s.gradient = boat_vec2_add(s.gradient,
+            boat_vec2_scale(boat_vec2_add(geometry,
+                                boat_vec2_scale(age_gradient, window * shape * envelope_age)),
                 a));
         s.vertical_velocity += a * window * (envelope_t * shape - envelope * ds * 2.4f);
     }
     return s;
 }
 
-BoatWakeObjectSample boat_wake_objects_query_at(const BoatWakeObjects *w, Vector2 p, uint64_t tick)
+BoatWakeObjectSample boat_wake_objects_query_at(const BoatWakeObjects *w, BoatVec2 p, uint64_t tick)
 {
     return query_range(w, p, tick, 0, BOAT_OBJECT_CAPACITY);
 }
 
 BoatWakeObjectSample boat_wake_objects_query_emitter(
-    const BoatWakeObjects *w, unsigned emitter, Vector2 p)
+    const BoatWakeObjects *w, unsigned emitter, BoatVec2 p)
 {
     if (emitter >= BOAT_OBJECT_BOATS)
         return (BoatWakeObjectSample) { 0 };

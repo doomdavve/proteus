@@ -3,6 +3,7 @@
  * classified; a rename keeps all progress, a route change restarts the voyage and an exposure
  * change restarts the session; a failed stage never touches the active revision; Undo reinstalls
  * through the same rules; and save polling, on a virtual clock, stages each settled save once. */
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_outer.h"
@@ -13,7 +14,6 @@
 #include "plugins/boat_plugin_load.h"
 #include "plugins/boat_plugin_lua.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "session/boat_session.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -256,15 +256,15 @@ static int marina_integrated_apply_undo(void)
         { 1, 0, false, 0 }, { 1, 239, false, 0 }, { 1, 240, true, BOAT_OWNER_TRAVELLING },
         { 1, 1679, true, BOAT_OWNER_TRAVELLING }, { 1, 1680, true, BOAT_OWNER_MOORED },
         { 1, 1919, true, BOAT_OWNER_MOORED }, { 1, 1920, true, BOAT_OWNER_TRAVELLING },
-        { 1, 2519, true, BOAT_OWNER_TRAVELLING }, { 1, 2520, false, 0 },
-        { 1, 100000, false, 0 } };
+        { 1, 2519, true, BOAT_OWNER_TRAVELLING }, { 1, 2520, false, 0 }, { 1, 100000, false, 0 } };
     for (unsigned i = 0; i < sizeof(at) / sizeof(at[0]); ++i) {
         bool present = waterfront_service_hull(scene, at[i].vessel, at[i].tick / 120.0, &hull);
         CHECK(present == at[i].present);
         CHECK(!present || hull.owner == at[i].owner);
     }
     // Repeated and reversed queries agree: ownership is a pure function of the tick.
-    CHECK(waterfront_service_hull(scene, 1, 1680 / 120.0, &hull) && hull.owner == BOAT_OWNER_MOORED);
+    CHECK(
+        waterfront_service_hull(scene, 1, 1680 / 120.0, &hull) && hull.owner == BOAT_OWNER_MOORED);
     CHECK(waterfront_service_hull(scene, 0, 600 / 120.0, &hull)
         && hull.owner == BOAT_OWNER_TRAVELLING);
 
@@ -305,7 +305,8 @@ static int marina_integrated_apply_undo(void)
         const char *module, *from, *to, *file;
     } bad[] = {
         { "guests.routes", "local z = 231", "local z = = 231", "modules/guests/routes.lua" },
-        { "guests.routes", "local pi = 3.14", "local pi = nil + 3.14", "modules/guests/routes.lua" },
+        { "guests.routes", "local pi = 3.14", "local pi = nil + 3.14",
+            "modules/guests/routes.lua" },
         { "guests.services", "require(\"guests.routes\")", "require(\"guests.nowhere\")",
             "modules/guests/services.lua" },
         { "marina", "table.insert(marina.berths, { id = \"home\"",
@@ -491,9 +492,9 @@ static bool same_storm(BoatStorm a, BoatStorm b)
         && a.height == b.height && a.started == b.started && a.build == b.build;
 }
 
-static Vector2 sim(Vector2 east_north) { return (Vector2) { -east_north.x, east_north.y }; }
+static BoatVec2 sim(BoatVec2 east_north) { return (BoatVec2) { -east_north.x, east_north.y }; }
 
-// Color/name edits keep the clock and progress; a dimension edit waits for a clear envelope.
+// BoatColor/name edits keep the clock and progress; a dimension edit waits for a clear envelope.
 static int harbor_appearance_edits(void)
 {
     static WakePlugin p;
@@ -526,7 +527,7 @@ static int harbor_appearance_edits(void)
         CHECK(!strcmp(s.world.scene->berths[7].appearance.name, "MIRA"));
     }
     // A dimension edit waits while the player overlaps the candidate; neither attempt moves it.
-    s.boat.position = (Vector2) { -15, 146 };
+    s.boat.position = (BoatVec2) { -15, 146 };
     BoatPluginBundle wider = harbor_edit("length = 5.2", "length = 5.4");
     CHECK(boat_plugin_host_stage(&p.host, &wider));
     CHECK(!wake_plugin_frame(&p, &s, false, false, false, 9));
@@ -570,7 +571,7 @@ static int harbor_appearance_edits(void)
 // and the voyage's progress, recovery and arrival.
 static int compiled_parity(void)
 {
-    static const Vector2 path[] = { { -3300, -1550 }, { -3850, -2400 }, { -3850, -3150 } };
+    static const BoatVec2 path[] = { { -3300, -1550 }, { -3850, -2400 }, { -3850, -3150 } };
     static BoatPluginHost host;
     BoatSession lua, compiled;
     CHECK(start(&host, &lua));
@@ -583,7 +584,7 @@ static int compiled_parity(void)
         == boat_plugin_route_digest(&boat_fixture_voyage_outer));
     for (BoatSession *s = &lua; s; s = s == &lua ? &compiled : NULL) {
         s->boat.position = sim(path[0]);
-        Vector2 first = Vector2Subtract(sim(path[1]), s->boat.position);
+        BoatVec2 first = boat_vec2_sub(sim(path[1]), s->boat.position);
         s->boat.heading = atan2f(first.x, -first.y);
     }
     unsigned waypoint = 1, events = 0, exposed = 0;
@@ -693,14 +694,14 @@ static int location_checks(void)
     const BoatMap *map = &outer()->map;
     // The nearest shore north of the bridge shelter, and a harbour edge within the arrival
     // radius of Långedrag's shelter that leaves no room to turn.
-    Vector2 ashore = { 650, -850 }, edge = { 0 };
+    BoatVec2 ashore = { 650, -850 }, edge = { 0 };
     while (boat_map_water(map, ashore, 8) && ashore.y < 2000)
         ashore.y += 10;
     bool found = false;
     for (int r = 10; r <= 70 && !found; r += 10)
         for (int a = 0; a < 36 && !found; ++a) {
-            edge = (Vector2) { 3600 + r * cosf(a * PI / 18), -3370 + r * sinf(a * PI / 18) };
-            edge = (Vector2) { roundf(edge.x), roundf(edge.y) };
+            edge = (BoatVec2) { 3600 + r * cosf(a * PI / 18), -3370 + r * sinf(a * PI / 18) };
+            edge = (BoatVec2) { roundf(edge.x), roundf(edge.y) };
             found = !boat_map_water(map, edge, 20);
         }
     CHECK(!boat_map_water(map, ashore, 8) && found);
@@ -736,7 +737,7 @@ static int location_checks(void)
 }
 
 // Drive a few ticks with the boat placed at P and moving at V.
-static void observe(BoatSession *session, Vector2 p, Vector2 v)
+static void observe(BoatSession *session, BoatVec2 p, BoatVec2 v)
 {
     for (int i = 0; i < 3; ++i) {
         session->boat.position = p;
@@ -751,8 +752,8 @@ static int rename_keeps_progress(void)
     BoatSession session;
     CHECK(start(&host, &session));
     const BoatVoyageRoute *route = session.voyage.route;
-    observe(&session, route->shelters[1].position, (Vector2) { 0 });
-    observe(&session, route->exposure.centre, (Vector2) { 5, 0 }); // Exposed; weather begins.
+    observe(&session, route->shelters[1].position, (BoatVec2) { 0 });
+    observe(&session, route->exposure.centre, (BoatVec2) { 5, 0 }); // Exposed; weather begins.
     session.voyage.shelter = 2;
     boat_session_recover(&session);
     BoatVoyage before = session.voyage;
@@ -782,16 +783,16 @@ static int rename_keeps_progress(void)
 // Install a live route edit with ROUTE_EDIT applied, from a session in STATE. The boat, clock,
 // water and wakes continue; progress maps by shelter ID and a removed shelter falls back to the
 // start for recovery.
-static int live_from(const char *label, Vector2 place, Vector2 velocity, unsigned shelter,
+static int live_from(const char *label, BoatVec2 place, BoatVec2 velocity, unsigned shelter,
     bool arrive, const char *from, const char *to)
 {
     static BoatPluginHost host;
     BoatSession session;
     CHECK(start(&host, &session));
     const BoatVoyageRoute *old = session.voyage.route;
-    observe(&session, old->exposure.centre, (Vector2) { 5, 0 }); // The weather begins.
+    observe(&session, old->exposure.centre, (BoatVec2) { 5, 0 }); // The weather begins.
     if (arrive)
-        observe(&session, old->arrival_centre, (Vector2) { 1, 0 });
+        observe(&session, old->arrival_centre, (BoatVec2) { 1, 0 });
     session.voyage.shelter = shelter;
     observe(&session, place, velocity);
     BoatVoyage before = session.voyage;
@@ -850,16 +851,16 @@ static int restart_voyage_policy(void)
     const BoatVoyageRoute *r = &boat_fixture_voyage_outer;
     int failed = 0;
     // Inside the bridge shelter's radius when its radius changes.
-    failed |= live_from("in shelter", r->shelters[1].position, (Vector2) { 0 }, 1, false,
+    failed |= live_from("in shelter", r->shelters[1].position, (BoatVec2) { 0 }, 1, false,
         "radius = 150", "radius = 160");
     // Exposed when the threshold changes: the water itself stays the same.
-    failed |= live_from("exposed", r->exposure.centre, (Vector2) { 4, 0 }, 1, false,
+    failed |= live_from("exposed", r->exposure.centre, (BoatVec2) { 4, 0 }, 1, false,
         "exposed_fraction = 0.8", "exposed_fraction = 0.6");
     // After arriving, still in the harbour at a crawl: the destination keeps its identity.
-    failed |= live_from("arrived", r->arrival_centre, (Vector2) { 1, 0 }, 3, true, "max_speed = 6",
+    failed |= live_from("arrived", r->arrival_centre, (BoatVec2) { 1, 0 }, 3, true, "max_speed = 6",
         "max_speed = 5");
     // At the last of four shelters when the route loses one: the ID cannot survive.
-    failed |= live_from("fewer shelters", r->shelters[2].position, (Vector2) { 0 }, 2, false,
+    failed |= live_from("fewer shelters", r->shelters[2].position, (BoatVec2) { 0 }, 2, false,
         "{ id = \"east_shore\", name = \"EAST SHORE\", x = 3250, z = -2000,\n"
         "        heading = 0.86, radius = 200 },\n",
         "");
@@ -872,7 +873,7 @@ static int restart_session_policy(void)
     static BoatPluginHost host;
     BoatSession session;
     CHECK(start(&host, &session));
-    observe(&session, boat_fixture_voyage_outer.exposure.centre, (Vector2) { 5, 0 });
+    observe(&session, boat_fixture_voyage_outer.exposure.centre, (BoatVec2) { 5, 0 });
     CHECK(session.world.water.storm.height == 1.6f);
     BoatPluginBundle bundle = edited("height = 1.6", "height = 0.8", false);
     CHECK(boat_plugin_host_stage(&host, &bundle) && host.change == BOAT_PLUGIN_RESTART_SESSION);
@@ -883,7 +884,7 @@ static int restart_session_policy(void)
     boat_session_restart(&session, calm());
     CHECK(session.tick == 0 && session.voyage.route == &revision->voyage.route);
     CHECK(session.world.water.storm.radius == 0); // Calm again until the weather begins.
-    observe(&session, revision->voyage.route.exposure.centre, (Vector2) { 5, 0 });
+    observe(&session, revision->voyage.route.exposure.centre, (BoatVec2) { 5, 0 });
     CHECK(session.world.water.storm.height == 0.8f);
     boat_session_destroy(&session);
     return 0;
@@ -926,7 +927,7 @@ static int failed_stage_keeps_active(void)
         CHECK(session.voyage.route == &active->voyage.route);
     }
     // The running revision still plays.
-    observe(&session, active->voyage.route.shelters[1].position, (Vector2) { 0 });
+    observe(&session, active->voyage.route.shelters[1].position, (BoatVec2) { 0 });
     CHECK(session.voyage.shelter == 1);
     boat_session_destroy(&session);
     return 0;
@@ -962,7 +963,7 @@ static int undo_history(void)
         ids[i] = r->voyage.shelter_ids[i];
     boat_session_rebind_voyage_live(
         &session, &r->voyage.route, old_id, ids, r->voyage.route.shelter_count);
-    observe(&session, r->voyage.route.shelters[1].position, (Vector2) { 0 });
+    observe(&session, r->voyage.route.shelters[1].position, (BoatVec2) { 0 });
 
     // Undo r3 -> r2 is a live route change again; Discard drops a held undo.
     CHECK(boat_plugin_host_undo(&host) && host.change == BOAT_PLUGIN_LIVE);
@@ -980,7 +981,7 @@ static int undo_history(void)
         &session, &r->voyage.route, old_id, ids, r->voyage.route.shelter_count);
     CHECK(session.voyage.route->shelters[1].radius == 150 && session.voyage.shelter == 1);
     // Undo r2 -> r1 is a rename: progress is kept.
-    observe(&session, r->voyage.route.shelters[1].position, (Vector2) { 0 });
+    observe(&session, r->voyage.route.shelters[1].position, (BoatVec2) { 0 });
     CHECK(boat_plugin_host_undo(&host) && host.change == BOAT_PLUGIN_RENAMED);
     r = boat_plugin_host_commit(&host);
     CHECK(r && r->number == 1);
@@ -1207,7 +1208,7 @@ static int game_controls(void)
     CHECK(wake_plugin_open(&plugin, session_dir(), &session, 0));
     const BoatVoyageRoute *r1 = session.voyage.route;
     CHECK(r1 == &boat_plugin_host_active(&plugin.host)->voyage.route && plugin.watching);
-    observe(&session, r1->shelters[1].position, (Vector2) { 0 });
+    observe(&session, r1->shelters[1].position, (BoatVec2) { 0 });
     CHECK(session.voyage.shelter == 1);
 
     // F5 after a rename applies it with progress kept.
@@ -1267,12 +1268,12 @@ static int game_controls(void)
 
 // Drive native observation at exact virtual ticks; physics placement is independent of this
 // adapter test. The production loop uses the identical before/after calls around each tick.
-static void observe_objective(WakePlugin *p, BoatSession *s, unsigned tick, Vector2 position)
+static void observe_objective(WakePlugin *p, BoatSession *s, unsigned tick, BoatVec2 position)
 {
     wake_plugin_before_tick(p);
     boat_session_set_tick(s, tick);
     boat_voyage_step_events(
-        &s->voyage, position, (Vector2) { 0 }, boat_session_time(s), &s->voyage_events);
+        &s->voyage, position, (BoatVec2) { 0 }, boat_session_time(s), &s->voyage_events);
     wake_plugin_after_tick(p, s);
 }
 
@@ -1286,7 +1287,7 @@ static int lossless_events(void)
     boat_voyage_start(&v, &route, 0);
     v.observed = true;
     BoatVoyageEvents events;
-    boat_voyage_step_events(&v, route.arrival_centre, (Vector2) { 0 }, 1, &events);
+    boat_voyage_step_events(&v, route.arrival_centre, (BoatVec2) { 0 }, 1, &events);
     CHECK(events.count == 5);
     CHECK(events.items[0].kind == BOAT_VOYAGE_SHELTER && events.items[0].shelter == 1);
     CHECK(events.items[1].kind == BOAT_VOYAGE_SHELTER && events.items[1].shelter == 2);
@@ -1294,9 +1295,9 @@ static int lossless_events(void)
     CHECK(events.items[3].kind == BOAT_VOYAGE_EXPOSED);
     CHECK(events.items[4].kind == BOAT_VOYAGE_ARRIVED && v.arrived);
     CHECK(v.event == BOAT_VOYAGE_ARRIVED); // Retain the old latest-event presentation.
-    boat_voyage_step_events(&v, (Vector2) { -1000, -1000 }, (Vector2) { 0 }, 2, &events);
+    boat_voyage_step_events(&v, (BoatVec2) { -1000, -1000 }, (BoatVec2) { 0 }, 2, &events);
     CHECK(events.count == 1 && events.items[0].kind == BOAT_VOYAGE_SHELTERED);
-    boat_voyage_step_events(&v, (Vector2) { -1000, -1000 }, (Vector2) { 0 }, 3, &events);
+    boat_voyage_step_events(&v, (BoatVec2) { -1000, -1000 }, (BoatVec2) { 0 }, 3, &events);
     CHECK(!events.count);
     return 0;
 }
@@ -1735,8 +1736,8 @@ static bool same_presentation(const BoatPresentation *a, const BoatPresentation 
         || a->seen_landings != b->seen_landings || a->fall_speed != b->fall_speed)
         return false;
     for (unsigned i = 0; i < BOAT_FLAG_POINTS; ++i) {
-        Vector3 x = a->flag.surface.points[i], y = b->flag.surface.points[i];
-        Vector3 u = a->flag.previous[i], v = b->flag.previous[i];
+        BoatVec3 x = a->flag.surface.points[i], y = b->flag.surface.points[i];
+        BoatVec3 u = a->flag.previous[i], v = b->flag.previous[i];
         if (x.x != y.x || x.y != y.y || x.z != y.z || u.x != v.x || u.y != v.y || u.z != v.z)
             return false;
     }
@@ -1833,7 +1834,7 @@ static int preview_seek(void)
         CHECK(waterfront_traffic_wakes_step(&traffic, boat_session_time(&s) + BOAT_TICK_SECONDS));
         CHECK(boat_session_step(&s, ticks[i].input));
         BoatWakeStern stern = boat_wake_stern(&s.boat, &s.world, boat_session_time(&s));
-        CHECK(boat_wake_objects_track(&objects, 0, (Vector2) { (float)stern.x, (float)stern.z },
+        CHECK(boat_wake_objects_track(&objects, 0, (BoatVec2) { (float)stern.x, (float)stern.z },
             (float)hypot(stern.vx, stern.vz), (float)stern.wet));
         wake_plugin_after_tick(&p, &s);
     }
@@ -2013,7 +2014,7 @@ static int default_sessions(void)
     CHECK(boat_course_digest(s.course_definition) == BOAT_COURSE_STANDARD_DIGEST);
     CHECK(!memcmp(s.course_definition, &boat_fixture_course_default, sizeof(BoatCourseDefinition)));
     boat_session_start_course(&s);
-    CHECK(Vector2Equals(s.boat.position, boat_fixture_course_default.start));
+    CHECK(boat_vec2_equals(s.boat.position, boat_fixture_course_default.start));
     wake_plugin_close(&p, &s);
     CHECK(s.course_definition == NULL);
     boat_session_destroy(&s);
@@ -2052,7 +2053,7 @@ static int drive_tour(const BoatHandling *handling, BoatHull footprint, double *
     CHECK(wake_plugin_open_catalog(&p, entry, &s));
     const BoatVoyageRoute *route = s.voyage_route;
     CHECK(route && route->ordered && route->shelter_count >= 20);
-    CHECK(Vector2Equals(s.boat.position, route->shelters[0].position));
+    CHECK(boat_vec2_equals(s.boat.position, route->shelters[0].position));
     s.presentation_enabled = false;
     s.handling = handling;
     // Throttle settings give the Grodan's push whatever the engine.
@@ -2065,44 +2066,41 @@ static int drive_tour(const BoatHandling *handling, BoatHull footprint, double *
     uint64_t limit = (uint64_t)(3600 / BOAT_TICK_SECONDS);
     while (!s.voyage.arrived && s.tick < limit) {
         // Advance past legs whose end the boat's projection has passed.
-        Vector2 at = s.boat.position, to = route->shelters[leg + 1].position;
+        BoatVec2 at = s.boat.position, to = route->shelters[leg + 1].position;
         for (;;) {
-            Vector2 from = route->shelters[leg].position;
+            BoatVec2 from = route->shelters[leg].position;
             to = route->shelters[leg + 1].position;
-            Vector2 along = Vector2Subtract(to, from);
-            float t = Vector2DotProduct(Vector2Subtract(at, from), along)
-                / Vector2DotProduct(along, along);
+            BoatVec2 along = boat_vec2_sub(to, from);
+            float t = boat_vec2_dot(boat_vec2_sub(at, from), along) / boat_vec2_dot(along, along);
             if (t < 1 || leg + 1 == last)
                 break;
             ++leg;
         }
         // Look 12 m ahead along the polyline from the projection.
-        Vector2 from = route->shelters[leg].position;
-        Vector2 along = Vector2Subtract(to, from);
-        float length = Vector2Length(along);
-        float t
-            = Clamp(Vector2DotProduct(Vector2Subtract(at, from), along) / (length * length), 0, 1);
+        BoatVec2 from = route->shelters[leg].position;
+        BoatVec2 along = boat_vec2_sub(to, from);
+        float length = boat_vec2_len(along);
+        float t = Clamp(boat_vec2_dot(boat_vec2_sub(at, from), along) / (length * length), 0, 1);
         float ahead = t * length + 12;
         unsigned k = leg;
-        while (ahead > Vector2Distance(route->shelters[k].position, route->shelters[k + 1].position)
+        while (ahead > boat_vec2_dist(route->shelters[k].position, route->shelters[k + 1].position)
             && k + 1 < last) {
-            ahead -= Vector2Distance(route->shelters[k].position, route->shelters[k + 1].position);
+            ahead -= boat_vec2_dist(route->shelters[k].position, route->shelters[k + 1].position);
             ++k;
         }
-        Vector2 a = route->shelters[k].position, b = route->shelters[k + 1].position;
-        Vector2 aim = Vector2Add(a,
-            Vector2Scale(
-                Vector2Normalize(Vector2Subtract(b, a)), fminf(ahead, Vector2Distance(a, b))));
-        Vector2 offset = Vector2Subtract(aim, at);
-        Vector2 forward = { sinf(s.boat.heading), -cosf(s.boat.heading) };
-        Vector2 right = { cosf(s.boat.heading), sinf(s.boat.heading) };
-        float bearing
-            = atan2f(Vector2DotProduct(offset, right), Vector2DotProduct(offset, forward));
+        BoatVec2 a = route->shelters[k].position, b = route->shelters[k + 1].position;
+        BoatVec2 aim = boat_vec2_add(a,
+            boat_vec2_scale(
+                boat_vec2_norm(boat_vec2_sub(b, a)), fminf(ahead, boat_vec2_dist(a, b))));
+        BoatVec2 offset = boat_vec2_sub(aim, at);
+        BoatVec2 forward = { sinf(s.boat.heading), -cosf(s.boat.heading) };
+        BoatVec2 right = { cosf(s.boat.heading), sinf(s.boat.heading) };
+        float bearing = atan2f(boat_vec2_dot(offset, right), boat_vec2_dot(offset, forward));
         // Yaw damping stops the long hull swinging past the new course after a turn.
         float wheel = Clamp(bearing * 2.5f - s.boat.yaw_velocity * 8.0f, -1, 1);
         // Most of the way along the canals, slow through turns and the narrowest channels (the
         // smallest stop radius), full on the river, dead slow at the pier.
-        float remaining = Vector2Distance(at, route->arrival_centre);
+        float remaining = boat_vec2_dist(at, route->arrival_centre);
         float throttle = scale
             * (leg + 1 == last && remaining < 60            ? .12f
                     : fabsf(bearing) > .35f                 ? .3f
@@ -2117,15 +2115,15 @@ static int drive_tour(const BoatHandling *handling, BoatHull footprint, double *
             order = s.voyage.shelter;
         }
         // The hull's footprint, every metre along each side.
-        forward = (Vector2) { sinf(s.boat.heading), -cosf(s.boat.heading) };
-        right = (Vector2) { cosf(s.boat.heading), sinf(s.boat.heading) };
+        forward = (BoatVec2) { sinf(s.boat.heading), -cosf(s.boat.heading) };
+        right = (BoatVec2) { cosf(s.boat.heading), sinf(s.boat.heading) };
         bool touch = false;
         for (float along_m = -footprint.stern; along_m <= footprint.bow && !touch; along_m += 1)
             for (int side = -1; side <= 1 && !touch; side += 2)
                 touch = !boat_map_water(&outer()->map,
-                    Vector2Add(s.boat.position,
-                        Vector2Add(Vector2Scale(forward, along_m),
-                            Vector2Scale(right, side * footprint.half_beam))),
+                    boat_vec2_add(s.boat.position,
+                        boat_vec2_add(boat_vec2_scale(forward, along_m),
+                            boat_vec2_scale(right, side * footprint.half_beam))),
                     0);
         touching += touch;
         // GH2: the bridges the tour passes under and the lowest underside over the boat.

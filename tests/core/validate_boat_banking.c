@@ -1,8 +1,8 @@
 #include "core/boat_map.h"
+#include "core/boat_raylib_bridge.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "render/boat_view.h"
 #include "support/boat_banking_fixture.h"
 #include "support/boat_fixtures.h"
@@ -21,13 +21,13 @@
         }                                                                                          \
     } while (0)
 
-static Vector2 forward(float heading) { return (Vector2) { sinf(heading), -cosf(heading) }; }
-static Vector2 right(float heading) { return (Vector2) { cosf(heading), sinf(heading) }; }
+static BoatVec2 forward(float heading) { return (BoatVec2) { sinf(heading), -cosf(heading) }; }
+static BoatVec2 right(float heading) { return (BoatVec2) { cosf(heading), sinf(heading) }; }
 
 static float energy(const Boat *boat)
 {
     // Normalized horizontal mass=1, yaw inertia=2.2; excludes imposed tow work.
-    return .5f * Vector2LengthSqr(boat->velocity) + 1.1f * boat->yaw_velocity * boat->yaw_velocity;
+    return .5f * boat_vec2_len_sqr(boat->velocity) + 1.1f * boat->yaw_velocity * boat->yaw_velocity;
 }
 
 static bool open_water(const Boat *boat)
@@ -66,21 +66,21 @@ static void row(FILE *report, const char *name, int tick, const BoatSession *ses
     if (!report)
         return;
     const Boat *before = &session->boat;
-    float u = Vector2DotProduct(Vector2Subtract(before->velocity,
-                                    boat_water_current(session->world.water, before->position)),
+    float u = boat_vec2_dot(
+        boat_vec2_sub(before->velocity, boat_water_current(session->world.water, before->position)),
         forward(before->heading));
     fprintf(report,
         "%s,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g\n",
         name, tick, tick * (double)BOAT_STEP, u, before->wheel, before->engine_angle,
         before->planing, before->yaw_velocity, before->roll, before->roll_velocity, before->height,
         before->pitch, energy(before), acceleration, radius, residual,
-        Vector2DotProduct(before->velocity, right(before->heading)), before->turn_roll_load);
+        boat_vec2_dot(before->velocity, right(before->heading)), before->turn_roll_load);
 }
 
 // Independent finite-difference force measurement: production never reads this diagnostic.
 static int check_filter(const Boat *before, const Boat *after, float measured_load)
 {
-    float u = Vector2DotProduct(before->velocity, forward(before->heading));
+    float u = boat_vec2_dot(before->velocity, forward(before->heading));
     float blend = Clamp((u - 1) / 5, 0, 1);
     blend = blend * blend * (3 - 2 * blend);
     float gain = .12f + (0.28f - .12f) * after->planing * blend;
@@ -126,7 +126,7 @@ static int validate_core(void)
     }
     // Reverse keeps the low gain, even with stale planing state.
     physics_session(&boat, BOAT_LOCATION_BASIN);
-    boat.boat.velocity = (Vector2) { .8f, 3 };
+    boat.boat.velocity = (BoatVec2) { .8f, 3 };
     boat.boat.yaw_velocity = .4f;
     boat.boat.planing = 1;
     BoatSession before = boat;
@@ -138,9 +138,9 @@ static int validate_core(void)
     float reverse_peak = 0;
     for (int tick = 0; tick < 960; ++tick) {
         // External tow at fixed reverse water-relative motion; vertical state evolves.
-        boat.boat.position = (Vector2) { 0 };
-        boat.boat.velocity = Vector2Add(Vector2Scale(forward(boat.boat.heading), -3),
-            Vector2Scale(right(boat.boat.heading), .8f));
+        boat.boat.position = (BoatVec2) { 0 };
+        boat.boat.velocity = boat_vec2_add(boat_vec2_scale(forward(boat.boat.heading), -3),
+            boat_vec2_scale(right(boat.boat.heading), .8f));
         boat.boat.yaw_velocity = .4f;
         boat_session_step(&boat, (BoatInput) { 0 });
         reverse_peak = fmaxf(reverse_peak, fabsf(boat.boat.roll));
@@ -174,12 +174,12 @@ static int validate_sides(void)
             boat.boat.roll = sign * .1f;
             WaterfrontPlayerState pose = { 0 };
             boat_player_pose(SESSION_VIEW(&boat), &boat.presentation.flag, &pose);
-            Matrix rotation = MatrixRotateXYZ(pose.hull.rotation);
+            BoatMat4 rotation = boat_mat4_rotate_xyz(pose.hull.rotation);
             // Simulation starboard is renderer local negative X at every heading.
-            Vector3 starboard = Vector3Transform((Vector3) { -.65f, 0, 0 }, rotation);
-            Vector3 port = Vector3Transform((Vector3) { .65f, 0, 0 }, rotation);
-            Vector2 rendered_right = { -cosf(boat.boat.heading), sinf(boat.boat.heading) };
-            CHECK(Vector2DotProduct((Vector2) { starboard.x, starboard.z }, rendered_right) > .64f);
+            BoatVec3 starboard = boat_vec3_transform((BoatVec3) { -.65f, 0, 0 }, rotation);
+            BoatVec3 port = boat_vec3_transform((BoatVec3) { .65f, 0, 0 }, rotation);
+            BoatVec2 rendered_right = { -cosf(boat.boat.heading), sinf(boat.boat.heading) };
+            CHECK(boat_vec2_dot((BoatVec2) { starboard.x, starboard.z }, rendered_right) > .64f);
             CHECK(sign * (port.y - starboard.y) > .12f);
             CHECK(fabsf(starboard.y + .65f * sinf(boat.boat.roll)) < .000001f);
         }
@@ -235,9 +235,8 @@ static int validate_free(void)
             boat_session_step(&repeat, (BoatInput) { .steering_rate = wheel });
             CHECK(same_state(&boat, &repeat));
             CHECK(open_water(&boat.boat));
-            float load
-                = Vector2DotProduct(Vector2Subtract(boat.boat.velocity, before.boat.velocity),
-                      right(before.boat.heading))
+            float load = boat_vec2_dot(boat_vec2_sub(boat.boat.velocity, before.boat.velocity),
+                             right(before.boat.heading))
                 / BOAT_STEP;
             CHECK(check_filter(&before.boat, &boat.boat, load) == 0);
             if (scenario == 4)
@@ -267,9 +266,9 @@ static void prescribe(Boat *boat, float speed, float slip, float yaw)
 {
     // External tow work: only horizontal position/velocity/yaw and planing are imposed.
     // Recenter on spatially uniform calm water; heave, pitch and roll keep evolving.
-    boat->position = (Vector2) { 0 };
-    boat->velocity = Vector2Add(
-        Vector2Scale(forward(boat->heading), speed), Vector2Scale(right(boat->heading), slip));
+    boat->position = (BoatVec2) { 0 };
+    boat->velocity = boat_vec2_add(boat_vec2_scale(forward(boat->heading), speed),
+        boat_vec2_scale(right(boat->heading), slip));
     boat->yaw_velocity = yaw;
     boat->planing = 1;
 }
@@ -280,7 +279,7 @@ static float probe_planing(float speed, float slip, float yaw, float planing)
     physics_session(&boat, BOAT_LOCATION_BASIN);
     prescribe(&boat.boat, speed, slip, yaw);
     boat.boat.planing = planing;
-    Vector2 velocity = boat.boat.velocity;
+    BoatVec2 velocity = boat.boat.velocity;
     boat_session_step(&boat, (BoatInput) { 0 });
     return (boat.boat.velocity.x - velocity.x) / BOAT_STEP;
 }
@@ -327,9 +326,8 @@ static int validate_tow(void)
                 BoatSession before = boat;
                 boat_session_step(&boat, (BoatInput) { 0 });
                 CHECK(open_water(&boat.boat));
-                float load
-                    = Vector2DotProduct(Vector2Subtract(boat.boat.velocity, before.boat.velocity),
-                          right(before.boat.heading))
+                float load = boat_vec2_dot(boat_vec2_sub(boat.boat.velocity, before.boat.velocity),
+                                 right(before.boat.heading))
                     / BOAT_STEP;
                 CHECK(check_filter(&before.boat, &boat.boat, load) == 0);
                 float residual = load - target;
@@ -409,7 +407,7 @@ static int validate_blend_flow(void)
         BoatSession still, flow;
         physics_session(&still, BOAT_LOCATION_BASIN);
         flow = still;
-        flow.world.water.current = (Vector2) { 1.7f, -.8f };
+        flow.world.water.current = (BoatVec2) { 1.7f, -.8f };
         float lo = -4, hi = 4, target = 64.0f / 30;
         CHECK(probe_planing(8, lo, 8.0f / 30, trial * .5f) > target);
         CHECK(probe_planing(8, hi, 8.0f / 30, trial * .5f) < target);
@@ -425,14 +423,13 @@ static int validate_blend_flow(void)
             prescribe(&still.boat, 8, slip, 8.0f / 30);
             prescribe(&flow.boat, 8, slip, 8.0f / 30);
             still.boat.planing = flow.boat.planing = trial * .5f;
-            flow.boat.velocity = Vector2Add(flow.boat.velocity, flow.world.water.current);
+            flow.boat.velocity = boat_vec2_add(flow.boat.velocity, flow.world.water.current);
             // Flat, spatially uniform flow: recentering is legitimate external tow work.
             BoatSession before = still;
             boat_session_step(&still, (BoatInput) { 0 });
             boat_session_step(&flow, (BoatInput) { 0 });
-            float load
-                = Vector2DotProduct(Vector2Subtract(still.boat.velocity, before.boat.velocity),
-                      right(before.boat.heading))
+            float load = boat_vec2_dot(boat_vec2_sub(still.boat.velocity, before.boat.velocity),
+                             right(before.boat.heading))
                 / BOAT_STEP;
             // The tow preserves evolving heave/pitch. A temporarily dry stern now loses
             // skeg resistance; predict that missing force independently from local flow.
@@ -501,7 +498,7 @@ static int validate_transitions(void)
 {
     BoatSession a, b;
     physics_session(&a, BOAT_LOCATION_BASIN);
-    a.boat.position = (Vector2) { 0, 40 };
+    a.boat.position = (BoatVec2) { 0, 40 };
     a.boat.velocity.y = -12;
     a.boat.throttle = 1;
     b = a;
@@ -519,7 +516,7 @@ static int validate_transitions(void)
         CHECK(fabsf(a.boat.roll_velocity + b.boat.roll_velocity) < .00005f);
         CHECK(fabsf(a.boat.height - b.boat.height) < .00001f
             && fabsf(a.boat.pitch - b.boat.pitch) < .00001f);
-        CHECK(fabsf(Vector2Length(a.boat.velocity) - Vector2Length(b.boat.velocity)) < .00005f);
+        CHECK(fabsf(boat_vec2_len(a.boat.velocity) - boat_vec2_len(b.boat.velocity)) < .00005f);
         CHECK(fabsf(a.boat.roll - before.boat.roll - a.boat.roll_velocity * BOAT_STEP) < .000001f);
         if (tick == 480)
             CHECK(a.boat.roll > DEG2RAD); // Existing bank survives opposite wheel command.
@@ -528,7 +525,7 @@ static int validate_transitions(void)
             crossing_tick = tick;
         }
         peak = fmaxf(peak, fabsf(a.boat.roll));
-        float load = Vector2DotProduct(Vector2Subtract(a.boat.velocity, before.boat.velocity),
+        float load = boat_vec2_dot(boat_vec2_sub(a.boat.velocity, before.boat.velocity),
                          right(before.boat.heading))
             / BOAT_STEP;
         row(report, "mirror_transition", tick, &before, load, 0, 0);
@@ -546,7 +543,7 @@ static int validate_transitions(void)
         boat_session_step(&a, (BoatInput) { 0 });
         CHECK(open_water(&a.boat));
         CHECK(energy(&a.boat) <= energy(&before.boat) + .00002f);
-        float load = Vector2DotProduct(Vector2Subtract(a.boat.velocity, before.boat.velocity),
+        float load = boat_vec2_dot(boat_vec2_sub(a.boat.velocity, before.boat.velocity),
                          right(before.boat.heading))
             / BOAT_STEP;
         CHECK(check_filter(&before.boat, &a.boat, load) == 0);
@@ -580,7 +577,7 @@ static int validate_straightening(void)
                 && fabsf(a.boat.roll_velocity + b.boat.roll_velocity) < .00005f);
             CHECK(fabsf(a.boat.roll - before.boat.roll - a.boat.roll_velocity * BOAT_STEP)
                 < .000001f);
-            float load = Vector2DotProduct(Vector2Subtract(a.boat.velocity, before.boat.velocity),
+            float load = boat_vec2_dot(boat_vec2_sub(a.boat.velocity, before.boat.velocity),
                              right(before.boat.heading))
                 / BOAT_STEP;
             CHECK(check_filter(&before.boat, &a.boat, load) == 0);
@@ -635,13 +632,13 @@ static int wave_turn(int trial)
     const char *names[] = { "beam", "head", "following", "scripted_wake", "own_wake", "calm_long" };
     BoatSession boat;
     physics_session(&boat, BOAT_LOCATION_BASIN);
-    boat.boat.position = (Vector2) { 0, 0 };
+    boat.boat.position = (BoatVec2) { 0, 0 };
     boat.boat.velocity.y = -8;
     boat.boat.throttle = .55f;
     if (trial < 3) {
         boat.world.water = boat_water_gentle();
         boat.boat.heading = atan2f(.6f, .8f) + (trial == 0 ? PI / 2 : trial == 1 ? 0 : PI);
-        boat.boat.velocity = Vector2Scale(forward(boat.boat.heading), 8);
+        boat.boat.velocity = boat_vec2_scale(forward(boat.boat.heading), 8);
     } else if (trial == 3) {
         boat.world.water = boat_water_test(false, false, true);
         boat.boat.position.y = 1.6f;
@@ -692,12 +689,12 @@ static int wave_turn(int trial)
         CHECK(finite_state(&boat.boat) && fabsf(boat.boat.roll) < 30 * DEG2RAD);
     }
     CHECK(fabsf(boat.boat.roll) < .0001f && fabsf(boat.boat.roll_velocity) < .0001f);
-    Vector2 rest = boat.boat.position;
+    BoatVec2 rest = boat.boat.position;
     for (int tick = 0; tick < 14400; ++tick)
         boat_session_step(&boat, (BoatInput) { 0 });
-    printf("rest_drift=%g speed=%g\n", Vector2Distance(rest, boat.boat.position),
-        Vector2Length(boat.boat.velocity));
-    CHECK(Vector2Distance(rest, boat.boat.position) < .001f && fabsf(boat.boat.roll) < .000001f);
+    printf("rest_drift=%g speed=%g\n", boat_vec2_dist(rest, boat.boat.position),
+        boat_vec2_len(boat.boat.velocity));
+    CHECK(boat_vec2_dist(rest, boat.boat.position) < .001f && fabsf(boat.boat.roll) < .000001f);
     return 0;
 }
 
@@ -712,12 +709,12 @@ static bool footprint_clear(const BoatSession *session)
 {
     const Boat *boat = &session->boat;
     bool mapped = session->world.definition->mapped;
-    const Vector2 samples[]
+    const BoatVec2 samples[]
         = { { 0, 2 }, { -.75f, 2 }, { .75f, 2 }, { 0, -1.6f }, { -.75f, -1.6f }, { .75f, -1.6f } };
     for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); ++i) {
-        Vector2 p = Vector2Add(boat->position,
-            Vector2Add(Vector2Scale(right(boat->heading), samples[i].x),
-                Vector2Scale(forward(boat->heading), samples[i].y)));
+        BoatVec2 p = boat_vec2_add(boat->position,
+            boat_vec2_add(boat_vec2_scale(right(boat->heading), samples[i].x),
+                boat_vec2_scale(forward(boat->heading), samples[i].y)));
         if (mapped) {
             if (!test_river_water(p, .35f) || waterfront_harbor_contact(p, .35f, NULL))
                 return false;
@@ -760,22 +757,22 @@ static int validate_contacts(void)
         BoatSession boat;
         physics_session(&boat, trial >= 2 ? TEST_RIVER : BOAT_LOCATION_BASIN);
         if (trial < 2) {
-            boat.boat.position = (Vector2) { 116, trial == 0 ? 0 : 76 };
-            boat.boat.velocity = (Vector2) { 8, trial == 0 ? 0 : 8 };
+            boat.boat.position = (BoatVec2) { 116, trial == 0 ? 0 : 76 };
+            boat.boat.velocity = (BoatVec2) { 8, trial == 0 ? 0 : 8 };
             boat.boat.heading = .2f;
         } else if (trial == 2 || trial == 3) {
-            boat.boat.position = trial == 2 ? (Vector2) { -34, 35 } : (Vector2) { 0, 182 };
+            boat.boat.position = trial == 2 ? (BoatVec2) { -34, 35 } : (BoatVec2) { 0, 182 };
             boat.boat.heading = trial == 2 ? -PI / 2 : PI / 2;
-            boat.boat.velocity = Vector2Scale(forward(boat.boat.heading), 8);
+            boat.boat.velocity = boat_vec2_scale(forward(boat.boat.heading), 8);
         } else {
             int vessel = trial - 4;
             WaterfrontVesselMotion ship = waterfront_traffic_motion(vessel, 40);
             BoatModelSpec spec = waterfront_traffic_spec(vessel);
             boat_session_set_tick(&boat, 4800);
-            boat.boat.position = Vector2Add((Vector2) { -ship.position.x, ship.position.z },
-                Vector2Scale(right(ship.heading), spec.beam * .5f + 3));
+            boat.boat.position = boat_vec2_add((BoatVec2) { -ship.position.x, ship.position.z },
+                boat_vec2_scale(right(ship.heading), spec.beam * .5f + 3));
             boat.boat.heading = ship.heading - PI / 2;
-            boat.boat.velocity = Vector2Scale(forward(boat.boat.heading), 8);
+            boat.boat.velocity = boat_vec2_scale(forward(boat.boat.heading), 8);
         }
         int impacts = 0;
         float peak = 0, max_load_error = 0;
@@ -785,7 +782,7 @@ static int validate_contacts(void)
             BoatSession probe_boat = boat;
             probe_boat.world.resources = test_world(BOAT_LOCATION_BASIN);
             probe_boat.world.definition = probe_boat.world.resources->definition;
-            probe_boat.boat.position = (Vector2) { 0 };
+            probe_boat.boat.position = (BoatVec2) { 0 };
             boat_session_step(&probe_boat, (BoatInput) { 0 });
             boat_session_step(&boat, (BoatInput) { 0 });
             float error = fabsf(boat.boat.turn_roll_load - probe_boat.boat.turn_roll_load);
@@ -793,7 +790,7 @@ static int validate_contacts(void)
             CHECK(error < .000001f);
             CHECK(fabsf(boat.boat.roll - probe_boat.boat.roll) < .000001f
                 && fabsf(boat.boat.roll_velocity - probe_boat.boat.roll_velocity) < .000001f);
-            if (Vector2Distance(boat.boat.velocity, probe_boat.boat.velocity) > .001f)
+            if (boat_vec2_dist(boat.boat.velocity, probe_boat.boat.velocity) > .001f)
                 ++impacts;
             CHECK(footprint_clear(&boat) && finite_state(&boat.boat));
             peak = fmaxf(peak, fabsf(boat.boat.roll));

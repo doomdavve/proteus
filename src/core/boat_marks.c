@@ -98,7 +98,7 @@ bool boat_marks_validate(const BoatMarkSet *marks, BoatMarkDiagnostic *d)
 }
 
 bool boat_marks_check_map(
-    const BoatMarkSet *marks, const BoatMap *map, Vector2 half_extent, BoatMarkDiagnostic *d)
+    const BoatMarkSet *marks, const BoatMap *map, BoatVec2 half_extent, BoatMarkDiagnostic *d)
 {
     for (unsigned i = 0; i < marks->count; ++i) {
         const BoatMark *m = &marks->items[i];
@@ -108,7 +108,7 @@ bool boat_marks_check_map(
             if (!(fabsf(m->x) + m->radius < half_extent.x
                     && fabsf(m->z) + m->radius < half_extent.y))
                 return fail(d, at, "must lie inside the basin walls");
-        } else if (!boat_map_water(map, (Vector2) { m->x, m->z }, BOAT_MARK_WATER_CLEARANCE)) {
+        } else if (!boat_map_water(map, (BoatVec2) { m->x, m->z }, BOAT_MARK_WATER_CLEARANCE)) {
             return fail(d, at, "centre must be open water with 4 m clearance");
         }
     }
@@ -156,7 +156,7 @@ void boat_marks_tracker_reset(BoatMarkTracker *tracker)
     memset(tracker->inside, BOAT_MARK_NONE, sizeof(tracker->inside));
 }
 
-static unsigned char mark_at(const BoatMarkSet *marks, Vector2 position)
+static unsigned char mark_at(const BoatMarkSet *marks, BoatVec2 position)
 {
     for (unsigned i = 0; i < marks->count; ++i) {
         const BoatMark *m = &marks->items[i];

@@ -56,8 +56,8 @@ int main(void)
     CHECK(renderer.stats.rasterized == renderer.stats.front_triangles);
 
     // The apex lies behind the near plane; clipping must retain the visible portion.
-    Vector3 vertices[] = { { -1, -1, 2 }, { 0, 1, -0.5f }, { 1, -1, 2 } };
-    Triangle3D triangle = { { 0, 1, 2 }, WHITE };
+    BoatVec3 vertices[] = { { -1, -1, 2 }, { 0, 1, -0.5f }, { 1, -1, 2 } };
+    Triangle3D triangle = { { 0, 1, 2 }, { 255, 255, 255, 255 } };
     Mesh3D mesh = { vertices, &triangle, 1 };
     Transform3D identity = { .scale = { 1, 1, 1 } };
     memset(pixels, 0, sizeof(pixels));
@@ -76,7 +76,7 @@ int main(void)
 
     // This triangle lies on z = y + 3. At pixel (40,30), perspective gives
     // inverse_z = (1 + 0.5 / focal_length) / 3, independently of barycentric code.
-    vertices[1] = (Vector3) { 0, 1, 4 };
+    vertices[1] = (BoatVec3) { 0, 1, 4 };
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
     renderer3d_draw_mesh(&renderer, &mesh, identity);
     float expected_depth = (1.0f + 0.5f / renderer.focal_length) / 3.0f;
@@ -84,7 +84,7 @@ int main(void)
 
     // Emissive windows retain their color away from the sun, but are still occluded.
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (Vector3) { 0, 0, 1 }));
-    triangle.color = (Color) { 230, 169, 88, 255 };
+    triangle.color = (BoatColor) { 230, 169, 88, 255 };
     renderer3d_draw_emissive_mesh(&renderer, &mesh, identity);
     CHECK(memcmp(&pixels[30 * 80 + 40], &triangle.color, sizeof(Color)) == 0);
     CHECK(fabsf(renderer.depth[30 * 80 + 40] - expected_depth) < 0.00001f);
@@ -93,10 +93,10 @@ int main(void)
     Color occluder = pixels[30 * 80 + 40];
     renderer3d_draw_emissive_mesh(&renderer, &mesh, identity);
     CHECK(memcmp(&pixels[30 * 80 + 40], &occluder, sizeof(Color)) == 0);
-    triangle.color = WHITE;
+    triangle.color = (BoatColor) { 255, 255, 255, 255 };
 
     // Fully outside each of the six frustum planes, including behind the camera.
-    const Vector3 outside[] = {
+    const BoatVec3 outside[] = {
         { 0, 0, -10 },
         { 0, 0, 30 },
         { -100, 0, 0 },
@@ -224,8 +224,8 @@ int main(void)
     WaterfrontTrafficFrame traffic = { .vessel_count = 1 };
     traffic.mesh[0] = 0;
     traffic.vessels[0].pose = (Transform3D) { .position = { 100, 0, 100 }, .scale = { 1, 1, 1 } };
-    traffic.vessels[0].lights[0] = (Vector3) { 0, 0, 3 };
-    traffic.vessels[0].lights[1] = traffic.vessels[0].lights[2] = (Vector3) { 100, 0, 100 };
+    traffic.vessels[0].lights[0] = (BoatVec3) { 0, 0, 3 };
+    traffic.vessels[0].lights[1] = traffic.vessels[0].lights[2] = (BoatVec3) { 100, 0, 100 };
     const Color lamp = { 222, 70, 52, 255 };
     Vector3 incoming = { .5f, .5f, .5f };
     memset(pixels, 0, sizeof(pixels));
@@ -246,7 +246,7 @@ int main(void)
     wake.wakes[0].pose = (Transform3D) {
         .position = { 0, 0, 3 }, .rotation = { -PI / 2, 0, 0 }, .scale = { 1, 1, 1 }
     };
-    wake.wakes[0].color = (Color) { 200, 100, 50, 255 };
+    wake.wakes[0].color = (BoatColor) { 200, 100, 50, 255 };
     memset(pixels, 0, sizeof(pixels));
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
     renderer.emissive_tint = incoming;

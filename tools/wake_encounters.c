@@ -1,6 +1,6 @@
 /* R0 source-off propagation and coupled encounter baselines, using production queries/physics. */
+#include "core/boat_raylib_bridge.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "support/boat_test_session.h"
 #include <math.h>
 #include <stdio.h>
@@ -18,10 +18,10 @@ static BoatWakeObjects seed(unsigned age)
 {
     BoatWakeObjects w;
     CHECK(boat_wake_objects_init(&w, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
-    CHECK(boat_wake_objects_track(&w, 0, (Vector2) { -3.75f, 0 }, 15, 1));
+    CHECK(boat_wake_objects_track(&w, 0, (BoatVec2) { -3.75f, 0 }, 15, 1));
     for (unsigned t = 1; t <= 60; ++t) {
         boat_wake_objects_advance(&w);
-        CHECK(boat_wake_objects_track(&w, 0, (Vector2) { -3.75f + t / 8.0f, 0 }, 15, 1));
+        CHECK(boat_wake_objects_track(&w, 0, (BoatVec2) { -3.75f + t / 8.0f, 0 }, 15, 1));
     }
     for (unsigned t = 0; t < age; ++t)
         boat_wake_objects_advance(&w);
@@ -47,12 +47,12 @@ int main(int argc, char **argv)
     for (unsigned age = 1; age < 2040; ++age) {
         boat_wake_objects_advance(&w);
         BoatWakeObjects crossed = w, cancelled = w, perpendicular = w;
-        perpendicular.objects[0].direction = (Vector2) { 0, 1 };
+        perpendicular.objects[0].direction = (BoatVec2) { 0, 1 };
         crossed.objects[BOAT_OBJECT_PER_BOAT] = perpendicular.objects[0];
         cancelled.objects[BOAT_OBJECT_PER_BOAT] = w.objects[0];
         cancelled.objects[BOAT_OBJECT_PER_BOAT].amplitude *= -1;
         for (unsigned point = 0; point < 3; ++point) {
-            Vector2 p = { .25f + point * .7f, 4 + point * 6 };
+            BoatVec2 p = { .25f + point * .7f, 4 + point * 6 };
             BoatWakeObjectSample a = boat_wake_objects_query(&w, p);
             BoatWakeObjectSample b = boat_wake_objects_query(&perpendicular, p);
             BoatWakeObjectSample c = boat_wake_objects_query(&crossed, p);
@@ -67,7 +67,7 @@ int main(int argc, char **argv)
             worst_sum = fmaxf(worst_sum, residual);
             float gradient_error = 0;
             for (unsigned axis = 0; axis < 2; ++axis) {
-                Vector2 low = p, high = p;
+                BoatVec2 low = p, high = p;
                 if (axis) {
                     low.y -= .002f;
                     high.y += .002f;
@@ -117,10 +117,10 @@ int main(int argc, char **argv)
                 BoatSession boat;
                 physics_session(&boat, BOAT_LOCATION_BASIN);
                 float angle = angles[ai] * DEG2RAD, radius = .9f + 2.4f * ages[ti] / 120;
-                boat.boat.position = (Vector2) { -12 * sinf(angle), radius + 12 * cosf(angle) };
+                boat.boat.position = (BoatVec2) { -12 * sinf(angle), radius + 12 * cosf(angle) };
                 boat.boat.heading = angle;
                 boat.boat.velocity
-                    = (Vector2) { speeds[si] * sinf(angle), -speeds[si] * cosf(angle) };
+                    = (BoatVec2) { speeds[si] * sinf(angle), -speeds[si] * cosf(angle) };
                 boat.boat.throttle = boat.boat.engine_response = .7f;
                 boat.boat.planing = 1;
                 boat.world.water.objects = &wave;
@@ -140,7 +140,7 @@ int main(int argc, char **argv)
                     BoatWakeStern stern
                         = boat_wake_stern(&boat.boat, &boat.world, boat_session_time(&boat));
                     BoatWakeObjectSample surface = boat_wake_objects_query(
-                        &wave, (Vector2) { (float)stern.x, (float)stern.z });
+                        &wave, (BoatVec2) { (float)stern.x, (float)stern.z });
                     if (!encountered && stern.wet > .05 && fabsf(surface.height) > .05f) {
                         encountered = true;
                         encounter_speed = (float)hypot(stern.vx, stern.vz);

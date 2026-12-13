@@ -92,7 +92,7 @@ static BoatSceneDefinition *scene_with_visitor(void)
     return &scene;
 }
 
-static int traffic_hits(const BoatSceneDefinition *scene, double time, Vector2 sim_position)
+static int traffic_hits(const BoatSceneDefinition *scene, double time, BoatVec2 sim_position)
 {
     WaterfrontTrafficContact c;
     return waterfront_traffic_contact_height_scene(scene, sim_position, (float)(M_PI / 2), 2.5f,
@@ -144,14 +144,14 @@ int main(void)
         waterfront_traffic_evaluate_scene(scene, (BoatWater) { 0 }, t, &traffic);
         CHECK(traffic.vessel_count == 1 && traffic.hidden[0]);
         if (present) {
-            Vector2 sim = { -hull.position.x, hull.position.z };
+            BoatVec2 sim = { -hull.position.x, hull.position.z };
             CHECK(traffic_hits(scene, t, sim));
-            Vector3 p = { hull.position.x, 1, hull.position.z };
+            BoatVec3 p = { hull.position.x, 1, hull.position.z };
             CHECK(!waterfront_traffic_camera_clear_scene(scene, p, t, .3f));
         } else {
-            CHECK(!traffic_hits(scene, t, (Vector2) { 12, 195 }));
-            CHECK(!traffic_hits(scene, t, (Vector2) { 0, 170 }));
-            CHECK(waterfront_traffic_camera_clear_scene(scene, (Vector3) { -12, 1, 195 }, t, .3f));
+            CHECK(!traffic_hits(scene, t, (BoatVec2) { 12, 195 }));
+            CHECK(!traffic_hits(scene, t, (BoatVec2) { 0, 170 }));
+            CHECK(waterfront_traffic_camera_clear_scene(scene, (BoatVec3) { -12, 1, 195 }, t, .3f));
         }
     }
 
@@ -254,7 +254,7 @@ int main(void)
     }
 
     // The empty berth owns no static contact and no camera exclusion while the vessel is away.
-    Vector2 slip = { 12, 195 };
+    BoatVec2 slip = { 12, 195 };
     CHECK(!waterfront_harbor_contact_height_scene(
         scene, slip, .3f, -INFINITY, INFINITY, (BoatWater) { 0 }, 0, NULL));
     // Marking the same berth as a static hull makes it a contact: emptiness is what frees it.

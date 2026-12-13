@@ -4,7 +4,8 @@
 #include "core/boat_map.h"
 #include "scenery/boat_scenery.h"
 
-#include "raylib.h"
+#include "core/boat_types.h"
+#include <stdbool.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -38,7 +39,7 @@ uint32_t building_window_facade_seed(uint32_t id_hash, unsigned facade);
 uint32_t building_window_seed(uint32_t facade_seed, unsigned bay, unsigned floor);
 // Daytime glass of a seed: seed % 7 under 3 mid blue, 3 pale, else dark. Occupied windows are lit
 // as the window light rises: the hashed 3 of 8.
-Color building_window_glass(uint32_t seed);
+BoatColor building_window_glass(uint32_t seed);
 bool building_window_occupied(uint32_t seed);
 
 // When a window is lit. A facade record names one of these schedules (the lighting profile of its
@@ -66,7 +67,7 @@ float building_window_lit_share(unsigned profile, int minute);
 // A facade's wall as the mesh gives it: its base corners ORIGIN (a) and END (b), top y, unit
 // direction ALONG from a to b and the outward unit normal (the wall is a, c, b above b).
 typedef struct {
-    Vector3 origin, end, along, normal;
+    BoatVec3 origin, end, along, normal;
     float length, top;
 } BuildingWall;
 
@@ -77,8 +78,8 @@ bool building_wall(const Mesh3D *mesh, const BoatSceneryFacade *facade, Building
 // One window: its quad (bottom left, top left, top right, bottom right, seen from outside), glass
 // and occupancy, and its place in the facade.
 typedef struct {
-    Vector3 corners[4];
-    Color glass;
+    BoatVec3 corners[4];
+    BoatColor glass;
     bool occupied; // Lit when it is the only state given: callers set it from building_window_lit.
     unsigned bay, floor;
     uint32_t seed;
@@ -90,11 +91,11 @@ size_t building_window_count(const BoatSceneryFacade *facade);
 // Window (BAY, FLOOR) of FACADE on WALL in STYLE; false outside the grid.
 bool building_window(const BoatSceneryFacade *facade, const BoatSceneryWindowStyle *style,
     const BuildingWall *wall, unsigned bay, unsigned floor, BuildingWindow *window);
-// One flat coloured face of a window. Color.a is the face's lit share at night: the windows pass
-// mixes the dark glass toward the window light by it (the glass of an occupied window is 255).
+// One flat coloured face of a window. BoatColor.a is the face's lit share at night: the windows
+// pass mixes the dark glass toward the window light by it (the glass of an occupied window is 255).
 typedef struct {
-    Vector3 corners[4]; // As BuildingWindow: bottom left, top left, top right, bottom right.
-    Color color;
+    BoatVec3 corners[4]; // As BuildingWindow: bottom left, top left, top right, bottom right.
+    BoatColor color;
 } BuildingWindowFace;
 
 // The window pane in the plane of the wall, as 4 faces: the glass, and an impression of the

@@ -1,7 +1,7 @@
 #ifndef PROTEUS_GEOMETRY3D_H
 #define PROTEUS_GEOMETRY3D_H
 
-#include "raylib.h"
+#include "core/boat_types.h"
 
 #include <stddef.h>
 
@@ -10,19 +10,22 @@
 // from outside.
 typedef struct {
     unsigned int vertices[3];
-    Color color;
+    BoatColor color;
 } Triangle3D;
 
+_Static_assert(sizeof(Triangle3D) == 16, "Triangle3D matches scenery.bin packed layout");
+_Static_assert(offsetof(Triangle3D, color) == 12, "Triangle3D color offset matches scenery.bin");
+
 typedef struct {
-    const Vector3 *vertices;
+    const BoatVec3 *vertices;
     const Triangle3D *triangles;
     size_t triangle_count;
 } Mesh3D;
 
 typedef struct {
-    Vector3 position;
-    Vector3 rotation; // Radians: local X, then Y, then Z.
-    Vector3 scale; // Positive components; zero or mirrored scales are unsupported.
+    BoatVec3 position;
+    BoatVec3 rotation; // Radians: local X, then Y, then Z.
+    BoatVec3 scale; // Positive components; zero or mirrored scales are unsupported.
 } Transform3D;
 
 #endif

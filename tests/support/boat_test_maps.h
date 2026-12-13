@@ -5,7 +5,7 @@
 // Synthetic map east of the river's reserved crane footprint: a 40 x 20 m basin with a quay
 // wall along z = 0, a 3.5 m quay and one 15 m building wall facing the water. It has derived
 // quay and frontage dressing but no authored river kit. Map east is reflected simulation X.
-static const Vector3 test_harbor_vertices[] = { { 100, 0, -20 }, { 140, 0, -20 }, { 140, 0, 0 },
+static const BoatVec3 test_harbor_vertices[] = { { 100, 0, -20 }, { 140, 0, -20 }, { 140, 0, 0 },
     { 100, 0, 0 }, { 100, 3.5f, 0 }, { 140, 3.5f, 0 }, { 140, 3.5f, 30 }, { 100, 3.5f, 30 },
     { 117.5f, 15, 25 }, { 110, 3.5f, 25 }, { 125, 3.5f, 25 } };
 static const Triangle3D test_harbor_triangles[]
@@ -21,7 +21,7 @@ static inline BoatWorldDefinition test_harbor_definition(const BoatWorldDefiniti
 {
     BoatWorldDefinition definition = *river;
     definition.map = &test_harbor_map;
-    definition.spawn = (Vector2) { -120, -10 };
+    definition.spawn = (BoatVec2) { -120, -10 };
     return definition;
 }
 

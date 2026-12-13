@@ -963,7 +963,7 @@ static bool init_city_scene(WaterfrontGpuScene *scene)
 static bool verify_large_water(void)
 {
     enum { SIDE = 260, POINTS = (SIDE + 1) * (SIDE + 1), TRIANGLES = 2 * SIDE * SIDE };
-    Vector3 *vertices = malloc((POINTS + 3) * sizeof(*vertices));
+    BoatVec3 *vertices = malloc((POINTS + 3) * sizeof(*vertices));
     Triangle3D *triangles = malloc((TRIANGLES + 1) * sizeof(*triangles));
     if (!vertices || !triangles) {
         free(vertices);
@@ -972,7 +972,7 @@ static bool verify_large_water(void)
     }
     for (int z = 0; z <= SIDE; ++z)
         for (int x = 0; x <= SIDE; ++x)
-            vertices[z * (SIDE + 1) + x] = (Vector3) { x - SIDE / 2, 0, z - SIDE / 2 };
+            vertices[z * (SIDE + 1) + x] = (BoatVec3) { x - SIDE / 2, 0, z - SIDE / 2 };
     size_t count = 0;
     for (int z = 0; z < SIDE; ++z)
         for (int x = 0; x < SIDE; ++x) {
@@ -982,9 +982,9 @@ static bool verify_large_water(void)
             triangles[count++] = (Triangle3D) { { b, c, d }, { 45, 79, 104, 255 } };
         }
     // One raised triangle after the water, so that the map has land to draw.
-    vertices[POINTS] = (Vector3) { -SIDE / 2, 0, SIDE / 2 };
-    vertices[POINTS + 1] = (Vector3) { -SIDE / 2, 3, SIDE / 2 + 8 };
-    vertices[POINTS + 2] = (Vector3) { -SIDE / 2 + 8, 0, SIDE / 2 };
+    vertices[POINTS] = (BoatVec3) { -SIDE / 2, 0, SIDE / 2 };
+    vertices[POINTS + 1] = (BoatVec3) { -SIDE / 2, 3, SIDE / 2 + 8 };
+    vertices[POINTS + 2] = (BoatVec3) { -SIDE / 2 + 8, 0, SIDE / 2 };
     triangles[count++]
         = (Triangle3D) { { POINTS, POINTS + 1, POINTS + 2 }, { 150, 140, 120, 255 } };
     Mesh3D mesh = { vertices, triangles, count };

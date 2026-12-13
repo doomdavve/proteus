@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); trimmed SDL 3.4.22 + `SDL_GPU` (optional Web / WebGPU-only) accepted and verified.
-Current milestone: RE1 closed; ready for user approval and PR integration before branching RE2.
-Open: Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 in progress (RE2.1 complete 2026-12-13).
+Current milestone: RE2 on `feat/raylib-exit-m2`; RE2.1 project value types and geometry boundary complete.
+Open: RE2.2–RE2.5, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE2 (branch from integrated RE1 after user approval / PR merge; start RE2.1 value types and geometry boundary).
+Next: RE2.2 (project math in `src/core/`, remove raylib/raymath includes and `proteus_boat_core PUBLIC raylib`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -325,17 +325,22 @@ Refined from the RE1.1 ledger and RE1.4 decisions into five ordered, worker-size
 milestone branch once RE1 is closed and integrated. All five steps keep the shipped raylib app
 playable and obey `tests/lint/check_module_includes.py`.
 
-- **RE2.1 Project value types and geometry boundary:** Introduce minimal project-owned 2D/3D
-  vector, quaternion, 4×4 matrix and byte RGBA color types under `src/core/` (using non-colliding
-  project names so translation units that still include `raylib.h` in RE2–RE4 compile cleanly),
-  and migrate `src/core/geometry3d.h` plus public headers across `proteus_boat_core`,
-  `proteus_boat_net`, `proteus_plugin_data`, `proteus_boat_scenery` and `proteus_work_session`.
-  Keep thin boundary conversions only inside still-raylib downstream modules (`proteus_render`,
-  `proteus_gpu`, `apps/`, `tools/`). Verify layout and explicit codec mapping where generated data
-  or wire/save formats inspect coordinates (`assets/geometry/*/water.h`, `boat_net_protocol`,
-  `boat_plugin_wire`, `boat_sandbox_save`); never serialize raw C structs.
-  *Acceptance:* `ctest --preset quick`, `module_includes`, `plugin_data_boundary` and protocol /
-  plugin / sandbox-save validators pass warning-free.
+- **RE2.1 Project value types and geometry boundary (complete 2026-12-13):** Introduced
+  `src/core/boat_types.h` (`BoatVec2`, `BoatVec3`, `BoatQuat`, `BoatMat4`, `BoatColor`, with packed
+  layout `_Static_assert`s), permanent downstream conversion header `src/render/boat_raylib_types.h`
+  (`boat_{vec2,vec3,quat,mat4,color}_{to,from}_rl`), and temporary RE2.1 internal wrapper
+  `src/core/boat_raylib_bridge.h` (to be replaced by `boat_math.h` in RE2.2). Migrated
+  `src/core/geometry3d.h` and all public headers across `core`, `net`, `plugins`, `scenery` and
+  `session` (`boat_work_*`, `boat_sandbox_save`, `boat_replay`, `boat_session`) off raylib types.
+  Kept generated `assets/geometry/*/{water,life,routes}.h` byte-identical via localized `#define`
+  include wrappers; verified explicit field-by-field codecs in `boat_net_protocol`,
+  `boat_plugin_wire` and `boat_sandbox_save` plus `Triangle3D`/`BoatVec3` layout in `boat_scenery`.
+  *Verified (2026-12-13, macOS arm64 Debug):* warning-clean full build, `clang-format --dry-run
+  --Werror` on all modified C/H files, standalone raylib-free compile of 91 public headers,
+  `ctest --preset quick` (459/459; 9 ENet loopback cases run outside sandbox), 6/6 boundary/include
+  lints, 33/33 targeted protocol/plugin/sandbox-save/scenery validators, and display-free CPU
+  screenshot smoke test (`wake_velocity --no-audio --renderer cpu`). Full `ctest --preset full`
+  and Release determinism checks remain deferred to RE2.2/RE2.5.
 - **RE2.2 Project math and core/net raylib unlink:** Implement or extract (with raylib
   zlib/libpng attribution where derived from raymath) the required vector, quaternion, matrix,
   look-at, projection, transform and scalar math operations in `src/core/`, preserving column/row

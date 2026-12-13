@@ -43,7 +43,7 @@ typedef struct {
     unsigned char *water; // 1 where the texel centre is water.
 } Raster;
 
-static float segment_distance(float px, float pz, Vector3 a, Vector3 b)
+static float segment_distance(float px, float pz, BoatVec3 a, BoatVec3 b)
 {
     float ex = b.x - a.x, ez = b.z - a.z, wx = px - a.x, wz = pz - a.z;
     float length2 = ex * ex + ez * ez;
@@ -139,7 +139,7 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
     float lo_x = INFINITY, lo_z = INFINITY, hi_x = -INFINITY, hi_z = -INFINITY;
     for (size_t t = 0; t < water; ++t)
         for (int k = 0; k < 3; ++k) {
-            Vector3 v = mesh->vertices[mesh->triangles[t].vertices[k]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[t].vertices[k]];
             lo_x = fminf(lo_x, v.x);
             hi_x = fmaxf(hi_x, v.x);
             lo_z = fminf(lo_z, v.z);
@@ -165,7 +165,7 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
         for (int i = 0; i < r.width; ++i) {
             float x = r.origin_x + (i + .5f) * spacing, z = r.origin_z + (j + .5f) * spacing;
             // Collision queries take simulation X, the renderer's negated.
-            r.water[(size_t)j * r.width + i] = boat_map_water(&map, (Vector2) { -x, z }, 0);
+            r.water[(size_t)j * r.width + i] = boat_map_water(&map, (BoatVec2) { -x, z }, 0);
         }
     size_t water_texels = 0;
     double shelter_sum = 0, chop_sum = 0;

@@ -352,7 +352,7 @@ static void appearance_wire(RoomWire *w, BoatSceneAppearance *a)
     a->length = (float)real32(w, a->length);
     a->beam = (float)real32(w, a->beam);
     a->mast_height = (float)real32(w, a->mast_height);
-    Color *colors[] = { &a->hull, &a->deck, &a->trim };
+    BoatColor *colors[] = { &a->hull, &a->deck, &a->trim };
     for (unsigned c = 0; c < 3; ++c) {
         colors[c]->r = (unsigned char)integer(w, colors[c]->r, 1);
         colors[c]->g = (unsigned char)integer(w, colors[c]->g, 1);

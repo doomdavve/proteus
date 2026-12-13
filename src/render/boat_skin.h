@@ -2,6 +2,7 @@
 #define PROTEUS_BOAT_SKIN_H
 
 #include "core/boat_model.h"
+#include "raylib.h"
 
 // Appearance IDs are local presentation choices,
 // not protocol values. The four countries colour room slots. The explorer, cabin and

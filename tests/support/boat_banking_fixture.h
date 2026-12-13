@@ -3,6 +3,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "session/boat_session.h"
 #include "support/boat_test_world.h"
 
@@ -43,7 +44,7 @@ static inline void banking_exit_reset(BoatSession *session)
 {
     boat_session_init(session, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
     Boat *boat = &session->boat;
-    boat->position = (Vector2) { 0 };
+    boat->position = (BoatVec2) { 0 };
     boat->velocity.y = -12;
     boat->throttle = 1;
 }
@@ -53,14 +54,16 @@ static inline void banking_exit_step(BoatSession *session, float wheel, int tick
     Boat *boat = &session->boat;
     BoatPresentation *view = &session->presentation;
     if (tick == BANKING_EXIT_HOLD_TICKS) {
-        Vector2 translation = Vector2Negate(boat->position);
-        boat->position = (Vector2) { 0 };
+        Vector2 translation = Vector2Negate(boat_vec2_to_rl(boat->position));
+        boat->position = (BoatVec2) { 0 };
         for (int i = 0; i < BOAT_WATER_PARTICLES; ++i)
             view->water[i].position = Vector2Add(view->water[i].position, translation);
         Vector3 cloth_shift = { -translation.x, 0, translation.y };
         for (int i = 0; i < BOAT_FLAG_POINTS; ++i) {
-            view->flag.surface.points[i] = Vector3Add(view->flag.surface.points[i], cloth_shift);
-            view->flag.previous[i] = Vector3Add(view->flag.previous[i], cloth_shift);
+            view->flag.surface.points[i] = boat_vec3_from_rl(
+                Vector3Add(boat_vec3_to_rl(view->flag.surface.points[i]), cloth_shift));
+            view->flag.previous[i] = boat_vec3_from_rl(
+                Vector3Add(boat_vec3_to_rl(view->flag.previous[i]), cloth_shift));
         }
     }
     float input
@@ -73,7 +76,7 @@ static inline void boat_turn_entry_reset(BoatSession *session)
 {
     boat_session_init(session, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
     Boat *boat = &session->boat;
-    boat->position = (Vector2) { 0 };
+    boat->position = (BoatVec2) { 0 };
     boat->velocity.y = -12;
     boat->throttle = boat->engine_response = boat->planing = 1;
     boat->height = .05f;

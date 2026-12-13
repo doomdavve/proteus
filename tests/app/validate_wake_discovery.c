@@ -15,7 +15,7 @@ static void second_world(void)
     BoatMapDescription map = { .generated = &world };
     world.map = &map;
     const BoatMapDescription *skerry = boat_archipelago_world.map;
-    Vector2 home = boat_archipelago_world.places[0].position;
+    BoatVec2 home = boat_archipelago_world.places[0].position;
     WakeDiscovery trip = { 0 };
     // Skerry Reach's own home is nothing here, and this world's place is nothing there.
     assert(!wake_discovery_update(&trip, &map, home, 0));
@@ -38,12 +38,12 @@ static void second_world(void)
     empty.map = &empty_map;
     missing.map = &missing_map;
     WakeDiscovery quiet = { 0 };
-    assert(!wake_discovery_update(&quiet, &empty_map, (Vector2) { 0, 0 }, 0));
-    assert(!wake_discovery_update(&quiet, &missing_map, (Vector2) { 0, 0 }, 1));
+    assert(!wake_discovery_update(&quiet, &empty_map, (BoatVec2) { 0, 0 }, 0));
+    assert(!wake_discovery_update(&quiet, &missing_map, (BoatVec2) { 0, 0 }, 1));
     assert(!quiet.visited && !quiet.notice);
     // A notice from a larger world does not read past a smaller one.
     WakeDiscovery stale = { .notice = 7, .until = 100 };
-    assert(!wake_discovery_update(&stale, &map, (Vector2) { 0, 0 }, 1));
+    assert(!wake_discovery_update(&stale, &map, (BoatVec2) { 0, 0 }, 1));
 
     // Only the first 32 places can be remembered; the 33rd never reads or sets a bit.
     static BoatArchipelagoPlace many[33];
@@ -80,7 +80,7 @@ int main(void)
     assert(wake_discovery_update(&trip, skerry, places[0].position, 5.99));
     assert(!wake_discovery_update(&trip, skerry, places[0].position, 6));
     // Leaving and returning to home never retriggers its notice on the same trip.
-    Vector2 sea = { 100000, 100000 };
+    BoatVec2 sea = { 100000, 100000 };
     assert(!wake_discovery_update(&trip, skerry, sea, 8));
     assert(!wake_discovery_update(&trip, skerry, places[0].position, 10));
     // A distinct destination is found, while time rewind/recovery retains the visited set.

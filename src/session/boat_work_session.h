@@ -123,7 +123,7 @@ bool boat_work_session_load(BoatWorkSession *e, const unsigned char *bytes, size
 // Automatic saving. A watch is what a frame changes; the frame check feeds the pure policy
 // (BoatAutosave) once per frame, after the tick loop, and says whether a write is due now.
 typedef struct {
-    Vector2 position;
+    BoatVec2 position;
     float heading;
     uint64_t progress; // The committed job state, HUD and timers, not its tick.
     unsigned built, load, active;

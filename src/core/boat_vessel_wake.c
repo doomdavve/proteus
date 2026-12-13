@@ -1,12 +1,11 @@
 #include "core/boat_vessel_wake.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 #include <math.h>
 
 bool boat_vessel_wake_valid(BoatVesselWake w)
 {
     return isfinite(w.origin.x) && isfinite(w.origin.y) && isfinite(w.direction.x)
-        && isfinite(w.direction.y) && fabsf(Vector2LengthSqr(w.direction) - 1) < .0001f
+        && isfinite(w.direction.y) && fabsf(boat_vec2_len_sqr(w.direction) - 1) < .0001f
         && isfinite(w.started) && isfinite(w.speed) && w.speed > 0 && w.speed <= 30
         && isfinite(w.height) && w.height > 0 && w.height <= 8 && isfinite(w.duration)
         && w.duration >= 1 && w.duration <= 60 && isfinite(w.lifetime) && w.lifetime >= 1
@@ -21,19 +20,19 @@ static float clock_at(BoatVesselWake w, double time)
     return w.height > 0 && age >= 0 && age < w.duration + w.lifetime ? (float)age : -1;
 }
 
-BoatVesselWakeSample boat_vessel_wake_query(BoatVesselWake w, Vector2 p, double time)
+BoatVesselWakeSample boat_vessel_wake_query(BoatVesselWake w, BoatVec2 p, double time)
 {
     BoatVesselWakeSample sample = { 0 };
     float clock = clock_at(w, time);
     if (clock < 0)
         return sample;
-    p = Vector2Subtract(p, w.origin);
-    Vector2 side = { -w.direction.y, w.direction.x };
-    float emitted = Vector2DotProduct(p, w.direction) / w.speed;
+    p = boat_vec2_sub(p, w.origin);
+    BoatVec2 side = { -w.direction.y, w.direction.x };
+    float emitted = boat_vec2_dot(p, w.direction) / w.speed;
     float age = clock - emitted;
     if (emitted <= 0 || emitted >= w.duration || age <= 0 || age >= w.lifetime)
         return sample;
-    float transverse = Vector2DotProduct(p, side);
+    float transverse = boat_vec2_dot(p, side);
     float radius = sqrtf(transverse * transverse + 4);
     float q = radius - w.spread * age;
     if (fabsf(q) >= w.half_width)
@@ -55,17 +54,19 @@ BoatVesselWakeSample boat_vessel_wake_query(BoatVesselWake w, Vector2 p, double 
     float along = w.height / w.speed
         * ((dw * envelope - window * de) * f + window * envelope * df * w.spread);
     float across = w.height * window * envelope * df * transverse / radius;
-    sample.gradient = Vector2Add(Vector2Scale(w.direction, along), Vector2Scale(side, across));
+    sample.gradient
+        = boat_vec2_add(boat_vec2_scale(w.direction, along), boat_vec2_scale(side, across));
     sample.vertical_velocity = w.height * window * (de * f - envelope * df * w.spread);
     return sample;
 }
 
-bool boat_vessel_wake_position(BoatVesselWake w, double time, Vector2 *position)
+bool boat_vessel_wake_position(BoatVesselWake w, double time, BoatVec2 *position)
 {
     float clock = clock_at(w, time);
     if (clock < 0)
         return false;
-    *position = Vector2Add(w.origin, Vector2Scale(w.direction, w.speed * fminf(clock, w.duration)));
+    *position
+        = boat_vec2_add(w.origin, boat_vec2_scale(w.direction, w.speed * fminf(clock, w.duration)));
     return true;
 }
 

@@ -362,7 +362,7 @@ static void test_live_scene(const char *executable)
     // Moving a berth under the boat holds the edit and never displaces the boat. The edit
     // commits at the first clear boundary after the boat leaves.
     double held_now = now + 1;
-    a.boat.position = (Vector2) { 13, 151 };
+    a.boat.position = (BoatVec2) { 13, 151 };
     a.boat.heading = 0;
     const BoatSceneDefinition *before = &boat_plugin_host_active(&edited.host)->voyage.scene;
     float heading_before = before->berths[1].heading;
@@ -375,7 +375,7 @@ static void test_live_scene(const char *executable)
     CHECK(boat_plugin_host_held(&edited.host) != NULL, "the edit is held under the boat");
     CHECK(boat_plugin_host_active(&edited.host)->voyage.scene.berths[1].heading == heading_before,
         "the active scene is unchanged while held");
-    a.boat.position = (Vector2) { 0, 100 };
+    a.boat.position = (BoatVec2) { 0, 100 };
     CHECK(pump(&edited, &a, held_now, 200000000), "held edit commits when clear");
     CHECK(boat_plugin_host_held(&edited.host) == NULL, "the held edit committed");
     CHECK(a.boat.position.x == 0 && a.boat.position.y == 100, "the boat was not displaced");
@@ -384,8 +384,8 @@ static void test_live_scene(const char *executable)
         "the new heading is active");
 
     // Undo restores the prior scene with the boat kept; consumers read the reverted envelope.
-    Vector2 contact = { 13, 151 };
-    Vector2 normal;
+    BoatVec2 contact = { 13, 151 };
+    BoatVec2 normal;
     CHECK(
         waterfront_harbor_contact_height_scene(&boat_plugin_host_active(&edited.host)->voyage.scene,
             contact, .1f, -1, 3, a.world.water, 0, &normal),
@@ -454,7 +454,7 @@ static void test_live_scene(const char *executable)
     wake_command_frame(&edit_command, &edited, &a, query_now + 2);
 
     uint64_t appearance_tick = a.tick;
-    Vector2 appearance_position = a.boat.position;
+    BoatVec2 appearance_position = a.boat.position;
     CHECK(!wake_command_submit(&edit_command, &edited, &a,
               "def.scene.marina.berths[8].appearance.name = 'TIDE'", query_now + 3),
         "appearance edit submitted");
@@ -647,7 +647,8 @@ static void test_work_requests(void)
     CHECK(!strcmp(work_seen, "pose|swing") && has_line(&output, "POSED"), "routed: %s", work_seen);
     output.count = 0;
     wake_command_submit(&command, &plugin, &session, "/work clock-report out.csv", 0);
-    CHECK(!strcmp(work_seen, "clock-report|out.csv") && has_line(&output, "REFUSED: no such request"),
+    CHECK(
+        !strcmp(work_seen, "clock-report|out.csv") && has_line(&output, "REFUSED: no such request"),
         "refusal carries the reason");
     output.count = 0;
     wake_command_submit(&command, &plugin, &session, "/work", 0);

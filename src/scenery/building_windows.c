@@ -1,6 +1,6 @@
 #include "scenery/building_windows.h"
 
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -41,11 +41,11 @@ uint32_t building_window_seed(uint32_t facade_seed, unsigned bay, unsigned floor
     return fmix32(facade_seed + bay * 0x9E3779B1u + floor * 0x85EBCA77u);
 }
 
-Color building_window_glass(uint32_t seed)
+BoatColor building_window_glass(uint32_t seed)
 {
-    return seed % 7 < 3 ? (Color) { 138, 185, 204, 255 }
-        : seed % 7 == 3 ? (Color) { 181, 211, 221, 255 }
-                        : (Color) { 66, 100, 120, 255 };
+    return seed % 7 < 3 ? (BoatColor) { 138, 185, 204, 255 }
+        : seed % 7 == 3 ? (BoatColor) { 181, 211, 221, 255 }
+                        : (BoatColor) { 66, 100, 120, 255 };
 }
 
 bool building_window_occupied(uint32_t seed)
@@ -107,13 +107,13 @@ bool building_wall(const Mesh3D *mesh, const BoatSceneryFacade *facade, Building
     if (!mesh || !facade || (size_t)facade->wall + 2 > mesh->triangle_count)
         return false;
     const Triangle3D *t = &mesh->triangles[facade->wall], *u = &mesh->triangles[facade->wall + 1];
-    Vector3 a = mesh->vertices[t->vertices[0]], c = mesh->vertices[t->vertices[1]];
-    Vector3 b = mesh->vertices[t->vertices[2]];
+    BoatVec3 a = mesh->vertices[t->vertices[0]], c = mesh->vertices[t->vertices[1]];
+    BoatVec3 b = mesh->vertices[t->vertices[2]];
     float length = hypotf(b.x - a.x, b.z - a.z);
     if (u->vertices[0] != t->vertices[0] || u->vertices[2] != t->vertices[1] || a.y != b.y
         || c.x != b.x || c.z != b.z || !(c.y > a.y) || !(length > 0))
         return false;
-    Vector3 along = { (b.x - a.x) / length, 0, (b.z - a.z) / length };
+    BoatVec3 along = { (b.x - a.x) / length, 0, (b.z - a.z) / length };
     *wall = (BuildingWall) { .origin = a,
         .end = b,
         .along = along,
@@ -138,13 +138,13 @@ static bool window_at(const BoatSceneryFacade *facade, const BoatSceneryWindowSt
     float height = floor == 0 ? style->ground_height : style->upper_height;
     float u = style->first_bay + (float)bay * style->bay_pitch;
     float y = wall->origin.y + style->first_floor + (float)floor * style->floor_pitch;
-    Vector3 p = { wall->origin.x + wall->along.x * u + wall->normal.x * style->offset, y,
+    BoatVec3 p = { wall->origin.x + wall->along.x * u + wall->normal.x * style->offset, y,
         wall->origin.z + wall->along.z * u + wall->normal.z * style->offset };
-    Vector3 q = { p.x + wall->along.x * width, y, p.z + wall->along.z * width };
+    BoatVec3 q = { p.x + wall->along.x * width, y, p.z + wall->along.z * width };
     uint32_t seed = building_window_seed(facade_seed, bay, floor);
     window->corners[0] = p;
-    window->corners[1] = (Vector3) { p.x, y + height, p.z };
-    window->corners[2] = (Vector3) { q.x, y + height, q.z };
+    window->corners[1] = (BoatVec3) { p.x, y + height, p.z };
+    window->corners[2] = (BoatVec3) { q.x, y + height, q.z };
     window->corners[3] = q;
     window->glass = building_window_glass(seed);
     window->occupied = building_window_occupied(seed);
@@ -185,15 +185,15 @@ size_t building_windows(const BoatSceneryFacade *facade, const BoatSceneryWindow
 #define BAND_SIDE 0.08f
 #define BAND_SILL 0.08f
 
-static Color shade(Color glass, float factor, unsigned char lit)
+static BoatColor shade(BoatColor glass, float factor, unsigned char lit)
 {
-    return (Color) { (unsigned char)(glass.r * factor), (unsigned char)(glass.g * factor),
+    return (BoatColor) { (unsigned char)(glass.r * factor), (unsigned char)(glass.g * factor),
         (unsigned char)(glass.b * factor), lit };
 }
 
 // Point (S, T) of the window in metres along and up from its bottom left corner, D out of the wall.
 typedef struct {
-    Vector3 origin, along, up, normal;
+    BoatVec3 origin, along, up, normal;
     float width, height;
 } Frame;
 
@@ -203,20 +203,20 @@ static Frame frame_of(const BuildingWindow *window, const BuildingWall *wall)
         .along = wall->along,
         .up = { 0, 1, 0 },
         .normal = wall->normal };
-    f.width = Vector3Distance(window->corners[0], window->corners[3]);
+    f.width = boat_vec3_dist(window->corners[0], window->corners[3]);
     f.height = window->corners[1].y - window->corners[0].y;
     return f;
 }
 
-static Vector3 at(const Frame *f, float s, float t, float d)
+static BoatVec3 at(const Frame *f, float s, float t, float d)
 {
-    return (Vector3) { f->origin.x + f->along.x * s + f->normal.x * d, f->origin.y + t,
+    return (BoatVec3) { f->origin.x + f->along.x * s + f->normal.x * d, f->origin.y + t,
         f->origin.z + f->along.z * s + f->normal.z * d };
 }
 
 // A rectangle (S0..S1 along, T0..T1 up, at depth D) in the faces' order seen from outside.
 static void flat(BuildingWindowFace *face, const Frame *f, float s0, float s1, float t0, float t1,
-    float d, Color color)
+    float d, BoatColor color)
 {
     *face = (BuildingWindowFace) {
         { at(f, s0, t0, d), at(f, s0, t1, d), at(f, s1, t1, d), at(f, s1, t0, d) }, color
@@ -225,11 +225,11 @@ static void flat(BuildingWindowFace *face, const Frame *f, float s0, float s1, f
 
 // A face with the given quad whose visible side is toward NORMAL: the corner order is flipped
 // when the quad winds the other way.
-static void oriented(BuildingWindowFace *face, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3,
-    Vector3 normal, Color color)
+static void oriented(BuildingWindowFace *face, BoatVec3 p0, BoatVec3 p1, BoatVec3 p2, BoatVec3 p3,
+    BoatVec3 normal, BoatColor color)
 {
-    Vector3 turn = Vector3CrossProduct(Vector3Subtract(p1, p0), Vector3Subtract(p2, p1));
-    if (Vector3DotProduct(turn, normal) >= 0)
+    BoatVec3 turn = boat_vec3_cross(boat_vec3_sub(p1, p0), boat_vec3_sub(p2, p1));
+    if (boat_vec3_dot(turn, normal) >= 0)
         *face = (BuildingWindowFace) { { p0, p1, p2, p3 }, color };
     else
         *face = (BuildingWindowFace) { { p0, p3, p2, p1 }, color };
@@ -237,20 +237,20 @@ static void oriented(BuildingWindowFace *face, Vector3 p0, Vector3 p1, Vector3 p
 
 size_t building_window_faces(const BuildingWindow *window, BuildingWindowFace faces[4])
 {
-    Vector3 along = Vector3Subtract(window->corners[3], window->corners[0]);
-    float width = Vector3Length(along);
+    BoatVec3 along = boat_vec3_sub(window->corners[3], window->corners[0]);
+    float width = boat_vec3_len(along);
     float height = window->corners[1].y - window->corners[0].y;
-    BuildingWall wall = { .along = Vector3Scale(along, 1 / width),
+    BuildingWall wall = { .along = boat_vec3_scale(along, 1 / width),
         .normal = { along.z / width, 0, -along.x / width } };
     Frame f = frame_of(window, &wall);
-    Color glass = window->glass;
+    BoatColor glass = window->glass;
     unsigned char lit = window->occupied ? 255 : 0;
     float sill = height * BAND_SILL, top = height * (1 - BAND_TOP), side = width * BAND_SIDE;
     flat(&faces[0], &f, 0, width, 0, sill, 0,
-        (Color) { (glass.r + 232) / 2, (glass.g + 228) / 2, (glass.b + 218) / 2, 0 });
+        (BoatColor) { (glass.r + 232) / 2, (glass.g + 228) / 2, (glass.b + 218) / 2, 0 });
     flat(&faces[1], &f, 0, width, top, height, 0, shade(glass, .4f, window->occupied ? 77 : 0));
     flat(&faces[2], &f, 0, side, sill, top, 0, shade(glass, .7f, window->occupied ? 153 : 0));
-    flat(&faces[3], &f, side, width, sill, top, 0, (Color) { glass.r, glass.g, glass.b, lit });
+    flat(&faces[3], &f, side, width, sill, top, 0, (BoatColor) { glass.r, glass.g, glass.b, lit });
     return 4;
 }
 
@@ -260,24 +260,24 @@ size_t building_window_reveal(
     const float depth = 0.16f, rim = 0.07f, mullion = 0.04f;
     Frame f = frame_of(window, wall);
     const float w = f.width, h = f.height;
-    const Vector3 up = { 0, 1, 0 };
+    const BoatVec3 up = { 0, 1, 0 };
     size_t n = 0;
     // Returns: lintel underside, sill top, jambs.
     oriented(&faces[n++], at(&f, 0, h, 0), at(&f, w, h, 0), at(&f, w, h, depth),
-        at(&f, 0, h, depth), Vector3Negate(up), (Color) { 70, 68, 70, 0 });
+        at(&f, 0, h, depth), boat_vec3_neg(up), (BoatColor) { 70, 68, 70, 0 });
     oriented(&faces[n++], at(&f, 0, 0, 0), at(&f, w, 0, 0), at(&f, w, 0, depth),
-        at(&f, 0, 0, depth), up, (Color) { 226, 222, 212, 0 });
+        at(&f, 0, 0, depth), up, (BoatColor) { 226, 222, 212, 0 });
     oriented(&faces[n++], at(&f, 0, 0, 0), at(&f, 0, h, 0), at(&f, 0, h, depth),
-        at(&f, 0, 0, depth), wall->along, (Color) { 130, 126, 122, 0 });
+        at(&f, 0, 0, depth), wall->along, (BoatColor) { 130, 126, 122, 0 });
     oriented(&faces[n++], at(&f, w, 0, 0), at(&f, w, h, 0), at(&f, w, h, depth),
-        at(&f, w, 0, depth), Vector3Negate(wall->along), (Color) { 130, 126, 122, 0 });
+        at(&f, w, 0, depth), boat_vec3_neg(wall->along), (BoatColor) { 130, 126, 122, 0 });
     // The rim: a frame on the outer plane over the lintel and under the sill (the jambs' edges
     // read from the returns), so the surround has a front face without 9 quads per window.
-    const Color trim = { 232, 228, 218, 0 };
+    const BoatColor trim = { 232, 228, 218, 0 };
     flat(&faces[n++], &f, -rim, w + rim, h, h + rim, depth, trim);
     flat(&faces[n++], &f, -rim, w + rim, -rim, 0, depth, trim);
     if (window->floor == 0 && w >= 1.8f)
         flat(&faces[n++], &f, w / 2 - mullion, w / 2 + mullion, 0, h, depth * .5f,
-            (Color) { 210, 206, 198, 0 });
+            (BoatColor) { 210, 206, 198, 0 });
     return n;
 }

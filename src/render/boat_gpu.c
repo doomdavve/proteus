@@ -452,8 +452,10 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
                 UploadMesh(mesh, true);
             }
             for (int i = 0; i < count; ++i) {
-                Vector3 v = surface->vertices[surface->triangles[i / 3].vertices[i % 3]];
-                memcpy(&mesh->vertices[i * 3], &v, sizeof(v));
+                BoatVec3 v = surface->vertices[surface->triangles[i / 3].vertices[i % 3]];
+                mesh->vertices[i * 3] = v.x;
+                mesh->vertices[i * 3 + 1] = v.y;
+                mesh->vertices[i * 3 + 2] = v.z;
             }
             UpdateMeshBuffer(*mesh, 0, mesh->vertices, count * 3 * (int)sizeof(float), 0);
             mesh->vertexCount = count;

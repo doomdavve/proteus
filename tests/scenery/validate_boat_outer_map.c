@@ -1,9 +1,10 @@
-/* A3.1: the baked first outer-river slice, and since A3.5f the river upstream past Hisingsbron. Every waypoint and sampled leg of the A0.3 slice route
- * (dock to the Långedrag old harbour) and of the upstream route (UPSTREAM_ROUTE in
- * tools/prepare_outer_map.py, dock to the river's exit past Hisingsbron) must be water with the survey's 8 m envelope, the indexed
- * queries must equal the exhaustive scan, and points outside the region or over land must not be
- * water. The route is copied from docs/adventure/survey.py (SLICE_ROUTE) in map east/north metres,
- * which the queries take as simulation X = -east, Z = north. */
+/* A3.1: the baked first outer-river slice, and since A3.5f the river upstream past Hisingsbron.
+ * Every waypoint and sampled leg of the A0.3 slice route (dock to the Långedrag old harbour) and of
+ * the upstream route (UPSTREAM_ROUTE in tools/prepare_outer_map.py, dock to the river's exit past
+ * Hisingsbron) must be water with the survey's 8 m envelope, the indexed queries must equal the
+ * exhaustive scan, and points outside the region or over land must not be water. The route is
+ * copied from docs/adventure/survey.py (SLICE_ROUTE) in map east/north metres, which the queries
+ * take as simulation X = -east, Z = north. */
 #include "core/boat_map.h"
 #include "core/boat_world.h"
 #include "core/waterfront_outer.h"
@@ -28,32 +29,32 @@
 #define DRESSING_TRIANGLES 67234 // The manifest's dressing.triangles (cranes, masts, marks, trees).
 #define LANDMARK_TRIANGLES 2773 // A3.5j: baked landmarks, excluding the runtime lift span.
 #define CANAL_BRIDGE_TRIANGLES 7324 // GH2: the manifest's dressing.canal_bridges.triangles.
-static const Vector2 route[] = { { 12, 60 }, { 24, -70 }, { 15, -180 }, { -250, -500 },
+static const BoatVec2 route[] = { { 12, 60 }, { 24, -70 }, { 15, -180 }, { -250, -500 },
     { -650, -850 }, { -1100, -960 }, { -3300, -1550 }, { -3850, -2400 }, { -3850, -3150 },
     { -3700, -3310 }, { -3620, -3380 } };
 #define ROUTE_POINTS ((int)(sizeof(route) / sizeof(route[0])))
-static const Vector2 upstream[] = { { 12, 60 }, { 24, -70 }, { 15, -180 }, { 400, 40 },
+static const BoatVec2 upstream[] = { { 12, 60 }, { 24, -70 }, { 15, -180 }, { 400, 40 },
     { 900, 380 }, { 1500, 560 }, { 2000, 750 }, { 2500, 1000 }, { 2800, 1250 }, { 3200, 1650 },
     { 3450, 1950 }, { 3700, 2100 }, { 3950, 2230 } };
 #define UPSTREAM_POINTS ((int)(sizeof(upstream) / sizeof(upstream[0])))
 
-static Vector2 sim(Vector2 east_north) { return (Vector2) { -east_north.x, east_north.y }; }
+static BoatVec2 sim(BoatVec2 east_north) { return (BoatVec2) { -east_north.x, east_north.y }; }
 
 static float unit(void) { return (float)rand() / (float)RAND_MAX; }
 
 // Every waypoint and a sample every 10 m along each leg is water with the envelope.
-static bool route_water(const BoatMap *map, const Vector2 *points, int count, size_t *legs)
+static bool route_water(const BoatMap *map, const BoatVec2 *points, int count, size_t *legs)
 {
     for (int i = 0; i < count; ++i) {
         if (!boat_map_water(map, sim(points[i]), ENVELOPE))
             return false;
         if (i == 0)
             continue;
-        Vector2 a = points[i - 1], b = points[i];
+        BoatVec2 a = points[i - 1], b = points[i];
         int steps = (int)ceilf(hypotf(b.x - a.x, b.y - a.y) / 10.0f);
         for (int s = 1; s < steps; ++s, ++*legs) {
             float t = (float)s / (float)steps;
-            Vector2 p = { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t };
+            BoatVec2 p = { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t };
             if (!boat_map_water(map, sim(p), ENVELOPE))
                 return false;
         }
@@ -121,7 +122,7 @@ int main(void)
     CHECK(waterfront_kit_ground(outer->map) == waterfront_outer_ground);
     CHECK(!waterfront_kit_ground(test_location(TEST_RIVER)->map));
     CHECK(!waterfront_kit_ground(NULL));
-    static const Vector2 kit[] = { { -34.1f, 182 }, { -73.9f, 53.6f }, { 92.7f, 167.2f } };
+    static const BoatVec2 kit[] = { { -34.1f, 182 }, { -73.9f, 53.6f }, { 92.7f, 167.2f } };
     for (int i = 0; i < 3; ++i) {
         float ground = waterfront_outer_ground(kit[i].x, kit[i].y);
         CHECK(ground >= 1.0f && ground < 10.0f && ground != 3.5f);
@@ -138,19 +139,19 @@ int main(void)
     // open water. Its axis runs from the manifest's axis_north to axis_south; the span covers
     // stations 177.6 to 267.6 m and the towers stand 23 m either side of the axis at its ends.
     {
-        const Vector2 north = { 3381.92f, 2144.23f }, south = { 3626.84f, 1780.81f };
+        const BoatVec2 north = { 3381.92f, 2144.23f }, south = { 3626.84f, 1780.81f };
         float length = hypotf(south.x - north.x, south.y - north.y);
-        Vector2 u = { (south.x - north.x) / length, (south.y - north.y) / length };
-        Vector2 v = { -u.y, u.x };
+        BoatVec2 u = { (south.x - north.x) / length, (south.y - north.y) / length };
+        BoatVec2 v = { -u.y, u.x };
         for (int end = 0; end < 2; ++end) {
             float s = end ? 267.6f : 177.6f;
             for (int side = -1; side <= 1; side += 2) {
-                Vector2 tower = { north.x + u.x * s + v.x * 23.0f * (float)side,
+                BoatVec2 tower = { north.x + u.x * s + v.x * 23.0f * (float)side,
                     north.y + u.y * s + v.y * 23.0f * (float)side };
                 CHECK(!boat_map_water(&map, sim(tower), 0));
             }
         }
-        Vector2 channel = { north.x + u.x * 222.6f, north.y + u.y * 222.6f };
+        BoatVec2 channel = { north.x + u.x * 222.6f, north.y + u.y * 222.6f };
         CHECK(boat_map_water(&map, sim(channel), ENVELOPE));
     }
 
@@ -159,9 +160,9 @@ int main(void)
     srand(3);
     size_t wet = 0, dry = 0;
     for (int i = 0; i < 20000; ++i) {
-        Vector2 p = { -6500.0f + 11000.0f * unit(), -4500.0f + 7300.0f * unit() };
+        BoatVec2 p = { -6500.0f + 11000.0f * unit(), -4500.0f + 7300.0f * unit() };
         float clearance = clearances[i % 3];
-        Vector2 na = { 0, 0 }, nb = { 0, 0 };
+        BoatVec2 na = { 0, 0 }, nb = { 0, 0 };
         bool a = boat_map_water_contact(&map, p, clearance, &na);
         bool b = boat_map_water_contact_reference(&map, p, clearance, &nb);
         CHECK(a == b);
@@ -172,10 +173,10 @@ int main(void)
 
     // Beyond the region's south-west and north-east corners there is no water, nor beyond the
     // upstream edge where the river leaves it; the quay north of the dock is land.
-    CHECK(!boat_map_water(&map, sim((Vector2) { -9000, -6000 }), 0));
-    CHECK(!boat_map_water(&map, sim((Vector2) { 3000, 3000 }), 0));
-    CHECK(!boat_map_water(&map, sim((Vector2) { 4300, 2350 }), 0));
-    CHECK(!boat_map_water(&map, sim((Vector2) { 12, 60 + 400 }), 0));
+    CHECK(!boat_map_water(&map, sim((BoatVec2) { -9000, -6000 }), 0));
+    CHECK(!boat_map_water(&map, sim((BoatVec2) { 3000, 3000 }), 0));
+    CHECK(!boat_map_water(&map, sim((BoatVec2) { 4300, 2350 }), 0));
+    CHECK(!boat_map_water(&map, sim((BoatVec2) { 12, 60 + 400 }), 0));
 
     // GH2: the canal bridges' undersides over renderer X/Z. Open sky over the river spawn, Stora
     // Bommens Bro (the Grodan tour's BOMMEN stop) at its 1.75 m, and no bridges in the basin.

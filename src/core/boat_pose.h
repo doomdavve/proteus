@@ -13,7 +13,7 @@
 // Derivatives of a renderer-space attachment with respect to the three physical angles.
 // Dotting force with each derivative gives its generalized torque, including the mirrored X.
 typedef struct {
-    Vector3 pitch, roll, yaw, velocity;
+    BoatVec3 pitch, roll, yaw, velocity;
 } BoatPoseMotion;
 
 // Rendered player model parts at the boat's pose.
@@ -22,18 +22,18 @@ typedef struct {
 } BoatPoseParts;
 
 // Local roll, then pitch, then heading.
-Matrix boat_pose_rotation(const Boat *boat);
+BoatMat4 boat_pose_rotation(const Boat *boat);
 // Renderer XYZ Euler angles for a rotation matrix.
-Vector3 boat_pose_euler(Matrix rotation);
+BoatVec3 boat_pose_euler(BoatMat4 rotation);
 // Renderer-space position of a hull-local point.
-Vector3 boat_pose_attachment(const Boat *boat, Vector3 local);
-BoatPoseMotion boat_pose_motion(const Boat *boat, Vector3 local);
+BoatVec3 boat_pose_attachment(const Boat *boat, BoatVec3 local);
+BoatPoseMotion boat_pose_motion(const Boat *boat, BoatVec3 local);
 // World-up component of the hull's up axis; negative when inverted.
 float boat_pose_up(const Boat *boat);
 // Water-plane direction of outboard thrust.
-Vector2 boat_pose_thrust_direction(const Boat *boat);
+BoatVec2 boat_pose_thrust_direction(const Boat *boat);
 // Renderer-space linear velocity of the hull centre.
-Vector3 boat_pose_velocity(const Boat *boat);
+BoatVec3 boat_pose_velocity(const Boat *boat);
 // Unit-scale hull frame; the flag hoist attaches to it.
 Transform3D boat_pose_hull(const Boat *boat);
 BoatPoseParts boat_pose_parts(const Boat *boat);

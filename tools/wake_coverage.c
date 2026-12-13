@@ -1,10 +1,10 @@
 /* R0 audit of the shipped authored service scene through production evaluators. */
+#include "core/boat_raylib_bridge.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_service.h"
 #include "core/waterfront_traffic.h"
 #include "plugins/boat_plugin_io.h"
 #include "plugins/boat_plugin_load.h"
-#include "raymath.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,7 +45,7 @@ int main(int argc, char **argv)
         for (unsigned v = 0; v < voyage.scene.vessel_count; ++v) {
             WaterfrontServiceHull hull = { 0 };
             bool present = waterfront_service_hull(&voyage.scene, v, time, &hull);
-            float speed = Vector3Length(hull.velocity);
+            float speed = boat_vec3_len(hull.velocity);
             int hidden = -1;
             for (unsigned r = 0; r < voyage.scene.traffic.actor_count; ++r) {
                 int service = waterfront_service_for_route(&voyage.scene, r);

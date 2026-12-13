@@ -47,13 +47,13 @@ typedef enum { BOAT_CARGO_SUPPORT_PAD, BOAT_CARGO_SUPPORT_DECK } BoatCargoSuppor
 typedef struct {
     BoatCargoSupportKind kind;
     unsigned char pad; // Site index for PAD.
-    Vector3 deck_local; // Lashed position for DECK.
+    BoatVec3 deck_local; // Lashed position for DECK.
 } BoatCargoSupport;
 
 typedef struct {
     BoatCargoState state;
-    Vector3 position, velocity, deck_local;
-    Vector3 rotation;
+    BoatVec3 position, velocity, deck_local;
+    BoatVec3 rotation;
     float settled; // Continuous seconds of low relative speed on the deck.
     unsigned char pad; // The crane whose pad supports a BOAT_CARGO_PAD load.
     bool deck_contact;
@@ -70,7 +70,7 @@ typedef struct {
 
 // One placed work site and its crane.
 typedef struct {
-    Vector3 origin; // Berth in renderer coordinates; Y remains zero.
+    BoatVec3 origin; // Berth in renderer coordinates; Y remains zero.
     float heading; // Renderer radians, as Boat.heading at the berth; zero is the S0 frame.
     float angle, reach, rope; // The slew angle is in the site frame.
     unsigned char preset; // BoatSceneWorkPreset
@@ -128,7 +128,7 @@ typedef struct {
     BoatCargoLoadSnapshot loads[BOAT_CARGO_SNAPSHOT_LOADS];
     unsigned load_count;
     bool moored; // Resume moored at ACTIVE's berth.
-    Vector2 position; // Simulation metres, when not moored.
+    BoatVec2 position; // Simulation metres, when not moored.
     float heading;
 } BoatCargoSnapshot;
 // Record the built sites, one stable load and the boat pose for resuming this session. A load
@@ -150,7 +150,7 @@ typedef enum {
 } BoatCargoMoorReason;
 
 typedef struct {
-    Vector2 offset; // Site-frame X/Z relative to the marked berth; zero is the final pose.
+    BoatVec2 offset; // Site-frame X/Z relative to the marked berth; zero is the final pose.
     float distance, speed, heading_error;
     unsigned site; // The active berth when moored or mooring, otherwise the nearest one.
     BoatCargoMoorReason reason;
@@ -162,14 +162,14 @@ typedef enum {
     BOAT_CARGO_SHADOW_DECK
 } BoatCargoSurface;
 typedef struct {
-    Vector3 points[4]; // Receiver-clipped landing footprint, wound upward; count is 0 or 4.
+    BoatVec3 points[4]; // Receiver-clipped landing footprint, wound upward; count is 0 or 4.
     unsigned count;
     float clearance; // Crate bottom above the actual receiver, before the drawing offset.
 } BoatCargoShadow;
 
 // Reset keeps no outside state. The application separately resets its boat and clock.
 void boat_cargo_reset(BoatCargoSandbox *sandbox);
-void boat_cargo_reset_at(BoatCargoSandbox *sandbox, Vector2 mooring);
+void boat_cargo_reset_at(BoatCargoSandbox *sandbox, BoatVec2 mooring);
 // Places every site and moors at the first visible service platform, its load on that pad.
 // Hidden sites stay absent. False when COUNT is outside 1..BOAT_SCENE_WORK_SITES or no visible
 // site is a service platform.
@@ -198,16 +198,16 @@ bool boat_cargo_site_clear(const BoatMap *map, const BoatSceneDefinition *scene,
 // Surveyed envelopes of two sites, which must not overlap.
 bool boat_cargo_sites_apart(const BoatSceneWorkSite *a, const BoatSceneWorkSite *b);
 // The simulation POINT lies within MARGIN metres of the site's surveyed envelope.
-bool boat_cargo_site_near(const BoatSceneWorkSite *site, Vector2 point, float margin);
+bool boat_cargo_site_near(const BoatSceneWorkSite *site, BoatVec2 point, float margin);
 // Site frame <-> renderer coordinates; directions omit the origin.
-Vector3 boat_cargo_site_direction(const BoatCargoCrane *crane, Vector3 local);
-Vector3 boat_cargo_site_point(const BoatCargoCrane *crane, Vector3 local);
+BoatVec3 boat_cargo_site_direction(const BoatCargoCrane *crane, BoatVec3 local);
+BoatVec3 boat_cargo_site_point(const BoatCargoCrane *crane, BoatVec3 local);
 // The boat-local deck spot an aim assist (2 port, 3 starboard) lowers the crate onto.
-Vector3 boat_cargo_deck_aim_point(int aim);
-Vector3 boat_cargo_site_local(const BoatCargoCrane *crane, Vector3 point);
-Vector2 boat_cargo_berth(const BoatCargoCrane *crane); // Simulation metres.
-Vector3 boat_cargo_tip(const BoatCargoCrane *crane);
-Vector3 boat_cargo_hook(const BoatCargoSandbox *sandbox); // The active crane's hook.
+BoatVec3 boat_cargo_deck_aim_point(int aim);
+BoatVec3 boat_cargo_site_local(const BoatCargoCrane *crane, BoatVec3 point);
+BoatVec2 boat_cargo_berth(const BoatCargoCrane *crane); // Simulation metres.
+BoatVec3 boat_cargo_tip(const BoatCargoCrane *crane);
+BoatVec3 boat_cargo_hook(const BoatCargoSandbox *sandbox); // The active crane's hook.
 // Bounded motors at the same 120 Hz as the cargo/boat. Inputs are signed unit rates.
 void boat_cargo_motor(BoatCargoCrane *crane, float slew, float reach, float hoist);
 // Copy and clear the queued events; returns how many were copied (at most CAPACITY).

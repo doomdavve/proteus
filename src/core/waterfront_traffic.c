@@ -1,11 +1,10 @@
 #include "core/waterfront_traffic.h"
 
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_route.h"
 #include "core/waterfront_service.h"
 #include "core/waterfront_upstream.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <math.h>
 
@@ -65,7 +64,7 @@ int waterfront_traffic_actor_count(const WaterfrontRouteDefinition *routes)
     return routes ? (int)routes->actor_count : WATERFRONT_TRAFFIC_ALL;
 }
 
-static Vector3 wake_point_routes(const WaterfrontRouteDefinition *routes, int index, double time,
+static BoatVec3 wake_point_routes(const WaterfrontRouteDefinition *routes, int index, double time,
     float age, int side, bool physical)
 {
     BoatModelSpec spec = waterfront_traffic_spec_routes(routes, index);
@@ -73,33 +72,35 @@ static Vector3 wake_point_routes(const WaterfrontRouteDefinition *routes, int in
     bool stopping = routes ? (unsigned)routes->actors[index].recipe >= WATERFRONT_CRAFT_ALVSNABBEN
                            : index >= WATERFRONT_TRAFFIC_VESSELS;
     // Stopping services follow the heading while stationary.
-    Vector3 forward = stopping ? (Vector3) { -sinf(motion.heading), 0, -cosf(motion.heading) }
-                               : Vector3Normalize(motion.velocity);
-    Vector3 right = { -forward.z, 0, forward.x };
-    return Vector3Add(Vector3Subtract(motion.position, Vector3Scale(forward, spec.length * .54f)),
-        Vector3Scale(right, side * (physical ? .9f + age * 2.4f : spec.beam * .42f + age * .38f)));
+    BoatVec3 forward = stopping ? (BoatVec3) { -sinf(motion.heading), 0, -cosf(motion.heading) }
+                                : boat_vec3_norm(motion.velocity);
+    BoatVec3 right = { -forward.z, 0, forward.x };
+    return boat_vec3_add(
+        boat_vec3_sub(motion.position, boat_vec3_scale(forward, spec.length * .54f)),
+        boat_vec3_scale(
+            right, side * (physical ? .9f + age * 2.4f : spec.beam * .42f + age * .38f)));
 }
 
-static Vector3 wake_point(int index, double time, float age, int side, bool physical)
+static BoatVec3 wake_point(int index, double time, float age, int side, bool physical)
 {
     return wake_point_routes(NULL, index, time, age, side, physical);
 }
 
 // The same unit-plane recipe serves ordinary traffic and historical service hulls.
-static void append_wake(BoatWater water, double time, WaterfrontTrafficFrame *frame, Vector3 a,
-    Vector3 b, float width, float fade, float patch_width, float patch_length)
+static void append_wake(BoatWater water, double time, WaterfrontTrafficFrame *frame, BoatVec3 a,
+    BoatVec3 b, float width, float fade, float patch_width, float patch_length)
 {
     if (frame->wake_count >= WATERFRONT_TRAFFIC_WAKE_CAPACITY)
         return;
-    Vector3 direction = Vector3Subtract(b, a);
-    float length = Vector3Length(direction);
+    BoatVec3 direction = boat_vec3_sub(b, a);
+    float length = boat_vec3_len(direction);
     if (!(length > 1e-5f) || !isfinite(length))
         return;
-    Vector3 center = Vector3Scale(Vector3Add(a, b), .5f);
+    BoatVec3 center = boat_vec3_scale(boat_vec3_add(a, b), .5f);
     Transform3D pose
         = boat_water_pose(water, time, center, atan2f(-direction.x, -direction.z), length, width);
     pose.position.y += .035f;
-    pose.scale = (Vector3) { width * patch_width, 1, length * patch_length };
+    pose.scale = (BoatVec3) { width * patch_width, 1, length * patch_length };
     frame->wakes[frame->wake_count++] = (WaterfrontTrafficWake) { .pose = pose,
         .color = { (unsigned char)Lerp(45, 188, fade), (unsigned char)Lerp(79, 207, fade),
             (unsigned char)Lerp(104, 202, fade), 255 } };
@@ -135,13 +136,13 @@ static bool service_interval(
     return last < at;
 }
 
-static Vector3 service_wake_point(const WaterfrontServiceHull *hull, float age, int side)
+static BoatVec3 service_wake_point(const WaterfrontServiceHull *hull, float age, int side)
 {
-    Vector3 forward = { -sinf(hull->heading), 0, -cosf(hull->heading) };
-    Vector3 right = { -forward.z, 0, forward.x };
-    return Vector3Add(
-        Vector3Subtract(hull->position, Vector3Scale(forward, hull->spec.length * .54f)),
-        Vector3Scale(right, side * (hull->spec.beam * .42f + age * .38f)));
+    BoatVec3 forward = { -sinf(hull->heading), 0, -cosf(hull->heading) };
+    BoatVec3 right = { -forward.z, 0, forward.x };
+    return boat_vec3_add(
+        boat_vec3_sub(hull->position, boat_vec3_scale(forward, hull->spec.length * .54f)),
+        boat_vec3_scale(right, side * (hull->spec.beam * .42f + age * .38f)));
 }
 
 static void service_wakes(
@@ -161,16 +162,16 @@ static void service_wakes(
             double t = time - j * .7;
             eligible[j] = t >= 0 && waterfront_service_hull(scene, v, t, &samples[j])
                 && samples[j].owner == BOAT_OWNER_TRAVELLING
-                && Vector3Length(samples[j].velocity) > .3f;
+                && boat_vec3_len(samples[j].velocity) > .3f;
         }
         int before = frame->wake_count;
         for (unsigned j = 0; j < WATERFRONT_TRAFFIC_WAKE_SEGMENTS; ++j) {
             WaterfrontServiceHull *a = &samples[j], *b = &samples[j + 1];
             if (!eligible[j] || !eligible[j + 1] || a->service != b->service
                 || !service_interval(scene, a->service, time - (j + 1) * .7, time - j * .7)
-                || Vector3Distance(a->position, b->position) <= .3f * .7f)
+                || boat_vec3_dist(a->position, b->position) <= .3f * .7f)
                 continue;
-            float strength = fminf(Vector3Length(a->velocity), Vector3Length(b->velocity)) / 3;
+            float strength = fminf(boat_vec3_len(a->velocity), boat_vec3_len(b->velocity)) / 3;
             float width = (a->spec.mast_height > 0 ? .4f : .62f) * fminf(strength, 1);
             float fade = (1 - (j + .5f) / WATERFRONT_TRAFFIC_WAKE_SEGMENTS) * fminf(strength, 1);
             for (int side = -1; side <= 1; side += 2)
@@ -186,13 +187,13 @@ static bool track_wakes(BoatWakeObjects *wakes, double time)
     for (int i = 0; i < WATERFRONT_TRAFFIC_VESSELS; ++i) {
         WaterfrontVesselMotion m = waterfront_traffic_motion(i, time);
         BoatModelSpec spec = waterfront_traffic_spec(i);
-        float speed = Vector3Length(m.velocity);
-        Vector3 stern = Vector3Subtract(
-            m.position, Vector3Scale(Vector3Normalize(m.velocity), spec.length * .54f));
+        float speed = boat_vec3_len(m.velocity);
+        BoatVec3 stern = boat_vec3_sub(
+            m.position, boat_vec3_scale(boat_vec3_norm(m.velocity), spec.length * .54f));
         // Scenery displacement hulls leave gentle wakes below the player's planing threshold.
         // This gain changes only emission strength; recorded geometry uses actual stern motion.
         if (!boat_wake_objects_track(
-                wakes, (unsigned)i, (Vector2) { -stern.x, stern.z }, speed * 4, 1))
+                wakes, (unsigned)i, (BoatVec2) { -stern.x, stern.z }, speed * 4, 1))
             return false;
     }
     return true;
@@ -237,7 +238,7 @@ static void evaluate_impl(const WaterfrontRouteDefinition *routes, const bool *s
             water, time, vessel->motion.position, vessel->motion.heading, spec.length, spec.beam);
         for (int light = 0; light < WATERFRONT_TRAFFIC_LIGHTS; ++light)
             vessel->lights[light] = boat_model_point(vessel->pose,
-                (Vector3) { light == 2 ? 0 : (light ? 1 : -1) * spec.beam * .42f,
+                (BoatVec3) { light == 2 ? 0 : (light ? 1 : -1) * spec.beam * .42f,
                     spec.freeboard + .32f, light == 2 ? spec.length * .42f : -spec.length * .12f });
         // M4: a serviced actor only provides a path. Its hull is drawn from the harbor frame, so
         // it has no mesh, lights or wake here.
@@ -257,16 +258,16 @@ static void evaluate_impl(const WaterfrontRouteDefinition *routes, const bool *s
             for (int j = 0; j < segments; ++j) {
                 float age = j * step, strength = 1;
                 if (upstream) {
-                    strength = Vector3Length(
+                    strength = boat_vec3_len(
                                    waterfront_traffic_motion_routes(routes, i, time - age).velocity)
                         / 3;
                     if (strength < .1f)
                         continue;
                 }
-                Vector3 a = routes ? wake_point_routes(routes, i, time, age, side, physical)
-                                   : wake_point(i, time, age, side, physical);
-                Vector3 b = routes ? wake_point_routes(routes, i, time, age + step, side, physical)
-                                   : wake_point(i, time, age + step, side, physical);
+                BoatVec3 a = routes ? wake_point_routes(routes, i, time, age, side, physical)
+                                    : wake_point(i, time, age, side, physical);
+                BoatVec3 b = routes ? wake_point_routes(routes, i, time, age + step, side, physical)
+                                    : wake_point(i, time, age + step, side, physical);
                 float width = physical ? .65f + .035f * age
                     : upstream         ? (spec.mast_height > 0 ? .4f : .62f) * fminf(strength, 1)
                     : i == 3           ? .48f
@@ -285,31 +286,33 @@ static void evaluate_impl(const WaterfrontRouteDefinition *routes, const bool *s
     }
     if (water.vessel.height > 0) {
         BoatVesselWake w = water.vessel;
-        Vector2 right = { -w.direction.y, w.direction.x };
+        BoatVec2 right = { -w.direction.y, w.direction.x };
         for (int side = -1; side <= 1; side += 2)
             for (int j = 0; j < 16; ++j) {
                 float age = j * .5f;
                 double emitted = time - age;
                 if (emitted < w.started || emitted > w.started + w.duration)
                     continue;
-                Vector2 a, b;
+                BoatVec2 a, b;
                 if (!boat_vessel_wake_position(w, emitted, &a)
                     || !boat_vessel_wake_position(w, emitted - .5, &b))
                     continue;
-                a = Vector2Add(
-                    Vector2Subtract(a, Vector2Scale(w.direction, BOAT_VESSEL_LENGTH * .5f)),
-                    Vector2Scale(right, side * (BOAT_VESSEL_BEAM * .5f + age * w.spread)));
-                b = Vector2Add(
-                    Vector2Subtract(b, Vector2Scale(w.direction, BOAT_VESSEL_LENGTH * .5f)),
-                    Vector2Scale(right, side * (BOAT_VESSEL_BEAM * .5f + (age + .5f) * w.spread)));
-                Vector3 centre = { -(a.x + b.x) * .5f, 0, (a.y + b.y) * .5f };
-                float length = Vector2Distance(a, b);
+                a = boat_vec2_add(
+                    boat_vec2_sub(a, boat_vec2_scale(w.direction, BOAT_VESSEL_LENGTH * .5f)),
+                    boat_vec2_scale(right, side * (BOAT_VESSEL_BEAM * .5f + age * w.spread)));
+                b = boat_vec2_add(
+                    boat_vec2_sub(b, boat_vec2_scale(w.direction, BOAT_VESSEL_LENGTH * .5f)),
+                    boat_vec2_scale(
+                        right, side * (BOAT_VESSEL_BEAM * .5f + (age + .5f) * w.spread)));
+                BoatVec3 centre = { -(a.x + b.x) * .5f, 0, (a.y + b.y) * .5f };
+                float length = boat_vec2_dist(a, b);
                 float yaw = atan2f(b.x - a.x, a.y - b.y);
                 Transform3D pose = boat_water_pose(water, time, centre, yaw, length, 1);
                 pose.position.y += .045f;
                 float variation = sinf((float)remainder(emitted, 16) * 2.3f);
-                pose.scale = (Vector3) { (.8f + age * .06f) * (.65f + .35f * variation * variation),
-                    1, length * .7f };
+                pose.scale
+                    = (BoatVec3) { (.8f + age * .06f) * (.65f + .35f * variation * variation), 1,
+                          length * .7f };
                 float fade = (1 - (j + .5f) / 16) * .9f;
                 frame->wakes[frame->wake_count++] = (WaterfrontTrafficWake) { .pose = pose,
                     .color
@@ -345,31 +348,31 @@ void waterfront_traffic_evaluate(BoatWater water, double time, WaterfrontTraffic
 }
 
 // SAT uses both hull frames, avoiding centre-point or corner-sample tunnelling at crossings.
-static bool rectangles(Vector2 delta, Vector2 player_forward, Vector2 player_right,
-    Vector2 vessel_forward, Vector2 vessel_right, Vector2 player_half, Vector2 vessel_half,
-    Vector2 *normal, float *penetration)
+static bool rectangles(BoatVec2 delta, BoatVec2 player_forward, BoatVec2 player_right,
+    BoatVec2 vessel_forward, BoatVec2 vessel_right, BoatVec2 player_half, BoatVec2 vessel_half,
+    BoatVec2 *normal, float *penetration)
 {
-    Vector2 axes[] = { player_forward, player_right, vessel_forward, vessel_right };
+    BoatVec2 axes[] = { player_forward, player_right, vessel_forward, vessel_right };
     *penetration = INFINITY;
     for (int i = 0; i < 4; ++i) {
-        Vector2 axis = axes[i];
-        float radius = player_half.x * fabsf(Vector2DotProduct(player_right, axis))
-            + player_half.y * fabsf(Vector2DotProduct(player_forward, axis))
-            + vessel_half.x * fabsf(Vector2DotProduct(vessel_right, axis))
-            + vessel_half.y * fabsf(Vector2DotProduct(vessel_forward, axis));
-        float distance = Vector2DotProduct(delta, axis);
+        BoatVec2 axis = axes[i];
+        float radius = player_half.x * fabsf(boat_vec2_dot(player_right, axis))
+            + player_half.y * fabsf(boat_vec2_dot(player_forward, axis))
+            + vessel_half.x * fabsf(boat_vec2_dot(vessel_right, axis))
+            + vessel_half.y * fabsf(boat_vec2_dot(vessel_forward, axis));
+        float distance = boat_vec2_dot(delta, axis);
         float overlap = radius - fabsf(distance);
         if (overlap <= 0)
             return false;
         if (overlap < *penetration) {
             *penetration = overlap;
-            *normal = Vector2Scale(axis, distance < 0 ? -1 : 1);
+            *normal = boat_vec2_scale(axis, distance < 0 ? -1 : 1);
         }
     }
     return true;
 }
 
-bool waterfront_traffic_contact(Vector2 position, float heading, float bow, float stern,
+bool waterfront_traffic_contact(BoatVec2 position, float heading, float bow, float stern,
     float half_beam, double time, WaterfrontTrafficContact *contact)
 {
     return waterfront_traffic_contact_height(position, heading, bow, stern, half_beam, -INFINITY,
@@ -378,18 +381,18 @@ bool waterfront_traffic_contact(Vector2 position, float heading, float bow, floa
 
 // One moving or moored hull against the player's rectangle. MOTION is renderer-space.
 static bool hull_contact(int index, BoatModelSpec spec, WaterfrontVesselMotion motion,
-    Vector2 position, Vector2 forward, Vector2 right, Vector2 center, float bow, float stern,
+    BoatVec2 position, BoatVec2 forward, BoatVec2 right, BoatVec2 center, float bow, float stern,
     float half_beam, float mid, float bottom, float top, BoatWater water, double time,
     WaterfrontTrafficContact *contact)
 {
-    Vector2 ship = { -motion.position.x, motion.position.z };
-    Vector2 vf = { sinf(motion.heading), -cosf(motion.heading) };
-    Vector2 vr = { cosf(motion.heading), sinf(motion.heading) };
-    Vector2 normal;
+    BoatVec2 ship = { -motion.position.x, motion.position.z };
+    BoatVec2 vf = { sinf(motion.heading), -cosf(motion.heading) };
+    BoatVec2 vr = { cosf(motion.heading), sinf(motion.heading) };
+    BoatVec2 normal;
     float depth;
-    if (!rectangles(Vector2Subtract(center, ship), forward, right, vf, vr,
-            (Vector2) { half_beam + .15f, (bow + stern) * .5f + .15f },
-            (Vector2) { spec.beam * .5f + .25f, spec.length * .5f + .5f }, &normal, &depth))
+    if (!rectangles(boat_vec2_sub(center, ship), forward, right, vf, vr,
+            (BoatVec2) { half_beam + .15f, (bow + stern) * .5f + .15f },
+            (BoatVec2) { spec.beam * .5f + .25f, spec.length * .5f + .5f }, &normal, &depth))
         return false;
     Transform3D pose
         = boat_water_pose(water, time, motion.position, motion.heading, spec.length, spec.beam);
@@ -397,14 +400,14 @@ static bool hull_contact(int index, BoatModelSpec spec, WaterfrontVesselMotion m
     boat_model_vertical_bounds(spec, pose, &low, &high);
     if (bottom > high || top < low)
         return false;
-    float nr = Vector2DotProduct(normal, right), nf = Vector2DotProduct(normal, forward);
-    Vector2 local = { fabsf(nr) < .001f ? 0 : -copysignf(half_beam, nr),
+    float nr = boat_vec2_dot(normal, right), nf = boat_vec2_dot(normal, forward);
+    BoatVec2 local = { fabsf(nr) < .001f ? 0 : -copysignf(half_beam, nr),
         fabsf(nf) < .001f ? mid
             : nf < 0      ? bow
                           : -stern };
-    Vector2 point = Vector2Add(
-        position, Vector2Add(Vector2Scale(right, local.x), Vector2Scale(forward, local.y)));
-    Vector2 arm = Vector2Subtract(point, ship);
+    BoatVec2 point = boat_vec2_add(position,
+        boat_vec2_add(boat_vec2_scale(right, local.x), boat_vec2_scale(forward, local.y)));
+    BoatVec2 arm = boat_vec2_sub(point, ship);
     if (contact)
         *contact = (WaterfrontTrafficContact) { .vessel = index,
             .normal = normal,
@@ -416,13 +419,13 @@ static bool hull_contact(int index, BoatModelSpec spec, WaterfrontVesselMotion m
 }
 
 static bool contact_height_routes(const BoatSceneDefinition *scene,
-    const WaterfrontRouteDefinition *routes, Vector2 position, float heading, float bow,
+    const WaterfrontRouteDefinition *routes, BoatVec2 position, float heading, float bow,
     float stern, float half_beam, float bottom, float top, BoatWater water, double time,
     WaterfrontTrafficContact *contact)
 {
-    Vector2 forward = { sinf(heading), -cosf(heading) }, right = { cosf(heading), sinf(heading) };
+    BoatVec2 forward = { sinf(heading), -cosf(heading) }, right = { cosf(heading), sinf(heading) };
     float mid = (bow - stern) * .5f;
-    Vector2 center = Vector2Add(position, Vector2Scale(forward, mid));
+    BoatVec2 center = boat_vec2_add(position, boat_vec2_scale(forward, mid));
     int count = routes ? (int)routes->actor_count : WATERFRONT_TRAFFIC_ALL + 1;
     for (int i = 0; i < count; ++i) {
         if (!routes && i >= WATERFRONT_TRAFFIC_VESSELS && i < WATERFRONT_TRAFFIC_ALL
@@ -431,7 +434,7 @@ static bool contact_height_routes(const BoatSceneDefinition *scene,
         // The opt-in race trial has its own authored source, separate from scenery traffic.
         // Its conservative box agrees with the shared CPU/GPU trial ferry presentation.
         bool trial = !routes && i == WATERFRONT_TRAFFIC_TRIAL;
-        Vector2 source;
+        BoatVec2 source;
         if (trial && !boat_vessel_wake_position(water.vessel, time, &source))
             continue;
         BoatModelSpec spec = waterfront_traffic_spec_routes(routes, i);
@@ -443,11 +446,11 @@ static bool contact_height_routes(const BoatSceneDefinition *scene,
             spec.draft = 1.2f;
             spec.freeboard = 1.6f;
             spec.cabin_height = 3.2f;
-            motion.position = (Vector3) { -source.x, 0, source.y };
+            motion.position = (BoatVec3) { -source.x, 0, source.y };
             motion.heading = atan2f(water.vessel.direction.x, -water.vessel.direction.y);
             float speed
                 = time - water.vessel.started < water.vessel.duration ? water.vessel.speed : 0;
-            motion.velocity = (Vector3) { -water.vessel.direction.x * speed, 0,
+            motion.velocity = (BoatVec3) { -water.vessel.direction.x * speed, 0,
                 water.vessel.direction.y * speed };
             motion.yaw_rate = 0;
         }
@@ -474,7 +477,7 @@ static bool contact_height_routes(const BoatSceneDefinition *scene,
     return false;
 }
 
-bool waterfront_traffic_contact_height(Vector2 position, float heading, float bow, float stern,
+bool waterfront_traffic_contact_height(BoatVec2 position, float heading, float bow, float stern,
     float half_beam, float bottom, float top, BoatWater water, double time,
     WaterfrontTrafficContact *contact)
 {
@@ -482,7 +485,7 @@ bool waterfront_traffic_contact_height(Vector2 position, float heading, float bo
         NULL, NULL, position, heading, bow, stern, half_beam, bottom, top, water, time, contact);
 }
 
-bool waterfront_traffic_contact_height_scene(const BoatSceneDefinition *scene, Vector2 position,
+bool waterfront_traffic_contact_height_scene(const BoatSceneDefinition *scene, BoatVec2 position,
     float heading, float bow, float stern, float half_beam, float bottom, float top,
     BoatWater water, double time, WaterfrontTrafficContact *contact)
 {
@@ -493,9 +496,9 @@ bool waterfront_traffic_contact_height_scene(const BoatSceneDefinition *scene, V
 }
 
 static bool hull_blocks_camera(
-    BoatModelSpec spec, Vector3 position, float heading, Vector3 p, float clearance)
+    BoatModelSpec spec, BoatVec3 position, float heading, BoatVec3 p, float clearance)
 {
-    Vector3 q = Vector3Transform(Vector3Subtract(p, position), MatrixRotateY(-heading));
+    BoatVec3 q = boat_vec3_transform(boat_vec3_sub(p, position), boat_mat4_rotate_y(-heading));
     float top = fmaxf(
         spec.mast_height, spec.freeboard + spec.cabin_height + (spec.passenger_deck ? 2.6f : .8f));
     return fabsf(q.x) < spec.beam * .5f + clearance
@@ -504,7 +507,7 @@ static bool hull_blocks_camera(
 }
 
 static bool camera_clear_routes(const BoatSceneDefinition *scene,
-    const WaterfrontRouteDefinition *routes, Vector3 p, double time, float clearance)
+    const WaterfrontRouteDefinition *routes, BoatVec3 p, double time, float clearance)
 {
     int count = routes ? (int)routes->actor_count : WATERFRONT_TRAFFIC_VESSELS;
     for (int i = 0; i < count; ++i) {
@@ -524,13 +527,13 @@ static bool camera_clear_routes(const BoatSceneDefinition *scene,
     return true;
 }
 
-bool waterfront_traffic_camera_clear(Vector3 p, double time, float clearance)
+bool waterfront_traffic_camera_clear(BoatVec3 p, double time, float clearance)
 {
     return camera_clear_routes(NULL, NULL, p, time, clearance);
 }
 
 bool waterfront_traffic_camera_clear_scene(
-    const BoatSceneDefinition *scene, Vector3 p, double time, float clearance)
+    const BoatSceneDefinition *scene, BoatVec3 p, double time, float clearance)
 {
     const WaterfrontRouteDefinition *routes
         = scene && scene->traffic_present ? &scene->traffic : NULL;

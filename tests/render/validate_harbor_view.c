@@ -1,7 +1,7 @@
 #include "render/waterfront_harbor_view.h"
 
+#include "core/boat_raylib_bridge.h"
 #include "raylib.h"
-#include "raymath.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -48,7 +48,7 @@ int main(void)
     CHECK(a.boats[0] && a.boats[1] && a.boats[0] != a.boats[1] && a.boats[0] != b.boats[0]);
     const Mesh3D *mesh = waterfront_harbor_models_mesh(&b, 0);
     CHECK(mesh->vertices == b.boats[0]->vertices);
-    Vector3 vertex = mesh->vertices[0];
+    BoatVec3 vertex = mesh->vertices[0];
     BoatModel *old = a.boats[0];
     unsigned builds = a.builds;
     CHECK(waterfront_harbor_models_prepare(&candidate, &a, &frame));
@@ -66,7 +66,7 @@ int main(void)
         CHECK(waterfront_harbor_models_prepare(&candidate, &a, &frame));
         waterfront_harbor_models_commit(&a, &candidate);
         CHECK(waterfront_harbor_models_mesh(&a, 0)->vertices == a.boats[0]->vertices);
-        CHECK(Vector3Equals(vertex, waterfront_harbor_models_mesh(&b, 0)->vertices[0]));
+        CHECK(boat_vec3_equals(vertex, waterfront_harbor_models_mesh(&b, 0)->vertices[0]));
         frame.berth_count = cycle % 3 == 0 ? 0 : 1;
         CHECK(waterfront_harbor_models_prepare(&candidate, &a, &frame));
         waterfront_harbor_models_commit(&a, &candidate);
@@ -74,14 +74,15 @@ int main(void)
     }
     waterfront_harbor_models_destroy(&a);
     waterfront_harbor_models_destroy(&a);
-    CHECK(b.boats[0] && Vector3Equals(vertex, waterfront_harbor_models_mesh(&b, 0)->vertices[0]));
+    CHECK(
+        b.boats[0] && boat_vec3_equals(vertex, waterfront_harbor_models_mesh(&b, 0)->vertices[0]));
     // Same resolved dimensions feed contact/camera queries; no recipe-sized invisible hull.
     CHECK(!waterfront_harbor_contact_height_scene(
-        &scene, (Vector2) { 1.5f, 0 }, 0, -INFINITY, INFINITY, (BoatWater) { 0 }, 0, NULL));
+        &scene, (BoatVec2) { 1.5f, 0 }, 0, -INFINITY, INFINITY, (BoatWater) { 0 }, 0, NULL));
     CHECK(waterfront_harbor_contact_height_scene(
-        &scene, (Vector2) { 21.5f, 0 }, 0, -INFINITY, INFINITY, (BoatWater) { 0 }, 0, NULL));
-    CHECK(waterfront_harbor_camera_clear_scene(&scene, (Vector3) { -1.6f, 0, 0 }, 0));
-    CHECK(!waterfront_harbor_camera_clear_scene(&scene, (Vector3) { -21.6f, 0, 0 }, 0));
+        &scene, (BoatVec2) { 21.5f, 0 }, 0, -INFINITY, INFINITY, (BoatWater) { 0 }, 0, NULL));
+    CHECK(waterfront_harbor_camera_clear_scene(&scene, (BoatVec3) { -1.6f, 0, 0 }, 0));
+    CHECK(!waterfront_harbor_camera_clear_scene(&scene, (BoatVec3) { -21.6f, 0, 0 }, 0));
     printf("harbor_view=ok independent=2 cycles=96 retained_bytes=%zu\n",
         waterfront_harbor_models_bytes(&b));
     waterfront_harbor_models_destroy(&b);

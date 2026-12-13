@@ -79,7 +79,7 @@ void boat_course_hud(const BoatCourse *course, Vector2 position, int width)
         int x = left + 60 + (int)gate.centre.x;
         int y = 38 + (int)(gate.centre.y + 60);
         if (i > 0) {
-            Vector2 last = gates[i - 1].centre;
+            BoatVec2 last = gates[i - 1].centre;
             DrawLine(left + 60 + (int)last.x, 38 + (int)(last.y + 60), x, y, DARKGRAY);
         }
         DrawLine(x - (int)gate.half_width, y, x + (int)gate.half_width, y, gate_color(course, i));

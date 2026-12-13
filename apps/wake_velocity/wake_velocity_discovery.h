@@ -17,6 +17,6 @@ typedef struct {
 // generated world (boat_generated_world) or after the notice expires. Neither map/physics nor save
 // data is changed.
 const char *wake_discovery_update(
-    WakeDiscovery *discovery, const BoatMapDescription *map, Vector2 position, double now);
+    WakeDiscovery *discovery, const BoatMapDescription *map, BoatVec2 position, double now);
 
 #endif

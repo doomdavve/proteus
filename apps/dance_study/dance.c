@@ -3,6 +3,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 
@@ -431,22 +432,23 @@ static void stick(Renderer3D *renderer, Vector3 a, Vector3 b, float radius, Colo
     Vector3 reference = fabsf(axis.y) > .9f ? (Vector3) { 1, 0, 0 } : (Vector3) { 0, 1, 0 };
     Vector3 u = Vector3Normalize(Vector3CrossProduct(axis, reference));
     Vector3 v = Vector3CrossProduct(axis, u);
-    Vector3 vertices[16];
+    BoatVec3 vertices[16];
     Triangle3D triangles[28];
+    BoatColor bc = boat_color_from_rl(color);
     int count = 0;
     for (int i = 0; i < 8; ++i) {
         float angle = 2 * PI * i / 8;
         Vector3 offset = Vector3Add(
             Vector3Scale(u, radius * cosf(angle)), Vector3Scale(v, radius * sinf(angle)));
-        vertices[i] = Vector3Add(a, offset);
-        vertices[i + 8] = Vector3Add(b, offset);
+        vertices[i] = boat_vec3_from_rl(Vector3Add(a, offset));
+        vertices[i + 8] = boat_vec3_from_rl(Vector3Add(b, offset));
         unsigned int n = (unsigned int)(i + 1) % 8, k = (unsigned int)i;
-        triangles[count++] = (Triangle3D) { { k, n, k + 8 }, color };
-        triangles[count++] = (Triangle3D) { { n, n + 8, k + 8 }, color };
+        triangles[count++] = (Triangle3D) { { k, n, k + 8 }, bc };
+        triangles[count++] = (Triangle3D) { { n, n + 8, k + 8 }, bc };
     }
     for (unsigned int i = 1; i < 7; ++i) {
-        triangles[count++] = (Triangle3D) { { 0, i + 1, i }, color };
-        triangles[count++] = (Triangle3D) { { 8, 8 + i, 9 + i }, color };
+        triangles[count++] = (Triangle3D) { { 0, i + 1, i }, bc };
+        triangles[count++] = (Triangle3D) { { 8, 8 + i, 9 + i }, bc };
     }
     Mesh3D mesh = { vertices, triangles, (size_t)count };
     renderer3d_draw_mesh(renderer, &mesh, (Transform3D) { .scale = { 1, 1, 1 } });

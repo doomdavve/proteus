@@ -1,5 +1,5 @@
+#include "core/boat_raylib_bridge.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "render/boat_view.h"
 #include "session/boat_replay.h"
 #include "support/boat_fixtures.h"
@@ -56,15 +56,15 @@ static int clock_contracts(void)
     boat_session_init(&session, basin, (BoatWater) { 0 });
     CHECK(session.tick == 0 && boat_session_time(&session) == 0);
     BoatCourse course = { .enabled = true, .definition = &boat_fixture_course_default };
-    boat_course_step(&course, (Vector2) { 0, 36 }, (Vector2) { 0, 32 }, BOAT_TICK_SECONDS);
+    boat_course_step(&course, (BoatVec2) { 0, 36 }, (BoatVec2) { 0, 32 }, BOAT_TICK_SECONDS);
     CHECK(course.next_gate == 1 && course.splits[0] == 0);
     CHECK(course.elapsed == .75 * BOAT_TICK_SECONDS);
-    boat_course_step(&course, (Vector2) { 22, 8 }, (Vector2) { 22, 6 }, BOAT_TICK_SECONDS);
+    boat_course_step(&course, (BoatVec2) { 22, 8 }, (BoatVec2) { 22, 6 }, BOAT_TICK_SECONDS);
     CHECK(course.next_gate == 2 && course.crossing[1] == .5);
     CHECK(course.splits[1] == .75 * BOAT_TICK_SECONDS + .5 * BOAT_TICK_SECONDS);
     course.next_gate = 3;
     course.elapsed = 10 * BOAT_TICK_SECONDS;
-    boat_course_step(&course, (Vector2) { 0, -52 }, (Vector2) { 0, -54 }, BOAT_TICK_SECONDS);
+    boat_course_step(&course, (BoatVec2) { 0, -52 }, (BoatVec2) { 0, -54 }, BOAT_TICK_SECONDS);
     CHECK(course.next_gate == 4 && course.crossing[3] == .5);
     CHECK(course.splits[3] == 10.5 * BOAT_TICK_SECONDS);
     CHECK(course.elapsed == course.splits[3]);
@@ -115,7 +115,7 @@ static int flag_playback(void)
     WaterfrontPlayerState player = { 0 };
     boat_player_pose(&a, &a_flag, &player);
     for (int row = 0; row < BOAT_FLAG_ROWS; ++row)
-        CHECK(Vector3Distance(
+        CHECK(boat_vec3_dist(
                   player.flag.points[row * BOAT_FLAG_COLS], boat_flag_attachment(player.hull, row))
             < .00001f);
     return 0;
@@ -123,7 +123,7 @@ static int flag_playback(void)
 
 static int route(BoatReplay *recording, BoatReplayRuns *runs, int ticks, bool waves)
 {
-    const Vector2 points[] = { { 0, 37 }, { 22, 7 }, { -22, -23 }, { 0, -55 } };
+    const BoatVec2 points[] = { { 0, 37 }, { 22, 7 }, { -22, -23 }, { 0, -55 } };
     BoatSession session;
     boat_session_init(
         &session, test_world(BOAT_LOCATION_BASIN), waves ? boat_water_gentle() : (BoatWater) { 0 });
@@ -136,9 +136,9 @@ static int route(BoatReplay *recording, BoatReplayRuns *runs, int ticks, bool wa
             BoatReplaySample before
                 = boat_replay_pose(boat, &session.presentation, boat_session_time(&session));
             float t = (float)tick / ticks;
-            boat->position = (Vector2) { points[leg].x + (points[leg + 1].x - points[leg].x) * t,
+            boat->position = (BoatVec2) { points[leg].x + (points[leg + 1].x - points[leg].x) * t,
                 points[leg].y + (points[leg + 1].y - points[leg].y) * t };
-            boat->velocity = (Vector2) { (boat->position.x - before.position.x) / BOAT_STEP,
+            boat->velocity = (BoatVec2) { (boat->position.x - before.position.x) / BOAT_STEP,
                 (boat->position.y - before.position.y) / BOAT_STEP };
             boat->heading = atan2f(boat->velocity.x, -boat->velocity.y);
             session.presentation.camera_heading = boat->heading;
@@ -179,7 +179,8 @@ static int ghost_rendering(void)
     Renderer3D renderer = { 0 };
     BoatCpuView cpu_view = { 0 };
     BoatViewState boat
-        = { .course = { .enabled = true, .definition = &boat_fixture_course_default } }, ghost;
+        = { .course = { .enabled = true, .definition = &boat_fixture_course_default } },
+        ghost;
     static const BoatPresentation view;
     BoatWorld world;
     boat_world_init(&world, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
@@ -313,9 +314,9 @@ static int banked_course(const char *directory)
     for (int tick = 0; tick < 120 * 120 && !live.complete; ++tick) {
         int gate = session.course.next_gate;
         CHECK(gate < BOAT_COURSE_GATES);
-        Vector2 target = boat_fixture_course_gates[gate].centre;
+        BoatVec2 target = boat_fixture_course_gates[gate].centre;
         target.y -= 2;
-        Vector2 delta = Vector2Subtract(target, b->position);
+        BoatVec2 delta = boat_vec2_sub(target, b->position);
         float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * PI);
         // H3's firmer hull needs less anticipatory yaw braking and full steering
         // authority through the offset gates. This is a test driver, not live input.
@@ -338,7 +339,7 @@ static int banked_course(const char *directory)
             WaterfrontPlayerState actual = { 0 }, recorded = { 0 };
             boat_player_pose(SESSION_VIEW(&session), &session.presentation.flag, &actual);
             boat_player_pose(&sampled, NULL, &recorded);
-            CHECK(Vector3Distance(actual.engine.position, recorded.engine.position) < .00002f);
+            CHECK(boat_vec3_dist(actual.engine.position, recorded.engine.position) < .00002f);
         }
         peak = fmaxf(peak, fabsf(b->roll));
         CHECK(fabsf(b->position.x) + 3 < BOAT_BASIN_HALF_X
@@ -362,7 +363,7 @@ static int banked_course(const char *directory)
     // Restart begins a new attempt at the course start against the saved best; runs survive.
     boat_session_restart(&session, (BoatWater) { 0 });
     CHECK(session.tick == 0 && session.course.enabled && session.course.next_gate == 0);
-    CHECK(Vector2Equals(session.boat.position, boat_fixture_course_default.start)
+    CHECK(boat_vec2_equals(session.boat.position, boat_fixture_course_default.start)
         && session.record_runs);
     CHECK(session.runs.last.complete && session.runs.best.complete && !session.runs.finished);
     CHECK(session.runs.opponent.complete && session.runs.opponent.count == live.count);
@@ -401,9 +402,9 @@ static int banked_course(const char *directory)
                 boat_player_pose(&original, NULL, &a);
                 boat_player_pose(&replay, NULL, &c);
                 boat_player_pose(&ghost, NULL, &g);
-                CHECK(Vector3Distance(a.engine.position, c.engine.position) < .00002f);
-                CHECK(Vector3Distance(c.cabin.position, g.cabin.position) < .000001f);
-                CHECK(Vector3Distance(c.hull.rotation, g.hull.rotation) < .000001f);
+                CHECK(boat_vec3_dist(a.engine.position, c.engine.position) < .00002f);
+                CHECK(boat_vec3_dist(c.cabin.position, g.cabin.position) < .000001f);
+                CHECK(boat_vec3_dist(c.hull.rotation, g.hull.rotation) < .000001f);
             }
         }
     // Physical stress angles fit the existing file bounds; arbitrary and nonfinite angles fail.
@@ -464,7 +465,8 @@ static int legacy_best(const char *directory, const BoatReplay *fast)
             runs.recording = slow;
             slow = (BoatReplay) { 0 };
         }
-        BoatCourse finished = { .enabled = true, .next_gate = BOAT_COURSE_GATES,
+        BoatCourse finished = { .enabled = true,
+            .next_gate = BOAT_COURSE_GATES,
             .definition = &boat_fixture_course_default };
         boat_replay_runs_step(
             &runs, (BoatReplaySample) { 0 }, (BoatReplaySample) { 0 }, &finished, false);
@@ -626,7 +628,7 @@ int main(int argc, char **argv)
     BoatCourse course = { .enabled = true, .definition = &boat_fixture_course_default };
     static const BoatPresentation still;
     boat_reset(&boat);
-    boat.position = (Vector2) { 0, 36 };
+    boat.position = (BoatVec2) { 0, 36 };
     BoatReplaySample before = boat_replay_pose(&boat, &still, 0);
     boat.position.y = 35;
     boat_course_step(&course, before.position, boat.position, BOAT_TICK_SECONDS);
@@ -680,7 +682,7 @@ int main(int argc, char **argv)
     CHECK(session.opponent.splits[3] == session.best.splits[3]);
     CHECK(!session.recording.count && session.last.complete);
     course = (BoatCourse) { .enabled = true, .definition = &boat_fixture_course_default };
-    boat.position = (Vector2) { 0, 36 };
+    boat.position = (BoatVec2) { 0, 36 };
     before = boat_replay_pose(&boat, &still, 0);
     boat.position.y = 34;
     boat_course_step(&course, before.position, boat.position, BOAT_TICK_SECONDS);

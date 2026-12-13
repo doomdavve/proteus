@@ -30,7 +30,7 @@ static const int copies[SIZES] = { 1, 2, 4, 0, 8, 16 }; // 0: as many as span ab
 static const Vector2 patch_centers[PATCHES] = { { 0, 0 }, { 40, 120 }, { -35, -260 } };
 
 typedef struct {
-    Vector3 *vertices;
+    BoatVec3 *vertices;
     Triangle3D *triangles;
     Mesh3D mesh;
     BoatMapDescription description;
@@ -49,31 +49,28 @@ typedef struct {
 // What the first (river) size answered, which every later size must repeat.
 typedef struct {
     unsigned char wet[SAMPLES];
-    Vector2 normal[SAMPLES];
+    BoatVec2 normal[SAMPLES];
     size_t patch_sources[PATCHES], local_tiles, local_land;
     BoatWaterMeshSurface patch[PATCHES], surface;
 } Baseline;
 
 static bool long_axis_is_z;
 static float stride, axis_min;
-static Vector2 samples[SAMPLES];
+static BoatVec2 samples[SAMPLES];
 
 // Milliseconds of processor time: portable, and enough for a single-threaded report.
-static double now(void)
-{
-    return (double)clock() * 1e3 / CLOCKS_PER_SEC;
-}
+static double now(void) { return (double)clock() * 1e3 / CLOCKS_PER_SEC; }
 
 // The stride is a whole number of tiles so every copy has the river's tile grid.
 static void measure(void)
 {
     const Mesh3D *river = test_scenery(&waterfront_city_river_map)->mesh;
-    Vector2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
+    BoatVec2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
     for (size_t i = 0; i < river->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = river->vertices[river->triangles[i].vertices[j]];
-            lo = (Vector2) { fminf(lo.x, v.x), fminf(lo.y, v.z) };
-            hi = (Vector2) { fmaxf(hi.x, v.x), fmaxf(hi.y, v.z) };
+            BoatVec3 v = river->vertices[river->triangles[i].vertices[j]];
+            lo = (BoatVec2) { fminf(lo.x, v.x), fminf(lo.y, v.z) };
+            hi = (BoatVec2) { fmaxf(hi.x, v.x), fmaxf(hi.y, v.z) };
         }
     long_axis_is_z = hi.y - lo.y >= hi.x - lo.x;
     axis_min = long_axis_is_z ? lo.y : lo.x;
@@ -101,7 +98,7 @@ static bool corridor_init(Corridor *c, int count)
         return false;
     for (int k = 0; k < count; ++k)
         for (size_t i = 0; i < vertices; ++i) {
-            Vector3 v = river->vertices[i];
+            BoatVec3 v = river->vertices[i];
             (long_axis_is_z ? &v.z : &v.x)[0] += k * stride;
             c->vertices[k * vertices + i] = v;
         }
@@ -133,11 +130,11 @@ static bool same_mesh(const Mesh3D *a, const Mesh3D *b)
     if (!a || !b || a->triangle_count != b->triangle_count)
         return false;
     for (size_t i = 0; i < a->triangle_count; ++i) {
-        if (memcmp(&a->triangles[i].color, &b->triangles[i].color, sizeof(Color)))
+        if (memcmp(&a->triangles[i].color, &b->triangles[i].color, sizeof(BoatColor)))
             return false;
         for (int k = 0; k < 3; ++k)
             if (memcmp(&a->vertices[a->triangles[i].vertices[k]],
-                    &b->vertices[b->triangles[i].vertices[k]], sizeof(Vector3)))
+                    &b->vertices[b->triangles[i].vertices[k]], sizeof(BoatVec3)))
                 return false;
     }
     return true;
@@ -146,7 +143,7 @@ static bool same_mesh(const Mesh3D *a, const Mesh3D *b)
 // Keeps a flat copy of M, which the cache may overwrite on its next call.
 static bool remember(BoatWaterMeshSurface *dst, const Mesh3D *m)
 {
-    dst->vertices = malloc(m->triangle_count * 3 * sizeof(Vector3) + 1);
+    dst->vertices = malloc(m->triangle_count * 3 * sizeof(BoatVec3) + 1);
     dst->triangles = malloc(m->triangle_count * sizeof(Triangle3D) + 1);
     if (!dst->vertices || !dst->triangles)
         return false;
@@ -162,7 +159,7 @@ static bool remember(BoatWaterMeshSurface *dst, const Mesh3D *m)
 }
 
 typedef struct {
-    Vector2 min, max;
+    BoatVec2 min, max;
 } Window;
 
 static bool window_visible(void *context, Vector3 min, Vector3 max)
@@ -173,7 +170,7 @@ static bool window_visible(void *context, Vector3 min, Vector3 max)
 
 static size_t surface_bytes(const BoatWaterMeshSurface *s)
 {
-    return s->capacity * (3 * sizeof(Vector3) + sizeof(Triangle3D));
+    return s->capacity * (3 * sizeof(BoatVec3) + sizeof(Triangle3D));
 }
 
 static size_t water_cache_bytes(const BoatWaterMeshCache *c)
@@ -199,16 +196,16 @@ static void make_samples(void)
             r[k] = (seed >> 8) / 16777216.0f;
         }
         const Triangle3D *t = &river->triangles[(size_t)(r[0] * (float)water)];
-        Vector3 a = river->vertices[t->vertices[0]], b = river->vertices[t->vertices[1]],
-                c = river->vertices[t->vertices[2]];
+        BoatVec3 a = river->vertices[t->vertices[0]], b = river->vertices[t->vertices[1]],
+                 c = river->vertices[t->vertices[2]];
         float u = r[1], v = r[2] * (1 - u);
-        Vector3 p = { a.x + (b.x - a.x) * u + (c.x - a.x) * v, 0,
+        BoatVec3 p = { a.x + (b.x - a.x) * u + (c.x - a.x) * v, 0,
             a.z + (b.z - a.z) * u + (c.z - a.z) * v };
         if (i & 1) {
             p.x += (r[3] - .5f) * 80;
             p.z += (r[4] - .5f) * 80;
         }
-        samples[i] = (Vector2) { -p.x, p.z };
+        samples[i] = (BoatVec2) { -p.x, p.z };
     }
 }
 
@@ -239,7 +236,7 @@ static int measure_size(const Corridor *c, Row *row, Baseline *base, bool first)
     // Collision: indexed answers equal the river's, and every 40th equals the exhaustive scan.
     size_t wet = 0;
     for (int i = 0; i < SAMPLES; ++i) {
-        Vector2 normal = { 0, 0 }, expected = { 0, 0 };
+        BoatVec2 normal = { 0, 0 }, expected = { 0, 0 };
         BoatMapQueryCost cost = { 0 };
         bool inside = boat_map_water_contact_cost(&map, samples[i], 3, &normal, &cost);
         row->cells += cost.cells;

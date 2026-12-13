@@ -7,7 +7,7 @@
 #include "scenery/building_windows.h"
 #include "support/boat_test_scenery.h"
 
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -22,8 +22,7 @@
         }                                                                                          \
     } while (0)
 
-static const BoatSceneryWindowStyle LEGACY
-    = { 2.5f, 4, 1.5f, 3.2f, 2.2f, 1.9f, 1.5f, 1.5f, .035f };
+static const BoatSceneryWindowStyle LEGACY = { 2.5f, 4, 1.5f, 3.2f, 2.2f, 1.9f, 1.5f, 1.5f, .035f };
 
 static int seeds(void)
 {
@@ -40,7 +39,7 @@ static int seeds(void)
     CHECK(building_window_seed(0x2e375177u, 13, 9) == 0xbcce642fu);
     // Glass and occupancy follow the legacy mapping: seed % 7 and the hashed 3 of 8.
     CHECK(0xd19c0a6fu % 7 == 0 && !building_window_occupied(0xd19c0a6fu));
-    Color glass = building_window_glass(0xd19c0a6fu);
+    BoatColor glass = building_window_glass(0xd19c0a6fu);
     CHECK(glass.r == 138 && glass.g == 185 && glass.b == 204 && glass.a == 255);
     CHECK(building_window_occupied(0x3301c0bdu) && building_window_occupied(0xbcce642fu));
     glass = building_window_glass(3);
@@ -59,8 +58,10 @@ static int seeds(void)
     CHECK(lit > 8000 * 3 / 8 - 300 && lit < 8000 * 3 / 8 + 300);
     CHECK(kinds[0] > 3000 && kinds[1] > 700 && kinds[2] > 3000);
     // Distinct facades of one building and distinct buildings differ.
-    CHECK(building_window_facade_seed(0x9df80401u, 4) != building_window_facade_seed(0x9df80401u, 3));
-    CHECK(building_window_facade_seed(0x9df80402u, 3) != building_window_facade_seed(0x9df80401u, 3));
+    CHECK(
+        building_window_facade_seed(0x9df80401u, 4) != building_window_facade_seed(0x9df80401u, 3));
+    CHECK(
+        building_window_facade_seed(0x9df80402u, 3) != building_window_facade_seed(0x9df80401u, 3));
     return 0;
 }
 
@@ -107,7 +108,8 @@ static int schedules(void)
         previous = now;
     }
     // Bedtime is spread over 22:00-01:00: a falling count after, past midnight too.
-    unsigned evening = lit_at(0, 21 * 60 + 59, &occupied), late = lit_at(0, 23 * 60 + 30, &occupied);
+    unsigned evening = lit_at(0, 21 * 60 + 59, &occupied),
+             late = lit_at(0, 23 * 60 + 30, &occupied);
     unsigned after = lit_at(0, 60, &occupied), night = lit_at(0, 2 * 60, &occupied);
     CHECK(evening > late && late > after && after >= night && night > 0);
     // Districts differ: industrial is mostly dark in the evening, a quiet boatyard darker still,
@@ -126,7 +128,8 @@ static int schedules(void)
         for (int minute = 0; minute < 1440; minute += 97)
             CHECK(!building_window_lit(0, seed, minute) || building_window_occupied(seed));
         CHECK(building_window_lit(9, seed, 22 * 60) == building_window_lit(0, seed, 22 * 60));
-        CHECK(building_window_lit(1, seed, 1440 + 17 * 60) == building_window_lit(1, seed, 17 * 60));
+        CHECK(
+            building_window_lit(1, seed, 1440 + 17 * 60) == building_window_lit(1, seed, 17 * 60));
     }
     // The settled share the facade shader uses matches the sample within sampling error.
     for (unsigned p = 0; p < BUILDING_PROFILE_COUNT; ++p)
@@ -163,11 +166,11 @@ static void tally(const BuildingWindow *w, void *user)
 // A flat wall along +X from (10, 5, 0) to (30, 5, 0), 12 m high, as (a, c, b), (a, d, c).
 static int synthetic(void)
 {
-    static const Vector3 vertices[] = { { 10, 5, 0 }, { 30, 17, 0 }, { 30, 5, 0 }, { 10, 17, 0 },
+    static const BoatVec3 vertices[] = { { 10, 5, 0 }, { 30, 17, 0 }, { 30, 5, 0 }, { 10, 17, 0 },
         { 10, 5, 40 }, { 40, 5, 40 }, { 40, 20, 40 }, { 10, 20, 40 } };
-    static const Triangle3D triangles[] = { { { 0, 1, 2 }, { 1, 2, 3, 255 } },
-        { { 0, 3, 1 }, { 1, 2, 3, 255 } }, { { 4, 6, 5 }, { 1, 2, 3, 255 } },
-        { { 4, 7, 6 }, { 1, 2, 3, 255 } } };
+    static const Triangle3D triangles[]
+        = { { { 0, 1, 2 }, { 1, 2, 3, 255 } }, { { 0, 3, 1 }, { 1, 2, 3, 255 } },
+              { { 4, 6, 5 }, { 1, 2, 3, 255 } }, { { 4, 7, 6 }, { 1, 2, 3, 255 } } };
     Mesh3D mesh = { vertices, triangles, 4 };
     BoatSceneryFacade facade = { 0x9df80401u, 0, 3, 4, 3, 0, 0 };
     BuildingWall wall;
@@ -179,16 +182,20 @@ static int synthetic(void)
     CHECK(building_windows(&facade, &LEGACY, &wall, tally, &a) == 12 && a.count == 12);
     // First window: ground floor 2.2 x 1.9 at 2.5 m, 1.5 m up, 3.5 cm outside the wall (-Z).
     const BuildingWindow *w = &a.first;
-    CHECK(w->corners[0].x == 12.5f && w->corners[0].y == 6.5f && fabsf(w->corners[0].z + .035f) < 1e-6f);
-    CHECK(w->corners[1].y == 8.4f && fabsf(w->corners[2].x - 14.7f) < 1e-5f && w->corners[3].y == 6.5f);
+    CHECK(w->corners[0].x == 12.5f && w->corners[0].y == 6.5f
+        && fabsf(w->corners[0].z + .035f) < 1e-6f);
+    CHECK(w->corners[1].y == 8.4f && fabsf(w->corners[2].x - 14.7f) < 1e-5f
+        && w->corners[3].y == 6.5f);
     // Last: bay 3, floor 2, 1.5 x 1.5 at 14.5 m along, 11.9 m up from the base.
     w = &a.last;
     CHECK(w->bay == 3 && w->floor == 2 && fabsf(w->corners[0].x - 24.5f) < 1e-5f
         && fabsf(w->corners[0].y - (5 + 1.5f + 6.4f)) < 1e-5f
-        && fabsf(w->corners[2].x - 26.0f) < 1e-5f && fabsf(w->corners[2].y - (w->corners[0].y + 1.5f)) < 1e-5f);
+        && fabsf(w->corners[2].x - 26.0f) < 1e-5f
+        && fabsf(w->corners[2].y - (w->corners[0].y + 1.5f)) < 1e-5f);
     // Each window agrees with the one-window call, and seeds are those of the formulas.
     BuildingWindow one;
-    CHECK(building_window(&facade, &LEGACY, &wall, 3, 2, &one) && memcmp(one.corners, a.last.corners, sizeof(one.corners)) == 0
+    CHECK(building_window(&facade, &LEGACY, &wall, 3, 2, &one)
+        && memcmp(one.corners, a.last.corners, sizeof(one.corners)) == 0
         && one.occupied == a.last.occupied && one.glass.g == a.last.glass.g);
     uint32_t seed = building_window_seed(building_window_facade_seed(0x9df80401u, 3), 3, 2);
     CHECK(one.occupied == building_window_occupied(seed)
@@ -231,35 +238,38 @@ static int synthetic(void)
             CHECK(building_window(&facade, &LEGACY, &wall, bay, floor, &p));
             // Every window is an exact rectangle on its wall: a skewed look in a picture comes from
             // the rasteriser (perspective, pixel stepping), not from the generator.
-            Vector3 across = Vector3Subtract(p.corners[3], p.corners[0]);
-            Vector3 upward = Vector3Subtract(p.corners[1], p.corners[0]);
-            CHECK(fabsf(Vector3DotProduct(across, upward)) < 1e-4f
-                && Vector3Distance(Vector3Add(p.corners[0], Vector3Add(across, upward)), p.corners[2])
+            BoatVec3 across = boat_vec3_sub(p.corners[3], p.corners[0]);
+            BoatVec3 upward = boat_vec3_sub(p.corners[1], p.corners[0]);
+            CHECK(fabsf(boat_vec3_dot(across, upward)) < 1e-4f
+                && boat_vec3_dist(
+                       boat_vec3_add(p.corners[0], boat_vec3_add(across, upward)), p.corners[2])
                     < 1e-4f);
             BuildingWindowFace faces[BUILDING_WINDOW_FACES_MAX], again[BUILDING_WINDOW_FACES_MAX];
             size_t n = building_window_faces(&p, faces);
             CHECK(n == 4 && building_window_faces(&p, again) == n
                 && memcmp(faces, again, sizeof(faces[0]) * n) == 0);
-            float area = 0, whole = Vector3Length(Vector3Subtract(p.corners[3], p.corners[0]))
+            float area = 0,
+                  whole = boat_vec3_len(boat_vec3_sub(p.corners[3], p.corners[0]))
                 * (p.corners[1].y - p.corners[0].y);
             for (size_t i = 0; i < n; ++i) {
-                Vector3 e1 = Vector3Subtract(faces[i].corners[1], faces[i].corners[0]);
-                Vector3 e2 = Vector3Subtract(faces[i].corners[2], faces[i].corners[1]);
-                Vector3 cross = Vector3CrossProduct(e1, e2);
-                CHECK(Vector3DotProduct(cross, wall.normal) > 0);
-                area += Vector3Length(cross);
+                BoatVec3 e1 = boat_vec3_sub(faces[i].corners[1], faces[i].corners[0]);
+                BoatVec3 e2 = boat_vec3_sub(faces[i].corners[2], faces[i].corners[1]);
+                BoatVec3 cross = boat_vec3_cross(e1, e2);
+                CHECK(boat_vec3_dot(cross, wall.normal) > 0);
+                area += boat_vec3_len(cross);
                 for (int k = 0; k < 4; ++k)
                     CHECK(fabsf(faces[i].corners[k].z - p.corners[0].z) < 1e-5f);
             }
             CHECK(fabsf(area - whole) < 1e-3f * whole);
             BuildingWindowFace relief[BUILDING_WINDOW_REVEAL_MAX];
             size_t m = building_window_reveal(&p, &wall, relief);
-            CHECK(m == (floor == 0 && Vector3Distance(p.corners[0], p.corners[3]) >= 1.8f ? 7u : 6u));
+            CHECK(
+                m == (floor == 0 && boat_vec3_dist(p.corners[0], p.corners[3]) >= 1.8f ? 7u : 6u));
             for (size_t i = 0; i < m; ++i) {
                 CHECK(relief[i].color.a == 0);
-                Vector3 e1 = Vector3Subtract(relief[i].corners[1], relief[i].corners[0]);
-                Vector3 e2 = Vector3Subtract(relief[i].corners[2], relief[i].corners[1]);
-                CHECK(Vector3Length(Vector3CrossProduct(e1, e2)) > 1e-4f);
+                BoatVec3 e1 = boat_vec3_sub(relief[i].corners[1], relief[i].corners[0]);
+                BoatVec3 e2 = boat_vec3_sub(relief[i].corners[2], relief[i].corners[1]);
+                CHECK(boat_vec3_len(boat_vec3_cross(e1, e2)) > 1e-4f);
                 for (int k = 0; k < 4; ++k) {
                     // Out of the wall plane (z = 0 here, outward -Z) by at most the margin, never
                     // behind the wall.
@@ -298,7 +308,8 @@ static int pack(const BoatMapDescription *map, size_t min_facades, size_t min_wi
             const BoatSceneryWindowStyle *s = &style[w->style];
             BuildingWall wall;
             CHECK(building_wall(full->mesh, w, &wall));
-            CHECK(wall.top > wall.origin.y + 2.5f); // Walls under 2.6 m (a cottage's floor) take none.
+            CHECK(wall.top
+                > wall.origin.y + 2.5f); // Walls under 2.6 m (a cottage's floor) take none.
             // No two facades share a wall (no window set twice).
             for (size_t j = 0; j < i; ++j)
                 CHECK(f[b[k].facade_first + j].wall != w->wall);
@@ -311,19 +322,21 @@ static int pack(const BoatMapDescription *map, size_t min_facades, size_t min_wi
                 for (unsigned bay = 0; bay < w->bays; bay += w->bays > 1 ? w->bays - 1 : 1) {
                     BuildingWindow q;
                     CHECK(building_window(w, s, &wall, bay, floor, &q));
-                    Vector3 edge = Vector3Subtract(q.corners[2], q.corners[0]);
-                    Vector3 up = Vector3Subtract(q.corners[1], q.corners[0]);
-                    Vector3 n = Vector3CrossProduct(up, edge);
-                    CHECK(Vector3DotProduct(n, wall.normal) > 0 && fabsf(n.y) < 1e-3f * Vector3Length(n));
+                    BoatVec3 edge = boat_vec3_sub(q.corners[2], q.corners[0]);
+                    BoatVec3 up = boat_vec3_sub(q.corners[1], q.corners[0]);
+                    BoatVec3 n = boat_vec3_cross(up, edge);
+                    CHECK(
+                        boat_vec3_dot(n, wall.normal) > 0 && fabsf(n.y) < 1e-3f * boat_vec3_len(n));
                     for (int c = 0; c < 4; ++c) {
-                        Vector3 d = Vector3Subtract(q.corners[c], wall.origin);
-                        float along = Vector3DotProduct(d, wall.along);
-                        float out = Vector3DotProduct(d, wall.normal);
+                        BoatVec3 d = boat_vec3_sub(q.corners[c], wall.origin);
+                        float along = boat_vec3_dot(d, wall.along);
+                        float out = boat_vec3_dot(d, wall.normal);
                         CHECK(along >= -1e-3f && along <= wall.length + 1e-3f);
                         CHECK(fabsf(out - s->offset) < 1e-3f);
                         CHECK(q.corners[c].y >= wall.origin.y && q.corners[c].y <= wall.top);
                         CHECK(q.corners[c].x > b[k].min.x - .1f && q.corners[c].x < b[k].max.x + .1f
-                            && q.corners[c].z > b[k].min.z - .1f && q.corners[c].z < b[k].max.z + .1f);
+                            && q.corners[c].z > b[k].min.z - .1f
+                            && q.corners[c].z < b[k].max.z + .1f);
                     }
                 }
         }

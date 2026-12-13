@@ -2,7 +2,7 @@
 #define PROTEUS_BOAT_GENERATED_WORLD_H
 
 #include "core/boat_map.h"
-#include "raylib.h"
+#include "core/boat_types.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -12,36 +12,36 @@ struct BoatSceneDefinition;
 
 typedef struct {
     const char *name;
-    Vector2 position; // Navigable approach point, simulation X/Z.
+    BoatVec2 position; // Navigable approach point, simulation X/Z.
     float radius; // First-arrival radius in metres.
 } BoatArchipelagoPlace;
 
 // A named place to launch from, in addition to the spawn.
 typedef struct {
     const char *name; // Non-empty, unique in the world; matched ignoring case.
-    Vector2 position; // Simulation X/Z, navigable water with hull clearance.
+    BoatVec2 position; // Simulation X/Z, navigable water with hull clearance.
     float heading; // As SPAWN_HEADING.
 } BoatGeneratedStart;
 
 typedef struct {
-    Vector3 position, normal; // Pane centre and outward normal in renderer coordinates.
+    BoatVec3 position, normal; // Pane centre and outward normal in renderer coordinates.
     float width, height;
     uint32_t seed; // Stable room identity, shared with Outer's residential occupancy recipe.
 } BoatArchipelagoWindow;
 
 typedef struct {
-    Vector3 position; // Lantern centre in renderer coordinates, matched to the baked tower.
+    BoatVec3 position; // Lantern centre in renderer coordinates, matched to the baked tower.
     float width;
 } BoatArchipelagoLantern;
 
 typedef struct {
-    Vector3 start, end; // Simulation X/Z, walking-surface Y; presentation reflects X.
+    BoatVec3 start, end; // Simulation X/Z, walking-surface Y; presentation reflects X.
     float period, phase;
-    Color coat;
+    BoatColor coat;
     float pause; // Seconds at each destination; remainder of period is the return walk.
     bool carry;
     unsigned point_count; // Zero retains the two-endpoint shore route.
-    Vector3 points[24]; // Surveyed simulation-space footway, including quay/ramp heights.
+    BoatVec3 points[24]; // Surveyed simulation-space footway, including quay/ramp heights.
 } BoatArchipelagoResident;
 
 // Conservative terrain heights in centimetres, row by row from (X0, Z0) in simulation X/Z.
@@ -83,12 +83,12 @@ typedef struct BoatGeneratedWorld {
     // Presentation water: MAP's leading triangles, then sea below solid decks. Not for navigation.
     const BoatMapDescription *water_surface;
     const struct BoatSceneDefinition *life; // Native local life: berths, vessels, services.
-    Vector2 spawn; // Free-boating start, simulation X/Z.
+    BoatVec2 spawn; // Free-boating start, simulation X/Z.
     float spawn_heading; // Path convention: forward is (sin, -cos).
     BoatGeneratedGround ground;
     const BoatArchipelagoPlace *places; // Stable order, home first.
     size_t place_count;
-    const Vector3 (*moorings)[2]; // Two renderer-space tie points per LIFE berth, by index.
+    const BoatVec3 (*moorings)[2]; // Two renderer-space tie points per LIFE berth, by index.
     size_t mooring_count;
     // Optional lists: only the first COUNT entries may be read, and the pointer may be NULL at 0.
     const BoatArchipelagoWindow *windows;
@@ -131,6 +131,6 @@ void boat_generated_return(uint64_t generation);
 unsigned boat_generated_borrows(uint64_t generation);
 
 // Bilinear height in metres at a simulation X/Z position; zero outside the table.
-float boat_generated_ground(const BoatGeneratedGround *ground, Vector2 position);
+float boat_generated_ground(const BoatGeneratedGround *ground, BoatVec2 position);
 
 #endif

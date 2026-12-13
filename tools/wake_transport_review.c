@@ -1,8 +1,8 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
+#include "core/boat_raylib_bridge.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "wake_transport.h"
 #include <math.h>
 #include <stdio.h>
@@ -61,7 +61,7 @@ static bool track(Experiment *w, unsigned e, R2Source s)
 {
     return r2_capture_track(&w->ledger, e, e + 1, s);
 }
-static BoatWakeObjectSample evaluate(const Experiment *w, Vector2 p, double t)
+static BoatWakeObjectSample evaluate(const Experiment *w, BoatVec2 p, double t)
 {
     return w->mode ? r2_transport_query(&w->ledger, p, t) : r2_query(&w->ledger.field, p, t);
 }
@@ -100,12 +100,12 @@ static void straight(FILE *out, FILE *traces)
                 float age = (float)time - source_t - .25f;
                 float radius = .9f + 2.4f * age;
                 for (unsigned j = 0; j < 90; ++j) {
-                    Vector2 p = { 15 * (source_t - 25), radius - 7 + .1f * j };
+                    BoatVec2 p = { 15 * (source_t - 25), radius - 7 + .1f * j };
                     BoatWakeObjectSample a = evaluate(&ref, p, time), b = evaluate(&w, p, time);
                     h2 += a.height * a.height;
                     dh2 += (b.height - a.height) * (b.height - a.height);
-                    g2 += Vector2LengthSqr(a.gradient);
-                    dg2 += Vector2DistanceSqr(a.gradient, b.gradient);
+                    g2 += boat_vec2_len_sqr(a.gradient);
+                    dg2 += boat_vec2_dist_sqr(a.gradient, b.gradient);
                     v2 += a.vertical_velocity * a.vertical_velocity;
                     dv2 += (b.vertical_velocity - a.vertical_velocity)
                         * (b.vertical_velocity - a.vertical_velocity);
@@ -129,14 +129,15 @@ static void straight(FILE *out, FILE *traces)
                 interior_error / (double)interior_peak, interior_count);
         }
         for (unsigned tick = 3000; tick <= 4920; ++tick) {
-            BoatWakeObjectSample s = evaluate(&w, (Vector2) { -30, 10 }, tick / 120.0);
+            BoatWakeObjectSample s = evaluate(&w, (BoatVec2) { -30, 10 }, tick / 120.0);
             fprintf(traces, "%s,%u,%.9g,%.9g,%.9g,%.9g\n", mode_name(mode), tick, (double)s.height,
                 (double)s.gradient.x, (double)s.gradient.y, (double)s.vertical_velocity);
         }
     }
 }
 
-static BoatWakeObjectSample pair(const Experiment *w, Vector2 point, double time, float source_time)
+static BoatWakeObjectSample pair(
+    const Experiment *w, BoatVec2 point, double time, float source_time)
 {
     unsigned best[2] = { 0, 0 };
     float distances[2] = { 1e9f, 1e9f };
@@ -173,7 +174,7 @@ static Experiment turn_seed(R2Mode mode, float radius, unsigned ticks, bool line
             advance(&w);
         float t = tick / 120.0f, a = 15 * t / radius;
         R2Source s = { .position
-            = line ? (Vector2) { 15 * t, 0 } : (Vector2) { radius * cosf(a), radius * sinf(a) },
+            = line ? (BoatVec2) { 15 * t, 0 } : (BoatVec2) { radius * cosf(a), radius * sinf(a) },
             .speed = 15,
             .wet = 1 };
         CHECK(track(&w, 0, s));
@@ -226,14 +227,14 @@ static void turns(FILE *out)
                                 int radial = (int)ceilf(corridor / grids[gi]);
                                 for (int j = -radial; j <= radial; ++j) {
                                     float offset = j * grids[gi];
-                                    Vector2 p
+                                    BoatVec2 p
                                         = { (radius + side * (distance + offset)) * cosf(angle),
                                               (radius + side * (distance + offset)) * sinf(angle) };
-                                    Vector2 q = { 15 * t, side * (distance + offset) };
+                                    BoatVec2 q = { 15 * t, side * (distance + offset) };
                                     BoatWakeObjectSample surface = evaluate(&w, p, time);
                                     float h = surface.height;
                                     gradient_max
-                                        = fmaxf(gradient_max, Vector2Length(surface.gradient));
+                                        = fmaxf(gradient_max, boat_vec2_len(surface.gradient));
                                     velocity_max
                                         = fmaxf(velocity_max, fabsf(surface.vertical_velocity));
                                     if (h > a) {
@@ -335,11 +336,11 @@ static void bench(
                 = w.ledger.field.tick > age ? (unsigned)w.ledger.field.tick - age : 1;
             R2Source s = r2_source(path, historical, e, dispersed);
             R2Source previous = r2_source(path, historical - 1, e, dispersed);
-            Vector2 d = Vector2Normalize(Vector2Subtract(s.position, previous.position));
+            BoatVec2 d = boat_vec2_norm(boat_vec2_sub(s.position, previous.position));
             float distance = (.9f + 2.4f * (age / 120.0f - .25f)) * (q % 6 < 3 ? 1 : -1);
-            Vector2 p = q < 24
-                ? Vector2Add(s.position, (Vector2) { -d.y * distance, d.x * distance })
-                : (Vector2) { 0, 4 + (q - 24) * 4.0f };
+            BoatVec2 p = q < 24
+                ? boat_vec2_add(s.position, (BoatVec2) { -d.y * distance, d.x * distance })
+                : (BoatVec2) { 0, 4 + (q - 24) * 4.0f };
             BoatWakeObjectSample sample = evaluate(&w, p, w.ledger.field.tick / 120.0);
             checksum
                 += sample.height + sample.gradient.x + sample.gradient.y + sample.vertical_velocity;
@@ -362,18 +363,18 @@ static void clip(const char *path, R2Mode mode, const char *root, bool detail)
 {
     unsigned emitters = !strcmp(path, "crossing") ? 4 : 1;
     Experiment w = seed(mode, path, 3000, emitters);
-    Vector2 center = detail ? r2_source(path, 3000, 0, false).position : (Vector2) { 0 };
+    BoatVec2 center = detail ? r2_source(path, 3000, 0, false).position : (BoatVec2) { 0 };
     if (!detail && !strcmp(path, "straight"))
         center.x = -60;
     if (!detail && !strcmp(path, "wide"))
-        center = (Vector2) { 25, 25 };
+        center = (BoatVec2) { 25, 25 };
     float range = detail ? 80 : 160;
     const unsigned size = 96;
     Color pixels[96 * 192];
     for (unsigned frame = 0; frame < 100; ++frame) {
         for (unsigned y = 0; y < size; ++y)
             for (unsigned x = 0; x < size; ++x) {
-                Vector2 p = { center.x + ((x + .5f) / size - .5f) * range,
+                BoatVec2 p = { center.x + ((x + .5f) / size - .5f) * range,
                     center.y + ((y + .5f) / size - .5f) * range };
                 BoatWakeObjectSample s = evaluate(&w, p, 25 + frame / 10.0);
                 float h = Clamp(s.height / 2.4f, -1, 1);
@@ -397,7 +398,7 @@ static void clip(const char *path, R2Mode mode, const char *root, bool detail)
 static float discrepancy(BoatWakeObjectSample a, BoatWakeObjectSample b)
 {
     return fmaxf(fabsf(a.height - b.height),
-        fmaxf(Vector2Distance(a.gradient, b.gradient),
+        fmaxf(boat_vec2_dist(a.gradient, b.gradient),
             fabsf(a.vertical_velocity - b.vertical_velocity)));
 }
 
@@ -418,7 +419,7 @@ static void mixed_crossings(FILE *out)
             .amplitude = 1.2f,
             .born = 120 };
         c.field.records[slot] = c.field.records[0];
-        c.field.records[slot].direction = (Vector2) { 0, 1 };
+        c.field.records[slot].direction = (BoatVec2) { 0, 1 };
         c.field.records[slot].amplitude = -1.2f;
         c.descriptors[0].curvature = .08f;
         c.descriptors[descriptor].curvature = -.05f;
@@ -429,7 +430,7 @@ static void mixed_crossings(FILE *out)
                 unsigned overlaps = 0;
                 for (unsigned y = 0; y <= 120; ++y)
                     for (unsigned x = 0; x <= 120; ++x) {
-                        Vector2 p = { -30 + x * .5f, -30 + y * .5f };
+                        BoatVec2 p = { -30 + x * .5f, -30 + y * .5f };
                         float ka = mode ? .08f : 0, kb = mode ? -.05f : 0;
                         BoatWakeObjectSample a
                             = r2_transport_piece(&c.field.records[0], ka, p, age);
@@ -437,14 +438,14 @@ static void mixed_crossings(FILE *out)
                             = r2_transport_piece(&c.field.records[slot], kb, p, age);
                         overlaps += fabsf(a.height) > .01f && fabsf(b.height) > .01f;
                         BoatWakeObjectSample expected = { .height = a.height + b.height,
-                            .gradient = Vector2Add(a.gradient, b.gradient),
+                            .gradient = boat_vec2_add(a.gradient, b.gradient),
                             .vertical_velocity = a.vertical_velocity + b.vertical_velocity };
                         BoatWakeObjectSample actual
                             = mode ? r2_transport_query(&c, p, age) : r2_query(&c.field, p, age);
                         CHECK(discrepancy(expected, actual) == 0);
                         peak = fmaxf(peak, actual.height);
                         trough = fminf(trough, actual.height);
-                        gradient = fmaxf(gradient, Vector2Length(actual.gradient));
+                        gradient = fmaxf(gradient, boat_vec2_len(actual.gradient));
                         velocity = fmaxf(velocity, fabsf(actual.vertical_velocity));
                     }
                 if (age == 3)
@@ -477,50 +478,50 @@ static void contracts(FILE *out)
                         for (unsigned ti = 0; ti < 11; ++ti) {
                             float angle = frame ? .37f : 0;
                             BoatWakeObject o
-                                = { .position = frame ? (Vector2) { 113, -71 } : (Vector2) { 0 },
+                                = { .position = frame ? (BoatVec2) { 113, -71 } : (BoatVec2) { 0 },
                                       .direction = { cosf(angle), sinf(angle) },
                                       .length = 7.5f,
                                       .inverse_speed = 1.0f / 15,
                                       .amplitude = 1.2f,
                                       .born = 120 };
-                            Vector2 t = o.direction, n = { -t.y, t.x };
-                            Vector2 p = Vector2Add(o.position,
-                                Vector2Add(
-                                    Vector2Scale(t,
+                            BoatVec2 t = o.direction, n = { -t.y, t.x };
+                            BoatVec2 p = boat_vec2_add(o.position,
+                                boat_vec2_add(
+                                    boat_vec2_scale(t,
                                         us[ui]
                                             * (ks[ki] * vs[vi] < 0 ? 1
                                                         + powf(-ks[ki] * vs[vi], 3)
                                                             / (.0625f
                                                                 + ks[ki] * ks[ki] * vs[vi] * vs[vi])
                                                                    : 1)),
-                                    Vector2Scale(n, vs[vi])));
+                                    boat_vec2_scale(n, vs[vi])));
                             double time = 1 + clocks[ti];
                             BoatWakeObjectSample a = r2_transport_piece(&o, ks[ki], p, time);
                             CHECK(isfinite(a.height) && isfinite(a.gradient.x)
                                 && isfinite(a.gradient.y) && isfinite(a.vertical_velocity));
-                            Vector2 local = Vector2Subtract(p, o.position);
-                            if (ks[ki] * Vector2DotProduct(local, n) >= 0)
+                            BoatVec2 local = boat_vec2_sub(p, o.position);
+                            if (ks[ki] * boat_vec2_dot(local, n) >= 0)
                                 identity = fmaxf(
                                     identity, discrepancy(a, r2_piece(&o, R2_BASELINE, p, time)));
                             BoatWakeObject negative = o;
                             negative.amplitude = -o.amplitude;
                             BoatWakeObjectSample b = r2_transport_piece(&negative, ks[ki], p, time);
                             b.height = -b.height;
-                            b.gradient = Vector2Negate(b.gradient);
+                            b.gradient = boat_vec2_neg(b.gradient);
                             b.vertical_velocity = -b.vertical_velocity;
                             cancel = fmaxf(cancel, discrepancy(a, b));
                             float dx
-                                = (r2_transport_piece(&o, ks[ki], (Vector2) { p.x + h, p.y }, time)
+                                = (r2_transport_piece(&o, ks[ki], (BoatVec2) { p.x + h, p.y }, time)
                                           .height
                                       - r2_transport_piece(
-                                          &o, ks[ki], (Vector2) { p.x - h, p.y }, time)
+                                          &o, ks[ki], (BoatVec2) { p.x - h, p.y }, time)
                                           .height)
                                 / ((p.x + h) - (p.x - h));
                             float dy
-                                = (r2_transport_piece(&o, ks[ki], (Vector2) { p.x, p.y + h }, time)
+                                = (r2_transport_piece(&o, ks[ki], (BoatVec2) { p.x, p.y + h }, time)
                                           .height
                                       - r2_transport_piece(
-                                          &o, ks[ki], (Vector2) { p.x, p.y - h }, time)
+                                          &o, ks[ki], (BoatVec2) { p.x, p.y - h }, time)
                                           .height)
                                 / ((p.y + h) - (p.y - h));
                             float dt = (r2_transport_piece(&o, ks[ki], p, time + h).height
@@ -555,7 +556,7 @@ static void contracts(FILE *out)
     for (unsigned i = 0; i < 128; ++i)
         CHECK(unequal.ledger.descriptors[i].curvature == 0);
     for (unsigned i = 0; i < 700; ++i) {
-        Vector2 p = { -5 + i * .4f, -30.0f + (i % 60) };
+        BoatVec2 p = { -5 + i * .4f, -30.0f + (i % 60) };
         CHECK(discrepancy(evaluate(&unequal, p, 19), r2_query(&unequal.ledger.field, p, 19)) == 0);
     }
     // Fields remain identical after snapshot restoration; later source motion does not rewrite old
@@ -565,7 +566,7 @@ static void contracts(FILE *out)
     CHECK(r2_capture_snapshot(&w.ledger, &snapshot));
     CHECK(r2_capture_restore(&restore.ledger, &snapshot));
     for (unsigned i = 0; i < 100; ++i) {
-        Vector2 p = { -20 + i * .71f, -30 + i * .63f };
+        BoatVec2 p = { -20 + i * .71f, -30 + i * .63f };
         CHECK(discrepancy(evaluate(&w, p, 29), evaluate(&restore, p, 29)) == 0);
     }
 }
@@ -588,7 +589,7 @@ static void concentration(FILE *out)
             w = seed(R2_SHORT, paths[pi], 3000, pi == 6 ? 4 : 1);
         for (unsigned ai = 0; ai < 5; ++ai) {
             double time = w.ledger.field.tick / 120.0 + ages[ai];
-            Vector2 low, high;
+            BoatVec2 low, high;
             r2_transport_bounds(&w.ledger, time, &low, &high);
             CHECK(isfinite(low.x) && isfinite(high.x));
             unsigned live = 0;
@@ -607,13 +608,13 @@ static void concentration(FILE *out)
                     float peak = 0, trough = 0, gradient = 0, velocity = 0;
                     for (unsigned y = 0; y <= ny; ++y)
                         for (unsigned x = 0; x <= nx; ++x) {
-                            Vector2 p = { low.x + x * step, low.y + y * step };
+                            BoatVec2 p = { low.x + x * step, low.y + y * step };
                             BoatWakeObjectSample h = evaluate(&w, p, time);
                             CHECK(isfinite(h.height) && isfinite(h.gradient.x)
                                 && isfinite(h.gradient.y) && isfinite(h.vertical_velocity));
                             peak = fmaxf(peak, h.height);
                             trough = fminf(trough, h.height);
-                            gradient = fmaxf(gradient, Vector2Length(h.gradient));
+                            gradient = fmaxf(gradient, boat_vec2_len(h.gradient));
                             velocity = fmaxf(velocity, fabsf(h.vertical_velocity));
                         }
                     fprintf(out, "%s,%s,%u,%.9g,%u,%u,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g\n",

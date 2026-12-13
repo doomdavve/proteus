@@ -5,7 +5,7 @@
 
 // R2b private provenance experiment. Never linked to production or serialized on the wire.
 typedef struct {
-    Vector2 start, end;
+    BoatVec2 start, end;
     uint64_t started, ended, serial;
 } R2Span;
 typedef struct {

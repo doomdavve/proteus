@@ -1,6 +1,5 @@
 #include "core/boat_map.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -42,37 +41,38 @@ static void sort_edges(BoatMapEdge *edges, BoatMapEdge *scratch, size_t count)
         memcpy(edges, from, count * sizeof(*edges));
 }
 
-static Vector2 point(Vector3 p) { return (Vector2) { p.x, p.z }; }
-static float cross(Vector2 a, Vector2 b, Vector2 p)
+static BoatVec2 point(BoatVec3 p) { return (BoatVec2) { p.x, p.z }; }
+static float cross(BoatVec2 a, BoatVec2 b, BoatVec2 p)
 {
     return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
 }
 
-bool boat_map_polygon_near_rect(const Vector2 *p, int count, Vector2 lo, Vector2 hi, float margin)
+bool boat_map_polygon_near_rect(
+    const BoatVec2 *p, int count, BoatVec2 lo, BoatVec2 hi, float margin)
 {
-    Vector2 min = p[0], max = p[0];
+    BoatVec2 min = p[0], max = p[0];
     for (int i = 1; i < count; ++i) {
-        min = Vector2Min(min, p[i]);
-        max = Vector2Max(max, p[i]);
+        min = boat_vec2_min(min, p[i]);
+        max = boat_vec2_max(max, p[i]);
     }
     if (min.x > hi.x + margin || max.x < lo.x - margin || min.y > hi.y + margin
         || max.y < lo.y - margin)
         return false;
-    Vector2 center = Vector2Scale(Vector2Add(lo, hi), .5f);
-    Vector2 half = Vector2Scale(Vector2Subtract(hi, lo), .5f);
+    BoatVec2 center = boat_vec2_scale(boat_vec2_add(lo, hi), .5f);
+    BoatVec2 half = boat_vec2_scale(boat_vec2_sub(hi, lo), .5f);
     for (int i = 0; i < (count == 2 ? 1 : count); ++i) {
-        Vector2 edge = Vector2Subtract(p[(i + 1) % count], p[i]);
-        float length = Vector2Length(edge);
+        BoatVec2 edge = boat_vec2_sub(p[(i + 1) % count], p[i]);
+        float length = boat_vec2_len(edge);
         if (!(length > 0))
             continue;
-        Vector2 n = { -edge.y / length, edge.x / length };
+        BoatVec2 n = { -edge.y / length, edge.x / length };
         float low = INFINITY, high = -INFINITY;
         for (int j = 0; j < count; ++j) {
-            float d = Vector2DotProduct(n, p[j]);
+            float d = boat_vec2_dot(n, p[j]);
             low = fminf(low, d);
             high = fmaxf(high, d);
         }
-        float c = Vector2DotProduct(n, center);
+        float c = boat_vec2_dot(n, center);
         float r = half.x * fabsf(n.x) + half.y * fabsf(n.y) + margin;
         if (low > c + r || high < c - r)
             return false;
@@ -80,16 +80,16 @@ bool boat_map_polygon_near_rect(const Vector2 *p, int count, Vector2 lo, Vector2
     return true;
 }
 
-static void cell_rect(const BoatMapGrid *grid, int column, int row, Vector2 *lo, Vector2 *hi)
+static void cell_rect(const BoatMapGrid *grid, int column, int row, BoatVec2 *lo, BoatVec2 *hi)
 {
-    *lo = (Vector2) { grid->origin_x + column * grid->cell_size,
+    *lo = (BoatVec2) { grid->origin_x + column * grid->cell_size,
         grid->origin_z + row * grid->cell_size };
-    *hi = (Vector2) { lo->x + grid->cell_size, lo->y + grid->cell_size };
+    *hi = (BoatVec2) { lo->x + grid->cell_size, lo->y + grid->cell_size };
 }
 
 // Cell column/row range overlapping [LO, HI], clamped to the grid; false when it is outside.
 static bool cell_range(
-    const BoatMapGrid *grid, Vector2 lo, Vector2 hi, int *x0, int *z0, int *x1, int *z1)
+    const BoatMapGrid *grid, BoatVec2 lo, BoatVec2 hi, int *x0, int *z0, int *x1, int *z1)
 {
     float fx0 = floorf((lo.x - grid->origin_x) / grid->cell_size);
     float fz0 = floorf((lo.y - grid->origin_z) / grid->cell_size);
@@ -105,7 +105,7 @@ static bool cell_range(
 }
 
 typedef struct {
-    Vector2 p[3];
+    BoatVec2 p[3];
     int count;
 } Shape;
 
@@ -134,14 +134,14 @@ static bool register_items(const BoatMap *map, const BoatMapGrid *grid, size_t c
 {
     for (size_t i = 0; i < count; ++i) {
         Shape s = shape(map, i);
-        Vector2 lo = s.p[0], hi = s.p[0];
+        BoatVec2 lo = s.p[0], hi = s.p[0];
         for (int j = 1; j < s.count; ++j) {
-            lo = Vector2Min(lo, s.p[j]);
-            hi = Vector2Max(hi, s.p[j]);
+            lo = boat_vec2_min(lo, s.p[j]);
+            hi = boat_vec2_max(hi, s.p[j]);
         }
-        Vector2 m = { GRID_MARGIN, GRID_MARGIN };
+        BoatVec2 m = { GRID_MARGIN, GRID_MARGIN };
         int x0, z0, x1, z1;
-        if (!cell_range(grid, Vector2Subtract(lo, m), Vector2Add(hi, m), &x0, &z0, &x1, &z1))
+        if (!cell_range(grid, boat_vec2_sub(lo, m), boat_vec2_add(hi, m), &x0, &z0, &x1, &z1))
             continue;
         uint64_t cells = ((uint64_t)(x1 - x0) + 1) * ((uint64_t)(z1 - z0) + 1);
         if (!list
@@ -150,7 +150,7 @@ static bool register_items(const BoatMap *map, const BoatMapGrid *grid, size_t c
             return false;
         for (int z = z0; z <= z1; ++z)
             for (int x = x0; x <= x1; ++x) {
-                Vector2 cell_lo, cell_hi;
+                BoatVec2 cell_lo, cell_hi;
                 cell_rect(grid, x, z, &cell_lo, &cell_hi);
                 if (!boat_map_polygon_near_rect(s.p, s.count, cell_lo, cell_hi, GRID_MARGIN))
                     continue;
@@ -202,12 +202,12 @@ static void grid_destroy(BoatMapGrid *grid)
 
 static bool build_grid(BoatMap *map, float cell_size, BoatWork *work)
 {
-    Vector2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
+    BoatVec2 lo = { INFINITY, INFINITY }, hi = { -INFINITY, -INFINITY };
     for (size_t i = 0; i < map->water_count; ++i) {
         Shape s = water_shape(map, i);
         for (int j = 0; j < 3; ++j) {
-            lo = Vector2Min(lo, s.p[j]);
-            hi = Vector2Max(hi, s.p[j]);
+            lo = boat_vec2_min(lo, s.p[j]);
+            hi = boat_vec2_max(hi, s.p[j]);
         }
     }
     // Cells align to multiples of the cell size, so they nest inside zero-origin tiles. Shore
@@ -328,7 +328,7 @@ size_t boat_map_bytes(const BoatMap *map)
         * sizeof(*grid->water);
 }
 
-static bool contains(const BoatMap *map, size_t index, Vector2 p)
+static bool contains(const BoatMap *map, size_t index, BoatVec2 p)
 {
     Shape s = water_shape(map, index);
     float x = cross(s.p[0], s.p[1], p), y = cross(s.p[1], s.p[2], p), z = cross(s.p[2], s.p[0], p);
@@ -336,47 +336,47 @@ static bool contains(const BoatMap *map, size_t index, Vector2 p)
 }
 
 // Squared distance from P to shore edge INDEX and the offset from the edge point to P.
-static float edge_distance(const BoatMap *map, size_t index, Vector2 p, Vector2 *offset)
+static float edge_distance(const BoatMap *map, size_t index, BoatVec2 p, BoatVec2 *offset)
 {
     Shape s = shore_shape(map, index);
-    Vector2 a = s.p[0], b = s.p[1];
-    Vector2 ab = Vector2Subtract(b, a);
-    float length = Vector2LengthSqr(ab);
-    float t = length > 0 ? Clamp(Vector2DotProduct(Vector2Subtract(p, a), ab) / length, 0, 1) : 0;
-    Vector2 edge_point = Vector2Add(a, Vector2Scale(ab, t));
-    *offset = Vector2Subtract(p, edge_point);
-    return Vector2DistanceSqr(p, edge_point);
+    BoatVec2 a = s.p[0], b = s.p[1];
+    BoatVec2 ab = boat_vec2_sub(b, a);
+    float length = boat_vec2_len_sqr(ab);
+    float t = length > 0 ? Clamp(boat_vec2_dot(boat_vec2_sub(p, a), ab) / length, 0, 1) : 0;
+    BoatVec2 edge_point = boat_vec2_add(a, boat_vec2_scale(ab, t));
+    *offset = boat_vec2_sub(p, edge_point);
+    return boat_vec2_dist_sqr(p, edge_point);
 }
 
 static bool finish(
-    bool inside, float nearest_distance, Vector2 nearest, float clearance, Vector2 *water_normal)
+    bool inside, float nearest_distance, BoatVec2 nearest, float clearance, BoatVec2 *water_normal)
 {
     if (inside && nearest_distance >= clearance * clearance)
         return true;
     if (water_normal) {
-        if (Vector2LengthSqr(nearest) > .000001f)
-            nearest = Vector2Normalize(nearest);
+        if (boat_vec2_len_sqr(nearest) > .000001f)
+            nearest = boat_vec2_norm(nearest);
         else
-            nearest = (Vector2) { 0, 1 };
+            nearest = (BoatVec2) { 0, 1 };
         // Convert the map's east coordinate back to simulation X.
-        *water_normal = (Vector2) { -nearest.x, nearest.y };
+        *water_normal = (BoatVec2) { -nearest.x, nearest.y };
     }
     return false;
 }
 
 bool boat_map_water_contact_reference(
-    const BoatMap *map, Vector2 position, float clearance, Vector2 *water_normal)
+    const BoatMap *map, BoatVec2 position, float clearance, BoatVec2 *water_normal)
 {
     if (!boat_map_ready(map))
         return false;
-    Vector2 p = { -position.x, position.y };
+    BoatVec2 p = { -position.x, position.y };
     bool inside = false;
     for (size_t i = 0; i < map->water_count && !inside; ++i)
         inside = contains(map, i, p);
-    Vector2 nearest = { 0 };
+    BoatVec2 nearest = { 0 };
     float nearest_distance = INFINITY;
     for (size_t i = 0; i < map->shore_count; ++i) {
-        Vector2 offset;
+        BoatVec2 offset;
         float distance = edge_distance(map, i, p, &offset);
         if (distance < nearest_distance) {
             nearest_distance = distance;
@@ -389,13 +389,13 @@ bool boat_map_water_contact_reference(
 typedef struct {
     float distance;
     unsigned int index;
-    Vector2 offset;
+    BoatVec2 offset;
 } Nearest;
 
 // Folds the shore edges of cells [X0..X1] x [Z0..Z1] into BEST, keeping the first edge in shore
 // order among equal distances, as the exhaustive scan does.
 static void visit_edges(const BoatMap *map, int x0, int z0, int x1, int z1, Nearest *best,
-    BoatMapQueryCost *cost, Vector2 p)
+    BoatMapQueryCost *cost, BoatVec2 p)
 {
     const BoatMapGrid *grid = &map->grid;
     for (int z = z0; z <= z1; ++z)
@@ -405,7 +405,7 @@ static void visit_edges(const BoatMap *map, int x0, int z0, int x1, int z1, Near
                 ++cost->cells;
             for (unsigned int k = grid->shore_start[cell]; k < grid->shore_start[cell + 1]; ++k) {
                 unsigned int index = grid->shore[k];
-                Vector2 offset;
+                BoatVec2 offset;
                 float distance = edge_distance(map, index, p, &offset);
                 if (cost)
                     ++cost->edges;
@@ -419,21 +419,21 @@ static void visit_edges(const BoatMap *map, int x0, int z0, int x1, int z1, Near
 // Nearest shore edge to P: grow a square window around P until every edge outside it is
 // provably farther than the best inside. Edges lie inside the grid, so a window covering the
 // grid has visited all of them.
-static Nearest nearest_edge(const BoatMap *map, Vector2 p, BoatMapQueryCost *cost)
+static Nearest nearest_edge(const BoatMap *map, BoatVec2 p, BoatMapQueryCost *cost)
 {
     const BoatMapGrid *grid = &map->grid;
     Nearest best = { INFINITY, (unsigned int)-1, { 0 } };
-    Vector2 grid_lo = { grid->origin_x, grid->origin_z };
-    Vector2 grid_hi = { grid->origin_x + grid->columns * grid->cell_size,
+    BoatVec2 grid_lo = { grid->origin_x, grid->origin_z };
+    BoatVec2 grid_hi = { grid->origin_x + grid->columns * grid->cell_size,
         grid->origin_z + grid->rows * grid->cell_size };
     // Chebyshev distance from P to the grid: windows smaller than this hold no cells.
     float outside = fmaxf(
         fmaxf(grid_lo.x - p.x, p.x - grid_hi.x), fmaxf(fmaxf(grid_lo.y - p.y, p.y - grid_hi.y), 0));
     int vx0 = 0, vz0 = 0, vx1 = -1, vz1 = -1; // Visited cell block; empty at first.
     for (float radius = outside + grid->cell_size;; radius += grid->cell_size) {
-        Vector2 r = { radius, radius };
+        BoatVec2 r = { radius, radius };
         int x0, z0, x1, z1;
-        if (cell_range(grid, Vector2Subtract(p, r), Vector2Add(p, r), &x0, &z0, &x1, &z1)) {
+        if (cell_range(grid, boat_vec2_sub(p, r), boat_vec2_add(p, r), &x0, &z0, &x1, &z1)) {
             if (vx1 < vx0) {
                 visit_edges(map, x0, z0, x1, z1, &best, cost, p);
             } else {
@@ -458,7 +458,7 @@ static Nearest nearest_edge(const BoatMap *map, Vector2 p, BoatMapQueryCost *cos
     }
 }
 
-static bool cell_contains(const BoatMap *map, Vector2 p, BoatMapQueryCost *cost)
+static bool cell_contains(const BoatMap *map, BoatVec2 p, BoatMapQueryCost *cost)
 {
     const BoatMapGrid *grid = &map->grid;
     int x0, z0, x1, z1;
@@ -477,13 +477,13 @@ static bool cell_contains(const BoatMap *map, Vector2 p, BoatMapQueryCost *cost)
 }
 
 // True when every shore edge is at least CLEARANCE from P (the exhaustive comparison).
-static bool clear_of_shore(const BoatMap *map, Vector2 p, float clearance, BoatMapQueryCost *cost)
+static bool clear_of_shore(const BoatMap *map, BoatVec2 p, float clearance, BoatMapQueryCost *cost)
 {
     const BoatMapGrid *grid = &map->grid;
     float reach = fabsf(clearance) + SEARCH_SLACK;
-    Vector2 r = { reach, reach };
+    BoatVec2 r = { reach, reach };
     int x0, z0, x1, z1;
-    if (!cell_range(grid, Vector2Subtract(p, r), Vector2Add(p, r), &x0, &z0, &x1, &z1))
+    if (!cell_range(grid, boat_vec2_sub(p, r), boat_vec2_add(p, r), &x0, &z0, &x1, &z1))
         return true;
     for (int z = z0; z <= z1; ++z)
         for (int x = x0; x <= x1; ++x) {
@@ -491,7 +491,7 @@ static bool clear_of_shore(const BoatMap *map, Vector2 p, float clearance, BoatM
             if (cost)
                 ++cost->cells;
             for (unsigned int k = grid->shore_start[cell]; k < grid->shore_start[cell + 1]; ++k) {
-                Vector2 offset;
+                BoatVec2 offset;
                 if (cost)
                     ++cost->edges;
                 if (!(edge_distance(map, grid->shore[k], p, &offset) >= clearance * clearance))
@@ -501,12 +501,12 @@ static bool clear_of_shore(const BoatMap *map, Vector2 p, float clearance, BoatM
     return true;
 }
 
-uint64_t boat_map_water_bound(const BoatMap *map, Vector2 position, float clearance)
+uint64_t boat_map_water_bound(const BoatMap *map, BoatVec2 position, float clearance)
 {
     if (!boat_map_ready(map))
         return 0;
     const BoatMapGrid *grid = &map->grid;
-    Vector2 p = { -position.x, position.y };
+    BoatVec2 p = { -position.x, position.y };
     if (!(fabsf(p.x) < 1e6f && fabsf(p.y) < 1e6f))
         return (uint64_t)map->water_count + map->shore_count;
     int x0, z0, x1, z1;
@@ -515,8 +515,8 @@ uint64_t boat_map_water_bound(const BoatMap *map, Vector2 position, float cleara
     size_t cell = (size_t)z0 * (size_t)grid->columns + (size_t)x0;
     uint64_t bound = (uint64_t)grid->water_start[cell + 1] - grid->water_start[cell];
     float reach = fabsf(clearance) + SEARCH_SLACK;
-    Vector2 r = { reach, reach };
-    if (cell_range(grid, Vector2Subtract(p, r), Vector2Add(p, r), &x0, &z0, &x1, &z1))
+    BoatVec2 r = { reach, reach };
+    if (cell_range(grid, boat_vec2_sub(p, r), boat_vec2_add(p, r), &x0, &z0, &x1, &z1))
         for (int z = z0; z <= z1; ++z) {
             size_t row = (size_t)z * (size_t)grid->columns;
             bound += (uint64_t)grid->shore_start[row + (size_t)x1 + 1]
@@ -525,12 +525,12 @@ uint64_t boat_map_water_bound(const BoatMap *map, Vector2 position, float cleara
     return bound;
 }
 
-bool boat_map_water_contact_cost(const BoatMap *map, Vector2 position, float clearance,
-    Vector2 *water_normal, BoatMapQueryCost *cost)
+bool boat_map_water_contact_cost(const BoatMap *map, BoatVec2 position, float clearance,
+    BoatVec2 *water_normal, BoatMapQueryCost *cost)
 {
     if (!boat_map_ready(map))
         return false;
-    Vector2 p = { -position.x, position.y };
+    BoatVec2 p = { -position.x, position.y };
     // The growing window needs a finite position whose window steps still change its radius;
     // anything else (never a boat position) takes the exhaustive answer directly.
     if (!(fabsf(p.x) < 1e6f && fabsf(p.y) < 1e6f))
@@ -545,12 +545,12 @@ bool boat_map_water_contact_cost(const BoatMap *map, Vector2 position, float cle
 }
 
 bool boat_map_water_contact(
-    const BoatMap *map, Vector2 position, float clearance, Vector2 *water_normal)
+    const BoatMap *map, BoatVec2 position, float clearance, BoatVec2 *water_normal)
 {
     return boat_map_water_contact_cost(map, position, clearance, water_normal, NULL);
 }
 
-bool boat_map_water(const BoatMap *map, Vector2 position, float clearance)
+bool boat_map_water(const BoatMap *map, BoatVec2 position, float clearance)
 {
     return boat_map_water_contact(map, position, clearance, NULL);
 }

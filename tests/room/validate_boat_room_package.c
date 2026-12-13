@@ -574,7 +574,7 @@ static unsigned touching(const BoatNetServer *server)
 
 // Sample the resolved bot track in a room without a scene, so an authored object can be placed
 // exactly where the hull will pass.
-static unsigned track_samples(Vector2 *points, unsigned capacity)
+static unsigned track_samples(BoatVec2 *points, unsigned capacity)
 {
     static Room room;
     BoatRoomDefinition d = {
@@ -600,7 +600,7 @@ static unsigned track_samples(Vector2 *points, unsigned capacity)
 
 // Eight small moving loops along that track: a craft is always within two metres of a sample, so
 // the resolved hull must touch one even though the craft is travelling.
-static bool moving_loops(BoatRoomDefinition *d, const Vector2 *points, unsigned count)
+static bool moving_loops(BoatRoomDefinition *d, const BoatVec2 *points, unsigned count)
 {
     d->has_scene = true;
     d->scene.version = BOAT_SCENE_VERSION;
@@ -739,7 +739,7 @@ static int scene_contact_room(void)
 // link. Exact mirror hashes must hold through the contact.
 static int scene_moving_contact_room(void)
 {
-    Vector2 points[8] = { 0 };
+    BoatVec2 points[8] = { 0 };
     unsigned samples = track_samples(points, 8);
     CHECK(samples == 8);
     BoatRoomDefinition d = {
@@ -777,7 +777,7 @@ static int scene_moving_contact_room(void)
 // keeps the scene and matches the authority exactly afterwards.
 static int scene_resync_contact_room(void)
 {
-    Vector2 points[4] = { 0 };
+    BoatVec2 points[4] = { 0 };
     unsigned samples = track_samples(points, 4);
     CHECK(samples == 4);
     BoatRoomDefinition d = {

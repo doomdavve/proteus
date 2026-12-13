@@ -2,6 +2,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_hud.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_skin.h"
 #include "render/boat_ui.h"
 #include <inttypes.h>
@@ -141,19 +142,22 @@ static void blend_corrections(WakeRoom *net, float dt)
         for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
             BoatPredictionError *o = &net->offset[i];
             const BoatPredictionError *e = &p->error[i];
-            *o = e->snap ? (BoatPredictionError) { 0 }
-                         : (BoatPredictionError) { Vector2Add(o->position, e->position),
-                               o->heading + e->heading, o->height + e->height, o->pitch + e->pitch,
-                               o->roll + e->roll, false };
-            if (Vector2Length(o->position) > BOAT_PREDICTION_SNAP_DISTANCE)
+            *o = e->snap
+                ? (BoatPredictionError) { 0 }
+                : (BoatPredictionError) { boat_vec2_from_rl(Vector2Add(boat_vec2_to_rl(o->position),
+                                              boat_vec2_to_rl(e->position))),
+                      o->heading + e->heading, o->height + e->height, o->pitch + e->pitch,
+                      o->roll + e->roll, false };
+            if (Vector2Length(boat_vec2_to_rl(o->position)) > BOAT_PREDICTION_SNAP_DISTANCE)
                 *o = (BoatPredictionError) { 0 };
         }
     }
     float keep = expf(-dt / .04f);
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         BoatPredictionError *o = &net->offset[i];
-        *o = (BoatPredictionError) { Vector2Scale(o->position, keep), o->heading * keep,
-            o->height * keep, o->pitch * keep, o->roll * keep, false };
+        *o = (BoatPredictionError) { boat_vec2_from_rl(
+                                         Vector2Scale(boat_vec2_to_rl(o->position), keep)),
+            o->heading * keep, o->height * keep, o->pitch * keep, o->roll * keep, false };
     }
 }
 
@@ -161,7 +165,8 @@ static Boat shown(const WakeRoom *net, unsigned slot)
 {
     Boat boat = boat_net_client_view(&net->client)->state.slots[slot].boat;
     const BoatPredictionError *o = &net->offset[slot];
-    boat.position = Vector2Add(boat.position, o->position);
+    boat.position = boat_vec2_from_rl(
+        Vector2Add(boat_vec2_to_rl(boat.position), boat_vec2_to_rl(o->position)));
     boat.heading += o->heading;
     boat.height += o->height;
     boat.pitch += o->pitch;

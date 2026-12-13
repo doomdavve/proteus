@@ -18,7 +18,7 @@
 
 // Speculative minus corrected pose of one slot at the same tick; the view blends it away.
 typedef struct {
-    Vector2 position;
+    BoatVec2 position;
     float heading, height, pitch, roll;
     bool snap; // Too large to blend, or a different life: show the corrected pose at once.
 } BoatPredictionError;

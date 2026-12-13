@@ -62,9 +62,8 @@ bool waterfront_service_hull(
         *hull = (WaterfrontServiceHull) { .present = true,
             .owner = state.owner,
             .service = i,
-            .berth = state.owner == BOAT_OWNER_MOORED
-                ? boat_scene_service_stop_berth(s, state.stop)
-                : s->berth,
+            .berth = state.owner == BOAT_OWNER_MOORED ? boat_scene_service_stop_berth(s, state.stop)
+                                                      : s->berth,
             .position = { (float)-pose.x, 0, (float)pose.z },
             .velocity = { -sinf(heading) * speed, 0, -cosf(heading) * speed },
             .heading = heading,
@@ -72,7 +71,7 @@ bool waterfront_service_hull(
             .spec = boat_scene_vessel_resolve(vessel),
             .recipe = vessel->recipe };
         if (state.owner == BOAT_OWNER_MOORED) // Exactly the berth pose; no residual motion.
-            hull->velocity = (Vector3) { 0 }, hull->yaw_rate = 0;
+            hull->velocity = (BoatVec3) { 0 }, hull->yaw_rate = 0;
         return true;
     }
     return false;

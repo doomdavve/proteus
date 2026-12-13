@@ -2,9 +2,8 @@
 #define BOAT_FLEET_BOTS_H
 #include "core/boat_fleet.h"
 #include "core/boat_race.h"
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_throttle.h"
-#include "raylib.h"
-#include "raymath.h"
 
 // Scripted bots may observe a delayed network mirror. A quarter-second feedback horizon
 // avoids chasing that stale command with full-rate oscillation after the faster pedal change.
@@ -26,14 +25,14 @@ typedef struct {
 static inline BoatInput boat_fleet_bot_input(
     BoatFleetBots *bots, const BoatFleet *fleet, unsigned slot)
 {
-    static const Vector2 route[] = { { 60, -12 }, { 0, -55 }, { -60, -12 }, { 0, 45 } };
+    static const BoatVec2 route[] = { { 60, -12 }, { 0, -55 }, { -60, -12 }, { 0, 45 } };
     const Boat *boat = &fleet->state.slots[slot].boat;
     unsigned lap = bots->waypoint[slot] % 4;
-    Vector2 goal = route[slot % 2 ? 3 - lap : lap];
+    BoatVec2 goal = route[slot % 2 ? 3 - lap : lap];
     if (fleet->world.definition->mapped)
-        goal = Vector2Add(fleet->world.definition->fleet_spawn, Vector2Scale(goal, 1.5f));
-    Vector2 delta = Vector2Subtract(goal, boat->position);
-    if (Vector2Length(delta) < 16)
+        goal = boat_vec2_add(fleet->world.definition->fleet_spawn, boat_vec2_scale(goal, 1.5f));
+    BoatVec2 delta = boat_vec2_sub(goal, boat->position);
+    if (boat_vec2_len(delta) < 16)
         ++bots->waypoint[slot];
     float target = atan2f(delta.x, -delta.y);
     float error = remainderf(target - boat->heading, 2 * PI);
@@ -54,7 +53,7 @@ static inline BoatInput boat_fleet_bot_hunt_input(
     float nearest = INFINITY;
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         const BoatFleetSlot *other = &fleet->state.slots[i];
-        float distance = Vector2Distance(other->boat.position, boat->position);
+        float distance = boat_vec2_dist(other->boat.position, boat->position);
         if (i != slot && other->active && other->boat.motion_state != BOAT_CAPSIZED
             && distance < nearest) {
             nearest = distance;
@@ -63,8 +62,8 @@ static inline BoatInput boat_fleet_bot_hunt_input(
     }
     if (!prey)
         return boat_fleet_bot_input(bots, fleet, slot);
-    Vector2 aim = Vector2Add(prey->position, Vector2Scale(prey->velocity, .6f));
-    Vector2 delta = Vector2Subtract(aim, boat->position);
+    BoatVec2 aim = boat_vec2_add(prey->position, boat_vec2_scale(prey->velocity, .6f));
+    BoatVec2 delta = boat_vec2_sub(aim, boat->position);
     float target = atan2f(delta.x, -delta.y);
     float error = remainderf(target - boat->heading, 2 * PI);
     float wheel = Clamp(2 * error - boat->yaw_velocity, -1, 1);
@@ -87,9 +86,10 @@ static inline BoatInput boat_fleet_bot_race_input(const BoatFleet *fleet,
     const Boat *boat = &fleet->state.slots[slot].boat;
     const BoatRaceGate *gate
         = &course->gates[gates < course->gate_count ? gates : course->gate_count - 1];
-    Vector2 across = { -gate->direction.y, gate->direction.x };
+    BoatVec2 across = { -gate->direction.y, gate->direction.x };
     float lane = fminf(14, (gate->half_width - 12) / 1.5f);
-    Vector2 target = Vector2Add(gate->centre, Vector2Scale(across, ((float)slot - 1.5f) * lane));
+    BoatVec2 target
+        = boat_vec2_add(gate->centre, boat_vec2_scale(across, ((float)slot - 1.5f) * lane));
     float heading = atan2f(target.x - boat->position.x, boat->position.y - target.y);
     float error = remainderf(heading - boat->heading, 2 * PI);
     float wheel = Clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);

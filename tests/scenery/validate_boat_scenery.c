@@ -106,7 +106,8 @@ static int check_migrated(const BoatMapDescription *map)
     for (size_t b = 0; b < count; ++b) {
         CHECK(list[b].first >= water && list[b].end <= full->mesh->triangle_count);
         CHECK(list[b].min.y <= list[b].max.y); // A roof alone (every wall buried) is flat.
-        // Windows are generated, not baked: attached detail (balconies, trim) follows walls and roof.
+        // Windows are generated, not baked: attached detail (balconies, trim) follows walls and
+        // roof.
         CHECK(list[b].detail_first >= list[b].first && list[b].detail_first <= list[b].end);
         for (size_t i = list[b].detail_first; i < list[b].end; ++i)
             CHECK(!boat_scenery_role_is_wall(roles[i]) && roles[i] != BOAT_SCENERY_ROLE_ROOF);
@@ -116,15 +117,15 @@ static int check_migrated(const BoatMapDescription *map)
             const BoatSceneryFacade *w = &facade[list[b].facade_first + f];
             CHECK(w->id_hash == list[b].id_hash && w->bays > 0 && w->floors > 0);
             CHECK(w->wall >= list[b].first && w->wall + 2 <= list[b].end);
-            CHECK(boat_scenery_role_is_wall(roles[w->wall])
-                && roles[w->wall + 1] == roles[w->wall]);
+            CHECK(
+                boat_scenery_role_is_wall(roles[w->wall]) && roles[w->wall + 1] == roles[w->wall]);
         }
     }
     CHECK(listed == facades);
     return 0;
 }
 
-static bool in_triangle_xz(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+static bool in_triangle_xz(BoatVec3 p, BoatVec3 a, BoatVec3 b, BoatVec3 c)
 {
     float d1 = (p.x - b.x) * (a.z - b.z) - (a.x - b.x) * (p.z - b.z);
     float d2 = (p.x - c.x) * (b.z - c.z) - (b.x - c.x) * (p.z - c.z);
@@ -151,7 +152,7 @@ static int check_composition(const BoatMapDescription *map)
         for (size_t i = list[b].first; i < list[b].end; ++i) {
             ++seen[roles[i]];
             for (int k = 0; k < 3; ++k) {
-                Vector3 v = mesh->vertices[mesh->triangles[i].vertices[k]];
+                BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[k]];
                 CHECK(v.x >= list[b].min.x && v.x <= list[b].max.x && v.y >= list[b].min.y
                     && v.y <= list[b].max.y && v.z >= list[b].min.z && v.z <= list[b].max.z);
                 if (roles[i] != BOAT_SCENERY_ROLE_BALCONY && roles[i] != BOAT_SCENERY_ROLE_CANOPY)
@@ -184,7 +185,7 @@ int main(void)
     WaterfrontScenery scenery = { 0 };
     CHECK(!waterfront_scenery_init(&scenery, &waterfront_city_river_map) && !scenery.ready);
     // A description that carries its own land (a test map) is drawn as it is.
-    static const Vector3 vertices[]
+    static const BoatVec3 vertices[]
         = { { 0, 0, 0 }, { 0, 0, 10 }, { 10, 0, 0 }, { 0, 2, 0 }, { 0, 2, 10 }, { 10, 2, 0 } };
     static const Triangle3D triangles[]
         = { { { 0, 1, 2 }, { 40, 60, 80, 255 } }, { { 3, 4, 5 }, { 120, 120, 120, 255 } } };
@@ -243,8 +244,8 @@ int main(void)
         const Mesh3D *mesh = boat_scenery_of(&waterfront_outer_map)->mesh;
         for (uint32_t i = water_count + 1; !wall && i + 20 < mesh->triangle_count; ++i) {
             const Triangle3D *t = &mesh->triangles[i], *u = &mesh->triangles[i + 1];
-            Vector3 a = mesh->vertices[t->vertices[0]], c = mesh->vertices[t->vertices[1]];
-            Vector3 e = mesh->vertices[t->vertices[2]];
+            BoatVec3 a = mesh->vertices[t->vertices[0]], c = mesh->vertices[t->vertices[1]];
+            BoatVec3 e = mesh->vertices[t->vertices[2]];
             if (u->vertices[0] == t->vertices[0] && u->vertices[2] == t->vertices[1] && a.y == e.y
                 && c.x == e.x && c.z == e.z && c.y > a.y)
                 wall = i;
@@ -255,8 +256,15 @@ int main(void)
     free(copy);
     copy = malloc(stream + 4096);
     CHECK(copy);
-    enum { HEAD = 5, B0 = HEAD, B1 = B0 + 14, RUNS = B1 + 14, FACADE = RUNS + 6, STYLE = FACADE + 3,
-        WORDS = STYLE + 9 };
+    enum {
+        HEAD = 5,
+        B0 = HEAD,
+        B1 = B0 + 14,
+        RUNS = B1 + 14,
+        FACADE = RUNS + 6,
+        STYLE = FACADE + 3,
+        WORDS = STYLE + 9
+    };
     float tiny[9] = { 0, 1, 0, 1, .01f, .01f, .01f, .01f, 0 }; // Fits any wall.
     uint32_t words0[WORDS] = { 0x444C4250u, 2, 2, 1, 1 };
     uint32_t b0[14] = { 11, wall, wall + 8, wall + 6, 0, 2, 0, 1 };
@@ -278,15 +286,15 @@ int main(void)
         uint32_t value;
     } cases[] = { { "ok", -1, 0 }, { "magic", 0, 1 }, { "building count", 1, 3 },
         { "run count", 2, 1 }, { "facade count", 3, 2 }, { "style count", 4, 0 },
-        { "first in water", B0 + 1, 1 }, { "overlap", B1 + 1, wall + 7 },
-        { "empty", B0 + 2, wall }, { "past mesh", B0 + 2, 0xFFFFFFF0u },
-        { "detail past end", B0 + 3, wall + 9 }, { "duplicate id", B1, 11 },
-        { "run mismatch", B0 + 4, 1 }, { "facade mismatch", B0 + 6, 1 },
-        { "bad role", RUNS + 2, BOAT_SCENERY_ROLE_COUNT }, { "role none", RUNS + 5, 0 }, { "run outside", RUNS + 3, wall + 12 },
-        { "run order", RUNS + 3, 0 }, { "wall outside building", FACADE, wall + 7 },
-        { "wall not a wall", FACADE, wall + 6 }, { "wall unpaired", FACADE, wall + 1 },
-        { "no bays", FACADE + 1, 3 }, { "no floors", FACADE + 2, 0 },
-        { "no such style", FACADE + 2, 1 | 1u << 16 }, { "no such profile", FACADE + 2, 1 | (unsigned)BUILDING_PROFILE_COUNT << 24 },
+        { "first in water", B0 + 1, 1 }, { "overlap", B1 + 1, wall + 7 }, { "empty", B0 + 2, wall },
+        { "past mesh", B0 + 2, 0xFFFFFFF0u }, { "detail past end", B0 + 3, wall + 9 },
+        { "duplicate id", B1, 11 }, { "run mismatch", B0 + 4, 1 }, { "facade mismatch", B0 + 6, 1 },
+        { "bad role", RUNS + 2, BOAT_SCENERY_ROLE_COUNT }, { "role none", RUNS + 5, 0 },
+        { "run outside", RUNS + 3, wall + 12 }, { "run order", RUNS + 3, 0 },
+        { "wall outside building", FACADE, wall + 7 }, { "wall not a wall", FACADE, wall + 6 },
+        { "wall unpaired", FACADE, wall + 1 }, { "no bays", FACADE + 1, 3 },
+        { "no floors", FACADE + 2, 0 }, { "no such style", FACADE + 2, 1 | 1u << 16 },
+        { "no such profile", FACADE + 2, 1 | (unsigned)BUILDING_PROFILE_COUNT << 24 },
         { "grid larger than the wall", FACADE + 1, 3 | 60000u << 16 },
         { "style not finite", STYLE, 0x7FC00000u }, { "style pitch", STYLE + 1, 0 },
         { "style size", STYLE + 4, 0 },
@@ -310,10 +318,11 @@ int main(void)
             const BoatSceneryWindowStyle *st
                 = boat_scenery_window_styles(&waterfront_outer_map, &styles);
             const BoatMapDescription *v3 = boat_scenery_of(&waterfront_outer_map);
-            CHECK(list && run && fa && st && count == 2 && runs == 2 && facades == 1 && styles == 1);
+            CHECK(
+                list && run && fa && st && count == 2 && runs == 2 && facades == 1 && styles == 1);
             CHECK(list[1].id_hash == 22 && list[0].detail_first == wall + 6 && list[0].max.y == 9
-                && list[0].facade_count == 1 && list[1].facade_first == 1
-                && run[0].facade == 7 && run[0].heading == 4096 && run[1].facade == 255);
+                && list[0].facade_count == 1 && list[1].facade_first == 1 && run[0].facade == 7
+                && run[0].heading == 4096 && run[1].facade == 255);
             CHECK(fa[0].id_hash == 11 && fa[0].wall == wall && fa[0].index == 3 && fa[0].bays == 1
                 && fa[0].floors == 1 && fa[0].style == 0 && st[0].bay_pitch == 1
                 && st[0].ground_width == .01f);
@@ -395,8 +404,8 @@ int main(void)
     CHECK(boat_map_leading_water(full->mesh) == water->triangle_count);
     for (size_t i = 0; i < water->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 a = full->mesh->vertices[full->mesh->triangles[i].vertices[j]];
-            Vector3 b = water->vertices[water->triangles[i].vertices[j]];
+            BoatVec3 a = full->mesh->vertices[full->mesh->triangles[i].vertices[j]];
+            BoatVec3 b = water->vertices[water->triangles[i].vertices[j]];
             CHECK(a.x == b.x && a.y == b.y && a.z == b.z);
         }
     CHECK(full->bridge_first_triangle > water->triangle_count

@@ -1,7 +1,7 @@
 /* Private CPU-only R2b hull screen and basin trial. Never a production game option. */
 #include "core/boat_clock.h"
+#include "core/boat_raylib_bridge.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "render/boat_gpu.h"
 #include "session/boat_session.h"
 #include "wake_transport.h"
@@ -24,7 +24,7 @@ typedef struct {
 } SampleStats;
 typedef struct {
     const R2Capture *capture;
-    Vector2 offset;
+    BoatVec2 offset;
     bool spread;
     SampleStats *stats;
 } Surface;
@@ -53,19 +53,19 @@ typedef struct {
 static BoatWorldResources basin, open_water;
 static BoatWorldDefinition open_definition;
 
-static BoatWakeObjectSample surface_sample(const void *context, Vector2 point, double time)
+static BoatWakeObjectSample surface_sample(const void *context, BoatVec2 point, double time)
 {
     const Surface *s = context;
     if (s->stats) {
         ++s->stats->queries;
         s->stats->mismatched_times += fabs(time - s->capture->field.tick / 120.0) > 1e-9;
-        if (Vector2LengthSqr(point) < 1e-8f) {
+        if (boat_vec2_len_sqr(point) < 1e-8f) {
             if (!s->stats->target_hits)
                 s->stats->first_target_time = time;
             ++s->stats->target_hits;
         }
     }
-    point = Vector2Add(point, s->offset);
+    point = boat_vec2_add(point, s->offset);
     return s->spread ? r2_transport_query(s->capture, point, time)
                      : r2_query(&s->capture->field, point, time);
 }
@@ -82,7 +82,7 @@ static void resources(void)
     CHECK(boat_world_resources_init(&basin, boat_location(BOAT_LOCATION_BASIN)));
     open_definition = *boat_location(BOAT_LOCATION_BASIN);
     open_definition.name = "wake-hull-fixture";
-    open_definition.half_extent = (Vector2) { 10000, 10000 };
+    open_definition.half_extent = (BoatVec2) { 10000, 10000 };
     CHECK(boat_world_resources_init(&open_water, &open_definition));
 }
 
@@ -117,18 +117,18 @@ static void seed(R2Capture *c, Fixture fixture)
 }
 
 // World target is translated to (0,0) by the sampler, so hulls never approach fixture walls.
-static Vector2 target(const R2Capture *c, Fixture fixture, Vector2 *normal)
+static BoatVec2 target(const R2Capture *c, Fixture fixture, BoatVec2 *normal)
 {
     double time = (c->field.tick + (fixture.target >= 5 ? 1 : 0)) / 120.0;
     if (!strcmp(fixture.path, "single")) {
         const BoatWakeObject *o = &c->field.records[0];
         float radius = .9f + 2.4f * (float)(time - o->born / 120.0);
-        *normal = (Vector2) { 0, 1 };
-        return (Vector2) { 0, sqrtf(fmaxf(0, radius * radius - .25f)) };
+        *normal = (BoatVec2) { 0, 1 };
+        return (BoatVec2) { 0, sqrtf(fmaxf(0, radius * radius - .25f)) };
     }
     if (fixture.radius && fixture.target != 3 && fixture.target != 4) {
         float best = -INFINITY;
-        Vector2 chosen = { 0 };
+        BoatVec2 chosen = { 0 };
         // Same primary outer corridor as R2b, with 0.05 m radial probes. Choose max gain for
         // the gap case; record-centred outer/inner controls keep a fixed historical station.
         float begin = .25f, end = (c->field.tick / 120.0f - fixture.after_stop) - .25f;
@@ -136,30 +136,30 @@ static Vector2 target(const R2Capture *c, Fixture fixture, Vector2 *normal)
         for (unsigned i = 0; i < stations; ++i) {
             float source = begin + (i + .5f) * (end - begin) / stations;
             float angle = source * 15 / fixture.radius;
-            Vector2 radial = { cosf(angle), fixture.turn * sinf(angle) };
+            BoatVec2 radial = { cosf(angle), fixture.turn * sinf(angle) };
             float age = (float)time - source - .25f;
             float distance = .9f + 2.4f * age;
             float side = fixture.target == 2 ? -1 : 1;
             for (int j = -40; j <= 40; ++j) {
-                Vector2 p = Vector2Scale(radial, fixture.radius + side * (distance + j * .05f));
+                BoatVec2 p = boat_vec2_scale(radial, fixture.radius + side * (distance + j * .05f));
                 BoatWakeObjectSample a = r2_query(&c->field, p, time);
                 BoatWakeObjectSample b = r2_transport_query(c, p, time);
                 float score = fixture.target == 1 ? b.height - a.height : a.height;
                 if (score > best) {
                     best = score;
                     chosen = p;
-                    *normal = Vector2Scale(radial, side);
+                    *normal = boat_vec2_scale(radial, side);
                 }
             }
         }
         return chosen;
     }
-    Vector2 low, high, chosen = { 0 };
+    BoatVec2 low, high, chosen = { 0 };
     r2_transport_bounds(c, time, &low, &high);
     float best = -INFINITY;
     for (float y = low.y; y <= high.y + 1; y += 1)
         for (float x = low.x; x <= high.x + 1; x += 1) {
-            Vector2 p = { x, y };
+            BoatVec2 p = { x, y };
             BoatWakeObjectSample h = r2_transport_query(c, p, time);
             float score = fixture.target == 3 || fixture.target == 5 ? -h.height : h.height;
             if (score > best) {
@@ -175,17 +175,17 @@ static Vector2 target(const R2Capture *c, Fixture fixture, Vector2 *normal)
         float height = fabsf(r2_transport_piece(o, k, chosen, time).height);
         if (height > largest) {
             largest = height;
-            Vector2 n = { -o->direction.y, o->direction.x };
-            if (Vector2DotProduct(Vector2Subtract(chosen, o->position), n) < 0)
-                n = Vector2Negate(n);
+            BoatVec2 n = { -o->direction.y, o->direction.x };
+            if (boat_vec2_dot(boat_vec2_sub(chosen, o->position), n) < 0)
+                n = boat_vec2_neg(n);
             *normal = n;
         }
     }
     return chosen;
 }
 
-static void receiver(Trial *t, const R2Capture *source, Vector2 offset, Vector2 normal, float speed,
-    float angle, bool spread, bool at_time)
+static void receiver(Trial *t, const R2Capture *source, BoatVec2 offset, BoatVec2 normal,
+    float speed, float angle, bool spread, bool at_time)
 {
     memset(t, 0, sizeof(*t));
     memcpy(&t->capture, source, sizeof(*source));
@@ -194,16 +194,16 @@ static void receiver(Trial *t, const R2Capture *source, Vector2 offset, Vector2 
     t->surface = (Surface) { .offset = offset, .spread = spread };
     bind_surface(t);
     boat_session_set_tick(&t->session, source->field.tick);
-    Vector2 toward = Vector2Rotate(normal, angle * DEG2RAD);
-    t->session.boat.position = Vector2Scale(toward, 12);
-    t->session.boat.velocity = Vector2Scale(toward, -speed);
+    BoatVec2 toward = boat_vec2_from_rl(Vector2Rotate(boat_vec2_to_rl(normal), angle * DEG2RAD));
+    t->session.boat.position = boat_vec2_scale(toward, 12);
+    t->session.boat.velocity = boat_vec2_scale(toward, -speed);
     t->session.boat.heading = atan2f(-toward.x, toward.y);
     t->session.boat.throttle = t->session.boat.engine_response = .7f;
     t->session.boat.planing = 1;
     if (at_time) {
-        t->session.boat.position = (Vector2) { 0 };
-        Vector3 support = boat_pose_attachment(&t->session.boat, (Vector3) { -.65f, 0, 1.4f });
-        t->session.boat.position = (Vector2) { support.x, -support.z };
+        t->session.boat.position = (BoatVec2) { 0 };
+        BoatVec3 support = boat_pose_attachment(&t->session.boat, (BoatVec3) { -.65f, 0, 1.4f });
+        t->session.boat.position = (BoatVec2) { support.x, -support.z };
     }
 }
 
@@ -236,17 +236,17 @@ static void observe(Outcome *o, const Trial *t, const Boat *calm, float before, 
     o->capsized |= b->motion_state == BOAT_CAPSIZED;
     o->final_state = b->motion_state;
     BoatWakeStern stern = boat_wake_stern(b, &t->session.world, boat_session_time(&t->session));
-    Vector2 p = { (float)stern.x, (float)stern.z };
+    BoatVec2 p = { (float)stern.x, (float)stern.z };
     BoatWakeObjectSample h = surface_sample(&t->surface, p, boat_session_time(&t->session));
     o->surface_height = fmaxf(o->surface_height, fabsf(h.height));
-    o->surface_gradient = fmaxf(o->surface_gradient, Vector2Length(h.gradient));
+    o->surface_gradient = fmaxf(o->surface_gradient, boat_vec2_len(h.gradient));
     o->surface_vertical_speed = fmaxf(o->surface_vertical_speed, fabsf(h.vertical_velocity));
     if (!o->encountered && stern.wet > .05
-        && (fabsf(h.height) > .05f || Vector2Length(h.gradient) > .05f)) {
+        && (fabsf(h.height) > .05f || boat_vec2_len(h.gradient) > .05f)) {
         o->encountered = true;
         o->encounter_speed = (float)hypot(stern.vx, stern.vz);
         o->encounter_heading = b->heading;
-        Vector2 local = Vector2Add(p, t->surface.offset);
+        BoatVec2 local = boat_vec2_add(p, t->surface.offset);
         float largest = -1;
         for (unsigned i = 0; i < 32; ++i) {
             const BoatWakeObject *piece = &t->capture.field.records[i];
@@ -267,7 +267,7 @@ static bool stable(const Boat *b)
         && fabsf(b->vertical_velocity) < .05f;
 }
 
-static void run_pair(const R2Capture *source, Vector2 offset, Vector2 normal, float speed,
+static void run_pair(const R2Capture *source, BoatVec2 offset, BoatVec2 normal, float speed,
     float angle, bool at_time, Outcome out[2])
 {
     Trial twins[2];
@@ -362,7 +362,7 @@ static void screen(const char *path)
     for (unsigned f = 0; f < sizeof(fixtures) / sizeof(*fixtures); ++f) {
         R2Capture source;
         seed(&source, fixtures[f]);
-        Vector2 normal = { 0, 1 }, offset = target(&source, fixtures[f], &normal);
+        BoatVec2 normal = { 0, 1 }, offset = target(&source, fixtures[f], &normal);
         for (unsigned si = 0; si < 3; ++si)
             for (unsigned ai = 0; ai < 3; ++ai) {
                 Outcome result[2];
@@ -401,7 +401,7 @@ static void screen(const char *path)
     CHECK(fclose(out) == 0);
 }
 
-static BoatWakeObjectSample production_sample(const void *context, Vector2 point, double time)
+static BoatWakeObjectSample production_sample(const void *context, BoatVec2 point, double time)
 {
     (void)time;
     return boat_wake_objects_query(context, point);
@@ -411,20 +411,20 @@ static void checks(void)
 {
     BoatWakeObjects objects;
     CHECK(boat_wake_objects_init(&objects, 1920, 1.2f));
-    CHECK(boat_wake_objects_track(&objects, 0, (Vector2) { 0 }, 15, 1));
+    CHECK(boat_wake_objects_track(&objects, 0, (BoatVec2) { 0 }, 15, 1));
     for (unsigned tick = 1; tick <= 240; ++tick) {
         boat_wake_objects_advance(&objects);
-        CHECK(boat_wake_objects_track(&objects, 0, (Vector2) { tick / 8.0f, 0 }, 15, 1));
+        CHECK(boat_wake_objects_track(&objects, 0, (BoatVec2) { tick / 8.0f, 0 }, 15, 1));
     }
     BoatWater normal = boat_water_gentle();
     normal.objects = &objects;
-    normal.current = (Vector2) { .7f, -.2f };
+    normal.current = (BoatVec2) { .7f, -.2f };
     BoatWater adapted = normal;
     adapted.object_sample = production_sample;
     adapted.object_context = &objects;
     adapted.objects = NULL;
     for (unsigned i = 0; i < 100; ++i) {
-        Vector2 p = { i * .3f, -10 + i * .17f };
+        BoatVec2 p = { i * .3f, -10 + i * .17f };
         BoatWaterSample a = boat_water_query(normal, p, 2);
         BoatWaterSample b = boat_water_query(adapted, p, 2);
         CHECK(!memcmp(&a, &b, sizeof(a)));
@@ -432,7 +432,7 @@ static void checks(void)
     BoatSession direct, callback;
     boat_session_init(&direct, &open_water, normal);
     boat_session_set_tick(&direct, objects.tick);
-    direct.boat.position = (Vector2) { 12, 3 };
+    direct.boat.position = (BoatVec2) { 12, 3 };
     direct.boat.height = 8;
     direct.boat.roll = 1;
     direct.boat.pitch = .4f;
@@ -478,7 +478,7 @@ static void checks(void)
     Fixture fixture = { "gap12", "quarter", 12, 1, 4, 1 };
     R2Capture source;
     seed(&source, fixture);
-    Vector2 n, offset = target(&source, fixture, &n);
+    BoatVec2 n, offset = target(&source, fixture, &n);
     Outcome a[2], b[2];
     run_pair(&source, offset, n, 16, 30, false, a);
     run_pair(&source, offset, n, 16, 30, false, b);
@@ -517,7 +517,7 @@ static void start_trial(Trial *t, bool spread, const char *encounter)
     }
     R2Capture source;
     seed(&source, fixture);
-    Vector2 normal, offset = target(&source, fixture, &normal);
+    BoatVec2 normal, offset = target(&source, fixture, &normal);
     receiver(
         t, &source, offset, normal, fixture.radius == 50 ? 24 : 16, 0, spread, fixture.target >= 5);
     t->session.presentation_enabled = true;

@@ -58,7 +58,7 @@ typedef struct {
     // Zero dimensions or all-zero colors inherit the recipe. Lua rejects explicit zero
     // dimensions; its decoder canonicalizes explicit recipe defaults back to these sentinels.
     float length, beam, mast_height;
-    Color hull, deck, trim;
+    BoatColor hull, deck, trim;
     char name[BOAT_MODEL_NAME_BYTES];
 } BoatSceneAppearance;
 
@@ -159,7 +159,7 @@ typedef struct {
     unsigned char model; // BoatSceneWorkModel
     float length, beam; // Optional overrides (m); zero inherits model preset.
     signed char engines; // -1 inherits model preset; 0..2 overrides outboard count.
-    Color hull_color, deck_color, trim_color; // All-zero alpha inherits model preset.
+    BoatColor hull_color, deck_color, trim_color; // All-zero alpha inherits model preset.
     char name[BOAT_MODEL_NAME_BYTES]; // Empty omits painted hull name.
     bool has_deck; // True enables crane-loadable deck and lashing.
     float deck_x, deck_y, deck_z;

@@ -1,8 +1,7 @@
 #include "net/boat_prediction.h"
 
+#include "core/boat_raylib_bridge.h"
 #include "net/boat_net_server.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <math.h>
 
@@ -203,10 +202,10 @@ bool boat_prediction_correct(BoatPrediction *p, const BoatFleet *authority,
         if (!same_tick || !before[i].active || !after->active || before[i].life != after->life)
             continue;
         const Boat *a = &before[i].boat, *b = &after->boat;
-        *e = (BoatPredictionError) { Vector2Subtract(a->position, b->position),
+        *e = (BoatPredictionError) { boat_vec2_sub(a->position, b->position),
             angle(a->heading, b->heading), a->height - b->height, angle(a->pitch, b->pitch),
             angle(a->roll, b->roll), false };
-        float distance = Vector2Length(e->position);
+        float distance = boat_vec2_len(e->position);
         e->snap = distance > BOAT_PREDICTION_SNAP_DISTANCE
             || fabsf(e->heading) > BOAT_PREDICTION_SNAP_ANGLE
             || fabsf(e->pitch) > BOAT_PREDICTION_SNAP_ANGLE

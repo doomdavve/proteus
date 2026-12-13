@@ -8,6 +8,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -72,7 +73,10 @@ unsigned int waterfront_window_seed(size_t triangle, int column, int floor)
         + (unsigned int)floor * 374761393u;
 }
 
-Color waterfront_window_glass(unsigned int seed) { return building_window_glass(seed); }
+Color waterfront_window_glass(unsigned int seed)
+{
+    return boat_color_to_rl(building_window_glass(seed));
+}
 
 bool waterfront_window_occupied(unsigned int seed) { return building_window_occupied(seed); }
 
@@ -535,10 +539,10 @@ static float street_distance(Vector3 p)
 }
 
 // A building that carries attached architecture (tools/building_compose.py: roof edges, balconies,
-// canopies, an entrance or doors) builds its own ground floor, so the generic frontage and forecourt
-// passes leave its walls alone. AUTHORED marks the triangles of such buildings; every other
-// building, migrated or not, keeps the passes (a family's walls and windows come from its records,
-// the entrances and forecourts of the river crop are still this pass's inference).
+// canopies, an entrance or doors) builds its own ground floor, so the generic frontage and
+// forecourt passes leave its walls alone. AUTHORED marks the triangles of such buildings; every
+// other building, migrated or not, keeps the passes (a family's walls and windows come from its
+// records, the entrances and forecourts of the river crop are still this pass's inference).
 static bool composed_wall(const unsigned char *authored, size_t triangle)
 {
     return authored && authored[triangle];
@@ -550,8 +554,9 @@ static void build_frontages(Builder *k, const Mesh3D *city, const unsigned char 
         { 64, 86, 113, 255 }, { 153, 133, 89, 255 } };
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *t = &city->triangles[i];
-        Vector3 a = city->vertices[t->vertices[0]], c = city->vertices[t->vertices[1]];
-        Vector3 b = city->vertices[t->vertices[2]];
+        Vector3 a = boat_vec3_to_rl(city->vertices[t->vertices[0]]);
+        Vector3 c = boat_vec3_to_rl(city->vertices[t->vertices[1]]);
+        Vector3 b = boat_vec3_to_rl(city->vertices[t->vertices[2]]);
         if (fabsf(a.y - 3.5f) > .001f || fabsf(b.y - a.y) > .001f || c.y < 12
             || composed_wall(authored, i))
             continue;
@@ -639,8 +644,9 @@ static void build_forecourts(Builder *k, const Mesh3D *city, const unsigned char
     // disappear. These are inferred uses of empty land, not surveyed businesses.
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *t = &city->triangles[i];
-        Vector3 a = city->vertices[t->vertices[0]], c = city->vertices[t->vertices[1]];
-        Vector3 b = city->vertices[t->vertices[2]];
+        Vector3 a = boat_vec3_to_rl(city->vertices[t->vertices[0]]);
+        Vector3 c = boat_vec3_to_rl(city->vertices[t->vertices[1]]);
+        Vector3 b = boat_vec3_to_rl(city->vertices[t->vertices[2]]);
         if (fabsf(a.y - 3.5f) > .001f || fabsf(b.y - a.y) > .001f || c.y < 12
             || composed_wall(authored, i))
             continue;
@@ -714,8 +720,9 @@ static void build_quays(Builder *k, const Mesh3D *city)
 {
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *t = &city->triangles[i];
-        Vector3 a = city->vertices[t->vertices[0]], c = city->vertices[t->vertices[1]];
-        Vector3 b = city->vertices[t->vertices[2]];
+        Vector3 a = boat_vec3_to_rl(city->vertices[t->vertices[0]]);
+        Vector3 c = boat_vec3_to_rl(city->vertices[t->vertices[1]]);
+        Vector3 b = boat_vec3_to_rl(city->vertices[t->vertices[2]]);
         if (fabsf(a.y) > .001f || fabsf(b.y) > .001f || fabsf(c.y - 3.5f) > .001f)
             continue;
         float length = Vector3Distance(a, b);
@@ -823,15 +830,17 @@ bool waterfront_scenery_init_tiled(
     if (!authored)
         goto failed;
     for (size_t b = 0; b < building_count; ++b)
-        if (buildings[b].detail_first < buildings[b].end && buildings[b].end <= city->triangle_count)
+        if (buildings[b].detail_first < buildings[b].end
+            && buildings[b].end <= city->triangle_count)
             memset(authored + buildings[b].first, 1, buildings[b].end - buildings[b].first);
     k->surfaces = calloc(city->triangle_count, sizeof(*k->surfaces));
     if (!k->surfaces)
         goto failed;
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *t = &city->triangles[i];
-        Vector3 a = city->vertices[t->vertices[0]], b = city->vertices[t->vertices[1]];
-        Vector3 c = city->vertices[t->vertices[2]];
+        Vector3 a = boat_vec3_to_rl(city->vertices[t->vertices[0]]);
+        Vector3 b = boat_vec3_to_rl(city->vertices[t->vertices[1]]);
+        Vector3 c = boat_vec3_to_rl(city->vertices[t->vertices[2]]);
         if (fabsf(a.y - b.y) < .001f && fabsf(a.y - c.y) < .001f)
             k->surfaces[k->surface_count++] = (Surface) { a, b, c, Vector3Min(a, Vector3Min(b, c)),
                 Vector3Max(a, Vector3Max(b, c)) };

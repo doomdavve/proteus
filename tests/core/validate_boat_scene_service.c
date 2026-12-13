@@ -133,7 +133,7 @@ int main(void)
     s.services[0].start_tick = 121;
     CHECK(boat_scene_digest(&s) != digest);
     s = scene;
-    s.vessels[0].appearance.hull = (Color) { 10, 20, 30, 255 };
+    s.vessels[0].appearance.hull = (BoatColor) { 10, 20, 30, 255 };
     CHECK(boat_scene_digest(&s) != digest);
 
     // Missing IDs.

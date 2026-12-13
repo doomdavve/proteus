@@ -1,7 +1,6 @@
 #include "net/boat_remote_view.h"
 
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 
@@ -30,8 +29,8 @@ void boat_remote_history_push(
 Boat boat_remote_blend(const Boat *a, const Boat *b, float t)
 {
     Boat boat = t < .5f ? *a : *b;
-    boat.position = Vector2Lerp(a->position, b->position, t);
-    boat.velocity = Vector2Lerp(a->velocity, b->velocity, t);
+    boat.position = boat_vec2_lerp(a->position, b->position, t);
+    boat.velocity = boat_vec2_lerp(a->velocity, b->velocity, t);
     boat.heading = a->heading + remainderf(b->heading - a->heading, 2 * PI) * t;
 #define BLEND(field) boat.field = a->field + (b->field - a->field) * t
     BLEND(height);
@@ -52,7 +51,7 @@ Boat boat_remote_blend(const Boat *a, const Boat *b, float t)
 static Boat extrapolate(const Boat *b, float seconds)
 {
     Boat boat = *b;
-    boat.position = Vector2Add(b->position, Vector2Scale(b->velocity, seconds));
+    boat.position = boat_vec2_add(b->position, boat_vec2_scale(b->velocity, seconds));
     boat.heading += b->yaw_velocity * seconds;
     boat.height += b->vertical_velocity * seconds;
     boat.pitch += b->pitch_velocity * seconds;
@@ -85,7 +84,7 @@ BoatRemoteSample boat_remote_history_pose(
             to = &newest->slots[slot]; // Left and came back: show the current life.
         *life = to->life;
         if (!from->active || from->life != to->life
-            || Vector2Distance(from->boat.position, to->boat.position) > BOAT_REMOTE_TELEPORT) {
+            || boat_vec2_dist(from->boat.position, to->boat.position) > BOAT_REMOTE_TELEPORT) {
             *pose = to->boat;
         } else {
             float t = (float)((tick - (double)a->tick) / (double)(b->tick - a->tick));
@@ -108,13 +107,13 @@ BoatRemoteSample boat_remote_history_pose(
 // Closest approach of the two hulls within BOAT_REMOTE_CONTACT_SECONDS at current velocities.
 static bool contact_soon(const Boat *own, const Boat *remote)
 {
-    Vector2 p = Vector2Subtract(remote->position, own->position);
-    Vector2 v = Vector2Subtract(remote->velocity, own->velocity);
-    float closing = -Vector2DotProduct(p, v), speed = Vector2LengthSqr(v);
+    BoatVec2 p = boat_vec2_sub(remote->position, own->position);
+    BoatVec2 v = boat_vec2_sub(remote->velocity, own->velocity);
+    float closing = -boat_vec2_dot(p, v), speed = boat_vec2_len_sqr(v);
     if (closing <= 0 || speed <= 0)
         return false;
     float t = fminf(closing / speed, BOAT_REMOTE_CONTACT_SECONDS);
-    return Vector2Length(Vector2Add(p, Vector2Scale(v, t))) < BOAT_REMOTE_CONTACT_DISTANCE;
+    return boat_vec2_len(boat_vec2_add(p, boat_vec2_scale(v, t))) < BOAT_REMOTE_CONTACT_DISTANCE;
 }
 
 float boat_remote_proximity_update(BoatRemoteProximity *x, const Boat *own, const Boat *remote,
@@ -122,7 +121,7 @@ float boat_remote_proximity_update(BoatRemoteProximity *x, const Boat *own, cons
 {
     if (x->life != life)
         *x = (BoatRemoteProximity) { .life = life, .far_since = -1 };
-    float distance = Vector2Distance(own->position, remote->position);
+    float distance = boat_vec2_dist(own->position, remote->position);
     if (distance < BOAT_REMOTE_NEAR || contact_soon(own, remote)) {
         x->near = true;
         x->far_since = -1;

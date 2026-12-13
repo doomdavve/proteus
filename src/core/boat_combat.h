@@ -18,7 +18,7 @@
 // Vertical displacement from launch, shared with deterministic presentation fixtures.
 float boat_combat_cannon_rise(float age);
 // Renderer-space opening position, attached to the boat's full pitch/roll/heading pose.
-Vector3 boat_combat_cannon_muzzle(const Boat *boat);
+BoatVec3 boat_combat_cannon_muzzle(const Boat *boat);
 
 typedef struct {
     float health, damage, bullet_speed, bullet_range;
@@ -30,7 +30,7 @@ typedef struct {
 } BoatCombatRules;
 
 typedef struct {
-    Vector2 position, direction;
+    BoatVec2 position, direction;
     float height;
     uint64_t born, ended;
     uint32_t generation, life, owner;

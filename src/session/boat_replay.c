@@ -1,8 +1,7 @@
 #include "session/boat_replay.h"
 #include "core/boat_pose.h"
+#include "core/boat_raylib_bridge.h"
 #include "platform/boat_file.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "session/boat_time_control.h"
 
 #include <ctype.h>
@@ -179,9 +178,9 @@ void boat_replay_animate_flag(
     // Presentation may lie between simulation ticks. Translate cloth to the exact current
     // hoist, then pin each row to the current attitude; retain tick state in the cache.
     Transform3D hull = boat_pose_parts(&view->boat).hull;
-    Vector3 offset = Vector3Subtract(boat_flag_attachment(hull, 0), flag->surface.points[0]);
+    BoatVec3 offset = boat_vec3_sub(boat_flag_attachment(hull, 0), flag->surface.points[0]);
     for (int i = 0; i < BOAT_FLAG_POINTS; ++i)
-        flag->surface.points[i] = Vector3Add(flag->surface.points[i], offset);
+        flag->surface.points[i] = boat_vec3_add(flag->surface.points[i], offset);
     for (int row = 0; row < BOAT_FLAG_ROWS; ++row)
         flag->surface.points[row * BOAT_FLAG_COLS] = boat_flag_attachment(hull, row);
 }

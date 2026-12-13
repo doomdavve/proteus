@@ -1,5 +1,6 @@
 // Repeatable CPU/GPU berth views; all poses come from the same shared snapshot as playback.
 #include "core/waterfront_city.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_water_mesh.h"
 #include "render/renderer_gpu.h"
 #include "render/waterfront.h"
@@ -48,7 +49,7 @@ static Mesh patch(BoatWaterMeshCache *water_mesh, Vector3 center)
     if (!mesh.vertices)
         return (Mesh) { 0 };
     for (int i = 0; i < mesh.vertexCount; ++i) {
-        Vector3 v = source->vertices[source->triangles[i / 3].vertices[i % 3]];
+        BoatVec3 v = source->vertices[source->triangles[i / 3].vertices[i % 3]];
         memcpy(&mesh.vertices[i * 3], &v, sizeof(v));
     }
     UploadMesh(&mesh, false);
@@ -60,13 +61,14 @@ static View3D follow_vessel(View3D camera, const char *view, double time)
     int index = !strcmp(view, "ferry") ? 3 : !strcmp(view, "launch") ? 0 : -1;
     if (index >= 0) {
         WaterfrontVesselMotion m = waterfront_traffic_motion(index, time);
-        Vector3 forward = Vector3Normalize(m.velocity);
+        Vector3 mpos = boat_vec3_to_rl(m.position);
+        Vector3 forward = Vector3Normalize(boat_vec3_to_rl(m.velocity));
         Vector3 right = { -forward.z, 0, forward.x };
-        camera.position = Vector3Add(m.position,
+        camera.position = Vector3Add(mpos,
             Vector3Add(Vector3Add(Vector3Scale(right, index == 3 ? 32 : 13),
                            Vector3Scale(forward, index == 3 ? 12 : 10)),
                 (Vector3) { 0, index == 3 ? 10 : 7, 0 }));
-        camera.target = Vector3Add(m.position, (Vector3) { 0, index == 3 ? 2 : .9f, 0 });
+        camera.target = Vector3Add(mpos, (Vector3) { 0, index == 3 ? 2 : .9f, 0 });
     }
     return camera;
 }

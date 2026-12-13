@@ -8,6 +8,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_rearview.h"
 #include "support/boat_test_scenery.h"
 #include "support/boat_test_world.h"
@@ -38,7 +39,7 @@ static void formation(Formation *f, bool waves, float seconds)
     boat_fleet_init(&f->fleet, test_world(BOAT_LOCATION_BASIN),
         boat_world_test_water(basin, waves, false, false), BOAT_OBJECT_LIFE_TICKS,
         BOAT_OBJECT_DEFAULT_HEIGHT);
-    static const Vector2 start[BOAT_FLEET_SLOTS] = { { 0, 50 }, { -5, 40 }, { 5, 36 }, { 0, 29 } };
+    static const BoatVec2 start[BOAT_FLEET_SLOTS] = { { 0, 50 }, { -5, 40 }, { 5, 36 }, { 0, 29 } };
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         boat_fleet_place(&f->fleet, i, (Boat) { .position = start[i], .throttle = .55f });
         boat_presentation_reset(&f->presentations[i]);
@@ -86,9 +87,9 @@ static float hull_surface(const Mesh3D *mesh, Transform3D hull, float x, float z
     float top = -INFINITY;
     for (size_t i = 0; i < mesh->triangle_count; ++i) {
         const Triangle3D *triangle = &mesh->triangles[i];
-        Vector3 a = boat_model_point(hull, mesh->vertices[triangle->vertices[0]]);
-        Vector3 b = boat_model_point(hull, mesh->vertices[triangle->vertices[1]]);
-        Vector3 c = boat_model_point(hull, mesh->vertices[triangle->vertices[2]]);
+        BoatVec3 a = boat_model_point(hull, mesh->vertices[triangle->vertices[0]]);
+        BoatVec3 b = boat_model_point(hull, mesh->vertices[triangle->vertices[1]]);
+        BoatVec3 c = boat_model_point(hull, mesh->vertices[triangle->vertices[2]]);
         float area = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
         if (fabsf(area) < 1e-8f)
             continue;
@@ -153,12 +154,12 @@ static int rearview(Formation *f)
         CHECK(boat_draw_scene(&renderer, &cpu, baseline, W, H, &own, &presentation, &world, rear,
             NULL, NULL, NULL, 0));
         rivals.boats[0].view.boat.position
-            = Vector2Add(Vector2Scale(forward, 16), Vector2Scale(starboard, 4));
+            = boat_vec2_from_rl(Vector2Add(Vector2Scale(forward, 16), Vector2Scale(starboard, 4)));
         CHECK(boat_draw_scene(&renderer, &cpu, front, W, H, &own, &presentation, &world, rear,
             &rivals, NULL, NULL, 0));
         CHECK(memcmp(baseline, front, sizeof(front)) == 0); // A boat ahead is outside the mirror.
         rivals.boats[0].view.boat.position
-            = Vector2Add(Vector2Scale(forward, -16), Vector2Scale(starboard, 4));
+            = boat_vec2_from_rl(Vector2Add(Vector2Scale(forward, -16), Vector2Scale(starboard, 4)));
         CHECK(boat_draw_scene(&renderer, &cpu, behind, W, H, &own, &presentation, &world, rear,
             &rivals, NULL, NULL, 0));
         unsigned changed = 0, mirrored_x = 0;

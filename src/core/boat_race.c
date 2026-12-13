@@ -1,7 +1,6 @@
 #include "core/boat_race.h"
 #include "core/boat_map.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 
@@ -14,11 +13,11 @@ static const float PARK_SIDE[] = { -40, 40, -80, 80, -120, 120, 0 };
 
 static bool gate_valid(BoatRaceGate *gate)
 {
-    float length = Vector2Length(gate->direction);
+    float length = boat_vec2_len(gate->direction);
     if (!isfinite(gate->centre.x) || !isfinite(gate->centre.y) || !isfinite(length)
         || fabsf(length - 1) > .01f || !(gate->half_width > 0))
         return false;
-    gate->direction = Vector2Scale(gate->direction, 1 / length);
+    gate->direction = boat_vec2_scale(gate->direction, 1 / length);
     return true;
 }
 
@@ -87,16 +86,16 @@ void boat_race_leave(BoatRace *r, BoatFleet *fleet, unsigned slot)
     boat_fleet_leave(fleet, slot);
 }
 
-float boat_race_cross(const BoatRaceGate *gate, Vector2 a, Vector2 b)
+float boat_race_cross(const BoatRaceGate *gate, BoatVec2 a, BoatVec2 b)
 {
-    float da = Vector2DotProduct(Vector2Subtract(a, gate->centre), gate->direction);
-    float db = Vector2DotProduct(Vector2Subtract(b, gate->centre), gate->direction);
+    float da = boat_vec2_dot(boat_vec2_sub(a, gate->centre), gate->direction);
+    float db = boat_vec2_dot(boat_vec2_sub(b, gate->centre), gate->direction);
     if (!(da < 0 && db >= 0))
         return -1; // Only a forward pass counts; reversing through a line never does.
     float fraction = da / (da - db);
-    Vector2 at = Vector2Lerp(a, b, fraction);
-    Vector2 side = { -gate->direction.y, gate->direction.x };
-    return fabsf(Vector2DotProduct(Vector2Subtract(at, gate->centre), side)) <= gate->half_width
+    BoatVec2 at = boat_vec2_lerp(a, b, fraction);
+    BoatVec2 side = { -gate->direction.y, gate->direction.x };
+    return fabsf(boat_vec2_dot(boat_vec2_sub(at, gate->centre), side)) <= gate->half_width
         ? fraction
         : -1;
 }
@@ -112,10 +111,10 @@ float boat_race_progress(const BoatRace *r, const BoatFleet *fleet, unsigned slo
     const BoatRaceEntrant *e = &r->entrants[slot];
     if (slot >= BOAT_FLEET_SLOTS || e->gates >= r->course.gate_count)
         return 0;
-    Vector2 from = anchor(r, e->gates)->centre, to = r->course.gates[e->gates].centre;
-    Vector2 segment = Vector2Subtract(to, from);
-    return Vector2DotProduct(Vector2Subtract(fleet->state.slots[slot].boat.position, from), segment)
-        / Vector2Length(segment);
+    BoatVec2 from = anchor(r, e->gates)->centre, to = r->course.gates[e->gates].centre;
+    BoatVec2 segment = boat_vec2_sub(to, from);
+    return boat_vec2_dot(boat_vec2_sub(fleet->state.slots[slot].boat.position, from), segment)
+        / boat_vec2_len(segment);
 }
 
 // Order of two running entrants: more gates, then further along the same segment.
@@ -147,7 +146,7 @@ unsigned boat_race_position(const BoatRace *r, const BoatFleet *fleet, unsigned 
     return position;
 }
 
-static Boat facing(Vector2 position, Vector2 direction)
+static Boat facing(BoatVec2 position, BoatVec2 direction)
 {
     Boat boat;
     boat_reset(&boat);
@@ -166,11 +165,12 @@ bool boat_race_recovery_candidate(const BoatRaceGate *g, bool finished, unsigned
     float side_offset = across[index % 7];
     if (fabsf(side_offset) > g->half_width)
         return false;
-    Vector2 side = { -g->direction.y, g->direction.x };
-    Vector2 at = Vector2Add(g->centre,
-        Vector2Add(Vector2Scale(g->direction, finished ? along[index / 7] : -along[index / 7]),
-            Vector2Scale(side, side_offset)));
-    *boat = facing(at, finished ? Vector2Negate(g->direction) : g->direction);
+    BoatVec2 side = { -g->direction.y, g->direction.x };
+    BoatVec2 at = boat_vec2_add(g->centre,
+        boat_vec2_add(
+            boat_vec2_scale(g->direction, finished ? along[index / 7] : -along[index / 7]),
+            boat_vec2_scale(side, side_offset)));
+    *boat = facing(at, finished ? boat_vec2_neg(g->direction) : g->direction);
     return true;
 }
 
@@ -334,7 +334,7 @@ static void crossings(BoatRace *r, const BoatFleet *fleet, uint64_t tick, BoatRa
         if (!boat_race_entrant(r, i) || e->status != BOAT_RACE_RUNNING || !f->active || !s->tracked
             || s->life != f->life)
             continue;
-        Vector2 a = s->previous, b = f->boat.position;
+        BoatVec2 a = s->previous, b = f->boat.position;
         float from = 0;
         while (e->gates < r->course.gate_count) {
             const BoatRaceGate *gate = &r->course.gates[e->gates];

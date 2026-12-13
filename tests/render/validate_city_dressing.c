@@ -62,8 +62,8 @@ static bool near_quay(Vector3 p)
     const Mesh3D *city = test_scenery(&waterfront_city_river_map)->mesh;
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *t = &city->triangles[i];
-        Vector3 a = city->vertices[t->vertices[0]], c = city->vertices[t->vertices[1]];
-        Vector3 b = city->vertices[t->vertices[2]];
+        BoatVec3 a = city->vertices[t->vertices[0]], c = city->vertices[t->vertices[1]];
+        BoatVec3 b = city->vertices[t->vertices[2]];
         if (a.y != 0 || b.y != 0 || c.y != 3.5f)
             continue;
         float dx = b.x - a.x, dz = b.z - a.z;

@@ -13,7 +13,7 @@ static inline float *test_world_check_flatten(const Mesh3D *mesh, size_t *triang
     float *xyz = malloc(mesh->triangle_count * 9 * sizeof(float) + 1);
     for (size_t i = 0; xyz && i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             xyz[i * 9 + (size_t)j * 3] = v.x;
             xyz[i * 9 + (size_t)j * 3 + 1] = v.y;
             xyz[i * 9 + (size_t)j * 3 + 2] = v.z;

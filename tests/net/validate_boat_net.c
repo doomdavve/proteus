@@ -12,10 +12,10 @@
 #ifdef BOAT_NET_TEST_ENET
 #include "net/boat_net_enet.h"
 #endif
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_throttle.h"
 #include "net/boat_net_server.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_world.h"
 
@@ -230,7 +230,7 @@ static int golden(void)
         .state = 1,
         .used = { .steering = 127, .throttle = -64, .flags = 1, .torpedo = 17 } } };
     state.slots[0] = (BoatFleetSlot) { .requested = 3, .life = 2, .request = 1, .active = true };
-    state.slots[0].boat.position = (Vector2) { 12.5f, -3.25f };
+    state.slots[0].boat.position = (BoatVec2) { 12.5f, -3.25f };
     state.slots[0].boat.heading = 1.5f;
     state.slots[0].boat.motion_state = BOAT_AIRBORNE;
     state.slots[0].boat.landings = 4;
@@ -624,7 +624,7 @@ typedef struct {
     uint64_t history_tick[ROOM_HISTORY], history_hash[ROOM_HISTORY];
     uint64_t checked[ROOM_CLIENTS];
     // Authoritative boat positions by tick, and each predicting client's view of another boat.
-    Vector2 history_position[ROOM_HISTORY][BOAT_FLEET_SLOTS];
+    BoatVec2 history_position[ROOM_HISTORY][BOAT_FLEET_SLOTS];
     uint32_t history_life[ROOM_HISTORY][BOAT_FLEET_SLOTS];
     bool history_contact[ROOM_HISTORY];
     BoatRemoteProximity proximity[ROOM_CLIENTS];
@@ -819,9 +819,9 @@ static void room_view_remote(Room *room, unsigned i, uint64_t tick, double dt)
         || room->history_life[a % ROOM_HISTORY][other] != life
         || room->history_life[(a + 1) % ROOM_HISTORY][other] != life)
         return;
-    Vector2 truth = Vector2Lerp(room->history_position[a % ROOM_HISTORY][other],
+    BoatVec2 truth = boat_vec2_lerp(room->history_position[a % ROOM_HISTORY][other],
         room->history_position[(a + 1) % ROOM_HISTORY][other], (float)(shown - (double)a));
-    double error = Vector2Distance(truth, pose.position);
+    double error = boat_vec2_dist(truth, pose.position);
     // A 30 Hz snapshot chord cannot reproduce a 120 Hz contact impulse's sharp corner.
     // Keep the smooth-motion gate strict and report contact-adjacent samples separately.
     bool contact = false;
@@ -987,8 +987,8 @@ static int combat_compact(void)
     }
     for (unsigned i = 0; i < BOAT_COMBAT_BULLETS; ++i) {
         BoatCombatObject *o = &combat.bullets[i];
-        o->position = (Vector2) { 3.25f * (float)i, -2.5f * (float)i };
-        o->direction = (Vector2) { cosf((float)i), sinf((float)i) };
+        o->position = (BoatVec2) { 3.25f * (float)i, -2.5f * (float)i };
+        o->direction = (BoatVec2) { cosf((float)i), sinf((float)i) };
         o->height = .1f * (float)i;
         o->born = tick - 10;
         o->generation = i + 1;
@@ -998,8 +998,8 @@ static int combat_compact(void)
     }
     for (unsigned i = 0; i < BOAT_COMBAT_GRENADES; ++i) {
         BoatCombatObject *o = &combat.grenades[i];
-        o->position = (Vector2) { (float)i, (float)i };
-        o->direction = (Vector2) { 0, 1 };
+        o->position = (BoatVec2) { (float)i, (float)i };
+        o->direction = (BoatVec2) { 0, 1 };
         o->height = 1.0f;
         o->born = tick - 4;
         o->generation = 20 + i;
@@ -1009,8 +1009,8 @@ static int combat_compact(void)
     }
     for (unsigned i = 0; i < BOAT_COMBAT_TORPEDOES; ++i) {
         BoatCombatObject *o = &combat.torpedoes[i];
-        o->position = (Vector2) { -(float)i, 2.0f * (float)i };
-        o->direction = (Vector2) { 1, 0 };
+        o->position = (BoatVec2) { -(float)i, 2.0f * (float)i };
+        o->direction = (BoatVec2) { 1, 0 };
         o->height = .2f;
         o->born = tick - 30;
         o->generation = 40 + i;
@@ -1020,7 +1020,7 @@ static int combat_compact(void)
     }
     for (unsigned i = 0; i < BOAT_COMBAT_WAVES; ++i) {
         BoatRadialWave *w = &combat.waves[i];
-        w->centre = (Vector2) { (float)i, -(float)i };
+        w->centre = (BoatVec2) { (float)i, -(float)i };
         w->born = tick - 5;
         w->generation = 60 + i;
         w->life = 70 + i;
@@ -1523,7 +1523,7 @@ static int race_room(void)
         // Full throttle on the grid: both the mirror and the prediction stay put.
         const BoatFleetSlot *own = &c->prediction.fleet.state.slots[c->slot];
         CHECK(c->prediction.fleet.state.tick > c->fleet.state.tick && own->held);
-        CHECK(Vector2Equals(own->boat.position, s->fleet.state.slots[c->slot].boat.position));
+        CHECK(boat_vec2_equals(own->boat.position, s->fleet.state.slots[c->slot].boat.position));
         CHECK(own->boat.throttle > .5f);
     }
     // Through GO: the prediction releases on the authority's tick, so nothing needs correcting.
@@ -1624,7 +1624,7 @@ static int prediction_release(void)
     }
     CHECK(boat_prediction_advance(&p, start + 30) == 30);
     CHECK(boat_fleet_hash(&p.fleet.state) == boat_fleet_hash(&authority.state));
-    CHECK(Vector2Distance(p.fleet.state.slots[0].boat.position, course->grid[0]) > 0);
+    CHECK(boat_vec2_dist(p.fleet.state.slots[0].boat.position, course->grid[0]) > 0);
     CHECK(boat_prediction_advance(&stuck, start + 30) == 30);
     CHECK(boat_fleet_hash(&stuck.fleet.state) != boat_fleet_hash(&authority.state));
     // A correction from a held state four ticks before GO replays through the release too.
@@ -1812,12 +1812,12 @@ static int authority_rules(void)
         = { .header = { .type = BOAT_NET_SNAPSHOT, .tick = c->fleet.state.tick } };
     BoatNetSlotInput records[BOAT_FLEET_SLOTS] = { 0 };
     BoatFleetState fake = c->fleet.state;
-    fake.slots[slot].boat.position = (Vector2) { 99, 66 };
+    fake.slots[slot].boat.position = (BoatVec2) { 99, 66 };
     boat_net_snapshot_of(&fake, records, &forged.snapshot);
     inject(&room, i, forged);
     room_step(&room, 1 / 240.0);
     CHECK(s->stats.forbidden == 1);
-    CHECK(Vector2Distance(s->fleet.state.slots[slot].boat.position, (Vector2) { 99, 66 }) > 5);
+    CHECK(boat_vec2_dist(s->fleet.state.slots[slot].boat.position, (BoatVec2) { 99, 66 }) > 5);
     for (unsigned k = 0; k < BOAT_NET_MISBEHAVIOUR_LIMIT; ++k)
         inject(&room, i,
             (BoatNetMessage) { .header = { .type = BOAT_NET_WORLD_END }, .checkpoint = 1 });
@@ -2011,9 +2011,9 @@ static int mapped_rooms(void)
         const BoatFleetSlot *own = boat_net_client_own(c);
         CHECK(own && boat_hull_clear(&own->boat, &c->fleet.world, room.now));
         CHECK(boat_map_water(&c->fleet.world.resources->map, own->boat.position, 35));
-        CHECK(Vector2Distance(own->boat.position, boat_location(id)->spawn) > 200);
+        CHECK(boat_vec2_dist(own->boat.position, boat_location(id)->spawn) > 200);
         for (unsigned j = 0; j < i; ++j)
-            CHECK(Vector2Distance(
+            CHECK(boat_vec2_dist(
                       own->boat.position, boat_net_client_own(&room.clients[j])->boat.position)
                 > 50);
     }
@@ -2039,7 +2039,7 @@ static int mapped_rooms(void)
             if (abs(x) < 300 && abs(z) < 300)
                 continue;
             boat_reset(&distant);
-            distant.position = (Vector2) { (float)x, (float)z };
+            distant.position = (BoatVec2) { (float)x, (float)z };
             if (boat_map_water(&room.server.fleet.world.resources->map, distant.position, 10)
                 && boat_hull_clear(&distant, &room.server.fleet.world, room.now))
                 found = true;
@@ -2048,7 +2048,7 @@ static int mapped_rooms(void)
     boat_fleet_place(&room.server.fleet, room.clients[0].slot, distant);
     room_run(&room, .5);
     CHECK(room.clients[0].stats.decode_errors == 0);
-    CHECK(Vector2Distance(boat_net_client_own(&room.clients[0])->boat.position, distant.position)
+    CHECK(boat_vec2_dist(boat_net_client_own(&room.clients[0])->boat.position, distant.position)
         < 10);
     boat_net_client_request_reset(&room.clients[0]);
     room_run(&room, 1);
@@ -2328,7 +2328,7 @@ static int prediction_replay(void)
             const BoatPredictionError *e = &p.error[i];
             if (!p.fleet.state.slots[i].active)
                 continue;
-            float size = Vector2Length(e->position) + fabsf(e->heading) + fabsf(e->height);
+            float size = boat_vec2_len(e->position) + fabsf(e->heading) + fabsf(e->height);
             worst = fmaxf(worst, size);
             CHECK(!e->snap && size == 0);
         }
@@ -2761,7 +2761,7 @@ static int enet_loopback(void)
     CHECK(room.clients[intruder].phase == BOAT_NET_CLIENT_REJECTED);
     CHECK(room.clients[intruder].reject.reason == BOAT_NET_REJECT_TOKEN);
     room.live[intruder] = false;
-    Vector2 start[2];
+    BoatVec2 start[2];
     for (unsigned k = 0; k < 2; ++k) {
         const BoatNetClient *c = &room.clients[k == 0 ? a : b];
         CHECK(c->phase == BOAT_NET_CLIENT_PLAYING);
@@ -2778,8 +2778,8 @@ static int enet_loopback(void)
         CHECK(st->snapshots - snapshots[k] >= 4 * BOAT_TICK_HZ / BOAT_NET_SNAPSHOT_TICKS - 1);
         CHECK(st->resyncs == 0 && st->bootstraps == 1 && st->decode_errors == 0);
         CHECK(st->births_applied > 0 && st->births_dropped == 0);
-        Vector2 now = room.server.fleet.state.slots[c->slot].boat.position;
-        CHECK(Vector2Distance(start[k], now) > 10);
+        BoatVec2 now = room.server.fleet.state.slots[c->slot].boat.position;
+        CHECK(boat_vec2_dist(start[k], now) > 10);
         BoatNetTransportStats t = room_client_stats(&room, i);
         CHECK(t.max_message <= 1100 && t.max_datagram > 0 && t.max_datagram <= 1200);
         unsigned mtu = boat_net_enet_peer_mtu(room.enet_clients[i], 0);
@@ -3182,16 +3182,16 @@ static int rule_events(void)
     // Slot 1 is moved into the far mark between ticks; the entry is reported once, after the
     // tick that observed it.
     unsigned slot = room.clients[b].slot;
-    s->fleet.state.slots[slot].boat.position = (Vector2) { -60, -55 };
-    s->fleet.state.slots[slot].boat.velocity = (Vector2) { 0 };
+    s->fleet.state.slots[slot].boat.position = (BoatVec2) { -60, -55 };
+    s->fleet.state.slots[slot].boat.velocity = (BoatVec2) { 0 };
     uint64_t moved = s->fleet.state.tick;
     room_run(&room, .25);
     CHECK(log.count == 3 && log.events[2].kind == BOAT_NET_RULE_MARK_REACHED);
     CHECK(log.events[2].slot == slot && log.events[2].mark == 1 && log.ticks[2] == moved + 1);
     // Both boats in the near mark on one tick: two entries in slot order.
     for (unsigned i = 0; i < 2; ++i) {
-        s->fleet.state.slots[i].boat.position = (Vector2) { 60, 50 + 15 * (float)i };
-        s->fleet.state.slots[i].boat.velocity = (Vector2) { 0 };
+        s->fleet.state.slots[i].boat.position = (BoatVec2) { 60, 50 + 15 * (float)i };
+        s->fleet.state.slots[i].boat.velocity = (BoatVec2) { 0 };
     }
     room_run(&room, .25);
     CHECK(log.count == 5);

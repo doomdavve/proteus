@@ -103,8 +103,8 @@ _Static_assert(BOAT_SCENE_TEXT == 24 && WATERFRONT_ROUTE_TEXT == 24 && WATERFRON
         && WATERFRONT_FLOCK_CUES == 16 && WATERFRONT_FLOCK_BIRDS == 8
         && BOAT_WORLD_DECK_TRIANGLES == 1024 && BOAT_SCENE_VERSION == 3,
     "World pack version 1 limits");
-_Static_assert(sizeof(float) == 4 && sizeof(double) == 8 && sizeof(Vector3) == 12
-        && sizeof(Triangle3D) == 16 && sizeof(Color) == 4,
+_Static_assert(sizeof(float) == 4 && sizeof(double) == 8 && sizeof(BoatVec3) == 12
+        && sizeof(Triangle3D) == 16 && sizeof(BoatColor) == 4,
     "World pack field sizes");
 
 typedef struct {
@@ -177,9 +177,12 @@ static double f64(const unsigned char *p)
     return value;
 }
 
-static Vector2 vec2(const unsigned char *p) { return (Vector2) { f32(p), f32(p + 4) }; }
-static Vector3 vec3(const unsigned char *p) { return (Vector3) { f32(p), f32(p + 4), f32(p + 8) }; }
-static Color color(const unsigned char *p) { return (Color) { p[0], p[1], p[2], p[3] }; }
+static BoatVec2 vec2(const unsigned char *p) { return (BoatVec2) { f32(p), f32(p + 4) }; }
+static BoatVec3 vec3(const unsigned char *p)
+{
+    return (BoatVec3) { f32(p), f32(p + 4), f32(p + 8) };
+}
+static BoatColor color(const unsigned char *p) { return (BoatColor) { p[0], p[1], p[2], p[3] }; }
 static const char *text(const unsigned char *p) { return (const char *)p; }
 
 static uint32_t count(const Reader *r, SectionId id) { return r->at[id].count; }
@@ -366,7 +369,7 @@ static bool scenery_counts(Reader *r, SceneryCounts *c)
 }
 
 // The span is compared exactly: both ends are floats within 20,000.
-static bool wide(const Vector3 t[3])
+static bool wide(const BoatVec3 t[3])
 {
     double x = (double)fmaxf(t[0].x, fmaxf(t[1].x, t[2].x)) - fminf(t[0].x, fminf(t[1].x, t[2].x));
     double z = (double)fmaxf(t[0].z, fmaxf(t[1].z, t[2].z)) - fminf(t[0].z, fminf(t[1].z, t[2].z));
@@ -376,7 +379,7 @@ static bool wide(const Vector3 t[3])
 // Inflate C->payload bytes to VERTICES, which TRIANGLES must follow, then store every value again
 // from its little-endian bytes.
 static bool read_scenery(
-    Reader *r, const SceneryCounts *c, Vector3 *vertices, Triangle3D *triangles)
+    Reader *r, const SceneryCounts *c, BoatVec3 *vertices, Triangle3D *triangles)
 {
     const unsigned char *stream = record(r, SCEN, 0) + SCENERY_HEADER;
     unsigned char *payload = (unsigned char *)vertices;
@@ -387,7 +390,7 @@ static bool read_scenery(
     REQUIRE(inflated, "scenery_stream", "the stream does not hold exactly the payload");
     bool finite = true, near = true, exists = true;
     for (uint32_t i = 0; i < c->vertices; ++i) {
-        Vector3 v = vec3(payload + (size_t)i * 12);
+        BoatVec3 v = vec3(payload + (size_t)i * 12);
         finite = finite && isfinite(v.x) && isfinite(v.y) && isfinite(v.z);
         near = near && fabsf(v.x) <= EXTENT && fabsf(v.y) <= EXTENT && fabsf(v.z) <= EXTENT;
         vertices[i] = v;
@@ -405,7 +408,7 @@ static bool read_scenery(
     uint32_t leading = 0;
     for (; leading < c->triangles; ++leading) {
         const unsigned int *id = triangles[leading].vertices;
-        const Vector3 t[3] = { vertices[id[0]], vertices[id[1]], vertices[id[2]] };
+        const BoatVec3 t[3] = { vertices[id[0]], vertices[id[1]], vertices[id[2]] };
         if (t[0].y != 0 || t[1].y != 0 || t[2].y != 0)
             break;
         REQUIRE(!wide(t), "water_span", "water triangle %lu", (unsigned long)leading);
@@ -508,7 +511,7 @@ static bool check_world(Reader *r, const SceneryCounts *c)
         return false;
     for (size_t n = 0; n < count(r, DECK); ++n) {
         p = record(r, DECK, n);
-        const Vector3 t[3] = { vec3(p), vec3(p + 12), vec3(p + 24) };
+        const BoatVec3 t[3] = { vec3(p), vec3(p + 12), vec3(p + 24) };
         for (int k = 0; k < 3; ++k) {
             if (!near_floats(r, p + 12 * k, 3))
                 return false;
@@ -831,15 +834,16 @@ static bool check_drawn(Reader *r)
 // From a checked pack to the C types.
 
 typedef struct {
-    Vector3 *vertices; // The scenery's, with its TRIANGLES right behind them: the inflated payload.
+    BoatVec3
+        *vertices; // The scenery's, with its TRIANGLES right behind them: the inflated payload.
     Triangle3D *triangles;
-    Vector3 *surface_vertices; // With deck sea only: the scenery's, then three per triangle of it.
+    BoatVec3 *surface_vertices; // With deck sea only: the scenery's, then three per triangle of it.
     Triangle3D *surface; // With deck sea only: the navigation water, then the deck sea.
     unsigned short *ground;
     BoatArchipelagoPlace *places;
     BoatGeneratedStart *starts;
     char (*names)[32]; // Places, then starts.
-    Vector3 (*moorings)[2];
+    BoatVec3 (*moorings)[2];
     BoatArchipelagoWindow *windows;
     BoatArchipelagoLantern *lanterns;
     BoatArchipelagoResident *residents;
@@ -859,9 +863,10 @@ static size_t lay_out(const Reader *r, const SceneryCounts *c, unsigned char *ba
 {
     size_t used = 0, deck = count(r, DECK), vertices = (size_t)c->vertices;
     unsigned char *payload = reserve(base, &used, c->payload, 1);
-    lists->vertices = (Vector3 *)payload;
-    lists->triangles = (Triangle3D *)(payload ? payload + vertices * sizeof(Vector3) : NULL);
-    lists->surface_vertices = reserve(base, &used, deck ? vertices + 3 * deck : 0, sizeof(Vector3));
+    lists->vertices = (BoatVec3 *)payload;
+    lists->triangles = (Triangle3D *)(payload ? payload + vertices * sizeof(BoatVec3) : NULL);
+    lists->surface_vertices
+        = reserve(base, &used, deck ? vertices + 3 * deck : 0, sizeof(BoatVec3));
     lists->surface = reserve(base, &used, deck ? c->water + deck : 0, sizeof(Triangle3D));
     lists->ground = reserve(base, &used, count(r, GRND), sizeof(*lists->ground));
     lists->places = reserve(base, &used, count(r, PLAC), sizeof(*lists->places));
@@ -1088,7 +1093,7 @@ static void fill_map(Reader *r, BoatWorldPack *pack, const SceneryCounts *c, con
     pack->water = (Mesh3D) { l->vertices, l->triangles, c->water };
     pack->surface_mesh = pack->water;
     if (deck) {
-        memcpy(l->surface_vertices, l->vertices, c->vertices * sizeof(Vector3));
+        memcpy(l->surface_vertices, l->vertices, c->vertices * sizeof(BoatVec3));
         memcpy(l->surface, l->triangles, c->water * sizeof(Triangle3D));
         for (size_t n = 0; n < deck; ++n) {
             const unsigned char *p = record(r, DECK, n);

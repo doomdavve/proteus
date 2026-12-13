@@ -3,12 +3,11 @@
 #include "core/boat_map.h"
 #include "core/boat_model.h"
 #include "core/boat_pose.h"
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_steering.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
 #include "core/waterfront_traffic.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <assert.h>
 #include <math.h>
@@ -87,23 +86,23 @@ static const BoatHull *hull_of(const BoatHandling *handling)
 
 // Contact samples in hull coordinates (x right, y forward). The speedboat keeps its six: bow and
 // stern centres and corners. A longer hull adds side samples at most HULL_SIDE_SPACING apart.
-static size_t hull_samples(const BoatHull *hull, float margin, Vector2 *out)
+static size_t hull_samples(const BoatHull *hull, float margin, BoatVec2 *out)
 {
     float bow = hull->bow + margin, stern = hull->stern + margin, beam = hull->half_beam + margin;
     size_t n = 0;
-    out[n++] = (Vector2) { 0, bow };
-    out[n++] = (Vector2) { -beam, bow };
-    out[n++] = (Vector2) { beam, bow };
-    out[n++] = (Vector2) { 0, -stern };
-    out[n++] = (Vector2) { -beam, -stern };
-    out[n++] = (Vector2) { beam, -stern };
+    out[n++] = (BoatVec2) { 0, bow };
+    out[n++] = (BoatVec2) { -beam, bow };
+    out[n++] = (BoatVec2) { beam, bow };
+    out[n++] = (BoatVec2) { 0, -stern };
+    out[n++] = (BoatVec2) { -beam, -stern };
+    out[n++] = (BoatVec2) { beam, -stern };
     if (hull == &SPEEDBOAT_HULL)
         return n;
     int sections = (int)ceilf((bow + stern) / HULL_SIDE_SPACING);
     for (int i = 1; i < sections && n + 2 <= HULL_SAMPLES_MAX; ++i) {
         float y = -stern + (bow + stern) * (float)i / (float)sections;
-        out[n++] = (Vector2) { -beam, y };
-        out[n++] = (Vector2) { beam, y };
+        out[n++] = (BoatVec2) { -beam, y };
+        out[n++] = (BoatVec2) { beam, y };
     }
     return n;
 }
@@ -130,14 +129,14 @@ void boat_reset_location(Boat *boat, const BoatWorldDefinition *definition)
 }
 
 typedef struct {
-    Vector2 local, normal, velocity;
+    BoatVec2 local, normal, velocity;
     bool shore;
 } HullContact;
 
-static Vector2 hull_point(Vector2 forward, Vector2 right, Vector2 position, Vector2 local)
+static BoatVec2 hull_point(BoatVec2 forward, BoatVec2 right, BoatVec2 position, BoatVec2 local)
 {
-    return Vector2Add(
-        position, Vector2Add(Vector2Scale(forward, local.y), Vector2Scale(right, local.x)));
+    return boat_vec2_add(position,
+        boat_vec2_add(boat_vec2_scale(forward, local.y), boat_vec2_scale(right, local.x)));
 }
 
 static void hull_vertical_bounds(const Boat *boat, const BoatHull *hull, float *bottom, float *top)
@@ -161,14 +160,14 @@ static bool hull_contact(const Boat *boat, const BoatHull *hull, const BoatWorld
 {
     float bottom, top;
     hull_vertical_bounds(boat, hull, &bottom, &top);
-    Vector2 samples[HULL_SAMPLES_MAX];
+    BoatVec2 samples[HULL_SAMPLES_MAX];
     size_t count = hull_samples(hull, 0, samples);
     const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
     for (size_t i = 0; i < count; ++i) {
-        Vector2 point = hull_point(forward, right, boat->position, samples[i]);
-        Vector2 normal = { 0 };
+        BoatVec2 point = hull_point(forward, right, boat->position, samples[i]);
+        BoatVec2 normal = { 0 };
         bool water, shore;
         if (world->definition->mapped) {
             water = boat_map_water_contact(
@@ -183,7 +182,7 @@ static bool hull_contact(const Boat *boat, const BoatHull *hull, const BoatWorld
                     HULL_SHORE_CLEARANCE, bottom, top, world->water, time, &normal))
                 water = false;
         } else {
-            Vector2 half = world->definition->half_extent;
+            BoatVec2 half = world->definition->half_extent;
             water = fabsf(point.x) <= half.x - HULL_SHORE_CLEARANCE
                 && fabsf(point.y) <= half.y - HULL_SHORE_CLEARANCE;
             shore = !water;
@@ -204,24 +203,24 @@ static bool hull_contact(const Boat *boat, const BoatHull *hull, const BoatWorld
 }
 
 static void resolve_hull_contact(
-    Boat *boat, const BoatHull *hull, Vector2 safe_position, HullContact contact)
+    Boat *boat, const BoatHull *hull, BoatVec2 safe_position, HullContact contact)
 {
     const float inertia = hull->yaw_inertia;
     const bool shore = contact.shore;
     boat->position = safe_position;
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
-    Vector2 arm
-        = Vector2Add(Vector2Scale(right, contact.local.x), Vector2Scale(forward, contact.local.y));
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 arm = boat_vec2_add(
+        boat_vec2_scale(right, contact.local.x), boat_vec2_scale(forward, contact.local.y));
     // Shore impacts favour a readable bank shot over spinning around a hull corner.
     // Use the same shortened lever for contact speed, effective mass and yaw impulse:
     // this retains the dissipative impulse model rather than adding a free turning kick.
     if (shore)
-        arm = Vector2Scale(arm, fminf(1, SHORE_TURN_ARM / fmaxf(Vector2Length(arm), .001f)));
-    Vector2 point_velocity = Vector2Add(
-        boat->velocity, (Vector2) { -boat->yaw_velocity * arm.y, boat->yaw_velocity * arm.x });
+        arm = boat_vec2_scale(arm, fminf(1, SHORE_TURN_ARM / fmaxf(boat_vec2_len(arm), .001f)));
+    BoatVec2 point_velocity = boat_vec2_add(
+        boat->velocity, (BoatVec2) { -boat->yaw_velocity * arm.y, boat->yaw_velocity * arm.x });
     float normal_speed
-        = Vector2DotProduct(Vector2Subtract(point_velocity, contact.velocity), contact.normal);
+        = boat_vec2_dot(boat_vec2_sub(point_velocity, contact.velocity), contact.normal);
     if (normal_speed < 0) {
         float arm_cross_normal = arm.x * contact.normal.y - arm.y * contact.normal.x;
         // Gentle docking absorbs the impact; firm hits return 70% of normal speed.
@@ -231,15 +230,15 @@ static void resolve_hull_contact(
                                   : BOAT_CONTACT_RESTITUTION;
         float impulse = -(1 + restitution) * normal_speed
             / (1 + arm_cross_normal * arm_cross_normal / inertia);
-        boat->velocity = Vector2Add(boat->velocity, Vector2Scale(contact.normal, impulse));
+        boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(contact.normal, impulse));
         boat->yaw_velocity += arm_cross_normal * impulse / inertia;
         // Limit tangential friction by impact strength so shallow scrapes retain momentum.
-        float tangent_speed = Vector2DotProduct(Vector2Subtract(boat->velocity, contact.velocity),
-            (Vector2) { -contact.normal.y, contact.normal.x });
+        float tangent_speed = boat_vec2_dot(boat_vec2_sub(boat->velocity, contact.velocity),
+            (BoatVec2) { -contact.normal.y, contact.normal.x });
         float friction
             = fminf(fabsf(tangent_speed), (shore ? SHORE_FRICTION : CONTACT_FRICTION) * impulse);
-        boat->velocity = Vector2Subtract(boat->velocity,
-            Vector2Scale((Vector2) { -contact.normal.y, contact.normal.x },
+        boat->velocity = boat_vec2_sub(boat->velocity,
+            boat_vec2_scale((BoatVec2) { -contact.normal.y, contact.normal.x },
                 copysignf(friction, tangent_speed)));
     }
 }
@@ -253,12 +252,12 @@ static void damp_shore_exit(Boat *boat, const BoatHull *hull, const BoatWorld *w
         return;
     float clearance = fmaxf(hull->bow, hull->stern) + hull->half_beam + HULL_SHORE_CLEARANCE
         + SHORE_EXIT_MARGIN;
-    Vector2 normal = { 0 };
+    BoatVec2 normal = { 0 };
     if (world->definition->mapped) {
         if (boat_map_water_contact(&world->resources->map, boat->position, clearance, &normal))
             return;
     } else {
-        Vector2 half = world->definition->half_extent;
+        BoatVec2 half = world->definition->half_extent;
         float x_gap = half.x - fabsf(boat->position.x);
         float z_gap = half.y - fabsf(boat->position.y);
         if (fminf(x_gap, z_gap) >= clearance)
@@ -268,7 +267,7 @@ static void damp_shore_exit(Boat *boat, const BoatHull *hull, const BoatWorld *w
         else
             normal.y = boat->position.y < 0 ? 1 : -1;
     }
-    float exit_speed = Vector2DotProduct(boat->velocity, normal);
+    float exit_speed = boat_vec2_dot(boat->velocity, normal);
     float blend
         = Clamp((exit_speed - SHORE_DOCK_SPEED) / (SHORE_BOUNCE_SPEED - SHORE_DOCK_SPEED), 0, 1);
     boat->yaw_velocity *= expf(-SHORE_EXIT_DAMPING * blend * BOAT_STEP);
@@ -289,9 +288,9 @@ static void resolve_traffic(Boat *boat, const BoatHull *hull, const BoatWorld *w
         if (!waterfront_traffic_contact_height_scene(scene, boat->position, boat->heading,
                 hull->bow, hull->stern, hull->half_beam, bottom, top, world->water, time, &traffic))
             break;
-        Vector2 previous = boat->position;
-        Vector2 shifted
-            = Vector2Add(previous, Vector2Scale(traffic.normal, traffic.penetration + .002f));
+        BoatVec2 previous = boat->position;
+        BoatVec2 shifted
+            = boat_vec2_add(previous, boat_vec2_scale(traffic.normal, traffic.penetration + .002f));
         resolve_hull_contact(boat, hull, shifted,
             (HullContact) {
                 .local = traffic.local, .normal = traffic.normal, .velocity = traffic.velocity });
@@ -310,15 +309,15 @@ bool boat_scene_clear(const Boat *boat, const BoatWorld *world, const BoatSceneD
         return !boat_scene_has_content(scene);
     float bottom, top;
     hull_vertical_bounds(boat, &SPEEDBOAT_HULL, &bottom, &top);
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
     const float clearance = HULL_SHORE_CLEARANCE + (margin > 0 ? margin : 0);
-    const Vector2 samples[] = { { 0, HULL_BOW }, { -HULL_HALF_BEAM, HULL_BOW },
+    const BoatVec2 samples[] = { { 0, HULL_BOW }, { -HULL_HALF_BEAM, HULL_BOW },
         { HULL_HALF_BEAM, HULL_BOW }, { 0, -HULL_STERN }, { -HULL_HALF_BEAM, -HULL_STERN },
         { HULL_HALF_BEAM, -HULL_STERN } };
     for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); ++i) {
-        Vector2 point = hull_point(forward, right, boat->position, samples[i]);
-        Vector2 normal = { 0 };
+        BoatVec2 point = hull_point(forward, right, boat->position, samples[i]);
+        BoatVec2 normal = { 0 };
         if (waterfront_harbor_contact_height_scene(
                 scene, point, clearance, bottom, top, world->water, time, &normal))
             return false;
@@ -336,46 +335,46 @@ bool boat_pair_contact(const Boat *a, const Boat *b, BoatPairContact *contact)
     hull_vertical_bounds(b, &SPEEDBOAT_HULL, &low_b, &high_b);
     if (low_a > high_b || low_b > high_a)
         return false;
-    Vector2 forward[2]
+    BoatVec2 forward[2]
         = { { sinf(a->heading), -cosf(a->heading) }, { sinf(b->heading), -cosf(b->heading) } };
-    Vector2 right[2]
+    BoatVec2 right[2]
         = { { cosf(a->heading), sinf(a->heading) }, { cosf(b->heading), sinf(b->heading) } };
-    Vector2 center[2] = { Vector2Add(a->position, Vector2Scale(forward[0], .2f)),
-        Vector2Add(b->position, Vector2Scale(forward[1], .2f)) };
-    Vector2 delta = Vector2Subtract(center[0], center[1]);
-    Vector2 normal = { 0 };
+    BoatVec2 center[2] = { boat_vec2_add(a->position, boat_vec2_scale(forward[0], .2f)),
+        boat_vec2_add(b->position, boat_vec2_scale(forward[1], .2f)) };
+    BoatVec2 delta = boat_vec2_sub(center[0], center[1]);
+    BoatVec2 normal = { 0 };
     float depth = INFINITY;
     for (int axis = 0; axis < 4; ++axis) {
-        Vector2 n = axis % 2 ? right[axis / 2] : forward[axis / 2];
+        BoatVec2 n = axis % 2 ? right[axis / 2] : forward[axis / 2];
         float radius = 0;
         for (int hull = 0; hull < 2; ++hull)
-            radius += 1.8f * fabsf(Vector2DotProduct(n, forward[hull]))
-                + HULL_HALF_BEAM * fabsf(Vector2DotProduct(n, right[hull]));
-        float distance = Vector2DotProduct(delta, n);
+            radius += 1.8f * fabsf(boat_vec2_dot(n, forward[hull]))
+                + HULL_HALF_BEAM * fabsf(boat_vec2_dot(n, right[hull]));
+        float distance = boat_vec2_dot(delta, n);
         float overlap = radius - fabsf(distance);
         if (overlap <= 0)
             return false;
         if (overlap < depth) {
             depth = overlap;
-            normal = Vector2Scale(n, distance < 0 ? -1 : 1);
+            normal = boat_vec2_scale(n, distance < 0 ? -1 : 1);
         }
     }
-    Vector2 point = Vector2Scale(Vector2Add(center[0], center[1]), .5f);
+    BoatVec2 point = boat_vec2_scale(boat_vec2_add(center[0], center[1]), .5f);
     *contact = (BoatPairContact) { .normal = normal,
-        .arm_a = Vector2Subtract(point, a->position),
-        .arm_b = Vector2Subtract(point, b->position),
+        .arm_a = boat_vec2_sub(point, a->position),
+        .arm_b = boat_vec2_sub(point, b->position),
         .depth = depth };
     return true;
 }
 
 float boat_pair_speed(const Boat *a, const Boat *b, BoatPairContact contact)
 {
-    Vector2 arm_a = contact.arm_a, arm_b = contact.arm_b;
-    Vector2 va = Vector2Add(
-        a->velocity, (Vector2) { -a->yaw_velocity * arm_a.y, a->yaw_velocity * arm_a.x });
-    Vector2 vb = Vector2Add(
-        b->velocity, (Vector2) { -b->yaw_velocity * arm_b.y, b->yaw_velocity * arm_b.x });
-    return Vector2DotProduct(Vector2Subtract(va, vb), contact.normal);
+    BoatVec2 arm_a = contact.arm_a, arm_b = contact.arm_b;
+    BoatVec2 va = boat_vec2_add(
+        a->velocity, (BoatVec2) { -a->yaw_velocity * arm_a.y, a->yaw_velocity * arm_a.x });
+    BoatVec2 vb = boat_vec2_add(
+        b->velocity, (BoatVec2) { -b->yaw_velocity * arm_b.y, b->yaw_velocity * arm_b.x });
+    return boat_vec2_dot(boat_vec2_sub(va, vb), contact.normal);
 }
 
 float boat_pair_impulse(BoatPairContact contact, float mass_a, float mass_b, float change)
@@ -383,7 +382,7 @@ float boat_pair_impulse(BoatPairContact contact, float mass_a, float mass_b, flo
     assert(mass_a > 0 && mass_b > 0);
     float inverse_a = 1 / mass_a, inverse_b = 1 / mass_b;
     float inverse_sum = inverse_a + inverse_b;
-    Vector2 normal = contact.normal, arm_a = contact.arm_a, arm_b = contact.arm_b;
+    BoatVec2 normal = contact.normal, arm_a = contact.arm_a, arm_b = contact.arm_b;
     float ca = arm_a.x * normal.y - arm_a.y * normal.x;
     float cb = arm_b.x * normal.y - arm_b.y * normal.x;
     return change
@@ -396,21 +395,21 @@ void boat_pair_apply(Boat *a, float mass_a, Boat *b, float mass_b, BoatPairConta
     assert(mass_a > 0 && mass_b > 0);
     float inverse_a = 1 / mass_a, inverse_b = 1 / mass_b;
     float inverse_sum = inverse_a + inverse_b;
-    Vector2 normal = contact.normal, arm_a = contact.arm_a, arm_b = contact.arm_b;
+    BoatVec2 normal = contact.normal, arm_a = contact.arm_a, arm_b = contact.arm_b;
     if (impulse != 0) {
         float ca = arm_a.x * normal.y - arm_a.y * normal.x;
         float cb = arm_b.x * normal.y - arm_b.y * normal.x;
-        a->velocity = Vector2Add(a->velocity, Vector2Scale(normal, impulse * inverse_a));
-        b->velocity = Vector2Subtract(b->velocity, Vector2Scale(normal, impulse * inverse_b));
+        a->velocity = boat_vec2_add(a->velocity, boat_vec2_scale(normal, impulse * inverse_a));
+        b->velocity = boat_vec2_sub(b->velocity, boat_vec2_scale(normal, impulse * inverse_b));
         a->yaw_velocity += ca * impulse * inverse_a / YAW_INERTIA;
         b->yaw_velocity -= cb * impulse * inverse_b / YAW_INERTIA;
     }
     if (separation != 0) {
         float shift = (contact.depth + .002f) * separation;
         a->position
-            = Vector2Add(a->position, Vector2Scale(normal, shift * inverse_a / inverse_sum));
+            = boat_vec2_add(a->position, boat_vec2_scale(normal, shift * inverse_a / inverse_sum));
         b->position
-            = Vector2Subtract(b->position, Vector2Scale(normal, shift * inverse_b / inverse_sum));
+            = boat_vec2_sub(b->position, boat_vec2_scale(normal, shift * inverse_b / inverse_sum));
     }
 }
 
@@ -452,16 +451,16 @@ static float handling_engine_arm(const BoatHandling *handling)
 static BoatWakeStern wake_stern_with(const Boat *boat, const BoatWorld *world, double time,
     float engine_arm, float support_fore, float support_across)
 {
-    Vector3 p = boat_pose_attachment(boat, (Vector3) { 0, 0, engine_arm });
-    BoatPoseMotion motion = boat_pose_motion(boat, (Vector3) { 0, 0, engine_arm });
-    BoatWaterSample water = boat_water_query(world->water, (Vector2) { -p.x, p.z }, time);
+    BoatVec3 p = boat_pose_attachment(boat, (BoatVec3) { 0, 0, engine_arm });
+    BoatPoseMotion motion = boat_pose_motion(boat, (BoatVec3) { 0, 0, engine_arm });
+    BoatWaterSample water = boat_water_query(world->water, (BoatVec2) { -p.x, p.z }, time);
     double wet = 0;
     float trim = 4 * boat->planing * (1 - boat->planing) * TRIM_TRANSITION_PITCH
         + boat->planing * TRIM_CRUISE_PITCH;
     for (int side = -1; side <= 1; side += 2) {
-        Vector3 q
-            = boat_pose_attachment(boat, (Vector3) { side * support_across, 0, support_fore });
-        BoatWaterSample s = boat_water_query(world->water, (Vector2) { -q.x, q.z }, time);
+        BoatVec3 q
+            = boat_pose_attachment(boat, (BoatVec3) { side * support_across, 0, support_fore });
+        BoatWaterSample s = boat_water_query(world->water, (BoatVec2) { -q.x, q.z }, time);
         float support = GRAVITY / 6
             + BUOYANCY_STIFFNESS / 6
                 * (s.height + PLANING_HEIGHT * boat->planing - support_fore * sinf(trim) - q.y);
@@ -486,10 +485,10 @@ static float hull_wet(
     for (int end = -1; end <= 1; ++end) {
         for (int side = -1; side <= 1; side += 2) {
             float fore = end * support_fore;
-            Vector3 point
-                = boat_pose_attachment(boat, (Vector3) { side * support_across, 0, -fore });
+            BoatVec3 point
+                = boat_pose_attachment(boat, (BoatVec3) { side * support_across, 0, -fore });
             BoatWaterSample water
-                = boat_water_query(world->water, (Vector2) { -point.x, point.z }, time);
+                = boat_water_query(world->water, (BoatVec2) { -point.x, point.z }, time);
             float depth = water.height + PLANING_HEIGHT * boat->planing + fore * sinf(trim)
                 + GRAVITY / BUOYANCY_STIFFNESS - point.y;
             wet += depth > 0;
@@ -576,15 +575,15 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
     }
     float sp = sinf(boat->pitch), cp = cosf(boat->pitch);
     float sr = sinf(boat->roll), cr = cosf(boat->roll);
-    Vector3 wave_force = { 0 };
+    BoatVec3 wave_force = { 0 };
     float wave_yaw = 0, bow_entry = 0, plunge = 0;
     bool waves = boat_world_displaced(world);
     for (int end = -1; end <= 1; ++end) {
         for (int side = -1; side <= 1; side += 2) {
             float fore = end * support_fore, across = side * support_across;
-            Vector3 point = boat_pose_attachment(boat, (Vector3) { across, 0, -fore });
+            BoatVec3 point = boat_pose_attachment(boat, (BoatVec3) { across, 0, -fore });
             BoatWaterSample water
-                = boat_water_query(world->water, (Vector2) { -point.x, point.z }, time);
+                = boat_water_query(world->water, (BoatVec2) { -point.x, point.z }, time);
             // Exact vertical Jacobians of local roll, then pitch; heading leaves Y unchanged.
             float jp = fore * cp - across * sr * sp;
             float jr = across * cr * cp;
@@ -597,20 +596,20 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
             if (force > 0)
                 plunge += entry * entry / 6;
             if (waves) {
-                BoatPoseMotion motion = boat_pose_motion(boat, (Vector3) { across, 0, -fore });
-                Vector3 velocity = { -motion.velocity.x, motion.velocity.y, motion.velocity.z };
-                Vector3 relative = Vector3Subtract(velocity, water.velocity);
+                BoatPoseMotion motion = boat_pose_motion(boat, (BoatVec3) { across, 0, -fore });
+                BoatVec3 velocity = { -motion.velocity.x, motion.velocity.y, motion.velocity.z };
+                BoatVec3 relative = boat_vec3_sub(velocity, water.velocity);
                 float travel = hypotf(relative.x, relative.z);
                 float damping = BUOYANCY_DAMPING / 6
                     * (1 + WAVE_DAMPING_GAIN * Clamp(travel / WAVE_CRUISE_SPEED, 0, 1));
-                Vector3 resistance = boat_water_resistance(water, velocity, damping, force);
-                Vector3 rendered = { -resistance.x, resistance.y, resistance.z };
-                wave_force = Vector3Add(wave_force, resistance);
-                pitch_torque += Vector3DotProduct(rendered, motion.pitch);
-                roll_torque += Vector3DotProduct(rendered, motion.roll);
-                wave_yaw += Vector3DotProduct(rendered, motion.yaw);
+                BoatVec3 resistance = boat_water_resistance(water, velocity, damping, force);
+                BoatVec3 rendered = { -resistance.x, resistance.y, resistance.z };
+                wave_force = boat_vec3_add(wave_force, resistance);
+                pitch_torque += boat_vec3_dot(rendered, motion.pitch);
+                roll_torque += boat_vec3_dot(rendered, motion.roll);
+                wave_yaw += boat_vec3_dot(rendered, motion.yaw);
                 if (end == 1 && force > 0)
-                    bow_entry += .5f * fmaxf(0, -Vector3DotProduct(relative, water.normal));
+                    bow_entry += .5f * fmaxf(0, -boat_vec3_dot(relative, water.normal));
                 force = fmaxf(0, force); // Hydrostatic support; damping is applied as a 3D force.
             } else {
                 // Retain the accepted C2 flat-water support and damping exactly.
@@ -627,10 +626,10 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
     boat->velocity.x += wave_force.x * BOAT_STEP;
     boat->velocity.y += wave_force.z * BOAT_STEP;
     if (boat->motion_state == BOAT_LANDING && plunge > 0) {
-        Vector2 flow = boat_water_current(world->water, boat->position);
-        Vector2 relative = Vector2Subtract(boat->velocity, flow);
+        BoatVec2 flow = boat_water_current(world->water, boat->position);
+        BoatVec2 relative = boat_vec2_sub(boat->velocity, flow);
         float keep = expf(-LANDING_SCRUB * plunge * BOAT_STEP);
-        boat->velocity = Vector2Add(flow, Vector2Scale(relative, keep));
+        boat->velocity = boat_vec2_add(flow, boat_vec2_scale(relative, keep));
     }
     boat->yaw_velocity += wave_yaw / wave_yaw_inertia * BOAT_STEP;
     acceleration += wave_force.y;
@@ -713,11 +712,11 @@ void boat_step_handling(
     // The outboard follows the wheel as it turns or springs back to centre.
     float target_angle = boat->wheel * max_angle;
     boat->engine_angle += Clamp(target_angle - boat->engine_angle, -2 * BOAT_STEP, 2 * BOAT_STEP);
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
-    Vector2 relative
-        = Vector2Subtract(boat->velocity, boat_water_current(world->water, boat->position));
-    float along = Vector2DotProduct(relative, forward);
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 relative
+        = boat_vec2_sub(boat->velocity, boat_water_current(world->water, boat->position));
+    float along = boat_vec2_dot(relative, forward);
     // Only forward water-relative motion can establish plane (disabled for displacement hulls).
     float planing_target = 0;
     if (!(handling && handling->displacement) && wet > 0
@@ -742,47 +741,47 @@ void boat_step_handling(
             (handling->precision_speed * 1.15f - along) / (handling->precision_speed * .15f), 0, 1);
         response *= headroom;
     }
-    Vector2 force
-        = Vector2Scale(boat_pose_thrust_direction(boat), handling->thrust * response * propulsion);
-    float side_load = Vector2DotProduct(force, right);
+    BoatVec2 force = boat_vec2_scale(
+        boat_pose_thrust_direction(boat), handling->thrust * response * propulsion);
+    float side_load = boat_vec2_dot(force, right);
     // Torque = lever arm x force: a portward stern force produces starboard yaw.
-    float torque = -engine_arm * Vector2DotProduct(force, right);
+    float torque = -engine_arm * boat_vec2_dot(force, right);
     float drag_multiplier = Lerp(1, PLANING_DRAG_MULTIPLIER, boat->planing);
     float drag = drag_multiplier * (drag_linear + drag_quadratic * fabsf(along)) * along;
-    force = Vector2Subtract(force, Vector2Scale(forward, drag * wet));
+    force = boat_vec2_sub(force, boat_vec2_scale(forward, drag * wet));
     // Two hull stations resist their own lateral water velocity, including rotation.
     // This produces both lateral grip and yaw damping rather than prescribing a turn rate.
     for (int end = -1; end <= 1; end += 2) {
         float arm = end * station_arm;
-        Vector2 station = Vector2Add(boat->position, Vector2Scale(forward, arm));
-        Vector2 flow = boat_water_current(world->water, station);
-        float lateral_speed = Vector2DotProduct(Vector2Subtract(boat->velocity, flow), right)
-            + boat->yaw_velocity * arm;
+        BoatVec2 station = boat_vec2_add(boat->position, boat_vec2_scale(forward, arm));
+        BoatVec2 flow = boat_water_current(world->water, station);
+        float lateral_speed
+            = boat_vec2_dot(boat_vec2_sub(boat->velocity, flow), right) + boat->yaw_velocity * arm;
         float grip = 0.7f + 0.055f * fabsf(along) + 0.10f * fabsf(lateral_speed);
         grip *= Lerp(1, PLANING_LATERAL_GRIP_MULTIPLIER, boat->planing);
         if (handling && handling->lateral_grip > 0)
             grip *= lateral_grip;
         float lateral_force = -grip * lateral_speed * wet;
-        force = Vector2Add(force, Vector2Scale(right, lateral_force));
+        force = boat_vec2_add(force, boat_vec2_scale(right, lateral_force));
         torque += arm * lateral_force;
         side_load += lateral_force;
     }
     // Outboard point velocity is relative to its local flow, including stern rotation.
     // The submerged outboard resists flow across its angled plane. Apply both components of
     // this force and its stern torque: it can redirect a coast, but cannot add kinetic energy.
-    Vector2 stern_velocity = Vector2Subtract(
-        Vector2Subtract(boat->velocity,
+    BoatVec2 stern_velocity = boat_vec2_sub(
+        boat_vec2_sub(boat->velocity,
             boat_water_current(
-                world->water, Vector2Subtract(boat->position, Vector2Scale(forward, engine_arm)))),
-        Vector2Scale(right, engine_arm * boat->yaw_velocity));
-    Vector2 skeg_normal = Vector2Add(Vector2Scale(right, cosf(boat->engine_angle)),
-        Vector2Scale(forward, sinf(boat->engine_angle)));
-    float cross_flow = Vector2DotProduct(stern_velocity, skeg_normal);
-    Vector2 skeg_force = Vector2Scale(
-        skeg_normal, -SKEG_RESISTANCE * Vector2Length(stern_velocity) * cross_flow * propulsion);
-    force = Vector2Add(force, skeg_force);
-    torque -= engine_arm * Vector2DotProduct(skeg_force, right);
-    side_load += Vector2DotProduct(skeg_force, right);
+                world->water, boat_vec2_sub(boat->position, boat_vec2_scale(forward, engine_arm)))),
+        boat_vec2_scale(right, engine_arm * boat->yaw_velocity));
+    BoatVec2 skeg_normal = boat_vec2_add(boat_vec2_scale(right, cosf(boat->engine_angle)),
+        boat_vec2_scale(forward, sinf(boat->engine_angle)));
+    float cross_flow = boat_vec2_dot(stern_velocity, skeg_normal);
+    BoatVec2 skeg_force = boat_vec2_scale(
+        skeg_normal, -SKEG_RESISTANCE * boat_vec2_len(stern_velocity) * cross_flow * propulsion);
+    force = boat_vec2_add(force, skeg_force);
+    torque -= engine_arm * boat_vec2_dot(skeg_force, right);
+    side_load += boat_vec2_dot(skeg_force, right);
     // Snapshot water-relative forces before contacts; exclude drag and water-normal resistance.
     float forward_mix = Clamp(
         (along - TURN_ROLL_SPEED_START) / (TURN_ROLL_SPEED_FULL - TURN_ROLL_SPEED_START), 0, 1);
@@ -799,13 +798,13 @@ void boat_step_handling(
     // Object-wake flight also has the separate attitude controller in buoyancy_step().
     if (boat->motion_state != BOAT_CAPSIZED)
         torque += hull->yaw_inertia * .3f * boat->wheel * (1 - wet);
-    boat->velocity = Vector2Add(boat->velocity, Vector2Scale(force, BOAT_STEP));
+    boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(force, BOAT_STEP));
     boat->yaw_velocity += torque / hull->yaw_inertia * BOAT_STEP;
     damp_shore_exit(boat, hull, world);
     // Accept translation and rotation separately. A rejected rotation must not leave a hull
     // sample on land, otherwise even an outward move can be rejected on the next tick.
-    Vector2 previous = boat->position;
-    boat->position = Vector2Add(previous, Vector2Scale(boat->velocity, BOAT_STEP));
+    BoatVec2 previous = boat->position;
+    boat->position = boat_vec2_add(previous, boat_vec2_scale(boat->velocity, BOAT_STEP));
     HullContact contact;
     if (hull_contact(boat, hull, world, time, &contact))
         resolve_hull_contact(boat, hull, previous, contact);
@@ -822,14 +821,14 @@ void boat_step_handling(
             boat->physical_wake_start = previous;
         boat->physical_wake_time += BOAT_STEP;
         if (boat->physical_wake_time >= .4f) {
-            Vector2 flow = boat_water_current(world->water, boat->position);
-            float speed = Vector2Length(Vector2Subtract(boat->velocity, flow));
+            BoatVec2 flow = boat_water_current(world->water, boat->position);
+            float speed = boat_vec2_len(boat_vec2_sub(boat->velocity, flow));
             if (handling && handling->wake_scale > 0 && speed > 2)
                 speed = 2 + (speed - 2) * handling->wake_scale;
             // Move the source behind the hull so fresh packets cannot lift their emitter.
-            Vector2 offset = Vector2Scale(forward, -engine_arm);
-            boat_water_emit_wake(&world->water, Vector2Add(boat->physical_wake_start, offset),
-                Vector2Add(boat->position, offset), time, boat->physical_wake_time, speed);
+            BoatVec2 offset = boat_vec2_scale(forward, -engine_arm);
+            boat_water_emit_wake(&world->water, boat_vec2_add(boat->physical_wake_start, offset),
+                boat_vec2_add(boat->position, offset), time, boat->physical_wake_time, speed);
             boat->physical_wake_time = 0;
         }
     }

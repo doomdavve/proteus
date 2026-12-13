@@ -5,10 +5,10 @@
 #include "core/boat.h"
 #include "core/boat_course.h"
 #include "core/boat_map.h"
+#include "core/boat_raylib_bridge.h"
 #include "core/waterfront_city.h"
 #include "core/waterfront_harbor.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_world.h"
 
@@ -36,7 +36,7 @@ typedef struct {
 
 static void core_step(CoreRun *run, float wheel_change, float throttle_change)
 {
-    Vector2 previous = run->boat.position;
+    BoatVec2 previous = run->boat.position;
     ++run->tick;
     boat_step(&run->boat, &run->world, boat_tick_seconds(run->tick),
         (BoatInput) { .steering_rate = wheel_change, .throttle_rate = throttle_change });
@@ -92,7 +92,7 @@ static int interleaved(void)
     for (int i = 0; i < WORLDS; ++i)
         CHECK(same(&solo[i], &live[i]));
     CHECK(live[0].world.water.player_wake_count > 0 && live[1].world.water.player_wake_count > 0);
-    CHECK(Vector2Distance(live[0].boat.position, live[1].boat.position) > 1);
+    CHECK(boat_vec2_dist(live[0].boat.position, live[1].boat.position) > 1);
     CHECK(live[2].world.definition->mapped && !live[0].world.definition->mapped);
     printf(
         "interleaved=ok worlds=basin-calm-d3,basin-waves-current-d3,river-waves ticks=%d\n", TICKS);
@@ -103,19 +103,19 @@ static int interleaved(void)
 static int course(void)
 {
     BoatCourse course = { .definition = &boat_fixture_course_default };
-    Vector2 start = boat_fixture_course_default.start;
-    boat_course_step(&course, start, (Vector2) { 0, 30 }, 1);
+    BoatVec2 start = boat_fixture_course_default.start;
+    boat_course_step(&course, start, (BoatVec2) { 0, 30 }, 1);
     CHECK(course.next_gate == 0 && course.crossing[0] == -1);
     course.enabled = true;
-    boat_course_step(&course, (Vector2) { 13, 40 }, (Vector2) { 13, 30 }, 1);
+    boat_course_step(&course, (BoatVec2) { 13, 40 }, (BoatVec2) { 13, 30 }, 1);
     CHECK(course.next_gate == 0 && course.elapsed == 0); // Outside the first gate's half-width.
-    boat_course_step(&course, start, (Vector2) { 0, 30 }, 1);
+    boat_course_step(&course, start, (BoatVec2) { 0, 30 }, 1);
     CHECK(course.next_gate == 1 && course.crossing[0] == .75 && course.splits[0] == 0);
     CHECK(course.elapsed == .25);
-    Vector2 previous = { 0, 30 };
+    BoatVec2 previous = { 0, 30 };
     for (int gate = 1; gate < BOAT_COURSE_GATES; ++gate) {
-        Vector2 centre = boat_fixture_course_gates[gate].centre;
-        Vector2 before = { centre.x, centre.y + 1 }, after = { centre.x, centre.y - 1 };
+        BoatVec2 centre = boat_fixture_course_gates[gate].centre;
+        BoatVec2 before = { centre.x, centre.y + 1 }, after = { centre.x, centre.y - 1 };
         boat_course_step(&course, previous, before, 1);
         boat_course_step(&course, before, after, 1);
         CHECK(course.next_gate == gate + 1 && course.crossing[gate] == .5);
@@ -124,7 +124,7 @@ static int course(void)
     }
     CHECK(course.elapsed == course.splits[BOAT_COURSE_GATES - 1]);
     double finished = course.elapsed;
-    boat_course_step(&course, previous, (Vector2) { 0, -80 }, 1);
+    boat_course_step(&course, previous, (BoatVec2) { 0, -80 }, 1);
     CHECK(course.elapsed == finished && course.crossing[0] == -1);
     printf("course=ok elapsed=%.2f\n", finished);
     return 0;
@@ -136,13 +136,13 @@ static int water(void)
     BoatWater waves = boat_world_test_water(boat_location(BOAT_LOCATION_BASIN), true, true, true);
     BoatWater flat = { 0 };
     for (int i = 0; i < 64; ++i) {
-        Vector2 p = { -60 + 1.9f * i, 40 - 1.3f * i };
+        BoatVec2 p = { -60 + 1.9f * i, 40 - 1.3f * i };
         double time = .37 * i;
         BoatWaterSample a = boat_water_query(waves, p, time);
         BoatWaterSample b = boat_water_query_borrowed(&waves, p, time);
         CHECK(memcmp(&a, &b, sizeof(a)) == 0);
         BoatWaterSample still = boat_water_query(flat, p, time);
-        CHECK(still.height == 0 && Vector3Equals(still.normal, (Vector3) { 0, 1, 0 }));
+        CHECK(still.height == 0 && boat_vec3_equals(still.normal, (BoatVec3) { 0, 1, 0 }));
     }
     CHECK(boat_water_displaced(waves) && !boat_water_displaced(flat));
     puts("water=ok");
@@ -156,13 +156,14 @@ static int shoreline(void)
     const BoatWorldDefinition *definition = test_location(TEST_RIVER);
     BoatWorldResources river;
     CHECK(boat_world_resources_init(&river, definition));
-    Vector2 normal = { 0 };
+    BoatVec2 normal = { 0 };
     CHECK(definition->mapped && boat_map_water(&river.map, definition->spawn, 2));
-    CHECK(!boat_map_water_contact(&river.map, (Vector2) { 5000, 5000 }, 2, &normal));
-    CHECK(fabsf(Vector2Length(normal) - 1) < 1e-4f);
+    CHECK(!boat_map_water_contact(&river.map, (BoatVec2) { 5000, 5000 }, 2, &normal));
+    CHECK(fabsf(boat_vec2_len(normal) - 1) < 1e-4f);
     boat_world_resources_destroy(&river);
     WaterfrontBerth berth = waterfront_harbor_berths()[0];
-    CHECK(waterfront_harbor_contact((Vector2) { -berth.position.x, berth.position.z }, 1, &normal));
+    CHECK(
+        waterfront_harbor_contact((BoatVec2) { -berth.position.x, berth.position.z }, 1, &normal));
     puts("shoreline=ok");
     return 0;
 }
@@ -192,12 +193,12 @@ static int shore_bounce(void)
                 if (scrape)
                     CHECK(boat.velocity.x > (slow ? 1.8f : 1.4f));
                 CHECK(fabsf(boat.yaw_velocity) < (scrape ? 1 : .01f));
-                float energy = Vector2LengthSqr(boat.velocity);
+                float energy = boat_vec2_len_sqr(boat.velocity);
                 for (int tick = 2; tick < 120; ++tick) {
                     boat_step(&boat, &world, tick * BOAT_STEP, (BoatInput) { 0 });
                     CHECK(boat_hull_clear(&boat, &world, tick * BOAT_STEP));
-                    CHECK(Vector2LengthSqr(boat.velocity) <= energy + .001f);
-                    energy = Vector2LengthSqr(boat.velocity);
+                    CHECK(boat_vec2_len_sqr(boat.velocity) <= energy + .001f);
+                    energy = boat_vec2_len_sqr(boat.velocity);
                 }
             }
     // Oblique bow corner hits turn a little, without consuming the whole rebound.
@@ -210,12 +211,12 @@ static int shore_bounce(void)
     boat_step(&corner, &world, BOAT_STEP, (BoatInput) { 0 });
     CHECK(corner.velocity.y > 8 && corner.velocity.x > 1.4f);
     CHECK(fabsf(corner.yaw_velocity) > .3f && fabsf(corner.yaw_velocity) < 2);
-    CHECK(
-        Vector2LengthSqr(corner.velocity) + 2.2f * corner.yaw_velocity * corner.yaw_velocity < 104);
+    CHECK(boat_vec2_len_sqr(corner.velocity) + 2.2f * corner.yaw_velocity * corner.yaw_velocity
+        < 104);
     // A receding boat settles its spin faster near shore than in open water.
     Boat near = { .position = corner.position, .velocity = { 0, 8 }, .yaw_velocity = 1 };
     Boat open = near;
-    open.position = (Vector2) { 0 };
+    open.position = (BoatVec2) { 0 };
     float kick = fabsf(near.yaw_velocity);
     for (int tick = 2; tick <= 31; ++tick) {
         boat_step(&near, &world, tick * BOAT_STEP, (BoatInput) { 0 });
@@ -228,7 +229,7 @@ static int shore_bounce(void)
     for (int tick = 2; tick < 1200; ++tick) {
         boat_step(&corner, &world, tick * BOAT_STEP, (BoatInput) { 0 });
         CHECK(boat_hull_clear(&corner, &world, tick * BOAT_STEP));
-        CHECK(isfinite(corner.yaw_velocity) && Vector2Length(corner.velocity) < 30);
+        CHECK(isfinite(corner.yaw_velocity) && boat_vec2_len(corner.velocity) < 30);
     }
     puts("shore_bounce=ok");
     return 0;

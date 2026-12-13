@@ -1,3 +1,4 @@
+#include "core/boat_raylib_bridge.h"
 #include "support/boat_banking_fixture.h"
 
 #include <math.h>
@@ -14,7 +15,7 @@
 
 static float energy(const Boat *b)
 {
-    return .5f * Vector2LengthSqr(b->velocity) + 1.1f * b->yaw_velocity * b->yaw_velocity;
+    return .5f * boat_vec2_len_sqr(b->velocity) + 1.1f * b->yaw_velocity * b->yaw_velocity;
 }
 
 static int validate(FILE *report)
@@ -36,10 +37,10 @@ static int validate(FILE *report)
             && fabsf(a.boat.roll + b.boat.roll) < .00002f);
         CHECK(fabsf(a.boat.roll - previous_roll - a.boat.roll_velocity * BOAT_STEP) < .000001f);
         CHECK(fabsf(a.boat.engine_angle + b.boat.engine_angle) < .000001f);
-        Vector2 forward = { sinf(a.boat.heading), -cosf(a.boat.heading) },
-                right = { cosf(a.boat.heading), sinf(a.boat.heading) };
-        float u = Vector2DotProduct(a.boat.velocity, forward),
-              v = Vector2DotProduct(a.boat.velocity, right);
+        BoatVec2 forward = { sinf(a.boat.heading), -cosf(a.boat.heading) },
+                 right = { cosf(a.boat.heading), sinf(a.boat.heading) };
+        float u = boat_vec2_dot(a.boat.velocity, forward),
+              v = boat_vec2_dot(a.boat.velocity, right);
         float slip = atan2f(v, u), bow = v + 1.2f * a.boat.yaw_velocity,
               stern = v - 1.6f * a.boat.yaw_velocity;
         peak_slip = fmaxf(peak_slip, fabsf(slip));
@@ -53,7 +54,7 @@ static int validate(FILE *report)
             fprintf(report, "%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g\n", tick,
                 (tick + 1) * (double)BOAT_STEP, a.boat.engine_angle, a.boat.heading,
                 a.boat.yaw_velocity, slip, a.boat.roll, a.boat.turn_roll_load,
-                Vector2Length(a.boat.velocity), bow, stern, energy(&a.boat));
+                boat_vec2_len(a.boat.velocity), bow, stern, energy(&a.boat));
         if (tick == 0) {
             // The aligned stations have no lateral load on this first tick. Only the
             // already-turned outboard's thrust and passive skeg can start yaw/side motion.
@@ -73,7 +74,7 @@ static int validate(FILE *report)
             printf("entry_1s engine_deg=%.6f heading_deg=%.6f slip_deg=%.6f bank_deg=%.6f "
                    "bow_cross=%.6f stern_cross=%.6f speed=%.6f\n",
                 a.boat.engine_angle * RAD2DEG, a.boat.heading * RAD2DEG, slip * RAD2DEG,
-                a.boat.roll * RAD2DEG, bow, stern, Vector2Length(a.boat.velocity));
+                a.boat.roll * RAD2DEG, bow, stern, boat_vec2_len(a.boat.velocity));
         }
     }
     CHECK(engine_at >= 0 && engine_at < heading_at && heading_at < bank_at);
@@ -88,8 +89,8 @@ static int validate(FILE *report)
     for (int trial = 0; trial < 3; ++trial)
         for (int sign = -1; sign <= 1; sign += 2) {
             boat_session_init(&a, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
-            a.boat.position = (Vector2) { 0 };
-            a.boat.velocity = (Vector2) { sign * 3, -12 };
+            a.boat.position = (BoatVec2) { 0 };
+            a.boat.velocity = (BoatVec2) { sign * 3, -12 };
             a.boat.yaw_velocity = sign * .7f;
             a.boat.planing = trial * .5f;
             a.boat.wheel = sign * .5f;

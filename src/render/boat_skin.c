@@ -4,6 +4,7 @@
 #include "render/boat_cabin.h"
 #include "render/boat_flag.h"
 #include "render/boat_grodan.h"
+#include "render/boat_raylib_types.h"
 
 #include <string.h>
 
@@ -53,10 +54,11 @@ static void triangle(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Color color)
         return;
     }
     unsigned int i = (unsigned int)m->mesh.triangle_count * 3;
-    m->vertices[i] = a;
-    m->vertices[i + 1] = b;
-    m->vertices[i + 2] = c;
-    m->triangles[m->mesh.triangle_count++] = (Triangle3D) { { i, i + 1, i + 2 }, color };
+    m->vertices[i] = boat_vec3_from_rl(a);
+    m->vertices[i + 1] = boat_vec3_from_rl(b);
+    m->vertices[i + 2] = boat_vec3_from_rl(c);
+    m->triangles[m->mesh.triangle_count++]
+        = (Triangle3D) { { i, i + 1, i + 2 }, boat_color_from_rl(color) };
 }
 
 static void quad(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
@@ -136,10 +138,11 @@ static void hull(BoatModel *m, BoatSkinPalette p)
     }
     // Retain the accepted staff's position, height and aft rake exactly.
     float top = BOAT_FLAG_STAFF_BASE_Y + BOAT_FLAG_STAFF_HEIGHT;
-    boat_model_beam(m, (Vector3) { .69f, BOAT_FLAG_STAFF_BASE_Y, 1.30f },
-        (Vector3) { .69f, top, 1.30f + .2f * BOAT_FLAG_STAFF_HEIGHT }, .032f,
-        (Color) { 210, 172, 112, 255 });
-    boat_model_box(m, (Vector3) { .69f, .77f, 1.25f }, (Vector3) { .09f, .12f, .14f }, rubber);
+    boat_model_beam(m, (BoatVec3) { .69f, BOAT_FLAG_STAFF_BASE_Y, 1.30f },
+        (BoatVec3) { .69f, top, 1.30f + .2f * BOAT_FLAG_STAFF_HEIGHT }, .032f,
+        (BoatColor) { 210, 172, 112, 255 });
+    boat_model_box(m, (BoatVec3) { .69f, .77f, 1.25f }, (BoatVec3) { .09f, .12f, .14f },
+        boat_color_from_rl(rubber));
 }
 
 static void cockpit(BoatModel *m, BoatSkinPalette p)
@@ -151,18 +154,22 @@ static void cockpit(BoatModel *m, BoatSkinPalette p)
     pane(m, (Vector3[]) { a, d, c, b }, 4);
     pane(m, (Vector3[]) { a, l, d }, 3);
     pane(m, (Vector3[]) { b, c, r }, 3);
-    boat_model_beam(m, d, c, .026f, p.deck);
-    boat_model_beam(m, d, l, .026f, p.deck);
-    boat_model_beam(m, c, r, .026f, p.deck);
+    boat_model_beam(
+        m, boat_vec3_from_rl(d), boat_vec3_from_rl(c), .026f, boat_color_from_rl(p.deck));
+    boat_model_beam(
+        m, boat_vec3_from_rl(d), boat_vec3_from_rl(l), .026f, boat_color_from_rl(p.deck));
+    boat_model_beam(
+        m, boat_vec3_from_rl(c), boat_vec3_from_rl(r), .026f, boat_color_from_rl(p.deck));
     // The open cockpit pan sits well below the foredeck; the seats follow its floor.
-    boat_model_box(m, (Vector3) { 0, .44f, .12f }, (Vector3) { 1.34f, .04f, 1.50f }, rubber);
+    boat_model_box(m, (BoatVec3) { 0, .44f, .12f }, (BoatVec3) { 1.34f, .04f, 1.50f },
+        boat_color_from_rl(rubber));
     for (int side = -1; side <= 1; side += 2) {
-        boat_model_box(
-            m, (Vector3) { side * .34f, .51f, .51f }, (Vector3) { .43f, .12f, .45f }, p.upholstery);
-        boat_model_box(
-            m, (Vector3) { side * .34f, .68f, .75f }, (Vector3) { .43f, .37f, .13f }, p.upholstery);
-        boat_model_box(
-            m, (Vector3) { side * .34f, .87f, .75f }, (Vector3) { .38f, .025f, .14f }, p.accent);
+        boat_model_box(m, (BoatVec3) { side * .34f, .51f, .51f }, (BoatVec3) { .43f, .12f, .45f },
+            boat_color_from_rl(p.upholstery));
+        boat_model_box(m, (BoatVec3) { side * .34f, .68f, .75f }, (BoatVec3) { .43f, .37f, .13f },
+            boat_color_from_rl(p.upholstery));
+        boat_model_box(m, (BoatVec3) { side * .34f, .87f, .75f }, (BoatVec3) { .38f, .025f, .14f },
+            boat_color_from_rl(p.accent));
     }
     // Low aft fairing follows the transom taper instead of ending in a tall block.
     Vector3 aft[] = { { -.69f, .73f, .96f }, { .69f, .73f, .96f }, { .60f, .68f, 1.25f },
@@ -178,7 +185,8 @@ static void cockpit(BoatModel *m, BoatSkinPalette p)
 
 static void engine(BoatModel *m, BoatSkinPalette p)
 {
-    boat_model_box(m, (Vector3) { 0, -.16f, 0 }, (Vector3) { .86f, .68f, .88f }, rubber);
+    boat_model_box(
+        m, (BoatVec3) { 0, -.16f, 0 }, (BoatVec3) { .86f, .68f, .88f }, boat_color_from_rl(rubber));
     // A bevelled white cowl keeps the outboard compact in silhouette.
     const Vector2 outline[] = { { -.32f, -.5f }, { .32f, -.5f }, { .5f, -.32f }, { .5f, .32f },
         { .32f, .5f }, { -.32f, .5f }, { -.5f, .32f }, { -.5f, -.32f } };
@@ -227,9 +235,10 @@ bool boat_skin_generate(BoatModel *m, BoatSkinPalette p, BoatSkinPart part)
 
 Transform3D boat_skin_outboard_pose(Transform3D hull, Transform3D engine_center, int side)
 {
-    Vector3 offset
-        = Vector3Transform((Vector3) { side * .36f, 0, 0 }, MatrixRotateXYZ(hull.rotation));
-    engine_center.position = Vector3Add(engine_center.position, offset);
+    Vector3 offset = Vector3Transform(
+        (Vector3) { side * .36f, 0, 0 }, MatrixRotateXYZ(boat_vec3_to_rl(hull.rotation)));
+    engine_center.position
+        = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(engine_center.position), offset));
     return engine_center;
 }
 

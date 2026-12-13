@@ -1,6 +1,7 @@
 // Sample both production shader recipes through an RGBA32F framebuffer.
 #include "core/boat_vessel_wake.h"
 #include "core/boat_water.h"
+#include "raylib.h"
 #if !defined(__EMSCRIPTEN__)
 #include "external/glad.h"
 #include "rlgl.h"
@@ -75,7 +76,7 @@ void boat_vessel_wake_gpu_check(BoatVesselWake wake)
             glUniform4fv(GetShaderLocation(shader, "vesselShape"), 1, uniforms + 8);
             for (int z = -510; z <= -180; z += 21)
                 for (int x = -270; x <= 100; x += 19) {
-                    Vector2 p = { x + .173f, z + .391f };
+                    BoatVec2 p = { x + .173f, z + .391f };
                     BoatVesselWakeSample sample = boat_vessel_wake_query(wake, p, t);
                     float reference[4] = { sample.height, -sample.gradient.x, sample.gradient.y,
                         sample.vertical_velocity };
@@ -173,7 +174,7 @@ void boat_water_radial_gpu_check(void)
             glUniform4fv(GetShaderLocation(shader, "radialMotion"), 4, motions);
             for (int z = -30; z <= 30; z += 3)
                 for (int x = -30; x <= 30; x += 3) {
-                    Vector2 p = { x + .173f, z + .391f };
+                    BoatVec2 p = { x + .173f, z + .391f };
                     float reference[4] = { 0 };
                     for (unsigned k = 0; k < 4; ++k) {
                         BoatStormSample q = boat_water_radial_query(waves[k], p, t);
@@ -265,10 +266,10 @@ void boat_water_storm_gpu_check(BoatStorm storm)
             glUniform4fv(GetShaderLocation(shader, "stormArea"), 1, uniforms);
             glUniform4fv(GetShaderLocation(shader, "stormPhase"), 1, uniforms + 4);
             glUniform4fv(GetShaderLocation(shader, "stormMotion"), 1, uniforms + 8);
-            Vector2 centre = boat_water_storm_centre(storm, t);
+            BoatVec2 centre = boat_water_storm_centre(storm, t);
             for (int z = -160; z <= 160; z += 17)
                 for (int x = -160; x <= 160; x += 19) {
-                    Vector2 p = { centre.x + x + .173f, centre.y + z + .391f };
+                    BoatVec2 p = { centre.x + x + .173f, centre.y + z + .391f };
                     BoatStormSample sample = boat_water_storm_query(storm, p, t);
                     float reference[4] = { sample.height, -sample.gradient.x, sample.gradient.y,
                         sample.vertical_velocity };

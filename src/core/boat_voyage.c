@@ -1,6 +1,5 @@
 #include "core/boat_voyage.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 #include <string.h>
@@ -49,7 +48,7 @@ void boat_voyage_rebind(BoatVoyage *voyage, const BoatVoyageRoute *route, const 
 }
 
 void boat_voyage_step_events(
-    BoatVoyage *voyage, Vector2 position, Vector2 velocity, double time, BoatVoyageEvents *events)
+    BoatVoyage *voyage, BoatVec2 position, BoatVec2 velocity, double time, BoatVoyageEvents *events)
 {
     if (events)
         *events = (BoatVoyageEvents) { 0 };
@@ -59,15 +58,14 @@ void boat_voyage_step_events(
     unsigned destination = route->shelter_count - 1;
     for (unsigned i = 0; i < destination; ++i)
         if (i != voyage->shelter && (!route->ordered || i == voyage->shelter + 1)
-            && Vector2Distance(position, route->shelters[i].position)
-                <= route->shelters[i].radius) {
+            && boat_vec2_dist(position, route->shelters[i].position) <= route->shelters[i].radius) {
             voyage->shelter = i;
             notify(voyage, BOAT_VOYAGE_SHELTER, i, time, events);
         }
     BoatStorm storm = route->exposure;
     if (!voyage->weather
         && (route->weather_range <= 0
-            || Vector2Distance(position, boat_water_storm_centre(storm, time))
+            || boat_vec2_dist(position, boat_water_storm_centre(storm, time))
                 <= route->weather_range)) {
         voyage->weather = true;
         voyage->weather_started = time;
@@ -78,16 +76,16 @@ void boat_voyage_step_events(
     }
     voyage->observed = true;
     bool exposed = storm.radius > 0
-        && Vector2Distance(position, boat_water_storm_centre(storm, time))
+        && boat_vec2_dist(position, boat_water_storm_centre(storm, time))
             < storm.radius * route->exposed_fraction;
     if (exposed != voyage->exposed) {
         voyage->exposed = exposed;
         notify(voyage, exposed ? BOAT_VOYAGE_EXPOSED : BOAT_VOYAGE_SHELTERED, voyage->shelter, time,
             events);
     }
-    bool inside = Vector2Distance(position, route->arrival_centre) <= route->arrival_radius
+    bool inside = boat_vec2_dist(position, route->arrival_centre) <= route->arrival_radius
         && (!route->ordered || voyage->arrived || voyage->shelter + 1 >= destination);
-    bool slow = Vector2Length(velocity) <= route->arrival_speed;
+    bool slow = boat_vec2_len(velocity) <= route->arrival_speed;
     voyage->too_fast = inside && !slow && !voyage->arrived;
     if (inside && slow && !voyage->arrived) {
         voyage->arrived = true;
@@ -109,7 +107,7 @@ BoatStorm boat_voyage_weather(const BoatVoyage *voyage)
     return storm;
 }
 
-void boat_voyage_step(BoatVoyage *voyage, Vector2 position, Vector2 velocity, double time)
+void boat_voyage_step(BoatVoyage *voyage, BoatVec2 position, BoatVec2 velocity, double time)
 {
     boat_voyage_step_events(voyage, position, velocity, time, NULL);
 }
@@ -128,17 +126,17 @@ void boat_voyage_recover(BoatVoyage *voyage, Boat *boat, double time)
 }
 
 float boat_voyage_bearing(
-    const BoatVoyage *voyage, Vector2 position, float heading, float *distance)
+    const BoatVoyage *voyage, BoatVec2 position, float heading, float *distance)
 {
     if (!voyage->route) {
         *distance = 0;
         return 0;
     }
-    Vector2 to = Vector2Subtract(boat_voyage_target(voyage), position);
-    *distance = Vector2Length(to);
-    Vector2 forward = { sinf(heading), -cosf(heading) };
-    Vector2 right = { cosf(heading), sinf(heading) };
-    return atan2f(Vector2DotProduct(to, right), Vector2DotProduct(to, forward));
+    BoatVec2 to = boat_vec2_sub(boat_voyage_target(voyage), position);
+    *distance = boat_vec2_len(to);
+    BoatVec2 forward = { sinf(heading), -cosf(heading) };
+    BoatVec2 right = { cosf(heading), sinf(heading) };
+    return atan2f(boat_vec2_dot(to, right), boat_vec2_dot(to, forward));
 }
 
 unsigned boat_voyage_next(const BoatVoyage *voyage)
@@ -150,7 +148,7 @@ unsigned boat_voyage_next(const BoatVoyage *voyage)
     return voyage->shelter + 1;
 }
 
-Vector2 boat_voyage_target(const BoatVoyage *voyage)
+BoatVec2 boat_voyage_target(const BoatVoyage *voyage)
 {
     const BoatVoyageRoute *route = voyage->route;
     unsigned next = boat_voyage_next(voyage);

@@ -1,4 +1,5 @@
 #include "net/boat_net_protocol.h"
+#include "core/boat_raylib_bridge.h"
 
 #include <assert.h>
 #include <float.h>
@@ -1227,7 +1228,7 @@ uint64_t boat_net_content_digest(void)
         for (size_t i = 0; i < mesh->triangle_count; ++i)
             for (unsigned j = 0; j < 3; ++j) {
                 unsigned index = mesh->triangles[i].vertices[j];
-                Vector3 p = mesh->vertices[index];
+                BoatVec3 p = mesh->vertices[index];
                 digest_u64(&d, index);
                 digest_float(&d, p.x);
                 digest_float(&d, p.y);

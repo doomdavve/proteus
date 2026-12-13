@@ -144,7 +144,7 @@ static bool check_hull(const BoatSceneBerth *b, const char *base, BoatSceneDiagn
     if (a->mast_height != 0
         && (proto.mast_height == 0 || !finite_in(a->mast_height, proto.freeboard + 2, 12)))
         return fail(d, at, "requires a sailboat mast, freeboard + 2 through 12 metres");
-    const Color colors[] = { a->hull, a->deck, a->trim };
+    const BoatColor colors[] = { a->hull, a->deck, a->trim };
     const char *const suffix[] = { "appearance.hull", "appearance.deck", "appearance.trim" };
     for (unsigned c = 0; c < 3; ++c) {
         dotted(at, sizeof(at), base, suffix[c]);
@@ -234,7 +234,8 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
             return fail(d, at, "names a missing vessel");
         BoatModelSpec hull = boat_scene_vessel_resolve(vessel);
         const BoatSceneBerth *stop_berth[BOAT_SERVICE_MAX_STOPS];
-        if (s->later_count > BOAT_SERVICE_MAX_STOPS - 1 || (s->later_count && s->kind != BOAT_SERVICE_VISITOR)) {
+        if (s->later_count > BOAT_SERVICE_MAX_STOPS - 1
+            || (s->later_count && s->kind != BOAT_SERVICE_VISITOR)) {
             indexed(at, sizeof(at), "scene.marina.services", i + 1, ".stops");
             return fail(d, at, "are for visitors only and at most 4 calls in all");
         }
@@ -273,12 +274,14 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
         BoatRoutePose got = { 0 };
         BoatServiceFault fault = boat_service_validate(&def, &route->open_path, pose, &got);
         for (unsigned k = 1; !fault && k <= s->later_count; ++k) {
-            BoatServiceBerthPose later = { stop_berth[k]->x, stop_berth[k]->z, stop_berth[k]->heading };
+            BoatServiceBerthPose later
+                = { stop_berth[k]->x, stop_berth[k]->z, stop_berth[k]->heading };
             fault = boat_service_validate_stop(&def, &route->open_path, k, later, &got);
         }
         if (fault == BOAT_SERVICE_FAULT_STOPS) {
             indexed(at, sizeof(at), "scene.marina.services", i + 1, ".stops");
-            return fail(d, at, "must follow the first dock piece in strictly increasing path order");
+            return fail(
+                d, at, "must follow the first dock piece in strictly increasing path order");
         }
         if (fault == BOAT_SERVICE_FAULT_DWELL) {
             indexed(at, sizeof(at), "scene.marina.services", i + 1, ".dock_piece");
@@ -294,19 +297,18 @@ static bool validate_services(const BoatSceneDefinition *scene, BoatSceneDiagnos
         for (unsigned j = 0; j < i; ++j) {
             const BoatSceneService *o = &scene->services[j];
             bool resident = s->kind == BOAT_SERVICE_RESIDENT || o->kind == BOAT_SERVICE_RESIDENT;
-            bool overlap = boat_service_reservations_overlap(&defs[j],
-                &scene->traffic.actors[actor[j]].open_path, &def, &route->open_path);
+            bool overlap = boat_service_reservations_overlap(
+                &defs[j], &scene->traffic.actors[actor[j]].open_path, &def, &route->open_path);
             bool shared = false;
             for (unsigned a = 0; a <= o->later_count && !shared; ++a)
                 for (unsigned c = 0; c <= s->later_count; ++c)
-                    shared |= !strcmp(boat_scene_service_stop_berth(o, a),
-                        boat_scene_service_stop_berth(s, c));
+                    shared |= !strcmp(
+                        boat_scene_service_stop_berth(o, a), boat_scene_service_stop_berth(s, c));
             if (shared && overlap) {
                 indexed(at, sizeof(at), "scene.marina.services", i + 1, ".berth");
                 return fail(d, at, "double-books the berth over an arrival/stay/departure window");
             }
-            if (!strcmp(o->vessel, s->vessel)
-                && (resident || overlap)) {
+            if (!strcmp(o->vessel, s->vessel) && (resident || overlap)) {
                 indexed(at, sizeof(at), "scene.marina.services", i + 1, ".vessel");
                 return fail(
                     d, at, "has overlapping services; a resident vessel has no other service");
@@ -345,7 +347,7 @@ static bool validate_work_boats(const BoatSceneDefinition *scene, BoatSceneDiagn
         indexed(path, sizeof(path), "scene.work.boats", i + 1, ".engines");
         if (b->engines < -1 || b->engines > 2)
             return fail(diagnostic, path, "must be 0, 1 or 2");
-        const Color colors[] = { b->hull_color, b->deck_color, b->trim_color };
+        const BoatColor colors[] = { b->hull_color, b->deck_color, b->trim_color };
         const char *const color_names[] = { ".hull", ".deck", ".trim" };
         for (unsigned c = 0; c < 3; ++c) {
             indexed(path, sizeof(path), "scene.work.boats", i + 1, color_names[c]);
@@ -891,16 +893,16 @@ bool boat_scene_same_except_cosmetics(
         return false;
     BoatSceneDefinition ca = *a, cb = *b;
     for (unsigned i = 0; berth_appearance && i < BOAT_SCENE_BERTHS; ++i) {
-        ca.berths[i].appearance.hull = cb.berths[i].appearance.hull = (Color) { 0 };
-        ca.berths[i].appearance.deck = cb.berths[i].appearance.deck = (Color) { 0 };
-        ca.berths[i].appearance.trim = cb.berths[i].appearance.trim = (Color) { 0 };
+        ca.berths[i].appearance.hull = cb.berths[i].appearance.hull = (BoatColor) { 0 };
+        ca.berths[i].appearance.deck = cb.berths[i].appearance.deck = (BoatColor) { 0 };
+        ca.berths[i].appearance.trim = cb.berths[i].appearance.trim = (BoatColor) { 0 };
         memset(ca.berths[i].appearance.name, 0, BOAT_MODEL_NAME_BYTES);
         memset(cb.berths[i].appearance.name, 0, BOAT_MODEL_NAME_BYTES);
     }
     for (unsigned i = 0; berth_appearance && i < BOAT_SCENE_WORK_BOATS; ++i) {
-        ca.work_boats[i].hull_color = cb.work_boats[i].hull_color = (Color) { 0 };
-        ca.work_boats[i].deck_color = cb.work_boats[i].deck_color = (Color) { 0 };
-        ca.work_boats[i].trim_color = cb.work_boats[i].trim_color = (Color) { 0 };
+        ca.work_boats[i].hull_color = cb.work_boats[i].hull_color = (BoatColor) { 0 };
+        ca.work_boats[i].deck_color = cb.work_boats[i].deck_color = (BoatColor) { 0 };
+        ca.work_boats[i].trim_color = cb.work_boats[i].trim_color = (BoatColor) { 0 };
         memset(ca.work_boats[i].name, 0, BOAT_MODEL_NAME_BYTES);
         memset(cb.work_boats[i].name, 0, BOAT_MODEL_NAME_BYTES);
     }
@@ -980,8 +982,8 @@ BoatModelSpec boat_scene_berth_spec(BoatSceneBerthRecipe recipe)
         spec.beam = 2.35f;
         spec.mast_height = 7.5f;
         spec.cabin_length = 2.5f;
-        spec.hull = (Color) { 229, 223, 203, 255 };
-        spec.trim = (Color) { 75, 117, 108, 255 };
+        spec.hull = (BoatColor) { 229, 223, 203, 255 };
+        spec.trim = (BoatColor) { 75, 117, 108, 255 };
     }
     return spec;
 }
@@ -1020,12 +1022,12 @@ void boat_scene_berth_canonicalize(BoatSceneBerth *b)
         a->beam = 0;
     if (a->mast_height == base.mast_height)
         a->mast_height = 0;
-    if (!memcmp(&a->hull, &base.hull, sizeof(Color)))
-        a->hull = (Color) { 0 };
-    if (!memcmp(&a->deck, &base.deck, sizeof(Color)))
-        a->deck = (Color) { 0 };
-    if (!memcmp(&a->trim, &base.trim, sizeof(Color)))
-        a->trim = (Color) { 0 };
+    if (!memcmp(&a->hull, &base.hull, sizeof(BoatColor)))
+        a->hull = (BoatColor) { 0 };
+    if (!memcmp(&a->deck, &base.deck, sizeof(BoatColor)))
+        a->deck = (BoatColor) { 0 };
+    if (!memcmp(&a->trim, &base.trim, sizeof(BoatColor)))
+        a->trim = (BoatColor) { 0 };
 }
 
 float boat_scene_module_distance(const BoatSceneModule *m, float x, float z)

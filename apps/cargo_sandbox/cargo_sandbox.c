@@ -9,6 +9,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_cargo_view.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_water_mesh.h"
 #include "render/renderer3d.h"
 #include "render/renderer_gpu.h"
@@ -113,8 +114,10 @@ static bool harbour_gpu_water(HarbourView *h, const BoatWorkSession *e)
         UploadMesh(&h->patch, true);
     }
     for (int i = 0; i < count; ++i) {
-        Vector3 v = source->vertices[source->triangles[i / 3].vertices[i % 3]];
-        memcpy(h->patch.vertices + 3 * i, &v, sizeof(v));
+        BoatVec3 v = source->vertices[source->triangles[i / 3].vertices[i % 3]];
+        h->patch.vertices[3 * i] = v.x;
+        h->patch.vertices[3 * i + 1] = v.y;
+        h->patch.vertices[3 * i + 2] = v.z;
     }
     h->patch.vertexCount = count;
     h->patch.triangleCount = count / 3;
@@ -128,8 +131,8 @@ static bool shadow_stream_check(GpuMesh *gpu, RenderTexture2D target)
 {
     static BoatModel triangle;
     boat_model_begin(&triangle);
-    boat_model_triangle(
-        &triangle, (Vector3) { -1, -1, 0 }, (Vector3) { 1, -1, 0 }, (Vector3) { 0, 1, 0 }, RED);
+    boat_model_triangle(&triangle, (BoatVec3) { -1, -1, 0 }, (BoatVec3) { 1, -1, 0 },
+        (BoatVec3) { 0, 1, 0 }, boat_color_from_rl(RED));
     Camera3D camera = { { 0, 0, 4 }, { 0 }, { 0, 1, 0 }, 55, CAMERA_PERSPECTIVE };
     int counts[2];
     for (int pass = 0; pass < 2; ++pass) {
@@ -165,7 +168,8 @@ static bool button(Rectangle r, const char *label, Vector2 mouse, bool enabled, 
 // A screen marker over the target berth, so a distant site can be found from the helm.
 static void target_marker(const BoatWorkSession *e, View3D view)
 {
-    Vector3 berth = boat_cargo_site_point(&e->sandbox.cranes[e->target], (Vector3) { 0, 4, 0 });
+    Vector3 berth = boat_vec3_to_rl(
+        boat_cargo_site_point(&e->sandbox.cranes[e->target], (BoatVec3) { 0, 4, 0 }));
     Vector3 forward = Vector3Subtract(view.target, view.position);
     if (Vector3DotProduct(Vector3Subtract(berth, view.position), forward) <= 0)
         return;
@@ -184,7 +188,8 @@ static void target_marker(const BoatWorkSession *e, View3D view)
     else
         DrawTriangle((Vector2) { p.x - 5, p.y - 8 }, (Vector2) { p.x, p.y },
             (Vector2) { p.x + 5, p.y - 8 }, yellow);
-    Vector2 to = Vector2Subtract(boat_cargo_berth(&e->sandbox.cranes[e->target]), e->boat.position);
+    Vector2 to = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[e->target])),
+        boat_vec2_to_rl(e->boat.position));
     const char *label
         = TextFormat("%s %.0f m", TextToUpper(e->sites[e->target].id), Vector2Length(to));
     int width = MeasureText(label, 10);
@@ -241,7 +246,7 @@ static void ui(
                  e->sandbox.moored        ? "MOORED"
                      : e->sandbox.mooring ? "MOORING"
                                           : "UNMOORED",
-                 state, Vector2Length(e->boat.velocity)),
+                 state, Vector2Length(boat_vec2_to_rl(e->boat.velocity))),
         9, 21, 10, RAYWHITE);
     if (e->crane_view) {
         BoatCargoShadow deck = boat_cargo_shadow(
@@ -255,7 +260,8 @@ static void ui(
     } else if (berth.site != e->target && !e->sandbox.moored && !e->sandbox.mooring) {
         // Away from the target, steer toward it; its own berth takes over on arrival.
         Vector2 to
-            = Vector2Subtract(boat_cargo_berth(&e->sandbox.cranes[e->target]), e->boat.position);
+            = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[e->target])),
+                boat_vec2_to_rl(e->boat.position));
         float turn = remainderf(atan2f(to.x, -to.y) - e->boat.heading, 2 * PI);
         DrawText(TextFormat("TO %s %.0f m / %s %.0f deg / N: NEXT SITE",
                      TextToUpper(e->sites[e->target].id), Vector2Length(to),
@@ -264,7 +270,8 @@ static void ui(
         target_marker(e, view);
     } else {
         Vector2 to
-            = Vector2Subtract(boat_cargo_berth(&e->sandbox.cranes[berth.site]), e->boat.position);
+            = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[berth.site])),
+                boat_vec2_to_rl(e->boat.position));
         float turn = berth.reason == BOAT_CARGO_MOOR_DISTANCE
             ? remainderf(atan2f(to.x, -to.y) - e->boat.heading, 2 * PI)
             : berth.heading_error;
@@ -360,9 +367,9 @@ static bool stage(BoatWorkSession *e, const char *name)
         Vector3 p
             = !strcmp(name, "shadow-bow") ? shadow_review_positions[5] : shadow_review_positions[6];
         BoatCargoCrane *crane = &e->sandbox.cranes[e->sandbox.active];
-        e->sandbox.cargo.position = boat_cargo_site_point(crane, p);
+        e->sandbox.cargo.position = boat_cargo_site_point(crane, boat_vec3_from_rl(p));
         e->sandbox.cargo.state = BOAT_CARGO_HANGING;
-        e->sandbox.cargo.rotation = (Vector3) { 0 };
+        e->sandbox.cargo.rotation = (BoatVec3) { 0 };
         e->sandbox.cargo.deck_contact = false;
         crane->angle = atan2f(p.x + 4, p.z - 3);
         crane->reach = hypotf(p.x + 4, p.z - 3);
@@ -390,10 +397,11 @@ static bool stage(BoatWorkSession *e, const char *name)
         if (!stage(e, "departure"))
             return false; // Carry a crate obtained through the actual lift/lash path.
         e->crane_view = false;
-        Vector3 approach = boat_cargo_site_point(boat_work_active(e), (Vector3) { 1.8f, 0, 4.3f });
-        e->boat.position = (Vector2) { -approach.x, approach.z };
+        BoatVec3 approach
+            = boat_cargo_site_point(boat_work_active(e), (BoatVec3) { 1.8f, 0, 4.3f });
+        e->boat.position = (BoatVec2) { -approach.x, approach.z };
         e->boat.heading = boat_work_active(e)->heading + .5f;
-        e->boat.velocity = (Vector2) { .2f, -.8f };
+        e->boat.velocity = (BoatVec2) { .2f, -.8f };
         e->boat.throttle = .25f;
         e->boat.engine_response = .2f;
         boat_cargo_step(&e->sandbox, &e->boat, &e->world, boat_tick_seconds(e->tick));
@@ -413,10 +421,10 @@ static bool stage(BoatWorkSession *e, const char *name)
         if (!stage(e, "departure"))
             return false;
         e->crane_view = false;
-        Vector2 from = e->boat.position;
-        Vector2 to = boat_cargo_berth(&e->sandbox.cranes[e->target]);
-        e->boat.position = Vector2Lerp(from, to, .3f);
-        Vector2 ahead = Vector2Subtract(to, e->boat.position);
+        Vector2 from = boat_vec2_to_rl(e->boat.position);
+        Vector2 to = boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[e->target]));
+        e->boat.position = boat_vec2_from_rl(Vector2Lerp(from, to, .3f));
+        Vector2 ahead = Vector2Subtract(to, boat_vec2_to_rl(e->boat.position));
         e->boat.heading = atan2f(ahead.x, -ahead.y) + .25f;
         for (int i = 0; i < 120; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
@@ -433,7 +441,7 @@ static bool stage(BoatWorkSession *e, const char *name)
             return false;
         e->sandbox.cargo.state = BOAT_CARGO_FLOATING;
         e->sandbox.cargo.position
-            = boat_cargo_site_point(&e->sandbox.cranes[landing], (Vector3) { -5, 1.6f, 0 });
+            = boat_cargo_site_point(&e->sandbox.cranes[landing], (BoatVec3) { -5, 1.6f, 0 });
         for (int i = 0; i < 600; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
         const BoatCargo *c = &e->sandbox.cargo;
@@ -483,7 +491,7 @@ static bool stage(BoatWorkSession *e, const char *name)
         e->boat.heading = e->sandbox.cranes[quay].heading;
         e->sandbox.cargo.state = BOAT_CARGO_FLOATING;
         e->sandbox.cargo.position
-            = boat_cargo_site_point(&e->sandbox.cranes[landing], (Vector3) { -5, 1.6f, 0 });
+            = boat_cargo_site_point(&e->sandbox.cranes[landing], (BoatVec3) { -5, 1.6f, 0 });
         for (int i = 0; i < 240; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
         BoatPluginObjective waiting = e->objective;
@@ -492,7 +500,7 @@ static bool stage(BoatWorkSession *e, const char *name)
             || e->event_count != 1)
             return false;
         e->boat.position = boat_cargo_berth(&e->sandbox.cranes[landing]);
-        e->boat.velocity = (Vector2) { 0 };
+        e->boat.velocity = (BoatVec2) { 0 };
         for (int i = 0; i < 24; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
         e->notice = "Build-blocked review fixture. R: restart from the first site.";
@@ -509,13 +517,14 @@ static bool stage(BoatWorkSession *e, const char *name)
             return false;
         const BoatCargoCrane *landing = boat_work_active(e), *quay = &e->sandbox.cranes[built];
         e->crane_view = false;
-        Vector3 between = Vector3Lerp(boat_cargo_site_point(landing, (Vector3) { -2, 0, 1 }),
-            boat_cargo_site_point(quay, (Vector3) { -2, 0, 1 }), .5f);
-        Vector3 out = boat_cargo_site_point(landing, (Vector3) { 0, 0, -15 });
-        Vector3 at = Vector3Add(between, Vector3Subtract(out, landing->origin));
-        e->boat.position = (Vector2) { -at.x, at.z };
+        Vector3 between
+            = Vector3Lerp(boat_vec3_to_rl(boat_cargo_site_point(landing, (BoatVec3) { -2, 0, 1 })),
+                boat_vec3_to_rl(boat_cargo_site_point(quay, (BoatVec3) { -2, 0, 1 })), .5f);
+        Vector3 out = boat_vec3_to_rl(boat_cargo_site_point(landing, (BoatVec3) { 0, 0, -15 }));
+        Vector3 at = Vector3Add(between, Vector3Subtract(out, boat_vec3_to_rl(landing->origin)));
+        e->boat.position = (BoatVec2) { -at.x, at.z };
         e->boat.heading = landing->heading + PI;
-        e->boat.velocity = (Vector2) { 0 };
+        e->boat.velocity = (BoatVec2) { 0 };
         for (int i = 0; i < 60; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
         e->notice = "Landing built review fixture. R: restart from the first site.";
@@ -1179,8 +1188,9 @@ int main(int argc, char **argv)
             e.sandbox.cargo.state = BOAT_CARGO_HANGING;
             e.sandbox.cargo.deck_contact = false;
             Vector3 p = shadow_review_positions[surface];
-            e.sandbox.cargo.position = boat_cargo_site_point(boat_work_active(&e), p);
-            e.sandbox.cargo.rotation = (Vector3) { 0 };
+            e.sandbox.cargo.position
+                = boat_cargo_site_point(boat_work_active(&e), boat_vec3_from_rl(p));
+            e.sandbox.cargo.rotation = (BoatVec3) { 0 };
         } else if (!headless && !screenshot) {
             if (IsKeyPressed(KEY_R)) {
                 boat_work_session_reset(&e);
@@ -1251,8 +1261,9 @@ int main(int argc, char **argv)
         Mesh3D receivers = solids.mesh;
         receivers.triangle_count = receiver_count;
         boat_model_begin(&body_decal);
-        if (!boat_cargo_decal(&body_decal, &receivers, e.sandbox.cargo.position, NULL, 0,
-                (Vector2) { 0 }, shadow_review ? (Color) { 255, 0, 0, 255 } : (Color) { 0 })) {
+        if (!boat_cargo_decal(&body_decal, &receivers, boat_vec3_to_rl(e.sandbox.cargo.position),
+                NULL, 0, (Vector2) { 0 },
+                shadow_review ? (Color) { 255, 0, 0, 255 } : (Color) { 0 })) {
             result = 1;
             break;
         }
@@ -1289,8 +1300,8 @@ int main(int argc, char **argv)
             boat_model_begin(&water_decal);
             const Mesh3D *water_receiver
                 = location->mapped ? &harbour.water.surface.mesh : &water.mesh;
-            if (!boat_cargo_decal(&water_decal, water_receiver, e.sandbox.cargo.position, NULL, 0,
-                    (Vector2) { 0 },
+            if (!boat_cargo_decal(&water_decal, water_receiver,
+                    boat_vec3_to_rl(e.sandbox.cargo.position), NULL, 0, (Vector2) { 0 },
                     shadow_review ? (Color) { 255, 0, 255, 255 } : (Color) { 0 })) {
                 result = 1;
                 break;
@@ -1368,9 +1379,9 @@ int main(int argc, char **argv)
                     water_receiver = &far_water;
                 }
             }
-            if (!boat_cargo_decal(&water_decal, water_receiver, e.sandbox.cargo.position, displace,
-                    boat_tick_seconds(e.tick), focus,
-                    shadow_review ? (Color) { 255, 0, 255, 255 } : (Color) { 0 })) {
+            if (!boat_cargo_decal(&water_decal, water_receiver,
+                    boat_vec3_to_rl(e.sandbox.cargo.position), displace, boat_tick_seconds(e.tick),
+                    focus, shadow_review ? (Color) { 255, 0, 255, 255 } : (Color) { 0 })) {
                 EndMode3D();
                 EndTextureMode();
                 result = 1;

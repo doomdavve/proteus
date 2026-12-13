@@ -115,7 +115,7 @@ static void sample(BoatSandboxSave *save)
         .receivers = 2,
         .support = { .kind = BOAT_CARGO_SUPPORT_DECK, .deck_local = { 0.5f, 1.25f, -0.75f } } };
     c->moored = false;
-    c->position = (Vector2) { 12.5f, -300.25f };
+    c->position = (BoatVec2) { 12.5f, -300.25f };
     c->heading = 1.5f;
     save->guide = 2;
     save->target = 3; // None.

@@ -11,8 +11,10 @@
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_route.h"
+#include "raylib.h"
 #include "raymath.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "scenery/boat_inflate.h"
 #include "scenery/boat_scenery.h"
@@ -657,7 +659,8 @@ static int lifetime(void)
         CHECK(pack.map.generation == last);
 
         boat_session_init(&session, &pack.resources, boat_water_gentle());
-        CHECK(Vector2Equals(session.boat.position, pack.world.spawn));
+        CHECK(Vector2Equals(
+            boat_vec2_to_rl(session.boat.position), boat_vec2_to_rl(pack.world.spawn)));
         for (int t = 0; t < 60; ++t)
             boat_session_step(&session, (BoatInput) { .throttle_rate = 1 });
         CHECK(boat_draw(&renderer, &view, pixels, WIDTH, HEIGHT, SESSION_VIEW(&session),
@@ -914,8 +917,8 @@ static void same_water(const Mesh3D *a, const Mesh3D *b, const char *what)
     same(a->triangle_count == b->triangle_count, what, SIZE_MAX);
     for (size_t t = 0; t < a->triangle_count && t < b->triangle_count; ++t) {
         for (int k = 0; k < 3; ++k) {
-            const Vector3 *u = &a->vertices[a->triangles[t].vertices[k]];
-            const Vector3 *v = &b->vertices[b->triangles[t].vertices[k]];
+            const BoatVec3 *u = &a->vertices[a->triangles[t].vertices[k]];
+            const BoatVec3 *v = &b->vertices[b->triangles[t].vertices[k]];
             same(memcmp(u, v, sizeof(*u)) == 0, what, t);
         }
         SAME(a->triangles[t], b->triangles[t], color, t);

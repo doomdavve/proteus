@@ -74,7 +74,7 @@ uint64_t boat_water_atlas_key(const BoatMapDescription *map)
     for (size_t i = 0; i < water; ++i) {
         const Triangle3D *t = &mesh->triangles[i];
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[t->vertices[j]];
+            BoatVec3 v = mesh->vertices[t->vertices[j]];
             float xyz[] = { v.x, v.y, v.z };
             for (int k = 0; k < 3; ++k) {
                 uint32_t bits;

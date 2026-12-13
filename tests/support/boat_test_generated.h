@@ -29,7 +29,7 @@
 // (or a sanitizer's quarantine) does; between worlds the block is poisoned.
 enum { TEST_GENERATED_LAND = 12 };
 typedef struct {
-    Vector3 vertices[4 + 4 * 4];
+    BoatVec3 vertices[4 + 4 * 4];
     Triangle3D triangles[2 + TEST_GENERATED_LAND];
     Mesh3D water, full;
     BoatMapDescription map, surface;
@@ -37,7 +37,7 @@ typedef struct {
     BoatSceneDefinition life;
     BoatArchipelagoPlace place;
     BoatArchipelagoResident resident;
-    Vector3 mooring[1][2];
+    BoatVec3 mooring[1][2];
     unsigned short ground[4];
     BoatWorldDefinition definition;
     int kind;
@@ -50,19 +50,20 @@ static inline void test_generated_fill(TestGenerated *w, int kind)
     TEST_ARENA_UNPOISON(w, sizeof(*w));
     memset(w, 0, sizeof(*w));
     float x = kind ? 24.0f : 150.0f, z = kind ? 110.0f : 150.0f, high = kind ? 9.0f : 4.0f;
-    const Vector3 sea[4] = { { -x, 0, -z }, { -x, 0, z }, { x, 0, z }, { x, 0, -z } };
+    const BoatVec3 sea[4] = { { -x, 0, -z }, { -x, 0, z }, { x, 0, z }, { x, 0, -z } };
     memcpy(w->vertices, sea, sizeof(sea));
     w->triangles[0] = (Triangle3D) { { 0, 1, 2 }, { 67, 151, 180, 255 } };
     w->triangles[1] = (Triangle3D) { { 0, 2, 3 }, { 67, 151, 180, 255 } };
     unsigned int v = 4, t = 2;
     for (int side = 0; side < 4; ++side) { // A raised strip along each shore.
-        Vector3 a = sea[side], b = sea[(side + 1) % 4];
+        BoatVec3 a = sea[side], b = sea[(side + 1) % 4];
         float ox = side == 0 ? -30.0f : side == 2 ? 30.0f : 0;
         float oz = side == 1 ? 30.0f : side == 3 ? -30.0f : 0;
-        Vector3 strip[4] = { { a.x, high, a.z }, { b.x, high, b.z }, { b.x + ox, high, b.z + oz },
+        BoatVec3 strip[4] = { { a.x, high, a.z }, { b.x, high, b.z }, { b.x + ox, high, b.z + oz },
             { a.x + ox, high, a.z + oz } };
         memcpy(&w->vertices[v], strip, sizeof(strip));
-        Color color = kind ? (Color) { 170, 90, 60, 255 } : (Color) { 90, 130, 80, 255 };
+        BoatColor color
+            = kind ? (BoatColor) { 170, 90, 60, 255 } : (BoatColor) { 90, 130, 80, 255 };
         const unsigned int corners[3][3] = { { 0, 2, 1 }, { 0, 3, 2 }, { 0, 1, 2 } };
         for (int i = 0; i < 3; ++i, ++t) {
             for (int j = 0; j < 3; ++j)
@@ -91,8 +92,8 @@ static inline void test_generated_fill(TestGenerated *w, int kind)
         .period = 20,
         .pause = 2,
         .coat = { (unsigned char)(10 + kind), 2, 3, 255 } };
-    w->mooring[0][0] = (Vector3) { -w->life.berths[0].x, 1, w->life.berths[0].z };
-    w->mooring[0][1] = (Vector3) { -w->life.berths[0].x + 3, 1, w->life.berths[0].z };
+    w->mooring[0][0] = (BoatVec3) { -w->life.berths[0].x, 1, w->life.berths[0].z };
+    w->mooring[0][1] = (BoatVec3) { -w->life.berths[0].x + 3, 1, w->life.berths[0].z };
     for (int i = 0; i < 4; ++i)
         w->ground[i] = (unsigned short)(kind ? 3000 : 600);
     w->map = (BoatMapDescription) {

@@ -49,7 +49,7 @@ static bool spend(Report *r, const char *item, uint64_t units)
     return boat_work_spend(r->work, units, r->stage, item);
 }
 
-static bool finite3(Vector3 v) { return isfinite(v.x) && isfinite(v.y) && isfinite(v.z); }
+static bool finite3(BoatVec3 v) { return isfinite(v.x) && isfinite(v.y) && isfinite(v.z); }
 
 // ---------------------------------------------------------------------------------------------
 // Fingerprints.
@@ -69,8 +69,8 @@ static void fingerprint_add(BoatWaterFingerprint *fp, float x, float y, float z)
 {
     fp->hash = hash_float(hash_float(hash_float(fp->hash, x), y), z);
     fp->finite = fp->finite && isfinite(x) && isfinite(y) && isfinite(z);
-    fp->min = (Vector3) { fminf(fp->min.x, x), fminf(fp->min.y, y), fminf(fp->min.z, z) };
-    fp->max = (Vector3) { fmaxf(fp->max.x, x), fmaxf(fp->max.y, y), fmaxf(fp->max.z, z) };
+    fp->min = (BoatVec3) { fminf(fp->min.x, x), fminf(fp->min.y, y), fminf(fp->min.z, z) };
+    fp->max = (BoatVec3) { fmaxf(fp->max.x, x), fmaxf(fp->max.y, y), fmaxf(fp->max.z, z) };
 }
 
 static BoatWaterFingerprint fingerprint_start(void)
@@ -89,7 +89,7 @@ BoatWaterFingerprint boat_water_fingerprint(const Mesh3D *mesh, size_t count)
     count = count < mesh->triangle_count ? count : mesh->triangle_count;
     for (size_t i = 0; i < count; ++i) {
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             fingerprint_add(&fp, v.x, v.y, v.z);
         }
         ++fp.triangles;
@@ -139,7 +139,7 @@ static void compare_water(Report *r, const char *prefix, const char *what,
 // Bounds: the extent of what is drawn, in renderer coordinates (simulation X is reflected).
 
 typedef struct {
-    Vector3 min, max;
+    BoatVec3 min, max;
     bool any;
 } Bounds;
 
@@ -147,14 +147,14 @@ static void bounds_mesh(Bounds *b, const Mesh3D *mesh)
 {
     for (size_t i = 0; mesh && i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             if (!finite3(v))
                 continue;
             b->min = b->any
-                ? (Vector3) { fminf(b->min.x, v.x), fminf(b->min.y, v.y), fminf(b->min.z, v.z) }
+                ? (BoatVec3) { fminf(b->min.x, v.x), fminf(b->min.y, v.y), fminf(b->min.z, v.z) }
                 : v;
             b->max = b->any
-                ? (Vector3) { fmaxf(b->max.x, v.x), fmaxf(b->max.y, v.y), fmaxf(b->max.z, v.z) }
+                ? (BoatVec3) { fmaxf(b->max.x, v.x), fmaxf(b->max.y, v.y), fmaxf(b->max.z, v.z) }
                 : v;
             b->any = true;
         }
@@ -169,7 +169,8 @@ static bool inside(const Bounds *b, float x, float z)
 }
 
 // A renderer-space point must be finite and over the map.
-static void point_in_map(Report *r, const char *check, const char *item, const Bounds *b, Vector3 p)
+static void point_in_map(
+    Report *r, const char *check, const char *item, const Bounds *b, BoatVec3 p)
 {
     if (!finite3(p))
         fail(r, check, item, "(%g,%g,%g) is not finite", p.x, p.y, p.z);
@@ -182,13 +183,14 @@ static void point_in_map(Report *r, const char *check, const char *item, const B
 // Water queries.
 
 // Spend what boat_map_water would cost at P.
-static bool spend_query(Report *r, const BoatMap *map, const char *item, Vector2 p, float clearance)
+static bool spend_query(
+    Report *r, const BoatMap *map, const char *item, BoatVec2 p, float clearance)
 {
     return !r->work || spend(r, item, 1 + LOOK_UNITS * boat_map_water_bound(map, p, clearance));
 }
 
 // Whether P is water. True also when the budget is over, which then ends the check.
-static bool is_water(Report *r, const BoatMap *map, const char *item, Vector2 p, float clearance)
+static bool is_water(Report *r, const BoatMap *map, const char *item, BoatVec2 p, float clearance)
 {
     if (!spend_query(r, map, item, p, clearance))
         return true;
@@ -198,13 +200,13 @@ static bool is_water(Report *r, const BoatMap *map, const char *item, Vector2 p,
 // Hull samples (a 5 x 3 grid) in simulation X/Z for a hull at X,Z with path heading H: forward is
 // (sin h, -cos h) and right is (cos h, sin h). Returns the first sample that is not water.
 static bool hull_dry(Report *r, const char *item, const BoatMap *map, double x, double z, double h,
-    BoatModelSpec spec, Vector2 *dry)
+    BoatModelSpec spec, BoatVec2 *dry)
 {
     double fx = sin(h), fz = -cos(h), rx = cos(h), rz = sin(h);
     for (int i = -2; i <= 2; ++i)
         for (int j = -1; j <= 1; ++j) {
             double a = i * spec.length * .25, b = j * spec.beam * .5;
-            Vector2 p = { (float)(x + fx * a + rx * b), (float)(z + fz * a + rz * b) };
+            BoatVec2 p = { (float)(x + fx * a + rx * b), (float)(z + fz * a + rz * b) };
             if (!is_water(r, map, item, p, 0)) {
                 *dry = p;
                 return true;
@@ -214,7 +216,7 @@ static bool hull_dry(Report *r, const char *item, const BoatMap *map, double x, 
 }
 
 static void point_in_water(
-    Report *r, const char *check, const char *item, const BoatMap *map, Vector2 p, float clearance)
+    Report *r, const char *check, const char *item, const BoatMap *map, BoatVec2 p, float clearance)
 {
     if (!isfinite(p.x) || !isfinite(p.y))
         fail(r, check, item, "(%g,%g) is not finite", p.x, p.y);
@@ -230,7 +232,7 @@ static void berth_hull(Report *r, const BoatMap *map, const BoatSceneBerth *b)
             b->heading, BOAT_SCENE_HALF_EXTENT);
         return;
     }
-    Vector2 dry;
+    BoatVec2 dry;
     if (hull_dry(r, b->id, map, b->x, b->z, b->heading, boat_scene_berth_resolve(b), &dry))
         fail(r, "berth_hull", b->id, "hull sample (%g,%g) of pose (%g,%g,%g) is not water", dry.x,
             dry.y, b->x, b->z, b->heading);
@@ -323,7 +325,7 @@ static void contacts(Report *r, const BoatSceneDefinition *life)
     uint64_t solid_units = contact_units(life);
     char item[40];
     BoatWater water = { 0 };
-    Vector2 normal;
+    BoatVec2 normal;
     for (unsigned i = 0; i < life->berth_count; ++i) {
         const BoatSceneBerth *b = &life->berths[i];
         if (b->empty || !isfinite(b->x) || !isfinite(b->z))
@@ -331,7 +333,7 @@ static void contacts(Report *r, const BoatSceneDefinition *life)
         if (!spend(r, b->id, (uint64_t)life->berth_count * BERTH_UNITS))
             return;
         if (!waterfront_harbor_berths_contact_height_scene(
-                life, (Vector2) { b->x, b->z }, .1f, -.2f, 1, water, 1, &normal))
+                life, (BoatVec2) { b->x, b->z }, .1f, -.2f, 1, water, 1, &normal))
             fail(r, "berth_contact", b->id, "no contact at the hull centre (%g,%g)", b->x, b->z);
     }
     // A vessel is drawn wherever the service evaluator places it, and must be solid there.
@@ -352,7 +354,7 @@ static void contacts(Report *r, const BoatSceneDefinition *life)
                 return;
             WaterfrontTrafficContact contact;
             solid += waterfront_traffic_contact_height_scene(life,
-                (Vector2) { -hull.position.x, hull.position.z }, 0, .1f, .1f, .1f, -.2f, 1, water,
+                (BoatVec2) { -hull.position.x, hull.position.z }, 0, .1f, .1f, .1f, -.2f, 1, water,
                 time, &contact);
         }
         if (seen && solid != seen)
@@ -395,13 +397,13 @@ static void voyages(Report *r, const BoatMap *map, const BoatSceneDefinition *li
         }
         for (unsigned k = 0; k <= s->later_count; ++k)
             if (!isfinite(calls[k]->x) || !isfinite(calls[k]->z)
-                || !is_water(r, map, s->id, (Vector2) { calls[k]->x, calls[k]->z }, 0))
+                || !is_water(r, map, s->id, (BoatVec2) { calls[k]->x, calls[k]->z }, 0))
                 fail(r, "service_stop", s->id, "stop %u berth '%s' (%g,%g) is not water", k,
                     calls[k]->id, calls[k]->x, calls[k]->z);
         BoatModelSpec hull = boat_scene_vessel_resolve(vessel);
         for (uint64_t t = 0; t <= total; t += BOAT_WORLD_SAMPLE_TICKS) {
             BoatRoutePose p;
-            Vector2 dry;
+            BoatVec2 dry;
             if (!spend(r, s->id, 2 * path_units(path)))
                 return;
             if (!boat_route_path_evaluate(path, t, &p, NULL)) {
@@ -426,7 +428,7 @@ static void voyages(Report *r, const BoatMap *map, const BoatSceneDefinition *li
                 nearest = d < nearest ? d : nearest;
             }
             if (nearest > BOAT_WORLD_APRON_RANGE
-                && !is_water(r, map, s->id, (Vector2) { (float)p.x, (float)p.z },
+                && !is_water(r, map, s->id, (BoatVec2) { (float)p.x, (float)p.z },
                     BOAT_WORLD_ROUTE_CLEARANCE)) {
                 fail(r, "voyage_clearance", s->id,
                     "tick %llu (%g,%g) is within %g m of the shore, %.0f m from the nearest call",
@@ -458,7 +460,7 @@ static void traffic(Report *r, const BoatMap *map, const BoatSceneDefinition *li
             if (!spend(r, actor->id, sample_units))
                 return;
             WaterfrontVesselMotion m = waterfront_traffic_motion_routes(routes, (int)i, t);
-            Vector2 dry;
+            BoatVec2 dry;
             // Renderer coordinates mirror simulation X, and the heading with it.
             if (!isfinite(m.position.x) || !isfinite(m.position.z) || !isfinite(m.heading)) {
                 fail(r, "traffic_sample", actor->id, "t=%g s pose is not finite", t);
@@ -472,7 +474,7 @@ static void traffic(Report *r, const BoatMap *map, const BoatSceneDefinition *li
             }
             WaterfrontTrafficContact contact;
             if (!waterfront_traffic_contact_height_scene(life,
-                    (Vector2) { -m.position.x, m.position.z }, 0, .1f, .1f, .1f, -.2f, 1,
+                    (BoatVec2) { -m.position.x, m.position.z }, 0, .1f, .1f, .1f, -.2f, 1,
                     (BoatWater) { 0 }, t, &contact)) {
                 fail(r, "traffic_contact", actor->id, "t=%g s: drawn at (%g,%g) but not solid", t,
                     -m.position.x, m.position.z);
@@ -496,7 +498,7 @@ static void placed(Report *r, const BoatGeneratedWorld *world, const BoatMap *ma
         if (!isfinite(p->radius) || p->radius <= 0)
             fail(r, "place", item, "radius %g is not positive and finite", p->radius);
         point_in_water(r, "place_water", item, map, p->position, BOAT_START_CLEARANCE);
-        point_in_map(r, "place_bounds", item, b, (Vector3) { -p->position.x, 0, p->position.y });
+        point_in_map(r, "place_bounds", item, b, (BoatVec3) { -p->position.x, 0, p->position.y });
     }
     const BoatSceneDefinition *life = world->life;
     for (size_t i = 0; world->moorings && i < world->mooring_count && i < BOAT_SCENE_BERTHS; ++i) {
@@ -541,12 +543,12 @@ static void placed(Report *r, const BoatGeneratedWorld *world, const BoatMap *ma
             fail(r, "resident", item, "period %g, phase %g or pause %g is not valid", res->period,
                 res->phase, res->pause);
         unsigned count = res->point_count > 24 ? 24 : res->point_count;
-        Vector3 ends[2] = { res->start, res->end };
+        BoatVec3 ends[2] = { res->start, res->end };
         for (int k = 0; k < 2; ++k)
-            point_in_map(r, "resident", item, b, (Vector3) { -ends[k].x, ends[k].y, ends[k].z });
+            point_in_map(r, "resident", item, b, (BoatVec3) { -ends[k].x, ends[k].y, ends[k].z });
         for (unsigned k = 0; k < count; ++k)
             point_in_map(r, "resident", item, b,
-                (Vector3) { -res->points[k].x, res->points[k].y, res->points[k].z });
+                (BoatVec3) { -res->points[k].x, res->points[k].y, res->points[k].z });
     }
 }
 
@@ -563,28 +565,28 @@ typedef struct {
     size_t count;
 } Drawn;
 
-static Vector3 drawn_vertex(const Drawn *d, size_t triangle, int corner)
+static BoatVec3 drawn_vertex(const Drawn *d, size_t triangle, int corner)
 {
     if (d->mesh)
         return d->mesh->vertices[d->mesh->triangles[triangle].vertices[corner]];
     const float *v = &d->xyz[(triangle * 3 + (size_t)corner) * 3];
-    return (Vector3) { v[0], v[1], v[2] };
+    return (BoatVec3) { v[0], v[1], v[2] };
 }
 
 // Horizontal overlap of triangles A and B: how far the one must move to leave the other, in
 // metres, at most 0 when they are apart or only touch. A degenerate triangle overlaps nothing.
-static double overlap(const Vector3 a[3], const Vector3 b[3])
+static double overlap(const BoatVec3 a[3], const BoatVec3 b[3])
 {
     double least = INFINITY;
     for (int k = 0; k < 6; ++k) {
-        const Vector3 *t = k < 3 ? a : b;
-        Vector3 p = t[k % 3], q = t[(k + 1) % 3];
+        const BoatVec3 *t = k < 3 ? a : b;
+        BoatVec3 p = t[k % 3], q = t[(k + 1) % 3];
         double nx = (double)q.z - p.z, nz = (double)p.x - q.x, length = hypot(nx, nz);
         if (!(length > 0))
             return 0;
         double low[2] = { INFINITY, INFINITY }, high[2] = { -INFINITY, -INFINITY };
         for (int j = 0; j < 6; ++j) {
-            Vector3 v = j < 3 ? a[j] : b[j - 3];
+            BoatVec3 v = j < 3 ? a[j] : b[j - 3];
             double d = ((v.x - (double)p.x) * nx + (v.z - (double)p.z) * nz) / length;
             low[j / 3] = fmin(low[j / 3], d);
             high[j / 3] = fmax(high[j / 3], d);
@@ -597,7 +599,7 @@ static double overlap(const Vector3 a[3], const Vector3 b[3])
     return least;
 }
 
-static bool covers(const Vector3 t[3], double x, double z)
+static bool covers(const BoatVec3 t[3], double x, double z)
 {
     int left = 0, right = 0;
     double area = ((double)t[1].x - t[0].x) * ((double)t[2].z - t[0].z)
@@ -605,7 +607,7 @@ static bool covers(const Vector3 t[3], double x, double z)
     if (fabs(area) < 1e-6)
         return false; // A vertical face covers nothing.
     for (int k = 0; k < 3; ++k) {
-        Vector3 p = t[k], q = t[(k + 1) % 3];
+        BoatVec3 p = t[k], q = t[(k + 1) % 3];
         double side = ((double)q.x - p.x) * (z - p.z) - ((double)q.z - p.z) * (x - p.x);
         left += side > 1e-3;
         right += side < -1e-3;
@@ -631,7 +633,7 @@ static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
     for (size_t i = 0; i < extra; ++i) {
         char item[40];
         snprintf(item, sizeof(item), "%s[%zu]", drawn->name, i);
-        Vector3 t[3];
+        BoatVec3 t[3];
         bool finite = true;
         for (int j = 0; j < 3; ++j) {
             t[j] = drawn_vertex(drawn, water->triangle_count + i, j);
@@ -667,7 +669,7 @@ static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
             if (from < to && !spend(r, item, (uint64_t)(to - from) * NEAR_UNITS))
                 return;
             for (size_t k = from; k < to; ++k) {
-                Vector3 u[3];
+                BoatVec3 u[3];
                 for (int j = 0; j < 3; ++j)
                     u[j] = mesh->vertices[mesh->triangles[k].vertices[j]];
                 if (fminf(u[0].x, fminf(u[1].x, u[2].x)) > x1
@@ -785,7 +787,7 @@ size_t boat_world_check(const BoatWorldCheckInput *in, BoatWorldViolation *out, 
         // The pack also keeps each triangle's colour, as its loader does.
         for (size_t i = 0; leading == collision.triangles && i < leading; ++i)
             if (memcmp(&in->scenery->mesh->triangles[i].color,
-                    &description->mesh->triangles[i].color, sizeof(Color))) {
+                    &description->mesh->triangles[i].color, sizeof(BoatColor))) {
                 fail(r, "water_colour", "scenery", "triangle %zu has another colour", i);
                 break;
             }

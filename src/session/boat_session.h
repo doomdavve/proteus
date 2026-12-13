@@ -36,7 +36,7 @@ typedef struct {
     // Where a restart or respawn puts the boat instead of the definition's spawn, when set (a
     // run launched at a chosen start). Cleared by init; kept by restarts.
     bool launch_set;
-    Vector2 launch_position;
+    BoatVec2 launch_position;
     float launch_heading;
 } BoatSession;
 
@@ -46,7 +46,7 @@ typedef struct {
 void boat_session_init(BoatSession *session, const BoatWorldResources *resources, BoatWater water);
 // Place the boat, reset, at POSITION and HEADING and make restarts and respawns return there.
 // A tour's first shelter still wins on a restart.
-void boat_session_set_launch(BoatSession *session, Vector2 position, float heading);
+void boat_session_set_launch(BoatSession *session, BoatVec2 position, float heading);
 // Flush first to keep a pending finish.
 void boat_session_destroy(BoatSession *session);
 // Enable the course and put a reset boat and presentation at its start.

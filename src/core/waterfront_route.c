@@ -2,10 +2,9 @@
 
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
+#include "core/boat_raylib_bridge.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_upstream.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <math.h>
 #include <string.h>
@@ -18,8 +17,8 @@
 
 typedef struct {
     bool arc;
-    Vector2 start, direction;
-    Vector2 centre;
+    BoatVec2 start, direction;
+    BoatVec2 centre;
     float radius, angle, turn;
     float length;
 } Piece;
@@ -289,18 +288,18 @@ static bool build(
 {
     *route = (Route) { 0 };
     int n = (int)actor->point_count;
-    Vector2 enter[WATERFRONT_ROUTE_POINT_CAPACITY], leave[WATERFRONT_ROUTE_POINT_CAPACITY];
+    BoatVec2 enter[WATERFRONT_ROUTE_POINT_CAPACITY], leave[WATERFRONT_ROUTE_POINT_CAPACITY];
     for (int i = 0; i < n; ++i) {
         const WaterfrontRoutePoint *a = &actor->points[(i + n - 1) % n], *p = &actor->points[i],
                                    *b = &actor->points[(i + 1) % n];
-        Vector2 to_p = { p->x - a->x, p->z - a->z }, to_b = { b->x - p->x, b->z - p->z };
-        float before = Vector2Length(to_p), after = Vector2Length(to_b);
+        BoatVec2 to_p = { p->x - a->x, p->z - a->z }, to_b = { b->x - p->x, b->z - p->z };
+        float before = boat_vec2_len(to_p), after = boat_vec2_len(to_b);
         if (before < .01f || after < .01f) {
             fail(diagnostic, "route.points", "has a zero-length segment");
             return false;
         }
-        Vector2 d0 = Vector2Scale(to_p, 1 / before), d1 = Vector2Scale(to_b, 1 / after);
-        float turn = atan2f(d0.x * d1.y - d0.y * d1.x, Vector2DotProduct(d0, d1));
+        BoatVec2 d0 = boat_vec2_scale(to_p, 1 / before), d1 = boat_vec2_scale(to_b, 1 / after);
+        float turn = atan2f(d0.x * d1.y - d0.y * d1.x, boat_vec2_dot(d0, d1));
         if (fabsf(turn) > PI - .01f) {
             fail(diagnostic, "route.points", "reverses direction with no finite corner arc");
             return false;
@@ -310,10 +309,10 @@ static bool build(
             fail(diagnostic, "route.points", "corner radius is too large for its segments");
             return false;
         }
-        enter[i] = (Vector2) { p->x - d0.x * t, p->z - d0.y * t };
-        leave[i] = (Vector2) { p->x + d1.x * t, p->z + d1.y * t };
+        enter[i] = (BoatVec2) { p->x - d0.x * t, p->z - d0.y * t };
+        leave[i] = (BoatVec2) { p->x + d1.x * t, p->z + d1.y * t };
         float side = turn > 0 ? 1 : -1;
-        Vector2 centre
+        BoatVec2 centre
             = { enter[i].x - d0.y * p->radius * side, enter[i].y + d0.x * p->radius * side };
         route->pieces[route->piece_count++].arc = true;
         route->pieces[route->piece_count - 1] = (Piece) { .arc = true,
@@ -326,14 +325,14 @@ static bool build(
     }
     float line_middle[WATERFRONT_ROUTE_POINT_CAPACITY], s = 0;
     for (int i = 0; i < n; ++i) {
-        Vector2 a = leave[i], b = enter[(i + 1) % n];
-        float length = Vector2Distance(a, b);
+        BoatVec2 a = leave[i], b = enter[(i + 1) % n];
+        float length = boat_vec2_dist(a, b);
         if (length < .01f) {
             fail(diagnostic, "route.points", "has no straight piece between corners");
             return false;
         }
         route->pieces[2 * i + 1] = (Piece) { .start = a,
-            .direction = Vector2Scale(Vector2Subtract(b, a), 1 / length),
+            .direction = boat_vec2_scale(boat_vec2_sub(b, a), 1 / length),
             .length = length };
         s += route->pieces[2 * i].length;
         line_middle[i] = s + length * .5f;
@@ -474,7 +473,7 @@ bool waterfront_route_preset(const char *id, WaterfrontRouteActor *actor)
     return false;
 }
 
-static Vector2 sample(const Route *route, float s, Vector2 *tangent, float *curvature)
+static BoatVec2 sample(const Route *route, float s, BoatVec2 *tangent, float *curvature)
 {
     s = (float)wrapped(s, route->total);
     for (int i = 0; i < route->piece_count; ++i) {
@@ -486,15 +485,15 @@ static Vector2 sample(const Route *route, float s, Vector2 *tangent, float *curv
         if (!p->arc) {
             *tangent = p->direction;
             *curvature = 0;
-            return Vector2Add(p->start, Vector2Scale(p->direction, fminf(s, p->length)));
+            return boat_vec2_add(p->start, boat_vec2_scale(p->direction, fminf(s, p->length)));
         }
         float side = p->turn > 0 ? 1 : -1, angle = p->angle + side * s / p->radius;
-        *tangent = (Vector2) { -sinf(angle) * side, cosf(angle) * side };
+        *tangent = (BoatVec2) { -sinf(angle) * side, cosf(angle) * side };
         *curvature = side / p->radius;
-        return (Vector2) { p->centre.x + p->radius * cosf(angle),
+        return (BoatVec2) { p->centre.x + p->radius * cosf(angle),
             p->centre.y + p->radius * sinf(angle) };
     }
-    return (Vector2) { 0 };
+    return (BoatVec2) { 0 };
 }
 
 static float travel(const Route *route, float accel, double t, float *speed)
@@ -703,22 +702,22 @@ static void prepare(const WaterfrontRouteDefinition *routes)
             build(&built_routes[i], &def->actors[i], NULL);
     // Find where each bridge actor's loop crosses the bridge axis: a sign change of the
     // signed distance, refined by bisection.
-    Vector2 axis = Vector2Normalize(
-        Vector2Subtract(WATERFRONT_HISINGSBRON_SOUTH, WATERFRONT_HISINGSBRON_NORTH));
+    BoatVec2 axis
+        = boat_vec2_norm(boat_vec2_sub(WATERFRONT_HISINGSBRON_SOUTH, WATERFRONT_HISINGSBRON_NORTH));
     for (unsigned i = 0; i < count; ++i) {
         const WaterfrontRouteActor *actor = &def->actors[i];
         if (!actor->bridge || actor->shape != WATERFRONT_ROUTE_POINTS)
             continue;
         const Route *r = &built_routes[i];
-        Vector2 tangent;
+        BoatVec2 tangent;
         float curvature, step = 2;
         int found = 0;
         for (float s = 0; s < r->total && found < 2; s += step) {
-            Vector2 a = sample(r, s, &tangent, &curvature);
-            Vector2 b = sample(r, s + step, &tangent, &curvature);
-            Vector2 da
+            BoatVec2 a = sample(r, s, &tangent, &curvature);
+            BoatVec2 b = sample(r, s + step, &tangent, &curvature);
+            BoatVec2 da
                 = { a.x - WATERFRONT_HISINGSBRON_NORTH.x, a.y - WATERFRONT_HISINGSBRON_NORTH.y };
-            Vector2 db
+            BoatVec2 db
                 = { b.x - WATERFRONT_HISINGSBRON_NORTH.x, b.y - WATERFRONT_HISINGSBRON_NORTH.y };
             float across_a = axis.x * da.y - axis.y * da.x;
             float across_b = axis.x * db.y - axis.y * db.x;
@@ -727,8 +726,8 @@ static void prepare(const WaterfrontRouteDefinition *routes)
             float low = s, high = s + step;
             for (int k = 0; k < 24; ++k) {
                 float mid = (low + high) * .5f;
-                Vector2 p = sample(r, mid, &tangent, &curvature);
-                Vector2 d = { p.x - WATERFRONT_HISINGSBRON_NORTH.x,
+                BoatVec2 p = sample(r, mid, &tangent, &curvature);
+                BoatVec2 d = { p.x - WATERFRONT_HISINGSBRON_NORTH.x,
                     p.y - WATERFRONT_HISINGSBRON_NORTH.y };
                 float across = axis.x * d.y - axis.y * d.x;
                 if ((across < 0) == (across_a < 0))
@@ -740,8 +739,8 @@ static void prepare(const WaterfrontRouteDefinition *routes)
             crossings[crossing_count].time = (float)wrapped(station, actor->period);
             crossings[crossing_count].period = actor->period;
             crossings[crossing_count].actor = i;
-            Vector2 p = sample(r, (float)((low + high) * .5), &tangent, &curvature);
-            Vector2 d
+            BoatVec2 p = sample(r, (float)((low + high) * .5), &tangent, &curvature);
+            BoatVec2 d
                 = { p.x - WATERFRONT_HISINGSBRON_NORTH.x, p.y - WATERFRONT_HISINGSBRON_NORTH.y };
             crossings[crossing_count].along = axis.x * d.x + axis.y * d.y;
             ++crossing_count;
@@ -757,8 +756,8 @@ static BoatModelSpec recipe_spec(unsigned recipe, bool orange_runabout)
     case WATERFRONT_CRAFT_RUNABOUT:
         spec = boat_model_preset(BOAT_MODEL_RUNABOUT);
         if (orange_runabout) {
-            spec.hull = (Color) { 227, 154, 60, 255 };
-            spec.trim = (Color) { 242, 227, 196, 255 };
+            spec.hull = (BoatColor) { 227, 154, 60, 255 };
+            spec.trim = (BoatColor) { 242, 227, 196, 255 };
         }
         return spec;
     case WATERFRONT_CRAFT_CRUISER:
@@ -771,8 +770,8 @@ static BoatModelSpec recipe_spec(unsigned recipe, bool orange_runabout)
         return boat_model_preset(BOAT_MODEL_WORKBOAT);
     case WATERFRONT_CRAFT_ALVSNABBEN:
         spec = boat_model_preset(BOAT_MODEL_FERRY);
-        spec.hull = (Color) { 236, 234, 226, 255 };
-        spec.trim = (Color) { 32, 72, 128, 255 };
+        spec.hull = (BoatColor) { 236, 234, 226, 255 };
+        spec.trim = (BoatColor) { 32, 72, 128, 255 };
         spec.length = 30;
         spec.beam = 8;
         spec.draft = 1.5f;
@@ -782,14 +781,14 @@ static BoatModelSpec recipe_spec(unsigned recipe, bool orange_runabout)
         return spec;
     case WATERFRONT_CRAFT_FRIHAMNEN:
         spec = boat_model_preset(BOAT_MODEL_FERRY);
-        spec.hull = (Color) { 236, 234, 226, 255 };
-        spec.trim = (Color) { 32, 72, 128, 255 };
+        spec.hull = (BoatColor) { 236, 234, 226, 255 };
+        spec.trim = (BoatColor) { 32, 72, 128, 255 };
         spec.length = 26;
         spec.beam = 7.2f;
         spec.draft = 1.4f;
         spec.freeboard = 1.8f;
         spec.cabin_length = 13;
-        spec.trim = (Color) { 24, 110, 120, 255 };
+        spec.trim = (BoatColor) { 24, 110, 120, 255 };
         return spec;
     case WATERFRONT_CRAFT_SCHOONER:
         spec = boat_model_preset(BOAT_MODEL_SAILBOAT);
@@ -803,9 +802,9 @@ static BoatModelSpec recipe_spec(unsigned recipe, bool orange_runabout)
         spec.cabin_height = 1.1f;
         spec.cabin_offset = 2;
         spec.mast_height = 24;
-        spec.hull = (Color) { 34, 58, 52, 255 };
-        spec.deck = (Color) { 184, 147, 98, 255 };
-        spec.trim = (Color) { 232, 224, 204, 255 };
+        spec.hull = (BoatColor) { 34, 58, 52, 255 };
+        spec.deck = (BoatColor) { 184, 147, 98, 255 };
+        spec.trim = (BoatColor) { 232, 224, 204, 255 };
         return spec;
     default:
         return (BoatModelSpec) { 0 };
@@ -830,31 +829,31 @@ static void build_schooner(BoatModel *m)
     spec.mast_height = 0;
     if (!boat_model_generate(m, spec))
         return;
-    const Color wood = { 120, 88, 58, 255 }, sail = { 236, 230, 214, 255 },
-                rope = { 60, 56, 50, 255 };
+    const BoatColor wood = { 120, 88, 58, 255 }, sail = { 236, 230, 214, 255 },
+                    rope = { 60, 56, 50, 255 };
     float l = spec.length, deck = spec.freeboard;
     const float mast_z[2] = { -l * .2f, l * .08f }, mast_top[2] = { 22, 24 };
     const float boom_end[2] = { l * .02f, l * .44f };
     for (int i = 0; i < 2; ++i) {
-        Vector3 foot = { 0, deck - .2f, mast_z[i] }, head = { 0, mast_top[i], mast_z[i] };
+        BoatVec3 foot = { 0, deck - .2f, mast_z[i] }, head = { 0, mast_top[i], mast_z[i] };
         boat_model_beam(m, foot, head, .42f, wood);
-        Vector3 boom = { 0, deck + 1.5f, mast_z[i] }, end = { 0, deck + 1.9f, boom_end[i] };
+        BoatVec3 boom = { 0, deck + 1.5f, mast_z[i] }, end = { 0, deck + 1.9f, boom_end[i] };
         boat_model_beam(m, boom, end, .26f, wood);
-        boat_model_beam(m, (Vector3) { 0, deck + 1.95f, (mast_z[i] + boom_end[i]) * .5f },
-            (Vector3) { 0, deck + 1.95f, boom_end[i] - .6f }, .7f, sail);
-        boat_model_beam(m, (Vector3) { 0, mast_top[i] - 7, mast_z[i] },
-            (Vector3) { 0, mast_top[i] - 4.5f, mast_z[i] + l * .2f }, .2f, wood);
+        boat_model_beam(m, (BoatVec3) { 0, deck + 1.95f, (mast_z[i] + boom_end[i]) * .5f },
+            (BoatVec3) { 0, deck + 1.95f, boom_end[i] - .6f }, .7f, sail);
+        boat_model_beam(m, (BoatVec3) { 0, mast_top[i] - 7, mast_z[i] },
+            (BoatVec3) { 0, mast_top[i] - 4.5f, mast_z[i] + l * .2f }, .2f, wood);
         for (int side = -1; side <= 1; side += 2)
-            boat_model_beam(m, (Vector3) { 0, mast_top[i] - 1.5f, mast_z[i] },
-                (Vector3) { side * spec.beam * .46f, deck, mast_z[i] + 1.5f }, .07f, rope);
+            boat_model_beam(m, (BoatVec3) { 0, mast_top[i] - 1.5f, mast_z[i] },
+                (BoatVec3) { side * spec.beam * .46f, deck, mast_z[i] + 1.5f }, .07f, rope);
     }
-    Vector3 bowsprit = { 0, deck + .9f, -l * .64f };
-    boat_model_beam(m, (Vector3) { 0, deck + .3f, -l * .44f }, bowsprit, .3f, wood);
-    boat_model_beam(m, bowsprit, (Vector3) { 0, mast_top[0] - 1, mast_z[0] }, .07f, rope);
-    boat_model_beam(m, (Vector3) { 0, mast_top[0] - 1, mast_z[0] },
-        (Vector3) { 0, mast_top[1] - 1, mast_z[1] }, .07f, rope);
-    boat_model_beam(m, (Vector3) { 0, mast_top[1] - 1, mast_z[1] },
-        (Vector3) { 0, deck + .4f, l * .49f }, .07f, rope);
+    BoatVec3 bowsprit = { 0, deck + .9f, -l * .64f };
+    boat_model_beam(m, (BoatVec3) { 0, deck + .3f, -l * .44f }, bowsprit, .3f, wood);
+    boat_model_beam(m, bowsprit, (BoatVec3) { 0, mast_top[0] - 1, mast_z[0] }, .07f, rope);
+    boat_model_beam(m, (BoatVec3) { 0, mast_top[0] - 1, mast_z[0] },
+        (BoatVec3) { 0, mast_top[1] - 1, mast_z[1] }, .07f, rope);
+    boat_model_beam(m, (BoatVec3) { 0, mast_top[1] - 1, mast_z[1] },
+        (BoatVec3) { 0, deck + .4f, l * .49f }, .07f, rope);
     if (m->overflow)
         m->mesh.triangle_count = 0;
 }
@@ -911,41 +910,42 @@ WaterfrontVesselMotion waterfront_route_motion(
     const WaterfrontRouteActor *actor = actor_at(routes, index, &compiled_actor);
     if (!actor || !isfinite(time))
         return out;
-    Vector2 p, v, a = { 0 };
+    BoatVec2 p, v, a = { 0 };
     if (actor->shape == WATERFRONT_ROUTE_DOCK_CIRCUIT) {
         double distance = wrapped(time * actor->speed + actor->phase, actor->period * actor->speed);
         float arc = actor->turn_radius * PI;
         if (distance < 130) {
-            p = (Vector2) { 2, -45 + (float)distance };
-            v = (Vector2) { 0, actor->speed };
+            p = (BoatVec2) { 2, -45 + (float)distance };
+            v = (BoatVec2) { 0, actor->speed };
         } else if (distance < 130 + arc) {
             float u = ((float)distance - 130) / actor->turn_radius;
-            p = (Vector2) { 16 - actor->turn_radius * cosf(u), 85 + actor->turn_radius * sinf(u) };
-            v = (Vector2) { actor->speed * sinf(u), actor->speed * cosf(u) };
-            a = (Vector2) { actor->speed * actor->speed / actor->turn_radius * cosf(u),
+            p = (BoatVec2) { 16 - actor->turn_radius * cosf(u), 85 + actor->turn_radius * sinf(u) };
+            v = (BoatVec2) { actor->speed * sinf(u), actor->speed * cosf(u) };
+            a = (BoatVec2) { actor->speed * actor->speed / actor->turn_radius * cosf(u),
                 -actor->speed * actor->speed / actor->turn_radius * sinf(u) };
         } else if (distance < 260 + arc) {
-            p = (Vector2) { 30, 85 - ((float)distance - 130 - arc) };
-            v = (Vector2) { 0, -actor->speed };
+            p = (BoatVec2) { 30, 85 - ((float)distance - 130 - arc) };
+            v = (BoatVec2) { 0, -actor->speed };
         } else {
             float u = ((float)distance - 260 - arc) / actor->turn_radius;
-            p = (Vector2) { 16 + actor->turn_radius * cosf(u), -45 - actor->turn_radius * sinf(u) };
-            v = (Vector2) { -actor->speed * sinf(u), -actor->speed * cosf(u) };
-            a = (Vector2) { -actor->speed * actor->speed / actor->turn_radius * cosf(u),
+            p = (BoatVec2) { 16 + actor->turn_radius * cosf(u),
+                -45 - actor->turn_radius * sinf(u) };
+            v = (BoatVec2) { -actor->speed * sinf(u), -actor->speed * cosf(u) };
+            a = (BoatVec2) { -actor->speed * actor->speed / actor->turn_radius * cosf(u),
                 actor->speed * actor->speed / actor->turn_radius * sinf(u) };
         }
     } else if (actor->shape == WATERFRONT_ROUTE_ELLIPSE) {
-        static const Vector2 along = { .8f, .6f }, across = { -.6f, .8f };
+        static const BoatVec2 along = { .8f, .6f }, across = { -.6f, .8f };
         double rate = 2 * (double)PI / actor->period;
         float u = (float)wrapped(time * rate + actor->phase, 2 * (double)PI);
-        Vector2 local = { actor->long_radius * cosf(u), actor->short_radius * sinf(u) };
-        Vector2 first = { -actor->long_radius * sinf(u) * (float)rate,
+        BoatVec2 local = { actor->long_radius * cosf(u), actor->short_radius * sinf(u) };
+        BoatVec2 first = { -actor->long_radius * sinf(u) * (float)rate,
             actor->short_radius * cosf(u) * (float)rate };
-        Vector2 second = { -local.x * (float)(rate * rate), -local.y * (float)(rate * rate) };
-        p = Vector2Add((Vector2) { actor->origin_x, actor->origin_z },
-            Vector2Add(Vector2Scale(along, local.x), Vector2Scale(across, local.y)));
-        v = Vector2Add(Vector2Scale(along, first.x), Vector2Scale(across, first.y));
-        a = Vector2Add(Vector2Scale(along, second.x), Vector2Scale(across, second.y));
+        BoatVec2 second = { -local.x * (float)(rate * rate), -local.y * (float)(rate * rate) };
+        p = boat_vec2_add((BoatVec2) { actor->origin_x, actor->origin_z },
+            boat_vec2_add(boat_vec2_scale(along, local.x), boat_vec2_scale(across, local.y)));
+        v = boat_vec2_add(boat_vec2_scale(along, first.x), boat_vec2_scale(across, first.y));
+        a = boat_vec2_add(boat_vec2_scale(along, second.x), boat_vec2_scale(across, second.y));
     } else if (actor->shape == WATERFRONT_ROUTE_OPEN_LEG
         || actor->shape == WATERFRONT_ROUTE_OPEN_PATH) {
         const BoatRouteLeg *leg = &actor->open_leg;
@@ -983,8 +983,8 @@ WaterfrontVesselMotion waterfront_route_motion(
             return out;
         float heading = (float)pose.heading;
         float speed = (float)pose.speed;
-        out.position = (Vector3) { (float)-pose.x, 0, (float)pose.z };
-        out.velocity = (Vector3) { -sinf(heading) * speed, 0, -cosf(heading) * speed };
+        out.position = (BoatVec3) { (float)-pose.x, 0, (float)pose.z };
+        out.velocity = (BoatVec3) { -sinf(heading) * speed, 0, -cosf(heading) * speed };
         out.heading = heading;
         out.yaw_rate = (float)yaw_rate;
         return out;
@@ -992,31 +992,31 @@ WaterfrontVesselMotion waterfront_route_motion(
         prepare(routes);
         const Route *route = &built_routes[index];
         float speed = 0, curvature = 0;
-        Vector2 tangent;
+        BoatVec2 tangent;
         float s = travel(route, actor->accel, wrapped(time + actor->phase, actor->period), &speed);
         p = sample(route, s, &tangent, &curvature);
-        out.position = (Vector3) { p.x, 0, p.y };
-        out.velocity = (Vector3) { tangent.x * speed, 0, tangent.y * speed };
+        out.position = (BoatVec3) { p.x, 0, p.y };
+        out.velocity = (BoatVec3) { tangent.x * speed, 0, tangent.y * speed };
         out.heading = atan2f(-tangent.x, -tangent.y);
         out.yaw_rate = -speed * curvature;
         return out;
     }
-    out.position = (Vector3) { p.x, 0, p.y };
-    out.velocity = (Vector3) { v.x, 0, v.y };
+    out.position = (BoatVec3) { p.x, 0, p.y };
+    out.velocity = (BoatVec3) { v.x, 0, v.y };
     out.heading = atan2f(-v.x, -v.y);
-    out.yaw_rate = (v.y * a.x - v.x * a.y) / Vector2LengthSqr(v);
+    out.yaw_rate = (v.y * a.x - v.x * a.y) / boat_vec2_len_sqr(v);
     return out;
 }
 
 int waterfront_route_stops(
-    const WaterfrontRouteDefinition *routes, int index, Vector2 *stops, int capacity)
+    const WaterfrontRouteDefinition *routes, int index, BoatVec2 *stops, int capacity)
 {
     bool compiled_actor = false;
     const WaterfrontRouteActor *actor = actor_at(routes, index, &compiled_actor);
     if (!actor || actor->shape != WATERFRONT_ROUTE_POINTS)
         return 0;
     prepare(routes);
-    Vector2 tangent;
+    BoatVec2 tangent;
     float curvature;
     for (unsigned k = 0; k < actor->stop_count && (int)k < capacity; ++k)
         stops[k] = sample(&built_routes[index], built_routes[index].stops[k], &tangent, &curvature);

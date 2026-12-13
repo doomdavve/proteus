@@ -9,6 +9,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_test_scenery.h"
 #include "support/boat_test_session.h"
 #include <math.h>
@@ -108,8 +109,8 @@ static unsigned expensive(const BoatWakeObjects *w, Vector2 p)
         const BoatWakeObject *o = &w->objects[i];
         if (!o->amplitude)
             continue;
-        Vector2 d = Vector2Subtract(p, o->position);
-        float u = Vector2DotProduct(d, o->direction);
+        Vector2 d = Vector2Subtract(p, boat_vec2_to_rl(o->position));
+        float u = Vector2DotProduct(d, boat_vec2_to_rl(o->direction));
         if (fabsf(u) >= o->length)
             continue;
         float v = d.x * -o->direction.y + d.y * o->direction.x;
@@ -251,7 +252,7 @@ int main(int argc, char **argv)
     BoatWakeObjects w;
     REQUIRE(boat_wake_objects_init(&w, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
     session.world.water.objects = off ? NULL : &w;
-    Vector2 centre = scene_path ? (Vector2) { 0, 185 } : session.boat.position;
+    Vector2 centre = scene_path ? (Vector2) { 0, 185 } : boat_vec2_to_rl(session.boat.position);
     BoatWakeObjects traffic_wakes;
     if (traffic) {
         REQUIRE(waterfront_traffic_wakes_init(&traffic_wakes, 0));
@@ -336,7 +337,7 @@ int main(int argc, char **argv)
                 if (s.discontinuity && restart)
                     w.emitters[e].initialized = false;
                 if (!off)
-                    REQUIRE(boat_wake_objects_track(&w, e, s.p, s.speed, s.wet));
+                    REQUIRE(boat_wake_objects_track(&w, e, boat_vec2_from_rl(s.p), s.speed, s.wet));
                 if (e == 0)
                     last = s;
             }
@@ -363,11 +364,13 @@ int main(int argc, char **argv)
             points[q] = Vector2Add(centre, (Vector2) { 0, 4.0f + (q - 24) * 4 });
         double query_begin = aggregate ? begin : milliseconds();
         for (unsigned q = 0; q < QUERIES; ++q) {
-            sample[q] = boat_wake_objects_query(off ? NULL : &w, points[q]);
+            BoatVec2 qp = boat_vec2_from_rl(points[q]);
+            sample[q] = boat_wake_objects_query(off ? NULL : &w, qp);
             if (traffic && !off) {
-                BoatWakeObjectSample extra = boat_wake_objects_query(&traffic_wakes, points[q]);
+                BoatWakeObjectSample extra = boat_wake_objects_query(&traffic_wakes, qp);
                 sample[q].height += extra.height;
-                sample[q].gradient = Vector2Add(sample[q].gradient, extra.gradient);
+                sample[q].gradient.x += extra.gradient.x;
+                sample[q].gradient.y += extra.gradient.y;
                 sample[q].vertical_velocity += extra.vertical_velocity;
                 sample[q].crest_foam += extra.crest_foam;
             }
@@ -388,11 +391,12 @@ int main(int argc, char **argv)
         double packed_at = aggregate ? begin : milliseconds();
         double submitted = packed_at, ended = aggregate ? milliseconds() : packed_at, gpu_ms = -1;
         if (graphics) {
-            session.boat.position = overhead ? centre : last.p;
+            session.boat.position = boat_vec2_from_rl(overhead ? centre : last.p);
             Source previous = source(path, (unsigned)w.tick - 1, 0, dispersed);
             Vector2 delta = Vector2Subtract(last.p, Vector2Add(previous.p, centre));
             session.boat.heading = overhead ? 0 : atan2f(delta.x, -delta.y);
-            session.boat.velocity = overhead ? (Vector2) { 0 } : Vector2Scale(delta, 120);
+            session.boat.velocity
+                = overhead ? (BoatVec2) { 0 } : boat_vec2_from_rl(Vector2Scale(delta, 120));
             session.presentation.camera_heading = session.boat.heading;
             boat_session_set_tick(&session, w.tick);
             BoatCamera camera = overhead
@@ -457,7 +461,8 @@ int main(int argc, char **argv)
                 for (int z = 0; z < 80; ++z)
                     for (int x = 0; x < 80; ++x) {
                         Vector2 p = Vector2Add(centre, (Vector2) { x * 1.5f - 60, z * 1.5f - 60 });
-                        BoatWakeObjectSample q = boat_wake_objects_query(off ? NULL : &w, p);
+                        BoatWakeObjectSample q
+                            = boat_wake_objects_query(off ? NULL : &w, boat_vec2_from_rl(p));
                         unsigned char positive
                             = (unsigned char)(255 * Clamp(q.height / 2.4f, 0, 1));
                         unsigned char negative
