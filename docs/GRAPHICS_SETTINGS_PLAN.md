@@ -63,3 +63,15 @@ settings and launch tests passed. The muted GPU comparison script launched outer
 all five Nordic adjustments at 2×, High and Low with HDR. Each rejected explicit
 `--gpu-aa` in either order. Reviewed solo, host and join argument storage. The largest
 graphics selection uses 14 of 16 reserved slots. Live room play remains unverified.
+
+## G4 browser checks · 2026-12-13
+
+The Emscripten MinSizeRel `web` target built and packaged on macOS with upstream
+raylib dependency warnings. A local Node Playwright smoke check drove keyboard input
+in muted headless Chrome 158 with SwiftShader and an isolated profile. Inspected
+GRAPHICS and Nordic captures and read IndexedDB. Reload restored 2X and CLASSIC,
+with EDGES showing LOW ONLY and FRAME RATE showing BROWSER. Switching back to
+NORDIC retained SOFT ripples and saved the style. Inspected the resulting Gothenburg
+Harbour session and observed 640×400 and 320×240 scene and reflection viewports.
+External requests were blocked. This check omitted the Python High/HDR matrix,
+touch, other browsers, multiplayer and performance.
