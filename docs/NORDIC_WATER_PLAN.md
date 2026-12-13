@@ -380,8 +380,10 @@ W6 should assign or drop remaining follow-ups when settling the default.
 
 ## W5 · Borderless fullscreen · 2026-12-13
 
-Repeated the visible Debug drive on the same M1 Max at `d68affc`. A temporary
-build triggered F11's `ToggleBorderlessWindowed()` once on the first frame.
+Repeated the visible Debug drive on the same M1 Max at `d68affc`.
+All 16 manifests retained the configure-time ID `763103a-dirty`.
+A temporary build triggered F11's `ToggleBorderlessWindowed()` once
+on the first frame.
 The export check confirmed `FLAG_BORDERLESS_WINDOWED_MODE` and a 1920×1200
 window and framebuffer matching the 120 Hz monitor. The manifest's
 `fullscreen` field checks exclusive fullscreen and stayed false.
@@ -414,8 +416,12 @@ Harbour p95 intervals were lower than in the windowed set, but the
 warmup, sample duration and presentation size changed too. These short
 drives cannot isolate the effect of fullscreen or confirm scan-out timing.
 
-## W6 · Guide checks · 2026-12-13
+## W6 · Verification · 2026-12-13
 
 Checked local link targets and the three water-style examples against native
 CLI help and shell syntax. All three quick `boat_water_style` tests passed.
-This documentation pass leaves the default decision open.
+On macOS arm64 at `ffac84a`, the Debug build (`cmake --build build -j`)
+succeeded and `ctest --preset full` passed all 694 tests in 62.78 seconds.
+All 13 changed local links resolved. An independent calculation from the
+16 fullscreen CSV exports reproduced the table and confirmed the two
+missing GPU samples. The default decision remains open.
