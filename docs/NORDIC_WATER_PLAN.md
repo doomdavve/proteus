@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W5 partially measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
-Open — W5 timing gaps and the W6 default decision. Title settings are a follow-up.
+State — W5 measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
+Open — The W6 default decision and follow-up assignments. Title settings are a follow-up.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — Finish W5 on an active display. W6 awaits the user’s default decision.
+Next — Check fullscreen pacing before W6 and the user’s default decision.
 
 ## Scope
 
@@ -35,7 +35,7 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
   refraction against the existing depth information. Check hull edges and foam.
 - **W4 · Harbour, complete.** Check mapped water, shelter, quays, reflections, traffic wakes
   and changing light in Gothenburg Harbour before broadening availability.
-- **W5 · Performance, partial.** Measure GPU time and visible pacing separately. Target
+- **W5 · Performance, measured.** Measure GPU time and visible pacing separately. Target
   120 Hz on M1 Max with the preferred 2× detail, then assess AA, 4× and browser
   support. The lab's 2× setting has no direct game preset today.
 - **W6 · Close.** Record the user's default decision, move the supported behaviour
@@ -314,3 +314,54 @@ windowed demo could start. Check motion and measure the larger target in W5.
 
 The user liked the revised skyline and requested eventual title-screen
 access to all rendering parameters. The choice of default water remains open.
+
+## W5 · Visible comparison after the skyline change · 2026-12-13
+
+On the W0 machine, repeated the visible Debug report drive above at
+`72fcca3` (configure-time ID still `763103a-dirty`). Use both styles on
+`basin` and `outer`, with low, `--gpu-aa` and `--resolution high`. For 2×
+only, set the build-only initial window scale to 2 **with high selected**.
+The manifests confirm 640×400 scenes at 2× and 1280×800 at 4×, each at
+window size. Low and AA used 320×200 scenes in 960×600 windows.
+
+Each row gives median / p95 milliseconds including startup. All 16 muted
+vsynced demos stayed focused for 180 frames on the reported 120 Hz display.
+Default harbour low returned 179 GPU samples. All others returned 180.
+
+| Location | Mode | Style | GPU scene | Present and wait | Frame interval |
+|---|---|---|---:|---:|---:|
+| Basin | Low | default | 1.69 / 2.02 | 6.82 / 13.31 | 8.32 / 14.71 |
+| Basin | Low | nordic | 1.80 / 2.09 | 6.60 / 13.12 | 8.25 / 14.59 |
+| Basin | AA | default | 2.95 / 3.31 | 6.63 / 13.08 | 8.27 / 14.69 |
+| Basin | AA | nordic | 2.75 / 3.55 | 6.65 / 12.69 | 8.24 / 14.65 |
+| Basin | 2× | default | 2.04 / 2.38 | 6.35 / 13.14 | 8.26 / 14.81 |
+| Basin | 2× | nordic | 2.13 / 2.48 | 6.46 / 13.07 | 8.07 / 14.57 |
+| Basin | 4× | default | 2.69 / 3.52 | 6.29 / 12.29 | 8.26 / 14.17 |
+| Basin | 4× | nordic | 2.75 / 3.87 | 6.01 / 13.03 | 7.61 / 14.61 |
+| Harbour | Low | default | 3.99 / 5.88 | 4.96 / 11.53 | 8.18 / 14.63 |
+| Harbour | Low | nordic | 4.06 / 5.92 | 5.00 / 11.24 | 8.17 / 14.48 |
+| Harbour | AA | default | 4.73 / 6.19 | 3.92 / 11.89 | 7.94 / 14.71 |
+| Harbour | AA | nordic | 4.69 / 7.14 | 4.57 / 11.81 | 8.17 / 14.55 |
+| Harbour | 2× | default | 6.09 / 6.95 | 5.47 / 6.95 | 8.44 / 10.45 |
+| Harbour | 2× | nordic | 6.04 / 6.94 | 5.41 / 8.71 | 8.38 / 13.61 |
+| Harbour | 4× | default | 5.20 / 8.03 | 5.04 / 11.37 | 8.04 / 14.59 |
+| Harbour | 4× | nordic | 5.30 / 8.37 | 5.20 / 11.00 | 8.26 / 14.15 |
+
+At 2× both styles fit the 8.33 ms scene budget at p95 in both locations.
+Only Nordic harbour at 4× went over, by 0.04 ms. No windowed run sustained 120 Hz.
+Presentation and wait took most of the typical interval in the basin.
+GPU and CPU measurements overlap. These short drives cover different tick
+counts and cannot establish scan-out cadence or rank small style differences.
+
+A separate Nordic harbour pair changed only the low mirror from 160×120
+to the current 320×200 by toggling the size override in `apply_screen_layout`.
+GPU median / p95 rose from 3.81 / 5.79 to 4.04 / 5.99 ms in that pair.
+Both attempts at the same AA comparison lost focus, so the isolated AA
+cost remains uncertain. The main AA rows include the current mirror sizes.
+
+Chrome WebGL 2 with SwiftShader compiled and linked the current water
+shaders using the web build's GLSL ES preamble. Browser gameplay and
+timing, manual motion review and sustained 120 Hz remain unverified.
+The user reports less predictable macOS pacing in windows. Use these
+results for scene cost and repeat in fullscreen before judging cadence.
+W6 should assign or drop remaining follow-ups when settling the default.
