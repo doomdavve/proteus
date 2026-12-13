@@ -54,19 +54,26 @@ typedef enum {
     ROW_BOAT,
     ROW_MOUSE,
     ROW_MUSIC,
-    ROW_RESOLUTION,
-    ROW_EDGES,
-    ROW_LIGHTING,
+    ROW_GRAPHICS,
     ROW_DONE,
     SETTINGS_ROWS
 } SettingsRow;
+typedef enum {
+    ROW_RESOLUTION,
+    ROW_EDGES,
+    ROW_LIGHTING,
+    ROW_STYLE,
+    ROW_NORDIC,
+    ROW_FPS,
+    ROW_GRAPHICS_BACK,
+    GRAPHICS_ROWS
+} GraphicsRow;
 typedef enum {
     ROW_SOLO_PLACE,
     ROW_SOLO_CONTENT,
     ROW_SOLO_SAVE,
     ROW_SOLO_WATER,
-    ROW_SOLO_RESOLUTION,
-    ROW_SOLO_EDGES,
+    ROW_SOLO_GRAPHICS,
     ROW_SOLO_START,
     ROW_SOLO_BACK,
     SOLO_ROWS
@@ -77,6 +84,8 @@ typedef enum {
     PANEL_JOIN,
     PANEL_HOST,
     PANEL_SETTINGS,
+    PANEL_GRAPHICS,
+    PANEL_NORDIC,
     PANEL_CREDITS
 } Panel;
 
@@ -192,6 +201,8 @@ typedef struct {
     int width, height; // Logical frame: 320x200 on desktop, the page viewport on touch.
     TouchSheet sheet; // A touch chooser over the panel; SHEET_NONE otherwise.
     int sheet_panel, sheet_row; // What the open sheet belongs to.
+    Panel graphics_parent;
+    int graphics_return_row;
     Panel panel; // The multiplayer or settings panel replaces the main rows.
     int selected;
     char *editing; // The text field being typed into, if any.
@@ -262,7 +273,7 @@ static Color rgb(unsigned char r, unsigned char g, unsigned char b)
 
 static int title_ui_scale(BoatResolution resolution)
 {
-    return resolution == BOAT_RESOLUTION_HIGH ? HIGH_UI_SCALE : 1;
+    return resolution != BOAT_RESOLUTION_LOW ? HIGH_UI_SCALE : 1;
 }
 
 // Layout stays in the 320x200 frame; high resolution doubles positions into a 640x400 target while
@@ -294,7 +305,7 @@ static bool title_allocate(Title *t, BoatResolution resolution)
         return false;
     SetTextureFilter(target.texture, TEXTURE_FILTER_POINT);
     RenderTexture2D frame = { 0 };
-    if (resolution == BOAT_RESOLUTION_HIGH) {
+    if (resolution != BOAT_RESOLUTION_LOW) {
         frame = LoadRenderTexture(TITLE_FRAME_WIDTH, TITLE_FRAME_HEIGHT);
         if (!IsRenderTextureValid(frame)) {
             UnloadRenderTexture(target);
@@ -474,6 +485,8 @@ static int row_count(const Title *t)
         : t->panel == PANEL_SINGLE   ? solo_count(t)
         : t->panel == PANEL_JOIN     ? JOIN_ROWS
         : t->panel == PANEL_HOST     ? HOST_ROWS
+        : t->panel == PANEL_NORDIC   ? NORDIC_ROWS + 1
+        : t->panel == PANEL_GRAPHICS ? GRAPHICS_ROWS
         : t->panel == PANEL_SETTINGS ? SETTINGS_ROWS
                                      : MAIN_ROWS;
 }
@@ -536,7 +549,9 @@ static Rectangle row_bounds(const Title *t, int row)
     }
     int rows = row_count(t);
     // High resolution keeps the type native, so its rows compact to about one line of text.
-    int height = compact ? 9 : t->panel == PANEL_SETTINGS ? 13 : ROW_HEIGHT;
+    int height = compact                                             ? 9
+        : (t->panel == PANEL_SETTINGS || t->panel == PANEL_GRAPHICS) ? 13
+                                                                     : ROW_HEIGHT;
     int top = 86 + (5 - rows) * height / 2; // Centred on five rows' space.
     return (Rectangle) { 45, (float)(top + row * height), 230, height - 2 };
 }
@@ -557,8 +572,216 @@ static const char *fit(Font font, const char *text, int width)
     return text;
 }
 
-static const char *const resolutions[BOAT_RESOLUTIONS] = { "LOW", "HIGH" };
-static const char *const edges[] = { "PIXEL", "SMOOTH" };
+static const char *const fps_names[BOAT_FPS_COUNT] = { "sync", "60", "120", "uncapped" };
+
+bool boat_fps_parse(const char *text, BoatFps *fps)
+{
+    for (int i = 0; i < BOAT_FPS_COUNT; ++i)
+        if (!strcmp(text, fps_names[i])) {
+            *fps = (BoatFps)i;
+            return true;
+        }
+    return false;
+}
+
+enum { NORDIC_CHOICES = 3 };
+static const struct {
+    const char *option, *label, *hint;
+    const char *names[NORDIC_CHOICES];
+} nordic[NORDIC_ROWS] = {
+    [NORDIC_REFLECTIONS] = { "--nordic-reflections", "REFLECTIONS", "DETAIL OF REFLECTED SCENERY",
+        { "auto", "half", "full" } },
+    [NORDIC_RIPPLES] = { "--nordic-ripples", "RIPPLES", "SURFACE TEXTURE ONLY, SAME BOAT MOTION",
+        { "normal", "soft", "strong" } },
+    [NORDIC_GLINTS]
+    = { "--nordic-glints", "GLINTS", "SUNLIGHT SPARKLING ON WATER", { "normal", "dim", "off" } },
+    [NORDIC_COLOUR]
+    = { "--nordic-colour", "COLOUR", "DEEP WATER TINT", { "teal", "blue", "green" } },
+    [NORDIC_STEPPING] = { "--nordic-stepping", "PIXEL STEPS",
+        "REFLECTION MOVEMENT AND COLOUR BANDS", { "normal", "fine", "smooth" } },
+};
+
+bool boat_nordic_parse(BoatNordic *settings, const char *option, const char *value)
+{
+    // Saved keys omit the CLI prefix.
+    if (!strncmp(option, "--", 2))
+        option += 2;
+    for (int i = 0; i < NORDIC_ROWS; ++i)
+        if (!strcmp(option, nordic[i].option + 2))
+            for (int j = 0; j < NORDIC_CHOICES; ++j)
+                if (!strcmp(value, nordic[i].names[j])) {
+                    settings->value[i] = j;
+                    return true;
+                }
+    return false;
+}
+
+static const char *nordic_hint(int row)
+{
+    return row == NORDIC_ROWS ? "SAVE NORDIC SETTINGS" : nordic[row].hint;
+}
+
+static void close_nordic(Title *t, const BoatTitleSettings *s)
+{
+    boat_title_save(s);
+    t->panel = PANEL_GRAPHICS;
+    t->selected = ROW_NORDIC;
+}
+
+int boat_title_graphics_cli(const BoatTitleSettings *settings, char **arguments)
+{
+    int count = 0;
+    if (settings->resolution != BOAT_RESOLUTION_LOW) {
+        arguments[count++] = "--resolution";
+        arguments[count++] = (char *)boat_resolution_name(settings->resolution);
+    } else if (settings->smooth_edges)
+        arguments[count++] = "--gpu-aa";
+    // The automatic choice falls back to Classic on unsupported maps, including remote rooms.
+    if (settings->classic_water) {
+        arguments[count++] = "--water-style";
+        arguments[count++] = "classic";
+    }
+    if (!settings->classic_water)
+        for (int i = 0; i < NORDIC_ROWS; ++i)
+            if (settings->nordic.value[i]) {
+                arguments[count++] = (char *)nordic[i].option;
+                arguments[count++] = (char *)nordic[i].names[settings->nordic.value[i]];
+            }
+    if (settings->fps != BOAT_FPS_SYNC) {
+        arguments[count++] = "--fps";
+        arguments[count++] = (char *)fps_names[settings->fps];
+    }
+    return count;
+}
+
+static const char *const resolutions[BOAT_RESOLUTIONS] = { "LOW", "2X", "HIGH" };
+static const char *const graphics_labels[GRAPHICS_ROWS]
+    = { "RESOLUTION", "EDGES", "LIGHTING", "WATER STYLE", "NORDIC", "FRAME RATE", "BACK" };
+
+static void open_graphics(Title *t)
+{
+    t->graphics_parent = t->panel;
+    t->graphics_return_row = t->selected;
+    t->panel = PANEL_GRAPHICS;
+    t->selected = ROW_RESOLUTION;
+}
+
+static void close_graphics(Title *t, const BoatTitleSettings *s)
+{
+    boat_title_save(s);
+    t->panel = t->graphics_parent;
+    t->selected = t->graphics_return_row;
+}
+
+static int graphics_count(const BoatTitleSettings *s, int row)
+{
+    switch (row) {
+    case ROW_RESOLUTION:
+        return BOAT_RESOLUTIONS;
+    case ROW_EDGES:
+        return s->resolution == BOAT_RESOLUTION_LOW ? 2 : 0;
+    case ROW_LIGHTING:
+        return BOAT_TITLE_LIGHTING_COUNT;
+    case ROW_STYLE:
+        return 2;
+    case ROW_FPS:
+#if defined(__EMSCRIPTEN__)
+        return 0;
+#else
+        return BOAT_FPS_COUNT;
+#endif
+    default:
+        return 0;
+    }
+}
+
+static int graphics_current(const BoatTitleSettings *s, int row)
+{
+    switch (row) {
+    case ROW_RESOLUTION:
+        return (int)s->resolution;
+    case ROW_EDGES:
+        return s->smooth_edges;
+    case ROW_LIGHTING:
+        return (int)s->lighting;
+    case ROW_STYLE:
+        return s->classic_water;
+    case ROW_FPS:
+        return (int)s->fps;
+    default:
+        return -1;
+    }
+}
+
+static void graphics_apply(BoatTitleSettings *s, int row, int index)
+{
+    switch (row) {
+    case ROW_RESOLUTION:
+        s->resolution = (BoatResolution)index;
+        break;
+    case ROW_EDGES:
+        s->smooth_edges = index != 0;
+        break;
+    case ROW_LIGHTING:
+        s->lighting = (unsigned)index;
+        break;
+    case ROW_STYLE:
+        s->classic_water = index != 0;
+        break;
+    case ROW_FPS:
+        s->fps = (BoatFps)index;
+        break;
+    }
+}
+
+static void graphics_value(int row, int index, char *out, size_t size)
+{
+    if (row == ROW_RESOLUTION)
+        snprintf(out, size, "%s", resolutions[index]);
+    else if (row == ROW_EDGES)
+        snprintf(out, size, "%s", index ? "SMOOTH" : "PIXEL");
+    else if (row == ROW_STYLE)
+        snprintf(out, size, "%s", index ? "CLASSIC" : "NORDIC");
+    else if (row == ROW_FPS)
+        upper(out, size, fps_names[index]);
+    else if (row == ROW_LIGHTING) {
+        int hour = boat_title_lighting_hour((unsigned)index);
+        if (hour >= 0)
+            snprintf(out, size, "%02d:00", hour);
+        else
+            upper(out, size, boat_title_lighting((unsigned)index));
+    }
+}
+
+static const char *graphics_hint(const BoatTitleSettings *s, int row)
+{
+    switch (row) {
+    case ROW_RESOLUTION:
+        return s->resolution == BOAT_RESOLUTION_LOW ? "320X200 WITH OPTIONAL SMOOTHING"
+            : s->resolution == BOAT_RESOLUTION_2X   ? "640X400 WITH A FINER HUD"
+                                                    : "UP TO 1280X800 WITH A FINER HUD";
+    case ROW_EDGES:
+        return graphics_count(s, row) ? "SMOOTH REDUCES JAGGED EDGES"
+                                      : "SELECT LOW TO CHANGE EDGE SMOOTHING";
+    case ROW_LIGHTING:
+        return "WORKING HARBOUR USES ITS OWN CLOCK";
+    case ROW_FPS:
+        if (!graphics_count(s, row))
+            return "THE BROWSER CONTROLS FRAME TIMING";
+        if (s->fps == BOAT_FPS_SYNC)
+            return "SYNC GAMEPLAY WITH DISPLAY REFRESH";
+        if (s->fps == BOAT_FPS_UNCAPPED)
+            return "NO FRAME LIMIT - HIGHER POWER USE";
+        return "GAMEPLAY FPS TARGET - VSYNC OFF";
+    case ROW_NORDIC:
+        return s->classic_water ? "SELECT NORDIC WATER TO ADJUST" : "ADJUST NORDIC WATER";
+    case ROW_STYLE:
+        return s->classic_water ? "CLASSIC WATER ON EVERY MAP"
+                                : "NORDIC IN BASIN AND HARBOUR, CLASSIC ELSEWHERE";
+    default:
+        return "SAVE GRAPHICS FOR SOLO AND ROOMS";
+    }
+}
 
 static void row_text(const Title *t, const BoatTitleSettings *s, int row, const char **label,
     char *value, size_t size)
@@ -567,7 +790,7 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
     value[0] = 0;
     if (t->panel == PANEL_SINGLE) {
         static const char *labels[SOLO_ROWS]
-            = { "PLACE", "CONTENT", "SAVE", "WAVES", "RESOLUTION", "EDGES", "START", "BACK" };
+            = { "PLACE", "CONTENT", "SAVE", "WAVES", "GRAPHICS", "START", "BACK" };
         int logical = solo_row(t, row);
         *label = labels[logical];
         if (logical == ROW_SOLO_PLACE)
@@ -578,15 +801,13 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
             boat_save_row_text(&t->save, value, size);
         else if (logical == ROW_SOLO_WATER)
             snprintf(value, size, "< %s >", s->waves ? "ON" : "OFF");
-        else if (logical == ROW_SOLO_RESOLUTION)
-            snprintf(value, size, "< %s >", resolutions[s->resolution]);
-        else if (logical == ROW_SOLO_EDGES)
-            snprintf(value, size, "< %s >", edges[s->smooth_edges]);
+        else if (logical == ROW_SOLO_GRAPHICS)
+            snprintf(value, size, "%s  >", resolutions[s->resolution]);
         return;
     }
     if (t->panel == PANEL_SETTINGS) {
-        static const char *labels[SETTINGS_ROWS] = { "NAME", "BOAT", "STEERING", "SOUNDTRACK",
-            "RESOLUTION", "EDGES", "LIGHTING", "BACK" };
+        static const char *labels[SETTINGS_ROWS]
+            = { "NAME", "BOAT", "STEERING", "SOUNDTRACK", "GRAPHICS", "BACK" };
         *label = labels[row];
         if (row == ROW_NAME)
             snprintf(value, size, "%s", s->name);
@@ -598,20 +819,29 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
             snprintf(value, size, "< %s >", s->mouse_steering ? "MOUSE" : "KEYBOARD");
         else if (row == ROW_MUSIC)
             snprintf(value, size, "%s", boat_music(s->soundtrack)->label);
-        else if (row == ROW_RESOLUTION)
-            snprintf(value, size, "< %s >", resolutions[s->resolution]);
-        else if (row == ROW_EDGES)
-            snprintf(value, size, "< %s >", edges[s->smooth_edges]);
-        else if (row == ROW_LIGHTING) {
-            int hour = boat_title_lighting_hour(s->lighting);
-            if (hour >= 0) {
-                snprintf(value, size, "< %02d:00 >", hour);
-            } else {
-                char lighting[16];
-                upper(lighting, sizeof(lighting), boat_title_lighting(s->lighting));
-                snprintf(value, size, "< %s >", lighting);
-            }
+        else if (row == ROW_GRAPHICS)
+            snprintf(value, size, "%s  >", resolutions[s->resolution]);
+        return;
+    }
+    if (t->panel == PANEL_NORDIC) {
+        *label = row == NORDIC_ROWS ? "BACK" : nordic[row].label;
+        if (row != NORDIC_ROWS) {
+            char plain[32];
+            upper(plain, sizeof(plain), nordic[row].names[s->nordic.value[row]]);
+            snprintf(value, size, "< %s >", plain);
         }
+        return;
+    }
+    if (t->panel == PANEL_GRAPHICS) {
+        *label = graphics_labels[row];
+        if (row == ROW_NORDIC)
+            snprintf(value, size, "%s", s->classic_water ? "OFF" : "ADJUST  >");
+        else if (graphics_count(s, row)) {
+            char plain[32];
+            graphics_value(row, graphics_current(s, row), plain, sizeof(plain));
+            snprintf(value, size, "< %s >", plain);
+        } else if (row != ROW_GRAPHICS_BACK)
+            snprintf(value, size, "%s", row == ROW_FPS ? "BROWSER" : "LOW ONLY");
         return;
     }
     if (t->panel == PANEL_HOST) {
@@ -753,6 +983,9 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
                 DrawLine(x + j, y + j, x + j, y + arm - j, boat_ui_palette().accent);
         }
         Color ink = active ? boat_ui_palette().selected_text : boat_ui_palette().text;
+        if (!active && t->panel == PANEL_GRAPHICS && i != ROW_GRAPHICS_BACK
+            && (i == ROW_NORDIC ? s->classic_water : !graphics_count(s, i)))
+            ink = boat_ui_palette().hint;
         const char *label;
         char value[96];
         row_text(t, s, i, &label, value, sizeof(value));
@@ -762,9 +995,11 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
         draw_text(t->ui, label, px(t, main ? 84 : 72), text_y, ink);
         if (value[0]) {
             int value_x = px(t,
-                t->panel == PANEL_JOIN && i == ROW_ADDRESS         ? 122
-                    : t->panel == PANEL_SETTINGS && i == ROW_MUSIC ? 154
-                                                                   : 142);
+                t->panel == PANEL_JOIN && i == ROW_ADDRESS ? 122
+                    : t->panel == PANEL_NORDIC || t->panel == PANEL_GRAPHICS
+                        || (t->panel == PANEL_SETTINGS && i == ROW_MUSIC)
+                    ? 154
+                    : 142);
             const char *shown = fit(t->ui, value, px(t, 268) - value_x);
             draw_text(t->ui, shown, value_x, text_y, ink);
             bool typing = t->editing && active;
@@ -786,20 +1021,16 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
         hint = "REMEMBERED; ESC MENU OR M SWITCHES IN GAME";
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_MUSIC)
         hint = "LEFT / RIGHT OR CLICK: CHOOSE MUSIC";
-    if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_RESOLUTION)
-        hint = "REMEMBERED; HIGH RES NEEDS THE GPU";
-    if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_EDGES)
-        hint = s->resolution == BOAT_RESOLUTION_HIGH ? "HIGH RES REPLACES SMOOTHING"
-                                                     : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
-    if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_LIGHTING)
-        hint = "REMEMBERED; WORKING HARBOUR CYCLES";
+    if (!hint && t->panel == PANEL_NORDIC)
+        hint = nordic_hint(t->selected);
+    if (!hint && t->panel == PANEL_GRAPHICS)
+        hint = graphics_hint(s, t->selected);
     char work_text[96];
     int solo = t->panel == PANEL_SINGLE ? solo_row(t, t->selected) : -1;
-    if (!hint && solo == ROW_SOLO_RESOLUTION)
-        hint = "REMEMBERED; HIGH RES NEEDS THE GPU";
-    if (!hint && solo == ROW_SOLO_EDGES)
-        hint = s->resolution == BOAT_RESOLUTION_HIGH ? "HIGH RES REPLACES SMOOTHING"
-                                                     : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
+    if (!hint
+        && (solo == ROW_SOLO_GRAPHICS
+            || (t->panel == PANEL_SETTINGS && t->selected == ROW_GRAPHICS)))
+        hint = "GRAPHICS FOR SINGLE PLAYER AND ROOMS";
     if (!hint && t->solo_save && (solo == ROW_SOLO_SAVE || solo == ROW_SOLO_START))
         hint = work_hint(t, work_text, sizeof(work_text));
     if (!hint && solo == ROW_SOLO_PLACE && boat_title_world(s))
@@ -1254,6 +1485,10 @@ static int touch_panel_rows(const Title *t, TouchRow *rows, int capacity)
         // The address field needs a soft keyboard; touch joins from the server/LAN chooser.
         if (t->panel == PANEL_JOIN && (i == ROW_ADDRESS || i == ROW_CONNECT || i == ROW_BACK))
             continue;
+        if (t->panel == PANEL_NORDIC && i == NORDIC_ROWS)
+            continue;
+        if (t->panel == PANEL_GRAPHICS && i == ROW_GRAPHICS_BACK)
+            continue;
         if (t->panel == PANEL_HOST && i == ROW_HOST_BACK)
             continue;
         rows[count++] = (TouchRow) { i, i };
@@ -1271,10 +1506,11 @@ static bool touch_action_row(int panel, int logical)
 static bool touch_opens_sheet(int panel, int logical)
 {
     if (panel == PANEL_SINGLE)
-        return logical <= ROW_SOLO_EDGES;
+        return logical <= ROW_SOLO_WATER;
     if (panel == PANEL_SETTINGS)
-        return logical == ROW_BOAT || logical == ROW_MUSIC || logical == ROW_RESOLUTION
-            || logical == ROW_EDGES || logical == ROW_LIGHTING;
+        return logical == ROW_BOAT || logical == ROW_MUSIC;
+    if (panel == PANEL_GRAPHICS || panel == PANEL_NORDIC)
+        return true;
     if (panel == PANEL_JOIN)
         return logical == ROW_PUBLIC_SERVER || logical == ROW_LAN;
     if (panel == PANEL_HOST)
@@ -1394,8 +1630,8 @@ static void touch_draw_panel(
     const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
 {
     BoatUiPalette p = boat_ui_palette();
-    static const char *const titles[]
-        = { "", "SINGLE PLAYER", "ROOMS", "HOST A ROOM", "OPTIONS", "CREDITS" };
+    static const char *const titles[] = { "", "SINGLE PLAYER", "ROOMS", "HOST A ROOM", "OPTIONS",
+        "GRAPHICS", "NORDIC WATER", "CREDITS" };
     DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .55f));
     Rectangle back;
     touch_draw_header(t, l, titles[t->panel], hits, &back);
@@ -1409,15 +1645,25 @@ static void touch_draw_panel(
         row_text(t, s, rows[i].index, &label, value, sizeof(value));
         bool action = touch_action_row(t->panel, rows[i].logical);
         bool opens = touch_opens_sheet(t->panel, rows[i].logical);
-        Color ink = action ? p.selected_text : p.text;
+        bool graphics = (t->panel == PANEL_SINGLE && rows[i].logical == ROW_SOLO_GRAPHICS)
+            || (t->panel == PANEL_SETTINGS && rows[i].logical == ROW_GRAPHICS);
+        bool disabled = t->panel == PANEL_GRAPHICS
+            && (rows[i].logical == ROW_NORDIC ? s->classic_water
+                                              : !graphics_count(s, rows[i].logical));
+        Color ink = disabled ? p.hint : action ? p.selected_text : p.text;
         DrawRectangleRec(r, action ? p.selected : p.panel);
         DrawRectangleLinesEx(r, 1, action ? p.accent : p.border);
         int x = (int)r.x + l->gap;
         int text_y = (int)r.y + (int)((r.height - 7 * l->font) / 2);
         int available = (int)r.width - 2 * l->gap;
-        if (opens) {
+        if (opens || graphics) {
             char plain[96];
-            touch_plain_value(value, plain, sizeof(plain));
+            if (t->panel == PANEL_GRAPHICS && rows[i].logical == ROW_NORDIC)
+                snprintf(plain, sizeof(plain), "%s", disabled ? "OFF" : "ADJUST");
+            else if (graphics)
+                snprintf(plain, sizeof(plain), "%s", resolutions[s->resolution]);
+            else
+                touch_plain_value(value, plain, sizeof(plain));
             int chevron_x = (int)(r.x + r.width - l->gap - l->font * 4);
             int value_width = touch_text_width(t->small, plain, l->small);
             int label_width = touch_text_width(t->ui, label, l->font);
@@ -1430,8 +1676,9 @@ static void touch_draw_panel(
                 touch_text_right(
                     t->small, plain, chevron_x - l->gap, text_y, l->small, Fade(ink, .85f));
             }
-            touch_chevron_right(
-                chevron_x, (int)(r.y + r.height / 2), touch_chevron_size(l), p.hint);
+            if (!disabled)
+                touch_chevron_right(
+                    chevron_x, (int)(r.y + r.height / 2), touch_chevron_size(l), p.hint);
         } else {
             const char *shown = touch_fit(t->ui, label, l->font, available);
             touch_text(t->ui, shown, x, text_y, l->font, ink);
@@ -1449,10 +1696,8 @@ static int touch_option_count(const Title *t, const BoatTitleSettings *s, int pa
             return (int)place_count(s);
         if (row == ROW_SOLO_CONTENT)
             return (int)content_count();
-        if (row == ROW_SOLO_WATER || row == ROW_SOLO_EDGES)
+        if (row == ROW_SOLO_WATER)
             return 2;
-        if (row == ROW_SOLO_RESOLUTION)
-            return BOAT_RESOLUTIONS;
         return 0;
     }
     if (panel == PANEL_SETTINGS) {
@@ -1460,14 +1705,12 @@ static int touch_option_count(const Title *t, const BoatTitleSettings *s, int pa
             return BOAT_SKIN_COUNT;
         if (row == ROW_MUSIC)
             return BOAT_MUSIC_COUNT;
-        if (row == ROW_RESOLUTION)
-            return BOAT_RESOLUTIONS;
-        if (row == ROW_EDGES)
-            return 2;
-        if (row == ROW_LIGHTING)
-            return BOAT_TITLE_LIGHTING_COUNT;
         return 0;
     }
+    if (panel == PANEL_NORDIC)
+        return NORDIC_CHOICES;
+    if (panel == PANEL_GRAPHICS)
+        return graphics_count(s, row);
     if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER)
             return wake_servers_count();
@@ -1497,21 +1740,15 @@ static int touch_option_current(const Title *t, const BoatTitleSettings *s, int 
             return (int)s->outer_content;
         if (row == ROW_SOLO_WATER)
             return s->waves ? 0 : 1;
-        if (row == ROW_SOLO_EDGES)
-            return s->smooth_edges ? 0 : 1;
-        if (row == ROW_SOLO_RESOLUTION)
-            return (int)s->resolution;
     } else if (panel == PANEL_SETTINGS) {
         if (row == ROW_BOAT)
             return (int)s->skin;
         if (row == ROW_MUSIC)
             return (int)s->soundtrack;
-        if (row == ROW_RESOLUTION)
-            return (int)s->resolution;
-        if (row == ROW_EDGES)
-            return s->smooth_edges ? 0 : 1;
-        if (row == ROW_LIGHTING)
-            return (int)s->lighting;
+    } else if (panel == PANEL_GRAPHICS) {
+        return graphics_current(s, row);
+    } else if (panel == PANEL_NORDIC) {
+        return s->nordic.value[row];
     } else if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER)
             return (int)t->public_shown;
@@ -1543,10 +1780,6 @@ static void touch_option_text(const Title *t, const BoatTitleSettings *s, int pa
             snprintf(out, size, "%s", outer_contents[index].label);
         else if (row == ROW_SOLO_WATER)
             snprintf(out, size, "%s", index == 0 ? "ON" : "OFF");
-        else if (row == ROW_SOLO_EDGES)
-            snprintf(out, size, "%s", index == 0 ? "SMOOTH" : "PIXEL");
-        else if (row == ROW_SOLO_RESOLUTION)
-            snprintf(out, size, "%s", resolutions[index]);
         return;
     }
     if (panel == PANEL_SETTINGS) {
@@ -1556,20 +1789,14 @@ static void touch_option_text(const Title *t, const BoatTitleSettings *s, int pa
             snprintf(out, size, "%s", name);
         } else if (row == ROW_MUSIC)
             snprintf(out, size, "%s", boat_music(index)->label);
-        else if (row == ROW_RESOLUTION)
-            snprintf(out, size, "%s", resolutions[index]);
-        else if (row == ROW_EDGES)
-            snprintf(out, size, "%s", index == 0 ? "SMOOTH" : "PIXEL");
-        else if (row == ROW_LIGHTING) {
-            int hour = boat_title_lighting_hour((unsigned)index);
-            if (hour >= 0)
-                snprintf(out, size, "%02d:00", hour);
-            else {
-                char name[24];
-                upper(name, sizeof(name), boat_title_lighting((unsigned)index));
-                snprintf(out, size, "%s", name);
-            }
-        }
+        return;
+    }
+    if (panel == PANEL_NORDIC) {
+        upper(out, size, nordic[row].names[index]);
+        return;
+    }
+    if (panel == PANEL_GRAPHICS) {
+        graphics_value(row, index, out, size);
         return;
     }
     if (panel == PANEL_JOIN) {
@@ -1627,21 +1854,15 @@ static void touch_option_apply(Title *t, BoatTitleSettings *s, int panel, int ro
             solo_refresh(t, s);
         } else if (row == ROW_SOLO_WATER)
             s->waves = index == 0;
-        else if (row == ROW_SOLO_EDGES)
-            s->smooth_edges = index == 0;
-        else if (row == ROW_SOLO_RESOLUTION)
-            s->resolution = (BoatResolution)index;
     } else if (panel == PANEL_SETTINGS) {
         if (row == ROW_BOAT)
             s->skin = (unsigned)index;
         else if (row == ROW_MUSIC)
             s->soundtrack = (unsigned)index;
-        else if (row == ROW_RESOLUTION)
-            s->resolution = (BoatResolution)index;
-        else if (row == ROW_EDGES)
-            s->smooth_edges = index == 0;
-        else if (row == ROW_LIGHTING)
-            s->lighting = (unsigned)index;
+    } else if (panel == PANEL_GRAPHICS) {
+        graphics_apply(s, row, index);
+    } else if (panel == PANEL_NORDIC) {
+        s->nordic.value[row] = index;
     } else if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER) {
             if (wake_servers_compatible(index, BOAT_NET_VERSION, BOAT_PHYSICS_REVISION)) {
@@ -1762,22 +1983,18 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
             ? (t->save.pending == BOAT_SAVE_DELETE_FILE ? "DELETE SAVE?" : "START OVER?")
             : "SAVE";
     const char *label = "CHOOSE";
-    if (t->panel == PANEL_SETTINGS)
-        label = t->sheet_row == ROW_BOAT     ? "BOAT"
-            : t->sheet_row == ROW_MUSIC      ? "SOUNDTRACK"
-            : t->sheet_row == ROW_RESOLUTION ? "RESOLUTION"
-            : t->sheet_row == ROW_EDGES      ? "EDGES"
-                                             : "LIGHTING";
+    if (t->panel == PANEL_GRAPHICS)
+        label = graphics_labels[t->sheet_row];
+    else if (t->panel == PANEL_NORDIC)
+        label = nordic[t->sheet_row].label;
+    else if (t->panel == PANEL_SETTINGS)
+        label = t->sheet_row == ROW_BOAT ? "BOAT" : "SOUNDTRACK";
     else if (t->sheet_row == ROW_SOLO_PLACE)
         label = "PLACE";
     else if (t->sheet_row == ROW_SOLO_CONTENT)
         label = "CONTENT";
     else if (t->sheet_row == ROW_SOLO_WATER)
         label = "WAVES";
-    else if (t->sheet_row == ROW_SOLO_RESOLUTION)
-        label = "RESOLUTION";
-    else if (t->sheet_row == ROW_SOLO_EDGES)
-        label = "EDGES";
     else if (t->sheet_row == ROW_PUBLIC_SERVER)
         label = "SERVER";
 #if !defined(__EMSCRIPTEN__)
@@ -1942,6 +2159,14 @@ static void draw_touch_ui(const Title *t, const BoatTitleSettings *s, const char
                                  (float)(width + l.row), (float)(l.row * 2) },
             1, p.edge);
         touch_text(t->ui, shown, x, y, l.font, p.selected);
+    } else if ((t->panel == PANEL_GRAPHICS || t->panel == PANEL_NORDIC) && t->sheet == SHEET_NONE) {
+        int count = row_count(t) - 1;
+        Rectangle last = touch_row_bounds(t, &l, count - 1, count);
+        int y = t->height - l.margin - 2 * (8 * l.small + 2);
+        if (y >= last.y + last.height + l.gap)
+            touch_draw_message_at(t, &l,
+                t->panel == PANEL_NORDIC ? nordic_hint(t->selected) : graphics_hint(s, t->selected),
+                y);
     } else if (s->message[0] && t->sheet == SHEET_NONE) {
         if (t->panel == PANEL_MAIN) {
             Rectangle first = touch_main_bounds(t, &l, TOUCH_PLAY);
@@ -1971,7 +2196,11 @@ static void touch_back(Title *t, BoatTitleSettings *s, BoatTitleChoice *choice, 
         *chosen = true;
         return;
     }
-    if (t->panel == PANEL_SINGLE) {
+    if (t->panel == PANEL_NORDIC) {
+        close_nordic(t, s);
+    } else if (t->panel == PANEL_GRAPHICS) {
+        close_graphics(t, s);
+    } else if (t->panel == PANEL_SINGLE) {
         boat_save_row_cancel(&t->save);
         boat_title_save(s);
         t->panel = PANEL_MAIN;
@@ -2036,6 +2265,18 @@ static void touch_activate_panel(
 {
     s->message[0] = 0;
     t->selected = row.index;
+    if ((t->panel == PANEL_SINGLE && row.logical == ROW_SOLO_GRAPHICS)
+        || (t->panel == PANEL_SETTINGS && row.logical == ROW_GRAPHICS)) {
+        open_graphics(t);
+        return;
+    }
+    if (t->panel == PANEL_GRAPHICS && row.logical == ROW_NORDIC) {
+        if (!s->classic_water) {
+            t->panel = PANEL_NORDIC;
+            t->selected = 0;
+        }
+        return;
+    }
     if (touch_opens_sheet(t->panel, row.logical)) {
         touch_open_sheet(t, s, row.logical);
         return;
@@ -2167,7 +2408,7 @@ static void draw_screen(const Title *t, const BoatTitleSettings *s, const char *
         EndTextureMode();
         return;
     }
-    if (t->resolution == BOAT_RESOLUTION_HIGH) {
+    if (t->resolution != BOAT_RESOLUTION_LOW) {
         BeginTextureMode(t->target);
         boat_screen_begin_overlay();
         draw_ui(t, s, status);
@@ -2208,7 +2449,7 @@ static void present(Title *t)
         = boat_screen_layout(t->resolution, WIDTH, HEIGHT, GetScreenWidth(), GetScreenHeight());
     BeginDrawing();
     ClearBackground(boat_ui_palette().shadow);
-    if (t->resolution == BOAT_RESOLUTION_HIGH) {
+    if (t->resolution != BOAT_RESOLUTION_LOW) {
         Texture2D backdrop = IsTextureValid(t->backdrop_high) ? t->backdrop_high : t->backdrop;
         bool exact = backdrop.width == (int)layout.destination.width
             && backdrop.height == (int)layout.destination.height;
@@ -2477,7 +2718,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
             }
             if (t.panel == PANEL_SINGLE) {
                 int sel = solo_row(&t, t.selected);
-                if (sel <= ROW_SOLO_EDGES) {
+                if (sel <= ROW_SOLO_WATER) {
                     int step_turn = in.right - in.left;
                     int turn = step_turn + activate > 1 ? 1 : step_turn + activate;
                     if (sel == ROW_SOLO_PLACE) {
@@ -2493,11 +2734,6 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
                             work_action = boat_save_row_press(&t.save);
                     } else if (sel == ROW_SOLO_WATER && turn)
                         s->waves = !s->waves;
-                    else if (sel == ROW_SOLO_RESOLUTION && turn)
-                        s->resolution = (BoatResolution)((s->resolution + BOAT_RESOLUTIONS + turn)
-                            % BOAT_RESOLUTIONS);
-                    else if (sel == ROW_SOLO_EDGES && turn)
-                        s->smooth_edges = !s->smooth_edges;
                     activate = false;
                 }
             }
@@ -2514,23 +2750,32 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
                 activate = false;
             }
             bool settings = t.panel == PANEL_SETTINGS && !t.editing;
+            if (t.panel == PANEL_NORDIC && t.selected != NORDIC_ROWS) {
+                int turn = (in.right || activate) - in.left;
+                int *value = &s->nordic.value[t.selected];
+                *value = (*value + NORDIC_CHOICES + turn) % NORDIC_CHOICES;
+                activate = false;
+            } else if (t.panel == PANEL_GRAPHICS && t.selected == ROW_NORDIC) {
+                if (!s->classic_water && (activate || in.right)) {
+                    t.panel = PANEL_NORDIC;
+                    t.selected = 0;
+                }
+                activate = false;
+            } else if (t.panel == PANEL_GRAPHICS && t.selected != ROW_GRAPHICS_BACK) {
+                int count = graphics_count(s, t.selected);
+                int turn = (in.right || activate) - in.left;
+                if (count && turn)
+                    graphics_apply(
+                        s, t.selected, (graphics_current(s, t.selected) + count + turn) % count);
+                activate = false;
+            }
             if (settings
-                && (t.selected == ROW_BOAT || t.selected == ROW_MOUSE || t.selected == ROW_MUSIC
-                    || t.selected == ROW_RESOLUTION || t.selected == ROW_EDGES
-                    || t.selected == ROW_LIGHTING)) {
+                && (t.selected == ROW_BOAT || t.selected == ROW_MOUSE || t.selected == ROW_MUSIC)) {
                 int turn = (in.right || activate) - in.left;
                 if (t.selected == ROW_BOAT)
                     s->skin = (s->skin + BOAT_SKIN_COUNT + turn) % BOAT_SKIN_COUNT;
                 else if (t.selected == ROW_MUSIC)
                     s->soundtrack = (s->soundtrack + BOAT_MUSIC_COUNT + turn) % BOAT_MUSIC_COUNT;
-                else if (t.selected == ROW_RESOLUTION && turn)
-                    s->resolution = (BoatResolution)((s->resolution + BOAT_RESOLUTIONS + turn)
-                        % BOAT_RESOLUTIONS);
-                else if (t.selected == ROW_EDGES && turn)
-                    s->smooth_edges = !s->smooth_edges;
-                else if (t.selected == ROW_LIGHTING)
-                    s->lighting = (s->lighting + BOAT_TITLE_LIGHTING_COUNT + turn)
-                        % BOAT_TITLE_LIGHTING_COUNT;
                 else if (t.selected == ROW_MOUSE && turn)
                     s->mouse_steering = !s->mouse_steering;
                 activate = false;
@@ -2543,6 +2788,11 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
                 s->message[0] = 0;
                 if (t.panel == PANEL_CREDITS) {
                     back = true;
+                } else if (t.panel == PANEL_GRAPHICS || t.panel == PANEL_NORDIC) {
+                    back = true;
+                } else if ((t.panel == PANEL_SETTINGS && t.selected == ROW_GRAPHICS)
+                    || (t.panel == PANEL_SINGLE && solo_row(&t, t.selected) == ROW_SOLO_GRAPHICS)) {
+                    open_graphics(&t);
                 } else if (t.panel == PANEL_SETTINGS) {
                     if (t.selected == ROW_NAME)
                         begin_edit(&t, s->name);
@@ -2626,7 +2876,11 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
             }
             if (back && t.panel == PANEL_SINGLE && boat_save_row_cancel(&t.save))
                 back = false; // Escape first withdraws an open question.
-            if (back && t.panel == PANEL_SINGLE) {
+            if (back && t.panel == PANEL_NORDIC) {
+                close_nordic(&t, s);
+            } else if (back && t.panel == PANEL_GRAPHICS) {
+                close_graphics(&t, s);
+            } else if (back && t.panel == PANEL_SINGLE) {
                 boat_title_save(s);
                 t.panel = PANEL_MAIN;
                 t.selected = ROW_SINGLE;
@@ -2666,7 +2920,11 @@ bool boat_title_screenshot_panel(
     bool ok = false;
     if (open_title(&t, settings->resolution, settings->touch, true)) {
         t.time = time;
-        if (cap->solo || cap->ask) {
+        if (cap->nordic)
+            t.panel = PANEL_NORDIC;
+        else if (cap->graphics)
+            open_graphics(&t);
+        else if (cap->solo || cap->ask) {
             t.panel = PANEL_SINGLE;
             solo_refresh(&t, settings);
             t.selected = solo_index(&t, t.solo_save ? ROW_SOLO_SAVE : ROW_SOLO_START);
@@ -2683,10 +2941,10 @@ bool boat_title_screenshot_panel(
             }
         }
         draw_screen(&t, settings, NULL);
-        if (!t.touch && t.resolution == BOAT_RESOLUTION_HIGH)
+        if (!t.touch && t.resolution != BOAT_RESOLUTION_LOW)
             composite_high(&t);
         RenderTexture2D shown
-            = !t.touch && t.resolution == BOAT_RESOLUTION_HIGH ? t.frame : t.target;
+            = !t.touch && t.resolution != BOAT_RESOLUTION_LOW ? t.frame : t.target;
         Image image = LoadImageFromTexture(shown.texture);
         ImageFlipVertical(&image);
         ok = ExportImage(image, path);
@@ -2703,10 +2961,10 @@ bool boat_title_screenshot(const BoatTitleSettings *settings, double time, const
     if (open_title(&t, settings->resolution, settings->touch, true)) {
         t.time = time;
         draw_screen(&t, settings, NULL);
-        if (!t.touch && t.resolution == BOAT_RESOLUTION_HIGH)
+        if (!t.touch && t.resolution != BOAT_RESOLUTION_LOW)
             composite_high(&t);
         RenderTexture2D shown
-            = !t.touch && t.resolution == BOAT_RESOLUTION_HIGH ? t.frame : t.target;
+            = !t.touch && t.resolution != BOAT_RESOLUTION_LOW ? t.frame : t.target;
         Image image = LoadImageFromTexture(shown.texture);
         ImageFlipVertical(&image);
         ok = ExportImage(image, path);
@@ -2782,6 +3040,12 @@ void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)
             s->waves = !strcmp(value, "on");
         else if (!strcmp(line, "smooth_edges"))
             s->smooth_edges = !strcmp(value, "on");
+        else if (!strcmp(line, "fps"))
+            boat_fps_parse(value, &s->fps);
+        else if (!strncmp(line, "nordic-", 7))
+            boat_nordic_parse(&s->nordic, line, value);
+        else if (!strcmp(line, "water_style"))
+            s->classic_water = !strcmp(value, "classic");
         else if (!strcmp(line, "resolution"))
             boat_resolution_parse(value, &s->resolution);
         else if (!strcmp(line, "outer_content")) {
@@ -2821,6 +3085,10 @@ void boat_title_save(const BoatTitleSettings *s)
                                                  : boat_location(s->location)->name,
         s->waves ? "on" : "off", s->smooth_edges ? "on" : "off",
         boat_title_outer_content(s->outer_content));
+    fprintf(file, "fps=%s\n", fps_names[s->fps]);
+    for (int i = 0; i < NORDIC_ROWS; ++i)
+        fprintf(file, "%s=%s\n", nordic[i].option + 2, nordic[i].names[s->nordic.value[i]]);
+    fprintf(file, "water_style=%s\n", s->classic_water ? "classic" : "nordic");
     fprintf(file, "resolution=%s\n", boat_resolution_name(s->resolution));
     fprintf(file, "lighting=%s\n", boat_title_lighting(s->lighting));
     fprintf(file, "host_mode=%s\nhost_location=%s\nhost_waves=%s\n",

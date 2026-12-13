@@ -41,5 +41,7 @@ void wake_app_session_canvas(BoatResolution resolution, int width, int height);
 // After the session's UI loads, before its first frame: the browser targets 60 fps (each frame
 // yields to the page); native drops vsync when VSYNC is false.
 void wake_app_session_open(bool vsync);
+// Restore display sync when a session returns its window to the title.
+void wake_app_title_resume(void);
 
 #endif

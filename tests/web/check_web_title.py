@@ -54,7 +54,10 @@ with sync_playwright() as p:
     key('ArrowLeft')  # GOTHENBURG HARBOUR -> BASIN
     key('ArrowDown')
     key('ArrowDown')
-    key('ArrowLeft')
+    key('Enter')  # GRAPHICS
+    key('ArrowDown')  # EDGES
+    key('ArrowLeft')  # SMOOTH -> PIXEL
+    key('Escape')
     key('ArrowDown')
     key('Enter')
     page.wait_for_timeout(1800)

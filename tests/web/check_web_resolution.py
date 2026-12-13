@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Optional Playwright check of G5a's high resolution and HDR fallback against a served build.
 
-Single player in Gothenburg Harbour with PICTURE set to HIGH RES must render a 1280x800 scene, a
-640x480 reflection and (with float render targets) the 640x400 bloom level; it must survive a
+Single player in Gothenburg Harbour with RESOLUTION set to HIGH must render a 1280x800 scene, a
+640x480 reflection and (with float render targets) the 160x100 bloom level; it must survive a
 mobile rotation and return to the title. With EXT_color_buffer_float hidden, the same session
 presents 8-bit (no bloom viewports) without errors. The saved settings keep resolution=high.
 """
@@ -61,12 +61,50 @@ def session(browser, name, float_targets, mobile):
         page.keyboard.press(k, delay=90)
         page.wait_for_timeout(200)
 
-    key('Enter')  # SINGLE PLAYER, on START with Gothenburg Harbour selected
-    key('ArrowUp')  # PICTURE
-    key('ArrowRight')  # SMOOTH -> HIGH RES
-    page.screenshot(path=str(args.output / f'{name}-setup.png'))
-    key('ArrowDown')
-    key('Enter')  # START
+    if mobile:
+        def tap_menu(index):
+            regions = page.evaluate('Module.boatMobile.menuRegions()')
+            x, y, w, h = regions[index]
+            box = page.locator('#canvas').bounding_box()
+            page.touchscreen.tap(box['x'] + (x + w / 2) * box['width'],
+                                 box['y'] + (y + h / 2) * box['height'])
+            page.wait_for_timeout(450)
+
+        tap_menu(1)   # SETUP
+        tap_menu(-2)  # GRAPHICS, above START
+        tap_menu(1)   # RESOLUTION after the header back button
+        tap_menu(3)   # HIGH
+        tap_menu(5)   # NORDIC
+        tap_menu(4)   # COLOUR
+        tap_menu(2)   # BLUE
+        page.screenshot(path=str(args.output / f'{name}-nordic.png'))
+        tap_menu(0)   # GRAPHICS
+        page.screenshot(path=str(args.output / f'{name}-setup.png'))
+        tap_menu(0)   # back to SETUP
+        tap_menu(-1)  # START
+    else:
+        key('Enter')  # SINGLE PLAYER, on START
+        key('ArrowUp')
+        key('Enter')  # GRAPHICS
+        key('ArrowRight')  # LOW -> 2X
+        key('ArrowRight')  # 2X -> HIGH
+        key('ArrowDown')
+        key('Enter')  # EDGES disabled, keep the LOW preference
+        key('ArrowUp')  # RESOLUTION
+        key('ArrowUp')  # BACK
+        key('ArrowUp')  # FRAME RATE
+        key('Enter')  # Browser pacing stays locked
+        key('ArrowUp')  # NORDIC
+        key('Enter')
+        key('ArrowDown')  # RIPPLES
+        key('ArrowRight')  # SOFT
+        page.screenshot(path=str(args.output / f'{name}-nordic.png'))
+        key('Escape')  # GRAPHICS
+        page.screenshot(path=str(args.output / f'{name}-setup.png'))
+        key('Escape')
+        key('ArrowDown')
+        page.evaluate('window.renderSizes = []')
+        key('Enter')  # START
     page.wait_for_timeout(5000)
     page.screenshot(path=str(args.output / f'{name}-outer.png'))
     sizes = page.evaluate('window.renderSizes')
@@ -90,10 +128,11 @@ def session(browser, name, float_targets, mobile):
     assert not errors, errors
     fallback = any('HDR is unavailable' in text for text in logs)
     assert fallback == (not float_targets), logs
-    assert saved and 'resolution=high' in saved, saved
+    assert saved and 'resolution=high' in saved and 'smooth_edges=on' in saved, saved
     if not mobile:
         assert '1280x800' in sizes and '640x480' in sizes, sizes
-        assert ('640x400' in sizes) == float_targets, sizes
+        # Use the eighth-size bloom level because the HUD also draws at 640x400.
+        assert ('160x100' in sizes) == float_targets, sizes
     return sizes
 
 

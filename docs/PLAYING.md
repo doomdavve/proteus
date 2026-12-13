@@ -11,18 +11,37 @@ Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
 The title offers SINGLE PLAYER, MULTIPLAYER, SETTINGS and CREDITS. SETTINGS remembers your
-name, boat livery, steering mode, soundtrack, RESOLUTION, EDGES and LIGHTING. LIGHTING cycles DAY
+name, boat livery, steering mode and soundtrack. Open GRAPHICS from SETTINGS or SINGLE PLAYER
+(OPTIONS or SETUP on touch). Use Left/Right, Enter or a click to change a value, or tap a row
+to choose from a list. BACK or Escape saves the choices and returns to the previous panel.
+
+FRAME RATE sets a target for native gameplay in solo and rooms. SYNC follows the display
+(default). Choose 60 or 120 to request that many frames per second with sync off. UNCAPPED
+removes both limits and can draw more power. Actual rates depend on the machine and scene.
+The title stays synced and the browser controls its own pacing.
+
+LIGHTING cycles DAY
 (the default), SUNSET, DUSK, then 00:00 through 23:00 with Left/Right, Enter or a click.
 It sets your view in each new solo or multiplayer session; other players keep their own choice.
 Working Harbour is the exception: it starts at noon and follows its own day/night clock by
 default, so the saved LIGHTING choice does not fix that view. Skerry Reach also cycles from
 noon when LIGHTING is left at DAY; SUNSET, DUSK and specific hours remain fixed there.
-RESOLUTION (LOW or HIGH) applies to the title screen and to each new session. LOW is the plain
-320×200 scene; HIGH draws the scene at up to 1280×800 behind a HUD and title menu on a finer
-640×400 grid (half the old size), with a matching 1280×800 title backdrop. HIGH needs a GPU and
-looks sharpest in a window of 1280×800 or a whole multiple of it. EDGES chooses PIXEL or SMOOTH
-(the default) for the low-resolution scene; HIGH already replaces smoothing. Both rows also appear
-in the single-player setup.
+RESOLUTION applies to the title and each new session. LOW draws a 320×200 scene.
+2X and HIGH require a GPU and draw up to 640×400 and 1280×800 respectively, with a
+640×400 HUD and title menu over a 1280×800 title backdrop. For the sharpest picture,
+use a window that fits a whole multiple of the scene. EDGES chooses PIXEL or SMOOTH
+(the default) for LOW only. Switching to 2X or HIGH preserves that choice.
+WATER STYLE defaults to NORDIC for the basin and Gothenburg Harbour on GPU. Other maps
+use CLASSIC automatically. Choose CLASSIC for the original water on every map. This changes
+only your view, including when you host or join a room. WAVES still controls the ride.
+
+With NORDIC selected, open NORDIC → ADJUST in GRAPHICS. REFLECTIONS controls scenery detail.
+AUTO keeps the usual size, HALF reduces it and FULL matches the scene, which can cost more
+GPU time. RIPPLES changes the surface texture, GLINTS dims or removes sun sparkles, and
+COLOUR changes the deep water tint. PIXEL STEPS softens or removes the jumps in reflection
+movement and the bands of brightness. To restore the original look, choose AUTO, NORMAL,
+NORMAL, TEAL and NORMAL in that order. CLASSIC disables ADJUST and keeps these preferences.
+
 The soundtrack cycles A LITTLE BOAT, ACID WAKE, AUTO or OFF;
 Off leaves engine and water sounds enabled. Selection precedence is `OFF` > explicit fixed track
 (`A LITTLE BOAT` or `ACID WAKE`) > `AUTO`. When `AUTO` is selected and an active `music.define`
@@ -138,6 +157,16 @@ moving traffic and gulls. Leave the dock and follow the river southwest towards 
 The basin provides an open practice area. Player wakes are rideable; crossing your own trail or another
 boat's wake can launch you into the air. Steering still provides modest yaw in flight,
 while automatic stabilization helps the boat land upright.
+
+**Nordic water** is the GPU default in the basin and Gothenburg Harbour.
+For the original look, launch with
+[`--water-style classic`](COMMAND_LINE.md#rendering-captures-and-profiling).
+The CPU renderer, Skerry Reach and world packs always use Classic.
+
+Watch for the bright crest when you turn back across your trail. The small
+ripples and glints are visual. The crest travels at the same speed, rises as
+high and lasts as long in either style. Your boat jumps and lands the same way,
+and the foam and spray cubes keep their shape, timing and lifetime.
 
 The same map holds the solo voyage (`--location outer` from the command line; see
 [launch options](COMMAND_LINE.md#locations-and-voyages)). It extends upstream past

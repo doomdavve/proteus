@@ -213,9 +213,10 @@ absolute deadlines. `frame_pacer_wait()` runs just before `EndDrawing()` with
 `SetTargetFPS(0)`, so input is still polled right after the swap. It sleeps to 1 ms before the
 deadline and spins the rest. A late frame is repaid by the next one, and a stall of more than one
 period restarts the chain. `GetFrameTime()` still spans the whole loop, so the accumulator and
-menus are unchanged. The game requests VSync (`FLAG_VSYNC_HINT`). Its pacer then backs up the swap
+menus are unchanged. By default the game requests VSync (`FLAG_VSYNC_HINT`). Its pacer then backs up the swap
 at 1.1 × the current monitor's refresh rate (60 Hz assumed when unknown), capping hidden or
-occluded windows whose swaps stop blocking. `--no-vsync` paces to exactly 60 Hz. Web builds keep
+occluded windows whose swaps stop blocking. `--fps 60` (also `--no-vsync`) and `--fps 120` disable
+VSync and use the specified deadline rate. `--fps uncapped` disables both. Web builds keep
 raylib's `SetTargetFPS(60)`. CTest `frame_pacer` checks the deadline chain on synthetic clocks.
 
 Measured on an M1 Max, macOS 26 (Darwin 25.6), 120 Hz display, Release

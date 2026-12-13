@@ -428,7 +428,7 @@ static int review_hdr = -1;
 
 static bool review_hdr_on(void)
 {
-    return review_hdr < 0 ? review_resolution == BOAT_RESOLUTION_HIGH : review_hdr != 0;
+    return review_hdr < 0 ? review_resolution != BOAT_RESOLUTION_LOW : review_hdr != 0;
 }
 
 static bool apply_review_preset(BoatGpu *gpu)
@@ -4137,7 +4137,7 @@ int main(int argc, char **argv)
             clip_aa = strcmp(name, "4x4") == 0;
         } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
             if (!boat_resolution_parse(argv[++i], &review_resolution)) {
-                fprintf(stderr, "--resolution takes low or high.\n");
+                fprintf(stderr, "--resolution takes low, 2x or high.\n");
                 return 2;
             }
         } else if (strcmp(argv[i], "--hdr") == 0 && i + 1 < argc) {
@@ -4205,9 +4205,10 @@ int main(int argc, char **argv)
                  "                         [--clip-aa off|4x4] [--daylight ...]\n"
                  "       boat_water_review --review DIR [--renderer cpu|gpu]\n"
                  "                         [--daylight day|sunset|dusk|0..1]\n"
-                 "                         [--resolution low|high] [--hdr on|off]\n"
+                 "                         [--resolution low|2x|high] [--hdr on|off]\n"
                  "       boat_water_review --benchmark PREFIX [--renderer gpu] --aa off|4x4\n"
-                 "                         [--resolution low|high] [--hdr on|off] (with --aa off)\n"
+                 "                         [--resolution low|2x|high] [--hdr on|off] (with --aa "
+                 "off)\n"
                  "                         [--daylight day|sunset|dusk|0..1]\n"
                  "                         [--scenario river|outer|stress] [--waves]\n"
                  "                         [--visible [--pacing cap|deadline|vsync]]\n"
@@ -4215,7 +4216,7 @@ int main(int argc, char **argv)
                  "       boat_water_review --lighting-qualify PREFIX [--renderer cpu|gpu]\n"
                  "                         [--lighting-samples 25..3601] [--lighting-hour H]\n"
                  "                         [--scenario river|outer|stress] [--waves]\n"
-                 "                         [--resolution low|high] [--hdr on|off]\n");
+                 "                         [--resolution low|2x|high] [--hdr on|off]\n");
             puts("--tile-size: render tile edge, 64..65536 m (default 2048).\n"
                  "--analytic-wakes shades object wakes with the reference per-piece loop; by\n"
                  "  default they sample the stamped field (1024 texels of 0.25 m).\n"
@@ -4274,8 +4275,9 @@ int main(int argc, char **argv)
             : !use_gpu ? "--benchmark supports only --renderer gpu"
             : !*bench || strlen(bench) > 4000 || bench[strlen(bench) - 1] == '/'
             ? "--benchmark needs a file prefix of 1..4000 bytes"
-            : review_hdr_on() && strcmp(aa_name, "off")
-            ? "--resolution high and --hdr need --aa off"
+            : (review_resolution != BOAT_RESOLUTION_LOW || review_hdr_on())
+                && strcmp(aa_name, "off")
+            ? "2x, high and HDR need --aa off"
             : pacing && !visible ? "--pacing requires --visible"
             : pacing && strcmp(pacing, "cap") && strcmp(pacing, "deadline")
                 && strcmp(pacing, "vsync")

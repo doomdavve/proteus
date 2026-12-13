@@ -297,6 +297,14 @@ add_test(NAME boat_wave_screenshot COMMAND wake_velocity --renderer cpu --waves 
   --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-wave.png)
 add_test(NAME boat_screenshot COMMAND wake_velocity --renderer cpu --time 3
   --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-screenshot.png)
+add_test(NAME boat_water_style_invalid COMMAND wake_velocity --no-audio --water-style unknown
+  --renderer cpu --time 0 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/invalid-water-style.png)
+add_test(NAME boat_water_style_cpu COMMAND wake_velocity --no-audio --water-style nordic
+  --renderer cpu --time 0 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/invalid-nordic-cpu.png)
+add_test(NAME boat_water_style_archipelago COMMAND wake_velocity --no-audio --location archipelago
+  --water-style nordic --time 0 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/invalid-nordic-map.png)
+set_tests_properties(boat_water_style_invalid boat_water_style_cpu boat_water_style_archipelago
+  PROPERTIES WILL_FAIL TRUE LABELS "quick" TIMEOUT 10)
 add_test(NAME boat_cpu_aa_option COMMAND wake_velocity --renderer cpu --gpu-aa --time 0
   --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-cpu-aa-option.png)
 add_test(NAME boat_cpu_aa_option_reversed COMMAND wake_velocity --gpu-aa --renderer cpu --time 0

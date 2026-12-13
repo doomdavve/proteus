@@ -166,6 +166,8 @@ web builds. Both tours are `proteus.grodan`: the Grodan tour always uses the Gro
 `--package proteus.grodan --skin grodan` does, and the canal tour keeps your livery. `--title-start PLACE` takes the title's START path with default settings, without the menu,
 so tests can prove each PLACE opens (`basin`, `archipelago`, `outer`, `outer-standard`, `outer-harbor-life`,
 `outer-grodan`, `outer-canal-tour`, `outer-working-harbour`, `basin-trial`); further options follow it.
+With `--title-start`, `--resolution 2x`, `--resolution high` or `--hdr on` overrides the title's
+default smoothing. Explicit `--gpu-aa` still conflicts with each of these choices.
 
 ### Live Lua authoring
 
@@ -293,7 +295,7 @@ day/night cycle), and 0..600 for replays. Use `--demo-idle` to review the same h
 as the cycle and local boats advance.
 
 `--daylight day|sunset|dusk` selects a fixed legacy lighting preset (default day); a numeric
-phase 0..1 blends between them. In the title, SETTINGS → LIGHTING cycles 27 fixed choices:
+phase 0..1 blends between them. In the title, SETTINGS → GRAPHICS → LIGHTING cycles 27 fixed choices:
 DAY (default), SUNSET, DUSK, then 00:00 through 23:00. The choice is remembered per local player
 and injected into new solo, joined and hosted sessions. Working Harbour keeps its saved
 cycle; Skerry Reach uses its noon-start cycle when the title choice is DAY. Other saved
@@ -354,19 +356,59 @@ for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 
+Use `--resolution low|2x|high` to choose scene detail. The default is `low`.
+On desktop, `2x` caps the scene at 640×400 even in fullscreen. The `high` cap is 1280×800.
+At these sizes, default reflections are 320×240 and 640×480 respectively.
+Both modes reduce detail to fit smaller windows, require the GPU and exclude `--gpu-aa`.
+HDR defaults on for both and off for low.
+Use `--hdr off` to disable bloom and grading. GPU screenshots use the scene dimensions.
+
+The GPU renderer uses Nordic water by default in the basin and
+Gothenburg Harbour. It changes ripple shading, reflections and highlights. In the
+harbour, ripples soften in shelter and shallow water takes on a green tint.
+By default Nordic in the harbour uses at least 320×200 for reflections, including
+with `--gpu-aa`. Reflection offsets and brightness steps soften near the horizon.
+Both styles share the same [rideable wakes](PLAYING.md), foam and spray.
+Use `--water-style classic` for the original surface. The older spelling
+`--water-style default` still means Classic for repeatable comparisons.
+CPU rendering, Skerry Reach and world packs use Classic and reject an explicit
+`--water-style nordic` at launch. An archipelago room selected after connection
+always uses Classic. If the ripple texture cannot load, automatic selection falls
+back to Classic and an explicit Nordic request fails.
+See the [comparison plan](NORDIC_WATER_PLAN.md).
+
+These options only affect Nordic water. Each defaults to the first value listed.
+They leave automatic fallback enabled and have no effect on Classic.
+
+| Option | Values | Effect |
+| --- | --- | --- |
+| `--nordic-reflections` | `auto`, `half`, `full` | Use the usual reflection size, halve each dimension or match the scene size. |
+| `--nordic-ripples` | `normal`, `soft`, `strong` | Scale surface ripple slopes by 1, 0.5 or 1.5. |
+| `--nordic-glints` | `normal`, `dim`, `off` | Keep sun glints, dim them to 40% or remove them. |
+| `--nordic-colour` | `teal`, `blue`, `green` | Set the deep water tint. |
+| `--nordic-stepping` | `normal`, `fine`, `smooth` | Use two-pixel reflection offsets and 13 brightness intervals, one pixel and 26 intervals, or continuous shading and offsets. |
+
+```sh
+./build/wake_velocity --no-audio --renderer gpu --location basin --water-style classic
+./build/wake_velocity --no-audio --renderer gpu --location basin --water-style nordic
+./build/wake_velocity --no-audio --renderer gpu --location outer --water-style nordic --gpu-aa
+```
+
 ```sh
 ./build/wake_velocity --renderer cpu --location basin --screenshot build/basin.png --time 3
 ./build/wake_velocity --renderer cpu --location outer --screenshot build/outer.png --time 3
 ./build/wake_velocity --location outer --gpu-aa --screenshot build/outer-gpu.png --time 3
-./build/wake_velocity --title --screenshot build/title.png
+./build/wake_velocity --no-audio --title --screenshot build/title.png
+./build/wake_velocity --no-audio --title --screenshot build/graphics.png --graphics --resolution 2x
 ./build/wake_velocity --title --touch-menu
 ./build/wake_velocity --title --screenshot build/title-touch.png --touch-menu
 ./build/wake_velocity --title --screenshot build/title-save.png --content working-harbour --data-dir build/work-profile --save-mode new --ask
 ./build/wake_velocity --renderer cpu --replay build/my-run.run --screenshot build/replay.png --time 5
 ```
 
-The title capture follows the saved RESOLUTION and EDGES settings: `--title --screenshot` writes
-320×200 at LOW and 1280×800 at HIGH. `--touch-menu` forces the large-row touch title for native
+Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
+Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
+and 1280×800 at 2X or HIGH. `--touch-menu` forces the large-row touch title for native
 review and writes a 320×692 portrait capture; browsers select it themselves on a coarse pointer.
 The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).
 
@@ -412,8 +454,11 @@ session light as well as the world because both use fixed ticks.
 ```
 
 Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6 on `outer`.
-`--fixed-fov` holds 55° instead of widening with speed. `--no-vsync` paces gameplay at
-60 Hz; the title uses vsync. `--verbose` reports graphics/window and resource startup.
+`--fixed-fov` holds 55° instead of widening with speed.
+`--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
+`--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables
+sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
+The title uses display sync. `--verbose` reports graphics/window and resource startup.
 F3 or `--profiler` shows rolling frame timings; GPU scene time measures CPU submission,
 not GPU execution. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).

@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-static const char *const names[BOAT_RESOLUTIONS] = { "low", "high" };
+static const char *const names[BOAT_RESOLUTIONS] = { "low", "2x", "high" };
 
 bool boat_resolution_parse(const char *text, BoatResolution *resolution)
 {
@@ -22,7 +22,7 @@ const char *boat_resolution_name(BoatResolution resolution)
 
 int boat_resolution_window_scale(BoatResolution resolution)
 {
-    return resolution == BOAT_RESOLUTION_HIGH ? BOAT_SCREEN_HIGH_SCALE : 3;
+    return resolution != BOAT_RESOLUTION_LOW ? BOAT_SCREEN_HIGH_SCALE : 3;
 }
 
 BoatScreenLayout boat_screen_layout(BoatResolution resolution, int logical_width,
@@ -37,9 +37,10 @@ BoatScreenLayout boat_screen_layout(BoatResolution resolution, int logical_width
         (float)((screen_height - logical_height * layout.scale) / 2),
         (float)(logical_width * layout.scale), (float)(logical_height * layout.scale) };
     layout.scene_scale = 1;
-    if (resolution == BOAT_RESOLUTION_HIGH) {
+    if (resolution != BOAT_RESOLUTION_LOW) {
         int longest = logical_width > logical_height ? logical_width : logical_height;
-        int scale = layout.scale < BOAT_SCREEN_HIGH_SCALE ? layout.scale : BOAT_SCREEN_HIGH_SCALE;
+        int limit = resolution == BOAT_RESOLUTION_2X ? 2 : BOAT_SCREEN_HIGH_SCALE;
+        int scale = layout.scale < limit ? layout.scale : limit;
         while (scale > 1 && scale * longest > BOAT_SCREEN_MAX_TARGET)
             --scale;
         layout.scene_scale = scale;

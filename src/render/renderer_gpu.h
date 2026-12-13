@@ -192,6 +192,8 @@ typedef struct {
     Shader shadow_shader;
     Shader water_shader;
     Shader sky_shader;
+    Vector4 nordic_options; // Ripple, glint, colour and stepping choices. Zero keeps defaults.
+    Texture2D nordic_ripples; // Optional Nordic slope and gust tile.
     Texture2D sky_mask; // Static cloud coverage/rim/terrace mask, uploaded once per scene.
     RenderTexture2D shadow_map;
     RenderTexture2D far_shadow_map;
@@ -262,6 +264,7 @@ bool waterfront_gpu_scene_bind(WaterfrontGpuScene *scene, const WaterfrontScener
 void waterfront_gpu_scene_set_lighting_enabled(WaterfrontGpuScene *scene, bool enabled);
 void waterfront_gpu_scene_set_shadows_enabled(WaterfrontGpuScene *scene, bool enabled);
 void waterfront_gpu_scene_set_atmosphere_enabled(WaterfrontGpuScene *scene, bool enabled);
+bool waterfront_gpu_scene_enable_nordic(WaterfrontGpuScene *scene);
 void waterfront_gpu_scene_set_reflections_enabled(WaterfrontGpuScene *scene, bool enabled);
 bool waterfront_gpu_scene_set_shadow_map_size(WaterfrontGpuScene *scene, int size);
 // Whether float render targets accept blending (the wake stamp's probe).

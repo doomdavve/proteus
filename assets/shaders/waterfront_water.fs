@@ -113,10 +113,8 @@ float handExposure(vec2 p)
 
 // 0.18 in a closed dock to 1 on open water. The atlas maps upwind fetch (chop) onto the hand
 // field's range, and land closing in all round (shelter) calms it further.
-float exposure(vec2 p)
+float exposure(vec2 p, vec4 place, float weight)
 {
-    float weight;
-    vec4 place = atlasPlace(p, weight);
     float atlas = 0.18 + 0.82 * smoothstep(0.10, 0.65, place.w)
         * (1.0 - 0.4 * smoothstep(0.3, 0.8, place.z));
     return mix(handExposure(p), atlas, weight);
@@ -649,6 +647,54 @@ float waveCrestFoam(vec3 wave, float k)
     return smoothstep(0.90, 0.99, kh / max(energy, 0.0001))
         * smoothstep(0.12, 0.50, energy);
 }
+uniform int nordicEnabled;
+uniform sampler2D nordicTile;
+uniform vec4 nordicPhase;
+uniform vec4 nordicOptions; // Ripple strength, glints, colour and stepping. Zero is original.
+uniform vec2 gustOffset;
+
+// Stretch each tile along its crests and rotate the sampled gradient back into world space.
+// Isotropic mip selection fades every heading as the logical pixel footprint grows.
+vec2 nordicBand(vec2 p, float span, vec2 dir, float density, float phase)
+{
+    vec2 across = vec2(dir.y, -dir.x);
+    vec2 uv = vec2(0.64 * dot(p, across), dot(p, dir)) * density - vec2(0.0, phase);
+    float lod = log2(max(1.0, span * density));
+    vec2 tilt = textureLod(nordicTile, uv / float(textureSize(nordicTile, 0).x), lod).rg - 128.0 / 255.0;
+    return 0.64 * tilt.x * across + tilt.y * dir;
+}
+
+vec2 nordicSlope(vec2 p, float span)
+{
+    vec2 uv = (p * vec2(0.28, 0.18) - gustOffset) / float(textureSize(nordicTile, 0).x);
+    float strength = smoothstep(0.20, 0.70, textureLod(nordicTile, uv, 0.0).b);
+    vec2 swell = nordicBand(p, span, vec2(0.28, 0.96), 4.0, nordicPhase.x);
+    vec2 chop = nordicBand(p, span, vec2(-0.82, 0.572), 10.0, nordicPhase.y)
+              + nordicBand(p, span, vec2(0.71, 0.704), 17.0, nordicPhase.z);
+    vec2 fine = nordicBand(p, span, vec2(0.06, 0.998), 32.0, nordicPhase.w);
+    return (0.32 + 0.76 * strength) * (swell + 0.87 * chop + 0.55 * fine);
+}
+
+vec3 nordicColor(vec3 base, vec3 reflection, float coverage, vec3 normal, vec3 view, float skyline)
+{
+    float cosine = clamp(dot(normal, view), 0.0, 1.0);
+    float fresnel = 0.04 + 0.96 * pow(1.0 - cosine, 3.8);
+    // Soften the blue underside of the reflected sky on steep wave faces.
+    reflection.g = max(reflection.g, 0.84 * reflection.b);
+    vec3 color = sqrt(mix(base * base, reflection * reflection, coverage * fresnel));
+    float luma = dot(color, vec3(0.24, 0.66, 0.10));
+    float level = mix(round(luma * 13.0) / 13.0, luma, skyline);
+    if (nordicOptions.w == 1.0) level = mix(round(luma * 26.0) / 26.0, luma, skyline);
+    if (nordicOptions.w == 2.0) level = luma;
+    vec3 ink = mix(vec3(0.016, 0.09, 0.19), vec3(0.61, 0.86, 0.91), level);
+    color = mix(color + level - luma, ink, 0.18);
+    float shine = max(0.0, dot(normal, normalize(view + normalize(sunDirection))));
+    float glint = min(1.0, round(pow(shine, 940.0) * 4.0) * 0.375);
+    if (nordicOptions.y == 1.0) glint *= 0.4;
+    if (nordicOptions.y == 2.0) glint = 0.0;
+    return mix(color, vec3(0.95, 0.99, 1.0), glint * highlightTint);
+}
+
 void main()
 {
     float footprint = max(length(dFdx(fragWorldPosition.xz)),
@@ -658,7 +704,9 @@ void main()
     if (waterPatchPass == 2 && boatDistance >= wavePatch.w) discard;
     vec3 base = texture(texture0, fragTexCoord).rgb * objectColor.rgb * fragColor.rgb * waterLight;
     vec3 normal = normalize(fragWorldNormal);
-    float exposed = exposure(fragWorldPosition.xz);
+    float weight;
+    vec4 place = atlasPlace(fragWorldPosition.xz, weight);
+    float exposed = exposure(fragWorldPosition.xz, place, weight);
     float gust = gustAmount(fragWorldPosition.xz, exposed);
     vec3 wake = vec3(0.0);
     vec3 vessel = vesselWake(fragWorldPosition.xz).xyz;
@@ -697,8 +745,6 @@ void main()
         normal = normalize(vec3(slope.x, normal.y, slope.y));
         base *= mix(vec3(0.97, 1.01, 1.0), vec3(1.04, 1.07, 0.98), exposed);
         // Estimated shallows warm and lighten a little; the last metres before a shore lighten.
-        float weight;
-        vec4 place = atlasPlace(fragWorldPosition.xz, weight);
         float shallow = (1.0 - smoothstep(0.8, 2.0, place.y)) * weight;
         float shore = (1.0 - smoothstep(0.5, 4.0, place.x)) * weight;
         base = mix(base, base * vec3(1.06, 1.10, 1.0) + vec3(0.02, 0.03, 0.01), 0.35 * shallow);
@@ -712,6 +758,24 @@ void main()
         normal = normalize(vec3(normal.x - ripples.x * normal.y, normal.y,
             normal.z - ripples.y * normal.y));
         base *= 1.0 + 0.35 * dot(ripples, vec2(0.7));
+    }
+    if (nordicEnabled != 0) {
+        vec2 tilt = nordicSlope(fragWorldPosition.xz, footprint);
+        if (nordicOptions.x == 1.0) tilt *= 0.5;
+        if (nordicOptions.x == 2.0) tilt *= 1.5;
+        if (waterfrontWater != 0) tilt *= mix(0.45, 1.0, exposed);
+        normal = normalize(normal - vec3(tilt.x, 0.0, tilt.y) * normal.y);
+        vec3 body = vec3(0.025, 0.29, 0.36);
+        if (nordicOptions.z == 1.0) body = vec3(0.045, 0.25, 0.44);
+        if (nordicOptions.z == 2.0) body = vec3(0.05, 0.33, 0.29);
+        if (waterfrontWater != 0 && atlasEnabled != 0) {
+            // Fade the green bank tint with estimated depth. The depth copy sees hulls
+            // and walls, so using it here would paint a shallow halo around every boat.
+            vec3 transmission = exp(-vec3(1.13, 0.42, 0.29) * place.y);
+            body += vec3(0.16, 0.15, 0.04) * transmission * weight;
+        }
+        base = body * waterLight;
+        base *= 1.0 + clamp(dot(tilt, vec2(0.65, 1.15)), -0.36, 0.44);
     }
     vec3 viewDirection = normalize(cameraPosition - fragWorldPosition);
     vec3 lamplight = waterLocalLight(normal, viewDirection);
@@ -730,6 +794,16 @@ void main()
     if (physicalWaves != 0) ripple = normal.xz * 0.08;
     if (waterfrontWater != 0 && physicalWaves == 0)
         ripple = normal.xz * 0.06 + ripple * mix(0.25, 0.75, exposed);
+    float skyline = 0.0;
+    if (nordicEnabled != 0) {
+        // At grazing angles, fade out two-pixel jumps and flat bands under the skyline.
+        if (waterfrontWater != 0) skyline = 1.0 - smoothstep(0.10, 0.30, viewDirection.y);
+        vec2 grid = vec2(320.0, 200.0);
+        vec2 offset = -normal.xz * vec2(0.09, 0.24);
+        ripple = mix(round(offset * grid * 0.5) * 2.0 / grid, offset, skyline);
+        if (nordicOptions.w == 1.0) ripple = mix(round(offset * grid) / grid, offset, skyline);
+        if (nordicOptions.w == 2.0) ripple = offset;
+    }
     reflectionUv += ripple;
     vec2 edge = min(reflectionUv, vec2(1.0) - reflectionUv);
     float coverage = smoothstep(0.0, 0.025, min(edge.x, edge.y));
@@ -744,7 +818,10 @@ void main()
             (1.0 - viewDot) * (1.0 - viewDot));
     reflectionAmount *= 1.0 - 0.5 * gust;
     vec3 color = mix(base, reflection * vec3(0.96, 0.99, 1.0), reflectionAmount * coverage);
-    if (physicalWaves != 0) {
+    if (nordicEnabled != 0)
+        color = nordicColor(base, reflection, coverage, normal, viewDirection, skyline)
+            + vec3(0.12, 0.22, 0.18) * clamp(wake.x, 0.0, 1.0) * waterLight;
+    else if (physicalWaves != 0) {
         vec3 halfVector = normalize(viewDirection + normalize(sunDirection));
         vec3 highlight = waterfrontWater != 0 ? vec3(0.09, 0.10, 0.085) * mix(0.25, 1.0, exposed)
             : vec3(0.28, 0.25, 0.17);

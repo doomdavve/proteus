@@ -235,17 +235,26 @@ static void usage(void)
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu", "Renderer (default gpu)");
     cli_usage_line(stdout, "--gpu", "Alias for --renderer gpu");
+    cli_usage_line(
+        stdout, "--nordic-reflections auto|half|full", "Reflection detail on Nordic water");
+    cli_usage_line(stdout, "--nordic-ripples normal|soft|strong", "Nordic ripple strength");
+    cli_usage_line(stdout, "--nordic-glints normal|dim|off", "Nordic sun glints");
+    cli_usage_line(stdout, "--nordic-colour teal|blue|green", "Nordic water tint");
+    cli_usage_line(stdout, "--nordic-stepping normal|fine|smooth", "Nordic pixel stepping");
+    cli_usage_line(stdout, "--water-style classic|nordic",
+        "Nordic by default on GPU in basin and outer only. 'default' aliases classic.");
     cli_usage_line(stdout, "--gpu-aa", "4x supersampling");
-    cli_usage_line(stdout, "--resolution low|high",
-        "Scene pixels: 320x200 (default) or up to 1280x800; high is GPU only, without --gpu-aa");
+    cli_usage_line(stdout, "--resolution low|2x|high",
+        "320x200 (default), up to 640x400 or 1280x800. 2x and high need GPU without --gpu-aa");
     cli_usage_line(stdout, "--hdr on|off",
-        "HDR scene with restrained bloom and grade (default: on at high resolution)");
+        "HDR scene with restrained bloom and grade (default: on at 2x and high)");
     cli_usage_line(stdout, "--daylight day|sunset|dusk", "Fixed lighting (default day)");
     cli_usage_line(
         stdout, "--lighting-hour H", "Fixed full-day hour override; --time stays drive time");
     cli_usage_line(
         stdout, "--no-far-detail", "Draw distant scenery at full detail, for comparison");
-    cli_usage_line(stdout, "--no-vsync", "Pace at exactly 60 Hz");
+    cli_usage_line(stdout, "--fps MODE", "Native gameplay: sync (default), 60, 120 or uncapped");
+    cli_usage_line(stdout, "--no-vsync", "Alias for --fps 60");
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
@@ -656,16 +665,38 @@ static void apply_water_layer(BoatGpu *gpu, int layer)
 static const char *presentation_preset(bool aa, BoatResolution resolution, const BoatGpu *gpu)
 {
     bool hdr = boat_gpu_hdr_active(gpu);
-    return aa               ? "gpu-aa"
-        : resolution && hdr ? "high"
-        : resolution        ? "high-ldr"
-        : hdr               ? "hdr"
-                            : "default";
+    if (aa)
+        return "gpu-aa";
+    if (resolution == BOAT_RESOLUTION_2X)
+        return hdr ? "2x" : "2x-ldr";
+    if (resolution == BOAT_RESOLUTION_HIGH)
+        return hdr ? "high" : "high-ldr";
+    return hdr ? "hdr" : "default";
+}
+
+static bool supports_nordic(const BoatWorldDefinition *location)
+{
+    return location->id == BOAT_LOCATION_BASIN || location->id == BOAT_LOCATION_OUTER;
 }
 
 // Size the GPU scene and its reflection for LAYOUT; failure keeps the previous targets.
-static bool apply_screen_layout(BoatGpu *gpu, BoatScreenLayout layout)
+static bool apply_screen_layout(
+    BoatGpu *gpu, BoatScreenLayout layout, bool nordic_harbour, int reflections)
 {
+    // Resolve the skyline at least once per desktop logical pixel, even under SSAA.
+    if (nordic_harbour && layout.scene_scale == 1) {
+        layout.reflection_width = 320;
+        layout.reflection_height = 200;
+    }
+    if (gpu->scene.nordic_ripples.id) {
+        if (reflections == 1) {
+            layout.reflection_width /= 2;
+            layout.reflection_height /= 2;
+        } else if (reflections == 2) {
+            layout.reflection_width = layout.scene_width;
+            layout.reflection_height = layout.scene_height;
+        }
+    }
     return boat_gpu_resize(gpu, layout.scene_width, layout.scene_height)
         && waterfront_gpu_scene_set_reflection_size(
             &gpu->scene, layout.reflection_width, layout.reflection_height);
@@ -877,6 +908,8 @@ static int study(int argc, char **argv)
     bool wake_objects = false, object_crossing = false, object_tuning = false;
     unsigned object_life = BOAT_OBJECT_LIFE_TICKS;
     float object_height = BOAT_OBJECT_DEFAULT_HEIGHT;
+    BoatNordic nordic = { 0 };
+    enum { WATER_AUTO, WATER_CLASSIC, WATER_NORDIC } water_style = WATER_AUTO;
     bool gpu_enabled = true, gpu_aa = false, far_detail = true;
     BoatResolution resolution = BOAT_RESOLUTION_LOW;
     int hud_scale = 1; // High resolution draws the HUD on a finer grid so it takes less room.
@@ -892,7 +925,7 @@ static int study(int argc, char **argv)
     bool profiler_visible = false;
     const char *performance_report = NULL;
     bool performance_capture = true;
-    bool vsync = true;
+    BoatFps fps = BOAT_FPS_SYNC;
     bool verbose = false;
     int frame_limit = 0;
     const char *frame_capture = NULL; // Saved from the window at the last of --frames.
@@ -953,6 +986,18 @@ static int study(int argc, char **argv)
             gpu_enabled = true;
         } else if (strcmp(argv[i], "--gpu-aa") == 0) {
             gpu_aa = true;
+        } else if (!strncmp(argv[i], "--nordic-", 9) && i + 1 < argc) {
+            if (!boat_nordic_parse(&nordic, argv[i], argv[i + 1]))
+                goto invalid;
+            ++i;
+        } else if (strcmp(argv[i], "--water-style") == 0 && i + 1 < argc) {
+            const char *style = argv[++i];
+            if (!strcmp(style, "default") || !strcmp(style, "classic"))
+                water_style = WATER_CLASSIC;
+            else if (!strcmp(style, "nordic"))
+                water_style = WATER_NORDIC;
+            else
+                goto invalid;
         } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
             if (!boat_resolution_parse(argv[++i], &resolution))
                 goto invalid;
@@ -980,7 +1025,10 @@ static int study(int argc, char **argv)
         } else if (strcmp(argv[i], "--no-performance-capture") == 0) {
             performance_capture = false;
         } else if (strcmp(argv[i], "--no-vsync") == 0) {
-            vsync = false;
+            fps = BOAT_FPS_60;
+        } else if (strcmp(argv[i], "--fps") == 0 && i + 1 < argc) {
+            if (!boat_fps_parse(argv[++i], &fps))
+                goto invalid;
         } else if (study_option(argv[i])) {
             fprintf(stderr,
                 "%s is a developer study: run it with wake_study, built beside wake_velocity "
@@ -1361,13 +1409,18 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
     }
-    if (resolution == BOAT_RESOLUTION_HIGH && (!gpu_enabled || gpu_aa)) {
-        fprintf(stderr, "--resolution high needs the GPU renderer and replaces --gpu-aa.\n");
+    if (water_style == WATER_NORDIC && (!gpu_enabled || !supports_nordic(location))) {
+        fprintf(stderr, "--water-style nordic needs the GPU renderer in basin or outer.\n");
+        goto invalid;
+    }
+    if (resolution != BOAT_RESOLUTION_LOW && (!gpu_enabled || gpu_aa)) {
+        fprintf(stderr, "--resolution %s needs the GPU renderer and replaces --gpu-aa.\n",
+            boat_resolution_name(resolution));
         goto invalid;
     }
     if (gpu_enabled && resolution != BOAT_RESOLUTION_LOW)
         hud_scale = 2;
-    bool hdr = hdr_option < 0 ? resolution == BOAT_RESOLUTION_HIGH : hdr_option;
+    bool hdr = hdr_option < 0 ? resolution != BOAT_RESOLUTION_LOW : hdr_option;
     if (hdr && (!gpu_enabled || gpu_aa)) {
         fprintf(stderr, "--hdr on needs the GPU renderer without --gpu-aa.\n");
         goto invalid;
@@ -1403,7 +1456,7 @@ static int study(int argc, char **argv)
     if (wake_objects)
         player_wake = false;
 #if defined(__EMSCRIPTEN__)
-    (void)vsync;
+    fps = BOAT_FPS_SYNC; // The browser owns scheduling.
     (void)location_set;
 #endif
     if (course || ghost_path)
@@ -1831,6 +1884,7 @@ static int study(int argc, char **argv)
     wake_app_session_canvas(resolution, width, height);
     if (!boat_ui_load())
         goto cleanup;
+    bool vsync = fps == BOAT_FPS_SYNC;
     wake_app_session_open(vsync);
     if (scenery_deferred && !scenery_ready(location, assets)) {
         fprintf(stderr, "Cannot load the %s scenery: %s.\n", location->name,
@@ -1848,19 +1902,36 @@ static int study(int argc, char **argv)
         }
     }
     FramePacer pacer;
-    frame_pacer_init_window(&pacer);
+    if (vsync)
+        frame_pacer_init_window(&pacer);
+    else
+        frame_pacer_init(&pacer, fps == BOAT_FPS_60 ? 60 : fps == BOAT_FPS_120 ? 120 : 0);
+    // A joined room can replace the launch location before GPU allocation.
+    bool nordic_harbour = false;
     if (gpu_enabled) {
         if (!boat_gpu_init(&gpu, gpu_aa)) {
             fprintf(stderr, "Could not initialize GPU boating resources.\n");
             goto cleanup;
+        }
+        if (water_style != WATER_CLASSIC && supports_nordic(location)) {
+            if (waterfront_gpu_scene_enable_nordic(&gpu.scene)) {
+                nordic_harbour = location->id == BOAT_LOCATION_OUTER;
+                gpu.scene.nordic_options = (Vector4) { (float)nordic.value[NORDIC_RIPPLES],
+                    (float)nordic.value[NORDIC_GLINTS], (float)nordic.value[NORDIC_COLOUR],
+                    (float)nordic.value[NORDIC_STEPPING] };
+            } else if (water_style == WATER_NORDIC) {
+                fprintf(stderr, "Could not load Nordic ripples.\n");
+                goto cleanup;
+            } else
+                fprintf(stderr, "Could not load Nordic ripples. Using classic water.\n");
         }
         waterfront_gpu_scene_set_detail_enabled(&gpu.scene, far_detail);
         gpu.daylight = daylight_phase;
         gpu.hour = lighting_hour;
         gpu.hour_set = lighting_hour_set;
         if (!apply_screen_layout(&gpu,
-                boat_screen_layout(
-                    resolution, width, height, GetScreenWidth(), GetScreenHeight()))) {
+                boat_screen_layout(resolution, width, height, GetScreenWidth(), GetScreenHeight()),
+                nordic_harbour, nordic.value[NORDIC_REFLECTIONS])) {
             fprintf(stderr, "Could not allocate the %s-resolution scene.\n",
                 boat_resolution_name(resolution));
             goto cleanup;
@@ -2025,7 +2096,9 @@ static int study(int argc, char **argv)
             int window_scale = wake_app_canvas_scale(resolution, next_width, next_height);
             BoatScreenLayout next_layout = boat_screen_layout(resolution, next_width, next_height,
                 next_width * window_scale, next_height * window_scale);
-            if (!IsRenderTextureValid(next_frame) || !apply_screen_layout(&gpu, next_layout)) {
+            if (!IsRenderTextureValid(next_frame)
+                || !apply_screen_layout(
+                    &gpu, next_layout, nordic_harbour, nordic.value[NORDIC_REFLECTIONS])) {
                 if (next_frame.id)
                     UnloadRenderTexture(next_frame);
                 result = 1;
@@ -2121,7 +2194,7 @@ static int study(int argc, char **argv)
         Rectangle destination = layout.destination;
         // A failed high-resolution reallocation keeps drawing at the previous size.
         if (gpu_enabled && (resolution != BOAT_RESOLUTION_LOW || hdr)
-            && apply_screen_layout(&gpu, layout))
+            && apply_screen_layout(&gpu, layout, nordic_harbour, nordic.value[NORDIC_REFLECTIONS]))
             texture = gpu.target.texture;
         // High resolution draws the menu at the HUD's finer grid (never below one pixel).
         int menu_zoom = scale / hud_scale < 1 ? 1 : scale / hud_scale;
@@ -2805,9 +2878,11 @@ static int study(int argc, char **argv)
             snapshot.scene_label = location->name;
             snapshot.renderer_label = !gpu_enabled ? "CPU"
                 : gpu_aa                           ? "GPU 4x SSAA"
-                : boat_gpu_hdr_active(&gpu)        ? (resolution ? "GPU high HDR" : "GPU HDR")
-                : resolution                       ? "GPU high"
-                                                   : "GPU";
+                : resolution == BOAT_RESOLUTION_2X
+                ? (boat_gpu_hdr_active(&gpu) ? "GPU 2x HDR" : "GPU 2x")
+                : boat_gpu_hdr_active(&gpu) ? (resolution ? "GPU high HDR" : "GPU HDR")
+                : resolution                ? "GPU high"
+                                            : "GPU";
             snapshot.texture_upload_kib
                 = gpu_enabled ? (objects ? 4 : 0) : snapshot.framebuffer_kib;
             next_snapshot_time = current_frame_started_at + 0.25;
@@ -3004,6 +3079,7 @@ static int study(int argc, char **argv)
                 .ticks = metrics.ticks,
                 .map = view_world->definition->id,
                 .preset = gpu_aa                         ? 1
+                    : resolution == BOAT_RESOLUTION_2X   ? 3
                     : resolution == BOAT_RESOLUTION_HIGH ? 2
                                                          : 0,
                 .segment = capture.segment,
@@ -3220,6 +3296,8 @@ cleanup:
             UnloadTexture(texture);
         if (window_owned)
             CloseWindow();
+        else
+            wake_app_title_resume();
     }
     boat_minimap_destroy(&minimap);
     boat_cpu_view_destroy(&cpu_view);
@@ -3238,11 +3316,19 @@ invalid:
     return 1;
 }
 
+// Reserve space for the common graphics choices in addition to the session options.
+enum { TITLE_SESSION_ARGS = 20 };
+
 // Single player from the title: free boating, as the macOS app used to start, or the basin trial,
 // which has no current or crossing wake. EXTRA options follow the title's own.
 static int title_single(const BoatTitleSettings *settings, int extra_count, char **extra)
 {
-    char *arguments[32] = { "wake_velocity" };
+    char **arguments
+        = calloc(TITLE_SESSION_ARGS + BOAT_TITLE_GRAPHICS_ARGS + (size_t)extra_count + 1,
+            sizeof(*arguments));
+    if (!arguments)
+        return 1;
+    arguments[0] = "wake_velocity";
     int count = 1;
     // WORKING HARBOUR runs its package's work session, which refuses the free-ride options.
     bool working_harbour = settings->location == BOAT_LOCATION_OUTER
@@ -3284,11 +3370,7 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     }
     if (!working_harbour && settings->waves)
         arguments[count++] = "--waves";
-    if (settings->resolution == BOAT_RESOLUTION_HIGH) {
-        arguments[count++] = "--resolution";
-        arguments[count++] = "high";
-    } else if (settings->smooth_edges)
-        arguments[count++] = "--gpu-aa";
+    count += boat_title_graphics_cli(settings, arguments + count);
     if (!working_harbour) {
         // GRODAN TOUR is the Grodan's, whatever livery the player keeps; CANAL TOUR keeps it.
         arguments[count++] = "--skin";
@@ -3311,11 +3393,13 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     }
     if (settings->mouse_steering)
         arguments[count++] = "--mouse-steering";
-    for (int i = 0; i < extra_count && count < 31; ++i)
+    for (int i = 0; i < extra_count; ++i)
         arguments[count++] = extra[i];
     arguments[count] = NULL;
     study_mouse_steering = settings->mouse_steering;
-    return study(count, arguments);
+    int result = study(count, arguments);
+    free(arguments);
+    return result;
 }
 
 // --title-start PLACE [OPTIONS]: the title's START with default settings and no menu, so a test
@@ -3347,6 +3431,18 @@ static int title_start(int argc, char **argv)
         fprintf(stderr, "--title-start: unknown place %s.\n", place);
         return 1;
     }
+    // Low smoothing is only a default. Let study validate the original options, including
+    // an explicit --gpu-aa in either order with enlarged resolution or HDR.
+    BoatResolution resolution = settings.resolution;
+    bool hdr = false;
+    for (int i = 3; i + 1 < argc; ++i) {
+        if (!strcmp(argv[i], "--resolution"))
+            boat_resolution_parse(argv[++i], &resolution);
+        else if (!strcmp(argv[i], "--hdr"))
+            hdr = !strcmp(argv[++i], "on");
+    }
+    if (resolution != BOAT_RESOLUTION_LOW || hdr)
+        settings.smooth_edges = false;
     return title_single(&settings, argc - 3, argv + 3);
 }
 
@@ -3354,8 +3450,8 @@ static int title_start(int argc, char **argv)
 // Join the address, or (HOST) start a room with the title's host settings and join that.
 static int title_join(BoatTitleSettings *settings, bool host)
 {
-    char *arguments[16] = { "wake_velocity", "--name", settings->name, "--soundtrack",
-        (char *)boat_music(settings->soundtrack)->id };
+    char *arguments[TITLE_SESSION_ARGS + BOAT_TITLE_GRAPHICS_ARGS + 1] = { "wake_velocity",
+        "--name", settings->name, "--soundtrack", (char *)boat_music(settings->soundtrack)->id };
     int count = 5;
     const char *lighting_option, *lighting_value;
     if (boat_title_lighting_cli(settings->lighting, 0, NULL, &lighting_option, &lighting_value)) {
@@ -3378,11 +3474,7 @@ static int title_join(BoatTitleSettings *settings, bool host)
     }
     if (settings->mouse_steering)
         arguments[count++] = "--mouse-steering";
-    if (settings->resolution == BOAT_RESOLUTION_HIGH) {
-        arguments[count++] = "--resolution";
-        arguments[count++] = "high";
-    } else if (settings->smooth_edges)
-        arguments[count++] = "--gpu-aa";
+    count += boat_title_graphics_cli(settings, arguments + count);
     wake_room.failure[0] = 0;
     study_mouse_steering = settings->mouse_steering;
     int result = study(count, arguments);
@@ -3429,10 +3521,17 @@ int main(int argc, char **argv)
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
     settings.touch = touch_menu;
-    BoatTitleCapture capture_options = { false, false, 0 };
+    BoatTitleCapture capture_options = { 0 };
     if (capture) {
         for (int i = 4; i < argc; ++i) {
-            if (!strcmp(argv[i], "--solo"))
+            if (!strcmp(argv[i], "--graphics"))
+                capture_options.graphics = true;
+            else if (!strcmp(argv[i], "--nordic"))
+                capture_options.nordic = true;
+            else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) {
+                if (!boat_resolution_parse(argv[++i], &settings.resolution))
+                    return 1;
+            } else if (!strcmp(argv[i], "--solo"))
                 capture_options.solo = true;
             else if (!strcmp(argv[i], "--ask")) {
                 capture_options.ask = true;

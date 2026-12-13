@@ -56,3 +56,5 @@ void wake_app_session_open(bool vsync)
     (void)vsync;
     SetTargetFPS(60);
 }
+
+void wake_app_title_resume(void) { }

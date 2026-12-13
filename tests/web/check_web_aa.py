@@ -50,12 +50,15 @@ with sync_playwright() as p:
             key('ArrowDown')
             key('ArrowDown')
             key('Enter')
-            for _ in range(2):  # STEERING to PICTURE
+            for _ in range(2):  # STEERING to GRAPHICS
                 key('ArrowDown')
+            key('Enter')
+            key('ArrowDown')  # EDGES
             if not smooth:
-                key('ArrowLeft')  # SMOOTH -> PIXEL (Right would select HIGH RES)
+                key('ArrowLeft')  # SMOOTH -> PIXEL
             label = 'on' if smooth else 'off'
             page.screenshot(path=str(args.output / f'settings-{label}.png'))
+            key('Escape')
             key('Escape')
             key('ArrowUp')  # MULTIPLAYER
             key('Enter')
