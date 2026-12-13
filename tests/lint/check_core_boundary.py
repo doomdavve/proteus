@@ -2,11 +2,11 @@
 """Check that the boating core library cannot draw, read input, open windows or audio, or do
 file I/O.
 
-Sources: every quoted include must be another core header (or raylib.h/raymath.h for vector
-types and math, a map's compiled water, or the archipelago's generated places), system headers
-come from a short allowlist without <stdio.h>, raylib-style PascalCase calls must be raymath, and C library
-I/O/process calls are rejected. Archives (when nm is given): every undefined symbol is defined in one of the archives or is
-raymath, libm, libc memory/sort/assert, clock(), or the Accelerate DFT backend.
+Sources: every quoted include must be another core header (a map's compiled water, or the
+archipelago's generated places), system headers come from a short allowlist without <stdio.h>,
+PascalCase raylib/raymath calls are rejected, and C library I/O/process calls are rejected.
+Archives (when nm is given): every undefined symbol is defined in one of the archives or is
+libm, libc memory/sort/assert, clock(), or the Accelerate DFT backend.
 
 Run with --self-test to confirm each rule rejects a known violation.
 """
@@ -19,7 +19,6 @@ import tempfile
 from pathlib import Path
 
 ALLOWED_QUOTED = {
-    "raylib.h", "raymath.h",
     # Generated immutable approach-point data, alongside the compiled shoreline.
     "../../assets/geometry/archipelago/places.h",
     "../../assets/geometry/archipelago/life.h",
@@ -31,9 +30,7 @@ ALLOWED_SYSTEM = {
     "assert.h", "float.h", "limits.h", "math.h", "stdbool.h", "stddef.h", "stdint.h",
     "stdlib.h", "string.h", "time.h", "Accelerate/Accelerate.h",
 }
-RAYMATH_CALL = re.compile(
-    r"(Vector[234]|Matrix|Quaternion)\w*|Clamp|Lerp|Normalize|Remap|Wrap|FloatEquals")
-# C library console/file/process calls; raylib's own I/O is caught as non-raymath PascalCase.
+# C library console/file/process calls; raylib/raymath calls are caught as PascalCase.
 FORBIDDEN_CALLS = {
     "fopen", "freopen", "fclose", "fread", "fwrite", "fflush", "fseek", "ftell", "rewind",
     "fprintf", "printf", "vprintf", "vfprintf", "fputs", "fputc", "puts", "putchar", "fgets",
@@ -87,8 +84,8 @@ def check_source(name, text, core_headers):
         for match in re.finditer(r"\b([A-Za-z_]\w*)\s*\((?!\s*\*)", line):
             call = match.group(1)
             pascal = call[0].isupper() and any(c.islower() for c in call)
-            if pascal and not RAYMATH_CALL.fullmatch(call):
-                problems.append(f"{name}:{number}: calls {call}(), not raymath")
+            if pascal:
+                problems.append(f"{name}:{number}: calls PascalCase function {call}()")
             elif call in FORBIDDEN_CALLS or re.fullmatch(r"rl[A-Z]\w*", call):
                 problems.append(f"{name}:{number}: calls {call}()")
         for match in re.finditer(r"\b(\w+)\b", line):
@@ -120,13 +117,15 @@ def check_sources(root, files):
 
 
 def symbol_allowed(symbol, defined):
-    return (symbol in defined or RAYMATH_CALL.fullmatch(symbol) or MATH_SYMBOL.fullmatch(symbol)
+    return (symbol in defined or MATH_SYMBOL.fullmatch(symbol)
             or RUNTIME_SYMBOL.fullmatch(symbol))
 
 
 def check_archives(nm, archives):
+    nm_cmd = [nm] if isinstance(nm, str) else list(nm)
+
     def symbols(archive, *options):
-        output = subprocess.run([nm, *options, archive], check=True, capture_output=True,
+        output = subprocess.run([*nm_cmd, *options, archive], check=True, capture_output=True,
             text=True).stdout
         names = set()
         for line in output.splitlines():
@@ -151,14 +150,18 @@ def check_archives(nm, archives):
 
 
 def self_test():
-    headers = {"boat.h", "boat_water.h"}
+    headers = {"boat.h", "boat_water.h", "core/boat_math.h"}
     violations = {
+        "raylib header": '#include "raylib.h"\n',
+        "raymath header": '#include "raymath.h"\n',
         "drawing header": '#include "renderer3d.h"\n',
         "arbitrary geometry header": '#include "../../assets/geometry/outer/places.h"\n',
         "scene header": '#include "waterfront_scene.h"\n',
         "lua header": '#include "lua.h"\n',
         "plugin header": '#include "boat_plugin.h"\n',
         "stdio": "#include <stdio.h>\n",
+        "raymath vector call": "float f(BoatVec3 a, BoatVec3 b) { return Vector3Distance(a, b); }\n",
+        "raymath scalar call": "float f(float x) { return Clamp(x, 0, 1); }\n",
         "drawing call": "void f(void) { DrawCube(p, 1, 1, 1, RED); }\n",
         "input": "bool f(void) { return IsKeyDown(KEY_UP); }\n",
         "window": "void f(void) { InitWindow(320, 200, t); }\n",
@@ -170,13 +173,13 @@ def self_test():
         "rlgl": "void f(void) { rlDrawRenderBatchActive(); }\n",
     }
     failures = [k for k, v in violations.items() if not check_source(k, v, headers)]
-    clean = ('#include "boat.h"\n#include "raymath.h"\n#include <math.h>\n'
+    clean = ('#include "boat.h"\n#include "core/boat_math.h"\n#include <math.h>\n'
              '#include "../../assets/geometry/archipelago/places.h"\n'
              '#include "../../assets/geometry/archipelago/life.h"\n'
-             "// DrawCube(fopen) in a comment\n"
+             "// DrawCube(fopen) Vector3Add(a, b) in a comment\n"
              "typedef struct { BoatStats (*stats)(void *context); } Table;\n"
-             'float f(Vector2 v) { const char *s = "printf("; (void)s;\n'
-             "    return Clamp(Vector2Length(Vector2Scale(v, 2)), 0, sinf(1)); }\n")
+             'float f(BoatVec2 v) { const char *s = "printf(Vector3Add("; (void)s;\n'
+             "    return boat_clamp(boat_vec2_len(boat_vec2_scale(v, 2)), 0, sinf(1)); }\n")
     noisy = check_source("clean", clean, headers)
     if failures or noisy:
         for k in failures:
@@ -184,12 +187,15 @@ def self_test():
         for p in noisy:
             print(f"self-test: clean source reported: {p}")
         return False
-    if not symbol_allowed("Vector3Add", set()) or symbol_allowed("DrawCube", set()) \
+    if symbol_allowed("Vector3Add", set()) or symbol_allowed("Clamp", set()) \
+            or symbol_allowed("QuaternionFromEuler", set()) \
+            or symbol_allowed("InitWindow", set()) or symbol_allowed("DrawCube", set()) \
+            or symbol_allowed("rlDrawRenderBatchActive", set()) \
             or symbol_allowed("fopen", set()) or not symbol_allowed("atan2f", set()) \
             or not symbol_allowed("memchr", set()) or not symbol_allowed("strchr", set()) \
             or not symbol_allowed("_GLOBAL_OFFSET_TABLE_", set()) \
             or not symbol_allowed("__asan_memcpy", set()) or symbol_allowed("__asan", set()) \
-            or symbol_allowed("fopen", set()):
+            or not symbol_allowed("Vector3Add", {"Vector3Add"}):
         print("self-test: symbol allowlist is wrong")
         return False
     # New and nested files are covered without changing a CMake source list.
@@ -208,6 +214,26 @@ def self_test():
         nested = root / "src/net/new/boat_net_enet.c"
         nested.write_text("#include <stdio.h>\n")
         assert check_sources(root, module_files(root, "net"))
+        fake_nm = root / "fake_nm.py"
+        fake_nm.write_text(
+            "import sys\n"
+            "path = sys.argv[-1]\n"
+            "opts = set(sys.argv[1:-1])\n"
+            "for line in open(path):\n"
+            "    kind, name = line.split()\n"
+            "    if kind == 'U' and '-u' in opts:\n"
+            "        print(f'                 U {name}')\n"
+            "    elif kind == 'T' and '-u' not in opts:\n"
+            "        print(f'0000000000000000 T {name}')\n"
+        )
+        prefix = "_" if sys.platform == "darwin" else ""
+        clean_a = root / "libclean.a"
+        clean_a.write_text(f"T {prefix}boat_step\nU {prefix}sinf\n")
+        assert not check_archives([sys.executable, str(fake_nm)], [str(clean_a)])
+        for leaked in ("Vector3Add", "Clamp", "InitWindow", "DrawCube"):
+            bad_a = root / f"libbad_{leaked}.a"
+            bad_a.write_text(f"U {prefix}{leaked}\n")
+            assert check_archives([sys.executable, str(fake_nm)], [str(bad_a)]), leaked
     print(f"self-test: {len(violations)} violations rejected; clean source accepted")
     return True
 

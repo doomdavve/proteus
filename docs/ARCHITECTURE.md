@@ -37,9 +37,9 @@ The codebase currently builds static libraries per module under `src/`, with exe
 flowchart TD
     core["core (proteus_boat_core)"]
     json["json (proteus_json)"]
-    platform["platform (proteus_file, proteus_frame_pacer)"]
+    platform["platform (proteus_file, proteus_frame_pacer, proteus_image, proteus_bmfont)"]
     audio["audio (boat_audio, xm_audio)"]
-    scenery["scenery (proteus_boat_scenery)"]
+    scenery["scenery (proteus_boat_scenery, proteus_boat_deflate)"]
     net["net (proteus_boat_net)"]
     render["render (proteus_render, proteus_gpu)"]
     plugins["plugins (proteus_lua, proteus_plugin_data, proteus_plugins, proteus_plugin_catalog, proteus_music_package)"]
@@ -66,11 +66,11 @@ flowchart TD
 
 | Directory | Libraries / targets | Current ownership and boundaries |
 | --- | --- | --- |
-| `src/core/` | `proteus_boat_core` | Boat physics, water queries, wakes, contacts, course/race rules, compiled map water, generated boat recipes, harbour/traffic geometry and math types. Must not draw, read input, open windows/audio/sockets, touch files or link Lua. |
+| `src/core/` | `proteus_boat_core` | Boat physics, water queries, wakes, contacts, course/race rules, compiled map water, generated boat recipes, harbour/traffic geometry and project-owned math/value types (`boat_types.h`, `boat_math.h`). Must not draw, read input, open windows/audio/sockets, touch files or link raylib or Lua. |
 | `src/json/` | `proteus_json` | Bounded JSON reader/helper built over `jsmn`, with no dependencies on other modules. |
-| `src/platform/` | `proteus_file`, `proteus_frame_pacer` | Atomic file persistence, asset path resolution, CLI usage helpers, capture helpers and frame pacing. |
+| `src/platform/` | `proteus_file`, `proteus_frame_pacer`, `proteus_image`, `proteus_bmfont` | Atomic file persistence, asset path resolution, CLI usage helpers, capture helpers, frame pacing (`proteus_frame_pacer`), raylib-free RGBA8 PNG decode/encode (`proteus_image`, vendored `third_party/stb/`) and raylib-free BMFont `.fnt` parsing/measurement with embedded 5×7 ASCII fallback (`proteus_bmfont`). |
 | `src/audio/` | `boat_audio.*`, `xm_audio.*` | Real-time engine/water/effects PCM mixing and legacy XM decoder/seek helpers (compiled into audio consumers; XM scheduled for retirement in RE4.3). |
-| `src/scenery/` | `proteus_boat_scenery` | Scenery, water-atlas and ambient-pack loading (`assets/geometry/<map>/*.bin`), world checks, bounded `boat_inflate` and building window layout. |
+| `src/scenery/` | `proteus_boat_scenery`, `proteus_boat_deflate` | Raylib-free scenery, water-atlas and ambient-pack loading (`assets/geometry/<map>/*.bin`), world checks, bounded `boat_inflate` and building window layout (`proteus_boat_scenery`), plus isolated raw DEFLATE compression over vendored `third_party/sdefl/sdefl.h` for bake tools and test fixtures (`proteus_boat_deflate`). |
 | `src/net/` | `proteus_boat_net` | Multiplayer protocol codec ([MULTIPLAYER_PROTOCOL.md](MULTIPLAYER_PROTOCOL.md)), authority/client sessions, prediction, remote view and memory transport. Obeys core purity; socket/ENet (`boat_net_enet.c`) and WebRTC transports stay outside the core archive check. |
 | `src/render/` | `proteus_render`, `proteus_gpu` | Shared scene evaluation (`waterfront_scene`), CPU software renderer (`renderer3d`), GPU renderer (`renderer_gpu`, `boat_gpu`, wake stamps, water history, rearview), UI/HUD drawing and profiler overlay. |
 | `src/plugins/` | `proteus_lua`, `proteus_plugin_data`, `proteus_plugins`, `proteus_plugin_catalog`, `proteus_music_package` | Pinned Lua 5.4.9 (`third_party/lua`), pure data-only plugin/music descriptor parsing and codecs (`proteus_plugin_data`), bounded Lua evaluation/host/staging (`proteus_plugins`), build-time compiled catalog (`boat_plugin_catalog_gen`) and music package validation ([PLUGIN_API.md](PLUGIN_API.md)). |
@@ -87,10 +87,17 @@ invariants on every build:
 
 - **`module_includes`** (`check_module_includes.py`): enforces qualified project includes and the
   transitive `src/` module dependency graph above.
-- **`boat_core_boundary` / `boat_net_boundary`** (`check_core_boundary.py`): verifies that
+- **`boat_core_boundary` / `boat_net_boundary`** (`check_core_boundary.py`, plus `boat_core_boundary_self_test`): verifies that
   `proteus_boat_core` and `proteus_boat_net` sources and compiled archives contain no drawing,
-  input, window, audio, file/process I/O, socket or Lua symbols. Today's allowlist still permits
-  raylib/raymath headers and math symbols until RE2 removes them.
+  input, window, audio, file/process I/O, socket, raylib/raymath (`raylib.h`, `raymath.h`,
+  PascalCase raylib/raymath calls or symbols) or Lua symbols.
+- **`raylib_free_targets`** (`check_raylib_free_targets.py`, plus `raylib_free_targets_self_test`):
+  verifies via CMake's configured link/include/source manifest (and `nm`/`otool`/`ldd` inspection
+  when compiled artifacts and platform tools are present) that `proteus_boat_core`,
+  `proteus_boat_net`, `proteus_boat_scenery`, `proteus_boat_deflate`, `proteus_plugin_data`,
+  `proteus_plugins`, `proteus_work_session`, `proteus_image`, `proteus_bmfont`, `boat_server`,
+  `boat_bot`, `water_atlas_bake` and `ambient_bake` carry no direct or transitive `raylib` link
+  dependency.
 - **`plugin_data_boundary`** (`check_plugin_data_boundary.py`): keeps `proteus_plugin_data` and
   its data-only consumers (`proteus_sandbox_save`, `proteus_plugin_catalog`) free of Lua
   evaluation, file I/O, process launch and browser bridges at both source and archive level.
@@ -107,37 +114,42 @@ invariants on every build:
 
 ## Current runtime backend (today)
 
-Today's shipping build links pinned **raylib 6.0** across `proteus_boat_core`,
-`proteus_frame_pacer`, `proteus_render`, `proteus_gpu`, applications and most tools:
+Simulation, net, scenery, plugin data/host, work session, `boat_server`, `boat_bot`,
+`water_atlas_bake` and `ambient_bake` are raylib-free, while the presentation, frame-pacer,
+windowed application and GPU/audio review targets still link pinned **raylib 6.0**:
 
-- **Types, math and asset helpers:** `proteus_boat_core` links `PUBLIC raylib` for `Vector2`,
-  `Vector3`, `Matrix`, `Quaternion`, `Color` and `raymath.h`. Scenery/atlas/ambient loaders call
-  raylib's private `sinflate` symbol, bake tools use raylib `CompressData`, and image/font paths
-  use raylib's bundled decoders/encoders.
-- **Graphics and presentation:** Desktop builds use OpenGL 3.3 via raylib/`rlgl` (including macOS
-  deprecated OpenGL) and desktop GLAD headers; browser builds use Emscripten 6.0.12 with WebGL 2
-  (GLES 3.0) and GLSL 330→300 es translation. `boat_gpu_timer` polls `GL_TIME_ELAPSED` on desktop
-  GL and reports unsupported on WebGL 2.
-- **Platform and audio:** Windowing, input, DPI/resize, clipboard, file helpers and audio streams
-  use raylib (with GLFW Wayland/X11 on Linux). Music uses the required pinned **SunVox 2.1.4d**
-  SDK alongside legacy raylib/`jar_xm` XM playback.
+- **Types, math, asset packs, images and BMFont:** `proteus_boat_core` owns `BoatVec2`, `BoatVec3`,
+  `BoatQuat`, `BoatMat4` and `BoatColor` (`src/core/boat_types.h`) and static-inline C17 math
+  (`src/core/boat_math.h`); `proteus_render` converts explicitly at the boundary via
+  `src/render/boat_raylib_types.h`. Scenery/atlas/ambient loaders use bounded `boat_inflate`
+  (`proteus_boat_scenery`), bake tools and tests use vendored `third_party/sdefl/sdefl.h`
+  (`proteus_boat_deflate`), and display-free PNG capture/decoding and `.fnt` parsing use vendored
+  `third_party/stb/` (`stb_image` 2.30 + `stb_image_write` 1.16 in `proteus_image`) and
+  `proteus_bmfont`.
+- **Graphics and presentation:** `proteus_render`, `proteus_gpu` and windowed tools still use
+  OpenGL 3.3 via raylib/`rlgl` (including macOS deprecated OpenGL) and desktop GLAD headers on
+  desktop, and Emscripten 6.0.12 with WebGL 2 (GLES 3.0) and GLSL 330→300 es translation on web.
+  `boat_gpu_timer` polls `GL_TIME_ELAPSED` on desktop GL and reports unsupported on WebGL 2.
+- **Platform and audio:** Windowing, input, DPI/resize, clipboard, file helpers, `proteus_frame_pacer`
+  and audio streams still use raylib (with GLFW Wayland/X11 on Linux). Music uses the required
+  pinned **SunVox 2.1.4d** SDK alongside legacy raylib/`jar_xm` XM playback.
 
 ## Accepted raylib-exit target architecture (RE2–RE5)
 
 The accepted migration target ([RE1.4 stack decision](RAYLIB_EXIT_PLAN.md#re14-stack-decision--2026-12-03))
 replaces raylib incrementally while keeping application-owned simulation, scene evaluation,
 nearest-neighbour integer scaling, the 320×200 HUD, optional high-resolution/HDR rendering,
-display-free CPU captures, protocol/save/plugin contracts and C17 application code intact. None of
-these target providers are wired into production targets yet; each enters in its assigned
-milestone (RE2–RE5).
+display-free CPU captures, protocol/save/plugin contracts and C17 application code intact. RE2
+types/math, asset-pack DEFLATE and standalone image/BMFont libraries are now active in production;
+remaining RE3–RE5 providers enter in their assigned milestones.
 
 ### Target subsystem ownership and dependency baseline
 
 | Subsystem | Accepted target provider | Target boundary and adoption milestone |
 | --- | --- | --- |
-| Core types and math | Project-owned C17 types and math in `src/core/` | Preserve Y-up, CCW winding, X/Y/Z Euler order, matrix layout/multiply order and `-ffp-contract=off` rounding; unlink `raylib` from `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`, `boat_server`, `boat_bot` and bake tools, and remove raylib/raymath from `check_core_boundary.py` allowlists (**RE2**). |
-| Asset pack DEFLATE | Bounded `src/scenery/boat_inflate.[ch]` + vendored standalone `sdefl.h` (MIT) | Replace private `sinflate` and raylib `CompressData` in scenery/atlas/ambient loaders, bake tools and test fixtures while preserving raw-DEFLATE format compatibility and size/corruption guards (**RE2.3**). |
-| Images and fonts | Vendored standalone `stb_image` 2.30 + `stb_image_write` 1.16 (MIT) + project BMFont `.fnt` parser and tiny embedded fallback bitmap font | Keep image/font I/O outside `proteus_boat_core`. Preserve display-free CPU PNG capture, `m5x7`/`m3x6` integer metrics and Daniel Linssen's credits (**RE2.4**, UI cutover **RE3.4**). |
+| Core types and math | Project-owned C17 types (`boat_types.h`) and math (`boat_math.h`) in `src/core/` | Preserves Y-up, CCW winding, X/Y/Z Euler order, matrix layout/multiply order and `-ffp-contract=off` rounding; `raylib` unlinked from `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`, `proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`, `proteus_image`, `proteus_bmfont`, `boat_server`, `boat_bot`, `water_atlas_bake` and `ambient_bake`, and raylib/raymath removed from `check_core_boundary.py` allowlists (**RE2**). |
+| Asset pack DEFLATE | Bounded `src/scenery/boat_inflate.[ch]` + vendored standalone `third_party/sdefl/sdefl.h` (`proteus_boat_deflate`, MIT) | Replaced private `sinflate` and raylib `CompressData` in scenery/atlas/ambient loaders, bake tools and test fixtures while preserving raw-DEFLATE format compatibility and size/corruption guards (**RE2.3**). |
+| Images and fonts | Vendored standalone `third_party/stb/` (`stb_image` 2.30 + `stb_image_write` 1.16, MIT, `proteus_image`) + project BMFont `.fnt` parser and embedded 5×7 fallback font (`proteus_bmfont`) | Keeps image/font I/O outside `proteus_boat_core`. Preserves display-free CPU PNG capture (`wake_velocity`, `water_atlas_bake`), `m5x7`/`m3x6` integer metrics and Daniel Linssen's credits (**RE2.4**; UI draw cutover **RE3.4**). |
 | Platform, windowing, events, gamepads | Trimmed static **SDL 3.4.22** (`SDL_VIDEO`, `SDL_GPU`, `SDL_AUDIO`, `SDL_JOYSTICK`; `SDL_RENDER`, `SDL_CAMERA`, `SDL_DIALOG`, `SDL_TRAY`, `SDL_HAPTIC`, `SDL_SENSOR` disabled; zlib/libpng) | Minimal window/event/monotonic-clock shell enters in **RE3.1–RE3.2** so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal bridging; full input/file/asset-path completion finishes in **RE4.1**. |
 | GPU rendering | **`SDL_GPU`** (bundled in trimmed SDL 3.4.22; pure C17 host, no per-OS Objective-C/swapchain/readback adapters) | Native Metal (macOS), D3D12 (Windows x64) and Vulkan (Linux x64/arm64); cross-backend `SDL_DownloadFromGPUTexture` capture and `RGBA16F` with `RGBA8` fallback (**RE3**). |
 | Shader pipeline | Offline host-only **`SDL_shadercross`** CLI (never shipped in runtime packages) | Emits MSL (macOS Metal), DXIL/DXBC (Windows D3D12), SPIR-V (Linux Vulkan) and future WGSL/SPIR-V for optional WebGPU. `SDL_shadercross` revision/checksum is pinned in **RE3** before translating production shaders. |
