@@ -359,8 +359,9 @@ Gothenburg Harbour. It changes ripple shading, reflections and highlights. In th
 harbour, ripples soften in shelter and shallow water takes on a green tint.
 Launching Nordic in the harbour uses at least 320×200 for reflections, including
 with `--gpu-aa`. Reflection offsets and brightness steps soften near the horizon.
-Wake physics and spray are shared with `--water-style default`, the normal
-appearance. The CPU renderer and `--location archipelago` reject Nordic at launch.
+Both styles share the same [rideable wakes](PLAYING.md), foam and spray.
+Omit the option or use `--water-style default` for the normal appearance.
+The CPU renderer and `--location archipelago` reject Nordic at launch.
 An archipelago room selected after connection keeps the normal appearance.
 See the [comparison plan](NORDIC_WATER_PLAN.md).
 

@@ -1,7 +1,7 @@
 # Nordic water in Wake Velocity
 
 State — W5 measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
-Open — The W6 default decision and follow-up assignments. Title settings are a follow-up.
+Open — The W6 default decision. Title settings and further checks have owners below.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
 Next — Settle the default with the user and close W6.
@@ -38,9 +38,9 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
 - **W5 · Performance, measured.** Measure GPU time and visible pacing separately. Target
   120 Hz on M1 Max with the preferred 2× detail, then assess AA, 4× and browser
   support. The lab's 2× setting has no direct game preset today.
-- **W6 · Close.** Record the user's default decision, move the supported behaviour
-  and controls into the [command line](COMMAND_LINE.md) and [playing guide](PLAYING.md),
-  assign or drop leftovers, and close this plan.
+- **W6 · In progress.** The [command line](COMMAND_LINE.md) and [playing guide](PLAYING.md)
+  cover availability, controls and wake behaviour. Follow-ups are assigned below.
+  Record the user's default decision, align the game and guides with it and close this plan.
 
 ## Follow-up · Title screen settings
 
@@ -54,6 +54,18 @@ command-line controls for repeatable comparisons.
 Check that choices survive a restart and reach supported game modes on
 desktop and web. Explain unavailable combinations and preserve the saved
 preference when a location or renderer cannot use it.
+
+## Follow-up · Rendering and playtests
+
+- [Graphics review](GRAPHICS_OVERHAUL_PLAN.md) owns manual jump and harbour
+  motion review, including the skyline and spray at dusk. Recheck frame pacing
+  before claiming sustained 120 Hz. The 2× scene required a temporary build,
+  4× Nordic harbour has little GPU headroom on M1 Max and the isolated AA
+  reflection cost remains unknown. See the W5 comparisons below.
+- [Browser builds](WEB_BUILD.md) owns gameplay and timing checks when Nordic
+  becomes selectable on the web. Shader compilation alone covers neither.
+- Leave refraction out of this track. Revisit it only if the renderer gains
+  submerged scenery and a colour buffer for it.
 
 ## W0 evidence · 2026-12-12
 
@@ -401,3 +413,9 @@ Basin 2× averaged close to 120 FPS with a p95 interval above 13 ms.
 Harbour p95 intervals were lower than in the windowed set, but the
 warmup, sample duration and presentation size changed too. These short
 drives cannot isolate the effect of fullscreen or confirm scan-out timing.
+
+## W6 · Guide checks · 2026-12-13
+
+Checked local link targets and the three water-style examples against native
+CLI help and shell syntax. All three quick `boat_water_style` tests passed.
+This documentation pass leaves the default decision open.

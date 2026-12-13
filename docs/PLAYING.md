@@ -139,6 +139,16 @@ The basin provides an open practice area. Player wakes are rideable; crossing yo
 boat's wake can launch you into the air. Steering still provides modest yaw in flight,
 while automatic stabilization helps the boat land upright.
 
+To try **Nordic water**, launch the basin or Gothenburg Harbour with the GPU
+renderer and [`--water-style nordic`](COMMAND_LINE.md#rendering-captures-and-profiling).
+Water style is a launch option only. Use `--water-style default` for the usual
+look. The CPU renderer and Skerry Reach reject Nordic at launch.
+
+Watch for the bright crest when you turn back across your trail. The small
+ripples and glints are visual. The crest travels at the same speed, rises as
+high and lasts as long in either style. Your boat jumps and lands the same way,
+and the foam and spray cubes keep their shape, timing and lifetime.
+
 The same map holds the solo voyage (`--location outer` from the command line; see
 [launch options](COMMAND_LINE.md#locations-and-voyages)). It extends upstream past
 Lindholmen, Lilla Bommen and Hisingsbron, and out towards Långedrag. Follow the destination
