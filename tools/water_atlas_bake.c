@@ -9,7 +9,7 @@
  */
 #include "core/boat_location.h"
 #include "core/boat_map.h"
-#include "raylib.h"
+#include "platform/boat_image.h"
 #include "scenery/boat_deflate.h"
 #include "scenery/boat_water_atlas.h"
 #include "support/boat_test_location.h"
@@ -110,8 +110,10 @@ static unsigned char unit(float value)
 // Shore distance, depth, shelter and chop as grey panels left to right, north up.
 static bool preview(const unsigned char *texels, int width, int height, const char *path)
 {
-    Image image = GenImageColor(4 * width, height, (Color) { 120, 60, 40, 255 });
-    Color *pixels = image.data;
+    BoatImage image = { 0 };
+    if (!boat_image_alloc(&image, 4 * width, height))
+        return false;
+    boat_image_fill(&image, (BoatColorRgba) { 120, 60, 40, 255 });
     for (int j = 0; j < height; ++j)
         for (int i = 0; i < width; ++i) {
             const unsigned char *t = texels + 4 * ((size_t)j * width + i);
@@ -119,12 +121,18 @@ static bool preview(const unsigned char *texels, int width, int height, const ch
                 continue;
             for (int c = 0; c < 4; ++c) {
                 unsigned char v = t[c];
-                pixels[(size_t)(height - 1 - j) * 4 * width + c * width + i]
-                    = (Color) { v, v, v, 255 };
+                uint8_t *dst = image.pixels
+                    + 4
+                        * ((size_t)(height - 1 - j) * 4 * (size_t)width + (size_t)c * (size_t)width
+                            + (size_t)i);
+                dst[0] = v;
+                dst[1] = v;
+                dst[2] = v;
+                dst[3] = 255;
             }
         }
-    bool ok = ExportImage(image, path);
-    UnloadImage(image);
+    bool ok = boat_image_save_png_file(&image, path);
+    boat_image_free(&image);
     return ok;
 }
 
@@ -309,7 +317,6 @@ int main(int argc, char **argv)
             stderr);
         return 2;
     }
-    SetTraceLogLevel(LOG_WARNING);
     int size = 0;
     unsigned char *file = bake(location->map, spacing, &size);
     if (!file) {

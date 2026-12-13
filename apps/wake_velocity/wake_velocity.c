@@ -11,6 +11,7 @@
 #include "core/boat_throttle.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
+#include "platform/boat_image.h"
 #include "platform/cli_usage.h"
 #include "plugins/boat_music_catalog.h"
 #if !defined(__EMSCRIPTEN__)
@@ -1815,7 +1816,8 @@ static int study(int argc, char **argv)
         goto cleanup;
     Image image = { pixels, width, height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
     if (screenshot && !gpu_enabled && !scenery_deferred) {
-        result = ExportImage(image, screenshot) ? 0 : 1;
+        result
+            = boat_image_write_png_rgba(screenshot, width, height, (const uint8_t *)pixels) ? 0 : 1;
         goto cleanup;
     }
 
@@ -1844,7 +1846,9 @@ static int study(int argc, char **argv)
                 ghost_opacity))
             goto cleanup;
         if (screenshot) {
-            result = ExportImage(image, screenshot) ? 0 : 1;
+            result = boat_image_write_png_rgba(screenshot, width, height, (const uint8_t *)pixels)
+                ? 0
+                : 1;
             goto cleanup;
         }
     }

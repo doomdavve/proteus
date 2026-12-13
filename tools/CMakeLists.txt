@@ -89,7 +89,8 @@ target_link_libraries(boat_plugin_bench PRIVATE proteus_plugins proteus_boat_ses
 target_compile_options(boat_plugin_bench PRIVATE ${PROTEUS_WARNINGS})
 # Graphics G4: each map's water atlas sidecar rebakes byte for byte from its compiled water.
 add_executable(water_atlas_bake water_atlas_bake.c)
-target_link_libraries(water_atlas_bake PRIVATE proteus_render proteus_boat_deflate)
+target_link_libraries(water_atlas_bake PRIVATE proteus_boat_scenery proteus_boat_deflate
+  proteus_image)
 target_compile_options(water_atlas_bake PRIVATE ${PROTEUS_WARNINGS})
 
 # Graphics G5c: each map's ambient occlusion sidecar rebakes byte for byte from its scenery pack.

@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 in progress (RE2.1–RE2.3 complete 2026-12-13).
-Current milestone: RE2 on `feat/raylib-exit-m2`; RE2.3 bounded DEFLATE and `ambient_bake` raylib unlink complete.
-Open: RE2.4–RE2.5, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 in progress (RE2.1–RE2.4 complete 2026-12-13).
+Current milestone: RE2 on `feat/raylib-exit-m2`; RE2.4 standalone `stb_image`/`stb_image_write`, BMFont parser/fallback and `water_atlas_bake` raylib unlink complete.
+Open: RE2.5, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE2.4 (vendor `stb_image`/`stb_image_write`, standalone image/BMFont helpers, unlink raylib from `water_atlas_bake`).
+Next: RE2.5 (tighten `check_core_boundary.py`, add link guards, run full verification and close RE2).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -386,18 +386,29 @@ playable and obey `tests/lint/check_module_includes.py`.
   `link.txt`/`otool -L`/`nm -u` confirming zero `raylib`/`OpenGL`/`Cocoa` dependencies in
   `proteus_boat_scenery`, `proteus_boat_deflate` and `ambient_bake`. Full `ctest --preset full`
   remains for RE2.5.
-- **RE2.4 Standalone image and BMFont decoders (`stb_image`, `stb_image_write`, BMFont):** Pin
-  and vendor `stb_image.h` (2.30) and `stb_image_write.h` (1.16, MIT option, matching RE1.3
-  checksums with license notices) under `third_party/`. Add a narrow raylib-free image buffer +
-  PNG read/write helper (RGBA8 decode, top-left PNG export, vertical/horizontal flip and color
-  replace) and a raylib-free BMFont `.fnt` metrics parser + tiny embedded fallback bitmap font
-  (preserving `m5x7`/`m3x6` integer metrics and Daniel Linssen's credits) outside
-  `proteus_boat_core` (respecting `check_module_includes.py` so core stays free of file I/O).
-  Migrate display-free CPU PNG export (`wake_velocity --renderer cpu --screenshot` and
-  `tools/water_atlas_bake.c`) to the new writer.
-  *Acceptance:* Decoded RGBA pixels of CPU captures match the RE1.2 reference captures with exact
-  0-diff identity; malformed PNG/BMFont unit tests pass; `water_atlas_bake` links without
-  `libraylib.a`.
+- **RE2.4 Standalone image and BMFont decoders (`stb_image`, `stb_image_write`, BMFont, complete 2026-12-13):**
+  Vendored unmodified `stb_image.h` 2.30 (SHA-256
+  `594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3`) and `stb_image_write.h`
+  1.16 (SHA-256 `cbd5f0ad7a9cf4468affb36354a1d2338034f2c12473cf1a8e32053cb6914a05`, MIT `LICENSE`
+  and `README.md`) under `third_party/stb/`. Added raylib-free `proteus_image`
+  (`src/platform/boat_image.[ch]` + isolated static-linkage `boat_image_stb.[ch]` with
+  `STB_IMAGE_STATIC`/`STB_IMAGE_WRITE_STATIC`) providing RGBA8 top-left buffers, bounded PNG
+  decode/encode, vertical/horizontal flips and RGBA color replace, plus raylib-free
+  `proteus_bmfont` (`src/platform/boat_bmfont.[ch]`) providing text `.fnt` parsing, text
+  measurement and an embedded 5×7 ASCII (32–126) fallback font while preserving Daniel Linssen's
+  credits in `assets/fonts/README.md`. Migrated display-free CPU PNG export in
+  `apps/wake_velocity/wake_velocity.c` and `tools/water_atlas_bake.c`, and unlinked
+  `proteus_render`/`raylib` from `water_atlas_bake`.
+  *Verified (2026-12-13, macOS arm64 Debug):* warning-clean build (0 warnings),
+  `clang-format --dry-run --Werror` clean on all new/modified C/H files, `ctest --preset quick`
+  (461/461; 9 ENet loopback cases run outside sandbox), 9/9 targeted boundary/lint/unit/atlas
+  checks (`module_includes`, `module_includes_self_test`, `plugin_data_boundary`,
+  `boat_core_boundary`, `boat_net_boundary`, `boat_image`, `boat_bmfont`,
+  `water_atlas_{river,outer}`), 6/6 CPU captures (`basin`, `outer`, `archipelago` × `day`,
+  `dusk`) byte-identical (0-diff RGBA and identical PNG SHA-256) to RE1.2, and
+  `link.txt`/`otool -L`/`nm -u` confirming zero `raylib`/`OpenGL`/`Cocoa`/`stbi` dependencies in
+  `water_atlas_bake` and zero exported `stbi_*` symbols in `libproteus_image.a`. Full
+  `ctest --preset full` remains for RE2.5.
 - **RE2.5 Boundary enforcement and RE2 close/verify:** Tighten `tests/lint/check_core_boundary.py`
   by removing `"raylib.h"` / `"raymath.h"` from `ALLOWED_QUOTED` and removing `RAYMATH_CALL` from
   source and archive symbol allowlists (updating `--self-test` to reject raylib/raymath leaks).
