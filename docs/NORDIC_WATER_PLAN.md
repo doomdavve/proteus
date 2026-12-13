@@ -1,7 +1,7 @@
 # Nordic water in Wake Velocity
 
 State — W5 partially measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
-Open — W5 timing gaps, revised skyline review and the W6 default decision.
+Open — W5 timing gaps and the W6 default decision. Title settings are a follow-up.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
 Next — Finish W5 on an active display. W6 awaits the user’s default decision.
@@ -41,6 +41,19 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
 - **W6 · Close.** Record the user's default decision, move the supported behaviour
   and controls into the [command line](COMMAND_LINE.md) and [playing guide](PLAYING.md),
   assign or drop leftovers, and close this plan.
+
+## Follow-up · Title screen settings
+
+Expose all player-facing water and rendering parameters through the
+[title screen](TITLE_SCREEN_PLAN.md). Reuse Resolution, Edges and Lighting.
+Add a saved Water Style choice for Default and Nordic. Include reflection
+detail, ripple strength, glints, colour and pixel stepping, along with render
+scale and frame-rate targets as those options become available. Keep the
+command-line controls for repeatable comparisons.
+
+Check that choices survive a restart and reach supported game modes on
+desktop and web. Explain unavailable combinations and preserve the saved
+preference when a location or renderer cannot use it.
 
 ## W0 evidence · 2026-12-12
 
@@ -296,3 +309,8 @@ at 3 s and Nordic AA basin at 9 s matched W4 and W1 respectively byte for
 byte. Debug build and full CTest passed (694 tests, GPU checks run separately
 as captures). GLFW lost monitor access before the performance comparison and
 windowed demo could start. Check motion and measure the larger target in W5.
+
+## Harbour review · 2026-12-13
+
+The user liked the revised skyline and requested eventual title-screen
+access to all rendering parameters. The choice of default water remains open.
