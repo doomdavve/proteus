@@ -15,6 +15,11 @@ name, boat livery, steering mode and soundtrack. Open GRAPHICS from SETTINGS or 
 (OPTIONS or SETUP on touch). Use Left/Right, Enter or a click to change a value, or tap a row
 to choose from a list. BACK or Escape saves the choices and returns to the previous panel.
 
+FRAME RATE sets a target for native gameplay in solo and rooms. SYNC follows the display
+(default). Choose 60 or 120 to request that many frames per second with sync off. UNCAPPED
+removes both limits and can draw more power. Actual rates depend on the machine and scene.
+The title stays synced and the browser controls its own pacing.
+
 LIGHTING cycles DAY
 (the default), SUNSET, DUSK, then 00:00 through 23:00 with Left/Right, Enter or a click.
 It sets your view in each new solo or multiplayer session; other players keep their own choice.

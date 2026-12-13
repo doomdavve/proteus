@@ -11,7 +11,8 @@ START. (From 2026-10-25 until its 2026-11-01 fix, Basin trial could not
 start from the title: the title passed free-boating options the course rejects.) SETTINGS
 remembers name, single-player boat livery,
 steering and soundtrack. SETTINGS and SINGLE PLAYER share GRAPHICS (OPTIONS and SETUP
-on touch), with RESOLUTION, EDGES, WATER STYLE and LIGHTING. WATER STYLE defaults to
+on touch), with RESOLUTION, EDGES, WATER STYLE and LIGHTING. FRAME RATE reads BROWSER
+and stays locked because the page controls scheduling. WATER STYLE defaults to
 NORDIC where supported and falls back to CLASSIC elsewhere. Choose CLASSIC for all maps.
 LIGHTING cycles 27 fixed choices—DAY
 (default), SUNSET, DUSK, then 00:00 through 23:00—for your own view in new solo and multiplayer

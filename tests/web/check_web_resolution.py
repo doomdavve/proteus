@@ -85,6 +85,10 @@ def session(browser, name, float_targets, mobile):
         key('ArrowRight')  # 2X -> HIGH
         key('ArrowDown')
         key('Enter')  # EDGES disabled, keep the LOW preference
+        key('ArrowUp')  # RESOLUTION
+        key('ArrowUp')  # BACK
+        key('ArrowUp')  # FRAME RATE
+        key('Enter')  # Browser pacing stays locked
         page.screenshot(path=str(args.output / f'{name}-setup.png'))
         key('Escape')
         key('ArrowDown')

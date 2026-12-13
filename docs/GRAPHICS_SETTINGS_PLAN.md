@@ -1,15 +1,15 @@
 # Graphics settings
 
-State — G1 and G2 complete. [Nordic water](NORDIC_WATER_PLAN.md) closed at W6.
-Open — Frame targets, Nordic adjustments and verification.
+State — G1 through G3 complete. [Nordic water](NORDIC_WATER_PLAN.md) closed at W6.
+Open — Nordic adjustments and verification.
 Done when — Choices persist, reach supported sessions and have documented limits and checks.
-Next — G3.
+Next — G4.
 
 ## Steps
 
 - G1 complete — Add explicit 2× scene detail alongside Low and High.
 - G2 complete — Share a title graphics panel and persist resolution, edges, lighting and Nordic/Classic.
-- G3 — Add frame-rate targets.
+- G3 complete — Add native gameplay frame targets and restore sync on title return.
 - G4 — Add Nordic water adjustments.
 - Close — Verify the build, full suite, captures and demo. Consolidate controls and limitations
   in [Playing](PLAYING.md), [Command line](COMMAND_LINE.md) and [Web](WEB_BUILD.md).
@@ -34,3 +34,11 @@ automatic fallback argument policy and keeping Low smoothing across enlarged mod
 Inspected native desktop Low and High and touch 2X GRAPHICS captures with `--no-audio`.
 Browser navigation checks for resolution, AA and title were updated and syntax checked.
 Live keyboard, pointer, browser, room launches and physical phones remain unverified.
+
+## G3 checks · 2026-12-13
+
+macOS Debug rebuilt the game and validators without warnings. `boat_title_settings`,
+`frame_pacer` and `platform_bridges` passed. Checked native desktop and touch GRAPHICS
+captures and ran 12-frame demos for all four targets and `--no-vsync`, all with `--no-audio`.
+`--fps 73` was rejected. The browser navigation script passed syntax checking. Live browser
+navigation, title return and sustained rates remain unverified.

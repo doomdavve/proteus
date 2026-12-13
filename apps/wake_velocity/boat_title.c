@@ -63,6 +63,7 @@ typedef enum {
     ROW_EDGES,
     ROW_LIGHTING,
     ROW_STYLE,
+    ROW_FPS,
     ROW_GRAPHICS_BACK,
     GRAPHICS_ROWS
 } GraphicsRow;
@@ -566,6 +567,18 @@ static const char *fit(Font font, const char *text, int width)
     return text;
 }
 
+static const char *const fps_names[BOAT_FPS_COUNT] = { "sync", "60", "120", "uncapped" };
+
+bool boat_fps_parse(const char *text, BoatFps *fps)
+{
+    for (int i = 0; i < BOAT_FPS_COUNT; ++i)
+        if (!strcmp(text, fps_names[i])) {
+            *fps = (BoatFps)i;
+            return true;
+        }
+    return false;
+}
+
 int boat_title_graphics_cli(const BoatTitleSettings *settings, char **arguments)
 {
     int count = 0;
@@ -579,12 +592,16 @@ int boat_title_graphics_cli(const BoatTitleSettings *settings, char **arguments)
         arguments[count++] = "--water-style";
         arguments[count++] = "classic";
     }
+    if (settings->fps != BOAT_FPS_SYNC) {
+        arguments[count++] = "--fps";
+        arguments[count++] = (char *)fps_names[settings->fps];
+    }
     return count;
 }
 
 static const char *const resolutions[BOAT_RESOLUTIONS] = { "LOW", "2X", "HIGH" };
 static const char *const graphics_labels[GRAPHICS_ROWS]
-    = { "RESOLUTION", "EDGES", "LIGHTING", "WATER STYLE", "BACK" };
+    = { "RESOLUTION", "EDGES", "LIGHTING", "WATER STYLE", "FRAME RATE", "BACK" };
 
 static void open_graphics(Title *t)
 {
@@ -612,6 +629,12 @@ static int graphics_count(const BoatTitleSettings *s, int row)
         return BOAT_TITLE_LIGHTING_COUNT;
     case ROW_STYLE:
         return 2;
+    case ROW_FPS:
+#if defined(__EMSCRIPTEN__)
+        return 0;
+#else
+        return BOAT_FPS_COUNT;
+#endif
     default:
         return 0;
     }
@@ -628,6 +651,8 @@ static int graphics_current(const BoatTitleSettings *s, int row)
         return (int)s->lighting;
     case ROW_STYLE:
         return s->classic_water;
+    case ROW_FPS:
+        return (int)s->fps;
     default:
         return -1;
     }
@@ -648,6 +673,9 @@ static void graphics_apply(BoatTitleSettings *s, int row, int index)
     case ROW_STYLE:
         s->classic_water = index != 0;
         break;
+    case ROW_FPS:
+        s->fps = (BoatFps)index;
+        break;
     }
 }
 
@@ -659,6 +687,8 @@ static void graphics_value(int row, int index, char *out, size_t size)
         snprintf(out, size, "%s", index ? "SMOOTH" : "PIXEL");
     else if (row == ROW_STYLE)
         snprintf(out, size, "%s", index ? "CLASSIC" : "NORDIC");
+    else if (row == ROW_FPS)
+        upper(out, size, fps_names[index]);
     else if (row == ROW_LIGHTING) {
         int hour = boat_title_lighting_hour((unsigned)index);
         if (hour >= 0)
@@ -680,6 +710,14 @@ static const char *graphics_hint(const BoatTitleSettings *s, int row)
                                       : "SELECT LOW TO CHANGE EDGE SMOOTHING";
     case ROW_LIGHTING:
         return "WORKING HARBOUR USES ITS OWN CLOCK";
+    case ROW_FPS:
+        if (!graphics_count(s, row))
+            return "THE BROWSER CONTROLS FRAME TIMING";
+        if (s->fps == BOAT_FPS_SYNC)
+            return "SYNC GAMEPLAY WITH DISPLAY REFRESH";
+        if (s->fps == BOAT_FPS_UNCAPPED)
+            return "NO FRAME LIMIT - HIGHER POWER USE";
+        return "GAMEPLAY FPS TARGET - VSYNC OFF";
     case ROW_STYLE:
         return s->classic_water ? "CLASSIC WATER ON EVERY MAP"
                                 : "NORDIC IN BASIN AND HARBOUR, CLASSIC ELSEWHERE";
@@ -735,7 +773,7 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
             graphics_value(row, graphics_current(s, row), plain, sizeof(plain));
             snprintf(value, size, "< %s >", plain);
         } else if (row != ROW_GRAPHICS_BACK)
-            snprintf(value, size, "LOW ONLY");
+            snprintf(value, size, "%s", row == ROW_FPS ? "BROWSER" : "LOW ONLY");
         return;
     }
     if (t->panel == PANEL_HOST) {
@@ -2887,6 +2925,8 @@ void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)
             s->waves = !strcmp(value, "on");
         else if (!strcmp(line, "smooth_edges"))
             s->smooth_edges = !strcmp(value, "on");
+        else if (!strcmp(line, "fps"))
+            boat_fps_parse(value, &s->fps);
         else if (!strcmp(line, "water_style"))
             s->classic_water = !strcmp(value, "classic");
         else if (!strcmp(line, "resolution"))
@@ -2928,6 +2968,7 @@ void boat_title_save(const BoatTitleSettings *s)
                                                  : boat_location(s->location)->name,
         s->waves ? "on" : "off", s->smooth_edges ? "on" : "off",
         boat_title_outer_content(s->outer_content));
+    fprintf(file, "fps=%s\n", fps_names[s->fps]);
     fprintf(file, "water_style=%s\n", s->classic_water ? "classic" : "nordic");
     fprintf(file, "resolution=%s\n", boat_resolution_name(s->resolution));
     fprintf(file, "lighting=%s\n", boat_title_lighting(s->lighting));

@@ -247,7 +247,8 @@ static void usage(void)
         stdout, "--lighting-hour H", "Fixed full-day hour override; --time stays drive time");
     cli_usage_line(
         stdout, "--no-far-detail", "Draw distant scenery at full detail, for comparison");
-    cli_usage_line(stdout, "--no-vsync", "Pace at exactly 60 Hz");
+    cli_usage_line(stdout, "--fps MODE", "Native gameplay: sync (default), 60, 120 or uncapped");
+    cli_usage_line(stdout, "--no-vsync", "Alias for --fps 60");
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
@@ -907,7 +908,7 @@ static int study(int argc, char **argv)
     bool profiler_visible = false;
     const char *performance_report = NULL;
     bool performance_capture = true;
-    bool vsync = true;
+    BoatFps fps = BOAT_FPS_SYNC;
     bool verbose = false;
     int frame_limit = 0;
     const char *frame_capture = NULL; // Saved from the window at the last of --frames.
@@ -1003,7 +1004,10 @@ static int study(int argc, char **argv)
         } else if (strcmp(argv[i], "--no-performance-capture") == 0) {
             performance_capture = false;
         } else if (strcmp(argv[i], "--no-vsync") == 0) {
-            vsync = false;
+            fps = BOAT_FPS_60;
+        } else if (strcmp(argv[i], "--fps") == 0 && i + 1 < argc) {
+            if (!boat_fps_parse(argv[++i], &fps))
+                goto invalid;
         } else if (study_option(argv[i])) {
             fprintf(stderr,
                 "%s is a developer study: run it with wake_study, built beside wake_velocity "
@@ -1431,7 +1435,7 @@ static int study(int argc, char **argv)
     if (wake_objects)
         player_wake = false;
 #if defined(__EMSCRIPTEN__)
-    (void)vsync;
+    fps = BOAT_FPS_SYNC; // The browser owns scheduling.
     (void)location_set;
 #endif
     if (course || ghost_path)
@@ -1859,6 +1863,7 @@ static int study(int argc, char **argv)
     wake_app_session_canvas(resolution, width, height);
     if (!boat_ui_load())
         goto cleanup;
+    bool vsync = fps == BOAT_FPS_SYNC;
     wake_app_session_open(vsync);
     if (scenery_deferred && !scenery_ready(location, assets)) {
         fprintf(stderr, "Cannot load the %s scenery: %s.\n", location->name,
@@ -1876,7 +1881,10 @@ static int study(int argc, char **argv)
         }
     }
     FramePacer pacer;
-    frame_pacer_init_window(&pacer);
+    if (vsync)
+        frame_pacer_init_window(&pacer);
+    else
+        frame_pacer_init(&pacer, fps == BOAT_FPS_60 ? 60 : fps == BOAT_FPS_120 ? 120 : 0);
     // A joined room can replace the launch location before GPU allocation.
     bool nordic_harbour = false;
     if (gpu_enabled) {
@@ -3263,6 +3271,8 @@ cleanup:
             UnloadTexture(texture);
         if (window_owned)
             CloseWindow();
+        else
+            wake_app_title_resume();
     }
     boat_minimap_destroy(&minimap);
     boat_cpu_view_destroy(&cpu_view);

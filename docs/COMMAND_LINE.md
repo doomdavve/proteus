@@ -440,8 +440,11 @@ session light as well as the world because both use fixed ticks.
 ```
 
 Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6 on `outer`.
-`--fixed-fov` holds 55° instead of widening with speed. `--no-vsync` paces gameplay at
-60 Hz; the title uses vsync. `--verbose` reports graphics/window and resource startup.
+`--fixed-fov` holds 55° instead of widening with speed.
+`--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
+`--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables
+sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
+The title uses display sync. `--verbose` reports graphics/window and resource startup.
 F3 or `--profiler` shows rolling frame timings; GPU scene time measures CPU submission,
 not GPU execution. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).

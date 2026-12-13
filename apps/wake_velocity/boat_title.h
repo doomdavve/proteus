@@ -5,6 +5,16 @@
 
 #include <stdbool.h>
 
+typedef enum {
+    BOAT_FPS_SYNC,
+    BOAT_FPS_60,
+    BOAT_FPS_120,
+    BOAT_FPS_UNCAPPED,
+    BOAT_FPS_COUNT
+} BoatFps;
+
+bool boat_fps_parse(const char *text, BoatFps *fps);
+
 // Wake Velocity title screen for wake_velocity's no-argument launch. It draws into the already open
 // window with its own presentation clock and never touches a boat session.
 typedef struct {
@@ -15,6 +25,7 @@ typedef struct {
     unsigned location;
     WakeWorlds *worlds; // Not remembered: the registry's offers; NULL (defaults) for none.
     bool waves, smooth_edges;
+    BoatFps fps; // Native gameplay only. The title always requests display sync.
     bool classic_water; // Otherwise use Nordic where available.
     BoatResolution resolution; // Scene pixels for the title and every launch from it.
     unsigned skin; // Single-player livery; rooms colour boats by slot.

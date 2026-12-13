@@ -183,6 +183,30 @@ static void check_graphics(void)
     CHECK(boat_title_graphics_cli(&settings, args) == 1 && !strcmp(args[0], "--gpu-aa"));
 }
 
+static void check_fps(void)
+{
+    BoatTitleSettings settings;
+    char *args[BOAT_TITLE_GRAPHICS_ARGS];
+    load_text(&settings, "smooth_edges=off\n");
+    CHECK(settings.fps == BOAT_FPS_SYNC);
+    load_text(&settings, "fps=invalid\nsmooth_edges=off\n");
+    CHECK(settings.fps == BOAT_FPS_SYNC);
+    CHECK(boat_title_graphics_cli(&settings, args) == 0);
+    const char *names[] = { "sync", "60", "120", "uncapped" };
+    for (int i = 0; i < BOAT_FPS_COUNT; ++i) {
+        char line[32];
+        snprintf(line, sizeof(line), "fps=%s\n", names[i]);
+        settings.fps = (BoatFps)i;
+        boat_title_save(&settings);
+        CHECK(file_contains(line));
+        boat_title_load(&settings, NULL);
+        CHECK(settings.fps == (BoatFps)i);
+        CHECK(boat_title_graphics_cli(&settings, args) == (i ? 2 : 0));
+        if (i)
+            CHECK(!strcmp(args[0], "--fps") && !strcmp(args[1], names[i]));
+    }
+}
+
 static void check_resolution(void)
 {
     BoatTitleSettings settings;
@@ -474,6 +498,7 @@ int main(int argc, char **argv)
     check_missing_and_old();
     check_resolution();
     check_graphics();
+    check_fps();
     check_legacy_and_hours();
     check_rejected();
     check_invalid_enum();

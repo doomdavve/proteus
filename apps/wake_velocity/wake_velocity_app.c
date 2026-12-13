@@ -41,3 +41,9 @@ void wake_app_session_open(bool vsync)
     if (!vsync)
         ClearWindowState(FLAG_VSYNC_HINT);
 }
+
+void wake_app_title_resume(void)
+{
+    if (!IsWindowState(FLAG_VSYNC_HINT))
+        SetWindowState(FLAG_VSYNC_HINT);
+}
