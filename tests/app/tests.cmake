@@ -169,7 +169,7 @@ proteus_add_case_tests(boat_local validate_boat_local LABELS core cpu)
 # G5e: a generated world's launch, reset and named starts.
 add_executable(validate_boat_launch tests/app/validate_boat_launch.c)
 target_link_libraries(validate_boat_launch PRIVATE proteus_local_drive proteus_render
-  proteus_boat_session)
+  proteus_boat_session proteus_boat_deflate)
 target_compile_options(validate_boat_launch PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_local_launch validate_boat_launch LABELS core cpu)
 # Every PLACE the title offers opens its package through the title's own arguments.

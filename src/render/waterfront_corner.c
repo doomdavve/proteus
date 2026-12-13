@@ -22,44 +22,26 @@ Vector3 waterfront_corner_position(float u, float height, float v)
         105.9f + .11952f * u + .99284f * v };
 }
 
-// The bake's four building tints; roofs are each tint darkened by 30.
-static const Color building_tints[] = { { 166, 173, 195, 255 }, { 185, 183, 191, 255 },
-    { 154, 166, 188, 255 }, { 190, 177, 163, 255 } };
-
 bool waterfront_building_wall(Color color)
 {
-    for (size_t i = 0; i < sizeof(building_tints) / sizeof(building_tints[0]); ++i)
-        if (ColorIsEqual(color, building_tints[i]))
-            return true;
-    return false;
+    return boat_scenery_building_wall(boat_color_from_rl(color));
 }
 
 bool waterfront_facade_triangle(Vector3 a, Vector3 b, Vector3 c, Color color)
 {
-    Vector3 normal
-        = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
-    float top = fmaxf(a.y, fmaxf(b.y, c.y));
-    float bottom = fminf(a.y, fminf(b.y, c.y));
-    return fabsf(normal.y) < .15f && waterfront_building_wall(color) && top - bottom >= 5.5f;
+    return boat_scenery_facade_triangle(boat_vec3_from_rl(a), boat_vec3_from_rl(b),
+        boat_vec3_from_rl(c), boat_color_from_rl(color));
 }
 
 bool waterfront_facade_role(unsigned char role, Vector3 a, Vector3 b, Vector3 c, Color color)
 {
-    if (role == BOAT_SCENERY_ROLE_NONE)
-        return waterfront_facade_triangle(a, b, c, color);
-    Vector3 normal
-        = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
-    return boat_scenery_role_is_wall(role) && fabsf(normal.y) < .15f;
+    return boat_scenery_facade_role(role, boat_vec3_from_rl(a), boat_vec3_from_rl(b),
+        boat_vec3_from_rl(c), boat_color_from_rl(color));
 }
 
 bool waterfront_building_roof(Color color)
 {
-    for (size_t i = 0; i < sizeof(building_tints) / sizeof(building_tints[0]); ++i) {
-        Color tint = building_tints[i];
-        if (color.r == tint.r - 30 && color.g == tint.g - 30 && color.b == tint.b - 30)
-            return true;
-    }
-    return false;
+    return boat_scenery_building_roof(boat_color_from_rl(color));
 }
 
 bool waterfront_window_wall(Color color, Vector3 a, Vector3 c, Vector3 b)

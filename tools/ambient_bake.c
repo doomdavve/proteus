@@ -11,10 +11,8 @@
  */
 #include "core/boat_location.h"
 #include "core/boat_map.h"
-#include "raylib.h"
-#include "render/boat_raylib_types.h"
-#include "render/waterfront_corner.h"
 #include "scenery/boat_ambient.h"
+#include "scenery/boat_deflate.h"
 #include "scenery/boat_scenery.h"
 #include "support/boat_test_location.h"
 
@@ -236,8 +234,7 @@ static unsigned char corner(Bake *b, size_t i, int j, unsigned *serial)
     BoatVec3 c = scale(add(add(v[0], v[1]), v[2]), 1 / 3.0f);
     const unsigned char *roles = boat_scenery_roles(b->scenery);
     bool facade = !boat_map_is_bridge_triangle(b->scenery, i)
-        && waterfront_facade_role(roles ? roles[i] : 0, boat_vec3_to_rl(v[0]),
-            boat_vec3_to_rl(v[1]), boat_vec3_to_rl(v[2]), boat_color_to_rl(t->color));
+        && boat_scenery_facade_role(roles ? roles[i] : 0, v[0], v[1], v[2], t->color);
     int samples = facade ? 1 : (int)(sizeof(region) / sizeof(region[0]));
     float closed = 0;
     for (int s = 0; s < samples; ++s) {
@@ -307,7 +304,6 @@ int main(int argc, char **argv)
             "usage: ambient_bake --map river|outer --out FILE | --check FILE | --stats\n", stderr);
         return 2;
     }
-    SetTraceLogLevel(LOG_WARNING);
     char path[4096];
     if (!boat_scenery_path(location, PROTEUS_SOURCE_DIR "/assets/", path, sizeof(path))
         || !boat_scenery_load(location->map, path)) {
@@ -332,15 +328,15 @@ int main(int argc, char **argv)
             printf(" %d-%d:%zu", i * 32, i * 32 + 31, bins[i]);
         printf("\n");
     }
-    int compressed = 0;
-    unsigned char *deflated = CompressData(corners, (int)count, &compressed);
-    size_t size = BOAT_AMBIENT_HEADER + (size_t)compressed;
+    size_t compressed = 0;
+    unsigned char *deflated = boat_deflate(corners, count, &compressed);
+    size_t size = BOAT_AMBIENT_HEADER + compressed;
     unsigned char *file = deflated ? malloc(size) : NULL;
     int result = !file;
     if (file) {
-        boat_ambient_header(file, scenery->mesh->triangle_count, boat_ambient_key(scenery->mesh),
-            (size_t)compressed);
-        memcpy(file + BOAT_AMBIENT_HEADER, deflated, (size_t)compressed);
+        boat_ambient_header(
+            file, scenery->mesh->triangle_count, boat_ambient_key(scenery->mesh), compressed);
+        memcpy(file + BOAT_AMBIENT_HEADER, deflated, compressed);
     }
     if (file && out) {
         FILE *f = fopen(out, "wb");
@@ -360,7 +356,7 @@ int main(int argc, char **argv)
         else
             printf("ambient=ok map=%s\n", name);
     }
-    MemFree(deflated);
+    free(deflated);
     free(file);
     free(corners);
     boat_scenery_unload();

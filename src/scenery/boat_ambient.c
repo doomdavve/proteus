@@ -1,14 +1,12 @@
 #include "scenery/boat_ambient.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_map.h"
+#include "scenery/boat_inflate.h"
 #include "scenery/boat_scenery.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-// raylib 6.0 builds its DEFLATE decoder (external/sinfl.h) into rcore.c; see boat_scenery.c.
-extern int sinflate(void *out, int cap, const void *in, int size);
 
 typedef struct {
     const BoatMapDescription *map; // NULL: free slot.
@@ -114,7 +112,7 @@ bool boat_ambient_load_bytes(const BoatMapDescription *map, const void *bytes, s
     unsigned char *corners = malloc(payload ? payload : 1);
     if (!corners)
         return false;
-    if (sinflate(corners, (int)payload, h + BOAT_AMBIENT_HEADER, (int)packed) != (int)payload) {
+    if (!boat_inflate(h + BOAT_AMBIENT_HEADER, packed, corners, payload)) {
         free(corners);
         return false;
     }

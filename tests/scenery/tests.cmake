@@ -14,7 +14,7 @@ set_tests_properties(boat_outer_map PROPERTIES PASS_REGULAR_EXPRESSION "boat_out
 # Solo minimap: baked chart, projection, markers and trim; --screenshot writes review captures.
 # Adventure A3.5i: scenery packs load once, match the compiled water and reject bad input.
 add_executable(validate_boat_scenery tests/scenery/validate_boat_scenery.c)
-target_link_libraries(validate_boat_scenery PRIVATE proteus_render)
+target_link_libraries(validate_boat_scenery PRIVATE proteus_render proteus_boat_deflate)
 target_compile_options(validate_boat_scenery PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_scenery COMMAND validate_boat_scenery)
 set_tests_properties(boat_scenery PROPERTIES PASS_REGULAR_EXPRESSION "boat_scenery=ok")
@@ -44,7 +44,8 @@ endif()
 
 # G5d: load, play and leave run-time worlds at reused addresses; release refusal and slots.
 add_executable(validate_boat_world_lifetime tests/scenery/validate_boat_world_lifetime.c)
-target_link_libraries(validate_boat_world_lifetime PRIVATE proteus_render proteus_boat_session)
+target_link_libraries(validate_boat_world_lifetime PRIVATE proteus_render proteus_boat_session
+  proteus_boat_deflate)
 target_compile_options(validate_boat_world_lifetime PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_world_lifetime COMMAND validate_boat_world_lifetime)
 set_tests_properties(boat_world_lifetime PROPERTIES LABELS "cpu"
@@ -71,7 +72,8 @@ set_tests_properties(boat_world_agreement PROPERTIES LABELS "core;cpu"
 # G5h2: the world pack loader over the packs of tests/tools/world_pack_fixtures.py. The mutations
 # list (Python's verdict on seeded damage) and the byte-by-byte sweeps are slow.
 add_executable(validate_boat_world_pack tests/scenery/validate_boat_world_pack.c)
-target_link_libraries(validate_boat_world_pack PRIVATE proteus_render proteus_boat_session)
+target_link_libraries(validate_boat_world_pack PRIVATE proteus_render proteus_boat_session
+  proteus_boat_deflate)
 target_compile_options(validate_boat_world_pack PRIVATE ${PROTEUS_WARNINGS})
 if(Python3_FOUND)
   set(PROTEUS_WORLD_PACKS "${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures")

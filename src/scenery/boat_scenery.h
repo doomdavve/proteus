@@ -151,4 +151,12 @@ bool boat_scenery_unload(void);
 void boat_scenery_borrow(const BoatMapDescription *full);
 void boat_scenery_return(const BoatMapDescription *full);
 
+// Legacy building wall/roof tint checks and facade triangle classification (used by renderers and
+// ambient_bake).
+bool boat_scenery_building_wall(BoatColor color);
+bool boat_scenery_building_roof(BoatColor color);
+bool boat_scenery_facade_triangle(BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
+bool boat_scenery_facade_role(
+    unsigned char role, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
+
 #endif

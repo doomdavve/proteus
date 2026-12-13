@@ -5,6 +5,8 @@
 #include "core/waterfront_outer.h"
 #include "render/waterfront_corner.h"
 #include "scenery/boat_ambient.h"
+#include "scenery/boat_deflate.h"
+#include "scenery/boat_inflate.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/building_windows.h"
 #include "support/boat_test_scenery.h"
@@ -71,15 +73,15 @@ static bool ambient_rejected(const unsigned char *copy, size_t size)
 // A sidecar file of CORNERS (three per triangle of MESH), or NULL.
 static unsigned char *ambient_file(const Mesh3D *mesh, const unsigned char *corners, size_t *size)
 {
-    int packed = 0;
-    unsigned char *stream = CompressData(corners, (int)(mesh->triangle_count * 3), &packed);
-    unsigned char *file = stream ? malloc(BOAT_AMBIENT_HEADER + (size_t)packed) : NULL;
+    size_t packed = 0;
+    unsigned char *stream = boat_deflate(corners, mesh->triangle_count * 3, &packed);
+    unsigned char *file = stream ? malloc(BOAT_AMBIENT_HEADER + packed) : NULL;
     if (file) {
-        boat_ambient_header(file, mesh->triangle_count, boat_ambient_key(mesh), (size_t)packed);
-        memcpy(file + BOAT_AMBIENT_HEADER, stream, (size_t)packed);
-        *size = BOAT_AMBIENT_HEADER + (size_t)packed;
+        boat_ambient_header(file, mesh->triangle_count, boat_ambient_key(mesh), packed);
+        memcpy(file + BOAT_AMBIENT_HEADER, stream, packed);
+        *size = BOAT_AMBIENT_HEADER + packed;
     }
-    MemFree(stream);
+    free(stream);
     return file;
 }
 
@@ -227,6 +229,13 @@ int main(void)
     memcpy(copy, pack, size);
     put32(copy + 20, 2737); // Bridge range before the water ends.
     CHECK(rejected(copy, size));
+    memcpy(copy, pack, size);
+    copy[32] |= 0x06; // Invalid DEFLATE block type (BTYPE=3) in main payload.
+    CHECK(rejected(copy, size));
+    memcpy(copy, pack, size);
+    put32(copy + 4, 1); // Truncated v1 main DEFLATE stream.
+    put32(copy + 28, 8);
+    CHECK(rejected(copy, 32 + 8));
     size_t river_size = 0;
     unsigned char *river_pack = read_file(RIVER_PACK, &river_size);
     CHECK(river_pack && rejected(river_pack, river_size)); // Another map's water.
@@ -461,6 +470,9 @@ int main(void)
     memcpy(bad, atlas, atlas_size);
     bad[atlas_size] = 0;
     CHECK(atlas_rejected(bad, atlas_size + 1)); // Trailing bytes.
+    memcpy(bad, atlas, atlas_size);
+    bad[BOAT_WATER_ATLAS_HEADER] |= 0x06; // Invalid DEFLATE block type (BTYPE=3).
+    CHECK(atlas_rejected(bad, atlas_size)); // Corrupt DEFLATE stream.
     const size_t fields[]
         = { 0, 4, 8, 12, 24, 28, 36, 44 }; // Magic, version, sizes, spacing, key, payload, zero.
     const uint32_t values[] = { 0, 2, 4097, 1, 0, 1, 4, 1 };
@@ -506,6 +518,9 @@ int main(void)
     memcpy(bad, ambient, ambient_size);
     bad[ambient_size] = 0;
     CHECK(ambient_rejected(bad, ambient_size + 1)); // Trailing bytes.
+    memcpy(bad, ambient, ambient_size);
+    bad[BOAT_AMBIENT_HEADER] |= 0x06; // Invalid DEFLATE block type (BTYPE=3).
+    CHECK(ambient_rejected(bad, ambient_size)); // Corrupt DEFLATE stream.
     // Magic, version, triangle count, key, payload, compressed bytes and the zero word.
     const size_t ambient_fields[] = { 0, 4, 8, 12, 20, 24, 28 };
     const uint32_t ambient_values[] = { 0, 2, 1, 1, 3, 1, 1 };
@@ -538,6 +553,35 @@ int main(void)
     CHECK(!boat_ambient_load_location(basin, PROTEUS_SOURCE_DIR "/assets/"));
     free(bad);
     free(ambient);
+
+    // Bounded DEFLATE round-trip and exact size/input bounds checks.
+    {
+        size_t empty_size = 0;
+        unsigned char *empty_stream = boat_deflate(NULL, 0, &empty_size);
+        CHECK(empty_stream && empty_size == 2);
+        unsigned char dummy = 0x5A;
+        CHECK(boat_inflate(empty_stream, empty_size, &dummy, 0) && dummy == 0x5A);
+        CHECK(!boat_inflate(empty_stream, empty_size, &dummy, 1));
+        free(empty_stream);
+
+        unsigned char sample[512], restored[512 + 4], padded[512 + 16];
+        for (size_t i = 0; i < sizeof(sample); ++i)
+            sample[i] = (unsigned char)((i * 37u) ^ (i / 11u));
+        size_t deflated_size = 0;
+        unsigned char *deflated = boat_deflate(sample, sizeof(sample), &deflated_size);
+        CHECK(deflated && deflated_size > 0 && deflated_size <= sizeof(padded) - 1);
+        memset(restored, 0xA5, sizeof(restored));
+        CHECK(boat_inflate(deflated, deflated_size, restored, sizeof(sample)));
+        CHECK(memcmp(restored, sample, sizeof(sample)) == 0);
+        CHECK(restored[sizeof(sample)] == 0xA5);
+        CHECK(!boat_inflate(deflated, deflated_size, restored, sizeof(sample) - 1));
+        CHECK(!boat_inflate(deflated, deflated_size, restored, sizeof(sample) + 1));
+        CHECK(!boat_inflate(deflated, deflated_size - 1, restored, sizeof(sample)));
+        memcpy(padded, deflated, deflated_size);
+        padded[deflated_size] = 0;
+        CHECK(!boat_inflate(padded, deflated_size + 1, restored, sizeof(sample)));
+        free(deflated);
+    }
 
     boat_scenery_unload();
     CHECK(!boat_scenery_of(&waterfront_outer_map) && !boat_scenery_of(&waterfront_city_river_map));

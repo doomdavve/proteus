@@ -76,7 +76,8 @@ foreach(target boat_banking_review boat_flag_review boat_fleet_review)
   target_link_libraries(${target} PRIVATE proteus_boat_session proteus_gpu)
 endforeach()
 # The drive library adds boat_profile statistics to the session.
-target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer)
+target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
+  proteus_boat_deflate)
 # P3.3b display-free objective inspection and native checkpoint/seek review.
 add_executable(boat_plugin_review boat_plugin_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_plugin.c)
 target_link_libraries(boat_plugin_review PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
@@ -88,12 +89,12 @@ target_link_libraries(boat_plugin_bench PRIVATE proteus_plugins proteus_boat_ses
 target_compile_options(boat_plugin_bench PRIVATE ${PROTEUS_WARNINGS})
 # Graphics G4: each map's water atlas sidecar rebakes byte for byte from its compiled water.
 add_executable(water_atlas_bake water_atlas_bake.c)
-target_link_libraries(water_atlas_bake PRIVATE proteus_render)
+target_link_libraries(water_atlas_bake PRIVATE proteus_render proteus_boat_deflate)
 target_compile_options(water_atlas_bake PRIVATE ${PROTEUS_WARNINGS})
 
 # Graphics G5c: each map's ambient occlusion sidecar rebakes byte for byte from its scenery pack.
 add_executable(ambient_bake ambient_bake.c)
-target_link_libraries(ambient_bake PRIVATE proteus_render)
+target_link_libraries(ambient_bake PRIVATE proteus_boat_scenery proteus_boat_deflate)
 target_compile_options(ambient_bake PRIVATE ${PROTEUS_WARNINGS})
 add_executable(boat_bot boat_bot.c ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c)
 

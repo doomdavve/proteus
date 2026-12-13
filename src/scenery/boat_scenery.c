@@ -1,8 +1,10 @@
 #include "scenery/boat_scenery.h"
 #include "core/boat_generated_world.h"
+#include "core/boat_math.h"
 #include "core/waterfront_city.h"
 #include "core/waterfront_outer.h"
 #include "scenery/boat_ambient.h"
+#include "scenery/boat_inflate.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/building_windows.h"
 
@@ -11,10 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-// raylib 6.0 builds its DEFLATE decoder (external/sinfl.h) into rcore.c. DecompressData would
-// allocate and wipe a 64 MB scratch buffer per call; the pack states its exact size instead.
-extern int sinflate(void *out, int cap, const void *in, int size);
 
 enum {
     PACK_MAGIC = 0x4E435350,
@@ -374,7 +372,7 @@ static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *by
     size_t tail = size - PACK_HEADER - packed;
     if ((version == PACK_VERSION_1 && tail) || (version == PACK_VERSION_3 && tail < BUILDING_HEAD)
         || (version == PACK_VERSION && tail < 8 + 2)
-        || sinflate(out, (int)payload, h + PACK_HEADER, (int)packed) != (int)payload) {
+        || !boat_inflate(h + PACK_HEADER, packed, out, payload)) {
         free(out);
         return BOAT_SCENERY_MALFORMED;
     }
@@ -407,12 +405,11 @@ static BoatSceneryCause load_bytes(const BoatMapDescription *map, const void *by
     if (version == PACK_VERSION) {
         const unsigned char *block = h + PACK_HEADER + packed;
         uint32_t raw = u32(block);
-        // The inflater does not bound corrupt input, so a truncated or damaged stream is refused
-        // by its checksum first.
+        // Verify the checksum before allocating and inflating the record block.
         bool intact = crc32_of(block + 8, tail - 8) == u32(block + 4);
         unsigned char *records
             = intact && raw >= BUILDING_HEAD && raw <= INT32_MAX ? malloc(raw) : NULL;
-        bool read = records && sinflate(records, (int)raw, block + 8, (int)(tail - 8)) == (int)raw
+        bool read = records && boat_inflate(block + 8, tail - 8, records, raw)
             && unshuffle_records(records, raw)
             && read_buildings(slot, records, raw, triangles, water);
         free(records);
@@ -612,4 +609,45 @@ void boat_scenery_return(const BoatMapDescription *full)
     Scenery *s = pack(full);
     if (s && s->views)
         --s->views;
+}
+
+// The bake's four building tints; roofs are each tint darkened by 30.
+static const BoatColor building_tints[] = { { 166, 173, 195, 255 }, { 185, 183, 191, 255 },
+    { 154, 166, 188, 255 }, { 190, 177, 163, 255 } };
+
+bool boat_scenery_building_wall(BoatColor color)
+{
+    for (size_t i = 0; i < sizeof(building_tints) / sizeof(building_tints[0]); ++i) {
+        BoatColor tint = building_tints[i];
+        if (color.r == tint.r && color.g == tint.g && color.b == tint.b && color.a == tint.a)
+            return true;
+    }
+    return false;
+}
+
+bool boat_scenery_building_roof(BoatColor color)
+{
+    for (size_t i = 0; i < sizeof(building_tints) / sizeof(building_tints[0]); ++i) {
+        BoatColor tint = building_tints[i];
+        if (color.r == tint.r - 30 && color.g == tint.g - 30 && color.b == tint.b - 30)
+            return true;
+    }
+    return false;
+}
+
+bool boat_scenery_facade_triangle(BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color)
+{
+    BoatVec3 normal = boat_vec3_norm(boat_vec3_cross(boat_vec3_sub(b, a), boat_vec3_sub(c, a)));
+    float top = fmaxf(a.y, fmaxf(b.y, c.y));
+    float bottom = fminf(a.y, fminf(b.y, c.y));
+    return fabsf(normal.y) < .15f && boat_scenery_building_wall(color) && top - bottom >= 5.5f;
+}
+
+bool boat_scenery_facade_role(
+    unsigned char role, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color)
+{
+    if (role == BOAT_SCENERY_ROLE_NONE)
+        return boat_scenery_facade_triangle(a, b, c, color);
+    BoatVec3 normal = boat_vec3_norm(boat_vec3_cross(boat_vec3_sub(b, a), boat_vec3_sub(c, a)));
+    return boat_scenery_role_is_wall(role) && fabsf(normal.y) < .15f;
 }

@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 in progress (RE2.1–RE2.2 complete 2026-12-13).
-Current milestone: RE2 on `feat/raylib-exit-m2`; RE2.2 project math and core/net raylib unlink complete.
-Open: RE2.3–RE2.5, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 in progress (RE2.1–RE2.3 complete 2026-12-13).
+Current milestone: RE2 on `feat/raylib-exit-m2`; RE2.3 bounded DEFLATE and `ambient_bake` raylib unlink complete.
+Open: RE2.4–RE2.5, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE2.3 (vendor `sdefl.h`, replace `sinflate`/`CompressData` in scenery and bake tools, unlink raylib from `proteus_boat_scenery` and `ambient_bake`).
+Next: RE2.4 (vendor `stb_image`/`stb_image_write`, standalone image/BMFont helpers, unlink raylib from `water_atlas_bake`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -363,19 +363,29 @@ playable and obey `tests/lint/check_module_includes.py`.
   `link.txt`/`nm`/`otool -L` confirming zero `raylib`/`OpenGL`/`Cocoa` link or symbol dependencies
   in `boat_server`, `boat_bot`, `proteus_boat_core`, `proteus_boat_net`, `proteus_plugin_data`,
   `proteus_plugins` and `proteus_work_session`. Full `ctest --preset full` remains for RE2.5.
-- **RE2.3 Bounded DEFLATE and bake tools (`boat_inflate` + `sdefl.h`):** Pin and vendor `sdefl.h`
-  (MIT option, matching the RE1.3 checksum with license notice) under `third_party/`. Replace all
-  private `extern int sinflate(...)` declarations in `src/scenery/boat_scenery.c`,
-  `src/scenery/boat_water_atlas.c` and `src/scenery/boat_ambient.c` with bounded
-  `src/scenery/boat_inflate.[ch]`. Replace raylib `CompressData` in `tools/water_atlas_bake.c`,
-  `tools/ambient_bake.c`, `tests/scenery/validate_boat_scenery.c`,
-  `tests/scenery/validate_boat_world_pack.c` and `tests/support/boat_test_generated.h` with
-  `sdefl`.
-  *Acceptance:* `validate_boat_scenery`, `validate_boat_world_pack` and water-atlas/ambient checks
-  pass against shipped `assets/geometry/*/{scenery,water_atlas,ambient}.bin`, verifying exact
-  output sizes, truncated/corrupt/oversized rejection, cooperative load cancellation and
-  round-trip byte compatibility with raylib 6.0 `CompressData`; `ambient_bake` links without
-  `libraylib.a`.
+- **RE2.3 Bounded DEFLATE and bake tools (`boat_inflate` + `sdefl.h`, complete 2026-12-13):**
+  Vendored unmodified `sdefl.h` (`third_party/sdefl/sdefl.h`, SHA-256
+  `a239c851da08bd9ca4613a298ba6596a67109984c60976246eadef5ad9907a08`, MIT `LICENSE` and
+  `README.md`). Added `src/scenery/boat_deflate.[ch]` (`proteus_boat_deflate`, prefixing
+  sdefl's external symbols so targets still linking raylib do not collide) and replaced `CompressData`/
+  `MemFree` in `tools/water_atlas_bake.c`, `tools/ambient_bake.c`,
+  `tests/scenery/validate_boat_scenery.c`, `tests/scenery/validate_boat_world_pack.c` and
+  `tests/support/boat_test_generated.h`. Replaced all `extern int sinflate(...)` declarations in
+  `src/scenery/boat_scenery.c`, `src/scenery/boat_water_atlas.c` and `src/scenery/boat_ambient.c`
+  with bounded `boat_inflate` (`boat_inflate_work` preserved in `boat_world_pack.c`) and removed
+  `PRIVATE raylib` from `proteus_boat_scenery`. Moved legacy building tint/facade-role helpers
+  into `src/scenery/boat_scenery.[ch]` (`waterfront_corner.c` delegates to them) and switched
+  `tools/ambient_bake.c` to `proteus_boat_scenery` + `proteus_boat_deflate` (zero `proteus_render`
+  or `raylib` link).
+  *Verified (2026-12-13, macOS arm64 Debug):* warning-clean full build (0 warnings),
+  `clang-format --dry-run --Werror` clean on all modified C/H files, `ctest --preset quick`
+  (459/459; 9 ENet loopback cases run outside sandbox), 28/28 targeted boundary/scenery/atlas/
+  ambient/world-pack checks (`module_includes`, `module_includes_self_test`, `plugin_data_boundary`,
+  `boat_core_boundary`, `boat_net_boundary`, `boat_scenery`, `boat_world_lifetime`,
+  `water_atlas_{river,outer}`, `ambient_{river,outer}`, `boat_world_pack*`), and
+  `link.txt`/`otool -L`/`nm -u` confirming zero `raylib`/`OpenGL`/`Cocoa` dependencies in
+  `proteus_boat_scenery`, `proteus_boat_deflate` and `ambient_bake`. Full `ctest --preset full`
+  remains for RE2.5.
 - **RE2.4 Standalone image and BMFont decoders (`stb_image`, `stb_image_write`, BMFont):** Pin
   and vendor `stb_image.h` (2.30) and `stb_image_write.h` (1.16, MIT option, matching RE1.3
   checksums with license notices) under `third_party/`. Add a narrow raylib-free image buffer +

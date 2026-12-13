@@ -4,8 +4,8 @@
 #include "core/boat_generated_world.h"
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
-#include "raylib.h"
 #include "scenery/boat_ambient.h"
+#include "scenery/boat_deflate.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
 
@@ -143,19 +143,19 @@ static inline unsigned char *test_generated_pack(const TestGenerated *w, size_t 
         return NULL;
     memcpy(payload, w->vertices, sizeof(w->vertices));
     memcpy(payload + sizeof(w->vertices), w->triangles, sizeof(w->triangles));
-    int packed = 0;
-    unsigned char *stream = CompressData(payload, (int)raw, &packed);
+    size_t packed = 0;
+    unsigned char *stream = boat_deflate(payload, raw, &packed);
     free(payload);
-    unsigned char *file = stream ? malloc(32 + (size_t)packed) : NULL;
+    unsigned char *file = stream ? malloc(32 + packed) : NULL;
     if (file) {
         const uint32_t words[8] = { 0x4E435350, 1, 4 + 4 * 4, 2 + TEST_GENERATED_LAND, 2,
             2 + TEST_GENERATED_LAND, (uint32_t)raw, (uint32_t)packed };
         for (int i = 0; i < 8; ++i)
             test_generated_put32(file + 4 * i, words[i]);
-        memcpy(file + 32, stream, (size_t)packed);
-        *size = 32 + (size_t)packed;
+        memcpy(file + 32, stream, packed);
+        *size = 32 + packed;
     }
-    MemFree(stream);
+    free(stream);
     return file;
 }
 
@@ -174,25 +174,24 @@ static inline bool test_generated_load(const TestGenerated *w)
             &texels[4 * i], (unsigned char[]) { 200, 100, 10, (unsigned char)(50 + w->kind) }, 4);
     memset(corners + 6, 20 + w->kind, sizeof(corners) - 6);
     unsigned char file[1024];
-    int packed = 0;
-    unsigned char *stream = CompressData(texels, sizeof(texels), &packed);
-    ok = stream && (size_t)packed + BOAT_WATER_ATLAS_HEADER <= sizeof(file);
+    size_t packed = 0;
+    unsigned char *stream = boat_deflate(texels, sizeof(texels), &packed);
+    ok = stream && packed + BOAT_WATER_ATLAS_HEADER <= sizeof(file);
     if (ok) {
-        boat_water_atlas_header(
-            file, 4, 4, -160, -160, 64, boat_water_atlas_key(&w->map), (size_t)packed);
-        memcpy(file + BOAT_WATER_ATLAS_HEADER, stream, (size_t)packed);
-        ok = boat_water_atlas_load_bytes(&w->map, file, BOAT_WATER_ATLAS_HEADER + (size_t)packed);
+        boat_water_atlas_header(file, 4, 4, -160, -160, 64, boat_water_atlas_key(&w->map), packed);
+        memcpy(file + BOAT_WATER_ATLAS_HEADER, stream, packed);
+        ok = boat_water_atlas_load_bytes(&w->map, file, BOAT_WATER_ATLAS_HEADER + packed);
     }
-    MemFree(stream);
-    stream = ok ? CompressData(corners, sizeof(corners), &packed) : NULL;
-    ok = stream && (size_t)packed + BOAT_AMBIENT_HEADER <= sizeof(file);
+    free(stream);
+    stream = ok ? boat_deflate(corners, sizeof(corners), &packed) : NULL;
+    ok = stream && packed + BOAT_AMBIENT_HEADER <= sizeof(file);
     if (ok) {
         const Mesh3D *mesh = boat_scenery_of(&w->map)->mesh;
-        boat_ambient_header(file, mesh->triangle_count, boat_ambient_key(mesh), (size_t)packed);
-        memcpy(file + BOAT_AMBIENT_HEADER, stream, (size_t)packed);
-        ok = boat_ambient_load_bytes(&w->map, file, BOAT_AMBIENT_HEADER + (size_t)packed);
+        boat_ambient_header(file, mesh->triangle_count, boat_ambient_key(mesh), packed);
+        memcpy(file + BOAT_AMBIENT_HEADER, stream, packed);
+        ok = boat_ambient_load_bytes(&w->map, file, BOAT_AMBIENT_HEADER + packed);
     }
-    MemFree(stream);
+    free(stream);
     return ok;
 }
 

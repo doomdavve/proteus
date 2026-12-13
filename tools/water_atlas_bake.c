@@ -10,6 +10,7 @@
 #include "core/boat_location.h"
 #include "core/boat_map.h"
 #include "raylib.h"
+#include "scenery/boat_deflate.h"
 #include "scenery/boat_water_atlas.h"
 #include "support/boat_test_location.h"
 
@@ -251,23 +252,23 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
         }
     if (preview_path && !preview(texels, r.width, r.height, preview_path))
         goto done;
-    int compressed = 0;
-    unsigned char *deflated = CompressData(texels, (int)(count * 4), &compressed);
+    size_t compressed = 0;
+    unsigned char *deflated = boat_deflate(texels, count * 4, &compressed);
     if (!deflated)
         goto done;
-    file = malloc((size_t)BOAT_WATER_ATLAS_HEADER + (size_t)compressed);
+    file = malloc((size_t)BOAT_WATER_ATLAS_HEADER + compressed);
     if (file) {
         boat_water_atlas_header(file, r.width, r.height, r.origin_x, r.origin_z, spacing,
-            boat_water_atlas_key(description), (size_t)compressed);
-        memcpy(file + BOAT_WATER_ATLAS_HEADER, deflated, (size_t)compressed);
-        *size_out = BOAT_WATER_ATLAS_HEADER + compressed;
+            boat_water_atlas_key(description), compressed);
+        memcpy(file + BOAT_WATER_ATLAS_HEADER, deflated, compressed);
+        *size_out = BOAT_WATER_ATLAS_HEADER + (int)compressed;
         printf("water_atlas size=%dx%d spacing=%g origin=%g,%g water_texels=%zu "
                "mean_shelter=%.3f mean_chop=%.3f bytes=%d\n",
             r.width, r.height, (double)spacing, (double)r.origin_x, (double)r.origin_z,
             water_texels, water_texels ? shelter_sum / water_texels : 0,
             water_texels ? chop_sum / water_texels : 0, *size_out);
     }
-    MemFree(deflated);
+    free(deflated);
 done:
     free(r.water);
     free(texels);
