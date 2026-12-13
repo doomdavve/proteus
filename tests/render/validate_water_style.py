@@ -31,3 +31,13 @@ with tempfile.TemporaryDirectory() as output:
             raise SystemExit(f"{location}: expected Nordic water by default")
         elif automatic == capture(directory, location, options=tweaks):
             raise SystemExit(f"{location}: Nordic adjustments had no effect")
+
+    overrides = (["--resolution", "2x"], ["--resolution", "high"], ["--hdr", "on"])
+    for index, option in enumerate(overrides):
+        command = [sys.argv[1], "--no-audio", "--title-start", "outer", *tweaks, "--time", "0",
+                   "--screenshot", directory / f"title-{index}.png"]
+        subprocess.run([*command, *option], check=True)
+        for conflict in (["--gpu-aa", *option], [*option, "--gpu-aa"]):
+            result = subprocess.run([*command, *conflict], capture_output=True)
+            if result.returncode != 1 or b"--gpu-aa." not in result.stderr:
+                raise SystemExit(f"title should reject explicit {conflict}")

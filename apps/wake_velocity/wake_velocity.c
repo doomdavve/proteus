@@ -3431,6 +3431,18 @@ static int title_start(int argc, char **argv)
         fprintf(stderr, "--title-start: unknown place %s.\n", place);
         return 1;
     }
+    // Low smoothing is only a default. Let study validate the original options, including
+    // an explicit --gpu-aa in either order with enlarged resolution or HDR.
+    BoatResolution resolution = settings.resolution;
+    bool hdr = false;
+    for (int i = 3; i + 1 < argc; ++i) {
+        if (!strcmp(argv[i], "--resolution"))
+            boat_resolution_parse(argv[++i], &resolution);
+        else if (!strcmp(argv[i], "--hdr"))
+            hdr = !strcmp(argv[++i], "on");
+    }
+    if (resolution != BOAT_RESOLUTION_LOW || hdr)
+        settings.smooth_edges = false;
     return title_single(&settings, argc - 3, argv + 3);
 }
 

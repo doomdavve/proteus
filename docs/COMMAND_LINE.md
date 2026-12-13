@@ -166,6 +166,8 @@ web builds. Both tours are `proteus.grodan`: the Grodan tour always uses the Gro
 `--package proteus.grodan --skin grodan` does, and the canal tour keeps your livery. `--title-start PLACE` takes the title's START path with default settings, without the menu,
 so tests can prove each PLACE opens (`basin`, `archipelago`, `outer`, `outer-standard`, `outer-harbor-life`,
 `outer-grodan`, `outer-canal-tour`, `outer-working-harbour`, `basin-trial`); further options follow it.
+With `--title-start`, `--resolution 2x`, `--resolution high` or `--hdr on` overrides the title's
+default smoothing. Explicit `--gpu-aa` still conflicts with each of these choices.
 
 ### Live Lua authoring
 

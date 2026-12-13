@@ -55,3 +55,11 @@ Reach with overrides. Inspected Low, High and touch panels and adjusted water on
 maps. A muted 60-frame adjusted harbour demo completed. Browser navigation changes
 passed Python syntax checks. Live navigation, physical phones, room play and performance
 with full reflections remain unverified.
+
+## G4 title overrides · 2026-12-13
+
+Reproduced the implicit smoothing conflict on macOS Debug. After the fix, ten title
+settings and launch tests passed. The muted GPU comparison script launched outer with
+all five Nordic adjustments at 2×, High and Low with HDR. Each rejected explicit
+`--gpu-aa` in either order. Reviewed solo, host and join argument storage. The largest
+graphics selection uses 14 of 16 reserved slots. Live room play remains unverified.
