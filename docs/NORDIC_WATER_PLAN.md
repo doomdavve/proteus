@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
-State — W5 measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbour.
-Open — The W6 default decision. Title settings and further checks have owners below.
+State — W6 complete. Nordic is the GPU default in the basin and Gothenburg Harbour.
+Open — Title settings and further checks have owners below.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — Settle the default with the user and close W6.
+Next — Add 2× and graphics settings to the title screen.
 
 ## Scope
 
@@ -37,16 +37,16 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
   and changing light in Gothenburg Harbour before broadening availability.
 - **W5 · Performance, measured.** Measure GPU time and visible pacing separately. Target
   120 Hz on M1 Max with the preferred 2× detail, then assess AA, 4× and browser
-  support. The lab's 2× setting has no direct game preset today.
-- **W6 · In progress.** The [command line](COMMAND_LINE.md) and [playing guide](PLAYING.md)
+  support. The W5 measurements used a temporary 2× build.
+- **W6 · Complete.** The [command line](COMMAND_LINE.md) and [playing guide](PLAYING.md)
   cover availability, controls and wake behaviour. Follow-ups are assigned below.
-  Record the user's default decision, align the game and guides with it and close this plan.
+  The user chose Nordic on supported maps and retained Classic as an option.
 
 ## Follow-up · Title screen settings
 
 Expose all player-facing water and rendering parameters through the
 [title screen](TITLE_SCREEN_PLAN.md). Reuse Resolution, Edges and Lighting.
-Add a saved Water Style choice for Default and Nordic. Include reflection
+Add a saved Water Style choice for Classic and Nordic. Include reflection
 detail, ripple strength, glints, colour and pixel stepping, along with render
 scale and frame-rate targets as those options become available. Keep the
 command-line controls for repeatable comparisons.
@@ -62,10 +62,15 @@ preference when a location or renderer cannot use it.
   before claiming sustained 120 Hz. The 2× scene required a temporary build,
   4× Nordic harbour has little GPU headroom on M1 Max and the isolated AA
   reflection cost remains unknown. See the W5 comparisons below.
-- [Browser builds](WEB_BUILD.md) owns gameplay and timing checks when Nordic
-  becomes selectable on the web. Shader compilation alone covers neither.
+- [Browser builds](WEB_BUILD.md) owns browser gameplay and timing checks.
+  Shader compilation alone covers neither.
 - Leave refraction out of this track. Revisit it only if the renderer gains
   submerged scenery and a colour buffer for it.
+
+## Comparison history
+
+In the W0–W5 results, “default” means Classic. Add `--water-style classic` to
+older commands that omit the option to reproduce that surface.
 
 ## W0 evidence · 2026-12-12
 
@@ -424,4 +429,20 @@ On macOS arm64 at `ffac84a`, the Debug build (`cmake --build build -j`)
 succeeded and `ctest --preset full` passed all 694 tests in 62.78 seconds.
 All 13 changed local links resolved. An independent calculation from the
 16 fullscreen CSV exports reproduced the table and confirmed the two
-missing GPU samples. The default decision remains open.
+missing GPU samples. These checks preceded the default decision.
+
+## W6 · Default decision and close · 2026-12-13
+
+The user chose Nordic by default where supported. Classic remains available
+through `--water-style classic` and the existing `--water-style default` spelling.
+The game checks the joined room's location before creating the ripple texture.
+
+On macOS arm64, rebuilt the Debug game and passed the three quick
+`boat_water_style` tests. Ran the new GPU comparison directly with
+`python3 tests/render/validate_water_style.py ./build/wake_velocity`.
+Muted 3 s automatic captures matched explicit Nordic byte for byte in the
+basin and harbour and differed from Classic. Both Classic spellings matched
+on all three maps. Skerry Reach and a separate CPU basin capture matched
+Classic with the option omitted. Inspected both GPU defaults, Classic harbour
+and Skerry Reach. A muted 120-frame harbour demo completed. No live room,
+browser or forced texture failure check in this step.

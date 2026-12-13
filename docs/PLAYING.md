@@ -139,10 +139,10 @@ The basin provides an open practice area. Player wakes are rideable; crossing yo
 boat's wake can launch you into the air. Steering still provides modest yaw in flight,
 while automatic stabilization helps the boat land upright.
 
-To try **Nordic water**, launch the basin or Gothenburg Harbour with the GPU
-renderer and [`--water-style nordic`](COMMAND_LINE.md#rendering-captures-and-profiling).
-Water style is a launch option only. Use `--water-style default` for the usual
-look. The CPU renderer and Skerry Reach reject Nordic at launch.
+**Nordic water** is the GPU default in the basin and Gothenburg Harbour.
+For the original look, launch with
+[`--water-style classic`](COMMAND_LINE.md#rendering-captures-and-profiling).
+The CPU renderer, Skerry Reach and world packs always use Classic.
 
 Watch for the bright crest when you turn back across your trail. The small
 ripples and glints are visual. The crest travels at the same speed, rises as

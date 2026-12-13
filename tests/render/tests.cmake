@@ -187,7 +187,9 @@ if(PROTEUS_GPU_TESTS)
   add_test(NAME boat_water_style_outer COMMAND wake_velocity --no-audio --renderer gpu
     --location outer --water-style nordic --gpu-aa --daylight sunset --time 3
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-nordic-outer.png)
-  set_tests_properties(boat_water_style_nordic boat_water_style_outer
+  add_test(NAME boat_water_style_auto COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/render/validate_water_style.py $<TARGET_FILE:wake_velocity>)
+  set_tests_properties(boat_water_style_nordic boat_water_style_outer boat_water_style_auto
     PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME boat_basin_gpu_aa_screenshot COMMAND wake_velocity --gpu-aa --time 0
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-basin-gpu-aa.png)

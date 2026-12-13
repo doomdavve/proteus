@@ -235,7 +235,8 @@ static void usage(void)
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu", "Renderer (default gpu)");
     cli_usage_line(stdout, "--gpu", "Alias for --renderer gpu");
-    cli_usage_line(stdout, "--water-style default|nordic", "Nordic needs GPU in basin or outer");
+    cli_usage_line(stdout, "--water-style classic|nordic",
+        "Nordic by default on GPU in basin and outer only. 'default' aliases classic.");
     cli_usage_line(stdout, "--gpu-aa", "4x supersampling");
     cli_usage_line(stdout, "--resolution low|high",
         "Scene pixels: 320x200 (default) or up to 1280x800; high is GPU only, without --gpu-aa");
@@ -664,6 +665,11 @@ static const char *presentation_preset(bool aa, BoatResolution resolution, const
                             : "default";
 }
 
+static bool supports_nordic(const BoatWorldDefinition *location)
+{
+    return location->id == BOAT_LOCATION_BASIN || location->id == BOAT_LOCATION_OUTER;
+}
+
 // Size the GPU scene and its reflection for LAYOUT; failure keeps the previous targets.
 static bool apply_screen_layout(BoatGpu *gpu, BoatScreenLayout layout, bool nordic_harbour)
 {
@@ -883,7 +889,7 @@ static int study(int argc, char **argv)
     bool wake_objects = false, object_crossing = false, object_tuning = false;
     unsigned object_life = BOAT_OBJECT_LIFE_TICKS;
     float object_height = BOAT_OBJECT_DEFAULT_HEIGHT;
-    bool nordic = false;
+    enum { WATER_AUTO, WATER_CLASSIC, WATER_NORDIC } water_style = WATER_AUTO;
     bool gpu_enabled = true, gpu_aa = false, far_detail = true;
     BoatResolution resolution = BOAT_RESOLUTION_LOW;
     int hud_scale = 1; // High resolution draws the HUD on a finer grid so it takes less room.
@@ -962,9 +968,12 @@ static int study(int argc, char **argv)
             gpu_aa = true;
         } else if (strcmp(argv[i], "--water-style") == 0 && i + 1 < argc) {
             const char *style = argv[++i];
-            if (strcmp(style, "default") && strcmp(style, "nordic"))
+            if (!strcmp(style, "default") || !strcmp(style, "classic"))
+                water_style = WATER_CLASSIC;
+            else if (!strcmp(style, "nordic"))
+                water_style = WATER_NORDIC;
+            else
                 goto invalid;
-            nordic = !strcmp(style, "nordic");
         } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
             if (!boat_resolution_parse(argv[++i], &resolution))
                 goto invalid;
@@ -1373,7 +1382,7 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
     }
-    if (nordic && (!gpu_enabled || location->id == BOAT_LOCATION_ARCHIPELAGO)) {
+    if (water_style == WATER_NORDIC && (!gpu_enabled || !supports_nordic(location))) {
         fprintf(stderr, "--water-style nordic needs the GPU renderer in basin or outer.\n");
         goto invalid;
     }
@@ -1865,15 +1874,21 @@ static int study(int argc, char **argv)
     }
     FramePacer pacer;
     frame_pacer_init_window(&pacer);
-    const bool nordic_harbour = nordic && location->id == BOAT_LOCATION_OUTER;
+    // A joined room can replace the launch location before GPU allocation.
+    bool nordic_harbour = false;
     if (gpu_enabled) {
         if (!boat_gpu_init(&gpu, gpu_aa)) {
             fprintf(stderr, "Could not initialize GPU boating resources.\n");
             goto cleanup;
         }
-        if (nordic && !waterfront_gpu_scene_enable_nordic(&gpu.scene)) {
-            fprintf(stderr, "Could not load Nordic ripples.\n");
-            goto cleanup;
+        if (water_style != WATER_CLASSIC && supports_nordic(location)) {
+            if (waterfront_gpu_scene_enable_nordic(&gpu.scene))
+                nordic_harbour = location->id == BOAT_LOCATION_OUTER;
+            else if (water_style == WATER_NORDIC) {
+                fprintf(stderr, "Could not load Nordic ripples.\n");
+                goto cleanup;
+            } else
+                fprintf(stderr, "Could not load Nordic ripples. Using classic water.\n");
         }
         waterfront_gpu_scene_set_detail_enabled(&gpu.scene, far_detail);
         gpu.daylight = daylight_phase;

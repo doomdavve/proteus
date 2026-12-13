@@ -354,19 +354,22 @@ for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 
-Use `--water-style nordic` for the experimental GPU surface in the basin or
+The GPU renderer uses Nordic water by default in the basin and
 Gothenburg Harbour. It changes ripple shading, reflections and highlights. In the
 harbour, ripples soften in shelter and shallow water takes on a green tint.
 Launching Nordic in the harbour uses at least 320×200 for reflections, including
 with `--gpu-aa`. Reflection offsets and brightness steps soften near the horizon.
 Both styles share the same [rideable wakes](PLAYING.md), foam and spray.
-Omit the option or use `--water-style default` for the normal appearance.
-The CPU renderer and `--location archipelago` reject Nordic at launch.
-An archipelago room selected after connection keeps the normal appearance.
+Use `--water-style classic` for the original surface. The older spelling
+`--water-style default` still means Classic for repeatable comparisons.
+CPU rendering, Skerry Reach and world packs use Classic and reject an explicit
+`--water-style nordic` at launch. An archipelago room selected after connection
+always uses Classic. If the ripple texture cannot load, automatic selection falls
+back to Classic and an explicit Nordic request fails.
 See the [comparison plan](NORDIC_WATER_PLAN.md).
 
 ```sh
-./build/wake_velocity --no-audio --renderer gpu --location basin --water-style default
+./build/wake_velocity --no-audio --renderer gpu --location basin --water-style classic
 ./build/wake_velocity --no-audio --renderer gpu --location basin --water-style nordic
 ./build/wake_velocity --no-audio --renderer gpu --location outer --water-style nordic --gpu-aa
 ```
