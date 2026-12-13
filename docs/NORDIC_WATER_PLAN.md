@@ -4,7 +4,7 @@ State — W5 measured. Nordic is opt-in on GPU in the basin and Gothenburg Harbo
 Open — The W6 default decision and follow-up assignments. Title settings are a follow-up.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — Check fullscreen pacing before W6 and the user’s default decision.
+Next — Settle the default with the user and close W6.
 
 ## Scope
 
@@ -362,6 +362,42 @@ cost remains uncertain. The main AA rows include the current mirror sizes.
 Chrome WebGL 2 with SwiftShader compiled and linked the current water
 shaders using the web build's GLSL ES preamble. Browser gameplay and
 timing, manual motion review and sustained 120 Hz remain unverified.
-The user reports less predictable macOS pacing in windows. Use these
-results for scene cost and repeat in fullscreen before judging cadence.
+The user reports less predictable macOS pacing in windows. That prompted
+the fullscreen comparison below.
 W6 should assign or drop remaining follow-ups when settling the default.
+
+## W5 · Borderless fullscreen · 2026-12-13
+
+Repeated the visible Debug drive on the same M1 Max at `d68affc`. A temporary
+build triggered F11's `ToggleBorderlessWindowed()` once on the first frame.
+The export check confirmed `FLAG_BORDERLESS_WINDOWED_MODE` and a 1920×1200
+window and framebuffer matching the 120 Hz monitor. The manifest's
+`fullscreen` field checks exclusive fullscreen and stayed false.
+For 2×, the temporary build capped high's internal scene scale at two
+while retaining the full desktop destination. The recorded scene sizes
+matched the windowed tests above.
+
+Each muted, vsynced demo ran for 480 frames. The table uses the last 360
+focused frames per run. GPU scene time and frame interval are median / p95
+milliseconds (nearest rank). FPS uses the mean interval.
+
+| Location | Mode | Default GPU | Default interval | FPS | Nordic GPU | Nordic interval | FPS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Basin | Low | 1.81 / 2.01 | 8.35 / 13.46 | 120.1 | 1.87 / 2.11 | 8.44 / 13.72 | 119.9 |
+| Basin | AA | 2.95 / 3.27 | 8.33 / 14.42 | 120.2 | 3.10 / 3.50 | 8.42 / 14.10 | 120.1 |
+| Basin | 2× | 2.17 / 2.42 | 8.32 / 13.52 | 119.6 | 2.29 / 2.53 | 8.30 / 13.57 | 119.8 |
+| Basin | 4× | 3.05 / 3.40 | 8.21 / 13.01 | 119.6 | 3.22 / 3.70 | 8.31 / 13.00 | 119.9 |
+| Harbour | Low | 4.60 / 6.21 | 8.22 / 13.46 | 119.1 | 5.01 / 6.42 | 8.39 / 11.75 | 118.9 |
+| Harbour | AA | 4.62 / 7.43 | 8.41 / 11.81 | 118.2 | 4.55 / 6.83 | 8.33 / 12.14 | 119.1 |
+| Harbour | 2× | 5.80 / 6.99 | 8.34 / 9.38 | 118.4 | 5.70 / 6.95 | 8.35 / 9.87 | 118.5 |
+| Harbour | 4× | 5.37 / 7.68 | 8.24 / 10.09 | 118.7 | 5.12 / 8.32 | 8.11 / 10.86 | 118.4 |
+
+Default harbour low and AA each lacked one GPU sample. Both styles at
+2× kept p95 GPU time below 7 ms, while Nordic harbour 4× left almost
+no margin against 8.33 ms. The lowest p95 intervals came from harbour
+2×. Even there the frame intervals varied beyond the refresh budget.
+Basin 2× averaged close to 120 FPS with a p95 interval above 13 ms.
+
+Harbour p95 intervals were lower than in the windowed set, but the
+warmup, sample duration and presentation size changed too. These short
+drives cannot isolate the effect of fullscreen or confirm scan-out timing.
