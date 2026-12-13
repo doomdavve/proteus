@@ -1,5 +1,5 @@
 #include "wake_geometry.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include <math.h>
 #include <string.h>
 
@@ -38,7 +38,7 @@ bool r2_track(R2Field *w, unsigned boat, R2Source source)
     if (e->initialized && e->tracked == w->tick)
         return false;
     bool restart = !e->initialized || w->tick - e->tracked != 1 || speed <= 3 || wet <= .05f;
-    float target = BOAT_OBJECT_DEFAULT_HEIGHT * Clamp((speed - 3) / 12, 0, 1) * wet;
+    float target = BOAT_OBJECT_DEFAULT_HEIGHT * boat_clamp((speed - 3) / 12, 0, 1) * wet;
     e->tracked = w->tick;
     e->initialized = true;
     if (restart) {
@@ -78,7 +78,7 @@ bool r2_track(R2Field *w, unsigned boat, R2Source source)
 
 R2Source r2_source(const char *path, unsigned tick, unsigned emitter, bool dispersed)
 {
-    float t = tick / 120.0f, phase = emitter * PI / 2;
+    float t = tick / 120.0f, phase = emitter * BOAT_PI / 2;
     R2Source s = { .speed = 15, .wet = 1 };
     if (!strcmp(path, "straight") || !strcmp(path, "crossing")) {
         s.position = (BoatVec2) { 15 * (t - 25) * cosf(phase), 15 * (t - 25) * sinf(phase) };
@@ -103,7 +103,7 @@ R2Source r2_source(const char *path, unsigned tick, unsigned emitter, bool dispe
 
 static float smooth(float t, float *derivative)
 {
-    t = Clamp(t, 0, 1);
+    t = boat_clamp(t, 0, 1);
     *derivative = 6 * t * (1 - t);
     return t * t * (3 - 2 * t);
 }
@@ -175,8 +175,8 @@ BoatWakeObjectSample r2_piece_coordinates(
     float envelope = birth * rise * fall;
     float envelope_age = birth * (dr / .65f * fall - rise * df / 4);
     float envelope_t = db / .3f * rise * fall + envelope_age;
-    float angle = PI * s / (2 * o->length), c = cosf(angle);
-    float window = c * c, window_u = -PI / o->length * c * sinf(angle) * su;
+    float angle = BOAT_PI * s / (2 * o->length), c = cosf(angle);
+    float window = c * c, window_u = -BOAT_PI / o->length * c * sinf(angle) * su;
     float mask = 1, mask_u = 0, mask_v = 0;
     if (mode == R2_ANGLE) {
         const float from = .5f, width = .7071067811865475f - .5f;

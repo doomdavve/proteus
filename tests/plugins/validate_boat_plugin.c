@@ -7,7 +7,7 @@
 #endif
 #include "core/boat_location.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_room_definition.h"
 #include "core/boat_world.h"
 #include "plugins/boat_music_package.h"
@@ -19,7 +19,6 @@
 #include "plugins/boat_plugin_lua.h"
 #include "plugins/boat_plugin_state.h"
 #include "plugins/boat_plugin_wire.h"
-#include "raylib.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_flat_package.h"

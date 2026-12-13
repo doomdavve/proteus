@@ -1,6 +1,6 @@
 #include "core/waterfront_traffic.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_route.h"
 #include "core/waterfront_service.h"
@@ -102,8 +102,8 @@ static void append_wake(BoatWater water, double time, WaterfrontTrafficFrame *fr
     pose.position.y += .035f;
     pose.scale = (BoatVec3) { width * patch_width, 1, length * patch_length };
     frame->wakes[frame->wake_count++] = (WaterfrontTrafficWake) { .pose = pose,
-        .color = { (unsigned char)Lerp(45, 188, fade), (unsigned char)Lerp(79, 207, fade),
-            (unsigned char)Lerp(104, 202, fade), 255 } };
+        .color = { (unsigned char)boat_lerp(45, 188, fade), (unsigned char)boat_lerp(79, 207, fade),
+            (unsigned char)boat_lerp(104, 202, fade), 255 } };
 }
 
 // A segment may cross a continuous piece join, but never any dwell, however short.
@@ -315,9 +315,9 @@ static void evaluate_impl(const WaterfrontRouteDefinition *routes, const bool *s
                           length * .7f };
                 float fade = (1 - (j + .5f) / 16) * .9f;
                 frame->wakes[frame->wake_count++] = (WaterfrontTrafficWake) { .pose = pose,
-                    .color
-                    = { (unsigned char)Lerp(45, 206, fade), (unsigned char)Lerp(79, 222, fade),
-                        (unsigned char)Lerp(104, 218, fade), 255 } };
+                    .color = { (unsigned char)boat_lerp(45, 206, fade),
+                        (unsigned char)boat_lerp(79, 222, fade),
+                        (unsigned char)boat_lerp(104, 218, fade), 255 } };
             }
     }
 }

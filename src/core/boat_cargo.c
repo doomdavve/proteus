@@ -1,6 +1,6 @@
 #include "core/boat_cargo.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
 
@@ -83,7 +83,7 @@ BoatCargoWorkboat boat_cargo_workboat_from_scene(const BoatSceneDefinition *scen
     bool flat = src->model == BOAT_SCENE_WORK_MODEL_FLAT_DECK;
     float yaw = src->yaw_inertia > 0
         ? src->yaw_inertia
-        : (flat ? 5.0f : Clamp(spec.length * spec.length * .10f, 1.2f, 35.0f));
+        : (flat ? 5.0f : boat_clamp(spec.length * spec.length * .10f, 1.2f, 35.0f));
     float thrust = src->thrust > 0 ? src->thrust : (flat ? 3.1f : 2.05f);
     BoatCargoWorkboat wb = {
         .model = src->model,
@@ -525,9 +525,9 @@ BoatVec3 boat_cargo_hook(const BoatCargoSandbox *s)
 
 void boat_cargo_motor(BoatCargoCrane *c, float slew, float reach, float hoist)
 {
-    c->angle = remainderf(c->angle + Clamp(slew, -1, 1) * .55f * BOAT_STEP, 2 * PI);
-    c->reach = Clamp(c->reach + Clamp(reach, -1, 1) * 1.5f * BOAT_STEP, 2, 7);
-    c->rope = Clamp(c->rope - Clamp(hoist, -1, 1) * 1.3f * BOAT_STEP, .7f, 5.2f);
+    c->angle = remainderf(c->angle + boat_clamp(slew, -1, 1) * .55f * BOAT_STEP, 2 * BOAT_PI);
+    c->reach = boat_clamp(c->reach + boat_clamp(reach, -1, 1) * 1.5f * BOAT_STEP, 2, 7);
+    c->rope = boat_clamp(c->rope - boat_clamp(hoist, -1, 1) * 1.3f * BOAT_STEP, .7f, 5.2f);
 }
 
 bool boat_cargo_hook_toggle(BoatCargoSandbox *s)
@@ -548,7 +548,7 @@ bool boat_cargo_hook_toggle(BoatCargoSandbox *s)
         return false;
     // Preserve position/velocity; no teleport or initial constraint impulse.
     BoatCargoCrane *crane = &s->cranes[s->active];
-    crane->rope = Clamp(boat_vec3_dist(boat_cargo_tip(crane), top), .7f, 5.2f);
+    crane->rope = boat_clamp(boat_vec3_dist(boat_cargo_tip(crane), top), .7f, 5.2f);
     c->state = BOAT_CARGO_HANGING;
     c->settled = 0;
     return true;
@@ -617,7 +617,7 @@ BoatCargoMoorStatus boat_cargo_moor_status(const BoatCargoSandbox *s, const Boat
     BoatCargoMoorStatus status = { .offset = offset,
         .distance = boat_vec2_len(offset),
         .speed = boat_vec2_len(boat->velocity),
-        .heading_error = -remainderf(boat->heading - c->heading, 2 * PI),
+        .heading_error = -remainderf(boat->heading - c->heading, 2 * BOAT_PI),
         .site = site };
     if (boat_pose_up(boat) < .75f || boat->motion_state == BOAT_CAPSIZED)
         status.reason = BOAT_CARGO_MOOR_UPRIGHT;
@@ -650,15 +650,15 @@ void boat_cargo_moor_step(BoatCargoSandbox *s, Boat *boat)
     BoatVec2 previous = boat->position;
     float previous_heading = boat->heading;
     boat->position = boat_vec2_move_towards(boat->position, berth, 1.5f * BOAT_STEP);
-    boat->heading += Clamp(
-        -remainderf(boat->heading - c->heading, 2 * PI), -.6f * BOAT_STEP, .6f * BOAT_STEP);
-    boat->heading = remainderf(boat->heading, 2 * PI);
+    boat->heading += boat_clamp(
+        -remainderf(boat->heading - c->heading, 2 * BOAT_PI), -.6f * BOAT_STEP, .6f * BOAT_STEP);
+    boat->heading = remainderf(boat->heading, 2 * BOAT_PI);
     boat->velocity = boat_vec2_scale(boat_vec2_sub(boat->position, previous), 1 / BOAT_STEP);
-    boat->yaw_velocity = remainderf(boat->heading - previous_heading, 2 * PI) / BOAT_STEP;
+    boat->yaw_velocity = remainderf(boat->heading - previous_heading, 2 * BOAT_PI) / BOAT_STEP;
     boat->throttle = boat->engine_response = 0;
     boat->wheel = boat->engine_angle = 0;
     if (boat_vec2_dist(boat->position, berth) < .0001f
-        && fabsf(remainderf(boat->heading - c->heading, 2 * PI)) < .0001f) {
+        && fabsf(remainderf(boat->heading - c->heading, 2 * BOAT_PI)) < .0001f) {
         boat->position = berth;
         boat->heading = c->heading;
         boat->velocity = (BoatVec2) { 0 };
@@ -903,8 +903,8 @@ void boat_cargo_load_effect(const BoatCargoSandbox *s, const Boat *before, Boat 
     if (s->has_crate && s->cargo.state == BOAT_CARGO_SECURED) {
         // Added mass reduces changes of speed (including braking), preserving empty physics.
         boat->velocity = boat_vec2_lerp(before->velocity, boat->velocity, .68f);
-        float trim = Clamp(s->cargo.deck_local.z * .035f, -.055f, .055f);
-        float heel = Clamp(-s->cargo.deck_local.x * .09f, -.075f, .075f);
+        float trim = boat_clamp(s->cargo.deck_local.z * .035f, -.055f, .055f);
+        float heel = boat_clamp(-s->cargo.deck_local.x * .09f, -.075f, .075f);
         // Approximate the existing six supports' angular stiffness, giving a readable 3–4 degree
         // equilibrium at the deck edges. This is authored balance, not a wider buoyancy model.
         boat->pitch_velocity += (trim * 45 - boat->pitch_velocity * .6f) * BOAT_STEP;

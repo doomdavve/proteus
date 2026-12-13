@@ -1,5 +1,5 @@
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -342,7 +342,7 @@ static float edge_distance(const BoatMap *map, size_t index, BoatVec2 p, BoatVec
     BoatVec2 a = s.p[0], b = s.p[1];
     BoatVec2 ab = boat_vec2_sub(b, a);
     float length = boat_vec2_len_sqr(ab);
-    float t = length > 0 ? Clamp(boat_vec2_dot(boat_vec2_sub(p, a), ab) / length, 0, 1) : 0;
+    float t = length > 0 ? boat_clamp(boat_vec2_dot(boat_vec2_sub(p, a), ab) / length, 0, 1) : 0;
     BoatVec2 edge_point = boat_vec2_add(a, boat_vec2_scale(ab, t));
     *offset = boat_vec2_sub(p, edge_point);
     return boat_vec2_dist_sqr(p, edge_point);

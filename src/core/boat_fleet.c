@@ -1,5 +1,5 @@
 #include "core/boat_fleet.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <assert.h>
 #include <math.h>
@@ -133,7 +133,7 @@ static float approach(const Boat *other, BoatVec2 target)
     BoatVec2 offset = boat_vec2_sub(other->position, target);
     float speed2 = boat_vec2_len_sqr(other->velocity);
     float t = speed2 > 0
-        ? Clamp(-boat_vec2_dot(offset, other->velocity) / speed2, 0, SPAWN_LOOKAHEAD)
+        ? boat_clamp(-boat_vec2_dot(offset, other->velocity) / speed2, 0, SPAWN_LOOKAHEAD)
         : 0;
     return boat_vec2_len(boat_vec2_add(offset, boat_vec2_scale(other->velocity, t)));
 }

@@ -22,7 +22,7 @@
 #include "wake_velocity/wake_velocity_local.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 
 #include <inttypes.h>
@@ -182,11 +182,11 @@ static BoatInput pilot_input(Pilot *p, const Boat *b)
     target.y -= 2;
     BoatVec2 delta = boat_vec2_sub(target, b->position);
     float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * PI);
-    float wheel = Clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
+    float wheel = boat_clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
     float throttle = fabsf(error) > .4f ? .25f : 1;
-    return (BoatInput) { .steering_rate = Clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate
-        = Clamp((throttle - b->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
+        = boat_clamp((throttle - b->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
 }
 
 static BoatInput pilot_script(void *context, const Boat *predicted, uint64_t tick)

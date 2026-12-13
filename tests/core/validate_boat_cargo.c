@@ -1,7 +1,6 @@
 #include "core/boat_cargo.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_traffic.h"
-#include "raylib.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -90,13 +89,13 @@ static void check_mooring_and_shadow(BoatWorld *world)
     CHECK(!boat_cargo_moor_toggle(&s, &rejected));
     CHECK(memcmp(&s, &unchanged, sizeof(s)) == 0);
     rejected = b;
-    rejected.heading = PI;
+    rejected.heading = BOAT_PI;
     CHECK(boat_cargo_moor_status(&s, &rejected).reason == BOAT_CARGO_MOOR_HEADING);
     rejected = b;
     rejected.position.x = berth.x + .7f; // Quay side, outside the qualified capture zone.
     CHECK(boat_cargo_moor_status(&s, &rejected).reason == BOAT_CARGO_MOOR_DISTANCE);
     rejected = b;
-    rejected.roll = PI;
+    rejected.roll = BOAT_PI;
     CHECK(boat_cargo_moor_status(&s, &rejected).reason == BOAT_CARGO_MOOR_UPRIGHT);
     CHECK(boat_cargo_moor_toggle(&s, &b));
     CHECK(!s.moored && s.mooring);
@@ -125,7 +124,7 @@ static void check_mooring_and_shadow(BoatWorld *world)
     CHECK(!s.moored && !s.mooring && boat_vec2_dist(b.position, berth) == 0);
     CHECK(boat_cargo_moor_toggle(&s, &b));
     BoatVec2 before_capsize = b.position;
-    b.roll = PI;
+    b.roll = BOAT_PI;
     boat_cargo_moor_step(&s, &b);
     CHECK(!s.mooring && !s.moored && boat_vec2_dist(b.position, before_capsize) == 0);
     b.roll = 0;
@@ -205,7 +204,7 @@ static void check_turned_site(BoatWorld *world, const BoatSceneWorkSite *pair)
     BoatCargoMoorStatus status = boat_cargo_moor_status(&s, &b);
     CHECK(status.site == 0 && status.reason == BOAT_CARGO_MOOR_READY);
     CHECK(fabsf(status.heading_error + .5f) < .0001f);
-    b.heading = 1.5f - PI;
+    b.heading = 1.5f - BOAT_PI;
     CHECK(boat_cargo_moor_status(&s, &b).reason == BOAT_CARGO_MOOR_HEADING);
     b.heading = 1.5f;
     CHECK(boat_cargo_moor_toggle(&s, &b) && s.active == 0 && s.mooring);
@@ -315,7 +314,7 @@ static void check_delivery_events(BoatWorld *world)
         .delivered = true,
         .position = boat_pose_attachment(&b, (BoatVec3) { 0, BOAT_CARGO_DECK_Y + .4f, 0 }) };
     CHECK(boat_cargo_lash_toggle(&s, &b) && take(&s, BOAT_CARGO_EVENT_SECURED, 0) == 1);
-    b.roll = PI;
+    b.roll = BOAT_PI;
     for (int i = 0; i < 600; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.state == BOAT_CARGO_FLOATING && take(&s, BOAT_CARGO_EVENT_LOST, 0) == 1);
@@ -922,8 +921,8 @@ int main(int argc, char **argv)
         float radius = hypotf(target.x + 4, target.z - 3);
         for (int i = 0; i < 1800; ++i) {
             boat_cargo_motor(&s.cranes[0],
-                Clamp(remainderf(angle - s.cranes[0].angle, 2 * PI) * 3, -1, 1),
-                Clamp((radius - s.cranes[0].reach) * 2, -1, 1), 0);
+                boat_clamp(remainderf(angle - s.cranes[0].angle, 2 * BOAT_PI) * 3, -1, 1),
+                boat_clamp((radius - s.cranes[0].reach) * 2, -1, 1), 0);
             step(&s, &boat, &world, i);
         }
         for (int i = 0; i < 360; ++i) {
@@ -978,7 +977,7 @@ int main(int argc, char **argv)
     boat_cargo_reset(&s);
     s.cargo.state = BOAT_CARGO_SECURED;
     s.cargo.deck_local = (BoatVec3) { .5f, 1.15f, 0 };
-    boat.roll = PI;
+    boat.roll = BOAT_PI;
     step(&s, &boat, &world, 0);
     CHECK(s.cargo.state == BOAT_CARGO_FLOATING);
     boat_cargo_reset(&s);
@@ -1047,7 +1046,7 @@ int main(int argc, char **argv)
     // Heading zero keeps S1a's axis-aligned separation; a quarter turn swaps the long axis.
     BoatSceneWorkSite beside = { .id = "beside", .x = 10 + 14.5f, .z = 245 };
     CHECK(boat_cargo_sites_apart(&site, &beside));
-    beside.heading = PI / 2;
+    beside.heading = BOAT_PI / 2;
     CHECK(!boat_cargo_sites_apart(&site, &beside));
     CHECK(boat_cargo_site_near(&site, (BoatVec2) { 10 + 11.5f, 245 }, 1));
     CHECK(!boat_cargo_site_near(&site, (BoatVec2) { 10 - 4.5f, 245 }, 1));

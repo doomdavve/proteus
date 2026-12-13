@@ -7,7 +7,7 @@
 #include "support/boat_test_world.h"
 #include "wake_velocity/wake_velocity_local.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <stdio.h>

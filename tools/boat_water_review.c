@@ -4,7 +4,7 @@
 
 #include "core/boat_fleet.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_traffic.h"
 #include "platform/boat_assets.h"
 #include "platform/frame_pacer.h"
@@ -70,12 +70,12 @@ static void drive(BoatSession *session, const Route *route, size_t *destination)
     }
     float target = atan2f(delta.x, -delta.y);
     float error = remainderf(target - boat->heading, 2 * PI);
-    float wheel = Clamp(1.5f * error - .8f * boat->yaw_velocity, -.65f, .65f);
+    float wheel = boat_clamp(1.5f * error - .8f * boat->yaw_velocity, -.65f, .65f);
     float thrust = fabsf(error) > .5f ? .25f : .6f;
     boat_session_step(session,
-        (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
-            .throttle_rate
-            = Clamp((thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) });
+        (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+            .throttle_rate = boat_clamp(
+                (thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) });
 }
 
 static bool hull_clear(const Boat *boat, BoatLocationId location)
@@ -1544,11 +1544,11 @@ static BoatInput stress_input(const Boat *boat, unsigned slot, uint64_t tick)
     BoatVec2 delta = boat_vec2_sub(target, boat->position);
     float desired = atan2f(delta.x, -delta.y);
     float error = remainderf(desired - boat->heading, 2 * PI);
-    float wheel = Clamp(1.6f * error - .8f * boat->yaw_velocity, -.8f, .8f);
+    float wheel = boat_clamp(1.6f * error - .8f * boat->yaw_velocity, -.8f, .8f);
     float thrust = .72f;
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate
-        = Clamp((thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
+        = boat_clamp((thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
 }
 
 static bool stress_init(StressFixture *fixture, bool waves)
@@ -3204,8 +3204,8 @@ static bool history_export(const WaterfrontWaterHistory *history, const char *pa
             = GenImageColor(WATERFRONT_WATER_HISTORY_SIZE, WATERFRONT_WATER_HISTORY_SIZE, BLACK);
         Color *pixels = field.data;
         for (int i = 0; i < HISTORY_TEXELS; ++i) {
-            float h = Clamp(.5f + texels[4 * i + 1] * 25, 0, 1);
-            pixels[i] = (Color) { (unsigned char)(Clamp(texels[4 * i], 0, 1) * 255),
+            float h = boat_clamp(.5f + texels[4 * i + 1] * 25, 0, 1);
+            pixels[i] = (Color) { (unsigned char)(boat_clamp(texels[4 * i], 0, 1) * 255),
                 (unsigned char)(h * 255), (unsigned char)(h * 255), 255 };
         }
         ImageFlipVertical(&field);

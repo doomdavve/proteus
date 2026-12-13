@@ -1,6 +1,6 @@
 #include "session/boat_work_session.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -438,8 +438,8 @@ void boat_work_session_tick(
             if (crane->rope > .9f)
                 hoist = 1;
             else {
-                slew = Clamp(remainderf(angle - crane->angle, 2 * PI) * 3, -1, 1);
-                reach = Clamp((radius - crane->reach) * 2, -1, 1);
+                slew = boat_clamp(remainderf(angle - crane->angle, 2 * BOAT_PI) * 3, -1, 1);
+                reach = boat_clamp((radius - crane->reach) * 2, -1, 1);
             }
         }
         boat_cargo_motor(crane, slew, reach, hoist);
@@ -477,7 +477,8 @@ void boat_work_session_tick(
                 continue;
             BoatVec3 local = boat_cargo_site_local(
                 &s->cranes[i], (BoatVec3) { -e->boat.position.x, 0, e->boat.position.y });
-            float nearest_x = Clamp(local.x, -6.5f, -3.5f), nearest_z = Clamp(local.z, -2, 4);
+            float nearest_x = boat_clamp(local.x, -6.5f, -3.5f),
+                  nearest_z = boat_clamp(local.z, -2, 4);
             BoatVec2 away = { local.x - nearest_x, local.z - nearest_z };
             if (boat_vec2_len(away) < 2.65f) {
                 e->boat.position = before.position;

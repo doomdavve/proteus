@@ -3,7 +3,7 @@
 #include "core/boat.h"
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
 #include "core/boat_world.h"
@@ -13,6 +13,7 @@
 #include "core/waterfront_outer.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "render/boat_water_mesh.h"
 #include "scenery/boat_scenery.h"
@@ -138,10 +139,10 @@ static int drive(void)
         }
         float desired = atan2f(delta.x, -delta.y);
         float error = remainderf(desired - boat.heading, 2 * PI);
-        float wheel = Clamp(error * 1.2f - boat.yaw_velocity * 1.4f, -.7f, .7f);
+        float wheel = boat_clamp(error * 1.2f - boat.yaw_velocity * 1.4f, -.7f, .7f);
         float speed = boat_vec2_len(boat.velocity);
         float target_speed = fabsf(error) > .35f ? 5 : distance < 70 ? 6 : 10;
-        float throttle = Clamp(.2f + (target_speed - speed) * .08f, .03f, .6f);
+        float throttle = boat_clamp(.2f + (target_speed - speed) * .08f, .03f, .6f);
         BoatVec2 before = boat.position;
         boat_step_handling(&boat, &world, boat_tick_seconds(tick),
             (BoatInput) { .steering_rate = boat_steering_rate(boat.wheel, wheel),
@@ -151,7 +152,7 @@ static int drive(void)
         CHECK(boat_map_water(&resources.map, boat.position, 3));
         CHECK(boat.motion_state != BOAT_CAPSIZED);
         BoatVec2 leg = boat_vec2_sub(path[next], path[next - 1]);
-        float along = Clamp(boat_vec2_dot(boat_vec2_sub(boat.position, path[next - 1]), leg)
+        float along = boat_clamp(boat_vec2_dot(boat_vec2_sub(boat.position, path[next - 1]), leg)
                 / boat_vec2_len_sqr(leg),
             0, 1);
         float departure = boat_vec2_dist(

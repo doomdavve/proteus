@@ -1,6 +1,6 @@
 #include "core/boat_race.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 

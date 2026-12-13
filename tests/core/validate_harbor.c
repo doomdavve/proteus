@@ -4,7 +4,7 @@
 #include "session/boat_session.h"
 #include "support/boat_test_world.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 
 #include <math.h>

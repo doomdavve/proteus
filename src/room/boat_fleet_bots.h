@@ -1,8 +1,8 @@
 #ifndef BOAT_FLEET_BOTS_H
 #define BOAT_FLEET_BOTS_H
 #include "core/boat_fleet.h"
+#include "core/boat_math.h"
 #include "core/boat_race.h"
-#include "core/boat_raylib_bridge.h"
 #include "core/boat_throttle.h"
 
 // Scripted bots may observe a delayed network mirror. A quarter-second feedback horizon
@@ -10,7 +10,7 @@
 // Player pedals use boat_throttle_rate() against their locally predicted boat instead.
 static inline float boat_fleet_bot_throttle_rate(float current, float target)
 {
-    return Clamp((target - current) / (BOAT_THROTTLE_COMMAND_RATE * .25f), -1, 1);
+    return boat_clamp((target - current) / (BOAT_THROTTLE_COMMAND_RATE * .25f), -1, 1);
 }
 
 // Scripted fleet drivers for validators and boat_server. Every slot laps the crossing rival's
@@ -35,10 +35,10 @@ static inline BoatInput boat_fleet_bot_input(
     if (boat_vec2_len(delta) < 16)
         ++bots->waypoint[slot];
     float target = atan2f(delta.x, -delta.y);
-    float error = remainderf(target - boat->heading, 2 * PI);
-    float wheel = Clamp(2 * error - boat->yaw_velocity, -1, 1);
+    float error = remainderf(target - boat->heading, 2 * BOAT_PI);
+    float wheel = boat_clamp(2 * error - boat->yaw_velocity, -1, 1);
     float throttle = .65f + .1f * (float)slot;
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate = boat_fleet_bot_throttle_rate(boat->throttle, throttle) };
 }
 
@@ -65,10 +65,10 @@ static inline BoatInput boat_fleet_bot_hunt_input(
     BoatVec2 aim = boat_vec2_add(prey->position, boat_vec2_scale(prey->velocity, .6f));
     BoatVec2 delta = boat_vec2_sub(aim, boat->position);
     float target = atan2f(delta.x, -delta.y);
-    float error = remainderf(target - boat->heading, 2 * PI);
-    float wheel = Clamp(2 * error - boat->yaw_velocity, -1, 1);
+    float error = remainderf(target - boat->heading, 2 * BOAT_PI);
+    float wheel = boat_clamp(2 * error - boat->yaw_velocity, -1, 1);
     uint16_t grenade = (uint16_t)(fleet->state.tick / (8 * BOAT_TICK_HZ) + 1);
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate = boat_fleet_bot_throttle_rate(boat->throttle, nearest < 35 ? .35f : 1),
         .gun = fabsf(error) < .1f && nearest < 52,
         .torpedo = fabsf(error) < .08f && nearest > 10 && nearest < 120
@@ -91,9 +91,9 @@ static inline BoatInput boat_fleet_bot_race_input(const BoatFleet *fleet,
     BoatVec2 target
         = boat_vec2_add(gate->centre, boat_vec2_scale(across, ((float)slot - 1.5f) * lane));
     float heading = atan2f(target.x - boat->position.x, boat->position.y - target.y);
-    float error = remainderf(heading - boat->heading, 2 * PI);
-    float wheel = Clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    float error = remainderf(heading - boat->heading, 2 * BOAT_PI);
+    float wheel = boat_clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate = boat_fleet_bot_throttle_rate(boat->throttle, finished ? 0 : 1) };
 }
 

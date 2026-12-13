@@ -1,6 +1,6 @@
 #include "render/waterfront_harbor_view.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 
 #include <math.h>

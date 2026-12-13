@@ -1,7 +1,7 @@
 #include "core/waterfront_flock.h"
 
 #include "core/boat_clock.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <string.h>
@@ -361,7 +361,7 @@ static BoatVec3 flock_path(const WaterfrontFlockDefinition *flocks, unsigned flo
     int phase_bird = bird + (int)flock->seed;
     double social_time = time - phase_bird * .21f;
     float circling = flock->rate;
-    float angle = boat_phase(circling, time + flock->phase) + phase_bird * (2 * PI / 8)
+    float angle = boat_phase(circling, time + flock->phase) + phase_bird * (2 * BOAT_PI / 8)
         + .14f * sinf(boat_phase(.61f, social_time) + flock_index)
         + .18f * sinf(boat_phase(.23f, time) + phase_bird * 1.3f);
     float radius = flock->radius + (bird % 3) * 3.2f + 5 * feeding + 7 * *alarm
@@ -464,12 +464,12 @@ void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
             BoatVec3 incoming = boat_vec3_norm(boat_vec3_sub(p, before));
             BoatVec3 outgoing = boat_vec3_norm(boat_vec3_sub(after, p));
             float yaw = atan2f(-forward.z, forward.x);
-            float pitch = asinf(Clamp(forward.y, -.8f, .8f));
-            float bank = Clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
+            float pitch = asinf(boat_clamp(forward.y, -.8f, .8f));
+            float bank = boat_clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
             float beat = boat_phase(BOAT_TWO_PI * (1.7f + (index % 5) * .09f), time);
-            float phase = beat + index * 1.37f * 2 * PI;
+            float phase = beat + index * 1.37f * 2 * BOAT_PI;
             float effort = .5f + .5f * sinf(boat_phase(.72f, time) + index * 2.1f);
-            effort = Clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
+            effort = boat_clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
             float flap = .65f * effort * sinf(phase);
             float size = .78f + (index % 5) * .045f;
             for (int part = 0; part < WATERFRONT_FLOCK_PARTS; ++part) {

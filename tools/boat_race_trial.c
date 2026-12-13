@@ -1,13 +1,14 @@
 // R0 fixture: a shortened river route and one independently owned physical ferry wake.
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_race.h"
-#include "core/boat_raylib_bridge.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_traffic.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "raylib.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_test_scenery.h"
 #include "support/boat_test_world.h"
 #include "tools/boat_race_plugin.h"
@@ -97,8 +98,8 @@ static void start(BoatSession *session, ObjectStudy *objects, bool source, doubl
 static BoatInput pilot(const Boat *boat, BoatVec2 target, float thrust)
 {
     float error = remainderf(heading_to(boat->position, target) - boat->heading, 2 * PI);
-    float wheel = Clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    float wheel = boat_clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate = boat_throttle_rate(boat->throttle, thrust) };
 }
 
@@ -426,8 +427,7 @@ static void approaches(void)
                 boat_session_init(&session, test_world(BOAT_LOCATION_OUTER), water);
                 session.presentation_enabled = false;
                 boat_session_set_tick(&session, 600);
-                BoatVec2 direction
-                    = boat_vec2_from_rl(Vector2Rotate(boat_vec2_to_rl(forward), angle * DEG2RAD));
+                BoatVec2 direction = boat_vec2_rotate(forward, angle * BOAT_DEG2RAD);
                 session.boat.position = boat_vec2_sub(centre, boat_vec2_scale(direction, 80));
                 session.boat.heading = atan2f(direction.x, -direction.y);
                 session.boat.velocity = boat_vec2_scale(direction, (float)speed);

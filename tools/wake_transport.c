@@ -1,5 +1,5 @@
 #include "wake_transport.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include <math.h>
 
 static float dilation(float x) { return x <= 0 ? 1 : 1 + x * x * x / (.0625f + x * x); }

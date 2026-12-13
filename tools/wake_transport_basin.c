@@ -1,8 +1,9 @@
 /* Private CPU-only R2b hull screen and basin trial. Never a production game option. */
 #include "core/boat_clock.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "session/boat_session.h"
 #include "wake_transport.h"
 #include <math.h>
@@ -194,7 +195,7 @@ static void receiver(Trial *t, const R2Capture *source, BoatVec2 offset, BoatVec
     t->surface = (Surface) { .offset = offset, .spread = spread };
     bind_surface(t);
     boat_session_set_tick(&t->session, source->field.tick);
-    BoatVec2 toward = boat_vec2_from_rl(Vector2Rotate(boat_vec2_to_rl(normal), angle * DEG2RAD));
+    BoatVec2 toward = boat_vec2_rotate(normal, angle * BOAT_DEG2RAD);
     t->session.boat.position = boat_vec2_scale(toward, 12);
     t->session.boat.velocity = boat_vec2_scale(toward, -speed);
     t->session.boat.heading = atan2f(-toward.x, toward.y);

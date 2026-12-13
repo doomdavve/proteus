@@ -1,6 +1,6 @@
 #include "core/waterfront_upstream.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_route.h"
 
 #include <math.h>

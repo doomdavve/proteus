@@ -1,7 +1,7 @@
 #include "core/boat_combat.h"
 #include "core/boat_fleet.h"
+#include "core/boat_math.h"
 #include "core/boat_pose.h"
-#include "core/boat_raylib_bridge.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
 

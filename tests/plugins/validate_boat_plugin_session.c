@@ -3,7 +3,7 @@
  * classified; a rename keeps all progress, a route change restarts the voyage and an exposure
  * change restarts the session; a failed stage never touches the active revision; Undo reinstalls
  * through the same rules; and save polling, on a virtual clock, stages each settled save once. */
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_outer.h"
@@ -606,7 +606,7 @@ static int compiled_parity(void)
         }
         float target = distance > 250 ? 1.0f : distance > 120 ? .35f : .15f;
         BoatInput input = { .steering_rate
-            = boat_steering_rate(compiled.boat.wheel, Clamp(bearing * 1.5f, -1, 1)),
+            = boat_steering_rate(compiled.boat.wheel, boat_clamp(bearing * 1.5f, -1, 1)),
             .throttle_rate = boat_throttle_rate(compiled.boat.throttle, target) };
         boat_session_step(&compiled, input);
         boat_session_step(&lua, input);
@@ -2080,7 +2080,8 @@ static int drive_tour(const BoatHandling *handling, BoatHull footprint, double *
         BoatVec2 from = route->shelters[leg].position;
         BoatVec2 along = boat_vec2_sub(to, from);
         float length = boat_vec2_len(along);
-        float t = Clamp(boat_vec2_dot(boat_vec2_sub(at, from), along) / (length * length), 0, 1);
+        float t
+            = boat_clamp(boat_vec2_dot(boat_vec2_sub(at, from), along) / (length * length), 0, 1);
         float ahead = t * length + 12;
         unsigned k = leg;
         while (ahead > boat_vec2_dist(route->shelters[k].position, route->shelters[k + 1].position)
@@ -2097,7 +2098,7 @@ static int drive_tour(const BoatHandling *handling, BoatHull footprint, double *
         BoatVec2 right = { cosf(s.boat.heading), sinf(s.boat.heading) };
         float bearing = atan2f(boat_vec2_dot(offset, right), boat_vec2_dot(offset, forward));
         // Yaw damping stops the long hull swinging past the new course after a turn.
-        float wheel = Clamp(bearing * 2.5f - s.boat.yaw_velocity * 8.0f, -1, 1);
+        float wheel = boat_clamp(bearing * 2.5f - s.boat.yaw_velocity * 8.0f, -1, 1);
         // Most of the way along the canals, slow through turns and the narrowest channels (the
         // smallest stop radius), full on the river, dead slow at the pier.
         float remaining = boat_vec2_dist(at, route->arrival_centre);

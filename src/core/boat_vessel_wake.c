@@ -1,5 +1,5 @@
 #include "core/boat_vessel_wake.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include <math.h>
 
 bool boat_vessel_wake_valid(BoatVesselWake w)
@@ -37,17 +37,17 @@ BoatVesselWakeSample boat_vessel_wake_query(BoatVesselWake w, BoatVec2 p, double
     float q = radius - w.spread * age;
     if (fabsf(q) >= w.half_width)
         return sample;
-    float k = 2 * PI / w.wavelength;
+    float k = 2 * BOAT_PI / w.wavelength;
     float edge = 1 - q * q / (w.half_width * w.half_width);
     // Centre the compact packet on its largest crest; the cubic envelope tapers
     // the two outer crests for the authored 14 m half-width / 8 m wavelength.
     float f = cosf(k * q) * edge * edge * edge;
     float df = -k * sinf(k * q) * edge * edge * edge
         - cosf(k * q) * 6 * q / (w.half_width * w.half_width) * edge * edge;
-    float window = sinf(PI * emitted / w.duration);
-    float envelope = sinf(PI * age / w.lifetime);
-    float dw = PI / w.duration * sinf(2 * PI * emitted / w.duration);
-    float de = PI / w.lifetime * sinf(2 * PI * age / w.lifetime);
+    float window = sinf(BOAT_PI * emitted / w.duration);
+    float envelope = sinf(BOAT_PI * age / w.lifetime);
+    float dw = BOAT_PI / w.duration * sinf(2 * BOAT_PI * emitted / w.duration);
+    float de = BOAT_PI / w.lifetime * sinf(2 * BOAT_PI * age / w.lifetime);
     window *= window;
     envelope *= envelope;
     sample.height = w.height * window * envelope * f;

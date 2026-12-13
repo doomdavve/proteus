@@ -3,7 +3,7 @@
  * capsize latches) for the credit window, self-capsize, grace, respawn, bailout, leavers and
  * rounds; physical cases step a real fleet in which a planted wake record capsizes a boat. */
 #include "core/boat_match.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "support/boat_test_world.h"
 
 #include "support/boat_fixtures.h"
@@ -270,7 +270,7 @@ static int physical(unsigned emitter, const BoatMatchEvent **event)
     for (unsigned tick = 0; tick < 2 * BOAT_TICK_HZ; ++tick) // Room for a planted birth tick.
         CHECK(boat_fleet_step(&fleet, none));
     Boat victim = boat_at(10);
-    victim.roll = PI;
+    victim.roll = BOAT_PI;
     boat_fleet_place(&fleet, 1, victim);
     plant(emitter, victim.position);
     float height

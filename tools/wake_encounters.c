@@ -1,5 +1,5 @@
 /* R0 source-off propagation and coupled encounter baselines, using production queries/physics. */
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 #include "support/boat_test_session.h"
 #include <math.h>

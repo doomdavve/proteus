@@ -1,7 +1,8 @@
 #include "core/boat_clock.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
+#include "raymath.h"
 #include "render/waterfront_scene.h"
 #include "rlgl.h"
 #include "support/boat_test_cases.h"
@@ -236,14 +237,14 @@ static int player_wake_checks(void)
         float throttle = tick < 1440 ? 1 : 0;
         float wheel = tick >= 420 && tick < 1440 ? 1 : 0;
         boat_session_step(&a,
-            (BoatInput) { .steering_rate = Clamp((wheel - a.boat.wheel) / BOAT_STEP, -1, 1),
-                .throttle_rate
-                = Clamp((throttle - a.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
+            (BoatInput) { .steering_rate = boat_clamp((wheel - a.boat.wheel) / BOAT_STEP, -1, 1),
+                .throttle_rate = boat_clamp(
+                    (throttle - a.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
                     1) });
         boat_session_step(&b,
-            (BoatInput) { .steering_rate = Clamp((wheel - b.boat.wheel) / BOAT_STEP, -1, 1),
-                .throttle_rate
-                = Clamp((throttle - b.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
+            (BoatInput) { .steering_rate = boat_clamp((wheel - b.boat.wheel) / BOAT_STEP, -1, 1),
+                .throttle_rate = boat_clamp(
+                    (throttle - b.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
                     1) });
         CHECK(a.boat.turn_roll_load == b.boat.turn_roll_load);
         CHECK(a.boat.height == b.boat.height && a.boat.position.x == b.boat.position.x

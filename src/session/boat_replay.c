@@ -1,6 +1,6 @@
 #include "session/boat_replay.h"
+#include "core/boat_math.h"
 #include "core/boat_pose.h"
-#include "core/boat_raylib_bridge.h"
 #include "platform/boat_file.h"
 #include "session/boat_time_control.h"
 
@@ -37,7 +37,7 @@ BoatReplaySample boat_replay_pose(const Boat *b, const BoatPresentation *present
         .world_time = time };
 }
 
-static float angle(float a, float b, float t) { return a + remainderf(b - a, 2 * PI) * t; }
+static float angle(float a, float b, float t) { return a + remainderf(b - a, 2 * BOAT_PI) * t; }
 
 static BoatReplaySample interpolate(BoatReplaySample a, BoatReplaySample b, double at, float t)
 {
@@ -233,7 +233,7 @@ static bool valid(const BoatReplay *run)
             if (!isfinite(values[j]) || fabsf(values[j]) > 100000)
                 return false;
         // Pose recordings allow stress excursions, but not inverted/arbitrary attitudes.
-        if (fabsf(s.roll) > PI / 2 || fabsf(s.pitch) > PI / 2)
+        if (fabsf(s.roll) > BOAT_PI / 2 || fabsf(s.pitch) > BOAT_PI / 2)
             return false;
         if (!isfinite(s.at)
             || (i

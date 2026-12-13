@@ -1,9 +1,9 @@
 #include "core/boat.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_model.h"
 #include "core/boat_pose.h"
-#include "core/boat_raylib_bridge.h"
 #include "core/boat_steering.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
@@ -31,8 +31,8 @@ static const float PLANING_DRAG_MULTIPLIER = 0.62f;
 // Equal station scaling avoids adding a forward force-centre/yaw feedback term.
 static const float PLANING_LATERAL_GRIP_MULTIPLIER = 3.0f;
 // Planing redistributes the support reference; it does not add a second cosmetic rotation.
-static const float TRIM_TRANSITION_PITCH = 8 * DEG2RAD;
-static const float TRIM_CRUISE_PITCH = 3 * DEG2RAD;
+static const float TRIM_TRANSITION_PITCH = 8 * BOAT_DEG2RAD;
+static const float TRIM_CRUISE_PITCH = 3 * BOAT_DEG2RAD;
 // Normalized mass=1. Six unilateral supports include weight preload, spring and local damping.
 static const float GRAVITY = 9.81f;
 static const float BUOYANCY_STIFFNESS = 64.0f;
@@ -53,9 +53,9 @@ static const float TURN_ROLL_PLANING_GAIN = .28f;
 static const float TURN_ROLL_SPEED_START = 1;
 static const float TURN_ROLL_SPEED_FULL = 6;
 static const float TURN_ROLL_RESPONSE_SECONDS = .06f;
-static const float TURN_ROLL_SCALE = 12 * DEG2RAD;
-static const float ROLL_GUARD_START = 25 * DEG2RAD;
-static const float ROLL_GUARD_BLEND = 5 * DEG2RAD;
+static const float TURN_ROLL_SCALE = 12 * BOAT_DEG2RAD;
+static const float ROLL_GUARD_START = 25 * BOAT_DEG2RAD;
+static const float ROLL_GUARD_BLEND = 5 * BOAT_DEG2RAD;
 static const float ROLL_GUARD_STIFFNESS = 180;
 static const float ROLL_GUARD_DAMPING = 12;
 // Arcade tuning: resist uncommanded wake tumbles and recover toward an upright landing.
@@ -224,7 +224,7 @@ static void resolve_hull_contact(
     if (normal_speed < 0) {
         float arm_cross_normal = arm.x * contact.normal.y - arm.y * contact.normal.x;
         // Gentle docking absorbs the impact; firm hits return 70% of normal speed.
-        float blend = Clamp(
+        float blend = boat_clamp(
             (-normal_speed - SHORE_DOCK_SPEED) / (SHORE_BOUNCE_SPEED - SHORE_DOCK_SPEED), 0, 1);
         float restitution = shore ? SHORE_RESTITUTION * blend * blend * (3 - 2 * blend)
                                   : BOAT_CONTACT_RESTITUTION;
@@ -268,8 +268,8 @@ static void damp_shore_exit(Boat *boat, const BoatHull *hull, const BoatWorld *w
             normal.y = boat->position.y < 0 ? 1 : -1;
     }
     float exit_speed = boat_vec2_dot(boat->velocity, normal);
-    float blend
-        = Clamp((exit_speed - SHORE_DOCK_SPEED) / (SHORE_BOUNCE_SPEED - SHORE_DOCK_SPEED), 0, 1);
+    float blend = boat_clamp(
+        (exit_speed - SHORE_DOCK_SPEED) / (SHORE_BOUNCE_SPEED - SHORE_DOCK_SPEED), 0, 1);
     boat->yaw_velocity *= expf(-SHORE_EXIT_DAMPING * blend * BOAT_STEP);
 }
 
@@ -464,7 +464,7 @@ static BoatWakeStern wake_stern_with(const Boat *boat, const BoatWorld *world, d
         float support = GRAVITY / 6
             + BUOYANCY_STIFFNESS / 6
                 * (s.height + PLANING_HEIGHT * boat->planing - support_fore * sinf(trim) - q.y);
-        wet += .5 * Clamp(support / (GRAVITY / 6), 0, 1);
+        wet += .5 * boat_clamp(support / (GRAVITY / 6), 0, 1);
     }
     return (BoatWakeStern) { -p.x, p.z, -motion.velocity.x - water.velocity.x,
         motion.velocity.z - water.velocity.z, wet };
@@ -542,21 +542,21 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
         : YAW_INERTIA;
     float trim = 4 * boat->planing * (1 - boat->planing) * TRIM_TRANSITION_PITCH
         + boat->planing * TRIM_CRUISE_PITCH;
-    float bank = remainderf(boat->roll, 2 * PI);
+    float bank = remainderf(boat->roll, 2 * BOAT_PI);
     float excess = fmaxf(fabsf(bank) - ROLL_GUARD_START, 0);
-    float guard_mix = Clamp(excess / ROLL_GUARD_BLEND, 0, 1);
+    float guard_mix = boat_clamp(excess / ROLL_GUARD_BLEND, 0, 1);
     guard_mix = guard_mix * guard_mix * (3 - 2 * guard_mix);
     float guard = -ROLL_GUARD_STIFFNESS * excess * copysignf(1, bank)
         - ROLL_GUARD_DAMPING * guard_mix * boat->roll_velocity;
     float wet = hull_wet(boat, world, time, support_fore, support_across);
     // The ordinary turn guard belongs to wet, upright turns. Arcade air control is separate
     // below; both use wrapped angles so complete rotations do not accumulate spring torque.
-    float upright = Clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
+    float upright = boat_clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
     guard *= (wet > 0) * upright * (boat->motion_state != BOAT_CAPSIZED);
     float acceleration = -GRAVITY, pitch_torque = 0, roll_torque = turn_moment + guard;
     if ((world->water.objects || world->water.object_sample)
         && boat->motion_state != BOAT_CAPSIZED) {
-        float recovery = Clamp((boat_pose_up(boat) + .2f) / .7f, 0, 1);
+        float recovery = boat_clamp((boat_pose_up(boat) + .2f) / .7f, 0, 1);
         if (wet == 0) {
             // Steering retains modest yaw, but cannot command a roll. Automatic recovery
             // stays identical for keyboard and held-wheel mouse turns, including wake takeoff.
@@ -567,7 +567,7 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
                 += pitch_inertia * (-5 * recovery * sinf(boat->pitch) - 3 * boat->pitch_velocity);
         } else {
             // Recover further into a sideways landing, but leave an inverted hull capsizable.
-            float upset = Clamp((fabsf(bank) - 15 * DEG2RAD) / (15 * DEG2RAD), 0, 1);
+            float upset = boat_clamp((fabsf(bank) - 15 * BOAT_DEG2RAD) / (15 * BOAT_DEG2RAD), 0, 1);
             roll_torque += roll_inertia * recovery
                 * (-ARCADE_WET_ROLL_RECOVERY * upset * sinf(bank)
                     - ARCADE_WET_ROLL_DAMPING * boat->roll_velocity);
@@ -601,7 +601,7 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
                 BoatVec3 relative = boat_vec3_sub(velocity, water.velocity);
                 float travel = hypotf(relative.x, relative.z);
                 float damping = BUOYANCY_DAMPING / 6
-                    * (1 + WAVE_DAMPING_GAIN * Clamp(travel / WAVE_CRUISE_SPEED, 0, 1));
+                    * (1 + WAVE_DAMPING_GAIN * boat_clamp(travel / WAVE_CRUISE_SPEED, 0, 1));
                 BoatVec3 resistance = boat_water_resistance(water, velocity, damping, force);
                 BoatVec3 rendered = { -resistance.x, resistance.y, resistance.z };
                 wave_force = boat_vec3_add(wave_force, resistance);
@@ -633,9 +633,9 @@ static void buoyancy_step(Boat *boat, const BoatHull *hull, const BoatHandling *
     }
     boat->yaw_velocity += wave_yaw / wave_yaw_inertia * BOAT_STEP;
     acceleration += wave_force.y;
-    float spray_target = Clamp(bow_entry / WAVE_SPRAY_ENTRY_SPEED, 0, 1);
+    float spray_target = boat_clamp(bow_entry / WAVE_SPRAY_ENTRY_SPEED, 0, 1);
     boat->wave_spray = waves
-        ? Lerp(boat->wave_spray, spray_target, 1 - expf(-WAVE_SPRAY_RESPONSE * BOAT_STEP))
+        ? boat_lerp(boat->wave_spray, spray_target, 1 - expf(-WAVE_SPRAY_RESPONSE * BOAT_STEP))
         : 0;
     boat->vertical_velocity += acceleration * BOAT_STEP;
     boat->pitch_velocity += pitch_torque / pitch_inertia * BOAT_STEP;
@@ -689,29 +689,30 @@ void boat_step_handling(
     // unwinding full lock; any time left in this tick uses the normal turn-in rate.
     // Splitting at centre keeps the faster rate from overshooting into the new turn.
     if (wheel_change != 0) {
-        float rate = Clamp(wheel_change, -1, 1);
+        float rate = boat_clamp(wheel_change, -1, 1);
         float remaining = BOAT_STEP;
         if (rate * boat->wheel < 0) {
             float unwind = fminf(remaining, fabsf(boat->wheel / rate) / BOAT_WHEEL_UNWIND_RATE);
             boat->wheel += rate * BOAT_WHEEL_UNWIND_RATE * unwind;
             remaining -= unwind;
         }
-        boat->wheel = Clamp(boat->wheel + rate * remaining, -1, 1);
+        boat->wheel = boat_clamp(boat->wheel + rate * remaining, -1, 1);
     } else {
         boat->wheel *= expf(-WHEEL_RETURN_RATE * BOAT_STEP);
         if (fabsf(boat->wheel) < 0.001f)
             boat->wheel = 0;
     }
     // Fast command travel through neutral; integrate on fixed ticks, not keyboard repeat.
-    boat->throttle = Clamp(
-        boat->throttle + Clamp(throttle_change, -1, 1) * BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP, -1,
-        1);
+    boat->throttle = boat_clamp(boat->throttle
+            + boat_clamp(throttle_change, -1, 1) * BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP,
+        -1, 1);
     float engine_target = boat->throttle;
-    boat->engine_response += Clamp(engine_target - boat->engine_response,
+    boat->engine_response += boat_clamp(engine_target - boat->engine_response,
         -ENGINE_RESPONSE_RATE * BOAT_STEP, ENGINE_RESPONSE_RATE * BOAT_STEP);
     // The outboard follows the wheel as it turns or springs back to centre.
     float target_angle = boat->wheel * max_angle;
-    boat->engine_angle += Clamp(target_angle - boat->engine_angle, -2 * BOAT_STEP, 2 * BOAT_STEP);
+    boat->engine_angle
+        += boat_clamp(target_angle - boat->engine_angle, -2 * BOAT_STEP, 2 * BOAT_STEP);
     BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
     BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
     BoatVec2 relative
@@ -723,8 +724,8 @@ void boat_step_handling(
         && along > (boat->planing > 0 ? planing_exit : planing_enter))
         planing_target = 1;
     float planing_rate = planing_target > boat->planing ? PLANING_RISE_RATE : PLANING_FALL_RATE;
-    boat->planing = Clamp(boat->planing
-            + Clamp(planing_target - boat->planing, -planing_rate * BOAT_STEP,
+    boat->planing = boat_clamp(boat->planing
+            + boat_clamp(planing_target - boat->planing, -planing_rate * BOAT_STEP,
                 planing_rate * BOAT_STEP),
         0, 1);
     // Propeller contact is separate from whole-hull support: a dry stern cannot propel.
@@ -737,7 +738,7 @@ void boat_step_handling(
     // S4 hook: reserve precision-speed cap prevents stranding while keeping gentle steering.
     if (handling && handling->precision_active && handling->precision_speed > 0 && response > 0
         && along > handling->precision_speed) {
-        float headroom = Clamp(
+        float headroom = boat_clamp(
             (handling->precision_speed * 1.15f - along) / (handling->precision_speed * .15f), 0, 1);
         response *= headroom;
     }
@@ -746,7 +747,7 @@ void boat_step_handling(
     float side_load = boat_vec2_dot(force, right);
     // Torque = lever arm x force: a portward stern force produces starboard yaw.
     float torque = -engine_arm * boat_vec2_dot(force, right);
-    float drag_multiplier = Lerp(1, PLANING_DRAG_MULTIPLIER, boat->planing);
+    float drag_multiplier = boat_lerp(1, PLANING_DRAG_MULTIPLIER, boat->planing);
     float drag = drag_multiplier * (drag_linear + drag_quadratic * fabsf(along)) * along;
     force = boat_vec2_sub(force, boat_vec2_scale(forward, drag * wet));
     // Two hull stations resist their own lateral water velocity, including rotation.
@@ -758,7 +759,7 @@ void boat_step_handling(
         float lateral_speed
             = boat_vec2_dot(boat_vec2_sub(boat->velocity, flow), right) + boat->yaw_velocity * arm;
         float grip = 0.7f + 0.055f * fabsf(along) + 0.10f * fabsf(lateral_speed);
-        grip *= Lerp(1, PLANING_LATERAL_GRIP_MULTIPLIER, boat->planing);
+        grip *= boat_lerp(1, PLANING_LATERAL_GRIP_MULTIPLIER, boat->planing);
         if (handling && handling->lateral_grip > 0)
             grip *= lateral_grip;
         float lateral_force = -grip * lateral_speed * wet;
@@ -783,16 +784,17 @@ void boat_step_handling(
     torque -= engine_arm * boat_vec2_dot(skeg_force, right);
     side_load += boat_vec2_dot(skeg_force, right);
     // Snapshot water-relative forces before contacts; exclude drag and water-normal resistance.
-    float forward_mix = Clamp(
+    float forward_mix = boat_clamp(
         (along - TURN_ROLL_SPEED_START) / (TURN_ROLL_SPEED_FULL - TURN_ROLL_SPEED_START), 0, 1);
     forward_mix = forward_mix * forward_mix * (3 - 2 * forward_mix);
-    float gain = Lerp(TURN_ROLL_LOW_GAIN, TURN_ROLL_PLANING_GAIN, boat->planing * forward_mix);
+    float gain = boat_lerp(TURN_ROLL_LOW_GAIN, TURN_ROLL_PLANING_GAIN, boat->planing * forward_mix);
     boat->turn_roll_load += (gain * side_load - boat->turn_roll_load)
         * (1 - expf(-BOAT_STEP / TURN_ROLL_RESPONSE_SECONDS));
     float equivalent = TURN_ROLL_SCALE * tanhf((boat->turn_roll_load / GRAVITY) / TURN_ROLL_SCALE);
     // Sum of the six support stiffnesses times their squared across lever arms.
     float turn_moment = BUOYANCY_STIFFNESS * support_across * support_across * equivalent * wet
-        * (boat->motion_state != BOAT_CAPSIZED) * Clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
+        * (boat->motion_state != BOAT_CAPSIZED)
+        * boat_clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
     torque -= 0.45f * boat->yaw_velocity * wet;
     // Modest air yaw, .3 rad/s² at full wheel, without air thrust or hydrodynamic forces.
     // Object-wake flight also has the separate attitude controller in buoyancy_step().
@@ -809,7 +811,7 @@ void boat_step_handling(
     if (hull_contact(boat, hull, world, time, &contact))
         resolve_hull_contact(boat, hull, previous, contact);
     float previous_heading = boat->heading;
-    boat->heading = remainderf(boat->heading + boat->yaw_velocity * BOAT_STEP, 2 * PI);
+    boat->heading = remainderf(boat->heading + boat->yaw_velocity * BOAT_STEP, 2 * BOAT_PI);
     if (hull_contact(boat, hull, world, time, &contact)) {
         resolve_hull_contact(boat, hull, boat->position, contact);
         boat->heading = previous_heading;

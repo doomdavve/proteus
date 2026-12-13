@@ -1,5 +1,5 @@
 #include "net/boat_net_protocol.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <assert.h>
 #include <float.h>
@@ -272,7 +272,7 @@ static void get_boat(Reader *r, Boat *b)
     b->turn_roll_load = getf(r, -LOAD_LIMIT, LOAD_LIMIT);
     b->wave_spray = getf(r, 0, 1);
     b->wheel = getf(r, -1, 1);
-    b->engine_angle = getf(r, -PI, PI);
+    b->engine_angle = getf(r, -BOAT_PI, BOAT_PI);
     b->yaw_velocity = getf(r, -SPIN_LIMIT, SPIN_LIMIT);
     b->physical_wake_time = getf(r, 0, TIMER_LIMIT);
     b->physical_wake_start.x = getf(r, -ANGLE_LIMIT, ANGLE_LIMIT);

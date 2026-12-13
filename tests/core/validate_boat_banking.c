@@ -1,5 +1,5 @@
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
 #include "raylib.h"
@@ -81,7 +81,7 @@ static void row(FILE *report, const char *name, int tick, const BoatSession *ses
 static int check_filter(const Boat *before, const Boat *after, float measured_load)
 {
     float u = boat_vec2_dot(before->velocity, forward(before->heading));
-    float blend = Clamp((u - 1) / 5, 0, 1);
+    float blend = boat_clamp((u - 1) / 5, 0, 1);
     blend = blend * blend * (3 - 2 * blend);
     float gain = .12f + (0.28f - .12f) * after->planing * blend;
     float expected = before->turn_roll_load

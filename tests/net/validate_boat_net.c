@@ -12,10 +12,9 @@
 #ifdef BOAT_NET_TEST_ENET
 #include "net/boat_net_enet.h"
 #endif
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_throttle.h"
 #include "net/boat_net_server.h"
-#include "raylib.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_world.h"
 
@@ -1395,7 +1394,7 @@ static void inject(Room *room, unsigned i, BoatNetMessage m)
 static void overturn(BoatNetServer *server, unsigned i)
 {
     Boat *boat = &server->fleet.state.slots[i].boat;
-    boat->roll = PI;
+    boat->roll = BOAT_PI;
     boat->roll_velocity = 0;
 }
 
@@ -2271,7 +2270,7 @@ static int prediction_replay(void)
         // seed an inverted authority state so checkpoint replay still covers capsized boats.
         if (window == 120) {
             Boat *boat = &fleet.state.slots[own].boat;
-            boat->roll = PI;
+            boat->roll = BOAT_PI;
             boat->pitch = boat->height = boat->roll_velocity = 0;
             boat->motion_state = BOAT_CAPSIZED;
         }
@@ -2467,7 +2466,7 @@ static int remote_view(void)
     CHECK(h.count == 2);
     CHECK(boat_remote_history_pose(&h, 1, 102, &pose, &life) == BOAT_REMOTE_INTERPOLATED);
     // Halfway, heading the short way across the wrap, pitch continuous (a flip is not undone).
-    CHECK(fabsf(pose.position.x - 2) < 1e-5f && fabsf(fabsf(pose.heading) - PI) < 1e-3f);
+    CHECK(fabsf(pose.position.x - 2) < 1e-5f && fabsf(fabsf(pose.heading) - BOAT_PI) < 1e-3f);
     CHECK(fabsf(pose.pitch - 3.5f) < 1e-5f && life == 1);
     slots[1] = (BoatFleetSlot) {
         .active = true, .life = 2, .boat = { .position = { 50, 0 }, .velocity = { 6, 0 } }

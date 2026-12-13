@@ -1,7 +1,7 @@
 #include "core/boat_water.h"
 #include "core/boat_clock.h"
+#include "core/boat_math.h"
 #include "core/boat_model.h"
-#include "core/boat_raylib_bridge.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -93,7 +93,7 @@ void boat_water_emit_wake(
               .direction = boat_vec2_scale(delta, 1 / distance),
               .length = fmaxf(distance, 1.2f),
               .emitted = emitted - duration * .5f,
-              .amplitude = .65f * Clamp((speed - 2) / 10, 0, 1),
+              .amplitude = .65f * boat_clamp((speed - 2) / 10, 0, 1),
               .inverse_speed = duration / distance };
     water->player_wake_next = (water->player_wake_next + 1) % BOAT_WAKE_SEGMENTS;
     if (water->player_wake_count < BOAT_WAKE_SEGMENTS)
@@ -127,7 +127,7 @@ void boat_water_wave_uniforms(BoatWater water, double time, float *parameters)
         = { { water.amplitude, water.wavelength, water.angular_speed, water.direction },
               water.crossing[0], water.crossing[1] };
     for (int i = 0; i < 3; ++i) {
-        float k = waves[i].wavelength > 0 ? 2 * PI / waves[i].wavelength : 0;
+        float k = waves[i].wavelength > 0 ? 2 * BOAT_PI / waves[i].wavelength : 0;
         parameters[i * 4] = -k * waves[i].direction.x; // Simulation X is reflected.
         parameters[i * 4 + 1] = k * waves[i].direction.y;
         parameters[i * 4 + 2] = waves[i].wavelength > 0 ? waves[i].amplitude : 0;
@@ -186,13 +186,13 @@ static void crossing_wake(const BoatWater *water, BoatVec2 p, double time, float
     float q = radius - 2.4f * age;
     if (fabsf(q) >= 5)
         return;
-    float k = 2 * PI / 6;
+    float k = 2 * BOAT_PI / 6;
     float edge = 1 - q * q / 25;
     float f = sinf(k * q) * edge * edge * edge;
     float df = k * cosf(k * q) * edge * edge * edge - sinf(k * q) * 6 * q / 25 * edge * edge;
-    float window = sinf(PI * emitted / 12), envelope = sinf(PI * age / 12);
-    float dw = PI / 12 * sinf(2 * PI * emitted / 12);
-    float de = PI / 12 * sinf(2 * PI * age / 12);
+    float window = sinf(BOAT_PI * emitted / 12), envelope = sinf(BOAT_PI * age / 12);
+    float dw = BOAT_PI / 12 * sinf(2 * BOAT_PI * emitted / 12);
+    float de = BOAT_PI / 12 * sinf(2 * BOAT_PI * age / 12);
     window *= window;
     envelope *= envelope;
     float a = water->wake_amplitude;
@@ -204,7 +204,7 @@ static void crossing_wake(const BoatWater *water, BoatVec2 p, double time, float
 
 static float wake_smooth(float start, float end, float x, float *derivative)
 {
-    float t = Clamp((x - start) / (end - start), 0, 1);
+    float t = boat_clamp((x - start) / (end - start), 0, 1);
     *derivative = 6 * t * (1 - t) / (end - start);
     return t * t * (3 - 2 * t);
 }
@@ -254,7 +254,7 @@ static void player_wake(const BoatWater *water, BoatVec2 p, double time, float *
         // Crests outrun the packet: phase speed 3 m/s, envelope speed 1.6 m/s.
         float phase = q - 1.4f * age;
         BoatVec2 phase_g = boat_vec2_sub(q_g, boat_vec2_scale(age_g, 1.4f));
-        float k = 2 * PI / 6, wave = sinf(k * phase), slope = k * cosf(k * phase);
+        float k = 2 * BOAT_PI / 6, wave = sinf(k * phase), slope = k * cosf(k * phase);
         float value = s->amplitude * envelope * wave;
         BoatVec2 value_g = boat_vec2_scale(boat_vec2_add(boat_vec2_scale(age_g, de * wave),
                                                boat_vec2_scale(phase_g, envelope * slope)),
@@ -420,7 +420,7 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         BoatWave w = waves[i];
         if (w.amplitude == 0 || w.wavelength <= 0)
             continue;
-        float k = 2 * PI / w.wavelength;
+        float k = 2 * BOAT_PI / w.wavelength;
         // The packed phase is shared with both shader stages; see boat_water_wave_uniforms.
         float phase = k * boat_vec2_dot(w.direction, position) - boat_phase(w.angular_speed, time);
         float slope = w.amplitude * k * cosf(phase);
@@ -434,14 +434,14 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
             sample.height += ring.height;
             gradient = boat_vec2_add(gradient, ring.gradient);
             sample.velocity.y += ring.vertical_velocity;
-            sample.crest_foam = fmaxf(sample.crest_foam, Clamp(ring.height / .8f, 0, 1));
+            sample.crest_foam = fmaxf(sample.crest_foam, boat_clamp(ring.height / .8f, 0, 1));
         }
     if (water->storm.radius > 0 && water->storm.height > 0) {
         BoatStormSample storm = boat_water_storm_query(water->storm, position, time);
         sample.height += storm.height;
         gradient = boat_vec2_add(gradient, storm.gradient);
         sample.velocity.y += storm.vertical_velocity;
-        sample.crest_foam = Clamp(storm.height / .8f, 0, 1);
+        sample.crest_foam = boat_clamp(storm.height / .8f, 0, 1);
     }
     crossing_wake(water, position, time, &sample.height, &gradient, &sample.velocity.y);
     if (water->vessel.height > 0) {

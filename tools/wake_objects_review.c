@@ -1,5 +1,5 @@
 /* Arcade wake contracts, actual hull jumps, bounded stress and complete GPU timing. */
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "external/glad.h"
 #include "raylib.h"
 #include "render/boat_gpu.h"
@@ -228,7 +228,7 @@ static int jumps(void)
     for (unsigned t = 0; t < 2400; ++t) {
         boat_wake_objects_advance(&world);
         float neutral
-            = Clamp(-receiver.boat.throttle / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1);
+            = boat_clamp(-receiver.boat.throttle / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1);
         boat_session_step(&receiver, (BoatInput) { .throttle_rate = neutral });
         CHECK(isfinite(receiver.boat.height) && fabsf(receiver.boat.height) < 8);
     }
@@ -645,7 +645,8 @@ static void runtime(bool graphics, bool visible)
             boat_wake_objects_advance(&w);
             float wheel = frame > 210 ? 1 : 0;
             boat_session_step(&boat,
-                (BoatInput) { .steering_rate = Clamp((wheel - boat.boat.wheel) / BOAT_STEP, -1, 1),
+                (BoatInput) {
+                    .steering_rate = boat_clamp((wheel - boat.boat.wheel) / BOAT_STEP, -1, 1),
                     .throttle_rate = 1 });
             track(&w, &boat);
             CHECK(isfinite(boat.boat.height) && fabsf(boat.boat.height) < 8);

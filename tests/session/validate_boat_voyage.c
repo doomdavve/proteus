@@ -4,7 +4,7 @@
  * at controlled speed and recovers to the last shelter; the bearing cue turns the way right
  * steering turns the boat; and an autopiloted boat from the east shore arrives at Långedrag.
  * A3.5: the exposure is calm until the boat comes within range, then grows smoothly. */
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
 #include "raylib.h"
@@ -88,7 +88,7 @@ static Run autopilot(const BoatWorldResources *world, BoatWater water, const Boa
         // Slow settings give the same push on either engine.
         float slow = boat_handling_speedboat.thrust / handling->thrust;
         float target = distance > 250 ? 1.0f : distance > 120 ? .35f * slow : .15f * slow;
-        float wheel = Clamp(bearing * 1.5f, -1, 1);
+        float wheel = boat_clamp(bearing * 1.5f, -1, 1);
         boat_session_step(&session,
             (BoatInput) { .steering_rate = boat_steering_rate(session.boat.wheel, wheel),
                 .throttle_rate = boat_throttle_rate(session.boat.throttle, target) });

@@ -1,4 +1,4 @@
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "plugins/boat_plugin_decode.h"
 
 #include <math.h>

@@ -1,6 +1,6 @@
 #include "net/boat_prediction.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "net/boat_net_server.h"
 
 #include <math.h>
@@ -164,7 +164,7 @@ static bool carry(
     return false;
 }
 
-static float angle(float a, float b) { return remainderf(a - b, 2 * PI); }
+static float angle(float a, float b) { return remainderf(a - b, 2 * BOAT_PI); }
 
 bool boat_prediction_correct(BoatPrediction *p, const BoatFleet *authority,
     const BoatNetSlotInput inputs[BOAT_FLEET_SLOTS], const BoatPredictionWakes *wakes)

@@ -4,8 +4,7 @@
  * contact solver, spawn and wake-pool contracts. Cross-compiler results are compared by
  * invariants and tolerances, never by bitwise identity across platforms. */
 #include "core/boat_fleet.h"
-#include "core/boat_raylib_bridge.h"
-#include "raylib.h"
+#include "core/boat_math.h"
 #include "room/boat_fleet_bots.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_world.h"
@@ -45,9 +44,9 @@ static BoatInput loop_input(const Boat *boat, unsigned tick)
 {
     float throttle = tick < 1440 ? 1 : 0;
     float wheel = tick >= 420 && tick < 1440 ? 1 : 0;
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
-        .throttle_rate
-        = Clamp((throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+        .throttle_rate = boat_clamp(
+            (throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
 }
 
 static bool track(
@@ -132,10 +131,10 @@ static int one_boat_equivalence(void)
 static int pair_equivalence(void)
 {
     const Boat fixtures[][2] = {
-        { boat_at((BoatVec2) { -9, 0 }, PI / 2, (BoatVec2) { 8, 0 }),
-            boat_at((BoatVec2) { 9, 0 }, -PI / 2, (BoatVec2) { -8, 0 }) },
-        { boat_at((BoatVec2) { -10, 1 }, PI / 2, (BoatVec2) { 10, 0 }),
-            boat_at((BoatVec2) { 1, -9 }, PI, (BoatVec2) { 0, 6 }) },
+        { boat_at((BoatVec2) { -9, 0 }, BOAT_PI / 2, (BoatVec2) { 8, 0 }),
+            boat_at((BoatVec2) { 9, 0 }, -BOAT_PI / 2, (BoatVec2) { -8, 0 }) },
+        { boat_at((BoatVec2) { -10, 1 }, BOAT_PI / 2, (BoatVec2) { 10, 0 }),
+            boat_at((BoatVec2) { 1, -9 }, BOAT_PI, (BoatVec2) { 0, 6 }) },
     };
     for (unsigned k = 0; k < 2; ++k) {
         BoatFleet f;
@@ -167,7 +166,7 @@ static float difference(const Boat *a, const Boat *b)
 {
     float d = boat_vec2_dist(a->position, b->position);
     d = fmaxf(d, boat_vec2_dist(a->velocity, b->velocity));
-    d = fmaxf(d, fabsf(remainderf(a->heading - b->heading, 2 * PI)));
+    d = fmaxf(d, fabsf(remainderf(a->heading - b->heading, 2 * BOAT_PI)));
     d = fmaxf(d, fabsf(a->yaw_velocity - b->yaw_velocity));
     return fmaxf(d, fabsf(a->height - b->height));
 }
@@ -177,9 +176,9 @@ static float difference(const Boat *a, const Boat *b)
 static int permutations(void)
 {
     const Boat cross[4] = {
-        boat_at((BoatVec2) { -10, 0 }, PI / 2, (BoatVec2) { 6, 0 }),
-        boat_at((BoatVec2) { 10, 0 }, -PI / 2, (BoatVec2) { -6, 0 }),
-        boat_at((BoatVec2) { 0, -10 }, PI, (BoatVec2) { 0, 6 }),
+        boat_at((BoatVec2) { -10, 0 }, BOAT_PI / 2, (BoatVec2) { 6, 0 }),
+        boat_at((BoatVec2) { 10, 0 }, -BOAT_PI / 2, (BoatVec2) { -6, 0 }),
+        boat_at((BoatVec2) { 0, -10 }, BOAT_PI, (BoatVec2) { 0, 6 }),
         boat_at((BoatVec2) { 0, 10 }, 0, (BoatVec2) { 0, -6 }),
     };
     const unsigned orders[][4]
@@ -228,9 +227,9 @@ static int tunneling(void)
         for (int lateral = -12; lateral <= 12; lateral += 3) {
             float shift = .15f * (float)phase / 8, offset = (float)lateral / 10;
             const Boat pairs[][2] = {
-                { boat_at((BoatVec2) { -12 - shift, offset }, PI / 2, (BoatVec2) { 18, 0 }),
-                    boat_at((BoatVec2) { 12, 0 }, -PI / 2, (BoatVec2) { -18, 0 }) },
-                { boat_at((BoatVec2) { -12 - shift, offset }, PI / 2, (BoatVec2) { 18, 0 }),
+                { boat_at((BoatVec2) { -12 - shift, offset }, BOAT_PI / 2, (BoatVec2) { 18, 0 }),
+                    boat_at((BoatVec2) { 12, 0 }, -BOAT_PI / 2, (BoatVec2) { -18, 0 }) },
+                { boat_at((BoatVec2) { -12 - shift, offset }, BOAT_PI / 2, (BoatVec2) { 18, 0 }),
                     boat_at((BoatVec2) { 0, 12 }, 0, (BoatVec2) { 0, -18 }) },
             };
             for (unsigned k = 0; k < 2; ++k) {
@@ -308,7 +307,8 @@ static int solver_invariants(void)
                 if (swept) // Mostly closing on the cluster centre.
                     velocity = boat_vec2_add(
                         boat_vec2_scale(offset, -uniform(0, 4)), boat_vec2_scale(velocity, .3f));
-                boats[i] = boat_at(boat_vec2_add(center, offset), uniform(-PI, PI), velocity);
+                boats[i]
+                    = boat_at(boat_vec2_add(center, offset), uniform(-BOAT_PI, BOAT_PI), velocity);
                 boats[i].yaw_velocity = uniform(-2, 2);
                 active[i] = boat_hull_clear(&boats[i], &world, 0);
                 for (unsigned j = 0; swept && active[i] && j < i; ++j) {
@@ -407,8 +407,8 @@ static int fleet_start(BoatFleet *f, BoatFleetBots *bots)
     CHECK(boat_fleet_step(f, none));
     CHECK(f->stats.spawned == BOAT_FLEET_SLOTS);
     f->state.slots[0].boat = boat_at((BoatVec2) { 0, 10 }, 0, (BoatVec2) { 0, -6 });
-    f->state.slots[1].boat = boat_at((BoatVec2) { 0, 2 }, PI, (BoatVec2) { 0, 6 });
-    f->state.slots[3].boat.roll = PI;
+    f->state.slots[1].boat = boat_at((BoatVec2) { 0, 2 }, BOAT_PI, (BoatVec2) { 0, 6 });
+    f->state.slots[3].boat.roll = BOAT_PI;
     return 0;
 }
 

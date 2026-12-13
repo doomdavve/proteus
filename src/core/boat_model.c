@@ -1,6 +1,6 @@
 #include "core/boat_model.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <string.h>
@@ -12,7 +12,7 @@ static const BoatColor steel = { 142, 158, 163, 255 };
 
 BoatVec3 boat_model_rotation(BoatMat4 r)
 {
-    float y = asinf(Clamp(r.m8, -1, 1));
+    float y = asinf(boat_clamp(r.m8, -1, 1));
     if (fabsf(cosf(y)) < .0001f)
         return (BoatVec3) { atan2f(r.m6, r.m5), y, 0 };
     return (BoatVec3) { atan2f(-r.m9, r.m10), y, atan2f(-r.m4, r.m0) };

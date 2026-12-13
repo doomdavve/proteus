@@ -7,8 +7,9 @@
 #include "render/boat_view.h"
 #include "support/boat_test_session.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
+#include "render/boat_raylib_types.h"
 
 #include <float.h>
 #include <math.h>
@@ -230,12 +231,12 @@ static void legacy_gulls(
         BoatVec3 incoming = boat_vec3_norm(boat_vec3_sub(p, before));
         BoatVec3 outgoing = boat_vec3_norm(boat_vec3_sub(after, p));
         float yaw = atan2f(-forward.z, forward.x);
-        float pitch = asinf(Clamp(forward.y, -.8f, .8f));
-        float bank = Clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
+        float pitch = asinf(boat_clamp(forward.y, -.8f, .8f));
+        float bank = boat_clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
         float beat = boat_phase(BOAT_TWO_PI * (1.7f + (i % 5) * .09f), time);
         float phase = beat + i * 1.37f * 2 * PI;
         float effort = .5f + .5f * sinf(boat_phase(.72f, time) + i * 2.1f);
-        effort = Clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
+        effort = boat_clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
         float flap = .65f * effort * sinf(phase);
         float size = .78f + (i % 5) * .045f;
         for (int part = 0; part < 3; ++part) {

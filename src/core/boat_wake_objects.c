@@ -1,5 +1,5 @@
 #include "core/boat_wake_objects.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include <math.h>
 #include <string.h>
 
@@ -35,7 +35,7 @@ bool boat_wake_objects_track(
     if (e->initialized && e->tracked == w->tick)
         return false;
     bool restart = !e->initialized || w->tick - e->tracked != 1 || speed <= 3 || wet <= .05f;
-    float target = w->crest_height * Clamp((speed - 3) / 12, 0, 1) * wet;
+    float target = w->crest_height * boat_clamp((speed - 3) / 12, 0, 1) * wet;
     e->tracked = w->tick;
     e->initialized = true;
     if (restart) {
@@ -76,7 +76,7 @@ bool boat_wake_objects_track(
 
 static float smooth(float t, float *derivative)
 {
-    t = Clamp(t, 0, 1);
+    t = boat_clamp(t, 0, 1);
     *derivative = 6 * t * (1 - t);
     return t * t * (3 - 2 * t);
 }
@@ -137,8 +137,8 @@ static BoatWakeObjectSample query_range(
         float envelope = birth * rise * fall;
         float envelope_age = birth * (dr / .65f * fall - rise * df / (.25f * life));
         float envelope_t = db / .3f * rise * fall + envelope_age;
-        float angle = PI * u / (2 * o->length), c = cosf(angle);
-        float window = c * c, window_u = -PI / o->length * c * sinf(angle);
+        float angle = BOAT_PI * u / (2 * o->length), c = cosf(angle);
+        float window = c * c, window_u = -BOAT_PI / o->length * c * sinf(angle);
         BoatVec2 qg = boat_vec2_add(boat_vec2_scale(normal, v / radius),
             boat_vec2_scale(o->direction, 2.4f * o->inverse_speed));
         float a = o->amplitude;

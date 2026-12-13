@@ -3,7 +3,7 @@
 #include "core/waterfront_outer.h"
 #include "core/waterfront_service.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <string.h>
@@ -12,17 +12,17 @@
 // The central basin axis and the existing launch's X=12 route remain open.
 static const WaterfrontBerth berths[WATERFRONT_HARBOR_BOATS] = {
     { "skiff", BOAT_MODEL_SKIFF, BOAT_SCENE_BERTH_SKIFF, BOAT_SCENE_MOORING_PONTOON,
-        { -13, 0, 167 }, -PI / 2, { 0 }, false },
+        { -13, 0, 167 }, -BOAT_PI / 2, { 0 }, false },
     { "runabout", BOAT_MODEL_RUNABOUT, BOAT_SCENE_BERTH_RUNABOUT, BOAT_SCENE_MOORING_PONTOON,
-        { -13, 0, 173 }, -PI / 2, { 0 }, false },
+        { -13, 0, 173 }, -BOAT_PI / 2, { 0 }, false },
     { "sailboat", BOAT_MODEL_SAILBOAT, BOAT_SCENE_BERTH_SAILBOAT, BOAT_SCENE_MOORING_PONTOON,
-        { -13, 0, 179 }, -PI / 2, { 0 }, false },
+        { -13, 0, 179 }, -BOAT_PI / 2, { 0 }, false },
     { "cruiser", BOAT_MODEL_CRUISER, BOAT_SCENE_BERTH_CRUISER, BOAT_SCENE_MOORING_PONTOON,
-        { -13, 0, 185 }, -PI / 2, { 0 }, false },
+        { -13, 0, 185 }, -BOAT_PI / 2, { 0 }, false },
     { "speedboat", BOAT_MODEL_SPEEDBOAT, BOAT_SCENE_BERTH_SPEEDBOAT, BOAT_SCENE_MOORING_PONTOON,
-        { -13, 0, 191 }, -PI / 2, { 0 }, false },
+        { -13, 0, 191 }, -BOAT_PI / 2, { 0 }, false },
     { "sailboat_7m", BOAT_MODEL_SAILBOAT, BOAT_SCENE_BERTH_SAILBOAT_7M, BOAT_SCENE_MOORING_PONTOON,
-        { -13, 0, 197 }, -PI / 2, { 0 }, false },
+        { -13, 0, 197 }, -BOAT_PI / 2, { 0 }, false },
     { "workboat", BOAT_MODEL_WORKBOAT, BOAT_SCENE_BERTH_WORKBOAT, BOAT_SCENE_MOORING_QUAY,
         { 44, 0, 35 }, -.10f, { 0 }, false },
 };
@@ -245,7 +245,7 @@ static void initialize(void)
     boat_model_box(&quay, (BoatVec3) { -.4f, .55f, -3 }, (BoatVec3) { .85f, 1.1f, .85f },
         (BoatColor) { 57, 102, 111, 255 });
     for (int i = 0; i < 12; ++i) {
-        float a = i * PI / 6, b = (i + 1) * PI / 6;
+        float a = i * BOAT_PI / 6, b = (i + 1) * BOAT_PI / 6;
         boat_model_beam(&quay, (BoatVec3) { .8f * cosf(a), .10f, -1 + .8f * sinf(a) },
             (BoatVec3) { .8f * cosf(b), .10f, -1 + .8f * sinf(b) }, .11f, rubber);
     }
@@ -457,10 +457,11 @@ static void moor_hull(const BoatSceneDefinition *scene, bool authored, bool auth
                 pose.scale = (BoatVec3) { 1, 1, 1 };
                 anchor = waterfront_harbor_attachment(pose,
                     (BoatVec3) { local.x < 0 ? -ps.beam * .5f : ps.beam * .5f, deck,
-                        Clamp(local.z + end * 2, -reach, reach) });
+                        boat_clamp(local.z + end * 2, -reach, reach) });
             } else {
                 float reach = 37 * .5f - 1;
-                float local = Clamp(berth->position.z - dock_center.z + end * 2, -reach, reach);
+                float local
+                    = boat_clamp(berth->position.z - dock_center.z + end * 2, -reach, reach);
                 anchor = waterfront_harbor_attachment(
                     frame->pontoon, (BoatVec3) { 1.05f, 1.04f, local });
             }
@@ -660,9 +661,9 @@ static bool module_contact(const BoatSceneDefinition *scene, BoatVec2 p, float c
             float dx = landing.x - shore.x, dz = landing.z - shore.z;
             float span2 = dx * dx + dz * dz;
             float along = span2 > 0
-                ? Clamp(((p.x - shore.x) * dx + (p.y - shore.z) * dz) / span2, 0, 1)
+                ? boat_clamp(((p.x - shore.x) * dx + (p.y - shore.z) * dz) / span2, 0, 1)
                 : 0;
-            float height = Lerp(shore.y, landing.y, along);
+            float height = boat_lerp(shore.y, landing.y, along);
             pose = segment(shore, landing, m->width);
             pose.rotation.y = atan2f(dx, dz);
             pose.scale.z = sqrtf(span2);

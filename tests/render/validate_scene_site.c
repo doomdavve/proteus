@@ -1,5 +1,5 @@
 // M1: exercise the shipped marina and rejection boundaries through native staging.
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_world.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"

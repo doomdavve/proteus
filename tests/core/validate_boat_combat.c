@@ -1,9 +1,8 @@
 #include "core/boat_combat.h"
 #include "core/boat_fleet.h"
 #include "core/boat_match.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "net/boat_net_protocol.h"
-#include "raylib.h"
 
 // Validator assertions include setup/tick calls and must run in Release as well.
 #undef NDEBUG
@@ -321,7 +320,7 @@ static void cannon(void)
     for (unsigned distance = 10; distance <= 45; distance += 35) {
         target();
         f.state.combat.rules.grace_ticks = 0;
-        f.state.slots[0].boat.heading = PI / 2;
+        f.state.slots[0].boat.heading = BOAT_PI / 2;
         f.state.slots[1].boat.position = (BoatVec2) { (float)distance, 0 };
         inputs[0].gun = true;
         for (unsigned t = 0; t < 480 && f.state.slots[1].boat.motion_state != BOAT_CAPSIZED; ++t)

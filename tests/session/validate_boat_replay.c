@@ -1,4 +1,4 @@
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 #include "render/boat_view.h"
 #include "session/boat_replay.h"
@@ -320,13 +320,13 @@ static int banked_course(const char *directory)
         float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * PI);
         // H3's firmer hull needs less anticipatory yaw braking and full steering
         // authority through the offset gates. This is a test driver, not live input.
-        float wheel = Clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
+        float wheel = boat_clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
         float throttle = fabsf(error) > .4f ? .25f : .45f;
         BoatReplaySample before
             = boat_replay_pose(b, &session.presentation, boat_session_time(&session));
         boat_session_step(&session,
-            (BoatInput) { .steering_rate = Clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),
-                .throttle_rate = Clamp(
+            (BoatInput) { .steering_rate = boat_clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),
+                .throttle_rate = boat_clamp(
                     (throttle - b->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) });
         boat_replay_record(&live, before,
             boat_replay_pose(b, &session.presentation, boat_session_time(&session)),

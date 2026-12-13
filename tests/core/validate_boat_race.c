@@ -5,12 +5,11 @@
  * hold through a full-throttle countdown, and a four-bot race through the ferry encounter
  * with a mid-race checkpoint restore. */
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_race.h"
-#include "core/boat_raylib_bridge.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_city.h"
 #include "plugins/boat_plugin_load.h"
-#include "raylib.h"
 #include "room/boat_fleet_bots.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"

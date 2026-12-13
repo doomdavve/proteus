@@ -14,7 +14,7 @@ add_library(proteus_render STATIC
   waterfront_lighting.c waterfront_lighting.h waterfront_scene.c
   boat_screen.c boat_screen.h waterfront_grade.c waterfront_grade.h
   waterfront_lights.c waterfront_lights.h)
-target_link_libraries(proteus_render PUBLIC proteus_boat_core proteus_boat_scenery)
+target_link_libraries(proteus_render PUBLIC proteus_boat_core proteus_boat_scenery raylib)
 target_compile_definitions(proteus_render PUBLIC PROTEUS_WARM_MENU=$<BOOL:${PROTEUS_WARM_MENU}>)
 target_compile_options(proteus_render PRIVATE ${PROTEUS_WARNINGS})
 

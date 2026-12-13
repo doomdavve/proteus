@@ -5,10 +5,9 @@
 #include "core/boat.h"
 #include "core/boat_course.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_city.h"
 #include "core/waterfront_harbor.h"
-#include "raylib.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_world.h"
 
@@ -48,8 +47,9 @@ static void drive(CoreRun *run, int tick)
 {
     float throttle = tick < 1440 ? 1 : 0;
     float wheel = tick >= 420 && tick < 1440 ? 1 : 0;
-    core_step(run, Clamp((wheel - run->boat.wheel) / BOAT_STEP, -1, 1),
-        Clamp((throttle - run->boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1));
+    core_step(run, boat_clamp((wheel - run->boat.wheel) / BOAT_STEP, -1, 1),
+        boat_clamp(
+            (throttle - run->boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1));
 }
 
 static void start(CoreRun *run, int index)

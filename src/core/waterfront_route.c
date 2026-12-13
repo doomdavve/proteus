@@ -2,7 +2,7 @@
 
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_upstream.h"
 
@@ -52,13 +52,13 @@ static const CompiledActor compiled[WATERFRONT_ROUTE_ACTORS] = {
         .recipe = WATERFRONT_CRAFT_RUNABOUT,
         .speed = 2.2f,
         .phase = 70,
-        .period = (260 + 28 * (double)PI) / 2.2,
+        .period = (260 + 28 * (double)BOAT_PI) / 2.2,
         .start_distance = 70,
         .turn_radius = 14 },
     { .shape = WATERFRONT_ROUTE_ELLIPSE,
         .recipe = WATERFRONT_CRAFT_CRUISER,
         .period = 260,
-        .phase = -PI / 2,
+        .phase = -BOAT_PI / 2,
         .origin_x = 50,
         .origin_z = -290,
         .long_radius = 210,
@@ -66,7 +66,7 @@ static const CompiledActor compiled[WATERFRONT_ROUTE_ACTORS] = {
     { .shape = WATERFRONT_ROUTE_ELLIPSE,
         .recipe = WATERFRONT_CRAFT_SAILBOAT,
         .period = 260,
-        .phase = PI / 2,
+        .phase = BOAT_PI / 2,
         .origin_x = 50,
         .origin_z = -290,
         .long_radius = 210,
@@ -74,7 +74,7 @@ static const CompiledActor compiled[WATERFRONT_ROUTE_ACTORS] = {
     { .shape = WATERFRONT_ROUTE_ELLIPSE,
         .recipe = WATERFRONT_CRAFT_FERRY,
         .period = 320,
-        .phase = -PI / 2,
+        .phase = -BOAT_PI / 2,
         .origin_x = 50,
         .origin_z = -290,
         .long_radius = 300,
@@ -300,7 +300,7 @@ static bool build(
         }
         BoatVec2 d0 = boat_vec2_scale(to_p, 1 / before), d1 = boat_vec2_scale(to_b, 1 / after);
         float turn = atan2f(d0.x * d1.y - d0.y * d1.x, boat_vec2_dot(d0, d1));
-        if (fabsf(turn) > PI - .01f) {
+        if (fabsf(turn) > BOAT_PI - .01f) {
             fail(diagnostic, "route.points", "reverses direction with no finite corner arc");
             return false;
         }
@@ -913,7 +913,7 @@ WaterfrontVesselMotion waterfront_route_motion(
     BoatVec2 p, v, a = { 0 };
     if (actor->shape == WATERFRONT_ROUTE_DOCK_CIRCUIT) {
         double distance = wrapped(time * actor->speed + actor->phase, actor->period * actor->speed);
-        float arc = actor->turn_radius * PI;
+        float arc = actor->turn_radius * BOAT_PI;
         if (distance < 130) {
             p = (BoatVec2) { 2, -45 + (float)distance };
             v = (BoatVec2) { 0, actor->speed };
@@ -936,8 +936,8 @@ WaterfrontVesselMotion waterfront_route_motion(
         }
     } else if (actor->shape == WATERFRONT_ROUTE_ELLIPSE) {
         static const BoatVec2 along = { .8f, .6f }, across = { -.6f, .8f };
-        double rate = 2 * (double)PI / actor->period;
-        float u = (float)wrapped(time * rate + actor->phase, 2 * (double)PI);
+        double rate = 2 * (double)BOAT_PI / actor->period;
+        float u = (float)wrapped(time * rate + actor->phase, 2 * (double)BOAT_PI);
         BoatVec2 local = { actor->long_radius * cosf(u), actor->short_radius * sinf(u) };
         BoatVec2 first = { -actor->long_radius * sinf(u) * (float)rate,
             actor->short_radius * cosf(u) * (float)rate };
@@ -1301,7 +1301,7 @@ bool waterfront_route_validate(
                 return false;
             }
         } else if (a->shape == WATERFRONT_ROUTE_DOCK_CIRCUIT) {
-            float total = 260 + 2 * PI * a->turn_radius;
+            float total = 260 + 2 * BOAT_PI * a->turn_radius;
             if (!finite_in(a->turn_radius, .1f, 5000) || !finite_in(a->start_distance, -1e6f, 1e6f)
                 || a->stop_count || a->speed <= 0 || fabs(total / a->speed - a->period) > .02) {
                 fail(diagnostic, "scene.traffic.vessels", "has an invalid dock circuit");

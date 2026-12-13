@@ -1,7 +1,7 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 #include "wake_transport.h"
 #include <math.h>
@@ -377,11 +377,11 @@ static void clip(const char *path, R2Mode mode, const char *root, bool detail)
                 BoatVec2 p = { center.x + ((x + .5f) / size - .5f) * range,
                     center.y + ((y + .5f) / size - .5f) * range };
                 BoatWakeObjectSample s = evaluate(&w, p, 25 + frame / 10.0);
-                float h = Clamp(s.height / 2.4f, -1, 1);
+                float h = boat_clamp(s.height / 2.4f, -1, 1);
                 Color color = h >= 0 ? (Color) { (unsigned char)(20 + h * 235), 20, 30, 255 }
                                      : (Color) { 20, 20, (unsigned char)(30 - h * 225), 255 };
                 pixels[y * size * 2 + x] = color;
-                unsigned char foam = (unsigned char)(255 * Clamp(s.crest_foam, 0, 1));
+                unsigned char foam = (unsigned char)(255 * boat_clamp(s.crest_foam, 0, 1));
                 pixels[y * size * 2 + x + size] = (Color) { foam, foam, foam, 255 };
             }
         char name[4096];

@@ -5,7 +5,7 @@
 #include "core/boat.h"
 #include "core/boat_fleet.h"
 #include "core/boat_map.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_city.h"
 #include "room/boat_fleet_bots.h"
 #include "support/boat_test_cases.h"
@@ -247,7 +247,7 @@ static void run_start(Run *run, const BoatWorldResources *resources, BoatVec2 po
     boat_world_init(&run->world, resources, (BoatWater) { 0 });
     boat_reset_location(&run->boat, resources->definition);
     run->boat.position = position;
-    run->boat.heading = PI / 2;
+    run->boat.heading = BOAT_PI / 2;
 }
 
 static void run_step(Run *run, uint64_t tick)

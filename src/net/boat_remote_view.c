@@ -1,6 +1,6 @@
 #include "net/boat_remote_view.h"
 
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 
@@ -31,7 +31,7 @@ Boat boat_remote_blend(const Boat *a, const Boat *b, float t)
     Boat boat = t < .5f ? *a : *b;
     boat.position = boat_vec2_lerp(a->position, b->position, t);
     boat.velocity = boat_vec2_lerp(a->velocity, b->velocity, t);
-    boat.heading = a->heading + remainderf(b->heading - a->heading, 2 * PI) * t;
+    boat.heading = a->heading + remainderf(b->heading - a->heading, 2 * BOAT_PI) * t;
 #define BLEND(field) boat.field = a->field + (b->field - a->field) * t
     BLEND(height);
     BLEND(vertical_velocity);

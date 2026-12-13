@@ -6,9 +6,8 @@
 #include "core/boat_location.h"
 #include "core/boat_map.h"
 #include "core/boat_map_tiles.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 #include "core/waterfront_city.h"
-#include "raylib.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_scenery.h"
 

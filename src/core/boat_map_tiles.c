@@ -1,5 +1,5 @@
 #include "core/boat_map_tiles.h"
-#include "core/boat_raylib_bridge.h"
+#include "core/boat_math.h"
 
 #include <stdlib.h>
 
