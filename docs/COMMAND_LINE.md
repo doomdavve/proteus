@@ -354,6 +354,12 @@ for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 
+Use `--resolution low|2x|high` to choose scene detail. The default is `low`.
+On desktop, `2x` caps the scene at 640×400 with 320×240 reflections even in fullscreen.
+The `high` cap is 1280×800 with 640×480 reflections. Both reduce detail to fit smaller
+windows, require the GPU and exclude `--gpu-aa`. HDR defaults on for both and off for low.
+Use `--hdr off` to disable bloom and grading. GPU screenshots use the scene dimensions.
+
 The GPU renderer uses Nordic water by default in the basin and
 Gothenburg Harbour. It changes ripple shading, reflections and highlights. In the
 harbour, ripples soften in shelter and shallow water takes on a green tint.

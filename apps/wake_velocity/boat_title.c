@@ -262,7 +262,7 @@ static Color rgb(unsigned char r, unsigned char g, unsigned char b)
 
 static int title_ui_scale(BoatResolution resolution)
 {
-    return resolution == BOAT_RESOLUTION_HIGH ? HIGH_UI_SCALE : 1;
+    return resolution != BOAT_RESOLUTION_LOW ? HIGH_UI_SCALE : 1;
 }
 
 // Layout stays in the 320x200 frame; high resolution doubles positions into a 640x400 target while
@@ -294,7 +294,7 @@ static bool title_allocate(Title *t, BoatResolution resolution)
         return false;
     SetTextureFilter(target.texture, TEXTURE_FILTER_POINT);
     RenderTexture2D frame = { 0 };
-    if (resolution == BOAT_RESOLUTION_HIGH) {
+    if (resolution != BOAT_RESOLUTION_LOW) {
         frame = LoadRenderTexture(TITLE_FRAME_WIDTH, TITLE_FRAME_HEIGHT);
         if (!IsRenderTextureValid(frame)) {
             UnloadRenderTexture(target);
@@ -557,7 +557,7 @@ static const char *fit(Font font, const char *text, int width)
     return text;
 }
 
-static const char *const resolutions[BOAT_RESOLUTIONS] = { "LOW", "HIGH" };
+static const char *const resolutions[BOAT_RESOLUTIONS] = { "LOW", "2X", "HIGH" };
 static const char *const edges[] = { "PIXEL", "SMOOTH" };
 
 static void row_text(const Title *t, const BoatTitleSettings *s, int row, const char **label,
@@ -787,19 +787,19 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_MUSIC)
         hint = "LEFT / RIGHT OR CLICK: CHOOSE MUSIC";
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_RESOLUTION)
-        hint = "REMEMBERED; HIGH RES NEEDS THE GPU";
+        hint = "REMEMBERED; 2X AND HIGH NEED THE GPU";
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_EDGES)
-        hint = s->resolution == BOAT_RESOLUTION_HIGH ? "HIGH RES REPLACES SMOOTHING"
-                                                     : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
+        hint = s->resolution != BOAT_RESOLUTION_LOW ? "ONLY LOW USES SMOOTHING"
+                                                    : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_LIGHTING)
         hint = "REMEMBERED; WORKING HARBOUR CYCLES";
     char work_text[96];
     int solo = t->panel == PANEL_SINGLE ? solo_row(t, t->selected) : -1;
     if (!hint && solo == ROW_SOLO_RESOLUTION)
-        hint = "REMEMBERED; HIGH RES NEEDS THE GPU";
+        hint = "REMEMBERED; 2X AND HIGH NEED THE GPU";
     if (!hint && solo == ROW_SOLO_EDGES)
-        hint = s->resolution == BOAT_RESOLUTION_HIGH ? "HIGH RES REPLACES SMOOTHING"
-                                                     : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
+        hint = s->resolution != BOAT_RESOLUTION_LOW ? "ONLY LOW USES SMOOTHING"
+                                                    : "SMOOTH SUPERSAMPLES THE LOW-RES SCENE";
     if (!hint && t->solo_save && (solo == ROW_SOLO_SAVE || solo == ROW_SOLO_START))
         hint = work_hint(t, work_text, sizeof(work_text));
     if (!hint && solo == ROW_SOLO_PLACE && boat_title_world(s))
@@ -2167,7 +2167,7 @@ static void draw_screen(const Title *t, const BoatTitleSettings *s, const char *
         EndTextureMode();
         return;
     }
-    if (t->resolution == BOAT_RESOLUTION_HIGH) {
+    if (t->resolution != BOAT_RESOLUTION_LOW) {
         BeginTextureMode(t->target);
         boat_screen_begin_overlay();
         draw_ui(t, s, status);
@@ -2208,7 +2208,7 @@ static void present(Title *t)
         = boat_screen_layout(t->resolution, WIDTH, HEIGHT, GetScreenWidth(), GetScreenHeight());
     BeginDrawing();
     ClearBackground(boat_ui_palette().shadow);
-    if (t->resolution == BOAT_RESOLUTION_HIGH) {
+    if (t->resolution != BOAT_RESOLUTION_LOW) {
         Texture2D backdrop = IsTextureValid(t->backdrop_high) ? t->backdrop_high : t->backdrop;
         bool exact = backdrop.width == (int)layout.destination.width
             && backdrop.height == (int)layout.destination.height;
@@ -2683,10 +2683,10 @@ bool boat_title_screenshot_panel(
             }
         }
         draw_screen(&t, settings, NULL);
-        if (!t.touch && t.resolution == BOAT_RESOLUTION_HIGH)
+        if (!t.touch && t.resolution != BOAT_RESOLUTION_LOW)
             composite_high(&t);
         RenderTexture2D shown
-            = !t.touch && t.resolution == BOAT_RESOLUTION_HIGH ? t.frame : t.target;
+            = !t.touch && t.resolution != BOAT_RESOLUTION_LOW ? t.frame : t.target;
         Image image = LoadImageFromTexture(shown.texture);
         ImageFlipVertical(&image);
         ok = ExportImage(image, path);
@@ -2703,10 +2703,10 @@ bool boat_title_screenshot(const BoatTitleSettings *settings, double time, const
     if (open_title(&t, settings->resolution, settings->touch, true)) {
         t.time = time;
         draw_screen(&t, settings, NULL);
-        if (!t.touch && t.resolution == BOAT_RESOLUTION_HIGH)
+        if (!t.touch && t.resolution != BOAT_RESOLUTION_LOW)
             composite_high(&t);
         RenderTexture2D shown
-            = !t.touch && t.resolution == BOAT_RESOLUTION_HIGH ? t.frame : t.target;
+            = !t.touch && t.resolution != BOAT_RESOLUTION_LOW ? t.frame : t.target;
         Image image = LoadImageFromTexture(shown.texture);
         ImageFlipVertical(&image);
         ok = ExportImage(image, path);

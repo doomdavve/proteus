@@ -4,7 +4,7 @@ State — W6 complete. Nordic is the GPU default in the basin and Gothenburg Har
 Open — Title settings and further checks have owners below.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — Add 2× and graphics settings to the title screen.
+Next — [Graphics settings](GRAPHICS_SETTINGS_PLAN.md) owns title controls and scene detail.
 
 ## Scope
 

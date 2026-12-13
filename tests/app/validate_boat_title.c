@@ -175,6 +175,12 @@ static void check_resolution(void)
     CHECK(again.resolution == BOAT_RESOLUTION_HIGH);
     CHECK(!again.smooth_edges);
 
+    settings.resolution = BOAT_RESOLUTION_2X;
+    boat_title_save(&settings);
+    CHECK(file_contains("resolution=2x\n"));
+    boat_title_load(&again, NULL);
+    CHECK(again.resolution == BOAT_RESOLUTION_2X);
+
     // Legacy high-resolution saves keep working after PICTURE became two rows.
     load_text(&settings, "name=legacy\nsmooth_edges=on\nresolution=high\n");
     CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);

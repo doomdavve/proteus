@@ -19,6 +19,7 @@ int main(void)
 {
     BoatResolution resolution = BOAT_RESOLUTION_HIGH;
     CHECK(boat_resolution_parse("low", &resolution) && resolution == BOAT_RESOLUTION_LOW);
+    CHECK(boat_resolution_parse("2x", &resolution) && resolution == BOAT_RESOLUTION_2X);
     CHECK(boat_resolution_parse("high", &resolution) && resolution == BOAT_RESOLUTION_HIGH);
     CHECK(!boat_resolution_parse("ultra", &resolution) && resolution == BOAT_RESOLUTION_HIGH);
     CHECK(!boat_resolution_parse("", &resolution));
@@ -28,6 +29,7 @@ int main(void)
         CHECK(parsed == (BoatResolution)i);
     }
     CHECK(boat_resolution_window_scale(BOAT_RESOLUTION_LOW) == 3);
+    CHECK(boat_resolution_window_scale(BOAT_RESOLUTION_2X) == 4);
     CHECK(boat_resolution_window_scale(BOAT_RESOLUTION_HIGH) == 4);
 
     // Low keeps today's frame for every window: logical scene, small reflection, nearest.
@@ -40,6 +42,15 @@ int main(void)
         CHECK(low.reflection_width == 160 && low.reflection_height == 120);
         CHECK(!low.scene_filtered);
         // HUD placement and hit targets do not depend on the resolution.
+        BoatScreenLayout twice
+            = boat_screen_layout(BOAT_RESOLUTION_2X, 320, 200, screens[i][0], screens[i][1]);
+        CHECK(twice.scale == low.scale);
+        CHECK(same_rectangle(twice.destination, low.destination.x, low.destination.y,
+            low.destination.width, low.destination.height));
+        int factor = low.scale >= 2 ? 2 : 1;
+        CHECK(twice.scene_width == 320 * factor && twice.scene_height == 200 * factor);
+        CHECK(twice.reflection_width == 160 * factor && twice.reflection_height == 120 * factor);
+        CHECK(twice.scene_filtered == (low.scale % factor != 0));
         BoatScreenLayout high
             = boat_screen_layout(BOAT_RESOLUTION_HIGH, 320, 200, screens[i][0], screens[i][1]);
         CHECK(high.scale == low.scale);

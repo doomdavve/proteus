@@ -5,11 +5,14 @@
 #include <stdbool.h>
 
 // How the 3D scene is sized against the logical frame. The HUD, menus and hit targets always use
-// the logical frame (320x200, or the browser's mobile size), integer-scaled with nearest filtering.
-// Low renders the scene at the logical size, exactly as before. High renders it at up to
-// BOAT_SCREEN_HIGH_SCALE logical pixels per side, matched to the window, with a reflection target
-// grown by the same factor. High needs the GPU renderer and replaces --gpu-aa.
-typedef enum { BOAT_RESOLUTION_LOW, BOAT_RESOLUTION_HIGH, BOAT_RESOLUTIONS } BoatResolution;
+// the same destination. Low uses the logical frame. The GPU-only 2x and High modes replace
+// --gpu-aa, scale the scene and reflection together and use a finer HUD grid.
+typedef enum {
+    BOAT_RESOLUTION_LOW,
+    BOAT_RESOLUTION_2X,
+    BOAT_RESOLUTION_HIGH,
+    BOAT_RESOLUTIONS
+} BoatResolution;
 
 #define BOAT_SCREEN_HIGH_SCALE 4
 #define BOAT_SCREEN_MAX_TARGET 2048 // Longest scene target side, inside WebGL2's minimum.
@@ -22,7 +25,7 @@ typedef struct {
     int scene_scale; // Scene pixels per logical pixel.
     int scene_width, scene_height;
     int reflection_width, reflection_height;
-    // Scene pixels do not land on whole screen pixels (a window wider than the high scale): the
+    // Scene pixels do not land on whole screen pixels (a non-divisible scale): the
     // presentation filters bilinearly instead of with uneven nearest pixels.
     bool scene_filtered;
 } BoatScreenLayout;
@@ -35,7 +38,7 @@ int boat_resolution_window_scale(BoatResolution resolution);
 BoatScreenLayout boat_screen_layout(BoatResolution resolution, int logical_width,
     int logical_height, int screen_width, int screen_height);
 
-// High resolution draws the HUD into a transparent logical target between these calls, which
+// Each enlarged mode draws the HUD into a transparent logical target between these calls, which
 // accumulate premultiplied colour, and then presents it over the scene.
 void boat_screen_begin_overlay(void);
 void boat_screen_end_overlay(void);

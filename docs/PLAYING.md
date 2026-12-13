@@ -17,12 +17,11 @@ It sets your view in each new solo or multiplayer session; other players keep th
 Working Harbour is the exception: it starts at noon and follows its own day/night clock by
 default, so the saved LIGHTING choice does not fix that view. Skerry Reach also cycles from
 noon when LIGHTING is left at DAY; SUNSET, DUSK and specific hours remain fixed there.
-RESOLUTION (LOW or HIGH) applies to the title screen and to each new session. LOW is the plain
-320×200 scene; HIGH draws the scene at up to 1280×800 behind a HUD and title menu on a finer
-640×400 grid (half the old size), with a matching 1280×800 title backdrop. HIGH needs a GPU and
-looks sharpest in a window of 1280×800 or a whole multiple of it. EDGES chooses PIXEL or SMOOTH
-(the default) for the low-resolution scene; HIGH already replaces smoothing. Both rows also appear
-in the single-player setup.
+RESOLUTION applies to the title and each new session. LOW draws a 320×200 scene.
+2X and HIGH require a GPU and draw up to 640×400 and 1280×800 respectively, with a
+640×400 HUD and title menu over a 1280×800 title backdrop. For the sharpest picture,
+use a window that fits a whole multiple of the scene. EDGES chooses PIXEL or SMOOTH
+(the default) for LOW only. Both rows also appear in the single-player setup.
 The soundtrack cycles A LITTLE BOAT, ACID WAKE, AUTO or OFF;
 Off leaves engine and water sounds enabled. Selection precedence is `OFF` > explicit fixed track
 (`A LITTLE BOAT` or `ACID WAKE`) > `AUTO`. When `AUTO` is selected and an active `music.define`

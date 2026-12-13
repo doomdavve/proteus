@@ -14,10 +14,10 @@ steering, soundtrack, RESOLUTION, EDGES and LIGHTING. LIGHTING cycles 27 fixed c
 (default), SUNSET, DUSK, then 00:00 through 23:00—for your own view in new solo and multiplayer
 sessions and persists through IndexedDB. The choice saves exact legacy names or `hour-v1:HH`;
 malformed values and unknown versions fall back to Day.
-The saved RESOLUTION (LOW or HIGH) applies to the title and to
-single-player and multiplayer. LOW is the 320×200 scene; HIGH renders the scene and title at up
-to 1280×800 on a finer 640×400 HUD/menu grid. EDGES (PIXEL or SMOOTH, the default) applies to the
-low-resolution scene; HIGH replaces smoothing. P opens/closes the shared in-game menu while staying fullscreen; Escape also opens it,
+The saved RESOLUTION applies to the title, single-player and multiplayer. On desktop
+LOW draws at 320×200, 2X at 640×400 and HIGH at up to 1280×800. Both enlarged modes use
+a finer 640×400 HUD/menu grid. EDGES (PIXEL or SMOOTH, the default) applies only to LOW.
+P opens/closes the shared in-game menu while staying fullscreen; Escape also opens it,
 but the browser may leave fullscreen. BACK TO TITLE returns to setup
 without reloading. BACK TO LAUNCHER flushes saves and reloads the page. The HTML launcher shows the screenshot and PLAY; the title, version, repository link and map
 attribution sit in its footer. PLAY starts in the browser tab; fullscreen is controlled in-game.
