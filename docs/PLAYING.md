@@ -11,7 +11,11 @@ Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
 The title offers SINGLE PLAYER, MULTIPLAYER, SETTINGS and CREDITS. SETTINGS remembers your
-name, boat livery, steering mode, soundtrack, RESOLUTION, EDGES and LIGHTING. LIGHTING cycles DAY
+name, boat livery, steering mode and soundtrack. Open GRAPHICS from SETTINGS or SINGLE PLAYER
+(OPTIONS or SETUP on touch). Use Left/Right, Enter or a click to change a value, or tap a row
+to choose from a list. BACK or Escape saves the choices and returns to the previous panel.
+
+LIGHTING cycles DAY
 (the default), SUNSET, DUSK, then 00:00 through 23:00 with Left/Right, Enter or a click.
 It sets your view in each new solo or multiplayer session; other players keep their own choice.
 Working Harbour is the exception: it starts at noon and follows its own day/night clock by
@@ -21,7 +25,11 @@ RESOLUTION applies to the title and each new session. LOW draws a 320×200 scene
 2X and HIGH require a GPU and draw up to 640×400 and 1280×800 respectively, with a
 640×400 HUD and title menu over a 1280×800 title backdrop. For the sharpest picture,
 use a window that fits a whole multiple of the scene. EDGES chooses PIXEL or SMOOTH
-(the default) for LOW only. Both rows also appear in the single-player setup.
+(the default) for LOW only. Switching to 2X or HIGH preserves that choice.
+WATER STYLE defaults to NORDIC for the basin and Gothenburg Harbour on GPU. Other maps
+use CLASSIC automatically. Choose CLASSIC for the original water on every map. This changes
+only your view, including when you host or join a room. WAVES still controls the ride.
+
 The soundtrack cycles A LITTLE BOAT, ACID WAKE, AUTO or OFF;
 Off leaves engine and water sounds enabled. Selection precedence is `OFF` > explicit fixed track
 (`A LITTLE BOAT` or `ACID WAKE`) > `AUTO`. When `AUTO` is selected and an active `music.define`

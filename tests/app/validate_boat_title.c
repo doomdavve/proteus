@@ -151,6 +151,38 @@ static void check_missing_and_old(void)
     CHECK(!strcmp(settings.name, "legacy"));
 }
 
+static void check_graphics(void)
+{
+    BoatTitleSettings settings;
+    char *args[BOAT_TITLE_GRAPHICS_ARGS];
+    load_text(&settings, "resolution=low\nsmooth_edges=on\n");
+    CHECK(!settings.classic_water);
+    CHECK(boat_title_graphics_cli(&settings, args) == 1 && !strcmp(args[0], "--gpu-aa"));
+    settings.smooth_edges = false;
+    CHECK(boat_title_graphics_cli(&settings, args) == 0);
+    load_text(&settings, "water_style=invalid\n");
+    CHECK(!settings.classic_water);
+    settings.smooth_edges = true;
+    settings.classic_water = true;
+    settings.resolution = BOAT_RESOLUTION_2X;
+    boat_title_save(&settings);
+    CHECK(file_contains("water_style=classic\n"));
+    boat_title_load(&settings, NULL);
+    CHECK(settings.classic_water && settings.smooth_edges);
+    CHECK(boat_title_graphics_cli(&settings, args) == 4);
+    CHECK(!strcmp(args[0], "--resolution") && !strcmp(args[1], "2x"));
+    CHECK(!strcmp(args[2], "--water-style") && !strcmp(args[3], "classic"));
+    settings.classic_water = false;
+    settings.resolution = BOAT_RESOLUTION_HIGH;
+    boat_title_save(&settings);
+    CHECK(file_contains("water_style=nordic\n"));
+    boat_title_load(&settings, NULL);
+    CHECK(boat_title_graphics_cli(&settings, args) == 2);
+    CHECK(!strcmp(args[0], "--resolution") && !strcmp(args[1], "high"));
+    settings.resolution = BOAT_RESOLUTION_LOW;
+    CHECK(boat_title_graphics_cli(&settings, args) == 1 && !strcmp(args[0], "--gpu-aa"));
+}
+
 static void check_resolution(void)
 {
     BoatTitleSettings settings;
@@ -441,6 +473,7 @@ int main(int argc, char **argv)
 
     check_missing_and_old();
     check_resolution();
+    check_graphics();
     check_legacy_and_hours();
     check_rejected();
     check_invalid_enum();

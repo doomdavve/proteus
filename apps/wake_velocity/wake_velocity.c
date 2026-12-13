@@ -3281,11 +3281,19 @@ invalid:
     return 1;
 }
 
+// Reserve space for the common graphics choices in addition to the session options.
+enum { TITLE_SESSION_ARGS = 20 };
+
 // Single player from the title: free boating, as the macOS app used to start, or the basin trial,
 // which has no current or crossing wake. EXTRA options follow the title's own.
 static int title_single(const BoatTitleSettings *settings, int extra_count, char **extra)
 {
-    char *arguments[32] = { "wake_velocity" };
+    char **arguments
+        = calloc(TITLE_SESSION_ARGS + BOAT_TITLE_GRAPHICS_ARGS + (size_t)extra_count + 1,
+            sizeof(*arguments));
+    if (!arguments)
+        return 1;
+    arguments[0] = "wake_velocity";
     int count = 1;
     // WORKING HARBOUR runs its package's work session, which refuses the free-ride options.
     bool working_harbour = settings->location == BOAT_LOCATION_OUTER
@@ -3327,11 +3335,7 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     }
     if (!working_harbour && settings->waves)
         arguments[count++] = "--waves";
-    if (settings->resolution != BOAT_RESOLUTION_LOW) {
-        arguments[count++] = "--resolution";
-        arguments[count++] = (char *)boat_resolution_name(settings->resolution);
-    } else if (settings->smooth_edges)
-        arguments[count++] = "--gpu-aa";
+    count += boat_title_graphics_cli(settings, arguments + count);
     if (!working_harbour) {
         // GRODAN TOUR is the Grodan's, whatever livery the player keeps; CANAL TOUR keeps it.
         arguments[count++] = "--skin";
@@ -3354,11 +3358,13 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     }
     if (settings->mouse_steering)
         arguments[count++] = "--mouse-steering";
-    for (int i = 0; i < extra_count && count < 31; ++i)
+    for (int i = 0; i < extra_count; ++i)
         arguments[count++] = extra[i];
     arguments[count] = NULL;
     study_mouse_steering = settings->mouse_steering;
-    return study(count, arguments);
+    int result = study(count, arguments);
+    free(arguments);
+    return result;
 }
 
 // --title-start PLACE [OPTIONS]: the title's START with default settings and no menu, so a test
@@ -3397,8 +3403,8 @@ static int title_start(int argc, char **argv)
 // Join the address, or (HOST) start a room with the title's host settings and join that.
 static int title_join(BoatTitleSettings *settings, bool host)
 {
-    char *arguments[16] = { "wake_velocity", "--name", settings->name, "--soundtrack",
-        (char *)boat_music(settings->soundtrack)->id };
+    char *arguments[TITLE_SESSION_ARGS + BOAT_TITLE_GRAPHICS_ARGS + 1] = { "wake_velocity",
+        "--name", settings->name, "--soundtrack", (char *)boat_music(settings->soundtrack)->id };
     int count = 5;
     const char *lighting_option, *lighting_value;
     if (boat_title_lighting_cli(settings->lighting, 0, NULL, &lighting_option, &lighting_value)) {
@@ -3421,11 +3427,7 @@ static int title_join(BoatTitleSettings *settings, bool host)
     }
     if (settings->mouse_steering)
         arguments[count++] = "--mouse-steering";
-    if (settings->resolution != BOAT_RESOLUTION_LOW) {
-        arguments[count++] = "--resolution";
-        arguments[count++] = (char *)boat_resolution_name(settings->resolution);
-    } else if (settings->smooth_edges)
-        arguments[count++] = "--gpu-aa";
+    count += boat_title_graphics_cli(settings, arguments + count);
     wake_room.failure[0] = 0;
     study_mouse_steering = settings->mouse_steering;
     int result = study(count, arguments);
@@ -3472,10 +3474,15 @@ int main(int argc, char **argv)
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
     settings.touch = touch_menu;
-    BoatTitleCapture capture_options = { false, false, 0 };
+    BoatTitleCapture capture_options = { 0 };
     if (capture) {
         for (int i = 4; i < argc; ++i) {
-            if (!strcmp(argv[i], "--solo"))
+            if (!strcmp(argv[i], "--graphics"))
+                capture_options.graphics = true;
+            else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) {
+                if (!boat_resolution_parse(argv[++i], &settings.resolution))
+                    return 1;
+            } else if (!strcmp(argv[i], "--solo"))
                 capture_options.solo = true;
             else if (!strcmp(argv[i], "--ask")) {
                 capture_options.ask = true;

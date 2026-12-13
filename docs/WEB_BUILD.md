@@ -6,11 +6,14 @@ The browser enters the shared Wake Velocity title after the page's PLAY gesture.
 pointer the title itself becomes a full-viewport touch menu with at least 48-pixel rows and
 chooser sheets; desktop keeps the 320x200 composition. See [the touch menu
 plan](TOUCH_MENU_PLAN.md) for its layout, open rows and checks. SINGLE PLAYER
-opens PLACE (GOTHENBURG HARBOUR by default, BASIN, BASIN TRIAL), WAVES, RESOLUTION, EDGES and
+opens PLACE (GOTHENBURG HARBOUR by default, BASIN, BASIN TRIAL), WAVES, GRAPHICS and
 START. (From 2026-10-25 until its 2026-11-01 fix, Basin trial could not
 start from the title: the title passed free-boating options the course rejects.) SETTINGS
 remembers name, single-player boat livery,
-steering, soundtrack, RESOLUTION, EDGES and LIGHTING. LIGHTING cycles 27 fixed choices—DAY
+steering and soundtrack. SETTINGS and SINGLE PLAYER share GRAPHICS (OPTIONS and SETUP
+on touch), with RESOLUTION, EDGES, WATER STYLE and LIGHTING. WATER STYLE defaults to
+NORDIC where supported and falls back to CLASSIC elsewhere. Choose CLASSIC for all maps.
+LIGHTING cycles 27 fixed choices—DAY
 (default), SUNSET, DUSK, then 00:00 through 23:00—for your own view in new solo and multiplayer
 sessions and persists through IndexedDB. The choice saves exact legacy names or `hour-v1:HH`;
 malformed values and unknown versions fall back to Day.

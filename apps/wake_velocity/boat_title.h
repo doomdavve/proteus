@@ -15,6 +15,7 @@ typedef struct {
     unsigned location;
     WakeWorlds *worlds; // Not remembered: the registry's offers; NULL (defaults) for none.
     bool waves, smooth_edges;
+    bool classic_water; // Otherwise use Nordic where available.
     BoatResolution resolution; // Scene pixels for the title and every launch from it.
     unsigned skin; // Single-player livery; rooms colour boats by slot.
     bool mouse_steering; // Sessions start with captured mouse steering; in-game changes return.
@@ -80,6 +81,11 @@ int boat_title_lighting_hour(unsigned lighting);
 bool boat_title_lighting_cli(
     unsigned lighting, int extra_count, char **extra, const char **option, const char **value);
 
+// Fill up to BOAT_TITLE_GRAPHICS_ARGS borrowed arguments for solo, join or host.
+// Lighting is separate because some sessions own a cycle.
+enum { BOAT_TITLE_GRAPHICS_ARGS = 16 };
+int boat_title_graphics_cli(const BoatTitleSettings *settings, char **arguments);
+
 void boat_title_defaults(BoatTitleSettings *settings);
 // The entry a place selects, or NULL for a built-in place.
 WakeWorld *boat_title_world(const BoatTitleSettings *settings);
@@ -117,7 +123,7 @@ bool wake_work_title_set_aside(const BoatTitleSave *save);
 // Capture options (--title --screenshot): the Single Player panel, with the SAVE row in a mode
 // (0 continue, 1 new, 2 delete) and optionally with its confirmation open.
 typedef struct {
-    bool solo, ask;
+    bool solo, ask, graphics;
     int save_mode;
 } BoatTitleCapture;
 bool boat_title_screenshot_panel(

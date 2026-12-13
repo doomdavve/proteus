@@ -1,14 +1,14 @@
 # Graphics settings
 
-State — G1 complete. [Nordic water](NORDIC_WATER_PLAN.md) closed at W6.
-Open — Shared graphics panel, frame targets, Nordic adjustments and verification.
+State — G1 and G2 complete. [Nordic water](NORDIC_WATER_PLAN.md) closed at W6.
+Open — Frame targets, Nordic adjustments and verification.
 Done when — Choices persist, reach supported sessions and have documented limits and checks.
-Next — G2.
+Next — G3.
 
 ## Steps
 
 - G1 complete — Add explicit 2× scene detail alongside Low and High.
-- G2 — Share a title graphics panel and persist resolution, edges, lighting and Nordic/Classic.
+- G2 complete — Share a title graphics panel and persist resolution, edges, lighting and Nordic/Classic.
 - G3 — Add frame-rate targets.
 - G4 — Add Nordic water adjustments.
 - Close — Verify the build, full suite, captures and demo. Consolidate controls and limitations
@@ -25,3 +25,12 @@ layouts and the saved 2× choice. The game rejected 2× with CPU or `--gpu-aa`.
 Inspected the 640×400 GPU capture from
 `./build/wake_velocity --no-audio --location outer --resolution 2x --screenshot build/g1-outer.png --time 3`.
 Live fullscreen, pointer input and browser checks remain unverified.
+
+## G2 checks · 2026-12-13
+
+macOS Debug rebuilt the game and settings validator without warnings. The isolated settings
+test and eight title starts passed. The validator covers old saves, both water styles, the
+automatic fallback argument policy and keeping Low smoothing across enlarged modes.
+Inspected native desktop Low and High and touch 2X GRAPHICS captures with `--no-audio`.
+Browser navigation checks for resolution, AA and title were updated and syntax checked.
+Live keyboard, pointer, browser, room launches and physical phones remain unverified.

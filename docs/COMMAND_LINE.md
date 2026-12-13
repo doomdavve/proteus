@@ -293,7 +293,7 @@ day/night cycle), and 0..600 for replays. Use `--demo-idle` to review the same h
 as the cycle and local boats advance.
 
 `--daylight day|sunset|dusk` selects a fixed legacy lighting preset (default day); a numeric
-phase 0..1 blends between them. In the title, SETTINGS → LIGHTING cycles 27 fixed choices:
+phase 0..1 blends between them. In the title, SETTINGS → GRAPHICS → LIGHTING cycles 27 fixed choices:
 DAY (default), SUNSET, DUSK, then 00:00 through 23:00. The choice is remembered per local player
 and injected into new solo, joined and hosted sessions. Working Harbour keeps its saved
 cycle; Skerry Reach uses its noon-start cycle when the title choice is DAY. Other saved
@@ -384,15 +384,17 @@ See the [comparison plan](NORDIC_WATER_PLAN.md).
 ./build/wake_velocity --renderer cpu --location basin --screenshot build/basin.png --time 3
 ./build/wake_velocity --renderer cpu --location outer --screenshot build/outer.png --time 3
 ./build/wake_velocity --location outer --gpu-aa --screenshot build/outer-gpu.png --time 3
-./build/wake_velocity --title --screenshot build/title.png
+./build/wake_velocity --no-audio --title --screenshot build/title.png
+./build/wake_velocity --no-audio --title --screenshot build/graphics.png --graphics --resolution 2x
 ./build/wake_velocity --title --touch-menu
 ./build/wake_velocity --title --screenshot build/title-touch.png --touch-menu
 ./build/wake_velocity --title --screenshot build/title-save.png --content working-harbour --data-dir build/work-profile --save-mode new --ask
 ./build/wake_velocity --renderer cpu --replay build/my-run.run --screenshot build/replay.png --time 5
 ```
 
-The title capture follows the saved RESOLUTION and EDGES settings: `--title --screenshot` writes
-320×200 at LOW and 1280×800 at HIGH. `--touch-menu` forces the large-row touch title for native
+Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
+Use `--graphics` to capture the shared GRAPHICS panel. Desktop captures are 320×200 at LOW
+and 1280×800 at 2X or HIGH. `--touch-menu` forces the large-row touch title for native
 review and writes a 320×692 portrait capture; browsers select it themselves on a coarse pointer.
 The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).
 

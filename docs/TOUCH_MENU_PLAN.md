@@ -28,8 +28,8 @@ draws text smaller than the compact face at 1×.
   the old last-row action are omitted from the list because the header owns back.
 - **Values:** a tap opens a chooser sheet. It never cycles forward, so the 27 LIGHTING choices
   are a 4×6 grid (6×5 in landscape) with the current choice highlighted. WAVES, RESOLUTION,
-  EDGES, PLACE, CONTENT, SAVE, BOAT, SOUNDTRACK, server/LAN and host choices all use the same
-  sheet. The SAVE sheet keeps the desktop's Continue/New/Delete questions and YES/NO.
+  EDGES, WATER STYLE, PLACE, CONTENT, SAVE, BOAT, SOUNDTRACK and room choices use the same
+  sheet. SETUP and OPTIONS share the GRAPHICS panel. The SAVE sheet keeps the desktop's Continue/New/Delete questions and YES/NO.
 - **Chrome:** the wordmark and version stay out of the way (the version sits in the bottom
   margin), the backdrop is a top postcard in portrait and a cover crop in landscape, and an
   opaque sheet covers the panel underneath. Safe-area padding remains the page's job.

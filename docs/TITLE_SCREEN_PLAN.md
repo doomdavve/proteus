@@ -27,6 +27,9 @@ RESOLUTION now also shapes the title's own 640x400 target (2026-11-21). Next:
 physical input/playback review; native/browser package qualification remains outstanding.
 Music status belongs to the [boating plan](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
 
+The [graphics settings plan](GRAPHICS_SETTINGS_PLAN.md) owns the shared GRAPHICS panel
+and supersedes the older row positions below.
+
 ## Resolution setting and high-res title, 2026-11-21
 
 The title's PICTURE row is now separate RESOLUTION (LOW, the default, or HIGH) and EDGES (SMOOTH,
@@ -442,9 +445,9 @@ they do not describe the current logo, footer or selected-row appearance.
 
 | Entry | Current behavior | Later work |
 | --- | --- | --- |
-| Single Player | Opens River, Basin or Basin trial plus waves/RESOLUTION/EDGES setup, then starts the existing session. The explicit `--course` path remains available. | Broader mode selection remains deferred. |
+| Single Player | Opens River, Basin or Basin trial plus WAVES and GRAPHICS setup, then starts the existing session. The explicit `--course` path remains available. | Broader mode selection remains deferred. |
 | Multiplayer | Public server selection, native LAN/host flow and manual address joining; browser WebRTC joining. | Broader platform/network qualification remains owned by the multiplayer plans. |
-| Settings | Name, boat, steering, soundtrack, RESOLUTION (LOW or HIGH), EDGES (SMOOTH or PIXEL) and LIGHTING (27 fixed choices: DAY, SUNSET, DUSK, then 00:00–23:00). | Volume and further display controls remain deferred. |
+| Settings | Name, boat, steering, soundtrack, the shared GRAPHICS panel. | Volume and further display controls remain deferred. |
 | Credits | Vertical roll: Thanks to, fonts, map data, libraries and Proteus, over an animated water grid; BACK or Escape returns to the main menu. | Physical navigation and browser qualification remain open. |
 | Exit | Close the native program. | On the web, replace with “Back to launcher” if the page launcher remains; browser tabs cannot be closed reliably by game code. |
 
