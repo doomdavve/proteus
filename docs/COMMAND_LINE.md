@@ -357,9 +357,10 @@ for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 
 Use `--resolution low|2x|high` to choose scene detail. The default is `low`.
-On desktop, `2x` caps the scene at 640×400 with 320×240 reflections even in fullscreen.
-The `high` cap is 1280×800 with 640×480 reflections. Both reduce detail to fit smaller
-windows, require the GPU and exclude `--gpu-aa`. HDR defaults on for both and off for low.
+On desktop, `2x` caps the scene at 640×400 even in fullscreen. The `high` cap is 1280×800.
+At these sizes, default reflections are 320×240 and 640×480 respectively.
+Both modes reduce detail to fit smaller windows, require the GPU and exclude `--gpu-aa`.
+HDR defaults on for both and off for low.
 Use `--hdr off` to disable bloom and grading. GPU screenshots use the scene dimensions.
 
 The GPU renderer uses Nordic water by default in the basin and

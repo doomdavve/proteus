@@ -1,10 +1,10 @@
 # Nordic water in Wake Velocity
 
 State — W6 complete. Nordic is the GPU default in the basin and Gothenburg Harbour.
-Open — Title settings and further checks have owners below.
+Open — Rendering and playtest checks have owners below.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
-Next — [Graphics settings](GRAPHICS_SETTINGS_PLAN.md) owns title controls and scene detail.
+Next — No further water implementation scheduled.
 
 ## Scope
 
@@ -42,25 +42,19 @@ and the [experimental wake comparison](WAKE_RESEARCH_PLAN.md) on the
   cover availability, controls and wake behaviour. Follow-ups are assigned below.
   The user chose Nordic on supported maps and retained Classic as an option.
 
-## Follow-up · Title screen settings
+## Title screen settings · Complete
 
-Expose all player-facing water and rendering parameters through the
-[title screen](TITLE_SCREEN_PLAN.md). Reuse Resolution, Edges and Lighting.
-Add a saved Water Style choice for Classic and Nordic. Include reflection
-detail, ripple strength, glints, colour and pixel stepping, along with render
-scale and frame-rate targets as those options become available. Keep the
-command-line controls for repeatable comparisons.
-
-Check that choices survive a restart and reach supported game modes on
-desktop and web. Explain unavailable combinations and preserve the saved
-preference when a location or renderer cannot use it.
+[Graphics settings](GRAPHICS_SETTINGS_PLAN.md) delivered saved water styles,
+Nordic adjustments, scene detail and native frame targets. See the
+[playing guide](PLAYING.md) for controls and the [command line](COMMAND_LINE.md)
+for repeatable comparisons.
 
 ## Follow-up · Rendering and playtests
 
 - [Graphics review](GRAPHICS_OVERHAUL_PLAN.md) owns manual jump and harbour
   motion review, including the skyline and spray at dusk. Recheck frame pacing
-  before claiming sustained 120 Hz. The 2× scene required a temporary build,
-  4× Nordic harbour has little GPU headroom on M1 Max and the isolated AA
+  before claiming sustained 120 Hz. W5 used a temporary 2× build. At
+  4×, Nordic harbour has little GPU headroom on M1 Max and the isolated AA
   reflection cost remains unknown. See the W5 comparisons below.
 - [Browser builds](WEB_BUILD.md) owns browser gameplay and timing checks.
   Shader compilation alone covers neither.

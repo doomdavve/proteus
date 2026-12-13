@@ -1,9 +1,9 @@
 # Graphics settings
 
-State — G1 through G4 complete. [Nordic water](NORDIC_WATER_PLAN.md) closed at W6.
-Open — Final verification and documentation review.
+State — Closed after G1 through G4. [Nordic water](NORDIC_WATER_PLAN.md) closed at W6.
+Open — Physical input, live room launches and performance qualification remain separate.
 Done when — Choices persist, reach supported sessions and have documented limits and checks.
-Next — Close.
+Next — No implementation scheduled. See the review owners below.
 
 ## Steps
 
@@ -11,7 +11,7 @@ Next — Close.
 - G2 complete — Share a title graphics panel and persist resolution, edges, lighting and Nordic/Classic.
 - G3 complete — Add native gameplay frame targets and restore sync on title return.
 - G4 complete — Add Nordic water adjustments to desktop, touch and the command line.
-- Close — Verify the build, full suite, captures and demo. Consolidate controls and limitations
+- Close complete — Verified the build, full suite, captures and demo. Controls and limits live
   in [Playing](PLAYING.md), [Command line](COMMAND_LINE.md) and [Web](WEB_BUILD.md).
 
 The [open loops](README.md#open-loops) for Batch C review, Windows performance and
@@ -75,3 +75,32 @@ NORDIC retained SOFT ripples and saved the style. Inspected the resulting Gothen
 Harbour session and observed 640×400 and 320×240 scene and reflection viewports.
 External requests were blocked. This check omitted the Python High/HDR matrix,
 touch, other browsers, multiplayer and performance.
+
+## Close · 2026-12-13
+
+On macOS arm64, `cmake --build build -j` completed without warnings in Debug.
+`ctest --preset full` passed all 694 tests with optimized validators and
+`PROTEUS_GPU_TESTS=OFF`. Separately inspected GPU captures of desktop GRAPHICS,
+the touch Nordic panel and the 640×400 harbour scene. Ran these checks with
+an isolated home directory.
+
+```sh
+./build/wake_velocity --no-audio --title --screenshot build/g-close-graphics.png --graphics --resolution 2x
+./build/wake_velocity --no-audio --title --screenshot build/g-close-nordic.png --nordic --resolution 2x --touch-menu
+./build/wake_velocity --no-audio --location outer --resolution 2x --screenshot build/g-close-outer.png --time 3
+./build/wake_velocity --no-audio --location outer --resolution 2x --fps 120 --demo --frames 180
+```
+
+The windowed demo completed. A temporary build repeated it with the fullscreen
+toggle triggered on frame one. The borderless window matched the 1920×1200
+monitor and kept a 640×400 scene using the production 2× setting. The window
+lacked focus at exit. This verifies sizing only.
+
+[Title review](TITLE_SCREEN_PLAN.md) retains physical input and return-to-title
+sync checks, including after live room play. [Touch review](TOUCH_MENU_PLAN.md)
+retains phone testing. [Graphics review](GRAPHICS_OVERHAUL_PLAN.md) retains
+motion and performance checks, including sustained rates with full reflections.
+
+All 16 changed local links resolved. Changed C and header lines passed
+`clang-format --dry-run --Werror` and the diff passed `git diff --check`.
+Whole-file formatting still flags unchanged lines in `tools/boat_water_review.c`.

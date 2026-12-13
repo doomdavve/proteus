@@ -24,11 +24,13 @@ default, using noon as its new-session start. Remaining limits are owned by the
 [sunset plan](SUNSET_PLAN.md#t3-implementation-2026-11-08). The title backdrop keeps its existing
 palette, and gameplay lighting remains separate from these title-only colour treatments. A saved
 RESOLUTION now also shapes the title's own 640x400 target (2026-11-21). Next:
-physical input/playback review; native/browser package qualification remains outstanding.
+physical input and playback review, including live room launches and sync on title return.
+Native and browser package qualification remains outstanding.
 Music status belongs to the [boating plan](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
 
-The [graphics settings plan](GRAPHICS_SETTINGS_PLAN.md) owns the shared GRAPHICS panel
-and supersedes the older row positions below.
+The [graphics settings plan](GRAPHICS_SETTINGS_PLAN.md) closed with the shared GRAPHICS
+panel. See [Playing](PLAYING.md) for the current controls, including 2X and Nordic water.
+The row positions and resolution choices below describe earlier versions.
 
 ## Resolution setting and high-res title, 2026-11-21
 
