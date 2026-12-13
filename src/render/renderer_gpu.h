@@ -192,6 +192,7 @@ typedef struct {
     Shader shadow_shader;
     Shader water_shader;
     Shader sky_shader;
+    Vector4 nordic_options; // Ripple, glint, colour and stepping choices. Zero keeps defaults.
     Texture2D nordic_ripples; // Optional Nordic slope and gust tile.
     Texture2D sky_mask; // Static cloud coverage/rim/terrace mask, uploaded once per scene.
     RenderTexture2D shadow_map;

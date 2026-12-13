@@ -650,6 +650,7 @@ float waveCrestFoam(vec3 wave, float k)
 uniform int nordicEnabled;
 uniform sampler2D nordicTile;
 uniform vec4 nordicPhase;
+uniform vec4 nordicOptions; // Ripple strength, glints, colour and stepping. Zero is original.
 uniform vec2 gustOffset;
 
 // Stretch each tile along its crests and rotate the sampled gradient back into world space.
@@ -683,10 +684,14 @@ vec3 nordicColor(vec3 base, vec3 reflection, float coverage, vec3 normal, vec3 v
     vec3 color = sqrt(mix(base * base, reflection * reflection, coverage * fresnel));
     float luma = dot(color, vec3(0.24, 0.66, 0.10));
     float level = mix(round(luma * 13.0) / 13.0, luma, skyline);
+    if (nordicOptions.w == 1.0) level = mix(round(luma * 26.0) / 26.0, luma, skyline);
+    if (nordicOptions.w == 2.0) level = luma;
     vec3 ink = mix(vec3(0.016, 0.09, 0.19), vec3(0.61, 0.86, 0.91), level);
     color = mix(color + level - luma, ink, 0.18);
     float shine = max(0.0, dot(normal, normalize(view + normalize(sunDirection))));
     float glint = min(1.0, round(pow(shine, 940.0) * 4.0) * 0.375);
+    if (nordicOptions.y == 1.0) glint *= 0.4;
+    if (nordicOptions.y == 2.0) glint = 0.0;
     return mix(color, vec3(0.95, 0.99, 1.0), glint * highlightTint);
 }
 
@@ -756,9 +761,13 @@ void main()
     }
     if (nordicEnabled != 0) {
         vec2 tilt = nordicSlope(fragWorldPosition.xz, footprint);
+        if (nordicOptions.x == 1.0) tilt *= 0.5;
+        if (nordicOptions.x == 2.0) tilt *= 1.5;
         if (waterfrontWater != 0) tilt *= mix(0.45, 1.0, exposed);
         normal = normalize(normal - vec3(tilt.x, 0.0, tilt.y) * normal.y);
         vec3 body = vec3(0.025, 0.29, 0.36);
+        if (nordicOptions.z == 1.0) body = vec3(0.045, 0.25, 0.44);
+        if (nordicOptions.z == 2.0) body = vec3(0.05, 0.33, 0.29);
         if (waterfrontWater != 0 && atlasEnabled != 0) {
             // Fade the green bank tint with estimated depth. The depth copy sees hulls
             // and walls, so using it here would paint a shallow halo around every boat.
@@ -792,6 +801,8 @@ void main()
         vec2 grid = vec2(320.0, 200.0);
         vec2 offset = -normal.xz * vec2(0.09, 0.24);
         ripple = mix(round(offset * grid * 0.5) * 2.0 / grid, offset, skyline);
+        if (nordicOptions.w == 1.0) ripple = mix(round(offset * grid) / grid, offset, skyline);
+        if (nordicOptions.w == 2.0) ripple = offset;
     }
     reflectionUv += ripple;
     vec2 edge = min(reflectionUv, vec2(1.0) - reflectionUv);

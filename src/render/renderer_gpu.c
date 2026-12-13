@@ -623,7 +623,8 @@ static const char *const known_uniforms[] = { "objectColor", "emissive", "instan
     "glintColor", "highlightTint", "glintSheen", "glintSparkle", "lightClusterMode",
     "lightClusters", "lightClusterCount", "lightClusterLayout", "emissiveGain", "reflectionTexel",
     "moonDirection", "moonHalo", "moonDisc", "moonHaloStrength", "moonHaloRadius",
-    "moonDiscStrength", "nordicEnabled", "nordicTile", "nordicPhase", "gustOffset", NULL };
+    "moonDiscStrength", "nordicEnabled", "nordicTile", "nordicPhase", "nordicOptions", "gustOffset",
+    NULL };
 
 // Resolve every name the renderer uses for each shader once, while the program is valid.
 static void prewarm_locations(Shader shader)
@@ -2964,6 +2965,8 @@ static void set_nordic_uniforms(WaterfrontGpuScene *scene, const WaterfrontScene
     float phases[] = { boat_cycle(.69 * 4, t, NORDIC_SIZE), boat_cycle(.41 * 10, t, NORDIC_SIZE),
         boat_cycle(.34 * 17, t, NORDIC_SIZE), boat_cycle(.25 * 32, t, NORDIC_SIZE) };
     float gust[] = { boat_cycle(.02, t, NORDIC_SIZE), boat_cycle(.07, t, NORDIC_SIZE) };
+    SetShaderValue(shader, cached_location(shader, "nordicOptions"), &scene->nordic_options,
+        SHADER_UNIFORM_VEC4);
     SetShaderValue(shader, cached_location(shader, "nordicPhase"), phases, SHADER_UNIFORM_VEC4);
     SetShaderValue(shader, cached_location(shader, "gustOffset"), gust, SHADER_UNIFORM_VEC2);
     int slot = 13;

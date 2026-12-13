@@ -14,6 +14,8 @@ steering and soundtrack. SETTINGS and SINGLE PLAYER share GRAPHICS (OPTIONS and 
 on touch), with RESOLUTION, EDGES, WATER STYLE and LIGHTING. FRAME RATE reads BROWSER
 and stays locked because the page controls scheduling. WATER STYLE defaults to
 NORDIC where supported and falls back to CLASSIC elsewhere. Choose CLASSIC for all maps.
+NORDIC → ADJUST saves [reflection detail, ripples, glints, colour and pixel steps](PLAYING.md).
+These choices stay saved when Classic is active.
 LIGHTING cycles 27 fixed choices—DAY
 (default), SUNSET, DUSK, then 00:00 through 23:00—for your own view in new solo and multiplayer
 sessions and persists through IndexedDB. The choice saves exact legacy names or `hour-v1:HH`;

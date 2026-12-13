@@ -35,6 +35,13 @@ WATER STYLE defaults to NORDIC for the basin and Gothenburg Harbour on GPU. Othe
 use CLASSIC automatically. Choose CLASSIC for the original water on every map. This changes
 only your view, including when you host or join a room. WAVES still controls the ride.
 
+With NORDIC selected, open NORDIC → ADJUST in GRAPHICS. REFLECTIONS controls scenery detail.
+AUTO keeps the usual size, HALF reduces it and FULL matches the scene, which can cost more
+GPU time. RIPPLES changes the surface texture, GLINTS dims or removes sun sparkles, and
+COLOUR changes the deep water tint. PIXEL STEPS softens or removes the jumps in reflection
+movement and the bands of brightness. To restore the original look, choose AUTO, NORMAL,
+NORMAL, TEAL and NORMAL in that order. CLASSIC disables ADJUST and keeps these preferences.
+
 The soundtrack cycles A LITTLE BOAT, ACID WAKE, AUTO or OFF;
 Off leaves engine and water sounds enabled. Selection precedence is `OFF` > explicit fixed track
 (`A LITTLE BOAT` or `ACID WAKE`) > `AUTO`. When `AUTO` is selected and an active `music.define`

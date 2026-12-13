@@ -363,7 +363,7 @@ Use `--hdr off` to disable bloom and grading. GPU screenshots use the scene dime
 The GPU renderer uses Nordic water by default in the basin and
 Gothenburg Harbour. It changes ripple shading, reflections and highlights. In the
 harbour, ripples soften in shelter and shallow water takes on a green tint.
-Launching Nordic in the harbour uses at least 320×200 for reflections, including
+By default Nordic in the harbour uses at least 320×200 for reflections, including
 with `--gpu-aa`. Reflection offsets and brightness steps soften near the horizon.
 Both styles share the same [rideable wakes](PLAYING.md), foam and spray.
 Use `--water-style classic` for the original surface. The older spelling
@@ -373,6 +373,17 @@ CPU rendering, Skerry Reach and world packs use Classic and reject an explicit
 always uses Classic. If the ripple texture cannot load, automatic selection falls
 back to Classic and an explicit Nordic request fails.
 See the [comparison plan](NORDIC_WATER_PLAN.md).
+
+These options only affect Nordic water. Each defaults to the first value listed.
+They leave automatic fallback enabled and have no effect on Classic.
+
+| Option | Values | Effect |
+| --- | --- | --- |
+| `--nordic-reflections` | `auto`, `half`, `full` | Use the usual reflection size, halve each dimension or match the scene size. |
+| `--nordic-ripples` | `normal`, `soft`, `strong` | Scale surface ripple slopes by 1, 0.5 or 1.5. |
+| `--nordic-glints` | `normal`, `dim`, `off` | Keep sun glints, dim them to 40% or remove them. |
+| `--nordic-colour` | `teal`, `blue`, `green` | Set the deep water tint. |
+| `--nordic-stepping` | `normal`, `fine`, `smooth` | Use two-pixel reflection offsets and 13 brightness intervals, one pixel and 26 intervals, or continuous shading and offsets. |
 
 ```sh
 ./build/wake_velocity --no-audio --renderer gpu --location basin --water-style classic
@@ -393,7 +404,7 @@ See the [comparison plan](NORDIC_WATER_PLAN.md).
 ```
 
 Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
-Use `--graphics` to capture the shared GRAPHICS panel. Desktop captures are 320×200 at LOW
+Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
 and 1280×800 at 2X or HIGH. `--touch-menu` forces the large-row touch title for native
 review and writes a 320×692 portrait capture; browsers select it themselves on a coarse pointer.
 The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).

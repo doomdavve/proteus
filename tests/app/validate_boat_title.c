@@ -183,6 +183,34 @@ static void check_graphics(void)
     CHECK(boat_title_graphics_cli(&settings, args) == 1 && !strcmp(args[0], "--gpu-aa"));
 }
 
+static void check_nordic(void)
+{
+    BoatTitleSettings settings;
+    char *args[BOAT_TITLE_GRAPHICS_ARGS];
+    load_text(&settings, "smooth_edges=off\nnordic-glints=invalid\n");
+    CHECK(boat_title_graphics_cli(&settings, args) == 0);
+    CHECK(!boat_nordic_parse(&settings.nordic, "--nordic-glints", "strong"));
+    CHECK(!boat_nordic_parse(&settings.nordic, "--nordic-unknown", "normal"));
+    const char *options[] = { "--nordic-reflections", "--nordic-ripples", "--nordic-glints",
+        "--nordic-colour", "--nordic-stepping" };
+    const char *values[] = { "full", "soft", "off", "green", "fine" };
+    for (int i = 0; i < NORDIC_ROWS; ++i)
+        CHECK(boat_nordic_parse(&settings.nordic, options[i], values[i]));
+    settings.fps = BOAT_FPS_120;
+    settings.resolution = BOAT_RESOLUTION_HIGH;
+    settings.classic_water = true;
+    boat_title_save(&settings);
+    boat_title_load(&settings, NULL);
+    CHECK(boat_title_graphics_cli(&settings, args) == 6);
+    settings.classic_water = false;
+    CHECK(boat_title_graphics_cli(&settings, args) == 4 + 2 * NORDIC_ROWS);
+    for (int i = 0; i < NORDIC_ROWS; ++i) {
+        CHECK(!strcmp(args[2 + 2 * i], options[i]));
+        CHECK(!strcmp(args[3 + 2 * i], values[i]));
+    }
+    CHECK(!strcmp(args[3 + 2 * NORDIC_ROWS], "120"));
+}
+
 static void check_fps(void)
 {
     BoatTitleSettings settings;
@@ -498,6 +526,7 @@ int main(int argc, char **argv)
     check_missing_and_old();
     check_resolution();
     check_graphics();
+    check_nordic();
     check_fps();
     check_legacy_and_hours();
     check_rejected();

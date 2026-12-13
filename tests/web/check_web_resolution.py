@@ -74,6 +74,11 @@ def session(browser, name, float_targets, mobile):
         tap_menu(-2)  # GRAPHICS, above START
         tap_menu(1)   # RESOLUTION after the header back button
         tap_menu(3)   # HIGH
+        tap_menu(5)   # NORDIC
+        tap_menu(4)   # COLOUR
+        tap_menu(2)   # BLUE
+        page.screenshot(path=str(args.output / f'{name}-nordic.png'))
+        tap_menu(0)   # GRAPHICS
         page.screenshot(path=str(args.output / f'{name}-setup.png'))
         tap_menu(0)   # back to SETUP
         tap_menu(-1)  # START
@@ -89,6 +94,12 @@ def session(browser, name, float_targets, mobile):
         key('ArrowUp')  # BACK
         key('ArrowUp')  # FRAME RATE
         key('Enter')  # Browser pacing stays locked
+        key('ArrowUp')  # NORDIC
+        key('Enter')
+        key('ArrowDown')  # RIPPLES
+        key('ArrowRight')  # SOFT
+        page.screenshot(path=str(args.output / f'{name}-nordic.png'))
+        key('Escape')  # GRAPHICS
         page.screenshot(path=str(args.output / f'{name}-setup.png'))
         key('Escape')
         key('ArrowDown')

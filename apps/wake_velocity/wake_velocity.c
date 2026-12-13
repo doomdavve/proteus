@@ -235,6 +235,12 @@ static void usage(void)
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu", "Renderer (default gpu)");
     cli_usage_line(stdout, "--gpu", "Alias for --renderer gpu");
+    cli_usage_line(
+        stdout, "--nordic-reflections auto|half|full", "Reflection detail on Nordic water");
+    cli_usage_line(stdout, "--nordic-ripples normal|soft|strong", "Nordic ripple strength");
+    cli_usage_line(stdout, "--nordic-glints normal|dim|off", "Nordic sun glints");
+    cli_usage_line(stdout, "--nordic-colour teal|blue|green", "Nordic water tint");
+    cli_usage_line(stdout, "--nordic-stepping normal|fine|smooth", "Nordic pixel stepping");
     cli_usage_line(stdout, "--water-style classic|nordic",
         "Nordic by default on GPU in basin and outer only. 'default' aliases classic.");
     cli_usage_line(stdout, "--gpu-aa", "4x supersampling");
@@ -674,12 +680,22 @@ static bool supports_nordic(const BoatWorldDefinition *location)
 }
 
 // Size the GPU scene and its reflection for LAYOUT; failure keeps the previous targets.
-static bool apply_screen_layout(BoatGpu *gpu, BoatScreenLayout layout, bool nordic_harbour)
+static bool apply_screen_layout(
+    BoatGpu *gpu, BoatScreenLayout layout, bool nordic_harbour, int reflections)
 {
     // Resolve the skyline at least once per desktop logical pixel, even under SSAA.
     if (nordic_harbour && layout.scene_scale == 1) {
         layout.reflection_width = 320;
         layout.reflection_height = 200;
+    }
+    if (gpu->scene.nordic_ripples.id) {
+        if (reflections == 1) {
+            layout.reflection_width /= 2;
+            layout.reflection_height /= 2;
+        } else if (reflections == 2) {
+            layout.reflection_width = layout.scene_width;
+            layout.reflection_height = layout.scene_height;
+        }
     }
     return boat_gpu_resize(gpu, layout.scene_width, layout.scene_height)
         && waterfront_gpu_scene_set_reflection_size(
@@ -892,6 +908,7 @@ static int study(int argc, char **argv)
     bool wake_objects = false, object_crossing = false, object_tuning = false;
     unsigned object_life = BOAT_OBJECT_LIFE_TICKS;
     float object_height = BOAT_OBJECT_DEFAULT_HEIGHT;
+    BoatNordic nordic = { 0 };
     enum { WATER_AUTO, WATER_CLASSIC, WATER_NORDIC } water_style = WATER_AUTO;
     bool gpu_enabled = true, gpu_aa = false, far_detail = true;
     BoatResolution resolution = BOAT_RESOLUTION_LOW;
@@ -969,6 +986,10 @@ static int study(int argc, char **argv)
             gpu_enabled = true;
         } else if (strcmp(argv[i], "--gpu-aa") == 0) {
             gpu_aa = true;
+        } else if (!strncmp(argv[i], "--nordic-", 9) && i + 1 < argc) {
+            if (!boat_nordic_parse(&nordic, argv[i], argv[i + 1]))
+                goto invalid;
+            ++i;
         } else if (strcmp(argv[i], "--water-style") == 0 && i + 1 < argc) {
             const char *style = argv[++i];
             if (!strcmp(style, "default") || !strcmp(style, "classic"))
@@ -1893,9 +1914,12 @@ static int study(int argc, char **argv)
             goto cleanup;
         }
         if (water_style != WATER_CLASSIC && supports_nordic(location)) {
-            if (waterfront_gpu_scene_enable_nordic(&gpu.scene))
+            if (waterfront_gpu_scene_enable_nordic(&gpu.scene)) {
                 nordic_harbour = location->id == BOAT_LOCATION_OUTER;
-            else if (water_style == WATER_NORDIC) {
+                gpu.scene.nordic_options = (Vector4) { (float)nordic.value[NORDIC_RIPPLES],
+                    (float)nordic.value[NORDIC_GLINTS], (float)nordic.value[NORDIC_COLOUR],
+                    (float)nordic.value[NORDIC_STEPPING] };
+            } else if (water_style == WATER_NORDIC) {
                 fprintf(stderr, "Could not load Nordic ripples.\n");
                 goto cleanup;
             } else
@@ -1907,7 +1931,7 @@ static int study(int argc, char **argv)
         gpu.hour_set = lighting_hour_set;
         if (!apply_screen_layout(&gpu,
                 boat_screen_layout(resolution, width, height, GetScreenWidth(), GetScreenHeight()),
-                nordic_harbour)) {
+                nordic_harbour, nordic.value[NORDIC_REFLECTIONS])) {
             fprintf(stderr, "Could not allocate the %s-resolution scene.\n",
                 boat_resolution_name(resolution));
             goto cleanup;
@@ -2073,7 +2097,8 @@ static int study(int argc, char **argv)
             BoatScreenLayout next_layout = boat_screen_layout(resolution, next_width, next_height,
                 next_width * window_scale, next_height * window_scale);
             if (!IsRenderTextureValid(next_frame)
-                || !apply_screen_layout(&gpu, next_layout, nordic_harbour)) {
+                || !apply_screen_layout(
+                    &gpu, next_layout, nordic_harbour, nordic.value[NORDIC_REFLECTIONS])) {
                 if (next_frame.id)
                     UnloadRenderTexture(next_frame);
                 result = 1;
@@ -2169,7 +2194,7 @@ static int study(int argc, char **argv)
         Rectangle destination = layout.destination;
         // A failed high-resolution reallocation keeps drawing at the previous size.
         if (gpu_enabled && (resolution != BOAT_RESOLUTION_LOW || hdr)
-            && apply_screen_layout(&gpu, layout, nordic_harbour))
+            && apply_screen_layout(&gpu, layout, nordic_harbour, nordic.value[NORDIC_REFLECTIONS]))
             texture = gpu.target.texture;
         // High resolution draws the menu at the HUD's finer grid (never below one pixel).
         int menu_zoom = scale / hud_scale < 1 ? 1 : scale / hud_scale;
@@ -3489,6 +3514,8 @@ int main(int argc, char **argv)
         for (int i = 4; i < argc; ++i) {
             if (!strcmp(argv[i], "--graphics"))
                 capture_options.graphics = true;
+            else if (!strcmp(argv[i], "--nordic"))
+                capture_options.nordic = true;
             else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) {
                 if (!boat_resolution_parse(argv[++i], &settings.resolution))
                     return 1;

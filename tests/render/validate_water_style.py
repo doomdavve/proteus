@@ -6,12 +6,12 @@ import tempfile
 from pathlib import Path
 
 
-def capture(directory, location, style=None):
+def capture(directory, location, style=None, options=()):
     target = directory / f"{location}-{style}.png"
     command = [sys.argv[1], "--no-audio", "--location", location, "--time", "3"]
     if style:
         command.extend(["--water-style", style])
-    subprocess.run([*command, "--screenshot", target], check=True)
+    subprocess.run([*command, *options, "--screenshot", target], check=True)
     return target.read_bytes()
 
 
@@ -20,10 +20,14 @@ with tempfile.TemporaryDirectory() as output:
     for location in ("basin", "outer", "archipelago"):
         automatic = capture(directory, location)
         classic = capture(directory, location, "classic")
-        if classic != capture(directory, location, "default"):
+        tweaks = ["--nordic-reflections", "half", "--nordic-ripples", "strong",
+                  "--nordic-glints", "off", "--nordic-colour", "blue", "--nordic-stepping", "smooth"]
+        if classic != capture(directory, location, "default", tweaks):
             raise SystemExit(f"{location}: legacy default must still select classic")
         if location == "archipelago":
-            if automatic != classic:
+            if automatic != classic or automatic != capture(directory, location, options=tweaks):
                 raise SystemExit("archipelago must keep classic water")
         elif automatic == classic or automatic != capture(directory, location, "nordic"):
             raise SystemExit(f"{location}: expected Nordic water by default")
+        elif automatic == capture(directory, location, options=tweaks):
+            raise SystemExit(f"{location}: Nordic adjustments had no effect")
