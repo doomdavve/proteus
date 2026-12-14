@@ -26,6 +26,7 @@ enum {
     HISTORY_HULLS,
     HISTORY_RAIN,
     HISTORY_RAIN_IMPULSE,
+    HISTORY_SHORE_FOAM,
     HISTORY_LOCATIONS
 };
 
@@ -95,7 +96,7 @@ bool waterfront_water_history_init(
     const char *names[HISTORY_LOCATIONS] = { "historyMode", "fillValue", "previousState",
         "waterMask", "stampField", "stampRect", "historyOrigin", "historyShift", "historyStep",
         "foamCoefficients", "rippleCoefficients", "sourceCount", "sources[0]", "hullCount",
-        "hulls[0]", "rain", "rainImpulse" };
+        "hulls[0]", "rain", "rainImpulse", "shoreFoam" };
     for (int i = 0; i < HISTORY_LOCATIONS; ++i)
         history->locations[i] = GetShaderLocation(history->shader, names[i]);
     int slots[] = { PREVIOUS_SLOT, MASK_SLOT, STAMP_SLOT };
@@ -306,6 +307,7 @@ static void substep(WaterfrontWaterHistory *history, const WaterfrontWaterHistor
     float rain[] = { input->rain.x, input->rain.y, input->rain.z, input->rain.w > 0 ? chance : 0 };
     SetShaderValue(shader, loc[HISTORY_RAIN], rain, SHADER_UNIFORM_VEC4);
     SetShaderValue(shader, loc[HISTORY_RAIN_IMPULSE], &t->rain_impulse, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader, loc[HISTORY_SHORE_FOAM], &input->shore_foam, SHADER_UNIFORM_FLOAT);
     bind_samplers(
         history->states[history->current].texture.id, history->mask.texture.id, input->stamp);
     draw_quad(size);
