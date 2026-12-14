@@ -7,7 +7,7 @@ TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
 Lofoten is registered for the title's PLACE row (TW-R, 2026-12-14, user request).
-TW4a-4 shore contact line implemented 2026-12-14 for every map with a water atlas, Lofoten's new; user drive owed.
+TW4a-4 shore contact line: the user found the first band poor (solid pale rim, comb stripes); reworked 2026-12-14 as a Nordic wet tone plus wave-born history foam; user drive owed.
 **Next** — the user's GPU drive of the contact line in Lofoten and Gothenburg Harbour (per-map strength 0 if it looks wrong at quays). More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
@@ -445,6 +445,22 @@ high resolution. `scene->shore_foam` holds the strength (1 on every atlas map) a
 default start against `main` (e98a165): only a thin pale streak along the quay walls changes. **Not checked:**
 Full CTest 695/695. **Not checked:** motion (the user's drive decides; stills misled before), the basin, CPU (the CPU renderer has no atlas
 shading), Windows, Linux, browser.
+
+**Rework after the user's look (2026-12-14).** The user's capture showed a solid pale rim along the coast and
+regular comb stripes from the sine swash ("It doesn't look that good"); asked for ideas from the new water code,
+they chose both:
+- *Resting edge, Nordic style:* `shoreContact` now darkens the water one tone within about 1.5 m of the shore
+  and draws only a thin lighter edge, broken by world-fixed value noise whose gaps open and close slowly, faded
+  from 150 m to 350 m. No sine stripes, no swash.
+- *Foam where waves arrive:* the foam history (G3b) treats open texels within 0.5 m of its water mask's edge as the
+  waterline. A wake crest from the stamped field, or a ripple, arriving there seeds foam (`shoreFoam`, the same
+  per-map strength), which then drifts, tears into strands and decays like wake foam. Only within the history's
+  128 m around the boat.
+
+Checked (macOS, Debug, GPU 2x stills): both rock-shore starts show the quiet wet edge; with arrival forced on,
+history foam draws as strands along the whole near shoreline, so the shore test works. No still caught a real
+wake washing up (the scripted drive turns away), so wave-born foam is unverified by eye. Full CTest 695/695.
+Not checked: motion, Gothenburg Harbour after the rework, the basin, Windows, Linux, browser.
 
 ## Deferred
 
