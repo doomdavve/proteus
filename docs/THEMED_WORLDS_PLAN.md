@@ -420,7 +420,7 @@ title keeps offering the old world.
 
 **Checked (macOS, Debug).** `tools/world_registry.py --build build` reports `1 worlds lofoten`; `--world lofoten` and
 `--title-start lofoten` with `--renderer cpu --time 3` load `seed 22, recipe 7, hash 135ffc8d05d5` and draw the village
-start with its mountains. Full CTest: see the commit that records it. **Not checked:** the title's PLACE row on screen
+start with its mountains. Full CTest 694/694 with the pack registered. **Not checked:** the title's PLACE row on screen
 (the window failed to open: "Failed to initialize platform"), a human pick from the title, GPU, Windows, Linux.
 Browser builds still do not offer pack worlds.
 
