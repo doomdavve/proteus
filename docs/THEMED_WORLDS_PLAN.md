@@ -6,6 +6,7 @@ TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-
 **Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
+Lofoten is registered for the title's PLACE row (TW-R, 2026-12-14, user request).
 **Next** — foam or a contact line at the waterline (TW4a-4). More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
@@ -55,6 +56,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, liked by the user, see [TW4a-3 result](#tw4a-3-result-2026-12-03); then foam |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
+| TW-R | Register Lofoten so the title offers it (user request 2026-12-14: the worlds were not reachable from the title). Commit the bake's `world.pack` under `assets/worlds/lofoten/` and add it to `assets/worlds/worlds.txt`; rebake it whenever the recipe changes | `tools/world_registry.py --build build` accepts it; `--world lofoten` and `--title-start lofoten` load it; full CTest | Done 2026-12-14, see [TW-R result](#tw-r-result-2026-12-14); a human title pick is owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
 
 ## TW1 result (2026-12-01)
@@ -401,6 +403,26 @@ reads as a snap in play.
 **Not checked.** Motion by eye, frame time (about 21-40 point queries per camera, twice a frame), the
 full suite, CPU renderer, browser. Outer hills and other built-in locations: not covered (no ground there)
 and no clipping start searched for. The user's drive decides.
+
+## TW-R result (2026-12-14)
+
+The user asked to reach the generated worlds from the title. Only Lofoten exists as a world; `lofoten-tw1` and
+`lofoten-tw2` are earlier recipes of it, and the lighthouse and volcano islands are deferred. G5j's seed pick
+had left `assets/worlds/worlds.txt` empty.
+
+**Built.** `python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 --recipe tools/recipes/lofoten.json
+--output build/lofoten` (33 s on macOS, with TW4a-2 boulders and TW4a-3 shore roughness) gave a 5,179,112-byte
+`world.pack` (630,038 triangles, 137 houses, 101 berths, 3,683 boulders), committed as
+`assets/worlds/lofoten/world.pack`. The registry line is
+`lofoten | LOFOTEN | worlds/lofoten/world.pack | MOUNTAINS OVER NARROW SOUNDS, FISHING VILLAGES AND FERRIES`.
+The pack is a build output of the recipe: rebake and copy it whenever the recipe or the generator changes, or the
+title keeps offering the old world.
+
+**Checked (macOS, Debug).** `tools/world_registry.py --build build` reports `1 worlds lofoten`; `--world lofoten` and
+`--title-start lofoten` with `--renderer cpu --time 3` load `seed 22, recipe 7, hash 135ffc8d05d5` and draw the village
+start with its mountains. Full CTest: see the commit that records it. **Not checked:** the title's PLACE row on screen
+(the window failed to open: "Failed to initialize platform"), a human pick from the title, GPU, Windows, Linux.
+Browser builds still do not offer pack worlds.
 
 ## Deferred
 

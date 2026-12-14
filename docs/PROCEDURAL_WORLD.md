@@ -491,9 +491,12 @@ water in one collision cell or the services' path pieces.
 ### World registry
 
 `assets/worlds/worlds.txt` lists the worlds the native game offers, one per line in the title's order,
-as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. It is empty
-in the repository. The game offers a pack from this list only, and loads another file only when it is
-named with `--world-pack`.
+as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. The
+repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, baked from
+`tools/recipes/lofoten.json` with the recipe command under
+[Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its
+`world.pack` when the recipe or the generator changes. The game offers a pack from this list only,
+and loads another file only when it is named with `--world-pack`.
 
 - At most 8 worlds and 8 KiB. Lengths: id 23 (`a-z`, `0-9`, `-`), name 23, path 95, description 63.
   A path is relative, with forward slashes and no part that starts or ends with a dot. A repeated id or
