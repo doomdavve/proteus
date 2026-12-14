@@ -87,6 +87,9 @@ float waterShadow()
 uniform int atlasEnabled;
 uniform sampler2D waterAtlas;
 uniform vec4 atlasRect;
+// Themed worlds TW4a-4: X the contact line's strength, Y the interpolated shore distance at the
+// waterline in metres (about a quarter of the atlas spacing).
+uniform vec2 shoreFoam;
 
 // Shore metres, depth metres, shelter, chop; and in W the weight of the atlas, which blends to
 // the hand-written field over the outermost 1% of its extent and is 0 without one.
@@ -444,6 +447,26 @@ float waterBehind()
     float behind = linearDepth(opaque) - linearDepth(gl_FragCoord.z);
     return behind < 0.0 ? -1.0 : behind;
 }
+// Themed worlds TW4a-4: a broken foam line where the sea meets a shore, from the atlas shore
+// distance. A thin band stays at the waterline; a wider, laced swash breathes in and out of step
+// along the coast. It fades with distance so it never shimmers as a far outline.
+float shoreContact(vec4 place, float weight)
+{
+    if (atlasEnabled == 0 || shoreFoam.x <= 0.0 || weight <= 0.0) return 0.0;
+    vec2 p = fragWorldPosition.xz;
+    float d = max(place.x - shoreFoam.y, 0.0);
+    float swell = 0.5 + 0.5 * sin(detailRipplePhase.x + 0.21 * p.x + 0.17 * p.y
+        + 1.3 * sin(0.05 * p.x - 0.07 * p.y));
+    float reach = 0.8 + 1.6 * swell;
+    float swash = 1.0 - smoothstep(reach - 0.7, reach, d);
+    float lace = 0.5 + 0.5 * sin(p.x * 1.7 + p.y * 1.1 + 1.4 * sin(p.y * 0.6 - p.x * 0.35)
+        - detailRipplePhase.y);
+    float edge = 1.0 - smoothstep(0.25, 0.6, d);
+    float foam = max(edge, swash * smoothstep(0.35, 0.65, lace));
+    foam *= 1.0 - smoothstep(250.0, 500.0, length(cameraPosition - fragWorldPosition));
+    if (presentedPixelScale > 1.0) foam = floor(foam * 3.0 + 0.5) / 3.0;
+    return foam * weight * shoreFoam.x;
+}
 // Water lapping at a submerged wall: a broken, slowly moving light band about two metres wide.
 // The scene has no river bed, so open water never has anything behind it. The reflection pass
 // draws no water, so only the main camera reads the copy.
@@ -781,6 +804,7 @@ void main()
     vec3 lamplight = waterLocalLight(normal, viewDirection);
     if (reflectionsEnabled == 0) {
         base = shoreShade(mix(base, vec3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam));
+        base = mix(base, vec3(0.80, 0.88, 0.88) * waterLight, 0.7 * shoreContact(place, weight));
         finalColor = vec4(base * waterShadow() + lamplight, 1.0);
         return;
     }
@@ -844,6 +868,7 @@ void main()
     }
     color = mix(color, vec3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam);
     color = shoreShade(color);
+    color = mix(color, vec3(0.80, 0.88, 0.88) * waterLight, 0.7 * shoreContact(place, weight));
     if (any(greaterThan(glintColor, vec3(0.0)))) {
         float glint = 0.75 * sunGlitter(normal, viewDirection, footprint, exposed);
         if (glintSheen > 0.0) glint = max(glint, sunSheen(normal, viewDirection, exposed));

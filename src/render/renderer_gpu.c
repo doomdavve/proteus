@@ -1988,6 +1988,9 @@ bool waterfront_gpu_scene_bind(WaterfrontGpuScene *scene, const WaterfrontScener
         scene->water_atlas_rect[1] = atlas->origin_z;
         scene->water_atlas_rect[2] = 1 / extent_x;
         scene->water_atlas_rect[3] = 1 / extent_z;
+        // One strength for every map with an atlas for now; set a map's to 0 to hide its line.
+        scene->shore_foam[0] = 1;
+        scene->shore_foam[1] = 0.25f * atlas->spacing;
     }
     Vector3 cafe = waterfront_corner_position(-2.8f, 0, -6);
     scene->cafe_lift = waterfront_scenery_ground(scenery, cafe.x, cafe.z) - 3.5f;
@@ -3932,6 +3935,8 @@ static void draw_water(
     if (atlas) {
         SetShaderValue(scene->water_shader, cached_location(scene->water_shader, "atlasRect"),
             scene->water_atlas_rect, SHADER_UNIFORM_VEC4);
+        SetShaderValue(scene->water_shader, cached_location(scene->water_shader, "shoreFoam"),
+            scene->shore_foam, SHADER_UNIFORM_VEC2);
         rlActiveTextureSlot(atlas_slot);
         rlEnableTexture(scene->water_atlas.id);
         rlActiveTextureSlot(0);
