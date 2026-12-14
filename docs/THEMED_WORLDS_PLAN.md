@@ -7,7 +7,7 @@ TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
 Lofoten is registered for the title's PLACE row (TW-R, 2026-12-14, user request).
-TW4a-4 shore contact line: the user found the first band poor (solid pale rim, comb stripes); reworked 2026-12-14 as a Nordic wet tone plus wave-born history foam; user drive owed.
+TW4a-4 shore contact line: the user found the first band poor (solid pale rim, comb stripes); reworked 2026-12-14 as a Nordic wet tone plus wave-born history foam, then steadied after the user saw it snap; user drive owed.
 **Next** — the user's GPU drive of the contact line in Lofoten and Gothenburg Harbour (per-map strength 0 if it looks wrong at quays). More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
@@ -461,6 +461,15 @@ Checked (macOS, Debug, GPU 2x stills): both rock-shore starts show the quiet wet
 history foam draws as strands along the whole near shoreline, so the shore test works. No still caught a real
 wake washing up (the scripted drive turns away), so wave-born foam is unverified by eye. Full CTest 695/695.
 Not checked: motion, Gothenburg Harbour after the rework, the basin, Windows, Linux, browser.
+
+**Second rework (2026-12-14).** The user drove both places: "the foam is super strange now ... more random and snaps
+between states". Two causes, both removed: the resting edge switched each pixel on or off against a threshold that
+moved with time, and shore foam was seeded from ripple height, which swings through zero as ripples reflect. The edge
+now holds still (soft noise breaks, no time term, no two-step wet band) and only a wake crest of 5-20 cm from the stamped
+field seeds shore foam. Checked with `--demo-idle` 10 Hz still sequences at the first rock shore (PSNR of the shore crop
+against the first frame, 1/3/6 frames on): before 44.3/41.3/38.6 dB, now 45.1/42.5/40.3, with the line off 44.9/42.1/39.7,
+so the shore now changes no more than the water does without it. `ctest -L quick` 463/463. Wave-born foam is still
+unseen by eye; the user's drive decides.
 
 ## Deferred
 

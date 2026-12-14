@@ -449,8 +449,9 @@ float waterBehind()
 }
 // Themed worlds TW4a-4: the resting waterline from the atlas shore distance, in the Nordic
 // manner: a darker wet tone along the shore and a thin lighter edge broken by world-fixed value
-// noise (not stripes), whose gaps open and close slowly. Foam where waves arrive comes from the
-// history field instead. Returns X the wet weight and Y the edge's.
+// noise (not stripes). Both hold still: anything that moves at the shore comes from the history
+// field's wave-born foam, so nothing here can pop between frames. Returns X the wet weight and Y
+// the edge's.
 float shoreHash(vec2 cell)
 {
     return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
@@ -469,11 +470,9 @@ vec2 shoreContact(vec4 place, float weight)
     float d = max(place.x - shoreFoam.y, 0.0);
     float wet = 1.0 - smoothstep(0.3, 1.6, d);
     float n = 0.65 * shoreNoise(p * 0.45) + 0.35 * shoreNoise(p * 1.3 + 17.0);
-    float threshold = 0.56 + 0.07 * sin(0.5 * detailRipplePhase.x + 6.2831853 * n);
-    float edge = (1.0 - smoothstep(0.05, 0.4, d)) * step(threshold, n);
+    float edge = (1.0 - smoothstep(0.05, 0.4, d)) * smoothstep(0.45, 0.7, n);
     float distance = length(cameraPosition - fragWorldPosition);
     edge *= 1.0 - smoothstep(150.0, 350.0, distance);
-    if (presentedPixelScale > 1.0) wet = floor(wet * 2.0 + 0.5) / 2.0;
     return vec2(wet, edge) * weight * shoreFoam.x;
 }
 vec3 shoreTone(vec3 color, vec4 place, float weight)

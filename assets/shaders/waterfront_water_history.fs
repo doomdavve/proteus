@@ -123,10 +123,9 @@ void main()
     }
     height = clamp(height, -rippleCoefficients.z, rippleCoefficients.z);
     // Themed worlds TW4a-4: open water within half a metre of the mask's edge is the waterline.
-    // A wake crest or a ripple arriving there leaves foam, which then drifts and decays as above.
-    if (shoreFoam > 0.0 && shoreline(texel)) {
-        float arriving = max(stampCrest, abs(height) * 2.5);
-        foam = max(foam, clamp((arriving - 0.03) / 0.10, 0.0, 1.0) * shoreFoam);
-    }
+    // A wake crest arriving there leaves foam, which then drifts and decays as above. Ripples do
+    // not: they reflect at the shore and swing through zero, so foam from them flickers.
+    if (shoreFoam > 0.0 && shoreline(texel))
+        foam = max(foam, smoothstep(0.05, 0.20, stampCrest) * shoreFoam);
     finalColor = vec4(foam, height, here.g, 0.0);
 }
