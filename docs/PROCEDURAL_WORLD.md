@@ -495,8 +495,16 @@ as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment 
 repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, baked from
 `tools/recipes/lofoten.json` with the recipe command under
 [Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its
-`world.pack` when the recipe or the generator changes. The game offers a pack from this list only,
+`world.pack` when the recipe or the generator changes, then rebake its water atlas sidecar with
+`./build/water_atlas_bake --pack assets/worlds/lofoten/world.pack --out assets/worlds/lofoten/water_atlas.bin`
+(the `water_atlas_lofoten` test fails until it matches). The game offers a pack from this list only,
 and loads another file only when it is named with `--world-pack`.
+
+A pack may have a `water_atlas.bin` beside it, in the format of the mapped locations' atlases
+(`src/scenery/boat_water_atlas.h`, 4 m texels for a pack). `boat_world_pack_load` reads it when
+present; one baked from other water is refused by its key and reported on standard error, and the
+world keeps the shaders' fallback. It is presentation only: the GPU water's shore shading, shelter,
+chop and the shore contact line read it. `tools/world_registry.py` packages it with its pack.
 
 - At most 8 worlds and 8 KiB. Lengths: id 23 (`a-z`, `0-9`, `-`), name 23, path 95, description 63.
   A path is relative, with forward slashes and no part that starts or ends with a dot. A repeated id or

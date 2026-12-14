@@ -7,7 +7,8 @@ TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
 Lofoten is registered for the title's PLACE row (TW-R, 2026-12-14, user request).
-**Next** — foam or a contact line at the waterline (TW4a-4). More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
+TW4a-4 shore contact line implemented 2026-12-14 for every map with a water atlas, Lofoten's new; user drive owed.
+**Next** — the user's GPU drive of the contact line in Lofoten and Gothenburg Harbour (per-map strength 0 if it looks wrong at quays). More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
@@ -53,7 +54,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
-| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, liked by the user, see [TW4a-3 result](#tw4a-3-result-2026-12-03); then foam |
+| TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, liked by the user, see [TW4a-3 result](#tw4a-3-result-2026-12-03). Part 4 (contact line) implemented 2026-12-14, see [TW4a-4 result](#tw4a-4-result-2026-12-14); user drive owed |
 | TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW-R | Register Lofoten so the title offers it (user request 2026-12-14: the worlds were not reachable from the title). Commit the bake's `world.pack` under `assets/worlds/lofoten/` and add it to `assets/worlds/worlds.txt`; rebake it whenever the recipe changes | `tools/world_registry.py --build build` accepts it; `--world lofoten` and `--title-start lofoten` load it; full CTest | Done 2026-12-14, see [TW-R result](#tw-r-result-2026-12-14); a human title pick is owed |
@@ -423,6 +424,27 @@ title keeps offering the old world.
 start with its mountains. Full CTest 694/694 with the pack registered. **Not checked:** the title's PLACE row on screen
 (the window failed to open: "Failed to initialize platform"), a human pick from the title, GPU, Windows, Linux.
 Browser builds still do not offer pack worlds.
+
+## TW4a-4 result (2026-12-14)
+
+The user chose foam next and, asked why it should be limited to generated worlds, agreed to one shader
+setting for every map with a water atlas, tuned on Lofoten first, with a per-map strength to hide it where
+it looks wrong.
+
+**Built.** `water_atlas_bake --pack FILE` bakes a pack's water atlas (4 m texels: Lofoten 1498×1498,
+2,692,637 bytes, 20 s in Debug) into the sidecar `assets/worlds/lofoten/water_atlas.bin`, which
+`boat_world_pack_load` loads beside the pack and `tools/world_registry.py` packages. Lofoten therefore also
+gets the atlas's shore lightening, shelter and chop. The water shader's `shoreContact` draws a thin foam band
+at the waterline and a laced swash that breathes 0.8-2.4 m out, from the atlas shore distance less a quarter
+of its spacing (the interpolated value at the waterline), faded from 250 m to 500 m and held to three steps at
+high resolution. `scene->shore_foam` holds the strength (1 on every atlas map) and that offset.
+`water_atlas_lofoten` rebakes and compares the sidecar; a registry test covers its packaging.
+
+**Checked (macOS, Debug, GPU 2x stills at `--time 3` or `0.25`).** Lofoten's village start, two rock shores
+(`--start -486,138,-70` and `--start 74,502,-160`): a broken pale line at the waterline. Gothenburg Harbour's
+default start against `main` (e98a165): only a thin pale streak along the quay walls changes. **Not checked:**
+Full CTest 695/695. **Not checked:** motion (the user's drive decides; stills misled before), the basin, CPU (the CPU renderer has no atlas
+shading), Windows, Linux, browser.
 
 ## Deferred
 
