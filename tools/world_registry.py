@@ -19,6 +19,7 @@ import world_pack  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRY = "worlds/worlds.txt"
+SIDECAR = "water_atlas.bin"  # Beside a pack; boat_world_pack_load reads it if present.
 LIMIT = 8  # As WAKE_WORLDS, and the fields below as WakeWorld (wake_velocity_worlds.h).
 FIELDS = (("id", 23, r"[a-z0-9][a-z0-9-]*"), ("name", 23, r"[A-Z0-9 '.-]+"),
           ("path", 95, r"[A-Za-z0-9_/.-]+"), ("description", 63, r"[A-Z0-9 '.,;:()-]+"))
@@ -94,7 +95,10 @@ def install(build, output=None, assets=ROOT / "assets"):
     for _, name in entries:
         check_pack(assets / name)
     if output:
-        for name in (REGISTRY, *(name for _, name in entries)):
+        # A pack's optional water atlas sidecar travels with it (themed worlds TW4a-4).
+        sidecars = [str(Path(name).parent / SIDECAR) for _, name in entries
+                    if (assets / name).parent.joinpath(SIDECAR).is_file()]
+        for name in (REGISTRY, *(name for _, name in entries), *sidecars):
             (output / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(assets / name, output / name)
     return [identity for identity, _ in entries]

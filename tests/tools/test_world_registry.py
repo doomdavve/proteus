@@ -53,6 +53,12 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (output / "worlds").iterdir()),
                          ["a.pack", "worlds.txt"])
 
+    def test_installs_atlas_sidecar(self):
+        (self.assets / "worlds" / registry.SIDECAR).write_bytes(b"atlas")
+        output = self.root / "output"
+        self.assertEqual(self.install(output), ["a"])
+        self.assertEqual((output / "worlds" / registry.SIDECAR).read_bytes(), b"atlas")
+
     def test_empty(self):
         for text in ("", "# none\n\n", "  # none \r\n"):
             self.write(text)
