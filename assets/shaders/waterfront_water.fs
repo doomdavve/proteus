@@ -447,25 +447,40 @@ float waterBehind()
     float behind = linearDepth(opaque) - linearDepth(gl_FragCoord.z);
     return behind < 0.0 ? -1.0 : behind;
 }
-// Themed worlds TW4a-4: a broken foam line where the sea meets a shore, from the atlas shore
-// distance. A thin band stays at the waterline; a wider, laced swash breathes in and out of step
-// along the coast. It fades with distance so it never shimmers as a far outline.
-float shoreContact(vec4 place, float weight)
+// Themed worlds TW4a-4: the resting waterline from the atlas shore distance, in the Nordic
+// manner: a darker wet tone along the shore and a thin lighter edge broken by world-fixed value
+// noise (not stripes), whose gaps open and close slowly. Foam where waves arrive comes from the
+// history field instead. Returns X the wet weight and Y the edge's.
+float shoreHash(vec2 cell)
 {
-    if (atlasEnabled == 0 || shoreFoam.x <= 0.0 || weight <= 0.0) return 0.0;
+    return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+}
+float shoreNoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(shoreHash(i), shoreHash(i + vec2(1.0, 0.0)), f.x),
+        mix(shoreHash(i + vec2(0.0, 1.0)), shoreHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec2 shoreContact(vec4 place, float weight)
+{
+    if (atlasEnabled == 0 || shoreFoam.x <= 0.0 || weight <= 0.0) return vec2(0.0);
     vec2 p = fragWorldPosition.xz;
     float d = max(place.x - shoreFoam.y, 0.0);
-    float swell = 0.5 + 0.5 * sin(detailRipplePhase.x + 0.21 * p.x + 0.17 * p.y
-        + 1.3 * sin(0.05 * p.x - 0.07 * p.y));
-    float reach = 0.8 + 1.6 * swell;
-    float swash = 1.0 - smoothstep(reach - 0.7, reach, d);
-    float lace = 0.5 + 0.5 * sin(p.x * 1.7 + p.y * 1.1 + 1.4 * sin(p.y * 0.6 - p.x * 0.35)
-        - detailRipplePhase.y);
-    float edge = 1.0 - smoothstep(0.25, 0.6, d);
-    float foam = max(edge, swash * smoothstep(0.35, 0.65, lace));
-    foam *= 1.0 - smoothstep(250.0, 500.0, length(cameraPosition - fragWorldPosition));
-    if (presentedPixelScale > 1.0) foam = floor(foam * 3.0 + 0.5) / 3.0;
-    return foam * weight * shoreFoam.x;
+    float wet = 1.0 - smoothstep(0.3, 1.6, d);
+    float n = 0.65 * shoreNoise(p * 0.45) + 0.35 * shoreNoise(p * 1.3 + 17.0);
+    float threshold = 0.56 + 0.07 * sin(0.5 * detailRipplePhase.x + 6.2831853 * n);
+    float edge = (1.0 - smoothstep(0.05, 0.4, d)) * step(threshold, n);
+    float distance = length(cameraPosition - fragWorldPosition);
+    edge *= 1.0 - smoothstep(150.0, 350.0, distance);
+    if (presentedPixelScale > 1.0) wet = floor(wet * 2.0 + 0.5) / 2.0;
+    return vec2(wet, edge) * weight * shoreFoam.x;
+}
+vec3 shoreTone(vec3 color, vec4 place, float weight)
+{
+    vec2 contact = shoreContact(place, weight);
+    color *= 1.0 - 0.12 * contact.x;
+    return mix(color, vec3(0.66, 0.80, 0.82) * waterLight, 0.4 * contact.y);
 }
 // Water lapping at a submerged wall: a broken, slowly moving light band about two metres wide.
 // The scene has no river bed, so open water never has anything behind it. The reflection pass
@@ -804,7 +819,7 @@ void main()
     vec3 lamplight = waterLocalLight(normal, viewDirection);
     if (reflectionsEnabled == 0) {
         base = shoreShade(mix(base, vec3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam));
-        base = mix(base, vec3(0.80, 0.88, 0.88) * waterLight, 0.7 * shoreContact(place, weight));
+        base = shoreTone(base, place, weight);
         finalColor = vec4(base * waterShadow() + lamplight, 1.0);
         return;
     }
@@ -868,7 +883,7 @@ void main()
     }
     color = mix(color, vec3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam);
     color = shoreShade(color);
-    color = mix(color, vec3(0.80, 0.88, 0.88) * waterLight, 0.7 * shoreContact(place, weight));
+    color = shoreTone(color, place, weight);
     if (any(greaterThan(glintColor, vec3(0.0)))) {
         float glint = 0.75 * sunGlitter(normal, viewDirection, footprint, exposed);
         if (glintSheen > 0.0) glint = max(glint, sunSheen(normal, viewDirection, exposed));
