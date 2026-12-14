@@ -1390,6 +1390,29 @@ bool boat_world_pack_verify_file(const char *path, BoatWorldPackFailure *failure
     return ok;
 }
 
+// The optional presentation sidecar water_atlas.bin beside the pack file (themed worlds TW4a-4):
+// a missing one keeps the shaders' fallback; one baked from other water is refused by its key.
+static void load_atlas(BoatWorldPack *pack, const char *path)
+{
+    char sidecar[4096];
+    const char *slash = strrchr(path, '/');
+#if defined(_WIN32)
+    const char *backslash = strrchr(path, '\\');
+    if (backslash && (!slash || backslash > slash))
+        slash = backslash;
+#endif
+    int directory = slash ? (int)(slash - path + 1) : 0;
+    int n = snprintf(sidecar, sizeof(sidecar), "%.*swater_atlas.bin", directory, path);
+    if (n <= 0 || (size_t)n >= sizeof(sidecar))
+        return;
+    FILE *file = fopen(sidecar, "rb");
+    if (!file)
+        return;
+    fclose(file);
+    if (!boat_water_atlas_load(&pack->map, sidecar))
+        fprintf(stderr, "World pack: %s is refused (stale or damaged); no water atlas.\n", sidecar);
+}
+
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure)
 {
     Reader r = reader(NULL, 0, 0, failure);
@@ -1399,6 +1422,8 @@ bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFa
     unsigned char *bytes = read_file(&r, path, &size);
     bool ok = bytes && boat_world_pack_load_bytes(pack, bytes, size, failure);
     free(bytes);
+    if (ok)
+        load_atlas(pack, path);
     return ok;
 }
 

@@ -129,6 +129,11 @@ foreach(map river outer)
     --check ${CMAKE_CURRENT_SOURCE_DIR}/assets/geometry/${map}/water_atlas.bin)
   set_tests_properties(water_atlas_${map} PROPERTIES PASS_REGULAR_EXPRESSION "water_atlas=ok")
 endforeach()
+# Themed worlds TW4a-4: a registered world's atlas sidecar rebakes byte for byte from its pack.
+add_test(NAME water_atlas_lofoten COMMAND water_atlas_bake
+  --pack ${CMAKE_CURRENT_SOURCE_DIR}/assets/worlds/lofoten/world.pack
+  --check ${CMAKE_CURRENT_SOURCE_DIR}/assets/worlds/lofoten/water_atlas.bin)
+set_tests_properties(water_atlas_lofoten PROPERTIES PASS_REGULAR_EXPRESSION "water_atlas=ok")
 foreach(map river outer)
   add_test(NAME ambient_${map} COMMAND ambient_bake --map ${map}
     --check ${CMAKE_CURRENT_SOURCE_DIR}/assets/geometry/${map}/ambient.bin)

@@ -66,7 +66,8 @@ bool boat_world_pack_verify(const void *bytes, size_t size, BoatWorldPackFailure
 bool boat_world_pack_verify_file(const char *path, BoatWorldPackFailure *failure);
 // Fill PACK, which must be zeroed or left, with a checked world: the format, the core's route,
 // flock and service validators, then open, scenery, collision map and boat_world_check, which must
-// find nothing. Version 1 packs carry no water atlas or ambient occlusion. True: the world is open
+// find nothing. Version 1 packs carry no water atlas or ambient occlusion; boat_world_pack_load
+// also loads the optional water_atlas.bin beside the file (tools/water_atlas_bake --pack). True: the world is open
 // and ready. False: PACK is zeroed (untouched if it was loaded) and nothing is open or allocated.
 // BYTES are not kept.
 bool boat_world_pack_load_bytes(

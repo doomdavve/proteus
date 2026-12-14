@@ -6,11 +6,15 @@
  *     water_atlas_bake --map river|outer --out FILE
  *     water_atlas_bake --map river|outer --check FILE
  *     water_atlas_bake --map river|outer --preview PNG   # the four channels side by side
+ *     water_atlas_bake --pack WORLD.pack --out FILE       # a generated world's sidecar
+ *
+ * A world pack's atlas is its sidecar water_atlas.bin beside the pack (themed worlds TW4a-4).
  */
 #include "core/boat_location.h"
 #include "core/boat_map.h"
 #include "raylib.h"
 #include "scenery/boat_water_atlas.h"
+#include "scenery/boat_world_pack.h"
 #include "support/boat_test_location.h"
 
 #include <math.h>
@@ -279,10 +283,12 @@ done:
 
 int main(int argc, char **argv)
 {
-    const char *name = NULL, *out = NULL, *check = NULL;
+    const char *name = NULL, *out = NULL, *check = NULL, *pack_path = NULL;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (strcmp(argv[i], "--map") == 0)
             name = argv[i + 1];
+        else if (strcmp(argv[i], "--pack") == 0)
+            pack_path = argv[i + 1];
         else if (strcmp(argv[i], "--out") == 0)
             out = argv[i + 1];
         else if (strcmp(argv[i], "--check") == 0)
@@ -292,9 +298,24 @@ int main(int argc, char **argv)
         else
             return 2;
     }
-    // Atlas spacing per map: the river at 4 m, the much larger outer map at 8 m.
+    // Atlas spacing per map: the river at 4 m, the much larger outer map at 8 m, and a generated
+    // world at 4 m so the shore contact line stays narrow on its rock shores.
     const BoatWorldDefinition *location = NULL;
+    const BoatMapDescription *map = NULL;
     float spacing = 0;
+    static BoatWorldPack pack;
+    if (pack_path && !name) {
+        BoatWorldPackFailure failure = { 0 };
+        if (!boat_world_pack_load(&pack, pack_path, &failure)) {
+            char text[256];
+            boat_world_pack_failure_text(&failure, text, sizeof(text));
+            fprintf(stderr, "water_atlas_bake: %s: %s\n", pack_path, text);
+            return 1;
+        }
+        map = &pack.map;
+        spacing = 4;
+        name = pack_path;
+    }
     if (name && strcmp(name, "river") == 0) {
         location = test_location(TEST_RIVER);
         spacing = 4;
@@ -302,15 +323,17 @@ int main(int argc, char **argv)
         location = boat_location(BOAT_LOCATION_OUTER);
         spacing = 8;
     }
-    if (!location || (out && check) || (!out && !check && !preview_path)) {
-        fputs("usage: water_atlas_bake --map river|outer --out FILE | --check FILE"
-              " [--preview PNG]\n",
+    if (location)
+        map = location->map;
+    if (!map || (out && check) || (!out && !check && !preview_path)) {
+        fputs("usage: water_atlas_bake --map river|outer|--pack WORLD.pack --out FILE"
+              " | --check FILE [--preview PNG]\n",
             stderr);
         return 2;
     }
     SetTraceLogLevel(LOG_WARNING);
     int size = 0;
-    unsigned char *file = bake(location->map, spacing, &size);
+    unsigned char *file = bake(map, spacing, &size);
     if (!file) {
         fprintf(stderr, "water_atlas_bake: %s: bake failed\n", name);
         return 1;
@@ -335,5 +358,7 @@ int main(int argc, char **argv)
             printf("water_atlas=ok map=%s\n", name);
     }
     free(file);
+    if (pack.arena && !boat_world_pack_leave(&pack))
+        result = 1;
     return result;
 }
