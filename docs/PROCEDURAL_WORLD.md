@@ -140,7 +140,7 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
 carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands and `shore` bands, which no shipped recipe uses (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough` and `boulders` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -186,6 +186,31 @@ the distance from its centre to the nearest shoreline segment (the land edges at
 such band the palette decides. `tone` shifts the colour by up to half of it either way with noise of the
 seed, about 11 m across. A sea cliff's steep faces keep their own `rgb`. Only colours change: the
 geometry, water, sites and counts are those of the same recipe without `shore`.
+
+**Shore roughness** (`shore_rough`, optional) makes the land beside the water knobbly instead of one
+smooth ramp of facets: `height_m` (0.1..12) is the most the first lattice ring of land vertices from the
+shoreline rises, and `jitter_m` (0..3, default 0) the most the second and third rings move sideways. The
+rings get 1, 0.65 and 0.3 of it; the lift mixes per-vertex noise with noise about 20 m across. Where an 8 m
+shore cell meets a 16 m cell, the midpoint on the coarse edge follows that edge's moved ends, so no crack
+opens. The shoreline's vertices (height 0) never move: water, collision, places, life and every count are
+those of the same recipe without `shore_rough`. The ground stays as it was within 270 m of a village
+site, 190 m of a marina or fishing site and 140 m of a boathouse site (rising over the next 100 m), so
+buildings, wharves and footways stand on the ground they were planned on. Only the mesh changes: the
+32 m ground table (gulls, chase camera) does not see the knobs. Boulders sit on the roughened ground.
+
+**Boulders** (`boulders`, optional) scatter clusters of low-poly rocks along the shoreline
+(`tools/world_boulders.py`): `every_m` (2..1000) is the mean shoreline distance between clusters,
+`size_m` [smallest, largest] the rock radius (0.2..6 m), `rgb` the dry granite and `tone` (0..64,
+default 0) a per-rock shift. A cluster holds one to five rocks, most within a couple of metres of the
+waterline on either side; rocks in the water stand on -0.35 m so they break the surface and have a darker
+wet lower band. A smooth density field of the seed, about 150 m across, makes some stretches boulder
+beaches (up to three times as many clusters) and leaves others almost bare. On a shore rising more than
+1.2 m per metre (a sea cliff) rocks lie only at the foot, in the water. Rocks keep 6 m from every
+settlement obstacle (buildings, docks, moored hulls, keep-outs) and footway. They are drawn last, as
+render-only scenery: water, collision, places, life and every earlier triangle are those of the same
+recipe without `boulders`, and the counts gain `boulders` (`placed`, `drawn`, `triangles`). If they
+would take the bake past its 690k-triangle target, every k-th rock is left out (`drawn` < `placed`),
+so they never cost a boathouse.
 
 The generator begins with connected passages and destinations, varies island contours and
 relief, then places shore structures and vegetation. The seeds vary within a shared route
@@ -466,9 +491,20 @@ water in one collision cell or the services' path pieces.
 ### World registry
 
 `assets/worlds/worlds.txt` lists the worlds the native game offers, one per line in the title's order,
-as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. It is empty
-in the repository. The game offers a pack from this list only, and loads another file only when it is
-named with `--world-pack`.
+as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. The
+repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, baked from
+`tools/recipes/lofoten.json` with the recipe command under
+[Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its
+`world.pack` when the recipe or the generator changes, then rebake its water atlas sidecar with
+`./build/water_atlas_bake --pack assets/worlds/lofoten/world.pack --out assets/worlds/lofoten/water_atlas.bin`
+(the `water_atlas_lofoten` test fails until it matches). The game offers a pack from this list only,
+and loads another file only when it is named with `--world-pack`.
+
+A pack may have a `water_atlas.bin` beside it, in the format of the mapped locations' atlases
+(`src/scenery/boat_water_atlas.h`, 4 m texels for a pack). `boat_world_pack_load` reads it when
+present; one baked from other water is refused by its key and reported on standard error, and the
+world keeps the shaders' fallback. It is presentation only: the GPU water's shore shading, shelter,
+chop and the shore contact line read it. `tools/world_registry.py` packages it with its pack.
 
 - At most 8 worlds and 8 KiB. Lengths: id 23 (`a-z`, `0-9`, `-`), name 23, path 95, description 63.
   A path is relative, with forward slashes and no part that starts or ends with a dot. A repeated id or

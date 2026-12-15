@@ -330,6 +330,7 @@ class World:
                     poly = clip(points, wet)
                     for i in range(1, len(poly) - 1):
                         target.append((poly[0], poly[i], poly[i + 1]))
+        land = self.rough_land(land)
         self.land_shoreline(land)
         colored = []
         for points in land:
@@ -444,6 +445,11 @@ class World:
     def face_color(self, points):
         """The colour of a land triangle whose slope decides it; None leaves it to land_color."""
         return None
+
+    def rough_land(self, land):
+        """The land triangles, which a subclass may roughen near the shore; never the shoreline
+        itself (its vertices are at height 0), so the water is unchanged."""
+        return land
 
     def land_shoreline(self, land):
         """Called with the land triangles before they are coloured; the shoreline is their edges at

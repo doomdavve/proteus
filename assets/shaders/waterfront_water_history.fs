@@ -21,6 +21,8 @@ uniform int hullCount;
 uniform vec4 hulls[8]; // World X/Z, radius: no ripples or foam inside.
 uniform vec4 rain; // World X/Z, radius, drop chance per texel per substep.
 uniform float rainImpulse;
+// Themed worlds TW4a-4: how strongly waves arriving at a shore leave foam there; 0 never.
+uniform float shoreFoam;
 
 out vec4 finalColor;
 
@@ -56,6 +58,17 @@ uint hash(ivec3 p)
     return h;
 }
 
+bool closedAt(ivec2 texel)
+{
+    if (any(lessThan(texel, ivec2(0))) || any(greaterThanEqual(texel, historySize)))
+        return false;
+    return texelFetch(waterMask, texel, 0).r <= 0.5;
+}
+bool shoreline(ivec2 texel)
+{
+    return closedAt(texel + ivec2(2, 0)) || closedAt(texel - ivec2(2, 0))
+        || closedAt(texel + ivec2(0, 2)) || closedAt(texel - ivec2(0, 2));
+}
 void main()
 {
     if (historyMode == 1) {
@@ -77,6 +90,7 @@ void main()
 
     // Foam: drift and decay what was there, then keep the larger of it and this frame's crests.
     float foam = previousFoam(vec2(texel) + 0.5 - foamCoefficients.zw) * foamCoefficients.x;
+    float stampCrest = 0.0; // This frame's wake height where the stamped field covers it.
     if (stampRect.z > 0.0) {
         vec2 uv = (world - stampRect.xy) * stampRect.z;
         if (all(greaterThanEqual(uv, vec2(stampRect.w)))
@@ -85,6 +99,7 @@ void main()
             // The crest foam water shading shows: foam scaled by how high the crest stands.
             vec4 s = textureLod(stampField, uv, 0.0);
             float crest = clamp(s.a, 0.0, 1.0) * clamp(s.r / 0.3, 0.0, 1.0);
+            stampCrest = max(s.r, 0.0);
             foam = max(foam, clamp(crest * foamCoefficients.y, 0.0, 1.0));
         }
     }
@@ -107,5 +122,10 @@ void main()
             height += rainImpulse;
     }
     height = clamp(height, -rippleCoefficients.z, rippleCoefficients.z);
+    // Themed worlds TW4a-4: open water within half a metre of the mask's edge is the waterline.
+    // A wake crest arriving there leaves foam, which then drifts and decays as above. Ripples do
+    // not: they reflect at the shore and swing through zero, so foam from them flickers.
+    if (shoreFoam > 0.0 && shoreline(texel))
+        foam = max(foam, smoothstep(0.05, 0.20, stampCrest) * shoreFoam);
     finalColor = vec4(foam, height, here.g, 0.0);
 }

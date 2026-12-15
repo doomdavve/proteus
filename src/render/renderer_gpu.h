@@ -207,6 +207,9 @@ typedef struct {
     Texture2D water_atlas;
     float water_atlas_rect[4]; // Origin X/Z, 1/extent X/Z, renderer metres.
     bool water_atlas_disabled; // Review: the hand-written exposure even with an atlas.
+    // Themed worlds TW4a-4: the atlas contact line's strength (0 hides it) and the interpolated
+    // shore distance at the waterline, about a quarter of the atlas spacing, in metres.
+    float shore_foam[2];
     bool far_water_disabled; // Review: no G4 gusts, sun glitter or squall water.
     RenderTexture2D reflection;
     Matrix light_view_projection;

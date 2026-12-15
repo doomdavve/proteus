@@ -146,8 +146,9 @@ work jobs or multiplayer rooms. See [the world guide](PROCEDURAL_WORLD.md) for t
 recipe and alternate-seed review commands. Public downloads and the hosted browser change
 only when a release containing this work is published.
 
-The native game also lists generated worlds on PLACE, after the built-in ones, when its
-[registry](PROCEDURAL_WORLD.md#world-registry) holds any (it holds none yet). They are solo free
+The native game also lists generated worlds on PLACE, after the built-in ones, from its
+[registry](PROCEDURAL_WORLD.md#world-registry): LOFOTEN, mountains over narrow sounds with
+fishing villages and ferries (or `./build/wake_velocity --world lofoten`). They are solo free
 boating: the choice is remembered, and the title explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more
 steeply, when land rises behind the boat, so it does not end up inside a cliff.

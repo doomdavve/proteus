@@ -87,6 +87,9 @@ float waterShadow()
 uniform int atlasEnabled;
 uniform sampler2D waterAtlas;
 uniform vec4 atlasRect;
+// Themed worlds TW4a-4: X the contact line's strength, Y the interpolated shore distance at the
+// waterline in metres (about a quarter of the atlas spacing).
+uniform vec2 shoreFoam;
 
 // Shore metres, depth metres, shelter, chop; and in W the weight of the atlas, which blends to
 // the hand-written field over the outermost 1% of its extent and is 0 without one.
@@ -444,6 +447,40 @@ float waterBehind()
     float behind = linearDepth(opaque) - linearDepth(gl_FragCoord.z);
     return behind < 0.0 ? -1.0 : behind;
 }
+// Themed worlds TW4a-4: the resting waterline from the atlas shore distance, in the Nordic
+// manner: a darker wet tone along the shore and a thin lighter edge broken by world-fixed value
+// noise (not stripes). Both hold still: anything that moves at the shore comes from the history
+// field's wave-born foam, so nothing here can pop between frames. Returns X the wet weight and Y
+// the edge's.
+float shoreHash(vec2 cell)
+{
+    return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+}
+float shoreNoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(shoreHash(i), shoreHash(i + vec2(1.0, 0.0)), f.x),
+        mix(shoreHash(i + vec2(0.0, 1.0)), shoreHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec2 shoreContact(vec4 place, float weight)
+{
+    if (atlasEnabled == 0 || shoreFoam.x <= 0.0 || weight <= 0.0) return vec2(0.0);
+    vec2 p = fragWorldPosition.xz;
+    float d = max(place.x - shoreFoam.y, 0.0);
+    float wet = 1.0 - smoothstep(0.3, 1.6, d);
+    float n = 0.65 * shoreNoise(p * 0.45) + 0.35 * shoreNoise(p * 1.3 + 17.0);
+    float edge = (1.0 - smoothstep(0.05, 0.4, d)) * smoothstep(0.45, 0.7, n);
+    float distance = length(cameraPosition - fragWorldPosition);
+    edge *= 1.0 - smoothstep(150.0, 350.0, distance);
+    return vec2(wet, edge) * weight * shoreFoam.x;
+}
+vec3 shoreTone(vec3 color, vec4 place, float weight)
+{
+    vec2 contact = shoreContact(place, weight);
+    color *= 1.0 - 0.12 * contact.x;
+    return mix(color, vec3(0.66, 0.80, 0.82) * waterLight, 0.4 * contact.y);
+}
 // Water lapping at a submerged wall: a broken, slowly moving light band about two metres wide.
 // The scene has no river bed, so open water never has anything behind it. The reflection pass
 // draws no water, so only the main camera reads the copy.
@@ -781,6 +818,7 @@ void main()
     vec3 lamplight = waterLocalLight(normal, viewDirection);
     if (reflectionsEnabled == 0) {
         base = shoreShade(mix(base, vec3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam));
+        base = shoreTone(base, place, weight);
         finalColor = vec4(base * waterShadow() + lamplight, 1.0);
         return;
     }
@@ -844,6 +882,7 @@ void main()
     }
     color = mix(color, vec3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam);
     color = shoreShade(color);
+    color = shoreTone(color, place, weight);
     if (any(greaterThan(glintColor, vec3(0.0)))) {
         float glint = 0.75 * sunGlitter(normal, viewDirection, footprint, exposed);
         if (glintSheen > 0.0) glint = max(glint, sunSheen(normal, viewDirection, exposed));

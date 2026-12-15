@@ -52,6 +52,8 @@ typedef struct {
     int water_more_count;
     unsigned int stamp; // The G3a stamped field seeding foam, or 0.
     float stamp_rect[4]; // Its waterfront_wake_stamp_rect.
+    // Themed worlds TW4a-4: how strongly waves arriving at a shore leave foam there; 0 never.
+    float shore_foam;
 } WaterfrontWaterHistoryInput;
 
 // Cosmetic, view-owned foam history and ripples for water shading: two RGBA16F ping-pong states
