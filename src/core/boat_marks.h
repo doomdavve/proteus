@@ -39,7 +39,7 @@ typedef struct {
 bool boat_marks_validate(const BoatMarkSet *marks, BoatMarkDiagnostic *diagnostic);
 // Every centre on open water with BOAT_MARK_WATER_CLEARANCE. An unmapped location (MAP NULL)
 // keeps each circle inside HALF_EXTENT instead.
-bool boat_marks_check_map(const BoatMarkSet *marks, const BoatMap *map, Vector2 half_extent,
+bool boat_marks_check_map(const BoatMarkSet *marks, const BoatMap *map, BoatVec2 half_extent,
     BoatMarkDiagnostic *diagnostic);
 // FNV-1a over every field, names included, with float bits least significant first.
 uint64_t boat_marks_digest(const BoatMarkSet *marks);

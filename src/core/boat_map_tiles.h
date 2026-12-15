@@ -9,8 +9,8 @@
 // bridge included) belongs to exactly one tile, the one holding its centroid, so drawing every
 // tile draws it once; land_min/land_max bound those triangles, which may cross the seam.
 typedef struct {
-    Vector2 min, max; // The tile square.
-    Vector3 land_min, land_max; // Bounds of the owned land triangles; min > max when none.
+    BoatVec2 min, max; // The tile square.
+    BoatVec3 land_min, land_max; // Bounds of the owned land triangles; min > max when none.
     unsigned int water_first, water_count; // Range in BoatMapTiles.water.
     unsigned int shore_first, shore_count; // Range in BoatMapTiles.shore.
     unsigned int land_first, land_count; // Range in BoatMapTiles.land.
@@ -24,7 +24,7 @@ typedef struct {
     const BoatMap *map; // NULL for a land-only catalogue, which lists no water or shore.
     size_t water_count; // Leading water triangles; land triangles follow.
     float tile_size;
-    Vector2 origin;
+    BoatVec2 origin;
     int columns, rows;
     BoatMapTile *tiles; // columns * rows, row-major by Z.
     unsigned int *water; // Water triangle indices, ascending within a tile.
@@ -43,10 +43,10 @@ bool boat_map_tiles_init_land(
 // Safe on a zeroed, failed or already destroyed catalogue.
 void boat_map_tiles_destroy(BoatMapTiles *tiles);
 // The tile containing map east/Z point P, or NULL outside the catalogue.
-const BoatMapTile *boat_map_tiles_at(const BoatMapTiles *tiles, Vector2 p);
+const BoatMapTile *boat_map_tiles_at(const BoatMapTiles *tiles, BoatVec2 p);
 // Index of the tile that owns geometry centred at P: the containing tile, clamped to the edge
 // tiles outside the catalogue. This is the land ownership rule.
-size_t boat_map_tiles_owner(const BoatMapTiles *tiles, Vector2 p);
+size_t boat_map_tiles_owner(const BoatMapTiles *tiles, BoatVec2 p);
 size_t boat_map_tiles_count(const BoatMapTiles *tiles);
 bool boat_map_tile_empty(const BoatMapTile *tile);
 size_t boat_map_tiles_bytes(const BoatMapTiles *tiles);

@@ -4,7 +4,9 @@
  * smoothly, with no snap, as the arm sweeps across the shore. No wall-clock time is read. */
 #include "core/boat_generated_world.h"
 #include "core/boat_world.h"
+#include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 
 #include <math.h>
@@ -25,7 +27,8 @@ static const BoatGeneratedGround *ground;
 // Land height under simulation X/Z: zero on navigable water, the conservative table on land.
 static float land(Vector2 p)
 {
-    return boat_map_water(map, p, 0) ? 0 : boat_generated_ground(ground, p);
+    BoatVec2 bp = boat_vec2_from_rl(p);
+    return boat_map_water(map, bp, 0) ? 0 : boat_generated_ground(ground, bp);
 }
 
 // The camera heading whose arm points from the boat along simulation direction D.
@@ -33,7 +36,7 @@ static float heading_towards(Vector2 d) { return atan2f(-d.x, d.y); }
 
 static View3D camera(const BoatWorld *world, Vector2 position, float camera_heading)
 {
-    Boat boat = { .position = position, .heading = camera_heading };
+    Boat boat = { .position = boat_vec2_from_rl(position), .heading = camera_heading };
     BoatPresentation presentation = { .camera_heading = camera_heading };
     return boat_view_camera(&boat, &presentation, world, BOAT_CAMERA_DEFAULT);
 }
@@ -57,18 +60,20 @@ int main(void)
 
     // Open water: the spawn's water with the arm in every direction exactly the plain arm.
     int open = 0;
+    Vector2 spawn = boat_vec2_to_rl(location->spawn);
     for (int i = 0; i < 16; ++i) {
         float h = (float)i * PI / 8;
         Vector2 d = { -sinf(h), cosf(h) };
         bool clear = true;
         for (float b = 0; b <= plain.distance + 2 && clear; b += .25f)
-            clear = boat_map_water(map, Vector2Add(location->spawn, Vector2Scale(d, b)), 3);
+            clear
+                = boat_map_water(map, boat_vec2_from_rl(Vector2Add(spawn, Vector2Scale(d, b))), 3);
         if (!clear)
             continue;
         ++open;
         // The same pose without the collision map takes the plain arm (as before TW4b).
-        View3D view = camera(&world, location->spawn, h);
-        View3D before = camera(&without_land, location->spawn, h);
+        View3D view = camera(&world, spawn, h);
+        View3D before = camera(&without_land, spawn, h);
         CHECK(!memcmp(&view, &before, sizeof view));
         CHECK(view.position.y == plain.height);
     }
@@ -81,13 +86,14 @@ int main(void)
         for (int i = 1; i < ground->columns - 1 && !found; ++i) {
             Vector2 p
                 = { ground->x0 + (float)i * ground->step, ground->z0 + (float)j * ground->step };
-            if (!boat_map_water(map, p, 4))
+            if (!boat_map_water(map, boat_vec2_from_rl(p), 4))
                 continue;
             for (int k = 0; k < 16 && !found; ++k) {
                 Vector2 d = { cosf((float)k * PI / 8), sinf((float)k * PI / 8) };
                 bool water = true;
                 for (float b = 0; b <= 8 && water; b += .5f)
-                    water = boat_map_water(map, Vector2Add(p, Vector2Scale(d, b)), 1);
+                    water = boat_map_water(
+                        map, boat_vec2_from_rl(Vector2Add(p, Vector2Scale(d, b))), 1);
                 Vector2 eye = Vector2Add(p, Vector2Scale(d, plain.distance));
                 found = water && land(eye) > plain.height + 10;
                 at = p, toward = d;

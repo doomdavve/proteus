@@ -1,5 +1,5 @@
 #include "wake_geometry.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 #include <math.h>
 #include <string.h>
 
@@ -30,7 +30,7 @@ bool r2_track(R2Field *w, unsigned boat, R2Source source)
 {
     if (boat >= BOAT_OBJECT_BOATS)
         return false;
-    Vector2 stern = source.position;
+    BoatVec2 stern = source.position;
     float speed = source.speed, wet = source.wet;
     unsigned interval = r2_short(w->mode) ? 30 : BOAT_OBJECT_EMIT_TICKS;
     unsigned slots = r2_short(w->mode) ? R2_SLOTS : BOAT_OBJECT_PER_BOAT;
@@ -38,7 +38,7 @@ bool r2_track(R2Field *w, unsigned boat, R2Source source)
     if (e->initialized && e->tracked == w->tick)
         return false;
     bool restart = !e->initialized || w->tick - e->tracked != 1 || speed <= 3 || wet <= .05f;
-    float target = BOAT_OBJECT_DEFAULT_HEIGHT * Clamp((speed - 3) / 12, 0, 1) * wet;
+    float target = BOAT_OBJECT_DEFAULT_HEIGHT * boat_clamp((speed - 3) / 12, 0, 1) * wet;
     e->tracked = w->tick;
     e->initialized = true;
     if (restart) {
@@ -52,14 +52,14 @@ bool r2_track(R2Field *w, unsigned boat, R2Source source)
     e->strength_sum += e->strength;
     if (w->tick - e->started < interval)
         return true;
-    Vector2 delta = Vector2Subtract(stern, e->start);
-    float length = Vector2Length(delta);
+    BoatVec2 delta = boat_vec2_sub(stern, e->start);
+    float length = boat_vec2_len(delta);
     if (length >= .5f) {
         BoatWakeObject *o = &w->records[boat * R2_SLOTS + e->next];
         if (o->amplitude)
             return false;
-        *o = (BoatWakeObject) { .position = Vector2Scale(Vector2Add(e->start, stern), .5f),
-            .direction = Vector2Scale(delta, 1 / length),
+        *o = (BoatWakeObject) { .position = boat_vec2_scale(boat_vec2_add(e->start, stern), .5f),
+            .direction = boat_vec2_scale(delta, 1 / length),
             .length = fmaxf(length, 2),
             .amplitude = e->strength_sum / (float)(w->tick - e->started),
             .inverse_speed = (float)(w->tick - e->started) / (120 * length),
@@ -78,13 +78,13 @@ bool r2_track(R2Field *w, unsigned boat, R2Source source)
 
 R2Source r2_source(const char *path, unsigned tick, unsigned emitter, bool dispersed)
 {
-    float t = tick / 120.0f, phase = emitter * PI / 2;
+    float t = tick / 120.0f, phase = emitter * BOAT_PI / 2;
     R2Source s = { .speed = 15, .wet = 1 };
     if (!strcmp(path, "straight") || !strcmp(path, "crossing")) {
-        s.position = (Vector2) { 15 * (t - 25) * cosf(phase), 15 * (t - 25) * sinf(phase) };
+        s.position = (BoatVec2) { 15 * (t - 25) * cosf(phase), 15 * (t - 25) * sinf(phase) };
     } else if (!strcmp(path, "eight")) {
         float a = t * .35f + phase;
-        s.position = (Vector2) { 30 * sinf(a), 20 * sinf(2 * a) };
+        s.position = (BoatVec2) { 30 * sinf(a), 20 * sinf(2 * a) };
         s.speed = hypotf(10.5f * cosf(a), 14 * cosf(2 * a));
     } else {
         float radius = !strcmp(path, "wide") ? 50 : 12;
@@ -94,7 +94,7 @@ R2Source r2_source(const char *path, unsigned tick, unsigned emitter, bool dispe
             travel = cycle <= 12 ? cycle : 24 - cycle;
         }
         float a = travel * 15 / radius + phase;
-        s.position = (Vector2) { radius * cosf(a), radius * sinf(a) };
+        s.position = (BoatVec2) { radius * cosf(a), radius * sinf(a) };
     }
     if (dispersed)
         s.position.x += 300 * emitter;
@@ -103,7 +103,7 @@ R2Source r2_source(const char *path, unsigned tick, unsigned emitter, bool dispe
 
 static float smooth(float t, float *derivative)
 {
-    t = Clamp(t, 0, 1);
+    t = boat_clamp(t, 0, 1);
     *derivative = 6 * t * (1 - t);
     return t * t * (3 - 2 * t);
 }
@@ -120,14 +120,14 @@ static float bump(float q, float width, float *slope)
     return a * a * a;
 }
 
-BoatWakeObjectSample r2_piece(const BoatWakeObject *o, R2Mode mode, Vector2 p, double seconds)
+BoatWakeObjectSample r2_piece(const BoatWakeObject *o, R2Mode mode, BoatVec2 p, double seconds)
 {
     if (!o->amplitude || seconds < o->born / 120.0
         || seconds >= (o->born + BOAT_OBJECT_LIFE_TICKS) / 120.0)
         return (BoatWakeObjectSample) { 0 };
-    Vector2 d = Vector2Subtract(p, o->position), n = { -o->direction.y, o->direction.x };
+    BoatVec2 d = boat_vec2_sub(p, o->position), n = { -o->direction.y, o->direction.x };
     return r2_piece_coordinates(
-        o, mode, Vector2DotProduct(d, o->direction), Vector2DotProduct(d, n), seconds);
+        o, mode, boat_vec2_dot(d, o->direction), boat_vec2_dot(d, n), seconds);
 }
 
 BoatWakeObjectSample r2_piece_coordinates(
@@ -136,7 +136,7 @@ BoatWakeObjectSample r2_piece_coordinates(
     BoatWakeObjectSample result = { 0 };
     if (!o->amplitude || seconds < o->born / 120.0 || seconds >= (o->born + 1920) / 120.0)
         return result;
-    Vector2 n = { -o->direction.y, o->direction.x };
+    BoatVec2 n = { -o->direction.y, o->direction.x };
     float clock = (float)(seconds * 120.0 - o->born) / 120, s = u, su = 1, excess = 0, eu = 0;
     bool rounded = mode == R2_OPEN || mode == R2_ANGLE;
     if (!rounded && fabsf(u) >= o->length)
@@ -175,8 +175,8 @@ BoatWakeObjectSample r2_piece_coordinates(
     float envelope = birth * rise * fall;
     float envelope_age = birth * (dr / .65f * fall - rise * df / 4);
     float envelope_t = db / .3f * rise * fall + envelope_age;
-    float angle = PI * s / (2 * o->length), c = cosf(angle);
-    float window = c * c, window_u = -PI / o->length * c * sinf(angle) * su;
+    float angle = BOAT_PI * s / (2 * o->length), c = cosf(angle);
+    float window = c * c, window_u = -BOAT_PI / o->length * c * sinf(angle) * su;
     float mask = 1, mask_u = 0, mask_v = 0;
     if (mode == R2_ANGLE) {
         const float from = .5f, width = .7071067811865475f - .5f;
@@ -193,7 +193,7 @@ BoatWakeObjectSample r2_piece_coordinates(
             + weight * envelope * ds * qu);
     float hv = o->amplitude * (weight_v * envelope * shape + weight * envelope * ds * qv);
     result.height = o->amplitude * weight * envelope * shape;
-    result.gradient = Vector2Add(Vector2Scale(o->direction, hu), Vector2Scale(n, hv));
+    result.gradient = boat_vec2_add(boat_vec2_scale(o->direction, hu), boat_vec2_scale(n, hv));
     result.vertical_velocity = o->amplitude * weight * (envelope_t * shape - envelope * ds * 2.4f);
     float narrow = fmaxf(0, 1 - q * q / (.45f * .45f));
     float breakup = .55f + .225f * sinf(2.3f * s + 3 * age) + .225f * sinf(5.1f * s - 4.2f * age);
@@ -202,7 +202,7 @@ BoatWakeObjectSample r2_piece_coordinates(
     return result;
 }
 
-BoatWakeObjectSample r2_query(const R2Field *w, Vector2 p, double seconds)
+BoatWakeObjectSample r2_query(const R2Field *w, BoatVec2 p, double seconds)
 {
     BoatWakeObjectSample result = { 0 };
     unsigned slots = r2_short(w->mode) ? R2_SLOTS : BOAT_OBJECT_PER_BOAT;
@@ -210,7 +210,7 @@ BoatWakeObjectSample r2_query(const R2Field *w, Vector2 p, double seconds)
         for (unsigned i = 0; i < slots; ++i) {
             BoatWakeObjectSample s = r2_piece(&w->records[e * R2_SLOTS + i], w->mode, p, seconds);
             result.height += s.height;
-            result.gradient = Vector2Add(result.gradient, s.gradient);
+            result.gradient = boat_vec2_add(result.gradient, s.gradient);
             result.vertical_velocity += s.vertical_velocity;
             result.crest_foam += s.crest_foam;
         }

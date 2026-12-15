@@ -7,6 +7,7 @@
  * [--background SCENE.png] [--at X,Z,HEADING] [--shelter N] [--scale N] writes one composition,
  * over a 320x200 scene capture when given and nearest-scaled N times, without opening a window. */
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_scenery.h"
 
@@ -59,7 +60,7 @@ static int review(int argc, char **argv)
     int scale = 1;
     const BoatWorldDefinition *location = boat_location(BOAT_LOCATION_OUTER);
     const BoatVoyageRoute *route = route_for(location);
-    Vector2 at = route->shelters[0].position;
+    Vector2 at = boat_vec2_to_rl(route->shelters[0].position);
     float heading = route->shelters[0].heading;
     BoatVoyage voyage;
     boat_voyage_start(&voyage, route, 0);
@@ -140,19 +141,21 @@ int main(int argc, char **argv)
         CHECK(chart.y + chart.height <= INSTRUMENTS_TOP && chart.height > corner.height * 1.5f);
         Rectangle hidden = boat_minimap_bounds(&minimap, BOAT_MINIMAP_HIDDEN, WIDTH, HEIGHT);
         CHECK(hidden.width == 0 && hidden.height == 0);
-        CHECK(!boat_minimap_compose(&minimap, BOAT_MINIMAP_HIDDEN, NULL, location->spawn, 0));
+        CHECK(!boat_minimap_compose(
+            &minimap, BOAT_MINIMAP_HIDDEN, NULL, boat_vec2_to_rl(location->spawn), 0));
 
         for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
             const BoatMinimapLayer *layer = &minimap.layers[mode];
             // The spawn lies in water; inland Hisingen, north of the crane, does not.
-            Vector2 spawn = boat_minimap_project(&minimap, mode, location->spawn);
+            Vector2 spawn = boat_minimap_project(&minimap, mode, boat_vec2_to_rl(location->spawn));
             CHECK(watery(pixel(&layer->base, (Vector2) { spawn.x - TRIM, spawn.y - TRIM })));
             Vector2 inland = boat_minimap_project(&minimap, mode, (Vector2) { 0, 700 });
             CHECK(!watery(pixel(&layer->base, (Vector2) { inland.x - TRIM, inland.y - TRIM })));
             if (route_for(location)) {
                 const BoatVoyageRoute *route = route_for(location);
                 for (unsigned i = 0; i < route->shelter_count; ++i) {
-                    Vector2 p = boat_minimap_project(&minimap, mode, route->shelters[i].position);
+                    Vector2 p = boat_minimap_project(
+                        &minimap, mode, boat_vec2_to_rl(route->shelters[i].position));
                     CHECK(p.x >= TRIM && p.y >= TRIM && p.x < layer->frame.width - TRIM
                         && p.y < layer->frame.height - TRIM);
                     CHECK(watery(pixel(&layer->base, (Vector2) { p.x - TRIM, p.y - TRIM })));
@@ -165,7 +168,8 @@ int main(int argc, char **argv)
             boat_voyage_start(&voyage, route_for(location), 0);
         for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
             Image trim = ImageCopy(minimap.layers[mode].frame);
-            const Image *frame = boat_minimap_compose(&minimap, mode, &voyage, location->spawn, 0);
+            const Image *frame = boat_minimap_compose(
+                &minimap, mode, &voyage, boat_vec2_to_rl(location->spawn), 0);
             CHECK(frame == &minimap.layers[mode].frame);
             // Marks never cover the trim.
             for (int y = 0; y < frame->height; ++y)
@@ -177,13 +181,14 @@ int main(int argc, char **argv)
             UnloadImage(trim);
             // The own ship is orange; heading 0 points south, so its heading line runs down
             // the frame past the ring.
-            Vector2 boat = boat_minimap_project(&minimap, mode, location->spawn);
+            Vector2 boat = boat_minimap_project(&minimap, mode, boat_vec2_to_rl(location->spawn));
             CHECK(same(pixel(frame, boat), OWN_SHIP));
             CHECK(same(pixel(frame, (Vector2) { boat.x, boat.y + 4 }), OWN_SHIP));
             CHECK(!same(pixel(frame, (Vector2) { boat.x + 4, boat.y + 4 }), OWN_SHIP));
             if (route_for(location)) {
                 const BoatVoyageRoute *route = route_for(location);
-                Vector2 goal = boat_minimap_project(&minimap, mode, route->arrival_centre);
+                Vector2 goal
+                    = boat_minimap_project(&minimap, mode, boat_vec2_to_rl(route->arrival_centre));
                 CHECK(same(pixel(frame, goal), CHART_MAGENTA));
             }
         }

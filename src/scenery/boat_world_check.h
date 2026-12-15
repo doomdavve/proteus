@@ -39,7 +39,7 @@
 // What a triangle list holds: how many, where, and a hash of every vertex position in order.
 typedef struct {
     size_t triangles;
-    Vector3 min, max;
+    BoatVec3 min, max;
     uint64_t hash;
     bool finite;
 } BoatWaterFingerprint;

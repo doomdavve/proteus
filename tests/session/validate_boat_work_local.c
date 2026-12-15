@@ -403,7 +403,7 @@ static int restart_keeps_boat(void)
     // The plain reset still returns an under-way boat to the berth.
     boat_work_session_reset(&e);
     CHECK(e.sandbox.moored);
-    Vector2 berth = e.boat.position;
+    BoatVec2 berth = e.boat.position;
     boat_work_session_restart(&e); // Moored: nothing to keep.
     CHECK(e.sandbox.moored && e.boat.position.x == berth.x && e.boat.position.y == berth.y);
     return 0;
@@ -421,16 +421,18 @@ static int restart_keeps_boat_local(void)
     frames(ahead, 40, 12);
     BoatWorkSession *authority = boat_work_local_authority(&local);
     CHECK(!authority->sandbox.moored);
-    Vector2 berth = boat_cargo_berth(boat_work_active(authority));
+    BoatVec2 berth = boat_cargo_berth(boat_work_active(authority));
     Boat out = authority->boat;
     CHECK(hypotf(out.position.x - berth.x, out.position.y - berth.y) > 5);
     boat_work_session_restart(authority);
     CHECK(boat_work_local_restart(&local, now));
     const BoatWorkSession *view = boat_work_local_view(&local);
-    CHECK(authority->boat.position.x == out.position.x && authority->boat.position.y == out.position.y);
+    CHECK(authority->boat.position.x == out.position.x
+        && authority->boat.position.y == out.position.y);
     CHECK(view->boat.position.x == out.position.x && view->boat.position.y == out.position.y);
     CHECK(!view->sandbox.moored && view->tick == 0);
-    CHECK(!authority->crane_view && !view->crane_view); // Still at the helm, not frozen in a crane view.
+    CHECK(!authority->crane_view
+        && !view->crane_view); // Still at the helm, not frozen in a crane view.
     boat_work_local_stop(&local);
     return 0;
 }

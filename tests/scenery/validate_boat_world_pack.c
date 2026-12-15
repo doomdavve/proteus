@@ -11,9 +11,12 @@
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_route.h"
+#include "raylib.h"
 #include "raymath.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
+#include "scenery/boat_deflate.h"
 #include "scenery/boat_inflate.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_sha256.h"
@@ -657,7 +660,8 @@ static int lifetime(void)
         CHECK(pack.map.generation == last);
 
         boat_session_init(&session, &pack.resources, boat_water_gentle());
-        CHECK(Vector2Equals(session.boat.position, pack.world.spawn));
+        CHECK(Vector2Equals(
+            boat_vec2_to_rl(session.boat.position), boat_vec2_to_rl(pack.world.spawn)));
         for (int t = 0; t < 60; ++t)
             boat_session_step(&session, (BoatInput) { .throttle_rate = 1 });
         CHECK(boat_draw(&renderer, &view, pixels, WIDTH, HEIGHT, SESSION_VIEW(&session),
@@ -745,19 +749,19 @@ static int primitives(void)
     unsigned char plain[5000];
     for (size_t i = 0; i < sizeof(plain); ++i)
         plain[i] = (unsigned char)(i % 7 ? i / 100 : 'a');
-    int packed = 0;
-    unsigned char *stream = CompressData(plain, sizeof(plain), &packed);
+    size_t packed = 0;
+    unsigned char *stream = boat_deflate(plain, sizeof(plain), &packed);
     CHECK(stream);
     for (size_t size = 0; size < sizeof(plain) + 300; size += size > 4900 ? 1 : 97) {
         unsigned char *out = malloc(size + 16);
         CHECK(out);
         memset(out, 0xA5, size + 16);
-        CHECK(boat_inflate(stream, (size_t)packed, out, size) == (size == sizeof(plain)));
+        CHECK(boat_inflate(stream, packed, out, size) == (size == sizeof(plain)));
         for (int k = 0; k < 16; ++k)
             CHECK(out[size + (size_t)k] == 0xA5);
         free(out);
     }
-    for (size_t cut = 0; cut < (size_t)packed; ++cut) {
+    for (size_t cut = 0; cut < packed; ++cut) {
         Blob in = copy(stream, cut);
         unsigned char *out = malloc(sizeof(plain));
         CHECK(out && !boat_inflate(in.bytes, in.size, out, sizeof(plain)));
@@ -766,7 +770,7 @@ static int primitives(void)
     }
     uint32_t state = 1;
     for (int n = 0; n < 4000; ++n) { // Any damage: no more than the output is written.
-        Blob in = copy(stream, (size_t)packed);
+        Blob in = copy(stream, packed);
         for (int k = 0; k < 2; ++k) {
             state = state * 1664525 + 1013904223;
             in.bytes[(state >> 8) % in.size] ^= (unsigned char)(1u << (state >> 29));
@@ -778,7 +782,7 @@ static int primitives(void)
         free(out);
         free(in.bytes);
     }
-    MemFree(stream);
+    free(stream);
     return 0;
 }
 
@@ -914,8 +918,8 @@ static void same_water(const Mesh3D *a, const Mesh3D *b, const char *what)
     same(a->triangle_count == b->triangle_count, what, SIZE_MAX);
     for (size_t t = 0; t < a->triangle_count && t < b->triangle_count; ++t) {
         for (int k = 0; k < 3; ++k) {
-            const Vector3 *u = &a->vertices[a->triangles[t].vertices[k]];
-            const Vector3 *v = &b->vertices[b->triangles[t].vertices[k]];
+            const BoatVec3 *u = &a->vertices[a->triangles[t].vertices[k]];
+            const BoatVec3 *v = &b->vertices[b->triangles[t].vertices[k]];
             same(memcmp(u, v, sizeof(*u)) == 0, what, t);
         }
         SAME(a->triangles[t], b->triangles[t], color, t);

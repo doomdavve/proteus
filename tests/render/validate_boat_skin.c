@@ -2,6 +2,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_flag.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_skin.h"
 #include "render/boat_view.h"
 
@@ -17,13 +18,13 @@ static Color flag_color_at(const Mesh3D *mesh, float x, float y)
 {
     for (size_t i = 0; i < mesh->triangle_count; ++i) {
         const Triangle3D *t = &mesh->triangles[i];
-        Vector3 a = mesh->vertices[t->vertices[0]], b = mesh->vertices[t->vertices[1]],
-                c = mesh->vertices[t->vertices[2]];
+        BoatVec3 a = mesh->vertices[t->vertices[0]], b = mesh->vertices[t->vertices[1]],
+                 c = mesh->vertices[t->vertices[2]];
         float area = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
         float u = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / area;
         float v = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / area;
         if (u >= 0 && v >= 0 && u + v <= 1)
-            return t->color;
+            return boat_color_to_rl(t->color);
     }
     assert(!"Missing fabric at flag probe");
     return (Color) { 0 };
@@ -35,7 +36,7 @@ static void flags(void)
     BoatFlagSurface surface;
     for (int y = 0; y < BOAT_FLAG_ROWS; ++y)
         for (int x = 0; x < BOAT_FLAG_COLS; ++x)
-            surface.points[y * BOAT_FLAG_COLS + x] = (Vector3) { columns[x], y / 5.0f, 0 };
+            surface.points[y * BOAT_FLAG_COLS + x] = (BoatVec3) { columns[x], y / 5.0f, 0 };
     BoatFlagSurface original = surface;
     BoatFlagMesh sweden_storage, other_storage;
     Mesh3D sweden = boat_flag_skin_mesh(&surface, BOAT_SKIN_SWEDEN, &sweden_storage);
@@ -86,11 +87,14 @@ static void twin_outboards(void)
         BoatPoseParts pose = boat_pose_parts(&boat);
         for (int side = -1; side <= 1; side += 2) {
             Transform3D motor = boat_skin_outboard_pose(pose.hull, pose.engine, side);
-            Vector3 expected
-                = boat_pose_attachment(&boat, (Vector3) { side * .36f, .4f, BOAT_ENGINE_ARM });
-            assert(Vector3Distance(motor.position, expected) < .00001f);
-            assert(Vector3Distance(motor.rotation, pose.engine.rotation) < .00001f);
-            assert(Vector3Distance(motor.scale, pose.engine.scale) < .00001f);
+            Vector3 expected = boat_vec3_to_rl(
+                boat_pose_attachment(&boat, (BoatVec3) { side * .36f, .4f, BOAT_ENGINE_ARM }));
+            assert(Vector3Distance(boat_vec3_to_rl(motor.position), expected) < .00001f);
+            assert(Vector3Distance(
+                       boat_vec3_to_rl(motor.rotation), boat_vec3_to_rl(pose.engine.rotation))
+                < .00001f);
+            assert(Vector3Distance(boat_vec3_to_rl(motor.scale), boat_vec3_to_rl(pose.engine.scale))
+                < .00001f);
         }
     }
 }
@@ -102,20 +106,24 @@ static void cabin_waterline(void)
     view.boat.roll = .2f;
     view.boat.pitch = -.12f;
     BoatFlag flag = { 0 };
-    boat_flag_reset(&flag, boat_pose_hull(&view.boat), (Vector3) { 0 }, 0);
+    boat_flag_reset(&flag, boat_pose_hull(&view.boat), (BoatVec3) { 0 }, 0);
     BoatFlagSurface original = flag.surface;
     WaterfrontPlayerState normal = { 0 }, cabin = { 0 };
     view.skin = BOAT_SKIN_SWEDEN;
     boat_player_pose(&view, &flag, &normal);
     view.skin = BOAT_SKIN_CABIN;
     boat_player_pose(&view, &flag, &cabin);
-    Vector3 offset = Vector3Transform((Vector3) { 0, -.40f, 0 }, boat_pose_rotation(&view.boat));
-    assert(
-        Vector3Distance(cabin.hull.position, Vector3Add(normal.hull.position, offset)) < .00001f);
-    assert(
-        Vector3Distance(cabin.cabin.position, Vector3Add(normal.cabin.position, offset)) < .00001f);
+    Vector3 offset = Vector3Transform(
+        (Vector3) { 0, -.40f, 0 }, boat_mat4_to_rl(boat_pose_rotation(&view.boat)));
+    assert(Vector3Distance(boat_vec3_to_rl(cabin.hull.position),
+               Vector3Add(boat_vec3_to_rl(normal.hull.position), offset))
+        < .00001f);
+    assert(Vector3Distance(boat_vec3_to_rl(cabin.cabin.position),
+               Vector3Add(boat_vec3_to_rl(normal.cabin.position), offset))
+        < .00001f);
     for (int i = 0; i < BOAT_FLAG_POINTS; ++i)
-        assert(Vector3Distance(cabin.flag.points[i], Vector3Add(normal.flag.points[i], offset))
+        assert(Vector3Distance(boat_vec3_to_rl(cabin.flag.points[i]),
+                   Vector3Add(boat_vec3_to_rl(normal.flag.points[i]), offset))
             < .00001f);
     assert(memcmp(&flag.surface, &original, sizeof(original)) == 0);
 }
@@ -154,7 +162,7 @@ int main(void)
                 Vector3 v[3];
                 for (int j = 0; j < 3; ++j) {
                     assert(t->vertices[j] < mesh->triangle_count * 3);
-                    v[j] = mesh->vertices[t->vertices[j]];
+                    v[j] = boat_vec3_to_rl(mesh->vertices[t->vertices[j]]);
                     assert(isfinite(v[j].x) && isfinite(v[j].y) && isfinite(v[j].z));
                     assert(memcmp(&v[j], &base->vertices[t->vertices[j]], sizeof(Vector3)) == 0);
                 }
@@ -185,7 +193,7 @@ int main(void)
             Vector3 v[3];
             for (int j = 0; j < 3; ++j) {
                 assert(t->vertices[j] < mesh->triangle_count * 3);
-                v[j] = mesh->vertices[t->vertices[j]];
+                v[j] = boat_vec3_to_rl(mesh->vertices[t->vertices[j]]);
                 assert(isfinite(v[j].x) && isfinite(v[j].y) && isfinite(v[j].z));
             }
             assert(Vector3Length(Vector3CrossProduct(
@@ -211,7 +219,7 @@ int main(void)
     Boat boat = { 0 };
     BoatPoseParts pose = boat_pose_parts(&boat);
     for (size_t i = 0; i < custom.mesh.triangle_count * 3; ++i) {
-        Vector3 v = boat_model_point(pose.hull, custom.vertices[i]);
+        BoatVec3 v = boat_model_point(pose.hull, custom.vertices[i]);
         assert(fabsf(v.x) <= 1.051f && v.z >= -2.311f && v.z <= 1.48f);
     }
     puts("Nordic skins and flags: independent colors, bordered cross, shared geometry, custom "

@@ -1,8 +1,7 @@
 #include "core/waterfront_flock.h"
 
 #include "core/boat_clock.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <string.h>
@@ -31,14 +30,42 @@ bool waterfront_flock_recipe_from_name(const char *name, WaterfrontFlockRecipe *
 }
 
 static const WaterfrontFlock compiled[WATERFRONT_FLOCKS] = {
-    { .id = "marina", .x = -15, .z = 38, .count = 8, .radius = 13, .height = 5,
-        .rate = .29f, .follow_actor = -1, .implicit_cues = true },
-    { .id = "river", .x = -16, .z = -20, .count = 8, .radius = 13, .height = 7,
-        .rate = -.315f, .follow_actor = -1, .implicit_cues = true },
-    { .id = "cruiser", .x = 70, .z = -245, .count = 8, .radius = 13, .height = 9,
-        .rate = .34f, .follow_actor = 1, .implicit_cues = true },
-    { .id = "south", .x = -135, .z = -235, .count = 8, .radius = 13, .height = 11,
-        .rate = -.365f, .follow_actor = -1, .implicit_cues = true },
+    { .id = "marina",
+        .x = -15,
+        .z = 38,
+        .count = 8,
+        .radius = 13,
+        .height = 5,
+        .rate = .29f,
+        .follow_actor = -1,
+        .implicit_cues = true },
+    { .id = "river",
+        .x = -16,
+        .z = -20,
+        .count = 8,
+        .radius = 13,
+        .height = 7,
+        .rate = -.315f,
+        .follow_actor = -1,
+        .implicit_cues = true },
+    { .id = "cruiser",
+        .x = 70,
+        .z = -245,
+        .count = 8,
+        .radius = 13,
+        .height = 9,
+        .rate = .34f,
+        .follow_actor = 1,
+        .implicit_cues = true },
+    { .id = "south",
+        .x = -135,
+        .z = -235,
+        .count = 8,
+        .radius = 13,
+        .height = 11,
+        .rate = -.365f,
+        .follow_actor = -1,
+        .implicit_cues = true },
 };
 
 static WaterfrontFlockDefinition defaults;
@@ -160,8 +187,7 @@ bool waterfront_flock_validate(
             return false;
         }
         if (!finite_in(f->radius, .5f, 200) || !finite_in(f->height, .5f, 200)
-            || !finite_in(f->rate, -5, 5) || f->rate == 0
-            || !finite_in(f->phase, -86400, 86400)) {
+            || !finite_in(f->rate, -5, 5) || f->rate == 0 || !finite_in(f->phase, -86400, 86400)) {
             indexed_path(at, sizeof(at), "scene.gulls.flocks", i + 1, ".region");
             fail(diagnostic, at, "has an invalid radius, height or turn rate");
             return false;
@@ -273,7 +299,8 @@ typedef struct {
     MotionMemo *memo;
 } Traffic;
 
-static int actor_motion_now(const Traffic *t, int actor, double time, WaterfrontVesselMotion *motion)
+static int actor_motion_now(
+    const Traffic *t, int actor, double time, WaterfrontVesselMotion *motion)
 {
     int served = t->motion ? t->motion(t->user, actor, time, motion) : 0;
     if (served)
@@ -302,8 +329,8 @@ static int actor_motion(const Traffic *t, int actor, double time, WaterfrontVess
     return 1;
 }
 
-static void cue_envelopes(const WaterfrontFlock *flock, unsigned flock_index, int bird,
-    double time, float *feeding, float *alarm)
+static void cue_envelopes(const WaterfrontFlock *flock, unsigned flock_index, int bird, double time,
+    float *feeding, float *alarm)
 {
     if (flock->implicit_cues) {
         double social_time = time - bird * .21f;
@@ -325,7 +352,7 @@ static void cue_envelopes(const WaterfrontFlock *flock, unsigned flock_index, in
     *feeding *= 1 - *alarm;
 }
 
-static Vector3 flock_path(const WaterfrontFlockDefinition *flocks, unsigned flock_index, int bird,
+static BoatVec3 flock_path(const WaterfrontFlockDefinition *flocks, unsigned flock_index, int bird,
     double time, const Traffic *traffic, float *alarm)
 {
     const WaterfrontFlock *flock = &flocks->flocks[flock_index];
@@ -334,58 +361,58 @@ static Vector3 flock_path(const WaterfrontFlockDefinition *flocks, unsigned floc
     int phase_bird = bird + (int)flock->seed;
     double social_time = time - phase_bird * .21f;
     float circling = flock->rate;
-    float angle = boat_phase(circling, time + flock->phase) + phase_bird * (2 * PI / 8)
+    float angle = boat_phase(circling, time + flock->phase) + phase_bird * (2 * BOAT_PI / 8)
         + .14f * sinf(boat_phase(.61f, social_time) + flock_index)
         + .18f * sinf(boat_phase(.23f, time) + phase_bird * 1.3f);
     float radius = flock->radius + (bird % 3) * 3.2f + 5 * feeding + 7 * *alarm
         + 1.2f * sinf(boat_phase(.37f, time) + phase_bird * 2.1f);
-    Vector3 center = { -flock->x, 0, flock->z };
+    BoatVec3 center = { -flock->x, 0, flock->z };
     if (flock->follow_actor >= 0) {
         int actors = waterfront_traffic_actor_count(traffic->traffic);
         WaterfrontVesselMotion boat;
-        if (flock->follow_actor < actors && actor_motion(traffic, flock->follow_actor, time, &boat)) {
-            if (Vector3LengthSqr(boat.velocity) > 1e-6f)
-                center = Vector3Subtract(
-                    boat.position, Vector3Scale(Vector3Normalize(boat.velocity), 18));
+        if (flock->follow_actor < actors
+            && actor_motion(traffic, flock->follow_actor, time, &boat)) {
+            if (boat_vec3_len_sqr(boat.velocity) > 1e-6f)
+                center = boat_vec3_sub(
+                    boat.position, boat_vec3_scale(boat_vec3_norm(boat.velocity), 18));
         }
     }
-    return (Vector3) { center.x + radius * cosf(angle),
-        flock->height + (bird % 3) * 1.1f
-            + 1.1f * sinf(boat_phase(.83f, time) + phase_bird * 1.7f) - 2.5f * feeding
-            + 6 * *alarm,
+    return (BoatVec3) { center.x + radius * cosf(angle),
+        flock->height + (bird % 3) * 1.1f + 1.1f * sinf(boat_phase(.83f, time) + phase_bird * 1.7f)
+            - 2.5f * feeding + 6 * *alarm,
         center.z + radius * .75f * sinf(angle) };
 }
 
-static Vector3 gull_avoid(Vector3 p, Vector3 source, float radius, float strength, float *alarm)
+static BoatVec3 gull_avoid(BoatVec3 p, BoatVec3 source, float radius, float strength, float *alarm)
 {
-    Vector3 away = { p.x - source.x, 0, p.z - source.z };
-    float distance2 = Vector3LengthSqr(away);
+    BoatVec3 away = { p.x - source.x, 0, p.z - source.z };
+    float distance2 = boat_vec3_len_sqr(away);
     float response = expf(-distance2 / (radius * radius));
     *alarm = fmaxf(*alarm, response * strength);
-    p = Vector3Add(p, Vector3Scale(away, response * strength * .4f));
+    p = boat_vec3_add(p, boat_vec3_scale(away, response * strength * .4f));
     p.y += response * strength * 7;
     return p;
 }
 
-static Vector3 flock_position(const WaterfrontFlockDefinition *flocks, unsigned flock_index,
-    int bird, double time, const Traffic *traffic, Vector3 player, Vector3 velocity, float *alarm)
+static BoatVec3 flock_position(const WaterfrontFlockDefinition *flocks, unsigned flock_index,
+    int bird, double time, const Traffic *traffic, BoatVec3 player, BoatVec3 velocity, float *alarm)
 {
-    Vector3 p = flock_path(flocks, flock_index, bird, time, traffic, alarm);
+    BoatVec3 p = flock_path(flocks, flock_index, bird, time, traffic, alarm);
     const WaterfrontFlock *flock = &flocks->flocks[flock_index];
     // Separation comes from unmodified paths so evaluation order cannot change the result.
-    Vector3 separation = { 0 };
+    BoatVec3 separation = { 0 };
     for (unsigned neighbor = 0; neighbor < flock->count; ++neighbor) {
         if ((int)neighbor == bird)
             continue;
         float ignored;
-        Vector3 delta = Vector3Subtract(
+        BoatVec3 delta = boat_vec3_sub(
             p, flock_path(flocks, flock_index, (int)neighbor, time, traffic, &ignored));
-        float distance2 = Vector3LengthSqr(delta);
-        separation = Vector3Add(separation, Vector3Scale(delta, 2 * expf(-distance2 / 16)));
+        float distance2 = boat_vec3_len_sqr(delta);
+        separation = boat_vec3_add(separation, boat_vec3_scale(delta, 2 * expf(-distance2 / 16)));
     }
-    p = Vector3Add(p, separation);
-    float speed = Vector3Length(velocity);
-    p = gull_avoid(p, Vector3Add(player, Vector3Scale(velocity, .8f)), 10 + fminf(speed, 12),
+    p = boat_vec3_add(p, separation);
+    float speed = boat_vec3_len(velocity);
+    p = gull_avoid(p, boat_vec3_add(player, boat_vec3_scale(velocity, .8f)), 10 + fminf(speed, 12),
         .45f + fminf(speed * .08f, .9f), alarm);
     const WaterfrontRouteDefinition *routes = traffic->traffic;
     int actors = routes ? (int)routes->actor_count : WATERFRONT_TRAFFIC_VESSELS;
@@ -395,14 +422,15 @@ static Vector3 flock_position(const WaterfrontFlockDefinition *flocks, unsigned 
             continue;
         float radius = routes
             ? (waterfront_traffic_spec_routes(routes, vessel).length > 20 ? 23 : 9)
-            : vessel == 3 ? 23 : 9;
+            : vessel == 3 ? 23
+                          : 9;
         p = gull_avoid(p, boat.position, radius, .65f, alarm);
     }
     return p;
 }
 
 void waterfront_flock_evaluate(const WaterfrontFlockDefinition *flocks,
-    const WaterfrontRouteDefinition *routes, double time, Vector3 player, Vector3 velocity,
+    const WaterfrontRouteDefinition *routes, double time, BoatVec3 player, BoatVec3 velocity,
     WaterfrontFlockFrame *frame)
 {
     waterfront_flock_evaluate_with(flocks, routes, NULL, NULL, time, player, velocity, frame);
@@ -410,7 +438,7 @@ void waterfront_flock_evaluate(const WaterfrontFlockDefinition *flocks,
 
 void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
     const WaterfrontRouteDefinition *routes, WaterfrontFlockMotionFn motion, const void *user,
-    double time, Vector3 player, Vector3 velocity, WaterfrontFlockFrame *frame)
+    double time, BoatVec3 player, BoatVec3 velocity, WaterfrontFlockFrame *frame)
 {
     MotionMemo memo = { 0 };
     const Traffic context = { routes, motion, user, &memo };
@@ -418,40 +446,38 @@ void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
     const WaterfrontFlockDefinition *def = flocks ? flocks : waterfront_flock_defaults();
     *frame = (WaterfrontFlockFrame) { 0 };
     int index = 0;
-    unsigned count = def->flock_count <= WATERFRONT_FLOCKS ? def->flock_count
-                                                           : WATERFRONT_FLOCKS;
+    unsigned count = def->flock_count <= WATERFRONT_FLOCKS ? def->flock_count : WATERFRONT_FLOCKS;
     for (unsigned group = 0; group < count; ++group) {
         const WaterfrontFlock *flock = &def->flocks[group];
-        unsigned birds = flock->count <= WATERFRONT_FLOCK_BIRDS ? flock->count
-                                                               : WATERFRONT_FLOCK_BIRDS;
+        unsigned birds
+            = flock->count <= WATERFRONT_FLOCK_BIRDS ? flock->count : WATERFRONT_FLOCK_BIRDS;
         for (unsigned bird = 0; bird < birds && index < WATERFRONT_FLOCK_MAX_BIRDS; ++bird) {
             float alarm, ignored;
-            Vector3 p = flock_position(
-                def, group, (int)bird, time, traffic, player, velocity, &alarm);
+            BoatVec3 p
+                = flock_position(def, group, (int)bird, time, traffic, player, velocity, &alarm);
             const float dt = .06f;
-            Vector3 before = flock_position(def, group, (int)bird, time - dt,
-                traffic, Vector3Subtract(player, Vector3Scale(velocity, dt)), velocity, &ignored);
-            Vector3 after = flock_position(def, group, (int)bird, time + dt, traffic,
-                Vector3Add(player, Vector3Scale(velocity, dt)), velocity, &ignored);
-            Vector3 forward = Vector3Normalize(Vector3Subtract(after, before));
-            Vector3 incoming = Vector3Normalize(Vector3Subtract(p, before));
-            Vector3 outgoing = Vector3Normalize(Vector3Subtract(after, p));
+            BoatVec3 before = flock_position(def, group, (int)bird, time - dt, traffic,
+                boat_vec3_sub(player, boat_vec3_scale(velocity, dt)), velocity, &ignored);
+            BoatVec3 after = flock_position(def, group, (int)bird, time + dt, traffic,
+                boat_vec3_add(player, boat_vec3_scale(velocity, dt)), velocity, &ignored);
+            BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(after, before));
+            BoatVec3 incoming = boat_vec3_norm(boat_vec3_sub(p, before));
+            BoatVec3 outgoing = boat_vec3_norm(boat_vec3_sub(after, p));
             float yaw = atan2f(-forward.z, forward.x);
-            float pitch = asinf(Clamp(forward.y, -.8f, .8f));
-            float bank = Clamp(-Vector3CrossProduct(incoming, outgoing).y * 22, -.65f, .65f);
+            float pitch = asinf(boat_clamp(forward.y, -.8f, .8f));
+            float bank = boat_clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
             float beat = boat_phase(BOAT_TWO_PI * (1.7f + (index % 5) * .09f), time);
-            float phase = beat + index * 1.37f * 2 * PI;
+            float phase = beat + index * 1.37f * 2 * BOAT_PI;
             float effort = .5f + .5f * sinf(boat_phase(.72f, time) + index * 2.1f);
-            effort
-                = Clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
+            effort = boat_clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
             float flap = .65f * effort * sinf(phase);
             float size = .78f + (index % 5) * .045f;
             for (int part = 0; part < WATERFRONT_FLOCK_PARTS; ++part) {
                 float trim = .035f * sinf(boat_phase(1.9f, time) + index);
-                float wing
-                    = part == 1 ? -.12f - flap + trim : part == 2 ? .12f + flap + trim : 0;
+                float wing = part == 1 ? -.12f - flap + trim : part == 2 ? .12f + flap + trim : 0;
                 frame->birds[index][part] = (Transform3D) { .position = p,
-                    .rotation = { bank + wing, yaw, pitch }, .scale = { size, size, size } };
+                    .rotation = { bank + wing, yaw, pitch },
+                    .scale = { size, size, size } };
             }
             ++index;
         }

@@ -68,7 +68,7 @@ unsigned boat_generated_borrows(uint64_t generation)
     return i >= 0 ? open_worlds[i].borrows : 0;
 }
 
-float boat_generated_ground(const BoatGeneratedGround *ground, Vector2 position)
+float boat_generated_ground(const BoatGeneratedGround *ground, BoatVec2 position)
 {
     float u = (position.x - ground->x0) / ground->step,
           v = (position.y - ground->z0) / ground->step;

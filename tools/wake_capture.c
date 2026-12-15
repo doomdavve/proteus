@@ -1,10 +1,10 @@
 #include "wake_capture.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 #include <math.h>
 #include <string.h>
 
-static bool finite_point(Vector2 p) { return isfinite(p.x) && isfinite(p.y); }
-static bool same_point(Vector2 a, Vector2 b) { return a.x == b.x && a.y == b.y; }
+static bool finite_point(BoatVec2 p) { return isfinite(p.x) && isfinite(p.y); }
+static bool same_point(BoatVec2 a, BoatVec2 b) { return a.x == b.x && a.y == b.y; }
 
 static bool same_span(R2Span a, R2Span b)
 {
@@ -28,13 +28,13 @@ static bool span_valid(R2Span s, uint64_t tick, uint64_t births)
 {
     return finite_point(s.start) && finite_point(s.end) && s.serial && s.serial <= births
         && s.ended <= tick && s.ended >= BOAT_OBJECT_EMIT_TICKS
-        && s.ended - s.started == BOAT_OBJECT_EMIT_TICKS
-        && isfinite(Vector2Distance(s.start, s.end)) && Vector2Distance(s.start, s.end) >= .5f;
+        && s.ended - s.started == BOAT_OBJECT_EMIT_TICKS && isfinite(boat_vec2_dist(s.start, s.end))
+        && boat_vec2_dist(s.start, s.end) >= .5f;
 }
 
 static float curvature(R2Span a, R2Span b)
 {
-    Vector2 da = Vector2Subtract(a.end, a.start), db = Vector2Subtract(b.end, b.start);
+    BoatVec2 da = boat_vec2_sub(a.end, a.start), db = boat_vec2_sub(b.end, b.start);
     double cross = (double)da.x * db.y - (double)da.y * db.x;
     double dot = (double)da.x * db.x + (double)da.y * db.y;
     // Strict |theta| < pi/2. Dot classification rejects exact right angles without PI rounding.
@@ -107,7 +107,7 @@ bool r2_capture_track(R2Capture *c, unsigned emitter, uint64_t identity, R2Sourc
         e->initialized = false;
     s->identity = identity;
     s->active = active;
-    Vector2 start = e->start;
+    BoatVec2 start = e->start;
     uint64_t started = e->started, births = c->field.births;
     unsigned slot = e->next;
     bool ended = !restart && c->field.tick - e->started >= BOAT_OBJECT_EMIT_TICKS;
@@ -115,9 +115,9 @@ bool r2_capture_track(R2Capture *c, unsigned emitter, uint64_t identity, R2Sourc
     if (births == UINT64_MAX)
         return false;
     if (ended) {
-        Vector2 delta = Vector2Subtract(source.position, start);
-        float length = Vector2Length(delta);
-        Vector2 midpoint = Vector2Scale(Vector2Add(start, source.position), .5f);
+        BoatVec2 delta = boat_vec2_sub(source.position, start);
+        float length = boat_vec2_len(delta);
+        BoatVec2 midpoint = boat_vec2_scale(boat_vec2_add(start, source.position), .5f);
         if (!finite_point(delta) || !finite_point(midpoint) || !isfinite(length)) {
             if (!r2_capture_restart(c, emitter))
                 return false;
@@ -207,10 +207,11 @@ bool r2_capture_valid(const R2Capture *c)
                 || !isfinite(o->length) || !isfinite(o->inverse_speed) || o->born != d->span.ended
                 || w->tick - o->born >= BOAT_OBJECT_LIFE_TICKS)
                 return false;
-            Vector2 delta = Vector2Subtract(d->span.end, d->span.start);
-            float length = Vector2Length(delta);
-            if (!same_point(o->position, Vector2Scale(Vector2Add(d->span.start, d->span.end), .5f))
-                || !same_point(o->direction, Vector2Scale(delta, 1 / length))
+            BoatVec2 delta = boat_vec2_sub(d->span.end, d->span.start);
+            float length = boat_vec2_len(delta);
+            if (!same_point(
+                    o->position, boat_vec2_scale(boat_vec2_add(d->span.start, d->span.end), .5f))
+                || !same_point(o->direction, boat_vec2_scale(delta, 1 / length))
                 || o->length != fmaxf(length, 2)
                 || o->inverse_speed != (float)(d->span.ended - d->span.started) / (120 * length))
                 return false;

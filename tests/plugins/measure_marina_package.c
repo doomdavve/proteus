@@ -64,9 +64,9 @@ static int render(const BoatSceneDefinition *scene, const BoatSession *source, c
     BoatViewState view = boat_session_view(source);
     view.scene = scene;
     BoatPresentation presentation = { .camera_heading = heading };
-    view.boat.position = camera;
+    view.boat.position = (BoatVec2) { camera.x, camera.y };
     view.boat.heading = heading;
-    view.boat.velocity = (Vector2) { 0 };
+    view.boat.velocity = (BoatVec2) { 0 };
     view.boat.yaw_velocity = 0;
     for (int frame = 0; frame < frames; ++frame) {
         view.time = start + frame / 60.0;
@@ -144,7 +144,8 @@ int main(int argc, char **argv)
     printf("package=%s source_bytes=%zu manifest_bytes=%zu\n", package, files.source_size,
         files.manifest_size);
     printf("initial_stage_ms=%.3f\n", now_ms() - begin);
-    // One evaluation's cost, as the stage worker reports it: instructions, fields and Lua heap peak.
+    // One evaluation's cost, as the stage worker reports it: instructions, fields and Lua heap
+    // peak.
     static BoatPluginVoyage voyage;
     if (boat_plugin_load_voyage(&bundle, NULL, &voyage, &d) != BOAT_PLUGIN_OK)
         return 1;

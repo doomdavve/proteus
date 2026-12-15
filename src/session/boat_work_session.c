@@ -1,7 +1,6 @@
 #include "session/boat_work_session.h"
 
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -427,10 +426,10 @@ void boat_work_session_tick(
             e->aim = 0;
         BoatCargoCrane *crane = &s->cranes[s->active];
         if (e->aim) {
-            Vector3 target = e->aim == 1
-                ? boat_cargo_site_point(crane, (Vector3) { -5, 1, 0 })
+            BoatVec3 target = e->aim == 1
+                ? boat_cargo_site_point(crane, (BoatVec3) { -5, 1, 0 })
                 : boat_pose_attachment(&e->boat, boat_cargo_deck_aim_point(e->aim));
-            Vector3 local = boat_cargo_site_local(crane, target);
+            BoatVec3 local = boat_cargo_site_local(crane, target);
             float dx = local.x + 4;
             float dz = local.z - 3;
             float angle = atan2f(dx, dz);
@@ -439,8 +438,8 @@ void boat_work_session_tick(
             if (crane->rope > .9f)
                 hoist = 1;
             else {
-                slew = Clamp(remainderf(angle - crane->angle, 2 * PI) * 3, -1, 1);
-                reach = Clamp((radius - crane->reach) * 2, -1, 1);
+                slew = boat_clamp(remainderf(angle - crane->angle, 2 * BOAT_PI) * 3, -1, 1);
+                reach = boat_clamp((radius - crane->reach) * 2, -1, 1);
             }
         }
         boat_cargo_motor(crane, slew, reach, hoist);
@@ -467,7 +466,7 @@ void boat_work_session_tick(
     if (s->moored) {
         // Assisted berth constrains only horizontal movement; wave heave/roll remain live.
         e->boat.position = boat_cargo_berth(boat_work_active(e));
-        e->boat.velocity = (Vector2) { 0 };
+        e->boat.velocity = (BoatVec2) { 0 };
         e->boat.heading = boat_work_active(e)->heading;
         e->boat.yaw_velocity = 0;
         e->boat.throttle = e->boat.engine_response = 0;
@@ -476,13 +475,14 @@ void boat_work_session_tick(
         for (unsigned i = 0; i < s->crane_count; ++i) {
             if (s->cranes[i].hidden)
                 continue;
-            Vector3 local = boat_cargo_site_local(
-                &s->cranes[i], (Vector3) { -e->boat.position.x, 0, e->boat.position.y });
-            float nearest_x = Clamp(local.x, -6.5f, -3.5f), nearest_z = Clamp(local.z, -2, 4);
-            Vector2 away = { local.x - nearest_x, local.z - nearest_z };
-            if (Vector2Length(away) < 2.65f) {
+            BoatVec3 local = boat_cargo_site_local(
+                &s->cranes[i], (BoatVec3) { -e->boat.position.x, 0, e->boat.position.y });
+            float nearest_x = boat_clamp(local.x, -6.5f, -3.5f),
+                  nearest_z = boat_clamp(local.z, -2, 4);
+            BoatVec2 away = { local.x - nearest_x, local.z - nearest_z };
+            if (boat_vec2_len(away) < 2.65f) {
                 e->boat.position = before.position;
-                e->boat.velocity = Vector2Scale(before.velocity, -.12f);
+                e->boat.velocity = boat_vec2_scale(before.velocity, -.12f);
                 break;
             }
         }
@@ -630,10 +630,10 @@ bool boat_work_script_moor_at(BoatWorkSession *e, unsigned site, bool approach_o
 {
     const BoatCargoCrane *crane = &e->sandbox.cranes[site];
     e->crane_view = false;
-    Vector3 approach = boat_cargo_site_point(crane, (Vector3) { 1.8f, 0, 4.3f });
-    e->boat.position = (Vector2) { -approach.x, approach.z };
+    BoatVec3 approach = boat_cargo_site_point(crane, (BoatVec3) { 1.8f, 0, 4.3f });
+    e->boat.position = (BoatVec2) { -approach.x, approach.z };
     e->boat.heading = crane->heading + .5f;
-    e->boat.velocity = (Vector2) { 0 };
+    e->boat.velocity = (BoatVec2) { 0 };
     boat_cargo_step(&e->sandbox, &e->boat, &e->world, boat_tick_seconds(e->tick));
     BoatCargoMoorStatus status = boat_cargo_moor_status(&e->sandbox, &e->boat);
     if (status.site != site || status.reason != BOAT_CARGO_MOOR_READY)
@@ -665,9 +665,10 @@ bool boat_work_script_unload_at(
     for (int i = 0; i < 2000; ++i)
         boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
     e->aim = 0;
-    Vector3 top = { 0, BOAT_CARGO_HALF, 0 };
+    BoatVec3 top = { 0, BOAT_CARGO_HALF, 0 };
     for (int i = 0; i < 900
-        && Vector3Distance(boat_cargo_hook(&e->sandbox), Vector3Add(e->sandbox.cargo.position, top))
+        && boat_vec3_dist(
+               boat_cargo_hook(&e->sandbox), boat_vec3_add(e->sandbox.cargo.position, top))
             > .6f;
         ++i)
         boat_work_session_tick(e, 0, 0, -.5f, (BoatInput) { 0 });

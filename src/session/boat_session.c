@@ -19,7 +19,7 @@ static void place_at_spawn(BoatSession *session)
     }
 }
 
-void boat_session_set_launch(BoatSession *session, Vector2 position, float heading)
+void boat_session_set_launch(BoatSession *session, BoatVec2 position, float heading)
 {
     session->launch_set = true;
     session->launch_position = position;
@@ -161,7 +161,7 @@ bool boat_session_step(BoatSession *session, BoatInput input)
     BoatReplaySample before = record
         ? boat_replay_pose(&session->boat, &session->presentation, boat_session_time(session))
         : (BoatReplaySample) { 0 };
-    Vector2 previous = session->boat.position;
+    BoatVec2 previous = session->boat.position;
     ++session->tick;
     double now = boat_session_time(session);
     boat_step_handling(&session->boat, &session->world, now, input,

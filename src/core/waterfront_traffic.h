@@ -18,7 +18,7 @@
 #define WATERFRONT_TRAFFIC_MESH_SLOTS (WATERFRONT_TRAFFIC_ALL + WATERFRONT_TRAFFIC_RECIPE_SLOTS)
 
 typedef struct {
-    Vector3 position, velocity; // Renderer/world X/Z, rest waterline Y=0.
+    BoatVec3 position, velocity; // Renderer/world X/Z, rest waterline Y=0.
     float heading, yaw_rate; // Model bow -Z; same heading as the reflected-X simulation.
 } WaterfrontVesselMotion;
 
@@ -26,12 +26,12 @@ typedef struct {
     int id;
     Transform3D pose;
     WaterfrontVesselMotion motion;
-    Vector3 lights[WATERFRONT_TRAFFIC_LIGHTS]; // port, starboard, stern
+    BoatVec3 lights[WATERFRONT_TRAFFIC_LIGHTS]; // port, starboard, stern
 } WaterfrontVesselState;
 
 typedef struct {
     Transform3D pose; // Shared unit plane, X across the trail, Z along it.
-    Color color;
+    BoatColor color;
 } WaterfrontTrafficWake;
 
 struct WaterfrontRouteDefinition;
@@ -54,7 +54,7 @@ typedef struct {
 
 typedef struct {
     int vessel;
-    Vector2 normal, velocity, local; // Simulation X/Z; contact point local to player hull.
+    BoatVec2 normal, velocity, local; // Simulation X/Z; contact point local to player hull.
     float penetration;
 } WaterfrontTrafficContact;
 
@@ -91,17 +91,17 @@ bool waterfront_traffic_wakes_step(BoatWakeObjects *wakes, double time);
 // only the player responds. No basin traffic or traffic AI. The height-aware variant also
 // checks WATER's opt-in authored ferry hull (vessel WATERFRONT_TRAFFIC_TRIAL) and, where
 // WATER.upstream is set, the upstream vessels.
-bool waterfront_traffic_contact(Vector2 position, float heading, float bow, float stern,
+bool waterfront_traffic_contact(BoatVec2 position, float heading, float bow, float stern,
     float half_beam, double time, WaterfrontTrafficContact *contact);
-bool waterfront_traffic_contact_height(Vector2 position, float heading, float bow, float stern,
+bool waterfront_traffic_contact_height(BoatVec2 position, float heading, float bow, float stern,
     float half_beam, float bottom, float top, BoatWater water, double time,
     WaterfrontTrafficContact *contact);
 // L3.2: the same contacts and camera exclusion against the accepted scene's travelling craft.
 bool waterfront_traffic_contact_height_scene(const struct BoatSceneDefinition *scene,
-    Vector2 position, float heading, float bow, float stern, float half_beam, float bottom,
+    BoatVec2 position, float heading, float bow, float stern, float half_beam, float bottom,
     float top, BoatWater water, double time, WaterfrontTrafficContact *contact);
-bool waterfront_traffic_camera_clear(Vector3 position, double time, float clearance);
+bool waterfront_traffic_camera_clear(BoatVec3 position, double time, float clearance);
 bool waterfront_traffic_camera_clear_scene(
-    const struct BoatSceneDefinition *scene, Vector3 position, double time, float clearance);
+    const struct BoatSceneDefinition *scene, BoatVec3 position, double time, float clearance);
 
 #endif

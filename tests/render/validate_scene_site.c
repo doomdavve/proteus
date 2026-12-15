@@ -1,4 +1,5 @@
 // M1: exercise the shipped marina and rejection boundaries through native staging.
+#include "core/boat_math.h"
 #include "core/boat_world.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
@@ -6,7 +7,6 @@
 #include "plugins/boat_plugin_io.h"
 #include "plugins/boat_plugin_load.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "support/boat_test_flat_package.h"
 
 #include <math.h>
@@ -29,7 +29,7 @@ static bool accepted(const BoatPluginVoyage *v, const BoatWorldResources *r)
         && boat_plugin_check_location(v, r->definition, &r->map, &d) == BOAT_PLUGIN_OK;
 }
 
-static bool same_vector(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool same_vector(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 static bool same_pose(Transform3D a, Transform3D b)
 {
@@ -145,9 +145,8 @@ int main(void)
     }
     for (int i = 0; i < first.line_count; ++i)
         CHECK(same_pose(first.lines[i], repeat.lines[i]));
-    CHECK(
-        Vector3Distance(first.modules[0].pose.position, later.modules[0].pose.position) > .00001f);
-    CHECK(Vector3Distance(first.modules[2].pose.position, later.modules[2].pose.position) == 0);
+    CHECK(boat_vec3_dist(first.modules[0].pose.position, later.modules[0].pose.position) > .00001f);
+    CHECK(boat_vec3_dist(first.modules[2].pose.position, later.modules[2].pose.position) == 0);
     for (unsigned i = 0; i < original.scene.module_count; ++i) {
         const BoatSceneModule *m = &original.scene.modules[i];
         if (!m->attaches[0] || m->kind == BOAT_SCENE_MODULE_GANGWAY)
@@ -156,14 +155,16 @@ int main(void)
         unsigned j = (unsigned)(parent - original.scene.modules);
         CHECK(fabsf(later.modules[i].pose.position.y - later.modules[j].pose.position.y) < .00001f);
     }
-    Vector3 shore0 = waterfront_harbor_attachment(first.modules[1].pose, (Vector3) { 0, 0, -.5f });
-    Vector3 shore7 = waterfront_harbor_attachment(later.modules[1].pose, (Vector3) { 0, 0, -.5f });
-    CHECK(Vector3Distance(shore0, shore7) < .00001f);
+    BoatVec3 shore0
+        = waterfront_harbor_attachment(first.modules[1].pose, (BoatVec3) { 0, 0, -.5f });
+    BoatVec3 shore7
+        = waterfront_harbor_attachment(later.modules[1].pose, (BoatVec3) { 0, 0, -.5f });
+    CHECK(boat_vec3_dist(shore0, shore7) < .00001f);
     for (unsigned i = 0; i < original.scene.module_count; ++i) {
         if (original.scene.modules[i].kind == BOAT_SCENE_MODULE_GANGWAY)
             continue;
-        Vector3 p = later.modules[i].pose.position;
-        CHECK(waterfront_harbor_contact_height_scene(&original.scene, (Vector2) { -p.x, p.z }, .1f,
+        BoatVec3 p = later.modules[i].pose.position;
+        CHECK(waterfront_harbor_contact_height_scene(&original.scene, (BoatVec2) { -p.x, p.z }, .1f,
             p.y - .2f, p.y + .2f, boat_water_gentle(), 7, NULL));
         CHECK(!waterfront_harbor_camera_clear_scene(&original.scene, p, .1f));
     }
@@ -188,12 +189,12 @@ int main(void)
     // Keep the shipped ferry/bridge/visiting-craft timetable in the capacity placement proof.
     v.scene.gulls_present = false;
     memset(&v.scene.gulls, 0, sizeof(v.scene.gulls));
-    Vector2 positions[BOAT_SCENE_MODULES + BOAT_SCENE_BERTHS];
+    BoatVec2 positions[BOAT_SCENE_MODULES + BOAT_SCENE_BERTHS];
     unsigned found = 0;
     for (float z = -3000; z <= -2200 && found < BOAT_SCENE_MODULES + BOAT_SCENE_BERTHS; z += 16)
         for (float x = 3800; x <= 4500 && found < BOAT_SCENE_MODULES + BOAT_SCENE_BERTHS; x += 16)
-            if (boat_map_water(&resources.map, (Vector2) { x, z }, 8))
-                positions[found++] = (Vector2) { x, z };
+            if (boat_map_water(&resources.map, (BoatVec2) { x, z }, 8))
+                positions[found++] = (BoatVec2) { x, z };
     CHECK(found == BOAT_SCENE_MODULES + BOAT_SCENE_BERTHS);
     v.scene.module_count = BOAT_SCENE_MODULES;
     for (unsigned i = 0; i < BOAT_SCENE_MODULES; ++i) {

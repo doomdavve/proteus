@@ -3,6 +3,7 @@
 
 #include "core/boat_map.h"
 #include "core/boat_water.h"
+#include "raylib.h"
 
 // Presentation-side water geometry built from the shared water queries. Physics never reads it.
 
@@ -10,7 +11,7 @@
 const BoatMapDescription *boat_water_render_map(const BoatMapDescription *map);
 
 typedef struct {
-    Vector3 *vertices;
+    BoatVec3 *vertices;
     Triangle3D *triangles;
     size_t count, capacity;
     Mesh3D mesh; // Points into vertices/triangles.

@@ -7,6 +7,7 @@
 #endif
 #include "core/boat_location.h"
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_room_definition.h"
 #include "core/boat_world.h"
 #include "plugins/boat_music_package.h"
@@ -18,8 +19,6 @@
 #include "plugins/boat_plugin_lua.h"
 #include "plugins/boat_plugin_state.h"
 #include "plugins/boat_plugin_wire.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_flat_package.h"
@@ -411,7 +410,7 @@ static int scene_traffic(void)
         = waterfront_traffic_motion_routes(&voyage.scene.traffic, 0, passing->phase);
     WaterfrontVesselMotion lap = waterfront_traffic_motion_routes(
         &voyage.scene.traffic, 0, passing->phase + passing->period);
-    CHECK(Vector3Distance(start.position, lap.position) < .01f);
+    CHECK(boat_vec3_dist(start.position, lap.position) < .01f);
     BoatWorldResources resources;
     CHECK(boat_world_resources_init(&resources, boat_location_find("outer")));
     CHECK(boat_plugin_check_location(&voyage, resources.definition, &resources.map, &d)
@@ -2710,20 +2709,20 @@ static int tours(void)
     boat_voyage_start(&v, route, 0);
     CHECK(boat_voyage_next(&v) == 1);
     CHECK(boat_voyage_target(&v).x == 3250);
-    boat_voyage_step_events(&v, (Vector2) { 3595, -3370 }, (Vector2) { 0 }, 1, &events);
+    boat_voyage_step_events(&v, (BoatVec2) { 3595, -3370 }, (BoatVec2) { 0 }, 1, &events);
     CHECK(!v.arrived && v.shelter == 0 && events.count == 0);
-    boat_voyage_step_events(&v, (Vector2) { 3250, -2000 }, (Vector2) { 0 }, 2, &events);
+    boat_voyage_step_events(&v, (BoatVec2) { 3250, -2000 }, (BoatVec2) { 0 }, 2, &events);
     CHECK(v.shelter == 1 && events.count == 1 && events.items[0].kind == BOAT_VOYAGE_SHELTER);
     CHECK(boat_voyage_next(&v) == 2);
     CHECK(boat_voyage_target(&v).x == 3595);
-    boat_voyage_step_events(&v, (Vector2) { 3595, -3370 }, (Vector2) { 10, 0 }, 3, &events);
+    boat_voyage_step_events(&v, (BoatVec2) { 3595, -3370 }, (BoatVec2) { 10, 0 }, 3, &events);
     CHECK(!v.arrived && v.too_fast);
-    boat_voyage_step_events(&v, (Vector2) { 3595, -3370 }, (Vector2) { 1, 0 }, 4, &events);
+    boat_voyage_step_events(&v, (BoatVec2) { 3595, -3370 }, (BoatVec2) { 1, 0 }, 4, &events);
     CHECK(
         v.arrived && v.shelter == 2 && events.items[events.count - 1].kind == BOAT_VOYAGE_ARRIVED);
     // A recovery returns to the last stop passed.
     boat_voyage_start(&v, route, 0);
-    boat_voyage_step(&v, (Vector2) { 650, -850 }, (Vector2) { 0 }, 1);
+    boat_voyage_step(&v, (BoatVec2) { 650, -850 }, (BoatVec2) { 0 }, 1);
     Boat boat = { 0 };
     boat_voyage_recover(&v, &boat, 2);
     CHECK(v.shelter == 0 && boat.position.x == 650 && boat.heading == 1.33f);
@@ -2987,7 +2986,7 @@ static int work_sites(void)
         && fabsf(free.scene.work_boats[1].planing_enter - 7.0f) < .001f);
     // Cosmetic boat color/name edits change scene_digest but keep work_digest stable.
     BoatSceneDefinition repainted = free.scene;
-    repainted.work_boats[0].hull_color = (Color) { 180, 70, 55, 255 };
+    repainted.work_boats[0].hull_color = (BoatColor) { 180, 70, 55, 255 };
     CHECK(boat_scene_digest(&repainted) != boat_scene_digest(&free.scene));
     CHECK(boat_scene_work_digest(&repainted) == boat_scene_work_digest(&free.scene));
     // Round-trip scene.work.boats through the staging wire.
@@ -3111,7 +3110,7 @@ static int work_sites(void)
     show("overlapping sites", &d);
     // The first map point north of the site that is not open water: the envelope reaches land.
     float shore = 245;
-    while (shore < 2000 && boat_map_water(&world.map, (Vector2) { 10, shore }, 0))
+    while (shore < 2000 && boat_map_water(&world.map, (BoatVec2) { 10, shore }, 0))
         shore += 1;
     char land[256];
     snprintf(land, sizeof(land),

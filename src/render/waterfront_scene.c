@@ -4,6 +4,7 @@
 #include "core/waterfront_service.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -550,7 +551,7 @@ Vector3 waterfront_scene_street_position(
 // Nose is local +X so wingbeats/banking rotate around X before heading around Y.
 const Mesh3D *waterfront_gull_mesh(int part)
 {
-    static const Vector3 body[] = { { .65f, 0, 0 }, { -.55f, 0, 0 }, { 0, .16f, 0 },
+    static const BoatVec3 body[] = { { .65f, 0, 0 }, { -.55f, 0, 0 }, { 0, .16f, 0 },
         { 0, -.13f, 0 }, { 0, 0, .14f }, { 0, 0, -.14f } };
     static const Triangle3D body_faces[] = {
         { { 0, 2, 4 }, { 226, 225, 216, 255 } },
@@ -562,9 +563,9 @@ const Mesh3D *waterfront_gull_mesh(int part)
         { { 1, 3, 4 }, { 183, 190, 197, 255 } },
         { { 1, 5, 3 }, { 183, 190, 197, 255 } },
     };
-    static const Vector3 left[] = { { .18f, 0, 0 }, { -.3f, 0, 0 }, { .08f, 0, -.8f },
+    static const BoatVec3 left[] = { { .18f, 0, 0 }, { -.3f, 0, 0 }, { .08f, 0, -.8f },
         { -.34f, 0, -.9f }, { -.45f, 0, -1.35f } };
-    static const Vector3 right[] = { { .18f, 0, 0 }, { -.3f, 0, 0 }, { .08f, 0, .8f },
+    static const BoatVec3 right[] = { { .18f, 0, 0 }, { -.3f, 0, 0 }, { .08f, 0, .8f },
         { -.34f, 0, .9f }, { -.45f, 0, 1.35f } };
     // Both sides are explicit so wings remain visible through a bank or upstroke.
     static const Triangle3D wing_faces[] = {
@@ -592,8 +593,7 @@ void waterfront_boating_gulls(
 }
 
 // A serviced actor's route alone does not say where its vessel is: ask the service.
-static int service_motion(
-    const void *user, int actor, double time, WaterfrontVesselMotion *motion)
+static int service_motion(const void *user, int actor, double time, WaterfrontVesselMotion *motion)
 {
     const BoatSceneDefinition *scene = user;
     int service = waterfront_service_for_route(scene, (unsigned)actor);
@@ -605,8 +605,10 @@ static int service_motion(
         WaterfrontServiceHull hull;
         if (!waterfront_service_hull(scene, v, time, &hull) || hull.service != (unsigned)service)
             return -1;
-        *motion = (WaterfrontVesselMotion) { .position = hull.position, .velocity = hull.velocity,
-            .heading = hull.heading, .yaw_rate = hull.yaw_rate };
+        *motion = (WaterfrontVesselMotion) { .position = hull.position,
+            .velocity = hull.velocity,
+            .heading = hull.heading,
+            .yaw_rate = hull.yaw_rate };
         return 1;
     }
     return -1;
@@ -622,8 +624,8 @@ void waterfront_boating_gulls_scene(const BoatSceneDefinition *scene, double tim
     WaterfrontFlockFrame gulls;
     waterfront_flock_evaluate_with(scene && scene->gulls_present ? &scene->gulls : NULL,
         scene && scene->traffic_present ? &scene->traffic : NULL,
-        scene && scene->services_present ? service_motion : NULL, scene, time, player, velocity,
-        &gulls);
+        scene && scene->services_present ? service_motion : NULL, scene, time,
+        boat_vec3_from_rl(player), boat_vec3_from_rl(velocity), &gulls);
     frame->gull_count = gulls.count;
     memcpy(frame->gulls, gulls.birds, sizeof(gulls.birds));
 }

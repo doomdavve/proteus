@@ -2,6 +2,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_banking_fixture.h"
 #include "support/boat_test_scenery.h"
 #include "support/boat_test_session.h"
@@ -33,8 +34,9 @@ static Vector3 rotate(Vector3 p, const Boat *b)
 
 static Vector3 point(Transform3D t, Vector3 p)
 {
-    return Vector3Add(
-        t.position, Vector3Transform(Vector3Multiply(p, t.scale), MatrixRotateXYZ(t.rotation)));
+    return Vector3Add(boat_vec3_to_rl(t.position),
+        Vector3Transform(Vector3Multiply(p, boat_vec3_to_rl(t.scale)),
+            MatrixRotateXYZ(boat_vec3_to_rl(t.rotation))));
 }
 
 static int pose_check(const BoatSession *session)
@@ -61,8 +63,8 @@ static int pose_check(const BoatSession *session)
     // Each new airborne particle is born at the rolled rail (or lifted to the waterline).
     // A symmetric numerical derivative checks inherited vertical attachment velocity.
     Vector2 right = { cosf(b->heading), sinf(b->heading) };
-    Vector2 flow = boat_water_current(session->world.water, b->position);
-    float slip = Vector2DotProduct(Vector2Subtract(b->velocity, flow), right);
+    Vector2 flow = boat_vec2_to_rl(boat_water_current(session->world.water, b->position));
+    float slip = Vector2DotProduct(Vector2Subtract(boat_vec2_to_rl(b->velocity), flow), right);
     for (int i = 0; i < BOAT_WATER_PARTICLES; ++i) {
         const BoatWaterParticle *w = &view->water[i];
         if (!w->spray || w->lifetime <= 0 || w->age != 0)
@@ -73,9 +75,9 @@ static int pose_check(const BoatSession *session)
             Vector3 origin = Vector3Add(base, rotate(local, b));
             if (Vector2Distance(w->position, (Vector2) { -origin.x, origin.z }) > .00003f)
                 continue;
-            float surface
-                = boat_water_query(session->world.water, w->position, boat_session_time(session))
-                      .height;
+            float surface = boat_water_query(
+                session->world.water, boat_vec2_from_rl(w->position), boat_session_time(session))
+                                .height;
             CHECK(fabsf(w->height - fmaxf(surface + .03f, origin.y)) < .00003f);
             Boat plus = *b, minus = *b;
             const float epsilon = .001f;
@@ -97,7 +99,9 @@ static int pose_check(const BoatSession *session)
     WaterfrontSceneFrame frame;
     boat_scene_frame(SESSION_VIEW(session), view, &session->world, BOAT_CAMERA_DEFAULT, &frame);
     CHECK(Vector3Distance(frame.camera.up, (Vector3) { 0, 1, 0 }) < .000001f);
-    CHECK(Vector3Distance(frame.player.engine.position, p.engine.position) < .000001f);
+    CHECK(Vector3Distance(
+              boat_vec3_to_rl(frame.player.engine.position), boat_vec3_to_rl(p.engine.position))
+        < .000001f);
     return 0;
 }
 
@@ -113,8 +117,10 @@ static int capture(BoatGpu *gpu, Renderer3D *cpu, BoatCpuView *cpu_view, const B
         opponent.boat.position.y - b->position.y };
     BoatFlag cloth = session->presentation.flag;
     for (int i = 0; i < BOAT_FLAG_POINTS; ++i) {
-        cloth.surface.points[i] = Vector3Add(cloth.surface.points[i], cloth_shift);
-        cloth.previous[i] = Vector3Add(cloth.previous[i], cloth_shift);
+        cloth.surface.points[i]
+            = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(cloth.surface.points[i]), cloth_shift));
+        cloth.previous[i]
+            = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(cloth.previous[i]), cloth_shift));
     }
     Image image;
     if (use_gpu) {

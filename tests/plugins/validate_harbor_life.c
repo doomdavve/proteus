@@ -6,6 +6,7 @@
 #include "plugins/boat_plugin_io.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "render/waterfront_scene.h"
 #include "session/boat_session.h"
@@ -60,7 +61,7 @@ static bool player_clear(const BoatSession *session)
 
 static int drive_approach(BoatSession *session)
 {
-    session->boat.position = (Vector2) { 4, 132 };
+    session->boat.position = (BoatVec2) { 4, 132 };
     session->boat.heading = (float)PI; // Forward +z, north into the marina.
     for (int tick = 0; tick < 480; ++tick) {
         BoatInput input = { .throttle_rate = tick < 300 ? .5f : 0 };
@@ -96,9 +97,9 @@ static int measure_render(const BoatSceneDefinition *scene, const BoatSession *s
     BoatViewState view = boat_session_view(source);
     view.scene = scene;
     BoatPresentation presentation = { .camera_heading = 1.5707964f };
-    view.boat.position = (Vector2) { 2, 161 };
+    view.boat.position = (BoatVec2) { 2, 161 };
     view.boat.heading = 1.5707964f;
-    view.boat.velocity = (Vector2) { 0 };
+    view.boat.velocity = (BoatVec2) { 0 };
     view.boat.yaw_velocity = 0;
     for (int frame = 0; frame < FRAMES; ++frame) {
         view.time = frame / 60.0;
@@ -154,7 +155,7 @@ int main(void)
     // Inspection values from the same accepted scene and explicit time.
     BoatViewState view = boat_session_view(&session);
     view.scene = scene;
-    view.boat.position = (Vector2) { 2, 161 };
+    view.boat.position = (BoatVec2) { 2, 161 };
     view.boat.heading = 1.5707964f;
     view.time = 9;
     BoatPresentation presentation = { .camera_heading = 1.5707964f };
@@ -166,8 +167,10 @@ int main(void)
 
     // Feeding at 3 s is lower than the alarm climb at 9 s for the authored flock.
     WaterfrontSceneFrame feeding, alarm;
-    waterfront_boating_gulls_scene(scene, 3, frame.player.hull.position, (Vector3) { 0 }, &feeding);
-    waterfront_boating_gulls_scene(scene, 9, frame.player.hull.position, (Vector3) { 0 }, &alarm);
+    waterfront_boating_gulls_scene(
+        scene, 3, boat_vec3_to_rl(frame.player.hull.position), (Vector3) { 0 }, &feeding);
+    waterfront_boating_gulls_scene(
+        scene, 9, boat_vec3_to_rl(frame.player.hull.position), (Vector3) { 0 }, &alarm);
     CHECK(feeding.gull_count == 8 && alarm.gull_count == 8);
     CHECK(alarm.gulls[0][0].position.y > feeding.gulls[0][0].position.y + 1);
 
@@ -176,7 +179,8 @@ int main(void)
     CHECK(waterfront_route_stop_times(&scene->traffic, 1, 0, &arrive, &depart));
     WaterfrontVesselMotion at_stop = waterfront_traffic_motion_routes(&scene->traffic, 1, arrive);
     WaterfrontVesselMotion after = waterfront_traffic_motion_routes(&scene->traffic, 1, depart + 2);
-    CHECK(Vector3Length(at_stop.velocity) < .01f && Vector3Length(after.velocity) > .1f);
+    CHECK(Vector3Length(boat_vec3_to_rl(at_stop.velocity)) < .01f
+        && Vector3Length(boat_vec3_to_rl(after.velocity)) > .1f);
     for (int t = 0; t <= 1200; t += 5) {
         WaterfrontVesselMotion m = waterfront_traffic_motion_routes(&scene->traffic, 1, t);
         CHECK(isfinite(m.position.x) && isfinite(m.position.z));

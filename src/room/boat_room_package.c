@@ -48,10 +48,10 @@ static void copy_text(char *out, size_t capacity, const char *text)
 }
 
 // Authored contacts must leave the room's spawn, course lines and recovery points clear.
-static bool scene_contact(const BoatSceneDefinition *scene, Vector2 point, float clearance,
+static bool scene_contact(const BoatSceneDefinition *scene, BoatVec2 point, float clearance,
     const char *field, char *error, size_t size)
 {
-    Vector2 normal;
+    BoatVec2 normal;
     if (waterfront_harbor_contact_height_scene(
             scene, point, clearance, 0, 2, (BoatWater) { 0 }, 0, &normal)) {
         char text[160];
@@ -81,7 +81,7 @@ static bool scene_clear(
         char field[64];
         snprintf(field, sizeof(field), i ? "gate %u's line" : "the start line", i);
         for (int edge = -1; edge <= 1; ++edge) {
-            Vector2 p = { g->centre.x - g->direction.y * edge * g->half_width,
+            BoatVec2 p = { g->centre.x - g->direction.y * edge * g->half_width,
                 g->centre.y + g->direction.x * edge * g->half_width };
             if (!scene_contact(scene, p, 4, field, error, size))
                 return false;
@@ -178,7 +178,7 @@ static bool convert(const BoatPluginRevision *revision, BoatPluginKind kind,
         for (unsigned i = 0; i < room.scene.berth_count; ++i) {
             const BoatSceneBerth *b = &room.scene.berths[i];
             BoatModelSpec spec = boat_scene_berth_resolve(b);
-            if (!boat_map_water(&world->map, (Vector2) { b->x, b->z }, (int)ceilf(spec.length))) {
+            if (!boat_map_water(&world->map, (BoatVec2) { b->x, b->z }, (int)ceilf(spec.length))) {
                 reason(error, size, "a scene berth is not on open water");
                 return false;
             }

@@ -1,28 +1,27 @@
 #include "core/boat_model.h"
 
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <string.h>
 
-static const Color glass = { 47, 110, 132, 255 };
-static const Color rubber = { 39, 48, 53, 255 };
-static const Color cream = { 232, 226, 202, 255 };
-static const Color steel = { 142, 158, 163, 255 };
+static const BoatColor glass = { 47, 110, 132, 255 };
+static const BoatColor rubber = { 39, 48, 53, 255 };
+static const BoatColor cream = { 232, 226, 202, 255 };
+static const BoatColor steel = { 142, 158, 163, 255 };
 
-Vector3 boat_model_rotation(Matrix r)
+BoatVec3 boat_model_rotation(BoatMat4 r)
 {
-    float y = asinf(Clamp(r.m8, -1, 1));
+    float y = asinf(boat_clamp(r.m8, -1, 1));
     if (fabsf(cosf(y)) < .0001f)
-        return (Vector3) { atan2f(r.m6, r.m5), y, 0 };
-    return (Vector3) { atan2f(-r.m9, r.m10), y, atan2f(-r.m4, r.m0) };
+        return (BoatVec3) { atan2f(r.m6, r.m5), y, 0 };
+    return (BoatVec3) { atan2f(-r.m9, r.m10), y, atan2f(-r.m4, r.m0) };
 }
 
-Vector3 boat_model_point(Transform3D pose, Vector3 local)
+BoatVec3 boat_model_point(Transform3D pose, BoatVec3 local)
 {
-    return Vector3Add(pose.position,
-        Vector3Transform(Vector3Multiply(local, pose.scale), MatrixRotateXYZ(pose.rotation)));
+    return boat_vec3_add(pose.position,
+        boat_vec3_transform(boat_vec3_mul(local, pose.scale), boat_mat4_rotate_xyz(pose.rotation)));
 }
 
 void boat_model_begin(BoatModel *m)
@@ -31,7 +30,7 @@ void boat_model_begin(BoatModel *m)
     m->overflow = false;
 }
 
-static void triangle(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Color color)
+static void triangle(BoatModel *m, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color)
 {
     if (m->mesh.triangle_count == BOAT_MODEL_MAX_TRIANGLES) {
         m->overflow = true;
@@ -44,23 +43,23 @@ static void triangle(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Color color)
     m->triangles[m->mesh.triangle_count++] = (Triangle3D) { { i, i + 1, i + 2 }, color };
 }
 
-static void quad(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+static void quad(BoatModel *m, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec3 d, BoatColor color)
 {
     triangle(m, a, b, c, color);
     triangle(m, a, c, d, color);
 }
 
-void boat_model_quad(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+void boat_model_quad(BoatModel *m, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec3 d, BoatColor color)
 {
     quad(m, a, b, c, d, color);
 }
 
-void boat_model_triangle(BoatModel *m, Vector3 a, Vector3 b, Vector3 c, Color color)
+void boat_model_triangle(BoatModel *m, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color)
 {
     triangle(m, a, b, c, color);
 }
 
-static void box_vertices(BoatModel *m, const Vector3 *v, Color color)
+static void box_vertices(BoatModel *m, const BoatVec3 *v, BoatColor color)
 {
     const int faces[][4] = { { 0, 3, 2, 1 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 3, 7, 6, 2 },
         { 0, 4, 7, 3 }, { 1, 2, 6, 5 } };
@@ -68,28 +67,28 @@ static void box_vertices(BoatModel *m, const Vector3 *v, Color color)
         quad(m, v[faces[i][0]], v[faces[i][1]], v[faces[i][2]], v[faces[i][3]], color);
 }
 
-void boat_model_box(BoatModel *m, Vector3 p, Vector3 size, Color color)
+void boat_model_box(BoatModel *m, BoatVec3 p, BoatVec3 size, BoatColor color)
 {
-    const Vector3 corners[] = { { -1, -1, -1 }, { 1, -1, -1 }, { 1, 1, -1 }, { -1, 1, -1 },
+    const BoatVec3 corners[] = { { -1, -1, -1 }, { 1, -1, -1 }, { 1, 1, -1 }, { -1, 1, -1 },
         { -1, -1, 1 }, { 1, -1, 1 }, { 1, 1, 1 }, { -1, 1, 1 } };
-    Vector3 v[8];
+    BoatVec3 v[8];
     for (int i = 0; i < 8; ++i)
-        v[i] = Vector3Add(p, Vector3Scale(Vector3Multiply(size, corners[i]), .5f));
+        v[i] = boat_vec3_add(p, boat_vec3_scale(boat_vec3_mul(size, corners[i]), .5f));
     box_vertices(m, v, color);
 }
 
-void boat_model_beam(BoatModel *m, Vector3 a, Vector3 b, float width, Color color)
+void boat_model_beam(BoatModel *m, BoatVec3 a, BoatVec3 b, float width, BoatColor color)
 {
-    Vector3 along = Vector3Normalize(Vector3Subtract(b, a));
-    Vector3 ref = fabsf(along.y) > .9f ? (Vector3) { 1, 0, 0 } : (Vector3) { 0, 1, 0 };
-    Vector3 side = Vector3Scale(Vector3Normalize(Vector3CrossProduct(ref, along)), width * .5f);
-    Vector3 up = Vector3Scale(Vector3Normalize(Vector3CrossProduct(along, side)), width * .5f);
-    Vector3 v[8];
+    BoatVec3 along = boat_vec3_norm(boat_vec3_sub(b, a));
+    BoatVec3 ref = fabsf(along.y) > .9f ? (BoatVec3) { 1, 0, 0 } : (BoatVec3) { 0, 1, 0 };
+    BoatVec3 side = boat_vec3_scale(boat_vec3_norm(boat_vec3_cross(ref, along)), width * .5f);
+    BoatVec3 up = boat_vec3_scale(boat_vec3_norm(boat_vec3_cross(along, side)), width * .5f);
+    BoatVec3 v[8];
     for (int i = 0; i < 8; ++i) {
         int j = i % 4;
-        v[i] = Vector3Add(i < 4 ? a : b,
-            Vector3Add(
-                Vector3Scale(side, j == 0 || j == 3 ? -1 : 1), Vector3Scale(up, j < 2 ? -1 : 1)));
+        v[i] = boat_vec3_add(i < 4 ? a : b,
+            boat_vec3_add(boat_vec3_scale(side, j == 0 || j == 3 ? -1 : 1),
+                boat_vec3_scale(up, j < 2 ? -1 : 1)));
     }
     box_vertices(m, v, color);
 }
@@ -114,7 +113,7 @@ BoatModelSpec boat_model_preset(BoatModelKind kind)
         s.cabin_height = .55f;
         s.cabin_offset = -.5f;
         s.engines = 1;
-        s.hull = (Color) { 181, 66, 49, 255 };
+        s.hull = (BoatColor) { 181, 66, 49, 255 };
         break;
     case BOAT_MODEL_CRUISER:
         s.length = 7.6f;
@@ -125,7 +124,7 @@ BoatModelSpec boat_model_preset(BoatModelKind kind)
         s.cabin_offset = -.7f;
         s.engines = 1;
         s.hull = cream;
-        s.trim = (Color) { 42, 82, 113, 255 };
+        s.trim = (BoatColor) { 42, 82, 113, 255 };
         break;
     case BOAT_MODEL_SAILBOAT:
         s.length = 8.4f;
@@ -137,7 +136,7 @@ BoatModelSpec boat_model_preset(BoatModelKind kind)
         s.cabin_height = .65f;
         s.cabin_offset = -.3f;
         s.mast_height = 9;
-        s.hull = (Color) { 45, 72, 109, 255 };
+        s.hull = (BoatColor) { 45, 72, 109, 255 };
         break;
     case BOAT_MODEL_WORKBOAT:
         s.length = 11;
@@ -151,8 +150,8 @@ BoatModelSpec boat_model_preset(BoatModelKind kind)
         s.cabin_offset = -1.5f;
         s.windshield_rake = .10f;
         s.work_deck = true;
-        s.hull = (Color) { 43, 83, 90, 255 };
-        s.trim = (Color) { 222, 158, 58, 255 };
+        s.hull = (BoatColor) { 43, 83, 90, 255 };
+        s.trim = (BoatColor) { 222, 158, 58, 255 };
         break;
     case BOAT_MODEL_SPEEDBOAT:
         s.length = 8.1f;
@@ -164,8 +163,8 @@ BoatModelSpec boat_model_preset(BoatModelKind kind)
         s.cabin_offset = .1f;
         s.windshield_rake = .6f;
         s.engines = 2;
-        s.hull = (Color) { 225, 228, 221, 255 };
-        s.trim = (Color) { 203, 62, 40, 255 };
+        s.hull = (BoatColor) { 225, 228, 221, 255 };
+        s.trim = (BoatColor) { 203, 62, 40, 255 };
         break;
     case BOAT_MODEL_FERRY:
         s.length = 24;
@@ -179,8 +178,8 @@ BoatModelSpec boat_model_preset(BoatModelKind kind)
         s.cabin_offset = -.6f;
         s.windshield_rake = .15f;
         s.passenger_deck = true;
-        s.hull = (Color) { 222, 220, 201, 255 };
-        s.trim = (Color) { 27, 85, 112, 255 };
+        s.hull = (BoatColor) { 222, 220, 201, 255 };
+        s.trim = (BoatColor) { 27, 85, 112, 255 };
         break;
     default:
         break;
@@ -233,9 +232,9 @@ bool boat_model_spec_equal(const BoatModelSpec *a, const BoatModelSpec *b)
         && a->cabin_height == b->cabin_height && a->cabin_offset == b->cabin_offset
         && a->windshield_rake == b->windshield_rake && a->mast_height == b->mast_height
         && a->engines == b->engines && a->work_deck == b->work_deck && a->fenders == b->fenders
-        && a->passenger_deck == b->passenger_deck && !memcmp(&a->hull, &b->hull, sizeof(Color))
-        && !memcmp(&a->deck, &b->deck, sizeof(Color)) && !memcmp(&a->trim, &b->trim, sizeof(Color))
-        && !strcmp(a->name, b->name);
+        && a->passenger_deck == b->passenger_deck && !memcmp(&a->hull, &b->hull, sizeof(BoatColor))
+        && !memcmp(&a->deck, &b->deck, sizeof(BoatColor))
+        && !memcmp(&a->trim, &b->trim, sizeof(BoatColor)) && !strcmp(a->name, b->name);
 }
 
 // Bundled 3x5 pixel capitals/digits. Every row has at most two runs, so 16 characters
@@ -261,11 +260,11 @@ static const char *name_glyph(char c)
 // Intersection with the forward hull-side plane between the chine and trim rings.
 // The generator scales X AND Z at the chine; applying only a constant beam offset would
 // float letters away from the tapered hull. Four millimetres avoid coplanar depth fighting.
-static Vector3 name_point(BoatModelSpec s, int side, float y, float z)
+static BoatVec3 name_point(BoatModelSpec s, int side, float y, float z)
 {
     float scale = .66f + .34f * (y + s.draft) / (.70f * s.freeboard + s.draft);
     float slope = s.beam * .10f / (s.length * .35f);
-    return (Vector3) {
+    return (BoatVec3) {
         side * (slope * z + (s.beam * .5f - slope * s.length * .05f) * scale + .004f), y, z
     };
 }
@@ -278,9 +277,9 @@ static void name_panels(BoatModel *m, BoatModelSpec s, bool mirror)
     float columns = (float)(length * 4 - 1);
     float cell = fminf(s.length * .25f / columns, s.freeboard * .09f);
     float width = columns * cell, top = s.freeboard * .35f + cell * 2.5f;
-    Color ink = 299u * s.hull.r + 587u * s.hull.g + 114u * s.hull.b > 140000u
-        ? (Color) { 25, 31, 37, 255 }
-        : (Color) { 244, 240, 222, 255 };
+    BoatColor ink = 299u * s.hull.r + 587u * s.hull.g + 114u * s.hull.b > 140000u
+        ? (BoatColor) { 25, 31, 37, 255 }
+        : (BoatColor) { 244, 240, 222, 255 };
     for (int side = -1; side <= 1; side += 2)
         for (size_t c = 0; c < length; ++c)
             for (int row = 0; row < 5; ++row) {
@@ -302,8 +301,8 @@ static void name_panels(BoatModel *m, BoatModelSpec s, bool mirror)
                         zb = -s.length * .18f - zb;
                     }
                     float ya = top - (row + 1) * cell, yb = top - row * cell;
-                    Vector3 p0 = name_point(s, side, ya, za), p1 = name_point(s, side, ya, zb);
-                    Vector3 p2 = name_point(s, side, yb, zb), p3 = name_point(s, side, yb, za);
+                    BoatVec3 p0 = name_point(s, side, ya, za), p1 = name_point(s, side, ya, zb);
+                    BoatVec3 p2 = name_point(s, side, yb, zb), p3 = name_point(s, side, yb, za);
                     if (mirror)
                         quad(m, p0, p3, p2, p1, ink);
                     else
@@ -325,7 +324,7 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
     if (!boat_model_spec_valid(s))
         return false;
     float l = s.length, b = s.beam;
-    Vector2 outline[] = { { -b * s.stern_width * .5f, l * .5f },
+    BoatVec2 outline[] = { { -b * s.stern_width * .5f, l * .5f },
         { b * s.stern_width * .5f, l * .5f }, { b * .5f, l * .05f }, { b * .40f, -l * .30f },
         { b * s.bow_width * .5f, -l * .5f }, { -b * s.bow_width * .5f, -l * .5f },
         { -b * .40f, -l * .30f }, { -b * .5f, l * .05f } };
@@ -333,11 +332,11 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
     float y[] = { -s.draft, s.freeboard * .70f, s.freeboard * .82f, s.freeboard, s.freeboard,
         s.freeboard * .62f };
     float scale[] = { .66f, 1, 1, 1, .86f, .86f };
-    Color colors[] = { s.hull, s.trim, s.hull, cream, s.deck };
-    Vector3 rings[6][8];
+    BoatColor colors[] = { s.hull, s.trim, s.hull, cream, s.deck };
+    BoatVec3 rings[6][8];
     for (int r = 0; r < 6; ++r)
         for (int i = 0; i < 8; ++i)
-            rings[r][i] = (Vector3) { outline[i].x * scale[r],
+            rings[r][i] = (BoatVec3) { outline[i].x * scale[r],
                 y[r] + (fishing && r > 0 ? .32f * fmaxf(0, -outline[i].y / (l * .5f)) : 0),
                 outline[i].y * scale[r] };
     for (int r = 0; r < 5; ++r)
@@ -346,41 +345,41 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
             quad(m, rings[r][i], rings[r][j], rings[r + 1][j], rings[r + 1][i], colors[r]);
         }
     for (int i = 0; i < 8; ++i) {
-        triangle(m, (Vector3) { 0, y[5], 0 }, rings[5][i], rings[5][(i + 1) % 8], s.deck);
-        triangle(m, (Vector3) { 0, y[0], 0 }, rings[0][(i + 1) % 8], rings[0][i], rubber);
+        triangle(m, (BoatVec3) { 0, y[5], 0 }, rings[5][i], rings[5][(i + 1) % 8], s.deck);
+        triangle(m, (BoatVec3) { 0, y[0], 0 }, rings[0][(i + 1) % 8], rings[0][i], rubber);
     }
     float floor = y[5];
     // Broad foredeck, open rear cockpit, and seats keep the silhouettes readable at 320x200.
-    boat_model_box(
-        m, (Vector3) { 0, floor + .04f, -l * .27f }, (Vector3) { b * .55f, .08f, l * .18f }, cream);
+    boat_model_box(m, (BoatVec3) { 0, floor + .04f, -l * .27f },
+        (BoatVec3) { b * .55f, .08f, l * .18f }, cream);
     for (int end = 0; end < 2; ++end)
-        boat_model_box(m, (Vector3) { 0, floor + .22f, l * (.22f + end * .14f) },
-            (Vector3) { b * .68f, .28f, .32f }, s.trim);
+        boat_model_box(m, (BoatVec3) { 0, floor + .22f, l * (.22f + end * .14f) },
+            (BoatVec3) { b * .68f, .28f, .32f }, s.trim);
     if (s.cabin_height > 0) {
         float w = b * .67f, h = s.cabin_height, z = s.cabin_offset, d = s.cabin_length;
         float bottom = floor + .08f, top = bottom + h;
-        Vector3 v[] = { { -w * .5f, bottom, z - d * .5f }, { w * .5f, bottom, z - d * .5f },
+        BoatVec3 v[] = { { -w * .5f, bottom, z - d * .5f }, { w * .5f, bottom, z - d * .5f },
             { w * .45f, top, z - d * .5f + h * s.windshield_rake },
             { -w * .45f, top, z - d * .5f + h * s.windshield_rake },
             { -w * .5f, bottom, z + d * .5f }, { w * .5f, bottom, z + d * .5f },
             { w * .45f, top, z + d * .5f }, { -w * .45f, top, z + d * .5f } };
         box_vertices(m, v, cream);
         // Windows inset from the panel boundaries, offset outward to avoid coplanar faces.
-        Vector3 front[4];
+        BoatVec3 front[4];
         for (int i = 0; i < 4; ++i) {
-            Vector3 center
-                = Vector3Scale(Vector3Add(Vector3Add(v[0], v[1]), Vector3Add(v[2], v[3])), .25f);
-            front[i] = Vector3Lerp(center, v[i], .76f);
+            BoatVec3 center = boat_vec3_scale(
+                boat_vec3_add(boat_vec3_add(v[0], v[1]), boat_vec3_add(v[2], v[3])), .25f);
+            front[i] = boat_vec3_lerp(center, v[i], .76f);
             front[i].z -= .015f;
         }
         quad(m, front[0], front[3], front[2], front[1], glass);
         for (int side = 0; side < 2; ++side) {
             const int ids[2][4] = { { 0, 4, 7, 3 }, { 5, 1, 2, 6 } };
-            Vector3 pane[4], center = { 0 };
+            BoatVec3 pane[4], center = { 0 };
             for (int i = 0; i < 4; ++i)
-                center = Vector3Add(center, Vector3Scale(v[ids[side][i]], .25f));
+                center = boat_vec3_add(center, boat_vec3_scale(v[ids[side][i]], .25f));
             for (int i = 0; i < 4; ++i) {
-                pane[i] = Vector3Lerp(center, v[ids[side][i]], .73f);
+                pane[i] = boat_vec3_lerp(center, v[ids[side][i]], .73f);
                 pane[i].x += side ? .015f : -.015f;
             }
             if (!s.passenger_deck) {
@@ -388,66 +387,67 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
             } else {
                 for (int window = 0; window < 8; ++window) {
                     float a = (window + .08f) / 8, b = (window + .92f) / 8;
-                    quad(m, Vector3Lerp(pane[0], pane[1], a), Vector3Lerp(pane[0], pane[1], b),
-                        Vector3Lerp(pane[3], pane[2], b), Vector3Lerp(pane[3], pane[2], a), glass);
+                    quad(m, boat_vec3_lerp(pane[0], pane[1], a),
+                        boat_vec3_lerp(pane[0], pane[1], b), boat_vec3_lerp(pane[3], pane[2], b),
+                        boat_vec3_lerp(pane[3], pane[2], a), glass);
                 }
             }
         }
-        boat_model_box(m, (Vector3) { 0, top + .07f, z + h * s.windshield_rake * .25f },
-            (Vector3) { w * 1.05f, .14f, d - h * s.windshield_rake * .5f + .12f }, s.trim);
+        boat_model_box(m, (BoatVec3) { 0, top + .07f, z + h * s.windshield_rake * .25f },
+            (BoatVec3) { w * 1.05f, .14f, d - h * s.windshield_rake * .5f + .12f }, s.trim);
     }
     if (s.passenger_deck) {
         float deck = floor + .08f + s.cabin_height + .14f;
         // Raised forward bridge, red funnel, open upper deck and chunky safety rails.
-        boat_model_box(m, (Vector3) { 0, deck + .78f, -l * .15f },
-            (Vector3) { b * .48f, 1.55f, l * .14f }, cream);
-        boat_model_box(
-            m, (Vector3) { 0, deck + .95f, -l * .221f }, (Vector3) { b * .39f, .65f, .06f }, glass);
+        boat_model_box(m, (BoatVec3) { 0, deck + .78f, -l * .15f },
+            (BoatVec3) { b * .48f, 1.55f, l * .14f }, cream);
+        boat_model_box(m, (BoatVec3) { 0, deck + .95f, -l * .221f },
+            (BoatVec3) { b * .39f, .65f, .06f }, glass);
         for (int side = -1; side <= 1; side += 2) {
-            boat_model_box(m, (Vector3) { side * b * .242f, deck + .95f, -l * .15f },
-                (Vector3) { .06f, .65f, l * .11f }, glass);
+            boat_model_box(m, (BoatVec3) { side * b * .242f, deck + .95f, -l * .15f },
+                (BoatVec3) { .06f, .65f, l * .11f }, glass);
             for (int post = 0; post < 7; ++post)
                 boat_model_box(m,
-                    (Vector3) { side * b * .31f, deck + .48f, -l * .22f + post * l * .075f },
-                    (Vector3) { .09f, .96f, .09f }, cream);
-            boat_model_box(m, (Vector3) { side * b * .31f, deck + .96f, l * .005f },
-                (Vector3) { .10f, .10f, l * .46f }, cream);
+                    (BoatVec3) { side * b * .31f, deck + .48f, -l * .22f + post * l * .075f },
+                    (BoatVec3) { .09f, .96f, .09f }, cream);
+            boat_model_box(m, (BoatVec3) { side * b * .31f, deck + .96f, l * .005f },
+                (BoatVec3) { .10f, .10f, l * .46f }, cream);
         }
-        boat_model_box(m, (Vector3) { 0, deck + 1.6f, -l * .15f },
-            (Vector3) { b * .53f, .17f, l * .16f }, s.trim);
-        boat_model_box(m, (Vector3) { 0, deck + .85f, l * .16f },
-            (Vector3) { b * .22f, 1.7f, l * .08f }, (Color) { 190, 66, 43, 255 });
-        boat_model_box(m, (Vector3) { 0, deck + 1.72f, l * .16f },
-            (Vector3) { b * .24f, .18f, l * .09f }, rubber);
+        boat_model_box(m, (BoatVec3) { 0, deck + 1.6f, -l * .15f },
+            (BoatVec3) { b * .53f, .17f, l * .16f }, s.trim);
+        boat_model_box(m, (BoatVec3) { 0, deck + .85f, l * .16f },
+            (BoatVec3) { b * .22f, 1.7f, l * .08f }, (BoatColor) { 190, 66, 43, 255 });
+        boat_model_box(m, (BoatVec3) { 0, deck + 1.72f, l * .16f },
+            (BoatVec3) { b * .24f, .18f, l * .09f }, rubber);
         boat_model_box(
-            m, (Vector3) { 0, deck + .22f, l * .05f }, (Vector3) { b * .4f, .44f, .5f }, s.trim);
+            m, (BoatVec3) { 0, deck + .22f, l * .05f }, (BoatVec3) { b * .4f, .44f, .5f }, s.trim);
     }
     for (int engine = 0; engine < s.engines; ++engine) {
         float x = s.engines == 1 ? 0 : (engine ? .25f : -.25f) * b;
-        boat_model_box(m, (Vector3) { x, .05f, l * .51f }, (Vector3) { .23f, .65f, .21f }, steel);
-        boat_model_box(m, (Vector3) { x, s.freeboard * .65f, l * .54f },
-            (Vector3) { .42f, .52f, .5f }, rubber);
+        boat_model_box(m, (BoatVec3) { x, .05f, l * .51f }, (BoatVec3) { .23f, .65f, .21f }, steel);
+        boat_model_box(m, (BoatVec3) { x, s.freeboard * .65f, l * .54f },
+            (BoatVec3) { .42f, .52f, .5f }, rubber);
     }
     if (s.mast_height > 0) {
-        Vector3 foot = { 0, floor, -l * .10f };
-        Vector3 head = { 0, s.mast_height - (fishing ? .1f : 0), -l * .10f };
+        BoatVec3 foot = { 0, floor, -l * .10f };
+        BoatVec3 head = { 0, s.mast_height - (fishing ? .1f : 0), -l * .10f };
         boat_model_beam(m, foot, head, .13f, steel);
-        boat_model_beam(m, (Vector3) { 0, floor + 1.2f, -l * .10f },
-            (Vector3) { 0, floor + 1.2f, l * .30f }, .18f, cream);
+        boat_model_beam(m, (BoatVec3) { 0, floor + 1.2f, -l * .10f },
+            (BoatVec3) { 0, floor + 1.2f, l * .30f }, .18f, cream);
         for (int side = -1; side <= 1; side += 2)
             boat_model_beam(
-                m, head, (Vector3) { side * b * .4f, s.freeboard, l * .05f }, .035f, steel);
-        boat_model_beam(m, head, (Vector3) { 0, s.freeboard, -l * .43f }, .035f, steel);
+                m, head, (BoatVec3) { side * b * .4f, s.freeboard, l * .05f }, .035f, steel);
+        boat_model_beam(m, head, (BoatVec3) { 0, s.freeboard, -l * .43f }, .035f, steel);
     }
     if (s.work_deck) {
         boat_model_box(
-            m, (Vector3) { 0, floor + .45f, l * .25f }, (Vector3) { 1.3f, .9f, 1.1f }, s.trim);
-        boat_model_beam(m, (Vector3) { -.9f, floor, l * .3f },
-            (Vector3) { -.9f, floor + 2.5f, l * .3f }, .18f, s.trim);
-        boat_model_beam(m, (Vector3) { -.9f, floor + 2.5f, l * .3f },
-            (Vector3) { -.9f, floor + 2.5f, l * .04f }, .14f, s.trim);
-        boat_model_beam(m, (Vector3) { -.9f, floor + 2.5f, l * .04f },
-            (Vector3) { -.9f, floor + 1.5f, l * .04f }, .05f, rubber);
+            m, (BoatVec3) { 0, floor + .45f, l * .25f }, (BoatVec3) { 1.3f, .9f, 1.1f }, s.trim);
+        boat_model_beam(m, (BoatVec3) { -.9f, floor, l * .3f },
+            (BoatVec3) { -.9f, floor + 2.5f, l * .3f }, .18f, s.trim);
+        boat_model_beam(m, (BoatVec3) { -.9f, floor + 2.5f, l * .3f },
+            (BoatVec3) { -.9f, floor + 2.5f, l * .04f }, .14f, s.trim);
+        boat_model_beam(m, (BoatVec3) { -.9f, floor + 2.5f, l * .04f },
+            (BoatVec3) { -.9f, floor + 1.5f, l * .04f }, .05f, rubber);
     }
     if (fishing) {
         // Clinker seams follow the hull facets instead of floating alongside a straight box.
@@ -455,34 +455,34 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
         for (int plank = 1; plank < 8; ++plank)
             for (int i = 0; i < 8; ++i) {
                 int j = (i + 1) % 8;
-                Vector3 panel[4];
+                BoatVec3 panel[4];
                 for (int v = 0; v < 4; ++v) {
                     int edge = v == 0 || v == 3 ? i : j;
                     float t = plank / 8.0f + (v >= 2 ? .018f : 0);
-                    panel[v] = Vector3Lerp(rings[0][edge], rings[1][edge], t);
+                    panel[v] = boat_vec3_lerp(rings[0][edge], rings[1][edge], t);
                     panel[v].x *= 1.004f;
                     panel[v].z *= 1.004f;
                 }
                 quad(m, panel[0], panel[1], panel[2], panel[3], s.trim);
             }
-        boat_model_box(m, (Vector3) { -.55f, floor + .3f, -l * .05f }, (Vector3) { 1, .6f, 1.1f },
-            (Color) { 125, 98, 64, 255 });
+        boat_model_box(m, (BoatVec3) { -.55f, floor + .3f, -l * .05f }, (BoatVec3) { 1, .6f, 1.1f },
+            (BoatColor) { 125, 98, 64, 255 });
         // Ensign on the aft wheelhouse; a two-sided cloth panel remains visible on either tack.
         float top = floor + .08f + s.cabin_height;
-        Vector3 foot = { 0, top, s.cabin_offset + s.cabin_length * .3f };
-        Vector3 head = Vector3Add(foot, (Vector3) { 0, 1.6f, 0 });
+        BoatVec3 foot = { 0, top, s.cabin_offset + s.cabin_length * .3f };
+        BoatVec3 head = boat_vec3_add(foot, (BoatVec3) { 0, 1.6f, 0 });
         boat_model_beam(m, foot, head, .055f, s.trim);
         for (int face = 0; face < 2; ++face)
             for (int row = 0; row < 3; ++row)
                 for (int col = 0; col < 3; ++col) {
                     const float xs[] = { 0, .28f, .41f, 1.1f };
                     const float ys[] = { 0, .23f, .35f, .65f };
-                    Vector3 v[4] = { { xs[col], -ys[row], .03f }, { xs[col + 1], -ys[row], .03f },
+                    BoatVec3 v[4] = { { xs[col], -ys[row], .03f }, { xs[col + 1], -ys[row], .03f },
                         { xs[col + 1], -ys[row + 1], .03f }, { xs[col], -ys[row + 1], .03f } };
                     for (int i = 0; i < 4; ++i)
-                        v[i] = Vector3Add(head, v[i]);
-                    Color color = row == 1 || col == 1 ? (Color) { 237, 193, 55, 255 }
-                                                       : (Color) { 44, 91, 148, 255 };
+                        v[i] = boat_vec3_add(head, v[i]);
+                    BoatColor color = row == 1 || col == 1 ? (BoatColor) { 237, 193, 55, 255 }
+                                                           : (BoatColor) { 44, 91, 148, 255 };
                     if (face)
                         quad(m, v[3], v[2], v[1], v[0], color);
                     else
@@ -493,10 +493,10 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
         for (int end = -1; end <= 1; end += 2) {
             float z = end * l * .24f;
             if (s.fenders && !fishing)
-                boat_model_box(m, (Vector3) { side * b * .5f, s.freeboard * .48f, z },
-                    (Vector3) { .22f, .55f, .25f }, cream);
-            boat_model_box(m, (Vector3) { side * b * .39f, s.freeboard + .05f, z },
-                (Vector3) { .23f, .10f, .12f }, steel);
+                boat_model_box(m, (BoatVec3) { side * b * .5f, s.freeboard * .48f, z },
+                    (BoatVec3) { .22f, .55f, .25f }, cream);
+            boat_model_box(m, (BoatVec3) { side * b * .39f, s.freeboard + .05f, z },
+                (BoatVec3) { .23f, .10f, .12f }, steel);
         }
     if (fishing && s.fenders)
         for (int side = -1; side <= 1; side += 2)
@@ -505,10 +505,10 @@ static bool generate(BoatModel *m, BoatModelSpec s, bool mirror_lettering, bool 
                 float x = side * b
                     * (z < 0 ? .40f + .10f * (z / l + .30f) / .35f
                              : .5f - .15f * (z / l - .05f) / .45f);
-                boat_model_beam(m, (Vector3) { x, s.freeboard + .12f, z },
-                    (Vector3) { x + side * .16f, s.freeboard * .65f, z }, .035f, s.trim);
-                boat_model_beam(m, (Vector3) { x + side * .16f, s.freeboard * .76f, z },
-                    (Vector3) { x + side * .22f, s.freeboard * .15f, z + .14f }, .25f, rubber);
+                boat_model_beam(m, (BoatVec3) { x, s.freeboard + .12f, z },
+                    (BoatVec3) { x + side * .16f, s.freeboard * .65f, z }, .035f, s.trim);
+                boat_model_beam(m, (BoatVec3) { x + side * .16f, s.freeboard * .76f, z },
+                    (BoatVec3) { x + side * .22f, s.freeboard * .15f, z + .14f }, .25f, rubber);
             }
     name_panels(m, s, mirror_lettering);
     if (m->overflow)
@@ -534,8 +534,8 @@ void boat_model_vertical_bounds(BoatModelSpec spec, Transform3D pose, float *bot
     for (int x = -1; x <= 1; x += 2)
         for (int z = -1; z <= 1; z += 2)
             for (int y = 0; y <= 1; ++y) {
-                Vector3 point = boat_model_point(pose,
-                    (Vector3) { x * (spec.beam * .5f + .3f), y ? high : -spec.draft - .2f,
+                BoatVec3 point = boat_model_point(pose,
+                    (BoatVec3) { x * (spec.beam * .5f + .3f), y ? high : -spec.draft - .2f,
                         z * (spec.length * .5f + .8f) });
                 *bottom = fminf(*bottom, point.y);
                 *top = fmaxf(*top, point.y);

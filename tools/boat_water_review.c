@@ -4,11 +4,11 @@
 
 #include "core/boat_fleet.h"
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/waterfront_traffic.h"
 #include "platform/boat_assets.h"
 #include "platform/frame_pacer.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "render/boat_gpu.h"
 #include "render/boat_rearview.h"
 #include "render/boat_screen.h"
@@ -28,7 +28,7 @@
 
 typedef struct {
     const char *name;
-    Vector2 position; // Simulation X (west positive), Z (north positive).
+    BoatVec2 position; // Simulation X (west positive), Z (north positive).
 } Stop;
 static const Stop stops[] = { { "mouth", { -24, -70 } }, { "river", { -15, -180 } },
     { "bridge-approach", { 250, -500 } }, { "under-bridge", { 454, -678 } },
@@ -63,30 +63,31 @@ static double now(void)
 static void drive(BoatSession *session, const Route *route, size_t *destination)
 {
     const Boat *boat = &session->boat;
-    Vector2 delta = Vector2Subtract(route->stops[*destination].position, boat->position);
-    if (Vector2Length(delta) < 12 && *destination + 1 < route->count) {
+    BoatVec2 delta = boat_vec2_sub(route->stops[*destination].position, boat->position);
+    if (boat_vec2_len(delta) < 12 && *destination + 1 < route->count) {
         ++*destination;
-        delta = Vector2Subtract(route->stops[*destination].position, boat->position);
+        delta = boat_vec2_sub(route->stops[*destination].position, boat->position);
     }
     float target = atan2f(delta.x, -delta.y);
     float error = remainderf(target - boat->heading, 2 * PI);
-    float wheel = Clamp(1.5f * error - .8f * boat->yaw_velocity, -.65f, .65f);
+    float wheel = boat_clamp(1.5f * error - .8f * boat->yaw_velocity, -.65f, .65f);
     float thrust = fabsf(error) > .5f ? .25f : .6f;
     boat_session_step(session,
-        (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
-            .throttle_rate
-            = Clamp((thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) });
+        (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+            .throttle_rate = boat_clamp(
+                (thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) });
 }
 
 static bool hull_clear(const Boat *boat, BoatLocationId location)
 {
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
     // Conservative enclosing rectangle, larger than the playable hull footprint.
     for (int end = -1; end <= 1; end += 2)
         for (int side = -1; side <= 1; side += 2) {
-            Vector2 p = Vector2Add(boat->position,
-                Vector2Add(Vector2Scale(forward, end * 2.5f), Vector2Scale(right, side * 1.2f)));
+            BoatVec2 p = boat_vec2_add(boat->position,
+                boat_vec2_add(
+                    boat_vec2_scale(forward, end * 2.5f), boat_vec2_scale(right, side * 1.2f)));
             if (!boat_map_water(&test_world(location)->map, p, .5f))
                 return false;
         }
@@ -99,7 +100,7 @@ static int compare_double(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-static float shore_distance(Vector2 position)
+static float shore_distance(BoatVec2 position)
 {
     float low = 0, high = 1000;
     for (int i = 0; i < 14; ++i) {
@@ -159,7 +160,7 @@ static int check_gpu_water(void)
     BoatSession session;
     boat_session_init(&session, test_world(BOAT_LOCATION_BASIN), water);
     Boat *boat = &session.boat;
-    boat->position = (Vector2) { 0, 0 };
+    boat->position = (BoatVec2) { 0, 0 };
     const BoatCamera view = { .distance = 48, .height = 36 };
     boat_gpu_draw(&gpu, SESSION_VIEW(&session), &session.presentation, &session.world, view);
     Image image = LoadImageFromTexture(gpu.target.texture);
@@ -524,9 +525,11 @@ static int check_window_cells(const WaterfrontGpuScene *scene, size_t *expanded,
             float low_x = scene->detail_origin.x + (float)x * scene->detail_cell;
             float low_z = scene->detail_origin.y + (float)z * scene->detail_cell;
             float dx = fmaxf(fmaxf(low_x - scene->window_anchor.x,
-                                scene->window_anchor.x - low_x - scene->detail_cell), 0);
+                                 scene->window_anchor.x - low_x - scene->detail_cell),
+                0);
             float dz = fmaxf(fmaxf(low_z - scene->window_anchor.y,
-                                scene->window_anchor.y - low_z - scene->detail_cell), 0);
+                                 scene->window_anchor.y - low_z - scene->detail_cell),
+                0);
             float distance = sqrtf(dx * dx + dz * dz);
             bool ready = scene->window_cell_ready[cell] != 0;
             violations += (distance <= 430 + 96 && !ready) || (distance > 2 * 430 && ready);
@@ -551,7 +554,7 @@ static int check_detail(void)
     if (!boat_gpu_init(&gpu, false))
         goto cleanup;
     BoatViewState view = { .boat = session.boat, .time = 12 };
-    view.boat.position = (Vector2) { 250, -500 };
+    view.boat.position = (BoatVec2) { 250, -500 };
     BoatPresentation presentation = session.presentation;
     const BoatCamera camera = BOAT_CAMERA_DEFAULT;
     boat_gpu_draw(&gpu, &view, &presentation, &session.world, camera);
@@ -597,7 +600,7 @@ static int check_detail(void)
         for (int direction = 0; direction < 2; ++direction)
             for (int step = 0; step <= 400; ++step) {
                 int at = direction ? 400 - step : step;
-                view.boat.position = (Vector2) { 250, -500 + (float)at * 2 };
+                view.boat.position = (BoatVec2) { 250, -500 + (float)at * 2 };
                 boat_gpu_draw(&gpu, &view, &presentation, &session.world, camera);
                 int changes = count_detail_changes(&gpu.scene, previous);
                 window_violations
@@ -607,11 +610,11 @@ static int check_detail(void)
                 main_near += (size_t)cells - gpu.scene.stats.far_cells[WATERFRONT_GPU_PASS_MAIN];
                 ++frames;
                 if (changes) {
-                    Vector2 held = view.boat.position;
+                    BoatVec2 held = view.boat.position;
                     memcpy(switched, gpu.scene.detail_far[0], (size_t)cells);
                     for (int jitter = 0; jitter < 6; ++jitter) {
                         view.boat.position
-                            = (Vector2) { held.x, held.y + (jitter & 1 ? 1.5f : -1.5f) };
+                            = (BoatVec2) { held.x, held.y + (jitter & 1 ? 1.5f : -1.5f) };
                         boat_gpu_draw(&gpu, &view, &presentation, &session.world, camera);
                         for (int i = 0; i < cells; ++i)
                             flickers += previous[i] != switched[i]
@@ -625,11 +628,11 @@ static int check_detail(void)
     }
     bool returned = memcmp(start, gpu.scene.detail_far[0], (size_t)cells) == 0;
     // Far away every window cell is released, and back again they expand.
-    view.boat.position = (Vector2) { 250, 6000 };
+    view.boat.position = (BoatVec2) { 250, 6000 };
     boat_gpu_draw(&gpu, &view, &presentation, &session.world, camera);
     window_violations += check_window_cells(&gpu.scene, &window_expanded, &window_released);
     bool emptied = gpu.scene.window_quads == 0;
-    view.boat.position = (Vector2) { 250, -500 };
+    view.boat.position = (BoatVec2) { 250, -500 };
     boat_gpu_draw(&gpu, &view, &presentation, &session.world, camera);
     window_violations += check_window_cells(&gpu.scene, &window_expanded, &window_released);
     returned = returned && emptied && gpu.scene.window_quads > 0;
@@ -642,9 +645,10 @@ static int check_detail(void)
             window_expanded, window_released);
         goto cleanup;
     }
-    printf("detail_check=ok cells=%d turn_changes=0 forward_switches=%d backward_switches=%d "
-           "flickers=0 frames=%d mean_far_cells=%.1f mean_near_cells=%.1f window_cells_expanded=%zu "
-           "released=%zu\n",
+    printf(
+        "detail_check=ok cells=%d turn_changes=0 forward_switches=%d backward_switches=%d "
+        "flickers=0 frames=%d mean_far_cells=%.1f mean_near_cells=%.1f window_cells_expanded=%zu "
+        "released=%zu\n",
         cells, switches[0], switches[1], frames, (double)main_far / frames,
         (double)main_near / frames, window_expanded, window_released);
     result = 0;
@@ -1165,7 +1169,7 @@ static bool gpu_world_reuse(void)
             && boat_world_resources_init(&resources, &w->definition);
         if (ok) {
             boat_session_init(&session, &resources, boat_water_gentle());
-            session.boat.position = (Vector2) { 0, 0 }; // One patch centre in both worlds.
+            session.boat.position = (BoatVec2) { 0, 0 }; // One patch centre in both worlds.
         }
         // The water history follows time, so the kept view meets the new world at the same time.
         ok = ok && boat_gpu_init(&fresh, false) && gpu_frame(&fresh, &session, &own)
@@ -1494,7 +1498,7 @@ cleanup:
 static bool route_finished(const Boat *boat, const Route *route, size_t destination)
 {
     return destination == route->count - 1
-        && Vector2Distance(boat->position, route->stops[destination].position) < 12;
+        && boat_vec2_dist(boat->position, route->stops[destination].position) < 12;
 }
 
 // Exact physical state shared by --check and --benchmark for same-build parity.
@@ -1528,23 +1532,23 @@ typedef struct {
     uint64_t ticks; // Fixture tick, including the pre-roll.
 } StressFixture;
 
-static const Vector2 stress_centres[BOAT_FLEET_SLOTS]
+static const BoatVec2 stress_centres[BOAT_FLEET_SLOTS]
     = { { -60, -40 }, { 60, -40 }, { -60, 40 }, { 60, 40 } };
 #define STRESS_CIRCLE_RADIUS 20.0f
 
 static BoatInput stress_input(const Boat *boat, unsigned slot, uint64_t tick)
 {
     float phase = (float)tick * .0028f + (float)slot * (2 * PI / BOAT_FLEET_SLOTS);
-    Vector2 target = Vector2Add(stress_centres[slot],
-        (Vector2) { STRESS_CIRCLE_RADIUS * cosf(phase), STRESS_CIRCLE_RADIUS * sinf(phase) });
-    Vector2 delta = Vector2Subtract(target, boat->position);
+    BoatVec2 target = boat_vec2_add(stress_centres[slot],
+        (BoatVec2) { STRESS_CIRCLE_RADIUS * cosf(phase), STRESS_CIRCLE_RADIUS * sinf(phase) });
+    BoatVec2 delta = boat_vec2_sub(target, boat->position);
     float desired = atan2f(delta.x, -delta.y);
     float error = remainderf(desired - boat->heading, 2 * PI);
-    float wheel = Clamp(1.6f * error - .8f * boat->yaw_velocity, -.8f, .8f);
+    float wheel = boat_clamp(1.6f * error - .8f * boat->yaw_velocity, -.8f, .8f);
     float thrust = .72f;
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate
-        = Clamp((thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
+        = boat_clamp((thrust - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
 }
 
 static bool stress_init(StressFixture *fixture, bool waves)
@@ -2030,8 +2034,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
             snprintf(interval, sizeof(interval), "%.9g", (double)f->interval_ms);
         if (f->has_gpu)
             snprintf(gpu_ms, sizeof(gpu_ms), "%.9g", (double)f->gpu_ms);
-        fprintf(csv,
-            "%d,%d,%d,%d,%d,%zu,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%s,%s,%d,0,%u,%u,%zu",
+        fprintf(csv, "%d,%d,%d,%d,%d,%zu,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%s,%s,%d,0,%u,%u,%zu",
             i, i < BENCH_WARMUP, f->first_tick, f->end_tick, f->end_tick - f->first_tick,
             f->destination, (double)f->x, (double)f->z, (double)f->heading,
             (double)f->simulation_ms, (double)f->render_ms, (double)f->present_ms,
@@ -2723,10 +2726,10 @@ cleanup:
 typedef struct {
     const char *name, *kind;
     BoatLocationId location;
-    Vector2 position;
+    BoatVec2 position;
     float heading, camera_heading, distance, height;
     unsigned tick, frames, step_ticks;
-    Vector2 step_position; // Added once per captured frame, renderer X/Z.
+    BoatVec2 step_position; // Added once per captured frame, renderer X/Z.
     float step_heading; // Added once per captured frame.
 } ReviewPose;
 
@@ -2903,7 +2906,7 @@ typedef struct {
 static Vector4 stamp_reference(
     const BoatWakeObjects *player, const BoatWakeObjects *traffic, float x, float z)
 {
-    Vector2 p = { -x, z };
+    BoatVec2 p = { -x, z };
     BoatWakeObjectSample a = boat_wake_objects_query(player, p);
     BoatWakeObjectSample b = boat_wake_objects_query(traffic, p);
     return (Vector4) { a.height + b.height, -(a.gradient.x + b.gradient.x),
@@ -3201,8 +3204,8 @@ static bool history_export(const WaterfrontWaterHistory *history, const char *pa
             = GenImageColor(WATERFRONT_WATER_HISTORY_SIZE, WATERFRONT_WATER_HISTORY_SIZE, BLACK);
         Color *pixels = field.data;
         for (int i = 0; i < HISTORY_TEXELS; ++i) {
-            float h = Clamp(.5f + texels[4 * i + 1] * 25, 0, 1);
-            pixels[i] = (Color) { (unsigned char)(Clamp(texels[4 * i], 0, 1) * 255),
+            float h = boat_clamp(.5f + texels[4 * i + 1] * 25, 0, 1);
+            pixels[i] = (Color) { (unsigned char)(boat_clamp(texels[4 * i], 0, 1) * 255),
                 (unsigned char)(h * 255), (unsigned char)(h * 255), 255 };
         }
         ImageFlipVertical(&field);
@@ -3324,7 +3327,7 @@ static int check_scene_depth(void)
     BoatSession session;
     boat_session_init(&session, test_world(BOAT_LOCATION_OUTER), boat_water_gentle());
     BoatViewState view = { .boat = session.boat, .time = 600 * (double)BOAT_STEP };
-    view.boat.position = (Vector2) { -12, 60 };
+    view.boat.position = (BoatVec2) { -12, 60 };
     view.boat.heading = 0;
     session.presentation.camera_heading = 0;
     const BoatCamera camera = { .distance = 12, .height = 6 };
@@ -3704,7 +3707,7 @@ static int place_clip(const char *directory, int frames, bool squall)
     for (int frame = 0; frame < frames; ++frame) {
         double time = frame / 60.0;
         BoatViewState view = { .boat = session.boat, .time = time };
-        view.boat.position = (Vector2) { -24, -70 - 6 * (float)time };
+        view.boat.position = (BoatVec2) { -24, -70 - 6 * (float)time };
         view.boat.heading = 0;
         session.presentation.camera_heading = .6f * sinf((float)time * .35f);
         for (int k = 0; k < 2; ++k) {
@@ -3760,7 +3763,7 @@ static int check_instancing(void)
                 const ParityScene scene = { &view, &shown, &session.world, NULL,
                     { .distance = pose->distance, .height = pose->height } };
                 ok = parity_frame(&gpu, &scene, pose->name, frame, aa, &totals);
-                boat.position = Vector2Add(boat.position, pose->step_position);
+                boat.position = boat_vec2_add(boat.position, pose->step_position);
                 boat.heading += pose->step_heading;
             }
             boat_session_destroy(&session);
@@ -3847,7 +3850,7 @@ static int report_geometry(void)
     return result;
 }
 
-static bool review_pose_clear(const BoatWorldResources *resources, Vector2 position)
+static bool review_pose_clear(const BoatWorldResources *resources, BoatVec2 position)
 {
     if (resources->definition->mapped)
         return boat_map_water(&resources->map, position, 2.5f);
@@ -3985,7 +3988,7 @@ static int review(const char *directory, bool use_gpu)
                 goto cleanup;
             }
             fprintf(manifest, "%s\"%s-%u.png\"", frame ? "," : "", pose->name, frame);
-            inspection.position = Vector2Add(inspection.position, pose->step_position);
+            inspection.position = boat_vec2_add(inspection.position, pose->step_position);
             inspection.heading += pose->step_heading;
         }
         fprintf(manifest, "]");
@@ -4352,13 +4355,13 @@ int main(int argc, char **argv)
         return 2;
     SetTraceLogLevel(LOG_WARNING);
     // These samples distinguish navigable space under the deck from solid legs.
-    if (!test_river_water((Vector2) { 454, -678 }, 8)
-        || !test_river_water((Vector2) { 1100, -950 }, 8)
-        || test_river_water((Vector2) { 517.2f, -536.8f }, 0)
-        || test_river_water((Vector2) { 486.7f, -527.6f }, 0)
-        || test_river_water((Vector2) { 381.5f, -949.2f }, 0)
-        || test_river_water((Vector2) { 349.1f, -938.7f }, 0)
-        || test_river_water((Vector2) { 2000, -950 }, 0)) {
+    if (!test_river_water((BoatVec2) { 454, -678 }, 8)
+        || !test_river_water((BoatVec2) { 1100, -950 }, 8)
+        || test_river_water((BoatVec2) { 517.2f, -536.8f }, 0)
+        || test_river_water((BoatVec2) { 486.7f, -527.6f }, 0)
+        || test_river_water((BoatVec2) { 381.5f, -949.2f }, 0)
+        || test_river_water((BoatVec2) { 349.1f, -938.7f }, 0)
+        || test_river_water((BoatVec2) { 2000, -950 }, 0)) {
         fprintf(stderr, "River support/water/crop checks failed.\n");
         return 1;
     }
@@ -4472,13 +4475,13 @@ int main(int argc, char **argv)
                     // Fixed inspection views of both landfalls, separate from route poses.
                     const Stop landfalls[] = { { "north-landfall", { 750, -850 } },
                         { "south-landfall", { 500, -700 } } };
-                    const Vector2 targets[] = { { 650, -180 }, { 280, -1300 } };
+                    const BoatVec2 targets[] = { { 650, -180 }, { 280, -1300 } };
                     for (int bank = 0; bank < 2; ++bank) {
                         Boat inspection = *boat;
                         inspection.position = landfalls[bank].position;
                         shown = *presentation;
                         shown.flag.initialized = false;
-                        Vector2 delta = Vector2Subtract(targets[bank], inspection.position);
+                        BoatVec2 delta = boat_vec2_sub(targets[bank], inspection.position);
                         shown.camera_heading = inspection.heading = atan2f(delta.x, -delta.y);
                         if (!hull_clear(&inspection, TEST_RIVER))
                             goto cleanup;
@@ -4489,7 +4492,7 @@ int main(int argc, char **argv)
                             goto cleanup;
                     }
                     Boat overview = *boat;
-                    overview.position = (Vector2) { 425, -762 };
+                    overview.position = (BoatVec2) { 425, -762 };
                     shown = *presentation;
                     shown.flag.initialized = false;
                     shown.camera_heading = overview.heading = -PI / 2;
@@ -4507,7 +4510,7 @@ int main(int argc, char **argv)
         if (!check && (ticks % sample_ticks == 0 || finished)) {
             fprintf(csv, "%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%zu\n", ticks,
                 ticks * (double)BOAT_STEP, boat->position.x, boat->position.y, boat->heading,
-                presentation->camera_heading, Vector2Length(boat->velocity), boat->height,
+                presentation->camera_heading, boat_vec2_len(boat->velocity), boat->height,
                 boat->pitch, boat->roll, shore_distance(boat->position), destination);
             double start = now();
             if (use_gpu) {

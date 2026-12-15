@@ -484,7 +484,7 @@ static bool scene_appearance(lua_State *L, Vm *vm, int entry, const char *path, 
         }
         lua_pop(L, 1);
     }
-    Color *colors[] = { &b->appearance.hull, &b->appearance.deck, &b->appearance.trim };
+    BoatColor *colors[] = { &b->appearance.hull, &b->appearance.deck, &b->appearance.trim };
     for (unsigned i = 0; i < 3; ++i) {
         type = field(L, appearance, APPEARANCE[i + 3], at, key);
         if (type != LUA_TNIL) {
@@ -509,7 +509,7 @@ static bool scene_appearance(lua_State *L, Vm *vm, int entry, const char *path, 
                 rgb[c] = (unsigned char)lua_tointeger(L, -1);
                 lua_pop(L, 1);
             }
-            *colors[i] = (Color) { rgb[0], rgb[1], rgb[2], 255 };
+            *colors[i] = (BoatColor) { rgb[0], rgb[1], rgb[2], 255 };
         }
         lua_pop(L, 1);
     }
@@ -1411,7 +1411,7 @@ static bool scene_marina(lua_State *L, Vm *vm, int scene, BoatSceneDefinition *s
 }
 
 static bool optional_rgb(
-    lua_State *L, Vm *vm, int table, const char *path, const char *key, Color *out)
+    lua_State *L, Vm *vm, int table, const char *path, const char *key, BoatColor *out)
 {
     char at[64];
     int type = field(L, table, key, path, at);
@@ -1439,7 +1439,7 @@ static bool optional_rgb(
         rgb[c] = (unsigned char)lua_tointeger(L, -1);
         lua_pop(L, 1);
     }
-    *out = (Color) { rgb[0], rgb[1], rgb[2], 255 };
+    *out = (BoatColor) { rgb[0], rgb[1], rgb[2], 255 };
     lua_pop(L, 1);
     return true;
 }

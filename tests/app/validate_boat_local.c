@@ -22,8 +22,8 @@
 #include "wake_velocity/wake_velocity_local.h"
 #include "wake_velocity/wake_velocity_plugin.h"
 
+#include "core/boat_math.h"
 #include "raylib.h"
-#include "raymath.h"
 
 #include <inttypes.h>
 #include <limits.h>
@@ -57,7 +57,8 @@ typedef struct {
 } World;
 
 // A free-boating session as the game holds it: the direct path steps it with timed_boat_step;
-// the local path is the game's own glue (apps/wake_velocity/wake_velocity_local.c) filling it from the client.
+// the local path is the game's own glue (apps/wake_velocity/wake_velocity_local.c) filling it from
+// the client.
 typedef struct {
     BoatSession session;
     ObjectStudy objects;
@@ -85,7 +86,7 @@ static bool scripted;
 // L2: both paths take the course autopilot, each tracking the gates from its own boat.
 typedef struct {
     BoatCourse course;
-    Vector2 previous;
+    BoatVec2 previous;
 } Pilot;
 static Pilot pilots[2];
 static bool autopilot;
@@ -170,22 +171,22 @@ static void pilot_reset(Pilot *p, const Boat *boat)
         .previous = boat->position };
 }
 
-// The banked-course controller (tests/session/validate_boat_replay.c) at a time trial's pace: the next
-// gate from the boat's own crossings, full throttle on the straights.
+// The banked-course controller (tests/session/validate_boat_replay.c) at a time trial's pace: the
+// next gate from the boat's own crossings, full throttle on the straights.
 static BoatInput pilot_input(Pilot *p, const Boat *b)
 {
     boat_course_step(&p->course, p->previous, b->position, BOAT_TICK_SECONDS);
     p->previous = b->position;
     int gate = p->course.next_gate < BOAT_COURSE_GATES ? p->course.next_gate : 0;
-    Vector2 target = boat_fixture_course_gates[gate].centre;
+    BoatVec2 target = boat_fixture_course_gates[gate].centre;
     target.y -= 2;
-    Vector2 delta = Vector2Subtract(target, b->position);
+    BoatVec2 delta = boat_vec2_sub(target, b->position);
     float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * PI);
-    float wheel = Clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
+    float wheel = boat_clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
     float throttle = fabsf(error) > .4f ? .25f : 1;
-    return (BoatInput) { .steering_rate = Clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate
-        = Clamp((throttle - b->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
+        = boat_clamp((throttle - b->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
 }
 
 static BoatInput pilot_script(void *context, const Boat *predicted, uint64_t tick)
@@ -304,8 +305,8 @@ static bool same_run(const BoatReplay *a, const BoatReplay *b)
     for (size_t i = 0; i < a->count; ++i) {
         const BoatReplaySample *x = &a->samples[i], *y = &b->samples[i];
         // Field by field: the sample has padding.
-        if (x->at != y->at || memcmp(&x->position, &y->position, sizeof(Vector2))
-            || memcmp(&x->velocity, &y->velocity, sizeof(Vector2)) || x->heading != y->heading
+        if (x->at != y->at || memcmp(&x->position, &y->position, sizeof(BoatVec2))
+            || memcmp(&x->velocity, &y->velocity, sizeof(BoatVec2)) || x->heading != y->heading
             || x->height != y->height || x->pitch != y->pitch || x->roll != y->roll
             || x->engine_angle != y->engine_angle || x->wheel != y->wheel
             || x->throttle != y->throttle || x->engine_response != y->engine_response
@@ -769,8 +770,8 @@ static int repeated_sessions(void)
 
 // --clock: a session opened at tick START_TICK holds the world clock there on both endpoints and
 // the session, and drives the same boat as a session that opened at zero (calm basin water has
-// no traffic or waves, so the clock changes nothing physical). Time-keyed services are pure functions of the
-// tick, so this clock is the only thing they need.
+// no traffic or waves, so the clock changes nothing physical). Time-keyed services are pure
+// functions of the tick, so this clock is the only thing they need.
 static int clock_offset(void)
 {
     enum { START = 705 * 120, DRIVE = 90 };
@@ -1327,15 +1328,15 @@ static BoatVoyageRoute test_route;
 
 static void route_along(const Boat *spawn, bool ordered)
 {
-    Vector2 forward = { sinf(spawn->heading), -cosf(spawn->heading) };
-    Vector2 at[4];
+    BoatVec2 forward = { sinf(spawn->heading), -cosf(spawn->heading) };
+    BoatVec2 at[4];
     const float distance[4] = { 0, 40, 160, 300 };
     for (unsigned i = 0; i < 4; ++i)
-        at[i] = Vector2Add(spawn->position, Vector2Scale(forward, distance[i]));
+        at[i] = boat_vec2_add(spawn->position, boat_vec2_scale(forward, distance[i]));
     test_route = (BoatVoyageRoute) {
         .shelters = { { "START", at[0], spawn->heading, 15, NULL },
             { "AHEAD", at[1], spawn->heading, 15, NULL },
-            { "NEAR STORM", Vector2Add(at[2], (Vector2) { forward.y * 90, -forward.x * 90 }),
+            { "NEAR STORM", boat_vec2_add(at[2], (BoatVec2) { forward.y * 90, -forward.x * 90 }),
                 spawn->heading, 20, NULL },
             { "END", at[3], spawn->heading, 0, NULL } },
         .shelter_count = 4,
@@ -1381,9 +1382,9 @@ static int open_voyage(World w, bool ordered)
     CHECK(!objective_revision || same_objective_authority());
     // The straight line ahead is open water as far as the destination.
     for (float d = 0; d <= 320; d += 5) {
-        Vector2 at = Vector2Add(test_route.shelters[0].position,
-            Vector2Scale((Vector2) { sinf(test_route.shelters[0].heading),
-                             -cosf(test_route.shelters[0].heading) },
+        BoatVec2 at = boat_vec2_add(test_route.shelters[0].position,
+            boat_vec2_scale((BoatVec2) { sinf(test_route.shelters[0].heading),
+                                -cosf(test_route.shelters[0].heading) },
                 d));
         CHECK(boat_map_water(&test_world(w.location)->map, at, 2.5f));
     }
@@ -1694,7 +1695,7 @@ static int objective_commits(void)
         BoatVoyageRoute live = test_route;
         memmove(&live.shelters[2], &live.shelters[1], 3 * sizeof(live.shelters[0]));
         live.shelters[1] = (BoatVoyageShelter) { "EXTRA",
-            Vector2Add(test_route.shelters[0].position, (Vector2) { 200, 200 }),
+            boat_vec2_add(test_route.shelters[0].position, (BoatVec2) { 200, 200 }),
             test_route.shelters[0].heading, 10, NULL };
         live.shelter_count = 5;
         BoatPluginRevision *r3 = revision_from(3, &revisions[1], &live, NULL);
@@ -1752,8 +1753,8 @@ static int objective_commits(void)
     return failed;
 }
 
-// L1b authoring through the game's own glue (apps/wake_velocity/wake_velocity_plugin.c): the hooks the game
-// gives a host whose objective and commits run on the local authority.
+// L1b authoring through the game's own glue (apps/wake_velocity/wake_velocity_plugin.c): the hooks
+// the game gives a host whose objective and commits run on the local authority.
 static bool authoring_commit(void *context, BoatSession *session,
     const BoatPluginRevision *revision, BoatPluginChange change, bool moved)
 {
@@ -2481,8 +2482,9 @@ static int isolated_migrate(void)
     return 0;
 }
 
-// L4b authoring on the isolated authority: the game's own host (apps/wake_velocity/wake_velocity_plugin.c) on
-// the isolated session, beside the same host on the native authority.
+// L4b authoring on the isolated authority: the game's own host
+// (apps/wake_velocity/wake_velocity_plugin.c) on the isolated session, beside the same host on the
+// native authority.
 static WakePluginAuthority isolated_authority;
 
 static bool isolated_commit_hook(void *context, BoatSession *session,

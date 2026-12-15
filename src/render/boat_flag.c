@@ -2,6 +2,7 @@
 #include "core/boat_clock.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_skin.h"
 
 #include <math.h>
@@ -33,19 +34,24 @@ static Vector3 wind_at(Vector3 p, WindPhase phase)
         .10f * gust + .04f * sinf(phase.side + space * .83f + p.y * 2) };
 }
 
-Vector3 boat_flag_wind(Vector3 p, double t) { return wind_at(p, wind_phase(t)); }
+BoatVec3 boat_flag_wind(BoatVec3 p, double t)
+{
+    return boat_vec3_from_rl(wind_at(boat_vec3_to_rl(p), wind_phase(t)));
+}
 
-Vector3 boat_flag_attachment(Transform3D hull, int row)
+BoatVec3 boat_flag_attachment(Transform3D hull, int row)
 {
     // Eleven-degree aft rake; hoist spacing follows distance along the staff.
     float y = BOAT_FLAG_HOIST_TOP - .9805807f * height * row / (BOAT_FLAG_ROWS - 1);
     Vector3 local = { .69f, y, 1.30f + .2f * (y - BOAT_FLAG_STAFF_BASE_Y) };
-    return Vector3Add(hull.position, Vector3Transform(local, MatrixRotateXYZ(hull.rotation)));
+    return boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(hull.position),
+        Vector3Transform(local, MatrixRotateXYZ(boat_vec3_to_rl(hull.rotation)))));
 }
 
-void boat_flag_reset(BoatFlag *flag, Transform3D hull, Vector3 velocity, double time)
+void boat_flag_reset(BoatFlag *flag, Transform3D hull, BoatVec3 velocity_in, double time)
 {
-    Vector3 air = Vector3Subtract(boat_flag_wind(hull.position, time), velocity);
+    Vector3 velocity = boat_vec3_to_rl(velocity_in);
+    Vector3 air = Vector3Subtract(boat_vec3_to_rl(boat_flag_wind(hull.position, time)), velocity);
     // Begin hanging at low speed, including the initial frame at spawn/reset.
     float speed = Vector3Length(air);
     Vector3 direction = Vector3Normalize((Vector3) { air.x, -9.81f / fmaxf(1, speed), air.z });
@@ -54,10 +60,11 @@ void boat_flag_reset(BoatFlag *flag, Transform3D hull, Vector3 velocity, double 
     for (int y = 0; y < BOAT_FLAG_ROWS; ++y)
         for (int x = 0; x < BOAT_FLAG_COLS; ++x) {
             int i = y * BOAT_FLAG_COLS + x;
-            Vector3 p = Vector3Add(
-                boat_flag_attachment(hull, y), Vector3Scale(direction, columns[x] * width));
-            flag->surface.points[i] = p;
-            flag->previous[i] = Vector3Subtract(p, Vector3Scale(velocity, BOAT_FLAG_STEP));
+            Vector3 p = Vector3Add(boat_vec3_to_rl(boat_flag_attachment(hull, y)),
+                Vector3Scale(direction, columns[x] * width));
+            flag->surface.points[i] = boat_vec3_from_rl(p);
+            flag->previous[i]
+                = boat_vec3_from_rl(Vector3Subtract(p, Vector3Scale(velocity, BOAT_FLAG_STEP)));
         }
     flag->flutter_phase = 0;
     flag->initialized = true;
@@ -68,38 +75,46 @@ static void constrain(BoatFlag *flag, int a, int b, float rest, float stiffness)
     float wa = a % BOAT_FLAG_COLS != 0, wb = b % BOAT_FLAG_COLS != 0;
     if (wa + wb == 0)
         return;
-    Vector3 delta = Vector3Subtract(flag->surface.points[b], flag->surface.points[a]);
+    Vector3 pa = boat_vec3_to_rl(flag->surface.points[a]);
+    Vector3 pb = boat_vec3_to_rl(flag->surface.points[b]);
+    Vector3 delta = Vector3Subtract(pb, pa);
     float length = Vector3Length(delta);
     if (length < .00001f)
         return;
     delta = Vector3Scale(delta, stiffness * (length - rest) / (length * (wa + wb)));
-    flag->surface.points[a] = Vector3Add(flag->surface.points[a], Vector3Scale(delta, wa));
-    flag->surface.points[b] = Vector3Subtract(flag->surface.points[b], Vector3Scale(delta, wb));
+    flag->surface.points[a] = boat_vec3_from_rl(Vector3Add(pa, Vector3Scale(delta, wa)));
+    flag->surface.points[b] = boat_vec3_from_rl(Vector3Subtract(pb, Vector3Scale(delta, wb)));
 }
 
-void boat_flag_step(BoatFlag *flag, Transform3D hull, Vector3 velocity, double time)
+void boat_flag_step(BoatFlag *flag, Transform3D hull, BoatVec3 velocity_in, double time)
 {
+    Vector3 velocity = boat_vec3_to_rl(velocity_in);
     if (!flag->initialized
-        || Vector3Distance(flag->surface.points[0], boat_flag_attachment(hull, 0)) > 2)
-        boat_flag_reset(flag, hull, velocity, time);
+        || Vector3Distance(boat_vec3_to_rl(flag->surface.points[0]),
+               boat_vec3_to_rl(boat_flag_attachment(hull, 0)))
+            > 2)
+        boat_flag_reset(flag, hull, velocity_in, time);
     WindPhase phase = wind_phase(time);
-    float apparent_speed
-        = Vector3Length(Vector3Subtract(wind_at(boat_flag_attachment(hull, 0), phase), velocity));
+    float apparent_speed = Vector3Length(
+        Vector3Subtract(wind_at(boat_vec3_to_rl(boat_flag_attachment(hull, 0)), phase), velocity));
     flag->flutter_phase = remainderf(
         flag->flutter_phase + 2 * PI * (1.7f + .32f * apparent_speed) * BOAT_FLAG_STEP, 2 * PI);
     Vector3 acceleration[BOAT_FLAG_POINTS];
     for (int y = 0; y < BOAT_FLAG_ROWS; ++y)
         for (int x = 0; x < BOAT_FLAG_COLS; ++x) {
             int i = y * BOAT_FLAG_COLS + x;
-            Vector3 p = flag->surface.points[i];
-            Vector3 v = Vector3Scale(Vector3Subtract(p, flag->previous[i]), 1 / BOAT_FLAG_STEP);
+            Vector3 p = boat_vec3_to_rl(flag->surface.points[i]);
+            Vector3 v = Vector3Scale(
+                Vector3Subtract(p, boat_vec3_to_rl(flag->previous[i])), 1 / BOAT_FLAG_STEP);
             Vector3 air = Vector3Subtract(wind_at(p, phase), v);
             Vector3 across = Vector3Subtract(
-                flag->surface.points[y * BOAT_FLAG_COLS + (x < BOAT_FLAG_COLS - 1 ? x + 1 : x)],
-                flag->surface.points[y * BOAT_FLAG_COLS + (x > 0 ? x - 1 : x)]);
+                boat_vec3_to_rl(flag->surface
+                        .points[y * BOAT_FLAG_COLS + (x < BOAT_FLAG_COLS - 1 ? x + 1 : x)]),
+                boat_vec3_to_rl(flag->surface.points[y * BOAT_FLAG_COLS + (x > 0 ? x - 1 : x)]));
             Vector3 down = Vector3Subtract(
-                flag->surface.points[(y < BOAT_FLAG_ROWS - 1 ? y + 1 : y) * BOAT_FLAG_COLS + x],
-                flag->surface.points[(y > 0 ? y - 1 : y) * BOAT_FLAG_COLS + x]);
+                boat_vec3_to_rl(flag->surface
+                        .points[(y < BOAT_FLAG_ROWS - 1 ? y + 1 : y) * BOAT_FLAG_COLS + x]),
+                boat_vec3_to_rl(flag->surface.points[(y > 0 ? y - 1 : y) * BOAT_FLAG_COLS + x]));
             Vector3 normal = Vector3Normalize(Vector3CrossProduct(across, down));
             // Unresolved wake turbulence acts as air pressure, not prescribed vertex motion.
             // Convect from hoist to fly; stronger apparent flow sheds faster, stronger eddies.
@@ -115,11 +130,11 @@ void boat_flag_step(BoatFlag *flag, Transform3D hull, Vector3 velocity, double t
             acceleration[i] = Vector3Scale(force, magnitude > 180 ? 180 / magnitude : 1);
         }
     for (int i = 0; i < BOAT_FLAG_POINTS; ++i) {
-        Vector3 p = flag->surface.points[i];
-        flag->surface.points[i] = Vector3Add(p,
-            Vector3Add(Vector3Scale(Vector3Subtract(p, flag->previous[i]), .997f),
-                Vector3Scale(acceleration[i], BOAT_FLAG_STEP * BOAT_FLAG_STEP)));
-        flag->previous[i] = p;
+        Vector3 p = boat_vec3_to_rl(flag->surface.points[i]);
+        flag->surface.points[i] = boat_vec3_from_rl(Vector3Add(p,
+            Vector3Add(Vector3Scale(Vector3Subtract(p, boat_vec3_to_rl(flag->previous[i])), .997f),
+                Vector3Scale(acceleration[i], BOAT_FLAG_STEP * BOAT_FLAG_STEP))));
+        flag->previous[i] = boat_vec3_from_rl(p);
     }
     for (int pass = 0; pass < 8; ++pass) {
         for (int y = 0; y < BOAT_FLAG_ROWS; ++y)
@@ -144,12 +159,12 @@ void boat_flag_step(BoatFlag *flag, Transform3D hull, Vector3 velocity, double t
                 if (y + 2 < BOAT_FLAG_ROWS)
                     constrain(flag, a, a + 2 * BOAT_FLAG_COLS, 2 * dy, .0005f);
                 // Long-range, stretch-only tether prevents accumulated extension at speed.
-                Vector3 delta = Vector3Subtract(
-                    flag->surface.points[a], flag->surface.points[y * BOAT_FLAG_COLS]);
+                Vector3 root = boat_vec3_to_rl(flag->surface.points[y * BOAT_FLAG_COLS]);
+                Vector3 delta = Vector3Subtract(boat_vec3_to_rl(flag->surface.points[a]), root);
                 float length = Vector3Length(delta), reach = width * columns[x];
                 if (length > reach && x > 0)
-                    flag->surface.points[a] = Vector3Add(flag->surface.points[y * BOAT_FLAG_COLS],
-                        Vector3Scale(delta, reach / length));
+                    flag->surface.points[a]
+                        = boat_vec3_from_rl(Vector3Add(root, Vector3Scale(delta, reach / length)));
             }
     }
 }
@@ -164,8 +179,8 @@ Mesh3D boat_flag_mesh(const BoatFlagSurface *surface)
             for (int x = 0; x < BOAT_FLAG_COLS - 1; ++x) {
                 unsigned int a = y * BOAT_FLAG_COLS + x, b = a + 1;
                 unsigned int c = b + BOAT_FLAG_COLS, d = a + BOAT_FLAG_COLS;
-                Color color = x == 2 || y == 2 ? (Color) { 255, 205, 0, 255 }
-                                               : (Color) { 0, 106, 167, 255 };
+                BoatColor color = x == 2 || y == 2 ? (BoatColor) { 255, 205, 0, 255 }
+                                                   : (BoatColor) { 0, 106, 167, 255 };
                 triangles[count++] = (Triangle3D) { { a, b, c }, color };
                 triangles[count++] = (Triangle3D) { { a, c, d }, color };
                 triangles[count++] = (Triangle3D) { { c, b, a }, color };
@@ -183,29 +198,29 @@ Mesh3D boat_flag_skin_mesh(const BoatFlagSurface *surface, unsigned int skin, Bo
     const float u[BOAT_FLAG_MESH_COLS]
         = { 0, .15625f, .3125f, .35416667f, .39583333f, .4375f, .55f, .6625f, .775f, .8875f, 1 };
     const float v[BOAT_FLAG_MESH_ROWS] = { 0, .2f, .4f, .46666667f, .53333333f, .6f, .8f, 1 };
-    const Color white = { 250, 246, 237, 255 };
-    Color field, cross;
+    const BoatColor white = { 250, 246, 237, 255 };
+    BoatColor field, cross;
     skin = boat_skin_index(skin);
     switch (skin) {
     case BOAT_SKIN_FINLAND:
         field = white;
-        cross = (Color) { 0, 53, 128, 255 };
+        cross = (BoatColor) { 0, 53, 128, 255 };
         break;
     case BOAT_SKIN_DENMARK:
-        field = (Color) { 198, 12, 48, 255 };
+        field = (BoatColor) { 198, 12, 48, 255 };
         cross = white;
         break;
     case BOAT_SKIN_NORWAY:
-        field = (Color) { 186, 12, 47, 255 };
+        field = (BoatColor) { 186, 12, 47, 255 };
         cross = white;
         break;
     case BOAT_SKIN_EXPLORER: // An authored expedition pennant, not a national flag.
-        field = (Color) { 242, 118, 28, 255 };
-        cross = (Color) { 58, 64, 70, 255 };
+        field = (BoatColor) { 242, 118, 28, 255 };
+        cross = (BoatColor) { 58, 64, 70, 255 };
         break;
     default:
-        field = (Color) { 0, 106, 167, 255 };
-        cross = (Color) { 255, 205, 0, 255 };
+        field = (BoatColor) { 0, 106, 167, 255 };
+        cross = (BoatColor) { 255, 205, 0, 255 };
         break;
     }
     for (int y = 0; y < BOAT_FLAG_MESH_ROWS; ++y)
@@ -217,10 +232,12 @@ Mesh3D boat_flag_skin_mesh(const BoatFlagSurface *surface, unsigned int skin, Bo
             float tx = (u[x] - columns[col]) / (columns[col + 1] - columns[col]);
             float ty = v[y] * (BOAT_FLAG_ROWS - 1) - row;
             int a = row * BOAT_FLAG_COLS + col;
-            Vector3 top = Vector3Lerp(surface->points[a], surface->points[a + 1], tx);
-            Vector3 bottom = Vector3Lerp(
-                surface->points[a + BOAT_FLAG_COLS], surface->points[a + BOAT_FLAG_COLS + 1], tx);
-            mesh->vertices[y * BOAT_FLAG_MESH_COLS + x] = Vector3Lerp(top, bottom, ty);
+            Vector3 top = Vector3Lerp(
+                boat_vec3_to_rl(surface->points[a]), boat_vec3_to_rl(surface->points[a + 1]), tx);
+            Vector3 bottom = Vector3Lerp(boat_vec3_to_rl(surface->points[a + BOAT_FLAG_COLS]),
+                boat_vec3_to_rl(surface->points[a + BOAT_FLAG_COLS + 1]), tx);
+            mesh->vertices[y * BOAT_FLAG_MESH_COLS + x]
+                = boat_vec3_from_rl(Vector3Lerp(top, bottom, ty));
         }
     size_t count = 0;
     for (int y = 0; y < BOAT_FLAG_MESH_ROWS - 1; ++y)
@@ -228,9 +245,9 @@ Mesh3D boat_flag_skin_mesh(const BoatFlagSurface *surface, unsigned int skin, Bo
             unsigned int a = y * BOAT_FLAG_MESH_COLS + x, b = a + 1;
             unsigned int c = b + BOAT_FLAG_MESH_COLS, d = a + BOAT_FLAG_MESH_COLS;
             bool band = (x >= 2 && x <= 4) || (y >= 2 && y <= 4);
-            Color color = band ? cross : field;
+            BoatColor color = band ? cross : field;
             if (skin == BOAT_SKIN_NORWAY && (x == 3 || y == 3))
-                color = (Color) { 0, 32, 91, 255 };
+                color = (BoatColor) { 0, 32, 91, 255 };
             mesh->triangles[count++] = (Triangle3D) { { a, b, c }, color };
             mesh->triangles[count++] = (Triangle3D) { { a, c, d }, color };
             mesh->triangles[count++] = (Triangle3D) { { c, b, a }, color };

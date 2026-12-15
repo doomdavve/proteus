@@ -5,6 +5,7 @@
 #include "core/boat_map.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -101,7 +102,9 @@ static int interleaved(void)
         CHECK(same(&solo[i], &live[i]));
     // The worlds really differ: otherwise equality would prove nothing about isolation.
     CHECK(live[0].world.water.player_wake_count > 0 && live[1].world.water.player_wake_count > 0);
-    CHECK(Vector2Distance(live[0].boat.position, live[1].boat.position) > 1);
+    CHECK(Vector2Distance(
+              boat_vec2_to_rl(live[0].boat.position), boat_vec2_to_rl(live[1].boat.position))
+        > 1);
     CHECK(live[2].world.definition->mapped && !live[0].world.definition->mapped);
     printf("interleaved=ok sessions=basin-calm-d3,basin-waves-current-d3,river-waves "
            "ticks=%d d3=%d,%d\n",
@@ -127,7 +130,9 @@ static int clones(void)
     CHECK(same(&original, &reference));
     CHECK(!same(&original, &clone) && clone.tick == original.tick);
     CHECK(original.world.water.player_wake_count != clone.world.water.player_wake_count
-        || Vector2Distance(original.boat.position, clone.boat.position) > 1);
+        || Vector2Distance(
+               boat_vec2_to_rl(original.boat.position), boat_vec2_to_rl(clone.boat.position))
+            > 1);
     puts("clone=ok");
     return 0;
 }
@@ -161,7 +166,8 @@ static int views(void)
     boat_session_respawn(&session);
     CHECK(session.tick == before.tick && boat_session_time(&session) == boat_session_time(&before));
     CHECK(memcmp(&session.world.water, &before.world.water, sizeof(session.world.water)) == 0);
-    CHECK(Vector2Equals(session.boat.position, session.world.definition->spawn));
+    CHECK(Vector2Equals(
+        boat_vec2_to_rl(session.boat.position), boat_vec2_to_rl(session.world.definition->spawn)));
     CHECK(memcmp(&session.presentation, &rest, sizeof(rest)) == 0);
     boat_cpu_view_destroy(&cpu_view);
     renderer3d_destroy(&renderer);
@@ -235,7 +241,7 @@ static int core_order(void)
     for (int i = 0; i < TICKS; ++i) {
         float wheel, throttle;
         loop_inputs(&boat, i, &wheel, &throttle);
-        Vector2 previous = boat.position;
+        BoatVec2 previous = boat.position;
         boat_step(&boat, &world, boat_tick_seconds(++tick),
             (BoatInput) { .steering_rate = wheel, .throttle_rate = throttle });
         boat_course_step(&course, previous, boat.position, BOAT_TICK_SECONDS);

@@ -77,20 +77,20 @@ void boat_map_destroy(BoatMap *map);
 bool boat_map_ready(const BoatMap *map);
 bool boat_map_is_bridge_triangle(const BoatMapDescription *description, size_t index);
 // Positions are simulation X/Z. An unready map has no water.
-bool boat_map_water(const BoatMap *map, Vector2 position, float clearance);
+bool boat_map_water(const BoatMap *map, BoatVec2 position, float clearance);
 // If the point is too close to shore, return the direction back toward open water.
 bool boat_map_water_contact(
-    const BoatMap *map, Vector2 position, float clearance, Vector2 *water_normal);
+    const BoatMap *map, BoatVec2 position, float clearance, BoatVec2 *water_normal);
 // boat_map_water_contact, adding the candidates it inspected to COST (may be NULL).
-bool boat_map_water_contact_cost(const BoatMap *map, Vector2 position, float clearance,
-    Vector2 *water_normal, BoatMapQueryCost *cost);
+bool boat_map_water_contact_cost(const BoatMap *map, BoatVec2 position, float clearance,
+    BoatVec2 *water_normal, BoatMapQueryCost *cost);
 // The most candidates boat_map_water may inspect for this query, found without inspecting any.
-uint64_t boat_map_water_bound(const BoatMap *map, Vector2 position, float clearance);
+uint64_t boat_map_water_bound(const BoatMap *map, BoatVec2 position, float clearance);
 // The exhaustive scan of every water triangle and shore edge that the indexed queries reproduce
 // exactly: the same containment, nearest edge (the first in shore order on a tie), clearance
 // comparison and normal. For tests and review only.
 bool boat_map_water_contact_reference(
-    const BoatMap *map, Vector2 position, float clearance, Vector2 *water_normal);
+    const BoatMap *map, BoatVec2 position, float clearance, BoatVec2 *water_normal);
 // Bytes the map allocated for its shore edges and grid.
 size_t boat_map_bytes(const BoatMap *map);
 // Margin within which the grid and tiles list an item near a cell or tile, in metres.
@@ -98,6 +98,6 @@ size_t boat_map_bytes(const BoatMap *map);
 // Conservative separating-axis test: false only when the convex polygon of COUNT (2 or 3) points
 // is farther than MARGIN from the rectangle [LO, HI] on some axis.
 bool boat_map_polygon_near_rect(
-    const Vector2 *points, int count, Vector2 lo, Vector2 hi, float margin);
+    const BoatVec2 *points, int count, BoatVec2 lo, BoatVec2 hi, float margin);
 
 #endif

@@ -15,7 +15,7 @@ typedef struct {
     R2Mode mode;
 } R2Field;
 typedef struct {
-    Vector2 position;
+    BoatVec2 position;
     float speed, wet;
 } R2Source;
 const char *r2_name(R2Mode mode);
@@ -24,9 +24,9 @@ void r2_init(R2Field *field, R2Mode mode);
 void r2_advance(R2Field *field);
 bool r2_track(R2Field *field, unsigned emitter, R2Source source);
 R2Source r2_source(const char *path, unsigned tick, unsigned emitter, bool dispersed);
-BoatWakeObjectSample r2_query(const R2Field *field, Vector2 point, double seconds);
+BoatWakeObjectSample r2_query(const R2Field *field, BoatVec2 point, double seconds);
 BoatWakeObjectSample r2_piece(
-    const BoatWakeObject *record, R2Mode mode, Vector2 point, double seconds);
+    const BoatWakeObject *record, R2Mode mode, BoatVec2 point, double seconds);
 // Private local-coordinate entry point; gradient is still expressed in world coordinates.
 BoatWakeObjectSample r2_piece_coordinates(
     const BoatWakeObject *record, R2Mode mode, float u, float v, double seconds);

@@ -1,5 +1,6 @@
 #include "core/boat_clock.h"
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "render/waterfront_scene.h"
@@ -23,33 +24,34 @@
 static int current_checks(void)
 {
     BoatWater channel = boat_water_test(false, true, false);
-    CHECK(Vector2Length(boat_water_current(channel, (Vector2) { 0 })) > .8f);
-    CHECK(Vector2Length(boat_water_current(channel, (Vector2) { 33, 0 })) == 0);
-    CHECK(Vector2Length(boat_water_current(channel, (Vector2) { 31.999f, 0 })) < 1e-6f);
+    CHECK(boat_vec2_len(boat_water_current(channel, (BoatVec2) { 0 })) > .8f);
+    CHECK(boat_vec2_len(boat_water_current(channel, (BoatVec2) { 33, 0 })) == 0);
+    CHECK(boat_vec2_len(boat_water_current(channel, (BoatVec2) { 31.999f, 0 })) < 1e-6f);
     for (float x = -33; x < 33; x += .1f) {
-        Vector2 a = boat_water_current(channel, (Vector2) { x, 0 });
-        Vector2 b = boat_water_current(channel, (Vector2) { x + .001f, 0 });
-        CHECK(Vector2Distance(a, b) < .0001f);
+        BoatVec2 a = boat_water_current(channel, (BoatVec2) { x, 0 });
+        BoatVec2 b = boat_water_current(channel, (BoatVec2) { x + .001f, 0 });
+        CHECK(boat_vec2_dist(a, b) < .0001f);
     }
     // Galilean equivalence in a uniform flow, including steering and the local stern station.
     BoatSession still, moving;
     physics_session(&still, BOAT_LOCATION_BASIN);
     physics_session(&moving, BOAT_LOCATION_BASIN);
-    Vector2 flow = { .7f, -.3f };
+    BoatVec2 flow = { .7f, -.3f };
     moving.world.water.current = flow;
     moving.boat.velocity = flow;
     still.boat.throttle = moving.boat.throttle = .45f;
     for (int tick = 0; tick < 240; tick++) {
         boat_session_step(&still, (BoatInput) { .steering_rate = .2f });
         boat_session_step(&moving, (BoatInput) { .steering_rate = .2f });
-        CHECK(Vector2Distance(still.boat.velocity, Vector2Subtract(moving.boat.velocity, flow))
+        CHECK(boat_vec2_dist(still.boat.velocity, boat_vec2_sub(moving.boat.velocity, flow))
             < .00003f);
         CHECK(fabsf(still.boat.heading - moving.boat.heading) < .00001f);
         CHECK(fabsf(still.boat.height - moving.boat.height) < .00001f);
         CHECK(fabsf(still.boat.planing - moving.boat.planing) < .00001f);
     }
-    Vector2 offset = Vector2Scale(flow, 240 * BOAT_STEP);
-    CHECK(Vector2Distance(moving.boat.position, Vector2Add(still.boat.position, offset)) < .0001f);
+    BoatVec2 offset = boat_vec2_scale(flow, 240 * BOAT_STEP);
+    CHECK(
+        boat_vec2_dist(moving.boat.position, boat_vec2_add(still.boat.position, offset)) < .0001f);
     BoatSession drift;
     physics_session(&drift, BOAT_LOCATION_BASIN);
     drift.world.water = channel;
@@ -57,7 +59,7 @@ static int current_checks(void)
         boat_session_step(&drift, (BoatInput) { 0 });
     CHECK(drift.boat.position.x > 3 && drift.boat.velocity.x > .4f && drift.boat.planing == 0);
     // Authored flow remains contained by the existing basin shore contacts.
-    drift.boat.position = (Vector2) { 117, 0 };
+    drift.boat.position = (BoatVec2) { 117, 0 };
     drift.world.water.current_width = 0;
     for (int tick = 0; tick < 3600; tick++) {
         boat_session_step(&drift, (BoatInput) { 0 });
@@ -75,7 +77,7 @@ static int wake_checks(void)
     for (float t = 1; t < 25; t += .37f)
         for (float x = -28; x < 28; x += 3.3f)
             for (float z = -36; z < 36; z += 2.7f) {
-                Vector2 p = { x, z };
+                BoatVec2 p = { x, z };
                 BoatWaterSample q = boat_water_query(wake, p, t);
                 CHECK(fabsf(q.height) <= wake.wake_amplitude && q.normal.y > .5f);
                 peak = fmaxf(peak, fabsf(q.height));
@@ -83,11 +85,11 @@ static int wake_checks(void)
                 float dy = (boat_water_query(wake, p, t + dt).height
                                - boat_water_query(wake, p, t - dt).height)
                     / (2 * dt);
-                float dx = (boat_water_query(wake, (Vector2) { x + dt, z }, t).height
-                               - boat_water_query(wake, (Vector2) { x - dt, z }, t).height)
+                float dx = (boat_water_query(wake, (BoatVec2) { x + dt, z }, t).height
+                               - boat_water_query(wake, (BoatVec2) { x - dt, z }, t).height)
                     / (2 * dt);
-                float dz = (boat_water_query(wake, (Vector2) { x, z + dt }, t).height
-                               - boat_water_query(wake, (Vector2) { x, z - dt }, t).height)
+                float dz = (boat_water_query(wake, (BoatVec2) { x, z + dt }, t).height
+                               - boat_water_query(wake, (BoatVec2) { x, z - dt }, t).height)
                     / (2 * dt);
                 CHECK(fabsf(dy - q.velocity.y) < .002f);
                 CHECK(fabsf(dx + q.normal.x / q.normal.y) < .002f);
@@ -96,32 +98,33 @@ static int wake_checks(void)
     CHECK(peak > .2f);
     BoatWater combined = boat_water_test(true, true, true);
     for (float x = -20; x < 20; x += 3) {
-        Vector2 p = { x, 2 }, flow = boat_water_current(combined, p);
+        BoatVec2 p = { x, 2 }, flow = boat_water_current(combined, p);
         BoatWaterSample q = boat_water_query(combined, p, 10);
         float dt = .001f;
         float derivative
-            = (boat_water_query(combined, Vector2Add(p, Vector2Scale(flow, dt)), 10 + dt).height
-                  - boat_water_query(combined, Vector2Subtract(p, Vector2Scale(flow, dt)), 10 - dt)
+            = (boat_water_query(combined, boat_vec2_add(p, boat_vec2_scale(flow, dt)), 10 + dt)
+                      .height
+                  - boat_water_query(combined, boat_vec2_sub(p, boat_vec2_scale(flow, dt)), 10 - dt)
                       .height)
             / (2 * dt);
         CHECK(fabsf(derivative - q.velocity.y) < .002f);
     }
-    Vector2 source;
+    BoatVec2 source;
     CHECK(boat_water_wake_source(wake, 6, &source) && source.x == 0 && source.y == -8);
     CHECK(!boat_water_wake_source(wake, 13, &source));
     for (float x = -40; x < 40; x += 4) {
-        BoatWaterSample q = boat_water_query(wake, (Vector2) { x, 0 }, 25);
+        BoatWaterSample q = boat_water_query(wake, (BoatVec2) { x, 0 }, 25);
         CHECK(q.height == 0 && q.velocity.y == 0 && q.normal.y == 1);
     }
     BoatWater shifted = wake;
-    shifted.wake_offset = (Vector2) { -140, -220 };
+    shifted.wake_offset = (BoatVec2) { -140, -220 };
     for (float t = 4; t <= 16; t += 2) {
-        Vector2 p = { -10, 4 };
+        BoatVec2 p = { -10, 4 };
         BoatWaterSample a = boat_water_query(wake, p, t);
-        BoatWaterSample b = boat_water_query(shifted, Vector2Add(p, shifted.wake_offset), t);
+        BoatWaterSample b = boat_water_query(shifted, boat_vec2_add(p, shifted.wake_offset), t);
         CHECK(fabsf(a.height - b.height) < .00001f);
-        CHECK(Vector3Distance(a.normal, b.normal) < .00001f);
-        CHECK(Vector3Distance(a.velocity, b.velocity) < .00001f);
+        CHECK(boat_vec3_dist(a.normal, b.normal) < .00001f);
+        CHECK(boat_vec3_dist(a.velocity, b.velocity) < .00001f);
     }
     for (int tick = 0; tick <= 120; ++tick) {
         CHECK(boat_water_wake_source(shifted, tick * .1f, &source));
@@ -140,10 +143,10 @@ static int wake_crossings(void)
         for (int ai = 0; ai < 3; ai++) {
             BoatSession a, b;
             physics_session(&a, BOAT_LOCATION_BASIN);
-            a.boat.position = (Vector2) { 0, 1.6f };
+            a.boat.position = (BoatVec2) { 0, 1.6f };
             a.boat.heading = ai * PI / 4;
             boat_session_set_tick(&a, 1200);
-            a.boat.velocity = (Vector2) { sinf(a.boat.heading) * speeds[si],
+            a.boat.velocity = (BoatVec2) { sinf(a.boat.heading) * speeds[si],
                 -cosf(a.boat.heading) * speeds[si] };
             a.world.water = wake;
             b = a;
@@ -155,13 +158,13 @@ static int wake_crossings(void)
                     && a.boat.pitch == b.boat.pitch);
                 CHECK(isfinite(a.boat.height) && fabsf(a.boat.height) < 1);
                 CHECK(fabsf(a.boat.roll) < .65f && fabsf(a.boat.pitch) < .65f);
-                CHECK(Vector2Length(a.boat.velocity) < 12);
+                CHECK(boat_vec2_len(a.boat.velocity) < 12);
                 if (si == 0)
                     encounter = fmaxf(encounter, fabsf(a.boat.height));
             }
             CHECK(fabsf(a.boat.height) < .002f && fabsf(a.boat.pitch) < .002f
                 && fabsf(a.boat.roll) < .002f);
-            CHECK(fabsf(a.boat.vertical_velocity) < .002f && Vector2Length(a.boat.velocity) < .08f);
+            CHECK(fabsf(a.boat.vertical_velocity) < .002f && boat_vec2_len(a.boat.velocity) < .08f);
         }
     CHECK(encounter > .01f);
     return 0;
@@ -170,15 +173,15 @@ static int wake_crossings(void)
 static int player_wake_checks(void)
 {
     BoatWater water = { .player_wake_enabled = true };
-    boat_water_emit_wake(&water, (Vector2) { -8, 0 }, (Vector2) { 0, 0 }, 2, .4f, 20);
-    boat_water_emit_wake(&water, (Vector2) { 0, 0 }, (Vector2) { 8, 0 }, 2.4f, .4f, 20);
-    boat_water_emit_wake(&water, (Vector2) { 8, 0 }, (Vector2) { 8, 8 }, 2.8f, .4f, 20);
+    boat_water_emit_wake(&water, (BoatVec2) { -8, 0 }, (BoatVec2) { 0, 0 }, 2, .4f, 20);
+    boat_water_emit_wake(&water, (BoatVec2) { 0, 0 }, (BoatVec2) { 8, 0 }, 2.4f, .4f, 20);
+    boat_water_emit_wake(&water, (BoatVec2) { 8, 0 }, (BoatVec2) { 8, 8 }, 2.8f, .4f, 20);
     float peak = 0;
     // Derivatives must include the normalization when curved/intersecting patches overlap.
     for (float t = 3; t < 24; t += .71f)
         for (float x = -12; x < 12; x += 2.3f)
             for (float z = -16; z < 16; z += 2.7f) {
-                Vector2 p = { x, z };
+                BoatVec2 p = { x, z };
                 BoatWaterSample q = boat_water_query(water, p, t);
                 peak = fmaxf(peak, fabsf(q.height));
                 CHECK(fabsf(q.height) <= .65f && q.normal.y > .4f);
@@ -186,11 +189,11 @@ static int player_wake_checks(void)
                 float dy = (boat_water_query(water, p, t + dt).height
                                - boat_water_query(water, p, t - dt).height)
                     / (2 * dt);
-                float dx = (boat_water_query(water, (Vector2) { x + dt, z }, t).height
-                               - boat_water_query(water, (Vector2) { x - dt, z }, t).height)
+                float dx = (boat_water_query(water, (BoatVec2) { x + dt, z }, t).height
+                               - boat_water_query(water, (BoatVec2) { x - dt, z }, t).height)
                     / (2 * dt);
-                float dz = (boat_water_query(water, (Vector2) { x, z + dt }, t).height
-                               - boat_water_query(water, (Vector2) { x, z - dt }, t).height)
+                float dz = (boat_water_query(water, (BoatVec2) { x, z + dt }, t).height
+                               - boat_water_query(water, (BoatVec2) { x, z - dt }, t).height)
                     / (2 * dt);
                 CHECK(fabsf(dy - q.velocity.y) < .002f);
                 CHECK(fabsf(dx + q.normal.x / q.normal.y) < .002f);
@@ -200,27 +203,27 @@ static int player_wake_checks(void)
     // Track the same positive crest in world space: it advances 1.5 m in half a second,
     // while the original point falls to a zero crossing. This catches a frozen phase.
     BoatWater travelling = { .player_wake_enabled = true };
-    boat_water_emit_wake(&travelling, (Vector2) { -8, 0 }, (Vector2) { 0, 0 }, .2f, .4f, 20);
+    boat_water_emit_wake(&travelling, (BoatVec2) { -8, 0 }, (BoatVec2) { 0, 0 }, .2f, .4f, 20);
     float radius0 = .9f + 3 * 4 - 4.5f;
     float radius1 = radius0 + 3 * .5f;
-    Vector2 crest0 = { -4, sqrtf(radius0 * radius0 - .25f) };
-    Vector2 crest1 = { -4, sqrtf(radius1 * radius1 - .25f) };
+    BoatVec2 crest0 = { -4, sqrtf(radius0 * radius0 - .25f) };
+    BoatVec2 crest1 = { -4, sqrtf(radius1 * radius1 - .25f) };
     CHECK(boat_water_query(travelling, crest0, 4).height > .1f);
     CHECK(boat_water_query(travelling, crest1, 4.5f).height > .1f);
     CHECK(fabsf(boat_water_query(travelling, crest0, 4.5f).height) < .001f);
-    CHECK(Vector2Distance(crest0, crest1) > 1.49f);
+    CHECK(boat_vec2_dist(crest0, crest1) > 1.49f);
     // Densely overlapping history is bounded; copies own their history, reset clears it.
     BoatWater copy = water;
     for (int i = 0; i < 200; ++i)
-        boat_water_emit_wake(&copy, (Vector2) { -8, 0 }, (Vector2) { 0, 0 }, 2, .4f, 20);
+        boat_water_emit_wake(&copy, (BoatVec2) { -8, 0 }, (BoatVec2) { 0, 0 }, 2, .4f, 20);
     CHECK(water.player_wake_count == 3 && copy.player_wake_count == BOAT_WAKE_SEGMENTS);
     for (float z = 0; z < 20; z += .1f)
-        CHECK(fabsf(boat_water_query(copy, (Vector2) { -4, z }, 8).height) <= .65f);
-    CHECK(boat_water_query(copy, (Vector2) { -4, 6 }, 25).height == 0);
+        CHECK(fabsf(boat_water_query(copy, (BoatVec2) { -4, z }, 8).height) <= .65f);
+    CHECK(boat_water_query(copy, (BoatVec2) { -4, 6 }, 25).height == 0);
     BoatSession drifting;
     physics_session(&drifting, BOAT_LOCATION_BASIN);
     drifting.world.water = (BoatWater) { .player_wake_enabled = true, .current = { 1, 0 } };
-    drifting.boat.velocity = (Vector2) { 1, 0 };
+    drifting.boat.velocity = (BoatVec2) { 1, 0 };
     for (int tick = 0; tick < 480; ++tick)
         boat_session_step(&drifting, (BoatInput) { 0 });
     CHECK(drifting.world.water.player_wake_count == 0);
@@ -234,20 +237,20 @@ static int player_wake_checks(void)
         float throttle = tick < 1440 ? 1 : 0;
         float wheel = tick >= 420 && tick < 1440 ? 1 : 0;
         boat_session_step(&a,
-            (BoatInput) { .steering_rate = Clamp((wheel - a.boat.wheel) / BOAT_STEP, -1, 1),
-                .throttle_rate
-                = Clamp((throttle - a.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
+            (BoatInput) { .steering_rate = boat_clamp((wheel - a.boat.wheel) / BOAT_STEP, -1, 1),
+                .throttle_rate = boat_clamp(
+                    (throttle - a.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
                     1) });
         boat_session_step(&b,
-            (BoatInput) { .steering_rate = Clamp((wheel - b.boat.wheel) / BOAT_STEP, -1, 1),
-                .throttle_rate
-                = Clamp((throttle - b.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
+            (BoatInput) { .steering_rate = boat_clamp((wheel - b.boat.wheel) / BOAT_STEP, -1, 1),
+                .throttle_rate = boat_clamp(
+                    (throttle - b.boat.throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
                     1) });
         CHECK(a.boat.turn_roll_load == b.boat.turn_roll_load);
         CHECK(a.boat.height == b.boat.height && a.boat.position.x == b.boat.position.x
             && a.boat.roll == b.boat.roll);
         CHECK(fabsf(a.boat.roll) < .7f && fabsf(a.boat.pitch) < .7f && fabsf(a.boat.height) < 1.5f);
-        CHECK(Vector2Length(a.boat.velocity) < 23);
+        CHECK(boat_vec2_len(a.boat.velocity) < 23);
         CHECK(fabsf(a.boat.position.x) < BOAT_BASIN_HALF_X
             && fabsf(a.boat.position.y) < BOAT_BASIN_HALF_Z);
         max_height = fmaxf(max_height, fabsf(a.boat.height));
@@ -259,7 +262,7 @@ static int player_wake_checks(void)
     CHECK(encounter > .05f && max_height > .1f);
     CHECK(
         fabsf(a.boat.height) < .003f && fabsf(a.boat.pitch) < .003f && fabsf(a.boat.roll) < .003f);
-    CHECK(Vector2Length(a.boat.velocity) < .01f);
+    CHECK(boat_vec2_len(a.boat.velocity) < .01f);
     boat_session_init(&a, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
     CHECK(a.world.water.player_wake_count == 0 && a.boat.physical_wake_time == 0);
     printf("player_wake=ok encounter=%g max_hull_height=%g\n", encounter, max_height);
@@ -339,7 +342,7 @@ typedef struct {
 } GpuProbe;
 
 // Compare one world point: production fragment height/slope and actual vertex displacement.
-static int probe_point(GpuProbe *probe, BoatWater water, Vector2 p, double time, float tolerance)
+static int probe_point(GpuProbe *probe, BoatWater water, BoatVec2 p, double time, float tolerance)
 {
     BoatWaterSample q = boat_water_query(water, p, time);
     float world[] = { -p.x, p.y };
@@ -396,7 +399,7 @@ static int probe_grid(GpuProbe *probe, BoatWater water, double time, float toler
     for (int x = -16; x <= 16; x += 8)
         for (int z = -24; z <= 16; z += 4)
             CHECK(
-                probe_point(probe, water, (Vector2) { (float)x, (float)z }, time, tolerance) == 0);
+                probe_point(probe, water, (BoatVec2) { (float)x, (float)z }, time, tolerance) == 0);
     return 0;
 }
 
@@ -449,7 +452,7 @@ static int gpu_checks(void)
     // Short-session crossing and player wakes, exercising a full uniform array.
     BoatWater wake = boat_water_test(false, false, true);
     wake.player_wake_enabled = true;
-    wake.wake_offset = (Vector2) { 3, -2 };
+    wake.wake_offset = (BoatVec2) { 3, -2 };
     const double epochs[] = { 0, 3600, 86400 };
     for (int e = 0; e < 3; ++e) {
         BoatWater water = e ? boat_water_gentle() : wake;
@@ -459,13 +462,13 @@ static int gpu_checks(void)
         // The local packets occupy the last three slots after stale far-away history.
         for (int i = 0; i < BOAT_WAKE_SEGMENTS - 3; ++i)
             boat_water_emit_wake(
-                &water, (Vector2) { 500, 500 }, (Vector2) { 508, 500 }, epochs[e] + 4, .4f, 20);
+                &water, (BoatVec2) { 500, 500 }, (BoatVec2) { 508, 500 }, epochs[e] + 4, .4f, 20);
         boat_water_emit_wake(
-            &water, (Vector2) { -20, -8 }, (Vector2) { -12, -8 }, epochs[e] + 4, .4f, 20);
+            &water, (BoatVec2) { -20, -8 }, (BoatVec2) { -12, -8 }, epochs[e] + 4, .4f, 20);
         boat_water_emit_wake(
-            &water, (Vector2) { -12, -8 }, (Vector2) { -4, -4 }, epochs[e] + 4.4f, .4f, 20);
+            &water, (BoatVec2) { -12, -8 }, (BoatVec2) { -4, -4 }, epochs[e] + 4.4f, .4f, 20);
         boat_water_emit_wake(
-            &water, (Vector2) { -4, -4 }, (Vector2) { 4, -4 }, epochs[e] + 4.8f, .4f, 20);
+            &water, (BoatVec2) { -4, -4 }, (BoatVec2) { 4, -4 }, epochs[e] + 4.8f, .4f, 20);
         for (double t = 8; t <= 16; t += 4)
             CHECK(probe_grid(&probe, water, epochs[e] + t, tolerance) == 0);
     }
@@ -495,7 +498,7 @@ static int gpu_checks(void)
 }
 
 // Independent double reference for the ambient components; it never uses packed phases.
-static double ambient_reference(BoatWater water, Vector2 p, double time)
+static double ambient_reference(BoatWater water, BoatVec2 p, double time)
 {
     const BoatWave waves[]
         = { { water.amplitude, water.wavelength, water.angular_speed, water.direction },
@@ -514,8 +517,8 @@ static double ambient_reference(BoatWater water, Vector2 p, double time)
 static int sample_matches(BoatWaterSample a, BoatWaterSample b, float tolerance)
 {
     return fabsf(a.height - b.height) <= tolerance
-        && Vector3Distance(a.normal, b.normal) <= tolerance
-        && Vector3Distance(a.velocity, b.velocity) <= tolerance;
+        && boat_vec3_dist(a.normal, b.normal) <= tolerance
+        && boat_vec3_dist(a.velocity, b.velocity) <= tolerance;
 }
 
 // Long-session contract: double time reaches every periodic phase and bounded wake age.
@@ -526,7 +529,7 @@ static int clock_checks(void)
     for (int e = 0; e < 7; ++e)
         for (float x = -30; x < 30; x += 7.3f)
             for (float z = -30; z < 30; z += 6.1f) {
-                Vector2 p = { x, z };
+                BoatVec2 p = { x, z };
                 double t = epochs[e];
                 BoatWaterSample q = boat_water_query(ambient, p, t);
                 CHECK(fabs(q.height - ambient_reference(ambient, p, t)) < 1e-5);
@@ -535,11 +538,11 @@ static int clock_checks(void)
                                        - boat_water_query(ambient, p, t - dt).height)
                     / (2 * dt));
                 float ds = .001f;
-                float dx = (boat_water_query(ambient, (Vector2) { x + ds, z }, t).height
-                               - boat_water_query(ambient, (Vector2) { x - ds, z }, t).height)
+                float dx = (boat_water_query(ambient, (BoatVec2) { x + ds, z }, t).height
+                               - boat_water_query(ambient, (BoatVec2) { x - ds, z }, t).height)
                     / (2 * ds);
-                float dz = (boat_water_query(ambient, (Vector2) { x, z + ds }, t).height
-                               - boat_water_query(ambient, (Vector2) { x, z - ds }, t).height)
+                float dz = (boat_water_query(ambient, (BoatVec2) { x, z + ds }, t).height
+                               - boat_water_query(ambient, (BoatVec2) { x, z - ds }, t).height)
                     / (2 * ds);
                 CHECK(fabsf(dy - q.velocity.y) < .002f);
                 CHECK(fabsf(dx + q.normal.x / q.normal.y) < .002f);
@@ -548,7 +551,7 @@ static int clock_checks(void)
     // Control: the former float-time phase misses this reference by about a millimetre.
     float legacy_error = 0;
     for (float x = -30; x < 30; x += 7.3f) {
-        Vector2 p = { x, 3 };
+        BoatVec2 p = { x, 3 };
         float time = (float)epochs[5], height = 0;
         const BoatWave waves[]
             = { { ambient.amplitude, ambient.wavelength, ambient.angular_speed, ambient.direction },
@@ -556,8 +559,7 @@ static int clock_checks(void)
         for (int i = 0; i < 3; ++i) {
             float k = 2 * PI / waves[i].wavelength;
             height += waves[i].amplitude
-                * sinf(
-                    k * Vector2DotProduct(waves[i].direction, p) - waves[i].angular_speed * time);
+                * sinf(k * boat_vec2_dot(waves[i].direction, p) - waves[i].angular_speed * time);
         }
         legacy_error
             = fmaxf(legacy_error, fabsf(height - (float)ambient_reference(ambient, p, epochs[5])));
@@ -575,7 +577,7 @@ static int clock_checks(void)
             CHECK(boat_phase(speeds[i], wrap - 1e-6) > 3.1f);
             CHECK(boat_phase(speeds[i], wrap + 1e-6) < -3.1f);
             for (float x = -12; x <= 12; x += 6) {
-                Vector2 p = { x, 5 };
+                BoatVec2 p = { x, 5 };
                 BoatWaterSample before = boat_water_query(ambient, p, wrap - 1e-6);
                 BoatWaterSample after = boat_water_query(ambient, p, wrap + 1e-6);
                 CHECK(sample_matches(before, after, 2e-5f));
@@ -590,7 +592,7 @@ static int clock_checks(void)
     for (int e = 2; e < 7; ++e) {
         double epoch = epochs[e];
         BoatWater early = { .player_wake_enabled = true }, late = early;
-        const Vector2 path[] = { { -8, 0 }, { 0, 0 }, { 8, 0 }, { 8, 8 } };
+        const BoatVec2 path[] = { { -8, 0 }, { 0, 0 }, { 8, 0 }, { 8, 8 } };
         for (int i = 0; i < 3; ++i) {
             boat_water_emit_wake(&early, path[i], path[i + 1], 2 + .4f * i, .4f, 20);
             boat_water_emit_wake(&late, path[i], path[i + 1], epoch + 2 + .4f * i, .4f, 20);
@@ -598,8 +600,8 @@ static int clock_checks(void)
         for (float t = 3; t < 24; t += .71f) {
             for (float x = -12; x < 12; x += 2.3f)
                 for (float z = -16; z < 16; z += 2.7f) {
-                    BoatWaterSample a = boat_water_query(early, (Vector2) { x, z }, t);
-                    BoatWaterSample b = boat_water_query(late, (Vector2) { x, z }, epoch + t);
+                    BoatWaterSample a = boat_water_query(early, (BoatVec2) { x, z }, t);
+                    BoatWaterSample b = boat_water_query(late, (BoatVec2) { x, z }, epoch + t);
                     CHECK(sample_matches(a, b, 2e-5f));
                 }
             float oa[BOAT_WAKE_SEGMENTS * 4], pa[BOAT_WAKE_SEGMENTS * 4];
@@ -615,11 +617,11 @@ static int clock_checks(void)
         for (double later = epoch + 30; later < epoch + 2 * 86400; later = later * 1.7 + 11) {
             CHECK(boat_water_wake_uniforms(late, later, o, q) == 0);
             for (float x = -12; x < 12; x += 2.3f)
-                CHECK(boat_water_query(late, (Vector2) { x, 4 }, later).height == 0);
+                CHECK(boat_water_query(late, (BoatVec2) { x, 4 }, later).height == 0);
         }
     }
     BoatWater crossing = boat_water_test(false, false, true);
-    Vector2 source;
+    BoatVec2 source;
     CHECK(boat_water_crossing_clock(crossing, 6) == 6);
     CHECK(boat_water_crossing_clock((BoatWater) { 0 }, 6) == -1);
     const double expired[] = { 24, 24.5, 36, 48, 3606, 86406, 30 * 86400.0 + 6 };
@@ -628,7 +630,7 @@ static int clock_checks(void)
         CHECK(!boat_water_wake_source(crossing, expired[e], &source));
         for (float x = -40; x < 40; x += 4)
             for (float z = -20; z < 4; z += 4)
-                CHECK(boat_water_query(crossing, (Vector2) { x, z }, expired[e]).height == 0);
+                CHECK(boat_water_query(crossing, (BoatVec2) { x, z }, expired[e]).height == 0);
     }
     printf(
         "boat_clock_water=ok epochs=%d wraps=%d legacy_24h_error=%.3g\n", 7, wraps, legacy_error);

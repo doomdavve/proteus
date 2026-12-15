@@ -5,6 +5,7 @@
 #include "core/boat.h"
 #include "core/boat_fleet.h"
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/waterfront_city.h"
 #include "room/boat_fleet_bots.h"
 #include "support/boat_test_cases.h"
@@ -32,7 +33,7 @@
 #define RIVER_QUERY_WATER 20330
 
 // Synthetic 10 m square of water in map east/Z, with one raised land triangle after it.
-static const Vector3 square_vertices[]
+static const BoatVec3 square_vertices[]
     = { { 0, 0, 0 }, { 10, 0, 0 }, { 10, 0, 10 }, { 0, 0, 10 }, { 20, 2, 0 }, { 20, 2, 10 } };
 static const Triangle3D square_triangles[] = { { { 0, 2, 1 }, { 255, 255, 255, 255 } },
     { { 0, 3, 2 }, { 255, 255, 255, 255 } }, { { 1, 2, 4 }, { 0, 228, 48, 255 } } };
@@ -61,7 +62,7 @@ static uint64_t river_digest(const BoatMap *map, int *water)
     float lo_x = 1e9f, hi_x = -1e9f, lo_z = 1e9f, hi_z = -1e9f;
     for (size_t i = 0; i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             lo_x = fminf(lo_x, -v.x);
             hi_x = fmaxf(hi_x, -v.x);
             lo_z = fminf(lo_z, v.z);
@@ -73,9 +74,9 @@ static uint64_t river_digest(const BoatMap *map, int *water)
     for (int iz = 0; iz <= 160; ++iz)
         for (int ix = 0; ix <= 160; ++ix)
             for (int c = 0; c < 4; ++c) {
-                Vector2 p = { lo_x - 40 + (hi_x - lo_x + 80) * (float)ix / 160.0f,
+                BoatVec2 p = { lo_x - 40 + (hi_x - lo_x + 80) * (float)ix / 160.0f,
                     lo_z - 40 + (hi_z - lo_z + 80) * (float)iz / 160.0f };
-                Vector2 normal = { 7, 7 };
+                BoatVec2 normal = { 7, 7 };
                 bool inside = boat_map_water_contact(map, p, clearances[c], &normal);
                 mix(&hash, &inside, sizeof(inside));
                 mix(&hash, &normal, sizeof(normal));
@@ -114,12 +115,12 @@ static int definitions(void)
 static int failures(void)
 {
     BoatMap map = { 0 };
-    Vector2 normal = { 7, 7 };
+    BoatVec2 normal = { 7, 7 };
     boat_map_destroy(&map);
     boat_map_destroy(&map);
     CHECK(zeroed(&map) && !boat_map_ready(&map) && !boat_map_ready(NULL));
-    CHECK(!boat_map_water(&map, (Vector2) { -5, 5 }, 0));
-    CHECK(!boat_map_water_contact(NULL, (Vector2) { -5, 5 }, 0, &normal));
+    CHECK(!boat_map_water(&map, (BoatVec2) { -5, 5 }, 0));
+    CHECK(!boat_map_water_contact(NULL, (BoatVec2) { -5, 5 }, 0, &normal));
     CHECK(normal.x == 7 && normal.y == 7);
     const BoatMapDescription *invalid[] = { NULL, &missing_mesh, &empty, &land };
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
@@ -127,7 +128,7 @@ static int failures(void)
         map = (BoatMap) { &square, NULL, 9, 9, { 0 } };
         CHECK(!boat_map_init(&map, invalid[i]));
         CHECK(zeroed(&map));
-        CHECK(!boat_map_water_contact(&map, (Vector2) { -5, 5 }, 0, &normal));
+        CHECK(!boat_map_water_contact(&map, (BoatVec2) { -5, 5 }, 0, &normal));
         boat_map_destroy(&map);
     }
     return 0;
@@ -138,15 +139,15 @@ static int synthetic(const BoatMap *map)
     CHECK(boat_map_ready(map) && map->description == &square);
     CHECK(map->water_count == 2 && map->shore_count == 4);
     // Simulation X is the reflected map east coordinate.
-    CHECK(boat_map_water(map, (Vector2) { -5, 5 }, 0));
-    CHECK(boat_map_water(map, (Vector2) { -5, 5 }, 4.9f));
-    CHECK(!boat_map_water(map, (Vector2) { -5, 5 }, 5.1f));
-    CHECK(!boat_map_water(map, (Vector2) { 5, 5 }, 0));
-    CHECK(!boat_map_water(map, (Vector2) { -15, 5 }, 0)); // Raised land is not water.
-    Vector2 normal = { 0 };
-    CHECK(!boat_map_water_contact(map, (Vector2) { -5, 1 }, 2, &normal));
+    CHECK(boat_map_water(map, (BoatVec2) { -5, 5 }, 0));
+    CHECK(boat_map_water(map, (BoatVec2) { -5, 5 }, 4.9f));
+    CHECK(!boat_map_water(map, (BoatVec2) { -5, 5 }, 5.1f));
+    CHECK(!boat_map_water(map, (BoatVec2) { 5, 5 }, 0));
+    CHECK(!boat_map_water(map, (BoatVec2) { -15, 5 }, 0)); // Raised land is not water.
+    BoatVec2 normal = { 0 };
+    CHECK(!boat_map_water_contact(map, (BoatVec2) { -5, 1 }, 2, &normal));
     CHECK(normal.x == 0 && normal.y == 1);
-    CHECK(!boat_map_water_contact(map, (Vector2) { -1, 5 }, 2, &normal));
+    CHECK(!boat_map_water_contact(map, (BoatVec2) { -1, 5 }, 2, &normal));
     CHECK(normal.x == -1 && normal.y == 0);
     return 0;
 }
@@ -240,13 +241,13 @@ typedef struct {
 } Run;
 
 // Full throttle at POSITION, heading east (simulation +X), weaving gently.
-static void run_start(Run *run, const BoatWorldResources *resources, Vector2 position)
+static void run_start(Run *run, const BoatWorldResources *resources, BoatVec2 position)
 {
     *run = (Run) { 0 };
     boat_world_init(&run->world, resources, (BoatWater) { 0 });
     boat_reset_location(&run->boat, resources->definition);
     run->boat.position = position;
-    run->boat.heading = PI / 2;
+    run->boat.heading = BOAT_PI / 2;
 }
 
 static void run_step(Run *run, uint64_t tick)
@@ -271,7 +272,7 @@ static int worlds(void)
     const BoatWorldDefinition *river = test_location(TEST_RIVER);
     BoatWorldDefinition pond_definition = *river;
     pond_definition.map = &square;
-    pond_definition.spawn = (Vector2) { -5, 5 };
+    pond_definition.spawn = (BoatVec2) { -5, 5 };
     BoatWorldResources first, second, pond;
     CHECK(boat_world_resources_init(&first, river));
     CHECK(boat_world_resources_init(&second, river));
@@ -279,8 +280,8 @@ static int worlds(void)
     CHECK(first.map.shore != second.map.shore);
 
     // Start 25 m short of the east bank from the spawn.
-    Vector2 start = river->spawn;
-    while (boat_map_water(&first.map, (Vector2) { start.x + 25, start.y }, 0))
+    BoatVec2 start = river->spawn;
+    while (boat_map_water(&first.map, (BoatVec2) { start.x + 25, start.y }, 0))
         start.x += 1;
     Run alone;
     run_start(&alone, &first, start);
@@ -288,7 +289,7 @@ static int worlds(void)
     for (uint64_t t = 0; t < TICKS; ++t) {
         Boat projected = alone.boat;
         projected.position
-            = Vector2Add(projected.position, Vector2Scale(projected.velocity, BOAT_STEP));
+            = boat_vec2_add(projected.position, boat_vec2_scale(projected.velocity, BOAT_STEP));
         touched_bank |= !boat_hull_clear(&projected, &alone.world, boat_tick_seconds(t + 1));
         run_step(&alone, t);
         CHECK(boat_hull_clear(&alone.boat, &alone.world, boat_tick_seconds(t + 1)));

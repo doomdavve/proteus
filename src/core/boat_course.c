@@ -37,7 +37,7 @@ uint64_t boat_course_digest(const BoatCourseDefinition *definition)
     return hash;
 }
 
-void boat_course_step(BoatCourse *course, Vector2 previous, Vector2 position, double dt)
+void boat_course_step(BoatCourse *course, BoatVec2 previous, BoatVec2 position, double dt)
 {
     for (int i = 0; i < BOAT_COURSE_GATES; ++i)
         course->crossing[i] = -1;

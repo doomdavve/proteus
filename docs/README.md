@@ -51,10 +51,12 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks moving off raylib to trimmed SDL3 + `SDL_GPU`
 (native Metal on macOS 13.0+, D3D12 on Windows x64, Vulkan on Linux x64/arm64), with Web optional
-and future WebGPU-only. Milestone RE1 is complete (inventory, macOS baseline, isolated proofs,
-accepted stack decision and [architecture target boundaries](ARCHITECTURE.md) verified); music
-retains SunVox and retires XM, and RE2 starts after RE1 is approved and integrated. Existing
-graphics, music and platform acceptance loops remain with their owners.
+and future WebGPU-only. Milestone RE1 (inventory, macOS baseline, isolated proofs, accepted stack
+decision and [architecture target boundaries](ARCHITECTURE.md)) and Milestone RE2 (project
+`Boat*` types/math, `boat_inflate`/`sdefl`, standalone `stb_image`/`stb_image_write` + BMFont,
+raylib-free core/net/scenery/plugin/work-session/server/bot/bake targets and boundary/link guards)
+are complete; music retains SunVox and retires XM, and RE3 starts after RE2 is approved and
+integrated. Existing graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 

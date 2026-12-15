@@ -17,8 +17,8 @@
 
 // Hisingsbron's deck axis, from its north end to its south end (the generator's manifest
 // dressing.landmarks.hisingsbron), and the lift span's stations along it.
-#define WATERFRONT_HISINGSBRON_NORTH ((Vector2) { 3381.92f, 2144.23f })
-#define WATERFRONT_HISINGSBRON_SOUTH ((Vector2) { 3626.84f, 1780.81f })
+#define WATERFRONT_HISINGSBRON_NORTH ((BoatVec2) { 3381.92f, 2144.23f })
+#define WATERFRONT_HISINGSBRON_SOUTH ((BoatVec2) { 3626.84f, 1780.81f })
 #define WATERFRONT_LIFT_SPAN_START 177.6f
 #define WATERFRONT_LIFT_SPAN_END 267.6f
 #define WATERFRONT_LIFT_SPAN_WIDTH 40.0f // Across the axis, as the baked deck.
@@ -31,7 +31,7 @@ const Mesh3D *waterfront_upstream_mesh(int index);
 WaterfrontVesselMotion waterfront_upstream_motion(int index, double time);
 // The stop positions (renderer X/Z) of upstream vessel INDEX in timetable order; returns the
 // count (zero for the schooner) and writes at most CAPACITY of them.
-int waterfront_upstream_stops(int index, Vector2 *stops, int capacity);
+int waterfront_upstream_stops(int index, BoatVec2 *stops, int capacity);
 // Metres the lift span is raised at TIME: 0 down, WATERFRONT_LIFT_HEIGHT fully up. It starts
 // rising well before the schooner reaches the bridge, holds while it passes and comes down
 // after; between passages it stays down for traffic over the bridge.

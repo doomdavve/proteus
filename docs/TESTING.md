@@ -724,7 +724,11 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   and two autopiloted sessions (coastal and direct, from the fjord turn) that must arrive at
   controlled speed. It prints both times, the exposed seconds and any capsizes.
 - `boat_core_boundary` runs `tests/lint/check_core_boundary.py` over the core sources and archive,
-  and `boat_net_boundary` does the same for the core and net libraries together.
+  `boat_net_boundary` does the same for the core and net libraries together, and
+  `boat_core_boundary_self_test` (`quick`) runs its `--self-test`.
+- `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
+  `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
+  include or symbol dependencies across the 13 raylib-free library and executable targets.
 - `platform_bridges` runs `tests/lint/check_platform_bridges.py`: inline JavaScript (`EM_JS`,
   `EM_ASM`, `emscripten_*run_script*`) lives only in CMake-selected `*_web.c` backends or in the
   listed legacy files, each at exactly its recorded count; files migrated onto an application
@@ -1169,17 +1173,30 @@ within the plugin module, including qualified header paths.
 ## Core boundary gate
 
 `proteus_boat_core` holds physics, pose, locations, world and shoreline queries, water queries,
-wakes, course crossing, harbor/traffic contacts and boat/city geometry data. The boundary check
-rejects any core include outside the core headers, `raylib.h`, `raymath.h`, compiled map
-geometry and a short system-header list without `<stdio.h>`. It also rejects raylib calls
-other than raymath and C library console, file and process calls. When `nm` is available
-(not MSVC), every undefined symbol in the core archive must be defined in core or be raymath,
-libm, libc memory/sort/assert, `clock()` or the Accelerate DFT backend. The script first runs
-a self-test that each rule rejects a known violation:
+wakes, course crossing, harbor/traffic contacts, boat/city geometry data and project-owned
+math/value types (`core/boat_types.h`, `core/boat_math.h`). The boundary check rejects any core
+include outside the core headers, compiled map geometry (`water.h`, `places.h`, `life.h`) and a
+short system-header list without `<stdio.h>` (both `raylib.h` and `raymath.h` are rejected). It
+also rejects all PascalCase calls (including raymath calls), `rl*` calls, and C library console,
+file and process calls. When `nm` is available (not MSVC), every undefined symbol in the core
+archive must be defined in core or be libm, libc memory/sort/assert, `clock()` or the Accelerate
+DFT backend (raylib and raymath symbols are rejected). The script first runs a self-test that
+each rule rejects a known violation, and `boat_core_boundary_self_test` exposes the same
+`--self-test` directly in the quick lane:
 
 ```sh
 python3 tests/lint/check_core_boundary.py --self-test
 ```
+
+`raylib_free_targets` (`tests/lint/check_raylib_free_targets.py`, `quick;ci`) verifies at
+configure and test time that `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`,
+`proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
+`proteus_image`, `proteus_bmfont`, `boat_server`, `boat_bot`, `water_atlas_bake` and
+`ambient_bake` carry no direct or transitive `raylib` link dependency, no raylib include directory
+or header include, and no raylib/raymath/OpenGL/Cocoa/X11/Wayland binary dependencies when built
+artifacts and `nm`/`otool`/`ldd` are present (missing unbuilt tool artifacts are skipped so the
+bounded `ci` target passes on all platforms). `raylib_free_targets_self_test` (`quick;ci`) runs
+its `--self-test`.
 
 The source gates discover every C source and header recursively in `src/core/` and `src/net/`,
 independently of CMake registration. Net excludes only the named ENet, RTC and web transport

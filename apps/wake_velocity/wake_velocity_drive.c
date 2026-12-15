@@ -2,6 +2,7 @@
 #include "core/waterfront_traffic.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +22,7 @@ void object_study_reset(
     boat_fleet_place(&study->fleet, 0, session->boat);
     Boat other;
     boat_reset(&other);
-    other.position = (Vector2) { -65, -12 };
+    other.position = (BoatVec2) { -65, -12 };
     other.heading = PI / 2;
     boat_fleet_place(&study->fleet, 1, other);
     study->other_life = study->fleet.state.slots[1].life;
@@ -43,7 +44,7 @@ static void object_track(
     ObjectStudy *study, const Boat *boat, const BoatWorld *world, double time, unsigned id)
 {
     BoatWakeStern s = boat_wake_stern(boat, world, time);
-    if (!boat_wake_objects_track(&study->wakes, id, (Vector2) { (float)s.x, (float)s.z },
+    if (!boat_wake_objects_track(&study->wakes, id, (BoatVec2) { (float)s.x, (float)s.z },
             (float)hypot(s.vx, s.vz), (float)s.wet)) {
         fprintf(stderr, "Wake object emission contract failed.\n");
         exit(1);
@@ -68,7 +69,7 @@ static BoatInput rival_input(ObjectStudy *study)
         if (study->recovery_time >= 2)
             boat_fleet_request_spawn(&study->fleet, 1);
     }
-    Vector2 delta = Vector2Subtract(route[study->waypoint], other->position);
+    Vector2 delta = Vector2Subtract(route[study->waypoint], boat_vec2_to_rl(other->position));
     if (Vector2Length(delta) < 16)
         study->waypoint = (study->waypoint + 1) % 4;
     float target = atan2f(delta.x, -delta.y);
@@ -137,7 +138,7 @@ BoatInput demo_input(const Boat *boat, const BoatWater *water, bool studies, int
             .throttle_rate = Clamp(
                 (throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1) };
     }
-    if (water->wake_amplitude != 0 || Vector2LengthSqr(water->current) > 0) {
+    if (water->wake_amplitude != 0 || Vector2LengthSqr(boat_vec2_to_rl(water->current)) > 0) {
         // Let the source become visible, approach its spreading wake, then recover in neutral.
         float target = tick < 720 ? 0 : tick < 1200 ? .65f : 0;
         return (BoatInput) { .throttle_rate

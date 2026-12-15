@@ -2,6 +2,7 @@
 // buoys, the objective panel and the minimap marks. Offline capture only; never joins a room.
 #include "core/boat_location.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_ui.h"
 #include "render/boat_view.h"
 #include "support/boat_test_scenery.h"
@@ -40,7 +41,7 @@ int main(int argc, char **argv)
         .rows = { { "hunt", "HUNT", 1 }, { "crew_1", "CREW 1", 1 }, { "crew_2", "CREW 2", 0 } } };
     Boat boat;
     boat_reset(&boat);
-    boat.position = (Vector2) { -350, 40 };
+    boat.position = (BoatVec2) { -350, 40 };
     boat.heading = 0; // Forward is (sin, -cos): towards the mark.
     BoatWorld world;
     boat_world_init(&world, &resources, (BoatWater) { 0 });
@@ -68,14 +69,15 @@ int main(int argc, char **argv)
     BeginTextureMode(target);
     DrawTexture(scene, 0, 0, WHITE);
     // The corner chart as the game places it, then the objective panel under the roster's place.
-    const Image *chart
-        = boat_minimap_compose(&minimap, BOAT_MINIMAP_CORNER, NULL, boat.position, boat.heading);
+    const Image *chart = boat_minimap_compose(
+        &minimap, BOAT_MINIMAP_CORNER, NULL, boat_vec2_to_rl(boat.position), boat.heading);
     Rectangle bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, WIDTH, HEIGHT);
     Texture2D chart_texture = LoadTextureFromImage(*chart);
     DrawTexture(chart_texture, (int)bounds.x, (int)bounds.y, WHITE);
     wake_room_draw_objective(&net, WIDTH - 12, (int)(bounds.y + bounds.height) + 6);
     // The labelled chart, for judging the marks' circles and names.
-    chart = boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, boat.position, boat.heading);
+    chart = boat_minimap_compose(
+        &minimap, BOAT_MINIMAP_CHART, NULL, boat_vec2_to_rl(boat.position), boat.heading);
     Rectangle large = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART, WIDTH, HEIGHT);
     Texture2D large_texture = LoadTextureFromImage(*chart);
     DrawTexture(large_texture, 8, (int)large.y > 0 ? (int)large.y : 8, WHITE);

@@ -25,8 +25,8 @@ typedef enum { BOAT_WATERBORNE, BOAT_AIRBORNE, BOAT_LANDING, BOAT_CAPSIZED } Boa
 // Physical boat state. Cosmetic particles, cloth and camera follow live in BoatPresentation;
 // course progress and the clock live in BoatSession.
 typedef struct {
-    Vector2 position; // Water-plane X/Z coordinates.
-    Vector2 velocity;
+    BoatVec2 position; // Water-plane X/Z coordinates.
+    BoatVec2 velocity;
     float heading; // Zero faces north (-Z); positive turns right.
     float throttle; // Signed thrust command, -1 (reverse) through 0 (idle) to 1 (forward).
     // Actual signed propulsion after deterministic engine response, -1..1.
@@ -46,7 +46,7 @@ typedef struct {
     float engine_angle; // Radians of thrust deflection; positive pushes stern to port.
     float yaw_velocity; // Heading change in radians/second, integrated from stern torque.
     float physical_wake_time;
-    Vector2 physical_wake_start;
+    BoatVec2 physical_wake_start;
 } Boat;
 
 // A hull's contact footprint: metres from the boat's position to the bow and the stern, and half
@@ -99,7 +99,7 @@ void boat_step_handling(
 // the separating-axis normal pushing A away from B, its penetration depth and both lever arms
 // to the shared contact point.
 typedef struct {
-    Vector2 normal, arm_a, arm_b;
+    BoatVec2 normal, arm_a, arm_b;
     float depth;
 } BoatPairContact;
 bool boat_pair_contact(const Boat *a, const Boat *b, BoatPairContact *contact);

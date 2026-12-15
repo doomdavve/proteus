@@ -34,7 +34,7 @@ typedef enum {
 
 // A line through CENTRE across the unit DIRECTION of travel, HALF_WIDTH to either side.
 typedef struct {
-    Vector2 centre, direction;
+    BoatVec2 centre, direction;
     float half_width;
 } BoatRaceGate;
 
@@ -42,7 +42,7 @@ typedef struct BoatRaceCourse {
     BoatRaceGate start; // Visible start line; progress and early recoveries measure from it.
     BoatRaceGate gates[BOAT_RACE_GATES];
     unsigned gate_count;
-    Vector2 grid[BOAT_FLEET_SLOTS]; // Abreast behind the start line, facing its direction.
+    BoatVec2 grid[BOAT_FLEET_SLOTS]; // Abreast behind the start line, facing its direction.
     // Authored crossing source; STARTED is relative to GO (negative for a pre-roll).
     BoatVesselWake source;
     BoatStorm storm; // Authored local weather patch; STARTED relative to GO.
@@ -67,7 +67,7 @@ typedef struct {
 } BoatRaceEntrant;
 
 typedef struct {
-    Vector2 previous; // Position at the last observation of this life.
+    BoatVec2 previous; // Position at the last observation of this life.
     uint64_t capsized_at;
     uint32_t identity; // Zero when absent; a new value for every join.
     uint32_t life; // Fleet life last observed.
@@ -121,7 +121,7 @@ void boat_race_observe(BoatRace *race, BoatFleet *fleet, BoatRaceOutput *out);
 // once. Held boats (grid, countdown, parked) ignore it.
 void boat_race_reset(BoatRace *race, BoatFleet *fleet, unsigned slot);
 // Swept forward crossing of GATE from A to B: the fraction along the segment, or -1.
-float boat_race_cross(const BoatRaceGate *gate, Vector2 a, Vector2 b);
+float boat_race_cross(const BoatRaceGate *gate, BoatVec2 a, BoatVec2 b);
 // Metres along the current segment (the last cleared gate, or the start, to the next).
 float boat_race_progress(const BoatRace *race, const BoatFleet *fleet, unsigned slot);
 // Live position of an entrant among this round's entrants: fixed places for finishers, then

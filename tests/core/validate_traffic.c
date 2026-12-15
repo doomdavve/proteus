@@ -7,8 +7,9 @@
 #include "render/boat_view.h"
 #include "support/boat_test_session.h"
 
+#include "core/boat_math.h"
 #include "raylib.h"
-#include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <float.h>
 #include <math.h>
@@ -28,14 +29,14 @@ static int check_vertical_contacts(void)
     BoatWater water = { 0 };
     for (int i = 0; i < WATERFRONT_TRAFFIC_VESSELS; ++i) {
         WaterfrontVesselMotion ship = waterfront_traffic_motion(i, 40);
-        Vector2 p = { -ship.position.x, ship.position.z };
+        BoatVec2 p = { -ship.position.x, ship.position.z };
         CHECK(waterfront_traffic_contact_height(p, 0, 2, 1.6f, .75f, -.4f, 2, water, 40, NULL));
         CHECK(!waterfront_traffic_contact_height(p, 0, 2, 1.6f, .75f, 30, 32, water, 40, NULL));
         CHECK(!waterfront_traffic_contact_height(p, 0, 2, 1.6f, .75f, -30, -28, water, 40, NULL));
     }
     const WaterfrontBerth *berths = waterfront_harbor_berths();
     for (int i = 0; i < WATERFRONT_HARBOR_BOATS; ++i) {
-        Vector2 p = { -berths[i].position.x, berths[i].position.z };
+        BoatVec2 p = { -berths[i].position.x, berths[i].position.z };
         CHECK(waterfront_harbor_contact_height(p, .35f, -.4f, 2, water, 0, NULL));
         CHECK(!waterfront_harbor_contact_height(p, .35f, 30, 32, water, 0, NULL));
         BoatModelSpec spec = waterfront_harbor_spec(i);
@@ -43,38 +44,38 @@ static int check_vertical_contacts(void)
             CHECK(waterfront_harbor_contact_height(p, .35f, 4, 5, water, 0, NULL));
     }
     // Quay remains solid above a low pontoon's clearance height.
-    CHECK(waterfront_harbor_contact_height((Vector2) { 27.55f, 182 }, .35f, 3, 4, water, 0, NULL));
-    CHECK(!waterfront_harbor_contact_height((Vector2) { 20, 182 }, .35f, 3, 4, water, 0, NULL));
+    CHECK(waterfront_harbor_contact_height((BoatVec2) { 27.55f, 182 }, .35f, 3, 4, water, 0, NULL));
+    CHECK(!waterfront_harbor_contact_height((BoatVec2) { 20, 182 }, .35f, 3, 4, water, 0, NULL));
     return 0;
 }
 
-static bool near(Vector3 a, Vector3 b, float tolerance)
+static bool near(BoatVec3 a, BoatVec3 b, float tolerance)
 {
-    return Vector3Distance(a, b) < tolerance;
+    return boat_vec3_dist(a, b) < tolerance;
 }
 
 static bool footprints_overlap(
-    Vector2 a, float ah, float al, float ab, Vector2 b, float bh, float bl, float bb)
+    BoatVec2 a, float ah, float al, float ab, BoatVec2 b, float bh, float bl, float bb)
 {
     // Independent projection of the four physical rectangle vertices onto both frames.
-    Vector2 points[2][4], axes[4];
+    BoatVec2 points[2][4], axes[4];
     float headings[] = { ah, bh }, lengths[] = { al, bl }, beams[] = { ab, bb };
-    Vector2 centers[] = { a, b };
+    BoatVec2 centers[] = { a, b };
     for (int hull = 0; hull < 2; ++hull) {
-        Vector2 right = { cosf(headings[hull]), -sinf(headings[hull]) };
-        Vector2 forward = { -sinf(headings[hull]), -cosf(headings[hull]) };
+        BoatVec2 right = { cosf(headings[hull]), -sinf(headings[hull]) };
+        BoatVec2 forward = { -sinf(headings[hull]), -cosf(headings[hull]) };
         axes[hull * 2] = right;
         axes[hull * 2 + 1] = forward;
         for (int corner = 0; corner < 4; ++corner)
-            points[hull][corner] = Vector2Add(centers[hull],
-                Vector2Add(Vector2Scale(right, (corner & 1 ? 1 : -1) * beams[hull] * .5f),
-                    Vector2Scale(forward, (corner & 2 ? 1 : -1) * lengths[hull] * .5f)));
+            points[hull][corner] = boat_vec2_add(centers[hull],
+                boat_vec2_add(boat_vec2_scale(right, (corner & 1 ? 1 : -1) * beams[hull] * .5f),
+                    boat_vec2_scale(forward, (corner & 2 ? 1 : -1) * lengths[hull] * .5f)));
     }
     for (int i = 0; i < 4; ++i) {
         float low[2] = { INFINITY, INFINITY }, high[2] = { -INFINITY, -INFINITY };
         for (int hull = 0; hull < 2; ++hull)
             for (int corner = 0; corner < 4; ++corner) {
-                float value = Vector2DotProduct(points[hull][corner], axes[i]);
+                float value = boat_vec2_dot(points[hull][corner], axes[i]);
                 low[hull] = fminf(low[hull], value);
                 high[hull] = fmaxf(high[hull], value);
             }
@@ -87,13 +88,13 @@ static bool footprints_overlap(
 static bool hulls_clear(const Boat *boat, double time)
 {
     // Player geometry is offset 0.2 m toward its 2.0 m bow / 1.6 m stern.
-    Vector2 center = { -boat->position.x - .2f * sinf(boat->heading),
+    BoatVec2 center = { -boat->position.x - .2f * sinf(boat->heading),
         boat->position.y - .2f * cosf(boat->heading) };
     for (int i = 0; i < WATERFRONT_TRAFFIC_VESSELS; ++i) {
         BoatModelSpec s = waterfront_traffic_spec(i);
         WaterfrontVesselMotion m = waterfront_traffic_motion(i, time);
         if (footprints_overlap(center, boat->heading, 3.6f, 1.5f,
-                (Vector2) { m.position.x, m.position.z }, m.heading, s.length, s.beam))
+                (BoatVec2) { m.position.x, m.position.z }, m.heading, s.length, s.beam))
             return false;
     }
     return test_river_water(boat->position, .5f);
@@ -107,7 +108,7 @@ static int check_long_session(void)
     const double epochs[] = { 3600.3, 86400.3, 30 * 86400.3 };
     WaterfrontTrafficFrame frame;
     WaterfrontSceneFrame gulls = { 0 }, next = { 0 };
-    Vector3 far = { 10000, 0, 10000 };
+    BoatVec3 far = { 10000, 0, 10000 };
     for (int e = 0; e < 3; ++e) {
         double time = epochs[e];
         waterfront_traffic_evaluate(boat_water_gentle(), time, &frame);
@@ -117,9 +118,9 @@ static int check_long_session(void)
             WaterfrontVesselMotion lap
                 = waterfront_traffic_motion(i, time - floor(time / period) * period);
             CHECK(near(m.position, lap.position, .001f) && near(m.velocity, lap.velocity, .001f));
-            Vector3 finite_difference
-                = Vector3Scale(Vector3Subtract(waterfront_traffic_motion(i, time + .01).position,
-                                   waterfront_traffic_motion(i, time - .01).position),
+            BoatVec3 finite_difference
+                = boat_vec3_scale(boat_vec3_sub(waterfront_traffic_motion(i, time + .01).position,
+                                      waterfront_traffic_motion(i, time - .01).position),
                     50);
             CHECK(near(m.velocity, finite_difference, .03f));
             // Rendered pose, moving contact, and route sample use one time evaluation.
@@ -128,7 +129,7 @@ static int check_long_session(void)
             CHECK(
                 vessel->pose.position.x == m.position.x && vessel->pose.position.z == m.position.z);
             WaterfrontTrafficContact contact;
-            CHECK(waterfront_traffic_contact((Vector2) { -m.position.x, m.position.z }, m.heading,
+            CHECK(waterfront_traffic_contact((BoatVec2) { -m.position.x, m.position.z }, m.heading,
                 2, 1.6f, .75f, time, &contact));
             if (contact.vessel != i)
                 fprintf(stderr, "contact i=%d actual=%d\n", i, contact.vessel);
@@ -136,12 +137,12 @@ static int check_long_session(void)
         }
         for (int j = 0; j < frame.wake_count; ++j)
             CHECK(test_river_water(
-                (Vector2) { -frame.wakes[j].pose.position.x, frame.wakes[j].pose.position.z },
+                (BoatVec2) { -frame.wakes[j].pose.position.x, frame.wakes[j].pose.position.z },
                 .5f));
-        waterfront_boating_gulls(time, far, (Vector3) { 0 }, &gulls);
-        waterfront_boating_gulls(time + 1 / 120.0, far, (Vector3) { 0 }, &next);
+        waterfront_boating_gulls(time, boat_vec3_to_rl(far), (Vector3) { 0 }, &gulls);
+        waterfront_boating_gulls(time + 1 / 120.0, boat_vec3_to_rl(far), (Vector3) { 0 }, &next);
         for (int i = 0; i < gulls.gull_count; ++i) {
-            float step = Vector3Distance(gulls.gulls[i][0].position, next.gulls[i][0].position);
+            float step = boat_vec3_dist(gulls.gulls[i][0].position, next.gulls[i][0].position);
             // Fastest followers fly about 13 m/s; float time would freeze or jump at 30 days.
             CHECK(step > 1e-4f && step < .25f);
             CHECK(fabsf(gulls.gulls[i][1].rotation.x - next.gulls[i][1].rotation.x) < .2f);
@@ -153,10 +154,10 @@ static int check_long_session(void)
 // L4.1 independent reference: the compiled four-group equations before extraction. It uses
 // only explicit time and the default traffic evaluator, so it catches phase, cue, conversion
 // and avoidance drift rather than repeating the new evaluator.
-static Vector3 legacy_gull_path(int index, double time, float *alarm)
+static BoatVec3 legacy_gull_path(int index, double time, float *alarm)
 {
     int group = index / 8, bird = index % 8;
-    static const Vector3 roosts[]
+    static const BoatVec3 roosts[]
         = { { 15, 0, 38 }, { 16, 0, -20 }, { -70, 0, -245 }, { 135, 0, -235 } };
     double social_time = time - bird * .21f;
     float cue = .5f + .5f * sinf(boat_phase(.31f, social_time) + group * 1.9f);
@@ -169,44 +170,45 @@ static Vector3 legacy_gull_path(int index, double time, float *alarm)
         + .18f * sinf(boat_phase(.23f, time) + bird * 1.3f);
     float radius = 13 + (bird % 3) * 3.2f + 5 * feeding + 7 * *alarm
         + 1.2f * sinf(boat_phase(.37f, time) + bird * 2.1f);
-    Vector3 center = roosts[group];
+    BoatVec3 center = roosts[group];
     if (group == 2) {
         WaterfrontVesselMotion boat = waterfront_traffic_motion(1, time);
-        center = Vector3Subtract(boat.position, Vector3Scale(Vector3Normalize(boat.velocity), 18));
+        center = boat_vec3_sub(boat.position, boat_vec3_scale(boat_vec3_norm(boat.velocity), 18));
     }
-    return (Vector3) { center.x + radius * cosf(angle),
+    return (BoatVec3) { center.x + radius * cosf(angle),
         5 + group * 2 + (bird % 3) * 1.1f + 1.1f * sinf(boat_phase(.83f, time) + bird * 1.7f)
             - 2.5f * feeding + 6 * *alarm,
         center.z + radius * .75f * sinf(angle) };
 }
 
-static Vector3 legacy_avoid(Vector3 p, Vector3 source, float radius, float strength, float *alarm)
+static BoatVec3 legacy_avoid(
+    BoatVec3 p, BoatVec3 source, float radius, float strength, float *alarm)
 {
-    Vector3 away = { p.x - source.x, 0, p.z - source.z };
-    float response = expf(-Vector3LengthSqr(away) / (radius * radius));
+    BoatVec3 away = { p.x - source.x, 0, p.z - source.z };
+    float response = expf(-boat_vec3_len_sqr(away) / (radius * radius));
     *alarm = fmaxf(*alarm, response * strength);
-    p = Vector3Add(p, Vector3Scale(away, response * strength * .4f));
+    p = boat_vec3_add(p, boat_vec3_scale(away, response * strength * .4f));
     p.y += response * strength * 7;
     return p;
 }
 
-static Vector3 legacy_gull_position(
-    int index, double time, Vector3 player, Vector3 velocity, float *alarm)
+static BoatVec3 legacy_gull_position(
+    int index, double time, BoatVec3 player, BoatVec3 velocity, float *alarm)
 {
-    Vector3 p = legacy_gull_path(index, time, alarm);
-    Vector3 separation = { 0 };
+    BoatVec3 p = legacy_gull_path(index, time, alarm);
+    BoatVec3 separation = { 0 };
     for (int neighbor = index / 8 * 8; neighbor < index / 8 * 8 + 8; ++neighbor) {
         if (neighbor == index)
             continue;
         float ignored;
-        Vector3 delta = Vector3Subtract(p, legacy_gull_path(neighbor, time, &ignored));
-        separation
-            = Vector3Add(separation, Vector3Scale(delta, 2 * expf(-Vector3LengthSqr(delta) / 16)));
+        BoatVec3 delta = boat_vec3_sub(p, legacy_gull_path(neighbor, time, &ignored));
+        separation = boat_vec3_add(
+            separation, boat_vec3_scale(delta, 2 * expf(-boat_vec3_len_sqr(delta) / 16)));
     }
-    p = Vector3Add(p, separation);
-    float speed = Vector3Length(velocity);
-    p = legacy_avoid(p, Vector3Add(player, Vector3Scale(velocity, .8f)), 10 + fminf(speed, 12),
-        .45f + fminf(speed * .08f, .9f), alarm);
+    p = boat_vec3_add(p, separation);
+    float speed = boat_vec3_len(velocity);
+    p = legacy_avoid(p, boat_vec3_add(player, boat_vec3_scale(velocity, .8f)),
+        10 + fminf(speed, 12), .45f + fminf(speed * .08f, .9f), alarm);
     for (int vessel = 0; vessel < WATERFRONT_TRAFFIC_VESSELS; ++vessel) {
         WaterfrontVesselMotion boat = waterfront_traffic_motion(vessel, time);
         p = legacy_avoid(p, boat.position, vessel == 3 ? 23 : 9, .65f, alarm);
@@ -215,26 +217,26 @@ static Vector3 legacy_gull_position(
 }
 
 static void legacy_gulls(
-    double time, Vector3 player, Vector3 velocity, Transform3D out[WATERFRONT_HARBOR_GULLS][3])
+    double time, BoatVec3 player, BoatVec3 velocity, Transform3D out[WATERFRONT_HARBOR_GULLS][3])
 {
     for (int i = 0; i < WATERFRONT_HARBOR_GULLS; ++i) {
         float alarm, ignored;
-        Vector3 p = legacy_gull_position(i, time, player, velocity, &alarm);
+        BoatVec3 p = legacy_gull_position(i, time, player, velocity, &alarm);
         const float dt = .06f;
-        Vector3 before = legacy_gull_position(
-            i, time - dt, Vector3Subtract(player, Vector3Scale(velocity, dt)), velocity, &ignored);
-        Vector3 after = legacy_gull_position(
-            i, time + dt, Vector3Add(player, Vector3Scale(velocity, dt)), velocity, &ignored);
-        Vector3 forward = Vector3Normalize(Vector3Subtract(after, before));
-        Vector3 incoming = Vector3Normalize(Vector3Subtract(p, before));
-        Vector3 outgoing = Vector3Normalize(Vector3Subtract(after, p));
+        BoatVec3 before = legacy_gull_position(
+            i, time - dt, boat_vec3_sub(player, boat_vec3_scale(velocity, dt)), velocity, &ignored);
+        BoatVec3 after = legacy_gull_position(
+            i, time + dt, boat_vec3_add(player, boat_vec3_scale(velocity, dt)), velocity, &ignored);
+        BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(after, before));
+        BoatVec3 incoming = boat_vec3_norm(boat_vec3_sub(p, before));
+        BoatVec3 outgoing = boat_vec3_norm(boat_vec3_sub(after, p));
         float yaw = atan2f(-forward.z, forward.x);
-        float pitch = asinf(Clamp(forward.y, -.8f, .8f));
-        float bank = Clamp(-Vector3CrossProduct(incoming, outgoing).y * 22, -.65f, .65f);
+        float pitch = asinf(boat_clamp(forward.y, -.8f, .8f));
+        float bank = boat_clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
         float beat = boat_phase(BOAT_TWO_PI * (1.7f + (i % 5) * .09f), time);
         float phase = beat + i * 1.37f * 2 * PI;
         float effort = .5f + .5f * sinf(boat_phase(.72f, time) + i * 2.1f);
-        effort = Clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
+        effort = boat_clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
         float flap = .65f * effort * sinf(phase);
         float size = .78f + (i % 5) * .045f;
         for (int part = 0; part < 3; ++part) {
@@ -250,11 +252,11 @@ static void legacy_gulls(
 static int check_gulls(void)
 {
     WaterfrontSceneFrame previous = { 0 }, frame = { 0 }, sought = { 0 };
-    Vector3 far = { 10000, 0, 10000 };
+    BoatVec3 far = { 10000, 0, 10000 };
     for (int t = 0; t <= 12; ++t) {
         Transform3D legacy[WATERFRONT_HARBOR_GULLS][3];
-        legacy_gulls(t * 7.25, far, (Vector3) { 0 }, legacy);
-        waterfront_boating_gulls(t * 7.25, far, (Vector3) { 0 }, &frame);
+        legacy_gulls(t * 7.25, far, (BoatVec3) { 0 }, legacy);
+        waterfront_boating_gulls(t * 7.25, boat_vec3_to_rl(far), (Vector3) { 0 }, &frame);
         for (int i = 0; i < WATERFRONT_HARBOR_GULLS; ++i)
             for (int part = 0; part < 3; ++part) {
                 CHECK(near(legacy[i][part].position, frame.gulls[i][part].position, 1e-5f));
@@ -262,19 +264,19 @@ static int check_gulls(void)
                 CHECK(near(legacy[i][part].scale, frame.gulls[i][part].scale, 1e-5f));
             }
     }
-    waterfront_boating_gulls(0, far, (Vector3) { 0 }, &previous);
+    waterfront_boating_gulls(0, boat_vec3_to_rl(far), (Vector3) { 0 }, &previous);
     for (int tick = 0; tick <= 2400; ++tick) {
         float time = tick / 20.0f;
-        waterfront_boating_gulls(time, far, (Vector3) { 0 }, &frame);
-        waterfront_boating_gulls(120 - time, far, (Vector3) { 0 }, &sought);
-        waterfront_boating_gulls(time, far, (Vector3) { 0 }, &sought);
+        waterfront_boating_gulls(time, boat_vec3_to_rl(far), (Vector3) { 0 }, &frame);
+        waterfront_boating_gulls(120 - time, boat_vec3_to_rl(far), (Vector3) { 0 }, &sought);
+        waterfront_boating_gulls(time, boat_vec3_to_rl(far), (Vector3) { 0 }, &sought);
         CHECK(frame.gull_count == WATERFRONT_HARBOR_GULLS);
         for (int i = 0; i < frame.gull_count; ++i) {
-            Vector3 p = frame.gulls[i][0].position;
+            BoatVec3 p = frame.gulls[i][0].position;
             CHECK(isfinite(p.x) && isfinite(p.y) && isfinite(p.z) && p.y > 1);
-            CHECK(Vector3Distance(p, previous.gulls[i][0].position) < 1.5f);
+            CHECK(boat_vec3_dist(p, previous.gulls[i][0].position) < 1.5f);
             for (int j = i / 8 * 8; j < i; ++j)
-                CHECK(Vector3Distance(p, frame.gulls[j][0].position) > 2);
+                CHECK(boat_vec3_dist(p, frame.gulls[j][0].position) > 2);
             for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part) {
                 Transform3D a = frame.gulls[i][part], b = sought.gulls[i][part];
                 CHECK(near(a.position, b.position, 1e-6f) && near(a.rotation, b.rotation, 1e-6f));
@@ -293,22 +295,22 @@ static int check_gulls(void)
         if (tick)
             for (int i = 0; i < frame.gull_count; ++i)
                 CHECK(
-                    Vector3Distance(frame.gulls[i][0].position, previous.gulls[i][0].position) < 1);
+                    boat_vec3_dist(frame.gulls[i][0].position, previous.gulls[i][0].position) < 1);
         previous = frame;
     }
-    waterfront_boating_gulls(3, far, (Vector3) { 0 }, &frame);
-    Vector3 stimulus = frame.gulls[0][0].position;
+    waterfront_boating_gulls(3, boat_vec3_to_rl(far), (Vector3) { 0 }, &frame);
+    BoatVec3 stimulus = frame.gulls[0][0].position;
     stimulus.y = 0;
-    waterfront_boating_gulls(3, stimulus, (Vector3) { 0 }, &sought);
+    waterfront_boating_gulls(3, boat_vec3_to_rl(stimulus), (Vector3) { 0 }, &sought);
     CHECK(sought.gulls[0][0].position.y > frame.gulls[0][0].position.y + 2);
     float idle_height = sought.gulls[0][0].position.y;
-    waterfront_boating_gulls(3, stimulus, (Vector3) { 8, 0, 0 }, &sought);
+    waterfront_boating_gulls(3, boat_vec3_to_rl(stimulus), (Vector3) { 8, 0, 0 }, &sought);
     CHECK(sought.gulls[0][0].position.y > idle_height + 1);
     BoatSession boat;
     boat_session_init(&boat, test_world(TEST_RIVER), (BoatWater) { 0 });
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-    waterfront_boating_gulls(boat_session_time(&boat), frame.player.hull.position,
+    waterfront_boating_gulls(boat_session_time(&boat), boat_vec3_to_rl(frame.player.hull.position),
         (Vector3) { -boat.boat.velocity.x, 0, boat.boat.velocity.y }, &sought);
     CHECK(frame.gull_count == WATERFRONT_HARBOR_GULLS);
     CHECK(!memcmp(frame.gulls, sought.gulls, sizeof(frame.gulls)));
@@ -330,7 +332,7 @@ static int check_flock_definition(void)
     CHECK(waterfront_flock_validate(defaults, &diagnostic));
     CHECK(waterfront_flock_has_content(defaults));
     WaterfrontFlockFrame frame, other, direct;
-    Vector3 far = { 10000, 0, 10000 }, zero = { 0 };
+    BoatVec3 far = { 10000, 0, 10000 }, zero = { 0 };
     waterfront_flock_evaluate(defaults, NULL, 17.25, far, zero, &frame);
     CHECK(frame.count == WATERFRONT_FLOCK_MAX_BIRDS);
     for (int i = 0; i < frame.count; ++i)
@@ -370,7 +372,7 @@ static int check_flock_definition(void)
     // Player proximity raises nearby birds; authored traffic does the same.
     waterfront_flock_evaluate(&custom, NULL, 3, far, zero, &other);
     float idle = other.birds[0][0].position.y;
-    Vector3 player = other.birds[0][0].position;
+    BoatVec3 player = other.birds[0][0].position;
     player.y = 0;
     waterfront_flock_evaluate(&custom, NULL, 3, player, zero, &other);
     CHECK(other.birds[0][0].position.y > idle + 1);
@@ -391,7 +393,7 @@ static int check_flock_definition(void)
         CHECK(!memcmp(&frame, &other, sizeof(frame)));
         if (tick)
             for (int i = 0; i < frame.count; ++i)
-                CHECK(Vector3Distance(frame.birds[i][0].position, direct.birds[i][0].position) < 4);
+                CHECK(boat_vec3_dist(frame.birds[i][0].position, direct.birds[i][0].position) < 4);
         direct = frame;
     }
     return 0;
@@ -402,8 +404,8 @@ static int check_flock_definition(void)
 static int check_upstream(void)
 {
     const BoatMap *map = &test_world(BOAT_LOCATION_OUTER)->map;
-    Vector2 axis = Vector2Normalize(
-        Vector2Subtract(WATERFRONT_HISINGSBRON_SOUTH, WATERFRONT_HISINGSBRON_NORTH));
+    BoatVec2 axis
+        = boat_vec2_norm(boat_vec2_sub(WATERFRONT_HISINGSBRON_SOUTH, WATERFRONT_HISINGSBRON_NORTH));
     int passages = 0;
     for (int i = WATERFRONT_TRAFFIC_VESSELS; i < WATERFRONT_TRAFFIC_ALL; ++i) {
         BoatModelSpec spec = waterfront_traffic_spec(i);
@@ -418,19 +420,19 @@ static int check_upstream(void)
                 = waterfront_traffic_motion(i, t + WATERFRONT_UPSTREAM_PERIOD);
             CHECK(near(m.position, repeat.position, .01f));
             CHECK(near(m.velocity, repeat.velocity, .01f));
-            CHECK(Vector3Distance(m.position, previous.position) < 6.1f);
-            CHECK(Vector3Distance(m.velocity, previous.velocity) < 1.7f);
-            stopped |= Vector3Length(m.velocity) < .001f;
+            CHECK(boat_vec3_dist(m.position, previous.position) < 6.1f);
+            CHECK(boat_vec3_dist(m.velocity, previous.velocity) < 1.7f);
+            stopped |= boat_vec3_len(m.velocity) < .001f;
             Transform3D pose
                 = { .position = m.position, .rotation = { 0, m.heading, 0 }, .scale = { 1, 1, 1 } };
             for (int corner = 0; corner < 4; ++corner) {
-                Vector3 p = boat_model_point(pose,
-                    (Vector3) { (corner & 1 ? 1 : -1) * spec.beam * .5f, 0,
+                BoatVec3 p = boat_model_point(pose,
+                    (BoatVec3) { (corner & 1 ? 1 : -1) * spec.beam * .5f, 0,
                         (corner & 2 ? 1 : -1) * spec.length * .5f });
-                CHECK(boat_map_water(map, (Vector2) { -p.x, p.z }, 2));
+                CHECK(boat_map_water(map, (BoatVec2) { -p.x, p.z }, 2));
             }
             if (i == WATERFRONT_TRAFFIC_VESSELS + WATERFRONT_UPSTREAM_SCHOONER) {
-                Vector2 d = { m.position.x - WATERFRONT_HISINGSBRON_NORTH.x,
+                BoatVec2 d = { m.position.x - WATERFRONT_HISINGSBRON_NORTH.x,
                     m.position.z - WATERFRONT_HISINGSBRON_NORTH.y };
                 float across = axis.x * d.y - axis.y * d.x;
                 // Include half the hull and the width of the deck in the clearance check.
@@ -444,7 +446,7 @@ static int check_upstream(void)
         }
         CHECK(stopped == (i < WATERFRONT_TRAFFIC_ALL - 1));
         WaterfrontVesselMotion m = waterfront_traffic_motion(i, 300);
-        Vector2 p = { -m.position.x, m.position.z };
+        BoatVec2 p = { -m.position.x, m.position.z };
         WaterfrontTrafficContact contact;
         CHECK(!waterfront_traffic_contact_height(
             p, 0, 2, 1.6f, .75f, -.4f, 2, (BoatWater) { 0 }, 300, NULL));
@@ -499,12 +501,12 @@ static int check_route_definition(void)
             && near(direct.velocity, stepped.velocity, .002f));
     }
     for (int i = 0; i < WATERFRONT_TRAFFIC_VESSELS; ++i) {
-        Vector2 default_stops[8], route_stops[8];
+        BoatVec2 default_stops[8], route_stops[8];
         int a = waterfront_upstream_stops(i, default_stops, 8);
         int b = waterfront_route_stops(defaults, WATERFRONT_TRAFFIC_VESSELS + i, route_stops, 8);
         CHECK(a == b);
         for (int k = 0; k < a; ++k)
-            CHECK(Vector2Distance(default_stops[k], route_stops[k]) < 1e-5f);
+            CHECK(boat_vec2_dist(default_stops[k], route_stops[k]) < 1e-5f);
     }
     for (int step = 0; step <= 1200; ++step)
         CHECK(
@@ -617,7 +619,7 @@ static int check_open_leg(void)
     // The smoothstep midpoint and both clamped endpoints are explicit.
     WaterfrontVesselMotion start = waterfront_route_motion(&def, 0, 0);
     CHECK(fabs(start.position.x) < 1e-6f && fabs(start.position.z) < 1e-6f);
-    CHECK(Vector3Length(start.velocity) < 1e-6f);
+    CHECK(boat_vec3_len(start.velocity) < 1e-6f);
     BoatRoutePose tick_pose;
     CHECK(boat_route_leg_evaluate(&a->open_leg, 123, &tick_pose));
     WaterfrontVesselMotion tick_motion = waterfront_route_motion(&def, 0, boat_tick_seconds(123));
@@ -625,10 +627,10 @@ static int check_open_leg(void)
     CHECK(fabs(tick_motion.position.z - (float)tick_pose.z) < 1e-6f);
     WaterfrontVesselMotion middle = waterfront_route_motion(&def, 0, 5);
     CHECK(fabs(middle.position.x + 15) < 1e-5f && fabs(middle.position.z - 20) < 1e-5f);
-    CHECK(fabs(Vector3Length(middle.velocity) - 7.5f) < 1e-5f);
+    CHECK(fabs(boat_vec3_len(middle.velocity) - 7.5f) < 1e-5f);
     WaterfrontVesselMotion end = waterfront_route_motion(&def, 0, 10);
     CHECK(fabs(end.position.x + 30) < 1e-5f && fabs(end.position.z - 40) < 1e-5f);
-    CHECK(Vector3Length(end.velocity) < 1e-6f);
+    CHECK(boat_vec3_len(end.velocity) < 1e-6f);
     WaterfrontVesselMotion late = waterfront_route_motion(&def, 0, 10.5);
     CHECK(near(late.position, end.position, 1e-6f));
 
@@ -719,9 +721,14 @@ static int check_open_path(void)
     a->retain = 0xff;
     a->period = 5;
     a->open_path.count = 2;
-    BoatRouteLeg line = { .start_x = 0, .start_z = 0, .end_x = 0, .end_z = -10,
-        .duration_ticks = 240, .tick_seconds = BOAT_TICK_SECONDS,
-        .max_speed = 20, .max_acceleration = 100 };
+    BoatRouteLeg line = { .start_x = 0,
+        .start_z = 0,
+        .end_x = 0,
+        .end_z = -10,
+        .duration_ticks = 240,
+        .tick_seconds = BOAT_TICK_SECONDS,
+        .max_speed = 20,
+        .max_acceleration = 100 };
     a->open_path.pieces[0].shape.line = line;
     a->open_path.pieces[0].dwell_ticks = 120;
     line.start_z = -10;
@@ -730,9 +737,9 @@ static int check_open_path(void)
     WaterfrontRouteDiagnostic d;
     CHECK(waterfront_route_validate(&def, &d));
     WaterfrontVesselMotion stop = waterfront_route_motion(&def, 0, 2.5);
-    CHECK(fabsf(stop.position.z + 10) < 1e-5f && Vector3Length(stop.velocity) == 0);
+    CHECK(fabsf(stop.position.z + 10) < 1e-5f && boat_vec3_len(stop.velocity) == 0);
     WaterfrontVesselMotion end = waterfront_route_motion(&def, 0, 5);
-    CHECK(fabsf(end.position.z + 20) < 1e-5f && Vector3Length(end.velocity) == 0);
+    CHECK(fabsf(end.position.z + 20) < 1e-5f && boat_vec3_len(end.velocity) == 0);
     uint64_t hash = waterfront_route_digest(&def);
     a->open_path.pieces[1].shape.line.end_z = -21;
     CHECK(waterfront_route_digest(&def) != hash);
@@ -742,39 +749,51 @@ static int check_open_path(void)
     a->open_path.count = 3;
     a->open_path.pieces[0].dwell_ticks = 0;
     a->open_path.pieces[1] = (BoatRoutePathPiece) { .kind = BOAT_ROUTE_PATH_ARC,
-        .shape.arc = { .centre_x = 10, .centre_z = -10, .radius = 10,
-            .start_angle = PI, .sweep = PI / 2, .duration_ticks = 240,
-            .tick_seconds = BOAT_TICK_SECONDS, .max_speed = 20, .max_acceleration = 100 } };
+        .shape.arc = { .centre_x = 10,
+            .centre_z = -10,
+            .radius = 10,
+            .start_angle = PI,
+            .sweep = PI / 2,
+            .duration_ticks = 240,
+            .tick_seconds = BOAT_TICK_SECONDS,
+            .max_speed = 20,
+            .max_acceleration = 100 } };
     a->open_path.pieces[2] = (BoatRoutePathPiece) { .kind = BOAT_ROUTE_PATH_LINE,
-        .shape.line = { .start_x = 10, .start_z = -20, .end_x = 20, .end_z = -20,
-            .duration_ticks = 240, .tick_seconds = BOAT_TICK_SECONDS,
-            .max_speed = 20, .max_acceleration = 100 } };
+        .shape.line = { .start_x = 10,
+            .start_z = -20,
+            .end_x = 20,
+            .end_z = -20,
+            .duration_ticks = 240,
+            .tick_seconds = BOAT_TICK_SECONDS,
+            .max_speed = 20,
+            .max_acceleration = 100 } };
     a->period = 6;
     CHECK(waterfront_route_validate(&def, &d));
     WaterfrontVesselMotion before_join = waterfront_route_motion(&def, 0, boat_tick_seconds(239));
     WaterfrontVesselMotion after_join = waterfront_route_motion(&def, 0, boat_tick_seconds(240));
-    CHECK(Vector3Length(before_join.velocity) > 1 && Vector3Length(after_join.velocity) > 1);
-    CHECK(Vector3Distance(before_join.velocity, after_join.velocity) < .2f);
+    CHECK(boat_vec3_len(before_join.velocity) > 1 && boat_vec3_len(after_join.velocity) > 1);
+    CHECK(boat_vec3_dist(before_join.velocity, after_join.velocity) < .2f);
     WaterfrontVesselMotion turning = waterfront_route_motion(&def, 0, 3);
-    CHECK(turning.yaw_rate > 0 && Vector3Length(turning.velocity) > 0);
-    BoatSceneDefinition scene = { .version = BOAT_SCENE_VERSION, .traffic_present = true,
-        .traffic = def };
+    CHECK(turning.yaw_rate > 0 && boat_vec3_len(turning.velocity) > 0);
+    BoatSceneDefinition scene
+        = { .version = BOAT_SCENE_VERSION, .traffic_present = true, .traffic = def };
     BoatWater water = { .upstream = true };
     WaterfrontSceneFrame frame;
     waterfront_scene_evaluate_scene(&scene, 3, water, &frame);
     CHECK(frame.traffic.vessel_count == 1 && frame.traffic.wake_count > 0);
     CHECK(!memcmp(&frame.traffic.vessels[0].motion, &turning, sizeof(turning)));
     WaterfrontTrafficContact contact;
-    Vector2 point = { -turning.position.x, turning.position.z };
-    CHECK(waterfront_traffic_contact_height_scene(&scene, point, turning.heading, 2, 1.6f, .75f,
-        -.4f, 2, water, 3, &contact) && contact.vessel == 0);
-    CHECK(!waterfront_traffic_camera_clear_scene(&scene,
-        (Vector3) { turning.position.x, 1, turning.position.z }, 3, 0));
+    BoatVec2 point = { -turning.position.x, turning.position.z };
+    CHECK(waterfront_traffic_contact_height_scene(
+              &scene, point, turning.heading, 2, 1.6f, .75f, -.4f, 2, water, 3, &contact)
+        && contact.vessel == 0);
+    CHECK(!waterfront_traffic_camera_clear_scene(
+        &scene, (BoatVec3) { turning.position.x, 1, turning.position.z }, 3, 0));
     WaterfrontVesselMotion previous = waterfront_route_motion(&def, 0, 0);
     for (unsigned tick = 1; tick <= 720; ++tick) {
         WaterfrontVesselMotion current = waterfront_route_motion(&def, 0, boat_tick_seconds(tick));
-        CHECK(Vector3Length(current.velocity) <= 20.01f);
-        CHECK(Vector3Distance(current.velocity, previous.velocity) / BOAT_TICK_SECONDS < 100.5f);
+        CHECK(boat_vec3_len(current.velocity) <= 20.01f);
+        CHECK(boat_vec3_dist(current.velocity, previous.velocity) / BOAT_TICK_SECONDS < 100.5f);
         previous = current;
     }
     WaterfrontVesselMotion turn = waterfront_route_motion(&def, 0, 4);
@@ -783,9 +802,15 @@ static int check_open_path(void)
     CHECK(!waterfront_route_validate(&def, &d));
 
     a->open_path = (BoatRoutePath) { .count = 2, .loop = true };
-    BoatRouteArc loop = { .centre_x = 0, .centre_z = 0, .radius = 10,
-        .start_angle = 0, .sweep = BOAT_TWO_PI * .5, .duration_ticks = 600,
-        .tick_seconds = BOAT_TICK_SECONDS, .max_speed = 10, .max_acceleration = 20 };
+    BoatRouteArc loop = { .centre_x = 0,
+        .centre_z = 0,
+        .radius = 10,
+        .start_angle = 0,
+        .sweep = BOAT_TWO_PI * .5,
+        .duration_ticks = 600,
+        .tick_seconds = BOAT_TICK_SECONDS,
+        .max_speed = 10,
+        .max_acceleration = 20 };
     a->open_path.pieces[0].kind = BOAT_ROUTE_PATH_ARC;
     a->open_path.pieces[0].shape.arc = loop;
     loop.start_angle = BOAT_TWO_PI * .5;
@@ -795,9 +820,9 @@ static int check_open_path(void)
     CHECK(waterfront_route_validate(&def, &d));
     WaterfrontVesselMotion loop_start = waterfront_route_motion(&def, 0, 0);
     WaterfrontVesselMotion loop_end = waterfront_route_motion(&def, 0, 10);
-    CHECK(Vector3Distance(loop_start.position, loop_end.position) < 1e-4f);
-    CHECK(Vector3Distance(loop_start.velocity, loop_end.velocity) < 1e-4f);
-    CHECK(Vector3Length(loop_start.velocity) > 1);
+    CHECK(boat_vec3_dist(loop_start.position, loop_end.position) < 1e-4f);
+    CHECK(boat_vec3_dist(loop_start.velocity, loop_end.velocity) < 1e-4f);
+    CHECK(boat_vec3_len(loop_start.velocity) > 1);
     a->open_path.pieces[1].shape.arc.sweep *= .5;
     CHECK(!waterfront_route_validate(&def, &d));
     return 0;
@@ -936,7 +961,7 @@ static int check_composed_path_seeks(void)
     CHECK(pose.x > 10 && pose.speed > 0 && yaw_rate == 0);
     WaterfrontVesselMotion start = waterfront_route_motion(&def, 0, 0);
     CHECK(same_path_motion(start, waterfront_route_motion(&def, 0, -1)));
-    CHECK(start.position.x == 0 && start.position.z == 0 && Vector3Length(start.velocity) == 0
+    CHECK(start.position.x == 0 && start.position.z == 0 && boat_vec3_len(start.velocity) == 0
         && start.yaw_rate == 0);
     CHECK(boat_route_path_evaluate(&actor->open_path, 1, &pose, &yaw_rate));
     CHECK(pose.z < 0 && pose.speed > 0 && yaw_rate == 0);
@@ -981,7 +1006,7 @@ static int check_composed_path_seeks(void)
         CHECK(isfinite(motion.position.x) && isfinite(motion.position.z) && isfinite(motion.heading)
             && isfinite(motion.yaw_rate));
         CHECK(fabsf(motion.position.x) <= 10 && fabsf(motion.position.z) <= 10);
-        CHECK(Vector3Length(motion.velocity) <= 10);
+        CHECK(boat_vec3_len(motion.velocity) <= 10);
     }
     CHECK(same_path_motion(waterfront_route_motion(&def, 0, -boat_tick_seconds(1)),
         waterfront_route_motion(&def, 0, boat_tick_seconds(1439))));
@@ -1029,18 +1054,18 @@ static int check_scene_traffic(void)
         WaterfrontVesselMotion m = waterfront_traffic_motion_routes(&scene.traffic, i, 12);
         CHECK(!memcmp(&frame.traffic.vessels[i].motion, &m, sizeof(m)));
         CHECK(frame.traffic.vessels[i].pose.position.x == m.position.x);
-        Vector2 p = { -m.position.x, m.position.z };
+        BoatVec2 p = { -m.position.x, m.position.z };
         WaterfrontTrafficContact contact;
         CHECK(waterfront_traffic_contact_height_scene(
             &scene, p, m.heading, 2, 1.6f, .75f, -.4f, 2, water, 12, &contact));
         CHECK(contact.vessel == i);
         CHECK(!waterfront_traffic_camera_clear_scene(
-            &scene, (Vector3) { m.position.x, 1, m.position.z }, 12, 0));
+            &scene, (BoatVec3) { m.position.x, 1, m.position.z }, 12, 0));
     }
-    Vector3 passing = frame.traffic.vessels[0].pose.position;
+    BoatVec3 passing = frame.traffic.vessels[0].pose.position;
     CHECK(waterfront_traffic_camera_clear_scene(
-        &scene, (Vector3) { passing.x, 50, passing.z }, 12, 0));
-    CHECK(waterfront_traffic_camera_clear((Vector3) { 0, 50, 0 }, 12, 0));
+        &scene, (BoatVec3) { passing.x, 50, passing.z }, 12, 0));
+    CHECK(waterfront_traffic_camera_clear((BoatVec3) { 0, 50, 0 }, 12, 0));
     // Reordering arrays must not change identity or the pose drawn for either actor.
     BoatSceneDefinition reordered = scene;
     reordered.traffic.actors[0] = scene.traffic.actors[1];
@@ -1057,7 +1082,7 @@ static int check_scene_traffic(void)
     CHECK(other.traffic.vessel_count == 0 && other.traffic.wake_count == 0);
     WaterfrontVesselMotion m = waterfront_traffic_motion_routes(&reordered.traffic, 0, 12);
     CHECK(!waterfront_traffic_contact_height_scene(&removed,
-        (Vector2) { -m.position.x, m.position.z }, m.heading, 2, 1.6f, .75f, -.4f, 2, water, 12,
+        (BoatVec2) { -m.position.x, m.position.z }, m.heading, 2, 1.6f, .75f, -.4f, 2, water, 12,
         NULL));
     return 0;
 }
@@ -1088,23 +1113,23 @@ static int check_ferry_schedule(void)
         = waterfront_traffic_motion_routes(&scene.traffic, 0, depart[0] - .001);
     WaterfrontVesselMotion leaving
         = waterfront_traffic_motion_routes(&scene.traffic, 0, depart[0] + 2);
-    CHECK(Vector3Length(before.velocity) > .05f);
-    CHECK(Vector3Length(stopped.velocity) < .01f && Vector3Length(dwell_end.velocity) < .01f);
-    CHECK(Vector3Length(leaving.velocity) > 0 && Vector3Length(leaving.velocity) < 3);
-    CHECK(Vector3Distance(stopped.position, dwell_end.position) < .01f);
-    Vector2 stop_position;
+    CHECK(boat_vec3_len(before.velocity) > .05f);
+    CHECK(boat_vec3_len(stopped.velocity) < .01f && boat_vec3_len(dwell_end.velocity) < .01f);
+    CHECK(boat_vec3_len(leaving.velocity) > 0 && boat_vec3_len(leaving.velocity) < 3);
+    CHECK(boat_vec3_dist(stopped.position, dwell_end.position) < .01f);
+    BoatVec2 stop_position;
     CHECK(waterfront_route_stops(&scene.traffic, 0, &stop_position, 1) == 3);
     CHECK(
         hypotf(stopped.position.x - stop_position.x, stopped.position.z - stop_position.y) < .01f);
     WaterfrontVesselMotion lap = waterfront_traffic_motion_routes(&scene.traffic, 0, 1200);
-    CHECK(Vector3Distance(
+    CHECK(boat_vec3_dist(
               lap.position, waterfront_traffic_motion_routes(&scene.traffic, 0, 0).position)
         < .01f);
     BoatWater water = { .upstream = true };
     WaterfrontTrafficContact contact;
     CHECK(waterfront_traffic_contact_height_scene(&scene,
-        (Vector2) { -stopped.position.x, stopped.position.z }, stopped.heading, 2, 1.6f, .75f, -.4f,
-        2, water, arrive[0], &contact));
+        (BoatVec2) { -stopped.position.x, stopped.position.z }, stopped.heading, 2, 1.6f, .75f,
+        -.4f, 2, water, arrive[0], &contact));
     CHECK(contact.vessel == 0);
     // Stationary trail segments fade out; the same explicit time reloads one identical frame.
     WaterfrontTrafficFrame at_stop, at_leg, repeated;
@@ -1151,7 +1176,7 @@ static int check_bridge_safety(void)
             WATERFRONT_TRAFFIC_VESSELS + WATERFRONT_UPSTREAM_SCHOONER, w.crossing);
         WaterfrontTrafficContact contact;
         CHECK(
-            waterfront_traffic_contact_height((Vector2) { -m.position.x, m.position.z }, m.heading,
+            waterfront_traffic_contact_height((BoatVec2) { -m.position.x, m.position.z }, m.heading,
                 2, 1.6f, .75f, -.4f, 2, (BoatWater) { .upstream = true }, w.crossing, &contact));
     }
 
@@ -1181,8 +1206,7 @@ static int check_bridge_safety(void)
     return 0;
 }
 
-static int counted_motion(
-    const void *user, int actor, double time, WaterfrontVesselMotion *motion)
+static int counted_motion(const void *user, int actor, double time, WaterfrontVesselMotion *motion)
 {
     ++*(int *)user;
     *motion = waterfront_traffic_motion(actor, time);
@@ -1195,11 +1219,11 @@ static int check_flock_motion_queries(void)
     int calls = 0;
     WaterfrontFlockFrame counted, plain;
     waterfront_flock_evaluate_with(NULL, NULL, counted_motion, &calls, 17.25,
-        (Vector3) { 1e6f, 0, 1e6f }, (Vector3) { 0 }, &counted);
+        (BoatVec3) { 1e6f, 0, 1e6f }, (BoatVec3) { 0 }, &counted);
     CHECK(counted.count > 1);
     CHECK(calls > 0 && calls <= 3 * WATERFRONT_TRAFFIC_VESSELS);
     waterfront_flock_evaluate(
-        NULL, NULL, 17.25, (Vector3) { 1e6f, 0, 1e6f }, (Vector3) { 0 }, &plain);
+        NULL, NULL, 17.25, (BoatVec3) { 1e6f, 0, 1e6f }, (BoatVec3) { 0 }, &plain);
     CHECK(memcmp(&counted, &plain, sizeof(plain)) == 0);
     return 0;
 }
@@ -1227,16 +1251,16 @@ int main(void)
         for (int tick = 0; tick <= (int)ceilf(period * 12); ++tick) {
             float time = tick / 12.0f;
             WaterfrontVesselMotion m = waterfront_traffic_motion(i, time);
-            float speed = Vector3Length(m.velocity);
+            float speed = boat_vec3_len(m.velocity);
             CHECK(speed > .5f && speed < 6.2f && fabsf(m.yaw_rate) < .2f);
             Transform3D pose
                 = { .position = m.position, .rotation = { 0, m.heading, 0 }, .scale = { 1, 1, 1 } };
             for (int corner = 0; corner < 4; ++corner) {
-                Vector3 p = boat_model_point(pose,
-                    (Vector3) { (corner & 1 ? 1 : -1) * (spec.beam * .5f + 1.5f), 0,
+                BoatVec3 p = boat_model_point(pose,
+                    (BoatVec3) { (corner & 1 ? 1 : -1) * (spec.beam * .5f + 1.5f), 0,
                         (corner & 2 ? 1 : -1) * (spec.length * .5f + 1.5f) });
-                CHECK(test_river_water((Vector2) { -p.x, p.z }, .5f));
-                CHECK(!waterfront_harbor_contact((Vector2) { -p.x, p.z }, .5f, NULL));
+                CHECK(test_river_water((BoatVec2) { -p.x, p.z }, .5f));
+                CHECK(!waterfront_harbor_contact((BoatVec2) { -p.x, p.z }, .5f, NULL));
             }
         }
     }
@@ -1252,13 +1276,14 @@ int main(void)
         for (int tick = 0; tick < (int)period * 4; ++tick) {
             float t = tick / 4.0f;
             WaterfrontVesselMotion m = waterfront_traffic_motion(i, t);
-            Vector3 finite_difference
-                = Vector3Scale(Vector3Subtract(waterfront_traffic_motion(i, t + .01f).position,
-                                   waterfront_traffic_motion(i, t - .01f).position),
+            BoatVec3 finite_difference
+                = boat_vec3_scale(boat_vec3_sub(waterfront_traffic_motion(i, t + .01f).position,
+                                      waterfront_traffic_motion(i, t - .01f).position),
                     50);
             CHECK(near(m.velocity, finite_difference, .03f));
-            Vector3 bow = Vector3Transform((Vector3) { 0, 0, -1 }, MatrixRotateY(m.heading));
-            CHECK(Vector3DotProduct(bow, Vector3Normalize(m.velocity)) > .9999f);
+            BoatVec3 bow
+                = boat_vec3_transform((BoatVec3) { 0, 0, -1 }, boat_mat4_rotate_y(m.heading));
+            CHECK(boat_vec3_dot(bow, boat_vec3_norm(m.velocity)) > .9999f);
         }
     }
     // The two river periods repeat together after 4,160 s; all four corridors stay separated.
@@ -1269,8 +1294,8 @@ int main(void)
                 BoatModelSpec a = waterfront_traffic_spec(i), b = waterfront_traffic_spec(j);
                 WaterfrontVesselMotion ma = waterfront_traffic_motion(i, time);
                 WaterfrontVesselMotion mb = waterfront_traffic_motion(j, time);
-                CHECK(!footprints_overlap((Vector2) { ma.position.x, ma.position.z }, ma.heading,
-                    a.length + 1, a.beam + .5f, (Vector2) { mb.position.x, mb.position.z },
+                CHECK(!footprints_overlap((BoatVec2) { ma.position.x, ma.position.z }, ma.heading,
+                    a.length + 1, a.beam + .5f, (BoatVec2) { mb.position.x, mb.position.z },
                     mb.heading, b.length + 1, b.beam + .5f));
             }
     }
@@ -1292,8 +1317,8 @@ int main(void)
             const WaterfrontTrafficWake *wake = &waves.wakes[j];
             CHECK(isfinite(wake->pose.rotation.x) && isfinite(wake->pose.rotation.z));
             CHECK(wake->pose.scale.z > 0 && wake->pose.scale.z < 5);
-            CHECK(
-                test_river_water((Vector2) { -wake->pose.position.x, wake->pose.position.z }, .5f));
+            CHECK(test_river_water(
+                (BoatVec2) { -wake->pose.position.x, wake->pose.position.z }, .5f));
             CHECK(wake->color.a == 255);
         }
     }
@@ -1305,16 +1330,16 @@ int main(void)
         boat_session_init(&boat, test_world(TEST_RIVER), (BoatWater) { 0 });
         boat_session_set_tick(&boat, 7200);
         boat.boat.heading = boat.presentation.camera_heading = ship.heading;
-        Vector3 p = Vector3Add(
-            ship.position, Vector3Scale(Vector3Normalize(ship.velocity), spec.length * .5f + 2.7f));
-        boat.boat.position = (Vector2) { -p.x, p.z };
-        Vector2 initial = boat.boat.position;
+        BoatVec3 p = boat_vec3_add(ship.position,
+            boat_vec3_scale(boat_vec3_norm(ship.velocity), spec.length * .5f + 2.7f));
+        boat.boat.position = (BoatVec2) { -p.x, p.z };
+        BoatVec2 initial = boat.boat.position;
         for (int tick = 0; tick < 120 * 8; ++tick) {
             boat_session_step(&boat, (BoatInput) { 0 });
             CHECK(hulls_clear(&boat.boat, boat_session_time(&boat)));
-            CHECK(Vector2Length(boat.boat.velocity) < 12 && fabsf(boat.boat.yaw_velocity) < 5);
+            CHECK(boat_vec2_len(boat.boat.velocity) < 12 && fabsf(boat.boat.yaw_velocity) < 5);
         }
-        CHECK(Vector2Distance(initial, boat.boat.position) > .5f);
+        CHECK(boat_vec2_dist(initial, boat.boat.position) > .5f);
         boat.boat.throttle = 1;
         for (int tick = 0; tick < 120 * 6; ++tick) {
             boat_session_step(&boat, (BoatInput) { 0 });
@@ -1322,19 +1347,19 @@ int main(void)
         }
         // A deliberate beam-on crossing checks the full SAT hull and moving contact torque.
         ship = waterfront_traffic_motion(i, 40);
-        Vector2 right = { cosf(ship.heading), sinf(ship.heading) };
+        BoatVec2 right = { cosf(ship.heading), sinf(ship.heading) };
         boat_session_init(&boat, test_world(TEST_RIVER), (BoatWater) { 0 });
         boat_session_set_tick(&boat, 4800);
-        boat.boat.position = Vector2Add((Vector2) { -ship.position.x, ship.position.z },
-            Vector2Scale(right, spec.beam * .5f + 3));
+        boat.boat.position = boat_vec2_add((BoatVec2) { -ship.position.x, ship.position.z },
+            boat_vec2_scale(right, spec.beam * .5f + 3));
         boat.boat.heading = ship.heading - PI / 2;
         boat.presentation.camera_heading = boat.boat.heading;
         boat.boat.velocity
-            = (Vector2) { sinf(boat.boat.heading) * 8, -cosf(boat.boat.heading) * 8 };
+            = (BoatVec2) { sinf(boat.boat.heading) * 8, -cosf(boat.boat.heading) * 8 };
         for (int tick = 0; tick < 120 * 5; ++tick) {
             boat_session_step(&boat, (BoatInput) { 0 });
             CHECK(hulls_clear(&boat.boat, boat_session_time(&boat)));
-            CHECK(Vector2Length(boat.boat.velocity) < 16 && fabsf(boat.boat.yaw_velocity) < 6);
+            CHECK(boat_vec2_len(boat.boat.velocity) < 16 && fabsf(boat.boat.yaw_velocity) < 6);
         }
     }
     CHECK(waterfront_traffic_mesh(-1) == NULL);

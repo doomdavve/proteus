@@ -1,4 +1,5 @@
 #include "net/boat_net_protocol.h"
+#include "core/boat_math.h"
 
 #include <assert.h>
 #include <float.h>
@@ -271,7 +272,7 @@ static void get_boat(Reader *r, Boat *b)
     b->turn_roll_load = getf(r, -LOAD_LIMIT, LOAD_LIMIT);
     b->wave_spray = getf(r, 0, 1);
     b->wheel = getf(r, -1, 1);
-    b->engine_angle = getf(r, -PI, PI);
+    b->engine_angle = getf(r, -BOAT_PI, BOAT_PI);
     b->yaw_velocity = getf(r, -SPIN_LIMIT, SPIN_LIMIT);
     b->physical_wake_time = getf(r, 0, TIMER_LIMIT);
     b->physical_wake_start.x = getf(r, -ANGLE_LIMIT, ANGLE_LIMIT);
@@ -1227,7 +1228,7 @@ uint64_t boat_net_content_digest(void)
         for (size_t i = 0; i < mesh->triangle_count; ++i)
             for (unsigned j = 0; j < 3; ++j) {
                 unsigned index = mesh->triangles[i].vertices[j];
-                Vector3 p = mesh->vertices[index];
+                BoatVec3 p = mesh->vertices[index];
                 digest_u64(&d, index);
                 digest_float(&d, p.x);
                 digest_float(&d, p.y);

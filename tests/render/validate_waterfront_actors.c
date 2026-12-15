@@ -2,6 +2,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -13,8 +14,9 @@ static bool vector_equal(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y
 
 static bool transform_equal(Transform3D a, Transform3D b)
 {
-    return vector_equal(a.position, b.position) && vector_equal(a.rotation, b.rotation)
-        && vector_equal(a.scale, b.scale);
+    return vector_equal(boat_vec3_to_rl(a.position), boat_vec3_to_rl(b.position))
+        && vector_equal(boat_vec3_to_rl(a.rotation), boat_vec3_to_rl(b.rotation))
+        && vector_equal(boat_vec3_to_rl(a.scale), boat_vec3_to_rl(b.scale));
 }
 
 // Independent copy of the original street equations: catches phase, lane, orientation,
@@ -109,9 +111,9 @@ static void hash_vector(uint64_t *hash, Vector3 v)
 
 static void hash_transform(uint64_t *hash, Transform3D t)
 {
-    hash_vector(hash, t.position);
-    hash_vector(hash, t.rotation);
-    hash_vector(hash, t.scale);
+    hash_vector(hash, boat_vec3_to_rl(t.position));
+    hash_vector(hash, boat_vec3_to_rl(t.rotation));
+    hash_vector(hash, boat_vec3_to_rl(t.scale));
 }
 
 // Hash fields, not struct padding. These are same-run comparisons, not platform baselines.
@@ -165,17 +167,17 @@ static uint64_t snapshot_hash(const WaterfrontSceneFrame *f)
         const WaterfrontVesselState *v = &f->traffic.vessels[i];
         hash_float(&hash, (float)v->id);
         hash_transform(&hash, v->pose);
-        hash_vector(&hash, v->motion.position);
-        hash_vector(&hash, v->motion.velocity);
+        hash_vector(&hash, boat_vec3_to_rl(v->motion.position));
+        hash_vector(&hash, boat_vec3_to_rl(v->motion.velocity));
         hash_float(&hash, v->motion.heading);
         hash_float(&hash, v->motion.yaw_rate);
         for (int j = 0; j < WATERFRONT_TRAFFIC_LIGHTS; ++j)
-            hash_vector(&hash, v->lights[j]);
+            hash_vector(&hash, boat_vec3_to_rl(v->lights[j]));
     }
     hash_float(&hash, (float)f->traffic.wake_count);
     for (int i = 0; i < f->traffic.wake_count; ++i) {
         hash_transform(&hash, f->traffic.wakes[i].pose);
-        Color c = f->traffic.wakes[i].color;
+        BoatColor c = f->traffic.wakes[i].color;
         hash_float(&hash, c.r);
         hash_float(&hash, c.g);
         hash_float(&hash, c.b);

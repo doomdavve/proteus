@@ -2,14 +2,13 @@
 
 #include "core/boat_cargo.h"
 #include "core/boat_clock.h"
+#include "core/boat_math.h"
 #include "core/boat_route_path.h"
 #include "core/boat_schedule.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
 #include "core/waterfront_service.h"
 #include "plugins/boat_plugin_decode.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "json/boat_json.h"
 
 #include <float.h>
@@ -658,12 +657,12 @@ BoatPluginStatus boat_plugin_decode_voyage(const BoatPluginManifest *manifest,
         memcpy(candidate.shelter_names[i], s->name, sizeof(s->name));
         if (data->tour)
             memcpy(candidate.shelter_captions[i], s->caption, sizeof(s->caption));
-        route->shelters[i].position = (Vector2) { (float)s->x, (float)s->z };
+        route->shelters[i].position = (BoatVec2) { (float)s->x, (float)s->z };
         route->shelters[i].heading = (float)s->heading;
         route->shelters[i].radius = (float)s->radius;
     }
     bind(&candidate);
-    route->arrival_centre = (Vector2) { (float)data->arrival.x, (float)data->arrival.z };
+    route->arrival_centre = (BoatVec2) { (float)data->arrival.x, (float)data->arrival.z };
     route->arrival_radius = (float)data->arrival.radius;
     route->arrival_speed = (float)data->arrival.max_speed;
     // Stationary rough water; the voyage sets STARTED.
@@ -682,26 +681,26 @@ BoatPluginStatus boat_plugin_decode_voyage(const BoatPluginManifest *manifest,
 
 // Staging -------------------------------------------------------------------------------------
 
-static bool same_point(Vector2 a, Vector2 b) { return a.x == b.x && a.y == b.y; }
+static bool same_point(BoatVec2 a, BoatVec2 b) { return a.x == b.x && a.y == b.y; }
 
 // Authored berth geometry is checked on the compiled map. The margins match the native contact
 // envelope (0.45 m lateral/0.9 m longitudinal) and add a small map-water margin.
-static void berth_box(const BoatSceneBerth *b, BoatModelSpec spec, Vector2 *length, Vector2 *beam,
-    Vector2 *centre, float *half_length, float *half_beam)
+static void berth_box(const BoatSceneBerth *b, BoatModelSpec spec, BoatVec2 *length, BoatVec2 *beam,
+    BoatVec2 *centre, float *half_length, float *half_beam)
 {
-    *length = (Vector2) { sinf(b->heading), -cosf(b->heading) };
-    *beam = (Vector2) { cosf(b->heading), sinf(b->heading) };
-    *centre = (Vector2) { b->x, b->z };
+    *length = (BoatVec2) { sinf(b->heading), -cosf(b->heading) };
+    *beam = (BoatVec2) { cosf(b->heading), sinf(b->heading) };
+    *centre = (BoatVec2) { b->x, b->z };
     *half_length = spec.length * .5f + .9f;
     *half_beam = spec.beam * .5f + .45f;
 }
 
-static bool box_water(const BoatMap *map, Vector2 centre, Vector2 length, Vector2 beam,
+static bool box_water(const BoatMap *map, BoatVec2 centre, BoatVec2 length, BoatVec2 beam,
     float half_length, float half_beam, float clearance)
 {
     for (int end = -1; end <= 1; ++end)
         for (int side = -1; side <= 1; ++side) {
-            Vector2 p = { centre.x + length.x * end * half_length + beam.x * side * half_beam,
+            BoatVec2 p = { centre.x + length.x * end * half_length + beam.x * side * half_beam,
                 centre.y + length.y * end * half_length + beam.y * side * half_beam };
             if (!boat_map_water(map, p, clearance))
                 return false;
@@ -710,17 +709,17 @@ static bool box_water(const BoatMap *map, Vector2 centre, Vector2 length, Vector
 }
 
 static float box_extent(
-    Vector2 axis, Vector2 length, Vector2 beam, float half_length, float half_beam)
+    BoatVec2 axis, BoatVec2 length, BoatVec2 beam, float half_length, float half_beam)
 {
     return half_length * fabsf(axis.x * length.x + axis.y * length.y)
         + half_beam * fabsf(axis.x * beam.x + axis.y * beam.y);
 }
 
-static bool box_overlap(Vector2 a, Vector2 al, Vector2 ab, float ahl, float ahb, Vector2 b,
-    Vector2 bl, Vector2 bb, float bhl, float bhb, float margin)
+static bool box_overlap(BoatVec2 a, BoatVec2 al, BoatVec2 ab, float ahl, float ahb, BoatVec2 b,
+    BoatVec2 bl, BoatVec2 bb, float bhl, float bhb, float margin)
 {
-    const Vector2 axes[] = { al, ab, bl, bb };
-    Vector2 delta = { b.x - a.x, b.y - a.y };
+    const BoatVec2 axes[] = { al, ab, bl, bb };
+    BoatVec2 delta = { b.x - a.x, b.y - a.y };
     for (int i = 0; i < 4; ++i) {
         float reach = box_extent(axes[i], al, ab, ahl, ahb) + box_extent(axes[i], bl, bb, bhl, bhb)
             + margin;
@@ -730,16 +729,16 @@ static bool box_overlap(Vector2 a, Vector2 al, Vector2 ab, float ahl, float ahb,
     return true;
 }
 
-static bool box_contains(Vector2 centre, Vector2 length, Vector2 beam, float half_length,
-    float half_beam, Vector2 point, float margin)
+static bool box_contains(BoatVec2 centre, BoatVec2 length, BoatVec2 beam, float half_length,
+    float half_beam, BoatVec2 point, float margin)
 {
-    Vector2 delta = { point.x - centre.x, point.y - centre.y };
+    BoatVec2 delta = { point.x - centre.x, point.y - centre.y };
     return fabsf(delta.x * length.x + delta.y * length.y) < half_length + margin
         && fabsf(delta.x * beam.x + delta.y * beam.y) < half_beam + margin;
 }
 
-static bool circle_box_overlap(Vector2 point, double radius, Vector2 centre, Vector2 length,
-    Vector2 beam, float half_length, float half_beam)
+static bool circle_box_overlap(BoatVec2 point, double radius, BoatVec2 centre, BoatVec2 length,
+    BoatVec2 beam, float half_length, float half_beam)
 {
     double x = (double)point.x - centre.x, z = (double)point.y - centre.y;
     double along = fmax(fabs(x * length.x + z * length.y) - half_length, 0);
@@ -747,13 +746,13 @@ static bool circle_box_overlap(Vector2 point, double radius, Vector2 centre, Vec
     return hypot(along, across) <= radius;
 }
 
-static void module_box(const BoatSceneModule *m, Vector2 *length, Vector2 *beam, Vector2 *centre,
+static void module_box(const BoatSceneModule *m, BoatVec2 *length, BoatVec2 *beam, BoatVec2 *centre,
     float *half_length, float *half_beam)
 {
     WaterfrontModuleSpec spec = (WaterfrontModuleSpec) { m->length, m->width, m->deck_height };
-    *length = (Vector2) { sinf(m->heading), -cosf(m->heading) };
-    *beam = (Vector2) { cosf(m->heading), sinf(m->heading) };
-    *centre = (Vector2) { m->x, m->z };
+    *length = (BoatVec2) { sinf(m->heading), -cosf(m->heading) };
+    *beam = (BoatVec2) { cosf(m->heading), sinf(m->heading) };
+    *centre = (BoatVec2) { m->x, m->z };
     *half_length = spec.length * .5f;
     *half_beam = spec.beam * .5f;
 }
@@ -761,20 +760,20 @@ static void module_box(const BoatSceneModule *m, Vector2 *length, Vector2 *beam,
 static bool module_surface(const BoatMap *map, const BoatSceneModule *m)
 {
     bool water = m->kind != BOAT_SCENE_MODULE_QUAY;
-    if (boat_map_water(map, (Vector2) { m->x, m->z }, 0) != water)
+    if (boat_map_water(map, (BoatVec2) { m->x, m->z }, 0) != water)
         return false;
     float c = cosf(m->heading), s = sinf(m->heading);
-    const Vector3 *vertices = map->description->mesh->vertices;
+    const BoatVec3 *vertices = map->description->mesh->vertices;
     for (size_t i = 0; i < map->shore_count; ++i) {
-        Vector2 edge[2];
+        BoatVec2 edge[2];
         unsigned indices[2] = { map->shore[i].a, map->shore[i].b };
         for (unsigned j = 0; j < 2; ++j) {
             float dx = -vertices[indices[j]].x - m->x;
             float dz = vertices[indices[j]].z - m->z;
-            edge[j] = (Vector2) { dx * c + dz * s, -dx * s + dz * c };
+            edge[j] = (BoatVec2) { dx * c + dz * s, -dx * s + dz * c };
         }
-        if (boat_map_polygon_near_rect(edge, 2, (Vector2) { -m->width * .5f, -m->length * .5f },
-                (Vector2) { m->width * .5f, m->length * .5f }, .05f))
+        if (boat_map_polygon_near_rect(edge, 2, (BoatVec2) { -m->width * .5f, -m->length * .5f },
+                (BoatVec2) { m->width * .5f, m->length * .5f }, .05f))
             return false;
     }
     return true;
@@ -784,7 +783,7 @@ static BoatPluginStatus check_scene_modules(const BoatSceneDefinition *scene, co
     const BoatVoyageRoute *route, const BoatWorldDefinition *location, const BoatMap *map,
     BoatPluginDiagnostic *d)
 {
-    Vector2 centre[BOAT_SCENE_MODULES], length[BOAT_SCENE_MODULES], beam[BOAT_SCENE_MODULES];
+    BoatVec2 centre[BOAT_SCENE_MODULES], length[BOAT_SCENE_MODULES], beam[BOAT_SCENE_MODULES];
     float half_length[BOAT_SCENE_MODULES], half_beam[BOAT_SCENE_MODULES];
     bool solid[BOAT_SCENE_MODULES] = { false };
     for (unsigned i = 0; i < scene->module_count; ++i) {
@@ -796,27 +795,27 @@ static BoatPluginStatus check_scene_modules(const BoatSceneDefinition *scene, co
             if (!target)
                 return diagnose(
                     d, BOAT_PLUGIN_SCHEMA, entry, path, "attaches to a missing pontoon");
-            Vector2 landing = { target->x + target->width * .5f * cosf(target->heading),
+            BoatVec2 landing = { target->x + target->width * .5f * cosf(target->heading),
                 target->z + target->width * .5f * sinf(target->heading) };
             float span = hypotf(m->anchor_x - landing.x, m->anchor_z - landing.y);
             if (span < BOAT_SCENE_GANGWAY_MIN_LENGTH || span > BOAT_SCENE_GANGWAY_MAX_LENGTH
                 || fabsf(span - m->length) > .05f)
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path,
                     "gangway span %.1f m is outside 2..20 m", span);
-            if (boat_map_water(map, (Vector2) { m->anchor_x, m->anchor_z }, 0))
+            if (boat_map_water(map, (BoatVec2) { m->anchor_x, m->anchor_z }, 0))
                 return diagnose(
                     d, BOAT_PLUGIN_SCHEMA, entry, path, "gangway shore anchor is not land");
             if (!boat_map_water(map, landing, 0))
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path, "gangway landing is not water");
-            Vector2 delta = { m->anchor_x - landing.x, m->anchor_z - landing.y };
+            BoatVec2 delta = { m->anchor_x - landing.x, m->anchor_z - landing.y };
             if (fabsf(delta.x * -sinf(target->heading) + delta.y * cosf(target->heading)) > .01f
                 || delta.x * cosf(target->heading) + delta.y * sinf(target->heading) <= 0)
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path,
                     "gangway must approach perpendicular to the target's shore-side edge");
             centre[i]
-                = (Vector2) { (m->anchor_x + landing.x) * .5f, (m->anchor_z + landing.y) * .5f };
-            length[i] = (Vector2) { delta.x / span, delta.y / span };
-            beam[i] = (Vector2) { -length[i].y, length[i].x };
+                = (BoatVec2) { (m->anchor_x + landing.x) * .5f, (m->anchor_z + landing.y) * .5f };
+            length[i] = (BoatVec2) { delta.x / span, delta.y / span };
+            beam[i] = (BoatVec2) { -length[i].y, length[i].x };
             half_length[i] = span * .5f;
             half_beam[i] = m->width * .5f;
         } else
@@ -831,7 +830,7 @@ static BoatPluginStatus check_scene_modules(const BoatSceneDefinition *scene, co
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path, "blocks a recovery shelter");
         if (scene->entrance_present
             && box_contains(centre[i], length[i], beam[i], half_length[i], half_beam[i],
-                (Vector2) { scene->entrance_x, scene->entrance_z }, scene->entrance_width * .5f))
+                (BoatVec2) { scene->entrance_x, scene->entrance_z }, scene->entrance_width * .5f))
             return diagnose(
                 d, BOAT_PLUGIN_SCHEMA, entry, path, "blocks the declared marina entrance");
         if (m->kind != BOAT_SCENE_MODULE_GANGWAY && !module_surface(map, m))
@@ -858,7 +857,7 @@ static BoatPluginStatus check_scene_modules(const BoatSceneDefinition *scene, co
         for (unsigned b = 0; b < scene->berth_count; ++b) {
             const BoatSceneBerth *berth = &scene->berths[b];
             BoatModelSpec spec = boat_scene_berth_resolve(berth);
-            Vector2 bc, bl, bb;
+            BoatVec2 bc, bl, bb;
             float bhl, bhb;
             berth_box(berth, spec, &bl, &bb, &bc, &bhl, &bhb);
             if (box_overlap(centre[i], length[i], beam[i], half_length[i], half_beam[i], bc, bl, bb,
@@ -1186,7 +1185,7 @@ static bool dock_exempt(const DockExemption *x, unsigned module, uint64_t tick)
 // service vessel follows its service (absent outside its window); any other path rests at its end.
 typedef struct {
     bool present;
-    Vector2 centre, length, beam;
+    BoatVec2 centre, length, beam;
     float half_length, half_beam;
 } PathHull;
 
@@ -1213,9 +1212,9 @@ static PathHull path_hull_at(const BoatSceneDefinition *scene, unsigned actor, u
             return h;
     }
     h.present = true;
-    h.centre = (Vector2) { (float)pose.x, (float)pose.z };
-    h.length = (Vector2) { sinf((float)pose.heading), -cosf((float)pose.heading) };
-    h.beam = (Vector2) { cosf((float)pose.heading), sinf((float)pose.heading) };
+    h.centre = (BoatVec2) { (float)pose.x, (float)pose.z };
+    h.length = (BoatVec2) { sinf((float)pose.heading), -cosf((float)pose.heading) };
+    h.beam = (BoatVec2) { cosf((float)pose.heading), sinf((float)pose.heading) };
     h.half_length = spec.length * .5f + .5f;
     h.half_beam = spec.beam * .5f + .5f;
     return h;
@@ -1331,7 +1330,7 @@ static BoatPluginStatus check_scene_open_path(const BoatSceneDefinition *scene, 
     float hull_radius = (float)radius;
     if (!isfinite(radius) || !isfinite(hull_radius))
         return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path, "open path sweep radius is not finite");
-    Vector2 berth_centre[BOAT_SCENE_BERTHS], berth_length[BOAT_SCENE_BERTHS],
+    BoatVec2 berth_centre[BOAT_SCENE_BERTHS], berth_length[BOAT_SCENE_BERTHS],
         berth_beam[BOAT_SCENE_BERTHS];
     float berth_hl[BOAT_SCENE_BERTHS], berth_hb[BOAT_SCENE_BERTHS];
     for (unsigned b = 0; b < scene->berth_count; ++b) {
@@ -1339,7 +1338,7 @@ static BoatPluginStatus check_scene_open_path(const BoatSceneDefinition *scene, 
         berth_box(&scene->berths[b], bs, &berth_length[b], &berth_beam[b], &berth_centre[b],
             &berth_hl[b], &berth_hb[b]);
     }
-    Vector2 module_centre[BOAT_SCENE_MODULES], module_length[BOAT_SCENE_MODULES],
+    BoatVec2 module_centre[BOAT_SCENE_MODULES], module_length[BOAT_SCENE_MODULES],
         module_beam[BOAT_SCENE_MODULES];
     float module_hl[BOAT_SCENE_MODULES], module_hb[BOAT_SCENE_MODULES];
     for (unsigned m = 0; m < scene->module_count; ++m) {
@@ -1348,16 +1347,16 @@ static BoatPluginStatus check_scene_open_path(const BoatSceneDefinition *scene, 
             const BoatSceneModule *target = boat_scene_find_module(scene, item->attaches);
             if (!target)
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path, "gangway target is missing");
-            Vector2 landing = { target->x + target->width * .5f * cosf(target->heading),
+            BoatVec2 landing = { target->x + target->width * .5f * cosf(target->heading),
                 target->z + target->width * .5f * sinf(target->heading) };
-            Vector2 delta = { item->anchor_x - landing.x, item->anchor_z - landing.y };
+            BoatVec2 delta = { item->anchor_x - landing.x, item->anchor_z - landing.y };
             float span = hypotf(delta.x, delta.y);
             if (!isfinite(span) || span < BOAT_SCENE_GANGWAY_MIN_LENGTH)
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path, "gangway span is invalid");
-            module_centre[m] = (Vector2) { (item->anchor_x + landing.x) * .5f,
+            module_centre[m] = (BoatVec2) { (item->anchor_x + landing.x) * .5f,
                 (item->anchor_z + landing.y) * .5f };
-            module_length[m] = (Vector2) { delta.x / span, delta.y / span };
-            module_beam[m] = (Vector2) { -module_length[m].y, module_length[m].x };
+            module_length[m] = (BoatVec2) { delta.x / span, delta.y / span };
+            module_beam[m] = (BoatVec2) { -module_length[m].y, module_length[m].x };
             module_hl[m] = span * .5f;
             module_hb[m] = item->width * .5f;
         } else
@@ -1375,7 +1374,7 @@ static BoatPluginStatus check_scene_open_path(const BoatSceneDefinition *scene, 
             return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path,
                 "open path cannot be evaluated at tick %llu", (unsigned long long)tick);
         // Open-path poses are already in simulation X/Z; the map query takes that space directly.
-        Vector2 centre = { (float)pose.x, (float)pose.z };
+        BoatVec2 centre = { (float)pose.x, (float)pose.z };
         if (!isfinite(centre.x) || !isfinite(centre.y))
             return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path,
                 "open path pose at tick %llu is not finite", (unsigned long long)tick);
@@ -1462,12 +1461,12 @@ static BoatPluginStatus check_scene_traffic(const BoatSceneDefinition *scene, co
             double time = s * step;
             WaterfrontVesselMotion m
                 = waterfront_traffic_motion_routes(&scene->traffic, (int)i, time);
-            float speed = Vector3Length(m.velocity);
+            float speed = boat_vec3_len(m.velocity);
             float margin = .5f + speed * (float)step * .5f;
             // Route positions are renderer X/Z; the map and marina are simulation X/Z.
-            Vector2 centre = { -m.position.x, m.position.z };
-            Vector2 length = { sinf(m.heading), -cosf(m.heading) };
-            Vector2 beam = { cosf(m.heading), sinf(m.heading) };
+            BoatVec2 centre = { -m.position.x, m.position.z };
+            BoatVec2 length = { sinf(m.heading), -cosf(m.heading) };
+            BoatVec2 beam = { cosf(m.heading), sinf(m.heading) };
             float half_length = spec.length * .5f + margin;
             float half_beam = spec.beam * .5f + margin;
             // An authored craft needs new map/marina clearance and must clear retained craft.
@@ -1476,13 +1475,13 @@ static BoatPluginStatus check_scene_traffic(const BoatSceneDefinition *scene, co
                     "swept hull is not open water of the compiled map");
             if (scene->entrance_present
                 && box_contains(centre, length, beam, half_length, half_beam,
-                    (Vector2) { scene->entrance_x, scene->entrance_z }, .5f))
+                    (BoatVec2) { scene->entrance_x, scene->entrance_z }, .5f))
                 return diagnose(
                     d, BOAT_PLUGIN_SCHEMA, entry, path, "crosses the declared marina entrance");
             for (unsigned b = 0; b < scene->berth_count; ++b) {
                 const BoatSceneBerth *berth = &scene->berths[b];
                 BoatModelSpec bs = boat_scene_berth_resolve(berth);
-                Vector2 bc, bl, bb;
+                BoatVec2 bc, bl, bb;
                 float bhl, bhb;
                 berth_box(berth, bs, &bl, &bb, &bc, &bhl, &bhb);
                 if (box_overlap(
@@ -1493,7 +1492,7 @@ static BoatPluginStatus check_scene_traffic(const BoatSceneDefinition *scene, co
             for (unsigned m = 0; m < scene->module_count; ++m) {
                 if (scene->modules[m].kind == BOAT_SCENE_MODULE_GANGWAY)
                     continue;
-                Vector2 mc, ml, mb;
+                BoatVec2 mc, ml, mb;
                 float mhl, mhb;
                 module_box(&scene->modules[m], &ml, &mb, &mc, &mhl, &mhb);
                 if (box_overlap(
@@ -1509,9 +1508,9 @@ static BoatPluginStatus check_scene_traffic(const BoatSceneDefinition *scene, co
                 BoatModelSpec os = waterfront_traffic_spec_routes(&scene->traffic, (int)j);
                 WaterfrontVesselMotion om
                     = waterfront_traffic_motion_routes(&scene->traffic, (int)j, time);
-                Vector2 oc = { -om.position.x, om.position.z };
-                Vector2 ol = { sinf(om.heading), -cosf(om.heading) };
-                Vector2 ob = { cosf(om.heading), sinf(om.heading) };
+                BoatVec2 oc = { -om.position.x, om.position.z };
+                BoatVec2 ol = { sinf(om.heading), -cosf(om.heading) };
+                BoatVec2 ob = { cosf(om.heading), sinf(om.heading) };
                 if (box_overlap(centre, length, beam, half_length, half_beam, oc, ol, ob,
                         os.length * .5f + .5f, os.beam * .5f + .5f, .3f))
                     return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path,
@@ -1522,9 +1521,9 @@ static BoatPluginStatus check_scene_traffic(const BoatSceneDefinition *scene, co
             for (int j = 0; a->retain == 0xff && j < WATERFRONT_TRAFFIC_ALL; ++j) {
                 BoatModelSpec os = waterfront_traffic_spec(j);
                 WaterfrontVesselMotion om = waterfront_traffic_motion(j, time);
-                Vector2 oc = { -om.position.x, om.position.z };
-                Vector2 ol = { sinf(om.heading), -cosf(om.heading) };
-                Vector2 ob = { cosf(om.heading), sinf(om.heading) };
+                BoatVec2 oc = { -om.position.x, om.position.z };
+                BoatVec2 ol = { sinf(om.heading), -cosf(om.heading) };
+                BoatVec2 ob = { cosf(om.heading), sinf(om.heading) };
                 if (box_overlap(centre, length, beam, half_length, half_beam, oc, ol, ob,
                         os.length * .5f + .5f, os.beam * .5f + .5f, .3f))
                     return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, path,
@@ -1551,10 +1550,10 @@ static BoatPluginStatus check_scene_location(const BoatSceneDefinition *scene, b
             d, BOAT_PLUGIN_MANIFEST, entry, "location", "scene marina requires the location's map");
     if (scene->entrance_present
         && !boat_map_water(
-            map, (Vector2) { scene->entrance_x, scene->entrance_z }, scene->entrance_width * .5f))
+            map, (BoatVec2) { scene->entrance_x, scene->entrance_z }, scene->entrance_width * .5f))
         return diagnose(d, BOAT_PLUGIN_SCHEMA, entry, "scene.marina.entrance",
             "is not open water with half its declared width clear");
-    Vector2 centre[BOAT_SCENE_BERTHS], length[BOAT_SCENE_BERTHS], beam[BOAT_SCENE_BERTHS];
+    BoatVec2 centre[BOAT_SCENE_BERTHS], length[BOAT_SCENE_BERTHS], beam[BOAT_SCENE_BERTHS];
     float half_length[BOAT_SCENE_BERTHS], half_beam[BOAT_SCENE_BERTHS];
     for (unsigned i = 0; i < scene->berth_count; ++i) {
         const BoatSceneBerth *b = &scene->berths[i];
@@ -1567,7 +1566,7 @@ static BoatPluginStatus check_scene_location(const BoatSceneDefinition *scene, b
                 "hull and mooring excursion are not open water of the %s map", location->name);
         if (scene->entrance_present
             && box_contains(centre[i], length[i], beam[i], half_length[i], half_beam[i],
-                (Vector2) { scene->entrance_x, scene->entrance_z }, .5f))
+                (BoatVec2) { scene->entrance_x, scene->entrance_z }, .5f))
             return diagnose(
                 d, BOAT_PLUGIN_SCHEMA, entry, path, "overlaps the declared marina entrance");
         // The compiled spawn and every recovery shelter must offer a usable restart.
@@ -1850,7 +1849,7 @@ BoatPluginStatus boat_plugin_decode_course(const BoatPluginManifest *manifest,
         || !finite_in(&check, "course.start.heading", data->start[2], -TAU, TAU, "radians"))
         return BOAT_PLUGIN_SCHEMA;
     BoatPluginCourse candidate = { .manifest = *manifest };
-    candidate.course.start = (Vector2) { (float)data->start[0], (float)data->start[1] };
+    candidate.course.start = (BoatVec2) { (float)data->start[0], (float)data->start[1] };
     candidate.course.heading = (float)data->start[2];
     float last_y = candidate.course.start.y;
     for (unsigned i = 0; i < BOAT_COURSE_GATES; ++i) {
@@ -1862,7 +1861,7 @@ BoatPluginStatus boat_plugin_decode_course(const BoatPluginManifest *manifest,
         if (!finite_in(&check, at, data->gates[i][2], 4, 500, "m"))
             return BOAT_PLUGIN_SCHEMA;
         BoatCourseGate *gate = &candidate.course.gates[i];
-        gate->centre = (Vector2) { (float)data->gates[i][0], (float)data->gates[i][1] };
+        gate->centre = (BoatVec2) { (float)data->gates[i][0], (float)data->gates[i][1] };
         gate->half_width = (float)data->gates[i][2];
         // The swept crossing runs southward; gates must lie ahead of the start and in order.
         if (!(gate->centre.y < last_y - 1))
@@ -2048,7 +2047,7 @@ BoatPluginStatus boat_plugin_course_check_location(const BoatPluginCourse *cours
         char path[32];
         snprintf(path, sizeof(path), "course.gates[%d]", i + 1);
         for (int side = -1; side <= 1; ++side) {
-            Vector2 p = { g->centre.x + side * g->half_width, g->centre.y };
+            BoatVec2 p = { g->centre.x + side * g->half_width, g->centre.y };
             if (!boat_map_water(map, p, side ? 0 : 5))
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, file, path,
                     "is not open water of the %s map", location->name);
@@ -2230,7 +2229,7 @@ BoatPluginStatus boat_plugin_match_check_location(const BoatPluginMatch *match,
             char path[64];
             snprintf(path, sizeof(path), "scene.marina.berths[%u]", i + 1);
             if (!boat_map_water(
-                    map, (Vector2) { b->x, b->z }, (int)ceilf(boat_scene_berth_resolve(b).length)))
+                    map, (BoatVec2) { b->x, b->z }, (int)ceilf(boat_scene_berth_resolve(b).length)))
                 return diagnose(d, BOAT_PLUGIN_SCHEMA, match->manifest.entry, path,
                     "is not open water of the %s map", location->name);
         }

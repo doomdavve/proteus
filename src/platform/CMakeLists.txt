@@ -8,3 +8,16 @@ add_library(proteus_frame_pacer STATIC frame_pacer.c frame_pacer.h)
 target_include_directories(proteus_frame_pacer PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(proteus_frame_pacer PUBLIC raylib)
 target_compile_options(proteus_frame_pacer PRIVATE ${PROTEUS_WARNINGS})
+
+# Raylib-free RGBA8 image buffer and bounded PNG decoder/encoder (stb_image / stb_image_write).
+add_library(proteus_image STATIC boat_image.c boat_image.h boat_image_stb.c boat_image_stb.h)
+target_include_directories(proteus_image PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_compile_options(proteus_image PRIVATE ${PROTEUS_WARNINGS})
+set_source_files_properties(boat_image_stb.c PROPERTIES COMPILE_OPTIONS
+  "$<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-w>$<$<C_COMPILER_ID:MSVC>:/W0>")
+
+# Raylib-free AngelCode BMFont (.fnt) parser, text measurer and embedded 5x7 fallback font.
+add_library(proteus_bmfont STATIC boat_bmfont.c boat_bmfont.h)
+target_include_directories(proteus_bmfont PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(proteus_bmfont PUBLIC proteus_image)
+target_compile_options(proteus_bmfont PRIVATE ${PROTEUS_WARNINGS})

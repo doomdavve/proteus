@@ -35,13 +35,13 @@ static inline void test_worlds_close(void)
 }
 
 // Shoreline checks of authored river geometry against the tool's own river fixture map.
-static inline bool test_river_water(Vector2 position, float clearance)
+static inline bool test_river_water(BoatVec2 position, float clearance)
 {
     return boat_map_water(&test_world(TEST_RIVER)->map, position, clearance);
 }
 
 // Shoreline checks of authored race geometry against the outer map, where races run.
-static inline bool test_outer_water(Vector2 position, float clearance)
+static inline bool test_outer_water(BoatVec2 position, float clearance)
 {
     return boat_map_water(&test_world(BOAT_LOCATION_OUTER)->map, position, clearance);
 }

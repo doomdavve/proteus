@@ -4,6 +4,7 @@
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_service.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "scenery/building_windows.h"
 
 #include <math.h>
@@ -22,19 +23,20 @@ static void part(WaterfrontSceneFrame *frame, Vector3 origin, float heading, Vec
         return;
     offset = Vector3Transform(offset, MatrixRotateY(heading));
     int i = frame->scenery_count++;
-    frame->scenery[i].transform = (Transform3D) {
-        .position = Vector3Add(origin, offset), .rotation = { swing, heading, 0 }, .scale = size
-    };
+    frame->scenery[i].transform
+        = (Transform3D) { .position = boat_vec3_from_rl(Vector3Add(origin, offset)),
+              .rotation = { swing, heading, 0 },
+              .scale = boat_vec3_from_rl(size) };
     frame->scenery[i].color = color;
 }
 
 BoatArchipelagoResidentPose boat_archipelago_resident_pose(
     const BoatArchipelagoResident *r, double time)
 {
-    const Vector3 ends[] = { r->start, r->end };
-    const Vector3 *points = r->point_count ? r->points : ends;
+    const BoatVec3 ends[] = { r->start, r->end };
+    const BoatVec3 *points = r->point_count ? r->points : ends;
     unsigned count = r->point_count ? r->point_count : 2;
-    BoatArchipelagoResidentPose pose = { .position = points[0] };
+    BoatArchipelagoResidentPose pose = { .position = boat_vec3_to_rl(points[0]) };
     if (!isfinite(time) || count < 2 || count > 24 || r->period <= 2 * r->pause)
         return pose;
     double clock = fmod(time + r->phase, r->period);
@@ -56,10 +58,10 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
     }
     float length = 0;
     for (unsigned i = 1; i < count; ++i)
-        length += Vector3Distance(points[i - 1], points[i]);
+        length += Vector3Distance(boat_vec3_to_rl(points[i - 1]), boat_vec3_to_rl(points[i]));
     float remaining = progress * length;
     for (unsigned i = 1; i < count; ++i) {
-        Vector3 a = points[i - 1], b = points[i];
+        Vector3 a = boat_vec3_to_rl(points[i - 1]), b = boat_vec3_to_rl(points[i]);
         float segment = Vector3Distance(a, b);
         if (remaining > segment && i + 1 < count) {
             remaining -= segment;
@@ -76,17 +78,18 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 static void tie_hull(const BoatGeneratedWorld *world, WaterfrontSceneFrame *frame, unsigned berth,
     Transform3D pose, const BoatModelSpec *spec, float heading)
 {
-    const Vector3 *ties = berth < world->mooring_count ? world->moorings[berth] : NULL;
+    const BoatVec3 *ties = berth < world->mooring_count ? world->moorings[berth] : NULL;
     for (int end = 0; ties && end < 2; ++end) {
+        Vector3 tie = boat_vec3_to_rl(ties[end]);
         Vector3 local = Vector3Transform(
-            Vector3Subtract(ties[end], pose.position), MatrixRotateY(-heading));
-        Vector3 attachment = boat_model_point(pose,
-            (Vector3) { copysignf(spec->beam * .4f, local.x), spec->freeboard,
-                (end ? -.3f : .3f) * spec->length });
-        Vector3 delta = Vector3Subtract(ties[end], attachment);
+            Vector3Subtract(tie, boat_vec3_to_rl(pose.position)), MatrixRotateY(-heading));
+        Vector3 attachment = boat_vec3_to_rl(boat_model_point(pose,
+            (BoatVec3) { copysignf(spec->beam * .4f, local.x), spec->freeboard,
+                (end ? -.3f : .3f) * spec->length }));
+        Vector3 delta = Vector3Subtract(tie, attachment);
         float length = Vector3Length(delta);
         frame->harbor.lines[frame->harbor.line_count++]
-            = (Transform3D) { .position = Vector3Lerp(attachment, ties[end], .5f),
+            = (Transform3D) { .position = boat_vec3_from_rl(Vector3Lerp(attachment, tie, .5f)),
                   .rotation = { -asinf(delta.y / length), atan2f(delta.x, delta.z), 0 },
                   .scale = { .045f, .045f, length } };
     }
@@ -116,8 +119,8 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         tie_hull(world, frame, i, frame->harbor.boats[slot], &spec, berth.heading);
         ++slot;
     }
-    for (unsigned v = 0; life->services_present && v < life->vessel_count && slot < BOAT_SCENE_BERTHS;
-        ++v, ++slot) {
+    for (unsigned v = 0;
+        life->services_present && v < life->vessel_count && slot < BOAT_SCENE_BERTHS; ++v, ++slot) {
         const BoatSceneVessel *vessel = &life->vessels[v];
         frame->harbor.recipes[slot] = vessel->recipe;
         frame->harbor.specs[slot] = boat_scene_vessel_resolve(vessel);
@@ -140,9 +143,9 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
     waterfront_traffic_evaluate_scene(life, water, time, &frame->traffic);
     waterfront_boating_gulls_scene(life, time, player, velocity, frame);
     for (int i = 0; i < frame->gull_count; ++i) {
-        Vector3 p = frame->gulls[i][0].position;
+        BoatVec3 p = frame->gulls[i][0].position;
         float lift
-            = fmaxf(0, boat_generated_ground(&world->ground, (Vector2) { -p.x, p.z }) + 4 - p.y);
+            = fmaxf(0, boat_generated_ground(&world->ground, (BoatVec2) { -p.x, p.z }) + 4 - p.y);
         for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
             frame->gulls[i][part].position.y += lift;
     }
@@ -160,8 +163,9 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
             trousers, stride);
         part(frame, position, heading, (Vector3) { .15f, .4f, 0 }, (Vector3) { .2f, .75f, .24f },
             trousers, -stride);
+        Color coat = boat_color_to_rl(r->coat);
         part(frame, position, heading, (Vector3) { 0, 1.03f, 0 }, (Vector3) { .52f, .65f, .3f },
-            r->coat, 0);
+            coat, 0);
         for (int side = -1; side <= 1; side += 2) {
             // Swing from the shoulder, with a relaxed elbow and hands beside the hips.
             float upper = r->carry ? -.65f : -side * stride * .55f;
@@ -172,9 +176,9 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
             Vector3 hand = Vector3Add(
                 elbow, Vector3Transform((Vector3) { 0, -.27f, 0 }, MatrixRotateX(lower)));
             part(frame, position, heading, Vector3Lerp(shoulder, elbow, .5f),
-                (Vector3) { .16f, .31f, .18f }, r->coat, upper);
+                (Vector3) { .16f, .31f, .18f }, coat, upper);
             part(frame, position, heading, Vector3Lerp(elbow, hand, .5f),
-                (Vector3) { .14f, .29f, .16f }, r->coat, lower);
+                (Vector3) { .14f, .29f, .16f }, coat, lower);
             part(frame, position, heading, hand, (Vector3) { .13f, .13f, .14f }, skin, lower);
         }
         part(frame, position, heading, (Vector3) { 0, 1.56f, 0 }, (Vector3) { .3f, .34f, .3f },
@@ -204,12 +208,12 @@ void boat_archipelago_lanterns_evaluate(
             float angle = face * PI / 2;
             float gain = .4f + .6f * powf(fmaxf(0, cosf(angle - rotation)), 12);
             int i = frame->scenery_count++;
-            frame->scenery[i].transform
-                = (Transform3D) { .position = Vector3Add(lamps[lamp].position,
-                                      (Vector3) { sinf(angle) * (lamps[lamp].width / 2 + .035f), 0,
-                                          cosf(angle) * (lamps[lamp].width / 2 + .035f) }),
-                      .rotation = { 0, angle, 0 },
-                      .scale = { lamps[lamp].width, 2.6f, .04f } };
+            frame->scenery[i].transform = (Transform3D) { .position
+                = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(lamps[lamp].position),
+                    (Vector3) { sinf(angle) * (lamps[lamp].width / 2 + .035f), 0,
+                        cosf(angle) * (lamps[lamp].width / 2 + .035f) })),
+                .rotation = { 0, angle, 0 },
+                .scale = { lamps[lamp].width, 2.6f, .04f } };
             frame->scenery[i].color = (Color) { 255 * gain, 228 * gain, 156 * gain, 255 };
             frame->scenery[i].emissive = true;
         }
@@ -230,15 +234,15 @@ void boat_archipelago_windows_evaluate(const BoatGeneratedWorld *world, Waterfro
                         waterfront_window_minute(&frame->lighting))
             ? 1.0f
             : 0.0f;
-        Color glass = building_window_glass(w->seed);
+        Color glass = boat_color_to_rl(building_window_glass(w->seed));
         for (int pane = 0; pane < 3; ++pane) {
             if (frame->scenery_count >= (int)(sizeof(frame->scenery) / sizeof(frame->scenery[0])))
                 return;
-            Vector3 position = w->position;
+            Vector3 position = boat_vec3_to_rl(w->position);
             float width = w->width, height = w->height;
             Color tint = glass;
             if (pane) {
-                position = Vector3Add(position, Vector3Scale(w->normal, .055f));
+                position = Vector3Add(position, Vector3Scale(boat_vec3_to_rl(w->normal), .055f));
                 position.y += (pane == 1 ? .25f : -.28f) * w->height;
                 width -= .08f;
                 height *= pane == 1 ? .42f : .40f;
@@ -247,11 +251,11 @@ void boat_archipelago_windows_evaluate(const BoatGeneratedWorld *world, Waterfro
                     Clamp(glass.b * shade, 0, 255), 255 };
             }
             int i = frame->scenery_count++;
-            frame->scenery[i].transform = (Transform3D) { .position = position,
+            frame->scenery[i].transform = (Transform3D) { .position = boat_vec3_from_rl(position),
                 .scale = { w->normal.x ? .09f : width, height, w->normal.x ? width : .09f } };
             if (w->normal.x && w->normal.z) // A turned facade (pilot bakes): yaw the pane.
                 frame->scenery[i].transform
-                    = (Transform3D) { .position = position,
+                    = (Transform3D) { .position = boat_vec3_from_rl(position),
                           .rotation = { 0, atan2f(w->normal.x, w->normal.z), 0 },
                           .scale = { width, height, .09f } };
             frame->scenery[i].color = waterfront_window_tint(tint, lit, &frame->lighting);

@@ -1,7 +1,6 @@
 #include "core/boat_cargo.h"
+#include "core/boat_math.h"
 #include "core/waterfront_traffic.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -21,7 +20,7 @@
 // Equality of independently initialized states must ignore C padding, which MSVC need not
 // copy or zero during aggregate assignment. Rejected-operation checks below still compare
 // an object's original bytes to verify it was not touched.
-static bool same_vector(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool same_vector(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 static bool same_crane(const BoatCargoCrane *a, const BoatCargoCrane *b)
 {
@@ -65,13 +64,13 @@ static void step(BoatCargoSandbox *s, Boat *b, BoatWorld *w, int tick)
 {
     boat_cargo_step(s, b, w, boat_tick_seconds((uint64_t)tick));
     CHECK(isfinite(s->cargo.position.x) && isfinite(s->cargo.position.y));
-    CHECK(isfinite(s->cargo.position.z) && Vector3Length(s->cargo.velocity) < 12.01f);
+    CHECK(isfinite(s->cargo.position.z) && boat_vec3_len(s->cargo.velocity) < 12.01f);
 }
 
 static void check_mooring_and_shadow(BoatWorld *world)
 {
     BoatCargoSandbox s;
-    Vector2 berth = { 10, 245 };
+    BoatVec2 berth = { 10, 245 };
     boat_cargo_reset_at(&s, berth);
     s.moored = false;
     Boat b = { .position = { 8.2f, 249.3f },
@@ -90,91 +89,91 @@ static void check_mooring_and_shadow(BoatWorld *world)
     CHECK(!boat_cargo_moor_toggle(&s, &rejected));
     CHECK(memcmp(&s, &unchanged, sizeof(s)) == 0);
     rejected = b;
-    rejected.heading = PI;
+    rejected.heading = BOAT_PI;
     CHECK(boat_cargo_moor_status(&s, &rejected).reason == BOAT_CARGO_MOOR_HEADING);
     rejected = b;
     rejected.position.x = berth.x + .7f; // Quay side, outside the qualified capture zone.
     CHECK(boat_cargo_moor_status(&s, &rejected).reason == BOAT_CARGO_MOOR_DISTANCE);
     rejected = b;
-    rejected.roll = PI;
+    rejected.roll = BOAT_PI;
     CHECK(boat_cargo_moor_status(&s, &rejected).reason == BOAT_CARGO_MOOR_UPRIGHT);
     CHECK(boat_cargo_moor_toggle(&s, &b));
     CHECK(!s.moored && s.mooring);
     s.cargo.state = BOAT_CARGO_SECURED;
-    s.cargo.deck_local = (Vector3) { .4f, BOAT_CARGO_DECK_Y + BOAT_CARGO_HALF, .5f };
+    s.cargo.deck_local = (BoatVec3) { .4f, BOAT_CARGO_DECK_Y + BOAT_CARGO_HALF, .5f };
     CHECK(!boat_cargo_lash_toggle(&s, &b));
     for (int i = 0; i < 900 && !s.moored; ++i) {
         Boat previous = b;
         boat_cargo_moor_step(&s, &b);
         boat_cargo_step(&s, &b, world, boat_tick_seconds((uint64_t)i));
         CHECK(s.cargo.state == BOAT_CARGO_SECURED);
-        CHECK(Vector3Distance(s.cargo.position, boat_pose_attachment(&b, s.cargo.deck_local))
+        CHECK(boat_vec3_dist(s.cargo.position, boat_pose_attachment(&b, s.cargo.deck_local))
             < .0001f);
-        CHECK(Vector2Distance(previous.position, b.position) <= 1.5f * BOAT_STEP + .0001f);
+        CHECK(boat_vec2_dist(previous.position, b.position) <= 1.5f * BOAT_STEP + .0001f);
         CHECK(fabsf(previous.heading - b.heading) <= .6f * BOAT_STEP + .0001f);
-        CHECK(Vector2Distance(b.position, berth) <= Vector2Distance(previous.position, berth));
+        CHECK(boat_vec2_dist(b.position, berth) <= boat_vec2_dist(previous.position, berth));
         CHECK(b.height == previous.height && b.pitch == previous.pitch && b.roll == previous.roll);
         CHECK(b.throttle == 0 && b.engine_response == 0);
         CHECK(b.wheel == 0 && b.engine_angle == 0);
     }
-    CHECK(s.moored && !s.mooring && Vector2Distance(b.position, berth) == 0);
+    CHECK(s.moored && !s.mooring && boat_vec2_dist(b.position, berth) == 0);
     CHECK(boat_cargo_moor_toggle(&s, &b));
     CHECK(boat_cargo_moor_toggle(&s, &b));
     CHECK(s.mooring);
     CHECK(boat_cargo_moor_toggle(&s, &b)); // Cancel before the next tick without moving anything.
-    CHECK(!s.moored && !s.mooring && Vector2Distance(b.position, berth) == 0);
+    CHECK(!s.moored && !s.mooring && boat_vec2_dist(b.position, berth) == 0);
     CHECK(boat_cargo_moor_toggle(&s, &b));
-    Vector2 before_capsize = b.position;
-    b.roll = PI;
+    BoatVec2 before_capsize = b.position;
+    b.roll = BOAT_PI;
     boat_cargo_moor_step(&s, &b);
-    CHECK(!s.mooring && !s.moored && Vector2Distance(b.position, before_capsize) == 0);
+    CHECK(!s.mooring && !s.moored && boat_vec2_dist(b.position, before_capsize) == 0);
     b.roll = 0;
-    b.velocity = (Vector2) { 1, -1 };
+    b.velocity = (BoatVec2) { 1, -1 };
     b.throttle = 1;
     for (int i = 0; i < 180; ++i) {
-        float speed = Vector2Length(b.velocity);
+        float speed = boat_vec2_len(b.velocity);
         boat_cargo_brake(&b);
-        CHECK(Vector2Length(b.velocity) <= speed && b.velocity.x >= 0 && b.velocity.y <= 0);
+        CHECK(boat_vec2_len(b.velocity) <= speed && b.velocity.x >= 0 && b.velocity.y <= 0);
     }
-    CHECK(Vector2Length(b.velocity) == 0 && b.throttle == 0);
+    CHECK(boat_vec2_len(b.velocity) == 0 && b.throttle == 0);
     b = (Boat) { .position = berth, .heading = .7f, .roll = .12f, .pitch = -.08f, .height = .2f };
-    Vector3 receiver = boat_pose_attachment(&b, (Vector3) { .4f, BOAT_CARGO_DECK_Y, .4f });
+    BoatVec3 receiver = boat_pose_attachment(&b, (BoatVec3) { .4f, BOAT_CARGO_DECK_Y, .4f });
     s.cargo.state = BOAT_CARGO_HANGING;
     s.cargo.deck_contact = false; // The reported regression: shadow must exist before touchdown.
-    s.cargo.position = Vector3Add(receiver, (Vector3) { 0, BOAT_CARGO_HALF + 1.2f, 0 });
+    s.cargo.position = boat_vec3_add(receiver, (BoatVec3) { 0, BOAT_CARGO_HALF + 1.2f, 0 });
     BoatCargoShadow shadow = boat_cargo_shadow(&s, &b, world, 3, BOAT_CARGO_SHADOW_DECK);
     CHECK(shadow.count == 4 && fabsf(shadow.clearance - 1.2f) < .0001f);
     for (int i = 0; i < 4; ++i) {
-        Vector3 local
-            = Vector3Transform(Vector3Subtract(shadow.points[i], boat_pose_hull(&b).position),
-                MatrixTranspose(boat_pose_rotation(&b)));
+        BoatVec3 local
+            = boat_vec3_transform(boat_vec3_sub(shadow.points[i], boat_pose_hull(&b).position),
+                boat_mat4_transpose(boat_pose_rotation(&b)));
         CHECK(fabsf(local.y - (BOAT_CARGO_DECK_Y + .04f)) < .0001f);
         CHECK(fabsf(local.x) <= BOAT_CARGO_DECK_X + .0001f);
         CHECK(fabsf(local.z) <= BOAT_CARGO_DECK_Z + .0001f);
     }
     b = (Boat) { .position = berth };
-    s.cargo.position = boat_pose_attachment(&b, (Vector3) { 1.5f, 2, 0 });
+    s.cargo.position = boat_pose_attachment(&b, (BoatVec3) { 1.5f, 2, 0 });
     shadow = boat_cargo_shadow(&s, &b, world, 3, BOAT_CARGO_SHADOW_DECK);
     CHECK(shadow.count == 4); // Partial footprint is clipped at the deck edge.
     for (int i = 0; i < 4; ++i)
         CHECK(shadow.points[i].x <= s.cranes[0].origin.x + BOAT_CARGO_DECK_X + .0001f);
     s.cargo.position.x += 2;
     CHECK(!boat_cargo_shadow(&s, &b, world, 3, BOAT_CARGO_SHADOW_DECK).count);
-    s.cargo.position = Vector3Add(s.cranes[0].origin, (Vector3) { -5, 3, 0 });
+    s.cargo.position = boat_vec3_add(s.cranes[0].origin, (BoatVec3) { -5, 3, 0 });
     shadow = boat_cargo_shadow(&s, &b, world, 3, BOAT_CARGO_SHADOW_PAD);
     CHECK(shadow.count == 4 && fabsf(shadow.clearance - 1.6f) < .0001f);
     for (int i = 0; i < 4; ++i)
         CHECK(shadow.points[i].y == 1.04f);
-    s.cargo.position = Vector3Add(s.cranes[0].origin, (Vector3) { 5, 3, 0 });
+    s.cargo.position = boat_vec3_add(s.cranes[0].origin, (BoatVec3) { 5, 3, 0 });
     shadow = boat_cargo_shadow(&s, &b, world, 3, BOAT_CARGO_SHADOW_WATER);
     CHECK(shadow.count == 4);
     for (int i = 0; i < 4; ++i) {
-        Vector3 p = shadow.points[i];
+        BoatVec3 p = shadow.points[i];
         float expected
-            = boat_water_query_borrowed(&world->water, (Vector2) { -p.x, p.z }, 3).height + .04f;
+            = boat_water_query_borrowed(&world->water, (BoatVec2) { -p.x, p.z }, 3).height + .04f;
         CHECK(fabsf(p.y - expected) < .0001f);
     }
-    s.cargo.position = Vector3Add(s.cranes[0].origin, (Vector3) { -5, 1.5f, 2.8f });
+    s.cargo.position = boat_vec3_add(s.cranes[0].origin, (BoatVec3) { -5, 1.5f, 2.8f });
     s.cargo.state = BOAT_CARGO_FLOATING;
     for (int i = 0; i < 120; ++i)
         step(&s, &b, world, i);
@@ -189,47 +188,47 @@ static void check_turned_site(BoatWorld *world, const BoatSceneWorkSite *pair)
     CHECK(boat_cargo_reset_sites(&s, pair, 2));
     const BoatCargoCrane *receiver = &s.cranes[0];
     CHECK(receiver->heading == 1 && receiver->preset == BOAT_SCENE_WORK_RECEIVING_PLATFORM);
-    Vector3 bow = boat_cargo_site_direction(receiver, (Vector3) { 0, 0, -1 });
+    BoatVec3 bow = boat_cargo_site_direction(receiver, (BoatVec3) { 0, 0, -1 });
     Boat probe = { .position = { -105, 0 }, .heading = 1 };
-    Vector3 hull_bow = Vector3Subtract(boat_pose_attachment(&probe, (Vector3) { 0, 0, -1 }),
-        boat_pose_attachment(&probe, (Vector3) { 0 }));
-    CHECK(Vector3Distance(bow, hull_bow) < .0001f);
-    Vector3 back
-        = boat_cargo_site_local(receiver, boat_cargo_site_point(receiver, (Vector3) { 3, 1, -2 }));
-    CHECK(Vector3Distance(back, (Vector3) { 3, 1, -2 }) < .0001f);
+    BoatVec3 hull_bow = boat_vec3_sub(boat_pose_attachment(&probe, (BoatVec3) { 0, 0, -1 }),
+        boat_pose_attachment(&probe, (BoatVec3) { 0 }));
+    CHECK(boat_vec3_dist(bow, hull_bow) < .0001f);
+    BoatVec3 back
+        = boat_cargo_site_local(receiver, boat_cargo_site_point(receiver, (BoatVec3) { 3, 1, -2 }));
+    CHECK(boat_vec3_dist(back, (BoatVec3) { 3, 1, -2 }) < .0001f);
     // Same local approach as check_mooring_and_shadow, turned into the receiver's frame.
     CHECK(boat_cargo_moor_toggle(&s, &(Boat) { 0 }) && !s.moored);
-    Vector3 approach = boat_cargo_site_point(receiver, (Vector3) { 1.8f, 0, 4.3f });
+    BoatVec3 approach = boat_cargo_site_point(receiver, (BoatVec3) { 1.8f, 0, 4.3f });
     Boat b
         = { .position = { -approach.x, approach.z }, .heading = 1.5f, .velocity = { .2f, -.8f } };
     BoatCargoMoorStatus status = boat_cargo_moor_status(&s, &b);
     CHECK(status.site == 0 && status.reason == BOAT_CARGO_MOOR_READY);
     CHECK(fabsf(status.heading_error + .5f) < .0001f);
-    b.heading = 1.5f - PI;
+    b.heading = 1.5f - BOAT_PI;
     CHECK(boat_cargo_moor_status(&s, &b).reason == BOAT_CARGO_MOOR_HEADING);
     b.heading = 1.5f;
     CHECK(boat_cargo_moor_toggle(&s, &b) && s.active == 0 && s.mooring);
     for (int i = 0; i < 900 && !s.moored; ++i)
         boat_cargo_moor_step(&s, &b);
     CHECK(s.moored && b.heading == 1);
-    CHECK(Vector2Distance(b.position, boat_cargo_berth(receiver)) == 0);
+    CHECK(boat_vec2_dist(b.position, boat_cargo_berth(receiver)) == 0);
     // The receiving pad supports a released load like the source pad.
     s.cargo.state = BOAT_CARGO_FLOATING;
-    s.cargo.position = boat_cargo_site_point(receiver, (Vector3) { -5, 1.5f, 2.8f });
+    s.cargo.position = boat_cargo_site_point(receiver, (BoatVec3) { -5, 1.5f, 2.8f });
     for (int i = 0; i < 120; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.state == BOAT_CARGO_PAD && s.cargo.pad == 0);
     CHECK(fabsf(s.cargo.position.y - 1.4f) < .0001f);
-    s.cargo.position = boat_cargo_site_point(receiver, (Vector3) { -5, 3, 0 });
+    s.cargo.position = boat_cargo_site_point(receiver, (BoatVec3) { -5, 3, 0 });
     BoatCargoShadow shadow = boat_cargo_shadow(&s, &b, world, 3, BOAT_CARGO_SHADOW_PAD);
     CHECK(shadow.count == 4 && fabsf(shadow.clearance - 1.6f) < .0001f);
     for (int i = 0; i < 4; ++i) {
-        Vector3 local = boat_cargo_site_local(receiver, shadow.points[i]);
+        BoatVec3 local = boat_cargo_site_local(receiver, shadow.points[i]);
         CHECK(fabsf(local.x + 5) <= .4801f && fabsf(local.z) <= .4801f);
     }
     // The hook belongs to the active crane, which aims in its own frame.
-    Vector3 hook = Vector3Add(boat_cargo_tip(receiver), (Vector3) { 0, -receiver->rope, 0 });
-    CHECK(Vector3Distance(boat_cargo_hook(&s), hook) == 0);
+    BoatVec3 hook = boat_vec3_add(boat_cargo_tip(receiver), (BoatVec3) { 0, -receiver->rope, 0 });
+    CHECK(boat_vec3_dist(boat_cargo_hook(&s), hook) == 0);
 }
 
 static unsigned take(BoatCargoSandbox *s, BoatCargoEventKind kind, unsigned site)
@@ -266,15 +265,15 @@ static void check_delivery_events(BoatWorld *world)
     Boat at_quay = { .position = boat_cargo_berth(quay) };
     CHECK(boat_cargo_moor_status(&s, &at_quay).site != 2);
     s.cargo.state = BOAT_CARGO_FLOATING;
-    s.cargo.position = boat_cargo_site_point(quay, (Vector3) { -5, 1.5f, 0 });
+    s.cargo.position = boat_cargo_site_point(quay, (BoatVec3) { -5, 1.5f, 0 });
     for (int i = 0; i < 120; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.state == BOAT_CARGO_FLOATING && s.cargo.position.y < 1);
     CHECK(take(&s, BOAT_CARGO_EVENT_LOST, 0) == 1);
 
     // Delivery: one event once the released load rests on the receiving pad.
-    s.cargo.position = boat_cargo_site_point(receiver, (Vector3) { -5, 1.6f, 0 });
-    s.cargo.velocity = (Vector3) { 0 };
+    s.cargo.position = boat_cargo_site_point(receiver, (BoatVec3) { -5, 1.6f, 0 });
+    s.cargo.velocity = (BoatVec3) { 0 };
     for (int i = 0; i < 30; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.state == BOAT_CARGO_PAD && !s.cargo.delivered && !s.event_count);
@@ -290,7 +289,7 @@ static void check_delivery_events(BoatWorld *world)
 
     // Loss in open water is reported at the first contact only.
     s.cargo.state = BOAT_CARGO_FLOATING;
-    s.cargo.position = (Vector3) { -20, 2, 15 };
+    s.cargo.position = (BoatVec3) { -20, 2, 15 };
     for (int i = 0; i < 600; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.wet && take(&s, BOAT_CARGO_EVENT_LOST, 0) == 1);
@@ -301,8 +300,8 @@ static void check_delivery_events(BoatWorld *world)
     s.cargo.state = BOAT_CARGO_FLOATING;
     CHECK(boat_cargo_recover(&s) && take(&s, BOAT_CARGO_EVENT_RESET, 0) == 1);
     CHECK(s.cargo.state == BOAT_CARGO_PAD && s.cargo.pad == 0 && s.cargo.delivered);
-    CHECK(Vector3Distance(
-              s.cargo.position, boat_cargo_site_point(&s.cranes[0], (Vector3) { -5, 1.4f, 0 }))
+    CHECK(boat_vec3_dist(
+              s.cargo.position, boat_cargo_site_point(&s.cranes[0], (BoatVec3) { -5, 1.4f, 0 }))
         == 0);
     for (int i = 0; i < 240; ++i)
         step(&s, &b, world, i);
@@ -313,9 +312,9 @@ static void check_delivery_events(BoatWorld *world)
         .deck_contact = true,
         .settled = 1,
         .delivered = true,
-        .position = boat_pose_attachment(&b, (Vector3) { 0, BOAT_CARGO_DECK_Y + .4f, 0 }) };
+        .position = boat_pose_attachment(&b, (BoatVec3) { 0, BOAT_CARGO_DECK_Y + .4f, 0 }) };
     CHECK(boat_cargo_lash_toggle(&s, &b) && take(&s, BOAT_CARGO_EVENT_SECURED, 0) == 1);
-    b.roll = PI;
+    b.roll = BOAT_PI;
     for (int i = 0; i < 600; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.state == BOAT_CARGO_FLOATING && take(&s, BOAT_CARGO_EVENT_LOST, 0) == 1);
@@ -325,7 +324,7 @@ static void check_delivery_events(BoatWorld *world)
     BoatCargoSandbox before = s;
     CHECK(boat_cargo_site_occupied(&s, 2, &at_quay));
     CHECK(!boat_cargo_site_enable(&s, 2, &at_quay) && memcmp(&s, &before, sizeof(s)) == 0);
-    s.cargo.position = boat_cargo_site_point(quay, (Vector3) { -5, 0, 0 });
+    s.cargo.position = boat_cargo_site_point(quay, (BoatVec3) { -5, 0, 0 });
     CHECK(!boat_cargo_site_enable(&s, 2, &b) && s.cranes[2].hidden);
     CHECK(boat_cargo_recover(&s) && take(&s, BOAT_CARGO_EVENT_RESET, 0) == 1);
     CHECK(!boat_cargo_site_enable(&s, 1, &b) && !boat_cargo_site_enable(&s, 3, &b));
@@ -333,7 +332,7 @@ static void check_delivery_events(BoatWorld *world)
     CHECK(!boat_cargo_site_enable(&s, 2, &b));
     CHECK(boat_cargo_moor_status(&s, &at_quay).site == 2);
     s.cargo.state = BOAT_CARGO_FLOATING;
-    s.cargo.position = boat_cargo_site_point(quay, (Vector3) { -5, 1.6f, 0 });
+    s.cargo.position = boat_cargo_site_point(quay, (BoatVec3) { -5, 1.6f, 0 });
     for (int i = 0; i < 120; ++i)
         step(&s, &b, world, i);
     CHECK(s.cargo.state == BOAT_CARGO_PAD && s.cargo.pad == 2 && !s.event_count);
@@ -344,10 +343,10 @@ static void check_delivery_events(BoatWorld *world)
 }
 
 // The crate's position in the boat's deck frame.
-static Vector3 deck_frame(const Boat *b, Vector3 p)
+static BoatVec3 deck_frame(const Boat *b, BoatVec3 p)
 {
-    return Vector3Transform(Vector3Subtract(p, boat_pose_attachment(b, (Vector3) { 0 })),
-        MatrixTranspose(boat_pose_rotation(b)));
+    return boat_vec3_transform(boat_vec3_sub(p, boat_pose_attachment(b, (BoatVec3) { 0 })),
+        boat_mat4_transpose(boat_pose_rotation(b)));
 }
 
 // The deck tops a solid hull: a crate overhanging the edge rests on it but cannot be lashed,
@@ -356,7 +355,7 @@ static Vector3 deck_frame(const Boat *b, Vector3 p)
 static void check_deck_edge(BoatWorld *world)
 {
     const float level = BOAT_CARGO_DECK_Y + BOAT_CARGO_HALF;
-    const Vector3 starts[] = { { BOAT_CARGO_DECK_X - .2f, level + .3f, 0 },
+    const BoatVec3 starts[] = { { BOAT_CARGO_DECK_X - .2f, level + .3f, 0 },
         { 0, level + .3f, -BOAT_CARGO_DECK_Z + .15f } };
     for (unsigned i = 0; i < 2; ++i) {
         BoatCargoSandbox s;
@@ -366,12 +365,12 @@ static void check_deck_edge(BoatWorld *world)
         s.cargo.position = boat_pose_attachment(&b, starts[i]);
         for (int t = 0; t < 240; ++t)
             step(&s, &b, world, t);
-        Vector3 local = deck_frame(&b, s.cargo.position);
+        BoatVec3 local = deck_frame(&b, s.cargo.position);
         CHECK(s.cargo.state == BOAT_CARGO_LOOSE && s.cargo.deck_contact);
         CHECK(fabsf(local.y - level) < .01f && s.cargo.settled >= .5f);
         CHECK(!boat_cargo_lash_toggle(&s, &b) && s.cargo.state == BOAT_CARGO_LOOSE);
     }
-    const Vector3 past[] = { { BOAT_CARGO_DECK_X + .2f, level + .3f, .3f },
+    const BoatVec3 past[] = { { BOAT_CARGO_DECK_X + .2f, level + .3f, .3f },
         { -BOAT_CARGO_DECK_X - .1f, level + .3f, -.5f },
         { .2f, level + .3f, BOAT_CARGO_DECK_Z + .2f } };
     for (unsigned i = 0; i < 3; ++i) {
@@ -382,7 +381,7 @@ static void check_deck_edge(BoatWorld *world)
         s.cargo.position = boat_pose_attachment(&b, past[i]);
         for (int t = 0; t < 240; ++t) {
             step(&s, &b, world, t);
-            Vector3 local = deck_frame(&b, s.cargo.position);
+            BoatVec3 local = deck_frame(&b, s.cargo.position);
             bool overlapping = fabsf(local.x) < BOAT_CARGO_DECK_X + BOAT_CARGO_HALF - .001f
                 && fabsf(local.z) < BOAT_CARGO_DECK_Z + BOAT_CARGO_HALF - .001f;
             CHECK(!overlapping || local.y > level - .03f); // Never inside the hull.
@@ -404,8 +403,8 @@ static void take_one(BoatCargoSandbox *s, BoatCargoEventKind kind, unsigned site
 static void set_down(BoatCargoSandbox *s, Boat *b, BoatWorld *world, unsigned site)
 {
     s->cargo.state = BOAT_CARGO_FLOATING;
-    s->cargo.velocity = (Vector3) { 0 };
-    s->cargo.position = boat_cargo_site_point(&s->cranes[site], (Vector3) { -5, 1.6f, 0 });
+    s->cargo.velocity = (BoatVec3) { 0 };
+    s->cargo.position = boat_cargo_site_point(&s->cranes[site], (BoatVec3) { -5, 1.6f, 0 });
     for (int i = 0; i < 600; ++i)
         step(s, b, world, i);
     CHECK(s->cargo.state == BOAT_CARGO_PAD && s->cargo.pad == site);
@@ -447,8 +446,8 @@ static void check_supply(BoatWorld *world)
     CHECK(boat_cargo_supply(&s, 2) && !s.event_count);
     CHECK(s.cargo.load == 2 && s.cargo.state == BOAT_CARGO_PAD && s.cargo.pad == 2);
     CHECK(s.source == 2 && !s.cargo.delivered && !s.cargo.receivers);
-    CHECK(Vector3Distance(
-              s.cargo.position, boat_cargo_site_point(&s.cranes[2], (Vector3) { -5, 1.4f, 0 }))
+    CHECK(boat_vec3_dist(
+              s.cargo.position, boat_cargo_site_point(&s.cranes[2], (BoatVec3) { -5, 1.4f, 0 }))
         == 0);
     CHECK(!boat_cargo_supply(&s, 2)); // Load 2 is not delivered yet.
     // Recovery now returns load 2 to the quay.
@@ -555,9 +554,9 @@ static void check_snapshot(BoatWorld *world)
     restored = (Boat) { 0 };
     CHECK(restore_to(sites, &fresh, &restored, &hanging));
     CHECK(fresh.cargo.state == BOAT_CARGO_PAD);
-    CHECK(Vector3Distance(fresh.cargo.position,
+    CHECK(boat_vec3_dist(fresh.cargo.position,
               boat_cargo_site_point(
-                  &fresh.cranes[hanging.loads[0].support.pad], (Vector3) { -5, 1.4f, 0 }))
+                  &fresh.cranes[hanging.loads[0].support.pad], (BoatVec3) { -5, 1.4f, 0 }))
         == 0);
     CHECK(fresh.cargo.state != BOAT_CARGO_HANGING);
 
@@ -573,12 +572,12 @@ static void check_snapshot(BoatWorld *world)
     BoatCargoSnapshot secured = { 0 };
     boat_cargo_snapshot(&s, &b, &secured);
     CHECK(secured.loads[0].support.kind == BOAT_CARGO_SUPPORT_DECK);
-    CHECK(Vector3Distance(secured.loads[0].support.deck_local, s.cargo.deck_local) == 0);
+    CHECK(boat_vec3_dist(secured.loads[0].support.deck_local, s.cargo.deck_local) == 0);
     CHECK(boat_cargo_reset_sites(&fresh, sites, 4));
     restored = (Boat) { 0 };
     CHECK(restore_to(sites, &fresh, &restored, &secured));
     CHECK(fresh.cargo.state == BOAT_CARGO_SECURED);
-    CHECK(Vector3Distance(fresh.cargo.position,
+    CHECK(boat_vec3_dist(fresh.cargo.position,
               boat_pose_attachment(&restored, secured.loads[0].support.deck_local))
         < .0001f);
     CHECK(boat_cargo_lash_toggle(&fresh, &restored));
@@ -586,7 +585,7 @@ static void check_snapshot(BoatWorld *world)
     BoatCargoSnapshot loose = { 0 };
     boat_cargo_snapshot(&fresh, &restored, &loose);
     CHECK(loose.loads[0].support.kind == BOAT_CARGO_SUPPORT_DECK);
-    CHECK(Vector3Distance(loose.loads[0].support.deck_local, secured.loads[0].support.deck_local)
+    CHECK(boat_vec3_dist(loose.loads[0].support.deck_local, secured.loads[0].support.deck_local)
         == 0);
 
     // 4. A floating load records its source pad and keeps the committed delivery.
@@ -613,7 +612,7 @@ static void check_snapshot(BoatWorld *world)
     BoatCargoSnapshot rest = { 0 };
     boat_cargo_snapshot(&s, &capsized, &rest);
     CHECK(rest.moored);
-    CHECK(Vector2Distance(rest.position, boat_cargo_berth(&s.cranes[s.active])) == 0);
+    CHECK(boat_vec2_dist(rest.position, boat_cargo_berth(&s.cranes[s.active])) == 0);
     s.moored = false;
     s.mooring = true;
     boat_cargo_snapshot(&s, &b, &rest);
@@ -626,14 +625,14 @@ static void check_snapshot(BoatWorld *world)
     BoatCargoSnapshot free_snap = { 0 };
     boat_cargo_snapshot(&s, &free_boat, &free_snap);
     CHECK(!free_snap.moored);
-    CHECK(Vector2Distance(free_snap.position, (Vector2) { 12, 34 }) == 0);
+    CHECK(boat_vec2_dist(free_snap.position, (BoatVec2) { 12, 34 }) == 0);
     CHECK(free_snap.heading == .5f);
     CHECK(boat_cargo_reset_sites(&fresh, sites, 4));
     restored = (Boat) { .velocity = { 1, 2 } };
     CHECK(restore_to(sites, &fresh, &restored, &free_snap));
     CHECK(!fresh.moored);
-    CHECK(Vector2Distance(restored.position, (Vector2) { 12, 34 }) == 0);
-    CHECK(restored.heading == .5f && Vector2Length(restored.velocity) == 0);
+    CHECK(boat_vec2_dist(restored.position, (BoatVec2) { 12, 34 }) == 0);
+    CHECK(restored.heading == .5f && boat_vec2_len(restored.velocity) == 0);
 
     // 7. Refused snapshots leave both populated outputs untouched.
     CHECK(boat_cargo_reset_sites(&s, sites, 4));
@@ -675,7 +674,7 @@ static void check_snapshot(BoatWorld *world)
     expect_refused(sites, &s, &b, &bad);
     bad = valid;
     bad.loads[0].support.kind = BOAT_CARGO_SUPPORT_DECK;
-    bad.loads[0].support.deck_local = (Vector3) { 1, 1.15f, .3f }; // Outside the deck.
+    bad.loads[0].support.deck_local = (BoatVec3) { 1, 1.15f, .3f }; // Outside the deck.
     expect_refused(sites, &s, &b, &bad);
     bad = valid;
     bad.load_count = 0;
@@ -703,8 +702,8 @@ static void check_snapshot(BoatWorld *world)
     CHECK(restore_to(sites, &fresh, &restored, &built));
     CHECK(!fresh.cranes[2].hidden && !fresh.cranes[3].hidden);
     CHECK(fresh.source == 2 && fresh.cargo.load == 2);
-    CHECK(Vector3Distance(fresh.cargo.position,
-              boat_cargo_site_point(&fresh.cranes[2], (Vector3) { -5, 1.4f, 0 }))
+    CHECK(boat_vec3_dist(fresh.cargo.position,
+              boat_cargo_site_point(&fresh.cranes[2], (BoatVec3) { -5, 1.4f, 0 }))
         == 0);
 
     // 9. Two restores stay identical and never re-deliver the committed load.
@@ -790,7 +789,7 @@ static void check_playable_hulls(BoatWorld *world)
     BoatInput full = { .throttle_rate = 1 };
     for (int i = 0; i < 1800; ++i)
         boat_step_handling(&boat, &wake_world, boat_tick_seconds((uint64_t)i + 1), full, &h);
-    float top = Vector2Length(boat.velocity);
+    float top = boat_vec2_len(boat.velocity);
     CHECK(top > 4.2f && top < 6.0f && boat.planing == 0);
     CHECK(wake_world.water.player_wake_count > 0);
     int latest = (wake_world.water.player_wake_next + BOAT_WAKE_SEGMENTS - 1) % BOAT_WAKE_SEGMENTS;
@@ -802,7 +801,7 @@ static void check_playable_hulls(BoatWorld *world)
     h.precision_active = true;
     for (int i = 0; i < 1800; ++i)
         boat_step_handling(&boat, world, boat_tick_seconds((uint64_t)i + 1), full, &h);
-    float capped = Vector2Length(boat.velocity);
+    float capped = boat_vec2_len(boat.velocity);
     CHECK(capped >= 1.4f && capped <= 2.2f);
 
     // Parcel-only skiff still stops a lowered crate solidly on the hull (never sinks through)
@@ -812,8 +811,9 @@ static void check_playable_hulls(BoatWorld *world)
     boat = (Boat) { .position = boat_cargo_berth(&s.cranes[0]) };
     float skiff_top = skiff.visual.freeboard * .75f;
     s.cargo.state = BOAT_CARGO_LOOSE;
-    s.cargo.position = boat_pose_attachment(&boat, (Vector3) { 0, skiff_top + BOAT_CARGO_HALF, 0 });
-    s.cargo.velocity = (Vector3) { 0 };
+    s.cargo.position
+        = boat_pose_attachment(&boat, (BoatVec3) { 0, skiff_top + BOAT_CARGO_HALF, 0 });
+    s.cargo.velocity = (BoatVec3) { 0 };
     for (int i = 0; i < 120; ++i)
         step(&s, &boat, world, i + 1);
     CHECK(s.cargo.deck_contact && s.cargo.state == BOAT_CARGO_LOOSE
@@ -894,17 +894,17 @@ int main(int argc, char **argv)
         step(&s, &boat, &world, i);
         step(&repeat, &boat, &world, i);
         CHECK(same_sandbox(&s, &repeat));
-        Vector3 anchor
-            = Vector3Subtract(boat_cargo_tip(&s.cranes[0]), (Vector3) { 0, BOAT_CARGO_HALF, 0 });
-        CHECK(Vector3Distance(s.cargo.position, anchor) <= s.cranes[0].rope + .02f);
+        BoatVec3 anchor
+            = boat_vec3_sub(boat_cargo_tip(&s.cranes[0]), (BoatVec3) { 0, BOAT_CARGO_HALF, 0 });
+        CHECK(boat_vec3_dist(s.cargo.position, anchor) <= s.cranes[0].rope + .02f);
         CHECK(s.cranes[0].reach >= 2 && s.cranes[0].reach <= 7);
         CHECK(s.cranes[0].rope >= .7f && s.cranes[0].rope <= 5.2f);
     }
     // Detachment is atomic and cannot move or accelerate the load.
-    Vector3 pos = s.cargo.position, velocity = s.cargo.velocity;
+    BoatVec3 pos = s.cargo.position, velocity = s.cargo.velocity;
     CHECK(boat_cargo_hook_toggle(&s));
-    CHECK(Vector3Distance(pos, s.cargo.position) == 0);
-    CHECK(Vector3Distance(velocity, s.cargo.velocity) == 0);
+    CHECK(boat_vec3_dist(pos, s.cargo.position) == 0);
+    CHECK(boat_vec3_dist(velocity, s.cargo.velocity) == 0);
     for (int i = 0; i < 1200; ++i)
         step(&s, &boat, &world, i);
     // Actual crane -> deck -> detached -> lashed transfer, without seeding deck state.
@@ -916,13 +916,13 @@ int main(int argc, char **argv)
             boat_cargo_motor(&s.cranes[0], 0, 0, 1);
             step(&s, &boat, &world, i);
         }
-        Vector3 target = { side * .65f, 1.15f, .65f };
+        BoatVec3 target = { side * .65f, 1.15f, .65f };
         float angle = atan2f(target.x + 4, target.z - 3);
         float radius = hypotf(target.x + 4, target.z - 3);
         for (int i = 0; i < 1800; ++i) {
             boat_cargo_motor(&s.cranes[0],
-                Clamp(remainderf(angle - s.cranes[0].angle, 2 * PI) * 3, -1, 1),
-                Clamp((radius - s.cranes[0].reach) * 2, -1, 1), 0);
+                boat_clamp(remainderf(angle - s.cranes[0].angle, 2 * BOAT_PI) * 3, -1, 1),
+                boat_clamp((radius - s.cranes[0].reach) * 2, -1, 1), 0);
             step(&s, &boat, &world, i);
         }
         for (int i = 0; i < 360; ++i) {
@@ -940,7 +940,7 @@ int main(int argc, char **argv)
     for (int side = -1; side <= 1; side += 2) {
         boat_cargo_reset(&s);
         s.cargo.state = BOAT_CARGO_LOOSE;
-        s.cargo.position = (Vector3) { side * .65f, 1.16f, .7f };
+        s.cargo.position = (BoatVec3) { side * .65f, 1.16f, .7f };
         world.water = (BoatWater) { 0 };
         for (int i = 0; i < 120; ++i)
             step(&s, &boat, &world, i);
@@ -949,35 +949,35 @@ int main(int argc, char **argv)
         CHECK(!boat_cargo_hook_toggle(&s));
         CHECK(boat_cargo_moor_toggle(&s, &boat));
         for (int i = 0; i < 1200; ++i) {
-            boat.position = (Vector2) { sinf(i * .01f), cosf(i * .01f) };
+            boat.position = (BoatVec2) { sinf(i * .01f), cosf(i * .01f) };
             boat.heading = i * .002f;
             boat.roll = sinf(i * .02f) * .1f;
             boat.pitch = cosf(i * .01f) * .08f;
             boat.yaw_velocity = .24f;
             step(&s, &boat, &world, i);
-            CHECK(Vector3Distance(s.cargo.position, boat_pose_attachment(&boat, s.cargo.deck_local))
+            CHECK(boat_vec3_dist(s.cargo.position, boat_pose_attachment(&boat, s.cargo.deck_local))
                 < .00001f);
         }
-        boat.velocity = (Vector2) { 1, 0 };
+        boat.velocity = (BoatVec2) { 1, 0 };
         CHECK(!boat_cargo_lash_toggle(&s, &boat));
-        boat.velocity = (Vector2) { 0 };
-        Vector3 expected = boat_pose_motion(&boat, s.cargo.deck_local).velocity;
+        boat.velocity = (BoatVec2) { 0 };
+        BoatVec3 expected = boat_pose_motion(&boat, s.cargo.deck_local).velocity;
         CHECK(boat_cargo_lash_toggle(&s, &boat));
-        CHECK(Vector3Distance(expected, s.cargo.velocity) < .00001f);
+        CHECK(boat_vec3_dist(expected, s.cargo.velocity) < .00001f);
         boat = (Boat) { 0 };
     }
     // No settling shortcut outside the supported footprint, or on an inverted deck.
     boat_cargo_reset(&s);
     s.cargo.state = BOAT_CARGO_LOOSE;
-    s.cargo.position = (Vector3) { 1.4f, 1.15f, 0 };
+    s.cargo.position = (BoatVec3) { 1.4f, 1.15f, 0 };
     for (int i = 0; i < 600; ++i)
         step(&s, &boat, &world, i);
     CHECK(s.cargo.state == BOAT_CARGO_FLOATING);
     CHECK(!boat_cargo_lash_toggle(&s, &boat));
     boat_cargo_reset(&s);
     s.cargo.state = BOAT_CARGO_SECURED;
-    s.cargo.deck_local = (Vector3) { .5f, 1.15f, 0 };
-    boat.roll = PI;
+    s.cargo.deck_local = (BoatVec3) { .5f, 1.15f, 0 };
+    boat.roll = BOAT_PI;
     step(&s, &boat, &world, 0);
     CHECK(s.cargo.state == BOAT_CARGO_FLOATING);
     boat_cargo_reset(&s);
@@ -999,7 +999,7 @@ int main(int argc, char **argv)
     BoatCargoSandbox translated;
     boat = (Boat) { 0 };
     boat_cargo_reset(&s);
-    boat_cargo_reset_at(&translated, (Vector2) { 10, 245 });
+    boat_cargo_reset_at(&translated, (BoatVec2) { 10, 245 });
     CHECK(boat_cargo_hook_toggle(&s) && boat_cargo_hook_toggle(&translated));
     Boat shifted = { .position = { 10, 245 } };
     for (int i = 0; i < 2400; ++i) {
@@ -1007,8 +1007,8 @@ int main(int argc, char **argv)
         boat_cargo_motor(&translated.cranes[0], .1f, 0, i < 240 ? 1 : 0);
         step(&s, &boat, &world, i);
         step(&translated, &shifted, &world, i);
-        CHECK(Vector3Distance(s.cargo.position,
-                  Vector3Subtract(translated.cargo.position, translated.cranes[0].origin))
+        CHECK(boat_vec3_dist(s.cargo.position,
+                  boat_vec3_sub(translated.cargo.position, translated.cranes[0].origin))
             < .02f);
     }
     CHECK(boat_cargo_hook_toggle(&translated));
@@ -1021,23 +1021,23 @@ int main(int argc, char **argv)
     BoatWorld mapped;
     boat_world_init(&mapped, &outer, (BoatWater) { 0 });
     float edge = 10;
-    while (edge < 80 && boat_map_water(&outer.map, (Vector2) { edge + .1f, 245 }, .5f))
+    while (edge < 80 && boat_map_water(&outer.map, (BoatVec2) { edge + .1f, 245 }, .5f))
         edge += .1f;
     CHECK(edge > 10 && edge < 80);
     boat_cargo_reset_at(&translated, shifted.position);
     translated.cargo.state = BOAT_CARGO_FLOATING;
-    translated.cargo.position = (Vector3) { -edge, .12f, 245 };
+    translated.cargo.position = (BoatVec3) { -edge, .12f, 245 };
     translated.cargo.velocity.x = -12;
     for (int i = 0; i < 240; ++i) {
         step(&translated, &shifted, &mapped, i);
         CHECK(boat_map_water(&outer.map,
-            (Vector2) { -translated.cargo.position.x, translated.cargo.position.z }, .5f));
+            (BoatVec2) { -translated.cargo.position.x, translated.cargo.position.z }, .5f));
     }
     // S1a: a package site resets exactly like the S0 origin and passes its staging survey.
     BoatSceneWorkSite site = { .id = "eriksberg", .x = 10, .z = 245 };
     BoatCargoSandbox from_site, from_origin;
     CHECK(boat_cargo_reset_sites(&from_site, &site, 1));
-    boat_cargo_reset_at(&from_origin, (Vector2) { 10, 245 });
+    boat_cargo_reset_at(&from_origin, (BoatVec2) { 10, 245 });
     CHECK(same_sandbox(&from_site, &from_origin));
     CHECK(boat_cargo_site_clear(&outer.map, NULL, boat_water_gentle(), &site));
     BoatSceneWorkSite near = { .id = "near", .x = 20, .z = 250 };
@@ -1046,10 +1046,10 @@ int main(int argc, char **argv)
     // Heading zero keeps S1a's axis-aligned separation; a quarter turn swaps the long axis.
     BoatSceneWorkSite beside = { .id = "beside", .x = 10 + 14.5f, .z = 245 };
     CHECK(boat_cargo_sites_apart(&site, &beside));
-    beside.heading = PI / 2;
+    beside.heading = BOAT_PI / 2;
     CHECK(!boat_cargo_sites_apart(&site, &beside));
-    CHECK(boat_cargo_site_near(&site, (Vector2) { 10 + 11.5f, 245 }, 1));
-    CHECK(!boat_cargo_site_near(&site, (Vector2) { 10 - 4.5f, 245 }, 1));
+    CHECK(boat_cargo_site_near(&site, (BoatVec2) { 10 + 11.5f, 245 }, 1));
+    CHECK(!boat_cargo_site_near(&site, (BoatVec2) { 10 - 4.5f, 245 }, 1));
     CHECK(!boat_cargo_reset_sites(&from_site, &site, 0));
     // S1b: a receiving platform needs a service platform to start from.
     BoatSceneWorkSite pair[2] = {
@@ -1060,14 +1060,14 @@ int main(int argc, char **argv)
     CHECK(boat_cargo_reset_sites(&from_site, pair, 2));
     CHECK(from_site.active == 1 && from_site.moored && from_site.cargo.pad == 1);
     CHECK(same_crane(&from_site.cranes[1], &from_origin.cranes[0]));
-    CHECK(Vector3Distance(from_site.cargo.position, from_origin.cargo.position) == 0);
+    CHECK(boat_vec3_dist(from_site.cargo.position, from_origin.cargo.position) == 0);
     check_turned_site(&mapped, pair);
     // Traffic alone blocks a site: a present empty vessel list clears the same water.
     static BoatSceneDefinition quiet = { .version = BOAT_SCENE_VERSION, .traffic_present = true };
     bool traffic_blocks = false;
     for (int actor = 0; actor < WATERFRONT_TRAFFIC_ALL && !traffic_blocks; ++actor)
         for (double t = 0; t < waterfront_traffic_period(actor) && !traffic_blocks; t += 20) {
-            Vector3 p = waterfront_traffic_motion(actor, t).position;
+            BoatVec3 p = waterfront_traffic_motion(actor, t).position;
             BoatSceneWorkSite lane = { .id = "lane", .x = -p.x - 2, .z = p.z - 2 };
             traffic_blocks = boat_cargo_site_clear(&outer.map, &quiet, boat_water_gentle(), &lane)
                 && !boat_cargo_site_clear(&outer.map, NULL, boat_water_gentle(), &lane);

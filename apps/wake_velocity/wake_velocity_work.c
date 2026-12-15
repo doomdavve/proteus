@@ -13,6 +13,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -214,8 +215,8 @@ const BoatViewProps *wake_work_props(WakeWork *work)
     receiving.triangle_count = receivers;
     boat_model_begin(&work->decal);
     bool decal = s->sandbox.has_crate
-        && boat_cargo_decal(&work->decal, &receiving, s->sandbox.cargo.position, NULL, 0,
-            (Vector2) { 0 }, (Color) { 0 });
+        && boat_cargo_decal(&work->decal, &receiving, boat_vec3_to_rl(s->sandbox.cargo.position),
+            NULL, 0, (Vector2) { 0 }, (Color) { 0 });
     work->props = (BoatViewProps) { .solids = &work->solids.mesh,
         .decal = decal ? &work->decal.mesh : NULL,
         .hide_player = true,
@@ -311,7 +312,8 @@ static void label(const char *text, int x, int y, Color color)
 static void target_marker(const WakeWork *work, const WakeWorkProjection *p, int width, int height)
 {
     const BoatWorkSession *s = wake_work_view(work);
-    Vector3 berth = boat_cargo_site_point(&s->sandbox.cranes[s->target], (Vector3) { 0, 4, 0 });
+    Vector3 berth = boat_vec3_to_rl(
+        boat_cargo_site_point(&s->sandbox.cranes[s->target], (BoatVec3) { 0, 4, 0 }));
     Vector2 at = { 0 };
     bool visible = boat_view_project(
         p->view, p->presentation, p->world, p->camera, berth, width, height, &at);
@@ -325,7 +327,8 @@ static void target_marker(const WakeWork *work, const WakeWorkProjection *p, int
     else
         DrawTriangle((Vector2) { at.x - 5, at.y - 8 }, (Vector2) { at.x, at.y },
             (Vector2) { at.x + 5, at.y - 8 }, yellow);
-    Vector2 to = Vector2Subtract(boat_cargo_berth(&s->sandbox.cranes[s->target]), s->boat.position);
+    Vector2 to = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&s->sandbox.cranes[s->target])),
+        boat_vec2_to_rl(s->boat.position));
     const char *text
         = TextFormat("%s %.0f M", TextToUpper(s->sites[s->target].id), Vector2Length(to));
     int w = boat_ui_width(text, 10);

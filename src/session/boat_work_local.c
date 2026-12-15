@@ -55,13 +55,13 @@ static void putd(Writer *w, double value)
     put64(w, bits);
 }
 
-static void put2(Writer *w, Vector2 v)
+static void put2(Writer *w, BoatVec2 v)
 {
     putf(w, v.x);
     putf(w, v.y);
 }
 
-static void put3(Writer *w, Vector3 v)
+static void put3(Writer *w, BoatVec3 v)
 {
     putf(w, v.x);
     putf(w, v.y);
@@ -133,17 +133,17 @@ static double getd(Reader *r)
     return value;
 }
 
-static Vector2 get2(Reader *r)
+static BoatVec2 get2(Reader *r)
 {
-    Vector2 v;
+    BoatVec2 v;
     v.x = getf(r);
     v.y = getf(r);
     return v;
 }
 
-static Vector3 get3(Reader *r)
+static BoatVec3 get3(Reader *r)
 {
-    Vector3 v;
+    BoatVec3 v;
     v.x = getf(r);
     v.y = getf(r);
     v.z = getf(r);

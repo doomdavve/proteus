@@ -16,7 +16,7 @@ typedef struct {
     BoatModelKind kind;
     unsigned char recipe; // BoatSceneBerthRecipe; selects the registered generated mesh.
     unsigned char mooring; // BoatSceneMooring.
-    Vector3 position; // Renderer coordinates; fixed mooring centre, Y=0.
+    BoatVec3 position; // Renderer coordinates; fixed mooring centre, Y=0.
     float heading;
     BoatSceneAppearance appearance;
     bool empty; // M4: a slot without a static hull; skipped by frames, contacts and camera.
@@ -25,7 +25,7 @@ typedef struct {
 // The docked Gothenburg-Frederikshavn ro-pax ferry across the river from the Eriksberg crane:
 // an authored berth (renderer coordinates; heading as WaterfrontBerth) at Stena Danica's size.
 typedef struct {
-    Vector3 position;
+    BoatVec3 position;
     float heading, length, beam, draft, height; // Draft below and height above the waterline.
 } WaterfrontFerry;
 
@@ -84,20 +84,20 @@ void waterfront_harbor_evaluate_ground(
 // authored berths subsystem replaces the whole compiled hull collection.
 void waterfront_harbor_evaluate_scene(const BoatSceneDefinition *scene, BoatWater water,
     double time, float (*ground)(float x, float z), WaterfrontHarborFrame *frame);
-Vector3 waterfront_harbor_attachment(Transform3D pose, Vector3 local);
+BoatVec3 waterfront_harbor_attachment(Transform3D pose, BoatVec3 local);
 // Stationary conservative water-plane envelopes, including outboards and wave excursion.
 // Inputs/normal are simulation X/Z, as in boat_map_water_contact. True means blocked.
-bool waterfront_harbor_contact(Vector2 position, float clearance, Vector2 *normal);
-bool waterfront_harbor_contact_height(Vector2 position, float clearance, float bottom, float top,
-    BoatWater water, double time, Vector2 *normal);
+bool waterfront_harbor_contact(BoatVec2 position, float clearance, BoatVec2 *normal);
+bool waterfront_harbor_contact_height(BoatVec2 position, float clearance, float bottom, float top,
+    BoatWater water, double time, BoatVec2 *normal);
 // Authored moored hulls only, excluding compiled river fixtures and authored modules.
 bool waterfront_harbor_berths_contact_height_scene(const BoatSceneDefinition *scene,
-    Vector2 position, float clearance, float bottom, float top, BoatWater water, double time,
-    Vector2 *normal);
-bool waterfront_harbor_contact_height_scene(const BoatSceneDefinition *scene, Vector2 position,
-    float clearance, float bottom, float top, BoatWater water, double time, Vector2 *normal);
-bool waterfront_harbor_camera_clear(Vector3 position, float clearance);
+    BoatVec2 position, float clearance, float bottom, float top, BoatWater water, double time,
+    BoatVec2 *normal);
+bool waterfront_harbor_contact_height_scene(const BoatSceneDefinition *scene, BoatVec2 position,
+    float clearance, float bottom, float top, BoatWater water, double time, BoatVec2 *normal);
+bool waterfront_harbor_camera_clear(BoatVec3 position, float clearance);
 bool waterfront_harbor_camera_clear_scene(
-    const BoatSceneDefinition *scene, Vector3 position, float clearance);
+    const BoatSceneDefinition *scene, BoatVec3 position, float clearance);
 
 #endif

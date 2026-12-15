@@ -9,6 +9,7 @@
 // Baked life does not state WaterfrontRouteDefinition.fishing_workboats, which every Skerry Reach
 // bake means; its only actor_count field opens the traffic definition, so it is set there.
 #define actor_count fishing_workboats = true, .actor_count
+#define Vector3 BoatVec3
 #ifdef PROTEUS_ARCHIPELAGO_BAKE
 #include "archipelago_bake/life.h"
 #undef actor_count
@@ -20,6 +21,7 @@
 #include "../../assets/geometry/archipelago/places.h"
 #include "../../assets/geometry/archipelago/water.h"
 #endif
+#undef Vector3
 
 // A bake may state its own counts (an undressed pilot has none) and ground-table origin.
 #ifndef ARCHIPELAGO_RESIDENT_COUNT
@@ -91,8 +93,8 @@ BoatModelSpec boat_archipelago_fishing_spec(void)
     s.mast_height = 6.4f;
     s.work_deck = false;
     s.fenders = true;
-    s.hull = (Color) { 203, 151, 53, 255 };
-    s.deck = (Color) { 156, 116, 65, 255 };
-    s.trim = (Color) { 70, 62, 45, 255 };
+    s.hull = (BoatColor) { 203, 151, 53, 255 };
+    s.deck = (BoatColor) { 156, 116, 65, 255 };
+    s.trim = (BoatColor) { 70, 62, 45, 255 };
     return s;
 }

@@ -7,7 +7,7 @@
 #include "support/boat_test_world.h"
 #include "wake_velocity/wake_velocity_local.h"
 
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -23,7 +23,7 @@
 
 enum { DRIVE = 240, CLOCK_START = 705 * 120 };
 
-static bool at_rest(const Boat *boat, Vector2 position, float heading)
+static bool at_rest(const Boat *boat, BoatVec2 position, float heading)
 {
     Boat rest;
     boat_reset(&rest);
@@ -49,7 +49,7 @@ static void drive_away(BoatSession *session)
 }
 
 // A place of the compiled Skerry Reach that is clear water, other than its spawn.
-static Vector2 compiled_start(const BoatWorldResources *resources)
+static BoatVec2 compiled_start(const BoatWorldResources *resources)
 {
     const BoatGeneratedWorld *world = boat_generated_world(resources->definition->map);
     for (size_t i = 1; i < world->place_count; ++i) {
@@ -57,7 +57,7 @@ static Vector2 compiled_start(const BoatWorldResources *resources)
         if (boat_world_start_valid(resources, &start))
             return start.position;
     }
-    return (Vector2) { NAN, NAN };
+    return (BoatVec2) { NAN, NAN };
 }
 
 // The --start regression: R returns to the launched start, not the snapshot spawn.
@@ -65,8 +65,8 @@ static int reset_returns_to_start(void)
 {
     const BoatWorldResources *resources = test_world(BOAT_LOCATION_ARCHIPELAGO);
     const BoatGeneratedWorld *world = boat_generated_world(resources->definition->map);
-    Vector2 where = compiled_start(resources);
-    CHECK(isfinite(where.x) && !Vector2Equals(where, world->spawn));
+    BoatVec2 where = compiled_start(resources);
+    CHECK(isfinite(where.x) && !boat_vec2_equals(where, world->spawn));
     static BoatSession session;
     boat_session_init(&session, resources, water_of(resources));
     CHECK(at_rest(&session.boat, world->spawn, world->spawn_heading));
@@ -94,7 +94,7 @@ typedef struct {
     ObjectStudy objects;
 } Play;
 
-static void play_prepare(Play *p, const BoatWorldResources *resources, Vector2 where)
+static void play_prepare(Play *p, const BoatWorldResources *resources, BoatVec2 where)
 {
     boat_session_init(&p->session, resources, water_of(resources));
     boat_session_set_launch(&p->session, where, 1.2f);
@@ -105,7 +105,7 @@ static void play_prepare(Play *p, const BoatWorldResources *resources, Vector2 w
 static int reset_keeps_clock(void)
 {
     const BoatWorldResources *resources = test_world(BOAT_LOCATION_ARCHIPELAGO);
-    Vector2 where = compiled_start(resources);
+    BoatVec2 where = compiled_start(resources);
     CHECK(isfinite(where.x));
     static WakeLocal local;
     static Play fresh, again;

@@ -30,12 +30,12 @@ typedef struct {
     BoatSceneDefinition life;
     BoatArchipelagoPlace places[BOAT_WORLD_PLACES + 1];
     BoatGeneratedStart starts[1];
-    Vector3 (*moorings)[2];
+    BoatVec3 (*moorings)[2];
     BoatArchipelagoWindow *windows;
     BoatArchipelagoLantern *lanterns;
     BoatArchipelagoResident *residents;
     Mesh3D cpu, scenery_mesh; // The drawn water (own vertices) and the pack (own vertices).
-    Vector3 *cpu_vertices, *scenery_vertices;
+    BoatVec3 *cpu_vertices, *scenery_vertices;
     float *gpu_xyz;
     size_t gpu_triangles;
     BoatWorldDefinition definition;
@@ -90,13 +90,13 @@ static int copy_make(const BoatMapDescription *loaded)
     copy.residents = clone(from->residents, from->resident_count, sizeof(*from->residents));
     // The drawn water: the compiled surface, unshared so a test can damage it.
     const Mesh3D *surface = boat_archipelago_water_surface.mesh;
-    copy.cpu_vertices = clone(surface->vertices, vertex_count(surface), sizeof(Vector3));
+    copy.cpu_vertices = clone(surface->vertices, vertex_count(surface), sizeof(BoatVec3));
     copy.cpu = (Mesh3D) { copy.cpu_vertices,
         clone(surface->triangles, surface->triangle_count, sizeof(Triangle3D)),
         surface->triangle_count };
     // The pack, unshared.
     const Mesh3D *pack = loaded->mesh;
-    copy.scenery_vertices = clone(pack->vertices, vertex_count(pack), sizeof(Vector3));
+    copy.scenery_vertices = clone(pack->vertices, vertex_count(pack), sizeof(BoatVec3));
     copy.scenery_mesh = (Mesh3D) { copy.scenery_vertices,
         clone(pack->triangles, pack->triangle_count, sizeof(Triangle3D)), pack->triangle_count };
     copy.scenery = (BoatMapDescription) { .mesh = &copy.scenery_mesh,
@@ -112,7 +112,7 @@ static int copy_make(const BoatMapDescription *loaded)
     copy.world.water_surface = &copy.surface;
     copy.world.life = &copy.life;
     copy.world.places = copy.places;
-    copy.world.moorings = (const Vector3(*)[2])copy.moorings;
+    copy.world.moorings = (const BoatVec3(*)[2])copy.moorings;
     copy.world.windows = copy.windows;
     copy.world.lanterns = copy.lanterns;
     copy.world.residents = copy.residents;
@@ -156,11 +156,11 @@ static int clean(const char *what)
     return found != 0;
 }
 
-static bool find_dry(Vector2 *at)
+static bool find_dry(BoatVec2 *at)
 {
     for (int x = -1500; x <= 1500; x += 40)
         for (int z = -3000; z <= 3000; z += 40) {
-            Vector2 p = { (float)x, (float)z };
+            BoatVec2 p = { (float)x, (float)z };
             if (!boat_map_water(&copy.resources.map, p, 0)) {
                 *at = p;
                 return true;
@@ -171,7 +171,7 @@ static bool find_dry(Vector2 *at)
 
 // Replace the first drawn deck-sea triangle (added when the bake has none) by A, B, C, in the CPU
 // and GPU sources and in the world's own surface, so only its place is wrong.
-static int deck_sea_at(const char *what, const char *check, Vector3 a, Vector3 b, Vector3 c)
+static int deck_sea_at(const char *what, const char *check, BoatVec3 a, BoatVec3 b, BoatVec3 c)
 {
     size_t nav = copy.map.mesh->triangle_count, full = copy.cpu.triangle_count;
     size_t shape = full > nav ? full : nav + 1;
@@ -179,7 +179,7 @@ static int deck_sea_at(const char *what, const char *check, Vector3 a, Vector3 b
     float *kept_xyz = copy.gpu_xyz;
     const BoatMapDescription *kept_surface = copy.world.water_surface;
     size_t vertices = vertex_count(&kept);
-    Vector3 *v = malloc((vertices + 3) * sizeof(*v));
+    BoatVec3 *v = malloc((vertices + 3) * sizeof(*v));
     Triangle3D *t = malloc(shape * sizeof(*t));
     CHECK(v && t);
     memcpy(v, kept.vertices, vertices * sizeof(*v));
@@ -221,24 +221,24 @@ static int deck_sea_at(const char *what, const char *check, Vector3 a, Vector3 b
 static int damage_deck_sea(size_t nav)
 {
     const Mesh3D *water = copy.map.mesh, *pack = &copy.scenery_mesh;
-    const Vector3 *v = water->vertices;
+    const BoatVec3 *v = water->vertices;
     const unsigned *w = water->triangles[nav / 2].vertices;
-    Vector3 a = v[w[0]], b = v[w[1]], c = v[w[2]];
+    BoatVec3 a = v[w[0]], b = v[w[1]], c = v[w[2]];
     CHECK(deck_sea_at("deck sea over navigable water", "deck_sea_water", a, b, c) == 0);
-    Vector3 far = { 1e6f, 0, 1e6f };
+    BoatVec3 far = { 1e6f, 0, 1e6f };
     CHECK(deck_sea_at("deck sea outside the map", "deck_sea_bounds", far,
-              (Vector3) { 1e6f, 0, 1e6f + 9 }, (Vector3) { 1e6f + 9, 0, 1e6f })
+              (BoatVec3) { 1e6f, 0, 1e6f + 9 }, (BoatVec3) { 1e6f + 9, 0, 1e6f })
         == 0);
-    Vector3 up = a;
+    BoatVec3 up = a;
     up.y = 2;
     CHECK(deck_sea_at("deck sea above sea level", "deck_sea_flat", up, b, c) == 0);
     CHECK(deck_sea_at("deck sea facing down", "deck_sea_flat", a, c, b) == 0);
-    CHECK(deck_sea_at("deck sea NaN", "deck_sea_finite", (Vector3) { NAN, 0, 0 }, b, c) == 0);
+    CHECK(deck_sea_at("deck sea NaN", "deck_sea_finite", (BoatVec3) { NAN, 0, 0 }, b, c) == 0);
     // The first terrain triangle of some size, flattened to sea level; nothing built above either.
     size_t land = nav;
     for (; land < copy.scenery.bridge_first_triangle; ++land) {
         const unsigned *l = pack->triangles[land].vertices;
-        Vector3 p = pack->vertices[l[0]], q = pack->vertices[l[1]], s = pack->vertices[l[2]];
+        BoatVec3 p = pack->vertices[l[0]], q = pack->vertices[l[1]], s = pack->vertices[l[2]];
         if ((q.x - p.x) * (s.z - p.z) - (q.z - p.z) * (s.x - p.x) < -20)
             break;
     }
@@ -275,7 +275,7 @@ static int damage(void)
     CHECK(nav > 100 && copy.cpu.triangle_count >= nav);
 
     // The scenery pack's water, one vertex at a time.
-    Vector3 saved = copy.scenery_vertices[copy.scenery_mesh.triangles[nav / 2].vertices[0]];
+    BoatVec3 saved = copy.scenery_vertices[copy.scenery_mesh.triangles[nav / 2].vertices[0]];
     copy.scenery_vertices[copy.scenery_mesh.triangles[nav / 2].vertices[0]].x += .5f;
     CHECK(named("scenery water vertex shifted", "water_hash", "scenery") == 0);
     copy.scenery_vertices[copy.scenery_mesh.triangles[nav / 2].vertices[0]] = saved;
@@ -320,9 +320,9 @@ static int damage(void)
     CHECK(damage_deck_sea(nav) == 0);
 
     // Starts, spawn and berths.
-    Vector2 dry;
+    BoatVec2 dry;
     CHECK(find_dry(&dry));
-    Vector2 spawn = copy.world.spawn;
+    BoatVec2 spawn = copy.world.spawn;
     copy.world.spawn = dry;
     CHECK(named("spawn on land", "spawn_water", "spawn") == 0);
     copy.world.spawn = spawn;

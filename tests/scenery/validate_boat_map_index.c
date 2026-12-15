@@ -6,9 +6,8 @@
 #include "core/boat_location.h"
 #include "core/boat_map.h"
 #include "core/boat_map_tiles.h"
+#include "core/boat_math.h"
 #include "core/waterfront_city.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_scenery.h"
 
@@ -45,34 +44,34 @@ typedef struct {
 static Parity parity;
 
 // Map east/Z bounds of the whole description (land included).
-static void bounds(Vector2 *lo, Vector2 *hi)
+static void bounds(BoatVec2 *lo, BoatVec2 *hi)
 {
     const Mesh3D *mesh = test_scenery(&waterfront_city_river_map)->mesh;
-    *lo = (Vector2) { INFINITY, INFINITY };
-    *hi = (Vector2) { -INFINITY, -INFINITY };
+    *lo = (BoatVec2) { INFINITY, INFINITY };
+    *hi = (BoatVec2) { -INFINITY, -INFINITY };
     for (size_t i = 0; i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
-            *lo = Vector2Min(*lo, (Vector2) { v.x, v.z });
-            *hi = Vector2Max(*hi, (Vector2) { v.x, v.z });
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            *lo = boat_vec2_min(*lo, (BoatVec2) { v.x, v.z });
+            *hi = boat_vec2_max(*hi, (BoatVec2) { v.x, v.z });
         }
 }
 
 // Compares every cell size against the exhaustive answer at map east/Z point P.
-static bool compare(Vector2 p)
+static bool compare(BoatVec2 p)
 {
     if (parity.stride > 1 && parity.skipped++ % parity.stride)
         return true;
-    Vector2 position = { -p.x, p.y };
+    BoatVec2 position = { -p.x, p.y };
     const BoatMap *reference = &parity.maps[1];
     bool wet = false;
     for (int c = 0; c < CLEARANCES; ++c) {
-        Vector2 expected_normal = { 7, 7 };
+        BoatVec2 expected_normal = { 7, 7 };
         bool expected = boat_map_water_contact_reference(
             reference, position, clearances[c], &expected_normal);
         wet = c == 0 ? expected : wet;
         for (int m = 0; m < CELL_SIZES; ++m) {
-            Vector2 normal = { 7, 7 };
+            BoatVec2 normal = { 7, 7 };
             BoatMapQueryCost cost = { 0 };
             bool inside = boat_map_water_contact_cost(
                 &parity.maps[m], position, clearances[c], &normal, &cost);
@@ -112,7 +111,7 @@ static bool compare(Vector2 p)
 }
 
 // P and its float neighbours either side of a seam on the given axis.
-static bool compare_straddling(Vector2 p, bool vertical_seam)
+static bool compare_straddling(BoatVec2 p, bool vertical_seam)
 {
     float *axis = vertical_seam ? &p.x : &p.y;
     float seam = *axis;
@@ -151,13 +150,13 @@ static int queries(int family)
     for (int m = 0; m < CELL_SIZES; ++m)
         CHECK(boat_map_init_cell(&parity.maps[m], river, cell_sizes[m]));
     const BoatMap *map = &parity.maps[1];
-    Vector2 lo, hi;
+    BoatVec2 lo, hi;
     bounds(&lo, &hi);
     // 1. Dense lattice on 8 m multiples over the crop plus 40 m: every tested cell size's seams
     // lie on it, so many points sit exactly on cell boundaries.
     for (float z = floorf((lo.y - 40) / 8) * 8; family == LATTICE && z <= hi.y + 40; z += 8)
         for (float x = floorf((lo.x - 40) / 8) * 8; x <= hi.x + 40; x += 8)
-            CHECK(compare((Vector2) { x, z }));
+            CHECK(compare((BoatVec2) { x, z }));
     size_t lattice = parity.queries;
     // 2. Along and across every shore edge (crop edges and bridge-leg holes included), just
     // inside and outside each tested clearance.
@@ -165,14 +164,14 @@ static int queries(int family)
         -3.01f, 11.99f, -11.99f, 12.01f, -12.01f, 30, -30 };
     const Mesh3D *mesh = river->mesh;
     for (size_t i = 0; family == SHORE && i < map->shore_count; ++i) {
-        Vector2 a = { mesh->vertices[map->shore[i].a].x, mesh->vertices[map->shore[i].a].z };
-        Vector2 b = { mesh->vertices[map->shore[i].b].x, mesh->vertices[map->shore[i].b].z };
-        Vector2 along = Vector2Subtract(b, a);
-        Vector2 n = Vector2Normalize((Vector2) { -along.y, along.x });
+        BoatVec2 a = { mesh->vertices[map->shore[i].a].x, mesh->vertices[map->shore[i].a].z };
+        BoatVec2 b = { mesh->vertices[map->shore[i].b].x, mesh->vertices[map->shore[i].b].z };
+        BoatVec2 along = boat_vec2_sub(b, a);
+        BoatVec2 n = boat_vec2_norm((BoatVec2) { -along.y, along.x });
         for (int t = 0; t <= 8; ++t)
             for (size_t o = 0; o < sizeof(offsets) / sizeof(*offsets); ++o)
-                CHECK(compare(Vector2Add(
-                    Vector2Add(a, Vector2Scale(along, t / 8.0f)), Vector2Scale(n, offsets[o]))));
+                CHECK(compare(boat_vec2_add(boat_vec2_add(a, boat_vec2_scale(along, t / 8.0f)),
+                    boat_vec2_scale(n, offsets[o]))));
     }
     size_t shore = parity.queries - lattice;
     // 3. Tile seams of both sizes, every 2 m and one float either side; then a fine patch
@@ -181,15 +180,15 @@ static int queries(int family)
         float size = tile_sizes[s];
         for (float seam = floorf(lo.x / size) * size; seam <= hi.x; seam += size)
             for (float z = lo.y - 40; z <= hi.y + 40; z += 2)
-                CHECK(compare_straddling((Vector2) { seam, z }, true));
+                CHECK(compare_straddling((BoatVec2) { seam, z }, true));
         for (float seam = floorf(lo.y / size) * size; seam <= hi.y; seam += size)
             for (float x = lo.x - 40; x <= hi.x + 40; x += 2)
-                CHECK(compare_straddling((Vector2) { x, seam }, false));
+                CHECK(compare_straddling((BoatVec2) { x, seam }, false));
         for (float cz = floorf(lo.y / size) * size; cz <= hi.y; cz += size)
             for (float cx = floorf(lo.x / size) * size; cx <= hi.x; cx += size)
                 for (int dz = -4; dz <= 4; ++dz)
                     for (int dx = -4; dx <= 4; ++dx)
-                        CHECK(compare((Vector2) { cx + dx * .25f, cz + dz * .25f }));
+                        CHECK(compare((BoatVec2) { cx + dx * .25f, cz + dz * .25f }));
     }
     size_t seams = parity.queries - lattice - shore;
     // 4. Deterministic random points over the crop plus 100 m.
@@ -200,11 +199,11 @@ static int queries(int family)
             state = state * 1664525u + 1013904223u;
             u[k] = (float)(state >> 8) / (float)(1u << 24);
         }
-        CHECK(compare((Vector2) {
+        CHECK(compare((BoatVec2) {
             lo.x - 100 + (hi.x - lo.x + 200) * u[0], lo.y - 100 + (hi.y - lo.y + 200) * u[1] }));
     }
     // 5. Far away, including the exhaustive fallback beyond 1e6 m.
-    const Vector2 far[]
+    const BoatVec2 far[]
         = { { 5000, 0 }, { -20000, 3000 }, { 0, -250000 }, { 2e6f, 2e6f }, { -FLT_MAX, 0 } };
     for (size_t i = 0; family == FAR && i < sizeof(far) / sizeof(*far); ++i)
         CHECK(compare(far[i]));
@@ -300,7 +299,8 @@ static int tiles(void)
         for (size_t t = 0; t < n; ++t) {
             const BoatMapTile *tile = &catalogue.tiles[t];
             CHECK(tile->max.x - tile->min.x == size && tile->max.y - tile->min.y == size);
-            CHECK(boat_map_tiles_at(&catalogue, Vector2Scale(Vector2Add(tile->min, tile->max), .5f))
+            CHECK(boat_map_tiles_at(
+                      &catalogue, boat_vec2_scale(boat_vec2_add(tile->min, tile->max), .5f))
                 == tile);
             empty += boat_map_tile_empty(tile);
             land_tiles += tile->land_count > 0;
@@ -308,10 +308,10 @@ static int tiles(void)
             water_max = tile->water_count > water_max ? tile->water_count : water_max;
             shore_max = tile->shore_count > shore_max ? tile->shore_count : shore_max;
             for (size_t i = 0; i < map.water_count; ++i) {
-                Vector2 p[3];
+                BoatVec2 p[3];
                 for (int j = 0; j < 3; ++j) {
-                    Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
-                    p[j] = (Vector2) { v.x, v.z };
+                    BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+                    p[j] = (BoatVec2) { v.x, v.z };
                 }
                 bool near = boat_map_polygon_near_rect(p, 3, tile->min, tile->max, BOAT_MAP_MARGIN);
                 CHECK(near
@@ -319,8 +319,8 @@ static int tiles(void)
                         catalogue.water, tile->water_first, tile->water_count, (unsigned int)i));
             }
             for (size_t i = 0; i < map.shore_count; ++i) {
-                Vector3 a = mesh->vertices[map.shore[i].a], b = mesh->vertices[map.shore[i].b];
-                Vector2 p[2] = { { a.x, a.z }, { b.x, b.z } };
+                BoatVec3 a = mesh->vertices[map.shore[i].a], b = mesh->vertices[map.shore[i].b];
+                BoatVec2 p[2] = { { a.x, a.z }, { b.x, b.z } };
                 bool near = boat_map_polygon_near_rect(p, 2, tile->min, tile->max, BOAT_MAP_MARGIN);
                 CHECK(near
                     == listed(
@@ -332,10 +332,10 @@ static int tiles(void)
                 CHECK(k == 0 || index > catalogue.land[tile->land_first + k - 1]);
                 ++owners[index];
                 const Triangle3D *triangle = &mesh->triangles[index];
-                Vector2 centroid = { 0 };
+                BoatVec2 centroid = { 0 };
                 for (int j = 0; j < 3; ++j) {
-                    Vector3 v = mesh->vertices[triangle->vertices[j]];
-                    centroid = Vector2Add(centroid, (Vector2) { v.x / 3, v.z / 3 });
+                    BoatVec3 v = mesh->vertices[triangle->vertices[j]];
+                    centroid = boat_vec2_add(centroid, (BoatVec2) { v.x / 3, v.z / 3 });
                     CHECK(v.x >= tile->land_min.x && v.y >= tile->land_min.y
                         && v.z >= tile->land_min.z && v.x <= tile->land_max.x
                         && v.y <= tile->land_max.y && v.z <= tile->land_max.z);
@@ -348,7 +348,7 @@ static int tiles(void)
         for (size_t i = map.water_count; i < mesh->triangle_count; ++i)
             CHECK(owners[i] == 1);
         free(owners);
-        CHECK(boat_map_tiles_at(&catalogue, (Vector2) { catalogue.origin.x - 1, 0 }) == NULL);
+        CHECK(boat_map_tiles_at(&catalogue, (BoatVec2) { catalogue.origin.x - 1, 0 }) == NULL);
         printf("tiles size=%g grid=%dx%d nonempty=%zu empty=%zu land_tiles=%zu "
                "max_land=%zu max_water=%zu max_shore=%zu entries water=%zu shore=%zu land=%zu "
                "bytes=%zu\n",

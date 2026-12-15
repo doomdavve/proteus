@@ -1,7 +1,7 @@
 /* Arcade wake contracts, actual hull jumps, bounded stress and complete GPU timing. */
+#include "core/boat_math.h"
 #include "external/glad.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "render/boat_gpu.h"
 #include "rlgl.h"
 #include "support/boat_test_cases.h"
@@ -24,18 +24,18 @@ static void track(BoatWakeObjects *w, const BoatSession *session)
 {
     BoatWakeStern s = boat_wake_stern(&session->boat, &session->world, boat_session_time(session));
     CHECK(boat_wake_objects_track(
-        w, 0, (Vector2) { (float)s.x, (float)s.z }, (float)hypot(s.vx, s.vz), (float)s.wet));
+        w, 0, (BoatVec2) { (float)s.x, (float)s.z }, (float)hypot(s.vx, s.vz), (float)s.wet));
 }
 
 static BoatWakeObjects seed(void)
 {
     BoatWakeObjects w;
     CHECK(boat_wake_objects_init(&w, BOAT_OBJECT_LIFE_TICKS, 1.8f));
-    CHECK(boat_wake_objects_track(&w, 0, (Vector2) { -7.5f, 0 }, 15, 1));
+    CHECK(boat_wake_objects_track(&w, 0, (BoatVec2) { -7.5f, 0 }, 15, 1));
     for (unsigned t = 1; t <= BOAT_OBJECT_EMIT_TICKS; ++t) {
         boat_wake_objects_advance(&w);
         CHECK(boat_wake_objects_track(
-            &w, 0, (Vector2) { -7.5f + t * (15.0f / BOAT_OBJECT_EMIT_TICKS), 0 }, 30, 1));
+            &w, 0, (BoatVec2) { -7.5f + t * (15.0f / BOAT_OBJECT_EMIT_TICKS), 0 }, 30, 1));
     }
     CHECK(w.live == 1);
     for (unsigned t = 0; t < 120; ++t)
@@ -46,22 +46,22 @@ static BoatWakeObjects seed(void)
 static int contracts(void)
 {
     BoatWakeObjects a = seed(), b = a, sum = a;
-    Vector2 p = { 2.8f, 2.8f };
-    b.objects[0].direction = (Vector2) { 0, 1 };
+    BoatVec2 p = { 2.8f, 2.8f };
+    b.objects[0].direction = (BoatVec2) { 0, 1 };
     sum.objects[BOAT_OBJECT_PER_BOAT] = b.objects[0];
     sum.live = 2;
     BoatWakeObjectSample x = boat_wake_objects_query(&a, p);
     BoatWakeObjectSample y = boat_wake_objects_query(&b, p);
     BoatWakeObjectSample q = boat_wake_objects_query(&sum, p);
     CHECK(fabsf(q.height - x.height - y.height) < 1e-6 && q.height > 3);
-    CHECK(Vector2Length(Vector2Subtract(q.gradient, Vector2Add(x.gradient, y.gradient))) < 1e-6);
+    CHECK(boat_vec2_len(boat_vec2_sub(q.gradient, boat_vec2_add(x.gradient, y.gradient))) < 1e-6);
     CHECK(fabsf(q.vertical_velocity - x.vertical_velocity - y.vertical_velocity) < 1e-6);
     float eps = .002f;
     for (unsigned i = 0; i < 40; ++i) {
-        p = (Vector2) { -6 + i * .29f, 2 + i * .081f };
+        p = (BoatVec2) { -6 + i * .29f, 2 + i * .081f };
         q = boat_wake_objects_query(&sum, p);
-        float dx = (boat_wake_objects_query(&sum, (Vector2) { p.x + eps, p.y }).height
-                       - boat_wake_objects_query(&sum, (Vector2) { p.x - eps, p.y }).height)
+        float dx = (boat_wake_objects_query(&sum, (BoatVec2) { p.x + eps, p.y }).height
+                       - boat_wake_objects_query(&sum, (BoatVec2) { p.x - eps, p.y }).height)
             / (2 * eps);
         CHECK(fabsf(dx - q.gradient.x) < .002f);
         BoatWakeObjects before = sum, after = sum;
@@ -77,14 +77,14 @@ static int contracts(void)
     sum.objects[BOAT_OBJECT_PER_BOAT].amplitude *= -1;
     CHECK(boat_wake_objects_query(&sum, p).height == 0);
     q = boat_wake_objects_query(&a, p);
-    (void)boat_wake_objects_query(&a, (Vector2) { 1000000, -1000000 });
+    (void)boat_wake_objects_query(&a, (BoatVec2) { 1000000, -1000000 });
     CHECK(boat_wake_objects_query(&a, p).height == q.height);
     uint64_t before_emitted = a.emitted;
     CHECK(!boat_wake_objects_track(&a, 4, p, 15, 1));
     CHECK(!boat_wake_objects_track(&a, 1, p, NAN, 1));
     CHECK(a.emitted == before_emitted);
     a.tick = a.objects[0].born + a.life_ticks - 1;
-    CHECK(fabsf(boat_wake_objects_query(&a, (Vector2) { 0, 39 }).height) < .00005f);
+    CHECK(fabsf(boat_wake_objects_query(&a, (BoatVec2) { 0, 39 }).height) < .00005f);
     boat_wake_objects_advance(&a);
     CHECK(a.live == 0 && a.expired == 1 && boat_wake_objects_query(&a, p).height == 0);
     CHECK(!boat_wake_objects_init(&a, BOAT_OBJECT_LIFE_TICKS + 1, 1.8f));
@@ -96,17 +96,17 @@ static int continuity(void)
 {
     BoatWakeObjects w;
     CHECK(boat_wake_objects_init(&w, BOAT_OBJECT_LIFE_TICKS, 1.8f));
-    CHECK(boat_wake_objects_track(&w, 0, (Vector2) { 0 }, 15, 1));
+    CHECK(boat_wake_objects_track(&w, 0, (BoatVec2) { 0 }, 15, 1));
     for (unsigned tick = 1; tick <= 300; ++tick) {
         boat_wake_objects_advance(&w);
         BoatWakeObjects before = w;
         unsigned phase = tick % BOAT_OBJECT_EMIT_TICKS;
         float wet = phase >= BOAT_OBJECT_EMIT_TICKS - 6 || phase == 0 ? .1f : 1;
-        CHECK(boat_wake_objects_track(&w, 0, (Vector2) { tick * .125f, 0 }, 15, wet));
+        CHECK(boat_wake_objects_track(&w, 0, (BoatVec2) { tick * .125f, 0 }, 15, wet));
         if (w.emitted != before.emitted) {
             // Birth must not insert a visible strip into the already-published surface.
             for (unsigned j = 0; j < 12; ++j) {
-                Vector2 p = { tick * .125f - j, .3f * j };
+                BoatVec2 p = { tick * .125f - j, .3f * j };
                 CHECK(fabsf(boat_wake_objects_query(&w, p).height
                           - boat_wake_objects_query(&before, p).height)
                     < 1e-6f);
@@ -123,7 +123,7 @@ static int continuity(void)
     uint64_t emitted = w.emitted;
     for (unsigned j = 0; j < 60; ++j) {
         boat_wake_objects_advance(&w);
-        CHECK(boat_wake_objects_track(&w, 0, (Vector2) { 37.5f + j * .125f, 0 }, 15, 0));
+        CHECK(boat_wake_objects_track(&w, 0, (BoatVec2) { 37.5f + j * .125f, 0 }, 15, 0));
     }
     CHECK(w.emitted == emitted); // Smoothing must never emit a wake from a dry boat.
 
@@ -139,7 +139,7 @@ static int continuity(void)
         float age = 2 - x * w.objects[0].inverse_speed;
         float radius = .9f + 2.4f * age;
         float h
-            = boat_wake_objects_query(&w, (Vector2) { x, sqrtf(radius * radius - .25f) }).height;
+            = boat_wake_objects_query(&w, (BoatVec2) { x, sqrtf(radius * radius - .25f) }).height;
         ripple = fmaxf(ripple, fabsf(h - w.objects[0].amplitude));
     }
     CHECK(ripple < .00001f);
@@ -148,11 +148,11 @@ static int continuity(void)
         w = seed();
         w.tick = w.objects[0].born + (phase ? 1590 : 30);
         for (unsigned i = 0; i < 30; ++i) {
-            Vector2 p = { -4 + i * .27f, (phase ? 32 : 1) + i * .05f };
+            BoatVec2 p = { -4 + i * .27f, (phase ? 32 : 1) + i * .05f };
             float eps = .002f;
             BoatWakeObjectSample q = boat_wake_objects_query(&w, p);
-            float gx = (boat_wake_objects_query(&w, (Vector2) { p.x + eps, p.y }).height
-                           - boat_wake_objects_query(&w, (Vector2) { p.x - eps, p.y }).height)
+            float gx = (boat_wake_objects_query(&w, (BoatVec2) { p.x + eps, p.y }).height
+                           - boat_wake_objects_query(&w, (BoatVec2) { p.x - eps, p.y }).height)
                 / (2 * eps);
             gradient_error = fmaxf(gradient_error, fabsf(gx - q.gradient.x));
             BoatWakeObjects before = w, after = w;
@@ -181,7 +181,7 @@ static int stress(void)
         float t = tick / 120.0f;
         for (unsigned boat = 0; boat < 4; ++boat) {
             /* Widely separated world origins and repeated tight turns. */
-            Vector2 p = { boat * 100000.0f + 15 * cosf(t), 15 * sinf(t) };
+            BoatVec2 p = { boat * 100000.0f + 15 * cosf(t), 15 * sinf(t) };
             CHECK(boat_wake_objects_track(&w, boat, p, 15, 1));
             float h = boat_wake_objects_query(&w, p).height;
             CHECK(isfinite(h));
@@ -202,8 +202,8 @@ static int jumps(void)
     CHECK(boat_wake_objects_init(&flat, BOAT_OBJECT_LIFE_TICKS, 1.8f));
     BoatSession receiver;
     physics_session(&receiver, BOAT_LOCATION_BASIN);
-    receiver.boat.position = (Vector2) { 0, 14 };
-    receiver.boat.velocity = (Vector2) { 0, -16 };
+    receiver.boat.position = (BoatVec2) { 0, 14 };
+    receiver.boat.velocity = (BoatVec2) { 0, -16 };
     receiver.boat.throttle = receiver.boat.engine_response = .7f;
     receiver.boat.planing = 1;
     receiver.world.water.objects = &world;
@@ -228,7 +228,7 @@ static int jumps(void)
     for (unsigned t = 0; t < 2400; ++t) {
         boat_wake_objects_advance(&world);
         float neutral
-            = Clamp(-receiver.boat.throttle / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1);
+            = boat_clamp(-receiver.boat.throttle / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1);
         boat_session_step(&receiver, (BoatInput) { .throttle_rate = neutral });
         CHECK(isfinite(receiver.boat.height) && fabsf(receiver.boat.height) < 8);
     }
@@ -242,14 +242,14 @@ static float diagonal_jump(bool crossing)
     CHECK(boat_wake_objects_init(&flat, BOAT_OBJECT_LIFE_TICKS, 1.8f));
     if (crossing) {
         world.objects[BOAT_OBJECT_PER_BOAT] = world.objects[0];
-        world.objects[BOAT_OBJECT_PER_BOAT].direction = (Vector2) { 0, 1 };
+        world.objects[BOAT_OBJECT_PER_BOAT].direction = (BoatVec2) { 0, 1 };
         world.live = 2;
     }
     BoatSession boat;
     physics_session(&boat, BOAT_LOCATION_BASIN);
-    boat.boat.position = (Vector2) { 12, 12 };
+    boat.boat.position = (BoatVec2) { 12, 12 };
     boat.boat.heading = -PI / 4;
-    boat.boat.velocity = (Vector2) { -11.3137f, -11.3137f };
+    boat.boat.velocity = (BoatVec2) { -11.3137f, -11.3137f };
     boat.boat.throttle = boat.boat.engine_response = .7f;
     boat.boat.planing = 1;
     boat.world.water.objects = &world;
@@ -275,15 +275,15 @@ static int local_fleet(void)
     unsigned contacts = 0, flights = 0;
     for (unsigned i = 0; i < 4; ++i) {
         physics_session(&fleet[i], BOAT_LOCATION_BASIN);
-        fleet[i].boat.position = (Vector2) { (i % 2 ? 1 : -1) * 12, (i / 2 ? 1 : -1) * 12 };
+        fleet[i].boat.position = (BoatVec2) { (i % 2 ? 1 : -1) * 12, (i / 2 ? 1 : -1) * 12 };
         fleet[i].boat.heading = i * PI / 2;
         fleet[i].world.water.objects = &world;
     }
     // Guarantee an attainable head-on encounter before the shared-wake loop opens out.
     for (unsigned i = 0; i < 2; ++i) {
-        fleet[i].boat.position = (Vector2) { i ? 8 : -8, 0 };
+        fleet[i].boat.position = (BoatVec2) { i ? 8 : -8, 0 };
         fleet[i].boat.heading = i ? -PI / 2 : PI / 2;
-        fleet[i].boat.velocity = (Vector2) { i ? -8 : 8, 0 };
+        fleet[i].boat.velocity = (BoatVec2) { i ? -8 : 8, 0 };
     }
     for (unsigned tick = 0; tick < 4800; ++tick) {
         boat_wake_objects_advance(&world);
@@ -297,7 +297,7 @@ static int local_fleet(void)
             CHECK(isfinite(boat->height) && isfinite(boat->heading));
             BoatWakeStern stern
                 = boat_wake_stern(boat, &fleet[i].world, boat_session_time(&fleet[i]));
-            CHECK(boat_wake_objects_track(&world, i, (Vector2) { (float)stern.x, (float)stern.z },
+            CHECK(boat_wake_objects_track(&world, i, (BoatVec2) { (float)stern.x, (float)stern.z },
                 (float)hypot(stern.vx, stern.vz), (float)stern.wet));
         }
         for (unsigned i = 0; i < 4; ++i)
@@ -332,16 +332,16 @@ static unsigned gameplay_envelope(float crest_height, bool sample)
                         world.objects[source * BOAT_OBJECT_PER_BOAT] = world.objects[0];
                         if (source % 2)
                             world.objects[source * BOAT_OBJECT_PER_BOAT].direction
-                                = (Vector2) { 0, 1 };
+                                = (BoatVec2) { 0, 1 };
                     }
                     world.live = sources;
                     BoatSession boat;
                     physics_session(&boat, BOAT_LOCATION_BASIN);
                     float radius = .9f + 2.4f * ages[age] * BOAT_STEP + 8;
                     boat.boat.position
-                        = (Vector2) { sinf(angles[angle]) * radius, cosf(angles[angle]) * radius };
+                        = (BoatVec2) { sinf(angles[angle]) * radius, cosf(angles[angle]) * radius };
                     boat.boat.heading = -angles[angle];
-                    boat.boat.velocity = (Vector2) { -speeds[speed] * sinf(angles[angle]),
+                    boat.boat.velocity = (BoatVec2) { -speeds[speed] * sinf(angles[angle]),
                         -speeds[speed] * cosf(angles[angle]) };
                     boat.world.water.objects = &world;
                     bool airborne = false;
@@ -387,7 +387,7 @@ static int air_roll_control(void)
     right.world.water.objects = &water;
     right.boat.height = 200; // Isolate several seconds of dry controls from landing forces.
     right.boat.wheel = 1;
-    right.boat.velocity = (Vector2) { 3, -7 };
+    right.boat.velocity = (BoatVec2) { 3, -7 };
     left = right;
     left.boat.wheel = -1;
     recover = right;
@@ -436,7 +436,7 @@ static BoatWakeObjects curved_world(void)
             boat_wake_objects_advance(&world);
         float angle = tick * BOAT_STEP * 1.2f;
         CHECK(boat_wake_objects_track(
-            &world, 0, (Vector2) { 10 * cosf(angle), 10 * sinf(angle) }, 12, 1));
+            &world, 0, (BoatVec2) { 10 * cosf(angle), 10 * sinf(angle) }, 12, 1));
     }
     unsigned measured = 0;
     for (unsigned i = 0; i < BOAT_OBJECT_PER_BOAT; ++i) {
@@ -446,13 +446,13 @@ static BoatWakeObjects curved_world(void)
         BoatWakeObjects isolated = world;
         memset(isolated.objects, 0, sizeof(isolated.objects));
         isolated.objects[0] = object;
-        Vector2 normal = { -object.direction.y, object.direction.x };
+        BoatVec2 normal = { -object.direction.y, object.direction.x };
         float age = (world.tick - object.born) * BOAT_STEP;
         float r0 = .9f + 2.4f * age, r1 = r0 + 2.4f;
         float v0 = sqrtf(r0 * r0 - .25f), v1 = sqrtf(r1 * r1 - .25f);
-        Vector2 old = Vector2Add(object.position, Vector2Scale(normal, v0));
-        Vector2 next = Vector2Add(object.position, Vector2Scale(normal, v1));
-        CHECK(Vector2Distance(old, next) > 2.4f && Vector2Distance(old, next) < 2.44f);
+        BoatVec2 old = boat_vec2_add(object.position, boat_vec2_scale(normal, v0));
+        BoatVec2 next = boat_vec2_add(object.position, boat_vec2_scale(normal, v1));
+        CHECK(boat_vec2_dist(old, next) > 2.4f && boat_vec2_dist(old, next) < 2.44f);
         isolated.tick += 120;
         CHECK(boat_wake_objects_query(&isolated, next).height
             > boat_wake_objects_query(&isolated, old).height * 2);
@@ -469,7 +469,7 @@ static void curved_captures(BoatGpu *gpu, bool visible)
     BoatWakeObjects world = curved_world();
     BoatSession boat;
     boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
-    boat.boat.position = (Vector2) { 0 };
+    boat.boat.position = (BoatVec2) { 0 };
     boat.world.water.objects = &world;
     BoatCamera camera = { .distance = 40, .height = 32, .fixed_fov = true };
     for (unsigned frame = 0; frame <= 120; ++frame) {
@@ -568,12 +568,12 @@ static void shader_pool_checks(
         double error = 0, scale = 0, component_error[3] = { 0 }, component_scale[3] = { 0 };
         for (int z = -18; z <= 18; ++z)
             for (int x = -15; x <= 15; x += 2) {
-                Vector2 p = { x + .173f, z + .391f + probe_z };
+                BoatVec2 p = { x + .173f, z + .391f + probe_z };
                 BoatWakeObjectSample q = boat_wake_objects_query(w, p);
                 if (traffic) {
                     BoatWakeObjectSample extra = boat_wake_objects_query(traffic, p);
                     q.height += extra.height;
-                    q.gradient = Vector2Add(q.gradient, extra.gradient);
+                    q.gradient = boat_vec2_add(q.gradient, extra.gradient);
                     q.crest_foam += extra.crest_foam;
                 }
                 glUniform2f(GetShaderLocation(shader, "probe"), -p.x, p.y);
@@ -645,7 +645,8 @@ static void runtime(bool graphics, bool visible)
             boat_wake_objects_advance(&w);
             float wheel = frame > 210 ? 1 : 0;
             boat_session_step(&boat,
-                (BoatInput) { .steering_rate = Clamp((wheel - boat.boat.wheel) / BOAT_STEP, -1, 1),
+                (BoatInput) {
+                    .steering_rate = boat_clamp((wheel - boat.boat.wheel) / BOAT_STEP, -1, 1),
                     .throttle_rate = 1 });
             track(&w, &boat);
             CHECK(isfinite(boat.boat.height) && fabsf(boat.boat.height) < 8);
@@ -736,7 +737,7 @@ static void runtime(bool graphics, bool visible)
         shader_checks(&probe, 30); // Same derivatives while a long wake fades.
         probe.tick = first.born + 120;
         probe.objects[BOAT_OBJECT_PER_BOAT] = probe.objects[0];
-        probe.objects[BOAT_OBJECT_PER_BOAT].direction = (Vector2) { .6f, .8f };
+        probe.objects[BOAT_OBJECT_PER_BOAT].direction = (BoatVec2) { .6f, .8f };
         probe.objects[0].amplitude = 0;
         shader_checks(&probe, 0);
         probe.objects[0] = first;
@@ -744,7 +745,7 @@ static void runtime(bool graphics, bool visible)
         BoatWakeObject rotated = probe.objects[BOAT_OBJECT_PER_BOAT];
         for (unsigned i = 0; i < BOAT_OBJECT_CAPACITY; ++i) {
             probe.objects[i] = first;
-            probe.objects[i].position = (Vector2) { 1000 + i * 10, 1000 };
+            probe.objects[i].position = (BoatVec2) { 1000 + i * 10, 1000 };
         }
         probe.objects[BOAT_OBJECT_CAPACITY - 2] = first;
         probe.objects[BOAT_OBJECT_CAPACITY - 1] = rotated;

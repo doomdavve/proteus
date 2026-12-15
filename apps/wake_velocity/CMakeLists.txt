@@ -45,7 +45,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/render/profiler.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
-  proteus_work_save proteus_music_runtime)
+  proteus_work_save proteus_music_runtime proteus_image)
 if(NOT EMSCRIPTEN)
   proteus_stage_sunvox(wake_velocity)
 endif()

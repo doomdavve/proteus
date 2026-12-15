@@ -4,6 +4,7 @@
 
 #include "core/boat_location.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "scenery/boat_scenery.h"
 #include "support/boat_test_cases.h"
@@ -207,7 +208,7 @@ static WakeWorld entry(const char *id, const char *title)
     return world;
 }
 
-static bool at(const Boat *boat, Vector2 p)
+static bool at(const Boat *boat, BoatVec2 p)
 {
     float x = boat->position.x - p.x, z = boat->position.y - p.y;
     return x * x + z * z < .01f;
@@ -233,7 +234,7 @@ static int play(unsigned long long *hash)
     CHECK(boat_world_launch(&world->resources, "far", &launch, &rejected) && !rejected);
     CHECK(!boat_world_launch(&world->resources, "nowhere", &launch, &rejected));
     boat_session_set_launch(&session, launch.position, launch.heading);
-    Vector2 start = launch.position;
+    BoatVec2 start = launch.position;
     CHECK(at(&session.boat, start));
     object_study_reset(
         &objects, &session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
@@ -256,7 +257,7 @@ static int play(unsigned long long *hash)
     CHECK(name && !strcmp(name, home->name));
     BoatMinimap minimap = { 0 };
     CHECK(boat_minimap_init(&minimap, location));
-    CHECK(boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, start, 0));
+    CHECK(boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, boat_vec2_to_rl(start), 0));
     Renderer3D renderer = { 0 };
     BoatCpuView cpu = { 0 };
     BoatViewState view = boat_session_view(&session);

@@ -195,8 +195,8 @@ static void step(double seconds)
 static void visit(unsigned slot, const BoatMark *mark)
 {
     Boat *boat = &server.fleet.state.slots[slot].boat;
-    boat->position = (Vector2) { mark->x, mark->z };
-    boat->velocity = (Vector2) { 0 };
+    boat->position = (BoatVec2) { mark->x, mark->z };
+    boat->velocity = (BoatVec2) { 0 };
     step(.15); // More than one objective boundary.
 }
 
@@ -311,8 +311,8 @@ static void crews_join(unsigned i, const char *name)
 static void crews_visit(unsigned slot, const BoatMark *mark)
 {
     Boat *boat = &server.fleet.state.slots[slot].boat;
-    boat->position = (Vector2) { mark->x, mark->z };
-    boat->velocity = (Vector2) { 0 };
+    boat->position = (BoatVec2) { mark->x, mark->z };
+    boat->velocity = (BoatVec2) { 0 };
     crews_step(.15);
 }
 

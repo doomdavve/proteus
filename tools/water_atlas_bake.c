@@ -12,7 +12,8 @@
  */
 #include "core/boat_location.h"
 #include "core/boat_map.h"
-#include "raylib.h"
+#include "platform/boat_image.h"
+#include "scenery/boat_deflate.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/boat_world_pack.h"
 #include "support/boat_test_location.h"
@@ -47,7 +48,7 @@ typedef struct {
     unsigned char *water; // 1 where the texel centre is water.
 } Raster;
 
-static float segment_distance(float px, float pz, Vector3 a, Vector3 b)
+static float segment_distance(float px, float pz, BoatVec3 a, BoatVec3 b)
 {
     float ex = b.x - a.x, ez = b.z - a.z, wx = px - a.x, wz = pz - a.z;
     float length2 = ex * ex + ez * ez;
@@ -113,8 +114,10 @@ static unsigned char unit(float value)
 // Shore distance, depth, shelter and chop as grey panels left to right, north up.
 static bool preview(const unsigned char *texels, int width, int height, const char *path)
 {
-    Image image = GenImageColor(4 * width, height, (Color) { 120, 60, 40, 255 });
-    Color *pixels = image.data;
+    BoatImage image = { 0 };
+    if (!boat_image_alloc(&image, 4 * width, height))
+        return false;
+    boat_image_fill(&image, (BoatColorRgba) { 120, 60, 40, 255 });
     for (int j = 0; j < height; ++j)
         for (int i = 0; i < width; ++i) {
             const unsigned char *t = texels + 4 * ((size_t)j * width + i);
@@ -122,12 +125,18 @@ static bool preview(const unsigned char *texels, int width, int height, const ch
                 continue;
             for (int c = 0; c < 4; ++c) {
                 unsigned char v = t[c];
-                pixels[(size_t)(height - 1 - j) * 4 * width + c * width + i]
-                    = (Color) { v, v, v, 255 };
+                uint8_t *dst = image.pixels
+                    + 4
+                        * ((size_t)(height - 1 - j) * 4 * (size_t)width + (size_t)c * (size_t)width
+                            + (size_t)i);
+                dst[0] = v;
+                dst[1] = v;
+                dst[2] = v;
+                dst[3] = 255;
             }
         }
-    bool ok = ExportImage(image, path);
-    UnloadImage(image);
+    bool ok = boat_image_save_png_file(&image, path);
+    boat_image_free(&image);
     return ok;
 }
 
@@ -143,7 +152,7 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
     float lo_x = INFINITY, lo_z = INFINITY, hi_x = -INFINITY, hi_z = -INFINITY;
     for (size_t t = 0; t < water; ++t)
         for (int k = 0; k < 3; ++k) {
-            Vector3 v = mesh->vertices[mesh->triangles[t].vertices[k]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[t].vertices[k]];
             lo_x = fminf(lo_x, v.x);
             hi_x = fmaxf(hi_x, v.x);
             lo_z = fminf(lo_z, v.z);
@@ -169,7 +178,7 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
         for (int i = 0; i < r.width; ++i) {
             float x = r.origin_x + (i + .5f) * spacing, z = r.origin_z + (j + .5f) * spacing;
             // Collision queries take simulation X, the renderer's negated.
-            r.water[(size_t)j * r.width + i] = boat_map_water(&map, (Vector2) { -x, z }, 0);
+            r.water[(size_t)j * r.width + i] = boat_map_water(&map, (BoatVec2) { -x, z }, 0);
         }
     size_t water_texels = 0;
     double shelter_sum = 0, chop_sum = 0;
@@ -255,23 +264,23 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
         }
     if (preview_path && !preview(texels, r.width, r.height, preview_path))
         goto done;
-    int compressed = 0;
-    unsigned char *deflated = CompressData(texels, (int)(count * 4), &compressed);
+    size_t compressed = 0;
+    unsigned char *deflated = boat_deflate(texels, count * 4, &compressed);
     if (!deflated)
         goto done;
-    file = malloc((size_t)BOAT_WATER_ATLAS_HEADER + (size_t)compressed);
+    file = malloc((size_t)BOAT_WATER_ATLAS_HEADER + compressed);
     if (file) {
         boat_water_atlas_header(file, r.width, r.height, r.origin_x, r.origin_z, spacing,
-            boat_water_atlas_key(description), (size_t)compressed);
-        memcpy(file + BOAT_WATER_ATLAS_HEADER, deflated, (size_t)compressed);
-        *size_out = BOAT_WATER_ATLAS_HEADER + compressed;
+            boat_water_atlas_key(description), compressed);
+        memcpy(file + BOAT_WATER_ATLAS_HEADER, deflated, compressed);
+        *size_out = BOAT_WATER_ATLAS_HEADER + (int)compressed;
         printf("water_atlas size=%dx%d spacing=%g origin=%g,%g water_texels=%zu "
                "mean_shelter=%.3f mean_chop=%.3f bytes=%d\n",
             r.width, r.height, (double)spacing, (double)r.origin_x, (double)r.origin_z,
             water_texels, water_texels ? shelter_sum / water_texels : 0,
             water_texels ? chop_sum / water_texels : 0, *size_out);
     }
-    MemFree(deflated);
+    free(deflated);
 done:
     free(r.water);
     free(texels);
@@ -331,7 +340,6 @@ int main(int argc, char **argv)
             stderr);
         return 2;
     }
-    SetTraceLogLevel(LOG_WARNING);
     int size = 0;
     unsigned char *file = bake(map, spacing, &size);
     if (!file) {

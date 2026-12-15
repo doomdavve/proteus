@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_test_world.h"
 #include "wake_velocity/wake_velocity_drive.h"
 #include <math.h>
@@ -25,7 +26,7 @@ static void baseline_reset(
     boat_wake_objects_init(&study->wakes, life, height);
     session->world.water.objects = &study->wakes;
     boat_reset(&study->other);
-    study->other.position = (Vector2) { -65, -12 };
+    study->other.position = (BoatVec2) { -65, -12 };
     study->other.heading = PI / 2;
     boat_world_init(&study->other_world, test_world(BOAT_LOCATION_BASIN),
         (BoatWater) { .objects = &study->wakes });
@@ -35,7 +36,7 @@ static void baseline_track(
     BaselineStudy *study, const Boat *boat, const BoatWorld *world, double time, unsigned id)
 {
     BoatWakeStern s = boat_wake_stern(boat, world, time);
-    if (!boat_wake_objects_track(&study->wakes, id, (Vector2) { (float)s.x, (float)s.z },
+    if (!boat_wake_objects_track(&study->wakes, id, (BoatVec2) { (float)s.x, (float)s.z },
             (float)hypot(s.vx, s.vz), (float)s.wet)) {
         fprintf(stderr, "Wake object emission contract failed.\n");
         exit(1);
@@ -57,7 +58,8 @@ static void baseline_step(BoatSession *session, float steering, float throttle,
         if (objects->crossing) {
             const Vector2 route[] = { { 60, -12 }, { 0, -55 }, { -60, -12 }, { 0, 45 } };
             Boat *other = &objects->other;
-            Vector2 delta = Vector2Subtract(route[objects->waypoint], other->position);
+            Vector2 delta
+                = Vector2Subtract(route[objects->waypoint], boat_vec2_to_rl(other->position));
             if (Vector2Length(delta) < 16)
                 objects->waypoint = (objects->waypoint + 1) % 4;
             float target = atan2f(delta.x, -delta.y);
@@ -74,10 +76,11 @@ static void baseline_step(BoatSession *session, float steering, float throttle,
             if (other->motion_state == BOAT_CAPSIZED) {
                 objects->recovery_time += BOAT_STEP;
                 Vector2 spawn = { -65, -12 };
-                if (objects->recovery_time >= 2 && Vector2Distance(boat->position, spawn) > 10) {
+                if (objects->recovery_time >= 2
+                    && Vector2Distance(boat_vec2_to_rl(boat->position), spawn) > 10) {
                     other_time = (float)other_time;
                     boat_reset(other);
-                    other->position = spawn;
+                    other->position = boat_vec2_from_rl(spawn);
                     other->heading = PI / 2;
                     objects->wakes.emitters[1]
                         = (BoatWakeObjectEmitter) { .next = objects->wakes.emitters[1].next };
@@ -96,8 +99,8 @@ static void baseline_step(BoatSession *session, float steering, float throttle,
     }
 }
 
-static void baseline_demo(BoatSession *session, int tick, BoatFrameMetrics *metrics,
-    BaselineStudy *objects)
+static void baseline_demo(
+    BoatSession *session, int tick, BoatFrameMetrics *metrics, BaselineStudy *objects)
 {
     const Boat *boat = &session->boat;
     if (objects || session->world.water.player_wake_enabled) {
@@ -109,7 +112,7 @@ static void baseline_demo(BoatSession *session, int tick, BoatFrameMetrics *metr
         return;
     }
     if (session->world.water.wake_amplitude != 0
-        || Vector2LengthSqr(session->world.water.current) > 0) {
+        || Vector2LengthSqr(boat_vec2_to_rl(session->world.water.current)) > 0) {
         // Let the source become visible, approach its spreading wake, then recover in neutral.
         float target = tick < 720 ? 0 : tick < 1200 ? .65f : 0;
         baseline_step(session, 0,

@@ -1,13 +1,14 @@
 // R0 fixture: a shortened river route and one independently owned physical ferry wake.
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_race.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_traffic.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_test_scenery.h"
 #include "support/boat_test_world.h"
 #include "tools/boat_race_plugin.h"
@@ -52,15 +53,15 @@ static const BoatRaceCourse *preview_course(void)
     return plugin_enabled ? &boat_plugin_host_active(&plugin.host)->race.course : bundled_course();
 }
 
-static const Vector2 route[]
+static const BoatVec2 route[]
     = { { -180, -250 }, { -40, -360 }, { 220, -510 }, { 454, -678 }, { 600, -800 } };
 #define ROUTE_COUNT (sizeof(route) / sizeof(*route))
 
 static BoatVesselWake ferry(void)
 {
-    Vector2 direction = Vector2Normalize((Vector2) { 110, 140 });
+    BoatVec2 direction = boat_vec2_norm((BoatVec2) { 110, 140 });
     return (BoatVesselWake) { .origin
-        = Vector2Subtract((Vector2) { -30, -385 }, Vector2Scale(direction, 144)),
+        = boat_vec2_sub((BoatVec2) { -30, -385 }, boat_vec2_scale(direction, 144)),
         .direction = direction,
         .started = -12,
         .speed = 12,
@@ -72,7 +73,7 @@ static BoatVesselWake ferry(void)
         .half_width = 14 };
 }
 
-static float heading_to(Vector2 a, Vector2 b) { return atan2f(b.x - a.x, a.y - b.y); }
+static float heading_to(BoatVec2 a, BoatVec2 b) { return atan2f(b.x - a.x, a.y - b.y); }
 
 static void start(BoatSession *session, ObjectStudy *objects, bool source, double delay)
 {
@@ -94,11 +95,11 @@ static void start(BoatSession *session, ObjectStudy *objects, bool source, doubl
     session->presentation.camera_heading = session->boat.heading;
 }
 
-static BoatInput pilot(const Boat *boat, Vector2 target, float thrust)
+static BoatInput pilot(const Boat *boat, BoatVec2 target, float thrust)
 {
     float error = remainderf(heading_to(boat->position, target) - boat->heading, 2 * PI);
-    float wheel = Clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
-    return (BoatInput) { .steering_rate = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+    float wheel = boat_clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
+    return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate = boat_throttle_rate(boat->throttle, thrust) };
 }
 
@@ -106,9 +107,9 @@ static void advance_target(const Boat *boat, unsigned *next)
 {
     if (*next >= ROUTE_COUNT)
         return;
-    Vector2 delta = Vector2Subtract(route[*next], route[*next - 1]);
+    BoatVec2 delta = boat_vec2_sub(route[*next], route[*next - 1]);
     // A forward half-plane finish supports a swept crossing without a proximity slowdown.
-    if (Vector2DotProduct(Vector2Subtract(boat->position, route[*next]), delta) >= 0)
+    if (boat_vec2_dot(boat_vec2_sub(boat->position, route[*next]), delta) >= 0)
         ++*next;
 }
 
@@ -116,7 +117,7 @@ static void advance_target(const Boat *boat, unsigned *next)
 // This catches extra small crests as well as a reversed centre/outer height taper.
 static void crest_profile(BoatVesselWake w)
 {
-    Vector2 side = { -w.direction.y, w.direction.x };
+    BoatVec2 side = { -w.direction.y, w.direction.x };
     float emitted = w.duration * .5f, age = w.lifetime * .5f;
     double time = w.started + emitted + age;
     float peaks[4] = { 0 }, previous = 0, before = 0;
@@ -126,8 +127,9 @@ static void crest_profile(BoatVesselWake w)
         float radius = w.spread * age + q;
         CHECK(radius > 2);
         float across = sqrtf(radius * radius - 4);
-        Vector2 p = Vector2Add(w.origin,
-            Vector2Add(Vector2Scale(w.direction, w.speed * emitted), Vector2Scale(side, across)));
+        BoatVec2 p = boat_vec2_add(w.origin,
+            boat_vec2_add(
+                boat_vec2_scale(w.direction, w.speed * emitted), boat_vec2_scale(side, across)));
         float height = boat_vessel_wake_query(w, p, time).height;
         if (previous > 0 && previous > before && previous >= height) {
             CHECK(count < 4);
@@ -160,14 +162,14 @@ static void contracts(void)
     for (int ti = -13; ti <= 53; ti += 2)
         for (int x = -270; x < -30; x += 13)
             for (int z = -520; z < -180; z += 17) {
-                Vector2 p = { x + .17f, z + .31f };
+                BoatVec2 p = { x + .17f, z + .31f };
                 BoatVesselWakeSample q = boat_vessel_wake_query(w, p, ti);
                 float e = .02f;
-                float dx = (boat_vessel_wake_query(w, (Vector2) { p.x + e, p.y }, ti).height
-                               - boat_vessel_wake_query(w, (Vector2) { p.x - e, p.y }, ti).height)
+                float dx = (boat_vessel_wake_query(w, (BoatVec2) { p.x + e, p.y }, ti).height
+                               - boat_vessel_wake_query(w, (BoatVec2) { p.x - e, p.y }, ti).height)
                     / (2 * e);
-                float dz = (boat_vessel_wake_query(w, (Vector2) { p.x, p.y + e }, ti).height
-                               - boat_vessel_wake_query(w, (Vector2) { p.x, p.y - e }, ti).height)
+                float dz = (boat_vessel_wake_query(w, (BoatVec2) { p.x, p.y + e }, ti).height
+                               - boat_vessel_wake_query(w, (BoatVec2) { p.x, p.y - e }, ti).height)
                     / (2 * e);
                 float dt = (boat_vessel_wake_query(w, p, ti + .001).height
                                - boat_vessel_wake_query(w, p, ti - .001).height)
@@ -191,7 +193,7 @@ static void contracts(void)
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         Boat boat;
         boat_reset(&boat);
-        boat.position = Vector2Add(route[0], (Vector2) { 0, (float)i * 12 });
+        boat.position = boat_vec2_add(route[0], (BoatVec2) { 0, (float)i * 12 });
         boat.heading = heading_to(route[0], route[1]);
         boat_fleet_place(&a, i, boat);
     }
@@ -216,7 +218,7 @@ static void contracts(void)
     }
     CHECK(a.state.wakes.emitted > 0);
     // Source hull contact is physical, including vertical separation.
-    Vector2 ship;
+    BoatVec2 ship;
     CHECK(boat_vessel_wake_position(w, 0, &ship));
     WaterfrontTrafficContact contact;
     CHECK(waterfront_traffic_contact_height(
@@ -243,8 +245,8 @@ static void traffic_contracts(void)
             if (!o->amplitude)
                 continue;
             float age = (traffic.tick - o->born) / 120.0f;
-            Vector2 normal = { -o->direction.y, o->direction.x };
-            Vector2 p = Vector2Add(o->position, Vector2Scale(normal, .9f + 2.4f * age));
+            BoatVec2 normal = { -o->direction.y, o->direction.x };
+            BoatVec2 p = boat_vec2_add(o->position, boat_vec2_scale(normal, .9f + 2.4f * age));
             BoatWakeObjectSample q = boat_wake_objects_query_emitter(&traffic, i, p);
             peak = fmaxf(peak, fabsf(q.height));
             BoatWater water = { .traffic_objects = &traffic };
@@ -277,9 +279,9 @@ static void ferry_visibility(void)
     BoatSession session;
     ObjectStudy objects;
     start(&session, &objects, true, 0);
-    Vector2 ship;
+    BoatVec2 ship;
     CHECK(boat_vessel_wake_position(ferry(), 0, &ship));
-    session.boat.position = Vector2Add(ship, (Vector2) { -35, 40 });
+    session.boat.position = boat_vec2_add(ship, (BoatVec2) { -35, 40 });
     session.boat.heading = heading_to(session.boat.position, ship);
     session.presentation.camera_heading = session.boat.heading;
     BoatViewState view = boat_session_view(&session);
@@ -369,18 +371,18 @@ static Report measure(bool source, double delay, float thrust, float offset, boo
             player_wakes ? &objects : NULL);
         advance_target(&session.boat, &next);
         r.seconds += BOAT_TICK_SECONDS;
-        r.distance += Vector2Distance(before.position, session.boat.position);
+        r.distance += boat_vec2_dist(before.position, session.boat.position);
         r.max_height = fmaxf(r.max_height, session.boat.height);
         if (r.seconds >= 8 && r.seconds <= 30)
             r.encounter_min_speed
-                = fminf(r.encounter_min_speed, Vector2Length(session.boat.velocity));
+                = fminf(r.encounter_min_speed, boat_vec2_len(session.boat.velocity));
         bool clear = boat_hull_clear(&session.boat, &session.world, boat_session_time(&session));
         if (!clear)
             r.min_clearance = 0;
-        Vector2 ship;
+        BoatVec2 ship;
         if (source && boat_vessel_wake_position(ferry(), boat_session_time(&session), &ship))
             r.min_source_distance
-                = fminf(r.min_source_distance, Vector2Distance(ship, session.boat.position));
+                = fminf(r.min_source_distance, boat_vec2_dist(ship, session.boat.position));
         if (session.boat.motion_state == BOAT_AIRBORNE) {
             r.flight += BOAT_TICK_SECONDS;
             if (previous != BOAT_AIRBORNE)
@@ -392,7 +394,7 @@ static Report measure(bool source, double delay, float thrust, float offset, boo
     }
     r.finished = next == ROUTE_COUNT;
     r.landings = session.boat.landings;
-    r.end_speed = Vector2Length(session.boat.velocity);
+    r.end_speed = boat_vec2_len(session.boat.velocity);
     boat_session_destroy(&session);
     return r;
 }
@@ -403,8 +405,8 @@ static void approaches(void)
 {
     puts("approach_speed,angle,player_overlap,jumps,landings,flight_s,capsizes,min_hull_clear");
     BoatVesselWake w = ferry();
-    Vector2 centre = { -30, -385 };
-    Vector2 forward = Vector2Normalize(Vector2Subtract(route[1], route[0]));
+    BoatVec2 centre = { -30, -385 };
+    BoatVec2 forward = boat_vec2_norm(boat_vec2_sub(route[1], route[0]));
     for (int speed = 12; speed <= 24; speed += 6)
         for (int angle = -20; angle <= 20; angle += 20)
             for (int overlap = 0; overlap <= 1; ++overlap) {
@@ -418,17 +420,17 @@ static void approaches(void)
                     if (tick)
                         boat_wake_objects_advance(&objects);
                     CHECK(boat_wake_objects_track(
-                        &objects, 3, (Vector2) { -170 + tick * .2f, -350 }, 24, 1));
+                        &objects, 3, (BoatVec2) { -170 + tick * .2f, -350 }, 24, 1));
                 }
                 if (overlap)
                     water.objects = &objects;
                 boat_session_init(&session, test_world(BOAT_LOCATION_OUTER), water);
                 session.presentation_enabled = false;
                 boat_session_set_tick(&session, 600);
-                Vector2 direction = Vector2Rotate(forward, angle * DEG2RAD);
-                session.boat.position = Vector2Subtract(centre, Vector2Scale(direction, 80));
+                BoatVec2 direction = boat_vec2_rotate(forward, angle * BOAT_DEG2RAD);
+                session.boat.position = boat_vec2_sub(centre, boat_vec2_scale(direction, 80));
                 session.boat.heading = atan2f(direction.x, -direction.y);
-                session.boat.velocity = Vector2Scale(direction, (float)speed);
+                session.boat.velocity = boat_vec2_scale(direction, (float)speed);
                 session.boat.throttle = session.boat.engine_response = 1;
                 BoatMotionState previous = session.boat.motion_state;
                 unsigned jumps = 0, capsizes = 0;
@@ -463,17 +465,17 @@ static void approaches(void)
 static void source_bounds(void)
 {
     BoatVesselWake w = ferry();
-    Vector2 side = { -w.direction.y, w.direction.x };
+    BoatVec2 side = { -w.direction.y, w.direction.x };
     float shore = 1000;
     for (int tick = 0; tick <= 24 * BOAT_TICK_HZ; ++tick) {
-        Vector2 centre
-            = Vector2Add(w.origin, Vector2Scale(w.direction, w.speed * tick / BOAT_TICK_HZ));
+        BoatVec2 centre
+            = boat_vec2_add(w.origin, boat_vec2_scale(w.direction, w.speed * tick / BOAT_TICK_HZ));
         // Full ferry footprint plus one metre of clearance to the shore and bridge legs.
         for (int end = -1; end <= 1; end += 2)
             for (int edge = -1; edge <= 1; edge += 2) {
-                Vector2 p = Vector2Add(centre,
-                    Vector2Add(Vector2Scale(w.direction, end * BOAT_VESSEL_LENGTH * .5f),
-                        Vector2Scale(side, edge * BOAT_VESSEL_BEAM * .5f)));
+                BoatVec2 p = boat_vec2_add(centre,
+                    boat_vec2_add(boat_vec2_scale(w.direction, end * BOAT_VESSEL_LENGTH * .5f),
+                        boat_vec2_scale(side, edge * BOAT_VESSEL_BEAM * .5f)));
                 CHECK(test_outer_water(p, 1));
             }
         float lo = 0, hi = 200;
@@ -491,7 +493,7 @@ static void source_bounds(void)
     clock_t begin = clock();
     double sum = 0;
     for (int i = 0; i < 100000; ++i)
-        sum += boat_vessel_wake_query(w, (Vector2) { -160 + (i % 150), -350 }, 10).height;
+        sum += boat_vessel_wake_query(w, (BoatVec2) { -160 + (i % 150), -350 }, 10).height;
     printf("source_query_ns=%.1f checksum=%.6f\n", (double)(clock() - begin) / CLOCKS_PER_SEC * 1e4,
         sum);
 }
@@ -504,9 +506,9 @@ static void checks(void)
     approaches();
     float length = 0;
     for (unsigned i = 1; i < ROUTE_COUNT; ++i) {
-        length += Vector2Distance(route[i - 1], route[i]);
+        length += boat_vec2_dist(route[i - 1], route[i]);
         for (int j = 0; j <= 100; ++j) {
-            Vector2 p = Vector2Lerp(route[i - 1], route[i], j / 100.0f);
+            BoatVec2 p = boat_vec2_lerp(route[i - 1], route[i], j / 100.0f);
             CHECK(test_outer_water(p, 12));
         }
     }
@@ -542,14 +544,14 @@ static void preview_start(BoatSession *session, ObjectStudy *objects, bool sourc
         session->world.water.storm = source ? preview_course()->storm : (BoatStorm) { 0 };
         // Start behind the buoy row at an authored grid slot, as a race entrant does.
         session->boat.position = preview_course()->grid[0];
-        Vector2 direction = preview_course()->start.direction;
+        BoatVec2 direction = preview_course()->start.direction;
         session->boat.heading = atan2f(direction.x, -direction.y);
         boat_presentation_reset(&session->presentation);
         session->presentation.camera_heading = session->boat.heading;
     }
 }
 
-static Vector2 preview_target(unsigned next, bool skill)
+static BoatVec2 preview_target(unsigned next, bool skill)
 {
     const BoatRaceCourse *course = preview_course();
     if (skill)
@@ -557,7 +559,7 @@ static Vector2 preview_target(unsigned next, bool skill)
     return route[next < ROUTE_COUNT ? next : ROUTE_COUNT - 1];
 }
 
-static void preview_advance(const Boat *boat, Vector2 previous, unsigned *next, bool skill)
+static void preview_advance(const Boat *boat, BoatVec2 previous, unsigned *next, bool skill)
 {
     if (!skill) {
         advance_target(boat, next);
@@ -660,7 +662,7 @@ int main(int argc, char **argv)
     unsigned targets = skill ? preview_course()->gate_count : ROUTE_COUNT - 1;
     if (output)
         for (unsigned t = 0; t < (unsigned)llround(seconds * BOAT_TICK_HZ); ++t) {
-            Vector2 previous = session.boat.position;
+            BoatVec2 previous = session.boat.position;
             timed_boat_step(&session,
                 pilot(&session.boat, preview_target(next, skill), skill && next > targets ? 0 : 1),
                 NULL, &objects);
@@ -731,7 +733,7 @@ int main(int argc, char **argv)
                     .throttle_rate = boat_throttle_rate(session.boat.throttle, target_thrust) }
                                        : pilot(&session.boat, preview_target(next, skill),
                                              next <= targets ? 1 : 0);
-                Vector2 previous = session.boat.position;
+                BoatVec2 previous = session.boat.position;
                 timed_boat_step(&session, input, NULL, &objects);
                 preview_advance(&session.boat, previous, &next, skill);
                 accumulator -= BOAT_TICK_SECONDS;
@@ -784,7 +786,7 @@ int main(int argc, char **argv)
         DrawText(
             TextFormat("%s  %.2f s   %u landings   %.1f m/s   target %u/%u",
                 skill ? "SKILL COURSE" : "R0 PROTOTYPE", view.time, session.boat.landings,
-                Vector2Length(session.boat.velocity), next <= targets ? next : targets, targets),
+                boat_vec2_len(session.boat.velocity), next <= targets ? next : targets, targets),
             12, 8, 20, WHITE);
         DrawText(play ? "Hold W/S: forward/reverse | Shift: precision | A/D steer | Esc exit"
                       : "Scripted route | Hold Backspace 1 s: restart | Esc exit",

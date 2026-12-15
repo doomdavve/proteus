@@ -58,13 +58,13 @@ int main(int argc, char **argv)
             boat.position = route->shelters[2].position;
             boat.heading = route->shelters[2].heading;
             if (!strcmp(name, "exposed")) {
-                boat.position = (Vector2) { 3900, -2600 };
+                boat.position = (BoatVec2) { 3900, -2600 };
                 boat.heading = 3.4f;
                 voyage.exposed = true;
                 voyage.event = BOAT_VOYAGE_EXPOSED;
                 voyage.event_time = voyage_time - 1;
             } else if (!strcmp(name, "slow")) {
-                boat.position = (Vector2) { 3640, -3370 };
+                boat.position = (BoatVec2) { 3640, -3370 };
                 boat.heading = -1.57f;
                 voyage.too_fast = true;
             } else if (!strcmp(name, "arrived")) {
@@ -77,7 +77,7 @@ int main(int argc, char **argv)
                 voyage.event_shelter = voyage.shelter;
                 voyage.event_time = voyage_time - 1;
             } else if (!strcmp(name, "weather")) {
-                boat.position = (Vector2) { 2300, -1600 };
+                boat.position = (BoatVec2) { 2300, -1600 };
                 boat.heading = 1.08f;
                 voyage.shelter = 1;
                 voyage.weather = true;
@@ -101,7 +101,7 @@ int main(int argc, char **argv)
                     tour.shelters[s].caption = captions[s];
                 boat_voyage_start(&voyage, &tour, 0);
                 voyage.shelter = 1;
-                boat.position = (Vector2) { 2300, -1600 };
+                boat.position = (BoatVec2) { 2300, -1600 };
                 boat.heading = 1.08f;
                 if (!strcmp(name, "tour-caption")) {
                     voyage.event = BOAT_VOYAGE_SHELTER;

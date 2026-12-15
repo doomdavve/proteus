@@ -23,19 +23,19 @@
         }                                                                                          \
     } while (0)
 
-static void tick(R2Capture *c, Vector2 p, float speed, float wet, uint64_t identity)
+static void tick(R2Capture *c, BoatVec2 p, float speed, float wet, uint64_t identity)
 {
     CHECK(r2_capture_advance(c));
     CHECK(r2_capture_track(c, 0, identity, (R2Source) { p, speed, wet }));
     CHECK(r2_capture_valid(c));
 }
 
-static void span(R2Capture *c, Vector2 end)
+static void span(R2Capture *c, BoatVec2 end)
 {
-    Vector2 start = c->field.emitters[0].start;
+    BoatVec2 start = c->field.emitters[0].start;
     for (unsigned i = 1; i <= BOAT_OBJECT_EMIT_TICKS; ++i) {
         float t = i / (float)BOAT_OBJECT_EMIT_TICKS;
-        tick(c, (Vector2) { start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t }, 15,
+        tick(c, (BoatVec2) { start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t }, 15,
             1, 1);
     }
 }
@@ -123,33 +123,33 @@ static void gates(void)
     const float xs[] = { .001f, 0, -.001f };
     for (unsigned i = 0; i < 3; ++i) {
         R2Capture c = initial();
-        span(&c, (Vector2) { 4, 0 });
+        span(&c, (BoatVec2) { 4, 0 });
         CHECK(!c.descriptors[0].paired && c.descriptors[0].curvature == 0);
-        span(&c, (Vector2) { 4 + xs[i], 4 });
+        span(&c, (BoatVec2) { 4 + xs[i], 4 });
         CHECK(c.descriptors[1].paired);
         CHECK(i ? c.descriptors[1].curvature == 0 : c.descriptors[1].curvature > 0);
         // A domain rejection does not discard this otherwise valid predecessor.
-        span(&c, (Vector2) { 4 + 2 * xs[i], 8 });
+        span(&c, (BoatVec2) { 4 + 2 * xs[i], 8 });
         CHECK(c.descriptors[2].paired && fabsf(c.descriptors[2].curvature) < 1e-6f);
     }
     R2Capture c = initial();
-    span(&c, (Vector2) { 4, 0 });
-    span(&c, (Vector2) { 4, -4 });
-    span(&c, (Vector2) { 2, -6 });
+    span(&c, (BoatVec2) { 4, 0 });
+    span(&c, (BoatVec2) { 4, -4 });
+    span(&c, (BoatVec2) { 2, -6 });
     CHECK(c.descriptors[2].curvature < 0);
     R2Descriptor frozen = c.descriptors[2];
-    span(&c, (Vector2) { 2, 2 });
+    span(&c, (BoatVec2) { 2, 2 });
     CHECK(!memcmp(&frozen, &c.descriptors[2], sizeof(frozen)));
     CHECK(r2_capture_restart(&c, 0));
     CHECK(!memcmp(&frozen, &c.descriptors[2], sizeof(frozen)));
-    tick(&c, (Vector2) { 100, 100 }, 15, 1, 1);
-    span(&c, (Vector2) { 104, 100 });
+    tick(&c, (BoatVec2) { 100, 100 }, 15, 1, 1);
+    span(&c, (BoatVec2) { 104, 100 });
     CHECK(!c.descriptors[4].paired && c.descriptors[4].curvature == 0);
 
     c = initial();
-    span(&c, (Vector2) { 4, 0 });
+    span(&c, (BoatVec2) { 4, 0 });
     float heading = 0;
-    Vector2 end = { 4, 0 };
+    BoatVec2 end = { 4, 0 };
     for (unsigned i = 0; i < 10; ++i) {
         heading += 1.5707963267948966f + (i % 2 ? .001f : -.001f);
         end.x += 4 * cosf(heading);
@@ -173,14 +173,14 @@ static void breaks(void)
 {
     for (unsigned mode = 0; mode < 7; ++mode) {
         R2Capture c = initial();
-        span(&c, (Vector2) { 4, 0 });
-        span(&c, (Vector2) { 6, 2 });
+        span(&c, (BoatVec2) { 4, 0 });
+        span(&c, (BoatVec2) { 6, 2 });
         CHECK(c.descriptors[1].curvature > 0);
         R2Descriptor frozen = c.descriptors[1];
         if (mode == 0)
-            tick(&c, (Vector2) { 6, 2 }, 15, 0, 1);
+            tick(&c, (BoatVec2) { 6, 2 }, 15, 0, 1);
         else if (mode == 1)
-            tick(&c, (Vector2) { 6, 2 }, 0, 1, 1);
+            tick(&c, (BoatVec2) { 6, 2 }, 0, 1, 1);
         else if (mode == 2)
             CHECK(r2_capture_advance(&c)); // Missed track.
         else if (mode == 3)
@@ -189,12 +189,12 @@ static void breaks(void)
             CHECK(r2_capture_advance(&c));
             CHECK(!r2_capture_track(&c, 0, 1, (R2Source) { { NAN, 0 }, 15, 1 }));
         } else if (mode == 5)
-            span(&c, (Vector2) { 6, 2 }); // Omitted zero-length span.
+            span(&c, (BoatVec2) { 6, 2 }); // Omitted zero-length span.
         uint64_t id = mode == 6 ? 2 : 1;
-        tick(&c, (Vector2) { 6, 2 }, 15, 1, id);
+        tick(&c, (BoatVec2) { 6, 2 }, 15, 1, id);
         unsigned slot = c.field.emitters[0].next;
         for (unsigned t = 1; t <= 60; ++t)
-            tick(&c, (Vector2) { 6 + t / 15.0f, 2 }, 15, 1, id);
+            tick(&c, (BoatVec2) { 6 + t / 15.0f, 2 }, 15, 1, id);
         CHECK(c.descriptors[slot].span.serial);
         CHECK(!c.descriptors[slot].paired && c.descriptors[slot].curvature == 0);
         CHECK(!memcmp(&frozen, &c.descriptors[1], sizeof(frozen)));
@@ -208,8 +208,8 @@ static void breaks(void)
 static void lifecycle(void)
 {
     R2Capture c = initial(), restored;
-    span(&c, (Vector2) { 4, 0 });
-    span(&c, (Vector2) { 6, 2 });
+    span(&c, (BoatVec2) { 4, 0 });
+    span(&c, (BoatVec2) { 6, 2 });
     R2Descriptor child = c.descriptors[1];
     while (c.field.tick < 1980)
         CHECK(r2_capture_advance(&c));
@@ -249,16 +249,16 @@ static void lifecycle(void)
 static void invalid_inputs(void)
 {
     R2Capture c = initial();
-    span(&c, (Vector2) { 4, 0 });
+    span(&c, (BoatVec2) { 4, 0 });
     for (unsigned i = 0; i < 59; ++i)
-        tick(&c, (Vector2) { 4, 0 }, 15, 1, 1);
+        tick(&c, (BoatVec2) { 4, 0 }, 15, 1, 1);
     CHECK(r2_capture_advance(&c));
     uint64_t births = c.field.births;
     CHECK(!r2_capture_track(&c, 0, 1, (R2Source) { { FLT_MAX, FLT_MAX }, 15, 1 }));
     CHECK(c.field.births == births && !c.sources[0].has_previous);
     CHECK(r2_capture_valid(&c));
-    tick(&c, (Vector2) { 0, 0 }, 15, 1, 1);
-    span(&c, (Vector2) { 4, 0 });
+    tick(&c, (BoatVec2) { 0, 0 }, 15, 1, 1);
+    span(&c, (BoatVec2) { 4, 0 });
     CHECK(!c.descriptors[1].paired);
     R2Capture bad;
     memcpy(&bad, &c, sizeof(c));
@@ -274,7 +274,7 @@ static void invalid_inputs(void)
     CHECK(!r2_capture_track(&c, 0, 0, (R2Source) { { 4, 0 }, 15, 1 }));
     CHECK(!c.sources[0].has_previous);
     CHECK(r2_capture_track(&c, 0, 1, (R2Source) { { 4, 0 }, 15, 1 }));
-    span(&c, (Vector2) { 8, 0 });
+    span(&c, (BoatVec2) { 8, 0 });
     CHECK(!c.descriptors[2].paired);
 }
 
@@ -321,7 +321,7 @@ static void benchmark(void)
                     const R2Field *field = mode ? &c.field : &baseline;
                     double height = 0;
                     for (unsigned q = 0; q < 30; ++q) {
-                        Vector2 point = { -20 + q * 1.3f, -12 + q * .9f };
+                        BoatVec2 point = { -20 + q * 1.3f, -12 + q * .9f };
                         height += r2_query(field, point, field->tick / 120.0).height;
                     }
                     double end = milliseconds();

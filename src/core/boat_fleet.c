@@ -1,6 +1,5 @@
 #include "core/boat_fleet.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <assert.h>
 #include <math.h>
@@ -10,12 +9,12 @@ static_assert(sizeof(BoatFleetState) <= 16384, "a fleet checkpoint must stay wit
 static_assert(sizeof(Boat) == 27 * sizeof(float), "boat_fleet_hash must list every Boat field");
 
 // Authored basin spawn candidates in simulation X/Z, each facing the basin centre.
-static const Vector2 SPAWNS[] = { { 0, 10 }, { -40, 30 }, { 40, -30 }, { 40, 30 }, { -40, -30 },
+static const BoatVec2 SPAWNS[] = { { 0, 10 }, { -40, 30 }, { 40, -30 }, { 40, 30 }, { -40, -30 },
     { -80, 0 }, { 80, 0 }, { 0, -45 } };
 enum { SPAWN_COUNT = sizeof(SPAWNS) / sizeof(*SPAWNS) };
 // River-aligned local coordinates about the mapped start area: four lanes 60 m apart,
 // with an alternate row 70 m across the river when a candidate is occupied or disturbed.
-static const Vector2 RIVER_SPAWNS[SPAWN_COUNT] = { { -90, -35 }, { -90, 35 }, { -30, -35 },
+static const BoatVec2 RIVER_SPAWNS[SPAWN_COUNT] = { { -90, -35 }, { -90, 35 }, { -30, -35 },
     { -30, 35 }, { 30, -35 }, { 30, 35 }, { 90, -35 }, { 90, 35 } };
 static const float SPAWN_CLEARANCE = 10; // Centre distance to every other hull.
 static const float SPAWN_LOOKAHEAD = .5f; // Seconds of straight-line approach to rule out.
@@ -121,22 +120,22 @@ void boat_fleet_restore(BoatFleet *fleet, const BoatFleetState *checkpoint)
     fleet->stats = (BoatFleetStats) { 0 };
 }
 
-static bool calm(const BoatWakeObjects *wakes, Vector2 point, uint64_t tick)
+static bool calm(const BoatWakeObjects *wakes, BoatVec2 point, uint64_t tick)
 {
     BoatWakeObjectSample s = boat_wake_objects_query_at(wakes, point, tick);
-    return fabsf(s.height) <= SPAWN_CALM_HEIGHT && Vector2Length(s.gradient) <= SPAWN_CALM_GRADIENT
+    return fabsf(s.height) <= SPAWN_CALM_HEIGHT && boat_vec2_len(s.gradient) <= SPAWN_CALM_GRADIENT
         && fabsf(s.vertical_velocity) <= SPAWN_CALM_VERTICAL_SPEED;
 }
 
 // Minimum distance from TARGET to OTHER moving straight on for the lookahead.
-static float approach(const Boat *other, Vector2 target)
+static float approach(const Boat *other, BoatVec2 target)
 {
-    Vector2 offset = Vector2Subtract(other->position, target);
-    float speed2 = Vector2LengthSqr(other->velocity);
+    BoatVec2 offset = boat_vec2_sub(other->position, target);
+    float speed2 = boat_vec2_len_sqr(other->velocity);
     float t = speed2 > 0
-        ? Clamp(-Vector2DotProduct(offset, other->velocity) / speed2, 0, SPAWN_LOOKAHEAD)
+        ? boat_clamp(-boat_vec2_dot(offset, other->velocity) / speed2, 0, SPAWN_LOOKAHEAD)
         : 0;
-    return Vector2Length(Vector2Add(offset, Vector2Scale(other->velocity, t)));
+    return boat_vec2_len(boat_vec2_add(offset, boat_vec2_scale(other->velocity, t)));
 }
 
 bool boat_fleet_spawn_clear(const BoatFleet *fleet, unsigned slot, const Boat *candidate)
@@ -149,13 +148,14 @@ bool boat_fleet_spawn_clear(const BoatFleet *fleet, unsigned slot, const Boat *c
     BoatWorld world = boat_fleet_world(fleet);
     if (!boat_hull_clear(candidate, &world, boat_fleet_time(fleet)))
         return false;
-    Vector2 forward = { sinf(candidate->heading), -cosf(candidate->heading) };
-    Vector2 right = { cosf(candidate->heading), sinf(candidate->heading) };
+    BoatVec2 forward = { sinf(candidate->heading), -cosf(candidate->heading) };
+    BoatVec2 right = { cosf(candidate->heading), sinf(candidate->heading) };
     uint64_t ahead = s->tick + (uint64_t)(SPAWN_LOOKAHEAD * BOAT_TICK_HZ);
     for (int end = -1; end <= 1; ++end)
         for (int side = -1; side <= 1; side += 2) {
-            Vector2 point = Vector2Add(candidate->position,
-                Vector2Add(Vector2Scale(forward, end * 1.4f), Vector2Scale(right, side * .65f)));
+            BoatVec2 point = boat_vec2_add(candidate->position,
+                boat_vec2_add(
+                    boat_vec2_scale(forward, end * 1.4f), boat_vec2_scale(right, side * .65f)));
             if (!calm(&s->wakes, point, s->tick) || !calm(&s->wakes, point, ahead))
                 return false;
         }
@@ -181,17 +181,17 @@ static void spawn_pending(BoatFleet *fleet)
         tried[slot] = true;
         bool placed = false;
         for (unsigned k = 0; k < SPAWN_COUNT && !placed; ++k) {
-            Vector2 at = SPAWNS[(2 * slot + k) % SPAWN_COUNT];
+            BoatVec2 at = SPAWNS[(2 * slot + k) % SPAWN_COUNT];
             if (fleet->world.definition->mapped) {
-                Vector2 local = RIVER_SPAWNS[(2 * slot + k) % SPAWN_COUNT];
-                at = Vector2Add(fleet->world.definition->fleet_spawn,
-                    (Vector2) { -.8f * local.x + .6f * local.y, .6f * local.x + .8f * local.y });
+                BoatVec2 local = RIVER_SPAWNS[(2 * slot + k) % SPAWN_COUNT];
+                at = boat_vec2_add(fleet->world.definition->fleet_spawn,
+                    (BoatVec2) { -.8f * local.x + .6f * local.y, .6f * local.x + .8f * local.y });
             }
             Boat boat;
             boat_reset(&boat);
             boat.position = at;
-            Vector2 centre = fleet->world.definition->mapped ? fleet->world.definition->fleet_spawn
-                                                             : (Vector2) { 0 };
+            BoatVec2 centre = fleet->world.definition->mapped ? fleet->world.definition->fleet_spawn
+                                                              : (BoatVec2) { 0 };
             boat.heading = fleet->world.definition->mapped
                 ? atan2f(centre.x - at.x, at.y - centre.y)
                 : atan2f(-at.x, at.y);
@@ -332,7 +332,7 @@ bool boat_fleet_step(BoatFleet *fleet, const BoatInput inputs[BOAT_FLEET_SLOTS])
             const Boat *before = &s->slots[i].boat;
             boats[i].position = before->position;
             boats[i].heading = before->heading;
-            boats[i].velocity = (Vector2) { 0 };
+            boats[i].velocity = (BoatVec2) { 0 };
             boats[i].yaw_velocity = 0;
         }
     fleet->stats.spawned = spawns.spawned;
@@ -346,7 +346,7 @@ bool boat_fleet_step(BoatFleet *fleet, const BoatInput inputs[BOAT_FLEET_SLOTS])
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         if (active[i]
             && !boat_wake_objects_track(&s->wakes, i,
-                (Vector2) { (float)sterns[i].x, (float)sterns[i].z },
+                (BoatVec2) { (float)sterns[i].x, (float)sterns[i].z },
                 (float)hypot(sterns[i].vx, sterns[i].vz), (float)sterns[i].wet))
             ++fleet->stats.emission_failures;
     boat_combat_hits(fleet, before);
@@ -377,7 +377,7 @@ static void hash_float(uint64_t *hash, float value)
     hash_u64(hash, bits);
 }
 
-static void hash_vector(uint64_t *hash, Vector2 value)
+static void hash_vector(uint64_t *hash, BoatVec2 value)
 {
     hash_float(hash, value.x);
     hash_float(hash, value.y);

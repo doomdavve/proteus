@@ -83,11 +83,11 @@ bool waterfront_flock_recipe_from_name(const char *name, WaterfrontFlockRecipe *
 // the scene. TRAFFIC is the accepted route definition (NULL keeps compiled traffic). No hidden
 // time accumulation or global random state: forward/backward seeks are identical.
 void waterfront_flock_evaluate(const WaterfrontFlockDefinition *flocks,
-    const WaterfrontRouteDefinition *traffic, double time, Vector3 player, Vector3 velocity,
+    const WaterfrontRouteDefinition *traffic, double time, BoatVec3 player, BoatVec3 velocity,
     WaterfrontFlockFrame *frame);
 // As above with MOTION (may be NULL) consulted for every traffic actor.
 void waterfront_flock_evaluate_with(const WaterfrontFlockDefinition *flocks,
     const WaterfrontRouteDefinition *traffic, WaterfrontFlockMotionFn motion, const void *user,
-    double time, Vector3 player, Vector3 velocity, WaterfrontFlockFrame *frame);
+    double time, BoatVec3 player, BoatVec3 velocity, WaterfrontFlockFrame *frame);
 
 #endif

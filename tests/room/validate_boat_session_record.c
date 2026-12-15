@@ -222,8 +222,8 @@ static int hunt(void)
     CHECK(server.fleet.state.slots[0].active && server.fleet.state.slots[1].active);
     // Native placement is an explicit between-tick mutation; detection produces real mark events.
     Boat boat = server.fleet.state.slots[0].boat;
-    boat.position = (Vector2) { room.marks.items[0].x, room.marks.items[0].z };
-    boat.velocity = (Vector2) { 0 };
+    boat.position = (BoatVec2) { room.marks.items[0].x, room.marks.items[0].z };
+    boat.velocity = (BoatVec2) { 0 };
     boat_fleet_relocate(&server.fleet, 0, boat);
     CHECK(advance(144));
     bool scored = false;

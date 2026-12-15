@@ -1,13 +1,11 @@
 #include "scenery/boat_water_atlas.h"
 #include "core/boat_generated_world.h"
+#include "scenery/boat_inflate.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-// raylib 6.0 builds its DEFLATE decoder (external/sinfl.h) into rcore.c; see boat_scenery.c.
-extern int sinflate(void *out, int cap, const void *in, int size);
 
 typedef struct {
     const BoatMapDescription *map; // NULL: free slot.
@@ -74,7 +72,7 @@ uint64_t boat_water_atlas_key(const BoatMapDescription *map)
     for (size_t i = 0; i < water; ++i) {
         const Triangle3D *t = &mesh->triangles[i];
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[t->vertices[j]];
+            BoatVec3 v = mesh->vertices[t->vertices[j]];
             float xyz[] = { v.x, v.y, v.z };
             for (int k = 0; k < 3; ++k) {
                 uint32_t bits;
@@ -131,7 +129,7 @@ bool boat_water_atlas_load_bytes(const BoatMapDescription *map, const void *byte
     unsigned char *texels = malloc(payload);
     if (!texels)
         return false;
-    if (sinflate(texels, (int)payload, h + BOAT_WATER_ATLAS_HEADER, (int)packed) != (int)payload) {
+    if (!boat_inflate(h + BOAT_WATER_ATLAS_HEADER, packed, texels, payload)) {
         free(texels);
         return false;
     }

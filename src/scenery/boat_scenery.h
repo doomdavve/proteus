@@ -50,7 +50,7 @@ typedef struct {
     uint32_t detail_first; // Attached detail starts here; walls and roof come before it.
     uint32_t run_first, run_count; // Index range into boat_scenery_runs.
     uint32_t facade_first, facade_count; // Index range into boat_scenery_facades.
-    Vector3 min, max; // Bounds of its triangles (base y is min.y, top y max.y).
+    BoatVec3 min, max; // Bounds of its triangles (base y is min.y, top y max.y).
 } BoatSceneryBuilding;
 
 typedef struct {
@@ -150,5 +150,13 @@ bool boat_scenery_unload(void);
 // description that is no loaded pack (a test map's own mesh, NULL) is not counted.
 void boat_scenery_borrow(const BoatMapDescription *full);
 void boat_scenery_return(const BoatMapDescription *full);
+
+// Legacy building wall/roof tint checks and facade triangle classification (used by renderers and
+// ambient_bake).
+bool boat_scenery_building_wall(BoatColor color);
+bool boat_scenery_building_roof(BoatColor color);
+bool boat_scenery_facade_triangle(BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
+bool boat_scenery_facade_role(
+    unsigned char role, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 
 #endif

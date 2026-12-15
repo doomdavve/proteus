@@ -21,8 +21,8 @@ static BoatWakeObjects track(float radius, unsigned ticks, bool straight)
         if (tick)
             boat_wake_objects_advance(&w);
         float t = tick / 120.0f, angle = 15 * t / radius;
-        Vector2 p = straight ? (Vector2) { 15 * t, 0 }
-                             : (Vector2) { radius * cosf(angle), radius * sinf(angle) };
+        BoatVec2 p = straight ? (BoatVec2) { 15 * t, 0 }
+                              : (BoatVec2) { radius * cosf(angle), radius * sinf(angle) };
         CHECK(boat_wake_objects_track(&w, 0, p, 15, 1));
     }
     return w;
@@ -66,9 +66,9 @@ int main(int argc, char **argv)
                     float a = 0, b = 0;
                     for (int j = -40; j <= 40; ++j) {
                         float offset = j * .05f;
-                        Vector2 p = { (radius + side * (distance + offset)) * cosf(angle),
+                        BoatVec2 p = { (radius + side * (distance + offset)) * cosf(angle),
                             (radius + side * (distance + offset)) * sinf(angle) };
-                        Vector2 q = { 15 * t, side * (distance + offset) };
+                        BoatVec2 q = { 15 * t, side * (distance + offset) };
                         a = fmaxf(a, boat_wake_objects_query(&turn, p).height);
                         b = fmaxf(b, boat_wake_objects_query(&straight, q).height);
                     }

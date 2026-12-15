@@ -2,6 +2,7 @@
 #include "core/boat_generated_world.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <limits.h>
 #include <math.h>
@@ -20,7 +21,7 @@ static bool surface_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c)
 {
     if (s->count == s->capacity) {
         size_t capacity = s->capacity ? s->capacity * 2 : 1024;
-        Vector3 *v = realloc(s->vertices, capacity * 3 * sizeof(*v));
+        BoatVec3 *v = realloc(s->vertices, capacity * 3 * sizeof(*v));
         if (!v)
             return false;
         s->vertices = v;
@@ -31,9 +32,9 @@ static bool surface_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c)
         s->capacity = capacity;
     }
     unsigned int i = (unsigned int)(s->count * 3);
-    s->vertices[i] = a;
-    s->vertices[i + 1] = b;
-    s->vertices[i + 2] = c;
+    s->vertices[i] = boat_vec3_from_rl(a);
+    s->vertices[i + 1] = boat_vec3_from_rl(b);
+    s->vertices[i + 2] = boat_vec3_from_rl(c);
     s->triangles[s->count++] = (Triangle3D) { .vertices = { i, i + 1, i + 2 } };
     return true;
 }
@@ -143,7 +144,7 @@ static void water_triangle(const BoatMapDescription *map, size_t i, Vector3 out[
     }
     Triangle3D t = map->mesh->triangles[i];
     for (int j = 0; j < 3; ++j)
-        out[j] = map->mesh->vertices[t.vertices[j]];
+        out[j] = boat_vec3_to_rl(map->mesh->vertices[t.vertices[j]]);
 }
 
 static size_t water_triangle_count(const BoatMapDescription *map)
@@ -527,8 +528,9 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
             return NULL;
         for (unsigned int r = cache->rest_first[i]; r < cache->rest_end[i]; ++r) {
             Triangle3D t = cache->rest.triangles[r];
-            if (!surface_triangle(s, cache->rest.vertices[t.vertices[0]],
-                    cache->rest.vertices[t.vertices[1]], cache->rest.vertices[t.vertices[2]])) {
+            if (!surface_triangle(s, boat_vec3_to_rl(cache->rest.vertices[t.vertices[0]]),
+                    boat_vec3_to_rl(cache->rest.vertices[t.vertices[1]]),
+                    boat_vec3_to_rl(cache->rest.vertices[t.vertices[2]]))) {
                 s->count = 0;
                 return NULL;
             }
@@ -546,16 +548,16 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
     for (size_t i = 0; i < s->count; ++i) {
         Vector3 centre = { 0 };
         for (int j = 0; j < 3; ++j) {
-            Vector3 *v = &s->vertices[i * 3 + j];
-            v->y = boat_water_query_borrowed(&water, (Vector2) { -v->x, v->z }, time).height;
-            centre = Vector3Add(centre, Vector3Scale(*v, 1.0f / 3));
+            BoatVec3 *v = &s->vertices[i * 3 + j];
+            v->y = boat_water_query_borrowed(&water, (BoatVec2) { -v->x, v->z }, time).height;
+            centre = Vector3Add(centre, Vector3Scale(boat_vec3_to_rl(*v), 1.0f / 3));
         }
         BoatWaterSample q
-            = boat_water_query_borrowed(&water, (Vector2) { -centre.x, centre.z }, time);
+            = boat_water_query_borrowed(&water, (BoatVec2) { -centre.x, centre.z }, time);
         // Restrained slope light; geometry and GPU reflections carry the wave shape.
         float light = Clamp(.95f + .55f * (-q.normal.x + q.normal.z), .85f, 1.05f);
         Color base = map ? (Color) { 45, 79, 104, 255 } : (Color) { 36, 107, 125, 255 };
-        Vector2 point = { -centre.x, centre.z };
+        BoatVec2 point = { -centre.x, centre.z };
         BoatStormSample storm = boat_water_storm_query(water.storm, point, time);
         BoatVesselWakeSample vessel = boat_vessel_wake_query(water.vessel, point, time);
         float wake_height = q.height - storm.height - vessel.height;
@@ -567,24 +569,26 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
             crest = .65f
                 * Clamp((q.height - vessel.height
                             - boat_water_query_borrowed(
-                                &ambient, (Vector2) { -centre.x, centre.z }, time)
+                                &ambient, (BoatVec2) { -centre.x, centre.z }, time)
                                 .height)
                         / .38f,
                     0, 1);
-        crest = fmaxf(crest, .28f * wave_crest_foam(storm.height, storm.gradient, .42f));
+        crest = fmaxf(
+            crest, .28f * wave_crest_foam(storm.height, boat_vec2_to_rl(storm.gradient), .42f));
         if (water.radial)
             for (unsigned k = 0; k < BOAT_RADIAL_WAVES; ++k) {
                 BoatStormSample ring = boat_water_radial_query(water.radial[k], point, time);
-                crest = fmaxf(crest, .8f * wave_crest_foam(ring.height, ring.gradient, .4f));
+                crest = fmaxf(
+                    crest, .8f * wave_crest_foam(ring.height, boat_vec2_to_rl(ring.gradient), .4f));
             }
         if (water.vessel.wavelength > 0)
             crest = fmaxf(crest,
                 .38f
-                    * wave_crest_foam(
-                        vessel.height, vessel.gradient, 2 * PI / water.vessel.wavelength));
-        s->triangles[i].color = (Color) { (unsigned char)Lerp(base.r * light, 166, crest),
-            (unsigned char)Lerp(base.g * light, 199, crest),
-            (unsigned char)Lerp(base.b * light, 204, crest), 255 };
+                    * wave_crest_foam(vessel.height, boat_vec2_to_rl(vessel.gradient),
+                        2 * PI / water.vessel.wavelength));
+        s->triangles[i].color = (BoatColor) { (uint8_t)Lerp(base.r * light, 166, crest),
+            (uint8_t)Lerp(base.g * light, 199, crest), (uint8_t)Lerp(base.b * light, 204, crest),
+            255 };
     }
     s->mesh = (Mesh3D) { s->vertices, s->triangles, s->count };
     return &s->mesh;

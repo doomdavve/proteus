@@ -68,7 +68,7 @@ static int validation(void)
     CHECK(!boat_marks_validate(&many, &d) && !strcmp(d.field, "marks[12]"));
 
     // The basin check keeps circles inside the walls.
-    Vector2 walls = { 150, 150 };
+    BoatVec2 walls = { 150, 150 };
     CHECK(boat_marks_check_map(&marks, NULL, walls, &d));
     walls.x = 110;
     CHECK(!boat_marks_check_map(&marks, NULL, walls, &d) && !strcmp(d.field, "marks[1]"));
@@ -90,7 +90,7 @@ static int validation(void)
 
 static void place(BoatFleetState *fleet, unsigned slot, float x, float z)
 {
-    fleet->slots[slot].boat.position = (Vector2) { x, z };
+    fleet->slots[slot].boat.position = (BoatVec2) { x, z };
 }
 
 static int detector(void)

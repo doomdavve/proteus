@@ -121,7 +121,7 @@ bool waterfront_route_stop_ramps_separate(const WaterfrontRouteActor *actor);
 WaterfrontVesselMotion waterfront_route_motion(
     const WaterfrontRouteDefinition *routes, int index, double time);
 int waterfront_route_stops(
-    const WaterfrontRouteDefinition *routes, int index, Vector2 *stops, int capacity);
+    const WaterfrontRouteDefinition *routes, int index, BoatVec2 *stops, int capacity);
 // Timetable interval [ARRIVE, DEPART) of STOP within one period, in seconds from actor phase
 // zero. False when the actor has no such stop. These are direct-time boundaries, not counters.
 bool waterfront_route_stop_times(

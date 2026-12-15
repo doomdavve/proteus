@@ -25,7 +25,7 @@ set(PROTEUS_BOAT_CORE_SOURCES
   boat_input.h boat_helm.h boat_reset_hold.h boat_throttle.h boat_steering.h boat_view_state.h boat_wake_objects.c
   boat_wake_objects.h boat_water.c
   boat_voyage.c boat_voyage.h boat_water.h boat_work.h boat_world.c boat_world.h
-  geometry3d.h
+  boat_math.h boat_types.h geometry3d.h
   waterfront_city.c waterfront_city.h waterfront_harbor.c waterfront_harbor.h
   waterfront_outer.c waterfront_outer.h
   waterfront_route.c waterfront_route.h
@@ -34,8 +34,9 @@ set(PROTEUS_BOAT_CORE_SOURCES
   waterfront_upstream.c waterfront_upstream.h)
 add_library(proteus_boat_core STATIC ${PROTEUS_BOAT_CORE_SOURCES})
 target_include_directories(proteus_boat_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
-# Types and raymath only; Debug builds resolve raymath's out-of-line definitions from raylib.
-target_link_libraries(proteus_boat_core PUBLIC raylib)
+if(NOT MSVC AND NOT APPLE)
+  target_link_libraries(proteus_boat_core PUBLIC m)
+endif()
 target_compile_options(proteus_boat_core PRIVATE ${PROTEUS_WARNINGS})
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   get_filename_component(PROTEUS_ARCHIPELAGO_BAKE_ABS "${PROTEUS_ARCHIPELAGO_BAKE_DIR}" ABSOLUTE

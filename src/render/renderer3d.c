@@ -2,6 +2,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -216,16 +217,17 @@ static void rasterize(Renderer3D *r, Vector3 va, Vector3 vb, Vector3 vc, Color c
 static void draw_mesh_list(Renderer3D *r, const Mesh3D *mesh, const unsigned int *list,
     size_t count, Transform3D transform, const Material3D *material, bool emissive)
 {
-    Matrix rotation = MatrixRotateXYZ(transform.rotation);
+    Matrix rotation = MatrixRotateXYZ(boat_vec3_to_rl(transform.rotation));
     ++r->stats.meshes;
     r->stats.triangles += count;
     for (size_t i = 0; i < count; ++i) {
         const Triangle3D *triangle = &mesh->triangles[list ? list[i] : i];
         Vector3 world[3];
         for (int j = 0; j < 3; ++j) {
-            Vector3 scaled
-                = Vector3Multiply(mesh->vertices[triangle->vertices[j]], transform.scale);
-            world[j] = Vector3Add(Vector3Transform(scaled, rotation), transform.position);
+            Vector3 scaled = Vector3Multiply(boat_vec3_to_rl(mesh->vertices[triangle->vertices[j]]),
+                boat_vec3_to_rl(transform.scale));
+            world[j] = Vector3Add(
+                Vector3Transform(scaled, rotation), boat_vec3_to_rl(transform.position));
         }
         // Deriving the normal after transforming also handles nonuniform building scales.
         Vector3 normal = Vector3Normalize(Vector3CrossProduct(
@@ -304,7 +306,7 @@ void renderer3d_draw_emissive_mesh(Renderer3D *r, const Mesh3D *mesh, Transform3
 static void draw_box(
     Renderer3D *r, Transform3D transform, Color color, const Material3D *material, bool emissive)
 {
-    static const Vector3 vertices[] = {
+    static const BoatVec3 vertices[] = {
         { -0.5f, -0.5f, -0.5f },
         { 0.5f, -0.5f, -0.5f },
         { 0.5f, 0.5f, -0.5f },
@@ -314,19 +316,20 @@ static void draw_box(
         { 0.5f, 0.5f, 0.5f },
         { -0.5f, 0.5f, 0.5f },
     };
+    BoatColor bc = boat_color_from_rl(color);
     Triangle3D triangles[] = {
-        { { 0, 2, 1 }, color },
-        { { 0, 3, 2 }, color },
-        { { 5, 7, 4 }, color },
-        { { 5, 6, 7 }, color },
-        { { 4, 3, 0 }, color },
-        { { 4, 7, 3 }, color },
-        { { 1, 6, 5 }, color },
-        { { 1, 2, 6 }, color },
-        { { 3, 6, 2 }, color },
-        { { 3, 7, 6 }, color },
-        { { 4, 1, 5 }, color },
-        { { 4, 0, 1 }, color },
+        { { 0, 2, 1 }, bc },
+        { { 0, 3, 2 }, bc },
+        { { 5, 7, 4 }, bc },
+        { { 5, 6, 7 }, bc },
+        { { 4, 3, 0 }, bc },
+        { { 4, 7, 3 }, bc },
+        { { 1, 6, 5 }, bc },
+        { { 1, 2, 6 }, bc },
+        { { 3, 6, 2 }, bc },
+        { { 3, 7, 6 }, bc },
+        { { 4, 1, 5 }, bc },
+        { { 4, 0, 1 }, bc },
     };
     Mesh3D mesh = { vertices, triangles, sizeof(triangles) / sizeof(triangles[0]) };
     draw_mesh(r, &mesh, transform, material, emissive);

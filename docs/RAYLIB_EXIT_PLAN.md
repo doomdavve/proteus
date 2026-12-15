@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); trimmed SDL 3.4.22 + `SDL_GPU` (optional Web / WebGPU-only) accepted and verified.
-Current milestone: RE1 closed; ready for user approval and PR integration before branching RE2.
-Open: Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete (2026-12-13), ready for user approval and PR integration before branching RE3.
+Current milestone: RE2 closed on `feat/raylib-exit-m2`; simulation, net, scenery, plugin, work-session, server/bot and asset-bake targets are raylib-free with enforced boundary and link guards.
+Open: RE3–RE5 migration, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE2 (branch from integrated RE1 after user approval / PR merge; start RE2.1 value types and geometry boundary).
+Next: RE3.1 (after PR integration: scene boundary and minimal trimmed SDL3 window/event/clock shell).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -260,6 +260,28 @@ Production code and default CMake targets remain unchanged.
   - Verified local Markdown links/anchors across `docs/ARCHITECTURE.md`, `docs/RAYLIB_EXIT_PLAN.md`, `docs/RAYLIB_EXIT_BASELINE.md`, `docs/RAYLIB_EXIT_CANDIDATES.md`, and modified sections of `docs/README.md`, plus `git diff --check`.
 - **Open limitations carried out of RE1:** Windows x64 (`D3D12` + `DXIL`/`DXBC`), Linux x64/arm64 (Wayland + X11 + `Vulkan` + `SPIR-V`), offline `SDL_shadercross` pinning and game shader translation, `FALLBACK_ONLY` hardware without blendable/renderable `RGBA16F`, interactive input/pointer/focus/gamepad and `SDL_AudioStream` + SunVox listening/teardown checks, measured cross-backend GL vs Metal visual diffs on Wake Velocity scenes, and optional WebGPU browser proof plus Winterfell/Pages release decoupling.
 
+## RE2.5 closing verification — 2026-12-13
+
+Closed Milestone 2 on `feat/raylib-exit-m2` (macOS 26.7.3 arm64, `Apple M1 Max`, local offline pinned raylib 6.0 / ENet v1.3.18 / SunVox 2.1.4d SDK / Lua 5.4.9 sources).
+
+- **Debug build, CI target & CTest:**
+  - `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug` (offline `FETCHCONTENT_SOURCE_DIR_*` + `PROTEUS_SUNVOX_SDK`), `cmake --build build -j` and `cmake --build build --target ci -j`: passed with 0 project compiler warnings (0 warnings in Debug build logs).
+  - Sandboxed `ctest --preset full --output-on-failure --quiet` hit 19 sandbox-affected/contended failures (13 `boat_net_enet.*` and `boat_net_process`/`boat_session_record_process`/`boat_host` blocked on local UDP sockets/process checks, plus 3 CPU-contended tests `boat_lighting_qualification_contract`, `boat_plugin_stage` and `wake_velocity_title_start.archipelago` that all passed 3/3 when re-run individually inside the sandbox).
+  - Re-ran `ctest --preset full --output-on-failure` with local sockets permitted: **696/696 passed (100%, 56.54 s)**, including `boat_core_boundary_self_test`, `boat_core_boundary`, `boat_net_boundary`, `raylib_free_targets` and `raylib_free_targets_self_test`.
+  - Re-ran `ctest --preset ci` with local sockets permitted: **141/141 passed (100%, 7.18 s)**, confirming `raylib_free_targets`, `raylib_free_targets_self_test`, `boat_core_boundary` and `boat_net_boundary` all pass (`boat_core_boundary_self_test` runs in `full`).
+  - `ctest --preset worldgen` was intentionally not run because generator inputs/code and `assets/geometry/` are unchanged.
+- **Release determinism, digest & boundary checks:**
+  - Configured and built Release in `build-release` with the same offline flags (0 project warnings in changed RE2 files; pre-existing `NDEBUG` unused-variable warnings in `tests/app/validate_wake_discovery.c` and one `Wunused-parameter` in vendored `third_party/sdefl/sdefl.h`).
+  - Ran targeted Release validators (`boat_map*`, `boat_outer_map`, `boat_scenery`, `boat_archipelago`, `boat_world_agreement`, `boat_replay`, `boat_net.*`, `boat_race*`, `boat_handling*`, `raylib_free_targets`, `boat_core_boundary`, `boat_net_boundary` — 116/116) plus `boat_work_local.*` (7/7): **123/123 passed (100%)** with zero golden drift.
+- **CPU reference 0-diff comparison & visual inspection:**
+  - Captured all 6 Debug CPU scenes (`./build/wake_velocity --no-audio --location <basin|outer|archipelago> --daylight <day|dusk> --time 3 --renderer cpu --screenshot ...`): **6/6 exact SHA-256 matches** against RE1.2 baselines (`basin-cpu-day` `9a46e56f...`, `basin-cpu-dusk` `1d8cb2b6...`, `outer-cpu-day` `60a1b7a4...`, `outer-cpu-dusk` `2907aeb4...`, `archipelago-cpu-day` `95b84bae...`, `archipelago-cpu-dusk` `89cedb1a...`).
+  - Visually inspected `build/re25_basin_day.png`, `build/re25_outer_day.png` and `build/re25_archipelago_dusk.png`: clean pixel-art rendering with expected geometry, wakes, lighting and clouds.
+- **Windowed smoke, formatting & doc checks:**
+  - `./build/wake_velocity --no-audio --demo --frames 120`: blocked inside the sandbox by WindowServer/NSGL restriction; ran cleanly with WindowServer access (**exit 0**, 137 ticks in 79 frames).
+  - `clang-format --dry-run --Werror` on all changed project C/H files in `main..HEAD` (excluding `third_party/sdefl/` and `third_party/stb/`) and `git diff --check main..HEAD`: passed cleanly.
+  - Verified local Markdown links and anchors across `docs/RAYLIB_EXIT_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md` and `docs/README.md` (Raylib exit section).
+- **Open limitations carried out of RE2:** All graphics, GPU rendering/timers, windowing/input/frame pacing, audio streams and legacy XM retirement remain on raylib until RE3–RE4; Windows x64 (`D3D12`), Linux x64/arm64 (`Wayland`/`X11`/`Vulkan`), offline `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio checks, cross-backend GL vs Metal visual diffs and optional WebGPU browser proof plus Winterfell/Pages release decoupling remain open.
+
 ## Execution protocol
 
 Use [plan-coordinator](../.agents/skills/plan-coordinator/SKILL.md): thin coordinator, fresh
@@ -325,63 +347,101 @@ Refined from the RE1.1 ledger and RE1.4 decisions into five ordered, worker-size
 milestone branch once RE1 is closed and integrated. All five steps keep the shipped raylib app
 playable and obey `tests/lint/check_module_includes.py`.
 
-- **RE2.1 Project value types and geometry boundary:** Introduce minimal project-owned 2D/3D
-  vector, quaternion, 4×4 matrix and byte RGBA color types under `src/core/` (using non-colliding
-  project names so translation units that still include `raylib.h` in RE2–RE4 compile cleanly),
-  and migrate `src/core/geometry3d.h` plus public headers across `proteus_boat_core`,
-  `proteus_boat_net`, `proteus_plugin_data`, `proteus_boat_scenery` and `proteus_work_session`.
-  Keep thin boundary conversions only inside still-raylib downstream modules (`proteus_render`,
-  `proteus_gpu`, `apps/`, `tools/`). Verify layout and explicit codec mapping where generated data
-  or wire/save formats inspect coordinates (`assets/geometry/*/water.h`, `boat_net_protocol`,
-  `boat_plugin_wire`, `boat_sandbox_save`); never serialize raw C structs.
-  *Acceptance:* `ctest --preset quick`, `module_includes`, `plugin_data_boundary` and protocol /
-  plugin / sandbox-save validators pass warning-free.
-- **RE2.2 Project math and core/net raylib unlink:** Implement or extract (with raylib
-  zlib/libpng attribution where derived from raymath) the required vector, quaternion, matrix,
-  look-at, projection, transform and scalar math operations in `src/core/`, preserving column/row
-  storage, multiplication order, Y-up CCW handedness, X/Y/Z Euler order and `-ffp-contract=off`
-  rounding. Remove `#include "raylib.h"` and `#include "raymath.h"` from `src/core/`, `src/net/`,
-  `src/plugins/`, `src/room/boat_fleet_bots.h`, `src/scenery/building_windows.*` and
-  `src/session/boat_work_session.c`. Remove `PUBLIC raylib` from `proteus_boat_core` in
-  `src/core/CMakeLists.txt`, moving explicit `raylib` links onto only the downstream targets that
-  still need it in RE3–RE4 (`proteus_render`, `proteus_frame_pacer`, review/app targets).
-  *Acceptance:* Debug and Release determinism checks pass (map/scenery digests, replay/prediction
-  and race fixtures unchanged — do not casually regenerate goldens); `boat_server` and `boat_bot`
-  link without `libraylib.a`.
-- **RE2.3 Bounded DEFLATE and bake tools (`boat_inflate` + `sdefl.h`):** Pin and vendor `sdefl.h`
-  (MIT option, matching the RE1.3 checksum with license notice) under `third_party/`. Replace all
-  private `extern int sinflate(...)` declarations in `src/scenery/boat_scenery.c`,
-  `src/scenery/boat_water_atlas.c` and `src/scenery/boat_ambient.c` with bounded
-  `src/scenery/boat_inflate.[ch]`. Replace raylib `CompressData` in `tools/water_atlas_bake.c`,
-  `tools/ambient_bake.c`, `tests/scenery/validate_boat_scenery.c`,
-  `tests/scenery/validate_boat_world_pack.c` and `tests/support/boat_test_generated.h` with
-  `sdefl`.
-  *Acceptance:* `validate_boat_scenery`, `validate_boat_world_pack` and water-atlas/ambient checks
-  pass against shipped `assets/geometry/*/{scenery,water_atlas,ambient}.bin`, verifying exact
-  output sizes, truncated/corrupt/oversized rejection, cooperative load cancellation and
-  round-trip byte compatibility with raylib 6.0 `CompressData`; `ambient_bake` links without
-  `libraylib.a`.
-- **RE2.4 Standalone image and BMFont decoders (`stb_image`, `stb_image_write`, BMFont):** Pin
-  and vendor `stb_image.h` (2.30) and `stb_image_write.h` (1.16, MIT option, matching RE1.3
-  checksums with license notices) under `third_party/`. Add a narrow raylib-free image buffer +
-  PNG read/write helper (RGBA8 decode, top-left PNG export, vertical/horizontal flip and color
-  replace) and a raylib-free BMFont `.fnt` metrics parser + tiny embedded fallback bitmap font
-  (preserving `m5x7`/`m3x6` integer metrics and Daniel Linssen's credits) outside
-  `proteus_boat_core` (respecting `check_module_includes.py` so core stays free of file I/O).
-  Migrate display-free CPU PNG export (`wake_velocity --renderer cpu --screenshot` and
-  `tools/water_atlas_bake.c`) to the new writer.
-  *Acceptance:* Decoded RGBA pixels of CPU captures match the RE1.2 reference captures with exact
-  0-diff identity; malformed PNG/BMFont unit tests pass; `water_atlas_bake` links without
-  `libraylib.a`.
-- **RE2.5 Boundary enforcement and RE2 close/verify:** Tighten `tests/lint/check_core_boundary.py`
-  by removing `"raylib.h"` / `"raymath.h"` from `ALLOWED_QUOTED` and removing `RAYMATH_CALL` from
-  source and archive symbol allowlists (updating `--self-test` to reject raylib/raymath leaks).
-  Add a build/link guard in `tests/lint/` confirming `proteus_boat_core`, `proteus_boat_net`,
-  `proteus_boat_scenery`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
-  `boat_server`, `boat_bot`, `water_atlas_bake` and `ambient_bake` carry no `raylib` link
-  dependency. Dedicated final verification worker runs full Debug configure/build,
-  `ctest --preset full`, Release determinism/digest spot-check and exact 0-diff CPU capture
-  comparison against RE1.2; updates `docs/ARCHITECTURE.md` and `docs/TESTING.md` and closes RE2.
+- **RE2.1 Project value types and geometry boundary (complete 2026-12-13):** Introduced
+  `src/core/boat_types.h` (`BoatVec2`, `BoatVec3`, `BoatQuat`, `BoatMat4`, `BoatColor`, with packed
+  layout `_Static_assert`s), permanent downstream conversion header `src/render/boat_raylib_types.h`
+  (`boat_{vec2,vec3,quat,mat4,color}_{to,from}_rl`), and temporary RE2.1 internal wrapper
+  `src/core/boat_raylib_bridge.h` (to be replaced by `boat_math.h` in RE2.2). Migrated
+  `src/core/geometry3d.h` and all public headers across `core`, `net`, `plugins`, `scenery` and
+  `session` (`boat_work_*`, `boat_sandbox_save`, `boat_replay`, `boat_session`) off raylib types.
+  Kept generated `assets/geometry/*/{water,life,routes}.h` byte-identical via localized `#define`
+  include wrappers; verified explicit field-by-field codecs in `boat_net_protocol`,
+  `boat_plugin_wire` and `boat_sandbox_save` plus `Triangle3D`/`BoatVec3` layout in `boat_scenery`.
+  *Verified (2026-12-13, macOS arm64 Debug):* warning-clean full build, `clang-format --dry-run
+  --Werror` on all modified C/H files, standalone raylib-free compile of 91 public headers,
+  `ctest --preset quick` (459/459; 9 ENet loopback cases run outside sandbox), 6/6 boundary/include
+  lints, 33/33 targeted protocol/plugin/sandbox-save/scenery validators, and display-free CPU
+  screenshot smoke test (`wake_velocity --no-audio --renderer cpu`). Full `ctest --preset full`
+  and Release determinism checks remain deferred to RE2.2/RE2.5.
+- **RE2.2 Project math and core/net raylib unlink (complete 2026-12-13):** Added pure-C17
+  `src/core/boat_math.h` (with raymath v2.0 zlib/libpng attribution) providing `BOAT_PI`,
+  `BOAT_EPSILON`, `BOAT_DEG2RAD`, `BOAT_RAD2DEG`, scalar `boat_clamp`/`boat_lerp`/`boat_float_equals`,
+  and static-inline `BoatVec2`, `BoatVec3`, `BoatQuat` and `BoatMat4` operations preserving Y-up
+  CCW handedness, X/Y/Z Euler order, row-major struct layout and `-ffp-contract=off` rounding.
+  Deleted `src/core/boat_raylib_bridge.h` and migrated all 64 callers to `core/boat_math.h`
+  (leaving zero `raylib.h`/`raymath.h` includes in `src/{core,net,plugins,room,scenery,session,music}`).
+  Removed `PUBLIC raylib` from `proteus_boat_core` in `src/core/CMakeLists.txt` (preserving `-lm`
+  on non-MSVC/non-Apple platforms), added explicit `raylib` links to `proteus_render` (`PUBLIC`),
+  temporarily to `proteus_boat_scenery` (`PRIVATE`, for `sinflate` until RE2.3), to the four
+  scenery validators using `boat_test_scenery.h` (`boat_assets.h` until RE4.1), and to
+  `wake_geometry`/`wake_transport` (for `ExportImage` until RE2.4).
+  *Verified (2026-12-13, macOS arm64):* warning-clean Debug full build and Release targeted build
+  (0 project warnings), `clang-format --dry-run --Werror` clean, `ctest --preset quick` (459/459;
+  9 ENet loopback cases run outside sandbox), 4/4 boundary/include lints (`module_includes`,
+  `plugin_data_boundary`, `boat_core_boundary`, `boat_net_boundary`), 142/142 Debug and 142/142
+  Release determinism validators (map/scenery digests, replay, prediction, race, physics, cargo,
+  work local — zero golden drift), byte-identical CPU captures matching RE1.2 SHA-256 digests
+  (`basin-cpu-day`, `outer-cpu-day` in Debug+Release; `archipelago-cpu-day` in Release), and
+  `link.txt`/`nm`/`otool -L` confirming zero `raylib`/`OpenGL`/`Cocoa` link or symbol dependencies
+  in `boat_server`, `boat_bot`, `proteus_boat_core`, `proteus_boat_net`, `proteus_plugin_data`,
+  `proteus_plugins` and `proteus_work_session`. Full `ctest --preset full` remains for RE2.5.
+- **RE2.3 Bounded DEFLATE and bake tools (`boat_inflate` + `sdefl.h`, complete 2026-12-13):**
+  Vendored unmodified `sdefl.h` (`third_party/sdefl/sdefl.h`, SHA-256
+  `a239c851da08bd9ca4613a298ba6596a67109984c60976246eadef5ad9907a08`, MIT `LICENSE` and
+  `README.md`). Added `src/scenery/boat_deflate.[ch]` (`proteus_boat_deflate`, prefixing
+  sdefl's external symbols so targets still linking raylib do not collide) and replaced `CompressData`/
+  `MemFree` in `tools/water_atlas_bake.c`, `tools/ambient_bake.c`,
+  `tests/scenery/validate_boat_scenery.c`, `tests/scenery/validate_boat_world_pack.c` and
+  `tests/support/boat_test_generated.h`. Replaced all `extern int sinflate(...)` declarations in
+  `src/scenery/boat_scenery.c`, `src/scenery/boat_water_atlas.c` and `src/scenery/boat_ambient.c`
+  with bounded `boat_inflate` (`boat_inflate_work` preserved in `boat_world_pack.c`) and removed
+  `PRIVATE raylib` from `proteus_boat_scenery`. Moved legacy building tint/facade-role helpers
+  into `src/scenery/boat_scenery.[ch]` (`waterfront_corner.c` delegates to them) and switched
+  `tools/ambient_bake.c` to `proteus_boat_scenery` + `proteus_boat_deflate` (zero `proteus_render`
+  or `raylib` link).
+  *Verified (2026-12-13, macOS arm64 Debug):* warning-clean full build (0 warnings),
+  `clang-format --dry-run --Werror` clean on all modified C/H files, `ctest --preset quick`
+  (459/459; 9 ENet loopback cases run outside sandbox), 28/28 targeted boundary/scenery/atlas/
+  ambient/world-pack checks (`module_includes`, `module_includes_self_test`, `plugin_data_boundary`,
+  `boat_core_boundary`, `boat_net_boundary`, `boat_scenery`, `boat_world_lifetime`,
+  `water_atlas_{river,outer}`, `ambient_{river,outer}`, `boat_world_pack*`), and
+  `link.txt`/`otool -L`/`nm -u` confirming zero `raylib`/`OpenGL`/`Cocoa` dependencies in
+  `proteus_boat_scenery`, `proteus_boat_deflate` and `ambient_bake`. Full `ctest --preset full`
+  remains for RE2.5.
+- **RE2.4 Standalone image and BMFont decoders (`stb_image`, `stb_image_write`, BMFont, complete 2026-12-13):**
+  Vendored unmodified `stb_image.h` 2.30 (SHA-256
+  `594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3`) and `stb_image_write.h`
+  1.16 (SHA-256 `cbd5f0ad7a9cf4468affb36354a1d2338034f2c12473cf1a8e32053cb6914a05`, MIT `LICENSE`
+  and `README.md`) under `third_party/stb/`. Added raylib-free `proteus_image`
+  (`src/platform/boat_image.[ch]` + isolated static-linkage `boat_image_stb.[ch]` with
+  `STB_IMAGE_STATIC`/`STB_IMAGE_WRITE_STATIC`) providing RGBA8 top-left buffers, bounded PNG
+  decode/encode, vertical/horizontal flips and RGBA color replace, plus raylib-free
+  `proteus_bmfont` (`src/platform/boat_bmfont.[ch]`) providing text `.fnt` parsing, text
+  measurement and an embedded 5×7 ASCII (32–126) fallback font while preserving Daniel Linssen's
+  credits in `assets/fonts/README.md`. Migrated display-free CPU PNG export in
+  `apps/wake_velocity/wake_velocity.c` and `tools/water_atlas_bake.c`, and unlinked
+  `proteus_render`/`raylib` from `water_atlas_bake`.
+  *Verified (2026-12-13, macOS arm64 Debug):* warning-clean build (0 warnings),
+  `clang-format --dry-run --Werror` clean on all new/modified C/H files, `ctest --preset quick`
+  (461/461; 9 ENet loopback cases run outside sandbox), 9/9 targeted boundary/lint/unit/atlas
+  checks (`module_includes`, `module_includes_self_test`, `plugin_data_boundary`,
+  `boat_core_boundary`, `boat_net_boundary`, `boat_image`, `boat_bmfont`,
+  `water_atlas_{river,outer}`), 6/6 CPU captures (`basin`, `outer`, `archipelago` × `day`,
+  `dusk`) byte-identical (0-diff RGBA and identical PNG SHA-256) to RE1.2, and
+  `link.txt`/`otool -L`/`nm -u` confirming zero `raylib`/`OpenGL`/`Cocoa`/`stbi` dependencies in
+  `water_atlas_bake` and zero exported `stbi_*` symbols in `libproteus_image.a`. Full
+  `ctest --preset full` remains for RE2.5.
+- **RE2.5 Boundary enforcement and RE2 close/verify ([complete 2026-12-13](#re25-closing-verification--2026-12-13)):**
+  Tightened `tests/lint/check_core_boundary.py` by removing `"raylib.h"` / `"raymath.h"` from
+  `ALLOWED_QUOTED` and removing `RAYMATH_CALL` from source and archive symbol allowlists
+  (updating `--self-test` to reject raylib/raymath leaks). Added `tests/lint/check_raylib_free_targets.py`
+  (`raylib_free_targets` and `raylib_free_targets_self_test` in `tests/lint/tests.cmake` and `ci`)
+  confirming `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`,
+  `proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
+  `proteus_image`, `proteus_bmfont`, `boat_server`, `boat_bot`, `water_atlas_bake` and
+  `ambient_bake` carry no direct or transitive `raylib` link dependency. Updated
+  `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/RAYLIB_EXIT_PLAN.md` and `docs/README.md`, and
+  completed full Debug/Release/CI/CPU-capture/demo verification.
 
 ### RE3 — replace graphics and presentation (after RE2)
 

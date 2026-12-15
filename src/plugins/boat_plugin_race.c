@@ -1,6 +1,5 @@
+#include "core/boat_math.h"
 #include "plugins/boat_plugin_decode.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -80,7 +79,7 @@ BoatPluginStatus boat_plugin_decode_race(const BoatPluginManifest *manifest,
         snprintf(path, sizeof(path), "race.grid[%u]", i + 1);
         if (!fields(d, file, path, point_names, data->grid[i], point_low, point_high, 2, false))
             return BOAT_PLUGIN_SCHEMA;
-        r.course.grid[i] = (Vector2) { (float)data->grid[i][0], (float)data->grid[i][1] };
+        r.course.grid[i] = (BoatVec2) { (float)data->grid[i][0], (float)data->grid[i][1] };
     }
     static const char *const source_names[] = { BOAT_PLUGIN_SOURCE_FIELDS };
     static const double source_low[] = { -20000, -20000, -1, -1, -600, .1, .001, 1, 1, 2, 1, 2 };
@@ -195,11 +194,11 @@ BoatPluginChange boat_plugin_race_classify(const BoatPluginRace *a, const BoatPl
     return strcmp(a->manifest.name, b->manifest.name) ? BOAT_PLUGIN_RENAMED : BOAT_PLUGIN_UNCHANGED;
 }
 
-static Vector2 along(const BoatRaceGate *g, float forward, float side)
+static BoatVec2 along(const BoatRaceGate *g, float forward, float side)
 {
-    return Vector2Add(g->centre,
-        Vector2Add(Vector2Scale(g->direction, forward),
-            Vector2Scale((Vector2) { -g->direction.y, g->direction.x }, side)));
+    return boat_vec2_add(g->centre,
+        boat_vec2_add(boat_vec2_scale(g->direction, forward),
+            boat_vec2_scale((BoatVec2) { -g->direction.y, g->direction.x }, side)));
 }
 
 BoatPluginStatus boat_plugin_race_check_location(const BoatPluginRace *r,
@@ -241,17 +240,17 @@ BoatPluginStatus boat_plugin_race_check_location(const BoatPluginRace *r,
         if (!i)
             continue;
         const BoatRaceGate *from = i == 1 ? &c->start : &c->gates[i - 2];
-        float distance = Vector2Distance(from->centre, g->centre);
+        float distance = boat_vec2_dist(from->centre, g->centre);
         if (distance < 20 || distance > 5000
-            || Vector2DotProduct(Vector2Subtract(g->centre, from->centre), from->direction) < 10
-            || Vector2DotProduct(Vector2Subtract(g->centre, from->centre), g->direction) < 10)
+            || boat_vec2_dot(boat_vec2_sub(g->centre, from->centre), from->direction) < 10
+            || boat_vec2_dot(boat_vec2_sub(g->centre, from->centre), g->direction) < 10)
             return fail(d, BOAT_PLUGIN_SCHEMA, file, path, "degenerate or backward course segment");
         unsigned steps = (unsigned)ceilf(distance / 5);
         for (unsigned k = 0; k <= steps; ++k)
             for (int lane = -1; lane <= 1; ++lane) {
-                Vector2 a = along(from, 0, lane * fminf(21, from->half_width - 4));
-                Vector2 b = along(g, 0, lane * fminf(21, g->half_width - 4));
-                if (!boat_map_water(map, Vector2Lerp(a, b, (float)k / steps), 12))
+                BoatVec2 a = along(from, 0, lane * fminf(21, from->half_width - 4));
+                BoatVec2 b = along(g, 0, lane * fminf(21, g->half_width - 4));
+                if (!boat_map_water(map, boat_vec2_lerp(a, b, (float)k / steps), 12))
                     return fail(
                         d, BOAT_PLUGIN_SCHEMA, file, path, "approach lanes cross the shore");
             }
@@ -259,8 +258,8 @@ BoatPluginStatus boat_plugin_race_check_location(const BoatPluginRace *r,
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         char path[32];
         snprintf(path, sizeof(path), "race.grid[%u]", i + 1);
-        Vector2 delta = Vector2Subtract(c->grid[i], c->start.centre);
-        if (Vector2DotProduct(delta, c->start.direction) > -10 || Vector2Length(delta) > 150
+        BoatVec2 delta = boat_vec2_sub(c->grid[i], c->start.centre);
+        if (boat_vec2_dot(delta, c->start.direction) > -10 || boat_vec2_len(delta) > 150
             || !boat_map_water(map, c->grid[i], 8))
             return fail(d, BOAT_PLUGIN_SCHEMA, file, path, "must be safe water behind the start");
         Boat boat;
@@ -270,19 +269,19 @@ BoatPluginStatus boat_plugin_race_check_location(const BoatPluginRace *r,
         if (!boat_hull_clear(&boat, &world, 0))
             return fail(d, BOAT_PLUGIN_SCHEMA, file, path, "grid hull overlaps a native contact");
         for (unsigned j = 0; j < i; ++j)
-            if (Vector2Distance(c->grid[i], c->grid[j]) < 13)
+            if (boat_vec2_dist(c->grid[i], c->grid[j]) < 13)
                 return fail(d, BOAT_PLUGIN_SCHEMA, file, path, "grid hulls need 13 m separation");
     }
     const BoatVesselWake *v = &c->source;
     unsigned steps = (unsigned)ceilf(v->speed * v->duration / 5);
     for (unsigned k = 0; k <= steps; ++k) {
-        Vector2 centre
-            = Vector2Add(v->origin, Vector2Scale(v->direction, v->speed * v->duration * k / steps));
+        BoatVec2 centre = boat_vec2_add(
+            v->origin, boat_vec2_scale(v->direction, v->speed * v->duration * k / steps));
         for (int end = -1; end <= 1; end += 2)
             for (int edge = -1; edge <= 1; edge += 2) {
-                Vector2 corner = Vector2Add(centre,
-                    Vector2Add(Vector2Scale(v->direction, end * BOAT_VESSEL_LENGTH * .5f),
-                        Vector2Scale((Vector2) { -v->direction.y, v->direction.x },
+                BoatVec2 corner = boat_vec2_add(centre,
+                    boat_vec2_add(boat_vec2_scale(v->direction, end * BOAT_VESSEL_LENGTH * .5f),
+                        boat_vec2_scale((BoatVec2) { -v->direction.y, v->direction.x },
                             edge * BOAT_VESSEL_BEAM * .5f)));
                 if (!boat_map_water(map, corner, 1))
                     return fail(d, BOAT_PLUGIN_SCHEMA, file, "race.source",

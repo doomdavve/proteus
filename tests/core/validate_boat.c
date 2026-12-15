@@ -1,9 +1,10 @@
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
 #include "raylib.h"
-#include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -45,7 +46,7 @@ static int validate_flight_outcomes(void)
     BoatSession flying;
     physics_session(&flying, BOAT_LOCATION_BASIN);
     flying.boat.height = 20;
-    flying.boat.velocity = (Vector2) { 3, -7 };
+    flying.boat.velocity = (BoatVec2) { 3, -7 };
     flying.boat.throttle = flying.boat.engine_response = flying.boat.wheel = 1;
     for (int tick = 0; tick < 60; ++tick)
         boat_session_step(&flying, (BoatInput) { .steering_rate = 1 });
@@ -92,10 +93,10 @@ static int validate_dynamic_pair(void)
     BoatSession a, b;
     physics_session(&a, BOAT_LOCATION_BASIN);
     physics_session(&b, BOAT_LOCATION_BASIN);
-    a.boat.position = (Vector2) { -.7f, 0 };
-    b.boat.position = (Vector2) { .7f, 0 };
+    a.boat.position = (BoatVec2) { -.7f, 0 };
+    b.boat.position = (BoatVec2) { .7f, 0 };
     a.boat.velocity.x = 6;
-    Vector2 initial_a = a.boat.position, initial_b = b.boat.position;
+    BoatVec2 initial_a = a.boat.position, initial_b = b.boat.position;
     b.boat.height = 10;
     CHECK(!boat_collide_pair(&a.boat, 1, &b.boat, 1.6f));
     CHECK(a.boat.velocity.x == 6 && b.boat.velocity.x == 0);
@@ -105,15 +106,14 @@ static int validate_dynamic_pair(void)
     CHECK(fabsf(a.boat.velocity.x + 1.6f * b.boat.velocity.x - 6) < .0001f);
     CHECK(.5f * a.boat.velocity.x * a.boat.velocity.x + .8f * b.boat.velocity.x * b.boat.velocity.x
         < 18);
-    CHECK(
-        Vector2Distance(a.boat.position, initial_a) > Vector2Distance(b.boat.position, initial_b));
+    CHECK(boat_vec2_dist(a.boat.position, initial_a) > boat_vec2_dist(b.boat.position, initial_b));
     CHECK(!boat_collide_pair(&a.boat, 1, &b.boat, 1.6f));
     // Offset impact transfers angular momentum as well as linear momentum.
     a.boat.yaw_velocity = b.boat.yaw_velocity = 0;
-    a.boat.position = (Vector2) { -.7f, 1 };
-    b.boat.position = (Vector2) { .7f, 0 };
-    a.boat.velocity = (Vector2) { 6, 0 };
-    b.boat.velocity = (Vector2) { 0 };
+    a.boat.position = (BoatVec2) { -.7f, 1 };
+    b.boat.position = (BoatVec2) { .7f, 0 };
+    a.boat.velocity = (BoatVec2) { 6, 0 };
+    b.boat.velocity = (BoatVec2) { 0 };
     CHECK(boat_collide_pair(&a.boat, 1, &b.boat, 1.6f));
     CHECK(fabsf(a.boat.yaw_velocity) > .1f && fabsf(b.boat.yaw_velocity) > .1f);
     return 0;
@@ -257,16 +257,16 @@ static int validate_speed_view(void)
     boat_scene_frame(SESSION_VIEW(&boat), &boat.presentation, &boat.world, fixed, &frame);
     CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
     // Reverse, sideways drift and rest do not open the lens; it uses ground travel, not flow.
-    boat.boat.velocity = (Vector2) { 0, 20 };
+    boat.boat.velocity = (BoatVec2) { 0, 20 };
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
     CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
-    boat.boat.velocity = (Vector2) { 20, 0 };
+    boat.boat.velocity = (BoatVec2) { 20, 0 };
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
     CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
     boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
-    boat.world.water.current = (Vector2) { 0, -20 };
+    boat.world.water.current = (BoatVec2) { 0, -20 };
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
     CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
@@ -465,24 +465,24 @@ static int validate_planing_attitude(void)
             boat.boat.pitch = attitude * .15f;
             boat_scene_frame(
                 SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-            Matrix hull = MatrixRotateXYZ(frame.player.hull.rotation);
-            Matrix expected
-                = MatrixMultiply(MatrixRotateX(boat.boat.pitch), MatrixRotateY(boat.boat.heading));
-            Vector3 bow = Vector3Transform((Vector3) { 0, 0, -1 }, hull);
+            BoatMat4 hull = boat_mat4_rotate_xyz(frame.player.hull.rotation);
+            BoatMat4 expected = boat_mat4_mul(
+                boat_mat4_rotate_x(boat.boat.pitch), boat_mat4_rotate_y(boat.boat.heading));
+            BoatVec3 bow = boat_vec3_transform((BoatVec3) { 0, 0, -1 }, hull);
             CHECK(fabsf(bow.y - sinf(boat.boat.pitch)) < .0001f);
-            Vector3 cabin = Vector3Add(
-                frame.player.hull.position, Vector3Transform((Vector3) { 0, 1.1f, 0 }, expected));
-            CHECK(Vector3Distance(cabin, frame.player.cabin.position) < .0001f);
-            Vector3 stern = Vector3Add(
-                frame.player.hull.position, Vector3Transform((Vector3) { 0, .4f, 1.6f }, expected));
-            CHECK(Vector3Distance(stern, frame.player.engine.position) < .0001f);
-            Matrix engine = MatrixRotateXYZ(frame.player.engine.rotation);
-            Matrix expected_engine
-                = MatrixMultiply(MatrixRotateY(-boat.boat.engine_angle), expected);
+            BoatVec3 cabin = boat_vec3_add(frame.player.hull.position,
+                boat_vec3_transform((BoatVec3) { 0, 1.1f, 0 }, expected));
+            CHECK(boat_vec3_dist(cabin, frame.player.cabin.position) < .0001f);
+            BoatVec3 stern = boat_vec3_add(frame.player.hull.position,
+                boat_vec3_transform((BoatVec3) { 0, .4f, 1.6f }, expected));
+            CHECK(boat_vec3_dist(stern, frame.player.engine.position) < .0001f);
+            BoatMat4 engine = boat_mat4_rotate_xyz(frame.player.engine.rotation);
+            BoatMat4 expected_engine
+                = boat_mat4_mul(boat_mat4_rotate_y(-boat.boat.engine_angle), expected);
             for (int axis = 0; axis < 3; ++axis) {
-                Vector3 basis = { axis == 0, axis == 1, axis == 2 };
-                CHECK(Vector3Distance(
-                          Vector3Transform(basis, engine), Vector3Transform(basis, expected_engine))
+                BoatVec3 basis = { axis == 0, axis == 1, axis == 2 };
+                CHECK(boat_vec3_dist(boat_vec3_transform(basis, engine),
+                          boat_vec3_transform(basis, expected_engine))
                     < .0001f);
             }
             CHECK(frame.camera.up.x == 0 && frame.camera.up.y == 1 && frame.camera.up.z == 0);
@@ -494,7 +494,7 @@ static int validate_planing_attitude(void)
     level.boat.pitch = 0;
     boat_session_step(&boat, (BoatInput) { 0 });
     boat_session_step(&level, (BoatInput) { 0 });
-    CHECK(Vector2Distance(boat.boat.velocity, level.boat.velocity) == 0);
+    CHECK(boat_vec2_dist(boat.boat.velocity, level.boat.velocity) == 0);
     CHECK(boat.boat.heading == level.boat.heading
         && boat.presentation.camera_heading == level.presentation.camera_heading);
     boat.boat.throttle = 0;
@@ -512,10 +512,10 @@ static int validate_planing_attitude(void)
 static bool footprint_in_water(const BoatSession *session)
 {
     const Boat *boat = &session->boat;
-    const Vector2 samples[]
+    const BoatVec2 samples[]
         = { { 0, 2 }, { -.75f, 2 }, { .75f, 2 }, { 0, -1.6f }, { -.75f, -1.6f }, { .75f, -1.6f } };
     for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); ++i) {
-        Vector2 p = { boat->position.x
+        BoatVec2 p = { boat->position.x
                 + (sinf(boat->heading) * samples[i].y + cosf(boat->heading) * samples[i].x),
             boat->position.y
                 + (-cosf(boat->heading) * samples[i].y + sinf(boat->heading) * samples[i].x) };
@@ -648,29 +648,29 @@ static int validate_course(void)
     CHECK(boat.course.elapsed == 0);
     BoatCourse *course = &boat.course;
     // Wrong direction, outside the posts, and later gates cannot start the clock.
-    boat_course_step(course, (Vector2) { 0, 34 }, (Vector2) { 0, 36 }, 1);
-    boat_course_step(course, (Vector2) { 20, 36 }, (Vector2) { 20, 34 }, 1);
-    boat_course_step(course, (Vector2) { 22, 8 }, (Vector2) { 22, 6 }, 1);
+    boat_course_step(course, (BoatVec2) { 0, 34 }, (BoatVec2) { 0, 36 }, 1);
+    boat_course_step(course, (BoatVec2) { 20, 36 }, (BoatVec2) { 20, 34 }, 1);
+    boat_course_step(course, (BoatVec2) { 22, 8 }, (BoatVec2) { 22, 6 }, 1);
     CHECK(course->next_gate == 0 && course->elapsed == 0);
     // Interpolate both the crossing time and lateral position, even for a large step.
-    boat_course_step(course, (Vector2) { -20, 36 }, (Vector2) { 20, 34 }, 1);
+    boat_course_step(course, (BoatVec2) { -20, 36 }, (BoatVec2) { 20, 34 }, 1);
     CHECK(course->next_gate == 1 && fabs(course->elapsed - .5) < .00001);
-    boat_course_step(course, (Vector2) { 0, -52 }, (Vector2) { 0, -54 }, 1);
+    boat_course_step(course, (BoatVec2) { 0, -52 }, (BoatVec2) { 0, -54 }, 1);
     CHECK(course->next_gate == 1 && fabs(course->elapsed - 1.5) < .00001);
-    boat_course_step(course, (Vector2) { 0, 8 }, (Vector2) { 0, 6 }, 1);
+    boat_course_step(course, (BoatVec2) { 0, 8 }, (BoatVec2) { 0, 6 }, 1);
     CHECK(course->next_gate == 1); // Short-cut misses the first bend.
-    boat_course_step(course, (Vector2) { 22, 8 }, (Vector2) { 22, 6 }, 1);
+    boat_course_step(course, (BoatVec2) { 22, 8 }, (BoatVec2) { 22, 6 }, 1);
     CHECK(course->next_gate == 2);
-    boat_course_step(course, (Vector2) { -22, -24 }, (Vector2) { -22, -22 }, 1);
+    boat_course_step(course, (BoatVec2) { -22, -24 }, (BoatVec2) { -22, -22 }, 1);
     CHECK(course->next_gate == 2); // Reverse crossing does not advance.
-    boat_course_step(course, (Vector2) { -22, -22 }, (Vector2) { -22, -24 }, 1);
+    boat_course_step(course, (BoatVec2) { -22, -22 }, (BoatVec2) { -22, -24 }, 1);
     CHECK(course->next_gate == 3);
     double before_finish = course->elapsed;
-    boat_course_step(course, (Vector2) { 0, -52 }, (Vector2) { 0, -56 }, 1);
+    boat_course_step(course, (BoatVec2) { 0, -52 }, (BoatVec2) { 0, -56 }, 1);
     CHECK(course->next_gate == BOAT_COURSE_GATES);
     CHECK(fabs(course->elapsed - before_finish - .25) < .00001);
     double finished = course->elapsed;
-    boat_course_step(course, (Vector2) { 0, 50 }, (Vector2) { 0, -60 }, 10);
+    boat_course_step(course, (BoatVec2) { 0, 50 }, (BoatVec2) { 0, -60 }, 10);
     CHECK(course->elapsed == finished);
     physics_session(&boat, BOAT_LOCATION_BASIN);
     boat_session_set_course_definition(&boat, &boat_fixture_course_default);
@@ -733,7 +733,7 @@ static int validate_buoyancy(void)
     }
     // A static sloping wave must lift the correct bow and side (simulation X is mirrored).
     boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
-    boat.boat.position = (Vector2) { 0 };
+    boat.boat.position = (BoatVec2) { 0 };
     boat.world.water = boat_water_gentle();
     boat.world.water.angular_speed = 0;
     boat.world.water.crossing[0] = boat.world.water.crossing[1] = (BoatWave) { 0 };
@@ -750,22 +750,22 @@ static int validate_buoyancy(void)
         WaterfrontSceneFrame frame;
         boat_scene_frame(
             SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-        Matrix expected = MatrixMultiply(
-            MatrixMultiply(MatrixRotateZ(boat.boat.roll), MatrixRotateX(boat.boat.pitch)),
-            MatrixRotateY(boat.boat.heading));
-        Matrix actual = MatrixRotateXYZ(frame.player.hull.rotation);
+        BoatMat4 expected = boat_mat4_mul(
+            boat_mat4_mul(boat_mat4_rotate_z(boat.boat.roll), boat_mat4_rotate_x(boat.boat.pitch)),
+            boat_mat4_rotate_y(boat.boat.heading));
+        BoatMat4 actual = boat_mat4_rotate_xyz(frame.player.hull.rotation);
         for (int axis = 0; axis < 3; ++axis) {
-            Vector3 basis = { axis == 0, axis == 1, axis == 2 };
-            CHECK(
-                Vector3Distance(Vector3Transform(basis, actual), Vector3Transform(basis, expected))
+            BoatVec3 basis = { axis == 0, axis == 1, axis == 2 };
+            CHECK(boat_vec3_dist(
+                      boat_vec3_transform(basis, actual), boat_vec3_transform(basis, expected))
                 < .0001f);
         }
-        Vector3 cabin = Vector3Add(
-            frame.player.hull.position, Vector3Transform((Vector3) { 0, 1.1f, 0 }, expected));
-        Vector3 engine = Vector3Add(
-            frame.player.hull.position, Vector3Transform((Vector3) { 0, .4f, 1.6f }, expected));
-        CHECK(Vector3Distance(cabin, frame.player.cabin.position) < .0001f);
-        CHECK(Vector3Distance(engine, frame.player.engine.position) < .0001f);
+        BoatVec3 cabin = boat_vec3_add(
+            frame.player.hull.position, boat_vec3_transform((BoatVec3) { 0, 1.1f, 0 }, expected));
+        BoatVec3 engine = boat_vec3_add(
+            frame.player.hull.position, boat_vec3_transform((BoatVec3) { 0, .4f, 1.6f }, expected));
+        CHECK(boat_vec3_dist(cabin, frame.player.cabin.position) < .0001f);
+        CHECK(boat_vec3_dist(engine, frame.player.engine.position) < .0001f);
         CHECK(frame.player.hull.position.y == boat.boat.height);
         CHECK(frame.camera.position.y == BOAT_CAMERA_DEFAULT.height);
         CHECK(frame.camera.up.x == 0 && frame.camera.up.y == 1 && frame.camera.up.z == 0);
@@ -774,7 +774,7 @@ static int validate_buoyancy(void)
     for (int encounter = 0; encounter < 4; ++encounter) {
         for (int speed = 0; speed <= 10; speed += 5) {
             boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
-            boat.boat.position = (Vector2) { 0 };
+            boat.boat.position = (BoatVec2) { 0 };
             boat.world.water = boat_water_gentle();
             boat.boat.heading = atan2f(.6f, .8f) + encounter * PI / 2;
             BoatSession repeat = boat;
@@ -782,7 +782,7 @@ static int validate_buoyancy(void)
             float motion = 0;
             for (int tick = 0; tick < 960; ++tick) {
                 boat.boat.velocity = repeat.boat.velocity
-                    = (Vector2) { speed * sinf(boat.boat.heading),
+                    = (BoatVec2) { speed * sinf(boat.boat.heading),
                           -speed * cosf(boat.boat.heading) };
                 boat_session_step(&boat, (BoatInput) { 0 });
                 boat_session_step(&repeat, (BoatInput) { 0 });
@@ -793,9 +793,9 @@ static int validate_buoyancy(void)
                     BoatWaterParticle p = boat.presentation.water[i];
                     if (p.lifetime <= 0)
                         continue;
-                    float surface
-                        = boat_water_query(boat.world.water, p.position, boat_session_time(&boat))
-                              .height;
+                    float surface = boat_water_query(
+                        boat.world.water, boat_vec2_from_rl(p.position), boat_session_time(&boat))
+                                        .height;
                     if (!p.spray)
                         CHECK(fabsf(p.height - surface - .015f) < .00001f);
                     else
@@ -829,7 +829,7 @@ static int validate_buoyancy(void)
     }
     printf("combined_300s_peak_roll_deg=%.9g time=%.6f load=%.9g rate=%.9g speed=%.9g\n",
         combined_peak_roll * RAD2DEG, (peak_tick + 1) * BOAT_STEP, peak_state.boat.turn_roll_load,
-        peak_state.boat.roll_velocity, Vector2Length(peak_state.boat.velocity));
+        peak_state.boat.roll_velocity, boat_vec2_len(peak_state.boat.velocity));
     boat.world.water = (BoatWater) { 0 };
     boat.boat.throttle = boat.boat.engine_response = 0;
     for (int tick = 0; tick < 2400; ++tick)
@@ -848,28 +848,28 @@ static int validate_wave_resistance(void)
     // Test resistance in isolation: its work is nonpositive relative to local moving water.
     for (int i = 0; i < 2000; ++i) {
         BoatWaterSample water = boat_water_query(
-            boat_water_gentle(), (Vector2) { i * .13f, sinf(i * .07f) * 20 }, i * .021f);
+            boat_water_gentle(), (BoatVec2) { i * .13f, sinf(i * .07f) * 20 }, i * .021f);
         water.velocity.x = sinf(i * .11f) * .4f;
         water.velocity.z = cosf(i * .05f) * .3f;
-        Vector3 velocity = { sinf(i * .07f) * 15, cosf(i * .17f) * 3, cosf(i * .03f) * 12 };
-        Vector3 relative = Vector3Subtract(velocity, water.velocity);
+        BoatVec3 velocity = { sinf(i * .07f) * 15, cosf(i * .17f) * 3, cosf(i * .03f) * 12 };
+        BoatVec3 relative = boat_vec3_sub(velocity, water.velocity);
         float support = .2f + (i % 13) * .4f;
-        Vector3 force = boat_water_resistance(water, velocity, 3, support);
-        CHECK(Vector3DotProduct(force, relative) <= .00001f);
+        BoatVec3 force = boat_water_resistance(water, velocity, 3, support);
+        CHECK(boat_vec3_dot(force, relative) <= .00001f);
         CHECK(support + force.y >= -.00001f);
-        CHECK(Vector3Length(Vector3CrossProduct(force, water.normal)) < .00001f);
-        Vector3 next = Vector3Add(relative, Vector3Scale(force, BOAT_STEP));
-        CHECK(Vector3LengthSqr(next) <= Vector3LengthSqr(relative) + .0001f);
-        CHECK(Vector3LengthSqr(boat_water_resistance(water, velocity, 3, 0)) == 0);
-        CHECK(Vector3LengthSqr(boat_water_resistance(water, water.velocity, 3, support)) == 0);
+        CHECK(boat_vec3_len(boat_vec3_cross(force, water.normal)) < .00001f);
+        BoatVec3 next = boat_vec3_add(relative, boat_vec3_scale(force, BOAT_STEP));
+        CHECK(boat_vec3_len_sqr(next) <= boat_vec3_len_sqr(relative) + .0001f);
+        CHECK(boat_vec3_len_sqr(boat_water_resistance(water, velocity, 3, 0)) == 0);
+        CHECK(boat_vec3_len_sqr(boat_water_resistance(water, water.velocity, 3, support)) == 0);
     }
     // Moving water can supply ground-frame energy, without supplying relative-frame energy.
     BoatWaterSample rising = { .normal = { 0, 1, 0 }, .velocity = { 0, .5f, 0 } };
-    Vector3 force = boat_water_resistance(rising, (Vector3) { 0 }, 3, 2);
+    BoatVec3 force = boat_water_resistance(rising, (BoatVec3) { 0 }, 3, 2);
     CHECK(force.y > 0);
-    CHECK(Vector3DotProduct(force, Vector3Negate(rising.velocity)) < 0);
+    CHECK(boat_vec3_dot(force, boat_vec3_neg(rising.velocity)) < 0);
     rising.velocity.y = 0;
-    CHECK(boat_water_resistance(rising, (Vector3) { 0, 50, 0 }, 3, 2).y == -2);
+    CHECK(boat_water_resistance(rising, (BoatVec3) { 0, 50, 0 }, 3, 2).y == -2);
     return 0;
 }
 
@@ -883,12 +883,12 @@ static Encounter wave_encounter(float heading, float speed)
     Encounter result = { 0 };
     boat_session_init(&result.final, test_world(BOAT_LOCATION_BASIN), boat_water_gentle());
     Boat *boat = &result.final.boat;
-    boat->position = (Vector2) { 0 };
+    boat->position = (BoatVec2) { 0 };
     for (int tick = 0; tick < 960; ++tick) {
         // Controlled straight tow isolates heading and speed; it supplies horizontal work.
         boat->heading = heading;
         boat->yaw_velocity = 0;
-        boat->velocity = (Vector2) { speed * sinf(heading), -speed * cosf(heading) };
+        boat->velocity = (BoatVec2) { speed * sinf(heading), -speed * cosf(heading) };
         float previous = boat->vertical_velocity;
         boat_session_step(&result.final, (BoatInput) { 0 });
         if (tick >= 240) {
@@ -931,16 +931,16 @@ static int validate_gentle_encounters(void)
         int foam_count = 0;
         for (int i = 0; i < frame.player.particle_count; ++i) {
             WaterfrontPlayerParticle p = frame.player.particles[i];
-            Vector2 position = { -p.transform.position.x, p.transform.position.z };
+            BoatVec2 position = { -p.transform.position.x, p.transform.position.z };
             BoatWaterSample water = boat_water_query(
                 fast[angle].final.world.water, position, boat_session_time(&fast[angle].final));
             if (p.spray)
                 CHECK(p.transform.position.y >= water.height);
             else {
-                Vector3 up = Vector3Transform(
-                    (Vector3) { 0, 1, 0 }, MatrixRotateXYZ(p.transform.rotation));
-                Vector3 normal = { -water.normal.x, water.normal.y, water.normal.z };
-                CHECK(Vector3Distance(up, normal) < .0001f);
+                BoatVec3 up = boat_vec3_transform(
+                    (BoatVec3) { 0, 1, 0 }, boat_mat4_rotate_xyz(p.transform.rotation));
+                BoatVec3 normal = { -water.normal.x, water.normal.y, water.normal.z };
+                CHECK(boat_vec3_dist(up, normal) < .0001f);
                 CHECK(fabsf(p.transform.position.y - water.height - .015f) < .00001f);
                 ++foam_count;
             }
@@ -968,7 +968,7 @@ static int validate_gentle_encounters(void)
     neutral.world.water = boat_water_gentle();
     for (int tick = 0; tick < 14400; ++tick) {
         boat_session_step(&neutral, (BoatInput) { 0 });
-        CHECK(Vector2Length(neutral.boat.velocity) < .5f);
+        CHECK(boat_vec2_len(neutral.boat.velocity) < .5f);
         CHECK(fabsf(neutral.boat.yaw_velocity) < .2f);
         CHECK(fabsf(neutral.boat.height) < .4f && fabsf(neutral.boat.pitch) < .3f
             && fabsf(neutral.boat.roll) < .3f);
@@ -1029,30 +1029,30 @@ static int shared_water(void)
 {
     BoatWater water = boat_water_gentle();
     water.crossing[0] = water.crossing[1] = (BoatWave) { 0 };
-    BoatWaterSample q = boat_water_query((BoatWater) { 0 }, (Vector2) { 83, -51 }, 120);
+    BoatWaterSample q = boat_water_query((BoatWater) { 0 }, (BoatVec2) { 83, -51 }, 120);
     CHECK(q.height == 0 && q.normal.x == 0 && q.normal.y == 1 && q.normal.z == 0);
-    CHECK(Vector3LengthSqr(q.velocity) == 0);
-    q = boat_water_query(water, (Vector2) { 0 }, 0);
+    CHECK(boat_vec3_len_sqr(q.velocity) == 0);
+    q = boat_water_query(water, (BoatVec2) { 0 }, 0);
     CHECK(q.height == 0 && q.normal.x < 0 && q.normal.z > 0);
     CHECK(fabsf(q.velocity.y + water.amplitude * water.angular_speed) < .00001f);
-    Vector2 crest = Vector2Scale(water.direction, water.wavelength / 4);
+    BoatVec2 crest = boat_vec2_scale(water.direction, water.wavelength / 4);
     q = boat_water_query(water, crest, 0);
     CHECK(fabsf(q.height - water.amplitude) < .00001f);
     CHECK(fabsf(q.normal.y - 1) < .00001f && fabsf(q.velocity.y) < .00001f);
     BoatWaterSample moved = boat_water_query(water,
-        Vector2Scale(water.direction,
+        boat_vec2_scale(water.direction,
             water.wavelength / 4 + water.angular_speed / (2 * PI / water.wavelength)),
         1);
     CHECK(fabsf(moved.height - q.height) < .00001f);
     water = boat_water_gentle();
     for (int i = 0; i < 10000; ++i) {
         float time = i * .13f;
-        Vector2 point = { sinf(time) * 250, cosf(time) * 300 };
+        BoatVec2 point = { sinf(time) * 250, cosf(time) * 300 };
         q = boat_water_query(water, point, time);
         CHECK(isfinite(q.height)
             && fabsf(q.height) <= water.amplitude + water.crossing[0].amplitude
                     + water.crossing[1].amplitude + .00001f);
-        CHECK(fabsf(Vector3Length(q.normal) - 1) < .00001f);
+        CHECK(fabsf(boat_vec3_len(q.normal) - 1) < .00001f);
         float dt = .002f;
         if (time < 20) {
             float derivative = (boat_water_query(water, point, time + dt).height
@@ -1060,7 +1060,7 @@ static int shared_water(void)
                 / (2 * dt);
             CHECK(fabsf(derivative - q.velocity.y) < .001f);
             float ds = .02f;
-            Vector2 dx = { point.x + ds, point.y }, dz = { point.x, point.y + ds };
+            BoatVec2 dx = { point.x + ds, point.y }, dz = { point.x, point.y + ds };
             float sx = (boat_water_query(water, dx, time).height - q.height) / ds;
             float sz = (boat_water_query(water, dz, time).height - q.height) / ds;
             CHECK(fabsf(sx + q.normal.x / q.normal.y) < .001f);
@@ -1073,16 +1073,16 @@ static int shared_water(void)
             &cache, test_location(location ? TEST_RIVER : BOAT_LOCATION_BASIN)->map, water, .7f);
         CHECK(mesh && mesh->triangle_count > 100);
         for (size_t i = 0; i < mesh->triangle_count; ++i) {
-            Vector3 centre = { 0 };
+            BoatVec3 centre = { 0 };
             float height = 0;
             for (int j = 0; j < 3; ++j) {
-                Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
-                q = boat_water_query(water, (Vector2) { -v.x, v.z }, .7f);
+                BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+                q = boat_water_query(water, (BoatVec2) { -v.x, v.z }, .7f);
                 CHECK(fabsf(v.y - q.height) < .000001f);
-                centre = Vector3Add(centre, Vector3Scale(v, 1.0f / 3));
+                centre = boat_vec3_add(centre, boat_vec3_scale(v, 1.0f / 3));
                 height += v.y / 3;
             }
-            q = boat_water_query(water, (Vector2) { -centre.x, centre.z }, .7f);
+            q = boat_water_query(water, (BoatVec2) { -centre.x, centre.z }, .7f);
             CHECK(fabsf(height - q.height) < .035f); // Bounded interpolation error.
         }
     }
@@ -1096,8 +1096,8 @@ static int shared_water(void)
         boat_session_step(&waves,
             (BoatInput) { .steering_rate = sinf(i * .01f), .throttle_rate = i < 300 ? 1 : 0 });
     }
-    CHECK(Vector2Distance(flat.boat.position, waves.boat.position) > .01f);
-    CHECK(Vector2Distance(flat.boat.velocity, waves.boat.velocity) > .001f);
+    CHECK(boat_vec2_dist(flat.boat.position, waves.boat.position) > .01f);
+    CHECK(boat_vec2_dist(flat.boat.velocity, waves.boat.velocity) > .001f);
     CHECK(fabsf(flat.boat.pitch - waves.boat.pitch) + fabsf(flat.boat.height - waves.boat.height)
         > .001f);
     physics_session(&waves, BOAT_LOCATION_BASIN);
@@ -1106,12 +1106,12 @@ static int shared_water(void)
     return 0;
 }
 
-static bool patch_contains(const Mesh3D *mesh, Vector2 p)
+static bool patch_contains(const Mesh3D *mesh, BoatVec2 p)
 {
     for (size_t i = 0; i < mesh->triangle_count; ++i) {
-        Vector3 a = mesh->vertices[mesh->triangles[i].vertices[0]];
-        Vector3 b = mesh->vertices[mesh->triangles[i].vertices[1]];
-        Vector3 c = mesh->vertices[mesh->triangles[i].vertices[2]];
+        BoatVec3 a = mesh->vertices[mesh->triangles[i].vertices[0]];
+        BoatVec3 b = mesh->vertices[mesh->triangles[i].vertices[1]];
+        BoatVec3 c = mesh->vertices[mesh->triangles[i].vertices[2]];
         if (p.x < fminf(a.x, fminf(b.x, c.x)) || p.x > fmaxf(a.x, fmaxf(b.x, c.x))
             || p.y < fminf(a.z, fminf(b.z, c.z)) || p.y > fmaxf(a.z, fmaxf(b.z, c.z)))
             continue;
@@ -1131,13 +1131,13 @@ static uint64_t patch_overlap(const Mesh3D *mesh)
     for (size_t i = 0; i < mesh->triangle_count; ++i) {
         bool inside = true;
         for (int j = 0; j < 3; ++j) {
-            Vector3 p = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 p = mesh->vertices[mesh->triangles[i].vertices[j]];
             inside &= fabsf(p.x) < 40 && p.z > -280 && p.z < -220;
         }
         if (!inside)
             continue;
         for (int j = 0; j < 3; ++j) {
-            Vector3 p = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 p = mesh->vertices[mesh->triangles[i].vertices[j]];
             hash = (hash ^ (uint32_t)lrintf(p.x * 1000)) * UINT64_C(1099511628211);
             hash = (hash ^ (uint32_t)lrintf(p.z * 1000)) * UINT64_C(1099511628211);
         }
@@ -1149,38 +1149,39 @@ static int validate_water_patch(void)
 {
     BoatWater water = boat_water_gentle();
     BoatWaterMeshCache cache = { 0 };
-    const Vector2 centers[]
+    const BoatVec2 centers[]
         = { { 12, 60 }, { 12, -125 }, { 170, -250 }, { -80, -455 }, { -60, -175 }, { 940, 100 } };
     for (int detail = 0; detail < 2; ++detail)
         for (int location = 0; location < 2; ++location)
             for (size_t k = 0; k < sizeof(centers) / sizeof(*centers); ++k) {
                 if (!location && k > 1)
                     break;
-                Vector2 center = location ? centers[k] : (Vector2) { k ? 100 : 0, 0 };
+                BoatVec2 center = location ? centers[k] : (BoatVec2) { k ? 100 : 0, 0 };
                 const BoatMapDescription *map = location ? test_location(TEST_RIVER)->map
                                                          : boat_location(BOAT_LOCATION_BASIN)->map;
-                const Mesh3D *mesh = detail ? boat_water_patch_arcade(&cache, map, center)
-                                            : boat_water_patch(&cache, map, center);
+                const Mesh3D *mesh = detail
+                    ? boat_water_patch_arcade(&cache, map, boat_vec2_to_rl(center))
+                    : boat_water_patch(&cache, map, boat_vec2_to_rl(center));
                 CHECK(mesh && mesh->triangle_count > 0
                     && mesh->triangle_count < (detail ? 80000 : 50000));
                 for (size_t i = 0; i < mesh->triangle_count; ++i) {
-                    Vector3 centroid = { 0 };
+                    BoatVec3 centroid = { 0 };
                     float height = 0;
                     for (int j = 0; j < 3; ++j) {
-                        Vector3 p = mesh->vertices[mesh->triangles[i].vertices[j]];
-                        Vector3 q = mesh->vertices[mesh->triangles[i].vertices[(j + 1) % 3]];
+                        BoatVec3 p = mesh->vertices[mesh->triangles[i].vertices[j]];
+                        BoatVec3 q = mesh->vertices[mesh->triangles[i].vertices[(j + 1) % 3]];
                         CHECK(p.y == 0 && isfinite(p.x) && isfinite(p.z));
-                        CHECK(Vector3Distance(p, q) <= 2.122f);
-                        Vector2 snapped
+                        CHECK(boat_vec3_dist(p, q) <= 2.122f);
+                        BoatVec2 snapped
                             = { roundf(center.x / 12) * 12, roundf(center.y / 12) * 12 };
                         if (detail && fabsf(p.x - snapped.x) < 23 && fabsf(q.x - snapped.x) < 23
                             && fabsf(p.z - snapped.y) < 23 && fabsf(q.z - snapped.y) < 23)
-                            CHECK(Vector3Distance(p, q) <= 1.061f);
-                        centroid = Vector3Add(centroid, Vector3Scale(p, 1.0f / 3));
-                        height += boat_water_query(water, (Vector2) { -p.x, p.z }, .7f).height / 3;
+                            CHECK(boat_vec3_dist(p, q) <= 1.061f);
+                        centroid = boat_vec3_add(centroid, boat_vec3_scale(p, 1.0f / 3));
+                        height += boat_water_query(water, (BoatVec2) { -p.x, p.z }, .7f).height / 3;
                     }
                     float exact
-                        = boat_water_query(water, (Vector2) { -centroid.x, centroid.z }, .7f)
+                        = boat_water_query(water, (BoatVec2) { -centroid.x, centroid.z }, .7f)
                               .height;
                     CHECK(fabsf(height - exact) < .035f);
                 }
@@ -1190,8 +1191,8 @@ static int validate_water_patch(void)
                     for (int x = -78; x <= 78; x += 6) {
                         if (x * x + z * z > 78 * 78)
                             continue;
-                        Vector2 p = { center.x + x + .17f, center.y + z + .23f };
-                        bool expected = location ? test_river_water((Vector2) { -p.x, p.y }, 0)
+                        BoatVec2 p = { center.x + x + .17f, center.y + z + .23f };
+                        bool expected = location ? test_river_water((BoatVec2) { -p.x, p.y }, 0)
                                                  : fabsf(p.x) <= 120 && fabsf(p.y) <= 80;
                         CHECK(patch_contains(mesh, p) == expected);
                     }
@@ -1211,11 +1212,11 @@ static uint64_t mesh_digest(const Mesh3D *mesh)
 {
     uint64_t hash = UINT64_C(14695981039346656037);
     for (size_t i = 0; i < mesh->triangle_count; ++i) {
-        unsigned char bytes[3 * sizeof(Vector3) + sizeof(Color)];
+        unsigned char bytes[3 * sizeof(BoatVec3) + sizeof(BoatColor)];
         for (int j = 0; j < 3; ++j)
-            memcpy(bytes + j * sizeof(Vector3), &mesh->vertices[mesh->triangles[i].vertices[j]],
-                sizeof(Vector3));
-        memcpy(bytes + 3 * sizeof(Vector3), &mesh->triangles[i].color, sizeof(Color));
+            memcpy(bytes + j * sizeof(BoatVec3), &mesh->vertices[mesh->triangles[i].vertices[j]],
+                sizeof(BoatVec3));
+        memcpy(bytes + 3 * sizeof(BoatVec3), &mesh->triangles[i].color, sizeof(BoatColor));
         for (size_t j = 0; j < sizeof(bytes); ++j)
             hash = (hash ^ bytes[j]) * UINT64_C(1099511628211);
     }
@@ -1223,7 +1224,7 @@ static uint64_t mesh_digest(const Mesh3D *mesh)
 }
 
 // Synthetic 10 m pond in map east/Z, followed by one raised land triangle.
-static const Vector3 pond_vertices[]
+static const BoatVec3 pond_vertices[]
     = { { 0, 0, 0 }, { 10, 0, 0 }, { 10, 0, 10 }, { 0, 0, 10 }, { 20, 2, 0 } };
 static const Triangle3D pond_triangles[] = { { { 0, 2, 1 }, { 255, 255, 255, 255 } },
     { { 0, 3, 2 }, { 255, 255, 255, 255 } }, { { 1, 2, 4 }, { 0, 228, 48, 255 } } };
@@ -1231,11 +1232,11 @@ static const Mesh3D pond_mesh = { pond_vertices, pond_triangles, 3 };
 static const BoatMapDescription pond = { .mesh = &pond_mesh, .bridge_first_triangle = 3 };
 
 // Patch digest built alone in a fresh cache: the reference for interleaved caches.
-static uint64_t patch_alone(const BoatMapDescription *map, Vector2 center, bool fine)
+static uint64_t patch_alone(const BoatMapDescription *map, BoatVec2 center, bool fine)
 {
     BoatWaterMeshCache cache = { 0 };
-    const Mesh3D *mesh = fine ? boat_water_patch_arcade(&cache, map, center)
-                              : boat_water_patch(&cache, map, center);
+    const Mesh3D *mesh = fine ? boat_water_patch_arcade(&cache, map, boat_vec2_to_rl(center))
+                              : boat_water_patch(&cache, map, boat_vec2_to_rl(center));
     uint64_t digest = mesh ? mesh_digest(mesh) : 0;
     boat_water_mesh_cache_destroy(&cache);
     return digest;
@@ -1244,18 +1245,18 @@ static uint64_t patch_alone(const BoatMapDescription *map, Vector2 center, bool 
 static int validate_water_mesh_caches(void)
 {
     const BoatMapDescription *river = test_location(TEST_RIVER)->map;
-    const Vector2 a_center = { 12, -125 }, b_center = { 170, -250 }, basin_center = { 100, 0 };
+    const BoatVec2 a_center = { 12, -125 }, b_center = { 170, -250 }, basin_center = { 100, 0 };
     uint64_t a_ref = patch_alone(river, a_center, false);
     uint64_t b_ref = patch_alone(river, b_center, true);
     uint64_t basin_ref = patch_alone(NULL, basin_center, false);
-    uint64_t pond_ref = patch_alone(&pond, (Vector2) { 5, 5 }, false);
+    uint64_t pond_ref = patch_alone(&pond, (BoatVec2) { 5, 5 }, false);
     CHECK(a_ref && b_ref && basin_ref && pond_ref && a_ref != b_ref);
 
     // Two river views at different centres and a basin view hold their meshes together.
     BoatWaterMeshCache a = { 0 }, b = { 0 }, basin = { 0 };
-    const Mesh3D *a_mesh = boat_water_patch(&a, river, a_center);
-    const Mesh3D *b_mesh = boat_water_patch_arcade(&b, river, b_center);
-    const Mesh3D *basin_mesh = boat_water_patch(&basin, NULL, basin_center);
+    const Mesh3D *a_mesh = boat_water_patch(&a, river, boat_vec2_to_rl(a_center));
+    const Mesh3D *b_mesh = boat_water_patch_arcade(&b, river, boat_vec2_to_rl(b_center));
+    const Mesh3D *basin_mesh = boat_water_patch(&basin, NULL, boat_vec2_to_rl(basin_center));
     CHECK(a_mesh && b_mesh && basin_mesh && a.map == river && b.map == river && !basin.map);
     CHECK(mesh_digest(a_mesh) == a_ref && mesh_digest(b_mesh) == b_ref);
     CHECK(mesh_digest(basin_mesh) == basin_ref);
@@ -1268,13 +1269,13 @@ static int validate_water_mesh_caches(void)
     CHECK(mesh_digest(a_mesh) == a_ref && mesh_digest(basin_mesh) == basin_ref);
 
     // Destroy and rebuild B; the survivors keep their storage and values.
-    const Vector3 *a_vertices = a_mesh->vertices;
+    const BoatVec3 *a_vertices = a_mesh->vertices;
     boat_water_mesh_cache_destroy(&b);
     CHECK(!b.map && !b.patches[0].vertices && !b.patches[1].vertices && !b.surface.vertices);
     boat_water_mesh_cache_destroy(&b); // Idempotent.
     CHECK(mesh_digest(a_mesh) == a_ref && a_mesh->vertices == a_vertices);
     CHECK(mesh_digest(basin_mesh) == basin_ref);
-    b_mesh = boat_water_patch_arcade(&b, river, b_center);
+    b_mesh = boat_water_patch_arcade(&b, river, boat_vec2_to_rl(b_center));
     CHECK(b_mesh && mesh_digest(b_mesh) == b_ref && mesh_digest(a_mesh) == a_ref);
 
     // A cache rebinds to whichever description it is asked for; nothing leaks between maps.
@@ -1283,10 +1284,10 @@ static int validate_water_mesh_caches(void)
     CHECK(mesh && c.map == &pond && mesh_digest(mesh) == pond_ref);
     for (size_t i = 0; i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             CHECK(v.y == 0 && v.x >= 0 && v.x <= 10 && v.z >= 0 && v.z <= 10);
         }
-    mesh = boat_water_patch(&c, river, a_center);
+    mesh = boat_water_patch(&c, river, boat_vec2_to_rl(a_center));
     CHECK(mesh && c.map == river && mesh_digest(mesh) == a_ref);
     mesh = boat_water_patch(&c, &pond, (Vector2) { 5, 5 });
     CHECK(mesh && mesh_digest(mesh) == pond_ref);
@@ -1315,11 +1316,11 @@ static int validate_water_mesh_caches(void)
 
 static bool same_triangle(const Mesh3D *a, size_t i, const Mesh3D *b, size_t j)
 {
-    if (memcmp(&a->triangles[i].color, &b->triangles[j].color, sizeof(Color)))
+    if (memcmp(&a->triangles[i].color, &b->triangles[j].color, sizeof(BoatColor)))
         return false;
     for (int k = 0; k < 3; ++k)
         if (memcmp(&a->vertices[a->triangles[i].vertices[k]],
-                &b->vertices[b->triangles[j].vertices[k]], sizeof(Vector3)))
+                &b->vertices[b->triangles[j].vertices[k]], sizeof(BoatVec3)))
             return false;
     return true;
 }
@@ -1335,7 +1336,7 @@ static bool same_mesh(const Mesh3D *a, const Mesh3D *b)
 }
 
 typedef struct {
-    Vector2 min, max;
+    BoatVec2 min, max;
 } WaterWindow;
 
 static bool water_window(void *context, Vector3 min, Vector3 max)
@@ -1353,7 +1354,7 @@ static int validate_water_index(void)
     BoatWaterMeshCache indexed = { 0 }, full = { 0 };
     full.full_scan = true;
     const float offsets[] = { -3, 0, 3 }; // Around and on a seam.
-    const Vector2 corners[] = { { 0, -256 }, { 256, -512 }, { 768, 0 }, { -256, -768 }, { 0, 256 },
+    const BoatVec2 corners[] = { { 0, -256 }, { 256, -512 }, { 768, 0 }, { -256, -768 }, { 0, 256 },
         { 512, 1024 }, { 1024, -1024 }, { -512, -256 } };
     size_t checked = 0, nonempty = 0, visited = 0, total = 0;
     for (size_t k = 0; k < sizeof(corners) / sizeof(*corners); ++k)
@@ -1362,15 +1363,17 @@ static int validate_water_index(void)
                 for (int fine = 0; fine < 2; ++fine) {
                     // A patch spans 96 m each way from its centre: alternate which edge sits on
                     // the seam.
-                    Vector2 c = { corners[k].x + offsets[dx] + (k & 1 ? 96 : 0),
+                    BoatVec2 c = { corners[k].x + offsets[dx] + (k & 1 ? 96 : 0),
                         corners[k].y + offsets[dz] - (k & 2 ? 96 : 0) };
-                    const Mesh3D *a = fine ? boat_water_patch_arcade(&indexed, river, c)
-                                           : boat_water_patch(&indexed, river, c);
+                    const Mesh3D *a = fine
+                        ? boat_water_patch_arcade(&indexed, river, boat_vec2_to_rl(c))
+                        : boat_water_patch(&indexed, river, boat_vec2_to_rl(c));
                     CHECK(a);
                     size_t sources = indexed.patch_sources[fine];
                     nonempty += a->triangle_count > 0;
-                    const Mesh3D *b = fine ? boat_water_patch_arcade(&full, river, c)
-                                           : boat_water_patch(&full, river, c);
+                    const Mesh3D *b = fine
+                        ? boat_water_patch_arcade(&full, river, boat_vec2_to_rl(c))
+                        : boat_water_patch(&full, river, boat_vec2_to_rl(c));
                     CHECK(same_mesh(a, b));
                     CHECK(sources <= full.patch_sources[fine]);
                     ++checked;
@@ -1400,7 +1403,7 @@ static int validate_water_index(void)
         for (size_t i = 0; i < all->triangle_count; ++i) {
             bool inside = false;
             for (int j = 0; j < 3; ++j) {
-                Vector3 p = all->vertices[all->triangles[i].vertices[j]];
+                BoatVec3 p = all->vertices[all->triangles[i].vertices[j]];
                 inside |= p.x >= windows[w].min.x && p.x <= windows[w].max.x
                     && p.z >= windows[w].min.y && p.z <= windows[w].max.y;
             }
@@ -1610,7 +1613,7 @@ static int particle_lifecycle_run(bool reset_presentation, ParticleSignature *ou
         if (tick == 720)
             boat.boat.height = 2;
         if (tick == 900) {
-            boat.boat.velocity = (Vector2) { 0 };
+            boat.boat.velocity = (BoatVec2) { 0 };
             boat.boat.yaw_velocity = boat.boat.engine_response = 0;
         }
         float steering = tick >= 480 && tick < 720 ? 1 : 0;
@@ -1729,8 +1732,8 @@ static int river_quays(void)
     BoatSession mapped;
     physics_session(&mapped, TEST_RIVER);
     CHECK(mapped.world.definition->mapped && test_river_water(mapped.boat.position, .3f));
-    CHECK(!test_river_water((Vector2) { 10000, 0 }, 0));
-    CHECK(!test_river_water((Vector2) { -100, 60 }, 0));
+    CHECK(!test_river_water((BoatVec2) { 10000, 0 }, 0));
+    CHECK(!test_river_water((BoatVec2) { -100, 60 }, 0));
     // Drive into both dock quays. Hull clearance must remain in water and impacts rebound.
     for (int side = -1; side <= 1; side += 2) {
         physics_session(&mapped, TEST_RIVER);
@@ -1761,12 +1764,12 @@ static int river_quays(void)
             float reverse_travel = 0;
             mapped.boat.throttle = -1;
             for (int tick = 0; tick < 360; ++tick) {
-                Vector2 previous = mapped.boat.position;
-                Vector2 forward = { sinf(mapped.boat.heading), -cosf(mapped.boat.heading) };
+                BoatVec2 previous = mapped.boat.position;
+                BoatVec2 forward = { sinf(mapped.boat.heading), -cosf(mapped.boat.heading) };
                 boat_session_step(&mapped, (BoatInput) { 0 });
                 CHECK(footprint_in_water(&mapped));
-                reverse_travel += fmaxf(0,
-                    -Vector2DotProduct(Vector2Subtract(mapped.boat.position, previous), forward));
+                reverse_travel += fmaxf(
+                    0, -boat_vec2_dot(boat_vec2_sub(mapped.boat.position, previous), forward));
             }
             if (reverse_travel <= 3)
                 fprintf(stderr, "Mapped reverse: side=%d heading_offset=%g backward_travel=%g\n",
@@ -1912,7 +1915,7 @@ static int basin_controls(void)
     CHECK(particles(&right.presentation, true) > 0);
     CHECK(particles(&left.presentation, true) == particles(&right.presentation, true));
     // Stopping leaves existing water effects to fade; steering at idle produces no new wash.
-    right.boat.velocity = (Vector2) { 0 };
+    right.boat.velocity = (BoatVec2) { 0 };
     right.boat.throttle = 0;
     for (int i = 0; i < 600; ++i)
         boat_session_step(&right, (BoatInput) { .steering_rate = 1 });

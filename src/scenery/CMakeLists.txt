@@ -13,3 +13,8 @@ if(PROTEUS_OPTIMIZE_TESTS)
   set_source_files_properties(boat_inflate.c boat_sha256.c PROPERTIES COMPILE_OPTIONS
     "$<$<AND:$<CONFIG:Debug>,$<C_COMPILER_ID:AppleClang,Clang,GNU>>:-O2>")
 endif()
+
+# Raw DEFLATE compressor for bake tools and test fixtures, isolated from runtime scenery/core.
+add_library(proteus_boat_deflate STATIC boat_deflate.c boat_deflate.h)
+target_include_directories(proteus_boat_deflate PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_compile_options(proteus_boat_deflate PRIVATE ${PROTEUS_WARNINGS})

@@ -1,8 +1,8 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
+#include "core/boat_math.h"
 #include "raylib.h"
-#include "raymath.h"
 #include "wake_geometry.h"
 #include <math.h>
 #include <stdio.h>
@@ -63,7 +63,7 @@ static float error(BoatWakeObjectSample a, BoatWakeObjectSample b)
 {
     return fmaxf(fabsf(a.height - b.height),
         fmaxf(fabsf(a.crest_foam - b.crest_foam),
-            fmaxf(Vector2Distance(a.gradient, b.gradient),
+            fmaxf(boat_vec2_dist(a.gradient, b.gradient),
                 fabsf(a.vertical_velocity - b.vertical_velocity))));
 }
 
@@ -105,7 +105,7 @@ static float parity(void)
             CHECK(private.live == production.live && private.births == production.emitted);
             if (tick % 30 == 0)
                 for (unsigned q = 0; q < 12; ++q) {
-                    Vector2 pos = { -40 + q * 7.13f, -30 + q * 5.41f };
+                    BoatVec2 pos = { -40 + q * 7.13f, -30 + q * 5.41f };
                     worst = fmaxf(worst,
                         error(r2_query(&private, pos, tick / 120.0),
                             boat_wake_objects_query(&production, pos)));
@@ -127,28 +127,28 @@ static void attribution(void)
             .inverse_speed = 1 / 15.0f,
             .born = 60 };
         BoatWakeObject b = a;
-        b.direction = (Vector2) { 0, 1 };
+        b.direction = (BoatVec2) { 0, 1 };
         w.records[0] = a;
         w.records[7] = b; // Nonadjacent fronts of the same emitter, not an adjacency join.
-        Vector2 p = { 4, 4 };
+        BoatVec2 p = { 4, 4 };
         BoatWakeObjectSample x = r2_piece(&a, mode, p, 2), y = r2_piece(&b, mode, p, 2);
         BoatWakeObjectSample sum = r2_query(&w, p, 2);
         CHECK(fabsf(sum.height - x.height - y.height) < 1e-5f);
         CHECK(fabsf(sum.vertical_velocity - x.vertical_velocity - y.vertical_velocity) < 1e-5f);
-        CHECK(Vector2Distance(sum.gradient, Vector2Add(x.gradient, y.gradient)) < 1e-5f);
+        CHECK(boat_vec2_dist(sum.gradient, boat_vec2_add(x.gradient, y.gradient)) < 1e-5f);
         w.records[7] = a;
         w.records[7].amplitude *= -1;
         sum = r2_query(&w, p, 2);
         CHECK(fabsf(sum.height) < 1e-5f && fabsf(sum.vertical_velocity) < 1e-5f);
-        CHECK(Vector2Length(sum.gradient) < 1e-5f);
+        CHECK(boat_vec2_len(sum.gradient) < 1e-5f);
 
         w = seed(mode, "circle", 3000, 1);
         unsigned slots = r2_short(mode) ? 64 : 32;
         unsigned last = (w.emitters[0].next + slots - 1) % slots;
         BoatWakeObject frozen = w.records[last];
-        Vector2 normal = { -frozen.direction.y, frozen.direction.x };
-        Vector2 probe
-            = Vector2Add(frozen.position, Vector2Scale(normal, sqrtf(3.3f * 3.3f - .25f)));
+        BoatVec2 normal = { -frozen.direction.y, frozen.direction.x };
+        BoatVec2 probe
+            = boat_vec2_add(frozen.position, boat_vec2_scale(normal, sqrtf(3.3f * 3.3f - .25f)));
         BoatWakeObjectSample before = r2_piece(&frozen, mode, probe, 26);
         CHECK(before.height > .05f);
         w.emitters[0].initialized = false;
@@ -183,8 +183,8 @@ static void envelope_seams(void)
                 double clock = clocks[boundary] + offset * .0005;
                 float radius = .9f + 2.4f * ((float)clock - phase);
                 float v = sqrtf(fmaxf(radius * radius - .25f, 0));
-                Vector2 normal = { -o.direction.y, o.direction.x };
-                Vector2 p = Vector2Scale(normal, v), low = p, high = p;
+                BoatVec2 normal = { -o.direction.y, o.direction.x };
+                BoatVec2 p = boat_vec2_scale(normal, v), low = p, high = p;
                 double time = .5 + clock;
                 BoatWakeObjectSample a = r2_piece(&o, mode, p, time);
                 CHECK(isfinite(a.height) && isfinite(a.gradient.x) && isfinite(a.gradient.y)
@@ -233,8 +233,8 @@ static void derivatives(FILE *f, bool quick)
                         const double clocks[] = { .1, .5, 1, 6, 12, 15 };
                         double time = .5 + clocks[age];
                         o.length = r2_short(mode) ? 3.75f : 7.5f;
-                        o.direction = age % 2 ? (Vector2) { .6f, .8f } : (Vector2) { 1, 0 };
-                        Vector2 p = { -30 + 60.0f * i / grid, -40 + 80.0f * j / grid };
+                        o.direction = age % 2 ? (BoatVec2) { .6f, .8f } : (BoatVec2) { 1, 0 };
+                        BoatVec2 p = { -30 + 60.0f * i / grid, -40 + 80.0f * j / grid };
                         // Include exact shoulder and transition seams, with points on the crest.
                         if (j < 8) {
                             float a = .5f * o.length, delta = fminf(.1f * o.length, .25f);
@@ -252,10 +252,10 @@ static void derivatives(FILE *f, bool quick)
                             time = .5 + (excess / gamma - .9) / 2.4
                                 + (.5 * o.length + .125) * o.inverse_speed;
                         }
-                        p = (Vector2) { p.x * o.direction.x - p.y * o.direction.y,
+                        p = (BoatVec2) { p.x * o.direction.x - p.y * o.direction.y,
                             p.x * o.direction.y + p.y * o.direction.x };
                         BoatWakeObjectSample a = r2_piece(&o, mode, p, time);
-                        Vector2 low = p, high = p;
+                        BoatVec2 low = p, high = p;
                         low.x -= dx;
                         high.x += dx;
                         float gx = (r2_piece(&o, mode, high, time).height
@@ -277,8 +277,8 @@ static void derivatives(FILE *f, bool quick)
                         negative.amplitude *= -1;
                         BoatWakeObjectSample b = r2_piece(&negative, mode, p, time);
                         worst_sum = fmaxf(worst_sum, fabsf(a.height + b.height));
-                        worst_sum
-                            = fmaxf(worst_sum, Vector2Length(Vector2Add(a.gradient, b.gradient)));
+                        worst_sum = fmaxf(
+                            worst_sum, boat_vec2_len(boat_vec2_add(a.gradient, b.gradient)));
                         worst_sum
                             = fmaxf(worst_sum, fabsf(a.vertical_velocity + b.vertical_velocity));
                         CHECK(isfinite(a.height) && isfinite(a.gradient.x) && isfinite(a.gradient.y)
@@ -317,12 +317,12 @@ static void straight(FILE *out, FILE *traces)
                 float age = (float)time - source_t - .25f;
                 float radius = .9f + 2.4f * age;
                 for (unsigned j = 0; j < 90; ++j) {
-                    Vector2 p = { 15 * (source_t - 25), radius - 7 + .1f * j };
+                    BoatVec2 p = { 15 * (source_t - 25), radius - 7 + .1f * j };
                     BoatWakeObjectSample a = r2_query(&ref, p, time), b = r2_query(&w, p, time);
                     h2 += a.height * a.height;
                     dh2 += (b.height - a.height) * (b.height - a.height);
-                    g2 += Vector2LengthSqr(a.gradient);
-                    dg2 += Vector2DistanceSqr(a.gradient, b.gradient);
+                    g2 += boat_vec2_len_sqr(a.gradient);
+                    dg2 += boat_vec2_dist_sqr(a.gradient, b.gradient);
                     v2 += a.vertical_velocity * a.vertical_velocity;
                     dv2 += (b.vertical_velocity - a.vertical_velocity)
                         * (b.vertical_velocity - a.vertical_velocity);
@@ -346,14 +346,14 @@ static void straight(FILE *out, FILE *traces)
                 interior_error / (double)interior_peak, interior_count);
         }
         for (unsigned tick = 3000; tick <= 4920; ++tick) {
-            BoatWakeObjectSample s = r2_query(&w, (Vector2) { -30, 10 }, tick / 120.0);
+            BoatWakeObjectSample s = r2_query(&w, (BoatVec2) { -30, 10 }, tick / 120.0);
             fprintf(traces, "%s,%u,%.9g,%.9g,%.9g,%.9g\n", r2_name(mode), tick, (double)s.height,
                 (double)s.gradient.x, (double)s.gradient.y, (double)s.vertical_velocity);
         }
     }
 }
 
-static BoatWakeObjectSample pair(const R2Field *w, Vector2 point, double time, float source_time)
+static BoatWakeObjectSample pair(const R2Field *w, BoatVec2 point, double time, float source_time)
 {
     unsigned best[2] = { 0, 0 };
     float distances[2] = { 1e9f, 1e9f };
@@ -388,7 +388,7 @@ static R2Field turn_seed(R2Mode mode, float radius, unsigned ticks, bool line)
             r2_advance(&w);
         float t = tick / 120.0f, a = 15 * t / radius;
         R2Source s = { .position
-            = line ? (Vector2) { 15 * t, 0 } : (Vector2) { radius * cosf(a), radius * sinf(a) },
+            = line ? (BoatVec2) { 15 * t, 0 } : (BoatVec2) { radius * cosf(a), radius * sinf(a) },
             .speed = 15,
             .wet = 1 };
         CHECK(r2_track(&w, 0, s));
@@ -441,14 +441,14 @@ static void turns(FILE *out)
                                 int radial = (int)ceilf(corridor / grids[gi]);
                                 for (int j = -radial; j <= radial; ++j) {
                                     float offset = j * grids[gi];
-                                    Vector2 p
+                                    BoatVec2 p
                                         = { (radius + side * (distance + offset)) * cosf(angle),
                                               (radius + side * (distance + offset)) * sinf(angle) };
-                                    Vector2 q = { 15 * t, side * (distance + offset) };
+                                    BoatVec2 q = { 15 * t, side * (distance + offset) };
                                     BoatWakeObjectSample surface = r2_query(&w, p, time);
                                     float h = surface.height;
                                     gradient_max
-                                        = fmaxf(gradient_max, Vector2Length(surface.gradient));
+                                        = fmaxf(gradient_max, boat_vec2_len(surface.gradient));
                                     velocity_max
                                         = fmaxf(velocity_max, fabsf(surface.vertical_velocity));
                                     if (h > a) {
@@ -525,11 +525,11 @@ static void concentration(FILE *out)
                     for (float x = -extent; x <= extent; x += steps[level])
                         for (float z = -extent; z <= extent; z += steps[level]) {
                             BoatWakeObjectSample a
-                                = r2_query(&w, (Vector2) { x, z }, ticks / 120.0 + ages[ai]);
+                                = r2_query(&w, (BoatVec2) { x, z }, ticks / 120.0 + ages[ai]);
                             CHECK(isfinite(a.height) && isfinite(a.vertical_velocity));
                             high = fmaxf(high, a.height);
                             low = fminf(low, a.height);
-                            gradient = fmaxf(gradient, Vector2Length(a.gradient));
+                            gradient = fmaxf(gradient, boat_vec2_len(a.gradient));
                             velocity = fmaxf(velocity, fabsf(a.vertical_velocity));
                             ++count;
                         }
@@ -583,11 +583,11 @@ static void bench(
             unsigned historical = w.tick > age ? (unsigned)w.tick - age : 1;
             R2Source s = r2_source(path, historical, e, dispersed);
             R2Source previous = r2_source(path, historical - 1, e, dispersed);
-            Vector2 d = Vector2Normalize(Vector2Subtract(s.position, previous.position));
+            BoatVec2 d = boat_vec2_norm(boat_vec2_sub(s.position, previous.position));
             float distance = (.9f + 2.4f * (age / 120.0f - .25f)) * (q % 6 < 3 ? 1 : -1);
-            Vector2 p = q < 24
-                ? Vector2Add(s.position, (Vector2) { -d.y * distance, d.x * distance })
-                : (Vector2) { 0, 4 + (q - 24) * 4.0f };
+            BoatVec2 p = q < 24
+                ? boat_vec2_add(s.position, (BoatVec2) { -d.y * distance, d.x * distance })
+                : (BoatVec2) { 0, 4 + (q - 24) * 4.0f };
             BoatWakeObjectSample sample = r2_query(&w, p, w.tick / 120.0);
             checksum
                 += sample.height + sample.gradient.x + sample.gradient.y + sample.vertical_velocity;
@@ -610,25 +610,25 @@ static void clip(const char *path, R2Mode mode, const char *root, bool detail)
 {
     unsigned emitters = !strcmp(path, "crossing") ? 4 : 1;
     R2Field w = seed(mode, path, 3000, emitters);
-    Vector2 center = detail ? r2_source(path, 3000, 0, false).position : (Vector2) { 0 };
+    BoatVec2 center = detail ? r2_source(path, 3000, 0, false).position : (BoatVec2) { 0 };
     if (!detail && !strcmp(path, "straight"))
         center.x = -60;
     if (!detail && !strcmp(path, "wide"))
-        center = (Vector2) { 25, 25 };
+        center = (BoatVec2) { 25, 25 };
     float range = detail ? 80 : 160;
     const unsigned size = 96;
     Color pixels[96 * 192];
     for (unsigned frame = 0; frame < 100; ++frame) {
         for (unsigned y = 0; y < size; ++y)
             for (unsigned x = 0; x < size; ++x) {
-                Vector2 p = { center.x + ((x + .5f) / size - .5f) * range,
+                BoatVec2 p = { center.x + ((x + .5f) / size - .5f) * range,
                     center.y + ((y + .5f) / size - .5f) * range };
                 BoatWakeObjectSample s = r2_query(&w, p, 25 + frame / 10.0);
-                float h = Clamp(s.height / 2.4f, -1, 1);
+                float h = boat_clamp(s.height / 2.4f, -1, 1);
                 Color color = h >= 0 ? (Color) { (unsigned char)(20 + h * 235), 20, 30, 255 }
                                      : (Color) { 20, 20, (unsigned char)(30 - h * 225), 255 };
                 pixels[y * size * 2 + x] = color;
-                unsigned char foam = (unsigned char)(255 * Clamp(s.crest_foam, 0, 1));
+                unsigned char foam = (unsigned char)(255 * boat_clamp(s.crest_foam, 0, 1));
                 pixels[y * size * 2 + x + size] = (Color) { foam, foam, foam, 255 };
             }
         char name[4096];

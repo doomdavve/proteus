@@ -3,6 +3,7 @@
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
 #include "render/boat_hud.h"
+#include "render/boat_raylib_types.h"
 #include "scenery/boat_scenery.h"
 
 #include <float.h>
@@ -183,9 +184,8 @@ static void shore_distance(const unsigned char *mask, float *distance, int colum
 
 // Roofs mark built-up land: flat, non-green triangles at least 4 m above the lowest land in
 // their pixel, covering a quarter of it or more. Water, terrain, trees and walls do not count.
-static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh,
-    const unsigned char *roles, size_t water_count, int width, int height, unsigned char *roof,
-    float *lowest)
+static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh, const unsigned char *roles,
+    size_t water_count, int width, int height, unsigned char *roof, float *lowest)
 {
     for (int i = 0; i < width * height; ++i)
         lowest[i] = FLT_MAX;
@@ -193,7 +193,7 @@ static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh,
     float y[3];
     for (size_t i = water_count; i < mesh->triangle_count; ++i) {
         for (int k = 0; k < 3; ++k) {
-            Vector3 vertex = mesh->vertices[mesh->triangles[i].vertices[k]];
+            BoatVec3 vertex = mesh->vertices[mesh->triangles[i].vertices[k]];
             v[k] = (Vector2) { (vertex.x - layer->north_west.x) * layer->scale,
                 (layer->north_west.y - vertex.z) * layer->scale };
             y[k] = vertex.y;
@@ -210,14 +210,14 @@ static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh,
     int columns = width * SUBSAMPLES, rows = height * SUBSAMPLES;
     float subsample = layer->scale * SUBSAMPLES;
     for (size_t i = water_count; i < mesh->triangle_count; ++i) {
-        Color color = mesh->triangles[i].color;
+        BoatColor color = mesh->triangles[i].color;
         if (color.g > color.r + 8 && color.g >= color.b)
             continue; // Trees and lawns.
         if (roles
             && (roles[i] == BOAT_SCENERY_ROLE_BALCONY || roles[i] == BOAT_SCENERY_ROLE_CANOPY
                 || roles[i] == BOAT_SCENERY_ROLE_TRIM))
             continue; // Attached architecture would fatten the footprint it hangs from.
-        Vector3 p[3];
+        BoatVec3 p[3];
         for (int k = 0; k < 3; ++k)
             p[k] = mesh->vertices[mesh->triangles[i].vertices[k]];
         Vector3 e1 = { p[1].x - p[0].x, p[1].y - p[0].y, p[1].z - p[0].z };
@@ -284,7 +284,7 @@ static bool bake(BoatMinimapLayer *layer, const Mesh3D *mesh, const unsigned cha
         for (size_t i = 0; i < water_count; ++i) {
             Vector2 v[3];
             for (int k = 0; k < 3; ++k) {
-                Vector3 vertex = mesh->vertices[mesh->triangles[i].vertices[k]];
+                BoatVec3 vertex = mesh->vertices[mesh->triangles[i].vertices[k]];
                 v[k] = (Vector2) { (vertex.x - layer->north_west.x) * subsample,
                     (layer->north_west.y - vertex.z) * subsample };
             }
@@ -369,7 +369,7 @@ bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location
     float west = FLT_MAX, east = -FLT_MAX, south = FLT_MAX, north = -FLT_MAX;
     for (size_t i = 0; i < mesh->triangle_count; ++i)
         for (int k = 0; k < 3; ++k) {
-            Vector3 v = mesh->vertices[mesh->triangles[i].vertices[k]];
+            BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[k]];
             west = fminf(west, v.x);
             east = fmaxf(east, v.x);
             south = fminf(south, v.z);
@@ -690,7 +690,7 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     if (generated) {
         const BoatArchipelagoPlace *places = generated->places;
         for (size_t i = 0; places && i < generated->place_count; ++i) {
-            Vector2 p = project_map(layer, to_map(places[i].position));
+            Vector2 p = project_map(layer, to_map(boat_vec2_to_rl(places[i].position)));
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             if (!inside(layer, x, y))
                 continue;
@@ -705,7 +705,7 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     const BoatVoyageRoute *route = voyage ? voyage->route : NULL;
     if (route) {
         if (route->exposure.radius > 0) {
-            Vector2 centre = project_map(layer, to_map(route->exposure.centre));
+            Vector2 centre = project_map(layer, to_map(boat_vec2_to_rl(route->exposure.centre)));
             float radius = route->exposure.radius * route->exposed_fraction * layer->scale;
             dashed_circle(layer, centre, radius, magenta);
             if (chart)
@@ -717,12 +717,12 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
         unsigned destination = route->shelter_count - 1;
         unsigned marked = route->ordered ? boat_voyage_next(voyage) : voyage->shelter;
         for (unsigned i = 0; i < destination; ++i) {
-            Vector2 p = project_map(layer, to_map(route->shelters[i].position));
+            Vector2 p = project_map(layer, to_map(boat_vec2_to_rl(route->shelters[i].position)));
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             symbol(layer, anchor, x, y, i == marked ? magenta : pale_magenta);
         }
         // The destination as a route waypoint: a magenta ring, filled once arrived.
-        Vector2 p = project_map(layer, to_map(route->arrival_centre));
+        Vector2 p = project_map(layer, to_map(boat_vec2_to_rl(route->arrival_centre)));
         int x = (int)floorf(p.x), y = (int)floorf(p.y);
         ring(layer, x, y, 3, magenta);
         square(layer, x, y, voyage->arrived ? 2 : 0, magenta);

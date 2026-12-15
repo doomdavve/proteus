@@ -11,7 +11,7 @@
 
 typedef struct {
     double at;
-    Vector2 position, velocity;
+    BoatVec2 position, velocity;
     float heading, height, pitch, roll, engine_angle;
     float wheel, throttle, engine_response, camera_heading;
     double world_time;

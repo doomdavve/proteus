@@ -11,6 +11,7 @@
 #include "core/boat_throttle.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
+#include "platform/boat_image.h"
 #include "platform/cli_usage.h"
 #include "plugins/boat_music_catalog.h"
 #if !defined(__EMSCRIPTEN__)
@@ -23,6 +24,7 @@
 #include "render/boat_gpu.h"
 #include "render/boat_hud.h"
 #include "render/boat_minimap.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_rearview.h"
 #include "render/boat_ui.h"
 #include "render/boat_voyage_view.h"
@@ -1867,7 +1869,8 @@ static int study(int argc, char **argv)
         goto cleanup;
     Image image = { pixels, width, height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
     if (screenshot && !gpu_enabled && !scenery_deferred) {
-        result = ExportImage(image, screenshot) ? 0 : 1;
+        result
+            = boat_image_write_png_rgba(screenshot, width, height, (const uint8_t *)pixels) ? 0 : 1;
         goto cleanup;
     }
 
@@ -1897,7 +1900,9 @@ static int study(int argc, char **argv)
                 ghost_opacity))
             goto cleanup;
         if (screenshot) {
-            result = ExportImage(image, screenshot) ? 0 : 1;
+            result = boat_image_write_png_rgba(screenshot, width, height, (const uint8_t *)pixels)
+                ? 0
+                : 1;
             goto cleanup;
         }
     }
@@ -2714,7 +2719,7 @@ static int study(int argc, char **argv)
 #endif
         if (view == &playback)
             playback.skin = skin;
-        Vector2 flow = boat_water_current(view_world->water, view->boat.position);
+        BoatVec2 flow = boat_water_current(view_world->water, view->boat.position);
         float water_speed = hypotf(view->boat.velocity.x - flow.x, view->boat.velocity.y - flow.y);
         BoatAudioInput audio_input = { .thrust = view->boat.engine_response,
             .speed = water_speed,
@@ -2786,9 +2791,10 @@ static int study(int argc, char **argv)
         bool music_paused = help_visible || menu.open || menu_was_open
             || (session.runs.playing && session.runs.paused);
         BoatMusicContext music_context = wake_music_build_context(view_world->definition->id,
-            view->boat.position, water_speed, view->boat.planing, view->boat.wave_spray,
-            view->boat.engine_response, session.voyage.exposed, work_mode, course, course_racing,
-            room_race, room_racing, room_deathmatch, music_paused, IsWindowFocused());
+            boat_vec2_to_rl(view->boat.position), water_speed, view->boat.planing,
+            view->boat.wave_spray, view->boat.engine_response, session.voyage.exposed, work_mode,
+            course, course_racing, room_race, room_racing, room_deathmatch, music_paused,
+            IsWindowFocused());
         BoatMusicSelectDecision music_decision
             = wake_music_update(&wake_music, &music_context, fmin((double)GetFrameTime(), 0.1));
         boat_audio_update(&audio, audio_input,
@@ -2916,8 +2922,9 @@ static int study(int argc, char **argv)
                     .camera = camera_settings },
                 hw, hh);
         minimap.room_marks = live_view.marks;
-        const Image *chart = boat_minimap_compose(&minimap, minimap_mode,
-            networked ? NULL : &session.voyage, view->boat.position, view->boat.heading);
+        const Image *chart
+            = boat_minimap_compose(&minimap, minimap_mode, networked ? NULL : &session.voyage,
+                boat_vec2_to_rl(view->boat.position), view->boat.heading);
         Rectangle minimap_bounds = boat_minimap_bounds(&minimap, minimap_mode, hw, hh);
         if (chart) {
             Rectangle bounds = minimap_bounds;
@@ -2973,7 +2980,7 @@ static int study(int argc, char **argv)
             notice = wake_room_notice(net);
         }
 #endif
-        boat_course_hud(&view->course, view->boat.position, GetScreenWidth());
+        boat_course_hud(&view->course, boat_vec2_to_rl(view->boat.position), GetScreenWidth());
         if (!networked)
             boat_voyage_hud(&session.voyage, &session.boat, live_view.time, GetScreenWidth());
         if (plugin_active && plugin.authoring)
@@ -3087,7 +3094,7 @@ static int study(int argc, char **argv)
                 .z = session.boat.position.y,
                 .heading = session.boat.heading,
                 .camera_heading = session.presentation.camera_heading,
-                .speed = Vector2Length(session.boat.velocity),
+                .speed = Vector2Length(boat_vec2_to_rl(session.boat.velocity)),
                 .focused = IsWindowFocused(),
                 .active = active,
                 .paused = !active,

@@ -2,6 +2,7 @@
 #include "core/boat_pose.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 
 #include <math.h>
 
@@ -27,7 +28,9 @@ static void water_emit(
     BoatPresentation *presentation, const BoatWorld *world, double time, BoatWaterParticle particle)
 {
     if (!particle.spray)
-        particle.height = boat_water_query(world->water, particle.position, time).height + .015f;
+        particle.height
+            = boat_water_query(world->water, boat_vec2_from_rl(particle.position), time).height
+            + .015f;
     // Prefer expired slots. Foam may replace foam, but never shorten airborne spray.
     for (unsigned int offset = 0; offset < BOAT_WATER_PARTICLES; ++offset) {
         unsigned int slot = (presentation->next_particle + offset) % BOAT_WATER_PARTICLES;
@@ -57,13 +60,14 @@ static void water_step(
         p->age += BOAT_STEP;
         Vector2 velocity = p->velocity;
         if (!p->spray)
-            velocity = Vector2Add(velocity, boat_water_current(world->water, p->position));
+            velocity = Vector2Add(velocity,
+                boat_vec2_to_rl(boat_water_current(world->water, boat_vec2_from_rl(p->position))));
         p->position = Vector2Add(p->position, Vector2Scale(velocity, BOAT_STEP));
         if (p->spray) {
             p->lift -= 12 * BOAT_STEP;
             p->height += p->lift * BOAT_STEP;
         }
-        float surface = boat_water_query(world->water, p->position, time).height;
+        float surface = boat_water_query(world->water, boat_vec2_from_rl(p->position), time).height;
         if (!p->spray)
             p->height = surface + .015f;
         if (p->age >= p->lifetime || (p->spray && p->height < surface)
@@ -73,11 +77,11 @@ static void water_step(
             p->lifetime = 0;
     }
 
-    Vector2 relative
-        = Vector2Subtract(boat->velocity, boat_water_current(world->water, boat->position));
+    Vector2 relative = Vector2Subtract(boat_vec2_to_rl(boat->velocity),
+        boat_vec2_to_rl(boat_water_current(world->water, boat->position)));
     float speed = Vector2Length(relative);
     Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
-    Vector3 stern_world = boat_pose_attachment(boat, (Vector3) { 0, 0, BOAT_ENGINE_ARM });
+    BoatVec3 stern_world = boat_pose_attachment(boat, (BoatVec3) { 0, 0, BOAT_ENGINE_ARM });
     Vector2 stern = { -stern_world.x, stern_world.z };
     // Propeller wash moves opposite the force applied to the stern, even before the hull moves.
     if (fabsf(boat->engine_response) > 0.02f) {
@@ -92,8 +96,9 @@ static void water_step(
                 water_emit(presentation, world, time,
                     (BoatWaterParticle) { .position
                         = Vector2Add(stern, Vector2Scale(right, side * (.12f + .18f * v))),
-                        .velocity = Vector2Add(Vector2Scale(boat_pose_thrust_direction(boat),
-                                                   -(3.0f + 3.0f * v) * boat->engine_response),
+                        .velocity
+                        = Vector2Add(Vector2Scale(boat_vec2_to_rl(boat_pose_thrust_direction(boat)),
+                                         -(3.0f + 3.0f * v) * boat->engine_response),
                             Vector2Scale(right, side * (.3f + .65f * v) * power)),
                         .lifetime = .55f + .65f * v,
                         .size = (.28f + .38f * v) * (.5f + .5f * power),
@@ -144,17 +149,17 @@ static void water_step(
             float variation = (float)((++presentation->emission * 37u) % 101u) / 100;
             for (int side = first_side; side <= last_side; side += 2) {
                 Vector2 out = Vector2Scale(right, side);
-                Vector3 origin
-                    = boat_pose_attachment(boat, (Vector3) { -side * 1.05f, .25f, -.4f });
+                BoatVec3 origin
+                    = boat_pose_attachment(boat, (BoatVec3) { -side * 1.05f, .25f, -.4f });
                 BoatPoseMotion motion
-                    = boat_pose_motion(boat, (Vector3) { -side * 1.05f, .25f, -.4f });
+                    = boat_pose_motion(boat, (BoatVec3) { -side * 1.05f, .25f, -.4f });
                 water_emit(presentation, world, time,
                     (BoatWaterParticle) { .position = { -origin.x, origin.z },
-                        .velocity = Vector2Add(Vector2Scale(boat->velocity, 0.25f),
+                        .velocity = Vector2Add(Vector2Scale(boat_vec2_to_rl(boat->velocity), 0.25f),
                             Vector2Scale(out,
                                 1.5f + fabsf(slip) * (0.45f + variation * 0.4f) + boat->planing)),
                         .height = fmaxf(
-                            boat_water_query(world->water, (Vector2) { -origin.x, origin.z }, time)
+                            boat_water_query(world->water, (BoatVec2) { -origin.x, origin.z }, time)
                                     .height
                                 + .03f,
                             origin.y),
@@ -195,15 +200,15 @@ static void landing_splash(
             float v
                 = landing_variation(presentation->landing_serial, (unsigned)(2 * i + (side > 0)));
             float along = ((float)i + .5f) / (float)sheets * 3.0f - 1.6f;
-            Vector3 origin = boat_pose_attachment(boat, (Vector3) { -side * .8f, .1f, -along });
+            BoatVec3 origin = boat_pose_attachment(boat, (BoatVec3) { -side * .8f, .1f, -along });
             Vector2 out = Vector2Scale(right, (float)side);
             water_emit(presentation, world, time,
                 (BoatWaterParticle) { .position = { -origin.x, origin.z },
-                    .velocity = Vector2Add(Vector2Scale(boat->velocity, .35f),
+                    .velocity = Vector2Add(Vector2Scale(boat_vec2_to_rl(boat->velocity), .35f),
                         Vector2Add(Vector2Scale(out, (1.5f + 3.5f * strength) * (.7f + .6f * v)),
                             Vector2Scale(forward, (v - .5f) * 1.5f))),
                     .height
-                    = fmaxf(boat_water_query(world->water, (Vector2) { -origin.x, origin.z }, time)
+                    = fmaxf(boat_water_query(world->water, (BoatVec2) { -origin.x, origin.z }, time)
                                 .height
                             + .05f,
                         origin.y),
@@ -218,7 +223,7 @@ static void landing_splash(
         float v = landing_variation(presentation->landing_serial, 64u + (unsigned)i);
         float angle = 2 * PI * ((float)i + .5f * v) / (float)foam;
         Vector2 out = { cosf(angle), sinf(angle) };
-        Vector2 at = Vector2Add(boat->position,
+        Vector2 at = Vector2Add(boat_vec2_to_rl(boat->position),
             Vector2Add(Vector2Scale(right, 1.0f * out.x), Vector2Scale(forward, 1.9f * out.y)));
         water_emit(presentation, world, time,
             (BoatWaterParticle) { .position = at,

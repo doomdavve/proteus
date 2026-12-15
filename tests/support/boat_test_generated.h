@@ -4,8 +4,8 @@
 #include "core/boat_generated_world.h"
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
-#include "raylib.h"
 #include "scenery/boat_ambient.h"
+#include "scenery/boat_deflate.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
 
@@ -29,7 +29,7 @@
 // (or a sanitizer's quarantine) does; between worlds the block is poisoned.
 enum { TEST_GENERATED_LAND = 12 };
 typedef struct {
-    Vector3 vertices[4 + 4 * 4];
+    BoatVec3 vertices[4 + 4 * 4];
     Triangle3D triangles[2 + TEST_GENERATED_LAND];
     Mesh3D water, full;
     BoatMapDescription map, surface;
@@ -37,7 +37,7 @@ typedef struct {
     BoatSceneDefinition life;
     BoatArchipelagoPlace place;
     BoatArchipelagoResident resident;
-    Vector3 mooring[1][2];
+    BoatVec3 mooring[1][2];
     unsigned short ground[4];
     BoatWorldDefinition definition;
     int kind;
@@ -50,19 +50,20 @@ static inline void test_generated_fill(TestGenerated *w, int kind)
     TEST_ARENA_UNPOISON(w, sizeof(*w));
     memset(w, 0, sizeof(*w));
     float x = kind ? 24.0f : 150.0f, z = kind ? 110.0f : 150.0f, high = kind ? 9.0f : 4.0f;
-    const Vector3 sea[4] = { { -x, 0, -z }, { -x, 0, z }, { x, 0, z }, { x, 0, -z } };
+    const BoatVec3 sea[4] = { { -x, 0, -z }, { -x, 0, z }, { x, 0, z }, { x, 0, -z } };
     memcpy(w->vertices, sea, sizeof(sea));
     w->triangles[0] = (Triangle3D) { { 0, 1, 2 }, { 67, 151, 180, 255 } };
     w->triangles[1] = (Triangle3D) { { 0, 2, 3 }, { 67, 151, 180, 255 } };
     unsigned int v = 4, t = 2;
     for (int side = 0; side < 4; ++side) { // A raised strip along each shore.
-        Vector3 a = sea[side], b = sea[(side + 1) % 4];
+        BoatVec3 a = sea[side], b = sea[(side + 1) % 4];
         float ox = side == 0 ? -30.0f : side == 2 ? 30.0f : 0;
         float oz = side == 1 ? 30.0f : side == 3 ? -30.0f : 0;
-        Vector3 strip[4] = { { a.x, high, a.z }, { b.x, high, b.z }, { b.x + ox, high, b.z + oz },
+        BoatVec3 strip[4] = { { a.x, high, a.z }, { b.x, high, b.z }, { b.x + ox, high, b.z + oz },
             { a.x + ox, high, a.z + oz } };
         memcpy(&w->vertices[v], strip, sizeof(strip));
-        Color color = kind ? (Color) { 170, 90, 60, 255 } : (Color) { 90, 130, 80, 255 };
+        BoatColor color
+            = kind ? (BoatColor) { 170, 90, 60, 255 } : (BoatColor) { 90, 130, 80, 255 };
         const unsigned int corners[3][3] = { { 0, 2, 1 }, { 0, 3, 2 }, { 0, 1, 2 } };
         for (int i = 0; i < 3; ++i, ++t) {
             for (int j = 0; j < 3; ++j)
@@ -91,8 +92,8 @@ static inline void test_generated_fill(TestGenerated *w, int kind)
         .period = 20,
         .pause = 2,
         .coat = { (unsigned char)(10 + kind), 2, 3, 255 } };
-    w->mooring[0][0] = (Vector3) { -w->life.berths[0].x, 1, w->life.berths[0].z };
-    w->mooring[0][1] = (Vector3) { -w->life.berths[0].x + 3, 1, w->life.berths[0].z };
+    w->mooring[0][0] = (BoatVec3) { -w->life.berths[0].x, 1, w->life.berths[0].z };
+    w->mooring[0][1] = (BoatVec3) { -w->life.berths[0].x + 3, 1, w->life.berths[0].z };
     for (int i = 0; i < 4; ++i)
         w->ground[i] = (unsigned short)(kind ? 3000 : 600);
     w->map = (BoatMapDescription) {
@@ -142,19 +143,19 @@ static inline unsigned char *test_generated_pack(const TestGenerated *w, size_t 
         return NULL;
     memcpy(payload, w->vertices, sizeof(w->vertices));
     memcpy(payload + sizeof(w->vertices), w->triangles, sizeof(w->triangles));
-    int packed = 0;
-    unsigned char *stream = CompressData(payload, (int)raw, &packed);
+    size_t packed = 0;
+    unsigned char *stream = boat_deflate(payload, raw, &packed);
     free(payload);
-    unsigned char *file = stream ? malloc(32 + (size_t)packed) : NULL;
+    unsigned char *file = stream ? malloc(32 + packed) : NULL;
     if (file) {
         const uint32_t words[8] = { 0x4E435350, 1, 4 + 4 * 4, 2 + TEST_GENERATED_LAND, 2,
             2 + TEST_GENERATED_LAND, (uint32_t)raw, (uint32_t)packed };
         for (int i = 0; i < 8; ++i)
             test_generated_put32(file + 4 * i, words[i]);
-        memcpy(file + 32, stream, (size_t)packed);
-        *size = 32 + (size_t)packed;
+        memcpy(file + 32, stream, packed);
+        *size = 32 + packed;
     }
-    MemFree(stream);
+    free(stream);
     return file;
 }
 
@@ -173,25 +174,24 @@ static inline bool test_generated_load(const TestGenerated *w)
             &texels[4 * i], (unsigned char[]) { 200, 100, 10, (unsigned char)(50 + w->kind) }, 4);
     memset(corners + 6, 20 + w->kind, sizeof(corners) - 6);
     unsigned char file[1024];
-    int packed = 0;
-    unsigned char *stream = CompressData(texels, sizeof(texels), &packed);
-    ok = stream && (size_t)packed + BOAT_WATER_ATLAS_HEADER <= sizeof(file);
+    size_t packed = 0;
+    unsigned char *stream = boat_deflate(texels, sizeof(texels), &packed);
+    ok = stream && packed + BOAT_WATER_ATLAS_HEADER <= sizeof(file);
     if (ok) {
-        boat_water_atlas_header(
-            file, 4, 4, -160, -160, 64, boat_water_atlas_key(&w->map), (size_t)packed);
-        memcpy(file + BOAT_WATER_ATLAS_HEADER, stream, (size_t)packed);
-        ok = boat_water_atlas_load_bytes(&w->map, file, BOAT_WATER_ATLAS_HEADER + (size_t)packed);
+        boat_water_atlas_header(file, 4, 4, -160, -160, 64, boat_water_atlas_key(&w->map), packed);
+        memcpy(file + BOAT_WATER_ATLAS_HEADER, stream, packed);
+        ok = boat_water_atlas_load_bytes(&w->map, file, BOAT_WATER_ATLAS_HEADER + packed);
     }
-    MemFree(stream);
-    stream = ok ? CompressData(corners, sizeof(corners), &packed) : NULL;
-    ok = stream && (size_t)packed + BOAT_AMBIENT_HEADER <= sizeof(file);
+    free(stream);
+    stream = ok ? boat_deflate(corners, sizeof(corners), &packed) : NULL;
+    ok = stream && packed + BOAT_AMBIENT_HEADER <= sizeof(file);
     if (ok) {
         const Mesh3D *mesh = boat_scenery_of(&w->map)->mesh;
-        boat_ambient_header(file, mesh->triangle_count, boat_ambient_key(mesh), (size_t)packed);
-        memcpy(file + BOAT_AMBIENT_HEADER, stream, (size_t)packed);
-        ok = boat_ambient_load_bytes(&w->map, file, BOAT_AMBIENT_HEADER + (size_t)packed);
+        boat_ambient_header(file, mesh->triangle_count, boat_ambient_key(mesh), packed);
+        memcpy(file + BOAT_AMBIENT_HEADER, stream, packed);
+        ok = boat_ambient_load_bytes(&w->map, file, BOAT_AMBIENT_HEADER + packed);
     }
-    MemFree(stream);
+    free(stream);
     return ok;
 }
 

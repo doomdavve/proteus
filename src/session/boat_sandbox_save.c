@@ -245,7 +245,7 @@ static bool valid_snapshot(const BoatSandboxSave *save)
     }
     for (unsigned i = 0; i < c->load_count; ++i) {
         const BoatCargoLoadSnapshot *l = &c->loads[i];
-        const Vector3 *d = &l->support.deck_local;
+        const BoatVec3 *d = &l->support.deck_local;
         if (!l->load || l->source >= sites || l->receivers > 0xff || l->receivers >> sites
             || (unsigned)l->support.kind > BOAT_CARGO_SUPPORT_DECK
             || (l->support.kind == BOAT_CARGO_SUPPORT_PAD && l->support.pad >= sites)

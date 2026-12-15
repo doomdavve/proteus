@@ -3,6 +3,7 @@
 #include "core/boat_map.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "session/boat_replay.h"
 #include "session/boat_session.h"
@@ -111,7 +112,8 @@ static int calm_independence(void)
             demo_step(&sessions[i], tick, NULL, NULL);
             if (i) {
                 divergence = fmaxf(divergence,
-                    Vector2Distance(sessions[i].boat.position, sessions[0].boat.position)
+                    Vector2Distance(boat_vec2_to_rl(sessions[i].boat.position),
+                        boat_vec2_to_rl(sessions[0].boat.position))
                         + fabsf(sessions[i].boat.height - sessions[0].boat.height));
                 CHECK(sessions[i].world.water.player_wake_count
                     == sessions[0].world.water.player_wake_count);
@@ -198,8 +200,10 @@ static int replay_world_time(void)
             BoatReplaySample before
                 = boat_replay_pose(boat, &session.presentation, boat_session_time(&session));
             float t = (float)tick / 480;
-            boat->position = Vector2Lerp(points[leg], points[leg + 1], t);
-            boat->velocity = Vector2Scale(Vector2Subtract(boat->position, before.position), 120);
+            boat->position = boat_vec2_from_rl(Vector2Lerp(points[leg], points[leg + 1], t));
+            boat->velocity = boat_vec2_from_rl(Vector2Scale(
+                Vector2Subtract(boat_vec2_to_rl(boat->position), boat_vec2_to_rl(before.position)),
+                120));
             boat->heading = session.presentation.camera_heading
                 = atan2f(boat->velocity.x, -boat->velocity.y);
             boat_session_set_tick(&session, session.tick + 1);
@@ -250,7 +254,7 @@ static int soak(double seconds, const char *directory, bool waves)
         // Steer a counter-rotating loop through the crossing boat's route and its wakes,
         // weaving on each leg; every fifth 40 s cycle coasts in neutral for ten seconds.
         static const Vector2 route[] = { { -70, 30 }, { 70, 30 }, { 70, -35 }, { -70, -35 } };
-        Vector2 delta = Vector2Subtract(route[waypoint], boat->position);
+        Vector2 delta = Vector2Subtract(route[waypoint], boat_vec2_to_rl(boat->position));
         if (Vector2Length(delta) < 18)
             waypoint = (waypoint + 1) % 4;
         float weave = .35f * sinf((float)(tick % 1080) / 1080 * 2 * PI);
@@ -265,7 +269,7 @@ static int soak(double seconds, const char *directory, bool waves)
             NULL, &study);
         // Recover pose only after a capsize or a shoreline stall: the world clock, water
         // settings and wake history continue.
-        bool stalled = throttle > 0 && Vector2Length(boat->velocity) < .5f;
+        bool stalled = throttle > 0 && Vector2Length(boat_vec2_to_rl(boat->velocity)) < .5f;
         stuck_ticks = boat->motion_state == BOAT_CAPSIZED || stalled ? stuck_ticks + 1 : 0;
         if (stuck_ticks >= 5 * 120) {
             landings += boat->landings;
@@ -279,7 +283,7 @@ static int soak(double seconds, const char *directory, bool waves)
             && fabsf(boat->position.y) < BOAT_BASIN_HALF_Z);
         CHECK(pool->live <= BOAT_OBJECT_CAPACITY && pool->peak_live <= BOAT_OBJECT_CAPACITY);
         CHECK(pool->emitted == pool->expired + pool->live);
-        max_speed = fmaxf(max_speed, Vector2Length(boat->velocity));
+        max_speed = fmaxf(max_speed, Vector2Length(boat_vec2_to_rl(boat->velocity)));
         max_height = fmaxf(max_height, fabsf(boat->height));
         if ((tick + 1) % 2 == 0)
             hash = wake_velocity_state_hash(hash, boat, boat_session_time(&session), pool);

@@ -60,10 +60,10 @@ int main(int argc, char **argv)
     net.client.slot = 0;
     Boat b;
     boat_reset(&b);
-    b.position = (Vector2) { 0, 15 };
+    b.position = (BoatVec2) { 0, 15 };
     boat_fleet_place(f, 0, b);
     Boat rival = b;
-    rival.position = (Vector2) { 7, 0 };
+    rival.position = (BoatVec2) { 7, 0 };
     boat_fleet_place(f, 1, rival);
     BoatGpu gpu = { 0 };
     BoatRearview mirror = { .enabled = mirror_enabled };
@@ -109,7 +109,7 @@ int main(int argc, char **argv)
             .direction = { 0, -1 },
             .height = .6f };
         // The production launch cadence and parabola, sampled without a hidden visual clock.
-        Vector3 muzzle = boat_combat_cannon_muzzle(&b);
+        BoatVec3 muzzle = boat_combat_cannon_muzzle(&b);
         for (unsigned k = 0; k < 6; ++k) {
             uint64_t age_ticks = tick % c->rules.fire_ticks + k * c->rules.fire_ticks;
             float age = (float)age_ticks * BOAT_STEP;
@@ -127,8 +127,8 @@ int main(int argc, char **argv)
             .height = .2f,
             .direction = { 0, -1 } };
         if (torpedo_view) {
-            c->torpedoes[0].position = (Vector2) { 1, 25 };
-            c->torpedoes[0].direction = (Vector2) { .70710678f, .70710678f };
+            c->torpedoes[0].position = (BoatVec2) { 1, 25 };
+            c->torpedoes[0].direction = (BoatVec2) { .70710678f, .70710678f };
         }
         c->players[0].damage[1] = 40;
         c->players[0].damage_tick[1] = tick > 20 ? tick - 20 : 0;
@@ -141,13 +141,13 @@ int main(int argc, char **argv)
         boat_presentation_step(&presentation, &b, &world, time);
         BoatRivals rivals = { .count = 1 };
         rivals.boats[0].view = (BoatViewState) { .boat = b, .time = time, .skin = 1 };
-        rivals.boats[0].view.boat.position = (Vector2) { 7, 0 };
+        rivals.boats[0].view.boat.position = (BoatVec2) { 7, 0 };
         if (time > 4)
             rivals.boats[0].view.boat.height -= fminf(4, (float)(time - 4) * 1.5f);
         if (mirror_enabled) {
             rivals.count = 2;
             rivals.boats[1].view = (BoatViewState) { .boat = b, .time = time, .skin = 2 };
-            rivals.boats[1].view.boat.position = (Vector2) { 4 + sinf((float)time), 29 };
+            rivals.boats[1].view.boat.position = (BoatVec2) { 4 + sinf((float)time), 29 };
             c->grenades[2] = (BoatCombatObject) { .active = tick >= 120 && tick < 240,
                 .born = 120,
                 .position = { 0, 22 },

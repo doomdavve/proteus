@@ -1,10 +1,9 @@
 #include "core/boat_combat.h"
 #include "core/boat_fleet.h"
+#include "core/boat_math.h"
 #include "core/boat_pose.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
-#include "raylib.h"
-#include "raymath.h"
 
 #include <assert.h>
 #include <math.h>
@@ -30,10 +29,10 @@ float boat_combat_cannon_rise(float age)
     return BOAT_CANNON_LIFT * age - .5f * BOAT_CANNON_GRAVITY * age * age;
 }
 
-Vector3 boat_combat_cannon_muzzle(const Boat *boat)
+BoatVec3 boat_combat_cannon_muzzle(const Boat *boat)
 {
     return boat_pose_attachment(boat,
-        (Vector3) {
+        (BoatVec3) {
             BOAT_CANNON_MUZZLE_SIDE, BOAT_CANNON_MUZZLE_HEIGHT, -BOAT_CANNON_MUZZLE_FORWARD });
 }
 
@@ -172,9 +171,9 @@ void boat_combat_advance(BoatFleet *f, const BoatInput inputs[BOAT_COMBAT_PLAYER
             if (p->heat < .3f)
                 p->overheated = false;
         }
-        Vector2 dir = { sinf(s->boat.heading), -cosf(s->boat.heading) };
+        BoatVec2 dir = { sinf(s->boat.heading), -cosf(s->boat.heading) };
         BoatCombatObject object
-            = { .position = Vector2Add(s->boat.position, Vector2Scale(dir, 2.1f)),
+            = { .position = boat_vec2_add(s->boat.position, boat_vec2_scale(dir, 2.1f)),
                   .direction = dir,
                   .height = s->boat.height + .65f,
                   .born = tick,
@@ -186,8 +185,8 @@ void boat_combat_advance(BoatFleet *f, const BoatInput inputs[BOAT_COMBAT_PLAYER
             BoatCombatObject *b = available(c->bullets, BOAT_COMBAT_BULLETS);
             if (b) {
                 *b = object;
-                Vector3 muzzle = boat_combat_cannon_muzzle(&s->boat);
-                b->position = (Vector2) { -muzzle.x, muzzle.z };
+                BoatVec3 muzzle = boat_combat_cannon_muzzle(&s->boat);
+                b->position = (BoatVec2) { -muzzle.x, muzzle.z };
                 b->height = muzzle.y;
                 p->next_fire = tick + r->fire_ticks;
             }
@@ -212,9 +211,9 @@ void boat_combat_advance(BoatFleet *f, const BoatInput inputs[BOAT_COMBAT_PLAYER
                 continue;
             for (unsigned k = 0; k < BOAT_COMBAT_GRENADES; ++k)
                 if (!c->grenades[k].active && !c->waves[k].active) {
-                    object.position
-                        = Vector2Subtract(s->boat.position, Vector2Scale(dir, r->grenade_distance));
-                    object.direction = Vector2Negate(dir);
+                    object.position = boat_vec2_sub(
+                        s->boat.position, boat_vec2_scale(dir, r->grenade_distance));
+                    object.direction = boat_vec2_neg(dir);
                     c->grenades[k] = object;
                     p->next_grenade = tick + r->grenade_ticks;
                     break;
@@ -225,17 +224,15 @@ void boat_combat_advance(BoatFleet *f, const BoatInput inputs[BOAT_COMBAT_PLAYER
 }
 
 // Slab sweep in the moving hull's relative frame. Slots break exact ties deterministically.
-static float hull_hit(Vector2 a, Vector2 b, float height, float end_height, float radius,
+static float hull_hit(BoatVec2 a, BoatVec2 b, float height, float end_height, float radius,
     const Boat *old, const Boat *now)
 {
-    Vector2 right = { cosf(now->heading), sinf(now->heading) };
-    Vector2 forward = { sinf(now->heading), -cosf(now->heading) };
-    a = Vector2Subtract(a, old->position);
-    b = Vector2Subtract(b, now->position);
-    float start[]
-        = { Vector2DotProduct(a, right), Vector2DotProduct(a, forward), height - old->height };
-    float end[]
-        = { Vector2DotProduct(b, right), Vector2DotProduct(b, forward), end_height - now->height };
+    BoatVec2 right = { cosf(now->heading), sinf(now->heading) };
+    BoatVec2 forward = { sinf(now->heading), -cosf(now->heading) };
+    a = boat_vec2_sub(a, old->position);
+    b = boat_vec2_sub(b, now->position);
+    float start[] = { boat_vec2_dot(a, right), boat_vec2_dot(a, forward), height - old->height };
+    float end[] = { boat_vec2_dot(b, right), boat_vec2_dot(b, forward), end_height - now->height };
     float low[] = { -.85f - radius, -1.8f - radius, -.5f - radius };
     float high[] = { .85f + radius, 2.1f + radius, 1.3f + radius };
     float enter = 0, leave = 1;
@@ -253,7 +250,7 @@ static float hull_hit(Vector2 a, Vector2 b, float height, float end_height, floa
     return enter <= leave ? enter : INFINITY;
 }
 
-static bool blocked(const BoatFleet *f, Vector2 at, float height, double time)
+static bool blocked(const BoatFleet *f, BoatVec2 at, float height, double time)
 {
     const BoatWorld *w = &f->world;
     if (boat_water_query_borrowed(&w->water, at, time).height >= height)
@@ -261,7 +258,7 @@ static bool blocked(const BoatFleet *f, Vector2 at, float height, double time)
     if (!w->definition->mapped)
         return fabsf(at.x) >= w->definition->half_extent.x
             || fabsf(at.y) >= w->definition->half_extent.y;
-    Vector2 normal;
+    BoatVec2 normal;
     WaterfrontTrafficContact contact;
     return !boat_map_water_contact(&w->resources->map, at, .05f, &normal)
         || waterfront_harbor_contact_height_scene(
@@ -290,7 +287,7 @@ void boat_combat_hits(BoatFleet *f, const Boat before[BOAT_COMBAT_PLAYERS])
             b->ended = tick;
             continue;
         }
-        Vector2 end = Vector2Add(b->position, Vector2Scale(b->direction, speed * BOAT_STEP));
+        BoatVec2 end = boat_vec2_add(b->position, boat_vec2_scale(b->direction, speed * BOAT_STEP));
         float age = (float)(tick - b->born) * BOAT_STEP;
         float rise = boat_combat_cannon_rise(age);
         float end_height = torpedo
@@ -302,7 +299,7 @@ void boat_combat_hits(BoatFleet *f, const Boat before[BOAT_COMBAT_PLAYERS])
         unsigned steps = (unsigned)ceilf(speed * BOAT_STEP / .05f);
         for (unsigned j = 0; j <= steps; ++j) {
             float t = (float)j / (float)steps;
-            Vector2 at = Vector2Lerp(b->position, end, t);
+            BoatVec2 at = boat_vec2_lerp(b->position, end, t);
             // Torpedoes follow the surface; scenery still stops them, including before arming.
             float height = torpedo
                 ? boat_water_query_borrowed(&f->world.water, at, time).height + .2f
@@ -329,7 +326,7 @@ void boat_combat_hits(BoatFleet *f, const Boat before[BOAT_COMBAT_PLAYERS])
             }
         }
         if (first <= 1) {
-            b->position = Vector2Lerp(b->position, end, first);
+            b->position = boat_vec2_lerp(b->position, end, first);
             b->height = torpedo
                 ? b->height + (end_height - b->height) * first
                 : b->height + boat_combat_cannon_rise(age + first * BOAT_STEP) - rise;
@@ -361,14 +358,15 @@ void boat_combat_hits(BoatFleet *f, const Boat before[BOAT_COMBAT_PLAYERS])
                     }
                 } else {
                     Boat *boat = &f->state.slots[victim].boat;
-                    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
-                    float side = Vector2DotProduct(b->direction, right);
+                    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
+                    float side = boat_vec2_dot(b->direction, right);
                     float load = c->rules.cannon_pressure * (.2f + .8f * fabsf(side));
                     p->pressure = fminf(1, p->pressure + load);
                     p->pressure_tick = tick;
                     p->pressure_owner = b->owner;
                     p->pressure_generation = attacker->generation;
-                    boat->velocity = Vector2Add(boat->velocity, Vector2Scale(b->direction, .35f));
+                    boat->velocity
+                        = boat_vec2_add(boat->velocity, boat_vec2_scale(b->direction, .35f));
                     float sign = side >= 0 ? -1.0f : 1.0f;
                     boat->roll_velocity += sign * load * 3;
                     // A sustained stream overwhelms stability gradually, visibly heeling first.
@@ -430,7 +428,7 @@ static void flag(CombatCodec *c, bool *v)
         c->valid = false;
     *v = value != 0;
 }
-static void point(CombatCodec *c, Vector2 *v)
+static void point(CombatCodec *c, BoatVec2 *v)
 {
     real(c, &v->x);
     real(c, &v->y);
@@ -530,7 +528,7 @@ static void combat_codec(CombatCodec *c, BoatCombat *s, uint64_t tick)
             || fabsf(o->position.x) > 8192 || fabsf(o->position.y) > 8192
             || fabsf(o->height) > 1000)
             c->valid = false;
-        if (o->active && fabsf(Vector2LengthSqr(o->direction) - 1) > .01f)
+        if (o->active && fabsf(boat_vec2_len_sqr(o->direction) - 1) > .01f)
             c->valid = false;
     }
     for (unsigned k = 0; k < BOAT_COMBAT_WAVES; ++k) {
@@ -861,7 +859,7 @@ bool boat_combat_compact_decode(BoatCombat *combat, const uint8_t *bytes, size_t
         o->active = o->ended == 0;
         if (r.valid
             && (o->owner >= BOAT_COMBAT_PLAYERS || o->born > tick || o->ended > tick
-                || (o->active && fabsf(Vector2LengthSqr(o->direction) - 1) > .01f)
+                || (o->active && fabsf(boat_vec2_len_sqr(o->direction) - 1) > .01f)
                 || fabsf(o->position.x) > BOAT_COMBAT_WORLD_LIMIT
                 || fabsf(o->position.y) > BOAT_COMBAT_WORLD_LIMIT || fabsf(o->height) > 1000))
             r.valid = false;

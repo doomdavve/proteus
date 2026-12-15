@@ -1,9 +1,8 @@
 #include "core/boat_combat.h"
 #include "core/boat_fleet.h"
 #include "core/boat_match.h"
+#include "core/boat_math.h"
 #include "net/boat_net_protocol.h"
-#include "raylib.h"
-#include "raymath.h"
 
 // Validator assertions include setup/tick calls and must run in Release as well.
 #undef NDEBUG
@@ -26,7 +25,7 @@ static void setup(void)
     boat_combat_enable(&f, &boat_fixture_combat_default_rules);
     Boat b;
     boat_reset(&b);
-    b.position = (Vector2) { 0, 0 };
+    b.position = (BoatVec2) { 0, 0 };
     boat_fleet_place(&f, 0, b);
     memset(inputs, 0, sizeof(inputs));
     launches = 0;
@@ -144,7 +143,7 @@ static void grenade_reach(void)
         assert(w->active && w->height == 4 && w->range == 70);
         double born = boat_tick_seconds(w->born);
         assert(boat_water_radial_query(*w, w->centre, born).height == 4);
-        Vector2 far = { w->centre.x + 50, w->centre.y };
+        BoatVec2 far = { w->centre.x + 50, w->centre.y };
         assert(boat_water_radial_query(*w, far, born + 5).height > .3f);
         assert(!boat_water_radial_query(*w, far, born + 7).height);
     }
@@ -171,7 +170,7 @@ static void target(void)
     f.state.tick = f.state.wakes.tick = 300;
     Boat b;
     boat_reset(&b);
-    b.position = (Vector2) { 0, -10 };
+    b.position = (BoatVec2) { 0, -10 };
     boat_fleet_place(&f, 1, b);
     f.state.combat.players[1].life_start = 0;
 }
@@ -180,7 +179,7 @@ static void copy_boats(Boat before[4])
     for (unsigned i = 0; i < 4; ++i)
         before[i] = f.state.slots[i].boat;
 }
-static void shot(unsigned pool, unsigned owner, Vector2 start, Vector2 dir)
+static void shot(unsigned pool, unsigned owner, BoatVec2 start, BoatVec2 dir)
 {
     f.state.combat.torpedoes[pool] = (BoatCombatObject) { .position = start,
         .direction = dir,
@@ -195,17 +194,17 @@ static void hits(void)
     target();
     Boat before[4];
     copy_boats(before);
-    shot(0, 0, (Vector2) { 0, -8 }, (Vector2) { 0, -1 });
+    shot(0, 0, (BoatVec2) { 0, -8 }, (BoatVec2) { 0, -1 });
     boat_combat_hits(&f, before);
     assert(f.state.combat.players[1].health == 60);
     assert(f.state.combat.players[0].damage[1] == 40);
     assert(!f.state.combat.torpedoes[0].active && f.state.combat.players[0].hit_serial == 1);
     // Damage feedback merges close hits and reports actual damage, including overkill.
-    shot(0, 0, (Vector2) { 0, -8 }, (Vector2) { 0, -1 });
+    shot(0, 0, (BoatVec2) { 0, -8 }, (BoatVec2) { 0, -1 });
     boat_combat_hits(&f, before);
     assert(f.state.combat.players[1].health == 20 && f.state.combat.players[0].damage[1] == 80);
-    shot(0, 0, (Vector2) { 0, -8 }, (Vector2) { 0, -1 });
-    shot(1, 2, (Vector2) { 0, -8 }, (Vector2) { 0, -1 });
+    shot(0, 0, (BoatVec2) { 0, -8 }, (BoatVec2) { 0, -1 });
+    shot(1, 2, (BoatVec2) { 0, -8 }, (BoatVec2) { 0, -1 });
     boat_combat_hits(&f, before);
     assert(f.state.combat.players[1].health == 0 && f.state.combat.players[1].killer == 0);
     assert(f.state.combat.players[0].damage[1] == 100);
@@ -229,11 +228,11 @@ static void hits(void)
     boat_fleet_place(&f, 1, b);
     assert(f.state.combat.players[1].health == 100 && f.state.combat.players[1].ammo == 3);
     // A target's replacement life resets its damage burst, even inside the merge interval.
-    b.position = (Vector2) { 0, -10 };
+    b.position = (BoatVec2) { 0, -10 };
     boat_fleet_place(&f, 1, b);
     f.state.combat.rules.grace_ticks = 0;
     copy_boats(before);
-    shot(0, 0, (Vector2) { 0, -8 }, (Vector2) { 0, -1 });
+    shot(0, 0, (BoatVec2) { 0, -8 }, (BoatVec2) { 0, -1 });
     f.state.combat.torpedoes[0].born = f.state.tick;
     f.state.combat.rules.arming_ticks = 0;
     boat_combat_hits(&f, before);
@@ -244,12 +243,12 @@ static void hits(void)
     copy_boats(before);
     before[1].position.x = -4;
     f.state.slots[1].boat.position.x = 4;
-    shot(0, 0, (Vector2) { 0, -10 }, (Vector2) { 0, -1 });
+    shot(0, 0, (BoatVec2) { 0, -10 }, (BoatVec2) { 0, -1 });
     boat_combat_hits(&f, before);
     assert(f.state.combat.players[1].health == 60);
     target();
     copy_boats(before);
-    shot(0, 0, (Vector2) { 0, -8 }, (Vector2) { 0, -1 });
+    shot(0, 0, (BoatVec2) { 0, -8 }, (BoatVec2) { 0, -1 });
     f.state.combat.players[1].life_start = 280;
     boat_combat_hits(&f, before);
     assert(f.state.combat.players[1].health == 100);
@@ -260,7 +259,7 @@ static void hits(void)
     // Torpedoes stop at basin walls even during their arming interval.
     target();
     copy_boats(before);
-    shot(0, 0, (Vector2) { f.world.definition->half_extent.x - .01f, 0 }, (Vector2) { 1, 0 });
+    shot(0, 0, (BoatVec2) { f.world.definition->half_extent.x - .01f, 0 }, (BoatVec2) { 1, 0 });
     boat_combat_hits(&f, before);
     assert(!f.state.combat.torpedoes[0].active);
     puts(
@@ -321,8 +320,8 @@ static void cannon(void)
     for (unsigned distance = 10; distance <= 45; distance += 35) {
         target();
         f.state.combat.rules.grace_ticks = 0;
-        f.state.slots[0].boat.heading = PI / 2;
-        f.state.slots[1].boat.position = (Vector2) { (float)distance, 0 };
+        f.state.slots[0].boat.heading = BOAT_PI / 2;
+        f.state.slots[1].boat.position = (BoatVec2) { (float)distance, 0 };
         inputs[0].gun = true;
         for (unsigned t = 0; t < 480 && f.state.slots[1].boat.motion_state != BOAT_CAPSIZED; ++t)
             advance(1);
@@ -367,12 +366,12 @@ static void cannon_arc(void)
     setup();
     f.state.combat.rules.grace_ticks = 0;
     Boat *boat = &f.state.slots[0].boat;
-    boat->position = (Vector2) { 4, 5 };
+    boat->position = (BoatVec2) { 4, 5 };
     boat->heading = .7f;
     boat->pitch = .15f;
     boat->roll = -.2f;
     boat->height = .3f;
-    Vector3 muzzle = boat_combat_cannon_muzzle(boat);
+    BoatVec3 muzzle = boat_combat_cannon_muzzle(boat);
     boat_combat_advance(&f, (BoatInput[4]) { { .gun = true } });
     b = &f.state.combat.bullets[0];
     assert(fabsf(b->position.x + muzzle.x) < 1e-6f);
@@ -485,17 +484,17 @@ static void wave(void)
         .height = rules.wave_height,
         .speed = rules.wave_speed,
         .range = rules.wave_range };
-    Vector2 p = { 8.5f, 0 };
+    BoatVec2 p = { 8.5f, 0 };
     double t = .8, dt = 1e-4;
     BoatStormSample a = boat_water_radial_query(w, p, t);
-    float dx = (boat_water_radial_query(w, (Vector2) { p.x + .001f, 0 }, t).height
-                   - boat_water_radial_query(w, (Vector2) { p.x - .001f, 0 }, t).height)
+    float dx = (boat_water_radial_query(w, (BoatVec2) { p.x + .001f, 0 }, t).height
+                   - boat_water_radial_query(w, (BoatVec2) { p.x - .001f, 0 }, t).height)
         / .002f;
     float dy = (boat_water_radial_query(w, p, t + dt).height
                    - boat_water_radial_query(w, p, t - dt).height)
         / (float)(2 * dt);
     assert(fabsf(a.gradient.x - dx) < .001f && fabsf(a.vertical_velocity - dy) < .002f);
-    assert(!boat_water_radial_query(w, (Vector2) { 70, 0 }, 7).height);
+    assert(!boat_water_radial_query(w, (BoatVec2) { 70, 0 }, 7).height);
     setup();
     f.state.combat.rules.grace_ticks = 0;
     f.state.combat.waves[0] = (BoatRadialWave) { .active = true,
@@ -565,7 +564,7 @@ static void benchmark(void)
         for (unsigned i = 0; i < 4; ++i) {
             Boat b;
             boat_reset(&b);
-            b.position = (Vector2) { (float)i * 15 - 20, 20 };
+            b.position = (BoatVec2) { (float)i * 15 - 20, 20 };
             boat_fleet_place(&f, i, b);
             boat_fleet_hold(&f, i, true);
         }

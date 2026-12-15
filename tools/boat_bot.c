@@ -212,7 +212,7 @@ int main(int argc, char **argv)
     BoatFleetBots bots = { 0 };
     double started = 0, end = 0;
     double travelled = 0;
-    Vector2 last_position = { 0 };
+    BoatVec2 last_position = { 0 };
     uint32_t last_life = 0;
     uint64_t received_inputs = 0, input_samples = 0, last_snapshots = 0;
     unsigned capsized = 0, resets = 0, mtu = 0;
@@ -300,8 +300,11 @@ int main(int argc, char **argv)
             last_snapshots = client.stats.snapshots;
             own = boat_net_client_own(&client);
             if (own) {
-                if (own->life == last_life)
-                    travelled += Vector2Distance(last_position, own->boat.position);
+                if (own->life == last_life) {
+                    float dx = own->boat.position.x - last_position.x;
+                    float dy = own->boat.position.y - last_position.y;
+                    travelled += hypotf(dx, dy);
+                }
                 last_life = own->life;
                 last_position = own->boat.position;
                 ++input_samples;
