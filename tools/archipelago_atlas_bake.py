@@ -343,7 +343,8 @@ class AtlasWorld(gen.World):
         if self.recipe is not None and self.recipe.native_mountain_v1:
             import native_terrain
             rough_keep = self.once('rough_keep', lambda: self.site_keep(ROUGH_KEEP))
-            native_terrain.apply(self, heights, keep, rough_keep, CELL, len(ROUGH_RINGS))
+            self.geography_cache['raised'] = native_terrain.apply(
+                self, heights, keep, rough_keep, CELL, len(ROUGH_RINGS))
         return heights
 
     def village_shelf(self, keep):
@@ -652,7 +653,13 @@ class AtlasWorld(gen.World):
         return (x1 - x, z1 - y)
 
     def uncut_terrain(self):
-        return self.once('terrain', lambda: gen.World.uncut_terrain(self))
+        def make():
+            terrain = gen.World.uncut_terrain(self)
+            if self.recipe is not None and self.recipe.native_mountain_v1:
+                import native_terrain
+                native_terrain.paint(terrain.land, self.geography_cache['raised'])
+            return terrain
+        return self.once('terrain', make)
 
     def coarse_routes(self):
         """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):

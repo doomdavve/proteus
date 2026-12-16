@@ -89,8 +89,47 @@ static int check_mountain(TerrainField field, float *baseline, uint8_t *mask)
     return 0;
 }
 
+static int check_colors(void)
+{
+    uint8_t rgb[3];
+    float face[] = { 0, 100, 0, 16, 100, 0, 0, 100, 16 };
+    CHECK(terrain_mountain_color(1, face, rgb));
+    CHECK(rgb[0] == 101 && rgb[1] == 128 && rgb[2] == 69);
+    face[4] = 116;
+    face[7] = 116; // Combined slope sqrt(2), heath instead of grass.
+    CHECK(terrain_mountain_color(1, face, rgb));
+    CHECK(rgb[0] == 114 && rgb[1] == 125 && rgb[2] == 86);
+    face[7] = 132;
+    CHECK(terrain_mountain_color(1, face, rgb));
+    CHECK(rgb[0] == 144 && rgb[1] == 143 && rgb[2] == 139);
+    face[7] = 200;
+    CHECK(terrain_mountain_color(1, face, rgb));
+    CHECK(rgb[0] == 109 && rgb[1] == 112 && rgb[2] == 121);
+
+    float wall[] = { 0, 500, 0, 0, 580, 0, 0, 500, 16 };
+    float reverse[] = { 0, 500, 0, 0, 500, 16, 0, 580, 0 };
+    uint8_t other[3];
+    CHECK(terrain_mountain_color(1, wall, rgb));
+    CHECK(rgb[0] == 168 && rgb[1] == 177 && rgb[2] == 190);
+    CHECK(terrain_mountain_color(1, reverse, other));
+    CHECK(memcmp(other, rgb, 3) == 0);
+
+    CHECK(!terrain_mountain_color(2, face, other));
+    CHECK(!terrain_mountain_color(1, NULL, other));
+    CHECK(!terrain_mountain_color(1, face, NULL));
+    wall[8] = 0;
+    CHECK(!terrain_mountain_color(1, wall, other));
+    wall[7] = 550;
+    CHECK(!terrain_mountain_color(1, wall, other));
+    face[4] = NAN;
+    CHECK(!terrain_mountain_color(1, face, other));
+    CHECK(memcmp(other, rgb, 3) == 0);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(check_colors() == 0);
     float baseline[count] = { 0 }, output[count];
     uint8_t mask[count] = { 0 };
     TerrainField field = { .width = side,

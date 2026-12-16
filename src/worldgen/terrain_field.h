@@ -48,4 +48,8 @@ typedef struct TerrainMountain {
 // in [0, 655.35]. On invalid input no output is written.
 bool terrain_mountain(const TerrainField *field, TerrainSeed seed, TerrainMountain mountain);
 
+// One face incident to a raised vertex. Supply three mesh XYZ triples in metres,
+// Y up, rounded as in the pack. Invalid or zero-area faces leave RGB unchanged.
+bool terrain_mountain_color(uint32_t version, const float xyz[9], uint8_t rgb[3]);
+
 #endif

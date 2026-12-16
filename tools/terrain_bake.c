@@ -12,15 +12,13 @@
 enum { SIDE = 53, COUNT = SIDE * SIDE };
 _Static_assert(sizeof(float) == 4, "terrain bake needs 32-bit floats");
 
-static bool bake(void)
+static bool heights(void)
 {
-    char magic[4];
     uint32_t header[4]; // version, seed, width, height
     int32_t metres[7]; // grid origin, steps, mountain centre and radius
     float summit, baseline[COUNT], output[COUNT];
     uint8_t mask[COUNT];
-    if (fread(magic, 1, 4, stdin) != 4 || memcmp(magic, "TRN1", 4)
-        || fread(header, sizeof(*header), 4, stdin) != 4 || header[2] != SIDE || header[3] != SIDE
+    if (fread(header, sizeof(*header), 4, stdin) != 4 || header[2] != SIDE || header[3] != SIDE
         || fread(metres, sizeof(*metres), 7, stdin) != 7
         || fread(&summit, sizeof(summit), 1, stdin) != 1
         || fread(baseline, sizeof(float), COUNT, stdin) != COUNT
@@ -36,6 +34,32 @@ static bool bake(void)
     TerrainMountain peak = { metres[4], metres[5], metres[6], summit };
     return terrain_mountain(&field, seed, peak)
         && fwrite(output, sizeof(float), COUNT, stdout) == COUNT && fflush(stdout) == 0;
+}
+
+static bool colors(void)
+{
+    uint32_t count;
+    // Two inland triangles per lattice cell, including the border.
+    uint8_t rgb[2 * (SIDE - 1) * (SIDE - 1)][3];
+    if (fread(&count, sizeof(count), 1, stdin) != 1 || !count || count > sizeof(rgb) / sizeof(*rgb))
+        return false;
+    for (uint32_t i = 0; i < count; ++i) {
+        float xyz[9];
+        if (fread(xyz, sizeof(float), 9, stdin) != 9 || !terrain_mountain_color(1, xyz, rgb[i]))
+            return false;
+    }
+    return fgetc(stdin) == EOF && !ferror(stdin)
+        && fwrite(rgb, sizeof(*rgb), count, stdout) == count && fflush(stdout) == 0;
+}
+
+static bool bake(void)
+{
+    char magic[4];
+    if (fread(magic, 1, 4, stdin) != 4)
+        return false;
+    if (!memcmp(magic, "RGB1", 4))
+        return colors();
+    return !memcmp(magic, "TRN1", 4) && heights();
 }
 
 int main(void)

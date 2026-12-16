@@ -1,5 +1,7 @@
 #include "worldgen/terrain_field.h"
 
+#include <math.h>
+
 static int64_t coordinate(int32_t origin, int32_t step, size_t index)
 {
     return origin + (int64_t)index * step;
@@ -148,5 +150,38 @@ bool terrain_mountain(const TerrainField *field, TerrainSeed seed, TerrainMounta
             }
         }
     }
+    return true;
+}
+
+// Compare squared rise/run without dividing by the vertical component of the
+// normal. A vertical face is rock and either winding gives the same colour.
+bool terrain_mountain_color(uint32_t version, const float xyz[9], uint8_t rgb[3])
+{
+    if (version != TERRAIN_VERSION || !xyz || !rgb)
+        return false;
+    double ax = (double)xyz[3] - xyz[0], ay = (double)xyz[4] - xyz[1], az = (double)xyz[5] - xyz[2];
+    double bx = (double)xyz[6] - xyz[0], by = (double)xyz[7] - xyz[1], bz = (double)xyz[8] - xyz[2];
+    double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    double rise = nx * nx + nz * nz, run = ny * ny;
+    if (!isfinite(rise + run) || rise + run == 0)
+        return false;
+
+    // Broad bands keep adjacent rock planes legible. Retain the pale upper
+    // crest above the Lofoten palette's 440 m break, even on steep spires.
+    static const uint8_t grass[] = { 101, 128, 69 }, heath[] = { 114, 125, 86 };
+    static const uint8_t granite[] = { 144, 143, 139 }, wall[] = { 109, 112, 121 };
+    static const uint8_t crest[] = { 205, 211, 217 }, spire[] = { 168, 177, 190 };
+    bool steep = rise > 3.5 * 3.5 * run;
+    const uint8_t *color;
+    if (rise <= run)
+        color = grass;
+    else if (rise <= 1.5 * 1.5 * run)
+        color = heath;
+    else if ((double)xyz[1] + xyz[4] + xyz[7] >= 3 * 440)
+        color = steep ? spire : crest;
+    else
+        color = steep ? wall : granite;
+    for (size_t i = 0; i < 3; ++i)
+        rgb[i] = color[i];
     return true;
 }

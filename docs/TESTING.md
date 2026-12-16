@@ -414,11 +414,13 @@ macOS and Linux workflows do on manual dispatch and release tags. The module and
 
 The experimental C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
-mountain heights, clipping and protected samples on a synthetic field. It runs without
+mountain heights, clipping and protected samples on a synthetic field. It also checks
+slope colours, winding and rejection of degenerate faces. It runs without
 baking a pack or loading graphics. In the worldgen lane, `native_terrain` drives
 `terrain_bake` with malformed and repeat requests and compares the experimental Lofoten
-heights with the ordinary recipe on the actual seed 22 field before meshing. It checks that
-the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
+heights with the ordinary recipe on the actual seed 22 field before meshing. A small
+mesh checks that painting touches only incident solid faces and preserves their geometry.
+The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
 ferry calls and movement of a shared water vertex. Run the comparison separately on full bakes.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still

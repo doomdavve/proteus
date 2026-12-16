@@ -43,6 +43,27 @@ def apply(world, heights, keep, rough_keep, cell, rings):
     for old, new, writable in zip(before, after, mask):
         if not old <= new <= GROUND_LIMIT_M or (not writable and old != new):
             raise ValueError('invalid native mountain output')
+    raised = set()
     for k, old, new in zip(indices, before, after):
         if new > old:
             heights[k] = new
+            # Mesh X is reflected from simulation X.
+            raised.add(((k % size - world.ox) * cell, (world.oy - k // size) * cell))
+    return raised
+
+
+def paint(land, raised):
+    """Batch just the solid faces incident to raised mesh vertices, after rounding."""
+    faces = [i for i, (tri, _) in enumerate(land)
+             if tri[3] and any((x, z) in raised for x, _, z in tri[:3])]
+    if not faces:
+        return
+    request = bytearray(struct.pack('=4sI', b'RGB1', len(faces)))
+    for i in faces:
+        a, b, c, _ = land[i][0]
+        request.extend(struct.pack('=9f', *a, *b, *c))
+    result = subprocess.run([TOOL], input=request, stdout=subprocess.PIPE, check=True)
+    if len(result.stdout) != 3 * len(faces):
+        raise ValueError('invalid native mountain colours')
+    for i, rgb in zip(faces, struct.iter_unpack('3B', result.stdout)):
+        land[i] = land[i][0], rgb

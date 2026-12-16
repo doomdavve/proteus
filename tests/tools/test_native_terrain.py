@@ -44,6 +44,23 @@ class NativeTerrain(unittest.TestCase):
         for value in (float('nan'), float('inf'), -1, 656):
             run(header + struct.pack('=f', value) + plane[4:] + mask)
 
+        faces = struct.pack('=4sI9f', b'RGB1', 1, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+        self.assertEqual(run(faces, True), bytes((101, 128, 69)))
+        for bad in (faces[:-1], faces + b'0', faces[:8] + bytes(36),
+                    struct.pack('=4sI', b'RGB1', 0), struct.pack('=4sI', b'RGB1', 2**32-1)):
+            run(bad)
+
+    def test_paint(self):
+        a, b, c = (-16, 120, 0), (0, 120, 0), (0, 120, 16)
+        d, e = (-16, 280, 16), (16, 120, 16)
+        faces = [(a, b, c, True), (c, d, a, True), (b, e, c, True), (a, a, a, False)]
+        base = (1, 2, 3)
+        land = [(face, base) for face in faces]
+        native.paint(land, {(-16, 0)})
+        self.assertEqual([tri for tri, _ in land], faces)
+        self.assertEqual([rgb for _, rgb in land],
+                         [(101, 128, 69), (109, 112, 121), base, base])
+
     def test_recipe(self):
         candidate = json.loads((RECIPES / 'lofoten-native.json').read_bytes())
         peak = candidate.pop('native_mountain_v1')

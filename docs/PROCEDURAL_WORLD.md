@@ -164,7 +164,7 @@ seed. Build the helper in the repository's `build/` directory, then run
 ```sh
 cmake --build build --target terrain_bake
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
-  --recipe tools/recipes/lofoten-native.json --output build/ng4-native
+  --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
 
 Compare the two bake directories above before [capturing matching views](COMMAND_LINE.md#rendering-captures-and-profiling).
@@ -174,16 +174,24 @@ horizontal coordinates and every water and structure face, including shared vert
 The report counts changes to terrain heights, incident faces, colours and ground samples.
 
 ```sh
-python3 tools/compare_terrain.py build/tw2/lofoten build/ng4-native
+python3 tools/compare_terrain.py build/tw2/lofoten build/ng6-native
 ```
 
-[The adapter](../tools/native_terrain.py) passes one local request to
+[The adapter](../tools/native_terrain.py) passes a local height request to
 [`terrain_bake`](../tools/terrain_bake.c) on stdin. The native-endian, unpadded header
 (Python `=4s4I7if`) contains `TRN1`, terrain version 1, seed, width and height (both 53),
 origin X/Z, signed X/Z steps, peak X/Z, radius and float32 summit height. A row-major float32
 plane of post-stamp heights in 0..655.35 m follows, then one byte per sample (1 writable,
 0 protected). EOF ends the request. Stdout holds just the resulting float32 plane.
 The adapter copies only raised samples back into the existing Python mesher and ground table.
+
+After mesh rounding, the adapter sends a second request for the solid land triangles
+that touch a raised sample. The native-endian header (`=4sI`) holds `RGB1` and the face
+count (1..5408). Each face supplies three float32 XYZ triples in mesh metres with Y up.
+The helper rejects non-finite or zero-area faces. It returns one RGB byte triple per face
+in order. The v1 palette uses grass up to a rise of 1 m per horizontal metre and heath
+up to 1.5. Granite covers steeper faces, darker above a slope of 3.5 and paler where
+the mean face height reaches 440 m. Only face colours change in this pass.
 
 The mask freezes water and the three lattice rings around it, including mixed cells and the toe.
 It also preserves every candidate settlement shelf including its 100 m fade and the larger

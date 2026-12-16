@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG5 review prepared 2026-12-16. The offline mountain remains experimental.
-**Open** — User review of the silhouette and steep shoulder, materials and load-time replay.
+**State** — NG6 materials implemented 2026-12-16 on the experimental offline mountain.
+**Open** — In-memory replay, load inputs, runtime trial, cost and artistic review.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — Wait for user review of NG5 before NG6. Resolve any shape changes before materials.
+**Next** — NG7. Replay the mesh update against the NG6 offline fixture.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -58,7 +58,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] NG3 | **One mountain.** Implement the asymmetric profile and ribs in C over NG1's grid. Preserve protected cells and water. Test summit, saddle, clipping, zero influence outside the footprint and identical seeded output. |
 | [x] NG4 | **Offline adapter.** Invoke the library through a small native tool from an experimental recipe. Feed its field into existing Python meshing. Document the interchange and rebuild command. Test invalid inputs, repeat output and unchanged legacy generation. |
 | [x] NG5 | **First visual comparison.** Bake a separate candidate and compare water, settlements, calls and routes against baseline. Test the comparison with a deliberately changed record. Inspect VR2 CPU/GPU pairs and record geometry cost and observations. Show the user the same views before expanding the style. Keep an unreviewed variant experimental. |
-| [ ] NG6 | **Terrain materials.** Add slope-driven granite and grassy ledges to the experimental C path. Check steep, flat and degenerate faces and inspect the same noon and sunset views. Preserve NG5 geometry. |
+| [x] NG6 | **Terrain materials.** Add slope-driven granite and grassy ledges to the experimental C path. Check steep, flat and degenerate faces and inspect the same noon and sunset views. Preserve NG5 geometry. |
 | [ ] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
 | [ ] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [ ] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
@@ -96,13 +96,14 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- Stop at NG5 for user review. Open `build/ng5-cpu.html` and `build/ng5-gpu.html` locally.
-  Rebuild with NG1, NG4 and NG5 below. Control `135ffc8d05d5` is left, candidate `81466a1e2f7f` right.
-- The 590 m summit and 448 m shoulder keep the fjord gap. The mask beside a candidate village
-  produces a near-vertical wall. See the NG5 detail pair before deciding whether to keep it.
-- Navigation records and topology match. Unless the user requests a shape change, preserve
-  NG5 heights, indices and ground samples for NG6. Compare both renderers again.
-- No user acceptance or promotion. Keep the existing Lofoten recipe and shipped assets untouched.
+- The user chose to keep the sharp spires. Preserve the steep shoulder beside the protected
+  village site and NG5 geometry. Materials and the overall style remain experimental.
+- For NG7 compare NG1's `build/ng-baseline` (`135ffc8d05d5`) with `build/ng6-native`
+  (`0374510271de`). Rebuild with the baseline and NG6 commands. All indices and X/Z match.
+- Expect 195 raised vertices, 503 incident faces and 67 changed ground samples. Use
+  `terrain_mountain_color(1, xyz, rgb)` on final mesh XYZ triples, including boundary faces.
+  Python rounds each mesh coordinate to four decimals before float32 conversion.
+- Keep ordinary recipes and shipped assets untouched. No runtime trial or promotion yet.
 
 ## NG1 boundary
 
@@ -307,4 +308,51 @@ stamp outright would also need the competing pre-peak heights and limits.
       --hdr off --water-style classic --camera-distance 24 --camera-height 4 \
       --screenshot build/ng5-mask/low-$p.png
   done
+  ```
+
+- 2026-12-16 — NG6, macOS arm64 Debug. The user chose to keep the sharp spires.
+  Left the profile and protected shoulder unchanged. Added [v1 slope colours](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+  to the experimental bake. Six focused tests, clang-format and the NG3 sanitizer commands
+  passed. Checks cover flat grass, diagonal slopes, steep granite, vertical and reversed
+  faces, collinear and repeated points, invalid streams and untouched neighbours.
+
+  Comparing NG5 (`81466a1e2f7f`) with NG6 (`0374510271de`) found zero changes to
+  coordinates, indices, ground samples, settlement and navigation records. The NG6
+  repeat pack and the NG5 and NG6 atlas files each matched byte for byte.
+  Checked the decoded SCEN indices against the NG1 to NG5 vertex changes.
+  Exactly those 503 incident faces changed colour, with 10 grass,
+  16 heath and 477 granite. Pack size rose by 280 bytes to 5,179,424.
+
+  Inspected the six CPU and six GPU pairs at 320×200, 3 s, noon and sunset with audio
+  disabled. Poses matched and both renderers loaded the atlas. The light crown is
+  broken up by darker steep facets. The notch and bright fjord gap remain open.
+  The change is subtle at this distance, especially at sunset. The low CPU detail
+  shows the same steep wall and sharper tonal divisions on the spires. Individual
+  grassy ledges are hard to pick out in the wide shots. Both village pairs and
+  the CPU cliff pairs were byte-identical. The GPU cliff outline looked unchanged.
+  The sandboxed GPU run stalled before its first shot. The retry with graphics
+  access passed. No human drive, cross-platform check or user review of materials.
+
+  To recreate the NG5 control, run NG4's native bake and NG5's atlas and capture
+  commands at `dd2f693` in a separate worktree. Use those control directories below.
+
+  ```sh
+  cmake --build build --target terrain_bake validate_terrain_field -j 6
+  ctest --test-dir build -R '^(terrain_field|native_terrain|world_pack|world_recipe|test_time|module_includes)$' --output-on-failure
+  for out in build/ng6-native build/ng6-repeat; do
+    python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 --recipe tools/recipes/lofoten-native.json --output "$out"
+  done
+  cmp build/ng6-native/world.pack build/ng6-repeat/world.pack
+  python3 tools/compare_terrain.py build/ng4-native build/ng6-native
+  python3 tools/compare_terrain.py build/ng-baseline build/ng6-native
+  ./build/water_atlas_bake --pack build/ng6-native/world.pack --out build/ng6-native/water_atlas.bin
+  cmp build/ng4-native/water_atlas.bin build/ng6-native/water_atlas.bin
+  python3 tools/world_review.py --pack build/ng6-native/world.pack --output build/ng6-native-cpu --renderer cpu
+  python3 tools/world_review.py --compare build/ng5-native-cpu build/ng6-native-cpu --output build/ng6-cpu.html
+  python3 tools/world_review.py --pack build/ng6-native/world.pack --output build/ng6-gpu-review --renderer gpu
+  python3 tools/world_review.py --compare build/ng5-native-gpu build/ng6-gpu-review --output build/ng6-gpu-review.html
+  ./build/wake_velocity --no-audio --verbose --world-pack build/ng6-native/world.pack \
+    --start 1120,-848,167 --renderer cpu --lighting-hour 12 --time 3 --resolution low \
+    --hdr off --water-style classic --camera-distance 24 --camera-height 4 \
+    --screenshot build/ng6-native/low.png
   ```
