@@ -12,7 +12,7 @@ PLANE = struct.Struct(f'={SIDE * SIDE}f')
 
 
 def apply(world, heights, keep, rough_keep, cell, rings):
-    """Raise unprotected inland samples in place, retaining every untouched Python float."""
+    """Raise inland samples in place and return the raised mesh points and eligibility mask."""
     peak = world.recipe.native_mountain_v1
     x, z = map(int, peak.points[0])
     offset = SIDE // 2 * cell
@@ -49,7 +49,7 @@ def apply(world, heights, keep, rough_keep, cell, rings):
             heights[k] = new
             # Mesh X is reflected from simulation X.
             raised.add(((k % size - world.ox) * cell, (world.oy - k // size) * cell))
-    return raised
+    return raised, mask
 
 
 def paint(land, raised):

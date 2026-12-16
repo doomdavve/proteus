@@ -415,8 +415,12 @@ macOS and Linux workflows do on manual dispatch and release tags. The module and
 The experimental C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks
-slope colours, winding and rejection of degenerate faces. It runs without
-baking a pack or loading graphics. In the worldgen lane, `native_terrain` drives
+slope colours, winding and rejection of degenerate faces. The companion `terrain_mesh`
+test covers shared corners, seam colours, protected neighbours, ground maxima and
+failure before mutation. Both run without baking a pack or loading graphics.
+The [NG7 comparison](NATIVE_TERRAIN_PLAN.md#dated-evidence) runs the mesh validator
+with both full bakes, their water atlases and the experimental mask.
+In the worldgen lane, `native_terrain` drives
 `terrain_bake` with malformed and repeat requests and compares the experimental Lofoten
 heights with the ordinary recipe on the actual seed 22 field before meshing. A small
 mesh checks that painting touches only incident solid faces and preserves their geometry.

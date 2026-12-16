@@ -343,8 +343,9 @@ class AtlasWorld(gen.World):
         if self.recipe is not None and self.recipe.native_mountain_v1:
             import native_terrain
             rough_keep = self.once('rough_keep', lambda: self.site_keep(ROUGH_KEEP))
-            self.geography_cache['raised'] = native_terrain.apply(
+            raised, mask = native_terrain.apply(
                 self, heights, keep, rough_keep, CELL, len(ROUGH_RINGS))
+            self.geography_cache.update(raised=raised, native_mask=mask)
         return heights
 
     def village_shelf(self, keep):

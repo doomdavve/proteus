@@ -198,6 +198,14 @@ It also preserves every candidate settlement shelf including its 100 m fade and 
 `ROUGH_KEEP` exclusion radii. The additional roughness fade affects shore rings alone.
 Ordinary recipes use the Python path without the helper. Pack and atlas formats are unchanged.
 
+The [in-memory replay](../src/worldgen/terrain_mesh.h) takes the same parameters and
+eligibility mask. Each writable sample must map to exactly one aligned terrain vertex
+after reflecting X. Replay reads baseline heights there, rounds raised heights to four
+decimals for the mesh and recolours all incident faces. It rejects changes to vertices
+shared with water or structures before writing. Ground maxima use the raised field heights
+before mesh rounding, rounded to the nearest centimetre with ties to even. No SCEN
+bounds are stored. Apply once to a fresh pack before building render tiles and bounds.
+
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
 manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the
 bake's quarter turns. They only raise heights, so they cannot change the water, its shoreline or collision.
