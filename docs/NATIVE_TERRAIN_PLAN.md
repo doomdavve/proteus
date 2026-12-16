@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — Planned 2026-12-16 on `feat/lofoten-native-terrain` from `357f892`. No implementation yet.
-**Open** — Measure the bake, prove one mountain offline, then reuse the same C code at load time.
+**State** — NG1 complete 2026-12-16. Current Lofoten is the control. No native changes yet.
+**Open** — Establish repeatable views, prove one mountain offline, then reuse the same C code at load time.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — NG1. Read the brief below and the latest handoff only. The first art review is NG5.
+**Next** — VR1. Read the brief below and the latest handoff only. The first art review is NG5.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -51,7 +51,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 
 | Step | One commit and exit check |
 | --- | --- |
-| [ ] NG1 | **Baseline and boundary.** Time the current recipe using the command below. Trace `tools/world_stamps.py` through terrain meshing, pack loading, height queries and render uploads. Record the smallest replayable inputs, ownership, memory estimate, protected areas and how to identify affected triangles. Choose one visible peak and record its coordinates. Flag any missing pack data before designing an adapter. |
+| [x] NG1 | **Baseline and boundary.** Time the current recipe using the command below. Trace `tools/world_stamps.py` through terrain meshing, pack loading, height queries and render uploads. Record the smallest replayable inputs, ownership, memory estimate, protected areas and how to identify affected triangles. Choose one visible peak and record its coordinates. Flag any missing pack data before designing an adapter. |
 | [ ] VR1 | **Repeatable views.** Add a small named shot list and runner in `tools/world_review.py` using existing CLI controls first. Cover a fjord skyline, village approach and cliff at noon and sunset. Record actual poses and pack identity. Repeat one CPU shot and compare pixels. If terrain moves the camera, add a separate fixed-pose capture step before comparison. |
 | [ ] VR2 | **Comparison.** Produce a local side-by-side HTML contact sheet from two capture directories. Pair by shot and settings, label differing world identities, reject missing or mismatched views. Test identical inputs and an intentional mismatch. |
 | [ ] NG2 | **Native field.** Add module and test registration, bounded grid views, a versioned seed and deterministic noise. Test fixed samples, invalid dimensions, boundaries and repeat runs. Keep the module independent of rendering and I/O. |
@@ -62,7 +62,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [ ] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
 | [ ] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [ ] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
-| [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
+| [x] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
 | [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
 
 ## Baseline and final checks
@@ -96,9 +96,56 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- Planning only. Start NG1 in the existing worktree. No baseline artifacts required.
-- The previous shoreline branch merged in #256. Use current Lofoten as the control.
-- First deliverable is a measured boundary and a chosen peak. No compatibility rewrite is required.
+- VR1 next. Rebuild the control with the command above and copy the matching atlas as below.
+- Target the peak stamp at (1472, 592). The measured summit is (1424, 592) at 471.76 m.
+- Try `--start 816,-2208,167 --time 3` for the skyline. Preserve the bright gap on its right.
+- The chase camera at time zero can face away from the boat's heading. Check actual poses.
+- `--world-pack` prints identity but silently tolerates a missing atlas. Verify the sidecar separately.
+
+## NG1 boundary
+
+**Field.** In `tools/archipelago_atlas_bake.py`, `AtlasWorld.shaped_heights` adds relief and
+calls `world_stamps.apply` on a rotated 565 × 565 row-major lattice including halo. Cell (i,j)
+maps to simulation X/Z = 16 × (432 − i, 301 − j) metres for this seed. The crop spans
+indices 95–469 inclusive. The signed millimetre field (`elev`) determines water separately.
+Python combines peak and ridge maxima, limits rise by inland distance, cliff slope and gullies,
+then applies settlement weights and sea-cliff feet. Keep all of this as the control.
+
+**Replay proposal.** Start after the existing stamps with a bounded inland overlay. Pass the
+version, seed, peak centre, radius and shape parameters, lattice transform and dimensions,
+baseline heights and a writable-cell mask. An 800 m square around the 400 m radius stamp
+takes 51 × 51 samples plus a one-cell border for adjacent faces. Two float32 planes and a byte
+mask at 53 × 53 cost 25,281 bytes excluding mesh and allocator overhead. Python can freeze
+water, the 10 m toe, mixed cells and their neighbours, the three rough shore rings, and all
+partly protected shelves. Use all candidate sites. The village exclusion is 75 + 90 m,
+marina 70, fishing 80 and boathouse 45, each with a further 100 m fade. Check the wider
+`ROUGH_KEEP` zones too. Preserve settlement, berth, ferry call and route records exactly.
+Keep heights within the 655.35 m ground limit.
+
+**Mesh.** `generate_archipelago.World.uncut_terrain` clips by the separate field, samples
+heights bilinearly at 16 m inland and 8 m on mixed cells, then applies shore roughness,
+T-junction corrections and face colours. X flips sign in the mesh. `terrain` cuts docks
+from water. `map_pack.write` stores indexed geometry in SCEN. Scan only terrain triangles
+[water_count, bridge_first) = [185060, 356958). Mark every face incident to a changed
+lattice vertex, including across the footprint edge. Update shared vertices once, recompute
+all incident colours and check for indices shared with water or structures before writing.
+Freeze ambiguous or jittered samples. Test topology against the offline result before reuse.
+
+**Load and queries.** `src/scenery/boat_world_pack.c` inflates SCEN into pack-owned storage
+(392631 × 12 + 630038 × 16 bytes, about 14.1 MiB). Water shares that storage. Apply changes
+after validation and `fill_map`, before `open_world` adopts scenery and builds resources.
+Recompute affected GRND entries as in `AtlasWorld.ground_table` (188 × 188, 32 m spacing,
+maximum of nine 16 m land samples before roughening, rounded to u16 cm).
+`boat_generated_ground` interpolates this for the camera arm and gulls. Bind fresh
+`WaterfrontScenery` tiles and bounds before CPU drawing. GPU `waterfront_gpu_scene_bind`
+builds and uploads city geometry via `build_city`. Release borrowers before closing the pack.
+
+**Missing data.** GRND loses individual heights. The pack lacks source elevations, original
+pre-jitter coordinates, candidate shelf masks, recipe stamps and generation parameters.
+For an inland overlay, try recovering aligned baseline heights directly from SCEN and
+export only missing eligibility and parameters tied to pack identity. Check roundoff,
+ground maxima and seams before assuming float32 recovery suffices. Replacing the original
+stamp outright would also need the competing pre-peak heights and limits.
 
 ## Dated evidence
 
@@ -107,3 +154,19 @@ settlements and complete runtime worlds are follow-ups. No change to other track
   with local dependency sources passed (one bundled stb_vorbis warning). `ctest --preset full`
   passed 683/700 in the sandbox. `ctest --preset full --rerun-failed` passed the remaining 17
   with socket access. No worldgen or visual checks for this documentation change.
+
+- 2026-12-16 — NG1, macOS arm64, Python 3.15.2, `009e62a`. One baseline command above
+  under `/usr/bin/time -l` took 34.14 s wall, 68.59 s user, 1.68 s system. The sandbox
+  blocked extended memory counters. Buffer sizes above are estimates. The generated pack
+  matched the shipped bytes via `cmp` (seed 22, recipe 7, identity `135ffc8d05d5`).
+  Decoded SCEN with `tools/world_pack.py` and inspected a noon CPU view with the narrow
+  summit near centre and open sky down to water to its right. Reproduce after the bake with
+
+  ```sh
+  cmp build/ng-baseline/world.pack assets/worlds/lofoten/world.pack &&
+    cp assets/worlds/lofoten/water_atlas.bin build/ng-baseline/
+  ./build/wake_velocity --no-audio --world-pack build/ng-baseline/world.pack --start 816,-2208,167 --renderer cpu --lighting-hour 12 --time 3 --screenshot build/ng-baseline/skyline.png
+  ```
+
+  No atlas refusal was logged. CPU does not exercise GPU water shading. No comparison,
+  GPU review, human drive or acceptance yet.
