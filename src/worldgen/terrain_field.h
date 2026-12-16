@@ -1,0 +1,40 @@
+#ifndef PROTEUS_TERRAIN_FIELD_H
+#define PROTEUS_TERRAIN_FIELD_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+enum { TERRAIN_VERSION = 1, TERRAIN_MAX_SIDE = 4096 };
+
+typedef struct TerrainSeed {
+    uint32_t version, seed;
+} TerrainSeed;
+
+// Caller-owned contiguous row-major planes. Counts are elements, heights and coordinates
+// are metres. A zero mask byte protects the baseline. Output is separate from both inputs.
+typedef struct TerrainField {
+    size_t width, height;
+    int32_t origin_x, origin_z, step_x, step_z;
+    const float *baseline;
+    size_t baseline_count;
+    const uint8_t *writable;
+    size_t writable_count;
+    float *output;
+    size_t output_count;
+} TerrainField;
+
+typedef struct TerrainSample {
+    size_t index;
+    int32_t x, z;
+} TerrainSample;
+
+// Check layout and coordinate range only. Neither function reads or changes plane contents.
+bool terrain_field_valid(const TerrainField *field);
+bool terrain_field_sample(const TerrainField *field, size_t i, size_t j, TerrainSample *sample);
+
+// Smooth value noise in [-1,1]. Inputs are in noise lattice units in [-2^31,2^31).
+// Unsupported versions and invalid coordinates fail without changing the result.
+bool terrain_noise(TerrainSeed seed, double x, double z, float *result);
+
+#endif

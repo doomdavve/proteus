@@ -6,6 +6,7 @@ import re
 import tempfile
 
 GRAPH = {
+    'worldgen': set(),
     'core': set(), 'json': set(), 'platform': set(), 'audio': set(),
     'scenery': {'core'}, 'net': {'core'}, 'render': {'scenery', 'platform'},
     'plugins': {'core', 'json', 'platform'},

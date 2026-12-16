@@ -1,0 +1,5 @@
+add_executable(validate_terrain_field tests/worldgen/validate_terrain_field.c)
+target_link_libraries(validate_terrain_field PRIVATE proteus_worldgen)
+target_compile_options(validate_terrain_field PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME terrain_field COMMAND validate_terrain_field)
+set_tests_properties(terrain_field PROPERTIES LABELS "cpu;quick")

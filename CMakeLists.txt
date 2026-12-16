@@ -89,6 +89,7 @@ include(cmake/SunVox.cmake) # Mandatory pinned SDK, shared by native and web pac
 
 # Modules, in dependency order. Each owns a CMakeLists.txt beside its sources.
 add_subdirectory(src/core)
+add_subdirectory(src/worldgen)
 add_subdirectory(src/scenery)
 add_subdirectory(src/json)
 add_subdirectory(src/plugins)
