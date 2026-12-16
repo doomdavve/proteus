@@ -12,7 +12,9 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import archipelago_atlas_bake as bake
+import compare_terrain
 import native_terrain as native
+import world_pack
 import world_recipe
 
 RECIPES = ROOT / 'tools/recipes'
@@ -66,6 +68,28 @@ class NativeTerrain(unittest.TestCase):
         heights[centre + 8] = 655.35000001
         with self.assertRaisesRegex(ValueError, 'baseline'):
             native.apply(world, heights, keep, rough, 16, 3)
+
+    def test_changed_ferry_calls(self):
+        control = world_pack.read_bytes((ROOT / 'assets/worlds/lofoten/world.pack').read_bytes())
+        candidate = dict(control, services=[dict(s) for s in control['services']])
+        compare_terrain.compare_records(control, candidate)
+        ferry = next(s for s in candidate['services'] if s['id'] == 'ferry_tour')
+        # Both berths still exist and the call count and times are unchanged.
+        ferry['later_berth_1'], ferry['later_berth_2'] = ferry['later_berth_2'], ferry['later_berth_1']
+        world_pack.validate(candidate)
+        with self.assertRaisesRegex(ValueError, 'services'):
+            compare_terrain.compare_records(control, candidate)
+
+    def test_shared_water_vertex(self):
+        control = dict(water=1, bridge_first=2, triangles=[0, 1, 2, 0, 2, 1, 3, 0],
+                       vertices=[0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 3, 1])
+        points = control['vertices'].copy()
+        candidate = dict(control, vertices=points)
+        points[10] += 1
+        self.assertEqual(compare_terrain.compare_mesh(control, candidate), (1, 1, 0))
+        points[7] += 1
+        with self.assertRaisesRegex(ValueError, 'water'):
+            compare_terrain.compare_mesh(control, candidate)
 
     def test_lofoten(self):
         with patch.object(native, 'apply', side_effect=AssertionError('legacy called adapter')):

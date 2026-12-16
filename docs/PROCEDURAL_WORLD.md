@@ -167,6 +167,16 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng4-native
 ```
 
+Compare the two bake directories above before [capturing matching views](COMMAND_LINE.md#rendering-captures-and-profiling).
+The check reads both manifests and validated world packs. It requires the same settlements,
+voyages and all pack records outside scenery and ground heights. It checks mesh topology,
+horizontal coordinates and every water and structure face, including shared vertices.
+The report counts changes to terrain heights, incident faces, colours and ground samples.
+
+```sh
+python3 tools/compare_terrain.py build/tw2/lofoten build/ng4-native
+```
+
 [The adapter](../tools/native_terrain.py) passes one local request to
 [`terrain_bake`](../tools/terrain_bake.c) on stdin. The native-endian, unpadded header
 (Python `=4s4I7if`) contains `TRN1`, terrain version 1, seed, width and height (both 53),

@@ -417,7 +417,9 @@ The experimental C17 library `proteus_worldgen` has a small `terrain_field` test
 mountain heights, clipping and protected samples on a synthetic field. It runs without
 baking a pack or loading graphics. In the worldgen lane, `native_terrain` drives
 `terrain_bake` with malformed and repeat requests and compares the experimental Lofoten
-heights with the ordinary recipe on the actual seed 22 field before meshing.
+heights with the ordinary recipe on the actual seed 22 field before meshing. It checks that
+the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
+ferry calls and movement of a shared water vertex. Run the comparison separately on full bakes.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running
