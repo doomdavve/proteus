@@ -37,4 +37,15 @@ bool terrain_field_sample(const TerrainField *field, size_t i, size_t j, Terrain
 // Unsupported versions and invalid coordinates fail without changing the result.
 bool terrain_noise(TerrainSeed seed, double x, double z, float *result);
 
+typedef struct TerrainMountain {
+    int32_t x, z, radius;
+    float height;
+} TerrainMountain;
+
+// Raise eligible positive heights towards a broken crest facing -Z. The caller must
+// mask water (including any positive samples used to mesh the shore) and shelves.
+// All distances are metres. Radius and summit height are positive, all heights are
+// in [0, 655.35]. On invalid input no output is written.
+bool terrain_mountain(const TerrainField *field, TerrainSeed seed, TerrainMountain mountain);
+
 #endif

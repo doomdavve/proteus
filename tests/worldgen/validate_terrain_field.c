@@ -12,9 +12,85 @@
         }                                                                                          \
     } while (0)
 
+enum { side = 53, count = side * side, summit = count / 2 };
+
+static int check_mountain(TerrainField field, float *baseline, uint8_t *mask)
+{
+    TerrainSeed seed = { 1, 22 };
+    TerrainMountain peak = { 1472, 592, 400, 590 };
+    float *output = field.output;
+    for (size_t i = 0; i < count; ++i) {
+        baseline[i] = 1;
+        mask[i] = 1;
+    }
+    CHECK(terrain_mountain(&field, seed, peak));
+    CHECK(output[summit] == 590);
+    // Columns run towards -X. Shoulder, saddle and open side of the fjord.
+    CHECK(output[summit + 12] > 440 && output[summit + 12] < 450);
+    CHECK(output[summit + 7] > 325 && output[summit + 7] < 335);
+    CHECK(output[summit + 6] > 380 && output[summit + 8] > 370);
+    CHECK(output[summit - 12] == 1);
+    // Follow two ribs and the gully between them down the front face.
+    for (int j = 5; j <= 9; ++j) {
+        float *row = &output[summit + j * side];
+        CHECK(row[10] > row[7] + 100 && row[4] > row[7] + 100);
+        CHECK(row[0] > row[2] + 60 && row[0] > row[-3] + 60);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        TerrainSample point;
+        CHECK(terrain_field_sample(&field, i % side, i / side, &point));
+        int dx = point.x - peak.x, dz = point.z - peak.z;
+        if (dx * dx + dz * dz >= peak.radius * peak.radius || dx >= 176)
+            CHECK(output[i] == baseline[i]);
+        if (i != summit)
+            CHECK(output[i] >= baseline[i] && output[i] < peak.height);
+    }
+
+    float repeat[count];
+    field.output = repeat;
+    CHECK(terrain_mountain(&field, seed, peak));
+    CHECK(memcmp(output, repeat, sizeof(repeat)) == 0);
+    CHECK(terrain_mountain(&field, (TerrainSeed) { 1, 23 }, peak));
+    CHECK(memcmp(output, repeat, sizeof(repeat)) != 0);
+
+    // Clip the view to the summit column and its neighbour. Higher land, zero
+    // elevations and masked positive samples (including shore feet) all survive.
+    field.origin_x = peak.x;
+    field.origin_z = peak.z;
+    field.width = 2;
+    field.height = 3;
+    mask[0] = 0;
+    baseline[0] = 0.5f;
+    baseline[1] = 0;
+    baseline[2] = 655.35f;
+    repeat[6] = -1;
+    CHECK(terrain_mountain(&field, seed, peak));
+    CHECK(memcmp(baseline, repeat, 3 * sizeof(float)) == 0);
+    CHECK(repeat[3] == output[summit + side + 1]);
+    CHECK(repeat[4] == output[summit + side * 2]);
+    CHECK(repeat[5] == output[summit + side * 2 + 1] && repeat[6] == -1);
+
+    repeat[0] = -1;
+    CHECK(!terrain_mountain(NULL, seed, peak));
+    CHECK(!terrain_mountain(&field, (TerrainSeed) { 2, 22 }, peak));
+    TerrainMountain bad = peak;
+    bad.radius = 0;
+    CHECK(!terrain_mountain(&field, seed, bad));
+    bad = peak;
+    bad.height = INFINITY;
+    CHECK(!terrain_mountain(&field, seed, bad));
+    bad.height = 655.36f;
+    CHECK(!terrain_mountain(&field, seed, bad));
+    baseline[5] = NAN;
+    CHECK(!terrain_mountain(&field, seed, peak));
+    baseline[5] = -1;
+    CHECK(!terrain_mountain(&field, seed, peak));
+    CHECK(repeat[0] == -1);
+    return 0;
+}
+
 int main(void)
 {
-    enum { side = 53, count = side * side };
     float baseline[count] = { 0 }, output[count];
     uint8_t mask[count] = { 0 };
     TerrainField field = { .width = side,
@@ -98,5 +174,5 @@ int main(void)
         }
     }
     CHECK(memcmp(baseline, output, sizeof(output)) == 0);
-    return 0;
+    return check_mountain(field, baseline, mask);
 }

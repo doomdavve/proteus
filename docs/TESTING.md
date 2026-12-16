@@ -413,8 +413,9 @@ which runs it) skips them; `archipelago_shipped` keeps the shipped pack's hash c
 macOS and Linux workflows do on manual dispatch and release tags. The module and data list is in `AGENTS.md`.
 
 The experimental C17 library `proteus_worldgen` has a small `terrain_field` test in
-`quick` and `full`. It checks caller buffer sizes, grid transforms and repeatable v1 noise
-without baking a pack or loading graphics.
+`quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
+mountain heights, clipping and protected samples on a synthetic field. It runs without
+baking a pack or loading graphics.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running

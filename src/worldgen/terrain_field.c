@@ -59,15 +59,94 @@ static uint32_t lattice(double value, double *weight)
 
 static double blend(double a, double b, double weight) { return a + (b - a) * weight; }
 
+static float value_noise(uint32_t seed, double x, double z)
+{
+    double tx, tz;
+    uint32_t i = lattice(x, &tx), j = lattice(z, &tz);
+    double a = blend(corner(seed, i, j), corner(seed, i + 1, j), tx);
+    double b = blend(corner(seed, i, j + 1), corner(seed, i + 1, j + 1), tx);
+    return (float)blend(a, b, tz);
+}
+
 bool terrain_noise(TerrainSeed seed, double x, double z, float *result)
 {
     if (!result || seed.version != TERRAIN_VERSION
         || !(x >= INT32_MIN && x < 2147483648.0 && z >= INT32_MIN && z < 2147483648.0))
         return false;
-    double tx, tz;
-    uint32_t i = lattice(x, &tx), j = lattice(z, &tz);
-    double a = blend(corner(seed.seed, i, j), corner(seed.seed, i + 1, j), tx);
-    double b = blend(corner(seed.seed, i, j + 1), corner(seed.seed, i + 1, j + 1), tx);
-    *result = (float)blend(a, b, tz);
+    *result = value_noise(seed.seed, x, z);
+    return true;
+}
+
+// Ridge line in fractions of the radius and summit height. The long shoulder
+// breaks at the saddle to the left. The short +X flank leaves the fjord open.
+static double crest(double x)
+{
+    static const struct {
+        double x, height;
+    } knots[] = { { -0.84, 0 }, { -0.56, 0.50 }, { -0.48, 0.76 }, { -0.36, 0.70 }, { -0.28, 0.56 },
+        { -0.16, 0.83 }, { -0.08, 0.87 }, { 0, 1 }, { 0.08, 0.93 }, { 0.20, 0.80 }, { 0.28, 0.67 },
+        { 0.44, 0 } };
+    if (x <= knots[0].x)
+        return 0;
+    for (size_t i = 1; i < sizeof(knots) / sizeof(knots[0]); ++i) {
+        if (x <= knots[i].x) {
+            double t = (x - knots[i - 1].x) / (knots[i].x - knots[i - 1].x);
+            return blend(knots[i - 1].height, knots[i].height, t);
+        }
+    }
+    return 0;
+}
+
+static double gully(double x, double width, double depth)
+{
+    double distance = x < 0 ? -x : x;
+    return distance < width ? depth * (1 - distance / width) : 0;
+}
+
+static double mountain_profile(TerrainSeed seed, TerrainMountain mountain, int32_t x, int32_t z)
+{
+    double u = ((double)x - mountain.x) / mountain.radius;
+    double v = ((double)z - mountain.z) / mountain.radius;
+    if (u * u + v * v >= 1)
+        return 0;
+
+    // Planar faces. Deepen the cuts below the crest and bend them together
+    // slightly, preserving broad, uninterrupted ribs between the cuts.
+    double distance = v < 0 ? -v : v;
+    double face = crest(u) - distance * (v < 0 ? 1.15 : 1.55);
+    if (face <= 0 || distance == 0)
+        return face;
+    float bend = value_noise(seed.seed, x / 160.0, z / 160.0);
+    double t = distance < 0.24 ? distance / 0.24 : 1;
+    double across = u + t * 0.04 * bend;
+    double cut = gully(across + 0.28, 0.12, 0.22) + gully(across + 0.08, 0.10, 0.25)
+        + gully(across - 0.12, 0.10, 0.25);
+    return face - t * cut;
+}
+
+bool terrain_mountain(const TerrainField *field, TerrainSeed seed, TerrainMountain mountain)
+{
+    const float limit = 655.35f;
+    if (!terrain_field_valid(field) || seed.version != TERRAIN_VERSION || mountain.radius <= 0
+        || !(mountain.height > 0 && mountain.height <= limit))
+        return false;
+    for (size_t k = 0; k < field->width * field->height; ++k)
+        if (!(field->baseline[k] >= 0 && field->baseline[k] <= limit))
+            return false;
+
+    for (size_t j = 0; j < field->height; ++j) {
+        int32_t z = (int32_t)coordinate(field->origin_z, field->step_z, j);
+        for (size_t i = 0; i < field->width; ++i) {
+            size_t k = j * field->width + i;
+            float base = field->baseline[k];
+            field->output[k] = base;
+            if (field->writable[k] && base > 0) {
+                int32_t x = (int32_t)coordinate(field->origin_x, field->step_x, i);
+                float target = (float)(mountain.height * mountain_profile(seed, mountain, x, z));
+                if (target > base)
+                    field->output[k] = target;
+            }
+        }
+    }
     return true;
 }

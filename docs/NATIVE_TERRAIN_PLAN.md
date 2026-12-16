@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG2 complete 2026-12-16. The native grid and versioned noise pass focused tests.
+**State** — NG3 complete 2026-12-16. The native mountain passes synthetic field tests.
 **Open** — Prove one mountain offline, then reuse the same C code at load time.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — NG3. Read the brief below and the latest handoff only. The first art review is NG5.
+**Next** — NG4. Read the brief below and the latest handoff only. The first art review is NG5.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -55,7 +55,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] VR1 | **Repeatable views.** Add a small named shot list and runner in `tools/world_review.py` using existing CLI controls first. Cover a fjord skyline, village approach and cliff at noon and sunset. Record actual poses and pack identity. Repeat one CPU shot and compare pixels. If terrain moves the camera, add a separate fixed-pose capture step before comparison. |
 | [x] VR2 | **Comparison.** Produce a local side-by-side HTML contact sheet from two capture directories. Pair by shot and settings, label differing world identities, reject missing or mismatched views. Test identical inputs and an intentional mismatch. |
 | [x] NG2 | **Native field.** Add module and test registration, bounded grid views, a versioned seed and deterministic noise. Test fixed samples, invalid dimensions, boundaries and repeat runs. Keep the module independent of rendering and I/O. |
-| [ ] NG3 | **One mountain.** Implement the asymmetric profile and ribs in C over NG1's grid. Preserve protected cells and water. Test summit, saddle, clipping, zero influence outside the footprint and identical seeded output. |
+| [x] NG3 | **One mountain.** Implement the asymmetric profile and ribs in C over NG1's grid. Preserve protected cells and water. Test summit, saddle, clipping, zero influence outside the footprint and identical seeded output. |
 | [ ] NG4 | **Offline adapter.** Invoke the library through a small native tool from an experimental recipe. Feed its field into existing Python meshing. Document the interchange and rebuild command. Test invalid inputs, repeat output and unchanged legacy generation. |
 | [ ] NG5 | **First visual comparison.** Bake a separate candidate and compare water, settlements, calls and routes against baseline. Test the comparison with a deliberately changed record. Inspect VR2 CPU/GPU pairs and record geometry cost and observations. Show the user the same views before expanding the style. Keep an unreviewed variant experimental. |
 | [ ] NG6 | **Terrain materials.** Add slope-driven granite and grassy ledges to the experimental C path. Check steep, flat and degenerate faces and inspect the same noon and sunset views. Preserve NG5 geometry. |
@@ -96,14 +96,14 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- NG3 next. Add the asymmetric summit, shoulder, ribs and gullies to `proteus_worldgen`.
-- See `src/worldgen/terrain_field.h` and `tests/worldgen/validate_terrain_field.c`. Use a 53 × 53
-  view from (1888, 1008) with both steps −16 m and stamp centre (1472, 592), radius 400 m.
-- Use `TerrainSeed` version 1, seed 22. Pass world metres divided by wavelength to `terrain_noise`.
-- Check heights separately. Layout validation assumes callers keep output storage disjoint.
-  Copy protected and outside samples exactly. NG4 supplies real masks from NG1's boundary below.
-- At NG5 use the VR1 capture and VR2 comparison commands below with a separate candidate directory.
-  Split out a fixed-pose step if the terrain shortens the camera arm.
+- NG4 next. Call `terrain_mountain(&field, seed, peak)` from the offline tool. See
+  `src/worldgen/terrain_field.h` and `tests/worldgen/validate_terrain_field.c`.
+- Use `TerrainSeed {1, 22}` and `TerrainMountain {1472, 592, 400, 590}` (x, z, radius, height in m).
+  The 53 × 53 view starts at (1888, 1008) with both steps −16 m.
+- Feed post-stamp float32 heights in [0, 655.35]. Mask positive shore samples too. See NG1 below.
+  Use disjoint output storage. Apply only changed cells to keep untouched Python values exact.
+- NG5 checks the gap and how much of the gullies remains above the original terrain. Use VR1
+  and VR2 below. Split out a fixed-pose step if the terrain shortens the camera arm.
 
 ## NG1 boundary
 
@@ -213,3 +213,17 @@ stamp outright would also need the competing pre-peak heights and limits.
   float bytes across forward and reverse traversal. `nm -u build/libproteus_worldgen.a`
   listed no imports. Floating-point interpolation may differ across compilers or platforms.
   No pack generation, rendering or gameplay changes in this step.
+
+- 2026-12-16 — NG3, macOS arm64 Debug. Repeated NG2's build, CTest and `nm` commands.
+  Both tests passed and the library had no imports. The synthetic fixture checks the 590 m
+  summit, 448 m shoulder and 330 m saddle (rounded), deep cuts down the front, clipped views,
+  protected heights, the 400 m radius and unchanged samples from 176 m towards +X.
+  Repeat output matched byte for byte on this build. The raise-only overlay can leave existing
+  terrain in the gullies. No actual mask, candidate bake, visual or cross-platform check yet.
+  AddressSanitizer and UndefinedBehaviorSanitizer also passed with
+
+  ```sh
+  cc -std=c17 -ffp-contract=off -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Isrc \
+    tests/worldgen/validate_terrain_field.c src/worldgen/terrain_field.c -o build/validate_terrain_sanitized
+  build/validate_terrain_sanitized
+  ```
