@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — VR1 complete 2026-12-16. Current Lofoten has six repeatable CPU control views.
-**Open** — Pair views, prove one mountain offline, then reuse the same C code at load time.
+**State** — VR2 complete 2026-12-16. Six Lofoten views pair in a local HTML sheet.
+**Open** — Prove one mountain offline, then reuse the same C code at load time.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — VR2. Read the brief below and the latest handoff only. The first art review is NG5.
+**Next** — NG2. Read the brief below and the latest handoff only. The first art review is NG5.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -53,7 +53,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | --- | --- |
 | [x] NG1 | **Baseline and boundary.** Time the current recipe using the command below. Trace `tools/world_stamps.py` through terrain meshing, pack loading, height queries and render uploads. Record the smallest replayable inputs, ownership, memory estimate, protected areas and how to identify affected triangles. Choose one visible peak and record its coordinates. Flag any missing pack data before designing an adapter. |
 | [x] VR1 | **Repeatable views.** Add a small named shot list and runner in `tools/world_review.py` using existing CLI controls first. Cover a fjord skyline, village approach and cliff at noon and sunset. Record actual poses and pack identity. Repeat one CPU shot and compare pixels. If terrain moves the camera, add a separate fixed-pose capture step before comparison. |
-| [ ] VR2 | **Comparison.** Produce a local side-by-side HTML contact sheet from two capture directories. Pair by shot and settings, label differing world identities, reject missing or mismatched views. Test identical inputs and an intentional mismatch. |
+| [x] VR2 | **Comparison.** Produce a local side-by-side HTML contact sheet from two capture directories. Pair by shot and settings, label differing world identities, reject missing or mismatched views. Test identical inputs and an intentional mismatch. |
 | [ ] NG2 | **Native field.** Add module and test registration, bounded grid views, a versioned seed and deterministic noise. Test fixed samples, invalid dimensions, boundaries and repeat runs. Keep the module independent of rendering and I/O. |
 | [ ] NG3 | **One mountain.** Implement the asymmetric profile and ribs in C over NG1's grid. Preserve protected cells and water. Test summit, saddle, clipping, zero influence outside the footprint and identical seeded output. |
 | [ ] NG4 | **Offline adapter.** Invoke the library through a small native tool from an experimental recipe. Feed its field into existing Python meshing. Document the interchange and rebuild command. Test invalid inputs, repeat output and unchanged legacy generation. |
@@ -96,12 +96,12 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- VR2 next. Run `python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/vr1-control` in a fresh directory.
-- Pair `manifest.json` by `shots` key (`<key>.png`). Check the complete shot set, start, hour,
-  pose, settings and `atlas_sha256`. Label differences in `world` and `pack_sha256`.
-- Use the control twice for identical input and edit a copied pose to exercise rejection.
-- Capture refuses a shortened camera arm. Split out a fixed-pose step if a later pack triggers it.
-- The peak stamp at (1472, 592) crests at (1424, 592), 471.76 m. Keep the bright gap to its right.
+- NG2 next. Build a data-only C17 field module in `src/worldgen/` and register focused tests.
+- See NG1 boundary below for dimensions and transform. Use caller-owned buffers and bounded grid views.
+- Test fixed samples, invalid dimensions, boundaries and repeatability with a versioned seed.
+- Leave terrain shaping for NG3 and adapters for NG4. The target stamp is at (1472, 592).
+- At NG5 use the VR1 capture and VR2 comparison commands below with a separate candidate directory.
+  Split out a fixed-pose step if the terrain shortens the camera arm.
 
 ## NG1 boundary
 
@@ -188,4 +188,18 @@ stamp outright would also need the competing pre-peak heights and limits.
     --hdr off --water-style classic --camera-distance 12 --camera-height 6 \
     --screenshot build/vr1-repeat.png
   cmp build/vr1-repeat.png build/vr1-control/skyline-noon.png
+  ```
+
+- 2026-12-16 — VR2, macOS arm64. Paired the VR1 control with itself and checked all twelve
+  embedded PNGs byte-for-byte against the six source images. In temporary copies, adding 1 m
+  to `skyline-noon.pose.eye[0]`, changing the atlas digest, renderer or hour, removing a shot
+  or removing a PNG each failed without writing HTML. Reversing the shot order and changing
+  the recipe and pack digest succeeded with both identities displayed in the HTML source.
+  Repeating capture against the shipped pack matched every PNG and the manifest.
+  Machine checks only. No browser, GPU or actual candidate review.
+
+  ```sh
+  python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/vr2-repeat
+  diff -qr build/vr1-control build/vr2-repeat
+  python3 tools/world_review.py --compare build/vr1-control build/vr1-control --output build/vr2.html
   ```

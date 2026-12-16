@@ -437,6 +437,15 @@ X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coord
 (X reflected), and vertical field of view in radians. The runner saves these poses,
 settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
 
+Compare two captures in a new self-contained HTML file. The control appears on the left,
+with the candidate on the right. Each column gives the world identity and pack digest.
+The runner requires all six views and matching settings, atlas digest and actual poses.
+Use the same directory twice to check the layout.
+
+```sh
+python3 tools/world_review.py --compare build/review-cpu build/review-cpu --output build/review.html
+```
+
 Plain free boating (a free package without a voyage, objective or live authoring, on the native
 game) and the time trial (`--course`, `--ghost` or a course package) run as a private local
 authority and client in the game process, live, under `--demo` and in `--screenshot` captures
