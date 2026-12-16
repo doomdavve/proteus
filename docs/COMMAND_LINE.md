@@ -422,6 +422,21 @@ current, waves or contacts can still move the boat. It rejects work, courses, re
 rooms and the crossing-boat study. See the [marina route example](../plugins/marina-route-demo/README.md)
 for a full approach/pause/departure review and deterministic boundary captures.
 
+For a Lofoten terrain review, use an unused output directory and a pack with its matching
+`water_atlas.bin` alongside. The runner captures skyline, Saltvik approach and cliff at noon
+and sunset after three seconds of driving. It checks for a loaded atlas, a full camera arm
+and 320×200 frames. Add `--renderer gpu` for a separate run with a graphics context.
+
+```sh
+python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/review-cpu
+```
+
+With `--world` or `--world-pack` and `--screenshot`, `--verbose` writes a `World shot:` JSON
+record to stderr. It reports the loaded world, atlas status, simulation seconds, boat
+X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coordinates
+(X reflected), and vertical field of view in radians. The runner saves these poses,
+settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
+
 Plain free boating (a free package without a voyage, objective or live authoring, on the native
 game) and the time trial (`--course`, `--ghost` or a course package) run as a private local
 authority and client in the game process, live, under `--demo` and in `--screenshot` captures

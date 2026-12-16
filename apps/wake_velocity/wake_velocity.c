@@ -27,8 +27,10 @@
 #include "render/boat_raylib_types.h"
 #include "render/boat_rearview.h"
 #include "render/boat_ui.h"
+#include "render/boat_view.h"
 #include "render/boat_voyage_view.h"
 #include "scenery/boat_scenery.h"
+#include "scenery/boat_water_atlas.h"
 #include "session/boat_replay.h"
 #include "session/boat_session.h"
 #include "session/boat_time_control.h"
@@ -261,7 +263,7 @@ static void usage(void)
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
     cli_usage_line(stdout, "--no-performance-capture", "Disable the rolling live capture");
-    cli_usage_line(stdout, "--verbose", "Log graphics/window and resource startup");
+    cli_usage_line(stdout, "--verbose", "Log startup and world pack screenshot poses");
 
     cli_usage_section(stdout, "CAPTURES AND AUTOMATION");
     cli_usage_line(stdout, "--screenshot FILE", "Save a deterministic scripted frame");
@@ -351,6 +353,27 @@ static void report_generated_world(
             boat_start_reason_text(refused[i].reason));
     if (count > 16)
         fprintf(stderr, "%zu more starts are refused.\n", count - 16);
+}
+
+// tools/world_review.py pairs shots by the actual camera, including land clearance.
+static void report_world_shot(const BoatViewState *view, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera settings)
+{
+    const BoatMapDescription *map = world->definition->map;
+    const BoatGeneratedIdentity *id = &boat_generated_world(map)->identity;
+    const Boat *boat = &view->boat;
+    View3D camera = boat_view_camera(boat, presentation, world, settings);
+    char seed[16] = "null";
+    if (id->seed_set)
+        snprintf(seed, sizeof(seed), "%u", (unsigned)id->seed);
+    fprintf(stderr,
+        "World shot: {\"world\":{\"seed\":%s,\"recipe\":%u,\"content_sha256\":\"%s\"},"
+        "\"atlas_loaded\":%s,\"time\":%.17g,\"boat_xzh\":[%.9g,%.9g,%.9g],"
+        "\"eye\":[%.9g,%.9g,%.9g],\"target\":[%.9g,%.9g,%.9g],\"vertical_fov\":%.9g}\n",
+        seed, id->recipe, id->content_sha256, boat_water_atlas_of(map) ? "true" : "false",
+        view->time, boat->position.x, boat->position.y, boat->heading, camera.position.x,
+        camera.position.y, camera.position.z, camera.target.x, camera.target.y, camera.target.z,
+        camera.vertical_fov);
 }
 
 // One frame of progress text in the open window.
@@ -1836,6 +1859,8 @@ static int study(int argc, char **argv)
     }
     if (view == &playback)
         playback.skin = skin;
+    if (verbose && screenshot && pack_world)
+        report_world_shot(view, view_presentation, view_world, camera_settings);
     // Course attempts record from here on; screenshots above never save a run.
     session.record_runs = course;
     BoatViewState ghost, other_view;

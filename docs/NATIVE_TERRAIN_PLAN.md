@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG1 complete 2026-12-16. Current Lofoten is the control. No native changes yet.
-**Open** — Establish repeatable views, prove one mountain offline, then reuse the same C code at load time.
+**State** — VR1 complete 2026-12-16. Current Lofoten has six repeatable CPU control views.
+**Open** — Pair views, prove one mountain offline, then reuse the same C code at load time.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — VR1. Read the brief below and the latest handoff only. The first art review is NG5.
+**Next** — VR2. Read the brief below and the latest handoff only. The first art review is NG5.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -52,7 +52,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | Step | One commit and exit check |
 | --- | --- |
 | [x] NG1 | **Baseline and boundary.** Time the current recipe using the command below. Trace `tools/world_stamps.py` through terrain meshing, pack loading, height queries and render uploads. Record the smallest replayable inputs, ownership, memory estimate, protected areas and how to identify affected triangles. Choose one visible peak and record its coordinates. Flag any missing pack data before designing an adapter. |
-| [ ] VR1 | **Repeatable views.** Add a small named shot list and runner in `tools/world_review.py` using existing CLI controls first. Cover a fjord skyline, village approach and cliff at noon and sunset. Record actual poses and pack identity. Repeat one CPU shot and compare pixels. If terrain moves the camera, add a separate fixed-pose capture step before comparison. |
+| [x] VR1 | **Repeatable views.** Add a small named shot list and runner in `tools/world_review.py` using existing CLI controls first. Cover a fjord skyline, village approach and cliff at noon and sunset. Record actual poses and pack identity. Repeat one CPU shot and compare pixels. If terrain moves the camera, add a separate fixed-pose capture step before comparison. |
 | [ ] VR2 | **Comparison.** Produce a local side-by-side HTML contact sheet from two capture directories. Pair by shot and settings, label differing world identities, reject missing or mismatched views. Test identical inputs and an intentional mismatch. |
 | [ ] NG2 | **Native field.** Add module and test registration, bounded grid views, a versioned seed and deterministic noise. Test fixed samples, invalid dimensions, boundaries and repeat runs. Keep the module independent of rendering and I/O. |
 | [ ] NG3 | **One mountain.** Implement the asymmetric profile and ribs in C over NG1's grid. Preserve protected cells and water. Test summit, saddle, clipping, zero influence outside the footprint and identical seeded output. |
@@ -62,7 +62,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [ ] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
 | [ ] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [ ] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
-| [x] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
+| [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
 | [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
 
 ## Baseline and final checks
@@ -96,11 +96,12 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- VR1 next. Rebuild the control with the command above and copy the matching atlas as below.
-- Target the peak stamp at (1472, 592). The measured summit is (1424, 592) at 471.76 m.
-- Try `--start 816,-2208,167 --time 3` for the skyline. Preserve the bright gap on its right.
-- The chase camera at time zero can face away from the boat's heading. Check actual poses.
-- `--world-pack` prints identity but silently tolerates a missing atlas. Verify the sidecar separately.
+- VR2 next. Run `python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/vr1-control` in a fresh directory.
+- Pair `manifest.json` by `shots` key (`<key>.png`). Check the complete shot set, start, hour,
+  pose, settings and `atlas_sha256`. Label differences in `world` and `pack_sha256`.
+- Use the control twice for identical input and edit a copied pose to exercise rejection.
+- Capture refuses a shortened camera arm. Split out a fixed-pose step if a later pack triggers it.
+- The peak stamp at (1472, 592) crests at (1424, 592), 471.76 m. Keep the bright gap to its right.
 
 ## NG1 boundary
 
@@ -170,3 +171,21 @@ stamp outright would also need the competing pre-peak heights and limits.
 
   No atlas refusal was logged. CPU does not exercise GPU water shading. No comparison,
   GPU review, human drive or acceptance yet.
+
+- 2026-12-16 — VR1, macOS arm64 Debug. Built `cmake --build build --target wake_velocity -j 6`.
+  `ctest --test-dir build -R '^module_includes$'` and clang-format passed. After NG1's atlas
+  copy, captured and inspected six CPU frames with the commands below. Noon and sunset
+  have identical poses per view at 3 s, full 12 m arm, eye 6 m high, vertical FOV 62°.
+  The fjord gap stays bright, Saltvik roofs and wharf are visible and the near cliff fills
+  the left side. The repeat matched every PNG byte, including all pixels. A damaged atlas
+  in an isolated copy failed capture without a manifest. CPU confirms atlas loading only.
+  No GPU, cross-platform or candidate comparison, human drive or acceptance yet.
+
+  ```sh
+  python3 tools/world_review.py --pack build/ng-baseline/world.pack --output build/vr1-control
+  ./build/wake_velocity --no-audio --verbose --world-pack build/ng-baseline/world.pack \
+    --start 816,-2208,167 --renderer cpu --lighting-hour 12 --time 3 --resolution low \
+    --hdr off --water-style classic --camera-distance 12 --camera-height 6 \
+    --screenshot build/vr1-repeat.png
+  cmp build/vr1-repeat.png build/vr1-control/skyline-noon.png
+  ```
