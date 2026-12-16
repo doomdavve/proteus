@@ -340,6 +340,10 @@ class AtlasWorld(gen.World):
             self.recipe_relief(heights, keep)
         if self.recipe is not None and self.recipe.stamps:
             self.recipe_stamps(heights, keep)
+        if self.recipe is not None and self.recipe.native_mountain_v1:
+            import native_terrain
+            rough_keep = self.once('rough_keep', lambda: self.site_keep(ROUGH_KEEP))
+            native_terrain.apply(self, heights, keep, rough_keep, CELL, len(ROUGH_RINGS))
         return heights
 
     def village_shelf(self, keep):

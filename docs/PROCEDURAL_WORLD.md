@@ -155,6 +155,31 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/tw2/lofoten
 ```
 
+**Experimental native mountain.** [The Lofoten trial](NATIVE_TERRAIN_PLAN.md) uses a separate
+[recipe](../tools/recipes/lofoten-native.json) with `native_mountain_v1`. Its `at` is a 16 m
+lattice point in simulation metres, `radius_m` is 400 and `height_m` is in 1..655.35.
+The trial uses seed 22 and shore step 8. The name stays `lofoten` to preserve the boulder
+seed. Build the helper in the repository's `build/` directory, then run
+
+```sh
+cmake --build build --target terrain_bake
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
+  --recipe tools/recipes/lofoten-native.json --output build/ng4-native
+```
+
+[The adapter](../tools/native_terrain.py) passes one local request to
+[`terrain_bake`](../tools/terrain_bake.c) on stdin. The native-endian, unpadded header
+(Python `=4s4I7if`) contains `TRN1`, terrain version 1, seed, width and height (both 53),
+origin X/Z, signed X/Z steps, peak X/Z, radius and float32 summit height. A row-major float32
+plane of post-stamp heights in 0..655.35 m follows, then one byte per sample (1 writable,
+0 protected). EOF ends the request. Stdout holds just the resulting float32 plane.
+The adapter copies only raised samples back into the existing Python mesher and ground table.
+
+The mask freezes water and the three lattice rings around it, including mixed cells and the toe.
+It also preserves every candidate settlement shelf including its 100 m fade and the larger
+`ROUGH_KEEP` exclusion radii. The additional roughness fade affects shore rings alone.
+Ordinary recipes use the Python path without the helper. Pack and atlas formats are unchanged.
+
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
 manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the
 bake's quarter turns. They only raise heights, so they cannot change the water, its shoreline or collision.

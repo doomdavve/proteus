@@ -7,6 +7,10 @@ target_link_libraries(boat_race_trial PRIVATE proteus_boat_drive proteus_gpu pro
 target_compile_options(boat_race_trial PRIVATE ${PROTEUS_WARNINGS})
 
 if(NOT EMSCRIPTEN)
+  add_executable(terrain_bake terrain_bake.c)
+  target_link_libraries(terrain_bake PRIVATE proteus_worldgen)
+  target_compile_options(terrain_bake PRIVATE ${PROTEUS_WARNINGS})
+
   add_executable(boat_combat_review boat_combat_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_net.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c)
   target_link_libraries(boat_combat_review PRIVATE proteus_boat_drive proteus_gpu
     proteus_boat_net_enet proteus_boat_fixtures)

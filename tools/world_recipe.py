@@ -17,7 +17,7 @@ from pathlib import Path
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
-        "boulders", "shore_rough"}
+        "boulders", "shore_rough", "native_mountain_v1"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -89,6 +89,7 @@ class Recipe:
     shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
     boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
+    native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -291,8 +292,16 @@ def _build(doc, digest):
             raise RecipeError("shore_rough is missing 'height_m'")
         shore_rough = ShoreRough(_number(r["height_m"], "shore_rough.height_m", 0.1, 12),
                                  _number(r.get("jitter_m", 0), "shore_rough.jitter_m", 0, 3))
+    mountain = None
+    if "native_mountain_v1" in doc:
+        where = "native_mountain_v1"
+        m = _object(doc[where], where, {"at", "radius_m", "height_m"})
+        mountain = _stamp(dict(m, kind="peak"), where)
+        if (doc["seed"] != 22 or mountain.radius_m != 400
+                or any(c % 16 for c in mountain.points[0])):
+            raise RecipeError(f"{where} needs seed 22, a 400 m radius and a 16 m grid point")
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
-                  shore_rough)
+                  shore_rough, mountain)
 
 
 def load(path):

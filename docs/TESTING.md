@@ -406,8 +406,8 @@ ctest --preset worldgen       # Minutes of baking; only for generator changes
 ctest --preset full -L core   # Presets combine with the usual filters and -j N
 ```
 
-`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact` and
-`archipelago_atlas_bake`. Only generator changes can break them, so `full` (and the release tool,
+`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact`,
+`native_terrain` and `archipelago_atlas_bake`. Only generator changes can break them, so `full` (and the release tool,
 which runs it) skips them; `archipelago_shipped` keeps the shipped pack's hash check in `full` and
 `quick`. Plain `ctest` still runs all of them: the macOS workflow does so nightly, and the
 macOS and Linux workflows do on manual dispatch and release tags. The module and data list is in `AGENTS.md`.
@@ -415,7 +415,9 @@ macOS and Linux workflows do on manual dispatch and release tags. The module and
 The experimental C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It runs without
-baking a pack or loading graphics.
+baking a pack or loading graphics. In the worldgen lane, `native_terrain` drives
+`terrain_bake` with malformed and repeat requests and compares the experimental Lofoten
+heights with the ordinary recipe on the actual seed 22 field before meshing.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running

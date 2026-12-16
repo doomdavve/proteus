@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG3 complete 2026-12-16. The native mountain passes synthetic field tests.
-**Open** — Prove one mountain offline, then reuse the same C code at load time.
+**State** — NG4 complete 2026-12-16. The offline experimental mountain bakes repeatably.
+**Open** — Review the offline mountain, then reuse the same C code at load time.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — NG4. Read the brief below and the latest handoff only. The first art review is NG5.
+**Next** — NG5. Compare the candidate with the baseline and show matching views before expanding.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -56,7 +56,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] VR2 | **Comparison.** Produce a local side-by-side HTML contact sheet from two capture directories. Pair by shot and settings, label differing world identities, reject missing or mismatched views. Test identical inputs and an intentional mismatch. |
 | [x] NG2 | **Native field.** Add module and test registration, bounded grid views, a versioned seed and deterministic noise. Test fixed samples, invalid dimensions, boundaries and repeat runs. Keep the module independent of rendering and I/O. |
 | [x] NG3 | **One mountain.** Implement the asymmetric profile and ribs in C over NG1's grid. Preserve protected cells and water. Test summit, saddle, clipping, zero influence outside the footprint and identical seeded output. |
-| [ ] NG4 | **Offline adapter.** Invoke the library through a small native tool from an experimental recipe. Feed its field into existing Python meshing. Document the interchange and rebuild command. Test invalid inputs, repeat output and unchanged legacy generation. |
+| [x] NG4 | **Offline adapter.** Invoke the library through a small native tool from an experimental recipe. Feed its field into existing Python meshing. Document the interchange and rebuild command. Test invalid inputs, repeat output and unchanged legacy generation. |
 | [ ] NG5 | **First visual comparison.** Bake a separate candidate and compare water, settlements, calls and routes against baseline. Test the comparison with a deliberately changed record. Inspect VR2 CPU/GPU pairs and record geometry cost and observations. Show the user the same views before expanding the style. Keep an unreviewed variant experimental. |
 | [ ] NG6 | **Terrain materials.** Add slope-driven granite and grassy ledges to the experimental C path. Check steep, flat and degenerate faces and inspect the same noon and sunset views. Preserve NG5 geometry. |
 | [ ] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
@@ -96,14 +96,13 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- NG4 next. Call `terrain_mountain(&field, seed, peak)` from the offline tool. See
-  `src/worldgen/terrain_field.h` and `tests/worldgen/validate_terrain_field.c`.
-- Use `TerrainSeed {1, 22}` and `TerrainMountain {1472, 592, 400, 590}` (x, z, radius, height in m).
-  The 53 × 53 view starts at (1888, 1008) with both steps −16 m.
-- Feed post-stamp float32 heights in [0, 655.35]. Mask positive shore samples too. See NG1 below.
-  Use disjoint output storage. Apply only changed cells to keep untouched Python values exact.
-- NG5 checks the gap and how much of the gullies remains above the original terrain. Use VR1
-  and VR2 below. Split out a fixed-pose step if the terrain shortens the camera arm.
+- NG5 next. Use NG1's baseline and the [experimental rebuild](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds). Candidate `build/ng4-native/world.pack` has hash `81466a1e2f7f`.
+- Generate a matching sidecar with `./build/water_atlas_bake --pack build/ng4-native/world.pack --out build/ng4-native/water_atlas.bin`.
+  Follow VR1/VR2 below. Split out a fixed-pose step if the terrain shortens the camera arm.
+- Compare actual water, settlement, berth, ferry and route records and test a deliberate mismatch.
+  Check the bright gap and how much of the gullies remains above the original terrain.
+- No review or promotion yet. The height-only candidate uses the original material path.
+  Check the edge of the mask near the village (NG4 evidence below).
 
 ## NG1 boundary
 
@@ -226,4 +225,32 @@ stamp outright would also need the competing pre-peak heights and limits.
   cc -std=c17 -ffp-contract=off -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Isrc \
     tests/worldgen/validate_terrain_field.c src/worldgen/terrain_field.c -o build/validate_terrain_sanitized
   build/validate_terrain_sanitized
+  ```
+
+- 2026-12-16 — NG4, macOS arm64 Debug, Python 3.15.2. The first mask also froze the
+  shore-jitter fade. It blocked the summit 362.75 m from a candidate village. The final
+  mask freezes the full shelf fade (to 265 m), the 270 m roughness exclusion and all
+  three shore rings. The summit rises from 352.53 m to 590 m. The affected field test
+  checks every changed sample against all candidate sites and water. Five focused tests
+  and clang-format passed. Ran the [recipe commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) with the
+  output paths below. The five generated files matched NG1 for the ordinary recipe and
+  matched between native runs. The legacy pack matched the shipped bytes, and the water
+  header matched between recipes. The candidate passed `tools/world_pack.py`.
+  Same-host checks only. The helper uses native-endian pipes. No atlas, visual, navigation
+  record comparison, runtime or user review in this step.
+
+  ```sh
+  cmake --build build --target terrain_bake validate_terrain_field -j 6
+  ctest --test-dir build -R '^(terrain_field|module_includes|test_time|world_recipe|native_terrain)$' --output-on-failure
+  python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 --recipe tools/recipes/lofoten.json --output build/ng4-legacy
+  for out in build/ng4-native build/ng4-repeat; do
+    python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 --recipe tools/recipes/lofoten-native.json --output "$out"
+  done
+  for name in world.pack water.h scenery.bin life.h places.h; do
+    cmp build/ng-baseline/"$name" build/ng4-legacy/"$name"
+    cmp build/ng4-native/"$name" build/ng4-repeat/"$name"
+  done
+  cmp assets/worlds/lofoten/world.pack build/ng4-legacy/world.pack
+  cmp build/ng4-legacy/water.h build/ng4-native/water.h
+  python3 tools/world_pack.py build/ng4-native/world.pack
   ```

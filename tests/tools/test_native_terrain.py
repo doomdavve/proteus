@@ -1,0 +1,96 @@
+"""Lofoten v1 field replay and the local terrain_bake stream."""
+import json
+import math
+from pathlib import Path
+import struct
+import subprocess
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+import archipelago_atlas_bake as bake
+import native_terrain as native
+import world_recipe
+
+RECIPES = ROOT / 'tools/recipes'
+
+
+class NativeTerrain(unittest.TestCase):
+    def test_stream(self):
+        def run(data, valid=False):
+            result = subprocess.run([native.TOOL], input=data, capture_output=True)
+            self.assertEqual(result.returncode == 0, valid, result.stderr)
+            if not valid:
+                self.assertEqual(result.stdout, b'')
+            return result.stdout
+
+        header = native.HEADER.pack(b'TRN1', 1, 22, 53, 53, 1888, 1008, -16, -16, 1472, 592, 400, 590)
+        plane = struct.pack('=f', 1.25) * 53**2
+        mask = bytearray([1] * 53**2)
+        centre = len(mask) // 2
+        mask[centre + 1] = 0
+        data = header + plane + mask
+        out = run(data, True)
+        self.assertEqual(out, run(data, True))
+        self.assertEqual(native.PLANE.unpack(out)[centre:centre+2], (590, 1.25))
+        for bad in (b'', data[:-1], data + b'0', b'BAD!' + data[4:], data[:-1] + b'\x02',
+                    data[:4] + bytes(4) + data[8:], data[:12] + bytes(4) + data[16:]):
+            run(bad)
+        for value in (float('nan'), float('inf'), -1, 656):
+            run(header + struct.pack('=f', value) + plane[4:] + mask)
+
+    def test_recipe(self):
+        candidate = json.loads((RECIPES / 'lofoten-native.json').read_bytes())
+        peak = candidate.pop('native_mountain_v1')
+        self.assertEqual(candidate, json.loads((RECIPES / 'lofoten.json').read_bytes()))
+        for bad in (None, {}, dict(peak, at=[1, 2]), dict(peak, radius_m=800), dict(peak, noise=1)):
+            with self.assertRaises(world_recipe.RecipeError):
+                world_recipe.parse(json.dumps(dict(candidate, native_mountain_v1=bad)).encode())
+
+    def test_protection(self):
+        world = SimpleNamespace(S=65, ox=124, oy=69, bounds=(960, 80, 1984, 1104),
+                                recipe=world_recipe.load(RECIPES / 'lofoten-native.json'),
+                                elev=[1] * 65**2, seed=22, shore_step=8)
+        centre = len(world.elev) // 2
+        heights = [1.01] * 65**2  # Positive even on water. Rounding to float32 changes this.
+        keep, rough = [1.] * len(heights), [1.] * len(heights)
+        keep[centre + 1], rough[centre + 2] = 0.99, 0
+        world.elev[centre + 8] = 0
+        native.apply(world, heights, keep, rough, 16, 3)
+        self.assertEqual(heights[centre:centre + 3], [590, 1.01, 1.01])
+        self.assertGreater(heights[centre + 4], 1.01)
+        self.assertEqual(heights[centre + 5:centre + 12], [1.01] * 7)
+        heights[centre + 8] = 655.35000001
+        with self.assertRaisesRegex(ValueError, 'baseline'):
+            native.apply(world, heights, keep, rough, 16, 3)
+
+    def test_lofoten(self):
+        with patch.object(native, 'apply', side_effect=AssertionError('legacy called adapter')):
+            legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
+            before = legacy.shaped_heights()
+        world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
+        after = world.shaped_heights()
+        self.assertEqual(world.elev, legacy.elev)
+        self.assertEqual(after[264 * world.S + 340], 590)
+        for k, (old, new) in enumerate(zip(before, after)):
+            if old == new:
+                continue
+            i, j = k % world.S, k // world.S
+            self.assertLess(old, new)
+            self.assertLess(math.hypot(i - 340, j - 264), 25)
+            for role, sites in world.atlas_sites.items():
+                shelf = bake.RELIEF_KEEP[role] + (90 if role == 'village' else 0)
+                for site in sites:
+                    distance = 16 * math.hypot(i - site['x'], j - site['y'])
+                    self.assertGreaterEqual(distance, max(shelf + 100, bake.ROUGH_KEEP[role]))
+            for row in range(j - 3, j + 4):
+                first = row * world.S + i - 3
+                self.assertGreater(min(world.elev[first:first + 7]), 0)
+
+
+if __name__ == '__main__':
+    native.TOOL = Path(sys.argv.pop(1)).resolve()
+    unittest.main()
