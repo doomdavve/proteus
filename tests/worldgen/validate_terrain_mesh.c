@@ -1,6 +1,7 @@
 #include "worldgen/terrain_mesh.h"
 
 #include "scenery/boat_scenery.h"
+#include "scenery/boat_terrain.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/boat_world_pack.h"
 
@@ -75,17 +76,50 @@ static int seams(void)
     return 0;
 }
 
-// Optional NG6 fixture. Supply both Lofoten packs with their atlases and the
-// raw v1 eligibility mask. Never mutate the loader's borrowed storage.
-static int compare(const char *control, const char *offline, const char *mask)
+// The Python fixture supplies one exported sidecar followed by bad inputs.
+static int sidecars(int argc, char **argv)
 {
-    FILE *file = fopen(mask, "rb");
-    CHECK(file && fread(patch.writable, 1, TERRAIN_PATCH_COUNT, file) == TERRAIN_PATCH_COUNT);
-    CHECK(fgetc(file) == EOF && !ferror(file) && fclose(file) == 0);
+    CHECK(argc >= 5);
+    static BoatWorldPack pack;
+    CHECK(boat_world_pack_load(&pack, argv[2], NULL));
+    CHECK(boat_water_atlas_of(&pack.map));
+    BoatGeneratedIdentity id = pack.world.identity;
+    TerrainPatch actual;
+    CHECK(boat_terrain_load(&actual, argv[3], &id));
+    CHECK(actual.seed.version == 1 && actual.seed.seed == 22);
+    CHECK(actual.mountain.x == 1472 && actual.mountain.z == 592 && actual.mountain.radius == 400
+        && actual.mountain.height == 590);
+    int count = 0;
+    for (int i = 0; i < TERRAIN_PATCH_COUNT; ++i)
+        count += actual.writable[i];
+    CHECK(count == 1319);
+    unsigned char before[sizeof(actual)];
+    memcpy(before, &actual, sizeof(actual));
+    for (int i = 4; i < argc; ++i) {
+        CHECK(!boat_terrain_load(&actual, argv[i], &id));
+        CHECK(!memcmp(before, &actual, sizeof(actual)));
+    }
+    id.seed_set = false;
+    CHECK(!boat_terrain_load(&actual, argv[3], &id));
+    id = pack.world.identity;
+    id.content_sha256[63] ^= 1;
+    CHECK(!boat_terrain_load(&actual, argv[3], &id));
+    CHECK(!memcmp(before, &actual, sizeof(actual)));
+    CHECK(boat_terrain_load(&actual, argv[3], &pack.world.identity));
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
+// Optional NG6 fixture. Supply both Lofoten packs with their atlases and the
+// bound v1 sidecar. Never mutate the loader's borrowed storage.
+static int compare(const char *control, const char *offline, const char *path)
+{
     static BoatWorldPack a, b;
     CHECK(boat_world_pack_load(&a, control, NULL));
     CHECK(boat_world_pack_load(&b, offline, NULL));
     CHECK(boat_water_atlas_of(&a.map) && boat_water_atlas_of(&b.map));
+    CHECK(!boat_terrain_load(&patch, path, &b.world.identity));
+    CHECK(boat_terrain_load(&patch, path, &a.world.identity));
     const BoatGeneratedGround *g = &a.world.ground;
     size_t nv = 392631, nt = a.scenery.triangle_count;
     size_t vb = nv * sizeof(BoatVec3), tb = nt * sizeof(Triangle3D);
@@ -123,6 +157,8 @@ int main(int argc, char **argv)
 {
     if (argc == 1)
         return seams();
+    if (!strcmp(argv[1], "--sidecars"))
+        return sidecars(argc, argv);
     CHECK(argc == 4);
     return compare(argv[1], argv[2], argv[3]);
 }

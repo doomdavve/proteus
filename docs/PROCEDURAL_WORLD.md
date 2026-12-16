@@ -206,6 +206,26 @@ shared with water or structures before writing. Ground maxima use the raised fie
 before mesh rounding, rounded to the nearest centimetre with ties to even. No SCEN
 bounds are stored. Apply once to a fresh pack before building render tiles and bounds.
 
+**Experimental replay sidecar.** After building `terrain_bake`, export the missing
+inputs separately from the original Lofoten pack. The exporter validates the pack
+and requires a byte match with the shipped control. Use the shipped file directly
+if local compression produces a different digest.
+
+```sh
+python3 tools/native_terrain.py --baseline assets/worlds/lofoten/world.pack --output build/ng8.terrain
+```
+
+The [reader](../src/scenery/boat_terrain.h) accepts one regular file of exactly
+2,933 bytes. The unpadded little-endian header (`<4sIIiiif64s`) holds `TRP1`,
+terrain version 1, seed 22, peak X/Z, radius and float32 height in metres,
+then the verified baseline pack's content SHA-256 as 64 lower-case hex characters.
+A 53 × 53 byte mask follows, from (peak X + 416, peak Z + 416) in rows stepping
+−16 m in X, then −16 m in Z. Each byte is 0 or 1 and the centre must be writable.
+The final 32 bytes are the binary SHA-256 of the header and mask. These hashes detect
+damage and mismatched files. They cannot authenticate the author or prove shelf
+protection. Use the exporter's mask. A failed read leaves the destination unchanged.
+Ordinary pack loads never look for this file.
+
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
 manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the
 bake's quarter turns. They only raise heights, so they cannot change the water, its shoreline or collision.

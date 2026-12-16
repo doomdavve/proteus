@@ -418,12 +418,15 @@ mountain heights, clipping and protected samples on a synthetic field. It also c
 slope colours, winding and rejection of degenerate faces. The companion `terrain_mesh`
 test covers shared corners, seam colours, protected neighbours, ground maxima and
 failure before mutation. Both run without baking a pack or loading graphics.
-The [NG7 comparison](NATIVE_TERRAIN_PLAN.md#dated-evidence) runs the mesh validator
-with both full bakes, their water atlases and the experimental mask.
+The [NG8 comparison](NATIVE_TERRAIN_PLAN.md#dated-evidence) runs the mesh validator
+with both full bakes, their water atlases and the experimental replay sidecar.
 In the worldgen lane, `native_terrain` drives
 `terrain_bake` with malformed and repeat requests and compares the experimental Lofoten
-heights with the ordinary recipe on the actual seed 22 field before meshing. A small
-mesh checks that painting touches only incident solid faces and preserves their geometry.
+heights with the ordinary recipe on the actual seed 22 field before meshing.
+It also passes the exported sidecar to `validate_terrain_mesh`, checking ordinary
+pack loading and rejection of missing, stale, oversized and malformed inputs without
+overwriting an earlier valid patch. A small mesh checks that painting touches only
+incident solid faces and preserves their geometry.
 The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
 ferry calls and movement of a shared water vertex. Run the comparison separately on full bakes.
 

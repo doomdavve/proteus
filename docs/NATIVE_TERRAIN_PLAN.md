@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG7 in-memory replay matches the NG6 offline mountain, 2026-12-16.
-**Open** — Load inputs, runtime trial, cost and artistic review.
+**State** — NG8 sidecar replay matches the NG6 offline mountain, 2026-12-16.
+**Open** — Runtime trial, cost and artistic review.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — NG8. Bind the eligibility mask and mountain parameters to the baseline pack.
+**Next** — NG9. Apply the patch during opt-in native solo loading and compare against NG6.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -60,7 +60,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] NG5 | **First visual comparison.** Bake a separate candidate and compare water, settlements, calls and routes against baseline. Test the comparison with a deliberately changed record. Inspect VR2 CPU/GPU pairs and record geometry cost and observations. Show the user the same views before expanding the style. Keep an unreviewed variant experimental. |
 | [x] NG6 | **Terrain materials.** Add slope-driven granite and grassy ledges to the experimental C path. Check steep, flat and degenerate faces and inspect the same noon and sunset views. Preserve NG5 geometry. |
 | [x] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
-| [ ] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
+| [x] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [ ] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
 | [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
 | [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
@@ -97,13 +97,13 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 ## Latest handoff
 
 - Keep the sharp spires as requested. Materials remain experimental. No runtime trial yet.
-- NG7 reproduces NG6 (`0374510271de`) from NG1 (`135ffc8d05d5`). Rebuild both and
-  their atlases with NG1 and NG6 commands. Keep ordinary recipes and shipped packs intact.
-- NG8 needs only identity, version, seed, peak and the 53² byte eligibility mask from
-  `world.geography_cache['native_mask']` after the experimental `shaped_heights()`.
-  Fill `TerrainPatch` in [terrain_mesh.h](../src/worldgen/terrain_mesh.h).
-- NG9 calls `terrain_mesh_apply` with mutable SCEN and GRND views and caller scratch
-  after `fill_map`, before `open_world`. Bounds are built later when scenery binds.
+- NG8 reproduces NG6 (`0374510271de`) from NG1 (`135ffc8d05d5`). Rebuild both and
+  their atlases with NG1 and NG6 commands. Export `build/ng8.terrain` as below.
+- NG9 calls [`boat_terrain_load(&patch, path, &pack->world.identity)`](../src/scenery/boat_terrain.h)
+  after `fill_map`, then `terrain_mesh_apply` with mutable SCEN and GRND views and caller
+  scratch before `open_world`. Fail the explicit trial cleanly on either refusal.
+- Bounds are built later when scenery binds. Compare with NG6 in both renderers.
+  Preserve normal pack loads and label modified worlds distinctly from the baseline.
 
 ## NG1 boundary
 
@@ -365,8 +365,9 @@ stamp outright would also need the competing pre-peak heights and limits.
   503 faces and changed 67 ground entries. No remeshing or extra baseline plane needed.
   Five focused tests and clang-format passed. AddressSanitizer and UndefinedBehaviorSanitizer
   passed for both validator modes with instrumentation on the terrain and test sources.
-  The raw mask below is a temporary validator
-  input. No game integration, renderer bounds check, cross-platform or user review yet.
+  The commands below use the temporary raw mask at `a03df71`.
+  NG8 replaces that validator input with the sidecar. No game integration, renderer
+  bounds check, cross-platform or user review yet.
 
   ```sh
   cmake --build build --target validate_terrain_field validate_terrain_mesh terrain_bake -j 6
@@ -384,4 +385,30 @@ stamp outright would also need the competing pre-peak heights and limits.
     build/libproteus_boat_scenery.a build/libproteus_boat_core.a -framework Accelerate -o build/ng7-sanitized
   build/ng7-sanitized
   build/ng7-sanitized build/ng-baseline/world.pack build/ng6-native/world.pack build/ng7.mask
+  ```
+
+- 2026-12-16 — NG8, macOS arm64 Debug. The [sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+  from the NG1 control matched the export using the shipped pack byte for byte.
+  Both ordinary packs and their water atlases loaded. The reader refused the NG6
+  identity. Replaying all 1,319 eligible samples on NG1 again matched every NG6
+  vertex, triangle and ground value. Seven focused tests and clang-format passed.
+  Rejection cases include a missing file, directory, truncation, trailing bytes,
+  damaged checksum and re-sealed invalid version, seed, digest, peak and mask.
+  Failure left the previous patch intact and the next valid read succeeded.
+  AddressSanitizer and UndefinedBehaviorSanitizer passed for the reader, replay
+  and validator sources. Same-host checks only. The game still has no opt-in path.
+
+  ```sh
+  cmake --build build --target validate_terrain_field validate_terrain_mesh terrain_bake -j 6
+  ctest --test-dir build -R '^(terrain_field|terrain_mesh|native_terrain|world_pack|world_recipe|module_includes|test_time)$' --output-on-failure
+  python3 tools/native_terrain.py --baseline build/ng-baseline/world.pack --output build/ng8.terrain
+  python3 tools/native_terrain.py --baseline assets/worlds/lofoten/world.pack --output build/ng8-repeat.terrain
+  cmp build/ng8.terrain build/ng8-repeat.terrain
+  ./build/validate_terrain_mesh build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
+  cc -std=c17 -ffp-contract=off -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Isrc \
+    tests/worldgen/validate_terrain_mesh.c src/scenery/boat_terrain.c \
+    src/worldgen/terrain_field.c src/worldgen/terrain_mesh.c \
+    build/libproteus_boat_scenery.a build/libproteus_boat_core.a -framework Accelerate -o build/ng8-sanitized
+  build/ng8-sanitized build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
+  python3 tests/tools/test_native_terrain.py build/terrain_bake build/ng8-sanitized NativeTerrain.test_lofoten
   ```

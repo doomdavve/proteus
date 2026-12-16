@@ -1,10 +1,12 @@
 """Lofoten v1 field replay and the local terrain_bake stream."""
+import hashlib
 import json
 import math
 from pathlib import Path
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -108,12 +110,57 @@ class NativeTerrain(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'water'):
             compare_terrain.compare_mesh(control, candidate)
 
+    def check_sidecars(self, world):
+        data = native.sidecar(world, native.LOFOTEN)
+        header, mask = data[:28], data[92:-32]
+        self.assertEqual(struct.unpack('<4sIIiiif', header), (b'TRP1', 1, 22, 1472, 592, 400, 590))
+        self.assertEqual(mask, world.geography_cache['native_mask'])
+        self.assertEqual(len(data), 2933)
+
+        def changed(offset, replacement):
+            # Re-seal so that each bad field reaches its own validation.
+            payload = data[:offset] + replacement + data[offset + len(replacement):-32]
+            return payload + hashlib.sha256(payload).digest()
+
+        cases = [b'', data[:-1], data + b'!', data + bytes(1 << 20),
+                 data[:-1] + bytes([data[-1] ^ 1]), changed(0, b'BAD!'),
+                 changed(4, b'\x02'), changed(8, b'\x17'), changed(28, b'0' * 64),
+                 changed(12, b'\x01'), changed(16, struct.pack('<i', -30000)),
+                 changed(20, struct.pack('<i', 800)), changed(92 + len(mask) // 2, b'\0'),
+                 changed(92 + len(mask) - 1, b'\x02')]
+        for height in (0, 656, float('inf'), float('nan')):
+            cases.append(changed(24, struct.pack('<f', height)))
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            valid = directory / 'valid'
+            valid.write_bytes(data)
+            bad = [directory / 'missing', directory]
+            for i, contents in enumerate(cases):
+                path = directory / str(i)
+                path.write_bytes(contents)
+                bad.append(path)
+            subprocess.run([VALIDATOR, '--sidecars', native.LOFOTEN, valid, *bad], check=True)
+
+            damaged = bytearray(native.LOFOTEN.read_bytes())
+            damaged[-1] ^= 1
+            baseline = directory / 'world.pack'
+            baseline.write_bytes(damaged)
+            with self.assertRaisesRegex(world_pack.PackError, 'hash'):
+                native.sidecar(world, baseline)
+            # Change the generator revision, retaining the same seed and a valid digest.
+            damaged[-1] ^= 1
+            damaged[40] ^= 1
+            baseline.write_bytes(world_pack.seal(damaged))
+            with self.assertRaisesRegex(ValueError, 'original Lofoten'):
+                native.sidecar(world, baseline)
+
     def test_lofoten(self):
         with patch.object(native, 'apply', side_effect=AssertionError('legacy called adapter')):
             legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
             before = legacy.shaped_heights()
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()
+        self.check_sidecars(world)
         self.assertEqual(world.elev, legacy.elev)
         self.assertEqual(after[264 * world.S + 340], 590)
         for k, (old, new) in enumerate(zip(before, after)):
@@ -134,4 +181,5 @@ class NativeTerrain(unittest.TestCase):
 
 if __name__ == '__main__':
     native.TOOL = Path(sys.argv.pop(1)).resolve()
+    VALIDATOR = Path(sys.argv.pop(1)).resolve()
     unittest.main()

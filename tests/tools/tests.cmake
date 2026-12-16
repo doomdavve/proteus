@@ -22,7 +22,8 @@ add_test(NAME world_recipe COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_world_recipe.py)
 set_tests_properties(world_recipe PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
 add_test(NAME native_terrain COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_native_terrain.py $<TARGET_FILE:terrain_bake>)
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_native_terrain.py $<TARGET_FILE:terrain_bake>
+  $<TARGET_FILE:validate_terrain_mesh>)
 set_tests_properties(native_terrain PROPERTIES LABELS "cpu;slow;worldgen" TIMEOUT 120)
 add_test(NAME bake_diagnostics COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_bake_diagnostics.py)
