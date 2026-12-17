@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG9 native solo replay matches the NG6 offline mountain, 2026-12-17.
-**Open** — Cost, final verification and artistic review.
+**State** — Native solo replay and the offline candidate are available for review, 2026-12-17.
+**Open** — GPU timings and final verification. Artistic review and promotion remain with themed worlds.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — NG10. Measure release costs, document the contract and close the experiment.
+**Next** — Complete NG10 GPU timings alongside Verify, inspect paired frames and run both muted demos.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -62,8 +62,8 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
 | [x] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [x] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
-| [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
-| [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
+| [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. **Partial.** CPU measurements and contract complete. Separate CPU submission from GPU execution in the pending GPU reports. |
+| [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Measure CPU submission separately from GPU execution. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
 
 ## Baseline and final checks
 
@@ -84,7 +84,7 @@ ctest --preset worldgen
 ```
 
 Repeat the demo with NG9's experimental launch options. Run worldgen when generator code,
-inputs or tests changed. Keep timing goals exploratory until NG1 establishes comparable data.
+inputs or tests changed. NG10 measurements are exploratory.
 
 ## Deferred work
 
@@ -96,16 +96,19 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
+- Verify in Debug. The full and worldgen presets are both due on this branch.
+- Rebuild NG1 (`135ffc8d05d5`) and NG6 (`0374510271de`) with their atlases and
+  export `build/ng8.terrain` using NG8 below. See the [contract](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+- Use NG9's validator, CPU and GPU pairs and both muted demos. Use fresh output
+  directories for the review runner. Inspect frames and confirm atlas and camera matches.
+- Use NG10's isolated Release tree in `build/ng10` for the pending GPU timings.
+  Report CPU submission and valid GPU timer samples separately.
 - Keep the sharp spires. Materials remain experimental. No human drive or promotion.
-- Rebuild NG1 (`135ffc8d05d5`) and NG6 (`0374510271de`) with their atlases, and
-  export `build/ng8.terrain` with the NG8 command below. NG9 PNG pairs match.
-- Use `--world-pack build/ng-baseline/world.pack` with and without
-  `--terrain-patch build/ng8.terrain` for like-for-like release measurements.
-- The [loader](../src/scenery/boat_world_pack.c) applies the patch before opening the world.
-  Pack work units exclude the overlay scans. Measure costs separately from pack validation.
-- NG10 should distinguish GPU execution from CPU submission and document any gaps.
 
 ## NG1 boundary
+
+Initial design and estimates. The [world guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+owns the implemented behaviour.
 
 **Field.** In `tools/archipelago_atlas_bake.py`, `AtlasWorld.shaped_heights` adds relief and
 calls `world_stamps.apply` on a rotated 565 × 565 row-major lattice including halo. Cell (i,j)
@@ -453,3 +456,219 @@ stamp outright would also need the competing pre-peak heights and limits.
   build/ng9-sanitized build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
   python3 tests/tools/test_native_terrain.py build/terrain_bake build/ng9-sanitized NativeTerrain.test_lofoten
   ```
+
+### NG10 measurements — 2026-12-17
+
+macOS 26.7.3 arm64, Apple Clang 21 Release, Python 3.15.2, `2b18fee`. The two
+Release bakes matched their respective NG1 and NG6 packs byte for byte. The Release
+mesh validator passed against the shipped pack and the rebuilt baseline with
+the matching water atlases. Only vendored stb_vorbis and sdefl emitted warnings.
+
+| Offline, one fresh process per recipe | Original | Native mountain |
+| --- | ---: | ---: |
+| Shaped heights, s | 3.140 | 3.553 |
+| Uncut terrain including paint, s | 5.556 | 5.592 |
+| Remaining meshing and validation, s | 2.743 | 2.759 |
+| Whole command, s | 31.34 | 31.64 |
+| Peak parent RSS, MiB | 1,221.72 | 1,218.38 |
+
+The nested `diagnostics.stages` wall times exclude each other and include retries.
+Heights include the existing Python work and, for the candidate, building the mask
+and launching the helper. Process RSS excludes voyage workers. Total wall time
+includes their work and pack writing. It excludes water atlas generation. This single
+pair cannot establish a speed or memory advantage.
+
+| Original pack, same atlas | Ordinary load | Runtime patch |
+| --- | ---: | ---: |
+| Full file load, median ms | 310.745 | 312.981 |
+| Mesh replay including field, median ms | — | 2.395 |
+| C mountain field alone, median ms | — | 0.026 |
+| Peak loader RSS, MiB | 44.20 | 44.22 |
+| Pack arena, bytes | 14,914,240 | 14,914,240 |
+
+Alternated the order over six pairs, discarding the first pair. Every load checked
+the atlas and terrain version before leaving the pack. File load includes opening
+the world and loading the atlas. It excludes unload and renderer setup. The median
+difference of 2.24 ms is close to the directly timed mesh replay. Most replay time
+is outside the field evaluation. The pack counter stayed at 90,528,570 units because
+it excludes the replay scans. Peak RSS uses separate processes, twelve loads each.
+The 2,933-byte file decodes into a 2,836-byte patch. Mesh scratch takes 76,984 bytes.
+These sizes cover only the two temporary objects. Stack peaks and GPU memory are unmeasured.
+
+At the fixed noon skyline after three simulated seconds, the CPU renderer took
+**3.812 s original and 3.806 s patched per draw**. Both are far too slow for
+interactive play on this setup. These are medians of five repeated draws after
+one warmup, timed around `boat_draw_with_ghost` only. Both loaded the atlas
+and matched boat and camera poses. The original PNG matched a normal Release
+capture and the patched PNG matched NG9. A six-millisecond difference is within
+the spread here. No simulation, PNG writing or presentation time is included.
+
+GPU submission and execution remain unmeasured pending graphics access.
+Record the two separately from the reports below before judging GPU headroom.
+No human drive, cross-platform check or user acceptance.
+
+<details>
+<summary>Reproducing NG10 on macOS</summary>
+
+Use zsh from the worktree root with the NG1, NG6 and NG8 inputs above. Supply
+local CMake dependency overrides as needed. The timing probes live only under
+`build/`. Override the Python adapter's helper so both native paths use Release.
+
+```sh
+set -e
+mkdir -p build/logs
+cmake -S . -B build/ng10 -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build build/ng10 -j6 --target terrain_bake wake_velocity validate_terrain_mesh water_atlas_bake
+cat >build/ng10/bake.py <<'PY'
+from pathlib import Path
+import archipelago_atlas_bake as bake, generate_archipelago, native_terrain
+native_terrain.TOOL = Path("build/ng10/terrain_bake")
+def timed(name, method):
+    def call(self):
+        with bake.DIAG.stage(name):
+            return method(self)
+    return call
+world = bake.AtlasWorld
+world.shaped_heights = timed("field", world.shaped_heights)
+world.uncut_terrain = timed("uncut", world.uncut_terrain)
+generate_archipelago.main()
+import resource
+print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+PY
+for recipe in lofoten lofoten-native; do
+  PYTHONPATH=tools /usr/bin/time -p python3 build/ng10/bake.py --coast-atlas-seed 22 \
+    --shore-step 8 --recipe tools/recipes/$recipe.json --output build/ng10/$recipe \
+    >build/logs/ng10-$recipe 2>&1
+done
+cmp build/ng10/lofoten/world.pack build/ng-baseline/world.pack
+cmp build/ng10/lofoten-native/world.pack build/ng6-native/world.pack
+./build/ng10/validate_terrain_mesh build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
+```
+
+Wrap the two C calls at their call sites to time the real load with its actual inputs.
+Each row gives iteration, patch flag, load, mesh and field milliseconds, arena bytes,
+work units and process peak RSS in bytes. Use rows 2–11 for the medians.
+
+```sh
+cat >build/ng10/load.c <<'C'
+#include "scenery/boat_water_atlas.h"
+#include "scenery/boat_world_pack.h"
+#include "worldgen/terrain_mesh.h"
+#include <stdio.h>
+#include <sys/resource.h>
+#include <time.h>
+static double field, mesh;
+static double ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return 1000. * t.tv_sec + 1e-6 * t.tv_nsec;
+}
+bool timed_field(const TerrainField *f, TerrainSeed s, TerrainMountain m)
+{
+    double start = ms();
+    bool ok = terrain_mountain(f, s, m);
+    field = ms() - start;
+    return ok;
+}
+bool timed_mesh(const TerrainMesh *m, const TerrainPatch *p, TerrainMeshScratch *w)
+{
+    double start = ms();
+    bool ok = terrain_mesh_apply(m, p, w);
+    mesh = ms() - start;
+    return ok;
+}
+int main(int argc, char **argv)
+{
+    static BoatWorldPack pack;
+    if (argc != 3 && argc != 4)
+        return 1;
+    printf("patch=%zu scratch=%zu\n", sizeof(TerrainPatch), sizeof(TerrainMeshScratch));
+    for (int i = 0; i < 12; i++) {
+        int apply = argc == 4 ? *argv[3] == '1' : (i / 2 + i) % 2;
+        field = mesh = 0;
+        double start = ms();
+        if (!boat_world_pack_load_terrain(&pack, argv[1], apply ? argv[2] : NULL, NULL))
+            return 1;
+        double elapsed = ms() - start;
+        if (!boat_water_atlas_of(&pack.map) || pack.terrain_version != (unsigned)apply)
+            return 1;
+        struct rusage u;
+        if (getrusage(RUSAGE_SELF, &u))
+            return 1;
+        printf("%d %d %.6f %.6f %.6f %zu %llu %ld\n", i, apply, elapsed, mesh, field,
+            pack.arena_bytes, (unsigned long long)pack.work, u.ru_maxrss);
+        if (!boat_world_pack_leave(&pack))
+            return 1;
+    }
+}
+C
+flags=(-O3 -DNDEBUG -ffp-contract=off -std=c17 -Isrc)
+cc "${flags[@]}" -Dterrain_mountain=timed_field -c src/worldgen/terrain_mesh.c -o build/ng10/mesh.o
+cc "${flags[@]}" -Dterrain_mesh_apply=timed_mesh -c src/scenery/boat_world_pack.c -o build/ng10/pack.o
+cc "${flags[@]}" build/ng10/load.c build/ng10/{mesh,pack}.o \
+  build/ng10/libproteus_{boat_scenery,worldgen,boat_core}.a -framework Accelerate -o build/ng10/load
+build/ng10/load build/ng-baseline/world.pack build/ng8.terrain >build/logs/ng10-load
+for p in 0 1; do
+  build/ng10/load build/ng-baseline/world.pack build/ng8.terrain "$p" >build/logs/ng10-rss-$p
+done
+```
+
+Time the initial CPU draw at one fixed pose. This probe uses CMake's Unix Makefiles
+and compile database to rebuild only the instrumented entry point under `build/ng10`.
+Use the `cpu_draw` lines after the first in each log, in milliseconds.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import json, shlex, subprocess, textwrap
+b = Path('build/ng10').resolve()
+cmd = next(i for i in json.loads((b/'compile_commands.json').read_text())
+           if i['output'].endswith('/wake_velocity.dir/wake_velocity.c.o'))
+src = Path(cmd['file']).read_text()
+a = src.index('    if (!gpu_enabled && !scenery_deferred')
+z = src.index('    Image image = { pixels, width, height', a)
+probe = '''    for (int i = 0; i < 6; ++i) {
+        double t = boat_profile_time(false);
+''' + textwrap.indent(src[a:z],'    ') + '''        printf("cpu_draw %.6f\\n", 1000*(boat_profile_time(false)-t));
+        fflush(stdout);
+    }
+'''
+(b/'fixed.c').write_text(src[:a]+probe+src[z:])
+cwd = Path(cmd['directory'])
+args = shlex.split(cmd['command'])
+link = shlex.split((cwd/'CMakeFiles/wake_velocity.dir/link.txt').read_text())
+link[link.index(args[-3])] = args[-3] = str(b/'fixed.o')
+link[link.index('-o')+1] = str(b/'fixed')
+args[-1] = str(b/'fixed.c')
+subprocess.run(args, cwd=cwd, check=True)
+subprocess.run(link, cwd=cwd, check=True)
+PY
+for variant in base patch; do
+  set --
+  if [ "$variant" = patch ]; then set -- --terrain-patch build/ng8.terrain; fi
+  ./build/ng10/fixed --no-audio --verbose --world-pack build/ng-baseline/world.pack \
+    "$@" --start 816,-2208,167 --renderer cpu --lighting-hour 12 --resolution low \
+    --hdr off --water-style classic --camera-distance 12 --camera-height 6 \
+    --time 3 --screenshot "build/ng10/fixed-$variant.png" >"build/logs/ng10-fixed-$variant" 2>&1
+done
+```
+
+With a graphics context, capture the same start and settings with the GPU
+renderer. For each `samples.csv` discard 60 warmup rows, check the actual poses,
+then report CPU `render_submit_ms`, `present_ms` including pacing and asynchronous
+GPU `gpu_ms` only for rows with `has_gpu=1`. Record the valid sample count.
+
+```sh
+for variant in base patch; do
+  set --
+  if [ "$variant" = patch ]; then set -- --terrain-patch build/ng8.terrain; fi
+  ./build/ng10/wake_velocity --no-audio --verbose --world-pack build/ng-baseline/world.pack \
+    "$@" --start 816,-2208,167 --renderer gpu --lighting-hour 12 --resolution low \
+    --hdr off --water-style classic --camera-distance 12 --camera-height 6 \
+    --demo --frames 360 --performance-report "build/ng10/gpu-$variant" \
+    >"build/logs/ng10-gpu-$variant" 2>&1
+done
+```
+
+</details>

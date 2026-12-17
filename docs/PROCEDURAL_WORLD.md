@@ -159,7 +159,12 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 [recipe](../tools/recipes/lofoten-native.json) with `native_mountain_v1`. Its `at` is a 16 m
 lattice point in simulation metres, `radius_m` is 400 and `height_m` is in 1..655.35.
 The trial uses seed 22 and shore step 8. The name stays `lofoten` to preserve the boulder
-seed. Build the helper in the repository's `build/` directory, then run
+seed. The [v1 field](../src/worldgen/terrain_field.h) raises the post-stamp surface towards
+a 590 m summit at (1472, 592). A broken shoulder runs towards −X. Three gullies cross the
+face, bent by seeded noise, and the short +X flank leaves the fjord open. Existing terrain
+can fill the cuts. Protection ends abruptly at the mask edge, so a steep wall can form there.
+The same input and build give repeatable samples. Float rounding and packed bytes can vary
+across toolchains. Build the helper in the repository's `build/` directory, then run
 
 ```sh
 cmake --build build --target terrain_bake
@@ -233,8 +238,19 @@ sidecar against the pack identity and applies it to the pack's own SCEN and GRND
 storage before opening the world. The scenery, collision data, camera queries and both
 renderers then share that snapshot. The original pack identity and water atlas lookup
 stay unchanged. The pack records the overlay version separately. The patch and scratch
-buffers last only through replay. Leaving the world releases the modified mesh and
-ground storage. No file is rewritten.
+buffers last only through replay. A rejected patch aborts the load. Leaving the world
+releases the modified mesh and ground storage once borrowers return their views.
+No file is rewritten. Reloading without the option restores the original terrain.
+
+To [check the runtime result](TESTING.md#lanes-cases-and-timing) against the full offline bake above,
+use the original pack and atlas from `assets/worlds/lofoten/`. Bake a matching atlas for
+the candidate. The validator checks the complete mesh and ground grid including seams.
+
+```sh
+cmake --build build --target validate_terrain_mesh water_atlas_bake
+./build/water_atlas_bake --pack build/ng6-native/world.pack --out build/ng6-native/water_atlas.bin
+./build/validate_terrain_mesh assets/worlds/lofoten/world.pack build/ng6-native/world.pack build/ng8.terrain
+```
 
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
 manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the

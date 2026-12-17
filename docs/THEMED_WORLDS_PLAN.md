@@ -8,7 +8,7 @@ TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). Merged in #256: T
 the sea, meets the frame budget and is accepted by the user after a GPU drive.
 Lofoten is registered for the title's PLACE row (TW-R, 2026-12-14, user request).
 TW4a-4 shore contact line: reworked twice 2026-12-14 after the user's drives; user: "good enough to not block work" (2026-12-14), polish later.
-**Next** — [Native terrain and visual review](NATIVE_TERRAIN_PLAN.md) starts with one mountain. TW4b's camera drive and the title pick remain open. More boulders and variation later.
+**Next** — Review the [experimental mountain](NATIVE_TERRAIN_PLAN.md) on a GPU drive before promoting it. Keep the sharp spires. Check the protected shoulder wall, slope colours and open fjord gap. TW4b's camera drive and the title pick remain open.
 Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
 the generator, packs, registry and G5j's final checks.
 
