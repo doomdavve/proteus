@@ -1,32 +1,12 @@
 # Native terrain and Lofoten visual review
 
-**State** — Native solo replay and the offline candidate are available for review, 2026-12-17.
-**Open** — Final verification. Artistic review and promotion remain with themed worlds.
+**State** — Complete. Native solo replay verified against the offline bake on macOS arm64.
+**Open** — Artistic review and promotion remain with themed worlds.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — Verify the branch, inspect paired frames and run both muted demos.
+**Next** — Drive the experiment on GPU under the themed worlds plan.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
-
-## Resume in a fresh session
-
-> Use the plan-coordinator skill to resume docs/NATIVE_TERRAIN_PLAN.md in the existing
-> feat/lofoten-native-terrain worktree. Start at Next. Keep changes local.
-
-Locate the checkout with `git worktree list` (initially `/private/tmp/proteus-native-terrain`).
-Check branch, status and last commit. Follow [AGENTS.md](../AGENTS.md) and the
-[coordinator skill](../.agents/skills/plan-coordinator/SKILL.md). Use one checklist and a fresh
-worker with no inherited conversation per row. Give it the absolute worktree, branch, goal, applicable
-constraints below, its row, and 5–10 lines from the preceding handoff. Use a short read-only scout
-for unfamiliar internals. Default to standard effort, deep for design, terrain and renderer work.
-Keep noisy logs under `build/logs/`. Return the skill's compact report, at most 15 lines.
-
-Each worker runs focused checks, updates its row, Next, relevant guides and the handoff, then makes
-one focused commit. Resolve the latest hash with `git log -1`. Record dated evidence below, including
-platform, commands, results, limitations and any reproducible artifact paths. Keep only the latest
-handoff. Never depend on an untracked artifact without a rebuild command. A new coordinator can
-continue from this file alone. Stop for a real design decision, the same failure twice, or before
-publishing without approval. Use one branch and eventual PR for this milestone.
 
 ## Constraints to carry forward
 
@@ -63,7 +43,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [x] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
 | [x] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. Separate CPU submission from GPU execution. |
-| [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
+| [x] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
 
 ## Baseline and final checks
 
@@ -96,14 +76,12 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- Verify in Debug. The full and worldgen presets are both due on this branch.
-- Rebuild NG1 (`135ffc8d05d5`) and NG6 (`0374510271de`) with their atlases and
-  export `build/ng8.terrain` using NG8 below. See the [contract](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
-- Use NG9's validator, CPU and GPU pairs and both muted demos. Use fresh output
-  directories for the review runner. Inspect frames and confirm atlas and camera matches.
-- NG10 Release measurements are complete. Keep `build/ng10` separate from Debug.
-  CPU skyline draws take seconds even in Release. Allow time for the review runner.
-- Keep the sharp spires. Materials remain experimental. No human drive or promotion.
+- Use [themed worlds](THEMED_WORLDS_PLAN.md) for the next GPU drive. Keep the sharp spires.
+  Review the protected shoulder wall, material colours and bright opening to the right.
+- Rebuild NG1 and NG6 with their atlases and export the NG8 patch following the
+  [contract](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) and commands below.
+  Use NG9's muted solo option without `--demo --frames 120` for the drive.
+- No material acceptance, asset promotion or publishing. Keep the work local.
 
 ## NG1 boundary
 
@@ -702,3 +680,42 @@ done
 ```
 
 </details>
+
+### Verify — 2026-12-17
+
+On macOS arm64, checked the local branch through `922df0cb` with the Debug commands
+above. The sandbox denied local sockets in 17 tests. Rerunning the full preset
+with socket access passed all 702 tests, including the module and time checks.
+All six worldgen tests passed. Changed C sources and headers passed clang-format.
+Checked new local links and anchors and ran `git diff --check`.
+
+Fresh NG1 and NG6 bakes under `build/verify-baseline` and `build/verify-native`,
+their water atlases and an NG8 export to `build/verify.terrain` matched the inputs
+used for capture byte for byte. Use the same commands with those output paths.
+NG9's record comparison and mesh validator passed for NG1 `135ffc8d05d5`,
+NG6 `0374510271de` and the NG8 patch. Navigation and settlements matched, as did
+the offline and replayed mesh and ground.
+
+Repeated NG9's six views per renderer in fresh `build/verify-offline-{cpu,gpu}` and
+`build/verify-runtime-{cpu,gpu}` directories. All 12 pairs matched in PNG bytes,
+boat and camera poses and loaded water atlas. The runtime images also matched the
+previous NG9 captures. Inspected all distinct frames at 320×200. At noon and sunset
+the skyline retains the central spires and bright opening on the right. The stepped
+wall is visible on the left in the noon cliff view. Both muted 120-frame GPU demos
+completed with the baseline pack hash. Only the patched run reported overlay v1.
+No human drive, cross-platform check or user acceptance of materials.
+
+For the original and replay contact sheets, use the NG5 baseline shots and NG9
+runtime shots. Rebuild the baseline atlas after the baseline pack if needed.
+
+```sh
+./build/water_atlas_bake --pack build/ng-baseline/world.pack --out build/ng-baseline/water_atlas.bin
+```
+
+With those captures in place, regenerate the two local sheets with
+
+```sh
+for r in cpu gpu; do
+  python3 tools/world_review.py --compare build/ng5-control-$r build/ng9-runtime-$r --output build/verify-$r.html
+done
+```
