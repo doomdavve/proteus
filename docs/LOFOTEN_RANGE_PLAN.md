@@ -1,11 +1,11 @@
 # Lofoten mountain range
 
-**State** — R2 complete. The v2 field shapes the seed 22 range and colours incident faces.
-**Open** — Mesh replay and wide-view comparison. Artistic acceptance stays open.
+**State** — R3 complete. Native solo launches can replay the v2 range on the original pack.
+**Open** — Wide-view comparison and tuning. Artistic acceptance stays open.
 **Done when** — Native solo replay gives the range dramatic elevation differences, deep valleys
 and broad exposed granite faces in existing wide views, with protected terrain and navigation
 intact, documented behaviour and verified CPU and GPU results.
-**Next** — R3, replay the range on the original pack at load time.
+**Next** — R4, compare matching wide CPU and GPU views and close the contract.
 
 ## Scope
 
@@ -23,7 +23,7 @@ owns acceptance after a user drive.
   protection, orientation, malformed inputs and v1 compatibility.
 - [x] R2. Shape the range in data-only C17 with caller-owned buffers. Test deterministic peaks,
   valleys, granite exposure, bounded heights and protected samples.
-- [ ] R3. Apply the field to terrain vertices, incident faces and ground maxima before consumers
+- [x] R3. Apply the field to terrain vertices, incident faces and ground maxima before consumers
   cache them. Dispatch by version through `--terrain-patch FILE`. Check mesh safety, clean
   failure, water, scene and navigation invariants, reload and ordinary launches.
 - [ ] R4. Compare the same wide CPU and GPU views, tune silhouettes and granite, then close
@@ -67,3 +67,24 @@ The original 590 m trial crest retains its sharp shoulder wall. Existing terrain
 cuts in either profile. Use [terrain_range_color](../src/worldgen/terrain_field.h) with
 version 2 on rounded incident faces. It blends low turf into granite with slope or altitude,
 cools steep walls and lightens high crests. Leave v1 on its original colour function.
+
+## R3 evidence and handoff, 2026-12-17
+
+On macOS arm64, built `wake_velocity` and `validate_terrain_mesh`. Targeted CTest passed
+`terrain_field`, `terrain_mesh`, `native_terrain`, `module_includes` and `wake_world_cli`
+with its pack fixture. The [mesh validator](../tests/worldgen/validate_terrain_mesh.c)
+checked every vertex, triangle and ground cell against the original pack and the v2 field.
+Replay raised 11,850 vertices, coloured 26,866 incident faces and increased 3,649 ground
+maxima, including 33 on the perimeter. Water, structures, protected samples, shoreline
+edges, scene and moorings stayed intact. The game accepted the named starts. A bad sidecar
+failed cleanly. An ordinary reload restored the original mesh and ground byte for byte.
+AddressSanitizer and UndefinedBehaviorSanitizer passed for seams, range replay and the
+v1 comparison against `build/ng6-native/world.pack`.
+
+[Mesh replay](../src/worldgen/terrain_mesh.c) uses a fixed heap workspace for v2. Both
+versions validate and stage faces before writing, then release scratch before world open.
+A CPU spawn shot with `--no-audio --world lofoten --terrain-patch build/range.terrain`
+at 3 s showed the village and channel. The verbose shot reported the original digest,
+`terrain_version` 2 and a loaded atlas. Use the same patch with
+[world_review](../tools/world_review.py) and the original pack for R4. Wide-view inspection,
+GPU comparison, playback and artistic review remain open.

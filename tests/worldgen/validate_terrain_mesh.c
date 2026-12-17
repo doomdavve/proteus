@@ -1,9 +1,11 @@
 #include "worldgen/terrain_mesh.h"
 
+#include "scenery/boat_scenery.h"
 #include "scenery/boat_terrain.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/boat_world_pack.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -14,6 +16,8 @@
             return 1;                                                                              \
         }                                                                                          \
     } while (0)
+
+enum { LOFOTEN_VERTICES = 392631 };
 
 static TerrainMeshScratch work;
 static TerrainPatch patch = { .seed = { 1, 22 }, .mountain = { 1472, 592, 400, 590 } };
@@ -59,6 +63,20 @@ static int seams(void)
     CHECK(!terrain_mesh_apply(&mesh, &patch, &work));
     points[0].x -= 0.125f;
     CHECK(points[0].y == 1 && faces[1].color.r == 1 && ground[14 * N + 14] == 0);
+
+    // Range replay must also reject a late structure sharing the summit, after
+    // both incident terrain faces have already been staged.
+    static TerrainRangeScratch scratch;
+    static TerrainRange range = { .seed = { 2, 22 } };
+    static unsigned short full[188 * 188];
+    range.writable[205 * TERRAIN_RANGE_SIDE + 129] = 1;
+    TerrainMesh large = { points, 6, faces, 5, 1, 4, full, 188, 188, -592, -2688, 32 };
+    faces[4].vertices[0] = 0;
+    CHECK(!terrain_mesh_apply_range(&large, &range, &scratch));
+    faces[4].vertices[0] = 2;
+    --large.rows;
+    CHECK(!terrain_mesh_apply_range(&large, &range, &scratch));
+    CHECK(points[0].y == 1 && faces[1].color.r == 1 && !full[102 * 188 + 64]);
 
     CHECK(terrain_mesh_apply(&mesh, &patch, &work));
     CHECK(points[0].y == 500.125f && work.face_count == 2);
@@ -131,6 +149,109 @@ static int sidecars(int argc, char **argv)
     return 0;
 }
 
+static int compare_range(
+    const BoatWorldPack *base, const BoatWorldPack *candidate, const TerrainRange *range)
+{
+    enum { SIDE = TERRAIN_RANGE_SIDE, COUNT = TERRAIN_RANGE_COUNT };
+    static float heights[COUNT], output[COUNT];
+    static unsigned ids[COUNT];
+    const Mesh3D *a = &base->scenery, *b = &candidate->scenery;
+    const BoatGeneratedGround *g = &candidate->world.ground;
+    const BoatMapDescription *scene = boat_scenery_of(&candidate->map);
+    const BoatMapDescription *original = boat_scenery_of(&base->map);
+    CHECK(scene && original && scene->bridge_first_triangle == original->bridge_first_triangle);
+    const BoatMap *nav = &candidate->resources.map, *control = &base->resources.map;
+    CHECK(nav->water_count == control->water_count && nav->shore_count == control->shore_count);
+    CHECK(!memcmp(nav->shore, control->shore, nav->shore_count * sizeof(*nav->shore)));
+    CHECK(!boat_world_refused_starts(&candidate->resources, NULL, 0));
+    CHECK(a->triangle_count == b->triangle_count
+        && candidate->water.triangle_count == base->water.triangle_count);
+    CHECK((uintptr_t)a->triangles - (uintptr_t)a->vertices == LOFOTEN_VERTICES * sizeof(BoatVec3));
+    CHECK((uintptr_t)b->triangles - (uintptr_t)b->vertices == LOFOTEN_VERTICES * sizeof(BoatVec3));
+    CHECK(boat_scene_digest(&base->life) == boat_scene_digest(&candidate->life));
+    CHECK(candidate->world.mooring_count == base->world.mooring_count
+        && !memcmp(candidate->world.moorings, base->world.moorings,
+            base->world.mooring_count * sizeof(*base->world.moorings)));
+    CHECK(!strcmp(candidate->world.identity.content_sha256, base->world.identity.content_sha256));
+
+    // Reconstruct from the vertex array, independently of triangle traversal.
+    int raised = 0, incident = 0, maxima = 0, perimeter = 0;
+    for (unsigned v = 0; v < LOFOTEN_VERTICES; ++v) {
+        BoatVec3 p = a->vertices[v], q = b->vertices[v];
+        CHECK(p.x == q.x && p.z == q.z && p.y <= q.y);
+        float i = (-p.x + 592) / 16, j = (p.z + 2688) / 16;
+        int k = (int)j * SIDE + (int)i;
+        if (i < 0 || j < 0 || i >= SIDE || j >= SIDE || i != (int)i || j != (int)j
+            || !range->writable[k]) {
+            CHECK(p.y == q.y);
+            continue;
+        }
+        CHECK(heights[k] == 0 && p.y > 0);
+        heights[k] = p.y;
+        ids[k] = v;
+        raised += q.y > p.y;
+    }
+    TerrainField field = { SIDE, SIDE, -592, -2688, 16, 16, heights, COUNT, range->writable, COUNT,
+        output, COUNT };
+    CHECK(terrain_range(&field, range->seed));
+    for (int k = 0; k < COUNT; ++k) {
+        if (!range->writable[k])
+            continue;
+        CHECK(heights[k] > 0);
+        float y = output[k] > heights[k] ? (float)(nearbyint(output[k] * 10000.0) / 10000.0)
+                                         : heights[k];
+        CHECK(b->vertices[ids[k]].y == y);
+    }
+    for (size_t t = 0; t < a->triangle_count; ++t) {
+        Triangle3D expected = a->triangles[t];
+        bool touched = false;
+        float xyz[9];
+        for (int c = 0; c < 3; ++c) {
+            unsigned v = expected.vertices[c];
+            BoatVec3 q = b->vertices[v];
+            touched |= a->vertices[v].y != q.y;
+            xyz[c * 3] = q.x;
+            xyz[c * 3 + 1] = q.y;
+            xyz[c * 3 + 2] = q.z;
+        }
+        if (touched) {
+            CHECK(t >= base->water.triangle_count && t < scene->bridge_first_triangle);
+            uint8_t rgb[3];
+            CHECK(terrain_range_color(2, xyz, rgb));
+            expected.color = (BoatColor) { rgb[0], rgb[1], rgb[2], expected.color.a };
+            ++incident;
+        }
+        CHECK(!memcmp(&expected, &b->triangles[t], sizeof(expected)));
+    }
+    // Gather the 3 x 3 neighbourhood at each ground sample, clipping at crop edges.
+    CHECK(g->columns == 188 && g->rows == 188 && g->x0 == -592 && g->z0 == -2688 && g->step == 32);
+    for (int j = 0; j < g->rows; ++j) {
+        for (int i = 0; i < g->columns; ++i) {
+            int cell = j * g->columns + i;
+            unsigned cm = base->world.ground.cm[cell];
+            for (int z = 2 * j - 1; z <= 2 * j + 1; ++z) {
+                for (int x = 2 * i - 1; x <= 2 * i + 1; ++x) {
+                    if (x < 0 || x >= SIDE || z < 0 || z >= SIDE)
+                        continue;
+                    int k = z * SIDE + x;
+                    unsigned next = (unsigned)nearbyint(output[k] * 100.0);
+                    if (output[k] > heights[k] && next > cm)
+                        cm = next;
+                }
+            }
+            CHECK(g->cm[cell] == cm);
+            if (cm > base->world.ground.cm[cell]) {
+                ++maxima;
+                perimeter += !i || !j || i == g->columns - 1 || j == g->rows - 1;
+            }
+        }
+    }
+    printf("Range raised %d vertices, painted %d faces, raised %d maxima (%d perimeter)\n", raised,
+        incident, maxima, perimeter);
+    CHECK(raised > 10000 && incident > raised && maxima > 0 && perimeter > 0);
+    return 0;
+}
+
 static int ranges(int argc, char **argv)
 {
     CHECK(argc >= 5);
@@ -156,7 +277,25 @@ static int ranges(int argc, char **argv)
     id.content_sha256[63] ^= 1;
     CHECK(!boat_terrain_range_load(&actual, argv[3], &id));
     CHECK(!memcmp(&before, &actual, sizeof(actual)));
-    CHECK(boat_world_pack_leave(&pack));
+
+    static BoatWorldPack candidate;
+    BoatWorldPackFailure failure;
+    CHECK(!boat_world_pack_load_terrain(&candidate, argv[2], argv[argc - 1], &failure));
+    CHECK(failure.stage == BOAT_WORLD_PACK_OPEN && !strcmp(failure.rule, "terrain_patch"));
+    CHECK(!candidate.arena && !candidate.map.generation && !candidate.terrain_version);
+    CHECK(boat_world_pack_load_terrain(&candidate, argv[2], argv[3], NULL));
+    CHECK(candidate.terrain_version == 2 && boat_water_atlas_of(&candidate.map));
+    CHECK(!compare_range(&pack, &candidate, &actual));
+    CHECK(boat_world_pack_leave(&candidate));
+    CHECK(boat_world_pack_load(&candidate, argv[2], NULL));
+    CHECK(!candidate.terrain_version && boat_water_atlas_of(&candidate.map));
+    CHECK(!memcmp(
+        pack.scenery.vertices, candidate.scenery.vertices, LOFOTEN_VERTICES * sizeof(BoatVec3)));
+    CHECK(!memcmp(pack.scenery.triangles, candidate.scenery.triangles,
+        pack.scenery.triangle_count * sizeof(Triangle3D)));
+    CHECK(!memcmp(pack.world.ground.cm, candidate.world.ground.cm,
+        (size_t)pack.world.ground.columns * pack.world.ground.rows * sizeof(unsigned short)));
+    CHECK(boat_world_pack_leave(&candidate) && boat_world_pack_leave(&pack));
     return 0;
 }
 
@@ -175,7 +314,7 @@ static int compare(const char *control, const char *offline, const char *path)
     CHECK(boat_scene_digest(&base.life) == boat_scene_digest(&a.life));
     CHECK(boat_scene_digest(&a.life) == boat_scene_digest(&b.life));
     const BoatGeneratedGround *g = &a.world.ground;
-    size_t nv = 392631, nt = a.scenery.triangle_count;
+    size_t nv = LOFOTEN_VERTICES, nt = a.scenery.triangle_count;
     size_t vb = nv * sizeof(BoatVec3), tb = nt * sizeof(Triangle3D);
     size_t gb = (size_t)g->columns * g->rows * sizeof(*g->cm);
     const BoatWorldPack *packs[] = { &base, &a, &b };

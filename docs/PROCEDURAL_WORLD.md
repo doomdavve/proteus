@@ -218,6 +218,7 @@ if local compression produces a different digest.
 
 ```sh
 python3 tools/native_terrain.py --baseline assets/worlds/lofoten/world.pack --output build/ng8.terrain
+python3 tools/native_terrain.py --range --baseline assets/worlds/lofoten/world.pack --output build/range.terrain
 ```
 
 The [v1 reader](../src/scenery/boat_terrain.h) accepts one regular file of exactly
@@ -231,8 +232,9 @@ damage and mismatched files. They cannot authenticate the author or prove shelf
 protection. Use the exporter's mask. A failed read leaves the destination unchanged.
 Ordinary pack loads never look for this file.
 
-The [native solo trial](COMMAND_LINE.md) takes `--terrain-patch build/ng8.terrain` with
-`--world lofoten` or an explicit matching pack. The game runs the C replay without
+The [native solo trial](COMMAND_LINE.md) takes `--terrain-patch build/ng8.terrain` for the v1
+peak or `--terrain-patch build/range.terrain` for the [v2 range](LOFOTEN_RANGE_PLAN.md).
+Use `--world lofoten` or an explicit matching pack. The game runs the C replay without
 Python. `boat_world_pack_load_terrain` validates the pack and life records, reads the
 sidecar against the pack identity and applies it to the pack's own SCEN and GRND
 storage before opening the world. The scenery, collision data, camera queries and both

@@ -1309,18 +1309,39 @@ static bool apply_terrain(
 {
     r->tag = "";
     r->offset = 0;
-    TerrainPatch patch;
-    if (!boat_terrain_load(&patch, path, &pack->world.identity))
-        return refuse(r, BOAT_WORLD_PACK_OPEN, "terrain_patch",
-            "%s is missing, invalid or for another pack", path);
     const BoatGeneratedGround *g = &pack->world.ground;
     TerrainMesh mesh = { l->vertices, c->vertices, l->triangles, c->triangles, c->water, c->bridge,
         l->ground, g->columns, g->rows, g->x0, g->z0, g->step };
-    TerrainMeshScratch scratch;
-    if (!terrain_mesh_apply(&mesh, &patch, &scratch))
+
+    // The two readers require distinct file sizes, magic and versions.
+    bool applied;
+    TerrainPatch patch;
+    if (boat_terrain_load(&patch, path, &pack->world.identity)) {
+        TerrainMeshScratch scratch;
+        applied = terrain_mesh_apply(&mesh, &patch, &scratch);
+        pack->terrain_version = patch.seed.version;
+    } else {
+        TerrainRange *range = malloc(sizeof(*range));
+        if (!range)
+            return refuse(r, BOAT_WORLD_PACK_MEMORY, "memory", "terrain range");
+        if (!boat_terrain_range_load(range, path, &pack->world.identity)) {
+            free(range);
+            return refuse(r, BOAT_WORLD_PACK_OPEN, "terrain_patch",
+                "%s is missing, invalid or for another pack", path);
+        }
+        TerrainRangeScratch *scratch = malloc(sizeof(*scratch));
+        if (!scratch) {
+            free(range);
+            return refuse(r, BOAT_WORLD_PACK_MEMORY, "memory", "terrain range scratch");
+        }
+        applied = terrain_mesh_apply_range(&mesh, range, scratch);
+        pack->terrain_version = range->seed.version;
+        free(scratch);
+        free(range);
+    }
+    if (!applied)
         return refuse(r, BOAT_WORLD_PACK_OPEN, "terrain_mesh",
             "%s does not fit the terrain mesh or ground grid", path);
-    pack->terrain_version = patch.seed.version;
     return true;
 }
 

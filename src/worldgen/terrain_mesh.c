@@ -6,18 +6,18 @@
 enum {
     SIDE = TERRAIN_PATCH_SIDE,
     COUNT = TERRAIN_PATCH_COUNT,
-    CELL = 16,
+    CELL = TERRAIN_RANGE_STEP,
     BORDER = SIDE / 2 * CELL
 };
 
 // Match only exact lattice points. The mesh reflects simulation X.
 static int sample_index(const TerrainField *field, BoatVec3 point)
 {
-    double i = (field->origin_x + (double)point.x) / CELL;
-    double j = (field->origin_z - (double)point.z) / CELL;
-    if (!(i >= 0 && i < SIDE && j >= 0 && j < SIDE) || i != (int)i || j != (int)j)
+    double i = (-(double)point.x - field->origin_x) / field->step_x;
+    double j = ((double)point.z - field->origin_z) / field->step_z;
+    if (!(i >= 0 && i < field->width && j >= 0 && j < field->height) || i != (int)i || j != (int)j)
         return -1;
-    return (int)j * SIDE + (int)i;
+    return (int)j * (int)field->width + (int)i;
 }
 
 // Python's round uses the even neighbour on exact ties. A positive float32
@@ -31,9 +31,11 @@ static unsigned rounded(double value)
 
 static float mesh_height(float height) { return (float)(rounded(height * 10000.0) / 10000.0); }
 
-static bool recover(const TerrainMesh *mesh, const TerrainField *field, TerrainMeshScratch *work)
+static bool recover(
+    const TerrainMesh *mesh, const TerrainField *field, unsigned *vertex, float *baseline)
 {
-    memset(work->baseline, 0, sizeof(work->baseline));
+    size_t count = field->width * field->height;
+    memset(baseline, 0, count * sizeof(*baseline));
     for (size_t t = mesh->water_count; t < mesh->bridge_first; ++t) {
         for (int c = 0; c < 3; ++c) {
             unsigned id = mesh->triangles[t].vertices[c];
@@ -43,24 +45,29 @@ static bool recover(const TerrainMesh *mesh, const TerrainField *field, TerrainM
             int k = sample_index(field, p);
             if (k < 0 || !field->writable[k])
                 continue;
-            if (!(p.y > 0) || (work->baseline[k] && work->vertex[k] != id))
+            if (!(p.y > 0) || (baseline[k] && vertex[k] != id))
                 return false;
-            work->baseline[k] = p.y;
-            work->vertex[k] = id;
+            baseline[k] = p.y;
+            vertex[k] = id;
         }
     }
-    for (int k = 0; k < COUNT; ++k)
-        if (field->writable[k] > 1 || (field->writable[k] && !work->baseline[k]))
+    for (size_t k = 0; k < count; ++k)
+        if (field->writable[k] > 1 || (field->writable[k] && !baseline[k]))
             return false;
     return true;
 }
 
+typedef struct {
+    unsigned *vertex;
+    TerrainFaceChange *faces;
+    size_t capacity, count;
+} Changes;
+
 // Stage every incident face, including those with only one raised corner.
 // Complete all fallible work before publishing any change to the pack.
 static bool stage_faces(
-    const TerrainMesh *mesh, const TerrainField *field, TerrainMeshScratch *work)
+    const TerrainMesh *mesh, const TerrainField *field, uint32_t version, Changes *work)
 {
-    work->face_count = 0;
     for (size_t t = 0; t < mesh->triangle_count; ++t) {
         bool touched = false;
         float xyz[9];
@@ -70,8 +77,8 @@ static bool stage_faces(
                 return false;
             BoatVec3 p = mesh->vertices[id];
             int k = sample_index(field, p);
-            if (k >= 0 && work->output[k] > work->baseline[k] && work->vertex[k] == id) {
-                p.y = mesh_height(work->output[k]);
+            if (k >= 0 && field->output[k] > field->baseline[k] && work->vertex[k] == id) {
+                p.y = mesh_height(field->output[k]);
                 touched = true;
             }
             xyz[c * 3] = p.x;
@@ -80,12 +87,16 @@ static bool stage_faces(
         }
         if (!touched)
             continue;
-        size_t f = work->face_count;
-        if (t < mesh->water_count || t >= mesh->bridge_first || f >= TERRAIN_PATCH_FACES
-            || !terrain_mountain_color(TERRAIN_VERSION, xyz, work->faces[f].rgb))
+        size_t f = work->count;
+        if (t < mesh->water_count || t >= mesh->bridge_first || f >= work->capacity)
+            return false;
+        uint8_t *rgb = work->faces[f].rgb;
+        bool ok = version == TERRAIN_RANGE_VERSION ? terrain_range_color(version, xyz, rgb)
+                                                   : terrain_mountain_color(version, xyz, rgb);
+        if (!ok)
             return false;
         work->faces[f].index = (unsigned)t;
-        ++work->face_count;
+        ++work->count;
     }
     return true;
 }
@@ -116,34 +127,67 @@ static bool covered(int centre, float origin, int count)
         && count >= 2 && count <= 1250 && (int)origin + 32 * (count - 1) >= centre + BORDER;
 }
 
+static bool valid_mesh(const TerrainMesh *mesh)
+{
+    return mesh && mesh->vertices && mesh->triangles && mesh->ground
+        && mesh->triangle_count <= UINT_MAX && mesh->water_count < mesh->bridge_first
+        && mesh->bridge_first <= mesh->triangle_count && mesh->step == 32;
+}
+
+static void publish(const TerrainMesh *mesh, const TerrainField *field, const Changes *work)
+{
+    int width = (int)field->width;
+    for (int k = 0; k < width * (int)field->height; ++k) {
+        if (field->output[k] <= field->baseline[k])
+            continue;
+        mesh->vertices[work->vertex[k]].y = mesh_height(field->output[k]);
+        raise_ground(mesh, field->origin_x + k % width * field->step_x,
+            field->origin_z + k / width * field->step_z, field->output[k]);
+    }
+    for (size_t f = 0; f < work->count; ++f) {
+        BoatColor *color = &mesh->triangles[work->faces[f].index].color;
+        const uint8_t *rgb = work->faces[f].rgb;
+        *color = (BoatColor) { rgb[0], rgb[1], rgb[2], color->a };
+    }
+}
+
 bool terrain_mesh_apply(
     const TerrainMesh *mesh, const TerrainPatch *patch, TerrainMeshScratch *work)
 {
-    if (!mesh || !patch || !work || !mesh->vertices || !mesh->triangles || !mesh->ground
-        || mesh->triangle_count > UINT_MAX || mesh->water_count >= mesh->bridge_first
-        || mesh->bridge_first > mesh->triangle_count || mesh->step != 32
-        || !covered(patch->mountain.x, mesh->x0, mesh->columns)
+    if (!valid_mesh(mesh) || !patch || !work || !covered(patch->mountain.x, mesh->x0, mesh->columns)
         || !covered(patch->mountain.z, mesh->z0, mesh->rows) || patch->mountain.radius != 400
         || !patch->writable[COUNT / 2])
         return false;
 
     TerrainField field = { SIDE, SIDE, patch->mountain.x + BORDER, patch->mountain.z + BORDER,
         -CELL, -CELL, work->baseline, COUNT, patch->writable, COUNT, work->output, COUNT };
-    if (!recover(mesh, &field, work) || !terrain_mountain(&field, patch->seed, patch->mountain)
-        || !stage_faces(mesh, &field, work))
+    Changes changes = { work->vertex, work->faces, TERRAIN_PATCH_FACES, 0 };
+    if (!recover(mesh, &field, work->vertex, work->baseline)
+        || !terrain_mountain(&field, patch->seed, patch->mountain)
+        || !stage_faces(mesh, &field, patch->seed.version, &changes))
+        return false;
+    publish(mesh, &field, &changes);
+    work->face_count = changes.count;
+    return true;
+}
+
+bool terrain_mesh_apply_range(
+    const TerrainMesh *mesh, const TerrainRange *range, TerrainRangeScratch *work)
+{
+    // Ground samples coincide with alternate grid points, including both ends.
+    enum { GROUND = (TERRAIN_RANGE_SIDE + 1) / 2 };
+    if (!valid_mesh(mesh) || !range || !work || mesh->columns != GROUND || mesh->rows != GROUND
+        || mesh->x0 != TERRAIN_RANGE_X0 || mesh->z0 != TERRAIN_RANGE_Z0)
         return false;
 
-    for (int k = 0; k < COUNT; ++k) {
-        if (work->output[k] <= work->baseline[k])
-            continue;
-        mesh->vertices[work->vertex[k]].y = mesh_height(work->output[k]);
-        raise_ground(mesh, field.origin_x - k % SIDE * CELL, field.origin_z - k / SIDE * CELL,
-            work->output[k]);
-    }
-    for (size_t f = 0; f < work->face_count; ++f) {
-        BoatColor *color = &mesh->triangles[work->faces[f].index].color;
-        const uint8_t *rgb = work->faces[f].rgb;
-        *color = (BoatColor) { rgb[0], rgb[1], rgb[2], color->a };
-    }
+    TerrainField field = { TERRAIN_RANGE_SIDE, TERRAIN_RANGE_SIDE, TERRAIN_RANGE_X0,
+        TERRAIN_RANGE_Z0, CELL, CELL, work->baseline, TERRAIN_RANGE_COUNT, range->writable,
+        TERRAIN_RANGE_COUNT, work->output, TERRAIN_RANGE_COUNT };
+    Changes changes = { work->vertex, work->faces, TERRAIN_RANGE_FACES, 0 };
+    if (!recover(mesh, &field, work->vertex, work->baseline) || !terrain_range(&field, range->seed)
+        || !stage_faces(mesh, &field, range->seed.version, &changes))
+        return false;
+    publish(mesh, &field, &changes);
+    work->face_count = changes.count;
     return true;
 }

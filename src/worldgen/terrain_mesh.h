@@ -8,7 +8,8 @@
 enum {
     TERRAIN_PATCH_SIDE = 53,
     TERRAIN_PATCH_COUNT = TERRAIN_PATCH_SIDE * TERRAIN_PATCH_SIDE,
-    TERRAIN_PATCH_FACES = 2 * (TERRAIN_PATCH_SIDE - 1) * (TERRAIN_PATCH_SIDE - 1)
+    TERRAIN_PATCH_FACES = 2 * (TERRAIN_PATCH_SIDE - 1) * (TERRAIN_PATCH_SIDE - 1),
+    TERRAIN_RANGE_FACES = 2 * (TERRAIN_RANGE_SIDE - 1) * (TERRAIN_RANGE_SIDE - 1)
 };
 
 typedef struct {
@@ -31,19 +32,31 @@ typedef struct {
 } TerrainMesh;
 
 typedef struct {
+    unsigned index;
+    uint8_t rgb[3];
+} TerrainFaceChange;
+
+typedef struct {
     unsigned vertex[TERRAIN_PATCH_COUNT];
     float baseline[TERRAIN_PATCH_COUNT], output[TERRAIN_PATCH_COUNT];
-    struct {
-        unsigned index;
-        uint8_t rgb[3];
-    } faces[TERRAIN_PATCH_FACES];
+    TerrainFaceChange faces[TERRAIN_PATCH_FACES];
     size_t face_count;
 } TerrainMeshScratch;
+
+// Full range replay needs about 4 MB. Allocate outside the stack.
+typedef struct {
+    unsigned vertex[TERRAIN_RANGE_COUNT];
+    float baseline[TERRAIN_RANGE_COUNT], output[TERRAIN_RANGE_COUNT];
+    TerrainFaceChange faces[TERRAIN_RANGE_FACES];
+    size_t face_count;
+} TerrainRangeScratch;
 
 // Replay once, on the matching original mesh. All buffers are separate and caller-owned.
 // Missing or ambiguous samples, sharing with water or structures and invalid incident
 // faces fail without writing to the mesh or ground. Scratch contents are discarded.
 bool terrain_mesh_apply(
     const TerrainMesh *mesh, const TerrainPatch *patch, TerrainMeshScratch *scratch);
+bool terrain_mesh_apply_range(
+    const TerrainMesh *mesh, const TerrainRange *range, TerrainRangeScratch *scratch);
 
 #endif

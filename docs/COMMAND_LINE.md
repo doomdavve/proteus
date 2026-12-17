@@ -132,13 +132,15 @@ saves, hosting and joining are refused with a message. A registered world that i
 reported at start. A pack's load is checked and bounded, but not what its frames cost or whether its
 water is sensible, so name only files you trust.
 
-`--terrain-patch FILE` adds the experimental native mountain to the original Lofoten pack.
+`--terrain-patch FILE` adds the experimental single peak (v1) or mountain range (v2)
+to the original Lofoten pack.
 [Export the sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) once, then launch
 with `--world lofoten` or the matching `--world-pack FILE`. The game reports the overlay version
 and path separately from the original pack identity. A missing, damaged or mismatched patch
 stops the launch. Omit the option for the original terrain.
 
 ```sh
+./build/wake_velocity --no-audio --world lofoten --terrain-patch build/range.terrain --demo --frames 120
 ./build/wake_velocity --no-audio --world lofoten --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
@@ -446,7 +448,8 @@ record to stderr. It reports the loaded world, atlas status, simulation seconds,
 X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coordinates
 (X reflected), and vertical field of view in radians. The runner saves these poses,
 settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
-For the runtime trial, add `--terrain-patch build/ng8.terrain` to the capture command.
+For a range capture, add `--terrain-patch build/range.terrain` to the command.
+Use `--terrain-patch build/ng8.terrain` for the single peak.
 The game includes `terrain_version` in the shot's world object. The runner records the
 patch SHA-256 separately and shows it alongside the pack digest in comparisons.
 
