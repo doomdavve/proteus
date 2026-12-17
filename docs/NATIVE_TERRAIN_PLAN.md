@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
 **State** — Native solo replay and the offline candidate are available for review, 2026-12-17.
-**Open** — GPU timings and final verification. Artistic review and promotion remain with themed worlds.
+**Open** — Final verification. Artistic review and promotion remain with themed worlds.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — Complete NG10 GPU timings alongside Verify, inspect paired frames and run both muted demos.
+**Next** — Verify the branch, inspect paired frames and run both muted demos.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -62,8 +62,8 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
 | [x] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
 | [x] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
-| [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. **Partial.** CPU measurements and contract complete. Separate CPU submission from GPU execution in the pending GPU reports. |
-| [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Measure CPU submission separately from GPU execution. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
+| [x] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. Separate CPU submission from GPU execution. |
+| [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
 
 ## Baseline and final checks
 
@@ -101,8 +101,8 @@ settlements and complete runtime worlds are follow-ups. No change to other track
   export `build/ng8.terrain` using NG8 below. See the [contract](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
 - Use NG9's validator, CPU and GPU pairs and both muted demos. Use fresh output
   directories for the review runner. Inspect frames and confirm atlas and camera matches.
-- Use NG10's isolated Release tree in `build/ng10` for the pending GPU timings.
-  Report CPU submission and valid GPU timer samples separately.
+- NG10 Release measurements are complete. Keep `build/ng10` separate from Debug.
+  CPU skyline draws take seconds even in Release. Allow time for the review runner.
 - Keep the sharp spires. Materials remain experimental. No human drive or promotion.
 
 ## NG1 boundary
@@ -503,8 +503,35 @@ and matched boat and camera poses. The original PNG matched a normal Release
 capture and the patched PNG matched NG9. A six-millisecond difference is within
 the spread here. No simulation, PNG writing or presentation time is included.
 
-GPU submission and execution remain unmeasured pending graphics access.
-Record the two separately from the reports below before judging GPU headroom.
+All four muted scripted runs completed on an M1 Max. Each report has all 360
+consecutive frames. The manifest's `truncated` flag means the 1,800-frame buffer
+did not fill. The original and patched runs used the same build and settings
+within each renderer, including a 320×200 scene in a 960×600 window, vsync on and
+AA off. Logs confirm the same pack identity and the overlay only for the patched
+runs. The atlas matched the shipped bytes and loaded in the validator and fixed
+shots. The performance CSV does not record atlas status.
+
+Dropped the first 60 frames per run. Times below are **median / p95 in ms**.
+The CPU column measures software drawing on the CPU renderer and submission on
+the GPU renderer. Present includes pacing. GPU time is the asynchronous OpenGL
+scene query. It can overlap CPU work, so the columns do not add up to frame time.
+All 300 warm GPU frames per run had valid timers. CPU runs had none.
+
+| Warm scripted frames | Frame | CPU draw or submit | Present | GPU scene |
+| --- | ---: | ---: | ---: | ---: |
+| CPU original | 377.514 / 3077.632 | 373.054 / 3073.835 | 2.647 / 4.162 | — |
+| CPU patched | 376.997 / 3048.631 | 372.456 / 3043.410 | 2.204 / 4.336 | — |
+| GPU original | 16.646 / 18.767 | 3.956 / 6.315 | 11.563 / 14.354 | 4.930 / 5.631 |
+| GPU patched | 16.691 / 19.721 | 4.209 / 6.605 | 11.011 / 15.625 | 4.875 / 7.334 |
+
+Both CPU runs reached 4,308 ticks with identical warm poses. Each GPU run reached
+727 ticks, with some frames advancing a different number of ticks. Compare within
+one renderer. Matching on cumulative ticks, boat X/Z, heading and camera heading
+leaves **168 GPU pairs** with equal scene triangle counts. For those pairs, CPU
+submission medians were 3.957 and 3.956 ms. GPU execution was 4.870 / 5.893 ms
+original and 4.685 / 6.312 ms patched. The patched run had a higher GPU p95 in
+both comparisons. One run each cannot establish a regression or sustained frame
+budget. Both GPU frame medians exceeded the reported 8.33 ms target.
 No human drive, cross-platform check or user acceptance.
 
 <details>
@@ -654,20 +681,23 @@ for variant in base patch; do
 done
 ```
 
-With a graphics context, capture the same start and settings with the GPU
-renderer. For each `samples.csv` discard 60 warmup rows, check the actual poses,
-then report CPU `render_submit_ms`, `present_ms` including pacing and asynchronous
-GPU `gpu_ms` only for rows with `has_gpu=1`. Record the valid sample count.
+With a graphics context use fresh report directories. In each `samples.csv` sum
+`ticks` from row zero, then keep rows 60–359. For the matched subset join the two
+runs on that sum and the exact `x`, `z`, `heading` and `camera_heading` columns.
+Take the median and nearest-rank p95 of `frame_ms`, `render_submit_ms`, `present_ms`
+and, only where `has_gpu=1`, `gpu_ms`.
 
 ```sh
-for variant in base patch; do
-  set --
-  if [ "$variant" = patch ]; then set -- --terrain-patch build/ng8.terrain; fi
-  ./build/ng10/wake_velocity --no-audio --verbose --world-pack build/ng-baseline/world.pack \
-    "$@" --start 816,-2208,167 --renderer gpu --lighting-hour 12 --resolution low \
-    --hdr off --water-style classic --camera-distance 12 --camera-height 6 \
-    --demo --frames 360 --performance-report "build/ng10/gpu-$variant" \
-    >"build/logs/ng10-gpu-$variant" 2>&1
+for r in cpu gpu; do
+  for variant in base patch; do
+    set --
+    if [ "$variant" = patch ]; then set -- --terrain-patch build/ng8.terrain; fi
+    ./build/ng10/wake_velocity --no-audio --verbose --world-pack build/ng-baseline/world.pack \
+      "$@" --start 816,-2208,167 --renderer "$r" --lighting-hour 12 --resolution low \
+      --hdr off --water-style classic --camera-distance 12 --camera-height 6 \
+      --demo --frames 360 --performance-report "build/ng10/$r-$variant" \
+      >"build/logs/ng10-$r-$variant" 2>&1
+  done
 done
 ```
 
