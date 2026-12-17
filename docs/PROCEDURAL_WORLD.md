@@ -211,8 +211,8 @@ shared with water or structures before writing. Ground maxima use the raised fie
 before mesh rounding, rounded to the nearest centimetre with ties to even. No SCEN
 bounds are stored. Apply once to a fresh pack before building render tiles and bounds.
 
-**Experimental replay sidecar.** After building `terrain_bake`, export the missing
-inputs separately from the original Lofoten pack. The exporter validates the pack
+**Experimental replay sidecars.** Export the missing inputs separately from the original
+Lofoten pack. The v1 export requires `terrain_bake`. The exporter validates the pack
 and requires a byte match with the shipped control. Use the shipped file directly
 if local compression produces a different digest.
 
@@ -232,6 +232,25 @@ damage and mismatched files. They cannot authenticate the author or prove shelf
 protection. Use the exporter's mask. A failed read leaves the destination unchanged.
 Ordinary pack loads never look for this file.
 
+The [v2 reader](../src/scenery/boat_terrain.c) accepts a regular file of exactly
+140,749 bytes. Its little-endian header (`<4sIIiiII64s`) holds `TRP2`, terrain version 2,
+seed 22, simulation origin X/Z (−592, −2688), step (16 m), side (375) and the same pack
+digest as v1. The 375 × 375 eligibility bytes run in increasing X across each row and
+increasing Z between rows. The last 32 bytes hold the SHA-256 of header and mask.
+The reader also compares that hash with the compiled value for this crop, so rewriting
+the checksum cannot enable a protected sample. Neither sidecar contains baked heights.
+
+The [v2 field](../src/worldgen/terrain_range.c) keeps the 590 m summit and layers
+broken ridges across the crop. Each ridge follows a line of peaks and saddles, with
+independent fall rates on its flanks and seeded variation away from the crest.
+The additional ridges taper over the three writable rings nearest protected samples.
+The highest surface wins at every point, including the original terrain. Valleys are
+low passes between raised peaks. The trial summit retains its abrupt mask boundary.
+The [v2 palette](../src/worldgen/terrain_field.c) blends turf into granite on steep
+slopes or from 95 to 195 m elevation. Near-vertical walls turn cooler and high crests
+lighten between 370 and 490 m. Only solid faces incident on a raised vertex change.
+The 188 × 188 ground grid retains taller existing maxima even at the perimeter.
+
 The [native solo trial](COMMAND_LINE.md) takes `--terrain-patch build/ng8.terrain` for the v1
 peak or `--terrain-patch build/range.terrain` for the [v2 range](LOFOTEN_RANGE_PLAN.md).
 Use `--world lofoten` or an explicit matching pack. The game runs the C replay without
@@ -244,7 +263,7 @@ buffers last only through replay. A rejected patch aborts the load. Leaving the 
 releases the modified mesh and ground storage once borrowers return their views.
 No file is rewritten. Reloading without the option restores the original terrain.
 
-To [check the runtime result](TESTING.md#lanes-cases-and-timing) against the full offline bake above,
+To [check the v1 runtime result](TESTING.md#lanes-cases-and-timing) against the full offline bake above,
 use the original pack and atlas from `assets/worlds/lofoten/`. Bake a matching atlas for
 the candidate. The validator checks the complete mesh and ground grid including seams.
 

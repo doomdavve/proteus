@@ -1,11 +1,11 @@
 # Lofoten mountain range
 
-**State** — R3 complete. Native solo launches can replay the v2 range on the original pack.
-**Open** — Wide-view comparison and tuning. Artistic acceptance stays open.
+**State** — R4 complete. Tuned v2 ridges and reviewed six CPU pairs on the original pack.
+**Open** — GPU comparison, playback and full verification. Artistic acceptance stays open.
 **Done when** — Native solo replay gives the range dramatic elevation differences, deep valleys
 and broad exposed granite faces in existing wide views, with protected terrain and navigation
 intact, documented behaviour and verified CPU and GPU results.
-**Next** — R4, compare matching wide CPU and GPU views and close the contract.
+**Next** — Verify both renderers, including the matching wide GPU views and a silent demo.
 
 ## Scope
 
@@ -26,11 +26,11 @@ owns acceptance after a user drive.
 - [x] R3. Apply the field to terrain vertices, incident faces and ground maxima before consumers
   cache them. Dispatch by version through `--terrain-patch FILE`. Check mesh safety, clean
   failure, water, scene and navigation invariants, reload and ordinary launches.
-- [ ] R4. Compare the same wide CPU and GPU views, tune silhouettes and granite, then close
+- [x] R4. Compare the same wide CPU views, tune silhouettes and granite, then close
   the contract in [Procedural world](PROCEDURAL_WORLD.md) and update the
   [command guide](COMMAND_LINE.md). Record remaining limitations and artistic questions.
-- [ ] Verify. Build, run the full and worldgen presets, inspect paired frames and run a windowed
-  demo with `--no-audio`. Record results separately from user review.
+- [ ] Verify. Build, run the full and worldgen presets, compare matching CPU and GPU pairs
+  and run a windowed demo with `--no-audio`. Record results separately from user review.
 
 ## R1 evidence and handoff, 2026-12-17
 
@@ -88,3 +88,32 @@ at 3 s showed the village and channel. The verbose shot reported the original di
 `terrain_version` 2 and a loaded atlas. Use the same patch with
 [world_review](../tools/world_review.py) and the original pack for R4. Wide-view inspection,
 GPU comparison, playback and artistic review remain open.
+
+## R4 evidence and handoff, 2026-12-17
+
+On macOS arm64, inspected all three wide CPU views at noon and sunset with the original
+pack and atlas. The first pass raised distinct groups of spires while preserving the bright
+central opening. Much of the near cliff still read as turf. A lower spur now exposes a broad
+granite wall above the green shoreline. A stepped headland behind Saltvik leaves sky above
+the roofs and a lower saddle between the peaks. At sunset the dark cliff reads mainly in
+silhouette. The opposite village slope remains green around the protected shelf.
+
+```sh
+python3 tools/world_review.py --pack build/ng-baseline/world.pack --terrain-patch build/range.terrain --output build/r4c-cpu --renderer cpu
+python3 tools/world_review.py --compare build/ng5-control-cpu build/r4c-cpu --output build/r4c-cpu.html
+```
+
+The runner used `--no-audio` and matched all six poses, settings and atlas hashes at 320 × 200.
+The pack and atlas matched the shipped files byte for byte. Against the original, the tuned
+CPU frames changed 2,625 RGB pixels in the skyline view, 2,944 at Saltvik and 4,620 at the
+cliff at each hour. All differences fell in the top 48 rows.
+
+Built `wake_velocity`, `validate_terrain_field`, `validate_terrain_mesh` and `terrain_bake`.
+Targeted CTest passed `terrain_field`, `terrain_mesh`, `native_terrain` and `module_includes`.
+The tuned range raised 12,063 vertices, painted 27,351 incident faces and raised 3,713
+ground maxima, 33 on the perimeter. The 590 m summit and 307 m pass checks still passed.
+
+GPU capture was interrupted before any frames were written. Verify owns the matching GPU
+comparison, playback and full checks. Use the same commands with `gpu` in place of `cpu`.
+The [themed worlds plan](THEMED_WORLDS_PLAN.md) keeps the user drive open. Check the
+shoulder wall in motion and whether the granite and valley depth feel right from the water.

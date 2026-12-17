@@ -441,6 +441,8 @@ and 320×200 frames. Add `--renderer gpu` for a separate run with a graphics con
 
 ```sh
 python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/review-cpu
+python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack \
+  --terrain-patch build/range.terrain --output build/range-cpu
 ```
 
 With `--world` or `--world-pack` and `--screenshot`, `--verbose` writes a `World shot:` JSON
@@ -448,18 +450,18 @@ record to stderr. It reports the loaded world, atlas status, simulation seconds,
 X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coordinates
 (X reflected), and vertical field of view in radians. The runner saves these poses,
 settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
-For a range capture, add `--terrain-patch build/range.terrain` to the command.
-Use `--terrain-patch build/ng8.terrain` for the single peak.
+The second command uses the [range sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+Substitute `--terrain-patch build/ng8.terrain` for the single peak.
 The game includes `terrain_version` in the shot's world object. The runner records the
 patch SHA-256 separately and shows it alongside the pack digest in comparisons.
 
 Compare two captures in a new self-contained HTML file. The control appears on the left,
 with the candidate on the right. Each column gives the world identity and pack digest.
 The runner requires all six views and matching settings, atlas digest and actual poses.
-Use the same directory twice to check the layout.
+For a GPU comparison, capture both sides with `--renderer gpu` in fresh directories.
 
 ```sh
-python3 tools/world_review.py --compare build/review-cpu build/review-cpu --output build/review.html
+python3 tools/world_review.py --compare build/review-cpu build/range-cpu --output build/review.html
 ```
 
 Plain free boating (a free package without a voyage, objective or live authoring, on the native
