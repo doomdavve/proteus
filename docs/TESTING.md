@@ -429,6 +429,8 @@ It also passes the exported sidecar to `validate_terrain_mesh`, checking ordinar
 pack loading and rejection of missing, stale, oversized and malformed inputs without
 overwriting an earlier valid patch. It checks refusal of a patch outside the mesh,
 a held borrow, cleanup and restoration of the original summit on an ordinary reload.
+The same test checks the full-range mask against the original mesh, including the perimeter,
+and verifies rejection of a protected sample changed to writable with a fresh checksum.
 A small mesh checks that painting touches only
 incident solid faces and preserves their geometry.
 The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped

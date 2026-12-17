@@ -220,7 +220,7 @@ if local compression produces a different digest.
 python3 tools/native_terrain.py --baseline assets/worlds/lofoten/world.pack --output build/ng8.terrain
 ```
 
-The [reader](../src/scenery/boat_terrain.h) accepts one regular file of exactly
+The [v1 reader](../src/scenery/boat_terrain.h) accepts one regular file of exactly
 2,933 bytes. The unpadded little-endian header (`<4sIIiiif64s`) holds `TRP1`,
 terrain version 1, seed 22, peak X/Z, radius and float32 height in metres,
 then the verified baseline pack's content SHA-256 as 64 lower-case hex characters.

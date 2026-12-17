@@ -1,4 +1,4 @@
-"""Lofoten v1 field replay and the local terrain_bake stream."""
+"""Lofoten range eligibility, v1 field replay and the local terrain_bake stream."""
 import hashlib
 import json
 import math
@@ -156,10 +156,50 @@ class NativeTerrain(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'original Lofoten'):
                 native.sidecar(world, baseline)
 
+    def check_range(self, world):
+        data = native.range_sidecar(world, native.LOFOTEN)
+        header, mask = data[:28], data[92:-32]
+        self.assertEqual(struct.unpack('<4sIIiiII', header), (b'TRP2', 2, 22, -592, -2688, 16, 375))
+        self.assertEqual(len(mask), 375**2)
+        self.assertEqual(sum(mask), 35567)
+        self.assertEqual(hashlib.sha256(data[:-32]).digest(), data[-32:])
+
+        # Verify the reversed atlas axes against every mesh sample, including the perimeter.
+        mesh = world_pack.read_bytes(native.LOFOTEN.read_bytes())['mesh']
+        selected = {(592 - i % 375 * 16, -2688 + i // 375 * 16)
+                    for i, bit in enumerate(mask) if bit}
+        points, words = mesh['vertices'], mesh['triangles']
+        ids = {i // 3 for i in range(0, len(points), 3) if (points[i], points[i + 2]) in selected}
+        self.assertEqual({(points[i * 3], points[i * 3 + 2]) for i in ids}, selected)
+        self.assertEqual(len(ids), len(selected))
+        for first, last in ((0, mesh['water']), (mesh['bridge_first'], len(words) // 4)):
+            for corner in range(3):
+                self.assertTrue(ids.isdisjoint(words[first * 4 + corner:last * 4:4]))
+
+        def changed(offset):
+            payload = bytearray(data[:-32])
+            payload[offset] ^= 1
+            return payload + hashlib.sha256(payload).digest()
+
+        cases = [data[:-1], data + b'!', data[:-32] + bytes(32)]
+        # Re-seal header edits and a protected sample changed to writable.
+        cases.extend(changed(i) for i in (0, 4, 8, 12, 16, 20, 24, 28, 92 + mask.index(0)))
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            valid = directory / 'range.terrain'
+            valid.write_bytes(data)
+            bad = [directory / 'missing', directory]
+            for i, contents in enumerate(cases):
+                path = directory / str(i)
+                path.write_bytes(contents)
+                bad.append(path)
+            subprocess.run([VALIDATOR, '--ranges', native.LOFOTEN, valid, *bad], check=True)
+
     def test_lofoten(self):
         with patch.object(native, 'apply', side_effect=AssertionError('legacy called adapter')):
             legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
             before = legacy.shaped_heights()
+            self.check_range(legacy)
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()
         self.check_sidecars(world)

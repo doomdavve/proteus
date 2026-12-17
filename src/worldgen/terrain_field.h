@@ -11,6 +11,22 @@ typedef struct TerrainSeed {
     uint32_t version, seed;
 } TerrainSeed;
 
+// Seed 22 full Lofoten crop, row-major in increasing simulation X and Z.
+// The mesh reflects X. The 32 m ground table shares the simulation origin.
+enum {
+    TERRAIN_RANGE_VERSION = 2,
+    TERRAIN_RANGE_SIDE = 375,
+    TERRAIN_RANGE_COUNT = TERRAIN_RANGE_SIDE * TERRAIN_RANGE_SIDE,
+    TERRAIN_RANGE_X0 = -592,
+    TERRAIN_RANGE_Z0 = -2688,
+    TERRAIN_RANGE_STEP = 16
+};
+
+typedef struct {
+    TerrainSeed seed;
+    uint8_t writable[TERRAIN_RANGE_COUNT];
+} TerrainRange;
+
 // Caller-owned contiguous row-major planes. Counts are elements, heights and coordinates
 // are metres. A zero mask byte protects the baseline. Output is separate from both inputs.
 typedef struct TerrainField {

@@ -131,6 +131,35 @@ static int sidecars(int argc, char **argv)
     return 0;
 }
 
+static int ranges(int argc, char **argv)
+{
+    CHECK(argc >= 5);
+    static BoatWorldPack pack;
+    static TerrainRange actual, before;
+    CHECK(boat_world_pack_load(&pack, argv[2], NULL));
+    BoatGeneratedIdentity id = pack.world.identity;
+    CHECK(boat_terrain_range_load(&actual, argv[3], &id));
+    CHECK(actual.seed.version == 2 && actual.seed.seed == 22);
+    int count = 0;
+    for (int i = 0; i < TERRAIN_RANGE_COUNT; ++i)
+        count += actual.writable[i];
+    CHECK(count == 35567);
+    CHECK(!boat_terrain_load(&patch, argv[3], &id));
+    memcpy(&before, &actual, sizeof(actual));
+    for (int i = 4; i < argc; ++i) {
+        CHECK(!boat_terrain_range_load(&actual, argv[i], &id));
+        CHECK(!memcmp(&before, &actual, sizeof(actual)));
+    }
+    id.seed = 23;
+    CHECK(!boat_terrain_range_load(&actual, argv[3], &id));
+    id = pack.world.identity;
+    id.content_sha256[63] ^= 1;
+    CHECK(!boat_terrain_range_load(&actual, argv[3], &id));
+    CHECK(!memcmp(&before, &actual, sizeof(actual)));
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
 // Optional NG6 fixture. Supply both Lofoten packs with their atlases and the
 // bound v1 sidecar. Never mutate the loader's borrowed storage.
 static int compare(const char *control, const char *offline, const char *path)
@@ -182,6 +211,8 @@ int main(int argc, char **argv)
 {
     if (argc == 1)
         return seams();
+    if (!strcmp(argv[1], "--ranges"))
+        return ranges(argc, argv);
     if (!strcmp(argv[1], "--sidecars"))
         return sidecars(argc, argv);
     CHECK(argc == 4);
