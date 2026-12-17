@@ -1,11 +1,11 @@
 # Lofoten mountain range
 
-**State** — R1 complete. The opt-in range mask exports and loads for the original seed 22 pack.
-**Open** — Shape, material, mesh replay and wide-view comparison. Artistic acceptance stays open.
+**State** — R2 complete. The v2 field shapes the seed 22 range and colours incident faces.
+**Open** — Mesh replay and wide-view comparison. Artistic acceptance stays open.
 **Done when** — Native solo replay gives the range dramatic elevation differences, deep valleys
 and broad exposed granite faces in existing wide views, with protected terrain and navigation
 intact, documented behaviour and verified CPU and GPU results.
-**Next** — R2, implement and test the height and granite fields.
+**Next** — R3, replay the range on the original pack at load time.
 
 ## Scope
 
@@ -21,7 +21,7 @@ owns acceptance after a user drive.
 
 - [x] R1. Export full-grid eligibility and validate it against the original pack. Test mask
   protection, orientation, malformed inputs and v1 compatibility.
-- [ ] R2. Shape the range in data-only C17 with caller-owned buffers. Test deterministic peaks,
+- [x] R2. Shape the range in data-only C17 with caller-owned buffers. Test deterministic peaks,
   valleys, granite exposure, bounded heights and protected samples.
 - [ ] R3. Apply the field to terrain vertices, incident faces and ground maxima before consumers
   cache them. Dispatch by version through `--terrain-patch FILE`. Check mesh safety, clean
@@ -50,3 +50,20 @@ origin with 32 m spacing. Its edge maxima may include points beyond the crop. Pr
 [The reader](../src/scenery/boat_terrain.h) checks seed, pack identity, exact size and SHA-256,
 pinning the whole TRP2 payload to protect the mask even after a checksum rewrite. The range
 reader is available to validators. Runtime dispatch follows in R3.
+
+## R2 evidence and handoff, 2026-12-17
+
+On macOS arm64, built `validate_terrain_field`, `validate_terrain_mesh` and `terrain_bake`.
+Targeted CTest passed `terrain_field`, `terrain_mesh`, `native_terrain` and `module_includes`.
+The field validator also passed AddressSanitizer and UndefinedBehaviorSanitizer. A local
+probe using the R1 mask and original mesh heights raised 11,850 samples. The highest point
+reached 633 m. A 307 m pass separates the 558 m and 481 m summits above the channel.
+These are field measurements. Rendered views and playback remain open.
+
+[terrain_range](../src/worldgen/terrain_range.c) takes the R1 grid as a `TerrainField` plus
+the sidecar seed. Keep separate float arrays for baseline and output. Protected heights
+can be zero. The new ridges taper over the three eligible rings nearest the mask edge.
+The original 590 m trial crest retains its sharp shoulder wall. Existing terrain can fill
+cuts in either profile. Use [terrain_range_color](../src/worldgen/terrain_field.h) with
+version 2 on rounded incident faces. It blends low turf into granite with slope or altitude,
+cools steep walls and lightens high crests. Leave v1 on its original colour function.

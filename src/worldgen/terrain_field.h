@@ -68,4 +68,9 @@ bool terrain_mountain(const TerrainField *field, TerrainSeed seed, TerrainMounta
 // Y up, rounded as in the pack. Invalid or zero-area faces leave RGB unchanged.
 bool terrain_mountain_color(uint32_t version, const float xyz[9], uint8_t rgb[3]);
 
+// V2 requires the full seed 22 range grid in increasing simulation X and Z.
+// Same height and output guarantees as terrain_mountain, with a binary mask.
+bool terrain_range(const TerrainField *field, TerrainSeed seed);
+bool terrain_range_color(uint32_t version, const float xyz[9], uint8_t rgb[3]);
+
 #endif

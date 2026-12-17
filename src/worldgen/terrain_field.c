@@ -155,15 +155,20 @@ bool terrain_mountain(const TerrainField *field, TerrainSeed seed, TerrainMounta
 
 // Compare squared rise/run without dividing by the vertical component of the
 // normal. A vertical face is rock and either winding gives the same colour.
-bool terrain_mountain_color(uint32_t version, const float xyz[9], uint8_t rgb[3])
+static bool slope(const float xyz[9], double *rise, double *run)
 {
-    if (version != TERRAIN_VERSION || !xyz || !rgb)
-        return false;
     double ax = (double)xyz[3] - xyz[0], ay = (double)xyz[4] - xyz[1], az = (double)xyz[5] - xyz[2];
     double bx = (double)xyz[6] - xyz[0], by = (double)xyz[7] - xyz[1], bz = (double)xyz[8] - xyz[2];
     double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    double rise = nx * nx + nz * nz, run = ny * ny;
-    if (!isfinite(rise + run) || rise + run == 0)
+    *rise = nx * nx + nz * nz;
+    *run = ny * ny;
+    return isfinite(*rise + *run) && *rise + *run > 0;
+}
+
+bool terrain_mountain_color(uint32_t version, const float xyz[9], uint8_t rgb[3])
+{
+    double rise, run;
+    if (version != TERRAIN_VERSION || !xyz || !rgb || !slope(xyz, &rise, &run))
         return false;
 
     // Broad bands keep adjacent rock planes legible. Retain the pale upper
@@ -183,5 +188,37 @@ bool terrain_mountain_color(uint32_t version, const float xyz[9], uint8_t rgb[3]
         color = steep ? wall : granite;
     for (size_t i = 0; i < 3; ++i)
         rgb[i] = color[i];
+    return true;
+}
+
+static double ramp(double x, double low, double high)
+{
+    if (x < low)
+        return 0;
+    if (x > high)
+        return 1;
+    return (x - low) / (high - low);
+}
+
+bool terrain_range_color(uint32_t version, const float xyz[9], uint8_t rgb[3])
+{
+    double rise, run;
+    if (version != TERRAIN_RANGE_VERSION || !xyz || !rgb || !slope(xyz, &rise, &run))
+        return false;
+
+    // Broad planes of bare granite. Keep turf on the lower benches, cool
+    // the near-vertical walls and lighten the exposed stone on high ridges.
+    static const uint8_t turf[] = { 98, 124, 69 }, granite[] = { 159, 154, 146 };
+    static const uint8_t wall[] = { 119, 124, 137 }, crest[] = { 209, 215, 222 };
+    double y = ((double)xyz[1] + xyz[4] + xyz[7]) / 3;
+    double grade = rise / (rise + run);
+    double rock = fmax(ramp(grade, 0.24, 0.56), ramp(y, 95, 195));
+    double cliff = ramp(grade, 0.79, 0.95);
+    double pale = ramp(y, 370, 490);
+    for (size_t i = 0; i < 3; ++i) {
+        double stone = blend(granite[i], wall[i], cliff);
+        double high = blend(stone, crest[i], pale);
+        rgb[i] = (uint8_t)(blend(turf[i], high, rock) + 0.5);
+    }
     return true;
 }

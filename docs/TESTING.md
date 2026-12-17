@@ -415,7 +415,9 @@ macOS and Linux workflows do on manual dispatch and release tags. The module and
 The experimental C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks
-slope colours, winding and rejection of degenerate faces. The companion `terrain_mesh`
+slope colours, winding and rejection of degenerate faces. The v2 range checks cover
+seed and grid rejection, repeatability, ridge and pass heights, the transition to protected
+samples, the ground height limit and granite exposure. The companion `terrain_mesh`
 test covers shared corners, seam colours, protected neighbours, ground maxima and
 failure before mutation. Both run without baking a pack or loading graphics.
 The [full comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) runs the

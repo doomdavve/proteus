@@ -127,9 +127,128 @@ static int check_colors(void)
     return 0;
 }
 
+static int range_index(int x, int z)
+{
+    return (z - TERRAIN_RANGE_Z0) / TERRAIN_RANGE_STEP * TERRAIN_RANGE_SIDE
+        + (x - TERRAIN_RANGE_X0) / TERRAIN_RANGE_STEP;
+}
+
+static int check_range(void)
+{
+    enum { N = TERRAIN_RANGE_COUNT };
+    static float base[N], first[N], again[N];
+    static uint8_t mask[N];
+    for (int k = 0; k < N; ++k)
+        base[k] = 10;
+    // Islands around the test ridges, plus a strip at the map edge.
+    static const int islands[][2] = { { 1472, 592 }, { 1056, 640 }, { 2080, -960 }, { 368, 16 },
+        { 2336, 608 }, { 2432, 848 }, { 2560, 1184 }, { 288, 1472 }, { 2160, 2176 }, { 2064, 2400 },
+        { 2224, 2880 }, { 4112, 2464 } };
+    for (size_t i = 0; i < sizeof(islands) / sizeof(islands[0]); ++i) {
+        int centre = range_index(islands[i][0], islands[i][1]);
+        for (int j = -16; j <= 16; ++j)
+            memset(mask + centre + j * TERRAIN_RANGE_SIDE - 16, 1, 33);
+    }
+    memset(mask + N - 8 * TERRAIN_RANGE_SIDE, 1, 8 * TERRAIN_RANGE_SIDE);
+    TerrainField field = { TERRAIN_RANGE_SIDE, TERRAIN_RANGE_SIDE, TERRAIN_RANGE_X0,
+        TERRAIN_RANGE_Z0, TERRAIN_RANGE_STEP, TERRAIN_RANGE_STEP, base, N, mask, N, first, N };
+    TerrainSeed seed = { TERRAIN_RANGE_VERSION, 22 };
+    CHECK(terrain_range(&field, seed));
+    field.output = again;
+    CHECK(terrain_range(&field, seed));
+    CHECK(!memcmp(first, again, sizeof(first)));
+    for (int k = 0; k < N; ++k) {
+        CHECK(first[k] >= base[k] && first[k] <= 655.35f);
+        CHECK(mask[k] || first[k] == base[k]);
+    }
+
+    // V1 peak, its shoulder and the low gap. Passes interrupt both the
+    // foreground ridge across the fjord and the long southern spine.
+    CHECK(first[range_index(1472, 592)] == 590);
+    CHECK(first[range_index(1280, 592)] > 448);
+    CHECK(first[range_index(1056, 640)] == 10);
+    CHECK(first[range_index(368, 16)] == 468);
+    CHECK(first[range_index(2336, 608)] == 558);
+    CHECK(first[range_index(2400, 736)] == 307);
+    CHECK(first[range_index(2432, 848)] == 481);
+    CHECK(first[range_index(2160, 2176)] == 446);
+    CHECK(first[range_index(2064, 2400)] == 221);
+    CHECK(first[range_index(2224, 2880)] == 633);
+    CHECK(first[range_index(4112, 2464)] == 555);
+
+    // Add a shelf in the middle of a ridge. The three nearest rings
+    // receive a fraction of the full lift. Preserve water and higher land.
+    int shelf = range_index(288, 1472);
+    int summit = range_index(1472, 592);
+    mask[summit] = 0;
+    int water = range_index(2080, -960);
+    int high = range_index(2560, 1184);
+    mask[shelf] = 0;
+    base[water] = 0;
+    base[high] = 655.35f;
+    CHECK(terrain_range(&field, seed));
+    CHECK(again[summit] == 10);
+    CHECK(again[shelf] == 10 && again[water] == 0 && again[high] == 655.35f);
+    double previous = 0;
+    for (int i = 1; i <= 4; ++i) {
+        double lift = (again[shelf + i] - 10) / (first[shelf + i] - 10);
+        CHECK(lift > previous && lift <= 1);
+        previous = lift;
+    }
+    CHECK(again[shelf + 4] == first[shelf + 4]);
+
+    again[0] = -1;
+    CHECK(!terrain_range(NULL, seed));
+    CHECK(!terrain_range(&field, (TerrainSeed) { 1, 22 }));
+    CHECK(!terrain_range(&field, (TerrainSeed) { 2, 23 }));
+    field.step_x *= -1;
+    CHECK(!terrain_range(&field, seed));
+    field.step_x *= -1;
+    mask[N - 1] = 2;
+    CHECK(!terrain_range(&field, seed));
+    mask[N - 1] = 1;
+    base[N - 1] = NAN;
+    CHECK(!terrain_range(&field, seed));
+    CHECK(again[0] == -1);
+    return 0;
+}
+
+static int check_range_colors(void)
+{
+    float face[] = { 0, 50, 0, 16, 50, 0, 0, 50, 16 };
+    uint8_t rgb[3];
+    CHECK(terrain_range_color(2, face, rgb));
+    CHECK(rgb[0] == 98 && rgb[1] == 124 && rgb[2] == 69);
+    // Granite spans neighbouring inclines and high, level shelves.
+    for (int dy = 20; dy <= 30; ++dy) {
+        face[4] = 50 + dy;
+        CHECK(terrain_range_color(2, face, rgb));
+        CHECK(rgb[0] == 159 && rgb[1] == 154 && rgb[2] == 146);
+    }
+    face[1] = face[4] = face[7] = 210;
+    CHECK(terrain_range_color(2, face, rgb));
+    CHECK(rgb[0] == 159 && rgb[1] == 154 && rgb[2] == 146);
+    face[3] = 0;
+    face[4] = 300;
+    CHECK(terrain_range_color(2, face, rgb));
+    CHECK(rgb[0] == 119 && rgb[1] == 124 && rgb[2] == 137);
+    face[1] = face[7] = 500;
+    face[4] = 530;
+    CHECK(terrain_range_color(2, face, rgb));
+    CHECK(!terrain_range_color(1, face, rgb));
+    face[4] = 500;
+    CHECK(!terrain_range_color(2, face, rgb));
+    face[4] = NAN;
+    CHECK(!terrain_range_color(2, face, rgb));
+    CHECK(rgb[0] == 209 && rgb[1] == 215 && rgb[2] == 222);
+    return 0;
+}
+
 int main(void)
 {
     CHECK(check_colors() == 0);
+    CHECK(check_range_colors() == 0);
+    CHECK(check_range() == 0);
     float baseline[count] = { 0 }, output[count];
     uint8_t mask[count] = { 0 };
     TerrainField field = { .width = side,
