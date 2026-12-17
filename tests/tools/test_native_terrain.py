@@ -139,7 +139,9 @@ class NativeTerrain(unittest.TestCase):
                 path = directory / str(i)
                 path.write_bytes(contents)
                 bad.append(path)
-            subprocess.run([VALIDATOR, '--sidecars', native.LOFOTEN, valid, *bad], check=True)
+            outside = directory / 'outside'
+            outside.write_bytes(changed(12, struct.pack('<i', 20000)))
+            subprocess.run([VALIDATOR, '--sidecars', native.LOFOTEN, valid, outside, *bad], check=True)
 
             damaged = bytearray(native.LOFOTEN.read_bytes())
             damaged[-1] ^= 1

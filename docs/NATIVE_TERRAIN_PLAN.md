@@ -1,10 +1,10 @@
 # Native terrain and Lofoten visual review
 
-**State** — NG8 sidecar replay matches the NG6 offline mountain, 2026-12-16.
-**Open** — Runtime trial, cost and artistic review.
+**State** — NG9 native solo replay matches the NG6 offline mountain, 2026-12-17.
+**Open** — Cost, final verification and artistic review.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — NG9. Apply the patch during opt-in native solo loading and compare against NG6.
+**Next** — NG10. Measure release costs, document the contract and close the experiment.
 **Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
@@ -61,7 +61,7 @@ Each row ends with its exit check. Paths and APIs introduced below are proposals
 | [x] NG6 | **Terrain materials.** Add slope-driven granite and grassy ledges to the experimental C path. Check steep, flat and degenerate faces and inspect the same noon and sunset views. Preserve NG5 geometry. |
 | [x] NG7 | **Mesh update.** Reuse the fixed terrain topology where NG1 permits. Update affected vertices, colours, bounds and derived query data in memory. Compare with the offline fixture including seams and untouched regions. If topology changes, split out a bounded remeshing step and record the reason first. |
 | [x] NG8 | **Load inputs.** Export only the missing baseline data identified in NG1 for the experiment. Bind it to pack identity and generation version. Test malformed, stale, oversized and missing data, clean failure and ordinary pack loading. Skip redundant data if the pack suffices. |
-| [ ] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
+| [x] NG9 | **Runtime trial.** Opt in at native solo load before scene consumers cache data. Run the same C path without Python. Compare offline and runtime geometry, camera clearance, navigation and both renderers. Test reload, cleanup and normal launch. Document the command. |
 | [ ] NG10 | **Measure and close.** Compare like-for-like release timings for field, mesh, total bake, load, memory and frame costs. Separate CPU submission from GPU execution. Move implemented behaviour to the spec and relevant guides, list remaining decisions and update the index. |
 | [ ] Verify | **Full verification.** Dedicated fresh worker runs the commands below, inspects CPU and GPU pairs and runs a windowed demo with audio disabled. Record results and outstanding human checks, then mark verified or blocked. Report local commits and limits. |
 
@@ -96,14 +96,14 @@ settlements and complete runtime worlds are follow-ups. No change to other track
 
 ## Latest handoff
 
-- Keep the sharp spires as requested. Materials remain experimental. No runtime trial yet.
-- NG8 reproduces NG6 (`0374510271de`) from NG1 (`135ffc8d05d5`). Rebuild both and
-  their atlases with NG1 and NG6 commands. Export `build/ng8.terrain` as below.
-- NG9 calls [`boat_terrain_load(&patch, path, &pack->world.identity)`](../src/scenery/boat_terrain.h)
-  after `fill_map`, then `terrain_mesh_apply` with mutable SCEN and GRND views and caller
-  scratch before `open_world`. Fail the explicit trial cleanly on either refusal.
-- Bounds are built later when scenery binds. Compare with NG6 in both renderers.
-  Preserve normal pack loads and label modified worlds distinctly from the baseline.
+- Keep the sharp spires. Materials remain experimental. No human drive or promotion.
+- Rebuild NG1 (`135ffc8d05d5`) and NG6 (`0374510271de`) with their atlases, and
+  export `build/ng8.terrain` with the NG8 command below. NG9 PNG pairs match.
+- Use `--world-pack build/ng-baseline/world.pack` with and without
+  `--terrain-patch build/ng8.terrain` for like-for-like release measurements.
+- The [loader](../src/scenery/boat_world_pack.c) applies the patch before opening the world.
+  Pack work units exclude the overlay scans. Measure costs separately from pack validation.
+- NG10 should distinguish GPU execution from CPU submission and document any gaps.
 
 ## NG1 boundary
 
@@ -411,4 +411,45 @@ stamp outright would also need the competing pre-peak heights and limits.
     build/libproteus_boat_scenery.a build/libproteus_boat_core.a -framework Accelerate -o build/ng8-sanitized
   build/ng8-sanitized build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
   python3 tests/tools/test_native_terrain.py build/terrain_bake build/ng8-sanitized NativeTerrain.test_lofoten
+  ```
+
+- 2026-12-17 — NG9, macOS arm64 Debug. The [native solo option](COMMAND_LINE.md)
+  replays NG8 in C before opening the world. The baseline identity and atlas remain
+  intact. The patch SHA-256 starts with `648ace63f13d`. All 20 focused tests and
+  clang-format passed. Checks include a missing file, a valid patch outside the mesh,
+  the wrong pack, a held borrow, cleanup and normal reload restoring the old summit
+  height. The sanitizer runs below passed with instrumentation on the validator,
+  pack loader, reader and terrain sources.
+
+  The decoded packs agree on settlement, water, berth, service and route records.
+  The loaded runtime mesh and ground match NG6 byte for byte, including 195 raised
+  vertices, 503 changed faces and 67 changed ground samples relative to NG1.
+  Scene digests and mooring coordinates agree across all three loads.
+  All six CPU pairs and six GPU pairs matched PNG bytes, camera poses, boat poses
+  and atlas digests at 320×200 after 3 s. Both renderers loaded the atlas and kept
+  the full 12 m arm and 6 m eye height. Inspected the noon and sunset frames.
+  The central spires and bright gap on their right remain clear. Both muted 120-frame
+  GPU demos completed. No cross-platform check, human drive or user acceptance.
+
+  ```sh
+  cmake --build build --target wake_velocity validate_wake_worlds validate_wake_world_title validate_terrain_mesh validate_boat_world_pack validate_terrain_field terrain_bake -j 6
+  ctest --test-dir build -R '^(terrain_field|terrain_mesh|native_terrain|module_includes|test_time|wake_worlds\..*|wake_world_cli|wake_world_title|boat_world_pack.loads)$' --output-on-failure
+  python3 tools/compare_terrain.py build/ng-baseline build/ng6-native
+  ./build/validate_terrain_mesh build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
+  for r in cpu gpu; do
+    python3 tools/world_review.py --pack build/ng-baseline/world.pack --terrain-patch build/ng8.terrain --output build/ng9-runtime-$r --renderer "$r"
+    python3 tools/world_review.py --pack build/ng6-native/world.pack --output build/ng9-offline-$r --renderer "$r"
+    python3 tools/world_review.py --compare build/ng9-offline-$r build/ng9-runtime-$r --output build/ng9-$r.html
+    for image in build/ng9-offline-$r/*.png; do
+      cmp "$image" "build/ng9-runtime-$r/$(basename "$image")"
+    done
+  done
+  ./build/wake_velocity --no-audio --world lofoten --terrain-patch build/ng8.terrain --demo --frames 120
+  ./build/wake_velocity --no-audio --world lofoten --demo --frames 120
+  cc -std=c17 -ffp-contract=off -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Isrc \
+    tests/worldgen/validate_terrain_mesh.c src/scenery/boat_terrain.c src/scenery/boat_world_pack.c \
+    src/worldgen/terrain_field.c src/worldgen/terrain_mesh.c \
+    build/libproteus_boat_scenery.a build/libproteus_boat_core.a -framework Accelerate -o build/ng9-sanitized
+  build/ng9-sanitized build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
+  python3 tests/tools/test_native_terrain.py build/terrain_bake build/ng9-sanitized NativeTerrain.test_lofoten
   ```

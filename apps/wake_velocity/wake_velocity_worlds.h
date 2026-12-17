@@ -54,9 +54,11 @@ const char *wake_world_refusal(const WakeWorldModes *modes);
 // or NULL when the world has no dedicated cue.
 const char *wake_world_music_package(const char *id, const char *path);
 
-// Load WORLD (copied) from the pack file at PATH. The last world is left first. False with FAILURE
-// (never empty): the world is not loaded. An entry whose pack was refused is no longer offered.
-bool wake_world_enter(WakeWorld *world, const char *path, char *failure, size_t size);
+// Load WORLD (copied) from PATH with an optional TERRAIN sidecar. The last world is left first.
+// False with FAILURE (never empty): the world is not loaded. An entry whose pack was refused is no
+// longer offered.
+bool wake_world_enter(
+    WakeWorld *world, const char *path, const char *terrain, char *failure, size_t size);
 // The world of a pack file named explicitly. Its title follows from the seed when it is entered.
 WakeWorld wake_world_file(void);
 // The world being played: NULL when none is loaded.

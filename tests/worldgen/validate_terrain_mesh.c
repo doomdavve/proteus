@@ -1,12 +1,10 @@
 #include "worldgen/terrain_mesh.h"
 
-#include "scenery/boat_scenery.h"
 #include "scenery/boat_terrain.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/boat_world_pack.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(test)                                                                                \
@@ -76,10 +74,10 @@ static int seams(void)
     return 0;
 }
 
-// The Python fixture supplies one exported sidecar followed by bad inputs.
+// The Python fixture supplies a good sidecar, a well-formed patch outside the mesh and bad inputs.
 static int sidecars(int argc, char **argv)
 {
-    CHECK(argc >= 5);
+    CHECK(argc >= 6);
     static BoatWorldPack pack;
     CHECK(boat_world_pack_load(&pack, argv[2], NULL));
     CHECK(boat_water_atlas_of(&pack.map));
@@ -95,7 +93,7 @@ static int sidecars(int argc, char **argv)
     CHECK(count == 1319);
     unsigned char before[sizeof(actual)];
     memcpy(before, &actual, sizeof(actual));
-    for (int i = 4; i < argc; ++i) {
+    for (int i = 5; i < argc; ++i) {
         CHECK(!boat_terrain_load(&actual, argv[i], &id));
         CHECK(!memcmp(before, &actual, sizeof(actual)));
     }
@@ -106,6 +104,29 @@ static int sidecars(int argc, char **argv)
     CHECK(!boat_terrain_load(&actual, argv[3], &id));
     CHECK(!memcmp(before, &actual, sizeof(actual)));
     CHECK(boat_terrain_load(&actual, argv[3], &pack.world.identity));
+    id = pack.world.identity;
+    BoatVec2 summit = { 1472, 592 };
+    float before_height = boat_generated_ground(&pack.world.ground, summit);
+    CHECK(boat_world_pack_leave(&pack));
+    BoatWorldPackFailure failure;
+    for (int i = 4; i <= 5; ++i) {
+        CHECK(!boat_world_pack_load_terrain(&pack, argv[2], argv[i], &failure));
+        CHECK(failure.stage == BOAT_WORLD_PACK_OPEN);
+        CHECK(!strcmp(failure.rule, i == 4 ? "terrain_mesh" : "terrain_patch"));
+        CHECK(!pack.arena && !pack.map.generation && !pack.terrain_version);
+    }
+    CHECK(boat_world_pack_load_terrain(&pack, argv[2], argv[3], NULL));
+    CHECK(pack.terrain_version == 1 && boat_water_atlas_of(&pack.map));
+    CHECK(!strcmp(pack.world.identity.content_sha256, id.content_sha256));
+    CHECK(boat_generated_ground(&pack.world.ground, summit) > before_height);
+    uint64_t generation = pack.map.generation;
+    CHECK(boat_generated_borrow(generation));
+    CHECK(!boat_world_pack_leave(&pack));
+    boat_generated_return(generation);
+    CHECK(boat_world_pack_leave(&pack) && !boat_generated_borrows(generation));
+    CHECK(boat_world_pack_load(&pack, argv[2], NULL));
+    CHECK(!pack.terrain_version && boat_water_atlas_of(&pack.map));
+    CHECK(boat_generated_ground(&pack.world.ground, summit) == before_height);
     CHECK(boat_world_pack_leave(&pack));
     return 0;
 }
@@ -114,41 +135,45 @@ static int sidecars(int argc, char **argv)
 // bound v1 sidecar. Never mutate the loader's borrowed storage.
 static int compare(const char *control, const char *offline, const char *path)
 {
-    static BoatWorldPack a, b;
-    CHECK(boat_world_pack_load(&a, control, NULL));
+    static BoatWorldPack base, a, b;
+    CHECK(boat_world_pack_load(&base, control, NULL));
+    CHECK(!boat_world_pack_load_terrain(&a, offline, path, NULL));
+    CHECK(boat_world_pack_load_terrain(&a, control, path, NULL));
     CHECK(boat_world_pack_load(&b, offline, NULL));
-    CHECK(boat_water_atlas_of(&a.map) && boat_water_atlas_of(&b.map));
-    CHECK(!boat_terrain_load(&patch, path, &b.world.identity));
-    CHECK(boat_terrain_load(&patch, path, &a.world.identity));
+    CHECK(a.terrain_version == 1 && !base.terrain_version && !b.terrain_version);
+    CHECK(boat_water_atlas_of(&base.map) && boat_water_atlas_of(&a.map)
+        && boat_water_atlas_of(&b.map));
+    CHECK(boat_scene_digest(&base.life) == boat_scene_digest(&a.life));
+    CHECK(boat_scene_digest(&a.life) == boat_scene_digest(&b.life));
     const BoatGeneratedGround *g = &a.world.ground;
     size_t nv = 392631, nt = a.scenery.triangle_count;
     size_t vb = nv * sizeof(BoatVec3), tb = nt * sizeof(Triangle3D);
     size_t gb = (size_t)g->columns * g->rows * sizeof(*g->cm);
-    CHECK(nt == b.scenery.triangle_count && g->columns == b.world.ground.columns
-        && g->rows == b.world.ground.rows);
-    CHECK((uintptr_t)a.scenery.triangles - (uintptr_t)a.scenery.vertices == vb);
-    CHECK((uintptr_t)b.scenery.triangles - (uintptr_t)b.scenery.vertices == vb);
-    TerrainMesh mesh = { malloc(vb), nv, malloc(tb), nt, a.water.triangle_count,
-        boat_scenery_of(&a.map)->bridge_first_triangle, malloc(gb), g->columns, g->rows, g->x0,
-        g->z0, g->step };
-    CHECK(mesh.vertices && mesh.triangles && mesh.ground);
-    memcpy(mesh.vertices, a.scenery.vertices, vb);
-    memcpy(mesh.triangles, a.scenery.triangles, tb);
-    memcpy(mesh.ground, g->cm, gb);
-    CHECK(terrain_mesh_apply(&mesh, &patch, &work));
-    size_t raised = 0, changed = 0;
+    const BoatWorldPack *packs[] = { &base, &a, &b };
+    for (size_t i = 0; i < 3; ++i) {
+        const BoatWorldPack *p = packs[i];
+        CHECK((uintptr_t)p->scenery.triangles - (uintptr_t)p->scenery.vertices == vb);
+        CHECK(p->scenery.triangle_count == nt && p->water.triangle_count == a.water.triangle_count);
+        CHECK(p->world.ground.columns == g->columns && p->world.ground.rows == g->rows);
+        CHECK(p->world.ground.x0 == g->x0 && p->world.ground.z0 == g->z0
+            && p->world.ground.step == g->step);
+        CHECK(p->world.mooring_count == a.world.mooring_count);
+        CHECK(!memcmp(p->world.moorings, a.world.moorings,
+            a.world.mooring_count * sizeof(*a.world.moorings)));
+    }
+    size_t raised = 0, changed = 0, coloured = 0;
     for (size_t i = 0; i < nv; ++i)
-        raised += mesh.vertices[i].y > a.scenery.vertices[i].y;
+        raised += a.scenery.vertices[i].y > base.scenery.vertices[i].y;
+    for (size_t i = 0; i < nt; ++i)
+        coloured
+            += memcmp(a.scenery.triangles + i, base.scenery.triangles + i, sizeof(Triangle3D)) != 0;
     for (size_t i = 0; i < gb / sizeof(*g->cm); ++i)
-        changed += mesh.ground[i] != g->cm[i];
-    CHECK(raised == 195 && work.face_count == 503 && changed == 67);
-    CHECK(memcmp(mesh.vertices, b.scenery.vertices, vb) == 0);
-    CHECK(memcmp(mesh.triangles, b.scenery.triangles, tb) == 0);
-    CHECK(memcmp(mesh.ground, b.world.ground.cm, gb) == 0);
-    free(mesh.vertices);
-    free(mesh.triangles);
-    free(mesh.ground);
-    CHECK(boat_world_pack_leave(&a) && boat_world_pack_leave(&b));
+        changed += g->cm[i] != base.world.ground.cm[i];
+    CHECK(raised == 195 && coloured == 503 && changed == 67);
+    CHECK(!memcmp(a.scenery.vertices, b.scenery.vertices, vb));
+    CHECK(!memcmp(a.scenery.triangles, b.scenery.triangles, tb));
+    CHECK(!memcmp(g->cm, b.world.ground.cm, gb));
+    CHECK(boat_world_pack_leave(&base) && boat_world_pack_leave(&a) && boat_world_pack_leave(&b));
     puts("terrain mesh and ground match offline bake");
     return 0;
 }

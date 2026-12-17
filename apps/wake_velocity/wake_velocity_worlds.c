@@ -276,14 +276,15 @@ WakeWorld wake_world_file(void)
     return (WakeWorld) { .id = "pack", .title = "WORLD PACK", .offered = true };
 }
 
-bool wake_world_enter(WakeWorld *world, const char *path, char *failure, size_t size)
+bool wake_world_enter(
+    WakeWorld *world, const char *path, const char *terrain, char *failure, size_t size)
 {
     if (!wake_world_leave()) {
         snprintf(failure, size, "%s is still in use.", current.title);
         return false;
     }
     BoatWorldPackFailure fault;
-    if (!boat_world_pack_load(&pack, path, &fault)) {
+    if (!boat_world_pack_load_terrain(&pack, path, terrain, &fault)) {
         char text[320];
         boat_world_pack_failure_text(&fault, text, sizeof(text));
         snprintf(failure, size, "%s: %s", world->title, text);

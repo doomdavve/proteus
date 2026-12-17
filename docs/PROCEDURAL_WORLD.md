@@ -226,6 +226,16 @@ damage and mismatched files. They cannot authenticate the author or prove shelf
 protection. Use the exporter's mask. A failed read leaves the destination unchanged.
 Ordinary pack loads never look for this file.
 
+The [native solo trial](COMMAND_LINE.md) takes `--terrain-patch build/ng8.terrain` with
+`--world lofoten` or an explicit matching pack. The game runs the C replay without
+Python. `boat_world_pack_load_terrain` validates the pack and life records, reads the
+sidecar against the pack identity and applies it to the pack's own SCEN and GRND
+storage before opening the world. The scenery, collision data, camera queries and both
+renderers then share that snapshot. The original pack identity and water atlas lookup
+stay unchanged. The pack records the overlay version separately. The patch and scratch
+buffers last only through replay. Leaving the world releases the modified mesh and
+ground storage. No file is rewritten.
+
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
 manifest: the origin is the spawn place, X grows to the west (x = -east) and Z to the north, after the
 bake's quarter turns. They only raise heights, so they cannot change the water, its shoreline or collision.
@@ -513,8 +523,8 @@ drawing thread. `boat_world_pack_verify` judges the file rules alone.
 - Stages: `file` (`missing`, `not_a_file`, `unreadable`, `size`), `format` (the rules above, under the
   same names), `life` (`routes`, `flocks`, `services`: the core validators, whose route, stop and
   flock ids also refuse a hyphen the format allows), `open` (`loaded`, `worlds`, `scenery`,
-  `collision`), `check` (the first failed check of `boat_world_check` and how many there were) and
-  `memory`.
+  `collision` and, for the explicit trial, `terrain_patch` or `terrain_mesh`), `check` (the first
+  failed check of `boat_world_check` and how many there were) and `memory`.
 - `boat_world_pack_leave` refuses, changing nothing, while a view, a second set of resources, a
   minimap or another borrower holds the world. Sessions borrow the pack's own resources and are not
   counted: destroy them first. At most four worlds are open, and one beside every compiled map has a
@@ -547,8 +557,10 @@ judge as they always do; with one, an unfinished `boat_world_check` reports the 
 Everything else is linear in what the limits below already bound, or small within them, and is not
 counted: the hash, the rest of inflating, reading and checking fields, comparing every name of a list
 with every other (at most 128), copying, water fingerprints, the route, flock and service validators
-(at most 256 x 256 runs for each of 28 pairs of services), and opening. A load builds no atlas, ambient
-occlusion, view or chart.
+(at most 256 x 256 runs for each of 28 pairs of services), and opening. The optional terrain
+replay also falls outside the counter. It scans terrain faces once and all faces once, with
+a fixed 53 × 53 field and storage for up to 5,408 incident faces. A load builds no atlas,
+ambient occlusion, view or chart.
 
 The value is 8.4 times the largest known world: seed 24's pack spends 95,470,072 units, seeds 22 and 5
 spend 90.5 and 86.3 million, 12, 23, 103 and 107 between 51.5 and 62.0 million, and the compiled
@@ -584,7 +596,7 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
   85 ms in Debug for seed 24's pack). An entry that fails is reported on standard error with the
   failure and is not offered. Only the chosen world is loaded, after its progress text is shown. A load that
   fails returns to the title with the reason and withdraws the entry for that run, unless the cause
-  was the game's (memory, or no free slot).
+  was the game's (memory or no free slot) or a rejected terrain patch.
 - The title saves the world's id. One that has gone or is refused falls back to `outer`.
 - The order of leaving is session and local authority, views, minimap, then
   `boat_world_pack_leave`. A refused leave is reported as a bug; nothing is freed and no other world

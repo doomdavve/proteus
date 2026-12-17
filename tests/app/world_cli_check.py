@@ -79,7 +79,12 @@ def command_line(game):
     game.run("--world-pack", game.directory / "assets/worlds/worlds.txt", code=1,
              find=("WORLD PACK: format: ",))
     game.run("--world", "a", "--world-pack", pack, code=1, find=("cannot take --world-pack",))
-    for option in ("--world", "--world-pack"):
+    game.run("--terrain-patch", "missing", code=1, find=("requires --world or --world-pack",))
+    game.run("--world", "a", "--terrain-patch", "missing", code=1, find=("terrain_patch",),
+             without=("Generated world",))
+    game.run("--terrain-patch", "missing", "--world-pack", pack, "--host", "free",
+             code=1, find=("cannot host or join",), without=("Loading",))
+    for option in ("--world", "--world-pack", "--terrain-patch"):
         game.run(option, code=1, find=("Usage:",))
     game.run("--world", "a", "--time", "901", "--screenshot", "x.png", code=1)
     game.run("--serve", "--world", "a", code=2, without=("Generated",))

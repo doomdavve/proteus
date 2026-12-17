@@ -22,7 +22,7 @@ typedef enum {
     BOAT_WORLD_PACK_FILE, // "missing", "not_a_file", "unreadable" or "size" (before reading).
     BOAT_WORLD_PACK_FORMAT, // RULE is the one of docs/PROCEDURAL_WORLD.md#validity.
     BOAT_WORLD_PACK_LIFE, // "routes", "flocks" or "services": the core's own validators.
-    BOAT_WORLD_PACK_OPEN, // "loaded", "worlds", "scenery" or "collision": nothing wrong with it.
+    BOAT_WORLD_PACK_OPEN, // Load state, terrain_patch, terrain_mesh, scenery or collision.
     BOAT_WORLD_PACK_CHECK, // RULE is a boat_world_check violation, the first of VIOLATIONS.
     BOAT_WORLD_PACK_MEMORY,
     // The pack costs more than BOAT_WORLD_PACK_WORK. RULE is the step that was spending: "inflate",
@@ -49,6 +49,7 @@ typedef struct {
     BoatGeneratedWorld world; // Identity from the pack; open.
     BoatWorldDefinition definition; // The Skerry Reach location with this world's map and spawn.
     BoatWorldResources resources; // Ready; sessions borrow them.
+    unsigned terrain_version; // Explicit runtime overlay, zero for an ordinary load.
     char coast_recipe[24];
     BoatMapDescription map, surface;
     Mesh3D water, surface_mesh, scenery;
@@ -67,9 +68,9 @@ bool boat_world_pack_verify_file(const char *path, BoatWorldPackFailure *failure
 // Fill PACK, which must be zeroed or left, with a checked world: the format, the core's route,
 // flock and service validators, then open, scenery, collision map and boat_world_check, which must
 // find nothing. Version 1 packs carry no water atlas or ambient occlusion; boat_world_pack_load
-// also loads the optional water_atlas.bin beside the file (tools/water_atlas_bake --pack). True: the world is open
-// and ready. False: PACK is zeroed (untouched if it was loaded) and nothing is open or allocated.
-// BYTES are not kept.
+// also loads the optional water_atlas.bin beside the file (tools/water_atlas_bake --pack). True:
+// the world is open and ready. False: PACK is zeroed (untouched if it was loaded) and nothing is
+// open or allocated. BYTES are not kept.
 bool boat_world_pack_load_bytes(
     BoatWorldPack *pack, const void *bytes, size_t size, BoatWorldPackFailure *failure);
 // The same with another work budget than BOAT_WORLD_PACK_WORK, for tests and measurements.
@@ -77,6 +78,10 @@ bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t si
     BoatWorldPackFailure *failure);
 // The same from a regular file of at most BOAT_WORLD_PACK_BYTES.
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure);
+// Native solo trial. Apply the explicit TERRAIN sidecar before opening the world.
+// A missing or mismatched sidecar fails the load. NULL selects an ordinary load.
+bool boat_world_pack_load_terrain(
+    BoatWorldPack *pack, const char *path, const char *terrain, BoatWorldPackFailure *failure);
 // Give a loaded PACK's definition its own command-line and player-facing spelling, borrowed until
 // it is left. Loading copies Skerry Reach's.
 void boat_world_pack_name(BoatWorldPack *pack, const char *name, const char *title);

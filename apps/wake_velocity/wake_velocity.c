@@ -204,6 +204,8 @@ static void usage(void)
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
     cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
     cli_usage_line(stdout, "--world-pack FILE", "A world pack file named explicitly (developers)");
+    cli_usage_line(stdout, "--terrain-patch FILE",
+        "Experimental native solo terrain for a matching world pack");
     cli_usage_line(stdout, "--start X,Z[,DEGREES]|NAME",
         "Place the boat on mapped water (heading 0 faces -Z)");
     cli_usage_line(stdout, "", "NAME is a generated world's named start; R returns to it");
@@ -363,14 +365,18 @@ static void report_world_shot(const BoatViewState *view, const BoatPresentation 
     const BoatGeneratedIdentity *id = &boat_generated_world(map)->identity;
     const Boat *boat = &view->boat;
     View3D camera = boat_view_camera(boat, presentation, world, settings);
+    char overlay[48] = "";
+    if (wake_world()->terrain_version)
+        snprintf(
+            overlay, sizeof(overlay), ",\"terrain_version\":%u", wake_world()->terrain_version);
     char seed[16] = "null";
     if (id->seed_set)
         snprintf(seed, sizeof(seed), "%u", (unsigned)id->seed);
     fprintf(stderr,
-        "World shot: {\"world\":{\"seed\":%s,\"recipe\":%u,\"content_sha256\":\"%s\"},"
+        "World shot: {\"world\":{\"seed\":%s,\"recipe\":%u,\"content_sha256\":\"%s\"%s},"
         "\"atlas_loaded\":%s,\"time\":%.17g,\"boat_xzh\":[%.9g,%.9g,%.9g],"
         "\"eye\":[%.9g,%.9g,%.9g],\"target\":[%.9g,%.9g,%.9g],\"vertical_fov\":%.9g}\n",
-        seed, id->recipe, id->content_sha256, boat_water_atlas_of(map) ? "true" : "false",
+        seed, id->recipe, id->content_sha256, overlay, boat_water_atlas_of(map) ? "true" : "false",
         view->time, boat->position.x, boat->position.y, boat->heading, camera.position.x,
         camera.position.y, camera.position.z, camera.target.x, camera.target.y, camera.target.z,
         camera.vertical_fov);
@@ -834,7 +840,7 @@ static WakeWorlds *registry(void)
 // Load the world of a pack: registry entry ID, or FILE as named. Loading blocks, so it is announced
 // before: in the title's window, or on stderr when the session has not opened one yet. False with
 // study_failure set and nothing loaded.
-static bool enter_world(const char *id, const char *file)
+static bool enter_world(const char *id, const char *file, const char *terrain)
 {
     char path[4096];
     WakeWorld named = wake_world_file(), *world = &named;
@@ -855,7 +861,7 @@ static bool enter_world(const char *id, const char *file)
         draw_loading(TextFormat("LOADING %s", world->title));
     else
         fprintf(stderr, "Loading world %s.\n", file ? file : id);
-    if (wake_world_enter(world, file ? file : path, study_failure, sizeof(study_failure)))
+    if (wake_world_enter(world, file ? file : path, terrain, study_failure, sizeof(study_failure)))
         return true;
     fprintf(stderr, "%s\n", study_failure);
     if (IsWindowReady())
@@ -958,7 +964,7 @@ static int study(int argc, char **argv)
     bool networked = false; // Joined a room with --connect (native builds only).
     const char *host_mode = NULL; // --host: the room this session starts and joins.
     bool location_set = false;
-    const char *world_id = NULL, *world_file = NULL; // --world, --world-pack.
+    const char *world_id = NULL, *world_file = NULL, *terrain = NULL;
     bool start_set = false;
     Vector3 start = { 0 }; // --start: simulation X, Z and heading in degrees.
     const char *start_name = NULL; // --start NAME: a generated world's named start instead.
@@ -999,6 +1005,8 @@ static int study(int argc, char **argv)
             world_id = argv[++i];
         } else if (strcmp(argv[i], "--world-pack") == 0 && i + 1 < argc) {
             world_file = argv[++i];
+        } else if (strcmp(argv[i], "--terrain-patch") == 0 && i + 1 < argc) {
+            terrain = argv[++i];
         } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
             const char *name = argv[++i];
             if (strcmp(name, "gpu") == 0)
@@ -1213,6 +1221,10 @@ static int study(int argc, char **argv)
     }
     // A pack world is free boating in its own water: every other mode names its reason.
     const bool pack_world = world_id || world_file;
+    if (terrain && !pack_world) {
+        fprintf(stderr, "--terrain-patch requires --world or --world-pack.\n");
+        return 1;
+    }
     if (world_id && world_file) {
         fprintf(stderr, "--world names a registered world; it cannot take --world-pack.\n");
         goto invalid;
@@ -1501,8 +1513,10 @@ static int study(int argc, char **argv)
 
     SetTraceLogLevel(verbose ? LOG_INFO : LOG_WARNING);
     if (pack_world) {
-        if (!enter_world(world_id, world_file))
+        if (!enter_world(world_id, world_file, terrain))
             return 1;
+        if (terrain)
+            fprintf(stderr, "Terrain overlay v%u: %s\n", wake_world()->terrain_version, terrain);
         location = &wake_world()->definition;
     }
     int width = 320, height = 200;

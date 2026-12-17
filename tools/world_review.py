@@ -54,7 +54,7 @@ def capture_settings(renderer):
             "--time", "3"]
 
 
-def capture(game, pack, output, renderer):
+def capture(game, pack, output, renderer, terrain=None):
     atlas = pack.with_name("water_atlas.bin")
     settings = capture_settings(renderer)
     command = [game, "--no-audio", "--verbose", "--world-pack", pack, *settings]
@@ -62,6 +62,9 @@ def capture(game, pack, output, renderer):
     manifest = {"settings": settings, "shots": shots,
                 "atlas_sha256": hashlib.sha256(atlas.read_bytes()).hexdigest(),
                 "pack_sha256": hashlib.sha256(pack.read_bytes()).hexdigest()}
+    if terrain:
+        command.extend(["--terrain-patch", terrain])
+        manifest["terrain_sha256"] = hashlib.sha256(terrain.read_bytes()).hexdigest()
     output.mkdir(parents=True)  # A failed run leaves no manifest or stale pairs.
     for view, start in STARTS.items():
         for light, hour in HOURS.items():
@@ -69,6 +72,8 @@ def capture(game, pack, output, renderer):
             pose = take_shot([*command, "--start", start, "--lighting-hour", str(hour)],
                              output / f"{name}.png")
             world = pose.pop("world")
+            if bool(terrain) != bool(world.get("terrain_version")):
+                raise ValueError(f"{name}: unexpected or missing terrain overlay")
             if manifest.setdefault("world", world) != world:
                 raise ValueError(f"{name}: world changed during capture")
             shots[name] = {"start": start, "hour": hour, "pose": pose}
@@ -116,6 +121,8 @@ code { font-size:12px }
     for label, directory, manifest in (("Control", control, left), ("Candidate", candidate, right)):
         world = escape(json.dumps(manifest["world"], sort_keys=True))
         digest = escape(manifest["pack_sha256"])
+        if manifest.get("terrain_sha256"):
+            digest += "<br>Terrain patch SHA-256 " + escape(manifest["terrain_sha256"])
         page.append(f"<div><h2>{label} · {escape(str(directory))}</h2>"
                     f"<code>{world}<br>Pack SHA-256 {digest}</code></div>")
     page.append("</section>")
@@ -141,12 +148,15 @@ def main():
     mode.add_argument("--compare", nargs=2, type=Path, metavar=("CONTROL", "CANDIDATE"))
     parser.add_argument("--output", type=Path, required=True, help="new capture directory or comparison HTML file")
     parser.add_argument("--renderer", choices=("cpu", "gpu"), default="cpu")
+    parser.add_argument("--terrain-patch", type=Path, help="apply an experimental terrain overlay to --pack")
     args = parser.parse_args()
+    if args.compare and args.terrain_patch:
+        parser.error("--terrain-patch requires --pack")
     try:
         if args.compare:
             compare(*args.compare, args.output)
         else:
-            capture(args.game, args.pack, args.output, args.renderer)
+            capture(args.game, args.pack, args.output, args.renderer, args.terrain_patch)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"world review: {error}\n")
 

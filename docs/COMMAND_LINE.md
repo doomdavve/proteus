@@ -125,12 +125,22 @@ compiled Skerry Reach lists no named starts yet. Rooms on `outer` have no voyage
 or solo squall.
 
 `--world ID` starts free boating in a [registered world](PROCEDURAL_WORLD.md#world-registry)
-(none is registered yet), and `--world-pack FILE` in a pack named by its file, for development. Both
+such as `lofoten`. For development, `--world-pack FILE` loads a pack by path. Both options
 print the identity line (seed, recipe and hash) and take `--start NAME`. They are native, solo and
 free boating only: `--location`, courses, replays, ghosts, recordings, plugins, packages, work
 saves, hosting and joining are refused with a message. A registered world that is refused is
 reported at start. A pack's load is checked and bounded, but not what its frames cost or whether its
 water is sensible, so name only files you trust.
+
+`--terrain-patch FILE` adds the experimental native mountain to the original Lofoten pack.
+[Export the sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) once, then launch
+with `--world lofoten` or the matching `--world-pack FILE`. The game reports the overlay version
+and path separately from the original pack identity. A missing, damaged or mismatched patch
+stops the launch. Omit the option for the original terrain.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --terrain-patch build/ng8.terrain --demo --frames 120
+```
 
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger
 engine in free boating; the cabin boat reaches about 25 knots on calm water; the Grodan is a
@@ -436,6 +446,9 @@ record to stderr. It reports the loaded world, atlas status, simulation seconds,
 X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coordinates
 (X reflected), and vertical field of view in radians. The runner saves these poses,
 settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
+For the runtime trial, add `--terrain-patch build/ng8.terrain` to the capture command.
+The game includes `terrain_version` in the shot's world object. The runner records the
+patch SHA-256 separately and shows it alongside the pack digest in comparisons.
 
 Compare two captures in a new self-contained HTML file. The control appears on the left,
 with the candidate on the right. Each column gives the world identity and pack digest.
