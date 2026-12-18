@@ -26,8 +26,11 @@ static uint32_t u32(const unsigned char *p)
 static bool read_sidecar(
     const char *path, const BoatGeneratedIdentity *identity, unsigned char *bytes, size_t size)
 {
+    // A re-sealed v1 sidecar must not be able to target the already baked range.
+    static const char original[]
+        = "135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887";
     if (!path || !identity || !identity->seed_set || identity->seed != 22
-        || !identity->content_sha256[0])
+        || memcmp(identity->content_sha256, original, 64))
         return false;
 #ifdef _WIN32
     struct _stat64 info;

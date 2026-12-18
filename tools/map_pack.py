@@ -231,18 +231,24 @@ def pack_bytes(vertices, triangles, bridge_first, buildings=None, styles=()):
         payload += struct.pack("<3f", *p)
     for ids, color in triangles:
         payload += TRIANGLE.pack(*ids, *color[:3], color[3] if len(color) > 3 else 255)
-    deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
-    data = deflate.compress(bytes(payload)) + deflate.flush()
     water = leading_water(vertices, triangles)
-    head = HEADER.pack(MAGIC, VERSION_1 if buildings is None else VERSION, len(vertices),
-                       len(triangles), water, bridge_first, len(payload), len(data))
+    version = VERSION_1 if buildings is None else VERSION
+    mesh = compress_mesh(payload, version, len(vertices), len(triangles), water, bridge_first)
     block = b""
     if buildings is not None:
         raw = shuffle_block(building_block(vertices, triangles, water, buildings, styles))
         packer = zlib.compressobj(9, zlib.DEFLATED, -15)
         stream = packer.compress(raw) + packer.flush()
         block = struct.pack("<2I", len(raw), zlib.crc32(stream)) + stream
-    return head + data + block
+    return mesh + block
+
+
+def compress_mesh(payload, version, nv, nt, water, bridge_first):
+    """Wrap a raw, rounded vertex and triangle stream in a scenery header and DEFLATE it."""
+    deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
+    data = deflate.compress(payload) + deflate.flush()
+    head = HEADER.pack(MAGIC, version, nv, nt, water, bridge_first, len(payload), len(data))
+    return head + data
 
 
 def read_buildings(blob):

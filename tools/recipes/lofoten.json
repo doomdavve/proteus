@@ -2,6 +2,7 @@
   "name": "lofoten",
   "version": 1,
   "seed": 22,
+  "native_range_v2": true,
   "relief": {
     "gain_m": 90, "onset_m": 4, "ramp_m": 24,
     "base": 0.15, "noise": 0.45, "ridge": 0.4,

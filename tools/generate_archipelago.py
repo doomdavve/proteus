@@ -1368,6 +1368,8 @@ def main():
     parser.add_argument("--recipe", type=Path, metavar="PATH",
                         help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); its seed "
                              "must match")
+    parser.add_argument("--legacy-terrain", action="store_true",
+                        help="Omit the native Lofoten range to rebuild the original preview base")
     parser.add_argument("--geography-only", action="store_true",
                         help="With --coast-atlas-seed: mesh and dress without the seed-5 pilot "
                              "voyages, gulls or spawn proof (G2b exact navigation checks)")
@@ -1376,6 +1378,8 @@ def main():
     args = parser.parse_args()
     if args.recipe is not None and args.coast_atlas_seed is None:
         parser.error('--recipe requires --coast-atlas-seed')
+    if args.legacy_terrain and args.recipe is None:
+        parser.error('--legacy-terrain requires a native_range_v2 recipe')
     overrides = {}
     for value in args.harbor_seed:
         try:
@@ -1399,6 +1403,13 @@ def main():
             if recipe.seed != args.coast_atlas_seed:
                 parser.error(f'recipe {recipe.name} is for seed {recipe.seed}, '
                              f'not --coast-atlas-seed {args.coast_atlas_seed}')
+            if recipe.native_range_v2 and args.shore_step != 8:
+                parser.error('native_range_v2 requires --shore-step 8')
+            if args.legacy_terrain:
+                from dataclasses import replace
+                if not recipe.native_range_v2:
+                    parser.error('--legacy-terrain requires a native_range_v2 recipe')
+                recipe = replace(recipe, native_range_v2=False)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,

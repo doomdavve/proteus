@@ -17,7 +17,7 @@ from pathlib import Path
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
-        "boulders", "shore_rough", "native_mountain_v1"}
+        "boulders", "shore_rough", "native_mountain_v1", "native_range_v2"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -90,6 +90,7 @@ class Recipe:
     boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
+    native_range_v2: bool = False  # Lofoten range on the rounded mesh and ground grid
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -300,8 +301,11 @@ def _build(doc, digest):
         if (doc["seed"] != 22 or mountain.radius_m != 400
                 or any(c % 16 for c in mountain.points[0])):
             raise RecipeError(f"{where} needs seed 22, a 400 m radius and a 16 m grid point")
+    native_range = "native_range_v2" in doc
+    if native_range and (doc["native_range_v2"] is not True or doc["seed"] != 22 or mountain):
+        raise RecipeError("native_range_v2 requires true, seed 22 and no native_mountain_v1")
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
-                  shore_rough, mountain)
+                  shore_rough, mountain, native_range)
 
 
 def load(path):

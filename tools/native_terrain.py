@@ -1,16 +1,19 @@
-"""Experimental Lofoten overlays. Local terrain_bake streams and replay sidecar."""
+"""Lofoten terrain bake and experimental replay sidecars."""
 import argparse
 import hashlib
 from pathlib import Path
 import struct
 import subprocess
+import zlib
 
+import map_pack
 import world_pack
 import world_recipe
 from world_recipe import GROUND_LIMIT_M
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'build' / 'terrain_bake'
+BASE_DIGEST = '135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887'
 LOFOTEN = ROOT / 'assets/worlds/lofoten/world.pack'
 PATCH = struct.Struct('<4sIIiiif64s')
 RANGE = struct.Struct('<4sIIiiII64s')
@@ -87,16 +90,15 @@ def baseline_digest(world, baseline):
     with baseline.open('rb') as source:
         blob = source.read(world_pack.FILE_BYTES + 1)
     control = world_pack.read_bytes(blob)
-    if control['seed'] != world.seed or blob != LOFOTEN.read_bytes():
+    if control['seed'] != world.seed or control['sha256'] != BASE_DIGEST:
         raise ValueError('expected the original Lofoten pack')
     return control['sha256'].encode('ascii')
 
 
-def range_sidecar(world, baseline):
+def range_mask(world):
     """TRP2 covers the complete crop, in increasing simulation X and Z like ground."""
     import archipelago_atlas_bake as bake
 
-    digest = baseline_digest(world, baseline)
     x0, z0, x1, z1 = world.bounds
     cell, side = bake.CELL, world.grid.C
     rings = len(bake.ROUGH_RINGS)
@@ -107,7 +109,32 @@ def range_sidecar(world, baseline):
     indices = ((world.oy - z // cell) * world.S + world.ox - x // cell
                for z in range(z0, z1 + 1, cell) for x in range(x0, x1 + 1, cell))
     keep = world.village_shelf(world.site_keep(bake.RELIEF_KEEP))
-    mask = eligibility(world, keep, world.site_keep(bake.ROUGH_KEEP), indices, rings)
+    return eligibility(world, keep, world.site_keep(bake.ROUGH_KEEP), indices, rings)
+
+
+def bake_range(world, scenery, ground):
+    """Apply v2 once to the finished mesh, after dressing, rounding and route planning."""
+    magic, version, nv, nt, water, bridge, size, packed = map_pack.HEADER.unpack_from(scenery)
+    cols, rows, values = ground
+    if (magic != map_pack.MAGIC or version != map_pack.VERSION_1
+            or packed != len(scenery) - map_pack.HEADER.size or (cols, rows) != (188, 188)):
+        raise ValueError('expected a Lofoten scenery mesh and ground grid')
+    grid = struct.Struct(f'<{cols * rows}H')
+    mesh = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
+    request = struct.pack('<4s5I', b'RNG2', world.seed, nv, nt, water, bridge)
+    data = request + range_mask(world) + mesh + grid.pack(*values)
+    result = subprocess.run([TOOL], input=data, stdout=subprocess.PIPE, check=True).stdout
+    if len(result) != size + grid.size:
+        raise ValueError('invalid native range output')
+    return (map_pack.compress_mesh(result[:size], version, nv, nt, water, bridge),
+            grid.unpack_from(result, size))
+
+
+def range_sidecar(world, baseline):
+    digest = baseline_digest(world, baseline)
+    mask = range_mask(world)
+    x0, z0 = world.bounds[:2]
+    cell, side = 16, world.grid.C
     header = RANGE.pack(b'TRP2', 2, world.seed, x0, z0, cell, side, digest)
     payload = header + mask
     return payload + hashlib.sha256(payload).digest()

@@ -52,6 +52,22 @@ class NativeTerrain(unittest.TestCase):
                     struct.pack('=4sI', b'RGB1', 0), struct.pack('=4sI', b'RGB1', 2**32-1)):
             run(bad)
 
+        # One triangle at the summit exercises mesh and ground byte order.
+        mask = bytearray(375**2)
+        mask[205 * 375 + 129] = 1
+        mesh = struct.pack('<9f3I4B', -1472, 1, 592, -1456, 2, 592, -1472, 2, 576,
+                           0, 1, 2, 1, 2, 3, 4)
+        data = struct.pack('<4s5I', b'RNG2', 22, 3, 1, 0, 1) + mask + mesh + bytes(188**2 * 2)
+        out = run(data, True)
+        self.assertEqual(struct.unpack_from('<f', out, 4), (590,))
+        self.assertEqual(out[8:48], mesh[8:48])
+        self.assertNotEqual(out[48:51], mesh[48:51])
+        self.assertEqual(out[51], 4)
+        self.assertEqual(struct.unpack_from('<H', out, 52 + 2 * (102 * 188 + 64)), (59000,))
+        for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
+                    data[:24] + b'\x02' + data[25:]):
+            run(bad)
+
     def test_paint(self):
         a, b, c = (-16, 120, 0), (0, 120, 0), (0, 120, 16)
         d, e = (-16, 280, 16), (16, 120, 16)
@@ -66,7 +82,13 @@ class NativeTerrain(unittest.TestCase):
     def test_recipe(self):
         candidate = json.loads((RECIPES / 'lofoten-native.json').read_bytes())
         peak = candidate.pop('native_mountain_v1')
-        self.assertEqual(candidate, json.loads((RECIPES / 'lofoten.json').read_bytes()))
+        default = json.loads((RECIPES / 'lofoten.json').read_bytes())
+        self.assertTrue(world_recipe.load(RECIPES / 'lofoten.json').native_range_v2)
+        self.assertEqual(dict(candidate, native_range_v2=True), default)
+        for bad in (dict(default, seed=23), dict(default, native_mountain_v1=peak),
+                    dict(default, native_range_v2=1), dict(default, native_range_v2=False)):
+            with self.assertRaisesRegex(world_recipe.RecipeError, 'native_range_v2'):
+                world_recipe.parse(json.dumps(bad).encode())
         for bad in (None, {}, dict(peak, at=[1, 2]), dict(peak, radius_m=800), dict(peak, noise=1)):
             with self.assertRaises(world_recipe.RecipeError):
                 world_recipe.parse(json.dumps(dict(candidate, native_mountain_v1=bad)).encode())

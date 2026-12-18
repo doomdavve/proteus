@@ -1,5 +1,5 @@
-// One local, native-endian mountain request on stdin. See tools/native_terrain.py.
-#include "worldgen/terrain_field.h"
+// One local terrain request on stdin. See tools/native_terrain.py.
+#include "worldgen/terrain_mesh.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,11 +52,48 @@ static bool colors(void)
         && fwrite(rgb, sizeof(*rgb), count, stdout) == count && fflush(stdout) == 0;
 }
 
+// RNG2 carries the uncompressed scenery.bin payload followed by the centimetre grid.
+// Use the same rounded geometry and replay code as a preview on a loaded control pack.
+static bool bake_range(void)
+{
+    enum { LIMIT = 700000, GROUND = (TERRAIN_RANGE_SIDE + 1) / 2 };
+    _Static_assert(sizeof(BoatVec3) == 12 && sizeof(unsigned short) == 2, "range bake layout");
+    uint32_t header[5]; // seed, vertices, triangles, leading water, first structure
+    const uint16_t one = 1;
+    if (*(const unsigned char *)&one != 1 || fread(header, sizeof(*header), 5, stdin) != 5
+        || !header[1] || !header[2] || header[1] > LIMIT || header[2] > LIMIT)
+        return false;
+
+    size_t nv = header[1], nt = header[2];
+    BoatVec3 *vertices = malloc(nv * sizeof(*vertices));
+    Triangle3D *triangles = malloc(nt * sizeof(*triangles));
+    static unsigned short ground[GROUND * GROUND];
+    static TerrainRange range;
+    static TerrainRangeScratch scratch;
+    range.seed = (TerrainSeed) { TERRAIN_RANGE_VERSION, header[0] };
+    TerrainMesh mesh = { vertices, nv, triangles, nt, header[3], header[4], ground, GROUND, GROUND,
+        TERRAIN_RANGE_X0, TERRAIN_RANGE_Z0, 32 };
+    bool ok = vertices && triangles
+        && fread(range.writable, 1, TERRAIN_RANGE_COUNT, stdin) == TERRAIN_RANGE_COUNT
+        && fread(vertices, sizeof(*vertices), nv, stdin) == nv
+        && fread(triangles, sizeof(*triangles), nt, stdin) == nt
+        && fread(ground, sizeof(ground), 1, stdin) == 1 && fgetc(stdin) == EOF && !ferror(stdin)
+        && terrain_mesh_apply_range(&mesh, &range, &scratch) && scratch.face_count
+        && fwrite(vertices, sizeof(*vertices), nv, stdout) == nv
+        && fwrite(triangles, sizeof(*triangles), nt, stdout) == nt
+        && fwrite(ground, sizeof(ground), 1, stdout) == 1 && fflush(stdout) == 0;
+    free(triangles);
+    free(vertices);
+    return ok;
+}
+
 static bool bake(void)
 {
     char magic[4];
     if (fread(magic, 1, 4, stdin) != 4)
         return false;
+    if (!memcmp(magic, "RNG2", 4))
+        return bake_range();
     if (!memcmp(magic, "RGB1", 4))
         return colors();
     return !memcmp(magic, "TRN1", 4) && heights();
@@ -69,7 +106,7 @@ int main(void)
         return EXIT_FAILURE;
 #endif
     if (!bake()) {
-        fputs("terrain_bake: invalid mountain input or stream error\n", stderr);
+        fputs("terrain_bake: invalid terrain input or stream error\n", stderr);
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

@@ -1307,6 +1307,10 @@ class AtlasWorld(gen.World):
             berths = self.berth_records()
             scene, flocks = self.plan_voyages(berths)
         blob = (output / "scenery.bin").read_bytes()
+        if self.recipe is not None and self.recipe.native_range_v2:
+            import native_terrain
+            blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
+            (output / "scenery.bin").write_bytes(blob)
         header = (output / "water.h").read_text().replace(
             "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
             "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")
@@ -1442,6 +1446,10 @@ class AtlasWorld(gen.World):
                        "Outside the rectangle is collision shore",
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
+        if self.recipe is not None:
+            manifest["world_recipe"]["native_range_v2"] = self.recipe.native_range_v2
+            if self.recipe.native_range_v2:
+                manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
         if self.geography:
             manifest["geography_only"] = {
                 "note": "G2b exact-navigation bake: mesh, dressing and sites; no voyages, gulls or "

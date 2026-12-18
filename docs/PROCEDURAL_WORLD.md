@@ -150,9 +150,35 @@ from the first: open water at least 300 m from land (farthest-point sampling of 
 the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
 when comparing with the shipped bakes: the bake function's own default is 16.
 
+**Lofoten range.** The default recipe sets `native_range_v2` to `true`. This requires
+seed 22, an 8 m shore step and no `native_mountain_v1`. Build the helper once under
+`build/` and refresh it after changes to the native terrain code.
+
+```sh
+cmake --build build --target terrain_bake
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
+  --recipe tools/recipes/lofoten.json --output build/lofoten
+```
+
+The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
+once to the rounded mesh and ground grid after dressing and voyage planning. The local
+little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,
+vertex count, triangle count, leading water count and first structure index as five u32s,
+then the v2 mask, uncompressed scenery payload and 188 × 188 u16 ground samples.
+The helper returns the revised payload and ground samples. These feed `scenery.bin`,
+`life.h` and the validated `world.pack`. Neither the bake nor the resulting world
+requires a preview sidecar or an older pack. The manifest records the effective
+`world_recipe.native_range_v2` setting and the input recipe hash.
+
+**Preview base.** Use `--legacy-terrain` with that recipe to omit the range and
+rebuild the original Lofoten. Keep the output for repeated preview runs. The water
+atlas matches both versions because they share the same water.
+
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
-  --recipe tools/recipes/lofoten.json --output build/tw2/lofoten
+  --recipe tools/recipes/lofoten.json --legacy-terrain --output build/lofoten-base
+cp assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
+python3 tools/compare_terrain.py build/lofoten-base build/lofoten
 ```
 
 **Experimental native mountain.** [The Lofoten trial](NATIVE_TERRAIN_PLAN.md) uses a separate
@@ -172,14 +198,14 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
 
-Compare the two bake directories above before [capturing matching views](COMMAND_LINE.md#rendering-captures-and-profiling).
+Compare the v1 bake with the preview base before [capturing matching views](COMMAND_LINE.md#rendering-captures-and-profiling).
 The check reads both manifests and validated world packs. It requires the same settlements,
 voyages and all pack records outside scenery and ground heights. It checks mesh topology,
 horizontal coordinates and every water and structure face, including shared vertices.
 The report counts changes to terrain heights, incident faces, colours and ground samples.
 
 ```sh
-python3 tools/compare_terrain.py build/tw2/lofoten build/ng6-native
+python3 tools/compare_terrain.py build/lofoten-base build/ng6-native
 ```
 
 [The adapter](../tools/native_terrain.py) passes a local height request to
@@ -201,7 +227,7 @@ the mean face height reaches 440 m. Only face colours change in this pass.
 The mask freezes water and the three lattice rings around it, including mixed cells and the toe.
 It also preserves every candidate settlement shelf including its 100 m fade and the larger
 `ROUGH_KEEP` exclusion radii. The additional roughness fade affects shore rings alone.
-Ordinary recipes use the Python path without the helper. Pack and atlas formats are unchanged.
+Recipes without either native option use the Python path alone. Pack and atlas formats are unchanged.
 
 The [in-memory replay](../src/worldgen/terrain_mesh.h) takes the same parameters and
 eligibility mask. Each writable sample must map to exactly one aligned terrain vertex
@@ -213,12 +239,15 @@ bounds are stored. Apply once to a fresh pack before building render tiles and b
 
 **Experimental replay sidecars.** Export the missing inputs separately from the original
 Lofoten pack. The v1 export requires `terrain_bake`. The exporter validates the pack
-and requires a byte match with the shipped control. Use the shipped file directly
-if local compression produces a different digest.
+and both readers require the original content digest
+`135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887`.
+If local compression produces a different digest, recover the original file with
+`git show 3bdc6e18:assets/worlds/lofoten/world.pack > build/lofoten-base/world.pack`
+in a checkout with that revision. The baked range rejects both preview formats.
 
 ```sh
-python3 tools/native_terrain.py --baseline assets/worlds/lofoten/world.pack --output build/ng8.terrain
-python3 tools/native_terrain.py --range --baseline assets/worlds/lofoten/world.pack --output build/range.terrain
+python3 tools/native_terrain.py --baseline build/lofoten-base/world.pack --output build/ng8.terrain
+python3 tools/native_terrain.py --range --baseline build/lofoten-base/world.pack --output build/range.terrain
 ```
 
 The [v1 reader](../src/scenery/boat_terrain.h) accepts one regular file of exactly
@@ -253,7 +282,7 @@ The 188 × 188 ground grid retains taller existing maxima even at the perimeter.
 
 The [native solo trial](COMMAND_LINE.md) takes `--terrain-patch build/ng8.terrain` for the v1
 peak or `--terrain-patch build/range.terrain` for the [v2 range](LOFOTEN_RANGE_PLAN.md).
-Use `--world lofoten` or an explicit matching pack. The game runs the C replay without
+Use `--world-pack build/lofoten-base/world.pack`. The game runs the C replay without
 Python. `boat_world_pack_load_terrain` validates the pack and life records, reads the
 sidecar against the pack identity and applies it to the pack's own SCEN and GRND
 storage before opening the world. The scenery, collision data, camera queries and both
@@ -264,13 +293,13 @@ releases the modified mesh and ground storage once borrowers return their views.
 No file is rewritten. Reloading without the option restores the original terrain.
 
 To [check the v1 runtime result](TESTING.md#lanes-cases-and-timing) against the full offline bake above,
-use the original pack and atlas from `assets/worlds/lofoten/`. Bake a matching atlas for
+use the preview base and its atlas. Bake a matching atlas for
 the candidate. The validator checks the complete mesh and ground grid including seams.
 
 ```sh
 cmake --build build --target validate_terrain_mesh water_atlas_bake
 ./build/water_atlas_bake --pack build/ng6-native/world.pack --out build/ng6-native/water_atlas.bin
-./build/validate_terrain_mesh assets/worlds/lofoten/world.pack build/ng6-native/world.pack build/ng8.terrain
+./build/validate_terrain_mesh build/lofoten-base/world.pack build/ng6-native/world.pack build/ng8.terrain
 ```
 
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
@@ -596,7 +625,8 @@ counted: the hash, the rest of inflating, reading and checking fields, comparing
 with every other (at most 128), copying, water fingerprints, the route, flock and service validators
 (at most 256 x 256 runs for each of 28 pairs of services), and opening. The optional terrain
 replay also falls outside the counter. It scans terrain faces once and all faces once, with
-a fixed 53 × 53 field and storage for up to 5,408 incident faces. A load builds no atlas,
+a fixed 53 × 53 field and up to 5,408 incident faces for v1 or a 375 × 375 field and up to
+279,752 incident faces for v2. A load builds no atlas,
 ambient occlusion, view or chart.
 
 The value is 8.4 times the largest known world: seed 24's pack spends 95,470,072 units, seeds 22 and 5
