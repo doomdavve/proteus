@@ -1,12 +1,12 @@
 # Lofoten mountain range
 
 **State** — Done. Verified opt-in v2 replay on macOS arm64 with CPU and GPU rendering.
-**Open** — The user approved the range. [Promotion](LOFOTEN_PROMOTION_PLAN.md) owns
-verification of the registered pack.
+**Open** — None for the replay. The [registered pack](LOFOTEN_PROMOTION_PLAN.md) now
+includes the approved range.
 **Done when** — Native solo replay gives the range dramatic elevation differences, deep valleys
 and broad exposed granite faces in existing wide views, with protected terrain and navigation
 intact, documented behaviour and verified CPU and GPU results.
-**Next** — Continue the wider [themed worlds milestone](THEMED_WORLDS_PLAN.md) after promotion.
+**Next** — Continue the wider [themed worlds milestone](THEMED_WORLDS_PLAN.md).
 
 ## Original trial scope
 

@@ -1,17 +1,19 @@
 # Lofoten range promotion
 
-The user approved the full v2 range for default Lofoten. Keep seed 22, world identity
-in the registry, music and navigation. The pack content digest changes.
-The local pack includes the range. Targeted checks passed. Full verification remains.
-Done when ordinary Lofoten matches the approved replay and the preview workflow still works.
-Next task is Verify.
-The [open loops](README.md) for G5j, TW2c, villages and shores remain separate.
+**State** — Done. The registered Lofoten pack includes the full v2 range approved by the user.
+Seed 22, registry identity, music and navigation remain unchanged. The pack digest changed.
+**Open** — The [themed worlds plan](THEMED_WORLDS_PLAN.md) owns the human title pick,
+camera drive, villages and shores. G5j and TW2c stay deferred on the [board](README.md).
+**Done when** — Ordinary Lofoten matches the approved replay and developer previews
+still work on the original pack.
+**Next** — Resume TW4. The [world guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+covers the default recipe, control bake and previews.
 
 | Step | Scope | State |
 | --- | --- | --- |
 | P1 | Bake the v2 range from the ordinary recipe. Preserve explicit control bakes and preview guards. | Done |
 | P2 | Ship the pack and matching atlas, add regression coverage and close the contract in the guides. | Done |
-| Verify | Run the build, full and worldgen suites, compare captures and check a demo. | Open |
+| Verify | Run the build, full and worldgen suites, compare captures and check a demo. | Done |
 
 ## P1 evidence, 2026-12-18
 
@@ -52,6 +54,25 @@ seed 22, recipe 7 and digest prefix `577c6d4d8a82` without an overlay. The inspe
 skyline at noon via `--world` matched `build/r4c-cpu/skyline-noon.png` byte for byte.
 Both stale sidecars stopped ordinary launches with `terrain_patch`.
 
-Verify all six views per renderer against the approved replay, run the full build and
-full and worldgen presets, and check a silent demo. No interactive title pick,
-cross-platform verification or release in P2.
+## Verification, 2026-12-18
+
+On macOS arm64, the Debug build passed. With audio off and no sidecar,
+`tools/world_review.py` captured the skyline, village and cliff at noon and sunset
+from `assets/worlds/lofoten/world.pack`. The comparison confirmed matching settings
+and atlas hashes. All twelve inspected PNGs matched the approved `build/r4c-cpu` and
+`build/r4c-gpu` replay files byte for byte on their respective renderers, including
+the peak silhouettes, village waterfront and GPU reflections.
+
+Of 702 tests in `ctest --preset full`, 685 passed in the sandbox. All 17 failures
+passed in an 18-test network rerun with local socket access. All six tests in
+`ctest --preset worldgen` passed.
+
+The silent GPU demo completed 139 ticks without a restart. It loaded seed 22,
+recipe 7 and digest prefix `577c6d4d8a82` without an overlay.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --renderer gpu --demo --frames 120
+```
+
+This check did not cover interactive title selection, a human camera drive, audio,
+other platforms or release packaging.

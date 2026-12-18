@@ -1,12 +1,12 @@
 # Themed worlds
 
 **State** — The user approved the [full range](LOFOTEN_PROMOTION_PLAN.md) for default
-Lofoten. The registered pack includes it locally. The wider milestone remains open.
+Lofoten. The local pack matches the approved CPU and GPU views. The wider milestone remains open.
 **Open** — TW4 villages, slopes and shore polish, the TW4b camera drive, a human title
 pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
-**Next** — Finish [promotion verification](LOFOTEN_PROMOTION_PLAN.md), then return to TW4.
+**Next** — Resume TW4 slope colours and village details.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 
