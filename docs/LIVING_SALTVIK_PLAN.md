@@ -127,9 +127,13 @@ the 17 failures. Worldgen passed all seven cases. The full run included
 `boat_world_pack.saltvik`, which checked the handoff and walks at 10 Hz for
 46 simulated seconds across the 120 s boundary, the last delivery and idle state.
 
-Both silent GPU demos ran on the registered pack (`e77e50456eb7`) without
+All four silent GPU demos ran on the registered pack (`e77e50456eb7`) without
 restarts. The [player guide](PLAYING.md#explore) commands with
 `--demo --demo-idle` and frame caps of 1,200 offshore and 3,000 at the pier
 reached ticks 9,500 and 15,139 respectively. These short runs cover the cast
-and handoff. The guide leaves the frame count open for the full sequence.
+and handoff. Two more runs used the same positions and options. Offshore,
+`--clock 78 --frames 1300` advanced 1,317 ticks to tick 10,677, past the haul.
+At the pier, `--clock 125 --frames 5700` advanced 5,718 ticks to tick 20,718,
+through the delivery, walk back and next departure. The guide leaves the
+frame count open for the full sequence.
 User review of the fishing activity remains open.
