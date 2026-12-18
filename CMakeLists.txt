@@ -87,6 +87,8 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
 include(cmake/SunVox.cmake) # Mandatory pinned SDK, shared by native and web packaging.
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
 # Modules, in dependency order. Each owns a CMakeLists.txt beside its sources.
 add_subdirectory(src/core)
 add_subdirectory(src/worldgen)
@@ -126,16 +128,11 @@ enable_testing()
 
 include(cmake/CaseTests.cmake)
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-
 find_program(PROTEUS_NODE_EXECUTABLE node)
 
 if(PROTEUS_WEBRTC)
   include(cmake/WebRTC.cmake)
 endif()
-
-# W1 stays isolated from player water and shaders; Python uses only the standard library.
-find_package(Python3 COMPONENTS Interpreter)
 
 include(tests/tests.cmake)
 

@@ -1409,7 +1409,7 @@ def main():
                 from dataclasses import replace
                 if not recipe.native_range_v2:
                     parser.error('--legacy-terrain requires a native_range_v2 recipe')
-                recipe = replace(recipe, native_range_v2=False)
+                recipe = replace(recipe, native_range_v2=None)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,

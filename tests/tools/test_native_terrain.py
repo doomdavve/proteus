@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import archipelago_atlas_bake as bake
 import compare_terrain
+import compile_terrain_range
 import native_terrain as native
 import world_pack
 import world_recipe
@@ -60,7 +61,9 @@ class NativeTerrain(unittest.TestCase):
         mask[205 * 375 + 129] = 1
         mesh = struct.pack('<9f3I4B', -1472, 1, 592, -1456, 2, 592, -1472, 2, 576,
                            0, 1, 2, 1, 2, 3, 4)
-        data = struct.pack('<4s5I', b'RNG2', 22, 3, 1, 0, 1) + mask + mesh + bytes(188**2 * 2)
+        config = world_recipe.load(RECIPES / 'lofoten.json').native_range_v2
+        header = struct.pack('<4s5I', b'RNG2', 22, 3, 1, 0, 1) + config.digest().encode()
+        data = header + mask + mesh + bytes(188**2 * 2)
         out = run(data, True)
         self.assertEqual(struct.unpack_from('<f', out, 4), (590,))
         self.assertEqual(out[8:48], mesh[8:48])
@@ -68,7 +71,8 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(out[51], 4)
         self.assertEqual(struct.unpack_from('<H', out, 52 + 2 * (102 * 188 + 64)), (59000,))
         for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
-                    data[:24] + b'\x02' + data[25:]):
+                    data[:24] + bytes(64) + data[len(header):],
+                    header + b'\x02' + data[len(header) + 1:]):
             run(bad)
 
     def test_paint(self):
@@ -86,15 +90,53 @@ class NativeTerrain(unittest.TestCase):
         candidate = json.loads((RECIPES / 'lofoten-native.json').read_bytes())
         peak = candidate.pop('native_mountain_v1')
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
-        self.assertTrue(world_recipe.load(RECIPES / 'lofoten.json').native_range_v2)
-        self.assertEqual(dict(candidate, native_range_v2=True), default)
+        config = default['native_range_v2']
+        self.assertEqual(config['summit'], peak)
+        self.assertEqual(dict(candidate, native_range_v2=config), default)
         for bad in (dict(default, seed=23), dict(default, native_mountain_v1=peak),
-                    dict(default, native_range_v2=1), dict(default, native_range_v2=False)):
+                    dict(default, native_range_v2=True), dict(default, native_range_v2=False)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'native_range_v2'):
                 world_recipe.parse(json.dumps(bad).encode())
         for bad in (None, {}, dict(peak, at=[1, 2]), dict(peak, radius_m=800), dict(peak, noise=1)):
             with self.assertRaises(world_recipe.RecipeError):
                 world_recipe.parse(json.dumps(dict(candidate, native_mountain_v1=bad)).encode())
+
+    def test_ridges(self):
+        default = json.loads((RECIPES / 'lofoten.json').read_bytes())
+        config = default['native_range_v2']
+        summit = config['summit']
+        ridge = config['ridges'][0]
+
+        def parse(value):
+            recipe = dict(default, native_range_v2=value)
+            return world_recipe.parse(json.dumps(recipe).encode()).native_range_v2
+
+        original = parse(config)
+        self.assertEqual(len(original.ridges), 22)
+        self.assertEqual(original.ridges[0].knots[0], (1824, -2192, 0))
+        changed = parse(dict(config, ridges=[dict(ridge, negative=2.5)]))
+        self.assertNotEqual(changed.digest(), original.digest())
+        header = compile_terrain_range.header(changed)
+        self.assertIn('{ true, 2.5, 1.25,', header)
+        self.assertIn('{ -2192, 1824, 0 }', header)
+        self.assertEqual(header, compile_terrain_range.header(changed))
+
+        invalid = [None, {}, dict(config, extra=True), dict(config, ridges=[]),
+                   dict(config, ridges=[ridge] * 129)]
+        for bad in (dict(summit, at=[0, 1]), dict(summit, radius_m=400.5),
+                    dict(summit, at=[0, -2752]), dict(summit, height_m=656)):
+            invalid.append(dict(config, summit=bad))
+        bad_ridges = [dict(ridge, axis='y'), dict(ridge, positive=0), dict(ridge, negative=-1),
+                      dict(ridge, positive=True), dict(ridge, extra=True), dict(ridge, knots=[]),
+                      dict(ridge, knots=ridge['knots'] * 2)]
+        for knot in ([0], [0, -2192, 2], [0, -2240, 2], [0, -1920, 0], [0, -1920, 656],
+                     [0, -1920, True], [0, -1920, 1.5], [1, -1920, 2], [5440, -1920, 2]):
+            bad_ridges.append(dict(ridge, knots=[ridge['knots'][0], knot, ridge['knots'][-1]]))
+        bad_ridges.append(dict(ridge, knots=ridge['knots'][:-1]))
+        invalid.extend(dict(config, ridges=[r]) for r in bad_ridges)
+        for value in invalid:
+            with self.assertRaisesRegex(world_recipe.RecipeError, 'native_range_v2'):
+                parse(value)
 
     def test_protection(self):
         world = SimpleNamespace(S=65, ox=124, oy=69, bounds=(960, 80, 1984, 1104),

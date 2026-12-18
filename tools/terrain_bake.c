@@ -64,6 +64,13 @@ static bool bake_range(void)
         || !header[1] || !header[2] || header[1] > LIMIT || header[2] > LIMIT)
         return false;
 
+    char digest[64];
+    if (fread(digest, 1, sizeof(digest), stdin) != sizeof(digest)
+        || memcmp(digest, terrain_range_digest, sizeof(digest))) {
+        fputs("terrain_bake: range mismatch, rebuild with lofoten.json\n", stderr);
+        return false;
+    }
+
     size_t nv = header[1], nt = header[2];
     BoatVec3 *vertices = malloc(nv * sizeof(*vertices));
     Triangle3D *triangles = malloc(nt * sizeof(*triangles));

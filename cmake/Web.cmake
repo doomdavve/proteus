@@ -1,5 +1,4 @@
 # The same wake_velocity libraries and raylib target are used by native and web builds.
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # raylib's EM_ASM calls require GNU extensions; the game itself remains strict C17.
 set_target_properties(raylib PROPERTIES C_EXTENSIONS ON)
 set(WEB_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/web-assets")

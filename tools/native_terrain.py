@@ -121,7 +121,8 @@ def bake_range(world, scenery, ground):
     grid = struct.Struct(f'<{cols * rows}H')
     mesh = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
     request = struct.pack('<4s5I', b'RNG2', world.seed, nv, nt, water, bridge)
-    data = request + range_mask(world) + mesh + grid.pack(*values)
+    digest = world.recipe.native_range_v2.digest().encode('ascii')
+    data = request + digest + range_mask(world) + mesh + grid.pack(*values)
     result = subprocess.run([TOOL], input=data, stdout=subprocess.PIPE, check=True).stdout
     if len(result) != size + grid.size:
         raise ValueError('invalid native range output')

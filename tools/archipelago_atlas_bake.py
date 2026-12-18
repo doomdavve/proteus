@@ -1447,7 +1447,7 @@ class AtlasWorld(gen.World):
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
         if self.recipe is not None:
-            manifest["world_recipe"]["native_range_v2"] = self.recipe.native_range_v2
+            manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:
                 manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
         if self.geography:

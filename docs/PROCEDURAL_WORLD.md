@@ -153,9 +153,23 @@ when comparing with the shipped bakes: the bake function's own default is 16.
 **Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
 directly from the registered pack. The scene and ground already include the v2 terrain.
 Ordinary loads use the same water atlas and report no terrain overlay.
-The default recipe sets `native_range_v2` to `true`. This requires
-seed 22, an 8 m shore step and no `native_mountain_v1`. Build the helper once under
-`build/` and refresh it after changes to the native terrain code.
+The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
+It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
+
+- `summit` places the trial profile at an in-crop `at` point on the 16 m grid.
+  `radius_m` is an integer from 32 to 3000 and `height_m` is in 1..655.35.
+- Each of the 1..128 `ridges` has 3..10 `knots` in simulation `[x, z, height]`
+  integer metres. Knots advance strictly along `axis` (`x` or `z`) on the 16 m grid.
+  Heights are 1..655 m inside the line and zero at its ends. Only those ends may
+  extend beyond the crop, within ±16,000 m on each axis.
+- `negative` and `positive` set metres of fall per metre towards decreasing and
+  increasing coordinates on the other axis. The range is 42/128..8 to keep the
+  seeded displacement within the height of the crest.
+
+Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
+for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
+header in the build tree. The game requires no recipe files. A bake using another
+recipe path must match the helper's compiled range parameters.
 
 ```sh
 cmake --build build --target terrain_bake
@@ -167,11 +181,12 @@ The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worl
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
 little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,
 vertex count, triangle count, leading water count and first structure index as five u32s,
-then the v2 mask, uncompressed scenery payload and 188 × 188 u16 ground samples.
+then the normalized range SHA-256 (64 lowercase ASCII hex digits), the v2 mask,
+uncompressed scenery payload and 188 × 188 u16 ground samples.
 The helper returns the revised payload and ground samples. These feed `scenery.bin`,
 `life.h` and the validated `world.pack`. Neither the bake nor the resulting world
 requires a preview sidecar or an older pack. The manifest records the effective
-`world_recipe.native_range_v2` setting and the input recipe hash.
+`world_recipe.native_range_v2` boolean and the input recipe hash.
 
 **Preview base.** Use `--legacy-terrain` with that recipe to omit the range and
 rebuild the original Lofoten. Keep the output for repeated preview runs. The water
