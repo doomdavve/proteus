@@ -1,10 +1,10 @@
 # Native terrain consolidation
 
-**State** — C3 complete. Lofoten fields and uncut terrain now bake in C.
-**Open** — Remove duplicate paths, verify complete bakes and finish the authoring guide.
+**State** — C4 complete. All three native Lofoten bakes pass the full pack regression.
+**Open** — Final build, full and worldgen suites, visual checks and demo.
 **Done when** — One native terrain implementation preserves the approved Lofoten bake,
 legacy preview and v1 trial, with regression checks and an updated authoring contract.
-**Next** — C4, cleanup, full bake regression and contract.
+**Next** — Verify the branch and close this plan.
 
 ## Scope
 
@@ -22,7 +22,7 @@ remain deferred.
   into native code. Compare to the original intermediate results.
 - [x] C3. Move raw terrain meshing, shoreline roughening and materials into native code.
   Preserve ordering and the interface to dock cutting and dressing.
-- [ ] C4. Remove duplicate terrain generation, add a full bake regression and close the
+- [x] C4. Remove duplicate terrain generation, add a full bake regression and close the
   contract in [Procedural world](PROCEDURAL_WORLD.md). Record remaining limitations.
 - [ ] Verify. Build and run full and worldgen presets, compare pack outputs and check
   representative views and a demo with `--no-audio`.
@@ -80,3 +80,26 @@ when comparing packs. Python still cuts docks, rounds and indexes faces, extract
 boulder segments and dresses the scene. The standalone atlas recipes still use
 the Python generator. Full bakes, platform comparisons and visual checks remain
 open for C4 and verification.
+
+## C4 evidence and handoff, 2026-12-18
+
+On macOS arm64 with a Debug build, the [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+reproduced the registered v2 and original `--legacy-terrain` packs byte for byte.
+`compare_terrain.py` found unchanged navigation and settlements for both terrain
+variants. `validate_terrain_mesh` matched v1 and v2 replay on the original pack
+against both fresh bakes across all vertices, faces and ground samples. V1 changed
+195 heights, 503 colours and 67 ground cells. V2 changed 12,063 heights, 27,351
+colours and 3,713 ground cells.
+
+Targeted CTest passed `lofoten_bake`, `native_terrain`, `terrain_field`, `terrain_mesh`,
+`world_recipe`, `world_pack`, `module_includes` and `test_time`. A separate compression
+probe accepted a different DEFLATE stream and rejected a one-centimetre ground edit.
+Other platforms and toolchains remain unverified. The regression allows compression
+differences only.
+
+The isolated v1 height stream and Python eligibility pass are gone. Historical TW1
+and TW2 recipes still generated heights without the helper. The shared Python
+dock cuts, water edge splits, rounding, indexing, dressing and packaging remain
+in use. See the [test lane](TESTING.md#lanes-cases-and-timing) for the new regression.
+Final verification can reuse local `build/c4-default`, `build/c4-legacy` and
+`build/c4-v1` with the shared atlas and both exported sidecars in `build/`.

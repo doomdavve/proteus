@@ -114,7 +114,7 @@ their existing lighting behavior; no shared multiplayer clock or replay format i
 
 ## Reproducing and comparing worlds
 
-The generator uses Python's standard library and the existing scenery-pack writer:
+The fixed-island generator uses Python's standard library and the scenery-pack writer.
 
 ```sh
 # Reproduce the shipped world. This replaces its generated assets.
@@ -169,7 +169,11 @@ It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
 Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
 for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
 header in the build tree. The game requires no recipe files. A bake using another
-recipe path must match the helper's compiled range parameters.
+recipe path must match the helper's compiled range parameters. All three native
+bakes and both sidecar exporters use `build/terrain_bake` by default. For another
+build tree, set `PROTEUS_TERRAIN_BAKE` to the absolute path of that executable.
+Rebuild the helper from the same checkout as the Python tools. Their local streams
+are private and may change independently of the pack or sidecar formats.
 
 ```sh
 cmake --build build --target terrain_bake
@@ -180,10 +184,13 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
 [the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
 sends the rotated 565 × 565 elevation field in millimetres, origin, site roles and
-positions, atlas controls and recipe parameters. The pass returns heights, shore
-roughness protection, the range mask and the 188 × 188 ground table. The v1 trial
-also receives its patch mask and the set of raised samples. Atlas recipes without
-a native option keep their standalone Python bake.
+positions, atlas controls and recipe parameters. C shapes the base domes, shoulders,
+inland relief and stamps. It computes settlement protection, shore exclusions and the
+188 × 188 ground maxima, including the one-cell halo at the crop boundary. It returns
+heights in atlas order, then the range mask and centimetre ground table in increasing
+simulation X and Z. The v1 trial also receives its patch mask and raised samples.
+Standalone atlas bakes without either native option, including the historical
+`lofoten-tw1.json` and `lofoten-tw2.json`, keep the Python terrain generator.
 
 A full bake uses `MSH1` to request both the fields and the [uncut surface](../src/worldgen/terrain_surface.h).
 It adds the clearance grid, shore roughness, sea-cliff colours, shore bands and palette
@@ -192,9 +199,13 @@ and clips triangles from 32 m open water, 16 m inland and 8 m mixed cells. It ro
 three land rings, fits fine vertices to coarse edges and colours faces before rounding.
 After the fields, the reply holds the counts of water faces, land faces and filled
 samples, followed by water then land XYZ triples as doubles and one RGB triple per
-land face. Python retains the shoreline segments for boulders, cuts the docks, rounds
-and indexes the mesh and dresses the world. Dock rebuilds reuse the same uncut mesh.
-Field-only sidecar exports still use `ATL1`.
+land face. Field-only sidecar exports use `ATL1`.
+
+Python validates the recipe, prepares the atlas and sites and coordinates the bake.
+Its shared mesh code retains shoreline segments for boulders, cuts docks from water,
+splits water edges, reflects X, rounds to four decimal places and indexes the mesh.
+Dock rebuilds reuse the same uncut surface. Python also dresses the world, checks
+navigation, plans voyages and writes the headers, manifest and pack.
 
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
@@ -227,7 +238,7 @@ a 590 m summit at (1472, 592). A broken shoulder runs towards −X. Three gullie
 face, bent by seeded noise, and the short +X flank leaves the fjord open. Existing terrain
 can fill the cuts. Protection ends abruptly at the mask edge, so a steep wall can form there.
 The same input and build give repeatable samples. Float rounding and packed bytes can vary
-across toolchains. Build the helper in the repository's `build/` directory, then run
+across toolchains. To bake the trial, run
 
 ```sh
 cmake --build build --target terrain_bake
@@ -246,12 +257,9 @@ python3 tools/compare_terrain.py build/lofoten-base build/ng6-native
 ```
 
 The atlas pass applies the trial directly to the post-stamp surface before calculating
-ground maxima. [`terrain_bake`](../tools/terrain_bake.c) also accepts an isolated trial
-height request for testing. The native-endian, unpadded header
-(Python `=4s4I7if`) contains `TRN1`, terrain version 1, seed, width and height (both 53),
-origin X/Z, signed X/Z steps, peak X/Z, radius and float32 summit height. A row-major float32
-plane of post-stamp heights in 0..655.35 m follows, then one byte per sample (1 writable,
-0 protected). EOF ends the request. Stdout holds just the resulting float32 plane.
+ground maxima. It passes the protected 53 × 53 patch through the v1 field in
+float32 and replaces only samples that rise. Unchanged heights retain their
+original double precision.
 
 After mesh rounding, the adapter sends a second request for the solid land triangles
 that touch a raised sample. The native-endian header (`=4sI`) holds `RGB1` and the face
@@ -264,7 +272,7 @@ the mean face height reaches 440 m. Only face colours change in this pass.
 The mask freezes water and the three lattice rings around it, including mixed cells and the toe.
 It also preserves every candidate settlement shelf including its 100 m fade and the larger
 `ROUGH_KEEP` exclusion radii. The additional roughness fade affects shore rings alone.
-Recipes without either native option use the Python path alone. Pack and atlas formats are unchanged.
+Pack and atlas formats are unchanged.
 
 The [in-memory replay](../src/worldgen/terrain_mesh.h) takes the same parameters and
 eligibility mask. Each writable sample must map to exactly one aligned terrain vertex
@@ -336,7 +344,14 @@ buffers last only through replay. A rejected patch aborts the load. Leaving the 
 releases the modified mesh and ground storage once borrowers return their views.
 No file is rewritten. Reloading without the option restores the original terrain.
 
-To [check replay](TESTING.md#lanes-cases-and-timing) against the registered range, use
+To [test all three bakes](TESTING.md#lanes-cases-and-timing) in temporary directories, run
+
+```sh
+cmake --build build --target terrain_bake validate_terrain_mesh
+ctest --test-dir build -R '^(native_terrain|lofoten_bake)$' --output-on-failure
+```
+
+To check replay against the registered range, use
 the preview base and its atlas. The validator compares the complete mesh and ground
 grid byte for byte, including seams.
 

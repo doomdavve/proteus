@@ -10,38 +10,13 @@
 #include <io.h>
 #endif
 
-enum { SIDE = 53, COUNT = SIDE * SIDE };
 _Static_assert(sizeof(float) == 4, "terrain bake needs 32-bit floats");
-
-static bool heights(void)
-{
-    uint32_t header[4]; // version, seed, width, height
-    int32_t metres[7]; // grid origin, steps, mountain centre and radius
-    float summit, baseline[COUNT], output[COUNT];
-    uint8_t mask[COUNT];
-    if (fread(header, sizeof(*header), 4, stdin) != 4 || header[2] != SIDE || header[3] != SIDE
-        || fread(metres, sizeof(*metres), 7, stdin) != 7
-        || fread(&summit, sizeof(summit), 1, stdin) != 1
-        || fread(baseline, sizeof(float), COUNT, stdin) != COUNT
-        || fread(mask, 1, COUNT, stdin) != COUNT || fgetc(stdin) != EOF || ferror(stdin))
-        return false;
-    for (size_t i = 0; i < COUNT; ++i)
-        if (mask[i] > 1)
-            return false;
-
-    TerrainField field = { SIDE, SIDE, metres[0], metres[1], metres[2], metres[3], baseline, COUNT,
-        mask, COUNT, output, COUNT };
-    TerrainSeed seed = { header[0], header[1] };
-    TerrainMountain peak = { metres[4], metres[5], metres[6], summit };
-    return terrain_mountain(&field, seed, peak)
-        && fwrite(output, sizeof(float), COUNT, stdout) == COUNT && fflush(stdout) == 0;
-}
 
 static bool colors(void)
 {
     uint32_t count;
     // Two inland triangles per lattice cell, including the border.
-    uint8_t rgb[2 * (SIDE - 1) * (SIDE - 1)][3];
+    uint8_t rgb[TERRAIN_PATCH_FACES][3];
     if (fread(&count, sizeof(count), 1, stdin) != 1 || !count || count > sizeof(rgb) / sizeof(*rgb))
         return false;
     for (uint32_t i = 0; i < count; ++i) {
@@ -207,7 +182,6 @@ static bool bake_atlas(bool mesh)
         && (!mesh || terrain_surface(&atlas, &fields, &recipe, &surface));
     free(palette);
     return ok && fwrite(fields.heights, sizeof(fields.heights), 1, stdout) == 1
-        && fwrite(fields.rough_keep, sizeof(fields.rough_keep), 1, stdout) == 1
         && fwrite(fields.eligible, sizeof(fields.eligible), 1, stdout) == 1
         && fwrite(fields.ground, sizeof(fields.ground), 1, stdout) == 1
         && (!atlas.mountain.radius
@@ -227,9 +201,7 @@ static bool bake(void)
         return bake_atlas(true);
     if (!memcmp(magic, "RNG2", 4))
         return bake_range();
-    if (!memcmp(magic, "RGB1", 4))
-        return colors();
-    return !memcmp(magic, "TRN1", 4) && heights();
+    return !memcmp(magic, "RGB1", 4) && colors();
 }
 
 int main(void)

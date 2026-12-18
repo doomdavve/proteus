@@ -3,21 +3,23 @@ from dataclasses import replace
 import hashlib
 import json
 import math
+import os
 import shutil
 from pathlib import Path
 import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import archipelago_atlas_bake as bake
 import compare_terrain
 import compile_terrain_range
+import map_pack
 import native_terrain as native
 import world_pack
 import world_recipe
@@ -28,34 +30,22 @@ BASE = ROOT / 'tests/worldgen/lofoten-base/world.pack'
 
 
 class NativeTerrain(unittest.TestCase):
-    def test_stream(self):
-        def run(data, valid=False):
-            result = subprocess.run([native.TOOL], input=data, capture_output=True)
-            self.assertEqual(result.returncode == 0, valid, result.stderr)
-            if not valid:
-                self.assertEqual(result.stdout, b'')
-            return result.stdout
+    def stream(self, data, valid=False):
+        result = subprocess.run([native.TOOL], input=data, capture_output=True)
+        self.assertEqual(result.returncode == 0, valid, result.stderr)
+        if not valid:
+            self.assertEqual(result.stdout, b'')
+        return result.stdout
 
-        header = native.HEADER.pack(b'TRN1', 1, 22, 53, 53, 1888, 1008, -16, -16, 1472, 592, 400, 590)
-        plane = struct.pack('=f', 1.25) * 53**2
-        mask = bytearray([1] * 53**2)
-        centre = len(mask) // 2
-        mask[centre + 1] = 0
-        data = header + plane + mask
-        out = run(data, True)
-        self.assertEqual(out, run(data, True))
-        self.assertEqual(native.PLANE.unpack(out)[centre:centre+2], (590, 1.25))
-        for bad in (b'', data[:-1], data + b'0', b'BAD!' + data[4:], data[:-1] + b'\x02',
-                    data[:4] + bytes(4) + data[8:], data[:12] + bytes(4) + data[16:]):
-            run(bad)
-        for value in (float('nan'), float('inf'), -1, 656):
-            run(header + struct.pack('=f', value) + plane[4:] + mask)
+    def test_stream(self):
+        for bad in (b'', b'BAD!'):
+            self.stream(bad)
 
         faces = struct.pack('=4sI9f', b'RGB1', 1, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-        self.assertEqual(run(faces, True), bytes((101, 128, 69)))
+        self.assertEqual(self.stream(faces, True), bytes((101, 128, 69)))
         for bad in (faces[:-1], faces + b'0', faces[:8] + bytes(36),
                     struct.pack('=4sI', b'RGB1', 0), struct.pack('=4sI', b'RGB1', 2**32-1)):
-            run(bad)
+            self.stream(bad)
 
         # ATL1 preserves a one-cell halo at both corners and rounds cm ties to even.
         header = native.ATLAS.pack(b'ATL1', 22, 432, 301, 0, 0, 0, 0, 0, *([0] * 13))
@@ -63,13 +53,13 @@ class NativeTerrain(unittest.TestCase):
         struct.pack_into('=i', elev, 4 * (470 * 565 + 470), 625)
         struct.pack_into('=i', elev, 4 * (94 * 565 + 94), 875)
         data = header + elev
-        out = run(data, True)
-        ground = struct.unpack_from(f'={188**2}H', out, 2 * 565**2 * 8 + 375**2)
+        out = self.stream(data, True)
+        ground = struct.unpack_from(f'={188**2}H', out, 565**2 * 8 + 375**2)
         self.assertEqual((ground[0], ground[-1], sum(ground)), (62, 88, 150))
         for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
                     data[:16] + struct.pack('=i', 257) + data[20:],
                     data[:36] + struct.pack('=d', math.nan) + data[44:]):
-            run(bad)
+            self.stream(bad)
 
         # One small island in otherwise open water. Shore bands precede the
         # palette, and a height exactly on a palette boundary goes to the next band.
@@ -82,7 +72,7 @@ class NativeTerrain(unittest.TestCase):
             (1, 8, 0, 1, 2, 3), (0.5, 0, 0, 4, 5, 6), (0, 0, 0, 7, 8, 9)))
         data = (base + struct.pack('=2i2d', 1, 2, 0, 0)
                 + struct.pack('=H', 56) * 565**2 + bands)
-        mesh = run(data, True)
+        mesh = self.stream(data, True)
         wet, dry, filled = struct.unpack_from('=3I', mesh, len(out))
         self.assertEqual(filled, 0)
         self.assertGreater(wet, 187**2 * 2)
@@ -93,7 +83,7 @@ class NativeTerrain(unittest.TestCase):
                     base + struct.pack('=2i', 9, 0) + data[len(base)+8:],
                     base + struct.pack('=2i', 0, -1) + data[len(base)+8:],
                     data[:-11] + struct.pack('=d', math.nan) + data[-3:]):
-            run(bad)
+            self.stream(bad)
 
         # One triangle at the summit exercises mesh and ground byte order.
         mask = bytearray(375**2)
@@ -103,7 +93,7 @@ class NativeTerrain(unittest.TestCase):
         config = world_recipe.load(RECIPES / 'lofoten.json').native_range_v2
         header = struct.pack('<4s5I', b'RNG2', 22, 3, 1, 0, 1) + config.digest().encode()
         data = header + mask + mesh + bytes(188**2 * 2)
-        out = run(data, True)
+        out = self.stream(data, True)
         self.assertEqual(struct.unpack_from('<f', out, 4), (590,))
         self.assertEqual(out[8:48], mesh[8:48])
         self.assertNotEqual(out[48:51], mesh[48:51])
@@ -112,7 +102,28 @@ class NativeTerrain(unittest.TestCase):
         for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
                     data[:24] + bytes(64) + data[len(header):],
                     header + b'\x02' + data[len(header) + 1:]):
-            run(bad)
+            self.stream(bad)
+
+    def test_protection(self):
+        # Place the v1 summit just beyond a boathouse shelf fade and a marina
+        # roughness exclusion. Protected heights retain their double precision.
+        mountain = native.ATLAS.pack(b'ATL1', 22, 432, 301, 2, 0, 1472, 592, 400,
+                                     0, 0, 0, 0, 590, *([0] * 8))
+        sites = struct.pack('=6i', native.SITES.index('boathouse'), 329, 264,
+                            native.SITES.index('marina'), 340, 252)
+        centre = 264 * 565 + 340
+        elev = bytearray(struct.pack('=i', 990) * 565**2)
+        struct.pack_into('=i', elev, 4 * (centre + 8), 0)
+        plane = struct.Struct(f'={565**2}d')
+        heights = plane.unpack_from(self.stream(mountain + sites + elev, True))
+        self.assertEqual(heights[centre], 590)
+        self.assertEqual(heights[centre - 2], 0.99)
+        self.assertEqual(heights[centre - 565], 0.99)
+        self.assertGreater(heights[centre + 4], 0.99)
+        self.assertEqual(heights[centre + 5:centre + 12], (0.99,) * 3 + (0.5,) + (0.99,) * 3)
+        for bad in (0, 655351):  # Protected summit or ground overflow.
+            struct.pack_into('=i', elev, 4 * centre, bad)
+            self.stream(mountain + sites + elev)
 
     def test_paint(self):
         a, b, c = (-16, 120, 0), (0, 120, 0), (0, 120, 16)
@@ -176,23 +187,6 @@ class NativeTerrain(unittest.TestCase):
         for value in invalid:
             with self.assertRaisesRegex(world_recipe.RecipeError, 'native_range_v2'):
                 parse(value)
-
-    def test_protection(self):
-        world = SimpleNamespace(S=65, ox=124, oy=69, bounds=(960, 80, 1984, 1104),
-                                recipe=world_recipe.load(RECIPES / 'lofoten-native.json'),
-                                elev=[1] * 65**2, seed=22, shore_step=8)
-        centre = len(world.elev) // 2
-        heights = [1.01] * 65**2  # Positive even on water. Rounding to float32 changes this.
-        keep, rough = [1.] * len(heights), [1.] * len(heights)
-        keep[centre + 1], rough[centre + 2] = 0.99, 0
-        world.elev[centre + 8] = 0
-        native.apply(world, heights, keep, rough, 16, 3)
-        self.assertEqual(heights[centre:centre + 3], [590, 1.01, 1.01])
-        self.assertGreater(heights[centre + 4], 1.01)
-        self.assertEqual(heights[centre + 5:centre + 12], [1.01] * 7)
-        heights[centre + 8] = 655.35000001
-        with self.assertRaisesRegex(ValueError, 'baseline'):
-            native.apply(world, heights, keep, rough, 16, 3)
 
     def test_changed_ferry_calls(self):
         control = world_pack.read_bytes(SHIPPED.read_bytes())
@@ -348,10 +342,9 @@ class NativeTerrain(unittest.TestCase):
         self.base = Path(directory.name) / 'world.pack'
         shutil.copyfile(BASE, self.base)
         shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory.name)
-        with patch.object(native, 'apply', side_effect=AssertionError('legacy called adapter')):
-            legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
-            before = legacy.shaped_heights()
-            self.check_range(legacy)
+        legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
+        before = legacy.shaped_heights()
+        self.check_range(legacy)
         preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True)
         self.assertTrue(preview.native_base)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
@@ -374,6 +367,58 @@ class NativeTerrain(unittest.TestCase):
             for row in range(j - 3, j + 4):
                 first = row * world.S + i - 3
                 self.assertGreater(min(world.elev[first:first + 7]), 0)
+
+
+class LofotenBake(unittest.TestCase):
+    """Run the authoring commands, including dressing, route planning and packaging."""
+
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def generate(self, recipe, *options):
+        output = self.root / 'bake'
+        subprocess.run([sys.executable, ROOT / 'tools/generate_archipelago.py',
+                        '--coast-atlas-seed', '22', '--shore-step', '8',
+                        '--recipe', RECIPES / recipe, '--output', output, *options],
+                       env=dict(os.environ, PROTEUS_TERRAIN_BAKE=str(native.TOOL)), check=True)
+        return output / 'world.pack'
+
+    def check_pack(self, generated, fixture):
+        actual, expected = generated.read_bytes(), fixture.read_bytes()
+        if actual == expected:
+            return
+        # A different zlib can encode the same raw mesh differently. Recompress
+        # only the fixture's SCEN, keeping every float bit (including signed zero).
+        pack = world_pack.decode(expected)
+        scenery = pack['scenery']
+        header = map_pack.HEADER.unpack_from(scenery)
+        payload = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
+        pack['scenery'] = map_pack.compress_mesh(payload, *header[1:6])
+        self.assertEqual(hashlib.sha256(actual).hexdigest(),
+                         hashlib.sha256(world_pack.encode(pack)).hexdigest(), str(fixture))
+
+    def test_range(self):
+        self.check_pack(self.generate('lofoten.json'), SHIPPED)
+
+    def test_preview_base(self):
+        self.check_pack(self.generate('lofoten.json', '--legacy-terrain'), BASE)
+
+    def test_trial(self):
+        trial = self.generate('lofoten-native.json')
+        compare_terrain.compare_records(world_pack.decode(BASE.read_bytes()),
+                                        world_pack.decode(trial.read_bytes()))
+        # Replay needs the original pack digest, even when local compression differs.
+        control = self.root / 'world.pack'
+        shutil.copyfile(BASE, control)
+        for directory in (control.parent, trial.parent):
+            shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory)
+        world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
+        world.shaped_heights()
+        sidecar = self.root / 'trial.terrain'
+        sidecar.write_bytes(native.sidecar(world, control))
+        subprocess.run([VALIDATOR, control, trial, sidecar], check=True)
 
 
 if __name__ == '__main__':

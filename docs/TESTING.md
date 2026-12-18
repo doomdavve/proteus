@@ -407,10 +407,12 @@ ctest --preset full -L core   # Presets combine with the usual filters and -j N
 ```
 
 `worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact`,
-`native_terrain` and `archipelago_atlas_bake`. Only generator changes can break them, so `full` (and the release tool,
-which runs it) skips them; `archipelago_shipped` keeps the shipped pack's hash check in `full` and
-`quick`. Plain `ctest` still runs all of them: the macOS workflow does so nightly, and the
-macOS and Linux workflows do on manual dispatch and release tags. The module and data list is in `AGENTS.md`.
+`native_terrain`, `lofoten_bake` and `archipelago_atlas_bake`. Run the lane for changes to
+the Python generator, native terrain library or helper, recipes, data or their tests.
+The `full` preset and release tool skip these cases. Both `full` and `quick` keep the
+`archipelago_shipped` hash check. Plain `ctest` runs all the bakes. The macOS workflow
+runs them nightly, and the macOS and Linux workflows run them on manual dispatch and
+release tags. See `AGENTS.md` for the module and data list.
 
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
@@ -440,7 +442,16 @@ and verifies rejection of a protected sample changed to writable with a fresh ch
 A small mesh checks that painting touches only
 incident solid faces and preserves their geometry.
 The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
-ferry calls and movement of a shared water vertex. Run the comparison separately on full bakes.
+ferry calls and movement of a shared water vertex.
+
+`lofoten_bake` runs the three [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+in temporary directories, with CTest supplying the active build's helper and validator.
+The default and `--legacy-terrain` packs must match the registered pack and original
+fixture byte for byte. If compression differs, the test recompresses the fixture's raw
+scenery with the local zlib and compares the entire pack again. It allows no change to
+mesh coordinates, colours, ground or other records. For the v1 trial it checks unchanged
+records and compares vertices, triangles and ground bytes against replay on the original
+pack with `validate_terrain_mesh`.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running
