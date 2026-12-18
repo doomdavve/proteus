@@ -17,6 +17,12 @@ STARTS = {
     "village": "35.4,-35.4,-135",  # Saltvik
     "cliff": "880,768,86",
 }
+SALTVIK = {
+    "village": STARTS["village"],
+    "six-cabins": "22,54,-110",
+    "five-cabins": "-8,-85,-75",
+    "hillside": "12,0,-88",
+}
 HOURS = {"noon": 12, "sunset": 18}
 
 
@@ -54,7 +60,7 @@ def capture_settings(renderer):
             "--time", "3"]
 
 
-def capture(game, pack, output, renderer, terrain=None):
+def capture(game, pack, output, renderer, terrain=None, saltvik=False):
     atlas = pack.with_name("water_atlas.bin")
     settings = capture_settings(renderer)
     command = [game, "--no-audio", "--verbose", "--world-pack", pack, *settings]
@@ -65,8 +71,11 @@ def capture(game, pack, output, renderer, terrain=None):
     if terrain:
         command.extend(["--terrain-patch", terrain])
         manifest["terrain_sha256"] = hashlib.sha256(terrain.read_bytes()).hexdigest()
+    if saltvik:
+        manifest["views"] = "saltvik"
+    starts = SALTVIK if saltvik else STARTS
     output.mkdir(parents=True)  # A failed run leaves no manifest or stale pairs.
-    for view, start in STARTS.items():
+    for view, start in starts.items():
         for light, hour in HOURS.items():
             name = f"{view}-{light}"
             pose = take_shot([*command, "--start", start, "--lighting-hour", str(hour)],
@@ -85,12 +94,13 @@ def capture(game, pack, output, renderer, terrain=None):
 def load_capture(directory):
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     shots = manifest["shots"]
-    expected = {f"{view}-{light}" for view in STARTS for light in HOURS}
+    starts = {None: STARTS, "saltvik": SALTVIK}[manifest.get("views")]
+    expected = {f"{view}-{light}" for view in starts for light in HOURS}
     if set(shots) != expected:
         raise ValueError(f"{directory}: unexpected or missing views {sorted(expected ^ set(shots))}")
     if manifest["settings"] not in (capture_settings("cpu"), capture_settings("gpu")):
         raise ValueError(f"{directory}: unknown capture settings")
-    for view, start in STARTS.items():
+    for view, start in starts.items():
         for light, hour in HOURS.items():
             name = f"{view}-{light}"
             shot = shots[name]
@@ -104,6 +114,8 @@ def load_capture(directory):
 
 def compare(control, candidate, output):
     left, right = load_capture(control), load_capture(candidate)
+    if left.get("views") != right.get("views"):
+        raise ValueError("view set mismatch")
     for key in ("settings", "atlas_sha256"):
         if left[key] != right[key]:
             raise ValueError(f"{key} mismatch")
@@ -148,15 +160,16 @@ def main():
     mode.add_argument("--compare", nargs=2, type=Path, metavar=("CONTROL", "CANDIDATE"))
     parser.add_argument("--output", type=Path, required=True, help="new capture directory or comparison HTML file")
     parser.add_argument("--renderer", choices=("cpu", "gpu"), default="cpu")
+    parser.add_argument("--saltvik", action="store_true", help="capture the Saltvik village views")
     parser.add_argument("--terrain-patch", type=Path, help="apply an experimental terrain overlay to --pack")
     args = parser.parse_args()
-    if args.compare and args.terrain_patch:
-        parser.error("--terrain-patch requires --pack")
+    if args.compare and (args.terrain_patch or args.saltvik):
+        parser.error("--terrain-patch and --saltvik require --pack")
     try:
         if args.compare:
             compare(*args.compare, args.output)
         else:
-            capture(args.game, args.pack, args.output, args.renderer, args.terrain_patch)
+            capture(args.game, args.pack, args.output, args.renderer, args.terrain_patch, args.saltvik)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"world review: {error}\n")
 

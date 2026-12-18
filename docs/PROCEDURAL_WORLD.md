@@ -218,6 +218,23 @@ The helper returns the revised payload and ground samples. These feed `scenery.b
 requires a preview sidecar or an older pack. The manifest records the effective
 `world_recipe.native_range_v2` boolean and the input recipe hash.
 
+**Saltvik preview.** The offline `--saltvik` switch selects a dressing experiment
+for SALTVIK only. It requires seed 22 and a native v2 range, excludes
+`--legacy-terrain` and records `world_recipe.saltvik` in the manifest. The
+[showcase plan](SALTVIK_PLAN.md) tracks which details are available. The same
+switch on the shot tool selects the village approach, both boathouse rows and
+the hillside at noon and sunset. Use fresh capture directories and a new HTML
+filename for each run. Comparison reads the view set from each manifest.
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --recipe tools/recipes/lofoten.json \
+  --saltvik --output build/saltvik
+cp assets/worlds/lofoten/water_atlas.bin build/saltvik/
+python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack --output build/saltvik-before
+python3 tools/world_review.py --saltvik --pack build/saltvik/world.pack --output build/saltvik-after
+python3 tools/world_review.py --compare build/saltvik-before build/saltvik-after --output build/saltvik.html
+```
+
 **Preview base.** Use `--legacy-terrain` with that recipe to omit the range and
 rebuild the original Lofoten. Keep the output for repeated preview runs. The water
 atlas matches both versions because they share the same water.

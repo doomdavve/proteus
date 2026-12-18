@@ -110,6 +110,7 @@ class Recipe:
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
     native_range_v2: NativeRange = None  # Lofoten range on the rounded mesh and ground grid
     legacy_terrain: bool = False  # --legacy-terrain keeps the native base and omits the range
+    saltvik: bool = False  # offline dressing preview only
 
     @property
     def native_base(self):

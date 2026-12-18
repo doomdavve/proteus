@@ -700,6 +700,9 @@ class AtlasWorld(gen.World):
                 b['x'], b['z'] = ox + c * b['x'] - s * b['z'], oz + s * b['x'] + c * b['z']
                 b['angle'] = math.atan2(s, c)
 
+    def saltvik_preview(self, plan):
+        return self.recipe is not None and self.recipe.saltvik and plan.name == 'SALTVIK'
+
     def draw_house(self, plan, n, h):
         with self.framed(self, h['x'], h['z'], h['angle']):
             self.house(0, 0, h['width'], h['depth'], h['colour'],
@@ -1444,6 +1447,8 @@ class AtlasWorld(gen.World):
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
         if self.recipe is not None:
+            if any(self.saltvik_preview(plan) for plan in self.planner.plans):
+                manifest["world_recipe"]["saltvik"] = True
             manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:
                 manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
