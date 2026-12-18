@@ -1,6 +1,7 @@
 #include "render/boat_archipelago_view.h"
 
 #include "core/boat_archipelago.h"
+#include "core/boat_clock.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_service.h"
 #include "raymath.h"
@@ -8,6 +9,7 @@
 #include "scenery/building_windows.h"
 
 #include <math.h>
+#include <string.h>
 
 BoatViewProps boat_archipelago_lighting(double time)
 {
@@ -95,6 +97,194 @@ static void tie_hull(const BoatGeneratedWorld *world, WaterfrontSceneFrame *fram
     }
 }
 
+// The skiff and its landing share the resident figure. REACH raises the hands:
+// 0 at rest, 1 carrying a box, 2 hauling a line. Local +Z points towards the hands.
+static Vector3 person(WaterfrontSceneFrame *frame, Vector3 position, float heading, float stride,
+    Color coat, float reach)
+{
+    Color trousers = { 51, 62, 70, 255 }, skin = { 186, 153, 117, 255 };
+    part(frame, position, heading, (Vector3) { -.15f, .4f, 0 }, (Vector3) { .2f, .75f, .24f },
+        trousers, stride);
+    part(frame, position, heading, (Vector3) { .15f, .4f, 0 }, (Vector3) { .2f, .75f, .24f },
+        trousers, -stride);
+    part(frame, position, heading, (Vector3) { 0, 1.03f, 0 }, (Vector3) { .52f, .65f, .3f }, coat,
+        0);
+    Vector3 hand;
+    for (int side = -1; side <= 1; side += 2) {
+        float upper = -.65f * reach - side * stride * .55f * (1 - fminf(1, reach));
+        float lower = upper - .18f - .37f * reach;
+        Vector3 shoulder = { side * .33f, 1.29f, 0 };
+        Vector3 elbow = Vector3Add(
+            shoulder, Vector3Transform((Vector3) { 0, -.29f, 0 }, MatrixRotateX(upper)));
+        hand = Vector3Add(elbow, Vector3Transform((Vector3) { 0, -.27f, 0 }, MatrixRotateX(lower)));
+        part(frame, position, heading, Vector3Lerp(shoulder, elbow, .5f),
+            (Vector3) { .16f, .31f, .18f }, coat, upper);
+        part(frame, position, heading, Vector3Lerp(elbow, hand, .5f),
+            (Vector3) { .14f, .29f, .16f }, coat, lower);
+        part(frame, position, heading, hand, (Vector3) { .13f, .13f, .14f }, skin, lower);
+    }
+    part(
+        frame, position, heading, (Vector3) { 0, 1.56f, 0 }, (Vector3) { .3f, .34f, .3f }, skin, 0);
+    return Vector3Add(position, Vector3Transform(hand, MatrixRotateY(heading)));
+}
+
+static float ease(float t, float begin, float end)
+{
+    float u = Clamp((t - begin) / (end - begin), 0, 1);
+    return u * u * (3 - 2 * u);
+}
+
+// A beam's long axis is local Z. Transform3D applies pitch after yaw.
+static void beam(WaterfrontSceneFrame *frame, Vector3 a, Vector3 b, float width, Color color)
+{
+    Vector3 d = Vector3Subtract(b, a);
+    float length = Vector3Length(d);
+    if (length > .01f)
+        part(frame, Vector3Lerp(a, b, .5f), atan2f(d.x, hypotf(d.y, d.z)), Vector3Zero(),
+            (Vector3) { width, width, length }, color, atan2f(-d.y, d.z));
+}
+
+static Vector3 cast_line(
+    WaterfrontSceneFrame *frame, Vector3 hand, float heading, float cast, float lift, float haul)
+{
+    Vector3 tip = Vector3Add(hand,
+        Vector3Transform((Vector3) { 0, cast * (.48f + lift), cast * (2.65f - .5f * lift) },
+            MatrixRotateY(heading)));
+    Vector3 hook = { tip.x, Lerp(.08f * lift, tip.y - .48f, haul), tip.z };
+    hook = Vector3Lerp(hand, hook, cast);
+    beam(frame, hand, tip, .095f, (Color) { 234, 162, 68, 255 });
+    beam(frame, tip, hook, .046f, (Color) { 244, 241, 210, 255 });
+    part(frame, hook, 0, Vector3Zero(), Vector3Scale((Vector3) { .22f, .32f, .22f }, cast),
+        (Color) { 255, 67, 24, 255 }, 0);
+    return hook;
+}
+
+// Finger and rack coordinates from tools/saltvik.py relative to saltvik_landing.
+// Renderer X is reflected, so the finger goes along local -X and the wharf along +Z.
+static Vector3 landing(const BoatSceneBerth *berth, float u, float v, float height)
+{
+    Vector3 local = { -u, 1.6f + height, v };
+    return Vector3Add((Vector3) { -berth->x, 0, berth->z },
+        Vector3Transform(local, MatrixRotateY(berth->heading)));
+}
+
+// Lift three fish off the line into the box, then hang them one by one on the near
+// rail. While the worker returns, the fish settle back against the baked stockfish.
+static void saltvik_catch(WaterfrontSceneFrame *frame, const BoatSceneBerth *berth, Vector3 hook,
+    Vector3 crate, float angle, float caught, float home)
+{
+    float dry = ease(home, 37, 51);
+    for (int i = 0; i < 3; ++i) {
+        float size = ease(caught, -4.5f + .5f * i, -4 + .5f * i) - dry;
+        if (size <= 0)
+            continue;
+        float pack = ease(caught, -3.2f + .6f * i, -1.5f + .6f * i);
+        Vector3 line = hook;
+        line.y -= .35f + .53f * i;
+        Vector3 fish = Vector3Add(
+            crate, Vector3Transform((Vector3) { (i - 1) * .25f, .32f, 0 }, MatrixRotateY(angle)));
+        fish = Vector3Lerp(line, fish, pack);
+        float rail = ease(home, 23 + i, 24 + i);
+        fish
+            = Vector3Lerp(fish, landing(berth, 10.63f + i * .48f, 17.4f + .12f * dry, 1.24f), rail);
+        fish.y += 1.3f * rail * (1 - rail);
+        float pitch = -PI / 2 * pack * (1 - rail);
+        Vector3 axis
+            = Vector3Transform((Vector3) { 0, cosf(pitch), sinf(pitch) }, MatrixRotateY(angle));
+        Vector3 end = Vector3Scale(axis, .28f * size);
+        beam(frame, Vector3Subtract(fish, end), Vector3Add(fish, end), .20f * size,
+            (Color) { 221, 246, 250, 255 });
+        part(frame, Vector3Add(fish, end), home >= 26 ? berth->heading : angle, Vector3Zero(),
+            Vector3Scale((Vector3) { .25f, .14f, .14f }, size), (Color) { 64, 112, 137, 255 }, 0);
+    }
+}
+
+static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServiceHull *hull,
+    Transform3D pose, double time, Vector3 player, WaterfrontSceneFrame *frame)
+{
+    const BoatSceneService *s = &life->services[hull->service];
+    if (s->kind != BOAT_SERVICE_RESIDENT || strcmp(s->vessel, "saltvik_skiff")
+        || strcmp(s->route, "saltvik_fishing") || strcmp(s->berth, "saltvik_landing"))
+        return;
+    const BoatSceneBerth *berth = boat_scene_find_berth(life, s->berth);
+    int route = boat_scene_find_route(life, s->route);
+    if (!berth || route < 0 || Vector3DistanceSqr(landing(berth, 0, 0, 0), player) > 600 * 600)
+        return;
+    const BoatRoutePath *path = &life->traffic.actors[route].open_path;
+    uint64_t begin, end, total;
+    if (!boat_service_dock_interval(path, 0, &begin, &end)
+        || !boat_route_path_validate(path, &total))
+        return;
+    BoatServiceDefinition service = boat_scene_service_definition(s);
+    uint64_t tick = waterfront_service_tick(time);
+    uint64_t start = boat_service_run_start(&service, tick);
+    // Clamp before the first departure and let the last run settle at rest indefinitely.
+    double seconds = boat_tick_seconds(tick > start ? tick - start : 0);
+    // Signed seconds from the start of fishing, end of fishing and return to berth.
+    float fishing = seconds - boat_tick_seconds(begin);
+    float caught = seconds - boat_tick_seconds(end);
+    float home = seconds - boat_tick_seconds(total);
+
+    // Pay out the line at the fishing stop. Lift and swing the catch in over the stern.
+    float cast = ease(fishing, 0, 1.4f) - ease(caught, -2.6f, -.8f);
+    float haul = ease(caught, -4.5f, -2.6f);
+    float lift = cast > 0 ? Lerp(.5f + .5f * sinf(3 * fishing), 1, haul) : 0;
+    float pass = ease(home, 0, .8f) - ease(home, 2.4f, 4);
+    float turn = ease(home, 1.1f, 1.9f);
+    float facing = hull->heading + PI + PI / 2 * (cast + pass * (2 - turn));
+    float floor = hull->spec.freeboard * .62f;
+    Vector3 sailor = boat_vec3_to_rl(
+        boat_model_point(pose, (BoatVec3) { -.3f * turn * pass, floor, .42f + .2f * pass }));
+    Vector3 hand = person(frame, sailor, facing, 0, (Color) { 238, 66, 27, 255 },
+        cast * (1 + lift) + pass * (1 + ease(home, 1, 2)));
+    part(frame, sailor, facing, (Vector3) { 0, 1.76f, .04f }, (Vector3) { .41f, .16f, .5f }, GOLD,
+        0);
+    Vector3 hook = cast > 0 ? cast_line(frame, hand, facing, cast, lift, haul) : hand;
+
+    // Turn with the load before setting off. Retrace the same two walks empty-handed.
+    float walk = Clamp(home - 4, 0, 17) - Clamp(home - 29, 0, 17);
+    float along = Clamp(walk / 6, 0, 1), across = Clamp((walk - 6) / 11, 0, 1);
+    Vector3 worker = landing(berth, 3.2f + 8.7f * along - .52f * across, 16 * across, 0);
+    float direction = berth->heading
+        + PI / 2 * (1 - 2 * ease(home, 3, 4) + ease(walk, 5.5f, 6.5f) + 2 * ease(home, 28, 29));
+    float stride = walk > 0 && walk < 17 ? .34f * sinf(2 * PI * walk) : 0;
+    float carry = ease(home, 1.2f, 2.4f) - ease(home, 22, 23);
+    float hang = home > 23 && home < 26 ? .5f - .5f * cosf(2 * PI * (home - 23)) : 0;
+    person(frame, worker, direction, stride, GOLD, carry + 2 * hang);
+    part(frame, worker, direction, (Vector3) { 0, 1.74f, 0 }, (Vector3) { .38f, .19f, .38f },
+        (Color) { 29, 52, 72, 255 }, 0);
+
+    // Nest empty boxes under the trestle. One bright box travels from bench to hands
+    // to stack. Move it through the handoff even if a seek skips the entire voyage.
+    Vector3 stack = landing(berth, 11.38f, 16.8f, .27f);
+    Color blue = { 11, 156, 207, 255 };
+    part(frame, stack, berth->heading, Vector3Zero(), (Vector3) { .94f, .54f, .68f }, blue, 0);
+    float box = ease(fishing, 1, 3) - ease(home, 27, 28);
+    if (fishing <= 1 || home >= 51)
+        return;
+    Vector3 bench = boat_vec3_to_rl(
+        boat_model_point(pose, (BoatVec3) { 0, floor + .36f + .24f * box, 1.27f }));
+    Vector3 held = Vector3Add(
+        worker, Vector3Transform((Vector3) { 0, .97f, .53f }, MatrixRotateY(direction)));
+    float pick = ease(home, .8f, 1.9f);
+    Vector3 lifted
+        = Vector3Add(sailor, Vector3Transform((Vector3) { 0, 1.34f, .55f }, MatrixRotateY(facing)));
+    float toss = ease(home, 1.9f, 2.8f);
+    Vector3 crate = Vector3Lerp(Vector3Lerp(bench, lifted, pick), held, toss);
+    crate.y += 1.55f * toss * (1 - toss);
+    Vector3 set = stack;
+    set.y += .50f * box;
+    float put = ease(home, 21, 22);
+    crate = Vector3Lerp(crate, set, put);
+    float angle = Lerp(hull->heading - PI / 2 * turn, direction - PI, toss);
+    if (box > 0) {
+        part(frame, crate, angle, Vector3Zero(), (Vector3) { .87f, .48f * box, .61f }, blue, 0);
+        part(frame, crate, angle, (Vector3) { 0, .2f * box, 0 },
+            (Vector3) { .92f, .1f * box, .66f }, (Color) { 116, 233, 240, 255 }, 0);
+    }
+    saltvik_catch(frame, berth, hook, crate, angle, caught, home);
+}
+
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
     Vector3 player, Vector3 velocity, WaterfrontSceneFrame *frame)
 {
@@ -132,6 +322,7 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         frame->harbor.visible[slot] = true;
         frame->harbor.boats[slot] = boat_water_pose(
             water, time, hull.position, hull.heading, hull.spec.length, hull.spec.beam);
+        saltvik_work(life, &hull, frame->harbor.boats[slot], time, player, frame);
         if (hull.owner == BOAT_OWNER_MOORED) {
             const BoatSceneBerth *berth = boat_scene_find_berth(life, hull.berth);
             if (berth)
@@ -158,31 +349,7 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
             continue;
         float heading = pose.heading;
         float stride = pose.walking ? (float)sin(remainder(time, 120) * 5 + i) * .32f : 0;
-        Color trousers = { 51, 62, 70, 255 }, skin = { 186, 153, 117, 255 };
-        part(frame, position, heading, (Vector3) { -.15f, .4f, 0 }, (Vector3) { .2f, .75f, .24f },
-            trousers, stride);
-        part(frame, position, heading, (Vector3) { .15f, .4f, 0 }, (Vector3) { .2f, .75f, .24f },
-            trousers, -stride);
-        Color coat = boat_color_to_rl(r->coat);
-        part(frame, position, heading, (Vector3) { 0, 1.03f, 0 }, (Vector3) { .52f, .65f, .3f },
-            coat, 0);
-        for (int side = -1; side <= 1; side += 2) {
-            // Swing from the shoulder, with a relaxed elbow and hands beside the hips.
-            float upper = r->carry ? -.65f : -side * stride * .55f;
-            float lower = upper - (r->carry ? .55f : .18f);
-            Vector3 shoulder = { side * .33f, 1.29f, 0 };
-            Vector3 elbow = Vector3Add(
-                shoulder, Vector3Transform((Vector3) { 0, -.29f, 0 }, MatrixRotateX(upper)));
-            Vector3 hand = Vector3Add(
-                elbow, Vector3Transform((Vector3) { 0, -.27f, 0 }, MatrixRotateX(lower)));
-            part(frame, position, heading, Vector3Lerp(shoulder, elbow, .5f),
-                (Vector3) { .16f, .31f, .18f }, coat, upper);
-            part(frame, position, heading, Vector3Lerp(elbow, hand, .5f),
-                (Vector3) { .14f, .29f, .16f }, coat, lower);
-            part(frame, position, heading, hand, (Vector3) { .13f, .13f, .14f }, skin, lower);
-        }
-        part(frame, position, heading, (Vector3) { 0, 1.56f, 0 }, (Vector3) { .3f, .34f, .3f },
-            skin, 0);
+        person(frame, position, heading, stride, boat_color_to_rl(r->coat), r->carry);
         if (r->carry)
             part(frame, position, heading, (Vector3) { 0, 1.05f, .48f },
                 (Vector3) { .65f, .45f, .45f }, (Color) { 151, 116, 71, 255 }, 0);

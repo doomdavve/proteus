@@ -235,6 +235,12 @@ The skiff crosses a coarse approach while out. The bake checks its actual
 position against every scheduled vessel at each tick of the common period,
 including the time alongside, and checks its hull against the shore and moored boats.
 
+Both renderers take the fisher, line, box, dockworker and catch from the same
+scene frame. The first path dwell times the fishing and the return to berth starts
+the handoff. The walk and drying rail use offsets from the berth in the five-cabin
+pier layout. Keep these aligned with `tools/saltvik.py` when editing the village.
+The catch is scenery and leaves player cargo and jobs unchanged.
+
 Seven red and ochre cabins on piles and four open work bays occupy the eleven
 original boathouse parcels. Planked wharves, braced jetties and fish drying
 racks fit the existing dock cuts. Cabin glass is static. A lane links the rows

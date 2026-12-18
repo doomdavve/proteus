@@ -16,6 +16,7 @@
 #include "core/waterfront_traffic.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "render/boat_archipelago_view.h"
 #include "render/boat_minimap.h"
 #include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
@@ -723,6 +724,82 @@ static int lifetime(void)
     return 0;
 }
 
+// Look for the actors and load in the frame that CPU and GPU consume. Use the
+// silhouettes of the two hats, float, box rim and tails so paint can change.
+typedef struct {
+    int crew, workers, floats, crates, fish;
+    Vector3 worker, crate, tail;
+} LandingView;
+
+static LandingView landing_view(const BoatSceneBerth *berth, uint64_t tick)
+{
+    static WaterfrontSceneFrame frame;
+    memset(&frame, 0, sizeof(frame));
+    Vector3 origin = { -berth->x, 0, berth->z };
+    boat_archipelago_evaluate(
+        &pack.world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin, Vector3Zero(), &frame);
+    LandingView view = { 0 };
+    for (int i = 0; i < frame.scenery_count; ++i) {
+        Transform3D part = frame.scenery[i].transform;
+        BoatVec3 size = part.scale;
+        Vector3 p = Vector3Transform(Vector3Subtract(boat_vec3_to_rl(part.position), origin),
+            MatrixRotateY(-berth->heading));
+        p.x = -p.x; // Distance along finger, then height and distance along wharf.
+        if (size.x == .41f && size.y == .16f)
+            ++view.crew;
+        if (size.x == .38f && size.y == .19f)
+            ++view.workers, view.worker = p;
+        if (size.x == .22f && size.y == .32f)
+            ++view.floats;
+        if (size.x == .92f && size.z == .66f)
+            ++view.crates, view.crate = p;
+        if (size.x == .25f && size.y == .14f)
+            ++view.fish, view.tail = p;
+    }
+    return view;
+}
+
+static int landing_work(const BoatSceneBerth *berth)
+{
+    const unsigned home = 12970, repeat = 14400, last = 119 * repeat;
+    LandingView fishing = landing_view(berth, 77 * BOAT_TICK_HZ);
+    CHECK(fishing.crew == 1 && fishing.floats == 1 && fishing.fish == 0);
+    LandingView full = landing_view(berth, 10205);
+    CHECK(!full.floats && full.fish == 3 && full.crates == 1);
+    CHECK(hypotf(full.crate.x, full.crate.z) > 42 && fabsf(full.crate.y - 1.203f) < .01f);
+
+    // Check both walks, handoff and the 120 s seam every tenth of a second.
+    LandingView prev = landing_view(berth, home);
+    CHECK(prev.crates == 1 && prev.fish == 3 && fabsf(prev.crate.x) < .01f);
+    for (unsigned step = 1; step <= 460; ++step) {
+        LandingView at = landing_view(berth, home + step * (BOAT_TICK_HZ / 10));
+        CHECK(at.workers == 1 && at.crew == 1 && !at.floats);
+        CHECK(Vector3Distance(prev.worker, at.worker) < .16f);
+        CHECK(at.worker.x >= 3 && at.worker.x <= 12 && at.worker.z <= 16.1f);
+        CHECK(fabsf(at.worker.z) < .01f || at.worker.x > 11);
+        CHECK(fabsf(at.worker.y - 3.34f) < .01f);
+        CHECK(at.crates == (step < 280));
+        if (at.crates)
+            CHECK(Vector3Distance(prev.crate, at.crate) < .42f);
+        if (step >= 40 && step <= 210)
+            CHECK(at.fish == 3 && Vector3Distance(at.crate, at.worker) < 1);
+        if (step >= 260 && step <= 370)
+            CHECK(at.fish == 3 && at.tail.z > 17 && at.tail.y > 3);
+        prev = at;
+    }
+    // A seek straight into the last carry works. Neither an early seek nor
+    // extrapolating the repeat past run 120 should start another delivery.
+    LandingView final = landing_view(berth, last + repeat);
+    CHECK(final.crates == 1 && final.fish == 3 && final.worker.z > 2);
+    const unsigned idle[] = { 0, 5759, 20160, last + 20160, last + 2 * repeat };
+    for (size_t i = 0; i < sizeof(idle) / sizeof(*idle); ++i) {
+        LandingView at = landing_view(berth, idle[i]);
+        CHECK(!at.crates && !at.fish && !at.floats);
+        CHECK(at.workers == 1 && Vector3Distance(prev.worker, at.worker) < .01f);
+    }
+    return 0;
+}
+
 // The local resident owns one solid hull, even while fishing or tied up. Seek across
 // departures, the common fleet period, and the final return of the four-hour schedule.
 static int saltvik(void)
@@ -735,6 +812,7 @@ static int saltvik(void)
     int route = boat_scene_find_route(life, "saltvik_fishing");
     CHECK(v && v->recipe == BOAT_SCENE_BERTH_SKIFF && b && b->empty && route >= 0);
     unsigned index = (unsigned)(v - life->vessels);
+    CHECK(!landing_work(b));
     const int starts[] = { 48, 168, 2448, 48 + 119 * 120 };
     const int ticks[] = { -1, 0, 1200, 2765, 4444, 6000, 7209, 7210 };
     for (unsigned i = 0; i < sizeof(starts) / sizeof(*starts); ++i) {
