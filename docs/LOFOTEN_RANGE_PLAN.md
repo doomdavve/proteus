@@ -1,11 +1,11 @@
 # Lofoten mountain range
 
-**State** — R4 complete. Tuned v2 ridges and reviewed six CPU pairs on the original pack.
-**Open** — GPU comparison, playback and full verification. Artistic acceptance stays open.
+**State** — Done. Verified opt-in v2 replay on macOS arm64 with CPU and GPU rendering.
+**Open** — User drive, artistic acceptance and promotion remain with themed worlds.
 **Done when** — Native solo replay gives the range dramatic elevation differences, deep valleys
 and broad exposed granite faces in existing wide views, with protected terrain and navigation
 intact, documented behaviour and verified CPU and GPU results.
-**Next** — Verify both renderers, including the matching wide GPU views and a silent demo.
+**Next** — Review the shoulder wall, exposed granite and valley depth during a user GPU drive.
 
 ## Scope
 
@@ -29,7 +29,7 @@ owns acceptance after a user drive.
 - [x] R4. Compare the same wide CPU views, tune silhouettes and granite, then close
   the contract in [Procedural world](PROCEDURAL_WORLD.md) and update the
   [command guide](COMMAND_LINE.md). Record remaining limitations and artistic questions.
-- [ ] Verify. Build, run the full and worldgen presets, compare matching CPU and GPU pairs
+- [x] Verify. Build, run the full and worldgen presets, compare matching CPU and GPU pairs
   and run a windowed demo with `--no-audio`. Record results separately from user review.
 
 ## R1 evidence and handoff, 2026-12-17
@@ -113,7 +113,39 @@ Targeted CTest passed `terrain_field`, `terrain_mesh`, `native_terrain` and `mod
 The tuned range raised 12,063 vertices, painted 27,351 incident faces and raised 3,713
 ground maxima, 33 on the perimeter. The 590 m summit and 307 m pass checks still passed.
 
-GPU capture was interrupted before any frames were written. Verify owns the matching GPU
-comparison, playback and full checks. Use the same commands with `gpu` in place of `cpu`.
+The first GPU capture stopped before writing frames. The verification below completed it.
 The [themed worlds plan](THEMED_WORLDS_PLAN.md) keeps the user drive open. Check the
 shoulder wall in motion and whether the granite and valley depth feel right from the water.
+
+## Verification, 2026-12-17–18
+
+On macOS arm64, configured and built Debug through `2cd8d905`. All six worldgen tests
+passed. The full preset passed 685 of 702 tests in the sandbox. The 17 socket tests all
+passed with local socket access using `ctest --preset full --rerun-failed`. Changed C
+sources and headers passed clang-format. Checked changed local links and anchors and
+ran `git diff --check`.
+
+A fresh v2 export matched the captured sidecar byte for byte. The mesh validator rejected a
+truncated patch, applied v2 and restored the original vertices, triangles and ground on
+ordinary reload. The v1 comparison still matched the offline bake. Four separate silent CPU
+launches at skyline noon (original, v2, v1, original) reproduced their respective PNGs byte
+for byte. All four loaded the atlas and kept the original content digest.
+
+Inspected six pairs per renderer at 320 × 200 with `--no-audio`. The control and v2 shots
+matched in boat and camera pose, settings, original pack and loaded atlas. Both candidate
+manifests reported terrain version 2. At both hours the spires frame a clear strip of sky
+down to the water. In the GPU views the new silhouettes also appear in the reflections.
+The wall above the green shelf is clearest at noon. Haze softens its contrast on GPU.
+
+```sh
+python3 tools/world_review.py --pack build/ng-baseline/world.pack --terrain-patch build/range.terrain --output build/r4c-gpu --renderer gpu
+python3 tools/world_review.py --compare build/ng5-control-gpu build/r4c-gpu --output build/r4c-gpu.html
+```
+
+On 18 December the silent windowed GPU demo exited successfully after 120 frames
+(140 ticks, zero restarts). It reported v2, seed 22 and original digest prefix
+`135ffc8d05d5`. This was a scripted run. A user drive and cross-platform checks remain open.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --terrain-patch build/range.terrain --renderer gpu --demo --frames 120
+```
