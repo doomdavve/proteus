@@ -6,7 +6,8 @@ and [Saltvik village](SALTVIK_PLAN.md). The wider milestone remains open.
 pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
-**Next** — Continue TW4 with [fishing activity in Saltvik](LIVING_SALTVIK_PLAN.md).
+**Next** — Review the [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) with the user before
+choosing the next TW4 task.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 

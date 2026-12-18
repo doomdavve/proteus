@@ -1,11 +1,11 @@
 # Living Saltvik
 
-**State** — The approved [Saltvik showcase](SALTVIK_PLAN.md), scheduled skiff
-and catch delivery are in default Lofoten.
-**Open** — Check motion and GPU presentation, run the full suites and seek user review.
+**State** — Complete. Default Lofoten includes the approved [Saltvik village](SALTVIK_PLAN.md)
+and its scheduled skiff and catch delivery.
+**Open** — User review of the fishing activity and the wider [TW4 work](THEMED_WORLDS_PLAN.md).
 **Done when** — An independent fishing trip and its work ashore are visible from the
 helm on CPU and GPU, existing navigation stays intact and the guides describe the result.
-**Next** — Verify the build, tests, matched views and silent demo.
+**Next** — Review the [two helm views](PLAYING.md#explore) with the user.
 
 ## Scope
 
@@ -21,7 +21,7 @@ and an economy stay outside this milestone.
 - [x] L3. Show the catch and work at the landing in both renderers.
 - [x] L4. Tune the views, document the behaviour in the [world guide](PROCEDURAL_WORLD.md)
   and [player guide](PLAYING.md), and record any remaining work.
-- [ ] Verify. Build and run full and worldgen tests. Inspect representative CPU
+- [x] Verify. Build and run full and worldgen tests. Inspect representative CPU
   and GPU captures and a silent scripted demo. Record user review separately.
 
 ## L1 · 2026-12-18
@@ -107,3 +107,29 @@ Inspected all eight silent CPU shots with classic water, HDR off and lighting
 hour 16. The comparison tool still paired earlier terrain and village shots
 and rejected mismatched times, poses, settings, packs and atlases in the
 fishing set. GPU, motion, full and worldgen checks and user review remain open.
+
+## Verification · 2026-12-18
+
+On macOS, all eight pairs in `build/fishing.html` showed the same stages on CPU
+and GPU at 320 × 200 with audio and HDR off, classic water and lighting hour 16.
+The GPU reflections and brighter cabins change the contrast. The float, raised
+line, returning skiff, box, hanging fish and empty-handed walk remain visible
+in both sets. The three fresh fish are hard to count at this resolution.
+
+Five additional silent CPU captures used the handoff pose
+(`--start -55,-119,166`) with `--clock` 108 through 112 and `--time 1`.
+At simulated seconds 109 through 113 the blue box moved from the skiff into
+the worker's hands and then along the pier.
+
+The macOS Debug build passed. The full preset passed 686 of 703 cases in
+the sandbox. All 18 socket cases passed with local network access, including
+the 17 failures. Worldgen passed all seven cases. The full run included
+`boat_world_pack.saltvik`, which checked the handoff and walks at 10 Hz for
+46 simulated seconds across the 120 s boundary, the last delivery and idle state.
+
+Both silent GPU demos ran on the registered pack (`e77e50456eb7`) without
+restarts. The [player guide](PLAYING.md#explore) commands with
+`--demo --demo-idle` and frame caps of 1,200 offshore and 3,000 at the pier
+reached ticks 9,500 and 15,139 respectively. These short runs cover the cast
+and handoff. The guide leaves the frame count open for the full sequence.
+User review of the fishing activity remains open.
