@@ -222,7 +222,18 @@ requires a preview sidecar or an older pack. The manifest records the effective
 boolean requires `native_range_v2` when enabled. Only SALTVIK receives the new dressing
 and the generator records `world_recipe.saltvik` in the manifest. Use `--no-saltvik` to reproduce
 the earlier range with the original village for comparisons. Both bakes share
-water, terrain, the ground grid, navigation, berths, mooring ties and water atlas.
+water, terrain, the ground grid, navigation and water atlas. The default adds a
+skiff berth and its two ties after all existing berths, leaving the other voyages intact.
+
+The resident `saltvik_skiff` uses the last vessel slot. Its `saltvik_fishing`
+service leaves `saltvik_landing` after 48 simulated seconds, stops for 14 seconds
+halfway around a 22 m radius circle and returns to the pier. It departs every
+120 seconds for 120 trips and stays tied up after the last return. The manifest
+records the shorter period and run count on this craft's row in `voyages.craft`.
+The site planner's coarse approaches constrain fixed docks and the occupied berth.
+The skiff crosses a coarse approach while out. The bake checks its actual
+position against every scheduled vessel at each tick of the common period,
+including the time alongside, and checks its hull against the shore and moored boats.
 
 Seven red and ochre cabins on piles and four open work bays occupy the eleven
 original boathouse parcels. Planked wharves, braced jetties and fish drying

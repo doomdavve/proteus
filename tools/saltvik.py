@@ -2,7 +2,9 @@
 import math
 import random
 
-from archipelago_settlements import DECK, DECK_HALF, rear_node
+import archipelago_fleet as fleet
+import archipelago_voyages as V
+from archipelago_settlements import BERTH_CAP, DECK, DECK_HALF, rear_node
 
 WHITE = (255, 249, 218)
 PINE = (187, 142, 90)
@@ -199,3 +201,68 @@ def dock(w, start, end, wharf):
                 rack(w, 2 + 3 * wharf['width'])
             else:
                 rack(w, length - 3)
+
+
+def fishing_berth(plan):
+    """Across the outer end of the finger at the five-cabin row, bow towards the village."""
+    wharves = [row['wharf'] for row in plan.rows]
+    tip, root = min((d for d in plan.docks if d not in wharves), key=lambda d: d[0][1])
+    heading = math.atan2(root[1] - tip[1], root[0] - tip[0])
+    dx, dz = V.right(heading)
+    ties = [(tip[0] + k * dz, tip[1] - k * dx) for k in (-1.55, 1.55)]
+    return dict(id='saltvik_landing', site=plan.name, recipe='SKIFF', free=True,
+                x=tip[0] - 2.6 * dx, z=tip[1] - 2.6 * dz, heading=heading, ties=ties,
+                deck=DECK, hull=OCHRE, trim=WHITE, mooring='PONTOON')
+
+
+def fishing_run(plan, routes, berths, voyage, services, period, runs):
+    """Add one local resident after the travelling fleet has chosen its routes and phases."""
+    assert len(berths) < BERTH_CAP
+    assert len(services) < min(fleet.MAX_SERVICES, fleet.MAX_VESSELS, fleet.MAX_ACTORS)
+    berth = fishing_berth(plan)
+    radius, speed = 22, 3
+    out = V.arc_start((berth['x'], berth['z']), berth['heading'], radius, -math.pi, speed)
+    out.dwell = 14
+    back = V.arc_start(out.p1, out.h1, radius, -math.pi, speed)
+    home = next(site for site in voyage['sites'] if site.name == plan.name)
+    boat = fleet.Craft('fisher', 'saltvik_fishing', 'saltvik_skiff', berth['recipe'],
+                       berth['id'], [out, back], home, ground=out.p1, look=(OCHRE, PINE, WHITE))
+    repeat = 120 * V.TICKS
+    assert period % repeat == 0
+    service = V.Service(boat.id, boat.vessel, boat.berth, 'resident', boat.pieces,
+                        48 * V.TICKS, repeat, runs * (period // repeat))
+    assert service.start + service.timed.total <= repeat
+
+    # The coarse corridors constrain fixed obstacles. Check the occupied berth
+    # like a dock. The skiff can cross those corridors while out on its trip.
+    dx, dz = V.fwd(out.h0)
+    keel = [(berth['x'] + k * dx, berth['z'] + k * dz) for k in (-2.25, 2.25)]
+    assert not routes.blocked([keel]), boat.berth
+
+    # Check the final shore and every static and resting hull, including the two
+    # craft alongside the finger. Sample more tightly than the open-sea sweeps.
+    harbour = voyage['harbour']
+    for (x, z), h in V.sample_pieces(boat.pieces, .2):
+        block = harbour.blocker(x, z, h, boat.recipe)
+        assert not block, (boat.id, x, z, block)
+
+    # Every old service repeats on PERIOD. Include resident hulls at rest and visitor
+    # stops, so this also checks the old fleet passing the new occupied berth.
+    assert all(s.start + s.timed.total <= period for s in services)
+    least = (math.inf, None, None)
+    for tick in range(period):
+        here = service.hull(tick)
+        underway = service.start <= tick % repeat < service.start + service.timed.total
+        for other in services:
+            there = other.hull(tick)
+            if there is not None:
+                distance = math.dist(here, there)
+                # Even when moored, keep more than both hull radii combined.
+                assert distance > 20, (tick, other.id, distance)
+                if underway and distance < least[0]:
+                    least = distance, other.id, service.id
+    assert least[0] >= fleet.MIN_SEPARATION_M, least
+    berths.append(berth)
+    voyage['crafts'].append(boat)
+    services.append(service)
+    return least

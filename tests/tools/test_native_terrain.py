@@ -333,7 +333,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '038b6b1c89626be4c7be7516e1f5c97de7ff8906d6b96a9acdea591c2a84da6a')
+                         'e77e50456eb70b71f7107e5c5707661a8ef551972980bec329b14ac8852f0499')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_terrain_mesh(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         self.assertTrue(list(ground) == shipped['ground'])
@@ -425,6 +425,7 @@ class LofotenBake(unittest.TestCase):
         self.check_pack(promoted, SHIPPED)
         after, b = compare_terrain.read_bake(promoted.parent)
         self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
+        self.check_fishing_run(before, after, b)
         for key in ('water_header_sha256', 'atlas', 'places', 'spawn', 'voyages', 'relief'):
             self.assertEqual(before[key], after[key], key)
         for manifest in (before, after):
@@ -455,6 +456,59 @@ class LofotenBake(unittest.TestCase):
             del windows[:count]
             world['scenery'] = b''
         self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
+
+    def check_fishing_run(self, before, after, pack):
+        # Remove only the new resident and its berth before comparing all prior records.
+        site = after['settlements'][0]
+        berth = site['berths'].pop()
+        self.assertEqual(berth, dict(id='saltvik_landing', recipe='SKIFF', free=True,
+                                    x=-51.66, z=-109.29, heading_radians=2.41, mooring='PONTOON',
+                                    ties=[[-54.63, -108.70], [-52.56, -106.40]], deck_m=1.6))
+        self.assertEqual(site['free_visitor_berths'].pop(), berth['id'])
+        caps = after['site_discovery']['caps']['berths']
+        self.assertEqual(caps['used'], len(pack['berths']))
+        self.assertLessEqual(caps['used'], caps['cap'])
+        self.assertEqual(caps, dict(before['site_discovery']['caps']['berths'],
+                                    used=before['counts']['berths'] + 1))
+
+        voyages = after['voyages']
+        boat = voyages['craft'].pop()
+        self.assertEqual(boat, dict(id='saltvik_fishing', kind='fisher', vessel='saltvik_skiff',
+                                   berth=berth['id'], service='resident', home='SALTVIK', pieces=2,
+                                   start_s=48, period_s=120, runs=120, path_s=60.1, length_m=138,
+                                   ground=[-19, -139], exact=dict(hull_swept=True, min_arc_radius_m=22)))
+        events = voyages['timetable_first_run']
+        self.assertEqual(events[-3:], [
+            dict(craft=boat['id'], event=event, where=where, from_s=start, to_s=end)
+            for event, where, start, end in [('leaves', berth['id'], 48, 48),
+                                              ('at its turn', '', 71, 85),
+                                              ('back at', berth['id'], 108.1, 0)]])
+        del events[-3:]
+        self.assertEqual(voyages['min_separation_m'], 134)
+        self.assertEqual(voyages['min_separation_pair'], ['ferry_tour', boat['id']])
+        for key in ('min_separation_m', 'min_separation_pair'):
+            voyages[key] = before['voyages'][key]
+
+        slot, ties = pack['berths'].pop(), pack['moorings'].pop()
+        self.assertEqual((slot['id'], slot['empty']), (berth['id'], 1))
+        for key, tie in zip(('first', 'second'), berth['ties']):
+            x, y, z = ties[key]
+            self.assertEqual([round(-x, 2), round(z, 2)], tie)
+            self.assertAlmostEqual(y, berth['deck_m'])
+        vessel, service, route = (pack[key].pop() for key in ('vessels', 'services', 'routes'))
+        self.assertEqual(vessel['recipe'], slot['recipe'])
+        self.assertEqual(world_pack.BERTH_RECIPES[vessel['recipe']], 'SKIFF')
+        self.assertEqual((service['id'], service['vessel'], service['berth'], service['route']),
+                         (boat['id'], vessel['id'], slot['id'], route['id']))
+        self.assertEqual((service['start_tick'], service['repeat_ticks'], service['runs']),
+                         (5760, 14400, 120))
+        pieces = pack['route_pieces']
+        self.assertEqual((route['first'], route['count']), (len(pieces) - 2, 2))
+        for piece, dwell in zip(pieces[-2:], (1680, 0)):
+            self.assertEqual(world_pack.PIECES[piece['kind']], 'ARC')
+            self.assertEqual((piece['duration'], piece['dwell']), (2765, dwell))
+            self.assertEqual((piece['shape'][2], piece['shape'][4]), (22, -math.pi))
+        del pieces[-2:]
 
     def check_saltvik_mesh(self, left, right):
         end = check_terrain_mesh(self, left, right)

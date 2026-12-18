@@ -454,12 +454,18 @@ control it checks unchanged records and compares vertices, triangles and ground 
 replay on the original pack with `validate_terrain_mesh`.
 
 The same test compares default Saltvik with the v2 control and checks unchanged
-water and terrain faces, ground samples, atlas parameters, routes, berths, moorings
-and other settlements.
-It compares the packed records after excluding scenery, the village's residential
-windows and its gull centre. It checks those panes against the walls and the
-flock centre against the mean home position. It also checks the path strips
-against obstacles and the decorated piers against their water cuts.
+water and terrain faces, ground samples, atlas parameters, existing routes, berths,
+moorings and other settlements. It verifies the local skiff's extra berth, ties,
+vessel, route, service and timetable. It compares all other packed records after
+excluding scenery, the village's residential windows and its gull centre. It checks
+those panes against the walls and the flock centre against the mean home position.
+It also checks the path strips against obstacles and the decorated piers against their
+water cuts.
+
+`boat_world_pack.saltvik` loads the registered Lofoten pack. It checks hull ownership,
+contacts, the fishing pause and the return to the landing across repeated trips, the
+common fleet period and the last departure. After the schedule ends, the skiff stays
+moored.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running

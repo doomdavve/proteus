@@ -151,6 +151,9 @@ The native game also lists generated worlds on PLACE, after the built-in ones, f
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
 ferry routes beneath the full granite range. You start facing Saltvik.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
+At the row of five cabins, a fishing skiff leaves the end of the pier after 48 simulated
+seconds. It pauses offshore and returns about a minute later. Give it room on the way
+back. Its hull is solid, and it keeps its own schedule even if you stay at the start.
 Generated worlds support solo free boating. The game remembers the choice, and the title
 explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more

@@ -84,7 +84,7 @@ if(Python3_FOUND)
   set_tests_properties(boat_world_pack_fixtures PROPERTIES FIXTURES_SETUP world_packs TIMEOUT 60)
   set_tests_properties(boat_world_pack_mutations PROPERTIES FIXTURES_SETUP world_pack_mutations
     TIMEOUT 120)
-  foreach(case primitives contents verdicts loads files truncation flips extremes sealed_flips
+  foreach(case primitives contents verdicts saltvik loads files truncation flips extremes sealed_flips
       random_damage mutations lifetime budget_stops budget)
     add_test(NAME boat_world_pack.${case}
       COMMAND validate_boat_world_pack ${PROTEUS_WORLD_PACKS} --case ${case})

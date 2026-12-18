@@ -1302,6 +1302,12 @@ class AtlasWorld(gen.World):
             self.voyage['crafts'] = kept
             for key in ('fishers', 'leisure'):
                 self.voyage[key] = [c for c in self.voyage[key] if c in kept]
+            for plan in self.planner.plans:
+                if self.is_saltvik(plan):
+                    nearest = saltvik.fishing_run(plan, self.planner.routes, berths, self.voyage,
+                                                  services, period, runs)
+                    if nearest[0] < least[0]:
+                        least = nearest
             self.timetable = fleet.timetable(services)
             print(f'voyages planned in {time.time() - began:.0f} s', flush=True)
             self.services, self.period, self.runs, self.least = services, period, runs, least

@@ -8,9 +8,12 @@
  *   validate_boat_world_pack --compare PACK   field by field with the compiled world
  *   validate_boat_world_pack --image PACK OUT.png   the CPU frame of a run in it */
 #include "core/boat_archipelago.h"
+#include "core/boat_clock.h"
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_route.h"
+#include "core/waterfront_service.h"
+#include "core/waterfront_traffic.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_minimap.h"
@@ -720,6 +723,51 @@ static int lifetime(void)
     return 0;
 }
 
+// The local resident owns one solid hull, even while fishing or tied up. Seek across
+// departures, the common fleet period, and the final return of the four-hour schedule.
+static int saltvik(void)
+{
+    CHECK(
+        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    const BoatSceneDefinition *life = pack.world.life;
+    const BoatSceneVessel *v = boat_scene_find_vessel(life, "saltvik_skiff");
+    const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvik_landing");
+    int route = boat_scene_find_route(life, "saltvik_fishing");
+    CHECK(v && v->recipe == BOAT_SCENE_BERTH_SKIFF && b && b->empty && route >= 0);
+    unsigned index = (unsigned)(v - life->vessels);
+    const int starts[] = { 48, 168, 2448, 48 + 119 * 120 };
+    const int ticks[] = { -1, 0, 1200, 2765, 4444, 6000, 7209, 7210 };
+    for (unsigned i = 0; i < sizeof(starts) / sizeof(*starts); ++i) {
+        for (unsigned k = 0; k < sizeof(ticks) / sizeof(*ticks); ++k) {
+            double time = boat_tick_seconds((uint64_t)(starts[i] * BOAT_TICK_HZ + ticks[k]));
+            WaterfrontServiceHull hull;
+            CHECK(waterfront_service_hull(life, index, time, &hull));
+            bool at_home = ticks[k] < 0 || ticks[k] >= 7210;
+            CHECK(hull.owner == (at_home ? BOAT_OWNER_MOORED : BOAT_OWNER_TRAVELLING));
+            BoatVec2 pos = { -hull.position.x, hull.position.z };
+            if (at_home)
+                CHECK(hypot(pos.x - b->x, pos.y - b->z) < .001);
+            if (ticks[k] == 2765 || ticks[k] == 4444) {
+                CHECK(hypot(pos.x + 18.916, pos.y + 138.680) < .001);
+                CHECK(hull.velocity.x == 0 && hull.velocity.z == 0);
+                CHECK(!waterfront_traffic_contact_height_scene(life, (BoatVec2) { b->x, b->z }, 0,
+                    .1f, .1f, .1f, -.2f, 1, (BoatWater) { 0 }, time, NULL));
+            }
+            if (ticks[k] == 1200 || ticks[k] == 6000)
+                CHECK(hypot(hull.velocity.x, hull.velocity.z) > 3);
+            WaterfrontTrafficContact contact;
+            CHECK(waterfront_traffic_contact_height_scene(
+                life, pos, 0, .1f, .1f, .1f, -.2f, 1, (BoatWater) { 0 }, time, &contact));
+            CHECK(contact.vessel == route);
+        }
+    }
+    WaterfrontServiceHull hull;
+    CHECK(waterfront_service_hull(life, index, 4 * 3600 + 60, &hull));
+    CHECK(hull.owner == BOAT_OWNER_MOORED);
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
 static int primitives(void)
 {
     static const struct {
@@ -1121,9 +1169,10 @@ static int image(const char *path, const char *out)
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(primitives), TEST_CASE(contents),
-        TEST_CASE(verdicts), TEST_CASE(loads), TEST_CASE(files), SLOW_CASE(truncation),
-        SLOW_CASE(flips), SLOW_CASE(extremes), SLOW_CASE(sealed_flips), SLOW_CASE(random_damage),
-        SLOW_CASE(mutations), SLOW_CASE(lifetime), SLOW_CASE(budget_stops), SLOW_CASE(budget) };
+        TEST_CASE(verdicts), SLOW_CASE(saltvik), TEST_CASE(loads), TEST_CASE(files),
+        SLOW_CASE(truncation), SLOW_CASE(flips), SLOW_CASE(extremes), SLOW_CASE(sealed_flips),
+        SLOW_CASE(random_damage), SLOW_CASE(mutations), SLOW_CASE(lifetime),
+        SLOW_CASE(budget_stops), SLOW_CASE(budget) };
     SetTraceLogLevel(LOG_WARNING);
     if (argc == 3 && !strcmp(argv[1], "--load"))
         return load_by_hand(argv[2], true);
