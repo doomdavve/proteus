@@ -185,14 +185,15 @@ static void saltvik_catch(WaterfrontSceneFrame *frame, const BoatSceneBerth *ber
             crate, Vector3Transform((Vector3) { (i - 1) * .25f, .32f, 0 }, MatrixRotateY(angle)));
         fish = Vector3Lerp(line, fish, pack);
         float rail = ease(home, 23 + i, 24 + i);
-        fish
-            = Vector3Lerp(fish, landing(berth, 10.63f + i * .48f, 17.4f + .12f * dry, 1.24f), rail);
+        // Keep the silvery bodies clear of the stockfish until they start drying.
+        Vector3 rack = landing(berth, 10.63f + i * .48f, 17.25f + .27f * dry, 1.24f);
+        fish = Vector3Lerp(fish, rack, rail);
         fish.y += 1.3f * rail * (1 - rail);
         float pitch = -PI / 2 * pack * (1 - rail);
         Vector3 axis
             = Vector3Transform((Vector3) { 0, cosf(pitch), sinf(pitch) }, MatrixRotateY(angle));
         Vector3 end = Vector3Scale(axis, .28f * size);
-        beam(frame, Vector3Subtract(fish, end), Vector3Add(fish, end), .20f * size,
+        beam(frame, Vector3Subtract(fish, end), Vector3Add(fish, end), .24f * size,
             (Color) { 221, 246, 250, 255 });
         part(frame, Vector3Add(fish, end), home >= 26 ? berth->heading : angle, Vector3Zero(),
             Vector3Scale((Vector3) { .25f, .14f, .14f }, size), (Color) { 64, 112, 137, 255 }, 0);

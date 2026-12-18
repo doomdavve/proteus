@@ -151,11 +151,24 @@ The native game also lists generated worlds on PLACE, after the built-in ones, f
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
 ferry routes beneath the full granite range. You start facing Saltvik.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
-At the row of five cabins, a fishing skiff leaves the end of the pier after 48 simulated
-seconds. It pauses offshore and returns about a minute later. Give it room on the way
-back. Its hull is solid, and it keeps its own schedule even if you stay at the start.
-Watch for the red float, then follow the blue fish box from the stern to the worker in
-yellow. The worker carries it along the wharf to the drying rack and walks back empty-handed.
+
+**Watch the Saltvik fishing trip.** A skiff leaves the five-cabin pier 48 seconds
+into the outing. It fishes from about 71 to 85 seconds, then returns at 108 seconds.
+Watch for the red float, then follow the blue box from the stern to the worker in
+yellow. The worker carries it along the wharf, hangs three fish on the rack and
+walks back empty-handed. The skiff sets out every two minutes for 120 trips. Its
+hull is solid, so leave room for it to turn. The crew works independently of you.
+
+For a closer look, start alongside the fishing spot or near the pier with the
+[world clock](COMMAND_LINE.md#rendering-captures-and-profiling) already running.
+Run either line and leave the throttle alone to watch, or take the helm and explore.
+Hold Backspace for one second to restart at the same clock.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 69 --start -11,-138,-80
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 101 --start -60,-123,-167
+```
+
 Generated worlds support solo free boating. The game remembers the choice, and the title
 explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more

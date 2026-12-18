@@ -116,8 +116,8 @@ water, was retired on 2026-11-04; `--location river` now names `outer` and exits
 into the build, so there is no runtime `--seed` option. Generation and comparison commands
 are in [the world guide](PROCEDURAL_WORLD.md). Hosting and server rooms use `basin` or `outer`.
 `--start X,Z[,DEGREES]` places a boat on mapped water using simulation coordinates; heading zero
-faces −Z. It is for solo mapped free boating, not courses or rooms. In a generated world
-(`archipelago`) holding Backspace or R returns to that start, not the spawn; on `basin` and
+faces −Z. It is for solo mapped free boating. In generated worlds such as `archipelago`
+and `lofoten`, holding Backspace for one second returns to that start. On `basin` and
 `outer` a reset still returns to the location's spawn. `--start NAME` launches from a generated
 world's named start (matched ignoring case; a name without a comma). A start that is not clear
 water is reported by name and the boat launches from the spawn; an unknown name exits. The
@@ -461,8 +461,10 @@ records the patch SHA-256 separately and shows it alongside the pack digest in c
 
 Compare two captures in a new self-contained HTML file. The control appears on the left,
 with the candidate on the right. Each column gives the world identity and pack digest.
-The runner requires all six views and matching settings, atlas digest and actual poses.
-For a GPU comparison, capture both sides with `--renderer gpu` in fresh directories.
+Terrain and village comparisons require a complete set of views and matching settings,
+atlas digest and actual poses. For a GPU terrain or village comparison, capture both
+sides with `--renderer gpu` in fresh directories. The [`--fishing` review](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+pairs eight timed CPU and GPU shots of Saltvik on the same pack and atlas.
 
 ```sh
 python3 tools/world_review.py --compare build/review-cpu build/range-cpu --output build/review.html
@@ -482,10 +484,10 @@ prints a `Local session:` line with its generation, ticks, chunks and restarts.
 moment (a ferry docking at 705 s) can be watched without waiting. SECONDS is non-negative and may
 be decimal, or `MM:SS` (`--clock 11:45` is 705 s). The local authority's fleet and wake pool begin
 at that tick, so traffic, harbour services, gulls and archipelago lighting see the time exactly as
-if the world had run that long, while the boat keeps its normal start or `--start` pose. R restarts
-at the same clock. With `--screenshot`, a capture runs `--time` seconds on from the clock. It needs
-a solo free or voyage session and is rejected with `--connect` or `--host`; rooms keep their own
-time. Not to be confused with `--time`, the scripted capture length.
+if the world had run that long, while the boat keeps its normal start or `--start` pose.
+In free boating, hold Backspace for one second to restart at the same clock. A `--screenshot`
+capture runs `--time` seconds on from the clock. The `--clock` option needs a solo free or
+voyage session. Rooms keep their own time, so `--connect` and `--host` reject it.
 
 `--time-scale N` sets the initial solo live speed to 0.25, 0.5, 1, 2, 4 or 8 (default 1). The
 existing `[` / `]` (or typed brackets and `,` / `.`) steps and `\` restore continue to work. It

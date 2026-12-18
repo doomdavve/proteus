@@ -239,7 +239,13 @@ Both renderers take the fisher, line, box, dockworker and catch from the same
 scene frame. The first path dwell times the fishing and the return to berth starts
 the handoff. The walk and drying rail use offsets from the berth in the five-cabin
 pier layout. Keep these aligned with `tools/saltvik.py` when editing the village.
-The catch is scenery and leaves player cargo and jobs unchanged.
+The worker reaches the rack 21 seconds after docking, hangs three fish one at a
+time and walks back from 29 to 46 seconds after docking. The empty box nests
+under the rack. The silvery catch settles into the stockfish over the last part
+of the walk and disappears into the row 51 seconds after docking. This continues
+across the 120-second clock boundary and after the final trip. The catch is
+scenery and leaves player cargo and jobs unchanged. See the [player guide](PLAYING.md)
+for two starts close to the action.
 
 Seven red and ochre cabins on piles and four open work bays occupy the eleven
 original boathouse parcels. Planked wharves, braced jetties and fish drying
@@ -261,6 +267,20 @@ cp assets/worlds/lofoten/water_atlas.bin build/lofoten-range/
 python3 tools/world_review.py --saltvik --pack build/lofoten-range/world.pack --output build/saltvik-before
 python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack --output build/saltvik-after
 python3 tools/world_review.py --compare build/saltvik-before build/saltvik-after --output build/saltvik.html
+```
+
+**Fishing review.** For the default pack, `--fishing` follows the first trip at
+a fixed lighting hour of 16. The [shot list](../tools/world_review.py) starts
+the clock at 76, 81, 100, 109.5, 123, 131, 140 and 146 seconds for the cast, haul,
+return, handoff, carry, hanging, fresh fish and walk back. The camera is 8 m
+behind the boat and 4 m high. Each capture drives one more second, so the
+handoff image shows 110.5 seconds. The HTML pairs identical poses and times on
+the same pack and atlas. The GPU run needs a graphics context.
+
+```sh
+python3 tools/world_review.py --fishing --pack assets/worlds/lofoten/world.pack --output build/fishing-cpu
+python3 tools/world_review.py --fishing --renderer gpu --pack assets/worlds/lofoten/world.pack --output build/fishing-gpu
+python3 tools/world_review.py --compare build/fishing-cpu build/fishing-gpu --output build/fishing.html
 ```
 
 **Preview base.** Use `--legacy-terrain` with that recipe to omit both the

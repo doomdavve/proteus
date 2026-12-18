@@ -2,10 +2,10 @@
 
 **State** — The approved [Saltvik showcase](SALTVIK_PLAN.md), scheduled skiff
 and catch delivery are in default Lofoten.
-**Open** — Tune the views, check motion and GPU presentation and finish verification.
+**Open** — Check motion and GPU presentation, run the full suites and seek user review.
 **Done when** — An independent fishing trip and its work ashore are visible from the
 helm on CPU and GPU, existing navigation stays intact and the guides describe the result.
-**Next** — L4, review the views and close the guides.
+**Next** — Verify the build, tests, matched views and silent demo.
 
 ## Scope
 
@@ -19,7 +19,7 @@ and an economy stay outside this milestone.
 - [x] L2. Add a deterministic fishing trip independent of the player. Check the
   berth, route, approaches and timing against existing traffic and navigation.
 - [x] L3. Show the catch and work at the landing in both renderers.
-- [ ] L4. Tune the views, document the behaviour in the [world guide](PROCEDURAL_WORLD.md)
+- [x] L4. Tune the views, document the behaviour in the [world guide](PROCEDURAL_WORLD.md)
   and [player guide](PLAYING.md), and record any remaining work.
 - [ ] Verify. Build and run full and worldgen tests. Inspect representative CPU
   and GPU captures and a silent scripted demo. Record user review separately.
@@ -78,7 +78,7 @@ The Saltvik case samples the handoff and both walks at 10 Hz, seeks through the
 showed the line, return, handoff, carry, fresh fish and walk back. The fish
 are small at low resolution. GPU stills, motion and user review remain open.
 
-For L4 use `--no-audio --world lofoten --camera-height 4 --camera-distance 8 --time 1`
+The initial L3 views used `--no-audio --world lofoten --camera-height 4 --camera-distance 8 --time 1`
 with `--renderer cpu --screenshot build/landing.png`. The one-second drive lets
 the camera turn to the start heading. These are the inspected clock and start pairs.
 
@@ -90,3 +90,20 @@ the camera turn to the start heading. These are the inspected clock and start pa
 | Handoff | 109.5 | `-47,-122,-158` |
 | Carry and walk back | 123 and 146 | `-51,-128,-121` |
 | Hang and dry | 131 and 140 | `-61,-120,-92` |
+
+## L4 · 2026-12-18
+
+The [fishing review](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+keeps the L3 clocks and tightens the framing, particularly for the handoff,
+walks and drying rack. The silvery fish are a little wider and hang farther
+in front of the stockfish. They still occupy only a few pixels at 320 × 200.
+The [player guide](PLAYING.md) gives two positions to watch from the helm.
+Silent CPU captures with neutral input kept the player clear of traffic from
+69 to 89 seconds offshore and from 101 to 149 seconds near the pier.
+
+On macOS the targeted build and four CTest cases passed, including
+`boat_world_pack.saltvik`, its fixture, `module_includes` and `test_time`.
+Inspected all eight silent CPU shots with classic water, HDR off and lighting
+hour 16. The comparison tool still paired earlier terrain and village shots
+and rejected mismatched times, poses, settings, packs and atlases in the
+fishing set. GPU, motion, full and worldgen checks and user review remain open.
