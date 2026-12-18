@@ -1,7 +1,8 @@
 """Opt-in Lofoten fishing village details. All geometry stays on the planned parcels and docks."""
 import math
+import random
 
-from archipelago_settlements import DECK, DECK_HALF
+from archipelago_settlements import DECK, DECK_HALF, rear_node
 
 WHITE = (255, 249, 218)
 PINE = (187, 142, 90)
@@ -9,6 +10,64 @@ TAR = (81, 57, 46)
 SLATE = (64, 69, 77)
 RED = (222, 52, 37)
 OCHRE = (251, 166, 49)
+
+
+def hillside(planner, plan):
+    """Regroup the homes after the shared planner has placed all other sites."""
+    for house in plan.houses:
+        planner.obstacles.remove((house['rect'], 'house'))
+    plan.houses.clear()
+    plan.paths.clear()
+    shore = plan.notes['shore']
+    rng = random.Random(1)
+    # Offsets from the shore towards each group of houses. Leave gaps between the groups
+    # and turn more gables seaward on the shelf above the wharves.
+    groups = [(-17, -27, 6), (-26, 34, 8), (-46, -94, 7), (-59, -33, 5),
+              (-53, 89, 8), (-90, 21, 9), (-90, -69, 6), (-113, 81, 7)]
+    for dx, dz, count in groups:
+        centre = plan.centre[0] + dx, plan.centre[1] + dz
+        planner.houses(plan, shore, centre, count, rng, radius=48, spacing=4.2,
+                       size=((8.0, 15.5), (6.6, 10.2)), parallel=.44,
+                       colours=[WHITE, WHITE, RED, (176, 44, 35), OCHRE, (119, 164, 170)])
+    # Run a lane behind the two wharves and grow spurs from its bends.
+    north, south = (rear_node(row) for row in plan.rows)
+    lane = [north, (-36.4, 45), (-31.5, 35), (-33, 15), (-31.5, 2), (-34, -9),
+            (-34, -24), (-41, -49), (-47, -58), (-52, -71), (-62, -79), south]
+    for a, b in zip(lane, lane[1:]):
+        assert planner.segment_clear(a, b, shore, width=1.8), ('blocked Saltvik lane', a, b)
+        plan.paths.append((a, b))
+    planner.footways(plan, shore, lane, width=1.8)
+    assert not plan.notes['unconnected_doors'], 'unconnected Saltvik door'
+
+
+def home(w, house, n):
+    """High gables and painted bargeboards over one or two storeys."""
+    x, z, _, _, c, s = house['rect']
+    door = house['door']
+    entry = -1 if (door[0] - x) * c + (door[1] - z) * s < 0 else 1
+    paint = house['colour']
+    trim = (54, 95, 98) if paint == WHITE else WHITE
+    roof = (SLATE, (112, 67, 55), (85, 91, 94), (169, 65, 39), SLATE)[n % 5]
+    wall = (4.65, 7.25, 4.35, 7.5, 5.2, 4.4, 4.6)[n % 7]
+    pitch = (.49, .43, .52, .45)[n % 4]
+    base = w.house(0, 0, house['width'], house['depth'], paint, f'archipelago/saltvik/house/{n}',
+                   roof, wall=wall, pitch=pitch, trim=trim, entry=entry)
+
+    # The lane spur ends 1.6 m outside the gable. Step down from the sill to meet it.
+    front = entry * house['width'] / 2
+    ground = w.terrain_height(front + entry * 1.6, 0)
+    for i in range(4):
+        x = front + entry * (.21 + .42 * i)
+        top = base + (ground + .12 - base) * i / 4
+        bottom = w.terrain_height(x, 0) - .2
+        w.box(x, 0, .42, 2, bottom, top - bottom, (205, 182, 146))
+    w.box(front + entry * .5, 0, 1.15, 2.45, base + 3.1, .24, roof)
+    for side in (-1, 1):
+        z = side * .92
+        end = front + entry * 1.58
+        w.box(end, z, .22, .22, ground, 1.24, trim)
+        w.slab([(front, base + 1, z - .12), (front, base + 1, z + .12),
+                (end, ground + 1.18, z + .12), (end, ground + 1.18, z - .12)], .2, trim)
 
 
 def sash(w, x, y, z, side=False):

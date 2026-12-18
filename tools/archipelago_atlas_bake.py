@@ -674,6 +674,9 @@ class AtlasWorld(gen.World):
         self.planner = settle.plan(self, NAMES, routes=self.coarse_routes(), exclude=self.exclude,
                                     limits=None if self.seed == PILOT_SEED else FAIR_BERTHS,
                                     quota={'boathouse': max(5, settle.QUOTA['boathouse'] - self.trim)})
+        for plan in self.planner.plans:
+            if self.saltvik_preview(plan):
+                saltvik.hillside(self.planner, plan)
         self.docks.extend(self.planner.docks)
 
     class framed:
@@ -706,6 +709,8 @@ class AtlasWorld(gen.World):
 
     def draw_house(self, plan, n, h):
         with self.framed(self, h['x'], h['z'], h['angle']):
+            if self.saltvik_preview(plan):
+                return saltvik.home(self, h, n)
             self.house(0, 0, h['width'], h['depth'], h['colour'],
                        identity=f'archipelago/{plan.name.lower()}/house/{n}', roof=h.get('roof'))
 

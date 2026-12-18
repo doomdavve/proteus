@@ -1,9 +1,9 @@
 # Saltvik showcase
 
-S2 complete. The opt-in seed-22 Lofoten bake dresses both Saltvik rows.
-Open work covers hillside variation and regression checks.
+S3 complete. The opt-in seed-22 Lofoten bake dresses both rows and the hillside.
+Regression checks, final verification and user review remain open.
 Done when the offline showcase is verified and matched images are ready for user review.
-Next is S3 on the hillside homes and paths.
+Next is S4 on regressions, view tuning and the guide.
 
 ## Scope and steps
 
@@ -16,7 +16,7 @@ before extending the treatment or changing the shipped pack.
   [offline commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
 - [x] S2. Add red and ochre stilt cabins, timber walkways, small jetty details
   and drying racks.
-- [ ] S3. Vary hillside homes and paths for a less regular settlement.
+- [x] S3. Vary hillside homes and paths for a less regular settlement.
 - [ ] S4. Check regressions, tune the views and document the resulting behaviour
   in the procedural world guide. Record limitations and close the preview plan.
 - [ ] Verify. Build, run full and worldgen checks, inspect matched frames and
@@ -51,3 +51,24 @@ byte for byte. Settlement records including ties, voyages, atlas, spawn and
 relief matched too. All 50 checks in `tests/tools/test_world_recipe.py`
 passed. S3 can use `AtlasWorld.draw_house` and the path loop in `dressing`.
 Full, worldgen and demo checks remain for final verification.
+
+## 2026-12-18 · S3
+
+The 56 homes now form eight groups with a mix of one and two storeys,
+pitched roofs and painted trim. Each has a stepped entrance on a spur off
+the path network. The connecting lane adds 11 sections for 67 in total.
+A local planner check found all 56 door endpoints and no overlap between
+the 1.8 m path strips and building, dock, hull or keepout rectangles.
+
+Inspected eight matched 320 × 200 CPU frames on macOS with audio off
+(`build/s3-shots`, comparisons in `build/s3.html` and `build/s3-vs-s2.html`).
+The red home faces the lane. The path is dark in the sunset shadow and the
+hillside view crops the tallest roof peaks. User review remains open.
+
+The preview in `build/s3` matched S2's water, atlas and places files byte
+for byte. Other settlements, ties, voyages, relief and spawn matched.
+In `life.h` only Saltvik's residential windows (548 to 620), the resulting
+total and its gull centre changed. The flock follows the mean house position.
+Checked all 620 panes against the new wall positions and normals. All 50
+checks in `tests/tools/test_world_recipe.py` passed. S4 can use this bake
+for regression checks. Full, worldgen and demo checks remain for verification.

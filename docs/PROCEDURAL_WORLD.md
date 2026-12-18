@@ -224,8 +224,11 @@ for SALTVIK only. It requires seed 22 and a native v2 range, excludes
 The two rows mix red and ochre cabins on piles with open work bays. Planked
 wharves, braced jetties and fish drying racks occupy the existing dock cuts.
 The manifest still counts the original boathouse parcels. The cabin windows
-are static scenery. The [showcase plan](SALTVIK_PLAN.md) tracks progress. The same
-switch on the shot tool selects the village approach, both boathouse rows and
+are static scenery. On the hillside, a lane joins the two wharves and paths
+lead to stepped entrances at all 56 homes. Their windows use the usual
+residential lighting. The village gull flock centres on the regrouped homes.
+The [showcase plan](SALTVIK_PLAN.md) tracks progress. The same switch
+on the shot tool selects the village approach, both boathouse rows and
 the hillside at noon and sunset. Use fresh capture directories and a new HTML
 filename for each run. Comparison reads the view set from each manifest.
 
