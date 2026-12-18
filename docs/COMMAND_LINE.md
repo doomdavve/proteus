@@ -132,7 +132,8 @@ saves, hosting and joining are refused with a message. A registered world that i
 reported at start. A pack's load is checked and bounded, but not what its frames cost or whether its
 water is sensible, so name only files you trust.
 
-`--world lofoten` includes the full mountain range. The registered pack rejects both
+`--world lofoten` includes the full mountain range and Saltvik’s stilt cabins.
+The registered pack rejects both
 preview patches. To compare the single peak (v1) or the full range (v2) with the original
 terrain, [prepare the original pack and export a sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
 Launch that pack by path with `--terrain-patch FILE`. The game reports the overlay version
@@ -439,6 +440,8 @@ For a Lofoten terrain review, use an unused output directory and a pack with its
 `water_atlas.bin` alongside. The runner captures skyline, Saltvik approach and cliff at noon
 and sunset after three seconds of driving. It checks for a loaded atlas, a full camera arm
 and 320×200 frames. Add `--renderer gpu` for a separate run with a graphics context.
+Use [`--saltvik`](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) on the review
+tool for close views of the wharves and hillside. A terrain patch keeps the original village.
 
 ```sh
 python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/review-cpu

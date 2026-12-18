@@ -1,17 +1,16 @@
 # Saltvik showcase
 
-The offline showcase is complete. The [offline guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
-owns the seed-22 preview and comparison commands.
-User art review remains open. The registered pack is unchanged.
-Done when the offline showcase is verified and matched images are ready for user review.
-Next, review the CPU and GPU pairs before deciding on revisions or rollout.
+**State** — Complete. The user approved promotion of the village to default Lofoten.
+**Open** — [Living Saltvik](LIVING_SALTVIK_PLAN.md) owns promotion and fishing activity.
+**Done when** — The offline showcase is verified and matched images are ready for review.
+**Next** — Use the [world guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+for the current recipe and control. The original preview switch and review notes below
+describe the work before promotion.
 
-## Scope and steps
+## Original scope and steps
 
 Keep the registered world, geography, navigation and other settlements unchanged.
-Following the [open loops board](README.md#open-loops), defer G5j seed selection,
-TW2c, slope work, unrelated villages and any promotion. Wait for user review
-before extending the treatment or changing the shipped pack.
+Defer G5j seed selection, TW2c, slope work, unrelated villages and any promotion.
 
 - [x] S1. Isolate the switch and capture the control using the
   [offline commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).

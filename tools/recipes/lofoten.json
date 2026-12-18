@@ -2,6 +2,7 @@
   "name": "lofoten",
   "version": 1,
   "seed": 22,
+  "saltvik": true,
   "native_range_v2": {
     "summit": {"at": [1472, 592], "radius_m": 400, "height_m": 590},
     "ridges": [

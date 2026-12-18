@@ -149,7 +149,8 @@ only when a release containing this work is published.
 The native game also lists generated worlds on PLACE, after the built-in ones, from its
 [registry](PROCEDURAL_WORLD.md#world-registry). Choose LOFOTEN or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
-ferry routes beneath the full granite range. The mountains are part of the world pack.
+ferry routes beneath the full granite range. You start facing Saltvik.
+Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 Generated worlds support solo free boating. The game remembers the choice, and the title
 explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more

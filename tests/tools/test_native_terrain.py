@@ -32,6 +32,18 @@ SHIPPED = ROOT / 'assets/worlds/lofoten/world.pack'
 BASE = ROOT / 'tests/worldgen/lofoten-base/world.pack'
 
 
+def check_terrain_mesh(test, left, right):
+    # All faces before the first structure share the same indices, colours and vertices.
+    for key in ('water', 'bridge_first'):
+        test.assertEqual(left[key], right[key])
+    end = left['bridge_first'] * 4
+    faces = left['triangles'][:end]
+    test.assertTrue(faces == right['triangles'][:end])
+    size = 3 * (1 + max(max(faces[i::4]) for i in range(3)))
+    test.assertTrue(left['vertices'][:size].tobytes() == right['vertices'][:size].tobytes())
+    return end
+
+
 class NativeTerrain(unittest.TestCase):
     def stream(self, data, valid=False):
         result = subprocess.run([native.TOOL], input=data, capture_output=True)
@@ -145,7 +157,10 @@ class NativeTerrain(unittest.TestCase):
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
         config = default['native_range_v2']
         self.assertEqual(config['summit'], peak)
-        self.assertEqual(dict(candidate, native_range_v2=config), default)
+        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True), default)
+        for bad in (dict(default, saltvik=1), dict(candidate, saltvik=True)):
+            with self.assertRaisesRegex(world_recipe.RecipeError, 'saltvik'):
+                world_recipe.parse(json.dumps(bad).encode())
         for bad in (dict(default, seed=23), dict(default, native_mountain_v1=peak),
                     dict(default, native_range_v2=True), dict(default, native_range_v2=False)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'native_range_v2'):
@@ -314,15 +329,13 @@ class NativeTerrain(unittest.TestCase):
                 path.write_bytes(contents)
                 bad.append(path)
             subprocess.run([VALIDATOR, '--ranges', self.base, valid, *bad], check=True)
-            subprocess.run([VALIDATOR, self.base, SHIPPED, valid], check=True)
 
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '577c6d4d8a821e3726211a208c2938fdbe8c1b7905a8f7a4a0832f30ee72180b')
-        compare_terrain.compare_records(control, shipped)
+                         '038b6b1c89626be4c7be7516e1f5c97de7ff8906d6b96a9acdea591c2a84da6a')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
-        self.assertTrue(world_pack.decode_scenery(scenery) == shipped['mesh'])
+        check_terrain_mesh(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         self.assertTrue(list(ground) == shipped['ground'])
 
     def test_uncut_surface(self):
@@ -348,7 +361,7 @@ class NativeTerrain(unittest.TestCase):
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
-        preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True)
+        preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True, saltvik=False)
         self.assertTrue(preview.native_base)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
@@ -403,12 +416,14 @@ class LofotenBake(unittest.TestCase):
                          hashlib.sha256(world_pack.encode(pack)).hexdigest(), str(fixture))
 
     def test_range(self):
-        control = self.generate('lofoten.json')
-        self.check_pack(control, SHIPPED)
+        # Replay changes terrain only. Compare the full result with the original dressing.
+        control = self.generate('lofoten.json', '--no-saltvik')
         before, a = compare_terrain.read_bake(control.parent)
-        # Read the control before the second command replaces its files.
-        preview = self.generate('lofoten.json', '--saltvik')
-        after, b = compare_terrain.read_bake(preview.parent)
+        self.check_replay(control, 'lofoten.json', native.range_sidecar)
+        # The second command replaces the control files.
+        promoted = self.generate('lofoten.json')
+        self.check_pack(promoted, SHIPPED)
+        after, b = compare_terrain.read_bake(promoted.parent)
         self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
         for key in ('water_header_sha256', 'atlas', 'places', 'spawn', 'voyages', 'relief'):
             self.assertEqual(before[key], after[key], key)
@@ -442,15 +457,7 @@ class LofotenBake(unittest.TestCase):
         self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
 
     def check_saltvik_mesh(self, left, right):
-        # All faces before the first structure share the same indices, colours and vertices.
-        for key in ('water', 'bridge_first'):
-            self.assertEqual(left[key], right[key])
-        end = left['bridge_first'] * 4
-        faces = left['triangles'][:end]
-        self.assertTrue(faces == right['triangles'][:end])
-        size = 3 * (1 + max(max(faces[i::4]) for i in range(3)))
-        self.assertTrue(left['vertices'][:size].tobytes() == right['vertices'][:size].tobytes())
-
+        end = check_terrain_mesh(self, left, right)
         # Added geometry renumbers vertices. Compare actual corners outside Saltvik.
         def distant_faces(mesh):
             points, words = mesh['vertices'], mesh['triangles']
@@ -485,12 +492,12 @@ class LofotenBake(unittest.TestCase):
         self.assertEqual(len(seen), len(homes))
 
     def test_saltvik_layout(self):
-        recipe = replace(world_recipe.load(RECIPES / 'lofoten.json'), saltvik=True)
+        recipe = world_recipe.load(RECIPES / 'lofoten.json')
         world = bake.AtlasWorld(22, 8, recipe=recipe)
         native.atlas_fields(world, mesh=True)
         world.plan_dressing()
         planner = world.planner
-        site = next(p for p in planner.plans if world.saltvik_preview(p))
+        site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
         self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
         # The first 11 segments join the wharves. Every spur ends at one front step.
@@ -515,6 +522,9 @@ class LofotenBake(unittest.TestCase):
 
     def test_trial(self):
         trial = self.generate('lofoten-native.json')
+        self.check_replay(trial, 'lofoten-native.json', native.sidecar)
+
+    def check_replay(self, trial, recipe, export):
         compare_terrain.compare_records(world_pack.decode(BASE.read_bytes()),
                                         world_pack.decode(trial.read_bytes()))
         # Replay needs the original pack digest, even when local compression differs.
@@ -522,10 +532,10 @@ class LofotenBake(unittest.TestCase):
         shutil.copyfile(BASE, control)
         for directory in (control.parent, trial.parent):
             shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory)
-        world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
+        world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / recipe))
         world.shaped_heights()
         sidecar = self.root / 'trial.terrain'
-        sidecar.write_bytes(native.sidecar(world, control))
+        sidecar.write_bytes(export(world, control))
         subprocess.run([VALIDATOR, control, trial, sidecar], check=True)
 
 

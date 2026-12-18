@@ -428,9 +428,9 @@ compares the loaded native replay with the offline candidate byte for byte acros
 vertices, faces and ground samples. It also checks the scene digest and moorings.
 In the worldgen lane, `native_terrain` uses the original Lofoten pack under
 `tests/worldgen/lofoten-base/` and the shared water atlas. It checks the registered pack's
-content digest, unchanged records and exact v2 replay against that pack. The offline
-adapter must reproduce its decoded mesh and ground from the fixture, avoiding a full
-generator run. Both preview formats are rejected on the registered pack, even if re-sealed.
+content digest. Applying v2 to the fixture with the offline adapter must reproduce
+the registered water and terrain faces, their vertices and the full ground grid.
+Both preview formats are rejected on the registered pack, even if re-sealed.
 The test also drives `terrain_bake` with malformed and repeat requests and compares
 the v1 peak with the original seed 22 field before meshing.
 It passes the exported sidecars to `validate_terrain_mesh`, checking ordinary
@@ -449,12 +449,13 @@ in temporary directories, with CTest supplying the active build's helper and val
 The default and `--legacy-terrain` packs must match the registered pack and original
 fixture byte for byte. If compression differs, the test recompresses the fixture's raw
 scenery with the local zlib and compares the entire pack again. It allows no change to
-mesh coordinates, colours, ground or other records. For the v1 trial it checks unchanged
-records and compares vertices, triangles and ground bytes against replay on the original
-pack with `validate_terrain_mesh`.
+mesh coordinates, colours, ground or other records. For the v1 trial and the `--no-saltvik` v2
+control it checks unchanged records and compares vertices, triangles and ground bytes against
+replay on the original pack with `validate_terrain_mesh`.
 
-The same test bakes `--saltvik` and checks unchanged water and terrain faces,
-ground samples, atlas parameters, routes, berths, moorings and other settlements.
+The same test compares default Saltvik with the v2 control and checks unchanged
+water and terrain faces, ground samples, atlas parameters, routes, berths, moorings
+and other settlements.
 It compares the packed records after excluding scenery, the village's residential
 windows and its gull centre. It checks those panes against the walls and the
 flock centre against the mean home position. It also checks the path strips

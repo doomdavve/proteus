@@ -4,7 +4,7 @@
 Seed 22, registry identity, music and navigation remain unchanged. The pack digest changed.
 **Open** — The [themed worlds plan](THEMED_WORLDS_PLAN.md) owns the human title pick,
 camera drive, villages and shores. G5j and TW2c stay deferred on the [board](README.md).
-**Done when** — Ordinary Lofoten matches the approved replay and developer previews
+**Done when** — Lofoten terrain matches the approved replay and developer previews
 still work on the original pack.
 **Next** — Resume TW4. The [world guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
 covers the default recipe, control bake and previews.
@@ -14,6 +14,9 @@ covers the default recipe, control bake and previews.
 | P1 | Bake the v2 range from the ordinary recipe. Preserve explicit control bakes and preview guards. | Done |
 | P2 | Ship the pack and matching atlas, add regression coverage and close the contract in the guides. | Done |
 | Verify | Run the build, full and worldgen suites, compare captures and check a demo. | Done |
+
+The hashes and full-scene comparisons below predate [Saltvik](LIVING_SALTVIK_PLAN.md).
+Use the `--no-saltvik` range control for a full replay comparison today.
 
 ## P1 evidence, 2026-12-18
 

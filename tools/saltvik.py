@@ -1,4 +1,4 @@
-"""Opt-in Lofoten fishing village details. All geometry stays on the planned parcels and docks."""
+"""Lofoten fishing village details. All geometry stays on the planned parcels and docks."""
 import math
 import random
 

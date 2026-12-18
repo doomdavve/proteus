@@ -675,7 +675,7 @@ class AtlasWorld(gen.World):
                                     limits=None if self.seed == PILOT_SEED else FAIR_BERTHS,
                                     quota={'boathouse': max(5, settle.QUOTA['boathouse'] - self.trim)})
         for plan in self.planner.plans:
-            if self.saltvik_preview(plan):
+            if self.is_saltvik(plan):
                 saltvik.hillside(self.planner, plan)
         self.docks.extend(self.planner.docks)
 
@@ -704,19 +704,19 @@ class AtlasWorld(gen.World):
                 b['x'], b['z'] = ox + c * b['x'] - s * b['z'], oz + s * b['x'] + c * b['z']
                 b['angle'] = math.atan2(s, c)
 
-    def saltvik_preview(self, plan):
+    def is_saltvik(self, plan):
         return self.recipe is not None and self.recipe.saltvik and plan.name == 'SALTVIK'
 
     def draw_house(self, plan, n, h):
         with self.framed(self, h['x'], h['z'], h['angle']):
-            if self.saltvik_preview(plan):
+            if self.is_saltvik(plan):
                 return saltvik.home(self, h, n)
             self.house(0, 0, h['width'], h['depth'], h['colour'],
                        identity=f'archipelago/{plan.name.lower()}/house/{n}', roof=h.get('roof'))
 
     def draw_shed(self, plan, n, shed):
         with self.framed(self, shed['x'], shed['z'], shed['angle']):
-            if self.saltvik_preview(plan):
+            if self.is_saltvik(plan):
                 return saltvik.cabin(self, shed, n)
             rect = (0, 0, shed['length'] / 2, shed['width'] / 2, 1, 0)
             low = min(self.ground(*p) for p in settle.rect_points(rect, 2.0))
@@ -746,10 +746,10 @@ class AtlasWorld(gen.World):
 
     def dressing(self):
         self.structures = []
-        preview = next((p for p in self.planner.plans if self.saltvik_preview(p)), None)
+        village = next((p for p in self.planner.plans if self.is_saltvik(p)), None)
         for dock in self.docks:
-            if preview and dock in preview.docks:
-                row = next((r for r in preview.rows if dock == r['wharf']), None)
+            if village and dock in village.docks:
+                row = next((r for r in village.rows if dock == r['wharf']), None)
                 saltvik.dock(self, *dock, row)
             else:
                 self.dock(*dock)
@@ -1460,7 +1460,7 @@ class AtlasWorld(gen.World):
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
         if self.recipe is not None:
-            if any(self.saltvik_preview(plan) for plan in self.planner.plans):
+            if any(self.is_saltvik(plan) for plan in self.planner.plans):
                 manifest["world_recipe"]["saltvik"] = True
             manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:

@@ -218,12 +218,11 @@ The helper returns the revised payload and ground samples. These feed `scenery.b
 requires a preview sidecar or an older pack. The manifest records the effective
 `world_recipe.native_range_v2` boolean and the input recipe hash.
 
-**Saltvik preview.** The offline generator's `--saltvik` switch changes only the
-dressing of SALTVIK. It requires seed 22, shore step 8 and a native v2 range,
-excludes `--legacy-terrain` and records `world_recipe.saltvik` in the manifest.
-The registered world and title selection stay unchanged. Water, terrain,
-the ground grid, navigation, berths and mooring ties match the ordinary range
-bake. Use its water atlas with the preview.
+**Saltvik.** The default Lofoten recipe enables `"saltvik": true`. This optional
+boolean requires `native_range_v2` when enabled. Only SALTVIK receives the new dressing
+and the generator records `world_recipe.saltvik` in the manifest. Use `--no-saltvik` to reproduce
+the earlier range with the original village for comparisons. Both bakes share
+water, terrain, the ground grid, navigation, berths, mooring ties and water atlas.
 
 Seven red and ochre cabins on piles and four open work bays occupy the eleven
 original boathouse parcels. Planked wharves, braced jetties and fish drying
@@ -240,22 +239,22 @@ manifests and checks matching cameras, settings and atlas.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --recipe tools/recipes/lofoten.json \
-  --saltvik --output build/saltvik
-cp assets/worlds/lofoten/water_atlas.bin build/saltvik/
-python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack --output build/saltvik-before
-python3 tools/world_review.py --saltvik --pack build/saltvik/world.pack --output build/saltvik-after
+  --no-saltvik --output build/lofoten-range
+cp assets/worlds/lofoten/water_atlas.bin build/lofoten-range/
+python3 tools/world_review.py --saltvik --pack build/lofoten-range/world.pack --output build/saltvik-before
+python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack --output build/saltvik-after
 python3 tools/world_review.py --compare build/saltvik-before build/saltvik-after --output build/saltvik.html
 ```
 
-**Preview base.** Use `--legacy-terrain` with that recipe to omit the range and
-rebuild the original Lofoten. Keep the output for repeated preview runs. The water
-atlas matches both versions because they share the same water.
+**Preview base.** Use `--legacy-terrain` with that recipe to omit both the
+range and Saltvik changes and rebuild the original Lofoten. Keep the output for repeated
+preview runs. All variants share the same water atlas.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --legacy-terrain --output build/lofoten-base
 cp assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
-python3 tools/compare_terrain.py build/lofoten-base build/lofoten
+python3 tools/compare_terrain.py build/lofoten-base build/lofoten-range
 ```
 
 **Experimental native mountain.** [The Lofoten trial](NATIVE_TERRAIN_PLAN.md) uses a separate
@@ -373,7 +372,7 @@ buffers last only through replay. A rejected patch aborts the load. Leaving the 
 releases the modified mesh and ground storage once borrowers return their views.
 No file is rewritten. Reloading without the option restores the original terrain.
 
-To [test all three terrain bakes and the Saltvik preview](TESTING.md#lanes-cases-and-timing)
+To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-and-timing)
 in temporary directories, run
 
 ```sh
@@ -381,13 +380,13 @@ cmake --build build --target terrain_bake validate_terrain_mesh
 ctest --test-dir build -R '^(native_terrain|lofoten_bake)$' --output-on-failure
 ```
 
-To check replay against the registered range, use
-the preview base and its atlas. The validator compares the complete mesh and ground
-grid byte for byte, including seams.
+To check v2 replay, use the preview base and the `--no-saltvik` range control
+with their atlases. Both retain the original buildings. The validator compares the
+complete mesh and ground grid byte for byte, including seams.
 
 ```sh
 cmake --build build --target validate_terrain_mesh
-./build/validate_terrain_mesh build/lofoten-base/world.pack assets/worlds/lofoten/world.pack build/range.terrain
+./build/validate_terrain_mesh build/lofoten-base/world.pack build/lofoten-range/world.pack build/range.terrain
 ```
 
 For v1, use the separate single peak bake above with its own matching atlas.
