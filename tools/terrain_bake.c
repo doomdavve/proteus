@@ -1,6 +1,7 @@
 // One local terrain request on stdin. See tools/native_terrain.py.
-#include "worldgen/terrain_mesh.h"
+#include "worldgen/terrain_atlas.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,11 +95,86 @@ static bool bake_range(void)
     return ok;
 }
 
+static bool doubles(double *values, size_t count)
+{
+    if (fread(values, sizeof(double), count, stdin) != count)
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        if (!isfinite(values[i]))
+            return false;
+    return true;
+}
+
+static bool read_atlas(TerrainAtlas *a)
+{
+    int32_t h[8]; // seed, origin, counts, optional v1 peak X/Z and radius
+    double controls[13]; // grain, wave, exposure, village shelf, summit and relief
+    if (fread(h, sizeof(*h), 8, stdin) != 8 || h[3] < 0 || h[3] > ATLAS_SITES || h[4] < 0
+        || h[4] > ATLAS_STAMPS || !doubles(controls, 13) || controls[4] < 0 || controls[4] > 655.35)
+        return false;
+    a->seed = h[0];
+    a->ox = h[1];
+    a->oy = h[2];
+    a->site_count = h[3];
+    a->stamp_count = h[4];
+    a->mountain = (TerrainMountain) { h[5], h[6], h[7], (float)controls[4] };
+    a->grain_deg = controls[0];
+    a->wave_m = controls[1];
+    a->exposure_deg = controls[2];
+    a->village_shelf = controls[3];
+    a->relief = (AtlasRelief) { controls[5], controls[6], controls[7], controls[8], controls[9],
+        controls[10], controls[11], controls[12] };
+    for (int n = 0; n < a->site_count; ++n) {
+        int32_t site[3];
+        if (fread(site, sizeof(*site), 3, stdin) != 3)
+            return false;
+        a->sites[n] = (AtlasSite) { site[0], site[1], site[2] };
+    }
+    for (int n = 0; n < a->stamp_count; ++n) {
+        int32_t info[2];
+        double params[5];
+        if (fread(info, sizeof(*info), 2, stdin) != 2 || info[1] < 1 || info[1] > ATLAS_POINTS
+            || !doubles(params, 5))
+            return false;
+        AtlasStamp *s = &a->stamps[n];
+        *s = (AtlasStamp) { info[0], info[1], params[0], params[1], params[2], params[3], params[4],
+            { { 0, 0 } } };
+        for (int i = 0; i < s->count; ++i) {
+            double p[2];
+            if (!doubles(p, 2))
+                return false;
+            s->points[i] = (AtlasPoint) { p[0], p[1] };
+        }
+    }
+    return fread(a->elev, sizeof(a->elev), 1, stdin) == 1;
+}
+
+// Local, native-endian, unpadded ATL1. All large buffers live outside the stack.
+static bool bake_atlas(void)
+{
+    _Static_assert(sizeof(double) == 8, "atlas bake needs 64-bit doubles");
+    static TerrainAtlas atlas;
+    static AtlasFields fields;
+    static AtlasScratch scratch;
+    return read_atlas(&atlas) && fgetc(stdin) == EOF && !ferror(stdin)
+        && terrain_atlas_fields(&atlas, &fields, &scratch)
+        && fwrite(fields.heights, sizeof(fields.heights), 1, stdout) == 1
+        && fwrite(fields.rough_keep, sizeof(fields.rough_keep), 1, stdout) == 1
+        && fwrite(fields.eligible, sizeof(fields.eligible), 1, stdout) == 1
+        && fwrite(fields.ground, sizeof(fields.ground), 1, stdout) == 1
+        && (!atlas.mountain.radius
+            || (fwrite(fields.patch, sizeof(fields.patch), 1, stdout) == 1
+                && fwrite(fields.raised, sizeof(fields.raised), 1, stdout) == 1))
+        && fflush(stdout) == 0;
+}
+
 static bool bake(void)
 {
     char magic[4];
     if (fread(magic, 1, 4, stdin) != 4)
         return false;
+    if (!memcmp(magic, "ATL1", 4))
+        return bake_atlas();
     if (!memcmp(magic, "RNG2", 4))
         return bake_range();
     if (!memcmp(magic, "RGB1", 4))

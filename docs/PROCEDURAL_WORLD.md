@@ -177,6 +177,14 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/lofoten
 ```
 
+The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
+[the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
+sends the rotated 565 × 565 elevation field in millimetres, origin, site roles and
+positions, atlas controls and recipe parameters. The pass returns heights, shore
+roughness protection, the range mask and the 188 × 188 ground table. The v1 trial
+also receives its patch mask and the set of raised samples. Atlas recipes without
+a native option keep their standalone Python bake.
+
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
 little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,
@@ -226,13 +234,13 @@ The report counts changes to terrain heights, incident faces, colours and ground
 python3 tools/compare_terrain.py build/lofoten-base build/ng6-native
 ```
 
-[The adapter](../tools/native_terrain.py) passes a local height request to
-[`terrain_bake`](../tools/terrain_bake.c) on stdin. The native-endian, unpadded header
+The atlas pass applies the trial directly to the post-stamp surface before calculating
+ground maxima. [`terrain_bake`](../tools/terrain_bake.c) also accepts an isolated trial
+height request for testing. The native-endian, unpadded header
 (Python `=4s4I7if`) contains `TRN1`, terrain version 1, seed, width and height (both 53),
 origin X/Z, signed X/Z steps, peak X/Z, radius and float32 summit height. A row-major float32
 plane of post-stamp heights in 0..655.35 m follows, then one byte per sample (1 writable,
 0 protected). EOF ends the request. Stdout holds just the resulting float32 plane.
-The adapter copies only raised samples back into the existing Python mesher and ground table.
 
 After mesh rounding, the adapter sends a second request for the solid land triangles
 that touch a raised sample. The native-endian header (`=4sI`) holds `RGB1` and the face
@@ -264,8 +272,8 @@ mkdir -p build/lofoten-base
 cp tests/worldgen/lofoten-base/world.pack assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
 ```
 
-Export the missing inputs separately from the original Lofoten pack. The v1 export
-requires `terrain_bake`. The exporter validates the pack and both readers require the
+Export the missing inputs separately from the original Lofoten pack. Both exports
+require `terrain_bake`. The exporter validates the pack and both readers require the
 original content digest
 `135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887`.
 The baked range rejects both preview formats.

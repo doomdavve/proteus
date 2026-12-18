@@ -1,4 +1,5 @@
 """Lofoten promotion, v1 and v2 replay and the local terrain_bake stream."""
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -54,6 +55,20 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(run(faces, True), bytes((101, 128, 69)))
         for bad in (faces[:-1], faces + b'0', faces[:8] + bytes(36),
                     struct.pack('=4sI', b'RGB1', 0), struct.pack('=4sI', b'RGB1', 2**32-1)):
+            run(bad)
+
+        # ATL1 preserves a one-cell halo at both corners and rounds cm ties to even.
+        header = native.ATLAS.pack(b'ATL1', 22, 432, 301, 0, 0, 0, 0, 0, *([0] * 13))
+        elev = bytearray(565**2 * 4)
+        struct.pack_into('=i', elev, 4 * (470 * 565 + 470), 625)
+        struct.pack_into('=i', elev, 4 * (94 * 565 + 94), 875)
+        data = header + elev
+        out = run(data, True)
+        ground = struct.unpack_from(f'={188**2}H', out, 2 * 565**2 * 8 + 375**2)
+        self.assertEqual((ground[0], ground[-1], sum(ground)), (62, 88, 150))
+        for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
+                    data[:16] + struct.pack('=i', 257) + data[20:],
+                    data[:36] + struct.pack('=d', math.nan) + data[44:]):
             run(bad)
 
         # One triangle at the summit exercises mesh and ground byte order.
@@ -247,6 +262,7 @@ class NativeTerrain(unittest.TestCase):
 
         # Verify the reversed atlas axes against every mesh sample, including the perimeter.
         control = world_pack.read_bytes(self.base.read_bytes())
+        self.assertEqual(world.ground_table(), (188, 188, control['ground']))
         mesh = control['mesh']
         selected = {(592 - i % 375 * 16, -2688 + i // 375 * 16)
                     for i, bit in enumerate(mask) if bit}
@@ -298,6 +314,9 @@ class NativeTerrain(unittest.TestCase):
             legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
             before = legacy.shaped_heights()
             self.check_range(legacy)
+        preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True)
+        self.assertTrue(preview.native_base)
+        self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()
         self.check_sidecars(world)

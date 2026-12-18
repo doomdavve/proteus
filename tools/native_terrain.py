@@ -94,21 +94,75 @@ def baseline_digest(world, baseline):
     return control['sha256'].encode('ascii')
 
 
-def range_mask(world):
-    """TRP2 covers the complete crop, in increasing simulation X and Z like ground."""
+ATLAS = struct.Struct('=4s8i13d')
+SITES = ('village', 'marina', 'fishing', 'boathouse')
+STAMPS = ('peak', 'ridge', 'cliff', 'sea_cliff')
+
+
+def atlas_request(world):
+    """Send only the rotated atlas, site locations and recipe inputs to the native base pass."""
     import archipelago_atlas_bake as bake
 
-    x0, z0, x1, z1 = world.bounds
-    cell, side = bake.CELL, world.grid.C
-    rings = len(bake.ROUGH_RINGS)
-    if (world.seed != 22 or world.shore_step != 8 or cell != 16 or side != 375
-            or world.bounds != (-592, -2688, 5392, 3296) or world.grid.c0 < rings):
+    if (world.seed != 22 or world.shore_step != 8 or bake.CELL != 16 or world.S != 565
+            or world.bounds != (-592, -2688, 5392, 3296) or world.grid.C != 375
+            or world.grid.c0 != 95):
         raise ValueError('expected the Lofoten range grid')
-    # The atlas axes both run opposite to the simulation axes.
-    indices = ((world.oy - z // cell) * world.S + world.ox - x // cell
-               for z in range(z0, z1 + 1, cell) for x in range(x0, x1 + 1, cell))
-    keep = world.village_shelf(world.site_keep(bake.RELIEF_KEEP))
-    return eligibility(world, keep, world.site_keep(bake.ROUGH_KEEP), indices, rings)
+    recipe = world.recipe
+    world_recipe.check_stamps(world)
+    sites = [(SITES.index(role), s['x'], s['y'])
+             for role, records in world.atlas_sites.items() for s in records]
+    controls = world.attempt['controls']
+    peak, r = recipe.native_mountain_v1, recipe.relief
+    x, z = map(int, peak.points[0]) if peak else (0, 0)
+    relief = ((r.gain_m, r.onset_m, r.ramp_m, r.base, r.noise, r.ridge, r.noise_cells, r.ridge_cells)
+              if r else (0,) * 8)
+    data = bytearray(ATLAS.pack(
+        b'ATL1', world.seed, world.ox, world.oy, len(sites), len(recipe.stamps),
+        x, z, int(peak.radius_m) if peak else 0, controls['grain_deg'] + 90 * world.rot,
+        controls['grain_wave_m'], controls['exposure_deg'], recipe.village_shelf_m,
+        peak.height_m if peak else 0, *relief))
+    for site in sites:
+        data.extend(struct.pack('=3i', *site))
+    for s in recipe.stamps:
+        data.extend(struct.pack('=2i5d', STAMPS.index(s.kind), len(s.points), s.radius_m,
+                                s.height_m, s.rough, s.sharp, s.slope))
+        for point in s.points:
+            data.extend(struct.pack('=2d', *point))
+    data.extend(struct.pack(f'={world.S**2}i', *world.elev))
+    return data
+
+
+def atlas_fields(world):
+    """Cache native fields once, including across dock rebuilds."""
+    def bake():
+        result = subprocess.run([TOOL], input=atlas_request(world), stdout=subprocess.PIPE,
+                                check=True).stdout
+        peak = world.recipe.native_mountain_v1
+        plane = struct.Struct(f'={world.S**2}d')
+        grid = struct.Struct(f'={188**2}H')
+        mask_start = 2 * plane.size
+        ground_start = mask_start + world.grid.C**2
+        patch_start = ground_start + grid.size
+        if len(result) != patch_start + (2 * SIDE**2 if peak else 0):
+            raise ValueError('invalid native atlas fields')
+        cache = world.geography_cache
+        cache['rough_keep'] = plane.unpack_from(result, plane.size)
+        cache['range_mask'] = result[mask_start:ground_start]
+        cache['ground_table'] = (188, 188, list(grid.unpack_from(result, ground_start)))
+        if peak:
+            cache['native_mask'] = result[patch_start:patch_start + SIDE**2]
+            x, z = map(int, peak.points[0])
+            # Mesh X reflects simulation X. Patch rows run towards negative Z.
+            cache['raised'] = {(-x + (k % SIDE - SIDE // 2) * 16, z - (k // SIDE - SIDE // 2) * 16)
+                               for k, raised in enumerate(result[-SIDE**2:]) if raised}
+        return list(plane.unpack_from(result))
+    return world.once('atlas_fields', bake)
+
+
+def range_mask(world):
+    """TRP2 covers the complete crop, in increasing simulation X and Z like ground."""
+    atlas_fields(world)
+    return world.geography_cache['range_mask']
 
 
 def bake_range(world, scenery, ground):

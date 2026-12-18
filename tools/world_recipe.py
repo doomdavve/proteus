@@ -109,6 +109,11 @@ class Recipe:
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
     native_range_v2: NativeRange = None  # Lofoten range on the rounded mesh and ground grid
+    legacy_terrain: bool = False  # --legacy-terrain keeps the native base and omits the range
+
+    @property
+    def native_base(self):
+        return bool(self.native_range_v2 or self.native_mountain_v1 or self.legacy_terrain)
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -374,6 +379,19 @@ def _build(doc, digest):
         native_range = _native_range(doc["native_range_v2"])
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
                   shore_rough, mountain, native_range)
+
+
+def check_stamps(world):
+    """Check placement once the rotated atlas and map bounds are known."""
+    recipe = world.recipe
+    x0, z0, x1, z1 = world.bounds
+    for n, stamp in enumerate(recipe.stamps):
+        where = f'recipe {recipe.name}: stamps[{n}]'
+        for x, z in stamp.points:
+            if not (x0 <= x <= x1 and z0 <= z <= z1):
+                raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {world.bounds}')
+        if stamp.kind == 'peak' and world.field(*stamp.points[0])[0] <= 0:
+            raise SystemExit(f'{where}: the peak at {stamp.points[0]} is on water')
 
 
 def load(path):

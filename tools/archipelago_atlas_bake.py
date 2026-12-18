@@ -303,6 +303,9 @@ class AtlasWorld(gen.World):
         shores gain a steeper rocky shoulder; ground within reach of a role site keeps the
         atlas shelf so settlements sit on gentle land with the hills behind them.
         """
+        if self.recipe is not None and self.recipe.native_base:
+            import native_terrain
+            return native_terrain.atlas_fields(self)
         S = self.S
         ctl = self.attempt['controls']
         angle = math.radians(ctl['grain_deg'] + 90 * self.rot)
@@ -366,14 +369,7 @@ class AtlasWorld(gen.World):
     def recipe_stamps(self, heights, keep):
         """Placed peaks, ridges and cliffs on top of everything else (world_stamps.py). A peak off
         the land or any point off the map is a mistake in the recipe, not a smaller mountain."""
-        x0, z0, x1, z1 = self.bounds
-        for n, s in enumerate(self.recipe.stamps):
-            where = f'recipe {self.recipe.name}: stamps[{n}]'
-            for x, z in s.points:
-                if not (x0 <= x <= x1 and z0 <= z <= z1):
-                    raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {self.bounds}')
-            if s.kind == 'peak' and self.field(*s.points[0])[0] <= 0:
-                raise SystemExit(f'{where}: the peak at {s.points[0]} is on water')
+        world_recipe.check_stamps(self)
         world_stamps.apply(heights, self.elev, keep, self.S, CELL, (self.ox, self.oy),
                            self.recipe.stamps, self.vnoise)
 
@@ -1251,6 +1247,10 @@ class AtlasWorld(gen.World):
 
     # --- output ----------------------------------------------------------------------------
     def ground_table(self):
+        if self.recipe is not None and self.recipe.native_base:
+            import native_terrain
+            native_terrain.atlas_fields(self)
+            return self.geography_cache['ground_table']
         x0, z0, x1, z1 = self.bounds
         cols, rows = (x1 - x0) // 32 + 1, (z1 - z0) // 32 + 1
         values = []
