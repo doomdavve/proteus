@@ -1,6 +1,7 @@
 """Lofoten promotion, v1 and v2 replay and the local terrain_bake stream."""
 from dataclasses import replace
 import hashlib
+from itertools import zip_longest
 import json
 import math
 import os
@@ -17,10 +18,12 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import archipelago_atlas_bake as bake
+import archipelago_settlements as settle
 import compare_terrain
 import compile_terrain_range
 import map_pack
 import native_terrain as native
+import saltvik
 import world_pack
 import world_recipe
 
@@ -400,7 +403,112 @@ class LofotenBake(unittest.TestCase):
                          hashlib.sha256(world_pack.encode(pack)).hexdigest(), str(fixture))
 
     def test_range(self):
-        self.check_pack(self.generate('lofoten.json'), SHIPPED)
+        control = self.generate('lofoten.json')
+        self.check_pack(control, SHIPPED)
+        before, a = compare_terrain.read_bake(control.parent)
+        # Read the control before the second command replaces its files.
+        preview = self.generate('lofoten.json', '--saltvik')
+        after, b = compare_terrain.read_bake(preview.parent)
+        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
+        for key in ('water_header_sha256', 'atlas', 'places', 'spawn', 'voyages', 'relief'):
+            self.assertEqual(before[key], after[key], key)
+        for manifest in (before, after):
+            caps = manifest['site_discovery'].pop('caps')
+            self.assertLessEqual(caps['triangles']['used'], caps['triangles']['budget'])
+            parts = caps['scene_parts_near_spawn']
+            self.assertLessEqual(parts['parts'], parts['cap'])
+        self.assertEqual(before['site_discovery'], after['site_discovery'])
+        self.assertEqual(before['settlements'][1:], after['settlements'][1:])
+        old, village = before['settlements'][0], after['settlements'][0]
+        self.assertEqual((village['name'], village['houses'], village['footways']), ('SALTVIK', 56, 67))
+        # Keep every boathouse parcel and berth, including both tie points.
+        for key in old.keys() - {'buildings', 'footways', 'max_plinth_m'}:
+            self.assertEqual(old[key], village[key], key)
+        self.assertEqual(old['buildings'][56:], village['buildings'][56:])
+
+        self.check_saltvik_mesh(a['mesh'], b['mesh'])
+        # Only the first village's panes and flock centre can change outside the scenery.
+        for world, site, count in ((a, old, 548), (b, village, 620)):
+            homes = site['buildings'][:56]
+            flock = next(f for f in world['flocks'] if f['id'] == 'saltvik_gulls')
+            for axis in ('x', 'z'):
+                mean = sum(h[axis] for h in homes) / len(homes)
+                self.assertAlmostEqual(flock[axis], mean, delta=.005)  # manifest rounds to cm
+                flock[axis] = 0
+            windows = world['windows']
+            self.check_saltvik_windows(homes, windows[:count])
+            del windows[:count]
+            world['scenery'] = b''
+        self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
+
+    def check_saltvik_mesh(self, left, right):
+        # All faces before the first structure share the same indices, colours and vertices.
+        for key in ('water', 'bridge_first'):
+            self.assertEqual(left[key], right[key])
+        end = left['bridge_first'] * 4
+        faces = left['triangles'][:end]
+        self.assertTrue(faces == right['triangles'][:end])
+        size = 3 * (1 + max(max(faces[i::4]) for i in range(3)))
+        self.assertTrue(left['vertices'][:size].tobytes() == right['vertices'][:size].tobytes())
+
+        # Added geometry renumbers vertices. Compare actual corners outside Saltvik.
+        def distant_faces(mesh):
+            points, words = mesh['vertices'], mesh['triangles']
+            for i in range(end, len(words), 4):
+                a, b, c, colour = words[i:i + 4]
+                if any(math.hypot(points[3*j], points[3*j+2]) > 300 for j in (a, b, c)):
+                    yield colour, tuple(points[3*j:3*j+3] for j in (a, b, c))
+
+        for pair in zip_longest(distant_faces(left), distant_faces(right)):
+            self.assertEqual(*pair)
+
+    def check_saltvik_windows(self, homes, windows):
+        # Reflect mesh X back to simulation space, then test each pane against the
+        # house walls. Glass sits 14 cm outside the wall, facing away from the centre.
+        seen = set()
+        for window in windows:
+            x, _, z = window['position']
+            nx, _, nz = window['normal']
+            for i, h in enumerate(homes):
+                frame = settle.Frame(0, 0, -h['angle_radians'])
+                u, v = frame.vector(-x - h['x'], z - h['z'])
+                du, dv = frame.vector(-nx, nz)
+                width, depth = h['width_m']/2, h['depth_m']/2
+                if abs(dv) > .999:
+                    u, v, du, width, depth = v, u, dv, depth, width
+                if (abs(du) > .999 and abs(u * du - width - .14) < .02
+                        and abs(v) + window['width']/2 < depth):
+                    seen.add(i)
+                    break
+            else:
+                self.fail(f'pane off wall: {window}')
+        self.assertEqual(len(seen), len(homes))
+
+    def test_saltvik_layout(self):
+        recipe = replace(world_recipe.load(RECIPES / 'lofoten.json'), saltvik=True)
+        world = bake.AtlasWorld(22, 8, recipe=recipe)
+        native.atlas_fields(world, mesh=True)
+        world.plan_dressing()
+        planner = world.planner
+        site = next(p for p in planner.plans if world.saltvik_preview(p))
+        self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
+        self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
+        # The first 11 segments join the wharves. Every spur ends at one front step.
+        self.assertEqual({h['door'] for h in site.houses}, {b for _, b in site.paths[11:]})
+        for a, b in site.paths:
+            strip = settle.make_rect((a[0]+b[0])/2, (a[1]+b[1])/2, math.dist(a, b), 1.8,
+                                     math.atan2(b[1]-a[1], b[0]-a[0]))
+            for rect, tag in planner.obstacles:
+                self.assertFalse(settle.rect_overlap(strip, rect), (a, b, tag))
+
+        # Piles, braces and racks must stay inside the existing rectangular water cuts.
+        for dock in site.docks:
+            row = next((r for r in site.rows if r['wharf'] == dock), None)
+            start = len(world.vertices)
+            saltvik.dock(world, *dock, row)
+            cut = planner.dock_rect(*dock)
+            for x, _, z in world.vertices[start:]:
+                self.assertTrue(settle.point_in_rect(cut, -x, z, .0001), (dock, -x, z))
 
     def test_preview_base(self):
         self.check_pack(self.generate('lofoten.json', '--legacy-terrain'), BASE)

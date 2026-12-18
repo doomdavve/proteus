@@ -218,19 +218,25 @@ The helper returns the revised payload and ground samples. These feed `scenery.b
 requires a preview sidecar or an older pack. The manifest records the effective
 `world_recipe.native_range_v2` boolean and the input recipe hash.
 
-**Saltvik preview.** The offline `--saltvik` switch selects a dressing experiment
-for SALTVIK only. It requires seed 22 and a native v2 range, excludes
-`--legacy-terrain` and records `world_recipe.saltvik` in the manifest.
-The two rows mix red and ochre cabins on piles with open work bays. Planked
-wharves, braced jetties and fish drying racks occupy the existing dock cuts.
-The manifest still counts the original boathouse parcels. The cabin windows
-are static scenery. On the hillside, a lane joins the two wharves and paths
-lead to stepped entrances at all 56 homes. Their windows use the usual
-residential lighting. The village gull flock centres on the regrouped homes.
-The [showcase plan](SALTVIK_PLAN.md) tracks progress. The same switch
-on the shot tool selects the village approach, both boathouse rows and
-the hillside at noon and sunset. Use fresh capture directories and a new HTML
-filename for each run. Comparison reads the view set from each manifest.
+**Saltvik preview.** The offline generator's `--saltvik` switch changes only the
+dressing of SALTVIK. It requires seed 22, shore step 8 and a native v2 range,
+excludes `--legacy-terrain` and records `world_recipe.saltvik` in the manifest.
+The registered world and title selection stay unchanged. Water, terrain,
+the ground grid, navigation, berths and mooring ties match the ordinary range
+bake. Use its water atlas with the preview.
+
+Seven red and ochre cabins on piles and four open work bays occupy the eleven
+original boathouse parcels. Planked wharves, braced jetties and fish drying
+racks fit the existing dock cuts. Cabin glass is static. A lane links the rows
+and paths lead to stepped entrances at all 56 hillside homes. Residential
+lighting follows the new windows and the village gull flock centres on the
+regrouped homes.
+
+On the shot tool, `--saltvik` selects the approach, both rows and the hillside
+at noon and sunset. Captures use CPU by default. For GPU pairs add
+`--renderer gpu` to both capture commands. Use fresh capture directories and
+a new HTML filename for each run. Comparison reads the view sets from the
+manifests and checks matching cameras, settings and atlas.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --recipe tools/recipes/lofoten.json \
@@ -367,7 +373,8 @@ buffers last only through replay. A rejected patch aborts the load. Leaving the 
 releases the modified mesh and ground storage once borrowers return their views.
 No file is rewritten. Reloading without the option restores the original terrain.
 
-To [test all three bakes](TESTING.md#lanes-cases-and-timing) in temporary directories, run
+To [test all three terrain bakes and the Saltvik preview](TESTING.md#lanes-cases-and-timing)
+in temporary directories, run
 
 ```sh
 cmake --build build --target terrain_bake validate_terrain_mesh

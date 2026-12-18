@@ -444,7 +444,7 @@ incident solid faces and preserves their geometry.
 The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
 ferry calls and movement of a shared water vertex.
 
-`lofoten_bake` runs the three [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+`lofoten_bake` runs the [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
 in temporary directories, with CTest supplying the active build's helper and validator.
 The default and `--legacy-terrain` packs must match the registered pack and original
 fixture byte for byte. If compression differs, the test recompresses the fixture's raw
@@ -452,6 +452,13 @@ scenery with the local zlib and compares the entire pack again. It allows no cha
 mesh coordinates, colours, ground or other records. For the v1 trial it checks unchanged
 records and compares vertices, triangles and ground bytes against replay on the original
 pack with `validate_terrain_mesh`.
+
+The same test bakes `--saltvik` and checks unchanged water and terrain faces,
+ground samples, atlas parameters, routes, berths, moorings and other settlements.
+It compares the packed records after excluding scenery, the village's residential
+windows and its gull centre. It checks those panes against the walls and the
+flock centre against the mean home position. It also checks the path strips
+against obstacles and the decorated piers against their water cuts.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running

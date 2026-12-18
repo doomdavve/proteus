@@ -1,9 +1,10 @@
 # Saltvik showcase
 
-S3 complete. The opt-in seed-22 Lofoten bake dresses both rows and the hillside.
-Regression checks, final verification and user review remain open.
+S4 complete. The [offline guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+owns the seed-22 preview and comparison commands.
+Final verification and user review remain open.
 Done when the offline showcase is verified and matched images are ready for user review.
-Next is S4 on regressions, view tuning and the guide.
+Next is Verify on the build, full and worldgen suites, matched images and demo.
 
 ## Scope and steps
 
@@ -17,7 +18,7 @@ before extending the treatment or changing the shipped pack.
 - [x] S2. Add red and ochre stilt cabins, timber walkways, small jetty details
   and drying racks.
 - [x] S3. Vary hillside homes and paths for a less regular settlement.
-- [ ] S4. Check regressions, tune the views and document the resulting behaviour
+- [x] S4. Check regressions, tune the views and document the resulting behaviour
   in the procedural world guide. Record limitations and close the preview plan.
 - [ ] Verify. Build, run full and worldgen checks, inspect matched frames and
   check the demo before handing off for user review.
@@ -72,3 +73,21 @@ total and its gull centre changed. The flock follows the mean house position.
 Checked all 620 panes against the new wall positions and normals. All 50
 checks in `tests/tools/test_world_recipe.py` passed. S4 can use this bake
 for regression checks. Full, worldgen and demo checks remain for verification.
+
+## 2026-12-18 · S4
+
+The [worldgen checks](TESTING.md#lanes-cases-and-timing) cover the ordinary
+range and the Saltvik preview. On macOS, the two targeted `LofotenBake` cases
+passed. The ordinary bake matched the registered pack. Preview water and
+terrain faces, ground, navigation, berths and ties matched the control.
+Checks also covered other settlements, geometry beyond 300 m, the windows,
+gull centre, 67 path sections and all five dock cuts. `water_atlas_bake --check`
+accepted the shipped atlas for `build/s3/world.pack`. The preview uses 636,216
+of 700,000 triangles and 1,860 of 3,072 scene parts near spawn for windows.
+
+Reviewed all eight S3 CPU views at 320 × 200 with audio off. Kept the original
+poses for direct comparison. The rebuilt comparison matched `build/s3.html`
+byte for byte. The shot tool rejected mismatched view sets and the generator
+rejected missing recipe, wrong seed, v1 and legacy combinations. The rack,
+sunset shadow and roof cropping noted above remain.
+The preview stays local pending verification and user review.
