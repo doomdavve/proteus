@@ -1,5 +1,5 @@
 // One local terrain request on stdin. See tools/native_terrain.py.
-#include "worldgen/terrain_atlas.h"
+#include "worldgen/terrain_surface.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -149,23 +149,71 @@ static bool read_atlas(TerrainAtlas *a)
     return fread(a->elev, sizeof(a->elev), 1, stdin) == 1;
 }
 
-// Local, native-endian, unpadded ATL1. All large buffers live outside the stack.
-static bool bake_atlas(void)
+// MSH1 has the same atlas input as ATL1, followed by surface controls.
+// Keep the field-only request small for preview exports.
+static bool read_surface(const TerrainAtlas *a, SurfaceRecipe *r, SurfaceBand **palette)
+{
+    int32_t counts[2];
+    double rough[2];
+    if (fread(counts, sizeof(*counts), 2, stdin) != 2 || counts[0] < 0 || counts[0] > SURFACE_SHORE
+        || counts[1] < 0 || counts[1] > SURFACE_LIMIT || !doubles(rough, 2) || rough[0] < 0
+        || rough[0] > 12 || rough[1] < 0 || rough[1] > 3
+        || fread(r->clearance, sizeof(r->clearance), 1, stdin) != 1
+        || fread(r->cliff, 4, a->stamp_count, stdin) != (size_t)a->stamp_count)
+        return false;
+    r->lift = rough[0];
+    r->jitter = rough[1];
+    r->shore_count = counts[0];
+    r->palette_count = counts[1];
+    *palette = calloc(r->palette_count, sizeof(**palette));
+    if (r->palette_count && !*palette)
+        return false;
+    r->palette = *palette;
+    for (int i = 0; i < r->shore_count + r->palette_count; ++i) {
+        SurfaceBand *b = i < r->shore_count ? &r->shore[i] : *palette + (i - r->shore_count);
+        double values[3];
+        if (!doubles(values, 3) || values[1] < 0 || values[1] > 48 || values[2] < 0
+            || values[2] > 64 || fread(b->rgb, 1, 3, stdin) != 3)
+            return false;
+        b->below = values[0];
+        b->within = values[1];
+        b->tone = values[2];
+    }
+    return true;
+}
+
+static bool write_surface(const TerrainSurface *mesh)
+{
+    _Static_assert(sizeof(SurfaceFace) == 9 * sizeof(double), "surface bake layout");
+    uint32_t counts[] = { mesh->water_count, mesh->land_count, mesh->filled };
+    return fwrite(counts, sizeof(counts), 1, stdout) == 1
+        && fwrite(mesh->water, sizeof(SurfaceFace), mesh->water_count, stdout) == mesh->water_count
+        && fwrite(mesh->land, sizeof(SurfaceFace), mesh->land_count, stdout) == mesh->land_count
+        && fwrite(mesh->rgb, 3, mesh->land_count, stdout) == mesh->land_count;
+}
+
+// Local, native-endian, unpadded ATL1 fields and optional MSH1 geometry.
+static bool bake_atlas(bool mesh)
 {
     _Static_assert(sizeof(double) == 8, "atlas bake needs 64-bit doubles");
     static TerrainAtlas atlas;
     static AtlasFields fields;
     static AtlasScratch scratch;
-    return read_atlas(&atlas) && fgetc(stdin) == EOF && !ferror(stdin)
-        && terrain_atlas_fields(&atlas, &fields, &scratch)
-        && fwrite(fields.heights, sizeof(fields.heights), 1, stdout) == 1
+    static TerrainSurface surface;
+    static SurfaceRecipe recipe;
+    SurfaceBand *palette = NULL;
+    bool ok = read_atlas(&atlas) && (!mesh || read_surface(&atlas, &recipe, &palette))
+        && fgetc(stdin) == EOF && !ferror(stdin) && terrain_atlas_fields(&atlas, &fields, &scratch)
+        && (!mesh || terrain_surface(&atlas, &fields, &recipe, &surface));
+    free(palette);
+    return ok && fwrite(fields.heights, sizeof(fields.heights), 1, stdout) == 1
         && fwrite(fields.rough_keep, sizeof(fields.rough_keep), 1, stdout) == 1
         && fwrite(fields.eligible, sizeof(fields.eligible), 1, stdout) == 1
         && fwrite(fields.ground, sizeof(fields.ground), 1, stdout) == 1
         && (!atlas.mountain.radius
             || (fwrite(fields.patch, sizeof(fields.patch), 1, stdout) == 1
                 && fwrite(fields.raised, sizeof(fields.raised), 1, stdout) == 1))
-        && fflush(stdout) == 0;
+        && (!mesh || write_surface(&surface)) && fflush(stdout) == 0;
 }
 
 static bool bake(void)
@@ -174,7 +222,9 @@ static bool bake(void)
     if (fread(magic, 1, 4, stdin) != 4)
         return false;
     if (!memcmp(magic, "ATL1", 4))
-        return bake_atlas();
+        return bake_atlas(false);
+    if (!memcmp(magic, "MSH1", 4))
+        return bake_atlas(true);
     if (!memcmp(magic, "RNG2", 4))
         return bake_range();
     if (!memcmp(magic, "RGB1", 4))

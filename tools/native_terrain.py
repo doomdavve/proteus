@@ -132,31 +132,81 @@ def atlas_request(world):
     return data
 
 
-def atlas_fields(world):
-    """Cache native fields once, including across dock rebuilds."""
-    def bake():
-        result = subprocess.run([TOOL], input=atlas_request(world), stdout=subprocess.PIPE,
-                                check=True).stdout
-        peak = world.recipe.native_mountain_v1
-        plane = struct.Struct(f'={world.S**2}d')
-        grid = struct.Struct(f'={188**2}H')
-        mask_start = 2 * plane.size
-        ground_start = mask_start + world.grid.C**2
-        patch_start = ground_start + grid.size
-        if len(result) != patch_start + (2 * SIDE**2 if peak else 0):
-            raise ValueError('invalid native atlas fields')
-        cache = world.geography_cache
-        cache['rough_keep'] = plane.unpack_from(result, plane.size)
-        cache['range_mask'] = result[mask_start:ground_start]
-        cache['ground_table'] = (188, 188, list(grid.unpack_from(result, ground_start)))
-        if peak:
-            cache['native_mask'] = result[patch_start:patch_start + SIDE**2]
-            x, z = map(int, peak.points[0])
-            # Mesh X reflects simulation X. Patch rows run towards negative Z.
-            cache['raised'] = {(-x + (k % SIDE - SIDE // 2) * 16, z - (k // SIDE - SIDE // 2) * 16)
-                               for k, raised in enumerate(result[-SIDE**2:]) if raised}
-        return list(plane.unpack_from(result))
-    return world.once('atlas_fields', bake)
+def atlas_fields(world, mesh=False):
+    """Share a full bake across dock rebuilds. Preview exports need only the fields."""
+    cache = world.geography_cache
+    if 'atlas_fields' in cache and (not mesh or 'surface_data' in cache or 'terrain' in cache):
+        return cache['atlas_fields']
+    request = surface_request(world) if mesh else atlas_request(world)
+    result = subprocess.run([TOOL], input=request, stdout=subprocess.PIPE, check=True).stdout
+    peak = world.recipe.native_mountain_v1
+    plane = struct.Struct(f'={world.S**2}d')
+    grid = struct.Struct(f'={188**2}H')
+    mask_start = 2 * plane.size
+    ground_start = mask_start + world.grid.C**2
+    patch_start = ground_start + grid.size
+    end = patch_start + (2 * SIDE**2 if peak else 0)
+    if len(result) < end + (12 if mesh else 0) or (not mesh and len(result) != end):
+        raise ValueError('invalid native atlas fields')
+    if mesh:
+        cache['surface_data'] = result[end:]
+    cache['rough_keep'] = plane.unpack_from(result, plane.size)
+    cache['range_mask'] = result[mask_start:ground_start]
+    cache['ground_table'] = (188, 188, list(grid.unpack_from(result, ground_start)))
+    if peak:
+        cache['native_mask'] = result[patch_start:patch_start + SIDE**2]
+        x, z = map(int, peak.points[0])
+        # Mesh X reflects simulation X. Patch rows run towards negative Z.
+        cache['raised'] = {(-x + (k % SIDE - SIDE // 2) * 16, z - (k // SIDE - SIDE // 2) * 16)
+                           for k, raised in enumerate(result[end - SIDE**2:end]) if raised}
+    cache['atlas_fields'] = list(plane.unpack_from(result))
+    return cache['atlas_fields']
+
+
+def surface_request(world):
+    recipe = world.recipe
+    data = atlas_request(world)
+    data[:4] = b'MSH1'
+    rough = recipe.shore_rough
+    data.extend(struct.pack('=2i2d', len(recipe.shore), len(recipe.bands),
+                            rough.height_m if rough else 0, rough.jitter_m if rough else 0))
+    data.extend(struct.pack(f'={world.S**2}H', *world.dm))
+    for stamp in recipe.stamps:
+        data.extend(bytes((int(stamp.rgb is not None), *(stamp.rgb or (0, 0, 0)))))
+    for below, within, rgb, tone in recipe.shore:
+        data.extend(struct.pack('=3d3B', below, within, tone, *rgb))
+    for below, rgb in recipe.bands:
+        data.extend(struct.pack('=3d3B', below or 0, 0, 0, *rgb))
+    return data
+
+
+def surface(world):
+    """Keep simulation XYZ doubles through dock cutting and the shared rounding step."""
+    import generate_archipelago as gen
+
+    world.heights = atlas_fields(world, mesh=True)
+    result = world.geography_cache.pop('surface_data')
+    water_count, land_count, filled = struct.unpack_from('=3I', result)
+    face = struct.Struct('=9d')
+    colors = 12 + (water_count + land_count) * face.size
+    if len(result) != colors + land_count * 3:
+        raise ValueError('invalid native terrain mesh')
+    points = face.iter_unpack(memoryview(result)[12:colors])
+
+    def triangles(count):
+        for _ in range(count):
+            p = next(points)
+            yield p[:3], p[3:6], p[6:]
+
+    water = list(triangles(water_count))
+    land = list(triangles(land_count))
+    world.land_shoreline(land)
+    colored = [(gen.mesh_triangle(t), rgb)
+               for t, rgb in zip(land, struct.iter_unpack('3B', result[colors:]))]
+    del land
+    if world.recipe.native_mountain_v1:
+        paint(colored, world.geography_cache['raised'])
+    return gen.UncutTerrain(water, colored, filled)
 
 
 def range_mask(world):

@@ -71,6 +71,30 @@ class NativeTerrain(unittest.TestCase):
                     data[:36] + struct.pack('=d', math.nan) + data[44:]):
             run(bad)
 
+        # One small island in otherwise open water. Shore bands precede the
+        # palette, and a height exactly on a palette boundary goes to the next band.
+        island = bytearray(565**2 * 4)
+        for j in range(280, 285):
+            for i in range(280, 285):
+                struct.pack_into('=i', island, 4 * (j * 565 + i), 500)
+        base = b'MSH1' + header[4:] + island
+        bands = b''.join(struct.pack('=3d3B', *b) for b in (
+            (1, 8, 0, 1, 2, 3), (0.5, 0, 0, 4, 5, 6), (0, 0, 0, 7, 8, 9)))
+        data = (base + struct.pack('=2i2d', 1, 2, 0, 0)
+                + struct.pack('=H', 56) * 565**2 + bands)
+        mesh = run(data, True)
+        wet, dry, filled = struct.unpack_from('=3I', mesh, len(out))
+        self.assertEqual(filled, 0)
+        self.assertGreater(wet, 187**2 * 2)
+        colors = mesh[len(out) + 12 + (wet + dry) * 72:]
+        self.assertEqual(len(colors), 3 * dry)
+        self.assertEqual(set(struct.iter_unpack('3B', colors)), {(1, 2, 3), (7, 8, 9)})
+        for bad in (data[:-1], data + b'!',
+                    base + struct.pack('=2i', 9, 0) + data[len(base)+8:],
+                    base + struct.pack('=2i', 0, -1) + data[len(base)+8:],
+                    data[:-11] + struct.pack('=d', math.nan) + data[-3:]):
+            run(bad)
+
         # One triangle at the summit exercises mesh and ground byte order.
         mask = bytearray(375**2)
         mask[205 * 375 + 129] = 1
@@ -303,6 +327,20 @@ class NativeTerrain(unittest.TestCase):
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         self.assertTrue(world_pack.decode_scenery(scenery) == shipped['mesh'])
         self.assertTrue(list(ground) == shipped['ground'])
+
+    def test_uncut_surface(self):
+        world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
+        native.atlas_fields(world, mesh=True)
+        with patch.object(native, 'surface_request', side_effect=AssertionError('second bake')):
+            terrain = world.uncut_terrain()
+            self.assertIs(world.uncut_terrain(), terrain)
+        self.assertEqual((terrain.filled_pockets, len(terrain.water), len(terrain.land)),
+                         (2054, 134199, 171911))
+        self.assertEqual(len(world.geography_cache['shore_segments']), 26631)
+        self.assertEqual(sum(not tri[3] for tri, _ in terrain.land), 13)
+        # Jittered shore ring and a steep sea-cliff face in emission order.
+        self.assertEqual(terrain.land[12000][0][0], (-2591.9561, 8.5979, -2032.4552))
+        self.assertEqual(terrain.land[16210][1], (128, 124, 117))
 
     def test_lofoten(self):
         directory = TemporaryDirectory()

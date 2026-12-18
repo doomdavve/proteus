@@ -185,6 +185,17 @@ roughness protection, the range mask and the 188 × 188 ground table. The v1 tri
 also receives its patch mask and the set of raised samples. Atlas recipes without
 a native option keep their standalone Python bake.
 
+A full bake uses `MSH1` to request both the fields and the [uncut surface](../src/worldgen/terrain_surface.h).
+It adds the clearance grid, shore roughness, sea-cliff colours, shore bands and palette
+to the atlas inputs. C floods the 8 m grid from its boundary, fills enclosed pockets
+and clips triangles from 32 m open water, 16 m inland and 8 m mixed cells. It roughens
+three land rings, fits fine vertices to coarse edges and colours faces before rounding.
+After the fields, the reply holds the counts of water faces, land faces and filled
+samples, followed by water then land XYZ triples as doubles and one RGB triple per
+land face. Python retains the shoreline segments for boulders, cuts the docks, rounds
+and indexes the mesh and dresses the world. Dock rebuilds reuse the same uncut mesh.
+Field-only sidecar exports still use `ATL1`.
+
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
 little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,

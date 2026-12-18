@@ -131,17 +131,20 @@ static void shore_cells(const int32_t *elev, double *d)
     }
 }
 
+double atlas_segment_distance(AtlasPoint a, AtlasPoint b, double x, double z)
+{
+    double u = b.x - a.x, v = b.z - a.z, n = u * u + v * v;
+    double t = n == 0 ? 0 : clamp(((x - a.x) * u + (z - a.z) * v) / n);
+    return atlas_length(x - a.x - t * u, z - a.z - t * v);
+}
+
 double atlas_distance(const AtlasStamp *s, double x, double z)
 {
     if (s->count == 1)
         return atlas_length(x - s->points[0].x, z - s->points[0].z);
     double best = INFINITY;
-    for (int i = 1; i < s->count; ++i) {
-        AtlasPoint a = s->points[i - 1], b = s->points[i];
-        double u = b.x - a.x, v = b.z - a.z, n = u * u + v * v;
-        double t = n == 0 ? 0 : clamp(((x - a.x) * u + (z - a.z) * v) / n);
-        best = fmin(best, atlas_length(x - a.x - t * u, z - a.z - t * v));
-    }
+    for (int i = 1; i < s->count; ++i)
+        best = fmin(best, atlas_segment_distance(s->points[i - 1], s->points[i], x, z));
     return best;
 }
 

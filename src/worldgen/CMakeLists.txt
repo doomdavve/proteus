@@ -7,7 +7,8 @@ add_custom_command(OUTPUT "${range_data}"
   VERBATIM)
 
 add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_range.c
-    terrain_atlas.c terrain_atlas.h terrain_mesh.c terrain_mesh.h "${range_data}")
+    terrain_atlas.c terrain_atlas.h terrain_surface.c terrain_surface.h
+    terrain_mesh.c terrain_mesh.h "${range_data}")
 target_include_directories(proteus_worldgen PUBLIC ${PROJECT_SOURCE_DIR}/src
     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_options(proteus_worldgen PRIVATE ${PROTEUS_WARNINGS})

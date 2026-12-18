@@ -68,6 +68,7 @@ bool terrain_atlas_fields(const TerrainAtlas *atlas, AtlasFields *fields, AtlasS
 uint32_t atlas_hash(uint32_t seed, int x, int z);
 double atlas_noise(uint32_t seed, int tag, double x, double z);
 double atlas_length(double x, double z);
+double atlas_segment_distance(AtlasPoint a, AtlasPoint b, double x, double z);
 double atlas_distance(const AtlasStamp *stamp, double x, double z);
 
 #endif

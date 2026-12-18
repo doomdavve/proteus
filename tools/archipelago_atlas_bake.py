@@ -593,7 +593,7 @@ class AtlasWorld(gen.World):
                     if a[1] == 0 and b[1] == 0:
                         segments.append((a, b, c))
             self.geography_cache['shore_segments'] = segments
-        if self.recipe is None or not self.recipe.shore:
+        if self.recipe is None or not self.recipe.shore or self.recipe.native_base:
             return
         reach = max(band[1] for band in self.recipe.shore)
         self.shoreline = near = {}
@@ -651,11 +651,10 @@ class AtlasWorld(gen.World):
 
     def uncut_terrain(self):
         def make():
-            terrain = gen.World.uncut_terrain(self)
-            if self.recipe is not None and self.recipe.native_mountain_v1:
+            if self.recipe is not None and self.recipe.native_base:
                 import native_terrain
-                native_terrain.paint(terrain.land, self.geography_cache['raised'])
-            return terrain
+                return native_terrain.surface(self)
+            return gen.World.uncut_terrain(self)
         return self.once('terrain', make)
 
     def coarse_routes(self):
@@ -892,6 +891,10 @@ class AtlasWorld(gen.World):
         """Dress and mesh the world. PLANNER: the plan of a world that differs in `ribbon` only, which
         no plan depends on, and whose mesh failed before the plan was checked against it."""
         self.geography = geography
+        if self.recipe is not None and self.recipe.native_base:
+            # Dressing reads heights first. Generate the uncut surface in the same pass.
+            import native_terrain
+            native_terrain.atlas_fields(self, mesh=True)
         with DIAG.stage('dressing'):
             if planner is None:
                 self.plan_dressing()
