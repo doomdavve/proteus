@@ -1,10 +1,10 @@
 # Saltvik showcase
 
-S4 complete. The [offline guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+The offline showcase is complete. The [offline guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
 owns the seed-22 preview and comparison commands.
-Final verification and user review remain open.
+User art review remains open. The registered pack is unchanged.
 Done when the offline showcase is verified and matched images are ready for user review.
-Next is Verify on the build, full and worldgen suites, matched images and demo.
+Next, review the CPU and GPU pairs before deciding on revisions or rollout.
 
 ## Scope and steps
 
@@ -20,7 +20,7 @@ before extending the treatment or changing the shipped pack.
 - [x] S3. Vary hillside homes and paths for a less regular settlement.
 - [x] S4. Check regressions, tune the views and document the resulting behaviour
   in the procedural world guide. Record limitations and close the preview plan.
-- [ ] Verify. Build, run full and worldgen checks, inspect matched frames and
+- [x] Verify. Build, run full and worldgen checks, inspect matched frames and
   check the demo before handing off for user review.
 
 ## 2026-12-18 · S1
@@ -91,3 +91,22 @@ byte for byte. The shot tool rejected mismatched view sets and the generator
 rejected missing recipe, wrong seed, v1 and legacy combinations. The rack,
 sunset shadow and roof cropping noted above remain.
 The preview stays local pending verification and user review.
+
+## 2026-12-18 · Verification
+
+Inspected the eight matched pairs in each of `build/s3.html` (CPU) and
+`build/saltvik-gpu.html` (GPU) on macOS at 320 × 200 with audio off,
+classic water and HDR off. All four capture manifests agree on the boat
+and camera poses. Both renderers show the open bays, timber braces and
+new lane. The five-cabin row is darker at sunset on GPU. The nearest rack
+still partly covers a window, the sunset path is faint and the hillside
+view crops the highest roofs. These remain open for art review.
+
+The macOS Debug build passed. Of 702 tests in `ctest --preset full`, 685 passed
+in the sandbox. With socket access, all 18 network checks passed, including
+the 17 that failed in the sandbox. All seven checks in
+`ctest --preset worldgen` passed, including the Lofoten bake.
+
+The GPU demo ran with `--no-audio --world-pack build/s3/world.pack --renderer gpu
+--demo --frames 120` for 140 ticks with zero restarts. This was a scripted
+smoke test. User acceptance remains pending.
