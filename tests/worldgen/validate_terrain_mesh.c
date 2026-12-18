@@ -299,8 +299,21 @@ static int ranges(int argc, char **argv)
     return 0;
 }
 
-// Optional NG6 fixture. Supply both Lofoten packs with their atlases and the
-// bound v1 sidecar. Never mutate the loader's borrowed storage.
+// Reject both the original preview and an attempt to rebind it to the shipped pack.
+static int stale(int argc, char **argv)
+{
+    CHECK(argc == 5);
+    static BoatWorldPack pack;
+    for (int i = 3; i < argc; ++i) {
+        BoatWorldPackFailure failure;
+        CHECK(!boat_world_pack_load_terrain(&pack, argv[2], argv[i], &failure));
+        CHECK(failure.stage == BOAT_WORLD_PACK_OPEN && !strcmp(failure.rule, "terrain_patch"));
+        CHECK(!pack.arena && !pack.map.generation && !pack.terrain_version);
+    }
+    return 0;
+}
+
+// Supply both Lofoten packs with their atlases and the v1 or v2 sidecar bound to the control.
 static int compare(const char *control, const char *offline, const char *path)
 {
     static BoatWorldPack base, a, b;
@@ -308,7 +321,7 @@ static int compare(const char *control, const char *offline, const char *path)
     CHECK(!boat_world_pack_load_terrain(&a, offline, path, NULL));
     CHECK(boat_world_pack_load_terrain(&a, control, path, NULL));
     CHECK(boat_world_pack_load(&b, offline, NULL));
-    CHECK(a.terrain_version == 1 && !base.terrain_version && !b.terrain_version);
+    CHECK(!base.terrain_version && !b.terrain_version);
     CHECK(boat_water_atlas_of(&base.map) && boat_water_atlas_of(&a.map)
         && boat_water_atlas_of(&b.map));
     CHECK(boat_scene_digest(&base.life) == boat_scene_digest(&a.life));
@@ -337,7 +350,12 @@ static int compare(const char *control, const char *offline, const char *path)
             += memcmp(a.scenery.triangles + i, base.scenery.triangles + i, sizeof(Triangle3D)) != 0;
     for (size_t i = 0; i < gb / sizeof(*g->cm); ++i)
         changed += g->cm[i] != base.world.ground.cm[i];
-    CHECK(raised == 195 && coloured == 503 && changed == 67);
+    if (a.terrain_version == 1) {
+        CHECK(raised == 195 && coloured == 503 && changed == 67);
+    } else {
+        CHECK(a.terrain_version == 2);
+        CHECK(raised == 12063 && coloured == 27351 && changed == 3713);
+    }
     CHECK(!memcmp(a.scenery.vertices, b.scenery.vertices, vb));
     CHECK(!memcmp(a.scenery.triangles, b.scenery.triangles, tb));
     CHECK(!memcmp(g->cm, b.world.ground.cm, gb));
@@ -350,6 +368,8 @@ int main(int argc, char **argv)
 {
     if (argc == 1)
         return seams();
+    if (!strcmp(argv[1], "--stale"))
+        return stale(argc, argv);
     if (!strcmp(argv[1], "--ranges"))
         return ranges(argc, argv);
     if (!strcmp(argv[1], "--sidecars"))

@@ -412,7 +412,7 @@ which runs it) skips them; `archipelago_shipped` keeps the shipped pack's hash c
 `quick`. Plain `ctest` still runs all of them: the macOS workflow does so nightly, and the
 macOS and Linux workflows do on manual dispatch and release tags. The module and data list is in `AGENTS.md`.
 
-The experimental C17 library `proteus_worldgen` has a small `terrain_field` test in
+The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks
 slope colours, winding and rejection of degenerate faces. The v2 range checks cover
@@ -424,10 +424,14 @@ The [full comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) runs
 mesh validator with both packs, their water atlases and the experimental sidecar. It
 compares the loaded native replay with the offline candidate byte for byte across
 vertices, faces and ground samples. It also checks the scene digest and moorings.
-In the worldgen lane, `native_terrain` drives
-`terrain_bake` with malformed and repeat requests and compares the experimental Lofoten
-heights with the ordinary recipe on the actual seed 22 field before meshing.
-It also passes the exported sidecar to `validate_terrain_mesh`, checking ordinary
+In the worldgen lane, `native_terrain` uses the original Lofoten pack under
+`tests/worldgen/lofoten-base/` and the shared water atlas. It checks the registered pack's
+content digest, unchanged records and exact v2 replay against that pack. The offline
+adapter must reproduce its decoded mesh and ground from the fixture, avoiding a full
+generator run. Both preview formats are rejected on the registered pack, even if re-sealed.
+The test also drives `terrain_bake` with malformed and repeat requests and compares
+the v1 peak with the original seed 22 field before meshing.
+It passes the exported sidecars to `validate_terrain_mesh`, checking ordinary
 pack loading and rejection of missing, stale, oversized and malformed inputs without
 overwriting an earlier valid patch. It checks refusal of a patch outside the mesh,
 a held borrow, cleanup and restoration of the original summit on an ordinary reload.

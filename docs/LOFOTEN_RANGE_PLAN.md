@@ -1,13 +1,18 @@
 # Lofoten mountain range
 
 **State** — Done. Verified opt-in v2 replay on macOS arm64 with CPU and GPU rendering.
-**Open** — User drive, artistic acceptance and promotion remain with themed worlds.
+**Open** — The user approved the range. [Promotion](LOFOTEN_PROMOTION_PLAN.md) owns
+verification of the registered pack.
 **Done when** — Native solo replay gives the range dramatic elevation differences, deep valleys
 and broad exposed granite faces in existing wide views, with protected terrain and navigation
 intact, documented behaviour and verified CPU and GPU results.
-**Next** — Review the shoulder wall, exposed granite and valley depth during a user GPU drive.
+**Next** — Continue the wider [themed worlds milestone](THEMED_WORLDS_PLAN.md) after promotion.
 
-## Scope
+## Original trial scope
+
+The launch and export commands below are historical. The registered world now includes
+the range. Use the [preview base](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+to replay the trial.
 
 Build on [native mountain replay](NATIVE_TERRAIN_PLAN.md). Keep the original pack, v1 peak trial,
 camera, water, sky, HUD and ordinary launches unchanged. Preserve the 590 m summit and bright

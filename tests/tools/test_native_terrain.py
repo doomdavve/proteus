@@ -1,7 +1,8 @@
-"""Lofoten range eligibility, v1 field replay and the local terrain_bake stream."""
+"""Lofoten promotion, v1 and v2 replay and the local terrain_bake stream."""
 import hashlib
 import json
 import math
+import shutil
 from pathlib import Path
 import struct
 import subprocess
@@ -20,6 +21,8 @@ import world_pack
 import world_recipe
 
 RECIPES = ROOT / 'tools/recipes'
+SHIPPED = ROOT / 'assets/worlds/lofoten/world.pack'
+BASE = ROOT / 'tests/worldgen/lofoten-base/world.pack'
 
 
 class NativeTerrain(unittest.TestCase):
@@ -111,7 +114,7 @@ class NativeTerrain(unittest.TestCase):
             native.apply(world, heights, keep, rough, 16, 3)
 
     def test_changed_ferry_calls(self):
-        control = world_pack.read_bytes((ROOT / 'assets/worlds/lofoten/world.pack').read_bytes())
+        control = world_pack.read_bytes(SHIPPED.read_bytes())
         candidate = dict(control, services=[dict(s) for s in control['services']])
         compare_terrain.compare_records(control, candidate)
         ferry = next(s for s in candidate['services'] if s['id'] == 'ferry_tour')
@@ -132,8 +135,19 @@ class NativeTerrain(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'water'):
             compare_terrain.compare_mesh(control, candidate)
 
+    def check_stale(self, path):
+        # Even a v1 patch re-sealed for the new pack must fail before replay.
+        digest = world_pack.content_hash(SHIPPED.read_bytes()).hex().encode('ascii')
+        data = path.read_bytes()
+        payload = data[:28] + digest + data[92:-32]
+        rebound = path.with_suffix('.rebound')
+        rebound.write_bytes(payload + hashlib.sha256(payload).digest())
+        subprocess.run([VALIDATOR, '--stale', SHIPPED, path, rebound], check=True)
+
     def check_sidecars(self, world):
-        data = native.sidecar(world, native.LOFOTEN)
+        with self.assertRaisesRegex(ValueError, 'original Lofoten'):
+            native.sidecar(world, SHIPPED)
+        data = native.sidecar(world, self.base)
         header, mask = data[:28], data[92:-32]
         self.assertEqual(struct.unpack('<4sIIiiif', header), (b'TRP1', 1, 22, 1472, 592, 400, 590))
         self.assertEqual(mask, world.geography_cache['native_mask'])
@@ -156,6 +170,7 @@ class NativeTerrain(unittest.TestCase):
             directory = Path(tmp)
             valid = directory / 'valid'
             valid.write_bytes(data)
+            self.check_stale(valid)
             bad = [directory / 'missing', directory]
             for i, contents in enumerate(cases):
                 path = directory / str(i)
@@ -163,9 +178,9 @@ class NativeTerrain(unittest.TestCase):
                 bad.append(path)
             outside = directory / 'outside'
             outside.write_bytes(changed(12, struct.pack('<i', 20000)))
-            subprocess.run([VALIDATOR, '--sidecars', native.LOFOTEN, valid, outside, *bad], check=True)
+            subprocess.run([VALIDATOR, '--sidecars', self.base, valid, outside, *bad], check=True)
 
-            damaged = bytearray(native.LOFOTEN.read_bytes())
+            damaged = bytearray(self.base.read_bytes())
             damaged[-1] ^= 1
             baseline = directory / 'world.pack'
             baseline.write_bytes(damaged)
@@ -179,7 +194,9 @@ class NativeTerrain(unittest.TestCase):
                 native.sidecar(world, baseline)
 
     def check_range(self, world):
-        data = native.range_sidecar(world, native.LOFOTEN)
+        with self.assertRaisesRegex(ValueError, 'original Lofoten'):
+            native.range_sidecar(world, SHIPPED)
+        data = native.range_sidecar(world, self.base)
         header, mask = data[:28], data[92:-32]
         self.assertEqual(struct.unpack('<4sIIiiII', header), (b'TRP2', 2, 22, -592, -2688, 16, 375))
         self.assertEqual(len(mask), 375**2)
@@ -187,7 +204,8 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data[:-32]).digest(), data[-32:])
 
         # Verify the reversed atlas axes against every mesh sample, including the perimeter.
-        mesh = world_pack.read_bytes(native.LOFOTEN.read_bytes())['mesh']
+        control = world_pack.read_bytes(self.base.read_bytes())
+        mesh = control['mesh']
         selected = {(592 - i % 375 * 16, -2688 + i // 375 * 16)
                     for i, bit in enumerate(mask) if bit}
         points, words = mesh['vertices'], mesh['triangles']
@@ -210,14 +228,30 @@ class NativeTerrain(unittest.TestCase):
             directory = Path(tmp)
             valid = directory / 'range.terrain'
             valid.write_bytes(data)
+            self.check_stale(valid)
             bad = [directory / 'missing', directory]
             for i, contents in enumerate(cases):
                 path = directory / str(i)
                 path.write_bytes(contents)
                 bad.append(path)
-            subprocess.run([VALIDATOR, '--ranges', native.LOFOTEN, valid, *bad], check=True)
+            subprocess.run([VALIDATOR, '--ranges', self.base, valid, *bad], check=True)
+            subprocess.run([VALIDATOR, self.base, SHIPPED, valid], check=True)
+
+        # Exercise the offline adapter on the same input without rebuilding the whole world.
+        shipped = world_pack.read_bytes(SHIPPED.read_bytes())
+        self.assertEqual(shipped['sha256'],
+                         '577c6d4d8a821e3726211a208c2938fdbe8c1b7905a8f7a4a0832f30ee72180b')
+        compare_terrain.compare_records(control, shipped)
+        scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
+        self.assertTrue(world_pack.decode_scenery(scenery) == shipped['mesh'])
+        self.assertTrue(list(ground) == shipped['ground'])
 
     def test_lofoten(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.base = Path(directory.name) / 'world.pack'
+        shutil.copyfile(BASE, self.base)
+        shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory.name)
         with patch.object(native, 'apply', side_effect=AssertionError('legacy called adapter')):
             legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
             before = legacy.shaped_heights()

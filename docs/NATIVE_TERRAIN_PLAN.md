@@ -1,14 +1,17 @@
 # Native terrain and Lofoten visual review
 
 **State** — Complete. Native solo replay verified against the offline bake on macOS arm64.
-**Open** — Artistic review and promotion remain with themed worlds.
+**Open** — The single peak remains a developer preview on the original pack.
 **Done when** — An opt-in Lofoten experiment reproduces the offline mountain in game without Python,
 preserves navigation and existing packs, and has measured costs, reviewed captures and a documented contract.
-**Next** — Drive the experiment on GPU under the themed worlds plan.
-**Owners** — [Themed worlds](THEMED_WORLDS_PLAN.md) owns artistic acceptance and promotion.
+**Next** — The [full range](LOFOTEN_PROMOTION_PLAN.md) supersedes this trial for
+default Lofoten. [Themed worlds](THEMED_WORLDS_PLAN.md) owns further artistic work.
 [Procedural world](PROCEDURAL_WORLD.md) owns the shipped format and generation contract.
 
-## Constraints to carry forward
+## Original trial constraints
+
+The commands and handoffs below describe the trial before the pack changed. For current
+controls, use the [preview base and replay guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
 
 - Python owns recipe authoring, orchestration, reports and legacy generation. New reusable terrain
   math belongs in a data-only C17 library under `src/worldgen/` with caller-owned buffers. Keep file
@@ -74,7 +77,7 @@ evening lighting and shore polish follow separately. The existing camera drive a
 remain open. Photography mode, debug overlays, live sliders, seasonal variations, generated
 settlements and complete runtime worlds are follow-ups. No change to other tracks or shipping defaults.
 
-## Latest handoff
+## Handoff before range promotion
 
 - Use [themed worlds](THEMED_WORLDS_PLAN.md) for the next GPU drive. Keep the sharp spires.
   Review the protected shoulder wall, material colours and bright opening to the right.

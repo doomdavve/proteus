@@ -14,7 +14,6 @@ from world_recipe import GROUND_LIMIT_M
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'build' / 'terrain_bake'
 BASE_DIGEST = '135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887'
-LOFOTEN = ROOT / 'assets/worlds/lofoten/world.pack'
 PATCH = struct.Struct('<4sIIiiif64s')
 RANGE = struct.Struct('<4sIIiiII64s')
 SIDE = 53  # 400 m radius at 16 m plus a border for incident faces

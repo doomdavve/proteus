@@ -150,7 +150,10 @@ from the first: open water at least 300 m from land (farthest-point sampling of 
 the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
 when comparing with the shipped bakes: the bake function's own default is 16.
 
-**Lofoten range.** The default recipe sets `native_range_v2` to `true`. This requires
+**Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
+directly from the registered pack. The scene and ground already include the v2 terrain.
+Ordinary loads use the same water atlas and report no terrain overlay.
+The default recipe sets `native_range_v2` to `true`. This requires
 seed 22, an 8 m shore step and no `native_mountain_v1`. Build the helper once under
 `build/` and refresh it after changes to the native terrain code.
 
@@ -237,13 +240,20 @@ shared with water or structures before writing. Ground maxima use the raised fie
 before mesh rounding, rounded to the nearest centimetre with ties to even. No SCEN
 bounds are stored. Apply once to a fresh pack before building render tiles and bounds.
 
-**Experimental replay sidecars.** Export the missing inputs separately from the original
-Lofoten pack. The v1 export requires `terrain_bake`. The exporter validates the pack
-and both readers require the original content digest
+**Experimental replay sidecars.** For preview runs you can skip the legacy bake above
+and copy the original pack from the test fixture. This also works if a local bake uses
+different compression. Both versions use the registered water atlas.
+
+```sh
+mkdir -p build/lofoten-base
+cp tests/worldgen/lofoten-base/world.pack assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
+```
+
+Export the missing inputs separately from the original Lofoten pack. The v1 export
+requires `terrain_bake`. The exporter validates the pack and both readers require the
+original content digest
 `135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887`.
-If local compression produces a different digest, recover the original file with
-`git show 3bdc6e18:assets/worlds/lofoten/world.pack > build/lofoten-base/world.pack`
-in a checkout with that revision. The baked range rejects both preview formats.
+The baked range rejects both preview formats.
 
 ```sh
 python3 tools/native_terrain.py --baseline build/lofoten-base/world.pack --output build/ng8.terrain
@@ -292,9 +302,16 @@ buffers last only through replay. A rejected patch aborts the load. Leaving the 
 releases the modified mesh and ground storage once borrowers return their views.
 No file is rewritten. Reloading without the option restores the original terrain.
 
-To [check the v1 runtime result](TESTING.md#lanes-cases-and-timing) against the full offline bake above,
-use the preview base and its atlas. Bake a matching atlas for
-the candidate. The validator checks the complete mesh and ground grid including seams.
+To [check replay](TESTING.md#lanes-cases-and-timing) against the registered range, use
+the preview base and its atlas. The validator compares the complete mesh and ground
+grid byte for byte, including seams.
+
+```sh
+cmake --build build --target validate_terrain_mesh
+./build/validate_terrain_mesh build/lofoten-base/world.pack assets/worlds/lofoten/world.pack build/range.terrain
+```
+
+For v1, use the separate single peak bake above with its own matching atlas.
 
 ```sh
 cmake --build build --target validate_terrain_mesh water_atlas_bake

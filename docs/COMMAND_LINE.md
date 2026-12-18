@@ -132,16 +132,17 @@ saves, hosting and joining are refused with a message. A registered world that i
 reported at start. A pack's load is checked and bounded, but not what its frames cost or whether its
 water is sensible, so name only files you trust.
 
-`--terrain-patch FILE` adds the experimental single peak (v1) or mountain range (v2)
-to the original Lofoten pack.
-[Export the sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) once, then launch
-with `--world lofoten` or the matching `--world-pack FILE`. The game reports the overlay version
+`--world lofoten` includes the full mountain range. The registered pack rejects both
+preview patches. To compare the single peak (v1) or the full range (v2) with the original
+terrain, [prepare the original pack and export a sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+Launch that pack by path with `--terrain-patch FILE`. The game reports the overlay version
 and path separately from the original pack identity. A missing, damaged or mismatched patch
-stops the launch. Omit the option for the original terrain.
+stops the launch. Omit the patch on the original pack to see the old skyline.
 
 ```sh
-./build/wake_velocity --no-audio --world lofoten --terrain-patch build/range.terrain --demo --frames 120
-./build/wake_velocity --no-audio --world lofoten --terrain-patch build/ng8.terrain --demo --frames 120
+./build/wake_velocity --no-audio --world lofoten --demo --frames 120
+./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/range.terrain --demo --frames 120
+./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger
@@ -441,7 +442,7 @@ and 320×200 frames. Add `--renderer gpu` for a separate run with a graphics con
 
 ```sh
 python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/review-cpu
-python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack \
+python3 tools/world_review.py --pack build/lofoten-base/world.pack \
   --terrain-patch build/range.terrain --output build/range-cpu
 ```
 
@@ -452,8 +453,8 @@ X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coord
 settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
 The second command uses the [range sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
 Substitute `--terrain-patch build/ng8.terrain` for the single peak.
-The game includes `terrain_version` in the shot's world object. The runner records the
-patch SHA-256 separately and shows it alongside the pack digest in comparisons.
+Only a replayed patch adds `terrain_version` to the shot's world object. The runner
+records the patch SHA-256 separately and shows it alongside the pack digest in comparisons.
 
 Compare two captures in a new self-contained HTML file. The control appears on the left,
 with the candidate on the right. Each column gives the world identity and pack digest.
