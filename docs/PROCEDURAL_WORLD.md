@@ -220,8 +220,11 @@ requires a preview sidecar or an older pack. The manifest records the effective
 
 **Saltvik preview.** The offline `--saltvik` switch selects a dressing experiment
 for SALTVIK only. It requires seed 22 and a native v2 range, excludes
-`--legacy-terrain` and records `world_recipe.saltvik` in the manifest. The
-[showcase plan](SALTVIK_PLAN.md) tracks which details are available. The same
+`--legacy-terrain` and records `world_recipe.saltvik` in the manifest.
+The two rows mix red and ochre cabins on piles with open work bays. Planked
+wharves, braced jetties and fish drying racks occupy the existing dock cuts.
+The manifest still counts the original boathouse parcels. The cabin windows
+are static scenery. The [showcase plan](SALTVIK_PLAN.md) tracks progress. The same
 switch on the shot tool selects the village approach, both boathouse rows and
 the hillside at noon and sunset. Use fresh capture directories and a new HTML
 filename for each run. Comparison reads the view set from each manifest.

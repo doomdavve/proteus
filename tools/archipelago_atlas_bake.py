@@ -36,6 +36,7 @@ import world_pack
 import world_recipe
 import world_boulders
 import world_stamps
+import saltvik
 import bake_diagnostics as diagnostics
 from bake_diagnostics import BakeFailure
 
@@ -710,6 +711,8 @@ class AtlasWorld(gen.World):
 
     def draw_shed(self, plan, n, shed):
         with self.framed(self, shed['x'], shed['z'], shed['angle']):
+            if self.saltvik_preview(plan):
+                return saltvik.cabin(self, shed, n)
             rect = (0, 0, shed['length'] / 2, shed['width'] / 2, 1, 0)
             low = min(self.ground(*p) for p in settle.rect_points(rect, 2.0))
             floor = shed['base'] - .18
@@ -738,8 +741,13 @@ class AtlasWorld(gen.World):
 
     def dressing(self):
         self.structures = []
-        for start, end in self.docks:
-            self.dock(start, end)
+        preview = next((p for p in self.planner.plans if self.saltvik_preview(p)), None)
+        for dock in self.docks:
+            if preview and dock in preview.docks:
+                row = next((r for r in preview.rows if dock == r['wharf']), None)
+                saltvik.dock(self, *dock, row)
+            else:
+                self.dock(*dock)
         for plan in self.planner.plans:
             for n, house in enumerate(plan.houses):
                 self.draw_house(plan, n, house)
