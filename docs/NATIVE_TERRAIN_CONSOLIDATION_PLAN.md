@@ -1,10 +1,10 @@
 # Native terrain consolidation
 
-**State** — C4 complete. All three native Lofoten bakes pass the full pack regression.
-**Open** — Final build, full and worldgen suites, visual checks and demo.
+**State** — Complete. All three native Lofoten bakes pass the full pack regression.
+**Open** — Other platforms and toolchains remain unverified.
 **Done when** — One native terrain implementation preserves the approved Lofoten bake,
 legacy preview and v1 trial, with regression checks and an updated authoring contract.
-**Next** — Verify the branch and close this plan.
+**Next** — Resume TW4 in the [themed worlds plan](THEMED_WORLDS_PLAN.md).
 
 ## Scope
 
@@ -24,7 +24,7 @@ remain deferred.
   Preserve ordering and the interface to dock cutting and dressing.
 - [x] C4. Remove duplicate terrain generation, add a full bake regression and close the
   contract in [Procedural world](PROCEDURAL_WORLD.md). Record remaining limitations.
-- [ ] Verify. Build and run full and worldgen presets, compare pack outputs and check
+- [x] Verify. Build and run full and worldgen presets, compare pack outputs and check
   representative views and a demo with `--no-audio`.
 
 ## C1 evidence and handoff, 2026-12-18
@@ -103,3 +103,26 @@ dock cuts, water edge splits, rounding, indexing, dressing and packaging remain
 in use. See the [test lane](TESTING.md#lanes-cases-and-timing) for the new regression.
 Final verification can reuse local `build/c4-default`, `build/c4-legacy` and
 `build/c4-v1` with the shared atlas and both exported sidecars in `build/`.
+
+## Final verification, 2026-12-18
+
+On macOS arm64, the Debug build passed. In the sandbox, 685 of 702 tests passed
+with `ctest --preset full`. All 17 failures passed in an 18-test network rerun
+with local socket access. All seven tests in `ctest --preset worldgen` passed.
+
+The C4 default and legacy packs matched the registered and original files byte
+for byte. All three atlas copies matched the registered atlas. Replaying each
+sidecar on the legacy pack with `validate_terrain_mesh` reproduced the mesh and
+ground of its corresponding v1 or v2 bake.
+
+With audio off, `tools/world_review.py` captured the C4 default pack on CPU and GPU.
+All twelve inspected PNGs matched the approved range replay captures in
+`build/r4c-cpu` and `build/r4c-gpu` byte for byte. The skyline, village waterfront
+and cliff retained their noon and sunset silhouettes and GPU reflections.
+
+The silent GPU demo loaded the registered pack (seed 22, recipe 7, digest prefix
+`577c6d4d8a82`) and ran 137 ticks without a restart.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --renderer gpu --demo --frames 120
+```
