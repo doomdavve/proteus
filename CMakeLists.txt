@@ -182,6 +182,9 @@ if(TEST boat_plugin_author)
   list(APPEND PROTEUS_SLOW_TESTS boat_plugin_author boat_plugin_capture boat_plugin_stage)
 endif()
 # About 0.2-0.4 s each: they copy and check a temporary tree once per planted violation.
+if(TEST harbour_trace)
+  list(APPEND PROTEUS_SLOW_TESTS harbour_trace)
+endif()
 list(APPEND PROTEUS_SLOW_TESTS plugin_stage_backend_self_test plugin_data_boundary_self_test)
 # The coast-atlas/archipelago tool tests take 1-60 s each and carry the slow label in tests/tools.
 list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigation archipelago_exact

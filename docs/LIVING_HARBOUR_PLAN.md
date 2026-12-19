@@ -1,11 +1,11 @@
 # Living harbour
 
-**State** — O1 complete. Saltvik has a deterministic stock model and decision trace in core.
+**State** — O2 complete. Native Saltvik replay streams decisions and stocks as JSON Lines.
 The game still shows the [scheduled delivery](LIVING_SALTVIK_PLAN.md).
-**Open** — Headless replay, live inspection, visible outcomes and user review.
+**Open** — Live inspection, visible outcomes and user review.
 **Done when** — A replay and the game explain the same decisions at the same tick,
 and visual checks show their effects without changing navigation.
-**Next** — O2 headless replay and structured output.
+**Next** — O3 opt-in live inspection of the same simulation.
 
 ## Scope
 
@@ -15,7 +15,7 @@ defer G5j seed selection, TW2c, TW4, unrelated Citizen Ladder work, player jobs,
 autonomous routing, currency and multiplayer.
 
 - [x] O1. Add bounded stocks, decisions, transfer outcomes and read-only observations.
-- [ ] O2. Add an accelerated headless replay CLI with structured traces and summaries.
+- [x] O2. Add an accelerated headless replay CLI with structured traces and summaries.
 - [ ] O3. Inspect the same simulation in the game with opt-in developer controls.
 - [ ] O4. Show the outcomes, validate the scope and move the contract into the
   [world guide](PROCEDURAL_WORLD.md). Document commands and open items.
@@ -61,3 +61,25 @@ On macOS arm64 Debug the targeted builds and six CTest checks passed, including
 `saltvik`, `boat_world_pack.saltvik` and its fixture, `boat_core_boundary`,
 `module_includes` and `test_time`. The core test also passed three repeated runs.
 No game integration, manual playback or user acceptance in this step.
+
+## O2 · 2026-12-19
+
+The [replay commands](COMMAND_LINE.md) load the registered Lofoten pack and check
+`saltvik_service(&wake_world()->life)`. Replay sends every event to stdout through
+the sink and leaves the world before graphics or audio setup. For O3, reuse
+`WakeHarbour.config` and `wake_harbour_option` in
+[the native adapter](../apps/wake_velocity/wake_velocity_harbour.h). Allow the
+settings with the inspection flag in `study`, keeping replay exclusive. Initialize
+a separate caller-owned simulation for play after checking the scene, then advance
+through the absolute world tick, including any clock offset. See O1 for rewinds.
+
+On macOS arm64 Debug the targeted game build and six CTest checks passed
+(`harbour_trace`, `saltvik`, `wake_world_cli`, its pack fixture, `module_includes`
+and `test_time`). Silent 900-second runs repeated byte for byte at defaults.
+A local cross-check advanced core one second at a time without a sink and wrote
+new history entries through the same formatter. All 51 event lines matched,
+including the 19 evicted by the end. At tick 108000 there were seven returns,
+15 fish landed and eight collected. Seed 1 changed the first haul to two.
+Rack 1 blocked carrying at tick 20506, then collection freed space and carrying
+resumed. Tests include malformed options and a different pack under the same ID.
+No live comparison, visual review or user acceptance yet.

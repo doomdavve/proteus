@@ -146,6 +146,27 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
+For a native [Saltvik replay](LIVING_HARBOUR_PLAN.md), use `--world lofoten` with
+`--harbour-trace SECONDS` (whole seconds from 0 to 86400). The game verifies the packed
+service and runs the fish simulation without a window, audio or real-time waits.
+Only `--no-audio` and the following harbour settings can accompany this pair.
+
+- `--harbour-seed N` controls catches (0–4294967295, default 2).
+- `--harbour-ground N`, `--harbour-landing N` and `--harbour-rack N` set capacities
+  of 1–12 fish (defaults 7, 4 and 4). `--harbour-hold N` accepts 1–3 (default 3).
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --harbour-trace 900 >build/saltvik.jsonl
+./build/wake_velocity --no-audio --world lofoten --harbour-trace 900 --harbour-rack 1 >build/saltvik-rack1.jsonl
+./build/wake_velocity --no-audio --world lofoten --harbour-trace 900 --harbour-seed 1 >build/saltvik-seed1.jsonl
+```
+
+Standard output is JSON Lines. The first record gives the configuration and inclusive
+end tick at 120 Hz. Each event gives the actor, chosen action, quantity, options in
+tie-break order with scores and reasons, and stocks before and after. Timed effects
+have empty options. The summary counts events, decisions, waits, completed returns
+and fish by action, then gives final stock. Diagnostics go to standard error.
+
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger
 engine in free boating; the cabin boat reaches about 25 knots on calm water; the Grodan is a
 15 m canal tour boat, about 8 knots, whose default camera sits 12 m farther back and 4 m higher.

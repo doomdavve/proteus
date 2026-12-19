@@ -480,3 +480,9 @@ if(Python3_FOUND)
   set_tests_properties(wake_world_cli wake_world_title PROPERTIES FIXTURES_REQUIRED world_packs
     LABELS cpu TIMEOUT 240 PASS_REGULAR_EXPRESSION "world_cli=ok")
 endif()
+
+if(NOT EMSCRIPTEN AND Python3_FOUND)
+  add_test(NAME harbour_trace COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/app/harbour_trace.py $<TARGET_FILE:wake_velocity>)
+  set_tests_properties(harbour_trace PROPERTIES LABELS cpu TIMEOUT 180)
+endif()

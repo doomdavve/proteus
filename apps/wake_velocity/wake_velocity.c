@@ -54,6 +54,9 @@
 #include "wake_velocity/wake_velocity_servers.h"
 #include "wake_velocity/wake_velocity_work.h"
 #include "wake_velocity/wake_velocity_worlds.h"
+#ifndef __EMSCRIPTEN__
+#include "wake_velocity/wake_velocity_harbour.h"
+#endif
 #if !defined(__EMSCRIPTEN__)
 #include "wake_velocity/wake_velocity_bridge.h"
 #endif
@@ -203,6 +206,13 @@ static void usage(void)
     cli_usage_line(
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
     cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
+#ifndef __EMSCRIPTEN__
+    cli_usage_line(stdout, "--harbour-trace SECONDS",
+        "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
+    cli_usage_line(stdout, "--harbour-seed N", "Catch seed (uint32, default 2)");
+    cli_usage_line(stdout, "", "--harbour-ground/--harbour-landing/--harbour-rack N (1..12)");
+    cli_usage_line(stdout, "--harbour-hold N", "Hold capacity in fish (1..3)");
+#endif
     cli_usage_line(stdout, "--world-pack FILE", "A world pack file named explicitly (developers)");
     cli_usage_line(stdout, "--terrain-patch FILE",
         "Experimental native solo terrain for a matching world pack");
@@ -919,6 +929,9 @@ static BoatPluginMusic *load_world_music(const char *world_id, const char *world
 
 static int study(int argc, char **argv)
 {
+#ifndef __EMSCRIPTEN__
+    WakeHarbour harbour = { .config = saltvik_defaults() };
+#endif
     study_failure[0] = 0;
     WakeLightingReview lighting_review = { 0 };
     // Read by cleanup:, which early exits reach before the capture setup below.
@@ -1001,6 +1014,14 @@ static int study(int argc, char **argv)
             if (!location)
                 goto invalid;
             location_set = true;
+#ifndef __EMSCRIPTEN__
+        } else if (!strncmp(argv[i], "--harbour-", 10)) {
+            if (i + 1 >= argc || !wake_harbour_option(&harbour, argv[i], argv[i + 1])) {
+                fprintf(stderr, "Invalid harbour option or value for %s.\n", argv[i]);
+                return 1;
+            }
+            ++i;
+#endif
         } else if (strcmp(argv[i], "--world") == 0 && i + 1 < argc) {
             world_id = argv[++i];
         } else if (strcmp(argv[i], "--world-pack") == 0 && i + 1 < argc) {
@@ -1219,6 +1240,22 @@ static int study(int argc, char **argv)
             goto invalid;
         }
     }
+#ifndef __EMSCRIPTEN__
+    // Only the world pair and harbour pairs are meaningful here. main removes --no-audio.
+    if (harbour.options
+        && (!harbour.trace || !world_id || strcmp(world_id, "lofoten")
+            || (unsigned)argc != 3 + 2 * harbour.options)) {
+        fprintf(stderr, "Use --world lofoten --harbour-trace SECONDS with only harbour options.\n");
+        return 1;
+    }
+    if (harbour.trace) {
+        SetTraceLogLevel(LOG_NONE);
+        if (!enter_world(world_id, NULL, NULL))
+            return 1;
+        bool ok = wake_harbour_trace(&harbour, &wake_world()->life);
+        return wake_world_leave() && ok ? 0 : 1;
+    }
+#endif
     // A pack world is free boating in its own water: every other mode names its reason.
     const bool pack_world = world_id || world_file;
     if (terrain && !pack_world) {

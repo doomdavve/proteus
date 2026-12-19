@@ -1,0 +1,105 @@
+#include "wake_velocity/wake_velocity_harbour.h"
+#include "core/boat_clock.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+
+bool wake_harbour_option(WakeHarbour *h, const char *flag, const char *value)
+{
+    if (!value || !*value)
+        return false;
+    uint64_t n = 0;
+    for (; *value; ++value) {
+        if (*value < '0' || *value > '9')
+            return false;
+        n = n * 10 + (unsigned)(*value - '0');
+        if (n > UINT32_MAX)
+            return false;
+    }
+    if (!strcmp(flag, "--harbour-trace") && !h->trace && n <= 86400) {
+        h->trace = true;
+        h->seconds = (unsigned)n;
+    } else if (!strcmp(flag, "--harbour-seed"))
+        h->config.seed = (uint32_t)n;
+    else if (!n || n > SALTVIK_CAPACITY)
+        return false;
+    else if (!strcmp(flag, "--harbour-ground"))
+        h->config.ground = (unsigned)n;
+    else if (!strcmp(flag, "--harbour-hold") && n <= SALTVIK_BOX)
+        h->config.hold = (unsigned)n;
+    else if (!strcmp(flag, "--harbour-landing"))
+        h->config.landing = (unsigned)n;
+    else if (!strcmp(flag, "--harbour-rack"))
+        h->config.rack = (unsigned)n;
+    else
+        return false;
+    ++h->options;
+    return true;
+}
+
+static void stock(SaltvikStock s)
+{
+    printf("{\"ground\":%u,\"hold\":%u,\"landing\":%u,\"carried\":%u,\"drying\":%u,"
+           "\"dry\":%u,\"renewed\":%u,\"collected\":%u}",
+        s.ground, s.hold, s.landing, s.carried, s.drying, s.dry, s.renewed, s.collected);
+}
+
+typedef struct {
+    unsigned decisions, waits;
+    unsigned fish[SALTVIK_RENEW + 1];
+} Totals;
+
+static void emit(void *context, const SaltvikEvent *e)
+{
+    Totals *t = context;
+    t->decisions += e->count != 0;
+    t->waits += e->action == SALTVIK_WAIT;
+    t->fish[e->action] += e->quantity;
+    // All strings are fixed identifiers from core.
+    printf("{\"type\":\"event\",\"id\":%u,\"tick\":%" PRIu64 ",\"actor\":\"%s\","
+           "\"action\":\"%s\",\"quantity\":%u,\"options\":[",
+        e->id, e->tick, saltvik_actor_name(e->actor), saltvik_action_name(e->action), e->quantity);
+    for (unsigned i = 0; i < e->count; ++i) {
+        const SaltvikOption *o = &e->options[i];
+        printf("%s{\"action\":\"%s\",\"quantity\":%u,\"score\":%u,\"reason\":\"%s\"}", i ? "," : "",
+            saltvik_action_name(o->action), o->quantity, o->score, saltvik_reason_name(o->reason));
+    }
+    printf("],\"before\":");
+    stock(e->before);
+    printf(",\"after\":");
+    stock(e->after);
+    puts("}");
+}
+
+bool wake_harbour_trace(const WakeHarbour *h, const BoatSceneDefinition *scene)
+{
+    Saltvik sim;
+    SaltvikConfig c = h->config;
+    if (!saltvik_service(scene) || !saltvik_init(&sim, c)) {
+        fprintf(stderr, "Harbour trace requires a compatible Saltvik service and capacities.\n");
+        return false;
+    }
+    uint64_t end = (uint64_t)h->seconds * BOAT_TICK_HZ;
+    printf(
+        "{\"type\":\"config\",\"world\":\"lofoten\",\"hz\":%d,\"seconds\":%u,\"end_tick\":%" PRIu64
+        ",\"seed\":%" PRIu32 ",\"ground\":%u,\"hold\":%u,\"landing\":%u,\"rack\":%u}\n",
+        BOAT_TICK_HZ, h->seconds, end, c.seed, c.ground, c.hold, c.landing, c.rack);
+    Totals totals = { 0 };
+    if (!saltvik_advance(&sim, end, emit, &totals))
+        return false;
+    const SaltvikSnapshot *s = saltvik_snapshot(&sim);
+    printf("{\"type\":\"summary\",\"tick\":%" PRIu64 ",\"trips\":%u,\"events\":%u,"
+           "\"decisions\":%u,\"waits\":%u,\"fish\":{",
+        s->tick, s->trips, s->count + s->dropped, totals.decisions, totals.waits);
+    for (unsigned a = SALTVIK_HAUL; a <= SALTVIK_RENEW; ++a)
+        printf("%s\"%s\":%u", a == SALTVIK_HAUL ? "" : ",", saltvik_action_name(a), totals.fish[a]);
+    printf("},\"stock\":");
+    stock(s->stock);
+    puts("}");
+    if (fflush(stdout) || ferror(stdout)) {
+        fprintf(stderr, "Could not write harbour trace.\n");
+        return false;
+    }
+    return true;
+}
