@@ -159,3 +159,9 @@ On macOS, the Release `ci` build selected 143 of the allowed 150 checks.
 Both `saltvik` and `terrain_field` use explicit `CHECK` failures that remain
 active with `NDEBUG`. They passed alongside `ci_lane_budget` in 0.71 s total
 on the first run and 0.08 s on repeat. These timings cover the three tests only.
+
+On macOS, the silent Debug `harbour_trace` test passed with the 48-second
+departure checked through `--title-start lofoten` against the direct replay.
+The three-second CPU image matched `--world lofoten --waves` byte for byte.
+The Release inspector showed rest at 18:00 with `--clock 225 --time 0`.
+These automated START checks bypass the menu. A human PLACE selection remains open.

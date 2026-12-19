@@ -263,8 +263,9 @@ package for another location, fails with an explicit message. The title's single
 panel selects Standard, Harbor life, the Grodan tour or the canal tour for `outer` on native and
 web builds. Both tours are `proteus.grodan`: the Grodan tour always uses the Grodan, as
 `--package proteus.grodan --skin grodan` does, and the canal tour keeps your livery. `--title-start PLACE` takes the title's START path with default settings, without the menu,
-so tests can prove each PLACE opens (`basin`, `archipelago`, `outer`, `outer-standard`, `outer-harbor-life`,
-`outer-grodan`, `outer-canal-tour`, `outer-working-harbour`, `basin-trial`); further options follow it.
+so tests can open built-in places (`basin`, `archipelago`, `outer`, `outer-standard`, `outer-harbor-life`,
+`outer-grodan`, `outer-canal-tour`, `outer-working-harbour`, `basin-trial`)
+or a registered native world such as `--title-start lofoten`. Further options follow it.
 With `--title-start`, `--resolution 2x`, `--resolution high` or `--hdr on` overrides the title's
 default smoothing. Explicit `--gpu-aa` still conflicts with each of these choices.
 
@@ -394,12 +395,13 @@ day/night cycle), and 0..600 for replays. Use `--demo-idle` to review the same h
 as the cycle and local boats advance.
 
 `--daylight day|sunset|dusk` selects a fixed legacy lighting preset (default day); a numeric
-phase 0..1 blends between them. In the title, SETTINGS → GRAPHICS → LIGHTING cycles 27 fixed choices:
-DAY (default), SUNSET, DUSK, then 00:00 through 23:00. The choice is remembered per local player
+phase 0..1 blends between them. In the title, SETTINGS → GRAPHICS → LIGHTING offers 27 choices
+including DAY (default), SUNSET, DUSK and 00:00 through 23:00. The choice is remembered per local player
 and injected into new solo, joined and hosted sessions. Working Harbour keeps its saved
-cycle; Skerry Reach uses its noon-start cycle when the title choice is DAY. Other saved
-lighting choices stay fixed in Skerry Reach. The same `lighting` key stores exact
-legacy names or versioned `hour-v1:HH`; malformed values and unknown versions fall back to Day.
+cycle. Skerry Reach and generated worlds start their lighting cycle at noon with DAY.
+Other title choices fix the lighting there while the world clock advances.
+The same `lighting` key stores exact legacy names or versioned `hour-v1:HH` values.
+Malformed values and unknown versions fall back to Day.
 Explicit CLI launches use their own options rather than the saved title choice.
 
 `--lighting-hour H` is the fixed full-day override. Any finite hour wraps into

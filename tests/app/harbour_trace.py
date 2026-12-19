@@ -81,17 +81,17 @@ run("--world", "other", "--harbour-trace", "1", fail=True)
 
 # Read the actual view attached to a scripted CPU frame. A late start and a
 # scripted drive together exercise the clock offset and the capped history.
-def inspect(clock, time, *options):
+def inspect(clock, time, *options, launch=world):
     with tempfile.TemporaryDirectory() as folder:
-        log = run(*world, "--harbour-inspect", "--clock", clock, "--time", time,
+        log = run(*launch, "--harbour-inspect", "--clock", clock, "--time", time,
                   "--renderer", "cpu", "--screenshot", str(Path(folder) / "view.png"),
                   "--verbose", *options, diagnostics=True)
     prefix = b"Saltvik: "
     return [json.loads(line[len(prefix):]) for line in log.splitlines() if line.startswith(prefix)]
 
 
-def check_view(stream, tick, status, ground="none", *options):
-    *recent, view = inspect(str(tick / 120), "0", *options)
+def check_view(stream, tick, status, ground="none", *options, launch=world):
+    *recent, view = inspect(str(tick / 120), "0", *options, launch=launch)
     prefix = [e for e in stream if e["tick"] <= tick]
     assert recent == prefix[-32:] and view["tick"] == tick, (tick, view)
     assert view["stock"] == (prefix[-1]["after"] if prefix else stream[0]["before"])
@@ -106,7 +106,7 @@ for key in snapshot.keys() - {"type", "dropped"}:
     assert snapshot[key] == summary[key], key
 
 check_view(events, 0, "moored")
-check_view(events, 5760, "trip", "far")
+check_view(events, 5760, "trip", "far", launch=("--title-start", "lofoten"))
 check_view(events, 9665, "return", "far")
 check_view(extra, 9665, "cast", "far", "--harbour-seed", "1")
 check_view(extra, 10025, "return", "far", "--harbour-seed", "1")

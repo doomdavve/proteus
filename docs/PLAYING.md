@@ -147,9 +147,13 @@ recipe and alternate-seed review commands. Public downloads and the hosted brows
 only when a release containing this work is published.
 
 The native game also lists generated worlds on PLACE, after the built-in ones, from its
-[registry](PROCEDURAL_WORLD.md#world-registry). Choose LOFOTEN or run
+[registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → LOFOTEN → START**
+or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
 ferry routes beneath the full granite range. You start facing Saltvik.
+Press **F10** to follow the fishing crew and see the local clock. Leave LIGHTING
+on **DAY** (the default) to watch the sky change from noon onward. Other lighting
+choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
 **Watch the Saltvik fishing trip.** A skiff leaves the five-cabin pier 48 seconds
@@ -179,7 +183,7 @@ Hold Backspace for one second to restart at the same clock.
 ./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 101 --start -60,-123,-167
 ```
 
-Press **F10** in Saltvik to see the local clock, current fishing ground,
+The **F10** panel in Saltvik shows the current fishing ground,
 near and far stocks, and skipped departures. Below them, the arrow marks
 the crew's latest choice. **J** and **K** browse recent events while the
 clock runs. **End** follows live decisions again.
