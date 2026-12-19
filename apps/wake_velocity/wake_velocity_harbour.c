@@ -39,12 +39,62 @@ bool wake_harbour_option(WakeHarbour *h, const char *flag, const char *value)
     return true;
 }
 
+const SaltvikEvent *wake_harbour_last(const Saltvik *sim, SaltvikActor actor)
+{
+    for (unsigned i = saltvik_snapshot(sim)->count; i > 0; --i) {
+        const SaltvikEvent *e = saltvik_event(sim, i - 1);
+        if (e->actor == actor)
+            return e;
+    }
+    return NULL;
+}
+
+// Intent during a trip, including packing and handoff. Never preview the resolved path.
+static const char *status(const Saltvik *sim)
+{
+    const SaltvikSnapshot *s = saltvik_snapshot(sim);
+    if (s->trip.ground) {
+        const SaltvikEvent *last = wake_harbour_last(sim, SALTVIK_FISHER);
+        return last && (last->action == SALTVIK_CAST || last->action == SALTVIK_RETURN)
+            ? saltvik_action_name(last->action)
+            : "trip";
+    }
+    if (!s->stock.hold && s->slots == SALTVIK_TRIPS)
+        return "finished";
+    if (!saltvik_daylight_ticks(s->tick))
+        return "resting";
+    return s->stock.hold ? "unload" : "moored";
+}
+
+static unsigned local_minutes(uint64_t tick)
+{
+    return boat_local_tick(tick) * 60 / BOAT_HOUR_TICKS;
+}
+
+WakeHarbourState wake_harbour_state(const Saltvik *sim)
+{
+    const SaltvikSnapshot *s = saltvik_snapshot(sim);
+    unsigned minutes = local_minutes(s->tick);
+    return (WakeHarbourState) { .status = status(sim),
+        .skipped = s->slots - s->trips - (s->trip.ground != SALTVIK_NONE),
+        .hour = minutes / 60,
+        .minute = minutes % 60 };
+}
+
+static void clock_fields(FILE *out, uint64_t tick)
+{
+    unsigned minutes = local_minutes(tick);
+    fprintf(out, "\"local\":\"%02u:%02u\",\"daylight_ticks\":%u,", minutes / 60, minutes % 60,
+        saltvik_daylight_ticks(tick));
+}
+
 static void stock(FILE *out, SaltvikStock s)
 {
     fprintf(out,
-        "{\"ground\":%u,\"hold\":%u,\"landing\":%u,\"carried\":%u,\"drying\":%u,"
-        "\"dry\":%u,\"renewed\":%u,\"collected\":%u}",
-        s.ground, s.hold, s.landing, s.carried, s.drying, s.dry, s.renewed, s.collected);
+        "{\"ground\":%u,\"near\":%u,\"far\":%u,\"hold\":%u,\"landing\":%u,\"carried\":%u,"
+        "\"drying\":%u,\"dry\":%u,\"renewed\":%u,\"collected\":%u}",
+        s.ground, s.near, s.far, s.hold, s.landing, s.carried, s.drying, s.dry, s.renewed,
+        s.collected);
 }
 
 typedef struct {
@@ -52,13 +102,28 @@ typedef struct {
     unsigned fish[SALTVIK_RENEW + 1];
 } Totals;
 
+static void current(FILE *out, const Saltvik *sim)
+{
+    const SaltvikSnapshot *s = saltvik_snapshot(sim);
+    WakeHarbourState now = wake_harbour_state(sim);
+    clock_fields(out, s->tick);
+    fprintf(out,
+        "\"tick\":%" PRIu64 ",\"status\":\"%s\",\"active_ground\":\"%s\","
+        "\"slots\":%u,\"skipped\":%u,\"trips\":%u,\"stock\":",
+        s->tick, now.status, saltvik_ground_name(s->trip.ground), s->slots, now.skipped, s->trips);
+    stock(out, s->stock);
+}
+
 static void event(FILE *out, const SaltvikEvent *e)
 {
     // All strings are fixed identifiers from core.
+    fputc('{', out);
+    clock_fields(out, e->tick);
     fprintf(out,
-        "{\"type\":\"event\",\"id\":%u,\"tick\":%" PRIu64 ",\"actor\":\"%s\","
+        "\"type\":\"event\",\"id\":%u,\"tick\":%" PRIu64 ",\"actor\":\"%s\",\"ground\":\"%s\","
         "\"action\":\"%s\",\"quantity\":%u,\"options\":[",
-        e->id, e->tick, saltvik_actor_name(e->actor), saltvik_action_name(e->action), e->quantity);
+        e->id, e->tick, saltvik_actor_name(e->actor), saltvik_ground_name(e->ground),
+        saltvik_action_name(e->action), e->quantity);
     for (unsigned i = 0; i < e->count; ++i) {
         const SaltvikOption *o = &e->options[i];
         fprintf(out, "%s{\"action\":\"%s\",\"quantity\":%u,\"score\":%u,\"reason\":\"%s\"}",
@@ -99,13 +164,13 @@ bool wake_harbour_trace(const WakeHarbour *h, const BoatSceneDefinition *scene)
     if (!saltvik_advance(&sim, end, emit, &totals))
         return false;
     const SaltvikSnapshot *s = saltvik_snapshot(&sim);
-    printf("{\"type\":\"summary\",\"tick\":%" PRIu64 ",\"trips\":%u,\"events\":%u,"
+    printf("{\"type\":\"summary\",\"events\":%u,"
            "\"decisions\":%u,\"waits\":%u,\"fish\":{",
-        s->tick, s->trips, s->count + s->dropped, totals.decisions, totals.waits);
+        s->count + s->dropped, totals.decisions, totals.waits);
     for (unsigned a = SALTVIK_HAUL; a <= SALTVIK_RENEW; ++a)
         printf("%s\"%s\":%u", a == SALTVIK_HAUL ? "" : ",", saltvik_action_name(a), totals.fish[a]);
-    printf("},\"stock\":");
-    stock(stdout, s->stock);
+    printf("},");
+    current(stdout, &sim);
     puts("}");
     if (fflush(stdout) || ferror(stdout)) {
         fprintf(stderr, "Could not write harbour trace.\n");
@@ -145,10 +210,7 @@ void wake_harbour_report(const Saltvik *sim)
         fputs("Saltvik: ", stderr);
         event(stderr, saltvik_event(sim, i));
     }
-    fprintf(stderr,
-        "Saltvik: {\"type\":\"snapshot\",\"tick\":%" PRIu64
-        ",\"trips\":%u,\"dropped\":%u,\"stock\":",
-        s->tick, s->trips, s->dropped);
-    stock(stderr, s->stock);
+    fprintf(stderr, "Saltvik: {\"type\":\"snapshot\",\"dropped\":%u,", s->dropped);
+    current(stderr, sim);
     fputs("}\n", stderr);
 }

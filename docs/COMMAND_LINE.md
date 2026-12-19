@@ -164,22 +164,30 @@ Only `--no-audio` and the following harbour settings can accompany this pair.
 ```
 
 Standard output is JSON Lines. The first record gives the configuration and inclusive
-end tick at 120 Hz. Each event gives the actor, chosen action, quantity, options in
-tie-break order with scores and reasons, and stocks before and after. Timed effects
-have empty options. The summary counts events, decisions, waits, completed returns
-and fish by action, then gives final stock. Diagnostics go to standard error.
+end tick at 120 Hz. Each event gives local time (HH:MM), ticks remaining until
+18:00 (zero outside work hours), actor, fishing ground, action, quantity and
+stocks before and after. Ground stock is the sum of near and far. Options
+include scores and reasons in tie-break order. Timed effects have no options.
+A haul and the choice to return or cast again share a tick. Only transfers
+move fish. The summary counts events, decisions, waits and fish by action.
+It also reports current state and stocks. Of the departure slots considered,
+each is skipped, a completed trip or the one active trip. Diagnostics go to
+standard error.
 
-Compare two complete traces of equal duration and seed with Python 3. Open the
+Compare two complete traces of equal duration with Python 3. Open the
 resulting HTML file locally. It includes both runs and needs no server.
 
 ```sh
 python3 tools/compare_harbour.py build/saltvik.jsonl build/saltvik-rack1.jsonl -o build/saltvik-compare.html
+python3 tools/compare_harbour.py build/saltvik.jsonl build/saltvik-seed1.jsonl -o build/saltvik-cast.html
 ```
 
 The viewer opens at the first event difference, or the end for identical runs.
-Drag to a tick or step through events in file order within each tick. Use the
-full rack, landing and hold buttons to find the first option blocked by each
-limit in either run. The check mark identifies the chosen option.
+Drag to a tick or step through events in file order within each tick. Use
+**Extra cast** to compare the first return with seed 1's second cast at tick
+9665. **First too late** shows why only the near trip fits before 18:00.
+Jump to dusk, dawn, the first skipped trip or the first full rack, landing
+or hold in either run. The check mark identifies the chosen option.
 
 To watch those decisions in the native game, use `--harbour-inspect` with
 `--world lofoten`. It accepts the same seed and capacity settings. The clock
@@ -194,6 +202,11 @@ capture the panel at the first handoff.
 - **F10** shows or hides the panel during play in a compatible Saltvik world.
   Stocks advance either way. Rack use includes places reserved for carried fish.
   Ready counts dry fish. Renewed and collected are totals since tick zero.
+- The local clock starts at noon. **Now** shows the fisher's current intent
+  and ground. A trip starts with the destination choice. A cast means another
+  haul, and return includes packing and handoff. Unload means fish remain
+  aboard at the pier. Rest begins at 18:00, even between departure slots.
+  Fixed lighting leaves this clock running.
 - The two crew rows show each actor's last action, quantity and approximate time
   in seconds. The lower panel follows the latest decision. The arrow marks the
   highest eligible score. Amber reasons explain blocked alternatives.
@@ -204,7 +217,8 @@ capture the panel at the first handoff.
 - For an exact comparison with replay, combine `--harbour-inspect`, `--verbose`
   and `--screenshot`. The image omits the HUD. Lines starting with `Saltvik: `
   on standard error give the view's retained events as JSON followed by its
-  tick, completed trips, number of evicted events and current stock.
+  tick, local time, daylight ticks, current status and ground, slots, skipped
+  departures, completed trips, number of evicted events and current stock.
 
 To see the effect of one rack place, compare the pier at the first blocked
 choice and the next carry. The first shot shows two fish waiting beside the

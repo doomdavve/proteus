@@ -1,11 +1,11 @@
 # Saltvik fishing decisions
 
-**State** — A2 complete. The [core](../src/core/saltvik.h) chooses trips, fishing
-grounds and returns. The skiff follows those decisions on the archipelago clock.
-**Open** — Inspection, crew poses and verification.
+**State** — A3 complete. The skiff follows the [fisher's decisions](../src/core/saltvik.h).
+Live inspection, replay and comparison show those decisions and their reasons.
+**Open** — Crew poses and verification.
 **Done when** — Hull, contact, visible work, live decisions and replay agree at
 the same tick, including rest, shortened trips and skipped departures.
-**Next** — A3. Expose decisions and reasons in inspection, replay and comparison.
+**Next** — A4. Match the crew, catch and handoffs to actual trips and rest.
 
 ## Scope
 
@@ -17,7 +17,7 @@ free routing. Keep the packed timetable and the skiff's existing circle.
 - [x] A1. Choose trips and casts in core and derive a bounded itinerary.
 - [x] A2. Resolve and bind the actual hull, berth and contacts. Check both stops,
   the shorter and longer trips, skipped slots and navigation safety.
-- [ ] A3. Expose decisions and reasons in live inspection, replay and comparison.
+- [x] A3. Expose decisions and reasons in live inspection, replay and comparison.
 - [ ] A4. Show the fisher working or resting and the actual handoffs. Move the
   contract into the [world guide](PROCEDURAL_WORLD.md) and update the
   [player](PLAYING.md) and [command](COMMAND_LINE.md) guides.
@@ -82,3 +82,28 @@ for each configuration. The default first return is 12610, unloading 12946,
 pickup 13306. Seed 1 returns at 12970. The second default stop spans
 [22110, 22710) and the skiff returns at 26610. Check rest and backlog against
 live events instead of counting 120 completed trips.
+
+## A3 · 2026-12-19
+
+[Inspection and replay](COMMAND_LINE.md#saltvik-replay-and-inspection) show local
+time, near and far stocks, the active ground and intent, completed trips and
+skipped departures. The last choice remains visible through timed effects.
+The comparison accepts different catch seeds over the same duration.
+
+On macOS, built `wake_velocity` and passed `harbour_trace`, `saltvik`,
+`module_includes` and `test_time`. Silent CPU views matched the event history,
+including both choices at 9665, the near return at 22410, dusk at 27000 and
+dawn at 81000 under fixed lighting. At 900 seconds default and seed 1 landed
+seven and eight fish respectively. Rack 1 skipped five departures against
+four by default. A local Node check exercised stepping, seeking and jumps
+in both comparisons. Traces of 0, 81, 225 and 86400 seconds with one landing
+and rack place also loaded. Browser layout, final visual review, full tests
+and user acceptance remain open.
+
+### Crew handoff
+
+The live status describes intent. Return covers packing and unloading as
+well as the journey home. Use the actual service pose for animation.
+The last decision at dusk can still be the landing at 26946. Check
+`saltvik_daylight_ticks` independently of recent events. The dockworker still
+picks up fish at 27706 while the fisher rests.

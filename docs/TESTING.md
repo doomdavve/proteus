@@ -475,8 +475,10 @@ blocked work and recovery, transfer limits and conservation through the final
 collection. Run it with `ctest --test-dir build -R '^saltvik$'`.
 
 The native `harbour_trace` test compares the [Saltvik replay](COMMAND_LINE.md#saltvik-replay-and-inspection)
-with the simulation attached to scripted CPU views, including a late start after
-history wraps, a blocked decision on its exact tick and a second seed. Use
+with the simulation attached to scripted CPU views. It covers late starts after
+history wraps, exact decision ticks, a second cast, skipped departures, dusk and
+dawn under fixed lighting. It also checks comparison data for different seeds
+and rack sizes and rejects damaged or mismatched traces. Use
 `ctest --test-dir build -R '^harbour_trace$' --output-on-failure`.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
