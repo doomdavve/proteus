@@ -170,9 +170,10 @@ ctest --preset ci
 ```
 
 The `ci` target builds the game and selected validators, then checks the actual discovered
-CTest lane. `cmake/CI.cmake` owns the selection: fast boat handling, codec/session protocol,
-Lua descriptor/state/catalog, room-package, cargo, save/file/input and lighting checks;
-source/library boundaries; and one basin plus one mapped CPU asset-loading capture.
+CTest lane. `cmake/CI.cmake` selects fast boat handling, codec/session protocol,
+Lua descriptor/state/catalog, room-package, cargo, save/file/input and lighting checks.
+It also selects `saltvik` for fishing decisions and `terrain_field` for native terrain,
+source/library boundaries and one basin plus one mapped CPU asset-loading capture.
 Only quick cases from the selected validator families are promoted. The guard rejects fewer
 than 50 or more than 150 checks, missing essential checks, and disabled/GPU/exhaustive cases.
 Its own test covers those failure paths. The local preset's ten-second timeout is CTest's
@@ -415,7 +416,7 @@ runs them nightly, and the macOS and Linux workflows run them on manual dispatch
 release tags. See `AGENTS.md` for the module and data list.
 
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
-`quick` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
+`quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks
 slope colours, winding and rejection of degenerate faces. The v2 range checks cover
 seed and grid rejection, repeatability, ridge and pass heights, the transition to protected

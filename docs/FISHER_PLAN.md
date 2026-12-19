@@ -152,3 +152,10 @@ The silent Lofoten GPU demo ran 10,000 frames with the inspector open,
 `--clock 180 --time-scale 8 --demo --demo-idle`. It advanced 110,579 ticks
 through the night and into the following afternoon, ending at tick 132179
 with zero restarts. User review remains open.
+
+## Routine CI · 2026-12-19
+
+On macOS, the Release `ci` build selected 143 of the allowed 150 checks.
+Both `saltvik` and `terrain_field` use explicit `CHECK` failures that remain
+active with `NDEBUG`. They passed alongside `ci_lane_budget` in 0.71 s total
+on the first run and 0.08 s on repeat. These timings cover the three tests only.
