@@ -148,7 +148,7 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 
 ### Saltvik replay and inspection
 
-For a native [Saltvik replay](LIVING_HARBOUR_PLAN.md), use `--world lofoten` with
+For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with
 `--harbour-trace SECONDS` (whole seconds from 0 to 86400). The game verifies the packed
 service and runs the fish simulation without a window, audio or real-time waits.
 Only `--no-audio` and the following harbour settings can accompany this pair.
@@ -205,6 +205,15 @@ capture the panel at the first handoff.
   and `--screenshot`. The image omits the HUD. Lines starting with `Saltvik: `
   on standard error give the view's retained events as JSON followed by its
   tick, completed trips, number of evicted events and current stock.
+
+To see the effect of one rack place, compare the pier at the first blocked
+choice and the next carry. The first shot shows two fish waiting beside the
+worker. In the second the worker carries one fish after collecting the dry catch.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --renderer cpu --camera-distance 8 --camera-height 4 --lighting-hour 16 --clock 171 --start -55,-119,166 --time 1 --screenshot build/saltvik-wait.png
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --renderer cpu --camera-distance 8 --camera-height 4 --lighting-hour 16 --clock 423 --start -62,-116,-150 --time 1 --screenshot build/saltvik-carry.png
+```
 
 ### Solo boats
 

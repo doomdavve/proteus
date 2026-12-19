@@ -1,7 +1,7 @@
 # Living Saltvik
 
 **State** — Complete. Default Lofoten includes the approved [Saltvik village](SALTVIK_PLAN.md)
-and its scheduled skiff and catch delivery.
+and scheduled skiff. [Living harbour](LIVING_HARBOUR_PLAN.md) supersedes the fixed catch delivery.
 **Open** — User review of the fishing activity and the wider [TW4 work](THEMED_WORLDS_PLAN.md).
 **Done when** — An independent fishing trip and its work ashore are visible from the
 helm on CPU and GPU, existing navigation stays intact and the guides describe the result.

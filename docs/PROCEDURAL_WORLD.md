@@ -235,16 +235,37 @@ The skiff crosses a coarse approach while out. The bake checks its actual
 position against every scheduled vessel at each tick of the common period,
 including the time alongside, and checks its hull against the shore and moored boats.
 
-Both renderers take the fisher, line, box, dockworker and catch from the same
-scene frame. The first path dwell times the fishing and the return to berth starts
-the handoff. The walk and drying rail use offsets from the berth in the five-cabin
-pier layout. Keep these aligned with `tools/saltvik.py` when editing the village.
-The worker reaches the rack 21 seconds after docking, hangs three fish one at a
-time and walks back from 29 to 46 seconds after docking. The empty box nests
-under the rack. The silvery catch settles into the stockfish over the last part
-of the walk and disappears into the row 51 seconds after docking. This continues
-across the 120-second clock boundary and after the final trip. The catch is
-scenery and leaves player cargo and jobs unchanged. See the [player guide](PLAYING.md)
+**Saltvik stocks and decisions.** In native solo play, the [simulation](../src/core/saltvik.h)
+runs at the same absolute 120 Hz tick as the packed service, including any clock offset.
+It requires the resident skiff, route, berth and matching timetable. The service still
+owns the hull, contact and navigation. The crew has no effect on player cargo or jobs.
+The [replay and inspection commands](COMMAND_LINE.md#saltvik-replay-and-inspection)
+use the same simulation, even when the panel is hidden. A backward seek starts again
+from the chosen seed and capacities. A trace contains every event while the live
+history keeps the latest 32.
+
+- The ground starts full at seven fish and gains up to four every 240 seconds.
+  The hold, landing and rack fit three, four and four fish respectively by default.
+  Each transfer respects supply, space and a three-fish box.
+- The fisher tries to haul one to three fish 4.5 seconds before the fishing stop ends.
+  The seed affects the catch only. At 2.8 seconds after tying up, the fisher tries to
+  unload before the dockworker decides. Each fisher action scores two per fish.
+- The worker chooses every 60 seconds. Carrying scores three per fresh fish and
+  collecting scores two per dry fish. Both actors can wait for one point. The highest
+  eligible score wins, with ties going to the first option in the trace.
+- A carry takes fish off the landing and reserves rack space. Hanging starts 21.2 seconds
+  later, one fish per second. Each dries in 180 seconds. Collection immediately frees
+  the corresponding places. After the last trip the fisher retries unloading every
+  two minutes as needed. Work ends when the backlog clears and the ground recovers.
+
+CPU and GPU use the same poses. Silver fish appear on a successful haul and move to
+the stern box. A full landing leaves them aboard. Spare boxes beside the worker show
+fish awaiting a carry. The worker hangs the catch on the near rails, where it turns
+orange when dry, then collects it on a later visit. The tan stockfish behind it are
+permanent scenery. At 320 × 200 the fish can be hard to count. Use F10 for totals.
+Approach and handoff poses look ahead up to 17 seconds on a temporary copy of the
+simulation. Only current stock supplies visible fish. The walk and rack positions
+follow the five-cabin pier in `tools/saltvik.py`. See the [player guide](PLAYING.md)
 for two starts close to the action.
 
 Seven red and ochre cabins on piles and four open work bays occupy the eleven

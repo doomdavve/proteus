@@ -728,17 +728,20 @@ static int lifetime(void)
 // Look for the actors and load in the frame that CPU and GPU consume. Use the
 // silhouettes of the two hats, float, box rim and tails so paint can change.
 typedef struct {
-    int crew, workers, floats, crates, fish;
+    int crew, workers, floats, crates;
+    unsigned fish, drying, dry, landed, on_line;
+    bool carrying;
     Vector3 worker, crate, tail;
 } LandingView;
 
-static LandingView landing_view(const BoatSceneBerth *berth, uint64_t tick)
+static LandingView landing_view(
+    const BoatGeneratedWorld *world, const BoatSceneBerth *berth, uint64_t tick, const Saltvik *sim)
 {
     static WaterfrontSceneFrame frame;
     memset(&frame, 0, sizeof(frame));
     Vector3 origin = { -berth->x, 0, berth->z };
     boat_archipelago_evaluate(
-        &pack.world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin, Vector3Zero(), &frame);
+        world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin, Vector3Zero(), sim, &frame);
     LandingView view = { 0 };
     for (int i = 0; i < frame.scenery_count; ++i) {
         Transform3D part = frame.scenery[i].transform;
@@ -752,28 +755,52 @@ static LandingView landing_view(const BoatSceneBerth *berth, uint64_t tick)
             ++view.workers, view.worker = p;
         if (size.x == .22f && size.y == .32f)
             ++view.floats;
-        if (size.x == .92f && size.z == .66f)
-            ++view.crates, view.crate = p;
-        if (size.x == .25f && size.y == .14f)
-            ++view.fish, view.tail = p;
+        if (size.x == .92f && size.z == .66f) {
+            ++view.crates;
+            view.crate = p;
+            if (Vector3Distance(view.worker, p) < 1)
+                view.carrying = true;
+        }
+        if (size.x == .25f && size.y == .14f) {
+            ++view.fish;
+            view.tail = p;
+            if (p.z > 17 && p.x > 10 && p.x < 13) {
+                if (frame.scenery[i].color.r == 118)
+                    ++view.dry;
+                else
+                    ++view.drying;
+            } else if (p.x > 3 && p.x < 5 && p.z < -.7f && p.z > -1.5f)
+                ++view.landed;
+            else if (hypotf(p.x, p.z) > 42 && p.y > 1.8f)
+                ++view.on_line;
+        }
     }
     return view;
+}
+
+static LandingView seek_landing(const BoatSceneBerth *berth, uint64_t tick, SaltvikConfig config)
+{
+    Saltvik sim;
+    saltvik_init(&sim, config);
+    saltvik_advance(&sim, tick, NULL, NULL);
+    return landing_view(&pack.world, berth, tick, &sim);
 }
 
 static int landing_work(const BoatSceneBerth *berth)
 {
     const unsigned home = 12970, repeat = 14400, last = 119 * repeat;
-    LandingView fishing = landing_view(berth, 77 * BOAT_TICK_HZ);
+    SaltvikConfig config = saltvik_defaults();
+    LandingView fishing = seek_landing(berth, 77 * BOAT_TICK_HZ, config);
     CHECK(fishing.crew == 1 && fishing.floats == 1 && fishing.fish == 0);
-    LandingView full = landing_view(berth, 10205);
+    LandingView full = seek_landing(berth, 10205, config);
     CHECK(!full.floats && full.fish == 3 && full.crates == 1);
     CHECK(hypotf(full.crate.x, full.crate.z) > 42 && fabsf(full.crate.y - 1.203f) < .01f);
 
     // Check both walks, handoff and the 120 s seam every tenth of a second.
-    LandingView prev = landing_view(berth, home);
+    LandingView prev = seek_landing(berth, home, config);
     CHECK(prev.crates == 1 && prev.fish == 3 && fabsf(prev.crate.x) < .01f);
     for (unsigned step = 1; step <= 460; ++step) {
-        LandingView at = landing_view(berth, home + step * (BOAT_TICK_HZ / 10));
+        LandingView at = seek_landing(berth, home + step * (BOAT_TICK_HZ / 10), config);
         CHECK(at.workers == 1 && at.crew == 1 && !at.floats);
         CHECK(Vector3Distance(prev.worker, at.worker) < .16f);
         CHECK(at.worker.x >= 3 && at.worker.x <= 12 && at.worker.z <= 16.1f);
@@ -788,15 +815,48 @@ static int landing_work(const BoatSceneBerth *berth)
             CHECK(at.fish == 3 && at.tail.z > 17 && at.tail.y > 3);
         prev = at;
     }
-    // A seek straight into the last carry works. Neither an early seek nor
-    // extrapolating the repeat past run 120 should start another delivery.
-    LandingView final = landing_view(berth, last + repeat);
-    CHECK(final.crates == 1 && final.fish == 3 && final.worker.z > 2);
-    const unsigned idle[] = { 0, 5759, 20160, last + 20160, last + 2 * repeat };
+    // The rack survives the next departure. The last delivery leaves real work
+    // ashore after run 120, including a carry while the skiff remains tied.
+    LandingView persistent = seek_landing(berth, 20160, config);
+    CHECK(persistent.drying == 3 && !persistent.crates);
+    LandingView final = seek_landing(berth, last + repeat, config);
+    CHECK(final.drying == 4 && final.landed == 4 && final.worker.z < .01f);
+    LandingView backlog = seek_landing(berth, last + 2 * repeat, config);
+    CHECK(backlog.fish == 5 && backlog.landed == 1 && backlog.worker.z > 2);
+    const unsigned idle[] = { 0, 5759, 15000 * BOAT_TICK_HZ };
     for (size_t i = 0; i < sizeof(idle) / sizeof(*idle); ++i) {
-        LandingView at = landing_view(berth, idle[i]);
+        LandingView at = seek_landing(berth, idle[i], config);
         CHECK(!at.crates && !at.fish && !at.floats);
         CHECK(at.workers == 1 && Vector3Distance(prev.worker, at.worker) < .01f);
+    }
+    LandingView first = seek_landing(berth, 82 * BOAT_TICK_HZ, config);
+    config.seed = 1;
+    LandingView second = seek_landing(berth, 82 * BOAT_TICK_HZ, config);
+    CHECK(first.fish == 3 && second.fish == 2 && first.on_line && second.on_line);
+
+    // Check direct seeks against an independent forward run through blocked
+    // actions, drying, collection and recovery. No preview may change live stocks.
+    config = saltvik_defaults();
+    config.rack = 1;
+    Saltvik sim;
+    CHECK(saltvik_init(&sim, config));
+    const unsigned ticks[] = { 9664, 9665, 13306, 15850, 20506, 27706, 37449, 37450, 41986, 42106,
+        49306, 50880, 51850, 70906, 78106, 81665, 81840, 85306, 99706 };
+    for (unsigned i = 0; i < sizeof(ticks) / sizeof(*ticks); ++i) {
+        unsigned tick = ticks[i];
+        CHECK(saltvik_advance(&sim, tick, NULL, NULL));
+        SaltvikStock stock = saltvik_snapshot(&sim)->stock;
+        LandingView at = seek_landing(berth, tick, config);
+        CHECK(at.fish == stock.hold + stock.landing + stock.carried + stock.drying + stock.dry);
+        CHECK(at.dry == stock.dry && at.drying == stock.drying && at.landed == stock.landing);
+        if (tick == 20506 || tick == 70906)
+            CHECK(fabsf(at.worker.x - 3.2f) < .01f && at.crates == (tick == 20506 ? 1 : 3));
+        if (tick == 42106)
+            CHECK(at.worker.z > 15 && !at.dry);
+        if (tick == 50880)
+            CHECK(at.worker.z > 3 && at.carrying);
+        if (tick == 81840)
+            CHECK(at.floats == 1 && !at.on_line && stock.hold == 3);
     }
     return 0;
 }
@@ -820,6 +880,15 @@ static int saltvik(void)
     changed.services[service - life->services].start_tick++;
     CHECK(!saltvik_service(&changed));
     CHECK(!landing_work(b));
+    Saltvik sim;
+    CHECK(saltvik_init(&sim, saltvik_defaults()) && saltvik_advance(&sim, 10205, NULL, NULL));
+    BoatGeneratedWorld other = pack.world;
+    other.life = &changed;
+    CHECK(!landing_view(&other, b, 10205, &sim).crew);
+    CHECK(!landing_view(&pack.world, b, 10205, NULL).crew);
+    CHECK(!landing_view(&pack.world, b, 10206, &sim).crew);
+    CHECK(landing_view(&pack.world, b, 10205, &sim).fish == 3);
+    CHECK(saltvik_snapshot(&sim)->tick == 10205);
     const int starts[] = { 48, 168, 2448, 48 + 119 * 120 };
     const int ticks[] = { -1, 0, 1200, 2765, 4444, 6000, 7209, 7210 };
     for (unsigned i = 0; i < sizeof(starts) / sizeof(*starts); ++i) {

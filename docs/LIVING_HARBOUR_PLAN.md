@@ -1,11 +1,11 @@
 # Living harbour
 
-**State** — O3b complete. Native Saltvik replay and live inspection share stocks and decisions.
-The game still shows the [scheduled delivery](LIVING_SALTVIK_PLAN.md).
-**Open** — Visible outcomes and user review.
+**State** — O4 complete. Native Saltvik replay, live inspection and the visible crew
+share [stocks and decisions](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+**Open** — Full verification and user review.
 **Done when** — A replay and the game explain the same decisions at the same tick,
 and visual checks show their effects without changing navigation.
-**Next** — O4 show outcomes and document the contract.
+**Next** — Verify the build, replay, captures and silent demo.
 
 ## Scope
 
@@ -19,7 +19,7 @@ autonomous routing, currency and multiplayer.
 - [x] O3. Inspect the same simulation in the game with opt-in developer controls.
 - [x] O3b. Compare two JSON Lines traces offline. Let the reader scrub time to see
   why outcomes diverge with the same seed and different rack limits (default vs 1).
-- [ ] O4. Show the outcomes, validate the scope and move the contract into the
+- [x] O4. Show the outcomes, validate the scope and move the contract into the
   [world guide](PROCEDURAL_WORLD.md). Document commands and open items.
 - [ ] Verify. Build and run full tests, check replay against live inspection and review
   silent CPU and GPU captures and a demo. Record user review separately.
@@ -117,3 +117,29 @@ same-tick stepping, scrubbing, all three capacity jumps and final totals.
 Python rejected mismatched seeds, truncation and bad event order and escaped
 an embedded closing script tag. Browser layout and user review remain open.
 O4 can use these ticks and the O3 view pointer for visual checks.
+
+## O4 · 2026-12-19
+
+Both render paths read the same borrowed view as the inspector, including with
+the panel hidden and lighting fixed. Successful actions drive the poses and
+current stock supplies the fish. A temporary copy advances 17 seconds to time
+reaches and the walk to collect, without advancing the live view. A missing,
+incompatible or stale view leaves the scheduled hull intact and omits the crew
+and props. No pack, course, navigation or collision changes.
+
+On macOS arm64 Debug, the targeted game and validator builds and ten CTest
+checks passed. `boat_world_pack.saltvik` checks the first handoff and walks
+at 10 Hz, both initial seeds, 19 rack-one ticks against a forward run, and
+direct seeks during and after the final backlog. The default run still has
+four fish on the landing and four drying at 14,400 seconds. At 15,000 seconds
+the crew is idle and the stock has cleared.
+
+Inspected ten silent CPU shots at 320 × 200 with classic water, HDR off,
+lighting hour 16 and one second of driving. The two seeds showed different
+hauls at 82 seconds. Other shots showed handoff, carry, fresh and dry fish.
+With one rack place the worker waited at 172 seconds, collected at 351 and
+carried again at 424. At 682 the line was empty above a full hold.
+The [two capture commands](COMMAND_LINE.md#saltvik-replay-and-inspection)
+also ran successfully. The fish remain small at this resolution and the
+permanent tan stockfish stay in the background. Full verification, GPU,
+motion and user review are separate.

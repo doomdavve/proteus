@@ -9,7 +9,6 @@
 #include "scenery/building_windows.h"
 
 #include <math.h>
-#include <string.h>
 
 BoatViewProps boat_archipelago_lighting(double time)
 {
@@ -168,126 +167,209 @@ static Vector3 landing(const BoatSceneBerth *berth, float u, float v, float heig
         Vector3Transform(local, MatrixRotateY(berth->heading)));
 }
 
-// Lift three fish off the line into the box, then hang them one by one on the near
-// rail. While the worker returns, the fish settle back against the baked stockfish.
-static void saltvik_catch(WaterfrontSceneFrame *frame, const BoatSceneBerth *berth, Vector3 hook,
-    Vector3 crate, float angle, float caught, float home)
+// Look ahead just far enough for the walk to collect, the handoff and the reach
+// up to the rail. Only the current snapshot supplies fish. Previewing a copy keeps
+// the poses seekable without predicting decisions from another set of rules.
+typedef struct {
+    float age;
+    unsigned quantity;
+} WorkCue;
+
+static WorkCue cue(const Saltvik *preview, uint64_t tick, SaltvikAction action, float lead)
 {
-    float dry = ease(home, 37, 51);
-    for (int i = 0; i < 3; ++i) {
-        float size = ease(caught, -4.5f + .5f * i, -4 + .5f * i) - dry;
-        if (size <= 0)
+    for (unsigned i = saltvik_snapshot(preview)->count; i > 0; --i) {
+        const SaltvikEvent *event = saltvik_event(preview, i - 1);
+        if (event->action != action)
             continue;
-        float pack = ease(caught, -3.2f + .6f * i, -1.5f + .6f * i);
-        Vector3 line = hook;
-        line.y -= .35f + .53f * i;
-        Vector3 fish = Vector3Add(
-            crate, Vector3Transform((Vector3) { (i - 1) * .25f, .32f, 0 }, MatrixRotateY(angle)));
-        fish = Vector3Lerp(line, fish, pack);
-        float rail = ease(home, 23 + i, 24 + i);
-        // Keep the silvery bodies clear of the stockfish until they start drying.
-        Vector3 rack = landing(berth, 10.63f + i * .48f, 17.25f + .27f * dry, 1.24f);
-        fish = Vector3Lerp(fish, rack, rail);
-        fish.y += 1.3f * rail * (1 - rail);
-        float pitch = -PI / 2 * pack * (1 - rail);
-        Vector3 axis
-            = Vector3Transform((Vector3) { 0, cosf(pitch), sinf(pitch) }, MatrixRotateY(angle));
-        Vector3 end = Vector3Scale(axis, .28f * size);
-        beam(frame, Vector3Subtract(fish, end), Vector3Add(fish, end), .24f * size,
-            (Color) { 221, 246, 250, 255 });
-        part(frame, Vector3Add(fish, end), home >= 26 ? berth->heading : angle, Vector3Zero(),
-            Vector3Scale((Vector3) { .25f, .14f, .14f }, size), (Color) { 64, 112, 137, 255 }, 0);
+        double age = boat_tick_seconds(tick) - boat_tick_seconds(event->tick);
+        if (age >= -lead)
+            return (WorkCue) { age, event->quantity };
+    }
+    return (WorkCue) { .age = 60 };
+}
+
+static void fish_box(WaterfrontSceneFrame *frame, Vector3 p, float angle, float height)
+{
+    part(frame, p, angle, Vector3Zero(), (Vector3) { .87f, .48f * height, .61f },
+        (Color) { 11, 156, 207, 255 }, 0);
+    part(frame, p, angle, (Vector3) { 0, .2f * height, 0 }, (Vector3) { .92f, .1f * height, .66f },
+        (Color) { 116, 233, 240, 255 }, 0);
+}
+
+static Vector3 in_box(Vector3 box, float angle, unsigned slot)
+{
+    return Vector3Add(box,
+        Vector3Transform((Vector3) { ((float)slot - 1) * .26f, .34f, 0 }, MatrixRotateY(angle)));
+}
+
+static void fish(WaterfrontSceneFrame *frame, Vector3 p, float angle, float flat, bool dry)
+{
+    float pitch = -PI / 2 * flat;
+    Vector3 end = Vector3Transform(
+        (Vector3) { 0, .28f * cosf(pitch), .28f * sinf(pitch) }, MatrixRotateY(angle));
+    beam(frame, Vector3Subtract(p, end), Vector3Add(p, end), .24f,
+        dry ? (Color) { 237, 139, 43, 255 } : (Color) { 221, 246, 250, 255 });
+    part(frame, Vector3Add(p, end), angle, Vector3Zero(), (Vector3) { .25f, .14f, .14f },
+        dry ? (Color) { 118, 54, 28, 255 } : (Color) { 64, 112, 137, 255 }, 0);
+}
+
+// A circular queue keeps other fish in place as the oldest dry batch leaves.
+// Six per rail leaves room for the largest inspection setting.
+static Vector3 rail(const BoatSceneBerth *berth, const SaltvikSnapshot *v, unsigned i)
+{
+    unsigned slot = (v->stock.collected + i) % v->config.rack;
+    float x = v->config.rack <= 4 ? 10.63f + slot * .48f : 10.44f + (slot % 6) * .36f;
+    return landing(berth, x, slot < 6 ? 17.25f : 17.82f, slot < 6 ? 1.24f : 2.49f);
+}
+
+static Vector3 landing_box(const BoatSceneBerth *berth, unsigned index)
+{
+    unsigned box = index / SALTVIK_BOX;
+    return landing(berth, 3.4f + (box % 2), -1.05f, .25f + .5f * (box / 2));
+}
+
+static void dock_work(WaterfrontSceneFrame *frame, const BoatSceneBerth *berth,
+    const SaltvikSnapshot *v, const Saltvik *preview)
+{
+    SaltvikStock stock = v->stock;
+    WorkCue carry = cue(preview, v->tick, SALTVIK_CARRY, 1.6f);
+    WorkCue collect = cue(preview, v->tick, SALTVIK_COLLECT, 16.5f);
+    WorkCue hang = cue(preview, v->tick, SALTVIK_HANG, 1);
+    bool gathering = collect.age < 20;
+    float t = carry.age;
+    float walk = Clamp(t - 1.2f, 0, 17) - Clamp(t - 26.2f, 0, 17);
+    float turn = 1 - 2 * ease(t, .2f, 1.2f) + 2 * ease(t, 25.2f, 26.2f);
+    float reach = ease(t, -1.6f, -.4f) - ease(t, 19.2f, 20.2f);
+    if (hang.age < 0)
+        reach += 1 - cosf(2 * PI * hang.age);
+    if (gathering) {
+        // Leave after the previous walk ends. Reach the rack just before the
+        // collection tick and return with the closed box.
+        float c = collect.age;
+        walk = 17 * Clamp((c + 15.5f) / 15, 0, 1) - Clamp(c - 2, 0, 17);
+        turn = 1 - 2 * ease(c, -16.5f, -15.5f) + 2 * ease(c, 1, 2);
+        reach = 2 * ease(c, -.5f, 0) - ease(c, 0, 1) - ease(c, 19, 20);
+    }
+    float along = Clamp(walk / 6, 0, 1), across = Clamp((walk - 6) / 11, 0, 1);
+    Vector3 worker = landing(berth, 3.2f + 8.7f * along - .52f * across, 16 * across, 0);
+    float direction = berth->heading + PI / 2 * (turn + ease(walk, 5.5f, 6.5f));
+    float stride = walk > 0 && walk < 17 ? .34f * sinf(2 * PI * walk) : 0;
+    person(frame, worker, direction, stride, GOLD, reach);
+    part(frame, worker, direction, (Vector3) { 0, 1.74f, 0 }, (Vector3) { .38f, .19f, .38f },
+        (Color) { 29, 52, 72, 255 }, 0);
+
+    for (unsigned i = 0; i < stock.landing; ++i) {
+        Vector3 p = landing_box(berth, i);
+        if (i % SALTVIK_BOX == 0)
+            fish_box(frame, p, berth->heading, 1);
+        fish(frame, in_box(p, berth->heading, i % SALTVIK_BOX), berth->heading, 1, false);
+    }
+    unsigned filled = stock.drying + stock.dry;
+    for (unsigned i = 0; i < filled; ++i)
+        fish(frame, rail(berth, v, i), berth->heading, 0, i < stock.dry);
+
+    Vector3 stack = landing(berth, 11.38f, 16.8f, .27f);
+    part(frame, stack, berth->heading, Vector3Zero(), (Vector3) { .94f, .54f, .68f },
+        (Color) { 11, 156, 207, 255 }, 0);
+    Vector3 held = Vector3Add(
+        worker, Vector3Transform((Vector3) { 0, .97f, .53f }, MatrixRotateY(direction)));
+    if (gathering && collect.age >= 0) {
+        fish_box(frame, held, direction, 1 - ease(collect.age, 19, 20));
+    } else if (t >= 0 && t < 25.2f) {
+        float height = 1 - ease(t, 24.2f, 25.2f);
+        stack.y += .50f * height;
+        Vector3 crate = Vector3Lerp(held, stack, ease(t, 18.2f, 19.2f));
+        float angle = direction - PI;
+        fish_box(frame, crate, angle, height);
+        for (unsigned i = 0; i < stock.carried; ++i) {
+            Vector3 p = in_box(crate, angle, carry.quantity - stock.carried + i);
+            float lift = i == 0 && hang.age < 0 ? ease(hang.age, -1, 0) : 0;
+            p = Vector3Lerp(p, rail(berth, v, filled), lift);
+            p.y += 1.3f * lift * (1 - lift);
+            fish(frame, p, angle, 1 - lift, false);
+        }
     }
 }
 
 static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServiceHull *hull,
-    Transform3D pose, double time, Vector3 player, WaterfrontSceneFrame *frame)
+    Transform3D pose, const Saltvik *sim, Vector3 player, WaterfrontSceneFrame *frame)
 {
     const BoatSceneService *s = &life->services[hull->service];
-    if (s->kind != BOAT_SERVICE_RESIDENT || strcmp(s->vessel, "saltvik_skiff")
-        || strcmp(s->route, "saltvik_fishing") || strcmp(s->berth, "saltvik_landing"))
-        return;
     const BoatSceneBerth *berth = boat_scene_find_berth(life, s->berth);
     int route = boat_scene_find_route(life, s->route);
     if (!berth || route < 0 || Vector3DistanceSqr(landing(berth, 0, 0, 0), player) > 600 * 600)
         return;
     const BoatRoutePath *path = &life->traffic.actors[route].open_path;
-    uint64_t begin, end, total;
-    if (!boat_service_dock_interval(path, 0, &begin, &end)
-        || !boat_route_path_validate(path, &total))
+    uint64_t begin, end;
+    if (!boat_service_dock_interval(path, 0, &begin, &end))
         return;
+    const SaltvikSnapshot *v = saltvik_snapshot(sim);
+    uint64_t tick = v->tick;
+    Saltvik preview = *sim;
+    if (tick <= UINT64_MAX - 17 * BOAT_TICK_HZ)
+        saltvik_advance(&preview, tick + 17 * BOAT_TICK_HZ, NULL, NULL);
+    dock_work(frame, berth, v, &preview);
     BoatServiceDefinition service = boat_scene_service_definition(s);
-    uint64_t tick = waterfront_service_tick(time);
     uint64_t start = boat_service_run_start(&service, tick);
-    // Clamp before the first departure and let the last run settle at rest indefinitely.
     double seconds = boat_tick_seconds(tick > start ? tick - start : 0);
-    // Signed seconds from the start of fishing, end of fishing and return to berth.
     float fishing = seconds - boat_tick_seconds(begin);
     float caught = seconds - boat_tick_seconds(end);
-    float home = seconds - boat_tick_seconds(total);
-
-    // Pay out the line at the fishing stop. Lift and swing the catch in over the stern.
+    WorkCue haul = cue(&preview, tick, SALTVIK_HAUL, 0);
+    WorkCue land = cue(&preview, tick, SALTVIK_LAND, 2.8f);
     float cast = ease(fishing, 0, 1.4f) - ease(caught, -2.6f, -.8f);
-    float haul = ease(caught, -4.5f, -2.6f);
-    float lift = cast > 0 ? Lerp(.5f + .5f * sinf(3 * fishing), 1, haul) : 0;
-    float pass = ease(home, 0, .8f) - ease(home, 2.4f, 4);
-    float turn = ease(home, 1.1f, 1.9f);
+    float pull = ease(caught, -4.5f, -2.6f);
+    float lift = cast > 0 ? Lerp(.5f + .5f * sinf(3 * fishing), 1, pull) : 0;
+    float pass = ease(land.age, -2.8f, -2) - ease(land.age, -.4f, 1.2f);
+    float turn = ease(land.age, -1.7f, -.9f);
     float facing = hull->heading + PI + PI / 2 * (cast + pass * (2 - turn));
     float floor = hull->spec.freeboard * .62f;
     Vector3 sailor = boat_vec3_to_rl(
         boat_model_point(pose, (BoatVec3) { -.3f * turn * pass, floor, .42f + .2f * pass }));
     Vector3 hand = person(frame, sailor, facing, 0, (Color) { 238, 66, 27, 255 },
-        cast * (1 + lift) + pass * (1 + ease(home, 1, 2)));
+        cast * (1 + lift) + pass * (1 + ease(land.age, -1.8f, -.8f)));
     part(frame, sailor, facing, (Vector3) { 0, 1.76f, .04f }, (Vector3) { .41f, .16f, .5f }, GOLD,
         0);
-    Vector3 hook = cast > 0 ? cast_line(frame, hand, facing, cast, lift, haul) : hand;
+    Vector3 hook = cast > 0 ? cast_line(frame, hand, facing, cast, lift, pull) : hand;
 
-    // Turn with the load before setting off. Retrace the same two walks empty-handed.
-    float walk = Clamp(home - 4, 0, 17) - Clamp(home - 29, 0, 17);
-    float along = Clamp(walk / 6, 0, 1), across = Clamp((walk - 6) / 11, 0, 1);
-    Vector3 worker = landing(berth, 3.2f + 8.7f * along - .52f * across, 16 * across, 0);
-    float direction = berth->heading
-        + PI / 2 * (1 - 2 * ease(home, 3, 4) + ease(walk, 5.5f, 6.5f) + 2 * ease(home, 28, 29));
-    float stride = walk > 0 && walk < 17 ? .34f * sinf(2 * PI * walk) : 0;
-    float carry = ease(home, 1.2f, 2.4f) - ease(home, 22, 23);
-    float hang = home > 23 && home < 26 ? .5f - .5f * cosf(2 * PI * (home - 23)) : 0;
-    person(frame, worker, direction, stride, GOLD, carry + 2 * hang);
-    part(frame, worker, direction, (Vector3) { 0, 1.74f, 0 }, (Vector3) { .38f, .19f, .38f },
-        (Color) { 29, 52, 72, 255 }, 0);
-
-    // Nest empty boxes under the trestle. One bright box travels from bench to hands
-    // to stack. Move it through the handoff even if a seek skips the entire voyage.
-    Vector3 stack = landing(berth, 11.38f, 16.8f, .27f);
-    Color blue = { 11, 156, 207, 255 };
-    part(frame, stack, berth->heading, Vector3Zero(), (Vector3) { .94f, .54f, .68f }, blue, 0);
-    float box = ease(fishing, 1, 3) - ease(home, 27, 28);
-    if (fishing <= 1 || home >= 51)
-        return;
-    Vector3 bench = boat_vec3_to_rl(
-        boat_model_point(pose, (BoatVec3) { 0, floor + .36f + .24f * box, 1.27f }));
-    Vector3 held = Vector3Add(
-        worker, Vector3Transform((Vector3) { 0, .97f, .53f }, MatrixRotateY(direction)));
-    float pick = ease(home, .8f, 1.9f);
-    Vector3 lifted
-        = Vector3Add(sailor, Vector3Transform((Vector3) { 0, 1.34f, .55f }, MatrixRotateY(facing)));
-    float toss = ease(home, 1.9f, 2.8f);
-    Vector3 crate = Vector3Lerp(Vector3Lerp(bench, lifted, pick), held, toss);
-    crate.y += 1.55f * toss * (1 - toss);
-    Vector3 set = stack;
-    set.y += .50f * box;
-    float put = ease(home, 21, 22);
-    crate = Vector3Lerp(crate, set, put);
-    float angle = Lerp(hull->heading - PI / 2 * turn, direction - PI, toss);
-    if (box > 0) {
-        part(frame, crate, angle, Vector3Zero(), (Vector3) { .87f, .48f * box, .61f }, blue, 0);
-        part(frame, crate, angle, (Vector3) { 0, .2f * box, 0 },
-            (Vector3) { .92f, .1f * box, .66f }, (Color) { 116, 233, 240, 255 }, 0);
+    // When the landing has limited space only the accepted part leaves the stern.
+    Vector3 bench = boat_vec3_to_rl(boat_model_point(pose, (BoatVec3) { 0, floor + .60f, 1.27f }));
+    unsigned offer = land.age > -2 && land.age < 0 ? land.quantity : 0;
+    unsigned kept = v->stock.hold - offer;
+    if (kept)
+        fish_box(frame, bench, hull->heading, 1);
+    for (unsigned i = 0; i < kept; ++i) {
+        Vector3 p = in_box(bench, hull->heading, i);
+        float pack = 1;
+        if (haul.age < 4.5f && i + haul.quantity >= kept) {
+            unsigned n = i + haul.quantity - kept;
+            pack = ease(haul.age, 1.3f + .6f * n, 3 + .6f * n);
+            Vector3 line = hook;
+            line.y -= .35f + .72f * n;
+            p = Vector3Lerp(line, p, pack);
+        }
+        fish(frame, p, hull->heading, pack, false);
     }
-    saltvik_catch(frame, berth, hook, crate, angle, caught, home);
+    if (offer) {
+        bool direct = cue(&preview, tick, SALTVIK_CARRY, 2.8f).age == land.age;
+        Vector3 target
+            = direct ? landing(berth, 2.67f, 0, .97f) : landing_box(berth, v->stock.landing);
+        Vector3 lifted = Vector3Add(
+            sailor, Vector3Transform((Vector3) { 0, 1.34f, .55f }, MatrixRotateY(facing)));
+        float pick = ease(land.age, -2, -.9f);
+        float toss = ease(land.age, -.9f, 0);
+        Vector3 crate = Vector3Lerp(Vector3Lerp(bench, lifted, pick), target, toss);
+        crate.y += 1.55f * toss * (1 - toss);
+        float angle = hull->heading - PI / 2 * turn * (direct ? 1 : 1 - toss);
+        fish_box(frame, crate, angle, 1);
+        for (unsigned i = 0; i < offer; ++i) {
+            Vector3 p = Vector3Lerp(in_box(crate, angle, kept + i), in_box(crate, angle, i), pick);
+            fish(frame, p, angle, 1, false);
+        }
+    }
 }
 
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
-    Vector3 player, Vector3 velocity, WaterfrontSceneFrame *frame)
+    Vector3 player, Vector3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame)
 {
     const BoatSceneDefinition *life = world->life;
     // The baked piers supply static collision. Borrow only authored hull recipes and poses;
@@ -296,6 +378,10 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
     frame->harbor.omit_ferry = true;
     // Hull slots: static (non-empty) berths in order, then M4 service vessels, as the harbor frame
     // does. A vessel keeps its slot while absent so renderer models stay indexed consistently.
+    const BoatSceneService *pilot
+        = saltvik && saltvik_snapshot(saltvik)->tick == waterfront_service_tick(time)
+        ? saltvik_service(life)
+        : NULL;
     int slot = 0;
     for (unsigned i = 0; i < life->berth_count; ++i) {
         WaterfrontBerth berth = waterfront_harbor_berth_at(life, i);
@@ -323,7 +409,8 @@ void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water,
         frame->harbor.visible[slot] = true;
         frame->harbor.boats[slot] = boat_water_pose(
             water, time, hull.position, hull.heading, hull.spec.length, hull.spec.beam);
-        saltvik_work(life, &hull, frame->harbor.boats[slot], time, player, frame);
+        if (pilot == &life->services[hull.service])
+            saltvik_work(life, &hull, frame->harbor.boats[slot], saltvik, player, frame);
         if (hull.owner == BOAT_OWNER_MOORED) {
             const BoatSceneBerth *berth = boat_scene_find_berth(life, hull.berth);
             if (berth)
