@@ -274,9 +274,20 @@ history keeps the latest 32.
   the corresponding places. While tied up the fisher retries unloading every
   two minutes as needed, deferring overnight retries until dawn. Work ends when the backlog clears and the ground recovers.
 
-CPU and GPU use the same poses. Silver fish appear on a successful haul and move to
-the stern box. A full landing leaves them aboard. Spare boxes beside the worker show
-fish awaiting a carry. The worker hangs the catch on the near rails, where it turns
+CPU and GPU use the same poses. The rod and red float appear only during
+a stop at the chosen ground. Far hauls come 9.5 and optionally 12.5 seconds
+after arrival. Near hauls come 2.5 and optionally 7 seconds after arrival.
+Silver fish appear at each haul. The fisher stows the first catch in the stern
+box before a second cast. Skipped slots leave the line stowed.
+
+On the first default trip, the skiff ties up at tick 12610 and unloads at
+12946. The box waits on the pier until pickup at 13306. With seed 1 the
+extra cast delays unloading to 13306 and the fisher passes the box straight
+to the worker. Split loads go via the pier. A full landing leaves fish aboard.
+The fisher sits down at dusk and after the last slot once unloading finishes.
+The worker can still pick up, hang or collect fish overnight.
+
+The worker hangs the catch on the near rails, where it turns
 orange when dry, then collects it on a later visit. The tan stockfish behind it are
 permanent scenery. At 320 × 200 the fish can be hard to count. Use F10 for totals.
 Approach and handoff poses look ahead up to 17 seconds on a temporary copy of the
@@ -306,13 +317,18 @@ python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack 
 python3 tools/world_review.py --compare build/saltvik-before build/saltvik-after --output build/saltvik.html
 ```
 
-**Fishing review.** For the default pack, `--fishing` follows the first trip at
-a fixed lighting hour of 16. The [shot list](../tools/world_review.py) starts
-the clock at 76, 81, 100, 109.5, 123, 131, 140 and 146 seconds for the cast, haul,
-return, handoff, carry, hanging, fresh fish and walk back. The camera is 8 m
-behind the boat and 4 m high. Each capture drives one more second, so the
-handoff image shows 110.5 seconds. The HTML pairs identical poses and times on
-the same pack and atlas. The GPU run needs a graphics context.
+**Fishing review.** For the default pack, `--fishing` follows the first
+delivery and later decisions at a fixed lighting hour of 16. The camera is
+8 m behind the boat and 4 m high. Each capture drives one second from the
+[listed clock](../tools/world_review.py). The following times include that second.
+
+- 77, 81 and 98 for the far cast, haul and return.
+- 107.5, 109 and 112 for unloading, the box on the pier and pickup.
+- 124, 132, 141 and 147 for carrying, hanging, fresh fish and the walk back.
+- 186 for the near stop, 231 for rest and 910 for a later second cast nearby.
+
+The HTML pairs identical poses and times on the same pack and atlas.
+The GPU run needs a graphics context.
 
 ```sh
 python3 tools/world_review.py --fishing --pack assets/worlds/lofoten/world.pack --output build/fishing-cpu

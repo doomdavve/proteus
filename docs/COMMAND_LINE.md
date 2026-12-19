@@ -192,7 +192,7 @@ or hold in either run. The check mark identifies the chosen option.
 To watch those decisions in the native game, use `--harbour-inspect` with
 `--world lofoten`. It accepts the same seed and capacity settings. The clock
 and live speed controls work as usual. These examples show a full rack and
-capture the panel at the first handoff.
+capture the panel at the first pickup.
 
 ```sh
 ./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --clock 171 --time-scale 0.25
@@ -549,7 +549,8 @@ with the candidate on the right. Each column gives the world identity and pack d
 Terrain and village comparisons require a complete set of views and matching settings,
 atlas digest and actual poses. For a GPU terrain or village comparison, capture both
 sides with `--renderer gpu` in fresh directories. The [`--fishing` review](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
-pairs eight timed CPU and GPU shots of Saltvik on the same pack and atlas.
+pairs 13 timed CPU and GPU shots of Saltvik on the same pack and atlas,
+including both fishing grounds, a second cast and the fisher resting at the pier.
 
 ```sh
 python3 tools/world_review.py --compare build/review-cpu build/range-cpu --output build/review.html

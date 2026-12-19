@@ -2,6 +2,7 @@
 
 **State** — Complete. Native Saltvik replay, live inspection and the visible crew
 share [stocks and decisions](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+The [fishing decisions follow-up](FISHER_PLAN.md) supersedes the fixed trip and haul times below.
 **Open** — User review of the fishing activity and inspection tools.
 **Done when** — A replay and the game explain the same decisions at the same tick,
 and visual checks show their effects without changing navigation.

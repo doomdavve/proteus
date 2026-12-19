@@ -1,11 +1,11 @@
 # Saltvik fishing decisions
 
-**State** — A3 complete. The skiff follows the [fisher's decisions](../src/core/saltvik.h).
+**State** — A4 complete. Hull and crew follow the [fisher's decisions](../src/core/saltvik.h).
 Live inspection, replay and comparison show those decisions and their reasons.
-**Open** — Crew poses and verification.
+**Open** — Full verification and user review.
 **Done when** — Hull, contact, visible work, live decisions and replay agree at
 the same tick, including rest, shortened trips and skipped departures.
-**Next** — A4. Match the crew, catch and handoffs to actual trips and rest.
+**Next** — Compare live decisions with replay and review CPU and GPU playback.
 
 ## Scope
 
@@ -18,7 +18,7 @@ free routing. Keep the packed timetable and the skiff's existing circle.
 - [x] A2. Resolve and bind the actual hull, berth and contacts. Check both stops,
   the shorter and longer trips, skipped slots and navigation safety.
 - [x] A3. Expose decisions and reasons in live inspection, replay and comparison.
-- [ ] A4. Show the fisher working or resting and the actual handoffs. Move the
+- [x] A4. Show the fisher working or resting and the actual handoffs. Move the
   contract into the [world guide](PROCEDURAL_WORLD.md) and update the
   [player](PLAYING.md) and [command](COMMAND_LINE.md) guides.
 - [ ] Verify. Build and run full checks. Compare replay and live inspection.
@@ -107,3 +107,20 @@ well as the journey home. Use the actual service pose for animation.
 The last decision at dusk can still be the landing at 26946. Check
 `saltvik_daylight_ticks` independently of recent events. The dockworker still
 picks up fish at 27706 while the fisher rests.
+
+## A4 · 2026-12-19
+
+The [world guide](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+describes the visible work. The line appears at the chosen stop and the
+first catch goes into the box before a second cast. The fisher sits down
+at dusk. A worker can take a full box directly or lift it from the pier.
+
+On macOS, built `wake_velocity` and `validate_boat_world_pack`. Seven targeted
+CTest checks passed, including the pack fixture, both Saltvik pack cases,
+`saltvik`, `harbour_trace`, `module_includes` and `test_time`. The crew case
+checks both first deliveries at 10 Hz, all four stops, dusk and dawn,
+skipped departures, worker pickup and unloading after the final slot.
+Inspected the 13 silent CPU fishing shots and extra views of the seed 1
+recast and direct handoff and a skipped departure. At 320 × 200 the seated
+pose is clearest beside the standing worker. GPU, demo, full tests and user
+review remain open.

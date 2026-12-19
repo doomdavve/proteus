@@ -154,15 +154,18 @@ Look for the two rows of stilt cabins, drying racks and the lane up to the hills
 
 **Watch the Saltvik fishing trip.** A skiff leaves the five-cabin pier 48 seconds
 into the outing. By default it fishes from about 71 to 82 seconds, then returns
-at 105 seconds.
-Watch for the red float, then follow the blue box from the stern to the worker in
-yellow. With the default settings the worker hangs three silver fish on the first
-trip. Each turns orange after three minutes on the rack. Watch for the worker
-returning to collect them. A full rack leaves fish waiting at the landing.
+at 105 seconds. Watch for the red float, then follow the blue box from
+the stern to the pier. It waits there for three seconds before the worker in
+yellow picks it up and hangs three silver fish. Each turns orange after three
+minutes on the rack. Watch for the worker returning to collect them.
+A full rack leaves fish waiting at the landing.
 A full landing can keep the skiff tied up with fish still aboard.
 
 Every two minutes the fisher can choose the near ground, the far ground or a
-wait at the pier. The fisher rests from 18:00 to 06:00. After 120 departure opportunities
+wait at the pier. A second cast is possible if daylight and hold space allow.
+By default the second trip stops closer to the pier at about 184 seconds.
+The fisher sits down at 18:00 (225 seconds in) and rests until 06:00.
+The worker keeps tending the catch overnight. After 120 departure opportunities
 the skiff stays tied up. Its hull is solid, so leave room for it to turn.
 The crew works independently of you.
 
