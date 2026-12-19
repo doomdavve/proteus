@@ -462,11 +462,12 @@ those panes against the walls and the flock centre against the mean home positio
 It also checks the path strips against obstacles and the decorated piers against their
 water cuts.
 
-`boat_world_pack.saltvik` loads the registered Lofoten pack. It checks hull ownership,
-contacts, the fishing pause and the return to the landing across repeated trips, the
-common fleet period and the last departure. After the schedule ends, the skiff stays
-moored. It also checks the [stock model](LIVING_HARBOUR_PLAN.md) against the packed
-service and rejects a shifted clock.
+`boat_world_pack.saltvik_routes` loads the registered Lofoten pack. It checks
+hull ownership, contact, camera clearance, tie lines and wakes at both stops,
+on return and during rest. It checks shore clearance for each trip and
+separation from the other services at every tick of the common fleet period.
+`boat_world_pack.saltvik` checks the [stock model](LIVING_HARBOUR_PLAN.md)
+against the visible crew and cargo and rejects a shifted clock.
 
 The core-only `saltvik` test compares full event streams across different step sizes
 and stock with and without a sink. It checks bounded history, seed changes,

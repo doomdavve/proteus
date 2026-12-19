@@ -5,7 +5,7 @@
 #include "core/saltvik_itinerary.h"
 
 // The registered Saltvik service supplies departure opportunities.
-// Returns NULL for absent or incompatible services in an already validated scene.
+// The bound service in an already validated scene, or NULL.
 const BoatSceneService *saltvik_service(const BoatSceneDefinition *scene);
 
 enum { SALTVIK_BOX = 3, SALTVIK_CAPACITY = 12, SALTVIK_HISTORY = 32, SALTVIK_OPTIONS = 3 };
@@ -94,6 +94,11 @@ typedef struct {
 } Saltvik;
 
 SaltvikConfig saltvik_defaults(void);
+// Install or replace the itinerary before the world is played. An incompatible scene
+// keeps its authored services. Invalid settings leave an existing binding unchanged.
+bool saltvik_bind(BoatSceneDefinition *scene, SaltvikConfig config);
+// Build the open path for a nonempty slot of a bound service. BASE is its packed circle.
+void saltvik_path(BoatRoutePath *out, const BoatRoutePath *base, SaltvikTrip trip);
 // Remaining work time in [06:00,18:00), zero during evening and night.
 unsigned saltvik_daylight_ticks(uint64_t tick);
 // Precompute the physical trips using exactly the live event loop.

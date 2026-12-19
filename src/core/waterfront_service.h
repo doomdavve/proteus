@@ -24,6 +24,9 @@ uint64_t waterfront_service_tick(double time);
 // Vessel INDEX of SCENE at TIME. False for a bad index or while absent; HULL is then not written.
 bool waterfront_service_hull(
     const BoatSceneDefinition *scene, unsigned index, double time, WaterfrontServiceHull *hull);
+// True if a wake segment stays on one continuous stretch of its resolved service.
+bool waterfront_service_interval(
+    const BoatSceneDefinition *scene, unsigned service, double earlier, double later);
 // Index of the service whose route is traffic actor ACTOR, or -1. Such an actor only provides a
 // path: traffic frames neither draw it nor give it contacts or wakes.
 int waterfront_service_for_route(const BoatSceneDefinition *scene, unsigned actor);

@@ -5,6 +5,7 @@
 // (docs/PROCEDURAL_WORLD.md#world-registry) and the one being played. CMake selects
 // wake_velocity_worlds.c (native) or wake_velocity_worlds_web.c (the browser offers none and
 // carries no loader). Drawing thread only.
+#include "core/saltvik.h"
 #include "scenery/boat_world_pack.h"
 
 #include <stdbool.h>
@@ -61,6 +62,8 @@ bool wake_world_enter(
     WakeWorld *world, const char *path, const char *terrain, char *failure, size_t size);
 // The world of a pack file named explicitly. Its title follows from the seed when it is entered.
 WakeWorld wake_world_file(void);
+// Native only. Apply harbour overrides immediately after entering and before starting a session.
+bool wake_world_saltvik(SaltvikConfig config);
 // The world being played: NULL when none is loaded.
 const BoatWorldPack *wake_world(void);
 // Leave it: sessions, minimaps and extra resources are destroyed and views released before. False,

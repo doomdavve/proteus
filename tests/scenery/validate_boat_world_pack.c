@@ -861,20 +861,14 @@ static int landing_work(const BoatSceneBerth *berth)
     return 0;
 }
 
-// The local resident owns one solid hull, even while fishing or tied up. Seek across
-// departures, the common fleet period, and the final return of the four-hour schedule.
 static int saltvik(void)
 {
     CHECK(
         boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
     const BoatSceneDefinition *life = pack.world.life;
-    const BoatSceneVessel *v = boat_scene_find_vessel(life, "saltvik_skiff");
     const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvik_landing");
-    int route = boat_scene_find_route(life, "saltvik_fishing");
-    CHECK(v && v->recipe == BOAT_SCENE_BERTH_SKIFF && b && b->empty && route >= 0);
-    unsigned index = (unsigned)(v - life->vessels);
     const BoatSceneService *service = saltvik_service(life);
-    CHECK(service && !saltvik_service(NULL));
+    CHECK(service && b);
     static BoatSceneDefinition changed;
     changed = *life;
     changed.services[service - life->services].start_tick++;
@@ -889,35 +883,168 @@ static int saltvik(void)
     CHECK(!landing_view(&pack.world, b, 10206, &sim).crew);
     CHECK(landing_view(&pack.world, b, 10205, &sim).fish == 3);
     CHECK(saltvik_snapshot(&sim)->tick == 10205);
-    const int starts[] = { 48, 168, 2448, 48 + 119 * 120 };
-    const int ticks[] = { -1, 0, 1200, 2765, 4444, 6000, 7209, 7210 };
-    for (unsigned i = 0; i < sizeof(starts) / sizeof(*starts); ++i) {
-        for (unsigned k = 0; k < sizeof(ticks) / sizeof(*ticks); ++k) {
-            double time = boat_tick_seconds((uint64_t)(starts[i] * BOAT_TICK_HZ + ticks[k]));
-            WaterfrontServiceHull hull;
-            CHECK(waterfront_service_hull(life, index, time, &hull));
-            bool at_home = ticks[k] < 0 || ticks[k] >= 7210;
-            CHECK(hull.owner == (at_home ? BOAT_OWNER_MOORED : BOAT_OWNER_TRAVELLING));
-            BoatVec2 pos = { -hull.position.x, hull.position.z };
-            if (at_home)
-                CHECK(hypot(pos.x - b->x, pos.y - b->z) < .001);
-            if (ticks[k] == 2765 || ticks[k] == 4444) {
-                CHECK(hypot(pos.x + 18.916, pos.y + 138.680) < .001);
-                CHECK(hull.velocity.x == 0 && hull.velocity.z == 0);
-                CHECK(!waterfront_traffic_contact_height_scene(life, (BoatVec2) { b->x, b->z }, 0,
-                    .1f, .1f, .1f, -.2f, 1, (BoatWater) { 0 }, time, NULL));
-            }
-            if (ticks[k] == 1200 || ticks[k] == 6000)
-                CHECK(hypot(hull.velocity.x, hull.velocity.z) > 3);
-            WaterfrontTrafficContact contact;
-            CHECK(waterfront_traffic_contact_height_scene(
-                life, pos, 0, .1f, .1f, .1f, -.2f, 1, (BoatWater) { 0 }, time, &contact));
-            CHECK(contact.vessel == route);
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
+// Cover the rectangle from bow to stern with five overlapping discs.
+static bool afloat(const WaterfrontServiceHull *hull)
+{
+    float radius = hypotf(.5f * hull->spec.beam, .125f * hull->spec.length);
+    for (int i = -2; i <= 2; ++i) {
+        float along = .25f * i * hull->spec.length;
+        BoatVec2 p = { -hull->position.x + along * sinf(hull->heading),
+            hull->position.z - along * cosf(hull->heading) };
+        if (!boat_map_water(&pack.resources.map, p, radius))
+            return false;
+    }
+    return true;
+}
+
+// Try every possible decision at every fleet phase, even those the default seed
+// skips. The five other services repeat exactly twenty skiff slots apart.
+static int saltvik_separation(unsigned index)
+{
+    BoatSceneDefinition *life = &pack.life;
+    const SaltvikTrip variants[] = { { SALTVIK_NONE, 0 }, { SALTVIK_FAR, SALTVIK_FAR_SHORT },
+        { SALTVIK_FAR, SALTVIK_FAR_LONG }, { SALTVIK_NEAR, SALTVIK_NEAR_SHORT },
+        { SALTVIK_NEAR, SALTVIK_NEAR_LONG } };
+    enum { count = sizeof(variants) / sizeof(*variants), period = 288000 };
+    static BoatVec2 positions[count][SALTVIK_PERIOD];
+    static bool away[count][SALTVIK_PERIOD];
+    SaltvikTrip first = life->saltvik.slots[0];
+    for (int k = 0; k < count; ++k) {
+        life->saltvik.slots[0] = variants[k];
+        unsigned arc = variants[k].ground == SALTVIK_NEAR ? SALTVIK_NEAR_ARC : SALTVIK_FAR_ARC;
+        unsigned back
+            = (variants[k].ground == SALTVIK_NEAR ? 3 : 2) * arc + variants[k].dwell_ticks;
+        for (unsigned t = 0; t < SALTVIK_PERIOD; ++t) {
+            WaterfrontServiceHull h;
+            CHECK(waterfront_service_hull(life, index, boat_tick_seconds(SALTVIK_DEPART + t), &h));
+            unsigned phase = (SALTVIK_DEPART + t) % SALTVIK_PERIOD;
+            positions[k][phase] = (BoatVec2) { -h.position.x, h.position.z };
+            away[k][phase] = k && t < back;
+            CHECK(h.owner == (away[k][phase] ? BOAT_OWNER_TRAVELLING : BOAT_OWNER_MOORED));
+            if (!away[k][phase] || (t >= arc && t < arc + variants[k].dwell_ticks))
+                CHECK(h.velocity.x == 0 && h.velocity.z == 0 && h.yaw_rate == 0);
+            if (away[k][phase] || !t)
+                CHECK(afloat(&h));
         }
     }
-    WaterfrontServiceHull hull;
-    CHECK(waterfront_service_hull(life, index, 4 * 3600 + 60, &hull));
-    CHECK(hull.owner == BOAT_OWNER_MOORED);
+    life->saltvik.slots[0] = first;
+    CHECK(life->service_count == 6 && life->vessel_count == 6);
+    for (unsigned i = 0; i < life->service_count; ++i)
+        if (&life->services[i] != saltvik_service(life))
+            CHECK(life->services[i].repeat_ticks == period && life->services[i].runs == 6);
+    for (unsigned t = 0; t < period; ++t) {
+        for (unsigned v = 0; v < life->vessel_count; ++v) {
+            WaterfrontServiceHull other;
+            if (v == index || !waterfront_service_hull(life, v, boat_tick_seconds(t), &other))
+                continue;
+            for (int k = 0; k < count; ++k) {
+                BoatVec2 p = positions[k][t % SALTVIK_PERIOD];
+                double d = hypot(p.x + other.position.x, p.y - other.position.z);
+                CHECK(d > 20 && (!away[k][t % SALTVIK_PERIOD] || d >= 100));
+            }
+        }
+    }
+    return 0;
+}
+
+static int saltvik_routes(void)
+{
+    CHECK(
+        boat_world_pack_load(&pack, PROTEUS_SOURCE_DIR "/assets/worlds/lofoten/world.pack", NULL));
+    BoatSceneDefinition *life = &pack.life;
+    const BoatSceneVessel *v = boat_scene_find_vessel(life, "saltvik_skiff");
+    const BoatSceneBerth *b = boat_scene_find_berth(life, "saltvik_landing");
+    int route = boat_scene_find_route(life, "saltvik_fishing");
+    CHECK(v && v->recipe == BOAT_SCENE_BERTH_SKIFF && b && b->empty && route >= 0);
+    unsigned index = (unsigned)(v - life->vessels);
+    const BoatSceneService *service = saltvik_service(life);
+    CHECK(service && !saltvik_service(NULL));
+    unsigned id = (unsigned)(service - life->services);
+    CHECK(life->saltvik.slots[0].dwell_ticks == SALTVIK_FAR_SHORT
+        && life->saltvik.slots[1].ground == SALTVIK_NEAR);
+    // Seek between fishing, the short return legs, rest and the end of the schedule.
+    const struct {
+        unsigned tick;
+        bool tied, moving, trail;
+    } cases[] = { { 5759, true, false, false }, { 5760, false, false, false },
+        { 6960, false, true, true }, { 9665, false, false, false }, { 12610, true, false, true },
+        { 13400, true, false, false }, { 22690, false, false, false }, { 23610, false, true, true },
+        { 26610, true, false, true }, { 36000, true, false, false }, { 80000, true, false, false },
+        { 92200, false, true, false }, { 4 * 3600 * BOAT_TICK_HZ, true, false, false },
+        { 22110, false, false, true } };
+    static WaterfrontSceneFrame frame;
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
+        unsigned tick = cases[i].tick;
+        double time = boat_tick_seconds(tick);
+        WaterfrontServiceHull hull;
+        CHECK(waterfront_service_hull(life, index, time, &hull));
+        CHECK(hull.owner == (cases[i].tied ? BOAT_OWNER_MOORED : BOAT_OWNER_TRAVELLING));
+        BoatVec2 pos = { -hull.position.x, hull.position.z };
+        if (cases[i].tied)
+            CHECK(hypot(pos.x - b->x, pos.y - b->z) < .001);
+        CHECK((hypot(hull.velocity.x, hull.velocity.z) > 0) == cases[i].moving);
+        if (tick == 9665)
+            CHECK(hypot(pos.x + 18.916, pos.y + 138.680) < .001);
+        if (tick == 22110 || tick == 9665) {
+            CHECK(!waterfront_traffic_contact_height_scene(life, (BoatVec2) { b->x, b->z }, 0, .1f,
+                .1f, .1f, -.2f, 1, (BoatWater) { 0 }, time, NULL));
+            CHECK(waterfront_traffic_camera_clear_scene(
+                life, (BoatVec3) { -b->x, 0, b->z }, time, .1f));
+            CHECK(fabs(hypot(pos.x - b->x, pos.y - b->z) - (tick == 9665 ? 44 : sqrt(3) * 22))
+                < .001);
+        }
+        WaterfrontTrafficContact contact;
+        CHECK(waterfront_traffic_contact_height_scene(
+            life, pos, 0, .1f, .1f, .1f, -.2f, 1, (BoatWater) { 0 }, time, &contact));
+        CHECK(contact.vessel == route);
+        CHECK(!waterfront_traffic_camera_clear_scene(life, hull.position, time, .1f));
+        memset(&frame, 0, sizeof(frame));
+        boat_archipelago_evaluate(
+            &pack.world, (BoatWater) { 0 }, time, Vector3Zero(), Vector3Zero(), NULL, &frame);
+        CHECK(frame.traffic.hidden[route]);
+        CHECK((frame.traffic.service_wake_count[index] > 0) == cases[i].trail);
+        int lines = 0;
+        const BoatVec3 *ties = pack.world.moorings[b - life->berths];
+        for (int j = 0; j < frame.harbor.line_count; ++j) {
+            Transform3D line = frame.harbor.lines[j];
+            float along = .5f * line.scale.z * cosf(line.rotation.x);
+            float x = line.position.x + along * sinf(line.rotation.y);
+            float z = line.position.z + along * cosf(line.rotation.y);
+            for (int end = 0; end < 2; ++end)
+                lines += hypot(x - ties[end].x, z - ties[end].z) < .001;
+        }
+        CHECK(lines == (cases[i].tied ? 2 : 0));
+    }
+    CHECK(
+        !waterfront_service_interval(life, id, boat_tick_seconds(22109), boat_tick_seconds(22711)));
+    CHECK(
+        waterfront_service_interval(life, id, boat_tick_seconds(24659), boat_tick_seconds(24661)));
+    CHECK(!waterfront_service_interval(life, id, 300, 301));
+    SaltvikConfig config = saltvik_defaults();
+    config.seed = 1;
+    CHECK(saltvik_bind(life, config));
+    WaterfrontServiceHull h;
+    CHECK(waterfront_service_hull(life, index, boat_tick_seconds(12610), &h));
+    CHECK(h.owner == BOAT_OWNER_TRAVELLING);
+    CHECK(waterfront_service_hull(life, index, boat_tick_seconds(12970), &h));
+    CHECK(h.owner == BOAT_OWNER_MOORED);
+    // A lower acceleration ceiling allows the packed halves but forbids the
+    // thirds. Leave this otherwise valid service on the authored timetable.
+    BoatRoutePath *base = &life->traffic.actors[route].open_path;
+    double limit = base->pieces[0].shape.arc.max_acceleration;
+    base->pieces[0].shape.arc.max_acceleration = 1.8;
+    uint64_t duration;
+    CHECK(boat_route_path_validate(base, &duration));
+    CHECK(!saltvik_bind(life, saltvik_defaults()) && !saltvik_service(life));
+    CHECK(waterfront_service_hull(life, index, 300, &h) && h.owner == BOAT_OWNER_TRAVELLING);
+    base->pieces[0].shape.arc.max_acceleration = limit;
+    CHECK(saltvik_bind(life, saltvik_defaults()));
+    CHECK(waterfront_service_hull(life, index, 300, &h) && h.owner == BOAT_OWNER_MOORED);
+    CHECK(!saltvik_separation(index));
     CHECK(boat_world_pack_leave(&pack));
     return 0;
 }
@@ -1323,10 +1450,10 @@ static int image(const char *path, const char *out)
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(primitives), TEST_CASE(contents),
-        TEST_CASE(verdicts), SLOW_CASE(saltvik), TEST_CASE(loads), TEST_CASE(files),
-        SLOW_CASE(truncation), SLOW_CASE(flips), SLOW_CASE(extremes), SLOW_CASE(sealed_flips),
-        SLOW_CASE(random_damage), SLOW_CASE(mutations), SLOW_CASE(lifetime),
-        SLOW_CASE(budget_stops), SLOW_CASE(budget) };
+        TEST_CASE(verdicts), SLOW_CASE(saltvik), SLOW_CASE(saltvik_routes), TEST_CASE(loads),
+        TEST_CASE(files), SLOW_CASE(truncation), SLOW_CASE(flips), SLOW_CASE(extremes),
+        SLOW_CASE(sealed_flips), SLOW_CASE(random_damage), SLOW_CASE(mutations),
+        SLOW_CASE(lifetime), SLOW_CASE(budget_stops), SLOW_CASE(budget) };
     SetTraceLogLevel(LOG_WARNING);
     if (argc == 3 && !strcmp(argv[1], "--load"))
         return load_by_hand(argv[2], true);

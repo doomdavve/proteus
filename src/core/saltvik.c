@@ -26,27 +26,90 @@ unsigned saltvik_daylight_ticks(uint64_t tick)
     return 18 * BOAT_HOUR_TICKS - now;
 }
 
+static bool matches(const BoatSceneService *s)
+{
+    return s->kind == BOAT_SERVICE_RESIDENT && !strcmp(s->vessel, "saltvik_skiff")
+        && !strcmp(s->route, "saltvik_fishing") && !strcmp(s->berth, "saltvik_landing")
+        && s->start_tick == SALTVIK_DEPART && s->repeat_ticks == SALTVIK_PERIOD
+        && s->runs == SALTVIK_TRIPS;
+}
+
 const BoatSceneService *saltvik_service(const BoatSceneDefinition *scene)
 {
-    if (!scene || !scene->services_present)
+    if (!scene || !scene->services_present || !scene->saltvik_service
+        || scene->saltvik_service > scene->service_count)
         return NULL;
-    int route = boat_scene_find_route(scene, "saltvik_fishing");
-    if (route < 0)
-        return NULL;
-    const BoatRoutePath *path = &scene->traffic.actors[route].open_path;
-    uint64_t begin, end, total;
-    if (!boat_service_dock_interval(path, 0, &begin, &end) || begin != SALTVIK_FAR_ARC || end != END
-        || !boat_route_path_validate(path, &total) || total != HOME)
-        return NULL;
+    const BoatSceneService *s = &scene->services[scene->saltvik_service - 1];
+    return matches(s) ? s : NULL;
+}
+
+void saltvik_path(BoatRoutePath *out, const BoatRoutePath *base, SaltvikTrip trip)
+{
+    // Split the same swept circle into halves or thirds. Keep the packed motion limits.
+    BoatRouteArc arc = base->pieces[0].shape.arc;
+    out->count = trip.ground == SALTVIK_NEAR ? 3 : 2;
+    out->loop = false;
+    arc.sweep = -BOAT_TWO_PI / out->count;
+    arc.duration_ticks = trip.ground == SALTVIK_NEAR ? SALTVIK_NEAR_ARC : SALTVIK_FAR_ARC;
+    for (unsigned i = 0; i < out->count; ++i) {
+        out->pieces[i] = (BoatRoutePathPiece) {
+            .kind = BOAT_ROUTE_PATH_ARC, .shape.arc = arc, .dwell_ticks = i ? 0 : trip.dwell_ticks
+        };
+        arc.start_angle = remainder(arc.start_angle + arc.sweep, BOAT_TWO_PI);
+    }
+}
+
+static bool fishing_circle(const BoatRoutePath *path, const BoatSceneBerth *berth)
+{
+    if (!berth || path->count != 2 || path->loop)
+        return false;
+    for (unsigned i = 0; i < 2; ++i) {
+        const BoatRoutePathPiece *p = &path->pieces[i];
+        if (p->kind != BOAT_ROUTE_PATH_ARC || p->shape.arc.radius != 22
+            || p->shape.arc.sweep != -BOAT_TWO_PI / 2
+            || p->shape.arc.duration_ticks != SALTVIK_FAR_ARC
+            || p->dwell_ticks != (i ? 0 : SALTVIK_FAR_LONG))
+            return false;
+    }
+    const BoatServiceBerthPose pose = { berth->x, berth->z, berth->heading };
+    const BoatServiceDefinition resident = { .kind = BOAT_SERVICE_RESIDENT };
+    const SaltvikTrip variants[]
+        = { { SALTVIK_FAR, SALTVIK_FAR_SHORT }, { SALTVIK_FAR, SALTVIK_FAR_LONG },
+              { SALTVIK_NEAR, SALTVIK_NEAR_SHORT }, { SALTVIK_NEAR, SALTVIK_NEAR_LONG } };
+    for (unsigned i = 0; i < sizeof(variants) / sizeof(*variants); ++i) {
+        BoatRoutePath trip;
+        saltvik_path(&trip, path, variants[i]);
+        if (boat_service_validate(&resident, &trip, pose, NULL) != BOAT_SERVICE_OK)
+            return false;
+    }
+    return true;
+}
+
+bool saltvik_bind(BoatSceneDefinition *scene, SaltvikConfig config)
+{
+    if (!scene)
+        return false;
+    if (!scene->services_present) {
+        scene->saltvik_service = 0;
+        return false;
+    }
     for (unsigned i = 0; i < scene->service_count; ++i) {
         const BoatSceneService *s = &scene->services[i];
-        if (s->kind == BOAT_SERVICE_RESIDENT && !strcmp(s->vessel, "saltvik_skiff")
-            && !strcmp(s->route, "saltvik_fishing") && !strcmp(s->berth, "saltvik_landing")
-            && s->start_tick == SALTVIK_DEPART && s->repeat_ticks == SALTVIK_PERIOD
-            && s->runs == SALTVIK_TRIPS)
-            return s;
+        if (!matches(s))
+            continue;
+        int route = boat_scene_find_route(scene, s->route);
+        const BoatSceneVessel *v = boat_scene_find_vessel(scene, s->vessel);
+        if (route < 0 || !v || v->recipe != BOAT_SCENE_BERTH_SKIFF
+            || !fishing_circle(
+                &scene->traffic.actors[route].open_path, boat_scene_find_berth(scene, s->berth)))
+            break;
+        if (!saltvik_itinerary(&scene->saltvik, config))
+            return false;
+        scene->saltvik_service = i + 1;
+        return true;
     }
-    return NULL;
+    scene->saltvik_service = 0;
+    return false;
 }
 
 const char *saltvik_ground_name(SaltvikGround ground)

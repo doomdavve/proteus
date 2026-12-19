@@ -1,11 +1,11 @@
 # Saltvik fishing decisions
 
-**State** — A1 complete. The [core](../src/core/saltvik.h) chooses trips, fishing
-grounds and returns on the archipelago clock.
-**Open** — Physical service, inspection, crew poses and verification.
+**State** — A2 complete. The [core](../src/core/saltvik.h) chooses trips, fishing
+grounds and returns. The skiff follows those decisions on the archipelago clock.
+**Open** — Inspection, crew poses and verification.
 **Done when** — Hull, contact, visible work, live decisions and replay agree at
 the same tick, including rest, shortened trips and skipped departures.
-**Next** — A2. Bind the itinerary to the resident service and verify safe movement.
+**Next** — A3. Expose decisions and reasons in inspection, replay and comparison.
 
 ## Scope
 
@@ -15,7 +15,7 @@ TW2c, wider TW4 settlement work, other citizens, player jobs, multiplayer and
 free routing. Keep the packed timetable and the skiff's existing circle.
 
 - [x] A1. Choose trips and casts in core and derive a bounded itinerary.
-- [ ] A2. Resolve and bind the actual hull, berth and contacts. Check both stops,
+- [x] A2. Resolve and bind the actual hull, berth and contacts. Check both stops,
   the shorter and longer trips, skipped slots and navigation safety.
 - [ ] A3. Expose decisions and reasons in live inspection, replay and comparison.
 - [ ] A4. Show the fisher working or resting and the actual handoffs. Move the
@@ -54,3 +54,31 @@ keeps the first 13306 pickup. The second slot allows only a short near trip,
 landing at 26946 before dusk at 27000. The next four slots are rest. The
 first morning opportunity comes at 92160. For seed 1 the first haul leaves
 room for a second cast and the original 13306 landing.
+
+## A2 · 2026-12-19
+
+On macOS, built `wake_velocity`, `validate_saltvik`, `validate_waterfront_service`,
+`validate_boat_world_pack` and `validate_wake_worlds`. All 20 targeted CTest
+checks passed, including `boat_world_pack.saltvik_routes`. Each of the four
+trips kept the hull afloat. Across 288,000 ticks of all five other services,
+centre separation was at least 100 m away from the pier and over 20 m when
+moored. Checks covered rest, camera exclusion, contacts, lines to both
+bollards, wake gaps, changed acceleration limits and seed overrides.
+The seed 1 trace at 900 seconds reported three returns and eight fish landed.
+Inspected silent CPU shots of the far stop (seed 1, clock 77) and the pier
+(title start, clock 101), both at `--time 1`. GPU and playback review remain.
+
+### Inspection and crew handoff
+
+The pack loader binds defaults. For overrides the game calls `wake_world_saltvik`
+before tracing or starting play. A3 can use `saltvik_snapshot` for current
+decisions. The resolved `life->saltvik.slots` already contains future haul
+outcomes, so keep that preview out of live inspection.
+
+The separate `boat_world_pack.saltvik` crew test fails at the old tick 12970
+crate check in [landing_work](../tests/scenery/validate_boat_world_pack.c).
+For A4, call `saltvik_bind(&pack.life, config)` before comparing rendered work
+for each configuration. The default first return is 12610, unloading 12946,
+pickup 13306. Seed 1 returns at 12970. The second default stop spans
+[22110, 22710) and the skiff returns at 26610. Check rest and backlog against
+live events instead of counting 120 completed trips.

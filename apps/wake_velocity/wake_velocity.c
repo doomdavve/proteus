@@ -1259,6 +1259,12 @@ static int study(int argc, char **argv)
         SetTraceLogLevel(LOG_NONE);
         if (!enter_world(world_id, NULL, NULL))
             return 1;
+        // The trace option itself does not change the default itinerary.
+        if (harbour.options > 1 && !wake_world_saltvik(harbour.config)) {
+            fprintf(stderr, "Harbour trace requires a compatible Saltvik service.\n");
+            wake_world_leave();
+            return 1;
+        }
         bool ok = wake_harbour_trace(&harbour, &wake_world()->life);
         return wake_world_leave() && ok ? 0 : 1;
     }
@@ -1563,7 +1569,8 @@ static int study(int argc, char **argv)
             fprintf(stderr, "Terrain overlay v%u: %s\n", wake_world()->terrain_version, terrain);
         location = &wake_world()->definition;
 #ifndef __EMSCRIPTEN__
-        if (!wake_harbour_start(&harbour, &wake_world()->life)) {
+        if ((harbour.options && !wake_world_saltvik(harbour.config))
+            || !wake_harbour_start(&harbour, &wake_world()->life)) {
             fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
             wake_world_leave();
             return 1;

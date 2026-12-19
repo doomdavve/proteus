@@ -4,6 +4,7 @@
 #include "scenery/boat_world_pack.h"
 
 #include "core/boat_clock.h"
+#include "core/saltvik.h"
 #include "core/waterfront_flock.h"
 #include "core/waterfront_route.h"
 #include "scenery/boat_ambient.h"
@@ -1364,6 +1365,8 @@ static bool load_data(BoatWorldPack *pack, const void *bytes, size_t size, uint6
         fill_map(&r, pack, &c, &lists);
         ok = life_agrees(&r, &pack->life)
             && (!terrain || apply_terrain(&r, pack, &c, &lists, terrain)) && open_world(&r, pack);
+        if (ok)
+            saltvik_bind(&pack->life, saltvik_defaults()); // Optional native service.
     }
     pack->work = r.work.used;
     if (!ok)

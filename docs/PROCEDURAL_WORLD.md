@@ -225,15 +225,22 @@ the earlier range with the original village for comparisons. Both bakes share
 water, terrain, the ground grid, navigation and water atlas. The default adds a
 skiff berth and its two ties after all existing berths, leaving the other voyages intact.
 
-The resident `saltvik_skiff` uses the last vessel slot. Its `saltvik_fishing`
-service leaves `saltvik_landing` after 48 simulated seconds, stops for 14 seconds
-halfway around a 22 m radius circle and returns to the pier. It departs every
-120 seconds for 120 trips and stays tied up after the last return. The manifest
-records the shorter period and run count on this craft's row in `voyages.craft`.
-The site planner's coarse approaches constrain fixed docks and the occupied berth.
-The skiff crosses a coarse approach while out. The bake checks its actual
-position against every scheduled vessel at each tick of the common period,
-including the time alongside, and checks its hull against the shore and moored boats.
+The resident `saltvik_skiff` uses the last vessel slot. Its packed `saltvik_fishing`
+service reserves 120 departure slots spaced 120 seconds apart from second 48.
+The manifest records the original path around a 22 m radius circle with a
+14-second pause halfway round. The bake checks that path against the scheduled
+fleet at every tick of their common period and against the shore and moored
+boats. The site planner's coarse approaches constrain fixed docks and the
+occupied berth. The skiff can cross a coarse approach while out.
+
+The native loader binds the fisher's decisions to this service. It keeps a
+copy of the itinerary in the scene, using the same seed and capacities as
+the live simulation. The far stop is halfway round the circle for 11 or
+14 seconds. The near stop is a third of the way round for 5 or 9.5 seconds.
+Both trips complete the circle. Skipped slots and time after the last trip
+leave the skiff tied up at `saltvik_landing`. Contacts, camera clearance,
+tie lines and wake history follow the same hull, including after a seek.
+Other services keep their packed timetables.
 
 **Saltvik stocks and decisions.** In native solo play, the [simulation](../src/core/saltvik.h)
 runs at the same absolute 120 Hz tick as the packed service, including any clock offset.

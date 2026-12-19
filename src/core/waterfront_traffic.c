@@ -106,36 +106,6 @@ static void append_wake(BoatWater water, double time, WaterfrontTrafficFrame *fr
             (unsigned char)boat_lerp(104, 202, fade), 255 } };
 }
 
-// A segment may cross a continuous piece join, but never any dwell, however short.
-static bool service_interval(
-    const BoatSceneDefinition *scene, unsigned service, double earlier, double later)
-{
-    const BoatSceneService *s = &scene->services[service];
-    int route = boat_scene_find_route(scene, s->route);
-    if (route < 0 || earlier < 0)
-        return false;
-    const BoatRoutePath *path = &scene->traffic.actors[route].open_path;
-    uint64_t first = waterfront_service_tick(earlier), last = waterfront_service_tick(later);
-    BoatServiceDefinition def = boat_scene_service_definition(s);
-    if (path->loop || first < s->start_tick)
-        return false;
-    uint64_t run = boat_service_run_start(&def, first);
-    if (run != boat_service_run_start(&def, last))
-        return false; // A segment never spans two runs.
-    first -= run;
-    last -= run;
-    uint64_t at = 0;
-    for (unsigned i = 0; i < path->count; ++i) {
-        const BoatRoutePathPiece *p = &path->pieces[i];
-        at += p->kind == BOAT_ROUTE_PATH_LINE ? p->shape.line.duration_ticks
-                                              : p->shape.arc.duration_ticks;
-        if (p->dwell_ticks && first < at + p->dwell_ticks && last >= at)
-            return false;
-        at += p->dwell_ticks;
-    }
-    return last < at;
-}
-
 static BoatVec3 service_wake_point(const WaterfrontServiceHull *hull, float age, int side)
 {
     BoatVec3 forward = { -sinf(hull->heading), 0, -cosf(hull->heading) };
@@ -168,7 +138,8 @@ static void service_wakes(
         for (unsigned j = 0; j < WATERFRONT_TRAFFIC_WAKE_SEGMENTS; ++j) {
             WaterfrontServiceHull *a = &samples[j], *b = &samples[j + 1];
             if (!eligible[j] || !eligible[j + 1] || a->service != b->service
-                || !service_interval(scene, a->service, time - (j + 1) * .7, time - j * .7)
+                || !waterfront_service_interval(
+                    scene, a->service, time - (j + 1) * .7, time - j * .7)
                 || boat_vec3_dist(a->position, b->position) <= .3f * .7f)
                 continue;
             float strength = fminf(boat_vec3_len(a->velocity), boat_vec3_len(b->velocity)) / 3;

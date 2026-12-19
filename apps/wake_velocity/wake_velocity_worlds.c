@@ -301,6 +301,11 @@ bool wake_world_enter(
     return true;
 }
 
+bool wake_world_saltvik(SaltvikConfig config)
+{
+    return pack.arena && saltvik_bind(&pack.life, config);
+}
+
 const BoatWorldPack *wake_world(void) { return pack.arena ? &pack : NULL; }
 
 bool wake_world_leave(void)
