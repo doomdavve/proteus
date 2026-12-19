@@ -1,11 +1,12 @@
 # Living harbour
 
-**State** — O4 complete. Native Saltvik replay, live inspection and the visible crew
+**State** — Complete. Native Saltvik replay, live inspection and the visible crew
 share [stocks and decisions](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
-**Open** — Full verification and user review.
+**Open** — User review of the fishing activity and inspection tools.
 **Done when** — A replay and the game explain the same decisions at the same tick,
 and visual checks show their effects without changing navigation.
-**Next** — Verify the build, replay, captures and silent demo.
+**Next** — Review the [crew and catch](PLAYING.md#explore) and
+[inspection tools](COMMAND_LINE.md#saltvik-replay-and-inspection) with the user.
 
 ## Scope
 
@@ -21,7 +22,7 @@ autonomous routing, currency and multiplayer.
   why outcomes diverge with the same seed and different rack limits (default vs 1).
 - [x] O4. Show the outcomes, validate the scope and move the contract into the
   [world guide](PROCEDURAL_WORLD.md). Document commands and open items.
-- [ ] Verify. Build and run full tests, check replay against live inspection and review
+- [x] Verify. Build and run full tests, check replay against live inspection and review
   silent CPU and GPU captures and a demo. Record user review separately.
 
 ## O1 · 2026-12-19
@@ -143,3 +144,32 @@ The [two capture commands](COMMAND_LINE.md#saltvik-replay-and-inspection)
 also ran successfully. The fish remain small at this resolution and the
 permanent tan stockfish stay in the background. Full verification, GPU,
 motion and user review are separate.
+
+## Verification · 2026-12-19
+
+On macOS arm64 the Debug build passed. `ctest --preset full` passed 688 of
+705 tests in the sandbox. All 18 networking tests passed with socket access,
+including the 17 failures. `ctest --preset worldgen` passed all seven tests.
+
+At defaults, with rack 1 and with seed 1, each 900-second silent replay repeated
+byte for byte. The runs produced 51, 36 and 51 events respectively. At tick 108000
+each verbose CPU shot (`--clock 899 --time 1`) matched the corresponding replay
+on all 32 retained events, evictions, trips and stocks. A synthetic input probe
+checked F10, J, K and End, eviction, rewind and advancement with the panel hidden.
+
+The HUD showed a three-fish carry at tick 13306 and the rack-full wait at 20506
+with one place. The offline comparison was reviewed in Chrome at 1250 × 900.
+Ten pairs of silent CPU and GPU shots with the O4 settings showed matching
+crew and catch states across both seeds, handoff, carry, fresh and dry racks,
+blocked work, collection, resumed carrying and a full hold. Water reflections
+and brightness differed. Individual fish are hard to count at 320 × 200.
+
+The silent GPU demo ran 3600 frames without restarts, advancing 15863 ticks
+to tick 53063. This covers collection and resumed carrying with one rack place.
+User acceptance remains open.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 \
+  --start -62,-112,-80 --clock 310 --harbour-rack 1 --harbour-inspect --time-scale 4 \
+  --demo --demo-idle --frames 3600 --frame-capture build/saltvik-inspector.png
+```
