@@ -169,6 +169,11 @@ Hold Backspace for one second to restart at the same clock.
 ./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 101 --start -60,-123,-167
 ```
 
+Press **F10** in Saltvik to see stocks and the crew's latest choice. **J** and **K**
+browse recent events while the clock runs. **End** follows live decisions again.
+Use `[` and `]` to slow down or speed up. For a smaller rack or a different
+catch seed, see [Saltvik replay and inspection](COMMAND_LINE.md#saltvik-replay-and-inspection).
+
 Generated worlds support solo free boating. The game remembers the choice, and the title
 explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more

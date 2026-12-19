@@ -1,11 +1,11 @@
 # Living harbour
 
-**State** — O2 complete. Native Saltvik replay streams decisions and stocks as JSON Lines.
+**State** — O3 complete. Native Saltvik replay and live inspection share stocks and decisions.
 The game still shows the [scheduled delivery](LIVING_SALTVIK_PLAN.md).
-**Open** — Live inspection, visible outcomes and user review.
+**Open** — Comparing traces, visible outcomes and user review.
 **Done when** — A replay and the game explain the same decisions at the same tick,
 and visual checks show their effects without changing navigation.
-**Next** — O3 opt-in live inspection of the same simulation.
+**Next** — O3b offline comparison of two replay traces.
 
 ## Scope
 
@@ -16,7 +16,9 @@ autonomous routing, currency and multiplayer.
 
 - [x] O1. Add bounded stocks, decisions, transfer outcomes and read-only observations.
 - [x] O2. Add an accelerated headless replay CLI with structured traces and summaries.
-- [ ] O3. Inspect the same simulation in the game with opt-in developer controls.
+- [x] O3. Inspect the same simulation in the game with opt-in developer controls.
+- [ ] O3b. Compare two JSON Lines traces offline. Let the reader scrub time to see
+  why outcomes diverge with the same seed and different rack limits (default vs 1).
 - [ ] O4. Show the outcomes, validate the scope and move the contract into the
   [world guide](PROCEDURAL_WORLD.md). Document commands and open items.
 - [ ] Verify. Build and run full tests, check replay against live inspection and review
@@ -83,3 +85,21 @@ including the 19 evicted by the end. At tick 108000 there were seven returns,
 Rack 1 blocked carrying at tick 20506, then collection freed space and carrying
 resumed. Tests include malformed options and a different pack under the same ID.
 No live comparison, visual review or user acceptance yet.
+
+## O3 · 2026-12-19
+
+[Game controls and commands](COMMAND_LINE.md#saltvik-replay-and-inspection).
+The native pack session checks the service once and owns one `Saltvik` even with
+inspection off. Both initial and live `BoatViewState` values borrow it through
+`view->saltvik`, or NULL without a matching service. The view advances to
+`waterfront_service_tick(view->time)` and rebuilds on rewind. For O4 pass this
+pointer through both `boat_archipelago_evaluate` calls in `boat_view.c`, including
+when lighting is fixed. The delivery animation still follows the old schedule.
+
+On macOS arm64 Debug the targeted game build and eight CTest checks passed
+(`harbour_trace`, `saltvik`, `wake_world_cli`, its pack fixture, `module_includes`,
+`platform_bridges`, `boat_core_boundary` and `test_time`). Silent CPU captures
+matched replay for all 32 retained events at tick 108000 after 19 evictions,
+the blocked choice at tick 20506 with rack 1, and the first haul with seed 1.
+A local input probe with synthetic keys checked F10, history navigation, eviction,
+rewind and advancement while hidden. Full verification and user review remain open.

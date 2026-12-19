@@ -473,6 +473,11 @@ and stock with and without a sink. It checks bounded history, seed changes,
 blocked work and recovery, transfer limits and conservation through the final
 collection. Run it with `ctest --test-dir build -R '^saltvik$'`.
 
+The native `harbour_trace` test compares the [Saltvik replay](COMMAND_LINE.md#saltvik-replay-and-inspection)
+with the simulation attached to scripted CPU views, including a late start after
+history wraps, a blocked decision on its exact tick and a second seed. Use
+`ctest --test-dir build -R '^harbour_trace$' --output-on-failure`.
+
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running
 beside them. CTest also runs the fixture setups a selected test requires, so a quick run can

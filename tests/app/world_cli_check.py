@@ -141,11 +141,13 @@ def main():
             command_line(Game(directory / "first", game, fixtures=fixtures))
             refusals(Game(directory / "second", game, fixtures=fixtures))
             without_registry(Game(directory / "third", game, fixtures=fixtures))
-            # The right name on a pack without the Saltvik service cannot enable the trace.
+            # The registry ID alone cannot enable Saltvik tools.
             wrong = Game(directory / "wrong", game, "lofoten | LOFOTEN | worlds/a.pack | OTHER\n",
                          fixtures)
             wrong.run("--world", "lofoten", "--harbour-trace", "900", code=1,
                       find=("requires a compatible Saltvik service",), without=('"type":"config"',))
+            wrong.run("--world", "lofoten", "--harbour-inspect", code=1,
+                      find=("requires a compatible Saltvik service",))
     print("world_cli=ok")
 
 

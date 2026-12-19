@@ -1,5 +1,6 @@
 #include "wake_velocity/wake_velocity_harbour.h"
 #include "core/boat_clock.h"
+#include "core/waterfront_service.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -38,10 +39,11 @@ bool wake_harbour_option(WakeHarbour *h, const char *flag, const char *value)
     return true;
 }
 
-static void stock(SaltvikStock s)
+static void stock(FILE *out, SaltvikStock s)
 {
-    printf("{\"ground\":%u,\"hold\":%u,\"landing\":%u,\"carried\":%u,\"drying\":%u,"
-           "\"dry\":%u,\"renewed\":%u,\"collected\":%u}",
+    fprintf(out,
+        "{\"ground\":%u,\"hold\":%u,\"landing\":%u,\"carried\":%u,\"drying\":%u,"
+        "\"dry\":%u,\"renewed\":%u,\"collected\":%u}",
         s.ground, s.hold, s.landing, s.carried, s.drying, s.dry, s.renewed, s.collected);
 }
 
@@ -50,26 +52,33 @@ typedef struct {
     unsigned fish[SALTVIK_RENEW + 1];
 } Totals;
 
+static void event(FILE *out, const SaltvikEvent *e)
+{
+    // All strings are fixed identifiers from core.
+    fprintf(out,
+        "{\"type\":\"event\",\"id\":%u,\"tick\":%" PRIu64 ",\"actor\":\"%s\","
+        "\"action\":\"%s\",\"quantity\":%u,\"options\":[",
+        e->id, e->tick, saltvik_actor_name(e->actor), saltvik_action_name(e->action), e->quantity);
+    for (unsigned i = 0; i < e->count; ++i) {
+        const SaltvikOption *o = &e->options[i];
+        fprintf(out, "%s{\"action\":\"%s\",\"quantity\":%u,\"score\":%u,\"reason\":\"%s\"}",
+            i ? "," : "", saltvik_action_name(o->action), o->quantity, o->score,
+            saltvik_reason_name(o->reason));
+    }
+    fprintf(out, "],\"before\":");
+    stock(out, e->before);
+    fprintf(out, ",\"after\":");
+    stock(out, e->after);
+    fputs("}\n", out);
+}
+
 static void emit(void *context, const SaltvikEvent *e)
 {
     Totals *t = context;
     t->decisions += e->count != 0;
     t->waits += e->action == SALTVIK_WAIT;
     t->fish[e->action] += e->quantity;
-    // All strings are fixed identifiers from core.
-    printf("{\"type\":\"event\",\"id\":%u,\"tick\":%" PRIu64 ",\"actor\":\"%s\","
-           "\"action\":\"%s\",\"quantity\":%u,\"options\":[",
-        e->id, e->tick, saltvik_actor_name(e->actor), saltvik_action_name(e->action), e->quantity);
-    for (unsigned i = 0; i < e->count; ++i) {
-        const SaltvikOption *o = &e->options[i];
-        printf("%s{\"action\":\"%s\",\"quantity\":%u,\"score\":%u,\"reason\":\"%s\"}", i ? "," : "",
-            saltvik_action_name(o->action), o->quantity, o->score, saltvik_reason_name(o->reason));
-    }
-    printf("],\"before\":");
-    stock(e->before);
-    printf(",\"after\":");
-    stock(e->after);
-    puts("}");
+    event(stdout, e);
 }
 
 bool wake_harbour_trace(const WakeHarbour *h, const BoatSceneDefinition *scene)
@@ -95,11 +104,50 @@ bool wake_harbour_trace(const WakeHarbour *h, const BoatSceneDefinition *scene)
     for (unsigned a = SALTVIK_HAUL; a <= SALTVIK_RENEW; ++a)
         printf("%s\"%s\":%u", a == SALTVIK_HAUL ? "" : ",", saltvik_action_name(a), totals.fish[a]);
     printf("},\"stock\":");
-    stock(s->stock);
+    stock(stdout, s->stock);
     puts("}");
     if (fflush(stdout) || ferror(stdout)) {
         fprintf(stderr, "Could not write harbour trace.\n");
         return false;
     }
     return true;
+}
+
+bool wake_harbour_start(WakeHarbour *h, const BoatSceneDefinition *scene)
+{
+    h->enabled = saltvik_service(scene) && saltvik_init(&h->sim, h->config);
+    return h->enabled || !h->inspect;
+}
+
+const Saltvik *wake_harbour_view(WakeHarbour *h, double time)
+{
+    if (!h->enabled)
+        return NULL;
+    uint64_t tick = waterfront_service_tick(time);
+    const SaltvikSnapshot *s = saltvik_snapshot(&h->sim);
+    if (tick < s->tick) {
+        // Restart at the session's original clock offset, including a nonzero --clock.
+        saltvik_init(&h->sim, h->config);
+        h->selected = 0;
+    }
+    saltvik_advance(&h->sim, tick, NULL, NULL);
+    if (h->selected && h->selected <= s->dropped)
+        h->selected = s->dropped + 1;
+    return &h->sim;
+}
+
+// Verbose world shots also expose exactly what the panel can inspect.
+void wake_harbour_report(const Saltvik *sim)
+{
+    const SaltvikSnapshot *s = saltvik_snapshot(sim);
+    for (unsigned i = 0; i < s->count; ++i) {
+        fputs("Saltvik: ", stderr);
+        event(stderr, saltvik_event(sim, i));
+    }
+    fprintf(stderr,
+        "Saltvik: {\"type\":\"snapshot\",\"tick\":%" PRIu64
+        ",\"trips\":%u,\"dropped\":%u,\"stock\":",
+        s->tick, s->trips, s->dropped);
+    stock(stderr, s->stock);
+    fputs("}\n", stderr);
 }

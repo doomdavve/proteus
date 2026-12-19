@@ -209,6 +209,8 @@ static void usage(void)
 #ifndef __EMSCRIPTEN__
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
+    cli_usage_line(stdout, "--harbour-inspect",
+        "With --world lofoten, show fish stocks and decisions (F10, J/K history)");
     cli_usage_line(stdout, "--harbour-seed N", "Catch seed (uint32, default 2)");
     cli_usage_line(stdout, "", "--harbour-ground/--harbour-landing/--harbour-rack N (1..12)");
     cli_usage_line(stdout, "--harbour-hold N", "Hold capacity in fish (1..3)");
@@ -1015,6 +1017,8 @@ static int study(int argc, char **argv)
                 goto invalid;
             location_set = true;
 #ifndef __EMSCRIPTEN__
+        } else if (!strcmp(argv[i], "--harbour-inspect")) {
+            harbour.inspect = true;
         } else if (!strncmp(argv[i], "--harbour-", 10)) {
             if (i + 1 >= argc || !wake_harbour_option(&harbour, argv[i], argv[i + 1])) {
                 fprintf(stderr, "Invalid harbour option or value for %s.\n", argv[i]);
@@ -1241,14 +1245,17 @@ static int study(int argc, char **argv)
         }
     }
 #ifndef __EMSCRIPTEN__
-    // Only the world pair and harbour pairs are meaningful here. main removes --no-audio.
-    if (harbour.options
-        && (!harbour.trace || !world_id || strcmp(world_id, "lofoten")
-            || (unsigned)argc != 3 + 2 * harbour.options)) {
-        fprintf(stderr, "Use --world lofoten --harbour-trace SECONDS with only harbour options.\n");
+    if ((harbour.options || harbour.inspect)
+        && (!world_id || strcmp(world_id, "lofoten") || (!harbour.trace && !harbour.inspect))) {
+        fprintf(stderr, "Use --world lofoten with --harbour-trace SECONDS or --harbour-inspect.\n");
         return 1;
     }
     if (harbour.trace) {
+        // Only the world pair and harbour pairs are meaningful here. main removes --no-audio.
+        if (harbour.inspect || (unsigned)argc != 3 + 2 * harbour.options) {
+            fprintf(stderr, "--harbour-trace takes only --world lofoten and harbour settings.\n");
+            return 1;
+        }
         SetTraceLogLevel(LOG_NONE);
         if (!enter_world(world_id, NULL, NULL))
             return 1;
@@ -1555,6 +1562,13 @@ static int study(int argc, char **argv)
         if (terrain)
             fprintf(stderr, "Terrain overlay v%u: %s\n", wake_world()->terrain_version, terrain);
         location = &wake_world()->definition;
+#ifndef __EMSCRIPTEN__
+        if (!wake_harbour_start(&harbour, &wake_world()->life)) {
+            fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
+            wake_world_leave();
+            return 1;
+        }
+#endif
     }
     int width = 320, height = 200;
     Color *pixels = malloc(width * height * sizeof(*pixels));
@@ -1901,6 +1915,11 @@ static int study(int argc, char **argv)
         }
     }
     live_view = boat_session_view(&session);
+#ifndef __EMSCRIPTEN__
+    live_view.saltvik = wake_harbour_view(&harbour, live_view.time);
+    if (verbose && screenshot && harbour.inspect)
+        wake_harbour_report(live_view.saltvik);
+#endif
     live_view.skin = skin;
     if (work_mode)
         live_view.props = wake_work_props(&work);
@@ -2367,6 +2386,10 @@ static int study(int argc, char **argv)
             steering_target = 0;
             steering_rate = 0;
         }
+#ifndef __EMSCRIPTEN__
+        if (active && harbour.enabled)
+            wake_harbour_input(&harbour);
+#endif
         if (active && IsKeyPressed(KEY_F3)) {
             profiler_visible = !profiler_visible;
             next_snapshot_time = 0;
@@ -2765,6 +2788,9 @@ static int study(int argc, char **argv)
         metrics.course_replay_ms += (float)((boat_profile_time(true) - flush_started_at) * 1000.0);
         double audio_started_at = boat_profile_time(true);
         live_view = boat_session_view(&session);
+#ifndef __EMSCRIPTEN__
+        live_view.saltvik = wake_harbour_view(&harbour, live_view.time);
+#endif
         view = &live_view;
         view_presentation = &session.presentation;
         view_world = &session.world;
@@ -3099,6 +3125,10 @@ static int study(int argc, char **argv)
 #endif
         } else if (!IsWindowFocused() && !menu.open)
             boat_ui_text("PAUSED", 12, 12, 20, RAYWHITE);
+#ifndef __EMSCRIPTEN__
+        if (harbour.inspect && !profiler_visible && !menu.open && !help_visible)
+            wake_harbour_draw(&harbour, scale, boat_time_rate(time_speed_index));
+#endif
         if (profiler_visible)
             profiler_draw(&profiler, &snapshot, size);
         if (profiler_visible)

@@ -3,14 +3,16 @@
 import json
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 
-def run(*args, fail=False):
+def run(*args, fail=False, diagnostics=False):
     result = subprocess.run([sys.argv[1], "--no-audio", *args], capture_output=True, timeout=60)
     assert result.returncode == int(fail), (args, result.stderr)
     if fail:
         assert not result.stdout and result.stderr, args
-    return result.stdout
+    return result.stderr if diagnostics else result.stdout
 
 
 world = ("--world", "lofoten")
@@ -55,3 +57,32 @@ for args in (("--harbour-rack", "0"), ("--harbour-ground", "13"), ("--harbour-ho
 run(*world, "--harbour-seed", "1", fail=True)
 run("--harbour-trace", "1", fail=True)
 run("--world", "other", "--harbour-trace", "1", fail=True)
+
+
+# Read the actual view attached to a scripted CPU frame. A late start and a
+# scripted drive together exercise the clock offset and the capped history.
+def inspect(clock, time, *options):
+    with tempfile.TemporaryDirectory() as folder:
+        log = run(*world, "--harbour-inspect", "--clock", clock, "--time", time,
+                  "--renderer", "cpu", "--screenshot", str(Path(folder) / "view.png"),
+                  "--verbose", *options, diagnostics=True)
+    prefix = b"Saltvik: "
+    return [json.loads(line[len(prefix):]) for line in log.splitlines() if line.startswith(prefix)]
+
+
+*recent, snapshot = inspect("14:59", "1", "--time-scale", "8")
+assert recent == events[-32:]
+assert snapshot == dict(type="snapshot", tick=summary["tick"], trips=summary["trips"],
+                        dropped=len(events) - 32, stock=summary["stock"])
+
+# Exact fractional service tick. The last event should be the blocked decision.
+*recent, snapshot = inspect(str(blocked["tick"] / 120), "0", "--harbour-rack", "1")
+assert recent == [e for e in tight if e["tick"] <= blocked["tick"]]
+assert snapshot["tick"] == blocked["tick"] and snapshot["stock"] == blocked["after"]
+first, snapshot = inspect("81", "0", "--harbour-seed", "1")
+assert first == json.loads(seed.splitlines()[1])
+assert snapshot["stock"] == first["after"]
+
+run(*trace, "--harbour-inspect", fail=True)
+run("--harbour-inspect", fail=True)
+run("--world", "other", "--harbour-inspect", fail=True)

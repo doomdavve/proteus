@@ -146,6 +146,8 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 ./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
 ```
 
+### Saltvik replay and inspection
+
 For a native [Saltvik replay](LIVING_HARBOUR_PLAN.md), use `--world lofoten` with
 `--harbour-trace SECONDS` (whole seconds from 0 to 86400). The game verifies the packed
 service and runs the fish simulation without a window, audio or real-time waits.
@@ -166,6 +168,33 @@ end tick at 120 Hz. Each event gives the actor, chosen action, quantity, options
 tie-break order with scores and reasons, and stocks before and after. Timed effects
 have empty options. The summary counts events, decisions, waits, completed returns
 and fish by action, then gives final stock. Diagnostics go to standard error.
+
+To watch those decisions in the native game, use `--harbour-inspect` with
+`--world lofoten`. It accepts the same seed and capacity settings. The clock
+and live speed controls work as usual. These examples show a full rack and
+capture the panel at the first handoff.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --clock 171 --time-scale 0.25
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --clock 111 --frames 3 --frame-capture build/saltvik-panel.png
+```
+
+- **F10** shows or hides the panel during play in a compatible Saltvik world.
+  Stocks advance either way. Rack use includes places reserved for carried fish.
+  Ready counts dry fish. Renewed and collected are totals since tick zero.
+- The two crew rows show each actor's last action, quantity and approximate time
+  in seconds. The lower panel follows the latest decision. The arrow marks the
+  highest eligible score. Amber reasons explain blocked alternatives.
+- **J** goes back and **K** goes forward through the latest 32 events, including
+  timed effects. The lower panel stays on the selected event while play and
+  stocks continue. When that event expires, the panel follows the oldest retained
+  entry. **End** returns to the latest decision.
+- For an exact comparison with replay, combine `--harbour-inspect`, `--verbose`
+  and `--screenshot`. The image omits the HUD. Lines starting with `Saltvik: `
+  on standard error give the view's retained events as JSON followed by its
+  tick, completed trips, number of evicted events and current stock.
+
+### Solo boats
 
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger
 engine in free boating; the cabin boat reaches about 25 knots on calm water; the Grodan is a
