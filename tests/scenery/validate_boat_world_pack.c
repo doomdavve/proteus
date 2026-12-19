@@ -11,6 +11,7 @@
 #include "core/boat_clock.h"
 #include "core/boat_location.h"
 #include "core/boat_scene_definition.h"
+#include "core/saltvik.h"
 #include "core/waterfront_route.h"
 #include "core/waterfront_service.h"
 #include "core/waterfront_traffic.h"
@@ -812,6 +813,12 @@ static int saltvik(void)
     int route = boat_scene_find_route(life, "saltvik_fishing");
     CHECK(v && v->recipe == BOAT_SCENE_BERTH_SKIFF && b && b->empty && route >= 0);
     unsigned index = (unsigned)(v - life->vessels);
+    const BoatSceneService *service = saltvik_service(life);
+    CHECK(service && !saltvik_service(NULL));
+    static BoatSceneDefinition changed;
+    changed = *life;
+    changed.services[service - life->services].start_tick++;
+    CHECK(!saltvik_service(&changed));
     CHECK(!landing_work(b));
     const int starts[] = { 48, 168, 2448, 48 + 119 * 120 };
     const int ticks[] = { -1, 0, 1200, 2765, 4444, 6000, 7209, 7210 };

@@ -465,7 +465,13 @@ water cuts.
 `boat_world_pack.saltvik` loads the registered Lofoten pack. It checks hull ownership,
 contacts, the fishing pause and the return to the landing across repeated trips, the
 common fleet period and the last departure. After the schedule ends, the skiff stays
-moored.
+moored. It also checks the [stock model](LIVING_HARBOUR_PLAN.md) against the packed
+service and rejects a shifted clock.
+
+The core-only `saltvik` test compares full event streams across different step sizes
+and stock with and without a sink. It checks bounded history, seed changes,
+blocked work and recovery, transfer limits and conservation through the final
+collection. Run it with `ctest --test-dir build -R '^saltvik$'`.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running

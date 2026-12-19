@@ -26,6 +26,7 @@ set(PROTEUS_BOAT_CORE_SOURCES
   boat_wake_objects.h boat_water.c
   boat_voyage.c boat_voyage.h boat_water.h boat_work.h boat_world.c boat_world.h
   boat_math.h boat_types.h geometry3d.h
+  saltvik.c saltvik.h
   waterfront_city.c waterfront_city.h waterfront_harbor.c waterfront_harbor.h
   waterfront_outer.c waterfront_outer.h
   waterfront_route.c waterfront_route.h
