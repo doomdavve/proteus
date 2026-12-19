@@ -169,6 +169,18 @@ tie-break order with scores and reasons, and stocks before and after. Timed effe
 have empty options. The summary counts events, decisions, waits, completed returns
 and fish by action, then gives final stock. Diagnostics go to standard error.
 
+Compare two complete traces of equal duration and seed with Python 3. Open the
+resulting HTML file locally. It includes both runs and needs no server.
+
+```sh
+python3 tools/compare_harbour.py build/saltvik.jsonl build/saltvik-rack1.jsonl -o build/saltvik-compare.html
+```
+
+The viewer opens at the first event difference, or the end for identical runs.
+Drag to a tick or step through events in file order within each tick. Use the
+full rack, landing and hold buttons to find the first option blocked by each
+limit in either run. The check mark identifies the chosen option.
+
 To watch those decisions in the native game, use `--harbour-inspect` with
 `--world lofoten`. It accepts the same seed and capacity settings. The clock
 and live speed controls work as usual. These examples show a full rack and

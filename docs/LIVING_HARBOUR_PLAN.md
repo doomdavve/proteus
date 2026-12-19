@@ -1,11 +1,11 @@
 # Living harbour
 
-**State** — O3 complete. Native Saltvik replay and live inspection share stocks and decisions.
+**State** — O3b complete. Native Saltvik replay and live inspection share stocks and decisions.
 The game still shows the [scheduled delivery](LIVING_SALTVIK_PLAN.md).
-**Open** — Comparing traces, visible outcomes and user review.
+**Open** — Visible outcomes and user review.
 **Done when** — A replay and the game explain the same decisions at the same tick,
 and visual checks show their effects without changing navigation.
-**Next** — O3b offline comparison of two replay traces.
+**Next** — O4 show outcomes and document the contract.
 
 ## Scope
 
@@ -17,7 +17,7 @@ autonomous routing, currency and multiplayer.
 - [x] O1. Add bounded stocks, decisions, transfer outcomes and read-only observations.
 - [x] O2. Add an accelerated headless replay CLI with structured traces and summaries.
 - [x] O3. Inspect the same simulation in the game with opt-in developer controls.
-- [ ] O3b. Compare two JSON Lines traces offline. Let the reader scrub time to see
+- [x] O3b. Compare two JSON Lines traces offline. Let the reader scrub time to see
   why outcomes diverge with the same seed and different rack limits (default vs 1).
 - [ ] O4. Show the outcomes, validate the scope and move the contract into the
   [world guide](PROCEDURAL_WORLD.md). Document commands and open items.
@@ -103,3 +103,17 @@ matched replay for all 32 retained events at tick 108000 after 19 evictions,
 the blocked choice at tick 20506 with rack 1, and the first haul with seed 1.
 A local input probe with synthetic keys checked F10, history navigation, eviction,
 rewind and advancement while hidden. Full verification and user review remain open.
+
+## O3b · 2026-12-19
+
+The [offline comparison](COMMAND_LINE.md#saltvik-replay-and-inspection) reads the
+two 900-second seed 2 traces. At tick 13306 both fishers land three fish, then the
+dockworkers carry three versus one. Rack 1 blocks carrying at 20506. A full
+landing blocks unloading at 70906, leaving a full hold at 81665. The fisher
+misses that haul and the next. The final catch is 15 versus nine.
+
+On macOS a local Node check with a stub DOM exercised the opening choice,
+same-tick stepping, scrubbing, all three capacity jumps and final totals.
+Python rejected mismatched seeds, truncation and bad event order and escaped
+an embedded closing script tag. Browser layout and user review remain open.
+O4 can use these ticks and the O3 view pointer for visual checks.
