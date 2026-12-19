@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saltvik · Catch comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:980px;padding:1rem;background:#edf2f2;color:#132f3d;
+     font:16px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0 0 .45rem}
+h1{font-size:1.55rem}
+h2{font-size:1.2rem;color:var(--ink)}
+h3{font-size:1rem;margin-top:.85rem}
+nav,article{background:white;border-radius:12px;padding:1rem}
+nav{background:#123343;color:white}
+button,input{cursor:pointer;accent-color:#fcb665}
+input{width:100%;margin:0;height:32px}
+button{border:none;border-radius:6px;padding:.55rem .7rem;font:inherit;background:#edf2f2;color:#123343}
+button:hover:enabled,button[aria-current=true]{background:#ffd293}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #ffc45a;outline-offset:2px}
+#controls,#jumps{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+#jumps{margin-top:.55rem;font-size:.92rem}
+output{margin-left:auto;font-weight:bold}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:1rem;margin:1rem 0}
+article{min-width:0;--ink:#08645d;--tint:#d9f3ea;border-top:5px solid var(--ink)}
+article+article{min-width:0;--ink:#784810;--tint:#fff0d6}
+p.now{background:var(--tint);padding:.35rem .5rem;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+td,th{overflow-wrap:anywhere;text-align:left;padding:.28rem .18rem;border-bottom:1px solid #dfe7ea}
+.chosen{background:var(--tint);font-weight:bold;color:var(--ink)}
+.stock{display:grid;grid-template-columns:1fr 1fr;gap:.45rem 1rem;margin:.75rem 0}
+.stock b{float:right}
+meter{display:block;width:100%}
+small{display:block;font-size:.9rem}
+</style>
+<h1>Saltvik · Catch comparison</h1>
+<p id="summary"></p>
+<nav aria-label="Replay">
+  <div id="controls">
+    <button id="prev">← Previous</button><button id="next">Next →</button>
+    <output id="clock" for="seek"></output>
+  </div>
+  <input type="range" min="0" id="seek" aria-label="Simulation tick">
+  <div id="jumps"></div>
+</nav>
+<main><article></article><article></article></main>
+<p>Rack use includes fish carried to reserved spaces. The highest eligible score wins.
+Ties go to the first option listed. Timed effects have no choices.</p>
+<small>Drag to include every event through a tick. Previous and Next step through individual
+events in file order, including events that share a tick. Recent rows run oldest first.</small>
+<script>
+"use strict";
+const runs = /*RUNS*/;
+const byId = id => document.getElementById(id);
+const {hz, end_tick: end, seconds} = runs[0].config;
+const seek = byId("seek");
+seek.max = end;
+byId("summary").textContent = `${seconds} seconds · Final catch in fish — A ${runs[0].caught} / B ${runs[1].caught}`;
+
+// Align by tick and position within that tick. IDs drift after an extra timed effect.
+const ticks = new Set([0, end]);
+// One 900-second day, starting at noon. Dusk and dawn need no event to change the view.
+function local(tick) {
+    const minute = Math.floor((tick + 54000) % 108000 / 75);
+    const two = n => String(n).padStart(2, "0");
+    return {time: two(Math.floor(minute / 60)) + ":" + two(minute % 60),
+            rest: minute < 360 || minute >= 1080};
+}
+for (let tick = 27000; tick <= end; tick += 54000) ticks.add(tick);
+for (const run of runs) {
+    run.at = new Map();
+    for (const e of run.events) {
+        ticks.add(e.tick);
+        if (!run.at.has(e.tick)) run.at.set(e.tick, []);
+        run.at.get(e.tick).push(e);
+    }
+}
+const steps = [];
+for (const tick of [...ticks].sort((a,b) => a-b)) {
+    const rows = runs.map(run => run.at.get(tick) || []);
+    const count = Math.max(1, ...rows.map(row => row.length));
+    for (let i=0; i<count; i++) {
+        steps.push({tick, i, count, events:rows.map(row => row[i])});
+    }
+}
+const differs = ({events:[a,b]}) => JSON.stringify(a) !== JSON.stringify(b);
+const first = steps.find(differs);
+const jumps = new Map();
+function jump(label, step) {
+    if (!step) return;
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = () => show(step);
+    jumps.set(button, step);
+    byId("jumps").append(button);
+}
+jump("Start", steps[0]);
+jump("First difference", first);
+if (!first) byId("jumps").append("Identical events");
+jump("Extra cast", steps.find(s => s.events.some(e => e?.action === "cast")));
+jump("18:00", steps.find(s => s.tick === 27000));
+jump("06:00", steps.find(s => s.tick === 81000));
+jump("Skipped trip", steps.find(s => s.events.some(e =>
+    e?.action === "wait" && e.options[0]?.action === "depart_far")));
+for (const reason of ["too_late","rack_full","landing_full","hold_full"]) {
+    jump("First " + reason.replace("_"," "), steps.find(s =>
+        s.events.some(e => e?.options.some(o => o.reason === reason))));
+}
+jump("End", steps[steps.length-1]);
+
+function panel(run, index, step) {
+    const events = run.events.filter(e => e.tick < step.tick ||
+        (e.tick === step.tick && run.at.get(e.tick).indexOf(e) <= step.i));
+    const last = events[events.length-1];
+    const stock = last?.after || run.initial;
+    const {slots, skipped, trips, ground, intent} = last?.fishing || {slots:0, skipped:0, trips:0};
+    const now = intent ? ground + " · " + (intent === "cast" ? "extra cast" : intent)
+        : slots === 120 && !stock.hold ? "finished"
+        : local(step.tick).rest ? "resting" : stock.hold ? "unload" : "moored";
+    const total = action => events.reduce((n,e) => n + (e.action === action ? e.quantity : 0), 0);
+    const rack = stock.carried + stock.drying + stock.dry;
+    function gauge(key, value = stock[key]) {
+        const cap = run.config[key];
+        return `<div>${key} <b>${value} / ${cap}</b>
+            <meter aria-label="${key}" value="${value}" max="${cap}"></meter></div>`;
+    }
+    const recent = events.slice(-5);
+    const d = events.reverse().find(e => e.options.length);
+    return `<h2>${index ? "B" : "A"} · Seed ${run.config.seed} · Rack limit ${run.config.rack}</h2>
+      <p class="now"><b>Fisher now · ${now}</b><br>
+      Slots ${slots} · Skipped ${skipped} · Completed ${trips}</p>
+      <b>Caught ${total("haul")} · Landed ${total("land")} · Collected ${stock.collected}</b>
+      <div class="stock">${gauge("ground")}${gauge("hold")}${gauge("landing")}${gauge("rack",rack)}</div>
+      <small>Near ${stock.near} · Far ${stock.far} · Renewed ${stock.renewed}</small>
+      <small>Carried ${stock.carried} · Drying ${stock.drying} · Ready ${stock.dry}</small>
+      <h3>Last decision${d ? ` · ${d.actor} ${d.ground === "none" ? "" : d.ground} · ${d.local} · tick ${d.tick}` : ""}</h3>
+      ${d ? `<table><tr><th>Action<th>Fish<th>Score<th>Reason</tr>
+        ${d.options.map(o => `<tr class="${o.action === d.action ? "chosen" : ""}">
+          <td>${o.action === d.action ? "✓ " : ""}${o.action.replace("_"," ")}<td>${o.quantity}<td>${o.score}
+          <td>${o.reason === "too_late" ? "too late for 18:00" : o.reason.replace("_"," ")}</tr>`).join("")}</table>` : "No choices yet"}
+      <h3>Recent outcomes</h3>
+      <table><tr><th>#<th>Tick<th>Actor<th>Action<th>Fish</tr>
+        ${recent.map(e => `<tr class="${e === step.events[index] ? "chosen" : ""}">
+          <td>${e.id}<td>${e.tick}<td>${e.actor}<td>${e.action.replace("_"," ")}<td>${e.quantity}</tr>`).join("")}
+      </table>`;
+}
+function show(step) {
+    seek.value = step.tick;
+    const order = step.count > 1 ? ` · Event ${step.i+1}/${step.count}` : "";
+    const time = `${local(step.tick).time} · ${(step.tick/hz).toFixed(3)} s · Tick ${step.tick}${order}`;
+    byId("clock").textContent = time;
+    seek.setAttribute("aria-valuetext", time);
+    for (const [button, target] of jumps) button.setAttribute("aria-current", step === target);
+    const position = steps.indexOf(step);
+    const next = position < 0 ? steps.findIndex(s => s.tick > step.tick) : position + 1;
+    const prev = position < 0 ? next - 1 : position - 1;
+    byId("prev").disabled = prev < 0;
+    byId("next").disabled = next >= steps.length;
+    byId("prev").onclick = () => show(steps[prev]);
+    byId("next").onclick = () => show(steps[next]);
+    document.querySelectorAll("article").forEach((el,i) => el.innerHTML = panel(runs[i],i,step));
+}
+seek.oninput = () => {
+    const tick = Number(seek.value);
+    show(steps.find(s => s.tick === tick && s.i === s.count-1) || {tick, events:[]});
+};
+show(first || steps[steps.length-1]);
+</script>
+</html>

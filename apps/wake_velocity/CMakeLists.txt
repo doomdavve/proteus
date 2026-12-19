@@ -57,7 +57,9 @@ if(EMSCRIPTEN)
     wake_console_bridge_web.c wake_velocity_controls_web.c
     wake_velocity_music_platform_web.c)
 else()
-  target_sources(wake_velocity PRIVATE wake_velocity_work.c wake_velocity_worlds.c
+  target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbour.h
+    wake_velocity_harbour_ui.c
+    wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c)
   target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)

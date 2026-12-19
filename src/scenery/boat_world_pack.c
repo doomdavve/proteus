@@ -4,12 +4,14 @@
 #include "scenery/boat_world_pack.h"
 
 #include "core/boat_clock.h"
+#include "core/saltvik.h"
 #include "core/waterfront_flock.h"
 #include "core/waterfront_route.h"
 #include "scenery/boat_ambient.h"
 #include "scenery/boat_inflate.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_sha256.h"
+#include "scenery/boat_terrain.h"
 #include "scenery/boat_water_atlas.h"
 #include "scenery/boat_world_check.h"
 
@@ -1302,14 +1304,50 @@ static bool loaded(const BoatWorldPack *pack, Reader *r)
     return true;
 }
 
-bool boat_world_pack_load_bytes(
-    BoatWorldPack *pack, const void *bytes, size_t size, BoatWorldPackFailure *failure)
+// The mesh and ground are still mutable here. Once open, all consumers see the same snapshot.
+static bool apply_terrain(
+    Reader *r, BoatWorldPack *pack, const SceneryCounts *c, const Lists *l, const char *path)
 {
-    return boat_world_pack_load_work(pack, bytes, size, BOAT_WORLD_PACK_WORK, failure);
+    r->tag = "";
+    r->offset = 0;
+    const BoatGeneratedGround *g = &pack->world.ground;
+    TerrainMesh mesh = { l->vertices, c->vertices, l->triangles, c->triangles, c->water, c->bridge,
+        l->ground, g->columns, g->rows, g->x0, g->z0, g->step };
+
+    // The two readers require distinct file sizes, magic and versions.
+    bool applied;
+    TerrainPatch patch;
+    if (boat_terrain_load(&patch, path, &pack->world.identity)) {
+        TerrainMeshScratch scratch;
+        applied = terrain_mesh_apply(&mesh, &patch, &scratch);
+        pack->terrain_version = patch.seed.version;
+    } else {
+        TerrainRange *range = malloc(sizeof(*range));
+        if (!range)
+            return refuse(r, BOAT_WORLD_PACK_MEMORY, "memory", "terrain range");
+        if (!boat_terrain_range_load(range, path, &pack->world.identity)) {
+            free(range);
+            return refuse(r, BOAT_WORLD_PACK_OPEN, "terrain_patch",
+                "%s is missing, invalid or for another pack", path);
+        }
+        TerrainRangeScratch *scratch = malloc(sizeof(*scratch));
+        if (!scratch) {
+            free(range);
+            return refuse(r, BOAT_WORLD_PACK_MEMORY, "memory", "terrain range scratch");
+        }
+        applied = terrain_mesh_apply_range(&mesh, range, scratch);
+        pack->terrain_version = range->seed.version;
+        free(scratch);
+        free(range);
+    }
+    if (!applied)
+        return refuse(r, BOAT_WORLD_PACK_OPEN, "terrain_mesh",
+            "%s does not fit the terrain mesh or ground grid", path);
+    return true;
 }
 
-bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t size, uint64_t limit,
-    BoatWorldPackFailure *failure)
+static bool load_data(BoatWorldPack *pack, const void *bytes, size_t size, uint64_t limit,
+    const char *terrain, BoatWorldPackFailure *failure)
 {
     Reader r = reader(bytes, size, limit, failure);
     if (loaded(pack, &r))
@@ -1325,12 +1363,27 @@ bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t si
         fill_lists(&r, pack, &lists);
         fill_life(&r, &pack->life);
         fill_map(&r, pack, &c, &lists);
-        ok = life_agrees(&r, &pack->life) && open_world(&r, pack);
+        ok = life_agrees(&r, &pack->life)
+            && (!terrain || apply_terrain(&r, pack, &c, &lists, terrain)) && open_world(&r, pack);
+        if (ok)
+            saltvik_bind(&pack->life, saltvik_defaults()); // Optional native service.
     }
     pack->work = r.work.used;
     if (!ok)
         reset(pack);
     return ok;
+}
+
+bool boat_world_pack_load_bytes(
+    BoatWorldPack *pack, const void *bytes, size_t size, BoatWorldPackFailure *failure)
+{
+    return boat_world_pack_load_work(pack, bytes, size, BOAT_WORLD_PACK_WORK, failure);
+}
+
+bool boat_world_pack_load_work(BoatWorldPack *pack, const void *bytes, size_t size, uint64_t limit,
+    BoatWorldPackFailure *failure)
+{
+    return load_data(pack, bytes, size, limit, NULL, failure);
 }
 
 // A regular file only: opening a pipe or a device could wait for ever.
@@ -1420,12 +1473,18 @@ static void load_atlas(BoatWorldPack *pack, const char *path)
 
 bool boat_world_pack_load(BoatWorldPack *pack, const char *path, BoatWorldPackFailure *failure)
 {
+    return boat_world_pack_load_terrain(pack, path, NULL, failure);
+}
+
+bool boat_world_pack_load_terrain(
+    BoatWorldPack *pack, const char *path, const char *terrain, BoatWorldPackFailure *failure)
+{
     Reader r = reader(NULL, 0, 0, failure);
     if (loaded(pack, &r))
         return false;
     size_t size = 0;
     unsigned char *bytes = read_file(&r, path, &size);
-    bool ok = bytes && boat_world_pack_load_bytes(pack, bytes, size, failure);
+    bool ok = bytes && load_data(pack, bytes, size, BOAT_WORLD_PACK_WORK, terrain, failure);
     free(bytes);
     if (ok)
         load_atlas(pack, path);

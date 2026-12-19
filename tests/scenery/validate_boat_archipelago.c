@@ -312,10 +312,12 @@ static int life(void)
     }
     WaterfrontSceneFrame a = { 0 }, b = { 0 }, other = { 0 };
     Vector3 player = { 0 };
-    boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, &a);
     boat_archipelago_evaluate(
-        &boat_archipelago_world, (BoatWater) { 0 }, 5000, player, player, &other);
-    boat_archipelago_evaluate(&boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, &b);
+        &boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, NULL, &a);
+    boat_archipelago_evaluate(
+        &boat_archipelago_world, (BoatWater) { 0 }, 5000, player, player, NULL, &other);
+    boat_archipelago_evaluate(
+        &boat_archipelago_world, (BoatWater) { 0 }, 73, player, player, NULL, &b);
     CHECK(memcmp(&a, &b, sizeof(a)) == 0); // Pause or seeking never accumulates actor state.
     CHECK(a.scenery_count > 0 && a.gull_count == 26 && a.traffic.wake_count > 0);
     CHECK(a.scenery_count == b.scenery_count);
@@ -359,7 +361,7 @@ static int marina_and_clock(void)
     CHECK(scene->berths_present && scene->berth_count >= 9 && scene->berth_count <= 12);
     WaterfrontSceneFrame frame = { 0 };
     boat_archipelago_evaluate(
-        &boat_archipelago_world, world.water, 0, (Vector3) { 0 }, (Vector3) { 0 }, &frame);
+        &boat_archipelago_world, world.water, 0, (Vector3) { 0 }, (Vector3) { 0 }, NULL, &frame);
     for (unsigned i = 0; i < scene->berth_count; ++i) {
         const BoatSceneBerth *berth = &scene->berths[i];
         BoatModelSpec spec = boat_scene_berth_resolve(berth);
@@ -794,8 +796,8 @@ static int second_world(void)
     const BoatWater calm = { 0 };
     fa = (WaterfrontSceneFrame) { 0 };
     fb = (WaterfrontSceneFrame) { 0 };
-    boat_archipelago_evaluate(a, calm, 40, boat_vec3_to_rl(at), (Vector3) { 0 }, &fa);
-    boat_archipelago_evaluate(&b, calm, 40, boat_vec3_to_rl(at), (Vector3) { 0 }, &fb);
+    boat_archipelago_evaluate(a, calm, 40, boat_vec3_to_rl(at), (Vector3) { 0 }, NULL, &fa);
+    boat_archipelago_evaluate(&b, calm, 40, boat_vec3_to_rl(at), (Vector3) { 0 }, NULL, &fb);
     // Berths and ties: B's single berth hull sits on its berth, A's first hull does not.
     CHECK(fb.harbor.berth_count > 0 && fa.harbor.berth_count > fb.harbor.berth_count);
     CHECK(fb.harbor.visible[0] && fabsf(fb.harbor.boats[0].position.x - at.x) < 20
@@ -853,7 +855,7 @@ static int second_world(void)
     bare.mooring_count = 0;
     static WaterfrontSceneFrame fe;
     fe = (WaterfrontSceneFrame) { 0 };
-    boat_archipelago_evaluate(&bare, calm, 40, boat_vec3_to_rl(at), (Vector3) { 0 }, &fe);
+    boat_archipelago_evaluate(&bare, calm, 40, boat_vec3_to_rl(at), (Vector3) { 0 }, NULL, &fe);
     CHECK(fe.scenery_count == 0 && fe.harbor.line_count == 0);
     CHECK(waterfront_lighting_hour(21, &fe.lighting));
     boat_archipelago_lanterns_evaluate(&bare, 0, &fe);

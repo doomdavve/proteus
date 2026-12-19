@@ -1,0 +1,17 @@
+set(range_data "${CMAKE_CURRENT_BINARY_DIR}/generated/worldgen/lofoten_range.h")
+set(tools "${PROJECT_SOURCE_DIR}/tools")
+add_custom_command(OUTPUT "${range_data}"
+  COMMAND "${Python3_EXECUTABLE}" "${tools}/compile_terrain_range.py"
+          "${tools}/recipes/lofoten.json" "${range_data}"
+  DEPENDS "${tools}/compile_terrain_range.py" "${tools}/world_recipe.py" "${tools}/recipes/lofoten.json"
+  VERBATIM)
+
+add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_range.c
+    terrain_atlas.c terrain_atlas.h terrain_surface.c terrain_surface.h
+    terrain_mesh.c terrain_mesh.h "${range_data}")
+target_include_directories(proteus_worldgen PUBLIC ${PROJECT_SOURCE_DIR}/src
+    PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_compile_options(proteus_worldgen PRIVATE ${PROTEUS_WARNINGS})
+if(NOT APPLE AND NOT MSVC)
+  target_link_libraries(proteus_worldgen PRIVATE m)
+endif()

@@ -116,8 +116,8 @@ water, was retired on 2026-11-04; `--location river` now names `outer` and exits
 into the build, so there is no runtime `--seed` option. Generation and comparison commands
 are in [the world guide](PROCEDURAL_WORLD.md). Hosting and server rooms use `basin` or `outer`.
 `--start X,Z[,DEGREES]` places a boat on mapped water using simulation coordinates; heading zero
-faces −Z. It is for solo mapped free boating, not courses or rooms. In a generated world
-(`archipelago`) holding Backspace or R returns to that start, not the spawn; on `basin` and
+faces −Z. It is for solo mapped free boating. In generated worlds such as `archipelago`
+and `lofoten`, holding Backspace for one second returns to that start. On `basin` and
 `outer` a reset still returns to the location's spawn. `--start NAME` launches from a generated
 world's named start (matched ignoring case; a name without a comma). A start that is not clear
 water is reported by name and the boat launches from the spawn; an unknown name exits. The
@@ -125,12 +125,111 @@ compiled Skerry Reach lists no named starts yet. Rooms on `outer` have no voyage
 or solo squall.
 
 `--world ID` starts free boating in a [registered world](PROCEDURAL_WORLD.md#world-registry)
-(none is registered yet), and `--world-pack FILE` in a pack named by its file, for development. Both
+such as `lofoten`. For development, `--world-pack FILE` loads a pack by path. Both options
 print the identity line (seed, recipe and hash) and take `--start NAME`. They are native, solo and
 free boating only: `--location`, courses, replays, ghosts, recordings, plugins, packages, work
 saves, hosting and joining are refused with a message. A registered world that is refused is
 reported at start. A pack's load is checked and bounded, but not what its frames cost or whether its
 water is sensible, so name only files you trust.
+
+`--world lofoten` includes the full mountain range and Saltvik’s stilt cabins.
+The registered pack rejects both
+preview patches. To compare the single peak (v1) or the full range (v2) with the original
+terrain, [prepare the original pack and export a sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+Launch that pack by path with `--terrain-patch FILE`. The game reports the overlay version
+and path separately from the original pack identity. A missing, damaged or mismatched patch
+stops the launch. Omit the patch on the original pack to see the old skyline.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --demo --frames 120
+./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/range.terrain --demo --frames 120
+./build/wake_velocity --no-audio --world-pack build/lofoten-base/world.pack --terrain-patch build/ng8.terrain --demo --frames 120
+```
+
+### Saltvik replay and inspection
+
+For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with
+`--harbour-trace SECONDS` (whole seconds from 0 to 86400). The game verifies the packed
+service and runs the fish simulation without a window, audio or real-time waits.
+Only `--no-audio` and the following harbour settings can accompany this pair.
+
+- `--harbour-seed N` controls catches (0–4294967295, default 2).
+- `--harbour-ground N`, `--harbour-landing N` and `--harbour-rack N` set capacities
+  of 1–12 fish (defaults 7, 4 and 4). `--harbour-hold N` accepts 1–3 (default 3).
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --harbour-trace 900 >build/saltvik.jsonl
+./build/wake_velocity --no-audio --world lofoten --harbour-trace 900 --harbour-rack 1 >build/saltvik-rack1.jsonl
+./build/wake_velocity --no-audio --world lofoten --harbour-trace 900 --harbour-seed 1 >build/saltvik-seed1.jsonl
+```
+
+Standard output is JSON Lines. The first record gives the configuration and inclusive
+end tick at 120 Hz. Each event gives local time (HH:MM), ticks remaining until
+18:00 (zero outside work hours), actor, fishing ground, action, quantity and
+stocks before and after. Ground stock is the sum of near and far. Options
+include scores and reasons in tie-break order. Timed effects have no options.
+A haul and the choice to return or cast again share a tick. Only transfers
+move fish. The summary counts events, decisions, waits and fish by action.
+It also reports current state and stocks. Of the departure slots considered,
+each is skipped, a completed trip or the one active trip. Diagnostics go to
+standard error.
+
+Compare two complete traces of equal duration with Python 3. Open the
+resulting HTML file locally. It includes both runs and needs no server.
+
+```sh
+python3 tools/compare_harbour.py build/saltvik.jsonl build/saltvik-rack1.jsonl -o build/saltvik-compare.html
+python3 tools/compare_harbour.py build/saltvik.jsonl build/saltvik-seed1.jsonl -o build/saltvik-cast.html
+```
+
+The viewer opens at the first event difference, or the end for identical runs.
+Drag to a tick or step through events in file order within each tick. Use
+**Extra cast** to compare the first return with seed 1's second cast at tick
+9665. **First too late** shows why only the near trip fits before 18:00.
+Jump to dusk, dawn, the first skipped trip or the first full rack, landing
+or hold in either run. The check mark identifies the chosen option.
+
+To watch those decisions in the native game, use `--harbour-inspect` with
+`--world lofoten`. It accepts the same seed and capacity settings. The clock
+and live speed controls work as usual. These examples show a full rack and
+capture the panel at the first pickup.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --clock 171 --time-scale 0.25
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --clock 111 --frames 3 --frame-capture build/saltvik-panel.png
+```
+
+- **F10** shows or hides the panel during play in a compatible Saltvik world.
+  Stocks advance either way. Rack use includes places reserved for carried fish.
+  Ready counts dry fish. Renewed and collected are totals since tick zero.
+- The local clock starts at noon. **Now** shows the fisher's current intent
+  and ground. A trip starts with the destination choice. A cast means another
+  haul, and return includes packing and handoff. Unload means fish remain
+  aboard at the pier. Rest begins at 18:00, even between departure slots.
+  Fixed lighting leaves this clock running.
+- The two crew rows show each actor's last action, quantity and approximate time
+  in seconds. The lower panel follows the latest decision. The arrow marks the
+  highest eligible score. Amber reasons explain blocked alternatives.
+- **J** goes back and **K** goes forward through the latest 32 events, including
+  timed effects. The lower panel stays on the selected event while play and
+  stocks continue. When that event expires, the panel follows the oldest retained
+  entry. **End** returns to the latest decision.
+- For an exact comparison with replay, combine `--harbour-inspect`, `--verbose`
+  and `--screenshot`. The image omits the HUD. Lines starting with `Saltvik: `
+  on standard error give the view's retained events as JSON followed by its
+  tick, local time, daylight ticks, current status and ground, slots, skipped
+  departures, completed trips, number of evicted events and current stock.
+
+To see the effect of one rack place, compare the pier at the first blocked
+choice and the next carry. The first shot shows two fish waiting beside the
+worker. In the second the worker carries one fish after collecting the dry catch.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --renderer cpu --camera-distance 8 --camera-height 4 --lighting-hour 16 --clock 171 --start -55,-119,166 --time 1 --screenshot build/saltvik-wait.png
+./build/wake_velocity --no-audio --world lofoten --harbour-inspect --harbour-rack 1 --renderer cpu --camera-distance 8 --camera-height 4 --lighting-hour 16 --clock 423 --start -62,-116,-150 --time 1 --screenshot build/saltvik-carry.png
+```
+
+### Solo boats
 
 `--skin sweden|finland|denmark|norway|explorer|cabin|grodan` selects a solo boat. Explorer has a stronger
 engine in free boating; the cabin boat reaches about 25 knots on calm water; the Grodan is a
@@ -164,8 +263,9 @@ package for another location, fails with an explicit message. The title's single
 panel selects Standard, Harbor life, the Grodan tour or the canal tour for `outer` on native and
 web builds. Both tours are `proteus.grodan`: the Grodan tour always uses the Grodan, as
 `--package proteus.grodan --skin grodan` does, and the canal tour keeps your livery. `--title-start PLACE` takes the title's START path with default settings, without the menu,
-so tests can prove each PLACE opens (`basin`, `archipelago`, `outer`, `outer-standard`, `outer-harbor-life`,
-`outer-grodan`, `outer-canal-tour`, `outer-working-harbour`, `basin-trial`); further options follow it.
+so tests can open built-in places (`basin`, `archipelago`, `outer`, `outer-standard`, `outer-harbor-life`,
+`outer-grodan`, `outer-canal-tour`, `outer-working-harbour`, `basin-trial`)
+or a registered native world such as `--title-start lofoten`. Further options follow it.
 With `--title-start`, `--resolution 2x`, `--resolution high` or `--hdr on` overrides the title's
 default smoothing. Explicit `--gpu-aa` still conflicts with each of these choices.
 
@@ -295,12 +395,13 @@ day/night cycle), and 0..600 for replays. Use `--demo-idle` to review the same h
 as the cycle and local boats advance.
 
 `--daylight day|sunset|dusk` selects a fixed legacy lighting preset (default day); a numeric
-phase 0..1 blends between them. In the title, SETTINGS → GRAPHICS → LIGHTING cycles 27 fixed choices:
-DAY (default), SUNSET, DUSK, then 00:00 through 23:00. The choice is remembered per local player
+phase 0..1 blends between them. In the title, SETTINGS → GRAPHICS → LIGHTING offers 27 choices
+including DAY (default), SUNSET, DUSK and 00:00 through 23:00. The choice is remembered per local player
 and injected into new solo, joined and hosted sessions. Working Harbour keeps its saved
-cycle; Skerry Reach uses its noon-start cycle when the title choice is DAY. Other saved
-lighting choices stay fixed in Skerry Reach. The same `lighting` key stores exact
-legacy names or versioned `hour-v1:HH`; malformed values and unknown versions fall back to Day.
+cycle. Skerry Reach and generated worlds start their lighting cycle at noon with DAY.
+Other title choices fix the lighting there while the world clock advances.
+The same `lighting` key stores exact legacy names or versioned `hour-v1:HH` values.
+Malformed values and unknown versions fall back to Day.
 Explicit CLI launches use their own options rather than the saved title choice.
 
 `--lighting-hour H` is the fixed full-day override. Any finite hour wraps into
@@ -422,6 +523,41 @@ current, waves or contacts can still move the boat. It rejects work, courses, re
 rooms and the crossing-boat study. See the [marina route example](../plugins/marina-route-demo/README.md)
 for a full approach/pause/departure review and deterministic boundary captures.
 
+For a Lofoten terrain review, use an unused output directory and a pack with its matching
+`water_atlas.bin` alongside. The runner captures skyline, Saltvik approach and cliff at noon
+and sunset after three seconds of driving. It checks for a loaded atlas, a full camera arm
+and 320×200 frames. Add `--renderer gpu` for a separate run with a graphics context.
+Use [`--saltvik`](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) on the review
+tool for close views of the wharves and hillside. A terrain patch keeps the original village.
+
+```sh
+python3 tools/world_review.py --pack assets/worlds/lofoten/world.pack --output build/review-cpu
+python3 tools/world_review.py --pack build/lofoten-base/world.pack \
+  --terrain-patch build/range.terrain --output build/range-cpu
+```
+
+With `--world` or `--world-pack` and `--screenshot`, `--verbose` writes a `World shot:` JSON
+record to stderr. It reports the loaded world, atlas status, simulation seconds, boat
+X/Z and heading in radians (`boat_xzh`), camera eye and target in renderer coordinates
+(X reflected), and vertical field of view in radians. The runner saves these poses,
+settings and world identity in `manifest.json` with SHA-256 hashes of the pack and atlas.
+The second command uses the [range sidecar](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds).
+Substitute `--terrain-patch build/ng8.terrain` for the single peak.
+Only a replayed patch adds `terrain_version` to the shot's world object. The runner
+records the patch SHA-256 separately and shows it alongside the pack digest in comparisons.
+
+Compare two captures in a new self-contained HTML file. The control appears on the left,
+with the candidate on the right. Each column gives the world identity and pack digest.
+Terrain and village comparisons require a complete set of views and matching settings,
+atlas digest and actual poses. For a GPU terrain or village comparison, capture both
+sides with `--renderer gpu` in fresh directories. The [`--fishing` review](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+pairs 13 timed CPU and GPU shots of Saltvik on the same pack and atlas,
+including both fishing grounds, a second cast and the fisher resting at the pier.
+
+```sh
+python3 tools/world_review.py --compare build/review-cpu build/range-cpu --output build/review.html
+```
+
 Plain free boating (a free package without a voyage, objective or live authoring, on the native
 game) and the time trial (`--course`, `--ghost` or a course package) run as a private local
 authority and client in the game process, live, under `--demo` and in `--screenshot` captures
@@ -436,10 +572,10 @@ prints a `Local session:` line with its generation, ticks, chunks and restarts.
 moment (a ferry docking at 705 s) can be watched without waiting. SECONDS is non-negative and may
 be decimal, or `MM:SS` (`--clock 11:45` is 705 s). The local authority's fleet and wake pool begin
 at that tick, so traffic, harbour services, gulls and archipelago lighting see the time exactly as
-if the world had run that long, while the boat keeps its normal start or `--start` pose. R restarts
-at the same clock. With `--screenshot`, a capture runs `--time` seconds on from the clock. It needs
-a solo free or voyage session and is rejected with `--connect` or `--host`; rooms keep their own
-time. Not to be confused with `--time`, the scripted capture length.
+if the world had run that long, while the boat keeps its normal start or `--start` pose.
+In free boating, hold Backspace for one second to restart at the same clock. A `--screenshot`
+capture runs `--time` seconds on from the clock. The `--clock` option needs a solo free or
+voyage session. Rooms keep their own time, so `--connect` and `--host` reject it.
 
 `--time-scale N` sets the initial solo live speed to 0.25, 0.5, 1, 2, 4 or 8 (default 1). The
 existing `[` / `]` (or typed brackets and `,` / `.`) steps and `\` restore continue to work. It

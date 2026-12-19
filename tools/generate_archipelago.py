@@ -10,6 +10,7 @@ marching-triangle contour makes the terrain coast and compiled water exactly agr
 """
 import argparse
 from collections import Counter, deque
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -477,16 +478,18 @@ class World:
         self.quad(d, dd, aa, a, tuple(min(255, k+6) for k in color))
         self.quad(aa, dd, cc, bb, tuple(min(255, k+9) for k in color))
 
-    def house(self, x, z, width=13, depth=9, color=(143, 58, 46), identity=None, roof=None):
+    def house(self, x, z, width=13, depth=9, color=(143, 58, 46), identity=None, roof=None,
+              *, wall=None, pitch=.42, trim=(225, 220, 197), entry=None):
+        """Return the sill height. A single entry (-1 or +1) leaves its steps to the caller."""
         self.buildings.append((x,z,width,depth))
         identity = identity or f"archipelago/house/{len(self.buildings)-1}"
         window_start = len(self.windows)
         corners = [(xx, zz) for xx in (x-width/2, x+width/2)
                    for zz in (z-depth/2, z+depth/2)]
         base = max(self.ground(xx, zz) for xx, zz in corners) + .15
-        wall = 3.8 if width < 11 else 4.4
-        rise = depth * .42
-        white = (225, 220, 197)
+        if wall is None:
+            wall = 3.8 if width < 11 else 4.4
+        rise = depth * pitch
         x0, x1, z0, z1 = x-width/2, x+width/2, z-depth/2, z+depth/2
         # A stone skirt follows the local ground instead of a single oversized plinth.
         for side in (-1, 1):
@@ -541,12 +544,13 @@ class World:
                 if side > 0:
                     points.reverse()
                 self.quad(*points, tuple(k-12 for k in roof))
-            # Broad white verge boards describe the pitched silhouette at game scale.
+            # Broad painted verge boards describe the pitched silhouette at game scale.
             for xx in (x0-gable_overhang-.03, x1+gable_overhang-.21):
-                roof_strip(xx, xx+.24, z, edge, white, lift=.035)
+                roof_strip(xx, xx+.24, z, edge, trim, lift=.035)
             eave = base+wall-rise*eave_overhang/(depth/2)
-            self.box(x, edge, width+2*gable_overhang+.06, .18, eave-.16, .34, white)
-        self.box(x, z, width+2*gable_overhang+.05, .28, base+wall+rise+.20, .16, (151, 76, 45))
+            self.box(x, edge, width+2*gable_overhang+.06, .18, eave-.16, .34, trim)
+        ridge = roof if entry is not None else (151, 76, 45)
+        self.box(x, z, width+2*gable_overhang+.05, .28, base+wall+rise+.20, .16, ridge)
         # Sparse battens suggest vertical timber without a noisy stripe on every board.
         batten = tuple(min(255,k+8) for k in color)
         for i in range(1, math.ceil(width/.85)):
@@ -555,21 +559,21 @@ class World:
                 self.box(xx, zz, .045, .07, base, wall-.05, batten)
         for xx in (x0+.1,x1-.1):
             for zz in (z0+.1,z1-.1):
-                self.box(xx, zz, .34, .34, base, wall+.08, white)
+                self.box(xx, zz, .34, .34, base, wall+.08, trim)
 
-        def opening(xx, zz, across_x, door=False, small=False):
+        def opening(xx, zz, across_x, door=False, small=False, lift=0):
             w,h = (1.45,2.8) if door else ((1.1,1.25) if small else (1.65,1.95))
-            y = base+.08 if door else base+(wall+.45 if small else 1.35)
+            y = base+.08 if door else base+(wall+.45 if small else 1.35+lift)
             outward = -1 if (zz < z if across_x else xx < x) else 1
             def panel(offset, ww, hh, yy, tint):
                 self.box(xx if across_x else xx+outward*offset,
                          zz+outward*offset if across_x else zz,
                          ww if across_x else .09, .09 if across_x else ww, yy, hh, tint)
-            panel(.07,w+.3,h+.28,y-.1,white)
+            panel(.07,w+.3,h+.28,y-.1,trim)
             if door:
                 panel(.14,w,h,y,(103,59,42))
-                panel(.21,w-.25,.07,y+.65,white)
-                panel(.21,w-.25,.07,y+1.45,white)
+                panel(.21,w-.25,.07,y+.65,trim)
+                panel(.21,w-.25,.07,y+1.45,trim)
             else:
                 # Runtime glass uses the same residential schedule and light blend as Outer.
                 window_identity = f"{identity}/window/{len(self.windows)-window_start}"
@@ -578,23 +582,29 @@ class World:
                               zz+outward*.14 if across_x else zz],
                     normal=[0 if across_x else -outward, 0, outward if across_x else 0],
                     width=w, height=h, seed=map_pack.stable_id_hash(window_identity)))
-                panel(.21,.10,h,y,white)
-                panel(.21,w,.10,y+h*.52,white)
-                panel(.20,w+.42,.13,y-.14,white)
+                panel(.21,.10,h,y,trim)
+                panel(.21,w,.10,y+h*.52,trim)
+                panel(.20,w+.42,.13,y-.14,trim)
         for xx in (x-width*.27,x+width*.27):
             for zz in (z0,z1):
                 opening(xx,zz,True)
-        for xx in (x0,x1):
-            opening(xx,z,False,door=True)
+                if wall >= 7:
+                    opening(xx,zz,True,lift=2.85)
+        for side, xx in ((-1,x0),(1,x1)):
+            opening(xx,z,False,door=entry is None or entry == side)
+            if wall >= 7:
+                opening(xx,z,False,lift=2.85)
             if depth >= 8:
                 for zz in (z-depth*.29,z+depth*.29):
                     opening(xx,zz,False)
             opening(xx,z,False,small=True)
         # Low steps belong to the facade; the surrounding rock remains the main terrace.
-        for side in (-1,1):
-            self.box(x+side*(width/2+.35), z, .7, 1.9, base-.35, .35, (128,124,112))
+        if entry is None:
+            for side in (-1,1):
+                self.box(x+side*(width/2+.35), z, .7, 1.9, base-.35, .35, (128,124,112))
         if width >= 12:
             self.box(x+width*.23,z+.7, .7,.85,base+wall+rise-.9,2.0,(116,99,81))
+        return base
 
     def slab(self, top, thickness, color):
         """Closed panel, including its underside; top winds clockwise in simulation X/Z."""
@@ -1368,6 +1378,10 @@ def main():
     parser.add_argument("--recipe", type=Path, metavar="PATH",
                         help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); its seed "
                              "must match")
+    parser.add_argument("--no-saltvik", action="store_true",
+                        help="Keep the original Saltvik buildings for terrain replay comparisons")
+    parser.add_argument("--legacy-terrain", action="store_true",
+                        help="Omit the native Lofoten range to rebuild the original preview base")
     parser.add_argument("--geography-only", action="store_true",
                         help="With --coast-atlas-seed: mesh and dress without the seed-5 pilot "
                              "voyages, gulls or spawn proof (G2b exact navigation checks)")
@@ -1376,6 +1390,10 @@ def main():
     args = parser.parse_args()
     if args.recipe is not None and args.coast_atlas_seed is None:
         parser.error('--recipe requires --coast-atlas-seed')
+    if args.no_saltvik and args.recipe is None:
+        parser.error('--no-saltvik requires a recipe with saltvik enabled')
+    if args.legacy_terrain and args.recipe is None:
+        parser.error('--legacy-terrain requires a native_range_v2 recipe')
     overrides = {}
     for value in args.harbor_seed:
         try:
@@ -1399,6 +1417,16 @@ def main():
             if recipe.seed != args.coast_atlas_seed:
                 parser.error(f'recipe {recipe.name} is for seed {recipe.seed}, '
                              f'not --coast-atlas-seed {args.coast_atlas_seed}')
+            if recipe.native_range_v2 and args.shore_step != 8:
+                parser.error('native_range_v2 requires --shore-step 8')
+            if args.no_saltvik:
+                if not recipe.saltvik:
+                    parser.error('--no-saltvik requires a recipe with saltvik enabled')
+                recipe = replace(recipe, saltvik=False)
+            if args.legacy_terrain:
+                if not recipe.native_range_v2:
+                    parser.error('--legacy-terrain requires a native_range_v2 recipe')
+                recipe = replace(recipe, native_range_v2=None, legacy_terrain=True, saltvik=False)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,

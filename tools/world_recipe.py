@@ -11,13 +11,13 @@ and is passed to every AtlasWorld the bake builds."""
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
-        "boulders", "shore_rough"}
+        "boulders", "shore_rough", "native_mountain_v1", "native_range_v2", "saltvik"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -78,6 +78,24 @@ class ShoreRough:
 
 
 @dataclass(frozen=True)
+class Ridge:
+    axis: str
+    negative: float
+    positive: float
+    knots: tuple              # (simulation X, Z, height), integer metres
+
+
+@dataclass(frozen=True)
+class NativeRange:
+    summit: Stamp
+    ridges: tuple
+
+    def digest(self):
+        # Only the range is compiled. Other recipe edits do not invalidate the helper.
+        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
 class Recipe:
     name: str
     seed: int
@@ -89,6 +107,14 @@ class Recipe:
     shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
     boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
+    native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
+    native_range_v2: NativeRange = None  # Lofoten range on the rounded mesh and ground grid
+    legacy_terrain: bool = False  # --legacy-terrain keeps the native base and omits the range
+    saltvik: bool = False
+
+    @property
+    def native_base(self):
+        return bool(self.native_range_v2 or self.native_mountain_v1 or self.legacy_terrain)
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -116,7 +142,7 @@ class Recipe:
 def _number(value, where, low=None, high=None):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RecipeError(f"{where} must be a number")
-    if not math.isfinite(value):
+    if isinstance(value, float) and not math.isfinite(value):
         raise RecipeError(f"{where} must be finite")
     if low is not None and value < low or high is not None and value > high:
         raise RecipeError(f"{where} must be in {low}..{high}")
@@ -174,6 +200,54 @@ def _stamp(value, where):
     if "rgb" in value:
         out["rgb"] = _rgb(value["rgb"], f"{where}.rgb")
     return Stamp(kind, points, **out)
+
+
+def _range_point(x, z, where, end=False):
+    # Four zero-height ends continue beyond the crop. All raised knots are inside.
+    if (type(x) is not int or type(z) is not int or x % 16 or z % 16
+            or max(abs(x), abs(z)) > MAP_M):
+        raise RecipeError(f"{where} needs integer X/Z on the 16 m grid")
+    if not end and not (-592 <= x <= 5392 and -2688 <= z <= 3296):
+        raise RecipeError(f"{where} is outside the Lofoten crop")
+
+
+def _ridge(value, where):
+    ridge = _object(value, where, {"axis", "negative", "positive", "knots"})
+    axis = ridge.get("axis")
+    if axis not in ("x", "z"):
+        raise RecipeError(f"{where}.axis must be x or z")
+    along = 0 if axis == "x" else 1
+    line = ridge.get("knots")
+    if not isinstance(line, list) or not 3 <= len(line) <= 10:
+        raise RecipeError(f"{where}.knots must be a list of 3..10 knots")
+    for i, point in enumerate(line):
+        here = f"{where}.knots[{i}]"
+        if not isinstance(point, list) or len(point) != 3:
+            raise RecipeError(f"{here} must be [x, z, height]")
+        x, z, height = point
+        end = i in (0, len(line) - 1)
+        _range_point(x, z, here, end)
+        if type(height) is not int or not (height == 0 if end else 1 <= height <= GROUND_LIMIT_M):
+            raise RecipeError(f"{here} needs integer height 1..655 m inside and 0 at each end")
+        if i and point[along] <= line[i - 1][along]:
+            raise RecipeError(f"{here} must advance along {axis}")
+    # Fall must cover the maximum drift in terrain_range.c to bound height by the crest.
+    slopes = [_number(ridge.get(k), f"{where}.{k}", 42 / 128, 8) for k in ("negative", "positive")]
+    return Ridge(axis, *slopes, tuple(map(tuple, line)))
+
+
+def _native_range(value):
+    where = "native_range_v2"
+    config = _object(value, where, {"summit", "ridges"})
+    s = _object(config.get("summit"), where + ".summit", {"at", "radius_m", "height_m"})
+    summit = _stamp(dict(s, kind="peak"), where + ".summit")
+    _range_point(*s["at"], where + ".summit")
+    if type(s["radius_m"]) is not int:
+        raise RecipeError(f"{where}.summit.radius_m must be integer metres")
+    ridges = config.get("ridges")
+    if not isinstance(ridges, list) or not 1 <= len(ridges) <= MAX_STAMPS:
+        raise RecipeError(f"{where}.ridges must be a list of 1..{MAX_STAMPS} ridges")
+    return NativeRange(summit, tuple(_ridge(r, f"{where}.ridges[{i}]") for i, r in enumerate(ridges)))
 
 
 def parse(data, source="recipe"):
@@ -291,8 +365,37 @@ def _build(doc, digest):
             raise RecipeError("shore_rough is missing 'height_m'")
         shore_rough = ShoreRough(_number(r["height_m"], "shore_rough.height_m", 0.1, 12),
                                  _number(r.get("jitter_m", 0), "shore_rough.jitter_m", 0, 3))
+    mountain = None
+    if "native_mountain_v1" in doc:
+        where = "native_mountain_v1"
+        m = _object(doc[where], where, {"at", "radius_m", "height_m"})
+        mountain = _stamp(dict(m, kind="peak"), where)
+        if (doc["seed"] != 22 or mountain.radius_m != 400
+                or any(c % 16 for c in mountain.points[0])):
+            raise RecipeError(f"{where} needs seed 22, a 400 m radius and a 16 m grid point")
+    native_range = None
+    if "native_range_v2" in doc:
+        if doc["seed"] != 22 or mountain:
+            raise RecipeError("native_range_v2 requires seed 22 and no native_mountain_v1")
+        native_range = _native_range(doc["native_range_v2"])
+    saltvik = doc.get("saltvik", False)
+    if not isinstance(saltvik, bool) or (saltvik and not native_range):
+        raise RecipeError("saltvik must be a boolean and requires native_range_v2 when enabled")
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
-                  shore_rough)
+                  shore_rough, mountain, native_range, saltvik=saltvik)
+
+
+def check_stamps(world):
+    """Check placement once the rotated atlas and map bounds are known."""
+    recipe = world.recipe
+    x0, z0, x1, z1 = world.bounds
+    for n, stamp in enumerate(recipe.stamps):
+        where = f'recipe {recipe.name}: stamps[{n}]'
+        for x, z in stamp.points:
+            if not (x0 <= x <= x1 and z0 <= z <= z1):
+                raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {world.bounds}')
+        if stamp.kind == 'peak' and world.field(*stamp.points[0])[0] <= 0:
+            raise SystemExit(f'{where}: the peak at {stamp.points[0]} is on water')
 
 
 def load(path):

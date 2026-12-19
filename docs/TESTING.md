@@ -170,9 +170,10 @@ ctest --preset ci
 ```
 
 The `ci` target builds the game and selected validators, then checks the actual discovered
-CTest lane. `cmake/CI.cmake` owns the selection: fast boat handling, codec/session protocol,
-Lua descriptor/state/catalog, room-package, cargo, save/file/input and lighting checks;
-source/library boundaries; and one basin plus one mapped CPU asset-loading capture.
+CTest lane. `cmake/CI.cmake` selects fast boat handling, codec/session protocol,
+Lua descriptor/state/catalog, room-package, cargo, save/file/input and lighting checks.
+It also selects `saltvik` for fishing decisions and `terrain_field` for native terrain,
+source/library boundaries and one basin plus one mapped CPU asset-loading capture.
 Only quick cases from the selected validator families are promoted. The guard rejects fewer
 than 50 or more than 150 checks, missing essential checks, and disabled/GPU/exhaustive cases.
 Its own test covers those failure paths. The local preset's ten-second timeout is CTest's
@@ -406,11 +407,80 @@ ctest --preset worldgen       # Minutes of baking; only for generator changes
 ctest --preset full -L core   # Presets combine with the usual filters and -j N
 ```
 
-`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact` and
-`archipelago_atlas_bake`. Only generator changes can break them, so `full` (and the release tool,
-which runs it) skips them; `archipelago_shipped` keeps the shipped pack's hash check in `full` and
-`quick`. Plain `ctest` still runs all of them: the macOS workflow does so nightly, and the
-macOS and Linux workflows do on manual dispatch and release tags. The module and data list is in `AGENTS.md`.
+`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact`,
+`native_terrain`, `lofoten_bake` and `archipelago_atlas_bake`. Run the lane for changes to
+the Python generator, native terrain library or helper, recipes, data or their tests.
+The `full` preset and release tool skip these cases. Both `full` and `quick` keep the
+`archipelago_shipped` hash check. Plain `ctest` runs all the bakes. The macOS workflow
+runs them nightly, and the macOS and Linux workflows run them on manual dispatch and
+release tags. See `AGENTS.md` for the module and data list.
+
+The C17 library `proteus_worldgen` has a small `terrain_field` test in
+`quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
+mountain heights, clipping and protected samples on a synthetic field. It also checks
+slope colours, winding and rejection of degenerate faces. The v2 range checks cover
+seed and grid rejection, repeatability, ridge and pass heights, the transition to protected
+samples, the ground height limit and granite exposure. The companion `terrain_mesh`
+test covers shared corners, seam colours, protected neighbours, ground maxima and
+failure before mutation. Both run without baking a pack or loading graphics.
+The [full comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) runs the
+mesh validator with both packs, their water atlases and the experimental sidecar. It
+compares the loaded native replay with the offline candidate byte for byte across
+vertices, faces and ground samples. It also checks the scene digest and moorings.
+In the worldgen lane, `native_terrain` uses the original Lofoten pack under
+`tests/worldgen/lofoten-base/` and the shared water atlas. It checks the registered pack's
+content digest. Applying v2 to the fixture with the offline adapter must reproduce
+the registered water and terrain faces, their vertices and the full ground grid.
+Both preview formats are rejected on the registered pack, even if re-sealed.
+The test also drives `terrain_bake` with malformed and repeat requests and compares
+the v1 peak with the original seed 22 field before meshing.
+It passes the exported sidecars to `validate_terrain_mesh`, checking ordinary
+pack loading and rejection of missing, stale, oversized and malformed inputs without
+overwriting an earlier valid patch. It checks refusal of a patch outside the mesh,
+a held borrow, cleanup and restoration of the original summit on an ordinary reload.
+The same test checks the full-range mask against the original mesh, including the perimeter,
+and verifies rejection of a protected sample changed to writable with a fresh checksum.
+A small mesh checks that painting touches only
+incident solid faces and preserves their geometry.
+The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
+ferry calls and movement of a shared water vertex.
+
+`lofoten_bake` runs the [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+in temporary directories, with CTest supplying the active build's helper and validator.
+The default and `--legacy-terrain` packs must match the registered pack and original
+fixture byte for byte. If compression differs, the test recompresses the fixture's raw
+scenery with the local zlib and compares the entire pack again. It allows no change to
+mesh coordinates, colours, ground or other records. For the v1 trial and the `--no-saltvik` v2
+control it checks unchanged records and compares vertices, triangles and ground bytes against
+replay on the original pack with `validate_terrain_mesh`.
+
+The same test compares default Saltvik with the v2 control and checks unchanged
+water and terrain faces, ground samples, atlas parameters, existing routes, berths,
+moorings and other settlements. It verifies the local skiff's extra berth, ties,
+vessel, route, service and timetable. It compares all other packed records after
+excluding scenery, the village's residential windows and its gull centre. It checks
+those panes against the walls and the flock centre against the mean home position.
+It also checks the path strips against obstacles and the decorated piers against their
+water cuts.
+
+`boat_world_pack.saltvik_routes` loads the registered Lofoten pack. It checks
+hull ownership, contact, camera clearance, tie lines and wakes at both stops,
+on return and during rest. It checks shore clearance for each trip and
+separation from the other services at every tick of the common fleet period.
+`boat_world_pack.saltvik` checks the [stock model](LIVING_HARBOUR_PLAN.md)
+against the visible crew and cargo and rejects a shifted clock.
+
+The core-only `saltvik` test compares full event streams across different step sizes
+and stock with and without a sink. It checks bounded history, seed changes,
+blocked work and recovery, transfer limits and conservation through the final
+collection. Run it with `ctest --test-dir build -R '^saltvik$'`.
+
+The native `harbour_trace` test compares the [Saltvik replay](COMMAND_LINE.md#saltvik-replay-and-inspection)
+with the simulation attached to scripted CPU views. It covers late starts after
+history wraps, exact decision ticks, a second cast, skipped departures, dusk and
+dawn under fixed lighting. It also checks comparison data for different seeds
+and rack sizes and rejects damaged or mismatched traces. Use
+`ctest --test-dir build -R '^harbour_trace$' --output-on-failure`.
 
 These presets use 8 jobs; pass `-j N` to change that. Plain `ctest --test-dir build` still
 works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU tests keep running

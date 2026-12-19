@@ -1,16 +1,15 @@
 # Themed worlds
 
-**State** — TW1, TW2, TW2b and TW2d merged to `main` as #247 (2026-12-01); the Fjords cue followed as #248.
-The user drove Lofoten on GPU 2026-12-02 (see [User drive](#user-drive-2026-12-02)); not yet accepted.
-TW3, TW4b and the rejected TW4a-1 merged as #249 (2026-12-03). On `feat/lofoten-boulders`: TW4a-2 boulders, liked by the user (2026-12-03); TW4a-3 knobbly shore land, called "a big improvement" by the user (2026-12-03).
-**Open** — TW4–TW6 below: shore look and slope colour, closing step; the camera on built-in maps' hills. TW2c (native bake) is deferred by the user.
-**Done when** — A Lofoten world, made from a recipe file, fills the skyline from open water, reflects in
-the sea, meets the frame budget and is accepted by the user after a GPU drive.
-Lofoten is registered for the title's PLACE row (TW-R, 2026-12-14, user request).
-TW4a-4 shore contact line: reworked twice 2026-12-14 after the user's drives; user: "good enough to not block work" (2026-12-14), polish later.
-**Next** — open the PR for `feat/lofoten-boulders` (TW4a-2..4, TW-R) on the user's approval; then TW4 slope colours or the TW4b camera drive. More boulders and variation later, by the user's choice. The camera drive (TW4b) is still owed.
-Owner: this plan owns per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md) keeps
-the generator, packs, registry and G5j's final checks.
+**State** — Default Lofoten includes the approved [full range](LOFOTEN_PROMOTION_PLAN.md)
+and [Saltvik village](SALTVIK_PLAN.md). The wider milestone remains open.
+**Open** — TW4 villages, slopes and shore polish, the TW4b camera drive, a human title
+pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
+**Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
+water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
+**Next** — Review the [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) with the user before
+choosing the next TW4 task.
+This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
+keeps the generator, packs, registry and G5j's final checks.
 
 ## Why
 
@@ -59,6 +58,12 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW-R | Register Lofoten so the title offers it (user request 2026-12-14: the worlds were not reachable from the title). Commit the bake's `world.pack` under `assets/worlds/lofoten/` and add it to `assets/worlds/worlds.txt`; rebake it whenever the recipe changes | `tools/world_registry.py --build build` accepts it; `--world lofoten` and `--title-start lofoten` load it; full CTest | Done 2026-12-14, see [TW-R result](#tw-r-result-2026-12-14); a human title pick is owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
+
+## Earlier merges
+
+TW1, TW2, TW2b and TW2d merged in #247 on 2026-12-01. The Fjords cue followed in #248.
+TW3, TW4b and the removal of the rejected TW4a-1 bands merged in #249 on 2026-12-03.
+The TW4a-2 boulders and TW4a-3 shore shaping merged in #256.
 
 ## TW1 result (2026-12-01)
 

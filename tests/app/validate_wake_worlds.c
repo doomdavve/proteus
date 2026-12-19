@@ -137,7 +137,7 @@ static int packs_are_checked(void)
     CHECK(w.worlds[4].offered);
     char path[2048], failure[320];
     CHECK(wake_worlds_path(&w, &w.worlds[4], path, sizeof(path)));
-    CHECK(!wake_world_enter(&w.worlds[4], path, failure, sizeof(failure)));
+    CHECK(!wake_world_enter(&w.worlds[4], path, NULL, failure, sizeof(failure)));
     CHECK(strstr(failure, "T: life: routes") && !w.worlds[4].offered && !wake_world());
     CHECK(strstr(w.worlds[4].refusal, "life: routes"));
     CHECK(!wake_worlds_path(&w, &w.worlds[0], path, strlen(fixtures)));
@@ -194,7 +194,7 @@ static bool enter(WakeWorld *world, const char *name)
 {
     char path[2048], failure[320];
     snprintf(path, sizeof(path), "%s%s.pack", fixtures, name);
-    if (wake_world_enter(world, path, failure, sizeof(failure)))
+    if (wake_world_enter(world, path, NULL, failure, sizeof(failure)))
         return true;
     fprintf(stderr, "%s\n", failure);
     return false;
@@ -333,7 +333,7 @@ static int refused_leave(void)
     CHECK(!wake_world_leave() && wake_world() == world && boat_scenery_of(&world->map));
     char path[2048], failure[320];
     snprintf(path, sizeof(path), "%sb.pack", fixtures);
-    CHECK(!wake_world_enter(&b, path, failure, sizeof(failure)) && b.offered);
+    CHECK(!wake_world_enter(&b, path, NULL, failure, sizeof(failure)) && b.offered);
     CHECK(!strcmp(failure, "KIRKVIK is still in use."));
     CHECK(!strcmp(world->definition.title, "KIRKVIK") && world->arena);
     boat_minimap_destroy(&minimap);
@@ -350,8 +350,11 @@ static int failed_load(void)
     char path[2048], failure[320];
     snprintf(path, sizeof(path), "%snone.pack", fixtures);
     CHECK(enter(&a, "a"));
-    CHECK(!wake_world_enter(&gone, path, failure, sizeof(failure)));
+    CHECK(!wake_world_enter(&gone, path, NULL, failure, sizeof(failure)));
     CHECK(strstr(failure, "GONE: file: missing") && !gone.offered && clean());
+    snprintf(path, sizeof(path), "%sa.pack", fixtures);
+    CHECK(!wake_world_enter(&a, path, "missing.terrain", failure, sizeof(failure)));
+    CHECK(strstr(failure, "terrain_patch") && a.offered && clean());
     CHECK(enter(&a, "a"));
     unsigned long long hash;
     if (play(&hash))
@@ -369,7 +372,8 @@ static int failed_load(void)
         CHECK(boat_generated_world_open(&all[i].world, &all[i].map, &all[i].surface));
     }
     snprintf(path, sizeof(path), "%sa.pack", fixtures);
-    CHECK(!wake_world_enter(&a, path, failure, sizeof(failure)) && a.offered && !wake_world());
+    CHECK(
+        !wake_world_enter(&a, path, NULL, failure, sizeof(failure)) && a.offered && !wake_world());
     for (int i = 0; i < BOAT_GENERATED_WORLDS; ++i)
         CHECK(boat_generated_world_close(&all[i].world));
     CHECK(clean());

@@ -119,7 +119,7 @@ static int play(TestGenerated *w)
     static WaterfrontSceneFrame frame;
     frame = (WaterfrontSceneFrame) { 0 };
     boat_archipelago_evaluate(boat_generated_world(map), session.world.water, 40, (Vector3) { 0 },
-        (Vector3) { 0 }, &frame);
+        (Vector3) { 0 }, NULL, &frame);
     CHECK(frame.gull_count == (kind ? 3 : 2) && frame.scenery_count == 10);
     CHECK(frame.scenery[2].color.r == 10 + kind);
     CHECK(frame.harbor.visible[0] && fabsf(frame.harbor.boats[0].position.x + berths[kind].x) < 1

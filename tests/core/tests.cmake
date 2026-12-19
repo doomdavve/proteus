@@ -1,5 +1,11 @@
 # tests/core: registered from tests/tests.cmake in the project root's directory scope.
 
+add_executable(validate_saltvik tests/core/validate_saltvik.c)
+target_link_libraries(validate_saltvik PRIVATE proteus_boat_core)
+target_compile_options(validate_saltvik PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME saltvik COMMAND validate_saltvik)
+set_tests_properties(saltvik PROPERTIES LABELS "core;cpu;quick")
+
 add_executable(validate_boat_cargo tests/core/validate_boat_cargo.c)
 target_link_libraries(validate_boat_cargo PRIVATE proteus_boat_core)
 target_compile_options(validate_boat_cargo PRIVATE ${PROTEUS_WARNINGS})

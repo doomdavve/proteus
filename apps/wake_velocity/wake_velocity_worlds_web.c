@@ -39,10 +39,12 @@ bool wake_worlds_path(const WakeWorlds *worlds, const WakeWorld *world, char *pa
     return false;
 }
 
-bool wake_world_enter(WakeWorld *world, const char *path, char *failure, size_t size)
+bool wake_world_enter(
+    WakeWorld *world, const char *path, const char *terrain, char *failure, size_t size)
 {
     (void)world;
     (void)path;
+    (void)terrain;
     snprintf(failure, size, "World packs are only available in native builds.");
     return false;
 }

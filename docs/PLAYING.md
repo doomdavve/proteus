@@ -147,9 +147,51 @@ recipe and alternate-seed review commands. Public downloads and the hosted brows
 only when a release containing this work is published.
 
 The native game also lists generated worlds on PLACE, after the built-in ones, from its
-[registry](PROCEDURAL_WORLD.md#world-registry): LOFOTEN, mountains over narrow sounds with
-fishing villages and ferries (or `./build/wake_velocity --world lofoten`). They are solo free
-boating: the choice is remembered, and the title explains a world that could not be loaded.
+[registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → LOFOTEN → START**
+or run
+`./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
+ferry routes beneath the full granite range. You start facing Saltvik.
+Press **F10** to follow the fishing crew and see the local clock. Leave LIGHTING
+on **DAY** (the default) to watch the sky change from noon onward. Other lighting
+choices fix the sky while the clock and the crew’s schedule keep running.
+Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
+
+**Watch the Saltvik fishing trip.** A skiff leaves the five-cabin pier 48 seconds
+into the outing. By default it fishes from about 71 to 82 seconds, then returns
+at 105 seconds. Watch for the red float, then follow the blue box from
+the stern to the pier. It waits there for three seconds before the worker in
+yellow picks it up and hangs three silver fish. Each turns orange after three
+minutes on the rack. Watch for the worker returning to collect them.
+A full rack leaves fish waiting at the landing.
+A full landing can keep the skiff tied up with fish still aboard.
+
+Every two minutes the fisher can choose the near ground, the far ground or a
+wait at the pier. A second cast is possible if daylight and hold space allow.
+By default the second trip stops closer to the pier at about 184 seconds.
+The fisher sits down at 18:00 (225 seconds in) and rests until 06:00.
+The worker keeps tending the catch overnight. After 120 departure opportunities
+the skiff stays tied up. Its hull is solid, so leave room for it to turn.
+The crew works independently of you.
+
+For a closer look, start alongside the fishing spot or near the pier with the
+[world clock](COMMAND_LINE.md#rendering-captures-and-profiling) already running.
+Run either line and leave the throttle alone to watch, or take the helm and explore.
+Hold Backspace for one second to restart at the same clock.
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 69 --start -11,-138,-80
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 101 --start -60,-123,-167
+```
+
+The **F10** panel in Saltvik shows the current fishing ground,
+near and far stocks, and skipped departures. Below them, the arrow marks
+the crew's latest choice. **J** and **K** browse recent events while the
+clock runs. **End** follows live decisions again.
+Use `[` and `]` to slow down or speed up. For a smaller rack or a different
+catch seed, see [Saltvik replay and inspection](COMMAND_LINE.md#saltvik-replay-and-inspection).
+
+Generated worlds support solo free boating. The game remembers the choice, and the title
+explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more
 steeply, when land rises behind the boat, so it does not end up inside a cliff.
 

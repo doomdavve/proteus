@@ -6,6 +6,7 @@
 #include "core/boat_marks.h"
 #include "core/boat_scene_definition.h"
 #include "core/geometry3d.h"
+#include "core/saltvik.h"
 
 struct BoatRaceCourse;
 
@@ -32,6 +33,7 @@ typedef struct {
     // L1.3: frame-borrowed accepted scene; NULL draws and collides with the compiled marina.
     const BoatSceneDefinition *scene;
     const BoatViewProps *props; // NULL: nothing extra.
+    const Saltvik *saltvik; // Frame-borrowed pilot at this view's service tick, or NULL.
     // A room objective's marks (P5d), drawn as rings of buoys; frame-borrowed, NULL draws none.
     const BoatMarkSet *marks;
     // Race rooms: draw the river sprint's start, gates and finish; NEXT_GATE is the viewer's

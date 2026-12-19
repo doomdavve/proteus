@@ -114,7 +114,7 @@ their existing lighting behavior; no shared multiplayer clock or replay format i
 
 ## Reproducing and comparing worlds
 
-The generator uses Python's standard library and the existing scenery-pack writer:
+The fixed-island generator uses Python's standard library and the scenery-pack writer.
 
 ```sh
 # Reproduce the shipped world. This replaces its generated assets.
@@ -150,9 +150,341 @@ from the first: open water at least 300 m from land (farthest-point sampling of 
 the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
 when comparing with the shipped bakes: the bake function's own default is 16.
 
+**Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
+directly from the registered pack. The scene and ground already include the v2 terrain.
+Ordinary loads use the same water atlas and report no terrain overlay.
+The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
+It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
+
+- `summit` places the trial profile at an in-crop `at` point on the 16 m grid.
+  `radius_m` is an integer from 32 to 3000 and `height_m` is in 1..655.35.
+- Each of the 1..128 `ridges` has 3..10 `knots` in simulation `[x, z, height]`
+  integer metres. Knots advance strictly along `axis` (`x` or `z`) on the 16 m grid.
+  Heights are 1..655 m inside the line and zero at its ends. Only those ends may
+  extend beyond the crop, within ±16,000 m on each axis.
+- `negative` and `positive` set metres of fall per metre towards decreasing and
+  increasing coordinates on the other axis. The range is 42/128..8 to keep the
+  seeded displacement within the height of the crest.
+
+Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
+for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
+header in the build tree. The game requires no recipe files. A bake using another
+recipe path must match the helper's compiled range parameters. All three native
+bakes and both sidecar exporters use `build/terrain_bake` by default. For another
+build tree, set `PROTEUS_TERRAIN_BAKE` to the absolute path of that executable.
+Rebuild the helper from the same checkout as the Python tools. Their local streams
+are private and may change independently of the pack or sidecar formats.
+
+```sh
+cmake --build build --target terrain_bake
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
+  --recipe tools/recipes/lofoten.json --output build/lofoten
+```
+
+The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
+[the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
+sends the rotated 565 × 565 elevation field in millimetres, origin, site roles and
+positions, atlas controls and recipe parameters. C shapes the base domes, shoulders,
+inland relief and stamps. It computes settlement protection, shore exclusions and the
+188 × 188 ground maxima, including the one-cell halo at the crop boundary. It returns
+heights in atlas order, then the range mask and centimetre ground table in increasing
+simulation X and Z. The v1 trial also receives its patch mask and raised samples.
+Standalone atlas bakes without either native option, including the historical
+`lofoten-tw1.json` and `lofoten-tw2.json`, keep the Python terrain generator.
+
+A full bake uses `MSH1` to request both the fields and the [uncut surface](../src/worldgen/terrain_surface.h).
+It adds the clearance grid, shore roughness, sea-cliff colours, shore bands and palette
+to the atlas inputs. C floods the 8 m grid from its boundary, fills enclosed pockets
+and clips triangles from 32 m open water, 16 m inland and 8 m mixed cells. It roughens
+three land rings, fits fine vertices to coarse edges and colours faces before rounding.
+After the fields, the reply holds the counts of water faces, land faces and filled
+samples, followed by water then land XYZ triples as doubles and one RGB triple per
+land face. Field-only sidecar exports use `ATL1`.
+
+Python validates the recipe, prepares the atlas and sites and coordinates the bake.
+Its shared mesh code retains shoreline segments for boulders, cuts docks from water,
+splits water edges, reflects X, rounds to four decimal places and indexes the mesh.
+Dock rebuilds reuse the same uncut surface. Python also dresses the world, checks
+navigation, plans voyages and writes the headers, manifest and pack.
+
+The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
+once to the rounded mesh and ground grid after dressing and voyage planning. The local
+little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,
+vertex count, triangle count, leading water count and first structure index as five u32s,
+then the normalized range SHA-256 (64 lowercase ASCII hex digits), the v2 mask,
+uncompressed scenery payload and 188 × 188 u16 ground samples.
+The helper returns the revised payload and ground samples. These feed `scenery.bin`,
+`life.h` and the validated `world.pack`. Neither the bake nor the resulting world
+requires a preview sidecar or an older pack. The manifest records the effective
+`world_recipe.native_range_v2` boolean and the input recipe hash.
+
+**Saltvik.** The default Lofoten recipe enables `"saltvik": true`. This optional
+boolean requires `native_range_v2` when enabled. Only SALTVIK receives the new dressing
+and the generator records `world_recipe.saltvik` in the manifest. Use `--no-saltvik` to reproduce
+the earlier range with the original village for comparisons. Both bakes share
+water, terrain, the ground grid, navigation and water atlas. The default adds a
+skiff berth and its two ties after all existing berths, leaving the other voyages intact.
+
+The resident `saltvik_skiff` uses the last vessel slot. Its packed `saltvik_fishing`
+service reserves 120 departure slots spaced 120 seconds apart from second 48.
+The manifest records the original path around a 22 m radius circle with a
+14-second pause halfway round. The bake checks that path against the scheduled
+fleet at every tick of their common period and against the shore and moored
+boats. The site planner's coarse approaches constrain fixed docks and the
+occupied berth. The skiff can cross a coarse approach while out.
+
+The native loader binds the fisher's decisions to this service. It keeps a
+copy of the itinerary in the scene, using the same seed and capacities as
+the live simulation. The far stop is halfway round the circle for 11 or
+14 seconds. The near stop is a third of the way round for 5 or 9.5 seconds.
+Both trips complete the circle. Skipped slots and time after the last trip
+leave the skiff tied up at `saltvik_landing`. Contacts, camera clearance,
+tie lines and wake history follow the same hull, including after a seek.
+Other services keep their packed timetables.
+
+**Saltvik stocks and decisions.** In native solo play, the [simulation](../src/core/saltvik.h)
+runs at the same absolute 120 Hz tick as the packed service, including any clock offset.
+It requires the resident skiff, route, berth and matching timetable. The service still
+owns the hull, contact and navigation. The crew has no effect on player cargo or jobs.
+The [replay and inspection commands](COMMAND_LINE.md#saltvik-replay-and-inspection)
+use the same simulation, even when the panel is hidden. A backward seek starts again
+from the chosen seed and capacities. A trace contains every event while the live
+history keeps the latest 32.
+
+- The two grounds share seven fish by default. Far gets the odd fish. Up to four
+  fish renew every 240 seconds, shared evenly where space permits. The hold,
+  landing and rack fit three, four and four fish. Transfers respect supply,
+  space and a three-fish box.
+- The fisher considers 120 departure slots spaced 120 seconds apart from second
+  48. The 900-second day starts at noon. Work runs from 06:00 to 18:00 regardless
+  of lighting overrides. A trip must allow unloading before dusk. A remaining
+  load, full landing or empty ground blocks departure to that ground.
+- Each destination scores its stock plus three per fish that could fit both
+  hold and landing. Waiting scores one plus the landing backlog. The seed
+  controls the one-to-three fish draw on each haul. After the first haul,
+  returning scores the hold plus landing stock. A second cast scores three
+  per fish still available that fits the hold, if daylight permits.
+- The fisher tries to unload 2.8 seconds after returning. Hauling and unloading
+  score two per fish. The worker chooses independently every 60 seconds.
+  Carrying scores three per fresh fish and collecting scores two per dry fish.
+  Waiting on a transfer scores one. The highest eligible score wins, with ties
+  going to the first option in the trace.
+- A carry takes fish off the landing and reserves rack space. Hanging starts 21.2 seconds
+  later, one fish per second. Each dries in 180 seconds. Collection immediately frees
+  the corresponding places. While tied up the fisher retries unloading every
+  two minutes as needed, deferring overnight retries until dawn. Work ends when the backlog clears and the ground recovers.
+
+CPU and GPU use the same poses. The rod and red float appear only during
+a stop at the chosen ground. Far hauls come 9.5 and optionally 12.5 seconds
+after arrival. Near hauls come 2.5 and optionally 7 seconds after arrival.
+Silver fish appear at each haul. The fisher stows the first catch in the stern
+box before a second cast. Skipped slots leave the line stowed.
+
+On the first default trip, the skiff ties up at tick 12610 and unloads at
+12946. The box waits on the pier until pickup at 13306. With seed 1 the
+extra cast delays unloading to 13306 and the fisher passes the box straight
+to the worker. Split loads go via the pier. A full landing leaves fish aboard.
+The fisher sits down at dusk and after the last slot once unloading finishes.
+The worker can still pick up, hang or collect fish overnight.
+
+The worker hangs the catch on the near rails, where it turns
+orange when dry, then collects it on a later visit. The tan stockfish behind it are
+permanent scenery. At 320 × 200 the fish can be hard to count. Use F10 for totals.
+Approach and handoff poses look ahead up to 17 seconds on a temporary copy of the
+simulation. Only current stock supplies visible fish. The walk and rack positions
+follow the five-cabin pier in `tools/saltvik.py`. See the [player guide](PLAYING.md)
+for two starts close to the action.
+
+Seven red and ochre cabins on piles and four open work bays occupy the eleven
+original boathouse parcels. Planked wharves, braced jetties and fish drying
+racks fit the existing dock cuts. Cabin glass is static. A lane links the rows
+and paths lead to stepped entrances at all 56 hillside homes. Residential
+lighting follows the new windows and the village gull flock centres on the
+regrouped homes.
+
+On the shot tool, `--saltvik` selects the approach, both rows and the hillside
+at noon and sunset. Captures use CPU by default. For GPU pairs add
+`--renderer gpu` to both capture commands. Use fresh capture directories and
+a new HTML filename for each run. Comparison reads the view sets from the
+manifests and checks matching cameras, settings and atlas.
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --recipe tools/recipes/lofoten.json \
+  --no-saltvik --output build/lofoten-range
+cp assets/worlds/lofoten/water_atlas.bin build/lofoten-range/
+python3 tools/world_review.py --saltvik --pack build/lofoten-range/world.pack --output build/saltvik-before
+python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack --output build/saltvik-after
+python3 tools/world_review.py --compare build/saltvik-before build/saltvik-after --output build/saltvik.html
+```
+
+**Fishing review.** For the default pack, `--fishing` follows the first
+delivery and later decisions at a fixed lighting hour of 16. The camera is
+8 m behind the boat and 4 m high. Each capture drives one second from the
+[listed clock](../tools/world_review.py). The following times include that second.
+
+- 77, 81 and 98 for the far cast, haul and return.
+- 107.5, 109 and 112 for unloading, the box on the pier and pickup.
+- 124, 132, 141 and 147 for carrying, hanging, fresh fish and the walk back.
+- 186 for the near stop, 231 for rest and 910 for a later second cast nearby.
+
+The HTML pairs identical poses and times on the same pack and atlas.
+The GPU run needs a graphics context.
+
+```sh
+python3 tools/world_review.py --fishing --pack assets/worlds/lofoten/world.pack --output build/fishing-cpu
+python3 tools/world_review.py --fishing --renderer gpu --pack assets/worlds/lofoten/world.pack --output build/fishing-gpu
+python3 tools/world_review.py --compare build/fishing-cpu build/fishing-gpu --output build/fishing.html
+```
+
+**Preview base.** Use `--legacy-terrain` with that recipe to omit both the
+range and Saltvik changes and rebuild the original Lofoten. Keep the output for repeated
+preview runs. All variants share the same water atlas.
+
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
-  --recipe tools/recipes/lofoten.json --output build/tw2/lofoten
+  --recipe tools/recipes/lofoten.json --legacy-terrain --output build/lofoten-base
+cp assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
+python3 tools/compare_terrain.py build/lofoten-base build/lofoten-range
+```
+
+**Experimental native mountain.** [The Lofoten trial](NATIVE_TERRAIN_PLAN.md) uses a separate
+[recipe](../tools/recipes/lofoten-native.json) with `native_mountain_v1`. Its `at` is a 16 m
+lattice point in simulation metres, `radius_m` is 400 and `height_m` is in 1..655.35.
+The trial uses seed 22 and shore step 8. The name stays `lofoten` to preserve the boulder
+seed. The [v1 field](../src/worldgen/terrain_field.h) raises the post-stamp surface towards
+a 590 m summit at (1472, 592). A broken shoulder runs towards −X. Three gullies cross the
+face, bent by seeded noise, and the short +X flank leaves the fjord open. Existing terrain
+can fill the cuts. Protection ends abruptly at the mask edge, so a steep wall can form there.
+The same input and build give repeatable samples. Float rounding and packed bytes can vary
+across toolchains. To bake the trial, run
+
+```sh
+cmake --build build --target terrain_bake
+python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
+  --recipe tools/recipes/lofoten-native.json --output build/ng6-native
+```
+
+Compare the v1 bake with the preview base before [capturing matching views](COMMAND_LINE.md#rendering-captures-and-profiling).
+The check reads both manifests and validated world packs. It requires the same settlements,
+voyages and all pack records outside scenery and ground heights. It checks mesh topology,
+horizontal coordinates and every water and structure face, including shared vertices.
+The report counts changes to terrain heights, incident faces, colours and ground samples.
+
+```sh
+python3 tools/compare_terrain.py build/lofoten-base build/ng6-native
+```
+
+The atlas pass applies the trial directly to the post-stamp surface before calculating
+ground maxima. It passes the protected 53 × 53 patch through the v1 field in
+float32 and replaces only samples that rise. Unchanged heights retain their
+original double precision.
+
+After mesh rounding, the adapter sends a second request for the solid land triangles
+that touch a raised sample. The native-endian header (`=4sI`) holds `RGB1` and the face
+count (1..5408). Each face supplies three float32 XYZ triples in mesh metres with Y up.
+The helper rejects non-finite or zero-area faces. It returns one RGB byte triple per face
+in order. The v1 palette uses grass up to a rise of 1 m per horizontal metre and heath
+up to 1.5. Granite covers steeper faces, darker above a slope of 3.5 and paler where
+the mean face height reaches 440 m. Only face colours change in this pass.
+
+The mask freezes water and the three lattice rings around it, including mixed cells and the toe.
+It also preserves every candidate settlement shelf including its 100 m fade and the larger
+`ROUGH_KEEP` exclusion radii. The additional roughness fade affects shore rings alone.
+Pack and atlas formats are unchanged.
+
+The [in-memory replay](../src/worldgen/terrain_mesh.h) takes the same parameters and
+eligibility mask. Each writable sample must map to exactly one aligned terrain vertex
+after reflecting X. Replay reads baseline heights there, rounds raised heights to four
+decimals for the mesh and recolours all incident faces. It rejects changes to vertices
+shared with water or structures before writing. Ground maxima use the raised field heights
+before mesh rounding, rounded to the nearest centimetre with ties to even. No SCEN
+bounds are stored. Apply once to a fresh pack before building render tiles and bounds.
+
+**Experimental replay sidecars.** For preview runs you can skip the legacy bake above
+and copy the original pack from the test fixture. This also works if a local bake uses
+different compression. Both versions use the registered water atlas.
+
+```sh
+mkdir -p build/lofoten-base
+cp tests/worldgen/lofoten-base/world.pack assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
+```
+
+Export the missing inputs separately from the original Lofoten pack. Both exports
+require `terrain_bake`. The exporter validates the pack and both readers require the
+original content digest
+`135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887`.
+The baked range rejects both preview formats.
+
+```sh
+python3 tools/native_terrain.py --baseline build/lofoten-base/world.pack --output build/ng8.terrain
+python3 tools/native_terrain.py --range --baseline build/lofoten-base/world.pack --output build/range.terrain
+```
+
+The [v1 reader](../src/scenery/boat_terrain.h) accepts one regular file of exactly
+2,933 bytes. The unpadded little-endian header (`<4sIIiiif64s`) holds `TRP1`,
+terrain version 1, seed 22, peak X/Z, radius and float32 height in metres,
+then the verified baseline pack's content SHA-256 as 64 lower-case hex characters.
+A 53 × 53 byte mask follows, from (peak X + 416, peak Z + 416) in rows stepping
+−16 m in X, then −16 m in Z. Each byte is 0 or 1 and the centre must be writable.
+The final 32 bytes are the binary SHA-256 of the header and mask. These hashes detect
+damage and mismatched files. They cannot authenticate the author or prove shelf
+protection. Use the exporter's mask. A failed read leaves the destination unchanged.
+Ordinary pack loads never look for this file.
+
+The [v2 reader](../src/scenery/boat_terrain.c) accepts a regular file of exactly
+140,749 bytes. Its little-endian header (`<4sIIiiII64s`) holds `TRP2`, terrain version 2,
+seed 22, simulation origin X/Z (−592, −2688), step (16 m), side (375) and the same pack
+digest as v1. The 375 × 375 eligibility bytes run in increasing X across each row and
+increasing Z between rows. The last 32 bytes hold the SHA-256 of header and mask.
+The reader also compares that hash with the compiled value for this crop, so rewriting
+the checksum cannot enable a protected sample. Neither sidecar contains baked heights.
+
+The [v2 field](../src/worldgen/terrain_range.c) keeps the 590 m summit and layers
+broken ridges across the crop. Each ridge follows a line of peaks and saddles, with
+independent fall rates on its flanks and seeded variation away from the crest.
+The additional ridges taper over the three writable rings nearest protected samples.
+The highest surface wins at every point, including the original terrain. Valleys are
+low passes between raised peaks. The trial summit retains its abrupt mask boundary.
+The [v2 palette](../src/worldgen/terrain_field.c) blends turf into granite on steep
+slopes or from 95 to 195 m elevation. Near-vertical walls turn cooler and high crests
+lighten between 370 and 490 m. Only solid faces incident on a raised vertex change.
+The 188 × 188 ground grid retains taller existing maxima even at the perimeter.
+
+The [native solo trial](COMMAND_LINE.md) takes `--terrain-patch build/ng8.terrain` for the v1
+peak or `--terrain-patch build/range.terrain` for the [v2 range](LOFOTEN_RANGE_PLAN.md).
+Use `--world-pack build/lofoten-base/world.pack`. The game runs the C replay without
+Python. `boat_world_pack_load_terrain` validates the pack and life records, reads the
+sidecar against the pack identity and applies it to the pack's own SCEN and GRND
+storage before opening the world. The scenery, collision data, camera queries and both
+renderers then share that snapshot. The original pack identity and water atlas lookup
+stay unchanged. The pack records the overlay version separately. The patch and scratch
+buffers last only through replay. A rejected patch aborts the load. Leaving the world
+releases the modified mesh and ground storage once borrowers return their views.
+No file is rewritten. Reloading without the option restores the original terrain.
+
+To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-and-timing)
+in temporary directories, run
+
+```sh
+cmake --build build --target terrain_bake validate_terrain_mesh
+ctest --test-dir build -R '^(native_terrain|lofoten_bake)$' --output-on-failure
+```
+
+To check v2 replay, use the preview base and the `--no-saltvik` range control
+with their atlases. Both retain the original buildings. The validator compares the
+complete mesh and ground grid byte for byte, including seams.
+
+```sh
+cmake --build build --target validate_terrain_mesh
+./build/validate_terrain_mesh build/lofoten-base/world.pack build/lofoten-range/world.pack build/range.terrain
+```
+
+For v1, use the separate single peak bake above with its own matching atlas.
+
+```sh
+cmake --build build --target validate_terrain_mesh water_atlas_bake
+./build/water_atlas_bake --pack build/ng6-native/world.pack --out build/ng6-native/water_atlas.bin
+./build/validate_terrain_mesh build/lofoten-base/world.pack build/ng6-native/world.pack build/ng8.terrain
 ```
 
 **Stamps** (at most 128) are placed in simulation metres, the coordinates of `--start X,Z` and the
@@ -442,8 +774,8 @@ drawing thread. `boat_world_pack_verify` judges the file rules alone.
 - Stages: `file` (`missing`, `not_a_file`, `unreadable`, `size`), `format` (the rules above, under the
   same names), `life` (`routes`, `flocks`, `services`: the core validators, whose route, stop and
   flock ids also refuse a hyphen the format allows), `open` (`loaded`, `worlds`, `scenery`,
-  `collision`), `check` (the first failed check of `boat_world_check` and how many there were) and
-  `memory`.
+  `collision` and, for the explicit trial, `terrain_patch` or `terrain_mesh`), `check` (the first
+  failed check of `boat_world_check` and how many there were) and `memory`.
 - `boat_world_pack_leave` refuses, changing nothing, while a view, a second set of resources, a
   minimap or another borrower holds the world. Sessions borrow the pack's own resources and are not
   counted: destroy them first. At most four worlds are open, and one beside every compiled map has a
@@ -476,8 +808,11 @@ judge as they always do; with one, an unfinished `boat_world_check` reports the 
 Everything else is linear in what the limits below already bound, or small within them, and is not
 counted: the hash, the rest of inflating, reading and checking fields, comparing every name of a list
 with every other (at most 128), copying, water fingerprints, the route, flock and service validators
-(at most 256 x 256 runs for each of 28 pairs of services), and opening. A load builds no atlas, ambient
-occlusion, view or chart.
+(at most 256 x 256 runs for each of 28 pairs of services), and opening. The optional terrain
+replay also falls outside the counter. It scans terrain faces once and all faces once, with
+a fixed 53 × 53 field and up to 5,408 incident faces for v1 or a 375 × 375 field and up to
+279,752 incident faces for v2. A load builds no atlas,
+ambient occlusion, view or chart.
 
 The value is 8.4 times the largest known world: seed 24's pack spends 95,470,072 units, seeds 22 and 5
 spend 90.5 and 86.3 million, 12, 23, 103 and 107 between 51.5 and 62.0 million, and the compiled
@@ -513,7 +848,7 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
   85 ms in Debug for seed 24's pack). An entry that fails is reported on standard error with the
   failure and is not offered. Only the chosen world is loaded, after its progress text is shown. A load that
   fails returns to the title with the reason and withdraws the entry for that run, unless the cause
-  was the game's (memory, or no free slot).
+  was the game's (memory or no free slot) or a rejected terrain patch.
 - The title saves the world's id. One that has gone or is refused falls back to `outer`.
 - The order of leaving is session and local authority, views, minimap, then
   `boat_world_pack_leave`. A refused leave is reported as a bug; nothing is freed and no other world

@@ -7,6 +7,7 @@
 // headings follow the voyage API; a renderer converts x once at its boundary.
 #include "core/boat_model.h"
 #include "core/boat_service.h"
+#include "core/saltvik_itinerary.h"
 #include "core/waterfront_flock.h"
 #include "core/waterfront_route.h"
 
@@ -225,6 +226,9 @@ typedef struct BoatSceneDefinition {
     BoatSceneWorkBoat work_boats[BOAT_SCENE_WORK_BOATS];
     BoatSceneWorkSite work[BOAT_SCENE_WORK_SITES];
     char work_notice[BOAT_SCENE_NOTICES][BOAT_SCENE_NOTICE_TEXT]; // empty: native default
+    // Runtime only, after validating a native pack. Excluded from the authored scene digest.
+    unsigned saltvik_service; // One-based service index. Zero keeps all authored timetables.
+    SaltvikItinerary saltvik;
 } BoatSceneDefinition;
 
 typedef struct {

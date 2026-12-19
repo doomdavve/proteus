@@ -79,7 +79,12 @@ def command_line(game):
     game.run("--world-pack", game.directory / "assets/worlds/worlds.txt", code=1,
              find=("WORLD PACK: format: ",))
     game.run("--world", "a", "--world-pack", pack, code=1, find=("cannot take --world-pack",))
-    for option in ("--world", "--world-pack"):
+    game.run("--terrain-patch", "missing", code=1, find=("requires --world or --world-pack",))
+    game.run("--world", "a", "--terrain-patch", "missing", code=1, find=("terrain_patch",),
+             without=("Generated world",))
+    game.run("--terrain-patch", "missing", "--world-pack", pack, "--host", "free",
+             code=1, find=("cannot host or join",), without=("Loading",))
+    for option in ("--world", "--world-pack", "--terrain-patch"):
         game.run(option, code=1, find=("Usage:",))
     game.run("--world", "a", "--time", "901", "--screenshot", "x.png", code=1)
     game.run("--serve", "--world", "a", code=2, without=("Generated",))
@@ -136,6 +141,13 @@ def main():
             command_line(Game(directory / "first", game, fixtures=fixtures))
             refusals(Game(directory / "second", game, fixtures=fixtures))
             without_registry(Game(directory / "third", game, fixtures=fixtures))
+            # The registry ID alone cannot enable Saltvik tools.
+            wrong = Game(directory / "wrong", game, "lofoten | LOFOTEN | worlds/a.pack | OTHER\n",
+                         fixtures)
+            wrong.run("--world", "lofoten", "--harbour-trace", "900", code=1,
+                      find=("requires a compatible Saltvik service",), without=('"type":"config"',))
+            wrong.run("--world", "lofoten", "--harbour-inspect", code=1,
+                      find=("requires a compatible Saltvik service",))
     print("world_cli=ok")
 
 

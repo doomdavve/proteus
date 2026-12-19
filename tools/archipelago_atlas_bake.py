@@ -36,6 +36,7 @@ import world_pack
 import world_recipe
 import world_boulders
 import world_stamps
+import saltvik
 import bake_diagnostics as diagnostics
 from bake_diagnostics import BakeFailure
 
@@ -303,6 +304,9 @@ class AtlasWorld(gen.World):
         shores gain a steeper rocky shoulder; ground within reach of a role site keeps the
         atlas shelf so settlements sit on gentle land with the hills behind them.
         """
+        if self.recipe is not None and self.recipe.native_base:
+            import native_terrain
+            return native_terrain.atlas_fields(self)
         S = self.S
         ctl = self.attempt['controls']
         angle = math.radians(ctl['grain_deg'] + 90 * self.rot)
@@ -360,14 +364,7 @@ class AtlasWorld(gen.World):
     def recipe_stamps(self, heights, keep):
         """Placed peaks, ridges and cliffs on top of everything else (world_stamps.py). A peak off
         the land or any point off the map is a mistake in the recipe, not a smaller mountain."""
-        x0, z0, x1, z1 = self.bounds
-        for n, s in enumerate(self.recipe.stamps):
-            where = f'recipe {self.recipe.name}: stamps[{n}]'
-            for x, z in s.points:
-                if not (x0 <= x <= x1 and z0 <= z <= z1):
-                    raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {self.bounds}')
-            if s.kind == 'peak' and self.field(*s.points[0])[0] <= 0:
-                raise SystemExit(f'{where}: the peak at {s.points[0]} is on water')
+        world_recipe.check_stamps(self)
         world_stamps.apply(heights, self.elev, keep, self.S, CELL, (self.ox, self.oy),
                            self.recipe.stamps, self.vnoise)
 
@@ -591,7 +588,7 @@ class AtlasWorld(gen.World):
                     if a[1] == 0 and b[1] == 0:
                         segments.append((a, b, c))
             self.geography_cache['shore_segments'] = segments
-        if self.recipe is None or not self.recipe.shore:
+        if self.recipe is None or not self.recipe.shore or self.recipe.native_base:
             return
         reach = max(band[1] for band in self.recipe.shore)
         self.shoreline = near = {}
@@ -648,7 +645,12 @@ class AtlasWorld(gen.World):
         return (x1 - x, z1 - y)
 
     def uncut_terrain(self):
-        return self.once('terrain', lambda: gen.World.uncut_terrain(self))
+        def make():
+            if self.recipe is not None and self.recipe.native_base:
+                import native_terrain
+                return native_terrain.surface(self)
+            return gen.World.uncut_terrain(self)
+        return self.once('terrain', make)
 
     def coarse_routes(self):
         """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):
@@ -672,6 +674,9 @@ class AtlasWorld(gen.World):
         self.planner = settle.plan(self, NAMES, routes=self.coarse_routes(), exclude=self.exclude,
                                     limits=None if self.seed == PILOT_SEED else FAIR_BERTHS,
                                     quota={'boathouse': max(5, settle.QUOTA['boathouse'] - self.trim)})
+        for plan in self.planner.plans:
+            if self.is_saltvik(plan):
+                saltvik.hillside(self.planner, plan)
         self.docks.extend(self.planner.docks)
 
     class framed:
@@ -699,13 +704,20 @@ class AtlasWorld(gen.World):
                 b['x'], b['z'] = ox + c * b['x'] - s * b['z'], oz + s * b['x'] + c * b['z']
                 b['angle'] = math.atan2(s, c)
 
+    def is_saltvik(self, plan):
+        return self.recipe is not None and self.recipe.saltvik and plan.name == 'SALTVIK'
+
     def draw_house(self, plan, n, h):
         with self.framed(self, h['x'], h['z'], h['angle']):
+            if self.is_saltvik(plan):
+                return saltvik.home(self, h, n)
             self.house(0, 0, h['width'], h['depth'], h['colour'],
                        identity=f'archipelago/{plan.name.lower()}/house/{n}', roof=h.get('roof'))
 
     def draw_shed(self, plan, n, shed):
         with self.framed(self, shed['x'], shed['z'], shed['angle']):
+            if self.is_saltvik(plan):
+                return saltvik.cabin(self, shed, n)
             rect = (0, 0, shed['length'] / 2, shed['width'] / 2, 1, 0)
             low = min(self.ground(*p) for p in settle.rect_points(rect, 2.0))
             floor = shed['base'] - .18
@@ -734,8 +746,13 @@ class AtlasWorld(gen.World):
 
     def dressing(self):
         self.structures = []
-        for start, end in self.docks:
-            self.dock(start, end)
+        village = next((p for p in self.planner.plans if self.is_saltvik(p)), None)
+        for dock in self.docks:
+            if village and dock in village.docks:
+                row = next((r for r in village.rows if dock == r['wharf']), None)
+                saltvik.dock(self, *dock, row)
+            else:
+                self.dock(*dock)
         for plan in self.planner.plans:
             for n, house in enumerate(plan.houses):
                 self.draw_house(plan, n, house)
@@ -884,6 +901,10 @@ class AtlasWorld(gen.World):
         """Dress and mesh the world. PLANNER: the plan of a world that differs in `ribbon` only, which
         no plan depends on, and whose mesh failed before the plan was checked against it."""
         self.geography = geography
+        if self.recipe is not None and self.recipe.native_base:
+            # Dressing reads heights first. Generate the uncut surface in the same pass.
+            import native_terrain
+            native_terrain.atlas_fields(self, mesh=True)
         with DIAG.stage('dressing'):
             if planner is None:
                 self.plan_dressing()
@@ -1239,6 +1260,10 @@ class AtlasWorld(gen.World):
 
     # --- output ----------------------------------------------------------------------------
     def ground_table(self):
+        if self.recipe is not None and self.recipe.native_base:
+            import native_terrain
+            native_terrain.atlas_fields(self)
+            return self.geography_cache['ground_table']
         x0, z0, x1, z1 = self.bounds
         cols, rows = (x1 - x0) // 32 + 1, (z1 - z0) // 32 + 1
         values = []
@@ -1277,6 +1302,12 @@ class AtlasWorld(gen.World):
             self.voyage['crafts'] = kept
             for key in ('fishers', 'leisure'):
                 self.voyage[key] = [c for c in self.voyage[key] if c in kept]
+            for plan in self.planner.plans:
+                if self.is_saltvik(plan):
+                    nearest = saltvik.fishing_run(plan, self.planner.routes, berths, self.voyage,
+                                                  services, period, runs)
+                    if nearest[0] < least[0]:
+                        least = nearest
             self.timetable = fleet.timetable(services)
             print(f'voyages planned in {time.time() - began:.0f} s', flush=True)
             self.services, self.period, self.runs, self.least = services, period, runs, least
@@ -1295,6 +1326,10 @@ class AtlasWorld(gen.World):
             berths = self.berth_records()
             scene, flocks = self.plan_voyages(berths)
         blob = (output / "scenery.bin").read_bytes()
+        if self.recipe is not None and self.recipe.native_range_v2:
+            import native_terrain
+            blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
+            (output / "scenery.bin").write_bytes(blob)
         header = (output / "water.h").read_text().replace(
             "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
             "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")
@@ -1430,6 +1465,12 @@ class AtlasWorld(gen.World):
                        "Outside the rectangle is collision shore",
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
+        if self.recipe is not None:
+            if any(self.is_saltvik(plan) for plan in self.planner.plans):
+                manifest["world_recipe"]["saltvik"] = True
+            manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
+            if self.recipe.native_range_v2:
+                manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
         if self.geography:
             manifest["geography_only"] = {
                 "note": "G2b exact-navigation bake: mesh, dressing and sites; no voyages, gulls or "

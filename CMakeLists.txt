@@ -87,8 +87,11 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
 include(cmake/SunVox.cmake) # Mandatory pinned SDK, shared by native and web packaging.
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
 # Modules, in dependency order. Each owns a CMakeLists.txt beside its sources.
 add_subdirectory(src/core)
+add_subdirectory(src/worldgen)
 add_subdirectory(src/scenery)
 add_subdirectory(src/json)
 add_subdirectory(src/plugins)
@@ -125,16 +128,11 @@ enable_testing()
 
 include(cmake/CaseTests.cmake)
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-
 find_program(PROTEUS_NODE_EXECUTABLE node)
 
 if(PROTEUS_WEBRTC)
   include(cmake/WebRTC.cmake)
 endif()
-
-# W1 stays isolated from player water and shaders; Python uses only the standard library.
-find_package(Python3 COMPONENTS Interpreter)
 
 include(tests/tests.cmake)
 
@@ -168,7 +166,7 @@ set(PROTEUS_SLOW_TESTS
   boat_world_pack_fixtures boat_world_pack_mutations boat_world_pack.truncation
   boat_world_pack.flips boat_world_pack.extremes boat_world_pack.sealed_flips boat_world_pack.random_damage
   boat_world_pack.mutations boat_world_pack.lifetime boat_world_pack.budget_stops
-  boat_world_pack.budget boat_world_pack_budget_fixtures
+  boat_world_pack.budget boat_world_pack_budget_fixtures boat_world_pack.saltvik boat_world_pack.saltvik_routes
   boat_server_scripted_deathmatch boat_turn_entry city_dressing harbor_geometry harbor_traffic
   waterfront_actors waterfront_lighting_sky scene_site harbor_life_qualification
   boat_crossing_wake_screenshot boat_default_player_wake_screenshot boat_environment_screenshot
@@ -184,10 +182,13 @@ if(TEST boat_plugin_author)
   list(APPEND PROTEUS_SLOW_TESTS boat_plugin_author boat_plugin_capture boat_plugin_stage)
 endif()
 # About 0.2-0.4 s each: they copy and check a temporary tree once per planted violation.
+if(TEST harbour_trace)
+  list(APPEND PROTEUS_SLOW_TESTS harbour_trace)
+endif()
 list(APPEND PROTEUS_SLOW_TESTS plugin_stage_backend_self_test plugin_data_boundary_self_test)
 # The coast-atlas/archipelago tool tests take 1-60 s each and carry the slow label in tests/tools.
 list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigation archipelago_exact
-  archipelago_sites archipelago_atlas_bake)
+  archipelago_sites archipelago_atlas_bake native_terrain lofoten_bake)
 
 if(TEST music_render_is_valid)
   list(APPEND PROTEUS_SLOW_TESTS music_audition_default_sdk music_render_is_valid music_am2_render_is_valid

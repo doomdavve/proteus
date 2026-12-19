@@ -27,8 +27,10 @@
 #include "render/boat_raylib_types.h"
 #include "render/boat_rearview.h"
 #include "render/boat_ui.h"
+#include "render/boat_view.h"
 #include "render/boat_voyage_view.h"
 #include "scenery/boat_scenery.h"
+#include "scenery/boat_water_atlas.h"
 #include "session/boat_replay.h"
 #include "session/boat_session.h"
 #include "session/boat_time_control.h"
@@ -52,6 +54,9 @@
 #include "wake_velocity/wake_velocity_servers.h"
 #include "wake_velocity/wake_velocity_work.h"
 #include "wake_velocity/wake_velocity_worlds.h"
+#ifndef __EMSCRIPTEN__
+#include "wake_velocity/wake_velocity_harbour.h"
+#endif
 #if !defined(__EMSCRIPTEN__)
 #include "wake_velocity/wake_velocity_bridge.h"
 #endif
@@ -201,7 +206,18 @@ static void usage(void)
     cli_usage_line(
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
     cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
+#ifndef __EMSCRIPTEN__
+    cli_usage_line(stdout, "--harbour-trace SECONDS",
+        "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
+    cli_usage_line(stdout, "--harbour-inspect",
+        "With --world lofoten, show fish stocks and decisions (F10, J/K history)");
+    cli_usage_line(stdout, "--harbour-seed N", "Catch seed (uint32, default 2)");
+    cli_usage_line(stdout, "", "--harbour-ground/--harbour-landing/--harbour-rack N (1..12)");
+    cli_usage_line(stdout, "--harbour-hold N", "Hold capacity in fish (1..3)");
+#endif
     cli_usage_line(stdout, "--world-pack FILE", "A world pack file named explicitly (developers)");
+    cli_usage_line(stdout, "--terrain-patch FILE",
+        "Experimental native solo terrain for a matching world pack");
     cli_usage_line(stdout, "--start X,Z[,DEGREES]|NAME",
         "Place the boat on mapped water (heading 0 faces -Z)");
     cli_usage_line(stdout, "", "NAME is a generated world's named start; R returns to it");
@@ -261,7 +277,7 @@ static void usage(void)
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
     cli_usage_line(stdout, "--no-performance-capture", "Disable the rolling live capture");
-    cli_usage_line(stdout, "--verbose", "Log graphics/window and resource startup");
+    cli_usage_line(stdout, "--verbose", "Log startup and world pack screenshot poses");
 
     cli_usage_section(stdout, "CAPTURES AND AUTOMATION");
     cli_usage_line(stdout, "--screenshot FILE", "Save a deterministic scripted frame");
@@ -351,6 +367,31 @@ static void report_generated_world(
             boat_start_reason_text(refused[i].reason));
     if (count > 16)
         fprintf(stderr, "%zu more starts are refused.\n", count - 16);
+}
+
+// tools/world_review.py pairs shots by the actual camera, including land clearance.
+static void report_world_shot(const BoatViewState *view, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera settings)
+{
+    const BoatMapDescription *map = world->definition->map;
+    const BoatGeneratedIdentity *id = &boat_generated_world(map)->identity;
+    const Boat *boat = &view->boat;
+    View3D camera = boat_view_camera(boat, presentation, world, settings);
+    char overlay[48] = "";
+    if (wake_world()->terrain_version)
+        snprintf(
+            overlay, sizeof(overlay), ",\"terrain_version\":%u", wake_world()->terrain_version);
+    char seed[16] = "null";
+    if (id->seed_set)
+        snprintf(seed, sizeof(seed), "%u", (unsigned)id->seed);
+    fprintf(stderr,
+        "World shot: {\"world\":{\"seed\":%s,\"recipe\":%u,\"content_sha256\":\"%s\"%s},"
+        "\"atlas_loaded\":%s,\"time\":%.17g,\"boat_xzh\":[%.9g,%.9g,%.9g],"
+        "\"eye\":[%.9g,%.9g,%.9g],\"target\":[%.9g,%.9g,%.9g],\"vertical_fov\":%.9g}\n",
+        seed, id->recipe, id->content_sha256, overlay, boat_water_atlas_of(map) ? "true" : "false",
+        view->time, boat->position.x, boat->position.y, boat->heading, camera.position.x,
+        camera.position.y, camera.position.z, camera.target.x, camera.target.y, camera.target.z,
+        camera.vertical_fov);
 }
 
 // One frame of progress text in the open window.
@@ -811,7 +852,7 @@ static WakeWorlds *registry(void)
 // Load the world of a pack: registry entry ID, or FILE as named. Loading blocks, so it is announced
 // before: in the title's window, or on stderr when the session has not opened one yet. False with
 // study_failure set and nothing loaded.
-static bool enter_world(const char *id, const char *file)
+static bool enter_world(const char *id, const char *file, const char *terrain)
 {
     char path[4096];
     WakeWorld named = wake_world_file(), *world = &named;
@@ -832,7 +873,7 @@ static bool enter_world(const char *id, const char *file)
         draw_loading(TextFormat("LOADING %s", world->title));
     else
         fprintf(stderr, "Loading world %s.\n", file ? file : id);
-    if (wake_world_enter(world, file ? file : path, study_failure, sizeof(study_failure)))
+    if (wake_world_enter(world, file ? file : path, terrain, study_failure, sizeof(study_failure)))
         return true;
     fprintf(stderr, "%s\n", study_failure);
     if (IsWindowReady())
@@ -890,6 +931,9 @@ static BoatPluginMusic *load_world_music(const char *world_id, const char *world
 
 static int study(int argc, char **argv)
 {
+#ifndef __EMSCRIPTEN__
+    WakeHarbour harbour = { .config = saltvik_defaults() };
+#endif
     study_failure[0] = 0;
     WakeLightingReview lighting_review = { 0 };
     // Read by cleanup:, which early exits reach before the capture setup below.
@@ -935,7 +979,7 @@ static int study(int argc, char **argv)
     bool networked = false; // Joined a room with --connect (native builds only).
     const char *host_mode = NULL; // --host: the room this session starts and joins.
     bool location_set = false;
-    const char *world_id = NULL, *world_file = NULL; // --world, --world-pack.
+    const char *world_id = NULL, *world_file = NULL, *terrain = NULL;
     bool start_set = false;
     Vector3 start = { 0 }; // --start: simulation X, Z and heading in degrees.
     const char *start_name = NULL; // --start NAME: a generated world's named start instead.
@@ -972,10 +1016,22 @@ static int study(int argc, char **argv)
             if (!location)
                 goto invalid;
             location_set = true;
+#ifndef __EMSCRIPTEN__
+        } else if (!strcmp(argv[i], "--harbour-inspect")) {
+            harbour.inspect = true;
+        } else if (!strncmp(argv[i], "--harbour-", 10)) {
+            if (i + 1 >= argc || !wake_harbour_option(&harbour, argv[i], argv[i + 1])) {
+                fprintf(stderr, "Invalid harbour option or value for %s.\n", argv[i]);
+                return 1;
+            }
+            ++i;
+#endif
         } else if (strcmp(argv[i], "--world") == 0 && i + 1 < argc) {
             world_id = argv[++i];
         } else if (strcmp(argv[i], "--world-pack") == 0 && i + 1 < argc) {
             world_file = argv[++i];
+        } else if (strcmp(argv[i], "--terrain-patch") == 0 && i + 1 < argc) {
+            terrain = argv[++i];
         } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
             const char *name = argv[++i];
             if (strcmp(name, "gpu") == 0)
@@ -1188,8 +1244,37 @@ static int study(int argc, char **argv)
             goto invalid;
         }
     }
+#ifndef __EMSCRIPTEN__
+    if ((harbour.options || harbour.inspect)
+        && (!world_id || strcmp(world_id, "lofoten") || (!harbour.trace && !harbour.inspect))) {
+        fprintf(stderr, "Use --world lofoten with --harbour-trace SECONDS or --harbour-inspect.\n");
+        return 1;
+    }
+    if (harbour.trace) {
+        // Only the world pair and harbour pairs are meaningful here. main removes --no-audio.
+        if (harbour.inspect || (unsigned)argc != 3 + 2 * harbour.options) {
+            fprintf(stderr, "--harbour-trace takes only --world lofoten and harbour settings.\n");
+            return 1;
+        }
+        SetTraceLogLevel(LOG_NONE);
+        if (!enter_world(world_id, NULL, NULL))
+            return 1;
+        // The trace option itself does not change the default itinerary.
+        if (harbour.options > 1 && !wake_world_saltvik(harbour.config)) {
+            fprintf(stderr, "Harbour trace requires a compatible Saltvik service.\n");
+            wake_world_leave();
+            return 1;
+        }
+        bool ok = wake_harbour_trace(&harbour, &wake_world()->life);
+        return wake_world_leave() && ok ? 0 : 1;
+    }
+#endif
     // A pack world is free boating in its own water: every other mode names its reason.
     const bool pack_world = world_id || world_file;
+    if (terrain && !pack_world) {
+        fprintf(stderr, "--terrain-patch requires --world or --world-pack.\n");
+        return 1;
+    }
     if (world_id && world_file) {
         fprintf(stderr, "--world names a registered world; it cannot take --world-pack.\n");
         goto invalid;
@@ -1478,9 +1563,19 @@ static int study(int argc, char **argv)
 
     SetTraceLogLevel(verbose ? LOG_INFO : LOG_WARNING);
     if (pack_world) {
-        if (!enter_world(world_id, world_file))
+        if (!enter_world(world_id, world_file, terrain))
             return 1;
+        if (terrain)
+            fprintf(stderr, "Terrain overlay v%u: %s\n", wake_world()->terrain_version, terrain);
         location = &wake_world()->definition;
+#ifndef __EMSCRIPTEN__
+        if ((harbour.options && !wake_world_saltvik(harbour.config))
+            || !wake_harbour_start(&harbour, &wake_world()->life)) {
+            fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
+            wake_world_leave();
+            return 1;
+        }
+#endif
     }
     int width = 320, height = 200;
     Color *pixels = malloc(width * height * sizeof(*pixels));
@@ -1827,6 +1922,11 @@ static int study(int argc, char **argv)
         }
     }
     live_view = boat_session_view(&session);
+#ifndef __EMSCRIPTEN__
+    live_view.saltvik = wake_harbour_view(&harbour, live_view.time);
+    if (verbose && screenshot && harbour.inspect)
+        wake_harbour_report(live_view.saltvik);
+#endif
     live_view.skin = skin;
     if (work_mode)
         live_view.props = wake_work_props(&work);
@@ -1836,6 +1936,8 @@ static int study(int argc, char **argv)
     }
     if (view == &playback)
         playback.skin = skin;
+    if (verbose && screenshot && pack_world)
+        report_world_shot(view, view_presentation, view_world, camera_settings);
     // Course attempts record from here on; screenshots above never save a run.
     session.record_runs = course;
     BoatViewState ghost, other_view;
@@ -2291,6 +2393,10 @@ static int study(int argc, char **argv)
             steering_target = 0;
             steering_rate = 0;
         }
+#ifndef __EMSCRIPTEN__
+        if (active && harbour.enabled)
+            wake_harbour_input(&harbour);
+#endif
         if (active && IsKeyPressed(KEY_F3)) {
             profiler_visible = !profiler_visible;
             next_snapshot_time = 0;
@@ -2689,6 +2795,9 @@ static int study(int argc, char **argv)
         metrics.course_replay_ms += (float)((boat_profile_time(true) - flush_started_at) * 1000.0);
         double audio_started_at = boat_profile_time(true);
         live_view = boat_session_view(&session);
+#ifndef __EMSCRIPTEN__
+        live_view.saltvik = wake_harbour_view(&harbour, live_view.time);
+#endif
         view = &live_view;
         view_presentation = &session.presentation;
         view_world = &session.world;
@@ -3023,6 +3132,10 @@ static int study(int argc, char **argv)
 #endif
         } else if (!IsWindowFocused() && !menu.open)
             boat_ui_text("PAUSED", 12, 12, 20, RAYWHITE);
+#ifndef __EMSCRIPTEN__
+        if (harbour.inspect && !profiler_visible && !menu.open && !help_visible)
+            wake_harbour_draw(&harbour, scale, boat_time_rate(time_speed_index));
+#endif
         if (profiler_visible)
             profiler_draw(&profiler, &snapshot, size);
         if (profiler_visible)

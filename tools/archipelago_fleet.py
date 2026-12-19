@@ -676,7 +676,9 @@ def vessels_of(crafts):
     out = []
     f = l = 0
     for c in crafts:
-        if c.kind == 'ferry':
+        if 'look' in c.extra:
+            look = c.recipe, *c.extra['look']
+        elif c.kind == 'ferry':
             look = FERRY_LOOK
         elif c.kind == 'fisher':
             look = FISHER_LOOKS[f % len(FISHER_LOOKS)]
@@ -784,6 +786,8 @@ def manifest_block(fleet, services, period, runs, least, events):
                "home": c.home.name, "pieces": len(s.timed.pieces), "start_s": s.start / TICKS,
                "path_s": round(s.timed.total / TICKS, 1),
                "length_m": round(sum(p.length for p in s.timed.pieces))}
+        if s.repeat != period:
+            row.update(period_s=s.repeat / TICKS, runs=s.runs)
         if c.kind == 'ferry':
             row.update(calls=[s.berth] + [b for b, _ in s.later], tour=c.extra['tour'])
         elif c.kind == 'fisher':

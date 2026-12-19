@@ -648,7 +648,7 @@ class Planner:
         cx, cz, hx, _, c, s = house['rect']
         return [(cx + sign * (hx + 1.6) * c, cz + sign * (hx + 1.6) * s) for sign in (-1, 1)]
 
-    def segment_clear(self, a, b, shore):
+    def segment_clear(self, a, b, shore, width=None):
         length = math.dist(a, b)
         n = max(2, int(length / 2.5))
         near = []                  # the buildings whose surroundings the footway's bounds reach
@@ -658,17 +658,23 @@ class Planner:
                 if (min(a[0], b[0]) - r <= rect[0] <= max(a[0], b[0]) + r
                         and min(a[1], b[1]) - r <= rect[1] <= max(a[1], b[1]) + r):
                     near.append(rect)
+        if width is not None:
+            # At an oblique approach a strip can nick a corner between centre-line samples.
+            strip = make_rect((a[0]+b[0])/2, (a[1]+b[1])/2, length, width,
+                              math.atan2(b[1]-a[1], b[0]-a[0]))
+            if any(rect_overlap(strip, rect, .25) for rect in near):
+                return False
         for k in range(n + 1):
             p = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
             if self.field(*p) < 0.6:
                 return False
-            if k and k < n and any(point_in_rect(rect, p[0], p[1], 0.9) for rect in near):
+            if width is None and k and k < n and any(point_in_rect(rect, *p, 0.9) for rect in near):
                 return False
         # Steep slopes make footways cling to terraces: reject climbs over 30 percent.
         climb = abs(self.ground(*b) - self.ground(*a)) / max(length, 1)
         return climb < 0.3
 
-    def footways(self, plan, shore, roots, limit=60.0):
+    def footways(self, plan, shore, roots, limit=60.0, width=None):
         """Connect each house to the nearest point of the growing footway network."""
         pending = list(plan.houses)
         segments, best = [], {}
@@ -684,7 +690,7 @@ class Planner:
                 dist = math.dist(door, q)
                 key = id(house)
                 if dist < reach and (key not in best or dist < best[key][0]) \
-                        and self.segment_clear(door, q, shore):
+                        and self.segment_clear(door, q, shore, width):
                     best[key] = (dist, door, q)
         for h in pending:
             for q in roots:

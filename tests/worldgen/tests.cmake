@@ -1,0 +1,11 @@
+add_executable(validate_terrain_field tests/worldgen/validate_terrain_field.c)
+target_link_libraries(validate_terrain_field PRIVATE proteus_worldgen)
+target_compile_options(validate_terrain_field PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME terrain_field COMMAND validate_terrain_field)
+set_tests_properties(terrain_field PROPERTIES LABELS "cpu;quick")
+
+add_executable(validate_terrain_mesh tests/worldgen/validate_terrain_mesh.c)
+target_link_libraries(validate_terrain_mesh PRIVATE proteus_worldgen proteus_boat_scenery)
+target_compile_options(validate_terrain_mesh PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME terrain_mesh COMMAND validate_terrain_mesh)
+set_tests_properties(terrain_mesh PROPERTIES LABELS "cpu;quick")
