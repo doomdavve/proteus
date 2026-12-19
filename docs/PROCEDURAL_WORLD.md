@@ -244,19 +244,28 @@ use the same simulation, even when the panel is hidden. A backward seek starts a
 from the chosen seed and capacities. A trace contains every event while the live
 history keeps the latest 32.
 
-- The ground starts full at seven fish and gains up to four every 240 seconds.
-  The hold, landing and rack fit three, four and four fish respectively by default.
-  Each transfer respects supply, space and a three-fish box.
-- The fisher tries to haul one to three fish 4.5 seconds before the fishing stop ends.
-  The seed affects the catch only. At 2.8 seconds after tying up, the fisher tries to
-  unload before the dockworker decides. Each fisher action scores two per fish.
-- The worker chooses every 60 seconds. Carrying scores three per fresh fish and
-  collecting scores two per dry fish. Both actors can wait for one point. The highest
-  eligible score wins, with ties going to the first option in the trace.
+- The two grounds share seven fish by default. Far gets the odd fish. Up to four
+  fish renew every 240 seconds, shared evenly where space permits. The hold,
+  landing and rack fit three, four and four fish. Transfers respect supply,
+  space and a three-fish box.
+- The fisher considers 120 departure slots spaced 120 seconds apart from second
+  48. The 900-second day starts at noon. Work runs from 06:00 to 18:00 regardless
+  of lighting overrides. A trip must allow unloading before dusk. A remaining
+  load, full landing or empty ground blocks departure to that ground.
+- Each destination scores its stock plus three per fish that could fit both
+  hold and landing. Waiting scores one plus the landing backlog. The seed
+  controls the one-to-three fish draw on each haul. After the first haul,
+  returning scores the hold plus landing stock. A second cast scores three
+  per fish still available that fits the hold, if daylight permits.
+- The fisher tries to unload 2.8 seconds after returning. Hauling and unloading
+  score two per fish. The worker chooses independently every 60 seconds.
+  Carrying scores three per fresh fish and collecting scores two per dry fish.
+  Waiting on a transfer scores one. The highest eligible score wins, with ties
+  going to the first option in the trace.
 - A carry takes fish off the landing and reserves rack space. Hanging starts 21.2 seconds
   later, one fish per second. Each dries in 180 seconds. Collection immediately frees
-  the corresponding places. After the last trip the fisher retries unloading every
-  two minutes as needed. Work ends when the backlog clears and the ground recovers.
+  the corresponding places. While tied up the fisher retries unloading every
+  two minutes as needed, deferring overnight retries until dawn. Work ends when the backlog clears and the ground recovers.
 
 CPU and GPU use the same poses. Silver fish appear on a successful haul and move to
 the stern box. A full landing leaves them aboard. Spare boxes beside the worker show

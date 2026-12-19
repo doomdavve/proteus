@@ -77,7 +77,8 @@ static void emit(void *context, const SaltvikEvent *e)
     Totals *t = context;
     t->decisions += e->count != 0;
     t->waits += e->action == SALTVIK_WAIT;
-    t->fish[e->action] += e->quantity;
+    if (e->action >= SALTVIK_HAUL && e->action <= SALTVIK_RENEW)
+        t->fish[e->action] += e->quantity;
     event(stdout, e);
 }
 

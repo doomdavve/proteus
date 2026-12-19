@@ -13,8 +13,8 @@
 BoatViewProps boat_archipelago_lighting(double time)
 {
     return (BoatViewProps) { .lighting_cycle = isfinite(time),
-        .lighting_hours = 12 + time * (24.0 / 900),
-        .lighting_cycle_seconds = 900 };
+        .lighting_hours = BOAT_START_HOUR + time * (24.0 / BOAT_DAY_SECONDS),
+        .lighting_cycle_seconds = BOAT_DAY_SECONDS };
 }
 
 static void part(WaterfrontSceneFrame *frame, Vector3 origin, float heading, Vector3 offset,

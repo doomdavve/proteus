@@ -8,6 +8,17 @@
 #define BOAT_TICK_HZ 120
 #define BOAT_TICK_SECONDS (1.0 / BOAT_TICK_HZ)
 
+// The archipelago clock starts at noon. Presentation overrides do not change simulation time.
+#define BOAT_DAY_SECONDS 900
+#define BOAT_HOUR_TICKS (BOAT_DAY_SECONDS * BOAT_TICK_HZ / 24)
+#define BOAT_START_HOUR 12
+
+static inline unsigned boat_local_tick(uint64_t tick)
+{
+    const unsigned day = 24 * BOAT_HOUR_TICKS;
+    return (unsigned)(tick % day + BOAT_START_HOUR * BOAT_HOUR_TICKS) % day;
+}
+
 #define BOAT_TWO_PI 6.283185307179586476925
 
 static inline double boat_tick_seconds(uint64_t tick) { return (double)tick / BOAT_TICK_HZ; }
