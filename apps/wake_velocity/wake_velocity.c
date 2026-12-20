@@ -20,6 +20,7 @@
 #endif
 #include "plugins/boat_plugin_catalog.h"
 #include "render/boat_archipelago_view.h"
+#include "render/boat_course_hud.h"
 #include "render/boat_course_view.h"
 #include "render/boat_gpu.h"
 #include "render/boat_hud.h"
@@ -1578,7 +1579,7 @@ static int study(int argc, char **argv)
 #endif
     }
     int width = 320, height = 200;
-    Color *pixels = malloc(width * height * sizeof(*pixels));
+    BoatColor *pixels = malloc(width * height * sizeof(*pixels));
     if (!pixels) {
         wake_world_leave();
         return 1;
@@ -2074,7 +2075,8 @@ static int study(int argc, char **argv)
     SetTextureFilter(frame_target.texture, TEXTURE_FILTER_POINT);
     if (boat_minimap_init(&minimap, location)) {
         for (int mode = BOAT_MINIMAP_CORNER; mode < BOAT_MINIMAP_MODES; ++mode) {
-            minimap_textures[mode] = LoadTextureFromImage(minimap.layers[mode].frame);
+            minimap_textures[mode]
+                = LoadTextureFromImage(boat_image_to_rl(minimap.layers[mode].frame));
             if (!IsTextureValid(minimap_textures[mode]))
                 goto cleanup;
             SetTextureFilter(minimap_textures[mode], TEXTURE_FILTER_POINT);
@@ -3031,13 +3033,13 @@ static int study(int argc, char **argv)
                     .camera = camera_settings },
                 hw, hh);
         minimap.room_marks = live_view.marks;
-        const Image *chart
-            = boat_minimap_compose(&minimap, minimap_mode, networked ? NULL : &session.voyage,
-                boat_vec2_to_rl(view->boat.position), view->boat.heading);
-        Rectangle minimap_bounds = boat_minimap_bounds(&minimap, minimap_mode, hw, hh);
+        const BoatImage *chart = boat_minimap_compose(&minimap, minimap_mode,
+            networked ? NULL : &session.voyage, view->boat.position, view->boat.heading);
+        Rectangle minimap_bounds
+            = boat_rect_to_rl(boat_minimap_bounds(&minimap, minimap_mode, hw, hh));
         if (chart) {
             Rectangle bounds = minimap_bounds;
-            UpdateTexture(minimap_textures[minimap_mode], chart->data);
+            UpdateTexture(minimap_textures[minimap_mode], chart->pixels);
             DrawTexture(minimap_textures[minimap_mode], (int)bounds.x, (int)bounds.y, WHITE);
         }
 #ifdef PROTEUS_BOAT_NET
@@ -3089,7 +3091,7 @@ static int study(int argc, char **argv)
             notice = wake_room_notice(net);
         }
 #endif
-        boat_course_hud(&view->course, boat_vec2_to_rl(view->boat.position), GetScreenWidth());
+        boat_course_hud(&view->course, view->boat.position, GetScreenWidth());
         if (!networked)
             boat_voyage_hud(&session.voyage, &session.boat, live_view.time, GetScreenWidth());
         if (plugin_active && plugin.authoring)

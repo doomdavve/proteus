@@ -7,7 +7,7 @@
 #include "core/boat_math.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
-#include "raylib.h"
+#include "core/boat_math.h"
 #include "session/boat_session.h"
 #include "support/boat_fixtures.h"
 
@@ -314,7 +314,7 @@ int main(void)
     BoatVec2 from = boat_vec2_add(route->arrival_centre, (BoatVec2) { 0, 500 });
     CHECK(fabsf(boat_voyage_bearing(&cue, from, 0, &distance)) < 1e-4f);
     CHECK(fabsf(distance - 500) < .01f);
-    CHECK(fabsf(boat_voyage_bearing(&cue, from, -PI / 2, &distance) - PI / 2) < 1e-4f);
+    CHECK(fabsf(boat_voyage_bearing(&cue, from, -BOAT_PI / 2, &distance) - BOAT_PI / 2) < 1e-4f);
 
     // A session at the outer location: right steering turns the heading the positive way, so the
     // cue's sign is the steering direction.
@@ -329,7 +329,7 @@ int main(void)
         boat_session_step(&session,
             (BoatInput) { .steering_rate = 1,
                 .throttle_rate = boat_throttle_rate(session.boat.throttle, .5f) });
-    CHECK(remainderf(session.boat.heading - start_heading, 2 * PI) > .2f);
+    CHECK(remainderf(session.boat.heading - start_heading, 2 * BOAT_PI) > .2f);
     CHECK(session.world.water.storm.radius == 0 && !session.voyage.weather);
 
     // Recovery returns to the latest shelter with a reset boat; the clock continues.
@@ -363,7 +363,7 @@ int main(void)
     CHECK(grodan > 3.9f && grodan < 4.4f); // About 8 knots flat out.
     CHECK(grodan_turn > 15 && grodan_turn < 35);
     for (int i = 0; i < 8; ++i) {
-        int aground = grodan_aground(&world, flat, i * PI / 4);
+        int aground = grodan_aground(&world, flat, i * BOAT_PI / 4);
         if (aground)
             fprintf(stderr, "grodan heading %d: %d footprint points on land\n", i, aground);
         CHECK(aground == 0);

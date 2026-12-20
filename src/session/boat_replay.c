@@ -457,6 +457,46 @@ void boat_replay_runs_step(BoatReplayRuns *runs, BoatReplaySample before, BoatRe
             boat_replay_runs_faster(runs, runs->recording.splits[BOAT_COURSE_GATES - 1]));
 }
 
+static bool make_parent_directories(const char *file_path)
+{
+    const char *sep = strrchr(file_path, '/');
+#ifdef _WIN32
+    const char *back = strrchr(file_path, '\\');
+    if (back && (!sep || back > sep))
+        sep = back;
+#endif
+    if (!sep || sep == file_path)
+        return true;
+    size_t len = (size_t)(sep - file_path);
+    char *dir = malloc(len + 1);
+    if (!dir)
+        return false;
+    memcpy(dir, file_path, len);
+    dir[len] = '\0';
+    bool ok = true;
+    for (char *p = dir + 1; *p && ok; ++p) {
+        if (*p == '/'
+#ifdef _WIN32
+            || *p == '\\'
+#endif
+        ) {
+            char saved = *p;
+            *p = '\0';
+            if (dir[0]
+#ifdef _WIN32
+                && !(p - dir == 2 && dir[1] == ':')
+#endif
+            )
+                ok = boat_file_make_directory(dir);
+            *p = saved;
+        }
+    }
+    if (ok)
+        ok = boat_file_make_directory(dir);
+    free(dir);
+    return ok;
+}
+
 bool boat_replay_runs_select_best(
     BoatReplayRuns *runs, const char *directory, bool waves, uint64_t course_digest)
 {
@@ -466,7 +506,7 @@ bool boat_replay_runs_select_best(
         runs->best_path[0] = 0;
         return true;
     }
-    if (!FileExists(runs->best_path))
+    if (!boat_file_exists(runs->best_path))
         return true;
     if (!boat_replay_load(&runs->best, runs->best_path) || runs->best.waves != waves) {
         boat_replay_destroy(&runs->best);
@@ -479,7 +519,7 @@ bool boat_replay_runs_select_best(
 void boat_replay_runs_flush(BoatReplayRuns *runs)
 {
     if (runs->save_best
-        && (!runs->best_path[0] || MakeDirectory(GetDirectoryPath(runs->best_path)) != 0
+        && (!runs->best_path[0] || !make_parent_directories(runs->best_path)
             || !boat_replay_save(&runs->best, runs->best_path)))
         runs->notice = "New best kept in memory; could not save to disk";
     if (runs->export_last && !boat_replay_save(&runs->last, runs->export_path))

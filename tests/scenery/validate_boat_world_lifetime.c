@@ -40,7 +40,7 @@ static bool same_mesh(const Mesh3D *a, const Mesh3D *b)
     return true;
 }
 
-static bool draw(BoatCpuView *cpu, const BoatSession *session, Color *pixels)
+static bool draw(BoatCpuView *cpu, const BoatSession *session, BoatColor *pixels)
 {
     return boat_draw(&renderer, cpu, pixels, WIDTH, HEIGHT, SESSION_VIEW(session),
         &session->presentation, &session->world, BOAT_CAMERA_DEFAULT);
@@ -50,7 +50,7 @@ static bool draw(BoatCpuView *cpu, const BoatSession *session, Color *pixels)
 static int play(TestGenerated *w)
 {
     static BoatSession session;
-    static Color pixels[WIDTH * HEIGHT], expected[WIDTH * HEIGHT], first[2][WIDTH * HEIGHT];
+    static BoatColor pixels[WIDTH * HEIGHT], expected[WIDTH * HEIGHT], first[2][WIDTH * HEIGHT];
     static bool seen[2];
     const int kind = w->kind;
     const BoatMapDescription *map = &w->map;
@@ -81,10 +81,10 @@ static int play(TestGenerated *w)
 
     // Water meshes and the drawn frame: the long-lived views equal fresh ones.
     BoatWaterMeshCache fresh = { 0 };
-    CHECK(same_mesh(boat_water_patch(&waters, map, (Vector2) { 0, 0 }),
-        boat_water_patch(&fresh, map, (Vector2) { 0, 0 })));
-    CHECK(same_mesh(boat_water_patch_arcade(&waters, map, (Vector2) { 0, 0 }),
-        boat_water_patch_arcade(&fresh, map, (Vector2) { 0, 0 })));
+    CHECK(same_mesh(boat_water_patch(&waters, map, (BoatVec2) { 0, 0 }),
+        boat_water_patch(&fresh, map, (BoatVec2) { 0, 0 })));
+    CHECK(same_mesh(boat_water_patch_arcade(&waters, map, (BoatVec2) { 0, 0 }),
+        boat_water_patch_arcade(&fresh, map, (BoatVec2) { 0, 0 })));
     CHECK(same_mesh(boat_water_surface(&waters, map, session.world.water, 1),
         boat_water_surface(&fresh, map, session.world.water, 1)));
     boat_water_mesh_cache_destroy(&fresh);
@@ -103,23 +103,24 @@ static int play(TestGenerated *w)
     BoatMinimap chart;
     CHECK(boat_minimap_init(&chart, &w->definition));
     CHECK(chart.layers[BOAT_MINIMAP_CHART].north_west.x == (kind ? -54.0f : -180.0f));
-    const Image *image
-        = boat_minimap_compose(&chart, BOAT_MINIMAP_CHART, NULL, (Vector2) { 10, 0 }, 0);
+    const BoatImage *image
+        = boat_minimap_compose(&chart, BOAT_MINIMAP_CHART, NULL, (BoatVec2) { 10, 0 }, 0);
     CHECK(image);
-    const Vector2 places[2] = { { 0, 110 }, { 0, -80 } };
+    const BoatVec2 places[2] = { { 0, 110 }, { 0, -80 } };
     for (int k = 0; k < 2; ++k) {
-        Vector2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, places[k]);
+        BoatVec2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, places[k]);
         bool inside = p.x >= 0 && p.y >= 0 && p.x < image->width && p.y < image->height;
         bool marked = inside
-            && ColorIsEqual(GetImageColor(*image, (int)floorf(p.x), (int)floorf(p.y)),
+            && ColorIsEqual(
+                GetImageColor(boat_image_to_rl(*image), (int)floorf(p.x), (int)floorf(p.y)),
                 (Color) { 30, 32, 36, 255 });
         CHECK(marked == (k == kind));
     }
     // Life.
     static WaterfrontSceneFrame frame;
     frame = (WaterfrontSceneFrame) { 0 };
-    boat_archipelago_evaluate(boat_generated_world(map), session.world.water, 40, (Vector3) { 0 },
-        (Vector3) { 0 }, NULL, &frame);
+    boat_archipelago_evaluate(boat_generated_world(map), session.world.water, 40, (BoatVec3) { 0 },
+        (BoatVec3) { 0 }, NULL, &frame);
     CHECK(frame.gull_count == (kind ? 3 : 2) && frame.scenery_count == 10);
     CHECK(frame.scenery[2].color.r == 10 + kind);
     CHECK(frame.harbor.visible[0] && fabsf(frame.harbor.boats[0].position.x + berths[kind].x) < 1

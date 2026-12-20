@@ -1,20 +1,40 @@
-# Presentation: cosmetic simulation, CPU renderer, boat/course views, water meshes and scenes.
+# Raylib-free scene evaluation, software 3D rasterizer, boat/course/cargo views, water meshes,
+# minimap, lighting/grade/lights, and map-bound waterfront scenery.
+add_library(proteus_scene STATIC
+  boat_archipelago_view.c boat_archipelago_view.h
+  boat_cabin.c boat_cabin.h
+  boat_cargo_view.c boat_cargo_view.h
+  boat_course_view.c boat_course_view.h
+  boat_flag.c boat_flag.h
+  boat_glyph.c boat_glyph.h
+  boat_grodan.c boat_grodan.h
+  boat_minimap.c boat_minimap.h
+  boat_presentation.c boat_presentation.h
+  boat_skin.c boat_skin.h
+  boat_view.c boat_view.h
+  boat_water_mesh.c boat_water_mesh.h
+  renderer3d.c renderer3d.h
+  waterfront.c waterfront.h
+  waterfront_corner.c waterfront_corner.h
+  waterfront_grade.c waterfront_grade.h
+  waterfront_harbor_view.c waterfront_harbor_view.h
+  waterfront_lighting.c waterfront_lighting.h
+  waterfront_lights.c waterfront_lights.h
+  waterfront_scene.c waterfront_scene.h)
+target_link_libraries(proteus_scene PUBLIC proteus_boat_core proteus_boat_scenery proteus_image)
+target_compile_options(proteus_scene PRIVATE ${PROTEUS_WARNINGS})
+
+# Raylib-side presentation: UI, HUD, screen scaling, course/voyage overlays and cargo GPU upload.
 option(PROTEUS_WARM_MENU "Warm daylight menus (OFF selects the cyan dusk menus)" ON)
 add_library(proteus_render STATIC
-  boat_archipelago_view.c boat_archipelago_view.h
   boat_raylib_types.h
-  boat_cargo_view.c boat_cargo_view.h
+  boat_cargo_view_gpu.c boat_cargo_view_gpu.h
+  boat_course_hud.c boat_course_hud.h
   boat_ui.c boat_ui.h
-  boat_hud.c boat_hud.h boat_cabin.c boat_cabin.h boat_grodan.c
-  boat_grodan.h boat_skin.c boat_skin.h boat_course_view.c
-  boat_voyage_view.c boat_voyage_view.h boat_minimap.c boat_minimap.h
-  boat_flag.c boat_presentation.c boat_view.c
-  boat_water_mesh.c renderer3d.c waterfront.c waterfront_corner.c
-  waterfront_harbor_view.c waterfront_harbor_view.h
-  waterfront_lighting.c waterfront_lighting.h waterfront_scene.c
-  boat_screen.c boat_screen.h waterfront_grade.c waterfront_grade.h
-  waterfront_lights.c waterfront_lights.h)
-target_link_libraries(proteus_render PUBLIC proteus_boat_core proteus_boat_scenery raylib)
+  boat_hud.c boat_hud.h
+  boat_voyage_view.c boat_voyage_view.h
+  boat_screen.c boat_screen.h)
+target_link_libraries(proteus_render PUBLIC proteus_scene raylib)
 target_compile_definitions(proteus_render PUBLIC PROTEUS_WARM_MENU=$<BOOL:${PROTEUS_WARM_MENU}>)
 target_compile_options(proteus_render PRIVATE ${PROTEUS_WARNINGS})
 

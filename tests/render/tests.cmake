@@ -36,7 +36,7 @@ add_test(NAME boat_river_benchmark_options COMMAND ${Python3_EXECUTABLE}
   $<TARGET_FILE:boat_water_review> --options)
 
 add_executable(validate_waterfront_actors tests/render/validate_waterfront_actors.c)
-target_link_libraries(validate_waterfront_actors PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_actors PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_actors PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
 )
@@ -63,13 +63,13 @@ add_test(NAME scene_site COMMAND validate_scene_site)
 set_tests_properties(scene_site PROPERTIES LABELS "cpu;slow" WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(validate_renderer3d tests/render/validate_renderer3d.c)
-target_link_libraries(validate_renderer3d PRIVATE proteus_render)
+target_link_libraries(validate_renderer3d PRIVATE proteus_scene)
 target_compile_options(validate_renderer3d PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
 )
 add_test(NAME renderer3d_is_valid COMMAND validate_renderer3d)
 add_executable(validate_waterfront_lighting tests/render/validate_waterfront_lighting.c)
-target_link_libraries(validate_waterfront_lighting PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_lighting PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_lighting PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lighting COMMAND validate_waterfront_lighting)
 add_test(NAME waterfront_lighting_sky COMMAND validate_waterfront_lighting --sky-check)
@@ -78,11 +78,11 @@ target_link_libraries(validate_boat_screen PRIVATE proteus_render)
 target_compile_options(validate_boat_screen PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_screen COMMAND validate_boat_screen)
 add_executable(validate_waterfront_grade tests/render/validate_waterfront_grade.c)
-target_link_libraries(validate_waterfront_grade PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_grade PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_grade PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_grade COMMAND validate_waterfront_grade)
 add_executable(validate_waterfront_lights tests/render/validate_waterfront_lights.c)
-target_link_libraries(validate_waterfront_lights PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_lights PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_lights PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lights COMMAND validate_waterfront_lights)
 if(PROTEUS_GPU_TESTS)

@@ -3,8 +3,6 @@
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
-#include "raylib.h"
-#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -33,9 +31,9 @@ static int validate_flight_outcomes(void)
         physics_session(&boat, BOAT_LOCATION_BASIN);
         boat.boat.height = 20;
         if (axis == 0)
-            boat.boat.pitch = PI;
+            boat.boat.pitch = BOAT_PI;
         else
-            boat.boat.roll = 80 * DEG2RAD;
+            boat.boat.roll = 80 * BOAT_DEG2RAD;
         float angle = axis == 0 ? boat.boat.pitch : boat.boat.roll;
         for (int tick = 0; tick < 60; ++tick)
             boat_session_step(&boat, (BoatInput) { 0 });
@@ -59,7 +57,7 @@ static int validate_flight_outcomes(void)
         for (int turns = -3; turns <= 3; ++turns) {
             BoatSession boat;
             physics_session(&boat, BOAT_LOCATION_BASIN);
-            float angle = turns * PI;
+            float angle = turns * BOAT_PI;
             if (axis == 0)
                 boat.boat.pitch = angle;
             else
@@ -206,12 +204,12 @@ static int validate_countersteering(void)
                         boat.boat.wheel * direction < 0 && boat.boat.engine_angle * direction <= 0);
                 if (!reversed && boat.boat.yaw_velocity * direction <= 0) {
                     reversed = tick;
-                    overshoot = direction * remainderf(boat.boat.heading - heading, 2 * PI);
+                    overshoot = direction * remainderf(boat.boat.heading - heading, 2 * BOAT_PI);
                 }
             }
             // Baseline needed ~1.0s powered / 1.13s coasting and overshot by 40 / 16 degrees.
             CHECK(reversed > 0 && reversed <= 84);
-            CHECK(overshoot > 0 && overshoot < (coast ? 10 : 24) * DEG2RAD);
+            CHECK(overshoot > 0 && overshoot < (coast ? 10 : 24) * BOAT_DEG2RAD);
         }
     }
     // Tiny corrections that cross centre use the ordinary rate for the rest of that tick.
@@ -236,18 +234,18 @@ static int validate_speed_view(void)
     BoatSession boat;
     boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
     WaterfrontSceneFrame frame;
-    float previous = 55 * DEG2RAD;
+    float previous = 55 * BOAT_DEG2RAD;
     for (int step = 0; step <= 240; ++step) {
         boat.boat.velocity.y = -(float)step * .1f;
         boat_scene_frame(
             SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
         float fov = frame.camera.vertical_fov;
-        CHECK(fov >= previous && fov <= 62 * DEG2RAD + .000001f);
-        CHECK(fov - previous < .08f * DEG2RAD);
+        CHECK(fov >= previous && fov <= 62 * BOAT_DEG2RAD + .000001f);
+        CHECK(fov - previous < .08f * BOAT_DEG2RAD);
         if (step <= 40)
-            CHECK(fov == 55 * DEG2RAD);
+            CHECK(fov == 55 * BOAT_DEG2RAD);
         if (step >= 180)
-            CHECK(fabsf(fov - 62 * DEG2RAD) < .000001f);
+            CHECK(fabsf(fov - 62 * BOAT_DEG2RAD) < .000001f);
         CHECK(frame.camera.up.x == 0 && frame.camera.up.y == 1 && frame.camera.up.z == 0);
         CHECK(frame.camera.position.y == BOAT_CAMERA_DEFAULT.height);
         previous = fov;
@@ -255,21 +253,21 @@ static int validate_speed_view(void)
     BoatCamera fixed = BOAT_CAMERA_DEFAULT;
     fixed.fixed_fov = true;
     boat_scene_frame(SESSION_VIEW(&boat), &boat.presentation, &boat.world, fixed, &frame);
-    CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
+    CHECK(frame.camera.vertical_fov == 55 * BOAT_DEG2RAD);
     // Reverse, sideways drift and rest do not open the lens; it uses ground travel, not flow.
     boat.boat.velocity = (BoatVec2) { 0, 20 };
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-    CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
+    CHECK(frame.camera.vertical_fov == 55 * BOAT_DEG2RAD);
     boat.boat.velocity = (BoatVec2) { 20, 0 };
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-    CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
+    CHECK(frame.camera.vertical_fov == 55 * BOAT_DEG2RAD);
     boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
     boat.world.water.current = (BoatVec2) { 0, -20 };
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-    CHECK(frame.camera.vertical_fov == 55 * DEG2RAD);
+    CHECK(frame.camera.vertical_fov == 55 * BOAT_DEG2RAD);
     return 0;
 }
 
@@ -452,14 +450,14 @@ static int validate_planing_attitude(void)
         CHECK(fabsf(boat.boat.pitch - previous) < .008f);
         peak = fmaxf(peak, boat.boat.pitch);
     }
-    CHECK(peak > 5 * DEG2RAD);
-    CHECK(boat.boat.pitch > 2 * DEG2RAD && boat.boat.pitch < 4 * DEG2RAD);
+    CHECK(peak > 5 * BOAT_DEG2RAD);
+    CHECK(boat.boat.pitch > 2 * BOAT_DEG2RAD && boat.boat.pitch < 4 * BOAT_DEG2RAD);
     CHECK(particles(&boat.presentation, true) > 0);
 
     // Validate rigid attachments and local bow rise across headings, including Euler singularities.
     WaterfrontSceneFrame frame;
     for (int angle = 0; angle < 16; ++angle) {
-        boat.boat.heading = angle * PI / 8;
+        boat.boat.heading = angle * BOAT_PI / 8;
         boat.boat.engine_angle = .4f;
         for (int attitude = 0; attitude < 2; ++attitude) {
             boat.boat.pitch = attitude * .15f;
@@ -622,8 +620,8 @@ static int validate_hull_contacts(void)
     // Bow, stern, and both beams stay contained across representative headings.
     for (int heading = 0; heading < 8; ++heading) {
         BoatSession hull = physics_basin_session((Boat) { .position = { 0, 0 },
-            .heading = heading * PI / 4,
-            .velocity = { 13 * sinf(heading * PI / 4), -13 * cosf(heading * PI / 4) } });
+            .heading = heading * BOAT_PI / 4,
+            .velocity = { 13 * sinf(heading * BOAT_PI / 4), -13 * cosf(heading * BOAT_PI / 4) } });
         for (int tick = 0; tick < 3600; ++tick) {
             boat_session_step(&hull, (BoatInput) { 0 });
             CHECK(fabsf(hull.boat.position.x) < BOAT_BASIN_HALF_X);
@@ -742,7 +740,7 @@ static int validate_buoyancy(void)
     CHECK(boat.boat.pitch > .01f && boat.boat.roll < -.01f);
     // The full rigid pose must carry every attachment through heave and roll as well as pitch.
     for (int angle = 0; angle < 16; ++angle) {
-        boat.boat.heading = angle * PI / 8;
+        boat.boat.heading = angle * BOAT_PI / 8;
         boat.boat.height = .25f;
         boat.boat.pitch = .12f;
         boat.boat.roll = -.09f;
@@ -776,7 +774,7 @@ static int validate_buoyancy(void)
             boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
             boat.boat.position = (BoatVec2) { 0 };
             boat.world.water = boat_water_gentle();
-            boat.boat.heading = atan2f(.6f, .8f) + encounter * PI / 2;
+            boat.boat.heading = atan2f(.6f, .8f) + encounter * BOAT_PI / 2;
             BoatSession repeat = boat;
             repeat.presentation_enabled = false; // Compared by physics only.
             float motion = 0;
@@ -794,7 +792,7 @@ static int validate_buoyancy(void)
                     if (p.lifetime <= 0)
                         continue;
                     float surface = boat_water_query(
-                        boat.world.water, boat_vec2_from_rl(p.position), boat_session_time(&boat))
+                        boat.world.water, p.position, boat_session_time(&boat))
                                         .height;
                     if (!p.spray)
                         CHECK(fabsf(p.height - surface - .015f) < .00001f);
@@ -820,7 +818,7 @@ static int validate_buoyancy(void)
         CHECK(isfinite(boat.boat.pitch) && fabsf(boat.boat.pitch) < .4f);
         CHECK(isfinite(boat.boat.roll));
         // T3 tuned the passive guard against this coupled stress drive; no angle clamp.
-        CHECK(fabsf(boat.boat.roll) < 30 * DEG2RAD);
+        CHECK(fabsf(boat.boat.roll) < 30 * BOAT_DEG2RAD);
         if (fabsf(boat.boat.roll) > combined_peak_roll) {
             combined_peak_roll = fabsf(boat.boat.roll);
             peak_tick = tick;
@@ -828,7 +826,7 @@ static int validate_buoyancy(void)
         }
     }
     printf("combined_300s_peak_roll_deg=%.9g time=%.6f load=%.9g rate=%.9g speed=%.9g\n",
-        combined_peak_roll * RAD2DEG, (peak_tick + 1) * BOAT_STEP, peak_state.boat.turn_roll_load,
+        combined_peak_roll * BOAT_RAD2DEG, (peak_tick + 1) * BOAT_STEP, peak_state.boat.turn_roll_load,
         peak_state.boat.roll_velocity, boat_vec2_len(peak_state.boat.velocity));
     boat.world.water = (BoatWater) { 0 };
     boat.boat.throttle = boat.boat.engine_response = 0;
@@ -910,7 +908,7 @@ static int validate_gentle_encounters(void)
     float following = atan2f(.6f, .8f);
     Encounter fast[3];
     for (int angle = 0; angle < 3; ++angle) {
-        float heading = following + (angle == 0 ? PI : angle == 1 ? PI / 2 : 0);
+        float heading = following + (angle == 0 ? BOAT_PI : angle == 1 ? BOAT_PI / 2 : 0);
         Encounter slow = wave_encounter(heading, 2);
         fast[angle] = wave_encounter(heading, 12);
         Encounter repeat = wave_encounter(heading, 12);
@@ -954,7 +952,7 @@ static int validate_gentle_encounters(void)
         BoatSession boat;
         boat_session_init(&boat, test_world(TEST_RIVER), (BoatWater) { 0 });
         boat.world.water = boat_water_gentle();
-        boat.boat.heading = angle * PI / 2;
+        boat.boat.heading = angle * BOAT_PI / 2;
         boat.boat.throttle = 1;
         for (int tick = 0; tick < 1200; ++tick) {
             boat_session_step(&boat, (BoatInput) { 0 });
@@ -1015,7 +1013,7 @@ static int validate_calm_reference(void)
                 CHECK(fabsf(boat.boat.height - .0500000007f) < .00001f);
                 CHECK(fabsf(boat.boat.pitch - .053120777f) < .00001f);
                 CHECK(fabsf(boat.boat.roll - .211947575f) < .00001f);
-                CHECK(boat.boat.roll > 5 * DEG2RAD && boat.boat.roll < 25 * DEG2RAD);
+                CHECK(boat.boat.roll > 5 * BOAT_DEG2RAD && boat.boat.roll < 25 * BOAT_DEG2RAD);
                 CHECK(fabsf(boat.boat.height) < .2f && fabsf(boat.boat.pitch) < .15f);
                 CHECK(boat.boat.turn_roll_load > 0);
             }
@@ -1041,7 +1039,7 @@ static int shared_water(void)
     CHECK(fabsf(q.normal.y - 1) < .00001f && fabsf(q.velocity.y) < .00001f);
     BoatWaterSample moved = boat_water_query(water,
         boat_vec2_scale(water.direction,
-            water.wavelength / 4 + water.angular_speed / (2 * PI / water.wavelength)),
+            water.wavelength / 4 + water.angular_speed / (2 * BOAT_PI / water.wavelength)),
         1);
     CHECK(fabsf(moved.height - q.height) < .00001f);
     water = boat_water_gentle();
@@ -1160,8 +1158,8 @@ static int validate_water_patch(void)
                 const BoatMapDescription *map = location ? test_location(TEST_RIVER)->map
                                                          : boat_location(BOAT_LOCATION_BASIN)->map;
                 const Mesh3D *mesh = detail
-                    ? boat_water_patch_arcade(&cache, map, boat_vec2_to_rl(center))
-                    : boat_water_patch(&cache, map, boat_vec2_to_rl(center));
+                    ? boat_water_patch_arcade(&cache, map, center)
+                    : boat_water_patch(&cache, map, center);
                 CHECK(mesh && mesh->triangle_count > 0
                     && mesh->triangle_count < (detail ? 80000 : 50000));
                 for (size_t i = 0; i < mesh->triangle_count; ++i) {
@@ -1198,10 +1196,10 @@ static int validate_water_patch(void)
                     }
             }
     const BoatMapDescription *river = test_location(TEST_RIVER)->map;
-    const Mesh3D *mesh = boat_water_patch(&cache, river, (Vector2) { 5.99f, -250 });
+    const Mesh3D *mesh = boat_water_patch(&cache, river, (BoatVec2) { 5.99f, -250 });
     CHECK(mesh);
     uint64_t before = patch_overlap(mesh);
-    mesh = boat_water_patch(&cache, river, (Vector2) { 6.01f, -250 });
+    mesh = boat_water_patch(&cache, river, (BoatVec2) { 6.01f, -250 });
     CHECK(mesh && before == patch_overlap(mesh));
     // Recentring changes only cells beyond the rendered disk, not overlapping world geometry.
     boat_water_mesh_cache_destroy(&cache);
@@ -1235,8 +1233,8 @@ static const BoatMapDescription pond = { .mesh = &pond_mesh, .bridge_first_trian
 static uint64_t patch_alone(const BoatMapDescription *map, BoatVec2 center, bool fine)
 {
     BoatWaterMeshCache cache = { 0 };
-    const Mesh3D *mesh = fine ? boat_water_patch_arcade(&cache, map, boat_vec2_to_rl(center))
-                              : boat_water_patch(&cache, map, boat_vec2_to_rl(center));
+    const Mesh3D *mesh = fine ? boat_water_patch_arcade(&cache, map, center)
+                              : boat_water_patch(&cache, map, center);
     uint64_t digest = mesh ? mesh_digest(mesh) : 0;
     boat_water_mesh_cache_destroy(&cache);
     return digest;
@@ -1254,17 +1252,17 @@ static int validate_water_mesh_caches(void)
 
     // Two river views at different centres and a basin view hold their meshes together.
     BoatWaterMeshCache a = { 0 }, b = { 0 }, basin = { 0 };
-    const Mesh3D *a_mesh = boat_water_patch(&a, river, boat_vec2_to_rl(a_center));
-    const Mesh3D *b_mesh = boat_water_patch_arcade(&b, river, boat_vec2_to_rl(b_center));
-    const Mesh3D *basin_mesh = boat_water_patch(&basin, NULL, boat_vec2_to_rl(basin_center));
+    const Mesh3D *a_mesh = boat_water_patch(&a, river, a_center);
+    const Mesh3D *b_mesh = boat_water_patch_arcade(&b, river, b_center);
+    const Mesh3D *basin_mesh = boat_water_patch(&basin, NULL, basin_center);
     CHECK(a_mesh && b_mesh && basin_mesh && a.map == river && b.map == river && !basin.map);
     CHECK(mesh_digest(a_mesh) == a_ref && mesh_digest(b_mesh) == b_ref);
     CHECK(mesh_digest(basin_mesh) == basin_ref);
     // The snap-boundary pair through B leaves A's and the basin's borrowed meshes intact.
-    const Mesh3D *snap = boat_water_patch(&b, river, (Vector2) { 5.99f, -250 });
+    const Mesh3D *snap = boat_water_patch(&b, river, (BoatVec2) { 5.99f, -250 });
     CHECK(snap);
     uint64_t overlap = patch_overlap(snap);
-    snap = boat_water_patch(&b, river, (Vector2) { 6.01f, -250 });
+    snap = boat_water_patch(&b, river, (BoatVec2) { 6.01f, -250 });
     CHECK(snap && patch_overlap(snap) == overlap);
     CHECK(mesh_digest(a_mesh) == a_ref && mesh_digest(basin_mesh) == basin_ref);
 
@@ -1275,21 +1273,21 @@ static int validate_water_mesh_caches(void)
     boat_water_mesh_cache_destroy(&b); // Idempotent.
     CHECK(mesh_digest(a_mesh) == a_ref && a_mesh->vertices == a_vertices);
     CHECK(mesh_digest(basin_mesh) == basin_ref);
-    b_mesh = boat_water_patch_arcade(&b, river, boat_vec2_to_rl(b_center));
+    b_mesh = boat_water_patch_arcade(&b, river, b_center);
     CHECK(b_mesh && mesh_digest(b_mesh) == b_ref && mesh_digest(a_mesh) == a_ref);
 
     // A cache rebinds to whichever description it is asked for; nothing leaks between maps.
     BoatWaterMeshCache c = { 0 };
-    const Mesh3D *mesh = boat_water_patch(&c, &pond, (Vector2) { 5, 5 });
+    const Mesh3D *mesh = boat_water_patch(&c, &pond, (BoatVec2) { 5, 5 });
     CHECK(mesh && c.map == &pond && mesh_digest(mesh) == pond_ref);
     for (size_t i = 0; i < mesh->triangle_count; ++i)
         for (int j = 0; j < 3; ++j) {
             BoatVec3 v = mesh->vertices[mesh->triangles[i].vertices[j]];
             CHECK(v.y == 0 && v.x >= 0 && v.x <= 10 && v.z >= 0 && v.z <= 10);
         }
-    mesh = boat_water_patch(&c, river, boat_vec2_to_rl(a_center));
+    mesh = boat_water_patch(&c, river, a_center);
     CHECK(mesh && c.map == river && mesh_digest(mesh) == a_ref);
-    mesh = boat_water_patch(&c, &pond, (Vector2) { 5, 5 });
+    mesh = boat_water_patch(&c, &pond, (BoatVec2) { 5, 5 });
     CHECK(mesh && mesh_digest(mesh) == pond_ref);
 
     // CPU surfaces: per-cache and per-map, unaffected by other caches' rebuilds.
@@ -1339,7 +1337,7 @@ typedef struct {
     BoatVec2 min, max;
 } WaterWindow;
 
-static bool water_window(void *context, Vector3 min, Vector3 max)
+static bool water_window(void *context, BoatVec3 min, BoatVec3 max)
 {
     const WaterWindow *w = context;
     return max.x >= w->min.x && min.x <= w->max.x && max.z >= w->min.y && min.z <= w->max.y;
@@ -1366,14 +1364,14 @@ static int validate_water_index(void)
                     BoatVec2 c = { corners[k].x + offsets[dx] + (k & 1 ? 96 : 0),
                         corners[k].y + offsets[dz] - (k & 2 ? 96 : 0) };
                     const Mesh3D *a = fine
-                        ? boat_water_patch_arcade(&indexed, river, boat_vec2_to_rl(c))
-                        : boat_water_patch(&indexed, river, boat_vec2_to_rl(c));
+                        ? boat_water_patch_arcade(&indexed, river, c)
+                        : boat_water_patch(&indexed, river, c);
                     CHECK(a);
                     size_t sources = indexed.patch_sources[fine];
                     nonempty += a->triangle_count > 0;
                     const Mesh3D *b = fine
-                        ? boat_water_patch_arcade(&full, river, boat_vec2_to_rl(c))
-                        : boat_water_patch(&full, river, boat_vec2_to_rl(c));
+                        ? boat_water_patch_arcade(&full, river, c)
+                        : boat_water_patch(&full, river, c);
                     CHECK(same_mesh(a, b));
                     CHECK(sources <= full.patch_sources[fine]);
                     ++checked;
@@ -1420,7 +1418,7 @@ static int validate_water_index(void)
         BoatWaterMeshCache *cache = pass ? &full : &indexed;
         clock_t start = clock();
         for (int n = 0; n < 100; ++n)
-            CHECK(boat_water_patch(cache, river, (Vector2) { 12.0f * n, -600 + 6.0f * n }));
+            CHECK(boat_water_patch(cache, river, (BoatVec2) { 12.0f * n, -600 + 6.0f * n }));
         ms[pass] = 1000.0 * (double)(clock() - start) / CLOCKS_PER_SEC / 100;
     }
     printf("water_patch_rebuild_ms indexed=%.3f full_scan=%.3f\n", ms[0], ms[1]);
@@ -1755,7 +1753,7 @@ static int river_quays(void)
     for (size_t i = 0; i < sizeof(heading_offsets) / sizeof(*heading_offsets); ++i)
         for (int side = -1; side <= 1; side += 2) {
             physics_session(&mapped, TEST_RIVER);
-            mapped.boat.heading = side * PI / 2 + heading_offsets[i];
+            mapped.boat.heading = side * BOAT_PI / 2 + heading_offsets[i];
             mapped.boat.throttle = 1;
             for (int tick = 0; tick < 900; ++tick) {
                 boat_session_step(&mapped, (BoatInput) { .steering_rate = tick > 500 ? side : 0 });

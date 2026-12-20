@@ -859,9 +859,9 @@ void wake_room_combat_hud(const WakeRoom *net, int width, int height, const Boat
             continue;
         Boat pose = shown(net, i);
         float age = (float)(c->fleet.state.tick - confirmed->damage_tick[i]) / BOAT_TICK_HZ;
-        Vector2 screen;
+        BoatVec2 screen;
         if (boat_view_project(view, presentation, world, camera,
-                (Vector3) { -pose.position.x, pose.height + 2 + age, pose.position.y }, width,
+                (BoatVec3) { -pose.position.x, pose.height + 2 + age, pose.position.y }, width,
                 height, &screen)) {
             const char *text = TextFormat("%.0f", confirmed->damage[i]);
             boat_ui_text(

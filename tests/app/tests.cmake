@@ -121,7 +121,7 @@ if(NOT EMSCRIPTEN)
   # P4.6 live tool bridge over request files; --serve backs the client's end-to-end checks.
   add_executable(validate_wake_bridge tests/app/validate_wake_bridge.c apps/wake_velocity/wake_velocity_bridge.c
     apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c)
-  target_link_libraries(validate_wake_bridge PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
+  target_link_libraries(validate_wake_bridge PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
   target_compile_options(validate_wake_bridge PRIVATE ${PROTEUS_WARNINGS})
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-bridge-test")
   target_compile_definitions(validate_wake_bridge PRIVATE
@@ -135,7 +135,7 @@ if(NOT EMSCRIPTEN)
     apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c apps/wake_velocity/wake_console.c
     apps/wake_velocity/wake_console_bridge.c)
   target_link_libraries(validate_wake_command PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog
-    proteus_boat_session)
+    proteus_boat_session proteus_render)
   target_compile_options(validate_wake_command PRIVATE ${PROTEUS_WARNINGS})
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
   target_compile_definitions(validate_wake_command PRIVATE
@@ -160,7 +160,7 @@ endif()
 # AR6 (L0): the private local session against the game's direct free-boating path.
 add_executable(validate_boat_local tests/app/validate_boat_local.c apps/wake_velocity/wake_velocity_plugin.c)
 target_link_libraries(validate_boat_local PRIVATE proteus_local_drive proteus_boat_fixtures
-  proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
+  proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
 target_compile_options(validate_boat_local PRIVATE ${PROTEUS_WARNINGS})
 # authoring_trace opens plugins/shelter-tour; the saves case writes in the build directory.
 target_compile_definitions(validate_boat_local PRIVATE

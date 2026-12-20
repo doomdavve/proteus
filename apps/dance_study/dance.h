@@ -1,6 +1,7 @@
 #ifndef PROTEUS_DANCE_H
 #define PROTEUS_DANCE_H
 
+#include "raylib.h"
 #include "render/renderer3d.h"
 
 enum {
@@ -43,6 +44,6 @@ bool dance_load_choreography(const char *path, char *error, size_t error_size);
 float dance_duration(void);
 void dance_evaluate(float time, DancePose *pose);
 bool dance_draw(
-    Renderer3D *renderer, Color *pixels, int width, int height, float time, bool side_view);
+    Renderer3D *renderer, BoatColor *pixels, int width, int height, float time, bool side_view);
 
 #endif

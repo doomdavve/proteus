@@ -2,7 +2,6 @@
 #include "core/boat_math.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
-#include "raylib.h"
 #include "render/boat_view.h"
 #include "support/boat_banking_fixture.h"
 #include "support/boat_fixtures.h"
@@ -121,7 +120,7 @@ static int validate_core(void)
         boat.boat.turn_roll_load = sign * 10000;
         boat_session_step(&boat, (BoatInput) { 0 });
         float moment = .45f * boat.boat.roll_velocity / BOAT_STEP;
-        CHECK(fabsf(moment - sign * 27.04f * 12 * DEG2RAD) < .00001f);
+        CHECK(fabsf(moment - sign * 27.04f * 12 * BOAT_DEG2RAD) < .00001f);
         CHECK(fabsf(boat.boat.roll - boat.boat.roll_velocity * BOAT_STEP) < .000001f);
     }
     // Reverse keeps the low gain, even with stale planing state.
@@ -144,20 +143,20 @@ static int validate_core(void)
         boat.boat.yaw_velocity = .4f;
         boat_session_step(&boat, (BoatInput) { 0 });
         reverse_peak = fmaxf(reverse_peak, fabsf(boat.boat.roll));
-        CHECK(reverse_peak < 3 * DEG2RAD);
+        CHECK(reverse_peak < 3 * BOAT_DEG2RAD);
     }
     printf(
-        "reverse_external_work u=-3 yaw=.4 slip=.8 peak_roll_deg=%.6f\n", reverse_peak * RAD2DEG);
+        "reverse_external_work u=-3 yaw=.4 slip=.8 peak_roll_deg=%.6f\n", reverse_peak * BOAT_RAD2DEG);
     // Guard recovery does not clamp angle/rate or discard the disturbed state.
     for (int sign = -1; sign <= 1; sign += 2) {
         physics_session(&boat, BOAT_LOCATION_BASIN);
-        boat.boat.roll = sign * 32 * DEG2RAD;
+        boat.boat.roll = sign * 32 * BOAT_DEG2RAD;
         boat_session_step(&boat, (BoatInput) { 0 });
-        CHECK(sign * boat.boat.roll > 30 * DEG2RAD && sign * boat.boat.roll_velocity < 0);
+        CHECK(sign * boat.boat.roll > 30 * BOAT_DEG2RAD && sign * boat.boat.roll_velocity < 0);
         for (int tick = 0; tick < 360; ++tick)
             boat_session_step(&boat, (BoatInput) { 0 });
-        CHECK(fabsf(boat.boat.roll) < .5f * DEG2RAD
-            && fabsf(boat.boat.roll_velocity) < .5f * DEG2RAD);
+        CHECK(fabsf(boat.boat.roll) < .5f * BOAT_DEG2RAD
+            && fabsf(boat.boat.roll_velocity) < .5f * BOAT_DEG2RAD);
     }
     puts("core=ok rest_lock,neutral_filter,reset,moment_limit,reverse_gain,guard_recovery");
     return 0;
@@ -165,7 +164,7 @@ static int validate_core(void)
 
 static int validate_sides(void)
 {
-    const float headings[] = { 0, PI / 2, -PI / 2, PI - .001f, -PI + .001f };
+    const float headings[] = { 0, BOAT_PI / 2, -BOAT_PI / 2, BOAT_PI - .001f, -BOAT_PI + .001f };
     for (size_t i = 0; i < sizeof(headings) / sizeof(*headings); ++i) {
         for (int sign = -1; sign <= 1; sign += 2) {
             BoatSession boat;
@@ -197,18 +196,18 @@ static int validate_restoring(void)
     float stiffness = -(.45f * boat.boat.roll_velocity / BOAT_STEP) / .0001f;
     CHECK(fabsf(stiffness - 64 * .65f * .65f) < .002f);
     physics_session(&boat, BOAT_LOCATION_BASIN);
-    boat.boat.roll = 10 * DEG2RAD;
+    boat.boat.roll = 10 * BOAT_DEG2RAD;
     int last_unsettled = 0;
     for (int tick = 0; tick < 360; ++tick) {
         BoatSession before = boat;
         boat_session_step(&boat, (BoatInput) { 0 });
         row(report, "free_decay", tick, &before, 0, 0, 0);
         CHECK(isfinite(boat.boat.roll) && isfinite(boat.boat.roll_velocity));
-        if (fabsf(boat.boat.roll) >= .5f * DEG2RAD
-            || fabsf(boat.boat.roll_velocity) >= .5f * DEG2RAD)
+        if (fabsf(boat.boat.roll) >= .5f * BOAT_DEG2RAD
+            || fabsf(boat.boat.roll_velocity) >= .5f * BOAT_DEG2RAD)
             last_unsettled = tick + 1;
     }
-    CHECK(fabsf(boat.boat.roll) < .5f * DEG2RAD && fabsf(boat.boat.roll_velocity) < .5f * DEG2RAD);
+    CHECK(fabsf(boat.boat.roll) < .5f * BOAT_DEG2RAD && fabsf(boat.boat.roll_velocity) < .5f * BOAT_DEG2RAD);
     printf(
         "restoring_stiffness=%.6f recovery_10deg_seconds=%.6f threshold_deg=0.5 rate_deg_s=0.5\n",
         stiffness, (last_unsettled + 1) * BOAT_STEP);
@@ -253,10 +252,10 @@ static int validate_free(void)
         if (scenario == 1 || scenario == 2)
             CHECK((scenario == 1 ? -1 : 1) * boat.boat.roll > .01f);
         if (scenario == 4)
-            CHECK(peak_roll > DEG2RAD); // Neutral coasting still produces a bank.
+            CHECK(peak_roll > BOAT_DEG2RAD); // Neutral coasting still produces a bank.
         printf(
             "free=%s mean_roll_deg=%.6f peak_roll_deg=%.6f peak_rate_deg_s=%.6f peak_load=%.6f\n",
-            names[scenario], sum_roll / ticks * RAD2DEG, peak_roll * RAD2DEG, peak_rate * RAD2DEG,
+            names[scenario], sum_roll / ticks * BOAT_RAD2DEG, peak_roll * BOAT_RAD2DEG, peak_rate * BOAT_RAD2DEG,
             peak_load);
     }
     return 0;
@@ -340,11 +339,11 @@ static int validate_tow(void)
             }
             means[trial][(sign + 1) / 2] = mean_roll;
             CHECK(sign * mean_roll > .001f);
-            CHECK(peak_roll < 25 * DEG2RAD);
+            CHECK(peak_roll < 25 * BOAT_DEG2RAD);
             printf("tow_external_work u=%.0f nominal_radius=%g slip=%.6f load=%.6f "
                    "peak_residual=%.8f mean_roll_deg=%.6f peak_roll_deg=%.6f\n",
-                speed, sign * radius, slip, target, peak_residual, mean_roll * RAD2DEG,
-                peak_roll * RAD2DEG);
+                speed, sign * radius, slip, target, peak_residual, mean_roll * BOAT_RAD2DEG,
+                peak_roll * BOAT_RAD2DEG);
         }
     }
     for (int trial = 0; trial < 6; ++trial)
@@ -369,7 +368,7 @@ static float floating_energy(const Boat *boat)
             float immersion = fmaxf(0, draft - height);
             value += (64.0f / 12) * (immersion * immersion - draft * draft);
         }
-    float excess = fmaxf(0, fabsf(boat->roll) - 25 * DEG2RAD);
+    float excess = fmaxf(0, fabsf(boat->roll) - 25 * BOAT_DEG2RAD);
     return value + 90 * excess * excess;
 }
 
@@ -379,7 +378,7 @@ static int validate_release(void)
     for (int trial = 0; trial < 4; ++trial) {
         BoatSession boat;
         physics_session(&boat, BOAT_LOCATION_BASIN);
-        boat.boat.roll = angles[trial] * DEG2RAD;
+        boat.boat.roll = angles[trial] * BOAT_DEG2RAD;
         float previous = floating_energy(&boat.boat), peak_gain = 0;
         int last_unsettled = 0;
         for (int tick = 0; tick < 1200; ++tick) {
@@ -389,8 +388,8 @@ static int validate_release(void)
             CHECK(next <= previous + .000002f);
             CHECK(boat.boat.turn_roll_load == 0);
             previous = next;
-            if (fabsf(boat.boat.roll) >= .5f * DEG2RAD
-                || fabsf(boat.boat.roll_velocity) >= .5f * DEG2RAD)
+            if (fabsf(boat.boat.roll) >= .5f * BOAT_DEG2RAD
+                || fabsf(boat.boat.roll_velocity) >= .5f * BOAT_DEG2RAD)
                 last_unsettled = tick + 1;
         }
         CHECK(last_unsettled < 360 && fabsf(previous) < .000002f);
@@ -459,7 +458,7 @@ static int validate_blend_flow(void)
         }
         printf("blend_external_work planing=%g load=2.133333 mean_roll_deg=%.6f "
                "uniform_flow=matched\n",
-            trial * .5f, means[trial] * RAD2DEG);
+            trial * .5f, means[trial] * BOAT_RAD2DEG);
     }
     CHECK(means[0] > 0 && means[0] < means[1] && means[1] < means[2]);
     // Continuity of the blend: neighboring imposed planing values cannot jump the demand.
@@ -489,8 +488,8 @@ static int validate_blend_flow(void)
         boat_session_step(&a, (BoatInput) { 0 });
         docking_peak = fmaxf(docking_peak, fabsf(a.boat.roll));
     }
-    CHECK(docking_peak < 2 * DEG2RAD);
-    printf("docking_external_work u=1 yaw=.4 slip=.2 peak_roll_deg=%.6f\n", docking_peak * RAD2DEG);
+    CHECK(docking_peak < 2 * BOAT_DEG2RAD);
+    printf("docking_external_work u=1 yaw=.4 slip=.2 peak_roll_deg=%.6f\n", docking_peak * BOAT_RAD2DEG);
     return 0;
 }
 
@@ -519,7 +518,7 @@ static int validate_transitions(void)
         CHECK(fabsf(boat_vec2_len(a.boat.velocity) - boat_vec2_len(b.boat.velocity)) < .00005f);
         CHECK(fabsf(a.boat.roll - before.boat.roll - a.boat.roll_velocity * BOAT_STEP) < .000001f);
         if (tick == 480)
-            CHECK(a.boat.roll > DEG2RAD); // Existing bank survives opposite wheel command.
+            CHECK(a.boat.roll > BOAT_DEG2RAD); // Existing bank survives opposite wheel command.
         if (tick >= 480 && !crossed && a.boat.roll < 0) {
             crossed = true;
             crossing_tick = tick;
@@ -530,9 +529,9 @@ static int validate_transitions(void)
             / BOAT_STEP;
         row(report, "mirror_transition", tick, &before, load, 0, 0);
     }
-    CHECK(crossed && crossing_tick > 481 && a.boat.roll < -DEG2RAD && a.boat.yaw_velocity < 0);
+    CHECK(crossed && crossing_tick > 481 && a.boat.roll < -BOAT_DEG2RAD && a.boat.yaw_velocity < 0);
     printf("countersteer roll_zero_delay_seconds=%.6f peak_roll_deg=%.6f mirror=ok\n",
-        (crossing_tick - 480 + 1) * BOAT_STEP, peak * RAD2DEG);
+        (crossing_tick - 480 + 1) * BOAT_STEP, peak * BOAT_RAD2DEG);
     // Release from a driven turn, with residual load preserved; this is not a passive
     // floating-energy test. Horizontal kinetic energy must still decrease in calm water.
     a.boat.throttle = 0;
@@ -549,9 +548,9 @@ static int validate_transitions(void)
         CHECK(check_filter(&before.boat, &a.boat, load) == 0);
         release_peak = fmaxf(release_peak, fabsf(a.boat.roll));
     }
-    CHECK(fabsf(a.boat.roll) < .5f * DEG2RAD && fabsf(a.boat.roll_velocity) < .5f * DEG2RAD);
+    CHECK(fabsf(a.boat.roll) < .5f * BOAT_DEG2RAD && fabsf(a.boat.roll_velocity) < .5f * BOAT_DEG2RAD);
     CHECK(fabsf(a.boat.turn_roll_load) < .0001f);
-    printf("driven_release peak_roll_deg=%.6f settled_after_seconds=20\n", release_peak * RAD2DEG);
+    printf("driven_release peak_roll_deg=%.6f settled_after_seconds=20\n", release_peak * BOAT_RAD2DEG);
     return 0;
 }
 
@@ -587,9 +586,9 @@ static int validate_straightening(void)
                 steady += a.boat.roll / 120;
             if (tick >= BANKING_EXIT_HOLD_TICKS) {
                 int release = tick - BANKING_EXIT_HOLD_TICKS;
-                if (fabsf(a.boat.roll) >= 2 * DEG2RAD)
+                if (fabsf(a.boat.roll) >= 2 * BOAT_DEG2RAD)
                     last_bank = release;
-                if (fabsf(a.boat.roll_velocity) >= 2 * DEG2RAD)
+                if (fabsf(a.boat.roll_velocity) >= 2 * BOAT_DEG2RAD)
                     last_rate = release;
                 if (fabsf(a.boat.yaw_velocity) >= .05f)
                     last_yaw = release;
@@ -605,15 +604,15 @@ static int validate_straightening(void)
         CHECK((last_bank + 1) * BOAT_STEP <= bank_limits[trial]);
         CHECK((last_rate + 1) * BOAT_STEP <= bank_limits[trial] + .4f);
         CHECK(last_yaw < 359 && last_load < 359);
-        CHECK(steady > (trial == 0 ? 5 : 10) * DEG2RAD);
-        CHECK(steady < (trial == 0 ? 10 : 12) * DEG2RAD);
-        CHECK(peak < 13 * DEG2RAD && roll_half > 5 * DEG2RAD);
+        CHECK(steady > (trial == 0 ? 5 : 10) * BOAT_DEG2RAD);
+        CHECK(steady < (trial == 0 ? 10 : 12) * BOAT_DEG2RAD);
+        CHECK(peak < 13 * BOAT_DEG2RAD && roll_half > 5 * BOAT_DEG2RAD);
         printf("straightening wheel=%.2f steady_deg=%.6f peak_deg=%.6f bank_2deg_seconds=%.6f "
                "rate_2deg_s_seconds=%.6f yaw_.05_seconds=%.6f load_.35_seconds=%.6f "
                "roll_0.5s_deg=%.6f roll_1s_deg=%.6f\n",
-            wheels[trial], steady * RAD2DEG, peak * RAD2DEG, (last_bank + 1) * BOAT_STEP,
+            wheels[trial], steady * BOAT_RAD2DEG, peak * BOAT_RAD2DEG, (last_bank + 1) * BOAT_STEP,
             (last_rate + 1) * BOAT_STEP, (last_yaw + 1) * BOAT_STEP, (last_load + 1) * BOAT_STEP,
-            roll_half * RAD2DEG, roll_one * RAD2DEG);
+            roll_half * BOAT_RAD2DEG, roll_one * BOAT_RAD2DEG);
     }
     return 0;
 }
@@ -637,7 +636,7 @@ static int wave_turn(int trial)
     boat.boat.throttle = .55f;
     if (trial < 3) {
         boat.world.water = boat_water_gentle();
-        boat.boat.heading = atan2f(.6f, .8f) + (trial == 0 ? PI / 2 : trial == 1 ? 0 : PI);
+        boat.boat.heading = atan2f(.6f, .8f) + (trial == 0 ? BOAT_PI / 2 : trial == 1 ? 0 : BOAT_PI);
         boat.boat.velocity = boat_vec2_scale(forward(boat.boat.heading), 8);
     } else if (trial == 3) {
         boat.world.water = boat_water_test(false, false, true);
@@ -658,7 +657,7 @@ static int wave_turn(int trial)
         boat_session_step(&repeat, (BoatInput) { .steering_rate = wheel });
         CHECK(same_state(&boat, &repeat) && finite_state(&boat.boat));
         CHECK(open_water(&boat.boat));
-        CHECK(fabsf(boat.boat.roll) < 30 * DEG2RAD);
+        CHECK(fabsf(boat.boat.roll) < 30 * BOAT_DEG2RAD);
         CHECK(fabsf(boat.boat.height) < 1 && fabsf(boat.boat.pitch) < .65f);
         peak_height = fmaxf(peak_height, fabsf(boat.boat.height));
         peak_pitch = fmaxf(peak_pitch, fabsf(boat.boat.pitch));
@@ -675,18 +674,18 @@ static int wave_turn(int trial)
     // Wave encounter phase changes as the free circle evolves. Sub-guard peaks
     // need not recur in the first half. Once the 25-degree guard is involved,
     // reject growth beyond its engagement envelope or the earlier peak (+1 degree).
-    CHECK(late_peak <= fmaxf(early_peak, 25 * DEG2RAD) + DEG2RAD);
+    CHECK(late_peak <= fmaxf(early_peak, 25 * BOAT_DEG2RAD) + BOAT_DEG2RAD);
     printf("standard_turn=%s seconds=%d mean_roll_deg=%.6f peak_roll_deg=%.6f "
            "late_peak_deg=%.6f peak_rate_deg_s=%.6f peak_filtered_load=%.6f peak_height=%.6f "
            "peak_pitch_deg=%.6f\n",
-        names[trial], drive_ticks / 120, sum / drive_ticks * RAD2DEG, peak * RAD2DEG,
-        late_peak * RAD2DEG, peak_rate * RAD2DEG, peak_load, peak_height, peak_pitch * RAD2DEG);
+        names[trial], drive_ticks / 120, sum / drive_ticks * BOAT_RAD2DEG, peak * BOAT_RAD2DEG,
+        late_peak * BOAT_RAD2DEG, peak_rate * BOAT_RAD2DEG, peak_load, peak_height, peak_pitch * BOAT_RAD2DEG);
     // Remove external forcing, preserve momentum/filter and recover without a reset.
     boat.world.water = (BoatWater) { 0 };
     boat.boat.throttle = 0;
     for (int tick = 0; tick < 14400; ++tick) {
         boat_session_step(&boat, (BoatInput) { 0 });
-        CHECK(finite_state(&boat.boat) && fabsf(boat.boat.roll) < 30 * DEG2RAD);
+        CHECK(finite_state(&boat.boat) && fabsf(boat.boat.roll) < 30 * BOAT_DEG2RAD);
     }
     CHECK(fabsf(boat.boat.roll) < .0001f && fabsf(boat.boat.roll_velocity) < .0001f);
     BoatVec2 rest = boat.boat.position;
@@ -742,12 +741,12 @@ static int validate_long_transitions(void)
             &repeat, (BoatInput) { .steering_rate = wheel, .throttle_rate = throttle_change });
         CHECK(same_state(&boat, &repeat) && finite_state(&boat.boat));
         CHECK(footprint_clear(&boat));
-        CHECK(fabsf(boat.boat.roll) < 30 * DEG2RAD);
+        CHECK(fabsf(boat.boat.roll) < 30 * BOAT_DEG2RAD);
         peak = fmaxf(peak, fabsf(boat.boat.roll));
         peak_rate = fmaxf(peak_rate, fabsf(boat.boat.roll_velocity));
     }
     printf("long_transitions seconds=120 peak_roll_deg=%.6f peak_rate_deg_s=%.6f repeat=exact\n",
-        peak * RAD2DEG, peak_rate * RAD2DEG);
+        peak * BOAT_RAD2DEG, peak_rate * BOAT_RAD2DEG);
     return 0;
 }
 
@@ -762,7 +761,7 @@ static int validate_contacts(void)
             boat.boat.heading = .2f;
         } else if (trial == 2 || trial == 3) {
             boat.boat.position = trial == 2 ? (BoatVec2) { -34, 35 } : (BoatVec2) { 0, 182 };
-            boat.boat.heading = trial == 2 ? -PI / 2 : PI / 2;
+            boat.boat.heading = trial == 2 ? -BOAT_PI / 2 : BOAT_PI / 2;
             boat.boat.velocity = boat_vec2_scale(forward(boat.boat.heading), 8);
         } else {
             int vessel = trial - 4;
@@ -771,7 +770,7 @@ static int validate_contacts(void)
             boat_session_set_tick(&boat, 4800);
             boat.boat.position = boat_vec2_add((BoatVec2) { -ship.position.x, ship.position.z },
                 boat_vec2_scale(right(ship.heading), spec.beam * .5f + 3));
-            boat.boat.heading = ship.heading - PI / 2;
+            boat.boat.heading = ship.heading - BOAT_PI / 2;
             boat.boat.velocity = boat_vec2_scale(forward(boat.boat.heading), 8);
         }
         int impacts = 0;
@@ -794,12 +793,12 @@ static int validate_contacts(void)
                 ++impacts;
             CHECK(footprint_clear(&boat) && finite_state(&boat.boat));
             peak = fmaxf(peak, fabsf(boat.boat.roll));
-            CHECK(peak < 30 * DEG2RAD);
+            CHECK(peak < 30 * BOAT_DEG2RAD);
         }
         CHECK(impacts > 0);
-        CHECK(fabsf(boat.boat.roll) < .5f * DEG2RAD);
+        CHECK(fabsf(boat.boat.roll) < .5f * BOAT_DEG2RAD);
         printf("contact=%d impact_ticks=%d peak_roll_deg=%.6f max_filter_error=%.9g\n", trial,
-            impacts, peak * RAD2DEG, max_load_error);
+            impacts, peak * BOAT_RAD2DEG, max_load_error);
     }
     return 0;
 }

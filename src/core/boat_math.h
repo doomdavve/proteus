@@ -53,6 +53,20 @@ static inline float boat_lerp(float start, float end, float amount)
     return start + amount * (end - start);
 }
 
+static inline BoatColor boat_color_lerp(BoatColor a, BoatColor b, float factor)
+{
+    if (factor < 0.0f)
+        factor = 0.0f;
+    else if (factor > 1.0f)
+        factor = 1.0f;
+    return (BoatColor) {
+        (uint8_t)((1.0f - factor) * a.r + factor * b.r),
+        (uint8_t)((1.0f - factor) * a.g + factor * b.g),
+        (uint8_t)((1.0f - factor) * a.b + factor * b.b),
+        (uint8_t)((1.0f - factor) * a.a + factor * b.a),
+    };
+}
+
 static inline int boat_float_equals(float x, float y)
 {
     return fabsf(x - y) <= (BOAT_EPSILON * fmaxf(1.0f, fmaxf(fabsf(x), fabsf(y))));

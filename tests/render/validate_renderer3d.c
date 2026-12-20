@@ -1,3 +1,4 @@
+#include "core/boat_math.h"
 #include "render/renderer3d.h"
 #include "render/waterfront.h"
 
@@ -17,19 +18,22 @@
 int main(void)
 {
     Renderer3D renderer = { 0 };
-    Color pixels[80 * 60] = { 0 }, reference[80 * 60];
+    BoatColor pixels[80 * 60] = { 0 }, reference[80 * 60];
     View3D camera = { .position = { 0, 0, 0 },
         .target = { 0, 0, 1 },
         .up = { 0, 1, 0 },
         .vertical_fov = 1.2f,
         .near_plane = 0.1f,
         .far_plane = 20 };
-    Vector3 light = { 0, 0, -1 };
+    BoatVec3 light = { 0, 0, -1 };
     Transform3D boxes[] = {
         { .position = { -0.3f, 0, 3 }, .rotation = { 0.2f, 0.6f, 0 }, .scale = { 2, 1, 2 } },
         { .position = { 0.3f, 0, 3 }, .rotation = { -0.3f, -0.5f, 0 }, .scale = { 1, 2, 2 } },
     };
-    Color colors[] = { RED, BLUE };
+    const BoatColor red_color = { 230, 41, 55, 255 };
+    const BoatColor blue_color = { 0, 121, 241, 255 };
+    const BoatColor white_color = { 255, 255, 255, 255 };
+    BoatColor colors[] = { red_color, blue_color };
     // Intersecting objects must produce the same image in either submission order.
     for (int pass = 0; pass < 2; ++pass) {
         memset(pixels, 0, sizeof(pixels));
@@ -83,16 +87,16 @@ int main(void)
     CHECK(fabsf(renderer.depth[30 * 80 + 40] - expected_depth) < 0.00001f);
 
     // Emissive windows retain their color away from the sun, but are still occluded.
-    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (Vector3) { 0, 0, 1 }));
+    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (BoatVec3) { 0, 0, 1 }));
     triangle.color = (BoatColor) { 230, 169, 88, 255 };
     renderer3d_draw_emissive_mesh(&renderer, &mesh, identity);
-    CHECK(memcmp(&pixels[30 * 80 + 40], &triangle.color, sizeof(Color)) == 0);
+    CHECK(memcmp(&pixels[30 * 80 + 40], &triangle.color, sizeof(BoatColor)) == 0);
     CHECK(fabsf(renderer.depth[30 * 80 + 40] - expected_depth) < 0.00001f);
     renderer3d_draw_box(
-        &renderer, (Transform3D) { .position = { 0, 0, 1 }, .scale = { 1, 1, .2f } }, BLUE);
-    Color occluder = pixels[30 * 80 + 40];
+        &renderer, (Transform3D) { .position = { 0, 0, 1 }, .scale = { 1, 1, .2f } }, blue_color);
+    BoatColor occluder = pixels[30 * 80 + 40];
     renderer3d_draw_emissive_mesh(&renderer, &mesh, identity);
-    CHECK(memcmp(&pixels[30 * 80 + 40], &occluder, sizeof(Color)) == 0);
+    CHECK(memcmp(&pixels[30 * 80 + 40], &occluder, sizeof(BoatColor)) == 0);
     triangle.color = (BoatColor) { 255, 255, 255, 255 };
 
     // Fully outside each of the six frustum planes, including behind the camera.
@@ -116,11 +120,11 @@ int main(void)
     // An emissive indexed face has analytically known world-space texel coordinates.
     // Include negative coordinates and frustum clipping; depth reconstructs the same mapping.
     unsigned char texels[4] = { 0, 1, 2, 3 };
-    Color palette[256];
+    BoatColor palette[256];
     for (int level = 0; level < 16; ++level)
         for (int texel = 0; texel < 16; ++texel)
             palette[level * 16 + texel]
-                = (Color) { (unsigned char)(texel + 1), (unsigned char)level, 0, 255 };
+                = (BoatColor) { (unsigned char)(texel + 1), (unsigned char)level, 0, 255 };
     Material3D material = { texels, palette, 2, 2, 2, true };
     Transform3D wall = { .position = { 0, 0, 3 }, .scale = { 8, 8, 2 } };
     for (int pass = 0; pass < 2; ++pass) {
@@ -172,16 +176,16 @@ int main(void)
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
     renderer.ambient = .30f;
     renderer.diffuse = .70f;
-    renderer.tint = (Vector3) { .5f, .5f, .5f };
+    renderer.tint = (BoatVec3) { .5f, .5f, .5f };
     renderer3d_draw_textured_box(&renderer, wall, &material);
     CHECK(pixels[30 * 80 + 40].r == 50 && pixels[30 * 80 + 40].g == 7);
 
     // A point light raises the selected ramp, and its contribution stays bounded.
-    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (Vector3) { 0, 0, 1 }));
+    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (BoatVec3) { 0, 0, 1 }));
     renderer3d_draw_textured_box(&renderer, wall, &material);
     memcpy(reference, pixels, sizeof(pixels));
     // Begin must clear point-light state, then the caller sets this frame's light.
-    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (Vector3) { 0, 0, 1 }));
+    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (BoatVec3) { 0, 0, 1 }));
     CHECK(renderer.point_light.radius == 0);
     renderer.point_light = (PointLight3D) { .position = { 0, 0, 0 }, .radius = 6, .intensity = 2 };
     renderer3d_draw_textured_box(&renderer, wall, &material);
@@ -203,18 +207,18 @@ int main(void)
 
     // Emissive textured materials ignore the sun/fill and follow emissive_tint only.
     material.emissive = true;
-    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (Vector3) { 0, 0, -1 }));
+    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (BoatVec3) { 0, 0, -1 }));
     renderer.ambient = .30f;
     renderer.diffuse = .70f;
-    renderer.emissive_tint = (Vector3) { .5f, .5f, .5f };
+    renderer.emissive_tint = (BoatVec3) { .5f, .5f, .5f };
     renderer3d_draw_textured_box(&renderer, wall, &material);
     memcpy(reference, pixels, sizeof(pixels));
     CHECK(pixels[30 * 80 + 40].r == 50 && pixels[30 * 80 + 40].g == 7);
-    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (Vector3) { 0, 0, 1 }));
+    CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, (BoatVec3) { 0, 0, 1 }));
     renderer.ambient = .9f;
     renderer.diffuse = 0;
-    renderer.tint = (Vector3) { .2f, .9f, .4f };
-    renderer.emissive_tint = (Vector3) { .5f, .5f, .5f };
+    renderer.tint = (BoatVec3) { .2f, .9f, .4f };
+    renderer.emissive_tint = (BoatVec3) { .5f, .5f, .5f };
     renderer3d_draw_textured_box(&renderer, wall, &material);
     CHECK(memcmp(reference, pixels, sizeof(pixels)) == 0);
     material.emissive = false;
@@ -226,25 +230,25 @@ int main(void)
     traffic.vessels[0].pose = (Transform3D) { .position = { 100, 0, 100 }, .scale = { 1, 1, 1 } };
     traffic.vessels[0].lights[0] = (BoatVec3) { 0, 0, 3 };
     traffic.vessels[0].lights[1] = traffic.vessels[0].lights[2] = (BoatVec3) { 100, 0, 100 };
-    const Color lamp = { 222, 70, 52, 255 };
-    Vector3 incoming = { .5f, .5f, .5f };
+    const BoatColor lamp = { 222, 70, 52, 255 };
+    BoatVec3 incoming = { .5f, .5f, .5f };
     memset(pixels, 0, sizeof(pixels));
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
     renderer.emissive_tint = incoming;
     waterfront_draw_traffic(&renderer, &traffic);
-    CHECK(memcmp(&pixels[30 * 80 + 40], &lamp, sizeof(Color)) == 0);
+    CHECK(memcmp(&pixels[30 * 80 + 40], &lamp, sizeof(BoatColor)) == 0);
     CHECK(renderer.emissive_tint.x == incoming.x && renderer.emissive_tint.y == incoming.y
         && renderer.emissive_tint.z == incoming.z);
     memset(pixels, 0, sizeof(pixels));
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
-    renderer.emissive_tint = (Vector3) { 1, 1, 1 };
+    renderer.emissive_tint = (BoatVec3) { 1, 1, 1 };
     waterfront_draw_traffic(&renderer, &traffic);
-    CHECK(memcmp(&pixels[30 * 80 + 40], &lamp, sizeof(Color)) == 0);
+    CHECK(memcmp(&pixels[30 * 80 + 40], &lamp, sizeof(BoatColor)) == 0);
 
     // Wakes are ordinary emissive meshes and still follow the frame's unlit tint exactly.
     WaterfrontTrafficFrame wake = { .wake_count = 1 };
     wake.wakes[0].pose = (Transform3D) {
-        .position = { 0, 0, 3 }, .rotation = { -PI / 2, 0, 0 }, .scale = { 1, 1, 1 }
+        .position = { 0, 0, 3 }, .rotation = { -BOAT_PI / 2, 0, 0 }, .scale = { 1, 1, 1 }
     };
     wake.wakes[0].color = (BoatColor) { 200, 100, 50, 255 };
     memset(pixels, 0, sizeof(pixels));
@@ -261,14 +265,14 @@ int main(void)
     // Moving camera and object together preserves projection and world-space lighting.
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
     memset(pixels, 0, sizeof(pixels));
-    renderer3d_draw_box(&renderer, boxes[0], WHITE);
+    renderer3d_draw_box(&renderer, boxes[0], white_color);
     memcpy(reference, pixels, sizeof(pixels));
     camera.position.x += 4;
     camera.target.x += 4;
     boxes[0].position.x += 4;
     CHECK(renderer3d_begin(&renderer, pixels, 80, 60, camera, light));
     memset(pixels, 0, sizeof(pixels));
-    renderer3d_draw_box(&renderer, boxes[0], WHITE);
+    renderer3d_draw_box(&renderer, boxes[0], white_color);
     CHECK(memcmp(reference, pixels, sizeof(pixels)) == 0);
 
     // Resizing reuses capacity but resets the entire active depth buffer.

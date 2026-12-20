@@ -4,8 +4,7 @@
 #include "render/waterfront_lighting.h"
 #include "render/waterfront_scene.h"
 
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <float.h>
 #include <math.h>
@@ -34,7 +33,8 @@ static bool same(WaterfrontLighting a, WaterfrontLighting b)
     return memcmp(&a, &b, sizeof(a)) == 0;
 }
 
-static bool same3(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool same3(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool color_equal(BoatColor a, BoatColor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
 
 // The sun and moon directions are checked by angle.
 static bool sun_field(size_t i)
@@ -76,16 +76,16 @@ static int check_presets(void)
 {
     // Phase zero retains the established daytime scene light, fog and water.
     WaterfrontLighting day = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
-    CHECK(same3(day.sun_direction, Vector3Normalize((Vector3) { .10f, .48f, -.87f })));
-    CHECK(same3(day.ambient, (Vector3) { .48f, .57f, .65f }));
-    CHECK(same3(day.direct, (Vector3) { 1.0f, .92f, .74f }) && day.direct_intensity == .65f);
+    CHECK(same3(day.sun_direction, boat_vec3_norm((BoatVec3) { .10f, .48f, -.87f })));
+    CHECK(same3(day.ambient, (BoatVec3) { .48f, .57f, .65f }));
+    CHECK(same3(day.direct, (BoatVec3) { 1.0f, .92f, .74f }) && day.direct_intensity == .65f);
     CHECK(day.cpu_ambient == .30f && day.cpu_direct == .70f);
-    CHECK(same3(day.cpu_tint, (Vector3) { 1, 1, 1 }));
-    CHECK(same3(day.fog, (Vector3) { 186.0f / 255.0f, 229.0f / 255.0f, 244.0f / 255.0f }));
+    CHECK(same3(day.cpu_tint, (BoatVec3) { 1, 1, 1 }));
+    CHECK(same3(day.fog, (BoatVec3) { 186.0f / 255.0f, 229.0f / 255.0f, 244.0f / 255.0f }));
     CHECK(day.fog_start == 145.0f && day.fog_end == 620.0f && day.fog_opacity == .38f);
-    CHECK(same3(day.water, (Vector3) { 1, 1, 1 }) && day.water_shadow == .55f);
-    CHECK(same3(day.glint, (Vector3) { 1.0f, .96f, .84f }));
-    CHECK(same3(day.highlight, (Vector3) { 1, 1, 1 }));
+    CHECK(same3(day.water, (BoatVec3) { 1, 1, 1 }) && day.water_shadow == .55f);
+    CHECK(same3(day.glint, (BoatVec3) { 1.0f, .96f, .84f }));
+    CHECK(same3(day.highlight, (BoatVec3) { 1, 1, 1 }));
     CHECK(day.window_light == 0 && day.glow_strength == 0);
     // A zeroed phase is day; out-of-range phases clamp; fixed phases return their preset.
     WaterfrontLighting zero = { 0 };
@@ -99,7 +99,7 @@ static int check_presets(void)
     // The sun sinks: low and warm at sunset, set at dusk with no direct light or glitter.
     CHECK(sunset.sun_direction.y > 0 && sunset.sun_direction.y < day.sun_direction.y);
     CHECK(dusk.sun_direction.y < 0 && dusk.direct_intensity == 0);
-    CHECK(same3(dusk.glint, (Vector3) { 0 }) && dusk.water_shadow == 1);
+    CHECK(same3(dusk.glint, (BoatVec3) { 0 }) && dusk.water_shadow == 1);
     CHECK(sunset.direct.z < sunset.direct.x && dusk.window_light == 1);
     CHECK(dusk.sky_zenith.x + dusk.sky_zenith.y + dusk.sky_zenith.z
         < day.sky_zenith.x + day.sky_zenith.y + day.sky_zenith.z);
@@ -138,9 +138,9 @@ static int check_continuity(void)
     WaterfrontLighting previous = waterfront_lighting(0);
     for (int n = 1; n <= 2048; ++n) {
         WaterfrontLighting l = waterfront_lighting((float)n * step);
-        CHECK(fabsf(Vector3Length(l.sun_direction) - 1) < 1e-5f);
+        CHECK(fabsf(boat_vec3_len(l.sun_direction) - 1) < 1e-5f);
         float turn
-            = acosf(Clamp(Vector3DotProduct(l.sun_direction, previous.sun_direction), -1, 1));
+            = acosf(boat_clamp(boat_vec3_dot(l.sun_direction, previous.sun_direction), -1, 1));
         CHECK(turn <= 2 * step * elevation * 1.01f + 1e-3f);
         for (size_t i = 1; i < FIELDS; ++i)
             if (!sun_field(i))
@@ -153,20 +153,20 @@ static int check_continuity(void)
 
 // Independent CPU ray mapping over the full reference panorama, following the documented
 // U/V contract. It does not call the production draw path.
-static Color reference_sky_sample(
-    Image reference, View3D camera, int width, int height, int x, int y)
+static BoatColor reference_sky_sample(
+    BoatImage reference, View3D camera, int width, int height, int x, int y)
 {
-    Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-    Vector3 right = Vector3Normalize(Vector3CrossProduct(camera.up, forward));
-    Vector3 up = Vector3CrossProduct(forward, right);
+    BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(camera.target, camera.position));
+    BoatVec3 right = boat_vec3_norm(boat_vec3_cross(camera.up, forward));
+    BoatVec3 up = boat_vec3_cross(forward, right);
     float scale = 2 * tanf(camera.vertical_fov * .5f) / height;
-    Vector3 row = Vector3Add(forward, Vector3Scale(up, (height * .5f - y - .5f) * scale));
-    Vector3 ray
-        = Vector3Normalize(Vector3Add(row, Vector3Scale(right, (x + .5f - width * .5f) * scale)));
-    float u = atan2f(ray.x, ray.z) / (2 * PI) + .5f;
+    BoatVec3 row = boat_vec3_add(forward, boat_vec3_scale(up, (height * .5f - y - .5f) * scale));
+    BoatVec3 ray
+        = boat_vec3_norm(boat_vec3_add(row, boat_vec3_scale(right, (x + .5f - width * .5f) * scale)));
+    float u = atan2f(ray.x, ray.z) / (2 * BOAT_PI) + .5f;
     int sx = (int)(u * reference.width) % reference.width;
-    int sy = (int)Clamp((1 - ray.y) * .5f * reference.height, 0, reference.height - 1);
-    return ((const Color *)reference.data)[sy * reference.width + sx];
+    int sy = (int)boat_clamp((1 - ray.y) * .5f * reference.height, 0, reference.height - 1);
+    return ((const BoatColor *)reference.pixels)[sy * reference.width + sx];
 }
 
 static int check_sky_draw(void)
@@ -192,7 +192,7 @@ static int check_sky_draw(void)
             .far_plane = 100 },
     };
     const int widths[] = { 320, 97 }, heights[] = { 200, 61 };
-    Color drawn[320 * 200], alternate[320 * 200];
+    BoatColor drawn[320 * 200], alternate[320 * 200];
     struct {
         bool legacy;
         float value;
@@ -205,7 +205,7 @@ static int check_sky_draw(void)
             lighting = waterfront_lighting(cases[c].value);
         else
             CHECK(waterfront_lighting_hour(cases[c].value, &lighting));
-        Image reference = waterfront_sky_image(&lighting);
+        BoatImage reference = waterfront_sky_image(&lighting);
         for (int size = 0; size < 2; ++size) {
             int width = widths[size], height = heights[size];
             for (int view = 0; view < (size == 0 ? 3 : 1); ++view) {
@@ -223,7 +223,7 @@ static int check_sky_draw(void)
                 CHECK(after.reference_samples == before.reference_samples);
                 for (int y = 0; y < height; ++y)
                     for (int x = 0; x < width; ++x)
-                        CHECK(ColorIsEqual(drawn[y * width + x],
+                        CHECK(color_equal(drawn[y * width + x],
                             reference_sky_sample(reference, camera, width, height, x, y)));
 
                 // A fixed light reuses the visible cache without new recipe work.
@@ -232,7 +232,7 @@ static int check_sky_draw(void)
                 after = waterfront_sky_stats();
                 CHECK(after.draw_samples == before.draw_samples);
                 CHECK(after.draw_reused - before.draw_reused == (unsigned long long)width * height);
-                CHECK(memcmp(drawn, alternate, (size_t)width * height * sizeof(Color)) == 0);
+                CHECK(memcmp(drawn, alternate, (size_t)width * height * sizeof(BoatColor)) == 0);
 
                 // A weather squall is applied after the cached sky, frame by frame.
                 WaterfrontSquall squall = {
@@ -241,17 +241,17 @@ static int check_sky_draw(void)
                 waterfront_sky_draw_squall(alternate, width, height, camera, squall, &lighting);
                 for (int y = 0; y < height; ++y)
                     for (int x = 0; x < width; ++x) {
-                        Vector3 forward
-                            = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-                        Vector3 right = Vector3Normalize(Vector3CrossProduct(camera.up, forward));
-                        Vector3 up = Vector3CrossProduct(forward, right);
+                        BoatVec3 forward
+                            = boat_vec3_norm(boat_vec3_sub(camera.target, camera.position));
+                        BoatVec3 right = boat_vec3_norm(boat_vec3_cross(camera.up, forward));
+                        BoatVec3 up = boat_vec3_cross(forward, right);
                         float scale = 2 * tanf(camera.vertical_fov * .5f) / height;
-                        Vector3 row = Vector3Add(
-                            forward, Vector3Scale(up, (height * .5f - y - .5f) * scale));
-                        Vector3 ray = Vector3Normalize(
-                            Vector3Add(row, Vector3Scale(right, (x + .5f - width * .5f) * scale)));
-                        Color base = reference_sky_sample(reference, camera, width, height, x, y);
-                        CHECK(ColorIsEqual(alternate[y * width + x],
+                        BoatVec3 row = boat_vec3_add(
+                            forward, boat_vec3_scale(up, (height * .5f - y - .5f) * scale));
+                        BoatVec3 ray = boat_vec3_norm(
+                            boat_vec3_add(row, boat_vec3_scale(right, (x + .5f - width * .5f) * scale)));
+                        BoatColor base = reference_sky_sample(reference, camera, width, height, x, y);
+                        CHECK(color_equal(alternate[y * width + x],
                             waterfront_squall_sky(base, camera.position, ray, squall)));
                     }
             }
@@ -266,7 +266,7 @@ static int check_sky_draw(void)
     CHECK(waterfront_lighting_hour(6.5f, &seek[2]));
     CHECK(waterfront_lighting_hour(18.5f, &seek[3]));
     View3D camera = cameras[0];
-    Color first[320 * 200];
+    BoatColor first[320 * 200];
     WaterfrontSkyStats before = waterfront_sky_stats();
     waterfront_sky_draw(first, 320, 200, camera, &seek[0]);
     unsigned long long changed = waterfront_sky_stats().draw_generations;
@@ -277,10 +277,10 @@ static int check_sky_draw(void)
     waterfront_sky_draw(drawn, 320, 200, camera, &seek[3]);
     // The final seek's full panorama is painted only now, after the draws, so it is an
     // independent storage/traversal check of the same shared texel recipe.
-    Image final_reference = waterfront_sky_image(&seek[3]);
+    BoatImage final_reference = waterfront_sky_image(&seek[3]);
     for (int y = 0; y < 200; ++y)
         for (int x = 0; x < 320; ++x)
-            CHECK(ColorIsEqual(
+            CHECK(color_equal(
                 drawn[y * 320 + x], reference_sky_sample(final_reference, camera, 320, 200, x, y)));
     // Each changed sky evaluates only visible texels, never the full 1024x512 panorama.
     CHECK(waterfront_sky_stats().draw_samples - before.draw_samples <= 4ull * 320 * 200);
@@ -299,13 +299,13 @@ static int check_sky(void)
     CHECK(waterfront_lighting_same_sky(&day, &hazy));
     CHECK(!waterfront_lighting_same_sky(&day, &dusk));
     WaterfrontLighting moon_sky = day;
-    moon_sky.moon_direction = (Vector3) { 0, .2f, -.98f };
+    moon_sky.moon_direction = (BoatVec3) { 0, .2f, -.98f };
     CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
     moon_sky = day;
-    moon_sky.moon_halo = (Vector3) { 100, 120, 180 };
+    moon_sky.moon_halo = (BoatVec3) { 100, 120, 180 };
     CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
     moon_sky = day;
-    moon_sky.moon_disc = (Vector3) { 230, 240, 255 };
+    moon_sky.moon_disc = (BoatVec3) { 230, 240, 255 };
     CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
     moon_sky = day;
     moon_sky.moon_halo_strength = .3f;
@@ -316,15 +316,15 @@ static int check_sky(void)
     moon_sky = day;
     moon_sky.moon_disc_strength = 1;
     CHECK(!waterfront_lighting_same_sky(&day, &moon_sky));
-    Image image = waterfront_sky_image(&day);
-    size_t bytes = (size_t)image.width * (size_t)image.height * sizeof(Color);
-    Color *painted = malloc(bytes);
+    BoatImage image = waterfront_sky_image(&day);
+    size_t bytes = (size_t)image.width * (size_t)image.height * sizeof(BoatColor);
+    BoatColor *painted = malloc(bytes);
     CHECK(painted);
-    memcpy(painted, image.data, bytes);
+    memcpy(painted, image.pixels, bytes);
     // A light outside the sky reuses the panorama; the dusk sky repaints it, darker overall.
     CHECK(
-        waterfront_sky_image(&hazy).data == image.data && memcmp(image.data, painted, bytes) == 0);
-    const Color *sky = waterfront_sky_image(&dusk).data;
+        waterfront_sky_image(&hazy).pixels == image.pixels && memcmp(image.pixels, painted, bytes) == 0);
+    const BoatColor *sky = (const BoatColor *)waterfront_sky_image(&dusk).pixels;
     double day_sum = 0, dusk_sum = 0;
     for (int i = 0; i < image.width * image.height; ++i) {
         day_sum += painted[i].r + painted[i].g + painted[i].b;
@@ -332,15 +332,15 @@ static int check_sky(void)
     }
     bool darker = dusk_sum < day_sum * .6;
     // Returning to day restores the original panorama exactly.
-    bool restored = memcmp(waterfront_sky_image(&day).data, painted, bytes) == 0;
+    bool restored = memcmp(waterfront_sky_image(&day).pixels, painted, bytes) == 0;
     free(painted);
     CHECK(darker && restored);
     // The GPU's static mask is stable, independent of the light, and actually has cloud flags.
-    Image mask = waterfront_sky_cloud_mask();
-    size_t mask_bytes = (size_t)mask.width * (size_t)mask.height * sizeof(Color);
-    Color *mask_pixels = malloc(mask_bytes);
+    BoatImage mask = waterfront_sky_cloud_mask();
+    size_t mask_bytes = (size_t)mask.width * (size_t)mask.height * sizeof(BoatColor);
+    BoatColor *mask_pixels = malloc(mask_bytes);
     CHECK(mask_pixels);
-    memcpy(mask_pixels, mask.data, mask_bytes);
+    memcpy(mask_pixels, mask.pixels, mask_bytes);
     int underside = 0, rim = 0, tones[3] = { 0 };
     for (int i = 0; i < mask.width * mask.height; ++i) {
         underside += mask_pixels[i].r != 0;
@@ -355,8 +355,8 @@ static int check_sky(void)
     CHECK(mask.width == 1024 && mask.height == 512 && underside > 1000 && rim > 1000);
     CHECK(tones[0] > 100 && tones[1] > 100 && tones[2] > 100);
     (void)waterfront_sky_image(&dusk);
-    CHECK(waterfront_sky_cloud_mask().data == mask.data
-        && memcmp(waterfront_sky_cloud_mask().data, mask_pixels, mask_bytes) == 0);
+    CHECK(waterfront_sky_cloud_mask().pixels == mask.pixels
+        && memcmp(waterfront_sky_cloud_mask().pixels, mask_pixels, mask_bytes) == 0);
     free(mask_pixels);
     return 0;
 }
@@ -371,7 +371,7 @@ static int check_windows(void)
             for (int column = 0; column < 8; ++column) {
                 unsigned int seed = waterfront_window_seed(triangle, column, floor);
                 CHECK(waterfront_window_occupied(seed) == waterfront_window_occupied(seed));
-                Color glass = waterfront_window_glass(seed);
+                BoatColor glass = waterfront_window_glass(seed);
                 int kind = glass.r == 138 ? 0 : glass.r == 181 ? 1 : 2;
                 bool lit = waterfront_window_occupied(seed);
                 occupied += lit;
@@ -441,10 +441,10 @@ static int check_hour_looks(void)
         CHECK(l.phase == WATERFRONT_DAYLIGHT_DAY);
         CHECK(isfinite(l.sun_direction.x) && isfinite(l.sun_direction.y)
             && isfinite(l.sun_direction.z));
-        CHECK(fabsf(Vector3Length(l.sun_direction) - 1) < 1e-5f);
+        CHECK(fabsf(boat_vec3_len(l.sun_direction) - 1) < 1e-5f);
         CHECK(isfinite(l.moon_direction.x) && isfinite(l.moon_direction.y)
             && isfinite(l.moon_direction.z));
-        CHECK(fabsf(Vector3Length(l.moon_direction) - 1) < 1e-5f);
+        CHECK(fabsf(boat_vec3_len(l.moon_direction) - 1) < 1e-5f);
         float horizontal
             = sqrtf(l.sun_direction.x * l.sun_direction.x + l.sun_direction.z * l.sun_direction.z);
         float moon_horizontal = sqrtf(
@@ -455,7 +455,7 @@ static int check_hour_looks(void)
         CHECK(peak <= 1.0001f);
         if (l.sun_direction.y <= 0 && l.moon_direction.y <= 0)
             CHECK(l.direct_intensity == 0 && l.cpu_direct == 0 && l.water_shadow == 1);
-        if (l.sun_direction.y <= sinf(-6.0f * DEG2RAD) + 1e-5f)
+        if (l.sun_direction.y <= sinf(-6.0f * BOAT_DEG2RAD) + 1e-5f)
             CHECK(l.disc_strength == 0);
         if (l.moon_direction.y > 0) {
             CHECK(l.sun_direction.y <= 0 && l.moonlight > 0);
@@ -492,26 +492,26 @@ static int check_hour_looks(void)
     CHECK(waterfront_lighting_hour(19.0f, &dusk_lull));
     CHECK(dusk_lull.direct_intensity == 0 && dusk_lull.cpu_direct == 0
         && dusk_lull.water_shadow == 1 && dusk_lull.moonlight == 0);
-    CHECK(same3(dusk_lull.glint, (Vector3) { 0 }) && same3(dusk_lull.highlight, (Vector3) { 0 }));
+    CHECK(same3(dusk_lull.glint, (BoatVec3) { 0 }) && same3(dusk_lull.highlight, (BoatVec3) { 0 }));
     CHECK(waterfront_lighting_hour(5.2f, &dawn_lull));
     CHECK(dawn_lull.direct_intensity == 0 && dawn_lull.cpu_direct == 0
         && dawn_lull.water_shadow == 1 && dawn_lull.moonlight == 0);
-    CHECK(same3(dawn_lull.glint, (Vector3) { 0 }) && same3(dawn_lull.highlight, (Vector3) { 0 }));
+    CHECK(same3(dawn_lull.glint, (BoatVec3) { 0 }) && same3(dawn_lull.highlight, (BoatVec3) { 0 }));
     CHECK(night.sky_zenith.x + night.sky_zenith.y + night.sky_zenith.z
         < dusk.sky_zenith.x + dusk.sky_zenith.y + dusk.sky_zenith.z);
     CHECK(!same3(night.cpu_tint, dusk.cpu_tint));
 
     // Midnight sky paints the bright cool moon disc at moon_direction; moonrise clips below sea.
-    Image midnight_sky = waterfront_sky_image(&midnight);
-    const Color *midnight_pixels = midnight_sky.data;
-    float moon_u = atan2f(midnight.moon_direction.x, midnight.moon_direction.z) / (2 * PI) + .5f;
+    BoatImage midnight_sky = waterfront_sky_image(&midnight);
+    const BoatColor *midnight_pixels = (const BoatColor *)midnight_sky.pixels;
+    float moon_u = atan2f(midnight.moon_direction.x, midnight.moon_direction.z) / (2 * BOAT_PI) + .5f;
     int moon_x
         = ((int)floorf(moon_u * midnight_sky.width) % midnight_sky.width + midnight_sky.width)
         % midnight_sky.width;
-    int moon_y = (int)Clamp(
+    int moon_y = (int)boat_clamp(
         (1 - midnight.moon_direction.y) * .5f * midnight_sky.height, 0, midnight_sky.height - 1);
-    Color moon_pixel = midnight_pixels[moon_y * midnight_sky.width + moon_x];
-    Color opposite_sky = midnight_pixels[moon_y * midnight_sky.width
+    BoatColor moon_pixel = midnight_pixels[moon_y * midnight_sky.width + moon_x];
+    BoatColor opposite_sky = midnight_pixels[moon_y * midnight_sky.width
         + (moon_x + midnight_sky.width / 2) % midnight_sky.width];
     CHECK(moon_pixel.r > 150 && moon_pixel.g > 160 && moon_pixel.b > 180
         && moon_pixel.b >= moon_pixel.r);
@@ -521,7 +521,7 @@ static int check_hour_looks(void)
     for (int dy = -2; dy <= 6; ++dy)
         for (int dx = -6; dx <= 6; ++dx)
             if (dx * dx + dy * dy <= 36) {
-                Color p = midnight_pixels[(moon_y + dy) * midnight_sky.width
+                BoatColor p = midnight_pixels[(moon_y + dy) * midnight_sky.width
                     + (moon_x + dx + midnight_sky.width) % midnight_sky.width];
                 if (p.r < moon_min)
                     moon_min = p.r;
@@ -532,14 +532,14 @@ static int check_hour_looks(void)
     WaterfrontLighting moonrise;
     CHECK(waterfront_lighting_hour(19.2f, &moonrise));
     CHECK(moonrise.moon_disc_strength == 1.0f);
-    Image moonrise_sky = waterfront_sky_image(&moonrise);
-    const Color *moonrise_pixels = moonrise_sky.data;
-    float rise_u = atan2f(moonrise.moon_direction.x, moonrise.moon_direction.z) / (2 * PI) + .5f;
+    BoatImage moonrise_sky = waterfront_sky_image(&moonrise);
+    const BoatColor *moonrise_pixels = (const BoatColor *)moonrise_sky.pixels;
+    float rise_u = atan2f(moonrise.moon_direction.x, moonrise.moon_direction.z) / (2 * BOAT_PI) + .5f;
     int rise_x
         = ((int)floorf(rise_u * moonrise_sky.width) % moonrise_sky.width + moonrise_sky.width)
         % moonrise_sky.width;
-    Color moon_above = moonrise_pixels[254 * moonrise_sky.width + rise_x];
-    Color moon_below = moonrise_pixels[257 * moonrise_sky.width + rise_x];
+    BoatColor moon_above = moonrise_pixels[254 * moonrise_sky.width + rise_x];
+    BoatColor moon_below = moonrise_pixels[257 * moonrise_sky.width + rise_x];
     CHECK(moon_above.b > 140 && moon_below.b > 140);
 
     // Sunrise and sunset are on opposite sides of the scene, and the sun disc stays at full
@@ -551,21 +551,21 @@ static int check_hour_looks(void)
     CHECK(waterfront_lighting_hour(18.65f, &horizon_sunset));
     CHECK(waterfront_lighting_hour(18.85f, &setting_limb));
     CHECK(horizon_sunset.disc_strength == 1.0f && setting_limb.disc_strength == 1.0f);
-    Vector3 rise
-        = Vector3Normalize((Vector3) { sunrise.sun_direction.x, 0, sunrise.sun_direction.z });
-    Vector3 set = Vector3Normalize((Vector3) { sunset.sun_direction.x, 0, sunset.sun_direction.z });
-    CHECK(Vector3DotProduct(rise, set) < -.999f);
+    BoatVec3 rise
+        = boat_vec3_norm((BoatVec3) { sunrise.sun_direction.x, 0, sunrise.sun_direction.z });
+    BoatVec3 set = boat_vec3_norm((BoatVec3) { sunset.sun_direction.x, 0, sunset.sun_direction.z });
+    CHECK(boat_vec3_dot(rise, set) < -.999f);
 
     // At the sea horizon, the sky paints the sun disc continuously across elevation 0 so the 3D
     // water mesh occludes it without a mid-air gap near world edges; by dusk the disc is gone.
-    Image horizon_sky = waterfront_sky_image(&horizon_sunset);
-    const Color *horizon_pixels = horizon_sky.data;
+    BoatImage horizon_sky = waterfront_sky_image(&horizon_sunset);
+    const BoatColor *horizon_pixels = (const BoatColor *)horizon_sky.pixels;
     float sun_u
-        = atan2f(horizon_sunset.sun_direction.x, horizon_sunset.sun_direction.z) / (2 * PI) + .5f;
+        = atan2f(horizon_sunset.sun_direction.x, horizon_sunset.sun_direction.z) / (2 * BOAT_PI) + .5f;
     int sun_x = ((int)floorf(sun_u * horizon_sky.width) % horizon_sky.width + horizon_sky.width)
         % horizon_sky.width;
-    Color above_horizon = horizon_pixels[254 * horizon_sky.width + sun_x];
-    Color below_horizon = horizon_pixels[257 * horizon_sky.width + sun_x];
+    BoatColor above_horizon = horizon_pixels[254 * horizon_sky.width + sun_x];
+    BoatColor below_horizon = horizon_pixels[257 * horizon_sky.width + sun_x];
     CHECK(fabsf((float)above_horizon.r - horizon_sunset.sun_disc.x) <= 2.0f);
     CHECK(fabsf((float)above_horizon.g - horizon_sunset.sun_disc.y) <= 2.0f);
     CHECK(fabsf((float)above_horizon.b - horizon_sunset.sun_disc.z) <= 2.0f);
@@ -581,7 +581,7 @@ static int check_hour_looks(void)
     CHECK(just_above.direct_intensity > 0 && just_above.direct_intensity < .005f);
     CHECK(just_above.cpu_direct > 0 && just_above.cpu_direct < .01f);
     CHECK(just_above.disc_strength == 1.0f);
-    CHECK(Vector3Length(just_above.glint) > .5f);
+    CHECK(boat_vec3_len(just_above.glint) > .5f);
     CHECK(waterfront_lighting_hour(6.3f, &low_sun));
     CHECK(low_sun.direct_intensity > .05f && low_sun.direct_intensity < .2f);
     CHECK(low_sun.cpu_direct > .03f && low_sun.cpu_direct < .15f);
@@ -614,12 +614,12 @@ static int check_hour_looks(void)
         float hour = (float)n * 24.0f / 2048.0f;
         WaterfrontLighting l;
         CHECK(waterfront_lighting_hour(hour, &l));
-        CHECK(fabsf(Vector3Length(l.sun_direction) - 1) < 1e-5f);
-        CHECK(fabsf(Vector3Length(l.moon_direction) - 1) < 1e-5f);
+        CHECK(fabsf(boat_vec3_len(l.sun_direction) - 1) < 1e-5f);
+        CHECK(fabsf(boat_vec3_len(l.moon_direction) - 1) < 1e-5f);
         float turn
-            = acosf(Clamp(Vector3DotProduct(l.sun_direction, previous.sun_direction), -1, 1));
+            = acosf(boat_clamp(boat_vec3_dot(l.sun_direction, previous.sun_direction), -1, 1));
         float moon_turn
-            = acosf(Clamp(Vector3DotProduct(l.moon_direction, previous.moon_direction), -1, 1));
+            = acosf(boat_clamp(boat_vec3_dot(l.moon_direction, previous.moon_direction), -1, 1));
         CHECK(turn < .02f && moon_turn < .02f);
         for (size_t i = 0; i < FIELDS; ++i) {
             CHECK(isfinite(fields(&l)[i]));
@@ -825,17 +825,17 @@ static int check_cloud_scroll(void)
         .near_plane = .1f,
         .far_plane = 10 };
     enum { WIDTH = 97, HEIGHT = 61 };
-    Color baseline[WIDTH * HEIGHT], drawn[WIDTH * HEIGHT];
+    BoatColor baseline[WIDTH * HEIGHT], drawn[WIDTH * HEIGHT];
     waterfront_sky_draw_at(baseline, WIDTH, HEIGHT, camera, (WaterfrontSquall) { 0 }, &light, 0);
     const double times[] = { 240, -60, 19200, 1e12, 0 };
     for (size_t i = 0; i < sizeof(times) / sizeof(*times); ++i) {
         double time = times[i];
         waterfront_sky_draw_at(
             drawn, WIDTH, HEIGHT, camera, (WaterfrontSquall) { 0 }, &light, time);
-        Image reference = waterfront_sky_image_at(&light, time);
+        BoatImage reference = waterfront_sky_image_at(&light, time);
         for (int y = 0; y < HEIGHT; ++y)
             for (int x = 0; x < WIDTH; ++x)
-                CHECK(ColorIsEqual(drawn[y * WIDTH + x],
+                CHECK(color_equal(drawn[y * WIDTH + x],
                     reference_sky_sample(reference, camera, WIDTH, HEIGHT, x, y)));
         if (time == 240)
             CHECK(memcmp(baseline, drawn, sizeof(drawn)) != 0);
@@ -846,7 +846,7 @@ static int check_cloud_scroll(void)
             drawn, WIDTH, HEIGHT, camera, (WaterfrontSquall) { 0 }, &light, time);
         CHECK(waterfront_sky_stats().draw_samples == before.draw_samples);
     }
-    Vector2 before = waterfront_cloud_offset(19199.999), after = waterfront_cloud_offset(19200.001);
+    BoatVec2 before = waterfront_cloud_offset(19199.999), after = waterfront_cloud_offset(19200.001);
     CHECK(fabsf(remainderf(before.x - after.x, 32)) < .0001f);
     CHECK(fabsf(remainderf(before.y - after.y, 32)) < .0001f);
     CHECK(waterfront_cloud_offset(INFINITY).x == 0);
@@ -857,21 +857,21 @@ static int check_cloud_scroll(void)
 static int check_renderer(void)
 {
     Renderer3D renderer = { 0 };
-    Color pixels[16 * 16];
+    BoatColor pixels[16 * 16];
     View3D camera = { .position = { 0, 0, 0 },
         .target = { 0, 0, 1 },
         .up = { 0, 1, 0 },
         .vertical_fov = 1,
         .near_plane = .1f,
         .far_plane = 10 };
-    bool begun = renderer3d_begin(&renderer, pixels, 16, 16, camera, (Vector3) { 0, 1, 0 });
+    bool begun = renderer3d_begin(&renderer, pixels, 16, 16, camera, (BoatVec3) { 0, 1, 0 });
     renderer.ambient = .5f;
-    renderer.tint = (Vector3) { .2f, .3f, .4f };
-    renderer.emissive_tint = (Vector3) { .5f, .5f, .5f };
-    begun = begun && renderer3d_begin(&renderer, pixels, 16, 16, camera, (Vector3) { 0, 1, 0 });
+    renderer.tint = (BoatVec3) { .2f, .3f, .4f };
+    renderer.emissive_tint = (BoatVec3) { .5f, .5f, .5f };
+    begun = begun && renderer3d_begin(&renderer, pixels, 16, 16, camera, (BoatVec3) { 0, 1, 0 });
     bool reset = renderer.ambient == .30f && renderer.diffuse == .70f
-        && same3(renderer.tint, (Vector3) { 1, 1, 1 })
-        && same3(renderer.emissive_tint, (Vector3) { 1, 1, 1 });
+        && same3(renderer.tint, (BoatVec3) { 1, 1, 1 })
+        && same3(renderer.emissive_tint, (BoatVec3) { 1, 1, 1 });
     renderer3d_destroy(&renderer);
     CHECK(begun && reset);
     return 0;

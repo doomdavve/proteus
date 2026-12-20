@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "support/boat_test_session.h"
 
 #include <math.h>
@@ -26,8 +27,8 @@ static View3D camera_for(const Boat *boat, const char *angle)
         : strcmp(angle, "side") == 0          ? (Vector3) { 6.5f, 1.3f, 0 }
                                               : (Vector3) { 4.5f, 5.5f, 4.5f };
     Vector3 offset = Vector3Transform(eye, MatrixRotateY(boat->heading));
-    return (View3D) { .position = Vector3Add(target, offset),
-        .target = target,
+    return (View3D) { .position = boat_vec3_from_rl(Vector3Add(target, offset)),
+        .target = boat_vec3_from_rl(target),
         .up = { 0, 1, 0 },
         .vertical_fov = 45 * DEG2RAD,
         .near_plane = .1f,
@@ -85,7 +86,7 @@ int main(int argc, char **argv)
     for (int tick = 0; tick < (int)roundf(time / BOAT_STEP); ++tick)
         advance(&boat, scenario, tick);
     Renderer3D cpu = { 0 };
-    Color *pixels = calloc((size_t)width * height, sizeof(*pixels));
+    BoatColor *pixels = calloc((size_t)width * height, sizeof(*pixels));
     if (!pixels)
         return 1;
     BoatGpu graphics = { 0 };
@@ -124,8 +125,8 @@ int main(int argc, char **argv)
             graphics.scene.water = original_water;
         } else {
             for (int i = 0; i < width * height; ++i)
-                pixels[i] = (Color) { 56, 78, 91, 255 };
-            if (!renderer3d_begin(&cpu, pixels, width, height, camera, (Vector3) { -1, 3, 2 }))
+                pixels[i] = (BoatColor) { 56, 78, 91, 255 };
+            if (!renderer3d_begin(&cpu, pixels, width, height, camera, (BoatVec3) { -1, 3, 2 }))
                 return 1;
             renderer3d_draw_mesh(&cpu, boat_skin_mesh(skin, BOAT_SKIN_HULL), player.hull);
             renderer3d_draw_mesh(&cpu, boat_skin_mesh(skin, BOAT_SKIN_COCKPIT), player.cabin);

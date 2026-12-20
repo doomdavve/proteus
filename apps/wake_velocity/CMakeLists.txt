@@ -11,7 +11,7 @@ add_library(proteus_boat_drive STATIC
   wake_velocity_drive.c wake_velocity_state.c boat_profile.c
   wake_velocity_discovery.c wake_velocity_discovery.h)
 target_include_directories(proteus_boat_drive PUBLIC ${PROJECT_SOURCE_DIR}/apps)
-target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session)
+target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session proteus_render)
 target_compile_options(proteus_boat_drive PRIVATE ${PROTEUS_WARNINGS})
 
 # G0w report metadata: keep the revision and configuration explicit. Multi-config generators
@@ -162,7 +162,7 @@ endif()
 if(NOT EMSCRIPTEN)
 # P4 native isolated authoring validator; intentionally absent from the browser runtime.
   add_executable(boat_plugin_worker boat_plugin_worker.c boat_plugin_map.c wake_velocity_plugin.c)
-  target_link_libraries(boat_plugin_worker PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
+  target_link_libraries(boat_plugin_worker PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
   target_compile_options(boat_plugin_worker PRIVATE ${PROTEUS_WARNINGS})
 endif()
 endif()

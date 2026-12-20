@@ -8,8 +8,6 @@
 #include "support/boat_test_session.h"
 
 #include "core/boat_math.h"
-#include "raylib.h"
-#include "render/boat_raylib_types.h"
 
 #include <float.h>
 #include <math.h>
@@ -139,8 +137,8 @@ static int check_long_session(void)
             CHECK(test_river_water(
                 (BoatVec2) { -frame.wakes[j].pose.position.x, frame.wakes[j].pose.position.z },
                 .5f));
-        waterfront_boating_gulls(time, boat_vec3_to_rl(far), (Vector3) { 0 }, &gulls);
-        waterfront_boating_gulls(time + 1 / 120.0, boat_vec3_to_rl(far), (Vector3) { 0 }, &next);
+        waterfront_boating_gulls(time, far, (BoatVec3) { 0 }, &gulls);
+        waterfront_boating_gulls(time + 1 / 120.0, far, (BoatVec3) { 0 }, &next);
         for (int i = 0; i < gulls.gull_count; ++i) {
             float step = boat_vec3_dist(gulls.gulls[i][0].position, next.gulls[i][0].position);
             // Fastest followers fly about 13 m/s; float time would freeze or jump at 30 days.
@@ -165,7 +163,7 @@ static BoatVec3 legacy_gull_path(int index, double time, float *alarm)
     float startle = fmaxf(0, sinf(boat_phase(.47f, social_time) + group * 2.3f));
     *alarm = powf(startle, 8);
     float circling = (.29f + group * .025f) * (group % 2 ? -1 : 1);
-    float angle = boat_phase(circling, time) + bird * (2 * PI / 8)
+    float angle = boat_phase(circling, time) + bird * (2 * BOAT_PI / 8)
         + .14f * sinf(boat_phase(.61f, social_time) + group)
         + .18f * sinf(boat_phase(.23f, time) + bird * 1.3f);
     float radius = 13 + (bird % 3) * 3.2f + 5 * feeding + 7 * *alarm
@@ -234,7 +232,7 @@ static void legacy_gulls(
         float pitch = asinf(boat_clamp(forward.y, -.8f, .8f));
         float bank = boat_clamp(-boat_vec3_cross(incoming, outgoing).y * 22, -.65f, .65f);
         float beat = boat_phase(BOAT_TWO_PI * (1.7f + (i % 5) * .09f), time);
-        float phase = beat + i * 1.37f * 2 * PI;
+        float phase = beat + i * 1.37f * 2 * BOAT_PI;
         float effort = .5f + .5f * sinf(boat_phase(.72f, time) + i * 2.1f);
         effort = boat_clamp((effort - .58f) * 2.4f + alarm * .9f + fmaxf(0, forward.y), 0, 1);
         float flap = .65f * effort * sinf(phase);
@@ -256,7 +254,7 @@ static int check_gulls(void)
     for (int t = 0; t <= 12; ++t) {
         Transform3D legacy[WATERFRONT_HARBOR_GULLS][3];
         legacy_gulls(t * 7.25, far, (BoatVec3) { 0 }, legacy);
-        waterfront_boating_gulls(t * 7.25, boat_vec3_to_rl(far), (Vector3) { 0 }, &frame);
+        waterfront_boating_gulls(t * 7.25, far, (BoatVec3) { 0 }, &frame);
         for (int i = 0; i < WATERFRONT_HARBOR_GULLS; ++i)
             for (int part = 0; part < 3; ++part) {
                 CHECK(near(legacy[i][part].position, frame.gulls[i][part].position, 1e-5f));
@@ -264,12 +262,12 @@ static int check_gulls(void)
                 CHECK(near(legacy[i][part].scale, frame.gulls[i][part].scale, 1e-5f));
             }
     }
-    waterfront_boating_gulls(0, boat_vec3_to_rl(far), (Vector3) { 0 }, &previous);
+    waterfront_boating_gulls(0, far, (BoatVec3) { 0 }, &previous);
     for (int tick = 0; tick <= 2400; ++tick) {
         float time = tick / 20.0f;
-        waterfront_boating_gulls(time, boat_vec3_to_rl(far), (Vector3) { 0 }, &frame);
-        waterfront_boating_gulls(120 - time, boat_vec3_to_rl(far), (Vector3) { 0 }, &sought);
-        waterfront_boating_gulls(time, boat_vec3_to_rl(far), (Vector3) { 0 }, &sought);
+        waterfront_boating_gulls(time, far, (BoatVec3) { 0 }, &frame);
+        waterfront_boating_gulls(120 - time, far, (BoatVec3) { 0 }, &sought);
+        waterfront_boating_gulls(time, far, (BoatVec3) { 0 }, &sought);
         CHECK(frame.gull_count == WATERFRONT_HARBOR_GULLS);
         for (int i = 0; i < frame.gull_count; ++i) {
             BoatVec3 p = frame.gulls[i][0].position;
@@ -291,27 +289,27 @@ static int check_gulls(void)
     for (int tick = 0; tick <= 800; ++tick) {
         float time = tick / 40.0f;
         waterfront_boating_gulls(
-            time, (Vector3) { -25 + time * 4, 0, 38 }, (Vector3) { 4, 0, 0 }, &frame);
+            time, (BoatVec3) { -25 + time * 4, 0, 38 }, (BoatVec3) { 4, 0, 0 }, &frame);
         if (tick)
             for (int i = 0; i < frame.gull_count; ++i)
                 CHECK(
                     boat_vec3_dist(frame.gulls[i][0].position, previous.gulls[i][0].position) < 1);
         previous = frame;
     }
-    waterfront_boating_gulls(3, boat_vec3_to_rl(far), (Vector3) { 0 }, &frame);
+    waterfront_boating_gulls(3, far, (BoatVec3) { 0 }, &frame);
     BoatVec3 stimulus = frame.gulls[0][0].position;
     stimulus.y = 0;
-    waterfront_boating_gulls(3, boat_vec3_to_rl(stimulus), (Vector3) { 0 }, &sought);
+    waterfront_boating_gulls(3, stimulus, (BoatVec3) { 0 }, &sought);
     CHECK(sought.gulls[0][0].position.y > frame.gulls[0][0].position.y + 2);
     float idle_height = sought.gulls[0][0].position.y;
-    waterfront_boating_gulls(3, boat_vec3_to_rl(stimulus), (Vector3) { 8, 0, 0 }, &sought);
+    waterfront_boating_gulls(3, stimulus, (BoatVec3) { 8, 0, 0 }, &sought);
     CHECK(sought.gulls[0][0].position.y > idle_height + 1);
     BoatSession boat;
     boat_session_init(&boat, test_world(TEST_RIVER), (BoatWater) { 0 });
     boat_scene_frame(
         SESSION_VIEW(&boat), &boat.presentation, &boat.world, BOAT_CAMERA_DEFAULT, &frame);
-    waterfront_boating_gulls(boat_session_time(&boat), boat_vec3_to_rl(frame.player.hull.position),
-        (Vector3) { -boat.boat.velocity.x, 0, boat.boat.velocity.y }, &sought);
+    waterfront_boating_gulls(boat_session_time(&boat), frame.player.hull.position,
+        (BoatVec3) { -boat.boat.velocity.x, 0, boat.boat.velocity.y }, &sought);
     CHECK(frame.gull_count == WATERFRONT_HARBOR_GULLS);
     CHECK(!memcmp(frame.gulls, sought.gulls, sizeof(frame.gulls)));
     boat_session_init(&boat, test_world(BOAT_LOCATION_BASIN), (BoatWater) { 0 });
@@ -752,8 +750,8 @@ static int check_open_path(void)
         .shape.arc = { .centre_x = 10,
             .centre_z = -10,
             .radius = 10,
-            .start_angle = PI,
-            .sweep = PI / 2,
+            .start_angle = BOAT_PI,
+            .sweep = BOAT_PI / 2,
             .duration_ticks = 240,
             .tick_seconds = BOAT_TICK_SECONDS,
             .max_speed = 20,
@@ -1352,7 +1350,7 @@ int main(void)
         boat_session_set_tick(&boat, 4800);
         boat.boat.position = boat_vec2_add((BoatVec2) { -ship.position.x, ship.position.z },
             boat_vec2_scale(right, spec.beam * .5f + 3));
-        boat.boat.heading = ship.heading - PI / 2;
+        boat.boat.heading = ship.heading - BOAT_PI / 2;
         boat.presentation.camera_heading = boat.boat.heading;
         boat.boat.velocity
             = (BoatVec2) { sinf(boat.boat.heading) * 8, -cosf(boat.boat.heading) * 8 };

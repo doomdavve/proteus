@@ -40,10 +40,25 @@ typedef struct BoatColor {
     uint8_t a;
 } BoatColor;
 
+typedef struct BoatRect {
+    float x;
+    float y;
+    float width;
+    float height;
+} BoatRect;
+
+typedef struct BoatBoundingBox {
+    BoatVec3 min;
+    BoatVec3 max;
+} BoatBoundingBox;
+
 _Static_assert(sizeof(BoatVec2) == 2 * sizeof(float), "BoatVec2 must be tightly packed");
 _Static_assert(sizeof(BoatVec3) == 3 * sizeof(float), "BoatVec3 must be tightly packed");
 _Static_assert(sizeof(BoatQuat) == 4 * sizeof(float), "BoatQuat must be tightly packed");
 _Static_assert(sizeof(BoatMat4) == 16 * sizeof(float), "BoatMat4 must be tightly packed");
 _Static_assert(sizeof(BoatColor) == 4, "BoatColor must be 4 bytes RGBA");
+_Static_assert(sizeof(BoatRect) == 4 * sizeof(float), "BoatRect must be tightly packed");
+_Static_assert(
+    sizeof(BoatBoundingBox) == 6 * sizeof(float), "BoatBoundingBox must be tightly packed");
 
 #endif

@@ -6,7 +6,6 @@
 #include "plugins/boat_plugin_host.h"
 #include "plugins/boat_plugin_io.h"
 #include "plugins/boat_plugin_load.h"
-#include "raylib.h"
 #include "support/boat_test_flat_package.h"
 
 #include <math.h>

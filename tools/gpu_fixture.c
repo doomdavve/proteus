@@ -575,7 +575,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
     for (size_t size = 0; ok && size < sizeof(sizes) / sizeof(*sizes); ++size) {
         int width = sizes[size].width, height = sizes[size].height;
         RenderTexture2D target = LoadRenderTexture(width, height);
-        Color *reference = malloc((size_t)width * height * sizeof(*reference));
+        BoatColor *reference = malloc((size_t)width * height * sizeof(*reference));
         if (!IsRenderTextureValid(target) || !reference) {
             if (target.id)
                 UnloadRenderTexture(target);
@@ -594,7 +594,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
         // The plain panorama, then an A3.5 squall's cloud and rain ahead, high above the map.
         for (int squall = 0; ok && squall < 2; ++squall) {
             if (squall) {
-                frame.camera.target = (Vector3) { 60, 2012, -75 };
+                frame.camera.target = (BoatVec3) { 60, 2012, -75 };
                 frame.squall = (WaterfrontSquall) { .centre = { 1300, -1600 },
                     .radius = 800,
                     .base = 1960,
@@ -605,7 +605,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
                 reference, width, height, frame.camera, frame.squall, &frame.lighting, frame.time);
             if (squall) {
                 // The case must show the squall: compare with the plain panorama.
-                Color *plain = malloc((size_t)width * height * sizeof(*plain));
+                BoatColor *plain = malloc((size_t)width * height * sizeof(*plain));
                 int changed = 0;
                 if (plain) {
                     waterfront_sky_draw_at(plain, width, height, frame.camera,
@@ -644,7 +644,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
                     int probes = 0, mismatches = 0;
                     for (int y = 8; y < height - 8; y += 7)
                         for (int x = 8; x < width - 8; x += 7) {
-                            Color expected = reference[y * width + x];
+                            BoatColor expected = reference[y * width + x];
                             Color actual = GetImageColor(image, x, y);
                             // Allow a few panorama-texel boundary differences from float precision.
                             if (abs(actual.r - expected.r) > 3 || abs(actual.g - expected.g) > 3
@@ -688,7 +688,7 @@ static void sky_fixture_frame(WaterfrontSceneFrame *frame, int view)
     frame->squall = (WaterfrontSquall) { 0 };
     // Looking up from 2 km with a 25 m far plane keeps every pixel in the sky.
     frame->camera = (View3D) { .position = { 0, 2000, 0 },
-        .target = view ? (Vector3) { 0, 2100, -100 } : (Vector3) { 80, 2100, -100 },
+        .target = view ? (BoatVec3) { 0, 2100, -100 } : (BoatVec3) { 80, 2100, -100 },
         .up = { 0, 1, 0 },
         .vertical_fov = 55 * DEG2RAD,
         .near_plane = .3f,
@@ -724,7 +724,7 @@ static bool verify_sky_lighting_targets(WaterfrontGpuScene *scene)
     for (size_t size = 0; ok && size < sizeof(sizes) / sizeof(*sizes); ++size) {
         int width = sizes[size].width, height = sizes[size].height;
         RenderTexture2D target = LoadRenderTexture(width, height);
-        Color *reference = malloc((size_t)width * height * sizeof(*reference));
+        BoatColor *reference = malloc((size_t)width * height * sizeof(*reference));
         if (!IsRenderTextureValid(target) || !reference) {
             if (target.id)
                 UnloadRenderTexture(target);
@@ -755,7 +755,7 @@ static bool verify_sky_lighting_targets(WaterfrontGpuScene *scene)
             int probes = 0, mismatches = 0;
             for (int y = 8; y < height - 8; y += 7)
                 for (int x = 8; x < width - 8; x += 7) {
-                    Color expected = reference[y * width + x];
+                    BoatColor expected = reference[y * width + x];
                     Color actual = GetImageColor(image, x, y);
                     if (abs(actual.r - expected.r) > 3 || abs(actual.g - expected.g) > 3
                         || abs(actual.b - expected.b) > 3 || actual.a != 255)
@@ -1071,9 +1071,9 @@ static bool verify_reflection_waterline(WaterfrontGpuScene *scene)
     // One dry marker, then a submerged wall. The latter must change the main
     // image but leave the reflection exactly as it was with the dry marker alone.
     frame.scenery[0].transform = (Transform3D) { .position = { -3, 2, 0 }, .scale = { 3, 3, 3 } };
-    frame.scenery[0].color = RED;
+    frame.scenery[0].color = (BoatColor) { 230, 41, 55, 255 };
     frame.scenery[1].transform = (Transform3D) { .position = { 3, -2, 0 }, .scale = { 3, 3, 3 } };
-    frame.scenery[1].color = GREEN;
+    frame.scenery[1].color = (BoatColor) { 0, 228, 48, 255 };
     waterfront_gpu_scene_set_shadows_enabled(scene, false);
     waterfront_gpu_scene_set_reflections_enabled(scene, true);
     Image reflected[3] = { 0 }, main[3] = { 0 };

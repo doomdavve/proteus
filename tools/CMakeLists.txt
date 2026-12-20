@@ -84,7 +84,7 @@ target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu p
   proteus_boat_deflate)
 # P3.3b display-free objective inspection and native checkpoint/seek review.
 add_executable(boat_plugin_review boat_plugin_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_plugin.c)
-target_link_libraries(boat_plugin_review PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
+target_link_libraries(boat_plugin_review PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
 target_compile_options(boat_plugin_review PRIVATE ${PROTEUS_WARNINGS})
 
 # P3 runtime qualification: explicit measurements, never timing-sensitive CTest assertions.

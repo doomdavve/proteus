@@ -10,6 +10,7 @@
 #include "platform/frame_pacer.h"
 #include "raylib.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_rearview.h"
 #include "render/boat_screen.h"
 #include "render/boat_water_mesh.h"
@@ -119,7 +120,7 @@ static bool capture(BoatGpu *gpu, Renderer3D *cpu, BoatCpuView *cpu_view, const 
     bool use_gpu, const char *path)
 {
     Image image;
-    Color pixels[320 * 200];
+    BoatColor pixels[320 * 200];
     const BoatViewState view = { .boat = *boat, .time = time };
     if (use_gpu) {
         boat_gpu_draw(gpu, &view, presentation, world, camera);
@@ -170,7 +171,8 @@ static int check_gpu_water(void)
     ImageFlipHorizontal(&image);
     WaterfrontSceneFrame frame;
     boat_scene_frame(SESSION_VIEW(&session), &session.presentation, &session.world, view, &frame);
-    Camera3D camera = { frame.camera.position, frame.camera.target, frame.camera.up,
+    Camera3D camera = { boat_vec3_to_rl(frame.camera.position),
+        boat_vec3_to_rl(frame.camera.target), boat_vec3_to_rl(frame.camera.up),
         frame.camera.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
     const Vector3 samples[] = { { 0, 0, -20 }, { 45, 0, -45 }, { 60, 0, -55 } };
     bool same = true;
@@ -204,8 +206,8 @@ static int check_gpu_water(void)
         ImageFlipHorizontal(&image);
         boat_scene_frame(
             SESSION_VIEW(&session), &session.presentation, &session.world, view, &frame);
-        camera.position = frame.camera.position;
-        camera.target = frame.camera.target;
+        camera.position = boat_vec3_to_rl(frame.camera.position);
+        camera.target = boat_vec3_to_rl(frame.camera.target);
         Vector2 p = GetWorldToScreenEx((Vector3) { 12, 0, z - 20 }, camera, 320, 200);
         Color color = GetImageColor(image, 319 - (int)roundf(p.x), (int)roundf(p.y));
         UnloadImage(image);
@@ -678,7 +680,7 @@ static int check_culling(void)
     int result = 1, poses = 0;
     unsigned int culled[WATERFRONT_GPU_PASS_COUNT] = { 0 };
     size_t cpu_culled = 0;
-    static Color culled_pixels[320 * 200], full_pixels[320 * 200];
+    static BoatColor culled_pixels[320 * 200], full_pixels[320 * 200];
     for (size_t s = 0; s < sizeof(sizes) / sizeof(*sizes); ++s) {
         BoatGpu gpu = { 0 };
         Renderer3D cpu = { 0 };
@@ -914,7 +916,7 @@ static int check_presentation(void)
             Renderer3D check_renderer = { 0 };
             check_view.daylight = WATERFRONT_DAYLIGHT_DUSK;
             const BoatCamera rear = { .rear_view = true };
-            Color expected[BOAT_REARVIEW_WIDTH * BOAT_REARVIEW_HEIGHT];
+            BoatColor expected[BOAT_REARVIEW_WIDTH * BOAT_REARVIEW_HEIGHT];
             EXPECT(boat_draw_scene(&check_renderer, &check_view, expected, BOAT_REARVIEW_WIDTH,
                 BOAT_REARVIEW_HEIGHT, SESSION_VIEW(&session), &session.presentation, &session.world,
                 rear, NULL, NULL, NULL, 0));
@@ -933,7 +935,7 @@ static int check_presentation(void)
             &session.presentation, &session.world, NULL));
         cpu_again = LoadImageFromTexture(cpu_mirror.texture);
         EXPECT(cpu_again.data && image_distance(cpu_day, cpu_again) == 0);
-        Color sentinel = { 1, 2, 3, 255 };
+        BoatColor sentinel = { 1, 2, 3, 255 };
         cpu_mirror.pixels[0] = sentinel;
         EXPECT(boat_rearview_update(&cpu_mirror, NULL, SESSION_VIEW(&session),
             &session.presentation, &session.world, NULL));
@@ -2289,7 +2291,7 @@ static void qualification_state(char *out, size_t size, const QualRun *run, cons
 }
 
 static bool qualification_draw(QualRun *run, const Route *route, BoatGpu *gpu, Renderer3D *cpu,
-    BoatCpuView *cpu_view, Color *pixels, bool use_gpu, float hour, const BoatCamera *camera)
+    BoatCpuView *cpu_view, BoatColor *pixels, bool use_gpu, float hour, const BoatCamera *camera)
 {
     const BoatCamera stress_camera = { .distance = 26, .height = 16 };
     const BoatCamera settings = route ? *camera : stress_camera;
@@ -2432,7 +2434,7 @@ static int lighting_qualify(
     BoatCpuView cpu_view = { 0 };
     GpuTimer timer = { 0 };
     QualRun fixed_run, cycle_run;
-    Color pixels[320 * 200];
+    BoatColor pixels[320 * 200];
     const BoatCamera camera = route
         ? (BoatCamera) { .distance = test_location(route->location)->camera_distance,
               .height = test_location(route->location)->camera_height }
@@ -4517,7 +4519,7 @@ int main(int argc, char **argv)
                 boat_gpu_draw(&gpu, SESSION_VIEW(&session), presentation, world, review_camera);
                 rlDrawRenderBatchActive();
             } else {
-                Color pixels[320 * 200];
+                BoatColor pixels[320 * 200];
                 if (!boat_draw(&cpu, &cpu_view, pixels, 320, 200, SESSION_VIEW(&session),
                         presentation, world, review_camera))
                     goto cleanup;

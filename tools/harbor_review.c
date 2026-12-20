@@ -39,7 +39,7 @@ static bool number(const char *text, double *value)
 static Mesh patch(BoatWaterMeshCache *water_mesh, Vector3 center)
 {
     const Mesh3D *source = boat_water_patch(
-        water_mesh, &waterfront_city_river_map, (Vector2) { center.x, center.z });
+        water_mesh, &waterfront_city_river_map, (BoatVec2) { center.x, center.z });
     Mesh mesh = { 0 };
     if (!source)
         return mesh;
@@ -64,11 +64,12 @@ static View3D follow_vessel(View3D camera, const char *view, double time)
         Vector3 mpos = boat_vec3_to_rl(m.position);
         Vector3 forward = Vector3Normalize(boat_vec3_to_rl(m.velocity));
         Vector3 right = { -forward.z, 0, forward.x };
-        camera.position = Vector3Add(mpos,
+        camera.position = boat_vec3_from_rl(Vector3Add(mpos,
             Vector3Add(Vector3Add(Vector3Scale(right, index == 3 ? 32 : 13),
                            Vector3Scale(forward, index == 3 ? 12 : 10)),
-                (Vector3) { 0, index == 3 ? 10 : 7, 0 }));
-        camera.target = Vector3Add(mpos, (Vector3) { 0, index == 3 ? 2 : .9f, 0 });
+                (Vector3) { 0, index == 3 ? 10 : 7, 0 })));
+        camera.target
+            = boat_vec3_from_rl(Vector3Add(mpos, (Vector3) { 0, index == 3 ? 2 : .9f, 0 }));
     }
     return camera;
 }
@@ -131,19 +132,19 @@ int main(int argc, char **argv)
         .near_plane = .25f,
         .far_plane = 1400 };
     if (!strcmp(view, "workboat")) {
-        camera.position = (Vector3) { 20, 6.5f, 18 };
-        camera.target = (Vector3) { 42, 1.8f, 35 };
+        camera.position = (BoatVec3) { 20, 6.5f, 18 };
+        camera.target = (BoatVec3) { 42, 1.8f, 35 };
     } else if (!strcmp(view, "overview")) {
-        camera.position = (Vector3) { 145, 145, 85 };
-        camera.target = (Vector3) { 4, 0, 125 };
+        camera.position = (BoatVec3) { 145, 145, 85 };
+        camera.target = (BoatVec3) { 4, 0, 125 };
     }
     if (!strcmp(view, "traffic")) {
-        camera.position = (Vector3) { 220, 65, -80 };
-        camera.target = (Vector3) { 50, 0, -290 };
+        camera.position = (BoatVec3) { 220, 65, -80 };
+        camera.target = (BoatVec3) { 50, 0, -290 };
     } else if (!strcmp(view, "bridge")) {
         // Hisingsbron's lift span, from the south-east approach.
-        camera.position = (Vector3) { 3524, 24, 2032 };
-        camera.target = (Vector3) { 3504, 16, 1962 };
+        camera.position = (BoatVec3) { 3524, 24, 2032 };
+        camera.target = (BoatVec3) { 3504, 16, 1962 };
     }
     bool names = !strncmp(view, "names-", 6);
     static const BoatSceneDefinition named_scene = { .version = BOAT_SCENE_VERSION,
@@ -174,10 +175,10 @@ int main(int argc, char **argv)
     if (names) {
         float side = !strcmp(view, "names-starboard") ? -1 : 1;
         float distance = !strcmp(view, "names-far") ? 32 : 12;
-        camera.position = (Vector3) { -13 + side * distance, 1.6f, 170 };
-        camera.target = (Vector3) { -13, .35f, 170 };
+        camera.position = (BoatVec3) { -13 + side * distance, 1.6f, 170 };
+        camera.target = (BoatVec3) { -13, .35f, 170 };
     }
-    Vector3 patch_center = camera.target;
+    Vector3 patch_center = boat_vec3_to_rl(camera.target);
     bool window = gpu || !screenshot;
     if (window) {
         if (screenshot)
@@ -188,7 +189,7 @@ int main(int argc, char **argv)
         SetTargetFPS(60);
     }
     int result = 0, count = 0;
-    Color *pixels = NULL;
+    BoatColor *pixels = NULL;
     Renderer3D cpu = { 0 };
     BoatWaterMeshCache water_mesh = { 0 };
     WaterfrontScenery scenery = { 0 };
@@ -230,7 +231,7 @@ int main(int argc, char **argv)
         }
         SetTextureFilter(resolved.texture, TEXTURE_FILTER_POINT);
         if (waves) {
-            near = patch(&water_mesh, camera.target);
+            near = patch(&water_mesh, boat_vec3_to_rl(camera.target));
             if (!near.vaoId) {
                 result = 1;
                 goto cleanup;
@@ -260,15 +261,16 @@ int main(int argc, char **argv)
                   .scale = { 1, 1, 1 } };
         double start = window ? GetTime() : 0;
         if (gpu) {
-            if (waves && Vector3Distance(frame.camera.target, patch_center) > 12) {
+            Vector3 target_pos = boat_vec3_to_rl(frame.camera.target);
+            if (waves && Vector3Distance(target_pos, patch_center) > 12) {
                 UnloadMesh(near);
-                near = patch(&water_mesh, frame.camera.target);
+                near = patch(&water_mesh, target_pos);
                 if (!near.vaoId) {
                     result = 1;
                     break;
                 }
                 scene.near_water = near;
-                patch_center = frame.camera.target;
+                patch_center = target_pos;
             }
             BeginTextureMode(target);
             if (!waterfront_gpu_scene_draw(&scene, &frame, 1280, height * 4))

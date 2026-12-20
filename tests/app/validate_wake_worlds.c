@@ -215,7 +215,7 @@ static bool at(const Boat *boat, BoatVec2 p)
 }
 
 enum { WIDTH = 64, HEIGHT = 40 };
-static Color pixels[WIDTH * HEIGHT];
+static BoatColor pixels[WIDTH * HEIGHT];
 
 // A run as the game runs one: the named start, the local authority, R, the chart, discovery and
 // CPU frames; *HASH is of the last frame. Everything that borrows the world is gone afterwards.
@@ -257,7 +257,7 @@ static int play(unsigned long long *hash)
     CHECK(name && !strcmp(name, home->name));
     BoatMinimap minimap = { 0 };
     CHECK(boat_minimap_init(&minimap, location));
-    CHECK(boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, boat_vec2_to_rl(start), 0));
+    CHECK(boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, start, 0));
     Renderer3D renderer = { 0 };
     BoatCpuView cpu = { 0 };
     BoatViewState view = boat_session_view(&session);

@@ -49,7 +49,7 @@ static uint64_t clear_digest(const WaterfrontScenery *s)
     for (int z = -300; z <= 520; z += 7)
         for (int x = -400; x <= 480; x += 7) {
             unsigned char c = (unsigned char)waterfront_scenery_clear(
-                s, (Vector3) { x + .3f, 3.6f, z + .7f }, .5f);
+                s, (BoatVec3) { x + .3f, 3.6f, z + .7f }, .5f);
             h = mix(h, &c, 1);
         }
     return h;
@@ -57,7 +57,7 @@ static uint64_t clear_digest(const WaterfrontScenery *s)
 
 // Wall-mounted fittings must stay within half a metre of an actual imported quay,
 // including the submerged ladder ends. A relaxed global Y bound alone misses floating props.
-static bool near_quay(Vector3 p)
+static bool near_quay(BoatVec3 p)
 {
     const Mesh3D *city = test_scenery(&waterfront_city_river_map)->mesh;
     for (size_t i = 0; i < city->triangle_count; ++i) {
@@ -101,7 +101,7 @@ static int owners(const WaterfrontScenery *river)
     for (size_t i = 0; i < other.count; ++i) {
         waterline += other.boxes[i].waterline;
         for (int v = 0; v < 8; ++v) {
-            Vector3 p = other.boxes[i].vertices[v];
+            BoatVec3 p = other.boxes[i].vertices[v];
             CHECK(p.x > 95 && p.x < 145 && p.z > -2 && p.z < 32 && p.y > -.4f && p.y < 12);
         }
     }
@@ -110,7 +110,7 @@ static int owners(const WaterfrontScenery *river)
     // Failures leave the owner zeroed; destroy is idempotent.
     WaterfrontScenery failed = { .count = 9 };
     CHECK(!waterfront_scenery_init(&failed, &empty) && !failed.ready && !failed.boxes);
-    CHECK(!failed.count && !waterfront_scenery_clear(&failed, (Vector3) { 0, 100, 0 }, 1));
+    CHECK(!failed.count && !waterfront_scenery_clear(&failed, (BoatVec3) { 0, 100, 0 }, 1));
     waterfront_scenery_destroy(&failed);
     // Destroy one river owner and rebind another between maps; the survivor is unchanged.
     uint64_t other_digest = box_digest(&other);
@@ -134,10 +134,10 @@ static int owners(const WaterfrontScenery *river)
     size_t lifted = 0;
     for (size_t i = 0; i < other.count; ++i) {
         const WaterfrontCornerBox *a = &river->boxes[i], *b = &other.boxes[i];
-        CHECK(ColorIsEqual(a->color, b->color) && a->waterline == b->waterline);
+        CHECK(memcmp(&a->color, &b->color, sizeof(a->color)) == 0 && a->waterline == b->waterline);
         bool moved = false;
         for (int v = 0; v < 8; ++v) {
-            Vector3 p = a->vertices[v], q = b->vertices[v];
+            BoatVec3 p = a->vertices[v], q = b->vertices[v];
             float ground = waterfront_outer_ground(q.x, q.z);
             CHECK(p.x == q.x && p.z == q.z);
             if (p.y <= 0)
@@ -178,9 +178,9 @@ int main(void)
     int waterline = 0;
     int west = 0, east = 0, north = 0, south = 0, emissive = 0;
     for (size_t i = 0; i < count; ++i) {
-        Vector3 centre = { 0 };
+        BoatVec3 centre = { 0 };
         for (int v = 0; v < 8; ++v) {
-            Vector3 p = boxes[i].vertices[v];
+            BoatVec3 p = boxes[i].vertices[v];
             if (!isfinite(p.x) || !isfinite(p.y) || !isfinite(p.z)
                 || p.y < (boxes[i].waterline ? -.36f : 3.49f) || p.y > 12 || fabsf(p.x) > 500
                 || p.z < -300 || p.z > 550) {
@@ -211,9 +211,9 @@ int main(void)
         fprintf(stderr, "Missing waterline fittings: %d boxes\n", waterline);
         return 1;
     }
-    Vector3 inside = waterfront_corner_position(-2.65f, .08f, -5);
+    BoatVec3 inside = waterfront_corner_position(-2.65f, .08f, -5);
     if (waterfront_scenery_clear(&river, inside, .1f)
-        || !waterfront_scenery_clear(&river, (Vector3) { 0, 100, 0 }, 2)) {
+        || !waterfront_scenery_clear(&river, (BoatVec3) { 0, 100, 0 }, 2)) {
         fprintf(stderr, "City dressing clearance query failed\n");
         return 1;
     }

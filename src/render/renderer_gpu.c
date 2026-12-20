@@ -998,11 +998,13 @@ static bool build_corner(const WaterfrontScenery *scenery, WaterfrontGpuTiled *o
     }
     for (size_t i = 0; i < count; ++i) {
         Vector3 center = { 0 };
-        Vector3 low = boxes[i].vertices[0], high = boxes[i].vertices[0];
+        Vector3 low = boat_vec3_to_rl(boxes[i].vertices[0]),
+                high = boat_vec3_to_rl(boxes[i].vertices[0]);
         for (int v = 0; v < 8; ++v) {
-            center = Vector3Add(center, Vector3Scale(boxes[i].vertices[v], 1 / 8.0f));
-            low = Vector3Min(low, boxes[i].vertices[v]);
-            high = Vector3Max(high, boxes[i].vertices[v]);
+            Vector3 vertex = boat_vec3_to_rl(boxes[i].vertices[v]);
+            center = Vector3Add(center, Vector3Scale(vertex, 1 / 8.0f));
+            low = Vector3Min(low, vertex);
+            high = Vector3Max(high, vertex);
         }
         size_t tile = boat_map_tiles_owner(&scenery->tiles, (BoatVec2) { center.x, center.z });
         size_t cell = detail_cell_of(scenery, center);
@@ -1010,9 +1012,10 @@ static bool build_corner(const WaterfrontScenery *scenery, WaterfrontGpuTiled *o
         // Far, a box under half a presented pixel in every direction is gone, not a landmark.
         bool far = fmaxf(size.x, fmaxf(size.y, size.z)) >= DETAIL_SMALLEST_BOX;
         for (size_t f = 0; f < sizeof(faces) / sizeof(faces[0]); ++f) {
-            Vector3 a = boxes[i].vertices[faces[f][0]], b = boxes[i].vertices[faces[f][1]];
-            Vector3 c = boxes[i].vertices[faces[f][2]];
-            Color color = boxes[i].color;
+            Vector3 a = boat_vec3_to_rl(boxes[i].vertices[faces[f][0]]);
+            Vector3 b = boat_vec3_to_rl(boxes[i].vertices[faces[f][1]]);
+            Vector3 c = boat_vec3_to_rl(boxes[i].vertices[faces[f][2]]);
+            Color color = boat_color_to_rl(boxes[i].color);
             Vector3 normal = Vector3Normalize(
                 Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
             int finish = 0;
@@ -1064,13 +1067,18 @@ static CitySurface city_surface(Vector3 a, Vector3 b, Vector3 c, Color color, un
         // A migrated building: its pack records say what each triangle is.
         if (role == BOAT_SCENERY_ROLE_ROOF && normal.y > .95f)
             return CITY_SURFACE_ROOF;
-        return waterfront_facade_role(role, a, b, c, color) ? CITY_SURFACE_FACADE
-                                                            : CITY_SURFACE_FLAT;
+        return waterfront_facade_role(role, boat_vec3_from_rl(a), boat_vec3_from_rl(b),
+                   boat_vec3_from_rl(c), boat_color_from_rl(color))
+            ? CITY_SURFACE_FACADE
+            : CITY_SURFACE_FLAT;
     }
     if (normal.y > .95f)
-        return top > 4.0f && waterfront_building_roof(color) ? CITY_SURFACE_ROOF
-                                                             : CITY_SURFACE_FLAT;
-    if (waterfront_facade_triangle(a, b, c, color))
+        return top > 4.0f && waterfront_building_roof(boat_color_from_rl(color))
+            ? CITY_SURFACE_ROOF
+            : CITY_SURFACE_FLAT;
+    if (waterfront_facade_triangle(
+            boat_vec3_from_rl(a), boat_vec3_from_rl(b), boat_vec3_from_rl(c),
+            boat_color_from_rl(color)))
         return CITY_SURFACE_FACADE;
     return CITY_SURFACE_FLAT;
 }
@@ -1294,7 +1302,8 @@ static bool build_windows(
         Vector3 a = boat_vec3_to_rl(city->vertices[triangle->vertices[0]]);
         Vector3 c = boat_vec3_to_rl(city->vertices[triangle->vertices[1]]);
         Vector3 b = boat_vec3_to_rl(city->vertices[triangle->vertices[2]]);
-        if (!waterfront_window_wall(boat_color_to_rl(triangle->color), a, c, b))
+        if (!waterfront_window_wall(triangle->color, boat_vec3_from_rl(a), boat_vec3_from_rl(c),
+                boat_vec3_from_rl(b)))
             continue;
         Vector3 edge = Vector3Subtract(b, a);
         float length = Vector3Length(edge);
@@ -1317,7 +1326,7 @@ static bool build_windows(
                     for (int column = block_column; column < columns && column < block_column + 2;
                         ++column) {
                         unsigned int seed = waterfront_window_seed(i, column, floor);
-                        Color color = waterfront_window_glass(seed);
+                        Color color = boat_color_to_rl(waterfront_window_glass(seed));
                         color.a = 255;
                         Vector3 p = Vector3Add(
                             Vector3Add(a, Vector3Scale(along, 2.5f + (float)column * 4)),
@@ -2007,7 +2016,7 @@ bool waterfront_gpu_scene_bind(WaterfrontGpuScene *scene, const WaterfrontScener
         scene->shore_foam[0] = 1;
         scene->shore_foam[1] = 0.25f * atlas->spacing;
     }
-    Vector3 cafe = waterfront_corner_position(-2.8f, 0, -6);
+    BoatVec3 cafe = waterfront_corner_position(-2.8f, 0, -6);
     scene->cafe_lift = waterfront_scenery_ground(scenery, cafe.x, cafe.z) - 3.5f;
     return true;
 }
@@ -2041,7 +2050,7 @@ bool waterfront_gpu_scene_init(WaterfrontGpuScene *scene, const char *fragment_s
     float unit_gain = 1;
     SetShaderValue(scene->shader, cached_location(scene->shader, "emissiveGain"), &unit_gain,
         SHADER_UNIFORM_FLOAT);
-    scene->sky_mask = LoadTextureFromImage(waterfront_sky_cloud_mask());
+    scene->sky_mask = LoadTextureFromImage(boat_image_to_rl(waterfront_sky_cloud_mask()));
     if (!IsTextureValid(scene->sky_mask))
         goto failed;
     SetTextureFilter(scene->sky_mask, TEXTURE_FILTER_POINT);
@@ -2534,7 +2543,7 @@ static int gather_lights(
     if (scene->river) {
         add_light_candidate(candidates, &candidate_count, 40,
             (WaterfrontGpuLight) {
-                .position = waterfront_corner_position(-2.8f, 3.1f + scene->cafe_lift, -6),
+                .position = boat_vec3_to_rl(waterfront_corner_position(-2.8f, 3.1f + scene->cafe_lift, -6)),
                 .direction = { 0, -1, 0 },
                 .color = { 255, 197, 119, 255 },
                 .radius = 12,
@@ -2576,7 +2585,7 @@ static int gather_lights(
             if (lamp->street != street_index)
                 continue;
             add_light_candidate(candidates, &candidate_count, lamp->id,
-                (WaterfrontGpuLight) { .position = lamp->lens,
+                (WaterfrontGpuLight) { .position = boat_vec3_to_rl(lamp->lens),
                     .direction = { 0, -1, 0 },
                     .color = { 255, 202, 116, 255 },
                     .radius = 18,
@@ -2591,8 +2600,8 @@ static int gather_lights(
                 continue;
             for (int side = 0; side < 2; ++side) {
                 add_light_candidate(candidates, &candidate_count, state->id + side,
-                    (WaterfrontGpuLight) { .position = state->lenses[1][side],
-                        .direction = state->headlight_direction,
+                    (WaterfrontGpuLight) { .position = boat_vec3_to_rl(state->lenses[1][side]),
+                        .direction = boat_vec3_to_rl(state->headlight_direction),
                         .color = { 255, 233, 174, 255 },
                         .radius = 18,
                         .intensity = 1.25f,
@@ -2620,7 +2629,7 @@ static int gather_lights(
         int side = (int)ceilf(sqrtf((float)scene->stress_lights));
         float spacing = 12; // With radii up to 12 m, no slot exceeds its capacity.
         Vector3 focus = frame->player_active ? boat_vec3_to_rl(frame->player.hull.position)
-                                             : frame->camera.target;
+                                             : boat_vec3_to_rl(frame->camera.target);
         float x0 = 64 * floorf(focus.x / 64) - spacing * (side - 1) * .5f;
         float z0 = 64 * floorf(focus.z / 64) - spacing * (side - 1) * .5f;
         static const Color hues[] = { { 255, 196, 112, 255 }, { 120, 170, 255, 255 },
@@ -2653,20 +2662,21 @@ static int select_light_class(const WaterfrontGpuScene *scene, const LightCandid
     int candidate_count, const WaterfrontSceneFrame *frame, LightKind kind,
     LightCandidate *selected, int capacity)
 {
-    Vector3 view_direction
-        = Vector3Normalize(Vector3Subtract(frame->camera.target, frame->camera.position));
+    Vector3 camera_position = boat_vec3_to_rl(frame->camera.position);
+    Vector3 camera_target = boat_vec3_to_rl(frame->camera.target);
+    Vector3 view_direction = Vector3Normalize(Vector3Subtract(camera_target, camera_position));
     int selected_count = 0;
     for (int candidate = 0; candidate < candidate_count; ++candidate) {
         LightCandidate current = candidates[candidate];
         if (current.kind != kind)
             continue;
-        Vector3 from_camera = Vector3Subtract(current.light.position, frame->camera.position);
+        Vector3 from_camera = Vector3Subtract(current.light.position, camera_position);
         float view_depth = Vector3DotProduct(from_camera, view_direction);
         if (view_depth < -current.light.radius)
             continue;
         // The target is the authored shot focus, unlike the eye position which may sit far away
         // or above the street. It keeps the selected lights relevant to the visible composition.
-        current.score = Vector3DistanceSqr(current.light.position, frame->camera.target);
+        current.score = Vector3DistanceSqr(current.light.position, camera_target);
         if (light_was_selected(scene, current.id))
             current.score *= .35f;
         int slot = selected_count;
@@ -2750,9 +2760,9 @@ static void prepare_lights(WaterfrontGpuScene *scene, const WaterfrontSceneFrame
         const WaterfrontGpuLight *l = &candidates[i].light;
         waterfront_lights_add(clusters,
             (WaterfrontLight) { .id = candidates[i].id,
-                .position = l->position,
-                .direction = l->direction,
-                .color = l->color,
+                .position = boat_vec3_from_rl(l->position),
+                .direction = boat_vec3_from_rl(l->direction),
+                .color = boat_color_from_rl(l->color),
                 .radius = l->radius,
                 .intensity = l->intensity,
                 .inner_cone_cos = l->inner_cone_cos,
@@ -2816,7 +2826,7 @@ static void set_lighting_uniforms(WaterfrontGpuScene *scene, const WaterfrontLig
 {
     float ambient_color[] = { lighting->ambient.x, lighting->ambient.y, lighting->ambient.z };
     float directional_color[] = { lighting->direct.x, lighting->direct.y, lighting->direct.z };
-    Vector3 sun = waterfront_lighting_light_direction(lighting);
+    BoatVec3 sun = waterfront_lighting_light_direction(lighting);
     float directional_direction[] = { sun.x, sun.y, sun.z };
     int location = cached_location(scene->shader, "ambientColor");
     if (location >= 0)
@@ -3131,7 +3141,7 @@ static void set_water_uniforms(WaterfrontGpuScene *scene, const WaterfrontSceneF
     }
     int shadows = scene->shadows_enabled && frame->player_active;
     const WaterfrontLighting *lighting = &frame->lighting;
-    Vector3 sun = waterfront_lighting_light_direction(lighting);
+    BoatVec3 sun = waterfront_lighting_light_direction(lighting);
     float sun_direction[] = { sun.x, sun.y, sun.z };
     SetShaderValue(scene->water_shader, cached_location(scene->water_shader, "sunDirection"),
         sun_direction, SHADER_UNIFORM_VEC3);
@@ -3352,7 +3362,8 @@ static void draw_boat_particles(const WaterfrontGpuScene *scene, Material materi
         // Airborne spray participates in both the reflection and shadow passes.
         if (!emissive && !particles[i].spray)
             continue;
-        draw_colored_mesh(scene->cube, material, particles[i].transform, particles[i].color, false);
+        draw_colored_mesh(scene->cube, material, particles[i].transform,
+            boat_color_to_rl(particles[i].color), false);
     }
 }
 
@@ -3376,7 +3387,7 @@ static void add_scenery(
 {
     for (int i = 0; i < frame->scenery_count; ++i)
         draw_colored_mesh(scene->cube, material, frame->scenery[i].transform,
-            frame->scenery[i].color, frame->scenery[i].emissive);
+            boat_color_to_rl(frame->scenery[i].color), frame->scenery[i].emissive);
 }
 
 static void draw_scenery(
@@ -3398,7 +3409,7 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
         draw_traffic(scene, material, frame, emissive);
     }
     // By part, so each part's flock forms one instanced run. Gulls are self-coloured.
-    Vector3 unlit = frame->lighting.unlit;
+    BoatVec3 unlit = frame->lighting.unlit;
     Color gull = { (unsigned char)(255 * unlit.x), (unsigned char)(255 * unlit.y),
         (unsigned char)(255 * unlit.z), 255 };
     for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
@@ -3411,8 +3422,7 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 scene->cube, material, lamp->pole, (Color) { 58, 66, 79, 255 }, false);
             if (emissive)
                 draw_colored_mesh(scene->cube, material,
-                    (Transform3D) {
-                        .position = boat_vec3_from_rl(lamp->lens), .scale = { .85f, .38f, .85f } },
+                    (Transform3D) { .position = lamp->lens, .scale = { .85f, .38f, .85f } },
                     LAMP_LENS_COLOR, true);
         }
         const WaterfrontPlayerState *p = &frame->player;
@@ -3441,15 +3451,15 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 scene->cube, material, lamp->pole, (Color) { 58, 66, 79, 255 }, false);
             if (emissive)
                 draw_colored_mesh(scene->cube, material,
-                    (Transform3D) {
-                        .position = boat_vec3_from_rl(lamp->lens), .scale = { .85f, .38f, .85f } },
+                    (Transform3D) { .position = lamp->lens, .scale = { .85f, .38f, .85f } },
                     LAMP_LENS_COLOR, true);
         }
         for (int car = 0; car < WATERFRONT_CAR_COUNT; ++car) {
             const WaterfrontCarState *state = &frame->cars[car];
             if (state->street != street_index)
                 continue;
-            draw_colored_mesh(scene->cube, material, state->body, state->color, false);
+            draw_colored_mesh(
+                scene->cube, material, state->body, boat_color_to_rl(state->color), false);
             draw_colored_mesh(
                 scene->cube, material, state->cabin, (Color) { 49, 65, 81, 255 }, false);
             if (emissive) {
@@ -3458,8 +3468,7 @@ static void add_life(const WaterfrontGpuScene *scene, Material material,
                 for (int end = -1; end <= 1; end += 2) {
                     for (int side = -1; side <= 1; side += 2) {
                         draw_colored_mesh(scene->cube, material,
-                            (Transform3D) {
-                                .position = boat_vec3_from_rl(state->lenses[end > 0][side > 0]),
+                            (Transform3D) { .position = state->lenses[end > 0][side > 0],
                                 .scale = { .48f, .34f, .48f } },
                             end > 0 ? HEADLIGHT_LENS_COLOR : (Color) { 240, 56, 34, 255 }, true);
                     }
@@ -3536,7 +3545,7 @@ static void restore_render_target(RenderTargetState state)
     rlSetMatrixModelview(state.modelview);
 }
 
-static void set_sky_vector(Shader shader, const char *name, Vector3 value)
+static void set_sky_vector(Shader shader, const char *name, BoatVec3 value)
 {
     float data[] = { value.x, value.y, value.z };
     SetShaderValue(shader, cached_location(shader, name), data, SHADER_UNIFORM_VEC3);
@@ -3578,20 +3587,21 @@ static void set_sky_lighting_uniforms(
 static void draw_sky(const WaterfrontGpuScene *scene, View3D camera, WaterfrontSquall squall,
     const WaterfrontLighting *lighting, int width, int height, float aspect, double time)
 {
-    Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-    Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, camera.up));
+    Vector3 forward = Vector3Normalize(
+        Vector3Subtract(boat_vec3_to_rl(camera.target), boat_vec3_to_rl(camera.position)));
+    Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, boat_vec3_to_rl(camera.up)));
     Vector3 up = Vector3CrossProduct(right, forward);
     float scale[] = { tanf(camera.vertical_fov * .5f) * aspect, tanf(camera.vertical_fov * .5f) };
     Shader shader = scene->sky_shader;
     set_sky_lighting_uniforms(scene, lighting);
-    Vector2 offset = waterfront_cloud_offset(time);
+    Vector2 offset = boat_vec2_to_rl(waterfront_cloud_offset(time));
     SetShaderValue(shader, cached_location(shader, "cloudOffset"), &offset, SHADER_UNIFORM_VEC2);
     SetShaderValue(shader, cached_location(shader, "skyForward"), &forward, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader, cached_location(shader, "skyRight"), &right, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader, cached_location(shader, "skyUp"), &up, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader, cached_location(shader, "skyScale"), scale, SHADER_UNIFORM_VEC2);
-    SetShaderValue(
-        shader, cached_location(shader, "skyEye"), &camera.position, SHADER_UNIFORM_VEC3);
+    Vector3 sky_eye = boat_vec3_to_rl(camera.position);
+    SetShaderValue(shader, cached_location(shader, "skyEye"), &sky_eye, SHADER_UNIFORM_VEC3);
     float area[] = { squall.centre.x, squall.centre.y, squall.radius, squall.grown };
     float heights[] = { squall.base, squall.top };
     SetShaderValue(shader, cached_location(shader, "squallArea"), area, SHADER_UNIFORM_VEC4);
@@ -3697,7 +3707,8 @@ static void draw_reflected_scene(const WaterfrontGpuScene *scene, const Waterfro
     draw_windows(scene, material);
     draw_tiled(scene, &scene->corner_emissive, material);
     if (scene->river)
-        draw_colored_mesh(scene->bridge, life, frame->bridge, frame->bridge_color, false);
+        draw_colored_mesh(
+            scene->bridge, life, frame->bridge, boat_color_to_rl(frame->bridge_color), false);
     // The reflection source deliberately excludes the water mesh and its wake, preventing a
     // feedback surface while retaining vehicles, boat hull, lamp poles, and the city silhouette.
     draw_life(scene, life, frame, false);
@@ -3715,9 +3726,9 @@ static void render_reflection(
     BeginTextureMode(scene->reflection);
     ClearBackground(BLACK);
     View3D sky_camera = frame->camera;
-    sky_camera.position = camera.position;
-    sky_camera.target = camera.target;
-    sky_camera.up = camera.up;
+    sky_camera.position = boat_vec3_from_rl(camera.position);
+    sky_camera.target = boat_vec3_from_rl(camera.target);
+    sky_camera.up = boat_vec3_from_rl(camera.up);
     sky_camera.vertical_fov = camera.fovy * DEG2RAD;
     // The fixed-size texture stores this wider frustum, independent of its pixel aspect.
     draw_sky(scene, sky_camera, frame->squall, &frame->lighting, scene->reflection.texture.width,
@@ -3728,8 +3739,8 @@ static void render_reflection(
     Matrix view = rlGetMatrixModelview();
     Matrix projection = rlGetMatrixProjection();
     detail_select(scene, DETAIL_REFLECTION,
-        frame->player_active ? frame->camera.target : frame->camera.position, camera.fovy * DEG2RAD,
-        (float)scene->reflection.texture.height);
+        boat_vec3_to_rl(frame->player_active ? frame->camera.target : frame->camera.position),
+        camera.fovy * DEG2RAD, (float)scene->reflection.texture.height);
     // A reflected view reverses the projected winding. Disable culling for this pass so the
     // separate camera does not require mirrored geometry or per-mesh winding changes.
     rlDisableBackfaceCulling();
@@ -3750,10 +3761,10 @@ static Camera3D shadow_camera(
     const WaterfrontSceneFrame *frame, float coverage, int map_size, float light_distance)
 {
     const float texel_size = coverage / map_size;
-    Vector3 light_direction = waterfront_lighting_light_direction(&frame->lighting);
+    Vector3 light_direction = boat_vec3_to_rl(waterfront_lighting_light_direction(&frame->lighting));
     Vector3 right = Vector3Normalize(Vector3CrossProduct((Vector3) { 0, 1, 0 }, light_direction));
     Vector3 up = Vector3CrossProduct(light_direction, right);
-    Vector3 target = frame->camera.target;
+    Vector3 target = boat_vec3_to_rl(frame->camera.target);
     float right_offset = roundf(Vector3DotProduct(target, right) / texel_size) * texel_size
         - Vector3DotProduct(target, right);
     float up_offset = roundf(Vector3DotProduct(target, up) / texel_size) * texel_size
@@ -3787,7 +3798,8 @@ static void draw_shadow_casters(
     draw_tiled(scene, &scene->quay, material);
     draw_detailed(scene, &scene->corner, &scene->corner_far, material);
     if (scene->river)
-        draw_colored_mesh(scene->bridge, material, frame->bridge, frame->bridge_color, false);
+        draw_colored_mesh(
+            scene->bridge, material, frame->bridge, boat_color_to_rl(frame->bridge_color), false);
     // Cars, boats, and lamp poles matter to the road shadow, but their lenses and wake do not.
     rlDisableBackfaceCulling();
     draw_life(scene, material, frame, false);
@@ -4048,7 +4060,8 @@ bool waterfront_gpu_scene_draw(
     if (!waterfront_gpu_scene_bind_harbor(scene, &frame->harbor))
         return false;
     if (!frame->boating_basin) {
-        window_select(scene, frame->player_active ? frame->camera.target : frame->camera.position);
+        window_select(scene,
+            boat_vec3_to_rl(frame->player_active ? frame->camera.target : frame->camera.position));
         for (int cell = 0; cell < scene->window_cell_total; ++cell)
             scene->stats.window_cells += scene->window_cell_ready[cell];
         scene->stats.window_cells_expanded = scene->window_expanded;
@@ -4085,9 +4098,9 @@ static void draw_scene(
         update_flag_mesh(&scene->ghost_flag, &frame->ghost_flag, frame->ghost_skin);
     for (int i = 0; frame->player_active && i < frame->rival_count; ++i)
         update_flag_mesh(&scene->rival_flags[i], &frame->rivals[i].flag, frame->rivals[i].skin);
-    Camera3D camera = { .position = frame->camera.position,
-        .target = frame->camera.target,
-        .up = frame->camera.up,
+    Camera3D camera = { .position = boat_vec3_to_rl(frame->camera.position),
+        .target = boat_vec3_to_rl(frame->camera.target),
+        .up = boat_vec3_to_rl(frame->camera.up),
         .fovy = frame->camera.vertical_fov * RAD2DEG,
         .projection = CAMERA_PERSPECTIVE };
     Material material = scene->city_material;
@@ -4112,12 +4125,12 @@ static void draw_scene(
         render_reflection(scene, frame, (float)width / height);
     }
     counting_pass = WATERFRONT_GPU_PASS_MAIN;
-    set_atmosphere_uniforms(scene, frame->camera.position, &frame->lighting);
+    set_atmosphere_uniforms(scene, boat_vec3_to_rl(frame->camera.position), &frame->lighting);
     ClearBackground(BLACK);
     draw_sky(scene, frame->camera, frame->squall, &frame->lighting, width, height,
         (float)width / height, frame->time);
     detail_select(scene, DETAIL_MAIN,
-        frame->player_active ? frame->camera.target : frame->camera.position,
+        boat_vec3_to_rl(frame->player_active ? frame->camera.target : frame->camera.position),
         frame->camera.vertical_fov, (float)height / fmaxf(1, scene->detail_scale));
     BeginMode3D(camera);
     rlSetMatrixProjection(MatrixPerspective(frame->camera.vertical_fov,
@@ -4144,7 +4157,8 @@ static void draw_scene(
     draw_windows(scene, material);
     draw_tiled(scene, &scene->corner_emissive, material);
     if (scene->river)
-        draw_colored_mesh(scene->bridge, life_material, frame->bridge, frame->bridge_color, false);
+        draw_colored_mesh(scene->bridge, life_material, frame->bridge,
+            boat_color_to_rl(frame->bridge_color), false);
     // These small closed meshes use reusable, non-indexed buffers. Keep them two-sided while
     // retaining depth testing, so their visibility does not depend on backend cull-state defaults.
     rlDisableBackfaceCulling();

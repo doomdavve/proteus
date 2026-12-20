@@ -1,8 +1,6 @@
 #include "render/boat_presentation.h"
+#include "core/boat_math.h"
 #include "core/boat_pose.h"
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
 
 #include <math.h>
 
@@ -28,9 +26,7 @@ static void water_emit(
     BoatPresentation *presentation, const BoatWorld *world, double time, BoatWaterParticle particle)
 {
     if (!particle.spray)
-        particle.height
-            = boat_water_query(world->water, boat_vec2_from_rl(particle.position), time).height
-            + .015f;
+        particle.height = boat_water_query(world->water, particle.position, time).height + .015f;
     // Prefer expired slots. Foam may replace foam, but never shorten airborne spray.
     for (unsigned int offset = 0; offset < BOAT_WATER_PARTICLES; ++offset) {
         unsigned int slot = (presentation->next_particle + offset) % BOAT_WATER_PARTICLES;
@@ -58,16 +54,15 @@ static void water_step(
         if (p->lifetime <= 0)
             continue;
         p->age += BOAT_STEP;
-        Vector2 velocity = p->velocity;
+        BoatVec2 velocity = p->velocity;
         if (!p->spray)
-            velocity = Vector2Add(velocity,
-                boat_vec2_to_rl(boat_water_current(world->water, boat_vec2_from_rl(p->position))));
-        p->position = Vector2Add(p->position, Vector2Scale(velocity, BOAT_STEP));
+            velocity = boat_vec2_add(velocity, boat_water_current(world->water, p->position));
+        p->position = boat_vec2_add(p->position, boat_vec2_scale(velocity, BOAT_STEP));
         if (p->spray) {
             p->lift -= 12 * BOAT_STEP;
             p->height += p->lift * BOAT_STEP;
         }
-        float surface = boat_water_query(world->water, boat_vec2_from_rl(p->position), time).height;
+        float surface = boat_water_query(world->water, p->position, time).height;
         if (!p->spray)
             p->height = surface + .015f;
         if (p->age >= p->lifetime || (p->spray && p->height < surface)
@@ -77,12 +72,12 @@ static void water_step(
             p->lifetime = 0;
     }
 
-    Vector2 relative = Vector2Subtract(boat_vec2_to_rl(boat->velocity),
-        boat_vec2_to_rl(boat_water_current(world->water, boat->position)));
-    float speed = Vector2Length(relative);
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 relative
+        = boat_vec2_sub(boat->velocity, boat_water_current(world->water, boat->position));
+    float speed = boat_vec2_len(relative);
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
     BoatVec3 stern_world = boat_pose_attachment(boat, (BoatVec3) { 0, 0, BOAT_ENGINE_ARM });
-    Vector2 stern = { -stern_world.x, stern_world.z };
+    BoatVec2 stern = { -stern_world.x, stern_world.z };
     // Propeller wash moves opposite the force applied to the stern, even before the hull moves.
     if (fabsf(boat->engine_response) > 0.02f) {
         presentation->propeller_time += BOAT_STEP;
@@ -95,11 +90,10 @@ static void water_step(
                 float v = side < 0 ? variation : wake_variation(presentation);
                 water_emit(presentation, world, time,
                     (BoatWaterParticle) { .position
-                        = Vector2Add(stern, Vector2Scale(right, side * (.12f + .18f * v))),
-                        .velocity
-                        = Vector2Add(Vector2Scale(boat_vec2_to_rl(boat_pose_thrust_direction(boat)),
-                                         -(3.0f + 3.0f * v) * boat->engine_response),
-                            Vector2Scale(right, side * (.3f + .65f * v) * power)),
+                        = boat_vec2_add(stern, boat_vec2_scale(right, side * (.12f + .18f * v))),
+                        .velocity = boat_vec2_add(boat_vec2_scale(boat_pose_thrust_direction(boat),
+                                                      -(3.0f + 3.0f * v) * boat->engine_response),
+                            boat_vec2_scale(right, side * (.3f + .65f * v) * power)),
                         .lifetime = .55f + .65f * v,
                         .size = (.28f + .38f * v) * (.5f + .5f * power),
                         .wash = true,
@@ -119,14 +113,14 @@ static void water_step(
                 float v = wake_variation(presentation);
                 water_emit(presentation, world, time,
                     (BoatWaterParticle) { .position
-                        = Vector2Add(stern, Vector2Scale(right, side * (.55f + .25f * v))),
-                        .velocity = Vector2Scale(right,
-                            side * (0.45f + speed * 0.035f) * Lerp(1, 1.6f, boat->planing)
+                        = boat_vec2_add(stern, boat_vec2_scale(right, side * (.55f + .25f * v))),
+                        .velocity = boat_vec2_scale(right,
+                            side * (0.45f + speed * 0.035f) * boat_lerp(1, 1.6f, boat->planing)
                                 * (1 + .15f * boat->wave_spray) * (.75f + .5f * v)),
                         .height = 0.01f,
-                        .lifetime = (1.6f + speed * 0.045f) * Lerp(1, 1.25f, boat->planing)
+                        .lifetime = (1.6f + speed * 0.045f) * boat_lerp(1, 1.25f, boat->planing)
                             * (.75f + .35f * v),
-                        .size = Lerp(.4f, .65f, boat->planing) * (.65f + .55f * v),
+                        .size = boat_lerp(.4f, .65f, boat->planing) * (.65f + .55f * v),
                         .variation = v });
             }
         }
@@ -135,7 +129,7 @@ static void water_step(
     }
 
     // Planing adds symmetric low spray in straight running; turning slip still favours one side.
-    float slip = Vector2DotProduct(relative, right);
+    float slip = boat_vec2_dot(relative, right);
     bool planing_spray = boat->planing > .05f && speed > 2;
     bool wave_spray = boat->wave_spray > .08f && speed > 2;
     if ((fabsf(slip) > 0.9f && speed > 2) || planing_spray || wave_spray) {
@@ -148,15 +142,15 @@ static void water_step(
             // Deterministic variation keeps screenshots repeatable and avoids shared RNG state.
             float variation = (float)((++presentation->emission * 37u) % 101u) / 100;
             for (int side = first_side; side <= last_side; side += 2) {
-                Vector2 out = Vector2Scale(right, side);
+                BoatVec2 out = boat_vec2_scale(right, (float)side);
                 BoatVec3 origin
                     = boat_pose_attachment(boat, (BoatVec3) { -side * 1.05f, .25f, -.4f });
                 BoatPoseMotion motion
                     = boat_pose_motion(boat, (BoatVec3) { -side * 1.05f, .25f, -.4f });
                 water_emit(presentation, world, time,
                     (BoatWaterParticle) { .position = { -origin.x, origin.z },
-                        .velocity = Vector2Add(Vector2Scale(boat_vec2_to_rl(boat->velocity), 0.25f),
-                            Vector2Scale(out,
+                        .velocity = boat_vec2_add(boat_vec2_scale(boat->velocity, 0.25f),
+                            boat_vec2_scale(out,
                                 1.5f + fabsf(slip) * (0.45f + variation * 0.4f) + boat->planing)),
                         .height = fmaxf(
                             boat_water_query(world->water, (BoatVec2) { -origin.x, origin.z }, time)
@@ -167,7 +161,8 @@ static void water_step(
                             + motion.velocity.y
                             + (boat_world_displaced(world) ? boat->wave_spray : 0),
                         .lifetime = 1.1f,
-                        .size = (.22f + variation * .18f) * Lerp(1, 1.3f, boat->planing) * strength,
+                        .size = (.22f + variation * .18f) * boat_lerp(1, 1.3f, boat->planing)
+                            * strength,
                         .spray = true });
             }
         }
@@ -192,8 +187,8 @@ static void landing_splash(
     BoatPresentation *presentation, const Boat *boat, const BoatWorld *world, double time)
 {
     float strength = presentation->landing_strength;
-    Vector2 right = { cosf(boat->heading), sinf(boat->heading) };
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
     int sheets = 4 + (int)(10 * strength);
     for (int i = 0; i < sheets; ++i) {
         for (int side = -1; side <= 1; side += 2) {
@@ -201,12 +196,12 @@ static void landing_splash(
                 = landing_variation(presentation->landing_serial, (unsigned)(2 * i + (side > 0)));
             float along = ((float)i + .5f) / (float)sheets * 3.0f - 1.6f;
             BoatVec3 origin = boat_pose_attachment(boat, (BoatVec3) { -side * .8f, .1f, -along });
-            Vector2 out = Vector2Scale(right, (float)side);
+            BoatVec2 out = boat_vec2_scale(right, (float)side);
             water_emit(presentation, world, time,
                 (BoatWaterParticle) { .position = { -origin.x, origin.z },
-                    .velocity = Vector2Add(Vector2Scale(boat_vec2_to_rl(boat->velocity), .35f),
-                        Vector2Add(Vector2Scale(out, (1.5f + 3.5f * strength) * (.7f + .6f * v)),
-                            Vector2Scale(forward, (v - .5f) * 1.5f))),
+                    .velocity = boat_vec2_add(boat_vec2_scale(boat->velocity, .35f),
+                        boat_vec2_add(boat_vec2_scale(out, (1.5f + 3.5f * strength) * (.7f + .6f * v)),
+                            boat_vec2_scale(forward, (v - .5f) * 1.5f))),
                     .height
                     = fmaxf(boat_water_query(world->water, (BoatVec2) { -origin.x, origin.z }, time)
                                 .height
@@ -221,13 +216,14 @@ static void landing_splash(
     int foam = 6 + (int)(10 * strength);
     for (int i = 0; i < foam; ++i) {
         float v = landing_variation(presentation->landing_serial, 64u + (unsigned)i);
-        float angle = 2 * PI * ((float)i + .5f * v) / (float)foam;
-        Vector2 out = { cosf(angle), sinf(angle) };
-        Vector2 at = Vector2Add(boat_vec2_to_rl(boat->position),
-            Vector2Add(Vector2Scale(right, 1.0f * out.x), Vector2Scale(forward, 1.9f * out.y)));
+        float angle = 2 * BOAT_PI * ((float)i + .5f * v) / (float)foam;
+        BoatVec2 out = { cosf(angle), sinf(angle) };
+        BoatVec2 at = boat_vec2_add(boat->position,
+            boat_vec2_add(boat_vec2_scale(right, 1.0f * out.x),
+                boat_vec2_scale(forward, 1.9f * out.y)));
         water_emit(presentation, world, time,
             (BoatWaterParticle) { .position = at,
-                .velocity = Vector2Scale(out, (1.2f + 2.2f * strength) * (.8f + .4f * v)),
+                .velocity = boat_vec2_scale(out, (1.2f + 2.2f * strength) * (.8f + .4f * v)),
                 .lifetime = (1.4f + 1.2f * strength) * (.8f + .4f * v),
                 .size = (.45f + .45f * strength) * (.8f + .4f * v),
                 .variation = v });
@@ -239,7 +235,7 @@ static void landing_step(
 {
     presentation->landing_age = fminf(presentation->landing_age + BOAT_STEP, 10);
     if (presentation->seen_landings && boat->landings + 1 != presentation->seen_landings) {
-        float strength = Clamp((presentation->fall_speed - LANDING_SOFT_SPEED)
+        float strength = boat_clamp((presentation->fall_speed - LANDING_SOFT_SPEED)
                 / (LANDING_HARD_SPEED - LANDING_SOFT_SPEED),
             0, 1);
         if (strength > 0) {

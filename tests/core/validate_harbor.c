@@ -5,7 +5,6 @@
 #include "support/boat_test_world.h"
 
 #include "core/boat_math.h"
-#include "raylib.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -329,13 +328,13 @@ int main(void)
         .mooring = BOAT_SCENE_MOORING_PONTOON,
         .x = 13,
         .z = 167,
-        .heading = -PI / 2 };
+        .heading = -BOAT_PI / 2 };
     two.berths[1] = (BoatSceneBerth) { .id = "runabout",
         .recipe = BOAT_SCENE_BERTH_RUNABOUT,
         .mooring = BOAT_SCENE_MOORING_PONTOON,
         .x = 13,
         .z = 173,
-        .heading = -PI / 2 };
+        .heading = -BOAT_PI / 2 };
     WaterfrontHarborFrame authored, independent;
     waterfront_harbor_evaluate_scene(&two, (BoatWater) { 0 }, 0, NULL, &authored);
     waterfront_harbor_evaluate_scene(&two, (BoatWater) { 0 }, 0, NULL, &independent);
@@ -480,7 +479,7 @@ int main(void)
         boat_session_init(&boat, test_world(BOAT_LOCATION_OUTER), (BoatWater) { 0 });
         boat.world.scene = &two;
         boat.boat.position = (BoatVec2) { 6, 150 };
-        boat.boat.heading = PI; // Forward is +z (north) into the marina.
+        boat.boat.heading = BOAT_PI; // Forward is +z (north) into the marina.
         boat.boat.velocity = (BoatVec2) { 0, 6 };
         for (int tick = 0; tick < 360; ++tick) {
             boat_session_step(&boat, (BoatInput) { .throttle_rate = .5f });
@@ -488,7 +487,7 @@ int main(void)
         }
         CHECK(boat.boat.position.y > 160);
         // Leave the lane toward open water; no authored hull is contacted.
-        boat.boat.heading = -PI / 2;
+        boat.boat.heading = -BOAT_PI / 2;
         boat.boat.velocity = (BoatVec2) { -5, 0 };
         for (int tick = 0; tick < 180; ++tick) {
             boat_session_step(&boat, (BoatInput) { 0 });
@@ -501,7 +500,7 @@ int main(void)
         boat_session_init(&boat, test_world(BOAT_LOCATION_OUTER), (BoatWater) { 0 });
         boat.world.scene = &two;
         boat.boat.position = (BoatVec2) { 4, berth ? 173 : 167 };
-        boat.boat.heading = PI / 2; // Forward is +x (east) into the moored hull.
+        boat.boat.heading = BOAT_PI / 2; // Forward is +x (east) into the moored hull.
         boat.boat.velocity = (BoatVec2) { 6, 0 };
         for (int tick = 0; tick < 240; ++tick)
             boat_session_step(&boat, (BoatInput) { .throttle_rate = .5f });
@@ -514,7 +513,7 @@ int main(void)
     // The third run heads at the ferry's river side from 30 m out.
     BoatVec2 off = { -(ferry->position.x + across.x * 30), ferry->position.z + across.y * 30 };
     const BoatVec2 starts[] = { { -34, 35 }, { 0, 182 }, off };
-    const float headings[] = { -PI / 2, PI / 2, atan2f(across.x, across.y) };
+    const float headings[] = { -BOAT_PI / 2, BOAT_PI / 2, atan2f(across.x, across.y) };
     for (int test = 0; test < 3; ++test) {
         BoatSession boat;
         boat_session_init(&boat, test_world(TEST_RIVER), (BoatWater) { 0 });

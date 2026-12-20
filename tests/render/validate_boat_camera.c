@@ -103,22 +103,24 @@ int main(void)
     float h = heading_towards(toward);
     View3D view = camera(&world, at, h);
     Vector3 sight = { -at.x, .9f, at.y };
-    float arm = Vector2Distance(sim(view.position), at);
+    Vector3 view_pos = boat_vec3_to_rl(view.position);
+    float arm = Vector2Distance(sim(view_pos), at);
     printf("cliff=(%.0f,%.0f) toward=(%.2f,%.2f) arm=%.2f eye_y=%.2f\n", at.x, at.y, toward.x,
         toward.y, arm, view.position.y);
     CHECK(arm >= 3 - 1e-3f && arm < plain.distance - 2);
-    CHECK(land(sim(view.position)) < view.position.y - .5f);
+    CHECK(land(sim(view_pos)) < view.position.y - .5f);
     // The line from the eye to the sight point over the boat stays above the land.
     for (float t = 0; t <= 1; t += 1.0f / 64) {
-        Vector3 p = Vector3Lerp(view.position, sight, t);
+        Vector3 p = Vector3Lerp(view_pos, sight, t);
         CHECK(land(sim(p)) < p.y);
     }
 
     // Sweep the arm from open water into the land in small steps: the eye never jumps.
     float start = h + PI / 2, largest = 0;
-    Vector3 last = camera(&world, at, start).position;
+    Vector3 last = boat_vec3_to_rl(camera(&world, at, start).position);
     for (int i = 1; i <= 1000; ++i) {
-        Vector3 eye = camera(&world, at, start - PI / 2 * (float)i / 1000).position;
+        Vector3 eye
+            = boat_vec3_to_rl(camera(&world, at, start - PI / 2 * (float)i / 1000).position);
         largest = fmaxf(largest, Vector3Distance(eye, last));
         last = eye;
     }

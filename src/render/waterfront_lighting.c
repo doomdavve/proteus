@@ -1,17 +1,15 @@
 #include "render/waterfront_lighting.h"
-
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 // All three presets share the daytime sun's bearing; only its elevation falls.
-static Vector3 sun_at(float elevation)
+static BoatVec3 sun_at(float elevation)
 {
-    Vector2 bearing = Vector2Normalize((Vector2) { .10f, -.87f });
-    return (Vector3) { bearing.x * cosf(elevation), sinf(elevation), bearing.y * cosf(elevation) };
+    BoatVec2 bearing = boat_vec2_norm((BoatVec2) { .10f, -.87f });
+    return (BoatVec3) { bearing.x * cosf(elevation), sinf(elevation), bearing.y * cosf(elevation) };
 }
 
 // Day keeps the established scene light, with the deeper-blue sky selected for play review.
@@ -19,7 +17,7 @@ static WaterfrontLighting day(void)
 {
     return (WaterfrontLighting) {
         .phase = WATERFRONT_DAYLIGHT_DAY,
-        .sun_direction = Vector3Normalize((Vector3) { .10f, .48f, -.87f }),
+        .sun_direction = boat_vec3_norm((BoatVec3) { .10f, .48f, -.87f }),
         .ambient = { .48f, .57f, .65f },
         .direct = { 1.0f, .92f, .74f },
         .direct_intensity = .65f,
@@ -63,7 +61,7 @@ static WaterfrontLighting sunset(void)
 {
     return (WaterfrontLighting) {
         .phase = WATERFRONT_DAYLIGHT_SUNSET,
-        .sun_direction = sun_at(7 * DEG2RAD),
+        .sun_direction = sun_at(7 * BOAT_DEG2RAD),
         .ambient = { .40f, .38f, .50f },
         .direct = { 1.0f, .62f, .34f },
         .direct_intensity = .95f,
@@ -107,7 +105,7 @@ static WaterfrontLighting dusk(void)
 {
     return (WaterfrontLighting) {
         .phase = WATERFRONT_DAYLIGHT_DUSK,
-        .sun_direction = sun_at(-5 * DEG2RAD),
+        .sun_direction = sun_at(-5 * BOAT_DEG2RAD),
         .ambient = { .16f, .25f, .42f },
         .direct = { .90f, .50f, .40f },
         .direct_intensity = 0,
@@ -269,78 +267,78 @@ static WaterfrontLighting sunrise(void)
 static WaterfrontLighting morning(void)
 {
     WaterfrontLighting l = day();
-    l.ambient = (Vector3) { .46f, .55f, .63f };
-    l.direct = (Vector3) { 1.0f, .91f, .75f };
-    l.sky_horizon = (Vector3) { 200, 230, 242 };
-    l.sky_zenith = (Vector3) { 64, 148, 216 };
+    l.ambient = (BoatVec3) { .46f, .55f, .63f };
+    l.direct = (BoatVec3) { 1.0f, .91f, .75f };
+    l.sky_horizon = (BoatVec3) { 200, 230, 242 };
+    l.sky_zenith = (BoatVec3) { 64, 148, 216 };
     l.sky_gradient = .85f;
-    l.fog = (Vector3) { 200.0f / 255.0f, 230.0f / 255.0f, 242.0f / 255.0f };
+    l.fog = (BoatVec3) { 200.0f / 255.0f, 230.0f / 255.0f, 242.0f / 255.0f };
     return l;
 }
 
 static WaterfrontLighting afternoon(void)
 {
     WaterfrontLighting l = day();
-    l.ambient = (Vector3) { .50f, .53f, .58f };
-    l.direct = (Vector3) { 1.0f, .86f, .62f };
-    l.cpu_tint = (Vector3) { 1.0f, .97f, .92f };
-    l.sky_horizon = (Vector3) { 208, 224, 228 };
-    l.sky_zenith = (Vector3) { 70, 150, 210 };
+    l.ambient = (BoatVec3) { .50f, .53f, .58f };
+    l.direct = (BoatVec3) { 1.0f, .86f, .62f };
+    l.cpu_tint = (BoatVec3) { 1.0f, .97f, .92f };
+    l.sky_horizon = (BoatVec3) { 208, 224, 228 };
+    l.sky_zenith = (BoatVec3) { 70, 150, 210 };
     l.sky_gradient = .85f;
-    l.fog = (Vector3) { 200.0f / 255.0f, 218.0f / 255.0f, 226.0f / 255.0f };
-    l.water = (Vector3) { 1.0f, .98f, .94f };
-    l.unlit = (Vector3) { .98f, .92f, .86f };
+    l.fog = (BoatVec3) { 200.0f / 255.0f, 218.0f / 255.0f, 226.0f / 255.0f };
+    l.water = (BoatVec3) { 1.0f, .98f, .94f };
+    l.unlit = (BoatVec3) { .98f, .92f, .86f };
     return l;
 }
 
-static Vector3 mix3(Vector3 a, Vector3 b, float t) { return Vector3Lerp(a, b, t); }
+static BoatVec3 mix3(BoatVec3 a, BoatVec3 b, float t) { return boat_vec3_lerp(a, b, t); }
 
 static WaterfrontLighting mix(WaterfrontLighting a, WaterfrontLighting b, float t, float phase)
 {
-    float elevation = Lerp(asinf(a.sun_direction.y), asinf(b.sun_direction.y), t);
+    float elevation = boat_lerp(asinf(a.sun_direction.y), asinf(b.sun_direction.y), t);
     return (WaterfrontLighting) {
         .phase = phase,
         .sun_direction = sun_at(elevation),
         .ambient = mix3(a.ambient, b.ambient, t),
         .direct = mix3(a.direct, b.direct, t),
-        .direct_intensity = Lerp(a.direct_intensity, b.direct_intensity, t),
-        .cpu_ambient = Lerp(a.cpu_ambient, b.cpu_ambient, t),
-        .cpu_direct = Lerp(a.cpu_direct, b.cpu_direct, t),
+        .direct_intensity = boat_lerp(a.direct_intensity, b.direct_intensity, t),
+        .cpu_ambient = boat_lerp(a.cpu_ambient, b.cpu_ambient, t),
+        .cpu_direct = boat_lerp(a.cpu_direct, b.cpu_direct, t),
         .cpu_tint = mix3(a.cpu_tint, b.cpu_tint, t),
         .sky_horizon = mix3(a.sky_horizon, b.sky_horizon, t),
         .sky_zenith = mix3(a.sky_zenith, b.sky_zenith, t),
-        .sky_gradient = Lerp(a.sky_gradient, b.sky_gradient, t),
+        .sky_gradient = boat_lerp(a.sky_gradient, b.sky_gradient, t),
         .sun_halo = mix3(a.sun_halo, b.sun_halo, t),
         .sun_disc = mix3(a.sun_disc, b.sun_disc, t),
         .horizon_glow = mix3(a.horizon_glow, b.horizon_glow, t),
-        .halo_strength = Lerp(a.halo_strength, b.halo_strength, t),
-        .halo_radius = Lerp(a.halo_radius, b.halo_radius, t),
-        .disc_strength = Lerp(a.disc_strength, b.disc_strength, t),
-        .glow_strength = Lerp(a.glow_strength, b.glow_strength, t),
+        .halo_strength = boat_lerp(a.halo_strength, b.halo_strength, t),
+        .halo_radius = boat_lerp(a.halo_radius, b.halo_radius, t),
+        .disc_strength = boat_lerp(a.disc_strength, b.disc_strength, t),
+        .glow_strength = boat_lerp(a.glow_strength, b.glow_strength, t),
         .cloud_underside = mix3(a.cloud_underside, b.cloud_underside, t),
         .cloud_rim = mix3(a.cloud_rim, b.cloud_rim, t),
         .fog = mix3(a.fog, b.fog, t),
-        .fog_start = Lerp(a.fog_start, b.fog_start, t),
-        .fog_end = Lerp(a.fog_end, b.fog_end, t),
-        .fog_opacity = Lerp(a.fog_opacity, b.fog_opacity, t),
+        .fog_start = boat_lerp(a.fog_start, b.fog_start, t),
+        .fog_end = boat_lerp(a.fog_end, b.fog_end, t),
+        .fog_opacity = boat_lerp(a.fog_opacity, b.fog_opacity, t),
         .water = mix3(a.water, b.water, t),
-        .water_shadow = Lerp(a.water_shadow, b.water_shadow, t),
+        .water_shadow = boat_lerp(a.water_shadow, b.water_shadow, t),
         .glint = mix3(a.glint, b.glint, t),
         .highlight = mix3(a.highlight, b.highlight, t),
-        .glint_sheen = Lerp(a.glint_sheen, b.glint_sheen, t),
-        .glint_sparkle = Lerp(a.glint_sparkle, b.glint_sparkle, t),
-        .glint_speed = Lerp(a.glint_speed, b.glint_speed, t),
-        .window_light = Lerp(a.window_light, b.window_light, t),
+        .glint_sheen = boat_lerp(a.glint_sheen, b.glint_sheen, t),
+        .glint_sparkle = boat_lerp(a.glint_sparkle, b.glint_sparkle, t),
+        .glint_speed = boat_lerp(a.glint_speed, b.glint_speed, t),
+        .window_light = boat_lerp(a.window_light, b.window_light, t),
         .window_lit = mix3(a.window_lit, b.window_lit, t),
         .window_dark = mix3(a.window_dark, b.window_dark, t),
         .unlit = mix3(a.unlit, b.unlit, t),
         .moon_direction = a.moon_direction,
         .moon_halo = mix3(a.moon_halo, b.moon_halo, t),
         .moon_disc = mix3(a.moon_disc, b.moon_disc, t),
-        .moon_halo_strength = Lerp(a.moon_halo_strength, b.moon_halo_strength, t),
-        .moon_halo_radius = Lerp(a.moon_halo_radius, b.moon_halo_radius, t),
-        .moon_disc_strength = Lerp(a.moon_disc_strength, b.moon_disc_strength, t),
-        .moonlight = Lerp(a.moonlight, b.moonlight, t),
+        .moon_halo_strength = boat_lerp(a.moon_halo_strength, b.moon_halo_strength, t),
+        .moon_halo_radius = boat_lerp(a.moon_halo_radius, b.moon_halo_radius, t),
+        .moon_disc_strength = boat_lerp(a.moon_disc_strength, b.moon_disc_strength, t),
+        .moonlight = boat_lerp(a.moonlight, b.moonlight, t),
     };
 }
 
@@ -383,10 +381,10 @@ static const HourAnchor hour_anchors[] = {
     { 24, -35, 360, 6.5f, 540, night },
 };
 
-static Vector3 sun_path(float elevation, float azimuth)
+static BoatVec3 sun_path(float elevation, float azimuth)
 {
-    float e = elevation * DEG2RAD, a = azimuth * DEG2RAD, horizontal = cosf(e);
-    return (Vector3) { horizontal * sinf(a), sinf(e), horizontal * cosf(a) };
+    float e = elevation * BOAT_DEG2RAD, a = azimuth * BOAT_DEG2RAD, horizontal = cosf(e);
+    return (BoatVec3) { horizontal * sinf(a), sinf(e), horizontal * cosf(a) };
 }
 
 static float smooth(float t) { return t * t * (3 - 2 * t); }
@@ -401,37 +399,37 @@ static void apply_horizon(WaterfrontLighting *lighting, float elevation_degrees)
 {
     float sun_lit = elevation_degrees <= 0
         ? 0
-        : smooth(Clamp(elevation_degrees / 5.0f, 0, 1)); // Five-degree fade, in degrees.
-    float glint_visible = smooth(Clamp((elevation_degrees + 2.7f) / 5.4f, 0, 1));
+        : smooth(boat_clamp(elevation_degrees / 5.0f, 0, 1)); // Five-degree fade, in degrees.
+    float glint_visible = smooth(boat_clamp((elevation_degrees + 2.7f) / 5.4f, 0, 1));
     lighting->direct_intensity *= sun_lit;
     lighting->cpu_direct *= sun_lit;
-    lighting->disc_strength = smooth(Clamp((elevation_degrees + 6.0f) / 3.0f, 0, 1));
-    lighting->glint = Vector3Scale(lighting->glint, glint_visible);
-    lighting->highlight = Vector3Scale(lighting->highlight, glint_visible);
+    lighting->disc_strength = smooth(boat_clamp((elevation_degrees + 6.0f) / 3.0f, 0, 1));
+    lighting->glint = boat_vec3_scale(lighting->glint, glint_visible);
+    lighting->highlight = boat_vec3_scale(lighting->highlight, glint_visible);
     lighting->glint_sheen *= glint_visible;
     lighting->glint_sparkle *= glint_visible;
-    lighting->water_shadow = Lerp(1, lighting->water_shadow, sun_lit);
+    lighting->water_shadow = boat_lerp(1, lighting->water_shadow, sun_lit);
 }
 
 // Moonlight takes over directional shading, soft shadows and silver water glitter once the moon
 // rises above the sea horizon (after a brief dark handover lull while both sun and moon are down).
 static void apply_moonlight(WaterfrontLighting *lighting, float moon_el)
 {
-    lighting->moon_disc = (Vector3) { 240, 246, 255 };
-    lighting->moon_halo = (Vector3) { 108, 144, 210 };
+    lighting->moon_disc = (BoatVec3) { 240, 246, 255 };
+    lighting->moon_halo = (BoatVec3) { 108, 144, 210 };
     lighting->moon_halo_radius = .34f;
-    lighting->moon_disc_strength = smooth(Clamp((moon_el + 6.0f) / 3.0f, 0, 1));
-    lighting->moon_halo_strength = .44f * smooth(Clamp((moon_el + 6.0f) / 10.0f, 0, 1));
-    float color_blend = smooth(Clamp((moon_el + 4.0f) / 6.0f, 0, 1));
-    lighting->direct = mix3(lighting->direct, (Vector3) { .62f, .76f, 1.0f }, color_blend);
-    float moon_lit = moon_el <= 0 ? 0 : smooth(Clamp(moon_el / 5.0f, 0, 1));
+    lighting->moon_disc_strength = smooth(boat_clamp((moon_el + 6.0f) / 3.0f, 0, 1));
+    lighting->moon_halo_strength = .44f * smooth(boat_clamp((moon_el + 6.0f) / 10.0f, 0, 1));
+    float color_blend = smooth(boat_clamp((moon_el + 4.0f) / 6.0f, 0, 1));
+    lighting->direct = mix3(lighting->direct, (BoatVec3) { .62f, .76f, 1.0f }, color_blend);
+    float moon_lit = moon_el <= 0 ? 0 : smooth(boat_clamp(moon_el / 5.0f, 0, 1));
     lighting->moonlight = moon_lit;
     if (moon_lit > 0) {
         lighting->direct_intensity = .42f * moon_lit;
         lighting->cpu_direct = .42f * moon_lit;
-        lighting->water_shadow = Lerp(1.0f, .72f, moon_lit);
-        lighting->glint = Vector3Scale((Vector3) { .74f, .86f, 1.0f }, moon_lit);
-        lighting->highlight = Vector3Scale((Vector3) { .66f, .78f, 1.0f }, moon_lit);
+        lighting->water_shadow = boat_lerp(1.0f, .72f, moon_lit);
+        lighting->glint = boat_vec3_scale((BoatVec3) { .74f, .86f, 1.0f }, moon_lit);
+        lighting->highlight = boat_vec3_scale((BoatVec3) { .66f, .78f, 1.0f }, moon_lit);
         lighting->glint_sheen = .48f * moon_lit;
         lighting->glint_sparkle = .26f * moon_lit;
     }
@@ -477,10 +475,10 @@ bool waterfront_lighting_hour(float hour, WaterfrontLighting *lighting)
     } else {
         float t = smooth((h - a->hour) / (b->hour - a->hour));
         result = mix(a->recipe(), b->recipe(), t, WATERFRONT_DAYLIGHT_DAY);
-        elevation = Lerp(a->elevation, b->elevation, t);
-        azimuth = Lerp(a->azimuth, b->azimuth, t);
-        moon_elevation = Lerp(a->moon_elevation, b->moon_elevation, t);
-        moon_azimuth = Lerp(a->moon_azimuth, b->moon_azimuth, t);
+        elevation = boat_lerp(a->elevation, b->elevation, t);
+        azimuth = boat_lerp(a->azimuth, b->azimuth, t);
+        moon_elevation = boat_lerp(a->moon_elevation, b->moon_elevation, t);
+        moon_azimuth = boat_lerp(a->moon_azimuth, b->moon_azimuth, t);
     }
     result.phase = WATERFRONT_DAYLIGHT_DAY;
     result.window_clock = true;
@@ -545,8 +543,8 @@ bool waterfront_glitter_clock(double unwrapped_hour, double cycle_seconds, doubl
     return true;
 }
 
-// Exact: raymath's Vector3Equals tolerates differences that would change the panorama.
-static bool same3(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+// Exact: boat_vec3_equals tolerates differences that would change the panorama.
+static bool same3(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 bool waterfront_lighting_same_sky(const WaterfrontLighting *a, const WaterfrontLighting *b)
 {
@@ -583,15 +581,15 @@ bool waterfront_daylight_parse(const char *text, float *phase)
     return true;
 }
 
-Color waterfront_window_tint(Color glass, float lit, const WaterfrontLighting *lighting)
+BoatColor waterfront_window_tint(BoatColor glass, float lit, const WaterfrontLighting *lighting)
 {
     float t = lighting->window_light;
     if (!(t > 0))
-        return (Color) { glass.r, glass.g, glass.b, 255 };
-    Vector3 day = { glass.r, glass.g, glass.b };
-    Vector3 night = Vector3Lerp(
-        Vector3Multiply(day, lighting->window_dark), Vector3Scale(lighting->window_lit, 255), lit);
-    Vector3 c = Vector3Lerp(day, night, t);
-    return (Color) { (unsigned char)roundf(Clamp(c.x, 0, 255)),
-        (unsigned char)roundf(Clamp(c.y, 0, 255)), (unsigned char)roundf(Clamp(c.z, 0, 255)), 255 };
+        return (BoatColor) { glass.r, glass.g, glass.b, 255 };
+    BoatVec3 day = { glass.r, glass.g, glass.b };
+    BoatVec3 night = boat_vec3_lerp(
+        boat_vec3_mul(day, lighting->window_dark), boat_vec3_scale(lighting->window_lit, 255), lit);
+    BoatVec3 c = boat_vec3_lerp(day, night, t);
+    return (BoatColor) { (uint8_t)roundf(boat_clamp(c.x, 0, 255)),
+        (uint8_t)roundf(boat_clamp(c.y, 0, 255)), (uint8_t)roundf(boat_clamp(c.z, 0, 255)), 255 };
 }

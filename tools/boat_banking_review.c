@@ -73,10 +73,11 @@ static int pose_check(const BoatSession *session)
         for (int side = -1; side <= 1; side += 2) {
             Vector3 local = { -side * 1.05f, .25f, -.4f };
             Vector3 origin = Vector3Add(base, rotate(local, b));
-            if (Vector2Distance(w->position, (Vector2) { -origin.x, origin.z }) > .00003f)
+            if (Vector2Distance(boat_vec2_to_rl(w->position), (Vector2) { -origin.x, origin.z })
+                > .00003f)
                 continue;
             float surface = boat_water_query(
-                session->world.water, boat_vec2_from_rl(w->position), boat_session_time(session))
+                session->world.water, w->position, boat_session_time(session))
                                 .height;
             CHECK(fabsf(w->height - fmaxf(surface + .03f, origin.y)) < .00003f);
             Boat plus = *b, minus = *b;
@@ -98,7 +99,7 @@ static int pose_check(const BoatSession *session)
     }
     WaterfrontSceneFrame frame;
     boat_scene_frame(SESSION_VIEW(session), view, &session->world, BOAT_CAMERA_DEFAULT, &frame);
-    CHECK(Vector3Distance(frame.camera.up, (Vector3) { 0, 1, 0 }) < .000001f);
+    CHECK(Vector3Distance(boat_vec3_to_rl(frame.camera.up), (Vector3) { 0, 1, 0 }) < .000001f);
     CHECK(Vector3Distance(
               boat_vec3_to_rl(frame.player.engine.position), boat_vec3_to_rl(p.engine.position))
         < .000001f);
@@ -109,7 +110,7 @@ static int capture(BoatGpu *gpu, Renderer3D *cpu, BoatCpuView *cpu_view, const B
     bool use_gpu, BoatCamera camera, const char *path, bool ghost)
 {
     const Boat *b = &session->boat;
-    Color pixels[320 * 200];
+    BoatColor pixels[320 * 200];
     BoatViewState view = boat_session_view(session), opponent = view;
     opponent.boat.position.x += 7 * sinf(b->heading) + 3 * cosf(b->heading);
     opponent.boat.position.y += -7 * cosf(b->heading) + 3 * sinf(b->heading);

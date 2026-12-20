@@ -1,6 +1,8 @@
 #ifndef PROTEUS_BOAT_HUD_H
 #define PROTEUS_BOAT_HUD_H
 
+#include "render/boat_glyph.h"
+
 #include <stdbool.h>
 
 // Presentation-only telemetry, independent of session, physics and multiplayer ownership.
@@ -19,10 +21,6 @@ typedef struct {
 } BoatHudCombat;
 // Matching side instruments around the existing controls, deathmatch callers only.
 void boat_hud_combat_draw(BoatHudCombat combat, int width, int height);
-
-// Three-by-five scene-pixel lettering: five rows of three-bit masks as the digits '0'..'7', the
-// highest bit leftmost. NULL for a character without a glyph, which callers leave blank.
-const char *boat_hud_glyph(char character);
 
 // Draw at scene resolution (320x200) in a render texture, then present with the scene
 // destination and nearest filtering. Composite over the scene before scaling so case

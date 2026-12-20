@@ -1,7 +1,9 @@
 #ifndef PROTEUS_WATERFRONT_GRADE_H
 #define PROTEUS_WATERFRONT_GRADE_H
 
-#include "raylib.h"
+#include "core/boat_types.h"
+
+#include <stdbool.h>
 
 // The presentation grade of the HDR scene: restrained bloom from light above the threshold,
 // then a compact colour grade before the clamp to the 8-bit target. Each named daylight phase
@@ -12,8 +14,8 @@ typedef struct {
     float exposure; // Multiplies the scene and its bloom; 1 is neutral.
     float contrast; // About mid grey; 1 is neutral.
     float saturation; // 1 is neutral, 0 grey.
-    Vector3 lift; // Shadows move toward this colour by its amount; zero is neutral.
-    Vector3 gain; // Multiplies the result; one is neutral.
+    BoatVec3 lift; // Shadows move toward this colour by its amount; zero is neutral.
+    BoatVec3 gain; // Multiplies the result; one is neutral.
     // Bloom takes the part of each pixel above the threshold, eased in over the knee, blurs it
     // and adds this share. With the threshold at 1 only unclamped light reaches it.
     float bloom_threshold, bloom_knee, bloom_strength;

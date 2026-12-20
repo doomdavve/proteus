@@ -1,8 +1,6 @@
 #include "render/waterfront_grade.h"
+#include "core/boat_math.h"
 #include "render/waterfront_lighting.h"
-
-#include "raylib.h"
-#include "raymath.h"
 
 // The approved sunset and dusk presets are shaded in full by WaterfrontLighting; their grades
 // stay neutral until a reviewed change. Bloom is the only difference from the 8-bit look.
@@ -27,14 +25,14 @@ static WaterfrontGrade dusk(void) { return neutral(WATERFRONT_DAYLIGHT_DUSK); }
 static WaterfrontGrade mix(WaterfrontGrade a, WaterfrontGrade b, float t, float phase)
 {
     return (WaterfrontGrade) { .phase = phase,
-        .exposure = Lerp(a.exposure, b.exposure, t),
-        .contrast = Lerp(a.contrast, b.contrast, t),
-        .saturation = Lerp(a.saturation, b.saturation, t),
-        .lift = Vector3Lerp(a.lift, b.lift, t),
-        .gain = Vector3Lerp(a.gain, b.gain, t),
-        .bloom_threshold = Lerp(a.bloom_threshold, b.bloom_threshold, t),
-        .bloom_knee = Lerp(a.bloom_knee, b.bloom_knee, t),
-        .bloom_strength = Lerp(a.bloom_strength, b.bloom_strength, t) };
+        .exposure = boat_lerp(a.exposure, b.exposure, t),
+        .contrast = boat_lerp(a.contrast, b.contrast, t),
+        .saturation = boat_lerp(a.saturation, b.saturation, t),
+        .lift = boat_vec3_lerp(a.lift, b.lift, t),
+        .gain = boat_vec3_lerp(a.gain, b.gain, t),
+        .bloom_threshold = boat_lerp(a.bloom_threshold, b.bloom_threshold, t),
+        .bloom_knee = boat_lerp(a.bloom_knee, b.bloom_knee, t),
+        .bloom_strength = boat_lerp(a.bloom_strength, b.bloom_strength, t) };
 }
 
 WaterfrontGrade waterfront_grade(float phase)

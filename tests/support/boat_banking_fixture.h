@@ -1,9 +1,7 @@
 #ifndef PROTEUS_BOAT_BANKING_FIXTURE_H
 #define PROTEUS_BOAT_BANKING_FIXTURE_H
 
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
+#include "core/boat_math.h"
 #include "session/boat_session.h"
 #include "support/boat_test_world.h"
 
@@ -54,20 +52,19 @@ static inline void banking_exit_step(BoatSession *session, float wheel, int tick
     Boat *boat = &session->boat;
     BoatPresentation *view = &session->presentation;
     if (tick == BANKING_EXIT_HOLD_TICKS) {
-        Vector2 translation = Vector2Negate(boat_vec2_to_rl(boat->position));
+        BoatVec2 translation = { -boat->position.x, -boat->position.y };
         boat->position = (BoatVec2) { 0 };
         for (int i = 0; i < BOAT_WATER_PARTICLES; ++i)
-            view->water[i].position = Vector2Add(view->water[i].position, translation);
-        Vector3 cloth_shift = { -translation.x, 0, translation.y };
+            view->water[i].position = boat_vec2_add(view->water[i].position, translation);
+        BoatVec3 cloth_shift = { -translation.x, 0, translation.y };
         for (int i = 0; i < BOAT_FLAG_POINTS; ++i) {
-            view->flag.surface.points[i] = boat_vec3_from_rl(
-                Vector3Add(boat_vec3_to_rl(view->flag.surface.points[i]), cloth_shift));
-            view->flag.previous[i] = boat_vec3_from_rl(
-                Vector3Add(boat_vec3_to_rl(view->flag.previous[i]), cloth_shift));
+            view->flag.surface.points[i]
+                = boat_vec3_add(view->flag.surface.points[i], cloth_shift);
+            view->flag.previous[i] = boat_vec3_add(view->flag.previous[i], cloth_shift);
         }
     }
     float input
-        = tick < BANKING_EXIT_HOLD_TICKS ? Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1) : 0;
+        = tick < BANKING_EXIT_HOLD_TICKS ? boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1) : 0;
     boat_session_step(session, (BoatInput) { .steering_rate = input });
 }
 // Common powered entry: steer progressively for one second, then let the wheel return.
@@ -80,7 +77,7 @@ static inline void boat_turn_entry_reset(BoatSession *session)
     boat->velocity.y = -12;
     boat->throttle = boat->engine_response = boat->planing = 1;
     boat->height = .05f;
-    boat->pitch = 3 * DEG2RAD;
+    boat->pitch = 3 * BOAT_DEG2RAD;
 }
 
 static inline void boat_turn_entry_step(BoatSession *session, int tick, int direction)

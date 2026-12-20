@@ -88,7 +88,7 @@ int main(int argc, char **argv)
         printf("choreography=%s\nduration=%.2f\n", choreography_path, dance_duration());
     }
     enum { WIDTH = 320, HEIGHT = 200 };
-    Color *pixels = malloc(WIDTH * HEIGHT * sizeof(Color));
+    BoatColor *pixels = malloc(WIDTH * HEIGHT * sizeof(*pixels));
     if (!pixels)
         return 1;
     Renderer3D renderer = { 0 };

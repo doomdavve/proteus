@@ -6,6 +6,7 @@
 #include "core/waterfront_flock.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_traffic.h"
+#include "platform/boat_image.h"
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
 #include "render/renderer3d.h"
@@ -21,7 +22,7 @@
 
 typedef struct {
     Transform3D transform;
-    Color color;
+    BoatColor color;
     bool spray;
 } WaterfrontPlayerParticle;
 
@@ -49,20 +50,20 @@ typedef struct {
 typedef struct {
     int id; // Stable first-headlight ID; the second headlight is id + 1.
     int street;
-    Vector3 position, forward, right;
+    BoatVec3 position, forward, right;
     Transform3D body, cabin;
-    Color color;
-    Vector3 lenses[2][2]; // rear/front, then left/right; shared with light selection
-    Vector3 headlight_direction;
-    Vector3 pool_position;
+    BoatColor color;
+    BoatVec3 lenses[2][2]; // rear/front, then left/right; shared with light selection
+    BoatVec3 headlight_direction;
+    BoatVec3 pool_position;
 } WaterfrontCarState;
 
 typedef struct {
     int id;
     int street;
-    Vector3 position, pool_direction;
+    BoatVec3 position, pool_direction;
     Transform3D pole;
-    Vector3 lens;
+    BoatVec3 lens;
 } WaterfrontLampState;
 
 // A3.5: a weather patch painted into the sky behind all geometry: a cloud column of RADIUS
@@ -70,7 +71,7 @@ typedef struct {
 // it, both scaled by GROWN (0..1; zero draws nothing). Shared by the CPU sky and the GPU sky
 // shader, which must stay in step with waterfront_squall_sky.
 typedef struct {
-    Vector2 centre;
+    BoatVec2 centre;
     float radius, base, top, grown;
 } WaterfrontSquall;
 
@@ -87,7 +88,7 @@ typedef struct {
     // the basin's boxes: G3b doubled this from 1,536 so a 60-house village fits with its neighbours.
     struct {
         Transform3D transform;
-        Color color;
+        BoatColor color;
         bool emissive;
     } scenery[3072];
     BoatWater player_water; // Shared analytic boating parameters.
@@ -106,7 +107,7 @@ typedef struct {
     WaterfrontSquall squall; // Drawn in the sky pass only.
     WaterfrontLighting lighting; // Daytime from evaluation; the caller may choose another.
     Transform3D bridge;
-    Color bridge_color;
+    BoatColor bridge_color;
     WaterfrontCarState cars[WATERFRONT_CAR_COUNT];
     WaterfrontLampState lamps[WATERFRONT_MAX_LAMPS];
     int lamp_count;
@@ -117,7 +118,7 @@ typedef struct {
 } WaterfrontSceneFrame;
 
 typedef struct {
-    const Vector3 *points;
+    const BoatVec3 *points;
     int point_count;
 } WaterfrontStreet;
 
@@ -126,10 +127,10 @@ void waterfront_scene_evaluate_actors(double time, BoatWater water, WaterfrontSc
 // Boat-study flocks: explicit-time social cues, feeding passes, and vessel avoidance.
 // Player position/velocity use renderer coordinates; no accumulated simulation state.
 void waterfront_boating_gulls(
-    double time, Vector3 player, Vector3 velocity, WaterfrontSceneFrame *frame);
+    double time, BoatVec3 player, BoatVec3 velocity, WaterfrontSceneFrame *frame);
 // L4.1: use the accepted traffic definition for avoidance while the compiled flocks remain.
-void waterfront_boating_gulls_scene(const BoatSceneDefinition *scene, double time, Vector3 player,
-    Vector3 velocity, WaterfrontSceneFrame *frame);
+void waterfront_boating_gulls_scene(const BoatSceneDefinition *scene, double time, BoatVec3 player,
+    BoatVec3 velocity, WaterfrontSceneFrame *frame);
 const Mesh3D *waterfront_gull_mesh(int part);
 const Mesh3D *waterfront_player_hull_mesh(void);
 const Mesh3D *waterfront_player_cabin_mesh(void);
@@ -147,18 +148,19 @@ void waterfront_scene_evaluate_scene(
 void waterfront_scene_evaluate_ground_scene(const BoatSceneDefinition *scene, double time,
     BoatWater water, float (*ground)(float x, float z), WaterfrontSceneFrame *frame);
 WaterfrontStreet waterfront_scene_street(int index);
-Vector3 waterfront_scene_street_position(
-    WaterfrontStreet street, float distance, Vector3 *direction);
+BoatVec3 waterfront_scene_street_position(
+    WaterfrontStreet street, float distance, BoatVec3 *direction);
 
-// Borrowed full-panorama reference under LIGHTING. Do not unload. It is repainted when another
-// light's sky or the timed reference's wind offset differs, invalidating borrowed pixels; the CPU
-// draw path uses its own bounded visible-sample cache, and the GPU instead uploads the mask below
-// once. U is atan2(direction.x, direction.z) / (2*pi) + 0.5; V is (1-direction.y) / 2.
-Image waterfront_sky_image(const WaterfrontLighting *lighting);
-Image waterfront_sky_image_at(const WaterfrontLighting *lighting, double time);
+// Borrowed full-panorama RGBA8 reference under LIGHTING (scene-owned static storage; never pass
+// to boat_image_free). Repainted when another light's sky or the timed reference's wind offset
+// differs, invalidating previously returned pixels; the CPU draw path uses its own bounded
+// visible-sample cache, and the GPU instead uploads the mask below once.
+// U is atan2(direction.x, direction.z) / (2*pi) + 0.5; V is (1-direction.y) / 2.
+BoatImage waterfront_sky_image(const WaterfrontLighting *lighting);
+BoatImage waterfront_sky_image_at(const WaterfrontLighting *lighting, double time);
 // Bounded simulation-time wind offset in deck-height units; independent of lighting hour.
-Vector2 waterfront_cloud_offset(double time);
-void waterfront_sky_draw_at(Color *pixels, int width, int height, View3D camera,
+BoatVec2 waterfront_cloud_offset(double time);
+void waterfront_sky_draw_at(BoatColor *pixels, int width, int height, View3D camera,
     WaterfrontSquall squall, const WaterfrontLighting *lighting, double time);
 
 // Sky evaluation work for tests and diagnostics. Samples count actual recipe texel evaluations;
@@ -172,16 +174,16 @@ typedef struct {
 } WaterfrontSkyStats;
 
 WaterfrontSkyStats waterfront_sky_stats(void);
-// Borrowed light-independent flags on a repeating 32-unit world plane: R/G footprint,
+// Borrowed light-independent RGBA8 flags on a repeating 32-unit world plane: R/G footprint,
 // B three tonal terraces (85/170/255), point-sampled by CPU and GPU.
-// Never repainted or unloaded.
-Image waterfront_sky_cloud_mask(void);
+// Scene-owned static storage; never repainted or passed to boat_image_free.
+BoatImage waterfront_sky_cloud_mask(void);
 void waterfront_sky_draw(
-    Color *pixels, int width, int height, View3D camera, const WaterfrontLighting *lighting);
+    BoatColor *pixels, int width, int height, View3D camera, const WaterfrontLighting *lighting);
 // The sky with SQUALL over it, seen from the camera.
-void waterfront_sky_draw_squall(Color *pixels, int width, int height, View3D camera,
+void waterfront_sky_draw_squall(BoatColor *pixels, int width, int height, View3D camera,
     WaterfrontSquall squall, const WaterfrontLighting *lighting);
 // SKY along the unit RAY from EYE, behind SQUALL's cloud and rain.
-Color waterfront_squall_sky(Color sky, Vector3 eye, Vector3 ray, WaterfrontSquall squall);
+BoatColor waterfront_squall_sky(BoatColor sky, BoatVec3 eye, BoatVec3 ray, WaterfrontSquall squall);
 
 #endif

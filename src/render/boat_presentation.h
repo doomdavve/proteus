@@ -2,6 +2,7 @@
 #define PROTEUS_BOAT_PRESENTATION_H
 
 #include "core/boat.h"
+#include "core/boat_math.h"
 #include "render/boat_flag.h"
 
 #include <math.h>
@@ -9,7 +10,7 @@
 #define BOAT_WATER_PARTICLES 384
 
 typedef struct {
-    Vector2 position, velocity;
+    BoatVec2 position, velocity;
     float height, lift;
     float age, lifetime, size;
     bool spray, wash;
@@ -37,8 +38,8 @@ typedef struct {
 // the value without linking presentation code (L2), so replay bytes match.
 static inline float boat_camera_follow(float camera_heading, float heading)
 {
-    float camera_delta = remainderf(heading - camera_heading, 2 * PI);
-    return remainderf(camera_heading + camera_delta * (1 - expf(-6 * BOAT_STEP)), 2 * PI);
+    float camera_delta = remainderf(heading - camera_heading, 2 * BOAT_PI);
+    return remainderf(camera_heading + camera_delta * (1 - expf(-6 * BOAT_STEP)), 2 * BOAT_PI);
 }
 
 void boat_presentation_reset(BoatPresentation *presentation);

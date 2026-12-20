@@ -1,7 +1,7 @@
 #ifndef PROTEUS_WATERFRONT_LIGHTS_H
 #define PROTEUS_WATERFRONT_LIGHTS_H
 
-#include "raylib.h"
+#include "core/boat_types.h"
 
 #include <stdbool.h>
 
@@ -33,9 +33,9 @@
 
 typedef struct {
     int id; // Stable across frames and unique within one frame.
-    Vector3 position;
-    Vector3 direction; // Spot axis; unused when outer_cone_cos < 0.
-    Color color;
+    BoatVec3 position;
+    BoatVec3 direction; // Spot axis; unused when outer_cone_cos < 0.
+    BoatColor color;
     float radius; // Metres; no light beyond it.
     float intensity;
     float inner_cone_cos, outer_cone_cos; // Negative outer: omnidirectional.
@@ -68,7 +68,7 @@ bool waterfront_lights_add(WaterfrontLightClusters *clusters, WaterfrontLight li
 // Sorts the kept lights into rank order and fills the slot lists.
 void waterfront_lights_build(WaterfrontLightClusters *clusters);
 // The slot shading P reads; the shaders compute the same floor/wrap.
-int waterfront_lights_slot(Vector3 position);
+int waterfront_lights_slot(BoatVec3 position);
 // True when A precedes B in rank order.
 bool waterfront_lights_ranks_before(const WaterfrontLight *a, const WaterfrontLight *b);
 // Writes the upload layout into TEXELS (WATERFRONT_LIGHT_TEXELS * 4 floats) and returns the rows

@@ -1,7 +1,9 @@
 #ifndef PROTEUS_WATERFRONT_LIGHTING_H
 #define PROTEUS_WATERFRONT_LIGHTING_H
 
-#include "raylib.h"
+#include "core/boat_types.h"
+
+#include <stdbool.h>
 
 // Fixed daylight phases. Zero is the original daytime look and the zero-initialized default.
 #define WATERFRONT_DAYLIGHT_DAY 0.0f
@@ -14,42 +16,42 @@
 // and GPU renderers with their water and reflections. Colours are 0..1 unless noted.
 typedef struct {
     float phase; // Clamped 0 (day) .. 1 (dusk) phase this was evaluated from.
-    Vector3 sun_direction; // Unit, toward the sun; also the shadow and glitter direction.
+    BoatVec3 sun_direction; // Unit, toward the sun; also the shadow and glitter direction.
     // GPU shading: ambient fill plus the sun's colour times its intensity.
-    Vector3 ambient, direct;
+    BoatVec3 ambient, direct;
     float direct_intensity;
     // CPU flat shading: brightness is ambient + direct * N.L, times the tint.
     float cpu_ambient, cpu_direct;
-    Vector3 cpu_tint;
+    BoatVec3 cpu_tint;
     // Sky panorama, in 0..255 channel values: the vertical gradient reaches the zenith at
     // sky_gradient elevation; a halo and disc around the sun; a warm glow along the horizon
     // under the sun (none by day); the cloud deck's light and shade palette.
-    Vector3 sky_horizon, sky_zenith;
+    BoatVec3 sky_horizon, sky_zenith;
     float sky_gradient;
-    Vector3 sun_halo, sun_disc, horizon_glow;
+    BoatVec3 sun_halo, sun_disc, horizon_glow;
     float halo_strength, halo_radius, disc_strength, glow_strength;
-    Vector3 cloud_underside, cloud_rim;
+    BoatVec3 cloud_underside, cloud_rim;
     // Distance haze over scenery.
-    Vector3 fog;
+    BoatVec3 fog;
     float fog_start, fog_end, fog_opacity;
     // Water: multiplies the body colour and foam; the brightness left in sun shadow (1 casts
     // none); sun glitter colour (zero hides it); and a multiplier on the specular highlight.
-    Vector3 water;
+    BoatVec3 water;
     float water_shadow;
-    Vector3 glint, highlight;
+    BoatVec3 glint, highlight;
     // Glitter character: a road of reflected sun (0 by day), the share of single-pixel sparkles
     // kept (below 1 they also fade out with distance) and their wave speed.
     float glint_sheen, glint_sparkle, glint_speed;
     // Windows: 0 shows daytime glass; 1 lights occupied windows in window_lit and multiplies
     // the others by window_dark.
     float window_light;
-    Vector3 window_lit, window_dark;
+    BoatVec3 window_lit, window_dark;
     // Multiplies self-coloured surfaces that are not lights, such as gulls and traffic wakes.
-    Vector3 unlit;
+    BoatVec3 unlit;
     // Moon panorama, in 0..255 channel values: unit direction toward the moon, soft cool halo
     // and crisp disc. Zero strengths hide the moon (legacy fixed day/sunset/dusk phases).
-    Vector3 moon_direction;
-    Vector3 moon_halo, moon_disc;
+    BoatVec3 moon_direction;
+    BoatVec3 moon_halo, moon_disc;
     float moon_halo_strength, moon_halo_radius, moon_disc_strength;
     // 0 when the sun drives directional shading/shadows/glitter; >0 when the moon does.
     float moonlight;
@@ -61,14 +63,14 @@ typedef struct {
 } WaterfrontLighting;
 
 // Active directional light: the moon at night when moonlight > 0, otherwise the sun.
-static inline Vector3 waterfront_lighting_light_direction(const WaterfrontLighting *lighting)
+static inline BoatVec3 waterfront_lighting_light_direction(const WaterfrontLighting *lighting)
 {
     return lighting->moonlight > 0 ? lighting->moon_direction : lighting->sun_direction;
 }
 
 // Shared window blend: daylight glass toward occupied warm light or dark unoccupied glass.
 // LIT is a lit share in 0..1 (also used for reveal bands by the Outer renderer).
-Color waterfront_window_tint(Color glass, float lit, const WaterfrontLighting *lighting);
+BoatColor waterfront_window_tint(BoatColor glass, float lit, const WaterfrontLighting *lighting);
 
 // The minute building_window_lit takes: the lighting's clock, or -1 without one.
 static inline int waterfront_window_minute(const WaterfrontLighting *lighting)

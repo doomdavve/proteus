@@ -10,8 +10,8 @@
 // kit distributed along streets, exterior facades, and quays. Placements are artistic.
 // Corners use the same ordering as the renderer's unit cube.
 typedef struct {
-    Vector3 vertices[8];
-    Color color;
+    BoatVec3 vertices[8];
+    BoatColor color;
     bool emissive;
     bool waterline; // Wall fittings also drawn by the software reference.
 } WaterfrontCornerBox;
@@ -33,7 +33,7 @@ typedef struct {
     bool ready, river;
     WaterfrontGround ground;
     WaterfrontCornerBox *boxes;
-    BoundingBox *bounds; // Per-box world bounds for clearance queries.
+    BoatBoundingBox *bounds; // Per-box world bounds for clearance queries.
     size_t count;
     float tile_size;
     BoatMapTiles tiles;
@@ -57,25 +57,25 @@ bool waterfront_scenery_bind(WaterfrontScenery *scenery, const BoatMapDescriptio
 // The kit's ground under renderer X/Z: GROUND, or the river's 3.5 m without one.
 float waterfront_scenery_ground(const WaterfrontScenery *scenery, float x, float z);
 // An unready scenery is never clear.
-bool waterfront_scenery_clear(const WaterfrontScenery *scenery, Vector3 position, float clearance);
+bool waterfront_scenery_clear(const WaterfrontScenery *scenery, BoatVec3 position, float clearance);
 // Authored cafe frame (river crop coordinates), used for its light.
-Vector3 waterfront_corner_position(float u, float height, float v);
+BoatVec3 waterfront_corner_position(float u, float height, float v);
 
 // Imported building walls and roofs, by their bake colours (tools/prepare_waterfront.py). The
 // renderers measure facades and windows from a wall's own base, so a building may stand on
 // terrain at any height (the outer map) as well as on the river's 3.5 m ground.
-bool waterfront_building_wall(Color color);
-bool waterfront_building_roof(Color color);
+bool waterfront_building_wall(BoatColor color);
+bool waterfront_building_roof(BoatColor color);
 // A wall triangle of an imported building the renderers draw as a facade: upright and at least
 // 5.5 m tall. The GPU renderer measures its windows, finish and ambient occlusion from its base.
-bool waterfront_facade_triangle(Vector3 a, Vector3 b, Vector3 c, Color color);
+bool waterfront_facade_triangle(BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 // A generated wall triangle a,c,b (base corners a and b, c above b) of an imported building,
 // tall enough for windows. Window rows start 1.5 m above a.
-bool waterfront_window_wall(Color color, Vector3 a, Vector3 c, Vector3 b);
+bool waterfront_window_wall(BoatColor color, BoatVec3 a, BoatVec3 c, BoatVec3 b);
 // The window in COLUMN and FLOOR of wall triangle TRIANGLE: its daytime glass, and whether it
 // is occupied (lit as the window light rises). Both renderers derive windows from this.
 unsigned int waterfront_window_seed(size_t triangle, int column, int floor);
-Color waterfront_window_glass(unsigned int seed);
+BoatColor waterfront_window_glass(unsigned int seed);
 bool waterfront_window_occupied(unsigned int seed);
 
 // Migrated buildings (scenery pack v2 records, scenery/boat_scenery.h) carry explicit roles
@@ -83,6 +83,6 @@ bool waterfront_window_occupied(unsigned int seed);
 // triangle (0 for a pack without records or an unmigrated building, which keeps the legacy
 // classification); a migrated building never gets generic windows: its facade records do.
 // A facade triangle: a WALL-role wall that is upright, or by the legacy rule for ROLE 0.
-bool waterfront_facade_role(unsigned char role, Vector3 a, Vector3 b, Vector3 c, Color color);
+bool waterfront_facade_role(unsigned char role, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 
 #endif

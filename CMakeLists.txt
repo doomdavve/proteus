@@ -229,7 +229,7 @@ include(cmake/CI.cmake)
 # Debug wake_velocity also runs optimized boat code. Turn this off for instruction-by-instruction
 # debugging of these executables and libraries.
 if(PROTEUS_OPTIMIZE_TESTS)
-  foreach(target proteus_boat_core proteus_render proteus_boat_session proteus_boat_drive
+  foreach(target proteus_boat_core proteus_scene proteus_render proteus_boat_session proteus_boat_drive
       validate_boat validate_boat_banking validate_boat_turn_entry
       validate_boat_environment validate_boat_replay boat_water_review wake_objects_review
       validate_boat_clock validate_boat_world validate_boat_core validate_boat_map

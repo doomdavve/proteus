@@ -6,6 +6,7 @@
 #include "wake_velocity/wake_velocity_lighting_review.h"
 #include "external/glad.h"
 
+#include "render/boat_raylib_types.h"
 #include "render/waterfront_lighting.h"
 #include "rlgl.h"
 
@@ -389,7 +390,7 @@ void wake_lighting_review_frame(WakeLightingReview *review, const BoatCaptureSam
 
     if (cpu != NULL) {
         row->has_cpu = true;
-        row->cpu_light = cpu->light_direction;
+        row->cpu_light = boat_vec3_to_rl(cpu->light_direction);
     }
 }
 

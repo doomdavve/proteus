@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     wake_room_marks_view(&net, &view);
     Renderer3D cpu = { 0 };
     BoatCpuView cpu_view = { .hour = 14, .hour_set = true };
-    static Color pixels[WIDTH * HEIGHT];
+    static BoatColor pixels[WIDTH * HEIGHT];
     if (!boat_draw_scene(&cpu, &cpu_view, pixels, WIDTH, HEIGHT, &view, &presentation, &world,
             (BoatCamera) { .distance = 26, .height = 20 }, NULL, NULL, NULL, 0)) {
         fprintf(stderr, "boat_hunt_review: the scene did not draw\n");
@@ -69,17 +69,18 @@ int main(int argc, char **argv)
     BeginTextureMode(target);
     DrawTexture(scene, 0, 0, WHITE);
     // The corner chart as the game places it, then the objective panel under the roster's place.
-    const Image *chart = boat_minimap_compose(
-        &minimap, BOAT_MINIMAP_CORNER, NULL, boat_vec2_to_rl(boat.position), boat.heading);
-    Rectangle bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, WIDTH, HEIGHT);
-    Texture2D chart_texture = LoadTextureFromImage(*chart);
+    const BoatImage *chart
+        = boat_minimap_compose(&minimap, BOAT_MINIMAP_CORNER, NULL, boat.position, boat.heading);
+    Rectangle bounds
+        = boat_rect_to_rl(boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, WIDTH, HEIGHT));
+    Texture2D chart_texture = LoadTextureFromImage(boat_image_to_rl(*chart));
     DrawTexture(chart_texture, (int)bounds.x, (int)bounds.y, WHITE);
     wake_room_draw_objective(&net, WIDTH - 12, (int)(bounds.y + bounds.height) + 6);
     // The labelled chart, for judging the marks' circles and names.
-    chart = boat_minimap_compose(
-        &minimap, BOAT_MINIMAP_CHART, NULL, boat_vec2_to_rl(boat.position), boat.heading);
-    Rectangle large = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART, WIDTH, HEIGHT);
-    Texture2D large_texture = LoadTextureFromImage(*chart);
+    chart = boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, boat.position, boat.heading);
+    Rectangle large
+        = boat_rect_to_rl(boat_minimap_bounds(&minimap, BOAT_MINIMAP_CHART, WIDTH, HEIGHT));
+    Texture2D large_texture = LoadTextureFromImage(boat_image_to_rl(*chart));
     DrawTexture(large_texture, 8, (int)large.y > 0 ? (int)large.y : 8, WHITE);
     EndTextureMode();
     Image out = LoadImageFromTexture(target.texture);

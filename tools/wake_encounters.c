@@ -1,6 +1,5 @@
 /* R0 source-off propagation and coupled encounter baselines, using production queries/physics. */
 #include "core/boat_math.h"
-#include "raylib.h"
 #include "support/boat_test_session.h"
 #include <math.h>
 #include <stdio.h>
@@ -116,7 +115,7 @@ int main(int argc, char **argv)
                     &flat, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
                 BoatSession boat;
                 physics_session(&boat, BOAT_LOCATION_BASIN);
-                float angle = angles[ai] * DEG2RAD, radius = .9f + 2.4f * ages[ti] / 120;
+                float angle = angles[ai] * BOAT_DEG2RAD, radius = .9f + 2.4f * ages[ti] / 120;
                 boat.boat.position = (BoatVec2) { -12 * sinf(angle), radius + 12 * cosf(angle) };
                 boat.boat.heading = angle;
                 boat.boat.velocity

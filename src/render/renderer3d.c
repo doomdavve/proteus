@@ -1,8 +1,6 @@
 #include "render/renderer3d.h"
 
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -13,14 +11,14 @@ typedef struct {
 } ProjectedVertex;
 
 bool renderer3d_begin(
-    Renderer3D *r, Color *pixels, int width, int height, View3D camera, Vector3 light_direction)
+    Renderer3D *r, BoatColor *pixels, int width, int height, View3D camera, BoatVec3 light_direction)
 {
-    Vector3 forward = Vector3Subtract(camera.target, camera.position);
-    Vector3 right = Vector3CrossProduct(camera.up, forward);
+    BoatVec3 forward = boat_vec3_sub(camera.target, camera.position);
+    BoatVec3 right = boat_vec3_cross(camera.up, forward);
     if (!pixels || width <= 0 || height <= 0 || !(camera.near_plane > 0.0f)
         || !(camera.far_plane > camera.near_plane)
-        || !(camera.vertical_fov > 0.0f && camera.vertical_fov < PI)
-        || !(Vector3Length(forward) > 0.0001f) || !(Vector3Length(right) > 0.0001f))
+        || !(camera.vertical_fov > 0.0f && camera.vertical_fov < BOAT_PI)
+        || !(boat_vec3_len(forward) > 0.0001f) || !(boat_vec3_len(right) > 0.0001f))
         return false;
     if ((size_t)width > SIZE_MAX / (size_t)height / sizeof(*r->depth))
         return false;
@@ -38,14 +36,14 @@ bool renderer3d_begin(
     r->width = width;
     r->height = height;
     r->camera = camera;
-    r->forward = Vector3Normalize(forward);
-    r->right = Vector3Normalize(right);
-    r->up = Vector3CrossProduct(r->forward, r->right);
-    r->light_direction = Vector3Normalize(light_direction);
+    r->forward = boat_vec3_norm(forward);
+    r->right = boat_vec3_norm(right);
+    r->up = boat_vec3_cross(r->forward, r->right);
+    r->light_direction = boat_vec3_norm(light_direction);
     r->ambient = 0.30f;
     r->diffuse = 0.70f;
-    r->tint = (Vector3) { 1, 1, 1 };
-    r->emissive_tint = (Vector3) { 1, 1, 1 };
+    r->tint = (BoatVec3) { 1, 1, 1 };
+    r->emissive_tint = (BoatVec3) { 1, 1, 1 };
     r->focal_length = (float)height * 0.5f / tanf(camera.vertical_fov * 0.5f);
     for (size_t i = 0; i < count; ++i)
         r->depth[i] = 0.0f;
@@ -58,14 +56,14 @@ void renderer3d_destroy(Renderer3D *r)
     *r = (Renderer3D) { 0 };
 }
 
-static Vector3 world_to_view(const Renderer3D *r, Vector3 world)
+static BoatVec3 world_to_view(const Renderer3D *r, BoatVec3 world)
 {
-    Vector3 relative = Vector3Subtract(world, r->camera.position);
-    return (Vector3) { Vector3DotProduct(relative, r->right), Vector3DotProduct(relative, r->up),
-        Vector3DotProduct(relative, r->forward) };
+    BoatVec3 relative = boat_vec3_sub(world, r->camera.position);
+    return (BoatVec3) { boat_vec3_dot(relative, r->right), boat_vec3_dot(relative, r->up),
+        boat_vec3_dot(relative, r->forward) };
 }
 
-static float plane_distance(const Renderer3D *r, Vector3 v, int plane)
+static float plane_distance(const Renderer3D *r, BoatVec3 v, int plane)
 {
     float half_width = (float)r->width * 0.5f / r->focal_length;
     float half_height = (float)r->height * 0.5f / r->focal_length;
@@ -88,17 +86,17 @@ static float plane_distance(const Renderer3D *r, Vector3 v, int plane)
 // Sutherland-Hodgman clipping before projection keeps near-camera and offscreen geometry safe.
 // A triangle gains at most one vertex per plane: nine vertices after all six planes.
 static int clip_polygon(
-    const Renderer3D *r, const Vector3 *input, int count, Vector3 *output, int plane)
+    const Renderer3D *r, const BoatVec3 *input, int count, BoatVec3 *output, int plane)
 {
     int result = 0;
-    Vector3 previous = input[count - 1];
+    BoatVec3 previous = input[count - 1];
     float previous_distance = plane_distance(r, previous, plane);
     for (int i = 0; i < count; ++i) {
-        Vector3 current = input[i];
+        BoatVec3 current = input[i];
         float distance = plane_distance(r, current, plane);
         if ((distance >= 0.0f) != (previous_distance >= 0.0f)) {
             float t = previous_distance / (previous_distance - distance);
-            output[result++] = Vector3Lerp(previous, current, t);
+            output[result++] = boat_vec3_lerp(previous, current, t);
         }
         if (distance >= 0.0f)
             output[result++] = current;
@@ -108,7 +106,7 @@ static int clip_polygon(
     return result;
 }
 
-static ProjectedVertex project(const Renderer3D *r, Vector3 v)
+static ProjectedVertex project(const Renderer3D *r, BoatVec3 v)
 {
     float inverse_z = 1.0f / v.z;
     return (ProjectedVertex) { (float)r->width * 0.5f + v.x * r->focal_length * inverse_z,
@@ -122,15 +120,15 @@ static float edge(ProjectedVertex a, ProjectedVertex b, float x, float y)
 
 // Recover world position from reciprocal depth so texture and light stay perspective-correct
 // even on clipped triangles. World-aligned mapping also keeps adjacent boxes at one texel scale.
-static Color shade_material(const Renderer3D *r, const Material3D *material, Vector3 normal,
+static BoatColor shade_material(const Renderer3D *r, const Material3D *material, BoatVec3 normal,
     float px, float py, float inverse_z)
 {
     float z = 1.0f / inverse_z;
     float vx = (px - (float)r->width * 0.5f) * z / r->focal_length;
     float vy = ((float)r->height * 0.5f - py) * z / r->focal_length;
-    Vector3 world = Vector3Add(r->camera.position,
-        Vector3Add(Vector3Scale(r->forward, z),
-            Vector3Add(Vector3Scale(r->right, vx), Vector3Scale(r->up, vy))));
+    BoatVec3 world = boat_vec3_add(r->camera.position,
+        boat_vec3_add(boat_vec3_scale(r->forward, z),
+            boat_vec3_add(boat_vec3_scale(r->right, vx), boat_vec3_scale(r->up, vy))));
     float u, v;
     if (fabsf(normal.y) > fabsf(normal.x) && fabsf(normal.y) > fabsf(normal.z)) {
         u = world.x;
@@ -153,30 +151,29 @@ static Color shade_material(const Renderer3D *r, const Material3D *material, Vec
         // Select a palette ramp from the frame's flat light, matching the untextured path.
         // The palette already carries brightness, so the tint is applied once after selection.
         float light
-            = r->ambient + r->diffuse * fmaxf(0, Vector3DotProduct(normal, r->light_direction));
-        Vector3 delta = Vector3Subtract(r->point_light.position, world);
-        float distance_squared = Vector3DotProduct(delta, delta);
+            = r->ambient + r->diffuse * fmaxf(0, boat_vec3_dot(normal, r->light_direction));
+        BoatVec3 delta = boat_vec3_sub(r->point_light.position, world);
+        float distance_squared = boat_vec3_dot(delta, delta);
         float radius = r->point_light.radius;
         if (radius > 0 && distance_squared < radius * radius) {
             float distance = sqrtf(fmaxf(distance_squared, 0.0001f));
-            float incidence = fmaxf(0, Vector3DotProduct(normal, delta) / distance);
+            float incidence = fmaxf(0, boat_vec3_dot(normal, delta) / distance);
             float attenuation = 1.0f - distance / radius;
             light += r->point_light.intensity * incidence * attenuation * attenuation;
         }
         level = (int)(fminf(1, fmaxf(0, light)) * 15.0f);
     }
     unsigned char texel = material->texels[ty * material->width + tx];
-    Color color = material->palette[level * 16 + texel];
+    BoatColor color = material->palette[level * 16 + texel];
     // Emissive textures are unlit and follow the frame's unlit tint; ordinary textures follow
     // the frame's colour tint.
-    Vector3 tint = material->emissive ? r->emissive_tint : r->tint;
-    return (Color) { (unsigned char)fminf(255, color.r * tint.x),
-        (unsigned char)fminf(255, color.g * tint.y), (unsigned char)fminf(255, color.b * tint.z),
-        255 };
+    BoatVec3 tint = material->emissive ? r->emissive_tint : r->tint;
+    return (BoatColor) { (uint8_t)fminf(255, color.r * tint.x),
+        (uint8_t)fminf(255, color.g * tint.y), (uint8_t)fminf(255, color.b * tint.z), 255 };
 }
 
-static void rasterize(Renderer3D *r, Vector3 va, Vector3 vb, Vector3 vc, Color color,
-    const Material3D *material, Vector3 normal)
+static void rasterize(Renderer3D *r, BoatVec3 va, BoatVec3 vb, BoatVec3 vc, BoatColor color,
+    const Material3D *material, BoatVec3 normal)
 {
     ProjectedVertex a = project(r, va), b = project(r, vb), c = project(r, vc);
     float area = edge(a, b, c.x, c.y);
@@ -199,7 +196,7 @@ static void rasterize(Renderer3D *r, Vector3 va, Vector3 vb, Vector3 vc, Color c
                     = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
                 if ((bayer[(y & 3) * 4 + (x & 3)] + .5f) / 16 >= r->ghost_opacity)
                     continue;
-                color = (Color) { 90, 240, 255, 255 };
+                color = (BoatColor) { 90, 240, 255, 255 };
             }
             // Reciprocal view depth is linear in screen space; view depth itself is not.
             float inverse_z = wa * a.inverse_z + wb * b.inverse_z + wc * c.inverse_z;
@@ -217,44 +214,42 @@ static void rasterize(Renderer3D *r, Vector3 va, Vector3 vb, Vector3 vc, Color c
 static void draw_mesh_list(Renderer3D *r, const Mesh3D *mesh, const unsigned int *list,
     size_t count, Transform3D transform, const Material3D *material, bool emissive)
 {
-    Matrix rotation = MatrixRotateXYZ(boat_vec3_to_rl(transform.rotation));
+    BoatMat4 rotation = boat_mat4_rotate_xyz(transform.rotation);
     ++r->stats.meshes;
     r->stats.triangles += count;
     for (size_t i = 0; i < count; ++i) {
         const Triangle3D *triangle = &mesh->triangles[list ? list[i] : i];
-        Vector3 world[3];
+        BoatVec3 world[3];
         for (int j = 0; j < 3; ++j) {
-            Vector3 scaled = Vector3Multiply(boat_vec3_to_rl(mesh->vertices[triangle->vertices[j]]),
-                boat_vec3_to_rl(transform.scale));
-            world[j] = Vector3Add(
-                Vector3Transform(scaled, rotation), boat_vec3_to_rl(transform.position));
+            BoatVec3 scaled
+                = boat_vec3_mul(mesh->vertices[triangle->vertices[j]], transform.scale);
+            world[j] = boat_vec3_add(boat_vec3_transform(scaled, rotation), transform.position);
         }
         // Deriving the normal after transforming also handles nonuniform building scales.
-        Vector3 normal = Vector3Normalize(Vector3CrossProduct(
-            Vector3Subtract(world[1], world[0]), Vector3Subtract(world[2], world[0])));
-        if (Vector3DotProduct(normal, Vector3Subtract(r->camera.position, world[0])) <= 0)
+        BoatVec3 normal = boat_vec3_norm(
+            boat_vec3_cross(boat_vec3_sub(world[1], world[0]), boat_vec3_sub(world[2], world[0])));
+        if (boat_vec3_dot(normal, boat_vec3_sub(r->camera.position, world[0])) <= 0)
             continue;
         ++r->stats.front_triangles;
-        Vector3 light = r->emissive_tint;
+        BoatVec3 light = r->emissive_tint;
         if (!emissive) {
             float brightness
-                = r->ambient + r->diffuse * fmaxf(0, Vector3DotProduct(normal, r->light_direction));
-            light = (Vector3) { fminf(1, brightness * r->tint.x), fminf(1, brightness * r->tint.y),
+                = r->ambient + r->diffuse * fmaxf(0, boat_vec3_dot(normal, r->light_direction));
+            light = (BoatVec3) { fminf(1, brightness * r->tint.x), fminf(1, brightness * r->tint.y),
                 fminf(1, brightness * r->tint.z) };
         }
-        Color color = { (unsigned char)(triangle->color.r * light.x),
-            (unsigned char)(triangle->color.g * light.y),
-            (unsigned char)(triangle->color.b * light.z), 255 };
-        Vector3 buffers[2][12];
+        BoatColor color = { (uint8_t)(triangle->color.r * light.x),
+            (uint8_t)(triangle->color.g * light.y), (uint8_t)(triangle->color.b * light.z), 255 };
+        BoatVec3 buffers[2][12];
         for (int j = 0; j < 3; ++j)
             buffers[0][j] = world_to_view(r, world[j]);
-        int count = 3, source = 0;
-        for (int plane = 0; plane < 6 && count >= 3; ++plane) {
-            count = clip_polygon(r, buffers[source], count, buffers[1 - source], plane);
+        int poly_count = 3, source = 0;
+        for (int plane = 0; plane < 6 && poly_count >= 3; ++plane) {
+            poly_count = clip_polygon(r, buffers[source], poly_count, buffers[1 - source], plane);
             source = 1 - source;
         }
-        r->stats.rasterized += count >= 3 ? (size_t)count - 2 : 0;
-        for (int j = 1; j + 1 < count; ++j)
+        r->stats.rasterized += poly_count >= 3 ? (size_t)poly_count - 2 : 0;
+        for (int j = 1; j + 1 < poly_count; ++j)
             rasterize(r, buffers[source][0], buffers[source][j], buffers[source][j + 1], color,
                 material, normal);
     }
@@ -272,7 +267,7 @@ void renderer3d_draw_mesh_triangles(
     draw_mesh_list(r, mesh, triangles, count, (Transform3D) { .scale = { 1, 1, 1 } }, NULL, false);
 }
 
-bool renderer3d_box_visible(Renderer3D *r, Vector3 min, Vector3 max)
+bool renderer3d_box_visible(Renderer3D *r, BoatVec3 min, BoatVec3 max)
 {
     if (r->culling_disabled)
         return true;
@@ -280,8 +275,8 @@ bool renderer3d_box_visible(Renderer3D *r, Vector3 min, Vector3 max)
     // all eight corners are outside of. The margin covers rounding against its own vertices.
     int outside[6] = { 0 };
     for (int i = 0; i < 8; ++i) {
-        Vector3 v = world_to_view(
-            r, (Vector3) { i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z });
+        BoatVec3 v = world_to_view(
+            r, (BoatVec3) { i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z });
         for (int plane = 0; plane < 6; ++plane)
             outside[plane] += plane_distance(r, v, plane) < -.01f;
     }
@@ -304,7 +299,7 @@ void renderer3d_draw_emissive_mesh(Renderer3D *r, const Mesh3D *mesh, Transform3
 }
 
 static void draw_box(
-    Renderer3D *r, Transform3D transform, Color color, const Material3D *material, bool emissive)
+    Renderer3D *r, Transform3D transform, BoatColor color, const Material3D *material, bool emissive)
 {
     static const BoatVec3 vertices[] = {
         { -0.5f, -0.5f, -0.5f },
@@ -316,31 +311,30 @@ static void draw_box(
         { 0.5f, 0.5f, 0.5f },
         { -0.5f, 0.5f, 0.5f },
     };
-    BoatColor bc = boat_color_from_rl(color);
     Triangle3D triangles[] = {
-        { { 0, 2, 1 }, bc },
-        { { 0, 3, 2 }, bc },
-        { { 5, 7, 4 }, bc },
-        { { 5, 6, 7 }, bc },
-        { { 4, 3, 0 }, bc },
-        { { 4, 7, 3 }, bc },
-        { { 1, 6, 5 }, bc },
-        { { 1, 2, 6 }, bc },
-        { { 3, 6, 2 }, bc },
-        { { 3, 7, 6 }, bc },
-        { { 4, 1, 5 }, bc },
-        { { 4, 0, 1 }, bc },
+        { { 0, 2, 1 }, color },
+        { { 0, 3, 2 }, color },
+        { { 5, 7, 4 }, color },
+        { { 5, 6, 7 }, color },
+        { { 4, 3, 0 }, color },
+        { { 4, 7, 3 }, color },
+        { { 1, 6, 5 }, color },
+        { { 1, 2, 6 }, color },
+        { { 3, 6, 2 }, color },
+        { { 3, 7, 6 }, color },
+        { { 4, 1, 5 }, color },
+        { { 4, 0, 1 }, color },
     };
     Mesh3D mesh = { vertices, triangles, sizeof(triangles) / sizeof(triangles[0]) };
     draw_mesh(r, &mesh, transform, material, emissive);
 }
 
-void renderer3d_draw_emissive_box(Renderer3D *r, Transform3D transform, Color color)
+void renderer3d_draw_emissive_box(Renderer3D *r, Transform3D transform, BoatColor color)
 {
     draw_box(r, transform, color, NULL, true);
 }
 
-void renderer3d_draw_box(Renderer3D *r, Transform3D transform, Color color)
+void renderer3d_draw_box(Renderer3D *r, Transform3D transform, BoatColor color)
 {
     draw_box(r, transform, color, NULL, false);
 }
@@ -350,5 +344,5 @@ void renderer3d_draw_textured_box(Renderer3D *r, Transform3D transform, const Ma
     if (!material || !material->texels || !material->palette || material->width <= 0
         || material->height <= 0 || !(material->texels_per_unit > 0))
         return;
-    draw_box(r, transform, WHITE, material, false);
+    draw_box(r, transform, (BoatColor) { 255, 255, 255, 255 }, material, false);
 }

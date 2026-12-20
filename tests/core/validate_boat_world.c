@@ -148,8 +148,8 @@ static int views(void)
     static WaterfrontSceneFrame frame;
     Renderer3D renderer = { 0 };
     BoatCpuView cpu_view = { 0 };
-    Color *pixels = malloc(320 * 200 * sizeof(*pixels));
-    Color *again = malloc(320 * 200 * sizeof(*again));
+    BoatColor *pixels = malloc(320 * 200 * sizeof(*pixels));
+    BoatColor *again = malloc(320 * 200 * sizeof(*again));
     CHECK(pixels && again);
     boat_scene_frame(
         SESSION_VIEW(&session), &session.presentation, &session.world, BOAT_CAMERA_DEFAULT, &frame);
@@ -267,7 +267,7 @@ static int render_rates(void)
         drive(&reference, tick);
     Renderer3D renderer = { 0 };
     BoatCpuView cpu_view = { 0 };
-    Color *pixels = malloc(320 * 200 * sizeof(*pixels));
+    BoatColor *pixels = malloc(320 * 200 * sizeof(*pixels));
     CHECK(pixels);
     const int rates[] = { 30, 60, 144 };
     for (size_t r = 0; r < sizeof(rates) / sizeof(*rates); ++r) {
@@ -308,7 +308,7 @@ static int view_binding(void)
     Renderer3D ra = { 0 }, rb = { 0 }, rc = { 0 };
     BoatCpuView a = { 0 }, b = { 0 }, c = { 0 };
     size_t size = 320 * 200 * sizeof(Color);
-    Color *first = malloc(size), *pixels = malloc(size), *harbor_pixels = malloc(size);
+    BoatColor *first = malloc(size), *pixels = malloc(size), *harbor_pixels = malloc(size);
     CHECK(first && pixels && harbor_pixels);
     BoatCamera camera = BOAT_CAMERA_DEFAULT;
     CHECK(boat_draw(
@@ -398,7 +398,7 @@ static void participant_drive(Participant *p, int ticks)
 }
 
 // Physics and frame hashes of one phase, drawn through the participant's own view.
-static bool participant_record(Participant *p, Renderer3D *renderer, Color *pixels,
+static bool participant_record(Participant *p, Renderer3D *renderer, BoatColor *pixels,
     const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
     const BoatViewState *ghost)
 {
@@ -434,7 +434,7 @@ static bool participant_start(Participant *p, const Script *script)
 // Phase 0 drives; 1 respawns and drives; 2 restarts (the basin's course too) and drives;
 // 3 views the recorded run from a playback world on the same owner, with the live boat as
 // its ghost.
-static bool participant_phase(Participant *p, int phase, Renderer3D *renderer, Color *pixels)
+static bool participant_phase(Participant *p, int phase, Renderer3D *renderer, BoatColor *pixels)
 {
     BoatSession *s = &p->session;
     if (phase == 1)
@@ -488,7 +488,7 @@ static int lifecycle(void)
     static Participant solo, slots[3];
     uint64_t reference[SCRIPTS][8];
     Renderer3D renderer = { 0 };
-    Color *pixels = malloc(320 * 200 * sizeof(*pixels));
+    BoatColor *pixels = malloc(320 * 200 * sizeof(*pixels));
     CHECK(pixels);
     for (int i = 0; i < SCRIPTS; ++i) {
         Renderer3D own = { 0 };
@@ -553,20 +553,25 @@ static int lifecycle(void)
 }
 
 // Full-reference sky mapping for the basin's CPU camera (independent traversal and storage).
-static Color basin_reference_sky(
-    Image reference, View3D camera, int width, int height, int x, int y)
+static bool color_equal(BoatColor a, BoatColor b)
 {
-    Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-    Vector3 right = Vector3Normalize(Vector3CrossProduct(camera.up, forward));
-    Vector3 up = Vector3CrossProduct(forward, right);
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+static BoatColor basin_reference_sky(
+    BoatImage reference, View3D camera, int width, int height, int x, int y)
+{
+    BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(camera.target, camera.position));
+    BoatVec3 right = boat_vec3_norm(boat_vec3_cross(camera.up, forward));
+    BoatVec3 up = boat_vec3_cross(forward, right);
     float scale = 2 * tanf(camera.vertical_fov * .5f) / height;
-    Vector3 row = Vector3Add(forward, Vector3Scale(up, (height * .5f - y - .5f) * scale));
-    Vector3 ray
-        = Vector3Normalize(Vector3Add(row, Vector3Scale(right, (x + .5f - width * .5f) * scale)));
-    float u = atan2f(ray.x, ray.z) / (2 * PI) + .5f;
+    BoatVec3 row = boat_vec3_add(forward, boat_vec3_scale(up, (height * .5f - y - .5f) * scale));
+    BoatVec3 ray = boat_vec3_norm(
+        boat_vec3_add(row, boat_vec3_scale(right, (x + .5f - width * .5f) * scale)));
+    float u = atan2f(ray.x, ray.z) / (2 * BOAT_PI) + .5f;
     int sx = (int)(u * reference.width) % reference.width;
-    int sy = (int)Clamp((1 - ray.y) * .5f * reference.height, 0, reference.height - 1);
-    return ((const Color *)reference.data)[sy * reference.width + sx];
+    int sy = (int)boat_clamp((1 - ray.y) * .5f * reference.height, 0, reference.height - 1);
+    return ((const BoatColor *)reference.pixels)[sy * reference.width + sx];
 }
 
 // The basin now shares the mapped scene's sky, sun direction, ambient/direct/tint and water
@@ -581,7 +586,7 @@ static int cpu_basin_lighting(void)
         drive(&session, tick);
     Renderer3D renderer = { 0 };
     BoatCpuView cpu = { 0 };
-    Color pixels[320 * 200], again[320 * 200];
+    BoatColor pixels[320 * 200], again[320 * 200];
     boat_scene_frame(
         SESSION_VIEW(&session), &session.presentation, &session.world, BOAT_CAMERA_DEFAULT, &frame);
 
@@ -592,10 +597,9 @@ static int cpu_basin_lighting(void)
     cpu.hour_set = true;
     CHECK(boat_draw(&renderer, &cpu, pixels, 320, 200, SESSION_VIEW(&session),
         &session.presentation, &session.world, BOAT_CAMERA_DEFAULT));
-    Image reference = waterfront_sky_image(&dawn);
+    BoatImage reference = waterfront_sky_image(&dawn);
     for (int x = 0; x < 320; ++x)
-        CHECK(
-            ColorIsEqual(pixels[x], basin_reference_sky(reference, frame.camera, 320, 200, x, 0)));
+        CHECK(color_equal(pixels[x], basin_reference_sky(reference, frame.camera, 320, 200, x, 0)));
 
     // A wrapped hour is the same sky; a direct/backward seek is deterministic and not stale.
     cpu.hour = 30.5f;
@@ -618,16 +622,16 @@ static int cpu_basin_lighting(void)
     cpu.hour = 18.5f;
     CHECK(boat_draw(&renderer, &cpu, again, 320, 200, SESSION_VIEW(&session), &session.presentation,
         &session.world, BOAT_CAMERA_DEFAULT));
-    Color base = { 36, 107, 125, 255 };
-    Vector3 tint = Vector3Multiply(afternoon.cpu_tint, afternoon.water);
+    BoatColor base = { 36, 107, 125, 255 };
+    BoatVec3 tint = boat_vec3_mul(afternoon.cpu_tint, afternoon.water);
     float brightness
         = afternoon.cpu_ambient + afternoon.cpu_direct * fmaxf(0, afternoon.sun_direction.y);
-    Color water = { (unsigned char)(base.r * fminf(1, brightness * tint.x)),
+    BoatColor water = { (unsigned char)(base.r * fminf(1, brightness * tint.x)),
         (unsigned char)(base.g * fminf(1, brightness * tint.y)),
         (unsigned char)(base.b * fminf(1, brightness * tint.z)), 255 };
     int matching = 0;
     for (int i = 0; i < 320 * 200; ++i)
-        matching += ColorIsEqual(again[i], water);
+        matching += color_equal(again[i], water);
     CHECK(matching > 500);
 
     // The mapped CPU flat-water path uses the same one-time tint ordering. Its unchanged water
@@ -639,17 +643,17 @@ static int cpu_basin_lighting(void)
     boat_session_init(&mapped, test_world(TEST_RIVER), (BoatWater) { 0 });
     CHECK(boat_draw(&renderer, &mapped_cpu, again, 320, 200, SESSION_VIEW(&mapped),
         &mapped.presentation, &mapped.world, BOAT_CAMERA_DEFAULT));
-    Color mapped_base = { 45, 79, 104, 255 };
+    BoatColor mapped_base = { 45, 79, 104, 255 };
     WaterfrontLighting noon;
     CHECK(waterfront_lighting_hour(12, &noon));
-    Vector3 day_tint = Vector3Multiply(noon.cpu_tint, noon.water);
+    BoatVec3 day_tint = boat_vec3_mul(noon.cpu_tint, noon.water);
     float day_brightness = noon.cpu_ambient + noon.cpu_direct * fmaxf(0, noon.sun_direction.y);
-    Color mapped_day = { (unsigned char)(mapped_base.r * fminf(1, day_brightness * day_tint.x)),
+    BoatColor mapped_day = { (unsigned char)(mapped_base.r * fminf(1, day_brightness * day_tint.x)),
         (unsigned char)(mapped_base.g * fminf(1, day_brightness * day_tint.y)),
         (unsigned char)(mapped_base.b * fminf(1, day_brightness * day_tint.z)), 255 };
     int mapped_matching = 0;
     for (int i = 0; i < 320 * 200; ++i)
-        mapped_matching += ColorIsEqual(again[i], mapped_day);
+        mapped_matching += color_equal(again[i], mapped_day);
     CHECK(noon.water.x == 1 && noon.water.y == 1 && noon.water.z == 1);
     CHECK(mapped_matching > 500);
 
@@ -658,16 +662,16 @@ static int cpu_basin_lighting(void)
     mapped_cpu.hour = 18.5f;
     CHECK(boat_draw(&renderer, &mapped_cpu, again, 320, 200, SESSION_VIEW(&mapped),
         &mapped.presentation, &mapped.world, BOAT_CAMERA_DEFAULT));
-    Vector3 mapped_tint = Vector3Multiply(afternoon.cpu_tint, afternoon.water);
+    BoatVec3 mapped_tint = boat_vec3_mul(afternoon.cpu_tint, afternoon.water);
     float mapped_brightness
         = afternoon.cpu_ambient + afternoon.cpu_direct * fmaxf(0, afternoon.sun_direction.y);
-    Color mapped_afternoon
+    BoatColor mapped_afternoon
         = { (unsigned char)(mapped_base.r * fminf(1, mapped_brightness * mapped_tint.x)),
               (unsigned char)(mapped_base.g * fminf(1, mapped_brightness * mapped_tint.y)),
               (unsigned char)(mapped_base.b * fminf(1, mapped_brightness * mapped_tint.z)), 255 };
     int mapped_afternoon_matching = 0;
     for (int i = 0; i < 320 * 200; ++i)
-        mapped_afternoon_matching += ColorIsEqual(again[i], mapped_afternoon);
+        mapped_afternoon_matching += color_equal(again[i], mapped_afternoon);
     CHECK(mapped_afternoon_matching > 500);
     CHECK(renderer.tint.x == afternoon.cpu_tint.x && renderer.tint.y == afternoon.cpu_tint.y
         && renderer.tint.z == afternoon.cpu_tint.z);

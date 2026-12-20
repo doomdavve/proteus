@@ -4,6 +4,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_archipelago_view.h"
+#include "render/boat_raylib_types.h"
 #include "render/waterfront_grade.h"
 #include "rlgl.h"
 
@@ -324,8 +325,8 @@ static void draw_props(BoatGpu *gpu, const BoatViewProps *props, View3D view, bo
         gpu->failed = true;
         return;
     }
-    Camera3D ray
-        = { view.position, view.target, view.up, view.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
+    Camera3D ray = { boat_vec3_to_rl(view.position), boat_vec3_to_rl(view.target),
+        boat_vec3_to_rl(view.up), view.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
     BeginMode3D(ray);
     // The basin keeps the game's mirrored presentation basis; mapped worlds are not mirrored.
     Matrix projection = MatrixPerspective(
@@ -426,7 +427,7 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
         Mesh *mesh = &gpu->wave_mesh;
         if (!mesh->vaoId || !Vector2Equals(center, gpu->wave_center) || map != gpu->wave_map
             || generation != gpu->wave_generation) {
-            Vector2 world_center = { -boat->position.x, boat->position.y };
+            BoatVec2 world_center = { -boat->position.x, boat->position.y };
             const Mesh3D *surface = (world->water.objects || world->water.traffic_objects)
                 ? boat_water_patch_arcade(&gpu->water_mesh, map, world_center)
                 : boat_water_patch(&gpu->water_mesh, map, world_center);
@@ -478,7 +479,7 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
             target.texture.height, &frame.lighting);
     float overcast = boat_view_overcast(view, world);
     if (overcast > 0) {
-        Color tint = BOAT_VIEW_STORM_LIGHT;
+        Color tint = boat_color_to_rl(BOAT_VIEW_STORM_LIGHT);
         tint.a = (unsigned char)(overcast * 255 + .5f);
         DrawRectangle(0, 0, target.texture.width, target.texture.height, tint);
     }

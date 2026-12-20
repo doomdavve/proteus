@@ -1,8 +1,6 @@
 #include "render/boat_water_mesh.h"
 #include "core/boat_generated_world.h"
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
+#include "core/boat_math.h"
 
 #include <limits.h>
 #include <math.h>
@@ -17,7 +15,7 @@ const BoatMapDescription *boat_water_render_map(const BoatMapDescription *map)
     return generated ? generated->water_surface : map;
 }
 
-static bool surface_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c)
+static bool surface_triangle(Surface *s, BoatVec3 a, BoatVec3 b, BoatVec3 c)
 {
     if (s->count == s->capacity) {
         size_t capacity = s->capacity ? s->capacity * 2 : 1024;
@@ -32,24 +30,24 @@ static bool surface_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c)
         s->capacity = capacity;
     }
     unsigned int i = (unsigned int)(s->count * 3);
-    s->vertices[i] = boat_vec3_from_rl(a);
-    s->vertices[i + 1] = boat_vec3_from_rl(b);
-    s->vertices[i + 2] = boat_vec3_from_rl(c);
+    s->vertices[i] = a;
+    s->vertices[i + 1] = b;
+    s->vertices[i + 2] = c;
     s->triangles[s->count++] = (Triangle3D) { .vertices = { i, i + 1, i + 2 } };
     return true;
 }
 
-static bool subdivide(Surface *s, Vector3 a, Vector3 b, Vector3 c, int depth)
+static bool subdivide(Surface *s, BoatVec3 a, BoatVec3 b, BoatVec3 c, int depth)
 {
     // CPU reference retains its original two-unit tessellation and displacement.
-    float ab = Vector3DistanceSqr(a, b), bc = Vector3DistanceSqr(b, c);
-    float ca = Vector3DistanceSqr(c, a);
+    float ab = boat_vec3_dist_sqr(a, b), bc = boat_vec3_dist_sqr(b, c);
+    float ca = boat_vec3_dist_sqr(c, a);
     if (depth < 24 && fmaxf(ab, fmaxf(bc, ca)) > 4) {
         if (bc > ab && bc >= ca)
             return subdivide(s, b, c, a, depth);
         if (ca > ab && ca > bc)
             return subdivide(s, c, a, b, depth);
-        Vector3 mid = Vector3Scale(Vector3Add(a, b), .5f);
+        BoatVec3 mid = boat_vec3_scale(boat_vec3_add(a, b), .5f);
         return subdivide(s, a, mid, c, depth + 1) && subdivide(s, mid, b, c, depth + 1);
     }
     return surface_triangle(s, a, b, c);
@@ -92,20 +90,20 @@ static void cache_bind(BoatWaterMeshCache *cache, const BoatMapDescription *map)
 
 // Clip a convex polygon against one axis-aligned cell edge, retaining input winding.
 static int clip_edge(
-    const Vector3 *input, int count, Vector3 *output, int axis, float edge, bool greater)
+    const BoatVec3 *input, int count, BoatVec3 *output, int axis, float edge, bool greater)
 {
     int written = 0;
     if (!count)
         return 0;
-    Vector3 a = input[count - 1];
+    BoatVec3 a = input[count - 1];
     float da = (axis ? a.z : a.x) - edge;
     for (int i = 0; i < count; ++i) {
-        Vector3 b = input[i];
+        BoatVec3 b = input[i];
         float db = (axis ? b.z : b.x) - edge;
         bool inside_a = greater ? da >= 0 : da <= 0;
         bool inside_b = greater ? db >= 0 : db <= 0;
         if (inside_a != inside_b) {
-            Vector3 p = Vector3Lerp(a, b, da / (da - db));
+            BoatVec3 p = boat_vec3_lerp(a, b, da / (da - db));
             if (axis)
                 p.z = edge;
             else
@@ -130,12 +128,12 @@ static int compare_ids(const void *a, const void *b)
 }
 
 // Water triangles of MAP in mesh order: the leading y = 0 triangles, or the two basin ones.
-static const Vector3 basin_water[2][3] = {
+static const BoatVec3 basin_water[2][3] = {
     { { -120, 0, -80 }, { -120, 0, 80 }, { 120, 0, 80 } },
     { { -120, 0, -80 }, { 120, 0, 80 }, { 120, 0, -80 } },
 };
 
-static void water_triangle(const BoatMapDescription *map, size_t i, Vector3 out[3])
+static void water_triangle(const BoatMapDescription *map, size_t i, BoatVec3 out[3])
 {
     if (!map) {
         for (int j = 0; j < 3; ++j)
@@ -144,7 +142,7 @@ static void water_triangle(const BoatMapDescription *map, size_t i, Vector3 out[
     }
     Triangle3D t = map->mesh->triangles[i];
     for (int j = 0; j < 3; ++j)
-        out[j] = boat_vec3_to_rl(map->mesh->vertices[t.vertices[j]]);
+        out[j] = map->mesh->vertices[t.vertices[j]];
 }
 
 static size_t water_triangle_count(const BoatMapDescription *map)
@@ -174,7 +172,7 @@ static void index_destroy(BoatWaterIndex *index)
 
 // Call VISIT(context, cell) for each grid cell whose square the triangle overlaps, row by row.
 static void index_cover(
-    const BoatWaterIndex *index, const Vector3 t[3], void (*visit)(void *, int), void *context)
+    const BoatWaterIndex *index, const BoatVec3 t[3], void (*visit)(void *, int), void *context)
 {
     float min_z = fminf(t[0].z, fminf(t[1].z, t[2].z));
     float max_z = fmaxf(t[0].z, fmaxf(t[1].z, t[2].z));
@@ -183,7 +181,7 @@ static void index_cover(
     row0 = row0 < 0 ? 0 : row0;
     row1 = row1 >= index->rows ? index->rows - 1 : row1;
     for (int row = row0; row <= row1; ++row) {
-        Vector3 band[12], clipped[12];
+        BoatVec3 band[12], clipped[12];
         float bottom = index->origin.y + row * index->cell;
         int count = clip_edge(t, 3, clipped, 1, bottom, true);
         count = clip_edge(clipped, count, band, 1, bottom + index->cell, false);
@@ -226,7 +224,7 @@ static bool index_build(BoatWaterIndex *index, const BoatMapDescription *map)
     size_t count = water_triangle_count(map);
     float min_x = INFINITY, min_z = INFINITY, max_x = -INFINITY, max_z = -INFINITY;
     for (size_t i = 0; i < count; ++i) {
-        Vector3 t[3];
+        BoatVec3 t[3];
         water_triangle(map, i, t);
         for (int j = 0; j < 3; ++j) {
             min_x = fminf(min_x, t[j].x);
@@ -241,7 +239,7 @@ static bool index_build(BoatWaterIndex *index, const BoatMapDescription *map)
         index->ready = true;
         return true;
     }
-    index->origin = (Vector2) { floorf(min_x / index->cell) * index->cell,
+    index->origin = (BoatVec2) { floorf(min_x / index->cell) * index->cell,
         floorf(min_z / index->cell) * index->cell };
     index->columns = (int)floorf((max_x - index->origin.x) / index->cell) + 1;
     index->rows = (int)floorf((max_z - index->origin.y) / index->cell) + 1;
@@ -254,7 +252,7 @@ static bool index_build(BoatWaterIndex *index, const BoatMapDescription *map)
     IndexFill fill = { .index = index };
     for (int pass = 0; pass < 2; ++pass) {
         for (size_t i = 0; i < count; ++i) {
-            Vector3 t[3];
+            BoatVec3 t[3];
             water_triangle(map, i, t);
             fill.triangle = (unsigned int)i;
             index_cover(index, t, pass ? index_fill_cell : index_count_cell, &fill);
@@ -302,9 +300,9 @@ static bool index_gather(BoatWaterIndex *index, int col0, int row0, int col1, in
         for (int col = col0; col <= col1; ++col) {
             int cell = row * index->columns + col;
             if (visible && index->first[cell] != index->first[cell + 1]) {
-                Vector3 min = { index->origin.x + col * index->cell, -BOAT_WATER_VISIBLE_PAD,
+                BoatVec3 min = { index->origin.x + col * index->cell, -BOAT_WATER_VISIBLE_PAD,
                     index->origin.y + row * index->cell };
-                Vector3 max = { min.x + index->cell, BOAT_WATER_VISIBLE_PAD, min.z + index->cell };
+                BoatVec3 max = { min.x + index->cell, BOAT_WATER_VISIBLE_PAD, min.z + index->cell };
                 if (!visible(context, min, max))
                     continue;
             }
@@ -354,7 +352,7 @@ static int patch_cell(float coordinate, bool fine)
     return 112 + (int)floorf((coordinate - 120) / 1.5f);
 }
 
-static bool patch_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c, Vector2 origin, bool fine)
+static bool patch_triangle(Surface *s, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec2 origin, bool fine)
 {
     int last = fine ? 159 : 127;
     int min_z = patch_cell(fminf(a.z, fminf(b.z, c.z)) - origin.y, fine);
@@ -363,7 +361,7 @@ static bool patch_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c, Vector2 
     max_z = max_z > last ? last : max_z;
     for (int z = min_z; z <= max_z; ++z) {
         float bottom = origin.y + patch_coordinate(z, fine);
-        Vector3 triangle[3] = { a, b, c }, strip[12], temporary[12];
+        BoatVec3 triangle[3] = { a, b, c }, strip[12], temporary[12];
         int strip_count = clip_edge(triangle, 3, temporary, 1, bottom, true);
         strip_count = clip_edge(
             temporary, strip_count, strip, 1, origin.y + patch_coordinate(z + 1, fine), false);
@@ -382,12 +380,12 @@ static bool patch_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c, Vector2 
         max_x = max_x > last ? last : max_x;
         for (int x = min_x; x <= max_x; ++x) {
             float left = origin.x + patch_coordinate(x, fine);
-            Vector3 p[12], q[12];
+            BoatVec3 p[12], q[12];
             int count = clip_edge(strip, strip_count, q, 0, left, true);
             count = clip_edge(q, count, p, 0, origin.x + patch_coordinate(x + 1, fine), false);
             for (int j = 1; j + 1 < count; ++j) {
-                Vector3 ab = Vector3Subtract(p[j], p[0]);
-                Vector3 ac = Vector3Subtract(p[j + 1], p[0]);
+                BoatVec3 ab = boat_vec3_sub(p[j], p[0]);
+                BoatVec3 ac = boat_vec3_sub(p[j + 1], p[0]);
                 if (fabsf(ab.x * ac.z - ab.z * ac.x) < 1e-7f)
                     continue;
                 if (!surface_triangle(s, p[0], p[j], p[j + 1]))
@@ -399,15 +397,15 @@ static bool patch_triangle(Surface *s, Vector3 a, Vector3 b, Vector3 c, Vector2 
 }
 
 static const Mesh3D *water_patch(
-    BoatWaterMeshCache *cache, const BoatMapDescription *map, Vector2 world_center, bool fine)
+    BoatWaterMeshCache *cache, const BoatMapDescription *map, BoatVec2 world_center, bool fine)
 {
     cache_bind(cache, map);
     Surface *s = &cache->patches[fine];
-    Vector2 center = { roundf(world_center.x / 12) * 12, roundf(world_center.y / 12) * 12 };
-    if (s->count && Vector2Equals(center, cache->patch_centers[fine]))
+    BoatVec2 center = { roundf(world_center.x / 12) * 12, roundf(world_center.y / 12) * 12 };
+    if (s->count && boat_vec2_equals(center, cache->patch_centers[fine]))
         return &s->mesh;
     s->count = 0;
-    Vector2 origin = { center.x - 96, center.y - 96 };
+    BoatVec2 origin = { center.x - 96, center.y - 96 };
     if (!cache->index.ready && !index_build(&cache->index, map))
         return NULL;
     BoatWaterIndex *index = &cache->index;
@@ -426,7 +424,7 @@ static const Mesh3D *water_patch(
             &count);
     }
     for (size_t i = 0; ok && i < count; ++i) {
-        Vector3 t[3];
+        BoatVec3 t[3];
         water_triangle(map, sources ? sources[i] : i, t);
         ok = patch_triangle(s, t[0], t[1], t[2], origin, fine);
     }
@@ -441,24 +439,24 @@ static const Mesh3D *water_patch(
 }
 
 const Mesh3D *boat_water_patch(
-    BoatWaterMeshCache *cache, const BoatMapDescription *map, Vector2 center)
+    BoatWaterMeshCache *cache, const BoatMapDescription *map, BoatVec2 center)
 {
     return water_patch(cache, boat_water_render_map(map), center, false);
 }
 
 const Mesh3D *boat_water_patch_arcade(
-    BoatWaterMeshCache *cache, const BoatMapDescription *map, Vector2 center)
+    BoatWaterMeshCache *cache, const BoatMapDescription *map, BoatVec2 center)
 {
     return water_patch(cache, boat_water_render_map(map), center, true);
 }
 
 // Same presentation-only phase/energy proxy as waveCrestFoam in the water shader.
-static float wave_crest_foam(float height, Vector2 gradient, float k)
+static float wave_crest_foam(float height, BoatVec2 gradient, float k)
 {
     float kh = k * height;
-    float energy = sqrtf(kh * kh + Vector2LengthSqr(gradient));
-    float phase = Clamp((kh / fmaxf(energy, .0001f) - .90f) / .09f, 0, 1);
-    float strength = Clamp((energy - .12f) / .38f, 0, 1);
+    float energy = sqrtf(kh * kh + boat_vec2_len_sqr(gradient));
+    float phase = boat_clamp((kh / fmaxf(energy, .0001f) - .90f) / .09f, 0, 1);
+    float strength = boat_clamp((energy - .12f) / .38f, 0, 1);
     return phase * phase * (3 - 2 * phase) * strength * strength * (3 - 2 * strength);
 }
 
@@ -493,7 +491,7 @@ static bool rest_triangle(BoatWaterMeshCache *cache, const BoatMapDescription *m
 {
     if (cache->rest_first[i] != UINT_MAX)
         return true;
-    Vector3 t[3];
+    BoatVec3 t[3];
     water_triangle(map, i, t);
     cache->rest_first[i] = (unsigned int)cache->rest.count;
     if (!subdivide(&cache->rest, t[0], t[1], t[2], 0)) {
@@ -528,9 +526,8 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
             return NULL;
         for (unsigned int r = cache->rest_first[i]; r < cache->rest_end[i]; ++r) {
             Triangle3D t = cache->rest.triangles[r];
-            if (!surface_triangle(s, boat_vec3_to_rl(cache->rest.vertices[t.vertices[0]]),
-                    boat_vec3_to_rl(cache->rest.vertices[t.vertices[1]]),
-                    boat_vec3_to_rl(cache->rest.vertices[t.vertices[2]]))) {
+            if (!surface_triangle(s, cache->rest.vertices[t.vertices[0]],
+                    cache->rest.vertices[t.vertices[1]], cache->rest.vertices[t.vertices[2]])) {
                 s->count = 0;
                 return NULL;
             }
@@ -546,49 +543,47 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
     ambient.traffic_objects = NULL;
     ambient.vessel.height = 0;
     for (size_t i = 0; i < s->count; ++i) {
-        Vector3 centre = { 0 };
+        BoatVec3 centre = { 0 };
         for (int j = 0; j < 3; ++j) {
             BoatVec3 *v = &s->vertices[i * 3 + j];
             v->y = boat_water_query_borrowed(&water, (BoatVec2) { -v->x, v->z }, time).height;
-            centre = Vector3Add(centre, Vector3Scale(boat_vec3_to_rl(*v), 1.0f / 3));
+            centre = boat_vec3_add(centre, boat_vec3_scale(*v, 1.0f / 3));
         }
         BoatWaterSample q
             = boat_water_query_borrowed(&water, (BoatVec2) { -centre.x, centre.z }, time);
         // Restrained slope light; geometry and GPU reflections carry the wave shape.
-        float light = Clamp(.95f + .55f * (-q.normal.x + q.normal.z), .85f, 1.05f);
-        Color base = map ? (Color) { 45, 79, 104, 255 } : (Color) { 36, 107, 125, 255 };
+        float light = boat_clamp(.95f + .55f * (-q.normal.x + q.normal.z), .85f, 1.05f);
+        BoatColor base = map ? (BoatColor) { 45, 79, 104, 255 } : (BoatColor) { 36, 107, 125, 255 };
         BoatVec2 point = { -centre.x, centre.z };
         BoatStormSample storm = boat_water_storm_query(water.storm, point, time);
         BoatVesselWakeSample vessel = boat_vessel_wake_query(water.vessel, point, time);
         float wake_height = q.height - storm.height - vessel.height;
         float crest = 0;
         if (water.objects || water.object_sample || water.traffic_objects)
-            crest = .65f * Clamp(q.crest_foam - Clamp(storm.height / .8f, 0, 1), 0, 1)
-                * Clamp(wake_height / .3f, 0, 1);
+            crest = .65f * boat_clamp(q.crest_foam - boat_clamp(storm.height / .8f, 0, 1), 0, 1)
+                * boat_clamp(wake_height / .3f, 0, 1);
         else if (water.wake_amplitude > 0 || water.player_wake_enabled)
             crest = .65f
-                * Clamp((q.height - vessel.height
-                            - boat_water_query_borrowed(
-                                &ambient, (BoatVec2) { -centre.x, centre.z }, time)
-                                .height)
+                * boat_clamp((q.height - vessel.height
+                                 - boat_water_query_borrowed(
+                                     &ambient, (BoatVec2) { -centre.x, centre.z }, time)
+                                     .height)
                         / .38f,
                     0, 1);
-        crest = fmaxf(
-            crest, .28f * wave_crest_foam(storm.height, boat_vec2_to_rl(storm.gradient), .42f));
+        crest = fmaxf(crest, .28f * wave_crest_foam(storm.height, storm.gradient, .42f));
         if (water.radial)
             for (unsigned k = 0; k < BOAT_RADIAL_WAVES; ++k) {
                 BoatStormSample ring = boat_water_radial_query(water.radial[k], point, time);
-                crest = fmaxf(
-                    crest, .8f * wave_crest_foam(ring.height, boat_vec2_to_rl(ring.gradient), .4f));
+                crest = fmaxf(crest, .8f * wave_crest_foam(ring.height, ring.gradient, .4f));
             }
         if (water.vessel.wavelength > 0)
             crest = fmaxf(crest,
                 .38f
-                    * wave_crest_foam(vessel.height, boat_vec2_to_rl(vessel.gradient),
-                        2 * PI / water.vessel.wavelength));
-        s->triangles[i].color = (BoatColor) { (uint8_t)Lerp(base.r * light, 166, crest),
-            (uint8_t)Lerp(base.g * light, 199, crest), (uint8_t)Lerp(base.b * light, 204, crest),
-            255 };
+                    * wave_crest_foam(
+                        vessel.height, vessel.gradient, 2 * BOAT_PI / water.vessel.wavelength));
+        s->triangles[i].color = (BoatColor) { (uint8_t)boat_lerp(base.r * light, 166, crest),
+            (uint8_t)boat_lerp(base.g * light, 199, crest),
+            (uint8_t)boat_lerp(base.b * light, 204, crest), 255 };
     }
     s->mesh = (Mesh3D) { s->vertices, s->triangles, s->count };
     return &s->mesh;
