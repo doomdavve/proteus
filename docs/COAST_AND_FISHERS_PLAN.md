@@ -1,7 +1,7 @@
 # Open sea and the Saltvik fisher
 
 **State** — Ocean accepted. The Saltvik fisher walks home at dusk and returns by dawn.
-**Open** — Full verification and user review of Nights ashore. Offshore fishing.
+**Open** — User review of Nights ashore. Offshore fishing.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
 **Next** — F1, build navigable routes between berth approaches and offshore stops.
@@ -257,4 +257,16 @@ and lights out, including seeks after the last sailing day. The
 paired CPU and GPU poses. Inspected muted views of the crossing, walk,
 doorway, lit and dark sash and return in both renderers with natural light.
 The two [viewing starts](PLAYING.md#explore) launched with audio disabled.
-Full verification and human review remain open.
+Human review remains open.
+
+## Nights ashore verification — 2026-12-20
+
+On macOS arm64, the Debug build at `f9fd5577` passed all 706 full-preset
+checks, including 17 rerun with local socket access, and all seven worldgen
+checks. The five changed documentation links and `git diff --check` passed.
+
+A muted windowed GPU demo from the cabin viewing start at `--clock 247`
+with `--demo --demo-idle --frames 300` advanced 318 ticks. Its final capture
+showed the empty doorstep and both panes lit. The 247 and 280 second stills
+showed the fisher at the door before entry and the dark window after bedtime.
+Human review of the walk and lighting remains open.
