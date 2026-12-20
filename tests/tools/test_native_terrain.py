@@ -5,6 +5,7 @@ from itertools import zip_longest
 import json
 import math
 import os
+import re
 import shutil
 from pathlib import Path
 import struct
@@ -569,6 +570,66 @@ class LofotenBake(unittest.TestCase):
                 self.fail(f'pane off wall: {window}')
         self.assertEqual(len(seen), len(homes))
 
+    def check_home_walk(self, world, site):
+        # Read the actual renderer path. Project dressed horizontal and front
+        # faces back into the berth frame so a moved cabin or missing plank fails.
+        header = (ROOT / 'src/render/saltvik_home.h').read_text()
+        vectors = re.findall(r'\{ ([-.\d]+)f, ([-.\d]+)f, ([-.\d]+)f \}', header)
+        *walk, window = [tuple(map(float, v)) for v in vectors]
+        berth = saltvik.fishing_berth(site)
+        c, s = saltvik.V.right(berth['heading'])
+
+        def local(point):
+            x, y, z = point
+            x, z = world.frame_xz(x, z)
+            dx, dz = x - berth['x'], z - berth['z']
+            return (round(dx*c + dz*s, 4), round(y - berth['deck'], 4),
+                    round(-dx*s + dz*c, 4))
+
+        floors, walls, ends = [], [], []
+
+        def face(a, b, d, e, colour):
+            (x, X), (y, Y), (z, Z) = [(min(axis), max(axis))
+                                       for axis in zip(*map(local, (a, b, d, e)))]
+            if y == Y and y >= 0:
+                floors.append((x, X, z, Z, y))
+            if x == X and Y > y:
+                walls.append((x, y, Y, z, Z))
+            if z == Z and Y > y:
+                ends.append((z, y, Y, x, X))
+
+        row, home = saltvik.fisher_home(site)
+        finger = next(d for d in site.docks if math.dist(d[0], (berth['x'], berth['z'])) < 3)
+        with patch.object(world, 'quad', face):
+            saltvik.dock(world, *finger, None)
+            saltvik.dock(world, *row['wharf'], row)
+            world.draw_shed(site, site.sheds.index(home), home)
+
+        self.assertEqual(walk[0], (2.6, 0, .85))
+        u, y, v = walk[-1]
+        self.assertIn((u, y, y+2.5, round(v-.61, 4), round(v+.61, 4)), walls)
+        u, y, v = window
+        self.assertIn((u, round(y-.635, 4), round(y+.635, 4), round(v-.54, 4),
+                       round(v+.54, 4)), walls)
+
+        for path in (walk, walk[::-1]):
+            for a, b in zip(path, path[1:]):
+                self.assertLessEqual(abs(a[1]-b[1]), .201)
+                count = math.ceil(math.dist(a, b) / .05)
+                for i in range(count+1):
+                    u, h, v = (p+(q-p)*i/count for p, q in zip(a, b))
+                    top = max((y for x, X, z, Z, y in floors
+                               if x-.001 <= u <= X+.001 and z-.001 <= v <= Z+.001
+                               and y <= h+1.9), default=-1)
+                    self.assertLessEqual(abs(top-h), .201, (u, h, v, top))
+                    # The door itself is the endpoint. Allow the risers underfoot.
+                    self.assertFalse(any(abs(x-u) < .03 and z <= v <= Z
+                                         and y < h+1.9 and Y > h+.21 and x < walk[-1][0]
+                                         for x, y, Y, z, Z in walls), (u, h, v))
+                    self.assertFalse(any(abs(z-v) < .03 and x <= u <= X
+                                         and y < h+1.9 and Y > h+.21
+                                         for z, y, Y, x, X in ends), (u, h, v))
+
     def test_saltvik_layout(self):
         recipe = world_recipe.load(RECIPES / 'lofoten.json')
         world = bake.AtlasWorld(22, 8, recipe=recipe)
@@ -578,6 +639,7 @@ class LofotenBake(unittest.TestCase):
         site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
         self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
+        self.check_home_walk(world, site)
         # The first 11 segments join the wharves. Every spur ends at one front step.
         self.assertEqual({h['door'] for h in site.houses}, {b for _, b in site.paths[11:]})
         for a, b in site.paths:

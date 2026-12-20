@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — Ocean implementation complete in native solo Lofoten.
-**Open** — User review of handling and visibility. Nights ashore and offshore fishing.
+**State** — Ocean accepted. Saltvik has a validated path to a waterfront cabin.
+**Open** — Night routine, visual review and offshore fishing.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — N1, choose a reachable house and validate the walk from the berth.
+**Next** — N2, animate the crossing, walk, doorway and window at dusk and dawn.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -88,7 +88,7 @@ water. A shed works as a fallback if the quay has no safe path to a house.
 The player should be able to follow the fisher home and recognise the same
 building at dawn.
 
-- [ ] N1. Bind the berth, gangway or landing step, walkable waypoints, door
+- [x] N1. Bind the berth, gangway or landing step, walkable waypoints, door
   and window in [Saltvik dressing](../tools/saltvik.py). Validate the walk
   against water, walls and steep drops in both directions. Share route search
   where useful while keeping pedestrian and boat clearance separate.
@@ -211,4 +211,19 @@ The muted CPU view inward from the bend at `--start 5900,3800,315` with
 `--lighting-hour 16 --time 1` showed open water leading to the mountain
 shore. The image matched across the atlas fix. The earlier GPU views
 showed lit markers at dusk and a boat stopped at the line under thrust.
-User review of handling and marker visibility remains open.
+The user approved the ocean milestone on 2026-12-20.
+
+## N1 — 2026-12-20
+
+The first closed red cabin on the five-cabin wharf (shed 6) has a continuous
+timber walk from the landing. The hillside homes have no direct path from
+this pier. The fisher can walk along the finger beside the worker, turn away
+from the working rack and climb three 20 cm steps to the green door. The
+front sash facing the water has static glass and no scheduled light.
+
+On macOS Debug, `LofotenBake.test_saltvik_layout` checked the
+[route and window](../src/render/saltvik_home.h) against the actual dressed
+planks, risers, door and pane. Both directions were sampled at intervals of
+at most 5 cm for support, height changes and wall crossings. The walk starts
+at the pier edge. N2 must bridge the gap from the moving skiff. Animation
+and visual review remain open.

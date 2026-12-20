@@ -87,6 +87,9 @@ def sash(w, x, y, z, side=False):
 
 def cabin(w, shed, n):
     """Local x points uphill. Recess the closed cabins and keep every open work bay clear."""
+    # Closed cabin 6 is the fisher's home. Its front sash uses static glass
+    # so occupancy can light it independently of the hillside window schedule.
+    # See src/render/saltvik_home.h and the Saltvik layout test.
     # Deliberately group the colours and vary the roofline without consuming planner randomness.
     paint = OCHRE if n in (1, 3, 7, 8) else RED if n % 3 else (191, 39, 32)
     bay = shed['open_bay']
@@ -201,6 +204,14 @@ def dock(w, start, end, wharf):
                 rack(w, 2 + 3 * wharf['width'])
             else:
                 rack(w, length - 3)
+
+
+def fisher_home(plan):
+    """First closed cabin at the end opposite the working rack, beside the landing."""
+    row = next(r for r in plan.rows if len(r['sheds']) == 5)
+    cabin = row['sheds'][0]
+    assert not cabin['open_bay'] and plan.sheds.index(cabin) == 6
+    return row, cabin
 
 
 def fishing_berth(plan):
