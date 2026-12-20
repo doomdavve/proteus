@@ -174,19 +174,25 @@ A full landing can keep the skiff tied up with fish still aboard.
 Every two minutes the fisher can choose the near ground, the far ground or a
 wait at the pier. A second cast is possible if daylight and hold space allow.
 By default the second trip stops closer to the pier at about 184 seconds.
-The fisher sits down at 18:00 (225 seconds in) and rests until 06:00.
+At 18:00 (225 seconds in), the fisher leaves the skiff and walks to the red
+cabin with the green door. Watch the window to the right of the door. It
+lights up for 30 seconds after the fisher goes inside. The fisher walks
+back before sunrise and boards at 06:00.
 The worker keeps tending the catch overnight. After 120 departure opportunities
 the skiff stays tied up. Its hull is solid, so leave room for it to turn.
 The crew works independently of you.
 
 For a closer look, start alongside the fishing spot or near the pier with the
 [world clock](COMMAND_LINE.md#rendering-captures-and-profiling) already running.
-Run either line and leave the throttle alone to watch, or take the helm and explore.
+The last two starts show the crossing to the pier and the arrival home.
+Leave the throttle alone to watch, or take the helm and explore.
 Hold Backspace for one second to restart at the same clock.
 
 ```sh
 ./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 69 --start -11,-138,-80
 ./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 101 --start -60,-123,-167
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 223 --start -55,-119,166
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 240 --start -45,-96,-132
 ```
 
 The **F10** panel in Saltvik shows the current fishing ground,

@@ -150,7 +150,10 @@ void wake_harbour_draw(const WakeHarbour *h, int scale, float rate)
     right(124, 4, TextFormat("%.2gx", rate), ink);
     right(RIGHT, 4, "F10 hide", muted);
     const char *ground = s->trip.ground ? saltvik_ground_name(s->trip.ground) : "";
-    boat_ui_text(TextFormat("Now  %s %s", ground, now.status), 6, 18, 8, teal);
+    const char *intent = saltvik_daylight_ticks(s->tick) ? now.status
+        : now.window_lit                                 ? "indoors (lit)"
+                                                         : now.routine;
+    boat_ui_text(TextFormat("Now  %s %s", ground, intent), 6, 18, 8, teal);
     right(RIGHT, 18, TextFormat("tick %" PRIu64, s->tick), ink);
     boat_ui_text(TextFormat("Trips %u   Skipped %u", s->trips, now.skipped), 6, 28, 8, muted);
     right(RIGHT, 28, TextFormat("%.2fs", boat_tick_seconds(s->tick)), muted);

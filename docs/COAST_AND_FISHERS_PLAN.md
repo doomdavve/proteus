@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
 **State** — Ocean accepted. The Saltvik fisher walks home at dusk and returns by dawn.
-**Open** — Night inspection, visual review and offshore fishing.
+**Open** — Full verification and user review of Nights ashore. Offshore fishing.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — N3, check inspection, seeking, lighting and movement in both renderers.
+**Next** — F1, build navigable routes between berth approaches and offshore stops.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -97,7 +97,7 @@ building at dawn.
   aboard for the dawn retry. Leave the tied skiff visibly empty. Light the
   chosen window briefly on arrival, then let it go dark. At dawn reverse the
   walk in time for work. Require boarding before unloading or departure.
-- [ ] N3. Drive occupancy, light and crew poses from the same clock as work,
+- [x] N3. Drive occupancy, light and crew poses from the same clock as work,
   including skipped trips and days without a departure. Check both renderers
   and seek across the door and boarding transitions. Verify no duplicate
   fisher, floating walker or unattended departure. Document the routine in
@@ -241,3 +241,20 @@ The macOS Debug game built. Targeted CTest passed all four cases including
 fixtures with `ctest --test-dir build -R '^(saltvik|boat_world_pack.saltvik.*)$'`.
 These cover the phase boundaries, shared frame, dockworker and delayed cargo.
 Window visibility and the walk still need visual review in N3.
+
+## N3 — Nights ashore implementation complete, 2026-12-20
+
+F10 shows the walk, time indoors and return. Replay and live snapshots report
+the same routine and window state. The first dusk capture showed a dim brown
+sash. The two panes now use the shared emissive material. This binds one
+waterfront cabin only. Interiors, other residents and paths up the hillside
+remain deferred.
+
+On macOS Debug, the Saltvik pack fixture, `boat_world_pack.saltvik` and
+`harbour_trace` passed. Checks cover both sides of the doorway, boarding
+and lights out, including seeks after the last sailing day. The
+[19-shot comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+paired CPU and GPU poses. Inspected muted views of the crossing, walk,
+doorway, lit and dark sash and return in both renderers with natural light.
+The two [viewing starts](PLAYING.md#explore) launched with audio disabled.
+Full verification and human review remain open.

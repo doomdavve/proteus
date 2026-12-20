@@ -749,7 +749,7 @@ static LandingView landing_view(
         Vector3 p = Vector3Transform(Vector3Subtract(boat_vec3_to_rl(part.position), origin),
             MatrixRotateY(-berth->heading));
         p.x = -p.x; // Distance along finger, then height and distance along wharf.
-        if (size.x == .02f && size.y == 1.22f && size.z == .46f)
+        if (size.x == .02f && size.y == 1.22f && size.z == .46f && frame.scenery[i].emissive)
             ++view.panes;
         if (size.x == .41f && size.y == .16f)
             ++view.crew, view.fisher = p;
@@ -853,7 +853,23 @@ static int landing_work(const BoatSceneBerth *berth)
     LandingView skipped = seek_landing(berth, 2 * SALTVIK_PERIOD + 9665, config);
     CHECK(!skipped.floats && !skipped.crew && !skipped.panes);
     CHECK(Vector3Distance(walking.fisher, seek_landing(berth, 79560, config).fisher) < .1f);
-    CHECK(seek_landing(berth, 81000, config).crew == 1);
+    // Seek both ways across the threshold, light switch and boarding plank,
+    // including a day after the last sailing slot.
+    for (unsigned day = 0; day <= 17; day += 17) {
+        unsigned base = day * 900 * BOAT_TICK_HZ;
+        const unsigned ticks[]
+            = { 81000, 80999, 78120, 78119, 33480, 33479, 29880, 29879, 27360, 27000, 26999 };
+        for (size_t i = 0; i < sizeof(ticks) / sizeof(*ticks); ++i) {
+            unsigned t = ticks[i];
+            LandingView at = seek_landing(berth, base + t, config);
+            CHECK(at.crew == (t < 29880 || t >= 78120));
+            CHECK(at.panes == (t >= 29880 && t < 33480 ? 2 : 0));
+            if (t == 29879 || t == 78120)
+                CHECK(fabsf(at.fisher.x - 13.95f) < .1f && fabsf(at.fisher.z + 16.2177f) < .1f);
+            if (t == 27360)
+                CHECK(fabsf(at.fisher.x - 2.6f) < .1f);
+        }
+    }
 
     // The last delivery leaves work ashore after the 120th opportunity.
     LandingView final = seek_landing(berth, SALTVIK_TRIPS * SALTVIK_PERIOD, config);

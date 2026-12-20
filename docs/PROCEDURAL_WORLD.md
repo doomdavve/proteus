@@ -305,8 +305,18 @@ On the first default trip, the skiff ties up at tick 12610 and unloads at
 12946. The box waits on the pier until pickup at 13306. With seed 1 the
 extra cast delays unloading to 13306 and the fisher passes the box straight
 to the worker. Split loads go via the pier. A full landing leaves fish aboard.
-The fisher sits down at dusk and after the last slot once unloading finishes.
 The worker can still pick up, hang or collect fish overnight.
+
+**Nights ashore.** Each 900-second day the fisher crosses the boarding planks
+at dusk (225 seconds), follows the finger and wharf and climbs the steps to
+cabin 6. At 249 seconds the fisher disappears inside. Two emissive panes
+light the right sash until second 279. At 651 seconds the fisher comes back
+out, retraces the walk and boards at dawn (675 seconds). The skiff stays
+tied up with any blocked catch aboard. Boarding precedes dawn retries.
+The [walk and window](../src/render/saltvik_home.h) use landing coordinates.
+A single routine derived from the simulation tick drives both renderers,
+inspection and replay, even on days without trips and after the final slot.
+There is no interior simulation.
 
 The worker hangs the catch on the near rails, where it turns
 orange when dry, then collects it on a later visit. The tan stockfish behind it are
@@ -345,7 +355,9 @@ delivery and later decisions at a fixed lighting hour of 16. The camera is
 - 77, 81 and 98 for the far cast, haul and return.
 - 107.5, 109 and 112 for unloading, the box on the pier and pickup.
 - 124, 132, 141 and 147 for carrying, hanging, fresh fish and the walk back.
-- 186 for the near stop, 231 for rest and 910 for a later second cast nearby.
+- 186 for the near stop and 910 for a later second cast nearby.
+- 227 and 231 for the crossing and walk, 248 at the door, 250 and 281 for
+  the lit and dark window, 652 and 674 for the return and boarding.
 
 The HTML pairs identical poses and times on the same pack and atlas.
 The GPU run needs a graphics context.

@@ -13,7 +13,8 @@ typedef struct {
 } WakeHarbour;
 
 typedef struct {
-    const char *status;
+    const char *status, *routine;
+    bool window_lit;
     unsigned skipped, hour, minute;
 } WakeHarbourState;
 

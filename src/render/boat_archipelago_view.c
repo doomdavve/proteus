@@ -381,9 +381,13 @@ static void night_walk(WaterfrontSceneFrame *frame, const BoatSceneBerth *berth,
     }
     if (routine.window_lit) {
         BoatVec3 w = saltvik_home_window;
-        for (int side = -1; side <= 1; side += 2)
+        for (int side = -1; side <= 1; side += 2) {
+            int pane = frame->scenery_count;
             part(frame, landing(berth, w.x - .015f, w.z + side * .30f, w.y), berth->heading,
                 Vector3Zero(), (Vector3) { .02f, 1.22f, .46f }, (Color) { 255, 202, 97, 255 }, 0);
+            if (frame->scenery_count > pane)
+                frame->scenery[pane].emissive = true;
+        }
     }
     if (routine.phase == SALTVIK_INDOORS)
         return;
