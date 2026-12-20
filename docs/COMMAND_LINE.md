@@ -205,7 +205,8 @@ capture the panel at the first pickup.
 - The local clock starts at noon. **Now** shows the fisher's current intent
   and ground. A trip starts with the destination choice. A cast means another
   haul, and return includes packing and handoff. Unload means fish remain
-  aboard at the pier. Rest begins at 18:00, even between departure slots.
+  aboard at the pier. Overnight the panel shows the walk home, time indoors
+  (including when the window is lit) and the walk back to the skiff.
   Fixed lighting leaves this clock running.
 - The two crew rows show each actor's last action, quantity and approximate time
   in seconds. The lower panel follows the latest decision. The arrow marks the
@@ -219,6 +220,8 @@ capture the panel at the first pickup.
   on standard error give the view's retained events as JSON followed by its
   tick, local time, daylight ticks, current status and ground, slots, skipped
   departures, completed trips, number of evicted events and current stock.
+  Both snapshot and replay summary include `routine` (`aboard`, `walk home`,
+  `indoors` or `walk back`) and `window_lit` alongside the work status.
 
 To see the effect of one rack place, compare the pier at the first blocked
 choice and the next carry. The first shot shows two fish waiting beside the
@@ -551,8 +554,8 @@ with the candidate on the right. Each column gives the world identity and pack d
 Terrain and village comparisons require a complete set of views and matching settings,
 atlas digest and actual poses. For a GPU terrain or village comparison, capture both
 sides with `--renderer gpu` in fresh directories. The [`--fishing` review](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
-pairs 13 timed CPU and GPU shots of Saltvik on the same pack and atlas,
-including both fishing grounds, a second cast and the fisher resting at the pier.
+pairs 19 timed CPU and GPU shots of Saltvik on the same pack and atlas,
+including both grounds, a second cast, the walk home, window and return.
 
 ```sh
 python3 tools/world_review.py --compare build/review-cpu build/range-cpu --output build/review.html

@@ -333,6 +333,25 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
     // off their wall, so the test grows each tile's box by more than that.
     const BoatMapTiles *tiles = &scenery->tiles;
     const Mesh3D *city = scenery->full->mesh;
+    if (scenery->map->ocean) {
+        BoatHorizon storage;
+        Mesh3D sea = boat_water_horizon(&storage, scenery->map);
+        Transform3D identity = { .scale = { 1, 1, 1 } };
+        if (omit_water) {
+            // Match displaced water's level-surface shade at the seam.
+            for (size_t i = 0; i < sea.triangle_count; ++i)
+                storage.triangles[i].color = (BoatColor) { 42, 75, 98, 255 };
+            Vector3 tint = r->emissive_tint;
+            r->emissive_tint = lighting->water;
+            renderer3d_draw_emissive_mesh(r, &sea, identity);
+            r->emissive_tint = tint;
+        } else {
+            Vector3 tint = r->tint;
+            r->tint = Vector3Multiply(tint, lighting->water);
+            renderer3d_draw_mesh(r, &sea, identity);
+            r->tint = tint;
+        }
+    }
     if (!omit_water) {
         Mesh3D water = *city;
         water.triangle_count = tiles->water_count;

@@ -243,6 +243,41 @@ static void resolve_hull_contact(
     }
 }
 
+// Keep a disc enclosing every heading inside the convex rope. Its straight sweep
+// is safe whenever both endpoints are inside, even as the hull turns.
+static float ocean_radius(const BoatHull *hull)
+{
+    return hypotf(fmaxf(hull->bow, hull->stern), hull->half_beam) + HULL_SHORE_CLEARANCE;
+}
+
+static void ease_ocean_approach(Boat *boat, const BoatHull *hull, const BoatOceanLimit *limit)
+{
+    BoatVec2 inward;
+    float gap = boat_ocean_clearance(limit, boat->position, &inward) - ocean_radius(hull);
+    // Brake at 6 m/s² (about 43 m from full speed). Ignore sub-millimetre
+    // residuals at large world coordinates so a stopped boat stays stopped.
+    float cap = gap > .001f ? sqrtf(12 * gap) : 0;
+    float excess = -boat_vec2_dot(boat->velocity, inward) - cap;
+    if (excess > 0)
+        boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(inward, excess));
+}
+
+// Catch the final fraction of a tick, curved glancing motion and traffic pushes
+// before they can trigger shore restitution. Slide along the new tangent.
+static void constrain_ocean(Boat *boat, const BoatHull *hull, const BoatOceanLimit *limit)
+{
+    if (!limit)
+        return;
+    BoatVec2 inward;
+    float gap = boat_ocean_clearance(limit, boat->position, &inward) - ocean_radius(hull);
+    if (gap > 0)
+        return;
+    boat->position = boat_vec2_add(boat->position, boat_vec2_scale(inward, .001f - gap));
+    float outward = -boat_vec2_dot(boat->velocity, inward);
+    if (outward > 0)
+        boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(inward, outward));
+}
+
 // Settle the exaggerated turn while rebounding into open water near a shore.
 // Derive this from pose and velocity so prediction/replays need no extra timed state.
 // A conservative hull radius covers bow/stern contacts for every handling recipe.
@@ -254,6 +289,9 @@ static void damp_shore_exit(Boat *boat, const BoatHull *hull, const BoatWorld *w
         + SHORE_EXIT_MARGIN;
     BoatVec2 normal = { 0 };
     if (world->definition->mapped) {
+        // The ocean apron is open water, so no rebound needs damping here.
+        if (boat_ocean_clearance(world->definition->map->ocean, boat->position, NULL) < clearance)
+            return;
         if (boat_map_water_contact(&world->resources->map, boat->position, clearance, &normal))
             return;
     } else {
@@ -294,6 +332,7 @@ static void resolve_traffic(Boat *boat, const BoatHull *hull, const BoatWorld *w
         resolve_hull_contact(boat, hull, shifted,
             (HullContact) {
                 .local = traffic.local, .normal = traffic.normal, .velocity = traffic.velocity });
+        constrain_ocean(boat, hull, world->definition->map->ocean);
         HullContact shore;
         if (hull_contact(boat, hull, world, time, &shore))
             resolve_hull_contact(boat, hull, previous, shore);
@@ -802,11 +841,15 @@ void boat_step_handling(
         torque += hull->yaw_inertia * .3f * boat->wheel * (1 - wet);
     boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(force, BOAT_STEP));
     boat->yaw_velocity += torque / hull->yaw_inertia * BOAT_STEP;
+    const BoatOceanLimit *limit = world->definition->mapped ? world->definition->map->ocean : NULL;
+    if (limit)
+        ease_ocean_approach(boat, hull, limit);
     damp_shore_exit(boat, hull, world);
     // Accept translation and rotation separately. A rejected rotation must not leave a hull
     // sample on land, otherwise even an outward move can be rejected on the next tick.
     BoatVec2 previous = boat->position;
     boat->position = boat_vec2_add(previous, boat_vec2_scale(boat->velocity, BOAT_STEP));
+    constrain_ocean(boat, hull, limit);
     HullContact contact;
     if (hull_contact(boat, hull, world, time, &contact))
         resolve_hull_contact(boat, hull, previous, contact);

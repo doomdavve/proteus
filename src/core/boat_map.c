@@ -348,6 +348,54 @@ static float edge_distance(const BoatMap *map, size_t index, BoatVec2 p, BoatVec
     return boat_vec2_dist_sqr(p, edge_point);
 }
 
+float boat_ocean_clearance(const BoatOceanLimit *limit, BoatVec2 position, BoatVec2 *inward)
+{
+    if (!limit)
+        return INFINITY;
+    BoatVec2 p = boat_vec2_sub(position, limit->centre);
+    float side = limit->half_width - limit->radius;
+    float x = fabsf(p.x) - side, z = fabsf(p.y) - side;
+    BoatVec2 q = { fmaxf(x, 0), fmaxf(z, 0) };
+    float length = boat_vec2_len(q);
+    if (inward) {
+        BoatVec2 n = length > 0 ? boat_vec2_scale(q, 1 / length) : (BoatVec2) { x > z, z >= x };
+        *inward = (BoatVec2) { -copysignf(n.x, p.x), -copysignf(n.y, p.y) };
+    }
+    return limit->radius - length - fminf(0, fmaxf(x, z));
+}
+
+float boat_ocean_length(const BoatOceanLimit *limit)
+{
+    return 8 * (limit->half_width - limit->radius) + 2 * BOAT_PI * limit->radius;
+}
+
+// One straight and a quarter-circle, rotated into each successive quadrant.
+BoatVec2 boat_ocean_point(const BoatOceanLimit *limit, float metres)
+{
+    float quarter = boat_ocean_length(limit) / 4;
+    float side = limit->half_width - limit->radius;
+    float turn = floorf(metres / quarter);
+    float s = metres - turn * quarter;
+    BoatVec2 p = { limit->half_width, s - side };
+    if (s > 2 * side) {
+        float a = (s - 2 * side) / limit->radius;
+        p = (BoatVec2) { side + limit->radius * cosf(a), side + limit->radius * sinf(a) };
+    }
+    for (int i = 0; i < ((int)turn & 3); ++i)
+        p = (BoatVec2) { -p.y, p.x };
+    return boat_vec2_add(limit->centre, p);
+}
+
+static bool inside_rope(const BoatMap *map, BoatVec2 p, float clearance, BoatVec2 *normal)
+{
+    const BoatOceanLimit *limit = map->description->ocean;
+    if (!limit || boat_ocean_clearance(limit, p, NULL) >= fabsf(clearance))
+        return true;
+    if (normal)
+        boat_ocean_clearance(limit, p, normal);
+    return false;
+}
+
 static bool finish(
     bool inside, float nearest_distance, BoatVec2 nearest, float clearance, BoatVec2 *water_normal)
 {
@@ -364,11 +412,9 @@ static bool finish(
     return false;
 }
 
-bool boat_map_water_contact_reference(
+static bool physical_reference(
     const BoatMap *map, BoatVec2 position, float clearance, BoatVec2 *water_normal)
 {
-    if (!boat_map_ready(map))
-        return false;
     BoatVec2 p = { -position.x, position.y };
     bool inside = false;
     for (size_t i = 0; i < map->water_count && !inside; ++i)
@@ -384,6 +430,14 @@ bool boat_map_water_contact_reference(
         }
     }
     return finish(inside, nearest_distance, nearest, clearance, water_normal);
+}
+
+bool boat_map_water_contact_reference(
+    const BoatMap *map, BoatVec2 position, float clearance, BoatVec2 *water_normal)
+{
+    if (!boat_map_ready(map) || !inside_rope(map, position, clearance, water_normal))
+        return false;
+    return physical_reference(map, position, clearance, water_normal);
 }
 
 typedef struct {
@@ -525,16 +579,14 @@ uint64_t boat_map_water_bound(const BoatMap *map, BoatVec2 position, float clear
     return bound;
 }
 
-bool boat_map_water_contact_cost(const BoatMap *map, BoatVec2 position, float clearance,
+static bool physical_contact(const BoatMap *map, BoatVec2 position, float clearance,
     BoatVec2 *water_normal, BoatMapQueryCost *cost)
 {
-    if (!boat_map_ready(map))
-        return false;
     BoatVec2 p = { -position.x, position.y };
     // The growing window needs a finite position whose window steps still change its radius;
     // anything else (never a boat position) takes the exhaustive answer directly.
     if (!(fabsf(p.x) < 1e6f && fabsf(p.y) < 1e6f))
-        return boat_map_water_contact_reference(map, position, clearance, water_normal);
+        return physical_reference(map, position, clearance, water_normal);
     bool inside = cell_contains(map, p, cost);
     if (inside && clear_of_shore(map, p, clearance, cost))
         return true;
@@ -542,6 +594,19 @@ bool boat_map_water_contact_cost(const BoatMap *map, BoatVec2 position, float cl
         return false;
     Nearest best = nearest_edge(map, p, cost);
     return finish(inside, best.distance, best.offset, clearance, water_normal);
+}
+
+bool boat_map_water_contact_cost(const BoatMap *map, BoatVec2 position, float clearance,
+    BoatVec2 *water_normal, BoatMapQueryCost *cost)
+{
+    if (!boat_map_ready(map) || !inside_rope(map, position, clearance, water_normal))
+        return false;
+    return physical_contact(map, position, clearance, water_normal, cost);
+}
+
+bool boat_map_physical_water(const BoatMap *map, BoatVec2 position, float clearance)
+{
+    return boat_map_ready(map) && physical_contact(map, position, clearance, NULL, NULL);
 }
 
 bool boat_map_water_contact(

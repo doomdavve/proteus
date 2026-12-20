@@ -99,6 +99,16 @@ SaltvikConfig saltvik_defaults(void);
 bool saltvik_bind(BoatSceneDefinition *scene, SaltvikConfig config);
 // Build the open path for a nonempty slot of a bound service. BASE is its packed circle.
 void saltvik_path(BoatRoutePath *out, const BoatRoutePath *base, SaltvikTrip trip);
+typedef enum { SALTVIK_ABOARD, SALTVIK_WALK_HOME, SALTVIK_INDOORS, SALTVIK_WALK_BACK } SaltvikPhase;
+
+typedef struct {
+    SaltvikPhase phase;
+    float progress; // Fraction of the route from boat (0) to door (1).
+    bool window_lit;
+} SaltvikRoutine;
+
+// Independent of departure slots, stock and lighting overrides.
+SaltvikRoutine saltvik_routine(uint64_t tick);
 // Remaining work time in [06:00,18:00), zero during evening and night.
 unsigned saltvik_daylight_ticks(uint64_t tick);
 // Precompute the physical trips using exactly the live event loop.

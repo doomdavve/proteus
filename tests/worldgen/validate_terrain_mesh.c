@@ -364,10 +364,52 @@ static int compare(const char *control, const char *offline, const char *path)
     return 0;
 }
 
+// Overlapping clearance discs cover a continuous circuit, including all four corners.
+// Sample halfway across the outer 320 m band in simulation coordinates.
+static int ocean(const char *path)
+{
+    static BoatWorldPack pack;
+    CHECK(boat_world_pack_load(&pack, path, NULL));
+    const BoatMap *map = &pack.resources.map;
+    const BoatOceanLimit *limit = pack.map.ocean;
+    CHECK(limit && limit->radius == 192 && limit->half_width == 3600);
+    // Inspect the underlying bake separately from the play limit.
+    enum { X = -1296 + 160, Z = -3392 + 160, SIDE = 7392 - 320 };
+    for (int d = 0; d <= SIDE; d += 32) {
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X + d, Z }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X + d, Z + SIDE }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X, Z + d }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X + SIDE, Z + d }, 159));
+    }
+    float length = boat_ocean_length(limit);
+    for (int i = 0; i <= 1024; ++i) {
+        BoatVec2 p = boat_ocean_point(limit, length * (float)i / 1024);
+        BoatVec2 n;
+        CHECK(fabsf(boat_ocean_clearance(limit, p, &n)) < .005f);
+        CHECK(fabsf(hypotf(n.x, n.y) - 1) < .001f);
+        BoatVec2 lane = { p.x + 64 * n.x, p.y + 64 * n.y };
+        CHECK(boat_map_water(map, lane, 63));
+        CHECK(!boat_map_water(map, lane, 65));
+        if (i % 64 == 0 || (n.x && n.y)) {
+            BoatVec2 beyond = { p.x - n.x, p.y - n.y }, a, b;
+            CHECK(!boat_map_water_contact(map, beyond, 0, &a));
+            CHECK(!boat_map_water_contact_reference(map, beyond, 0, &b));
+            CHECK(a.x == b.x && a.y == b.y && a.x * n.x + a.y * n.y > .999f);
+        }
+    }
+    CHECK(boat_ocean_clearance(limit, (BoatVec2) { 2400, 3904 }, NULL) == 0);
+    CHECK(!boat_map_water(map, (BoatVec2) { 6000, 3904 }, 0));
+    CHECK(!boat_map_water(map, (BoatVec2) { 2400, 4400 }, 0));
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 1)
         return seams();
+    if (argc == 3 && !strcmp(argv[1], "--ocean"))
+        return ocean(argv[2]);
     if (!strcmp(argv[1], "--stale"))
         return stale(argc, argv);
     if (!strcmp(argv[1], "--ranges"))
