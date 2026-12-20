@@ -1,0 +1,114 @@
+# Open sea and the Saltvik fisher
+
+**State** — Proposed for native solo Lofoten. No gameplay changes yet.
+**Open** — Review the buoy boundary and the choice of a building in Saltvik.
+**Done when** — Sea surrounds the map, the limit feels controllable, changing fish
+stocks send the skiff along safe routes and the fisher spends the night ashore.
+**Next** — E1, survey the perimeter and choose a straight stretch and corner for a trial.
+
+Start with the edge. The night walk can ship on the existing timetable while
+routing is in development. Use the same dusk and dawn deadlines for both.
+Keep each milestone independently reviewable.
+
+The [open loops](README.md#open-loops) still include user review of the
+[current fishing trip](FISHER_PLAN.md) and wider TW4 village work. This picks
+up free routing for one skiff. Defer other maps, G5j, TW2c, other residents,
+player jobs, multiplayer and building interiors.
+
+## E — Ocean on every side
+
+Recommend a continuous line of linked floats with taller marker buoys at
+intervals. Beyond the rope, ordinary sea fades into the horizon. Approaching
+at an angle lets the boat coast along the rope. A head-on approach brings it
+to rest with steering and reverse available immediately.
+
+Wrapping would put distant shores next to one another and require matching
+views, routes and contacts across seams. Wrapping both axes makes a torus.
+A bounce can throw the player back into traffic. Try the marked limit first.
+
+- [ ] E1. Inspect all four sides and corners of the baked range. Measure the
+  water margin needed for turning, camera clearance and stopping at top speed.
+  Where terrain reaches the crop, extend the bake and taper land into natural
+  coastline before the outer water band. Preserve existing sites, approaches
+  and routes. Verify a continuous navigable ring inside the proposed rope.
+- [ ] E2. Give the bake one closed boundary with rounded corners. Share it
+  between navigation, hull clearance and buoy placement. Extend visible water
+  beyond it in CPU and GPU views, including reflections and distant haze.
+  Keep scenery-only water out of route, spawn and resource queries. Check the
+  line reads at speed, in low light and from both sides of a corner.
+- [ ] E3. In core, ease out only outward speed over a speed-dependent approach
+  distance. Sweep the hull against the limit to prevent overshoot. Preserve
+  tangential motion and inward control. Avoid individual rope or float impacts.
+  Keep normal shore contacts intact. Test full throttle, sliding, turning away,
+  reversing and sustained corner pressure. Drive it before settling the feel.
+- [ ] E4. Record the approved water and boundary rules in the
+  [world guide](PROCEDURAL_WORLD.md) and explain the markers in
+  [Playing](PLAYING.md). Record remaining map coverage and close E.
+
+## F — Find fish and a way home
+
+Today two grounds deplete and recover, but both destinations use one 22 m
+circle. A useful first demonstration is a rich patch beyond a headland. The
+fisher should take the long way around early, choose closer water late and
+leave a depleted patch alone until it recovers.
+
+- [ ] F1. Build a small graph of navigable water from the pack. Include berth
+  approaches and stopping areas. Validate swept hull clearance, turns, moored
+  boats and the playable limit. Use a bounded shortest-path search from any
+  start to candidate nodes. Return travel times, paths and unreachable results.
+  Test a detour, disconnected water and a route back to the berth.
+- [ ] F2. Let a resource query supply locations, available units and value
+  independently of routing. Start with a handful of seeded fish patches.
+  Give each a capacity and recovery rate. Remove actual catches and replenish
+  on simulation ticks up to capacity. Use distance from shore as a habitat
+  proxy. The pack lacks measured depth. Leave room to substitute depth bands
+  later. Check depletion, recovery, repeatability and stock conservation.
+- [ ] F3. At each departure slot, compare feasible round trips with waiting.
+  Score useful catch after hold and landing limits against travel and fishing
+  time. Use stable ties. Check timed fleet clearance on both legs and during
+  casts. Include unloading before dusk and a return before the next slot.
+  Recheck before a second cast. Skip unsafe trips and report why. Test a
+  blocked return, empty grounds, a full landing and a late departure.
+- [ ] F4. Replace the circle assumption in the [itinerary](../src/core/saltvik_itinerary.h)
+  and its consumers. Keep one bounded itinerary for movement, contacts, wakes,
+  crew, inspection and replay. Preserve the 120 Hz clock, backward seeks and
+  existing service slots. Budget route storage and search work. Compare live
+  and replay traces across several days, including after the last slot.
+- [ ] F5. Document pack compatibility, routing, stock rules and inspection in
+  the [world guide](PROCEDURAL_WORLD.md) and [command guide](COMMAND_LINE.md).
+  Record unresolved fleet or depth work and close F.
+
+## N — A home in Saltvik
+
+Pick one existing house with a reachable door and a window visible from the
+water. A shed works as a fallback if the quay has no safe path to a house.
+The player should be able to follow the fisher home and recognise the same
+building at dawn.
+
+- [ ] N1. Bind the berth, gangway or landing step, walkable waypoints, door
+  and window in [Saltvik dressing](../tools/saltvik.py). Validate the walk
+  against water, walls and steep drops in both directions. Share route search
+  where useful while keeping pedestrian and boat clearance separate.
+- [ ] N2. After the last unloading attempt at dusk, secure the skiff, step
+  ashore, walk home and disappear through the door. Keep any blocked cargo
+  aboard for the dawn retry. Leave the tied skiff visibly empty. Light the
+  chosen window briefly on arrival, then let it go dark. At dawn reverse the
+  walk in time for work. Require boarding before unloading or departure.
+- [ ] N3. Drive occupancy, light and crew poses from the same clock as work,
+  including skipped trips and days without a departure. Check both renderers
+  and seek across the door and boarding transitions. Verify no duplicate
+  fisher, floating walker or unattended departure. Document the routine in
+  [Playing](PLAYING.md) and the [world guide](PROCEDURAL_WORLD.md), record
+  remaining building work and close N.
+
+## Verification for each milestone
+
+Build and run the full CTest preset, plus worldgen for generator or fixture
+changes. Use virtual time for automated cases. Inspect CPU and GPU views and
+run a muted manual drive. Record the date, platform, checks and limitations
+with each step. Keep user acceptance separate from automated results.
+
+## Planning record
+
+2026-12-20 — Reviewed the open loops, packed service, fishing decisions and
+terrain constraints. The proposals above await implementation and play review.
