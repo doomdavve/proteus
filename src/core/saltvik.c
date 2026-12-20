@@ -26,6 +26,19 @@ unsigned saltvik_daylight_ticks(uint64_t tick)
     return 18 * BOAT_HOUR_TICKS - now;
 }
 
+SaltvikRoutine saltvik_routine(uint64_t tick)
+{
+    enum { WALK = 24 * BOAT_TICK_HZ, LAMP = 30 * BOAT_TICK_HZ, NIGHT = 12 * BOAT_HOUR_TICKS };
+    if (saltvik_daylight_ticks(tick))
+        return (SaltvikRoutine) { .phase = SALTVIK_ABOARD };
+    unsigned since_dusk = (boat_local_tick(tick) + 6 * BOAT_HOUR_TICKS) % (24 * BOAT_HOUR_TICKS);
+    if (since_dusk < WALK)
+        return (SaltvikRoutine) { SALTVIK_WALK_HOME, (float)since_dusk / WALK, false };
+    if (since_dusk >= NIGHT - WALK)
+        return (SaltvikRoutine) { SALTVIK_WALK_BACK, (float)(NIGHT - since_dusk) / WALK, false };
+    return (SaltvikRoutine) { SALTVIK_INDOORS, 1, since_dusk < WALK + LAMP };
+}
+
 static bool matches(const BoatSceneService *s)
 {
     return s->kind == BOAT_SERVICE_RESIDENT && !strcmp(s->vessel, "saltvik_skiff")
@@ -301,7 +314,7 @@ static void land(Saltvik *sim, SaltvikEvent *e)
     sim->land = 0;
     if (s->hold) {
         sim->land = e->tick + SALTVIK_PERIOD;
-        if (!saltvik_daylight_ticks(sim->land))
+        if (saltvik_routine(sim->land).phase != SALTVIK_ABOARD)
             sim->land
                 += (30 * BOAT_HOUR_TICKS - boat_local_tick(sim->land)) % (24 * BOAT_HOUR_TICKS)
                 + HANDOFF;

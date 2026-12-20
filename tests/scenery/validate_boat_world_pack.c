@@ -728,7 +728,7 @@ static int lifetime(void)
 // Look for the actors and load in the frame that CPU and GPU consume. Use the
 // silhouettes of the two hats, float, box rim and tails so paint can change.
 typedef struct {
-    int crew, workers, floats, crates;
+    int crew, workers, floats, crates, panes;
     unsigned fish, drying, dry, landed, on_line;
     bool carrying;
     Vector3 fisher, worker, crate, tail;
@@ -749,6 +749,8 @@ static LandingView landing_view(
         Vector3 p = Vector3Transform(Vector3Subtract(boat_vec3_to_rl(part.position), origin),
             MatrixRotateY(-berth->heading));
         p.x = -p.x; // Distance along finger, then height and distance along wharf.
+        if (size.x == .02f && size.y == 1.22f && size.z == .46f)
+            ++view.panes;
         if (size.x == .41f && size.y == .16f)
             ++view.crew, view.fisher = p;
         if (size.x == .38f && size.y == .19f)
@@ -841,12 +843,17 @@ static int landing_work(const BoatSceneBerth *berth)
     LandingView waiting = seek_landing(berth, 26946, config);
     LandingView rest = seek_landing(berth, 27000, config);
     CHECK(waiting.landed == 1 && rest.landed == 1 && !rest.floats);
-    CHECK(rest.fisher.y < waiting.fisher.y - .3f && fabsf(rest.fisher.x) < .01f);
+    CHECK(rest.crew == 1 && fabsf(rest.fisher.x) < .1f);
+    LandingView walking = seek_landing(berth, 28440, config);
+    CHECK(walking.crew == 1 && walking.fisher.x > 11 && walking.fisher.z < 0);
+    LandingView home = seek_landing(berth, 29880, config);
+    CHECK(!home.crew && home.panes == 2 && home.workers == 1);
     CHECK(seek_landing(berth, 27705, config).landed == 1);
     CHECK(seek_landing(berth, 27826, config).carrying);
     LandingView skipped = seek_landing(berth, 2 * SALTVIK_PERIOD + 9665, config);
-    CHECK(!skipped.floats && Vector3Distance(rest.fisher, skipped.fisher) < .01f);
-    CHECK(seek_landing(berth, 81000, config).fisher.y > rest.fisher.y + .3f);
+    CHECK(!skipped.floats && !skipped.crew && !skipped.panes);
+    CHECK(Vector3Distance(walking.fisher, seek_landing(berth, 79560, config).fisher) < .1f);
+    CHECK(seek_landing(berth, 81000, config).crew == 1);
 
     // The last delivery leaves work ashore after the 120th opportunity.
     LandingView final = seek_landing(berth, SALTVIK_TRIPS * SALTVIK_PERIOD, config);

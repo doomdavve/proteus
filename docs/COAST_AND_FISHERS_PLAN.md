@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — Ocean accepted. Saltvik has a validated path to a waterfront cabin.
-**Open** — Night routine, visual review and offshore fishing.
+**State** — Ocean accepted. The Saltvik fisher walks home at dusk and returns by dawn.
+**Open** — Night inspection, visual review and offshore fishing.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — N2, animate the crossing, walk, doorway and window at dusk and dawn.
+**Next** — N3, check inspection, seeking, lighting and movement in both renderers.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -92,7 +92,7 @@ building at dawn.
   and window in [Saltvik dressing](../tools/saltvik.py). Validate the walk
   against water, walls and steep drops in both directions. Share route search
   where useful while keeping pedestrian and boat clearance separate.
-- [ ] N2. After the last unloading attempt at dusk, secure the skiff, step
+- [x] N2. After the last unloading attempt at dusk, secure the skiff, step
   ashore, walk home and disappear through the door. Keep any blocked cargo
   aboard for the dawn retry. Leave the tied skiff visibly empty. Light the
   chosen window briefly on arrival, then let it go dark. At dawn reverse the
@@ -227,3 +227,17 @@ planks, risers, door and pane. Both directions were sampled at intervals of
 at most 5 cm for support, height changes and wall crossings. The walk starts
 at the pier edge. N2 must bridge the gap from the moving skiff. Animation
 and visual review remain open.
+
+## N2 — Nights ashore, 2026-12-20
+
+The fisher crosses from the wave-driven skiff to the pier over boarding planks,
+walks to cabin 6 and goes inside. The walk starts at 225 simulated seconds
+and takes 24 seconds. Both panes light from 249 to 279 seconds. The fisher
+leaves at 651 seconds and boards by dawn at 675 seconds. This repeats every
+900 seconds, even after the last scheduled trip. Work remains gated by daylight.
+Blocked cargo stays aboard for the existing dawn retry.
+
+The macOS Debug game built. Targeted CTest passed all four cases including
+fixtures with `ctest --test-dir build -R '^(saltvik|boat_world_pack.saltvik.*)$'`.
+These cover the phase boundaries, shared frame, dockworker and delayed cargo.
+Window visibility and the walk still need visual review in N3.

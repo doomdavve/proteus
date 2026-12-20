@@ -6,6 +6,7 @@
 #include "core/waterfront_service.h"
 #include "raymath.h"
 #include "render/boat_raylib_types.h"
+#include "render/saltvik_home.h"
 #include "scenery/building_windows.h"
 
 #include <math.h>
@@ -29,6 +30,28 @@ static void part(WaterfrontSceneFrame *frame, Vector3 origin, float heading, Vec
               .rotation = { swing, heading, 0 },
               .scale = boat_vec3_from_rl(size) };
     frame->scenery[i].color = color;
+}
+
+static BoatArchipelagoResidentPose walk_pose(
+    const BoatVec3 *points, unsigned count, float progress, bool returning)
+{
+    BoatArchipelagoResidentPose pose = { .walking = true };
+    float length = 0;
+    for (unsigned i = 1; i < count; ++i)
+        length += Vector3Distance(boat_vec3_to_rl(points[i - 1]), boat_vec3_to_rl(points[i]));
+    float remaining = progress * length;
+    for (unsigned i = 1; i < count; ++i) {
+        Vector3 a = boat_vec3_to_rl(points[i - 1]), b = boat_vec3_to_rl(points[i]);
+        float segment = Vector3Distance(a, b);
+        if (remaining > segment && i + 1 < count) {
+            remaining -= segment;
+            continue;
+        }
+        pose.position = Vector3Lerp(a, b, segment > 0 ? Clamp(remaining / segment, 0, 1) : 0);
+        pose.heading = atan2f(b.x - a.x, -(b.z - a.z)) + (returning ? PI : 0);
+        break;
+    }
+    return pose;
 }
 
 BoatArchipelagoResidentPose boat_archipelago_resident_pose(
@@ -57,21 +80,9 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
         progress = 1 - (clock - 2 * r->pause - walk) / walk;
         pose.walking = true;
     }
-    float length = 0;
-    for (unsigned i = 1; i < count; ++i)
-        length += Vector3Distance(boat_vec3_to_rl(points[i - 1]), boat_vec3_to_rl(points[i]));
-    float remaining = progress * length;
-    for (unsigned i = 1; i < count; ++i) {
-        Vector3 a = boat_vec3_to_rl(points[i - 1]), b = boat_vec3_to_rl(points[i]);
-        float segment = Vector3Distance(a, b);
-        if (remaining > segment && i + 1 < count) {
-            remaining -= segment;
-            continue;
-        }
-        pose.position = Vector3Lerp(a, b, segment > 0 ? Clamp(remaining / segment, 0, 1) : 0);
-        pose.heading = atan2f(b.x - a.x, -(b.z - a.z)) + (returning ? PI : 0);
-        break;
-    }
+    bool walking = pose.walking;
+    pose = walk_pose(points, count, progress, returning);
+    pose.walking = walking;
     return pose;
 }
 
@@ -346,6 +357,58 @@ static FishingPose fishing_pose(const SaltvikSnapshot *v, const Saltvik *preview
     return (FishingPose) { 0 };
 }
 
+static void fisher_hat(WaterfrontSceneFrame *frame, Vector3 sailor, float facing)
+{
+    part(frame, sailor, facing, (Vector3) { 0, 1.76f, .04f }, (Vector3) { .41f, .16f, .5f }, GOLD,
+        0);
+}
+
+static const Color fisher_coat = { 238, 66, 27, 255 };
+
+static void night_walk(WaterfrontSceneFrame *frame, const BoatSceneBerth *berth,
+    const WaterfrontServiceHull *hull, Transform3D pose, SaltvikRoutine routine)
+{
+    // One end of the boarding planks rides the gunwale, the other rests on the finger.
+    Vector3 rail = boat_vec3_to_rl(
+        boat_model_point(pose, (BoatVec3) { -.46f * hull->spec.beam, hull->spec.freeboard, .85f }));
+    BoatVec3 start = saltvik_home_walk[0];
+    Vector3 pier = landing(berth, start.x, start.z, start.y);
+    for (int i = -1; i <= 1; ++i) {
+        Vector3 offset
+            = Vector3Transform((Vector3) { 0, -.09f, i * .18f }, MatrixRotateY(berth->heading));
+        beam(frame, Vector3Add(rail, offset), Vector3Add(pier, offset), .18f,
+            (Color) { 145, 105, 68, 255 });
+    }
+    if (routine.window_lit) {
+        BoatVec3 w = saltvik_home_window;
+        for (int side = -1; side <= 1; side += 2)
+            part(frame, landing(berth, w.x - .015f, w.z + side * .30f, w.y), berth->heading,
+                Vector3Zero(), (Vector3) { .02f, 1.22f, .46f }, (Color) { 255, 202, 97, 255 }, 0);
+    }
+    if (routine.phase == SALTVIK_INDOORS)
+        return;
+
+    bool back = routine.phase == SALTVIK_WALK_BACK;
+    float t = routine.progress;
+    Vector3 feet;
+    float heading;
+    // Keep the walk along the quay independent of waves once off the ramp.
+    if (t < .125f) {
+        Vector3 deck = boat_vec3_to_rl(
+            boat_model_point(pose, (BoatVec3) { 0, .62f * hull->spec.freeboard, .42f }));
+        Vector3 a = t < .05f ? deck : rail, b = t < .05f ? rail : pier;
+        feet = Vector3Lerp(a, b, t < .05f ? t / .05f : (t - .05f) / .075f);
+        heading = atan2f(b.x - a.x, b.z - a.z) + (back ? PI : 0);
+    } else {
+        BoatArchipelagoResidentPose walk = walk_pose(saltvik_home_walk,
+            sizeof(saltvik_home_walk) / sizeof(*saltvik_home_walk), (t - .125f) / .875f, back);
+        feet = landing(berth, walk.position.x, walk.position.z, walk.position.y);
+        heading = berth->heading + walk.heading + PI;
+    }
+    person(frame, feet, heading, .45f * sinf(42 * PI * t), fisher_coat, 0, false);
+    fisher_hat(frame, feet, heading);
+}
+
 static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServiceHull *hull,
     Transform3D pose, const Saltvik *sim, Vector3 player, WaterfrontSceneFrame *frame)
 {
@@ -368,17 +431,20 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
     // Lower the arms before dusk even after the last near trip.
     float pass = ease(land.age, -2.8f, -2) - ease(land.age, -.4f, 1.2f);
     pass *= ease(boat_tick_seconds(light), 0, .45f);
-    bool seated
-        = !light || (v->slots == SALTVIK_TRIPS && !v->trip.ground && !v->stock.hold && !pass);
+    bool seated = v->slots == SALTVIK_TRIPS && !v->trip.ground && !v->stock.hold && !pass;
     float turn = ease(land.age, -1.7f, -.9f);
     float facing = hull->heading + PI + PI / 2 * (cast + pass * (2 - turn));
     float floor = hull->spec.freeboard * .62f;
     Vector3 sailor = boat_vec3_to_rl(boat_model_point(
         pose, (BoatVec3) { -.3f * turn * pass, floor - (seated ? .37f : 0), .42f + .2f * pass }));
-    Vector3 hand = person(frame, sailor, facing, 0, (Color) { 238, 66, 27, 255 },
-        seated ? .8f : cast * (1 + lift) + pass * (1 + ease(land.age, -1.8f, -.8f)), seated);
-    part(frame, sailor, facing, (Vector3) { 0, 1.76f, .04f }, (Vector3) { .41f, .16f, .5f }, GOLD,
-        0);
+    SaltvikRoutine routine = saltvik_routine(tick);
+    Vector3 hand = sailor;
+    if (routine.phase == SALTVIK_ABOARD) {
+        hand = person(frame, sailor, facing, 0, fisher_coat,
+            seated ? .8f : cast * (1 + lift) + pass * (1 + ease(land.age, -1.8f, -.8f)), seated);
+        fisher_hat(frame, sailor, facing);
+    } else
+        night_walk(frame, berth, hull, pose, routine);
     Vector3 hook = cast > 0 ? cast_line(frame, hand, facing, cast, lift, work.pull) : hand;
 
     // When the landing has limited space only the accepted part leaves the stern.
