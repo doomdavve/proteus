@@ -1,13 +1,13 @@
 # Open sea and the Saltvik fisher
 
-**State** — Proposed for native solo Lofoten. No gameplay changes yet.
-**Open** — Review the buoy boundary and the choice of a building in Saltvik.
+**State** — Approved for native solo Lofoten. No gameplay changes yet.
+**Open** — Tune buoy handling and fishing distance. Pick a reachable house.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
-stocks send the skiff along safe routes and the fisher spends the night ashore.
+stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
 **Next** — E1, survey the perimeter and choose a straight stretch and corner for a trial.
 
-Start with the edge. The night walk can ship on the existing timetable while
-routing is in development. Use the same dusk and dawn deadlines for both.
+Implement E, then N, then F. The night walk can ship on the existing timetable
+before routing changes. Use the same dusk and dawn deadlines for both.
 Keep each milestone independently reviewable.
 
 The [open loops](README.md#open-loops) still include user review of the
@@ -49,7 +49,7 @@ A bounce can throw the player back into traffic. Try the marked limit first.
 
 Today two grounds deplete and recover, but both destinations use one 22 m
 circle. A useful first demonstration is a rich patch beyond a headland. The
-fisher should take the long way around early, choose closer water late and
+fisher should take the long way around early, choose a nearer offshore ground late and
 leave a depleted patch alone until it recovers.
 
 - [ ] F1. Build a small graph of navigable water from the pack. Include berth
@@ -57,7 +57,16 @@ leave a depleted patch alone until it recovers.
   boats and the playable limit. Use a bounded shortest-path search from any
   start to candidate nodes. Return travel times, paths and unreachable results.
   Test a detour, disconnected water and a route back to the berth.
-- [ ] F2. Let a resource query supply locations, available units and value
+- [ ] F2. Keep every fishing ground well outside the harbour. Start by testing
+  a 100 m buffer around the harbour footprint, including outer piers, berths
+  and the entrance. Measure straight-line clearance to the nearest boundary
+  from the entire patch, including every casting position. Reject overlaps
+  when placing patches and choosing stops. Transit through the buffer is fine.
+  Test just inside and outside the limit, a detour ending near a pier and no
+  eligible grounds. In the last case stay tied up. Never relax the buffer to
+  fit the timetable. Review the distance from the quay and aboard the skiff.
+
+  Let a resource query supply locations, available units and value
   independently of routing. Start with a handful of seeded fish patches.
   Give each a capacity and recovery rate. Remove actual catches and replenish
   on simulation ticks up to capacity. Use distance from shore as a habitat
@@ -111,4 +120,7 @@ with each step. Keep user acceptance separate from automated results.
 ## Planning record
 
 2026-12-20 — Reviewed the open loops, packed service, fishing decisions and
-terrain constraints. The proposals above await implementation and play review.
+terrain constraints. The user approved the plan and required fishing grounds
+well away from the harbour. The 100 m trial distance is a tuning proposal.
+The current 22 m radius circle reaches at most 44 m from the berth, so both
+existing stops need replacing in F. Implementation and play review remain open.
