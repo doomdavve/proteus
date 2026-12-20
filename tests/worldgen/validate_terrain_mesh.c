@@ -374,15 +374,13 @@ static int ocean(const char *path)
     const BoatOceanLimit *limit = pack.map.ocean;
     CHECK(limit && limit->radius == 192 && limit->half_width == 3600);
     // Inspect the underlying bake separately from the play limit.
-    pack.map.ocean = NULL;
     enum { X = -1296 + 160, Z = -3392 + 160, SIDE = 7392 - 320 };
     for (int d = 0; d <= SIDE; d += 32) {
-        CHECK(boat_map_water(map, (BoatVec2) { X + d, Z }, 159));
-        CHECK(boat_map_water(map, (BoatVec2) { X + d, Z + SIDE }, 159));
-        CHECK(boat_map_water(map, (BoatVec2) { X, Z + d }, 159));
-        CHECK(boat_map_water(map, (BoatVec2) { X + SIDE, Z + d }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X + d, Z }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X + d, Z + SIDE }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X, Z + d }, 159));
+        CHECK(boat_map_physical_water(map, (BoatVec2) { X + SIDE, Z + d }, 159));
     }
-    pack.map.ocean = limit;
     float length = boat_ocean_length(limit);
     for (int i = 0; i <= 1024; ++i) {
         BoatVec2 p = boat_ocean_point(limit, length * (float)i / 1024);

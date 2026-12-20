@@ -89,6 +89,9 @@ void boat_map_destroy(BoatMap *map);
 bool boat_map_ready(const BoatMap *map);
 bool boat_map_is_bridge_triangle(const BoatMapDescription *description, size_t index);
 // Positions are simulation X/Z. An unready map has no water.
+// Physical water ignores the rope for camera, spray and atlas sampling.
+bool boat_map_physical_water(const BoatMap *map, BoatVec2 position, float clearance);
+// Navigable water also respects the play limit.
 bool boat_map_water(const BoatMap *map, BoatVec2 position, float clearance);
 // If the point is too close to shore, return the direction back toward open water.
 bool boat_map_water_contact(

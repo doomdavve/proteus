@@ -87,12 +87,12 @@ static void box(Renderer3D *renderer, Vector3 position, Vector3 scale, Color col
 static bool arm_water(const BoatMap *map, Vector3 boat, Vector3 follow, float b)
 {
     Vector3 p = Vector3Subtract(boat, Vector3Scale(follow, b));
-    return boat_map_water(map, (BoatVec2) { -p.x, p.z }, fminf(CAMERA_ARM_WIDTH, b * .1f));
+    return boat_map_physical_water(map, (BoatVec2) { -p.x, p.z }, fminf(CAMERA_ARM_WIDTH, b * .1f));
 }
 
 // The arm length that keeps the eye out of, and its line to the boat clear of, a generated
 // world's land: DISTANCE in open water. The ground table is conservative (core/
-// boat_generated_world.h) and the navigation water decides where land starts, so land well
+// boat_generated_world.h) and the physical water decides where land starts, so land well
 // below the line, such as a quay, does not move the eye. The result is a continuous function of the
 // pose: each sample's limit eases in with its height over the line, and shore crossings are
 // bisected.
@@ -704,7 +704,7 @@ static void environment_visit(
                     continue;
                 p = Vector2Add(p, Vector2Scale(flow, phase));
                 if (world->definition->mapped
-                    && !boat_map_water(&world->resources->map, boat_vec2_from_rl(p), .2f))
+                    && !boat_map_physical_water(&world->resources->map, boat_vec2_from_rl(p), .2f))
                     continue;
                 float height = boat_water_query(world->water, boat_vec2_from_rl(p), time).height;
                 draw(context,
@@ -818,7 +818,8 @@ static int pose_particles(const BoatPresentation *presentation, const BoatWorld 
         const BoatWaterParticle *water = &presentation->water[i];
         if (water->lifetime <= 0
             || (world->definition->mapped
-                && !boat_map_water(&world->resources->map, boat_vec2_from_rl(water->position), 0)))
+                && !boat_map_physical_water(
+                    &world->resources->map, boat_vec2_from_rl(water->position), 0)))
             continue;
         float size = water_particle_size(water);
         out[count++] = (WaterfrontPlayerParticle) { .transform
@@ -1118,7 +1119,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         if (p->lifetime <= 0)
             continue;
         if (world->definition->mapped
-            && !boat_map_water(&world->resources->map, boat_vec2_from_rl(p->position), 0))
+            && !boat_map_physical_water(&world->resources->map, boat_vec2_from_rl(p->position), 0))
             continue;
         renderer3d_draw_box(renderer, water_particle_pose(time, world, p, water_particle_size(p)),
             water_particle_color(world->definition, p));

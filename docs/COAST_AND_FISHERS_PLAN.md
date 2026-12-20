@@ -190,3 +190,12 @@ Checked local links and searched the guides for superseded perimeter claims.
 Full build, CTest and worldgen verification are pending. User review of
 the approach, turn away and marker visibility remains open, especially at
 dusk where thin links can disappear.
+
+### Atlas correction — 2026-12-20
+
+The first full run caught a Lofoten atlas mismatch. The baker treated the
+rope as shoreline. Atlas sampling, camera clearance and water particles now
+use physical water. Navigation still checks the rope. On macOS Debug,
+`validate_terrain_mesh --ocean` passed with the rope active, and
+`water_atlas_bake --pack` with `--check` reproduced all 3,261,994 bytes of
+the shipped atlas.
