@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — Ocean accepted. The Saltvik fisher walks home at dusk and returns by dawn.
-**Open** — User review of Nights ashore. Offshore fishing.
+**State** — The user accepted the ocean perimeter and Nights ashore.
+**Open** — Offshore fishing is paused.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — F1, build navigable routes between berth approaches and offshore stops.
+**Next** — When work resumes, F1, build navigable routes between berth approaches and offshore stops.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -270,3 +270,5 @@ with `--demo --demo-idle --frames 300` advanced 318 ticks. Its final capture
 showed the empty doorstep and both panes lit. The 247 and 280 second stills
 showed the fisher at the door before entry and the dark window after bedtime.
 Human review of the walk and lighting remains open.
+
+2026-12-20 — The user confirmed Nights ashore works and paused the track before F1.
