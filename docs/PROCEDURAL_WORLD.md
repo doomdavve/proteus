@@ -152,7 +152,7 @@ when comparing with the shipped bakes: the bake function's own default is 16.
 
 **Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
 directly from the registered pack. The scene and ground already include the v2 terrain.
-Ordinary loads use the same water atlas and report no terrain overlay.
+Ordinary loads use the registered water atlas and report no terrain overlay.
 The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
 It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
 
@@ -221,8 +221,14 @@ requires a preview sidecar or an older pack. The manifest records the effective
 **Saltvik.** The default Lofoten recipe enables `"saltvik": true`. This optional
 boolean requires `native_range_v2` when enabled. Only SALTVIK receives the new dressing
 and the generator records `world_recipe.saltvik` in the manifest. Use `--no-saltvik` to reproduce
-the earlier range with the original village for comparisons. Both bakes share
-water, terrain, the ground grid, navigation and water atlas. The default adds a
+the earlier range with the original village and original crop for comparisons.
+The [outer ocean pass](../tools/lofoten_ocean.py) extends only the default
+Saltvik bake after planning voyages and raising the range. It stitches the
+existing mesh to 384 m of tapering atlas relief at 32 m spacing, then adds a
+320 m navigable water band on every side. The resulting 232 × 232 ground grid
+covers simulation X from −1296 to 6096 and Z from −3392 to 4000. The inner
+terrain, water triangles and navigation routes retain their coordinates.
+The default adds a
 skiff berth and its two ties after all existing berths, leaving the other voyages intact.
 
 The resident `saltvik_skiff` uses the last vessel slot. Its packed `saltvik_fishing`
@@ -304,17 +310,16 @@ regrouped homes.
 
 On the shot tool, `--saltvik` selects the approach, both rows and the hillside
 at noon and sunset. Captures use CPU by default. For GPU pairs add
-`--renderer gpu` to both capture commands. Use fresh capture directories and
-a new HTML filename for each run. Comparison reads the view sets from the
-manifests and checks matching cameras, settings and atlas.
+`--renderer gpu` to both capture commands. Use fresh capture directories.
+Inspect the two sets separately. The original crop and the extended coast
+require different atlases, so the HTML comparison rejects this pair.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --recipe tools/recipes/lofoten.json \
   --no-saltvik --output build/lofoten-range
-cp assets/worlds/lofoten/water_atlas.bin build/lofoten-range/
+cp tests/worldgen/lofoten-base/water_atlas.bin build/lofoten-range/
 python3 tools/world_review.py --saltvik --pack build/lofoten-range/world.pack --output build/saltvik-before
 python3 tools/world_review.py --saltvik --pack assets/worlds/lofoten/world.pack --output build/saltvik-after
-python3 tools/world_review.py --compare build/saltvik-before build/saltvik-after --output build/saltvik.html
 ```
 
 **Fishing review.** For the default pack, `--fishing` follows the first
@@ -338,12 +343,12 @@ python3 tools/world_review.py --compare build/fishing-cpu build/fishing-gpu --ou
 
 **Preview base.** Use `--legacy-terrain` with that recipe to omit both the
 range and Saltvik changes and rebuild the original Lofoten. Keep the output for repeated
-preview runs. All variants share the same water atlas.
+preview runs. The preview base, v1 trial and original range control share the test fixture atlas.
 
 ```sh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --legacy-terrain --output build/lofoten-base
-cp assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
+cp tests/worldgen/lofoten-base/water_atlas.bin build/lofoten-base/
 python3 tools/compare_terrain.py build/lofoten-base build/lofoten-range
 ```
 
@@ -402,11 +407,11 @@ bounds are stored. Apply once to a fresh pack before building render tiles and b
 
 **Experimental replay sidecars.** For preview runs you can skip the legacy bake above
 and copy the original pack from the test fixture. This also works if a local bake uses
-different compression. Both versions use the registered water atlas.
+different compression. Both versions use the test fixture atlas.
 
 ```sh
 mkdir -p build/lofoten-base
-cp tests/worldgen/lofoten-base/world.pack assets/worlds/lofoten/water_atlas.bin build/lofoten-base/
+cp tests/worldgen/lofoten-base/world.pack tests/worldgen/lofoten-base/water_atlas.bin build/lofoten-base/
 ```
 
 Export the missing inputs separately from the original Lofoten pack. Both exports

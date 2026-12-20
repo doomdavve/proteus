@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — Approved for native solo Lofoten. No gameplay changes yet.
+**State** — E1 implemented in native solo Lofoten. The outer crop still blocks boats.
 **Open** — Tune buoy handling and fishing distance. Pick a reachable house.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — E1, survey the perimeter and choose a straight stretch and corner for a trial.
+**Next** — E2, mark the rounded limit and render ocean to the horizon.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -26,7 +26,7 @@ Wrapping would put distant shores next to one another and require matching
 views, routes and contacts across seams. Wrapping both axes makes a torus.
 A bounce can throw the player back into traffic. Try the marked limit first.
 
-- [ ] E1. Inspect all four sides and corners of the baked range. Measure the
+- [x] E1. Inspect all four sides and corners of the baked range. Measure the
   water margin needed for turning, camera clearance and stopping at top speed.
   Where terrain reaches the crop, extend the bake and taper land into natural
   coastline before the outer water band. Preserve existing sites, approaches
@@ -124,3 +124,31 @@ terrain constraints. The user approved the plan and required fishing grounds
 well away from the harbour. The 100 m trial distance is a tuning proposal.
 The current 22 m radius circle reaches at most 44 m from the berth, so both
 existing stops need replacing in F. Implementation and play review remain open.
+
+## E1 — Perimeter survey and bake, 2026-12-20
+
+In the original range the tallest cut vertices at −X, +X, −Z and +Z were
+296, 414, 108 and 237 m respectively. The nearest positive vertex to each
+corner in square distance was 576 m (−X,−Z), 344 m (−X,+Z), 320 m (+X,−Z)
+and 0 m (+X,+Z). Extending all sides keeps the old village and routes intact.
+The [new bake](PROCEDURAL_WORLD.md) has 673,492 triangles, below the 700,000 cap.
+
+A local Debug core probe in calm basin water held full throttle for 20 simulated
+seconds at 120 Hz, recentering during acceleration. At 22.60 m/s the speedboat
+needed 21.74 m to stop under reverse. A full-power turn advanced 29.52 m and
+moved 30.51 m sideways by 180 degrees. The camera arm reaches 48 m. These are
+trial inputs. Waves, other hulls and actual boundary handling still need review.
+
+Try the rope 96 m inside the new crop, leaving 224 m of open water on the
+straights, with 192 m corner radii. Start at (2400, 3904) on the +Z side and
+test the +X,+Z bend centred at (5808, 3712). All points use simulation X/Z.
+
+The macOS Debug bake and atlas ran locally. Compared with the previous pack,
+inner terrain and ground, sites, berths and scheduled trips matched. The
+runtime map check covered all four sides and corners with 888 overlapping
+159 m clearance probes at 32 m intervals. Visual review and user acceptance
+remain open. The original crop and expanded world require different water
+atlases, so compare those captures separately.
+
+Targeted checks passed in the Debug worktree with
+`ctest --test-dir build -R '^(native_terrain|water_atlas_lofoten)$' -j2`.

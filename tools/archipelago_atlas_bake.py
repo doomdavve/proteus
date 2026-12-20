@@ -1330,6 +1330,9 @@ class AtlasWorld(gen.World):
             import native_terrain
             blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
             (output / "scenery.bin").write_bytes(blob)
+            if self.recipe.saltvik:
+                import lofoten_ocean
+                blob, cols, rows, values = lofoten_ocean.extend(self, output, values)
         header = (output / "water.h").read_text().replace(
             "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
             "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")

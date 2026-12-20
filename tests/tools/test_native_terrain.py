@@ -44,6 +44,21 @@ def check_terrain_mesh(test, left, right):
     return end
 
 
+def check_inner_terrain(test, control, expanded):
+    # The collar appends vertices, water and land to their respective sections.
+    a, b = control['water']*4, control['bridge_first']*4
+    c = expanded['water']*4
+    words = expanded['triangles']
+    inner = dict(expanded, triangles=words[:a] + words[c:c+b-a], water=a//4, bridge_first=b//4)
+    check_terrain_mesh(test, control, inner)
+
+
+def check_inner_ground(test, original, expanded):
+    test.assertEqual(len(expanded), 232**2)
+    inner = [expanded[j*232+i] for j in range(22, 210) for i in range(22, 210)]
+    test.assertEqual(list(original), inner)
+
+
 class NativeTerrain(unittest.TestCase):
     def stream(self, data, valid=False):
         result = subprocess.run([native.TOOL], input=data, capture_output=True)
@@ -333,10 +348,10 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         'e77e50456eb70b71f7107e5c5707661a8ef551972980bec329b14ac8852f0499')
+                         '93efc8cd0c91eecdedfcd25115bc59658cabdec7c88f04e2360361082cf58237')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
-        check_terrain_mesh(self, world_pack.decode_scenery(scenery), shipped['mesh'])
-        self.assertTrue(list(ground) == shipped['ground'])
+        check_inner_terrain(self, world_pack.decode_scenery(scenery), shipped['mesh'])
+        check_inner_ground(self, ground, shipped['ground'])
 
     def test_uncut_surface(self):
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
@@ -352,12 +367,15 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(terrain.land[12000][0][0], (-2591.9561, 8.5979, -2032.4552))
         self.assertEqual(terrain.land[16210][1], (128, 124, 117))
 
+    def test_ocean(self):
+        subprocess.run([VALIDATOR, '--ocean', SHIPPED], check=True)
+
     def test_lofoten(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.base = Path(directory.name) / 'world.pack'
         shutil.copyfile(BASE, self.base)
-        shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory.name)
+        shutil.copy(BASE.with_name('water_atlas.bin'), directory.name)
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
@@ -426,7 +444,8 @@ class LofotenBake(unittest.TestCase):
         after, b = compare_terrain.read_bake(promoted.parent)
         self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
         self.check_fishing_run(before, after, b)
-        for key in ('water_header_sha256', 'atlas', 'places', 'spawn', 'voyages', 'relief'):
+        self.assertNotEqual(before['water_header_sha256'], after['water_header_sha256'])
+        for key in ('atlas', 'places', 'spawn', 'voyages', 'relief'):
             self.assertEqual(before[key], after[key], key)
         for manifest in (before, after):
             caps = manifest['site_discovery'].pop('caps')
@@ -455,6 +474,11 @@ class LofotenBake(unittest.TestCase):
             self.check_saltvik_windows(homes, windows[:count])
             del windows[:count]
             world['scenery'] = b''
+        check_inner_ground(self, a['ground'], b['ground'])
+        self.assertEqual(b['world'], dict(a['world'], navigation_triangles=b['mesh']['water'],
+                                         ground_x0=-1296, ground_z0=-3392,
+                                         ground_columns=232, ground_rows=232))
+        b['world'], b['ground'] = a['world'], a['ground']
         self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
 
     def check_fishing_run(self, before, after, pack):
@@ -511,11 +535,11 @@ class LofotenBake(unittest.TestCase):
         del pieces[-2:]
 
     def check_saltvik_mesh(self, left, right):
-        end = check_terrain_mesh(self, left, right)
+        check_inner_terrain(self, left, right)
         # Added geometry renumbers vertices. Compare actual corners outside Saltvik.
         def distant_faces(mesh):
             points, words = mesh['vertices'], mesh['triangles']
-            for i in range(end, len(words), 4):
+            for i in range(mesh['bridge_first']*4, len(words), 4):
                 a, b, c, colour = words[i:i + 4]
                 if any(math.hypot(points[3*j], points[3*j+2]) > 300 for j in (a, b, c)):
                     yield colour, tuple(points[3*j:3*j+3] for j in (a, b, c))
@@ -585,7 +609,7 @@ class LofotenBake(unittest.TestCase):
         control = self.root / 'world.pack'
         shutil.copyfile(BASE, control)
         for directory in (control.parent, trial.parent):
-            shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory)
+            shutil.copy(BASE.with_name('water_atlas.bin'), directory)
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / recipe))
         world.shaped_heights()
         sidecar = self.root / 'trial.terrain'

@@ -364,10 +364,30 @@ static int compare(const char *control, const char *offline, const char *path)
     return 0;
 }
 
+// Overlapping clearance discs cover a continuous circuit, including all four corners.
+// Sample halfway across the outer 320 m band in simulation coordinates.
+static int ocean(const char *path)
+{
+    static BoatWorldPack pack;
+    CHECK(boat_world_pack_load(&pack, path, NULL));
+    const BoatMap *map = &pack.resources.map;
+    enum { X = -1296 + 160, Z = -3392 + 160, SIDE = 7392 - 320 };
+    for (int d = 0; d <= SIDE; d += 32) {
+        CHECK(boat_map_water(map, (BoatVec2) { X + d, Z }, 159));
+        CHECK(boat_map_water(map, (BoatVec2) { X + d, Z + SIDE }, 159));
+        CHECK(boat_map_water(map, (BoatVec2) { X, Z + d }, 159));
+        CHECK(boat_map_water(map, (BoatVec2) { X + SIDE, Z + d }, 159));
+    }
+    CHECK(boat_world_pack_leave(&pack));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 1)
         return seams();
+    if (argc == 3 && !strcmp(argv[1], "--ocean"))
+        return ocean(argv[2]);
     if (!strcmp(argv[1], "--stale"))
         return stale(argc, argv);
     if (!strcmp(argv[1], "--ranges"))
