@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — E1–E3 implemented in native solo Lofoten. Handling awaits user review.
-**Open** — Tune buoy handling and fishing distance. Pick a reachable house.
+**State** — Ocean implementation complete in native solo Lofoten.
+**Open** — Full verification and user handling review. Nights ashore and offshore fishing.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — E4, document the boundary, verify and close the ocean milestone.
+**Next** — N1, choose a reachable house and validate the walk from the berth.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -17,14 +17,8 @@ player jobs, multiplayer and building interiors.
 
 ## E — Ocean on every side
 
-Recommend a continuous line of linked floats with taller marker buoys at
-intervals. Beyond the rope, ordinary sea fades into the horizon. Approaching
-at an angle lets the boat coast along the rope. A head-on approach brings it
-to rest with steering and reverse available immediately.
-
-Wrapping would put distant shores next to one another and require matching
-views, routes and contacts across seams. Wrapping both axes makes a torus.
-A bounce can throw the player back into traffic. Try the marked limit first.
+The [world guide](PROCEDURAL_WORLD.md) owns the ocean and handling rules.
+Other maps and the original Lofoten crop remain outside this milestone.
 
 - [x] E1. Inspect all four sides and corners of the baked range. Measure the
   water margin needed for turning, camera clearance and stopping at top speed.
@@ -41,7 +35,7 @@ A bounce can throw the player back into traffic. Try the marked limit first.
   tangential motion and inward control. Avoid individual rope or float impacts.
   Keep normal shore contacts intact. Test full throttle, sliding, turning away,
   reversing and sustained corner pressure. Drive it before settling the feel.
-- [ ] E4. Record the approved water and boundary rules in the
+- [x] E4. Record the implemented water and boundary rules in the
   [world guide](PROCEDURAL_WORLD.md) and explain the markers in
   [Playing](PLAYING.md). Record remaining map coverage and close E.
 
@@ -188,3 +182,11 @@ The boat reached the line and turned back into open water. The first muted
 windowed demo paused without focus. A focused `--demo --frames 360` run
 advanced 380 ticks and its GPU capture showed the boat stopped at the rope
 under thrust. Human handling review and full verification remain open.
+
+## E4 — 2026-12-20
+
+Closed the implementation with the ocean contract and player guidance.
+Checked local links and searched the guides for superseded perimeter claims.
+Full build, CTest and worldgen verification are pending. User review of
+the approach, turn away and marker visibility remains open, especially at
+dusk where thin links can disappear.

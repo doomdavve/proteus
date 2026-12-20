@@ -156,6 +156,12 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**At the edge of Lofoten.** You can sail around the islands in open water.
+A line of linked floats with taller orange lights marks the limit. The sea
+continues to the horizon beyond it. Approach at an angle to glide along the
+line. Head straight for it and the boat slows to a stop. Steer away or reverse
+to head back out.
+
 **Watch the Saltvik fishing trip.** A skiff leaves the five-cabin pier 48 seconds
 into the outing. By default it fishes from about 71 to 82 seconds, then returns
 at 105 seconds. Watch for the red float, then follow the blue box from

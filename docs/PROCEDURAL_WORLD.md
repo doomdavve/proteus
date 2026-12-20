@@ -218,18 +218,33 @@ The helper returns the revised payload and ground samples. These feed `scenery.b
 requires a preview sidecar or an older pack. The manifest records the effective
 `world_recipe.native_range_v2` boolean and the input recipe hash.
 
+**Ocean perimeter.** The [outer ocean pass](../tools/lofoten_ocean.py) extends only the default
+Saltvik bake after planning voyages and raising the range. It stitches the
+existing mesh to 384 m of tapering atlas relief at 32 m spacing, then adds a
+320 m open water band on every side. The resulting 232 × 232 ground grid
+covers simulation X from −1296 to 6096 and Z from −3392 to 4000. The inner
+terrain, water triangles and navigation routes retain their coordinates.
+
+The loader recognises the extended grid by its dimensions, origin and 32 m
+spacing together with seed 22 and recipe 7. Earlier crops and other maps keep
+their existing boundaries. The navigable area ends at a rounded square centred
+on (2400, 304), 96 m inside the crop with 192 m corner radii. That leaves
+224 m of open water along each straight inside the line. The CPU and GPU draw
+a separate sea surface out to the horizon. It supplies no navigation data.
+
+Water clearance and the [buoy line](PLAYING.md#explore) use the same boundary.
+Floats follow the waves at roughly 8 m intervals, with a lit marker every
+fourth float. The boat reserves clearance for a disc enclosing the hull at
+any heading. Its outward speed is capped by the remaining stopping distance
+at 6 m/s². The constraint preserves motion along the line and back into the
+map, including after a traffic push. Ordinary shore collisions keep their
+usual response.
+
 **Saltvik.** The default Lofoten recipe enables `"saltvik": true`. This optional
 boolean requires `native_range_v2` when enabled. Only SALTVIK receives the new dressing
 and the generator records `world_recipe.saltvik` in the manifest. Use `--no-saltvik` to reproduce
 the earlier range with the original village and original crop for comparisons.
-The [outer ocean pass](../tools/lofoten_ocean.py) extends only the default
-Saltvik bake after planning voyages and raising the range. It stitches the
-existing mesh to 384 m of tapering atlas relief at 32 m spacing, then adds a
-320 m navigable water band on every side. The resulting 232 × 232 ground grid
-covers simulation X from −1296 to 6096 and Z from −3392 to 4000. The inner
-terrain, water triangles and navigation routes retain their coordinates.
-The default adds a
-skiff berth and its two ties after all existing berths, leaving the other voyages intact.
+The default adds a skiff berth and its two ties after all existing berths, leaving the other voyages intact.
 
 The resident `saltvik_skiff` uses the last vessel slot. Its packed `saltvik_fishing`
 service reserves 120 departure slots spaced 120 seconds apart from second 48.
