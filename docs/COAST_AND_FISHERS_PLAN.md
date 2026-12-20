@@ -1,7 +1,7 @@
 # Open sea and the Saltvik fisher
 
 **State** — Ocean implementation complete in native solo Lofoten.
-**Open** — Full verification and user handling review. Nights ashore and offshore fishing.
+**Open** — User review of handling and visibility. Nights ashore and offshore fishing.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
 **Next** — N1, choose a reachable house and validate the walk from the berth.
@@ -165,7 +165,7 @@ discs and contact normal comparisons around bends.
 Inspected muted CPU and GPU views of the +Z straight at 16:00 and the +X,+Z
 bend at 20:00. The first dusk view prompted brighter marker tops, then both
 renderers showed the lights. Thin links can disappear between pixels.
-Speed, corner handling, full checks and user review remain open.
+Speed and corner handling moved to E3.
 
 ## E3 — 2026-12-20
 
@@ -181,13 +181,13 @@ captures from `--world lofoten --start 2400,3892,180` at 3 and 6 seconds.
 The boat reached the line and turned back into open water. The first muted
 windowed demo paused without focus. A focused `--demo --frames 360` run
 advanced 380 ticks and its GPU capture showed the boat stopped at the rope
-under thrust. Human handling review and full verification remain open.
+under thrust. Human handling review remains open.
 
 ## E4 — 2026-12-20
 
 Closed the implementation with the ocean contract and player guidance.
 Checked local links and searched the guides for superseded perimeter claims.
-Full build, CTest and worldgen verification are pending. User review of
+User review of
 the approach, turn away and marker visibility remains open, especially at
 dusk where thin links can disappear.
 
@@ -199,3 +199,16 @@ use physical water. Navigation still checks the rope. On macOS Debug,
 `validate_terrain_mesh --ocean` passed with the rope active, and
 `water_atlas_bake --pack` with `--check` reproduced all 3,261,994 bytes of
 the shipped atlas.
+
+### Ocean verification — 2026-12-20
+
+On macOS Debug at `cf0e4e1b`, `cmake --build build -j` passed. With local
+socket access, `ctest --preset full` passed all 706 cases. The separate
+`ctest --preset worldgen` passed all seven. The branch diff passed
+`git diff --check`.
+
+The muted CPU view inward from the bend at `--start 5900,3800,315` with
+`--lighting-hour 16 --time 1` showed open water leading to the mountain
+shore. The image matched across the atlas fix. The earlier GPU views
+showed lit markers at dusk and a boat stopped at the line under thrust.
+User review of handling and marker visibility remains open.
