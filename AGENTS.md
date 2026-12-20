@@ -63,6 +63,10 @@ playground for iterating on effects, timing, audio, and presentation.
   `boat_plugin_host`) and reference packages; core and net never link it. The game's native
   `--plugin` glue is `apps/wake_velocity/wake_velocity_plugin.[ch]`.
   `docs/PLUGIN_API.md` owns the contract and `docs/PLUGIN_PLAN.md` the roadmap.
+- `studio`, `tools/catalog.json`: the developer tool catalogue (one entry per file under `tools/`, plus
+  the apps) and its launcher. `./studio list [GROUP]` groups the tools, `./studio run NAME [ARGS...]`
+  builds the target if there is one and runs the tool from the repository root. Add a new file
+  under `tools/` to the catalogue in the same change; the `studio` test names a missing entry.
 - `src/render/profiler.c`: rolling frame statistics and the F3 overlay.
 - `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
 - `assets/music/`: XM music for the boating game and the dance study.

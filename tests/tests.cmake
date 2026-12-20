@@ -17,6 +17,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/app/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/web/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/lint/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/tools/tests.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/studio/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/support/tests.cmake)
 
 # Properties that span the tests of several owners.

@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""List, build and run the developer tools catalogued in tools/catalog.json.
+
+    ./studio [--build-dir DIR] [list [GROUP]]
+    ./studio [--build-dir DIR] build NAME
+    ./studio [--build-dir DIR] run NAME [ARGS...]
+
+Everything after NAME goes to the tool verbatim, options such as --help included. Relative paths
+(the build directory and the tool's own arguments) resolve from the repository root, where the
+tool also runs. Studio's own messages and the build output go to stderr, so a tool's stdout stays
+clean. Release tools are listed but refused: publishing is always a direct command.
+Standard library only.
+"""
+
+import difflib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+GROUPS = ["review", "world", "assets", "bench", "net", "plugin", "release", "dev", "research",
+          "apps", "support"]
+HIDDEN_GROUPS = ["support"]  # listed only when asked for by name
+
+
+def load_catalog(root):
+    """The catalogue entries, in file order (grouped, then by name)."""
+    with open(Path(root) / "tools" / "catalog.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def say(text):
+    print(text, file=sys.stderr)
+
+
+class Studio:
+    """Holds the repository root and build directory; `run` executes commands (injectable)."""
+
+    def __init__(self, root=ROOT, build_dir="build", run=subprocess.call, entries=None):
+        self.root = Path(root)
+        self.build_dir = self.root / build_dir  # absolute build_dir wins in the join
+        self.run = run
+        self.entries = load_catalog(self.root) if entries is None else entries
+
+    # -- lookup -----------------------------------------------------------------------------
+
+    def find(self, name):
+        for entry in self.entries:
+            if entry["name"] == name:
+                return entry
+        names = [e["name"] for e in self.entries]
+        close = difflib.get_close_matches(name, names, n=5, cutoff=0.6)
+        say("studio: no tool named '%s'." % name)
+        if close:
+            say("Did you mean: " + ", ".join(close) + "?")
+        say("Run './studio list' to see the tools.")
+        return None
+
+    def binary(self, target):
+        """The built program of a CMake target, or None (single- and multi-config layouts)."""
+        suffix = ".exe" if os.name == "nt" else ""
+        for sub in ("", "Debug", "Release"):
+            path = self.build_dir / sub / (target + suffix)
+            if path.is_file():
+                return path
+        return None
+
+    # -- commands ---------------------------------------------------------------------------
+
+    def list(self, group=None):
+        if group is not None and group not in GROUPS:
+            say("studio: unknown group '%s'. Groups: %s" % (group, ", ".join(GROUPS)))
+            return 2
+        shown = [group] if group else [g for g in GROUPS if g not in HIDDEN_GROUPS]
+        width = max([len(e["name"]) for e in self.entries if e["group"] in shown] + [1])
+        for g in shown:
+            members = [e for e in self.entries if e["group"] == g]
+            if not members:
+                continue
+            print("%s:" % g)
+            for e in members:
+                line = "  %-*s  %s" % (width, e["name"], e["about"])
+                if "manual" in e:
+                    line += " [manual]"
+                if "until" in e:
+                    line += " (until: %s)" % e["until"]
+                print(line)
+        if not group:
+            print("\n'./studio list support' shows the files that are not commands.")
+        return 0
+
+    def build(self, entry):
+        """Configure if needed, then build the entry's target. Returns an exit code."""
+        target = entry.get("target")
+        if not target:
+            return 0
+        sink = sys.stderr
+        if not (self.build_dir / "CMakeCache.txt").is_file():
+            say("studio: configuring %s" % self.build_dir)
+            code = self.run(["cmake", "-S", str(self.root), "-B", str(self.build_dir),
+                             "-DCMAKE_BUILD_TYPE=Debug"], cwd=str(self.root), stdout=sink)
+            if code != 0:
+                say("studio: configure failed (exit %d)" % code)
+                return code
+        say("studio: building %s" % target)
+        code = self.run(["cmake", "--build", str(self.build_dir), "--target", target],
+                        cwd=str(self.root), stdout=sink)
+        if code != 0:
+            say("studio: build of %s failed (exit %d)" % (target, code))
+        return code
+
+    def command(self, entry):
+        """The argv prefix that runs the entry, or None with a message."""
+        path = self.root / entry["path"]
+        if entry.get("target"):
+            binary = self.binary(entry["target"])
+            if binary is None:
+                say("studio: %s is not built in %s." % (entry["target"], self.build_dir))
+            return [str(binary)] if binary else None
+        if path.suffix == ".py":
+            return [sys.executable, str(path)]
+        if path.suffix == ".sh":
+            return ["bash", str(path)]
+        say("studio: %s (%s) is not a command." % (entry["name"], entry["path"]))
+        return None
+
+    def run_tool(self, name, args):
+        entry = self.find(name)
+        if entry is None:
+            return 2
+        if "manual" in entry:
+            say("studio: %s is not run by studio: %s." % (name, entry["manual"]))
+            if "doc" in entry:
+                say("See %s." % entry["doc"])
+            say("Its source is %s." % entry["path"])
+            return 1
+        if entry["group"] in HIDDEN_GROUPS:
+            say("studio: %s is a support file, not a command (%s)." % (name, entry["path"]))
+            return 2
+        code = self.build(entry)
+        if code != 0:
+            return code
+        argv = self.command(entry)
+        if argv is None:
+            return 1
+        code = self.run(argv + list(args), cwd=str(self.root))
+        return 128 - code if code < 0 else code  # death by signal N exits 128+N
+
+    def build_tool(self, name):
+        entry = self.find(name)
+        if entry is None:
+            return 2
+        if "manual" in entry:
+            say("studio: %s is not built by studio: %s." % (name, entry["manual"]))
+            return 1
+        if "target" not in entry:
+            say("studio: %s has no build step." % name)
+        return self.build(entry)
+
+
+def main(argv, studio=None):
+    args = list(argv)
+    build_dir = "build"
+    while args and args[0].startswith("-"):
+        if args[0] in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        if args[0] == "--build-dir" and len(args) > 1:
+            build_dir = args[1]
+            del args[:2]
+        elif args[0].startswith("--build-dir="):
+            build_dir = args[0].split("=", 1)[1]
+            del args[:1]
+        else:
+            say("studio: unknown option %s (options go before the command)" % args[0])
+            return 2
+    if studio is None:
+        studio = Studio(build_dir=build_dir)
+    command = args[0] if args else "list"
+    rest = args[1:]
+    if command == "list" and len(rest) <= 1:
+        return studio.list(rest[0] if rest else None)
+    if command == "run" and rest:
+        return studio.run_tool(rest[0], rest[1:])
+    if command == "build" and len(rest) == 1:
+        return studio.build_tool(rest[0])
+    say("usage: ./studio [--build-dir DIR] list [GROUP] | build NAME | run NAME [ARGS...]")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,10 +1,10 @@
 # Tools and prototypes plan
 
-Status, 2026-12-20: proposed; nothing implemented, moved or deleted.
-Open: user review of this plan and of the [tool list](#tool-list).
+Status, 2026-12-20: TS1 implemented on `plan/tools-studio` (local, no pull request); no tool moved or
+deleted. Open: user review of the [tool list](#tool-list) and of TS1.
 Done when: `./studio` lists and runs every developer tool, a prototype can be started with one
 command, every tool has an owner or a removal condition, and the contract is in `docs/TOOLS.md`.
-Next: TS1, the catalogue and launcher.
+Next: TS2, prototypes (`./studio new`, `./studio list prototypes`).
 
 Owner of the shared visual host: [raylib exit plan](RAYLIB_EXIT_PLAN.md) (see [later](#later-not-in-this-plan)).
 
@@ -45,24 +45,49 @@ Until RE3 merges, this track:
 
 One branch, one commit per step, one pull request after approval.
 
-### TS1 — Catalogue and launcher
+### TS1 — Catalogue and launcher (implemented 2026-12-20)
 
-- `tools/catalog.json`: one line per entry, with `name`, `group`, `about`, `command` and, for a C
-  tool, its CMake `target`. Optional `until` names the condition for removing the tool.
-  Importable modules and data are listed as `support`, so nothing is unaccounted for.
+- `tools/catalog.json`: a JSON array with one entry per physical line (so branches do not conflict),
+  sorted by group, then name. Fields: `name` (unique, normally the file stem), `group`, `path`,
+  `about` (one sentence) and, as needed, `target` (CMake target of a C program), `doc`, `until`
+  (the condition for removing the tool) and `manual` (why `run` refuses it). There is no free-form
+  command: `.py` runs with the current interpreter, `.sh` with bash, a `target` runs the built binary.
+  Groups are `review`, `world`, `assets`, `bench`, `net`, `plugin`, `release`, `dev`, `research`,
+  `apps` and `support`. Importable modules without a command line, headers, secondary C sources and
+  data files are `support`, so every file git knows under `tools/` appears exactly once as a path.
 - `./studio`, a Python script using only the standard library:
-  - `./studio` or `./studio list [GROUP]` prints tools by group with a one-line description;
-  - `./studio run NAME [ARGS...]` builds the target if there is one, then runs it from the
-    repository root with the arguments and exit code passed through;
-  - `./studio build NAME` builds only; `--build-dir DIR` selects another build directory.
+  - `./studio` or `./studio list [GROUP]` prints tools by group with a one-line description
+    (`support` only when named);
+  - `./studio run NAME [ARGS...]` configures the build directory if it has no `CMakeCache.txt`,
+    builds the target if there is one, then runs the tool from the repository root. Everything after
+    NAME, `--help` included, and the exit code pass through; a failed build stops the run. Studio's
+    messages and the build output go to stderr;
+  - `./studio build NAME` builds only; `--build-dir DIR` (before the command) selects another
+    build directory. An unknown name exits 2 with close matches.
 - `cargo_sandbox`, `dance_study` and `wake_study` appear under `apps`.
-- Release tools are listed with their documentation link but `run` refuses them, so publishing is
-  always a deliberate, direct command.
-- A `quick` test checks that every tracked file under `tools/` is in the catalogue once, that
-  every path exists and that names are unique.
+- All `release` tools, the MSVC, PowerShell and HTML probes, `boat_rtc_echo` (only built with
+  `PROTEUS_WEBRTC`), `music_am0_native` (needs a SunVox path) and the `raylib_exit_probe` hosts are
+  `manual`: `run` prints the reason and documentation link, exits 1 and executes nothing, so
+  publishing is always a deliberate, direct command.
+- The `quick` test `studio` checks that every file under `tools/` is in the catalogue once, that
+  paths and links exist, names are unique, fields and groups are valid, the file is one entry per
+  line in order, release tools are manual and every `target` is defined in CMake. It also drives
+  the launcher against a fixture with an injected runner (argument and exit-code pass-through,
+  build failure, refusal, unknown name); it builds nothing.
 
 Accept: `./studio run` works for one Python tool, one display-free C tool and one windowed tool. All
 existing commands still work unchanged.
+
+Verification, 2026-12-20, macOS arm64, Debug build, GPU renderer: `ctest` for `studio`, `test_time`,
+`module_includes` and `platform_bridges` passed. By hand: `./studio list`; `./studio run
+building_report --check`; `./studio run water_atlas_bake --map river --check
+assets/geometry/river/water_atlas.bin` (built on demand; exit 0; a bad option exited 2);
+`./studio run boat_race_trial --check`; `./studio run harbor_review --renderer gpu --view marina
+--frames 30` (window opened, exit 0); `./studio run cut_release` refused with exit 1. The full
+preset was not run.
+
+Extension points for TS2: `Studio.entries` (add prototype entries), `GROUPS`, and the command
+dispatch in `main`.
 
 ### TS2 — Prototypes
 

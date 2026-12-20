@@ -58,6 +58,9 @@ cmake --build build -j
 ./build/wake_velocity
 ```
 
+`./studio` lists the developer tools in [tools/catalog.json](tools/catalog.json) by group and
+builds and runs one by name, for example `./studio run harbor_review --view marina`.
+
 Start with [testing](docs/TESTING.md), the [scene and renderer guide](docs/3D.md),
 or [Lua gameplay plugins](docs/PLUGIN_API.md). There is room to work on boat feel,
 water, scenery, game modes and sound. Keep changes small and use a separate Git worktree
