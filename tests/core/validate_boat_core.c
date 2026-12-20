@@ -235,6 +235,64 @@ static int shore_bounce(void)
     return 0;
 }
 
+static int ocean_limit(void)
+{
+    static const BoatVec3 vertices[]
+        = { { -400, 0, -400 }, { 400, 0, -400 }, { 400, 0, 400 }, { -400, 0, 400 } };
+    static const Triangle3D triangles[]
+        = { { .vertices = { 0, 2, 1 } }, { .vertices = { 0, 3, 2 } } };
+    static const Mesh3D mesh = { vertices, triangles, 2 };
+    const BoatOceanLimit limit = { .half_width = 300, .radius = 192 };
+    const BoatMapDescription map = { .mesh = &mesh, .bridge_first_triangle = 2, .ocean = &limit };
+    BoatWorldDefinition definition = *boat_location(BOAT_LOCATION_BASIN);
+    definition.mapped = true;
+    definition.map = &map;
+    BoatWorldResources resources;
+    CHECK(boat_world_resources_init(&resources, &definition));
+    BoatWorld world;
+    boat_world_init(&world, &resources, (BoatWater) { 0 });
+    Boat boat = {
+        .position = { 0, -240 }, .velocity = { 0, -22.6f }, .throttle = 1, .engine_response = 1
+    };
+    for (int tick = 1; tick <= 1200; ++tick) {
+        boat_step(&boat, &world, tick * BOAT_STEP, (BoatInput) { 0 });
+        CHECK(boat_hull_clear(&boat, &world, tick * BOAT_STEP));
+        CHECK(boat.velocity.y <= .001f);
+        if (tick == 240)
+            CHECK(boat.velocity.y > -20 && boat.velocity.y < -10);
+    }
+    CHECK(boat.position.y < -297 && fabsf(boat.velocity.y) < .01f);
+    Boat turn = boat;
+    for (int tick = 1201; tick <= 1440; ++tick) {
+        boat_step(&boat, &world, tick * BOAT_STEP, (BoatInput) { .throttle_rate = -1 });
+        boat_step(&turn, &world, tick * BOAT_STEP, (BoatInput) { .steering_rate = 1 });
+        CHECK(boat_hull_clear(&turn, &world, tick * BOAT_STEP));
+    }
+    CHECK(boat.position.y > -295 && boat.velocity.y > 1);
+    CHECK(boat_vec2_len(turn.velocity) > 1 && fabsf(turn.heading) > .5f);
+
+    boat = (Boat) { .position = { 0, -297.6f },
+        .velocity = { 12, -12 },
+        .heading = BOAT_PI / 4,
+        .throttle = 1,
+        .engine_response = 1 };
+    boat_step(&boat, &world, BOAT_STEP, (BoatInput) { 0 });
+    CHECK(boat.velocity.x > 11 && fabsf(boat.velocity.y) < 2);
+    boat = (Boat) { .position = { 210, -210 },
+        .velocity = { 16, -16 },
+        .heading = BOAT_PI / 4,
+        .throttle = 1,
+        .engine_response = 1 };
+    for (int tick = 1; tick <= 2400; ++tick) {
+        boat_step(&boat, &world, tick * BOAT_STEP, (BoatInput) { 0 });
+        CHECK(boat_hull_clear(&boat, &world, tick * BOAT_STEP));
+    }
+    CHECK(boat_ocean_clearance(&limit, boat.position, NULL) < 3
+        && boat_vec2_len(boat.velocity) < .1f);
+    boat_world_resources_destroy(&resources);
+    return 0;
+}
+
 int main(void)
 {
     CHECK(interleaved() == 0);
@@ -242,6 +300,7 @@ int main(void)
     CHECK(water() == 0);
     CHECK(shoreline() == 0);
     CHECK(shore_bounce() == 0);
+    CHECK(ocean_limit() == 0);
     puts("boat_core=ok");
     return 0;
 }

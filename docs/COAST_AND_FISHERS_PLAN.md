@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — E1–E2 implemented in native solo Lofoten. The rope still uses shore response.
+**State** — E1–E3 implemented in native solo Lofoten. Handling awaits user review.
 **Open** — Tune buoy handling and fishing distance. Pick a reachable house.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — E3, ease outward motion near the rope and test handling.
+**Next** — E4, document the boundary, verify and close the ocean milestone.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -36,7 +36,7 @@ A bounce can throw the player back into traffic. Try the marked limit first.
   beyond it in CPU and GPU views, including reflections and distant haze.
   Keep scenery-only water out of route, spawn and resource queries. Check the
   line reads at speed, in low light and from both sides of a corner.
-- [ ] E3. In core, ease out only outward speed over a speed-dependent approach
+- [x] E3. In core, ease out only outward speed over a speed-dependent approach
   distance. Sweep the hull against the limit to prevent overshoot. Preserve
   tangential motion and inward control. Avoid individual rope or float impacts.
   Keep normal shore contacts intact. Test full throttle, sliding, turning away,
@@ -172,3 +172,19 @@ Inspected muted CPU and GPU views of the +Z straight at 16:00 and the +X,+Z
 bend at 20:00. The first dusk view prompted brighter marker tops, then both
 renderers showed the lights. Thin links can disappear between pixels.
 Speed, corner handling, full checks and user review remain open.
+
+## E3 — 2026-12-20
+
+Outward speed follows a 6 m/s² stopping curve, starting about 43 m from
+the hull limit at 22.6 m/s. A disc around all hull headings slides inside
+the rounded rope, including after a traffic push. The rope applies no yaw
+kick or shore friction. Inward thrust and steering remain available.
+
+macOS Debug passed `ctest --test-dir build -R '^boat_core$'` including
+sustained straight and diagonal corner approaches, glancing motion, turning
+away, reversing and the existing shore rebound checks. Inspected muted CPU
+captures from `--world lofoten --start 2400,3892,180` at 3 and 6 seconds.
+The boat reached the line and turned back into open water. The first muted
+windowed demo paused without focus. A focused `--demo --frames 360` run
+advanced 380 ticks and its GPU capture showed the boat stopped at the rope
+under thrust. Human handling review and full verification remain open.
