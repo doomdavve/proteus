@@ -7,6 +7,14 @@
 
 // Presentation-side water geometry built from the shared water queries. Physics never reads it.
 
+// Render-only ring outside the crop. Keep it separate from near-water tessellation.
+typedef struct {
+    BoatVec3 vertices[8];
+    Triangle3D triangles[8];
+} BoatHorizon;
+
+Mesh3D boat_water_horizon(BoatHorizon *storage, const BoatMapDescription *map);
+
 // Drawing source, including sea underneath solid piers; collision keeps the original map.
 const BoatMapDescription *boat_water_render_map(const BoatMapDescription *map);
 

@@ -629,6 +629,58 @@ static void combat_visit(
     }
 }
 
+static Vector3 rope_point(const BoatWorld *world, BoatVec2 p, double time)
+{
+    float y = boat_water_query_borrowed(&world->water, p, time).height;
+    return (Vector3) { -p.x, y + .33f, p.y };
+}
+
+// Keep the spacing uniform across the closing link. Only evaluate waves on nearby spans.
+static void ocean_visit(const BoatViewState *view, const BoatWorld *world, BoatCourseBoxDraw draw,
+    BoatCourseBoxDraw light, void *context)
+{
+    if (!world->definition->map)
+        return;
+    const BoatOceanLimit *limit = world->definition->map->ocean;
+    BoatVec2 eye = view->boat.position;
+    if (!limit || boat_ocean_clearance(limit, eye, NULL) > 400)
+        return;
+    float length = boat_ocean_length(limit);
+    int count = 4 * (int)ceilf(length / 32);
+    float spacing = length / (float)count;
+    const Color orange = { 255, 87, 18, 255 }, gold = { 255, 201, 49, 255 };
+    BoatVec2 p = boat_ocean_point(limit, 0);
+    for (int i = 0; i < count; ++i) {
+        BoatVec2 next = boat_ocean_point(limit, (float)(i + 1) * spacing);
+        if (Vector2DistanceSqr(boat_vec2_to_rl(p), boat_vec2_to_rl(eye)) <= 400 * 400) {
+            Vector3 a = rope_point(world, p, view->time), b = rope_point(world, next, view->time);
+            Vector3 d = Vector3Subtract(b, a);
+            float run = hypotf(d.y, d.z);
+            draw(context,
+                (Transform3D) { .position = boat_vec3_from_rl(Vector3Lerp(a, b, .5f)),
+                    .rotation = { atan2f(-d.y, d.z), atan2f(d.x, run), 0 },
+                    .scale = { .15f, .15f, Vector3Length(d) } },
+                gold);
+            bool tall = i % 4 == 0;
+            float size = tall ? 1.65f : .89f;
+            draw(context,
+                (Transform3D) { .position = boat_vec3_from_rl(a), .scale = { size, size, size } },
+                orange);
+            if (tall) {
+                draw(context,
+                    (Transform3D) {
+                        .position = { a.x, a.y + 1.6f, a.z }, .scale = { .48f, 1.8f, .48f } },
+                    RAYWHITE);
+                light(context,
+                    (Transform3D) {
+                        .position = { a.x, a.y + 2.7f, a.z }, .scale = { .8f, .65f, .8f } },
+                    orange);
+            }
+        }
+        p = next;
+    }
+}
+
 static void environment_visit(
     const BoatViewState *view, const BoatWorld *world, BoatCourseBoxDraw draw, void *context)
 {
@@ -707,6 +759,18 @@ static void basin_box(void *context, Transform3D transform, Color color)
     int i = frame->scenery_count++;
     frame->scenery[i].transform = transform;
     frame->scenery[i].color = color;
+}
+
+static void marker_light(void *context, Transform3D transform, Color color)
+{
+    WaterfrontSceneFrame *frame = context;
+    basin_box(context, transform, color);
+    frame->scenery[frame->scenery_count - 1].emissive = true;
+}
+
+static void draw_marker_light(void *context, Transform3D transform, Color color)
+{
+    renderer3d_draw_emissive_box(context, transform, color);
 }
 
 static void basin_scenery(
@@ -799,6 +863,7 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
         basin_scenery(view, world, frame);
     else
         environment_visit(view, world, basin_box, frame);
+    ocean_visit(view, world, basin_box, marker_light, frame);
     frame->player_water = world->water;
     frame->squall = boat_view_squall(world, time);
     WaterfrontPlayerState *p = &frame->player;
@@ -1080,6 +1145,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
                 (Color) { 248, 225, 175, 255 });
         }
     }
+    ocean_visit(view, world, environment_draw, draw_marker_light, renderer);
     environment_visit(view, world, environment_draw, renderer);
     boat_course_draw(&view->course, renderer);
     static WaterfrontPlayerState player; // Large; drawing is single-threaded.

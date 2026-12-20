@@ -1,10 +1,10 @@
 # Open sea and the Saltvik fisher
 
-**State** — E1 implemented in native solo Lofoten. The outer crop still blocks boats.
+**State** — E1–E2 implemented in native solo Lofoten. The rope still uses shore response.
 **Open** — Tune buoy handling and fishing distance. Pick a reachable house.
 **Done when** — Sea surrounds the map, the limit feels controllable, changing fish
 stocks send the skiff safely beyond the harbour and the fisher spends the night ashore.
-**Next** — E2, mark the rounded limit and render ocean to the horizon.
+**Next** — E3, ease outward motion near the rope and test handling.
 
 Implement E, then N, then F. The night walk can ship on the existing timetable
 before routing changes. Use the same dusk and dawn deadlines for both.
@@ -31,7 +31,7 @@ A bounce can throw the player back into traffic. Try the marked limit first.
   Where terrain reaches the crop, extend the bake and taper land into natural
   coastline before the outer water band. Preserve existing sites, approaches
   and routes. Verify a continuous navigable ring inside the proposed rope.
-- [ ] E2. Give the bake one closed boundary with rounded corners. Share it
+- [x] E2. Give the bake one closed boundary with rounded corners. Share it
   between navigation, hull clearance and buoy placement. Extend visible water
   beyond it in CPU and GPU views, including reflections and distant haze.
   Keep scenery-only water out of route, spawn and resource queries. Check the
@@ -152,3 +152,23 @@ atlases, so compare those captures separately.
 
 Targeted checks passed in the Debug worktree with
 `ctest --test-dir build -R '^(native_terrain|water_atlas_lofoten)$' -j2`.
+
+## E2 — Buoy line and horizon, 2026-12-20
+
+The extended Lofoten grid binds a rounded square in simulation coordinates,
+96 m inside the crop with 192 m corner radii. Map queries and the floats use
+the same limit. Each 8 m link follows the water at both ends. Every fourth
+float carries a lit orange marker. A separate sea mesh extends to the far
+clip plane, using the GPU water material or the CPU surface shade. It adds
+no navigable water. Other grids keep their original edges.
+
+macOS Debug passed the 13 boat_map and boat_map_index cases, boat_map_scaling
+and `./build/validate_terrain_mesh --ocean assets/worlds/lofoten/world.pack`.
+The original physical clearance check runs separately. The playable circuit
+checks 1,024 intervals 64 m inside the rope, with overlapping 63 m clearance
+discs and contact normal comparisons around bends.
+
+Inspected muted CPU and GPU views of the +Z straight at 16:00 and the +X,+Z
+bend at 20:00. The first dusk view prompted brighter marker tops, then both
+renderers showed the lights. Thin links can disappear between pixels.
+Speed, corner handling, full checks and user review remain open.

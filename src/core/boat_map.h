@@ -9,6 +9,17 @@
 
 struct BoatGeneratedWorld;
 
+// Optional rounded square in simulation coordinates. The crop extends beyond the rope.
+typedef struct {
+    BoatVec2 centre;
+    float half_width, radius, apron;
+} BoatOceanLimit;
+
+// Signed metres inside the rope. A NULL limit leaves the whole plane open.
+float boat_ocean_clearance(const BoatOceanLimit *limit, BoatVec2 position, BoatVec2 *inward);
+float boat_ocean_length(const BoatOceanLimit *limit);
+BoatVec2 boat_ocean_point(const BoatOceanLimit *limit, float metres);
+
 // Read-only map description: process-lifetime, or a run-time world's (generation below). Water
 // triangles come first (all three vertices at y = 0), followed by raised land and buildings;
 // triangles from bridge_first_triangle on are authored geometry in flat colours, kept out of facade
@@ -23,6 +34,7 @@ typedef struct {
     // 0 for a description that lives for the whole process (every compiled map). A run-time
     // world's two maps carry the number boat_generated_world_open gave them, never used again.
     uint64_t generation;
+    const BoatOceanLimit *ocean;
 } BoatMapDescription;
 
 static inline uint64_t boat_map_generation(const BoatMapDescription *map)
