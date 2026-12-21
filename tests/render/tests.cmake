@@ -214,3 +214,18 @@ target_compile_options(validate_boat_camera PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_camera COMMAND validate_boat_camera)
 set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"
   PASS_REGULAR_EXPRESSION "boat_camera=ok")
+
+if(NOT EMSCRIPTEN)
+  # RE3.2: display-free SDL_GPU math/packing/batching/viewport tests + opt-in live Metal check.
+  add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
+  target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
+  target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
+  add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
+  set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+    PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
+  if(PROTEUS_GPU_TESTS)
+    add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
+    set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+      PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
+  endif()
+endif()

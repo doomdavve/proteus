@@ -32,6 +32,7 @@ REQUIRED_TARGETS = (
     "proteus_scene",
     "proteus_boat_session",
     "proteus_sdl_shell",
+    "proteus_gpu_sdl",
     "boat_server",
     "boat_bot",
     "water_atlas_bake",
@@ -41,6 +42,7 @@ REQUIRED_TARGETS = (
 # Targets whose native SDL3 windowing backend legitimately links macOS Cocoa/IOKit frameworks.
 SDL_PLATFORM_TARGETS = frozenset({
     "proteus_sdl_shell",
+    "proteus_gpu_sdl",
 })
 SDL_ALLOWED_FRAMEWORKS = frozenset({"cocoa", "iokit"})
 

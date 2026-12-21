@@ -155,6 +155,7 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_scene
   proteus_boat_session
   proteus_sdl_shell
+  proteus_gpu_sdl
   boat_server
   boat_bot
   water_atlas_bake

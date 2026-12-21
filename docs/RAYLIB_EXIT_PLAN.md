@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1 complete on `feat/raylib-exit-m3` (2026-12-21).
-Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene`, `proteus_boat_session` and native `proteus_sdl_shell` (trimmed static SDL 3.4.22) are raylib-free while `wake_velocity` remains runnable on raylib.
-Open: RE3.2–RE3.5 (`SDL_GPU` rendering, `SDL_shadercross` pinning, UI/font cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.2 complete on `feat/raylib-exit-m3` (2026-12-21).
+Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene`, `proteus_boat_session`, native `proteus_sdl_shell` (trimmed static SDL 3.4.22) and basic `SDL_GPU` 3D renderer `proteus_gpu_sdl` are raylib-free while `wake_velocity` remains runnable on raylib.
+Open: RE3.3–RE3.5 (`SDL_shadercross` pinning and production effects, UI/font cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.2 (port boat/scenery geometry, vertex color, depth/culling, instancing, textures and low-resolution nearest-neighbour presentation to `SDL_GPU` over `proteus_sdl_shell`).
+Next: RE3.3 (pin offline `SDL_shadercross`, translate production shaders, and port water/wakes/history, lights/shadows/ambient grading, rearview, HDR/bloom and `RGBA8` fallback targets to `SDL_GPU`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -492,9 +492,46 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
     matching RE1.2/RE2.5 SHA-256 (`9a46e56fdaae71787364ea31c5ed8da77a56e26d7684d46fccfc9d514a2a9c1b`).
     Live `sdl_shell_window` (`PROTEUS_GPU_TESTS=ON`) and full/ENet socket suite remain unrun in
     this step.
-- **RE3.2 Basic `SDL_GPU` graphics:** Port boat/scenery geometry, vertex color, depth/culling,
-  instancing, textures and low-resolution nearest-neighbour presentation to `SDL_GPU` over the
-  RE3.1 SDL3 window shell.
+- **RE3.2 Basic `SDL_GPU` graphics (complete 2026-12-21 on `feat/raylib-exit-m3`):**
+  Added raylib-free static library `proteus_gpu_sdl` in `src/render/CMakeLists.txt` (under
+  `if(NOT EMSCRIPTEN)`, linking `PUBLIC proteus_scene`, `PRIVATE proteus_sdl_shell SDL3::SDL3-static`
+  and keeping `<SDL3/SDL.h>` out of all public `src/render/gpu_sdl_*.h` headers via private
+  `src/render/gpu_sdl_internal.h`). Modules:
+  - `src/render/gpu_sdl_math.[ch]`: display-free Metal/Vulkan/D3D12 `[0, 1]` RH perspective/view
+    math, column-major matrix & 3×3 inverse-transpose normal packing, `[0, 1]` AABB frustum
+    culling, centered integer-scaled nearest viewport layout (`GpuSdlViewportLayout`), `Mesh3D`
+    flat/smooth vertex packing (`GpuSdlVertex`, 36 B) and consecutive-run instanced batching
+    (`GpuSdlInstance`, 120 B; `GpuSdlInstanceBatch`).
+  - `src/render/gpu_sdl_device.[ch]`: `SDL_GPUDevice` lifecycle (`SDL_GPU_SHADERFORMAT_MSL` on
+    macOS, SPIR-V/DXIL hook for RE3.3), `SDL_ClaimWindowForGPUDevice` over `proteus_sdl_shell`,
+    resizable offscreen `RGBA8_UNORM` color + `D32_FLOAT` (`D24_UNORM` fallback) depth targets
+    (default `320×200`), centered integer-scaled `SDL_GPU_FILTER_NEAREST` swapchain presentation
+    (top-left origin, optional horizontal mirror, clean skip on minimized/NULL swapchain), and
+    fenced `SDL_DownloadFromGPUTexture` readback into `BoatImage`.
+  - `src/render/gpu_sdl_mesh.[ch]`: GPU vertex/32-bit-index mesh upload & dynamic copy-pass
+    updates, plus nearest-sampled `BoatImage` RGBA8 and 1×1 white texture upload.
+  - `src/render/gpu_sdl_scene.[ch]` & embedded `src/render/gpu_sdl_shaders.metal` (built via
+    shared `cmake/EmbedFile.cmake`): renders sky backdrop (gradient, sun halo/disc and repeating
+    `waterfront_sky_cloud_mask()` RGBA8 texture), frustum-culled static map tiles/roofs/corner
+    boxes/crane (`CULLMODE_BACK`), dynamic water patch, instanced scenery/harbor/traffic/gulls/
+    cars/lamps, and player/rival/ghost boats + cloth flags (`CULLMODE_NONE`) with `LESS_OR_EQUAL`
+    depth testing, vertex/object color and basic directional + ambient + fog shading.
+  - Enforced raylib-free guards in `tests/lint/tests.cmake` (`PROTEUS_RAYLIB_FREE_TARGETS`) and
+    `tests/lint/check_raylib_free_targets.py` (`REQUIRED_TARGETS` + `SDL_PLATFORM_TARGETS`), and
+    added `tests/render/validate_gpu_sdl.c` (`gpu_sdl` quick display-free cases + `gpu_sdl_window`
+    opt-in under `PROTEUS_GPU_TESTS`).
+  - *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug, offline `FETCHCONTENT_SOURCE_DIR_*` +
+    `PROTEUS_SUNVOX_SDK`):* warning-clean full build (0 warnings), `clang-format --dry-run --Werror`
+    clean on all new C/H files, `ctest --preset quick -E '^boat_net_enet\.'` (**462/462 passed**),
+    targeted checks (`gpu_sdl`, `test_time`, `module_includes`, `module_includes_self_test`,
+    `raylib_free_targets`, `raylib_free_targets_self_test` — **6/6 passed**), CPU basin capture
+    `./build/wake_velocity --no-audio --renderer cpu --screenshot build/logs/re32_basin_cpu.png --time 3`
+    matching RE1.2/RE2.5 SHA-256 (`9a46e56fdaae71787364ea31c5ed8da77a56e26d7684d46fccfc9d514a2a9c1b`),
+    and live Metal verification `./build/validate_gpu_sdl --window --screenshot build/logs/re32_metal.png`
+    passing on `driver=metal` (`Apple M1 Max`, `320×200`, 7 draws / 616 instances / 73,528
+    triangles, 39 distinct quantized colors, exact 0-diff repeat FNV-1a `acb19888`, visually
+    inspected PNG). Full/ENet suite, Windows D3D12, Linux Vulkan and production effects remain for
+    RE3.3–RE3.5.
 - **RE3.3 Effects and `SDL_shadercross` pipeline:** Pin offline `SDL_shadercross` (MSL, DXIL/DXBC,
   SPIR-V; host-only) and translate production shaders. Port water/wakes/history, lights/shadows/
   ambient grading, rearview, HDR/bloom and `RGBA8` fallback targets. Keep `boat_gpu_timer`

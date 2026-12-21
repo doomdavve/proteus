@@ -44,3 +44,32 @@ add_library(proteus_gpu STATIC boat_gpu.c renderer_gpu.c waterfront_wake_stamp.c
   boat_rearview.c boat_rearview.h)
 target_link_libraries(proteus_gpu PUBLIC proteus_render)
 target_compile_options(proteus_gpu PRIVATE ${PROTEUS_WARNINGS})
+
+if(NOT EMSCRIPTEN)
+  # Raylib-free SDL_GPU 3D graphics backend over proteus_sdl_shell (RE3.2).
+  set(_gpu_sdl_msl_header "${CMAKE_CURRENT_BINARY_DIR}/generated/render/gpu_sdl_shaders_msl.h")
+  add_custom_command(
+    OUTPUT "${_gpu_sdl_msl_header}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/render"
+    COMMAND ${CMAKE_COMMAND}
+      -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/gpu_sdl_shaders.metal
+      -DOUTPUT=${_gpu_sdl_msl_header}
+      -DSYMBOL=gpu_sdl_shaders_msl
+      -DGUARD=PROTEUS_GPU_SDL_SHADERS_MSL_H
+      -P ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/gpu_sdl_shaders.metal"
+      "${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake"
+    COMMENT "Embedding SDL_GPU Metal shaders"
+  )
+  add_library(proteus_gpu_sdl STATIC
+    gpu_sdl_math.c gpu_sdl_math.h
+    gpu_sdl_device.c gpu_sdl_device.h
+    gpu_sdl_mesh.c gpu_sdl_mesh.h
+    gpu_sdl_scene.c gpu_sdl_scene.h
+    gpu_sdl_internal.h
+    "${_gpu_sdl_msl_header}")
+  target_include_directories(proteus_gpu_sdl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_link_libraries(proteus_gpu_sdl PUBLIC proteus_scene PRIVATE proteus_sdl_shell SDL3::SDL3-static)
+  target_compile_options(proteus_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
+endif()
