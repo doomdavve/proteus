@@ -2,9 +2,9 @@
 
 Status, 2026-12-20: TS1 and TS2 implemented on `plan/tools-studio` (local, no pull request); no tool
 moved or deleted. Open: user review of both steps and of the [tool list](#tool-list).
-Done when: `./studio` lists and runs every developer tool, a prototype can be started with one
+Done when: `./studio` lists, explains and runs every developer tool with worked examples, a prototype can be started with one
 command, every tool has an owner or a removal condition, and the contract is in `docs/TOOLS.md`.
-Next: TS3, ownership and close.
+Next: TS3, worked examples and discovery.
 
 Owner of the shared visual host: [raylib exit plan](RAYLIB_EXIT_PLAN.md) (see [later](#later-not-in-this-plan)).
 
@@ -114,7 +114,36 @@ succeeds after the prototype is deleted. The `studio` test (29 cases, 0.2 s) pas
 `ctest --preset full` ran 707 tests: 692 passed and 15 timed out while the machine was stalled
 (milliseconds-long tests reported about 500 s). Rerunning the 15 tests that had failed passed them all (17 run).
 
-### TS3 — Ownership and close
+### TS3 — Worked examples and discovery
+
+The real difficulty is knowing what each tool is for and how to call it. That knowledge is now
+scattered across documentation (`BOAT_FLAG.md` holds the flag review commands, `BOAT_HUD.md` the HUD
+ones, plans hold the rest), and some C tools have no usage text. Collect it in the catalogue, so a
+terminal, an agent or a later GUI all read the same source.
+
+- **Examples.** Catalogue entries gain `examples`: one to three ready-to-run commands, each with
+  one line saying what it shows or checks (for example "flag at idle, CPU screenshot"). Take them
+  from commands already in the documentation where possible, and check each by running it. Start
+  with the `review`, `world` and `bench` groups; `support` entries get none.
+- **`./studio help NAME`** prints the description, numbered examples, documentation link, removal
+  condition and the tool's own usage text where it has one.
+- **`./studio find WORD...`** searches names, descriptions and examples, to answer "is there a tool
+  that...?"
+- **`./studio run NAME N`** runs example N, so the options need not be remembered. Further
+  arguments are appended.
+- **Keep examples honest.** The `studio` test checks that every example names its own tool and that
+  its output paths are under `build/`. A slow-lane test runs the examples that finish quickly and
+  need no display, so a changed option fails a test instead of silently making the docs wrong.
+- Documentation that lists tool commands can point to `./studio help NAME` instead of repeating
+  them; change this only where a document is touched anyway.
+
+Not in this step: adding `--help` to the C tools that lack it. That edits files RE3 is changing, so
+it waits until RE3 merges; their examples cover them meanwhile.
+
+Accept: for a sample of review tools, `./studio help` alone is enough to produce a useful image or
+check without opening the documentation.
+
+### TS4 — Ownership and close
 
 - Put each `until` condition below in the catalogue, and tell the owning plan's closing step to
   remove those tools.
@@ -151,6 +180,9 @@ Names omit `tools/`. `*` stands for all tracked files that match.
 
 ## Later, not in this plan
 
+- **GUI.** A window that only lists tools and runs them would add a form around a command line, and
+  risks becoming a developer copy of the title screen. Any GUI stays a thin view of the catalogue
+  (list, search, run an example, show the resulting image), with nothing of its own to maintain.
 - **Visual host (`wake_velocity_studio`):** one window, camera, time control and capture path with
   small review scenes. Propose it to the raylib exit owner once RE3's scene boundary and
   SDL3 shell are stable, so the review tools are ported once. Until then, RE3 decides how it ports them.
