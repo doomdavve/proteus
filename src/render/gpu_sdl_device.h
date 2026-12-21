@@ -37,6 +37,7 @@ typedef struct GpuSdlDeviceInfo {
     uint32_t shader_formats; // Bitmask of GpuSdlShaderFormatBits.
     bool depth32_supported;
     bool rgba16f_supported;
+    bool rgba32f_supported;
     bool immediate_present_supported;
 } GpuSdlDeviceInfo;
 

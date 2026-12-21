@@ -1,6 +1,7 @@
 #include "render/gpu_sdl_math.h"
 
 #include "core/boat_math.h"
+#include "scenery/building_windows.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -38,6 +39,54 @@ BoatMat4 gpu_sdl_mat4_perspective_zo(
     result.m11 = -1.0f;
     result.m14 = (float)(-((double)far_plane * (double)near_plane) / fn);
     return result;
+}
+
+BoatMat4 gpu_sdl_mat4_ortho_zo(
+    float left, float right, float bottom, float top, float near_plane, float far_plane)
+{
+    double rl = (double)right - (double)left;
+    double tb = (double)top - (double)bottom;
+    double fn = (double)far_plane - (double)near_plane;
+    if (!(fabs(rl) > 1e-12) || !(fabs(tb) > 1e-12) || !(fabs(fn) > 1e-12)) {
+        return boat_mat4_identity();
+    }
+    BoatMat4 result = { 0 };
+    result.m0 = (float)(2.0 / rl);
+    result.m5 = (float)(2.0 / tb);
+    result.m10 = (float)(-1.0 / fn);
+    result.m12 = (float)(-((double)right + (double)left) / rl);
+    result.m13 = (float)(-((double)top + (double)bottom) / tb);
+    result.m14 = (float)(-(double)near_plane / fn);
+    result.m15 = 1.0f;
+    return result;
+}
+
+BoatMat4 gpu_sdl_shadow_view_projection(
+    BoatVec3 target, BoatVec3 light_direction, float coverage, int map_size, float light_distance)
+{
+    if (!(coverage > 0.0f) || map_size <= 0 || !(light_distance > 0.0f)) {
+        return boat_mat4_identity();
+    }
+    BoatVec3 light_dir = boat_vec3_norm(light_direction);
+    BoatVec3 ref = fabsf(light_dir.y) > 0.99f ? (BoatVec3) { 0.0f, 0.0f, 1.0f }
+                                              : (BoatVec3) { 0.0f, 1.0f, 0.0f };
+    BoatVec3 right = boat_vec3_norm(boat_vec3_cross(ref, light_dir));
+    BoatVec3 up = boat_vec3_cross(light_dir, right);
+
+    float texel_size = coverage / (float)map_size;
+    float right_proj = boat_vec3_dot(target, right);
+    float up_proj = boat_vec3_dot(target, up);
+    float right_offset = roundf(right_proj / texel_size) * texel_size - right_proj;
+    float up_offset = roundf(up_proj / texel_size) * texel_size - up_proj;
+    BoatVec3 snapped = boat_vec3_add(target,
+        boat_vec3_add(boat_vec3_scale(right, right_offset), boat_vec3_scale(up, up_offset)));
+    BoatVec3 position = boat_vec3_add(snapped, boat_vec3_scale(light_dir, light_distance));
+
+    BoatMat4 view = boat_mat4_look_at(position, snapped, up);
+    float half = coverage * 0.5f;
+    BoatMat4 proj
+        = gpu_sdl_mat4_ortho_zo(-half, half, -half, half, 0.25f, light_distance * 2.0f + 200.0f);
+    return boat_mat4_mul(view, proj);
 }
 
 BoatMat4 gpu_sdl_mat4_view_projection(View3D camera, float aspect)
@@ -210,6 +259,61 @@ GpuSdlViewportLayout gpu_sdl_viewport_layout(
     return layout;
 }
 
+bool gpu_sdl_pack_facade_data(const BoatSceneryFacade *facades, size_t facade_count,
+    const BoatSceneryWindowStyle *styles, size_t style_count, float **out_texels, int *out_width,
+    int *out_height)
+{
+    if (!out_texels || !out_width || !out_height) {
+        return false;
+    }
+    *out_texels = NULL;
+    *out_width = 0;
+    *out_height = 0;
+    if (!facades || !styles || facade_count == 0 || style_count == 0
+        || facade_count > GPU_SDL_FACADE_ID_LIMIT) {
+        return true;
+    }
+    size_t rows = (facade_count + GPU_SDL_FACADE_ROW_RECORDS - 1u) / GPU_SDL_FACADE_ROW_RECORDS;
+    size_t float_count = rows * (size_t)GPU_SDL_FACADE_TEX_WIDTH * 4u;
+    float *texels = calloc(float_count, sizeof(*texels));
+    if (!texels) {
+        return false;
+    }
+    for (size_t i = 0; i < facade_count; ++i) {
+        const BoatSceneryFacade *f = &facades[i];
+        if ((size_t)f->style >= style_count) {
+            free(texels);
+            return false;
+        }
+        const BoatSceneryWindowStyle *st = &styles[f->style];
+        uint32_t seed = building_window_facade_seed(f->id_hash, f->index);
+        size_t row = i / GPU_SDL_FACADE_ROW_RECORDS;
+        size_t col = i % GPU_SDL_FACADE_ROW_RECORDS;
+        float *t = &texels[(row * (size_t)GPU_SDL_FACADE_TEX_WIDTH
+                               + col * GPU_SDL_FACADE_TEXELS_PER_RECORD)
+            * 4u];
+        const float record[12] = {
+            (float)(seed & 0xFFFFu),
+            (float)(seed >> 16u),
+            (float)f->bays,
+            (float)((unsigned)f->floors | ((unsigned)f->profile << 16u)),
+            st->first_bay,
+            st->bay_pitch,
+            st->first_floor,
+            st->floor_pitch,
+            st->ground_width,
+            st->ground_height,
+            st->upper_width,
+            st->upper_height,
+        };
+        memcpy(t, record, sizeof(record));
+    }
+    *out_texels = texels;
+    *out_width = GPU_SDL_FACADE_TEX_WIDTH;
+    *out_height = (int)rows;
+    return true;
+}
+
 static BoatVec2 planar_world_uv(BoatVec3 point, BoatVec3 normal)
 {
     const float density = 0.04f;
@@ -321,7 +425,7 @@ bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indi
             BoatVec2 uv = planar_world_uv(p[j], face_normal);
             GpuSdlVertex v = {
                 .position = { p[j].x, p[j].y, p[j].z },
-                .normal = { n.x, n.y, n.z },
+                .normal = { n.x, n.y, n.z, 1.0f },
                 .texcoord = { uv.x, uv.y },
                 .color = { t->color.r, t->color.g, t->color.b, t->color.a },
             };
@@ -456,8 +560,9 @@ void gpu_sdl_batch_destroy(GpuSdlInstanceBatch *batch)
     *batch = (GpuSdlInstanceBatch) { 0 };
 }
 
-bool gpu_sdl_batch_add_matrix(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
-    bool double_sided, BoatMat4 model, BoatColor color, bool emissive)
+bool gpu_sdl_batch_add_matrix_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id,
+    uint32_t texture_id, bool double_sided, GpuSdlPassKind pass_kind, BoatMat4 model,
+    BoatColor color, bool emissive)
 {
     if (!batch) {
         return false;
@@ -479,7 +584,7 @@ bool gpu_sdl_batch_add_matrix(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint
     if (can_merge) {
         GpuSdlBatchRun *prev = &batch->runs[batch->run_count - 1];
         can_merge = prev->mesh_id == mesh_id && prev->texture_id == texture_id
-            && prev->double_sided == double_sided;
+            && prev->double_sided == double_sided && prev->pass_kind == pass_kind;
     }
     if (!can_merge) {
         if (batch->run_count == batch->run_capacity) {
@@ -500,6 +605,7 @@ bool gpu_sdl_batch_add_matrix(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint
             .first_instance = batch->instance_count,
             .instance_count = 0,
             .double_sided = double_sided,
+            .pass_kind = pass_kind,
         };
     }
 
@@ -508,9 +614,24 @@ bool gpu_sdl_batch_add_matrix(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint
     return true;
 }
 
+bool gpu_sdl_batch_add_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
+    bool double_sided, GpuSdlPassKind pass_kind, Transform3D transform, BoatColor color,
+    bool emissive)
+{
+    return gpu_sdl_batch_add_matrix_pass(batch, mesh_id, texture_id, double_sided, pass_kind,
+        gpu_sdl_mat4_transform(transform), color, emissive);
+}
+
+bool gpu_sdl_batch_add_matrix(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
+    bool double_sided, BoatMat4 model, BoatColor color, bool emissive)
+{
+    return gpu_sdl_batch_add_matrix_pass(
+        batch, mesh_id, texture_id, double_sided, GPU_SDL_PASS_STANDARD, model, color, emissive);
+}
+
 bool gpu_sdl_batch_add(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
     bool double_sided, Transform3D transform, BoatColor color, bool emissive)
 {
-    return gpu_sdl_batch_add_matrix(batch, mesh_id, texture_id, double_sided,
-        gpu_sdl_mat4_transform(transform), color, emissive);
+    return gpu_sdl_batch_add_matrix_pass(batch, mesh_id, texture_id, double_sided,
+        GPU_SDL_PASS_STANDARD, gpu_sdl_mat4_transform(transform), color, emissive);
 }

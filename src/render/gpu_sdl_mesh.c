@@ -290,6 +290,135 @@ GpuSdlTexture *gpu_sdl_texture_create_white(GpuSdlDevice *device)
     return gpu_sdl_texture_upload_image(device, &img, false);
 }
 
+bool gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(GpuSdlDevice *device,
+    SDL_GPUCopyPass *copy_pass, GpuSdlTexture *texture, const float *texels, int rows,
+    SDL_GPUTransferBuffer **out_transfer)
+{
+    if (!device || !device->gpu || !copy_pass || !texture || !texture->texture || !texture->rgba32f
+        || !texels || !out_transfer || rows <= 0 || rows > texture->height) {
+        return false;
+    }
+    *out_transfer = NULL;
+    uint64_t bytes64 = (uint64_t)texture->width * (uint64_t)rows * 4u * sizeof(float);
+    if (bytes64 == 0 || bytes64 > UINT32_MAX) {
+        return false;
+    }
+    uint32_t bytes = (uint32_t)bytes64;
+    SDL_GPUTransferBufferCreateInfo tinfo = {
+        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+        .size = bytes,
+    };
+    SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(device->gpu, &tinfo);
+    if (!upload) {
+        gpu_sdl_device_set_error(device, "create RGBA32F upload transfer buffer");
+        return false;
+    }
+    void *mapped = SDL_MapGPUTransferBuffer(device->gpu, upload, false);
+    if (!mapped) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+        gpu_sdl_device_set_error(device, "map RGBA32F upload transfer buffer");
+        return false;
+    }
+    memcpy(mapped, texels, bytes);
+    SDL_UnmapGPUTransferBuffer(device->gpu, upload);
+
+    SDL_UploadToGPUTexture(copy_pass,
+        &(SDL_GPUTextureTransferInfo) {
+            .transfer_buffer = upload,
+            .offset = 0,
+            .pixels_per_row = (Uint32)texture->width,
+            .rows_per_layer = (Uint32)rows,
+        },
+        &(SDL_GPUTextureRegion) {
+            .texture = texture->texture,
+            .x = 0,
+            .y = 0,
+            .z = 0,
+            .w = (Uint32)texture->width,
+            .h = (Uint32)rows,
+            .d = 1,
+        },
+        false);
+    *out_transfer = upload;
+    return true;
+}
+
+GpuSdlTexture *gpu_sdl_texture_create_rgba32f(
+    GpuSdlDevice *device, int width, int height, const float *initial_texels)
+{
+    if (!device || !device->gpu || !device->info.rgba32f_supported || width <= 0 || height <= 0
+        || width > BOAT_IMAGE_MAX_DIM || height > BOAT_IMAGE_MAX_DIM) {
+        return NULL;
+    }
+    uint64_t bytes64 = (uint64_t)width * (uint64_t)height * 4u * sizeof(float);
+    if (bytes64 == 0 || bytes64 > UINT32_MAX) {
+        return NULL;
+    }
+
+    GpuSdlTexture *tex = calloc(1, sizeof(*tex));
+    if (!tex) {
+        return NULL;
+    }
+    tex->width = width;
+    tex->height = height;
+    tex->repeat = false;
+    tex->rgba32f = true;
+
+    SDL_GPUTextureCreateInfo info = {
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,
+        .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    };
+    tex->texture = SDL_CreateGPUTexture(device->gpu, &info);
+    if (!tex->texture) {
+        gpu_sdl_device_set_error(device, "create RGBA32F data texture");
+        free(tex);
+        return NULL;
+    }
+
+    float *zeros = NULL;
+    const float *src = initial_texels;
+    if (!src) {
+        zeros = calloc((size_t)width * (size_t)height * 4u, sizeof(float));
+        if (!zeros) {
+            gpu_sdl_texture_destroy(device, tex);
+            return NULL;
+        }
+        src = zeros;
+    }
+
+    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device->gpu);
+    if (!cmd) {
+        free(zeros);
+        gpu_sdl_device_set_error(device, "acquire RGBA32F upload command buffer");
+        gpu_sdl_texture_destroy(device, tex);
+        return NULL;
+    }
+    SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+    SDL_GPUTransferBuffer *upload = NULL;
+    bool ok = copy
+        && gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(
+            device, copy, tex, src, height, &upload);
+    if (copy) {
+        SDL_EndGPUCopyPass(copy);
+    }
+    bool submitted = SDL_SubmitGPUCommandBuffer(cmd);
+    if (upload) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+    }
+    free(zeros);
+    if (!ok || !submitted) {
+        gpu_sdl_texture_destroy(device, tex);
+        return NULL;
+    }
+    return tex;
+}
+
 void gpu_sdl_texture_destroy(GpuSdlDevice *device, GpuSdlTexture *texture)
 {
     if (!texture) {

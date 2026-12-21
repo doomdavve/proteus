@@ -1,12 +1,14 @@
 #ifndef PROTEUS_GPU_SDL_MATH_H
 #define PROTEUS_GPU_SDL_MATH_H
 
-// Display-free math, frustum culling, viewport layout, mesh packing and instanced batching
-// helpers for proteus_gpu_sdl (RE3.2). Contains no SDL or raylib headers.
+// Display-free math, frustum culling, shadow projection, facade packing, viewport layout,
+// mesh packing and instanced batching helpers for proteus_gpu_sdl (RE3.2-RE3.3).
+// Contains no SDL or raylib headers.
 
 #include "core/boat_types.h"
 #include "core/geometry3d.h"
 #include "render/renderer3d.h"
+#include "scenery/boat_scenery.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -17,14 +19,31 @@ typedef enum GpuSdlNormalMode {
     GPU_SDL_NORMAL_SMOOTH = 1,
 } GpuSdlNormalMode;
 
+typedef enum GpuSdlPassKind {
+    GPU_SDL_PASS_STANDARD = 0,
+    GPU_SDL_PASS_GROUND = 1,
+    GPU_SDL_PASS_FACADE = 2,
+    GPU_SDL_PASS_WINDOW = 3,
+    GPU_SDL_PASS_GHOST = 4,
+} GpuSdlPassKind;
+
+// Facade data texture packs 256 facade records per row, 3 RGBA32F texels per record (768 texels
+// wide), matching assets/shaders/sdl/city.frag.hlsl and waterfront_city.fs.
+enum {
+    GPU_SDL_FACADE_ROW_RECORDS = 256,
+    GPU_SDL_FACADE_TEXELS_PER_RECORD = 3,
+    GPU_SDL_FACADE_TEX_WIDTH = GPU_SDL_FACADE_ROW_RECORDS * GPU_SDL_FACADE_TEXELS_PER_RECORD,
+    GPU_SDL_FACADE_ID_LIMIT = 32767,
+};
+
 typedef struct GpuSdlVertex {
     float position[3];
-    float normal[3];
+    float normal[4]; // xyz: unit normal (y = facade_id on facade meshes), w: 1 + baked AO (0..255)
     float texcoord[2];
     uint8_t color[4];
 } GpuSdlVertex;
 
-_Static_assert(sizeof(GpuSdlVertex) == 36, "GpuSdlVertex must stay tightly packed (36 bytes)");
+_Static_assert(sizeof(GpuSdlVertex) == 40, "GpuSdlVertex must stay tightly packed (40 bytes)");
 
 typedef struct GpuSdlInstance {
     float model_col0[4];
@@ -64,6 +83,7 @@ typedef struct GpuSdlBatchRun {
     uint32_t first_instance;
     uint32_t instance_count;
     bool double_sided;
+    GpuSdlPassKind pass_kind;
 } GpuSdlBatchRun;
 
 typedef struct GpuSdlInstanceBatch {
@@ -86,6 +106,16 @@ BoatMat4 gpu_sdl_mat4_view(View3D camera);
 BoatMat4 gpu_sdl_mat4_perspective_zo(
     float fov_y_radians, float aspect, float near_plane, float far_plane);
 
+// Right-handed orthographic projection mapping view Z in [-near, -far] to Metal/Vulkan/D3D12
+// NDC depth [0, 1]. Returns identity if parameters are invalid.
+BoatMat4 gpu_sdl_mat4_ortho_zo(
+    float left, float right, float bottom, float top, float near_plane, float far_plane);
+
+// Texel-snapped directional shadow view-projection matrix in [0, 1] NDC depth, matching
+// renderer_gpu.c's shadow_camera + ortho coverage.
+BoatMat4 gpu_sdl_shadow_view_projection(
+    BoatVec3 target, BoatVec3 light_direction, float coverage, int map_size, float light_distance);
+
 // Combined view-projection and model-view-projection matrices (column-vector convention).
 BoatMat4 gpu_sdl_mat4_view_projection(View3D camera, float aspect);
 BoatMat4 gpu_sdl_mat4_mvp(BoatMat4 model, BoatMat4 view_projection);
@@ -107,8 +137,16 @@ bool gpu_sdl_box_in_view(BoatMat4 view_projection, BoatBoundingBox box);
 GpuSdlViewportLayout gpu_sdl_viewport_layout(
     int logical_width, int logical_height, int drawable_width, int drawable_height);
 
+// Pack migrated facade records into an RGBA32F float array (width = GPU_SDL_FACADE_TEX_WIDTH,
+// height = ceil(count / 256)). Caller frees *OUT_TEXELS. Returns false on allocation failure or
+// invalid inputs. When COUNT == 0 or COUNT > GPU_SDL_FACADE_ID_LIMIT, outputs NULL/0/0 and returns
+// true.
+bool gpu_sdl_pack_facade_data(const BoatSceneryFacade *facades, size_t facade_count,
+    const BoatSceneryWindowStyle *styles, size_t style_count, float **out_texels, int *out_width,
+    int *out_height);
+
 // Pack Mesh3D (or a triangle index subset when TRIANGLE_INDICES != NULL) into interleaved
-// GpuSdlVertex + uint32_t indices with flat or smooth normals and planar UVs.
+// GpuSdlVertex + uint32_t indices with flat or smooth normals and planar UVs (normal.w = 1.0).
 bool gpu_sdl_pack_mesh3d(const Mesh3D *source, const unsigned int *triangle_indices,
     size_t triangle_count, GpuSdlNormalMode normal_mode, GpuSdlPackedMesh *out);
 
@@ -121,9 +159,16 @@ void gpu_sdl_packed_mesh_free(GpuSdlPackedMesh *packed);
 // Populate one GpuSdlInstance from a model matrix, tint color, and emissive flag.
 GpuSdlInstance gpu_sdl_make_instance(BoatMat4 model, BoatColor color, bool emissive);
 
-// Instanced batch builder: coalesces consecutive identical (mesh_id, texture_id, double_sided).
+// Instanced batch builder: coalesces consecutive identical (mesh_id, texture_id, double_sided,
+// pass_kind).
 void gpu_sdl_batch_reset(GpuSdlInstanceBatch *batch);
 void gpu_sdl_batch_destroy(GpuSdlInstanceBatch *batch);
+bool gpu_sdl_batch_add_matrix_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id,
+    uint32_t texture_id, bool double_sided, GpuSdlPassKind pass_kind, BoatMat4 model,
+    BoatColor color, bool emissive);
+bool gpu_sdl_batch_add_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
+    bool double_sided, GpuSdlPassKind pass_kind, Transform3D transform, BoatColor color,
+    bool emissive);
 bool gpu_sdl_batch_add_matrix(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
     bool double_sided, BoatMat4 model, BoatColor color, bool emissive);
 bool gpu_sdl_batch_add(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,

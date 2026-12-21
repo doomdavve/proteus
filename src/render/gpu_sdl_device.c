@@ -3,10 +3,7 @@
 #include "platform/sdl_shell.h"
 #include "render/gpu_sdl_internal.h"
 #include "render/gpu_sdl_math.h"
-
-#if defined(__APPLE__)
-#include "render/gpu_sdl_shaders_msl.h"
-#endif
+#include "render/gpu_sdl_shaders_gen.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +12,10 @@
 typedef struct PresentVsUniforms {
     float uv_transform[4];
 } PresentVsUniforms;
+
+typedef struct PresentFsUniforms {
+    float tint[4];
+} PresentFsUniforms;
 
 static void write_error_buf(char *buf, size_t size, const char *context, const char *detail)
 {
@@ -37,36 +38,61 @@ void gpu_sdl_device_set_error(GpuSdlDevice *device, const char *context)
     write_error_buf(device->error, sizeof(device->error), context, sdl_err);
 }
 
-SDL_GPUShader *gpu_sdl_create_embedded_shader(GpuSdlDevice *device, SDL_GPUShaderStage stage,
-    const char *entrypoint, uint32_t num_samplers, uint32_t num_uniform_buffers)
+SDL_GPUShader *gpu_sdl_create_shader_bundle(GpuSdlDevice *device, GpuSdlShaderId id)
 {
-    if (!device || !device->gpu || !entrypoint) {
+    if (!device || !device->gpu) {
         return NULL;
     }
-#if defined(__APPLE__)
-    if ((device->info.shader_formats & GPU_SDL_SHADER_MSL) != 0) {
-        SDL_GPUShaderCreateInfo info = {
-            .code_size = sizeof(gpu_sdl_shaders_msl),
-            .code = gpu_sdl_shaders_msl,
-            .entrypoint = entrypoint,
-            .format = SDL_GPU_SHADERFORMAT_MSL,
-            .stage = stage,
-            .num_samplers = num_samplers,
-            .num_uniform_buffers = num_uniform_buffers,
-        };
-        SDL_GPUShader *shader = SDL_CreateGPUShader(device->gpu, &info);
-        if (!shader) {
-            gpu_sdl_device_set_error(device, entrypoint);
-        }
-        return shader;
+    const GpuSdlShaderBlob *blob = gpu_sdl_shader_blob(id);
+    if (!blob) {
+        write_error_buf(device->error, sizeof(device->error), "invalid shader bundle ID", "");
+        return NULL;
     }
-#endif
-    (void)stage;
-    (void)num_samplers;
-    (void)num_uniform_buffers;
-    write_error_buf(device->error, sizeof(device->error),
-        "no embedded shader payload for this backend (SPIR-V/DXIL arrives in RE3.3)", "");
-    return NULL;
+    SDL_GPUShaderFormat supported = SDL_GetGPUShaderFormats(device->gpu);
+    SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_INVALID;
+    const uint8_t *code = NULL;
+    size_t code_size = 0;
+    const char *entrypoint = NULL;
+
+    if ((supported & SDL_GPU_SHADERFORMAT_MSL) != 0 && blob->msl && blob->msl_size > 0) {
+        format = SDL_GPU_SHADERFORMAT_MSL;
+        code = blob->msl;
+        code_size = blob->msl_size;
+        entrypoint = blob->msl_entrypoint;
+    } else if ((supported & SDL_GPU_SHADERFORMAT_SPIRV) != 0 && blob->spirv
+        && blob->spirv_size > 0) {
+        format = SDL_GPU_SHADERFORMAT_SPIRV;
+        code = blob->spirv;
+        code_size = blob->spirv_size;
+        entrypoint = blob->spirv_entrypoint;
+    } else if ((supported & SDL_GPU_SHADERFORMAT_DXIL) != 0 && blob->dxil && blob->dxil_size > 0) {
+        format = SDL_GPU_SHADERFORMAT_DXIL;
+        code = blob->dxil;
+        code_size = blob->dxil_size;
+        entrypoint = blob->dxil_entrypoint;
+    } else {
+        write_error_buf(device->error, sizeof(device->error),
+            "no compatible shader payload in bundle for device", blob->name);
+        return NULL;
+    }
+
+    SDL_GPUShaderCreateInfo info = {
+        .code_size = code_size,
+        .code = code,
+        .entrypoint = entrypoint,
+        .format = format,
+        .stage = blob->stage == GPU_SDL_STAGE_VERTEX ? SDL_GPU_SHADERSTAGE_VERTEX
+                                                     : SDL_GPU_SHADERSTAGE_FRAGMENT,
+        .num_samplers = blob->num_samplers,
+        .num_storage_textures = blob->num_storage_textures,
+        .num_storage_buffers = blob->num_storage_buffers,
+        .num_uniform_buffers = blob->num_uniform_buffers,
+    };
+    SDL_GPUShader *shader = SDL_CreateGPUShader(device->gpu, &info);
+    if (!shader) {
+        gpu_sdl_device_set_error(device, blob->name);
+    }
+    return shader;
 }
 
 static bool create_offscreen_targets(GpuSdlDevice *device, int width, int height)
@@ -174,13 +200,11 @@ static bool create_quad_and_present_pipeline(GpuSdlDevice *device)
         return false;
     }
 
-    SDL_GPUShader *vs = gpu_sdl_create_embedded_shader(
-        device, SDL_GPU_SHADERSTAGE_VERTEX, "present_vs_main", 0, 1);
+    SDL_GPUShader *vs = gpu_sdl_create_shader_bundle(device, GPU_SDL_SHADER_PRESENT_VERT);
     if (!vs) {
         return false;
     }
-    SDL_GPUShader *fs = gpu_sdl_create_embedded_shader(
-        device, SDL_GPU_SHADERSTAGE_FRAGMENT, "present_fs_main", 1, 0);
+    SDL_GPUShader *fs = gpu_sdl_create_shader_bundle(device, GPU_SDL_SHADER_PRESENT_FRAG);
     if (!fs) {
         SDL_ReleaseGPUShader(device->gpu, vs);
         return false;
@@ -264,10 +288,8 @@ GpuSdlDevice *gpu_sdl_device_create(
     device->window = window;
     device->present_flip_x = cfg.present_flip_x;
 
-    SDL_GPUShaderFormat requested_formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL;
-#if defined(__APPLE__)
-    requested_formats = SDL_GPU_SHADERFORMAT_MSL;
-#endif
+    SDL_GPUShaderFormat requested_formats
+        = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL;
     device->gpu = SDL_CreateGPUDevice(requested_formats, cfg.debug_mode, NULL);
     if (!device->gpu) {
         write_error_buf(error_buf, error_size, "SDL_CreateGPUDevice", SDL_GetError());
@@ -318,9 +340,23 @@ GpuSdlDevice *gpu_sdl_device_create(
         gpu_sdl_device_destroy(device);
         return NULL;
     }
+    if (SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+            SDL_GPU_TEXTURETYPE_2D,
+            SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    } else if (SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D24_UNORM,
+                   SDL_GPU_TEXTURETYPE_2D,
+                   SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+    } else {
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+    }
     device->info.rgba16f_supported = SDL_GPUTextureSupportsFormat(device->gpu,
         SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    device->info.rgba32f_supported
+        = SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,
+            SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER);
     device->info.immediate_present_supported
         = SDL_WindowSupportsGPUPresentMode(device->gpu, window, SDL_GPU_PRESENTMODE_IMMEDIATE);
 
@@ -497,7 +533,11 @@ bool gpu_sdl_device_present(GpuSdlDevice *device, bool flip_x)
     PresentVsUniforms u = {
         .uv_transform = { flip_x ? -1.0f : 1.0f, flip_x ? 1.0f : 0.0f, 1.0f, 0.0f },
     };
+    PresentFsUniforms fu = {
+        .tint = { 1.0f, 1.0f, 1.0f, 1.0f },
+    };
     SDL_PushGPUVertexUniformData(device->frame_cmd, 0, &u, sizeof(u));
+    SDL_PushGPUFragmentUniformData(device->frame_cmd, 0, &fu, sizeof(fu));
 
     SDL_GPUBufferBinding vbuf = { .buffer = device->quad_buffer, .offset = 0 };
     SDL_GPUTextureSamplerBinding tex_binding = {

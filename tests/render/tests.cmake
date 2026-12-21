@@ -216,7 +216,14 @@ set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"
   PASS_REGULAR_EXPRESSION "boat_camera=ok")
 
 if(NOT EMSCRIPTEN)
-  # RE3.2: display-free SDL_GPU math/packing/batching/viewport tests + opt-in live Metal check.
+  # RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
+  add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
+    PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
+
+  # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport tests + live Metal check.
   add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
   target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
   target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})

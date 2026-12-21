@@ -41,6 +41,11 @@ GpuSdlTexture *gpu_sdl_texture_upload_image(
 // Create a 1x1 opaque white RGBA8 fallback texture.
 GpuSdlTexture *gpu_sdl_texture_create_white(GpuSdlDevice *device);
 
+// Create a sampled R32G32B32A32_FLOAT data texture (e.g. facadeData, lightClusters).
+// If INITIAL_TEXELS is non-NULL, uploads WIDTH * HEIGHT * 4 floats; otherwise zero-initializes.
+GpuSdlTexture *gpu_sdl_texture_create_rgba32f(
+    GpuSdlDevice *device, int width, int height, const float *initial_texels);
+
 void gpu_sdl_texture_destroy(GpuSdlDevice *device, GpuSdlTexture *texture);
 void gpu_sdl_texture_size(const GpuSdlTexture *texture, int *width, int *height);
 
