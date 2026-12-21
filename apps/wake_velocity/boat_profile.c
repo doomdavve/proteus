@@ -4,8 +4,10 @@
 #include "wake_velocity/boat_profile.h"
 
 #include "raylib.h"
+#include "render/boat_ui_canvas_rl.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 #ifdef _WIN32
@@ -121,16 +123,31 @@ BoatProfileSnapshot boat_profile_snapshot(const BoatProfile *profile)
     return result;
 }
 
-void boat_profile_draw(const BoatProfileSnapshot *snapshot, int x, int y)
+void boat_profile_draw_canvas(
+    BoatUiCanvas *canvas, const BoatProfileSnapshot *snapshot, int x, int y)
 {
-    DrawRectangle(x, y, 680, 197, (Color) { 2, 5, 10, 225 });
-    DrawRectangleLines(x, y, 680, 197, (Color) { 150, 175, 195, 255 });
-    DrawText("BOATING  now / mean / p95 / max (ms, except ticks)", x + 10, y + 7, 14, RAYWHITE);
+    if (!canvas || !snapshot)
+        return;
+    static const BoatColor raywhite = { 245, 245, 245, 255 };
+    static const BoatColor lightgray = { 200, 200, 200, 255 };
+    static const BoatColor gray = { 130, 130, 130, 255 };
+    boat_ui_canvas_fill_rect_i(canvas, x, y, 680, 197, (BoatColor) { 2, 5, 10, 225 });
+    boat_ui_canvas_stroke_rect_i(canvas, x, y, 680, 197, (BoatColor) { 150, 175, 195, 255 });
+    boat_ui_canvas_fallback_text(
+        canvas, "BOATING  now / mean / p95 / max (ms, except ticks)", x + 10, y + 7, 14, raywhite);
+    char line[128];
     for (int i = 0; i < BOAT_PROFILE_ROWS; ++i) {
         BoatMetricStats stats = snapshot->rows[i];
-        DrawText(TextFormat("%-17s %7.2f %7.2f %7.2f %7.2f", profile_rows[i].label, stats.latest,
-                     stats.mean, stats.p95, stats.maximum),
-            x + 10, y + 27 + i * 17, 13, LIGHTGRAY);
+        snprintf(line, sizeof(line), "%-17s %7.2f %7.2f %7.2f %7.2f", profile_rows[i].label,
+            stats.latest, stats.mean, stats.p95, stats.maximum);
+        boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 27 + i * 17, 13, lightgray);
     }
-    DrawText("nested totals overlap; frame includes all sections", x + 10, y + 182, 11, GRAY);
+    boat_ui_canvas_fallback_text(
+        canvas, "nested totals overlap; frame includes all sections", x + 10, y + 182, 11, gray);
+}
+
+void boat_profile_draw(const BoatProfileSnapshot *snapshot, int x, int y)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
+    boat_profile_draw_canvas(&canvas, snapshot, x, y);
 }

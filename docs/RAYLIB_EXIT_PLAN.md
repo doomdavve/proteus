@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.3 complete on `feat/raylib-exit-m3` (2026-12-21).
-Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene`, `proteus_boat_session`, native `proteus_sdl_shell` (trimmed static SDL 3.4.22), offline `SDL_shadercross` shader pipeline (`45ffcfb8...`, 22 shaders) and `proteus_gpu_sdl` (sky, dual shadows, city/facades/lights, classic & Nordic water, wake stamps, water history, planar reflections, depth copy, HDR `RGBA16F` + 3-level bloom + `WaterfrontGrade`, `RGBA8` fallback, 4×4 AA downsample, `112×40` rearview) are raylib-free while `wake_velocity` remains runnable on raylib.
-Open: RE3.4–RE3.5 (UI/font cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.4a complete on `feat/raylib-exit-m3` (2026-12-21).
+Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene` (including raylib-free `BoatUiCanvas`, `boat_screen_layout`, `boat_hud`, `boat_course_hud`, `boat_voyage_view`, `profiler`), `proteus_boat_session`, native `proteus_sdl_shell` (trimmed static SDL 3.4.22), offline `SDL_shadercross` shader pipeline (`45ffcfb8...`, 22 shaders) and `proteus_gpu_sdl` (full 3D passes + HDR/AA/rearview + `gpu_sdl_ui` 2D/UI/BMFont/overlay/blur renderer) are raylib-free while `wake_velocity` remains runnable on raylib.
+Open: RE3.4b–RE3.5 (title/menu/console/`wake_velocity` cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.4 (port title, menus, HUD, profiler, minimap, console, BMFont + embedded fallback text rendering, clipping, screenshots and review tools to `proteus_gpu_sdl`).
+Next: RE3.4b (port `boat_title`, `wake_velocity_menu`, `wake_console`, `wake_velocity.c` presentation/screenshots and review tools onto `BoatUiCanvas` + `proteus_gpu_sdl`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -610,9 +610,37 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
     `0dd45241` with HDR mutual exclusion and 202 anti-aliased distinct colors, `rearview=112×40`
     FNV-1a `10bca99a` with 73 distinct colors and ≤30 Hz virtual cadence, 0-diff same-mode repeats,
     visually inspected HDR, AA and rearview PNGs).
-- **RE3.4 UI and font cutover:** Port title, menus, HUD, profiler, minimap, console, BMFont +
-  embedded fallback text measurement/drawing, clipping, screenshots (`SDL_DownloadFromGPUTexture`)
-  and review tools. Preserve crisp 320×200 HUD composition at all scene resolutions.
+- **RE3.4 UI and font cutover (in progress):**
+  - **RE3.4a (complete, 2026-12-21):** Added raylib-free `src/render/boat_ui_canvas.[ch]`
+    (`BoatUiCanvas` vtable, `BoatUiTexture`/`BoatUiFont`/`BoatUiFonts`, BMFont + embedded 5×7
+    fallback text measurement/drawing, grayscale BMFont atlas alpha normalization
+    `boat_ui_prepare_bmfont_atlas()`, scissor clamping/intersection, `BoatUiQuadVertex` packing,
+    `boat_ui_theme_palette()`) and `src/render/boat_screen_layout.[ch]` (`BoatScreenMetrics` with
+    `1x`/`2x`/`high` scene and overlay sizing) in `proteus_scene`, plus thin raylib GL adapter
+    `src/render/boat_ui_canvas_rl.[ch]` in `proteus_render`. Implemented raylib-free
+    `src/render/gpu_sdl_ui.[ch]` in `proteus_gpu_sdl` (deferred-flush `GPU_SDL_SHADER_FIXTURE`
+    pipelines with straight alpha, premultiplied overlay accumulation, premultiplied composite and
+    opaque blend modes for offscreen + swapchain formats; `GPU_SDL_SHADER_CONSOLE_BLUR` with
+    self-copy hazard guard; `gpu_sdl_ui_load_bmfont`, `gpu_sdl_ui_create_fallback_font`,
+    `gpu_sdl_ui_rearview_texture`, and `gpu_sdl_texture_update_image` in `gpu_sdl_mesh.[ch]`).
+    Migrated `boat_ui`, `boat_screen`, `boat_hud`, `boat_course_hud`, `boat_voyage_view`,
+    `profiler` (all now raylib-free in `proteus_scene` with legacy raylib wrappers in
+    `proteus_render`) and `boat_profile` (`boat_profile_draw_canvas`) onto `BoatUiCanvas` +
+    `proteus_bmfont`.
+    *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug):* clean build (0 new warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified files,
+    `ctest --preset quick -E '^boat_net_enet\.'` (**463/463 passed**), targeted checks
+    (`boat_screen`, `sdl_shaders_manifest`, `gpu_sdl`, `test_time`, `module_includes`,
+    `raylib_free_targets` — **6/6 passed**), CPU basin capture matching SHA-256 `9a46e56f...`, and
+    live Metal verification
+    `./build/validate_gpu_sdl --window --screenshot build/logs/re34a_metal_hdr.png --hud-1x-screenshot build/logs/re34a_metal_hud_1x.png --hud-2x-screenshot build/logs/re34a_metal_hud_2x.png`
+    passing on `driver=metal` (`Apple M1 Max`, `hud1x=320×200` FNV-1a `be435fb9`, `hud2x=640×400`
+    FNV-1a `c2a08d6e`, 0-diff same-mode repeats, visually inspected both `1x` and `2x` PNGs showing
+    crisp `m5x7`/`m3x6` BMFont glyphs with transparent backgrounds, 5×7 fallback profiler text,
+    premultiplied 2× HUD composition, `112×40` rearview mirror, `boat_minimap` via
+    `gpu_sdl_texture_update_image`, scissor clipping and 9-tap `console_blur`).
+  - **RE3.4b (next):** Port `boat_title`, `wake_velocity_menu`, `wake_console`, `wake_velocity.c`
+    presentation/screenshots and review tools onto `BoatUiCanvas` + `proteus_gpu_sdl`.
 - **RE3.5 Close/verify:** Dedicated final worker runs full build/CTest, records actual GL vs
   `SDL_GPU` Metal diff metrics on Wake Velocity captures alongside human visual inspection (zero
   NaN, inversion or alpha-corruption regressions; exact 0-diff on CPU and same-backend GPU

@@ -2990,7 +2990,16 @@ static int study(int argc, char **argv)
         }
         metrics.snapshot_render_ms = (float)((boat_profile_time(true) - scene_started_at) * 1000.0);
         if (profiler_visible && current_frame_started_at >= next_snapshot_time) {
-            snapshot = profiler_snapshot(&profiler, (float)live_view.time, size, destination);
+            snapshot = profiler_snapshot_ex(&profiler, (float)live_view.time, size,
+                boat_rect_from_rl(destination),
+                (ProfilerHostInfo) {
+                    .fps = GetFPS(),
+                    .monitor_refresh_rate = GetMonitorRefreshRate(GetCurrentMonitor()),
+                    .window_width = GetScreenWidth(),
+                    .window_height = GetScreenHeight(),
+                    .render_width = GetRenderWidth(),
+                    .render_height = GetRenderHeight(),
+                });
             boat_snapshot = boat_profile_snapshot(&boat_profile);
             snapshot.scene_label = location->name;
             snapshot.renderer_label = !gpu_enabled ? "CPU"

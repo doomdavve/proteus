@@ -283,6 +283,81 @@ GpuSdlTexture *gpu_sdl_texture_upload_image(
     return tex;
 }
 
+bool gpu_sdl_texture_update_image(
+    GpuSdlDevice *device, GpuSdlTexture *texture, const BoatImage *image)
+{
+    if (!device || !device->gpu || !texture || !texture->texture || texture->rgba32f
+        || !boat_image_is_valid(image) || image->width != texture->width
+        || image->height != texture->height) {
+        return false;
+    }
+    uint64_t bytes64 = (uint64_t)image->width * (uint64_t)image->height * 4u;
+    if (bytes64 == 0 || bytes64 > UINT32_MAX || bytes64 > BOAT_IMAGE_MAX_BYTES) {
+        return false;
+    }
+    uint32_t bytes = (uint32_t)bytes64;
+
+    SDL_GPUTransferBufferCreateInfo tinfo = {
+        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+        .size = bytes,
+    };
+    SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(device->gpu, &tinfo);
+    if (!upload) {
+        gpu_sdl_device_set_error(device, "create texture update transfer buffer");
+        return false;
+    }
+    void *mapped = SDL_MapGPUTransferBuffer(device->gpu, upload, false);
+    if (!mapped) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+        gpu_sdl_device_set_error(device, "map texture update transfer buffer");
+        return false;
+    }
+    memcpy(mapped, image->pixels, bytes);
+    SDL_UnmapGPUTransferBuffer(device->gpu, upload);
+
+    bool in_frame = device->frame_cmd != NULL;
+    SDL_GPUCommandBuffer *cmd
+        = in_frame ? device->frame_cmd : SDL_AcquireGPUCommandBuffer(device->gpu);
+    if (!cmd) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+        gpu_sdl_device_set_error(device, "acquire texture update command buffer");
+        return false;
+    }
+    SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+    if (!copy) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+        if (!in_frame) {
+            (void)SDL_SubmitGPUCommandBuffer(cmd);
+        }
+        gpu_sdl_device_set_error(device, "begin texture update copy pass");
+        return false;
+    }
+    SDL_UploadToGPUTexture(copy,
+        &(SDL_GPUTextureTransferInfo) {
+            .transfer_buffer = upload,
+            .offset = 0,
+            .pixels_per_row = (Uint32)image->width,
+            .rows_per_layer = (Uint32)image->height,
+        },
+        &(SDL_GPUTextureRegion) {
+            .texture = texture->texture,
+            .w = (Uint32)image->width,
+            .h = (Uint32)image->height,
+            .d = 1,
+        },
+        true);
+    SDL_EndGPUCopyPass(copy);
+    bool ok = true;
+    if (!in_frame) {
+        ok = SDL_SubmitGPUCommandBuffer(cmd);
+        if (!ok) {
+            gpu_sdl_device_set_error(device, "submit texture update command buffer");
+        }
+    }
+    SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+    return ok;
+}
+
 GpuSdlTexture *gpu_sdl_texture_upload_image_mipmaps(
     GpuSdlDevice *device, const BoatImage *image, bool repeat)
 {

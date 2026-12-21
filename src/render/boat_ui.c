@@ -1,96 +1,134 @@
 #include "render/boat_ui.h"
-#include "platform/boat_assets.h"
-#include <math.h>
-#include <string.h>
 
-static Font ui, small;
+#include "platform/boat_assets.h"
+#include "platform/boat_bmfont.h"
+#include "platform/boat_image.h"
+#include "render/boat_raylib_types.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
+
+typedef struct {
+    BoatBmFont metrics;
+    Texture2D texture;
+    bool loaded;
+} BoatUiRlFont;
+
+static BoatUiRlFont ui_face;
+static BoatUiRlFont compact_face;
+static BoatUiFonts rl_fonts;
+
+static bool load_bmfont_face(const char *asset_rel, BoatUiRlFont *slot, BoatUiFont *out)
+{
+    char fnt_path[4096];
+    char png_path[4096];
+    if (!boat_asset_path(fnt_path, sizeof(fnt_path), asset_rel)) {
+        return false;
+    }
+    if (!boat_bmfont_load_file(fnt_path, &slot->metrics)) {
+        return false;
+    }
+    if (!boat_bmfont_resolve_page_path(
+            fnt_path, slot->metrics.page_file, png_path, sizeof(png_path))) {
+        boat_bmfont_free(&slot->metrics);
+        return false;
+    }
+    BoatImage img = { 0 };
+    if (!boat_image_load_png_file(png_path, &img)) {
+        boat_bmfont_free(&slot->metrics);
+        return false;
+    }
+    boat_ui_prepare_bmfont_atlas(&img);
+    Texture2D tex = LoadTextureFromImage(boat_image_to_rl(img));
+    boat_image_free(&img);
+    if (!IsTextureValid(tex)) {
+        boat_bmfont_free(&slot->metrics);
+        return false;
+    }
+    SetTextureFilter(tex, TEXTURE_FILTER_POINT);
+    slot->texture = tex;
+    slot->loaded = true;
+    *out = (BoatUiFont) {
+        .metrics = &slot->metrics,
+        .atlas = boat_ui_texture_from_rl(tex),
+        .cap_top = boat_bmfont_cap_top(&slot->metrics),
+        .owns_metrics = false,
+    };
+    return true;
+}
+
+static void unload_bmfont_face(BoatUiRlFont *slot, BoatUiFont *out)
+{
+    if (slot->texture.id) {
+        UnloadTexture(slot->texture);
+    }
+    boat_bmfont_free(&slot->metrics);
+    *slot = (BoatUiRlFont) { 0 };
+    *out = (BoatUiFont) { 0 };
+}
+
+const BoatUiFonts *boat_ui_rl_fonts(void) { return &rl_fonts; }
 
 BoatUiPalette boat_ui_palette(void)
 {
-#if PROTEUS_WARM_MENU
-    return (BoatUiPalette) { { 29, 58, 83, 245 }, { 89, 153, 207, 255 }, { 255, 224, 112, 255 },
-        { 255, 249, 218, 255 }, { 255, 218, 83, 255 }, { 24, 46, 68, 255 }, { 225, 72, 62, 255 },
-        { 255, 238, 171, 255 }, { 20, 42, 58, 230 } };
-#else
-    return (BoatUiPalette) { { 8, 32, 54, 228 }, { 61, 133, 157, 255 }, { 142, 224, 226, 255 },
-        { 190, 242, 235, 255 }, { 156, 241, 231, 255 }, { 11, 40, 62, 255 }, { 231, 128, 105, 255 },
-        { 255, 196, 150, 255 }, { 10, 38, 57, 200 } };
-#endif
+    BoatUiThemePalette p = boat_ui_theme_palette();
+    return (BoatUiPalette) {
+        .panel = boat_color_to_rl(p.panel),
+        .border = boat_color_to_rl(p.border),
+        .edge = boat_color_to_rl(p.edge),
+        .text = boat_color_to_rl(p.text),
+        .selected = boat_color_to_rl(p.selected),
+        .selected_text = boat_color_to_rl(p.selected_text),
+        .accent = boat_color_to_rl(p.accent),
+        .hint = boat_color_to_rl(p.hint),
+        .shadow = boat_color_to_rl(p.shadow),
+    };
 }
 
 bool boat_ui_load(void)
 {
-    if (ui.glyphs && small.glyphs)
+    if (ui_face.loaded && compact_face.loaded) {
         return true;
+    }
     boat_ui_unload();
-    char path[4096];
-    if (!boat_asset_path(path, sizeof(path), "fonts/m5x7.fnt"))
-        return false;
-    ui = LoadFont(path);
-    if (ui.texture.id == GetFontDefault().texture.id) {
-        ui = (Font) { 0 };
+    if (!load_bmfont_face("fonts/m5x7.fnt", &ui_face, &rl_fonts.ui)) {
+        boat_ui_unload();
         return false;
     }
-    SetTextureFilter(ui.texture, TEXTURE_FILTER_POINT);
-    if (!boat_asset_path(path, sizeof(path), "fonts/m3x6.fnt"))
-        return false;
-    small = LoadFont(path);
-    if (small.texture.id == GetFontDefault().texture.id) {
-        small = (Font) { 0 };
+    if (!load_bmfont_face("fonts/m3x6.fnt", &compact_face, &rl_fonts.compact)) {
+        boat_ui_unload();
         return false;
     }
-    SetTextureFilter(small.texture, TEXTURE_FILTER_POINT);
-    return IsFontValid(ui) && IsFontValid(small);
+    return true;
 }
 
 void boat_ui_unload(void)
 {
-    if (ui.glyphs)
-        UnloadFont(ui);
-    ui = (Font) { 0 };
-    if (small.glyphs)
-        UnloadFont(small);
-    small = (Font) { 0 };
+    unload_bmfont_face(&ui_face, &rl_fonts.ui);
+    unload_bmfont_face(&compact_face, &rl_fonts.compact);
 }
-
-// Keep all glyphs on integer pixels at any requested overlay size.
-static int text_scale(int size) { return size >= 16 ? size / 8 : 1; }
 
 int boat_ui_width(const char *text, int size)
 {
-    if (!ui.glyphs)
-        return MeasureText(text, size);
-    return (int)roundf(MeasureTextEx(ui, text, 16 * text_scale(size), 0).x);
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    return boat_ui_canvas_text_width(&canvas, text, size);
 }
 
 void boat_ui_text(const char *text, int x, int y, int size, Color color)
 {
-    if (!ui.glyphs) {
-        DrawText(text, x, y, size, color);
-        return;
-    }
-    int scale = text_scale(size);
-    int top = ui.glyphs[GetGlyphIndex(ui, 'A')].offsetY;
-    DrawTextEx(ui, text, (Vector2) { (float)x, (float)(y - top * scale) }, 16 * scale, 0, color);
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    boat_ui_canvas_text(&canvas, text, x, y, size, boat_color_from_rl(color));
 }
 
 int boat_ui_compact_width(const char *text)
 {
-    // Headless callers can lay out console input without loading a font or opening a window.
-    if (!small.glyphs)
-        return (int)strlen(text) * 4;
-    return (int)roundf(MeasureTextEx(small, text, 16, 0).x);
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    return boat_ui_canvas_compact_width(&canvas, text);
 }
 
 // Instruments use the title's compact face. Standalone primitive review tools can
 // retain their built-in lettering without loading any file-backed UI resources.
 bool boat_ui_compact(const char *text, int center, int y, Color color)
 {
-    if (!small.glyphs)
-        return false;
-    int width = boat_ui_compact_width(text);
-    int top = small.glyphs[GetGlyphIndex(small, 'A')].offsetY;
-    DrawTextEx(
-        small, text, (Vector2) { (float)(center - width / 2), (float)(y - top) }, 16, 0, color);
-    return true;
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    return boat_ui_canvas_compact(&canvas, text, center, y, boat_color_from_rl(color));
 }

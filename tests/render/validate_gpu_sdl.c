@@ -1,15 +1,24 @@
 /* Display-free unit tests for proteus_gpu_sdl math/packing/batching/shader-bundle/viewport,
  * plus opt-in --window [--screenshot <path.png>] live SDL_GPU / Metal verification. */
 #include "core/boat.h"
+#include "core/boat_course.h"
 #include "core/boat_location.h"
 #include "core/boat_math.h"
+#include "core/boat_voyage.h"
 #include "core/boat_wake_objects.h"
 #include "core/boat_water.h"
 #include "core/boat_world.h"
+#include "platform/boat_bmfont.h"
 #include "platform/boat_image.h"
 #include "platform/sdl_shell.h"
+#include "render/boat_course_hud.h"
+#include "render/boat_hud.h"
+#include "render/boat_minimap.h"
 #include "render/boat_presentation.h"
+#include "render/boat_screen_layout.h"
+#include "render/boat_ui_canvas.h"
 #include "render/boat_view.h"
+#include "render/boat_voyage_view.h"
 #include "render/boat_water_mesh.h"
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_math.h"
@@ -17,10 +26,13 @@
 #include "render/gpu_sdl_rearview.h"
 #include "render/gpu_sdl_scene.h"
 #include "render/gpu_sdl_shaders_gen.h"
+#include "render/gpu_sdl_ui.h"
 #include "render/gpu_sdl_wake_stamp.h"
 #include "render/gpu_sdl_water_history.h"
+#include "render/profiler.h"
 #include "render/waterfront_grade.h"
 #include "render/waterfront_lights.h"
+#include "scenery/boat_scenery.h"
 #include "scenery/building_windows.h"
 #include "wake_velocity/boat_gpu_timer.h"
 
@@ -800,8 +812,404 @@ static int check_rearview_image(const BoatImage *img, int *out_distinct)
     return 0;
 }
 
-static int test_live_metal_window(
-    const char *screenshot_path, const char *aa_screenshot_path, const char *rv_screenshot_path)
+typedef struct MockUiStats {
+    int fill_rects;
+    int stroke_rects;
+    int lines;
+    int fill_circles;
+    int stroke_circles;
+    int fill_triangles;
+    int pixels;
+    int textures;
+    int scissors_pushed;
+    int scissors_popped;
+    int console_blurs;
+} MockUiStats;
+
+static void mock_fill_rect(void *ctx, BoatRect rect, BoatColor color)
+{
+    (void)rect;
+    (void)color;
+    ((MockUiStats *)ctx)->fill_rects++;
+}
+
+static void mock_stroke_rect(void *ctx, BoatRect rect, float thickness, BoatColor color)
+{
+    (void)rect;
+    (void)thickness;
+    (void)color;
+    ((MockUiStats *)ctx)->stroke_rects++;
+}
+
+static void mock_draw_line(void *ctx, BoatVec2 a, BoatVec2 b, float thickness, BoatColor color)
+{
+    (void)a;
+    (void)b;
+    (void)thickness;
+    (void)color;
+    ((MockUiStats *)ctx)->lines++;
+}
+
+static void mock_fill_circle(void *ctx, BoatVec2 center, float radius, BoatColor color)
+{
+    (void)center;
+    (void)radius;
+    (void)color;
+    ((MockUiStats *)ctx)->fill_circles++;
+}
+
+static void mock_stroke_circle(void *ctx, BoatVec2 center, float radius, BoatColor color)
+{
+    (void)center;
+    (void)radius;
+    (void)color;
+    ((MockUiStats *)ctx)->stroke_circles++;
+}
+
+static void mock_fill_triangle(void *ctx, BoatVec2 a, BoatVec2 b, BoatVec2 c, BoatColor color)
+{
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)color;
+    ((MockUiStats *)ctx)->fill_triangles++;
+}
+
+static void mock_draw_pixel(void *ctx, int x, int y, BoatColor color)
+{
+    (void)x;
+    (void)y;
+    (void)color;
+    ((MockUiStats *)ctx)->pixels++;
+}
+
+static void mock_draw_texture(
+    void *ctx, BoatUiTexture texture, BoatRect src, BoatRect dst, BoatColor tint, bool bilinear)
+{
+    (void)texture;
+    (void)src;
+    (void)dst;
+    (void)tint;
+    (void)bilinear;
+    ((MockUiStats *)ctx)->textures++;
+}
+
+static void mock_begin_scissor(void *ctx, BoatRect rect)
+{
+    (void)rect;
+    ((MockUiStats *)ctx)->scissors_pushed++;
+}
+
+static void mock_end_scissor(void *ctx) { ((MockUiStats *)ctx)->scissors_popped++; }
+
+static void mock_console_blur(void *ctx, BoatUiTexture source, BoatRect src, BoatRect dst)
+{
+    (void)source;
+    (void)src;
+    (void)dst;
+    ((MockUiStats *)ctx)->console_blurs++;
+}
+
+static const BoatUiCanvasOps mock_ui_ops = {
+    .fill_rect = mock_fill_rect,
+    .stroke_rect = mock_stroke_rect,
+    .draw_line = mock_draw_line,
+    .fill_circle = mock_fill_circle,
+    .stroke_circle = mock_stroke_circle,
+    .fill_triangle = mock_fill_triangle,
+    .draw_pixel = mock_draw_pixel,
+    .draw_texture = mock_draw_texture,
+    .begin_scissor = mock_begin_scissor,
+    .end_scissor = mock_end_scissor,
+    .draw_console_blur = mock_console_blur,
+};
+
+static int test_ui_canvas_scissor_and_quads(void)
+{
+    // 1. Scissor clamping against target dimensions.
+    BoatUiScissorRect s
+        = boat_ui_clamp_scissor((BoatRect) { 10.0f, 20.0f, 50.0f, 40.0f }, 320, 200);
+    CHECK(!s.empty && s.x == 10 && s.y == 20 && s.width == 50 && s.height == 40);
+
+    // Partial negative & right/bottom overflow clamps inside [0, W) x [0, H).
+    s = boat_ui_clamp_scissor((BoatRect) { -12.5f, -3.2f, 40.0f, 25.0f }, 320, 200);
+    CHECK(!s.empty && s.x == 0 && s.y == 0 && s.width == 28 && s.height == 22);
+    s = boat_ui_clamp_scissor((BoatRect) { 300.0f, 180.0f, 50.0f, 50.0f }, 320, 200);
+    CHECK(!s.empty && s.x == 300 && s.y == 180 && s.width == 20 && s.height == 20);
+
+    // Disjoint / zero / NaN / invalid target yields empty=true.
+    CHECK(boat_ui_clamp_scissor((BoatRect) { 320.0f, 0.0f, 10.0f, 10.0f }, 320, 200).empty);
+    CHECK(boat_ui_clamp_scissor((BoatRect) { -20.0f, 0.0f, 15.0f, 10.0f }, 320, 200).empty);
+    CHECK(boat_ui_clamp_scissor((BoatRect) { 0.0f, 0.0f, 0.0f, 10.0f }, 320, 200).empty);
+    CHECK(boat_ui_clamp_scissor((BoatRect) { NAN, 0.0f, 10.0f, 10.0f }, 320, 200).empty);
+    CHECK(boat_ui_clamp_scissor((BoatRect) { 0.0f, 0.0f, 10.0f, 10.0f }, 0, 200).empty);
+
+    // Nested scissor intersection.
+    BoatUiScissorRect outer = boat_ui_clamp_scissor((BoatRect) { 10, 10, 100, 100 }, 320, 200);
+    BoatUiScissorRect inner = boat_ui_clamp_scissor((BoatRect) { 50, 60, 80, 90 }, 320, 200);
+    BoatUiScissorRect both = boat_ui_intersect_scissor(outer, inner);
+    CHECK(!both.empty && both.x == 50 && both.y == 60 && both.width == 60 && both.height == 50);
+    BoatUiScissorRect far = boat_ui_clamp_scissor((BoatRect) { 200, 150, 20, 20 }, 320, 200);
+    CHECK(boat_ui_intersect_scissor(outer, far).empty);
+
+    // 2. Quad vertex packing (normal, X-flipped, Y-flipped, tint).
+    BoatUiQuadVertex q[4];
+    boat_ui_pack_quad((BoatRect) { 16.0f, 8.0f, 32.0f, 16.0f }, 64, 32,
+        (BoatRect) { 10.0f, 20.0f, 64.0f, 32.0f }, (BoatColor) { 255, 128, 0, 255 }, q);
+    CHECK(NEAR(q[0].pos[0], 10.0f, 1e-6f) && NEAR(q[0].pos[1], 20.0f, 1e-6f));
+    CHECK(NEAR(q[2].pos[0], 74.0f, 1e-6f) && NEAR(q[2].pos[1], 52.0f, 1e-6f));
+    CHECK(NEAR(q[0].uv[0], 0.25f, 1e-6f) && NEAR(q[0].uv[1], 0.25f, 1e-6f));
+    CHECK(NEAR(q[2].uv[0], 0.75f, 1e-6f) && NEAR(q[2].uv[1], 0.75f, 1e-6f));
+    CHECK(NEAR(q[0].color[0], 1.0f, 1e-6f) && NEAR(q[0].color[1], 128.0f / 255.0f, 1e-5f)
+        && NEAR(q[0].color[2], 0.0f, 1e-6f) && NEAR(q[0].color[3], 1.0f, 1e-6f));
+
+    // Negative src.width flips U (for horizontally mirrored GPU scene blits).
+    boat_ui_pack_quad((BoatRect) { 0.0f, 0.0f, -320.0f, 200.0f }, 320, 200,
+        (BoatRect) { 0.0f, 0.0f, 320.0f, 200.0f }, (BoatColor) { 255, 255, 255, 255 }, q);
+    CHECK(NEAR(q[0].uv[0], 1.0f, 1e-6f) && NEAR(q[1].uv[0], 0.0f, 1e-6f));
+    CHECK(NEAR(q[0].uv[1], 0.0f, 1e-6f) && NEAR(q[2].uv[1], 1.0f, 1e-6f));
+
+    // Negative src.height flips V.
+    boat_ui_pack_quad((BoatRect) { 0.0f, 0.0f, 320.0f, -200.0f }, 320, 200,
+        (BoatRect) { 0.0f, 0.0f, 320.0f, 200.0f }, (BoatColor) { 255, 255, 255, 255 }, q);
+    CHECK(NEAR(q[0].uv[1], 1.0f, 1e-6f) && NEAR(q[2].uv[1], 0.0f, 1e-6f));
+
+    // 3. BMFont page path resolution and traversal rejection.
+    char resolved[256];
+    CHECK(boat_bmfont_resolve_page_path(
+        "/tmp/assets/fonts/m5x7.fnt", "m5x7.png", resolved, sizeof(resolved)));
+    CHECK(strcmp(resolved, "/tmp/assets/fonts/m5x7.png") == 0);
+    CHECK(boat_bmfont_resolve_page_path("m3x6.fnt", "m3x6.png", resolved, sizeof(resolved)));
+    CHECK(strcmp(resolved, "m3x6.png") == 0);
+    CHECK(!boat_bmfont_resolve_page_path(
+        "fonts/m5x7.fnt", "../secret.png", resolved, sizeof(resolved)));
+    CHECK(
+        !boat_bmfont_resolve_page_path("fonts/m5x7.fnt", "sub/a.png", resolved, sizeof(resolved)));
+
+    // 4. Drive raylib-free HUD, course HUD, voyage HUD, and profiler against a mock canvas.
+    MockUiStats stats = { 0 };
+    BoatUiFonts fake_fonts = {
+        .fallback = {
+            .metrics = boat_bmfont_fallback(),
+            .atlas = { .handle = 1u, .width = 96, .height = 48 },
+            .cap_top = 0,
+        },
+    };
+    BoatUiCanvas canvas = {
+        .ops = &mock_ui_ops,
+        .ctx = &stats,
+        .width = 960,
+        .height = 600,
+        .fonts = &fake_fonts,
+    };
+
+    boat_hud_draw_canvas(&canvas,
+        (BoatHudTelemetry) { .speed_mps = 12.0f,
+            .thrust = 0.5f,
+            .steering = -0.25f,
+            .precision = true,
+            .reset_progress = 0.4f },
+        320, 200);
+    boat_hud_combat_draw_canvas(&canvas,
+        (BoatHudCombat) { .hull = 75.0f, .heat = 0.4f, .pressure = 0.2f, .torpedoes = 2u }, 320,
+        200);
+    boat_hud_draw_rearview_canvas(
+        &canvas, (BoatUiTexture) { .handle = 2u, .width = 112, .height = 40 }, 320, false, false);
+    CHECK(stats.fill_rects > 100 && stats.textures >= 1);
+
+    BoatCourseDefinition cdef = {
+        .gates = {
+            { .centre = { 0.0f, -40.0f }, .half_width = 10.0f },
+            { .centre = { 15.0f, -10.0f }, .half_width = 10.0f },
+            { .centre = { -15.0f, 20.0f }, .half_width = 10.0f },
+            { .centre = { 0.0f, 45.0f }, .half_width = 10.0f },
+        },
+    };
+    BoatCourse course = { .enabled = true, .definition = &cdef, .elapsed = 12.34, .next_gate = 1 };
+    boat_course_hud_canvas(&canvas, &course, (BoatVec2) { 2.0f, -20.0f }, 960);
+    CHECK(stats.lines >= 7 && stats.fill_circles >= 1);
+
+    BoatVoyageRoute vroute = {
+        .shelter_count = 2u,
+        .shelters = {
+            { .name = "HARBOUR", .position = { 0.0f, 0.0f }, .radius = 20.0f },
+            { .name = "LIGHTHOUSE", .position = { 200.0f, -300.0f }, .radius = 25.0f },
+        },
+    };
+    BoatVoyage voyage = { 0 };
+    boat_voyage_start(&voyage, &vroute, 0.0);
+    Boat boat = { .position = { 0.0f, 0.0f }, .heading = 0.2f };
+    boat_voyage_hud_canvas(&canvas, &voyage, &boat, 5.0, 960);
+    CHECK(stats.stroke_circles >= 1 && stats.fill_triangles >= 1);
+
+    Profiler prof = { 0 };
+    for (int i = 0; i < 30; ++i) {
+        profiler_add(&prof, 16.0f + (float)(i % 4), 4.0f, 1.5f);
+    }
+    ProfilerSnapshot psnap = profiler_snapshot_ex(&prof, 3.0f, (VirtualSize) { 320, 200 },
+        (BoatRect) { 0, 0, 960, 600 },
+        (ProfilerHostInfo) { .fps = 60,
+            .monitor_refresh_rate = 60,
+            .window_width = 960,
+            .window_height = 600,
+            .render_width = 960,
+            .render_height = 600 });
+    psnap.scene_label = "basin";
+    psnap.renderer_label = "SDL_GPU Metal";
+    int tex_before = stats.textures;
+    profiler_draw_canvas(&canvas, &prof, &psnap, (VirtualSize) { 320, 200 });
+    CHECK(stats.stroke_rects >= 2 && stats.textures > tex_before);
+    return 0;
+}
+
+static int test_bmfont_and_fallback_parity(void)
+{
+    BoatBmFont m5x7 = { 0 };
+    BoatBmFont m3x6 = { 0 };
+    CHECK(boat_bmfont_load_file(PROTEUS_SOURCE_DIR "/assets/fonts/m5x7.fnt", &m5x7));
+    CHECK(boat_bmfont_load_file(PROTEUS_SOURCE_DIR "/assets/fonts/m3x6.fnt", &m3x6));
+
+    BoatUiFonts fonts = {
+        .ui = {
+            .metrics = &m5x7,
+            .atlas = { .handle = 1u, .width = m5x7.scale_w, .height = m5x7.scale_h },
+            .cap_top = boat_bmfont_cap_top(&m5x7),
+        },
+        .compact = {
+            .metrics = &m3x6,
+            .atlas = { .handle = 2u, .width = m3x6.scale_w, .height = m3x6.scale_h },
+            .cap_top = boat_bmfont_cap_top(&m3x6),
+        },
+        .fallback = {
+            .metrics = boat_bmfont_fallback(),
+            .atlas = { .handle = 3u, .width = 96, .height = 48 },
+            .cap_top = boat_bmfont_cap_top(boat_bmfont_fallback()),
+        },
+    };
+    BoatUiCanvas canvas = { .fonts = &fonts };
+
+    // Integer scale parity matching legacy boat_ui.c (size >= 16 ? size / 8 : 1).
+    CHECK(boat_ui_text_scale(10) == 1 && boat_ui_text_scale(12) == 1);
+    CHECK(
+        boat_ui_text_scale(16) == 2 && boat_ui_text_scale(20) == 2 && boat_ui_text_scale(24) == 3);
+
+    // Measurement parity between BoatUiCanvas and BoatBmFont.
+    CHECK(boat_ui_canvas_text_width(&canvas, "Wake", 10) == 25);
+    CHECK(boat_ui_canvas_text_width(&canvas, "Wake", 16) == 50);
+    CHECK(boat_ui_canvas_compact_width(&canvas, "Wake") == 18);
+    CHECK(fonts.ui.cap_top == 4 && fonts.compact.cap_top == 5 && fonts.fallback.cap_top == 0);
+
+    // Without fonts loaded, compact falls back to strlen*4 and text falls back to 5x7 (6px/char).
+    BoatUiCanvas empty_canvas = { 0 };
+    CHECK(boat_ui_canvas_compact_width(&empty_canvas, "THRUST") == 24);
+    CHECK(boat_ui_canvas_text_width(&empty_canvas, "ABCD", 10) == 24);
+    CHECK(boat_ui_canvas_text_width(&empty_canvas, "ABCD", 16) == 48);
+
+    // 5x7 fallback atlas materializes cleanly at 96x48 with non-empty lit glyph pixels.
+    BoatImage fb_atlas = { 0 };
+    CHECK(boat_bmfont_fallback_atlas(&fb_atlas));
+    CHECK(fb_atlas.width == 96 && fb_atlas.height == 48);
+    int lit = 0;
+    for (int i = 0; i < fb_atlas.width * fb_atlas.height; ++i) {
+        if (fb_atlas.pixels[i * 4 + 3] == 255u) {
+            ++lit;
+        }
+    }
+    CHECK(lit > 500);
+    boat_image_free(&fb_atlas);
+
+    // Grayscale BMFont PNGs (m5x7.png / m3x6.png) normalize opaque black background to alpha=0.
+    BoatImage m5x7_img = { 0 };
+    CHECK(boat_image_load_png_file(PROTEUS_SOURCE_DIR "/assets/fonts/m5x7.png", &m5x7_img));
+    boat_ui_prepare_bmfont_atlas(&m5x7_img);
+    CHECK(m5x7_img.pixels[0] == 255u && m5x7_img.pixels[3] == 0u);
+    int glyph_opaque = 0;
+    int glyph_transparent = 0;
+    for (int i = 0; i < m5x7_img.width * m5x7_img.height; ++i) {
+        if (m5x7_img.pixels[i * 4 + 3] == 255u) {
+            ++glyph_opaque;
+        } else if (m5x7_img.pixels[i * 4 + 3] == 0u) {
+            ++glyph_transparent;
+        }
+    }
+    CHECK(glyph_opaque > 500 && glyph_transparent > 10000);
+    boat_image_free(&m5x7_img);
+
+    boat_bmfont_free(&m5x7);
+    boat_bmfont_free(&m3x6);
+    return 0;
+}
+
+static int test_screen_overlay_sizing(void)
+{
+    CHECK(boat_resolution_overlay_scale(BOAT_RESOLUTION_LOW) == 1);
+    CHECK(boat_resolution_overlay_scale(BOAT_RESOLUTION_2X) == 2);
+    CHECK(boat_resolution_overlay_scale(BOAT_RESOLUTION_HIGH) == 2);
+
+    // 1x (low): 320x200 scene, 320x200 overlay.
+    BoatScreenMetrics m1x = boat_screen_metrics(BOAT_RESOLUTION_LOW, 320, 200, 960, 600);
+    CHECK(m1x.scale == 3 && m1x.scene_scale == 1 && m1x.scene_width == 320
+        && m1x.scene_height == 200);
+    CHECK(m1x.overlay_scale == 1 && m1x.overlay_width == 320 && m1x.overlay_height == 200);
+    CHECK(!m1x.scene_filtered);
+
+    // 2x over 640x400: 640x400 scene, 640x400 overlay, unfiltered 1:1.
+    BoatScreenMetrics m2x_640 = boat_screen_metrics(BOAT_RESOLUTION_2X, 320, 200, 640, 400);
+    CHECK(m2x_640.scale == 2 && m2x_640.scene_scale == 2 && m2x_640.scene_width == 640
+        && m2x_640.scene_height == 400);
+    CHECK(m2x_640.overlay_scale == 2 && m2x_640.overlay_width == 640
+        && m2x_640.overlay_height == 400);
+    CHECK(!m2x_640.scene_filtered);
+
+    // 2x over 1280x800: 640x400 scene, 640x400 overlay, exact 2x integer multiple -> unfiltered.
+    BoatScreenMetrics m2x_1280 = boat_screen_metrics(BOAT_RESOLUTION_2X, 320, 200, 1280, 800);
+    CHECK(m2x_1280.scale == 4 && m2x_1280.scene_scale == 2 && m2x_1280.scene_width == 640
+        && m2x_1280.scene_height == 400);
+    CHECK(m2x_1280.overlay_scale == 2 && m2x_1280.overlay_width == 640
+        && m2x_1280.overlay_height == 400);
+    CHECK(!m2x_1280.scene_filtered);
+
+    // 2x over 960x600: non-divisible scale (3 % 2 != 0) -> scene bilinearly filtered.
+    BoatScreenMetrics m2x_960 = boat_screen_metrics(BOAT_RESOLUTION_2X, 320, 200, 960, 600);
+    CHECK(m2x_960.scale == 3 && m2x_960.scene_scale == 2 && m2x_960.scene_filtered);
+    CHECK(m2x_960.overlay_width == 640 && m2x_960.overlay_height == 400);
+
+    // High over 1280x800: 1280x800 scene, 640x400 overlay, unfiltered.
+    BoatScreenMetrics mhi = boat_screen_metrics(BOAT_RESOLUTION_HIGH, 320, 200, 1280, 800);
+    CHECK(mhi.scale == 4 && mhi.scene_scale == 4 && mhi.scene_width == 1280
+        && mhi.scene_height == 800);
+    CHECK(mhi.overlay_scale == 2 && mhi.overlay_width == 640 && mhi.overlay_height == 400);
+    CHECK(!mhi.scene_filtered);
+    return 0;
+}
+
+static int check_ui_image_opaque_non_blank(
+    const BoatImage *img, int expected_w, int expected_h, int *out_distinct)
+{
+    CHECK(img->width == expected_w && img->height == expected_h);
+    uint8_t seen[4096] = { 0 };
+    int distinct = 0;
+    for (int y = 0; y < img->height; ++y) {
+        for (int x = 0; x < img->width; ++x) {
+            const uint8_t *px = &img->pixels[((size_t)y * (size_t)img->width + (size_t)x) * 4u];
+            CHECK(px[3] == 255u);
+            unsigned key = ((unsigned)(px[0] >> 4) << 8) | ((unsigned)(px[1] >> 4) << 4)
+                | (unsigned)(px[2] >> 4);
+            if (!seen[key]) {
+                seen[key] = 1;
+                ++distinct;
+            }
+        }
+    }
+    CHECK(distinct >= 32);
+    if (out_distinct) {
+        *out_distinct = distinct;
+    }
+    return 0;
+}
+
+static int test_live_metal_window(const char *screenshot_path, const char *aa_screenshot_path,
+    const char *rv_screenshot_path, const char *hud_1x_path, const char *hud_2x_path)
 {
     ProteusSdlShell shell = { 0 };
     ProteusSdlWindowConfig wcfg = {
@@ -1137,6 +1545,177 @@ static int test_live_metal_window(
     CHECK(rv_rendered3);
     CHECK(gpu_sdl_device_end_frame(device));
 
+    // 5. RE3.4a: 2D/UI/BMFont/HUD/minimap/rearview/profiler/scissor/console_blur at 1x and 2x.
+    GpuSdlUi *ui = gpu_sdl_ui_create(device);
+    CHECK(ui != NULL);
+    BoatUiFonts ui_fonts = { 0 };
+    CHECK(gpu_sdl_ui_load_bmfont(ui, PROTEUS_SOURCE_DIR "/assets/fonts/m5x7.fnt", &ui_fonts.ui));
+    CHECK(
+        gpu_sdl_ui_load_bmfont(ui, PROTEUS_SOURCE_DIR "/assets/fonts/m3x6.fnt", &ui_fonts.compact));
+    gpu_sdl_ui_set_fonts(ui, &ui_fonts);
+
+    // Load Gothenburg outer scenery for a genuine BoatMinimap + gpu_sdl_texture_update_image test.
+    const BoatWorldDefinition *outer_def = boat_location(BOAT_LOCATION_OUTER);
+    CHECK(outer_def != NULL);
+    CHECK(boat_scenery_load_location(outer_def, PROTEUS_SOURCE_DIR "/assets/"));
+    BoatMinimap minimap = { 0 };
+    CHECK(boat_minimap_init(&minimap, outer_def));
+    const BoatImage *chart0 = boat_minimap_compose(
+        &minimap, BOAT_MINIMAP_CORNER, NULL, (BoatVec2) { 0.0f, 0.0f }, 0.3f);
+    CHECK(chart0 != NULL && boat_image_is_valid(chart0));
+    GpuSdlTexture *minimap_tex = gpu_sdl_texture_upload_image(device, chart0, false);
+    CHECK(minimap_tex != NULL);
+    const BoatImage *chart1 = boat_minimap_compose(
+        &minimap, BOAT_MINIMAP_CORNER, NULL, (BoatVec2) { 25.0f, -15.0f }, 0.85f);
+    CHECK(chart1 != NULL);
+    CHECK(gpu_sdl_texture_update_image(device, minimap_tex, chart1));
+
+    Profiler prof = { 0 };
+    for (int i = 0; i < 60; ++i) {
+        float fm = 8.0f + 4.5f * sinf((float)i * 0.25f) + 3.5f;
+        profiler_add(&prof, fm, fm * 0.45f, fm * 0.15f);
+    }
+    ProfilerSnapshot psnap = profiler_snapshot_ex(&prof, (float)view_state.time,
+        (VirtualSize) { 320, 200 }, (BoatRect) { 0, 0, 640, 400 },
+        (ProfilerHostInfo) { .fps = 60,
+            .monitor_refresh_rate = 60,
+            .window_width = 640,
+            .window_height = 400,
+            .render_width = 640,
+            .render_height = 400 });
+    psnap.scene_label = "basin";
+    psnap.renderer_label = "SDL_GPU Metal";
+
+    BoatHudTelemetry hud_telem = {
+        .speed_mps = 14.5f,
+        .thrust = 0.75f,
+        .steering = -0.35f,
+        .precision = true,
+        .reset_progress = 0.0f,
+    };
+    BoatColor clear_bg = { 14, 23, 32, 255 };
+    BoatImage img_hud1x = { 0 };
+    BoatImage img_hud1x_rep = { 0 };
+    BoatImage img_hud2x = { 0 };
+    BoatImage img_hud2x_rep = { 0 };
+
+    // 5a. 1x (320x200 scene + 320x200 premultiplied HUD overlay + console_blur + scissor).
+    for (int pass = 0; pass < 2; ++pass) {
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, NULL));
+
+        BoatUiCanvas *ov = gpu_sdl_ui_begin_overlay(ui, 320, 200);
+        CHECK(ov != NULL);
+        boat_hud_draw_canvas(ov, hud_telem, 320, 200);
+        boat_hud_draw_rearview_canvas(ov, gpu_sdl_ui_rearview_texture(rearview), 320, false, false);
+        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, 320, 200);
+        boat_ui_canvas_draw_texture(ov, gpu_sdl_ui_wrap_texture(minimap_tex),
+            (BoatRect) { 0, 0, (float)chart1->width, (float)chart1->height }, mm_bounds,
+            (BoatColor) { 255, 255, 255, 255 }, false);
+        boat_ui_canvas_text(ov, "METAL 1X", 4, 4, 10, (BoatColor) { 255, 249, 218, 255 });
+        // Scissor clip check: draw oversized magenta box clipped to [4, 18, 40, 8].
+        boat_ui_canvas_begin_scissor(ov, (BoatRect) { 4, 18, 40, 8 });
+        boat_ui_canvas_fill_rect_i(ov, 0, 14, 96, 20, (BoatColor) { 255, 48, 192, 255 });
+        boat_ui_canvas_end_scissor(ov);
+        CHECK(gpu_sdl_ui_end_overlay(ui));
+
+        CHECK(gpu_sdl_ui_compose_scene_and_overlay(
+            ui, 320, 200, (BoatRect) { 0, 0, 320, 200 }, true, false, true, clear_bg));
+
+        // Add console_blur strip + 5x7 fallback text on composite target (exercises self-copy).
+        BoatUiCanvas *comp
+            = gpu_sdl_ui_begin_composite(ui, 320, 200, false, clear_bg, GPU_SDL_UI_BLEND_ALPHA);
+        CHECK(comp != NULL);
+        BoatRect blur_box = { 4.0f, 32.0f, 88.0f, 24.0f };
+        gpu_sdl_ui_draw_console_blur(comp, gpu_sdl_ui_composite_texture(ui), blur_box, blur_box);
+        boat_ui_canvas_fill_rect(comp, blur_box, (BoatColor) { 8, 15, 22, 165 });
+        boat_ui_canvas_stroke_rect(comp, blur_box, 1.0f, (BoatColor) { 90, 240, 255, 255 });
+        boat_ui_canvas_fallback_text(
+            comp, "BLUR 5X7", 10, 40, 10, (BoatColor) { 218, 223, 202, 255 });
+        CHECK(gpu_sdl_ui_end_composite(ui));
+
+        CHECK(gpu_sdl_ui_end_frame_readback_composite(ui, pass == 0 ? &img_hud1x : &img_hud1x_rep));
+    }
+    int distinct_hud1x = 0;
+    CHECK(check_ui_image_opaque_non_blank(&img_hud1x, 320, 200, &distinct_hud1x) == 0);
+    size_t hud1x_bytes = (size_t)img_hud1x.width * (size_t)img_hud1x.height * 4u;
+    uint32_t hud1x_hash1 = fnv1a_32(img_hud1x.pixels, hud1x_bytes);
+    uint32_t hud1x_hash2 = fnv1a_32(img_hud1x_rep.pixels, hud1x_bytes);
+    CHECK(hud1x_hash1 == hud1x_hash2);
+    CHECK(memcmp(img_hud1x.pixels, img_hud1x_rep.pixels, hud1x_bytes) == 0);
+    CHECK(memcmp(img_hud1x.pixels, img_hdr.pixels, hud1x_bytes) != 0);
+    // Verify scissor clipped the magenta test bar strictly inside [4..44) x [18..26).
+    {
+        const uint8_t *inside = &img_hud1x.pixels[(22 * 320 + 20) * 4];
+        const uint8_t *outside = &img_hud1x.pixels[(22 * 320 + 60) * 4];
+        CHECK(inside[0] > 240 && inside[1] < 70 && inside[2] > 175);
+        CHECK(!(outside[0] > 240 && outside[1] < 70 && outside[2] > 175));
+    }
+
+    // 5b. 2x (640x400 scene + crisp 320x200 HUD scaled 2x via premultiplied overlay + profiler
+    //     with 5x7 fallback font + console_blur + scissor).
+    CHECK(gpu_sdl_device_resize_targets(device, 640, 400));
+    for (int pass = 0; pass < 2; ++pass) {
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, NULL));
+
+        BoatUiCanvas *ov = gpu_sdl_ui_begin_overlay(ui, 320, 200);
+        CHECK(ov != NULL);
+        boat_hud_draw_canvas(ov, hud_telem, 320, 200);
+        boat_hud_draw_rearview_canvas(ov, gpu_sdl_ui_rearview_texture(rearview), 320, false, false);
+        BoatRect mm_bounds = boat_minimap_bounds(&minimap, BOAT_MINIMAP_CORNER, 320, 200);
+        boat_ui_canvas_draw_texture(ov, gpu_sdl_ui_wrap_texture(minimap_tex),
+            (BoatRect) { 0, 0, (float)chart1->width, (float)chart1->height }, mm_bounds,
+            (BoatColor) { 255, 255, 255, 255 }, false);
+        CHECK(gpu_sdl_ui_end_overlay(ui));
+
+        CHECK(gpu_sdl_ui_compose_scene_and_overlay(
+            ui, 640, 400, (BoatRect) { 0, 0, 640, 400 }, true, false, true, clear_bg));
+
+        BoatUiCanvas *comp
+            = gpu_sdl_ui_begin_composite(ui, 640, 400, false, clear_bg, GPU_SDL_UI_BLEND_ALPHA);
+        CHECK(comp != NULL);
+        // Profiler (5x7 fallback font) clipped cleanly in the top-left corner.
+        boat_ui_canvas_begin_scissor(comp, (BoatRect) { 12.0f, 12.0f, 188.0f, 170.0f });
+        profiler_draw_canvas(comp, &prof, &psnap, (VirtualSize) { 320, 200 });
+        boat_ui_canvas_end_scissor(comp);
+        // Console blur panel + m5x7 BMFont text + clipped gold bar below profiler.
+        BoatRect blur2x = { 12.0f, 192.0f, 188.0f, 66.0f };
+        gpu_sdl_ui_draw_console_blur(comp, gpu_sdl_ui_composite_texture(ui), blur2x, blur2x);
+        boat_ui_canvas_fill_rect(comp, blur2x, (BoatColor) { 8, 15, 22, 180 });
+        boat_ui_canvas_stroke_rect(comp, blur2x, 1.0f, (BoatColor) { 90, 240, 255, 255 });
+        boat_ui_canvas_text(
+            comp, "METAL 2X HUD + BLUR", 20, 200, 12, (BoatColor) { 255, 249, 218, 255 });
+        boat_ui_canvas_fallback_text(
+            comp, "5X7 FALLBACK FONT", 20, 218, 10, (BoatColor) { 118, 196, 178, 255 });
+        boat_ui_canvas_begin_scissor(comp, (BoatRect) { 20.0f, 234.0f, 76.0f, 12.0f });
+        boat_ui_canvas_fill_rect_i(comp, 16, 230, 180, 22, (BoatColor) { 255, 218, 83, 255 });
+        boat_ui_canvas_end_scissor(comp);
+        CHECK(gpu_sdl_ui_end_composite(ui));
+
+        // Also exercise live swapchain presentation of scene + premultiplied overlay.
+        BoatScreenMetrics pres_layout = boat_screen_metrics(BOAT_RESOLUTION_2X, 320, 200, 960, 600);
+        CHECK(gpu_sdl_ui_present_scene_and_overlay(ui, &pres_layout, true, true, clear_bg));
+
+        CHECK(gpu_sdl_ui_end_frame_readback_composite(ui, pass == 0 ? &img_hud2x : &img_hud2x_rep));
+    }
+    int distinct_hud2x = 0;
+    CHECK(check_ui_image_opaque_non_blank(&img_hud2x, 640, 400, &distinct_hud2x) == 0);
+    size_t hud2x_bytes = (size_t)img_hud2x.width * (size_t)img_hud2x.height * 4u;
+    uint32_t hud2x_hash1 = fnv1a_32(img_hud2x.pixels, hud2x_bytes);
+    uint32_t hud2x_hash2 = fnv1a_32(img_hud2x_rep.pixels, hud2x_bytes);
+    CHECK(hud2x_hash1 == hud2x_hash2);
+    CHECK(memcmp(img_hud2x.pixels, img_hud2x_rep.pixels, hud2x_bytes) == 0);
+    // Verify 2x scissor clipped gold bar strictly inside [20..96) x [234..246).
+    {
+        const uint8_t *inside = &img_hud2x.pixels[(240 * 640 + 50) * 4];
+        const uint8_t *outside = &img_hud2x.pixels[(240 * 640 + 130) * 4];
+        CHECK(inside[0] > 240 && inside[1] > 200 && inside[2] < 100);
+        CHECK(!(outside[0] > 240 && outside[1] > 200 && outside[2] < 100));
+    }
+
     if (screenshot_path && screenshot_path[0] != '\0') {
         CHECK(boat_image_flip_horizontal(&img_hdr));
         CHECK(boat_image_save_png_file(&img_hdr, screenshot_path));
@@ -1148,16 +1727,35 @@ static int test_live_metal_window(
     if (rv_screenshot_path && rv_screenshot_path[0] != '\0') {
         CHECK(boat_image_save_png_file(&img_rv1, rv_screenshot_path));
     }
+    if (hud_1x_path && hud_1x_path[0] != '\0') {
+        CHECK(boat_image_save_png_file(&img_hud1x, hud_1x_path));
+    }
+    if (hud_2x_path && hud_2x_path[0] != '\0') {
+        CHECK(boat_image_save_png_file(&img_hud2x, hud_2x_path));
+    }
 
     printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d hdr=%d(post=%u) "
            "fallback=%d(graded_post=%u) aa=%d(post=%u) rearview=%dx%d(distinct=%d) "
+           "hud1x=%dx%d(distinct=%d,hash=%08" PRIx32 ") hud2x=%dx%d(distinct=%d,hash=%08" PRIx32
+           ") "
            "distinct=%d/%d/%d hash_hdr=%08" PRIx32 " hash_fb=%08" PRIx32 " hash_aa=%08" PRIx32
            " hash_rv=%08" PRIx32 "\n",
         info.driver, info.device_name, img_hdr.width, img_hdr.height, st_hdr.hdr_active ? 1 : 0,
         st_hdr.post_draw_calls, st_fb.rgba8_hdr_fallback ? 1 : 0, st_fb_graded.post_draw_calls,
         st_aa.aa_active ? 1 : 0, st_aa.post_draw_calls, img_rv1.width, img_rv1.height, distinct_rv,
-        distinct_hdr, distinct_fb, distinct_aa, hdr_hash1, fb_hash1, aa_hash1, rv_hash1);
+        img_hud1x.width, img_hud1x.height, distinct_hud1x, hud1x_hash1, img_hud2x.width,
+        img_hud2x.height, distinct_hud2x, hud2x_hash1, distinct_hdr, distinct_fb, distinct_aa,
+        hdr_hash1, fb_hash1, aa_hash1, rv_hash1);
 
+    boat_image_free(&img_hud1x);
+    boat_image_free(&img_hud1x_rep);
+    boat_image_free(&img_hud2x);
+    boat_image_free(&img_hud2x_rep);
+    gpu_sdl_texture_destroy(device, minimap_tex);
+    boat_minimap_destroy(&minimap);
+    gpu_sdl_ui_destroy_font(ui, &ui_fonts.ui);
+    gpu_sdl_ui_destroy_font(ui, &ui_fonts.compact);
+    gpu_sdl_ui_destroy(ui);
     boat_image_free(&img_hdr);
     boat_image_free(&img_hdr_rep);
     boat_image_free(&img_hdr_nobloom);
@@ -1183,6 +1781,8 @@ int main(int argc, char **argv)
     const char *screenshot_path = NULL;
     const char *aa_screenshot_path = NULL;
     const char *rv_screenshot_path = NULL;
+    const char *hud_1x_path = NULL;
+    const char *hud_2x_path = NULL;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--window") == 0) {
             run_window = true;
@@ -1192,6 +1792,10 @@ int main(int argc, char **argv)
             aa_screenshot_path = argv[++i];
         } else if (strcmp(argv[i], "--rearview-screenshot") == 0 && i + 1 < argc) {
             rv_screenshot_path = argv[++i];
+        } else if (strcmp(argv[i], "--hud-1x-screenshot") == 0 && i + 1 < argc) {
+            hud_1x_path = argv[++i];
+        } else if (strcmp(argv[i], "--hud-2x-screenshot") == 0 && i + 1 < argc) {
+            hud_2x_path = argv[++i];
         }
     }
 
@@ -1199,11 +1803,15 @@ int main(int argc, char **argv)
         || test_water_reflection_depth_and_domains() != 0 || test_facade_and_light_packing() != 0
         || test_viewport_layout() != 0 || test_mesh_packing_and_normals() != 0
         || test_instance_batching() != 0 || test_hdr_aa_fallback_and_bloom_policy() != 0
-        || test_rearview_cadence_gating() != 0 || test_gpu_timer_unsupported_contract() != 0) {
+        || test_rearview_cadence_gating() != 0 || test_gpu_timer_unsupported_contract() != 0
+        || test_ui_canvas_scissor_and_quads() != 0 || test_bmfont_and_fallback_parity() != 0
+        || test_screen_overlay_sizing() != 0) {
         return 1;
     }
     if (run_window
-        && test_live_metal_window(screenshot_path, aa_screenshot_path, rv_screenshot_path) != 0) {
+        && test_live_metal_window(
+               screenshot_path, aa_screenshot_path, rv_screenshot_path, hud_1x_path, hud_2x_path)
+            != 0) {
         return 1;
     }
     puts(run_window ? "gpu_sdl_window pass" : "gpu_sdl=ok");

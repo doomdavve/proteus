@@ -38,6 +38,11 @@ BoatBoundingBox gpu_sdl_mesh_bounds(const GpuSdlMesh *mesh);
 GpuSdlTexture *gpu_sdl_texture_upload_image(
     GpuSdlDevice *device, const BoatImage *image, bool repeat);
 
+// Replace an existing RGBA8 GPU texture's contents with IMAGE (must match width and height).
+// Records into DEVICE's active frame command buffer when inside a frame, or submits immediately.
+bool gpu_sdl_texture_update_image(
+    GpuSdlDevice *device, GpuSdlTexture *texture, const BoatImage *image);
+
 // Upload a top-left RGBA8 BoatImage with a full CPU-generated 2x2 box-filtered mipmap chain
 // (for trilinear-filtered tiling textures such as nordicTile).
 GpuSdlTexture *gpu_sdl_texture_upload_image_mipmaps(
