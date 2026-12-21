@@ -1,10 +1,10 @@
 # Tools and prototypes plan
 
-Status, 2026-12-20: TS1 implemented on `plan/tools-studio` (local, no pull request); no tool moved or
-deleted. Open: user review of the [tool list](#tool-list) and of TS1.
+Status, 2026-12-20: TS1 and TS2 implemented on `plan/tools-studio` (local, no pull request); no tool
+moved or deleted. Open: user review of both steps and of the [tool list](#tool-list).
 Done when: `./studio` lists and runs every developer tool, a prototype can be started with one
 command, every tool has an owner or a removal condition, and the contract is in `docs/TOOLS.md`.
-Next: TS2, prototypes (`./studio new`, `./studio list prototypes`).
+Next: TS3, ownership and close.
 
 Owner of the shared visual host: [raylib exit plan](RAYLIB_EXIT_PLAN.md) (see [later](#later-not-in-this-plan)).
 
@@ -86,24 +86,33 @@ assets/geometry/river/water_atlas.bin` (built on demand; exit 0; a bad option ex
 --frames 30` (window opened, exit 0); `./studio run cut_release` refused with exit 1. The full
 preset was not run.
 
-Extension points for TS2: `Studio.entries` (add prototype entries), `GROUPS`, and the command
-dispatch in `main`.
+### TS2 — Prototypes (implemented 2026-12-20)
 
-### TS2 — Prototypes
-
-- `./studio new NAME` creates `prototypes/NAME/` with `NAME.c`, a minimal window and loop,
-  and a `README.md` that states the question and the start date.
-- `prototypes/CMakeLists.txt` makes a target from each directory. Targets are native only and
-  `EXCLUDE_FROM_ALL`, so a broken prototype cannot fail the normal build or CI. An optional
-  `CMakeLists.txt` in the prototype replaces the default target.
-- Prototypes need no tests, plan or documentation entry. Production code, tools and tests never include or
-  link them; a `quick` test checks this.
+- `./studio new NAME ["Question?"]` creates `prototypes/NAME/` with `NAME.c`, a minimal window and
+  loop copied from `prototypes/template.c`, and a `README.md` with the question and start date.
+  It never overwrites, and refuses the name of an existing tool.
+- `prototypes/CMakeLists.txt` makes a target `prototype_NAME` from each directory's C files, linked
+  with the renderer and boat libraries. Targets are native only and `EXCLUDE_FROM_ALL`, so a
+  broken prototype cannot fail the normal build or CI. A prototype has no `CMakeLists.txt` of its
+  own: an error there would stop the whole project from configuring.
+- `./studio run NAME` configures again before building, so a new prototype's target is found. An
+  existing build directory keeps its build type.
+- Prototypes need no tests, plan or documentation entry. Production code, tools and tests never
+  include or link them; the `studio` test checks this.
 - `./studio list prototypes` shows each question and its age. When the question is answered,
   promote the code to a tool or the game, or delete the directory. Nothing is removed automatically.
 - The template uses raylib until RE3 supplies its replacement. Changing it is then one file.
 
 Accept: from `./studio new` to an open window takes two commands, and a prototype with a deliberate compile
 error leaves the default build and `ci` target passing.
+
+Verification, macOS arm64, Debug: `./studio new` then `./studio run NAME --frames 60`
+opened the template's window and exited 0 (2026-12-21; an earlier attempt failed while the display
+was unavailable, as did an existing GPU tool). With a deliberate compile error in a prototype, the
+default build and the `ci` target both succeeded and `./studio run` on it exited 2. Configuring
+succeeds after the prototype is deleted. The `studio` test (29 cases, 0.2 s) passes.
+`ctest --preset full` ran 707 tests: 692 passed and 15 timed out while the machine was stalled
+(milliseconds-long tests reported about 500 s). Rerunning the 15 tests that had failed passed them all (17 run).
 
 ### TS3 — Ownership and close
 

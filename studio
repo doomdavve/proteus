@@ -3,18 +3,22 @@
 
     ./studio [--build-dir DIR] [list [GROUP]]
     ./studio [--build-dir DIR] build NAME
+    ./studio new NAME [QUESTION]
     ./studio [--build-dir DIR] run NAME [ARGS...]
 
 Everything after NAME goes to the tool verbatim, options such as --help included. Relative paths
 (the build directory and the tool's own arguments) resolve from the repository root, where the
 tool also runs. Studio's own messages and the build output go to stderr, so a tool's stdout stays
-clean. Release tools are listed but refused: publishing is always a direct command.
+clean. `new` starts a prototype in prototypes/NAME/; prototypes are found from their directories,
+not the catalogue. Release tools are listed but refused: publishing is always a direct command.
 Standard library only.
 """
 
+import datetime
 import difflib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +27,9 @@ ROOT = Path(__file__).resolve().parent
 GROUPS = ["review", "world", "assets", "bench", "net", "plugin", "release", "dev", "research",
           "apps", "support"]
 HIDDEN_GROUPS = ["support"]  # listed only when asked for by name
+PROTOTYPES = "prototypes"
+NAME_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
+NO_QUESTION = "TODO: state the one question this prototype answers."
 
 
 def load_catalog(root):
@@ -35,14 +42,48 @@ def say(text):
     print(text, file=sys.stderr)
 
 
+def read_readme(path):
+    """(question, start date) from a prototype README; None for what is missing or malformed."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None, None
+    question = re.search(r"^Question:[ \t]*(.*\S)", text, re.M)
+    started = re.search(r"^Started:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", text, re.M)
+    try:
+        date = datetime.date.fromisoformat(started.group(1)) if started else None
+    except ValueError:
+        date = None
+    return (question.group(1) if question else None), date
+
+
+def prototype_entries(root, today):
+    """One entry per prototypes/NAME/ directory that holds a .c file, sorted by name."""
+    entries = []
+    base = Path(root) / PROTOTYPES
+    for d in sorted(base.iterdir()) if base.is_dir() else []:
+        if not d.is_dir() or not NAME_RE.match(d.name) or not list(d.glob("*.c")):
+            continue
+        question, date = read_readme(d / "README.md")
+        age = "age unknown" if date is None else "%dd" % max((today - date).days, 0)
+        entries.append({"name": d.name, "group": "prototypes",
+                        "path": "%s/%s/%s.c" % (PROTOTYPES, d.name, d.name),
+                        "about": "%s (%s)" % (question or "no question recorded", age),
+                        "target": "prototype_" + d.name, "prototype": True})
+    return entries
+
+
 class Studio:
     """Holds the repository root and build directory; `run` executes commands (injectable)."""
 
-    def __init__(self, root=ROOT, build_dir="build", run=subprocess.call, entries=None):
+    def __init__(self, root=ROOT, build_dir="build", run=subprocess.call, entries=None,
+                 today=None):
         self.root = Path(root)
         self.build_dir = self.root / build_dir  # absolute build_dir wins in the join
         self.run = run
+        self.today = today or datetime.date.today()
         self.entries = load_catalog(self.root) if entries is None else entries
+        self.entries = self.entries + prototype_entries(self.root, self.today)
 
     # -- lookup -----------------------------------------------------------------------------
 
@@ -70,10 +111,15 @@ class Studio:
     # -- commands ---------------------------------------------------------------------------
 
     def list(self, group=None):
-        if group is not None and group not in GROUPS:
+        if group == "prototypes" and not any(e["group"] == group for e in self.entries):
+            print("No prototypes. Start one with './studio new NAME \"Question?\"'.")
+            return 0
+        if group is not None and group not in GROUPS + ["prototypes"]:
             say("studio: unknown group '%s'. Groups: %s" % (group, ", ".join(GROUPS)))
             return 2
         shown = [group] if group else [g for g in GROUPS if g not in HIDDEN_GROUPS]
+        if not group:
+            shown.append("prototypes")
         width = max([len(e["name"]) for e in self.entries if e["group"] in shown] + [1])
         for g in shown:
             members = [e for e in self.entries if e["group"] == g]
@@ -97,10 +143,14 @@ class Studio:
         if not target:
             return 0
         sink = sys.stderr
-        if not (self.build_dir / "CMakeCache.txt").is_file():
+        # A prototype directory made since the last configure has no target yet, so configure.
+        configured = (self.build_dir / "CMakeCache.txt").is_file()
+        if entry.get("prototype") or not configured:
             say("studio: configuring %s" % self.build_dir)
-            code = self.run(["cmake", "-S", str(self.root), "-B", str(self.build_dir),
-                             "-DCMAKE_BUILD_TYPE=Debug"], cwd=str(self.root), stdout=sink)
+            # An existing build directory keeps its own build type.
+            build_type = [] if configured else ["-DCMAKE_BUILD_TYPE=Debug"]
+            code = self.run(["cmake", "-S", str(self.root), "-B", str(self.build_dir)]
+                            + build_type, cwd=str(self.root), stdout=sink)
             if code != 0:
                 say("studio: configure failed (exit %d)" % code)
                 return code
@@ -110,6 +160,32 @@ class Studio:
         if code != 0:
             say("studio: build of %s failed (exit %d)" % (target, code))
         return code
+
+    def new(self, name, question=None):
+        """Create prototypes/NAME/ from prototypes/template.c. Never overwrites."""
+        if not NAME_RE.match(name):
+            say("studio: '%s' is not a prototype name; use [a-z][a-z0-9_]*." % name)
+            return 2
+        taken = name == "template" or any(e["name"] == name for e in self.entries)
+        if taken or (self.root / PROTOTYPES / name).exists():
+            say("studio: '%s' already exists as a tool or prototype." % name)
+            return 2
+        template = self.root / PROTOTYPES / "template.c"
+        try:
+            code = template.read_text(encoding="utf-8").replace("@NAME@", name)
+        except OSError:
+            say("studio: cannot read %s." % template)
+            return 1
+        folder = self.root / PROTOTYPES / name
+        folder.mkdir(parents=True)
+        (folder / (name + ".c")).write_text(code, encoding="utf-8")
+        (folder / "README.md").write_text(
+            "# %s\n\nQuestion: %s\n\nStarted: %s\n" % (name, question or NO_QUESTION,
+                                                         self.today.isoformat()),
+            encoding="utf-8")
+        say("studio: created %s/%s/. Edit %s.c, then run:" % (PROTOTYPES, name, name))
+        print("./studio run " + name)
+        return 0
 
     def command(self, entry):
         """The argv prefix that runs the entry, or None with a message."""
@@ -182,11 +258,14 @@ def main(argv, studio=None):
     rest = args[1:]
     if command == "list" and len(rest) <= 1:
         return studio.list(rest[0] if rest else None)
+    if command == "new" and 1 <= len(rest) <= 2:
+        return studio.new(*rest)
     if command == "run" and rest:
         return studio.run_tool(rest[0], rest[1:])
     if command == "build" and len(rest) == 1:
         return studio.build_tool(rest[0])
-    say("usage: ./studio [--build-dir DIR] list [GROUP] | build NAME | run NAME [ARGS...]")
+    say("usage: ./studio [--build-dir DIR] list [GROUP] | build NAME | new NAME [QUESTION]"
+        " | run NAME [ARGS...]")
     return 2
 
 

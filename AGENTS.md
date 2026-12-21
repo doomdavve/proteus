@@ -67,6 +67,8 @@ playground for iterating on effects, timing, audio, and presentation.
   the apps) and its launcher. `./studio list [GROUP]` groups the tools, `./studio run NAME [ARGS...]`
   builds the target if there is one and runs the tool from the repository root. Add a new file
   under `tools/` to the catalogue in the same change; the `studio` test names a missing entry.
+- `prototypes/NAME/`: quick experiments started with `./studio new NAME "Question?"`. They need no
+  tests or docs, stay out of the default build and CI, and nothing else may include or link them.
 - `src/render/profiler.c`: rolling frame statistics and the F3 overlay.
 - `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
 - `assets/music/`: XM music for the boating game and the dance study.
