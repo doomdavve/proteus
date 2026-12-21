@@ -1,6 +1,6 @@
 # Tools and prototypes plan
 
-Status, 2026-12-21: implementation complete (TS1–TS4) on `plan/tools-studio`, local, no pull request;
+Status, 2026-12-21: implementation complete (TS1–TS4) on `plan/tools-studio`, in one pull request;
 no tool moved or deleted. The contract is in [the tools spec](TOOLS.md).
 Open: user review and merge; the [leftovers](#leftovers). The full test preset passed on 2026-12-21.
 Done when: `./studio` lists, explains and runs every developer tool with worked examples, a prototype can be started with one
@@ -142,9 +142,6 @@ this branch does not touch.
 
 ## Leftovers
 
-- `prototypes/foam/` (the unchanged template, question "Does foam read at 4x?") was committed with
-  the TS3 planning commit, `d54fa2c9`. Nothing depends on it. Decide whether to keep it before the
-  pull request.
 - `--help` for the C tools that lack it, after RE3 merges.
 - After RE3 merges, add to [the raylib exit plan](RAYLIB_EXIT_PLAN.md)'s closing step: remove the
   `raylib_exit_probe` tools and their catalogue lines. Not edited here because RE3 owns that plan.
