@@ -113,10 +113,14 @@ static bool create_offscreen_targets(GpuSdlDevice *device, int width, int height
         return false;
     }
 
+    SDL_GPUTextureUsageFlags depth_usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    if (device->scene_depth_supported) {
+        depth_usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    }
     SDL_GPUTextureCreateInfo depth_info = {
         .type = SDL_GPU_TEXTURETYPE_2D,
         .format = device->depth_format,
-        .usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+        .usage = depth_usage,
         .width = (Uint32)width,
         .height = (Uint32)height,
         .layer_count_or_depth = 1,
@@ -130,14 +134,39 @@ static bool create_offscreen_targets(GpuSdlDevice *device, int width, int height
         return false;
     }
 
+    SDL_GPUTexture *scene_depth = NULL;
+    if (device->scene_depth_supported) {
+        SDL_GPUTextureCreateInfo sd_info = {
+            .type = SDL_GPU_TEXTURETYPE_2D,
+            .format = device->depth_format,
+            .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            .width = (Uint32)width,
+            .height = (Uint32)height,
+            .layer_count_or_depth = 1,
+            .num_levels = 1,
+            .sample_count = SDL_GPU_SAMPLECOUNT_1,
+        };
+        scene_depth = SDL_CreateGPUTexture(device->gpu, &sd_info);
+        if (!scene_depth) {
+            SDL_ReleaseGPUTexture(device->gpu, depth);
+            SDL_ReleaseGPUTexture(device->gpu, color);
+            gpu_sdl_device_set_error(device, "create scene depth copy texture");
+            return false;
+        }
+    }
+
     if (device->color_target) {
         SDL_ReleaseGPUTexture(device->gpu, device->color_target);
     }
     if (device->depth_target) {
         SDL_ReleaseGPUTexture(device->gpu, device->depth_target);
     }
+    if (device->scene_depth) {
+        SDL_ReleaseGPUTexture(device->gpu, device->scene_depth);
+    }
     device->color_target = color;
     device->depth_target = depth;
+    device->scene_depth = scene_depth;
     device->logical_width = width;
     device->logical_height = height;
     return true;
@@ -329,28 +358,36 @@ GpuSdlDevice *gpu_sdl_device_create(
     device->info.depth32_supported
         = SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
             SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
-    if (device->info.depth32_supported) {
+    bool d32_sampled = SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+        SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    bool d24_sampled = SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D24_UNORM,
+        SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    if (d32_sampled) {
         device->depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        device->scene_depth_supported = true;
+    } else if (d24_sampled) {
+        device->depth_format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+        device->scene_depth_supported = true;
+    } else if (device->info.depth32_supported) {
+        device->depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+        device->scene_depth_supported = false;
     } else if (SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D24_UNORM,
                    SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) {
         device->depth_format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+        device->scene_depth_supported = false;
     } else {
         write_error_buf(
             error_buf, error_size, "no supported depth format (D32_FLOAT/D24_UNORM)", "");
         gpu_sdl_device_destroy(device);
         return NULL;
     }
-    if (SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
-            SDL_GPU_TEXTURETYPE_2D,
-            SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
-        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
-    } else if (SDL_GPUTextureSupportsFormat(device->gpu, SDL_GPU_TEXTUREFORMAT_D24_UNORM,
-                   SDL_GPU_TEXTURETYPE_2D,
-                   SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
-        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
-    } else {
-        device->shadow_depth_format = SDL_GPU_TEXTUREFORMAT_INVALID;
-    }
+    device->info.scene_depth_supported = device->scene_depth_supported;
     device->info.rgba16f_supported = SDL_GPUTextureSupportsFormat(device->gpu,
         SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -386,6 +423,38 @@ GpuSdlDevice *gpu_sdl_device_create(
         return NULL;
     }
 
+    SDL_GPUSamplerCreateInfo linear_clamp_info = {
+        .min_filter = SDL_GPU_FILTER_LINEAR,
+        .mag_filter = SDL_GPU_FILTER_LINEAR,
+        .mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
+        .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+        .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+        .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+    };
+    device->linear_clamp = SDL_CreateGPUSampler(device->gpu, &linear_clamp_info);
+    if (!device->linear_clamp) {
+        write_error_buf(error_buf, error_size, "create linear clamp sampler", SDL_GetError());
+        gpu_sdl_device_destroy(device);
+        return NULL;
+    }
+
+    SDL_GPUSamplerCreateInfo trilinear_repeat_info = {
+        .min_filter = SDL_GPU_FILTER_LINEAR,
+        .mag_filter = SDL_GPU_FILTER_LINEAR,
+        .mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,
+        .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+        .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+        .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+        .min_lod = 0.0f,
+        .max_lod = 16.0f,
+    };
+    device->trilinear_repeat = SDL_CreateGPUSampler(device->gpu, &trilinear_repeat_info);
+    if (!device->trilinear_repeat) {
+        write_error_buf(error_buf, error_size, "create trilinear repeat sampler", SDL_GetError());
+        gpu_sdl_device_destroy(device);
+        return NULL;
+    }
+
     if (!create_offscreen_targets(device, cfg.logical_width, cfg.logical_height)
         || !create_quad_and_present_pipeline(device)) {
         write_error_buf(error_buf, error_size, device->error, "");
@@ -414,11 +483,20 @@ void gpu_sdl_device_destroy(GpuSdlDevice *device)
         if (device->quad_buffer) {
             SDL_ReleaseGPUBuffer(device->gpu, device->quad_buffer);
         }
+        if (device->trilinear_repeat) {
+            SDL_ReleaseGPUSampler(device->gpu, device->trilinear_repeat);
+        }
+        if (device->linear_clamp) {
+            SDL_ReleaseGPUSampler(device->gpu, device->linear_clamp);
+        }
         if (device->nearest_repeat) {
             SDL_ReleaseGPUSampler(device->gpu, device->nearest_repeat);
         }
         if (device->nearest_clamp) {
             SDL_ReleaseGPUSampler(device->gpu, device->nearest_clamp);
+        }
+        if (device->scene_depth) {
+            SDL_ReleaseGPUTexture(device->gpu, device->scene_depth);
         }
         if (device->depth_target) {
             SDL_ReleaseGPUTexture(device->gpu, device->depth_target);

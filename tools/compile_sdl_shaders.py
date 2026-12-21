@@ -44,6 +44,12 @@ SHADER_ORDER = [
     "shadow.frag",
     "city.vert",
     "city.frag",
+    "water.vert",
+    "water.frag",
+    "wake_stamp.vert",
+    "wake_stamp.frag",
+    "water_history.vert",
+    "water_history.frag",
 ]
 
 TARGETS = (

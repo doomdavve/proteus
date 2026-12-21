@@ -116,6 +116,26 @@ BoatMat4 gpu_sdl_mat4_ortho_zo(
 BoatMat4 gpu_sdl_shadow_view_projection(
     BoatVec3 target, BoatVec3 light_direction, float coverage, int map_size, float light_distance);
 
+// Linearize a [0, 1] NDC depth produced by gpu_sdl_mat4_perspective_zo back to positive view
+// distance in [near_plane, far_plane].
+float gpu_sdl_linearize_depth_zo(float depth, float near_plane, float far_plane);
+
+// Planar water reflection camera: mirrors position/target across y = 0, flips up to (0, -1, 0),
+// and applies 20% vertical FOV overscan matching renderer_gpu.c's render_reflection.
+View3D gpu_sdl_reflection_camera(View3D camera);
+
+// World-anchored texel origin for the boat-following wake stamp field.
+void gpu_sdl_wake_stamp_origin(
+    BoatVec2 centre, int size, float spacing, int *out_origin_x, int *out_origin_z);
+
+// Block-quantized texel origin for the boat-following water history domain.
+void gpu_sdl_water_history_origin(
+    BoatVec2 centre, int size, float spacing, int block, int *out_origin_x, int *out_origin_z);
+
+// Orthographic top-down projection mapping world (x, y, z) into top-down SDL_GPU NDC where
+// x in [x0, x0 + extent] -> [-1, +1] and z in [z0, z0 + extent] -> [+1, -1] (texel row 0 = z0).
+BoatMat4 gpu_sdl_water_history_mask_vp(int origin_x, int origin_z, int size, float spacing);
+
 // Combined view-projection and model-view-projection matrices (column-vector convention).
 BoatMat4 gpu_sdl_mat4_view_projection(View3D camera, float aspect);
 BoatMat4 gpu_sdl_mat4_mvp(BoatMat4 model, BoatMat4 view_projection);

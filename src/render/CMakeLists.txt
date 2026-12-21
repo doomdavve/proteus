@@ -53,6 +53,8 @@ if(NOT EMSCRIPTEN)
     gpu_sdl_shaders_gen.c gpu_sdl_shaders_gen.h
     gpu_sdl_device.c gpu_sdl_device.h
     gpu_sdl_mesh.c gpu_sdl_mesh.h
+    gpu_sdl_wake_stamp.c gpu_sdl_wake_stamp.h
+    gpu_sdl_water_history.c gpu_sdl_water_history.h
     gpu_sdl_scene.c gpu_sdl_scene.h
     gpu_sdl_internal.h)
   target_link_libraries(proteus_gpu_sdl PUBLIC proteus_scene PRIVATE proteus_sdl_shell SDL3::SDL3-static)

@@ -1,0 +1,840 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_WaterHistoryFsUniforms
+{
+    float4 fillValue;
+    float4 stampRect;
+    float4 historyOrigin;
+    int4 historyParams;
+    int4 historyCounts;
+    float4 foamCoefficients;
+    float4 rippleCoefficients;
+    float4 rain;
+    float4 sources[16];
+    float4 hulls[8];
+};
+
+constant float4 _83 = {};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+fragment main0_out main0(constant type_WaterHistoryFsUniforms& WaterHistoryFsUniforms [[buffer(0)]], texture2d<float> previousState [[texture(0)]], texture2d<float> waterMask [[texture(1)]], texture2d<float> stampField [[texture(2)]], sampler previousStateSmp [[sampler(0)]], sampler waterMaskSmp [[sampler(1)]], sampler stampFieldSmp [[sampler(2)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float4 _866;
+    do
+    {
+        if (WaterHistoryFsUniforms.historyParams.x == 1)
+        {
+            _866 = WaterHistoryFsUniforms.fillValue;
+            break;
+        }
+        uint2 _96 = uint2(previousState.get_width(), previousState.get_height());
+        uint _97 = _96.x;
+        uint _98 = _96.y;
+        int _99 = int(_97);
+        int _100 = int(_98);
+        float2 _103 = float2(float(_97), float(_98));
+        int2 _105 = int2(gl_FragCoord.xy);
+        float2 _110 = float2(_105) + float2(0.5);
+        float2 _114 = WaterHistoryFsUniforms.historyOrigin.xy + (_110 * WaterHistoryFsUniforms.historyOrigin.z);
+        bool _123;
+        _123 = waterMask.sample(waterMaskSmp, (_110 / _103), level(0.0)).x > 0.5;
+        bool _124;
+        for (int _126 = 0; _126 < 8; _123 = _124, _126++)
+        {
+            if (_126 >= WaterHistoryFsUniforms.historyCounts.y)
+            {
+                break;
+            }
+            if (_123)
+            {
+                _124 = distance(_114, WaterHistoryFsUniforms.hulls[_126].xy) >= WaterHistoryFsUniforms.hulls[_126].z;
+            }
+            else
+            {
+                _124 = false;
+            }
+        }
+        if (!_123)
+        {
+            float4 _155;
+            do
+            {
+                if (WaterHistoryFsUniforms.historyCounts.z != 0)
+                {
+                    _155 = float4(0.0, 0.501960813999176025390625, 0.501960813999176025390625, 0.0);
+                    break;
+                }
+                _155 = float4(0.0);
+                break;
+            } while(false);
+            _866 = _155;
+            break;
+        }
+        int2 _168;
+        float2 _160 = (_110 - WaterHistoryFsUniforms.foamCoefficients.zw) - float2(0.5);
+        float2 _161 = floor(_160);
+        float2 _162 = _160 - _161;
+        int2 _163 = int2(_161);
+        float4 _197;
+        do
+        {
+            _168 = WaterHistoryFsUniforms.historyParams.yz;
+            int2 _169 = _163 + _168;
+            int _170 = _169.x;
+            bool _176;
+            if (_170 >= 0)
+            {
+                _176 = _169.y < 0;
+            }
+            else
+            {
+                _176 = true;
+            }
+            bool _181;
+            if (!_176)
+            {
+                _181 = _170 >= _99;
+            }
+            else
+            {
+                _181 = true;
+            }
+            bool _187;
+            if (!_181)
+            {
+                _187 = _169.y >= _100;
+            }
+            else
+            {
+                _187 = true;
+            }
+            if (_187)
+            {
+                _197 = float4(0.0);
+                break;
+            }
+            _197 = previousState.sample(previousStateSmp, ((float2(_169) + float2(0.5)) / _103), level(0.0));
+            break;
+        } while(false);
+        float4 _230;
+        do
+        {
+            int2 _202 = (_163 + int2(1, 0)) + _168;
+            int _203 = _202.x;
+            bool _209;
+            if (_203 >= 0)
+            {
+                _209 = _202.y < 0;
+            }
+            else
+            {
+                _209 = true;
+            }
+            bool _214;
+            if (!_209)
+            {
+                _214 = _203 >= _99;
+            }
+            else
+            {
+                _214 = true;
+            }
+            bool _220;
+            if (!_214)
+            {
+                _220 = _202.y >= _100;
+            }
+            else
+            {
+                _220 = true;
+            }
+            if (_220)
+            {
+                _230 = float4(0.0);
+                break;
+            }
+            _230 = previousState.sample(previousStateSmp, ((float2(_202) + float2(0.5)) / _103), level(0.0));
+            break;
+        } while(false);
+        float4 _263;
+        do
+        {
+            int2 _235 = (_163 + int2(0, 1)) + _168;
+            int _236 = _235.x;
+            bool _242;
+            if (_236 >= 0)
+            {
+                _242 = _235.y < 0;
+            }
+            else
+            {
+                _242 = true;
+            }
+            bool _247;
+            if (!_242)
+            {
+                _247 = _236 >= _99;
+            }
+            else
+            {
+                _247 = true;
+            }
+            bool _253;
+            if (!_247)
+            {
+                _253 = _235.y >= _100;
+            }
+            else
+            {
+                _253 = true;
+            }
+            if (_253)
+            {
+                _263 = float4(0.0);
+                break;
+            }
+            _263 = previousState.sample(previousStateSmp, ((float2(_235) + float2(0.5)) / _103), level(0.0));
+            break;
+        } while(false);
+        float4 _296;
+        do
+        {
+            int2 _268 = (_163 + int2(1)) + _168;
+            int _269 = _268.x;
+            bool _275;
+            if (_269 >= 0)
+            {
+                _275 = _268.y < 0;
+            }
+            else
+            {
+                _275 = true;
+            }
+            bool _280;
+            if (!_275)
+            {
+                _280 = _269 >= _99;
+            }
+            else
+            {
+                _280 = true;
+            }
+            bool _286;
+            if (!_280)
+            {
+                _286 = _268.y >= _100;
+            }
+            else
+            {
+                _286 = true;
+            }
+            if (_286)
+            {
+                _296 = float4(0.0);
+                break;
+            }
+            _296 = previousState.sample(previousStateSmp, ((float2(_268) + float2(0.5)) / _103), level(0.0));
+            break;
+        } while(false);
+        float _298 = _162.x;
+        float _305 = mix(mix(_197.x, _230.x, _298), mix(_263.x, _296.x, _298), _162.y) * WaterHistoryFsUniforms.foamCoefficients.x;
+        float _356;
+        float _357;
+        if (WaterHistoryFsUniforms.stampRect.z > 0.0)
+        {
+            float2 _315 = (_114 - WaterHistoryFsUniforms.stampRect.xy) * WaterHistoryFsUniforms.stampRect.z;
+            float _316 = _315.x;
+            bool _324;
+            if (_316 >= WaterHistoryFsUniforms.stampRect.w)
+            {
+                _324 = _315.y >= WaterHistoryFsUniforms.stampRect.w;
+            }
+            else
+            {
+                _324 = false;
+            }
+            bool _329;
+            if (_324)
+            {
+                _329 = _316 <= (1.0 - WaterHistoryFsUniforms.stampRect.w);
+            }
+            else
+            {
+                _329 = false;
+            }
+            bool _335;
+            if (_329)
+            {
+                _335 = _315.y <= (1.0 - WaterHistoryFsUniforms.stampRect.w);
+            }
+            else
+            {
+                _335 = false;
+            }
+            float _354;
+            float _355;
+            if (_335)
+            {
+                float4 _341 = stampField.sample(stampFieldSmp, _315, level(0.0));
+                float _344 = _341.x;
+                _354 = precise::max(_344, 0.0);
+                _355 = precise::max(_305, fast::clamp((fast::clamp(_341.w, 0.0, 1.0) * fast::clamp(_344 * 3.3333332538604736328125, 0.0, 1.0)) * WaterHistoryFsUniforms.foamCoefficients.y, 0.0, 1.0));
+            }
+            else
+            {
+                _354 = 0.0;
+                _355 = _305;
+            }
+            _356 = _354;
+            _357 = _355;
+        }
+        else
+        {
+            _356 = 0.0;
+            _357 = _305;
+        }
+        float4 _405;
+        do
+        {
+            int2 _360 = _105 + _168;
+            int _361 = _360.x;
+            bool _367;
+            if (_361 >= 0)
+            {
+                _367 = _360.y < 0;
+            }
+            else
+            {
+                _367 = true;
+            }
+            bool _372;
+            if (!_367)
+            {
+                _372 = _361 >= _99;
+            }
+            else
+            {
+                _372 = true;
+            }
+            bool _378;
+            if (!_372)
+            {
+                _378 = _360.y >= _100;
+            }
+            else
+            {
+                _378 = true;
+            }
+            if (_378)
+            {
+                _405 = float4(0.0);
+                break;
+            }
+            float4 _387 = previousState.sample(previousStateSmp, ((float2(_360) + float2(0.5)) / _103), level(0.0));
+            float4 _404;
+            if (WaterHistoryFsUniforms.historyCounts.z != 0)
+            {
+                float _395 = 2.007874011993408203125 * WaterHistoryFsUniforms.rippleCoefficients.z;
+                float4 _399;
+                _399.y = (_387.y - 0.501960813999176025390625) * _395;
+                _399.z = (_387.z - 0.501960813999176025390625) * _395;
+                _404 = _399;
+            }
+            else
+            {
+                _404 = _387;
+            }
+            _405 = _404;
+            break;
+        } while(false);
+        float4 _450;
+        do
+        {
+            int2 _409 = (_105 + int2(1, 0)) + _168;
+            int _410 = _409.x;
+            bool _416;
+            if (_410 >= 0)
+            {
+                _416 = _409.y < 0;
+            }
+            else
+            {
+                _416 = true;
+            }
+            bool _421;
+            if (!_416)
+            {
+                _421 = _410 >= _99;
+            }
+            else
+            {
+                _421 = true;
+            }
+            bool _427;
+            if (!_421)
+            {
+                _427 = _409.y >= _100;
+            }
+            else
+            {
+                _427 = true;
+            }
+            if (_427)
+            {
+                _450 = float4(0.0);
+                break;
+            }
+            float4 _436 = previousState.sample(previousStateSmp, ((float2(_409) + float2(0.5)) / _103), level(0.0));
+            float4 _449;
+            if (WaterHistoryFsUniforms.historyCounts.z != 0)
+            {
+                float4 _448;
+                _448.y = (_436.y - 0.501960813999176025390625) * (2.007874011993408203125 * WaterHistoryFsUniforms.rippleCoefficients.z);
+                _449 = _448;
+            }
+            else
+            {
+                _449 = _436;
+            }
+            _450 = _449;
+            break;
+        } while(false);
+        float4 _496;
+        do
+        {
+            int2 _455 = (_105 - int2(1, 0)) + _168;
+            int _456 = _455.x;
+            bool _462;
+            if (_456 >= 0)
+            {
+                _462 = _455.y < 0;
+            }
+            else
+            {
+                _462 = true;
+            }
+            bool _467;
+            if (!_462)
+            {
+                _467 = _456 >= _99;
+            }
+            else
+            {
+                _467 = true;
+            }
+            bool _473;
+            if (!_467)
+            {
+                _473 = _455.y >= _100;
+            }
+            else
+            {
+                _473 = true;
+            }
+            if (_473)
+            {
+                _496 = float4(0.0);
+                break;
+            }
+            float4 _482 = previousState.sample(previousStateSmp, ((float2(_455) + float2(0.5)) / _103), level(0.0));
+            float4 _495;
+            if (WaterHistoryFsUniforms.historyCounts.z != 0)
+            {
+                float4 _494;
+                _494.y = (_482.y - 0.501960813999176025390625) * (2.007874011993408203125 * WaterHistoryFsUniforms.rippleCoefficients.z);
+                _495 = _494;
+            }
+            else
+            {
+                _495 = _482;
+            }
+            _496 = _495;
+            break;
+        } while(false);
+        float4 _543;
+        do
+        {
+            int2 _502 = (_105 + int2(0, 1)) + _168;
+            int _503 = _502.x;
+            bool _509;
+            if (_503 >= 0)
+            {
+                _509 = _502.y < 0;
+            }
+            else
+            {
+                _509 = true;
+            }
+            bool _514;
+            if (!_509)
+            {
+                _514 = _503 >= _99;
+            }
+            else
+            {
+                _514 = true;
+            }
+            bool _520;
+            if (!_514)
+            {
+                _520 = _502.y >= _100;
+            }
+            else
+            {
+                _520 = true;
+            }
+            if (_520)
+            {
+                _543 = float4(0.0);
+                break;
+            }
+            float4 _529 = previousState.sample(previousStateSmp, ((float2(_502) + float2(0.5)) / _103), level(0.0));
+            float4 _542;
+            if (WaterHistoryFsUniforms.historyCounts.z != 0)
+            {
+                float4 _541;
+                _541.y = (_529.y - 0.501960813999176025390625) * (2.007874011993408203125 * WaterHistoryFsUniforms.rippleCoefficients.z);
+                _542 = _541;
+            }
+            else
+            {
+                _542 = _529;
+            }
+            _543 = _542;
+            break;
+        } while(false);
+        float4 _590;
+        do
+        {
+            int2 _549 = (_105 - int2(0, 1)) + _168;
+            int _550 = _549.x;
+            bool _556;
+            if (_550 >= 0)
+            {
+                _556 = _549.y < 0;
+            }
+            else
+            {
+                _556 = true;
+            }
+            bool _561;
+            if (!_556)
+            {
+                _561 = _550 >= _99;
+            }
+            else
+            {
+                _561 = true;
+            }
+            bool _567;
+            if (!_561)
+            {
+                _567 = _549.y >= _100;
+            }
+            else
+            {
+                _567 = true;
+            }
+            if (_567)
+            {
+                _590 = float4(0.0);
+                break;
+            }
+            float4 _576 = previousState.sample(previousStateSmp, ((float2(_549) + float2(0.5)) / _103), level(0.0));
+            float4 _589;
+            if (WaterHistoryFsUniforms.historyCounts.z != 0)
+            {
+                float4 _588;
+                _588.y = (_576.y - 0.501960813999176025390625) * (2.007874011993408203125 * WaterHistoryFsUniforms.rippleCoefficients.z);
+                _589 = _588;
+            }
+            else
+            {
+                _589 = _576;
+            }
+            _590 = _589;
+            break;
+        } while(false);
+        float _607;
+        _607 = (((2.0 * _405.y) - _405.z) + (WaterHistoryFsUniforms.rippleCoefficients.x * ((((_450.y + _496.y) + _543.y) + _590.y) - (4.0 * _405.y)))) * WaterHistoryFsUniforms.rippleCoefficients.y;
+        float _608;
+        for (int _610 = 0; _610 < 16; _607 = _608, _610++)
+        {
+            if (_610 >= WaterHistoryFsUniforms.historyCounts.x)
+            {
+                break;
+            }
+            float _626 = distance(_114, WaterHistoryFsUniforms.sources[_610].xy) / WaterHistoryFsUniforms.sources[_610].z;
+            if (_626 < 1.0)
+            {
+                _608 = _607 + (WaterHistoryFsUniforms.sources[_610].w * (1.0 - (_626 * _626)));
+            }
+            else
+            {
+                _608 = _607;
+            }
+        }
+        bool _648;
+        if (WaterHistoryFsUniforms.rain.w > 0.0)
+        {
+            _648 = distance(_114, WaterHistoryFsUniforms.rain.xy) < WaterHistoryFsUniforms.rain.z;
+        }
+        else
+        {
+            _648 = false;
+        }
+        float _685;
+        if (_648)
+        {
+            int2 _654 = int2(floor(_114 / float2(WaterHistoryFsUniforms.historyOrigin.z)));
+            uint _666 = ((uint(_654.x) * 1664525u) ^ (uint(_654.y) * 22695477u)) ^ (uint(WaterHistoryFsUniforms.historyParams.w) * 2654435761u);
+            uint _669 = (_666 ^ (_666 >> 16u)) * 2146121005u;
+            uint _672 = (_669 ^ (_669 >> 15u)) * 2221713035u;
+            float _684;
+            if (float((_672 ^ (_672 >> 16u)) & 16777215u) < (WaterHistoryFsUniforms.rain.w * 16777216.0))
+            {
+                _684 = _607 + WaterHistoryFsUniforms.rippleCoefficients.w;
+            }
+            else
+            {
+                _684 = _607;
+            }
+            _685 = _684;
+        }
+        else
+        {
+            _685 = _607;
+        }
+        float _689 = fast::clamp(_685, -WaterHistoryFsUniforms.rippleCoefficients.z, WaterHistoryFsUniforms.rippleCoefficients.z);
+        bool _839;
+        if (WaterHistoryFsUniforms.historyOrigin.w > 0.0)
+        {
+            int2 _695 = _105 + int2(2, 0);
+            bool _727;
+            do
+            {
+                int _698 = _695.x;
+                bool _704;
+                if (_698 >= 0)
+                {
+                    _704 = _695.y < 0;
+                }
+                else
+                {
+                    _704 = true;
+                }
+                bool _709;
+                if (!_704)
+                {
+                    _709 = _698 >= _99;
+                }
+                else
+                {
+                    _709 = true;
+                }
+                bool _715;
+                if (!_709)
+                {
+                    _715 = _695.y >= _100;
+                }
+                else
+                {
+                    _715 = true;
+                }
+                if (_715)
+                {
+                    _727 = false;
+                    break;
+                }
+                _727 = waterMask.sample(waterMaskSmp, ((float2(_695) + float2(0.5)) / _103), level(0.0)).x <= 0.5;
+                break;
+            } while(false);
+            bool _764;
+            if (!_727)
+            {
+                int2 _731 = _105 - int2(2, 0);
+                bool _763;
+                do
+                {
+                    int _734 = _731.x;
+                    bool _740;
+                    if (_734 >= 0)
+                    {
+                        _740 = _731.y < 0;
+                    }
+                    else
+                    {
+                        _740 = true;
+                    }
+                    bool _745;
+                    if (!_740)
+                    {
+                        _745 = _734 >= _99;
+                    }
+                    else
+                    {
+                        _745 = true;
+                    }
+                    bool _751;
+                    if (!_745)
+                    {
+                        _751 = _731.y >= _100;
+                    }
+                    else
+                    {
+                        _751 = true;
+                    }
+                    if (_751)
+                    {
+                        _763 = false;
+                        break;
+                    }
+                    _763 = waterMask.sample(waterMaskSmp, ((float2(_731) + float2(0.5)) / _103), level(0.0)).x <= 0.5;
+                    break;
+                } while(false);
+                _764 = _763;
+            }
+            else
+            {
+                _764 = true;
+            }
+            bool _801;
+            if (!_764)
+            {
+                int2 _768 = _105 + int2(0, 2);
+                bool _800;
+                do
+                {
+                    int _771 = _768.x;
+                    bool _777;
+                    if (_771 >= 0)
+                    {
+                        _777 = _768.y < 0;
+                    }
+                    else
+                    {
+                        _777 = true;
+                    }
+                    bool _782;
+                    if (!_777)
+                    {
+                        _782 = _771 >= _99;
+                    }
+                    else
+                    {
+                        _782 = true;
+                    }
+                    bool _788;
+                    if (!_782)
+                    {
+                        _788 = _768.y >= _100;
+                    }
+                    else
+                    {
+                        _788 = true;
+                    }
+                    if (_788)
+                    {
+                        _800 = false;
+                        break;
+                    }
+                    _800 = waterMask.sample(waterMaskSmp, ((float2(_768) + float2(0.5)) / _103), level(0.0)).x <= 0.5;
+                    break;
+                } while(false);
+                _801 = _800;
+            }
+            else
+            {
+                _801 = true;
+            }
+            bool _838;
+            if (!_801)
+            {
+                int2 _805 = _105 - int2(0, 2);
+                bool _837;
+                do
+                {
+                    int _808 = _805.x;
+                    bool _814;
+                    if (_808 >= 0)
+                    {
+                        _814 = _805.y < 0;
+                    }
+                    else
+                    {
+                        _814 = true;
+                    }
+                    bool _819;
+                    if (!_814)
+                    {
+                        _819 = _808 >= _99;
+                    }
+                    else
+                    {
+                        _819 = true;
+                    }
+                    bool _825;
+                    if (!_819)
+                    {
+                        _825 = _805.y >= _100;
+                    }
+                    else
+                    {
+                        _825 = true;
+                    }
+                    if (_825)
+                    {
+                        _837 = false;
+                        break;
+                    }
+                    _837 = waterMask.sample(waterMaskSmp, ((float2(_805) + float2(0.5)) / _103), level(0.0)).x <= 0.5;
+                    break;
+                } while(false);
+                _838 = _837;
+            }
+            else
+            {
+                _838 = true;
+            }
+            _839 = _838;
+        }
+        else
+        {
+            _839 = false;
+        }
+        float _845;
+        if (_839)
+        {
+            _845 = precise::max(_357, smoothstep(0.0500000007450580596923828125, 0.20000000298023223876953125, _356) * WaterHistoryFsUniforms.historyOrigin.w);
+        }
+        else
+        {
+            _845 = _357;
+        }
+        float4 _865;
+        do
+        {
+            if (WaterHistoryFsUniforms.historyCounts.z != 0)
+            {
+                float _853 = precise::max(WaterHistoryFsUniforms.rippleCoefficients.z, 9.9999997473787516355514526367188e-06);
+                _865 = float4(fast::clamp(_845, 0.0, 1.0), 0.501960813999176025390625 + (fast::clamp(_689 / _853, -1.0, 1.0) * 0.4980392158031463623046875), 0.501960813999176025390625 + (fast::clamp(_405.y / _853, -1.0, 1.0) * 0.4980392158031463623046875), 0.0);
+                break;
+            }
+            _865 = float4(_845, _689, _405.y, 0.0);
+            break;
+        } while(false);
+        _866 = _865;
+        break;
+    } while(false);
+    out.out_var_SV_Target0 = _866;
+    return out;
+}
+

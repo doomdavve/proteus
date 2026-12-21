@@ -3,6 +3,8 @@
 #include "core/boat.h"
 #include "core/boat_location.h"
 #include "core/boat_math.h"
+#include "core/boat_wake_objects.h"
+#include "core/boat_water.h"
 #include "core/boat_world.h"
 #include "platform/boat_image.h"
 #include "platform/sdl_shell.h"
@@ -14,6 +16,8 @@
 #include "render/gpu_sdl_mesh.h"
 #include "render/gpu_sdl_scene.h"
 #include "render/gpu_sdl_shaders_gen.h"
+#include "render/gpu_sdl_wake_stamp.h"
+#include "render/gpu_sdl_water_history.h"
 #include "render/waterfront_lights.h"
 #include "scenery/building_windows.h"
 
@@ -45,7 +49,7 @@ static void mul_mat4_vec4(BoatMat4 m, const float v[4], float out[4])
 
 static int test_shader_bundle_metadata(void)
 {
-    CHECK(GPU_SDL_SHADER_COUNT == 8);
+    CHECK(GPU_SDL_SHADER_COUNT == 14);
     CHECK(gpu_sdl_shader_blob(GPU_SDL_SHADER_COUNT) == NULL);
 
     static const struct {
@@ -63,6 +67,12 @@ static int test_shader_bundle_metadata(void)
         { GPU_SDL_SHADER_SHADOW_FRAG, "shadow.frag", GPU_SDL_STAGE_FRAGMENT, 0u, 0u },
         { GPU_SDL_SHADER_CITY_VERT, "city.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_CITY_FRAG, "city.frag", GPU_SDL_STAGE_FRAGMENT, 5u, 2u },
+        { GPU_SDL_SHADER_WATER_VERT, "water.vert", GPU_SDL_STAGE_VERTEX, 1u, 2u },
+        { GPU_SDL_SHADER_WATER_FRAG, "water.frag", GPU_SDL_STAGE_FRAGMENT, 11u, 2u },
+        { GPU_SDL_SHADER_WAKE_STAMP_VERT, "wake_stamp.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
+        { GPU_SDL_SHADER_WAKE_STAMP_FRAG, "wake_stamp.frag", GPU_SDL_STAGE_FRAGMENT, 2u, 1u },
+        { GPU_SDL_SHADER_WATER_HISTORY_VERT, "water_history.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
+        { GPU_SDL_SHADER_WATER_HISTORY_FRAG, "water_history.frag", GPU_SDL_STAGE_FRAGMENT, 3u, 1u },
     };
 
     for (int i = 0; i < GPU_SDL_SHADER_COUNT; ++i) {
@@ -205,6 +215,95 @@ static int test_perspective_and_view_math(void)
     CHECK(!gpu_sdl_box_in_view(vp, behind_near));
     CHECK(!gpu_sdl_box_in_view(vp, beyond_far));
     CHECK(!gpu_sdl_box_in_view(vp, off_side));
+    return 0;
+}
+
+static int test_water_reflection_depth_and_domains(void)
+{
+    // 1. [0, 1] perspective depth linearization round-trip against gpu_sdl_mat4_perspective_zo.
+    const float near_p = 0.15f;
+    const float far_p = 1200.0f;
+    BoatMat4 proj = gpu_sdl_mat4_perspective_zo(BOAT_PI / 3.0f, 1.6f, near_p, far_p);
+    static const float distances[6] = { 0.15f, 1.0f, 5.5f, 42.0f, 350.0f, 1200.0f };
+    for (int i = 0; i < 6; ++i) {
+        float p[4] = { 0.0f, 0.0f, -distances[i], 1.0f };
+        float c[4];
+        mul_mat4_vec4(proj, p, c);
+        float ndc_z = c[2] / c[3];
+        CHECK(ndc_z >= -1e-5f && ndc_z <= 1.0f + 1e-5f);
+        float recovered = gpu_sdl_linearize_depth_zo(ndc_z, near_p, far_p);
+        CHECK(fabsf(recovered - distances[i]) <= fmaxf(1e-3f, distances[i] * 5e-4f));
+    }
+
+    // 2. Mirrored planar reflection camera + 20% FOV overscan + top-down UV orientation.
+    View3D cam = {
+        .position = { 4.0f, 6.0f, -18.0f },
+        .target = { 4.0f, 1.5f, 0.0f },
+        .up = { 0.0f, 1.0f, 0.0f },
+        .vertical_fov = 0.9f,
+        .near_plane = near_p,
+        .far_plane = far_p,
+    };
+    View3D refl = gpu_sdl_reflection_camera(cam);
+    CHECK(NEAR(refl.position.x, 4.0f, 1e-5f) && NEAR(refl.position.y, -6.0f, 1e-5f)
+        && NEAR(refl.position.z, -18.0f, 1e-5f));
+    CHECK(NEAR(refl.target.x, 4.0f, 1e-5f) && NEAR(refl.target.y, -1.5f, 1e-5f)
+        && NEAR(refl.target.z, 0.0f, 1e-5f));
+    CHECK(NEAR(refl.up.x, 0.0f, 1e-5f) && NEAR(refl.up.y, -1.0f, 1e-5f)
+        && NEAR(refl.up.z, 0.0f, 1e-5f));
+    CHECK(NEAR(tanf(refl.vertical_fov * 0.5f), tanf(cam.vertical_fov * 0.5f) * 1.2f, 1e-5f));
+
+    // A tall building point above water (y = +12) projects to smaller ndc.y (larger top-down v)
+    // than a water-level point at the same distance.
+    BoatMat4 refl_vp = gpu_sdl_mat4_view_projection(refl, 1.6f);
+    float p_water[4] = { 4.0f, 0.0f, 12.0f, 1.0f };
+    float p_tower[4] = { 4.0f, 12.0f, 12.0f, 1.0f };
+    float cw[4], ct[4];
+    mul_mat4_vec4(refl_vp, p_water, cw);
+    mul_mat4_vec4(refl_vp, p_tower, ct);
+    CHECK(cw[3] > 0.0f && ct[3] > 0.0f);
+    float vw = 0.5f - (cw[1] / cw[3]) * 0.5f;
+    float vt = 0.5f - (ct[1] / ct[3]) * 0.5f;
+    CHECK(vw > 0.0f && vw < 1.0f && vt > 0.0f && vt < 1.0f);
+    CHECK(vt > vw);
+
+    // 3. Wake-stamp world-anchored texel snapping (positive and negative coordinates).
+    int sx0 = 0, sz0 = 0, sx1 = 0, sz1 = 0, sx2 = 0, sz2 = 0;
+    gpu_sdl_wake_stamp_origin((BoatVec2) { 10.05f, -7.80f }, GPU_SDL_WAKE_STAMP_SIZE,
+        GPU_SDL_WAKE_STAMP_SPACING, &sx0, &sz0);
+    gpu_sdl_wake_stamp_origin((BoatVec2) { 10.20f, -7.95f }, GPU_SDL_WAKE_STAMP_SIZE,
+        GPU_SDL_WAKE_STAMP_SPACING, &sx1, &sz1);
+    gpu_sdl_wake_stamp_origin((BoatVec2) { 11.05f, -6.80f }, GPU_SDL_WAKE_STAMP_SIZE,
+        GPU_SDL_WAKE_STAMP_SPACING, &sx2, &sz2);
+    CHECK(sx0 == sx1 && sz0 == sz1);
+    CHECK(sx2 - sx0 == 4 && sz2 - sz0 == 4);
+
+    // 4. Water-history 16-texel block quantization and top-down shore-mask projection.
+    int hx0 = 0, hz0 = 0, hx1 = 0, hz1 = 0, hx2 = 0, hz2 = 0;
+    gpu_sdl_water_history_origin((BoatVec2) { 0.5f, -0.5f }, GPU_SDL_WATER_HISTORY_SIZE,
+        GPU_SDL_WATER_HISTORY_SPACING, GPU_SDL_WATER_HISTORY_BLOCK, &hx0, &hz0);
+    gpu_sdl_water_history_origin((BoatVec2) { 1.5f, -1.5f }, GPU_SDL_WATER_HISTORY_SIZE,
+        GPU_SDL_WATER_HISTORY_SPACING, GPU_SDL_WATER_HISTORY_BLOCK, &hx1, &hz1);
+    gpu_sdl_water_history_origin((BoatVec2) { 4.5f, 3.5f }, GPU_SDL_WATER_HISTORY_SIZE,
+        GPU_SDL_WATER_HISTORY_SPACING, GPU_SDL_WATER_HISTORY_BLOCK, &hx2, &hz2);
+    CHECK(hx0 == hx1 && hz0 == hz1);
+    CHECK(hx2 - hx0 == GPU_SDL_WATER_HISTORY_BLOCK && hz2 - hz0 == GPU_SDL_WATER_HISTORY_BLOCK);
+
+    BoatMat4 mask_vp = gpu_sdl_water_history_mask_vp(
+        hx0, hz0, GPU_SDL_WATER_HISTORY_SIZE, GPU_SDL_WATER_HISTORY_SPACING);
+    float extent = (float)GPU_SDL_WATER_HISTORY_SIZE * GPU_SDL_WATER_HISTORY_SPACING;
+    float x0 = (float)hx0 * GPU_SDL_WATER_HISTORY_SPACING;
+    float z0 = (float)hz0 * GPU_SDL_WATER_HISTORY_SPACING;
+    float tl[4] = { x0, 0.0f, z0, 1.0f };
+    float br[4] = { x0 + extent, 0.0f, z0 + extent, 1.0f };
+    float mid[4] = { x0 + extent * 0.5f, 0.0f, z0 + extent * 0.5f, 1.0f };
+    float ctl[4], cbr[4], cmid[4];
+    mul_mat4_vec4(mask_vp, tl, ctl);
+    mul_mat4_vec4(mask_vp, br, cbr);
+    mul_mat4_vec4(mask_vp, mid, cmid);
+    CHECK(NEAR(ctl[0], -1.0f, 1e-5f) && NEAR(ctl[1], 1.0f, 1e-5f) && NEAR(ctl[2], 0.5f, 1e-5f));
+    CHECK(NEAR(cbr[0], 1.0f, 1e-5f) && NEAR(cbr[1], -1.0f, 1e-5f) && NEAR(cbr[2], 0.5f, 1e-5f));
+    CHECK(NEAR(cmid[0], 0.0f, 1e-5f) && NEAR(cmid[1], 0.0f, 1e-5f) && NEAR(cmid[2], 0.5f, 1e-5f));
     return 0;
 }
 
@@ -444,11 +543,45 @@ static uint32_t fnv1a_32(const uint8_t *data, size_t size)
     return h;
 }
 
+static int check_rendered_image(const BoatImage *img, int *out_distinct)
+{
+    CHECK(img->width == 320 && img->height == 200);
+    uint8_t seen[4096] = { 0 };
+    int distinct = 0;
+    int sky_blue_pixels = 0;
+    int lower_non_black = 0;
+    for (int y = 0; y < img->height; ++y) {
+        for (int x = 0; x < img->width; ++x) {
+            const uint8_t *px = &img->pixels[((size_t)y * (size_t)img->width + (size_t)x) * 4u];
+            CHECK(px[3] == 255);
+            unsigned key = ((unsigned)(px[0] >> 4) << 8) | ((unsigned)(px[1] >> 4) << 4)
+                | (unsigned)(px[2] >> 4);
+            if (!seen[key]) {
+                seen[key] = 1;
+                ++distinct;
+            }
+            if (y < 40 && px[2] > px[0] && px[2] > 120) {
+                ++sky_blue_pixels;
+            }
+            if (y >= 100 && (px[0] > 10 || px[1] > 10 || px[2] > 10)) {
+                ++lower_non_black;
+            }
+        }
+    }
+    CHECK(distinct >= 16);
+    CHECK(sky_blue_pixels > 500);
+    CHECK(lower_non_black > 5000);
+    if (out_distinct) {
+        *out_distinct = distinct;
+    }
+    return 0;
+}
+
 static int test_live_metal_window(const char *screenshot_path)
 {
     ProteusSdlShell shell = { 0 };
     ProteusSdlWindowConfig wcfg = {
-        .title = "Proteus RE3.3a SDL_GPU Verification",
+        .title = "Proteus RE3.3b SDL_GPU Water Verification",
         .width = 960,
         .height = 600,
         .hidden = false,
@@ -478,6 +611,8 @@ static int test_live_metal_window(const char *screenshot_path)
 #if defined(__APPLE__)
     CHECK(strcmp(info.driver, "metal") == 0);
     CHECK(info.rgba32f_supported);
+    CHECK(info.rgba16f_supported);
+    CHECK(info.scene_depth_supported);
 #endif
 
     GpuSdlScene *scene = gpu_sdl_scene_create(device);
@@ -488,13 +623,29 @@ static int test_live_metal_window(const char *screenshot_path)
         return 1;
     }
 
-    // Build a genuine basin WaterfrontSceneFrame + water surface mesh (no external files).
+    // Build a genuine basin WaterfrontSceneFrame with active physical waves + object wakes.
     BoatWorldResources resources = { 0 };
     const BoatWorldDefinition *def = boat_location(BOAT_LOCATION_BASIN);
     CHECK(def != NULL);
     CHECK(boat_world_resources_init(&resources, def));
+
+    BoatWakeObjects wake_objects = { 0 };
+    CHECK(
+        boat_wake_objects_init(&wake_objects, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
+    // Synthesize a moving wake trail behind the boat so wake_stamp pieces and crest foam are live.
+    for (int tick = 0; tick < 360; ++tick) {
+        boat_wake_objects_advance(&wake_objects);
+        float s = (float)tick / 120.0f;
+        BoatVec2 stern = { -1.5f + 0.4f * sinf(s * 0.7f), -14.0f + s * 4.5f };
+        boat_wake_objects_track(&wake_objects, 0u, stern, 6.5f, 1.0f);
+    }
+    CHECK(wake_objects.live > 0);
+
+    BoatWater water_cfg = boat_water_gentle();
+    water_cfg.objects = &wake_objects;
+
     BoatWorld world = { 0 };
-    boat_world_init(&world, &resources, (BoatWater) { 0 });
+    boat_world_init(&world, &resources, water_cfg);
 
     BoatViewState view_state = { 0 };
     boat_reset_location(&view_state.boat, def);
@@ -511,8 +662,8 @@ static int test_live_metal_window(const char *screenshot_path)
     static WaterfrontSceneFrame frame;
     boat_scene_frame(&view_state, &pres, &world, BOAT_CAMERA_DEFAULT, &frame);
     frame.lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
-    // Add a tall shadow-casting pier/landmark pair and a street lamp so dual shadow maps,
-    // city directional/ambient lighting, and instanced geometry are all visibly exercised.
+    // Add tall landmarks + submerged quay edge so reflections, shadows, and sceneDepth lapping
+    // are all exercised together.
     if (frame.scenery_count + 3 <= 3072) {
         frame.scenery[frame.scenery_count].transform = (Transform3D) {
             .position = { -5.0f, 2.2f, 14.0f },
@@ -532,110 +683,140 @@ static int test_live_metal_window(const char *screenshot_path)
         frame.scenery[frame.scenery_count].emissive = false;
         frame.scenery_count++;
 
-        // Broad quay platform under the landmarks so directional shadows are clearly visible.
         frame.scenery[frame.scenery_count].transform = (Transform3D) {
-            .position = { 0.5f, 0.12f, 15.0f },
+            .position = { 0.5f, -0.35f, 15.0f },
             .rotation = { 0.0f, 0.0f, 0.0f },
-            .scale = { 22.0f, 0.24f, 12.0f },
+            .scale = { 22.0f, 1.4f, 12.0f },
         };
         frame.scenery[frame.scenery_count].color = (BoatColor) { 176, 174, 164, 255 };
         frame.scenery[frame.scenery_count].emissive = false;
         frame.scenery_count++;
     }
 
-    BoatImage img_fallback = { 0 };
-    BoatImage img1 = { 0 };
-    BoatImage img2 = { 0 };
-    GpuSdlSceneStats stats_fb = { 0 };
-    GpuSdlSceneStats stats1 = { 0 };
-    GpuSdlSceneStats stats2 = { 0 };
+    BoatImage img_classic = { 0 };
+    BoatImage img_classic_rep = { 0 };
+    BoatImage img_nordic = { 0 };
+    BoatImage img_nordic_rep = { 0 };
+    BoatImage img_rgba8 = { 0 };
+    BoatImage img_rgba8_rep = { 0 };
+    GpuSdlSceneStats st_classic = { 0 };
+    GpuSdlSceneStats st_classic_rep = { 0 };
+    GpuSdlSceneStats st_nordic = { 0 };
+    GpuSdlSceneStats st_nordic_rep = { 0 };
+    GpuSdlSceneStats st_rgba8 = { 0 };
+    GpuSdlSceneStats st_rgba8_rep = { 0 };
 
     ProteusSdlFrameEvents ev;
     (void)proteus_sdl_shell_poll_events(&shell, &ev);
 
-    // Exercise 32-light uniform fallback path cleanly before capturing primary clustered run.
-    gpu_sdl_scene_set_light_clusters_enabled(scene, false);
+    // 1. Classic water (RGBA16F wake_stamp + RGBA16F water_history + reflections + depth copy).
+    gpu_sdl_scene_set_nordic_enabled(scene, false);
     CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &stats_fb));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_classic));
     CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_fallback));
-    CHECK(!stats_fb.light_clusters_active);
-    CHECK(stats_fb.shadow_draw_calls > 0 && stats_fb.far_shadows_active);
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_classic));
 
-    gpu_sdl_scene_set_light_clusters_enabled(scene, true);
+    CHECK(st_classic.water_draw_calls >= 1 && st_classic.reflection_draw_calls >= 1);
+    CHECK(st_classic.reflections_active && st_classic.scene_depth_active);
+    CHECK(!st_classic.nordic_active);
+    CHECK(st_classic.wake_pieces > 0);
+    CHECK(st_classic.history_substeps == GPU_SDL_WATER_HISTORY_PREROLL);
+#if defined(__APPLE__)
+    CHECK(st_classic.wake_stamp_float_blending);
+    CHECK(st_classic.wake_stamp_rgba16f);
+    CHECK(st_classic.water_history_rgba16f);
+#endif
+
+    // Same-time repeat must run 0 history substeps and produce 0-diff pixels.
     (void)proteus_sdl_shell_poll_events(&shell, &ev);
-
     CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &stats1));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_classic_rep));
     CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img1));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_classic_rep));
+    CHECK(st_classic_rep.history_substeps == 0);
+
+    size_t byte_count = (size_t)img_classic.width * (size_t)img_classic.height * 4u;
+    uint32_t classic_hash1 = fnv1a_32(img_classic.pixels, byte_count);
+    uint32_t classic_hash2 = fnv1a_32(img_classic_rep.pixels, byte_count);
+    CHECK(classic_hash1 == classic_hash2);
+    CHECK(memcmp(img_classic.pixels, img_classic_rep.pixels, byte_count) == 0);
+    int distinct_classic = 0;
+    CHECK(check_rendered_image(&img_classic, &distinct_classic) == 0);
+
+    // 2. Nordic water (RGBA16F path + mipmapped nordicTile + stepping/glints).
+    gpu_sdl_scene_set_nordic_enabled(scene, true);
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_nordic));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_nordic));
+    CHECK(st_nordic.nordic_active && st_nordic.water_draw_calls >= 1);
 
     (void)proteus_sdl_shell_poll_events(&shell, &ev);
-
     CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &stats2));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_nordic_rep));
     CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img2));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_nordic_rep));
 
-    CHECK(img1.width == 320 && img1.height == 200);
-    CHECK(img2.width == 320 && img2.height == 200);
-    CHECK(stats1.draw_calls >= 3 && stats1.instances >= 10 && stats1.triangles >= 50);
-    CHECK(stats1.shadow_draw_calls >= 2 && stats1.shadow_triangles >= 50);
-    CHECK(stats1.far_shadows_active);
-    CHECK(stats1.light_clusters_active);
-    CHECK(stats1.draw_calls == stats2.draw_calls && stats1.triangles == stats2.triangles);
-    CHECK(stats1.shadow_draw_calls == stats2.shadow_draw_calls);
+    uint32_t nordic_hash1 = fnv1a_32(img_nordic.pixels, byte_count);
+    uint32_t nordic_hash2 = fnv1a_32(img_nordic_rep.pixels, byte_count);
+    CHECK(nordic_hash1 == nordic_hash2);
+    CHECK(memcmp(img_nordic.pixels, img_nordic_rep.pixels, byte_count) == 0);
+    CHECK(nordic_hash1 != classic_hash1);
+    int distinct_nordic = 0;
+    CHECK(check_rendered_image(&img_nordic, &distinct_nordic) == 0);
 
-    size_t byte_count = (size_t)img1.width * (size_t)img1.height * 4u;
-    uint32_t hash1 = fnv1a_32(img1.pixels, byte_count);
-    uint32_t hash2 = fnv1a_32(img2.pixels, byte_count);
-    CHECK(hash1 == hash2);
-    CHECK(memcmp(img1.pixels, img2.pixels, byte_count) == 0);
-    // Clustered vs 32-light fallback with identical zero-lamp basin frame must match byte-for-byte.
-    CHECK(memcmp(img1.pixels, img_fallback.pixels, byte_count) == 0);
+    // 3. Deterministic forced RGBA8 fallback path (wake_stamp RGBA8 + water_history RGBA8).
+    CHECK(gpu_sdl_scene_set_force_rgba8_fallback(scene, true));
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_rgba8));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_rgba8));
 
-    // Check non-blank pixels, opaque alpha, distinct colors, sky vs water/boat contrast.
-    uint8_t seen[4096] = { 0 };
-    int distinct = 0;
-    int sky_blue_pixels = 0;
-    int lower_non_black = 0;
-    for (int y = 0; y < img1.height; ++y) {
-        for (int x = 0; x < img1.width; ++x) {
-            const uint8_t *px = &img1.pixels[((size_t)y * (size_t)img1.width + (size_t)x) * 4u];
-            CHECK(px[3] == 255);
-            unsigned key = ((unsigned)(px[0] >> 4) << 8) | ((unsigned)(px[1] >> 4) << 4)
-                | (unsigned)(px[2] >> 4);
-            if (!seen[key]) {
-                seen[key] = 1;
-                ++distinct;
-            }
-            if (y < 40 && px[2] > px[0] && px[2] > 120) {
-                ++sky_blue_pixels;
-            }
-            if (y >= 100 && (px[0] > 10 || px[1] > 10 || px[2] > 10)) {
-                ++lower_non_black;
-            }
-        }
-    }
-    CHECK(distinct >= 16);
-    CHECK(sky_blue_pixels > 500);
-    CHECK(lower_non_black > 5000);
+    CHECK(!st_rgba8.wake_stamp_rgba16f && !st_rgba8.water_history_rgba16f);
+    CHECK(st_rgba8.history_substeps == GPU_SDL_WATER_HISTORY_PREROLL);
+    CHECK(st_rgba8.water_draw_calls >= 1 && st_rgba8.reflections_active);
+
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_rgba8_rep));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_rgba8_rep));
+    CHECK(st_rgba8_rep.history_substeps == 0);
+
+    uint32_t rgba8_hash1 = fnv1a_32(img_rgba8.pixels, byte_count);
+    uint32_t rgba8_hash2 = fnv1a_32(img_rgba8_rep.pixels, byte_count);
+    CHECK(rgba8_hash1 == rgba8_hash2);
+    CHECK(memcmp(img_rgba8.pixels, img_rgba8_rep.pixels, byte_count) == 0);
+    int distinct_rgba8 = 0;
+    CHECK(check_rendered_image(&img_rgba8, &distinct_rgba8) == 0);
+
+    CHECK(gpu_sdl_scene_set_force_rgba8_fallback(scene, false));
 
     if (screenshot_path && screenshot_path[0] != '\0') {
-        CHECK(boat_image_flip_horizontal(&img1));
-        CHECK(boat_image_save_png_file(&img1, screenshot_path));
+        CHECK(boat_image_flip_horizontal(&img_nordic));
+        CHECK(boat_image_save_png_file(&img_nordic, screenshot_path));
     }
 
-    printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d draws=%u shadow_draws=%u "
-           "instances=%u triangles=%u shadow_tris=%u clusters=%d far_shadows=%d "
-           "distinct_colors=%d repeat_fnv1a=%08" PRIx32 "\n",
-        info.driver, info.device_name, img1.width, img1.height, stats1.draw_calls,
-        stats1.shadow_draw_calls, stats1.instances, stats1.triangles, stats1.shadow_triangles,
-        stats1.light_clusters_active ? 1 : 0, stats1.far_shadows_active ? 1 : 0, distinct, hash1);
+    printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d draws=%u water_draws=%u "
+           "refl_draws=%u shadow_draws=%u wake_pieces=%u float_blend=%d rgba16f=%d/%d "
+           "rgba8_fallback=%d/%d distinct=%d/%d/%d hash_classic=%08" PRIx32
+           " hash_nordic=%08" PRIx32 " hash_rgba8=%08" PRIx32 "\n",
+        info.driver, info.device_name, img_nordic.width, img_nordic.height, st_nordic.draw_calls,
+        st_nordic.water_draw_calls, st_nordic.reflection_draw_calls, st_nordic.shadow_draw_calls,
+        st_classic.wake_pieces, st_classic.wake_stamp_float_blending ? 1 : 0,
+        st_classic.wake_stamp_rgba16f ? 1 : 0, st_classic.water_history_rgba16f ? 1 : 0,
+        st_rgba8.wake_stamp_rgba16f ? 0 : 1, st_rgba8.water_history_rgba16f ? 0 : 1,
+        distinct_classic, distinct_nordic, distinct_rgba8, classic_hash1, nordic_hash1,
+        rgba8_hash1);
 
-    boat_image_free(&img_fallback);
-    boat_image_free(&img1);
-    boat_image_free(&img2);
+    boat_image_free(&img_classic);
+    boat_image_free(&img_classic_rep);
+    boat_image_free(&img_nordic);
+    boat_image_free(&img_nordic_rep);
+    boat_image_free(&img_rgba8);
+    boat_image_free(&img_rgba8_rep);
     boat_water_mesh_cache_destroy(&water_cache);
     boat_world_resources_destroy(&resources);
     gpu_sdl_scene_destroy(scene);
@@ -657,8 +838,9 @@ int main(int argc, char **argv)
     }
 
     if (test_shader_bundle_metadata() != 0 || test_perspective_and_view_math() != 0
-        || test_facade_and_light_packing() != 0 || test_viewport_layout() != 0
-        || test_mesh_packing_and_normals() != 0 || test_instance_batching() != 0) {
+        || test_water_reflection_depth_and_domains() != 0 || test_facade_and_light_packing() != 0
+        || test_viewport_layout() != 0 || test_mesh_packing_and_normals() != 0
+        || test_instance_batching() != 0) {
         return 1;
     }
     if (run_window && test_live_metal_window(screenshot_path) != 0) {

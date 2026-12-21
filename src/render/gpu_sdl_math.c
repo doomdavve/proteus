@@ -89,6 +89,87 @@ BoatMat4 gpu_sdl_shadow_view_projection(
     return boat_mat4_mul(view, proj);
 }
 
+float gpu_sdl_linearize_depth_zo(float depth, float near_plane, float far_plane)
+{
+    if (!(near_plane > 0.0f) || !(far_plane > near_plane)) {
+        return near_plane;
+    }
+    float denom = far_plane - depth * (far_plane - near_plane);
+    if (denom < 1e-6f) {
+        denom = 1e-6f;
+    }
+    return (near_plane * far_plane) / denom;
+}
+
+View3D gpu_sdl_reflection_camera(View3D camera)
+{
+    View3D refl = camera;
+    refl.position = (BoatVec3) { camera.position.x, -camera.position.y, camera.position.z };
+    refl.target = (BoatVec3) { camera.target.x, -camera.target.y, camera.target.z };
+    refl.up = (BoatVec3) { 0.0f, -1.0f, 0.0f };
+    refl.vertical_fov = 2.0f * atanf(tanf(camera.vertical_fov * 0.5f) * 1.2f);
+    return refl;
+}
+
+void gpu_sdl_wake_stamp_origin(
+    BoatVec2 centre, int size, float spacing, int *out_origin_x, int *out_origin_z)
+{
+    int ox = 0;
+    int oz = 0;
+    if (size > 0 && spacing > 0.0f) {
+        ox = (int)floorf(centre.x / spacing) - size / 2;
+        oz = (int)floorf(centre.y / spacing) - size / 2;
+    }
+    if (out_origin_x) {
+        *out_origin_x = ox;
+    }
+    if (out_origin_z) {
+        *out_origin_z = oz;
+    }
+}
+
+void gpu_sdl_water_history_origin(
+    BoatVec2 centre, int size, float spacing, int block, int *out_origin_x, int *out_origin_z)
+{
+    int ox = 0;
+    int oz = 0;
+    if (size > 0 && spacing > 0.0f && block > 0) {
+        int half = size / 2;
+        float step = spacing * (float)block;
+        ox = (int)floorf(centre.x / step + 0.5f) * block - half;
+        oz = (int)floorf(centre.y / step + 0.5f) * block - half;
+    }
+    if (out_origin_x) {
+        *out_origin_x = ox;
+    }
+    if (out_origin_z) {
+        *out_origin_z = oz;
+    }
+}
+
+BoatMat4 gpu_sdl_water_history_mask_vp(int origin_x, int origin_z, int size, float spacing)
+{
+    if (size <= 0 || !(spacing > 0.0f)) {
+        return boat_mat4_identity();
+    }
+    double extent = (double)size * (double)spacing;
+    double x0 = (double)origin_x * (double)spacing;
+    double z0 = (double)origin_z * (double)spacing;
+    // Column-vector matrix mapping world (x, y, z, 1) -> SDL_GPU NDC:
+    //   x in [x0, x0 + extent] -> [-1, +1]
+    //   z in [z0, z0 + extent] -> [+1, -1] (top-down texel row 0 = z0)
+    //   y in [-1000, +1000]    -> [0, 1]   (y = 0 -> 0.5)
+    BoatMat4 m = { 0 };
+    m.m0 = (float)(2.0 / extent);
+    m.m12 = (float)(-(2.0 * x0 + extent) / extent);
+    m.m9 = (float)(-2.0 / extent);
+    m.m13 = (float)((2.0 * z0 + extent) / extent);
+    m.m6 = 0.0005f;
+    m.m14 = 0.5f;
+    m.m15 = 1.0f;
+    return m;
+}
+
 BoatMat4 gpu_sdl_mat4_view_projection(View3D camera, float aspect)
 {
     BoatMat4 view = gpu_sdl_mat4_view(camera);

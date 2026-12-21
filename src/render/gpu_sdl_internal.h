@@ -4,9 +4,12 @@
 // Private SDL_GPU structures shared ONLY among src/render/gpu_sdl_*.c files.
 // Never include this header from public headers or outside proteus_gpu_sdl.
 
+#include "core/boat_wake_objects.h"
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_mesh.h"
 #include "render/gpu_sdl_shaders_gen.h"
+#include "render/gpu_sdl_wake_stamp.h"
+#include "render/gpu_sdl_water_history.h"
 
 #include <SDL3/SDL.h>
 
@@ -27,9 +30,13 @@ struct GpuSdlDevice {
     int logical_height;
     SDL_GPUTexture *color_target;
     SDL_GPUTexture *depth_target;
+    SDL_GPUTexture *scene_depth;
+    bool scene_depth_supported;
 
     SDL_GPUSampler *nearest_clamp;
     SDL_GPUSampler *nearest_repeat;
+    SDL_GPUSampler *linear_clamp;
+    SDL_GPUSampler *trilinear_repeat;
     SDL_GPUBuffer *quad_buffer;
     SDL_GPUGraphicsPipeline *present_pipeline;
 
@@ -73,5 +80,21 @@ bool gpu_sdl_mesh_upload_in_copy_pass(GpuSdlDevice *device, SDL_GPUCopyPass *cop
 bool gpu_sdl_texture_upload_rgba32f_rows_in_copy_pass(GpuSdlDevice *device,
     SDL_GPUCopyPass *copy_pass, GpuSdlTexture *texture, const float *texels, int rows,
     SDL_GPUTransferBuffer **out_transfer);
+
+// Internal wake-stamp frame pass hooks (shared with gpu_sdl_scene.c).
+bool gpu_sdl_wake_stamp_prepare(GpuSdlWakeStamp *stamp, BoatVec2 centre,
+    const BoatWakeObjects *player_objects, const BoatWakeObjects *traffic_objects,
+    bool stamping_enabled);
+bool gpu_sdl_wake_stamp_upload_in_copy_pass(GpuSdlWakeStamp *stamp, SDL_GPUCopyPass *copy,
+    SDL_GPUTransferBuffer **out_records_tb, SDL_GPUTransferBuffer **out_quads_tb);
+bool gpu_sdl_wake_stamp_record_pass(
+    GpuSdlWakeStamp *stamp, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *fallback_tex);
+SDL_GPUTexture *gpu_sdl_wake_stamp_records_texture(const GpuSdlWakeStamp *stamp);
+SDL_GPUTexture *gpu_sdl_wake_stamp_field_texture(const GpuSdlWakeStamp *stamp);
+
+// Internal water-history frame pass hooks (shared with gpu_sdl_scene.c).
+int gpu_sdl_water_history_advance_cmd(GpuSdlWaterHistory *history, SDL_GPUCommandBuffer *cmd,
+    const GpuSdlWaterHistoryInput *input, SDL_GPUTexture *fallback_tex);
+SDL_GPUTexture *gpu_sdl_water_history_texture(const GpuSdlWaterHistory *history);
 
 #endif

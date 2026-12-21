@@ -283,6 +283,163 @@ GpuSdlTexture *gpu_sdl_texture_upload_image(
     return tex;
 }
 
+GpuSdlTexture *gpu_sdl_texture_upload_image_mipmaps(
+    GpuSdlDevice *device, const BoatImage *image, bool repeat)
+{
+    if (!device || !device->gpu || !boat_image_is_valid(image)) {
+        return NULL;
+    }
+    int w = image->width;
+    int h = image->height;
+    uint32_t levels = 1u;
+    if (w > 1 && h > 1 && (w & (w - 1)) == 0 && (h & (h - 1)) == 0) {
+        int mw = w;
+        int mh = h;
+        while (mw > 1 || mh > 1) {
+            mw = mw > 1 ? mw / 2 : 1;
+            mh = mh > 1 ? mh / 2 : 1;
+            levels++;
+        }
+    }
+    if (levels == 1u) {
+        return gpu_sdl_texture_upload_image(device, image, repeat);
+    }
+
+    uint64_t total_bytes64 = 0;
+    {
+        int mw = w;
+        int mh = h;
+        for (uint32_t lvl = 0; lvl < levels; ++lvl) {
+            total_bytes64 += (uint64_t)mw * (uint64_t)mh * 4u;
+            mw = mw > 1 ? mw / 2 : 1;
+            mh = mh > 1 ? mh / 2 : 1;
+        }
+    }
+    if (total_bytes64 == 0 || total_bytes64 > UINT32_MAX) {
+        return NULL;
+    }
+    uint32_t total_bytes = (uint32_t)total_bytes64;
+
+    GpuSdlTexture *tex = calloc(1, sizeof(*tex));
+    if (!tex) {
+        return NULL;
+    }
+    tex->width = w;
+    tex->height = h;
+    tex->repeat = repeat;
+
+    SDL_GPUTextureCreateInfo info = {
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = (Uint32)w,
+        .height = (Uint32)h,
+        .layer_count_or_depth = 1,
+        .num_levels = levels,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    };
+    tex->texture = SDL_CreateGPUTexture(device->gpu, &info);
+    if (!tex->texture) {
+        gpu_sdl_device_set_error(device, "create mipmapped 2D texture");
+        free(tex);
+        return NULL;
+    }
+
+    SDL_GPUTransferBufferCreateInfo tinfo = {
+        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+        .size = total_bytes,
+    };
+    SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(device->gpu, &tinfo);
+    if (!upload) {
+        gpu_sdl_device_set_error(device, "create mipmap upload transfer buffer");
+        gpu_sdl_texture_destroy(device, tex);
+        return NULL;
+    }
+    uint8_t *mapped = SDL_MapGPUTransferBuffer(device->gpu, upload, false);
+    if (!mapped) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+        gpu_sdl_device_set_error(device, "map mipmap upload transfer buffer");
+        gpu_sdl_texture_destroy(device, tex);
+        return NULL;
+    }
+
+    uint32_t level_offsets[16] = { 0 };
+    uint32_t level_w[16] = { 0 };
+    uint32_t level_h[16] = { 0 };
+    uint32_t offset = 0;
+    uint32_t base_bytes = (uint32_t)((uint64_t)w * (uint64_t)h * 4u);
+    memcpy(mapped, image->pixels, base_bytes);
+    level_offsets[0] = 0;
+    level_w[0] = (uint32_t)w;
+    level_h[0] = (uint32_t)h;
+    offset = base_bytes;
+
+    for (uint32_t lvl = 1; lvl < levels && lvl < 16u; ++lvl) {
+        uint32_t pw = level_w[lvl - 1];
+        uint32_t ph = level_h[lvl - 1];
+        uint32_t cw = pw > 1u ? pw / 2u : 1u;
+        uint32_t ch = ph > 1u ? ph / 2u : 1u;
+        const uint8_t *src = mapped + level_offsets[lvl - 1];
+        uint8_t *dst = mapped + offset;
+        for (uint32_t y = 0; y < ch; ++y) {
+            uint32_t y0 = (y * 2u) % ph;
+            uint32_t y1 = (y * 2u + 1u) % ph;
+            for (uint32_t x = 0; x < cw; ++x) {
+                uint32_t x0 = (x * 2u) % pw;
+                uint32_t x1 = (x * 2u + 1u) % pw;
+                const uint8_t *p00 = src + ((size_t)y0 * pw + x0) * 4u;
+                const uint8_t *p10 = src + ((size_t)y0 * pw + x1) * 4u;
+                const uint8_t *p01 = src + ((size_t)y1 * pw + x0) * 4u;
+                const uint8_t *p11 = src + ((size_t)y1 * pw + x1) * 4u;
+                uint8_t *out = dst + ((size_t)y * cw + x) * 4u;
+                for (int c = 0; c < 4; ++c) {
+                    out[c] = (uint8_t)(((unsigned)p00[c] + p10[c] + p01[c] + p11[c] + 2u) >> 2u);
+                }
+            }
+        }
+        level_offsets[lvl] = offset;
+        level_w[lvl] = cw;
+        level_h[lvl] = ch;
+        offset += cw * ch * 4u;
+    }
+    SDL_UnmapGPUTransferBuffer(device->gpu, upload);
+
+    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device->gpu);
+    if (!cmd) {
+        SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+        gpu_sdl_device_set_error(device, "acquire mipmap upload command buffer");
+        gpu_sdl_texture_destroy(device, tex);
+        return NULL;
+    }
+    SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+    for (uint32_t lvl = 0; lvl < levels && lvl < 16u; ++lvl) {
+        SDL_UploadToGPUTexture(copy,
+            &(SDL_GPUTextureTransferInfo) {
+                .transfer_buffer = upload,
+                .offset = level_offsets[lvl],
+                .pixels_per_row = level_w[lvl],
+                .rows_per_layer = level_h[lvl],
+            },
+            &(SDL_GPUTextureRegion) {
+                .texture = tex->texture,
+                .mip_level = lvl,
+                .w = level_w[lvl],
+                .h = level_h[lvl],
+                .d = 1,
+            },
+            false);
+    }
+    SDL_EndGPUCopyPass(copy);
+    bool submitted = SDL_SubmitGPUCommandBuffer(cmd);
+    SDL_ReleaseGPUTransferBuffer(device->gpu, upload);
+    if (!submitted) {
+        gpu_sdl_device_set_error(device, "submit mipmap upload command buffer");
+        gpu_sdl_texture_destroy(device, tex);
+        return NULL;
+    }
+    return tex;
+}
+
 GpuSdlTexture *gpu_sdl_texture_create_white(GpuSdlDevice *device)
 {
     uint8_t white_px[4] = { 255, 255, 255, 255 };
