@@ -44,7 +44,7 @@ On macOS arm64, exported with the following command and built `terrain_bake` and
 `module_includes`. No visual changes or playback in this step.
 
 ```sh
-python3 tools/native_terrain.py --range --baseline assets/worlds/lofoten/world.pack --output build/range.terrain
+python3 tools/native_terrain.py --range --baseline tests/worldgen/lofoten-base/world.pack --output build/range.terrain
 ```
 
 [TerrainRange](../src/worldgen/terrain_field.h) stores the full 375 × 375 crop in simulation

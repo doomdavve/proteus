@@ -1,10 +1,11 @@
 # Tools and prototypes plan
 
-Status, 2026-12-20: TS1 and TS2 implemented on `plan/tools-studio` (local, no pull request); no tool
-moved or deleted. Open: user review of both steps and of the [tool list](#tool-list).
+Status, 2026-12-21: TS1–TS3 implemented on `plan/tools-studio` (local, no pull request); no tool
+moved or deleted. Open: user review of all three steps and of the [tool list](#tool-list), and the
+[example gaps](#example-gaps).
 Done when: `./studio` lists, explains and runs every developer tool with worked examples, a prototype can be started with one
 command, every tool has an owner or a removal condition, and the contract is in `docs/TOOLS.md`.
-Next: TS3, worked examples and discovery.
+Next: TS4, ownership and close.
 
 Owner of the shared visual host: [raylib exit plan](RAYLIB_EXIT_PLAN.md) (see [later](#later-not-in-this-plan)).
 
@@ -114,7 +115,7 @@ succeeds after the prototype is deleted. The `studio` test (29 cases, 0.2 s) pas
 `ctest --preset full` ran 707 tests: 692 passed and 15 timed out while the machine was stalled
 (milliseconds-long tests reported about 500 s). Rerunning the 15 tests that had failed passed them all (17 run).
 
-### TS3 — Worked examples and discovery
+### TS3 — Worked examples and discovery (implemented 2026-12-21)
 
 The real difficulty is knowing what each tool is for and how to call it. That knowledge is now
 scattered across documentation (`BOAT_FLAG.md` holds the flag review commands, `BOAT_HUD.md` the HUD
@@ -143,16 +144,41 @@ it waits until RE3 merges; their examples cover them meanwhile.
 Accept: for a sample of review tools, `./studio help` alone is enough to produce a useful image or
 check without opening the documentation.
 
-Progress, 2026-12-21: the mechanism is in place with four seed examples (`building_report`,
-`water_atlas_bake`, `boat_fleet_review`, `boat_benchmark`); examples for the rest of the `review`,
-`world` and `bench` tools are still to do, so TS3 is open. An entry's `examples` hold `args`,
-`shows` and, for the slow lane, `"test": true`; `"usage": true` marks tools whose `--help` was
-checked to print usage without starting work, and only those are run by `./studio help`.
+Verification, 2026-12-21, macOS arm64, Debug, GPU renderer: every catalogue example (63 on 37 tools)
+was run with `./studio run NAME N` and exited 0; examples changed after that pass were rerun.
+Image outputs were opened and checked for the review, apps and world sets (one or two images of each
+multi-image set). `ctest` for `studio` (40 cases), `studio_examples` (24 examples), `test_time`,
+`module_includes`, `platform_bridges` and `ci_lane_budget` passed. The full preset was not run, and
+the user has not reviewed the examples.
 
-Verification, 2026-12-21, macOS arm64, Debug: `ctest` for `studio`, `studio_examples` (the four
-seeds), `ci_lane_budget`, `test_time`, `module_includes` and `platform_bridges` passed. By hand:
-`./studio help`, `find` and an out-of-range `run`; `--help` output of the marked tools. The full
-preset was not run.
+For the accept line, `boat_hunt_review`, `title_backdrop`, `boat_plugin_review` and
+`harbor_review` were each run by pasting the first command from `./studio help NAME` into a
+checkout without `build/examples/`. Three wrote their image and one reported its replay check.
+This found that a pasted command did not create its output directory, unlike `run NAME N`;
+`run` now creates the parent of every `build/` argument.
+
+#### Example gaps
+
+A tool without an example cannot be run here without something that is missing:
+
+| Tools | Missing |
+| --- | --- |
+| `building_families`, `building_kit`, `outer_bridges`, `prepare_outer_map`, `prepare_terrain_dem`, `prepare_waterfront`, `prepare_adventure_sources`, `prepare_terrain_sources` | numpy, shapely or pyproj (not installed); some also need downloaded source data |
+| `generate_app_icons`, `generate_menu_fonts`, `generate_title_wordmark` | Pillow or Playwright; they also write into `assets/` |
+| `generate_audio`, `generate_acid_music`, `generate_boating_music`, `generate_gpu_textures` | no output option or check mode: they overwrite tracked assets |
+| `it_to_music_lua`, `validate_boat_session_record`, `compare_harbour`, `compare_performance_reports`, `summarize_graphics_benchmarks`, `test_timing` | an input file that is not tracked (module, recording, traces, report bundle, JUnit XML) |
+| `compare_terrain`, `skyline_measure`, `archipelago_exact` | bake directories produced by earlier commands |
+| `boat_benchmark_baseline` | a fix: it asserts `physics_revision == 7`, the game is at 9, so it fails after its first run |
+| `terrain_bake` | no command of its own; it reads a request on stdin from `native_terrain` |
+| `boat_bot` | a running server (`--discover` searches the network) |
+| `lsan_run` | Linux |
+| `music_am0_*` | a SunVox SDK archive or path, a browser or Windows; manual ones are never run by studio |
+| wake candidate tools other than coverage, encounters, turn probes and divergence design | long measurement or media runs, not quick safe examples |
+| manual probes (`boat_rtc_echo`, `raylib_exit_*`) | special builds |
+
+`world_review`'s example writes a new capture directory, so a second run needs another `--output`.
+Two historical reproduction commands for `native_terrain.py` named the shipped Lofoten pack,
+which it now refuses; they point to `tests/worldgen/lofoten-base/world.pack`.
 
 ### TS4 — Ownership and close
 

@@ -386,7 +386,7 @@ stamp outright would also need the competing pre-peak heights and limits.
   cmake --build build --target validate_terrain_field validate_terrain_mesh terrain_bake -j 6
   ctest --test-dir build -R '^(terrain_field|terrain_mesh|native_terrain|world_pack|world_recipe|module_includes|test_time)$' --output-on-failure
   python3 tools/native_terrain.py --baseline build/ng-baseline/world.pack --output build/ng8.terrain
-  python3 tools/native_terrain.py --baseline assets/worlds/lofoten/world.pack --output build/ng8-repeat.terrain
+  python3 tools/native_terrain.py --baseline tests/worldgen/lofoten-base/world.pack --output build/ng8-repeat.terrain
   cmp build/ng8.terrain build/ng8-repeat.terrain
   ./build/validate_terrain_mesh build/ng-baseline/world.pack build/ng6-native/world.pack build/ng8.terrain
   cc -std=c17 -ffp-contract=off -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Isrc \

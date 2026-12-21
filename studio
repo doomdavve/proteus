@@ -183,15 +183,17 @@ class Studio:
             say("studio: %s has no example %s. Its examples:" % (entry["name"], args[0]))
             self.print_examples(entry, sys.stderr)
             return None, 2
-        chosen = examples[number - 1]["args"]
-        for arg in chosen:  # outputs live under build/; their directory may not exist yet
-            value = arg.split("=", 1)[-1]
-            if value.startswith("build/"):
-                (self.root / value).parent.mkdir(parents=True, exist_ok=True)
-        args = chosen + args[1:]
+        args = examples[number - 1]["args"] + args[1:]
         say("studio: example %d: %s"
             % (number, shlex.join(["./studio", "run", entry["name"]] + args)))
         return args, None
+
+    def make_output_dirs(self, args):
+        """Outputs live under build/ and most C tools do not create the directory they write in."""
+        for arg in args:
+            value = arg.split("=", 1)[-1]
+            if value.startswith("build/") and ".." not in value.split("/"):
+                (self.root / value).parent.mkdir(parents=True, exist_ok=True)
 
     def list(self, group=None):
         if group == "prototypes" and not any(e["group"] == group for e in self.entries):
@@ -307,6 +309,7 @@ class Studio:
         argv = self.command(entry)
         if argv is None:
             return 1
+        self.make_output_dirs(args)
         code = self.run(argv + args, cwd=str(self.root))
         return 128 - code if code < 0 else code  # death by signal N exits 128+N
 

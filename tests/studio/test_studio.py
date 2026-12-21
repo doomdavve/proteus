@@ -31,7 +31,10 @@ FIELDS = {"name", "group", "path", "about", "target", "doc", "until", "manual", 
           "examples"}
 EXAMPLE_FIELDS = {"args", "shows", "test"}
 # The value of these options is a file or directory the tool writes.
-OUTPUT_OPTIONS = {"-o", "--out", "--output", "--screenshot", "--preview", "--save", "--data-dir"}
+OUTPUT_OPTIONS = {"-o", "--out", "--output", "--screenshot", "--preview", "--save", "--data-dir",
+                  "--write-wav"}
+# An OpenStreetMap id names a building, not a file.
+OSM_ID = re.compile(r"(way|relation|node)/[0-9]+\Z")
 REQUIRED = {"name", "group", "path", "about"}
 
 
@@ -62,6 +65,8 @@ def bad_paths(args):
         is_output = output or (eq and option in OUTPUT_OPTIONS)
         output = arg in OUTPUT_OPTIONS
         if output:
+            continue
+        if not is_output and OSM_ID.match(value):
             continue
         if not is_output and not re.search(r"/|\.[a-z][a-z0-9]{1,4}\Z", value):
             continue
@@ -125,9 +130,10 @@ class Catalogue(unittest.TestCase):
 
     def test_the_path_check_finds_outputs_outside_build(self):
         self.assertEqual([], bad_paths(["--screenshot", "build/a.png", "--check", "tools/catalog.json",
-                                        "--out=build/b", "--map", "river", "--time", "1.5"]))
+                                        "--out=build/b", "way/12", "--map", "river", "--time", "1.5"]))
         for bad in (["--screenshot", "a.png"], ["--out", "tools/catalog.json"], ["--output=out"],
-                    ["new.png"], ["docs/new/file"], ["build/../x.png"], ["/tmp/x.png"]):
+                    ["new.png"], ["docs/new/file"], ["build/../x.png"], ["/tmp/x.png"],
+                    ["--output", "way/12"], ["--write-wav", "a.wav"]):
             self.assertNotEqual([], bad_paths(bad), bad)
 
     def test_one_entry_per_line_in_order(self):
@@ -269,6 +275,12 @@ class Launcher(unittest.TestCase):
         self.assertEqual(["--shot", "build/ex/a.png", "--waves", "2"], self.calls[-1][0][1:])
         self.assertIn("./studio run prog --shot build/ex/a.png --waves 2", err)
         self.assertTrue((self.root / "build" / "ex").is_dir())
+
+    def test_a_pasted_example_command_gets_its_output_directory(self):
+        code = self.go("run", "prog", "--shot", "build/new/a.png", "--out=build/o/b", built=True)[0]
+        self.assertEqual(0, code)
+        self.assertTrue((self.root / "build" / "new").is_dir())
+        self.assertTrue((self.root / "build" / "o").is_dir())
 
     def test_example_number_out_of_range_lists_them_and_builds_nothing(self):
         for number in ("0", "3"):
