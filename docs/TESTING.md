@@ -487,6 +487,16 @@ works. GPU tests share `RESOURCE_LOCK gpu`: they run one at a time, but CPU test
 beside them. CTest also runs the fixture setups a selected test requires, so a quick run can
 include a slow setup such as `boat_replay`.
 
+**Catalogue examples.** `studio` (quick) checks `tools/catalog.json`, including that example
+outputs stay under `build/`. `studio_examples` (slow, `cpu`; not in `ci`) runs every example marked
+`"test": true` through `./studio`'s own expansion against the configured build directory. It builds
+nothing, so build first. Mark only examples that finish quickly and need no display, GPU, audio,
+network or untracked input.
+
+```sh
+ctest --test-dir build -R '^studio' --output-on-failure
+```
+
 **Case tests.** The heavy validators are tables of small cases (`tests/support/boat_test_cases.h`).
 `proteus_add_case_tests(prefix target LABELS ...)` in a `tests/<module>/tests.cmake` lists a target's cases
 after each build (`target --list`) and registers each as its own test, `prefix.case`, so cases

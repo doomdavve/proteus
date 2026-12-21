@@ -27,7 +27,11 @@ spec = importlib.util.spec_from_loader("studio", loader)
 studio = importlib.util.module_from_spec(spec)
 loader.exec_module(studio)
 
-FIELDS = {"name", "group", "path", "about", "target", "doc", "until", "manual"}
+FIELDS = {"name", "group", "path", "about", "target", "doc", "until", "manual", "usage",
+          "examples"}
+EXAMPLE_FIELDS = {"args", "shows", "test"}
+# The value of these options is a file or directory the tool writes.
+OUTPUT_OPTIONS = {"-o", "--out", "--output", "--screenshot", "--preview", "--save", "--data-dir"}
 REQUIRED = {"name", "group", "path", "about"}
 
 
@@ -45,6 +49,27 @@ def cmake_text():
     for sub in ("tools", "apps", "cmake", "tests", "src"):
         files += list((ROOT / sub).rglob("CMakeLists.txt")) + list((ROOT / sub).rglob("*.cmake"))
     return "\n".join(f.read_text(encoding="utf-8") for f in files)
+
+
+def bad_paths(args):
+    """Arguments that could write outside build/: output option values must be under build/, and
+    any other path-like argument must be under build/ or name an existing input."""
+    bad, output = [], False
+    for arg in args:
+        option, eq, value = arg.partition("=")
+        if not eq:
+            value = arg
+        is_output = output or (eq and option in OUTPUT_OPTIONS)
+        output = arg in OUTPUT_OPTIONS
+        if output:
+            continue
+        if not is_output and not re.search(r"/|\.[a-z][a-z0-9]{1,4}\Z", value):
+            continue
+        inside = value.startswith("build/") and ".." not in value.split("/")
+        is_input = not value.startswith("/") and ".." not in value and (ROOT / value).exists()
+        if not inside and (is_output or not is_input):
+            bad.append(arg)
+    return bad
 
 
 class Catalogue(unittest.TestCase):
@@ -76,7 +101,34 @@ class Catalogue(unittest.TestCase):
             self.assertEqual(set(), set(e) - FIELDS, e["name"])
             self.assertIn(e["group"], studio.GROUPS, e["name"])
             self.assertTrue(e["about"].endswith("."), e["name"])
-            self.assertTrue(all(isinstance(v, str) and v for v in e.values()), e["name"])
+            self.assertTrue(all(isinstance(v, str) and v for k, v in e.items()
+                                if k not in ("usage", "examples")), e["name"])
+            self.assertIs(True, e.get("usage", True), e["name"])
+            if e.get("usage"):
+                self.assertNotIn("manual", e, e["name"])
+
+    def test_examples_are_well_formed(self):
+        for e in self.entries:
+            if "examples" not in e:
+                continue
+            self.assertNotEqual("support", e["group"], e["name"])
+            self.assertIn(len(e["examples"]), (1, 2, 3), e["name"])
+            for x in e["examples"]:
+                self.assertEqual(set(), set(x) - EXAMPLE_FIELDS, e["name"])
+                self.assertTrue(isinstance(x["args"], list), e["name"])
+                self.assertTrue(all(isinstance(a, str) and a for a in x["args"]), e["name"])
+                self.assertTrue(x["shows"].endswith(".") and "\n" not in x["shows"], e["name"])
+                self.assertIs(True, x.get("test", True), e["name"])
+                if "manual" in e:
+                    self.assertNotIn("test", x, e["name"])
+                self.assertEqual([], bad_paths(x["args"]), e["name"])
+
+    def test_the_path_check_finds_outputs_outside_build(self):
+        self.assertEqual([], bad_paths(["--screenshot", "build/a.png", "--check", "tools/catalog.json",
+                                        "--out=build/b", "--map", "river", "--time", "1.5"]))
+        for bad in (["--screenshot", "a.png"], ["--out", "tools/catalog.json"], ["--output=out"],
+                    ["new.png"], ["docs/new/file"], ["build/../x.png"], ["/tmp/x.png"]):
+            self.assertNotEqual([], bad_paths(bad), bad)
 
     def test_one_entry_per_line_in_order(self):
         lines = self.text.splitlines()
@@ -110,7 +162,9 @@ class Catalogue(unittest.TestCase):
 ENTRIES = [
     {"name": "hello", "group": "dev", "path": "tools/hello.py", "about": "Prints."},
     {"name": "prog", "group": "review", "path": "tools/prog.c", "about": "A program.",
-     "target": "prog"},
+     "target": "prog", "usage": True,
+     "examples": [{"args": ["--shot", "build/ex/a.png"], "shows": "Takes a Picture."},
+                  {"args": ["--check"], "shows": "Checks."}]},
     {"name": "ship", "group": "release", "path": "tools/ship.py", "about": "Ships.",
      "doc": "docs/RELEASES.md", "manual": "it publishes"},
     {"name": "helper", "group": "support", "path": "tools/helper.py", "about": "Imported."},
@@ -127,7 +181,7 @@ class Launcher(unittest.TestCase):
         self.calls = []
         self.codes = {}  # first argv word -> exit code; default 0
 
-    def runner(self, argv, cwd=None, stdout=None):
+    def runner(self, argv, cwd=None, stdout=None, stderr=None):
         self.calls.append((list(argv), cwd))
         kind = "cmake" if argv[0] == "cmake" else "tool"
         return self.codes.get(kind, 0)
@@ -208,6 +262,58 @@ class Launcher(unittest.TestCase):
         code, _, _ = self.go("build", "prog", built=True)
         self.assertEqual(0, code)
         self.assertEqual(1, len(self.calls))
+
+    def test_example_number_expands_and_appends_arguments(self):
+        code, _, err = self.go("run", "prog", "1", "--waves", "2", built=True)
+        self.assertEqual(0, code)
+        self.assertEqual(["--shot", "build/ex/a.png", "--waves", "2"], self.calls[-1][0][1:])
+        self.assertIn("./studio run prog --shot build/ex/a.png --waves 2", err)
+        self.assertTrue((self.root / "build" / "ex").is_dir())
+
+    def test_example_number_out_of_range_lists_them_and_builds_nothing(self):
+        for number in ("0", "3"):
+            code, out, err = self.go("run", "prog", number, built=True)
+            self.assertEqual(2, code)
+            self.assertIn("Checks.", err)
+        self.assertEqual([], self.calls)
+
+    def test_double_dash_passes_a_literal_number(self):
+        self.go("run", "prog", "--", "3", built=True)
+        self.assertEqual(["3"], self.calls[-1][0][1:])
+        self.go("run", "prog", "--", "x", built=True)
+        self.assertEqual(["--", "x"], self.calls[-1][0][1:])
+
+    def test_number_passes_through_without_examples(self):
+        self.go("run", "hello", "1", "--", "2")
+        self.assertEqual(["1", "--", "2"], self.calls[-1][0][2:])
+
+    def test_help_shows_examples_and_builds_nothing(self):
+        code, out, _ = self.go("help", "prog")
+        self.assertEqual(0, code)
+        self.assertIn("./studio run prog --shot build/ex/a.png", out)
+        self.assertIn("./studio run prog --help", out)  # not built: says how to see usage
+        self.assertEqual([], self.calls)
+
+    def test_help_asks_a_built_usage_tool_for_help(self):
+        self.assertEqual(0, self.go("help", "prog", built=True)[0])
+        self.assertEqual([[str(self.root / "build" / "prog"), "--help"]], [c[0] for c in self.calls])
+
+    def test_help_executes_nothing_without_the_usage_mark_or_when_manual(self):
+        for name in ("hello", "ship", "helper"):
+            self.assertEqual(0, self.go("help", name, built=True)[0])
+        self.assertIn("it publishes", self.go("help", "ship")[1])
+        self.assertEqual([], self.calls)
+        self.assertEqual(2, self.go("help", "nonesuch")[0])
+
+    def test_find_needs_every_word_and_searches_examples(self):
+        code, out, _ = self.go("find", "PICTURE", "review")
+        self.assertEqual(0, code)
+        self.assertIn("prog", out)
+        self.assertNotIn("hello", out)
+        self.assertIn("helper", self.go("find", "imported")[1])
+        code, out, err = self.go("find", "picture", "nonesuch")
+        self.assertEqual((1, ""), (code, out))
+        self.assertIn("nothing matches", err)
 
     def test_build_dir_option_before_command(self):
         s = studio.Studio(root=self.root, build_dir="elsewhere", run=self.runner)

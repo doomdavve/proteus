@@ -4,13 +4,17 @@
     ./studio [--build-dir DIR] [list [GROUP]]
     ./studio [--build-dir DIR] build NAME
     ./studio new NAME [QUESTION]
-    ./studio [--build-dir DIR] run NAME [ARGS...]
+    ./studio [--build-dir DIR] help NAME
+    ./studio find WORD...
+    ./studio [--build-dir DIR] run NAME [N] [ARGS...]
 
 Everything after NAME goes to the tool verbatim, options such as --help included. Relative paths
 (the build directory and the tool's own arguments) resolve from the repository root, where the
 tool also runs. Studio's own messages and the build output go to stderr, so a tool's stdout stays
 clean. `new` starts a prototype in prototypes/NAME/; prototypes are found from their directories,
-not the catalogue. Release tools are listed but refused: publishing is always a direct command.
+not the catalogue. `help` shows a tool's examples, `find` searches names, descriptions and examples,
+and `run NAME N` runs example N with any further arguments appended (`run NAME -- 3` passes 3 to the
+tool). Release tools are listed but refused: publishing is always a direct command.
 Standard library only.
 """
 
@@ -19,6 +23,7 @@ import difflib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +34,7 @@ GROUPS = ["review", "world", "assets", "bench", "net", "plugin", "release", "dev
 HIDDEN_GROUPS = ["support"]  # listed only when asked for by name
 PROTOTYPES = "prototypes"
 NAME_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
+INTEGER_RE = re.compile(r"[0-9]+\Z")
 NO_QUESTION = "TODO: state the one question this prototype answers."
 
 
@@ -109,6 +115,83 @@ class Studio:
         return None
 
     # -- commands ---------------------------------------------------------------------------
+
+    def search(self, words):
+        """Entries whose name, description, group or examples contain every word."""
+        found = []
+        for e in self.entries:
+            text = [e["name"], e["about"], e["group"]]
+            for example in e.get("examples", []):
+                text += [example["shows"]] + example["args"]
+            text = " ".join(text).lower()
+            if all(word.lower() in text for word in words):
+                found.append(e)
+        if not found:
+            say("studio: nothing matches '%s'. Try fewer or shorter words, or './studio list'."
+                % " ".join(words))
+            return 1
+        width = max(len(e["name"]) for e in found)
+        for e in found:
+            print("%-*s  [%s] %s" % (width, e["name"], e["group"], e["about"]))
+        print("\n'./studio help NAME' shows examples.")
+        return 0
+
+    def print_examples(self, entry, out=None):
+        for n, example in enumerate(entry["examples"], 1):
+            print("  %d. %s" % (n, example["shows"]), file=out)
+            print("     %s" % shlex.join(["./studio", "run", entry["name"]] + example["args"]),
+                  file=out)
+
+    def help(self, name):
+        """Describe one tool. Only `usage` entries are executed, with --help; nothing is built."""
+        entry = self.find(name)
+        if entry is None:
+            return 2
+        print("%s (%s)\n%s" % (entry["name"], entry["group"], entry["about"]))
+        print("Source: %s" % entry["path"])
+        if "manual" in entry:
+            print("Manual, not run by studio: %s." % entry["manual"])
+        if "examples" in entry:
+            print("\nExamples ('./studio run %s N' runs example N):" % name)
+            self.print_examples(entry)
+        if "doc" in entry:
+            print("\nDocumentation: %s" % entry["doc"])
+        if "until" in entry:
+            print("Keep until: %s" % entry["until"])
+        if entry.get("usage") and "manual" not in entry:
+            if entry.get("target") and self.binary(entry["target"]) is None:
+                print("\nNot built yet. './studio run %s --help' builds it and shows its options."
+                      % name)
+            else:
+                print("\nThe tool's own --help:", flush=True)
+                # Some C tools print usage to stderr and exit nonzero; both are fine here.
+                self.run(self.command(entry) + ["--help"], cwd=str(self.root),
+                         stderr=subprocess.STDOUT)
+        return 0
+
+    def select_example(self, entry, args):
+        """(tool arguments, exit code): expands a leading example number."""
+        examples = entry.get("examples")
+        if not examples or not args:
+            return args, None
+        if args[0] == "--" and len(args) > 1 and INTEGER_RE.match(args[1]):
+            return args[1:], None
+        if not INTEGER_RE.match(args[0]):
+            return args, None
+        number = int(args[0])
+        if not 1 <= number <= len(examples):
+            say("studio: %s has no example %s. Its examples:" % (entry["name"], args[0]))
+            self.print_examples(entry, sys.stderr)
+            return None, 2
+        chosen = examples[number - 1]["args"]
+        for arg in chosen:  # outputs live under build/; their directory may not exist yet
+            value = arg.split("=", 1)[-1]
+            if value.startswith("build/"):
+                (self.root / value).parent.mkdir(parents=True, exist_ok=True)
+        args = chosen + args[1:]
+        say("studio: example %d: %s"
+            % (number, shlex.join(["./studio", "run", entry["name"]] + args)))
+        return args, None
 
     def list(self, group=None):
         if group == "prototypes" and not any(e["group"] == group for e in self.entries):
@@ -215,13 +298,16 @@ class Studio:
         if entry["group"] in HIDDEN_GROUPS:
             say("studio: %s is a support file, not a command (%s)." % (name, entry["path"]))
             return 2
+        args, code = self.select_example(entry, list(args))
+        if code is not None:
+            return code
         code = self.build(entry)
         if code != 0:
             return code
         argv = self.command(entry)
         if argv is None:
             return 1
-        code = self.run(argv + list(args), cwd=str(self.root))
+        code = self.run(argv + args, cwd=str(self.root))
         return 128 - code if code < 0 else code  # death by signal N exits 128+N
 
     def build_tool(self, name):
@@ -260,12 +346,19 @@ def main(argv, studio=None):
         return studio.list(rest[0] if rest else None)
     if command == "new" and 1 <= len(rest) <= 2:
         return studio.new(*rest)
+    if command == "help" and len(rest) <= 1:
+        if rest:
+            return studio.help(rest[0])
+        print(__doc__.strip())
+        return 0
+    if command == "find" and rest:
+        return studio.search(rest)
     if command == "run" and rest:
         return studio.run_tool(rest[0], rest[1:])
     if command == "build" and len(rest) == 1:
         return studio.build_tool(rest[0])
-    say("usage: ./studio [--build-dir DIR] list [GROUP] | build NAME | new NAME [QUESTION]"
-        " | run NAME [ARGS...]")
+    say("usage: ./studio [--build-dir DIR] list [GROUP] | help NAME | find WORD..."
+        " | build NAME | new NAME [QUESTION] | run NAME [N] [ARGS...]")
     return 2
 
 

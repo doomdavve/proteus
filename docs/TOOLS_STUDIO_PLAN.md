@@ -143,6 +143,17 @@ it waits until RE3 merges; their examples cover them meanwhile.
 Accept: for a sample of review tools, `./studio help` alone is enough to produce a useful image or
 check without opening the documentation.
 
+Progress, 2026-12-21: the mechanism is in place with four seed examples (`building_report`,
+`water_atlas_bake`, `boat_fleet_review`, `boat_benchmark`); examples for the rest of the `review`,
+`world` and `bench` tools are still to do, so TS3 is open. An entry's `examples` hold `args`,
+`shows` and, for the slow lane, `"test": true`; `"usage": true` marks tools whose `--help` was
+checked to print usage without starting work, and only those are run by `./studio help`.
+
+Verification, 2026-12-21, macOS arm64, Debug: `ctest` for `studio`, `studio_examples` (the four
+seeds), `ci_lane_budget`, `test_time`, `module_includes` and `platform_bridges` passed. By hand:
+`./studio help`, `find` and an out-of-range `run`; `--help` output of the marked tools. The full
+preset was not run.
+
 ### TS4 — Ownership and close
 
 - Put each `until` condition below in the catalogue, and tell the owning plan's closing step to
