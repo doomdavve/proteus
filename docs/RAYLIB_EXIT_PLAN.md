@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete (2026-12-13), ready for user approval and PR integration before branching RE3.
-Current milestone: RE2 closed on `feat/raylib-exit-m2`; simulation, net, scenery, plugin, work-session, server/bot and asset-bake targets are raylib-free with enforced boundary and link guards.
-Open: RE3–RE5 migration, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1 complete on `feat/raylib-exit-m3` (2026-12-21).
+Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene`, `proteus_boat_session` and native `proteus_sdl_shell` (trimmed static SDL 3.4.22) are raylib-free while `wake_velocity` remains runnable on raylib.
+Open: RE3.2–RE3.5 (`SDL_GPU` rendering, `SDL_shadercross` pinning, UI/font cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.1 (after PR integration: scene boundary and minimal trimmed SDL3 window/event/clock shell).
+Next: RE3.2 (port boat/scenery geometry, vertex color, depth/culling, instancing, textures and low-resolution nearest-neighbour presentation to `SDL_GPU` over `proteus_sdl_shell`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -450,11 +450,48 @@ Windows x64, Vulkan on Linux x64/arm64; optional Web / WebGPU-only deferred) and
 SDL3 window/event/clock shell (RE4.1 subset) into RE3.1–RE3.2 alongside the runnable raylib
 baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal bridging.
 
-- **RE3.1 Scene boundary and minimal SDL3 shell:** Remove raylib resource types from renderer
-  interfaces; define resource ownership/lifetime and camera/matrix conventions using the real
-  shared frame, and wire trimmed static SDL 3.4.22 into CMake for a minimal window/event/clock
-  shell alongside the runnable raylib path. Keep scene evaluation independent and CPU capture
-  display-free.
+- **RE3.1 Scene boundary and minimal SDL3 shell (complete 2026-12-21 on `feat/raylib-exit-m3`):**
+  - **RE3.1a (`proteus_scene` / `proteus_boat_session`):** Isolated raylib-free scene evaluation,
+    software 3D rasterizer (`renderer3d`), boat/course/cargo/archipelago views, water meshes,
+    minimap, lighting/grade/lights, and map-bound waterfront scenery into `proteus_scene`
+    (linking `proteus_boat_core`, `proteus_boat_scenery`, `proteus_image`) and moved
+    single-player session/replay (`proteus_boat_session`) off `raylib`, adding both to
+    `PROTEUS_RAYLIB_FREE_TARGETS` and `REQUIRED_TARGETS`. Raylib UI/GPU consumers (`proteus_render`,
+    `proteus_gpu`) remain cleanly separated and convert at the boundary via
+    `src/render/boat_raylib_types.h`.
+  - **RE3.1b (trimmed SDL 3.4.22 + `proteus_sdl_shell`):** Wired pinned SDL 3.4.22
+    (`4efb4a0d95e8187a77f2574d197e6843e483c5bf`, SHA-256 `712c9ca4...`) via `cmake/Sdl3.cmake`
+    under `if(NOT EMSCRIPTEN)` (with top-level `enable_language(OBJC)` on `APPLE` and trimmed
+    subsystems: `SDL_STATIC=ON`, `SDL_SHARED=OFF`, `SDL_VIDEO=ON`, `SDL_GPU=ON`, `SDL_AUDIO=ON`,
+    `SDL_JOYSTICK=ON`; `RENDER`/`CAMERA`/`DIALOG`/`TRAY`/`HAPTIC`/`SENSOR`/`TESTS`/`EXAMPLES`
+    `OFF`). Added raylib-free `proteus_sdl_shell` (`src/platform/sdl_shell.[ch]`, linking
+    `PRIVATE SDL3::SDL3-static` and keeping `<SDL3/SDL.h>` out of `sdl_shell.h` via an opaque
+    `typedef struct SDL_Window SDL_Window;` forward declaration) providing ref-counted
+    `SDL_InitSubSystem(SDL_INIT_VIDEO)` window lifecycle, `ProteusSdlFrameEvents` + pure
+    `proteus_sdl_shell_state_apply_*` / `proteus_sdl_shell_normalize_config` transitions, and
+    `proteus_sdl_clock_{now_ns,step_seconds}` / `proteus_sdl_delay_ns`. Registered
+    `proteus_sdl_shell` in `PROTEUS_RAYLIB_FREE_TARGETS` and `REQUIRED_TARGETS` (permitting
+    SDL3's macOS `Cocoa`/`IOKit` frameworks only on `SDL_PLATFORM_TARGETS` while keeping them
+    forbidden on all headless targets). Added display-free `sdl_shell` unit tests
+    (`tests/platform/validate_sdl_shell.c`) plus opt-in `sdl_shell_window` under
+    `PROTEUS_GPU_TESTS`.
+  - **Ownership & matrix conventions for RE3.2:** `BoatMat4` (`src/core/boat_types.h`) stores
+    elements row-major in struct fields (Y-up, right-handed world space, CCW winding,
+    `-ffp-contract=off` separate float rounding) and transposes to column-major on GPU upload;
+    `View3D` (`src/render/renderer3d.h`) uses `+Z` forward, `+X` right, `+Y` up and vertical
+    radians FOV. `ProteusSdlShell` owns `SDL_Window *` and video subsystem ref-count; `SDL_GPU`
+    claims and releases the swapchain via `proteus_sdl_shell_window(&shell)` without exposing
+    `<SDL3/SDL.h>` in non-GPU headers.
+  - *Verified (2026-12-21, macOS arm64 Debug, offline `FETCHCONTENT_SOURCE_DIR_*` + `PROTEUS_SUNVOX_SDK`):*
+    warning-clean full build (0 project warnings; 0 SDL3 warnings), `clang-format --dry-run --Werror`
+    clean on `sdl_shell.[ch]` and `validate_sdl_shell.c`, `ctest --preset quick -E '^boat_net_enet\.'`
+    (**461/461 passed**), targeted checks (`sdl_shell`, `test_time`, `module_includes`,
+    `module_includes_self_test`, `raylib_free_targets`, `raylib_free_targets_self_test`,
+    `platform_bridges`, `platform_bridges_detects` — **8/8 passed**), and CPU capture
+    `./build/wake_velocity --no-audio --renderer cpu --screenshot build/logs/re31b_basin.png --time 3`
+    matching RE1.2/RE2.5 SHA-256 (`9a46e56fdaae71787364ea31c5ed8da77a56e26d7684d46fccfc9d514a2a9c1b`).
+    Live `sdl_shell_window` (`PROTEUS_GPU_TESTS=ON`) and full/ENet socket suite remain unrun in
+    this step.
 - **RE3.2 Basic `SDL_GPU` graphics:** Port boat/scenery geometry, vertex color, depth/culling,
   instancing, textures and low-resolution nearest-neighbour presentation to `SDL_GPU` over the
   RE3.1 SDL3 window shell.

@@ -154,6 +154,7 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_bmfont
   proteus_scene
   proteus_boat_session
+  proteus_sdl_shell
   boat_server
   boat_bot
   water_atlas_bake
