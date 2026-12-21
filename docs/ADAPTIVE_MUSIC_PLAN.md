@@ -123,7 +123,7 @@ explicit PR approval. Each step updates this plan with status, evidence, limits 
 | AM2 | Host musical scheduler and plugin control transactions; phrase-boundary changes, reversed requests during held notes, smoothing, fixed-seed output and bounded failure/reload/Undo behaviour. Add phrase callbacks only if the musical experiment needs them. | Implemented, verified and user-accepted on macOS (2026-12-01); PR opened for CI |
 | AM3 | Integrate one game context and local selection with Off/fallback/focus behaviour; complete native/browser package loading and room ownership/reference resolution. Demonstrate a second package changing musical content without C edits. | Implemented and locally verified on macOS (AM3.1–AM3.6, 2026-12-01); Windows MSVC, live Wasm/browser playback, and human listening open |
 | AM4 | Qualify native/browser playback, CPU/memory/download size, latency, stalls and repeated reloads; perform human listening with engine/water active and collect musical acceptance. | Planned |
-| AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, then close the plan. | Planned |
+| AM5 | Move implemented contract into PLUGIN_API.md and playback/authoring behaviour into MUSIC.md, update commands/discovery/user guides, resolve or explicitly defer leftovers, remove the `music_am0_*` probes from `tools/` and the [tool catalogue](TOOLS.md), then close the plan. | Planned |
 
 AM1 listening asks: is the motif recognisable in both moods, is their emotional difference
 clear without simply adding drums or volume, and can one motif edit be heard in both versions?

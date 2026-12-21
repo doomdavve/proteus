@@ -1,11 +1,11 @@
 # Tools and prototypes plan
 
-Status, 2026-12-21: TS1–TS3 implemented on `plan/tools-studio` (local, no pull request); no tool
-moved or deleted. Open: user review of all three steps and of the [tool list](#tool-list), and the
-[example gaps](#example-gaps).
+Status, 2026-12-21: implementation complete (TS1–TS4) on `plan/tools-studio`, local, no pull request;
+no tool moved or deleted. The contract is in [the tools spec](TOOLS.md).
+Open: user review and merge; the full test preset (pending, a separate verification run); the [leftovers](#leftovers).
 Done when: `./studio` lists, explains and runs every developer tool with worked examples, a prototype can be started with one
 command, every tool has an owner or a removal condition, and the contract is in `docs/TOOLS.md`.
-Next: TS4, ownership and close.
+Next: full verification, then user review.
 
 Owner of the shared visual host: [raylib exit plan](RAYLIB_EXIT_PLAN.md) (see [later](#later-not-in-this-plan)).
 
@@ -20,15 +20,9 @@ It leaves the wake research, adaptive music and raylib exit loops, and their too
 
 ## Decision: group by catalogue, not by folder
 
-Tools stay at their current paths for now. The catalogue supplies the groups. Moving files costs more
-than it first appears:
-
-- RE3 is editing the visual C tools, and will edit more of them.
-- World scripts write their own path (`tools/generate_archipelago.py`) into shipped headers and
-  manifests, so moving them changes baked bytes or leaves a false label.
-- Scripts import each other as siblings, tests add `tools/` to `sys.path`, and release workflows
-  and existing agent workspaces name tool paths.
-- Wake evidence manifests record source paths with their hashes.
+Tools stay at their current paths for now; the catalogue supplies the groups. The
+[spec](TOOLS.md#why-paths-are-stable) says why moving costs more than it appears. At planning time
+there was one more reason: RE3 is editing the visual C tools, and will edit more of them.
 
 ## Staying clear of RE3
 
@@ -48,33 +42,8 @@ One branch, one commit per step, one pull request after approval.
 
 ### TS1 — Catalogue and launcher (implemented 2026-12-20)
 
-- `tools/catalog.json`: a JSON array with one entry per physical line (so branches do not conflict),
-  sorted by group, then name. Fields: `name` (unique, normally the file stem), `group`, `path`,
-  `about` (one sentence) and, as needed, `target` (CMake target of a C program), `doc`, `until`
-  (the condition for removing the tool) and `manual` (why `run` refuses it). There is no free-form
-  command: `.py` runs with the current interpreter, `.sh` with bash, a `target` runs the built binary.
-  Groups are `review`, `world`, `assets`, `bench`, `net`, `plugin`, `release`, `dev`, `research`,
-  `apps` and `support`. Importable modules without a command line, headers, secondary C sources and
-  data files are `support`, so every file git knows under `tools/` appears exactly once as a path.
-- `./studio`, a Python script using only the standard library:
-  - `./studio` or `./studio list [GROUP]` prints tools by group with a one-line description
-    (`support` only when named);
-  - `./studio run NAME [ARGS...]` configures the build directory if it has no `CMakeCache.txt`,
-    builds the target if there is one, then runs the tool from the repository root. Everything after
-    NAME, `--help` included, and the exit code pass through; a failed build stops the run. Studio's
-    messages and the build output go to stderr;
-  - `./studio build NAME` builds only; `--build-dir DIR` (before the command) selects another
-    build directory. An unknown name exits 2 with close matches.
-- `cargo_sandbox`, `dance_study` and `wake_study` appear under `apps`.
-- All `release` tools, the MSVC, PowerShell and HTML probes, `boat_rtc_echo` (only built with
-  `PROTEUS_WEBRTC`), `music_am0_native` (needs a SunVox path) and the `raylib_exit_probe` hosts are
-  `manual`: `run` prints the reason and documentation link, exits 1 and executes nothing, so
-  publishing is always a deliberate, direct command.
-- The `quick` test `studio` checks that every file under `tools/` is in the catalogue once, that
-  paths and links exist, names are unique, fields and groups are valid, the file is one entry per
-  line in order, release tools are manual and every `target` is defined in CMake. It also drives
-  the launcher against a fixture with an injected runner (argument and exit-code pass-through,
-  build failure, refusal, unknown name); it builds nothing.
+The catalogue (`tools/catalog.json`), the `./studio` launcher and the quick `studio` test
+([contract](TOOLS.md#catalogue)).
 
 Accept: `./studio run` works for one Python tool, one display-free C tool and one windowed tool. All
 existing commands still work unchanged.
@@ -89,20 +58,8 @@ preset was not run.
 
 ### TS2 — Prototypes (implemented 2026-12-20)
 
-- `./studio new NAME ["Question?"]` creates `prototypes/NAME/` with `NAME.c`, a minimal window and
-  loop copied from `prototypes/template.c`, and a `README.md` with the question and start date.
-  It never overwrites, and refuses the name of an existing tool.
-- `prototypes/CMakeLists.txt` makes a target `prototype_NAME` from each directory's C files, linked
-  with the renderer and boat libraries. Targets are native only and `EXCLUDE_FROM_ALL`, so a
-  broken prototype cannot fail the normal build or CI. A prototype has no `CMakeLists.txt` of its
-  own: an error there would stop the whole project from configuring.
-- `./studio run NAME` configures again before building, so a new prototype's target is found. An
-  existing build directory keeps its build type.
-- Prototypes need no tests, plan or documentation entry. Production code, tools and tests never
-  include or link them; the `studio` test checks this.
-- `./studio list prototypes` shows each question and its age. When the question is answered,
-  promote the code to a tool or the game, or delete the directory. Nothing is removed automatically.
-- The template uses raylib until RE3 supplies its replacement. Changing it is then one file.
+`./studio new`, `prototypes/` and its CMake targets ([contract](TOOLS.md#prototypes)). The template
+uses raylib until RE3 supplies its replacement; changing it is then one file.
 
 Accept: from `./studio new` to an open window takes two commands, and a prototype with a deliberate compile
 error leaves the default build and `ci` target passing.
@@ -117,29 +74,11 @@ succeeds after the prototype is deleted. The `studio` test (29 cases, 0.2 s) pas
 
 ### TS3 — Worked examples and discovery (implemented 2026-12-21)
 
-The real difficulty is knowing what each tool is for and how to call it. That knowledge is now
-scattered across documentation (`BOAT_FLAG.md` holds the flag review commands, `BOAT_HUD.md` the HUD
-ones, plans hold the rest), and some C tools have no usage text. Collect it in the catalogue, so a
-terminal, an agent or a later GUI all read the same source.
+Catalogue examples, `./studio help`, `find` and `run NAME N`, and the slow `studio_examples` test
+([contract](TOOLS.md#examples)). Documentation that lists tool commands can point to
+`./studio help NAME` instead of repeating them; change this only where a document is touched anyway.
 
-- **Examples.** Catalogue entries gain `examples`: one to three ready-to-run commands, each with
-  one line saying what it shows or checks (for example "flag at idle, CPU screenshot"). Take them
-  from commands already in the documentation where possible, and check each by running it. Start
-  with the `review`, `world` and `bench` groups; `support` entries get none.
-- **`./studio help NAME`** prints the description, numbered examples, documentation link, removal
-  condition and the tool's own usage text where it has one.
-- **`./studio find WORD...`** searches names, descriptions and examples, to answer "is there a tool
-  that...?"
-- **`./studio run NAME N`** runs example N, so the options need not be remembered. Further
-  arguments are appended.
-- **Keep examples honest.** The `studio` test checks that every example names its own tool and that
-  its output paths are under `build/`. A slow-lane test runs the examples that finish quickly and
-  need no display, so a changed option fails a test instead of silently making the docs wrong.
-- Documentation that lists tool commands can point to `./studio help NAME` instead of repeating
-  them; change this only where a document is touched anyway.
-
-Not in this step: adding `--help` to the C tools that lack it. That edits files RE3 is changing, so
-it waits until RE3 merges; their examples cover them meanwhile.
+Adding `--help` to the C tools that lack it was left out: it edits files RE3 is changing.
 
 Accept: for a sample of review tools, `./studio help` alone is enough to produce a useful image or
 check without opening the documentation.
@@ -176,17 +115,33 @@ A tool without an example cannot be run here without something that is missing:
 | wake candidate tools other than coverage, encounters, turn probes and divergence design | long measurement or media runs, not quick safe examples |
 | manual probes (`boat_rtc_echo`, `raylib_exit_*`) | special builds |
 
-`world_review`'s example writes a new capture directory, so a second run needs another `--output`.
+`world_review`'s example writes a new capture directory; to repeat it, append
+`--output build/examples/NEW` (the tool refuses an existing directory, and the catalogue cannot
+change that).
 Two historical reproduction commands for `native_terrain.py` named the shipped Lofoten pack,
 which it now refuses; they point to `tests/worldgen/lofoten-base/world.pack`.
 
-### TS4 — Ownership and close
+### TS4 — Ownership and close (implemented 2026-12-21)
 
-- Put each `until` condition below in the catalogue, and tell the owning plan's closing step to
-  remove those tools.
-- Write `docs/TOOLS.md` as the spec. Update `AGENTS.md` (layout, prototype rules), `README.md` and
-  the documentation index.
-- Run the full preset, close this plan and record leftovers.
+The catalogue carries the `until` conditions, for support files too, and `studio` requires one
+on every `research` entry. [Wake research](WAKE_RESEARCH_PLAN.md#r5--close-and-document-the-chosen-behavior)
+R5 and [adaptive music](ADAPTIVE_MUSIC_PLAN.md) AM5 say what to remove. [The spec](TOOLS.md) is
+written; `AGENTS.md`, `README.md` and the documentation index point to it.
+
+Verification, 2026-12-21, macOS arm64, Debug: `ctest` for `studio` (41 cases), `studio_examples`,
+`test_time`, `module_includes`, `platform_bridges` and `ci_lane_budget` passed. `world_review 1` with an
+appended `--output` ran and exited 0. The full preset
+result is **pending**. The user has not reviewed or accepted the work.
+
+## Leftovers
+
+- `--help` for the C tools that lack it, after RE3 merges.
+- After RE3 merges, add to [the raylib exit plan](RAYLIB_EXIT_PLAN.md)'s closing step: remove the
+  `raylib_exit_probe` tools and their catalogue lines. Not edited here because RE3 owns that plan.
+- The [example gaps](#example-gaps).
+- `tools/boat_benchmark_baseline.py` asserts `physics_revision == 7`; `BOAT_PHYSICS_REVISION` is 9,
+  so it fails after its first run. Not fixed: its owner decides whether to rebaseline.
+- The [GUI and visual host proposals, and folder moves](#later-not-in-this-plan).
 
 ## Tool list
 
@@ -195,25 +150,8 @@ which it now refuses; they point to `tests/worldgen/lofoten-base/world.pack`.
 elsewhere by name, but they produce shipped textures, icons and the `music-fjords` package. Keep them;
 the catalogue makes them visible.
 
-Names omit `tools/`. `*` stands for all tracked files that match.
-
-| Group | Keep |
-| --- | --- |
-| `review` | `boat_*_review.c`, `harbor_review.c`, `boat_race_trial.c`, `title_backdrop.c`, `gpu_fixture.c`, `wake_objects_review.c`, `music_audition.c`, `world_review.py`, `compare_harbour.*`, `compare_terrain.py` |
-| `world` | `generate_archipelago.py`, `archipelago_*.py`, `coast_*.py`, `world_*.py` (except `world_review.py`), `building_*`, `outer_*.py`, `prepare_*.py`, `map_pack.py`, `native_terrain.py`, `lofoten_ocean.py`, `saltvik.py`, `skyline_measure.py`, `compile_terrain_range.py`, `bake_diagnostics.py`, `recipes/*`, `terrain_bake.c`, `ambient_bake.c`, `water_atlas_bake.c` |
-| `assets` | `generate_audio.py`, `generate_acid_music.py`, `generate_boating_music.py`, `generate_gpu_textures.py`, `generate_app_icons.py`, `generate_menu_fonts.py`, `generate_title_wordmark.py`, `it_to_music_lua.py` |
-| `bench` | `boat_benchmark.c`, `boat_benchmark_baseline.py`, `boat_plugin_bench.c`, `measure_room_tick.py`, `compare_performance_reports.py`, `summarize_graphics_benchmarks.py`, `test_timing.py` |
-| `net` | `boat_bot.c`, `boat_rtc_echo.c`, `validate_boat_session_record.c` |
-| `plugin` | `plugin_author.py`, `plugin_schema.py`, `plugin_workspace.py`, `plugin_anchors.json`, `plugin_tools_README.txt` |
-| `release` | `cut_release.py`, `publish_release.sh`, `package_*.py`, `macos/*`, `windows/*`, `build_winterfell_web.sh`, `configure_web_endpoint.py`, `check_web_wasm.py` |
-| `dev` | `worktree_gc.py`, `lsan_run.sh`, `CMakeLists.txt` |
-| support files | `boat_race_plugin.*`, `boat_vessel_wake_gpu.c`, `music_am1_render.*` |
-
-| Group | Keep until | Files |
-| --- | --- | --- |
-| `research` | [Wake research](WAKE_RESEARCH_PLAN.md) closes. The user's basin comparison is still owed, and tests build these tools. At close, delete the rejected candidates and keep any audit that guards production wakes. | `wake_transport*`, `wake_geometry*`, `wake_capture*`, `wake_research*`, `wake_coverage.c`, `wake_encounters.c`, `wake_turn_probes.c`, `wake_divergence_design.py` |
-| `research` | [Adaptive music](ADAPTIVE_MUSIC_PLAN.md) closes its Windows and browser checks. | `music_am0_*` |
-| `research` | The [raylib exit](RAYLIB_EXIT_PLAN.md) owner no longer needs the RE1 candidate probes. | `raylib_exit_probe/*` |
+The list itself, with groups and removal conditions, is the catalogue: `./studio list` and
+`./studio list support`.
 
 ## Later, not in this plan
 

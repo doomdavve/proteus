@@ -153,6 +153,11 @@ class Catalogue(unittest.TestCase):
             if e["group"] == "release":
                 self.assertIn("manual", e, e["name"])
 
+    def test_research_tools_say_when_to_remove_them(self):
+        for e in self.entries:
+            if e["group"] == "research":
+                self.assertIn("until", e, e["name"])
+
     def test_targets_are_defined_in_cmake(self):
         defined = set(re.findall(r"add_executable\(\s*([\w$@{}]+)", cmake_text()))
         for e in self.entries:

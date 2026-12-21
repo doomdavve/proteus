@@ -61,7 +61,8 @@ cmake --build build -j
 `./studio` lists the developer tools in [tools/catalog.json](tools/catalog.json) by group and
 builds and runs one by name, for example `./studio run harbor_review --view marina`.
 `./studio find WORD...` searches them, `./studio help NAME` shows a tool's examples and
-`./studio run NAME 1` runs the first. `./studio new NAME "Question?"` starts a quick experiment in [prototypes/](prototypes/README.md).
+`./studio run NAME 1` runs the first. `./studio new NAME "Question?"` starts a quick experiment in
+[prototypes/](prototypes/README.md). The [tools spec](docs/TOOLS.md) has the rules.
 
 Start with [testing](docs/TESTING.md), the [scene and renderer guide](docs/3D.md),
 or [Lua gameplay plugins](docs/PLUGIN_API.md). There is room to work on boat feel,
