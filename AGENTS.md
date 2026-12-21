@@ -63,18 +63,16 @@ playground for iterating on effects, timing, audio, and presentation.
   `boat_plugin_host`) and reference packages; core and net never link it. The game's native
   `--plugin` glue is `apps/wake_velocity/wake_velocity_plugin.[ch]`.
   `docs/PLUGIN_API.md` owns the contract and `docs/PLUGIN_PLAN.md` the roadmap.
-- `studio`, `tools/catalog.json`: the developer tool catalogue (one entry per file under `tools/`, plus
-  the apps) and its launcher. `./studio list [GROUP]` groups the tools, `./studio run NAME [ARGS...]`
-  builds the target if there is one and runs the tool from the repository root. Add a new file
-  under `tools/` to the catalogue in the same change; the `studio` test names a missing entry.
-- `prototypes/NAME/`: quick experiments started with `./studio new NAME "Question?"`. They need no
-  tests or docs, stay out of the default build and CI, and nothing else may include or link them.
+- `tools/`, `tools/catalog.json`, `studio`: developer tools and their catalogue (one entry per file
+  under `tools/`, plus the apps), grouped by the catalogue rather than folders (`docs/TOOLS.md`).
+  `./studio list [GROUP]` lists them; `./studio run NAME [ARGS...]` builds the target, if any, and
+  runs the tool from the repository root. A new or removed file under `tools/` updates its catalogue
+  line in the same change (the `studio` test names a missing entry); a new tool gets an example that
+  has been run. Tool paths are stable.
 - `src/render/profiler.c`: rolling frame statistics and the F3 overlay.
-- `tools/` with `tools/catalog.json` and `./studio`: developer tools, grouped by the catalogue rather
-  than folders (`docs/TOOLS.md`). A new or removed file there updates its catalogue line; a new tool
-  gets an example that has been run. Tool paths are stable.
-- `prototypes/`: throwaway programs made by `./studio new`, one question each; not in the default
-  build or CI, and production code, tools and tests never depend on them.
+- `prototypes/NAME/`: throwaway programs started with `./studio new NAME "Question?"`, one question
+  each. They need no tests or docs, stay out of the default build and CI, and production code, tools
+  and tests never include or link them.
 - `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
 - `assets/music/`: XM music for the boating game and the dance study.
 - `assets/samples/`: source WAV samples for tracker editing.

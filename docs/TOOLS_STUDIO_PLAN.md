@@ -2,10 +2,10 @@
 
 Status, 2026-12-21: implementation complete (TS1–TS4) on `plan/tools-studio`, local, no pull request;
 no tool moved or deleted. The contract is in [the tools spec](TOOLS.md).
-Open: user review and merge; the full test preset (pending, a separate verification run); the [leftovers](#leftovers).
+Open: user review and merge; the [leftovers](#leftovers). The full test preset passed on 2026-12-21.
 Done when: `./studio` lists, explains and runs every developer tool with worked examples, a prototype can be started with one
 command, every tool has an owner or a removal condition, and the contract is in `docs/TOOLS.md`.
-Next: full verification, then user review.
+Next: user review.
 
 Owner of the shared visual host: [raylib exit plan](RAYLIB_EXIT_PLAN.md) (see [later](#later-not-in-this-plan)).
 
@@ -130,11 +130,21 @@ written; `AGENTS.md`, `README.md` and the documentation index point to it.
 
 Verification, 2026-12-21, macOS arm64, Debug: `ctest` for `studio` (41 cases), `studio_examples`,
 `test_time`, `module_includes`, `platform_bridges` and `ci_lane_budget` passed. `world_review 1` with an
-appended `--output` ran and exited 0. The full preset
-result is **pending**. The user has not reviewed or accepted the work.
+appended `--output` ran and exited 0. The user has not reviewed or accepted the work.
+
+Full verification, 2026-12-21, macOS arm64, Debug: build without warnings; `ctest --preset full` passed
+708 of 708, and the `ci` target and `ctest --preset ci` (143 of 143, including `studio`, not
+`studio_examples`) passed. `worldgen` was not run: no generator file changed. By hand: `list`, `help`,
+`find`, numbered examples and manual, support and unknown names; a `harbor_review` GPU window, a
+`boat_hud_review` screenshot (opened) and a throwaway prototype (then deleted). A trial merge with
+`feat/raylib-exit-m3` conflicts only in `src/render/boat_view.c` and `boat_archipelago_view.c`, which
+this branch does not touch.
 
 ## Leftovers
 
+- `prototypes/foam/` (the unchanged template, question "Does foam read at 4x?") was committed with
+  the TS3 planning commit, `d54fa2c9`. Nothing depends on it. Decide whether to keep it before the
+  pull request.
 - `--help` for the C tools that lack it, after RE3 merges.
 - After RE3 merges, add to [the raylib exit plan](RAYLIB_EXIT_PLAN.md)'s closing step: remove the
   `raylib_exit_probe` tools and their catalogue lines. Not edited here because RE3 owns that plan.
