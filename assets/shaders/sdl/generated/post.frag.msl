@@ -1,0 +1,123 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_PostFsUniforms
+{
+    float4 source_texel;
+    float4 bloom_params;
+    float4 grade_params;
+    float4 grade_lift;
+    float4 grade_gain;
+    int4 post_mode;
+};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float2 in_var_TEXCOORD0 [[user(locn0)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_PostFsUniforms& PostFsUniforms [[buffer(0)]], texture2d<float> sourceTex [[texture(0)]], texture2d<float> bloomTex [[texture(1)]], sampler sourceSmp [[sampler(0)]], sampler bloomSmp [[sampler(1)]])
+{
+    main0_out out = {};
+    float4 _414;
+    do
+    {
+        if (PostFsUniforms.post_mode.x == 0)
+        {
+            float4 _71 = sourceTex.sample(sourceSmp, in.in_var_TEXCOORD0);
+            float _75 = precise::max(PostFsUniforms.bloom_params.y, 9.9999997473787516355514526367188e-05);
+            float _80 = precise::max(_71.x, precise::max(_71.y, _71.z));
+            float _84 = precise::max(_80 - PostFsUniforms.bloom_params.x, 0.0);
+            float _94;
+            if (_84 < _75)
+            {
+                _94 = (_84 * _84) / (2.0 * _75);
+            }
+            else
+            {
+                _94 = _84 - (0.5 * _75);
+            }
+            float _103 = -PostFsUniforms.source_texel.x;
+            float _105 = -PostFsUniforms.source_texel.y;
+            float4 _109 = sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(_103, _105)));
+            float _115 = precise::max(_109.x, precise::max(_109.y, _109.z));
+            float _117 = precise::max(_115 - PostFsUniforms.bloom_params.x, 0.0);
+            float _127;
+            if (_117 < _75)
+            {
+                _127 = (_117 * _117) / (2.0 * _75);
+            }
+            else
+            {
+                _127 = _117 - (0.5 * _75);
+            }
+            float4 _138 = sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(PostFsUniforms.source_texel.x, _105)));
+            float _144 = precise::max(_138.x, precise::max(_138.y, _138.z));
+            float _146 = precise::max(_144 - PostFsUniforms.bloom_params.x, 0.0);
+            float _156;
+            if (_146 < _75)
+            {
+                _156 = (_146 * _146) / (2.0 * _75);
+            }
+            else
+            {
+                _156 = _146 - (0.5 * _75);
+            }
+            float4 _167 = sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(_103, PostFsUniforms.source_texel.y)));
+            float _173 = precise::max(_167.x, precise::max(_167.y, _167.z));
+            float _175 = precise::max(_173 - PostFsUniforms.bloom_params.x, 0.0);
+            float _185;
+            if (_175 < _75)
+            {
+                _185 = (_175 * _175) / (2.0 * _75);
+            }
+            else
+            {
+                _185 = _175 - (0.5 * _75);
+            }
+            float4 _196 = sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(PostFsUniforms.source_texel.xy)));
+            float _202 = precise::max(_196.x, precise::max(_196.y, _196.z));
+            float _204 = precise::max(_202 - PostFsUniforms.bloom_params.x, 0.0);
+            float _214;
+            if (_204 < _75)
+            {
+                _214 = (_204 * _204) / (2.0 * _75);
+            }
+            else
+            {
+                _214 = _204 - (0.5 * _75);
+            }
+            _414 = float4((((((((_71.xyz * _94) / float3(precise::max(_80, 9.9999997473787516355514526367188e-05))) * 4.0) + ((_109.xyz * _127) / float3(precise::max(_115, 9.9999997473787516355514526367188e-05)))) + ((_138.xyz * _156) / float3(precise::max(_144, 9.9999997473787516355514526367188e-05)))) + ((_167.xyz * _185) / float3(precise::max(_173, 9.9999997473787516355514526367188e-05)))) + ((_196.xyz * _214) / float3(precise::max(_202, 9.9999997473787516355514526367188e-05)))) * float3(0.125), 1.0);
+            break;
+        }
+        if (PostFsUniforms.post_mode.x == 1)
+        {
+            float _239 = -PostFsUniforms.source_texel.x;
+            float _241 = -PostFsUniforms.source_texel.y;
+            _414 = float4((((((sourceTex.sample(sourceSmp, in.in_var_TEXCOORD0).xyz * 4.0) + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(_239, _241))).xyz) + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(PostFsUniforms.source_texel.x, _241))).xyz) + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(_239, PostFsUniforms.source_texel.y))).xyz) + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(PostFsUniforms.source_texel.xy))).xyz) * float3(0.125), 1.0);
+            break;
+        }
+        if (PostFsUniforms.post_mode.x == 2)
+        {
+            float _321 = -PostFsUniforms.source_texel.x;
+            float _322 = -PostFsUniforms.source_texel.y;
+            _414 = float4((((((((sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2((-2.0) * PostFsUniforms.source_texel.x, 0.0))).xyz + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(2.0 * PostFsUniforms.source_texel.x, 0.0))).xyz) + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(0.0, (-2.0) * PostFsUniforms.source_texel.y))).xyz) + sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(0.0, 2.0 * PostFsUniforms.source_texel.y))).xyz) + (sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(_321, _322))).xyz * 2.0)) + (sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(PostFsUniforms.source_texel.x, _322))).xyz * 2.0)) + (sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(_321, PostFsUniforms.source_texel.y))).xyz * 2.0)) + (sourceTex.sample(sourceSmp, (in.in_var_TEXCOORD0 + float2(PostFsUniforms.source_texel.xy))).xyz * 2.0)) * float3(0.083333335816860198974609375), 1.0);
+            break;
+        }
+        float4 _365 = sourceTex.sample(sourceSmp, in.in_var_TEXCOORD0);
+        float3 _386 = ((_365.xyz / float3(precise::max(1.0, precise::max(_365.x, precise::max(_365.y, _365.z))))) + (bloomTex.sample(bloomSmp, in.in_var_TEXCOORD0).xyz * PostFsUniforms.bloom_params.z)) * PostFsUniforms.grade_params.x;
+        float3 _397 = (_386 * PostFsUniforms.grade_gain.xyz) + (PostFsUniforms.grade_lift.xyz * precise::max(float3(1.0) - _386, float3(0.0)));
+        _414 = float4(fast::clamp(((mix(float3(dot(_397, float3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625))), _397, float3(PostFsUniforms.grade_params.z)) - float3(0.5)) * PostFsUniforms.grade_params.y) + float3(0.5), float3(0.0), float3(1.0)), 1.0);
+        break;
+    } while(false);
+    out.out_var_SV_Target0 = _414;
+    return out;
+}
+

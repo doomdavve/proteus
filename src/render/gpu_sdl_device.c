@@ -644,16 +644,12 @@ bool gpu_sdl_device_end_frame(GpuSdlDevice *device)
     return true;
 }
 
-bool gpu_sdl_device_end_frame_readback(GpuSdlDevice *device, BoatImage *out_image)
+static bool download_texture_and_submit(GpuSdlDevice *device, SDL_GPUCommandBuffer *cmd,
+    SDL_GPUTexture *texture, int width, int height, BoatImage *out_image)
 {
-    if (!device || !device->gpu || !device->frame_cmd || !out_image) {
-        return false;
-    }
-    SDL_GPUCommandBuffer *cmd = device->frame_cmd;
-    device->frame_cmd = NULL;
-
-    uint64_t bytes64 = (uint64_t)device->logical_width * (uint64_t)device->logical_height * 4u;
-    if (bytes64 == 0 || bytes64 > UINT32_MAX || bytes64 > BOAT_IMAGE_MAX_BYTES) {
+    uint64_t bytes64 = (uint64_t)width * (uint64_t)height * 4u;
+    if (width <= 0 || height <= 0 || bytes64 == 0 || bytes64 > UINT32_MAX
+        || bytes64 > BOAT_IMAGE_MAX_BYTES) {
         (void)SDL_SubmitGPUCommandBuffer(cmd);
         return false;
     }
@@ -685,16 +681,16 @@ bool gpu_sdl_device_end_frame_readback(GpuSdlDevice *device, BoatImage *out_imag
     }
     SDL_DownloadFromGPUTexture(copy,
         &(SDL_GPUTextureRegion) {
-            .texture = device->color_target,
-            .w = (Uint32)device->logical_width,
-            .h = (Uint32)device->logical_height,
+            .texture = texture,
+            .w = (Uint32)width,
+            .h = (Uint32)height,
             .d = 1,
         },
         &(SDL_GPUTextureTransferInfo) {
             .transfer_buffer = device->download_buffer,
             .offset = 0,
-            .pixels_per_row = (Uint32)device->logical_width,
-            .rows_per_layer = (Uint32)device->logical_height,
+            .pixels_per_row = (Uint32)width,
+            .rows_per_layer = (Uint32)height,
         });
     SDL_EndGPUCopyPass(copy);
 
@@ -710,10 +706,9 @@ bool gpu_sdl_device_end_frame_readback(GpuSdlDevice *device, BoatImage *out_imag
         return false;
     }
 
-    if (out_image->width != device->logical_width || out_image->height != device->logical_height
-        || !out_image->pixels) {
+    if (out_image->width != width || out_image->height != height || !out_image->pixels) {
         boat_image_free(out_image);
-        if (!boat_image_alloc(out_image, device->logical_width, device->logical_height)) {
+        if (!boat_image_alloc(out_image, width, height)) {
             write_error_buf(device->error, sizeof(device->error), "boat_image_alloc failed", "");
             return false;
         }
@@ -727,4 +722,38 @@ bool gpu_sdl_device_end_frame_readback(GpuSdlDevice *device, BoatImage *out_imag
     memcpy(out_image->pixels, mapped, bytes);
     SDL_UnmapGPUTransferBuffer(device->gpu, device->download_buffer);
     return true;
+}
+
+bool gpu_sdl_device_readback_texture_end_frame(
+    GpuSdlDevice *device, SDL_GPUTexture *texture, int width, int height, BoatImage *out_image)
+{
+    if (!device || !device->gpu || !device->frame_cmd || !texture || !out_image) {
+        return false;
+    }
+    SDL_GPUCommandBuffer *cmd = device->frame_cmd;
+    device->frame_cmd = NULL;
+    return download_texture_and_submit(device, cmd, texture, width, height, out_image);
+}
+
+bool gpu_sdl_device_readback_texture(
+    GpuSdlDevice *device, SDL_GPUTexture *texture, int width, int height, BoatImage *out_image)
+{
+    if (!device || !device->gpu || device->frame_cmd != NULL || !texture || !out_image) {
+        return false;
+    }
+    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device->gpu);
+    if (!cmd) {
+        gpu_sdl_device_set_error(device, "acquire readback command buffer");
+        return false;
+    }
+    return download_texture_and_submit(device, cmd, texture, width, height, out_image);
+}
+
+bool gpu_sdl_device_end_frame_readback(GpuSdlDevice *device, BoatImage *out_image)
+{
+    if (!device) {
+        return false;
+    }
+    return gpu_sdl_device_readback_texture_end_frame(
+        device, device->color_target, device->logical_width, device->logical_height, out_image);
 }

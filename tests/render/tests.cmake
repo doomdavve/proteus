@@ -223,8 +223,9 @@ if(NOT EMSCRIPTEN)
   set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
     PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
 
-  # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport tests + live Metal check.
+  # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
   add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
+  target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
   target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
   target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)

@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.3b complete on `feat/raylib-exit-m3` (2026-12-21).
-Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene`, `proteus_boat_session`, native `proteus_sdl_shell` (trimmed static SDL 3.4.22), offline `SDL_shadercross` shader pipeline (`45ffcfb8...`, 14 shaders) and `proteus_gpu_sdl` (sky, dual shadows, city/facades/lights, classic & Nordic water, wake stamps, water history, planar reflections, opaque-to-water depth copy, `RGBA8` fallback) are raylib-free while `wake_velocity` remains runnable on raylib.
-Open: RE3.3c–RE3.5 (HDR/bloom, 4×4 downsample AA, rearview, `boat_gpu_timer` unsupported stub, UI/font cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.3 complete on `feat/raylib-exit-m3` (2026-12-21).
+Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene`, `proteus_boat_session`, native `proteus_sdl_shell` (trimmed static SDL 3.4.22), offline `SDL_shadercross` shader pipeline (`45ffcfb8...`, 22 shaders) and `proteus_gpu_sdl` (sky, dual shadows, city/facades/lights, classic & Nordic water, wake stamps, water history, planar reflections, depth copy, HDR `RGBA16F` + 3-level bloom + `WaterfrontGrade`, `RGBA8` fallback, 4×4 AA downsample, `112×40` rearview) are raylib-free while `wake_velocity` remains runnable on raylib.
+Open: RE3.4–RE3.5 (UI/font cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.3c (port HDR/bloom `gpu_post`, 4×4 AA `gpu_downsample`, `boat_rearview`, and `boat_gpu_timer` explicit `unsupported` reporting to `proteus_gpu_sdl`).
+Next: RE3.4 (port title, menus, HUD, profiler, minimap, console, BMFont + embedded fallback text rendering, clipping, screenshots and review tools to `proteus_gpu_sdl`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -583,9 +583,33 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
     repeats across classic `04b269d4`, Nordic `cc12619f`, and forced `RGBA8` `6b539c52`, distinct
     colors `95/123/124`, visually inspected PNG showing Nordic stepped water, wake crests/foam,
     buoy/sky reflections, submerged quay depth lapping, and directional shadows).
-  - **RE3.3c (next):** Port HDR/bloom (`gpu_post`), 4×4 downsample AA (`gpu_downsample`),
-    `boat_rearview`, and `boat_gpu_timer` reporting explicit `unsupported` (`has_gpu = false`) on
-    `SDL_GPU`.
+  - **RE3.3c (complete, 2026-12-21 — completes RE3.3):** Authored and compiled single-source HLSL
+    shaders for `post`, `downsample`, `console_blur`, and `fixture` via pinned offline
+    `SDL_shadercross` (`45ffcfb83004651755c816c196666d0d7456ee63`), bringing `assets/shaders/sdl/`
+    to **22 checked-in MSL/SPIR-V/DXIL/JSON shaders** (all `storage_textures == 0`). Extended
+    raylib-free `proteus_gpu_sdl` with parameterized scene targets, HDR `RGBA16F` + 3-level dual-
+    filter bloom pyramid (`W/2`, `W/4`, `W/8` clamped ≥ 1, additive `ONE+ONE` upsample) +
+    hue-preserving clamp & `WaterfrontGrade` composite (`post` modes 0–3), deterministic `RGBA8`
+    fallback (preserving `WaterfrontGrade` when non-neutral), 4×4 supersampled box-average AA
+    (`4W×4H → W×H` `downsample`, mutually exclusive with HDR with AA precedence matching
+    `boat_gpu.c`), and `src/render/gpu_sdl_rearview.[ch]` (`112×40 RGBA8` + depth + `scene_depth`,
+    ≤30 Hz virtual-time cadence gating, `supersampled=0`, `hdr=0`, texture handle + readback).
+    Updated `apps/wake_velocity/boat_gpu_timer.h` with `boat_gpu_timer_init_unsupported()` and
+    `boat_gpu_timer_is_supported()` (plus GL-free unsupported fallback) so `SDL_GPU` callers report
+    explicit `supported = false` / `has_gpu = false` (`begin() == false`, `poll()` emits 0 samples)
+    without patching SDL3 or substituting CPU time, while preserving desktop GL queries for raylib.
+    *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug):* warning-clean build (0 warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified C/H files,
+    `compile_sdl_shaders.py --check` (`22 shaders`), `ctest --preset quick -E '^boat_net_enet\.'`
+    (**463/463 passed**), targeted checks (`module_includes`, `raylib_free_targets`, `test_time`,
+    `sdl_shaders_manifest`, `gpu_sdl` — **5/5 passed**), CPU basin capture matching SHA-256
+    `9a46e56f...`, and live Metal verification
+    `./build/validate_gpu_sdl --window --screenshot build/logs/re33c_metal_hdr.png` passing on
+    `driver=metal` (`Apple M1 Max`, `320×200`, `hdr=1(post=6)` FNV-1a `a454e1ae` with visible
+    bloom delta, forced `fallback=1(graded_post=1)` FNV-1a `fe75c8a4`, `aa=1(post=1)` FNV-1a
+    `0dd45241` with HDR mutual exclusion and 202 anti-aliased distinct colors, `rearview=112×40`
+    FNV-1a `10bca99a` with 73 distinct colors and ≤30 Hz virtual cadence, 0-diff same-mode repeats,
+    visually inspected HDR, AA and rearview PNGs).
 - **RE3.4 UI and font cutover:** Port title, menus, HUD, profiler, minimap, console, BMFont +
   embedded fallback text measurement/drawing, clipping, screenshots (`SDL_DownloadFromGPUTexture`)
   and review tools. Preserve crisp 320×200 HUD composition at all scene resolutions.

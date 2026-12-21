@@ -50,6 +50,14 @@ SHADER_ORDER = [
     "wake_stamp.frag",
     "water_history.vert",
     "water_history.frag",
+    "post.vert",
+    "post.frag",
+    "downsample.vert",
+    "downsample.frag",
+    "console_blur.vert",
+    "console_blur.frag",
+    "fixture.vert",
+    "fixture.frag",
 ]
 
 TARGETS = (

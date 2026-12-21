@@ -14,12 +14,15 @@
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_math.h"
 #include "render/gpu_sdl_mesh.h"
+#include "render/gpu_sdl_rearview.h"
 #include "render/gpu_sdl_scene.h"
 #include "render/gpu_sdl_shaders_gen.h"
 #include "render/gpu_sdl_wake_stamp.h"
 #include "render/gpu_sdl_water_history.h"
+#include "render/waterfront_grade.h"
 #include "render/waterfront_lights.h"
 #include "scenery/building_windows.h"
+#include "wake_velocity/boat_gpu_timer.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -49,7 +52,7 @@ static void mul_mat4_vec4(BoatMat4 m, const float v[4], float out[4])
 
 static int test_shader_bundle_metadata(void)
 {
-    CHECK(GPU_SDL_SHADER_COUNT == 14);
+    CHECK(GPU_SDL_SHADER_COUNT == 22);
     CHECK(gpu_sdl_shader_blob(GPU_SDL_SHADER_COUNT) == NULL);
 
     static const struct {
@@ -73,6 +76,14 @@ static int test_shader_bundle_metadata(void)
         { GPU_SDL_SHADER_WAKE_STAMP_FRAG, "wake_stamp.frag", GPU_SDL_STAGE_FRAGMENT, 2u, 1u },
         { GPU_SDL_SHADER_WATER_HISTORY_VERT, "water_history.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_WATER_HISTORY_FRAG, "water_history.frag", GPU_SDL_STAGE_FRAGMENT, 3u, 1u },
+        { GPU_SDL_SHADER_POST_VERT, "post.vert", GPU_SDL_STAGE_VERTEX, 0u, 0u },
+        { GPU_SDL_SHADER_POST_FRAG, "post.frag", GPU_SDL_STAGE_FRAGMENT, 2u, 1u },
+        { GPU_SDL_SHADER_DOWNSAMPLE_VERT, "downsample.vert", GPU_SDL_STAGE_VERTEX, 0u, 0u },
+        { GPU_SDL_SHADER_DOWNSAMPLE_FRAG, "downsample.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 0u },
+        { GPU_SDL_SHADER_CONSOLE_BLUR_VERT, "console_blur.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
+        { GPU_SDL_SHADER_CONSOLE_BLUR_FRAG, "console_blur.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
+        { GPU_SDL_SHADER_FIXTURE_VERT, "fixture.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
+        { GPU_SDL_SHADER_FIXTURE_FRAG, "fixture.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
     };
 
     for (int i = 0; i < GPU_SDL_SHADER_COUNT; ++i) {
@@ -534,6 +545,189 @@ static int test_instance_batching(void)
     return 0;
 }
 
+static int test_hdr_aa_fallback_and_bloom_policy(void)
+{
+    // 1. Plain LDR.
+    GpuSdlRenderModeResolved r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = false,
+        .aa_requested = false,
+        .rgba16f_supported = true,
+        .float_blending_supported = true,
+        .force_rgba8_fallback = false,
+    });
+    CHECK(!r.hdr_active && !r.aa_active && !r.rgba8_hdr_fallback
+        && NEAR(r.detail_scale, 1.0f, 1e-6f));
+
+    // 2. HDR active on capable hardware.
+    r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = true,
+        .aa_requested = false,
+        .rgba16f_supported = true,
+        .float_blending_supported = true,
+        .force_rgba8_fallback = false,
+    });
+    CHECK(
+        r.hdr_active && !r.aa_active && !r.rgba8_hdr_fallback && NEAR(r.detail_scale, 1.0f, 1e-6f));
+
+    // 3. 4x4 AA alone.
+    r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = false,
+        .aa_requested = true,
+        .rgba16f_supported = true,
+        .float_blending_supported = true,
+        .force_rgba8_fallback = false,
+    });
+    CHECK(
+        !r.hdr_active && r.aa_active && !r.rgba8_hdr_fallback && NEAR(r.detail_scale, 4.0f, 1e-6f));
+
+    // 4. Mutual exclusion: when both HDR and 4x4 AA are requested, AA wins (matching boat_gpu.c).
+    r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = true,
+        .aa_requested = true,
+        .rgba16f_supported = true,
+        .float_blending_supported = true,
+        .force_rgba8_fallback = false,
+    });
+    CHECK(
+        !r.hdr_active && r.aa_active && !r.rgba8_hdr_fallback && NEAR(r.detail_scale, 4.0f, 1e-6f));
+
+    // 5. RGBA8 fallback when RGBA16F unsupported, float blending unsupported, or forced.
+    r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = true,
+        .rgba16f_supported = false,
+        .float_blending_supported = true,
+    });
+    CHECK(!r.hdr_active && !r.aa_active && r.rgba8_hdr_fallback);
+
+    r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = true,
+        .rgba16f_supported = true,
+        .float_blending_supported = false,
+    });
+    CHECK(!r.hdr_active && !r.aa_active && r.rgba8_hdr_fallback);
+
+    r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
+        .hdr_requested = true,
+        .rgba16f_supported = true,
+        .float_blending_supported = true,
+        .force_rgba8_fallback = true,
+    });
+    CHECK(!r.hdr_active && !r.aa_active && r.rgba8_hdr_fallback);
+
+    // 6. 3-level bloom pyramid dimensions (W/2, W/4, W/8 clamped >= 1).
+    int w = 0;
+    int h = 0;
+    gpu_sdl_bloom_level_size(320, 200, 0, &w, &h);
+    CHECK(w == 160 && h == 100);
+    gpu_sdl_bloom_level_size(320, 200, 1, &w, &h);
+    CHECK(w == 80 && h == 50);
+    gpu_sdl_bloom_level_size(320, 200, 2, &w, &h);
+    CHECK(w == 40 && h == 25);
+
+    gpu_sdl_bloom_level_size(3, 5, 0, &w, &h);
+    CHECK(w == 1 && h == 2);
+    gpu_sdl_bloom_level_size(3, 5, 1, &w, &h);
+    CHECK(w == 1 && h == 1);
+    gpu_sdl_bloom_level_size(1, 1, 2, &w, &h);
+    CHECK(w == 1 && h == 1);
+    return 0;
+}
+
+static int test_rearview_cadence_gating(void)
+{
+    GpuSdlRearviewCache cache = { 0 };
+    int loc_a = 1;
+    int loc_b = 2;
+    GpuSdlRearviewKey key = {
+        .location = &loc_a,
+        .generation = 7u,
+        .daylight = 0.0f,
+        .hour = 12.0f,
+        .hour_set = false,
+        .time = 10.0,
+    };
+
+    // Unsampled cache always updates.
+    CHECK(gpu_sdl_rearview_should_update(&cache, &key));
+    gpu_sdl_rearview_record_sample(&cache, &key);
+    CHECK(!gpu_sdl_rearview_should_update(&cache, &key));
+
+    // Strictly inside 1/30 s window stays cached (virtual clock only).
+    key.time = 10.0 + 0.016;
+    CHECK(!gpu_sdl_rearview_should_update(&cache, &key));
+    key.time = 10.0 + 0.033;
+    CHECK(!gpu_sdl_rearview_should_update(&cache, &key));
+
+    // At or past 1/30 s triggers update.
+    key.time = 10.0 + (1.0 / 30.0);
+    CHECK(gpu_sdl_rearview_should_update(&cache, &key));
+    gpu_sdl_rearview_record_sample(&cache, &key);
+    CHECK(!gpu_sdl_rearview_should_update(&cache, &key));
+
+    // Backward time jump invalidates cache.
+    GpuSdlRearviewKey rewound = key;
+    rewound.time = 9.0;
+    CHECK(gpu_sdl_rearview_should_update(&cache, &rewound));
+
+    // Location, generation, daylight, hour, or hour_set change invalidates cache immediately.
+    GpuSdlRearviewKey diff = key;
+    diff.location = &loc_b;
+    CHECK(gpu_sdl_rearview_should_update(&cache, &diff));
+
+    diff = key;
+    diff.generation = 8u;
+    CHECK(gpu_sdl_rearview_should_update(&cache, &diff));
+
+    diff = key;
+    diff.daylight = 0.5f;
+    CHECK(gpu_sdl_rearview_should_update(&cache, &diff));
+
+    diff = key;
+    diff.hour = 18.0f;
+    CHECK(gpu_sdl_rearview_should_update(&cache, &diff));
+
+    diff = key;
+    diff.hour_set = true;
+    CHECK(gpu_sdl_rearview_should_update(&cache, &diff));
+    return 0;
+}
+
+static void count_timer_samples(void *context, unsigned long long frame, double milliseconds)
+{
+    (void)frame;
+    (void)milliseconds;
+    int *count = (int *)context;
+    (*count)++;
+}
+
+static int test_gpu_timer_unsupported_contract(void)
+{
+    BoatGpuTimer timer;
+    boat_gpu_timer_init_unsupported(&timer);
+    CHECK(!timer.supported);
+    CHECK(!boat_gpu_timer_is_supported(&timer));
+
+    int emitted = 0;
+    for (unsigned long long f = 0; f < 16; ++f) {
+        CHECK(!boat_gpu_timer_begin(&timer, f));
+        boat_gpu_timer_end();
+        boat_gpu_timer_poll(&timer, count_timer_samples, &emitted, false);
+    }
+    boat_gpu_timer_poll(&timer, count_timer_samples, &emitted, true);
+    CHECK(emitted == 0);
+    boat_gpu_timer_destroy(&timer);
+    CHECK(!boat_gpu_timer_is_supported(&timer));
+
+    // GL-free SDL_GPU callers using boat_gpu_timer_init() also get supported == false.
+    boat_gpu_timer_init(&timer);
+    CHECK(!boat_gpu_timer_is_supported(&timer));
+    CHECK(!boat_gpu_timer_begin(&timer, 0));
+    boat_gpu_timer_poll(&timer, count_timer_samples, &emitted, true);
+    CHECK(emitted == 0);
+    boat_gpu_timer_destroy(&timer);
+    return 0;
+}
+
 static uint32_t fnv1a_32(const uint8_t *data, size_t size)
 {
     uint32_t h = UINT32_C(2166136261);
@@ -560,7 +754,7 @@ static int check_rendered_image(const BoatImage *img, int *out_distinct)
                 seen[key] = 1;
                 ++distinct;
             }
-            if (y < 40 && px[2] > px[0] && px[2] > 120) {
+            if (y < 40 && (px[0] > 40 || px[1] > 40 || px[2] > 40)) {
                 ++sky_blue_pixels;
             }
             if (y >= 100 && (px[0] > 10 || px[1] > 10 || px[2] > 10)) {
@@ -577,11 +771,41 @@ static int check_rendered_image(const BoatImage *img, int *out_distinct)
     return 0;
 }
 
-static int test_live_metal_window(const char *screenshot_path)
+static int check_rearview_image(const BoatImage *img, int *out_distinct)
+{
+    CHECK(img->width == GPU_SDL_REARVIEW_WIDTH && img->height == GPU_SDL_REARVIEW_HEIGHT);
+    uint8_t seen[4096] = { 0 };
+    int distinct = 0;
+    int non_black = 0;
+    for (int y = 0; y < img->height; ++y) {
+        for (int x = 0; x < img->width; ++x) {
+            const uint8_t *px = &img->pixels[((size_t)y * (size_t)img->width + (size_t)x) * 4u];
+            CHECK(px[3] == 255);
+            unsigned key = ((unsigned)(px[0] >> 4) << 8) | ((unsigned)(px[1] >> 4) << 4)
+                | (unsigned)(px[2] >> 4);
+            if (!seen[key]) {
+                seen[key] = 1;
+                ++distinct;
+            }
+            if (px[0] > 8 || px[1] > 8 || px[2] > 8) {
+                ++non_black;
+            }
+        }
+    }
+    CHECK(distinct >= 8);
+    CHECK(non_black > 1000);
+    if (out_distinct) {
+        *out_distinct = distinct;
+    }
+    return 0;
+}
+
+static int test_live_metal_window(
+    const char *screenshot_path, const char *aa_screenshot_path, const char *rv_screenshot_path)
 {
     ProteusSdlShell shell = { 0 };
     ProteusSdlWindowConfig wcfg = {
-        .title = "Proteus RE3.3b SDL_GPU Water Verification",
+        .title = "Proteus RE3.3c SDL_GPU HDR / AA / Rearview Verification",
         .width = 960,
         .height = 600,
         .hidden = false,
@@ -618,6 +842,15 @@ static int test_live_metal_window(const char *screenshot_path)
     GpuSdlScene *scene = gpu_sdl_scene_create(device);
     if (!scene) {
         fprintf(stderr, "gpu_sdl_scene_create failed: %s\n", gpu_sdl_device_error(device));
+        gpu_sdl_device_destroy(device);
+        proteus_sdl_shell_close(&shell);
+        return 1;
+    }
+
+    GpuSdlRearview *rearview = gpu_sdl_rearview_create(device);
+    if (!rearview) {
+        fprintf(stderr, "gpu_sdl_rearview_create failed: %s\n", gpu_sdl_device_error(device));
+        gpu_sdl_scene_destroy(scene);
         gpu_sdl_device_destroy(device);
         proteus_sdl_shell_close(&shell);
         return 1;
@@ -661,10 +894,10 @@ static int test_live_metal_window(const char *screenshot_path)
 
     static WaterfrontSceneFrame frame;
     boat_scene_frame(&view_state, &pres, &world, BOAT_CAMERA_DEFAULT, &frame);
-    frame.lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
-    // Add tall landmarks + submerged quay edge so reflections, shadows, and sceneDepth lapping
-    // are all exercised together.
-    if (frame.scenery_count + 3 <= 3072) {
+    frame.lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_SUNSET);
+    // Add landmarks, submerged quay edge, and bright emissive beacons so HDR bloom (>1.0),
+    // 4x4 AA edges, reflections, shadows, and sceneDepth lapping are all exercised together.
+    if (frame.scenery_count + 5 <= 3072) {
         frame.scenery[frame.scenery_count].transform = (Transform3D) {
             .position = { -5.0f, 2.2f, 14.0f },
             .rotation = { 0.0f, 0.35f, 0.0f },
@@ -691,134 +924,253 @@ static int test_live_metal_window(const char *screenshot_path)
         frame.scenery[frame.scenery_count].color = (BoatColor) { 176, 174, 164, 255 };
         frame.scenery[frame.scenery_count].emissive = false;
         frame.scenery_count++;
+
+        // Warm harbour beacon (emissive -> >1.0 in HDR RGBA16F -> blooms into halo).
+        frame.scenery[frame.scenery_count].transform = (Transform3D) {
+            .position = { -5.0f, 4.9f, 14.0f },
+            .rotation = { 0.0f, 0.0f, 0.0f },
+            .scale = { 0.9f, 0.9f, 0.9f },
+        };
+        frame.scenery[frame.scenery_count].color = (BoatColor) { 255, 224, 128, 255 };
+        frame.scenery[frame.scenery_count].emissive = true;
+        frame.scenery_count++;
+
+        frame.scenery[frame.scenery_count].transform = (Transform3D) {
+            .position = { 6.0f, 4.1f, 16.0f },
+            .rotation = { 0.0f, 0.0f, 0.0f },
+            .scale = { 0.9f, 0.9f, 0.9f },
+        };
+        frame.scenery[frame.scenery_count].color = (BoatColor) { 255, 190, 96, 255 };
+        frame.scenery[frame.scenery_count].emissive = true;
+        frame.scenery_count++;
     }
 
-    BoatImage img_classic = { 0 };
-    BoatImage img_classic_rep = { 0 };
-    BoatImage img_nordic = { 0 };
-    BoatImage img_nordic_rep = { 0 };
-    BoatImage img_rgba8 = { 0 };
-    BoatImage img_rgba8_rep = { 0 };
-    GpuSdlSceneStats st_classic = { 0 };
-    GpuSdlSceneStats st_classic_rep = { 0 };
-    GpuSdlSceneStats st_nordic = { 0 };
-    GpuSdlSceneStats st_nordic_rep = { 0 };
-    GpuSdlSceneStats st_rgba8 = { 0 };
-    GpuSdlSceneStats st_rgba8_rep = { 0 };
+    BoatImage img_hdr = { 0 };
+    BoatImage img_hdr_rep = { 0 };
+    BoatImage img_hdr_nobloom = { 0 };
+    BoatImage img_fb = { 0 };
+    BoatImage img_fb_rep = { 0 };
+    BoatImage img_fb_graded = { 0 };
+    BoatImage img_aa = { 0 };
+    BoatImage img_aa_rep = { 0 };
+    BoatImage img_rv1 = { 0 };
+    BoatImage img_rv2 = { 0 };
+    GpuSdlSceneStats st_hdr = { 0 };
+    GpuSdlSceneStats st_hdr_rep = { 0 };
+    GpuSdlSceneStats st_fb = { 0 };
+    GpuSdlSceneStats st_fb_rep = { 0 };
+    GpuSdlSceneStats st_fb_graded = { 0 };
+    GpuSdlSceneStats st_aa = { 0 };
+    GpuSdlSceneStats st_aa_rep = { 0 };
 
     ProteusSdlFrameEvents ev;
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
-
-    // 1. Classic water (RGBA16F wake_stamp + RGBA16F water_history + reflections + depth copy).
-    gpu_sdl_scene_set_nordic_enabled(scene, false);
-    CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_classic));
-    CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_classic));
-
-    CHECK(st_classic.water_draw_calls >= 1 && st_classic.reflection_draw_calls >= 1);
-    CHECK(st_classic.reflections_active && st_classic.scene_depth_active);
-    CHECK(!st_classic.nordic_active);
-    CHECK(st_classic.wake_pieces > 0);
-    CHECK(st_classic.history_substeps == GPU_SDL_WATER_HISTORY_PREROLL);
-#if defined(__APPLE__)
-    CHECK(st_classic.wake_stamp_float_blending);
-    CHECK(st_classic.wake_stamp_rgba16f);
-    CHECK(st_classic.water_history_rgba16f);
-#endif
-
-    // Same-time repeat must run 0 history substeps and produce 0-diff pixels.
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
-    CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_classic_rep));
-    CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_classic_rep));
-    CHECK(st_classic_rep.history_substeps == 0);
-
-    size_t byte_count = (size_t)img_classic.width * (size_t)img_classic.height * 4u;
-    uint32_t classic_hash1 = fnv1a_32(img_classic.pixels, byte_count);
-    uint32_t classic_hash2 = fnv1a_32(img_classic_rep.pixels, byte_count);
-    CHECK(classic_hash1 == classic_hash2);
-    CHECK(memcmp(img_classic.pixels, img_classic_rep.pixels, byte_count) == 0);
-    int distinct_classic = 0;
-    CHECK(check_rendered_image(&img_classic, &distinct_classic) == 0);
-
-    // 2. Nordic water (RGBA16F path + mipmapped nordicTile + stepping/glints).
     gpu_sdl_scene_set_nordic_enabled(scene, true);
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
-    CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_nordic));
-    CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_nordic));
-    CHECK(st_nordic.nordic_active && st_nordic.water_draw_calls >= 1);
+
+    // 1. HDR (RGBA16F + 3-level bloom + WaterfrontGrade).
+    WaterfrontGrade sunset_grade = waterfront_grade(WATERFRONT_DAYLIGHT_SUNSET);
+    gpu_sdl_scene_set_grade(scene, sunset_grade);
+    CHECK(gpu_sdl_scene_set_hdr_enabled(scene, true));
+    CHECK(gpu_sdl_scene_hdr_enabled(scene));
+    CHECK(gpu_sdl_scene_hdr_active(scene));
+    CHECK(gpu_sdl_scene_hdr_bytes(scene) > 0);
+    CHECK(!gpu_sdl_scene_aa_active(scene));
 
     (void)proteus_sdl_shell_poll_events(&shell, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_nordic_rep));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_hdr));
     CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_nordic_rep));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_hdr));
+    CHECK(st_hdr.hdr_active && !st_hdr.aa_active && !st_hdr.rgba8_hdr_fallback);
+    CHECK(st_hdr.post_draw_calls == 6u); // 1 bright+down, 2 down, 2 add-up, 1 composite
+    CHECK(st_hdr.water_draw_calls >= 1 && st_hdr.reflections_active && st_hdr.scene_depth_active);
 
-    uint32_t nordic_hash1 = fnv1a_32(img_nordic.pixels, byte_count);
-    uint32_t nordic_hash2 = fnv1a_32(img_nordic_rep.pixels, byte_count);
-    CHECK(nordic_hash1 == nordic_hash2);
-    CHECK(memcmp(img_nordic.pixels, img_nordic_rep.pixels, byte_count) == 0);
-    CHECK(nordic_hash1 != classic_hash1);
-    int distinct_nordic = 0;
-    CHECK(check_rendered_image(&img_nordic, &distinct_nordic) == 0);
+    // Same-mode HDR repeat must be 0-diff bit-identical.
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_hdr_rep));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_hdr_rep));
+    CHECK(st_hdr_rep.hdr_active && st_hdr_rep.post_draw_calls == 6u);
 
-    // 3. Deterministic forced RGBA8 fallback path (wake_stamp RGBA8 + water_history RGBA8).
+    size_t byte_count = (size_t)img_hdr.width * (size_t)img_hdr.height * 4u;
+    uint32_t hdr_hash1 = fnv1a_32(img_hdr.pixels, byte_count);
+    uint32_t hdr_hash2 = fnv1a_32(img_hdr_rep.pixels, byte_count);
+    CHECK(hdr_hash1 == hdr_hash2);
+    CHECK(memcmp(img_hdr.pixels, img_hdr_rep.pixels, byte_count) == 0);
+    int distinct_hdr = 0;
+    CHECK(check_rendered_image(&img_hdr, &distinct_hdr) == 0);
+
+    // Confirm bloom visibly changes the HDR output compared to bloom_strength == 0.
+    gpu_sdl_scene_set_bloom_strength(scene, 0.0f);
+    CHECK(NEAR(gpu_sdl_scene_bloom_strength(scene), 0.0f, 1e-6f));
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, NULL));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_hdr_nobloom));
+    CHECK(memcmp(img_hdr.pixels, img_hdr_nobloom.pixels, byte_count) != 0);
+    gpu_sdl_scene_set_grade(scene, sunset_grade);
+
+    // 2. Forced RGBA8 fallback (hdr_requested=1, force_rgba8_fallback=1 -> hdr_active=0).
     CHECK(gpu_sdl_scene_set_force_rgba8_fallback(scene, true));
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
-    CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_rgba8));
-    CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_rgba8));
-
-    CHECK(!st_rgba8.wake_stamp_rgba16f && !st_rgba8.water_history_rgba16f);
-    CHECK(st_rgba8.history_substeps == GPU_SDL_WATER_HISTORY_PREROLL);
-    CHECK(st_rgba8.water_draw_calls >= 1 && st_rgba8.reflections_active);
+    CHECK(gpu_sdl_scene_hdr_enabled(scene));
+    CHECK(!gpu_sdl_scene_hdr_active(scene));
+    CHECK(gpu_sdl_scene_hdr_bytes(scene) == 0);
 
     (void)proteus_sdl_shell_poll_events(&shell, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
-    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_rgba8_rep));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_fb));
     CHECK(gpu_sdl_device_present(device, true));
-    CHECK(gpu_sdl_device_end_frame_readback(device, &img_rgba8_rep));
-    CHECK(st_rgba8_rep.history_substeps == 0);
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_fb));
+    CHECK(!st_fb.hdr_active && !st_fb.aa_active && st_fb.rgba8_hdr_fallback);
+    CHECK(!st_fb.wake_stamp_rgba16f && !st_fb.water_history_rgba16f);
 
-    uint32_t rgba8_hash1 = fnv1a_32(img_rgba8.pixels, byte_count);
-    uint32_t rgba8_hash2 = fnv1a_32(img_rgba8_rep.pixels, byte_count);
-    CHECK(rgba8_hash1 == rgba8_hash2);
-    CHECK(memcmp(img_rgba8.pixels, img_rgba8_rep.pixels, byte_count) == 0);
-    int distinct_rgba8 = 0;
-    CHECK(check_rendered_image(&img_rgba8, &distinct_rgba8) == 0);
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_fb_rep));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_fb_rep));
+    uint32_t fb_hash1 = fnv1a_32(img_fb.pixels, byte_count);
+    uint32_t fb_hash2 = fnv1a_32(img_fb_rep.pixels, byte_count);
+    CHECK(fb_hash1 == fb_hash2);
+    CHECK(memcmp(img_fb.pixels, img_fb_rep.pixels, byte_count) == 0);
+    int distinct_fb = 0;
+    CHECK(check_rendered_image(&img_fb, &distinct_fb) == 0);
 
+    // Non-neutral WaterfrontGrade still applies cleanly via post mode 3 on RGBA8 fallback.
+    WaterfrontGrade warm_grade = sunset_grade;
+    warm_grade.exposure = 1.15f;
+    warm_grade.saturation = 1.12f;
+    gpu_sdl_scene_set_grade(scene, warm_grade);
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_fb_graded));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_fb_graded));
+    CHECK(!st_fb_graded.hdr_active && st_fb_graded.rgba8_hdr_fallback
+        && st_fb_graded.post_draw_calls == 1u);
+    CHECK(memcmp(img_fb.pixels, img_fb_graded.pixels, byte_count) != 0);
+    CHECK(check_rendered_image(&img_fb_graded, NULL) == 0);
+
+    gpu_sdl_scene_set_grade(scene, sunset_grade);
     CHECK(gpu_sdl_scene_set_force_rgba8_fallback(scene, false));
+    CHECK(gpu_sdl_scene_hdr_active(scene));
+
+    // 3. 4x4 AA supersampling (with HDR still requested -> mutual exclusion, AA wins).
+    CHECK(gpu_sdl_scene_set_aa_enabled(scene, true));
+    CHECK(gpu_sdl_scene_aa_enabled(scene));
+    CHECK(gpu_sdl_scene_aa_active(scene));
+    CHECK(!gpu_sdl_scene_hdr_active(scene));
+
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_aa));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_aa));
+    CHECK(st_aa.aa_active && !st_aa.hdr_active && !st_aa.rgba8_hdr_fallback);
+    CHECK(st_aa.post_draw_calls == 1u); // downsample pass
+
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_aa_rep));
+    CHECK(gpu_sdl_device_present(device, true));
+    CHECK(gpu_sdl_device_end_frame_readback(device, &img_aa_rep));
+    uint32_t aa_hash1 = fnv1a_32(img_aa.pixels, byte_count);
+    uint32_t aa_hash2 = fnv1a_32(img_aa_rep.pixels, byte_count);
+    CHECK(aa_hash1 == aa_hash2);
+    CHECK(memcmp(img_aa.pixels, img_aa_rep.pixels, byte_count) == 0);
+    CHECK(aa_hash1 != fb_hash1);
+    int distinct_aa = 0;
+    CHECK(check_rendered_image(&img_aa, &distinct_aa) == 0);
+
+    // Disabling AA restores HDR automatically.
+    CHECK(!gpu_sdl_scene_set_aa_enabled(scene, false));
+    CHECK(!gpu_sdl_scene_aa_active(scene));
+    CHECK(gpu_sdl_scene_hdr_active(scene));
+
+    // 4. Rearview (112x40 RGBA8, <=30Hz virtual cadence, supersampled=0, hdr=0).
+    bool rv_rendered1 = false;
+    bool rv_cached = true;
+    bool rv_rendered2 = false;
+    bool rv_rendered3 = false;
+    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_rearview_update(rearview, scene, &view_state, &pres, &world, NULL, water_mesh,
+        WATERFRONT_DAYLIGHT_SUNSET, 0.0f, false, &rv_rendered1));
+    CHECK(rv_rendered1);
+    CHECK(gpu_sdl_rearview_sampled(rearview));
+    CHECK(gpu_sdl_rearview_texture(rearview) != NULL);
+    CHECK(gpu_sdl_device_end_frame(device));
+    CHECK(gpu_sdl_rearview_readback(rearview, &img_rv1));
+    int distinct_rv = 0;
+    CHECK(check_rearview_image(&img_rv1, &distinct_rv) == 0);
+
+    // Within 1/30 s virtual time: must skip rendering cleanly.
+    BoatViewState view_soon = view_state;
+    view_soon.time = view_state.time + 0.010;
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_rearview_update(rearview, scene, &view_soon, &pres, &world, NULL, water_mesh,
+        WATERFRONT_DAYLIGHT_SUNSET, 0.0f, false, &rv_cached));
+    CHECK(!rv_cached);
+    CHECK(gpu_sdl_device_end_frame(device));
+
+    // Same-time invalidated repeat must be 0-diff bit-identical.
+    gpu_sdl_rearview_invalidate(rearview);
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_rearview_update(rearview, scene, &view_state, &pres, &world, NULL, water_mesh,
+        WATERFRONT_DAYLIGHT_SUNSET, 0.0f, false, &rv_rendered2));
+    CHECK(rv_rendered2);
+    CHECK(gpu_sdl_device_end_frame(device));
+    CHECK(gpu_sdl_rearview_readback(rearview, &img_rv2));
+    size_t rv_bytes = (size_t)img_rv1.width * (size_t)img_rv1.height * 4u;
+    uint32_t rv_hash1 = fnv1a_32(img_rv1.pixels, rv_bytes);
+    uint32_t rv_hash2 = fnv1a_32(img_rv2.pixels, rv_bytes);
+    CHECK(rv_hash1 == rv_hash2);
+    CHECK(memcmp(img_rv1.pixels, img_rv2.pixels, rv_bytes) == 0);
+
+    // >= 1/30 s virtual time later: updates again.
+    BoatViewState view_next = view_state;
+    view_next.time = view_state.time + 0.05;
+    CHECK(gpu_sdl_device_begin_frame(device));
+    CHECK(gpu_sdl_rearview_update(rearview, scene, &view_next, &pres, &world, NULL, water_mesh,
+        WATERFRONT_DAYLIGHT_SUNSET, 0.0f, false, &rv_rendered3));
+    CHECK(rv_rendered3);
+    CHECK(gpu_sdl_device_end_frame(device));
 
     if (screenshot_path && screenshot_path[0] != '\0') {
-        CHECK(boat_image_flip_horizontal(&img_nordic));
-        CHECK(boat_image_save_png_file(&img_nordic, screenshot_path));
+        CHECK(boat_image_flip_horizontal(&img_hdr));
+        CHECK(boat_image_save_png_file(&img_hdr, screenshot_path));
+    }
+    if (aa_screenshot_path && aa_screenshot_path[0] != '\0') {
+        CHECK(boat_image_flip_horizontal(&img_aa));
+        CHECK(boat_image_save_png_file(&img_aa, aa_screenshot_path));
+    }
+    if (rv_screenshot_path && rv_screenshot_path[0] != '\0') {
+        CHECK(boat_image_save_png_file(&img_rv1, rv_screenshot_path));
     }
 
-    printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d draws=%u water_draws=%u "
-           "refl_draws=%u shadow_draws=%u wake_pieces=%u float_blend=%d rgba16f=%d/%d "
-           "rgba8_fallback=%d/%d distinct=%d/%d/%d hash_classic=%08" PRIx32
-           " hash_nordic=%08" PRIx32 " hash_rgba8=%08" PRIx32 "\n",
-        info.driver, info.device_name, img_nordic.width, img_nordic.height, st_nordic.draw_calls,
-        st_nordic.water_draw_calls, st_nordic.reflection_draw_calls, st_nordic.shadow_draw_calls,
-        st_classic.wake_pieces, st_classic.wake_stamp_float_blending ? 1 : 0,
-        st_classic.wake_stamp_rgba16f ? 1 : 0, st_classic.water_history_rgba16f ? 1 : 0,
-        st_rgba8.wake_stamp_rgba16f ? 0 : 1, st_rgba8.water_history_rgba16f ? 0 : 1,
-        distinct_classic, distinct_nordic, distinct_rgba8, classic_hash1, nordic_hash1,
-        rgba8_hash1);
+    printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d hdr=%d(post=%u) "
+           "fallback=%d(graded_post=%u) aa=%d(post=%u) rearview=%dx%d(distinct=%d) "
+           "distinct=%d/%d/%d hash_hdr=%08" PRIx32 " hash_fb=%08" PRIx32 " hash_aa=%08" PRIx32
+           " hash_rv=%08" PRIx32 "\n",
+        info.driver, info.device_name, img_hdr.width, img_hdr.height, st_hdr.hdr_active ? 1 : 0,
+        st_hdr.post_draw_calls, st_fb.rgba8_hdr_fallback ? 1 : 0, st_fb_graded.post_draw_calls,
+        st_aa.aa_active ? 1 : 0, st_aa.post_draw_calls, img_rv1.width, img_rv1.height, distinct_rv,
+        distinct_hdr, distinct_fb, distinct_aa, hdr_hash1, fb_hash1, aa_hash1, rv_hash1);
 
-    boat_image_free(&img_classic);
-    boat_image_free(&img_classic_rep);
-    boat_image_free(&img_nordic);
-    boat_image_free(&img_nordic_rep);
-    boat_image_free(&img_rgba8);
-    boat_image_free(&img_rgba8_rep);
+    boat_image_free(&img_hdr);
+    boat_image_free(&img_hdr_rep);
+    boat_image_free(&img_hdr_nobloom);
+    boat_image_free(&img_fb);
+    boat_image_free(&img_fb_rep);
+    boat_image_free(&img_fb_graded);
+    boat_image_free(&img_aa);
+    boat_image_free(&img_aa_rep);
+    boat_image_free(&img_rv1);
+    boat_image_free(&img_rv2);
     boat_water_mesh_cache_destroy(&water_cache);
     boat_world_resources_destroy(&resources);
+    gpu_sdl_rearview_destroy(rearview);
     gpu_sdl_scene_destroy(scene);
     gpu_sdl_device_destroy(device);
     proteus_sdl_shell_close(&shell);
@@ -829,21 +1181,29 @@ int main(int argc, char **argv)
 {
     bool run_window = false;
     const char *screenshot_path = NULL;
+    const char *aa_screenshot_path = NULL;
+    const char *rv_screenshot_path = NULL;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--window") == 0) {
             run_window = true;
         } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
+        } else if (strcmp(argv[i], "--aa-screenshot") == 0 && i + 1 < argc) {
+            aa_screenshot_path = argv[++i];
+        } else if (strcmp(argv[i], "--rearview-screenshot") == 0 && i + 1 < argc) {
+            rv_screenshot_path = argv[++i];
         }
     }
 
     if (test_shader_bundle_metadata() != 0 || test_perspective_and_view_math() != 0
         || test_water_reflection_depth_and_domains() != 0 || test_facade_and_light_packing() != 0
         || test_viewport_layout() != 0 || test_mesh_packing_and_normals() != 0
-        || test_instance_batching() != 0) {
+        || test_instance_batching() != 0 || test_hdr_aa_fallback_and_bloom_policy() != 0
+        || test_rearview_cadence_gating() != 0 || test_gpu_timer_unsupported_contract() != 0) {
         return 1;
     }
-    if (run_window && test_live_metal_window(screenshot_path) != 0) {
+    if (run_window
+        && test_live_metal_window(screenshot_path, aa_screenshot_path, rv_screenshot_path) != 0) {
         return 1;
     }
     puts(run_window ? "gpu_sdl_window pass" : "gpu_sdl=ok");

@@ -7,6 +7,7 @@
 #include "core/boat_wake_objects.h"
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_mesh.h"
+#include "render/gpu_sdl_scene.h"
 #include "render/gpu_sdl_shaders_gen.h"
 #include "render/gpu_sdl_wake_stamp.h"
 #include "render/gpu_sdl_water_history.h"
@@ -96,5 +97,28 @@ SDL_GPUTexture *gpu_sdl_wake_stamp_field_texture(const GpuSdlWakeStamp *stamp);
 int gpu_sdl_water_history_advance_cmd(GpuSdlWaterHistory *history, SDL_GPUCommandBuffer *cmd,
     const GpuSdlWaterHistoryInput *input, SDL_GPUTexture *fallback_tex);
 SDL_GPUTexture *gpu_sdl_water_history_texture(const GpuSdlWaterHistory *history);
+
+// Internal RGBA8 texture readback helpers (shared by gpu_sdl_device.c and gpu_sdl_rearview.c).
+bool gpu_sdl_device_readback_texture_end_frame(
+    GpuSdlDevice *device, SDL_GPUTexture *texture, int width, int height, BoatImage *out_image);
+bool gpu_sdl_device_readback_texture(
+    GpuSdlDevice *device, SDL_GPUTexture *texture, int width, int height, BoatImage *out_image);
+
+// Internal parameterized scene target render hook (shared by gpu_sdl_scene.c and
+// gpu_sdl_rearview.c). Renders into caller-supplied color/depth/scene_depth targets without HDR
+// bloom or AA downsample, preserving main scene stats when OUT_STATS is NULL.
+typedef struct GpuSdlRenderTarget {
+    SDL_GPUTexture *color_tex;
+    SDL_GPUTexture *depth_tex;
+    SDL_GPUTexture *scene_depth_tex;
+    int width;
+    int height;
+    bool is_hdr;
+    bool emissive_hdr;
+    float detail_scale;
+} GpuSdlRenderTarget;
+
+bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
+    const Mesh3D *water_mesh, const GpuSdlRenderTarget *target, GpuSdlSceneStats *out_stats);
 
 #endif

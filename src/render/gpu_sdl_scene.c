@@ -133,6 +133,15 @@ typedef struct OvercastFsUniforms {
     float tint[4];
 } OvercastFsUniforms;
 
+typedef struct PostFsUniforms {
+    float source_texel[4];
+    float bloom_params[4];
+    float grade_params[4];
+    float grade_lift[4];
+    float grade_gain[4];
+    int32_t post_mode[4];
+} PostFsUniforms;
+
 typedef struct WaterVsUniforms {
     float view_projection[16];
     float mat_model[16];
@@ -287,10 +296,38 @@ struct GpuSdlScene {
     SDL_GPUGraphicsPipeline *water_pipeline;
     SDL_GPUGraphicsPipeline *overcast_pipeline;
 
+    SDL_GPUGraphicsPipeline *sky_hdr_pipeline;
+    SDL_GPUGraphicsPipeline *city_cull_back_hdr_pipeline;
+    SDL_GPUGraphicsPipeline *city_cull_none_hdr_pipeline;
+    SDL_GPUGraphicsPipeline *water_hdr_pipeline;
+    SDL_GPUGraphicsPipeline *overcast_hdr_pipeline;
+    SDL_GPUGraphicsPipeline *post_hdr_replace_pipeline;
+    SDL_GPUGraphicsPipeline *post_hdr_add_pipeline;
+    SDL_GPUGraphicsPipeline *post_ldr_pipeline;
+    SDL_GPUGraphicsPipeline *downsample_pipeline;
+    bool hdr_pipelines_ready;
+
     SDL_GPUTexture *near_shadow_tex;
     SDL_GPUTexture *far_shadow_tex;
     SDL_GPUTexture *reflection_color_tex;
     SDL_GPUTexture *reflection_depth_tex;
+
+    SDL_GPUTexture *hdr_color_tex;
+    SDL_GPUTexture *bloom_tex[GPU_SDL_BLOOM_LEVELS];
+    int hdr_width;
+    int hdr_height;
+    int bloom_width[GPU_SDL_BLOOM_LEVELS];
+    int bloom_height[GPU_SDL_BLOOM_LEVELS];
+
+    SDL_GPUTexture *ldr_post_tex;
+    int ldr_post_width;
+    int ldr_post_height;
+
+    SDL_GPUTexture *aa_color_tex;
+    SDL_GPUTexture *aa_depth_tex;
+    SDL_GPUTexture *aa_scene_depth_tex;
+    int aa_width;
+    int aa_height;
 
     GpuSdlTexture *white_tex;
     GpuSdlTexture *dummy_rgba32f_tex;
@@ -365,6 +402,9 @@ struct GpuSdlScene {
     bool water_history_enabled;
     bool nordic_enabled;
     bool force_rgba8_fallback;
+    bool hdr_requested;
+    bool aa_requested;
+    WaterfrontGrade grade;
     float nordic_options[4];
     float overcast;
     const Mesh3D *pending_props;
@@ -542,6 +582,8 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .offset = 2 * sizeof(float) },
     };
     SDL_GPUColorTargetDescription color_desc = { .format = dev->color_format };
+    SDL_GPUColorTargetDescription hdr_color_desc
+        = { .format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT };
     SDL_GPUGraphicsPipelineCreateInfo sky_pipe = {
         .vertex_shader = sky_vs,
         .fragment_shader = sky_fs,
@@ -571,6 +613,11 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
         },
     };
     scene->sky_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &sky_pipe);
+    if (dev->info.rgba16f_supported) {
+        SDL_GPUGraphicsPipelineCreateInfo sky_hdr_pipe = sky_pipe;
+        sky_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
+        scene->sky_hdr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &sky_hdr_pipe);
+    }
     SDL_ReleaseGPUShader(dev->gpu, sky_vs);
     SDL_ReleaseGPUShader(dev->gpu, sky_fs);
     if (!scene->sky_pipeline) {
@@ -607,6 +654,13 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
     ov_pipe.fragment_shader = ov_fs;
     ov_pipe.target_info.color_target_descriptions = &blend_desc;
     scene->overcast_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &ov_pipe);
+    if (dev->info.rgba16f_supported) {
+        SDL_GPUColorTargetDescription hdr_blend_desc = blend_desc;
+        hdr_blend_desc.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        SDL_GPUGraphicsPipelineCreateInfo ov_hdr_pipe = ov_pipe;
+        ov_hdr_pipe.target_info.color_target_descriptions = &hdr_blend_desc;
+        scene->overcast_hdr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &ov_hdr_pipe);
+    }
     SDL_ReleaseGPUShader(dev->gpu, ov_vs);
     SDL_ReleaseGPUShader(dev->gpu, ov_fs);
     if (!scene->overcast_pipeline) {
@@ -799,6 +853,17 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
     mesh_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     scene->city_cull_none_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_pipe);
 
+    if (dev->info.rgba16f_supported) {
+        SDL_GPUGraphicsPipelineCreateInfo mesh_hdr_pipe = mesh_pipe;
+        mesh_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
+        mesh_hdr_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+        scene->city_cull_back_hdr_pipeline
+            = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_hdr_pipe);
+        mesh_hdr_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        scene->city_cull_none_hdr_pipeline
+            = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_hdr_pipe);
+    }
+
     SDL_ReleaseGPUShader(dev->gpu, city_vs);
     SDL_ReleaseGPUShader(dev->gpu, city_fs);
     if (!scene->city_cull_back_pipeline || !scene->city_cull_none_pipeline) {
@@ -852,12 +917,108 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
         },
     };
     scene->water_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &water_pipe);
+    if (dev->info.rgba16f_supported) {
+        SDL_GPUGraphicsPipelineCreateInfo water_hdr_pipe = water_pipe;
+        water_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
+        scene->water_hdr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &water_hdr_pipe);
+    }
     SDL_ReleaseGPUShader(dev->gpu, water_vs);
     SDL_ReleaseGPUShader(dev->gpu, water_fs);
     if (!scene->water_pipeline) {
         gpu_sdl_device_set_error(dev, "create water pipeline");
         return false;
     }
+
+    // 6. HDR bloom + WaterfrontGrade post-processing pipelines (post.vert / post.frag).
+    SDL_GPUShader *post_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_POST_VERT);
+    SDL_GPUShader *post_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_POST_FRAG);
+    if (!post_vs || !post_fs) {
+        if (post_vs) {
+            SDL_ReleaseGPUShader(dev->gpu, post_vs);
+        }
+        if (post_fs) {
+            SDL_ReleaseGPUShader(dev->gpu, post_fs);
+        }
+        return false;
+    }
+    SDL_GPUGraphicsPipelineCreateInfo post_pipe = {
+        .vertex_shader = post_vs,
+        .fragment_shader = post_fs,
+        .vertex_input_state = {
+            .vertex_buffer_descriptions = &quad_vb,
+            .num_vertex_buffers = 1,
+            .vertex_attributes = quad_attrs,
+            .num_vertex_attributes = 2,
+        },
+        .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
+        .rasterizer_state = {
+            .fill_mode = SDL_GPU_FILLMODE_FILL,
+            .cull_mode = SDL_GPU_CULLMODE_NONE,
+            .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+        },
+        .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
+        .target_info = {
+            .color_target_descriptions = &color_desc,
+            .num_color_targets = 1,
+            .has_depth_stencil_target = false,
+        },
+    };
+    scene->post_ldr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &post_pipe);
+    if (dev->info.rgba16f_supported) {
+        SDL_GPUGraphicsPipelineCreateInfo post_hdr_pipe = post_pipe;
+        post_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
+        scene->post_hdr_replace_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &post_hdr_pipe);
+
+        SDL_GPUColorTargetDescription hdr_add_desc = {
+            .format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+            .blend_state = {
+                .enable_blend = true,
+                .src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE,
+                .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE,
+                .color_blend_op = SDL_GPU_BLENDOP_ADD,
+                .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE,
+                .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE,
+                .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
+            },
+        };
+        post_hdr_pipe.target_info.color_target_descriptions = &hdr_add_desc;
+        scene->post_hdr_add_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &post_hdr_pipe);
+    }
+    SDL_ReleaseGPUShader(dev->gpu, post_vs);
+    SDL_ReleaseGPUShader(dev->gpu, post_fs);
+    if (!scene->post_ldr_pipeline) {
+        gpu_sdl_device_set_error(dev, "create post composite pipeline");
+        return false;
+    }
+
+    // 7. 4x4 AA box-average downsample pipeline (downsample.vert / downsample.frag).
+    SDL_GPUShader *ds_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_DOWNSAMPLE_VERT);
+    SDL_GPUShader *ds_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_DOWNSAMPLE_FRAG);
+    if (!ds_vs || !ds_fs) {
+        if (ds_vs) {
+            SDL_ReleaseGPUShader(dev->gpu, ds_vs);
+        }
+        if (ds_fs) {
+            SDL_ReleaseGPUShader(dev->gpu, ds_fs);
+        }
+        return false;
+    }
+    SDL_GPUGraphicsPipelineCreateInfo ds_pipe = post_pipe;
+    ds_pipe.vertex_shader = ds_vs;
+    ds_pipe.fragment_shader = ds_fs;
+    scene->downsample_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &ds_pipe);
+    SDL_ReleaseGPUShader(dev->gpu, ds_vs);
+    SDL_ReleaseGPUShader(dev->gpu, ds_fs);
+    if (!scene->downsample_pipeline) {
+        gpu_sdl_device_set_error(dev, "create 4x4 AA downsample pipeline");
+        return false;
+    }
+
+    scene->hdr_pipelines_ready = dev->info.rgba16f_supported && scene->sky_hdr_pipeline != NULL
+        && scene->city_cull_back_hdr_pipeline != NULL && scene->city_cull_none_hdr_pipeline != NULL
+        && scene->water_hdr_pipeline != NULL && scene->overcast_hdr_pipeline != NULL
+        && scene->post_hdr_replace_pipeline != NULL && scene->post_hdr_add_pipeline != NULL
+        && scene->post_ldr_pipeline != NULL;
     return true;
 }
 
@@ -1020,6 +1181,309 @@ static void clear_bound_scenery(GpuSdlScene *scene)
     }
 }
 
+GpuSdlRenderModeResolved gpu_sdl_resolve_render_mode(const GpuSdlRenderModeConfig *cfg)
+{
+    GpuSdlRenderModeResolved out = { .detail_scale = 1.0f };
+    if (!cfg) {
+        return out;
+    }
+    // Match boat_gpu.c precedence: 4x4 AA supersampling is mutually exclusive with HDR and wins
+    // when both are requested.
+    if (cfg->aa_requested) {
+        out.aa_active = true;
+        out.hdr_active = false;
+        out.rgba8_hdr_fallback = false;
+        out.detail_scale = (float)GPU_SDL_AA_SCALE;
+        return out;
+    }
+    if (cfg->hdr_requested) {
+        bool can_hdr
+            = cfg->rgba16f_supported && cfg->float_blending_supported && !cfg->force_rgba8_fallback;
+        out.hdr_active = can_hdr;
+        out.rgba8_hdr_fallback = !can_hdr;
+    }
+    return out;
+}
+
+void gpu_sdl_bloom_level_size(
+    int logical_width, int logical_height, int level, int *out_width, int *out_height)
+{
+    int shift = level < 0 ? 1 : level + 1;
+    int w = logical_width > 0 ? (logical_width >> shift) : 1;
+    int h = logical_height > 0 ? (logical_height >> shift) : 1;
+    if (w < 1) {
+        w = 1;
+    }
+    if (h < 1) {
+        h = 1;
+    }
+    if (out_width) {
+        *out_width = w;
+    }
+    if (out_height) {
+        *out_height = h;
+    }
+}
+
+static void destroy_hdr_targets(GpuSdlScene *scene)
+{
+    if (!scene || !scene->device || !scene->device->gpu) {
+        return;
+    }
+    SDL_GPUDevice *gpu = scene->device->gpu;
+    if (scene->hdr_color_tex) {
+        SDL_ReleaseGPUTexture(gpu, scene->hdr_color_tex);
+        scene->hdr_color_tex = NULL;
+    }
+    for (int i = 0; i < GPU_SDL_BLOOM_LEVELS; ++i) {
+        if (scene->bloom_tex[i]) {
+            SDL_ReleaseGPUTexture(gpu, scene->bloom_tex[i]);
+            scene->bloom_tex[i] = NULL;
+        }
+        scene->bloom_width[i] = 0;
+        scene->bloom_height[i] = 0;
+    }
+    scene->hdr_width = 0;
+    scene->hdr_height = 0;
+}
+
+static bool ensure_hdr_targets(GpuSdlScene *scene, int width, int height)
+{
+    if (!scene || !scene->device || !scene->device->gpu || width <= 0 || height <= 0
+        || !scene->hdr_pipelines_ready) {
+        return false;
+    }
+    if (scene->hdr_color_tex && scene->hdr_width == width && scene->hdr_height == height) {
+        return true;
+    }
+    SDL_GPUDevice *gpu = scene->device->gpu;
+    SDL_GPUTextureCreateInfo hdr_info = {
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+        .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    };
+    SDL_GPUTexture *hdr = SDL_CreateGPUTexture(gpu, &hdr_info);
+    SDL_GPUTexture *bloom[GPU_SDL_BLOOM_LEVELS] = { 0 };
+    int bw[GPU_SDL_BLOOM_LEVELS] = { 0 };
+    int bh[GPU_SDL_BLOOM_LEVELS] = { 0 };
+    bool ok = hdr != NULL;
+    for (int i = 0; ok && i < GPU_SDL_BLOOM_LEVELS; ++i) {
+        gpu_sdl_bloom_level_size(width, height, i, &bw[i], &bh[i]);
+        SDL_GPUTextureCreateInfo binfo = hdr_info;
+        binfo.width = (Uint32)bw[i];
+        binfo.height = (Uint32)bh[i];
+        bloom[i] = SDL_CreateGPUTexture(gpu, &binfo);
+        ok = bloom[i] != NULL;
+    }
+    destroy_hdr_targets(scene);
+    if (!ok) {
+        if (hdr) {
+            SDL_ReleaseGPUTexture(gpu, hdr);
+        }
+        for (int i = 0; i < GPU_SDL_BLOOM_LEVELS; ++i) {
+            if (bloom[i]) {
+                SDL_ReleaseGPUTexture(gpu, bloom[i]);
+            }
+        }
+        return false;
+    }
+    scene->hdr_color_tex = hdr;
+    scene->hdr_width = width;
+    scene->hdr_height = height;
+    for (int i = 0; i < GPU_SDL_BLOOM_LEVELS; ++i) {
+        scene->bloom_tex[i] = bloom[i];
+        scene->bloom_width[i] = bw[i];
+        scene->bloom_height[i] = bh[i];
+    }
+    return true;
+}
+
+static void destroy_ldr_post_target(GpuSdlScene *scene)
+{
+    if (!scene || !scene->device || !scene->device->gpu) {
+        return;
+    }
+    if (scene->ldr_post_tex) {
+        SDL_ReleaseGPUTexture(scene->device->gpu, scene->ldr_post_tex);
+        scene->ldr_post_tex = NULL;
+    }
+    scene->ldr_post_width = 0;
+    scene->ldr_post_height = 0;
+}
+
+static bool ensure_ldr_post_target(GpuSdlScene *scene, int width, int height)
+{
+    if (!scene || !scene->device || !scene->device->gpu || width <= 0 || height <= 0) {
+        return false;
+    }
+    if (scene->ldr_post_tex && scene->ldr_post_width == width && scene->ldr_post_height == height) {
+        return true;
+    }
+    SDL_GPUTextureCreateInfo info = {
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = scene->device->color_format,
+        .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    };
+    SDL_GPUTexture *tex = SDL_CreateGPUTexture(scene->device->gpu, &info);
+    if (!tex) {
+        return false;
+    }
+    destroy_ldr_post_target(scene);
+    scene->ldr_post_tex = tex;
+    scene->ldr_post_width = width;
+    scene->ldr_post_height = height;
+    return true;
+}
+
+static void destroy_aa_targets(GpuSdlScene *scene)
+{
+    if (!scene || !scene->device || !scene->device->gpu) {
+        return;
+    }
+    SDL_GPUDevice *gpu = scene->device->gpu;
+    if (scene->aa_scene_depth_tex) {
+        SDL_ReleaseGPUTexture(gpu, scene->aa_scene_depth_tex);
+        scene->aa_scene_depth_tex = NULL;
+    }
+    if (scene->aa_depth_tex) {
+        SDL_ReleaseGPUTexture(gpu, scene->aa_depth_tex);
+        scene->aa_depth_tex = NULL;
+    }
+    if (scene->aa_color_tex) {
+        SDL_ReleaseGPUTexture(gpu, scene->aa_color_tex);
+        scene->aa_color_tex = NULL;
+    }
+    scene->aa_width = 0;
+    scene->aa_height = 0;
+}
+
+static bool ensure_aa_targets(GpuSdlScene *scene, int logical_width, int logical_height)
+{
+    if (!scene || !scene->device || !scene->device->gpu || logical_width <= 0 || logical_height <= 0
+        || logical_width > 2048 || logical_height > 2048 || !scene->downsample_pipeline) {
+        return false;
+    }
+    int w = logical_width * GPU_SDL_AA_SCALE;
+    int h = logical_height * GPU_SDL_AA_SCALE;
+    if (scene->aa_color_tex && scene->aa_depth_tex && scene->aa_width == w
+        && scene->aa_height == h) {
+        return true;
+    }
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUTextureCreateInfo col_info = {
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = dev->color_format,
+        .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = (Uint32)w,
+        .height = (Uint32)h,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    };
+    SDL_GPUTexture *col = SDL_CreateGPUTexture(dev->gpu, &col_info);
+    if (!col) {
+        return false;
+    }
+    SDL_GPUTextureUsageFlags dep_usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    if (dev->scene_depth_supported) {
+        dep_usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    }
+    SDL_GPUTextureCreateInfo dep_info = {
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = dev->depth_format,
+        .usage = dep_usage,
+        .width = (Uint32)w,
+        .height = (Uint32)h,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    };
+    SDL_GPUTexture *dep = SDL_CreateGPUTexture(dev->gpu, &dep_info);
+    if (!dep) {
+        SDL_ReleaseGPUTexture(dev->gpu, col);
+        return false;
+    }
+    SDL_GPUTexture *sdep = NULL;
+    if (dev->scene_depth_supported) {
+        SDL_GPUTextureCreateInfo sd_info = {
+            .type = SDL_GPU_TEXTURETYPE_2D,
+            .format = dev->depth_format,
+            .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            .width = (Uint32)w,
+            .height = (Uint32)h,
+            .layer_count_or_depth = 1,
+            .num_levels = 1,
+            .sample_count = SDL_GPU_SAMPLECOUNT_1,
+        };
+        sdep = SDL_CreateGPUTexture(dev->gpu, &sd_info);
+        if (!sdep) {
+            SDL_ReleaseGPUTexture(dev->gpu, dep);
+            SDL_ReleaseGPUTexture(dev->gpu, col);
+            return false;
+        }
+    }
+    destroy_aa_targets(scene);
+    scene->aa_color_tex = col;
+    scene->aa_depth_tex = dep;
+    scene->aa_scene_depth_tex = sdep;
+    scene->aa_width = w;
+    scene->aa_height = h;
+    return true;
+}
+
+static GpuSdlRenderModeResolved scene_resolve_mode(const GpuSdlScene *scene)
+{
+    GpuSdlRenderModeConfig cfg = {
+        .hdr_requested = scene->hdr_requested,
+        .aa_requested = scene->aa_requested,
+        .rgba16f_supported = scene->device->info.rgba16f_supported && scene->hdr_pipelines_ready,
+        .float_blending_supported = scene->wake_stamp != NULL
+            && gpu_sdl_wake_stamp_float_blending_supported(scene->wake_stamp),
+        .force_rgba8_fallback = scene->force_rgba8_fallback,
+    };
+    return gpu_sdl_resolve_render_mode(&cfg);
+}
+
+static void sync_hdr_aa_targets(GpuSdlScene *scene)
+{
+    if (!scene || !scene->device) {
+        return;
+    }
+    GpuSdlRenderModeResolved mode = scene_resolve_mode(scene);
+    if (mode.aa_active) {
+        destroy_hdr_targets(scene);
+        destroy_ldr_post_target(scene);
+        if (!ensure_aa_targets(
+                scene, scene->device->logical_width, scene->device->logical_height)) {
+            destroy_aa_targets(scene);
+        }
+        return;
+    }
+    destroy_aa_targets(scene);
+    if (mode.hdr_active) {
+        destroy_ldr_post_target(scene);
+        if (!ensure_hdr_targets(
+                scene, scene->device->logical_width, scene->device->logical_height)) {
+            destroy_hdr_targets(scene);
+        }
+        return;
+    }
+    destroy_hdr_targets(scene);
+    if (!mode.rgba8_hdr_fallback) {
+        destroy_ldr_post_target(scene);
+    }
+}
+
 GpuSdlScene *gpu_sdl_scene_create(GpuSdlDevice *device)
 {
     if (!device || !device->gpu) {
@@ -1042,6 +1506,7 @@ GpuSdlScene *gpu_sdl_scene_create(GpuSdlDevice *device)
     scene->far_water_enabled = true;
     scene->wake_stamp_enabled = true;
     scene->water_history_enabled = true;
+    scene->grade = waterfront_grade(WATERFRONT_DAYLIGHT_DAY);
 
     if (!create_shadow_targets(scene) || !create_reflection_targets(scene)
         || !create_scene_pipelines(scene) || !upload_shared_assets(scene)) {
@@ -1083,6 +1548,9 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
     free(scene->light_texels);
 
     if (dev && dev->gpu) {
+        destroy_aa_targets(scene);
+        destroy_ldr_post_target(scene);
+        destroy_hdr_targets(scene);
         if (scene->instance_buffer) {
             SDL_ReleaseGPUBuffer(dev->gpu, scene->instance_buffer);
         }
@@ -1100,6 +1568,33 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
         }
         if (scene->far_shadow_tex) {
             SDL_ReleaseGPUTexture(dev->gpu, scene->far_shadow_tex);
+        }
+        if (scene->downsample_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->downsample_pipeline);
+        }
+        if (scene->post_ldr_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->post_ldr_pipeline);
+        }
+        if (scene->post_hdr_add_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->post_hdr_add_pipeline);
+        }
+        if (scene->post_hdr_replace_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->post_hdr_replace_pipeline);
+        }
+        if (scene->overcast_hdr_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->overcast_hdr_pipeline);
+        }
+        if (scene->water_hdr_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->water_hdr_pipeline);
+        }
+        if (scene->city_cull_none_hdr_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->city_cull_none_hdr_pipeline);
+        }
+        if (scene->city_cull_back_hdr_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->city_cull_back_hdr_pipeline);
+        }
+        if (scene->sky_hdr_pipeline) {
+            SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->sky_hdr_pipeline);
         }
         if (scene->overcast_pipeline) {
             SDL_ReleaseGPUGraphicsPipeline(dev->gpu, scene->overcast_pipeline);
@@ -1345,6 +1840,97 @@ void gpu_sdl_scene_set_nordic_options(GpuSdlScene *scene, const float options[4]
     }
 }
 
+bool gpu_sdl_scene_set_hdr_enabled(GpuSdlScene *scene, bool enabled)
+{
+    if (!scene || !scene->device) {
+        return false;
+    }
+    scene->hdr_requested = enabled;
+    if (scene->device->frame_cmd == NULL) {
+        sync_hdr_aa_targets(scene);
+    }
+    return gpu_sdl_scene_hdr_active(scene);
+}
+
+bool gpu_sdl_scene_hdr_enabled(const GpuSdlScene *scene)
+{
+    return scene != NULL && scene->hdr_requested;
+}
+
+bool gpu_sdl_scene_hdr_active(const GpuSdlScene *scene)
+{
+    if (!scene || !scene->device) {
+        return false;
+    }
+    GpuSdlRenderModeResolved mode = scene_resolve_mode(scene);
+    return mode.hdr_active && scene->hdr_color_tex != NULL;
+}
+
+size_t gpu_sdl_scene_hdr_bytes(const GpuSdlScene *scene)
+{
+    if (!scene || !scene->hdr_color_tex) {
+        return 0;
+    }
+    size_t bytes = (size_t)scene->hdr_width * (size_t)scene->hdr_height * 8u;
+    for (int i = 0; i < GPU_SDL_BLOOM_LEVELS; ++i) {
+        bytes += (size_t)scene->bloom_width[i] * (size_t)scene->bloom_height[i] * 8u;
+    }
+    return bytes;
+}
+
+bool gpu_sdl_scene_set_aa_enabled(GpuSdlScene *scene, bool enabled)
+{
+    if (!scene || !scene->device) {
+        return false;
+    }
+    scene->aa_requested = enabled;
+    if (scene->device->frame_cmd == NULL) {
+        sync_hdr_aa_targets(scene);
+    }
+    return gpu_sdl_scene_aa_active(scene);
+}
+
+bool gpu_sdl_scene_aa_enabled(const GpuSdlScene *scene)
+{
+    return scene != NULL && scene->aa_requested;
+}
+
+bool gpu_sdl_scene_aa_active(const GpuSdlScene *scene)
+{
+    if (!scene || !scene->device) {
+        return false;
+    }
+    return scene->aa_requested && scene->aa_color_tex != NULL && scene->aa_depth_tex != NULL
+        && scene->downsample_pipeline != NULL;
+}
+
+void gpu_sdl_scene_set_grade(GpuSdlScene *scene, WaterfrontGrade grade)
+{
+    if (scene) {
+        scene->grade = grade;
+    }
+}
+
+WaterfrontGrade gpu_sdl_scene_grade(const GpuSdlScene *scene)
+{
+    if (!scene) {
+        return waterfront_grade(WATERFRONT_DAYLIGHT_DAY);
+    }
+    return scene->grade;
+}
+
+void gpu_sdl_scene_set_bloom_strength(GpuSdlScene *scene, float strength)
+{
+    if (scene) {
+        scene->grade.bloom_strength = strength > 0.0f ? strength : 0.0f;
+    }
+}
+
+float gpu_sdl_scene_bloom_strength(const GpuSdlScene *scene)
+{
+    return scene ? scene->grade.bloom_strength : 0.0f;
+}
+
 bool gpu_sdl_scene_set_force_rgba8_fallback(GpuSdlScene *scene, bool force)
 {
     if (!scene || !scene->device || scene->device->frame_cmd != NULL) {
@@ -1358,6 +1944,7 @@ bool gpu_sdl_scene_set_force_rgba8_fallback(GpuSdlScene *scene, bool force)
     if (scene->water_history) {
         ok = gpu_sdl_water_history_set_force_rgba8(scene->water_history, force) && ok;
     }
+    sync_hdr_aa_targets(scene);
     return ok;
 }
 
@@ -3002,7 +3589,8 @@ static SkyFsUniforms build_sky_uniforms(
 
 static CityFrameUniforms build_city_frame_uniforms(const GpuSdlScene *scene,
     const WaterfrontSceneFrame *frame, BoatVec3 camera_pos, BoatMat4 near_light_vp,
-    BoatMat4 far_light_vp, bool shadows_active, bool far_shadows_active, bool reflection_pass)
+    BoatMat4 far_light_vp, bool shadows_active, bool far_shadows_active, bool reflection_pass,
+    bool emissive_hdr, int target_width)
 {
     CityFrameUniforms u = { 0 };
     const WaterfrontLighting *l = &frame->lighting;
@@ -3042,8 +3630,8 @@ static CityFrameUniforms build_city_frame_uniforms(const GpuSdlScene *scene,
     u.fog_color_fog_end[2] = l->fog.z;
     u.fog_color_fog_end[3] = l->fog_end;
 
-    float emissive_gain = scene->emissive_hdr ? (1.0f + 0.35f * l->window_light) : 1.0f;
-    float ghost_scale = fmaxf(1.0f, (float)scene->device->logical_width / 320.0f);
+    float emissive_gain = emissive_hdr ? (1.0f + 0.35f * l->window_light) : 1.0f;
+    float ghost_scale = fmaxf(1.0f, (float)target_width / 320.0f);
     u.fog_emissive_ghost_win_light[0] = l->fog_opacity;
     u.fog_emissive_ghost_win_light[1] = emissive_gain;
     u.fog_emissive_ghost_win_light[2] = ghost_scale;
@@ -3106,8 +3694,8 @@ static CityFrameUniforms build_city_frame_uniforms(const GpuSdlScene *scene,
 }
 
 static void draw_sky_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GPUCommandBuffer *cmd,
-    const View3D *cam, const WaterfrontSceneFrame *frame, float aspect, uint32_t *draw_calls,
-    uint32_t *triangles)
+    const View3D *cam, const WaterfrontSceneFrame *frame, float aspect, bool target_is_hdr,
+    uint32_t *draw_calls, uint32_t *triangles)
 {
     GpuSdlDevice *dev = scene->device;
     SkyFsUniforms sky_u = build_sky_uniforms(cam, frame, aspect);
@@ -3117,7 +3705,8 @@ static void draw_sky_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GP
         .texture = scene->sky_mask_tex->texture,
         .sampler = dev->nearest_clamp,
     };
-    SDL_BindGPUGraphicsPipeline(pass, scene->sky_pipeline);
+    SDL_BindGPUGraphicsPipeline(
+        pass, target_is_hdr ? scene->sky_hdr_pipeline : scene->sky_pipeline);
     SDL_BindGPUVertexBuffers(pass, 0, &quad_bind, 1);
     SDL_BindGPUFragmentSamplers(pass, 0, &sky_tex_bind, 1);
     SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
@@ -3132,7 +3721,7 @@ static void draw_sky_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GP
 static void draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GPUCommandBuffer *cmd,
     const GpuSdlInstanceBatch *batch, uint32_t base_instance, BoatMat4 vp,
     const CityFrameUniforms *frame_u, const WaterfrontSceneFrame *frame, bool force_cull_none,
-    uint32_t *draw_calls, uint32_t *instances, uint32_t *triangles)
+    bool target_is_hdr, uint32_t *draw_calls, uint32_t *instances, uint32_t *triangles)
 {
     if (!batch || batch->run_count == 0 || !scene->instance_buffer) {
         return;
@@ -3152,6 +3741,11 @@ static void draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GPU
     SDL_GPUTexture *light_t
         = scene->light_clusters_tex ? scene->light_clusters_tex->texture : dummy_f;
 
+    SDL_GPUGraphicsPipeline *pipe_back
+        = target_is_hdr ? scene->city_cull_back_hdr_pipeline : scene->city_cull_back_pipeline;
+    SDL_GPUGraphicsPipeline *pipe_none
+        = target_is_hdr ? scene->city_cull_none_hdr_pipeline : scene->city_cull_none_pipeline;
+
     SDL_GPUGraphicsPipeline *active_pipe = NULL;
     int active_pass_kind = -1;
     for (uint32_t i = 0; i < batch->run_count; ++i) {
@@ -3161,9 +3755,8 @@ static void draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GPU
             || run->instance_count == 0) {
             continue;
         }
-        SDL_GPUGraphicsPipeline *want_pipe = (force_cull_none || run->double_sided)
-            ? scene->city_cull_none_pipeline
-            : scene->city_cull_back_pipeline;
+        SDL_GPUGraphicsPipeline *want_pipe
+            = (force_cull_none || run->double_sided) ? pipe_none : pipe_back;
         if (want_pipe != active_pipe) {
             SDL_BindGPUGraphicsPipeline(pass, want_pipe);
             active_pipe = want_pipe;
@@ -3298,24 +3891,28 @@ static bool run_reflection_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
     }
 
     draw_sky_in_pass(
-        scene, pass, cmd, refl_cam, frame, aspect, &stats->reflection_draw_calls, NULL);
+        scene, pass, cmd, refl_cam, frame, aspect, false, &stats->reflection_draw_calls, NULL);
 
-    CityFrameUniforms refl_u = build_city_frame_uniforms(scene, frame, refl_cam->position,
-        near_light_vp, far_light_vp, shadows_active, far_shadows_active, true);
+    CityFrameUniforms refl_u
+        = build_city_frame_uniforms(scene, frame, refl_cam->position, near_light_vp, far_light_vp,
+            shadows_active, far_shadows_active, true, false, GPU_SDL_REFLECTION_WIDTH);
     draw_city_batch(scene, pass, cmd, &scene->reflection_batch, refl_base_instance, refl_vp,
-        &refl_u, frame, true, &stats->reflection_draw_calls, NULL, NULL);
+        &refl_u, frame, true, false, &stats->reflection_draw_calls, NULL, NULL);
 
     SDL_EndGPURenderPass(pass);
     return true;
 }
 
 static void draw_water_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass,
-    SDL_GPUCommandBuffer *cmd, const WaterfrontSceneFrame *frame, BoatMat4 vp, BoatMat4 refl_vp,
-    BoatMat4 near_light_vp, BoatMat4 far_light_vp, bool shadows_active, bool far_shadows_active,
-    bool reflections_active, bool scene_depth_active, bool history_active, bool nordic_active,
-    bool has_map_water, bool has_near_water, GpuSdlSceneStats *stats)
+    SDL_GPUCommandBuffer *cmd, const WaterfrontSceneFrame *frame, const GpuSdlRenderTarget *target,
+    BoatMat4 vp, BoatMat4 refl_vp, BoatMat4 near_light_vp, BoatMat4 far_light_vp,
+    bool shadows_active, bool far_shadows_active, bool reflections_active, bool scene_depth_active,
+    bool history_active, bool nordic_active, bool has_map_water, bool has_near_water,
+    GpuSdlSceneStats *stats)
 {
-    if (!scene->water_pipeline || (!has_map_water && !has_near_water)) {
+    SDL_GPUGraphicsPipeline *water_pipe
+        = target->is_hdr ? scene->water_hdr_pipeline : scene->water_pipeline;
+    if (!water_pipe || (!has_map_water && !has_near_water)) {
         return;
     }
     GpuSdlDevice *dev = scene->device;
@@ -3430,7 +4027,8 @@ static void draw_water_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     fsu.highlight_tint_window_light[2] = l->highlight.z;
     fsu.highlight_tint_window_light[3] = l->window_light;
 
-    float pixel_scale = fmaxf(1.0f, (float)dev->logical_width / 320.0f);
+    float pixel_scale = fmaxf(1.0f, (float)target->width / 320.0f);
+    float presented_scale = fmaxf(1.0f, pixel_scale / fmaxf(1.0f, target->detail_scale));
     fsu.detail_phase_wake_amp_surf_scale[0] = boat_phase(1.5, frame->time);
     fsu.detail_phase_wake_amp_surf_scale[1] = boat_phase(2.1, frame->time);
     fsu.detail_phase_wake_amp_surf_scale[2] = wake_amplitude;
@@ -3443,7 +4041,7 @@ static void draw_water_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass,
 
     fsu.wake_offset_pres_scale_hist_gain[0] = -water.wake_offset.x;
     fsu.wake_offset_pres_scale_hist_gain[1] = water.wake_offset.y;
-    fsu.wake_offset_pres_scale_hist_gain[2] = pixel_scale;
+    fsu.wake_offset_pres_scale_hist_gain[2] = presented_scale;
     fsu.wake_offset_pres_scale_hist_gain[3]
         = history_active ? gpu_sdl_water_history_slope_gain(scene->water_history) : 0.0f;
 
@@ -3467,8 +4065,8 @@ static void draw_water_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass,
 
     fsu.scene_depth_params[0] = frame->camera.near_plane;
     fsu.scene_depth_params[1] = frame->camera.far_plane;
-    fsu.scene_depth_params[2] = 1.0f / (float)dev->logical_width;
-    fsu.scene_depth_params[3] = 1.0f / (float)dev->logical_height;
+    fsu.scene_depth_params[2] = 1.0f / (float)target->width;
+    fsu.scene_depth_params[3] = 1.0f / (float)target->height;
 
     bool atlas_active = scene->water_atlas_tex != NULL && scene->water_atlas_enabled;
     if (atlas_active) {
@@ -3579,14 +4177,14 @@ static void draw_water_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass,
         ? gpu_sdl_water_history_texture(scene->water_history)
         : white_t;
     SDL_GPUTexture *sdepth_t
-        = (scene_depth_active && dev->scene_depth) ? dev->scene_depth : near_sh;
+        = (scene_depth_active && target->scene_depth_tex) ? target->scene_depth_tex : near_sh;
     SDL_GPUTexture *light_t
         = scene->light_clusters_tex ? scene->light_clusters_tex->texture : dummy_f;
     GpuSdlTexture *nordic_obj
         = scene->custom_nordic_tex ? scene->custom_nordic_tex : scene->default_nordic_tex;
     SDL_GPUTexture *nordic_t = nordic_obj ? nordic_obj->texture : white_t;
 
-    SDL_BindGPUGraphicsPipeline(pass, scene->water_pipeline);
+    SDL_BindGPUGraphicsPipeline(pass, water_pipe);
     SDL_GPUTextureSamplerBinding vs_bind = { .texture = obj_wake_t, .sampler = dev->nearest_clamp };
     SDL_BindGPUVertexSamplers(pass, 0, &vs_bind, 1);
 
@@ -3647,16 +4245,97 @@ static void draw_water_in_pass(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     }
 }
 
-bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
-    const Mesh3D *water_mesh, GpuSdlSceneStats *out_stats)
+static bool run_post_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst_tex,
+    SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *src_tex, SDL_GPUSampler *src_smp, int src_w,
+    int src_h, SDL_GPUTexture *bloom_tex, SDL_GPUSampler *bloom_smp, int mode,
+    const WaterfrontGrade *grade, bool additive, GpuSdlSceneStats *stats)
+{
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUColorTargetInfo target = {
+        .texture = dst_tex,
+        .load_op = additive ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_DONT_CARE,
+        .store_op = SDL_GPU_STOREOP_STORE,
+    };
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &target, 1, NULL);
+    if (!pass) {
+        gpu_sdl_device_set_error(dev, "begin post render pass");
+        return false;
+    }
+
+    PostFsUniforms u = {
+        .source_texel = { 1.0f / (float)src_w, 1.0f / (float)src_h, 0.0f, 0.0f },
+        .bloom_params = { grade->bloom_threshold, grade->bloom_knee, grade->bloom_strength, 0.0f },
+        .grade_params = { grade->exposure, grade->contrast, grade->saturation, 0.0f },
+        .grade_lift = { grade->lift.x, grade->lift.y, grade->lift.z, 0.0f },
+        .grade_gain = { grade->gain.x, grade->gain.y, grade->gain.z, 0.0f },
+        .post_mode = { mode, 0, 0, 0 },
+    };
+    SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+
+    SDL_GPUBufferBinding quad_bind = { .buffer = dev->quad_buffer, .offset = 0 };
+    SDL_GPUTextureSamplerBinding tex_binds[2] = {
+        { .texture = src_tex, .sampler = src_smp },
+        { .texture = bloom_tex ? bloom_tex : scene->white_tex->texture,
+            .sampler = bloom_smp ? bloom_smp : dev->linear_clamp },
+    };
+    SDL_BindGPUGraphicsPipeline(pass, pipeline);
+    SDL_BindGPUVertexBuffers(pass, 0, &quad_bind, 1);
+    SDL_BindGPUFragmentSamplers(pass, 0, tex_binds, 2);
+    SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+
+    if (stats) {
+        stats->draw_calls++;
+        stats->post_draw_calls++;
+        stats->triangles += 2u;
+    }
+    return true;
+}
+
+static bool run_downsample_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
+    SDL_GPUTexture *dst_tex, SDL_GPUTexture *src_tex, GpuSdlSceneStats *stats)
+{
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUColorTargetInfo target = {
+        .texture = dst_tex,
+        .load_op = SDL_GPU_LOADOP_DONT_CARE,
+        .store_op = SDL_GPU_STOREOP_STORE,
+    };
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &target, 1, NULL);
+    if (!pass) {
+        gpu_sdl_device_set_error(dev, "begin downsample render pass");
+        return false;
+    }
+    SDL_GPUBufferBinding quad_bind = { .buffer = dev->quad_buffer, .offset = 0 };
+    SDL_GPUTextureSamplerBinding tex_bind = {
+        .texture = src_tex,
+        .sampler = dev->nearest_clamp,
+    };
+    SDL_BindGPUGraphicsPipeline(pass, scene->downsample_pipeline);
+    SDL_BindGPUVertexBuffers(pass, 0, &quad_bind, 1);
+    SDL_BindGPUFragmentSamplers(pass, 0, &tex_bind, 1);
+    SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+
+    if (stats) {
+        stats->draw_calls++;
+        stats->post_draw_calls++;
+        stats->triangles += 2u;
+    }
+    return true;
+}
+
+bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
+    const Mesh3D *water_mesh, const GpuSdlRenderTarget *target, GpuSdlSceneStats *out_stats)
 {
     GpuSdlSceneStats stats = { 0 };
-    if (!scene || !scene->device || !scene->device->frame_cmd || !frame) {
+    if (!scene || !scene->device || !scene->device->frame_cmd || !frame || !target
+        || !target->color_tex || !target->depth_tex || target->width <= 0 || target->height <= 0) {
         return false;
     }
     GpuSdlDevice *dev = scene->device;
     SDL_GPUCommandBuffer *cmd = dev->frame_cmd;
-    float aspect = (float)dev->logical_width / (float)dev->logical_height;
+    float aspect = (float)target->width / (float)target->height;
     BoatMat4 vp = gpu_sdl_mat4_view_projection(frame->camera, aspect);
 
     bool shadows_active = scene->shadows_enabled && scene->near_shadow_tex != NULL
@@ -3665,7 +4344,7 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
         = shadows_active && frame->player_active && scene->far_shadow_tex != NULL;
     bool reflections_active = scene->reflections_enabled && scene->reflection_color_tex != NULL
         && scene->reflection_depth_tex != NULL;
-    bool scene_depth_active = scene->scene_depth_enabled && dev->scene_depth != NULL;
+    bool scene_depth_active = scene->scene_depth_enabled && target->scene_depth_tex != NULL;
     bool nordic_active = scene->nordic_enabled && frame->player_active && !frame->map_only
         && (scene->custom_nordic_tex != NULL || scene->default_nordic_tex != NULL);
 
@@ -3911,17 +4590,18 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
     }
 
     CityFrameUniforms main_city_u = build_city_frame_uniforms(scene, frame, frame->camera.position,
-        near_light_vp, far_light_vp, shadows_active, far_shadows_active, false);
+        near_light_vp, far_light_vp, shadows_active, far_shadows_active, false,
+        target->emissive_hdr, target->width);
 
     // Main Render Pass A: sky + opaque pre-water geometry (STOREOP_STORE on BOTH color & depth!).
     SDL_GPUColorTargetInfo color_clear = {
-        .texture = dev->color_target,
+        .texture = target->color_tex,
         .clear_color = { 0.0f, 0.0f, 0.0f, 1.0f },
         .load_op = SDL_GPU_LOADOP_CLEAR,
         .store_op = SDL_GPU_STOREOP_STORE,
     };
     SDL_GPUDepthStencilTargetInfo depth_clear = {
-        .texture = dev->depth_target,
+        .texture = target->depth_tex,
         .clear_depth = 1.0f,
         .load_op = SDL_GPU_LOADOP_CLEAR,
         .store_op = SDL_GPU_STOREOP_STORE,
@@ -3934,10 +4614,10 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
         return false;
     }
 
-    draw_sky_in_pass(
-        scene, pass_a, cmd, &frame->camera, frame, aspect, &stats.draw_calls, &stats.triangles);
+    draw_sky_in_pass(scene, pass_a, cmd, &frame->camera, frame, aspect, target->is_hdr,
+        &stats.draw_calls, &stats.triangles);
     draw_city_batch(scene, pass_a, cmd, &scene->opaque_batch, batch_offsets[0], vp, &main_city_u,
-        frame, false, &stats.draw_calls, &stats.instances, &stats.triangles);
+        frame, false, target->is_hdr, &stats.draw_calls, &stats.instances, &stats.triangles);
     SDL_EndGPURenderPass(pass_a);
 
     // Copy Pass 2: opaque-to-water depth copy (SDL_BlitGPUTexture rejects depth formats).
@@ -3952,21 +4632,21 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
             return false;
         }
         SDL_CopyGPUTextureToTexture(depth_copy,
-            &(SDL_GPUTextureLocation) { .texture = dev->depth_target },
-            &(SDL_GPUTextureLocation) { .texture = dev->scene_depth }, (Uint32)dev->logical_width,
-            (Uint32)dev->logical_height, 1, false);
+            &(SDL_GPUTextureLocation) { .texture = target->depth_tex },
+            &(SDL_GPUTextureLocation) { .texture = target->scene_depth_tex }, (Uint32)target->width,
+            (Uint32)target->height, 1, false);
         SDL_EndGPUCopyPass(depth_copy);
     }
 
     // Main Render Pass B: resume color + depth (LOADOP_LOAD), draw water, post-water emissives &
     // life, crane, ghost, props, and overcast overlay.
     SDL_GPUColorTargetInfo color_load = {
-        .texture = dev->color_target,
+        .texture = target->color_tex,
         .load_op = SDL_GPU_LOADOP_LOAD,
         .store_op = SDL_GPU_STOREOP_STORE,
     };
     SDL_GPUDepthStencilTargetInfo depth_load = {
-        .texture = dev->depth_target,
+        .texture = target->depth_tex,
         .load_op = SDL_GPU_LOADOP_LOAD,
         .store_op = SDL_GPU_STOREOP_DONT_CARE,
         .stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
@@ -3978,14 +4658,17 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
         return false;
     }
 
-    draw_water_in_pass(scene, pass_b, cmd, frame, vp, refl_vp, near_light_vp, far_light_vp,
+    draw_water_in_pass(scene, pass_b, cmd, frame, target, vp, refl_vp, near_light_vp, far_light_vp,
         shadows_active, far_shadows_active, reflections_active, scene_depth_active, history_active,
         nordic_active, has_map_water, has_near_water, &stats);
 
     draw_city_batch(scene, pass_b, cmd, &scene->post_water_batch, batch_offsets[1], vp,
-        &main_city_u, frame, false, &stats.draw_calls, &stats.instances, &stats.triangles);
+        &main_city_u, frame, false, target->is_hdr, &stats.draw_calls, &stats.instances,
+        &stats.triangles);
 
-    if (scene->overcast > 0.0f && scene->overcast_pipeline) {
+    SDL_GPUGraphicsPipeline *ov_pipe
+        = target->is_hdr ? scene->overcast_hdr_pipeline : scene->overcast_pipeline;
+    if (scene->overcast > 0.0f && ov_pipe) {
         OvercastVsUniforms ovs = { .uv_transform = { 1.0f, 0.0f, 1.0f, 0.0f } };
         BoatColor storm = BOAT_VIEW_STORM_LIGHT;
         OvercastFsUniforms ofs = {
@@ -3999,7 +4682,7 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
             .texture = scene->white_tex->texture,
             .sampler = dev->nearest_clamp,
         };
-        SDL_BindGPUGraphicsPipeline(pass_b, scene->overcast_pipeline);
+        SDL_BindGPUGraphicsPipeline(pass_b, ov_pipe);
         SDL_BindGPUVertexBuffers(pass_b, 0, &quad_bind, 1);
         SDL_BindGPUFragmentSamplers(pass_b, 0, &white_bind, 1);
         SDL_DrawGPUPrimitives(pass_b, 4, 1, 0, 0);
@@ -4025,6 +4708,123 @@ bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
     stats.water_history_rgba16f
         = scene->water_history ? gpu_sdl_water_history_is_rgba16f(scene->water_history) : false;
 
+    if (out_stats) {
+        *out_stats = stats;
+    }
+    return true;
+}
+
+bool gpu_sdl_scene_render(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
+    const Mesh3D *water_mesh, GpuSdlSceneStats *out_stats)
+{
+    if (!scene || !scene->device || !scene->device->frame_cmd || !frame) {
+        return false;
+    }
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUCommandBuffer *cmd = dev->frame_cmd;
+    int lw = dev->logical_width;
+    int lh = dev->logical_height;
+
+    GpuSdlRenderModeResolved mode = scene_resolve_mode(scene);
+    bool use_aa = mode.aa_active && ensure_aa_targets(scene, lw, lh);
+    bool use_hdr = !use_aa && mode.hdr_active && ensure_hdr_targets(scene, lw, lh);
+    bool rgba8_hdr_fallback = !use_aa && scene->hdr_requested && !use_hdr;
+    bool use_ldr_grade = rgba8_hdr_fallback && !waterfront_grade_neutral(&scene->grade)
+        && scene->post_ldr_pipeline != NULL && ensure_ldr_post_target(scene, lw, lh);
+
+    GpuSdlRenderTarget target = {
+        .color_tex = dev->color_target,
+        .depth_tex = dev->depth_target,
+        .scene_depth_tex = dev->scene_depth,
+        .width = lw,
+        .height = lh,
+        .is_hdr = false,
+        .emissive_hdr = !scene->hdr_requested && !use_aa && scene->emissive_hdr,
+        .detail_scale = 1.0f,
+    };
+    if (use_aa) {
+        target.color_tex = scene->aa_color_tex;
+        target.depth_tex = scene->aa_depth_tex;
+        target.scene_depth_tex = scene->aa_scene_depth_tex;
+        target.width = scene->aa_width;
+        target.height = scene->aa_height;
+        target.is_hdr = false;
+        target.emissive_hdr = false;
+        target.detail_scale = (float)GPU_SDL_AA_SCALE;
+    } else if (use_hdr) {
+        target.color_tex = scene->hdr_color_tex;
+        target.depth_tex = dev->depth_target;
+        target.scene_depth_tex = dev->scene_depth;
+        target.width = lw;
+        target.height = lh;
+        target.is_hdr = true;
+        target.emissive_hdr = true;
+        target.detail_scale = 1.0f;
+    } else if (use_ldr_grade) {
+        target.color_tex = scene->ldr_post_tex;
+        target.depth_tex = dev->depth_target;
+        target.scene_depth_tex = dev->scene_depth;
+        target.width = lw;
+        target.height = lh;
+        target.is_hdr = false;
+        target.emissive_hdr = false;
+        target.detail_scale = 1.0f;
+    }
+
+    GpuSdlSceneStats stats = { 0 };
+    if (!gpu_sdl_scene_render_target(scene, frame, water_mesh, &target, &stats)) {
+        return false;
+    }
+
+    if (use_aa) {
+        if (!run_downsample_pass(scene, cmd, dev->color_target, scene->aa_color_tex, &stats)) {
+            return false;
+        }
+    } else if (use_hdr) {
+        WaterfrontGrade grade = scene->grade;
+        SDL_GPUTexture *bloom_out = NULL;
+        if (grade.bloom_strength > 0.0f) {
+            if (!run_post_pass(scene, cmd, scene->bloom_tex[0], scene->post_hdr_replace_pipeline,
+                    scene->hdr_color_tex, dev->nearest_clamp, scene->hdr_width, scene->hdr_height,
+                    NULL, NULL, 0, &grade, false, &stats)) {
+                return false;
+            }
+            for (int i = 1; i < GPU_SDL_BLOOM_LEVELS; ++i) {
+                if (!run_post_pass(scene, cmd, scene->bloom_tex[i],
+                        scene->post_hdr_replace_pipeline, scene->bloom_tex[i - 1],
+                        dev->linear_clamp, scene->bloom_width[i - 1], scene->bloom_height[i - 1],
+                        NULL, NULL, 1, &grade, false, &stats)) {
+                    return false;
+                }
+            }
+            for (int i = GPU_SDL_BLOOM_LEVELS - 1; i > 0; --i) {
+                if (!run_post_pass(scene, cmd, scene->bloom_tex[i - 1],
+                        scene->post_hdr_add_pipeline, scene->bloom_tex[i], dev->linear_clamp,
+                        scene->bloom_width[i], scene->bloom_height[i], NULL, NULL, 2, &grade, true,
+                        &stats)) {
+                    return false;
+                }
+            }
+            bloom_out = scene->bloom_tex[0];
+        }
+        if (!run_post_pass(scene, cmd, dev->color_target, scene->post_ldr_pipeline,
+                scene->hdr_color_tex, dev->nearest_clamp, scene->hdr_width, scene->hdr_height,
+                bloom_out, dev->linear_clamp, 3, &grade, false, &stats)) {
+            return false;
+        }
+    } else if (use_ldr_grade) {
+        WaterfrontGrade grade = scene->grade;
+        grade.bloom_strength = 0.0f;
+        if (!run_post_pass(scene, cmd, dev->color_target, scene->post_ldr_pipeline,
+                scene->ldr_post_tex, dev->nearest_clamp, scene->ldr_post_width,
+                scene->ldr_post_height, NULL, dev->linear_clamp, 3, &grade, false, &stats)) {
+            return false;
+        }
+    }
+
+    stats.hdr_active = use_hdr;
+    stats.aa_active = use_aa;
+    stats.rgba8_hdr_fallback = rgba8_hdr_fallback;
     if (out_stats) {
         *out_stats = stats;
     }
