@@ -638,11 +638,6 @@ bool proteus_sdl_shell_set_pointer_lock(ProteusSdlShell *shell, HostInput *input
     return true;
 }
 
-bool proteus_sdl_shell_pointer_locked(const ProteusSdlShell *shell)
-{
-    return SDL_GetWindowRelativeMouseMode(shell->window);
-}
-
 bool proteus_sdl_shell_toggle_fullscreen(ProteusSdlShell *shell)
 {
     return window_result(shell,
@@ -655,30 +650,11 @@ bool proteus_sdl_shell_fullscreen(const ProteusSdlShell *shell)
     return (SDL_GetWindowFlags(shell->window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
-bool proteus_sdl_shell_set_size(ProteusSdlShell *shell, int width, int height)
-{
-    return window_result(
-        shell, SDL_SetWindowSize(shell->window, width, height), "SDL_SetWindowSize failed");
-}
-
 bool proteus_sdl_shell_set_min_size(ProteusSdlShell *shell, int width, int height)
 {
     return window_result(shell, SDL_SetWindowMinimumSize(shell->window, width, height),
         "SDL_SetWindowMinimumSize failed");
 }
-
-bool proteus_sdl_shell_set_title(ProteusSdlShell *shell, const char *title)
-{
-    return window_result(
-        shell, SDL_SetWindowTitle(shell->window, title), "SDL_SetWindowTitle failed");
-}
-
-bool proteus_sdl_shell_show(ProteusSdlShell *shell)
-{
-    return window_result(shell, SDL_ShowWindow(shell->window), "SDL_ShowWindow failed");
-}
-
-bool proteus_sdl_shell_focused(const ProteusSdlShell *shell) { return shell->state.focused; }
 
 int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell)
 {
@@ -699,6 +675,12 @@ bool proteus_sdl_clipboard_get(char *buffer, size_t capacity)
 
 bool proteus_sdl_clipboard_set(const char *text) { return SDL_SetClipboardText(text); }
 
+const char *proteus_sdl_video_driver(void)
+{
+    const char *name = SDL_GetCurrentVideoDriver();
+    return name ? name : "none";
+}
+
 SDL_Window *proteus_sdl_shell_window(const ProteusSdlShell *shell)
 {
     return shell ? shell->window : NULL;
@@ -715,23 +697,3 @@ const ProteusSdlWindowState *proteus_sdl_shell_state(const ProteusSdlShell *shel
 }
 
 uint64_t proteus_sdl_clock_now_ns(void) { return (uint64_t)SDL_GetTicksNS(); }
-
-double proteus_sdl_clock_step_seconds(uint64_t prev_ns, uint64_t now_ns, double max_dt)
-{
-    if (now_ns <= prev_ns) {
-        return 0.0;
-    }
-    double dt = (double)(now_ns - prev_ns) * 1e-9;
-    if (max_dt > 0.0 && dt > max_dt) {
-        return max_dt;
-    }
-    return dt;
-}
-
-void proteus_sdl_delay_ns(uint64_t ns)
-{
-    if (ns == 0) {
-        return;
-    }
-    SDL_DelayNS(ns);
-}

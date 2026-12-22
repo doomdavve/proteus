@@ -2,7 +2,6 @@
 #include "platform/sdl_shell.h"
 
 #include <SDL3/SDL.h>
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,8 +13,6 @@
             return 1;                                                                              \
         }                                                                                          \
     } while (0)
-
-#define NEAR(a, b) (fabs((a) - (b)) < 1e-9)
 
 static int test_normalize_config(void)
 {
@@ -115,13 +112,6 @@ static int test_clock_and_null_safety(void)
     uint64_t t0 = proteus_sdl_clock_now_ns();
     uint64_t t1 = proteus_sdl_clock_now_ns();
     CHECK(t1 >= t0);
-
-    CHECK(proteus_sdl_clock_step_seconds(1000, 1000, 0.1) == 0.0);
-    CHECK(proteus_sdl_clock_step_seconds(2000, 1000, 0.1) == 0.0);
-    CHECK(NEAR(proteus_sdl_clock_step_seconds(1000000000ULL, 1016000000ULL, 0.1), 0.016));
-    CHECK(NEAR(proteus_sdl_clock_step_seconds(1000000000ULL, 1200000000ULL, 0.05), 0.05));
-    CHECK(NEAR(proteus_sdl_clock_step_seconds(1000000000ULL, 1200000000ULL, 0.0), 0.2));
-    proteus_sdl_delay_ns(0);
 
     CHECK(proteus_sdl_shell_window(NULL) == NULL);
     CHECK(strcmp(proteus_sdl_shell_error(NULL), "") == 0);
@@ -389,12 +379,12 @@ static int check_events(ProteusSdlShell *shell)
     push_window(shell, SDL_EVENT_WINDOW_FOCUS_LOST);
     ProteusSdlFrameEvents events;
     proteus_sdl_shell_poll_events(shell, &input, &events);
-    CHECK(events.focus_changed && !proteus_sdl_shell_focused(shell));
+    CHECK(events.focus_changed && !shell->state.focused);
     CHECK(!host_input_key_down(&input, HOST_KEY_W) && !input.left_down && !input.left_pressed);
     push_window(shell, SDL_EVENT_WINDOW_FOCUS_GAINED);
     push_motion(shell->window_id, 300, 180, 0, 0);
     proteus_sdl_shell_poll_events(shell, &input, NULL);
-    CHECK(proteus_sdl_shell_focused(shell) && input.delta_x == 0 && input.mouse_x == 300);
+    CHECK(shell->state.focused && input.delta_x == 0 && input.mouse_x == 300);
     return 0;
 }
 
@@ -402,12 +392,12 @@ static int check_controls(ProteusSdlShell *shell)
 {
     HostInput input = { 0 };
     CHECK(proteus_sdl_shell_set_pointer_lock(shell, &input, true));
-    CHECK(proteus_sdl_shell_pointer_locked(shell) && input.pointer_locked);
+    CHECK(SDL_GetWindowRelativeMouseMode(shell->window) && input.pointer_locked);
     push_motion(shell->window_id, 10, 10, 4, -3);
     proteus_sdl_shell_poll_events(shell, &input, NULL);
     CHECK(input.delta_x == 4 && input.delta_y == -3);
     CHECK(proteus_sdl_shell_set_pointer_lock(shell, &input, false));
-    CHECK(!proteus_sdl_shell_pointer_locked(shell) && !input.pointer_locked);
+    CHECK(!SDL_GetWindowRelativeMouseMode(shell->window) && !input.pointer_locked);
 
     char text[8];
     CHECK(proteus_sdl_clipboard_set("sj\xc3\xb6"
@@ -424,11 +414,8 @@ static int check_controls(ProteusSdlShell *shell)
     CHECK(!proteus_sdl_clipboard_get(text, sizeof(text)) && text[0] == '\0');
 
     ProteusSdlFrameEvents events;
-    CHECK(proteus_sdl_shell_show(shell));
-    CHECK(proteus_sdl_shell_set_title(shell, "Renamed"));
-    CHECK(strcmp(SDL_GetWindowTitle(shell->window), "Renamed") == 0);
     CHECK(proteus_sdl_shell_set_min_size(shell, 200, 100));
-    CHECK(proteus_sdl_shell_set_size(shell, 400, 260));
+    CHECK(SDL_SetWindowSize(shell->window, 400, 260));
     proteus_sdl_shell_poll_events(shell, NULL, &events);
     CHECK(events.resized && events.logical_width == 400 && events.logical_height == 260);
 
@@ -452,6 +439,7 @@ static int test_dummy_window(void)
         fprintf(stderr, "dummy open failed: %s\n", proteus_sdl_shell_error(&shell));
         return 1;
     }
+    CHECK(strcmp(proteus_sdl_video_driver(), "dummy") == 0);
     int failed = check_key_map(&shell) || check_text_scope(&shell)
         || check_layout_characters(&shell) || check_events(&shell) || check_controls(&shell);
     proteus_sdl_shell_close(&shell);
@@ -485,7 +473,7 @@ static int test_live_window(void)
     CHECK(proteus_sdl_shell_poll_events(&shell, NULL, &events));
     CHECK(!events.quit);
     CHECK(proteus_sdl_shell_refresh_rate(&shell) >= 0);
-    CHECK(proteus_sdl_shell_set_size(&shell, 400, 260));
+    CHECK(SDL_SetWindowSize(shell.window, 400, 260));
     CHECK(proteus_sdl_shell_poll_events(&shell, NULL, &events));
     CHECK(events.logical_width == 400 && events.logical_height == 260);
 

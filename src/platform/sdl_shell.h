@@ -99,18 +99,13 @@ bool proteus_sdl_shell_set_text_input(ProteusSdlShell *shell, bool enabled);
 // Hide the cursor and report motion only, without the window edge stopping it. SDL suspends the
 // lock while the window is unfocused. INPUT is the state passed to poll_events.
 bool proteus_sdl_shell_set_pointer_lock(ProteusSdlShell *shell, HostInput *input, bool locked);
-bool proteus_sdl_shell_pointer_locked(const ProteusSdlShell *shell);
 
 // Borderless fullscreen at the desktop resolution.
 bool proteus_sdl_shell_toggle_fullscreen(ProteusSdlShell *shell);
 bool proteus_sdl_shell_fullscreen(const ProteusSdlShell *shell);
 
-// Sizes are logical; the new size reaches the shell state through the next poll_events.
-bool proteus_sdl_shell_set_size(ProteusSdlShell *shell, int width, int height);
+// The smallest logical size a user may drag the window to.
 bool proteus_sdl_shell_set_min_size(ProteusSdlShell *shell, int width, int height);
-bool proteus_sdl_shell_set_title(ProteusSdlShell *shell, const char *title);
-bool proteus_sdl_shell_show(ProteusSdlShell *shell);
-bool proteus_sdl_shell_focused(const ProteusSdlShell *shell);
 // Refresh rate of the window's display in whole Hz, or 0 when unknown.
 int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell);
 
@@ -119,15 +114,14 @@ int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell);
 bool proteus_sdl_clipboard_get(char *buffer, size_t capacity);
 bool proteus_sdl_clipboard_set(const char *text);
 
+// SDL's name for the window system in use ("cocoa", "windows", "x11", "wayland"), or "none".
+const char *proteus_sdl_video_driver(void);
+
 SDL_Window *proteus_sdl_shell_window(const ProteusSdlShell *shell);
 const char *proteus_sdl_shell_error(const ProteusSdlShell *shell);
 const ProteusSdlWindowState *proteus_sdl_shell_state(const ProteusSdlShell *shell);
 
 // Monotonic clock in nanoseconds since SDL initialization (lazy-initialized).
 uint64_t proteus_sdl_clock_now_ns(void);
-// Elapsed seconds between PREV_NS and NOW_NS; backwards steps return 0.0, capped at MAX_DT if > 0.
-double proteus_sdl_clock_step_seconds(uint64_t prev_ns, uint64_t now_ns, double max_dt);
-// Sleep for at least NS nanoseconds (no-op when NS == 0).
-void proteus_sdl_delay_ns(uint64_t ns);
 
 #endif

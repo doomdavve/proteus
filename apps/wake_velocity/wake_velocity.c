@@ -279,7 +279,8 @@ static void usage(void)
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
     cli_usage_line(stdout, "--no-performance-capture", "Disable the rolling live capture");
-    cli_usage_line(stdout, "--verbose", "Log startup and world pack screenshot poses");
+    cli_usage_line(stdout, "--verbose",
+        "Log startup, the window and GPU drivers, and world pack screenshot poses");
 
     cli_usage_section(stdout, "CAPTURES AND AUTOMATION");
     cli_usage_line(stdout, "--screenshot FILE", "Save a deterministic scripted frame");
@@ -2023,6 +2024,11 @@ static int study(int argc, char **argv)
     if (!sdl) {
         fprintf(stderr, "Could not initialize GPU boating resources: %s\n", sdl_error);
         goto cleanup;
+    }
+    if (verbose) { // The Linux smoke checks match this line (tests/lint/check_wayland.sh).
+        char device[300];
+        wake_sdl_renderer_device(sdl, device, sizeof(device));
+        fprintf(stderr, "Window: SDL %s, %s\n", proteus_sdl_video_driver(), device);
     }
     wake_sdl_renderer_set_far_detail(sdl, far_detail);
     if (screenshot && gpu_enabled) {
