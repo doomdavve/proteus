@@ -804,6 +804,20 @@ plus a bounded browser proof (or an explicit separate decision) before migrating
 and explicitly reconcile `tools/cut_release.py` and Winterfell (`wake.davve.net`) browser-client
 coupling before dropping raylib from web builds.
 
+Upstream state to track, checked 2026-12-22 (nothing here has been built or tested by us):
+
+- **SDL 3.6.0** ([milestone](https://github.com/libsdl-org/SDL/milestone/32)): first stable release
+  with the WebGPU backend, merged to `main` on 2026-11-28
+  ([#16020](https://github.com/libsdl-org/SDL/pull/16020)) and present in the 3.5.2 preview; planned
+  for January 2027. Our 3.4.22 pin has no browser driver. Open backend bugs, such as
+  [#17017](https://github.com/libsdl-org/SDL/issues/17017), should settle before we adopt it.
+- **WGSL output in `SDL_shadercross`** ([#232](https://github.com/libsdl-org/SDL_shadercross/issues/232),
+  draft [#233](https://github.com/libsdl-org/SDL_shadercross/pull/233)): needed for our 22 shaders and
+  the likely blocker, since the draft depends on the separate Taint tool.
+- **Our browser proof:** use a real water and HDR scene; check the Asyncify requirement, CPU use, device
+  release, and the required WebGPU features on Safari and phones.
+- SDL 3.6 also adds GPU timestamp queries, which could restore `gpu_ms` on native SDL_GPU.
+
 - **RE5.1 Remaining consumers:** Port dance study, cargo sandbox, review/capture/benchmark tools,
   audio tools and validators enumerated by RE1. Deliberate retirement requires user approval.
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
