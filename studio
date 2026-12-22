@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""List, build and run the developer tools catalogued in tools/catalog.json.
+
+    ./studio [--build-dir DIR] [list [GROUP]]
+    ./studio [--build-dir DIR] build NAME
+    ./studio new NAME [QUESTION]
+    ./studio [--build-dir DIR] help NAME
+    ./studio find WORD...
+    ./studio [--build-dir DIR] run NAME [N] [ARGS...]
+
+Everything after NAME goes to the tool verbatim, options such as --help included. Relative paths
+(the build directory and the tool's own arguments) resolve from the repository root, where the
+tool also runs. Studio's own messages and the build output go to stderr, so a tool's stdout stays
+clean. `new` starts a prototype in prototypes/NAME/; prototypes are found from their directories,
+not the catalogue. `help` shows a tool's examples, `find` searches names, descriptions and examples,
+and `run NAME N` runs example N with any further arguments appended (`run NAME -- 3` passes 3 to the
+tool). Release tools are listed but refused: publishing is always a direct command.
+Standard library only.
+"""
+
+import datetime
+import difflib
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+GROUPS = ["review", "world", "assets", "bench", "net", "plugin", "release", "dev", "research",
+          "apps", "support"]
+HIDDEN_GROUPS = ["support"]  # listed only when asked for by name
+PROTOTYPES = "prototypes"
+NAME_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
+INTEGER_RE = re.compile(r"[0-9]+\Z")
+NO_QUESTION = "TODO: state the one question this prototype answers."
+
+
+def load_catalog(root):
+    """The catalogue entries, in file order (grouped, then by name)."""
+    with open(Path(root) / "tools" / "catalog.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def say(text):
+    print(text, file=sys.stderr)
+
+
+def read_readme(path):
+    """(question, start date) from a prototype README; None for what is missing or malformed."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None, None
+    question = re.search(r"^Question:[ \t]*(.*\S)", text, re.M)
+    started = re.search(r"^Started:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", text, re.M)
+    try:
+        date = datetime.date.fromisoformat(started.group(1)) if started else None
+    except ValueError:
+        date = None
+    return (question.group(1) if question else None), date
+
+
+def prototype_entries(root, today):
+    """One entry per prototypes/NAME/ directory that holds a .c file, sorted by name."""
+    entries = []
+    base = Path(root) / PROTOTYPES
+    for d in sorted(base.iterdir()) if base.is_dir() else []:
+        if not d.is_dir() or not NAME_RE.match(d.name) or not list(d.glob("*.c")):
+            continue
+        question, date = read_readme(d / "README.md")
+        age = "age unknown" if date is None else "%dd" % max((today - date).days, 0)
+        entries.append({"name": d.name, "group": "prototypes",
+                        "path": "%s/%s/%s.c" % (PROTOTYPES, d.name, d.name),
+                        "about": "%s (%s)" % (question or "no question recorded", age),
+                        "target": "prototype_" + d.name, "prototype": True})
+    return entries
+
+
+class Studio:
+    """Holds the repository root and build directory; `run` executes commands (injectable)."""
+
+    def __init__(self, root=ROOT, build_dir="build", run=subprocess.call, entries=None,
+                 today=None):
+        self.root = Path(root)
+        self.build_dir = self.root / build_dir  # absolute build_dir wins in the join
+        self.run = run
+        self.today = today or datetime.date.today()
+        self.entries = load_catalog(self.root) if entries is None else entries
+        self.entries = self.entries + prototype_entries(self.root, self.today)
+
+    # -- lookup -----------------------------------------------------------------------------
+
+    def find(self, name):
+        for entry in self.entries:
+            if entry["name"] == name:
+                return entry
+        names = [e["name"] for e in self.entries]
+        close = difflib.get_close_matches(name, names, n=5, cutoff=0.6)
+        say("studio: no tool named '%s'." % name)
+        if close:
+            say("Did you mean: " + ", ".join(close) + "?")
+        say("Run './studio list' to see the tools.")
+        return None
+
+    def binary(self, target):
+        """The built program of a CMake target, or None (single- and multi-config layouts)."""
+        suffix = ".exe" if os.name == "nt" else ""
+        for sub in ("", "Debug", "Release"):
+            path = self.build_dir / sub / (target + suffix)
+            if path.is_file():
+                return path
+        return None
+
+    # -- commands ---------------------------------------------------------------------------
+
+    def search(self, words):
+        """Entries whose name, description, group or examples contain every word."""
+        found = []
+        for e in self.entries:
+            text = [e["name"], e["about"], e["group"]]
+            for example in e.get("examples", []):
+                text += [example["shows"]] + example["args"]
+            text = " ".join(text).lower()
+            if all(word.lower() in text for word in words):
+                found.append(e)
+        if not found:
+            say("studio: nothing matches '%s'. Try fewer or shorter words, or './studio list'."
+                % " ".join(words))
+            return 1
+        width = max(len(e["name"]) for e in found)
+        for e in found:
+            print("%-*s  [%s] %s" % (width, e["name"], e["group"], e["about"]))
+        print("\n'./studio help NAME' shows examples.")
+        return 0
+
+    def print_examples(self, entry, out=None):
+        for n, example in enumerate(entry["examples"], 1):
+            print("  %d. %s" % (n, example["shows"]), file=out)
+            print("     %s" % shlex.join(["./studio", "run", entry["name"]] + example["args"]),
+                  file=out)
+
+    def help(self, name):
+        """Describe one tool. Only `usage` entries are executed, with --help; nothing is built."""
+        entry = self.find(name)
+        if entry is None:
+            return 2
+        print("%s (%s)\n%s" % (entry["name"], entry["group"], entry["about"]))
+        print("Source: %s" % entry["path"])
+        if "manual" in entry:
+            print("Manual, not run by studio: %s." % entry["manual"])
+        if "examples" in entry:
+            print("\nExamples ('./studio run %s N' runs example N):" % name)
+            self.print_examples(entry)
+        if "doc" in entry:
+            print("\nDocumentation: %s" % entry["doc"])
+        if "until" in entry:
+            print("Keep until: %s" % entry["until"])
+        if entry.get("usage") and "manual" not in entry:
+            if entry.get("target") and self.binary(entry["target"]) is None:
+                print("\nNot built yet. './studio run %s --help' builds it and shows its options."
+                      % name)
+            else:
+                print("\nThe tool's own --help:", flush=True)
+                # Some C tools print usage to stderr and exit nonzero; both are fine here.
+                self.run(self.command(entry) + ["--help"], cwd=str(self.root),
+                         stderr=subprocess.STDOUT)
+        return 0
+
+    def select_example(self, entry, args):
+        """(tool arguments, exit code): expands a leading example number."""
+        examples = entry.get("examples")
+        if not examples or not args:
+            return args, None
+        if args[0] == "--" and len(args) > 1 and INTEGER_RE.match(args[1]):
+            return args[1:], None
+        if not INTEGER_RE.match(args[0]):
+            return args, None
+        number = int(args[0])
+        if not 1 <= number <= len(examples):
+            say("studio: %s has no example %s. Its examples:" % (entry["name"], args[0]))
+            self.print_examples(entry, sys.stderr)
+            return None, 2
+        args = examples[number - 1]["args"] + args[1:]
+        say("studio: example %d: %s"
+            % (number, shlex.join(["./studio", "run", entry["name"]] + args)))
+        return args, None
+
+    def make_output_dirs(self, args):
+        """Outputs live under build/ and most C tools do not create the directory they write in."""
+        for arg in args:
+            value = arg.split("=", 1)[-1]
+            if value.startswith("build/") and ".." not in value.split("/"):
+                (self.root / value).parent.mkdir(parents=True, exist_ok=True)
+
+    def list(self, group=None):
+        if group == "prototypes" and not any(e["group"] == group for e in self.entries):
+            print("No prototypes. Start one with './studio new NAME \"Question?\"'.")
+            return 0
+        if group is not None and group not in GROUPS + ["prototypes"]:
+            say("studio: unknown group '%s'. Groups: %s" % (group, ", ".join(GROUPS)))
+            return 2
+        shown = [group] if group else [g for g in GROUPS if g not in HIDDEN_GROUPS]
+        if not group:
+            shown.append("prototypes")
+        width = max([len(e["name"]) for e in self.entries if e["group"] in shown] + [1])
+        for g in shown:
+            members = [e for e in self.entries if e["group"] == g]
+            if not members:
+                continue
+            print("%s:" % g)
+            for e in members:
+                line = "  %-*s  %s" % (width, e["name"], e["about"])
+                if "manual" in e:
+                    line += " [manual]"
+                if "until" in e:
+                    line += " (until: %s)" % e["until"]
+                print(line)
+        if not group:
+            print("\n'./studio list support' shows the files that are not commands.")
+        return 0
+
+    def build(self, entry):
+        """Configure if needed, then build the entry's target. Returns an exit code."""
+        target = entry.get("target")
+        if not target:
+            return 0
+        sink = sys.stderr
+        # A prototype directory made since the last configure has no target yet, so configure.
+        configured = (self.build_dir / "CMakeCache.txt").is_file()
+        if entry.get("prototype") or not configured:
+            say("studio: configuring %s" % self.build_dir)
+            # An existing build directory keeps its own build type.
+            build_type = [] if configured else ["-DCMAKE_BUILD_TYPE=Debug"]
+            code = self.run(["cmake", "-S", str(self.root), "-B", str(self.build_dir)]
+                            + build_type, cwd=str(self.root), stdout=sink)
+            if code != 0:
+                say("studio: configure failed (exit %d)" % code)
+                return code
+        say("studio: building %s" % target)
+        code = self.run(["cmake", "--build", str(self.build_dir), "--target", target],
+                        cwd=str(self.root), stdout=sink)
+        if code != 0:
+            say("studio: build of %s failed (exit %d)" % (target, code))
+        return code
+
+    def new(self, name, question=None):
+        """Create prototypes/NAME/ from prototypes/template.c. Never overwrites."""
+        if not NAME_RE.match(name):
+            say("studio: '%s' is not a prototype name; use [a-z][a-z0-9_]*." % name)
+            return 2
+        taken = name == "template" or any(e["name"] == name for e in self.entries)
+        if taken or (self.root / PROTOTYPES / name).exists():
+            say("studio: '%s' already exists as a tool or prototype." % name)
+            return 2
+        template = self.root / PROTOTYPES / "template.c"
+        try:
+            code = template.read_text(encoding="utf-8").replace("@NAME@", name)
+        except OSError:
+            say("studio: cannot read %s." % template)
+            return 1
+        folder = self.root / PROTOTYPES / name
+        folder.mkdir(parents=True)
+        (folder / (name + ".c")).write_text(code, encoding="utf-8")
+        (folder / "README.md").write_text(
+            "# %s\n\nQuestion: %s\n\nStarted: %s\n" % (name, question or NO_QUESTION,
+                                                         self.today.isoformat()),
+            encoding="utf-8")
+        say("studio: created %s/%s/. Edit %s.c, then run:" % (PROTOTYPES, name, name))
+        print("./studio run " + name)
+        return 0
+
+    def command(self, entry):
+        """The argv prefix that runs the entry, or None with a message."""
+        path = self.root / entry["path"]
+        if entry.get("target"):
+            binary = self.binary(entry["target"])
+            if binary is None:
+                say("studio: %s is not built in %s." % (entry["target"], self.build_dir))
+            return [str(binary)] if binary else None
+        if path.suffix == ".py":
+            return [sys.executable, str(path)]
+        if path.suffix == ".sh":
+            return ["bash", str(path)]
+        say("studio: %s (%s) is not a command." % (entry["name"], entry["path"]))
+        return None
+
+    def run_tool(self, name, args):
+        entry = self.find(name)
+        if entry is None:
+            return 2
+        if "manual" in entry:
+            say("studio: %s is not run by studio: %s." % (name, entry["manual"]))
+            if "doc" in entry:
+                say("See %s." % entry["doc"])
+            say("Its source is %s." % entry["path"])
+            return 1
+        if entry["group"] in HIDDEN_GROUPS:
+            say("studio: %s is a support file, not a command (%s)." % (name, entry["path"]))
+            return 2
+        args, code = self.select_example(entry, list(args))
+        if code is not None:
+            return code
+        code = self.build(entry)
+        if code != 0:
+            return code
+        argv = self.command(entry)
+        if argv is None:
+            return 1
+        self.make_output_dirs(args)
+        code = self.run(argv + args, cwd=str(self.root))
+        return 128 - code if code < 0 else code  # death by signal N exits 128+N
+
+    def build_tool(self, name):
+        entry = self.find(name)
+        if entry is None:
+            return 2
+        if "manual" in entry:
+            say("studio: %s is not built by studio: %s." % (name, entry["manual"]))
+            return 1
+        if "target" not in entry:
+            say("studio: %s has no build step." % name)
+        return self.build(entry)
+
+
+def main(argv, studio=None):
+    args = list(argv)
+    build_dir = "build"
+    while args and args[0].startswith("-"):
+        if args[0] in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        if args[0] == "--build-dir" and len(args) > 1:
+            build_dir = args[1]
+            del args[:2]
+        elif args[0].startswith("--build-dir="):
+            build_dir = args[0].split("=", 1)[1]
+            del args[:1]
+        else:
+            say("studio: unknown option %s (options go before the command)" % args[0])
+            return 2
+    if studio is None:
+        studio = Studio(build_dir=build_dir)
+    command = args[0] if args else "list"
+    rest = args[1:]
+    if command == "list" and len(rest) <= 1:
+        return studio.list(rest[0] if rest else None)
+    if command == "new" and 1 <= len(rest) <= 2:
+        return studio.new(*rest)
+    if command == "help" and len(rest) <= 1:
+        if rest:
+            return studio.help(rest[0])
+        print(__doc__.strip())
+        return 0
+    if command == "find" and rest:
+        return studio.search(rest)
+    if command == "run" and rest:
+        return studio.run_tool(rest[0], rest[1:])
+    if command == "build" and len(rest) == 1:
+        return studio.build_tool(rest[0])
+    say("usage: ./studio [--build-dir DIR] list [GROUP] | help NAME | find WORD..."
+        " | build NAME | new NAME [QUESTION] | run NAME [N] [ARGS...]")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

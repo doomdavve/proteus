@@ -63,7 +63,16 @@ playground for iterating on effects, timing, audio, and presentation.
   `boat_plugin_host`) and reference packages; core and net never link it. The game's native
   `--plugin` glue is `apps/wake_velocity/wake_velocity_plugin.[ch]`.
   `docs/PLUGIN_API.md` owns the contract and `docs/PLUGIN_PLAN.md` the roadmap.
+- `tools/`, `tools/catalog.json`, `studio`: developer tools and their catalogue (one entry per file
+  under `tools/`, plus the apps), grouped by the catalogue rather than folders (`docs/TOOLS.md`).
+  `./studio list [GROUP]` lists them; `./studio run NAME [ARGS...]` builds the target, if any, and
+  runs the tool from the repository root. A new or removed file under `tools/` updates its catalogue
+  line in the same change (the `studio` test names a missing entry); a new tool gets an example that
+  has been run. Tool paths are stable.
 - `src/render/profiler.c`: rolling frame statistics and the F3 overlay.
+- `prototypes/NAME/`: throwaway programs started with `./studio new NAME "Question?"`, one question
+  each. They need no tests or docs, stay out of the default build and CI, and production code, tools
+  and tests never include or link them.
 - `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
 - `assets/music/`: XM music for the boating game and the dance study.
 - `assets/samples/`: source WAV samples for tracker editing.
@@ -174,7 +183,8 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
 
 - Plans describe work to do; specs describe the system as it is, in the present tense with no
   dated results. Existing specs: `docs/PLUGIN_API.md`, `docs/MULTIPLAYER_PROTOCOL.md`,
-  `docs/TESTING.md`, `docs/PLAYING.md`, `docs/COMMAND_LINE.md`, `docs/SERVER_SECURITY.md`.
+  `docs/TESTING.md`, `docs/PLAYING.md`, `docs/COMMAND_LINE.md`, `docs/SERVER_SECURITY.md`,
+  `docs/TOOLS.md`.
 - Each plan keeps a status header of at most about ten lines: current state, open items, a
   "done when" line and the next task. Dated results and evidence go below it or in history.
 - Every milestone ends with a closing step: move its contract and behaviour into the owning
