@@ -693,6 +693,8 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
     `gpu_sdl_scene_water.c` (fixing `gpu_view_lifecycle` when a view switches from river to basin);
     and omitted the HUD overlay from `wake_velocity --renderer sdl --screenshot` so `--screenshot`
     matches the pure-3D GL/CPU contract (windowed `--frames --frame-capture` retains HUD).
+    `SDL_AUDIO` and `SDL_JOYSTICK` (plus unused SDL3 Linux/HID/power subsystems) remain disabled
+    in `cmake/Sdl3.cmake` until RE4 activates them, keeping CI builds lean.
   - **Tool migration summary (RE3.4c lean cut):** 3 unused review tools retired (`boat_hud_review`,
     `boat_hunt_review`, `boat_combat_review`), 5 converted to raylib-free CPU-only
     (`boat_race_trial`, `harbor_review`, `boat_banking_review`, `boat_flag_review`,

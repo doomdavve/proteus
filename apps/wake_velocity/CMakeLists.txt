@@ -63,8 +63,7 @@ else()
     wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c)
-  target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local
-    proteus_sdl_shell proteus_gpu_sdl)
+  target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 endif()
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
 # Linux/macOS stack instead of MSVC's 1 MB default.
@@ -131,6 +130,9 @@ target_sources(wake_velocity PRIVATE wake_velocity_plugin.c wake_velocity_plugin
 target_link_libraries(wake_velocity PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog)
 if(NOT EMSCRIPTEN)
   target_sources(wake_velocity PRIVATE wake_velocity_bridge.c wake_velocity_bridge.h)
+  # Link SDL3 consumers after proteus_local_drive and raylib-linked libraries so MSVC link order
+  # resolves raylib before SDL3's dependencies.
+  target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
 endif()
 
 if(EMSCRIPTEN)
@@ -151,7 +153,7 @@ add_dependencies(wake_velocity proteus_assets)
 if(NOT EMSCRIPTEN)
   get_target_property(WAKE_STUDY_SOURCES wake_velocity SOURCES)
   add_executable(wake_study ${WAKE_STUDY_SOURCES})
-  foreach(property LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+  foreach(property LINK_LIBRARIES LINK_OPTIONS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
     get_target_property(value wake_velocity ${property})
     if(value)
       set_property(TARGET wake_study PROPERTY ${property} "${value}")
