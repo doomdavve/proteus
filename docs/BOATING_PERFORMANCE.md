@@ -125,7 +125,8 @@ mkdir -p build/adventure/a0-performance
 
 `--benchmark PREFIX` writes `PREFIX.json` and `PREFIX.csv`. The parent directory must exist;
 the tool opens both files before the voyage and removes them if the run fails. `--aa off|4x4`
-is required. `--renderer` may only be `gpu` (the default), and `--check`, the `--check-gpu*`
+is required. `--renderer` may be `gpu` (OpenGL, the default) or `sdl`
+(`SDL_GPU`, which the game uses), and `--check`, the `--check-gpu*`
 modes, `--output` and `--sequence` are rejected. An empty prefix, one over 4000 bytes or one
 ending in `/` is rejected. Any of these, a route failure or a truncated write returns nonzero.
 The existing `--check`, `--output` and `--sequence` modes are unchanged. Every route mode

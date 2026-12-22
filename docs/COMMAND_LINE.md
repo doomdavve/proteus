@@ -597,7 +597,8 @@ Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
 `--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables
 sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
-The title uses display sync. `--verbose` reports graphics/window and resource startup.
+The title uses display sync. With `--verbose`, a session prints its window
+system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 F3 or `--profiler` shows rolling frame timings; GPU scene time measures CPU submission,
 not GPU execution. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).

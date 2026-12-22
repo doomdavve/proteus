@@ -49,7 +49,7 @@ provide machine-readable schemas and isolated, deterministic voyage/race preview
 You'll need CMake 3.24+, a C compiler and native libcurl development files. Check the
 [Linux](docs/LINUX_BUILD.md), [macOS](docs/MACOS_BUILD.md) or
 [Windows](docs/WINDOWS_BUILD.md) guide for platform setup. The first configure downloads
-pinned raylib, SunVox and native ENet dependencies. SunVox is required and configured
+pinned SDL3, raylib, SunVox and native ENet dependencies. SunVox is required and configured
 automatically; [music setup](docs/MUSIC.md#sunvox-build-dependency) covers offline SDK reuse.
 Run these commands from the repository root:
 

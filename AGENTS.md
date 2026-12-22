@@ -32,7 +32,8 @@ playground for iterating on effects, timing, audio, and presentation.
   (`boat_title.c`, `wake_title_view.[ch]`) and the sessions (`wake_velocity_sdl.[ch]`); input and window state reach
   the game through `wake_window.h`.
 - `src/render/waterfront_scene.[ch]`, `src/render/waterfront.c`: river scenery, sky, gulls and street actors
-  evaluated into a frame shared by the CPU (`renderer3d`) and GPU (`renderer_gpu`) renderers.
+  evaluated into a frame shared by the CPU (`renderer3d`) and GPU (`gpu_sdl_*`; `renderer_gpu` in
+  older tools) renderers.
 - `src/core/boat_model.[ch]`: parameterized visual boat recipes and caller-owned generated meshes.
 - `src/core/waterfront_harbor.[ch]`: moored fleet, berth geometry, shared wave poses, and contact envelopes.
 - `src/core/waterfront_traffic.[ch]`: travelling craft, ferry routes, visual wakes, and moving contacts.
@@ -86,7 +87,7 @@ playground for iterating on effects, timing, audio, and presentation.
 
 ## Build and verify
 
-The first configure fetches pinned raylib 6.0 sources, the required SunVox 2.1.4d SDK
+The first configure fetches pinned SDL3 and raylib 6.0 sources, the required SunVox 2.1.4d SDK
 (and, for native builds, ENet v1.3.18), so it needs network access. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
 for an offline SunVox SDK override. Lua 5.4.9 is extracted from the checksum-verified
 archive shipped in `third_party/lua`, without a network request.

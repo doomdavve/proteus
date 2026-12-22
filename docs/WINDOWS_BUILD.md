@@ -71,7 +71,7 @@ without contacting lua.org. CMake still checks the published SHA-256; see
 ## HUD/control qualification, 2026-10-24
 
 Merged into `main` on 2026-10-24 (after `29d1afb`), the `boat-marine-hud` work adds relative captured mouse steering (M/Esc releases),
-scroll-wheel thrust and shared pure control helpers. Native input uses the same pinned raylib
+scroll-wheel thrust and shared pure control helpers. Native input used the same pinned raylib
 GLFW backend on macOS, Windows and Linux; browser-only code is excluded from MSVC builds.
 The existing Windows `boat_handling` check exercises all detent/wheel transitions, held targets,
 relative movement, scroll accumulation and lock/overscroll reversal. This revision has **not**
@@ -97,15 +97,21 @@ Artifacts expire after 30 days. `build.txt` records the version and source commi
 includes shader/texture/title assets, bitmap menu fonts and their attribution, background
 music, and map attribution; geometry is
 compiled into the executable. Asset loading uses the executable directory, so the folder can be moved.
-raylib and the MSVC runtime are statically linked for this workflow. The required SunVox DLL
+SDL3, raylib (audio only) and the MSVC runtime are statically linked for this workflow. The required SunVox DLL
 and `sunvox-license/` notices ship beside the executable; normal CMake configuration fetches
 the pinned SDK automatically (see [music setup](MUSIC.md#sunvox-build-dependency)).
 
 The workflow runs the boat handling validator and CPU screenshot checks, including
 a relocated executable launched from another working directory. These do not exercise
-GPU shader loading. On the Windows test machine, check startup, shadows, reflections,
+GPU shader loading, beyond checking that the SDL shaders are in the package. On the Windows test machine, check startup, shadows, reflections,
 steering, thrust, camera controls, reset, and exit. Try --gpu without --gpu-aa if
-performance is poor. OpenGL 3.3 support is required for GPU mode.
+performance is poor.
+
+The game draws with `SDL_GPU` over **Direct3D 12** (2026-12-22). It needs Windows 10 or later and a
+GPU driver with feature level 11_0, resource binding tier 2 and shader model 6.0, for
+`--renderer cpu` too, whose window shows its frames through the GPU; only CPU screenshots need
+none. **This has not been compiled or run on Windows yet.** `boat_water_review.exe`, and so
+`collect-performance.bat`, still uses OpenGL 3.3 unless given `--renderer sdl`.
 
 The executable also accepts `--location river` for the bridge expansion, `--waves`
 for gentle waves, and `--course` for the basin time trial. Renderer defaults are the
@@ -132,7 +138,8 @@ GPU inventory, or compare different active GPUs as a code regression.
 
 See [Microsoft's per-app graphics preference instructions](https://support.microsoft.com/en-us/windows/hardware/display-graphics/optimizations-for-windowed-games-in-windows-11)
 and [NVIDIA's explanation of Windows GPU preference precedence](https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3d/Setting_the_Preferred_Graphics_Processor.htm).
-These references describe GPU selection; Wake Velocity uses OpenGL.
+These references describe GPU selection. The game uses Direct3D 12 and the benchmark tool OpenGL;
+reports keep the field name `gl_renderer` for the adapter's name under both.
 The packaged `README.txt` carries the same selection/check instructions.
 
 2026-11-03: the first returned Windows benchmark collections identify `AMD Radeon(TM) Graphics`

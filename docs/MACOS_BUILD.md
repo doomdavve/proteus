@@ -25,7 +25,7 @@ and fixes are in the [multiplayer handoff](MULTIPLAYER_PLAN.md#packaged-lan-serv
 The **macOS Wake Velocity** GitHub Actions workflow builds a Release Apple Silicon
 app on `macos-15`, targeting macOS 13 or newer. It runs on pushes and can be
 started manually after the workflow is on the default branch. Intel Macs are
-not included. No Apple Developer membership or signing secrets are required.
+not included. The game draws with Metal through `SDL_GPU`. No Apple Developer membership or signing secrets are required.
 
 ## Download and open
 
@@ -91,13 +91,14 @@ bundles the required SunVox dylib and its complete notice directory, ad-hoc sign
 dylib and app, verifies the signature, and creates the ZIP
 with `ditto`. The plist records the executable's minimum macOS version.
 `--version v0.1.0` sets the ZIP name, build record and bundle version; the default
-local version is `dev`. An optional `--raylib-source PATH` supports a custom CMake
-FetchContent source location.
+local version is `dev`. Optional `--raylib-source PATH` and `--enet-source PATH` support custom CMake
+FetchContent source locations.
 
 Routine PR/main builds use the [bounded CI lane](TESTING.md#routine-ci-budget) with a
 three-minute job cap. Manual and tagged release qualification runs the full display-free
 CTest suite and checks the extracted app's signature and a CPU capture from another working
-directory; these paths also produce the downloadable app. GPU rendering and
+directory; these paths also produce the downloadable app. CI also checks that
+the SDL shaders and licence notices are in the bundle. GPU rendering and
 audio playback require a desktop check; CI does not establish those or Gatekeeper
 behavior after a browser download.
 

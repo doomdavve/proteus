@@ -134,11 +134,11 @@ sandbox and the dance study still use raylib windows:
   (`proteus_gpu_sdl` + `proteus_sdl_shell`, the only GPU path of `wake_velocity`, whose title and
   sessions share one window and device in `wake_sdl_host`, and an option of
   `boat_water_review`, `gpu_fixture` and `title_backdrop`, using runtime-loaded `SDL_shadercross`
-  assets in `assets/shaders/sdl/generated/` and reporting `boat_gpu_timer` `has_gpu = false`) and
+  assets in `assets/shaders/sdl/generated/`, without GPU times) and
   the legacy raylib/`rlgl` OpenGL 3.3 backend for the remaining tools (`proteus_render`,
   `proteus_gpu`, desktop GLAD;
-  Emscripten 6.0.12 WebGL 2 on web). `boat_gpu_timer` polls `GL_TIME_ELAPSED` on desktop GL and
-  reports unsupported on `SDL_GPU` and WebGL 2.
+  Emscripten 6.0.12 WebGL 2 on web). `boat_water_review` times its OpenGL frames with
+  `GL_TIME_ELAPSED`.
 - **Platform and audio:** The game's windowing, input, DPI/resize and clipboard use `proteus_sdl_shell`;
   file helpers and `proteus_frame_pacer` use neither library. Audio streams, and the windows of the
   tools above, still use raylib (with GLFW Wayland/X11 on Linux). Music uses the required
@@ -163,7 +163,7 @@ remaining RE3–RE5 providers enter in their assigned milestones.
 | Platform, windowing, events, gamepads | Trimmed static **SDL 3.4.22** (`SDL_VIDEO`, `SDL_GPU`, `SDL_AUDIO`, `SDL_JOYSTICK`; `SDL_RENDER`, `SDL_CAMERA`, `SDL_DIALOG`, `SDL_TRAY`, `SDL_HAPTIC`, `SDL_SENSOR` disabled; zlib/libpng) | Minimal window/event/monotonic-clock shell enters in **RE3.1–RE3.2** so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal bridging; full input/file/asset-path completion finishes in **RE4.1**. |
 | GPU rendering | **`SDL_GPU`** (bundled in trimmed SDL 3.4.22; pure C17 host, no per-OS Objective-C/swapchain/readback adapters) | Native Metal (macOS), D3D12 (Windows x64) and Vulkan (Linux x64/arm64); cross-backend `SDL_DownloadFromGPUTexture` capture and `RGBA16F` with `RGBA8` fallback (**RE3**). |
 | Shader pipeline | Offline host-only **`SDL_shadercross`** CLI (never shipped in runtime packages) | Emits MSL (macOS Metal), DXIL/DXBC (Windows D3D12), SPIR-V (Linux Vulkan) and future WGSL/SPIR-V for optional WebGPU. `SDL_shadercross` revision/checksum is pinned in **RE3** before translating production shaders. |
-| GPU timing | `boat_gpu_timer` reports explicit **`unsupported`** (`has_gpu = false`) on `SDL_GPU` | SDL 3.4.22 `SDL_GPU` exposes no GPU timestamp query API or native command-buffer handle. Do not patch SDL3 internals and never substitute CPU submission time for GPU execution time. Use Xcode Instruments / Metal System Trace or RenderDoc with `SDL_PushGPUDebugGroup` markers (**RE3.3**). |
+| GPU timing | None on `SDL_GPU`: performance reports leave GPU times out | SDL 3.4.22 `SDL_GPU` exposes no GPU timestamp query API or native command-buffer handle. Do not patch SDL3 internals and never substitute CPU submission time for GPU execution time. Use Xcode Instruments / Metal System Trace or RenderDoc with `SDL_PushGPUDebugGroup` markers (**RE3.3**). |
 | Audio device and music | SDL3 **`SDL_AudioStream`** (`miniaudio` kept as documented fallback if blocking device/callback issues arise) + **SunVox 2.1.4d only** | Preserve effects PCM mixing, SunVox stereo callback lifecycle, focus/pause and `--no-audio` (**RE4.2**). Retire legacy XM playback, decoders, assets and distribution inputs (**RE4.3**). |
 
 Exact accepted revisions, archive SHA-256 checksums and candidate notices are recorded in

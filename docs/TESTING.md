@@ -952,10 +952,10 @@ plus a bounded 241-sample virtual cycle that crosses midnight and alternates the
 azimuth-seam views, also advancing wind across its bounded period. A separate probe texture proves the upload spies work before the sky's
 zero-write measurement.
 The original target/overlay/squall/pass checks remain. This requires `PROTEUS_GPU_TESTS=ON`
-and a desktop graphics context; detailed evidence and limits live in the
+and an OpenGL desktop context; detailed evidence and limits live in the
 [lighting plan](SUNSET_PLAN.md#t2a-implementation-2026-11-07).
 
-GPU checks are opt-in and require a desktop graphics context. Configure and run the
+GPU checks are opt-in and require a desktop session. Configure and run the
 labelled cases on a machine that can open a window. The game's cases need an `SDL_GPU` device
 (Metal on macOS); several tools' cases still need raylib's OpenGL window:
 
@@ -965,7 +965,7 @@ cmake --build build -j
 ctest --test-dir build -L gpu --output-on-failure
 ```
 
-On macOS, a sleeping display can make pinned GLFW report no monitor even though AppKit still
+On macOS, a sleeping display can make raylib's GLFW report no monitor even though AppKit still
 lists a screen. For an unattended GPU run, keep the display awake for the command with
 `caffeinate -d -i -u ctest --test-dir build -L gpu --output-on-failure`; the assertion ends
 with the command and does not change saved power settings. The 2026-11-07 lighting run

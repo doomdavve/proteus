@@ -22,7 +22,7 @@ The browser offers an opt-in [voyage import workflow](#browser-source-bundles-p4
 | Compiled files | VM/compiler sources plus `lauxlib`, `lbaselib`, `lstrlib`, `ltablib`, `lmathlib` only (`proteus_lua`). `loadlib`, `liolib`, `loslib`, `ldblib`, `lcorolib`, `lutf8lib`, `linit` and the `lua`/`luac` programs are **not compiled**. |
 | Configuration | Unmodified sources; the portable default `luaconf.h` (no platform `LUA_USE_*`). `cmake/proteus_lua.h` is force-included to fix the string-hash seed, so table traversal and diagnostics are identical from run to run. The project-wide `-ffp-contract=off` applies. |
 | Web | The same sources compile with Emscripten 6.0.12; the validator passes under Node (see the [P0 result](PLUGIN_PLAN.md#p0-result-2026-10-28)). The browser links the shared descriptor transactions and evaluates imported source only in Web Workers; its [browser subset](#browser-source-bundles-p43) includes solo kinds, optional objectives/timers and scenes. |
-| License | Lua is MIT-licensed ("Copyright (C) 1994-2026 Lua.org, PUC-Rio"); the notice is at the end of `lua.h`. Configure extracts it to `build/lua-LICENSE.txt` and fails if it is missing. Native packages ship it as `lua-LICENSE.txt` beside the raylib/jsmn/ENet notices (`tools/macos/package.py`, `.github/workflows/windows-boat.yml`). The web package now ships `lua-LICENSE.txt` alongside its lazy Lua/Wasm descriptor worker (`tools/package_web.py`). |
+| License | Lua is MIT-licensed ("Copyright (C) 1994-2026 Lua.org, PUC-Rio"); the notice is at the end of `lua.h`. Configure extracts it to `build/lua-LICENSE.txt` and fails if it is missing. Native packages ship it as `lua-LICENSE.txt` beside the SDL3/raylib/jsmn/stb/ENet notices (`tools/macos/package.py`, `.github/workflows/windows-boat.yml`). The web package now ships `lua-LICENSE.txt` alongside its lazy Lua/Wasm descriptor worker (`tools/package_web.py`). |
 
 ## Package
 
@@ -1245,8 +1245,7 @@ and state, and its late result is ignored.
 ## Live console and command layer (PC)
 
 Native solo free boating and voyages, and desktop browsers with a physical keyboard, release builds
-included. `F2`, `` ` `` or GLFW's world-1 key
-(161, which some macOS ISO keyboards report as `§`) opens a drop-down console at the top of the
+included. `F2`, `` ` `` or the extra key left of Z on ISO keyboards opens a drop-down console at the top of the
 low-resolution frame. The simulation keeps running with a neutral helm; driving input resumes when
 the console closes. Replays, `--demo`, screenshots and rooms do not offer it.
 
