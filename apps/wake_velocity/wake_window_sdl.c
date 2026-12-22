@@ -1,25 +1,22 @@
-#include "wake_velocity/wake_window_sdl.h"
+#include "wake_velocity/wake_window.h"
 
 #include "platform/host_clock.h"
-#include "platform/sdl_shell.h"
-#include "wake_velocity/wake_velocity_sdl.h"
+#include "wake_velocity/wake_sdl_host.h"
 
-static WakeSdlRenderer *renderer;
+static WakeSdlHost *host;
 static ProteusSdlShell *shell;
 static double presented_at; // 0 before the first frame.
 static float frame_time;
 
-bool wake_window_sdl_active(void) { return renderer != NULL; }
-
-void wake_window_use_sdl(WakeSdlRenderer *next)
+void wake_window_attach(WakeSdlHost *next)
 {
-    renderer = next;
-    shell = next ? wake_sdl_renderer_shell(next) : NULL;
+    host = next;
+    shell = next ? &next->shell : NULL;
     presented_at = 0;
     frame_time = 0;
 }
 
-void wake_window_sdl_refresh(WakeWindow *window)
+void wake_window_refresh(WakeWindow *window)
 {
     const ProteusSdlWindowState *state = proteus_sdl_shell_state(shell);
     // A minimised window may report no size; the last one still lays out the frame.
@@ -38,30 +35,37 @@ void wake_window_sdl_refresh(WakeWindow *window)
     window->closing = state->quit_requested;
 }
 
-bool wake_window_sdl_begin_frame(WakeWindow *window)
+bool wake_window_begin_frame(WakeWindow *window)
 {
     (void)proteus_sdl_shell_set_text_input(shell, window->text_input);
     (void)proteus_sdl_shell_poll_events(shell, &window->input, NULL);
-    wake_window_sdl_refresh(window);
+    wake_window_refresh(window);
     return !window->closing;
 }
 
-bool wake_window_sdl_present(void)
+bool wake_window_present(void)
 {
-    bool shown = wake_sdl_renderer_end_frame(renderer);
+    bool shown = wake_sdl_host_end_frame(host);
     double now = host_clock_now();
     frame_time = presented_at > 0 ? (float)(now - presented_at) : 0;
     presented_at = now;
     return shown;
 }
 
-void wake_window_sdl_set_pointer_lock(WakeWindow *window, bool locked)
+void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
 {
     (void)proteus_sdl_shell_set_pointer_lock(shell, &window->input, locked);
 }
 
-void wake_window_sdl_toggle_fullscreen(WakeWindow *window)
+void wake_window_toggle_fullscreen(WakeWindow *window)
 {
     (void)proteus_sdl_shell_toggle_fullscreen(shell);
-    wake_window_sdl_refresh(window);
+    wake_window_refresh(window);
 }
+
+bool wake_window_clipboard_get(char *text, size_t capacity)
+{
+    return proteus_sdl_clipboard_get(text, capacity);
+}
+
+void wake_window_clipboard_set(const char *text) { (void)proteus_sdl_clipboard_set(text); }

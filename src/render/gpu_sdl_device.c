@@ -687,6 +687,7 @@ bool gpu_sdl_device_begin_frame(GpuSdlDevice *device)
         gpu_sdl_device_set_error(device, "SDL_AcquireGPUCommandBuffer");
         return false;
     }
+    ++device->frame_serial;
     return true;
 }
 

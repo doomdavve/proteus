@@ -3,7 +3,6 @@
 // PC (docs/PLUGIN_DEFAULT_PLAN.md): bounded console editing and scrollback. Commands live in
 // wake_command.c; input and transcript helpers can be driven without a window.
 #include "platform/host_input.h"
-#include "raylib.h"
 #include "render/boat_ui_canvas.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -50,7 +49,8 @@ bool wake_console_complete(WakeConsole *console, bool reverse);
 bool wake_console_paste(WakeConsole *console, const char *text);
 bool wake_console_input(
     WakeConsole *console, HostKey key, int character, char *out, size_t capacity);
-// Lay the console out with FONTS, which must stay loaded; NULL returns to raylib's.
+// Lay the console out with FONTS, which must stay loaded; without them every glyph is four pixels
+// wide.
 void wake_console_use_fonts(const BoatUiFonts *fonts);
 WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height);
 // Take the frame's keys, characters and wheel. True when OUT receives a submitted line. While the
@@ -60,8 +60,4 @@ bool wake_console_update(
 // Optional background texture supplies a 9-tap soft backdrop via BoatUiCanvas console_blur.
 void wake_console_draw_canvas(BoatUiCanvas *canvas, const WakeConsole *console, int width,
     int height, const BoatUiTexture *background, bool background_flip_y);
-// Optional GPU frame supplies a soft backdrop; NULL keeps the translucent CPU panel.
-void wake_console_draw(
-    const WakeConsole *console, int width, int height, const Texture2D *background);
-void wake_console_unload(void);
 #endif

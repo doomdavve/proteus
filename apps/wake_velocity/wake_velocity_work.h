@@ -109,6 +109,5 @@ const BoatViewProps *wake_work_props(WakeWork *work);
 // marks, drawn over the game's HUD. Counts down the SAVED mark one presentation frame.
 void wake_work_hud_canvas(BoatUiCanvas *canvas, WakeWork *work,
     const WakeWorkProjection *projection, int width, int height);
-void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height);
 
 #endif

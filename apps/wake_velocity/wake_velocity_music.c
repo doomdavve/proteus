@@ -272,7 +272,7 @@ BoatMusicSelectDecision wake_music_update(
     return decision;
 }
 
-BoatMusicContext wake_music_build_context(BoatLocationId location_id, Vector2 boat_pos,
+BoatMusicContext wake_music_build_context(BoatLocationId location_id, BoatVec2 boat_pos,
     float water_speed, float planing, float wave_spray, float engine_response, bool voyage_exposed,
     bool work_mode, bool course_mode, bool course_racing, bool room_race, bool room_racing,
     bool room_deathmatch, bool paused, bool focused)

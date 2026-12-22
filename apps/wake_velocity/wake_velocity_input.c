@@ -21,8 +21,8 @@ BoatAppInput boat_app_input_sample(const HostInput *host)
     input.bracket_right = host_input_key_pressed(host, HOST_KEY_RIGHT_BRACKET);
     input.backslash = host_input_key_pressed(host, HOST_KEY_BACKSLASH);
     input.backspace_down = host_input_key_down(host, HOST_KEY_BACKSPACE);
-    input.pointer = (Vector2) { host->mouse_x, host->mouse_y };
-    input.pointer_delta = (Vector2) { host->delta_x, host->delta_y };
+    input.pointer = (BoatVec2) { host->mouse_x, host->mouse_y };
+    input.pointer_delta = (BoatVec2) { host->delta_x, host->delta_y };
     input.pointer_pressed = host->left_pressed;
     input.pointer_down = host->left_down;
     input.helm_left

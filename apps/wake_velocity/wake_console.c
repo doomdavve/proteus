@@ -1,8 +1,6 @@
 #include "wake_velocity/wake_console.h"
 
-#include "raylib.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 #include "wake_velocity/wake_command.h"
 #include "wake_velocity/wake_console_bridge.h"
 #include <limits.h>
@@ -14,16 +12,12 @@
 // Nine-pixel rows leave room for descenders and a visible block cursor.
 enum { LOGO_CELL = 6, LINE_HEIGHT = 9, PAD = 4 };
 
-static const BoatUiFonts *console_fonts; // NULL measures with raylib's.
+static const BoatUiFonts *console_fonts;
 
 void wake_console_use_fonts(const BoatUiFonts *fonts) { console_fonts = fonts; }
 
 // Only for measuring: it draws nothing with fonts of its own.
-static BoatUiCanvas measuring_canvas(void)
-{
-    return console_fonts ? (BoatUiCanvas) { .fonts = console_fonts }
-                         : boat_ui_canvas_rl_current(0, 0);
-}
+static BoatUiCanvas measuring_canvas(void) { return (BoatUiCanvas) { .fonts = console_fonts }; }
 
 static int glyph_width_canvas(const BoatUiCanvas *canvas, char c)
 {
@@ -518,61 +512,6 @@ static void draw_label_canvas(
         canvas, text, fit_text_canvas(canvas, text, width, false), PAD, y, false, color);
 }
 
-static Shader backdrop_shader;
-static bool backdrop_attempted;
-static int backdrop_texel = -1;
-
-void wake_console_unload(void)
-{
-    if (backdrop_shader.id)
-        UnloadShader(backdrop_shader);
-    backdrop_shader = (Shader) { 0 };
-    backdrop_attempted = false;
-    backdrop_texel = -1;
-}
-
-static void draw_backdrop(Texture2D background, int width, int height, int panel)
-{
-    if (!backdrop_attempted) {
-        backdrop_attempted = true;
-        // Use the existing low-resolution scene texture: nine taps only under the panel, with
-        // no extra render target. Text is drawn afterwards and remains crisp. No asset to ship.
-        static const char fragment[] =
-#ifdef __EMSCRIPTEN__
-            "#version 300 es\nprecision mediump float;\n"
-#else
-            "#version 330\n"
-#endif
-            "in vec2 fragTexCoord;\n"
-            "uniform sampler2D texture0;\n"
-            "uniform vec2 texelSize;\n"
-            "out vec4 finalColor;\n"
-            "void main() {\n"
-            "  vec4 sum = vec4(0.0);\n"
-            "  for (int y = -1; y <= 1; ++y) {\n"
-            "    for (int x = -1; x <= 1; ++x) {\n"
-            "      float weight = float((2 - abs(x)) * (2 - abs(y)));\n"
-            "      vec2 uv = clamp(fragTexCoord + vec2(float(x), float(y)) * texelSize * 1.5,\n"
-            "                      texelSize * 0.5, vec2(1.0) - texelSize * 0.5);\n"
-            "      sum += texture(texture0, uv) * weight;\n"
-            "    }\n"
-            "  }\n"
-            "  finalColor = sum / 16.0;\n"
-            "}\n";
-        backdrop_shader = LoadShaderFromMemory(NULL, fragment);
-        backdrop_texel
-            = IsShaderValid(backdrop_shader) ? GetShaderLocation(backdrop_shader, "texelSize") : -1;
-    }
-    if (backdrop_texel < 0)
-        return; // Shader refusal leaves the regular translucent overlay available.
-    float texel[] = { 1.0f / width, 1.0f / height };
-    SetShaderValue(backdrop_shader, backdrop_texel, texel, SHADER_UNIFORM_VEC2);
-    BeginShaderMode(backdrop_shader);
-    DrawTexturePro(background, (Rectangle) { 0, height - panel, width, -panel },
-        (Rectangle) { 0, 0, width, panel }, (Vector2) { 0 }, 0, WHITE);
-    EndShaderMode();
-}
-
 void wake_console_draw_canvas(BoatUiCanvas *canvas, const WakeConsole *console, int width,
     int height, const BoatUiTexture *background, bool background_flip_y)
 {
@@ -631,16 +570,4 @@ void wake_console_draw_canvas(BoatUiCanvas *canvas, const WakeConsole *console, 
         view.text_width, y + LINE_HEIGHT, ink);
     if (clip)
         boat_ui_canvas_end_scissor(canvas);
-}
-
-void wake_console_draw(
-    const WakeConsole *console, int width, int height, const Texture2D *background)
-{
-    WakeConsoleView view = wake_console_view(console, width, height);
-    if (!console->open || !view.text_width)
-        return;
-    if (background && background->id)
-        draw_backdrop(*background, width, height, view.panel);
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
-    wake_console_draw_canvas(&canvas, console, width, height, NULL, false);
 }

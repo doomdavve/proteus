@@ -1,7 +1,7 @@
 #ifndef WAKE_VELOCITY_INPUT_H
 #define WAKE_VELOCITY_INPUT_H
+#include "core/boat_types.h"
 #include "platform/host_input.h"
-#include "raylib.h"
 
 #include <stdbool.h>
 
@@ -22,8 +22,8 @@ typedef struct BoatAppInput {
     bool backslash; // HOST_KEY_BACKSLASH pressed
     bool backspace_down; // HOST_KEY_BACKSPACE held
     // Pointer, logical window coordinates (not scene coordinates).
-    Vector2 pointer; // the mouse position, or the touch tap position on the web
-    Vector2 pointer_delta; // mouse motion this frame
+    BoatVec2 pointer; // the mouse position, or the touch tap position on the web
+    BoatVec2 pointer_delta; // mouse motion this frame
     bool pointer_pressed; // left mouse pressed this frame, or a completed touch tap (web)
     bool pointer_down; // left mouse held
     // Helm keys, held.

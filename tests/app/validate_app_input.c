@@ -69,7 +69,7 @@ static void check_capture(void)
     CHECK(!wake_mouse_toggle_pressed(&window.input) && !wake_fullscreen_key_pressed(&window.input));
 }
 
-static const Camera2D CAMERA = { .zoom = 1 };
+static const BoatMenuPlacement PLACEMENT = { .zoom = 1 };
 
 // RESUME, STEERING, CONTROLS, FULLSCREEN, RESET, LEAVE: six rows at y 52 + 16 * i, height 14.
 static const float ROW_TOP = 52;
@@ -84,13 +84,13 @@ static BoatMenu open_menu(void)
     return menu;
 }
 
-static Vector2 row_center(int row) { return (Vector2) { 160, ROW_TOP + row * ROW_STEP + 7 }; }
+static BoatVec2 row_center(int row) { return (BoatVec2) { 160, ROW_TOP + row * ROW_STEP + 7 }; }
 
 static void check_zero_input(void)
 {
     BoatMenu menu = open_menu();
     BoatAppInput input = { 0 };
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 0);
 }
 
@@ -99,20 +99,20 @@ static void check_navigation(void)
     BoatMenu menu = open_menu();
     BoatAppInput input = { 0 };
     input.down = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 1);
 
     menu = open_menu();
     input = (BoatAppInput) { 0 };
     input.up = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 5);
 
     menu = open_menu();
     menu.selected = 5;
     input = (BoatAppInput) { 0 };
     input.down = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 0);
 }
 
@@ -121,7 +121,7 @@ static void check_activation(void)
     BoatMenu menu = open_menu();
     BoatAppInput input = { 0 };
     input.activate = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_RESUME);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_RESUME);
 
     static const BoatMenuChoice expected[] = { BOAT_MENU_RESUME, BOAT_MENU_CONTROLS,
         BOAT_MENU_FULLSCREEN, BOAT_MENU_RESET, BOAT_MENU_LEAVE };
@@ -131,7 +131,7 @@ static void check_activation(void)
         menu.selected = rows[i];
         input = (BoatAppInput) { 0 };
         input.activate = true;
-        CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == expected[i]);
+        CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == expected[i]);
     }
 }
 
@@ -141,19 +141,19 @@ static void check_steering(void)
     menu.selected = 1;
     BoatAppInput input = { 0 };
     input.left = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_STEERING);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_STEERING);
 
     menu = open_menu();
     menu.selected = 1;
     input = (BoatAppInput) { 0 };
     input.right = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_STEERING);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_STEERING);
 
     menu = open_menu();
     menu.selected = 1;
     input = (BoatAppInput) { 0 };
     input.activate = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_STEERING);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_STEERING);
 }
 
 static void check_fullscreen(void)
@@ -163,7 +163,7 @@ static void check_fullscreen(void)
     menu.selected = 3;
     BoatAppInput input = { 0 };
     input.left = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_FULLSCREEN);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_FULLSCREEN);
 #endif
 }
 
@@ -173,29 +173,29 @@ static void check_pointer(void)
     menu.selected = 2;
     BoatAppInput input = { 0 };
     input.pointer = row_center(4);
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 2);
 
     menu = open_menu();
     input = (BoatAppInput) { 0 };
     input.pointer = row_center(4);
-    input.pointer_delta = (Vector2) { 1, 0 };
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    input.pointer_delta = (BoatVec2) { 1, 0 };
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 4);
 
     menu = open_menu();
     input = (BoatAppInput) { 0 };
     input.pointer = row_center(4);
     input.pointer_pressed = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_RESET);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_RESET);
     CHECK(menu.selected == 4);
 
     menu = open_menu();
     menu.selected = 2;
     input = (BoatAppInput) { 0 };
-    input.pointer = (Vector2) { 5, 5 };
+    input.pointer = (BoatVec2) { 5, 5 };
     input.pointer_pressed = true;
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_NONE);
     CHECK(menu.selected == 2);
 }
 
@@ -203,8 +203,8 @@ static void check_clock(void)
 {
     BoatMenu menu = open_menu();
     BoatAppInput input = { 0 };
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0.25f) == BOAT_MENU_NONE);
-    CHECK(boat_menu_update(&menu, &input, CAMERA, 0.25f) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0.25f) == BOAT_MENU_NONE);
+    CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0.25f) == BOAT_MENU_NONE);
     CHECK(menu.time == 0.5);
 }
 

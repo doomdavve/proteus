@@ -45,6 +45,7 @@ struct GpuSdlDevice {
     uint32_t download_size;
 
     SDL_GPUCommandBuffer *frame_cmd;
+    uint64_t frame_serial; // SDL reuses command buffers, so FRAME_CMD does not name a frame.
     bool present_flip_x;
     char *shader_dir;
     char error[GPU_SDL_ERROR_MAX];

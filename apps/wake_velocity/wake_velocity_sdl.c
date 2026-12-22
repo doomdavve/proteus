@@ -4,9 +4,9 @@
 #include "core/boat_model.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_image.h"
-#include "platform/sdl_shell.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_cargo_view.h"
+#include "render/boat_hud.h"
 #include "render/boat_water_mesh.h"
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_mesh.h"
@@ -23,14 +23,12 @@
 #include <string.h>
 
 struct WakeSdlRenderer {
-    ProteusSdlShell shell;
-    GpuSdlDevice *device;
-    GpuSdlScene *scene;
-    GpuSdlRearview *rearview;
+    WakeSdlHost *host; // Outlives the renderer.
+    GpuSdlDevice *device; // The host's, like UI.
     GpuSdlUi *ui;
-    BoatUiFont ui_font;
-    BoatUiFont compact_font;
-    BoatUiFonts fonts;
+    GpuSdlScene *scene; // NULL with the CPU renderer, like REARVIEW.
+    GpuSdlRearview *rearview;
+    GpuSdlTexture *cpu_frame, *cpu_rearview; // The CPU renderer's images.
     GpuSdlTexture *minimap_textures[BOAT_MINIMAP_MODES];
     WaterfrontScenery scenery;
     const BoatMapDescription *bound_map;
@@ -40,8 +38,6 @@ struct WakeSdlRenderer {
     Triangle3D *props_triangles;
     size_t props_vertex_cap;
     size_t props_triangle_cap;
-    int logical_width;
-    int logical_height;
     BoatResolution resolution;
     BoatScreenMetrics layout;
     bool gpu_aa;
@@ -52,7 +48,7 @@ struct WakeSdlRenderer {
     bool hour_set;
     char label[64];
     GpuSdlSceneStats stats;
-    bool frame_open;
+    BoatVec3 light;
 };
 
 static void set_error(char *buf, size_t size, const char *msg)
@@ -62,39 +58,13 @@ static void set_error(char *buf, size_t size, const char *msg)
     }
 }
 
-static bool load_sdl_fonts(GpuSdlUi *ui, BoatUiFont *ui_font, BoatUiFont *compact_font,
-    BoatUiFonts *out_fonts, char *error_buf, size_t error_size)
-{
-    char fnt_path[4096];
-    *ui_font = (BoatUiFont) { 0 };
-    *compact_font = (BoatUiFont) { 0 };
-    *out_fonts = (BoatUiFonts) { 0 };
-    if (!boat_asset_path(fnt_path, sizeof(fnt_path), "fonts/m5x7.fnt")
-        || !gpu_sdl_ui_load_bmfont(ui, fnt_path, ui_font)) {
-        set_error(error_buf, error_size, "failed to load fonts/m5x7.fnt for SDL UI");
-        return false;
-    }
-    if (!boat_asset_path(fnt_path, sizeof(fnt_path), "fonts/m3x6.fnt")
-        || !gpu_sdl_ui_load_bmfont(ui, fnt_path, compact_font)) {
-        gpu_sdl_ui_destroy_font(ui, ui_font);
-        set_error(error_buf, error_size, "failed to load fonts/m3x6.fnt for SDL UI");
-        return false;
-    }
-    out_fonts->ui = *ui_font;
-    out_fonts->compact = *compact_font;
-    const BoatUiFont *fb = gpu_sdl_ui_default_fallback_font(ui);
-    if (fb) {
-        out_fonts->fallback = *fb;
-    }
-    gpu_sdl_ui_set_fonts(ui, out_fonts);
-    return true;
-}
-
 static void update_label(WakeSdlRenderer *r)
 {
     GpuSdlDeviceInfo info = gpu_sdl_device_info(r->device);
     const char *drv = info.driver[0] ? info.driver : "gpu";
-    if (gpu_sdl_scene_aa_active(r->scene)) {
+    if (!r->scene) {
+        snprintf(r->label, sizeof(r->label), "CPU");
+    } else if (gpu_sdl_scene_aa_active(r->scene)) {
         snprintf(r->label, sizeof(r->label), "SDL %s 4x SSAA", drv);
     } else if (r->resolution == BOAT_RESOLUTION_2X) {
         snprintf(r->label, sizeof(r->label), "SDL %s 2x%s", drv,
@@ -186,20 +156,16 @@ static bool combine_props_mesh(WakeSdlRenderer *r, const BoatViewProps *props,
 }
 
 WakeSdlRenderer *wake_sdl_renderer_create(
-    const WakeSdlConfig *config, char *error_buf, size_t error_size)
+    WakeSdlHost *host, const WakeSdlConfig *config, char *error_buf, size_t error_size)
 {
-    if (!config) {
-        set_error(error_buf, error_size, "NULL WakeSdlConfig");
-        return NULL;
-    }
     WakeSdlRenderer *r = calloc(1, sizeof(*r));
     if (!r) {
         set_error(error_buf, error_size, "out of memory allocating WakeSdlRenderer");
         return NULL;
     }
-    r->logical_width = config->logical_width > 0 ? config->logical_width : GPU_SDL_DEFAULT_WIDTH;
-    r->logical_height
-        = config->logical_height > 0 ? config->logical_height : GPU_SDL_DEFAULT_HEIGHT;
+    r->host = host;
+    r->device = host->device;
+    r->ui = host->ui;
     r->resolution = config->resolution;
     r->gpu_aa = config->gpu_aa;
     r->hdr_requested = config->hdr;
@@ -208,42 +174,18 @@ WakeSdlRenderer *wake_sdl_renderer_create(
     r->hour = config->hour;
     r->hour_set = config->hour_set;
 
-    int win_scale = boat_resolution_window_scale(r->resolution);
-    int win_w = config->window_width > 0 ? config->window_width : r->logical_width * win_scale;
-    int win_h = config->window_height > 0 ? config->window_height : r->logical_height * win_scale;
-
-    ProteusSdlWindowConfig wcfg = {
-        .title = config->title ? config->title : "Wake Velocity",
-        .width = win_w,
-        .height = win_h,
-        .hidden = config->hidden,
-        .resizable = config->resizable,
-        .high_pixel_density = false,
-    };
-    if (!proteus_sdl_shell_open(&r->shell, &wcfg)) {
-        set_error(error_buf, error_size, proteus_sdl_shell_error(&r->shell));
+    const ProteusSdlWindowState *window = proteus_sdl_shell_state(&host->shell);
+    r->layout = boat_screen_metrics(r->resolution, config->logical_width, config->logical_height,
+        window->pixel_width, window->pixel_height);
+    if (config->cpu) {
+        update_label(r);
+        return r;
+    }
+    if (!gpu_sdl_device_resize_targets(r->device, r->layout.scene_width, r->layout.scene_height)) {
+        set_error(error_buf, error_size, gpu_sdl_device_error(r->device));
         wake_sdl_renderer_destroy(r);
         return NULL;
     }
-
-    const ProteusSdlWindowState *st = proteus_sdl_shell_state(&r->shell);
-    int screen_w = (st && st->pixel_width > 0) ? st->pixel_width : win_w;
-    int screen_h = (st && st->pixel_height > 0) ? st->pixel_height : win_h;
-    r->layout = boat_screen_metrics(
-        r->resolution, r->logical_width, r->logical_height, screen_w, screen_h);
-
-    GpuSdlDeviceConfig dcfg = {
-        .logical_width = r->layout.scene_width,
-        .logical_height = r->layout.scene_height,
-        .debug_mode = false,
-        .present_flip_x = true,
-    };
-    r->device = gpu_sdl_device_create(&r->shell, &dcfg, error_buf, error_size);
-    if (!r->device) {
-        wake_sdl_renderer_destroy(r);
-        return NULL;
-    }
-
     r->scene = gpu_sdl_scene_create(r->device);
     if (!r->scene) {
         set_error(error_buf, error_size, gpu_sdl_device_error(r->device));
@@ -280,18 +222,6 @@ WakeSdlRenderer *wake_sdl_renderer_create(
         return NULL;
     }
 
-    r->ui = gpu_sdl_ui_create(r->device);
-    if (!r->ui) {
-        set_error(error_buf, error_size, gpu_sdl_device_error(r->device));
-        wake_sdl_renderer_destroy(r);
-        return NULL;
-    }
-
-    if (!load_sdl_fonts(r->ui, &r->ui_font, &r->compact_font, &r->fonts, error_buf, error_size)) {
-        wake_sdl_renderer_destroy(r);
-        return NULL;
-    }
-
     update_label(r);
     return r;
 }
@@ -301,31 +231,20 @@ void wake_sdl_renderer_destroy(WakeSdlRenderer *r)
     if (!r) {
         return;
     }
+    wake_sdl_host_abandon_frame(r->host);
     free(r->props_vertices);
     free(r->props_triangles);
     boat_water_mesh_cache_destroy(&r->water_cache);
     waterfront_scenery_destroy(&r->scenery);
-    if (r->device) {
-        for (int m = 0; m < BOAT_MINIMAP_MODES; ++m) {
-            gpu_sdl_texture_destroy(r->device, r->minimap_textures[m]);
-            r->minimap_textures[m] = NULL;
-        }
+    for (int m = 0; m < BOAT_MINIMAP_MODES; ++m) {
+        gpu_sdl_texture_destroy(r->device, r->minimap_textures[m]);
     }
-    if (r->ui) {
-        gpu_sdl_ui_destroy_font(r->ui, &r->ui_font);
-        gpu_sdl_ui_destroy_font(r->ui, &r->compact_font);
-        gpu_sdl_ui_destroy(r->ui);
-    }
+    gpu_sdl_texture_destroy(r->device, r->cpu_frame);
+    gpu_sdl_texture_destroy(r->device, r->cpu_rearview);
     gpu_sdl_rearview_destroy(r->rearview);
     gpu_sdl_scene_destroy(r->scene);
-    gpu_sdl_device_destroy(r->device);
-    proteus_sdl_shell_close(&r->shell);
     free(r);
 }
-
-ProteusSdlShell *wake_sdl_renderer_shell(WakeSdlRenderer *r) { return &r->shell; }
-
-const BoatUiFonts *wake_sdl_renderer_fonts(const WakeSdlRenderer *r) { return &r->fonts; }
 
 void wake_sdl_renderer_device(const WakeSdlRenderer *r, char *out, size_t size)
 {
@@ -340,13 +259,23 @@ void wake_sdl_renderer_counts(const WakeSdlRenderer *r, unsigned *draw_calls, si
     *triangles = r->stats.triangles;
 }
 
+BoatVec3 wake_sdl_renderer_light(const WakeSdlRenderer *r) { return r->light; }
+
 void wake_sdl_renderer_reflection_size(const WakeSdlRenderer *r, int *width, int *height)
 {
+    *width = *height = 0;
+    if (!r->scene) {
+        return;
+    }
     gpu_sdl_scene_reflection_size(r->scene, width, height);
 }
 
 bool wake_sdl_renderer_resize(WakeSdlRenderer *r, const BoatScreenMetrics *layout)
 {
+    if (!r->scene) {
+        r->layout = *layout;
+        return true;
+    }
     if (!gpu_sdl_device_resize_targets(r->device, layout->scene_width, layout->scene_height)
         || !gpu_sdl_scene_set_reflection_size(
             r->scene, layout->reflection_width, layout->reflection_height)) {
@@ -355,11 +284,6 @@ bool wake_sdl_renderer_resize(WakeSdlRenderer *r, const BoatScreenMetrics *layou
     }
     r->layout = *layout;
     return true;
-}
-
-bool wake_sdl_renderer_set_vsync(WakeSdlRenderer *r, bool vsync)
-{
-    return gpu_sdl_device_set_vsync(r->device, vsync);
 }
 
 void wake_sdl_renderer_set_far_detail(WakeSdlRenderer *r, bool enabled)
@@ -427,18 +351,38 @@ BoatUiTexture wake_sdl_renderer_update_minimap(
     return gpu_sdl_ui_wrap_texture(tex);
 }
 
-BoatUiTexture wake_sdl_renderer_rearview_texture(const WakeSdlRenderer *r)
+// Keeps IMAGE in *TEXTURE. The image's size never changes.
+static bool update_cpu_texture(WakeSdlRenderer *r, GpuSdlTexture **texture, const BoatImage *image)
 {
-    return (r && r->rearview) ? gpu_sdl_ui_rearview_texture(r->rearview) : (BoatUiTexture) { 0 };
+    if (*texture) {
+        return gpu_sdl_texture_update_image(r->device, *texture, image);
+    }
+    *texture = gpu_sdl_texture_upload_image(r->device, image, false);
+    return *texture != NULL;
 }
 
-bool wake_sdl_renderer_begin_frame(WakeSdlRenderer *r)
+bool wake_sdl_renderer_cpu_scene(
+    WakeSdlRenderer *r, const BoatImage *frame, const BoatImage *rearview)
 {
-    r->frame_open = gpu_sdl_device_begin_frame(r->device);
-    if (!r->frame_open) {
-        fprintf(stderr, "SDL GPU frame failed: %s\n", gpu_sdl_device_error(r->device));
+    if (!update_cpu_texture(r, &r->cpu_frame, frame)
+        || (rearview && !update_cpu_texture(r, &r->cpu_rearview, rearview))) {
+        fprintf(
+            stderr, "SDL GPU could not take the CPU frame: %s\n", gpu_sdl_device_error(r->device));
+        return false;
     }
-    return r->frame_open;
+    return true;
+}
+
+void wake_sdl_renderer_draw_rearview(const WakeSdlRenderer *r, BoatUiCanvas *canvas, int width)
+{
+    // A mirror swaps left and right. A GPU scene is rendered that way; the CPU's is not.
+    if (r->scene) {
+        boat_hud_draw_rearview_canvas(
+            canvas, gpu_sdl_ui_rearview_texture(r->rearview), width, false, false);
+    } else {
+        boat_hud_draw_rearview_canvas(
+            canvas, gpu_sdl_ui_wrap_texture(r->cpu_rearview), width, true, false);
+    }
 }
 
 bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
@@ -491,6 +435,8 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
     } else {
         frame.lighting = waterfront_lighting(r->daylight);
     }
+
+    r->light = frame.lighting.sun_direction;
 
     const BoatGeneratedWorld *generated = boat_generated_world(map);
     if (generated) {
@@ -556,10 +502,12 @@ BoatUiCanvas *wake_sdl_renderer_begin_hud(WakeSdlRenderer *r)
     BoatUiCanvas *canvas
         = gpu_sdl_ui_begin_overlay(r->ui, r->layout.overlay_width, r->layout.overlay_height);
     if (canvas && r->resolution == BOAT_RESOLUTION_LOW) {
-        // The scene is rendered mirrored, like every GPU scene.
-        BoatUiTexture scene = gpu_sdl_ui_scene_texture(r->ui);
+        // A GPU scene is rendered mirrored.
+        BoatUiTexture scene
+            = r->scene ? gpu_sdl_ui_scene_texture(r->ui) : gpu_sdl_ui_wrap_texture(r->cpu_frame);
+        float source_width = r->scene ? -(float)scene.width : (float)scene.width;
         boat_ui_canvas_draw_texture(canvas, scene,
-            (BoatRect) { 0, 0, -(float)scene.width, (float)scene.height },
+            (BoatRect) { 0, 0, source_width, (float)scene.height },
             (BoatRect) { 0, 0, (float)canvas->width, (float)canvas->height }, opaque_white, false);
     }
     return canvas;
@@ -575,7 +523,7 @@ BoatUiTexture wake_sdl_renderer_frame_texture(const WakeSdlRenderer *r)
 
 BoatUiCanvas *wake_sdl_renderer_begin_screen(WakeSdlRenderer *r, bool capture, BoatColor clear)
 {
-    const ProteusSdlWindowState *window = proteus_sdl_shell_state(&r->shell);
+    const ProteusSdlWindowState *window = proteus_sdl_shell_state(&r->host->shell);
     if (window->minimized && !capture) {
         return NULL;
     }
@@ -602,207 +550,9 @@ BoatUiCanvas *wake_sdl_renderer_begin_screen(WakeSdlRenderer *r, bool capture, B
 
 bool wake_sdl_renderer_end_screen(WakeSdlRenderer *r) { return gpu_sdl_ui_end_swapchain(r->ui); }
 
-bool wake_sdl_renderer_end_frame(WakeSdlRenderer *r)
-{
-    if (!r->frame_open) {
-        return true;
-    }
-    r->frame_open = false;
-    if (!gpu_sdl_device_end_frame(r->device)) {
-        fprintf(stderr, "SDL GPU present failed: %s\n", gpu_sdl_device_error(r->device));
-        return false;
-    }
-    if (!proteus_sdl_shell_state(&r->shell)->minimized) {
-        gpu_sdl_device_wait_swapchain(r->device);
-    }
-    return true;
-}
-
-bool wake_sdl_renderer_end_capture(WakeSdlRenderer *r, const char *png_path)
-{
-    BoatImage img = { 0 };
-    r->frame_open = false;
-    if (!gpu_sdl_ui_end_frame_readback_composite(r->ui, &img)) {
-        fprintf(stderr, "SDL GPU readback failed: %s\n", gpu_sdl_device_error(r->device));
-        return false;
-    }
-    bool ok = boat_image_save_png_file(&img, png_path);
-    boat_image_free(&img);
-    return ok;
-}
-
 bool wake_sdl_renderer_compose_screenshot(WakeSdlRenderer *r, BoatColor clear)
 {
     int width = r->layout.scene_width, height = r->layout.scene_height;
     return gpu_sdl_ui_compose_scene_and_overlay(r->ui, width, height,
         (BoatRect) { 0, 0, (float)width, (float)height }, true, false, false, clear);
-}
-
-bool wake_sdl_title_screenshot(
-    const BoatTitleSettings *settings, double time, const char *path, const BoatTitleCapture *cap)
-{
-    if (!settings || !path) {
-        return false;
-    }
-    int frame_w = 0, frame_h = 0, overlay_w = 0, overlay_h = 0;
-    boat_title_frame_dimensions(settings, &frame_w, &frame_h, &overlay_w, &overlay_h);
-
-    ProteusSdlShell shell = { 0 };
-    ProteusSdlWindowConfig wcfg = {
-        .title = "Wake Velocity",
-        .width = frame_w,
-        .height = frame_h,
-        .hidden = true,
-        .resizable = false,
-        .high_pixel_density = false,
-    };
-    if (!proteus_sdl_shell_open(&shell, &wcfg)) {
-        fprintf(stderr, "SDL title window open failed: %s\n", proteus_sdl_shell_error(&shell));
-        return false;
-    }
-
-    char err[256] = "";
-    GpuSdlDeviceConfig dcfg = {
-        .logical_width = frame_w,
-        .logical_height = frame_h,
-        .debug_mode = false,
-        .present_flip_x = false,
-    };
-    GpuSdlDevice *device = gpu_sdl_device_create(&shell, &dcfg, err, sizeof(err));
-    GpuSdlUi *ui = device ? gpu_sdl_ui_create(device) : NULL;
-    BoatUiFont ui_font = { 0 }, compact_font = { 0 };
-    BoatUiFonts fonts = { 0 };
-    GpuSdlTexture *backdrop_tex = NULL;
-    GpuSdlTexture *backdrop_high_tex = NULL;
-    GpuSdlTexture *wordmark_tex = NULL;
-    bool ok = false;
-
-    if (!device || !ui) {
-        fprintf(stderr, "SDL title GPU init failed: %s\n", err[0] ? err : "unknown error");
-        goto cleanup;
-    }
-    if (!load_sdl_fonts(ui, &ui_font, &compact_font, &fonts, err, sizeof(err))) {
-        fprintf(stderr, "SDL title font load failed: %s\n", err);
-        goto cleanup;
-    }
-
-    BoatImage backdrop_img = { 0 };
-    if (!boat_title_load_backdrop_image(&backdrop_img, false)) {
-        fprintf(stderr, "Cannot load title/river-backdrop.png.\n");
-        goto cleanup;
-    }
-    backdrop_tex = gpu_sdl_texture_upload_image(device, &backdrop_img, false);
-    boat_image_free(&backdrop_img);
-
-    BoatImage high_img = { 0 };
-    if (boat_title_load_backdrop_image(&high_img, true)) {
-        backdrop_high_tex = gpu_sdl_texture_upload_image(device, &high_img, false);
-        boat_image_free(&high_img);
-    }
-
-    BoatImage wordmark_img = { 0 };
-    if (!boat_title_load_wordmark_image(&wordmark_img)) {
-        fprintf(stderr, "Cannot load title/wake-velocity.png.\n");
-        goto cleanup;
-    }
-    wordmark_tex = gpu_sdl_texture_upload_image(device, &wordmark_img, false);
-    boat_image_free(&wordmark_img);
-
-    if (!backdrop_tex || !wordmark_tex) {
-        fprintf(stderr, "Failed to upload title textures to SDL_GPU.\n");
-        goto cleanup;
-    }
-
-    BoatTitleCanvasAssets assets = {
-        .backdrop = gpu_sdl_ui_wrap_texture(backdrop_tex),
-        .backdrop_high
-        = backdrop_high_tex ? gpu_sdl_ui_wrap_texture(backdrop_high_tex) : (BoatUiTexture) { 0 },
-        .wordmark = gpu_sdl_ui_wrap_texture(wordmark_tex),
-    };
-
-    BoatUiThemePalette palette = boat_ui_theme_palette();
-    if (!gpu_sdl_device_begin_frame(device)) {
-        fprintf(stderr, "SDL title begin_frame failed: %s\n", gpu_sdl_device_error(device));
-        goto cleanup;
-    }
-
-    if (overlay_w > 0 && overlay_h > 0) {
-        // High/2x desktop title: render UI into 640x400 premultiplied overlay, then composite
-        // full-size backdrop + overlay into 1280x800 composite target.
-        BoatUiCanvas *ov = gpu_sdl_ui_begin_overlay(ui, overlay_w, overlay_h);
-        if (!ov) {
-            goto fail_frame;
-        }
-        boat_title_draw_capture_canvas(ov, settings, time, cap, &assets, false);
-        if (!gpu_sdl_ui_end_overlay(ui)) {
-            goto fail_frame;
-        }
-
-        BoatUiTexture bg
-            = boat_ui_texture_valid(assets.backdrop_high) ? assets.backdrop_high : assets.backdrop;
-        bool exact = bg.width == frame_w && bg.height == frame_h;
-        BoatUiCanvas *comp = gpu_sdl_ui_begin_composite(
-            ui, frame_w, frame_h, true, palette.shadow, GPU_SDL_UI_BLEND_OPAQUE);
-        if (!comp) {
-            goto fail_frame;
-        }
-        boat_ui_canvas_draw_texture(comp, bg,
-            (BoatRect) { 0, 0, (float)bg.width, (float)bg.height },
-            (BoatRect) { 0, 0, (float)frame_w, (float)frame_h }, (BoatColor) { 255, 255, 255, 255 },
-            !exact);
-        if (!gpu_sdl_ui_end_composite(ui)) {
-            goto fail_frame;
-        }
-
-        BoatUiCanvas *comp_ov = gpu_sdl_ui_begin_composite(
-            ui, frame_w, frame_h, false, palette.shadow, GPU_SDL_UI_BLEND_PREMUL_COMPOSITE);
-        if (!comp_ov) {
-            goto fail_frame;
-        }
-        BoatUiTexture ov_tex = gpu_sdl_ui_overlay_texture(ui);
-        boat_ui_canvas_draw_texture(comp_ov, ov_tex,
-            (BoatRect) { 0, 0, (float)ov_tex.width, (float)ov_tex.height },
-            (BoatRect) { 0, 0, (float)frame_w, (float)frame_h }, (BoatColor) { 255, 255, 255, 255 },
-            false);
-        if (!gpu_sdl_ui_end_composite(ui)) {
-            goto fail_frame;
-        }
-    } else {
-        // Low-res (320x200) or touch (240x400): single pass onto composite target.
-        BoatUiCanvas *comp = gpu_sdl_ui_begin_composite(
-            ui, frame_w, frame_h, true, palette.shadow, GPU_SDL_UI_BLEND_ALPHA);
-        if (!comp) {
-            goto fail_frame;
-        }
-        boat_title_draw_capture_canvas(comp, settings, time, cap, &assets, true);
-        if (!gpu_sdl_ui_end_composite(ui)) {
-            goto fail_frame;
-        }
-    }
-
-    BoatImage out = { 0 };
-    if (!gpu_sdl_ui_end_frame_readback_composite(ui, &out)) {
-        fprintf(stderr, "SDL title readback failed: %s\n", gpu_sdl_device_error(device));
-        goto cleanup;
-    }
-    ok = boat_image_save_png_file(&out, path);
-    boat_image_free(&out);
-    goto cleanup;
-
-fail_frame:
-    (void)gpu_sdl_device_end_frame(device);
-cleanup:
-    if (device) {
-        gpu_sdl_texture_destroy(device, wordmark_tex);
-        gpu_sdl_texture_destroy(device, backdrop_high_tex);
-        gpu_sdl_texture_destroy(device, backdrop_tex);
-    }
-    if (ui) {
-        gpu_sdl_ui_destroy_font(ui, &ui_font);
-        gpu_sdl_ui_destroy_font(ui, &compact_font);
-        gpu_sdl_ui_destroy(ui);
-    }
-    gpu_sdl_device_destroy(device);
-    proteus_sdl_shell_close(&shell);
-    return ok;
 }

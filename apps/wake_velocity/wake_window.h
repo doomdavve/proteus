@@ -9,7 +9,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-typedef struct WakeSdlRenderer WakeSdlRenderer;
+typedef struct WakeSdlHost WakeSdlHost;
 
 typedef struct WakeWindow {
     HostInput input;
@@ -37,8 +37,9 @@ void wake_window_toggle_fullscreen(WakeWindow *window);
 bool wake_window_clipboard_get(char *text, size_t capacity);
 void wake_window_clipboard_set(const char *text);
 
-// Until RE4.1d the functions above speak for raylib's window; from here on for RENDERER's, and
-// with NULL for raylib's again. Call before RENDERER is destroyed.
-void wake_window_use_sdl(WakeSdlRenderer *renderer);
+// Before any other call: the window these functions speak for. Attach it again when the title or a
+// session takes over, so that its first frame_time does not hold the loading before it. Detach it
+// with NULL before HOST closes.
+void wake_window_attach(WakeSdlHost *host);
 
 #endif

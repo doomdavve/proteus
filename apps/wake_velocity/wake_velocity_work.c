@@ -7,14 +7,9 @@
 #include "render/boat_cargo_view.h"
 #include "render/boat_presentation.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 #include "session/boat_time_control.h"
 #include "session/boat_work_menu.h"
 #include "wake_velocity/boat_title.h"
-
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -407,12 +402,6 @@ void wake_work_hud_canvas(BoatUiCanvas *canvas, WakeWork *work,
         if (work->save.mark > 0)
             --work->save.mark;
     }
-}
-
-void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
-    wake_work_hud_canvas(&canvas, work, projection, width, height);
 }
 
 // SV1h: the title's view of the bundled package's save slot.

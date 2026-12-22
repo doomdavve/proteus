@@ -1,13 +1,12 @@
 #ifndef WAKE_VELOCITY_MENU_H
 #define WAKE_VELOCITY_MENU_H
-#include "raylib.h"
 #include "render/boat_ui_canvas.h"
 #include "wake_velocity/wake_velocity_input.h"
 
 #include <stdbool.h>
 
-// The in-game P/Escape menu. It is drawn in the scene's 320x200 coordinates (through a Camera2D
-// matching the integer-scaled destination) and never changes a session itself: the study acts on
+// The in-game P/Escape menu. It is drawn in the scene's 320x200 coordinates (placed over the
+// integer-scaled destination) and never changes a session itself: the study acts on
 // the returned choice. Solo play pauses while it is open; rooms keep running.
 typedef enum {
     BOAT_MENU_NONE,
@@ -33,10 +32,15 @@ typedef struct {
     const char *room_hint; // Replaces the networked hint (a hosted room), if set.
 } BoatMenu;
 
+// Where the caller draws the menu: window pixels = (X, Y) + ZOOM * menu coordinates.
+typedef struct {
+    float x, y, zoom;
+} BoatMenuPlacement;
+
 void boat_menu_open(BoatMenu *menu);
 // Keyboard and pointer input for one frame; P/Escape stay with the caller.
 BoatMenuChoice boat_menu_update(
-    BoatMenu *menu, const BoatAppInput *input, Camera2D camera, float dt);
+    BoatMenu *menu, const BoatAppInput *input, BoatMenuPlacement placement, float dt);
 void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mouse_steering,
     bool networked, bool fullscreen);
 #endif

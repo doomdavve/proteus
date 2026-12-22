@@ -11,7 +11,7 @@ add_library(proteus_boat_drive STATIC
   wake_velocity_drive.c wake_velocity_state.c boat_profile.c
   wake_velocity_discovery.c wake_velocity_discovery.h)
 target_include_directories(proteus_boat_drive PUBLIC ${PROJECT_SOURCE_DIR}/apps)
-target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session proteus_render
+target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session
   proteus_host_clock)
 target_compile_options(proteus_boat_drive PRIVATE ${PROTEUS_WARNINGS})
 
@@ -46,14 +46,14 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
-  # During RE3 coexistence, static libSDL3.a and raylib's bundled GLFW both emit
+  # While raylib supplies the audio (until RE4.3), static libSDL3.a and raylib's bundled GLFW both emit
   # wayland-scanner protocol descriptors (e.g. wp_fractional_scale_manager_v1_interface).
   # Link SDL3 before raylib so SDL3's newer backwards-compatible descriptors (v7/v11/v3)
-  # win under --allow-multiple-definition until RE4 removes raylib.
+  # win under --allow-multiple-definition.
   target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
   target_link_options(wake_velocity PRIVATE -Wl,--allow-multiple-definition)
 endif()
-target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
+target_link_libraries(wake_velocity PRIVATE proteus_boat_drive raylib proteus_frame_pacer
   proteus_work_save proteus_music_runtime proteus_image proteus_file proteus_host_input)
 if(NOT EMSCRIPTEN)
   proteus_stage_sunvox(wake_velocity)
@@ -68,11 +68,12 @@ if(EMSCRIPTEN)
 else()
   target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbour.h
     wake_velocity_harbour_ui.c
-    wake_velocity_sdl.c wake_velocity_sdl.h
+    wake_velocity_sdl.c wake_velocity_sdl.h wake_sdl_host.c wake_sdl_host.h
+    wake_title_view.c wake_title_view.h wake_cpu_mirror.c wake_cpu_mirror.h
     wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c
-    wake_window_raylib.c wake_window_sdl.c wake_window_sdl.h wake_window.h)
+    wake_window_sdl.c wake_window.h)
   target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 endif()
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
@@ -80,7 +81,6 @@ endif()
 if(MSVC)
   target_link_options(wake_velocity PRIVATE /STACK:8388608)
 endif()
-target_include_directories(wake_velocity PRIVATE ${raylib_SOURCE_DIR}/src)
 target_compile_options(wake_velocity PRIVATE ${PROTEUS_WARNINGS})
 target_compile_definitions(wake_velocity PRIVATE
   WAKE_PERFORMANCE_REVISION="${PROTEUS_BUILD_REV}"
