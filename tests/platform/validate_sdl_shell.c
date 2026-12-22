@@ -291,6 +291,64 @@ static int check_text_scope(ProteusSdlShell *shell)
     return 0;
 }
 
+// SDL's own (the library is static): the dummy driver has no layout to read AltGr from.
+typedef struct SDL_Keymap SDL_Keymap;
+extern SDL_Keymap *SDL_CreateKeymap(bool auto_release);
+extern void SDL_SetKeymapEntry(
+    SDL_Keymap *keymap, SDL_Scancode scancode, SDL_Keymod modstate, SDL_Keycode keycode);
+extern void SDL_SetKeymap(SDL_Keymap *keymap, bool send_event);
+
+static uint32_t typed(ProteusSdlShell *shell, SDL_Scancode code, SDL_Keymod mod)
+{
+    HostInput input = { 0 };
+    push_key_with(shell, code, mod, true, false);
+    push_key_with(shell, code, mod, false, false);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    uint32_t character = host_input_next_text(&input);
+    return host_input_next_text(&input) == 0 ? character : UINT32_MAX;
+}
+
+static int check_layout_characters(ProteusSdlShell *shell)
+{
+    const SDL_Keymod altgr = SDL_KMOD_LCTRL | SDL_KMOD_RALT;
+    CHECK(typed(shell, SDL_SCANCODE_8, altgr) == 0); // No AltGr layer: a shortcut.
+    // The Swedish 8 key: 8 ( [ on Windows and Linux, and 8 ( with Option [ on macOS.
+    SDL_Keymap *keymap = SDL_CreateKeymap(true);
+    CHECK(keymap);
+    SDL_SetKeymapEntry(keymap, SDL_SCANCODE_8, SDL_KMOD_NONE, '8');
+    SDL_SetKeymapEntry(keymap, SDL_SCANCODE_8, SDL_KMOD_SHIFT, '(');
+    SDL_SetKeymapEntry(keymap, SDL_SCANCODE_8, SDL_KMOD_MODE, '[');
+    SDL_SetKeymapEntry(keymap, SDL_SCANCODE_9, SDL_KMOD_NONE, '9');
+    SDL_SetKeymapEntry(keymap, SDL_SCANCODE_9, SDL_KMOD_ALT, ']');
+    SDL_SetKeymap(keymap, false);
+    CHECK(typed(shell, SDL_SCANCODE_8, SDL_KMOD_NONE) == '8');
+    CHECK(typed(shell, SDL_SCANCODE_8, SDL_KMOD_LSHIFT) == '(');
+    CHECK(typed(shell, SDL_SCANCODE_8, altgr) == '[');
+    CHECK(typed(shell, SDL_SCANCODE_8, SDL_KMOD_RALT) == '[');
+    CHECK(typed(shell, SDL_SCANCODE_8, SDL_KMOD_MODE) == '[');
+    CHECK(typed(shell, SDL_SCANCODE_8, altgr | SDL_KMOD_NUM) == '[');
+    CHECK(typed(shell, SDL_SCANCODE_8, SDL_KMOD_LCTRL) == 0);
+    CHECK(typed(shell, SDL_SCANCODE_9, altgr) == 0); // Ctrl+Alt+9 types nothing here.
+    CHECK(typed(shell, SDL_SCANCODE_9, SDL_KMOD_LALT) == ']');
+    CHECK(typed(shell, SDL_SCANCODE_9, SDL_KMOD_RALT) == ']');
+    SDL_SetKeymap(NULL, false);
+
+    const char keypad[] = "1234567890.";
+    for (int i = 0; keypad[i]; ++i) {
+        SDL_Scancode code = (SDL_Scancode)(SDL_SCANCODE_KP_1 + i);
+        CHECK(typed(shell, code, SDL_KMOD_NUM) == (uint32_t)keypad[i]);
+#ifdef __APPLE__
+        CHECK(typed(shell, code, SDL_KMOD_NONE) == (uint32_t)keypad[i]);
+#else
+        CHECK(typed(shell, code, SDL_KMOD_NONE) == 0);
+#endif
+        CHECK(typed(shell, code, SDL_KMOD_NUM | SDL_KMOD_LCTRL) == 0);
+    }
+    CHECK(typed(shell, SDL_SCANCODE_KP_PLUS, SDL_KMOD_NONE) == '+');
+    CHECK(typed(shell, SDL_SCANCODE_KP_ENTER, SDL_KMOD_NUM) == 0);
+    return 0;
+}
+
 static int check_events(ProteusSdlShell *shell)
 {
     HostInput input = { 0 };
@@ -394,8 +452,8 @@ static int test_dummy_window(void)
         fprintf(stderr, "dummy open failed: %s\n", proteus_sdl_shell_error(&shell));
         return 1;
     }
-    int failed = check_key_map(&shell) || check_text_scope(&shell) || check_events(&shell)
-        || check_controls(&shell);
+    int failed = check_key_map(&shell) || check_text_scope(&shell)
+        || check_layout_characters(&shell) || check_events(&shell) || check_controls(&shell);
     proteus_sdl_shell_close(&shell);
     SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
     return failed;

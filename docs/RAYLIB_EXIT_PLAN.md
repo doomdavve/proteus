@@ -786,8 +786,8 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     default renderer and `--renderer sdl`; the CPU basin capture at 3 s is byte-identical to the
     one before the change, also when run from another directory. Real keyboard, mouse, clipboard
     and fullscreen, Windows and Linux were not exercised.
-    *Known limit:* with text input off, AltGr characters on Windows layouts and keypad digits
-    probably give no character under SDL (untested).
+    *Known limit, fixed in RE4.1c:* with text input off, AltGr characters on Windows layouts and
+    keypad digits gave no character under SDL.
   - **RE4.1c One session loop:** run the interactive session on SDL_GPU; delete the separate SDL
     preview loop.
   - **RE4.1d Title and launch:** interactive title, loading screen and title/session return on SDL;

@@ -422,6 +422,55 @@ static void apply_text(HostInput *input, const char *text)
     }
 }
 
+static Uint32 keypad_character(SDL_Scancode code, bool num_lock)
+{
+    static const char digits[] = "1234567890.";
+    if (code >= SDL_SCANCODE_KP_1 && code <= SDL_SCANCODE_KP_PERIOD) {
+        return num_lock ? (Uint32)digits[code - SDL_SCANCODE_KP_1] : 0;
+    }
+    switch (code) {
+    case SDL_SCANCODE_KP_DIVIDE:
+        return '/';
+    case SDL_SCANCODE_KP_MULTIPLY:
+        return '*';
+    case SDL_SCANCODE_KP_MINUS:
+        return '-';
+    case SDL_SCANCODE_KP_PLUS:
+        return '+';
+    default:
+        return 0;
+    }
+}
+
+// The character a press types outside text input, or 0 (or a code above Unicode) for none.
+static Uint32 key_character(SDL_Scancode code, SDL_Keymod mod)
+{
+    if (mod & SDL_KMOD_GUI) {
+        return 0;
+    }
+    // Windows reports AltGr as right Alt or as Ctrl+Alt, but its keymap, like the Linux ones, files
+    // the AltGr characters under MODE. The macOS keymap files Option's under ALT instead.
+    bool ctrl = (mod & SDL_KMOD_CTRL) != 0;
+    if ((mod & (SDL_KMOD_RALT | SDL_KMOD_MODE)) || (ctrl && (mod & SDL_KMOD_ALT))) {
+        SDL_Keymod shifts = mod & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS);
+        SDL_Keycode plain = SDL_GetKeyFromScancode(code, shifts, false);
+        SDL_Keycode altgr = SDL_GetKeyFromScancode(code, shifts | SDL_KMOD_MODE, false);
+        if (altgr != SDLK_UNKNOWN && altgr != plain) {
+            return altgr;
+        }
+    }
+    if (ctrl) {
+        return 0;
+    }
+#ifdef __APPLE__ // Mac keyboards have no Num Lock.
+    bool num_lock = true;
+#else
+    bool num_lock = (mod & SDL_KMOD_NUM) != 0;
+#endif
+    Uint32 keypad = keypad_character(code, num_lock);
+    return keypad ? keypad : SDL_GetKeyFromScancode(code, mod, false);
+}
+
 // SDL uses window id 0 for input without a window, such as releases after focus moved away.
 static bool for_window(const ProteusSdlShell *shell, SDL_WindowID id)
 {
@@ -437,10 +486,8 @@ static void apply_input_event(
         if (for_window(shell, event->key.windowID)) {
             host_input_apply_key(
                 input, host_key(event->key.scancode), event->key.down, event->key.repeat);
-            if (!shell->text_input && event->key.down
-                && !(event->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
-                apply_character(
-                    input, SDL_GetKeyFromScancode(event->key.scancode, event->key.mod, false));
+            if (!shell->text_input && event->key.down) {
+                apply_character(input, key_character(event->key.scancode, event->key.mod));
             }
         }
         break;

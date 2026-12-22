@@ -93,7 +93,7 @@ bool proteus_sdl_shell_poll_events(
 // Text mode is for text fields only: characters come from the system's text input, with dead keys
 // and input methods, which may hold back the presses they use. It is off after opening. While off,
 // every press is reported and characters come from the presses and repeats themselves, by the
-// current layout, except with Ctrl or Cmd held.
+// current layout, except with Ctrl or Cmd held. AltGr counts as itself, not as Ctrl+Alt.
 bool proteus_sdl_shell_set_text_input(ProteusSdlShell *shell, bool enabled);
 
 // Hide the cursor and report motion only, without the window edge stopping it. SDL suspends the
