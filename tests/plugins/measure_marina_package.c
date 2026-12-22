@@ -12,7 +12,6 @@
 #include "plugins/boat_plugin_io.h"
 #include "plugins/boat_plugin_load.h"
 #include "plugins/boat_plugin_stage.h"
-#include "raylib.h"
 #include "render/boat_view.h"
 #include "render/waterfront_scene.h"
 #include "session/boat_session.h"
@@ -54,9 +53,9 @@ static void summary(const char *name, double *samples, int count)
 }
 
 static int render(const BoatSceneDefinition *scene, const BoatSession *source, const char *label,
-    Vector2 camera, float heading, double start, int frames, WaterfrontSceneFrame *snapshot)
+    BoatVec2 camera, float heading, double start, int frames, WaterfrontSceneFrame *snapshot)
 {
-    static Color pixels[WIDTH * HEIGHT];
+    static BoatColor pixels[WIDTH * HEIGHT];
     static double samples[MAX_SAMPLES];
     Renderer3D renderer = { 0 };
     BoatCpuView cpu = { 0 };
@@ -95,7 +94,7 @@ int main(int argc, char **argv)
 {
     const char *package = NULL, *worker = "build/boat_plugin_worker";
     double start = 0;
-    Vector2 camera = { 2, 161 };
+    BoatVec2 camera = { 2, 161 };
     float heading = 1.5707964f;
     int frames = 180, stage_samples = 20;
     for (int i = 1; i < argc; ++i) {
@@ -105,7 +104,7 @@ int main(int argc, char **argv)
             double x, z, degrees;
             if (sscanf(argv[++i], "%lf,%lf,%lf", &x, &z, &degrees) != 3)
                 goto usage;
-            camera = (Vector2) { (float)x, (float)z };
+            camera = (BoatVec2) { (float)x, (float)z };
             heading = (float)(degrees * 3.14159265358979323846 / 180.0);
         } else if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
             frames = atoi(argv[++i]);

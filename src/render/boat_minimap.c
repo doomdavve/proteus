@@ -2,8 +2,7 @@
 #include "core/boat_generated_world.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
-#include "render/boat_hud.h"
-#include "render/boat_raylib_types.h"
+#include "render/boat_glyph.h"
 #include "scenery/boat_scenery.h"
 
 #include <float.h>
@@ -15,23 +14,23 @@
 #define SUBSAMPLES 4
 
 // Paper-chart colours, after INT 1 / S-52 day conventions, muted slightly for the game.
-static const Color paper = { 244, 241, 226, 255 }; // Deep water and label halos.
-static const Color shallow = { 160, 202, 224, 255 }; // Within NEAR_SHORE metres of land.
-static const Color offing = { 208, 228, 236, 255 }; // Within OFFING metres of land.
-static const Color land = { 228, 206, 148, 255 };
-static const Color built = { 200, 174, 122, 255 };
-static const Color coast = { 36, 38, 40, 255 };
-static const Color ink = { 30, 32, 36, 255 };
-static const Color magenta = { 172, 34, 132, 255 };
-static const Color pale_magenta = { 214, 140, 192, 255 };
+static const BoatColor paper = { 244, 241, 226, 255 }; // Deep water and label halos.
+static const BoatColor shallow = { 160, 202, 224, 255 }; // Within NEAR_SHORE metres of land.
+static const BoatColor offing = { 208, 228, 236, 255 }; // Within OFFING metres of land.
+static const BoatColor land = { 228, 206, 148, 255 };
+static const BoatColor built = { 200, 174, 122, 255 };
+static const BoatColor coast = { 36, 38, 40, 255 };
+static const BoatColor ink = { 30, 32, 36, 255 };
+static const BoatColor magenta = { 172, 34, 132, 255 };
+static const BoatColor pale_magenta = { 214, 140, 192, 255 };
 #define PORT_RED { 200, 40, 40, 255 }
 #define STARBOARD_GREEN { 32, 140, 72, 255 }
 #define WHITE_MARK { 250, 250, 246, 255 }
 #define BLACK_MARK { 36, 38, 40, 255 }
 // Own ship: a high-visibility orange used by nothing else on the chart.
-static const Color own_ship_color = { 255, 112, 0, 255 };
-static const Color hull = { 150, 154, 160, 255 };
-static const Color hatch = { 204, 198, 184, 255 }; // Outside every map triangle.
+static const BoatColor own_ship_color = { 255, 112, 0, 255 };
+static const BoatColor hull = { 150, 154, 160, 255 };
+static const BoatColor hatch = { 204, 198, 184, 255 }; // Outside every map triangle.
 #define NEAR_SHORE 50.0f
 #define OFFING 150.0f
 
@@ -54,7 +53,7 @@ static const int max_size[BOAT_MINIMAP_MODES][2] = { { 0, 0 }, { 90, 62 }, { 282
 // Features outside a map's chart are left out.
 typedef struct {
     const char *name;
-    Vector2 map;
+    BoatVec2 map;
     int label_dx, label_dy;
 } Landmark;
 
@@ -71,7 +70,7 @@ static const Landmark landmarks[] = {
 // plus (label_dx, label_dy).
 typedef struct {
     const char *name, *clearance;
-    Vector2 ends[2];
+    BoatVec2 ends[2];
     int label_dx, label_dy;
 } Bridge;
 
@@ -82,8 +81,8 @@ static const Bridge bridges[] = {
 
 // Channel marks as the outer dressing places them (OpenStreetMap seamarks, IALA A).
 typedef struct {
-    Vector2 map;
-    Color color;
+    BoatVec2 map;
+    BoatColor color;
     bool lit;
 } ChartMark;
 
@@ -104,22 +103,22 @@ static const ChartMark chart_marks[] = {
     { { 3915, 2190 }, BLACK_MARK, false }, // Nr 7745.
 };
 
-static Vector2 to_map(Vector2 position) { return (Vector2) { -position.x, position.y }; }
+static BoatVec2 to_map(BoatVec2 position) { return (BoatVec2) { -position.x, position.y }; }
 
-static Vector2 project_map(const BoatMinimapLayer *layer, Vector2 map)
+static BoatVec2 project_map(const BoatMinimapLayer *layer, BoatVec2 map)
 {
-    return (Vector2) { TRIM + (map.x - layer->north_west.x) * layer->scale,
+    return (BoatVec2) { TRIM + (map.x - layer->north_west.x) * layer->scale,
         TRIM + (layer->north_west.y - map.y) * layer->scale };
 }
 
-static float cross(Vector2 o, Vector2 a, Vector2 b)
+static float cross(BoatVec2 o, BoatVec2 a, BoatVec2 b)
 {
     return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 }
 
 // Mark the samples of a COLUMNS x ROWS grid whose centres lie in triangle A, B, C.
 static void fill_triangle(
-    unsigned char *mask, int columns, int rows, Vector2 a, Vector2 b, Vector2 c)
+    unsigned char *mask, int columns, int rows, BoatVec2 a, BoatVec2 b, BoatVec2 c)
 {
     float area = cross(a, b, c);
     if (area == 0)
@@ -130,7 +129,7 @@ static void fill_triangle(
     int y1 = (int)fminf((float)rows - 1, ceilf(fmaxf(a.y, fmaxf(b.y, c.y))));
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
-            Vector2 p = { (float)x + .5f, (float)y + .5f };
+            BoatVec2 p = { (float)x + .5f, (float)y + .5f };
             float u = cross(b, c, p) * area, v = cross(c, a, p) * area, w = cross(a, b, p) * area;
             if (u >= 0 && v >= 0 && w >= 0)
                 mask[(size_t)y * columns + x] = 1;
@@ -139,8 +138,8 @@ static void fill_triangle(
 
 static void destroy_layer(BoatMinimapLayer *layer)
 {
-    UnloadImage(layer->base);
-    UnloadImage(layer->frame);
+    boat_image_free(&layer->base);
+    boat_image_free(&layer->frame);
     *layer = (BoatMinimapLayer) { 0 };
 }
 
@@ -189,12 +188,12 @@ static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh, const un
 {
     for (int i = 0; i < width * height; ++i)
         lowest[i] = FLT_MAX;
-    Vector2 v[3];
+    BoatVec2 v[3];
     float y[3];
     for (size_t i = water_count; i < mesh->triangle_count; ++i) {
         for (int k = 0; k < 3; ++k) {
             BoatVec3 vertex = mesh->vertices[mesh->triangles[i].vertices[k]];
-            v[k] = (Vector2) { (vertex.x - layer->north_west.x) * layer->scale,
+            v[k] = (BoatVec2) { (vertex.x - layer->north_west.x) * layer->scale,
                 (layer->north_west.y - vertex.z) * layer->scale };
             y[k] = vertex.y;
         }
@@ -220,9 +219,9 @@ static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh, const un
         BoatVec3 p[3];
         for (int k = 0; k < 3; ++k)
             p[k] = mesh->vertices[mesh->triangles[i].vertices[k]];
-        Vector3 e1 = { p[1].x - p[0].x, p[1].y - p[0].y, p[1].z - p[0].z };
-        Vector3 e2 = { p[2].x - p[0].x, p[2].y - p[0].y, p[2].z - p[0].z };
-        Vector3 n
+        BoatVec3 e1 = { p[1].x - p[0].x, p[1].y - p[0].y, p[1].z - p[0].z };
+        BoatVec3 e2 = { p[2].x - p[0].x, p[2].y - p[0].y, p[2].z - p[0].z };
+        BoatVec3 n
             = { e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x };
         float length = sqrtf(n.x * n.x + n.y * n.y + n.z * n.z);
         if (length == 0 || fabsf(n.y) < .9f * length)
@@ -234,28 +233,42 @@ static void built_up(const BoatMinimapLayer *layer, const Mesh3D *mesh, const un
         if ((p[0].y + p[1].y + p[2].y) / 3 < lowest[(int)cy * width + (int)cx] + 4)
             continue;
         for (int k = 0; k < 3; ++k)
-            v[k] = (Vector2) { (p[k].x - layer->north_west.x) * subsample,
+            v[k] = (BoatVec2) { (p[k].x - layer->north_west.x) * subsample,
                 (layer->north_west.y - p[k].z) * subsample };
         fill_triangle(roof, columns, rows, v[0], v[1], v[2]);
     }
+}
+
+static bool alloc_filled_image(BoatImage *image, int width, int height, BoatColor color)
+{
+    if (!boat_image_alloc(image, width, height))
+        return false;
+    boat_image_fill(image, (BoatColorRgba) { color.r, color.g, color.b, color.a });
+    return true;
+}
+
+static void set_frame_pixel(BoatImage *frame, int x, int y, BoatColor color)
+{
+    if (x >= 0 && y >= 0 && x < frame->width && y < frame->height)
+        ((BoatColor *)frame->pixels)[y * frame->width + x] = color;
 }
 
 // The neat line: an outer and inner black line around a band of alternating black and white
 // minutes, longitude along the top and bottom, latitude down the sides.
 static void neat_line(BoatMinimapLayer *layer)
 {
-    Image *frame = &layer->frame;
+    BoatImage *frame = &layer->frame;
     for (int x = 1; x < frame->width - 1; ++x) {
         double east = layer->north_west.x + (x - TRIM + .5) / layer->scale;
         bool odd = (long)floor(ORIGIN_LONGITUDE * 60 + east / METRES_PER_LONGITUDE_MINUTE) & 1;
-        ImageDrawPixel(frame, x, 1, odd ? paper : ink);
-        ImageDrawPixel(frame, x, frame->height - 2, odd ? paper : ink);
+        set_frame_pixel(frame, x, 1, odd ? paper : ink);
+        set_frame_pixel(frame, x, frame->height - 2, odd ? paper : ink);
     }
     for (int y = 1; y < frame->height - 1; ++y) {
         double north = layer->north_west.y - (y - TRIM + .5) / layer->scale;
         bool odd = (long)floor(ORIGIN_LATITUDE * 60 + north / METRES_PER_LATITUDE_MINUTE) & 1;
-        ImageDrawPixel(frame, 1, y, odd ? paper : ink);
-        ImageDrawPixel(frame, frame->width - 2, y, odd ? paper : ink);
+        set_frame_pixel(frame, 1, y, odd ? paper : ink);
+        set_frame_pixel(frame, frame->width - 2, y, odd ? paper : ink);
     }
 }
 
@@ -263,10 +276,10 @@ static void neat_line(BoatMinimapLayer *layer)
 // Water is white offshore and blue near land; the game has no soundings, so the tints stand
 // for distance from shore, not depth.
 static bool bake(BoatMinimapLayer *layer, const Mesh3D *mesh, const unsigned char *roles,
-    size_t water_count, Rectangle extent, int max_width, int max_height)
+    size_t water_count, BoatRect extent, int max_width, int max_height)
 {
     layer->scale = fminf(max_width / extent.width, max_height / extent.height);
-    layer->north_west = (Vector2) { extent.x, extent.y + extent.height };
+    layer->north_west = (BoatVec2) { extent.x, extent.y + extent.height };
     int width = (int)ceilf(extent.width * layer->scale);
     int height = (int)ceilf(extent.height * layer->scale);
     int columns = width * SUBSAMPLES, rows = height * SUBSAMPLES;
@@ -275,17 +288,16 @@ static bool bake(BoatMinimapLayer *layer, const Mesh3D *mesh, const unsigned cha
     float *distance = malloc(samples * sizeof(float));
     float *lowest = malloc((size_t)width * height * sizeof(float));
     unsigned char *wet = malloc((size_t)width * height), *roofed = malloc((size_t)width * height);
-    layer->base = GenImageColor(width, height, land);
-    layer->frame = GenImageColor(width + TRIM * 2, height + TRIM * 2, ink);
-    bool ok = mask && roof && distance && lowest && wet && roofed && layer->base.data
-        && layer->frame.data;
+    bool base_ok = alloc_filled_image(&layer->base, width, height, land);
+    bool frame_ok = alloc_filled_image(&layer->frame, width + TRIM * 2, height + TRIM * 2, ink);
+    bool ok = mask && roof && distance && lowest && wet && roofed && base_ok && frame_ok;
     if (ok) {
         float subsample = layer->scale * SUBSAMPLES;
         for (size_t i = 0; i < water_count; ++i) {
-            Vector2 v[3];
+            BoatVec2 v[3];
             for (int k = 0; k < 3; ++k) {
                 BoatVec3 vertex = mesh->vertices[mesh->triangles[i].vertices[k]];
-                v[k] = (Vector2) { (vertex.x - layer->north_west.x) * subsample,
+                v[k] = (BoatVec2) { (vertex.x - layer->north_west.x) * subsample,
                     (layer->north_west.y - vertex.z) * subsample };
             }
             fill_triangle(mask, columns, rows, v[0], v[1], v[2]);
@@ -294,7 +306,7 @@ static bool bake(BoatMinimapLayer *layer, const Mesh3D *mesh, const unsigned cha
         built_up(layer, mesh, roles, water_count, width, height, roof, lowest);
         // Per pixel: water (WET 1), land (0) or uncharted (2, outside every map triangle), and
         // the roof fraction, smoothed over 3x3 pixels so built-up areas read as solid tints.
-        Color *pixels = layer->base.data;
+        BoatColor *pixels = (BoatColor *)layer->base.pixels;
         for (int y = 0; y < height; ++y)
             for (int x = 0; x < width; ++x) {
                 int count = 0, roofs = 0;
@@ -375,7 +387,7 @@ bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location
             south = fminf(south, v.z);
             north = fmaxf(north, v.z);
         }
-    Rectangle extent = { west, south, east - west, north - south };
+    BoatRect extent = { west, south, east - west, north - south };
     for (int mode = BOAT_MINIMAP_CORNER; mode < BOAT_MINIMAP_MODES; ++mode)
         if (!bake(&minimap->layers[mode], mesh, boat_scenery_roles(map), water_count, extent,
                 max_size[mode][0], max_size[mode][1])) {
@@ -413,23 +425,23 @@ static const BoatMinimapLayer *layer_for(const BoatMinimap *minimap, BoatMinimap
     return &minimap->layers[mode];
 }
 
-Rectangle boat_minimap_bounds(
+BoatRect boat_minimap_bounds(
     const BoatMinimap *minimap, BoatMinimapMode mode, int width, int height)
 {
     const BoatMinimapLayer *layer = layer_for(minimap, mode);
     if (!layer)
-        return (Rectangle) { 0 };
+        return (BoatRect) { 0 };
     float w = (float)layer->frame.width, h = (float)layer->frame.height;
     if (mode == BOAT_MINIMAP_CORNER)
-        return (Rectangle) { width - w - CORNER_MARGIN, CORNER_MARGIN, w, h };
+        return (BoatRect) { width - w - CORNER_MARGIN, CORNER_MARGIN, w, h };
     (void)height;
-    return (Rectangle) { floorf((width - w) / 2), CHART_TOP, w, h };
+    return (BoatRect) { floorf((width - w) / 2), CHART_TOP, w, h };
 }
 
-Vector2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, Vector2 position)
+BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position)
 {
     const BoatMinimapLayer *layer = layer_for(minimap, mode);
-    return layer ? project_map(layer, to_map(position)) : (Vector2) { 0 };
+    return layer ? project_map(layer, to_map(position)) : (BoatVec2) { 0 };
 }
 
 static bool inside(const BoatMinimapLayer *layer, int x, int y)
@@ -439,20 +451,20 @@ static bool inside(const BoatMinimapLayer *layer, int x, int y)
 }
 
 // Symbols never cover the neat line.
-static void dot(BoatMinimapLayer *layer, int x, int y, Color color)
+static void dot(BoatMinimapLayer *layer, int x, int y, BoatColor color)
 {
     if (inside(layer, x, y))
-        ((Color *)layer->frame.data)[y * layer->frame.width + x] = color;
+        ((BoatColor *)layer->frame.pixels)[y * layer->frame.width + x] = color;
 }
 
-static void square(BoatMinimapLayer *layer, int x, int y, int radius, Color color)
+static void square(BoatMinimapLayer *layer, int x, int y, int radius, BoatColor color)
 {
     for (int dy = -radius; dy <= radius; ++dy)
         for (int dx = -radius; dx <= radius; ++dx)
             dot(layer, x + dx, y + dy, color);
 }
 
-static void line(BoatMinimapLayer *layer, Vector2 from, Vector2 to, Color color)
+static void line(BoatMinimapLayer *layer, BoatVec2 from, BoatVec2 to, BoatColor color)
 {
     int steps = (int)ceilf(fmaxf(fabsf(to.x - from.x), fabsf(to.y - from.y)));
     for (int i = 0; i <= steps; ++i) {
@@ -463,7 +475,8 @@ static void line(BoatMinimapLayer *layer, Vector2 from, Vector2 to, Color color)
 }
 
 // Five-by-five symbols, rows of five-bit masks with the highest bit leftmost.
-static void symbol(BoatMinimapLayer *layer, const unsigned char rows[5], int x, int y, Color color)
+static void symbol(
+    BoatMinimapLayer *layer, const unsigned char rows[5], int x, int y, BoatColor color)
 {
     for (int row = 0; row < 5; ++row)
         for (int col = 0; col < 5; ++col)
@@ -472,7 +485,7 @@ static void symbol(BoatMinimapLayer *layer, const unsigned char rows[5], int x, 
 }
 
 // Chart lettering: dark or magenta capitals on a knocked-out paper halo, kept inside the frame.
-static void text(BoatMinimapLayer *layer, const char *string, int centre, int top, Color color)
+static void text(BoatMinimapLayer *layer, const char *string, int centre, int top, BoatColor color)
 {
     int width = (int)strlen(string) * 4 - 1;
     int left = centre - width / 2;
@@ -494,7 +507,7 @@ static void text(BoatMinimapLayer *layer, const char *string, int centre, int to
 }
 
 // The caution-area limit: a dashed magenta circle.
-static void dashed_circle(BoatMinimapLayer *layer, Vector2 centre, float radius, Color color)
+static void dashed_circle(BoatMinimapLayer *layer, BoatVec2 centre, float radius, BoatColor color)
 {
     int steps = (int)fmaxf(16, ceilf(radius * 6.2831853f));
     for (int i = 0; i < steps; ++i) {
@@ -506,7 +519,7 @@ static void dashed_circle(BoatMinimapLayer *layer, Vector2 centre, float radius,
     }
 }
 
-static void ring(BoatMinimapLayer *layer, int x, int y, int radius, Color color)
+static void ring(BoatMinimapLayer *layer, int x, int y, int radius, BoatColor color)
 {
     for (int dy = -radius; dy <= radius; ++dy)
         for (int dx = -radius; dx <= radius; ++dx) {
@@ -519,13 +532,13 @@ static void ring(BoatMinimapLayer *layer, int x, int y, int radius, Color color)
 // ECDIS own ship: two concentric rings with a heading line from them, distinct from the single
 // ring of a conspicuous landmark, in orange to stand out from the chart. No halo: the chart
 // shows through between the strokes.
-static void own_ship(BoatMinimapLayer *layer, Vector2 centre, float heading, float length)
+static void own_ship(BoatMinimapLayer *layer, BoatVec2 centre, float heading, float length)
 {
     // Simulation forward (sin, -cos) is map (-sin, -cos): east is -X, north is +Z; rows run south.
-    Vector2 forward = { -sinf(heading), cosf(heading) };
+    BoatVec2 forward = { -sinf(heading), cosf(heading) };
     int x = (int)floorf(centre.x), y = (int)floorf(centre.y);
-    Vector2 from = { (float)x + .5f, (float)y + .5f };
-    Vector2 to = { from.x + forward.x * length, from.y + forward.y * length };
+    BoatVec2 from = { (float)x + .5f, (float)y + .5f };
+    BoatVec2 to = { from.x + forward.x * length, from.y + forward.y * length };
     ring(layer, x, y, 3, own_ship_color);
     ring(layer, x, y, 1, own_ship_color);
     line(layer, from, to, own_ship_color);
@@ -536,7 +549,7 @@ static void own_ship(BoatMinimapLayer *layer, Vector2 centre, float heading, flo
 // first, so the upstream symbols, a few pixels apart on the chart, stay visible over them.
 static void bridge(BoatMinimapLayer *layer, const Bridge *deck, bool label)
 {
-    Vector2 a = project_map(layer, deck->ends[0]), b = project_map(layer, deck->ends[1]);
+    BoatVec2 a = project_map(layer, deck->ends[0]), b = project_map(layer, deck->ends[1]);
     float length = hypotf(b.x - a.x, b.y - a.y);
     if (length < 1 || !inside(layer, (int)a.x, (int)a.y) || !inside(layer, (int)b.x, (int)b.y))
         return;
@@ -549,17 +562,17 @@ static void bridge(BoatMinimapLayer *layer, const Bridge *deck, bool label)
         text(layer, deck->clearance, x, y + 6, ink);
         return;
     }
-    Vector2 side = { -(b.y - a.y) / length, (b.x - a.x) / length };
+    BoatVec2 side = { -(b.y - a.y) / length, (b.x - a.x) / length };
     for (int s = -1; s <= 1; s += 2)
-        line(layer, (Vector2) { a.x + side.x * s, a.y + side.y * s },
-            (Vector2) { b.x + side.x * s, b.y + side.y * s }, ink);
+        line(layer, (BoatVec2) { a.x + side.x * s, a.y + side.y * s },
+            (BoatVec2) { b.x + side.x * s, b.y + side.y * s }, ink);
 }
 
 // Charted marks: a pile in the mark's colour outlined in black, with a magenta flare if lit.
 static void marks(BoatMinimapLayer *layer)
 {
     for (size_t i = 0; i < sizeof(chart_marks) / sizeof(chart_marks[0]); ++i) {
-        Vector2 p = project_map(layer, chart_marks[i].map);
+        BoatVec2 p = project_map(layer, chart_marks[i].map);
         int x = (int)floorf(p.x), y = (int)floorf(p.y);
         if (!inside(layer, x, y))
             continue;
@@ -581,7 +594,7 @@ static void room_marks(BoatMinimapLayer *layer, const BoatMarkSet *set, bool cha
 {
     for (unsigned i = 0; set && i < set->count; ++i) {
         const BoatMark *mark = &set->items[i];
-        Vector2 centre = project_map(layer, to_map((Vector2) { mark->x, mark->z }));
+        BoatVec2 centre = project_map(layer, to_map((BoatVec2) { mark->x, mark->z }));
         int x = (int)floorf(centre.x), y = (int)floorf(centre.y);
         if (!inside(layer, x, y))
             continue;
@@ -627,45 +640,45 @@ static void compass(BoatMinimapLayer *layer)
 static void ferry(BoatMinimapLayer *layer, bool chart)
 {
     const WaterfrontFerry *f = waterfront_harbor_ferry();
-    Vector2 centre = project_map(layer, (Vector2) { f->position.x, f->position.z });
+    BoatVec2 centre = project_map(layer, (BoatVec2) { f->position.x, f->position.z });
     if (!inside(layer, (int)centre.x, (int)centre.y))
         return;
     // The hull's long axis, from the renderer heading (bow along renderer (sin, cos)).
-    Vector2 along = { sinf(f->heading), -cosf(f->heading) };
+    BoatVec2 along = { sinf(f->heading), -cosf(f->heading) };
     float half = fmaxf(1, f->length * .5f * layer->scale);
     float beam = fmaxf(1, f->beam * layer->scale);
-    Vector2 side = { -along.y, along.x };
+    BoatVec2 side = { -along.y, along.x };
     // The hull at its charted length and beam, light grey inside an ink outline.
     for (int pass = 0; pass < 2; ++pass)
         for (float w = -beam * .5f - (pass ? 0 : 1); w <= beam * .5f + (pass ? 0 : 1); w += .5f)
             line(layer,
-                (Vector2) { centre.x - along.x * (half + !pass) + side.x * w,
+                (BoatVec2) { centre.x - along.x * (half + !pass) + side.x * w,
                     centre.y - along.y * (half + !pass) + side.y * w },
-                (Vector2) { centre.x + along.x * (half + !pass) + side.x * w,
+                (BoatVec2) { centre.x + along.x * (half + !pass) + side.x * w,
                     centre.y + along.y * (half + !pass) + side.y * w },
                 pass ? hull : ink);
     if (chart)
         text(layer, "FERRY", (int)centre.x - 14, (int)centre.y + 3, ink);
 }
 
-const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
-    const BoatVoyage *voyage, Vector2 position, float heading)
+const BoatImage *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
+    const BoatVoyage *voyage, BoatVec2 position, float heading)
 {
     if (!layer_for(minimap, mode))
         return NULL;
     BoatMinimapLayer *layer = &minimap->layers[mode];
     bool chart = mode == BOAT_MINIMAP_CHART;
-    Color *frame = layer->frame.data;
-    const Color *base = layer->base.data;
+    BoatColor *frame = (BoatColor *)layer->frame.pixels;
+    const BoatColor *base = (const BoatColor *)layer->base.pixels;
     for (int y = 0; y < layer->base.height; ++y)
         memcpy(&frame[(y + TRIM) * layer->frame.width + TRIM], &base[y * layer->base.width],
-            sizeof(Color) * (size_t)layer->base.width);
+            sizeof(BoatColor) * (size_t)layer->base.width);
 
     if (waterfront_map_has_river_kit(minimap->location->map)) {
         for (size_t i = 0; chart && i < sizeof(bridges) / sizeof(bridges[0]); ++i)
             bridge(layer, &bridges[i], true);
         for (size_t i = 0; chart && i < sizeof(landmarks) / sizeof(landmarks[0]); ++i) {
-            Vector2 p = project_map(layer, landmarks[i].map);
+            BoatVec2 p = project_map(layer, landmarks[i].map);
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             if (inside(layer, x, y))
                 text(layer, landmarks[i].name, x + landmarks[i].label_dx, y + landmarks[i].label_dy,
@@ -677,7 +690,7 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
         marks(layer);
         room_marks(layer, minimap->room_marks, chart);
         for (size_t i = 0; i < sizeof(landmarks) / sizeof(landmarks[0]); ++i) {
-            Vector2 p = project_map(layer, landmarks[i].map);
+            BoatVec2 p = project_map(layer, landmarks[i].map);
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             if (!inside(layer, x, y))
                 continue;
@@ -690,7 +703,7 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     if (generated) {
         const BoatArchipelagoPlace *places = generated->places;
         for (size_t i = 0; places && i < generated->place_count; ++i) {
-            Vector2 p = project_map(layer, to_map(boat_vec2_to_rl(places[i].position)));
+            BoatVec2 p = project_map(layer, to_map(places[i].position));
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             if (!inside(layer, x, y))
                 continue;
@@ -705,7 +718,7 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     const BoatVoyageRoute *route = voyage ? voyage->route : NULL;
     if (route) {
         if (route->exposure.radius > 0) {
-            Vector2 centre = project_map(layer, to_map(boat_vec2_to_rl(route->exposure.centre)));
+            BoatVec2 centre = project_map(layer, to_map(route->exposure.centre));
             float radius = route->exposure.radius * route->exposed_fraction * layer->scale;
             dashed_circle(layer, centre, radius, magenta);
             if (chart)
@@ -717,12 +730,12 @@ const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
         unsigned destination = route->shelter_count - 1;
         unsigned marked = route->ordered ? boat_voyage_next(voyage) : voyage->shelter;
         for (unsigned i = 0; i < destination; ++i) {
-            Vector2 p = project_map(layer, to_map(boat_vec2_to_rl(route->shelters[i].position)));
+            BoatVec2 p = project_map(layer, to_map(route->shelters[i].position));
             int x = (int)floorf(p.x), y = (int)floorf(p.y);
             symbol(layer, anchor, x, y, i == marked ? magenta : pale_magenta);
         }
         // The destination as a route waypoint: a magenta ring, filled once arrived.
-        Vector2 p = project_map(layer, to_map(boat_vec2_to_rl(route->arrival_centre)));
+        BoatVec2 p = project_map(layer, to_map(route->arrival_centre));
         int x = (int)floorf(p.x), y = (int)floorf(p.y);
         ring(layer, x, y, 3, magenta);
         square(layer, x, y, voyage->arrived ? 2 : 0, magenta);

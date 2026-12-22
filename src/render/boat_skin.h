@@ -2,7 +2,7 @@
 #define PROTEUS_BOAT_SKIN_H
 
 #include "core/boat_model.h"
-#include "raylib.h"
+#include "core/boat_types.h"
 
 // Appearance IDs are local presentation choices,
 // not protocol values. The four countries colour room slots. The explorer, cabin and
@@ -23,7 +23,7 @@ typedef enum {
 typedef enum { BOAT_SKIN_HULL, BOAT_SKIN_COCKPIT, BOAT_SKIN_ENGINE } BoatSkinPart;
 
 typedef struct {
-    Color hull, deck, accent, upholstery; // Accent is the livery stripe.
+    BoatColor hull, deck, accent, upholstery; // Accent is the livery stripe.
 } BoatSkinPalette;
 
 unsigned int boat_skin_index(unsigned int skin);

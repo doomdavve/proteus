@@ -1,6 +1,7 @@
 #ifndef PROTEUS_BOAT_GPU_H
 #define PROTEUS_BOAT_GPU_H
 #include "render/boat_cargo_view.h"
+#include "render/boat_cargo_view_gpu.h"
 #include "render/boat_view.h"
 #include "render/boat_water_mesh.h"
 #include "render/renderer_gpu.h"

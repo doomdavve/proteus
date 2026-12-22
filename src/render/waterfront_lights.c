@@ -1,7 +1,5 @@
 #include "render/waterfront_lights.h"
-
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -67,7 +65,7 @@ static int wrap(int cell)
 
 static int cell_of(float coordinate) { return (int)floorf(coordinate / WATERFRONT_LIGHT_CELL); }
 
-int waterfront_lights_slot(Vector3 position)
+int waterfront_lights_slot(BoatVec3 position)
 {
     return wrap(cell_of(position.z)) * WATERFRONT_LIGHT_GRID + wrap(cell_of(position.x));
 }
@@ -76,14 +74,15 @@ int waterfront_lights_slot(Vector3 position)
 // point on a cell edge finds the light from either side).
 static void visit_slots(const WaterfrontLight *light, void (*visit)(void *, int), void *context)
 {
-    Vector3 p = light->position;
+    BoatVec3 p = light->position;
     float r = light->radius;
     int x0 = cell_of(p.x - r), x1 = cell_of(p.x + r);
     int z0 = cell_of(p.z - r), z1 = cell_of(p.z + r);
     for (int z = z0; z <= z1; ++z) {
-        float near_z = Clamp(p.z, z * WATERFRONT_LIGHT_CELL, (z + 1) * WATERFRONT_LIGHT_CELL);
+        float near_z = boat_clamp(p.z, z * WATERFRONT_LIGHT_CELL, (z + 1) * WATERFRONT_LIGHT_CELL);
         for (int x = x0; x <= x1; ++x) {
-            float near_x = Clamp(p.x, x * WATERFRONT_LIGHT_CELL, (x + 1) * WATERFRONT_LIGHT_CELL);
+            float near_x
+                = boat_clamp(p.x, x * WATERFRONT_LIGHT_CELL, (x + 1) * WATERFRONT_LIGHT_CELL);
             float dx = near_x - p.x, dz = near_z - p.z;
             if (dx * dx + dz * dz <= r * r)
                 visit(context, wrap(z) * WATERFRONT_LIGHT_GRID + wrap(x));

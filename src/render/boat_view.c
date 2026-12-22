@@ -2,16 +2,14 @@
 #include "core/boat_combat.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_map.h"
+#include "core/boat_math.h"
 #include "core/boat_pose.h"
 #include "core/boat_race.h"
 #include "core/waterfront_outer.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_cargo_view.h"
 #include "render/boat_course_view.h"
 #include "render/boat_grodan.h"
-#include "render/boat_raylib_types.h"
 #include "render/waterfront.h"
 
 #include <assert.h>
@@ -19,8 +17,11 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-static const float CAMERA_BASE_FOV = 55 * DEG2RAD;
-static const float CAMERA_SPEED_FOV = 7 * DEG2RAD;
+static const float CAMERA_BASE_FOV = 55 * BOAT_DEG2RAD;
+static const float CAMERA_SPEED_FOV = 7 * BOAT_DEG2RAD;
+static const BoatColor color_raywhite = { 245, 245, 245, 255 };
+static const BoatColor color_orange = { 255, 161, 0, 255 };
+static const BoatColor color_darkgray = { 80, 80, 80, 255 };
 static const float CAMERA_SPEED_START = 4.0f;
 static const float CAMERA_SPEED_FULL = 18.0f;
 // GH2: under a bridge the eye keeps its line to a point this high over the boat this far below
@@ -56,37 +57,29 @@ void boat_player_pose(
     if (player->skin == BOAT_SKIN_CABIN) {
         // The recovered hull has more freeboard than the speedboat. Lower the visual
         // craft, including its cloth, along its own up axis without changing physics.
-        Vector3 offset = Vector3Transform(
-            (Vector3) { 0, -.40f, 0 }, boat_mat4_to_rl(boat_pose_rotation(boat)));
-        player->hull.position
-            = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(player->hull.position), offset));
-        player->cabin.position
-            = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(player->cabin.position), offset));
+        BoatVec3 offset = boat_vec3_transform((BoatVec3) { 0, -.40f, 0 }, boat_pose_rotation(boat));
+        player->hull.position = boat_vec3_add(player->hull.position, offset);
+        player->cabin.position = boat_vec3_add(player->cabin.position, offset);
         for (int i = 0; i < BOAT_FLAG_POINTS; ++i)
-            player->flag.points[i]
-                = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(player->flag.points[i]), offset));
+            player->flag.points[i] = boat_vec3_add(player->flag.points[i], offset);
     } else if (player->skin == BOAT_SKIN_GRODAN) {
         // The ensign flies from the long hull's stern staff, 6 m aft of the speedboat's.
-        Vector3 offset = Vector3Transform(
-            (Vector3) { 0, 0, BOAT_GRODAN_FLAG_AFT }, boat_mat4_to_rl(boat_pose_rotation(boat)));
+        BoatVec3 offset = boat_vec3_transform(
+            (BoatVec3) { 0, 0, BOAT_GRODAN_FLAG_AFT }, boat_pose_rotation(boat));
         for (int i = 0; i < BOAT_FLAG_POINTS; ++i)
-            player->flag.points[i]
-                = boat_vec3_from_rl(Vector3Add(boat_vec3_to_rl(player->flag.points[i]), offset));
+            player->flag.points[i] = boat_vec3_add(player->flag.points[i], offset);
     }
 }
 
-static void box(Renderer3D *renderer, Vector3 position, Vector3 scale, Color color)
+static void box(Renderer3D *renderer, BoatVec3 position, BoatVec3 scale, BoatColor color)
 {
-    renderer3d_draw_box(renderer,
-        (Transform3D) {
-            .position = boat_vec3_from_rl(position), .scale = boat_vec3_from_rl(scale) },
-        color);
+    renderer3d_draw_box(renderer, (Transform3D) { .position = position, .scale = scale }, color);
 }
 
 // TW4b: one point B metres along the arm. Water (with the arm's width there) stands for no land.
-static bool arm_water(const BoatMap *map, Vector3 boat, Vector3 follow, float b)
+static bool arm_water(const BoatMap *map, BoatVec3 boat, BoatVec3 follow, float b)
 {
-    Vector3 p = Vector3Subtract(boat, Vector3Scale(follow, b));
+    BoatVec3 p = boat_vec3_sub(boat, boat_vec3_scale(follow, b));
     return boat_map_physical_water(map, (BoatVec2) { -p.x, p.z }, fminf(CAMERA_ARM_WIDTH, b * .1f));
 }
 
@@ -97,7 +90,7 @@ static bool arm_water(const BoatMap *map, Vector3 boat, Vector3 follow, float b)
 // pose: each sample's limit eases in with its height over the line, and shore crossings are
 // bisected.
 static float terrain_arm(
-    const BoatWorld *world, Vector3 boat, Vector3 follow, float distance, float height)
+    const BoatWorld *world, BoatVec3 boat, BoatVec3 follow, float distance, float height)
 {
     const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
     const BoatMap *map = world->resources ? &world->resources->map : NULL;
@@ -123,7 +116,7 @@ static float terrain_arm(
             }
         }
         water = false;
-        Vector3 p = Vector3Subtract(boat, Vector3Scale(follow, at));
+        BoatVec3 p = boat_vec3_sub(boat, boat_vec3_scale(follow, at));
         float ground = boat_generated_ground(&generated->ground, (BoatVec2) { -p.x, p.z });
         float over
             = (ground + CAMERA_LAND_MARGIN - (CAMERA_BOAT_SIGHT + slope * at)) / CAMERA_LAND_BAND;
@@ -141,29 +134,29 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
 {
     const BoatWorldDefinition *definition = world->definition;
     if (camera_settings.rear_view) {
-        Vector3 aft = { sinf(boat->heading), 0, cosf(boat->heading) };
-        Vector3 eye = { -boat->position.x + aft.x * 2.4f, boat->height + 2.4f,
+        BoatVec3 aft = { sinf(boat->heading), 0, cosf(boat->heading) };
+        BoatVec3 eye = { -boat->position.x + aft.x * 2.4f, boat->height + 2.4f,
             boat->position.y + aft.z * 2.4f };
-        Vector3 target = Vector3Add(eye, Vector3Scale(aft, 40));
+        BoatVec3 target = boat_vec3_add(eye, boat_vec3_scale(aft, 40));
         target.y = boat->height + .3f;
         return (View3D) { .position = eye,
             .target = target,
             .up = { 0, 1, 0 },
-            .vertical_fov = 50 * DEG2RAD,
+            .vertical_fov = 50 * BOAT_DEG2RAD,
             .near_plane = .15f,
             .far_plane = fminf(200, definition->far_plane) };
     }
     // A small, bounded lens change accompanies forward travel. Derive it from recorded
     // pose/velocity so seeking a replay gives the same view without hidden camera history.
     // Ground speed matches scenery passing the camera; reverse/docking retain the base lens.
-    Vector2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    float speed = Vector2DotProduct(boat_vec2_to_rl(boat->velocity), forward);
+    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
+    float speed = boat_vec2_dot(boat->velocity, forward);
     float travel = camera_settings.fixed_fov
         ? 0
-        : Clamp((speed - CAMERA_SPEED_START) / (CAMERA_SPEED_FULL - CAMERA_SPEED_START), 0, 1);
+        : boat_clamp((speed - CAMERA_SPEED_START) / (CAMERA_SPEED_FULL - CAMERA_SPEED_START), 0, 1);
     travel = travel * travel * (3 - 2 * travel);
-    Vector3 boat_position = { -boat->position.x, 0, boat->position.y };
-    Vector3 follow
+    BoatVec3 boat_position = { -boat->position.x, 0, boat->position.y };
+    BoatVec3 follow
         = { -sinf(presentation->camera_heading), 0, -cosf(presentation->camera_heading) };
     // TW4b: in front of land the eye comes in over the water, losing height more slowly than
     // the arm (square root) so a short arm looks down on the boat; the deck bounds below then use
@@ -175,7 +168,7 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
             + (camera_settings.height - CAMERA_BOAT_SIGHT) * sqrtf(arm / camera_settings.distance);
         camera_settings.distance = arm;
     }
-    Vector3 eye = Vector3Subtract(boat_position, Vector3Scale(follow, camera_settings.distance));
+    BoatVec3 eye = boat_vec3_sub(boat_position, boat_vec3_scale(follow, camera_settings.distance));
     eye.y = camera_settings.height;
     // GH2: under a canal bridge the eye drops until its line to the boat passes below the deck.
     // Each covered point B metres aft bounds the eye's height; the bound loosens smoothly to
@@ -185,7 +178,7 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     WaterfrontOverhead overhead = waterfront_overhead(definition->map);
     float reach = camera_settings.distance + camera_settings.height / CAMERA_RISE;
     for (float b = .5f; overhead && b <= reach; b += .5f) {
-        Vector3 p = Vector3Subtract(boat_position, Vector3Scale(follow, b));
+        BoatVec3 p = boat_vec3_sub(boat_position, boat_vec3_scale(follow, b));
         float under = overhead(p.x, p.z) - CAMERA_DECK_MARGIN;
         if (!isfinite(under))
             continue;
@@ -195,7 +188,7 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
                 : under + (b - camera_settings.distance) * CAMERA_RISE);
     }
     eye.y = fmaxf(eye.y, CAMERA_LOWEST);
-    Vector3 look_at = Vector3Add(boat_position, Vector3Scale(follow, 5));
+    BoatVec3 look_at = boat_vec3_add(boat_position, boat_vec3_scale(follow, 5));
     look_at.y = 0.6f;
     return (View3D) { .position = eye,
         .target = look_at,
@@ -206,20 +199,20 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
 }
 
 bool boat_view_project(const BoatViewState *view, const BoatPresentation *presentation,
-    const BoatWorld *world, BoatCamera settings, Vector3 point, int width, int height,
-    Vector2 *screen)
+    const BoatWorld *world, BoatCamera settings, BoatVec3 point, int width, int height,
+    BoatVec2 *screen)
 {
     View3D camera = boat_view_camera(&view->boat, presentation, world, settings);
-    Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-    Vector3 right = Vector3Normalize(Vector3CrossProduct(camera.up, forward));
-    Vector3 up = Vector3CrossProduct(forward, right);
-    Vector3 delta = Vector3Subtract(point, camera.position);
-    float depth = Vector3DotProduct(delta, forward);
+    BoatVec3 forward = boat_vec3_norm(boat_vec3_sub(camera.target, camera.position));
+    BoatVec3 right = boat_vec3_norm(boat_vec3_cross(camera.up, forward));
+    BoatVec3 up = boat_vec3_cross(forward, right);
+    BoatVec3 delta = boat_vec3_sub(point, camera.position);
+    float depth = boat_vec3_dot(delta, forward);
     if (depth < camera.near_plane || depth > camera.far_plane)
         return false;
     float focal = (float)height / (2 * tanf(camera.vertical_fov * .5f));
-    *screen = (Vector2) { (float)width * .5f + Vector3DotProduct(delta, right) * focal / depth,
-        (float)height * .5f - Vector3DotProduct(delta, up) * focal / depth };
+    *screen = (BoatVec2) { (float)width * .5f + boat_vec3_dot(delta, right) * focal / depth,
+        (float)height * .5f - boat_vec3_dot(delta, up) * focal / depth };
     return screen->x >= 8 && screen->x < (float)width - 8 && screen->y >= 4
         && screen->y < (float)height - 50;
 }
@@ -234,16 +227,15 @@ static float water_particle_size(const BoatWaterParticle *water)
     return (water->size + water->age * .22f) * (1 - .45f * life * life);
 }
 
-static Color water_particle_color(
+static BoatColor water_particle_color(
     const BoatWorldDefinition *definition, const BoatWaterParticle *water)
 {
     float fade = 1 - water->age / water->lifetime;
     if (!water->spray)
         fade *= (.68f + .32f * water->variation) * fade;
-    Color base = boat_color_to_rl(definition->particle_water);
-    return (Color) { (unsigned char)(base.r + (226 - base.r) * fade),
-        (unsigned char)(base.g + (239 - base.g) * fade),
-        (unsigned char)(base.b + (244 - base.b) * fade), 255 };
+    BoatColor base = definition->particle_water;
+    return (BoatColor) { (uint8_t)(base.r + (226 - base.r) * fade),
+        (uint8_t)(base.g + (239 - base.g) * fade), (uint8_t)(base.b + (244 - base.b) * fade), 255 };
 }
 
 static Transform3D water_particle_pose(
@@ -252,25 +244,21 @@ static Transform3D water_particle_pose(
     Transform3D pose = { .position = { -water->position.x, water->height, water->position.y },
         .scale = { size, water->spray ? size : .015f, size } };
     if (!water->spray && boat_world_displaced(world)) {
-        Vector3 normal = boat_vec3_to_rl(
-            boat_water_query(world->water, boat_vec2_from_rl(water->position), time).normal);
+        BoatVec3 normal = boat_water_query(world->water, water->position, time).normal;
         normal.x = -normal.x;
-        pose.rotation = boat_pose_euler(boat_mat4_from_rl(
-            QuaternionToMatrix(QuaternionFromVector3ToVector3((Vector3) { 0, 1, 0 }, normal))));
+        pose.rotation = boat_pose_euler(
+            boat_quat_to_mat4(boat_quat_from_vec3_to_vec3((BoatVec3) { 0, 1, 0 }, normal)));
     }
     return pose;
 }
 
 // Shared authored current cues and scripted wake source for CPU/GPU views in all locations.
-static void vessel_box(BoatCourseBoxDraw draw, void *context, Vector2 position, float heading,
-    Vector3 local, Vector3 size, Color color)
+static void vessel_box(BoatCourseBoxDraw draw, void *context, BoatVec2 position, float heading,
+    BoatVec3 local, BoatVec3 size, BoatColor color)
 {
-    Vector3 p = Vector3Transform(local, MatrixRotateY(heading));
-    p = Vector3Add(p, (Vector3) { -position.x, 0, position.y });
-    draw(context,
-        (Transform3D) { .position = boat_vec3_from_rl(p),
-            .rotation = { 0, heading, 0 },
-            .scale = boat_vec3_from_rl(size) },
+    BoatVec3 p = boat_vec3_transform(local, boat_mat4_rotate_y(heading));
+    p = boat_vec3_add(p, (BoatVec3) { -position.x, 0, position.y });
+    draw(context, (Transform3D) { .position = p, .rotation = { 0, heading, 0 }, .scale = size },
         color);
 }
 
@@ -284,24 +272,24 @@ static void race_visit(
         return;
     for (unsigned k = 0; k <= course->gate_count; ++k) {
         const BoatRaceGate *gate = k ? &course->gates[k - 1] : &course->start;
-        Vector2 across = { -gate->direction.y, gate->direction.x };
-        Color color = k == 0                ? RAYWHITE
-            : k <= view->race.next_gate     ? (Color) { 86, 157, 150, 255 }
-            : k == view->race.next_gate + 1 ? (Color) { 255, 216, 93, 255 }
-                                            : ORANGE;
+        BoatVec2 across = { -gate->direction.y, gate->direction.x };
+        BoatColor color = k == 0            ? color_raywhite
+            : k <= view->race.next_gate     ? (BoatColor) { 86, 157, 150, 255 }
+            : k == view->race.next_gate + 1 ? (BoatColor) { 255, 216, 93, 255 }
+                                            : color_orange;
         bool finish = k == course->gate_count;
         if (k && !finish) {
             for (int side = -1; side <= 1; side += 2) {
-                Vector2 p = Vector2Add(boat_vec2_to_rl(gate->centre),
-                    Vector2Scale(across, (float)side * gate->half_width));
-                if (Vector2Distance(p, boat_vec2_to_rl(view->boat.position)) > 450)
+                BoatVec2 p = boat_vec2_add(
+                    gate->centre, boat_vec2_scale(across, (float)side * gate->half_width));
+                if (boat_vec2_dist(p, view->boat.position) > 450)
                     continue;
                 draw(context,
                     (Transform3D) { .position = { -p.x, .8f, p.y }, .scale = { 3, 2.2f, 3 } },
                     color);
                 draw(context,
                     (Transform3D) { .position = { -p.x, 4.5f, p.y }, .scale = { .5f, 7, .5f } },
-                    RAYWHITE);
+                    color_raywhite);
                 // Flags point into the opening, leaving the gate centre unobstructed.
                 float inward = (float)side * 1.5f;
                 draw(context,
@@ -314,12 +302,10 @@ static void race_visit(
             continue;
         }
         for (int n = -(int)(gate->half_width / 12); n <= (int)(gate->half_width / 12); ++n) {
-            Vector2 p
-                = Vector2Add(boat_vec2_to_rl(gate->centre), Vector2Scale(across, 12.0f * (float)n));
-            if (Vector2Distance(p, boat_vec2_to_rl(view->boat.position)) > 450
-                || !boat_map_water(map, boat_vec2_from_rl(p), 1))
+            BoatVec2 p = boat_vec2_add(gate->centre, boat_vec2_scale(across, 12.0f * (float)n));
+            if (boat_vec2_dist(p, view->boat.position) > 450 || !boat_map_water(map, p, 1))
                 continue;
-            Color buoy = finish ? (n % 2 ? DARKGRAY : RAYWHITE) : color;
+            BoatColor buoy = finish ? (n % 2 ? color_darkgray : color_raywhite) : color;
             draw(context,
                 (Transform3D) { .position = { -p.x, .5f, p.y }, .scale = { 1.6f, 1.4f, 1.6f } },
                 buoy);
@@ -327,10 +313,10 @@ static void race_visit(
                 continue;
             draw(context,
                 (Transform3D) { .position = { -p.x, 2.8f, p.y }, .scale = { .3f, 4, .3f } },
-                RAYWHITE);
+                color_raywhite);
             draw(context,
                 (Transform3D) { .position = { -p.x - .8f, 4.2f, p.y }, .scale = { 1.6f, 1, .15f } },
-                finish ? DARKGRAY : color);
+                finish ? color_darkgray : color);
         }
     }
 }
@@ -342,30 +328,30 @@ static void marks_visit(const BoatViewState *view, BoatCourseBoxDraw draw, void 
     const BoatMarkSet *set = view->marks;
     for (unsigned i = 0; set && i < set->count; ++i) {
         const BoatMark *mark = &set->items[i];
-        Vector2 centre = { mark->x, mark->z };
-        if (Vector2Distance(centre, boat_vec2_to_rl(view->boat.position)) > 450 + mark->radius)
+        BoatVec2 centre = { mark->x, mark->z };
+        if (boat_vec2_dist(centre, view->boat.position) > 450 + mark->radius)
             continue;
-        const Color flag = { 255, 128, 48, 255 };
+        const BoatColor flag = { 255, 128, 48, 255 };
         draw(context,
             (Transform3D) { .position = { -centre.x, 5, centre.y }, .scale = { .4f, 10, .4f } },
-            RAYWHITE);
+            color_raywhite);
         draw(context,
             (Transform3D) {
                 .position = { -centre.x - 1.4f, 9, centre.y }, .scale = { 2.8f, 1.8f, .2f } },
             flag);
-        unsigned count = (unsigned)Clamp(mark->radius * 6.2831853f / 8, 12, 40);
+        unsigned count = (unsigned)boat_clamp(mark->radius * 6.2831853f / 8, 12, 40);
         for (unsigned k = 0; k < count; ++k) {
             float angle = (float)k * 6.2831853f / (float)count;
-            Vector2 p
+            BoatVec2 p
                 = { centre.x + cosf(angle) * mark->radius, centre.y + sinf(angle) * mark->radius };
             draw(context,
                 (Transform3D) { .position = { -p.x, .5f, p.y }, .scale = { 1.6f, 1.4f, 1.6f } },
-                k % 2 ? RAYWHITE : flag);
+                k % 2 ? color_raywhite : flag);
             if (k % 4)
                 continue;
             draw(context,
                 (Transform3D) { .position = { -p.x, 2.6f, p.y }, .scale = { .3f, 3.6f, .3f } },
-                RAYWHITE);
+                color_raywhite);
         }
     }
 }
@@ -402,34 +388,33 @@ static void storm_rain_drop(const BoatViewState *view, BoatStorm storm, double c
     uint32_t drop = seed ^ (uint32_t)(int64_t)cycle * UINT32_C(0x27d4eb2d);
     if (storm_rain_hash(drop + 3) < .20f)
         return;
-    Vector2 p = { ((float)x - 11.5f + storm_rain_hash(drop + 4) - .5f) * storm.radius / 12,
+    BoatVec2 p = { ((float)x - 11.5f + storm_rain_hash(drop + 4) - .5f) * storm.radius / 12,
         ((float)z - 11.5f + storm_rain_hash(drop + 5) - .5f) * storm.radius / 12 };
     if (!upper)
-        p = (Vector2) { ((float)cell_x + storm_rain_hash(drop + 4)) * 5,
+        p = (BoatVec2) { ((float)cell_x + storm_rain_hash(drop + 4)) * 5,
             ((float)cell_z + storm_rain_hash(drop + 5)) * 5 };
-    if (Vector2Length(p) > storm.radius * .90f)
+    if (boat_vec2_len(p) > storm.radius * .90f)
         return;
-    float gust = sinf((float)fmod(clock * .7, 2 * PI) + p.x * .017f + p.y * .011f);
+    float gust = sinf((float)fmod(clock * .7, 2 * BOAT_PI) + p.x * .017f + p.y * .011f);
     p.x += 4 * gust;
-    p = Vector2Add(boat_vec2_to_rl(storm.centre), p);
-    if (Vector2Distance(boat_vec2_to_rl(view->boat.position), p) > 210)
+    p = boat_vec2_add(storm.centre, p);
+    if (boat_vec2_dist(view->boat.position, p) > 210)
         return;
     float slant = .10f + .22f * storm_rain_hash(drop + 6) + .08f * gust;
     // Fine exposure streaks rather than metre-scale solid bars. Ease their ends into
     // each fall so a new cycle does not pop a full-length streak into the cloud/water.
     float life = fall / span;
-    float fade = Clamp(fminf(life, 1 - life) * 12, 0, 1);
+    float fade = boat_clamp(fminf(life, 1 - life) * 12, 0, 1);
     float width = (.035f + .045f * storm_rain_hash(drop + 7)) * fade;
     float length = ((upper ? 2.0f : .9f) + 2.2f * storm_rain_hash(drop + 8)) * fade;
-    unsigned char brightness = (unsigned char)(185 + 35 * storm_rain_hash(drop + 9));
+    uint8_t brightness = (uint8_t)(185 + 35 * storm_rain_hash(drop + 9));
     if (fade < .05f)
         return;
     draw(context,
         (Transform3D) { .position = { -p.x, top - fall, p.y },
             .rotation = { .05f * gust, 0, -slant },
             .scale = { width, length, width } },
-        (Color) {
-            brightness, (unsigned char)(brightness + 17), (unsigned char)(brightness + 30), 255 });
+        (BoatColor) { brightness, (uint8_t)(brightness + 17), (uint8_t)(brightness + 30), 255 });
 }
 
 // Weather systems, unlike the race's compact travelling squall, are seen from afar.
@@ -457,13 +442,12 @@ static void storm_visit(
     storm.centre = boat_water_storm_centre(storm, view->time);
     if (storm.radius <= 0 || storm.height <= 0
         || boat_water_storm_grown(storm, view->time, NULL) <= 0
-        || Vector2Distance(boat_vec2_to_rl(view->boat.position), boat_vec2_to_rl(storm.centre))
-            > storm.radius + 350)
+        || boat_vec2_dist(view->boat.position, storm.centre) > storm.radius + 350)
         return;
     double clock = view->time - storm.started;
     bool flash = fmod(fmax(0, clock), 9.0) < .16 && clock > 1;
     const float cloud_height = 180;
-    Color cloud = flash ? (Color) { 168, 182, 193, 255 } : (Color) { 48, 60, 73, 255 };
+    BoatColor cloud = flash ? (BoatColor) { 168, 182, 193, 255 } : (BoatColor) { 48, 60, 73, 255 };
     // A weather patch's cloud is in the sky (boat_view_squall).
     for (int z = -1; z <= 1 && storm.radius < WEATHER_RADIUS; ++z)
         for (int x = -1; x <= 1; ++x)
@@ -493,7 +477,7 @@ static void storm_visit(
                         cloud_height - 4 - ((float)i + .5f) * segment, storm.centre.y + 25 },
                     .rotation = { 0, 0, i % 2 ? -.18f : .18f },
                     .scale = { 1.4f, segment + 2, 1.4f } },
-                (Color) { 235, 246, 255, 255 });
+                (BoatColor) { 235, 246, 255, 255 });
     }
 }
 
@@ -506,20 +490,20 @@ static void cannon_visit(const Boat *boat, BoatCourseBoxDraw draw, void *context
     part.position = boat_pose_attachment(
         boat, (BoatVec3) { BOAT_CANNON_MUZZLE_SIDE, .78f, -BOAT_CANNON_MUZZLE_FORWARD + .25f });
     part.scale = (BoatVec3) { .40f, .10f, .50f };
-    draw(context, part, (Color) { 39, 56, 63, 255 });
+    draw(context, part, (BoatColor) { 39, 56, 63, 255 });
     part.position = boat_pose_attachment(boat,
         (BoatVec3) { BOAT_CANNON_MUZZLE_SIDE, BOAT_CANNON_MUZZLE_HEIGHT,
             -BOAT_CANNON_MUZZLE_FORWARD + .25f });
     part.scale = (BoatVec3) { .30f, .25f, .45f };
-    draw(context, part, (Color) { 67, 91, 99, 255 });
+    draw(context, part, (BoatColor) { 67, 91, 99, 255 });
     part.position = boat_pose_attachment(boat,
         (BoatVec3) { BOAT_CANNON_MUZZLE_SIDE, BOAT_CANNON_MUZZLE_HEIGHT,
             -BOAT_CANNON_MUZZLE_FORWARD + .01f });
     part.scale = (BoatVec3) { .22f, .19f, .03f };
-    draw(context, part, (Color) { 24, 50, 61, 255 });
+    draw(context, part, (BoatColor) { 24, 50, 61, 255 });
     part.position = boat_combat_cannon_muzzle(boat);
     part.scale = (BoatVec3) { .14f, .14f, .015f };
-    draw(context, part, (Color) { 91, 191, 215, 255 });
+    draw(context, part, (BoatColor) { 91, 191, 215, 255 });
 }
 
 static void torpedo_visit(const BoatCombatObject *t, BoatCourseBoxDraw draw, void *context)
@@ -528,7 +512,7 @@ static void torpedo_visit(const BoatCombatObject *t, BoatCourseBoxDraw draw, voi
     static const struct {
         float along;
         BoatVec3 size;
-        Color color;
+        BoatColor color;
     } parts[] = {
         { -.05f, { .40f, .30f, 1.05f }, { 221, 166, 91, 255 } },
         { -.05f, { .48f, .20f, 1.05f }, { 221, 166, 91, 255 } },
@@ -539,8 +523,7 @@ static void torpedo_visit(const BoatCombatObject *t, BoatCourseBoxDraw draw, voi
         { -.73f, { .07f, .40f, .28f }, { 56, 78, 80, 255 } },
     };
     for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); ++i) {
-        Vector2 p = Vector2Add(boat_vec2_to_rl(t->position),
-            Vector2Scale(boat_vec2_to_rl(t->direction), parts[i].along));
+        BoatVec2 p = boat_vec2_add(t->position, boat_vec2_scale(t->direction, parts[i].along));
         draw(context,
             (Transform3D) { .position = { -p.x, t->height, p.y },
                 .rotation = { 0, -atan2f(t->direction.x, -t->direction.y), 0 },
@@ -563,13 +546,13 @@ static void combat_visit(
             continue;
         if (b->active) {
             // A narrow outlet emits a small cube which opens into the full-sized water packet.
-            float size = .14f + .41f * Clamp((float)(tick - b->born) / 10, 0, 1);
+            float size = .14f + .41f * boat_clamp((float)(tick - b->born) / 10, 0, 1);
             draw(context,
                 (Transform3D) { .position = { -b->position.x, b->height, b->position.y },
                     .rotation = { 0, -atan2f(b->direction.x, -b->direction.y), 0 },
                     .scale = { size, size, size } },
-                tick - b->born < 4 ? (Color) { 218, 244, 250, 255 }
-                                   : (Color) { 142, 220, 240, 255 });
+                tick - b->born < 4 ? (BoatColor) { 218, 244, 250, 255 }
+                                   : (BoatColor) { 142, 220, 240, 255 });
         } else if (b->ended && tick - b->ended < 27) {
             // Brief deterministic impact sparkle/splash at the terminal point.
             float age = (float)(tick - b->ended) * BOAT_STEP;
@@ -579,7 +562,7 @@ static void combat_visit(
                         (Transform3D) { .position = { -b->position.x + ((float)k - 1) * age,
                                             b->height + age * (float)(k + 1), b->position.y },
                             .scale = { .14f, .14f, .14f } },
-                        (Color) { 230, 239, 222, 255 });
+                        (BoatColor) { 230, 239, 222, 255 });
         }
     }
     for (unsigned i = 0; i < BOAT_COMBAT_TORPEDOES; ++i) {
@@ -589,26 +572,24 @@ static void combat_visit(
         if (t->active) {
             torpedo_visit(t, draw, context);
             for (unsigned j = 1; j <= 8; ++j) {
-                Vector2 p = Vector2Subtract(boat_vec2_to_rl(t->position),
-                    Vector2Scale(boat_vec2_to_rl(t->direction), (float)j * .65f));
-                float water
-                    = boat_water_query_borrowed(&world->water, boat_vec2_from_rl(p), view->time)
-                          .height;
+                BoatVec2 p
+                    = boat_vec2_sub(t->position, boat_vec2_scale(t->direction, (float)j * .65f));
+                float water = boat_water_query_borrowed(&world->water, p, view->time).height;
                 draw(context,
                     (Transform3D) { .position = { -p.x, water + .08f, p.y },
                         .scale = { .3f + (float)j * .03f, .1f, .4f } },
-                    (Color) { 216, 237, 229, 255 });
+                    (BoatColor) { 216, 237, 229, 255 });
             }
         } else if (t->ended && tick - t->ended < 45) {
             float age = (float)(tick - t->ended) * BOAT_STEP;
             for (unsigned j = 0; j < 7; ++j) {
-                float angle = (float)j * 2 * PI / 7;
+                float angle = (float)j * 2 * BOAT_PI / 7;
                 draw(context,
                     (Transform3D) {
                         .position = { -t->position.x + sinf(angle) * age * 5,
                             t->height + sinf(age * 6) * 2, t->position.y + cosf(angle) * age * 5 },
                         .scale = { .3f, .8f, .3f } },
-                    (Color) { 224, 242, 235, 255 });
+                    (BoatColor) { 224, 242, 235, 255 });
             }
         }
     }
@@ -618,21 +599,21 @@ static void combat_visit(
             continue;
         float age = (float)(tick - g->born) * BOAT_STEP;
         float flight = (float)c->rules.splash_ticks * BOAT_STEP;
-        float t = Clamp(age / flight, 0, 1);
-        Vector2 p = Vector2Subtract(boat_vec2_to_rl(g->position),
-            Vector2Scale(boat_vec2_to_rl(g->direction), c->rules.grenade_distance * (1 - t)));
+        float t = boat_clamp(age / flight, 0, 1);
+        BoatVec2 p = boat_vec2_sub(
+            g->position, boat_vec2_scale(g->direction, c->rules.grenade_distance * (1 - t)));
         float y = t < 1 ? (1 - t) * g->height + 4 * 5 * t * (1 - t) : .2f;
-        Color color
-            = ((tick / 8) % 2) ? (Color) { 255, 92, 54, 255 } : (Color) { 255, 215, 116, 255 };
+        BoatColor color = ((tick / 8) % 2) ? (BoatColor) { 255, 92, 54, 255 }
+                                           : (BoatColor) { 255, 215, 116, 255 };
         draw(context, (Transform3D) { .position = { -p.x, y, p.y }, .scale = { .45f, .45f, .45f } },
             color);
     }
 }
 
-static Vector3 rope_point(const BoatWorld *world, BoatVec2 p, double time)
+static BoatVec3 rope_point(const BoatWorld *world, BoatVec2 p, double time)
 {
     float y = boat_water_query_borrowed(&world->water, p, time).height;
-    return (Vector3) { -p.x, y + .33f, p.y };
+    return (BoatVec3) { -p.x, y + .33f, p.y };
 }
 
 // Keep the spacing uniform across the closing link. Only evaluate waves on nearby spans.
@@ -648,29 +629,27 @@ static void ocean_visit(const BoatViewState *view, const BoatWorld *world, BoatC
     float length = boat_ocean_length(limit);
     int count = 4 * (int)ceilf(length / 32);
     float spacing = length / (float)count;
-    const Color orange = { 255, 87, 18, 255 }, gold = { 255, 201, 49, 255 };
+    const BoatColor orange = { 255, 87, 18, 255 }, gold = { 255, 201, 49, 255 };
     BoatVec2 p = boat_ocean_point(limit, 0);
     for (int i = 0; i < count; ++i) {
         BoatVec2 next = boat_ocean_point(limit, (float)(i + 1) * spacing);
-        if (Vector2DistanceSqr(boat_vec2_to_rl(p), boat_vec2_to_rl(eye)) <= 400 * 400) {
-            Vector3 a = rope_point(world, p, view->time), b = rope_point(world, next, view->time);
-            Vector3 d = Vector3Subtract(b, a);
+        if (boat_vec2_dist_sqr(p, eye) <= 400 * 400) {
+            BoatVec3 a = rope_point(world, p, view->time), b = rope_point(world, next, view->time);
+            BoatVec3 d = boat_vec3_sub(b, a);
             float run = hypotf(d.y, d.z);
             draw(context,
-                (Transform3D) { .position = boat_vec3_from_rl(Vector3Lerp(a, b, .5f)),
+                (Transform3D) { .position = boat_vec3_lerp(a, b, .5f),
                     .rotation = { atan2f(-d.y, d.z), atan2f(d.x, run), 0 },
-                    .scale = { .15f, .15f, Vector3Length(d) } },
+                    .scale = { .15f, .15f, boat_vec3_len(d) } },
                 gold);
             bool tall = i % 4 == 0;
             float size = tall ? 1.65f : .89f;
-            draw(context,
-                (Transform3D) { .position = boat_vec3_from_rl(a), .scale = { size, size, size } },
-                orange);
+            draw(context, (Transform3D) { .position = a, .scale = { size, size, size } }, orange);
             if (tall) {
                 draw(context,
                     (Transform3D) {
                         .position = { a.x, a.y + 1.6f, a.z }, .scale = { .48f, 1.8f, .48f } },
-                    RAYWHITE);
+                    color_raywhite);
                 light(context,
                     (Transform3D) {
                         .position = { a.x, a.y + 2.7f, a.z }, .scale = { .8f, .65f, .8f } },
@@ -691,68 +670,66 @@ static void environment_visit(
     combat_visit(view, world, draw, context);
     const Boat *boat = &view->boat;
     double time = view->time;
-    if (Vector2LengthSqr(boat_vec2_to_rl(world->water.current)) > 0) {
+    if (boat_vec2_len_sqr(world->water.current) > 0) {
         for (int x = -24; x <= 24; x += 8)
             for (int z = -48; z <= 48; z += 16) {
                 float phase = (float)fmod(time + (float)(x + z + 80) * .11f, 8);
-                float fade = sinf(PI * phase / 8);
+                float fade = sinf(BOAT_PI * phase / 8);
                 float center_z = world->definition->mapped ? roundf(boat->position.y / 16) * 16 : 0;
-                Vector2 p = { x + world->water.current_center, z + center_z };
-                Vector2 flow
-                    = boat_vec2_to_rl(boat_water_current(world->water, boat_vec2_from_rl(p)));
-                if (Vector2LengthSqr(flow) < .01f || fade < .02f)
+                BoatVec2 p = { x + world->water.current_center, z + center_z };
+                BoatVec2 flow = boat_water_current(world->water, p);
+                if (boat_vec2_len_sqr(flow) < .01f || fade < .02f)
                     continue;
-                p = Vector2Add(p, Vector2Scale(flow, phase));
+                p = boat_vec2_add(p, boat_vec2_scale(flow, phase));
                 if (world->definition->mapped
-                    && !boat_map_physical_water(&world->resources->map, boat_vec2_from_rl(p), .2f))
+                    && !boat_map_physical_water(&world->resources->map, p, .2f))
                     continue;
-                float height = boat_water_query(world->water, boat_vec2_from_rl(p), time).height;
+                float height = boat_water_query(world->water, p, time).height;
                 draw(context,
                     (Transform3D) { .position = { -p.x, height + .025f, p.y },
                         .rotation = { 0, atan2f(-flow.x, flow.y), 0 },
                         .scale = { .12f * fade, .015f, 1.5f * fade } },
-                    (Color) { 113, 171, 177, 255 });
+                    (BoatColor) { 113, 171, 177, 255 });
             }
     }
     BoatVec2 source;
     if (boat_vessel_wake_position(world->water.vessel, time, &source)) {
         float heading = atan2f(world->water.vessel.direction.x, -world->water.vessel.direction.y);
-        Color hull = { 41, 75, 99, 255 }, deck = { 221, 224, 209, 255 };
-        Vector2 src = boat_vec2_to_rl(source);
-        vessel_box(draw, context, src, heading, (Vector3) { 0, .2f, 0 },
-            (Vector3) { BOAT_VESSEL_BEAM, 2.8f, BOAT_VESSEL_LENGTH }, hull);
-        vessel_box(
-            draw, context, src, heading, (Vector3) { 0, 2.6f, 0 }, (Vector3) { 9, 2, 28 }, deck);
-        vessel_box(draw, context, src, heading, (Vector3) { 0, 4.2f, -7 },
-            (Vector3) { 8, 1.2f, 12 }, deck);
-        vessel_box(draw, context, src, heading, (Vector3) { 0, 4.4f, -13.05f },
-            (Vector3) { 7, .6f, .1f }, hull);
-        vessel_box(draw, context, src, heading, (Vector3) { 0, 5.3f, 8 }, (Vector3) { 2, 3.5f, 3 },
-            (Color) { 202, 138, 49, 255 });
+        BoatColor hull = { 41, 75, 99, 255 }, deck = { 221, 224, 209, 255 };
+        vessel_box(draw, context, source, heading, (BoatVec3) { 0, .2f, 0 },
+            (BoatVec3) { BOAT_VESSEL_BEAM, 2.8f, BOAT_VESSEL_LENGTH }, hull);
+        vessel_box(draw, context, source, heading, (BoatVec3) { 0, 2.6f, 0 },
+            (BoatVec3) { 9, 2, 28 }, deck);
+        vessel_box(draw, context, source, heading, (BoatVec3) { 0, 4.2f, -7 },
+            (BoatVec3) { 8, 1.2f, 12 }, deck);
+        vessel_box(draw, context, source, heading, (BoatVec3) { 0, 4.4f, -13.05f },
+            (BoatVec3) { 7, .6f, .1f }, hull);
+        vessel_box(draw, context, source, heading, (BoatVec3) { 0, 5.3f, 8 },
+            (BoatVec3) { 2, 3.5f, 3 }, (BoatColor) { 202, 138, 49, 255 });
         for (int side = -1; side <= 1; side += 2)
             for (int z = -11; z <= 11; z += 3)
-                vessel_box(draw, context, src, heading, (Vector3) { side * 4.55f, 2.8f, z },
-                    (Vector3) { .1f, .8f, 1.6f }, hull);
+                vessel_box(draw, context, source, heading, (BoatVec3) { side * 4.55f, 2.8f, z },
+                    (BoatVec3) { .1f, .8f, 1.6f }, hull);
     }
     if (boat_water_wake_source(world->water, time, &source)) {
         float height = boat_water_query(world->water, source, time).height;
         draw(context,
             (Transform3D) {
                 .position = { -source.x, height + .25f, source.y }, .scale = { 4.2f, .5f, 1.5f } },
-            (Color) { 205, 151, 64, 255 });
+            (BoatColor) { 205, 151, 64, 255 });
         draw(context,
             (Transform3D) { .position = { -source.x + .5f, height + .8f, source.y },
                 .scale = { 1.4f, .7f, 1.15f } },
-            (Color) { 226, 222, 202, 255 });
+            (BoatColor) { 226, 222, 202, 255 });
     }
 }
 
-static void environment_draw(void *context, Transform3D transform, Color color)
+static void environment_draw(void *context, Transform3D transform, BoatColor color)
 {
     renderer3d_draw_box(context, transform, color);
 }
 
-static void basin_box(void *context, Transform3D transform, Color color)
+static void basin_box(void *context, Transform3D transform, BoatColor color)
 {
     WaterfrontSceneFrame *frame = context;
     assert(frame->scenery_count < (int)(sizeof(frame->scenery) / sizeof(*frame->scenery)));
@@ -761,14 +738,14 @@ static void basin_box(void *context, Transform3D transform, Color color)
     frame->scenery[i].color = color;
 }
 
-static void marker_light(void *context, Transform3D transform, Color color)
+static void marker_light(void *context, Transform3D transform, BoatColor color)
 {
     WaterfrontSceneFrame *frame = context;
     basin_box(context, transform, color);
     frame->scenery[frame->scenery_count - 1].emissive = true;
 }
 
-static void draw_marker_light(void *context, Transform3D transform, Color color)
+static void draw_marker_light(void *context, Transform3D transform, BoatColor color)
 {
     renderer3d_draw_emissive_box(context, transform, color);
 }
@@ -779,7 +756,7 @@ static void basin_scenery(
     BoatVec2 half = world->definition->half_extent;
     frame->boating_basin = true;
     frame->lamp_count = 0;
-    Color quay = { 148, 151, 137, 255 };
+    BoatColor quay = { 148, 151, 137, 255 };
     for (int side = -1; side <= 1; side += 2) {
         basin_box(frame,
             (Transform3D) {
@@ -792,10 +769,10 @@ static void basin_scenery(
         if (!view->course.enabled) {
             basin_box(frame,
                 (Transform3D) { .position = { side * 12, .4f, 0 }, .scale = { .8f, 1, .8f } },
-                (Color) { 232, 150, 65, 255 });
+                (BoatColor) { 232, 150, 65, 255 });
             basin_box(frame,
                 (Transform3D) { .position = { side * 12, 1.1f, 0 }, .scale = { .25f, .5f, .25f } },
-                (Color) { 248, 225, 175, 255 });
+                (BoatColor) { 248, 225, 175, 255 });
         }
     }
     if (!boat_world_displaced(world))
@@ -804,7 +781,7 @@ static void basin_scenery(
                 basin_box(frame,
                     (Transform3D) {
                         .position = { x + (z % 4), .01f, z }, .scale = { 1.3f, .04f, .12f } },
-                    (Color) { 62, 132, 142, 255 });
+                    (BoatColor) { 62, 132, 142, 255 });
     boat_course_visit(&view->course, basin_box, frame);
     environment_visit(view, world, basin_box, frame);
 }
@@ -818,8 +795,7 @@ static int pose_particles(const BoatPresentation *presentation, const BoatWorld 
         const BoatWaterParticle *water = &presentation->water[i];
         if (water->lifetime <= 0
             || (world->definition->mapped
-                && !boat_map_physical_water(
-                    &world->resources->map, boat_vec2_from_rl(water->position), 0)))
+                && !boat_map_physical_water(&world->resources->map, water->position, 0)))
             continue;
         float size = water_particle_size(water);
         out[count++] = (WaterfrontPlayerParticle) { .transform
@@ -872,12 +848,12 @@ void boat_scene_frame(const BoatViewState *view, const BoatPresentation *present
     if (world->combat && world->combat->enabled)
         cannon_visit(boat, basin_box, frame);
     if (waterfront_map_has_river_kit(world->definition->map))
-        waterfront_boating_gulls_scene(view->scene, time, boat_vec3_to_rl(p->hull.position),
-            (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
+        waterfront_boating_gulls_scene(view->scene, time, p->hull.position,
+            (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, frame);
     else if (boat_generated_world(world->definition->map))
         boat_archipelago_evaluate(boat_generated_world(world->definition->map), world->water, time,
-            boat_vec3_to_rl(p->hull.position), (Vector3) { -boat->velocity.x, 0, boat->velocity.y },
-            view->saltvik, frame);
+            p->hull.position, (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik,
+            frame);
     p->particle_count
         = pose_particles(presentation, world, time, p->particles, WATERFRONT_PLAYER_PARTICLES);
 }
@@ -922,7 +898,7 @@ void boat_cpu_view_destroy(BoatCpuView *cpu)
 
 void boat_cpu_view_release_map(BoatCpuView *cpu) { waterfront_scenery_bind(&cpu->scenery, NULL); }
 
-bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width, int height,
+bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width, int height,
     const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
     BoatCamera camera_settings)
 {
@@ -930,7 +906,7 @@ bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width,
         camera_settings, NULL, NULL, 0);
 }
 
-bool boat_draw_with_ghost(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width,
+bool boat_draw_with_ghost(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width,
     int height, const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera camera_settings, const BoatViewState *ghost,
     const BoatFlag *ghost_flag, float opacity)
@@ -944,10 +920,10 @@ float boat_view_overcast(const BoatViewState *view, const BoatWorld *world)
     BoatStorm storm = world->water.storm;
     if (storm.radius < WEATHER_RADIUS || storm.height <= 0)
         return 0;
-    float distance = Vector2Distance(boat_vec2_to_rl(view->boat.position),
-        boat_vec2_to_rl(boat_water_storm_centre(storm, view->time)));
+    float distance
+        = boat_vec2_dist(view->boat.position, boat_water_storm_centre(storm, view->time));
     float near = storm.radius * .5f, far = storm.radius + 1800;
-    float t = Clamp((far - distance) / (far - near), 0, 1);
+    float t = boat_clamp((far - distance) / (far - near), 0, 1);
     return BOAT_VIEW_OVERCAST * boat_water_storm_grown(storm, view->time, NULL) * t * t
         * (3 - 2 * t);
 }
@@ -976,21 +952,21 @@ bool boat_view_lighting_clock(const BoatViewState *view, float *hour, double *gl
     return true;
 }
 
-static bool water_visible(void *renderer, Vector3 min, Vector3 max)
+static bool water_visible(void *renderer, BoatVec3 min, BoatVec3 max)
 {
     return renderer3d_box_visible(renderer, min, max);
 }
 
-bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width, int height,
-    const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
-    BoatCamera camera_settings, const BoatRivals *rivals, const BoatViewState *ghost,
-    const BoatFlag *ghost_flag, float opacity)
+bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width,
+    int height, const BoatViewState *view, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera camera_settings, const BoatRivals *rivals,
+    const BoatViewState *ghost, const BoatFlag *ghost_flag, float opacity)
 {
     const Boat *boat = &view->boat;
     double time = view->time;
     BoatVec2 half = world->definition->half_extent;
     for (int i = 0; i < width * height; ++i)
-        pixels[i] = (Color) { 21, 36, 48, 255 };
+        pixels[i] = (BoatColor) { 21, 36, 48, 255 };
     View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
     WaterfrontLighting lighting;
     float hour = 0;
@@ -1024,16 +1000,16 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         if (!boat_world_displaced(world)) {
             // Water light multiplies the frame tint around the flat body only, matching the
             // mapped path; the body colour itself stays the unchanged water model.
-            Vector3 tint = renderer->tint;
-            renderer->tint = Vector3Multiply(tint, lighting.water);
-            box(renderer, (Vector3) { 0, -0.6f, 0 }, (Vector3) { 2 * half.x, 1, 2 * half.y },
-                (Color) { 36, 107, 125, 255 });
+            BoatVec3 tint = renderer->tint;
+            renderer->tint = boat_vec3_mul(tint, lighting.water);
+            box(renderer, (BoatVec3) { 0, -0.6f, 0 }, (BoatVec3) { 2 * half.x, 1, 2 * half.y },
+                (BoatColor) { 36, 107, 125, 255 });
             renderer->tint = tint;
             // Static water marks provide a speed reference.
             for (int z = -(int)half.y + 4; z < half.y; z += 8)
                 for (int x = -(int)half.x + 4; x < half.x; x += 8)
-                    box(renderer, (Vector3) { x + (z % 4), -0.08f, z },
-                        (Vector3) { 1.3f, 0.04f, 0.12f }, (Color) { 62, 132, 142, 255 });
+                    box(renderer, (BoatVec3) { x + (z % 4), -0.08f, z },
+                        (BoatVec3) { 1.3f, 0.04f, 0.12f }, (BoatColor) { 62, 132, 142, 255 });
         }
     }
     if (boat_world_displaced(world)) {
@@ -1043,7 +1019,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
             return false;
         renderer->emissive_tint = lighting.water;
         renderer3d_draw_emissive_mesh(renderer, surface, (Transform3D) { .scale = { 1, 1, 1 } });
-        renderer->emissive_tint = (Vector3) { 1, 1, 1 };
+        renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
     }
     if (waterfront_map_has_river_kit(world->definition->map)) {
         WaterfrontTrafficFrame traffic;
@@ -1059,21 +1035,21 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         static WaterfrontSceneFrame birds;
         birds = (WaterfrontSceneFrame) { 0 };
         waterfront_boating_gulls_scene(view->scene, time,
-            (Vector3) { -boat->position.x, boat->height, boat->position.y },
-            (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, &birds);
+            (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
+            (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, &birds);
         for (int i = 0; i < birds.gull_count; ++i)
             for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
                 renderer3d_draw_emissive_mesh(
                     renderer, waterfront_gull_mesh(part), birds.gulls[i][part]);
-        renderer->emissive_tint = (Vector3) { 1, 1, 1 };
+        renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
     }
     const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
     if (generated) {
         static WaterfrontSceneFrame life;
         life = (WaterfrontSceneFrame) { 0 };
         boat_archipelago_evaluate(generated, world->water, time,
-            (Vector3) { -boat->position.x, boat->height, boat->position.y },
-            (Vector3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, &life);
+            (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
+            (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, &life);
         life.camera = renderer->camera;
         life.lighting = lighting;
         boat_archipelago_lanterns_evaluate(generated, time, &life);
@@ -1086,7 +1062,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
             for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
                 renderer3d_draw_emissive_mesh(
                     renderer, waterfront_gull_mesh(part), life.gulls[i][part]);
-        renderer->emissive_tint = (Vector3) { 1, 1, 1 };
+        renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
         for (int i = 0; i < life.scenery_count; ++i) {
             if (life.scenery[i].emissive)
                 renderer3d_draw_emissive_box(
@@ -1102,7 +1078,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         Transform3D identity = { .scale = { 1, 1, 1 } };
         WaterfrontLighting work = boat_cargo_view_work_lighting(lighting);
         float ambient = renderer->ambient, diffuse = renderer->diffuse;
-        Vector3 tint = renderer->tint;
+        BoatVec3 tint = renderer->tint;
         renderer->ambient = work.cpu_ambient;
         renderer->diffuse = work.cpu_direct;
         renderer->tint = work.cpu_tint;
@@ -1119,7 +1095,7 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
         if (p->lifetime <= 0)
             continue;
         if (world->definition->mapped
-            && !boat_map_physical_water(&world->resources->map, boat_vec2_from_rl(p->position), 0))
+            && !boat_map_physical_water(&world->resources->map, p->position, 0))
             continue;
         renderer3d_draw_box(renderer, water_particle_pose(time, world, p, water_particle_size(p)),
             water_particle_color(world->definition, p));
@@ -1131,19 +1107,19 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
             renderer3d_draw_box(
                 renderer, others[i].particles[k].transform, others[i].particles[k].color);
     if (!world->definition->mapped) {
-        Color quay = { 148, 151, 137, 255 };
+        BoatColor quay = { 148, 151, 137, 255 };
         for (int side = -1; side <= 1; side += 2) {
-            box(renderer, (Vector3) { side * (half.x + 2), 0, 0 },
-                (Vector3) { 4, 1.8f, 2 * half.y + 8 }, quay);
-            box(renderer, (Vector3) { 0, 0, side * (half.y + 2) },
-                (Vector3) { 2 * half.x, 1.8f, 4 }, quay);
+            box(renderer, (BoatVec3) { side * (half.x + 2), 0, 0 },
+                (BoatVec3) { 4, 1.8f, 2 * half.y + 8 }, quay);
+            box(renderer, (BoatVec3) { 0, 0, side * (half.y + 2) },
+                (BoatVec3) { 2 * half.x, 1.8f, 4 }, quay);
         }
         // Only the basin walls collide in this sketch; markers are visual turning references.
         for (int side = -1; !view->course.enabled && side <= 1; side += 2) {
-            box(renderer, (Vector3) { side * 12, 0.4f, 0 }, (Vector3) { 0.8f, 1, 0.8f },
-                (Color) { 232, 150, 65, 255 });
-            box(renderer, (Vector3) { side * 12, 1.1f, 0 }, (Vector3) { 0.25f, 0.5f, 0.25f },
-                (Color) { 248, 225, 175, 255 });
+            box(renderer, (BoatVec3) { side * 12, 0.4f, 0 }, (BoatVec3) { 0.8f, 1, 0.8f },
+                (BoatColor) { 232, 150, 65, 255 });
+            box(renderer, (BoatVec3) { side * 12, 1.1f, 0 }, (BoatVec3) { 0.25f, 0.5f, 0.25f },
+                (BoatColor) { 248, 225, 175, 255 });
         }
     }
     ocean_visit(view, world, environment_draw, draw_marker_light, renderer);
@@ -1177,12 +1153,12 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int 
     float overcast = boat_view_overcast(view, world);
     if (overcast > 0) {
         int alpha = (int)(overcast * 255 + .5f);
-        Color tint = BOAT_VIEW_STORM_LIGHT;
+        BoatColor tint = BOAT_VIEW_STORM_LIGHT;
         for (int i = 0; i < width * height; ++i) {
-            Color *c = &pixels[i];
-            c->r = (unsigned char)(c->r + ((tint.r - c->r) * alpha + 127) / 255);
-            c->g = (unsigned char)(c->g + ((tint.g - c->g) * alpha + 127) / 255);
-            c->b = (unsigned char)(c->b + ((tint.b - c->b) * alpha + 127) / 255);
+            BoatColor *c = &pixels[i];
+            c->r = (uint8_t)(c->r + ((tint.r - c->r) * alpha + 127) / 255);
+            c->g = (uint8_t)(c->g + ((tint.g - c->g) * alpha + 127) / 255);
+            c->b = (uint8_t)(c->b + ((tint.b - c->b) * alpha + 127) / 255);
         }
     }
     return true;

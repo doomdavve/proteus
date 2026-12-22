@@ -1,8 +1,7 @@
-# Race R0: measured shortened river route, source contracts, captures and playable trial.
-add_executable(boat_race_trial boat_race_trial.c boat_vessel_wake_gpu.c
-  boat_race_plugin.c boat_race_plugin.h)
-target_include_directories(boat_race_trial PRIVATE ${PROJECT_SOURCE_DIR} ${raylib_SOURCE_DIR}/src)
-target_link_libraries(boat_race_trial PRIVATE proteus_boat_drive proteus_gpu proteus_plugins
+# Race R0: measured shortened river route, source contracts and CPU captures.
+add_executable(boat_race_trial boat_race_trial.c boat_race_plugin.c boat_race_plugin.h)
+target_include_directories(boat_race_trial PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(boat_race_trial PRIVATE proteus_boat_session proteus_plugins
   proteus_plugin_catalog)
 target_compile_options(boat_race_trial PRIVATE ${PROTEUS_WARNINGS})
 
@@ -10,30 +9,38 @@ if(NOT EMSCRIPTEN)
   add_executable(terrain_bake terrain_bake.c)
   target_link_libraries(terrain_bake PRIVATE proteus_worldgen)
   target_compile_options(terrain_bake PRIVATE ${PROTEUS_WARNINGS})
-
-  add_executable(boat_combat_review boat_combat_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_net.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c)
-  target_link_libraries(boat_combat_review PRIVATE proteus_boat_drive proteus_gpu
-    proteus_boat_net_enet proteus_boat_fixtures)
-  target_compile_options(boat_combat_review PRIVATE ${PROTEUS_WARNINGS})
-  # P5d: a CPU capture of the hunt's marks, objective panel and minimap marks (build/hunt.png).
-  add_executable(boat_hunt_review boat_hunt_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_net.c)
-  target_link_libraries(boat_hunt_review PRIVATE proteus_boat_drive proteus_gpu
-    proteus_boat_net_enet proteus_boat_fixtures)
-  target_compile_options(boat_hunt_review PRIVATE ${PROTEUS_WARNINGS})
-  add_dependencies(boat_hunt_review proteus_assets)
 endif()
 
 # Native only: the browser build returns before these in the project root.
 
 if(NOT EMSCRIPTEN)
+add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)
+target_include_directories(proteus_review_sdl_host PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(proteus_review_sdl_host PUBLIC proteus_sdl_shell proteus_gpu_sdl
+  PRIVATE proteus_file)
+target_compile_definitions(proteus_review_sdl_host PRIVATE
+  PROTEUS_REVIEW_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+target_compile_options(proteus_review_sdl_host PRIVATE ${PROTEUS_WARNINGS})
+
 # Reproducible, scenery-only title sample at the original bridge-lookback camera.
 add_executable(title_backdrop title_backdrop.c)
-target_link_libraries(title_backdrop PRIVATE proteus_gpu)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND)
+  target_link_libraries(title_backdrop PRIVATE proteus_review_sdl_host proteus_gpu)
+  target_link_options(title_backdrop PRIVATE -Wl,--allow-multiple-definition)
+else()
+  target_link_libraries(title_backdrop PRIVATE proteus_gpu proteus_review_sdl_host)
+endif()
 target_compile_options(title_backdrop PRIVATE ${PROTEUS_WARNINGS})
 
 add_executable(gpu_fixture gpu_fixture.c)
 target_include_directories(gpu_fixture PRIVATE ${raylib_SOURCE_DIR}/src)
-target_link_libraries(gpu_fixture PRIVATE proteus_gpu)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND)
+  target_link_libraries(gpu_fixture PRIVATE proteus_review_sdl_host proteus_gpu)
+  target_link_options(gpu_fixture PRIVATE -Wl,--allow-multiple-definition)
+else()
+  target_link_libraries(gpu_fixture PRIVATE proteus_gpu proteus_review_sdl_host)
+endif()
 target_compile_definitions(gpu_fixture PRIVATE
   PROTEUS_ASSET_DIR="$<TARGET_FILE_DIR:gpu_fixture>/assets"
 )
@@ -68,23 +75,26 @@ target_compile_definitions(boat_water_review PRIVATE
 add_executable(boat_banking_review boat_banking_review.c)
 add_dependencies(boat_banking_review proteus_assets)
 
-add_executable(boat_hud_review boat_hud_review.c)
-target_link_libraries(boat_hud_review PRIVATE proteus_render)
-target_compile_options(boat_hud_review PRIVATE ${PROTEUS_WARNINGS})
-
 add_executable(boat_flag_review boat_flag_review.c)
 add_dependencies(boat_flag_review proteus_assets)
 add_executable(boat_fleet_review boat_fleet_review.c)
 add_dependencies(boat_fleet_review proteus_assets)
 foreach(target boat_banking_review boat_flag_review boat_fleet_review)
-  target_link_libraries(${target} PRIVATE proteus_boat_session proteus_gpu)
+  target_link_libraries(${target} PRIVATE proteus_boat_session)
 endforeach()
 # The drive library adds boat_profile statistics to the session.
-target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
-  proteus_boat_deflate)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND)
+  target_link_libraries(boat_water_review PRIVATE proteus_review_sdl_host proteus_boat_drive
+    proteus_gpu proteus_boat_deflate)
+  target_link_options(boat_water_review PRIVATE -Wl,--allow-multiple-definition)
+else()
+  target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu
+    proteus_boat_deflate proteus_review_sdl_host)
+endif()
+target_compile_options(boat_water_review PRIVATE ${PROTEUS_WARNINGS})
 # P3.3b display-free objective inspection and native checkpoint/seek review.
 add_executable(boat_plugin_review boat_plugin_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_plugin.c)
-target_link_libraries(boat_plugin_review PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
+target_link_libraries(boat_plugin_review PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
 target_compile_options(boat_plugin_review PRIVATE ${PROTEUS_WARNINGS})
 
 # P3 runtime qualification: explicit measurements, never timing-sensitive CTest assertions.
@@ -105,9 +115,8 @@ add_executable(boat_bot boat_bot.c ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.
 
 add_executable(harbor_review harbor_review.c)
 add_dependencies(harbor_review proteus_assets)
-target_link_libraries(harbor_review PRIVATE proteus_gpu)
-target_compile_options(harbor_review PRIVATE
-  $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
+target_link_libraries(harbor_review PRIVATE proteus_scene)
+target_compile_options(harbor_review PRIVATE ${PROTEUS_WARNINGS})
 endif()
 
 # Offline utilities consume validator fixtures without exposing them to applications.

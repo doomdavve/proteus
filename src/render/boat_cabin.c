@@ -1,8 +1,6 @@
 #include "render/boat_cabin.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 #include "render/boat_flag.h"
-#include "render/boat_raylib_types.h"
 
 // Historic cabin craft, retained in its original local hull and cabin coordinates.
 static void player_box(BoatVec3 *vertices, Triangle3D *triangles, int *count, BoatVec3 position,
@@ -128,8 +126,8 @@ static Mesh3D rounded_hull(const Mesh3D *source, BoatVec3 *vertices, Triangle3D 
         out[3] = v[2];
         out[4] = v[3];
         out[5] = v[4];
-        out[1] = boat_vec3_from_rl(Vector3Lerp(boat_vec3_to_rl(v[0]), boat_vec3_to_rl(v[1]), .32f));
-        out[6] = boat_vec3_from_rl(Vector3Lerp(boat_vec3_to_rl(v[0]), boat_vec3_to_rl(v[4]), .32f));
+        out[1] = boat_vec3_lerp(v[0], v[1], .32f);
+        out[6] = boat_vec3_lerp(v[0], v[4], .32f);
         // Move the shoulders forward, making the bow fuller without lengthening it.
         out[1].z = out[6].z = v[0].z + (v[1].z - v[0].z) * .18f;
     }

@@ -127,28 +127,24 @@ Run from the repository root after building:
 
 ```sh
 ./build/wake_velocity --location outer --gpu-aa --waves
-./build/harbor_review --view marina --waves
-./build/harbor_review --view workboat --waves
-./build/harbor_review --view overview
 mkdir -p build/living-city/harbor
 ./build/harbor_review --view marina --waves --time 2 \
   --screenshot build/living-city/harbor/marina.png
-./build/harbor_review --renderer cpu --view workboat \
+./build/harbor_review --view workboat \
   --screenshot build/living-city/harbor/workboat-cpu.png
-./build/harbor_review --view marina --waves --frames 300
+./build/harbor_review --view overview \
+  --screenshot build/living-city/harbor/overview-cpu.png
 ```
 
-The review tool defaults to GPU with the existing 4×4 supersampling/downsample shader.
-CPU screenshots need no window; GPU capture and playback require desktop graphics access.
+The review tool is CPU-only (display-free) and writes one PNG screenshot per run.
 `--resolution` accepts 320x180, 320x200, and 320x240; `--time` selects a deterministic pose
-from 0 seconds to 30 days (2,592,000 s), parsed as double world time for long-session probes. `--frames` bounds windowed playback at 60 Hz; Esc exits. Timing output
-reports CPU rendering or GPU CPU-submission cost, including downsampling, not GPU execution.
+from 0 seconds to 30 days (2,592,000 s), parsed as double world time for long-session probes.
 
 `harbor_geometry` checks seven presets and 35 parameter variants, finite/nondegenerate
 bounded geometry, repeatable generation, invalid recipes, water placement in both map crops,
 central-channel clearance, direct-seek consistency, wave bounds, rope attachment continuity,
-modeled pontoon anchors, and real player contact/reverse recovery. CTest also captures CPU marina and opt-in GPU
-wave marina views. The existing route validator checks all three camera paths, and course
+modeled pontoon anchors, and real player contact/reverse recovery. CTest also captures CPU marina
+views, and `validate_gpu_sdl --window` covers mapped-scenery ferry shadows and reflections on GPU. The existing route validator checks all three camera paths, and course
 recording/replay tests retain the unchanged basin physics baseline.
 
 ## Future playable boats

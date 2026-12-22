@@ -455,23 +455,23 @@ static void stick(Renderer3D *renderer, Vector3 a, Vector3 b, float radius, Colo
 }
 
 bool dance_draw(
-    Renderer3D *renderer, Color *pixels, int width, int height, float time, bool side_view)
+    Renderer3D *renderer, BoatColor *pixels, int width, int height, float time, bool side_view)
 {
     for (int i = 0; i < width * height; ++i)
-        pixels[i] = (Color) { 17, 23, 34, 255 };
+        pixels[i] = (BoatColor) { 17, 23, 34, 255 };
     View3D camera = {
-        .position = side_view ? (Vector3) { 4.0f, 1.9f, .15f } : (Vector3) { 2.6f, 2.0f, 4.7f },
+        .position = side_view ? (BoatVec3) { 4.0f, 1.9f, .15f } : (BoatVec3) { 2.6f, 2.0f, 4.7f },
         .target = { 0, .95f, 0 },
         .up = { 0, 1, 0 },
         .vertical_fov = .57f,
         .near_plane = .1f,
         .far_plane = 20,
     };
-    if (!renderer3d_begin(renderer, pixels, width, height, camera, (Vector3) { -1, 2, 3 }))
+    if (!renderer3d_begin(renderer, pixels, width, height, camera, (BoatVec3) { -1, 2, 3 }))
         return false;
     renderer3d_draw_box(renderer,
         (Transform3D) { .position = { 0, -.07f, 0 }, .scale = { 3.5f, .1f, 2.6f } },
-        (Color) { 50, 63, 76, 255 });
+        (BoatColor) { 50, 63, 76, 255 });
     for (int i = -3; i <= 3; ++i) {
         float x = i * .5f;
         stick(renderer, (Vector3) { x, -.015f, -1.25f }, (Vector3) { x, -.015f, 1.25f }, .004f,
@@ -488,9 +488,9 @@ bool dance_draw(
         renderer3d_draw_box(renderer,
             (Transform3D) {
                 .position = { foot.x, -.008f, foot.z + .06f }, .scale = { .18f, .016f, .30f } },
-            pose.contact[side] == DANCE_PLANTED       ? (Color) { 98, 124, 131, 255 }
-                : pose.contact[side] == DANCE_SLIDING ? (Color) { 220, 141, 66, 255 }
-                                                      : (Color) { 38, 47, 60, 255 });
+            pose.contact[side] == DANCE_PLANTED       ? (BoatColor) { 98, 124, 131, 255 }
+                : pose.contact[side] == DANCE_SLIDING ? (BoatColor) { 220, 141, 66, 255 }
+                                                      : (BoatColor) { 38, 47, 60, 255 });
         stick(renderer, pose.joints[DANCE_PELVIS], pose.joints[hip], .035f, body);
         for (int j = 0; j < 3; ++j)
             stick(renderer, pose.joints[hip + j], pose.joints[hip + j + 1], j == 2 ? .047f : .035f,

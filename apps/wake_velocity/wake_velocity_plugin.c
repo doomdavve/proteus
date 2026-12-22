@@ -2,7 +2,8 @@
 #include "core/waterfront_traffic.h"
 #include "plugins/boat_plugin_eval.h"
 #include "plugins/boat_plugin_image.h"
-#include "render/boat_ui.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -1164,9 +1165,12 @@ void wake_plugin_publish(WakePlugin *plugin, const BoatSession *session)
 #endif
 }
 
-void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom)
+void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int x, int bottom)
 {
-    const Color accent = { 90, 240, 255, 255 }, warning = { 255, 161, 0, 255 };
+    if (!canvas || !plugin)
+        return;
+    const BoatColor accent = { 90, 240, 255, 255 }, warning = { 255, 161, 0, 255 },
+                    white = { 245, 245, 245, 255 };
     char objective_lines[BOAT_PLUGIN_HUD][192] = { 0 };
     char *objective_line = objective_lines[0];
     // L1b: a local authority's objective shows as its client last received it.
@@ -1206,14 +1210,21 @@ void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom)
             lines[rows++] = objective_lines[i];
     int width = 0;
     for (int i = 0; i < rows; ++i) {
-        int w = boat_ui_width(lines[i], 12);
+        int w = boat_ui_canvas_text_width(canvas, lines[i], 12);
         width = w > width ? w : width;
     }
     int top = bottom - rows * 16 - 4;
-    DrawRectangle(x - 4, top, width + 8, rows * 16 + 4, (Color) { 14, 23, 32, 220 });
+    boat_ui_canvas_fill_rect_i(
+        canvas, x - 4, top, width + 8, rows * 16 + 4, (BoatColor) { 14, 23, 32, 220 });
     for (int i = 0; i < rows; ++i)
-        boat_ui_text(lines[i], x, top + 3 + i * 16, 12,
-            i == 0 ? (plugin->alert ? warning : accent) : RAYWHITE);
+        boat_ui_canvas_text(canvas, lines[i], x, top + 3 + i * 16, 12,
+            i == 0 ? (plugin->alert ? warning : accent) : white);
+}
+
+void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
+    wake_plugin_draw_canvas(&canvas, plugin, x, bottom);
 }
 
 // Route strings and ref-counted music assets live in revision storage: ordinary struct

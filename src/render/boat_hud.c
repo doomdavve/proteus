@@ -1,20 +1,21 @@
 #include "render/boat_hud.h"
+
 #include "core/boat_throttle.h"
-#include "raylib.h"
-#include "render/boat_ui.h"
+#include "core/boat_types.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static const Color face = { 20, 34, 39, 170 };
-static const Color ink = { 218, 223, 202, 255 };
-static const Color muted = { 133, 158, 153, 255 };
-static const Color ahead = { 118, 196, 178, 255 };
-static const Color amber = { 233, 180, 104, 255 };
+static const BoatColor face = { 20, 34, 39, 170 };
+static const BoatColor ink = { 218, 223, 202, 255 };
+static const BoatColor muted = { 133, 158, 153, 255 };
+static const BoatColor ahead = { 118, 196, 178, 255 };
+static const BoatColor amber = { 233, 180, 104, 255 };
 
 typedef struct {
+    BoatUiCanvas *canvas;
     int x, y;
 } Panel;
 
@@ -23,13 +24,13 @@ static float bounded(float value, float low, float high)
     return isfinite(value) ? fmaxf(low, fminf(high, value)) : 0;
 }
 
-static void box(Panel p, int x, int y, int w, int h, Color color)
+static void box(Panel p, int x, int y, int w, int h, BoatColor color)
 {
-    DrawRectangle(p.x + x, p.y + y, w, h, color);
+    boat_ui_canvas_fill_rect_i(p.canvas, p.x + x, p.y + y, w, h, color);
 }
 
 // Rasterize on whole framebuffer pixels, including diagonal needles and circular bezels.
-static void line(Panel p, int x, int y, int end_x, int end_y, Color color)
+static void line(Panel p, int x, int y, int end_x, int end_y, BoatColor color)
 {
     int dx = abs(end_x - x), sx = x < end_x ? 1 : -1;
     int dy = -abs(end_y - y), sy = y < end_y ? 1 : -1;
@@ -50,7 +51,7 @@ static void line(Panel p, int x, int y, int end_x, int end_y, Color color)
     }
 }
 
-static void circle(Panel p, int x, int y, int radius, Color color)
+static void circle(Panel p, int x, int y, int radius, BoatColor color)
 {
     for (int row = -radius; row <= radius; ++row) {
         int half = (int)sqrtf((float)(radius * radius - row * row));
@@ -58,31 +59,11 @@ static void circle(Panel p, int x, int y, int radius, Color color)
     }
 }
 
-const char *boat_hud_glyph(char character)
-{
-    static const struct {
-        char character;
-        const char *rows;
-    } glyphs[] = { { '0', "75557" }, { '1', "26227" }, { '2', "71247" }, { '3', "71217" },
-        { '4', "55711" }, { '5', "74717" }, { '6', "74757" }, { '7', "71111" }, { '8', "75757" },
-        { '9', "75717" }, { '.', "00002" }, { ':', "02020" }, { 'L', "44447" }, { '%', "51451" },
-        { '+', "02720" }, { '-', "00700" }, { 'C', "74447" }, { 'D', "65556" }, { 'E', "74647" },
-        { 'F', "74644" }, { 'H', "55755" }, { 'I', "72227" }, { 'K', "55655" }, { 'O', "75557" },
-        { 'N', "57775" }, { 'P', "75544" }, { 'R', "75655" }, { 'S', "74717" }, { 'T', "72222" },
-        { 'U', "55557" }, { 'A', "25755" }, { 'B', "65656" }, { 'M', "57755" }, { 'V', "55552" },
-        { 'W', "55577" }, { 'Y', "55222" }, { 'Q', "75573" }, { 'G', "74557" }, { 'X', "55255" },
-        { 'J', "11157" }, { 'Z', "71247" } };
-    for (size_t i = 0; i < sizeof(glyphs) / sizeof(glyphs[0]); ++i)
-        if (glyphs[i].character == character)
-            return glyphs[i].rows;
-    return NULL;
-}
-
 // The compact UI font when loaded; otherwise the three-by-five lettering, one scene pixel per
 // stroke.
-static void label(Panel p, const char *text, int x, int y, Color color)
+static void label(Panel p, const char *text, int x, int y, BoatColor color)
 {
-    if (boat_ui_compact(text, p.x + x, p.y + y, color))
+    if (boat_ui_canvas_compact(p.canvas, text, p.x + x, p.y + y, color))
         return;
     int left = x - ((int)strlen(text) * 4 - 1) / 2;
     for (const char *c = text; *c; ++c, left += 4) {
@@ -94,38 +75,38 @@ static void label(Panel p, const char *text, int x, int y, Color color)
     }
 }
 
-static void radial(Panel p, int x, int y, float angle, int inner, int outer, Color color)
+static void radial(Panel p, int x, int y, float angle, int inner, int outer, BoatColor color)
 {
     float radians = angle * .01745329252f;
     line(p, x + (int)roundf(sinf(radians) * inner), y - (int)roundf(cosf(radians) * inner),
         x + (int)roundf(sinf(radians) * outer), y - (int)roundf(cosf(radians) * outer), color);
 }
 
-void boat_hud_draw(BoatHudTelemetry telemetry, int width, int height)
+void boat_hud_draw_canvas(BoatUiCanvas *canvas, BoatHudTelemetry telemetry, int width, int height)
 {
-    if (width < 168 || height < 80)
+    if (!canvas || width < 168 || height < 80)
         return;
-    Panel p = { (width - 166) / 2, height - 46 };
+    Panel p = { canvas, (width - 166) / 2, height - 46 };
     float thrust = bounded(telemetry.thrust, -1, 1);
     float steering = bounded(telemetry.steering, -1, 1);
     float knots = bounded(telemetry.speed_mps, 0, 999) * 1.94384449f;
-    Color thrust_color = thrust < -.005f ? amber : ahead;
+    BoatColor thrust_color = thrust < -.005f ? amber : ahead;
 
-    box(p, 1, 2, 166, 44, (Color) { 4, 11, 15, 110 });
-    box(p, 0, 0, 166, 44, (Color) { 56, 74, 77, 130 });
-    box(p, 1, 1, 164, 1, (Color) { 153, 166, 157, 255 });
+    box(p, 1, 2, 166, 44, (BoatColor) { 4, 11, 15, 110 });
+    box(p, 0, 0, 166, 44, (BoatColor) { 56, 74, 77, 130 });
+    box(p, 1, 1, 164, 1, (BoatColor) { 153, 166, 157, 255 });
     box(p, 2, 3, 162, 38, face);
     for (int x = 4; x <= 162; x += 158)
         for (int y = 5; y <= 39; y += 34) {
             box(p, x - 1, y - 1, 3, 3, muted);
             line(p, x - 1, y + 1, x + 1, y - 1, face);
         }
-    line(p, 54, 8, 54, 36, (Color) { 43, 61, 65, 255 });
-    line(p, 112, 8, 112, 36, (Color) { 43, 61, 65, 255 });
+    line(p, 54, 8, 54, 36, (BoatColor) { 43, 61, 65, 255 });
+    line(p, 112, 8, 112, 36, (BoatColor) { 43, 61, 65, 255 });
 
     label(p, "THRUST", 28, 7, muted);
     // Give each detent distinct travel, including the low-power docking settings.
-    box(p, 26, 14, 5, 23, (Color) { 8, 20, 25, 255 });
+    box(p, 26, 14, 5, 23, (BoatColor) { 8, 20, 25, 255 });
     int travel = (int)roundf(boat_throttle_position(thrust) * 11);
     box(p, 28, travel < 0 ? 25 + travel : 25, 1, abs(travel), thrust_color);
     for (int i = 0; i < BOAT_THROTTLE_COUNT; ++i) {
@@ -140,7 +121,7 @@ void boat_hud_draw(BoatHudTelemetry telemetry, int width, int height)
     label(p, "R", 39, 34, amber);
 
     circle(p, 83, 22, 20, muted);
-    circle(p, 83, 22, 19, (Color) { 8, 21, 26, 255 });
+    circle(p, 83, 22, 19, (BoatColor) { 8, 21, 26, 255 });
     circle(p, 83, 22, 17, face);
     for (int tick = 0; tick <= 12; ++tick)
         radial(p, 83, 22, -130 + tick * (260.0f / 12), tick % 2 ? 17 : 15, 18, muted);
@@ -168,25 +149,25 @@ void boat_hud_draw(BoatHudTelemetry telemetry, int width, int height)
 
 static void instrument(Panel p)
 {
-    box(p, 1, 2, 54, 44, (Color) { 4, 11, 15, 110 });
-    box(p, 0, 0, 54, 44, (Color) { 56, 74, 77, 130 });
-    box(p, 1, 1, 52, 1, (Color) { 153, 166, 157, 255 });
+    box(p, 1, 2, 54, 44, (BoatColor) { 4, 11, 15, 110 });
+    box(p, 0, 0, 54, 44, (BoatColor) { 56, 74, 77, 130 });
+    box(p, 1, 1, 52, 1, (BoatColor) { 153, 166, 157, 255 });
     box(p, 2, 3, 50, 38, face);
     box(p, 4, 5, 2, 2, muted);
     box(p, 48, 37, 2, 2, muted);
 }
 
-void boat_hud_combat_draw(BoatHudCombat combat, int width, int height)
+void boat_hud_combat_draw_canvas(BoatUiCanvas *canvas, BoatHudCombat combat, int width, int height)
 {
-    if (width < 286 || height < 80)
+    if (!canvas || width < 286 || height < 80)
         return;
-    Panel hull = { (width - 166) / 2 - 58, height - 46 };
-    Panel weapons = { (width - 166) / 2 + 170, height - 46 };
+    Panel hull = { canvas, (width - 166) / 2 - 58, height - 46 };
+    Panel weapons = { canvas, (width - 166) / 2 + 170, height - 46 };
     instrument(hull);
     instrument(weapons);
     label(hull, "HULL", 27, 7, muted);
     float health = bounded(combat.hull, 0, 100);
-    Color color = health <= 30 ? amber : ahead;
+    BoatColor color = health <= 30 ? amber : ahead;
     char text[24];
     snprintf(text, sizeof(text), "%.0f", health);
     label(hull, text, 27, 17, color);
@@ -205,4 +186,27 @@ void boat_hud_combat_draw(BoatHudCombat combat, int width, int height)
     label(weapons, text, 27, 23, combat.grenade_seconds > 0 ? muted : ahead);
     snprintf(text, sizeof(text), "Q %u", combat.torpedoes);
     label(weapons, text, 27, 33, combat.torpedoes && combat.torpedo_seconds <= 0 ? ahead : amber);
+}
+
+void boat_hud_draw_rearview_canvas(
+    BoatUiCanvas *canvas, BoatUiTexture mirror, int width, bool flip_x, bool flip_y)
+{
+    if (!canvas || !boat_ui_texture_valid(mirror) || width < BOAT_HUD_REARVIEW_WIDTH + 6)
+        return;
+    int x = (width - BOAT_HUD_REARVIEW_WIDTH) / 2;
+    int y = BOAT_HUD_REARVIEW_TOP;
+    boat_ui_canvas_fill_rect_i(canvas, x - 3, y - 3, BOAT_HUD_REARVIEW_WIDTH + 6,
+        BOAT_HUD_REARVIEW_HEIGHT + 6, (BoatColor) { 8, 20, 25, 255 });
+    boat_ui_canvas_fill_rect_i(
+        canvas, x - 2, y - 2, BOAT_HUD_REARVIEW_WIDTH + 4, BOAT_HUD_REARVIEW_HEIGHT + 4, muted);
+    BoatRect src = {
+        0.0f,
+        0.0f,
+        flip_x ? -(float)mirror.width : (float)mirror.width,
+        flip_y ? -(float)mirror.height : (float)mirror.height,
+    };
+    BoatRect dst
+        = { (float)x, (float)y, (float)BOAT_HUD_REARVIEW_WIDTH, (float)BOAT_HUD_REARVIEW_HEIGHT };
+    boat_ui_canvas_draw_texture(
+        canvas, mirror, src, dst, (BoatColor) { 255, 255, 255, 255 }, false);
 }

@@ -1,8 +1,5 @@
+#include "core/boat_math.h"
 #include "render/waterfront_scene.h"
-
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -10,13 +7,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-static bool vector_equal(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool vector_equal(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+static bool color_equal(BoatColor a, BoatColor b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
 
 static bool transform_equal(Transform3D a, Transform3D b)
 {
-    return vector_equal(boat_vec3_to_rl(a.position), boat_vec3_to_rl(b.position))
-        && vector_equal(boat_vec3_to_rl(a.rotation), boat_vec3_to_rl(b.rotation))
-        && vector_equal(boat_vec3_to_rl(a.scale), boat_vec3_to_rl(b.scale));
+    return vector_equal(a.position, b.position) && vector_equal(a.rotation, b.rotation)
+        && vector_equal(a.scale, b.scale);
 }
 
 // Independent copy of the original street equations: catches phase, lane, orientation,
@@ -24,14 +25,14 @@ static bool transform_equal(Transform3D a, Transform3D b)
 // Since C2, each lane's travel is reduced in double before the original float wrap.
 static bool legacy_matches(const WaterfrontSceneFrame *frame)
 {
-    const Color colors[] = { { 153, 69, 57, 255 }, { 170, 178, 181, 255 }, { 51, 88, 117, 255 },
-        { 183, 142, 72, 255 } };
+    const BoatColor colors[] = { { 153, 69, 57, 255 }, { 170, 178, 181, 255 },
+        { 51, 88, 117, 255 }, { 183, 142, 72, 255 } };
     int lamp_count = 0;
     for (int street = 0; street < 2; ++street) {
         WaterfrontStreet route = waterfront_scene_street(street);
         float length = 0;
         for (int j = 1; j < route.point_count; ++j)
-            length += Vector3Distance(route.points[j - 1], route.points[j]);
+            length += boat_vec3_dist(route.points[j - 1], route.points[j]);
         int lamp_index = 0;
         for (float distance = 20; distance < length - 12; distance += 27, ++lamp_index) {
             if (lamp_count >= frame->lamp_count)
@@ -39,14 +40,14 @@ static bool legacy_matches(const WaterfrontSceneFrame *frame)
             const WaterfrontLampState *lamp = &frame->lamps[lamp_count++];
             if (distance < 0)
                 distance += length;
-            Vector3 forward;
-            Vector3 p = waterfront_scene_street_position(route, distance, &forward);
-            Vector3 right = { forward.z, 0, -forward.x };
-            p = Vector3Add(p, Vector3Scale(right, 2.6f));
+            BoatVec3 forward;
+            BoatVec3 p = waterfront_scene_street_position(route, distance, &forward);
+            BoatVec3 right = { forward.z, 0, -forward.x };
+            p = boat_vec3_add(p, boat_vec3_scale(right, 2.6f));
             if (lamp->id != 100 + street * 100 + lamp_index || lamp->street != street
                 || !vector_equal(lamp->position, p)
-                || !vector_equal(lamp->pool_direction, Vector3Negate(right))
-                || !vector_equal(lamp->lens, (Vector3) { p.x, 8.5f, p.z })
+                || !vector_equal(lamp->pool_direction, boat_vec3_neg(right))
+                || !vector_equal(lamp->lens, (BoatVec3) { p.x, 8.5f, p.z })
                 || !transform_equal(lamp->pole,
                     (Transform3D) { .position = { p.x, 6, p.z }, .scale = { .16f, 5, .16f } }))
                 return false;
@@ -58,15 +59,15 @@ static bool legacy_matches(const WaterfrontSceneFrame *frame)
             float distance = fmodf(i * length / 10 + travel * sign + length, length);
             if (distance < 0)
                 distance += length;
-            Vector3 forward;
-            Vector3 p = waterfront_scene_street_position(route, distance, &forward);
-            forward = Vector3Scale(forward, (float)sign);
-            Vector3 right = { forward.z, 0, -forward.x };
-            p = Vector3Add(p, Vector3Scale(right, 1.25f));
+            BoatVec3 forward;
+            BoatVec3 p = waterfront_scene_street_position(route, distance, &forward);
+            forward = boat_vec3_scale(forward, (float)sign);
+            BoatVec3 right = { forward.z, 0, -forward.x };
+            p = boat_vec3_add(p, boat_vec3_scale(right, 1.25f));
             float yaw = atan2f(forward.x, forward.z);
             if (car->id != 1000 + street * 100 + i * 2 || car->street != street
                 || !vector_equal(car->position, p) || !vector_equal(car->forward, forward)
-                || !vector_equal(car->right, right) || !ColorIsEqual(car->color, colors[i % 4])
+                || !vector_equal(car->right, right) || !color_equal(car->color, colors[i % 4])
                 || !transform_equal(car->body,
                     (Transform3D) { .position = { p.x, 4.2f, p.z },
                         .rotation = { 0, yaw, 0 },
@@ -75,15 +76,15 @@ static bool legacy_matches(const WaterfrontSceneFrame *frame)
                     (Transform3D) { .position = { p.x, 4.9f, p.z },
                         .rotation = { 0, yaw, 0 },
                         .scale = { 1.4f, .65f, 1.9f } })
-                || !vector_equal(car->pool_position, Vector3Add(p, Vector3Scale(forward, 2.05f)))
+                || !vector_equal(car->pool_position, boat_vec3_add(p, boat_vec3_scale(forward, 2.05f)))
                 || !vector_equal(car->headlight_direction,
-                    Vector3Normalize(Vector3Add(forward, (Vector3) { 0, -.22f, 0 }))))
+                    boat_vec3_norm(boat_vec3_add(forward, (BoatVec3) { 0, -.22f, 0 }))))
                 return false;
             for (int end = -1; end <= 1; end += 2)
                 for (int side = -1; side <= 1; side += 2) {
-                    Vector3 lens = Vector3Add(p,
-                        Vector3Add(
-                            Vector3Scale(forward, end * 2.0f), Vector3Scale(right, side * .6f)));
+                    BoatVec3 lens = boat_vec3_add(p,
+                        boat_vec3_add(boat_vec3_scale(forward, end * 2.0f),
+                            boat_vec3_scale(right, side * .6f)));
                     lens.y = 4.3f;
                     if (!vector_equal(car->lenses[end > 0][side > 0], lens))
                         return false;
@@ -102,7 +103,7 @@ static void hash_float(uint64_t *hash, float value)
     *hash = (*hash ^ bits) * UINT64_C(1099511628211);
 }
 
-static void hash_vector(uint64_t *hash, Vector3 v)
+static void hash_vector(uint64_t *hash, BoatVec3 v)
 {
     hash_float(hash, v.x);
     hash_float(hash, v.y);
@@ -111,9 +112,9 @@ static void hash_vector(uint64_t *hash, Vector3 v)
 
 static void hash_transform(uint64_t *hash, Transform3D t)
 {
-    hash_vector(hash, boat_vec3_to_rl(t.position));
-    hash_vector(hash, boat_vec3_to_rl(t.rotation));
-    hash_vector(hash, boat_vec3_to_rl(t.scale));
+    hash_vector(hash, t.position);
+    hash_vector(hash, t.rotation);
+    hash_vector(hash, t.scale);
 }
 
 // Hash fields, not struct padding. These are same-run comparisons, not platform baselines.
@@ -167,12 +168,12 @@ static uint64_t snapshot_hash(const WaterfrontSceneFrame *f)
         const WaterfrontVesselState *v = &f->traffic.vessels[i];
         hash_float(&hash, (float)v->id);
         hash_transform(&hash, v->pose);
-        hash_vector(&hash, boat_vec3_to_rl(v->motion.position));
-        hash_vector(&hash, boat_vec3_to_rl(v->motion.velocity));
+        hash_vector(&hash, v->motion.position);
+        hash_vector(&hash, v->motion.velocity);
         hash_float(&hash, v->motion.heading);
         hash_float(&hash, v->motion.yaw_rate);
         for (int j = 0; j < WATERFRONT_TRAFFIC_LIGHTS; ++j)
-            hash_vector(&hash, boat_vec3_to_rl(v->lights[j]));
+            hash_vector(&hash, v->lights[j]);
     }
     hash_float(&hash, (float)f->traffic.wake_count);
     for (int i = 0; i < f->traffic.wake_count; ++i) {
@@ -250,7 +251,7 @@ static bool check_long_session(void)
                 // About 5 cm per tick. Only an end-of-street wrap may jump; a lane-offset
                 // corner can briefly shorten one step. Float time would stall every ~15 ticks
                 // at one day and jump about 1.5 m at thirty days.
-                float step = Vector3Distance(frame.cars[i].position, next.cars[i].position);
+                float step = boat_vec3_dist(frame.cars[i].position, next.cars[i].position);
                 if (step > .2f && step < 20)
                     return false;
                 stalls[i] += step < .01f;

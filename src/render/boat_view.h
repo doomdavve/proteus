@@ -22,7 +22,7 @@ typedef struct {
 // blended toward BOAT_VIEW_STORM_LIGHT as the boat nears a grown weather patch. Both renderers
 // apply it over the finished 3D frame; the HUD is drawn after it.
 #define BOAT_VIEW_OVERCAST .45f
-#define BOAT_VIEW_STORM_LIGHT ((Color) { 46, 56, 66, 255 })
+#define BOAT_VIEW_STORM_LIGHT ((BoatColor) { 46, 56, 66, 255 })
 float boat_view_overcast(const BoatViewState *view, const BoatWorld *world);
 
 // Resolve an optional working-harbour lighting cycle carried by VIEW's props. The normalized
@@ -40,8 +40,8 @@ View3D boat_view_camera(const Boat *boat, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera settings);
 // Project a world point with the same camera as the scene. False behind the near plane.
 bool boat_view_project(const BoatViewState *view, const BoatPresentation *presentation,
-    const BoatWorld *world, BoatCamera settings, Vector3 point, int width, int height,
-    Vector2 *screen);
+    const BoatWorld *world, BoatCamera settings, BoatVec3 point, int width, int height,
+    BoatVec2 *screen);
 
 // Other boats of a shared session, drawn as ordinary opaque hulls in every pass like the
 // player. VIEW supplies pose and skin (its time is ignored); PRESENTATION (may be NULL)
@@ -82,18 +82,18 @@ void boat_player_pose(
     const BoatViewState *view, const BoatFlag *flag, WaterfrontPlayerState *player);
 void boat_scene_frame(const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera camera, WaterfrontSceneFrame *frame);
-bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width, int height,
+bool boat_draw(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width, int height,
     const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
     BoatCamera camera_settings);
 // Add RIVALS (may be NULL) to a frame built by boat_scene_frame at TIME.
 void boat_scene_rivals(
     const BoatRivals *rivals, const BoatWorld *world, double time, WaterfrontSceneFrame *frame);
 // The complete scene: the player, RIVALS (may be NULL) and an optional dithered GHOST.
-bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width, int height,
-    const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
-    BoatCamera camera, const BoatRivals *rivals, const BoatViewState *ghost,
+bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width,
+    int height, const BoatViewState *view, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera camera, const BoatRivals *rivals, const BoatViewState *ghost,
     const BoatFlag *ghost_flag, float opacity);
-bool boat_draw_with_ghost(Renderer3D *renderer, BoatCpuView *cpu, Color *pixels, int width,
+bool boat_draw_with_ghost(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width,
     int height, const BoatViewState *view, const BoatPresentation *presentation,
     const BoatWorld *world, BoatCamera camera, const BoatViewState *ghost,
     const BoatFlag *ghost_flag, float opacity);

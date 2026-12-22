@@ -17,6 +17,9 @@ option(PROTEUS_WEBRTC "Build the optional native browser multiplayer endpoint" O
 if(PROTEUS_WEBRTC)
   enable_language(CXX)
 endif()
+if(APPLE AND NOT EMSCRIPTEN)
+  enable_language(OBJC)
+endif()
 
 # Offline pilot bake for Skerry Reach, for example build/archipelago-pilot (the default output of
 # tools/generate_archipelago.py --coast-atlas-seed N). Empty compiles and ships the baked default.
@@ -62,6 +65,10 @@ FetchContent_MakeAvailable(raylib)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
   include(cmake/PatchGlfwWayland.cmake)
   proteus_patch_glfw_wayland("${raylib_SOURCE_DIR}/src/external/glfw/src/wl_init.c")
+endif()
+
+if(NOT EMSCRIPTEN)
+  include(cmake/Sdl3.cmake)
 endif()
 
 if(APPLE)
@@ -230,7 +237,7 @@ include(cmake/CI.cmake)
 # Debug wake_velocity also runs optimized boat code. Turn this off for instruction-by-instruction
 # debugging of these executables and libraries.
 if(PROTEUS_OPTIMIZE_TESTS)
-  foreach(target proteus_boat_core proteus_render proteus_boat_session proteus_boat_drive
+  foreach(target proteus_boat_core proteus_scene proteus_render proteus_boat_session proteus_boat_drive
       validate_boat validate_boat_banking validate_boat_turn_entry
       validate_boat_environment validate_boat_replay boat_water_review wake_objects_review
       validate_boat_clock validate_boat_world validate_boat_core validate_boat_map

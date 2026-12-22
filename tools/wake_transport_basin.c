@@ -463,7 +463,7 @@ static void checks(void)
     CHECK(boat_session_step(&t.session, (BoatInput) { 0 }));
     CHECK(stats.queries > 0 && stats.mismatched_times == 0);
     stats = (SampleStats) { 0 };
-    Color pixels[320 * 200] = { 0 };
+    BoatColor pixels[320 * 200] = { 0 };
     Renderer3D renderer = { 0 };
     BoatCpuView cpu = { 0 };
     BoatViewState view = boat_session_view(&t.session);
@@ -613,7 +613,7 @@ int main(int argc, char **argv)
     }
     Trial trial;
     start_trial(&trial, spread, encounter);
-    Color pixels[320 * 200] = { 0 };
+    BoatColor pixels[320 * 200] = { 0 };
     Renderer3D renderer = { 0 };
     BoatCpuView cpu = { 0 };
     if (screenshot || capture) {

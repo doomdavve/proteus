@@ -6,16 +6,15 @@ places, recovery and deadlines remain in C. See the [plugin API](../../docs/PLUG
 From the repository root after building:
 
 ```sh
-./build/boat_race_trial --plugin plugins/river-sprint --play
-./build/boat_race_trial --plugin plugins/river-sprint --renderer cpu --output build/race.png --time 18
+./build/boat_race_trial --plugin plugins/river-sprint --output build/race.png --time 18
 ./build/validate_boat_plugin_race
 ctest --test-dir build -R 'boat_race_plugin|boat_plugin_race' --output-on-failure
 ```
 
-Omit `--play` for scripted steering. Copy the directory to edit it. Saves reload once settled;
-F5 reloads explicitly, F6 undoes or discards a held candidate, and F7 installs gameplay changes
-with a new run (boat, clock, water and wakes reset). A manifest `name` edit applies immediately.
-Invalid edits retain the current revision and print a file/line or field diagnostic.
+`boat_race_trial` runs scripted steering and renders a CPU screenshot (display-free). Copy the
+directory to edit it and re-run to verify changes; `validate_boat_plugin_race` also exercises
+the P1 reload/staging/undo policy (`F5`/`F6`/`F7`) headlessly. Invalid edits retain the current
+revision and print a file/line or field diagnostic.
 
 The preview spawns at the first `grid` position, facing `start.dx`/`start.dz`. Edit
 `grid[1].x` and `grid[1].z` to move the boat independently of the start-line buoys.

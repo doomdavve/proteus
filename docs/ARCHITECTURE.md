@@ -37,11 +37,11 @@ The codebase currently builds static libraries per module under `src/`, with exe
 flowchart TD
     core["core (proteus_boat_core)"]
     json["json (proteus_json)"]
-    platform["platform (proteus_file, proteus_frame_pacer, proteus_image, proteus_bmfont)"]
+    platform["platform (proteus_file, proteus_frame_pacer, proteus_image, proteus_bmfont, proteus_sdl_shell)"]
     audio["audio (boat_audio, xm_audio)"]
     scenery["scenery (proteus_boat_scenery, proteus_boat_deflate)"]
     net["net (proteus_boat_net)"]
-    render["render (proteus_render, proteus_gpu)"]
+    render["render (proteus_scene, proteus_render, proteus_gpu, proteus_gpu_sdl)"]
     plugins["plugins (proteus_lua, proteus_plugin_data, proteus_plugins, proteus_plugin_catalog, proteus_music_package)"]
     music["music (proteus_music_voice, SunVox runtime)"]
     session["session (proteus_sandbox_save, proteus_work_session, proteus_work_local, proteus_work_save, proteus_boat_session)"]
@@ -68,11 +68,11 @@ flowchart TD
 | --- | --- | --- |
 | `src/core/` | `proteus_boat_core` | Boat physics, water queries, wakes, contacts, course/race rules, compiled map water, generated boat recipes, harbour/traffic geometry and project-owned math/value types (`boat_types.h`, `boat_math.h`). Must not draw, read input, open windows/audio/sockets, touch files or link raylib or Lua. |
 | `src/json/` | `proteus_json` | Bounded JSON reader/helper built over `jsmn`, with no dependencies on other modules. |
-| `src/platform/` | `proteus_file`, `proteus_frame_pacer`, `proteus_image`, `proteus_bmfont` | Atomic file persistence, asset path resolution, CLI usage helpers, capture helpers, frame pacing (`proteus_frame_pacer`), raylib-free RGBA8 PNG decode/encode (`proteus_image`, vendored `third_party/stb/`) and raylib-free BMFont `.fnt` parsing/measurement with embedded 5×7 ASCII fallback (`proteus_bmfont`). |
+| `src/platform/` | `proteus_file`, `proteus_frame_pacer`, `proteus_image`, `proteus_bmfont`, `proteus_sdl_shell` | Atomic file persistence, asset path resolution, CLI usage helpers, capture helpers, frame pacing (`proteus_frame_pacer`), raylib-free RGBA8 PNG decode/encode (`proteus_image`, vendored `third_party/stb/`), raylib-free BMFont `.fnt` parsing/measurement with embedded 5×7 ASCII fallback (`proteus_bmfont`), and native trimmed-SDL3 window/event/monotonic-clock shell (`proteus_sdl_shell`). |
 | `src/audio/` | `boat_audio.*`, `xm_audio.*` | Real-time engine/water/effects PCM mixing and legacy XM decoder/seek helpers (compiled into audio consumers; XM scheduled for retirement in RE4.3). |
 | `src/scenery/` | `proteus_boat_scenery`, `proteus_boat_deflate` | Raylib-free scenery, water-atlas and ambient-pack loading (`assets/geometry/<map>/*.bin`), world checks, bounded `boat_inflate` and building window layout (`proteus_boat_scenery`), plus isolated raw DEFLATE compression over vendored `third_party/sdefl/sdefl.h` for bake tools and test fixtures (`proteus_boat_deflate`). |
 | `src/net/` | `proteus_boat_net` | Multiplayer protocol codec ([MULTIPLAYER_PROTOCOL.md](MULTIPLAYER_PROTOCOL.md)), authority/client sessions, prediction, remote view and memory transport. Obeys core purity; socket/ENet (`boat_net_enet.c`) and WebRTC transports stay outside the core archive check. |
-| `src/render/` | `proteus_render`, `proteus_gpu` | Shared scene evaluation (`waterfront_scene`), CPU software renderer (`renderer3d`), GPU renderer (`renderer_gpu`, `boat_gpu`, wake stamps, water history, rearview), UI/HUD drawing and profiler overlay. |
+| `src/render/` | `proteus_scene`, `proteus_render`, `proteus_gpu`, `proteus_gpu_sdl` | Raylib-free shared scene evaluation (`waterfront_scene`), CPU software renderer (`renderer3d`), `BoatUiCanvas` HUD/profiler/title layout (`proteus_scene`), raylib-free native `SDL_GPU` 3D/water/HDR/AA/rearview/UI renderer loading offline-compiled `assets/shaders/sdl/generated/` shaders (`proteus_gpu_sdl`), plus legacy raylib GL/UI adapters (`proteus_render`, `proteus_gpu`). |
 | `src/plugins/` | `proteus_lua`, `proteus_plugin_data`, `proteus_plugins`, `proteus_plugin_catalog`, `proteus_music_package` | Pinned Lua 5.4.9 (`third_party/lua`), pure data-only plugin/music descriptor parsing and codecs (`proteus_plugin_data`), bounded Lua evaluation/host/staging (`proteus_plugins`), build-time compiled catalog (`boat_plugin_catalog_gen`) and music package validation ([PLUGIN_API.md](PLUGIN_API.md)). |
 | `src/music/` | `proteus_music_voice`, SunVox graph/engine sources | Adaptive music scheduler, 3-slot SunVox voice engine and native/web SunVox runtime adapters over the required pinned SunVox 2.1.4d SDK ([MUSIC.md](MUSIC.md)). |
 | `src/session/` | `proteus_sandbox_save`, `proteus_work_session`, `proteus_work_local`, `proteus_work_save`, `proteus_boat_session` | Working-harbour session and local authority mirror, sandbox save codec (data-only), autosave persistence, replay/recording and session coordination. |
@@ -126,10 +126,13 @@ windowed application and GPU/audio review targets still link pinned **raylib 6.0
   (`proteus_boat_deflate`), and display-free PNG capture/decoding and `.fnt` parsing use vendored
   `third_party/stb/` (`stb_image` 2.30 + `stb_image_write` 1.16 in `proteus_image`) and
   `proteus_bmfont`.
-- **Graphics and presentation:** `proteus_render`, `proteus_gpu` and windowed tools still use
-  OpenGL 3.3 via raylib/`rlgl` (including macOS deprecated OpenGL) and desktop GLAD headers on
-  desktop, and Emscripten 6.0.12 with WebGL 2 (GLES 3.0) and GLSL 330→300 es translation on web.
-  `boat_gpu_timer` polls `GL_TIME_ELAPSED` on desktop GL and reports unsupported on WebGL 2.
+- **Graphics and presentation:** Native builds now provide both the raylib-free `SDL_GPU` backend
+  (`proteus_gpu_sdl` + `proteus_sdl_shell`, selectable via `--renderer sdl` in `wake_velocity`,
+  `boat_water_review`, `gpu_fixture` and `title_backdrop`, using runtime-loaded `SDL_shadercross`
+  assets in `assets/shaders/sdl/generated/` and reporting `boat_gpu_timer` `has_gpu = false`) and
+  the legacy raylib/`rlgl` OpenGL 3.3 backend (`proteus_render`, `proteus_gpu`, desktop GLAD;
+  Emscripten 6.0.12 WebGL 2 on web). `boat_gpu_timer` polls `GL_TIME_ELAPSED` on desktop GL and
+  reports unsupported on `SDL_GPU` and WebGL 2.
 - **Platform and audio:** Windowing, input, DPI/resize, clipboard, file helpers, `proteus_frame_pacer`
   and audio streams still use raylib (with GLFW Wayland/X11 on Linux). Music uses the required
   pinned **SunVox 2.1.4d** SDK alongside legacy raylib/`jar_xm` XM playback.

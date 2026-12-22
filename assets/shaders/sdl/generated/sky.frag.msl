@@ -1,0 +1,346 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_SkyFsUniforms
+{
+    float4 skyForward_grad;
+    float4 skyRight_scaleX;
+    float4 skyUp_scaleY;
+    float4 skyEye_cloudOffX;
+    float4 skyHorizon_cloudOffY;
+    float4 skyZenith_haloStrength;
+    float4 sunDirection_haloRadius;
+    float4 sunHalo_discStrength;
+    float4 sunDisc_glowStrength;
+    float4 horizonGlow_moonHaloStr;
+    float4 cloudUnderside_moonRad;
+    float4 cloudRim_moonDiscStr;
+    float4 moonDirection_pad;
+    float4 moonHalo_pad;
+    float4 moonDisc_pad;
+    float4 squallArea;
+    float4 squallHeight_pad;
+};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float2 in_var_TEXCOORD0 [[user(locn0)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_SkyFsUniforms& SkyFsUniforms [[buffer(0)]], texture2d<float> skyMask [[texture(0)]], sampler skySmp [[sampler(0)]])
+{
+    main0_out out = {};
+    float2 _170 = ((in.in_var_TEXCOORD0 * 2.0) - float2(1.0)) * float2(SkyFsUniforms.skyRight_scaleX.w, SkyFsUniforms.skyUp_scaleY.w);
+    float3 _186 = fast::normalize((SkyFsUniforms.skyForward_grad.xyz + (SkyFsUniforms.skyRight_scaleX.xyz * _170.x)) - (SkyFsUniforms.skyUp_scaleY.xyz * _170.y));
+    int _197 = ((int(floor(((precise::atan2(_186.x, _186.z) * 0.15915493667125701904296875) + 0.5) * 1024.0)) - 1024 * (int(floor(((precise::atan2(_186.x, _186.z) * 0.15915493667125701904296875) + 0.5) * 1024.0)) / 1024)) + 1024) - 1024 * (((int(floor(((precise::atan2(_186.x, _186.z) * 0.15915493667125701904296875) + 0.5) * 1024.0)) - 1024 * (int(floor(((precise::atan2(_186.x, _186.z) * 0.15915493667125701904296875) + 0.5) * 1024.0)) / 1024)) + 1024) / 1024);
+    float _198 = _186.y;
+    int _202 = int(fast::clamp((1.0 - _198) * 256.0, 0.0, 511.0));
+    float _205 = (float(_202) + 0.5) * 0.00390625;
+    float _206 = 1.0 - _205;
+    float _211 = (((float(_197) + 0.5) * 0.0009765625) - 0.5) * 6.283185482025146484375;
+    float _253 = fast::clamp(_206 / precise::max(SkyFsUniforms.skyForward_grad.w, 9.9999997473787516355514526367188e-05), 0.0, 1.0);
+    float3 _259 = mix(SkyFsUniforms.skyHorizon_cloudOffY.xyz, SkyFsUniforms.skyZenith_haloStrength.xyz, float3((_253 * _253) * (3.0 - (2.0 * _253))));
+    float _263 = _211 - precise::atan2(SkyFsUniforms.sunDirection_haloRadius.x, SkyFsUniforms.sunDirection_haloRadius.z);
+    float _267 = _263 - (6.283185482025146484375 * rint(_263 * 0.15915493667125701904296875));
+    float3 _293;
+    if (SkyFsUniforms.sunDisc_glowStrength.w > 0.0)
+    {
+        float _274 = fast::clamp(1.0 - (abs(_267) * 0.58823525905609130859375), 0.0, 1.0);
+        float _281 = fast::clamp(1.0 - (abs(_206 - precise::max(SkyFsUniforms.sunDirection_haloRadius.y, 0.0)) * 3.5714285373687744140625), 0.0, 1.0);
+        float _286 = fast::clamp((((SkyFsUniforms.sunDisc_glowStrength.w * _274) * _274) * _281) * _281, 0.0, 1.0);
+        _293 = mix(_259, SkyFsUniforms.horizonGlow_moonHaloStr.xyz, float3((_286 * _286) * (3.0 - (2.0 * _286))));
+    }
+    else
+    {
+        _293 = _259;
+    }
+    float _298 = sqrt(precise::max(1.0 - (SkyFsUniforms.sunDirection_haloRadius.y * SkyFsUniforms.sunDirection_haloRadius.y), 9.9999999747524270787835121154785e-07));
+    float _299 = _267 * _298;
+    float _301 = (_206 - SkyFsUniforms.sunDirection_haloRadius.y) / _298;
+    float _305 = sqrt((_299 * _299) + (_301 * _301));
+    bool _310;
+    if (SkyFsUniforms.skyZenith_haloStrength.w > 0.0)
+    {
+        _310 = SkyFsUniforms.sunDirection_haloRadius.w > 0.0;
+    }
+    else
+    {
+        _310 = false;
+    }
+    float3 _324;
+    if (_310)
+    {
+        float _317 = fast::clamp(SkyFsUniforms.skyZenith_haloStrength.w * (1.0 - fast::clamp(_305 / SkyFsUniforms.sunDirection_haloRadius.w, 0.0, 1.0)), 0.0, 1.0);
+        _324 = mix(_293, SkyFsUniforms.sunHalo_discStrength.xyz, float3((_317 * _317) * (3.0 - (2.0 * _317))));
+    }
+    else
+    {
+        _324 = _293;
+    }
+    float3 _339;
+    if (SkyFsUniforms.sunHalo_discStrength.w > 0.0)
+    {
+        float _332 = fast::clamp(SkyFsUniforms.sunHalo_discStrength.w * fast::clamp((0.046999998390674591064453125 - _305) * 249.9999847412109375, 0.0, 1.0), 0.0, 1.0);
+        _339 = mix(_324, SkyFsUniforms.sunDisc_glowStrength.xyz, float3((_332 * _332) * (3.0 - (2.0 * _332))));
+    }
+    else
+    {
+        _339 = _324;
+    }
+    bool _344;
+    if ((isunordered(SkyFsUniforms.horizonGlow_moonHaloStr.w, 0.0) || SkyFsUniforms.horizonGlow_moonHaloStr.w <= 0.0))
+    {
+        _344 = SkyFsUniforms.cloudRim_moonDiscStr.w > 0.0;
+    }
+    else
+    {
+        _344 = true;
+    }
+    float3 _540;
+    if (_344)
+    {
+        float _352 = _211 - precise::atan2(SkyFsUniforms.moonDirection_pad.x, SkyFsUniforms.moonDirection_pad.z);
+        float _361 = sqrt(precise::max(1.0 - (SkyFsUniforms.moonDirection_pad.y * SkyFsUniforms.moonDirection_pad.y), 9.9999999747524270787835121154785e-07));
+        float _362 = (_352 - (6.283185482025146484375 * rint(_352 * 0.15915493667125701904296875))) * _361;
+        float _364 = (_206 - SkyFsUniforms.moonDirection_pad.y) / _361;
+        float _367 = (_362 * _362) + (_364 * _364);
+        float _368 = sqrt(_367);
+        bool _373;
+        if (SkyFsUniforms.horizonGlow_moonHaloStr.w > 0.0)
+        {
+            _373 = SkyFsUniforms.cloudUnderside_moonRad.w > 0.0;
+        }
+        else
+        {
+            _373 = false;
+        }
+        float3 _391;
+        if (_373)
+        {
+            float _378 = 1.0 - fast::clamp(_368 / SkyFsUniforms.cloudUnderside_moonRad.w, 0.0, 1.0);
+            float _384 = fast::clamp((SkyFsUniforms.horizonGlow_moonHaloStr.w * _378) * _378, 0.0, 1.0);
+            _391 = mix(_339, SkyFsUniforms.moonHalo_pad.xyz, float3((_384 * _384) * (3.0 - (2.0 * _384))));
+        }
+        else
+        {
+            _391 = _339;
+        }
+        float3 _539;
+        if (SkyFsUniforms.cloudRim_moonDiscStr.w > 0.0)
+        {
+            float _397 = fast::clamp((0.0419999994337558746337890625 - _368) * 285.714263916015625, 0.0, 1.0);
+            float3 _538;
+            if (_397 > 0.0)
+            {
+                float _404 = _362 * 23.8095245361328125;
+                float _405 = _364 * 23.8095245361328125;
+                float _425 = fast::clamp((0.439999997615814208984375 - length(float2(_404 - (-0.319999992847442626953125), _405 - 0.23999999463558197021484375))) * 3.8461539745330810546875, 0.0, 1.0);
+                float _436 = fast::clamp((0.36000001430511474609375 - length(float2(_404 - (-0.5), _405 - (-0.039999999105930328369140625)))) * 4.5454540252685546875, 0.0, 1.0);
+                float _449 = fast::clamp((0.300000011920928955078125 - length(float2(_404 - 0.14000000059604644775390625, _405 - 0.300000011920928955078125))) * 5.5555553436279296875, 0.0, 1.0);
+                float _462 = fast::clamp((0.3400000035762786865234375 - length(float2(_404 - 0.37999999523162841796875, _405 - 0.0599999986588954925537109375))) * 5.0, 0.0, 1.0);
+                float _475 = fast::clamp((0.23999999463558197021484375 - length(float2(_404 - 0.4799999892711639404296875, _405 - (-0.2199999988079071044921875)))) * 7.142858028411865234375, 0.0, 1.0);
+                float _488 = fast::clamp((0.180000007152557373046875 - length(float2(_404 - (-0.0599999986588954925537109375), _405 - (-0.439999997615814208984375)))) * 8.33333301544189453125, 0.0, 1.0);
+                float _492 = (_488 * _488) * (3.0 - (2.0 * _488));
+                float _499 = fast::clamp((0.17000000178813934326171875 - length(float2(_404 - 0.0199999995529651641845703125, _405 - (-0.37999999523162841796875)))) * 8.33333301544189453125, 0.0, 1.0);
+                float _512 = fast::clamp((0.23999999463558197021484375 - length(float2(_404 - (-0.039999999105930328369140625), _405 - 0.039999999105930328369140625))) * 6.25, 0.0, 1.0);
+                float3 _529 = mix(mix(SkyFsUniforms.moonDisc_pad.xyz, SkyFsUniforms.moonDisc_pad.xyz * float3(0.769999980926513671875, 0.800000011920928955078125, 0.87000000476837158203125), float3(fast::clamp(precise::max(precise::max(precise::max(precise::max((_425 * _425) * (3.0 - (2.0 * _425)), ((_436 * _436) * (3.0 - (2.0 * _436))) * 0.87999999523162841796875), ((_449 * _449) * (3.0 - (2.0 * _449))) * 0.7799999713897705078125), ((_462 * _462) * (3.0 - (2.0 * _462))) * 0.85000002384185791015625), ((_475 * _475) * (3.0 - (2.0 * _475))) * 0.7200000286102294921875) - (((_512 * _512) * (3.0 - (2.0 * _512))) * 0.300000011920928955078125), 0.0, 1.0))) * ((0.839999973773956298828125 + (0.1599999964237213134765625 * fast::clamp(((_362 * 9.047618865966796875) + (_364 * 7.619047641754150390625)) + (sqrt(precise::max(1.0 - precise::min(566.8934326171875 * _367, 1.0), 0.0)) * 0.87000000476837158203125), 0.0, 1.0))) * (1.0 - (0.0900000035762786865234375 * _492))), float3(255.0), float3(0.2199999988079071044921875 * (((_499 * _499) * (3.0 - (2.0 * _499))) * (1.0 - _492))));
+                float _531 = fast::clamp(SkyFsUniforms.cloudRim_moonDiscStr.w * _397, 0.0, 1.0);
+                _538 = mix(_391, _529, float3((_531 * _531) * (3.0 - (2.0 * _531))));
+            }
+            else
+            {
+                _538 = _391;
+            }
+            _539 = _538;
+        }
+        else
+        {
+            _539 = _391;
+        }
+        _540 = _539;
+    }
+    else
+    {
+        _540 = _339;
+    }
+    float3 _623;
+    if (_206 > 0.07500000298023223876953125)
+    {
+        float2 _552 = float2(sin(_211), cos(_211)) * (sqrt(precise::max(1.0 - (_206 * _206), 0.0)) / _206);
+        float2 _557 = float2(SkyFsUniforms.skyEye_cloudOffX.w, SkyFsUniforms.skyHorizon_cloudOffY.w);
+        uint2 _559 = uint2(skyMask.get_width(), skyMask.get_height());
+        float2 _564 = float2(float(_559.x), float(_559.y));
+        float4 _583 = skyMask.sample(skySmp, ((floor(fract(((_552 - _557) + float2(16.0)) * float2(0.03125)) * _564) + float2(0.5)) / _564), level(0.0));
+        bool _592 = _583.x > 0.5;
+        float3 _622;
+        if ((!_592) ? (skyMask.sample(skySmp, ((floor(fract((((_552 * 1.03499996662139892578125) - _557) + float2(16.0)) * float2(0.03125)) * _564) + float2(0.5)) / _564), level(0.0)).x > 0.5) : true)
+        {
+            float _599 = _583.z;
+            float3 _604;
+            if (_599 > 0.5)
+            {
+                _604 = mix(SkyFsUniforms.cloudRim_moonDiscStr.xyz, SkyFsUniforms.cloudUnderside_moonRad.xyz, float3(0.449999988079071044921875));
+            }
+            else
+            {
+                _604 = SkyFsUniforms.cloudRim_moonDiscStr.xyz * 0.920000016689300537109375;
+            }
+            bool _608;
+            if (_592)
+            {
+                _608 = _599 > 0.800000011920928955078125;
+            }
+            else
+            {
+                _608 = true;
+            }
+            float3 _612;
+            if (_608)
+            {
+                _612 = SkyFsUniforms.cloudUnderside_moonRad.xyz * 1.03499996662139892578125;
+            }
+            else
+            {
+                _612 = _604;
+            }
+            float _615 = fast::clamp((0.925000011920928955078125 - _205) * 10.0, 0.0, 1.0);
+            _622 = mix(_540, _612, float3((_615 * _615) * (3.0 - (2.0 * _615))));
+        }
+        else
+        {
+            _622 = _540;
+        }
+        _623 = _622;
+    }
+    else
+    {
+        _623 = _540;
+    }
+    float3 _633 = floor(fast::clamp(_623 + float3(((_197 & 1) == (_202 & 1)) ? 0.599999964237213134765625 : (-0.599999964237213134765625)), float3(0.0), float3(255.0)) + float3(0.5)) * float3(0.0039215688593685626983642578125);
+    float3 _804;
+    do
+    {
+        bool _644;
+        if ((isunordered(SkyFsUniforms.squallArea.w, 0.0) || SkyFsUniforms.squallArea.w > 0.0))
+        {
+            _644 = SkyFsUniforms.squallArea.z <= 0.0;
+        }
+        else
+        {
+            _644 = true;
+        }
+        if (_644)
+        {
+            _804 = _633;
+            break;
+        }
+        float2 _649 = _186.xz;
+        float _651 = precise::max(length(_649), 9.9999997473787516355514526367188e-05);
+        float2 _653 = _649 / float2(_651);
+        float _654 = _198 / _651;
+        float2 _659 = SkyFsUniforms.squallArea.xy - SkyFsUniforms.skyEye_cloudOffX.xz;
+        float _660 = dot(_659, _653);
+        float _663 = dot(_659, _659) - (_660 * _660);
+        float _664 = SkyFsUniforms.squallArea.z * SkyFsUniforms.squallArea.z;
+        if (_663 >= _664)
+        {
+            _804 = _633;
+            break;
+        }
+        float _669 = sqrt(_664 - _663);
+        float _672 = _660 + _669;
+        if (_672 <= 0.0)
+        {
+            _804 = _633;
+            break;
+        }
+        float _685;
+        if (_654 > 0.0)
+        {
+            _685 = (SkyFsUniforms.squallHeight_pad.x - SkyFsUniforms.skyEye_cloudOffX.y) / _654;
+        }
+        else
+        {
+            _685 = 1000000015047466219876688855040.0;
+        }
+        float _686 = _664 * 0.722500026226043701171875;
+        float _726;
+        if (_663 < _686)
+        {
+            float _691 = sqrt(_686 - _663);
+            float _693 = precise::max(_660 - _691, 0.0);
+            float _695 = precise::min(_660 + _691, _685);
+            float _725;
+            if (_695 > _693)
+            {
+                float2 _703 = (SkyFsUniforms.skyEye_cloudOffX.xz + (_653 * ((_693 + _695) * 0.5))) - SkyFsUniforms.squallArea.xy;
+                _725 = (((1.60000002384185791015625 * (_695 - _693)) / SkyFsUniforms.squallArea.z) * fast::clamp((SkyFsUniforms.squallArea.w - 0.300000011920928955078125) * 2.5, 0.0, 1.0)) * (0.3499999940395355224609375 + (0.64999997615814208984375 * (0.5 + (0.5 * sin((5.0 * precise::atan2(_703.y, _703.x)) + ((4.0 * length(_703)) / SkyFsUniforms.squallArea.z))))));
+            }
+            else
+            {
+                _725 = 0.0;
+            }
+            _726 = _725;
+        }
+        else
+        {
+            _726 = 0.0;
+        }
+        float _733 = SkyFsUniforms.squallHeight_pad.x + ((SkyFsUniforms.squallHeight_pad.y - SkyFsUniforms.squallHeight_pad.x) * SkyFsUniforms.squallArea.w);
+        float _736 = precise::max(precise::max(_660 - _669, 0.0), (_685 > 100000001504746621987668885504.0) ? _672 : _685);
+        float _738 = (_672 - _736) * 0.0625;
+        float3 _800;
+        if (_738 > 0.0)
+        {
+            float3 _799;
+            int _743 = 0;
+            for (;;)
+            {
+                if (_743 < 16)
+                {
+                    float _749 = float(_743);
+                    float _752 = _736 + (_738 * (_749 + 0.5));
+                    float2 _755 = (SkyFsUniforms.skyEye_cloudOffX.xz + (_653 * _752)) - SkyFsUniforms.squallArea.xy;
+                    float _762 = ((SkyFsUniforms.skyEye_cloudOffX.y + (_654 * _752)) - SkyFsUniforms.squallHeight_pad.x) / precise::max(_733 - SkyFsUniforms.squallHeight_pad.x, 1.0);
+                    if (_762 > 1.0)
+                    {
+                        _799 = _633;
+                        break;
+                    }
+                    float _767 = length(_755) / SkyFsUniforms.squallArea.z;
+                    float _770 = precise::atan2(_755.y, _755.x);
+                    float _784 = ((1.0 - ((0.5 * _762) * _762)) + (0.070000000298023223876953125 * sin((5.0 * _770) + (7.0 * _762)))) + (0.0500000007450580596923828125 * sin((13.0 * _770) + 3.0));
+                    if (_767 > _784)
+                    {
+                        _743++;
+                        continue;
+                    }
+                    _799 = mix(_633, (float3(64.0, 72.0, 84.0) + (float3(92.0, 90.0, 86.0) * fast::clamp(_762, 0.0, 1.0))) * float3(0.0039215688593685626983642578125), float3(fast::clamp((_784 - _767) * 8.0, 0.0, 1.0) * fast::clamp(SkyFsUniforms.squallArea.w * 3.0, 0.0, 1.0)));
+                    break;
+                }
+                else
+                {
+                    _799 = _633;
+                    break;
+                }
+            }
+            _800 = _799;
+        }
+        else
+        {
+            _800 = _633;
+        }
+        _804 = mix(_800, float3(0.3843137323856353759765625, 0.4235294163227081298828125, 0.4705882370471954345703125), float3(precise::min(_726, 0.85000002384185791015625)));
+        break;
+    } while(false);
+    out.out_var_SV_Target0 = float4(_804, 1.0);
+    return out;
+}
+

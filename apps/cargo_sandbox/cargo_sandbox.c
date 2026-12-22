@@ -1,6 +1,7 @@
 // Native cargo handling toy. Its work sites and job come from a bundled package per location
 // (S1a-S1c); no progression, files or network state enter the simulation.
 #include "core/boat_cargo.h"
+#include "core/boat_math.h"
 #include "core/boat_model.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_file.h"
@@ -9,6 +10,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_cargo_view.h"
+#include "render/boat_cargo_view_gpu.h"
 #include "render/boat_raylib_types.h"
 #include "render/boat_water_mesh.h"
 #include "render/renderer3d.h"
@@ -36,14 +38,15 @@ static const Vector3 shadow_review_positions[]
           { .65f, 1.4f, .65f }, { .65f, 1.4f, -2.35f }, { 2.8f, 2.7f, -2.2f }, { 3.5f, 2.7f, 1 } };
 static const int shadow_review_surfaces[] = { 0, 0, 1, 0, 0, 0, 1, 1 };
 enum { SHADOW_REVIEW_FRAMES = 256 };
-static int shadow_pixel_count(const Color *pixels, int frame)
+static int shadow_pixel_count(const void *rgba, int frame)
 {
     int count = 0, surface = shadow_review_surfaces[frame / 32];
+    const uint8_t *bytes = rgba;
     for (int i = 0; i < WIDTH * HEIGHT; ++i) {
-        Color p = pixels[i];
-        count += surface == 0 ? p.r > 120 && p.g < 8 && p.b < 8
-            : surface == 1    ? p.r > 120 && p.g < 8 && p.b > 120
-                              : p.r < 8 && p.g < 8 && p.b > 120;
+        const uint8_t *p = bytes + i * 4;
+        count += surface == 0 ? p[0] > 120 && p[1] < 8 && p[2] < 8
+            : surface == 1    ? p[0] > 120 && p[1] < 8 && p[2] > 120
+                              : p[0] < 8 && p[1] < 8 && p[2] > 120;
     }
     return count;
 }
@@ -70,13 +73,13 @@ static BoatCargoView view_of(const BoatWorkSession *e)
         .crane_view = e->crane_view };
 }
 
-static bool water_visible(void *context, Vector3 lo, Vector3 hi)
+static bool water_visible(void *context, BoatVec3 lo, BoatVec3 hi)
 {
     return renderer3d_box_visible(context, lo, hi);
 }
 
 static bool harbour_cpu(
-    HarbourView *h, Renderer3D *cpu, Color *pixels, View3D camera, const BoatWorkSession *e)
+    HarbourView *h, Renderer3D *cpu, BoatColor *pixels, View3D camera, const BoatWorkSession *e)
 {
     WaterfrontLighting light = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
     if (!waterfront_draw_boating(cpu, &h->scenery, pixels, WIDTH, HEIGHT, camera, true,
@@ -97,8 +100,8 @@ static bool harbour_gpu_water(HarbourView *h, const BoatWorkSession *e)
         = { roundf(-e->boat.position.x / 12) * 12, roundf(e->boat.position.y / 12) * 12 };
     if (h->patch.vaoId && Vector2Equals(centre, h->patch_centre))
         return true;
-    const Mesh3D *source = boat_water_patch(
-        &h->water, e->world.definition->map, (Vector2) { -e->boat.position.x, e->boat.position.y });
+    const Mesh3D *source = boat_water_patch(&h->water, e->world.definition->map,
+        (BoatVec2) { -e->boat.position.x, e->boat.position.y });
     if (!source)
         return false;
     int count = (int)source->triangle_count * 3;
@@ -170,11 +173,13 @@ static void target_marker(const BoatWorkSession *e, View3D view)
 {
     Vector3 berth = boat_vec3_to_rl(
         boat_cargo_site_point(&e->sandbox.cranes[e->target], (BoatVec3) { 0, 4, 0 }));
-    Vector3 forward = Vector3Subtract(view.target, view.position);
-    if (Vector3DotProduct(Vector3Subtract(berth, view.position), forward) <= 0)
+    Vector3 view_pos = boat_vec3_to_rl(view.position);
+    Vector3 view_target = boat_vec3_to_rl(view.target);
+    Vector3 forward = Vector3Subtract(view_target, view_pos);
+    if (Vector3DotProduct(Vector3Subtract(berth, view_pos), forward) <= 0)
         return;
-    Camera3D camera
-        = { view.position, view.target, view.up, view.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
+    Camera3D camera = { view_pos, view_target, boat_vec3_to_rl(view.up), view.vertical_fov * RAD2DEG,
+        CAMERA_PERSPECTIVE };
     Vector2 p = GetWorldToScreenEx(berth, camera, WIDTH, HEIGHT);
     p.x = WIDTH - p.x; // Every view uses the game's mirrored presentation (starboard right).
     // The helm camera looks down at the boat, so a distant berth is usually above the view:
@@ -1139,7 +1144,7 @@ int main(int argc, char **argv)
         return ok ? 0 : 1;
     }
     static BoatModel solids, water, body_decal, water_decal;
-    static Color pixels[WIDTH * HEIGHT];
+    static BoatColor pixels[WIDTH * HEIGHT];
     Renderer3D cpu = { 0 };
     Image image = { pixels, WIDTH, HEIGHT, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
     SetTraceLogLevel(LOG_WARNING);
@@ -1261,9 +1266,9 @@ int main(int argc, char **argv)
         Mesh3D receivers = solids.mesh;
         receivers.triangle_count = receiver_count;
         boat_model_begin(&body_decal);
-        if (!boat_cargo_decal(&body_decal, &receivers, boat_vec3_to_rl(e.sandbox.cargo.position),
-                NULL, 0, (Vector2) { 0 },
-                shadow_review ? (Color) { 255, 0, 0, 255 } : (Color) { 0 })) {
+        if (!boat_cargo_decal(&body_decal, &receivers, e.sandbox.cargo.position, NULL, 0,
+                (BoatVec2) { 0 },
+                shadow_review ? (BoatColor) { 255, 0, 0, 255 } : (BoatColor) { 0 })) {
             result = 1;
             break;
         }
@@ -1284,10 +1289,10 @@ int main(int argc, char **argv)
         }
         if (!gpu) {
             for (int i = 0; i < WIDTH * HEIGHT; ++i)
-                pixels[i] = (Color) { 145, 173, 185, 255 };
+                pixels[i] = (BoatColor) { 145, 173, 185, 255 };
             bool ready = location->mapped
                 ? harbour_cpu(&harbour, &cpu, pixels, view, &e)
-                : renderer3d_begin(&cpu, pixels, WIDTH, HEIGHT, view, (Vector3) { -1, 3, 2 });
+                : renderer3d_begin(&cpu, pixels, WIDTH, HEIGHT, view, (BoatVec3) { -1, 3, 2 });
             if (!ready) {
                 result = 1;
                 break;
@@ -1295,14 +1300,14 @@ int main(int argc, char **argv)
             Transform3D identity = { .scale = { 1, 1, 1 } };
             if (!location->mapped)
                 renderer3d_draw_emissive_mesh(&cpu, &water.mesh, identity);
-            cpu.light_direction = Vector3Normalize((Vector3) { -1, 3, 2 });
+            cpu.light_direction = boat_vec3_norm((BoatVec3) { -1, 3, 2 });
             renderer3d_draw_mesh(&cpu, &solids.mesh, identity);
             boat_model_begin(&water_decal);
             const Mesh3D *water_receiver
                 = location->mapped ? &harbour.water.surface.mesh : &water.mesh;
-            if (!boat_cargo_decal(&water_decal, water_receiver,
-                    boat_vec3_to_rl(e.sandbox.cargo.position), NULL, 0, (Vector2) { 0 },
-                    shadow_review ? (Color) { 255, 0, 255, 255 } : (Color) { 0 })) {
+            if (!boat_cargo_decal(&water_decal, water_receiver, e.sandbox.cargo.position, NULL, 0,
+                    (BoatVec2) { 0 },
+                    shadow_review ? (BoatColor) { 255, 0, 255, 255 } : (BoatColor) { 0 })) {
                 result = 1;
                 break;
             }
@@ -1349,8 +1354,8 @@ int main(int argc, char **argv)
                 result = 1;
                 break;
             }
-            Camera3D ray = { view.position, view.target, view.up, view.vertical_fov * RAD2DEG,
-                CAMERA_PERSPECTIVE };
+            Camera3D ray = { boat_vec3_to_rl(view.position), boat_vec3_to_rl(view.target),
+                boat_vec3_to_rl(view.up), view.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
             BeginMode3D(ray);
             // Match the game's mirrored presentation basis, so starboard is screen-right
             // from behind the helm. The reflection reverses winding; depth still hides backs.
@@ -1379,9 +1384,9 @@ int main(int argc, char **argv)
                     water_receiver = &far_water;
                 }
             }
-            if (!boat_cargo_decal(&water_decal, water_receiver,
-                    boat_vec3_to_rl(e.sandbox.cargo.position), displace, boat_tick_seconds(e.tick),
-                    focus, shadow_review ? (Color) { 255, 0, 255, 255 } : (Color) { 0 })) {
+            if (!boat_cargo_decal(&water_decal, water_receiver, e.sandbox.cargo.position, displace,
+                    boat_tick_seconds(e.tick), boat_vec2_from_rl(focus),
+                    shadow_review ? (BoatColor) { 255, 0, 255, 255 } : (BoatColor) { 0 })) {
                 EndMode3D();
                 EndTextureMode();
                 result = 1;

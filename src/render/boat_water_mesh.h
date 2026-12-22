@@ -2,8 +2,8 @@
 #define PROTEUS_BOAT_WATER_MESH_H
 
 #include "core/boat_map.h"
+#include "core/boat_types.h"
 #include "core/boat_water.h"
-#include "raylib.h"
 
 // Presentation-side water geometry built from the shared water queries. Physics never reads it.
 
@@ -36,7 +36,7 @@ typedef struct {
 #define BOAT_WATER_INDEX_CELL 256.0f
 typedef struct {
     float cell;
-    Vector2 origin; // World X/Z of cell (0, 0).
+    BoatVec2 origin; // World X/Z of cell (0, 0).
     int columns, rows;
     unsigned int *first; // columns * rows + 1 offsets into list.
     unsigned int *list; // Water triangle indices per cell, ascending.
@@ -61,7 +61,7 @@ typedef struct {
     size_t patch_sources[2]; // Water triangles clipped by each patch's last rebuild.
     bool full_scan; // Review only: visit every water triangle, as before the index existed.
     BoatWaterMeshSurface patches[2]; // GPU rest patches: ordinary and arcade (fine) grid.
-    Vector2 patch_centers[2];
+    BoatVec2 patch_centers[2];
 } BoatWaterMeshCache;
 
 // Every returned mesh is borrowed from CACHE and stays valid until the next call on the same
@@ -74,7 +74,7 @@ const Mesh3D *boat_water_surface(
 // As above, but only water inside boxes VISIBLE accepts (min, max in mesh space, padded for the
 // wave height) is displaced and returned; NULL VISIBLE keeps everything. Kept triangles retain
 // their full-surface order and values.
-typedef bool (*BoatWaterMeshVisible)(void *context, Vector3 min, Vector3 max);
+typedef bool (*BoatWaterMeshVisible)(void *context, BoatVec3 min, BoatVec3 max);
 const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMapDescription *map,
     BoatWater water, double time, BoatWaterMeshVisible visible, void *context);
 // GPU-only rest topology, clipped to MAP's water. World X/Z, not simulation X.
@@ -82,9 +82,9 @@ const Mesh3D *boat_water_surface_visible(BoatWaterMeshCache *cache, const BoatMa
 #define BOAT_WATER_PATCH_FULL 48.0f
 #define BOAT_WATER_PATCH_RADIUS 80.0f
 const Mesh3D *boat_water_patch(
-    BoatWaterMeshCache *cache, const BoatMapDescription *map, Vector2 world_center);
+    BoatWaterMeshCache *cache, const BoatMapDescription *map, BoatVec2 world_center);
 const Mesh3D *boat_water_patch_arcade(
-    BoatWaterMeshCache *cache, const BoatMapDescription *map, Vector2 world_center);
+    BoatWaterMeshCache *cache, const BoatMapDescription *map, BoatVec2 world_center);
 // Free the cache's storage and leave it zeroed; safe on a zeroed or destroyed cache.
 void boat_water_mesh_cache_destroy(BoatWaterMeshCache *cache);
 

@@ -1,5 +1,6 @@
 #include "wake_velocity/wake_velocity_menu.h"
-#include "render/boat_ui.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
 #include "wake_velocity/wake_velocity_input.h"
 
 #include <stddef.h>
@@ -86,16 +87,19 @@ BoatMenuChoice boat_menu_update(
                                        : BOAT_MENU_LEAVE;
 }
 
-void boat_menu_draw(const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked)
+void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mouse_steering,
+    bool networked, bool fullscreen)
 {
-    BoatUiPalette palette = boat_ui_palette();
-    BeginMode2D(camera);
+    if (!canvas || !menu)
+        return;
+    BoatUiThemePalette palette = boat_ui_theme_palette();
     Rectangle first = row_bounds(menu, 0), last = row_bounds(menu, row_count(menu) - 1);
     int top = (int)first.y - 19, height = (int)(last.y + last.height - first.y) + 24;
-    DrawRectangle(52, top, 216, height, palette.panel);
-    DrawRectangleLines(52, top, 216, height, palette.edge);
+    boat_ui_canvas_fill_rect_i(canvas, 52, top, 216, height, palette.panel);
+    boat_ui_canvas_stroke_rect_i(canvas, 52, top, 216, height, palette.edge);
     const char *heading = networked ? "ROOM MENU" : "PAUSED";
-    boat_ui_text(heading, (WIDTH - boat_ui_width(heading, 10)) / 2, top + 5, 10, palette.text);
+    boat_ui_canvas_text(canvas, heading,
+        (WIDTH - boat_ui_canvas_text_width(canvas, heading, 10)) / 2, top + 5, 10, palette.text);
     static const char *labels[ROWS] = { "RESUME", "STEERING", "CONTROLS",
 #if !defined(__EMSCRIPTEN__)
         "FULLSCREEN",
@@ -103,28 +107,33 @@ void boat_menu_draw(const BoatMenu *menu, Camera2D camera, bool mouse_steering, 
         "", "", "" }; // RETURN, RESET and LEAVE use the caller's labels.
     for (int i = 0; i < row_count(menu); ++i) {
         Rectangle row = row_bounds(menu, i);
+        BoatRect row_r = { row.x, row.y, row.width, row.height };
         int choice = row_at(menu, i);
         bool active = i == menu->selected;
         if (active) {
-            DrawRectangleRec(row, palette.selected);
-            DrawRectangleLinesEx(row, 1, palette.edge);
+            boat_ui_canvas_fill_rect(canvas, row_r, palette.selected);
+            boat_ui_canvas_stroke_rect(canvas, row_r, 1.0f, palette.edge);
             for (int j = 0; j < 3; ++j)
-                DrawLine(66 + j, (int)row.y + 4 + j, 66 + j, (int)row.y + 9 - j, palette.accent);
+                boat_ui_canvas_draw_line_i(
+                    canvas, 66 + j, (int)row.y + 4 + j, 66 + j, (int)row.y + 9 - j, palette.accent);
         }
-        Color ink = active ? palette.selected_text : palette.text;
-        boat_ui_text(choice == ROW_LEAVE ? menu->leave_label
-                : choice == ROW_RESET    ? menu->reset_label
-                : choice == ROW_RETURN   ? menu->return_label
-                                         : labels[choice],
+        BoatColor ink = active ? palette.selected_text : palette.text;
+        boat_ui_canvas_text(canvas,
+            choice == ROW_LEAVE        ? menu->leave_label
+                : choice == ROW_RESET  ? menu->reset_label
+                : choice == ROW_RETURN ? menu->return_label
+                                       : labels[choice],
             87, (int)row.y + 2, 10, ink);
 #if !defined(__EMSCRIPTEN__)
         if (choice == ROW_FULLSCREEN)
-            boat_ui_text(IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE) ? "< ON >" : "< OFF >", 162,
-                (int)row.y + 2, 10, ink);
+            boat_ui_canvas_text(
+                canvas, fullscreen ? "< ON >" : "< OFF >", 162, (int)row.y + 2, 10, ink);
+#else
+        (void)fullscreen;
 #endif
         if (choice == ROW_STEERING)
-            boat_ui_text(
-                mouse_steering ? "< MOUSE >" : "< KEYBOARD >", 162, (int)row.y + 2, 10, ink);
+            boat_ui_canvas_text(canvas, mouse_steering ? "< MOUSE >" : "< KEYBOARD >", 162,
+                (int)row.y + 2, 10, ink);
     }
     int selected_row = row_at(menu, menu->selected);
     const char *hint = selected_row == ROW_RESET
@@ -134,8 +143,20 @@ void boat_menu_draw(const BoatMenu *menu, Camera2D camera, bool mouse_steering, 
         : networked && menu->room_hint ? menu->room_hint
         : networked                    ? "THE ROOM KEEPS RUNNING; YOUR BOAT IDLES"
                                        : "P / ESC: RESUME";
-    int x = (WIDTH - boat_ui_width(hint, 10)) / 2, y = top + height + 3;
-    DrawRectangle(x - 3, y - 1, boat_ui_width(hint, 10) + 6, 12, palette.shadow);
-    boat_ui_text(hint, x, y + 1, 10, palette.hint);
+    int hint_w = boat_ui_canvas_text_width(canvas, hint, 10);
+    int x = (WIDTH - hint_w) / 2, y = top + height + 3;
+    boat_ui_canvas_fill_rect_i(canvas, x - 3, y - 1, hint_w + 6, 12, palette.shadow);
+    boat_ui_canvas_text(canvas, hint, x, y + 1, 10, palette.hint);
+}
+
+void boat_menu_draw(const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked)
+{
+    bool fullscreen = false;
+#if !defined(__EMSCRIPTEN__)
+    fullscreen = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+#endif
+    BeginMode2D(camera);
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(WIDTH, HEIGHT);
+    boat_menu_draw_canvas(&canvas, menu, mouse_steering, networked, fullscreen);
     EndMode2D();
 }

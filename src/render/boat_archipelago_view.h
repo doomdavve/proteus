@@ -20,7 +20,7 @@ void boat_archipelago_lanterns_evaluate(
     const BoatGeneratedWorld *world, double time, WaterfrontSceneFrame *frame);
 
 typedef struct {
-    Vector3 position; // Simulation coordinates, before renderer reflection.
+    BoatVec3 position; // Simulation coordinates, before renderer reflection.
     float heading;
     bool walking;
 } BoatArchipelagoResidentPose;
@@ -35,6 +35,6 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
 // from it, so a second world draws its own berths, vessels, residents, gulls and lights.
 // SALTVIK is the borrowed view at this tick. NULL leaves out the pilot and its props.
 void boat_archipelago_evaluate(const BoatGeneratedWorld *world, BoatWater water, double time,
-    Vector3 player, Vector3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame);
+    BoatVec3 player, BoatVec3 velocity, const Saltvik *saltvik, WaterfrontSceneFrame *frame);
 
 #endif

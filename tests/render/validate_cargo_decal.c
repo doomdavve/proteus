@@ -16,7 +16,7 @@
         }                                                                                          \
     } while (0)
 
-static bool same_color3(Vector3 a, Vector3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static bool same_color3(BoatVec3 a, BoatVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 int main(void)
 {
@@ -41,8 +41,9 @@ int main(void)
                 boat_pose_attachment(&b, receiver.vertices[triangle.vertices[2]]), triangle.color);
         }
         boat_model_begin(&out);
-        Vector3 cargo = { .65f, 1.4f, -2.35f };
-        CHECK(boat_cargo_decal(&out, &posed.mesh, cargo, NULL, 0, (Vector2) { 0 }, (Color) { 0 }));
+        BoatVec3 cargo = { .65f, 1.4f, -2.35f };
+        CHECK(boat_cargo_decal(
+            &out, &posed.mesh, cargo, NULL, 0, (BoatVec2) { 0 }, (BoatColor) { 0 }));
         CHECK(out.mesh.triangle_count > 0 && !out.overflow);
         for (size_t i = 0; i < out.mesh.triangle_count * 3; ++i) {
             Vector3 p = boat_vec3_to_rl(out.vertices[i]);
@@ -64,7 +65,7 @@ int main(void)
         (BoatVec3) { 1, 0, -1 }, boat_color_from_rl(BLUE));
     boat_model_begin(&out);
     CHECK(boat_cargo_decal(
-        &out, &receiver.mesh, (Vector3) { 0, 2, 0 }, NULL, 0, (Vector2) { 0 }, (Color) { 0 }));
+        &out, &receiver.mesh, (BoatVec3) { 0, 2, 0 }, NULL, 0, (BoatVec2) { 0 }, (BoatColor) { 0 }));
     CHECK(out.mesh.triangle_count > 0);
     for (size_t i = 0; i < out.mesh.triangle_count * 3; ++i) {
         BoatVec3 p = out.vertices[i];
@@ -73,12 +74,12 @@ int main(void)
     }
     boat_model_begin(&out);
     CHECK(boat_cargo_decal(
-        &out, &receiver.mesh, (Vector3) { 5, 2, 5 }, NULL, 0, (Vector2) { 0 }, (Color) { 0 }));
+        &out, &receiver.mesh, (BoatVec3) { 5, 2, 5 }, NULL, 0, (BoatVec2) { 0 }, (BoatColor) { 0 }));
     CHECK(!out.mesh.triangle_count);
     // Geometry above the projector's bottom is not a receiving surface.
     boat_model_begin(&out);
-    CHECK(boat_cargo_decal(
-        &out, &receiver.mesh, (Vector3) { 0, -2, 0 }, NULL, 0, (Vector2) { 0 }, (Color) { 0 }));
+    CHECK(boat_cargo_decal(&out, &receiver.mesh, (BoatVec3) { 0, -2, 0 }, NULL, 0, (BoatVec2) { 0 },
+        (BoatColor) { 0 }));
     CHECK(!out.mesh.triangle_count);
     // The work solids' ambient floor is bit-identical by day, when window_light is zero.
     WaterfrontLighting day = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);

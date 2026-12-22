@@ -14,6 +14,7 @@
 
 #include "core/boat_model.h"
 #include "core/boat_view_state.h"
+#include "render/boat_ui_canvas.h"
 #include "render/boat_view.h"
 #include "session/boat_session.h"
 #include "session/boat_work_local.h"
@@ -105,6 +106,8 @@ void wake_work_sync(WakeWork *work, BoatSession *game);
 const BoatViewProps *wake_work_props(WakeWork *work);
 // The job's rows, the work status and guidance, the target marker, the notice and the save
 // marks, drawn over the game's HUD. Counts down the SAVED mark one presentation frame.
+void wake_work_hud_canvas(BoatUiCanvas *canvas, WakeWork *work,
+    const WakeWorkProjection *projection, int width, int height);
 void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height);
 
 #endif

@@ -1,0 +1,896 @@
+{
+  "schema_version": 1,
+  "shadercross": {
+    "repo": "https://github.com/libsdl-org/SDL_shadercross",
+    "commit": "45ffcfb83004651755c816c196666d0d7456ee63",
+    "tarball_url": "https://codeload.github.com/libsdl-org/SDL_shadercross/tar.gz/45ffcfb83004651755c816c196666d0d7456ee63",
+    "tarball_sha256": "9c8b1ac4d5f69105af81ab21a5e3720c5acc2beca63a2c3b58f60b9a7f6b820a"
+  },
+  "includes": [],
+  "c_bundle": {
+    "header": "src/render/gpu_sdl_shaders_gen.h",
+    "header_sha256": "30364e187d4e196e4568c9b25b6bdb3aa03f08d24f8b1443ba1975ee512e188f"
+  },
+  "shaders": [
+    {
+      "id": "present.vert",
+      "enum_id": "GPU_SDL_SHADER_PRESENT_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/present.vert.hlsl",
+      "source_sha256": "f105cfb27df28d794f0a63a6cdbf3904683707944551c7af67e210364b87b2ea",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/present.vert.msl",
+          "size": 800,
+          "sha256": "72bce2af59a250918054e05e1a0eaeb026df80bbed99f8df2ca1eb6a445f611e"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/present.vert.spv",
+          "size": 1244,
+          "sha256": "33e65bf047a6c9d097c27ac01f49c4e41de20275b8c2fc4741a4e9723be9e076"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/present.vert.dxil",
+          "size": 3692,
+          "sha256": "c3927a0b526048967a9cbd4636fb665e7f798ef398f63078435cc6e8acff3915"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/present.vert.json",
+          "size": 306,
+          "sha256": "f4220e8b73dc6839a405e54a42b6c0a2c83388580d32968ada6a36916b463843"
+        }
+      }
+    },
+    {
+      "id": "present.frag",
+      "enum_id": "GPU_SDL_SHADER_PRESENT_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/present.frag.hlsl",
+      "source_sha256": "e13f5aa59f1996fa969d73e59e78802c8d5a122cbb6d10d49703b220693a1afd",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 1,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/present.frag.msl",
+          "size": 598,
+          "sha256": "57c2f17cc61b770fba9ac70fa70ab427aa605ab941dae93b344e7a83b571f1c5"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/present.frag.spv",
+          "size": 1056,
+          "sha256": "0defcc85570de2acada3c5c2b42bdb93036a4ed954a35c5cbcadc5cf18e27b0b"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/present.frag.dxil",
+          "size": 4064,
+          "sha256": "7e0fdbf5976ee3cdd1b859fba39090a66ddf7d73bbb5ba03091ebfa43edbb5e0"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/present.frag.json",
+          "size": 242,
+          "sha256": "9beeefaccf4b0fdd80d905504b595a7f16e479330245a873a28709ab93485702"
+        }
+      }
+    },
+    {
+      "id": "sky.vert",
+      "enum_id": "GPU_SDL_SHADER_SKY_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/sky.vert.hlsl",
+      "source_sha256": "47b2c6f5adb1eb7439a01e80279dde8a2b03eb41b2067bf8202e9ef71c1ee3c5",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 0
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/sky.vert.msl",
+          "size": 496,
+          "sha256": "a982b7b6268664647e7db113f6fc7ba35ad01fb5dee3ba58569f19e571305dd1"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/sky.vert.spv",
+          "size": 620,
+          "sha256": "50663fcf7726cefe5656faf5648a4c20a834c4086438c82fd16a6ec65a986b87"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/sky.vert.dxil",
+          "size": 3072,
+          "sha256": "50051412f8fc72ebc19219a64c02effe33d0c27ce2cb124f9d36b339a6a24795"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/sky.vert.json",
+          "size": 306,
+          "sha256": "b23911184b760c0b60da0644d945194a7e7b946cb4a99f4dbdb3ca14f11a4e9d"
+        }
+      }
+    },
+    {
+      "id": "sky.frag",
+      "enum_id": "GPU_SDL_SHADER_SKY_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/sky.frag.hlsl",
+      "source_sha256": "d8821aed7d535cf848aa61877f9a3cdf198583141ec372093ea5457ce153f344",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 1,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/sky.frag.msl",
+          "size": 16264,
+          "sha256": "547a777cc175556987ceda9eb7b37b82697c0a139a27e28693ce75815fa3bb8c"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/sky.frag.spv",
+          "size": 18492,
+          "sha256": "13c5409eb14e6882dfdb450cc67d570a2842f96cbe6e0682a02f669ad5a79e58"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/sky.frag.dxil",
+          "size": 11232,
+          "sha256": "e453f55251e9b263608e2815ce0b4b10875c7f8662726d43e05d50182bffa564"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/sky.frag.json",
+          "size": 242,
+          "sha256": "9beeefaccf4b0fdd80d905504b595a7f16e479330245a873a28709ab93485702"
+        }
+      }
+    },
+    {
+      "id": "shadow.vert",
+      "enum_id": "GPU_SDL_SHADER_SHADOW_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/shadow.vert.hlsl",
+      "source_sha256": "f970163384ca325d63cb8712c39629c6f51841a210465cfcee77dc016bc93ef7",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/shadow.vert.msl",
+          "size": 847,
+          "sha256": "49a5ed2c44cc65a11d261cf94985c1cb56b493ba7369e84dc049d1da3ae43338"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/shadow.vert.spv",
+          "size": 1304,
+          "sha256": "72ab072a3d38b62c832de9d6cc59fa735944c1906e7ed1d51bcda03441db002a"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/shadow.vert.dxil",
+          "size": 4572,
+          "sha256": "8e7bcc586e55aed2503e90b1cbe8686b631679bbe3e234ad417f7dac1da590cc"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/shadow.vert.json",
+          "size": 437,
+          "sha256": "e1c293c1c945eb696675f3349db260d7b7f96429f9c0199f6549d451b090190c"
+        }
+      }
+    },
+    {
+      "id": "shadow.frag",
+      "enum_id": "GPU_SDL_SHADER_SHADOW_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/shadow.frag.hlsl",
+      "source_sha256": "eec22aa8de1967a1cbfdcde31ed1eca0f52558072a5fc5d5340c8dbd0adc1fa2",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 0
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/shadow.frag.msl",
+          "size": 99,
+          "sha256": "15ca032bb6d456bdf99f0fc45e3ab0379814b04eda92ff10415ba650242369a2"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/shadow.frag.spv",
+          "size": 156,
+          "sha256": "7fcf5b0fcb54a0f3e18857c20d1bb891de8c835761cdc590cb867921382f74ec"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/shadow.frag.dxil",
+          "size": 2024,
+          "sha256": "55ca9bc66babae5574554a3fb59e4674c4a3b8b05a93f7386426da707ed91800"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/shadow.frag.json",
+          "size": 114,
+          "sha256": "a1dbd45f736b1e08ceab2191fea07daed473c9b367fca13de39818534ef1aa90"
+        }
+      }
+    },
+    {
+      "id": "city.vert",
+      "enum_id": "GPU_SDL_SHADER_CITY_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/city.vert.hlsl",
+      "source_sha256": "af00c4cbea2b8c7781aab17652c19d6042920ec8567af3d16110f90bb8cb0954",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/city.vert.msl",
+          "size": 2695,
+          "sha256": "883bf130e5719f615d85199cc34f9398f486514c98a2388dc998623088b35eeb"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/city.vert.spv",
+          "size": 3836,
+          "sha256": "71e8f873d213a1a1570d9202f131a42d64d39e10c7172528d516ac8dac26b362"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/city.vert.dxil",
+          "size": 8136,
+          "sha256": "b19e74c0d955e9aff36ff2bd2b3d6e9abe2669391ea523d5c46702ca99d060fe"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/city.vert.json",
+          "size": 1481,
+          "sha256": "59a9af396d0aac243a96a3dc0b5f6953df0f840c12c33262c5e6e2f7f7c9819d"
+        }
+      }
+    },
+    {
+      "id": "city.frag",
+      "enum_id": "GPU_SDL_SHADER_CITY_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/city.frag.hlsl",
+      "source_sha256": "0f54d505f66fcda39f9185782534ee186516ce84ea5b55d3f1b828162c7fd14d",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 5,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 2
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/city.frag.msl",
+          "size": 67978,
+          "sha256": "93f81c90caec89093826cc351e434b3a7645b2a97c5b5f7a11a9f6125a874ee0"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/city.frag.spv",
+          "size": 58752,
+          "sha256": "21a2154e1259d7e9ee13f342a58e20256238388210d0211a3c192b334d743ab4"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/city.frag.dxil",
+          "size": 25352,
+          "sha256": "108d8eaa2d9910ead936c76c3e453e81ac29f7dc8f88832d1c43609256b9c8a8"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/city.frag.json",
+          "size": 690,
+          "sha256": "fb5c6d63bbbba1391c2a2fc658ddb08ccb474d15bd7c0bd9e669084f9ee8e5ac"
+        }
+      }
+    },
+    {
+      "id": "water.vert",
+      "enum_id": "GPU_SDL_SHADER_WATER_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/water.vert.hlsl",
+      "source_sha256": "090581e315b51049b4c73685d2c81d5bd6b815a23acb001d638f9b85c149c071",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 1,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 2
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/water.vert.msl",
+          "size": 18411,
+          "sha256": "eea8912250d08f072f40928c099a4bda55c6aa58506ccb9879c0ec12a0c87afa"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/water.vert.spv",
+          "size": 18108,
+          "sha256": "e488bb5c4bf60a629c85ad52eb31b5c6020305acfce8705800dbd2b368dc90cc"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/water.vert.dxil",
+          "size": 11600,
+          "sha256": "c3495aefbbe1d1e1bdc3f8bada248dd5390dd4db7670d90022a3792037b24e60"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/water.vert.json",
+          "size": 634,
+          "sha256": "97ef5e779c33cc0e79eb9eecd1a7830516c9b37194858dac9c81254f5e1942ea"
+        }
+      }
+    },
+    {
+      "id": "water.frag",
+      "enum_id": "GPU_SDL_SHADER_WATER_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/water.frag.hlsl",
+      "source_sha256": "e0fd8352799900c9f2b55e625dd36b11a47a1eb03d474ea3f785cc08f52cce71",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 11,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 2
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/water.frag.msl",
+          "size": 96232,
+          "sha256": "8ca7ae3bb17f9e6e53c4c7c71226fc6ecafb5bad142b8d0cbf59177cc33721d0"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/water.frag.spv",
+          "size": 82688,
+          "sha256": "d217cbb169e2266000035408e55b8188d29c5b49e54c98333f95587b15967683"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/water.frag.dxil",
+          "size": 37012,
+          "sha256": "fc8f37fe2c36fdcf9285b69a8f9722972ef39b10cc50a59c510a5c573fc95a05"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/water.frag.json",
+          "size": 438,
+          "sha256": "fae9eeeab4e6af5e400f13d7c599f3c38f6bc7cd4bcb03996e56cf2c5f9280e8"
+        }
+      }
+    },
+    {
+      "id": "wake_stamp.vert",
+      "enum_id": "GPU_SDL_SHADER_WAKE_STAMP_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/wake_stamp.vert.hlsl",
+      "source_sha256": "7cfa3242b49c98462ff7d1d38d5f5e430361d623c37b1bb31c7642bb7a03e312",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.vert.msl",
+          "size": 796,
+          "sha256": "f1af4cb2b9380084456207ef2c978e751b4901937dac9345a93cd8ac3f0a6f8f"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.vert.spv",
+          "size": 1216,
+          "sha256": "6c9c57930182a03c5b45fe23e3446531741fd0c0b370dcdcf11e4237f9eb3989"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.vert.dxil",
+          "size": 4264,
+          "sha256": "118c48d0cef1f1608e02e979529b65f9159f435e6ab22907f75f0db4d62750a0"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.vert.json",
+          "size": 433,
+          "sha256": "88400dc06483c00119a8374bc1775ada5f16aa6351bb022a6355ac155438c940"
+        }
+      }
+    },
+    {
+      "id": "wake_stamp.frag",
+      "enum_id": "GPU_SDL_SHADER_WAKE_STAMP_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/wake_stamp.frag.hlsl",
+      "source_sha256": "d0666ba10daf7b5bf101c9f6b8716249178a69e003e0b33c96155cdd1c0042ff",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 2,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.frag.msl",
+          "size": 5600,
+          "sha256": "b265640fd331159694b352596c4cb0241e8ed2f4cf15fff5d1f377e3b9b203b6"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.frag.spv",
+          "size": 7132,
+          "sha256": "a1c7867c2327320b821c4a0a17a247d5605fc2210a3b7ff67a293221d8a2615b"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.frag.dxil",
+          "size": 6636,
+          "sha256": "8037cd3afbb8c878d3f40b0ceafb1c12869f70adaaec629b570468089a253b7a"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.frag.json",
+          "size": 304,
+          "sha256": "328bf2f18b74899d7ff2505868ea580615b2d6cea593ea157977b05ee70de5b0"
+        }
+      }
+    },
+    {
+      "id": "water_history.vert",
+      "enum_id": "GPU_SDL_SHADER_WATER_HISTORY_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/water_history.vert.hlsl",
+      "source_sha256": "012b8f3d25f0de1b7858b2ce884d8c3b6386e85c1822a6e72d1c32de293404af",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/water_history.vert.msl",
+          "size": 514,
+          "sha256": "d37c8f09756946778ad53f2cd1823d3e7118cc5880b68b025bf2fa3751f2075b"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/water_history.vert.spv",
+          "size": 800,
+          "sha256": "775ebf66f97b31a1009680e8f5ec01dd76d3244004a786999890acea284d4654"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/water_history.vert.dxil",
+          "size": 3732,
+          "sha256": "0f469fdd419e52f26bdeeb5eb929ad5ef6dd61af9c95fc4793d43cba461639db"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/water_history.vert.json",
+          "size": 177,
+          "sha256": "67b609e186fd04968bf67d7a34fa21ac7e738f9a785719ec3830afb17ff5bb09"
+        }
+      }
+    },
+    {
+      "id": "water_history.frag",
+      "enum_id": "GPU_SDL_SHADER_WATER_HISTORY_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/water_history.frag.hlsl",
+      "source_sha256": "ad6fd5392f3580930e41468570ba093257df562223009a485b59755d46d1e1ea",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 3,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/water_history.frag.msl",
+          "size": 23767,
+          "sha256": "7cd45003bc6ddaf28a633f450ff29faa4420d4d69565ff3080e3ace4ae000891"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/water_history.frag.spv",
+          "size": 20036,
+          "sha256": "d5748292f525b1958b47982a7c51f42a0b8afbb7fa31a5ea4537a6fd8ba5737f"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/water_history.frag.dxil",
+          "size": 8456,
+          "sha256": "48bcfc983fcd3b8c98715c4a78b18d74d7af5cc80f8f1802e872085a29fd9354"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/water_history.frag.json",
+          "size": 179,
+          "sha256": "15aa3cd420c4e6ba4d3935421db2be359894b9331395f67be5200bd15bb5f761"
+        }
+      }
+    },
+    {
+      "id": "post.vert",
+      "enum_id": "GPU_SDL_SHADER_POST_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/post.vert.hlsl",
+      "source_sha256": "2f526e39b114a863899339518d7ad7cfc3d2d9f4fec96f660da5f30bccf0b9b7",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 0
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/post.vert.msl",
+          "size": 496,
+          "sha256": "a982b7b6268664647e7db113f6fc7ba35ad01fb5dee3ba58569f19e571305dd1"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/post.vert.spv",
+          "size": 620,
+          "sha256": "50663fcf7726cefe5656faf5648a4c20a834c4086438c82fd16a6ec65a986b87"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/post.vert.dxil",
+          "size": 3072,
+          "sha256": "50051412f8fc72ebc19219a64c02effe33d0c27ce2cb124f9d36b339a6a24795"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/post.vert.json",
+          "size": 306,
+          "sha256": "b23911184b760c0b60da0644d945194a7e7b946cb4a99f4dbdb3ca14f11a4e9d"
+        }
+      }
+    },
+    {
+      "id": "post.frag",
+      "enum_id": "GPU_SDL_SHADER_POST_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/post.frag.hlsl",
+      "source_sha256": "677fe3d5ec84ac08772770a6467d71f5f224ad1861c41f2a24244560cf71c4cb",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 2,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/post.frag.msl",
+          "size": 6606,
+          "sha256": "2e88fc94d78e500e576ecb18c55d9e41a4ff1747f3fb8096f61d05ebb4f9e954"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/post.frag.spv",
+          "size": 9548,
+          "sha256": "ebbfb6f0c1c6a00295cbc3f32158fffa6784d1056ae21059d2403755ac40a875"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/post.frag.dxil",
+          "size": 7008,
+          "sha256": "1d0926b10c2a1932307f73be790f22c9ed51016face8f2101b61fca6d3b9982a"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/post.frag.json",
+          "size": 242,
+          "sha256": "3a4cdda0a062cdafd99f892b783619669fc3576c76b501f0ae258aa26cdb289e"
+        }
+      }
+    },
+    {
+      "id": "downsample.vert",
+      "enum_id": "GPU_SDL_SHADER_DOWNSAMPLE_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/downsample.vert.hlsl",
+      "source_sha256": "b871868d6b8297132ef297ccc202d858ec595877e29200f1908cf314e18986f2",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 0
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/downsample.vert.msl",
+          "size": 496,
+          "sha256": "a982b7b6268664647e7db113f6fc7ba35ad01fb5dee3ba58569f19e571305dd1"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/downsample.vert.spv",
+          "size": 620,
+          "sha256": "50663fcf7726cefe5656faf5648a4c20a834c4086438c82fd16a6ec65a986b87"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/downsample.vert.dxil",
+          "size": 3072,
+          "sha256": "50051412f8fc72ebc19219a64c02effe33d0c27ce2cb124f9d36b339a6a24795"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/downsample.vert.json",
+          "size": 306,
+          "sha256": "b23911184b760c0b60da0644d945194a7e7b946cb4a99f4dbdb3ca14f11a4e9d"
+        }
+      }
+    },
+    {
+      "id": "downsample.frag",
+      "enum_id": "GPU_SDL_SHADER_DOWNSAMPLE_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/downsample.frag.hlsl",
+      "source_sha256": "4315e442d5899a8d358ad158426fe57969f9c65f612c4b971d9c2d01885c4865",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 1,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 0
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/downsample.frag.msl",
+          "size": 1989,
+          "sha256": "8c5fbd76475ae3f3522045e9587b54e929f219459f906452f5111095054e9da5"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/downsample.frag.spv",
+          "size": 3920,
+          "sha256": "4fd8cda0c46a06ad89238bf3544f5714c63d7a8c847f219c29879caec30c44fc"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/downsample.frag.dxil",
+          "size": 5092,
+          "sha256": "6b162df0c24a22dfb198ee230e026be582285ecc11ddc141f673d8d7f63e89cd"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/downsample.frag.json",
+          "size": 242,
+          "sha256": "1a1bb85d64de659684f59f3e7fee05320dfa5b99a730b91f3ccf5e1346548d33"
+        }
+      }
+    },
+    {
+      "id": "console_blur.vert",
+      "enum_id": "GPU_SDL_SHADER_CONSOLE_BLUR_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/console_blur.vert.hlsl",
+      "source_sha256": "31229879432b2754dd8fbab2a5674552410061111da6925f28ea6fdc44b8e3da",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/console_blur.vert.msl",
+          "size": 926,
+          "sha256": "b8f84745794c0794abf6ddb4854ef93c6dbc2e5f0ce80d216dfd59ece1d4425f"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/console_blur.vert.spv",
+          "size": 1412,
+          "sha256": "ce9a673cae08d15c1e0c401fe550fd0f890bae4af86848978f3503224c90c617"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/console_blur.vert.dxil",
+          "size": 3796,
+          "sha256": "03b9be3c329ba3137be4ae490491d75421e669f1ce58dd3b2612f0cf330ebcf7"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/console_blur.vert.json",
+          "size": 241,
+          "sha256": "9aff08f4db7005209bfac094cf55928b628af9884dbd62891fb4e1c049e6208a"
+        }
+      }
+    },
+    {
+      "id": "console_blur.frag",
+      "enum_id": "GPU_SDL_SHADER_CONSOLE_BLUR_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/console_blur.frag.hlsl",
+      "source_sha256": "1e1beed131921d9c6337f98acccb6beb640b611690e3bd4bc5e6f0ecdcf5da4b",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 1,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/console_blur.frag.msl",
+          "size": 2171,
+          "sha256": "5da7ffd112c930856f804e1398891c4b7945feef789dddb9fa523d07560c9103"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/console_blur.frag.spv",
+          "size": 3536,
+          "sha256": "e1b764e0233e0a91120a16e12719568a8dcf7a43980729319521da902b996d2e"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/console_blur.frag.dxil",
+          "size": 5268,
+          "sha256": "99edcdf31ff8627f3783f95f01d5577d514d3fc44cfba2b92fa01e1d6c304136"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/console_blur.frag.json",
+          "size": 242,
+          "sha256": "9beeefaccf4b0fdd80d905504b595a7f16e479330245a873a28709ab93485702"
+        }
+      }
+    },
+    {
+      "id": "fixture.vert",
+      "enum_id": "GPU_SDL_SHADER_FIXTURE_VERT",
+      "stage": "vertex",
+      "source": "assets/shaders/sdl/fixture.vert.hlsl",
+      "source_sha256": "fba4d9cf15d18fddf0d927946b3882b16aaea4b94cb28f8508c960d4b0cf9e11",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/fixture.vert.msl",
+          "size": 781,
+          "sha256": "556f421acd4cf2da3ed7d8cfa309015ead96799b1ea6bd300f75c5757f174298"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/fixture.vert.spv",
+          "size": 1132,
+          "sha256": "8583fb98b17d138b7b6e117f476d66705bb00f2f62ebcab4ee76e21a015d6ed2"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/fixture.vert.dxil",
+          "size": 4248,
+          "sha256": "05ca41035aef7f82d461c6350e9e790756c1b2ebb3a0ddabe268ebbdd3b92f31"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/fixture.vert.json",
+          "size": 437,
+          "sha256": "88b93321de03838f2b153aaea0ca58a619dd84e6d8aa637f7d3d33e9b5c67d1a"
+        }
+      }
+    },
+    {
+      "id": "fixture.frag",
+      "enum_id": "GPU_SDL_SHADER_FIXTURE_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/fixture.frag.hlsl",
+      "source_sha256": "4e168ccc48445400e1146b42e1b6554f68111ede32b3bb708eca77a1b45a3efe",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 1,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/fixture.frag.msl",
+          "size": 685,
+          "sha256": "88715169b2bc13ea888c601d3b471b72831264d0b51380139b091899906eab6d"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/fixture.frag.spv",
+          "size": 1176,
+          "sha256": "70b8ddc4134f00f1282d69852fdf8013a064686cf3b5989a2d50f30ad668b879"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/fixture.frag.dxil",
+          "size": 4276,
+          "sha256": "7ff29c2afaa0d355c0e1396ff0b90d6971c679e5168f1cc39bf5bc4a757755a8"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/fixture.frag.json",
+          "size": 307,
+          "sha256": "fcd59b98ce7185aacd5a4a5c29376e37e5f1befbe86d18e939c9004b6ba0844f"
+        }
+      }
+    }
+  ]
+}

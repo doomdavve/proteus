@@ -208,7 +208,7 @@ int main(void)
     assert(!boat_skin_mesh(0, (BoatSkinPart)99));
     BoatModel custom;
     BoatSkinPalette palette = boat_skin_palette(0);
-    palette.hull = (Color) { 3, 7, 11, 255 };
+    palette.hull = (BoatColor) { 3, 7, 11, 255 };
     bool generated = boat_skin_generate(&custom, palette, BOAT_SKIN_HULL);
     assert(generated);
     bool found = false;

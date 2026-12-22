@@ -4,6 +4,9 @@
 #include "render/renderer_gpu.h"
 #include "rlgl.h"
 #include "support/boat_test_scenery.h"
+#if !defined(__EMSCRIPTEN__)
+#include "tools/review_sdl_host.h"
+#endif
 
 #include <limits.h>
 #include <math.h>
@@ -86,6 +89,7 @@ typedef struct {
     bool shadow_map_view;
     int shadow_map_size;
     float time;
+    bool renderer_sdl;
 } FixtureOptions;
 
 static const FixtureSize SUPPORTED_SIZES[] = {
@@ -117,6 +121,7 @@ static void print_usage(const char *program)
     printf("  --reflections on|off    city water-reflection diagnostic switch (default: on)\n");
     printf("  --shadow-resolution N   directional-shadow map size: 512 or 1024 (default: 1024)\n");
     printf("  --shadow-map            export/present the light-frustum depth-map diagnostic\n");
+    printf("  --renderer gpu|sdl      select backend (default: gpu)\n");
 }
 
 static bool parse_count(const char *text, int *value)
@@ -238,6 +243,16 @@ static bool parse_options(int argc, char **argv, FixtureOptions *options)
         } else if (strcmp(argv[i], "--time") == 0 && i + 1 < argc) {
             if (!parse_time(argv[++i], &options->time)) {
                 fprintf(stderr, "Invalid scene time: %s\n", argv[i]);
+                return false;
+            }
+        } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
+            const char *name = argv[++i];
+            if (strcmp(name, "sdl") == 0) {
+                options->renderer_sdl = true;
+            } else if (strcmp(name, "gpu") == 0) {
+                options->renderer_sdl = false;
+            } else {
+                fprintf(stderr, "Unsupported renderer: %s\n", name);
                 return false;
             }
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -575,7 +590,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
     for (size_t size = 0; ok && size < sizeof(sizes) / sizeof(*sizes); ++size) {
         int width = sizes[size].width, height = sizes[size].height;
         RenderTexture2D target = LoadRenderTexture(width, height);
-        Color *reference = malloc((size_t)width * height * sizeof(*reference));
+        BoatColor *reference = malloc((size_t)width * height * sizeof(*reference));
         if (!IsRenderTextureValid(target) || !reference) {
             if (target.id)
                 UnloadRenderTexture(target);
@@ -594,7 +609,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
         // The plain panorama, then an A3.5 squall's cloud and rain ahead, high above the map.
         for (int squall = 0; ok && squall < 2; ++squall) {
             if (squall) {
-                frame.camera.target = (Vector3) { 60, 2012, -75 };
+                frame.camera.target = (BoatVec3) { 60, 2012, -75 };
                 frame.squall = (WaterfrontSquall) { .centre = { 1300, -1600 },
                     .radius = 800,
                     .base = 1960,
@@ -605,7 +620,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
                 reference, width, height, frame.camera, frame.squall, &frame.lighting, frame.time);
             if (squall) {
                 // The case must show the squall: compare with the plain panorama.
-                Color *plain = malloc((size_t)width * height * sizeof(*plain));
+                BoatColor *plain = malloc((size_t)width * height * sizeof(*plain));
                 int changed = 0;
                 if (plain) {
                     waterfront_sky_draw_at(plain, width, height, frame.camera,
@@ -644,7 +659,7 @@ static bool verify_sky_targets(WaterfrontGpuScene *scene)
                     int probes = 0, mismatches = 0;
                     for (int y = 8; y < height - 8; y += 7)
                         for (int x = 8; x < width - 8; x += 7) {
-                            Color expected = reference[y * width + x];
+                            BoatColor expected = reference[y * width + x];
                             Color actual = GetImageColor(image, x, y);
                             // Allow a few panorama-texel boundary differences from float precision.
                             if (abs(actual.r - expected.r) > 3 || abs(actual.g - expected.g) > 3
@@ -688,7 +703,7 @@ static void sky_fixture_frame(WaterfrontSceneFrame *frame, int view)
     frame->squall = (WaterfrontSquall) { 0 };
     // Looking up from 2 km with a 25 m far plane keeps every pixel in the sky.
     frame->camera = (View3D) { .position = { 0, 2000, 0 },
-        .target = view ? (Vector3) { 0, 2100, -100 } : (Vector3) { 80, 2100, -100 },
+        .target = view ? (BoatVec3) { 0, 2100, -100 } : (BoatVec3) { 80, 2100, -100 },
         .up = { 0, 1, 0 },
         .vertical_fov = 55 * DEG2RAD,
         .near_plane = .3f,
@@ -724,7 +739,7 @@ static bool verify_sky_lighting_targets(WaterfrontGpuScene *scene)
     for (size_t size = 0; ok && size < sizeof(sizes) / sizeof(*sizes); ++size) {
         int width = sizes[size].width, height = sizes[size].height;
         RenderTexture2D target = LoadRenderTexture(width, height);
-        Color *reference = malloc((size_t)width * height * sizeof(*reference));
+        BoatColor *reference = malloc((size_t)width * height * sizeof(*reference));
         if (!IsRenderTextureValid(target) || !reference) {
             if (target.id)
                 UnloadRenderTexture(target);
@@ -755,7 +770,7 @@ static bool verify_sky_lighting_targets(WaterfrontGpuScene *scene)
             int probes = 0, mismatches = 0;
             for (int y = 8; y < height - 8; y += 7)
                 for (int x = 8; x < width - 8; x += 7) {
-                    Color expected = reference[y * width + x];
+                    BoatColor expected = reference[y * width + x];
                     Color actual = GetImageColor(image, x, y);
                     if (abs(actual.r - expected.r) > 3 || abs(actual.g - expected.g) > 3
                         || abs(actual.b - expected.b) > 3 || actual.a != 255)
@@ -1071,9 +1086,9 @@ static bool verify_reflection_waterline(WaterfrontGpuScene *scene)
     // One dry marker, then a submerged wall. The latter must change the main
     // image but leave the reflection exactly as it was with the dry marker alone.
     frame.scenery[0].transform = (Transform3D) { .position = { -3, 2, 0 }, .scale = { 3, 3, 3 } };
-    frame.scenery[0].color = RED;
+    frame.scenery[0].color = (BoatColor) { 230, 41, 55, 255 };
     frame.scenery[1].transform = (Transform3D) { .position = { 3, -2, 0 }, .scale = { 3, 3, 3 } };
-    frame.scenery[1].color = GREEN;
+    frame.scenery[1].color = (BoatColor) { 0, 228, 48, 255 };
     waterfront_gpu_scene_set_shadows_enabled(scene, false);
     waterfront_gpu_scene_set_reflections_enabled(scene, true);
     Image reflected[3] = { 0 }, main[3] = { 0 };
@@ -1393,6 +1408,277 @@ static void present_target(RenderTexture2D target, FixtureOptions options)
     }
 }
 
+#if !defined(__EMSCRIPTEN__)
+static BoatColor boat_img_pixel(const BoatImage *img, int x, int y)
+{
+    const uint8_t *p = img->pixels + ((size_t)y * (size_t)img->width + (size_t)x) * 4u;
+    return (BoatColor) { p[0], p[1], p[2], p[3] };
+}
+
+static bool boat_color_eq(BoatColor a, BoatColor b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+static bool sdl_verify_fixture_2d(
+    ReviewSdlHost *host, FixtureSize size, const char *screenshot_path)
+{
+    const BoatColor bg = { 20, 28, 45, 255 };
+    const BoatColor red = { 230, 41, 55, 255 };
+    const BoatColor green = { 0, 228, 48, 255 };
+    const BoatColor blue = { 0, 121, 241, 255 };
+    const BoatColor yellow = { 253, 249, 0, 255 };
+
+    if (!gpu_sdl_device_begin_frame(host->device)) {
+        fprintf(stderr, "GPU fixture SDL: begin_frame failed: %s\n",
+            gpu_sdl_device_error(host->device));
+        return false;
+    }
+    BoatUiCanvas *canvas = gpu_sdl_ui_begin_composite(
+        host->ui, size.width, size.height, true, bg, GPU_SDL_UI_BLEND_ALPHA);
+    if (!canvas) {
+        (void)gpu_sdl_device_end_frame(host->device);
+        return false;
+    }
+    int cx = size.width / 2;
+    int cy = size.height / 2;
+    boat_ui_canvas_fill_rect_i(canvas, cx - 32, cy - 24, 48, 48, red);
+    boat_ui_canvas_fill_rect_i(canvas, cx - 16, cy - 24, 48, 48, blue);
+    boat_ui_canvas_fill_rect_i(canvas, 0, 0, 8, 8, red);
+    boat_ui_canvas_fill_rect_i(canvas, size.width - 8, 0, 8, 8, green);
+    boat_ui_canvas_fill_rect_i(canvas, 0, size.height - 8, 8, 8, blue);
+    boat_ui_canvas_fill_rect_i(canvas, size.width - 8, size.height - 8, 8, 8, yellow);
+    if (!gpu_sdl_ui_end_composite(host->ui)) {
+        (void)gpu_sdl_device_end_frame(host->device);
+        return false;
+    }
+    BoatImage img = { 0 };
+    if (!gpu_sdl_ui_end_frame_readback_composite(host->ui, &img)) {
+        fprintf(stderr, "GPU fixture SDL: 2D readback failed: %s\n",
+            gpu_sdl_device_error(host->device));
+        return false;
+    }
+    bool ok = img.width == size.width && img.height == size.height
+        && boat_color_eq(boat_img_pixel(&img, 2, 2), red)
+        && boat_color_eq(boat_img_pixel(&img, size.width - 3, 2), green)
+        && boat_color_eq(boat_img_pixel(&img, 2, size.height - 3), blue)
+        && boat_color_eq(boat_img_pixel(&img, size.width - 3, size.height - 3), yellow)
+        && boat_color_eq(boat_img_pixel(&img, cx, cy), blue);
+    if (!ok) {
+        fprintf(stderr, "GPU fixture SDL: 2D orientation/color readback check failed\n");
+    } else if (screenshot_path) {
+        ok = boat_image_save_png_file(&img, screenshot_path);
+    }
+    boat_image_free(&img);
+    printf("sdl_fixture_2d=%s size=%dx%d\n", ok ? "ok" : "failed", size.width, size.height);
+    return ok;
+}
+
+static bool sdl_verify_sky_and_seeks(ReviewSdlHost *host, FixtureSize size)
+{
+    gpu_sdl_scene_set_shadows_enabled(host->scene, false);
+    gpu_sdl_scene_set_reflections_enabled(host->scene, false);
+    gpu_sdl_scene_set_hdr_enabled(host->scene, false);
+
+    WaterfrontSceneFrame frame;
+    sky_fixture_frame(&frame, 0);
+    BoatImage dawn_first = { 0 }, noon = { 0 }, night = { 0 }, dawn_again = { 0 };
+    BoatColor *reference = malloc((size_t)size.width * (size_t)size.height * sizeof(*reference));
+    bool ok = reference != NULL;
+    if (ok) {
+        ok = waterfront_lighting_hour(6.5f, &frame.lighting)
+            && review_sdl_host_capture_frame_image(host, &frame, NULL, true, &dawn_first, NULL);
+    }
+    if (ok) {
+        waterfront_sky_draw_at(reference, size.width, size.height, frame.camera, frame.squall,
+            &frame.lighting, frame.time);
+        int probes = 0, mismatches = 0;
+        for (int y = 8; y < size.height - 8; y += 7) {
+            for (int x = 8; x < size.width - 8; x += 7) {
+                BoatColor expected = reference[y * size.width + x];
+                BoatColor actual = boat_img_pixel(&dawn_first, x, y);
+                if (abs((int)actual.r - (int)expected.r) > 3
+                    || abs((int)actual.g - (int)expected.g) > 3
+                    || abs((int)actual.b - (int)expected.b) > 3 || actual.a != 255) {
+                    ++mismatches;
+                }
+                ++probes;
+            }
+        }
+        if (mismatches > probes / 100) {
+            fprintf(stderr, "GPU fixture SDL: sky parity mismatches=%d/%d\n", mismatches, probes);
+            ok = false;
+        }
+    }
+    size_t bytes = (size_t)size.width * (size_t)size.height * 4u;
+    if (ok) {
+        ok = waterfront_lighting_hour(12.0f, &frame.lighting)
+            && review_sdl_host_capture_frame_image(host, &frame, NULL, true, &noon, NULL)
+            && memcmp(dawn_first.pixels, noon.pixels, bytes) != 0;
+    }
+    if (ok) {
+        ok = waterfront_lighting_hour(21.5f, &frame.lighting)
+            && review_sdl_host_capture_frame_image(host, &frame, NULL, true, &night, NULL)
+            && memcmp(noon.pixels, night.pixels, bytes) != 0;
+    }
+    if (ok) {
+        ok = waterfront_lighting_hour(6.5f, &frame.lighting)
+            && review_sdl_host_capture_frame_image(host, &frame, NULL, true, &dawn_again, NULL)
+            && memcmp(dawn_first.pixels, dawn_again.pixels, bytes) == 0;
+    }
+    free(reference);
+    boat_image_free(&dawn_first);
+    boat_image_free(&noon);
+    boat_image_free(&night);
+    boat_image_free(&dawn_again);
+    printf("sdl_sky_seeks=%s\n", ok ? "ok" : "failed");
+    return ok;
+}
+
+static bool sdl_verify_city_and_stats(ReviewSdlHost *host, FixtureOptions options)
+{
+    GpuSdlDeviceInfo info = gpu_sdl_device_info(host->device);
+    if (!review_sdl_host_bind_map(host, &waterfront_city_river_map)) {
+        fprintf(stderr, "GPU fixture SDL: failed to bind river scenery: %s\n", host->error);
+        return false;
+    }
+    gpu_sdl_scene_set_lighting_enabled(host->scene, options.lighting);
+    gpu_sdl_scene_set_shadows_enabled(host->scene, options.shadows);
+    gpu_sdl_scene_set_atmosphere_enabled(host->scene, options.atmosphere);
+    gpu_sdl_scene_set_reflections_enabled(host->scene, options.reflections);
+    gpu_sdl_scene_set_hdr_enabled(host->scene, false);
+
+    WaterfrontSceneFrame frame;
+    waterfront_scene_evaluate(options.time, (BoatWater) { 0 }, &frame);
+    frame.camera = (View3D) { .position = { -85, 17.5f, 170 },
+        .target = { -78, 5, 100 },
+        .up = { 0, 1, 0 },
+        .vertical_fov = 62 * BOAT_DEG2RAD,
+        .near_plane = .25f,
+        .far_plane = 1400 };
+
+    BoatImage first = { 0 }, repeat = { 0 }, hdr_img = { 0 }, fb_img = { 0 };
+    GpuSdlSceneStats stats = { 0 }, hdr_stats = { 0 }, fb_stats = { 0 };
+    bool ok = review_sdl_host_capture_frame_image(host, &frame, NULL, true, &first, &stats)
+        && review_sdl_host_capture_frame_image(host, &frame, NULL, true, &repeat, NULL);
+    if (ok) {
+        size_t bytes = (size_t)first.width * (size_t)first.height * 4u;
+        ok = first.width == options.size.width && first.height == options.size.height
+            && memcmp(first.pixels, repeat.pixels, bytes) == 0 && stats.draw_calls > 0
+            && stats.instances > 0 && stats.triangles > 0 && stats.water_draw_calls > 0;
+        if (options.shadows && stats.shadow_draw_calls == 0) {
+            ok = false;
+        }
+        if (options.reflections
+            && (!stats.reflections_active || stats.reflection_draw_calls == 0)) {
+            ok = false;
+        }
+    }
+    if (ok && options.city && options.screenshot_path) {
+        ok = boat_image_save_png_file(&first, options.screenshot_path);
+    }
+
+    // Exercise HDR and forced RGBA8 fallback using observable GpuSdlSceneStats + readback.
+    if (ok) {
+        bool hdr_ok = gpu_sdl_scene_set_hdr_enabled(host->scene, true);
+        if (info.rgba16f_supported && !hdr_ok) {
+            ok = false;
+        }
+        if (ok && hdr_ok) {
+            ok = review_sdl_host_capture_frame_image(host, &frame, NULL, true, &hdr_img, &hdr_stats)
+                && hdr_stats.hdr_active && hdr_stats.post_draw_calls > 0;
+        }
+        if (ok) {
+            ok = gpu_sdl_scene_set_force_rgba8_fallback(host->scene, true)
+                && review_sdl_host_capture_frame_image(host, &frame, NULL, true, &fb_img, &fb_stats)
+                && fb_stats.rgba8_hdr_fallback && !fb_stats.hdr_active;
+            (void)gpu_sdl_scene_set_force_rgba8_fallback(host->scene, false);
+        }
+        (void)gpu_sdl_scene_set_hdr_enabled(host->scene, false);
+    }
+
+    printf("sdl_city_stats=%s draws=%u instances=%u tris=%u shadow_draws=%u water_draws=%u "
+           "refl_draws=%u hdr=%d(post=%u) fallback=%d\n",
+        ok ? "ok" : "failed", stats.draw_calls, stats.instances, stats.triangles,
+        stats.shadow_draw_calls, stats.water_draw_calls, stats.reflection_draw_calls,
+        hdr_stats.hdr_active ? 1 : 0, hdr_stats.post_draw_calls,
+        fb_stats.rgba8_hdr_fallback ? 1 : 0);
+
+    boat_image_free(&first);
+    boat_image_free(&repeat);
+    boat_image_free(&hdr_img);
+    boat_image_free(&fb_img);
+    return ok;
+}
+
+static int run_sdl(FixtureOptions options)
+{
+    if (options.invalid_shader) {
+        fprintf(stderr,
+            "GPU fixture SDL: --invalid-shader is GL-specific (SDL uses precompiled "
+            "shader bundles verified by sdl_shaders_manifest)\n");
+        return 1;
+    }
+    ReviewSdlHost host = { 0 };
+    ReviewSdlConfig cfg = {
+        .title = "Proteus GPU fixture (SDL_GPU)",
+        .width = options.size.width,
+        .height = options.size.height,
+        .hidden = !options.visible,
+        .present_flip_x = options.city,
+        .with_scene = true,
+        .with_ui = true,
+    };
+    if (!review_sdl_host_init(&host, &cfg)) {
+        fprintf(stderr, "GPU fixture SDL init failed: %s\n", host.error);
+        return 1;
+    }
+    GpuSdlDeviceInfo info = gpu_sdl_device_info(host.device);
+    printf("sdl_gpu_driver=%s\n", info.driver[0] ? info.driver : "unavailable");
+    printf("sdl_gpu_device=%s\n", info.device_name[0] ? info.device_name : "unavailable");
+    printf("sdl_rgba16f=%d\n", info.rgba16f_supported ? 1 : 0);
+    printf("sdl_scene_depth=%d\n", info.scene_depth_supported ? 1 : 0);
+    printf("render_target=%dx%d\n", options.size.width, options.size.height);
+
+    bool ok = review_sdl_host_resize(&host, options.size.width / 2, options.size.height / 2)
+        && review_sdl_host_resize(&host, options.size.width, options.size.height);
+
+    if (ok && (!options.city || options.check)) {
+        ok = sdl_verify_fixture_2d(
+            &host, options.size, options.city ? NULL : options.screenshot_path);
+    }
+    if (ok) {
+        ok = sdl_verify_city_and_stats(&host, options);
+    }
+    if (ok && (options.check || !options.city)) {
+        ok = sdl_verify_sky_and_seeks(&host, options.size);
+    }
+
+    if (ok && options.visible) {
+        bool alive = true;
+        for (int f = 0; f < options.frames && alive; ++f) {
+            if (!gpu_sdl_device_begin_frame(host.device)
+                || !gpu_sdl_device_present(host.device, options.city)
+                || !gpu_sdl_device_end_frame(host.device)) {
+                ok = false;
+                break;
+            }
+            alive = review_sdl_host_poll(&host, NULL);
+        }
+    }
+
+    review_sdl_host_destroy(&host);
+    if (!ok) {
+        return 1;
+    }
+    printf("gpu_fixture=ok\n");
+    if (options.screenshot_path != NULL) {
+        printf("screenshot=%s\n", options.screenshot_path);
+    }
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     test_scenery_load();
@@ -1400,6 +1686,14 @@ int main(int argc, char **argv)
     if (!parse_options(argc, argv, &options)) {
         print_usage(argv[0]);
         return 2;
+    }
+    if (options.renderer_sdl) {
+#if !defined(__EMSCRIPTEN__)
+        return run_sdl(options);
+#else
+        fprintf(stderr, "SDL renderer is only supported on native builds.\n");
+        return 2;
+#endif
     }
 
     SetConfigFlags(options.visible ? 0 : FLAG_WINDOW_HIDDEN);

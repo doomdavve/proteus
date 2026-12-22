@@ -1,38 +1,36 @@
 #include "render/waterfront.h"
+#include "core/boat_math.h"
 #include "core/waterfront_upstream.h"
 #include "render/boat_water_mesh.h"
 #include "render/waterfront_corner.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/building_windows.h"
 
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
-
 #include <math.h>
 
 // The crane proxy is deliberately open. Beam dimensions are authored assumptions;
 // overall placement and approximate height come from the retained OSM feature.
-static Vector3 crane_point(float x, float y, float z)
+static BoatVec3 crane_point(float x, float y, float z)
 {
     const float angle = 0.056f;
-    return (Vector3) { x * cosf(angle) - z * sinf(angle), y, x * sinf(angle) + z * cosf(angle) };
+    return (BoatVec3) { x * cosf(angle) - z * sinf(angle), y, x * sinf(angle) + z * cosf(angle) };
 }
 
-static void beam(Renderer3D *r, Vector3 a, Vector3 b, float width, float depth)
+static void beam(Renderer3D *r, BoatVec3 a, BoatVec3 b, float width, float depth)
 {
-    Vector3 direction = Vector3Normalize(Vector3Subtract(b, a));
-    Vector3 reference = fabsf(direction.y) > 0.9f ? (Vector3) { 1, 0, 0 } : (Vector3) { 0, 1, 0 };
-    Vector3 right
-        = Vector3Scale(Vector3Normalize(Vector3CrossProduct(reference, direction)), width / 2);
-    Vector3 up = Vector3Scale(Vector3Normalize(Vector3CrossProduct(direction, right)), depth / 2);
+    BoatVec3 direction = boat_vec3_norm(boat_vec3_sub(b, a));
+    BoatVec3 reference
+        = fabsf(direction.y) > 0.9f ? (BoatVec3) { 1, 0, 0 } : (BoatVec3) { 0, 1, 0 };
+    BoatVec3 right
+        = boat_vec3_scale(boat_vec3_norm(boat_vec3_cross(reference, direction)), width / 2);
+    BoatVec3 up = boat_vec3_scale(boat_vec3_norm(boat_vec3_cross(direction, right)), depth / 2);
     BoatVec3 vertices[8];
     for (int i = 0; i < 8; ++i) {
-        Vector3 center = i < 4 ? a : b;
+        BoatVec3 center = i < 4 ? a : b;
         int corner = i % 4;
-        vertices[i] = boat_vec3_from_rl(Vector3Add(center,
-            Vector3Add(Vector3Scale(right, corner == 0 || corner == 3 ? -1 : 1),
-                Vector3Scale(up, corner < 2 ? -1 : 1))));
+        vertices[i] = boat_vec3_add(center,
+            boat_vec3_add(boat_vec3_scale(right, corner == 0 || corner == 3 ? -1 : 1),
+                boat_vec3_scale(up, corner < 2 ? -1 : 1)));
     }
     const unsigned int indices[12][3] = {
         { 0, 2, 1 },
@@ -63,7 +61,7 @@ static void crane(Renderer3D *r, const WaterfrontScenery *scenery)
         float x = (float)side, sill = 1.5f;
         for (int face = -1; face <= 1; face += 2) {
             float z = (float)face;
-            Vector3 foot = crane_point(x * 49, 0, z * 5);
+            BoatVec3 foot = crane_point(x * 49, 0, z * 5);
             foot.y = waterfront_scenery_ground(scenery, foot.x, foot.z);
             sill += foot.y * .5f;
             beam(r, foot, crane_point(x * 45, 73, z * 3), 3, 3);
@@ -77,36 +75,33 @@ static void crane(Renderer3D *r, const WaterfrontScenery *scenery)
     beam(r, crane_point(2, 48, 0), crane_point(8, 48, 0), 1.5f, 1.5f);
 }
 
-static void glow_quad(Renderer3D *r, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+static void glow_quad(
+    Renderer3D *r, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec3 d, BoatColor color)
 {
-    BoatVec3 vertices[] = { boat_vec3_from_rl(a), boat_vec3_from_rl(b), boat_vec3_from_rl(c),
-        boat_vec3_from_rl(d) };
-    BoatColor bc = boat_color_from_rl(color);
-    Triangle3D triangles[] = { { { 0, 1, 2 }, bc }, { { 0, 2, 3 }, bc } };
+    BoatVec3 vertices[] = { a, b, c, d };
+    Triangle3D triangles[] = { { { 0, 1, 2 }, color }, { { 0, 2, 3 }, color } };
     Mesh3D mesh = { vertices, triangles, 2 };
     renderer3d_draw_emissive_mesh(r, &mesh, (Transform3D) { .scale = { 1, 1, 1 } });
 }
 
-static void light_box(Renderer3D *r, Vector3 position, Vector3 scale, Color color)
+static void light_box(Renderer3D *r, BoatVec3 position, BoatVec3 scale, BoatColor color)
 {
     const unsigned char texel = 0;
-    Color palette[256] = { 0 };
+    BoatColor palette[256] = { 0 };
     palette[240] = color;
     Material3D material = { &texel, palette, 1, 1, 1, true };
     // Navigation and street lamps are emitters: keep their authored colour even while the
     // caller darkens the shared unlit tint for wakes and gulls. The GPU draws these cubes with
     // a white emitter colour, so this also preserves the accepted night readability.
-    Vector3 tint = r->emissive_tint;
-    r->emissive_tint = (Vector3) { 1, 1, 1 };
-    renderer3d_draw_textured_box(r,
-        (Transform3D) {
-            .position = boat_vec3_from_rl(position), .scale = boat_vec3_from_rl(scale) },
-        &material);
+    BoatVec3 tint = r->emissive_tint;
+    r->emissive_tint = (BoatVec3) { 1, 1, 1 };
+    renderer3d_draw_textured_box(
+        r, (Transform3D) { .position = position, .scale = scale }, &material);
     r->emissive_tint = tint;
 }
 
 // Daytime glass, toward warm occupied rooms and darkened empty ones as the window light rises.
-static Color window_color(unsigned int seed, const WaterfrontLighting *lighting)
+static BoatColor window_color(unsigned int seed, const WaterfrontLighting *lighting)
 {
     return waterfront_window_tint(waterfront_window_glass(seed),
         building_window_lit(BUILDING_PROFILE_RESIDENTIAL, seed, waterfront_window_minute(lighting))
@@ -131,28 +126,29 @@ static void windows(Renderer3D *r, const BoatMapDescription *map, const unsigned
         const Triangle3D *t = &city->triangles[i];
         if (roles && roles[i] != BOAT_SCENERY_ROLE_NONE)
             continue; // Migrated building: no generic windows on its walls.
-        Vector3 a = boat_vec3_to_rl(city->vertices[t->vertices[0]]);
-        Vector3 c = boat_vec3_to_rl(city->vertices[t->vertices[1]]);
-        Vector3 b = boat_vec3_to_rl(city->vertices[t->vertices[2]]);
-        if (!waterfront_window_wall(boat_color_to_rl(t->color), a, c, b))
+        BoatVec3 a = city->vertices[t->vertices[0]];
+        BoatVec3 c = city->vertices[t->vertices[1]];
+        BoatVec3 b = city->vertices[t->vertices[2]];
+        if (!waterfront_window_wall(t->color, a, c, b))
             continue;
-        Vector3 edge = Vector3Subtract(b, a);
-        float length = Vector3Length(edge);
-        Vector3 along = Vector3Scale(edge, 1 / length);
-        Vector3 normal = { along.z, 0, -along.x };
-        if (Vector3DotProduct(normal, Vector3Subtract(r->camera.position, a)) <= 0
-            || Vector3Distance(r->camera.position, a) > 430)
+        BoatVec3 edge = boat_vec3_sub(b, a);
+        float length = boat_vec3_len(edge);
+        BoatVec3 along = boat_vec3_scale(edge, 1 / length);
+        BoatVec3 normal = { along.z, 0, -along.x };
+        if (boat_vec3_dot(normal, boat_vec3_sub(r->camera.position, a)) <= 0
+            || boat_vec3_dist(r->camera.position, a) > 430)
             continue;
         for (int floor = 0; a.y + 2.5f + floor * 3.2f < c.y - 1; ++floor) {
             for (int column = 0; 2.5f + column * 4 < length - 1.5f; ++column) {
                 unsigned int seed = waterfront_window_seed(i, column, floor);
-                Color color = window_color(seed, lighting);
-                Vector3 p = Vector3Add(Vector3Add(a, Vector3Scale(along, 2.5f + column * 4)),
-                    Vector3Scale(normal, .035f));
+                BoatColor color = window_color(seed, lighting);
+                BoatVec3 p
+                    = boat_vec3_add(boat_vec3_add(a, boat_vec3_scale(along, 2.5f + column * 4)),
+                        boat_vec3_scale(normal, .035f));
                 p.y = a.y + 1.5f + floor * 3.2f;
-                Vector3 q = Vector3Add(p, Vector3Scale(along, floor == 0 ? 2.2f : 1.5f));
-                Vector3 up = { 0, floor == 0 ? 1.9f : 1.5f, 0 };
-                glow_quad(r, p, Vector3Add(p, up), Vector3Add(q, up), q, color);
+                BoatVec3 q = boat_vec3_add(p, boat_vec3_scale(along, floor == 0 ? 2.2f : 1.5f));
+                BoatVec3 up = { 0, floor == 0 ? 1.9f : 1.5f, 0 };
+                glow_quad(r, p, boat_vec3_add(p, up), boat_vec3_add(q, up), q, color);
             }
         }
     }
@@ -162,15 +158,13 @@ typedef struct {
     Renderer3D *r;
     const WaterfrontLighting *lighting;
     const BuildingWall *wall;
-    Vector3 eye;
+    BoatVec3 eye;
 } WindowDraw;
 
 static void draw_face(const BuildingWindowFace *face, const WindowDraw *draw)
 {
-    glow_quad(draw->r, boat_vec3_to_rl(face->corners[0]), boat_vec3_to_rl(face->corners[1]),
-        boat_vec3_to_rl(face->corners[2]), boat_vec3_to_rl(face->corners[3]),
-        waterfront_window_tint(
-            boat_color_to_rl(face->color), face->color.a / 255.0f, draw->lighting));
+    glow_quad(draw->r, face->corners[0], face->corners[1], face->corners[2], face->corners[3],
+        waterfront_window_tint(face->color, face->color.a / 255.0f, draw->lighting));
 }
 
 // A window: its pane and the reveal bands on it, and within the deep range its relief too, from
@@ -206,7 +200,7 @@ static void facade_windows(
     const BoatSceneryWindowStyle *styles = boat_scenery_window_styles(map, &style_count);
     if (!buildings || !facades || !styles)
         return;
-    const Vector3 eye = r->camera.position;
+    const BoatVec3 eye = r->camera.position;
     const float range = BUILDING_WINDOW_NEAR_RANGE;
     for (size_t b = 0; b < count; ++b) {
         const BoatSceneryBuilding *building = &buildings[b];
@@ -217,17 +211,15 @@ static void facade_windows(
         float dz = fmaxf(fmaxf(building->min.z - eye.z, eye.z - building->max.z), 0);
         if (dx * dx + dz * dz > range * range
             || !renderer3d_box_visible(r,
-                Vector3SubtractValue(boat_vec3_to_rl(building->min), BUILDING_WINDOW_MARGIN),
-                Vector3AddValue(boat_vec3_to_rl(building->max), BUILDING_WINDOW_MARGIN)))
+                boat_vec3_sub_value(building->min, BUILDING_WINDOW_MARGIN),
+                boat_vec3_add_value(building->max, BUILDING_WINDOW_MARGIN)))
             continue;
         for (size_t f = 0; f < building->facade_count; ++f) {
             const BoatSceneryFacade *facade = &facades[building->facade_first + f];
             BuildingWall wall;
             if (!building_wall(map->mesh, facade, &wall)
-                || Vector3DotProduct(boat_vec3_to_rl(wall.normal),
-                       Vector3Subtract(eye, boat_vec3_to_rl(wall.origin)))
-                    <= 0
-                || Vector3Distance(eye, boat_vec3_to_rl(wall.origin)) > range)
+                || boat_vec3_dot(wall.normal, boat_vec3_sub(eye, wall.origin)) <= 0
+                || boat_vec3_dist(eye, wall.origin) > range)
                 continue;
             const BoatSceneryWindowStyle *style = &styles[facade->style];
             WindowDraw draw = { r, lighting, &wall, eye };
@@ -246,14 +238,11 @@ static void waterline_details(Renderer3D *r, const WaterfrontScenery *scenery)
     for (size_t i = 0; i < count; ++i) {
         if (!boxes[i].waterline)
             continue;
-        BoatVec3 verts[8];
-        for (int v = 0; v < 8; ++v)
-            verts[v] = boat_vec3_from_rl(boxes[i].vertices[v]);
-        BoatColor bc = boat_color_from_rl(boxes[i].color);
         Triangle3D triangles[12];
         for (int f = 0; f < 12; ++f)
-            triangles[f] = (Triangle3D) { { faces[f][0], faces[f][1], faces[f][2] }, bc };
-        Mesh3D mesh = { verts, triangles, 12 };
+            triangles[f]
+                = (Triangle3D) { { faces[f][0], faces[f][1], faces[f][2] }, boxes[i].color };
+        Mesh3D mesh = { boxes[i].vertices, triangles, 12 };
         renderer3d_draw_mesh(r, &mesh, (Transform3D) { .scale = { 1, 1, 1 } });
     }
 }
@@ -268,7 +257,8 @@ void waterfront_draw_traffic(Renderer3D *r, const WaterfrontTrafficFrame *frame)
         Mesh3D mesh = { vertices, triangles, 2 };
         renderer3d_draw_emissive_mesh(r, &mesh, wake->pose);
     }
-    const Color colors[] = { { 222, 70, 52, 255 }, { 72, 191, 139, 255 }, { 235, 223, 188, 255 } };
+    const BoatColor colors[]
+        = { { 222, 70, 52, 255 }, { 72, 191, 139, 255 }, { 235, 223, 188, 255 } };
     for (int i = 0; i < frame->vessel_count; ++i) {
         if (frame->hidden[i])
             continue;
@@ -276,8 +266,7 @@ void waterfront_draw_traffic(Renderer3D *r, const WaterfrontTrafficFrame *frame)
         renderer3d_draw_mesh(r, waterfront_traffic_mesh_slot(frame->mesh[i]), vessel->pose);
         float size = i >= 3 ? .32f : .18f;
         for (int light = 0; light < WATERFRONT_TRAFFIC_LIGHTS; ++light)
-            light_box(r, boat_vec3_to_rl(vessel->lights[light]), (Vector3) { size, size, size },
-                colors[light]);
+            light_box(r, vessel->lights[light], (BoatVec3) { size, size, size }, colors[light]);
     }
     if (frame->lift)
         renderer3d_draw_mesh(r, waterfront_upstream_span_mesh(), frame->lift_pose);
@@ -295,14 +284,14 @@ bool waterfront_draw_harbor(
         for (int i = 0; i < frame->module_count; ++i) {
             const WaterfrontModuleFrame *m = &frame->modules[i];
             if (m->kind == BOAT_SCENE_MODULE_GANGWAY)
-                renderer3d_draw_box(r, m->pose, (Color) { 154, 123, 84, 255 });
+                renderer3d_draw_box(r, m->pose, (BoatColor) { 154, 123, 84, 255 });
             else
-                renderer3d_draw_box(r, m->pose, (Color) { 154, 123, 84, 255 });
+                renderer3d_draw_box(r, m->pose, (BoatColor) { 154, 123, 84, 255 });
         }
     } else {
         renderer3d_draw_mesh(r, waterfront_harbor_quay_mesh(), frame->quay);
         renderer3d_draw_mesh(r, waterfront_harbor_pontoon_mesh(), frame->pontoon);
-        renderer3d_draw_box(r, frame->gangway, (Color) { 154, 123, 84, 255 });
+        renderer3d_draw_box(r, frame->gangway, (BoatColor) { 154, 123, 84, 255 });
     }
     if (!frame->omit_ferry)
         renderer3d_draw_mesh(r, waterfront_harbor_ferry_mesh(), frame->ferry);
@@ -311,11 +300,11 @@ bool waterfront_draw_harbor(
             renderer3d_draw_mesh(
                 r, waterfront_harbor_models_mesh(models, (unsigned)i), frame->boats[i]);
     for (int i = 0; i < frame->line_count; ++i)
-        renderer3d_draw_box(r, frame->lines[i], (Color) { 169, 153, 113, 255 });
+        renderer3d_draw_box(r, frame->lines[i], (BoatColor) { 169, 153, 113, 255 });
     return true;
 }
 
-bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Color *pixels,
+bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, BoatColor *pixels,
     int width, int height, View3D camera, bool omit_water, WaterfrontSquall squall,
     const WaterfrontLighting *lighting, double time)
 {
@@ -341,13 +330,13 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
             // Match displaced water's level-surface shade at the seam.
             for (size_t i = 0; i < sea.triangle_count; ++i)
                 storage.triangles[i].color = (BoatColor) { 42, 75, 98, 255 };
-            Vector3 tint = r->emissive_tint;
+            BoatVec3 tint = r->emissive_tint;
             r->emissive_tint = lighting->water;
             renderer3d_draw_emissive_mesh(r, &sea, identity);
             r->emissive_tint = tint;
         } else {
-            Vector3 tint = r->tint;
-            r->tint = Vector3Multiply(tint, lighting->water);
+            BoatVec3 tint = r->tint;
+            r->tint = boat_vec3_mul(tint, lighting->water);
             renderer3d_draw_mesh(r, &sea, identity);
             r->tint = tint;
         }
@@ -360,18 +349,18 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
             water = *surface->mesh;
         // Apply the frame water light once with the normal CPU ambient/direct/tint shading.
         // The same ordering is used by the basin's flat-water block.
-        Vector3 tint = r->tint;
-        r->tint = Vector3Multiply(tint, lighting->water);
+        BoatVec3 tint = r->tint;
+        r->tint = boat_vec3_mul(tint, lighting->water);
         renderer3d_draw_mesh(r, &water, (Transform3D) { .scale = { 1, 1, 1 } });
         r->tint = tint;
     }
-    const Vector3 grow = { .1f, .1f, .1f };
+    const BoatVec3 grow = { .1f, .1f, .1f };
     size_t count = boat_map_tiles_count(tiles);
     for (size_t t = 0; t < count; ++t) {
         const BoatMapTile *tile = &tiles->tiles[t];
         if (tile->land_count
-            && renderer3d_box_visible(r, Vector3Subtract(boat_vec3_to_rl(tile->land_min), grow),
-                Vector3Add(boat_vec3_to_rl(tile->land_max), grow)))
+            && renderer3d_box_visible(
+                r, boat_vec3_sub(tile->land_min, grow), boat_vec3_add(tile->land_max, grow)))
             renderer3d_draw_mesh_triangles(
                 r, city, &tiles->land[tile->land_first], tile->land_count);
     }
@@ -384,8 +373,8 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Co
     for (size_t t = 0; t < count; ++t) {
         const BoatMapTile *tile = &tiles->tiles[t];
         if (tile->land_count
-            && renderer3d_box_visible(r, Vector3Subtract(boat_vec3_to_rl(tile->land_min), grow),
-                Vector3Add(boat_vec3_to_rl(tile->land_max), grow)))
+            && renderer3d_box_visible(
+                r, boat_vec3_sub(tile->land_min, grow), boat_vec3_add(tile->land_max, grow)))
             windows(r, scenery->full, &tiles->land[tile->land_first], tile->land_count, lighting);
     }
     facade_windows(r, scenery->full, lighting);

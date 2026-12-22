@@ -3,9 +3,11 @@
 
 // Asynchronous GL_TIME_ELAPSED sampling shared by the benchmark and live capture. A busy slot
 // skips its frame instead of waiting; results are linked to the caller's frame identity and are
-// only read after the query reports availability. Include after a raylib/rlgl header that
-// exposes the GL query entry points. WebGL2 has no GL_TIME_ELAPSED, so the browser build compiles
-// an always-unsupported timer: its samples are missing rather than zero.
+// only read after the query reports availability. Include after a raylib/rlgl/glad header that
+// exposes the GL query entry points. WebGL2 and SDL_GPU have no GPU elapsed-time query API, so
+// browser builds, GL-free SDL_GPU callers, and explicit boat_gpu_timer_init_unsupported() callers
+// run in supported = false mode: samples are missing (has_gpu = false) rather than zero or CPU
+// wall time.
 #include <limits.h>
 #include <stdbool.h>
 
@@ -13,13 +15,27 @@
 
 typedef void (*BoatGpuTimerComplete)(void *context, unsigned long long frame, double milliseconds);
 
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) || !defined(GL_TIME_ELAPSED)
 
 typedef struct {
     bool supported;
 } BoatGpuTimer;
 
-static inline void boat_gpu_timer_init(BoatGpuTimer *timer) { timer->supported = false; }
+static inline void boat_gpu_timer_init_unsupported(BoatGpuTimer *timer)
+{
+    if (timer)
+        timer->supported = false;
+}
+
+static inline void boat_gpu_timer_init(BoatGpuTimer *timer)
+{
+    boat_gpu_timer_init_unsupported(timer);
+}
+
+static inline bool boat_gpu_timer_is_supported(const BoatGpuTimer *timer)
+{
+    return timer != NULL && timer->supported;
+}
 
 static inline bool boat_gpu_timer_begin(BoatGpuTimer *timer, unsigned long long frame)
 {
@@ -39,7 +55,11 @@ static inline void boat_gpu_timer_poll(
     (void)wait;
 }
 
-static inline void boat_gpu_timer_destroy(BoatGpuTimer *timer) { (void)timer; }
+static inline void boat_gpu_timer_destroy(BoatGpuTimer *timer)
+{
+    if (timer)
+        timer->supported = false;
+}
 
 #else
 
@@ -49,11 +69,20 @@ typedef struct {
     bool supported;
 } BoatGpuTimer;
 
-static inline void boat_gpu_timer_init(BoatGpuTimer *timer)
+static inline void boat_gpu_timer_init_unsupported(BoatGpuTimer *timer)
 {
+    if (!timer)
+        return;
     *timer = (BoatGpuTimer) { .supported = false };
     for (int i = 0; i < BOAT_GPU_TIMER_SLOTS; ++i)
         timer->frame[i] = ULLONG_MAX;
+}
+
+static inline void boat_gpu_timer_init(BoatGpuTimer *timer)
+{
+    if (!timer)
+        return;
+    boat_gpu_timer_init_unsupported(timer);
     if (!glGenQueries || !glBeginQuery || !glEndQuery || !glGetQueryiv || !glGetQueryObjectiv
         || !glGetQueryObjectui64v)
         return;
@@ -66,10 +95,17 @@ static inline void boat_gpu_timer_init(BoatGpuTimer *timer)
     timer->supported = glGetError() == GL_NO_ERROR;
 }
 
+static inline bool boat_gpu_timer_is_supported(const BoatGpuTimer *timer)
+{
+    return timer != NULL && timer->supported;
+}
+
 static inline bool boat_gpu_timer_begin(BoatGpuTimer *timer, unsigned long long frame)
 {
+    if (!timer || !timer->supported)
+        return false;
     int slot = (int)(frame % BOAT_GPU_TIMER_SLOTS);
-    if (!timer->supported || timer->frame[slot] != ULLONG_MAX)
+    if (timer->frame[slot] != ULLONG_MAX)
         return false;
     glBeginQuery(GL_TIME_ELAPSED, timer->ids[slot]);
     timer->frame[slot] = frame;
@@ -82,7 +118,9 @@ static inline void boat_gpu_timer_end(void) { glEndQuery(GL_TIME_ELAPSED); }
 static inline void boat_gpu_timer_poll(
     BoatGpuTimer *timer, BoatGpuTimerComplete complete, void *context, bool wait)
 {
-    for (int i = 0; timer->supported && i < BOAT_GPU_TIMER_SLOTS; ++i) {
+    if (!timer || !timer->supported || !complete)
+        return;
+    for (int i = 0; i < BOAT_GPU_TIMER_SLOTS; ++i) {
         if (timer->frame[i] == ULLONG_MAX)
             continue;
         GLint ready = wait;
@@ -99,6 +137,8 @@ static inline void boat_gpu_timer_poll(
 
 static inline void boat_gpu_timer_destroy(BoatGpuTimer *timer)
 {
+    if (!timer)
+        return;
     if (timer->supported)
         glDeleteQueries(BOAT_GPU_TIMER_SLOTS, timer->ids);
     *timer = (BoatGpuTimer) { 0 };

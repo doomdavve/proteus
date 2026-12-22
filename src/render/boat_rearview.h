@@ -12,7 +12,7 @@
 typedef struct {
     Renderer3D renderer;
     BoatCpuView cpu;
-    Color pixels[BOAT_REARVIEW_WIDTH * BOAT_REARVIEW_HEIGHT];
+    BoatColor pixels[BOAT_REARVIEW_WIDTH * BOAT_REARVIEW_HEIGHT];
     Texture2D texture;
     RenderTexture2D target;
     const BoatWorldDefinition *location;

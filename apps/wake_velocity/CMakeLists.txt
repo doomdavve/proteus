@@ -11,7 +11,7 @@ add_library(proteus_boat_drive STATIC
   wake_velocity_drive.c wake_velocity_state.c boat_profile.c
   wake_velocity_discovery.c wake_velocity_discovery.h)
 target_include_directories(proteus_boat_drive PUBLIC ${PROJECT_SOURCE_DIR}/apps)
-target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session)
+target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session proteus_render)
 target_compile_options(proteus_boat_drive PRIVATE ${PROTEUS_WARNINGS})
 
 # G0w report metadata: keep the revision and configuration explicit. Multi-config generators
@@ -42,8 +42,16 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   wake_velocity_work.h wake_velocity_worlds.h wake_velocity_scenery.h wake_velocity_app.h
   wake_velocity_controls.h
   boat_title.c
-  ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/render/profiler.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
+  ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
+  # During RE3 coexistence, static libSDL3.a and raylib's bundled GLFW both emit
+  # wayland-scanner protocol descriptors (e.g. wp_fractional_scale_manager_v1_interface).
+  # Link SDL3 before raylib so SDL3's newer backwards-compatible descriptors (v7/v11/v3)
+  # win under --allow-multiple-definition until RE4 removes raylib.
+  target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+  target_link_options(wake_velocity PRIVATE -Wl,--allow-multiple-definition)
+endif()
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
   proteus_work_save proteus_music_runtime proteus_image)
 if(NOT EMSCRIPTEN)
@@ -59,6 +67,7 @@ if(EMSCRIPTEN)
 else()
   target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbour.h
     wake_velocity_harbour_ui.c
+    wake_velocity_sdl.c wake_velocity_sdl.h
     wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c)
@@ -129,6 +138,11 @@ target_sources(wake_velocity PRIVATE wake_velocity_plugin.c wake_velocity_plugin
 target_link_libraries(wake_velocity PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog)
 if(NOT EMSCRIPTEN)
   target_sources(wake_velocity PRIVATE wake_velocity_bridge.c wake_velocity_bridge.h)
+  if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND))
+    # Link SDL3 consumers after proteus_local_drive and raylib-linked libraries so MSVC link order
+    # resolves raylib before SDL3's dependencies.
+    target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+  endif()
 endif()
 
 if(EMSCRIPTEN)
@@ -149,7 +163,7 @@ add_dependencies(wake_velocity proteus_assets)
 if(NOT EMSCRIPTEN)
   get_target_property(WAKE_STUDY_SOURCES wake_velocity SOURCES)
   add_executable(wake_study ${WAKE_STUDY_SOURCES})
-  foreach(property LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+  foreach(property LINK_LIBRARIES LINK_OPTIONS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
     get_target_property(value wake_velocity ${property})
     if(value)
       set_property(TARGET wake_study PROPERTY ${property} "${value}")
@@ -162,7 +176,7 @@ endif()
 if(NOT EMSCRIPTEN)
 # P4 native isolated authoring validator; intentionally absent from the browser runtime.
   add_executable(boat_plugin_worker boat_plugin_worker.c boat_plugin_map.c wake_velocity_plugin.c)
-  target_link_libraries(boat_plugin_worker PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session)
+  target_link_libraries(boat_plugin_worker PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
   target_compile_options(boat_plugin_worker PRIVATE ${PROTEUS_WARNINGS})
 endif()
 endif()

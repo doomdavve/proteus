@@ -22,5 +22,5 @@ target_compile_options(proteus_work_save PRIVATE ${PROTEUS_WARNINGS})
 
 # Single-player session orchestration and replay persistence.
 add_library(proteus_boat_session STATIC boat_replay.c boat_session.c)
-target_link_libraries(proteus_boat_session PUBLIC proteus_render proteus_file)
+target_link_libraries(proteus_boat_session PUBLIC proteus_scene proteus_file)
 target_compile_options(proteus_boat_session PRIVATE ${PROTEUS_WARNINGS})

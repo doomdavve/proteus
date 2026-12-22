@@ -245,7 +245,7 @@ It is device-free; visual review commands live in [the skin guide](BOAT_SKINS.md
 `boat_fleet_render` runs `boat_fleet_review --check`: a four-boat fleet drawn from slot 0 with
 three rivals through the shared scene call; each rival must change the CPU image, a repeat must
 be identical and drawing must not change the fleet or presentations. For a look, run
-`./build/boat_fleet_review --renderer gpu --waves --time 4 --screenshot build/fleet.png`.
+`./build/boat_fleet_review --waves --time 4 --screenshot build/fleet.png` (CPU-only).
 
 `boat_handling` (`validate_boat`, `cpu`) also checks view-owned water-mesh caches
 (adventure A1.3). Two river caches at different patch centres and a basin cache are held
@@ -828,10 +828,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
 - `boat_race_trial` runs the [R0 ferry fixture](RACE_PLAN.md#r0-prototype--2026-10-24):
   source derivatives, bounded support/clock translation, source hull clearance/contact,
   four-emitter fleet restore, speed/angle/player-wake overlap and timed route/arrival sweeps.
-  `boat_race_trial_gpu` samples both production GLSL source recipes against CPU height,
-  slopes and vertical velocity when GPU tests are enabled, then verifies the mapped ferry
-  contributes pixels to the main, reflection and shadow passes with identical physical water.
-  It also samples both production storm recipes against CPU height, gradients and vertical velocity.
+  It is CPU-only; mapped-scenery ferry visibility/shadow/reflection and banked ghost+flag GPU
+  checks live in `validate_gpu_sdl --window` (`gpu_sdl_window` when `PROTEUS_GPU_TESTS` is enabled).
   The fixture also checks independent physical scenery emission/restore and visible trail
   bounds; `wake_objects_gpu` checks both object pools beyond slot 127, independent lifetimes,
   exact uploads and 4/8 KiB texture-resize round trips.
@@ -1416,11 +1414,6 @@ production radial shader recipes against CPU height/gradient/vertical velocity.
 
 ```sh
 ./build/validate_boat_combat
-./build/boat_combat_review --time 2.3 --screenshot build/combat-cpu.png
-./build/boat_combat_review --gpu --play --screenshot build/combat-gpu.png
-./build/boat_combat_review --gpu --close --time 1.025 --screenshot build/cannon-close.png
-./build/boat_combat_review --gpu --mirror --play --screenshot build/rearview.png
-./build/boat_combat_review --gpu --torpedo --time 1 --screenshot build/torpedo.png
 ./build/boat_server --scripted --mode deathmatch --boats 4 --ticks 7200
 ```
 
@@ -1430,12 +1423,6 @@ This guards against the skin mesh's normalization cancelling the hull pose scale
 gate renders the aft camera at three headings, checks that only trailing boats appear, verifies
 starboard placement after mirroring and confirms read-only fleet state.
 
-The review fixture captures the shared scene at 320×200. CPU screenshots are display-free;
-GPU and `--play` require a desktop and include the production weapon HUD and procedural audio.
-`--mirror` adds a pursuing boat, rear grenade/wave and the production mirror (initially shown;
-V toggles it during `--play`, whereas the game defaults to hidden); it also requires
-a graphics context for HUD compositing when the scene renderer is CPU.
-`--torpedo` is a close presentation view that hides the HUD so the nose and tail are visible.
 For a display-free WebGL2 comparison of both production radial shader recipes:
 
 ```sh

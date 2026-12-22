@@ -3,6 +3,7 @@
 // PC (docs/PLUGIN_DEFAULT_PLAN.md): bounded console editing and scrollback. Commands live in
 // wake_command.c; input and transcript helpers can be driven without a window.
 #include "raylib.h"
+#include "render/boat_ui_canvas.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -50,6 +51,9 @@ bool wake_console_input(WakeConsole *console, int key, int character, char *out,
 WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height);
 // Poll platform keys/clipboard. True when OUT receives a submitted line.
 bool wake_console_update(WakeConsole *console, int width, int height, char *out, size_t capacity);
+// Optional background texture supplies a 9-tap soft backdrop via BoatUiCanvas console_blur.
+void wake_console_draw_canvas(BoatUiCanvas *canvas, const WakeConsole *console, int width,
+    int height, const BoatUiTexture *background, bool background_flip_y);
 // Optional GPU frame supplies a soft backdrop; NULL keeps the translucent CPU panel.
 void wake_console_draw(
     const WakeConsole *console, int width, int height, const Texture2D *background);

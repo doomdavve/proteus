@@ -36,7 +36,7 @@ add_test(NAME boat_river_benchmark_options COMMAND ${Python3_EXECUTABLE}
   $<TARGET_FILE:boat_water_review> --options)
 
 add_executable(validate_waterfront_actors tests/render/validate_waterfront_actors.c)
-target_link_libraries(validate_waterfront_actors PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_actors PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_actors PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
 )
@@ -63,13 +63,13 @@ add_test(NAME scene_site COMMAND validate_scene_site)
 set_tests_properties(scene_site PROPERTIES LABELS "cpu;slow" WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(validate_renderer3d tests/render/validate_renderer3d.c)
-target_link_libraries(validate_renderer3d PRIVATE proteus_render)
+target_link_libraries(validate_renderer3d PRIVATE proteus_scene)
 target_compile_options(validate_renderer3d PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
 )
 add_test(NAME renderer3d_is_valid COMMAND validate_renderer3d)
 add_executable(validate_waterfront_lighting tests/render/validate_waterfront_lighting.c)
-target_link_libraries(validate_waterfront_lighting PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_lighting PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_lighting PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lighting COMMAND validate_waterfront_lighting)
 add_test(NAME waterfront_lighting_sky COMMAND validate_waterfront_lighting --sky-check)
@@ -78,20 +78,14 @@ target_link_libraries(validate_boat_screen PRIVATE proteus_render)
 target_compile_options(validate_boat_screen PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_screen COMMAND validate_boat_screen)
 add_executable(validate_waterfront_grade tests/render/validate_waterfront_grade.c)
-target_link_libraries(validate_waterfront_grade PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_grade PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_grade PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_grade COMMAND validate_waterfront_grade)
 add_executable(validate_waterfront_lights tests/render/validate_waterfront_lights.c)
-target_link_libraries(validate_waterfront_lights PRIVATE proteus_render)
+target_link_libraries(validate_waterfront_lights PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_lights PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lights COMMAND validate_waterfront_lights)
 if(PROTEUS_GPU_TESTS)
-  add_test(NAME ferry_gpu_screenshot COMMAND harbor_review --renderer gpu --view ferry
-    --waves --time 40 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/ferry-gpu.png)
-  set_tests_properties(ferry_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME harbor_gpu_screenshot COMMAND harbor_review --renderer gpu --view marina
-    --waves --time 2 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/harbor-marina-gpu.png)
-  set_tests_properties(harbor_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME boat_player_wake_gpu_screenshot COMMAND wake_study --player-wake --time 9
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-player-wake-gpu.png)
   add_test(NAME boat_player_wake_gpu_aa_screenshot COMMAND wake_study --player-wake --current --waves
@@ -103,13 +97,6 @@ if(PROTEUS_GPU_TESTS)
   set_tests_properties(boat_environment_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME boat_environment_gpu COMMAND validate_boat_environment --gpu)
   set_tests_properties(boat_environment_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME boat_flag_gpu COMMAND boat_flag_review --renderer gpu --scenario turn --time 5
-    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-flag-gpu.png)
-  set_tests_properties(boat_flag_gpu PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME boat_banking_gpu COMMAND boat_banking_review --gpu
-    --output ${CMAKE_CURRENT_BINARY_DIR}/banking-gpu)
-  set_tests_properties(boat_banking_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME gpu_water_surface COMMAND boat_water_review --check-gpu)
   set_tests_properties(gpu_water_surface PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME gpu_view_binding COMMAND boat_water_review --check-gpu-views)
@@ -214,3 +201,29 @@ target_compile_options(validate_boat_camera PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_camera COMMAND validate_boat_camera)
 set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"
   PASS_REGULAR_EXPRESSION "boat_camera=ok")
+
+if(NOT EMSCRIPTEN)
+  # RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
+  add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check
+    --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
+    PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
+
+  # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
+  add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
+  add_dependencies(validate_gpu_sdl proteus_assets)
+  target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+  target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
+  target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
+  add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
+  set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
+  if(PROTEUS_GPU_TESTS)
+    add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
+    set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+      PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
+  endif()
+endif()

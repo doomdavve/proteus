@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete (2026-12-13), ready for user approval and PR integration before branching RE3.
-Current milestone: RE2 closed on `feat/raylib-exit-m2`; simulation, net, scenery, plugin, work-session, server/bot and asset-bake targets are raylib-free with enforced boundary and link guards.
-Open: RE3–RE5 migration, Windows D3D12, Linux Vulkan, `SDL_shadercross` pinning, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete on `feat/raylib-exit-m3` (2026-12-22), awaiting user review and PR integration before RE4.
+Current milestone: RE3 closed on `feat/raylib-exit-m3`; `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
+Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.1 (after PR integration: scene boundary and minimal trimmed SDL3 window/event/clock shell).
+Next: User review and PR integration of `feat/raylib-exit-m3`, then RE4.1 (complete SDL3 platform loop and files).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -450,28 +450,298 @@ Windows x64, Vulkan on Linux x64/arm64; optional Web / WebGPU-only deferred) and
 SDL3 window/event/clock shell (RE4.1 subset) into RE3.1–RE3.2 alongside the runnable raylib
 baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal bridging.
 
-- **RE3.1 Scene boundary and minimal SDL3 shell:** Remove raylib resource types from renderer
-  interfaces; define resource ownership/lifetime and camera/matrix conventions using the real
-  shared frame, and wire trimmed static SDL 3.4.22 into CMake for a minimal window/event/clock
-  shell alongside the runnable raylib path. Keep scene evaluation independent and CPU capture
-  display-free.
-- **RE3.2 Basic `SDL_GPU` graphics:** Port boat/scenery geometry, vertex color, depth/culling,
-  instancing, textures and low-resolution nearest-neighbour presentation to `SDL_GPU` over the
-  RE3.1 SDL3 window shell.
-- **RE3.3 Effects and `SDL_shadercross` pipeline:** Pin offline `SDL_shadercross` (MSL, DXIL/DXBC,
-  SPIR-V; host-only) and translate production shaders. Port water/wakes/history, lights/shadows/
-  ambient grading, rearview, HDR/bloom and `RGBA8` fallback targets. Keep `boat_gpu_timer`
-  reporting explicit `unsupported` (`has_gpu = false`) on `SDL_GPU` without patching SDL3 or
-  substituting CPU time.
-- **RE3.4 UI and font cutover:** Port title, menus, HUD, profiler, minimap, console, BMFont +
-  embedded fallback text measurement/drawing, clipping, screenshots (`SDL_DownloadFromGPUTexture`)
-  and review tools. Preserve crisp 320×200 HUD composition at all scene resolutions.
-- **RE3.5 Close/verify:** Dedicated final worker runs full build/CTest, records actual GL vs
-  `SDL_GPU` Metal diff metrics on Wake Velocity captures alongside human visual inspection (zero
-  NaN, inversion or alpha-corruption regressions; exact 0-diff on CPU and same-backend GPU
-  repeats), no-audio manual drives, resource lifecycle checks and Release CPU/frame-work budget
-  comparison (using Xcode Instruments / Metal System Trace for macOS GPU profiling). Record
-  Windows/Linux/hardware gaps and update owning playing/command-line/architecture contracts.
+- **RE3.1 Scene boundary and minimal SDL3 shell (complete 2026-12-21 on `feat/raylib-exit-m3`):**
+  - **RE3.1a (`proteus_scene` / `proteus_boat_session`):** Isolated raylib-free scene evaluation,
+    software 3D rasterizer (`renderer3d`), boat/course/cargo/archipelago views, water meshes,
+    minimap, lighting/grade/lights, and map-bound waterfront scenery into `proteus_scene`
+    (linking `proteus_boat_core`, `proteus_boat_scenery`, `proteus_image`) and moved
+    single-player session/replay (`proteus_boat_session`) off `raylib`, adding both to
+    `PROTEUS_RAYLIB_FREE_TARGETS` and `REQUIRED_TARGETS`. Raylib UI/GPU consumers (`proteus_render`,
+    `proteus_gpu`) remain cleanly separated and convert at the boundary via
+    `src/render/boat_raylib_types.h`.
+  - **RE3.1b (trimmed SDL 3.4.22 + `proteus_sdl_shell`):** Wired pinned SDL 3.4.22
+    (`4efb4a0d95e8187a77f2574d197e6843e483c5bf`, SHA-256 `712c9ca4...`) via `cmake/Sdl3.cmake`
+    under `if(NOT EMSCRIPTEN)` (with top-level `enable_language(OBJC)` on `APPLE` and trimmed
+    subsystems: `SDL_STATIC=ON`, `SDL_SHARED=OFF`, `SDL_VIDEO=ON`, `SDL_GPU=ON`, `SDL_AUDIO=ON`,
+    `SDL_JOYSTICK=ON`; `RENDER`/`CAMERA`/`DIALOG`/`TRAY`/`HAPTIC`/`SENSOR`/`TESTS`/`EXAMPLES`
+    `OFF`). Added raylib-free `proteus_sdl_shell` (`src/platform/sdl_shell.[ch]`, linking
+    `PRIVATE SDL3::SDL3-static` and keeping `<SDL3/SDL.h>` out of `sdl_shell.h` via an opaque
+    `typedef struct SDL_Window SDL_Window;` forward declaration) providing ref-counted
+    `SDL_InitSubSystem(SDL_INIT_VIDEO)` window lifecycle, `ProteusSdlFrameEvents` + pure
+    `proteus_sdl_shell_state_apply_*` / `proteus_sdl_shell_normalize_config` transitions, and
+    `proteus_sdl_clock_{now_ns,step_seconds}` / `proteus_sdl_delay_ns`. Registered
+    `proteus_sdl_shell` in `PROTEUS_RAYLIB_FREE_TARGETS` and `REQUIRED_TARGETS` (permitting
+    SDL3's macOS `Cocoa`/`IOKit` frameworks only on `SDL_PLATFORM_TARGETS` while keeping them
+    forbidden on all headless targets). Added display-free `sdl_shell` unit tests
+    (`tests/platform/validate_sdl_shell.c`) plus opt-in `sdl_shell_window` under
+    `PROTEUS_GPU_TESTS`.
+  - **Ownership & matrix conventions for RE3.2:** `BoatMat4` (`src/core/boat_types.h`) stores
+    elements row-major in struct fields (Y-up, right-handed world space, CCW winding,
+    `-ffp-contract=off` separate float rounding) and transposes to column-major on GPU upload;
+    `View3D` (`src/render/renderer3d.h`) uses `+Z` forward, `+X` right, `+Y` up and vertical
+    radians FOV. `ProteusSdlShell` owns `SDL_Window *` and video subsystem ref-count; `SDL_GPU`
+    claims and releases the swapchain via `proteus_sdl_shell_window(&shell)` without exposing
+    `<SDL3/SDL.h>` in non-GPU headers.
+  - *Verified (2026-12-21, macOS arm64 Debug, offline `FETCHCONTENT_SOURCE_DIR_*` + `PROTEUS_SUNVOX_SDK`):*
+    warning-clean full build (0 project warnings; 0 SDL3 warnings), `clang-format --dry-run --Werror`
+    clean on `sdl_shell.[ch]` and `validate_sdl_shell.c`, `ctest --preset quick -E '^boat_net_enet\.'`
+    (**461/461 passed**), targeted checks (`sdl_shell`, `test_time`, `module_includes`,
+    `module_includes_self_test`, `raylib_free_targets`, `raylib_free_targets_self_test`,
+    `platform_bridges`, `platform_bridges_detects` — **8/8 passed**), and CPU capture
+    `./build/wake_velocity --no-audio --renderer cpu --screenshot build/logs/re31b_basin.png --time 3`
+    matching RE1.2/RE2.5 SHA-256 (`9a46e56fdaae71787364ea31c5ed8da77a56e26d7684d46fccfc9d514a2a9c1b`).
+    Live `sdl_shell_window` (`PROTEUS_GPU_TESTS=ON`) and full/ENet socket suite remain unrun in
+    this step.
+- **RE3.2 Basic `SDL_GPU` graphics (complete 2026-12-21 on `feat/raylib-exit-m3`):**
+  Added raylib-free static library `proteus_gpu_sdl` in `src/render/CMakeLists.txt` (under
+  `if(NOT EMSCRIPTEN)`, linking `PUBLIC proteus_scene`, `PRIVATE proteus_sdl_shell SDL3::SDL3-static`
+  and keeping `<SDL3/SDL.h>` out of all public `src/render/gpu_sdl_*.h` headers via private
+  `src/render/gpu_sdl_internal.h`). Modules:
+  - `src/render/gpu_sdl_math.[ch]`: display-free Metal/Vulkan/D3D12 `[0, 1]` RH perspective/view
+    math, column-major matrix & 3×3 inverse-transpose normal packing, `[0, 1]` AABB frustum
+    culling, centered integer-scaled nearest viewport layout (`GpuSdlViewportLayout`), `Mesh3D`
+    flat/smooth vertex packing (`GpuSdlVertex`, 36 B) and consecutive-run instanced batching
+    (`GpuSdlInstance`, 120 B; `GpuSdlInstanceBatch`).
+  - `src/render/gpu_sdl_device.[ch]`: `SDL_GPUDevice` lifecycle (`SDL_GPU_SHADERFORMAT_MSL` on
+    macOS, SPIR-V/DXIL hook for RE3.3), `SDL_ClaimWindowForGPUDevice` over `proteus_sdl_shell`,
+    resizable offscreen `RGBA8_UNORM` color + `D32_FLOAT` (`D24_UNORM` fallback) depth targets
+    (default `320×200`), centered integer-scaled `SDL_GPU_FILTER_NEAREST` swapchain presentation
+    (top-left origin, optional horizontal mirror, clean skip on minimized/NULL swapchain), and
+    fenced `SDL_DownloadFromGPUTexture` readback into `BoatImage`.
+  - `src/render/gpu_sdl_mesh.[ch]`: GPU vertex/32-bit-index mesh upload & dynamic copy-pass
+    updates, plus nearest-sampled `BoatImage` RGBA8 and 1×1 white texture upload.
+  - `src/render/gpu_sdl_scene.[ch]` & embedded `src/render/gpu_sdl_shaders.metal` (built via
+    shared `cmake/EmbedFile.cmake`): renders sky backdrop (gradient, sun halo/disc and repeating
+    `waterfront_sky_cloud_mask()` RGBA8 texture), frustum-culled static map tiles/roofs/corner
+    boxes/crane (`CULLMODE_BACK`), dynamic water patch, instanced scenery/harbor/traffic/gulls/
+    cars/lamps, and player/rival/ghost boats + cloth flags (`CULLMODE_NONE`) with `LESS_OR_EQUAL`
+    depth testing, vertex/object color and basic directional + ambient + fog shading.
+  - Enforced raylib-free guards in `tests/lint/tests.cmake` (`PROTEUS_RAYLIB_FREE_TARGETS`) and
+    `tests/lint/check_raylib_free_targets.py` (`REQUIRED_TARGETS` + `SDL_PLATFORM_TARGETS`), and
+    added `tests/render/validate_gpu_sdl.c` (`gpu_sdl` quick display-free cases + `gpu_sdl_window`
+    opt-in under `PROTEUS_GPU_TESTS`).
+  - *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug, offline `FETCHCONTENT_SOURCE_DIR_*` +
+    `PROTEUS_SUNVOX_SDK`):* warning-clean full build (0 warnings), `clang-format --dry-run --Werror`
+    clean on all new C/H files, `ctest --preset quick -E '^boat_net_enet\.'` (**462/462 passed**),
+    targeted checks (`gpu_sdl`, `test_time`, `module_includes`, `module_includes_self_test`,
+    `raylib_free_targets`, `raylib_free_targets_self_test` — **6/6 passed**), CPU basin capture
+    `./build/wake_velocity --no-audio --renderer cpu --screenshot build/logs/re32_basin_cpu.png --time 3`
+    matching RE1.2/RE2.5 SHA-256 (`9a46e56fdaae71787364ea31c5ed8da77a56e26d7684d46fccfc9d514a2a9c1b`),
+    and live Metal verification `./build/validate_gpu_sdl --window --screenshot build/logs/re32_metal.png`
+    passing on `driver=metal` (`Apple M1 Max`, `320×200`, 7 draws / 616 instances / 73,528
+    triangles, 39 distinct quantized colors, exact 0-diff repeat FNV-1a `acb19888`, visually
+    inspected PNG). Full/ENet suite, Windows D3D12, Linux Vulkan and production effects remain for
+    RE3.3–RE3.5.
+- **RE3.3 Effects and `SDL_shadercross` pipeline (in progress on `feat/raylib-exit-m3`):**
+  - **RE3.3a Offline `SDL_shadercross` pipeline + `present`/`sky`/`shadow`/`city` passes (complete 2026-12-21):**
+    Pinned host-only `libsdl-org/SDL_shadercross` commit `45ffcfb83004651755c816c196666d0d7456ee63`
+    (tarball SHA-256 `9c8b1ac4d5f69105af81ab21a5e3720c5acc2beca63a2c3b58f60b9a7f6b820a`) in
+    `tools/compile_sdl_shaders.py`. Authored single-source HLSL shaders in `assets/shaders/sdl/`
+    (`present`, `sky`, `shadow`, `city` vertex/fragment pairs), compiled checked-in MSL/SPIR-V/DXIL/JSON
+    outputs + `assets/shaders/sdl/generated/manifest.json` and `src/render/gpu_sdl_shaders_gen.{h,c}`,
+    deleted temporary hand-written `src/render/gpu_sdl_shaders.metal`, and registered display-free
+    quick CTest `sdl_shaders_manifest` (`compile_sdl_shaders.py --check`). Upgraded `proteus_gpu_sdl`
+    with `gpu_sdl_create_shader_bundle()` (reflected resource counts + MSL/SPIR-V/DXIL dispatch),
+    dual orthographic `[0, 1]` shadow maps (near `1024×1024`, far `512×512`), `R32G32B32A32_FLOAT`
+    `facadeData` window-mask and `lightClusters` (plus 32-light uniform fallback & reference scan),
+    full ray-cast `sky` (sun/moon discs & halos, cloud mask, squall clouds/rain, panorama grain),
+    full `city` pass (ground/facade/roof/window materials, baked vertex AO, reflection `y<0` clip,
+    ghost Bayer dither, `emissiveGain`, crane lights, dusk quay fixtures, optional props) and
+    overcast overlay.
+    *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug):* warning-clean build (0 warnings),
+    `clang-format --dry-run --Werror` clean on all modified/generated C/H files,
+    `ctest --preset quick -E '^boat_net_enet\.'` (**463/463 passed**), targeted checks
+    (`sdl_shaders_manifest`, `gpu_sdl`, `test_time`, `module_includes`, `raylib_free_targets` —
+    **5/5 passed**), CPU basin capture matching SHA-256 `9a46e56f...`, and live Metal verification
+    `./build/validate_gpu_sdl --window --screenshot build/logs/re33a_metal.png` passing on
+    `driver=metal` (`Apple M1 Max`, `320×200`, 7 scene draws / 10 shadow draws / 617 instances /
+    73,540 scene tris / 16,004 shadow tris, `clusters=1`, `far_shadows=1`, 42 distinct colors,
+    0-diff repeat & fallback parity FNV-1a `3fc5a438`, visually inspected PNG with crisp directional
+    shadows on quay, boat and buoys).
+  - **RE3.3b (complete, 2026-12-21):** Authored and compiled single-source HLSL shaders for
+    `water`, `wake_stamp`, and `water_history` (bringing `assets/shaders/sdl/` to 14 checked-in
+    MSL/SPIR-V/DXIL/JSON shaders, all `storage_textures == 0`). Added raylib-free
+    `src/render/gpu_sdl_wake_stamp.[ch]` (`objectWakeData` `RGBA32F` upload, `1024^2 RGBA16F`
+    additive `ONE+ONE` stamp target, 1×1 signed float-blend self-probe, and deterministic `RGBA8`
+    fallback), `src/render/gpu_sdl_water_history.[ch]` (`512^2 RGBA8` shore mask rendered from map
+    water on origin shift/reset + `512^2 RGBA16F` ping-pong 60 Hz foam/ripple PDE with zero-centered
+    `RGBA8` encoded fallback, ≤4 catch-up / 60 preroll substeps), `160×120` planar reflection pass
+    (+20% vertical FOV overscan, `reflectionPass=1`), opaque-to-water depth copy
+    (`SDL_CopyGPUTextureToTexture` `depth_target` → `scene_depth` with `LOADOP_LOAD` color+depth
+    pass resume and `[0, 1]` depth linearization), and full classic + Nordic water shading
+    (`waterPatchPass` 0/1/2, `waterAtlas`, procedural mipmapped `nordicTile`, dusk streaks, dual
+    shadows, clustered local lights) in `proteus_gpu_sdl`.
+    *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug):* warning-clean build (0 warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified C/H files,
+    `compile_sdl_shaders.py --check` (`14 shaders`), `ctest --preset quick -E '^boat_net_enet\.'`
+    (**463/463 passed**), targeted checks (`module_includes`, `raylib_free_targets`, `test_time`,
+    `sdl_shaders_manifest`, `gpu_sdl` — **5/5 passed**), CPU basin capture matching SHA-256
+    `9a46e56f...`, and live Metal verification
+    `./build/validate_gpu_sdl --window --screenshot build/logs/re33b_metal.png` passing on
+    `driver=metal` (`Apple M1 Max`, `320×200`, `water_draws=1`, `refl_draws=6`, `shadow_draws=10`,
+    `wake_pieces=5`, `float_blend=1`, `rgba16f=1/1`, forced `rgba8_fallback=1/1`, 0-diff same-time
+    repeats across classic `04b269d4`, Nordic `cc12619f`, and forced `RGBA8` `6b539c52`, distinct
+    colors `95/123/124`, visually inspected PNG showing Nordic stepped water, wake crests/foam,
+    buoy/sky reflections, submerged quay depth lapping, and directional shadows).
+  - **RE3.3c (complete, 2026-12-21 — completes RE3.3):** Authored and compiled single-source HLSL
+    shaders for `post`, `downsample`, `console_blur`, and `fixture` via pinned offline
+    `SDL_shadercross` (`45ffcfb83004651755c816c196666d0d7456ee63`), bringing `assets/shaders/sdl/`
+    to **22 checked-in MSL/SPIR-V/DXIL/JSON shaders** (all `storage_textures == 0`). Extended
+    raylib-free `proteus_gpu_sdl` with parameterized scene targets, HDR `RGBA16F` + 3-level dual-
+    filter bloom pyramid (`W/2`, `W/4`, `W/8` clamped ≥ 1, additive `ONE+ONE` upsample) +
+    hue-preserving clamp & `WaterfrontGrade` composite (`post` modes 0–3), deterministic `RGBA8`
+    fallback (preserving `WaterfrontGrade` when non-neutral), 4×4 supersampled box-average AA
+    (`4W×4H → W×H` `downsample`, mutually exclusive with HDR with AA precedence matching
+    `boat_gpu.c`), and `src/render/gpu_sdl_rearview.[ch]` (`112×40 RGBA8` + depth + `scene_depth`,
+    ≤30 Hz virtual-time cadence gating, `supersampled=0`, `hdr=0`, texture handle + readback).
+    Updated `apps/wake_velocity/boat_gpu_timer.h` with `boat_gpu_timer_init_unsupported()` and
+    `boat_gpu_timer_is_supported()` (plus GL-free unsupported fallback) so `SDL_GPU` callers report
+    explicit `supported = false` / `has_gpu = false` (`begin() == false`, `poll()` emits 0 samples)
+    without patching SDL3 or substituting CPU time, while preserving desktop GL queries for raylib.
+    *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug):* warning-clean build (0 warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified C/H files,
+    `compile_sdl_shaders.py --check` (`22 shaders`), `ctest --preset quick -E '^boat_net_enet\.'`
+    (**463/463 passed**), targeted checks (`module_includes`, `raylib_free_targets`, `test_time`,
+    `sdl_shaders_manifest`, `gpu_sdl` — **5/5 passed**), CPU basin capture matching SHA-256
+    `9a46e56f...`, and live Metal verification
+    `./build/validate_gpu_sdl --window --screenshot build/logs/re33c_metal_hdr.png` passing on
+    `driver=metal` (`Apple M1 Max`, `320×200`, `hdr=1(post=6)` FNV-1a `a454e1ae` with visible
+    bloom delta, forced `fallback=1(graded_post=1)` FNV-1a `fe75c8a4`, `aa=1(post=1)` FNV-1a
+    `0dd45241` with HDR mutual exclusion and 202 anti-aliased distinct colors, `rearview=112×40`
+    FNV-1a `10bca99a` with 73 distinct colors and ≤30 Hz virtual cadence, 0-diff same-mode repeats,
+    visually inspected HDR, AA and rearview PNGs).
+- **RE3.4 UI and font cutover (complete, 2026-12-22):**
+  - **RE3.4a (complete, 2026-12-21):** Added raylib-free `src/render/boat_ui_canvas.[ch]`
+    (`BoatUiCanvas` vtable, `BoatUiTexture`/`BoatUiFont`/`BoatUiFonts`, BMFont + embedded 5×7
+    fallback text measurement/drawing, grayscale BMFont atlas alpha normalization
+    `boat_ui_prepare_bmfont_atlas()`, scissor clamping/intersection, `BoatUiQuadVertex` packing,
+    `boat_ui_theme_palette()`) and `src/render/boat_screen_layout.[ch]` (`BoatScreenMetrics` with
+    `1x`/`2x`/`high` scene and overlay sizing) in `proteus_scene`, plus thin raylib GL adapter
+    `src/render/boat_ui_canvas_rl.[ch]` in `proteus_render`. Implemented raylib-free
+    `src/render/gpu_sdl_ui.[ch]` in `proteus_gpu_sdl` (deferred-flush `GPU_SDL_SHADER_FIXTURE`
+    pipelines with straight alpha, premultiplied overlay accumulation, premultiplied composite and
+    opaque blend modes for offscreen + swapchain formats; `GPU_SDL_SHADER_CONSOLE_BLUR` with
+    self-copy hazard guard; `gpu_sdl_ui_load_bmfont`, `gpu_sdl_ui_create_fallback_font`,
+    `gpu_sdl_ui_rearview_texture`, and `gpu_sdl_texture_update_image` in `gpu_sdl_mesh.[ch]`).
+    Migrated `boat_ui`, `boat_screen`, `boat_hud`, `boat_course_hud`, `boat_voyage_view`,
+    `profiler` (all now raylib-free in `proteus_scene` with legacy raylib wrappers in
+    `proteus_render`) and `boat_profile` (`boat_profile_draw_canvas`) onto `BoatUiCanvas` +
+    `proteus_bmfont`.
+    *Verified (2026-12-21, macOS arm64 `Apple M1 Max`, Debug):* clean build (0 new warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified files,
+    `ctest --preset quick -E '^boat_net_enet\.'` (**463/463 passed**), targeted checks
+    (`boat_screen`, `sdl_shaders_manifest`, `gpu_sdl`, `test_time`, `module_includes`,
+    `raylib_free_targets` — **6/6 passed**), CPU basin capture matching SHA-256 `9a46e56f...`, and
+    live Metal verification
+    `./build/validate_gpu_sdl --window --screenshot build/logs/re34a_metal_hdr.png --hud-1x-screenshot build/logs/re34a_metal_hud_1x.png --hud-2x-screenshot build/logs/re34a_metal_hud_2x.png`
+    passing on `driver=metal` (`Apple M1 Max`, `hud1x=320×200` FNV-1a `be435fb9`, `hud2x=640×400`
+    FNV-1a `c2a08d6e`, 0-diff same-mode repeats, visually inspected both `1x` and `2x` PNGs showing
+    crisp `m5x7`/`m3x6` BMFont glyphs with transparent backgrounds, 5×7 fallback profiler text,
+    premultiplied 2× HUD composition, `112×40` rearview mirror, `boat_minimap` via
+    `gpu_sdl_texture_update_image`, scissor clipping and 9-tap `console_blur`).
+  - **RE3.4b (done, 2026-12-22):** Ported `boat_title.[ch]` (including raylib-free `BoatImage`
+    backdrop grading, warm-menu wordmark recoloring, BMFont loading, scissor-clipped credits and
+    touch sheets), `wake_velocity_menu.[ch]`, `wake_console.[ch]` (scissor + `console_blur`),
+    `wake_velocity_work.[ch]`, `wake_velocity_net.[ch]`, `wake_velocity_plugin.[ch]`,
+    `wake_velocity_harbour_ui.c` and `wake_velocity.c` overlays onto `BoatUiCanvas`, preserving
+    raylib GL/Web adapters. Added native-only `apps/wake_velocity/wake_velocity_sdl.[ch]`
+    (`WakeSdlRenderer` + `wake_sdl_title_screenshot`, zero raylib headers/calls) wired to
+    `--renderer sdl` for gameplay screenshots (`--screenshot --time`), title captures
+    (`--title --screenshot`, both 320×200 low and 1280×800 high/2x), and windowed `--demo --frames`
+    drives with `boat_gpu_timer_init_unsupported` (`has_gpu = false`) and GLAD lighting-review
+    spies skipped cleanly.
+    *Verified (2026-12-22, macOS arm64 `Apple M1 Max`, Debug):* full build clean (0 new warnings),
+    `clang-format --dry-run --Werror` clean, `ctest --preset quick -E '^boat_net_enet\.'`
+    (**463/463 passed**), targeted checks (`module_includes`, `raylib_free_targets`, `test_time`,
+    `sdl_shaders_manifest`, `gpu_sdl`, `boat_title_settings`, `boat_screen`, `boat_work_menu`,
+    `web_console_controls` — **9/9 passed**), CPU basin capture unchanged (SHA-256 `9a46e56f...`), and
+    live Metal checks passing (`--renderer sdl` basin 320×200 `b0fdef5a...`, outer 320×200
+    `7b1babc5...`, basin 2x 640×400 `9dba6068...`, title 1280×800 `e615e7e9...`, title low
+    320×200 `7fbb9419...`, all visually inspected, plus `--demo --frames 30`).
+  - **RE3.4c (done, 2026-12-22):** Retired unused `boat_hud_review`, `boat_hunt_review`, and
+    `boat_combat_review`; converted `boat_race_trial`, `harbor_review`, `boat_banking_review`,
+    `boat_flag_review`, and `boat_fleet_review` to raylib-free CPU-only (added to
+    `raylib_free_targets`); ported `boat_water_review`, `gpu_fixture`, and `title_backdrop` to
+    support native `--renderer sdl` via shared `tools/review_sdl_host.[ch]` (`proteus_sdl_shell` +
+    `proteus_gpu_sdl`, guarded with `NOT EMSCRIPTEN`) while preserving GL and CPU paths. Pruned
+    unused capture/clip/override modes from `tools/boat_water_review.c` (`--output`, `--sequence`,
+    `--sequence-ticks`, `--review`, `--compare`, `--geometry`, `--history-clip`, `--place-clip`,
+    `--clip-aa`, `--visible`, `--pacing`, `--daylight`, `--tile-size`, `--no-cull`, `--no-detail`,
+    and unused scene-option overrides), keeping `--help`, `--stress-state`, `--check`,
+    `--lighting-qualify`, `--benchmark` (GL + SDL), and all 12 `--check-*` GPU diagnostics (GL +
+    SDL using observable `GpuSdlSceneStats` + readback).
+    *Verified (2026-12-22, macOS arm64 `Apple M1 Max`, Debug):* full build clean (0 warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified C/H files,
+    `ctest --preset quick -E '^boat_net_enet\.'` (**461/461 passed**), targeted checks
+    (`module_includes`, `raylib_free_targets`, `test_time`, `sdl_shaders_manifest`, `gpu_sdl`,
+    `boat_river_route`, `boat_river_wave_route`, `boat_outer_route`,
+    `boat_river_benchmark_options`, `boat_lighting_qualification_contract` — **10/10 passed**),
+    legacy GL smoke checks (`gpu_fixture --city --check`, `title_backdrop`, `boat_water_review
+    --check-gpu`), and live Metal checks passing (`gpu_fixture --renderer sdl --city --check`,
+    `title_backdrop --renderer sdl --output` visually inspected matching GL composition/water, all
+    12 `boat_water_review --renderer sdl --check-*` diagnostics, and `boat_water_review --renderer
+    sdl --benchmark --aa off --waves --scenario river`: 6,038 frames, `frame_ms` p50 4.77 ms / p95
+    5.27 ms, summarized cleanly by `tools/summarize_graphics_benchmarks.py`).
+- **RE3.5 Close/verify (complete, 2026-12-22 — completes RE3):**
+  - **Cleanups and fixes landed:** Split `gpu_sdl_scene.c` into 5 focused render-pass files
+    (`gpu_sdl_scene.c`, `gpu_sdl_scene_geometry.c`, `gpu_sdl_scene_shadows.c`,
+    `gpu_sdl_scene_water.c`, `gpu_sdl_scene_post.c`); switched `proteus_gpu_sdl` to runtime
+    loading of the 22 offline-compiled shader assets from `assets/shaders/sdl/generated/` via
+    `boat_assets.h`, deleting the ~4 MB generated `gpu_sdl_shaders_gen.c`; matched GL map water
+    color and separated the map water surface in `gpu_sdl_scene_geometry.c`; guarded `water_atlas`
+    and `shore_foam` with `!frame->boating_basin` in both `renderer_gpu.c` and
+    `gpu_sdl_scene_water.c` (fixing `gpu_view_lifecycle` when a view switches from river to basin);
+    and omitted the HUD overlay from `wake_velocity --renderer sdl --screenshot` so `--screenshot`
+    matches the pure-3D GL/CPU contract (windowed `--frames --frame-capture` retains HUD).
+    `SDL_AUDIO` and `SDL_JOYSTICK` (plus unused SDL3 Linux/HID/power subsystems) remain disabled
+    in `cmake/Sdl3.cmake` until RE4 activates them, keeping CI builds lean.
+  - **Tool migration summary (RE3.4c lean cut):** 3 unused review tools retired (`boat_hud_review`,
+    `boat_hunt_review`, `boat_combat_review`), 5 converted to raylib-free CPU-only
+    (`boat_race_trial`, `harbor_review`, `boat_banking_review`, `boat_flag_review`,
+    `boat_fleet_review`, guarded by `raylib_free_targets`), and 3 ported to `--renderer sdl`
+    (`boat_water_review` with unused capture/clip/override modes pruned, `gpu_fixture`,
+    `title_backdrop`). Remaining `proteus_gpu` targets (`wake_objects_review`, `wake_research`,
+    `wake_transport_basin`, `cargo_sandbox`, `wake_study`, and legacy GL path of `wake_velocity`)
+    remain untouched and deferred to separate user decision / RE4–RE5.
+  - **Build & automated verification (2026-12-22, macOS arm64 `Apple M1 Max`):**
+    - Debug (`-DPROTEUS_GPU_TESTS=ON`) and Release (`boat_water_review`, `wake_velocity`): 0
+      project warnings.
+    - Debug `ctest --preset full`: **744/744 passed** (`707/707` `-LE 'worldgen|gpu'` including
+      `18/18` UDP/ENet loopback and `143/143` `ci` + `38/38` `-L gpu` including legacy GLFW GL,
+      with `boat_replay` shared as a fixture dependency across both selections).
+    - Live Metal diagnostics: `12/12` `boat_water_review --renderer sdl --check-*` passed,
+      `gpu_fixture --renderer sdl --city --check` passed, `title_backdrop --renderer sdl` passed,
+      and silent windowed drives `wake_velocity --no-audio --demo --frames 60` passed on both
+      `--renderer gpu` and `--renderer sdl` (plus earlier `--renderer sdl --demo --frames 120`).
+  - **GL vs `SDL_GPU` Metal 6-pair diff & eye inspection (2026-12-22, Debug, `Apple M1 Max`):**
+    All 6 pairs achieved exact 0-diff RGBA/SHA-256 repeatability on both GL and SDL Metal (and CPU
+    `basin` repeat matched SHA-256 `9a46e56fdaae`). All 12 PNGs were visually inspected
+    side-by-side with zero NaN, inversion, missing elements, or alpha-corruption regressions:
+
+    | Capture | Size | MAE (0–255) | Max RGB | `> 4` % | Alpha GL / SDL | Repeat 0-diff | Eye inspection |
+    | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+    | `basin` (`--time 3`) | 320×200 | 0.412 | 96 | 2.12% | `[255,255]` / `[255,255]` | GL/SDL/CPU OK | Visually matching Nordic water, glint, clouds, boat, wake, shadow |
+    | `outer` (`--time 3`) | 320×200 | 1.595 | 159 | 6.21% | `[255,255]` / `[255,255]` | GL/SDL OK | Visually matching harbour buildings, windows, quay, bridge, moored boat, reflections; minor subpixel/quantized-step edge diffs |
+    | `basin_2x` (`--resolution 2x --time 3`, HDR) | 640×400 | 0.729 | 96 | 3.62% | `[255,255]` / `[255,255]` | GL/SDL OK | Visually matching HDR bloom/glint, crisp hull and wake |
+    | `title` | 1280×800 | 0.053 | 193 | 0.14% | `[255,255]` / `[255,255]` | GL/SDL OK | Visually identical wordmark, menu panel, backdrop, version text |
+    | `title_low` (`--resolution low`) | 320×200 | 0.115 | 199 | 0.33% | `[191,255]` / `[255,255]` | GL/SDL OK | Visually identical; SDL output alpha stays opaque `[255,255]` |
+    | `title_backdrop` | 320×200 | 0.115 | 33 | 0.89% | `[255,255]` / `[255,255]` | GL/SDL OK | Visually identical bridge, crane, skyline, clouds and reflections |
+
+  - **Release GL vs `SDL_GPU` Metal benchmark (`river-review`, `--aa off --waves`, `Apple M1 Max`,
+    6,038 frames / 5,918 measured, 12,073 ticks, bit-identical `final_state`, 0 misses >16.67 ms):**
+    - **GL (`4.1 Metal - 90.5`):** `frame_ms` p50 `1.42` / p95 `2.57` / p99 `3.35` / max `12.56` ms;
+      `render_submit_ms` p50 `1.01` / p95 `1.28` / p99 `1.58` ms; `present_ms` p50 `0.25` / p95
+      `1.38` / p99 `2.11` ms; `simulation_ms` p50 `0.141` / p95 `0.158` / p99 `0.167` ms; `gpu_ms`
+      p50 `1.03` / p95 `1.28` / p99 `1.41` ms (`GL_TIME_ELAPSED`).
+    - **`SDL_GPU` Metal:** `frame_ms` p50 `1.39` / p95 `1.63` / p99 `1.82` / max `2.11` ms (-37%
+      p95, -46% p99, -83% max); `render_submit_ms` p50 `1.24` / p95 `1.47` / p99 `1.65` ms;
+      `present_ms` p50 `0.015` / p95 `0.028` / p99 `0.035` ms; `simulation_ms` p50 `0.132` / p95
+      `0.144` / p99 `0.152` ms; `gpu_ms` `null` (`boat_gpu_timer` `has_gpu = false`, per RE1.4).
+  - **Known verification limits carried past RE3:** Windows x64 (`D3D12` + `DXIL`), Linux x64/arm64
+    (`Vulkan` + `SPIR-V`, Wayland/X11), `FALLBACK_ONLY` hardware lacking renderable/blendable
+    `RGBA16F` targets, interactive keyboard/mouse/gamepad input and SDL audio (RE4), Xcode
+    Instruments / Metal System Trace GPU pass profiling, and optional WebGPU browser support
+    (deferred per RE1.4).
 
 ### RE4 — replace platform and audio services (after RE3)
 

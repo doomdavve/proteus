@@ -4,9 +4,9 @@
 #include "core/boat_course.h"
 #include "render/renderer3d.h"
 
-typedef void (*BoatCourseBoxDraw)(void *context, Transform3D transform, Color color);
+typedef void (*BoatCourseBoxDraw)(void *context, Transform3D transform, BoatColor color);
+BoatColor boat_course_gate_color(const BoatCourse *course, int gate);
 void boat_course_visit(const BoatCourse *course, BoatCourseBoxDraw draw, void *context);
 void boat_course_draw(const BoatCourse *course, Renderer3D *renderer);
-void boat_course_hud(const BoatCourse *course, Vector2 position, int width);
 
 #endif

@@ -99,8 +99,8 @@ static int check_drive(void)
         && plain_session.tick == measured_session.tick);
     CHECK(plain_session.world.water.player_wake_count
         == measured_session.world.water.player_wake_count);
-    Color *left = calloc(320 * 200, sizeof(Color));
-    Color *right = calloc(320 * 200, sizeof(Color));
+    BoatColor *left = calloc(320 * 200, sizeof(BoatColor));
+    BoatColor *right = calloc(320 * 200, sizeof(BoatColor));
     CHECK(left && right);
     Renderer3D renderer_left = { 0 }, renderer_right = { 0 };
     BoatCpuView cpu_left = { 0 }, cpu_right = { 0 };
@@ -108,7 +108,7 @@ static int check_drive(void)
         &plain_session.presentation, &plain_session.world, BOAT_CAMERA_DEFAULT));
     CHECK(boat_draw(&renderer_right, &cpu_right, right, 320, 200, SESSION_VIEW(&measured_session),
         &measured_session.presentation, &measured_session.world, BOAT_CAMERA_DEFAULT));
-    CHECK(memcmp(left, right, 320 * 200 * sizeof(Color)) == 0);
+    CHECK(memcmp(left, right, 320 * 200 * sizeof(BoatColor)) == 0);
     boat_cpu_view_destroy(&cpu_left);
     boat_cpu_view_destroy(&cpu_right);
     renderer3d_destroy(&renderer_left);

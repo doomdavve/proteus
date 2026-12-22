@@ -27,7 +27,7 @@
 #define TILE 1024.0f
 enum { SIZES = 6, SAMPLES = 4000, PATCHES = 3 };
 static const int copies[SIZES] = { 1, 2, 4, 0, 8, 16 }; // 0: as many as span about 25 km.
-static const Vector2 patch_centers[PATCHES] = { { 0, 0 }, { 40, 120 }, { -35, -260 } };
+static const BoatVec2 patch_centers[PATCHES] = { { 0, 0 }, { 40, 120 }, { -35, -260 } };
 
 typedef struct {
     BoatVec3 *vertices;
@@ -162,7 +162,7 @@ typedef struct {
     BoatVec2 min, max;
 } Window;
 
-static bool window_visible(void *context, Vector3 min, Vector3 max)
+static bool window_visible(void *context, BoatVec3 min, BoatVec3 max)
 {
     const Window *w = context;
     return max.x >= w->min.x && min.x <= w->max.x && max.z >= w->min.y && min.z <= w->max.y;
@@ -281,7 +281,7 @@ static int measure_size(const Corridor *c, Row *row, Baseline *base, bool first)
     // Patches at the local view clip the same triangles and make the same mesh.
     BoatWaterMeshCache cache = { 0 };
     t = now();
-    CHECK(boat_water_patch(&cache, d, (Vector2) { 500, 500 }));
+    CHECK(boat_water_patch(&cache, d, (BoatVec2) { 500, 500 }));
     row->index_ms = now() - t; // First call after a bind: index and rest tessellation.
     for (int p = 0; p < PATCHES; ++p) {
         const Mesh3D *patch = boat_water_patch(&cache, d, patch_centers[p]);
@@ -297,7 +297,7 @@ static int measure_size(const Corridor *c, Row *row, Baseline *base, bool first)
     }
     t = now();
     for (int rep = 0; rep < 20; ++rep)
-        CHECK(boat_water_patch(&cache, d, (Vector2) { rep & 1 ? 700 : 500, 0 }));
+        CHECK(boat_water_patch(&cache, d, (BoatVec2) { rep & 1 ? 700 : 500, 0 }));
     row->patch_ms = (now() - t) / 20;
 
     // The CPU surface in a local window displaces the same triangles at any corridor length.

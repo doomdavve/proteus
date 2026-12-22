@@ -1,5 +1,5 @@
 #include "core/boat_math.h"
-#include "raylib.h"
+#include "platform/boat_file.h"
 #include "render/boat_view.h"
 #include "session/boat_replay.h"
 #include "support/boat_fixtures.h"
@@ -173,8 +173,8 @@ static int malformed(BoatReplay *destination, const char *path, const char *cont
 static int ghost_rendering(void)
 {
     enum { WIDTH = 320, HEIGHT = 200 };
-    Color *plain = malloc(WIDTH * HEIGHT * sizeof(*plain));
-    Color *pixels = malloc(WIDTH * HEIGHT * sizeof(*pixels));
+    BoatColor *plain = malloc(WIDTH * HEIGHT * sizeof(*plain));
+    BoatColor *pixels = malloc(WIDTH * HEIGHT * sizeof(*pixels));
     CHECK(plain && pixels);
     Renderer3D renderer = { 0 };
     BoatCpuView cpu_view = { 0 };
@@ -317,7 +317,7 @@ static int banked_course(const char *directory)
         BoatVec2 target = boat_fixture_course_gates[gate].centre;
         target.y -= 2;
         BoatVec2 delta = boat_vec2_sub(target, b->position);
-        float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * PI);
+        float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * BOAT_PI);
         // H3's firmer hull needs less anticipatory yaw braking and full steering
         // authority through the offset gates. This is a test driver, not live input.
         float wheel = boat_clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
@@ -346,17 +346,17 @@ static int banked_course(const char *directory)
             && fabsf(b->position.y) + 3 < BOAT_BASIN_HALF_Z);
     }
     printf("Banked course complete=%d gates=%d peak=%.6f position=%.3f,%.3f\n", live.complete,
-        session.course.next_gate, peak * RAD2DEG, b->position.x, b->position.y);
-    CHECK(live.complete && peak > 5 * DEG2RAD);
+        session.course.next_gate, peak * BOAT_RAD2DEG, b->position.x, b->position.y);
+    CHECK(live.complete && peak > 5 * BOAT_DEG2RAD);
     // Session-owned recording is the manual recording, sample for sample.
     const BoatReplay *own = &session.runs.last;
     CHECK(session.runs.finished && own->complete && own->count == live.count);
     CHECK(same_samples(own->samples, live.samples, live.count));
     CHECK(memcmp(own->splits, live.splits, sizeof(live.splits)) == 0);
-    CHECK(session.runs.save_best && !FileExists(best));
+    CHECK(session.runs.save_best && !boat_file_exists(best));
     for (int tick = 0; tick < 120; ++tick) // Finished: further ticks neither record nor save.
         CHECK(boat_session_step(&session, (BoatInput) { 0 }));
-    CHECK(own->count == live.count && !FileExists(best));
+    CHECK(own->count == live.count && !boat_file_exists(best));
     boat_session_flush(&session);
     CHECK(!session.runs.save_best && boat_replay_load(&loaded, best));
     CHECK(loaded.count == live.count && loaded.splits[3] == live.splits[3]);
@@ -408,9 +408,9 @@ static int banked_course(const char *directory)
             }
         }
     // Physical stress angles fit the existing file bounds; arbitrary and nonfinite angles fail.
-    loaded.samples[1].roll = 29.7f * DEG2RAD;
+    loaded.samples[1].roll = 29.7f * BOAT_DEG2RAD;
     CHECK(boat_replay_save(&loaded, path));
-    loaded.samples[1].roll = PI;
+    loaded.samples[1].roll = BOAT_PI;
     CHECK(!boat_replay_save(&loaded, path));
     loaded.samples[1].roll = NAN;
     CHECK(!boat_replay_save(&loaded, path));
@@ -507,7 +507,7 @@ int main(int argc, char **argv)
     CHECK(flag_playback() == 0);
     CHECK(argc == 2);
     CHECK(ghost_rendering() == 0);
-    CHECK(MakeDirectory(argv[1]) == 0);
+    CHECK(boat_file_make_directory(argv[1]));
     char fixture[2048], best_path[2048], invalid[2048], wave_path[2048], saved_best[2048];
     CHECK(snprintf(fixture, sizeof(fixture), "%s/replay-fixture.run", argv[1]) > 0);
     CHECK(snprintf(best_path, sizeof(best_path), "%s/best.run", argv[1]) > 0);
@@ -577,8 +577,8 @@ int main(int argc, char **argv)
     loaded.samples[mid + 1].camera_heading = -3.13f;
     BoatPresentation playback_view;
     CHECK(boat_replay_sample(&loaded, at, &playback, &playback_view));
-    CHECK(fabsf(fabsf(playback.boat.heading) - PI) < .0001f);
-    CHECK(fabsf(fabsf(playback_view.camera_heading) - PI) < .0001f);
+    CHECK(fabsf(fabsf(playback.boat.heading) - BOAT_PI) < .0001f);
+    CHECK(fabsf(fabsf(playback_view.camera_heading) - BOAT_PI) < .0001f);
     // Reject truncated, unsupported, oversized and non-finite recordings without losing a best.
     CHECK(malformed(&loaded, invalid, "") == 0);
     CHECK(malformed(&loaded, invalid, "PROTEUS_RUN 999 1 2 0.0083333337679505348 0 2\n") == 0);
@@ -652,9 +652,9 @@ int main(int argc, char **argv)
     remove(best_path);
     CHECK(route(NULL, &session, 480, false) == 0);
     CHECK(session.last.complete && session.best.complete && !session.opponent.complete);
-    CHECK(session.save_best && session.report_finish && !FileExists(best_path));
+    CHECK(session.save_best && session.report_finish && !boat_file_exists(best_path));
     boat_replay_runs_flush(&session);
-    CHECK(!session.save_best && !session.report_finish && FileExists(best_path));
+    CHECK(!session.save_best && !session.report_finish && boat_file_exists(best_path));
     double first = session.best.splits[3];
     BoatReplaySample *first_samples = session.last.samples;
     CHECK(route(NULL, &session, 300, false) == 0);
@@ -728,7 +728,7 @@ int main(int argc, char **argv)
     session.export_path = exported;
     boat_replay_runs_reset(&session);
     CHECK(route(NULL, &session, 700, false) == 0);
-    CHECK(session.export_last && !FileExists(exported));
+    CHECK(session.export_last && !boat_file_exists(exported));
     boat_replay_runs_flush(&session);
     CHECK(!session.export_last && boat_replay_load(&loaded, exported));
     CHECK(loaded.splits[3] == session.last.splits[3]);

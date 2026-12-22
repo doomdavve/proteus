@@ -1,6 +1,8 @@
 #ifndef BOAT_TITLE_H
 #define BOAT_TITLE_H
-#include "render/boat_screen.h"
+#include "platform/boat_image.h"
+#include "render/boat_screen_layout.h"
+#include "render/boat_ui_canvas.h"
 #include "wake_velocity/wake_velocity_worlds.h"
 
 #include <stdbool.h>
@@ -154,4 +156,20 @@ typedef struct {
 } BoatTitleCapture;
 bool boat_title_screenshot_panel(
     const BoatTitleSettings *settings, double time, const char *path, const BoatTitleCapture *cap);
+
+// Raylib-free BoatUiCanvas title capture entry points (used by --renderer sdl --title
+// --screenshot).
+typedef struct BoatTitleCanvasAssets {
+    BoatUiTexture backdrop;
+    BoatUiTexture backdrop_high;
+    BoatUiTexture wordmark;
+} BoatTitleCanvasAssets;
+
+bool boat_title_load_backdrop_image(BoatImage *out, bool high);
+bool boat_title_load_wordmark_image(BoatImage *out);
+void boat_title_frame_dimensions(const BoatTitleSettings *settings, int *out_frame_w,
+    int *out_frame_h, int *out_overlay_w, int *out_overlay_h);
+void boat_title_draw_capture_canvas(BoatUiCanvas *canvas, const BoatTitleSettings *settings,
+    double time, const BoatTitleCapture *cap, const BoatTitleCanvasAssets *assets,
+    bool draw_backdrop);
 #endif

@@ -1,0 +1,31 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_ShadowVsUniforms
+{
+    float4x4 light_view_projection;
+};
+
+struct main0_out
+{
+    float4 gl_Position [[position]];
+};
+
+struct main0_in
+{
+    float3 in_var_TEXCOORD0 [[attribute(0)]];
+    float4 in_var_TEXCOORD1 [[attribute(1)]];
+    float4 in_var_TEXCOORD2 [[attribute(2)]];
+    float4 in_var_TEXCOORD3 [[attribute(3)]];
+    float4 in_var_TEXCOORD4 [[attribute(4)]];
+};
+
+vertex main0_out main0(main0_in in [[stage_in]], constant type_ShadowVsUniforms& ShadowVsUniforms [[buffer(0)]])
+{
+    main0_out out = {};
+    out.gl_Position = ShadowVsUniforms.light_view_projection * ((((in.in_var_TEXCOORD1 * in.in_var_TEXCOORD0.x) + (in.in_var_TEXCOORD2 * in.in_var_TEXCOORD0.y)) + (in.in_var_TEXCOORD3 * in.in_var_TEXCOORD0.z)) + in.in_var_TEXCOORD4);
+    return out;
+}
+

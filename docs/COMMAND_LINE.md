@@ -278,7 +278,7 @@ default smoothing. Explicit `--gpu-aa` still conflicts with each of these choice
 ./build/wake_velocity --plugin plugins/langedrag
 ./build/wake_velocity --plugin plugins/harbor-life --start 2,161,90
 ./build/wake_velocity --plugin plugins/harbor-life --start -6,210,20
-./build/boat_race_trial --plugin plugins/river-sprint --play
+./build/boat_race_trial --plugin plugins/river-sprint --output build/race.png --time 18
 ./build/boat_plugin_review plugins/shelter-tour 120 360
 python3 tools/plugin_author.py schema
 python3 tools/plugin_author.py preview plugins/shelter-tour --ticks 360
@@ -417,8 +417,13 @@ fixed-lighting option the same hour can be captured at different moments:
 ```sh
 ./build/wake_velocity --renderer cpu --location outer --lighting-hour 21 --time 3 \
   --screenshot build/outer-21h.png
-./build/boat_water_review --review build/lighting-review --renderer cpu --lighting-hour 6
 ```
+
+`boat_water_review` provides `--check` (route checks), `--stress-state`, `--benchmark PREFIX`
+(`--renderer gpu|sdl --aa off|4x4`), `--lighting-qualify PREFIX`, and the 12 `--check-*` GPU
+diagnostics (`--renderer gpu|sdl`); unused capture/clip modes (`--output`, `--review`, `--compare`,
+`--geometry`, `--history-clip`, `--place-clip`) were removed. `gpu_fixture` and `title_backdrop`
+also accept `--renderer gpu|sdl` on native builds.
 
 `boat_water_review --lighting-qualify PREFIX` is the bounded T2c developer audit. It draws the
 same full physical trajectory twice with production scene drawing: once holding
@@ -436,15 +441,6 @@ timing threshold.
   --scenario stress --lighting-samples 25 --waves
 ```
 
-The deathmatch capture fixture accepts the same fixed full-day hour for weapons and mirror
-review; invalid or missing values are rejected before a window opens:
-
-```sh
-./build/boat_combat_review --lighting-hour 21 --screenshot build/combat-night.png
-./build/boat_combat_review --gpu --mirror --play --lighting-hour 6.5 \
-  --screenshot build/combat-dawn.png
-```
-
 The named Day, Sunset and Dusk recipes keep their exact legacy behavior. The CPU basin now
 shares the selected hour's sky and light, and both CPU flat-water paths apply the frame's water
 multiplier once with ordinary flat shading, so basin captures from earlier daytime-only builds
@@ -456,7 +452,9 @@ started from `--title`. Use it for graphics-only demos and captures; it does not
 soundtrack preferences. `--soundtrack off` disables only music.
 
 GPU is the default. `--renderer cpu` selects the software reference; `--gpu` is an alias
-for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the logical
+for `--renderer gpu`. Native builds also accept `--renderer sdl` to select the `SDL_GPU`
+backend (Metal on macOS) for gameplay screenshots, `--title --screenshot`, and `--demo --frames`
+drives. `--gpu-aa` enables 4×4 supersampling while preserving the logical
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 

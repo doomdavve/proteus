@@ -44,13 +44,11 @@ From the worktree root:
 ./build/wake_velocity --skin denmark --renderer cpu --screenshot build/skin-follow.png --time 5
 ./build/boat_flag_review --skin sweden --angle front --screenshot build/skin-front.png
 ./build/boat_flag_review --skin norway --angle side --low-resolution --screenshot build/skin-side.png
-./build/boat_flag_review --skin finland --renderer gpu --scenario turn --frames 180
 ```
 
 `--skin` selects the local appearance, including when viewing a saved replay. It is not
-saved in recordings or transmitted to other clients. The review tool also accepts
-`--angle front|side|rear` (default rear) and the existing idle/cruise/turn/reverse scenarios.
-GPU modes need a desktop graphics context; CPU screenshots do not open a window.
+saved in recordings or transmitted to other clients. The review tool is CPU-only (display-free)
+and also accepts `--angle front|side|rear` (default rear) and the idle/cruise/turn/reverse scenarios.
 
 ## Customization boundary
 

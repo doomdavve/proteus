@@ -644,7 +644,7 @@ static int contents(void)
 static int lifetime(void)
 {
     enum { WIDTH = 64, HEIGHT = 40, CYCLES = 24 };
-    static Color pixels[WIDTH * HEIGHT], first[2][WIDTH * HEIGHT];
+    static BoatColor pixels[WIDTH * HEIGHT], first[2][WIDTH * HEIGHT];
     static BoatCpuView view; // Lives through every cycle, as the application's does.
     static Renderer3D renderer;
     static BoatSession session;
@@ -740,8 +740,8 @@ static LandingView landing_view(
     static WaterfrontSceneFrame frame;
     memset(&frame, 0, sizeof(frame));
     Vector3 origin = { -berth->x, 0, berth->z };
-    boat_archipelago_evaluate(
-        world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin, Vector3Zero(), sim, &frame);
+    boat_archipelago_evaluate(world, (BoatWater) { 0 }, boat_tick_seconds(tick),
+        boat_vec3_from_rl(origin), (BoatVec3) { 0 }, sim, &frame);
     LandingView view = { 0 };
     for (int i = 0; i < frame.scenery_count; ++i) {
         Transform3D part = frame.scenery[i].transform;
@@ -1084,7 +1084,7 @@ static int saltvik_routes(void)
         CHECK(!waterfront_traffic_camera_clear_scene(life, hull.position, time, .1f));
         memset(&frame, 0, sizeof(frame));
         boat_archipelago_evaluate(
-            &pack.world, (BoatWater) { 0 }, time, Vector3Zero(), Vector3Zero(), NULL, &frame);
+            &pack.world, (BoatWater) { 0 }, time, (BoatVec3) { 0 }, (BoatVec3) { 0 }, NULL, &frame);
         CHECK(frame.traffic.hidden[route]);
         CHECK((frame.traffic.service_wake_count[index] > 0) == cases[i].trail);
         int lines = 0;
@@ -1510,7 +1510,7 @@ static int image(const char *path, const char *out)
     static BoatCpuView view;
     static Renderer3D renderer;
     enum { WIDTH = 640, HEIGHT = 360 };
-    static Color pixels[WIDTH * HEIGHT];
+    static BoatColor pixels[WIDTH * HEIGHT];
     CHECK(boat_world_pack_load(&pack, path, NULL));
     boat_session_init(&session, &pack.resources, boat_water_gentle());
     session.boat.heading = pack.world.spawn_heading;

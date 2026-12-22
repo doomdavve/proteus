@@ -4,11 +4,14 @@
 #include "render/boat_hud.h"
 #include "render/boat_raylib_types.h"
 #include "render/boat_skin.h"
-#include "render/boat_ui.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
+#include <ctype.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #endif
@@ -395,20 +398,47 @@ const char *wake_room_status(const WakeRoom *net)
     return text;
 }
 
-int wake_room_draw_roster(const WakeRoom *net, int right, int top)
+static void upper_copy(char *out, size_t cap, const char *src)
 {
+    size_t i = 0;
+    for (; src && src[i] && i + 1 < cap; ++i)
+        out[i] = (char)toupper((unsigned char)src[i]);
+    out[i] = '\0';
+}
+
+static const BoatColor net_white = { 245, 245, 245, 255 };
+static const BoatColor net_lightgray = { 200, 200, 200, 255 };
+static const BoatColor net_gray = { 130, 130, 130, 255 };
+static const BoatColor net_orange = { 255, 161, 0, 255 };
+static const BoatColor net_yellow = { 253, 249, 0, 255 };
+static const BoatColor net_back_45 = { 0, 0, 0, 115 };
+static const BoatColor net_back_70 = { 0, 0, 0, 179 };
+
+int wake_room_draw_roster_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int right, int top)
+{
+    if (!canvas || !net)
+        return top;
     const BoatNetClient *c = &net->client;
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         if (c->roster.slots[i].state == BOAT_NET_ROSTER_EMPTY)
             continue;
-        const char *line = TextFormat("%s %s%s", c->roster.slots[i].name,
-            TextToUpper(boat_skin_name(wake_room_skin(i))), i == c->slot ? " (YOU)" : "");
-        int x = right - boat_ui_width(line, 12);
-        DrawRectangle(x - 4, top - 2, right - x + 8, 15, Fade(BLACK, .45f));
-        boat_ui_text(line, x, top, 12, i == c->slot ? RAYWHITE : LIGHTGRAY);
+        char skin_up[32];
+        upper_copy(skin_up, sizeof(skin_up), boat_skin_name(wake_room_skin(i)));
+        char line[96];
+        snprintf(line, sizeof(line), "%s %s%s", c->roster.slots[i].name, skin_up,
+            i == c->slot ? " (YOU)" : "");
+        int x = right - boat_ui_canvas_text_width(canvas, line, 12);
+        boat_ui_canvas_fill_rect_i(canvas, x - 4, top - 2, right - x + 8, 15, net_back_45);
+        boat_ui_canvas_text(canvas, line, x, top, 12, i == c->slot ? net_white : net_lightgray);
         top += 14;
     }
     return top;
+}
+
+int wake_room_draw_roster(const WakeRoom *net, int right, int top)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
+    return wake_room_draw_roster_canvas(&canvas, net, right, top);
 }
 
 bool wake_room_deathmatch(const WakeRoom *net)
@@ -424,28 +454,36 @@ static unsigned rank(const BoatNetMatchState *m, unsigned slot)
     return place;
 }
 
-static const char *clock_text(double seconds)
+static void format_clock(char *out, size_t cap, double seconds)
 {
     int whole = (int)ceil(fmax(0, seconds));
-    return TextFormat("%d:%02d", whole / 60, whole % 60);
+    snprintf(out, cap, "%d:%02d", whole / 60, whole % 60);
 }
 
-static void backed_text(const char *text, int x, int y, int size, Color color)
+static void backed_text(
+    BoatUiCanvas *canvas, const char *text, int x, int y, int size, BoatColor color)
 {
-    DrawRectangle(x - 6, y - 3, boat_ui_width(text, size) + 12, size + 6, Fade(BLACK, .45f));
-    boat_ui_text(text, x, y, size, color);
+    boat_ui_canvas_fill_rect_i(canvas, x - 6, y - 3,
+        boat_ui_canvas_text_width(canvas, text, size) + 12, size + 6, net_back_45);
+    boat_ui_canvas_text(canvas, text, x, y, size, color);
 }
 
-static const char *feed_text(const BoatNetFeedEntry *e)
+static void format_feed_text(char *out, size_t cap, const BoatNetFeedEntry *e)
 {
     const BoatNetMatchEvent *v = &e->event;
-    if (v->kind == BOAT_MATCH_ROUND_START)
-        return TextFormat("ROUND %u START", (unsigned)v->round);
-    if (v->kind == BOAT_MATCH_ROUND_END)
-        return TextFormat("ROUND %u OVER", (unsigned)v->round);
-    if (v->attacker == BOAT_MATCH_NOBODY)
-        return TextFormat("%s CAPSIZED  -1", e->victim);
-    return TextFormat("%s DEFEATED %s  %s", e->attacker, e->victim,
+    if (v->kind == BOAT_MATCH_ROUND_START) {
+        snprintf(out, cap, "ROUND %u START", (unsigned)v->round);
+        return;
+    }
+    if (v->kind == BOAT_MATCH_ROUND_END) {
+        snprintf(out, cap, "ROUND %u OVER", (unsigned)v->round);
+        return;
+    }
+    if (v->attacker == BOAT_MATCH_NOBODY) {
+        snprintf(out, cap, "%s CAPSIZED  -1", e->victim);
+        return;
+    }
+    snprintf(out, cap, "%s DEFEATED %s  %s", e->attacker, e->victim,
         v->bailout                           ? "BAILOUT"
             : v->cause == BOAT_MATCH_GUN     ? "GUN"
             : v->cause == BOAT_MATCH_CANNON  ? "CANNON"
@@ -455,7 +493,7 @@ static const char *feed_text(const BoatNetFeedEntry *e)
                                              : "HIT");
 }
 
-static void draw_feed(const BoatNetClient *c, int right, int top, double now)
+static void draw_feed(BoatUiCanvas *canvas, const BoatNetClient *c, int right, int top, double now)
 {
     // The four newest entries younger than five seconds, oldest first.
     uint64_t first = c->feed_count > 4 ? c->feed_count - 4 : 0;
@@ -464,18 +502,20 @@ static void draw_feed(const BoatNetClient *c, int right, int top, double now)
         if (now - e->at > 5)
             continue;
         const BoatNetMatchEvent *v = &e->event;
-        Color color = v->victim == c->slot ? ORANGE
-            : v->attacker == c->slot       ? (Color) { 120, 220, 140, 255 }
-                                           : LIGHTGRAY;
-        const char *line = feed_text(e);
-        int x = right - boat_ui_width(line, 12);
-        DrawRectangle(x - 4, top - 2, right - x + 8, 15, Fade(BLACK, .45f));
-        boat_ui_text(line, x, top, 12, color);
+        BoatColor color = v->victim == c->slot ? net_orange
+            : v->attacker == c->slot           ? (BoatColor) { 120, 220, 140, 255 }
+                                               : net_lightgray;
+        char line[128];
+        format_feed_text(line, sizeof(line), e);
+        int x = right - boat_ui_canvas_text_width(canvas, line, 12);
+        boat_ui_canvas_fill_rect_i(canvas, x - 4, top - 2, right - x + 8, 15, net_back_45);
+        boat_ui_canvas_text(canvas, line, x, top, 12, color);
         top += 14;
     }
 }
 
-static void draw_scoreboard(const BoatNetClient *c, int width, int height, double server_tick)
+static void draw_scoreboard(
+    BoatUiCanvas *canvas, const BoatNetClient *c, int width, int height, double server_tick)
 {
     const BoatNetMatchState *m = &c->match;
     unsigned order[BOAT_FLEET_SLOTS], count = 0;
@@ -494,23 +534,28 @@ static void draw_scoreboard(const BoatNetClient *c, int width, int height, doubl
     int font = width >= 42 * 20 && height >= 500 ? 20 : 10, line = font + font / 2;
     int panel = 42 * font, x = (width - panel) / 2 + font;
     int y = (height - (int)(count + 3) * line) / 2;
-    DrawRectangle(x - font, y - font, panel, (int)(count + 3) * line + font, Fade(BLACK, .7f));
-    const char *title = m->phase == BOAT_MATCH_INTERMISSION
-        ? TextFormat("ROUND %u RESULT / NEXT IN %s", (unsigned)m->round,
-              clock_text(((double)m->phase_end - server_tick) / BOAT_TICK_HZ))
-        : m->phase == BOAT_MATCH_PLAYING ? TextFormat("ROUND %u", (unsigned)m->round)
-                                         : "WARMUP";
-    boat_ui_text(title, x, y, font, RAYWHITE);
+    boat_ui_canvas_fill_rect_i(
+        canvas, x - font, y - font, panel, (int)(count + 3) * line + font, net_back_70);
+    char title[96];
+    if (m->phase == BOAT_MATCH_INTERMISSION) {
+        char clk[16];
+        format_clock(clk, sizeof(clk), ((double)m->phase_end - server_tick) / BOAT_TICK_HZ);
+        snprintf(title, sizeof(title), "ROUND %u RESULT / NEXT IN %s", (unsigned)m->round, clk);
+    } else if (m->phase == BOAT_MATCH_PLAYING) {
+        snprintf(title, sizeof(title), "ROUND %u", (unsigned)m->round);
+    } else {
+        snprintf(title, sizeof(title), "WARMUP");
+    }
+    boat_ui_canvas_text(canvas, title, x, y, font, net_white);
     y += line + line / 2;
     const char *headings[] = { "#", "PLAYER", "SCORE", "KILLS", "DEATHS", "SELF" };
     for (unsigned k = 0; k < 6; ++k)
-        boat_ui_text(headings[k], x + columns[k] * font, y, font, GRAY);
+        boat_ui_canvas_text(canvas, headings[k], x + columns[k] * font, y, font, net_gray);
     y += line;
     for (unsigned n = 0; n < count; ++n, y += line) {
         unsigned i = order[n];
         const BoatMatchRow *row = &m->slots[i].row;
-        Color color = i == c->slot ? RAYWHITE : LIGHTGRAY;
-        // Own buffers: TextFormat reuses only a few.
+        BoatColor color = i == c->slot ? net_white : net_lightgray;
         char cells[6][32];
         snprintf(cells[0], sizeof(cells[0]), "%u", rank(m, i));
         snprintf(cells[1], sizeof(cells[1]), "%s%s", c->roster.slots[i].name,
@@ -520,31 +565,41 @@ static void draw_scoreboard(const BoatNetClient *c, int width, int height, doubl
         snprintf(cells[4], sizeof(cells[4]), "%u", (unsigned)row->capsized);
         snprintf(cells[5], sizeof(cells[5]), "%u", (unsigned)row->self);
         for (unsigned k = 0; k < 6; ++k)
-            boat_ui_text(cells[k], x + columns[k] * font, y, font, color);
+            boat_ui_canvas_text(canvas, cells[k], x + columns[k] * font, y, font, color);
     }
 }
 
-void wake_room_draw_match(
-    const WakeRoom *net, int width, int height, int header_top, int feed_top, bool scoreboard)
+void wake_room_draw_match_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
+    int header_top, int feed_top, bool scoreboard)
 {
-    if (!wake_room_deathmatch(net))
+    if (!canvas || !net || !wake_room_deathmatch(net))
         return;
     const BoatNetClient *c = &net->client;
     const BoatNetMatchState *m = &c->match;
     double now = boat_net_clock();
     double server_tick = boat_net_client_server_tick(c, now);
     double left = ((double)m->phase_end - server_tick) / BOAT_TICK_HZ;
-    const char *top = m->phase == BOAT_MATCH_PLAYING
-        ? TextFormat("ROUND %u  %s   SCORE %d  #%u", (unsigned)m->round, clock_text(left),
-              (int)m->slots[c->slot].row.score, rank(m, c->slot))
-        : m->phase == BOAT_MATCH_INTERMISSION
-        ? TextFormat("ROUND %u OVER / NEXT IN %s", (unsigned)m->round, clock_text(left))
-        : "WARMUP / WAITING FOR ANOTHER PLAYER";
-    backed_text(top, (width - boat_ui_width(top, 20)) / 2, header_top, 20,
-        m->phase == BOAT_MATCH_PLAYING && left < 30 ? ORANGE : RAYWHITE);
-    draw_feed(c, width - 12, feed_top, now);
+    char top[128], clk[16];
+    format_clock(clk, sizeof(clk), left);
+    if (m->phase == BOAT_MATCH_PLAYING)
+        snprintf(top, sizeof(top), "ROUND %u  %s   SCORE %d  #%u", (unsigned)m->round, clk,
+            (int)m->slots[c->slot].row.score, rank(m, c->slot));
+    else if (m->phase == BOAT_MATCH_INTERMISSION)
+        snprintf(top, sizeof(top), "ROUND %u OVER / NEXT IN %s", (unsigned)m->round, clk);
+    else
+        snprintf(top, sizeof(top), "WARMUP / WAITING FOR ANOTHER PLAYER");
+    backed_text(canvas, top, (width - boat_ui_canvas_text_width(canvas, top, 20)) / 2, header_top,
+        20, m->phase == BOAT_MATCH_PLAYING && left < 30 ? net_orange : net_white);
+    draw_feed(canvas, c, width - 12, feed_top, now);
     if (scoreboard || m->phase == BOAT_MATCH_INTERMISSION)
-        draw_scoreboard(c, width, height, server_tick);
+        draw_scoreboard(canvas, c, width, height, server_tick);
+}
+
+void wake_room_draw_match(
+    const WakeRoom *net, int width, int height, int header_top, int feed_top, bool scoreboard)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
+    wake_room_draw_match_canvas(&canvas, net, width, height, header_top, feed_top, scoreboard);
 }
 
 bool wake_room_race(const WakeRoom *net)
@@ -571,8 +626,10 @@ void wake_room_marks_view(const WakeRoom *net, BoatViewState *view)
     view->marks = room && room->marks.count ? &room->marks : NULL;
 }
 
-int wake_room_draw_objective(const WakeRoom *net, int right, int top)
+int wake_room_draw_objective_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int right, int top)
 {
+    if (!canvas || !net)
+        return top;
     const BoatNetClient *c = &net->client;
     if (!c->objective_valid)
         return top;
@@ -593,21 +650,29 @@ int wake_room_draw_objective(const WakeRoom *net, int right, int top)
         return top;
     int label_width = 0, value_width = 0;
     for (unsigned i = 0; i < count; ++i) {
-        int w = boat_ui_width(label[i], 12), v = boat_ui_width(value[i], 12);
+        int w = boat_ui_canvas_text_width(canvas, label[i], 12);
+        int v = boat_ui_canvas_text_width(canvas, value[i], 12);
         label_width = w > label_width ? w : label_width;
         value_width = v > value_width ? v : value_width;
     }
     int width = label_width + (value_width ? 14 + value_width : 0) + 14;
     int height = (int)count * 16 + 8;
-    DrawRectangle(right - width, top, width, height, Fade(BLACK, .45f));
+    boat_ui_canvas_fill_rect_i(canvas, right - width, top, width, height, net_back_45);
     for (unsigned i = 0; i < count; ++i) {
-        Color color = o->suspended && i == 0 ? ORANGE : RAYWHITE;
-        boat_ui_text(label[i], right - width + 7, top + 5 + (int)i * 16, 12, color);
+        BoatColor color = o->suspended && i == 0 ? net_orange : net_white;
+        boat_ui_canvas_text(canvas, label[i], right - width + 7, top + 5 + (int)i * 16, 12, color);
         if (value[i][0])
-            boat_ui_text(value[i], right - 7 - boat_ui_width(value[i], 12), top + 5 + (int)i * 16,
+            boat_ui_canvas_text(canvas, value[i],
+                right - 7 - boat_ui_canvas_text_width(canvas, value[i], 12), top + 5 + (int)i * 16,
                 12, color);
     }
     return top + height;
+}
+
+int wake_room_draw_objective(const WakeRoom *net, int right, int top)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
+    return wake_room_draw_objective_canvas(&canvas, net, right, top);
 }
 
 static const char *ordinal(unsigned place)
@@ -616,11 +681,11 @@ static const char *ordinal(unsigned place)
     return names[place <= BOAT_FLEET_SLOTS ? place : 0];
 }
 
-static const char *race_time(uint64_t subticks)
+static void format_race_time(char *out, size_t cap, uint64_t subticks)
 {
     long hundredths = lround((double)subticks / BOAT_RACE_SUBTICKS / BOAT_TICK_HZ * 100);
-    return TextFormat(
-        "%02ld:%02ld.%02ld", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
+    snprintf(
+        out, cap, "%02ld:%02ld.%02ld", hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
 }
 
 // The authority's rows as a local race over the drawn fleet, for provisional positions.
@@ -645,7 +710,8 @@ static void local_race(const BoatNetClient *c, BoatRace *race, unsigned *entrant
     }
 }
 
-static void draw_race_feed(const BoatNetClient *c, int right, int top, double now)
+static void draw_race_feed(
+    BoatUiCanvas *canvas, const BoatNetClient *c, int right, int top, double now)
 {
     // Finishes, retirements and abandoned rounds of the last five seconds, oldest first.
     uint64_t first
@@ -653,23 +719,30 @@ static void draw_race_feed(const BoatNetClient *c, int right, int top, double no
     for (uint64_t n = first; n < c->race_feed_count; ++n) {
         const BoatNetRaceFeedEntry *e = &c->race_feed[n % BOAT_NET_MATCH_FEED];
         const BoatNetRaceEvent *v = &e->event;
-        const char *line = v->kind == BOAT_RACE_FINISH
-            ? TextFormat("%s FINISHED %s  %s", e->name, ordinal(v->value), race_time(v->time))
-            : v->kind == BOAT_RACE_OUT     ? TextFormat("%s DID NOT FINISH", e->name)
-            : v->kind == BOAT_RACE_ABANDON ? "RACE ABANDONED"
-                                           : NULL;
-        if (!line || now - e->at > 5)
+        if (now - e->at > 5)
             continue;
-        Color color = v->slot == c->slot ? RAYWHITE : LIGHTGRAY;
-        int x = right - boat_ui_width(line, 12);
-        DrawRectangle(x - 4, top - 2, right - x + 8, 15, Fade(BLACK, .45f));
-        boat_ui_text(line, x, top, 12, color);
+        char line[128];
+        if (v->kind == BOAT_RACE_FINISH) {
+            char rt[24];
+            format_race_time(rt, sizeof(rt), v->time);
+            snprintf(line, sizeof(line), "%s FINISHED %s  %s", e->name, ordinal(v->value), rt);
+        } else if (v->kind == BOAT_RACE_OUT) {
+            snprintf(line, sizeof(line), "%s DID NOT FINISH", e->name);
+        } else if (v->kind == BOAT_RACE_ABANDON) {
+            snprintf(line, sizeof(line), "RACE ABANDONED");
+        } else {
+            continue;
+        }
+        BoatColor color = v->slot == c->slot ? net_white : net_lightgray;
+        int x = right - boat_ui_canvas_text_width(canvas, line, 12);
+        boat_ui_canvas_fill_rect_i(canvas, x - 4, top - 2, right - x + 8, 15, net_back_45);
+        boat_ui_canvas_text(canvas, line, x, top, 12, color);
         top += 14;
     }
 }
 
-static void draw_race_board(
-    const WakeRoom *net, const BoatRace *race, int width, int height, double server_tick)
+static void draw_race_board(BoatUiCanvas *canvas, const WakeRoom *net, const BoatRace *race,
+    int width, int height, double server_tick)
 {
     const BoatNetClient *c = &net->client;
     const BoatNetRaceState *s = &c->race;
@@ -690,40 +763,50 @@ static void draw_race_board(
     int font = width >= 40 * 20 && height >= 500 ? 20 : 10, line = font + font / 2;
     int panel = 40 * font, x = (width - panel) / 2 + font;
     int y = (height - (int)(count + 3) * line) / 2;
-    DrawRectangle(x - font, y - font, panel, (int)(count + 3) * line + font, Fade(BLACK, .7f));
-    const char *title = s->phase == BOAT_RACE_RESULTS
-        ? TextFormat("RACE %u RESULTS / NEXT IN %s", (unsigned)s->round,
-              clock_text(((double)s->phase_end - server_tick) / BOAT_TICK_HZ))
-        : TextFormat("RACE %u STANDINGS", (unsigned)s->round);
-    boat_ui_text(title, x, y, font, RAYWHITE);
+    boat_ui_canvas_fill_rect_i(
+        canvas, x - font, y - font, panel, (int)(count + 3) * line + font, net_back_70);
+    char title[96];
+    if (s->phase == BOAT_RACE_RESULTS) {
+        char clk[16];
+        format_clock(clk, sizeof(clk), ((double)s->phase_end - server_tick) / BOAT_TICK_HZ);
+        snprintf(title, sizeof(title), "RACE %u RESULTS / NEXT IN %s", (unsigned)s->round, clk);
+    } else {
+        snprintf(title, sizeof(title), "RACE %u STANDINGS", (unsigned)s->round);
+    }
+    boat_ui_canvas_text(canvas, title, x, y, font, net_white);
     y += line + line / 2;
     const char *headings[] = { "#", "PLAYER", "TIME", "STATUS" };
     for (unsigned k = 0; k < 4; ++k)
-        boat_ui_text(headings[k], x + columns[k] * font, y, font, GRAY);
+        boat_ui_canvas_text(canvas, headings[k], x + columns[k] * font, y, font, net_gray);
     y += line;
     for (unsigned n = 0; n < count; ++n, y += line) {
         unsigned i = order[n];
         const BoatNetRaceRow *row = &s->slots[i];
-        Color color = i == c->slot ? RAYWHITE : LIGHTGRAY;
+        BoatColor color = i == c->slot ? net_white : net_lightgray;
         char cells[4][40];
         snprintf(cells[0], sizeof(cells[0]), "%u", positions[i]);
         snprintf(cells[1], sizeof(cells[1]), "%s%s%s", c->roster.slots[i].name,
             i == c->slot ? " (YOU)" : "", row->current ? "" : " (LEFT)");
-        snprintf(cells[2], sizeof(cells[2]), "%s",
-            row->status == BOAT_RACE_FINISHED ? race_time(row->finish) : "--:--.--");
-        snprintf(cells[3], sizeof(cells[3]), "%s",
-            row->status == BOAT_RACE_FINISHED ? ordinal(row->place)
-                : row->status == BOAT_RACE_DNF
-                ? "DNF"
-                : TextFormat("%u/%u LINES", row->gates, race->course.gate_count));
+        if (row->status == BOAT_RACE_FINISHED)
+            format_race_time(cells[2], sizeof(cells[2]), row->finish);
+        else
+            snprintf(cells[2], sizeof(cells[2]), "--:--.--");
+        if (row->status == BOAT_RACE_FINISHED)
+            snprintf(cells[3], sizeof(cells[3]), "%s", ordinal(row->place));
+        else if (row->status == BOAT_RACE_DNF)
+            snprintf(cells[3], sizeof(cells[3]), "DNF");
+        else
+            snprintf(
+                cells[3], sizeof(cells[3]), "%u/%u LINES", row->gates, race->course.gate_count);
         for (unsigned k = 0; k < 4; ++k)
-            boat_ui_text(cells[k], x + columns[k] * font, y, font, color);
+            boat_ui_canvas_text(canvas, cells[k], x + columns[k] * font, y, font, color);
     }
 }
 
-void wake_room_draw_race(const WakeRoom *net, int width, int height, int feed_top, bool board)
+void wake_room_draw_race_canvas(
+    BoatUiCanvas *canvas, const WakeRoom *net, int width, int height, int feed_top, bool board)
 {
-    if (!wake_room_race(net))
+    if (!canvas || !net || !wake_room_race(net))
         return;
     const BoatNetClient *c = &net->client;
     const BoatNetRaceState *s = &c->race;
@@ -734,49 +817,68 @@ void wake_room_draw_race(const WakeRoom *net, int width, int height, int feed_to
     static BoatRace race; // Large; drawing is single-threaded.
     unsigned entrants;
     local_race(c, &race, &entrants);
-    const char *top;
-    Color color = RAYWHITE;
+    char top[160];
+    BoatColor color = net_white;
     if (s->phase == BOAT_RACE_WAITING) {
-        top = "RACE / WAITING FOR ANOTHER PLAYER";
+        snprintf(top, sizeof(top), "RACE / WAITING FOR ANOTHER PLAYER");
     } else if (!own->current) {
-        top = s->phase == BOAT_RACE_RESULTS
-            ? TextFormat("RACE %u RESULTS", (unsigned)s->round)
-            : TextFormat("RACE %u IN PROGRESS / YOU JOIN THE NEXT GRID", (unsigned)s->round);
+        if (s->phase == BOAT_RACE_RESULTS)
+            snprintf(top, sizeof(top), "RACE %u RESULTS", (unsigned)s->round);
+        else
+            snprintf(top, sizeof(top), "RACE %u IN PROGRESS / YOU JOIN THE NEXT GRID",
+                (unsigned)s->round);
     } else if (s->phase == BOAT_RACE_GRID || s->phase == BOAT_RACE_COUNTDOWN) {
-        top = TextFormat("RACE %u / %u BOATS / SET YOUR THROTTLE", (unsigned)s->round, entrants);
+        snprintf(top, sizeof(top), "RACE %u / %u BOATS / SET YOUR THROTTLE", (unsigned)s->round,
+            entrants);
     } else if (own->status == BOAT_RACE_FINISHED) {
-        top = TextFormat("FINISHED - %s / %s", ordinal(own->place), race_time(own->finish));
-        color = (Color) { 120, 220, 140, 255 };
+        char rt[24];
+        format_race_time(rt, sizeof(rt), own->finish);
+        snprintf(top, sizeof(top), "FINISHED - %s / %s", ordinal(own->place), rt);
+        color = (BoatColor) { 120, 220, 140, 255 };
     } else if (own->status == BOAT_RACE_DNF) {
-        top = "DID NOT FINISH";
-        color = ORANGE;
+        snprintf(top, sizeof(top), "DID NOT FINISH");
+        color = net_orange;
     } else {
         unsigned position = boat_race_position(&race, boat_net_client_view(c), c->slot);
         double elapsed = fmax(0, server_tick - (double)s->go_tick) / BOAT_TICK_HZ;
         long hundredths = lround(elapsed * 100);
-        const char *next = own->gates + 1u == race.course.gate_count
-            ? "FINISH NEXT"
-            : TextFormat("GATE %u/%u", own->gates + 1u, race.course.gate_count - 1);
-        top = TextFormat("%02ld:%02ld.%02ld   POS %u/%u   %s", hundredths / 6000,
+        char next[32];
+        if (own->gates + 1u == race.course.gate_count)
+            snprintf(next, sizeof(next), "FINISH NEXT");
+        else
+            snprintf(next, sizeof(next), "GATE %u/%u", own->gates + 1u, race.course.gate_count - 1);
+        snprintf(top, sizeof(top), "%02ld:%02ld.%02ld   POS %u/%u   %s", hundredths / 6000,
             hundredths / 100 % 60, hundredths % 100, position, entrants, next);
     }
     // After the first finish the round closes at its deadline.
     if (s->phase == BOAT_RACE_RACING && s->placed && own->status == BOAT_RACE_RUNNING) {
         double left = ((double)s->deadline - server_tick) / BOAT_TICK_HZ;
-        top = TextFormat("%s   CLOSES IN %.0f", top, ceil(fmax(0, left)));
-        color = left < 5 ? ORANGE : color;
+        size_t len = strlen(top);
+        snprintf(top + len, sizeof(top) - len, "   CLOSES IN %.0f", ceil(fmax(0, left)));
+        color = left < 5 ? net_orange : color;
     }
-    backed_text(top, (width - boat_ui_width(top, 20)) / 2, 12, 20, color);
+    backed_text(
+        canvas, top, (width - boat_ui_canvas_text_width(canvas, top, 20)) / 2, 12, 20, color);
     // Countdown: 3, 2, 1 before GO, then GO! for a second.
     if (own->current && s->phase != BOAT_RACE_WAITING && to_go > -1 && to_go <= 3) {
-        const char *big = to_go > 0 ? TextFormat("%.0f", ceil(to_go)) : "GO!";
+        char big[16];
+        if (to_go > 0)
+            snprintf(big, sizeof(big), "%.0f", ceil(to_go));
+        else
+            snprintf(big, sizeof(big), "GO!");
         int size = height / 5;
-        boat_ui_text(big, (width - boat_ui_width(big, size)) / 2, height / 3 - size / 2, size,
-            to_go > 0 ? RAYWHITE : (Color) { 255, 216, 93, 255 });
+        boat_ui_canvas_text(canvas, big, (width - boat_ui_canvas_text_width(canvas, big, size)) / 2,
+            height / 3 - size / 2, size, to_go > 0 ? net_white : (BoatColor) { 255, 216, 93, 255 });
     }
-    draw_race_feed(c, width - 12, feed_top, now);
+    draw_race_feed(canvas, c, width - 12, feed_top, now);
     if (s->round && (board || s->phase == BOAT_RACE_RESULTS))
-        draw_race_board(net, &race, width, height, server_tick);
+        draw_race_board(canvas, net, &race, width, height, server_tick);
+}
+
+void wake_room_draw_race(const WakeRoom *net, int width, int height, int feed_top, bool board)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
+    wake_room_draw_race_canvas(&canvas, net, width, height, feed_top, board);
 }
 
 void wake_room_close(WakeRoom *net)
@@ -826,15 +928,18 @@ void wake_room_close(WakeRoom *net)
     net->transport_open = false;
 }
 
-void wake_room_combat_hud(const WakeRoom *net, int width, int height, const BoatViewState *view,
-    const BoatPresentation *presentation, const BoatWorld *world, BoatCamera camera)
+void wake_room_combat_hud_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
+    const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
+    BoatCamera camera)
 {
+    if (!canvas || !net)
+        return;
     const BoatNetClient *c = &net->client;
     if (c->accept.mode != BOAT_NET_MODE_DEATHMATCH)
         return;
     const BoatFleet *f = boat_net_client_view(c);
     const BoatCombatPlayer *p = &f->state.combat.players[c->slot];
-    boat_hud_combat_draw(
+    boat_hud_combat_draw_canvas(canvas,
         (BoatHudCombat) { .hull = 100 * p->health / f->state.combat.rules.health,
             .heat = p->heat,
             .pressure = p->pressure,
@@ -859,16 +964,25 @@ void wake_room_combat_hud(const WakeRoom *net, int width, int height, const Boat
             continue;
         Boat pose = shown(net, i);
         float age = (float)(c->fleet.state.tick - confirmed->damage_tick[i]) / BOAT_TICK_HZ;
-        Vector2 screen;
+        BoatVec2 screen;
         if (boat_view_project(view, presentation, world, camera,
-                (Vector3) { -pose.position.x, pose.height + 2 + age, pose.position.y }, width,
+                (BoatVec3) { -pose.position.x, pose.height + 2 + age, pose.position.y }, width,
                 height, &screen)) {
-            const char *text = TextFormat("%.0f", confirmed->damage[i]);
-            boat_ui_text(
-                text, (int)screen.x - boat_ui_width(text, 10) / 2, (int)screen.y, 10, YELLOW);
+            char text[24];
+            snprintf(text, sizeof(text), "%.0f", confirmed->damage[i]);
+            boat_ui_canvas_text(canvas, text,
+                (int)screen.x - boat_ui_canvas_text_width(canvas, text, 10) / 2, (int)screen.y, 10,
+                net_yellow);
         }
     }
     if (confirmed->hit_tick && c->fleet.state.tick >= confirmed->hit_tick
         && c->fleet.state.tick - confirmed->hit_tick < 18)
-        boat_ui_text("+", width / 2 - 3, 70, 10, (Color) { 164, 228, 239, 255 });
+        boat_ui_canvas_text(canvas, "+", width / 2 - 3, 70, 10, (BoatColor) { 164, 228, 239, 255 });
+}
+
+void wake_room_combat_hud(const WakeRoom *net, int width, int height, const BoatViewState *view,
+    const BoatPresentation *presentation, const BoatWorld *world, BoatCamera camera)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
+    wake_room_combat_hud_canvas(&canvas, net, width, height, view, presentation, world, camera);
 }

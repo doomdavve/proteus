@@ -7,9 +7,9 @@
 #include "core/boat_math.h"
 #include "core/waterfront_traffic.h"
 #include "platform/boat_assets.h"
-#include "platform/frame_pacer.h"
 #include "raylib.h"
 #include "render/boat_gpu.h"
+#include "render/boat_raylib_types.h"
 #include "render/boat_rearview.h"
 #include "render/boat_screen.h"
 #include "render/boat_water_mesh.h"
@@ -18,13 +18,15 @@
 #include "support/boat_test_maps.h"
 #include "support/boat_test_session.h"
 #include "support/boat_test_world_check.h"
+#if !defined(__EMSCRIPTEN__)
+#include "tools/review_sdl_host.h"
+#endif
 #include "wake_velocity/boat_profile.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 typedef struct {
     const char *name;
@@ -51,14 +53,6 @@ static const Route river_route
 static const Route outer_route = { "outer-review", BOAT_LOCATION_OUTER, outer_stops,
     sizeof(outer_stops) / sizeof(*outer_stops) };
 #define MAX_TICKS (240 * 120)
-#define SAMPLE_TICKS 12 // 10 Hz capture sequence; simulation remains 120 Hz.
-
-static double now(void)
-{
-    struct timespec t;
-    timespec_get(&t, TIME_UTC);
-    return (double)t.tv_sec + t.tv_nsec * 1e-9;
-}
 
 static void drive(BoatSession *session, const Route *route, size_t *destination)
 {
@@ -94,51 +88,6 @@ static bool hull_clear(const Boat *boat, BoatLocationId location)
     return true;
 }
 
-static int compare_double(const void *a, const void *b)
-{
-    double x = *(const double *)a, y = *(const double *)b;
-    return (x > y) - (x < y);
-}
-
-static float shore_distance(BoatVec2 position)
-{
-    float low = 0, high = 1000;
-    for (int i = 0; i < 14; ++i) {
-        float mid = (low + high) * .5f;
-        if (test_river_water(position, mid))
-            low = mid;
-        else
-            high = mid;
-    }
-    return low;
-}
-
-// Draws BOAT as a free-boating view at world TIME.
-static bool capture(BoatGpu *gpu, Renderer3D *cpu, BoatCpuView *cpu_view, const Boat *boat,
-    double time, const BoatPresentation *presentation, const BoatWorld *world, BoatCamera camera,
-    bool use_gpu, const char *path)
-{
-    Image image;
-    Color pixels[320 * 200];
-    const BoatViewState view = { .boat = *boat, .time = time };
-    if (use_gpu) {
-        boat_gpu_draw(gpu, &view, presentation, world, camera);
-        image = LoadImageFromTexture(gpu->target.texture);
-        if (!image.data)
-            return false;
-        ImageFlipVertical(&image);
-        ImageFlipHorizontal(&image);
-    } else {
-        if (!boat_draw(cpu, cpu_view, pixels, 320, 200, &view, presentation, world, camera))
-            return false;
-        image = (Image) { pixels, 320, 200, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
-    }
-    bool ok = ExportImage(image, path);
-    if (use_gpu)
-        UnloadImage(image);
-    return ok;
-}
-
 // A quiet, reflection-free probe exposes mismatched near/far albedo and field bindings.
 static int check_gpu_water(void)
 {
@@ -170,7 +119,8 @@ static int check_gpu_water(void)
     ImageFlipHorizontal(&image);
     WaterfrontSceneFrame frame;
     boat_scene_frame(SESSION_VIEW(&session), &session.presentation, &session.world, view, &frame);
-    Camera3D camera = { frame.camera.position, frame.camera.target, frame.camera.up,
+    Camera3D camera = { boat_vec3_to_rl(frame.camera.position),
+        boat_vec3_to_rl(frame.camera.target), boat_vec3_to_rl(frame.camera.up),
         frame.camera.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
     const Vector3 samples[] = { { 0, 0, -20 }, { 45, 0, -45 }, { 60, 0, -55 } };
     bool same = true;
@@ -204,8 +154,8 @@ static int check_gpu_water(void)
         ImageFlipHorizontal(&image);
         boat_scene_frame(
             SESSION_VIEW(&session), &session.presentation, &session.world, view, &frame);
-        camera.position = frame.camera.position;
-        camera.target = frame.camera.target;
+        camera.position = boat_vec3_to_rl(frame.camera.position);
+        camera.target = boat_vec3_to_rl(frame.camera.target);
         Vector2 p = GetWorldToScreenEx((Vector3) { 12, 0, z - 20 }, camera, 320, 200);
         Color color = GetImageColor(image, 319 - (int)roundf(p.x), (int)roundf(p.y));
         UnloadImage(image);
@@ -380,38 +330,7 @@ cleanup:
 
 static bool prepare_tiles(WaterfrontScenery *scenery, float tile_size);
 
-// A2.3: per-tile culling removes only geometry outside each pass's volume. At every route stop,
-// in four headings and three cameras, both tile sizes draw the same GPU (with waves) and CPU
-// (flat water, whose full-map wave surface would dominate the run) pixels with culling on and
-// off, and each pass culls some tiles somewhere.
-// --no-detail: review and benchmark runs draw the near level of every detail cell.
-static bool no_detail;
-// --analytic-wakes: shade object wakes with the reference loop instead of the stamped field.
-// --stamp-size/--stamp-spacing: another field for measurement (default 1024 texels, 0.25 m).
-static bool analytic_wakes;
-static int stamp_size = WATERFRONT_WAKE_STAMP_SIZE;
-static float stamp_spacing = WATERFRONT_WAKE_STAMP_SPACING;
-// --no-water-history: stamp-only water shading, without G3b foam history and ripples.
-static bool no_water_history;
-// --no-scene-depth: water shading without the G4 copy of opaque depth.
-static bool no_scene_depth;
-// --no-water-atlas: the hand-written exposure field instead of the G4 map atlas.
-static bool no_water_atlas;
-// --no-far-water: no G4 gusts, sun glitter or squall water.
-static bool no_far_water;
-// --light-fallback: the capped uniform light list instead of the G5b clusters.
-// --light-reference: every clustered light at every pixel, ignoring the slot lists.
-// --stress-lights N: N extra review lights around the shot.
-static bool light_fallback, light_reference;
-static int stress_lights;
-// --no-ambient-occlusion: the map's baked G5c occlusion at zero strength.
-// --no-particles: no boat foam or spray cubes, to measure what they cost.
-// --no-shadows, --no-reflections: skip the shadow-map or reflection pass, to measure what they
-// cost.
-static bool no_ambient_occlusion, no_particles, no_shadows, no_reflections;
-// --daylight: review poses at a fixed presentation phase (default day).
-static float review_daylight = WATERFRONT_DAYLIGHT_DAY;
-// --lighting-hour: developer full-day hour; overrides --daylight when set.
+// --lighting-hour: developer full-day hour.
 static float review_hour;
 static bool review_hour_set;
 // --lighting-qualify: bounded developer fixed-vs-sampled-cycle full-frame audit.
@@ -421,8 +340,8 @@ static bool review_hour_set;
 #define QUALIFY_WARMUP 8
 #define QUALIFY_DEADLINE_MS (1000.0 / 60.0)
 static int qualify_samples = QUALIFY_DEFAULT_SAMPLES;
-// --resolution and --hdr: the presentation preset of review and benchmark GPU views, sized for
-// a 1280x800 window (low: 320x200; high: a 1280x800 scene and 640x480 reflection). HDR follows
+// --resolution and --hdr: the presentation preset of benchmark and qualification GPU views, sized
+// for a 1280x800 window (low: 320x200; high: a 1280x800 scene and 640x480 reflection). HDR follows
 // the resolution unless set.
 static BoatResolution review_resolution = BOAT_RESOLUTION_LOW;
 static int review_hdr = -1;
@@ -439,31 +358,6 @@ static bool apply_review_preset(BoatGpu *gpu)
         && waterfront_gpu_scene_set_reflection_size(
             &gpu->scene, layout.reflection_width, layout.reflection_height)
         && boat_gpu_set_hdr(gpu, review_hdr_on()) == review_hdr_on();
-}
-
-// --clip-aa: place-clip supersampling, 4x4 (default) or off.
-static bool clip_aa = true;
-
-static bool apply_scene_options(WaterfrontGpuScene *scene)
-{
-    waterfront_gpu_scene_set_detail_enabled(scene, !no_detail);
-    waterfront_gpu_scene_set_wake_stamp_enabled(scene, !analytic_wakes);
-    waterfront_gpu_scene_set_water_history_enabled(scene, !no_water_history);
-    waterfront_gpu_scene_set_scene_depth_enabled(scene, !no_scene_depth);
-    waterfront_gpu_scene_set_water_atlas_enabled(scene, !no_water_atlas);
-    waterfront_gpu_scene_set_far_water_enabled(scene, !no_far_water);
-    scene->light_clusters_disabled = light_fallback;
-    scene->light_reference = light_reference;
-    scene->ambient_occlusion_disabled = no_ambient_occlusion;
-    scene->particles_disabled = no_particles;
-    if (no_shadows)
-        waterfront_gpu_scene_set_shadows_enabled(scene, false);
-    if (no_reflections)
-        waterfront_gpu_scene_set_reflections_enabled(scene, false);
-    scene->stress_lights = stress_lights;
-    if (stamp_size != WATERFRONT_WAKE_STAMP_SIZE || stamp_spacing != WATERFRONT_WAKE_STAMP_SPACING)
-        return waterfront_gpu_scene_set_wake_stamp_size(scene, stamp_size, stamp_spacing);
-    return true;
 }
 
 // The last frame's G5b light submission: clusters or the capped fallback, and every drop.
@@ -678,7 +572,7 @@ static int check_culling(void)
     int result = 1, poses = 0;
     unsigned int culled[WATERFRONT_GPU_PASS_COUNT] = { 0 };
     size_t cpu_culled = 0;
-    static Color culled_pixels[320 * 200], full_pixels[320 * 200];
+    static BoatColor culled_pixels[320 * 200], full_pixels[320 * 200];
     for (size_t s = 0; s < sizeof(sizes) / sizeof(*sizes); ++s) {
         BoatGpu gpu = { 0 };
         Renderer3D cpu = { 0 };
@@ -914,7 +808,7 @@ static int check_presentation(void)
             Renderer3D check_renderer = { 0 };
             check_view.daylight = WATERFRONT_DAYLIGHT_DUSK;
             const BoatCamera rear = { .rear_view = true };
-            Color expected[BOAT_REARVIEW_WIDTH * BOAT_REARVIEW_HEIGHT];
+            BoatColor expected[BOAT_REARVIEW_WIDTH * BOAT_REARVIEW_HEIGHT];
             EXPECT(boat_draw_scene(&check_renderer, &check_view, expected, BOAT_REARVIEW_WIDTH,
                 BOAT_REARVIEW_HEIGHT, SESSION_VIEW(&session), &session.presentation, &session.world,
                 rear, NULL, NULL, NULL, 0));
@@ -933,7 +827,7 @@ static int check_presentation(void)
             &session.presentation, &session.world, NULL));
         cpu_again = LoadImageFromTexture(cpu_mirror.texture);
         EXPECT(cpu_again.data && image_distance(cpu_day, cpu_again) == 0);
-        Color sentinel = { 1, 2, 3, 255 };
+        BoatColor sentinel = { 1, 2, 3, 255 };
         cpu_mirror.pixels[0] = sentinel;
         EXPECT(boat_rearview_update(&cpu_mirror, NULL, SESSION_VIEW(&session),
             &session.presentation, &session.world, NULL));
@@ -1830,8 +1724,7 @@ static bool prepare_tiles(WaterfrontScenery *scenery, float tile_size)
     return prepare_location_tiles(scenery, TEST_RIVER, tile_size);
 }
 
-static int benchmark(const char *prefix, bool waves, bool aa, bool visible, const char *pacing,
-    float tile_size, const Route *route)
+static int benchmark(const char *prefix, bool waves, bool aa, const Route *route)
 {
     // No route: the four-boat stress fixture.
     bool stress = !route;
@@ -1866,30 +1759,23 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
     int count = 0, tick = 0, refresh = 0, render_width = 0, render_height = 0;
     size_t destination = 0;
     bool finished = false, ok = true;
-    char renderer_name[256] = "", gl_version[256] = "", pacing_name[64] = "unpaced";
-    bool vsync = visible && strcmp(pacing, "vsync") == 0;
-    FramePacer pacer;
-    frame_pacer_init(&pacer, 0);
+    char renderer_name[256] = "", gl_version[256] = "";
     if (!frames || !scratch) {
         error = "allocation failed";
         goto cleanup;
     }
-    SetConfigFlags(!visible ? FLAG_WINDOW_HIDDEN : vsync ? FLAG_VSYNC_HINT : 0);
+    SetConfigFlags(FLAG_WINDOW_HIDDEN);
     InitWindow(960, 600, "Proteus / boat water benchmark");
     if (!IsWindowReady() || !boat_gpu_init(&gpu, aa)
-        || (!stress && !prepare_location_tiles(&gpu.scenery, route->location, tile_size))) {
+        || (!stress && !prepare_location_tiles(&gpu.scenery, route->location, 0))) {
         error = "graphics initialization failed";
-        goto cleanup;
-    }
-    if (!apply_scene_options(&gpu.scene)) {
-        error = "wake stamp field unavailable";
         goto cleanup;
     }
     if (!apply_review_preset(&gpu)) {
         error = "presentation preset unavailable";
         goto cleanup;
     }
-    gpu.daylight = review_daylight;
+    gpu.daylight = WATERFRONT_DAYLIGHT_DAY;
     gpu.hour = review_hour;
     gpu.hour_set = review_hour_set;
     if (stress
@@ -1900,14 +1786,6 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
     }
     if (stress)
         tick = (int)stress_fixture.fleet.state.tick;
-    if (visible && strcmp(pacing, "cap") == 0) {
-        SetTargetFPS(60);
-        snprintf(pacing_name, sizeof(pacing_name), "SetTargetFPS(60)");
-    } else if (visible) {
-        double hz = frame_pacer_init_window(&pacer);
-        snprintf(pacing_name, sizeof(pacing_name), "%s %.6g Hz",
-            vsync ? "vsync, deadline backstop" : "deadline", hz);
-    }
     refresh = GetMonitorRefreshRate(GetCurrentMonitor());
     render_width = GetRenderWidth();
     render_height = GetRenderHeight();
@@ -1954,7 +1832,6 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
         ClearBackground(BLACK);
         DrawTexturePro(gpu.target.texture, (Rectangle) { 0, 0, -320, -200 },
             (Rectangle) { 0, 0, 960, 600 }, (Vector2) { 0 }, 0, WHITE);
-        frame_pacer_wait(&pacer);
         EndDrawing();
         double presented = boat_profile_time(false);
         frame->end_tick = tick;
@@ -1999,10 +1876,6 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
                 error = "route did not finish";
                 goto cleanup;
             }
-        }
-        if (visible && WindowShouldClose()) {
-            error = "window closed before the run finished";
-            goto cleanup;
         }
     }
     gpu_timer_poll(&timer, frames, true);
@@ -2087,22 +1960,21 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
     fprintf(json,
         ",\n  \"lighting_mode\":\"%s\",\"daylight\":%.6g,\"lighting_hour\":%.6g,"
         "\"stress_lights\":%d,\"light_build_us\":%.6g,\"lights\":",
-        review_hour_set ? "hour" : "daylight", (double)review_daylight, (double)review_hour,
+        review_hour_set ? "hour" : "daylight", (double)WATERFRONT_DAYLIGHT_DAY, (double)review_hour,
         gpu.scene.stress_lights, light_build_us);
     json_lights(json, &gpu.scene);
     fprintf(json,
-        ",\n  \"renderer\":\"gpu\",\"aa\":\"%s\",\"preset\":\"%s\",\"window\":\"%s\","
+        ",\n  \"renderer\":\"gpu\",\"aa\":\"%s\",\"preset\":\"%s\",\"window\":\"hidden\","
         "\"tile_size\":%.9g,\n"
         "  \"resolution\":\"%s\",\"hdr\":%s,\"hdr_bytes\":%zu,\"reflection_size\":[%d,%d],\n"
         "  \"window_size\":[960,600],\"framebuffer_size\":[%d,%d],"
         "\"virtual_resolution\":[320,200],\"internal_resolution\":[%d,%d],\n"
-        "  \"pacing\":\"%s\",\"vsync_hint\":%s,\"monitor_refresh_hz\":",
-        aa ? "4x4" : "off", waves ? "waves" : "flat", visible ? "visible" : "hidden",
-        (double)gpu.scenery.tile_size, boat_resolution_name(review_resolution),
-        boat_gpu_hdr_active(&gpu) ? "true" : "false", boat_gpu_hdr_bytes(&gpu),
-        gpu.scene.reflection.texture.width, gpu.scene.reflection.texture.height, render_width,
-        render_height, aa ? 1280 : gpu.target.texture.width, aa ? 800 : gpu.target.texture.height,
-        pacing_name, vsync ? "true" : "false");
+        "  \"pacing\":\"unpaced\",\"vsync_hint\":false,\"monitor_refresh_hz\":",
+        aa ? "4x4" : "off", waves ? "waves" : "flat", (double)gpu.scenery.tile_size,
+        boat_resolution_name(review_resolution), boat_gpu_hdr_active(&gpu) ? "true" : "false",
+        boat_gpu_hdr_bytes(&gpu), gpu.scene.reflection.texture.width,
+        gpu.scene.reflection.texture.height, render_width, render_height,
+        aa ? 1280 : gpu.target.texture.width, aa ? 800 : gpu.target.texture.height);
     if (refresh > 0)
         fprintf(json, "%d", refresh);
     else
@@ -2176,11 +2048,11 @@ static int benchmark(const char *prefix, bool waves, bool aa, bool visible, cons
         gpu_samples, timer.supported ? count - BENCH_WARMUP - gpu_samples : 0, gpu.wave_rebuilds,
         measured_rebuilds, gpu.wave_capacity, gpu.wave_peak_triangles);
     ok = !ferror(csv) && !ferror(json);
-    printf("benchmark scenario=%s aa=%s preset=%s resolution=%s hdr=%s window=%s frames=%d "
+    printf("benchmark scenario=%s aa=%s preset=%s resolution=%s hdr=%s window=hidden frames=%d "
            "warmup=%d ticks=%d gpu_samples=%d\n",
         stress ? "stress-basin" : route->name, aa ? "4x4" : "off", waves ? "waves" : "flat",
-        boat_resolution_name(review_resolution), boat_gpu_hdr_active(&gpu) ? "on" : "off",
-        visible ? "visible" : "hidden", count, BENCH_WARMUP, tick, gpu_samples);
+        boat_resolution_name(review_resolution), boat_gpu_hdr_active(&gpu) ? "on" : "off", count,
+        BENCH_WARMUP, tick, gpu_samples);
     printf("final_state %s\n", state);
 cleanup:
     if (error)
@@ -2289,7 +2161,7 @@ static void qualification_state(char *out, size_t size, const QualRun *run, cons
 }
 
 static bool qualification_draw(QualRun *run, const Route *route, BoatGpu *gpu, Renderer3D *cpu,
-    BoatCpuView *cpu_view, Color *pixels, bool use_gpu, float hour, const BoatCamera *camera)
+    BoatCpuView *cpu_view, BoatColor *pixels, bool use_gpu, float hour, const BoatCamera *camera)
 {
     const BoatCamera stress_camera = { .distance = 26, .height = 16 };
     const BoatCamera settings = route ? *camera : stress_camera;
@@ -2409,7 +2281,7 @@ static void qualification_totals(const QualFrame *frames, int count, bool *bins,
 }
 
 static int lighting_qualify(
-    const char *prefix, bool use_gpu, bool waves, int samples, float tile_size, const Route *route)
+    const char *prefix, bool use_gpu, bool waves, int samples, const Route *route)
 {
     bool stress = !route;
     char csv_path[4096], json_path[4096];
@@ -2432,7 +2304,7 @@ static int lighting_qualify(
     BoatCpuView cpu_view = { 0 };
     GpuTimer timer = { 0 };
     QualRun fixed_run, cycle_run;
-    Color pixels[320 * 200];
+    BoatColor pixels[320 * 200];
     const BoatCamera camera = route
         ? (BoatCamera) { .distance = test_location(route->location)->camera_distance,
               .height = test_location(route->location)->camera_height }
@@ -2456,8 +2328,8 @@ static int lighting_qualify(
         InitWindow(960, 600, "Proteus / lighting qualification");
         started = true;
         if (!IsWindowReady() || !boat_gpu_init(&gpu, false)
-            || (route && !prepare_location_tiles(&gpu.scenery, route->location, tile_size))
-            || !apply_scene_options(&gpu.scene) || !apply_review_preset(&gpu)) {
+            || (route && !prepare_location_tiles(&gpu.scenery, route->location, 0))
+            || !apply_review_preset(&gpu)) {
             error = "graphics initialization failed";
             goto cleanup;
         }
@@ -2465,7 +2337,7 @@ static int lighting_qualify(
             renderer_name, sizeof(renderer_name), "%s", (const char *)glGetString(GL_RENDERER));
         snprintf(gl_version, sizeof(gl_version), "%s", (const char *)glGetString(GL_VERSION));
         gpu_timer_init(&timer);
-    } else if (route && !prepare_location_tiles(&cpu_view.scenery, route->location, tile_size)) {
+    } else if (route && !prepare_location_tiles(&cpu_view.scenery, route->location, 0)) {
         error = "scenery initialization failed";
         goto cleanup;
     }
@@ -3629,114 +3501,6 @@ cleanup:
 }
 #undef EXPECT
 
-// Review clip: the saturated stress fixture at 60 Hz from a close follow camera, with history
-// (left) and stamp-only (right) side by side, written as numbered PNG frames into DIRECTORY.
-static int history_clip(const char *directory, int frames)
-{
-    SetConfigFlags(FLAG_WINDOW_HIDDEN);
-    InitWindow(320, 200, "Water history clip");
-    if (!IsWindowReady())
-        return 1;
-    int result = 1;
-    BoatGpu gpu = { 0 };
-    static StressFixture fixture;
-    const BoatCamera camera = { .distance = 22, .height = 13 };
-    const int width = 640, height = 400;
-    Image strip = GenImageColor(2 * width, height, BLACK);
-    if (!boat_gpu_init(&gpu, true) || !boat_gpu_resize(&gpu, width, height)
-        || !stress_init(&fixture, true) || !stress_advance(&fixture, STRESS_PREROLL_TICKS))
-        goto cleanup;
-    for (int frame = 0; frame < frames; ++frame) {
-        if (!stress_advance(&fixture, 2))
-            goto cleanup;
-        for (int k = 0; k < 2; ++k) {
-            waterfront_gpu_scene_set_water_history_enabled(&gpu.scene, k == 0);
-            stamp_draw(&gpu, &fixture, camera);
-            Image image = LoadImageFromTexture(gpu.target.texture);
-            ImageFlipVertical(&image);
-            ImageDraw(&strip, image, (Rectangle) { 0, 0, (float)width, (float)height },
-                (Rectangle) { (float)(k * width), 0, (float)width, (float)height }, WHITE);
-            UnloadImage(image);
-        }
-        char path[4096];
-        snprintf(path, sizeof(path), "%s/frame%04d.png", directory, frame);
-        if (!ExportImage(strip, path))
-            goto cleanup;
-    }
-    char path[4096];
-    snprintf(path, sizeof(path), "%s/history.png", directory);
-    history_export(&gpu.scene.water_history, path);
-    printf("history_clip frames=%d water_mesh=%u masks=%llu\n", frames, gpu.scene.water.vaoId,
-        gpu.scene.water_history.masks);
-    result = 0;
-cleanup:
-    UnloadImage(strip);
-    boat_gpu_destroy(&gpu);
-    CloseWindow();
-    return result;
-}
-
-// G4 playback: a boat crossing the outer harbour toward the sun at 6 m/s while the camera swings
-// 35 degrees either side, all G4 layers left and the G3b water (no atlas, depth copy or far
-// water) right. SQUALL adds a weather squall approaching from 900 m ahead.
-static int place_clip(const char *directory, int frames, bool squall)
-{
-    SetConfigFlags(FLAG_WINDOW_HIDDEN);
-    InitWindow(320, 200, "Water place clip");
-    if (!IsWindowReady())
-        return 1;
-    int result = 1;
-    BoatGpu gpu = { 0 };
-    const int width = 320, height = 200; // The default resolution.
-    Image strip = GenImageColor(2 * width, height, BLACK);
-    BoatSession session;
-    boat_session_init(&session, test_world(BOAT_LOCATION_OUTER), boat_water_gentle());
-    if (squall)
-        session.world.water.storm = (BoatStorm) { .centre = { 24, -970 },
-            .velocity = { 0, 9 },
-            .radius = 450,
-            .height = .5f,
-            .started = 0,
-            .build = 10 };
-    const BoatCamera camera = { .distance = 22, .height = 9 };
-    if (!boat_gpu_init(&gpu, clip_aa) || !boat_gpu_resize(&gpu, width, height))
-        goto cleanup;
-    gpu.daylight = review_daylight;
-    gpu.hour = review_hour;
-    gpu.hour_set = review_hour_set;
-    for (int frame = 0; frame < frames; ++frame) {
-        double time = frame / 60.0;
-        BoatViewState view = { .boat = session.boat, .time = time };
-        view.boat.position = (BoatVec2) { -24, -70 - 6 * (float)time };
-        view.boat.heading = 0;
-        session.presentation.camera_heading = .6f * sinf((float)time * .35f);
-        for (int k = 0; k < 2; ++k) {
-            waterfront_gpu_scene_set_water_atlas_enabled(&gpu.scene, k == 0);
-            waterfront_gpu_scene_set_scene_depth_enabled(&gpu.scene, k == 0);
-            waterfront_gpu_scene_set_far_water_enabled(&gpu.scene, k == 0);
-            boat_gpu_draw(&gpu, &view, &session.presentation, &session.world, camera);
-            Image image = LoadImageFromTexture(gpu.target.texture);
-            ImageFlipVertical(&image);
-            ImageFlipHorizontal(&image);
-            ImageDraw(&strip, image, (Rectangle) { 0, 0, (float)width, (float)height },
-                (Rectangle) { (float)(k * width), 0, (float)width, (float)height }, WHITE);
-            UnloadImage(image);
-        }
-        char path[4096];
-        snprintf(path, sizeof(path), "%s/frame%04d.png", directory, frame);
-        if (!ExportImage(strip, path))
-            goto cleanup;
-    }
-    printf("place_clip frames=%d squall=%d atlas=%u\n", frames, squall, gpu.scene.water_atlas.id);
-    result = 0;
-cleanup:
-    UnloadImage(strip);
-    boat_gpu_destroy(&gpu);
-    boat_session_destroy(&session);
-    CloseWindow();
-    return result;
-}
-
 static int check_instancing(void)
 {
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
@@ -3797,256 +3561,665 @@ cleanup:
     return result;
 }
 
-// G2a: the static map storage of each location, against the unindexed storage it replaced, which
-// uploaded and also retained 36 bytes for each of three vertices per triangle.
-static int report_geometry(void)
+#if !defined(__EMSCRIPTEN__)
+static bool sdl_images_equal(const BoatImage *a, const BoatImage *b)
 {
-    SetConfigFlags(FLAG_WINDOW_HIDDEN);
-    InitWindow(320, 200, "Geometry report");
-    BoatGpu gpu = { 0 };
-    int result = !IsWindowReady() || !boat_gpu_init(&gpu, false);
-    const BoatLocationId locations[] = { BOAT_LOCATION_BASIN, TEST_RIVER, BOAT_LOCATION_OUTER };
-    for (size_t i = 0; !result && i < sizeof(locations) / sizeof(*locations); ++i) {
-        const BoatWorldResources *resources = test_world(locations[i]);
-        BoatSession session;
-        boat_session_init(&session, resources, boat_water_gentle());
-        boat_gpu_draw(&gpu, SESSION_VIEW(&session), &session.presentation, &session.world,
-            BOAT_CAMERA_DEFAULT);
-        result = gpu.failed;
-        WaterfrontGpuGeometry geometry = waterfront_gpu_scene_geometry(&gpu.scene);
-        size_t before = geometry.source_vertices * 36;
-        size_t after = geometry.vertex_bytes + geometry.index_bytes;
-        printf("geometry location=%s meshes=%d triangles=%zu vertices=%zu source_vertices=%zu "
-               "vertex_bytes=%zu index_bytes=%zu far_triangles=%zu far_vertex_bytes=%zu "
-               "far_index_bytes=%zu retained_cpu_bytes=%zu normal_error=%.5f "
-               "occluded_vertices=%zu before_gpu_bytes=%zu "
-               "before_cpu_bytes=%zu vertex_change=%.1f%% total_change=%.1f%%\n",
-            resources->definition->name, geometry.meshes, geometry.triangles, geometry.vertices,
-            geometry.source_vertices, geometry.vertex_bytes, geometry.index_bytes,
-            geometry.far_triangles, geometry.far_vertex_bytes, geometry.far_index_bytes,
-            geometry.retained_cpu_bytes, geometry.normal_error, geometry.occluded_vertices, before,
-            before, before ? 100.0 * ((double)geometry.vertex_bytes / (double)before - 1) : 0,
-            before ? 100.0 * ((double)after / (double)before - 1) : 0);
-        const struct {
-            const char *name;
-            const WaterfrontGpuTiled *tiled;
-        } classes[] = { { "city", &gpu.scene.city }, { "facades", &gpu.scene.facades },
-            { "roofs", &gpu.scene.roofs }, { "quay", &gpu.scene.quay },
-            { "corner", &gpu.scene.corner }, { "corner_far", &gpu.scene.corner_far },
-            { "windows", &gpu.scene.windows }, { "windows_far", &gpu.scene.windows_far },
-            { "corner_emissive", &gpu.scene.corner_emissive } };
-        for (size_t c = 0; c < sizeof(classes) / sizeof(*classes); ++c) {
-            size_t triangles = 0;
-            for (int m = 0; m < classes[c].tiled->count; ++m)
-                triangles += (size_t)classes[c].tiled->meshes[m].triangleCount;
-            printf("geometry_class location=%s class=%s meshes=%d triangles=%zu\n",
-                resources->definition->name, classes[c].name, classes[c].tiled->count, triangles);
-        }
-        boat_session_destroy(&session);
+    if (!boat_image_is_valid(a) || !boat_image_is_valid(b))
+        return false;
+    if (a->width != b->width || a->height != b->height)
+        return false;
+    return memcmp(a->pixels, b->pixels, (size_t)a->width * (size_t)a->height * 4u) == 0;
+}
+
+static unsigned sdl_images_changed_pixels(const BoatImage *a, const BoatImage *b)
+{
+    if (!boat_image_is_valid(a) || !boat_image_is_valid(b) || a->width != b->width
+        || a->height != b->height)
+        return 0;
+    unsigned changed = 0;
+    size_t count = (size_t)a->width * (size_t)a->height;
+    for (size_t i = 0; i < count; ++i) {
+        if (memcmp(a->pixels + i * 4u, b->pixels + i * 4u, 4u) != 0)
+            ++changed;
     }
-    boat_gpu_destroy(&gpu);
+    return changed;
+}
+
+static BoatColor sdl_image_pixel(const BoatImage *img, int x, int y)
+{
+    const uint8_t *p = img->pixels + ((size_t)y * (size_t)img->width + (size_t)x) * 4u;
+    return (BoatColor) { p[0], p[1], p[2], p[3] };
+}
+
+static bool sdl_all_opaque(const BoatImage *img)
+{
+    if (!boat_image_is_valid(img))
+        return false;
+    size_t count = (size_t)img->width * (size_t)img->height;
+    for (size_t i = 0; i < count; ++i) {
+        if (img->pixels[i * 4u + 3u] != 255)
+            return false;
+    }
+    return true;
+}
+
+static int check_sdl_water(const char *mode)
+{
+    ReviewSdlHost host = { 0 };
+    ReviewSdlConfig cfg = {
+        .title = "Proteus SDL water verification",
+        .width = 320,
+        .height = 200,
+        .hidden = true,
+        .present_flip_x = true,
+        .with_scene = true,
+        .with_rearview = true,
+    };
+    if (!review_sdl_host_init(&host, &cfg)) {
+        fprintf(stderr, "boat_water_review SDL init failed: %s\n", host.error);
+        return 1;
+    }
+    GpuSdlDeviceInfo info = gpu_sdl_device_info(host.device);
+    int result = 1;
+    BoatSession river = { 0 }, basin = { 0 }, outer = { 0 };
+    bool sessions = false;
+
+    // 1. Quiet basin water probe (no reflections/shadows/far-water).
+    BoatWater quiet = boat_water_gentle();
+    quiet.amplitude = 1e-8f;
+    quiet.crossing[0].amplitude = quiet.crossing[1].amplitude = 0;
+    boat_session_init(&basin, test_world(BOAT_LOCATION_BASIN), quiet);
+    boat_session_init(&river, test_world(TEST_RIVER), boat_water_gentle());
+    boat_session_init(&outer, test_world(BOAT_LOCATION_OUTER), boat_water_gentle());
+    sessions = true;
+
+    gpu_sdl_scene_set_reflections_enabled(host.scene, false);
+    gpu_sdl_scene_set_shadows_enabled(host.scene, false);
+    gpu_sdl_scene_set_far_water_enabled(host.scene, false);
+    const BoatCamera probe_cam = { .distance = 48, .height = 36 };
+    BoatImage img_a = { 0 }, img_b = { 0 };
+    GpuSdlSceneStats st_a = { 0 }, st_b = { 0 };
+    if (!review_sdl_host_capture_world_image(&host, SESSION_VIEW(&basin), &basin.presentation,
+            &basin.world, probe_cam, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY, 0.0f, false,
+            true, &img_a, &st_a)
+        || !sdl_all_opaque(&img_a) || st_a.water_draw_calls == 0) {
+        fprintf(stderr, "SDL water check: quiet basin capture failed\n");
+        goto cleanup;
+    }
+    BoatColor mid = sdl_image_pixel(&img_a, 160, 120);
+    if (mid.b <= mid.r) {
+        fprintf(stderr, "SDL water check: unexpected basin water pixel rgb=%u,%u,%u\n", mid.r,
+            mid.g, mid.b);
+        goto cleanup;
+    }
+    boat_image_free(&img_a);
+
+    // 2. River with full reflections, shadows, wake stamp, water history, scene depth.
+    gpu_sdl_scene_set_reflections_enabled(host.scene, true);
+    gpu_sdl_scene_set_shadows_enabled(host.scene, true);
+    gpu_sdl_scene_set_far_water_enabled(host.scene, true);
+    river.boat.position = (BoatVec2) { -24, -70 };
+    river.boat.heading = 0.0f;
+    river.presentation.camera_heading = 0.0f;
+    BoatViewState river_view = boat_session_view(&river);
+    river_view.time = 12.0;
+
+    if (!review_sdl_host_capture_world_image(&host, &river_view, &river.presentation, &river.world,
+            BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true,
+            &img_a, &st_a)
+        || !review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+            &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY,
+            0.0f, false, true, &img_b, &st_b)) {
+        fprintf(stderr, "SDL water check: river classic capture failed\n");
+        goto cleanup;
+    }
+    if (!sdl_images_equal(&img_a, &img_b) || st_a.draw_calls == 0 || st_a.shadow_draw_calls == 0
+        || st_a.water_draw_calls == 0 || !st_a.reflections_active || st_a.reflection_draw_calls == 0
+        || st_a.instances < st_a.draw_calls || st_a.triangles == 0) {
+        fprintf(stderr,
+            "SDL water check: river classic stats/repeat failed (draws=%u inst=%u tris=%u "
+            "shadow=%u water=%u refl=%u/%d)\n",
+            st_a.draw_calls, st_a.instances, st_a.triangles, st_a.shadow_draw_calls,
+            st_a.water_draw_calls, st_a.reflection_draw_calls, st_a.reflections_active ? 1 : 0);
+        goto cleanup;
+    }
+    boat_image_free(&img_b);
+
+    // 3. Reflections toggle changes water pixels observably.
+    gpu_sdl_scene_set_reflections_enabled(host.scene, false);
+    if (!review_sdl_host_capture_world_image(&host, &river_view, &river.presentation, &river.world,
+            BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true,
+            &img_b, &st_b)
+        || st_b.reflections_active || sdl_images_changed_pixels(&img_a, &img_b) == 0) {
+        fprintf(stderr, "SDL water check: disabling reflections had no observable effect\n");
+        goto cleanup;
+    }
+    gpu_sdl_scene_set_reflections_enabled(host.scene, true);
+    boat_image_free(&img_b);
+
+    // 4. Nordic water mode: nordic_active=true, visibly distinct from classic, 0-diff repeat.
+    gpu_sdl_scene_set_nordic_enabled(host.scene, true);
+    BoatImage nordic_a = { 0 }, nordic_b = { 0 };
+    GpuSdlSceneStats st_nordic = { 0 };
+    bool nordic_ok = review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                         &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                         WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &nordic_a, &st_nordic)
+        && review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+            &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY,
+            0.0f, false, true, &nordic_b, NULL)
+        && st_nordic.nordic_active && sdl_images_equal(&nordic_a, &nordic_b)
+        && sdl_images_changed_pixels(&img_a, &nordic_a) > 20;
+    boat_image_free(&nordic_a);
+    boat_image_free(&nordic_b);
+    gpu_sdl_scene_set_nordic_enabled(host.scene, false);
+    if (!nordic_ok) {
+        fprintf(stderr, "SDL water check: Nordic water parity/repeat failed\n");
+        goto cleanup;
+    }
+
+    // 5. Water history progression on stepped time + disable toggle.
+    BoatViewState step_view = river_view;
+    step_view.time = 12.25;
+    GpuSdlSceneStats st_hist = { 0 };
+    if (!review_sdl_host_capture_world_image(&host, &step_view, &river.presentation, &river.world,
+            BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true,
+            &img_b, &st_hist)
+        || st_hist.history_substeps == 0) {
+        fprintf(stderr, "SDL water check: water history did not advance (substeps=%u)\n",
+            st_hist.history_substeps);
+        goto cleanup;
+    }
+    boat_image_free(&img_b);
+    if (strcmp(mode, "water-history") == 0) {
+        gpu_sdl_scene_set_water_history_enabled(host.scene, false);
+        GpuSdlSceneStats st_no_hist = { 0 };
+        bool ok = review_sdl_host_capture_world_image(&host, &step_view, &river.presentation,
+                      &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                      WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &img_b, &st_no_hist)
+            && st_no_hist.history_substeps == 0;
+        gpu_sdl_scene_set_water_history_enabled(host.scene, true);
+        boat_image_free(&img_b);
+        if (!ok) {
+            fprintf(stderr, "SDL water check: disabling water history failed\n");
+            goto cleanup;
+        }
+    }
+
+    // 6. HDR + forced RGBA8 fallback + 4x4 AA + rearview presentation checks.
+    bool hdr_ok = gpu_sdl_scene_set_hdr_enabled(host.scene, true);
+    GpuSdlSceneStats st_hdr = { 0 }, st_fb = { 0 }, st_aa = { 0 };
+    if (info.rgba16f_supported && !hdr_ok) {
+        fprintf(stderr, "SDL water check: expected HDR support on RGBA16F device\n");
+        goto cleanup;
+    }
+    if (hdr_ok) {
+        BoatImage h1 = { 0 }, h2 = { 0 };
+        bool ok = review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                      &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                      WATERFRONT_DAYLIGHT_DUSK, 0.0f, false, true, &h1, &st_hdr)
+            && review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DUSK,
+                0.0f, false, true, &h2, NULL)
+            && st_hdr.hdr_active && st_hdr.post_draw_calls > 0 && sdl_images_equal(&h1, &h2);
+        boat_image_free(&h1);
+        boat_image_free(&h2);
+        if (!ok) {
+            fprintf(stderr, "SDL water check: HDR capture/repeat failed\n");
+            goto cleanup;
+        }
+    }
+    if (!gpu_sdl_scene_set_force_rgba8_fallback(host.scene, true)
+        || !review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+            &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DUSK,
+            0.0f, false, true, &img_b, &st_fb)
+        || !st_fb.rgba8_hdr_fallback || st_fb.hdr_active) {
+        fprintf(stderr, "SDL water check: forced RGBA8 fallback check failed\n");
+        goto cleanup;
+    }
+    boat_image_free(&img_b);
+    (void)gpu_sdl_scene_set_force_rgba8_fallback(host.scene, false);
+
+    // 4x4 AA takes precedence over HDR.
+    if (!gpu_sdl_scene_set_aa_enabled(host.scene, true)
+        || !review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+            &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY,
+            0.0f, false, true, &img_b, &st_aa)
+        || !st_aa.aa_active || st_aa.hdr_active || st_aa.post_draw_calls == 0) {
+        fprintf(stderr, "SDL water check: 4x4 AA check failed\n");
+        goto cleanup;
+    }
+    boat_image_free(&img_b);
+    (void)gpu_sdl_scene_set_aa_enabled(host.scene, false);
+    (void)gpu_sdl_scene_set_hdr_enabled(host.scene, false);
+
+    // 7. Rearview readback check (112x40).
+    BoatImage rv_img = { 0 };
+    bool rv_rendered = false;
+    const Mesh3D *wm = review_sdl_host_water_mesh(&host, &river.world, river_view.boat.position);
+    if (!gpu_sdl_device_begin_frame(host.device)
+        || !gpu_sdl_rearview_update(host.rearview, host.scene, &river_view, &river.presentation,
+            &river.world, NULL, wm, WATERFRONT_DAYLIGHT_DAY, 0.0f, false, &rv_rendered)
+        || !gpu_sdl_device_end_frame(host.device) || !rv_rendered
+        || !gpu_sdl_rearview_readback(host.rearview, &rv_img)
+        || rv_img.width != GPU_SDL_REARVIEW_WIDTH || rv_img.height != GPU_SDL_REARVIEW_HEIGHT
+        || !sdl_all_opaque(&rv_img)) {
+        boat_image_free(&rv_img);
+        fprintf(stderr, "SDL water check: rearview readback failed\n");
+        goto cleanup;
+    }
+    boat_image_free(&rv_img);
+
+    // 8. Mode-specific observable stats & readback checks.
+    if (strcmp(mode, "light-clusters") == 0 || strcmp(mode, "gpu") == 0) {
+        gpu_sdl_scene_set_light_clusters_enabled(host.scene, true);
+        GpuSdlSceneStats st_cl = { 0 }, st_lf = { 0 };
+        BoatImage cl = { 0 }, lf = { 0 };
+        bool ok = review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+            &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DUSK,
+            0.0f, false, true, &cl, &st_cl);
+        gpu_sdl_scene_set_light_clusters_enabled(host.scene, false);
+        ok = ok
+            && review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DUSK,
+                0.0f, false, true, &lf, &st_lf)
+            && !st_lf.light_clusters_active && sdl_all_opaque(&cl) && sdl_all_opaque(&lf);
+        gpu_sdl_scene_set_light_clusters_enabled(host.scene, true);
+        boat_image_free(&cl);
+        boat_image_free(&lf);
+        if (!ok) {
+            fprintf(stderr, "SDL water check: light cluster/fallback check failed\n");
+            goto cleanup;
+        }
+    }
+    if (strcmp(mode, "scene-depth") == 0) {
+        if (st_a.scene_depth_active != info.scene_depth_supported) {
+            fprintf(stderr, "SDL water check: scene_depth_active mismatch\n");
+            goto cleanup;
+        }
+        gpu_sdl_scene_set_scene_depth_enabled(host.scene, false);
+        GpuSdlSceneStats st_sd = { 0 };
+        bool ok = review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                      &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                      WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &img_b, &st_sd)
+            && !st_sd.scene_depth_active;
+        gpu_sdl_scene_set_scene_depth_enabled(host.scene, true);
+        boat_image_free(&img_b);
+        if (!ok) {
+            fprintf(stderr, "SDL water check: disabling scene depth failed\n");
+            goto cleanup;
+        }
+    }
+    if (strcmp(mode, "wake-stamp") == 0) {
+        static StressFixture wake_fix;
+        if (!stress_init(&wake_fix, true) || !stress_advance(&wake_fix, STRESS_PREROLL_TICKS)) {
+            fprintf(stderr, "SDL water check: wake-stamp stress fixture init failed\n");
+            goto cleanup;
+        }
+        BoatWorld sw = stress_world(&wake_fix);
+        BoatViewState sv = stress_view(&wake_fix);
+        BoatRivals sr = stress_rivals(&wake_fix);
+        GpuSdlSceneStats st_w = { 0 };
+        bool ok = review_sdl_host_capture_world_image(&host, &sv, &wake_fix.presentations[0], &sw,
+                      (BoatCamera) { .distance = 26, .height = 16 }, &sr, NULL, NULL, 0.0f,
+                      WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &img_b, &st_w)
+            && st_w.wake_pieces > 0 && sdl_all_opaque(&img_b);
+        boat_image_free(&img_b);
+        if (!ok) {
+            fprintf(stderr, "SDL water check: wake-stamp stress check failed\n");
+            goto cleanup;
+        }
+    }
+    if (strcmp(mode, "views") == 0 || strcmp(mode, "gpu-world") == 0 || strcmp(mode, "culling") == 0
+        || strcmp(mode, "detail") == 0) {
+        outer.boat.position = (BoatVec2) { 1800, -1150 };
+        outer.boat.heading = 0.0f;
+        outer.presentation.camera_heading = 0.0f;
+        BoatViewState outer_view = boat_session_view(&outer);
+        outer_view.time = 12.0;
+        GpuSdlSceneStats st_out = { 0 };
+        bool ok = review_sdl_host_capture_world_image(&host, &outer_view, &outer.presentation,
+                      &outer.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                      WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &img_b, &st_out)
+            && st_out.draw_calls > 0 && st_out.water_draw_calls > 0 && st_out.tiles_drawn > 0
+            && sdl_all_opaque(&img_b) && !sdl_images_equal(&img_a, &img_b);
+        if (ok && strcmp(mode, "culling") == 0 && st_out.tiles_culled == 0) {
+            fprintf(stderr, "SDL water check: outer culling reported 0 culled tiles\n");
+            ok = false;
+        }
+        boat_image_free(&img_b);
+        if (ok) {
+            ok = review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                     &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                     WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &img_b, NULL)
+                && sdl_images_equal(&img_a, &img_b);
+            boat_image_free(&img_b);
+        }
+        if (!ok) {
+            fprintf(stderr, "SDL water check: %s map/culling check failed\n", mode);
+            goto cleanup;
+        }
+    }
+    if (strcmp(mode, "presentation") == 0) {
+        bool ok = review_sdl_host_resize(&host, 640, 400)
+            && review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY,
+                0.0f, false, true, &img_b, NULL)
+            && img_b.width == 640 && img_b.height == 400 && sdl_all_opaque(&img_b)
+            && review_sdl_host_resize(&host, 320, 200);
+        boat_image_free(&img_b);
+        if (!ok) {
+            fprintf(stderr, "SDL water check: 2x presentation resize failed\n");
+            goto cleanup;
+        }
+    }
+    if (strcmp(mode, "lifecycle") == 0) {
+        review_sdl_host_destroy(&host);
+        if (!review_sdl_host_init(&host, &cfg)
+            || !review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
+                &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY,
+                0.0f, false, true, &img_b, NULL)
+            || !sdl_images_equal(&img_a, &img_b)) {
+            fprintf(stderr, "SDL water check: destroy/reinit lifecycle repeat failed\n");
+            goto cleanup;
+        }
+        boat_image_free(&img_b);
+    }
+
+    printf(
+        "sdl_water_%s=ok driver=%s device=\"%s\" draws=%u instances=%u shadows=%u water=%u "
+        "refl=%u scene_depth=%d wake_rgba16f=%d hist_rgba16f=%d hist_substeps=%u hdr=%d(post=%u) "
+        "fallback=%d aa=%d\n",
+        mode, info.driver, info.device_name, st_a.draw_calls, st_a.instances,
+        st_a.shadow_draw_calls, st_a.water_draw_calls, st_a.reflection_draw_calls,
+        st_a.scene_depth_active ? 1 : 0, st_a.wake_stamp_rgba16f ? 1 : 0,
+        st_a.water_history_rgba16f ? 1 : 0, st_hist.history_substeps, st_hdr.hdr_active ? 1 : 0,
+        st_hdr.post_draw_calls, st_fb.rgba8_hdr_fallback ? 1 : 0, st_aa.aa_active ? 1 : 0);
+    result = 0;
+
+cleanup:
+    boat_image_free(&img_a);
+    boat_image_free(&img_b);
+    if (sessions) {
+        boat_session_destroy(&outer);
+        boat_session_destroy(&river);
+        boat_session_destroy(&basin);
+    }
+    review_sdl_host_destroy(&host);
     test_worlds_close();
-    CloseWindow();
     return result;
 }
 
-static bool review_pose_clear(const BoatWorldResources *resources, BoatVec2 position)
+static int benchmark_sdl(const char *prefix, bool waves, bool aa, const Route *route)
 {
-    if (resources->definition->mapped)
-        return boat_map_water(&resources->map, position, 2.5f);
-    return fabsf(position.x) < BOAT_BASIN_HALF_X - 3 && fabsf(position.y) < BOAT_BASIN_HALF_Z - 3;
-}
-
-// G2a's predeclared capture bounds: every review image in A against its namesake in B.
-static int compare_captures(const char *a, const char *b)
-{
-    FilePathList files = LoadDirectoryFilesEx(a, ".png", false);
-    int failures = files.count ? 0 : 1, largest = 0;
-    double worst_mean = 0;
-    for (unsigned int i = 0; i < files.count; ++i) {
-        const char *name = GetFileName(files.paths[i]);
-        Image left = LoadImage(files.paths[i]);
-        Image right = LoadImage(TextFormat("%s/%s", b, name));
-        bool same_size
-            = left.data && right.data && left.width == right.width && left.height == right.height;
-        if (!same_size) {
-            printf("compare %s missing or resized\n", name);
-            ++failures;
-        } else {
-            ImageFormat(&left, PIXELFORMAT_UNCOMPRESSED_R8G8B8);
-            ImageFormat(&right, PIXELFORMAT_UNCOMPRESSED_R8G8B8);
-            const unsigned char *p = left.data, *q = right.data;
-            const size_t channels = (size_t)left.width * (size_t)left.height * 3;
-            size_t total = 0, changed = 0;
-            int max = 0;
-            for (size_t c = 0; c < channels; ++c) {
-                int difference = abs((int)p[c] - (int)q[c]);
-                total += (size_t)difference;
-                changed += difference != 0;
-                if (difference > max)
-                    max = difference;
-            }
-            double mean = (double)total / (double)channels;
-            printf("compare %s max=%d mean=%.4f changed=%.2f%%\n", name, max, mean,
-                100.0 * (double)changed / (double)channels);
-            if (max > 2 || mean > 0.25)
-                ++failures;
-            largest = max > largest ? max : largest;
-            worst_mean = mean > worst_mean ? mean : worst_mean;
+    char json_path[4096], csv_path[4096];
+    if (snprintf(json_path, sizeof(json_path), "%s.json", prefix) >= (int)sizeof(json_path)
+        || snprintf(csv_path, sizeof(csv_path), "%s.csv", prefix) >= (int)sizeof(csv_path))
+        return bench_fail("benchmark prefix is too long");
+    FILE *json = fopen(json_path, "w");
+    FILE *csv = json ? fopen(csv_path, "w") : NULL;
+    if (!json || !csv) {
+        if (json) {
+            fclose(json);
+            remove(json_path);
         }
-        UnloadImage(left);
-        UnloadImage(right);
+        if (csv)
+            fclose(csv);
+        return bench_fail("cannot create report (parent directory must exist)");
     }
-    printf("compare images=%u max=%d worst_mean=%.4f over_bound=%d\n", files.count, largest,
-        worst_mean, failures);
-    UnloadDirectoryFiles(files);
-    return failures ? 1 : 0;
-}
 
-// Capture the G0 review manifest and named pose images. The manifest records exactly the
-// location, world pose, camera, ticks, water and resolution used, plus the reproducible command.
-static int review(const char *directory, bool use_gpu)
-{
-    char path[2048], manifest_path[2048];
-    if (!DirectoryExists(directory) && MakeDirectory(directory) != 0)
-        return bench_fail("cannot create the review directory (its parent must exist)");
-    snprintf(manifest_path, sizeof(manifest_path), "%s/manifest.json", directory);
-    FILE *manifest = fopen(manifest_path, "w");
-    if (!manifest)
-        return bench_fail("cannot create the review manifest");
-    BoatGpu gpu = { 0 };
-    Renderer3D cpu = { 0 };
-    BoatCpuView cpu_view = { 0 };
-    int result = 1;
-    if (use_gpu) {
-        SetConfigFlags(FLAG_WINDOW_HIDDEN);
-        InitWindow(320, 200, "Proteus / graphics review poses");
-        bool aa = review_resolution == BOAT_RESOLUTION_LOW && !review_hdr_on();
-        if (!IsWindowReady() || !boat_gpu_init(&gpu, aa) || !apply_scene_options(&gpu.scene)
-            || !apply_review_preset(&gpu))
-            goto cleanup;
-    } else if (!prepare_tiles(&cpu_view.scenery, 0)) {
+    bool stress = route == NULL;
+    BoatScreenMetrics layout = boat_screen_metrics(review_resolution, 320, 200, 1280, 800);
+    ReviewSdlHost host = { 0 };
+    ReviewSdlConfig cfg = {
+        .title = "Proteus / SDL_GPU benchmark",
+        .width = layout.scene_width,
+        .height = layout.scene_height,
+        .window_width = 960,
+        .window_height = 600,
+        .hidden = true,
+        .present_flip_x = true,
+        .with_scene = true,
+        .aa = aa,
+        .hdr = !aa && review_hdr_on(),
+    };
+
+    BoatSession session = { 0 };
+    static StressFixture stress_fixture;
+    BenchFrame *frames = calloc(BENCH_FRAMES, sizeof(*frames));
+    float *scratch = calloc(BENCH_FRAMES, sizeof(*scratch));
+    bool has_session = false;
+    bool ok = false;
+    const char *error = NULL;
+    int count = 0;
+
+    if (!frames || !scratch || !review_sdl_host_init(&host, &cfg)) {
+        error = host.error[0] ? host.error : "SDL benchmark init failed";
         goto cleanup;
     }
-    gpu.daylight = cpu_view.daylight = review_daylight;
-    gpu.hour = cpu_view.hour = review_hour;
-    gpu.hour_set = cpu_view.hour_set = review_hour_set;
-    fprintf(manifest,
-        "{\n  \"schema_revision\":2,\"tool\":\"boat_water_review\",\"mode\":\"review\",\n"
-        "  \"lighting_mode\":\"%s\",\"daylight\":%.6g,\"lighting_hour\":%.6g,\n"
-        "  \"renderer\":\"%s\",\"resolution\":[%d,%d],\"gpu_aa\":%s,\"hdr\":%s,"
-        "\"physics_revision\":%d,\n"
-        "  \"clock\":\"explicit pose tick * BOAT_STEP; presentation only\",\n"
-        "  \"check_command\":\"boat_water_review --check\",\n"
-        "  \"capture_command\":\"boat_water_review --review DIR --renderer %s\",\n"
-        "  \"poses\":[\n",
-        review_hour_set ? "hour" : "daylight", (double)review_daylight, (double)review_hour,
-        use_gpu ? "gpu" : "cpu", use_gpu ? gpu.target.texture.width : 320,
-        use_gpu ? gpu.target.texture.height : 200,
-        use_gpu && gpu.supersampled.id ? "true" : "false",
-        boat_gpu_hdr_active(&gpu) ? "true" : "false", BOAT_PHYSICS_REVISION,
-        use_gpu ? "gpu" : "cpu");
-    for (size_t p = 0; p < sizeof(review_poses) / sizeof(*review_poses); ++p) {
-        const ReviewPose *pose = &review_poses[p];
-        const BoatWorldResources *resources = test_world(pose->location);
-        BoatSession session;
-        boat_session_init(&session, resources, boat_water_gentle());
-        BoatPresentation shown = session.presentation;
-        Boat inspection = session.boat;
-        inspection.position = pose->position;
-        inspection.heading = pose->heading;
-        shown.camera_heading = pose->camera_heading;
-        printf("review %s location=%s kind=%s frames=%u\n", pose->name, resources->definition->name,
-            pose->kind, pose->frames);
-        fprintf(manifest,
-            "%s    {\"name\":\"%s\",\"kind\":\"%s\",\"location\":\"%s\","
-            "\"position\":[%.6g,%.6g],\"heading\":%.9g,\"camera\":{"
-            "\"distance\":%.6g,\"height\":%.6g,\"heading\":%.9g},"
-            "\"tick\":%u,\"frames\":%u,\"step_ticks\":%u,\"step_position\":"
-            "[%.6g,%.6g],\"step_heading\":%.9g,\"waves\":true,"
-            "\"resolution\":[%d,%d],\"captures\":[",
-            p ? ",\n" : "", pose->name, pose->kind, resources->definition->name,
-            (double)pose->position.x, (double)pose->position.y, (double)pose->heading,
-            (double)pose->distance, (double)pose->height, (double)pose->camera_heading, pose->tick,
-            pose->frames, pose->step_ticks, (double)pose->step_position.x,
-            (double)pose->step_position.y, (double)pose->step_heading,
-            use_gpu ? gpu.target.texture.width : 320, use_gpu ? gpu.target.texture.height : 200);
-        for (unsigned frame = 0; frame < pose->frames; ++frame) {
-            if (!review_pose_clear(resources, inspection.position)) {
-                fputs("\n  ],\n  \"error\":\"pose is not clear of land\"\n}\n", manifest);
-                boat_session_destroy(&session);
-                goto cleanup;
-            }
-            shown.camera_heading = pose->camera_heading + frame * pose->step_heading;
-            const BoatCamera camera = { .distance = pose->distance, .height = pose->height };
-            double time = (pose->tick + frame * pose->step_ticks) * (double)BOAT_STEP;
-            snprintf(path, sizeof(path), "%s/%s-%u.png", directory, pose->name, frame);
-            if (!capture(&gpu, &cpu, &cpu_view, &inspection, time, &shown, &session.world, camera,
-                    use_gpu, path)) {
-                fputs("\n  ],\n  \"error\":\"capture failed\"\n}\n", manifest);
-                boat_session_destroy(&session);
-                goto cleanup;
-            }
-            fprintf(manifest, "%s\"%s-%u.png\"", frame ? "," : "", pose->name, frame);
-            inspection.position = boat_vec2_add(inspection.position, pose->step_position);
-            inspection.heading += pose->step_heading;
+
+    if (stress) {
+        if (!stress_init(&stress_fixture, waves)
+            || !stress_advance(&stress_fixture, STRESS_PREROLL_TICKS)) {
+            error = "stress fixture failed";
+            goto cleanup;
         }
-        fprintf(manifest, "]");
-        if (use_gpu) {
-            fputs(",\"lights\":", manifest);
-            json_lights(manifest, &gpu.scene);
-        }
-        fprintf(manifest, "}");
-        boat_session_destroy(&session);
+    } else {
+        boat_session_init(
+            &session, test_world(route->location), waves ? boat_water_gentle() : (BoatWater) { 0 });
+        has_session = true;
     }
-    fputs("\n  ]\n}\n", manifest);
-    result = 0;
+
+    const BoatCamera camera = stress
+        ? (BoatCamera) { .distance = 26, .height = 16 }
+        : (BoatCamera) { .distance = test_location(route->location)->camera_distance,
+              .height = test_location(route->location)->camera_height };
+
+    int tick = stress ? (int)stress_fixture.fleet.state.tick : 0;
+    size_t destination = 0;
+    double previous_start = 0.0;
+    bool finished = false;
+    for (;;) {
+        BenchFrame *frame = &frames[count];
+        frame->first_tick = tick;
+        double start = review_sdl_host_now_seconds();
+        if (stress) {
+            if (count > 0 && !stress_advance(&stress_fixture, STRESS_TICKS_PER_FRAME)) {
+                error = "stress fixture failed";
+                goto cleanup;
+            }
+            tick = (int)stress_fixture.fleet.state.tick;
+            finished = count + 1 >= STRESS_FRAMES;
+        } else if (count > 0) {
+            do {
+                drive(&session, route, &destination);
+                ++tick;
+                finished = route_finished(&session.boat, route, destination);
+            } while (tick % 2 && !finished);
+        }
+        double simulated = review_sdl_host_now_seconds();
+        GpuSdlSceneStats st = { 0 };
+        bool drew = gpu_sdl_device_begin_frame(host.device);
+        if (drew) {
+            if (stress) {
+                BoatWorld world = stress_world(&stress_fixture);
+                BoatViewState view = stress_view(&stress_fixture);
+                BoatRivals rivals = stress_rivals(&stress_fixture);
+                drew = review_sdl_host_draw_world(&host, &view, &stress_fixture.presentations[0],
+                    &world, camera, &rivals, NULL, NULL, 0.0f, WATERFRONT_DAYLIGHT_DAY, review_hour,
+                    review_hour_set, &st);
+            } else {
+                drew = review_sdl_host_draw_world(&host, SESSION_VIEW(&session),
+                    &session.presentation, &session.world, camera, NULL, NULL, NULL, 0.0f,
+                    WATERFRONT_DAYLIGHT_DAY, review_hour, review_hour_set, &st);
+            }
+        }
+        double submitted = review_sdl_host_now_seconds();
+        if (drew) {
+            drew = gpu_sdl_device_end_frame(host.device);
+        }
+        if (!drew) {
+            error = host.error[0] ? host.error : "SDL render failed";
+            goto cleanup;
+        }
+        double presented = review_sdl_host_now_seconds();
+
+        frame->end_tick = tick;
+        frame->destination = destination;
+        frame->x = stress ? stress_fixture.fleet.state.slots[0].boat.position.x
+                          : session.boat.position.x;
+        frame->z = stress ? stress_fixture.fleet.state.slots[0].boat.position.y
+                          : session.boat.position.y;
+        frame->heading
+            = stress ? stress_fixture.fleet.state.slots[0].boat.heading : session.boat.heading;
+        frame->simulation_ms = (float)((simulated - start) * 1000.0);
+        frame->render_ms = (float)((submitted - simulated) * 1000.0);
+        frame->present_ms = (float)((presented - submitted) * 1000.0);
+        frame->frame_ms = (float)((presented - start) * 1000.0);
+        frame->has_interval = count > 0;
+        frame->interval_ms = count > 0 ? (float)((start - previous_start) * 1000.0) : 0.0f;
+        frame->has_gpu = false;
+        frame->total.submissions = st.draw_calls + st.shadow_draw_calls + st.reflection_draw_calls
+            + st.water_draw_calls + st.post_draw_calls;
+        frame->total.instances = st.instances;
+        frame->total.triangles = (size_t)st.triangles + (size_t)st.shadow_triangles;
+        frame->stamp_pieces = st.wake_pieces;
+        frame->stamp_outside = st.wake_outside;
+        frame->history_substeps = st.history_substeps;
+        if (stress) {
+            frame->wake_live = stress_fixture.fleet.state.wakes.live;
+            frame->wake_peak_live = stress_fixture.fleet.state.wakes.peak_live;
+            frame->wake_emitters = BOAT_FLEET_SLOTS;
+            frame->traffic_wake_live = stress_fixture.traffic.live;
+        }
+        previous_start = start;
+        ++count;
+        if (!stress && !hull_clear(&session.boat, route->location)) {
+            error = "route too close to shore";
+            goto cleanup;
+        }
+        if (finished)
+            break;
+        if (!stress && (tick >= MAX_TICKS || count == BENCH_FRAMES)) {
+            error = "route did not finish";
+            goto cleanup;
+        }
+    }
+
+    if (count <= BENCH_WARMUP) {
+        error = "route finished during warmup";
+        goto cleanup;
+    }
+
+    fputs("frame,warmup,first_tick,end_tick,ticks,destination,x,z,heading,simulation_ms,"
+          "render_submit_ms,present_ms,frame_ms,frame_interval_ms,gpu_ms,"
+          "app_submissions,app_instances,scene_triangles,"
+          "wake_stamp_pieces,wake_stamp_outside,water_history_substeps\n",
+        csv);
+    for (int i = 0; i < count; ++i) {
+        const BenchFrame *f = &frames[i];
+        char interval[32] = "";
+        if (f->has_interval)
+            snprintf(interval, sizeof(interval), "%.9g", (double)f->interval_ms);
+        fprintf(csv,
+            "%d,%d,%d,%d,%d,%zu,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%s,,%u,%u,%zu,%u,%u,%u\n", i,
+            i < BENCH_WARMUP, f->first_tick, f->end_tick, f->end_tick - f->first_tick,
+            f->destination, (double)f->x, (double)f->z, (double)f->heading,
+            (double)f->simulation_ms, (double)f->render_ms, (double)f->present_ms,
+            (double)f->frame_ms, interval, f->total.submissions, f->total.instances,
+            f->total.triangles, f->stamp_pieces, f->stamp_outside, f->history_substeps);
+    }
+
+    GpuSdlDeviceInfo info = gpu_sdl_device_info(host.device);
+    char renderer_label[320];
+    snprintf(
+        renderer_label, sizeof(renderer_label), "SDL_GPU/%s (%s)", info.driver, info.device_name);
+    char state[512];
+    if (stress)
+        format_stress_state(state, sizeof(state), &stress_fixture);
+    else
+        format_final_state(state, sizeof(state), &session.boat, tick);
+
+    fprintf(json,
+        "{\n  \"schema_revision\":7,\"tool\":\"boat_water_review\",\"mode\":\"benchmark\",\n"
+        "  \"scenario\":\"%s\",\"route\":\"%s\",\"physics_revision\":%d,\n"
+        "  \"build\":\"%s\",\"platform\":\"%s\",\n  \"gl_renderer\":",
+        stress ? "stress-basin" : route->name, stress ? "stress-basin" : route->name,
+        BOAT_PHYSICS_REVISION, BOAT_BENCH_BUILD, BOAT_BENCH_PLATFORM);
+    json_string(json, renderer_label);
+    fputs(",\"sdl_driver\":", json);
+    json_string(json, info.driver);
+    fputs(",\"sdl_device\":", json);
+    json_string(json, info.device_name);
+    fprintf(json,
+        ",\n  \"renderer\":\"sdl\",\"aa\":\"%s\",\"preset\":\"%s\",\"window\":\"hidden\","
+        "\"pacing\":\"unpaced\",\"resolution\":\"%s\",\"hdr\":%s,\n"
+        "  \"frames\":%d,\"warmup_frames\":%d,\"measured_frames\":%d,\"total_ticks\":%d,\n"
+        "  \"run_completed\":true,\"route_completed\":%s,\"final_state\":\"%s\",\n",
+        aa ? "4x4" : "off", waves ? "waves" : "flat", boat_resolution_name(review_resolution),
+        gpu_sdl_scene_hdr_active(host.scene) ? "true" : "false", count, BENCH_WARMUP,
+        count - BENCH_WARMUP, tick, stress ? "false" : "true", state);
+    json_stats(json, "simulation_ms", frames, count, scratch, bench_simulation);
+    json_stats(json, "render_submit_ms", frames, count, scratch, bench_render);
+    json_stats(json, "present_ms", frames, count, scratch, bench_present);
+    json_stats(json, "frame_ms", frames, count, scratch, bench_frame);
+    json_stats(json, "frame_interval_ms", frames, count, scratch, bench_interval);
+    json_stats(json, "gpu_ms", frames, count, scratch, bench_gpu);
+    json_stats(json, "app_submissions", frames, count, scratch, bench_submissions);
+    json_stats(json, "app_instances", frames, count, scratch, bench_instances);
+    json_stats(json, "scene_triangles", frames, count, scratch, bench_triangles);
+    json_stats(json, "wake_stamp_pieces", frames, count, scratch, bench_stamp_pieces);
+    json_stats(json, "wake_stamp_outside", frames, count, scratch, bench_stamp_outside);
+    json_stats(json, "water_history_substeps", frames, count, scratch, bench_history_substeps);
+    fputs("  \"gpu_timer\":null\n}\n", json);
+
+    int measured = count - BENCH_WARMUP;
+    for (int i = 0; i < measured; ++i)
+        scratch[i] = frames[BENCH_WARMUP + i].frame_ms;
+    BoatMetricStats frame_stats = boat_metric_stats_sort(scratch, measured);
+    printf("sdl_benchmark scenario=%s driver=%s aa=%s preset=%s frames=%d measured=%d "
+           "frame_ms_p50=%.3f frame_ms_p95=%.3f frame_ms_max=%.3f\n",
+        stress ? "stress-basin" : route->name, info.driver, aa ? "4x4" : "off",
+        waves ? "waves" : "flat", count, measured, (double)frame_stats.p50, (double)frame_stats.p95,
+        (double)frame_stats.maximum);
+    printf("final_state %s\n", state);
+    ok = !ferror(csv) && !ferror(json);
+
 cleanup:
-    if (fclose(manifest))
-        result = 1;
-    boat_cpu_view_destroy(&cpu_view);
-    renderer3d_destroy(&cpu);
-    if (use_gpu && IsWindowReady()) {
-        boat_gpu_destroy(&gpu);
-        CloseWindow();
-    }
+    free(frames);
+    free(scratch);
+    if (has_session)
+        boat_session_destroy(&session);
+    review_sdl_host_destroy(&host);
     test_worlds_close();
-    if (result)
-        remove(manifest_path);
-    return result ? bench_fail("review capture failed") : 0;
+    if (fclose(json) || fclose(csv))
+        ok = false;
+    if (!ok) {
+        remove(json_path);
+        remove(csv_path);
+    }
+    return ok ? 0 : bench_fail(error ? error : "SDL benchmark failed");
 }
+#endif
 
 int main(int argc, char **argv)
 {
     test_scenery_load();
-    const char *output = NULL, *bench = NULL, *aa_name = NULL, *pacing = NULL;
-    const char *scenario = NULL, *review_dir = NULL, *qualify = NULL;
+    const char *bench = NULL, *aa_name = NULL, *scenario = NULL, *qualify = NULL;
     bool lighting_samples_set = false;
-    bool review_daylight_set = false;
-    float tile_size = 0;
-    bool no_cull = false;
-    bool use_gpu = true, waves = false, check = false, sequence = false, visible = false;
-    bool instancing = false, geometry = false;
+    bool use_gpu = true, use_sdl = false, waves = false, check = false;
+    bool instancing = false;
     bool gpu_check = false, gpu_views = false, gpu_lifecycle = false, culling = false;
     bool gpu_world = false;
     bool presentation_check = false, light_clusters_check = false;
     bool detail = false, wake_stamp = false, water_history = false, scene_depth = false;
-    const char *clip_dir = NULL, *place_dir = NULL;
-    bool place_squall = false;
-    int clip_frames = 0;
-    int sequence_ticks = SAMPLE_TICKS;
     bool stress_state_only = false;
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "--output") == 0 && i + 1 < argc)
-            output = argv[++i];
-        else if (strcmp(argv[i], "--benchmark") == 0 && i + 1 < argc)
+        if (strcmp(argv[i], "--benchmark") == 0 && i + 1 < argc)
             bench = argv[++i];
         else if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc)
             scenario = argv[++i];
         else if (strcmp(argv[i], "--stress-state") == 0)
             stress_state_only = true;
-        else if (strcmp(argv[i], "--review") == 0 && i + 1 < argc)
-            review_dir = argv[++i];
         else if (strcmp(argv[i], "--lighting-qualify") == 0 && i + 1 < argc)
             qualify = argv[++i];
         else if (strcmp(argv[i], "--lighting-samples") == 0 && i + 1 < argc) {
@@ -4079,66 +4252,17 @@ int main(int argc, char **argv)
             light_clusters_check = true;
         else if (strcmp(argv[i], "--check-instancing") == 0)
             instancing = true;
-        else if (strcmp(argv[i], "--geometry") == 0)
-            geometry = true;
-        else if (strcmp(argv[i], "--compare") == 0 && i + 2 < argc)
-            return compare_captures(argv[i + 1], argv[i + 2]);
         else if (strcmp(argv[i], "--check") == 0)
             check = true;
-        else if (strcmp(argv[i], "--sequence") == 0)
-            sequence = true;
-        else if (strcmp(argv[i], "--sequence-ticks") == 0 && i + 1 < argc)
-            sequence_ticks = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--visible") == 0)
-            visible = true;
-        else if (strcmp(argv[i], "--pacing") == 0 && i + 1 < argc)
-            pacing = argv[++i];
-        else if (strcmp(argv[i], "--no-detail") == 0)
-            no_detail = true;
-        else if (strcmp(argv[i], "--analytic-wakes") == 0)
-            analytic_wakes = true;
-        else if (strcmp(argv[i], "--stamp-size") == 0 && i + 1 < argc)
-            stamp_size = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--stamp-spacing") == 0 && i + 1 < argc)
-            stamp_spacing = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--check-wake-stamp") == 0)
             wake_stamp = true;
         else if (strcmp(argv[i], "--check-water-history") == 0)
             water_history = true;
-        else if (strcmp(argv[i], "--no-water-history") == 0)
-            no_water_history = true;
-        else if (strcmp(argv[i], "--no-scene-depth") == 0)
-            no_scene_depth = true;
-        else if (strcmp(argv[i], "--no-water-atlas") == 0)
-            no_water_atlas = true;
-        else if (strcmp(argv[i], "--no-far-water") == 0)
-            no_far_water = true;
-        else if (strcmp(argv[i], "--light-fallback") == 0)
-            light_fallback = true;
-        else if (strcmp(argv[i], "--light-reference") == 0)
-            light_reference = true;
-        else if (strcmp(argv[i], "--no-ambient-occlusion") == 0)
-            no_ambient_occlusion = true;
-        else if (strcmp(argv[i], "--no-particles") == 0)
-            no_particles = true;
-        else if (strcmp(argv[i], "--no-shadows") == 0)
-            no_shadows = true;
-        else if (strcmp(argv[i], "--no-reflections") == 0)
-            no_reflections = true;
-        else if (strcmp(argv[i], "--stress-lights") == 0 && i + 1 < argc) {
-            stress_lights = atoi(argv[++i]);
-            if (stress_lights < 0 || stress_lights > WATERFRONT_LIGHTS_MAX) {
-                fprintf(stderr, "--stress-lights takes 0..%d.\n", WATERFRONT_LIGHTS_MAX);
-                return 2;
-            }
-        } else if (strcmp(argv[i], "--clip-aa") == 0 && i + 1 < argc) {
-            const char *name = argv[++i];
-            if (strcmp(name, "off") && strcmp(name, "4x4")) {
-                fprintf(stderr, "--clip-aa takes off or 4x4.\n");
-                return 2;
-            }
-            clip_aa = strcmp(name, "4x4") == 0;
-        } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
+        else if (strcmp(argv[i], "--check-scene-depth") == 0)
+            scene_depth = true;
+        else if (strcmp(argv[i], "--check-detail") == 0)
+            detail = true;
+        else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
             if (!boat_resolution_parse(argv[++i], &review_resolution)) {
                 fprintf(stderr, "--resolution takes low, 2x or high.\n");
                 return 2;
@@ -4150,141 +4274,64 @@ int main(int argc, char **argv)
                 return 2;
             }
             review_hdr = strcmp(value, "on") == 0;
-        } else if (strcmp(argv[i], "--daylight") == 0 && i + 1 < argc) {
-            if (!waterfront_daylight_parse(argv[++i], &review_daylight)) {
-                fprintf(stderr, "--daylight takes day, sunset, dusk or 0..1.\n");
-                return 2;
-            }
-            review_daylight_set = true;
         } else if (strcmp(argv[i], "--lighting-hour") == 0 && i + 1 < argc) {
             if (!waterfront_hour_parse(argv[++i], &review_hour)) {
                 fprintf(stderr, "--lighting-hour takes a finite hour (wrapped into 0..24).\n");
                 return 2;
             }
             review_hour_set = true;
-        } else if (strcmp(argv[i], "--check-scene-depth") == 0)
-            scene_depth = true;
-        else if (strcmp(argv[i], "--history-clip") == 0 && i + 2 < argc) {
-            clip_dir = argv[++i];
-            clip_frames = atoi(argv[++i]);
-        } else if (strcmp(argv[i], "--place-clip") == 0 && i + 3 < argc) {
-            place_dir = argv[++i];
-            clip_frames = atoi(argv[++i]);
-            place_squall = strcmp(argv[++i], "squall") == 0;
-        } else if (strcmp(argv[i], "--check-detail") == 0)
-            detail = true;
-        else if (strcmp(argv[i], "--no-cull") == 0)
-            no_cull = true;
-        else if (strcmp(argv[i], "--tile-size") == 0 && i + 1 < argc) {
-            char *end = NULL;
-            tile_size = strtof(argv[++i], &end);
-            if (!*argv[i] || *end || !(tile_size >= 64 && tile_size <= 65536))
-                return 2;
         } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
             const char *name = argv[++i];
-            if (strcmp(name, "cpu") != 0 && strcmp(name, "gpu") != 0)
+            if (strcmp(name, "cpu") != 0 && strcmp(name, "gpu") != 0 && strcmp(name, "sdl") != 0)
                 return 2;
             use_gpu = strcmp(name, "gpu") == 0;
+            use_sdl = strcmp(name, "sdl") == 0;
         } else {
-            puts("Usage: boat_water_review --check [--waves] | --check-gpu | --check-gpu-views\n"
-                 "       boat_water_review --check-gpu-lifecycle | --check-gpu-world\n"
-                 "       boat_water_review --check-culling\n"
-                 "       boat_water_review --check-presentation | --check-light-clusters\n"
-                 "       boat_water_review --check-instancing | --geometry | --compare A B\n"
+            puts("Usage: boat_water_review --check [--waves] [--scenario river|outer]\n"
                  "       boat_water_review --stress-state\n"
-                 "       boat_water_review --output DIR [--renderer cpu|gpu] [--waves]\n"
-                 "                         [--sequence] [--sequence-ticks N] [--visible]\n"
-                 "                         [--tile-size M] [--no-cull] [--no-detail]\n"
-                 "       Any GPU run: [--analytic-wakes] [--stamp-size N] [--stamp-spacing M]\n"
-                 "                    [--no-water-history] [--no-scene-depth] [--no-water-atlas]\n"
-                 "                    [--no-far-water] [--light-fallback] [--light-reference]\n"
-                 "                    [--stress-lights N] [--no-ambient-occlusion]\n"
-                 "                    [--no-particles] [--no-shadows] [--no-reflections]\n"
-                 "                    [--daylight ...] [--lighting-hour H]\n"
-                 "       boat_water_review --check-wake-stamp | --check-water-history\n"
-                 "                         | --check-scene-depth\n"
-                 "       boat_water_review --history-clip DIR FRAMES\n"
-                 "       boat_water_review --place-clip DIR FRAMES calm|squall\n"
-                 "                         [--clip-aa off|4x4] [--daylight ...]\n"
-                 "       boat_water_review --review DIR [--renderer cpu|gpu]\n"
-                 "                         [--daylight day|sunset|dusk|0..1]\n"
+                 "       boat_water_review --check-gpu | --check-gpu-views | --check-culling\n"
+                 "                         | --check-detail | --check-presentation\n"
+                 "                         | --check-light-clusters | --check-instancing\n"
+                 "                         | --check-wake-stamp | --check-water-history\n"
+                 "                         | --check-scene-depth | --check-gpu-lifecycle\n"
+                 "                         | --check-gpu-world [--renderer gpu|sdl]\n"
+                 "       boat_water_review --benchmark PREFIX [--renderer gpu|sdl] --aa off|4x4\n"
                  "                         [--resolution low|2x|high] [--hdr on|off]\n"
-                 "       boat_water_review --benchmark PREFIX [--renderer gpu] --aa off|4x4\n"
-                 "                         [--resolution low|2x|high] [--hdr on|off] (with --aa "
-                 "off)\n"
-                 "                         [--daylight day|sunset|dusk|0..1]\n"
+                 "                         [--lighting-hour H]\n"
                  "                         [--scenario river|outer|stress] [--waves]\n"
-                 "                         [--visible [--pacing cap|deadline|vsync]]\n"
-                 "                         [--tile-size M]\n"
                  "       boat_water_review --lighting-qualify PREFIX [--renderer cpu|gpu]\n"
                  "                         [--lighting-samples 25..3601] [--lighting-hour H]\n"
                  "                         [--scenario river|outer|stress] [--waves]\n"
                  "                         [--resolution low|2x|high] [--hdr on|off]\n");
-            puts("--tile-size: render tile edge, 64..65536 m (default 2048).\n"
-                 "--analytic-wakes shades object wakes with the reference per-piece loop; by\n"
-                 "  default they sample the stamped field (1024 texels of 0.25 m).\n"
-                 "--no-water-history shades stamp-only water, without foam history and ripples.\n"
-                 "--no-scene-depth shades water without the copy of opaque depth.\n"
-                 "--no-water-atlas shades water from the hand-written dock exposure, not the\n"
-                 "  map's baked atlas.\n"
-                 "--no-far-water draws water without gusts, sun glitter or squall water.\n"
-                 "--light-fallback draws the capped uniform light list instead of the clustered\n"
-                 "  lights; --light-reference shades every clustered light at every pixel;\n"
-                 "  --stress-lights adds N (0..1024) review lights on a 12 m lattice.\n"
-                 "--no-ambient-occlusion draws the map without its baked ambient occlusion.\n"
-                 "--no-particles draws no boat foam or spray cubes (to measure their cost).\n"
-                 "--no-shadows and --no-reflections skip that pass (to measure its cost).\n"
-                 "--history-clip writes FRAMES (1..3600) 60 Hz stress frames to DIR, history\n"
-                 "  left and stamp-only right, plus the final history field as history.png.\n"
-                 "--place-clip writes FRAMES (1..3600) 60 Hz outer-harbour frames to DIR, all\n"
-                 "  G4 water left and G3b water right; squall brings a weather squall in.\n"
-                 "  --clip-aa off draws it without supersampling; --daylight sets the light.\n"
-                 "--lighting-hour H selects a developer full-day hour and overrides --daylight\n"
-                 "  regardless of argument order; pose ticks and clip frames still drive waves.\n"
-                 "--scenario river: the existing river route; outer: the same route on the outer\n"
-                 "  map, continued across the estuary; stress: four basin boats with\n"
-                 "  saturated boat and traffic wake pools (deterministic pre-roll).\n"
+            puts("--scenario river: river route; outer: outer-harbour route; stress: four basin\n"
+                 "  boats with saturated boat and traffic wake pools (deterministic pre-roll).\n"
                  "--stress-state prints the stress fixture's final physical state without a\n"
                  "  window; --benchmark --scenario stress must report the same state.\n"
-                 "Visible benchmark pacing: cap = SetTargetFPS(60) (default), deadline = 60 Hz\n"
-                 "deadline chain, vsync = the game's vsync with a backstop above the refresh.\n"
                  "Benchmark writes PREFIX.json and PREFIX.csv: two ticks per frame, 120 warmup.\n"
-                 "GPU uses existing 4x AA. GPU sequence: 10 Hz; CPU samples: five seconds.\n"
-                 "Visible GPU playback uses 60 Hz; simulation remains 120 Hz.\n"
-                 "Named captures use both default and close follow cameras.\n"
-                 "--review writes manifest.json and the named pose captures.\n"
-                 "--compare checks each PNG in A against B: channel difference at most 2/255\n"
-                 "  and mean difference at most 0.25/255.\n"
                  "Map data (c) OpenStreetMap contributors, ODbL 1.0.");
             return strcmp(argv[i], "--help") == 0 ? 0 : 2;
         }
     }
     if (stress_state_only)
         return argc > 2 ? 2 : stress_state();
-    // --check drives the river or outer route display-free; captures follow only the river.
-    bool route_check = check && !bench && !aa_name && !pacing && scenario
+    bool route_check = check && !bench && !aa_name && scenario
         && (strcmp(scenario, "river") == 0 || strcmp(scenario, "outer") == 0);
-    if (!qualify && (bench || aa_name || pacing || (scenario && !route_check))) {
+    if (!qualify && (bench || aa_name || (scenario && !route_check))) {
         const char *problem = !bench
-            ? "--aa, --pacing and --scenario require --benchmark (--check: river or outer)"
+            ? "--aa and --scenario require --benchmark (--check: river or outer)"
             : !aa_name                                         ? "--benchmark requires --aa off|4x4"
             : strcmp(aa_name, "off") && strcmp(aa_name, "4x4") ? "--aa must be off or 4x4"
             : scenario && strcmp(scenario, "river") && strcmp(scenario, "outer")
                 && strcmp(scenario, "stress")
             ? "--scenario must be river, outer or stress"
-            : check || gpu_check || gpu_views || gpu_lifecycle || gpu_world || output || sequence
-                || review_dir
-            ? "--benchmark excludes --check, --check-gpu*, --output, --review and --sequence"
-            : !use_gpu ? "--benchmark supports only --renderer gpu"
+            : check || gpu_check || gpu_views || gpu_lifecycle || gpu_world
+            ? "--benchmark excludes --check and --check-gpu*"
+            : !use_gpu && !use_sdl ? "--benchmark supports only --renderer gpu or sdl"
             : !*bench || strlen(bench) > 4000 || bench[strlen(bench) - 1] == '/'
             ? "--benchmark needs a file prefix of 1..4000 bytes"
             : (review_resolution != BOAT_RESOLUTION_LOW || review_hdr_on())
                 && strcmp(aa_name, "off")
             ? "2x, high and HDR need --aa off"
-            : pacing && !visible ? "--pacing requires --visible"
-            : pacing && strcmp(pacing, "cap") && strcmp(pacing, "deadline")
-                && strcmp(pacing, "vsync")
-            ? "--pacing must be cap, deadline or vsync"
             : NULL;
         if (problem) {
             fprintf(stderr, "boat_water_review: %s\n", problem);
@@ -4295,18 +4342,16 @@ int main(int argc, char **argv)
         const char *problem
             = !*qualify || strlen(qualify) > 4000 || qualify[strlen(qualify) - 1] == '/'
             ? "--lighting-qualify needs a file prefix of 1..4000 bytes"
-            : bench || check || output || review_dir || sequence || gpu_check || gpu_views
-                || gpu_lifecycle || gpu_world || culling || instancing || detail || geometry
-                || presentation_check || light_clusters_check || wake_stamp || water_history
-                || scene_depth || clip_dir || place_dir || aa_name || pacing || visible
-            ? "--lighting-qualify excludes benchmark, check, review, output and pacing modes"
+            : bench || check || gpu_check || gpu_views || gpu_lifecycle || gpu_world || culling
+                || instancing || detail || presentation_check || light_clusters_check || wake_stamp
+                || water_history || scene_depth || aa_name
+            ? "--lighting-qualify excludes benchmark and check modes"
             : scenario && strcmp(scenario, "river") && strcmp(scenario, "outer")
                 && strcmp(scenario, "stress")
             ? "--scenario must be river, outer or stress"
+            : use_sdl ? "--lighting-qualify supports only --renderer cpu or gpu"
             : !use_gpu && (review_resolution != BOAT_RESOLUTION_LOW || review_hdr > 0)
             ? "--lighting-qualify CPU supports only --resolution low --hdr off"
-            : review_daylight_set
-            ? "--lighting-qualify selects its start with --lighting-hour, not --daylight"
             : NULL;
         if (problem) {
             fprintf(stderr, "boat_water_review: %s\n", problem);
@@ -4316,33 +4361,40 @@ int main(int argc, char **argv)
         fprintf(stderr, "boat_water_review: --lighting-samples requires --lighting-qualify.\n");
         return 2;
     }
-    if (review_dir
-        && (check || output || sequence || visible || aa_name || pacing || scenario || gpu_check
-            || gpu_views || gpu_lifecycle || gpu_world || culling || instancing))
-        return 2;
     if ((review_resolution != BOAT_RESOLUTION_LOW || review_hdr >= 0)
-        && !(qualify || (use_gpu && (review_dir || bench)))) {
+        && !(qualify || ((use_gpu || use_sdl) && bench))) {
         fprintf(stderr,
-            "--resolution and --hdr apply to GPU review, benchmark and "
-            "lighting-qualification runs.\n");
+            "--resolution and --hdr apply to GPU/SDL benchmark and lighting-qualification runs.\n");
         return 2;
     }
     if (gpu_check || gpu_views || gpu_lifecycle || gpu_world || culling || detail || instancing
-        || geometry || presentation_check || light_clusters_check || wake_stamp || water_history
-        || scene_depth || clip_dir || place_dir) {
+        || presentation_check || light_clusters_check || wake_stamp || water_history
+        || scene_depth) {
+        if (use_sdl) {
+#if !defined(__EMSCRIPTEN__)
+            const char *mode = presentation_check ? "presentation"
+                : light_clusters_check            ? "light-clusters"
+                : scene_depth                     ? "scene-depth"
+                : water_history                   ? "water-history"
+                : wake_stamp                      ? "wake-stamp"
+                : instancing                      ? "instancing"
+                : culling                         ? "culling"
+                : detail                          ? "detail"
+                : gpu_world                       ? "gpu-world"
+                : gpu_lifecycle                   ? "lifecycle"
+                : gpu_views                       ? "views"
+                                                  : "gpu";
+            return check_sdl_water(mode);
+#else
+            return 2;
+#endif
+        }
         SetTraceLogLevel(LOG_WARNING);
-        if (place_dir)
-            return clip_frames > 0 && clip_frames <= 3600
-                ? place_clip(place_dir, clip_frames, place_squall)
-                : 2;
-        if (clip_dir)
-            return clip_frames > 0 && clip_frames <= 3600 ? history_clip(clip_dir, clip_frames) : 2;
         return presentation_check  ? check_presentation()
             : light_clusters_check ? check_light_clusters()
             : scene_depth          ? check_scene_depth()
             : water_history        ? check_water_history()
             : wake_stamp           ? check_wake_stamp()
-            : geometry             ? report_geometry()
             : instancing           ? check_instancing()
             : culling              ? check_culling()
             : detail               ? check_detail()
@@ -4351,7 +4403,7 @@ int main(int argc, char **argv)
             : gpu_views            ? check_gpu_views()
                                    : check_gpu_water();
     }
-    if (!check && !output && !bench && !review_dir && !qualify)
+    if (!check && !bench && !qualify)
         return 2;
     SetTraceLogLevel(LOG_WARNING);
     // These samples distinguish navigable space under the deck from solid legs.
@@ -4365,29 +4417,31 @@ int main(int argc, char **argv)
         fprintf(stderr, "River support/water/crop checks failed.\n");
         return 1;
     }
-    if (bench)
-        return benchmark(bench, waves, strcmp(aa_name, "4x4") == 0, visible,
-            pacing ? pacing : "cap", tile_size,
-            !scenario || strcmp(scenario, "river") == 0 ? &river_route
-                : strcmp(scenario, "outer") == 0        ? &outer_route
-                                                        : NULL);
+    if (bench) {
+        const Route *bench_route = !scenario || strcmp(scenario, "river") == 0 ? &river_route
+            : strcmp(scenario, "outer") == 0                                   ? &outer_route
+                                                                               : NULL;
+        if (use_sdl) {
+#if !defined(__EMSCRIPTEN__)
+            return benchmark_sdl(bench, waves, strcmp(aa_name, "4x4") == 0, bench_route);
+#else
+            return 2;
+#endif
+        }
+        return benchmark(bench, waves, strcmp(aa_name, "4x4") == 0, bench_route);
+    }
     if (qualify)
-        return lighting_qualify(qualify, use_gpu, waves, qualify_samples, tile_size,
+        return lighting_qualify(qualify, use_gpu, waves, qualify_samples,
             !scenario || strcmp(scenario, "river") == 0 ? &river_route
                 : strcmp(scenario, "outer") == 0        ? &outer_route
                                                         : NULL);
-    if (review_dir)
-        return review(review_dir, use_gpu);
+    // Display-free route verification (--check).
     const Route *route = scenario && strcmp(scenario, "outer") == 0 ? &outer_route : &river_route;
-    const BoatWorldDefinition *location = test_location(route->location);
     BoatSession session;
     boat_session_init(
         &session, test_world(route->location), waves ? boat_water_gentle() : (BoatWater) { 0 });
     const BoatWorld *world = &session.world;
     Boat *boat = &session.boat;
-    const BoatPresentation *presentation = &session.presentation;
-    // Re-aimed review views copy the presentation; the live one keeps following the route.
-    static BoatPresentation shown;
     BoatWater water = world->water;
     const BoatWave components[]
         = { { water.amplitude, water.wavelength, water.angular_speed, water.direction },
@@ -4398,48 +4452,9 @@ int main(int argc, char **argv)
         printf("wave[%d] amplitude=%.6f wavelength=%.6f angular_speed=%.6f direction=%.6f,%.6f\n",
             i, components[i].amplitude, components[i].wavelength, components[i].angular_speed,
             components[i].direction.x, components[i].direction.y);
-    BoatGpu gpu = { 0 };
-    Renderer3D cpu = { 0 };
-    BoatCpuView cpu_view = { 0 };
-    FILE *csv = NULL;
-    char path[2048];
-    int result = 1;
-    if (!check) {
-        if (!DirectoryExists(output) && MakeDirectory(output) != 0)
-            goto cleanup;
-        snprintf(path, sizeof(path), "%s/route.csv", output);
-        csv = fopen(path, "w");
-        if (!csv)
-            goto cleanup;
-        fputs("tick,time,x,z,heading,camera_heading,speed,height,pitch,roll,shore_distance,"
-              "destination\n",
-            csv);
-        if (use_gpu) {
-            SetConfigFlags(visible ? 0 : FLAG_WINDOW_HIDDEN);
-            InitWindow(960, 600, "Proteus / boat water review");
-            if (!IsWindowReady() || !boat_gpu_init(&gpu, true)
-                || !prepare_tiles(&gpu.scenery, tile_size))
-                goto cleanup;
-            waterfront_gpu_scene_set_culling_enabled(&gpu.scene, !no_cull);
-            if (!apply_scene_options(&gpu.scene))
-                goto cleanup;
-            if (visible)
-                SetTargetFPS(60);
-        }
-    }
-    if (!use_gpu && !prepare_tiles(&cpu_view.scenery, tile_size))
-        goto cleanup;
-    cpu.culling_disabled = no_cull;
     size_t destination = 0, captured_destination = 0;
-    const BoatCamera default_camera
-        = { .distance = location->camera_distance, .height = location->camera_height };
-    const BoatCamera review_camera = default_camera;
-    printf("sequence_camera=%.1f/%.1f\n", review_camera.distance, review_camera.height);
-    int frames = 0, ticks = 0, timing_count = 0;
-    double timings[MAX_TICKS / 2 + 1], total = 0;
-    // Sampled-frame work: GPU scene submissions and triangles, or CPU meshes, submitted and
-    // rasterized triangles.
-    size_t work_total[3] = { 0 }, work_max[3] = { 0 };
+    int ticks = 0;
+    int result = 1;
     for (ticks = 0; ticks <= MAX_TICKS; ++ticks) {
         if (!hull_clear(boat, route->location)) {
             fprintf(stderr, "Route too close to shore at tick %d: %.3f %.3f\n", ticks,
@@ -4456,102 +4471,6 @@ int main(int argc, char **argv)
             printf("%s tick=%d time=%.3f x=%.3f z=%.3f heading=%.3f\n", name, ticks,
                 ticks * (double)BOAT_STEP, boat->position.x, boat->position.y, boat->heading);
             captured_destination = destination;
-            if (!check) {
-                const BoatCamera cameras[] = { default_camera, { .distance = 12, .height = 6 } };
-                for (int view = 0; view < 2; ++view) {
-                    snprintf(path, sizeof(path), "%s/%s-%s.png", output, name,
-                        view ? "close" : "default");
-                    if (!capture(&gpu, &cpu, &cpu_view, boat, boat_session_time(&session),
-                            presentation, world, cameras[view], use_gpu, path))
-                        goto cleanup;
-                }
-                if (finished) {
-                    shown = *presentation;
-                    shown.camera_heading += PI;
-                    snprintf(path, sizeof(path), "%s/beyond-lookback.png", output);
-                    if (!capture(&gpu, &cpu, &cpu_view, boat, boat_session_time(&session), &shown,
-                            world, default_camera, use_gpu, path))
-                        goto cleanup;
-                    // Fixed inspection views of both landfalls, separate from route poses.
-                    const Stop landfalls[] = { { "north-landfall", { 750, -850 } },
-                        { "south-landfall", { 500, -700 } } };
-                    const BoatVec2 targets[] = { { 650, -180 }, { 280, -1300 } };
-                    for (int bank = 0; bank < 2; ++bank) {
-                        Boat inspection = *boat;
-                        inspection.position = landfalls[bank].position;
-                        shown = *presentation;
-                        shown.flag.initialized = false;
-                        BoatVec2 delta = boat_vec2_sub(targets[bank], inspection.position);
-                        shown.camera_heading = inspection.heading = atan2f(delta.x, -delta.y);
-                        if (!hull_clear(&inspection, TEST_RIVER))
-                            goto cleanup;
-                        snprintf(path, sizeof(path), "%s/%s.png", output, landfalls[bank].name);
-                        if (!capture(&gpu, &cpu, &cpu_view, &inspection,
-                                boat_session_time(&session), &shown, world, default_camera, use_gpu,
-                                path))
-                            goto cleanup;
-                    }
-                    Boat overview = *boat;
-                    overview.position = (BoatVec2) { 425, -762 };
-                    shown = *presentation;
-                    shown.flag.initialized = false;
-                    shown.camera_heading = overview.heading = -PI / 2;
-                    snprintf(path, sizeof(path), "%s/connections-overview.png", output);
-                    if (!capture(&gpu, &cpu, &cpu_view, &overview, boat_session_time(&session),
-                            &shown, world, (BoatCamera) { .distance = 1100, .height = 300 },
-                            use_gpu, path))
-                        goto cleanup;
-                }
-            }
-        }
-        // CPU wave tessellation is deliberately expensive: sample five-second intervals
-        // plus every named stop. GPU captures the continuous ten-Hz review sequence.
-        int sample_ticks = use_gpu ? (visible ? 2 : sequence_ticks) : 600;
-        if (!check && (ticks % sample_ticks == 0 || finished)) {
-            fprintf(csv, "%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%zu\n", ticks,
-                ticks * (double)BOAT_STEP, boat->position.x, boat->position.y, boat->heading,
-                presentation->camera_heading, boat_vec2_len(boat->velocity), boat->height,
-                boat->pitch, boat->roll, shore_distance(boat->position), destination);
-            double start = now();
-            if (use_gpu) {
-                boat_gpu_draw(&gpu, SESSION_VIEW(&session), presentation, world, review_camera);
-                rlDrawRenderBatchActive();
-            } else {
-                Color pixels[320 * 200];
-                if (!boat_draw(&cpu, &cpu_view, pixels, 320, 200, SESSION_VIEW(&session),
-                        presentation, world, review_camera))
-                    goto cleanup;
-            }
-            double ms = (now() - start) * 1000;
-            WaterfrontGpuCount scene_work = waterfront_gpu_stats_total(&gpu.scene.stats);
-            const size_t work[3] = { use_gpu ? scene_work.submissions : cpu.stats.meshes,
-                use_gpu ? scene_work.triangles : cpu.stats.triangles,
-                use_gpu ? 0 : cpu.stats.rasterized };
-            for (int i = 0; i < 3; ++i) {
-                work_total[i] += work[i];
-                work_max[i] = work[i] > work_max[i] ? work[i] : work_max[i];
-            }
-            int warmup = use_gpu ? 120 : 2;
-            if (frames >= warmup) {
-                timings[timing_count++] = ms;
-                total += ms;
-            }
-            if (sequence) {
-                snprintf(path, sizeof(path), "%s/frame-%05d.png", output, frames);
-                if (!capture(&gpu, &cpu, &cpu_view, boat, boat_session_time(&session), presentation,
-                        world, review_camera, use_gpu, path))
-                    goto cleanup;
-            }
-            if (visible && use_gpu) {
-                if (WindowShouldClose())
-                    goto cleanup;
-                BeginDrawing();
-                ClearBackground(BLACK);
-                DrawTexturePro(gpu.target.texture, (Rectangle) { 0, 0, -320, -200 },
-                    (Rectangle) { 0, 0, 960, 600 }, (Vector2) { 0 }, 0, WHITE);
-                EndDrawing();
-            }
-            ++frames;
         }
         if (finished)
             break;
@@ -4565,55 +4484,9 @@ int main(int argc, char **argv)
     char state[512];
     format_final_state(state, sizeof(state), boat, ticks);
     printf("final_state %s\n", state);
-    if (!check) {
-        qsort(timings, (size_t)timing_count, sizeof(*timings), compare_double);
-        printf("renderer=%s preset=%s frames=%d warmup=%d mean_ms=%.3f p95_ms=%.3f max_ms=%.3f\n",
-            use_gpu ? "gpu-aa submission" : "cpu", waves ? "waves" : "flat", frames,
-            use_gpu ? 120 : 2, timing_count ? total / timing_count : 0,
-            timing_count ? timings[(timing_count - 1) * 95 / 100] : 0,
-            timing_count ? timings[timing_count - 1] : 0);
-        if (use_gpu)
-            printf("scene_work frames=%d submissions_mean=%.1f submissions_max=%zu "
-                   "triangles_mean=%.0f triangles_max=%zu\n",
-                frames, (double)work_total[0] / frames, work_max[0], (double)work_total[1] / frames,
-                work_max[1]);
-        else
-            printf("scene_work frames=%d meshes_mean=%.1f meshes_max=%zu triangles_mean=%.0f "
-                   "triangles_max=%zu rasterized_mean=%.0f rasterized_max=%zu\n",
-                frames, (double)work_total[0] / frames, work_max[0], (double)work_total[1] / frames,
-                work_max[1], (double)work_total[2] / frames, work_max[2]);
-        const Mesh3D *surface = use_gpu ? NULL
-                                        : boat_water_surface(&cpu_view.water_mesh,
-                                              world->definition->map, (BoatWater) { 0 }, 0);
-        const Mesh3D *city = world->definition->map->mesh;
-        size_t water_count = 0;
-        while (water_count < city->triangle_count) {
-            const Triangle3D *t = &city->triangles[water_count];
-            if (city->vertices[t->vertices[0]].y != 0 || city->vertices[t->vertices[1]].y != 0
-                || city->vertices[t->vertices[2]].y != 0)
-                break;
-            ++water_count;
-        }
-        printf("water_base_triangles=%zu wave_triangles=%zu gpu_wave_vertex_bytes=%zu\n",
-            water_count,
-            use_gpu       ? (size_t)gpu.wave_peak_triangles
-                : surface ? surface->triangle_count
-                          : 0,
-            use_gpu ? (size_t)gpu.wave_capacity * 3 * sizeof(float) : 0);
-        if (use_gpu)
-            printf("wave_patch_rebuilds=%d vertex_capacity=%d\n", gpu.wave_rebuilds,
-                gpu.wave_capacity);
-    }
     result = 0;
 cleanup:
-    if (csv)
-        fclose(csv);
-    boat_cpu_view_destroy(&cpu_view);
-    renderer3d_destroy(&cpu);
-    if (!check && use_gpu && IsWindowReady()) {
-        boat_gpu_destroy(&gpu);
-        CloseWindow();
-    }
+    boat_session_destroy(&session);
     test_worlds_close();
     return result;
 }

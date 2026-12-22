@@ -6,7 +6,8 @@
 #include "plugins/boat_plugin_load.h"
 #include "render/boat_cargo_view.h"
 #include "render/boat_presentation.h"
-#include "render/boat_ui.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
 #include "session/boat_time_control.h"
 #include "session/boat_work_menu.h"
 #include "wake_velocity/boat_title.h"
@@ -15,6 +16,7 @@
 #include "raymath.h"
 #include "render/boat_raylib_types.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -215,8 +217,8 @@ const BoatViewProps *wake_work_props(WakeWork *work)
     receiving.triangle_count = receivers;
     boat_model_begin(&work->decal);
     bool decal = s->sandbox.has_crate
-        && boat_cargo_decal(&work->decal, &receiving, boat_vec3_to_rl(s->sandbox.cargo.position),
-            NULL, 0, (Vector2) { 0 }, (Color) { 0 });
+        && boat_cargo_decal(&work->decal, &receiving, s->sandbox.cargo.position, NULL, 0,
+            (BoatVec2) { 0 }, (BoatColor) { 0 });
     work->props = (BoatViewProps) { .solids = &work->solids.mesh,
         .decal = decal ? &work->decal.mesh : NULL,
         .hide_player = true,
@@ -300,57 +302,70 @@ BoatWorkFrame wake_work_frame_input(WakeWork *work, bool active, bool demo, floa
 
 void wake_work_return_crate(WakeWork *work) { work->actions |= BOAT_WORK_RETURN_CRATE; }
 
-static void label(const char *text, int x, int y, Color color)
+static void label(BoatUiCanvas *canvas, const char *text, int x, int y, BoatColor color)
 {
-    int width = boat_ui_width(text, 10);
-    DrawRectangle(x - 3, y - 2, width + 6, 13, (Color) { 20, 31, 42, 220 });
-    boat_ui_text(text, x, y, 10, color);
+    int width = boat_ui_canvas_text_width(canvas, text, 10);
+    boat_ui_canvas_fill_rect_i(
+        canvas, x - 3, y - 2, width + 6, 13, (BoatColor) { 20, 31, 42, 220 });
+    boat_ui_canvas_text(canvas, text, x, y, 10, color);
 }
+
+static float clampf_work(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // A marker over the target berth, pinned to the view's edge when it is off screen, so a distant
 // site can be found from the helm.
-static void target_marker(const WakeWork *work, const WakeWorkProjection *p, int width, int height)
+static void target_marker(
+    BoatUiCanvas *canvas, const WakeWork *work, const WakeWorkProjection *p, int width, int height)
 {
     const BoatWorkSession *s = wake_work_view(work);
-    Vector3 berth = boat_vec3_to_rl(
-        boat_cargo_site_point(&s->sandbox.cranes[s->target], (BoatVec3) { 0, 4, 0 }));
-    Vector2 at = { 0 };
+    BoatVec3 berth = boat_cargo_site_point(&s->sandbox.cranes[s->target], (BoatVec3) { 0, 4, 0 });
+    BoatVec2 at = { 0 };
     bool visible = boat_view_project(
         p->view, p->presentation, p->world, p->camera, berth, width, height, &at);
     bool above = !visible || at.y < 40;
-    at.x = visible ? Clamp(at.x, 12, (float)width - 12) : (float)width / 2;
-    at.y = visible ? Clamp(at.y, 40, (float)height - 70) : 40;
-    Color yellow = { 241, 183, 57, 255 };
+    at.x = visible ? clampf_work(at.x, 12, (float)width - 12) : (float)width / 2;
+    at.y = visible ? clampf_work(at.y, 40, (float)height - 70) : 40;
+    BoatColor yellow = { 241, 183, 57, 255 };
     if (above)
-        DrawTriangle((Vector2) { at.x, at.y - 10 }, (Vector2) { at.x - 6, at.y },
-            (Vector2) { at.x + 6, at.y }, yellow);
+        boat_ui_canvas_fill_triangle(canvas, (BoatVec2) { at.x, at.y - 10 },
+            (BoatVec2) { at.x - 6, at.y }, (BoatVec2) { at.x + 6, at.y }, yellow);
     else
-        DrawTriangle((Vector2) { at.x - 5, at.y - 8 }, (Vector2) { at.x, at.y },
-            (Vector2) { at.x + 5, at.y - 8 }, yellow);
-    Vector2 to = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&s->sandbox.cranes[s->target])),
-        boat_vec2_to_rl(s->boat.position));
-    const char *text
-        = TextFormat("%s %.0f M", TextToUpper(s->sites[s->target].id), Vector2Length(to));
-    int w = boat_ui_width(text, 10);
-    boat_ui_text(text, (int)Clamp(at.x - w / 2.0f, 4, (float)(width - 4 - w)),
+        boat_ui_canvas_fill_triangle(canvas, (BoatVec2) { at.x - 5, at.y - 8 },
+            (BoatVec2) { at.x, at.y }, (BoatVec2) { at.x + 5, at.y - 8 }, yellow);
+    BoatVec2 berth_pos = boat_cargo_berth(&s->sandbox.cranes[s->target]);
+    float dist = hypotf(berth_pos.x - s->boat.position.x, berth_pos.y - s->boat.position.y);
+    char upper_id[64];
+    size_t n = 0;
+    for (const char *src = s->sites[s->target].id; *src && n + 1 < sizeof(upper_id); ++src)
+        upper_id[n++] = (char)toupper((unsigned char)*src);
+    upper_id[n] = '\0';
+    char text[96];
+    snprintf(text, sizeof(text), "%s %.0f M", upper_id, dist);
+    int w = boat_ui_canvas_text_width(canvas, text, 10);
+    boat_ui_canvas_text(canvas, text, (int)clampf_work(at.x - w / 2.0f, 4, (float)(width - 4 - w)),
         above ? (int)at.y + 3 : (int)at.y - 20, 10, yellow);
 }
 
-void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height)
+void wake_work_hud_canvas(BoatUiCanvas *canvas, WakeWork *work,
+    const WakeWorkProjection *projection, int width, int height)
 {
+    if (!canvas || !work)
+        return;
     const BoatWorkSession *s = wake_work_view(work);
     const BoatCargo *c = &s->sandbox.cargo;
-    Color yellow = { 241, 183, 57, 255 }, green = { 99, 216, 156, 255 },
-          text = { 218, 223, 202, 255 }, red = { 232, 106, 84, 255 };
+    BoatColor yellow = { 241, 183, 57, 255 }, green = { 99, 216, 156, 255 },
+              text = { 218, 223, 202, 255 }, red = { 232, 106, 84, 255 };
     int y = 18;
+    char buf[192];
     if (s->revision) {
-        for (unsigned i = 0; i < s->objective.hud_count; ++i, y += 14)
-            label(TextFormat(
-                      "%s: %lld", s->objective.hud[i].label, (long long)s->objective.hud[i].value),
-                4, y, yellow);
+        for (unsigned i = 0; i < s->objective.hud_count; ++i, y += 14) {
+            snprintf(buf, sizeof(buf), "%s: %lld", s->objective.hud[i].label,
+                (long long)s->objective.hud[i].value);
+            label(canvas, buf, 4, y, yellow);
+        }
         const char *problem = s->objective.quarantined ? "JOB SUSPENDED" : s->waiting;
         if (problem) {
-            label(problem, 4, y, red);
+            label(canvas, problem, 4, y, red);
             y += 14;
         }
     }
@@ -360,34 +375,39 @@ void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int wid
         : s->sandbox.has_crate                         ? states[c->state]
                                                        : "NO LOAD";
     BoatCargoMoorStatus berth = boat_cargo_moor_status(&s->sandbox, &s->boat);
-    label(TextFormat("%s / %s / %s", s->crane_view ? "CRANE" : "HELM",
-              s->sandbox.moored        ? "MOORED"
-                  : s->sandbox.mooring ? "MOORING"
-                                       : "UNMOORED",
-              load_state),
-        4, y, text);
+    snprintf(buf, sizeof(buf), "%s / %s / %s", s->crane_view ? "CRANE" : "HELM",
+        s->sandbox.moored        ? "MOORED"
+            : s->sandbox.mooring ? "MOORING"
+                                 : "UNMOORED",
+        load_state);
+    label(canvas, buf, 4, y, text);
     y += 14;
     if (!s->crane_view && !s->sandbox.moored && !s->sandbox.mooring
         && (berth.site != s->target || berth.distance > 12) && projection)
-        target_marker(work, projection, width, height);
+        target_marker(canvas, work, projection, width, height);
     const char *prompt = s->notice;
     if (prompt && !prompt[0])
         prompt = NULL;
     if (!prompt && !s->sandbox.moored && !s->sandbox.mooring && !s->crane_view
         && berth.reason == BOAT_CARGO_MOOR_READY)
         prompt = "G MOOR";
-    if (prompt && prompt[0])
-        label(prompt,
-            (width - boat_ui_width(prompt, 10)) / 2 > 4 ? (width - boat_ui_width(prompt, 10)) / 2
-                                                        : 4,
-            height - 64, text);
+    if (prompt && prompt[0]) {
+        int px = (width - boat_ui_canvas_text_width(canvas, prompt, 10)) / 2;
+        label(canvas, prompt, px > 4 ? px : 4, height - 64, text);
+    }
     if (work->save.failed || work->save.mark > 0) {
         const char *mark = work->save.failed ? "SAVE FAILED" : "SAVED";
-        label(mark, width - boat_ui_width(mark, 10) - 6, height - 14,
+        label(canvas, mark, width - boat_ui_canvas_text_width(canvas, mark, 10) - 6, height - 14,
             work->save.failed ? red : green);
         if (work->save.mark > 0)
             --work->save.mark;
     }
+}
+
+void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
+    wake_work_hud_canvas(&canvas, work, projection, width, height);
 }
 
 // SV1h: the title's view of the bundled package's save slot.

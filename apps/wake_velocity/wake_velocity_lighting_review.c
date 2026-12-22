@@ -6,6 +6,7 @@
 #include "wake_velocity/wake_velocity_lighting_review.h"
 #include "external/glad.h"
 
+#include "render/boat_raylib_types.h"
 #include "render/waterfront_lighting.h"
 #include "rlgl.h"
 
@@ -304,7 +305,7 @@ bool wake_lighting_review_begin(
     }
 
     if (scene != NULL) {
-        if (scene->sky_mask.id == 0 || scene->sky_shader.id == 0
+        if (!IsWindowReady() || scene->sky_mask.id == 0 || scene->sky_shader.id == 0
             || scene->sky_shader.id == rlGetShaderIdDefault())
             goto fail;
         int location = GetShaderLocation(scene->sky_shader, "sunDirection");
@@ -389,7 +390,7 @@ void wake_lighting_review_frame(WakeLightingReview *review, const BoatCaptureSam
 
     if (cpu != NULL) {
         row->has_cpu = true;
-        row->cpu_light = cpu->light_direction;
+        row->cpu_light = boat_vec3_to_rl(cpu->light_direction);
     }
 }
 

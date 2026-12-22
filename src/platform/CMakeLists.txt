@@ -21,3 +21,11 @@ add_library(proteus_bmfont STATIC boat_bmfont.c boat_bmfont.h)
 target_include_directories(proteus_bmfont PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(proteus_bmfont PUBLIC proteus_image)
 target_compile_options(proteus_bmfont PRIVATE ${PROTEUS_WARNINGS})
+
+if(NOT EMSCRIPTEN)
+  # Minimal raylib-free SDL3 window, event and monotonic clock shell (RE3.1b).
+  add_library(proteus_sdl_shell STATIC sdl_shell.c sdl_shell.h)
+  target_include_directories(proteus_sdl_shell PUBLIC ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(proteus_sdl_shell PRIVATE SDL3::SDL3-static)
+  target_compile_options(proteus_sdl_shell PRIVATE ${PROTEUS_WARNINGS})
+endif()

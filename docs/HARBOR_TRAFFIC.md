@@ -50,7 +50,7 @@ remain visual only. The [river race R0 fixture](RACE_PLAN.md#r0-prototype--2026-
 now uses a separate 40 m ferry with bounded physical jump wakes and a height-aware contact
 envelope. Its [feedback correction](RACE_PLAN.md#r0-feedback-correction--2026-10-24) also
 opts the four passing scenery boats into a separate bounded physical wake pool with clearer
-foam trails, including the slow runabout. Run `./build/boat_race_trial --play` to try it.
+foam trails, including the slow runabout. Run `./build/boat_race_trial --check` to verify it.
 These physical scenery wakes are local to the trial; ordinary free boating and rooms retain
 their existing visual trails.
 
@@ -112,27 +112,25 @@ course state, recordings, and replay revisions remain unchanged.
 
 ```sh
 ./build/wake_velocity --location outer --gpu-aa --waves
-./build/harbor_review --view launch --waves
-./build/harbor_review --view ferry --waves --time 40
-./build/harbor_review --view traffic
-./build/harbor_review --view ferry --waves --time 40 --frames 600
-./build/harbor_review --renderer cpu --view ferry --time 40 \
-  --screenshot build/ferry-cpu.png
+./build/harbor_review --view launch --waves --screenshot build/launch-cpu.png
+./build/harbor_review --view ferry --time 40 --screenshot build/ferry-cpu.png
 ./build/harbor_review --view ferry --waves --time 40 --resolution 320x240 \
-  --screenshot build/ferry-gpu.png
+  --screenshot build/ferry-240-cpu.png
+./build/harbor_review --view traffic --screenshot build/traffic-cpu.png
 ctest --test-dir build --output-on-failure
 ```
 
 The launch/ferry cameras follow the selected vessel; traffic gives a wider river view.
-The existing marina/workboat/overview views remain available. GPU defaults to 4×4 AA and
-needs desktop graphics; CPU screenshots need no window. See the berth guide for review flags.
+The existing marina/workboat/overview views remain available. `harbor_review` is CPU-only
+(display-free). See the berth guide for review flags.
 
 `harbor_traffic` checks complete route footprints at 12 Hz in both maps, analytical motion,
 loop continuity, pairwise clearance over the 4,160-second combined river schedule, direct
 seeks, flat/wave consistency, and wake bounds. Independent physical hull-overlap checks
 exercise actual 120 Hz player encounters, beam-on rams, and powered recovery against all
 four vessels. Actor snapshot checks preserve the legacy street equations and exercise seeks
-through the full demo. CTest includes CPU and opt-in GPU ferry captures.
+through the full demo. CTest includes CPU ferry captures; GPU ferry visibility, shadow and
+reflection coverage lives in `validate_gpu_sdl --window`.
 
 Night deck lighting, passenger animation, ferry docking/boarding, dynamic traffic avoidance,
 physical fleet crossing wakes, and a large ship are future work. Human handling/artistic acceptance

@@ -29,11 +29,27 @@ REQUIRED_TARGETS = (
     "proteus_work_session",
     "proteus_image",
     "proteus_bmfont",
+    "proteus_scene",
+    "proteus_boat_session",
+    "proteus_sdl_shell",
+    "proteus_gpu_sdl",
     "boat_server",
     "boat_bot",
     "water_atlas_bake",
     "ambient_bake",
+    "boat_race_trial",
+    "harbor_review",
+    "boat_banking_review",
+    "boat_flag_review",
+    "boat_fleet_review",
 )
+
+# Targets whose native SDL3 windowing backend legitimately links macOS Cocoa/IOKit frameworks.
+SDL_PLATFORM_TARGETS = frozenset({
+    "proteus_sdl_shell",
+    "proteus_gpu_sdl",
+})
+SDL_ALLOWED_FRAMEWORKS = frozenset({"cocoa", "iokit"})
 
 FORBIDDEN_TARGET_NAMES = frozenset({
     "raylib",
@@ -144,8 +160,10 @@ def expand_genex_items(item):
     return results
 
 
-def is_forbidden_link(item):
+def is_forbidden_link(item, root_target=None):
     lowered = item.lower()
+    if root_target in SDL_PLATFORM_TARGETS and lowered in SDL_ALLOWED_FRAMEWORKS:
+        return False
     if lowered in FORBIDDEN_TARGET_NAMES:
         return True
     if FORBIDDEN_LINK_ITEM.search(item):
@@ -210,7 +228,7 @@ def check_manifest(manifest, root, nm=None, require_built=False, verbose=True):
             for prop_name in ("link_libraries", "interface_link_libraries"):
                 for entry in info.get(prop_name, []):
                     for item in expand_genex_items(entry):
-                        if is_forbidden_link(item):
+                        if is_forbidden_link(item, root_target):
                             problems.append(
                                 f"{root_target}: {dep} {prop_name} references {item}"
                             )
@@ -316,7 +334,9 @@ def make_clean_manifest(root):
     for name in REQUIRED_TARGETS:
         targets[name] = {
             "type": "EXECUTABLE" if name in {
-                "boat_server", "boat_bot", "water_atlas_bake", "ambient_bake"
+                "boat_server", "boat_bot", "water_atlas_bake", "ambient_bake",
+                "boat_race_trial", "harbor_review", "boat_banking_review",
+                "boat_flag_review", "boat_fleet_review",
             } else "STATIC_LIBRARY",
             "link_libraries": ["proteus_boat_core"] if name != "proteus_boat_core" else [],
             "interface_link_libraries": ["$<LINK_ONLY:proteus_json>"]
@@ -354,6 +374,28 @@ def self_test():
         direct = make_clean_manifest(root)
         direct["targets"]["proteus_boat_core"]["link_libraries"].append("raylib")
         assert check_manifest(direct, root, verbose=False), "direct raylib link not caught"
+
+        # SDL3 platform frameworks are permitted on proteus_sdl_shell, not on core targets.
+        sdl_ok = make_clean_manifest(root)
+        sdl_ok["targets"]["SDL3-static"] = {
+            "type": "STATIC_LIBRARY",
+            "link_libraries": ["$<LINK_LIBRARY:FRAMEWORK,Cocoa>", "$<LINK_LIBRARY:FRAMEWORK,IOKit>"],
+            "interface_link_libraries": [],
+            "include_directories": [],
+            "sources": [],
+        }
+        sdl_ok["targets"]["proteus_sdl_shell"]["link_libraries"] = ["SDL3-static"]
+        assert not check_manifest(sdl_ok, root, verbose=False), "SDL3 frameworks falsely flagged"
+
+        sdl_core_leak = make_clean_manifest(root)
+        sdl_core_leak["targets"]["proteus_boat_core"]["link_libraries"].append(
+            "$<LINK_LIBRARY:FRAMEWORK,Cocoa>"
+        )
+        assert check_manifest(sdl_core_leak, root, verbose=False), "Cocoa on core not caught"
+
+        sdl_raylib_leak = make_clean_manifest(root)
+        sdl_raylib_leak["targets"]["proteus_sdl_shell"]["link_libraries"].append("raylib")
+        assert check_manifest(sdl_raylib_leak, root, verbose=False), "raylib on sdl_shell not caught"
 
         # Generator-expression wrapped raylib link is caught.
         genex = make_clean_manifest(root)

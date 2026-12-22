@@ -1,7 +1,16 @@
 #ifndef PROTEUS_BOAT_HUD_H
 #define PROTEUS_BOAT_HUD_H
 
+#include "render/boat_glyph.h"
+#include "render/boat_ui_canvas.h"
+
 #include <stdbool.h>
+
+enum {
+    BOAT_HUD_REARVIEW_WIDTH = 112,
+    BOAT_HUD_REARVIEW_HEIGHT = 40,
+    BOAT_HUD_REARVIEW_TOP = 4,
+};
 
 // Presentation-only telemetry, independent of session, physics and multiplayer ownership.
 typedef struct {
@@ -17,12 +26,15 @@ typedef struct {
     unsigned torpedoes;
     bool overheated;
 } BoatHudCombat;
-// Matching side instruments around the existing controls, deathmatch callers only.
-void boat_hud_combat_draw(BoatHudCombat combat, int width, int height);
 
-// Three-by-five scene-pixel lettering: five rows of three-bit masks as the digits '0'..'7', the
-// highest bit leftmost. NULL for a character without a glyph, which callers leave blank.
-const char *boat_hud_glyph(char character);
+// Raylib-free BoatUiCanvas entry points (used by SDL_GPU and the raylib adapter).
+void boat_hud_draw_canvas(BoatUiCanvas *canvas, BoatHudTelemetry telemetry, int width, int height);
+void boat_hud_combat_draw_canvas(BoatUiCanvas *canvas, BoatHudCombat combat, int width, int height);
+void boat_hud_draw_rearview_canvas(
+    BoatUiCanvas *canvas, BoatUiTexture mirror, int width, bool flip_x, bool flip_y);
+
+// Legacy raylib wrappers (implemented in proteus_render via boat_ui_canvas_rl).
+void boat_hud_combat_draw(BoatHudCombat combat, int width, int height);
 
 // Draw at scene resolution (320x200) in a render texture, then present with the scene
 // destination and nearest filtering. Composite over the scene before scaling so case

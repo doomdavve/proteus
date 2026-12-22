@@ -152,10 +152,19 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_work_session
   proteus_image
   proteus_bmfont
+  proteus_scene
+  proteus_boat_session
+  proteus_sdl_shell
+  proteus_gpu_sdl
   boat_server
   boat_bot
   water_atlas_bake
   ambient_bake
+  boat_race_trial
+  harbor_review
+  boat_banking_review
+  boat_flag_review
+  boat_fleet_review
 )
 set(_rlf_queue ${PROTEUS_RAYLIB_FREE_TARGETS})
 set(_rlf_visited)

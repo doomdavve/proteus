@@ -3,15 +3,16 @@
 
 #include "core/boat_location.h"
 #include "core/boat_marks.h"
+#include "core/boat_types.h"
 #include "core/boat_voyage.h"
-#include "raylib.h"
+#include "platform/boat_image.h"
 
 // North-up nautical chart of a mapped location: the whole map baked once in paper-chart colours
 // (buff land, built-up tint, black coastline, white water with a blue nearshore band) inside a
 // neat line graduated in minutes of latitude and longitude, then composed with the own-ship
 // symbol, landmarks, charted marks and any voyage's anchorages, destination and caution area.
-// Everything is drawn on the CPU into scene-pixel images, which callers upload and composite at
-// scene resolution before integer scaling.
+// Everything is drawn on the CPU into scene-pixel top-left RGBA8 BoatImages, which callers upload
+// and composite at scene resolution before integer scaling.
 #define BOAT_MINIMAP_TRIM 3 // Neat line, graduation band and inner line, in pixels.
 
 typedef enum {
@@ -22,13 +23,14 @@ typedef enum {
 } BoatMinimapMode;
 
 typedef struct {
-    Image base; // Baked land and water inside the trim; markers are composed onto FRAME.
-    Image frame; // The latest composition, trim included.
+    BoatImage base; // Baked land and water inside the trim; markers are composed onto FRAME.
+    BoatImage frame; // The latest composition, trim included.
     float scale; // Pixels per metre.
-    Vector2 north_west; // Map east/north at the base image's top-left corner.
+    BoatVec2 north_west; // Map east/north at the base image's top-left corner.
 } BoatMinimapLayer;
 
-// Caller-owned; zero-initialized is an empty minimap that composes nothing.
+// Caller-owned; zero-initialized is an empty minimap that composes nothing. Owns its layer
+// BoatImage buffers; release with boat_minimap_destroy.
 typedef struct {
     const BoatWorldDefinition *location;
     uint64_t generation; // Of the location's map, borrowed until destroy.
@@ -48,14 +50,15 @@ bool boat_minimap_ready(const BoatMinimap *minimap);
 // The mode after MODE in the N-key cycle: corner, chart, hidden.
 BoatMinimapMode boat_minimap_next(BoatMinimapMode mode);
 // Scene-pixel rectangle of MODE's frame in a WIDTH x HEIGHT scene; empty when hidden or unready.
-Rectangle boat_minimap_bounds(
+BoatRect boat_minimap_bounds(
     const BoatMinimap *minimap, BoatMinimapMode mode, int width, int height);
 // Frame pixel of simulation X/Z POSITION in MODE's frame, trim included.
-Vector2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, Vector2 position);
+BoatVec2 boat_minimap_project(const BoatMinimap *minimap, BoatMinimapMode mode, BoatVec2 position);
 // Compose MODE's frame for a boat at simulation X/Z POSITION with HEADING (forward is
 // (sin, -cos)); VOYAGE may be NULL or routeless. Returns NULL when hidden or unready. The
-// image stays owned by the minimap and valid until the next composition or destruction.
-const Image *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
-    const BoatVoyage *voyage, Vector2 position, float heading);
+// returned BoatImage stays owned by the minimap (never pass to boat_image_free) and remains valid
+// until the next composition or destruction.
+const BoatImage *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
+    const BoatVoyage *voyage, BoatVec2 position, float heading);
 
 #endif

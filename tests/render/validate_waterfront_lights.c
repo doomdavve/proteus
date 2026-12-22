@@ -40,14 +40,14 @@ static WaterfrontLight crowd(int i)
     return light(i, (float)(i % 97) * 6, (float)(i / 97 * 6), 2, 1 + (float)(i % 7) * .1f);
 }
 
-static bool reaches(const WaterfrontLight *l, Vector3 p)
+static bool reaches(const WaterfrontLight *l, BoatVec3 p)
 {
     float dx = l->position.x - p.x, dy = l->position.y - p.y, dz = l->position.z - p.z;
     return sqrtf(dx * dx + dy * dy + dz * dz) < l->radius;
 }
 
 // Every light reaching P, from its slot list, equals the brute-force set over all kept lights.
-static bool slot_matches(const WaterfrontLightClusters *c, Vector3 p)
+static bool slot_matches(const WaterfrontLightClusters *c, BoatVec3 p)
 {
     int slot = waterfront_lights_slot(p);
     int from_slot = 0, everywhere = 0;
@@ -61,14 +61,14 @@ static bool slot_matches(const WaterfrontLightClusters *c, Vector3 p)
 int main(void)
 {
     // Slots: floor per 8 m cell, wrapped on both signs.
-    CHECK(waterfront_lights_slot((Vector3) { 0, 0, 0 }) == 0);
-    CHECK(waterfront_lights_slot((Vector3) { 7.99f, 0, 0 }) == 0);
-    CHECK(waterfront_lights_slot((Vector3) { 8, 0, 0 }) == 1);
-    CHECK(waterfront_lights_slot((Vector3) { -.01f, 0, 0 }) == WATERFRONT_LIGHT_GRID - 1);
-    CHECK(waterfront_lights_slot((Vector3) { 0, 0, 8 }) == WATERFRONT_LIGHT_GRID);
+    CHECK(waterfront_lights_slot((BoatVec3) { 0, 0, 0 }) == 0);
+    CHECK(waterfront_lights_slot((BoatVec3) { 7.99f, 0, 0 }) == 0);
+    CHECK(waterfront_lights_slot((BoatVec3) { 8, 0, 0 }) == 1);
+    CHECK(waterfront_lights_slot((BoatVec3) { -.01f, 0, 0 }) == WATERFRONT_LIGHT_GRID - 1);
+    CHECK(waterfront_lights_slot((BoatVec3) { 0, 0, 8 }) == WATERFRONT_LIGHT_GRID);
     float period = WATERFRONT_LIGHT_CELL * WATERFRONT_LIGHT_GRID;
-    CHECK(waterfront_lights_slot((Vector3) { 3 + period, 0, -5 - 2 * period })
-        == waterfront_lights_slot((Vector3) { 3, 0, -5 }));
+    CHECK(waterfront_lights_slot((BoatVec3) { 3 + period, 0, -5 - 2 * period })
+        == waterfront_lights_slot((BoatVec3) { 3, 0, -5 }));
 
     // Rank: intensity * radius, then the lower ID.
     WaterfrontLight a = light(7, 0, 0, 10, 1), b = light(3, 0, 0, 5, 2), c = light(9, 0, 0, 20, 1);
@@ -92,7 +92,7 @@ int main(void)
     CHECK(clusters.index_count == 4);
     for (float dx = -2; dx <= 2; dx += .25f)
         for (float dz = -2; dz <= 2; dz += .25f)
-            CHECK(slot_matches(&clusters, (Vector3) { 16 + dx, 4, 16 + dz }));
+            CHECK(slot_matches(&clusters, (BoatVec3) { 16 + dx, 4, 16 + dz }));
 
     // A realistic scene: no overflow, and every point matches brute force, including the far
     // side of the wrap and cell edges.
@@ -109,7 +109,7 @@ int main(void)
         float x = -340 + 680 * next(), z = -340 + 680 * next();
         if (i % 4 == 0)
             x = WATERFRONT_LIGHT_CELL * roundf(x / WATERFRONT_LIGHT_CELL);
-        CHECK(slot_matches(&clusters, (Vector3) { x, 4 * next(), z }));
+        CHECK(slot_matches(&clusters, (BoatVec3) { x, 4 * next(), z }));
     }
     // Lists are in rank order, and lights are sorted.
     for (int i = 1; i < clusters.light_count; ++i)
@@ -139,7 +139,7 @@ int main(void)
     CHECK(clusters.light_count == 40 && clusters.stats.overflowed_slots == 1);
     CHECK(clusters.stats.clipped_lights == 24 && clusters.stats.dropped_assignments == 24);
     CHECK(clusters.stats.busiest_slot == 40);
-    int slot = waterfront_lights_slot((Vector3) { 4, 0, 4 });
+    int slot = waterfront_lights_slot((BoatVec3) { 4, 0, 4 });
     CHECK(clusters.slot_count[slot] == WATERFRONT_LIGHT_CELL_LIGHTS);
     for (int k = 0; k < WATERFRONT_LIGHT_CELL_LIGHTS; ++k)
         CHECK(clusters.lights[clusters.indices[clusters.slot_offset[slot] + k]].id == 539 - k);
@@ -176,7 +176,7 @@ int main(void)
             / WATERFRONT_LIGHT_TEXTURE_WIDTH);
     CHECK(rows <= WATERFRONT_LIGHT_TEXTURE_HEIGHT);
     CHECK(texels[0] == 12 && texels[2] == 20 && texels[3] == 6 && texels[7] == 1.5f);
-    slot = waterfront_lights_slot((Vector3) { 12, 0, 20 });
+    slot = waterfront_lights_slot((BoatVec3) { 12, 0, 20 });
     float *header = &texels[(WATERFRONT_LIGHT_SLOT_BASE + slot) * 4];
     CHECK(header[1] == clusters.slot_count[slot] && header[1] >= 1);
     CHECK(texels[(WATERFRONT_LIGHT_INDEX_BASE * 4) + (int)header[0]] == 0);

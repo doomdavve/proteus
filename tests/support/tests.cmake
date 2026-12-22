@@ -24,6 +24,6 @@ foreach(target validate_boat validate_boat_banking validate_boat_clock validate_
     validate_boat_plugin_session validate_boat_plugin_catalog validate_boat_minimap
     validate_boat_combat validate_boat_match validate_boat_plugin_race validate_boat_race
     validate_boat_race_plugin validate_boat_net validate_boat_net_enet validate_boat_room_package
-    boat_race_trial boat_hud_review boat_fleet_review)
+    boat_race_trial boat_fleet_review)
   target_link_libraries(${target} PRIVATE proteus_boat_fixtures)
 endforeach()
