@@ -3,6 +3,7 @@
 #include "core/boat_math.h"
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
+#include "render/boat_water_mesh.h"
 #include "render/gpu_sdl_math.h"
 #include "render/gpu_sdl_mesh.h"
 #include "scenery/boat_ambient.h"
@@ -37,6 +38,7 @@ static const BoatColor LAMP_LENS_COLOR = { 255, 218, 132, 255 };
 static const BoatColor HEADLIGHT_LENS_COLOR = { 255, 246, 202, 255 };
 static const BoatColor TAILLIGHT_LENS_COLOR = { 240, 56, 34, 255 };
 static const BoatColor WATER_MAP_COLOR = { 45, 79, 104, 255 };
+static const BoatColor WATER_SURFACE_COLOR = { 67, 151, 180, 255 };
 static const BoatColor WHITE_COLOR = { 255, 255, 255, 255 };
 
 static bool color_eq(BoatColor a, BoatColor b)
@@ -525,6 +527,21 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
     size_t facade_pair_count = 0;
     size_t prev_facade_tile = 0;
 
+    const BoatMapDescription *surface_water = boat_water_render_map(scenery->map);
+    bool separate_water = surface_water != NULL && surface_water != scenery->map;
+    if (separate_water && surface_water->mesh) {
+        const Mesh3D *surface = surface_water->mesh;
+        for (size_t i = 0; i < surface->triangle_count; ++i) {
+            const Triangle3D *tri = &surface->triangles[i];
+            BoatVec3 a = surface->vertices[tri->vertices[0]];
+            BoatVec3 b = surface->vertices[tri->vertices[1]];
+            BoatVec3 c = surface->vertices[tri->vertices[2]];
+            if (!vlist_add_triangle(&map_water_list, a, b, c, WATER_SURFACE_COLOR, NULL)) {
+                goto failed;
+            }
+        }
+    }
+
     for (size_t i = 0; i < city->triangle_count; ++i) {
         const Triangle3D *tri = &city->triangles[i];
         BoatVec3 a = city->vertices[tri->vertices[0]];
@@ -533,7 +550,8 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         BoatColor color = tri->color;
         if (color.r == WATER_MAP_COLOR.r && color.g == WATER_MAP_COLOR.g
             && color.b == WATER_MAP_COLOR.b) {
-            if (!vlist_add_triangle(&map_water_list, a, b, c, color, NULL)) {
+            if (!separate_water
+                && !vlist_add_triangle(&map_water_list, a, b, c, WATER_SURFACE_COLOR, NULL)) {
                 goto failed;
             }
             continue;
