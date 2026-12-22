@@ -338,7 +338,7 @@ as a magenta dashed circle with a centre dot (at least 2.5 pixels across); the l
 it. In the world a mark is a ring of alternating orange and white buoys around a white mast with an
 orange flag, in both CPU and GPU renderers (see [the shelter hunt](PLAYING.md#multiplayer)).
 
-`./build/boat_hunt_review --screenshot build/hunt.png` renders one CPU frame with two marks, the
+The retired `boat_hunt_review` fixture rendered one CPU frame with two marks, the
 panel and both minimap sizes at 2x. Implemented and CPU-captured; not yet judged by a person in
 motion (see [P5d](PLUGIN_P5_PLAN.md#p5d-the-game-client-and-host-a-room-first-playable)).
 
@@ -352,23 +352,7 @@ From the worktree root, build normally, then run the boating view:
 ./build/wake_velocity --location outer --gpu-aa --demo --frames 180
 ```
 
-`wake_velocity --screenshot` remains scene-only. The review tool composites deterministic
-telemetry onto a background at 320x200, then nearest-scales the combined frame:
-
-```sh
-./build/wake_velocity --renderer cpu --location outer --time 3 --screenshot build/hud-river-background.png
-./build/boat_hud_review --background build/hud-river-background.png --case cruise --screenshot build/hud-cruise.png
-./build/boat_hud_review --background build/hud-river-background.png --case neutral --compact --screenshot build/hud-neutral-compact.png
-./build/boat_hud_review --background build/hud-river-background.png --case reverse --screenshot build/hud-reverse.png
-./build/boat_hud_review --case docking --screenshot build/hud-docking.png
-./build/boat_hud_review --case reverse-docking --screenshot build/hud-reverse-docking.png
-./build/boat_hud_review --background build/hud-river-background.png --case full --large --screenshot build/hud-full-large.png
-./build/boat_hud_review --voyage exposed --screenshot build/hud-voyage-exposed.png
-```
-
-`--voyage shelter|exposed|slow|arrived|recovered|weather` adds the outer location's destination
-panel (adventure A3.4; `weather` is A3.5h's SQUALL BUILDING OFFSHORE notice) in window pixels, as
-`wake_velocity` draws it, from fixed fixture states.
+`wake_velocity --screenshot` remains scene-only.
 
 The solo minimap's review mode needs no window. `--at X,Z,HEADING` places the boat (simulation
 X/Z, radians), `--shelter N` picks the current recovery shelter and `--scale N` nearest-scales:
@@ -379,11 +363,6 @@ X/Z, radians), `--shelter N` picks the current recovery shelter and `--scale N` 
 ./build/validate_boat_minimap --mode chart --at 3300,-2100,2.4 --shelter 2 --scale 3 --screenshot build/minimap-chart.png
 ./build/validate_boat_minimap --location outer --mode corner --scale 3 --screenshot build/minimap-river.png
 ```
-
-The review tool requires a graphics context. Default output is 960x600 (3x), compact
-320x200 (1x), large 1280x800 (4x); all use the same layout and pixel grid. Omit
-`--screenshot` and add `--frames 600` for a visible static review. Fixture telemetry
-is illustrative, not sampled from the background scene.
 
 ## Verification and limitations
 

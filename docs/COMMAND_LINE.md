@@ -433,15 +433,6 @@ timing threshold.
   --scenario stress --lighting-samples 25 --waves
 ```
 
-The deathmatch capture fixture accepts the same fixed full-day hour for weapons and mirror
-review; invalid or missing values are rejected before a window opens:
-
-```sh
-./build/boat_combat_review --lighting-hour 21 --screenshot build/combat-night.png
-./build/boat_combat_review --gpu --mirror --play --lighting-hour 6.5 \
-  --screenshot build/combat-dawn.png
-```
-
 The named Day, Sunset and Dusk recipes keep their exact legacy behavior. The CPU basin now
 shares the selected hour's sky and light, and both CPU flat-water paths apply the frame's water
 multiplier once with ordinary flat shading, so basin captures from earlier daytime-only builds

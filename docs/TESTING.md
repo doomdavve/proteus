@@ -1406,11 +1406,6 @@ production radial shader recipes against CPU height/gradient/vertical velocity.
 
 ```sh
 ./build/validate_boat_combat
-./build/boat_combat_review --time 2.3 --screenshot build/combat-cpu.png
-./build/boat_combat_review --gpu --play --screenshot build/combat-gpu.png
-./build/boat_combat_review --gpu --close --time 1.025 --screenshot build/cannon-close.png
-./build/boat_combat_review --gpu --mirror --play --screenshot build/rearview.png
-./build/boat_combat_review --gpu --torpedo --time 1 --screenshot build/torpedo.png
 ./build/boat_server --scripted --mode deathmatch --boats 4 --ticks 7200
 ```
 
@@ -1420,12 +1415,6 @@ This guards against the skin mesh's normalization cancelling the hull pose scale
 gate renders the aft camera at three headings, checks that only trailing boats appear, verifies
 starboard placement after mirroring and confirms read-only fleet state.
 
-The review fixture captures the shared scene at 320×200. CPU screenshots are display-free;
-GPU and `--play` require a desktop and include the production weapon HUD and procedural audio.
-`--mirror` adds a pursuing boat, rear grenade/wave and the production mirror (initially shown;
-V toggles it during `--play`, whereas the game defaults to hidden); it also requires
-a graphics context for HUD compositing when the scene renderer is CPU.
-`--torpedo` is a close presentation view that hides the HUD so the nose and tail are visible.
 For a display-free WebGL2 comparison of both production radial shader recipes:
 
 ```sh

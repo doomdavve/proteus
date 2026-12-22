@@ -10,17 +10,6 @@ if(NOT EMSCRIPTEN)
   add_executable(terrain_bake terrain_bake.c)
   target_link_libraries(terrain_bake PRIVATE proteus_worldgen)
   target_compile_options(terrain_bake PRIVATE ${PROTEUS_WARNINGS})
-
-  add_executable(boat_combat_review boat_combat_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_net.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c)
-  target_link_libraries(boat_combat_review PRIVATE proteus_boat_drive proteus_gpu
-    proteus_boat_net_enet proteus_boat_fixtures)
-  target_compile_options(boat_combat_review PRIVATE ${PROTEUS_WARNINGS})
-  # P5d: a CPU capture of the hunt's marks, objective panel and minimap marks (build/hunt.png).
-  add_executable(boat_hunt_review boat_hunt_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_net.c)
-  target_link_libraries(boat_hunt_review PRIVATE proteus_boat_drive proteus_gpu
-    proteus_boat_net_enet proteus_boat_fixtures)
-  target_compile_options(boat_hunt_review PRIVATE ${PROTEUS_WARNINGS})
-  add_dependencies(boat_hunt_review proteus_assets)
 endif()
 
 # Native only: the browser build returns before these in the project root.
@@ -67,10 +56,6 @@ target_compile_definitions(boat_water_review PRIVATE
   BOAT_BENCH_PLATFORM="${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR}")
 add_executable(boat_banking_review boat_banking_review.c)
 add_dependencies(boat_banking_review proteus_assets)
-
-add_executable(boat_hud_review boat_hud_review.c)
-target_link_libraries(boat_hud_review PRIVATE proteus_render)
-target_compile_options(boat_hud_review PRIVATE ${PROTEUS_WARNINGS})
 
 add_executable(boat_flag_review boat_flag_review.c)
 add_dependencies(boat_flag_review proteus_assets)
