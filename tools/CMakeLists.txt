@@ -25,12 +25,22 @@ target_compile_options(proteus_review_sdl_host PRIVATE ${PROTEUS_WARNINGS})
 
 # Reproducible, scenery-only title sample at the original bridge-lookback camera.
 add_executable(title_backdrop title_backdrop.c)
-target_link_libraries(title_backdrop PRIVATE proteus_gpu proteus_review_sdl_host)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND)
+  target_link_libraries(title_backdrop PRIVATE proteus_review_sdl_host proteus_gpu)
+  target_link_options(title_backdrop PRIVATE -Wl,--allow-multiple-definition)
+else()
+  target_link_libraries(title_backdrop PRIVATE proteus_gpu proteus_review_sdl_host)
+endif()
 target_compile_options(title_backdrop PRIVATE ${PROTEUS_WARNINGS})
 
 add_executable(gpu_fixture gpu_fixture.c)
 target_include_directories(gpu_fixture PRIVATE ${raylib_SOURCE_DIR}/src)
-target_link_libraries(gpu_fixture PRIVATE proteus_gpu proteus_review_sdl_host)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND)
+  target_link_libraries(gpu_fixture PRIVATE proteus_review_sdl_host proteus_gpu)
+  target_link_options(gpu_fixture PRIVATE -Wl,--allow-multiple-definition)
+else()
+  target_link_libraries(gpu_fixture PRIVATE proteus_gpu proteus_review_sdl_host)
+endif()
 target_compile_definitions(gpu_fixture PRIVATE
   PROTEUS_ASSET_DIR="$<TARGET_FILE_DIR:gpu_fixture>/assets"
 )
@@ -73,8 +83,14 @@ foreach(target boat_banking_review boat_flag_review boat_fleet_review)
   target_link_libraries(${target} PRIVATE proteus_boat_session)
 endforeach()
 # The drive library adds boat_profile statistics to the session.
-target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu
-  proteus_boat_deflate proteus_review_sdl_host)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND)
+  target_link_libraries(boat_water_review PRIVATE proteus_review_sdl_host proteus_boat_drive
+    proteus_gpu proteus_boat_deflate)
+  target_link_options(boat_water_review PRIVATE -Wl,--allow-multiple-definition)
+else()
+  target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu
+    proteus_boat_deflate proteus_review_sdl_host)
+endif()
 target_compile_options(boat_water_review PRIVATE ${PROTEUS_WARNINGS})
 # P3.3b display-free objective inspection and native checkpoint/seek review.
 add_executable(boat_plugin_review boat_plugin_review.c ${PROJECT_SOURCE_DIR}/apps/wake_velocity/wake_velocity_plugin.c)

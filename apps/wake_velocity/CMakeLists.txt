@@ -44,6 +44,14 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   boat_title.c
   ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
+  # During RE3 coexistence, static libSDL3.a and raylib's bundled GLFW both emit
+  # wayland-scanner protocol descriptors (e.g. wp_fractional_scale_manager_v1_interface).
+  # Link SDL3 before raylib so SDL3's newer backwards-compatible descriptors (v7/v11/v3)
+  # win under --allow-multiple-definition until RE4 removes raylib.
+  target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+  target_link_options(wake_velocity PRIVATE -Wl,--allow-multiple-definition)
+endif()
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
   proteus_work_save proteus_music_runtime proteus_image)
 if(NOT EMSCRIPTEN)
@@ -130,9 +138,11 @@ target_sources(wake_velocity PRIVATE wake_velocity_plugin.c wake_velocity_plugin
 target_link_libraries(wake_velocity PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog)
 if(NOT EMSCRIPTEN)
   target_sources(wake_velocity PRIVATE wake_velocity_bridge.c wake_velocity_bridge.h)
-  # Link SDL3 consumers after proteus_local_drive and raylib-linked libraries so MSVC link order
-  # resolves raylib before SDL3's dependencies.
-  target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+  if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND))
+    # Link SDL3 consumers after proteus_local_drive and raylib-linked libraries so MSVC link order
+    # resolves raylib before SDL3's dependencies.
+    target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+  endif()
 endif()
 
 if(EMSCRIPTEN)
