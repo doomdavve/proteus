@@ -4,16 +4,118 @@
 #include "raymath.h"
 #include "render/boat_gpu.h"
 #include "support/boat_test_scenery.h"
+#if !defined(__EMSCRIPTEN__)
+#include "tools/review_sdl_host.h"
+#endif
 
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
+
+#if !defined(__EMSCRIPTEN__)
+static int run_sdl(const char *output_path, const char *high_path)
+{
+    BoatWorldResources resources = { 0 };
+    ReviewSdlHost host = { 0 };
+    int result = 1;
+    ReviewSdlConfig cfg = {
+        .title = "Wake Velocity / title backdrop",
+        .width = 320,
+        .height = 200,
+        .hidden = true,
+        .present_flip_x = true,
+        .with_scene = true,
+        .aa = true,
+    };
+    if (!boat_world_resources_init(&resources, test_location(TEST_RIVER))
+        || !review_sdl_host_init(&host, &cfg)
+        || !review_sdl_host_bind_map(&host, resources.definition->map)) {
+        fprintf(stderr, "title_backdrop SDL init failed: %s\n", host.error);
+        goto cleanup;
+    }
+
+    BoatWorld world;
+    boat_world_init(&world, &resources, boat_water_gentle());
+    const BoatViewState view
+        = { .boat = { .position = { 641.115f, -842.196f }, .heading = .850f }, .time = 73.350 };
+    const BoatPresentation presentation = { .camera_heading = .850f + BOAT_PI };
+    static WaterfrontSceneFrame frame;
+    boat_scene_frame(&view, &presentation, &world,
+        (BoatCamera) { .distance = 32, .height = 4, .fixed_fov = true }, &frame);
+    frame.camera.vertical_fov = 62 * BOAT_DEG2RAD;
+    frame.player_active = false;
+
+    BoatImage img = { 0 };
+    if (!review_sdl_host_capture_frame_image(&host, &frame, NULL, true, &img, NULL)) {
+        fprintf(stderr, "title_backdrop SDL 4x AA render failed: %s\n", host.error);
+        goto cleanup;
+    }
+    bool saved = boat_image_save_png_file(&img, output_path);
+    boat_image_free(&img);
+    if (!saved) {
+        goto cleanup;
+    }
+
+    if (high_path) {
+        (void)gpu_sdl_scene_set_aa_enabled(host.scene, false);
+        if (!review_sdl_host_resize(&host, 1280, 800)
+            || !review_sdl_host_capture_frame_image(&host, &frame, NULL, true, &img, NULL)) {
+            fprintf(stderr, "title_backdrop SDL high render failed: %s\n", host.error);
+            goto cleanup;
+        }
+        saved = boat_image_save_png_file(&img, high_path);
+        boat_image_free(&img);
+        if (!saved) {
+            goto cleanup;
+        }
+    }
+    result = 0;
+cleanup:
+    review_sdl_host_destroy(&host);
+    boat_world_resources_destroy(&resources);
+    return result;
+}
+#endif
 
 int main(int argc, char **argv)
 {
     test_scenery_load();
-    if (argc != 2 && argc != 3) {
-        fprintf(
-            stderr, "Usage: title_backdrop OUTPUT.png [HIGH.png] (requires desktop graphics)\n");
+    bool use_sdl = false;
+    const char *outputs[2] = { NULL, NULL };
+    int output_count = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--renderer") && i + 1 < argc) {
+            const char *name = argv[++i];
+            if (!strcmp(name, "sdl")) {
+                use_sdl = true;
+            } else if (!strcmp(name, "gpu")) {
+                use_sdl = false;
+            } else {
+                fprintf(stderr, "Unsupported renderer: %s\n", name);
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--output") && i + 1 < argc && output_count < 2) {
+            outputs[output_count++] = argv[++i];
+        } else if (argv[i][0] != '-' && output_count < 2) {
+            outputs[output_count++] = argv[i];
+        } else {
+            output_count = 0;
+            break;
+        }
+    }
+    if (output_count != 1 && output_count != 2) {
+        fprintf(stderr,
+            "Usage: title_backdrop [--renderer gpu|sdl] [--output] OUTPUT.png [HIGH.png] "
+            "(requires desktop graphics)\n");
         return 2;
+    }
+    if (use_sdl) {
+#if !defined(__EMSCRIPTEN__)
+        return run_sdl(outputs[0], outputs[1]);
+#else
+        fprintf(stderr, "SDL renderer is only supported on native builds.\n");
+        return 2;
+#endif
     }
     SetTraceLogLevel(LOG_WARNING);
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
@@ -43,13 +145,13 @@ int main(int argc, char **argv)
     BeginTextureMode(target);
     waterfront_gpu_scene_draw(&gpu.scene, &frame, target.texture.width, target.texture.height);
     EndTextureMode();
-    if (argc == 3) {
+    if (output_count == 2) {
         image = LoadImageFromTexture(target.texture);
         if (!IsImageValid(image))
             goto cleanup;
         ImageFlipVertical(&image);
         ImageFlipHorizontal(&image);
-        if (!ExportImage(image, argv[2]))
+        if (!ExportImage(image, outputs[1]))
             goto cleanup;
         UnloadImage(image);
         image = (Image) { 0 };
@@ -66,7 +168,7 @@ int main(int argc, char **argv)
         goto cleanup;
     ImageFlipVertical(&image);
     ImageFlipHorizontal(&image);
-    result = ExportImage(image, argv[1]) ? 0 : 1;
+    result = ExportImage(image, outputs[0]) ? 0 : 1;
 cleanup:
     if (IsImageValid(image))
         UnloadImage(image);

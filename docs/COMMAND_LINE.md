@@ -414,8 +414,13 @@ fixed-lighting option the same hour can be captured at different moments:
 ```sh
 ./build/wake_velocity --renderer cpu --location outer --lighting-hour 21 --time 3 \
   --screenshot build/outer-21h.png
-./build/boat_water_review --review build/lighting-review --renderer cpu --lighting-hour 6
 ```
+
+`boat_water_review` provides `--check` (route checks), `--stress-state`, `--benchmark PREFIX`
+(`--renderer gpu|sdl --aa off|4x4`), `--lighting-qualify PREFIX`, and the 12 `--check-*` GPU
+diagnostics (`--renderer gpu|sdl`); unused capture/clip modes (`--output`, `--review`, `--compare`,
+`--geometry`, `--history-clip`, `--place-clip`) were removed. `gpu_fixture` and `title_backdrop`
+also accept `--renderer gpu|sdl` on native builds.
 
 `boat_water_review --lighting-qualify PREFIX` is the bounded T2c developer audit. It draws the
 same full physical trajectory twice with production scene drawing: once holding

@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.4b complete on `feat/raylib-exit-m3` (2026-12-22).
-Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` pipeline (22 shaders), `proteus_gpu_sdl` (3D + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free, and `wake_velocity` UI (`boat_title`, menu, console, work/net/plugin/harbour overlays) + native `--renderer sdl` screenshots/`--title`/`--demo` run on `BoatUiCanvas` + `proteus_gpu_sdl` while raylib GL/CPU remain runnable.
-Open: RE3.4c–RE3.5 (review tools port, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.4 complete on `feat/raylib-exit-m3` (2026-12-22).
+Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` pipeline (22 shaders), `proteus_gpu_sdl` (3D + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` UI + native `--renderer sdl` and the review/diagnostic tools (`boat_race_trial`, `harbor_review`, `boat_{banking,flag,fleet}_review` raylib-free CPU-only; `boat_water_review`, `gpu_fixture`, `title_backdrop` with `--renderer sdl`) are ported while raylib GL/CPU remain runnable.
+Open: RE3.5 (cleanup + full verification, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.4c (port review tools — `gpu_fixture`, `title_backdrop`, `harbor_review`, `boat_water_review`, etc. — onto `BoatUiCanvas` + `proteus_gpu_sdl`).
+Next: RE3.5 (cleanup, full build/CTest verification, Metal vs GL diff/qualification and Release budget check).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -658,8 +658,30 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
     live Metal checks passing (`--renderer sdl` basin 320×200 `b0fdef5a...`, outer 320×200
     `7b1babc5...`, basin 2x 640×400 `9dba6068...`, title 1280×800 `e615e7e9...`, title low
     320×200 `7fbb9419...`, all visually inspected, plus `--demo --frames 30`).
-  - **RE3.4c (next):** Port review tools (`gpu_fixture`, `title_backdrop`, `harbor_review`,
-    `boat_water_review`, etc.) onto `BoatUiCanvas` + `proteus_gpu_sdl`.
+  - **RE3.4c (done, 2026-12-22):** Retired unused `boat_hud_review`, `boat_hunt_review`, and
+    `boat_combat_review`; converted `boat_race_trial`, `harbor_review`, `boat_banking_review`,
+    `boat_flag_review`, and `boat_fleet_review` to raylib-free CPU-only (added to
+    `raylib_free_targets`); ported `boat_water_review`, `gpu_fixture`, and `title_backdrop` to
+    support native `--renderer sdl` via shared `tools/review_sdl_host.[ch]` (`proteus_sdl_shell` +
+    `proteus_gpu_sdl`, guarded with `NOT EMSCRIPTEN`) while preserving GL and CPU paths. Pruned
+    unused capture/clip/override modes from `tools/boat_water_review.c` (`--output`, `--sequence`,
+    `--sequence-ticks`, `--review`, `--compare`, `--geometry`, `--history-clip`, `--place-clip`,
+    `--clip-aa`, `--visible`, `--pacing`, `--daylight`, `--tile-size`, `--no-cull`, `--no-detail`,
+    and unused scene-option overrides), keeping `--help`, `--stress-state`, `--check`,
+    `--lighting-qualify`, `--benchmark` (GL + SDL), and all 12 `--check-*` GPU diagnostics (GL +
+    SDL using observable `GpuSdlSceneStats` + readback).
+    *Verified (2026-12-22, macOS arm64 `Apple M1 Max`, Debug):* full build clean (0 warnings),
+    `clang-format --dry-run --Werror` clean on all new/modified C/H files,
+    `ctest --preset quick -E '^boat_net_enet\.'` (**461/461 passed**), targeted checks
+    (`module_includes`, `raylib_free_targets`, `test_time`, `sdl_shaders_manifest`, `gpu_sdl`,
+    `boat_river_route`, `boat_river_wave_route`, `boat_outer_route`,
+    `boat_river_benchmark_options`, `boat_lighting_qualification_contract` — **10/10 passed**),
+    legacy GL smoke checks (`gpu_fixture --city --check`, `title_backdrop`, `boat_water_review
+    --check-gpu`), and live Metal checks passing (`gpu_fixture --renderer sdl --city --check`,
+    `title_backdrop --renderer sdl --output` visually inspected matching GL composition/water, all
+    12 `boat_water_review --renderer sdl --check-*` diagnostics, and `boat_water_review --renderer
+    sdl --benchmark --aa off --waves --scenario river`: 6,038 frames, `frame_ms` p50 4.77 ms / p95
+    5.27 ms, summarized cleanly by `tools/summarize_graphics_benchmarks.py`).
 - **RE3.5 Close/verify:** Dedicated final worker runs full build/CTest, records actual GL vs
   `SDL_GPU` Metal diff metrics on Wake Velocity captures alongside human visual inspection (zero
   NaN, inversion or alpha-corruption regressions; exact 0-diff on CPU and same-backend GPU
