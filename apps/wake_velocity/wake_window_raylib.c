@@ -1,6 +1,9 @@
-// Temporary: feeds WakeWindow from raylib's window until RE4.1d opens the game on SDL
-// (docs/RAYLIB_EXIT_PLAN.md) and deletes this file.
+// Temporary: feeds WakeWindow from raylib's window, or from SDL's under --renderer sdl, until
+// RE4.1d opens the whole game on SDL (docs/RAYLIB_EXIT_PLAN.md) and deletes this file.
 #include "wake_velocity/wake_window.h"
+
+#include "platform/sdl_shell.h"
+#include "wake_velocity/wake_window_sdl.h"
 
 #include "raylib.h"
 
@@ -112,12 +115,17 @@ static void update(WakeWindow *window)
     window->display_scale = GetWindowScaleDPI().x;
     window->frame_time = GetFrameTime();
     window->focused = IsWindowFocused();
+    window->minimized = IsWindowMinimized();
     window->fullscreen = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
     window->closing = WindowShouldClose();
 }
 
 void wake_window_refresh(WakeWindow *window)
 {
+    if (wake_window_sdl_active()) {
+        wake_window_sdl_refresh(window);
+        return;
+    }
     update(window);
     // Not every frame: GLFW asks the system for the display mode each time.
     window->refresh_rate = GetMonitorRefreshRate(GetCurrentMonitor());
@@ -125,6 +133,8 @@ void wake_window_refresh(WakeWindow *window)
 
 bool wake_window_begin_frame(WakeWindow *window)
 {
+    if (wake_window_sdl_active())
+        return wake_window_sdl_begin_frame(window);
     host_input_begin_frame(&window->input);
     if (polled)
         take_events(&window->input);
@@ -133,14 +143,21 @@ bool wake_window_begin_frame(WakeWindow *window)
     return !window->closing;
 }
 
-void wake_window_present(void)
+bool wake_window_present(void)
 {
+    if (wake_window_sdl_active())
+        return wake_window_sdl_present();
     EndDrawing();
     polled = true;
+    return true;
 }
 
 void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
 {
+    if (wake_window_sdl_active()) {
+        wake_window_sdl_set_pointer_lock(window, locked);
+        return;
+    }
     if (locked)
         DisableCursor();
     else
@@ -150,15 +167,27 @@ void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
 
 void wake_window_toggle_fullscreen(WakeWindow *window)
 {
+    if (wake_window_sdl_active()) {
+        wake_window_sdl_toggle_fullscreen(window);
+        return;
+    }
     ToggleBorderlessWindowed();
     wake_window_refresh(window);
 }
 
 bool wake_window_clipboard_get(char *text, size_t capacity)
 {
+    if (wake_window_sdl_active())
+        return proteus_sdl_clipboard_get(text, capacity);
     const char *clipboard = GetClipboardText();
     snprintf(text, capacity, "%s", clipboard ? clipboard : "");
     return text[0] != '\0';
 }
 
-void wake_window_clipboard_set(const char *text) { SetClipboardText(text); }
+void wake_window_clipboard_set(const char *text)
+{
+    if (wake_window_sdl_active())
+        (void)proteus_sdl_clipboard_set(text);
+    else
+        SetClipboardText(text);
+}

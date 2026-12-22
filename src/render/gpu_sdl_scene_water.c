@@ -98,41 +98,60 @@ typedef struct WaterFsUniforms {
     float glitter_waves[GPU_SDL_GLITTER_WAVES][4];
 } WaterFsUniforms;
 
-bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene)
+bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene, int width, int height)
 {
     GpuSdlDevice *dev = scene->device;
     SDL_GPUTextureCreateInfo col_info = {
         .type = SDL_GPU_TEXTURETYPE_2D,
         .format = dev->color_format,
         .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
-        .width = GPU_SDL_REFLECTION_WIDTH,
-        .height = GPU_SDL_REFLECTION_HEIGHT,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
         .layer_count_or_depth = 1,
         .num_levels = 1,
         .sample_count = SDL_GPU_SAMPLECOUNT_1,
     };
-    scene->reflection_color_tex = SDL_CreateGPUTexture(dev->gpu, &col_info);
-    if (!scene->reflection_color_tex) {
+    SDL_GPUTextureCreateInfo dep_info = col_info;
+    dep_info.format = dev->depth_format;
+    dep_info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    SDL_GPUTexture *color = SDL_CreateGPUTexture(dev->gpu, &col_info);
+    if (!color) {
         gpu_sdl_device_set_error(dev, "create reflection color target");
         return false;
     }
-
-    SDL_GPUTextureCreateInfo dep_info = {
-        .type = SDL_GPU_TEXTURETYPE_2D,
-        .format = dev->depth_format,
-        .usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-        .width = GPU_SDL_REFLECTION_WIDTH,
-        .height = GPU_SDL_REFLECTION_HEIGHT,
-        .layer_count_or_depth = 1,
-        .num_levels = 1,
-        .sample_count = SDL_GPU_SAMPLECOUNT_1,
-    };
-    scene->reflection_depth_tex = SDL_CreateGPUTexture(dev->gpu, &dep_info);
-    if (!scene->reflection_depth_tex) {
+    SDL_GPUTexture *depth = SDL_CreateGPUTexture(dev->gpu, &dep_info);
+    if (!depth) {
         gpu_sdl_device_set_error(dev, "create reflection depth target");
+        SDL_ReleaseGPUTexture(dev->gpu, color);
         return false;
     }
+    if (scene->reflection_color_tex) {
+        SDL_ReleaseGPUTexture(dev->gpu, scene->reflection_color_tex);
+    }
+    if (scene->reflection_depth_tex) {
+        SDL_ReleaseGPUTexture(dev->gpu, scene->reflection_depth_tex);
+    }
+    scene->reflection_color_tex = color;
+    scene->reflection_depth_tex = depth;
+    scene->reflection_width = width;
+    scene->reflection_height = height;
     return true;
+}
+
+bool gpu_sdl_scene_set_reflection_size(GpuSdlScene *scene, int width, int height)
+{
+    if (!scene || width <= 0 || height <= 0 || width > BOAT_IMAGE_MAX_DIM
+        || height > BOAT_IMAGE_MAX_DIM || scene->device->frame_cmd) {
+        return false;
+    }
+    return (width == scene->reflection_width && height == scene->reflection_height)
+        || gpu_sdl_scene_create_reflection_targets(scene, width, height);
+}
+
+void gpu_sdl_scene_reflection_size(const GpuSdlScene *scene, int *width, int *height)
+{
+    *width = scene->reflection_width;
+    *height = scene->reflection_height;
 }
 
 GpuSdlTexture *gpu_sdl_scene_create_default_nordic_tile(GpuSdlDevice *dev)
@@ -383,9 +402,9 @@ bool gpu_sdl_scene_run_reflection_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer 
     gpu_sdl_scene_draw_sky(
         scene, pass, cmd, refl_cam, frame, aspect, false, &stats->reflection_draw_calls, NULL);
 
-    CityFrameUniforms refl_u = gpu_sdl_scene_build_city_frame_uniforms(scene, frame,
-        refl_cam->position, near_light_vp, far_light_vp, shadows_active, far_shadows_active, true,
-        false, GPU_SDL_REFLECTION_WIDTH);
+    CityFrameUniforms refl_u
+        = gpu_sdl_scene_build_city_frame_uniforms(scene, frame, refl_cam->position, near_light_vp,
+            far_light_vp, shadows_active, far_shadows_active, true, false, scene->reflection_width);
     gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->reflection_batch, refl_base_instance,
         refl_vp, &refl_u, frame, true, false, &stats->reflection_draw_calls, NULL, NULL);
 
@@ -559,8 +578,8 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
 
     fsu.object_lives_refl_texel[0] = object_life;
     fsu.object_lives_refl_texel[1] = object_traffic_life;
-    fsu.object_lives_refl_texel[2] = 1.0f / (float)GPU_SDL_REFLECTION_WIDTH;
-    fsu.object_lives_refl_texel[3] = 1.0f / (float)GPU_SDL_REFLECTION_HEIGHT;
+    fsu.object_lives_refl_texel[2] = 1.0f / (float)scene->reflection_width;
+    fsu.object_lives_refl_texel[3] = 1.0f / (float)scene->reflection_height;
 
     if (stamp_for_water) {
         gpu_sdl_wake_stamp_rect(scene->wake_stamp, fsu.stamp_rect);

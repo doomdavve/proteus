@@ -14,6 +14,7 @@ typedef struct {
     const char *capture_kind; // "live" for normal play, "scripted" for a driven run.
     const char *map_name;
     const char *preset_name;
+    const char *device_name; // The graphics device; NULL asks OpenGL.
     bool vsync, aa, fullscreen;
     bool waves, wake_objects, lighting, shadows, reflections;
     int window_width, window_height;

@@ -178,7 +178,7 @@ void profiler_draw_canvas(BoatUiCanvas *canvas, const Profiler *profiler,
     boat_ui_canvas_fallback_text(
         canvas, line, x + 10, y + 89, 14, (BoatColor) { 80, 190, 255, 255 });
 
-    snprintf(line, sizeof(line), "FPS observed %5.1f  raylib %3d  monitor %d Hz  samples %d/%d",
+    snprintf(line, sizeof(line), "FPS observed %5.1f  latest %3d  monitor %d Hz  samples %d/%d",
         snapshot->observed_fps, snapshot->raylib_fps, snapshot->monitor_refresh_rate,
         snapshot->sample_count, PROFILER_HISTORY_COUNT);
     boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 109, 14, raywhite);

@@ -198,7 +198,7 @@ static const char *gl_string(GLenum name)
 static void write_manifest(FILE *out, const BoatCapture *capture, const WakePerformanceInfo *info,
     const BoatCaptureSummary *summary, const char *timestamp)
 {
-    const char *renderer = gl_string(GL_RENDERER);
+    const char *renderer = info->device_name ? info->device_name : gl_string(GL_RENDERER);
     const char *version = gl_string(GL_VERSION);
     const char *vendor = gl_string(GL_VENDOR);
     double scale = info->display_scale > 0 ? info->display_scale : 1;

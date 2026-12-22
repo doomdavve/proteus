@@ -626,8 +626,9 @@ GpuSdlScene *gpu_sdl_scene_create(GpuSdlDevice *device)
     scene->grade = waterfront_grade(WATERFRONT_DAYLIGHT_DAY);
 
     if (!gpu_sdl_scene_create_shadow_targets(scene)
-        || !gpu_sdl_scene_create_reflection_targets(scene) || !create_scene_pipelines(scene)
-        || !upload_shared_assets(scene)) {
+        || !gpu_sdl_scene_create_reflection_targets(
+            scene, GPU_SDL_REFLECTION_WIDTH, GPU_SDL_REFLECTION_HEIGHT)
+        || !create_scene_pipelines(scene) || !upload_shared_assets(scene)) {
         gpu_sdl_scene_destroy(scene);
         return NULL;
     }

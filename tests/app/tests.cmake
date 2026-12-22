@@ -224,6 +224,22 @@ if(PROTEUS_GPU_TESTS)
     COMMAND wake_velocity --host deathmatch --location outer --port 24779 --frames 120)
   set_tests_properties(wake_velocity_host_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
     PASS_REGULAR_EXPRESSION "standard input closed; closing the room")
+  # The same interactive loop on SDL_GPU: a room, a scripted solo drive and a work session that
+  # saves on leaving.
+  add_test(NAME wake_velocity_host_sdl COMMAND wake_velocity --no-audio --renderer sdl
+    --host deathmatch --location outer --port 24780 --frames 120)
+  set_tests_properties(wake_velocity_host_sdl PROPERTIES
+    PASS_REGULAR_EXPRESSION "standard input closed; closing the room")
+  add_test(NAME wake_velocity_session_sdl COMMAND wake_velocity --no-audio --renderer sdl
+    --location basin --resolution 2x --hdr on --demo --frames 60
+    --frame-capture ${CMAKE_CURRENT_BINARY_DIR}/boat-session-sdl.png)
+  add_test(NAME wake_velocity_work_sdl COMMAND wake_velocity --no-audio --renderer sdl
+    --package proteus.outer-work --data-dir ${CMAKE_CURRENT_BINARY_DIR}/work-session-sdl
+    --frames 60)
+  set_tests_properties(wake_velocity_work_sdl PROPERTIES
+    PASS_REGULAR_EXPRESSION "Saved .*cargo-proteus.outer-work.sav at tick")
+  set_tests_properties(wake_velocity_host_sdl wake_velocity_session_sdl wake_velocity_work_sdl
+    PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60)
 endif()
 # Lua plugin P1: the reference plugin's outing at the outer location, and the modes it refuses.
 add_test(NAME wake_velocity_plugin_screenshot COMMAND wake_velocity --renderer cpu

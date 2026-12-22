@@ -4,7 +4,7 @@ Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13
 Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
 Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.1c (one interactive session loop on SDL_GPU).
+Next: RE4.1d (title, loading screen and launch on SDL; remove the OpenGL path).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -788,8 +788,24 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     and fullscreen, Windows and Linux were not exercised.
     *Known limit, fixed in RE4.1c:* with text input off, AltGr characters on Windows layouts and
     keypad digits gave no character under SDL.
-  - **RE4.1c One session loop:** run the interactive session on SDL_GPU; delete the separate SDL
-    preview loop.
+  - **RE4.1c One session loop (done 2026-12-22):** `--renderer sdl` runs the game's one session
+    loop; the separate preview loop is deleted. `wake_window_sdl.c` implements `WakeWindow` over
+    `ProteusSdlShell`, and `wake_window_raylib.c` forwards to it until RE4.1d. Both backends draw
+    the HUD, menu, help and console through the same `BoatUiCanvas` calls. Audio is still raylib's.
+    *Verified (macOS arm64, Metal, Debug):* `ctest --preset quick` 474/474 and `-L gpu` 41/41,
+    including new SDL room, 2x/HDR drive and work-save runs and a target resize check.
+    `--screenshot` output at 3 s is byte-identical to before (basin and outer, low and 2x; outer
+    with AA). Stills compared with OpenGL: basin, outer, work mode, 2x, HDR and AA. Synthetic
+    events on SDL covered the menu, help, console, profiler, chart, replay, mirror, live resize,
+    minimise/restore, fullscreen and quit; a two-boat room and an audio start/stop also ran.
+    Visible 900-frame demo intervals at low, p50/p95: sync 8.3/8.7 ms (120 Hz), 60 fps
+    16.7/16.8 ms, 120 fps 8.3/8.3 ms, uncapped 4.7/5.2 ms.
+    *Not verified:* motion quality, a real keyboard, mouse or trackpad, audible sound, moving
+    between displays, Windows and Linux.
+    *Differences from OpenGL:* no GPU times in performance reports, no `/work clock-report`, no
+    far-detail reduction (`--no-far-detail` has no effect), and hidden performance runs stay near
+    the display's pace even uncapped. At low resolution the harbour's building windows are smaller
+    and dimmer than on OpenGL; this predates RE4.1c and its cause is not known.
   - **RE4.1d Title and launch:** interactive title, loading screen and title/session return on SDL;
     `--renderer gpu` now means SDL_GPU (`sdl` stays an alias); remove the game's OpenGL path.
   - **RE4.1e Close:** guides, full verification and the manual input check.

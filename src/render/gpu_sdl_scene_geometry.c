@@ -1358,8 +1358,12 @@ static bool build_scene_batch(GpuSdlScene *scene, GpuSdlInstanceBatch *batch,
         }
     }
     if (post_water_phase && scene->props_mesh && scene->props_mesh->index_count > 0) {
-        if (!gpu_sdl_batch_add_matrix(
-                batch, MESH_PROPS, TEX_WHITE, true, identity, WHITE_COLOR, false)) {
+        // The caller has lit these colours; undo the gain an HDR target gives unlit surfaces.
+        float gain
+            = gpu_sdl_scene_hdr_active(scene) ? 1.0f + 0.35f * frame->lighting.window_light : 1.0f;
+        uint8_t level = (uint8_t)(255.0f / gain + 0.5f);
+        BoatColor tint = { level, level, level, 255 };
+        if (!gpu_sdl_batch_add_matrix(batch, MESH_PROPS, TEX_WHITE, true, identity, tint, true)) {
             return false;
         }
     }

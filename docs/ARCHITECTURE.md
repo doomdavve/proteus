@@ -128,6 +128,7 @@ windowed application and GPU/audio review targets still link pinned **raylib 6.0
   `proteus_bmfont`.
 - **Graphics and presentation:** Native builds now provide both the raylib-free `SDL_GPU` backend
   (`proteus_gpu_sdl` + `proteus_sdl_shell`, selectable via `--renderer sdl` in `wake_velocity`,
+  whose session loop and HUD code are shared by both backends,
   `boat_water_review`, `gpu_fixture` and `title_backdrop`, using runtime-loaded `SDL_shadercross`
   assets in `assets/shaders/sdl/generated/` and reporting `boat_gpu_timer` `has_gpu = false`) and
   the legacy raylib/`rlgl` OpenGL 3.3 backend (`proteus_render`, `proteus_gpu`, desktop GLAD;

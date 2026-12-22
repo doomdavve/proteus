@@ -72,7 +72,7 @@ else()
     wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c
-    wake_window_raylib.c wake_window.h)
+    wake_window_raylib.c wake_window_sdl.c wake_window_sdl.h wake_window.h)
   target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 endif()
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB

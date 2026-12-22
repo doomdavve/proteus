@@ -14,6 +14,17 @@
 // Nine-pixel rows leave room for descenders and a visible block cursor.
 enum { LOGO_CELL = 6, LINE_HEIGHT = 9, PAD = 4 };
 
+static const BoatUiFonts *console_fonts; // NULL measures with raylib's.
+
+void wake_console_use_fonts(const BoatUiFonts *fonts) { console_fonts = fonts; }
+
+// Only for measuring: it draws nothing with fonts of its own.
+static BoatUiCanvas measuring_canvas(void)
+{
+    return console_fonts ? (BoatUiCanvas) { .fonts = console_fonts }
+                         : boat_ui_canvas_rl_current(0, 0);
+}
+
 static int glyph_width_canvas(const BoatUiCanvas *canvas, char c)
 {
     char glyph[] = { c, 0 };
@@ -70,13 +81,13 @@ static unsigned wrapped_rows_canvas(
 
 static size_t wrap_text(const char *text, int width, bool monospace)
 {
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    BoatUiCanvas canvas = measuring_canvas();
     return wrap_text_canvas(&canvas, text, width, monospace);
 }
 
 static unsigned wrapped_rows(const WakeConsole *console, int width)
 {
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    BoatUiCanvas canvas = measuring_canvas();
     return wrapped_rows_canvas(&canvas, console, width);
 }
 
@@ -424,7 +435,7 @@ static WakeConsoleView console_view_canvas(
 
 WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height)
 {
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
+    BoatUiCanvas canvas = measuring_canvas();
     return console_view_canvas(&canvas, console, width, height);
 }
 

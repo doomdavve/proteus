@@ -1,6 +1,5 @@
 #include "wake_velocity/wake_velocity_menu.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 #include "wake_velocity/wake_velocity_input.h"
 
 #include <stddef.h>
@@ -147,13 +146,4 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
     int x = (WIDTH - hint_w) / 2, y = top + height + 3;
     boat_ui_canvas_fill_rect_i(canvas, x - 3, y - 1, hint_w + 6, 12, palette.shadow);
     boat_ui_canvas_text(canvas, hint, x, y + 1, 10, palette.hint);
-}
-
-void boat_menu_draw(
-    const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked, bool fullscreen)
-{
-    BeginMode2D(camera);
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(WIDTH, HEIGHT);
-    boat_menu_draw_canvas(&canvas, menu, mouse_steering, networked, fullscreen);
-    EndMode2D();
 }

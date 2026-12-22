@@ -16,7 +16,7 @@
 enum {
     GPU_SDL_SHADOW_MAP_SIZE = 1024,
     GPU_SDL_FAR_SHADOW_MAP_SIZE = 512,
-    GPU_SDL_REFLECTION_WIDTH = 160,
+    GPU_SDL_REFLECTION_WIDTH = 160, // Until gpu_sdl_scene_set_reflection_size.
     GPU_SDL_REFLECTION_HEIGHT = 120,
     GPU_SDL_NORDIC_TILE_SIZE = 256,
     GPU_SDL_GUST_WAVES = 4,
@@ -135,6 +135,8 @@ struct GpuSdlScene {
     SDL_GPUTexture *far_shadow_tex;
     SDL_GPUTexture *reflection_color_tex;
     SDL_GPUTexture *reflection_depth_tex;
+    int reflection_width;
+    int reflection_height;
 
     SDL_GPUTexture *hdr_color_tex;
     SDL_GPUTexture *bloom_tex[GPU_SDL_BLOOM_LEVELS];
@@ -278,7 +280,7 @@ void gpu_sdl_scene_draw_overcast(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     SDL_GPUCommandBuffer *cmd, bool target_is_hdr, GpuSdlSceneStats *stats);
 
 // Planar reflections, wake-stamp & water-history simulation, depth copy, and water pass.
-bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene);
+bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene, int width, int height);
 GpuSdlTexture *gpu_sdl_scene_create_default_nordic_tile(GpuSdlDevice *dev);
 bool gpu_sdl_scene_advance_water_sim(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
     const WaterfrontSceneFrame *frame, bool has_object_wakes, bool *out_history_active,

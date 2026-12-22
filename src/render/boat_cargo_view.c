@@ -386,3 +386,16 @@ WaterfrontLighting boat_cargo_view_work_lighting(WaterfrontLighting light)
     light.cpu_ambient = fmaxf(light.cpu_ambient, .8f * boat_clamp(light.window_light, 0, 1));
     return light;
 }
+
+BoatColor boat_cargo_view_lit(
+    const WaterfrontLighting *light, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color)
+{
+    BoatVec3 normal = boat_vec3_norm(boat_vec3_cross(boat_vec3_sub(b, a), boat_vec3_sub(c, a)));
+    float brightness = light->cpu_ambient
+        + light->cpu_direct
+            * fmaxf(0, boat_vec3_dot(normal, waterfront_lighting_light_direction(light)));
+    color.r = (unsigned char)(color.r * boat_clamp(brightness * light->cpu_tint.x, 0, 1));
+    color.g = (unsigned char)(color.g * boat_clamp(brightness * light->cpu_tint.y, 0, 1));
+    color.b = (unsigned char)(color.b * boat_clamp(brightness * light->cpu_tint.z, 0, 1));
+    return color;
+}

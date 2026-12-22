@@ -6,6 +6,7 @@
 #include "platform/boat_image.h"
 #include "platform/sdl_shell.h"
 #include "render/boat_archipelago_view.h"
+#include "render/boat_cargo_view.h"
 #include "render/boat_water_mesh.h"
 #include "render/gpu_sdl_device.h"
 #include "render/gpu_sdl_mesh.h"
@@ -50,6 +51,8 @@ struct WakeSdlRenderer {
     float hour;
     bool hour_set;
     char label[64];
+    GpuSdlSceneStats stats;
+    bool frame_open;
 };
 
 static void set_error(char *buf, size_t size, const char *msg)
@@ -121,60 +124,64 @@ static size_t mesh_vertex_count(const Mesh3D *m)
     return (size_t)max_idx + 1u;
 }
 
-static bool combine_props_mesh(WakeSdlRenderer *r, const BoatViewProps *props, Mesh3D *out_mesh)
+// Joins the view's solids and decal into one mesh, lit for the frame like the OpenGL renderer.
+static bool combine_props_mesh(WakeSdlRenderer *r, const BoatViewProps *props,
+    const WaterfrontLighting *lighting, Mesh3D *out_mesh)
 {
     *out_mesh = (Mesh3D) { 0 };
     if (!props) {
         return false;
     }
-    const Mesh3D *a = props->solids;
-    const Mesh3D *b = props->decal;
-    size_t a_t = (a && a->triangle_count > 0) ? a->triangle_count : 0;
-    size_t b_t = (b && b->triangle_count > 0) ? b->triangle_count : 0;
-    if (a_t == 0 && b_t == 0) {
+    const Mesh3D *parts[] = { props->solids, props->decal };
+    size_t vertices = 0;
+    size_t triangles = 0;
+    for (int part = 0; part < 2; ++part) {
+        vertices += mesh_vertex_count(parts[part]);
+        triangles += parts[part] ? parts[part]->triangle_count : 0;
+    }
+    if (triangles == 0) {
         return false;
     }
-    if (b_t == 0) {
-        *out_mesh = *a;
-        return true;
-    }
-    if (a_t == 0) {
-        *out_mesh = *b;
-        return true;
-    }
-    size_t a_v = mesh_vertex_count(a);
-    size_t b_v = mesh_vertex_count(b);
-    size_t total_v = a_v + b_v;
-    size_t total_t = a_t + b_t;
-    if (total_v > r->props_vertex_cap) {
-        BoatVec3 *nv = realloc(r->props_vertices, total_v * sizeof(*nv));
-        if (!nv) {
+    if (vertices > r->props_vertex_cap) {
+        BoatVec3 *grown = realloc(r->props_vertices, vertices * sizeof(*grown));
+        if (!grown) {
             return false;
         }
-        r->props_vertices = nv;
-        r->props_vertex_cap = total_v;
+        r->props_vertices = grown;
+        r->props_vertex_cap = vertices;
     }
-    if (total_t > r->props_triangle_cap) {
-        Triangle3D *nt = realloc(r->props_triangles, total_t * sizeof(*nt));
-        if (!nt) {
+    if (triangles > r->props_triangle_cap) {
+        Triangle3D *grown = realloc(r->props_triangles, triangles * sizeof(*grown));
+        if (!grown) {
             return false;
         }
-        r->props_triangles = nt;
-        r->props_triangle_cap = total_t;
+        r->props_triangles = grown;
+        r->props_triangle_cap = triangles;
     }
-    memcpy(r->props_vertices, a->vertices, a_v * sizeof(BoatVec3));
-    memcpy(r->props_vertices + a_v, b->vertices, b_v * sizeof(BoatVec3));
-    memcpy(r->props_triangles, a->triangles, a_t * sizeof(Triangle3D));
-    for (size_t i = 0; i < b_t; ++i) {
-        Triangle3D tri = b->triangles[i];
-        tri.vertices[0] += (unsigned int)a_v;
-        tri.vertices[1] += (unsigned int)a_v;
-        tri.vertices[2] += (unsigned int)a_v;
-        r->props_triangles[a_t + i] = tri;
+    WaterfrontLighting work = boat_cargo_view_work_lighting(*lighting);
+    size_t base = 0;
+    size_t count = 0;
+    for (int part = 0; part < 2; ++part) {
+        size_t part_vertices = mesh_vertex_count(parts[part]);
+        if (part_vertices == 0) {
+            continue;
+        }
+        memcpy(r->props_vertices + base, parts[part]->vertices, part_vertices * sizeof(BoatVec3));
+        for (size_t i = 0; i < parts[part]->triangle_count; ++i) {
+            Triangle3D triangle = parts[part]->triangles[i];
+            for (int k = 0; k < 3; ++k) {
+                triangle.vertices[k] += (unsigned int)base;
+            }
+            triangle.color = boat_cargo_view_lit(&work, r->props_vertices[triangle.vertices[0]],
+                r->props_vertices[triangle.vertices[1]], r->props_vertices[triangle.vertices[2]],
+                triangle.color);
+            r->props_triangles[count++] = triangle;
+        }
+        base += part_vertices;
     }
     out_mesh->vertices = r->props_vertices;
     out_mesh->triangles = r->props_triangles;
-    out_mesh->triangle_count = total_t;
+    out_mesh->triangle_count = count;
     return true;
 }
 
@@ -258,7 +265,6 @@ WakeSdlRenderer *wake_sdl_renderer_create(
     if (r->nordic) {
         gpu_sdl_scene_set_nordic_options(r->scene, config->nordic_options);
     }
-    gpu_sdl_scene_set_far_water_enabled(r->scene, config->far_detail);
     if (r->gpu_aa) {
         (void)gpu_sdl_scene_set_aa_enabled(r->scene, true);
     } else if (r->hdr_requested) {
@@ -317,44 +323,57 @@ void wake_sdl_renderer_destroy(WakeSdlRenderer *r)
     free(r);
 }
 
-bool wake_sdl_renderer_poll(
-    WakeSdlRenderer *r, int *out_window_w, int *out_window_h, bool *out_minimized)
+ProteusSdlShell *wake_sdl_renderer_shell(WakeSdlRenderer *r) { return &r->shell; }
+
+const BoatUiFonts *wake_sdl_renderer_fonts(const WakeSdlRenderer *r) { return &r->fonts; }
+
+void wake_sdl_renderer_device(const WakeSdlRenderer *r, char *out, size_t size)
 {
-    if (!r) {
-        return false;
-    }
-    ProteusSdlFrameEvents ev = { 0 };
-    bool alive = proteus_sdl_shell_poll_events(&r->shell, NULL, &ev);
-    int win_w = ev.pixel_width > 0 ? ev.pixel_width : r->logical_width;
-    int win_h = ev.pixel_height > 0 ? ev.pixel_height : r->logical_height;
-    if (out_window_w) {
-        *out_window_w = win_w;
-    }
-    if (out_window_h) {
-        *out_window_h = win_h;
-    }
-    if (out_minimized) {
-        *out_minimized = ev.minimized;
-    }
-    if (alive && !ev.minimized) {
-        BoatScreenMetrics next
-            = boat_screen_metrics(r->resolution, r->logical_width, r->logical_height, win_w, win_h);
-        if (next.scene_width != r->layout.scene_width
-            || next.scene_height != r->layout.scene_height) {
-            if (gpu_sdl_device_resize_targets(r->device, next.scene_width, next.scene_height)) {
-                r->layout = next;
-                update_label(r);
-            }
-        } else {
-            r->layout = next;
-        }
-    }
-    return alive;
+    GpuSdlDeviceInfo info = gpu_sdl_device_info(r->device);
+    snprintf(out, size, "SDL_GPU %s%s%s", info.driver, info.device_name[0] ? " / " : "",
+        info.device_name);
 }
 
-BoatScreenMetrics wake_sdl_renderer_layout(const WakeSdlRenderer *r)
+void wake_sdl_renderer_counts(const WakeSdlRenderer *r, unsigned *draw_calls, size_t *triangles)
 {
-    return r ? r->layout : (BoatScreenMetrics) { 0 };
+    *draw_calls = r->stats.draw_calls;
+    *triangles = r->stats.triangles;
+}
+
+void wake_sdl_renderer_reflection_size(const WakeSdlRenderer *r, int *width, int *height)
+{
+    gpu_sdl_scene_reflection_size(r->scene, width, height);
+}
+
+bool wake_sdl_renderer_resize(WakeSdlRenderer *r, const BoatScreenMetrics *layout)
+{
+    if (!gpu_sdl_device_resize_targets(r->device, layout->scene_width, layout->scene_height)
+        || !gpu_sdl_scene_set_reflection_size(
+            r->scene, layout->reflection_width, layout->reflection_height)) {
+        r->layout.destination = layout->destination;
+        return false;
+    }
+    r->layout = *layout;
+    return true;
+}
+
+bool wake_sdl_renderer_set_vsync(WakeSdlRenderer *r, bool vsync)
+{
+    return gpu_sdl_device_set_vsync(r->device, vsync);
+}
+
+void wake_sdl_renderer_set_water_layer(WakeSdlRenderer *r, int layer)
+{
+    gpu_sdl_scene_set_far_water_enabled(r->scene, layer < 1);
+    gpu_sdl_scene_set_water_atlas_enabled(r->scene, layer < 2);
+    gpu_sdl_scene_set_scene_depth_enabled(r->scene, layer < 2);
+    gpu_sdl_scene_set_water_history_enabled(r->scene, layer < 3);
+    gpu_sdl_scene_set_wake_stamp_enabled(r->scene, layer < 4);
+}
+
+void wake_sdl_renderer_set_ambient_occlusion(WakeSdlRenderer *r, bool enabled)
+{
+    gpu_sdl_scene_set_ambient_occlusion_enabled(r->scene, enabled);
 }
 
 const char *wake_sdl_renderer_label(const WakeSdlRenderer *r)
@@ -365,16 +384,6 @@ const char *wake_sdl_renderer_label(const WakeSdlRenderer *r)
 bool wake_sdl_renderer_hdr_active(const WakeSdlRenderer *r)
 {
     return r && r->scene && gpu_sdl_scene_hdr_active(r->scene);
-}
-
-void wake_sdl_renderer_set_lighting(WakeSdlRenderer *r, float daylight, float hour, bool hour_set)
-{
-    if (!r) {
-        return;
-    }
-    r->daylight = daylight;
-    r->hour = hour;
-    r->hour_set = hour_set;
 }
 
 bool wake_sdl_renderer_init_minimap(WakeSdlRenderer *r, const BoatMinimap *minimap)
@@ -418,14 +427,13 @@ BoatUiTexture wake_sdl_renderer_rearview_texture(const WakeSdlRenderer *r)
     return (r && r->rearview) ? gpu_sdl_ui_rearview_texture(r->rearview) : (BoatUiTexture) { 0 };
 }
 
-BoatUiTexture wake_sdl_renderer_scene_texture(const WakeSdlRenderer *r)
-{
-    return (r && r->ui) ? gpu_sdl_ui_scene_texture(r->ui) : (BoatUiTexture) { 0 };
-}
-
 bool wake_sdl_renderer_begin_frame(WakeSdlRenderer *r)
 {
-    return r && r->device && gpu_sdl_device_begin_frame(r->device);
+    r->frame_open = gpu_sdl_device_begin_frame(r->device);
+    if (!r->frame_open) {
+        fprintf(stderr, "SDL GPU frame failed: %s\n", gpu_sdl_device_error(r->device));
+    }
+    return r->frame_open;
 }
 
 bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
@@ -506,7 +514,7 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
     gpu_sdl_scene_set_overcast(r->scene, boat_view_overcast(view, world));
 
     Mesh3D props_mesh = { 0 };
-    bool has_props = combine_props_mesh(r, view->props, &props_mesh);
+    bool has_props = combine_props_mesh(r, view->props, &frame.lighting, &props_mesh);
     gpu_sdl_scene_set_props_mesh(r->scene, has_props ? &props_mesh : NULL);
 
     // Select rest water mesh: basin needs full basin surface; mapped uses near wave patch when
@@ -521,7 +529,7 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
             : boat_water_patch(&r->water_cache, map, world_center);
     }
 
-    if (!gpu_sdl_scene_render(r->scene, &frame, water_mesh, NULL)) {
+    if (!gpu_sdl_scene_render(r->scene, &frame, water_mesh, &r->stats)) {
         fprintf(stderr, "SDL GPU scene render failed: %s\n", gpu_sdl_device_error(r->device));
         return false;
     }
@@ -538,99 +546,79 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
     return true;
 }
 
-BoatUiCanvas *wake_sdl_renderer_begin_overlay(WakeSdlRenderer *r, int *out_width, int *out_height)
+static const BoatColor opaque_white = { 255, 255, 255, 255 };
+
+BoatUiCanvas *wake_sdl_renderer_begin_hud(WakeSdlRenderer *r)
 {
-    if (!r || !r->ui) {
+    BoatUiCanvas *canvas
+        = gpu_sdl_ui_begin_overlay(r->ui, r->layout.overlay_width, r->layout.overlay_height);
+    if (canvas && r->resolution == BOAT_RESOLUTION_LOW) {
+        // The scene is rendered mirrored, like every GPU scene.
+        BoatUiTexture scene = gpu_sdl_ui_scene_texture(r->ui);
+        boat_ui_canvas_draw_texture(canvas, scene,
+            (BoatRect) { 0, 0, -(float)scene.width, (float)scene.height },
+            (BoatRect) { 0, 0, (float)canvas->width, (float)canvas->height }, opaque_white, false);
+    }
+    return canvas;
+}
+
+bool wake_sdl_renderer_end_hud(WakeSdlRenderer *r) { return gpu_sdl_ui_end_overlay(r->ui); }
+
+BoatUiTexture wake_sdl_renderer_frame_texture(const WakeSdlRenderer *r)
+{
+    return r->resolution == BOAT_RESOLUTION_LOW ? gpu_sdl_ui_overlay_texture(r->ui)
+                                                : (BoatUiTexture) { 0 };
+}
+
+BoatUiCanvas *wake_sdl_renderer_begin_screen(WakeSdlRenderer *r, bool capture, BoatColor clear)
+{
+    const ProteusSdlWindowState *window = proteus_sdl_shell_state(&r->shell);
+    if (window->minimized && !capture) {
         return NULL;
     }
-    int ow = r->layout.overlay_width > 0 ? r->layout.overlay_width : r->logical_width;
-    int oh = r->layout.overlay_height > 0 ? r->layout.overlay_height : r->logical_height;
-    if (out_width) {
-        *out_width = ow;
-    }
-    if (out_height) {
-        *out_height = oh;
-    }
-    return gpu_sdl_ui_begin_overlay(r->ui, ow, oh);
-}
-
-bool wake_sdl_renderer_end_overlay(WakeSdlRenderer *r)
-{
-    return r && r->ui && gpu_sdl_ui_end_overlay(r->ui);
-}
-
-bool wake_sdl_renderer_present(WakeSdlRenderer *r, bool draw_overlay, BoatColor clear_color)
-{
-    if (!r || !r->ui) {
-        return false;
-    }
-    // gpu_sdl_scene renders horizontally mirrored into device->color_target -> scene_flip_x = true.
-    return gpu_sdl_ui_present_scene_and_overlay(r->ui, &r->layout, true, draw_overlay, clear_color);
-}
-
-BoatUiCanvas *wake_sdl_renderer_begin_swapchain(
-    WakeSdlRenderer *r, bool clear, BoatColor clear_color, int *out_width, int *out_height)
-{
-    if (!r || !r->ui) {
+    int width = window->pixel_width, height = window->pixel_height;
+    bool layered = r->resolution != BOAT_RESOLUTION_LOW;
+    if (layered
+        && !(capture
+                ? gpu_sdl_ui_compose_scene_and_overlay(r->ui, width, height, r->layout.destination,
+                      true, r->layout.scene_filtered, true, clear)
+                : gpu_sdl_ui_present_scene_and_overlay(r->ui, &r->layout, true, true, clear))) {
         return NULL;
     }
-    return gpu_sdl_ui_begin_swapchain(r->ui, clear, clear_color, out_width, out_height);
+    BoatUiCanvas *canvas = capture
+        ? gpu_sdl_ui_begin_composite(r->ui, width, height, !layered, clear, GPU_SDL_UI_BLEND_ALPHA)
+        : gpu_sdl_ui_begin_swapchain(r->ui, !layered, clear, NULL, NULL);
+    if (canvas && !layered) {
+        BoatUiTexture frame = gpu_sdl_ui_overlay_texture(r->ui);
+        boat_ui_canvas_draw_texture(canvas, frame,
+            (BoatRect) { 0, 0, (float)frame.width, (float)frame.height }, r->layout.destination,
+            opaque_white, false);
+    }
+    return canvas;
 }
 
-bool wake_sdl_renderer_end_swapchain(WakeSdlRenderer *r)
-{
-    return r && r->ui && gpu_sdl_ui_end_swapchain(r->ui);
-}
-
-bool wake_sdl_renderer_compose_screenshot(
-    WakeSdlRenderer *r, bool draw_overlay, BoatColor clear_color)
-{
-    if (!r || !r->ui) {
-        return false;
-    }
-    int cw = r->layout.scene_width > 0 ? r->layout.scene_width : r->logical_width;
-    int ch = r->layout.scene_height > 0 ? r->layout.scene_height : r->logical_height;
-    BoatRect dst = { 0.0f, 0.0f, (float)cw, (float)ch };
-    // scene_flip_x = true un-mirrors the 3D scene while keeping the premultiplied overlay
-    // unflipped.
-    return gpu_sdl_ui_compose_scene_and_overlay(
-        r->ui, cw, ch, dst, true, false, draw_overlay, clear_color);
-}
-
-BoatUiCanvas *wake_sdl_renderer_begin_composite_overlay(
-    WakeSdlRenderer *r, int *out_width, int *out_height)
-{
-    if (!r || !r->ui) {
-        return NULL;
-    }
-    int cw = r->layout.scene_width > 0 ? r->layout.scene_width : r->logical_width;
-    int ch = r->layout.scene_height > 0 ? r->layout.scene_height : r->logical_height;
-    if (out_width) {
-        *out_width = cw;
-    }
-    if (out_height) {
-        *out_height = ch;
-    }
-    return gpu_sdl_ui_begin_composite(
-        r->ui, cw, ch, false, (BoatColor) { 0, 0, 0, 0 }, GPU_SDL_UI_BLEND_ALPHA);
-}
-
-bool wake_sdl_renderer_end_composite_overlay(WakeSdlRenderer *r)
-{
-    return r && r->ui && gpu_sdl_ui_end_composite(r->ui);
-}
+bool wake_sdl_renderer_end_screen(WakeSdlRenderer *r) { return gpu_sdl_ui_end_swapchain(r->ui); }
 
 bool wake_sdl_renderer_end_frame(WakeSdlRenderer *r)
 {
-    return r && r->device && gpu_sdl_device_end_frame(r->device);
-}
-
-bool wake_sdl_renderer_end_frame_readback_png(WakeSdlRenderer *r, const char *png_path)
-{
-    if (!r || !r->ui || !png_path) {
+    if (!r->frame_open) {
+        return true;
+    }
+    r->frame_open = false;
+    if (!gpu_sdl_device_end_frame(r->device)) {
+        fprintf(stderr, "SDL GPU present failed: %s\n", gpu_sdl_device_error(r->device));
         return false;
     }
+    if (!proteus_sdl_shell_state(&r->shell)->minimized) {
+        gpu_sdl_device_wait_swapchain(r->device);
+    }
+    return true;
+}
+
+bool wake_sdl_renderer_end_capture(WakeSdlRenderer *r, const char *png_path)
+{
     BoatImage img = { 0 };
+    r->frame_open = false;
     if (!gpu_sdl_ui_end_frame_readback_composite(r->ui, &img)) {
         fprintf(stderr, "SDL GPU readback failed: %s\n", gpu_sdl_device_error(r->device));
         return false;
@@ -640,7 +628,12 @@ bool wake_sdl_renderer_end_frame_readback_png(WakeSdlRenderer *r, const char *pn
     return ok;
 }
 
-double wake_sdl_renderer_now_seconds(void) { return (double)proteus_sdl_clock_now_ns() * 1e-9; }
+bool wake_sdl_renderer_compose_screenshot(WakeSdlRenderer *r, BoatColor clear)
+{
+    int width = r->layout.scene_width, height = r->layout.scene_height;
+    return gpu_sdl_ui_compose_scene_and_overlay(r->ui, width, height,
+        (BoatRect) { 0, 0, (float)width, (float)height }, true, false, false, clear);
+}
 
 bool wake_sdl_title_screenshot(
     const BoatTitleSettings *settings, double time, const char *path, const BoatTitleCapture *cap)

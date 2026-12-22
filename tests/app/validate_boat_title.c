@@ -45,7 +45,7 @@ bool wake_window_begin_frame(WakeWindow *window)
     (void)window;
     abort();
 }
-void wake_window_present(void) { abort(); }
+bool wake_window_present(void) { abort(); }
 void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
 {
     (void)window;

@@ -793,9 +793,8 @@ static uint32_t fnv1a_32(const uint8_t *data, size_t size)
     return h;
 }
 
-static int check_rendered_image(const BoatImage *img, int *out_distinct)
+static int check_rendered_pixels(const BoatImage *img, int *out_distinct)
 {
-    CHECK(img->width == 320 && img->height == 200);
     uint8_t seen[4096] = { 0 };
     int distinct = 0;
     int sky_blue_pixels = 0;
@@ -825,6 +824,12 @@ static int check_rendered_image(const BoatImage *img, int *out_distinct)
         *out_distinct = distinct;
     }
     return 0;
+}
+
+static int check_rendered_image(const BoatImage *img, int *out_distinct)
+{
+    CHECK(img->width == 320 && img->height == 200);
+    return check_rendered_pixels(img, out_distinct);
 }
 
 static int check_rearview_image(const BoatImage *img, int *out_distinct)
@@ -868,12 +873,14 @@ typedef struct MockUiStats {
     int scissors_pushed;
     int scissors_popped;
     int console_blurs;
+    BoatRect last_fill;
+    BoatRect last_scissor;
 } MockUiStats;
 
 static void mock_fill_rect(void *ctx, BoatRect rect, BoatColor color)
 {
-    (void)rect;
     (void)color;
+    ((MockUiStats *)ctx)->last_fill = rect;
     ((MockUiStats *)ctx)->fill_rects++;
 }
 
@@ -940,7 +947,7 @@ static void mock_draw_texture(
 
 static void mock_begin_scissor(void *ctx, BoatRect rect)
 {
-    (void)rect;
+    ((MockUiStats *)ctx)->last_scissor = rect;
     ((MockUiStats *)ctx)->scissors_pushed++;
 }
 
@@ -1030,7 +1037,22 @@ static int test_ui_canvas_scissor_and_quads(void)
     CHECK(
         !boat_bmfont_resolve_page_path("fonts/m5x7.fnt", "sub/a.png", resolved, sizeof(resolved)));
 
-    // 4. Drive raylib-free HUD, course HUD, voyage HUD, and profiler against a mock canvas.
+    // 4. A view places a panel's own grid on the canvas, scissor included.
+    MockUiStats view_stats = { 0 };
+    BoatUiCanvas screen = { .ops = &mock_ui_ops, .ctx = &view_stats, .width = 1280, .height = 800 };
+    BoatUiCanvas view = boat_ui_canvas_view(&screen, 100.0f, 40.0f, 3.0f);
+    boat_ui_canvas_fill_rect(&view, (BoatRect) { 10, 20, 30, 5 }, (BoatColor) { 1, 2, 3, 255 });
+    BoatRect fill = view_stats.last_fill;
+    CHECK(fill.x == 130 && fill.y == 100 && fill.width == 90 && fill.height == 15);
+    boat_ui_canvas_begin_scissor(&view, (BoatRect) { 1, 2, 4, 6 });
+    boat_ui_canvas_end_scissor(&view);
+    BoatRect scissor = view_stats.last_scissor;
+    CHECK(scissor.x == 103 && scissor.y == 46 && scissor.width == 12 && scissor.height == 18);
+    boat_ui_canvas_fill_rect(&screen, (BoatRect) { 10, 20, 30, 5 }, (BoatColor) { 1, 2, 3, 255 });
+    fill = view_stats.last_fill;
+    CHECK(fill.x == 10 && fill.y == 20 && fill.width == 30 && fill.height == 5);
+
+    // 5. Drive raylib-free HUD, course HUD, voyage HUD, and profiler against a mock canvas.
     MockUiStats stats = { 0 };
     BoatUiFonts fake_fonts = {
         .fallback = {
@@ -1249,6 +1271,39 @@ static int check_ui_image_opaque_non_blank(
     if (out_distinct) {
         *out_distinct = distinct;
     }
+    return 0;
+}
+
+// What a live window resize and a frame limit change do between two frames of a session.
+static int check_live_resize(ProteusSdlShell *shell, GpuSdlDevice *device, GpuSdlScene *scene,
+    const WaterfrontSceneFrame *frame, const Mesh3D *water)
+{
+    static const int sizes[][2] = { { 640, 400 }, { 750, 350 }, { 320, 200 } };
+    for (int i = 0; i < 3; ++i) {
+        int width = sizes[i][0];
+        int height = sizes[i][1];
+        CHECK(gpu_sdl_device_set_vsync(device, i % 2 != 0));
+        CHECK(gpu_sdl_device_resize_targets(device, width, height));
+        CHECK(gpu_sdl_scene_set_reflection_size(scene, width, height));
+        ProteusSdlFrameEvents events;
+        (void)proteus_sdl_shell_poll_events(shell, NULL, &events);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(!gpu_sdl_scene_set_reflection_size(scene, 64, 64)); // A frame is using it.
+        GpuSdlSceneStats stats = { 0 };
+        CHECK(gpu_sdl_scene_render(scene, frame, water, &stats));
+        BoatImage image = { 0 };
+        CHECK(gpu_sdl_device_end_frame_readback(device, &image));
+        int distinct = 0;
+        CHECK(image.width == width && image.height == height);
+        CHECK(check_rendered_pixels(&image, &distinct) == 0);
+        boat_image_free(&image);
+        int reflection_width = 0;
+        int reflection_height = 0;
+        gpu_sdl_scene_reflection_size(scene, &reflection_width, &reflection_height);
+        CHECK(reflection_width == width && reflection_height == height);
+        gpu_sdl_device_wait_swapchain(device);
+    }
+    CHECK(!gpu_sdl_scene_set_reflection_size(scene, 0, 200));
     return 0;
 }
 
@@ -1950,6 +2005,8 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     if (hud_2x_path && hud_2x_path[0] != '\0') {
         CHECK(boat_image_save_png_file(&img_hud2x, hud_2x_path));
     }
+
+    CHECK(check_live_resize(&shell, device, scene, &frame, water_mesh) == 0);
 
     printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d hdr=%d(post=%u) "
            "fallback=%d(graded_post=%u) aa=%d(post=%u) rearview=%dx%d(distinct=%d) "

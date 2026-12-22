@@ -41,5 +41,9 @@ void boat_cargo_view_water(const BoatCargoView *v, BoatModel *m);
 // unchanged. The floor follows shared occupied/night intensity, so day (window_light 0) is
 // bit-identical and night keeps its tint. Returned by value; the argument is not modified.
 WaterfrontLighting boat_cargo_view_work_lighting(WaterfrontLighting light);
+// COLOR of the flat triangle ABC under LIGHT (from boat_cargo_view_work_lighting): the CPU
+// flat-material frame policy, which both GPU renderers use for the work solids.
+BoatColor boat_cargo_view_lit(
+    const WaterfrontLighting *light, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatColor color);
 
 #endif

@@ -119,6 +119,7 @@ void gpu_sdl_scene_set_light_cluster_reference(GpuSdlScene *scene, bool enabled)
 void gpu_sdl_scene_set_ambient_occlusion_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_emissive_hdr(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_overcast(GpuSdlScene *scene, float overcast);
+// Extra geometry over the scene, in colours the caller has already lit.
 void gpu_sdl_scene_set_props_mesh(GpuSdlScene *scene, const Mesh3D *props_mesh);
 
 // HDR (RGBA16F + 3-level bloom + WaterfrontGrade), 4x4 AA supersampling, and grade controls.
@@ -140,6 +141,9 @@ float gpu_sdl_scene_bloom_strength(const GpuSdlScene *scene);
 
 // Water, reflection, wake-stamp, water-history, Nordic, and RGBA8 fallback controls.
 void gpu_sdl_scene_set_reflections_enabled(GpuSdlScene *scene, bool enabled);
+// Resize the planar reflection (160x120 at first); failure keeps it. Not while a frame is active.
+bool gpu_sdl_scene_set_reflection_size(GpuSdlScene *scene, int width, int height);
+void gpu_sdl_scene_reflection_size(const GpuSdlScene *scene, int *width, int *height);
 void gpu_sdl_scene_set_scene_depth_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_water_atlas_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_far_water_enabled(GpuSdlScene *scene, bool enabled);

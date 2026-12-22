@@ -39,6 +39,4 @@ BoatMenuChoice boat_menu_update(
     BoatMenu *menu, const BoatAppInput *input, Camera2D camera, float dt);
 void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mouse_steering,
     bool networked, bool fullscreen);
-void boat_menu_draw(
-    const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked, bool fullscreen);
 #endif

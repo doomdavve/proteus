@@ -50,6 +50,8 @@ bool wake_console_complete(WakeConsole *console, bool reverse);
 bool wake_console_paste(WakeConsole *console, const char *text);
 bool wake_console_input(
     WakeConsole *console, HostKey key, int character, char *out, size_t capacity);
+// Lay the console out with FONTS, which must stay loaded; NULL returns to raylib's.
+void wake_console_use_fonts(const BoatUiFonts *fonts);
 WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height);
 // Take the frame's keys, characters and wheel. True when OUT receives a submitted line. While the
 // console is open it is an active text field.
