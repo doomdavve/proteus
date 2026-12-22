@@ -414,6 +414,7 @@ static int check_controls(ProteusSdlShell *shell)
     CHECK(!proteus_sdl_clipboard_get(text, sizeof(text)) && text[0] == '\0');
 
     ProteusSdlFrameEvents events;
+    CHECK(SDL_ShowWindow(shell->window)); // A hidden window doesn't go fullscreen.
     CHECK(proteus_sdl_shell_set_min_size(shell, 200, 100));
     CHECK(SDL_SetWindowSize(shell->window, 400, 260));
     proteus_sdl_shell_poll_events(shell, NULL, &events);
