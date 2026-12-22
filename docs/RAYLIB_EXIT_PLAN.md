@@ -1,10 +1,10 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
-Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+RE4.1 (platform loop and files): implementation complete (2026-12-22), manual title/keyboard/audio check pending. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
+Open: RE4–RE5 migration (SDL3 audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.1e (guides, full verification and the manual input check).
+Next: RE4.2 (audio device on `SDL_AudioStream`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -849,7 +849,26 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     look and feel of the session on macOS, no wider.
     *Not verified:* the title and the change to and from a session watched by eye, real keyboard and
     mouse in the title, Windows and Linux.
-  - **RE4.1e Close:** guides, full verification and the manual input check.
+  - **RE4.1e Close (done 2026-12-22, but for the manual check):** packages ship SDL3's and stb's notices
+    beside raylib's, the title credits name SDL3, and packaging CI checks that the SDL shaders are
+    there. `--verbose` prints the window system and GPU driver; the Linux smoke steps now look for
+    that line under Weston and Xvfb with Mesa's software Vulkan driver, in qualification runs only. The
+    platform guides give Metal, D3D12 and Vulkan as requirements. A review of the branch removed
+    `boat_gpu_timer.h` and shell functions nothing used.
+    Fixed on the way: SDL gives a hidden window no focus, so `--performance-report` had measured a
+    paused session (0 ticks) since RE4.1 moved it to SDL; `wake_velocity_report_gpu` now guards
+    it. Hidden SDL reports made before this fix show a still boat.
+    *Ran (macOS arm64, Metal):* Debug build without warnings. Full suite without worldgen, `-j 8`:
+    753 of 754, including the loopback UDP ones. `wake_velocity_work_gpu` failed once: its session did
+    not advance a tick, probably because the window never got the focus. It passed in the two full runs
+    before that and five times alone, and `-L gpu` alone passed. The macOS package, built from Release, moved out of the tree and run from another directory with its
+    build directory deleted: 60 GPU demo frames and a CPU screenshot of outer, both looked at.
+    Release, visible 600-frame outer demo at default settings on a 120 Hz display, two runs: frame
+    interval p50/p95/p99 8.32/9.07/9.29 and 8.32/9.11/9.36 ms, one first frame of 107 to 116 ms.
+    Reports use a hidden window, so that build had one line changed to show it.
+    *Open:* the user's manual check of the title, real keyboard and mouse, and audible sound;
+    compiling and running on Windows and Linux; tests with visible windows need the desktop focus; the changed CI steps, which have not run; a lost
+    GPU device ends the session or title instead of being recreated.
 - **RE4.2 PCM/device (`SDL_AudioStream`):** Isolate stream/device lifecycle, format/rate
   conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`
   on SDL3 `SDL_AudioStream` (`miniaudio` as documented fallback if needed). Route SunVox output

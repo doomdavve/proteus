@@ -61,8 +61,9 @@ core/net/scenery/plugin/work-session/server/bot/bake targets and boundary/link g
 Milestone RE3 (raylib-free `proteus_scene`/`proteus_sdl_shell`/`proteus_gpu_sdl` 3D/water/HDR/UI
 renderer, offline `SDL_shadercross` runtime-loaded shaders, the `SDL_GPU` renderer of `wake_velocity`,
 ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
-files and audio) is in progress, native only: the game now runs on SDL3 + `SDL_GPU` alone, with
-raylib left for its audio. The browser build is out of scope for now. Music
+files and audio) is in progress, native only: RE4.1 is implemented, so the game runs on SDL3 +
+`SDL_GPU` alone with raylib left for its audio; its manual check, Windows and Linux are open, and
+the audio device (RE4.2) is next. The browser build is out of scope for now. Music
 retains SunVox and retires XM. Existing
 graphics, music and platform acceptance loops remain with their owners.
 
