@@ -3909,7 +3909,8 @@ static void prepare_water_history(WaterfrontGpuScene *scene, const WaterfrontSce
         .water = scene->water.vaoId ? &scene->water : NULL,
         .water_more = water_more_bound(scene) ? scene->water_more : NULL,
         .water_more_count = water_more_bound(scene) ? scene->water_more_count : 0,
-        .shore_foam = scene->water_atlas.id != 0 ? scene->shore_foam[0] : 0,
+        .shore_foam
+        = !frame->boating_basin && scene->water_atlas.id != 0 ? scene->shore_foam[0] : 0,
     };
     // Hull discs in a fixed slot order: the player, then the rivals.
     const Transform3D *hulls[1 + WATERFRONT_RIVALS] = { &frame->player.hull };
@@ -3961,7 +3962,7 @@ static void draw_water(
         rlEnableTexture(scene->scene_depth.depth.id);
         rlActiveTextureSlot(0);
     }
-    int atlas = scene->water_atlas.id != 0 && !scene->water_atlas_disabled;
+    int atlas = !frame->boating_basin && scene->water_atlas.id != 0 && !scene->water_atlas_disabled;
     SetShaderValue(scene->water_shader, cached_location(scene->water_shader, "atlasEnabled"),
         &atlas, SHADER_UNIFORM_INT);
     int atlas_slot = atlas ? 6 : 0; // Unit 10 holds the city shader's shadow map.

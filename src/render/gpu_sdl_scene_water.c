@@ -316,7 +316,8 @@ bool gpu_sdl_scene_advance_water_sim(GpuSdlScene *scene, SDL_GPUCommandBuffer *c
             .stamp = (has_object_wakes && scene->wake_stamp_enabled && scene->wake_stamp)
                 ? scene->wake_stamp
                 : NULL,
-            .shore_foam = scene->water_atlas_tex ? scene->shore_foam[0] : 0.0f,
+            .shore_foam
+            = (!frame->boating_basin && scene->water_atlas_tex) ? scene->shore_foam[0] : 0.0f,
         };
         h_in.hulls[h_in.hull_count++] = (BoatVec3) {
             frame->player.hull.position.x,
@@ -577,7 +578,8 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     fsu.scene_depth_params[2] = 1.0f / (float)target->width;
     fsu.scene_depth_params[3] = 1.0f / (float)target->height;
 
-    bool atlas_active = scene->water_atlas_tex != NULL && scene->water_atlas_enabled;
+    bool atlas_active
+        = !frame->boating_basin && scene->water_atlas_tex != NULL && scene->water_atlas_enabled;
     if (atlas_active) {
         memcpy(fsu.atlas_rect, scene->water_atlas_rect, sizeof(fsu.atlas_rect));
         fsu.shore_foam_gust_offset[0] = scene->shore_foam[0];

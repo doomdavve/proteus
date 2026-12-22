@@ -2069,115 +2069,16 @@ static int study(int argc, char **argv)
 
         if (screenshot) {
             BoatRivals sdl_rivals = { 0 };
-            bool sdl_mirror = false;
             if (!wake_sdl_renderer_begin_frame(sdl)) {
                 wake_sdl_renderer_destroy(sdl);
                 goto cleanup;
             }
             if (!wake_sdl_renderer_draw_scene(sdl, view, view_presentation, view_world,
-                    camera_settings, &sdl_rivals, ghost_view, ghost_view_flag, ghost_opacity,
-                    sdl_mirror)) {
+                    camera_settings, &sdl_rivals, ghost_view, ghost_view_flag, ghost_opacity, false)
+                || !wake_sdl_renderer_compose_screenshot(sdl, false, sdl_clear)) {
                 (void)wake_sdl_renderer_end_frame(sdl);
                 wake_sdl_renderer_destroy(sdl);
                 goto cleanup;
-            }
-            int hw = 0, hh = 0;
-            BoatUiCanvas *ov = wake_sdl_renderer_begin_overlay(sdl, &hw, &hh);
-            if (!ov) {
-                (void)wake_sdl_renderer_end_frame(sdl);
-                wake_sdl_renderer_destroy(sdl);
-                goto cleanup;
-            }
-            boat_hud_draw_canvas(ov,
-                (BoatHudTelemetry) {
-                    .speed_mps = hypotf(view->boat.velocity.x, view->boat.velocity.y),
-                    .thrust = view->boat.throttle,
-                    .steering = view->boat.wheel,
-                    .precision = false,
-                    .reset_progress = 0.0f },
-                hw, hh);
-            if (work_mode) {
-                wake_work_hud_canvas(ov, &work,
-                    &(WakeWorkProjection) { .view = view,
-                        .presentation = view_presentation,
-                        .world = view_world,
-                        .camera = camera_settings },
-                    hw, hh);
-            }
-            if (sdl_minimap_ok && minimap_mode != BOAT_MINIMAP_HIDDEN) {
-                minimap.room_marks = live_view.marks;
-                const BoatImage *chart = boat_minimap_compose(&minimap, minimap_mode,
-                    networked ? NULL : &session.voyage, view->boat.position, view->boat.heading);
-                if (chart) {
-                    BoatRect bounds = boat_minimap_bounds(&minimap, minimap_mode, hw, hh);
-                    BoatUiTexture mtex = wake_sdl_renderer_update_minimap(sdl, minimap_mode, chart);
-                    if (boat_ui_texture_valid(mtex)) {
-                        boat_ui_canvas_draw_texture(ov, mtex,
-                            (BoatRect) { 0, 0, (float)mtex.width, (float)mtex.height }, bounds,
-                            (BoatColor) { 255, 255, 255, 255 }, false);
-                    }
-                }
-            }
-            if (sdl_mirror) {
-                BoatUiTexture rtex = wake_sdl_renderer_rearview_texture(sdl);
-                if (boat_ui_texture_valid(rtex)) {
-                    boat_hud_draw_rearview_canvas(ov, rtex, hw, false, false);
-                }
-            }
-            int hint_top = sdl_mirror ? BOAT_REARVIEW_BOTTOM + 12 : 4;
-            boat_ui_canvas_text(ov, "P: MENU", 4, hint_top, 10, sdl_hint_ink);
-            if (!wake_sdl_renderer_end_overlay(sdl)
-                || !wake_sdl_renderer_compose_screenshot(sdl, true, sdl_clear)) {
-                (void)wake_sdl_renderer_end_frame(sdl);
-                wake_sdl_renderer_destroy(sdl);
-                goto cleanup;
-            }
-            BoatScreenMetrics shot_ml = wake_sdl_renderer_layout(sdl);
-            int cw = shot_ml.scene_width, ch = shot_ml.scene_height;
-            if (cw >= 640 || (plugin_active && plugin.authoring) || harbour.inspect
-                || profiler_visible) {
-                BoatUiCanvas *comp_ov = wake_sdl_renderer_begin_composite_overlay(sdl, &cw, &ch);
-                if (comp_ov) {
-                    if (cw >= 640) {
-                        boat_course_hud_canvas(comp_ov, &view->course, view->boat.position, cw);
-                        if (!networked) {
-                            boat_voyage_hud_canvas(
-                                comp_ov, &session.voyage, &session.boat, live_view.time, cw);
-                        }
-                        if (course) {
-                            course_runs_hud_canvas(comp_ov, &session.runs, view, ghost_view, cw);
-                        }
-                    }
-                    if (plugin_active && plugin.authoring) {
-                        wake_plugin_draw_canvas(comp_ov, &plugin, 12, ch - 48);
-                    }
-                    if (harbour.inspect && !profiler_visible) {
-                        BoatScreenMetrics ml = wake_sdl_renderer_layout(sdl);
-                        wake_harbour_draw_canvas(
-                            comp_ov, &harbour, ml.scene_scale, boat_time_rate(time_speed_index));
-                    }
-                    if (profiler_visible) {
-                        Profiler sdl_prof = { 0 };
-                        BoatProfile sdl_bprof = { 0 };
-                        BoatProfileSnapshot sdl_bsnap = boat_profile_snapshot(&sdl_bprof);
-                        ProfilerSnapshot sdl_snap = profiler_snapshot_ex(&sdl_prof,
-                            (float)live_view.time, (VirtualSize) { width, height },
-                            (BoatRect) { 0, 0, (float)cw, (float)ch },
-                            (ProfilerHostInfo) { .fps = 60,
-                                .monitor_refresh_rate = 60,
-                                .window_width = cw,
-                                .window_height = ch,
-                                .render_width = cw,
-                                .render_height = ch });
-                        sdl_snap.scene_label = location->name;
-                        sdl_snap.renderer_label = wake_sdl_renderer_label(sdl);
-                        sdl_snap.texture_upload_kib = objects ? 4 : 0;
-                        profiler_draw_canvas(
-                            comp_ov, &sdl_prof, &sdl_snap, (VirtualSize) { width, height });
-                        boat_profile_draw_canvas(comp_ov, &sdl_bsnap, 12, 355);
-                    }
-                    (void)wake_sdl_renderer_end_composite_overlay(sdl);
-                }
             }
             bool shot_ok = wake_sdl_renderer_end_frame_readback_png(sdl, screenshot);
             wake_sdl_renderer_destroy(sdl);
