@@ -95,9 +95,12 @@ invariants on every build:
   verifies via CMake's configured link/include/source manifest (and `nm`/`otool`/`ldd` inspection
   when compiled artifacts and platform tools are present) that `proteus_boat_core`,
   `proteus_boat_net`, `proteus_boat_scenery`, `proteus_boat_deflate`, `proteus_plugin_data`,
-  `proteus_plugins`, `proteus_work_session`, `proteus_image`, `proteus_bmfont`, `boat_server`,
-  `boat_bot`, `water_atlas_bake` and `ambient_bake` carry no direct or transitive `raylib` link
-  dependency.
+  `proteus_plugins`, `proteus_work_session`, `proteus_image`, `proteus_bmfont`, the game's
+  `proteus_boat_drive`, `proteus_local_drive` and `proteus_wake_objective`, `boat_server`,
+  `boat_bot`, `water_atlas_bake`, `ambient_bake` and the others it lists carry no direct or
+  transitive `raylib` link dependency. It also refuses raylib and OpenGL headers in the native
+  sources of `apps/wake_velocity/`, except raylib's audio in `wake_velocity.c` and
+  `wake_velocity_music.[ch]`.
 - **`plugin_data_boundary`** (`check_plugin_data_boundary.py`): keeps `proteus_plugin_data` and
   its data-only consumers (`proteus_sandbox_save`, `proteus_plugin_catalog`) free of Lua
   evaluation, file I/O, process launch and browser bridges at both source and archive level.
@@ -115,8 +118,9 @@ invariants on every build:
 ## Current runtime backend (today)
 
 Simulation, net, scenery, plugin data/host, work session, `boat_server`, `boat_bot`,
-`water_atlas_bake` and `ambient_bake` are raylib-free, while the presentation, frame-pacer,
-windowed application and GPU/audio review targets still link pinned **raylib 6.0**:
+`water_atlas_bake` and `ambient_bake` are raylib-free. `wake_velocity` runs on SDL3 and
+`SDL_GPU` and links pinned **raylib 6.0** for audio only; older GPU/audio review tools, the cargo
+sandbox and the dance study still use raylib windows:
 
 - **Types, math, asset packs, images and BMFont:** `proteus_boat_core` owns `BoatVec2`, `BoatVec3`,
   `BoatQuat`, `BoatMat4` and `BoatColor` (`src/core/boat_types.h`) and static-inline C17 math
@@ -127,15 +131,17 @@ windowed application and GPU/audio review targets still link pinned **raylib 6.0
   `third_party/stb/` (`stb_image` 2.30 + `stb_image_write` 1.16 in `proteus_image`) and
   `proteus_bmfont`.
 - **Graphics and presentation:** Native builds now provide both the raylib-free `SDL_GPU` backend
-  (`proteus_gpu_sdl` + `proteus_sdl_shell`, selectable via `--renderer sdl` in `wake_velocity`,
-  whose session loop and HUD code are shared by both backends,
+  (`proteus_gpu_sdl` + `proteus_sdl_shell`, the only GPU path of `wake_velocity`, whose title and
+  sessions share one window and device in `wake_sdl_host`, and an option of
   `boat_water_review`, `gpu_fixture` and `title_backdrop`, using runtime-loaded `SDL_shadercross`
   assets in `assets/shaders/sdl/generated/` and reporting `boat_gpu_timer` `has_gpu = false`) and
-  the legacy raylib/`rlgl` OpenGL 3.3 backend (`proteus_render`, `proteus_gpu`, desktop GLAD;
+  the legacy raylib/`rlgl` OpenGL 3.3 backend for the remaining tools (`proteus_render`,
+  `proteus_gpu`, desktop GLAD;
   Emscripten 6.0.12 WebGL 2 on web). `boat_gpu_timer` polls `GL_TIME_ELAPSED` on desktop GL and
   reports unsupported on `SDL_GPU` and WebGL 2.
-- **Platform and audio:** Windowing, input, DPI/resize, clipboard, file helpers, `proteus_frame_pacer`
-  and audio streams still use raylib (with GLFW Wayland/X11 on Linux). Music uses the required
+- **Platform and audio:** The game's windowing, input, DPI/resize and clipboard use `proteus_sdl_shell`;
+  file helpers and `proteus_frame_pacer` use neither library. Audio streams, and the windows of the
+  tools above, still use raylib (with GLFW Wayland/X11 on Linux). Music uses the required
   pinned **SunVox 2.1.4d** SDK alongside legacy raylib/`jar_xm` XM playback.
 
 ## Accepted raylib-exit target architecture (RE2–RE5)

@@ -7,6 +7,8 @@ INCLUDE_DIRECTORIES, and SOURCES), source #includes, and any compiled archives/e
 present on disk when platform inspection tools (nm, otool, ldd) are available. Designed to pass
 both in full builds and in bounded CI builds where unbuilt tool targets are absent on disk.
 
+It also keeps the native game's own sources off OpenGL and raylib, apart from raylib's audio.
+
 Run with --self-test to confirm each rule rejects a known violation.
 """
 
@@ -46,6 +48,9 @@ REQUIRED_TARGETS = (
     "boat_banking_review",
     "boat_flag_review",
     "boat_fleet_review",
+    "proteus_boat_drive",
+    "proteus_local_drive",
+    "proteus_wake_objective",
 )
 
 # Targets whose native SDL3 windowing backend legitimately links macOS Cocoa/IOKit frameworks.
@@ -100,6 +105,15 @@ FORBIDDEN_DARWIN_DYLIB = re.compile(
 FORBIDDEN_LINUX_SO = re.compile(
     r"\b(?:libraylib|libglfw|libGL\.|libGLX|libX11|libwayland-)"
 )
+
+
+# The game's own sources: raylib is left for audio only, behind these files.
+GAME_DIR = "apps/wake_velocity"
+GAME_AUDIO_FILES = frozenset({"wake_velocity_music.h", "wake_velocity_music.c", "wake_velocity.c"})
+GAME_RAYLIB_HEADER = re.compile(
+    r"(?:^|/)(?:raylib|raymath|rlgl|glfw3|glad|boat_raylib_types|boat_ui_canvas_rl|boat_screen"
+    r"|renderer_gpu|boat_gpu|boat_gpu_timer)\.h$")
+GAME_AUDIO_HEADER = re.compile(r"(?:^|/)(?:raylib|boat_audio|xm_audio|wake_velocity_music)\.h$")
 
 
 def strip_comments(text):
@@ -282,6 +296,24 @@ def check_manifest(manifest, root, nm=None, require_built=False, verbose=True):
             f"targets: {len(REQUIRED_TARGETS)} checked "
             f"({built_count} built artifacts inspected, {skipped_unbuilt} unbuilt skipped)"
         )
+    return problems
+
+
+def check_game_sources(root):
+    """No OpenGL or raylib header in the native game but the audio ones, in the audio files."""
+    problems = []
+    for path in sorted((root / GAME_DIR).glob("*.[ch]")):
+        if path.stem.endswith("_web") or path.name == "boat_gpu_timer.h":
+            continue
+        text = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+        for line_no, line in enumerate(text.splitlines(), 1):
+            match = re.match(r'\s*#\s*include\s*[<"]([^>"]+)[>"]', line)
+            if not match:
+                continue
+            header = match.group(1)
+            audio = path.name in GAME_AUDIO_FILES and GAME_AUDIO_HEADER.search(header)
+            if not audio and (GAME_RAYLIB_HEADER.search(header) or GAME_AUDIO_HEADER.search(header)):
+                problems.append(f"{GAME_DIR}/{path.name}:{line_no}: includes {header}")
     return problems
 
 
@@ -468,6 +500,20 @@ def self_test():
                 "proteus_boat_core", "STATIC_LIBRARY", bad_art, [sys.executable, str(fake_nm)]
             ), sym
 
+        # The game's sources: raylib only through the audio headers of the audio files.
+        game = root / GAME_DIR
+        game.mkdir(parents=True)
+        (game / "wake_velocity_music.h").write_text('#include "raylib.h"\n', encoding="utf-8")
+        (game / "wake_velocity.c").write_text('#include "audio/boat_audio.h"\n', encoding="utf-8")
+        (game / "wake_velocity_app_web.c").write_text('#include "raylib.h"\n', encoding="utf-8")
+        assert not check_game_sources(root), "audio headers falsely flagged"
+        for name, hdr in (("wake_velocity.c", "render/renderer_gpu.h"),
+                          ("wake_velocity.c", "external/glad.h"), ("boat_title.c", "raylib.h"),
+                          ("boat_title.c", "wake_velocity/wake_velocity_music.h")):
+            (game / name).write_text(f'#include "{hdr}"\n', encoding="utf-8")
+            assert len(check_game_sources(root)) == 1, f"{name} including {hdr} not caught"
+            (game / name).unlink()
+
     print("raylib_free_targets self-test=ok")
     return True
 
@@ -495,6 +541,7 @@ def main():
     problems = check_manifest(
         manifest, args.root.resolve(), nm=args.nm, require_built=args.require_built
     )
+    problems += check_game_sources(args.root.resolve())
     for problem in problems:
         print(problem)
     print("raylib_free_targets=" + ("fail" if problems else "ok"))

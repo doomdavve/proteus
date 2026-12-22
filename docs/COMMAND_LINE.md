@@ -85,8 +85,8 @@ advancing and saving. The [lighting plan](SUNSET_PLAN.md#t4-implementation-2026-
 full contract.
 
 Two developer review requests belong to a working-harbour run and are console lines, not
-options: `/work clock-report FILE` starts one CSV of actual GL sun/mask observations and optional
-GPU times (up to 18,000 frames; `/work clock-report stop`, or leaving the game, writes it), and
+options: `/work clock-report FILE` starts one CSV of the session clock, the frame times and the light
+direction each frame was drawn with, on either renderer (up to 18,000 frames; `/work clock-report stop`, or leaving the game, writes it), and
 `/work pose swing|deck|approach` prepares a real cargo-api pose, refused with a reason when the
 session cannot reach it. Send them through the live console (F2) or the bridge
 (`plugin_author.py live-console --line TEXT`, `./wv console`); they need a window, so no
@@ -451,14 +451,14 @@ recorded in the [lighting plan](SUNSET_PLAN.md#t3-implementation-2026-11-08).
 started from `--title`. Use it for graphics-only demos and captures; it does not change saved
 soundtrack preferences. `--soundtrack off` disables only music.
 
-GPU is the default. `--renderer cpu` selects the software reference; `--gpu` is an alias
-for `--renderer gpu`. Native builds also accept `--renderer sdl` to select the `SDL_GPU`
-backend (Metal on macOS) for whole game sessions with every option here, gameplay screenshots and
-`--title --screenshot`; the interactive title still uses OpenGL. On this backend performance
-reports have no GPU times and `/work clock-report` is refused.
+GPU is the default and draws through `SDL_GPU` (Metal on macOS) in the title and every session;
+`--gpu` and `--renderer sdl` are other names for `--renderer gpu`. There is no OpenGL renderer in
+the game any more. Performance reports have no GPU times. `--renderer cpu` selects the slow
+software reference: its window still needs a GPU to show the frames, its `--screenshot` needs
+neither a window nor a GPU. Without a usable GPU device the title and sessions stop with an error.
 `--gpu-aa` enables 4×4 supersampling while preserving the logical
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
-or renderer. GPU captures need a graphics context; CPU captures need no window.
+or renderer. GPU captures need a GPU device; CPU captures need no window.
 
 Use `--resolution low|2x|high` to choose scene detail. The default is `low`.
 On desktop, `2x` caps the scene at 640×400 even in fullscreen. The `high` cap is 1280×800.

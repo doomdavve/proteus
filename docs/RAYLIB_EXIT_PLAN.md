@@ -1,10 +1,10 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
-Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
+Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
 Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.1d (title, loading screen and launch on SDL; remove the OpenGL path).
+Next: RE4.1e (guides, full verification and the manual input check).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -808,7 +808,7 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   - **RE4.1c2 Renderer parity (done 2026-12-22):** SDL now draws the harbour's near windows as
     quads with reveals, streams them by cell, and has the two detail levels with the same switching
     distances (`waterfront_detail.[ch]`, free of raylib; `renderer_gpu.c` keeps its own copy until
-    RE4.1d removes it). The sweep also fixed the basin's far water (displaced everywhere instead of
+    RE5 ports or retires the tools that use it). The sweep also fixed the basin's far water (displaced everywhere instead of
     a flat plane with a near patch), the reflection size of screenshots, foam and lamp lenses in
     passes OpenGL leaves out, traffic wake lighting, two-sided and emissive shadow casters, shadow
     culling, depth clipping, and the mirror's 30 Hz cap and prop brightness with a running clock.
@@ -826,8 +826,29 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     water meet. SDL's frame-to-frame CPU time varies more. Without HDR targets SDL applies the
     8-bit grade where OpenGL shows none.
     *Not verified:* motion watched in a window, Windows and Linux.
-  - **RE4.1d Title and launch:** interactive title, loading screen and title/session return on SDL;
-    `--renderer gpu` now means SDL_GPU (`sdl` stays an alias); remove the game's OpenGL path.
+  - **RE4.1d Title and launch (done 2026-12-22):** the whole native game runs on SDL. One window and
+    `SDL_GPU` device (`wake_sdl_host`) live from the title through its sessions and back; a session
+    launched directly opens its own. `--renderer gpu` and `--gpu` mean `SDL_GPU`, `sdl` stays an
+    alias, and `--renderer cpu` shows its frames through the same device. The game's OpenGL drawing,
+    raylib window and GPU timer are gone and it no longer links `proteus_gpu`; raylib remains for
+    audio (`wake_velocity_music`, `boat_audio`, `xm_audio`) until RE4.2 and RE4.3, and a lint keeps
+    it there. `renderer_gpu.c` and the rest of `proteus_gpu` stay for other tools until RE5.
+    `/work clock-report` now records the light direction instead of OpenGL uploads and GPU times.
+    Fixed on the way: SDL reuses command buffer addresses, so the UI could keep the last frame's
+    swapchain texture.
+    *Ran (macOS arm64, Metal):* `quick` (475) and `-L gpu` (42) passed, not the full suite. The new
+    `wake_title_session` drives title, session, title, session, title and close with synthetic
+    events. Session
+    screenshots are byte-identical to the previous commit's SDL ones (basin, archipelago, work,
+    outer day, night, 2x and AA), as are HUD captures of a live demo when its timing agrees, and the
+    CPU basin screenshot is unchanged. Title captures differ from OpenGL by at most 0.26 of 255 on average.
+    Windowed: `--demo --frames 120` with and without audio, the title with audio until closed, and
+    CPU drives in basin and outer. Without a video driver the game stops with its error text and
+    CPU screenshots still work.
+    *Accepted:* the user played SDL against OpenGL on 2026-12-22 and said "SDL feels right!": the
+    look and feel of the session on macOS, no wider.
+    *Not verified:* the title and the change to and from a session watched by eye, real keyboard and
+    mouse in the title, Windows and Linux.
   - **RE4.1e Close:** guides, full verification and the manual input check.
 - **RE4.2 PCM/device (`SDL_AudioStream`):** Isolate stream/device lifecycle, format/rate
   conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`

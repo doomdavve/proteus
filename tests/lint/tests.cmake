@@ -157,6 +157,9 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_bmfont
   proteus_scene
   proteus_boat_session
+  proteus_boat_drive
+  proteus_local_drive
+  proteus_wake_objective
   proteus_host_input
   proteus_sdl_shell
   proteus_gpu_sdl

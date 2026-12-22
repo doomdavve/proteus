@@ -545,8 +545,8 @@ event arrives). Measured costs may be printed but never asserted.
 headers, every script CMake registers as a test, and the `add_test` commands. It rejects
 sleeps and waits, wall-clock reads in test scripts, and `--seconds`/`--frames` runs. A wait
 bounded by a deadline must say so in a `deadline` comment on its line. `*_rejected` argument
-checks are exempt. The one listed exception is `wake_velocity_host_gpu`, whose windowed frames
-follow the display.
+checks are exempt. The listed exceptions are `wake_velocity_host_gpu`, `wake_velocity_session_gpu`,
+`wake_velocity_session_cpu` and `wake_velocity_work_gpu`, whose windowed frames follow the display.
 
 **Measuring.** `tools/test_timing.py` ranks a CTest JUnit report. It prints buckets (≤20 ms,
 ≤50 ms, ≤1 s, >1 s) and the quick tests over a budget (`--budget`, default 0.1 s). `--enforce`
@@ -808,7 +808,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   `boat_core_boundary_self_test` (`quick`) runs its `--self-test`.
 - `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
   `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
-  include or symbol dependencies across the 13 raylib-free library and executable targets.
+  include or symbol dependencies across the listed raylib-free library and executable targets, and
+  to keep raylib (but its audio) and OpenGL headers out of the native game's sources.
 - `platform_bridges` runs `tests/lint/check_platform_bridges.py`: inline JavaScript (`EM_JS`,
   `EM_ASM`, `emscripten_*run_script*`) lives only in CMake-selected `*_web.c` backends or in the
   listed legacy files, each at exactly its recorded count; files migrated onto an application
@@ -955,7 +956,8 @@ and a desktop graphics context; detailed evidence and limits live in the
 [lighting plan](SUNSET_PLAN.md#t2a-implementation-2026-11-07).
 
 GPU checks are opt-in and require a desktop graphics context. Configure and run the
-labelled cases on a machine that can create a raylib/OpenGL window:
+labelled cases on a machine that can open a window. The game's cases need an `SDL_GPU` device
+(Metal on macOS); several tools' cases still need raylib's OpenGL window:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=ON
@@ -1160,8 +1162,15 @@ on free ports and one `boat_bot --snapshots 3` session. It then closes the room'
 as the hosting game does when it leaves or dies. The room must report it, keep
 `accepted=1 left=1` and exit 0 within a 2 s deadline. With GPU tests enabled,
 `wake_velocity_host_gpu` hosts a windowed outer deathmatch with `--host` on port 24779 for 120
-frames and requires the room to close after the session. It is the one listed exception to
+frames and requires the room to close after the session. It is a listed exception to
 [the no-wall-time rule](#no-wall-time): windowed frames follow the display.
+`wake_velocity_session_gpu`, `wake_velocity_session_cpu` and `wake_velocity_work_gpu` run a
+scripted drive on each renderer and a work session that saves on leaving. `wake_title_session`
+runs the game's own `main` with synthetic SDL events: title, every resolution, a session, the
+title again, a second session, the title and its close button, all in one window. It checks that
+Enter held while leaving does nothing in the title and that pointer lock ends with the session.
+Its settings go to a build-tree directory, and frames, not time, drive its script.
+`boat_title_settings` covers typing and paste in a title field without a window.
 
 **Manual soak.** `tests/room/boat_net_session.py` is not a CTest test. It runs real processes on the
 wall clock: three predicting bots stay while a fourth leaves, joins in progress, crashes, times
@@ -1269,8 +1278,9 @@ python3 tests/lint/check_core_boundary.py --self-test
 `raylib_free_targets` (`tests/lint/check_raylib_free_targets.py`, `quick;ci`) verifies at
 configure and test time that `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`,
 `proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
-`proteus_image`, `proteus_bmfont`, `boat_server`, `boat_bot`, `water_atlas_bake` and
-`ambient_bake` carry no direct or transitive `raylib` link dependency, no raylib include directory
+`proteus_image`, `proteus_bmfont`, `proteus_boat_drive`, `proteus_local_drive`,
+`proteus_wake_objective`, `boat_server`, `boat_bot`, `water_atlas_bake`, `ambient_bake` and the
+other targets it lists carry no direct or transitive `raylib` link dependency, no raylib include directory
 or header include, and no raylib/raymath/OpenGL/Cocoa/X11/Wayland binary dependencies when built
 artifacts and `nm`/`otool`/`ldd` are present (missing unbuilt tool artifacts are skipped so the
 bounded `ci` target passes on all platforms). `raylib_free_targets_self_test` (`quick;ci`) runs
