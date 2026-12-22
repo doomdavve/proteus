@@ -94,7 +94,7 @@ static size_t mesh_vertex_count(const Mesh3D *m)
     return (size_t)max_idx + 1u;
 }
 
-// Joins the view's solids and decal into one mesh, lit for the frame like the OpenGL renderer.
+// Joins the view's solids and decal into one mesh, lit for the frame.
 static bool combine_props_mesh(WakeSdlRenderer *r, const BoatViewProps *props,
     const WaterfrontLighting *lighting, Mesh3D *out_mesh)
 {
@@ -455,7 +455,7 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
         frame.ghost_flag = pose.flag;
     }
 
-    // Apply grade and overcast matching boat_gpu.c.
+    // Apply grade and overcast.
     WaterfrontGrade grade;
     if (have_hour && waterfront_grade_hour(hour, &grade)) {
         gpu_sdl_scene_set_grade(r->scene, grade);

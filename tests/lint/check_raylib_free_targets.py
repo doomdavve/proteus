@@ -112,7 +112,7 @@ GAME_DIR = "apps/wake_velocity"
 GAME_AUDIO_FILES = frozenset({"wake_velocity_music.h", "wake_velocity_music.c", "wake_velocity.c"})
 GAME_RAYLIB_HEADER = re.compile(
     r"(?:^|/)(?:raylib|raymath|rlgl|glfw3|glad|boat_raylib_types|boat_ui_canvas_rl|boat_screen"
-    r"|renderer_gpu|boat_gpu|boat_gpu_timer)\.h$")
+    r"|renderer_gpu|boat_gpu)\.h$")
 GAME_AUDIO_HEADER = re.compile(r"(?:^|/)(?:raylib|boat_audio|xm_audio|wake_velocity_music)\.h$")
 
 
@@ -303,7 +303,7 @@ def check_game_sources(root):
     """No OpenGL or raylib header in the native game but the audio ones, in the audio files."""
     problems = []
     for path in sorted((root / GAME_DIR).glob("*.[ch]")):
-        if path.stem.endswith("_web") or path.name == "boat_gpu_timer.h":
+        if path.stem.endswith("_web"):
             continue
         text = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
         for line_no, line in enumerate(text.splitlines(), 1):

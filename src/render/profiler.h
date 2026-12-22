@@ -47,7 +47,7 @@ typedef struct {
     const char *renderer_label;
     int texture_upload_kib;
     float observed_fps;
-    int raylib_fps;
+    int latest_fps;
     int monitor_refresh_rate;
     int sample_count;
     int window_width;

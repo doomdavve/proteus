@@ -1,5 +1,5 @@
 #ifdef _WIN32
-#define _CRT_RAND_S // rand_s; windows.h would clash with raylib's names.
+#define _CRT_RAND_S // rand_s.
 #elif !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif

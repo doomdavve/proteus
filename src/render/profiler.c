@@ -55,7 +55,7 @@ ProfilerSnapshot profiler_snapshot_ex(const Profiler *profiler, float scene_time
         .scene_time = scene_time,
         .renderer_label = "CPU",
         .texture_upload_kib = size.width * size.height * (int)sizeof(BoatColor) / 1024,
-        .raylib_fps = host.fps,
+        .latest_fps = host.fps,
         .monitor_refresh_rate = host.monitor_refresh_rate,
         .sample_count = profiler->count,
         .window_width = host.window_width,
@@ -179,7 +179,7 @@ void profiler_draw_canvas(BoatUiCanvas *canvas, const Profiler *profiler,
         canvas, line, x + 10, y + 89, 14, (BoatColor) { 80, 190, 255, 255 });
 
     snprintf(line, sizeof(line), "FPS observed %5.1f  latest %3d  monitor %d Hz  samples %d/%d",
-        snapshot->observed_fps, snapshot->raylib_fps, snapshot->monitor_refresh_rate,
+        snapshot->observed_fps, snapshot->latest_fps, snapshot->monitor_refresh_rate,
         snapshot->sample_count, PROFILER_HISTORY_COUNT);
     boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 109, 14, raywhite);
 

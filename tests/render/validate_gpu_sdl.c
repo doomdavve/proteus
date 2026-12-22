@@ -37,7 +37,6 @@
 #include "render/waterfront_lights.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/building_windows.h"
-#include "wake_velocity/boat_gpu_timer.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -746,42 +745,6 @@ static int test_rearview_cadence_gating(void)
     diff = key;
     diff.hour_set = true;
     CHECK(gpu_sdl_rearview_should_update(&cache, &diff));
-    return 0;
-}
-
-static void count_timer_samples(void *context, unsigned long long frame, double milliseconds)
-{
-    (void)frame;
-    (void)milliseconds;
-    int *count = (int *)context;
-    (*count)++;
-}
-
-static int test_gpu_timer_unsupported_contract(void)
-{
-    BoatGpuTimer timer;
-    boat_gpu_timer_init_unsupported(&timer);
-    CHECK(!timer.supported);
-    CHECK(!boat_gpu_timer_is_supported(&timer));
-
-    int emitted = 0;
-    for (unsigned long long f = 0; f < 16; ++f) {
-        CHECK(!boat_gpu_timer_begin(&timer, f));
-        boat_gpu_timer_end();
-        boat_gpu_timer_poll(&timer, count_timer_samples, &emitted, false);
-    }
-    boat_gpu_timer_poll(&timer, count_timer_samples, &emitted, true);
-    CHECK(emitted == 0);
-    boat_gpu_timer_destroy(&timer);
-    CHECK(!boat_gpu_timer_is_supported(&timer));
-
-    // GL-free SDL_GPU callers using boat_gpu_timer_init() also get supported == false.
-    boat_gpu_timer_init(&timer);
-    CHECK(!boat_gpu_timer_is_supported(&timer));
-    CHECK(!boat_gpu_timer_begin(&timer, 0));
-    boat_gpu_timer_poll(&timer, count_timer_samples, &emitted, true);
-    CHECK(emitted == 0);
-    boat_gpu_timer_destroy(&timer);
     return 0;
 }
 
@@ -2120,9 +2083,8 @@ int main(int argc, char **argv)
         || test_water_reflection_depth_and_domains() != 0 || test_facade_and_light_packing() != 0
         || test_viewport_layout() != 0 || test_mesh_packing_and_normals() != 0
         || test_instance_batching() != 0 || test_hdr_aa_fallback_and_bloom_policy() != 0
-        || test_rearview_cadence_gating() != 0 || test_gpu_timer_unsupported_contract() != 0
-        || test_ui_canvas_scissor_and_quads() != 0 || test_bmfont_and_fallback_parity() != 0
-        || test_screen_overlay_sizing() != 0) {
+        || test_rearview_cadence_gating() != 0 || test_ui_canvas_scissor_and_quads() != 0
+        || test_bmfont_and_fallback_parity() != 0 || test_screen_overlay_sizing() != 0) {
         return 1;
     }
     if (run_window

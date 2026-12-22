@@ -4,7 +4,6 @@
 #include "wake_velocity/wake_velocity_host.h"
 
 #ifdef _WIN32
-// Exclude the GDI/user names: they clash with raylib's.
 #define WIN32_LEAN_AND_MEAN
 #define NOGDI
 #define NOUSER
