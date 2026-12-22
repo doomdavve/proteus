@@ -10,8 +10,8 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_VIDEO ON CACHE BOOL "" FORCE)
 set(SDL_GPU ON CACHE BOOL "" FORCE)
 
-# Keep SDL_AUDIO and SDL_JOYSTICK disabled until RE4 cuts audio and gamepads over from raylib;
-# X11 screensaver/xtest, D-Bus, IBus, udev, io_uring, hidapi and power aren't needed in RE3.
+# SDL_AUDIO stays off until RE4.2 moves audio over from raylib, and SDL_JOYSTICK because the game
+# reads no gamepads. X11 screensaver/xtest, D-Bus, IBus, udev, io_uring, hidapi and power aren't needed.
 set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
 set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
@@ -37,6 +37,8 @@ FetchContent_Declare(
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(SDL3)
+# The packages ship this notice; the source directory may be an override.
+configure_file(${sdl3_SOURCE_DIR}/LICENSE.txt ${CMAKE_BINARY_DIR}/sdl3-LICENSE.txt COPYONLY)
 
 # Windows gets user32 from CMake's standard libraries, after raylib. Listing it on SDL3-static
 # resolves CloseWindow from user32 before raylib and causes MSVC LNK2005; SDL3::SDL3-static is an

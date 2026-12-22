@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
     parser.add_argument("--output-dir", type=Path, default=Path("build/macos-package"))
     parser.add_argument("--raylib-source", type=Path, help="Override FetchContent source location")
+    parser.add_argument("--enet-source", type=Path, help="Override FetchContent source location")
     parser.add_argument("--version", default="dev", help="Release tag or development build identity")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", args.version):
@@ -33,6 +34,7 @@ def main():
     build = args.build_dir.resolve()
     output = args.output_dir.resolve()
     raylib = args.raylib_source or build / "_deps/raylib-src"
+    enet = args.enet_source or build / "_deps/enet-src"
     app = output / "Wake Velocity.app"
     if app.exists():
         raise SystemExit(f"Refusing to overwrite existing app: {app}")
@@ -91,11 +93,14 @@ def main():
                                  contents / "MacOS" / "boat_plugin_worker",
                                  contents / "MacOS" / "wake_velocity", assets / "plugins",
                                  "macos-arm64", args.version)
+    shutil.copy2(build / "sdl3-LICENSE.txt", resources / "sdl3-LICENSE.txt")
+    # raylib plays the audio; its library still brings GLFW.
     shutil.copy2(raylib / "LICENSE", resources / "raylib-LICENSE.txt")
     shutil.copy2(raylib / "src/external/glfw/LICENSE.md", resources / "glfw-LICENSE.md")
     shutil.copy2(root / "third_party/jsmn/LICENSE", resources / "jsmn-LICENSE.txt")
+    shutil.copy2(root / "third_party/stb/LICENSE", resources / "stb-LICENSE.txt")
     # wake_velocity links ENet for --connect (multiplayer M3).
-    shutil.copy2(build / "_deps/enet-src/LICENSE", resources / "enet-LICENSE.txt")
+    shutil.copy2(enet / "LICENSE", resources / "enet-LICENSE.txt")
     # wake_velocity links Lua 5.4 for --plugin; CMake extracts its notice from lua.h.
     shutil.copy2(build / "lua-LICENSE.txt", resources / "lua-LICENSE.txt")
     (resources / "build.txt").write_text(

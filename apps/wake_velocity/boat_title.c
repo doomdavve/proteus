@@ -1170,6 +1170,7 @@ static void draw_credits(BoatUiCanvas *canvas, const Title *t)
         { "", false },
         { "", false },
         { "LIBRARIES", true },
+        { "SDL3", false },
         { "raylib", false },
         { "ENet", false },
         { "libcurl", false },
@@ -2141,8 +2142,8 @@ static void touch_draw_credits(
     BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const lines[] = { "THANKS TO", "erik", "bjoto", "w", "", "", "FONTS",
         "Daniel Linssen", "m5x7 / m3x6", "", "", "MUSIC", "Fjords by Pip Malt", "CC BY", "", "",
-        "MAP DATA", "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "raylib", "ENet",
-        "libcurl", "", "", "A PROTEUS GAME" };
+        "MAP DATA", "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "SDL3", "raylib",
+        "ENet", "libcurl", "", "", "A PROTEUS GAME" };
     boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, fade_c(p.shadow, .62f));
     BoatRect back;
     touch_draw_header(canvas, t, l, "CREDITS", hits, &back);

@@ -70,7 +70,7 @@ jobs:
           path: ${{ runner.temp }}/proteus-vcpkg-cache
           key: ${{ steps.vcpkg-key.outputs.key }}
 
-      - name: Configure release with static raylib and C runtime
+      - name: Configure release with static SDL3, raylib and C runtime
         if: env.PROTEUS_QUALIFY == 'true'
         run: >-
           cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64
@@ -183,6 +183,8 @@ jobs:
           Copy-Item tools/windows/collect-performance.bat $package
           Copy-Item build-win/Release/boat_water_review.exe $package
           Copy-Item tools/windows/README.txt $package
+          Copy-Item build-win/sdl3-LICENSE.txt "$package/sdl3-LICENSE.txt"
+          Copy-Item third_party/stb/LICENSE "$package/stb-LICENSE.txt"
           Copy-Item build-win/_deps/raylib-src/LICENSE "$package/raylib-LICENSE.txt"
           Copy-Item build-win/_deps/raylib-src/src/external/glfw/LICENSE.md "$package/glfw-LICENSE.md"
           Copy-Item build-win/_deps/enet-src/LICENSE "$package/enet-LICENSE.txt"
@@ -231,6 +233,10 @@ jobs:
               if (-not (Test-Path $fontPath -PathType Leaf)) {
                 throw "Packaged menu font is missing: $fontPath"
               }
+            }
+            $shaders = Join-Path (Split-Path $exe) assets/shaders/sdl/generated/manifest.json
+            if (-not (Test-Path $shaders -PathType Leaf)) {
+              throw "Packaged SDL_GPU shaders are missing: $shaders"
             }
             $wordmark = Join-Path (Split-Path $exe) assets/title/wake-velocity.png
             if (-not (Test-Path $wordmark -PathType Leaf)) {
