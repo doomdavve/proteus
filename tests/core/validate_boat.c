@@ -1199,7 +1199,12 @@ static int validate_water_patch(void)
     const Mesh3D *mesh = boat_water_patch(&cache, river, (BoatVec2) { 5.99f, -250 });
     CHECK(mesh);
     uint64_t before = patch_overlap(mesh);
+    // Renderers upload again when the revision moves: on a rebuild, not on every call.
+    uint64_t revision = cache.patch_revision;
+    CHECK(boat_water_patch(&cache, river, (BoatVec2) { 5.98f, -250 })
+        && revision == cache.patch_revision);
     mesh = boat_water_patch(&cache, river, (BoatVec2) { 6.01f, -250 });
+    CHECK(cache.patch_revision == revision + 1);
     CHECK(mesh && before == patch_overlap(mesh));
     // Recentring changes only cells beyond the rendered disk, not overlapping world geometry.
     boat_water_mesh_cache_destroy(&cache);

@@ -6,6 +6,7 @@
 
 #include "render/gpu_sdl_internal.h"
 #include "render/gpu_sdl_scene.h"
+#include "render/waterfront_detail.h"
 #include "render/waterfront_harbor_view.h"
 #include "render/waterfront_lights.h"
 
@@ -63,16 +64,40 @@ typedef enum SceneBatchPhase {
     SCENE_PHASE_POST_WATER = 1,
     SCENE_PHASE_REFLECTION = 2,
     SCENE_PHASE_SHADOW = 3,
+    SCENE_PHASE_FAR_SHADOW = 4,
+    SCENE_PHASE_COUNT,
 } SceneBatchPhase;
+
+// Views that hold their own detail levels between frames.
+enum {
+    GPU_SDL_DETAIL_MAIN,
+    GPU_SDL_DETAIL_REFLECTION,
+    GPU_SDL_DETAIL_VIEWS,
+};
 
 enum {
     TEX_WHITE = 0,
     TEX_ROOF = 1,
 };
 
-enum {
-    TILE_MESH_STRIDE = 5, // city, facades, roofs, quay, windows
-};
+// Static map meshes per render tile, and per detail cell (render/waterfront_detail.h).
+typedef enum MapTileClass {
+    MAP_CITY,
+    MAP_FACADES,
+    MAP_ROOFS,
+    MAP_QUAY,
+    MAP_EMISSIVE,
+    MAP_TILE_CLASSES,
+} MapTileClass;
+
+typedef enum MapCellClass {
+    MAP_CORNER,
+    MAP_CORNER_FAR,
+    MAP_WINDOWS,
+    MAP_WINDOWS_FAR,
+    MAP_FACADE_WINDOWS, // Quads of the migrated buildings near the anchor; come and go.
+    MAP_CELL_CLASSES,
+} MapCellClass;
 
 enum {
     MESH_UNIT_CUBE = 0,
@@ -85,9 +110,7 @@ enum {
     MESH_GHOST_FLAG,
     MESH_WATER,
     MESH_PROPS,
-    MESH_CORNER_OPAQUE,
-    MESH_CORNER_EMISSIVE,
-    MESH_CORNER_QUAY,
+    MESH_WINDOW_REVEAL,
     MESH_CRANE,
     MESH_PLAYER_HULL_BASE,
     MESH_PLAYER_CABIN_BASE = MESH_PLAYER_HULL_BASE + BOAT_SKIN_COUNT,
@@ -99,15 +122,6 @@ enum {
     MESH_RIVAL_FLAG_BASE = MESH_TRAFFIC_BASE + WATERFRONT_TRAFFIC_MESH_SLOTS,
     MESH_DYNAMIC_TILE_BASE = MESH_RIVAL_FLAG_BASE + WATERFRONT_RIVALS,
 };
-
-typedef struct GpuSdlMapTile {
-    GpuSdlMesh *city;
-    GpuSdlMesh *facades;
-    GpuSdlMesh *roofs;
-    GpuSdlMesh *quay;
-    GpuSdlMesh *windows;
-    BoatBoundingBox bounds;
-} GpuSdlMapTile;
 
 struct GpuSdlScene {
     GpuSdlDevice *device;
@@ -200,13 +214,15 @@ struct GpuSdlScene {
     GpuSdlMesh *water_mesh;
     GpuSdlMesh *props_mesh;
 
-    GpuSdlMapTile *tiles;
+    GpuSdlMesh **map_meshes; // By MapTileClass and tile, then MapCellClass and detail cell.
     size_t tile_count;
+    size_t detail_cells;
+    unsigned char *detail_far[GPU_SDL_DETAIL_VIEWS]; // Per cell: this view draws the far level.
+    WaterfrontWindowField window_field;
+    GpuSdlMesh *window_reveal;
+    GpuSdlMesh *basin_water; // The harbour basin's flat surface; its waves are the near patch.
     GpuSdlMesh *map_water;
     GpuSdlMesh *horizon_water;
-    GpuSdlMesh *corner_opaque;
-    GpuSdlMesh *corner_emissive;
-    GpuSdlMesh *corner_quay;
     GpuSdlMesh *crane;
     uint32_t facade_record_count;
     uint64_t scenery_content_key;
@@ -214,6 +230,7 @@ struct GpuSdlScene {
     bool has_scenery;
     bool river_scenery;
 
+    bool detail_enabled;
     bool shadows_enabled;
     bool atmosphere_enabled;
     bool lighting_enabled;
@@ -235,11 +252,11 @@ struct GpuSdlScene {
     float nordic_options[4];
     float overcast;
     const Mesh3D *pending_props;
+    uint64_t water_revision; // Of the caller's water mesh; 0 when unknown.
+    const Mesh3D *uploaded_water; // What water_mesh holds, with its revision.
+    uint64_t uploaded_water_revision;
 
-    GpuSdlInstanceBatch opaque_batch;
-    GpuSdlInstanceBatch post_water_batch;
-    GpuSdlInstanceBatch reflection_batch;
-    GpuSdlInstanceBatch shadow_batch;
+    GpuSdlInstanceBatch batches[SCENE_PHASE_COUNT];
     SDL_GPUBuffer *instance_buffer;
     uint32_t instance_buffer_bytes;
     SDL_GPUTransferBuffer *instance_transfer;
@@ -253,8 +270,13 @@ const GpuSdlMesh *gpu_sdl_scene_resolve_mesh(const GpuSdlScene *scene, uint32_t 
 const GpuSdlTexture *gpu_sdl_scene_resolve_texture(const GpuSdlScene *scene, uint32_t texture_id);
 bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
     const WaterfrontSceneFrame *frame, const Mesh3D *water_mesh, BoatMat4 vp, BoatMat4 refl_vp,
-    BoatMat4 near_light_vp, bool reflections_active, bool shadows_active, bool has_object_wakes,
-    uint32_t out_batch_offsets[4], GpuSdlSceneStats *stats);
+    BoatMat4 near_light_vp, BoatMat4 far_light_vp, bool reflections_active, bool shadows_active,
+    bool far_shadows_active, bool has_object_wakes, bool emissive_hdr,
+    uint32_t out_batch_offsets[SCENE_PHASE_COUNT], GpuSdlSceneStats *stats);
+// Before the frame's first pass: the detail level of every cell in the main view (MAIN_HEIGHT
+// presented pixels) and the reflection, and the window quads and relief near the anchor.
+bool gpu_sdl_scene_select_detail(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
+    float main_height, float reflection_fov, GpuSdlSceneStats *stats);
 
 // Shadows, local lighting, sky, city batch draw, and overcast overlay.
 bool gpu_sdl_scene_create_shadow_targets(GpuSdlScene *scene);
@@ -274,7 +296,7 @@ void gpu_sdl_scene_draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     bool force_cull_none, bool target_is_hdr, uint32_t *draw_calls, uint32_t *instances,
     uint32_t *triangles);
 bool gpu_sdl_scene_run_shadow_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
-    SDL_GPUTexture *shadow_tex, BoatMat4 light_vp, uint32_t shadow_base_instance,
+    SDL_GPUTexture *shadow_tex, BoatMat4 light_vp, SceneBatchPhase phase, uint32_t base_instance,
     GpuSdlSceneStats *stats);
 void gpu_sdl_scene_draw_overcast(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     SDL_GPUCommandBuffer *cmd, bool target_is_hdr, GpuSdlSceneStats *stats);

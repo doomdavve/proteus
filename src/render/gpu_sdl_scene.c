@@ -8,6 +8,7 @@
 #include "render/gpu_sdl_scene_internal.h"
 #include "render/gpu_sdl_shaders_gen.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 static bool create_scene_pipelines(GpuSdlScene *scene)
@@ -59,6 +60,7 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .fill_mode = SDL_GPU_FILLMODE_FILL,
             .cull_mode = SDL_GPU_CULLMODE_NONE,
             .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+            .enable_depth_clip = true,
         },
         .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
         .depth_stencil_state = {
@@ -190,6 +192,7 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
                 .fill_mode = SDL_GPU_FILLMODE_FILL,
                 .cull_mode = SDL_GPU_CULLMODE_BACK,
                 .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+                .enable_depth_clip = true,
             },
             .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
             .depth_stencil_state = {
@@ -296,6 +299,7 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .fill_mode = SDL_GPU_FILLMODE_FILL,
             .cull_mode = SDL_GPU_CULLMODE_BACK,
             .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+            .enable_depth_clip = true,
         },
         .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
         .depth_stencil_state = {
@@ -363,6 +367,7 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .fill_mode = SDL_GPU_FILLMODE_FILL,
             .cull_mode = SDL_GPU_CULLMODE_NONE,
             .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+            .enable_depth_clip = true,
         },
         .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
         .depth_stencil_state = {
@@ -416,6 +421,7 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .fill_mode = SDL_GPU_FILLMODE_FILL,
             .cull_mode = SDL_GPU_CULLMODE_NONE,
             .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+            .enable_depth_clip = true,
         },
         .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
         .target_info = {
@@ -505,6 +511,20 @@ static bool upload_shared_assets(GpuSdlScene *scene)
             || !scene->light_clusters_tex) {
             return false;
         }
+    }
+
+    BoatVec3 corners[4] = {
+        { -BOAT_BASIN_HALF_X, 0.0f, -BOAT_BASIN_HALF_Z },
+        { -BOAT_BASIN_HALF_X, 0.0f, BOAT_BASIN_HALF_Z },
+        { BOAT_BASIN_HALF_X, 0.0f, BOAT_BASIN_HALF_Z },
+        { BOAT_BASIN_HALF_X, 0.0f, -BOAT_BASIN_HALF_Z },
+    };
+    const BoatColor basin_color = { 67, 151, 180, 255 };
+    Triangle3D halves[2] = { { { 0, 1, 2 }, basin_color }, { { 0, 2, 3 }, basin_color } };
+    const Mesh3D basin = { corners, halves, 2 };
+    scene->basin_water = gpu_sdl_mesh_upload_mesh3d(dev, &basin, NULL, 0, GPU_SDL_NORMAL_FLAT);
+    if (!scene->basin_water) {
+        return false;
     }
 
     GpuSdlPackedMesh packed = { 0 };
@@ -612,6 +632,7 @@ GpuSdlScene *gpu_sdl_scene_create(GpuSdlDevice *device)
     }
     scene->device = device;
     scene->harbor_models.mirror_lettering = true;
+    scene->detail_enabled = true;
     scene->shadows_enabled = true;
     scene->atmosphere_enabled = true;
     scene->lighting_enabled = true;
@@ -656,10 +677,9 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
     }
     GpuSdlDevice *dev = scene->device;
     gpu_sdl_scene_clear_bound_scenery(scene);
-    gpu_sdl_batch_destroy(&scene->opaque_batch);
-    gpu_sdl_batch_destroy(&scene->post_water_batch);
-    gpu_sdl_batch_destroy(&scene->reflection_batch);
-    gpu_sdl_batch_destroy(&scene->shadow_batch);
+    for (int phase = 0; phase < SCENE_PHASE_COUNT; ++phase) {
+        gpu_sdl_batch_destroy(&scene->batches[phase]);
+    }
     waterfront_harbor_models_destroy(&scene->harbor_models);
     gpu_sdl_water_history_destroy(scene->water_history);
     gpu_sdl_wake_stamp_destroy(scene->wake_stamp);
@@ -746,6 +766,7 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
     gpu_sdl_texture_destroy(dev, scene->dummy_rgba32f_tex);
     gpu_sdl_texture_destroy(dev, scene->white_tex);
 
+    gpu_sdl_mesh_destroy(dev, scene->basin_water);
     gpu_sdl_mesh_destroy(dev, scene->unit_cube);
     gpu_sdl_mesh_destroy(dev, scene->unit_plane);
     for (unsigned int s = 0; s < BOAT_SKIN_COUNT; ++s) {
@@ -777,6 +798,13 @@ void gpu_sdl_scene_destroy(GpuSdlScene *scene)
     gpu_sdl_mesh_destroy(dev, scene->water_mesh);
     gpu_sdl_mesh_destroy(dev, scene->props_mesh);
     free(scene);
+}
+
+void gpu_sdl_scene_set_detail_enabled(GpuSdlScene *scene, bool enabled)
+{
+    if (scene) {
+        scene->detail_enabled = enabled;
+    }
 }
 
 void gpu_sdl_scene_set_shadows_enabled(GpuSdlScene *scene, bool enabled)
@@ -832,6 +860,13 @@ void gpu_sdl_scene_set_overcast(GpuSdlScene *scene, float overcast)
 {
     if (scene) {
         scene->overcast = boat_clamp(overcast, 0.0f, 1.0f);
+    }
+}
+
+void gpu_sdl_scene_set_water_revision(GpuSdlScene *scene, uint64_t revision)
+{
+    if (scene) {
+        scene->water_revision = revision;
     }
 }
 
@@ -896,6 +931,12 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
     BoatMat4 refl_vp = reflections_active ? gpu_sdl_mat4_view_projection(refl_cam, aspect)
                                           : boat_mat4_identity();
 
+    if (!gpu_sdl_scene_select_detail(scene, frame,
+            (float)target->height / fmaxf(1.0f, target->detail_scale), refl_cam.vertical_fov,
+            &stats)) {
+        return false;
+    }
+
     // Prepare clustered/fallback lights and wake-stamp records before the copy pass.
     gpu_sdl_scene_prepare_lights(scene, frame);
 
@@ -911,10 +952,10 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
 
     // Copy Pass 1: upload all dynamic meshes, lightClusters, objectWakeData, wake-stamp quads,
     // and combined instance buffer BEFORE any render pass begins.
-    uint32_t batch_offsets[4] = { 0 };
+    uint32_t batch_offsets[SCENE_PHASE_COUNT] = { 0 };
     if (!gpu_sdl_scene_prepare_and_upload_frame(scene, cmd, frame, water_mesh, vp, refl_vp,
-            near_light_vp, reflections_active, shadows_active, has_object_wakes, batch_offsets,
-            &stats)) {
+            near_light_vp, far_light_vp, reflections_active, shadows_active, far_shadows_active,
+            has_object_wakes, target->emissive_hdr, batch_offsets, &stats)) {
         return false;
     }
 
@@ -927,13 +968,13 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
 
     // Offscreen Pass 3: directional shadow maps (near 1024^2 + far 512^2).
     if (shadows_active) {
-        if (!gpu_sdl_scene_run_shadow_pass(
-                scene, cmd, scene->near_shadow_tex, near_light_vp, batch_offsets[3], &stats)) {
+        if (!gpu_sdl_scene_run_shadow_pass(scene, cmd, scene->near_shadow_tex, near_light_vp,
+                SCENE_PHASE_SHADOW, batch_offsets[SCENE_PHASE_SHADOW], &stats)) {
             return false;
         }
         if (far_shadows_active) {
-            if (!gpu_sdl_scene_run_shadow_pass(
-                    scene, cmd, scene->far_shadow_tex, far_light_vp, batch_offsets[3], &stats)) {
+            if (!gpu_sdl_scene_run_shadow_pass(scene, cmd, scene->far_shadow_tex, far_light_vp,
+                    SCENE_PHASE_FAR_SHADOW, batch_offsets[SCENE_PHASE_FAR_SHADOW], &stats)) {
                 return false;
             }
         }
@@ -942,8 +983,8 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
     // Offscreen Pass 4: planar water reflection (160x120 RGBA8 + depth, 20% FOV overscan).
     if (reflections_active) {
         if (!gpu_sdl_scene_run_reflection_pass(scene, cmd, frame, &refl_cam, refl_vp, aspect,
-                near_light_vp, far_light_vp, shadows_active, far_shadows_active, batch_offsets[2],
-                &stats)) {
+                near_light_vp, far_light_vp, shadows_active, far_shadows_active,
+                batch_offsets[SCENE_PHASE_REFLECTION], &stats)) {
             return false;
         }
     }
@@ -975,14 +1016,14 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
 
     gpu_sdl_scene_draw_sky(scene, pass_a, cmd, &frame->camera, frame, aspect, target->is_hdr,
         &stats.draw_calls, &stats.triangles);
-    gpu_sdl_scene_draw_city_batch(scene, pass_a, cmd, &scene->opaque_batch, batch_offsets[0], vp,
-        &main_city_u, frame, false, target->is_hdr, &stats.draw_calls, &stats.instances,
-        &stats.triangles);
+    gpu_sdl_scene_draw_city_batch(scene, pass_a, cmd, &scene->batches[SCENE_PHASE_OPAQUE],
+        batch_offsets[SCENE_PHASE_OPAQUE], vp, &main_city_u, frame, false, target->is_hdr,
+        &stats.draw_calls, &stats.instances, &stats.triangles);
     SDL_EndGPURenderPass(pass_a);
 
     // Copy Pass 2: opaque-to-water depth copy (SDL_BlitGPUTexture rejects depth formats).
-    bool has_map_water
-        = !frame->boating_basin && scene->map_water && scene->map_water->index_count > 0;
+    const GpuSdlMesh *flat_water = frame->boating_basin ? scene->basin_water : scene->map_water;
+    bool has_map_water = flat_water && flat_water->index_count > 0;
     bool has_near_water = water_mesh && water_mesh->triangle_count > 0 && scene->water_mesh
         && scene->water_mesh->index_count > 0;
     if (!gpu_sdl_scene_copy_scene_depth(
@@ -1014,9 +1055,9 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
         far_light_vp, shadows_active, far_shadows_active, reflections_active, scene_depth_active,
         history_active, nordic_active, has_map_water, has_near_water, &stats);
 
-    gpu_sdl_scene_draw_city_batch(scene, pass_b, cmd, &scene->post_water_batch, batch_offsets[1],
-        vp, &main_city_u, frame, false, target->is_hdr, &stats.draw_calls, &stats.instances,
-        &stats.triangles);
+    gpu_sdl_scene_draw_city_batch(scene, pass_b, cmd, &scene->batches[SCENE_PHASE_POST_WATER],
+        batch_offsets[SCENE_PHASE_POST_WATER], vp, &main_city_u, frame, false, target->is_hdr,
+        &stats.draw_calls, &stats.instances, &stats.triangles);
 
     gpu_sdl_scene_draw_overcast(scene, pass_b, cmd, target->is_hdr, &stats);
 

@@ -802,10 +802,30 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     16.7/16.8 ms, 120 fps 8.3/8.3 ms, uncapped 4.7/5.2 ms.
     *Not verified:* motion quality, a real keyboard, mouse or trackpad, audible sound, moving
     between displays, Windows and Linux.
-    *Differences from OpenGL:* no GPU times in performance reports, no `/work clock-report`, no
-    far-detail reduction (`--no-far-detail` has no effect), and hidden performance runs stay near
-    the display's pace even uncapped. At low resolution the harbour's building windows are smaller
-    and dimmer than on OpenGL; this predates RE4.1c and its cause is not known.
+    *Differences from OpenGL:* no GPU times in performance reports, no `/work clock-report`, and
+    hidden performance runs stay near the display's pace even uncapped. The missing far-detail
+    level and the smaller, dimmer harbour windows found here were fixed in RE4.1c2.
+  - **RE4.1c2 Renderer parity (done 2026-12-22):** SDL now draws the harbour's near windows as
+    quads with reveals, streams them by cell, and has the two detail levels with the same switching
+    distances (`waterfront_detail.[ch]`, free of raylib; `renderer_gpu.c` keeps its own copy until
+    RE4.1d removes it). The sweep also fixed the basin's far water (displaced everywhere instead of
+    a flat plane with a near patch), the reflection size of screenshots, foam and lamp lenses in
+    passes OpenGL leaves out, traffic wake lighting, two-sided and emissive shadow casters, shadow
+    culling, depth clipping, and the mirror's 30 Hz cap and prop brightness with a running clock.
+    The near water patch is uploaded when it changes, not every frame.
+    *Ran (macOS arm64, Metal, stills):* 14 paired captures (basin, archipelago, outer; day, sunset,
+    night; low, 2x, AA). Mean absolute difference from OpenGL, of 255: outer day at 12 s 2.50 to
+    0.19, outer night 4.15 to 0.17, all 14 now at most 0.35; the OpenGL files are unchanged. Two
+    drives in 0.1 s steps (day 1 to 7.9 s across detail and window-cell switches, dusk 14 to 23.9 s
+    across window-cell switches): the change from one frame to the next differs from OpenGL's by at
+    most 0.16, against steps of 2 to 30, so nothing pops on one renderer only. `quick` (475) and
+    `-L gpu` (41) passed.
+    CPU render time, RelWithDebInfo, outer `--demo`, 1,500 frames, p50: SDL 2.69 to 1.43 ms, OpenGL
+    2.19 ms; at `--fps 120` SDL is 1.54/3.00 ms p50/p95 and OpenGL 2.09/2.49 ms.
+    *Still differs:* single-pixel scatter in the water, and a few pixels where distant shore and
+    water meet. SDL's frame-to-frame CPU time varies more. Without HDR targets SDL applies the
+    8-bit grade where OpenGL shows none.
+    *Not verified:* motion watched in a window, Windows and Linux.
   - **RE4.1d Title and launch:** interactive title, loading screen and title/session return on SDL;
     `--renderer gpu` now means SDL_GPU (`sdl` stays an alias); remove the game's OpenGL path.
   - **RE4.1e Close:** guides, full verification and the manual input check.

@@ -362,6 +362,11 @@ bool wake_sdl_renderer_set_vsync(WakeSdlRenderer *r, bool vsync)
     return gpu_sdl_device_set_vsync(r->device, vsync);
 }
 
+void wake_sdl_renderer_set_far_detail(WakeSdlRenderer *r, bool enabled)
+{
+    gpu_sdl_scene_set_detail_enabled(r->scene, enabled);
+}
+
 void wake_sdl_renderer_set_water_layer(WakeSdlRenderer *r, int layer)
 {
     gpu_sdl_scene_set_far_water_enabled(r->scene, layer < 1);
@@ -517,17 +522,15 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
     bool has_props = combine_props_mesh(r, view->props, &frame.lighting, &props_mesh);
     gpu_sdl_scene_set_props_mesh(r->scene, has_props ? &props_mesh : NULL);
 
-    // Select rest water mesh: basin needs full basin surface; mapped uses near wave patch when
-    // displaced on top of map_water.
+    // The near wave patch, displaced on top of the flat map or basin water.
     const Mesh3D *water_mesh = NULL;
-    if (!mapped) {
-        water_mesh = boat_water_surface(&r->water_cache, NULL, (BoatWater) { 0 }, 0.0);
-    } else if (boat_water_displaced(world->water)) {
+    if (boat_water_displaced(world->water)) {
         BoatVec2 world_center = { -view->boat.position.x, view->boat.position.y };
         water_mesh = (world->water.objects || world->water.traffic_objects)
             ? boat_water_patch_arcade(&r->water_cache, map, world_center)
             : boat_water_patch(&r->water_cache, map, world_center);
     }
+    gpu_sdl_scene_set_water_revision(r->scene, r->water_cache.patch_revision);
 
     if (!gpu_sdl_scene_render(r->scene, &frame, water_mesh, &r->stats)) {
         fprintf(stderr, "SDL GPU scene render failed: %s\n", gpu_sdl_device_error(r->device));
@@ -536,7 +539,7 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
 
     if (update_rearview && r->rearview) {
         if (!gpu_sdl_rearview_update(r->rearview, r->scene, view, presentation, world, rivals,
-                water_mesh, r->daylight, have_hour ? hour : r->hour, have_hour, NULL)) {
+                water_mesh, r->daylight, r->hour, r->hour_set, NULL)) {
             fprintf(
                 stderr, "SDL GPU rearview render failed: %s\n", gpu_sdl_device_error(r->device));
             return false;

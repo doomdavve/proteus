@@ -188,9 +188,6 @@ const Mesh3D *review_sdl_host_water_mesh(
     if (!host || !world || !world->definition) {
         return NULL;
     }
-    if (!world->definition->mapped) {
-        return boat_water_surface(&host->water_cache, NULL, (BoatWater) { 0 }, 0.0);
-    }
     if (boat_water_displaced(world->water)) {
         BoatVec2 world_center = { -boat_position.x, boat_position.y };
         return (world->water.objects || world->water.traffic_objects)

@@ -62,6 +62,7 @@ typedef struct {
     bool full_scan; // Review only: visit every water triangle, as before the index existed.
     BoatWaterMeshSurface patches[2]; // GPU rest patches: ordinary and arcade (fine) grid.
     BoatVec2 patch_centers[2];
+    uint64_t patch_revision; // Counts patch rebuilds, across rebinding; 0 before the first.
 } BoatWaterMeshCache;
 
 // Every returned mesh is borrowed from CACHE and stays valid until the next call on the same

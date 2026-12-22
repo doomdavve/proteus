@@ -29,10 +29,19 @@ typedef enum CitySurfaceClass {
     SURF_QUAY = 3,
 } CitySurfaceClass;
 
-typedef struct MigratedWindowCtx {
+typedef struct WindowSink {
     VertexList *list;
     bool ok;
-} MigratedWindowCtx;
+} WindowSink;
+
+// One batch being filled: every mesh outside VP is left out.
+typedef struct SceneBatchBuilder {
+    const GpuSdlScene *scene;
+    GpuSdlInstanceBatch *batch;
+    BoatMat4 vp;
+    SceneBatchPhase phase;
+    GpuSdlSceneStats *stats;
+} SceneBatchBuilder;
 
 static const BoatColor LAMP_LENS_COLOR = { 255, 218, 132, 255 };
 static const BoatColor HEADLIGHT_LENS_COLOR = { 255, 246, 202, 255 };
@@ -46,21 +55,39 @@ static bool color_eq(BoatColor a, BoatColor b)
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+// Static map meshes: the tile classes first, then the detail-cell classes, class by class.
+static size_t tile_slot(const GpuSdlScene *scene, MapTileClass class, size_t tile)
+{
+    return (size_t)class * scene->tile_count + tile;
+}
+
+static size_t cell_slot(const GpuSdlScene *scene, MapCellClass class, size_t cell)
+{
+    return MAP_TILE_CLASSES * scene->tile_count + (size_t)class * scene->detail_cells + cell;
+}
+
+static size_t gpu_sdl_scene_map_mesh_count(const GpuSdlScene *scene)
+{
+    return cell_slot(scene, MAP_CELL_CLASSES, 0);
+}
+
 void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
 {
     GpuSdlDevice *dev = scene->device;
-    if (scene->tiles) {
-        for (size_t i = 0; i < scene->tile_count; ++i) {
-            gpu_sdl_mesh_destroy(dev, scene->tiles[i].city);
-            gpu_sdl_mesh_destroy(dev, scene->tiles[i].facades);
-            gpu_sdl_mesh_destroy(dev, scene->tiles[i].roofs);
-            gpu_sdl_mesh_destroy(dev, scene->tiles[i].quay);
-            gpu_sdl_mesh_destroy(dev, scene->tiles[i].windows);
-        }
-        free(scene->tiles);
-        scene->tiles = NULL;
-        scene->tile_count = 0;
+    for (size_t i = 0; scene->map_meshes && i < gpu_sdl_scene_map_mesh_count(scene); ++i) {
+        gpu_sdl_mesh_destroy(dev, scene->map_meshes[i]);
     }
+    free(scene->map_meshes);
+    scene->map_meshes = NULL;
+    scene->tile_count = 0;
+    scene->detail_cells = 0;
+    for (int view = 0; view < GPU_SDL_DETAIL_VIEWS; ++view) {
+        free(scene->detail_far[view]);
+        scene->detail_far[view] = NULL;
+    }
+    waterfront_window_field_destroy(&scene->window_field);
+    gpu_sdl_mesh_destroy(dev, scene->window_reveal);
+    scene->window_reveal = NULL;
     gpu_sdl_texture_destroy(dev, scene->facade_data_tex);
     scene->facade_data_tex = NULL;
     scene->facade_record_count = 0;
@@ -72,12 +99,6 @@ void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
     scene->map_water = NULL;
     gpu_sdl_mesh_destroy(dev, scene->horizon_water);
     scene->horizon_water = NULL;
-    gpu_sdl_mesh_destroy(dev, scene->corner_opaque);
-    scene->corner_opaque = NULL;
-    gpu_sdl_mesh_destroy(dev, scene->corner_emissive);
-    scene->corner_emissive = NULL;
-    gpu_sdl_mesh_destroy(dev, scene->corner_quay);
-    scene->corner_quay = NULL;
     gpu_sdl_mesh_destroy(dev, scene->crane);
     scene->crane = NULL;
     scene->scenery_content_key = 0;
@@ -240,6 +261,23 @@ static bool vlist_add_window_quad(
     return true;
 }
 
+static void sink_window(const BuildingWindowFace *face, uint32_t seed, unsigned profile, void *user)
+{
+    WindowSink *sink = user;
+    sink->ok = sink->ok && vlist_add_window_quad(sink->list, face, seed, profile);
+}
+
+// Relief keeps its own colour with lit share 0, so it needs no seed.
+static void sink_reveal(const BuildingWindowFace *face, uint32_t seed, unsigned profile, void *user)
+{
+    (void)seed;
+    (void)profile;
+    WindowSink *sink = user;
+    BuildingWindowFace unlit = *face;
+    unlit.color.a = 0;
+    sink->ok = sink->ok && vlist_add_window_quad(sink->list, &unlit, 0, 0);
+}
+
 static GpuSdlMesh *vlist_upload(GpuSdlDevice *device, VertexList *list)
 {
     if (list->count == 0) {
@@ -360,7 +398,16 @@ static GpuSdlMesh *build_crane_mesh(GpuSdlDevice *device, const WaterfrontScener
     return gpu_sdl_mesh_upload_mesh3d(device, &mesh, NULL, 0, GPU_SDL_NORMAL_FLAT);
 }
 
-static bool build_corner_meshes(GpuSdlScene *scene, const WaterfrontScenery *scenery)
+static size_t map_tile_of(const WaterfrontScenery *scenery, BoatVec3 p)
+{
+    return boat_map_tiles_count(&scenery->tiles) > 0
+        ? boat_map_tiles_owner(&scenery->tiles, (BoatVec2) { p.x, p.z })
+        : 0;
+}
+
+// Each box belongs to the tile and the detail cell holding its centre.
+static bool add_corner_boxes(const GpuSdlScene *scene, const WaterfrontScenery *scenery,
+    const WaterfrontDetailGrid *grid, VertexList *lists)
 {
     static const unsigned int faces[12][3] = {
         { 0, 2, 1 },
@@ -376,15 +423,22 @@ static bool build_corner_meshes(GpuSdlScene *scene, const WaterfrontScenery *sce
         { 4, 1, 5 },
         { 4, 0, 1 },
     };
-    VertexList opaque = { 0 };
-    VertexList emissive = { 0 };
-    VertexList quay = { 0 };
-    bool ok = true;
-
-    for (size_t i = 0; i < scenery->count && ok; ++i) {
+    for (size_t i = 0; i < scenery->count; ++i) {
         const WaterfrontCornerBox *box = &scenery->boxes[i];
         BoatColor color = box->color;
-        for (int f = 0; f < 12 && ok; ++f) {
+        BoatVec3 center = { 0 };
+        BoatVec3 low = box->vertices[0];
+        BoatVec3 high = low;
+        for (int v = 0; v < 8; ++v) {
+            center = boat_vec3_add(center, boat_vec3_scale(box->vertices[v], 0.125f));
+            low = boat_vec3_min(low, box->vertices[v]);
+            high = boat_vec3_max(high, box->vertices[v]);
+        }
+        size_t tile = map_tile_of(scenery, center);
+        size_t cell = waterfront_detail_cell_of(grid, center);
+        BoatVec3 size = boat_vec3_sub(high, low);
+        bool far = fmaxf(size.x, fmaxf(size.y, size.z)) >= WATERFRONT_DETAIL_SMALLEST_BOX;
+        for (int f = 0; f < 12; ++f) {
             BoatVec3 a = box->vertices[faces[f][0]];
             BoatVec3 b = box->vertices[faces[f][1]];
             BoatVec3 c = box->vertices[faces[f][2]];
@@ -399,32 +453,26 @@ static bool build_corner_meshes(GpuSdlScene *scene, const WaterfrontScenery *sce
                     finish = GPU_SDL_GROUND_ASPHALT;
                 }
             }
+            bool ok;
             if (finish != 0) {
-                ok = vlist_add_ground_triangle(&quay, a, b, c, color, finish, NULL);
+                ok = vlist_add_ground_triangle(
+                    &lists[tile_slot(scene, MAP_QUAY, tile)], a, b, c, color, finish, NULL);
             } else if (box->emissive) {
-                ok = vlist_add_triangle(&emissive, a, b, c, color, NULL);
+                ok = vlist_add_triangle(
+                    &lists[tile_slot(scene, MAP_EMISSIVE, tile)], a, b, c, color, NULL);
             } else {
-                ok = vlist_add_triangle(&opaque, a, b, c, color, NULL);
+                ok = vlist_add_triangle(
+                         &lists[cell_slot(scene, MAP_CORNER, cell)], a, b, c, color, NULL)
+                    && (!far
+                        || vlist_add_triangle(
+                            &lists[cell_slot(scene, MAP_CORNER_FAR, cell)], a, b, c, color, NULL));
+            }
+            if (!ok) {
+                return false;
             }
         }
     }
-
-    if (ok && opaque.count > 0) {
-        scene->corner_opaque = vlist_upload(scene->device, &opaque);
-        ok = scene->corner_opaque != NULL;
-    }
-    if (ok && emissive.count > 0) {
-        scene->corner_emissive = vlist_upload(scene->device, &emissive);
-        ok = scene->corner_emissive != NULL;
-    }
-    if (ok && quay.count > 0) {
-        scene->corner_quay = vlist_upload(scene->device, &quay);
-        ok = scene->corner_quay != NULL;
-    }
-    vlist_destroy(&opaque);
-    vlist_destroy(&emissive);
-    vlist_destroy(&quay);
-    return ok;
+    return true;
 }
 
 static CitySurfaceClass classify_city_surface(
@@ -447,18 +495,6 @@ static CitySurfaceClass classify_city_surface(
     return SURF_FLAT;
 }
 
-static void add_migrated_window_cb(const BuildingWindow *w, void *user)
-{
-    MigratedWindowCtx *ctx = user;
-    BuildingWindowFace faces[BUILDING_WINDOW_FACES_MAX];
-    BuildingWindow potential = *w;
-    potential.occupied = true;
-    size_t n = building_window_faces(&potential, faces);
-    for (size_t i = 0; i < n; ++i) {
-        ctx->ok = ctx->ok && vlist_add_window_quad(ctx->list, &faces[i], w->seed, w->profile);
-    }
-}
-
 bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *scenery)
 {
     if (!scene) {
@@ -477,23 +513,20 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         tile_count = 1;
     }
 
-    scene->tiles = calloc(tile_count, sizeof(*scene->tiles));
-    VertexList *city_lists = calloc(tile_count, sizeof(*city_lists));
-    VertexList *facade_lists = calloc(tile_count, sizeof(*facade_lists));
-    VertexList *roof_lists = calloc(tile_count, sizeof(*roof_lists));
-    VertexList *quay_lists = calloc(tile_count, sizeof(*quay_lists));
-    VertexList *win_lists = calloc(tile_count, sizeof(*win_lists));
-    VertexList map_water_list = { 0 };
-    if (!scene->tiles || !city_lists || !facade_lists || !roof_lists || !quay_lists || !win_lists) {
-        free(city_lists);
-        free(facade_lists);
-        free(roof_lists);
-        free(quay_lists);
-        free(win_lists);
-        gpu_sdl_scene_clear_bound_scenery(scene);
-        return false;
-    }
+    const WaterfrontDetailGrid grid = waterfront_detail_grid(tiles);
     scene->tile_count = tile_count;
+    scene->detail_cells = waterfront_detail_cells(&grid);
+    size_t mesh_count = gpu_sdl_scene_map_mesh_count(scene);
+    scene->map_meshes = calloc(mesh_count, sizeof(*scene->map_meshes));
+    for (int view = 0; view < GPU_SDL_DETAIL_VIEWS; ++view) {
+        scene->detail_far[view] = calloc(scene->detail_cells, 1);
+    }
+    VertexList *lists = calloc(mesh_count, sizeof(*lists));
+    VertexList map_water_list = { 0 };
+    if (!scene->map_meshes || !scene->detail_far[0] || !scene->detail_far[1] || !lists
+        || !waterfront_window_field_init(&scene->window_field, map, &grid)) {
+        goto failed;
+    }
 
     const unsigned char *occlusion
         = boat_scenery_of(scenery->map) == map ? boat_ambient_of(scenery->map) : NULL;
@@ -568,21 +601,17 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         BoatVec3 n = tri_normal(a, b, c);
         bool road = color_eq(color, (BoatColor) { 83, 89, 99, 255 });
         bool land = color_eq(color, (BoatColor) { 135, 139, 144, 255 });
-        float cx = (a.x + b.x + c.x) / 3.0f;
-        float cz = (a.z + b.z + c.z) / 3.0f;
-        size_t tile = boat_map_tiles_count(tiles) > 0
-            ? boat_map_tiles_owner(tiles, (BoatVec2) { cx, cz })
-            : 0;
-        if (tile >= tile_count) {
-            tile = tile_count - 1;
-        }
+        BoatVec3 centroid
+            = { (a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f, (a.z + b.z + c.z) / 3.0f };
+        size_t tile = map_tile_of(scenery, centroid);
 
         float top = fmaxf(a.y, fmaxf(b.y, c.y));
         if (n.y > 0.95f
             && (((road || land || planting) && top < 4.3f) || ((road || planting) && !bridge))) {
             int finish = planting ? GPU_SDL_GROUND_PLANTING
                                   : (road ? GPU_SDL_GROUND_ASPHALT : GPU_SDL_GROUND_CONCRETE);
-            if (!vlist_add_ground_triangle(&quay_lists[tile], a, b, c, color, finish, corners)) {
+            if (!vlist_add_ground_triangle(
+                    &lists[tile_slot(scene, MAP_QUAY, tile)], a, b, c, color, finish, corners)) {
                 goto failed;
             }
             continue;
@@ -602,149 +631,46 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
                     facade_id = (unsigned int)next_record + 1u;
                 }
             }
-            if (!vlist_add_facade_triangle(
-                    &facade_lists[tile], a, b, c, color, role, facade_id, corners)) {
+            if (!vlist_add_facade_triangle(&lists[tile_slot(scene, MAP_FACADES, tile)], a, b, c,
+                    color, role, facade_id, corners)) {
                 goto failed;
             }
         } else if (surf == SURF_ROOF) {
-            if (!vlist_add_triangle(&roof_lists[tile], a, b, c, color, corners)) {
+            if (!vlist_add_triangle(
+                    &lists[tile_slot(scene, MAP_ROOFS, tile)], a, b, c, color, corners)) {
                 goto failed;
             }
         } else {
-            if (!vlist_add_triangle(&city_lists[tile], a, b, c, color, corners)) {
+            if (!vlist_add_triangle(
+                    &lists[tile_slot(scene, MAP_CITY, tile)], a, b, c, color, corners)) {
                 goto failed;
             }
         }
 
-        // Generic windows for legacy (unmigrated) buildings.
-        if (!bridge && (!roles || roles[i] == BOAT_SCENERY_ROLE_NONE)) {
-            BoatVec3 wa = city->vertices[tri->vertices[0]];
-            BoatVec3 wc = city->vertices[tri->vertices[1]];
-            BoatVec3 wb = city->vertices[tri->vertices[2]];
-            if (waterfront_window_wall(color, wa, wc, wb)) {
-                BoatVec3 edge = boat_vec3_sub(wb, wa);
-                float len = boat_vec3_len(edge);
-                if (len > 1e-4f) {
-                    BoatVec3 along = boat_vec3_scale(edge, 1.0f / len);
-                    BoatVec3 wnorm = { along.z, 0.0f, -along.x };
-                    int cols = 0;
-                    while (2.5f + (float)cols * 4.0f < len - 1.5f) {
-                        ++cols;
-                    }
-                    int floors = 0;
-                    while (wa.y + 2.5f + (float)floors * 3.2f < wc.y - 1.0f) {
-                        ++floors;
-                    }
-                    for (int fl = 0; fl < floors; ++fl) {
-                        for (int col = 0; col < cols; ++col) {
-                            unsigned int seed = waterfront_window_seed(i, col, fl);
-                            BoatColor glass = waterfront_window_glass(seed);
-                            glass.a = 255;
-                            BoatVec3 p = boat_vec3_add(
-                                boat_vec3_add(wa, boat_vec3_scale(along, 2.5f + (float)col * 4.0f)),
-                                boat_vec3_scale(wnorm, 0.035f));
-                            p.y = wa.y + 1.5f + (float)fl * 3.2f;
-                            float w = fl == 0 ? 2.2f : 1.5f;
-                            float h = fl == 0 ? 1.9f : 1.5f;
-                            BoatVec3 q = boat_vec3_add(p, boat_vec3_scale(along, w));
-                            BoatVec3 up = { 0.0f, h, 0.0f };
-                            BuildingWindowFace face = {
-                                { p, boat_vec3_add(p, up), boat_vec3_add(q, up), q },
-                                glass,
-                            };
-                            if (!vlist_add_window_quad(
-                                    &win_lists[tile], &face, seed, BUILDING_PROFILE_RESIDENTIAL)) {
-                                goto failed;
-                            }
-                        }
-                    }
-                }
-            }
+        // Generic windows of unmigrated buildings, in both levels of the wall's cell.
+        size_t cell = waterfront_detail_cell_of(&grid, centroid);
+        WindowSink near_sink = { &lists[cell_slot(scene, MAP_WINDOWS, cell)], true };
+        WindowSink far_sink = { &lists[cell_slot(scene, MAP_WINDOWS_FAR, cell)], true };
+        waterfront_wall_windows(map, i, false, sink_window, &near_sink);
+        waterfront_wall_windows(map, i, true, sink_window, &far_sink);
+        if (!near_sink.ok || !far_sink.ok) {
+            goto failed;
         }
     }
-
-    // Fallback when migrated buildings exist but facadeData float texture is unavailable:
-    // expand migrated facades into window quads directly.
-    if (records && styles && record_count > 0 && !scene->facade_data_tex) {
-        for (size_t i = 0; i < record_count; ++i) {
-            BuildingWall wall;
-            if (!building_wall(city, &records[i], &wall)) {
-                continue;
-            }
-            BoatVec3 mid = boat_vec3_scale(boat_vec3_add(wall.origin, wall.end), 0.5f);
-            size_t tile = boat_map_tiles_count(tiles) > 0
-                ? boat_map_tiles_owner(tiles, (BoatVec2) { mid.x, mid.z })
-                : 0;
-            if (tile >= tile_count) {
-                tile = tile_count - 1;
-            }
-            MigratedWindowCtx ctx = { .list = &win_lists[tile], .ok = true };
-            building_windows(
-                &records[i], &styles[records[i].style], &wall, add_migrated_window_cb, &ctx);
-            if (!ctx.ok) {
-                goto failed;
-            }
-        }
+    if (!add_corner_boxes(scene, scenery, &grid, lists)) {
+        goto failed;
     }
-
-    const BoatVec3 grow = { 0.1f, 0.1f, 0.1f };
-    for (size_t t = 0; t < tile_count; ++t) {
-        if (boat_map_tiles_count(tiles) > 0) {
-            const BoatMapTile *tile = &tiles->tiles[t];
-            scene->tiles[t].bounds = (BoatBoundingBox) {
-                boat_vec3_sub(tile->land_min, grow),
-                boat_vec3_add(tile->land_max, grow),
-            };
-        } else {
-            scene->tiles[t].bounds = (BoatBoundingBox) {
-                { -1e6f, -1e6f, -1e6f },
-                { 1e6f, 1e6f, 1e6f },
-            };
-        }
-        if (city_lists[t].count > 0) {
-            scene->tiles[t].city = vlist_upload(scene->device, &city_lists[t]);
-            if (!scene->tiles[t].city) {
+    for (size_t i = 0; i < mesh_count; ++i) {
+        if (lists[i].count > 0) {
+            scene->map_meshes[i] = vlist_upload(scene->device, &lists[i]);
+            if (!scene->map_meshes[i]) {
                 goto failed;
             }
         }
-        if (facade_lists[t].count > 0) {
-            scene->tiles[t].facades = vlist_upload(scene->device, &facade_lists[t]);
-            if (!scene->tiles[t].facades) {
-                goto failed;
-            }
-        }
-        if (roof_lists[t].count > 0) {
-            scene->tiles[t].roofs = vlist_upload(scene->device, &roof_lists[t]);
-            if (!scene->tiles[t].roofs) {
-                goto failed;
-            }
-        }
-        if (quay_lists[t].count > 0) {
-            scene->tiles[t].quay = vlist_upload(scene->device, &quay_lists[t]);
-            if (!scene->tiles[t].quay) {
-                goto failed;
-            }
-        }
-        if (win_lists[t].count > 0) {
-            scene->tiles[t].windows = vlist_upload(scene->device, &win_lists[t]);
-            if (!scene->tiles[t].windows) {
-                goto failed;
-            }
-        }
+        vlist_destroy(&lists[i]);
     }
-
-    for (size_t t = 0; t < tile_count; ++t) {
-        vlist_destroy(&city_lists[t]);
-        vlist_destroy(&facade_lists[t]);
-        vlist_destroy(&roof_lists[t]);
-        vlist_destroy(&quay_lists[t]);
-        vlist_destroy(&win_lists[t]);
-    }
-    free(city_lists);
-    free(facade_lists);
-    free(roof_lists);
-    free(quay_lists);
-    free(win_lists);
+    free(lists);
+    lists = NULL;
 
     if (map_water_list.count > 0) {
         scene->map_water = vlist_upload(scene->device, &map_water_list);
@@ -767,10 +693,6 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         }
     }
 
-    if (!build_corner_meshes(scene, scenery)) {
-        gpu_sdl_scene_clear_bound_scenery(scene);
-        return false;
-    }
     if (scenery->river) {
         scene->crane = build_crane_mesh(scene->device, scenery);
         if (!scene->crane) {
@@ -799,20 +721,90 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
 
 failed:
     vlist_destroy(&map_water_list);
-    for (size_t t = 0; t < tile_count; ++t) {
-        vlist_destroy(&city_lists[t]);
-        vlist_destroy(&facade_lists[t]);
-        vlist_destroy(&roof_lists[t]);
-        vlist_destroy(&quay_lists[t]);
-        vlist_destroy(&win_lists[t]);
+    for (size_t i = 0; lists && i < mesh_count; ++i) {
+        vlist_destroy(&lists[i]);
     }
-    free(city_lists);
-    free(facade_lists);
-    free(roof_lists);
-    free(quay_lists);
-    free(win_lists);
+    free(lists);
     gpu_sdl_scene_clear_bound_scenery(scene);
     return false;
+}
+
+// Rebuilds the relief of the marked facades as one mesh, so the pass costs one draw however many
+// facades are near.
+static bool rebuild_window_reveal(GpuSdlScene *scene)
+{
+    gpu_sdl_mesh_destroy(scene->device, scene->window_reveal);
+    scene->window_reveal = NULL;
+    VertexList list = { 0 };
+    WindowSink sink = { &list, true };
+    waterfront_window_field_reveals(&scene->window_field, sink_reveal, &sink);
+    if (sink.ok && list.count > 0) {
+        scene->window_reveal = vlist_upload(scene->device, &list);
+        sink.ok = scene->window_reveal != NULL;
+    }
+    vlist_destroy(&list);
+    return sink.ok;
+}
+
+static bool expand_window_cell(GpuSdlScene *scene, size_t cell)
+{
+    VertexList list = { 0 };
+    WindowSink sink = { &list, true };
+    waterfront_window_field_cell(&scene->window_field, cell, sink_window, &sink);
+    if (sink.ok && list.count > 0) {
+        GpuSdlMesh **mesh = &scene->map_meshes[cell_slot(scene, MAP_FACADE_WINDOWS, cell)];
+        *mesh = vlist_upload(scene->device, &list);
+        sink.ok = *mesh != NULL;
+    }
+    vlist_destroy(&list);
+    scene->window_field.ready[cell] = sink.ok;
+    return sink.ok;
+}
+
+bool gpu_sdl_scene_select_detail(GpuSdlScene *scene, const WaterfrontSceneFrame *frame,
+    float main_height, float reflection_fov, GpuSdlSceneStats *stats)
+{
+    if (frame->boating_basin || !scene->has_scenery) {
+        return true;
+    }
+    // The followed boat while playing, so orbiting the camera around it changes nothing.
+    BoatVec3 anchor = frame->player_active ? frame->camera.target : frame->camera.position;
+    const WaterfrontDetailGrid *grid = &scene->window_field.grid;
+    if (scene->detail_enabled) {
+        stats->detail_far_cells
+            = (uint32_t)waterfront_detail_select(grid, scene->detail_far[GPU_SDL_DETAIL_MAIN],
+                anchor, frame->camera.vertical_fov, main_height);
+        waterfront_detail_select(grid, scene->detail_far[GPU_SDL_DETAIL_REFLECTION], anchor,
+            reflection_fov, (float)scene->reflection_height);
+    }
+    if (!scene->window_field.map) {
+        return true;
+    }
+    bool ok = !waterfront_window_field_select_reveals(&scene->window_field, anchor)
+        || rebuild_window_reveal(scene);
+    bool always = scene->facade_data_tex == NULL;
+    for (size_t cell = 0; ok && cell < scene->detail_cells; ++cell) {
+        switch (waterfront_window_field_change(&scene->window_field, cell, anchor, always)) {
+        case WATERFRONT_WINDOWS_EXPAND:
+            ok = expand_window_cell(scene, cell);
+            ++stats->window_cells_expanded;
+            break;
+        case WATERFRONT_WINDOWS_RELEASE: {
+            GpuSdlMesh **mesh = &scene->map_meshes[cell_slot(scene, MAP_FACADE_WINDOWS, cell)];
+            gpu_sdl_mesh_destroy(scene->device, *mesh);
+            *mesh = NULL;
+            scene->window_field.ready[cell] = 0;
+            ++stats->window_cells_released;
+            break;
+        }
+        case WATERFRONT_WINDOWS_KEEP:
+            break;
+        }
+        stats->window_cells += scene->window_field.ready[cell];
+    }
+    stats->window_reveal_triangles
+        = scene->window_reveal ? scene->window_reveal->index_count / 3 : 0;
+    return ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -842,12 +834,8 @@ const GpuSdlMesh *gpu_sdl_scene_resolve_mesh(const GpuSdlScene *scene, uint32_t 
         return scene->water_mesh;
     case MESH_PROPS:
         return scene->props_mesh;
-    case MESH_CORNER_OPAQUE:
-        return scene->corner_opaque;
-    case MESH_CORNER_EMISSIVE:
-        return scene->corner_emissive;
-    case MESH_CORNER_QUAY:
-        return scene->corner_quay;
+    case MESH_WINDOW_REVEAL:
+        return scene->window_reveal;
     case MESH_CRANE:
         return scene->crane;
     default:
@@ -877,26 +865,9 @@ const GpuSdlMesh *gpu_sdl_scene_resolve_mesh(const GpuSdlScene *scene, uint32_t 
     if (mesh_id >= MESH_RIVAL_FLAG_BASE && mesh_id < MESH_DYNAMIC_TILE_BASE) {
         return scene->rival_flags[mesh_id - MESH_RIVAL_FLAG_BASE];
     }
-    if (mesh_id >= MESH_DYNAMIC_TILE_BASE) {
-        uint32_t rel = mesh_id - MESH_DYNAMIC_TILE_BASE;
-        size_t tile_idx = (size_t)(rel / TILE_MESH_STRIDE);
-        uint32_t kind = rel % TILE_MESH_STRIDE;
-        if (tile_idx < scene->tile_count) {
-            switch (kind) {
-            case 0:
-                return scene->tiles[tile_idx].city;
-            case 1:
-                return scene->tiles[tile_idx].facades;
-            case 2:
-                return scene->tiles[tile_idx].roofs;
-            case 3:
-                return scene->tiles[tile_idx].quay;
-            case 4:
-                return scene->tiles[tile_idx].windows;
-            default:
-                break;
-            }
-        }
+    if (mesh_id >= MESH_DYNAMIC_TILE_BASE
+        && mesh_id - MESH_DYNAMIC_TILE_BASE < gpu_sdl_scene_map_mesh_count(scene)) {
+        return scene->map_meshes[mesh_id - MESH_DYNAMIC_TILE_BASE];
     }
     return NULL;
 }
@@ -971,399 +942,408 @@ static bool upload_flag_in_copy_pass(GpuSdlScene *scene, SDL_GPUCopyPass *copy_p
     return ok;
 }
 
-static bool batch_add_boat(GpuSdlInstanceBatch *batch, GpuSdlPassKind pass_kind, Transform3D hull,
-    Transform3D cabin, Transform3D engine, unsigned int skin, uint32_t flag_mesh_id, bool has_flag,
-    const WaterfrontPlayerParticle *particles, int particle_count, BoatColor tint, bool emissive)
+// Adds static map mesh MESH_ID, if it exists and meets the view.
+static bool add_map_mesh(SceneBatchBuilder *b, uint32_t mesh_id, uint32_t texture_id,
+    GpuSdlPassKind pass_kind, bool emissive)
 {
-    unsigned int idx = boat_skin_index(skin);
-    if (!gpu_sdl_batch_add_pass(
-            batch, MESH_PLAYER_HULL_BASE + idx, TEX_WHITE, true, pass_kind, hull, tint, emissive)
-        || !gpu_sdl_batch_add_pass(batch, MESH_PLAYER_CABIN_BASE + idx, TEX_WHITE, true, pass_kind,
-            cabin, tint, emissive)) {
-        return false;
+    const GpuSdlMesh *mesh = gpu_sdl_scene_resolve_mesh(b->scene, mesh_id);
+    if (!mesh || mesh->index_count == 0) {
+        return true;
     }
-    if (boat_skin_outboards(idx)) {
-        for (int side = -1; side <= 1; side += 2) {
-            Transform3D pose = boat_skin_outboard_pose(hull, engine, side);
-            if (!gpu_sdl_batch_add_pass(batch, MESH_PLAYER_ENGINE_BASE + idx, TEX_WHITE, true,
-                    pass_kind, pose, tint, emissive)) {
-                return false;
-            }
-        }
+    // Grown slightly so that rounding never culls a visible edge.
+    const BoatVec3 grow = { 0.05f, 0.05f, 0.05f };
+    BoatBoundingBox bounds
+        = { boat_vec3_sub(mesh->bounds.min, grow), boat_vec3_add(mesh->bounds.max, grow) };
+    bool visible = gpu_sdl_box_in_view(b->vp, bounds);
+    if (b->phase == SCENE_PHASE_OPAQUE) {
+        ++*(visible ? &b->stats->tiles_drawn : &b->stats->tiles_culled);
     }
-    if (has_flag) {
-        if (!gpu_sdl_batch_add_matrix_pass(batch, flag_mesh_id, TEX_WHITE, true, pass_kind,
-                boat_mat4_identity(), tint, emissive)) {
-            return false;
-        }
-    }
-    for (int i = 0; i < particle_count; ++i) {
-        if (!gpu_sdl_batch_add_pass(batch, MESH_UNIT_CUBE, TEX_WHITE, true, pass_kind,
-                particles[i].transform, particles[i].color, false)) {
+    return !visible
+        || gpu_sdl_batch_add_matrix_pass(b->batch, mesh_id, texture_id, false, pass_kind,
+            boat_mat4_identity(), WHITE_COLOR, emissive);
+}
+
+static bool add_tile_class(SceneBatchBuilder *b, MapTileClass class, uint32_t texture_id,
+    GpuSdlPassKind pass_kind, bool emissive)
+{
+    for (size_t t = 0; t < b->scene->tile_count; ++t) {
+        if (!add_map_mesh(b, MESH_DYNAMIC_TILE_BASE + (uint32_t)tile_slot(b->scene, class, t),
+                texture_id, pass_kind, emissive)) {
             return false;
         }
     }
     return true;
 }
 
-static bool build_scene_batch(GpuSdlScene *scene, GpuSdlInstanceBatch *batch,
-    const WaterfrontSceneFrame *frame, BoatMat4 cull_vp, SceneBatchPhase phase,
-    GpuSdlSceneStats *stats)
+static bool cell_is_far(const SceneBatchBuilder *b, size_t cell)
 {
-    gpu_sdl_batch_reset(batch);
-    BoatMat4 identity = boat_mat4_identity();
-    bool shadow_pass = (phase == SCENE_PHASE_SHADOW);
-    bool reflection_pass = (phase == SCENE_PHASE_REFLECTION);
-    bool opaque_phase = (phase == SCENE_PHASE_OPAQUE);
-    bool post_water_phase = (phase == SCENE_PHASE_POST_WATER);
-    bool include_opaque_map = opaque_phase || reflection_pass || shadow_pass;
-    bool include_emissive_map = post_water_phase || reflection_pass;
-    bool include_post_life = post_water_phase || reflection_pass || shadow_pass;
-
-    // 1. Static map scenery (back-face culled, frustum-culled per tile outside shadow pass).
-    if (!frame->boating_basin && scene->has_scenery) {
-        if (include_opaque_map || include_emissive_map) {
-            for (size_t t = 0; t < scene->tile_count; ++t) {
-                const GpuSdlMapTile *tile = &scene->tiles[t];
-                if (!tile->city && !tile->facades && !tile->roofs && !tile->quay
-                    && !tile->windows) {
-                    continue;
-                }
-                if (!shadow_pass && !gpu_sdl_box_in_view(cull_vp, tile->bounds)) {
-                    if (opaque_phase && stats) {
-                        stats->tiles_culled++;
-                    }
-                    continue;
-                }
-                if (opaque_phase && stats) {
-                    stats->tiles_drawn++;
-                }
-                uint32_t base_id = MESH_DYNAMIC_TILE_BASE + (uint32_t)(t * TILE_MESH_STRIDE);
-                if (include_opaque_map) {
-                    if (tile->city
-                        && !gpu_sdl_batch_add_matrix_pass(batch, base_id + 0, TEX_WHITE, false,
-                            GPU_SDL_PASS_STANDARD, identity, WHITE_COLOR, false)) {
-                        return false;
-                    }
-                    if (tile->facades
-                        && !gpu_sdl_batch_add_matrix_pass(batch, base_id + 1, TEX_WHITE, false,
-                            shadow_pass ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_FACADE, identity,
-                            WHITE_COLOR, false)) {
-                        return false;
-                    }
-                    if (tile->roofs
-                        && !gpu_sdl_batch_add_matrix_pass(batch, base_id + 2, TEX_ROOF, false,
-                            GPU_SDL_PASS_STANDARD, identity, WHITE_COLOR, false)) {
-                        return false;
-                    }
-                    if (tile->quay
-                        && !gpu_sdl_batch_add_matrix_pass(batch, base_id + 3, TEX_WHITE, false,
-                            shadow_pass ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_GROUND, identity,
-                            WHITE_COLOR, false)) {
-                        return false;
-                    }
-                }
-                if (include_emissive_map && tile->windows
-                    && !gpu_sdl_batch_add_matrix_pass(batch, base_id + 4, TEX_WHITE, false,
-                        GPU_SDL_PASS_WINDOW, identity, WHITE_COLOR, true)) {
-                    return false;
-                }
-            }
-        }
-        if (include_opaque_map) {
-            if (scene->corner_quay
-                && !gpu_sdl_batch_add_matrix_pass(batch, MESH_CORNER_QUAY, TEX_WHITE, false,
-                    shadow_pass ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_GROUND, identity,
-                    WHITE_COLOR, false)) {
-                return false;
-            }
-            if (scene->corner_opaque
-                && !gpu_sdl_batch_add_matrix_pass(batch, MESH_CORNER_OPAQUE, TEX_WHITE, false,
-                    GPU_SDL_PASS_STANDARD, identity, WHITE_COLOR, false)) {
-                return false;
-            }
-        }
-        if (include_emissive_map && scene->corner_emissive
-            && !gpu_sdl_batch_add_matrix_pass(batch, MESH_CORNER_EMISSIVE, TEX_WHITE, false,
-                GPU_SDL_PASS_STANDARD, identity, WHITE_COLOR, true)) {
-            return false;
-        }
-        if (include_post_life && scene->river_scenery && frame->bridge.scale.x > 0.0f) {
-            if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, false, frame->bridge,
-                    frame->bridge_color, false)) {
-                return false;
-            }
-        }
+    if (!b->scene->detail_enabled || b->phase == SCENE_PHASE_SHADOW) {
+        return false;
     }
-
-    // 2. Instanced frame scenery cubes (basin walls/boxes before water; archipelago emissives
-    //    after water).
-    for (int i = 0; i < frame->scenery_count; ++i) {
-        bool em = frame->scenery[i].emissive;
-        if (shadow_pass && em) {
-            continue;
-        }
-        if (opaque_phase && !frame->boating_basin && em) {
-            continue;
-        }
-        if (post_water_phase && (frame->boating_basin || !em)) {
-            continue;
-        }
-        if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, !frame->boating_basin,
-                frame->scenery[i].transform, frame->scenery[i].color, em)) {
-            return false;
-        }
-    }
-
-    if (!include_post_life) {
+    // The far map's 1.5 m texels cannot hold the small boxes the far level drops.
+    if (b->phase == SCENE_PHASE_FAR_SHADOW) {
         return true;
     }
+    int view = b->phase == SCENE_PHASE_REFLECTION ? GPU_SDL_DETAIL_REFLECTION : GPU_SDL_DETAIL_MAIN;
+    return b->scene->detail_far[view][cell] != 0;
+}
 
-    // 3. Harbor & traffic (drawn after water in main pass; also in reflection & shadow).
-    if (!frame->boating_basin) {
-        if (!frame->map_only || frame->harbor.berth_count > 0) {
-            if (!shadow_pass) {
-                BoatVec3 dusk_lenses[32];
-                int nfix = gpu_sdl_scene_gather_dusk_fixtures(frame, dusk_lenses, 32);
-                for (int i = 0; i < nfix; ++i) {
-                    Transform3D lt = {
-                        .position = dusk_lenses[i],
-                        .scale = { 0.7f, 0.32f, 0.7f },
-                    };
-                    if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true, lt,
-                            GPU_SDL_QUAY_LIGHT_COLOR, true)) {
-                        return false;
-                    }
-                }
-            }
-            const WaterfrontHarborFrame *h = &frame->harbor;
-            if (h->modules_authored) {
-                for (int i = 0; i < h->module_count; ++i) {
-                    if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true,
-                            h->modules[i].pose, (BoatColor) { 154, 123, 84, 255 }, false)) {
-                        return false;
-                    }
-                }
-            } else if (!frame->map_only) {
-                if (!gpu_sdl_batch_add(
-                        batch, MESH_HARBOR_QUAY, TEX_WHITE, true, h->quay, WHITE_COLOR, false)
-                    || !gpu_sdl_batch_add(
-                        batch, MESH_HARBOR_PONTOON, TEX_WHITE, true, h->pontoon, WHITE_COLOR, false)
-                    || !gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true, h->gangway,
-                        (BoatColor) { 154, 123, 84, 255 }, false)) {
-                    return false;
-                }
-            }
-            if (!h->omit_ferry && !frame->map_only) {
-                if (!gpu_sdl_batch_add(
-                        batch, MESH_HARBOR_FERRY, TEX_WHITE, true, h->ferry, WHITE_COLOR, false)) {
-                    return false;
-                }
-            }
-            for (int i = 0; i < h->berth_count && i < BOAT_SCENE_BERTHS; ++i) {
-                if (!h->visible[i]) {
-                    continue;
-                }
-                uint32_t mid = scene->harbor_custom[i]
-                    ? (MESH_HARBOR_CUSTOM_BASE + (uint32_t)i)
-                    : (MESH_HARBOR_RECIPE_BASE
-                          + (uint32_t)(h->recipes[i] < BOAT_SCENE_BERTH_RECIPES ? h->recipes[i]
-                                                                                : 0));
-                if (!gpu_sdl_batch_add(
-                        batch, mid, TEX_WHITE, true, h->boats[i], WHITE_COLOR, false)) {
-                    return false;
-                }
-            }
-            for (int i = 0; i < h->line_count && i < WATERFRONT_HARBOR_LINES; ++i) {
-                if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true, h->lines[i],
-                        (BoatColor) { 169, 153, 113, 255 }, false)) {
-                    return false;
-                }
-            }
+// Each cell's NEAR meshes or its FAR ones.
+static bool add_cell_class(SceneBatchBuilder *b, MapCellClass near, MapCellClass far,
+    GpuSdlPassKind pass_kind, bool emissive)
+{
+    for (size_t c = 0; c < b->scene->detail_cells; ++c) {
+        size_t slot = cell_slot(b->scene, cell_is_far(b, c) ? far : near, c);
+        if (!add_map_mesh(
+                b, MESH_DYNAMIC_TILE_BASE + (uint32_t)slot, TEX_WHITE, pass_kind, emissive)) {
+            return false;
         }
+    }
+    return true;
+}
 
-        const WaterfrontTrafficFrame *tr = &frame->traffic;
-        for (int i = 0; i < tr->vessel_count && i < WATERFRONT_TRAFFIC_ALL; ++i) {
-            if (tr->hidden[i]) {
-                continue;
-            }
-            uint32_t slot = tr->mesh[i] < WATERFRONT_TRAFFIC_MESH_SLOTS ? tr->mesh[i] : 0;
-            if (!gpu_sdl_batch_add(batch, MESH_TRAFFIC_BASE + slot, TEX_WHITE, true,
-                    tr->vessels[i].pose, WHITE_COLOR, false)) {
+// Adds one moving or placed mesh, two-sided unless CULL_BACK, if it meets the view.
+static bool add_object_pass(SceneBatchBuilder *b, uint32_t mesh_id, GpuSdlPassKind pass_kind,
+    bool cull_back, Transform3D transform, BoatColor color, bool emissive)
+{
+    const GpuSdlMesh *mesh = gpu_sdl_scene_resolve_mesh(b->scene, mesh_id);
+    BoatMat4 model = gpu_sdl_mat4_transform(transform);
+    if (!mesh || !gpu_sdl_box_in_view(gpu_sdl_mat4_mvp(model, b->vp), mesh->bounds)) {
+        return true;
+    }
+    return gpu_sdl_batch_add_matrix_pass(
+        b->batch, mesh_id, TEX_WHITE, !cull_back, pass_kind, model, color, emissive);
+}
+
+static bool add_object(
+    SceneBatchBuilder *b, uint32_t mesh_id, Transform3D transform, BoatColor color, bool emissive)
+{
+    return add_object_pass(b, mesh_id, GPU_SDL_PASS_STANDARD, false, transform, color, emissive);
+}
+
+// Surface foam takes shadows but casts no solid slab and has no reflection; airborne spray does.
+static bool add_particles(
+    SceneBatchBuilder *b, const WaterfrontPlayerParticle *particles, int particle_count)
+{
+    for (int i = 0; i < particle_count; ++i) {
+        if ((b->phase == SCENE_PHASE_POST_WATER || particles[i].spray)
+            && !add_object(b, MESH_UNIT_CUBE, particles[i].transform, particles[i].color, false)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool add_boat(SceneBatchBuilder *b, GpuSdlPassKind pass_kind, Transform3D hull,
+    Transform3D cabin, Transform3D engine, unsigned int skin, uint32_t flag_mesh_id, bool emissive)
+{
+    unsigned int idx = boat_skin_index(skin);
+    if (!add_object_pass(
+            b, MESH_PLAYER_HULL_BASE + idx, pass_kind, false, hull, WHITE_COLOR, emissive)
+        || !add_object_pass(
+            b, MESH_PLAYER_CABIN_BASE + idx, pass_kind, false, cabin, WHITE_COLOR, emissive)) {
+        return false;
+    }
+    for (int side = -1; boat_skin_outboards(idx) && side <= 1; side += 2) {
+        if (!add_object_pass(b, MESH_PLAYER_ENGINE_BASE + idx, pass_kind, false,
+                boat_skin_outboard_pose(hull, engine, side), WHITE_COLOR, emissive)) {
+            return false;
+        }
+    }
+    const GpuSdlMesh *flag = gpu_sdl_scene_resolve_mesh(b->scene, flag_mesh_id);
+    return !flag || flag->index_count == 0
+        || gpu_sdl_batch_add_matrix_pass(b->batch, flag_mesh_id, TEX_WHITE, true, pass_kind,
+            boat_mat4_identity(), WHITE_COLOR, emissive);
+}
+
+static bool is_shadow(const SceneBatchBuilder *b)
+{
+    return b->phase == SCENE_PHASE_SHADOW || b->phase == SCENE_PHASE_FAR_SHADOW;
+}
+
+static bool add_map_surfaces(SceneBatchBuilder *b)
+{
+    bool shadow = is_shadow(b);
+    return add_tile_class(b, MAP_CITY, TEX_WHITE, GPU_SDL_PASS_STANDARD, false)
+        && add_tile_class(
+            b, MAP_FACADES, TEX_WHITE, shadow ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_FACADE, false)
+        && add_tile_class(b, MAP_ROOFS, TEX_ROOF, GPU_SDL_PASS_STANDARD, false)
+        && add_tile_class(
+            b, MAP_QUAY, TEX_WHITE, shadow ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_GROUND, false)
+        && add_cell_class(b, MAP_CORNER, MAP_CORNER_FAR, GPU_SDL_PASS_STANDARD, false);
+}
+
+static bool add_map_lights(SceneBatchBuilder *b)
+{
+    return add_cell_class(b, MAP_WINDOWS, MAP_WINDOWS_FAR, GPU_SDL_PASS_WINDOW, true)
+        && add_cell_class(b, MAP_FACADE_WINDOWS, MAP_FACADE_WINDOWS, GPU_SDL_PASS_WINDOW, true)
+        && add_map_mesh(b, MESH_WINDOW_REVEAL, TEX_WHITE, GPU_SDL_PASS_WINDOW, true)
+        && add_tile_class(b, MAP_EMISSIVE, TEX_WHITE, GPU_SDL_PASS_STANDARD, true);
+}
+
+static bool add_scenery_cubes(SceneBatchBuilder *b, const WaterfrontSceneFrame *frame)
+{
+    // The basin's own walls are closed boxes; its shadow pass draws them two-sided.
+    bool cull_back = frame->boating_basin && !is_shadow(b);
+    for (int i = 0; i < frame->scenery_count; ++i) {
+        if (!add_object_pass(b, MESH_UNIT_CUBE, GPU_SDL_PASS_STANDARD, cull_back,
+                frame->scenery[i].transform, frame->scenery[i].color, frame->scenery[i].emissive)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool add_harbor(SceneBatchBuilder *b, const WaterfrontSceneFrame *frame)
+{
+    static const BoatColor TIMBER = { 154, 123, 84, 255 };
+    const WaterfrontHarborFrame *h = &frame->harbor;
+    if (b->phase == SCENE_PHASE_POST_WATER) {
+        BoatVec3 lenses[32];
+        int count = gpu_sdl_scene_gather_dusk_fixtures(frame, lenses, 32);
+        for (int i = 0; i < count; ++i) {
+            Transform3D lens = { .position = lenses[i], .scale = { 0.7f, 0.32f, 0.7f } };
+            if (!add_object(b, MESH_UNIT_CUBE, lens, GPU_SDL_QUAY_LIGHT_COLOR, true)) {
                 return false;
-            }
-        }
-        if (!shadow_pass) {
-            static const BoatColor nav_colors[WATERFRONT_TRAFFIC_LIGHTS] = {
-                { 222, 70, 52, 255 },
-                { 72, 191, 139, 255 },
-                { 235, 223, 188, 255 },
-            };
-            for (int i = 0; i < tr->vessel_count && i < WATERFRONT_TRAFFIC_ALL; ++i) {
-                if (tr->hidden[i]) {
-                    continue;
-                }
-                float s = i >= 3 ? 0.32f : 0.18f;
-                for (int l = 0; l < WATERFRONT_TRAFFIC_LIGHTS; ++l) {
-                    Transform3D t = { .position = tr->vessels[i].lights[l], .scale = { s, s, s } };
-                    if (!gpu_sdl_batch_add(
-                            batch, MESH_UNIT_CUBE, TEX_WHITE, true, t, nav_colors[l], true)) {
-                        return false;
-                    }
-                }
-            }
-        }
-        if (tr->lift && scene->lift_span) {
-            if (!gpu_sdl_batch_add(
-                    batch, MESH_LIFT_SPAN, TEX_WHITE, true, tr->lift_pose, WHITE_COLOR, false)) {
-                return false;
-            }
-        }
-        // Traffic wake planes only enter the main post-water pass (excluded from
-        // shadow/reflection).
-        if (post_water_phase) {
-            for (int i = 0; i < tr->wake_count && i < WATERFRONT_TRAFFIC_WAKE_CAPACITY; ++i) {
-                if (!gpu_sdl_batch_add(batch, MESH_UNIT_PLANE, TEX_WHITE, true, tr->wakes[i].pose,
-                        tr->wakes[i].color, true)) {
-                    return false;
-                }
             }
         }
     }
+    if (h->modules_authored) {
+        for (int i = 0; i < h->module_count; ++i) {
+            if (!add_object(b, MESH_UNIT_CUBE, h->modules[i].pose, TIMBER, false)) {
+                return false;
+            }
+        }
+    } else if (!frame->map_only
+        && (!add_object(b, MESH_HARBOR_QUAY, h->quay, WHITE_COLOR, false)
+            || !add_object(b, MESH_HARBOR_PONTOON, h->pontoon, WHITE_COLOR, false)
+            || !add_object(b, MESH_UNIT_CUBE, h->gangway, TIMBER, false))) {
+        return false;
+    }
+    if (!h->omit_ferry && !frame->map_only
+        && !add_object(b, MESH_HARBOR_FERRY, h->ferry, WHITE_COLOR, false)) {
+        return false;
+    }
+    for (int i = 0; i < h->berth_count && i < BOAT_SCENE_BERTHS; ++i) {
+        if (!h->visible[i]) {
+            continue;
+        }
+        uint32_t recipe = h->recipes[i] < BOAT_SCENE_BERTH_RECIPES ? h->recipes[i] : 0;
+        uint32_t mesh_id = b->scene->harbor_custom[i] ? MESH_HARBOR_CUSTOM_BASE + (uint32_t)i
+                                                      : MESH_HARBOR_RECIPE_BASE + recipe;
+        if (!add_object(b, mesh_id, h->boats[i], WHITE_COLOR, false)) {
+            return false;
+        }
+    }
+    for (int i = 0; i < h->line_count && i < WATERFRONT_HARBOR_LINES; ++i) {
+        if (!add_object(
+                b, MESH_UNIT_CUBE, h->lines[i], (BoatColor) { 169, 153, 113, 255 }, false)) {
+            return false;
+        }
+    }
+    return true;
+}
 
-    // 4. Gulls grouped by part.
-    BoatColor gull_color = {
-        (uint8_t)fminf(255.0f, fmaxf(0.0f, frame->lighting.unlit.x * 255.0f)),
-        (uint8_t)fminf(255.0f, fmaxf(0.0f, frame->lighting.unlit.y * 255.0f)),
-        (uint8_t)fminf(255.0f, fmaxf(0.0f, frame->lighting.unlit.z * 255.0f)),
+static bool add_traffic(SceneBatchBuilder *b, const WaterfrontTrafficFrame *traffic)
+{
+    static const BoatColor NAV_COLORS[WATERFRONT_TRAFFIC_LIGHTS] = {
+        { 222, 70, 52, 255 },
+        { 72, 191, 139, 255 },
+        { 235, 223, 188, 255 },
+    };
+    // Hulls first and then every light cube, so the cubes form one instanced run.
+    for (int i = 0; i < traffic->vessel_count && i < WATERFRONT_TRAFFIC_ALL; ++i) {
+        uint32_t slot = traffic->mesh[i] < WATERFRONT_TRAFFIC_MESH_SLOTS ? traffic->mesh[i] : 0;
+        if (!traffic->hidden[i]
+            && !add_object(
+                b, MESH_TRAFFIC_BASE + slot, traffic->vessels[i].pose, WHITE_COLOR, false)) {
+            return false;
+        }
+    }
+    for (int i = 0; !is_shadow(b) && i < traffic->vessel_count && i < WATERFRONT_TRAFFIC_ALL; ++i) {
+        float s = i >= 3 ? 0.32f : 0.18f;
+        for (int l = 0; !traffic->hidden[i] && l < WATERFRONT_TRAFFIC_LIGHTS; ++l) {
+            Transform3D light = { .position = traffic->vessels[i].lights[l], .scale = { s, s, s } };
+            if (!add_object(b, MESH_UNIT_CUBE, light, NAV_COLORS[l], true)) {
+                return false;
+            }
+        }
+    }
+    if (traffic->lift && !add_object(b, MESH_LIFT_SPAN, traffic->lift_pose, WHITE_COLOR, false)) {
+        return false;
+    }
+    for (int i = 0; b->phase == SCENE_PHASE_POST_WATER && i < traffic->wake_count
+        && i < WATERFRONT_TRAFFIC_WAKE_CAPACITY;
+        ++i) {
+        if (!add_object(
+                b, MESH_UNIT_PLANE, traffic->wakes[i].pose, traffic->wakes[i].color, false)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool add_gulls(SceneBatchBuilder *b, const WaterfrontSceneFrame *frame)
+{
+    BoatVec3 unlit = frame->lighting.unlit; // Gulls are self-coloured.
+    BoatColor color = {
+        (uint8_t)boat_clamp(unlit.x * 255.0f, 0.0f, 255.0f),
+        (uint8_t)boat_clamp(unlit.y * 255.0f, 0.0f, 255.0f),
+        (uint8_t)boat_clamp(unlit.z * 255.0f, 0.0f, 255.0f),
         255,
     };
     for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part) {
         for (int i = 0; i < frame->gull_count && i < WATERFRONT_HARBOR_GULLS; ++i) {
-            if (!gpu_sdl_batch_add(batch, MESH_GULL_BASE + (uint32_t)part, TEX_WHITE, true,
-                    frame->gulls[i][part], gull_color, true)) {
+            if (!add_object(
+                    b, MESH_GULL_BASE + (uint32_t)part, frame->gulls[i][part], color, true)) {
                 return false;
             }
         }
     }
+    return true;
+}
 
-    // 5. Street lamps and cars (poles/bodies cast shadows; lenses in main & reflection).
+static bool add_street(SceneBatchBuilder *b, const WaterfrontSceneFrame *frame)
+{
+    bool lenses = b->phase == SCENE_PHASE_POST_WATER;
     for (int i = 0; i < frame->lamp_count && i < WATERFRONT_MAX_LAMPS; ++i) {
         const WaterfrontLampState *lamp = &frame->lamps[i];
-        if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true, lamp->pole,
-                (BoatColor) { 58, 66, 79, 255 }, false)) {
-            return false;
-        }
-        if (!shadow_pass
-            && !gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true,
-                (Transform3D) { .position = lamp->lens, .scale = { 0.85f, 0.38f, 0.85f } },
-                LAMP_LENS_COLOR, true)) {
+        Transform3D lens = { .position = lamp->lens, .scale = { 0.85f, 0.38f, 0.85f } };
+        if (!add_object(b, MESH_UNIT_CUBE, lamp->pole, (BoatColor) { 58, 66, 79, 255 }, false)
+            || (lenses && !add_object(b, MESH_UNIT_CUBE, lens, LAMP_LENS_COLOR, true))) {
             return false;
         }
     }
-    if (!frame->player_active && !frame->boating_basin && !frame->map_only) {
-        for (int i = 0; i < WATERFRONT_CAR_COUNT; ++i) {
-            const WaterfrontCarState *car = &frame->cars[i];
-            if (car->body.scale.x <= 0.0f) {
-                continue;
-            }
-            if (!gpu_sdl_batch_add(
-                    batch, MESH_UNIT_CUBE, TEX_WHITE, true, car->body, car->color, false)
-                || !gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true, car->cabin,
-                    (BoatColor) { 49, 65, 81, 255 }, false)) {
-                return false;
-            }
-            if (!shadow_pass) {
-                for (int end = 0; end < 2; ++end) {
-                    for (int side = 0; side < 2; ++side) {
-                        Transform3D lt = {
-                            .position = car->lenses[end][side],
-                            .scale = { 0.48f, 0.34f, 0.48f },
-                        };
-                        if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true, lt,
-                                end ? HEADLIGHT_LENS_COLOR : TAILLIGHT_LENS_COLOR, true)) {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
+    if (frame->player_active || frame->boating_basin || frame->map_only) {
+        return true;
     }
-
-    // 6. Player, rival, and ghost boats (ghost only in main post-water pass).
-    if (frame->player_active) {
-        const WaterfrontPlayerState *p = &frame->player;
-        if (!frame->hide_player) {
-            if (!batch_add_boat(batch, GPU_SDL_PASS_STANDARD, p->hull, p->cabin, p->engine, p->skin,
-                    MESH_PLAYER_FLAG, scene->player_flag->index_count > 0, p->particles,
-                    p->particle_count, WHITE_COLOR, false)) {
-                return false;
-            }
-        } else {
-            for (int i = 0; i < p->particle_count; ++i) {
-                if (!gpu_sdl_batch_add(batch, MESH_UNIT_CUBE, TEX_WHITE, true,
-                        p->particles[i].transform, p->particles[i].color, false)) {
-                    return false;
-                }
-            }
+    for (int i = 0; i < WATERFRONT_CAR_COUNT; ++i) {
+        const WaterfrontCarState *car = &frame->cars[i];
+        if (car->body.scale.x <= 0.0f) {
+            continue;
         }
-        for (int i = 0; i < frame->rival_count && i < WATERFRONT_RIVALS; ++i) {
-            const WaterfrontRivalState *r = &frame->rivals[i];
-            if (!batch_add_boat(batch, GPU_SDL_PASS_STANDARD, r->hull, r->cabin, r->engine, r->skin,
-                    MESH_RIVAL_FLAG_BASE + (uint32_t)i, scene->rival_flags[i]->index_count > 0,
-                    r->particles, r->particle_count, WHITE_COLOR, false)) {
-                return false;
-            }
-        }
-    }
-
-    // 7. Crane & crane lights (after life in main pass, matching renderer_gpu.c).
-    if (!frame->boating_basin && scene->has_scenery) {
-        if (scene->crane
-            && !gpu_sdl_batch_add_matrix_pass(batch, MESH_CRANE, TEX_WHITE, false,
-                GPU_SDL_PASS_STANDARD, identity, WHITE_COLOR, false)) {
+        if (!add_object(b, MESH_UNIT_CUBE, car->body, car->color, false)
+            || !add_object(b, MESH_UNIT_CUBE, car->cabin, (BoatColor) { 49, 65, 81, 255 }, false)) {
             return false;
         }
-        if (post_water_phase && scene->river_scenery) {
-            static const BoatVec3 crane_lens_pos[3] = {
-                { -42.0f, 75.0f, -5.0f },
-                { 5.0f, 75.0f, -5.0f },
-                { 40.0f, 75.0f, -5.0f },
+        for (int l = 0; lenses && l < 4; ++l) {
+            Transform3D lens = {
+                .position = car->lenses[l / 2][l % 2],
+                .scale = { 0.48f, 0.34f, 0.48f },
             };
-            static const BoatColor crane_lens_col[3] = {
-                { 255, 114, 62, 255 },
-                { 122, 145, 255, 255 },
-                { 255, 86, 44, 255 },
-            };
-            for (int i = 0; i < 3; ++i) {
-                Transform3D t = {
-                    .position = gpu_sdl_scene_crane_point(
-                        crane_lens_pos[i].x, crane_lens_pos[i].y, crane_lens_pos[i].z),
-                    .scale = { i == 1 ? 0.95f : 1.15f, 0.4f, 0.65f },
-                };
-                if (!gpu_sdl_batch_add(
-                        batch, MESH_UNIT_CUBE, TEX_WHITE, true, t, crane_lens_col[i], true)) {
-                    return false;
-                }
+            if (!add_object(b, MESH_UNIT_CUBE, lens,
+                    l / 2 ? HEADLIGHT_LENS_COLOR : TAILLIGHT_LENS_COLOR, true)) {
+                return false;
             }
         }
     }
+    return true;
+}
 
-    // 8. Ghost boat and optional work-harbour props mesh (main post-water pass only).
-    if (post_water_phase && frame->ghost_opacity > 0.0f) {
-        if (!batch_add_boat(batch, GPU_SDL_PASS_GHOST, frame->ghost_hull, frame->ghost_cabin,
-                frame->ghost_engine, frame->ghost_skin, MESH_GHOST_FLAG,
-                scene->ghost_flag->index_count > 0, NULL, 0, WHITE_COLOR, true)) {
+static bool add_boats(SceneBatchBuilder *b, const WaterfrontSceneFrame *frame)
+{
+    if (!frame->player_active) {
+        return true;
+    }
+    const WaterfrontPlayerState *p = &frame->player;
+    if (!frame->hide_player
+        && !add_boat(b, GPU_SDL_PASS_STANDARD, p->hull, p->cabin, p->engine, p->skin,
+            MESH_PLAYER_FLAG, false)) {
+        return false;
+    }
+    if (!add_particles(b, p->particles, p->particle_count)) {
+        return false;
+    }
+    for (int i = 0; i < frame->rival_count && i < WATERFRONT_RIVALS; ++i) {
+        const WaterfrontRivalState *r = &frame->rivals[i];
+        if (!add_boat(b, GPU_SDL_PASS_STANDARD, r->hull, r->cabin, r->engine, r->skin,
+                MESH_RIVAL_FLAG_BASE + (uint32_t)i, false)
+            || !add_particles(b, r->particles, r->particle_count)) {
             return false;
         }
     }
-    if (post_water_phase && scene->props_mesh && scene->props_mesh->index_count > 0) {
+    return true;
+}
+
+static bool add_crane_lights(SceneBatchBuilder *b)
+{
+    static const struct {
+        BoatVec3 position, scale;
+        BoatColor color;
+    } LIGHTS[] = {
+        { { -42.0f, 75.0f, -5.0f }, { 1.3f, 0.45f, 0.7f }, { 255, 92, 48, 255 } },
+        { { 5.0f, 75.0f, -5.0f }, { 0.85f, 0.85f, 0.85f }, { 122, 145, 255, 255 } },
+        { { 40.0f, 75.0f, -5.0f }, { 1.15f, 0.4f, 0.65f }, { 255, 86, 44, 255 } },
+    };
+    for (size_t i = 0; i < sizeof(LIGHTS) / sizeof(LIGHTS[0]); ++i) {
+        BoatVec3 at = LIGHTS[i].position;
+        Transform3D lens = {
+            .position = gpu_sdl_scene_crane_point(at.x, at.y, at.z),
+            .scale = LIGHTS[i].scale,
+        };
+        if (!add_object(b, MESH_UNIT_CUBE, lens, LIGHTS[i].color, true)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The opaque phase holds what the water sees through its scene depth: the map, or the basin's
+// walls. Everything else follows the water.
+static bool build_scene_batch(GpuSdlScene *scene, const WaterfrontSceneFrame *frame, BoatMat4 vp,
+    SceneBatchPhase phase, bool emissive_hdr, GpuSdlSceneStats *stats)
+{
+    SceneBatchBuilder builder = { scene, &scene->batches[phase], vp, phase, stats };
+    SceneBatchBuilder *b = &builder;
+    bool map = !frame->boating_basin && scene->has_scenery;
+    bool post_water = phase == SCENE_PHASE_POST_WATER;
+
+    if (!post_water
+        && ((map && !add_map_surfaces(b))
+            || (frame->boating_basin && !add_scenery_cubes(b, frame)))) {
+        return false;
+    }
+    if (phase == SCENE_PHASE_OPAQUE) {
+        return true;
+    }
+    if (map && !is_shadow(b) && !add_map_lights(b)) {
+        return false;
+    }
+    if (map && scene->river_scenery
+        && !add_object_pass(b, MESH_UNIT_CUBE, GPU_SDL_PASS_STANDARD, true, frame->bridge,
+            frame->bridge_color, false)) {
+        return false;
+    }
+    if (!frame->boating_basin
+        && (!add_scenery_cubes(b, frame)
+            || ((!frame->map_only || frame->harbor.berth_count > 0) && !add_harbor(b, frame))
+            || !add_traffic(b, &frame->traffic))) {
+        return false;
+    }
+    if (!add_gulls(b, frame) || !add_street(b, frame) || !add_boats(b, frame)) {
+        return false;
+    }
+    if (map && !add_map_mesh(b, MESH_CRANE, TEX_WHITE, GPU_SDL_PASS_STANDARD, false)) {
+        return false;
+    }
+    if (!post_water) {
+        return true;
+    }
+    if (map && scene->river_scenery && !add_crane_lights(b)) {
+        return false;
+    }
+    if (frame->ghost_opacity > 0.0f
+        && !add_boat(b, GPU_SDL_PASS_GHOST, frame->ghost_hull, frame->ghost_cabin,
+            frame->ghost_engine, frame->ghost_skin, MESH_GHOST_FLAG, true)) {
+        return false;
+    }
+    if (scene->props_mesh && scene->props_mesh->index_count > 0) {
         // The caller has lit these colours; undo the gain an HDR target gives unlit surfaces.
-        float gain
-            = gpu_sdl_scene_hdr_active(scene) ? 1.0f + 0.35f * frame->lighting.window_light : 1.0f;
+        float gain = emissive_hdr ? 1.0f + 0.35f * frame->lighting.window_light : 1.0f;
         uint8_t level = (uint8_t)(255.0f / gain + 0.5f);
         BoatColor tint = { level, level, level, 255 };
-        if (!gpu_sdl_batch_add_matrix(batch, MESH_PROPS, TEX_WHITE, true, identity, tint, true)) {
+        if (!gpu_sdl_batch_add_matrix(
+                b->batch, MESH_PROPS, TEX_WHITE, true, boat_mat4_identity(), tint, true)) {
             return false;
         }
     }
@@ -1420,10 +1400,11 @@ static bool ensure_instance_storage(GpuSdlDevice *dev, SDL_GPUBuffer **buf, uint
 }
 
 static bool upload_combined_instances(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
-    const GpuSdlInstanceBatch *const batches[4], uint32_t out_offsets[4])
+    const GpuSdlInstanceBatch *const batches[SCENE_PHASE_COUNT],
+    uint32_t out_offsets[SCENE_PHASE_COUNT])
 {
     uint64_t total_inst = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < SCENE_PHASE_COUNT; ++i) {
         out_offsets[i] = (uint32_t)total_inst;
         total_inst += batches[i] ? batches[i]->instance_count : 0u;
     }
@@ -1443,7 +1424,7 @@ static bool upload_combined_instances(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
         gpu_sdl_device_set_error(scene->device, "map combined instance transfer buffer");
         return false;
     }
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < SCENE_PHASE_COUNT; ++i) {
         if (batches[i] && batches[i]->instance_count > 0) {
             memcpy(mapped + (size_t)out_offsets[i] * sizeof(GpuSdlInstance), batches[i]->instances,
                 (size_t)batches[i]->instance_count * sizeof(GpuSdlInstance));
@@ -1460,8 +1441,9 @@ static bool upload_combined_instances(GpuSdlScene *scene, SDL_GPUCopyPass *copy,
 
 bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
     const WaterfrontSceneFrame *frame, const Mesh3D *water_mesh, BoatMat4 vp, BoatMat4 refl_vp,
-    BoatMat4 near_light_vp, bool reflections_active, bool shadows_active, bool has_object_wakes,
-    uint32_t out_batch_offsets[4], GpuSdlSceneStats *stats)
+    BoatMat4 near_light_vp, BoatMat4 far_light_vp, bool reflections_active, bool shadows_active,
+    bool far_shadows_active, bool has_object_wakes, bool emissive_hdr,
+    uint32_t out_batch_offsets[SCENE_PHASE_COUNT], GpuSdlSceneStats *stats)
 {
     GpuSdlDevice *dev = scene->device;
     SDL_GPUTransferBuffer *transient[BOAT_SCENE_BERTHS + WATERFRONT_RIVALS + 16];
@@ -1493,7 +1475,10 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
         copy_ok = upload_flag_in_copy_pass(scene, copy, scene->ghost_flag, &frame->ghost_flag,
             frame->ghost_skin, transient, &transient_count, transient_cap);
     }
-    if (copy_ok && water_mesh && water_mesh->triangle_count > 0) {
+    bool water_current = scene->water_revision != 0 && scene->uploaded_water == water_mesh
+        && scene->uploaded_water_revision == scene->water_revision;
+    if (copy_ok && water_mesh && water_mesh->triangle_count > 0 && !water_current) {
+        scene->uploaded_water = NULL;
         GpuSdlPackedMesh packed_water = { 0 };
         copy_ok = gpu_sdl_pack_mesh3d(water_mesh, NULL, 0, GPU_SDL_NORMAL_FLAT, &packed_water);
         if (copy_ok) {
@@ -1504,9 +1489,12 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
             gpu_sdl_packed_mesh_free(&packed_water);
             if (copy_ok && tb) {
                 transient[transient_count++] = tb;
+                scene->uploaded_water = water_mesh;
+                scene->uploaded_water_revision = scene->water_revision;
             }
         }
-    } else if (scene->water_mesh) {
+    } else if (scene->water_mesh && !water_current) {
+        scene->uploaded_water = NULL;
         scene->water_mesh->index_count = 0;
         scene->water_mesh->vertex_count = 0;
     }
@@ -1552,34 +1540,19 @@ bool gpu_sdl_scene_prepare_and_upload_frame(GpuSdlScene *scene, SDL_GPUCommandBu
         }
     }
 
-    if (copy_ok) {
-        copy_ok
-            = build_scene_batch(scene, &scene->opaque_batch, frame, vp, SCENE_PHASE_OPAQUE, stats)
-            && build_scene_batch(
-                scene, &scene->post_water_batch, frame, vp, SCENE_PHASE_POST_WATER, NULL);
+    const BoatMat4 views[SCENE_PHASE_COUNT] = { vp, vp, refl_vp, near_light_vp, far_light_vp };
+    const bool active[SCENE_PHASE_COUNT]
+        = { true, true, reflections_active, shadows_active, far_shadows_active };
+    const GpuSdlInstanceBatch *batches[SCENE_PHASE_COUNT];
+    for (int phase = 0; phase < SCENE_PHASE_COUNT; ++phase) {
+        batches[phase] = &scene->batches[phase];
+        gpu_sdl_batch_reset(&scene->batches[phase]);
+        if (copy_ok && active[phase]) {
+            copy_ok = build_scene_batch(
+                scene, frame, views[phase], (SceneBatchPhase)phase, emissive_hdr, stats);
+        }
     }
-    if (copy_ok && reflections_active) {
-        copy_ok = build_scene_batch(
-            scene, &scene->reflection_batch, frame, refl_vp, SCENE_PHASE_REFLECTION, NULL);
-    } else {
-        gpu_sdl_batch_reset(&scene->reflection_batch);
-    }
-    if (copy_ok && shadows_active) {
-        copy_ok = build_scene_batch(
-            scene, &scene->shadow_batch, frame, near_light_vp, SCENE_PHASE_SHADOW, NULL);
-    } else {
-        gpu_sdl_batch_reset(&scene->shadow_batch);
-    }
-
-    if (copy_ok) {
-        const GpuSdlInstanceBatch *batches[4] = {
-            &scene->opaque_batch,
-            &scene->post_water_batch,
-            &scene->reflection_batch,
-            &scene->shadow_batch,
-        };
-        copy_ok = upload_combined_instances(scene, copy, batches, out_batch_offsets);
-    }
+    copy_ok = copy_ok && upload_combined_instances(scene, copy, batches, out_batch_offsets);
 
     SDL_EndGPUCopyPass(copy);
     for (int i = 0; i < transient_count; ++i) {

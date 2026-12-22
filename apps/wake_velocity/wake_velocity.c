@@ -791,6 +791,16 @@ static bool apply_screen_layout(
             &gpu->scene, layout.reflection_width, layout.reflection_height);
 }
 
+// The same for the SDL renderer. The outer harbour's Nordic water keeps the finer reflection.
+static bool apply_sdl_layout(
+    WakeSdlRenderer *sdl, BoatScreenMetrics metrics, bool nordic, bool outer, int reflections)
+{
+    nordic_reflection_size(&metrics.reflection_width, &metrics.reflection_height,
+        metrics.scene_scale, metrics.scene_width, metrics.scene_height, nordic, nordic && outer,
+        reflections);
+    return wake_sdl_renderer_resize(sdl, &metrics);
+}
+
 #ifdef PROTEUS_BOAT_NET
 // L1b: the plugin's local authority. The host commits revisions and asks for inspections through
 // these; the authority resolves revisions in the host's table.
@@ -2060,12 +2070,18 @@ static int study(int argc, char **argv)
             fprintf(stderr, "Could not open the SDL GPU renderer: %s\n", sdl_error);
             goto cleanup;
         }
-        if (!far_detail)
-            fprintf(stderr, "--no-far-detail has no effect with --renderer sdl.\n");
+        wake_sdl_renderer_set_far_detail(sdl, far_detail);
         if (performance_report)
             fprintf(stderr, "GPU time is not measured with --renderer sdl.\n");
         if (screenshot) {
-            if (wake_sdl_renderer_begin_frame(sdl)
+            // The window loop sizes the scene each frame; a capture has no loop.
+            if (apply_sdl_layout(sdl,
+                    boat_screen_metrics(resolution, width, height,
+                        width * boat_resolution_window_scale(resolution),
+                        height * boat_resolution_window_scale(resolution)),
+                    water_style != WATER_CLASSIC && supports_nordic(location),
+                    location->id == BOAT_LOCATION_OUTER, nordic.value[NORDIC_REFLECTIONS])
+                && wake_sdl_renderer_begin_frame(sdl)
                 && wake_sdl_renderer_draw_scene(sdl, view, view_presentation, view_world,
                     camera_settings, NULL, ghost_view, ghost_view_flag, ghost_opacity, false)
                 && wake_sdl_renderer_compose_screenshot(sdl, letterbox)
@@ -2129,7 +2145,7 @@ static int study(int argc, char **argv)
     // A joined room can replace the launch location before GPU allocation.
     bool nordic_harbour = false;
     if (sdl) {
-        nordic_harbour = location->id == BOAT_LOCATION_OUTER && water_style != WATER_CLASSIC;
+        // Sized by apply_sdl_layout each frame.
     } else if (gpu_enabled) {
         if (!boat_gpu_init(&gpu, gpu_aa)) {
             fprintf(stderr, "Could not initialize GPU boating resources.\n");
@@ -2433,11 +2449,9 @@ static int study(int argc, char **argv)
         if (sdl) {
             BoatScreenMetrics metrics_now = boat_screen_metrics(
                 resolution, width, height, app_window.width, app_window.height);
-            nordic_reflection_size(&metrics_now.reflection_width, &metrics_now.reflection_height,
-                metrics_now.scene_scale, metrics_now.scene_width, metrics_now.scene_height,
-                water_style != WATER_CLASSIC && supports_nordic(location), nordic_harbour,
-                nordic.value[NORDIC_REFLECTIONS]);
-            (void)wake_sdl_renderer_resize(sdl, &metrics_now);
+            (void)apply_sdl_layout(sdl, metrics_now,
+                water_style != WATER_CLASSIC && supports_nordic(location),
+                location->id == BOAT_LOCATION_OUTER, nordic.value[NORDIC_REFLECTIONS]);
         } else if (gpu_enabled && (resolution != BOAT_RESOLUTION_LOW || hdr)
             && apply_screen_layout(&gpu, layout, nordic_harbour, nordic.value[NORDIC_REFLECTIONS]))
             texture = gpu.target.texture;

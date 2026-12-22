@@ -372,7 +372,8 @@ static int patch_cell(float coordinate, bool fine)
     return 112 + (int)floorf((coordinate - 120) / 1.5f);
 }
 
-static bool patch_triangle(Surface *s, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec2 origin, bool fine)
+static bool patch_triangle(
+    Surface *s, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec2 origin, bool fine)
 {
     int last = fine ? 159 : 127;
     int min_z = patch_cell(fminf(a.z, fminf(b.z, c.z)) - origin.y, fine);
@@ -454,6 +455,7 @@ static const Mesh3D *water_patch(
         return NULL;
     }
     cache->patch_centers[fine] = center;
+    ++cache->patch_revision;
     s->mesh = (Mesh3D) { s->vertices, s->triangles, s->count };
     return &s->mesh;
 }

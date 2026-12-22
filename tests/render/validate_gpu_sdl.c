@@ -9,6 +9,7 @@
 #include "core/boat_water.h"
 #include "core/boat_world.h"
 #include "core/waterfront_city.h"
+#include "core/waterfront_outer.h"
 #include "core/waterfront_traffic.h"
 #include "platform/boat_bmfont.h"
 #include "platform/boat_image.h"
@@ -1986,6 +1987,42 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
 
         CHECK(gpu_sdl_scene_bind_scenery(scene, NULL));
         waterfront_scenery_destroy(&river_scenery);
+
+        // Outer harbour: window quads stream in at the anchor, far cells switch level, and both
+        // follow the anchor when it leaves.
+        WaterfrontScenery outer_scenery = { 0 };
+        CHECK(waterfront_scenery_init(&outer_scenery, &waterfront_outer_map));
+        CHECK(gpu_sdl_scene_bind_scenery(scene, &outer_scenery));
+        GpuSdlSceneStats arrive = { 0 };
+        GpuSdlSceneStats stay = { 0 };
+        GpuSdlSceneStats leave = { 0 };
+        GpuSdlSceneStats full = { 0 };
+        const struct {
+            float x;
+            bool detail;
+            GpuSdlSceneStats *stats;
+        } visits[] = {
+            { 0.0f, true, &arrive },
+            { 0.0f, true, &stay },
+            { 0.0f, false, &full },
+            { 50000.0f, true, &leave },
+        };
+        for (size_t i = 0; i < sizeof(visits) / sizeof(visits[0]); ++i) {
+            ferry_frame.camera.target = (BoatVec3) { visits[i].x, 2.0f, 0.0f };
+            ferry_frame.camera.position = (BoatVec3) { visits[i].x + 20.0f, 12.0f, 20.0f };
+            gpu_sdl_scene_set_detail_enabled(scene, visits[i].detail);
+            CHECK(gpu_sdl_device_begin_frame(device));
+            CHECK(gpu_sdl_scene_render(scene, &ferry_frame, NULL, visits[i].stats));
+            CHECK(gpu_sdl_device_end_frame(device));
+        }
+        gpu_sdl_scene_set_detail_enabled(scene, true);
+        CHECK(arrive.window_cells > 0 && arrive.window_cells_expanded == arrive.window_cells);
+        CHECK(stay.window_cells == arrive.window_cells && stay.window_cells_expanded == 0);
+        CHECK(leave.window_cells == 0 && leave.window_cells_released == arrive.window_cells);
+        CHECK(arrive.detail_far_cells > 0 && leave.detail_far_cells > arrive.detail_far_cells);
+        CHECK(full.detail_far_cells == 0 && full.shadow_triangles > stay.shadow_triangles);
+        CHECK(gpu_sdl_scene_bind_scenery(scene, NULL));
+        waterfront_scenery_destroy(&outer_scenery);
     }
 
     if (screenshot_path && screenshot_path[0] != '\0') {

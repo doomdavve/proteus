@@ -68,6 +68,8 @@ bool wake_sdl_renderer_resize(WakeSdlRenderer *renderer, const BoatScreenMetrics
 // Between frames: present in step with the display, or at once.
 bool wake_sdl_renderer_set_vsync(WakeSdlRenderer *renderer, bool vsync);
 
+// --no-far-detail: draw distant scenery at its near level.
+void wake_sdl_renderer_set_far_detail(WakeSdlRenderer *renderer, bool enabled);
 // Graphics review: F8's water LAYER (0 shows everything) and F9's baked ambient occlusion.
 void wake_sdl_renderer_set_water_layer(WakeSdlRenderer *renderer, int layer);
 void wake_sdl_renderer_set_ambient_occlusion(WakeSdlRenderer *renderer, bool enabled);

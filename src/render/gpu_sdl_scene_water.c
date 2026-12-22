@@ -405,8 +405,9 @@ bool gpu_sdl_scene_run_reflection_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer 
     CityFrameUniforms refl_u
         = gpu_sdl_scene_build_city_frame_uniforms(scene, frame, refl_cam->position, near_light_vp,
             far_light_vp, shadows_active, far_shadows_active, true, false, scene->reflection_width);
-    gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->reflection_batch, refl_base_instance,
-        refl_vp, &refl_u, frame, true, false, &stats->reflection_draw_calls, NULL, NULL);
+    gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->batches[SCENE_PHASE_REFLECTION],
+        refl_base_instance, refl_vp, &refl_u, frame, true, false, &stats->reflection_draw_calls,
+        NULL, NULL);
 
     SDL_EndGPURenderPass(pass);
     return true;
@@ -736,25 +737,27 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     SDL_PushGPUVertexUniformData(cmd, 1, &legacy, sizeof(legacy));
     SDL_PushGPUFragmentUniformData(cmd, 1, &legacy, sizeof(legacy));
 
-    // Pass 1 (or 0): map water far planar field.
+    // Pass 1 (or 0): far planar field, or all of a calm surface.
     if (has_map_water) {
+        const GpuSdlMesh *flat = frame->boating_basin ? scene->basin_water : scene->map_water;
         int pass_id = has_near_water ? 1 : 0;
         vsu.wave_flags[1] = pass_id;
         fsu.flags_a[1] = pass_id;
         SDL_PushGPUVertexUniformData(cmd, 0, &vsu, sizeof(vsu));
         SDL_PushGPUFragmentUniformData(cmd, 0, &fsu, sizeof(fsu));
 
-        SDL_GPUBufferBinding vbuf = { .buffer = scene->map_water->vertex_buffer, .offset = 0 };
-        SDL_GPUBufferBinding ibuf = { .buffer = scene->map_water->index_buffer, .offset = 0 };
+        SDL_GPUBufferBinding vbuf = { .buffer = flat->vertex_buffer, .offset = 0 };
+        SDL_GPUBufferBinding ibuf = { .buffer = flat->index_buffer, .offset = 0 };
         SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
         SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(pass, scene->map_water->index_count, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(pass, flat->index_count, 1, 0, 0, 0);
         stats->draw_calls++;
         stats->water_draw_calls++;
         stats->instances++;
-        stats->triangles += scene->map_water->index_count / 3u;
+        stats->triangles += flat->index_count / 3u;
 
-        if (scene->horizon_water && scene->horizon_water->index_count > 0) {
+        if (!frame->boating_basin && scene->horizon_water
+            && scene->horizon_water->index_count > 0) {
             SDL_GPUBufferBinding hvbuf
                 = { .buffer = scene->horizon_water->vertex_buffer, .offset = 0 };
             SDL_GPUBufferBinding hibuf
@@ -769,7 +772,7 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
         }
     }
 
-    // Pass 2 (or 0 in basin): near wave patch or full basin water mesh.
+    // Pass 2 (or 0 in basin): near wave patch.
     if (has_near_water) {
         int pass_id = has_map_water ? 2 : 0;
         vsu.wave_flags[1] = pass_id;

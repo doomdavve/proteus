@@ -23,6 +23,7 @@ add_library(proteus_scene STATIC
   renderer3d.c renderer3d.h
   waterfront.c waterfront.h
   waterfront_corner.c waterfront_corner.h
+  waterfront_detail.c waterfront_detail.h
   waterfront_grade.c waterfront_grade.h
   waterfront_harbor_view.c waterfront_harbor_view.h
   waterfront_lighting.c waterfront_lighting.h

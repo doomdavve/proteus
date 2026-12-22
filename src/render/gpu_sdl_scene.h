@@ -56,8 +56,13 @@ typedef struct GpuSdlSceneStats {
     uint32_t instances;
     uint32_t triangles;
     uint32_t shadow_triangles;
-    uint32_t tiles_drawn;
+    uint32_t tiles_drawn; // Static map meshes of the opaque main pass.
     uint32_t tiles_culled;
+    uint32_t detail_far_cells; // Cells the main view draws at the far level.
+    uint32_t window_cells; // Cells holding the window quads of migrated buildings.
+    uint32_t window_cells_expanded;
+    uint32_t window_cells_released;
+    uint32_t window_reveal_triangles;
     uint32_t local_lights;
     uint32_t facade_records;
     uint32_t wake_pieces;
@@ -111,6 +116,8 @@ bool gpu_sdl_scene_set_nordic_tile(GpuSdlScene *scene, const BoatImage *image);
 bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *scenery);
 
 // Feature toggles and per-frame scene options.
+// Off, distant scenery keeps its near level (render/waterfront_detail.h); for comparison.
+void gpu_sdl_scene_set_detail_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_shadows_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_atmosphere_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_lighting_enabled(GpuSdlScene *scene, bool enabled);
@@ -119,6 +126,9 @@ void gpu_sdl_scene_set_light_cluster_reference(GpuSdlScene *scene, bool enabled)
 void gpu_sdl_scene_set_ambient_occlusion_enabled(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_emissive_hdr(GpuSdlScene *scene, bool enabled);
 void gpu_sdl_scene_set_overcast(GpuSdlScene *scene, float overcast);
+// Revision of the water mesh passed to render (BoatWaterMeshCache.patch_revision). The same mesh
+// pointer at the same revision is not uploaded again; 0, the default, uploads every frame.
+void gpu_sdl_scene_set_water_revision(GpuSdlScene *scene, uint64_t revision);
 // Extra geometry over the scene, in colours the caller has already lit.
 void gpu_sdl_scene_set_props_mesh(GpuSdlScene *scene, const Mesh3D *props_mesh);
 

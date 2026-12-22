@@ -455,7 +455,7 @@ GPU is the default. `--renderer cpu` selects the software reference; `--gpu` is 
 for `--renderer gpu`. Native builds also accept `--renderer sdl` to select the `SDL_GPU`
 backend (Metal on macOS) for whole game sessions with every option here, gameplay screenshots and
 `--title --screenshot`; the interactive title still uses OpenGL. On this backend performance
-reports have no GPU times, `/work clock-report` is refused and `--no-far-detail` has no effect.
+reports have no GPU times and `/work clock-report` is refused.
 `--gpu-aa` enables 4×4 supersampling while preserving the logical
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
