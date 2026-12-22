@@ -59,10 +59,12 @@ if(EMSCRIPTEN)
 else()
   target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbour.h
     wake_velocity_harbour_ui.c
+    wake_velocity_sdl.c wake_velocity_sdl.h
     wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
     wake_velocity_controls.c wake_velocity_music_platform.c)
-  target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
+  target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local
+    proteus_sdl_shell proteus_gpu_sdl)
 endif()
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
 # Linux/macOS stack instead of MSVC's 1 MB default.

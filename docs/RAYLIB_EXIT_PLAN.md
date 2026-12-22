@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.4a complete on `feat/raylib-exit-m3` (2026-12-21).
-Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene` (including raylib-free `BoatUiCanvas`, `boat_screen_layout`, `boat_hud`, `boat_course_hud`, `boat_voyage_view`, `profiler`), `proteus_boat_session`, native `proteus_sdl_shell` (trimmed static SDL 3.4.22), offline `SDL_shadercross` shader pipeline (`45ffcfb8...`, 22 shaders) and `proteus_gpu_sdl` (full 3D passes + HDR/AA/rearview + `gpu_sdl_ui` 2D/UI/BMFont/overlay/blur renderer) are raylib-free while `wake_velocity` remains runnable on raylib.
-Open: RE3.4b–RE3.5 (title/menu/console/`wake_velocity` cutover, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3.1–RE3.4b complete on `feat/raylib-exit-m3` (2026-12-22).
+Current milestone: RE3 in progress on `feat/raylib-exit-m3`; `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` pipeline (22 shaders), `proteus_gpu_sdl` (3D + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free, and `wake_velocity` UI (`boat_title`, menu, console, work/net/plugin/harbour overlays) + native `--renderer sdl` screenshots/`--title`/`--demo` run on `BoatUiCanvas` + `proteus_gpu_sdl` while raylib GL/CPU remain runnable.
+Open: RE3.4c–RE3.5 (review tools port, Metal vs GL diff/qualification), RE4–RE5 migration, Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE3.4b (port `boat_title`, `wake_velocity_menu`, `wake_console`, `wake_velocity.c` presentation/screenshots and review tools onto `BoatUiCanvas` + `proteus_gpu_sdl`).
+Next: RE3.4c (port review tools — `gpu_fixture`, `title_backdrop`, `harbor_review`, `boat_water_review`, etc. — onto `BoatUiCanvas` + `proteus_gpu_sdl`).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -639,8 +639,27 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
     crisp `m5x7`/`m3x6` BMFont glyphs with transparent backgrounds, 5×7 fallback profiler text,
     premultiplied 2× HUD composition, `112×40` rearview mirror, `boat_minimap` via
     `gpu_sdl_texture_update_image`, scissor clipping and 9-tap `console_blur`).
-  - **RE3.4b (next):** Port `boat_title`, `wake_velocity_menu`, `wake_console`, `wake_velocity.c`
-    presentation/screenshots and review tools onto `BoatUiCanvas` + `proteus_gpu_sdl`.
+  - **RE3.4b (done, 2026-12-22):** Ported `boat_title.[ch]` (including raylib-free `BoatImage`
+    backdrop grading, warm-menu wordmark recoloring, BMFont loading, scissor-clipped credits and
+    touch sheets), `wake_velocity_menu.[ch]`, `wake_console.[ch]` (scissor + `console_blur`),
+    `wake_velocity_work.[ch]`, `wake_velocity_net.[ch]`, `wake_velocity_plugin.[ch]`,
+    `wake_velocity_harbour_ui.c` and `wake_velocity.c` overlays onto `BoatUiCanvas`, preserving
+    raylib GL/Web adapters. Added native-only `apps/wake_velocity/wake_velocity_sdl.[ch]`
+    (`WakeSdlRenderer` + `wake_sdl_title_screenshot`, zero raylib headers/calls) wired to
+    `--renderer sdl` for gameplay screenshots (`--screenshot --time`), title captures
+    (`--title --screenshot`, both 320×200 low and 1280×800 high/2x), and windowed `--demo --frames`
+    drives with `boat_gpu_timer_init_unsupported` (`has_gpu = false`) and GLAD lighting-review
+    spies skipped cleanly.
+    *Verified (2026-12-22, macOS arm64 `Apple M1 Max`, Debug):* full build clean (0 new warnings),
+    `clang-format --dry-run --Werror` clean, `ctest --preset quick -E '^boat_net_enet\.'`
+    (**463/463 passed**), targeted checks (`module_includes`, `raylib_free_targets`, `test_time`,
+    `sdl_shaders_manifest`, `gpu_sdl`, `boat_title_settings`, `boat_screen`, `boat_work_menu`,
+    `web_console_controls` — **9/9 passed**), CPU basin capture unchanged (SHA-256 `9a46e56f...`), and
+    live Metal checks passing (`--renderer sdl` basin 320×200 `b0fdef5a...`, outer 320×200
+    `7b1babc5...`, basin 2x 640×400 `9dba6068...`, title 1280×800 `e615e7e9...`, title low
+    320×200 `7fbb9419...`, all visually inspected, plus `--demo --frames 30`).
+  - **RE3.4c (next):** Port review tools (`gpu_fixture`, `title_backdrop`, `harbor_review`,
+    `boat_water_review`, etc.) onto `BoatUiCanvas` + `proteus_gpu_sdl`.
 - **RE3.5 Close/verify:** Dedicated final worker runs full build/CTest, records actual GL vs
   `SDL_GPU` Metal diff metrics on Wake Velocity captures alongside human visual inspection (zero
   NaN, inversion or alpha-corruption regressions; exact 0-diff on CPU and same-backend GPU

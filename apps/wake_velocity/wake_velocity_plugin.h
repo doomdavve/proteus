@@ -5,6 +5,7 @@
 #include "plugins/boat_plugin_catalog.h"
 #include "plugins/boat_plugin_host.h"
 #include "plugins/boat_plugin_stage.h"
+#include "render/boat_ui_canvas.h"
 #include "session/boat_session.h"
 #include "wake_velocity/wake_velocity_objective.h"
 #include <stdio.h>
@@ -170,6 +171,7 @@ bool wake_plugin_checkpoint(
 // next inspection (one in flight). Natively nothing.
 void wake_plugin_publish(WakePlugin *plugin, const BoatSession *session);
 // The authoring panel, in screen pixels, with its last line ending above BOTTOM.
+void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int x, int bottom);
 void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom);
 
 // PC live console -----------------------------------------------------------------------------

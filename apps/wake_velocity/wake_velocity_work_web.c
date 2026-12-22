@@ -146,6 +146,16 @@ void wake_work_sync(WakeWork *work, BoatSession *game)
 
 const BoatViewProps *wake_work_props(WakeWork *work) { return &work->props; }
 
+void wake_work_hud_canvas(BoatUiCanvas *canvas, WakeWork *work,
+    const WakeWorkProjection *projection, int width, int height)
+{
+    (void)canvas;
+    (void)work;
+    (void)projection;
+    (void)width;
+    (void)height;
+}
+
 void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height)
 {
     (void)work;

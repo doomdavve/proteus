@@ -453,7 +453,9 @@ started from `--title`. Use it for graphics-only demos and captures; it does not
 soundtrack preferences. `--soundtrack off` disables only music.
 
 GPU is the default. `--renderer cpu` selects the software reference; `--gpu` is an alias
-for `--renderer gpu`. `--gpu-aa` enables 4×4 supersampling while preserving the logical
+for `--renderer gpu`. Native builds also accept `--renderer sdl` to select the `SDL_GPU`
+backend (Metal on macOS) for gameplay screenshots, `--title --screenshot`, and `--demo --frames`
+drives. `--gpu-aa` enables 4×4 supersampling while preserving the logical
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
 or renderer. GPU captures need a graphics context; CPU captures need no window.
 

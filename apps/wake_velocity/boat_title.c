@@ -4,10 +4,16 @@
 #include "core/boat_location.h"
 #include "net/boat_net_protocol.h"
 #include "platform/boat_assets.h"
+#include "platform/boat_bmfont.h"
+#include "platform/boat_image.h"
 #include "platform/frame_pacer.h"
 #include "raylib.h"
+#include "render/boat_raylib_types.h"
+#include "render/boat_screen.h"
 #include "render/boat_skin.h"
 #include "render/boat_ui.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
 #include "session/boat_replay.h"
 #include "session/boat_work_menu.h"
 #include "wake_velocity/boat_music.h"
@@ -192,7 +198,10 @@ static unsigned host_location(const BoatTitleSettings *s)
 
 typedef struct {
     Texture2D backdrop, backdrop_high, wordmark;
-    Font ui, small; // m5x7 labels/values; m3x6 hints/footer, baked at their native 16 px em.
+    BoatUiTexture backdrop_tex, backdrop_high_tex, wordmark_tex;
+    BoatBmFont ui_metrics, small_metrics;
+    Texture2D ui_atlas, small_atlas;
+    BoatUiFonts canvas_fonts;
     RenderTexture2D target; // Low composition, or the transparent high-resolution UI overlay.
     RenderTexture2D frame; // High only: the backdrop and overlay composed at 1280x800.
     BoatResolution resolution; // The target follows the saved setting.
@@ -223,7 +232,8 @@ typedef struct {
     FramePacer pacer;
 } Title;
 
-static void draw_touch_ui(const Title *t, const BoatTitleSettings *s, const char *status);
+static void draw_touch_ui_canvas(
+    BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s, const char *status);
 static void touch_update(Title *t, BoatTitleSettings *s, const BoatAppInput *input,
     BoatTitleChoice *choice, bool *chosen);
 
@@ -266,10 +276,22 @@ static void search(Title *t)
         t->public_shown = 0;
 }
 
-static Color rgb(unsigned char r, unsigned char g, unsigned char b)
+static BoatColor rgb(unsigned char r, unsigned char g, unsigned char b)
 {
-    return (Color) { r, g, b, 255 };
+    return (BoatColor) { r, g, b, 255 };
 }
+
+static BoatColor fade_c(BoatColor color, float alpha)
+{
+    if (alpha < 0.0f)
+        alpha = 0.0f;
+    if (alpha > 1.0f)
+        alpha = 1.0f;
+    color.a = (uint8_t)roundf(alpha * 255.0f);
+    return color;
+}
+
+static BoatRect rect_to_boat(Rectangle r) { return (BoatRect) { r.x, r.y, r.width, r.height }; }
 
 static int title_ui_scale(BoatResolution resolution)
 {
@@ -359,33 +381,55 @@ static bool title_set_resolution(Title *t, BoatResolution resolution)
     return t->resolution == resolution || title_allocate(t, resolution);
 }
 
-// The TTF em square is 16 px; visible capitals are seven/six pixels high. Draw the
-// native atlas 1:1 and align its capital top, rather than shrinking it to a nominal 7 px.
-static int text_width(Font font, const char *text)
+static const BoatUiFont *title_font(const BoatUiCanvas *canvas, bool small)
 {
-    return (int)roundf(MeasureTextEx(font, text, 16, 0).x);
+    if (!canvas || !canvas->fonts)
+        return NULL;
+    const BoatUiFont *f = small ? &canvas->fonts->compact : &canvas->fonts->ui;
+    return boat_ui_font_valid(f) ? f : NULL;
 }
 
-static void draw_text(Font font, const char *text, int x, int y, Color ink)
+// The BMFont em square is 16 px; visible capitals are seven/six pixels high. Draw the
+// native atlas 1:1 and align its capital top, rather than shrinking it to a nominal 7 px.
+static int text_width_c(const BoatUiCanvas *canvas, bool small, const char *text)
 {
-    int top = font.glyphs[GetGlyphIndex(font, 'A')].offsetY;
-    DrawTextEx(font, text, (Vector2) { (float)x, (float)(y - top) }, 16, 0, ink);
+    const BoatUiFont *f = title_font(canvas, small);
+    if (!f)
+        return boat_ui_canvas_text_width(canvas, text, small ? 8 : 10);
+    return boat_ui_font_measure(f, text, 1, 0).width;
+}
+
+static void draw_text_c(
+    BoatUiCanvas *canvas, bool small, const char *text, int x, int y, BoatColor ink)
+{
+    const BoatUiFont *f = title_font(canvas, small);
+    if (!f) {
+        boat_ui_canvas_text(canvas, text, x, y, small ? 8 : 10, ink);
+        return;
+    }
+    boat_ui_font_draw(canvas, f, text, x, y - f->cap_top, 1, 0, ink);
 }
 
 // Native bitmap wordmark: common cap height, stroke width and optical spacing.
-static void draw_logo(const Title *t)
+static void draw_logo(BoatUiCanvas *canvas, const Title *t)
 {
-    int width = t->wordmark.width * t->ui_scale;
-    DrawTextureEx(t->wordmark, (Vector2) { (float)((px(t, WIDTH) - width) / 2), (float)px(t, 20) },
-        0, (float)t->ui_scale, WHITE);
+    if (!boat_ui_texture_valid(t->wordmark_tex))
+        return;
+    int width = t->wordmark_tex.width * t->ui_scale;
+    int height = t->wordmark_tex.height * t->ui_scale;
+    BoatRect src = { 0, 0, (float)t->wordmark_tex.width, (float)t->wordmark_tex.height };
+    BoatRect dst
+        = { (float)((px(t, WIDTH) - width) / 2), (float)px(t, 20), (float)width, (float)height };
+    boat_ui_canvas_draw_texture(canvas, t->wordmark_tex, src, dst, rgb(255, 255, 255), false);
 }
 
-static void crosshair(const Title *t, int x, int y, Color ink)
+static void crosshair(BoatUiCanvas *canvas, const Title *t, int x, int y, BoatColor ink)
 {
     int cx = px(t, x), cy = px(t, y), arm = px(t, 4);
-    DrawLine(cx - arm, cy, cx + arm + 1, cy, ink);
-    DrawLine(cx, cy - arm, cx, cy + arm + 1, ink);
-    DrawPixel(cx, cy, (PROTEUS_WARM_MENU ? boat_ui_palette().text : rgb(188, 255, 243)));
+    boat_ui_canvas_draw_line_i(canvas, cx - arm, cy, cx + arm + 1, cy, ink);
+    boat_ui_canvas_draw_line_i(canvas, cx, cy - arm, cx, cy + arm + 1, ink);
+    boat_ui_canvas_draw_pixel(
+        canvas, cx, cy, (PROTEUS_WARM_MENU ? boat_ui_theme_palette().text : rgb(188, 255, 243)));
 }
 
 // PLACE lists the locations, the basin trial and then the worlds that are offered. A location
@@ -565,9 +609,9 @@ static void upper(char *out, size_t size, const char *text)
 }
 
 // The tail of a long value, so the cursor end stays visible.
-static const char *fit(Font font, const char *text, int width)
+static const char *fit_c(const BoatUiCanvas *canvas, bool small, const char *text, int width)
 {
-    while (*text && text_width(font, text) > width)
+    while (*text && text_width_c(canvas, small, text) > width)
         ++text;
     return text;
 }
@@ -937,32 +981,35 @@ static const char *lan_hint(const Title *t, char *out, size_t size)
     return out;
 }
 
-static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *status)
+static void draw_menu(
+    BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s, const char *status)
 {
     Rectangle first = row_bounds(t, 0), last = row_bounds(t, row_count(t) - 1);
     int top_l = (int)first.y - 5, height_l = (int)(last.y + last.height - first.y) + 10;
     int top = px(t, top_l), height = px(t, height_l);
     bool main = t->panel == PANEL_MAIN;
     int left = px(t, main ? 66 : 37), width = px(t, main ? 126 : 246);
-    Color cyan = boat_ui_palette().edge, dim = boat_ui_palette().border;
-    DrawRectangle(left, top, width, height, boat_ui_palette().panel);
+    BoatUiThemePalette p = boat_ui_theme_palette();
+    BoatColor cyan = p.edge, dim = p.border;
+    boat_ui_canvas_fill_rect_i(canvas, left, top, width, height, p.panel);
     // Fine rules with brighter open corner brackets.
-    DrawRectangleLines(left, top, width, height, dim);
+    boat_ui_canvas_stroke_rect_i(canvas, left, top, width, height, dim);
     for (int side = 0; side < 2; ++side)
         for (int end = 0; end < 2; ++end) {
             int x = left + side * (width - 1), y = top + end * (height - 1);
             int bracket = px(t, 5), offset = px(t, 4);
-            DrawRectangle(side ? x - offset : x, y, bracket, 1, cyan);
-            DrawRectangle(x, end ? y - offset : y, 1, bracket, cyan);
+            boat_ui_canvas_fill_rect_i(canvas, side ? x - offset : x, y, bracket, 1, cyan);
+            boat_ui_canvas_fill_rect_i(canvas, x, end ? y - offset : y, 1, bracket, cyan);
         }
     if (main) {
-        DrawLine(left - px(t, 6), top - px(t, 3), left - px(t, 6), top + height + px(t, 4), dim);
-        DrawLine(left - px(t, 9), top + height + px(t, 3), left + width + px(t, 9),
-            top + height + px(t, 3), dim);
+        boat_ui_canvas_draw_line_i(
+            canvas, left - px(t, 6), top - px(t, 3), left - px(t, 6), top + height + px(t, 4), dim);
+        boat_ui_canvas_draw_line_i(canvas, left - px(t, 9), top + height + px(t, 3),
+            left + width + px(t, 9), top + height + px(t, 3), dim);
         for (int y = top + px(t, 7); y < top + height; y += px(t, 7))
-            DrawLine(left - px(t, 7), y, left - px(t, 4), y, dim);
-        crosshair(t, 66 - 6, top_l - 3, cyan);
-        crosshair(t, 66 + 126 + 6, top_l + height_l + 3, cyan);
+            boat_ui_canvas_draw_line_i(canvas, left - px(t, 7), y, left - px(t, 4), y, dim);
+        crosshair(canvas, t, 66 - 6, top_l - 3, cyan);
+        crosshair(canvas, t, 66 + 126 + 6, top_l + height_l + 3, cyan);
     }
     for (int i = 0; i < row_count(t); ++i) {
         Rectangle row = row_bounds(t, i);
@@ -970,29 +1017,30 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
         bool active = i == t->selected;
         if (main) {
             int rule = (int)row.y + (t->ui_scale > 1 ? 8 : 13);
-            DrawLine(px(t, 71), px(t, rule), px(t, 187), px(t, rule), dim);
+            boat_ui_canvas_draw_line_i(
+                canvas, px(t, 71), px(t, rule), px(t, 187), px(t, rule), dim);
         }
         if (active) {
-            DrawRectangleRec(shown_row, boat_ui_palette().selected);
+            boat_ui_canvas_fill_rect(canvas, rect_to_boat(shown_row), p.selected);
             int x = px(t, main ? 74 : 51);
             int y = (int)shown_row.y + (int)((shown_row.height - 7) / 2);
             int arm = t->ui_scale > 1 ? 7 : 5;
             if (t->ui_scale == 1)
                 y = (int)row.y + 4;
             for (int j = 0; j < 3; ++j)
-                DrawLine(x + j, y + j, x + j, y + arm - j, boat_ui_palette().accent);
+                boat_ui_canvas_draw_line_i(canvas, x + j, y + j, x + j, y + arm - j, p.accent);
         }
-        Color ink = active ? boat_ui_palette().selected_text : boat_ui_palette().text;
+        BoatColor ink = active ? p.selected_text : p.text;
         if (!active && t->panel == PANEL_GRAPHICS && i != ROW_GRAPHICS_BACK
             && (i == ROW_NORDIC ? s->classic_water : !graphics_count(s, i)))
-            ink = boat_ui_palette().hint;
+            ink = p.hint;
         const char *label;
         char value[96];
         row_text(t, s, i, &label, value, sizeof(value));
         // The web's longer BACK TO LAUNCHER label also fits the compact main panel.
         // The 320x200 layout keeps its original text offset; the finer grid centres the caps.
         int text_y = (int)shown_row.y + (t->ui_scale == 1 ? 3 : (int)((shown_row.height - 7) / 2));
-        draw_text(t->ui, label, px(t, main ? 84 : 72), text_y, ink);
+        draw_text_c(canvas, false, label, px(t, main ? 84 : 72), text_y, ink);
         if (value[0]) {
             int value_x = px(t,
                 t->panel == PANEL_JOIN && i == ROW_ADDRESS ? 122
@@ -1000,11 +1048,12 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
                         || (t->panel == PANEL_SETTINGS && i == ROW_MUSIC)
                     ? 154
                     : 142);
-            const char *shown = fit(t->ui, value, px(t, 268) - value_x);
-            draw_text(t->ui, shown, value_x, text_y, ink);
+            const char *shown = fit_c(canvas, false, value, px(t, 268) - value_x);
+            draw_text_c(canvas, false, shown, value_x, text_y, ink);
             bool typing = t->editing && active;
             if (typing && fmod(t->time, .8) < .5)
-                DrawRectangle(value_x + 1 + text_width(t->ui, shown), text_y, 3, 7, ink);
+                boat_ui_canvas_fill_rect_i(
+                    canvas, value_x + 1 + text_width_c(canvas, false, shown), text_y, 3, 7, ink);
         }
     }
     const char *hint = status;
@@ -1076,34 +1125,36 @@ static void draw_menu(const Title *t, const BoatTitleSettings *s, const char *st
         }
     }
     if (hint) {
-        const char *shown = fit(t->small, hint, px(t, WIDTH - 12));
-        int width = text_width(t->small, shown);
+        const char *shown = fit_c(canvas, true, hint, px(t, WIDTH - 12));
+        int width = text_width_c(canvas, true, shown);
         int x = (px(t, WIDTH) - width) / 2;
         int y = main ? px(t, top_l - 15) : px(t, top_l + height_l + 3);
-        DrawRectangle(x - 3, y - 1, width + 6, 9, boat_ui_palette().shadow);
-        draw_text(t->small, shown, x, y + 1, status ? rgb(255, 236, 175) : boat_ui_palette().hint);
+        boat_ui_canvas_fill_rect_i(canvas, x - 3, y - 1, width + 6, 9, p.shadow);
+        draw_text_c(canvas, true, shown, x, y + 1, status ? rgb(255, 236, 175) : p.hint);
     }
 }
 
-static void draw_footer_text(const Title *t, Font font, const char *label, int x)
+static void draw_footer_text(
+    BoatUiCanvas *canvas, const Title *t, bool small, const char *label, int x)
 {
     int y = px(t, 190);
-    draw_text(font, label, px(t, x) + 1, y + 1, (Color) { 10, 45, 65, 130 });
-    draw_text(font, label, px(t, x), y,
-        (PROTEUS_WARM_MENU ? boat_ui_palette().edge : rgb(162, 219, 217)));
+    draw_text_c(canvas, small, label, px(t, x) + 1, y + 1, (BoatColor) { 10, 45, 65, 130 });
+    draw_text_c(canvas, small, label, px(t, x), y,
+        (PROTEUS_WARM_MENU ? boat_ui_theme_palette().edge : rgb(162, 219, 217)));
 }
 
 // Coverage antialiasing for the credits water only. Keep fractional positions until
 // rasterization so slow movement fades between pixels instead of jumping whole rows.
-static void credits_water_line(const Title *t, Vector2 a, Vector2 b, Color ink)
+static void credits_water_line(
+    BoatUiCanvas *canvas, const Title *t, BoatVec2 a, BoatVec2 b, BoatColor ink)
 {
     bool steep = fabsf(b.y - a.y) > fabsf(b.x - a.x);
     if (steep) {
-        a = (Vector2) { a.y, a.x };
-        b = (Vector2) { b.y, b.x };
+        a = (BoatVec2) { a.y, a.x };
+        b = (BoatVec2) { b.y, b.x };
     }
     if (a.x > b.x) {
-        Vector2 swap = a;
+        BoatVec2 swap = a;
         a = b;
         b = swap;
     }
@@ -1116,40 +1167,40 @@ static void credits_water_line(const Title *t, Vector2 a, Vector2 b, Color ink)
         float y = a.y + (x - a.x) * slope;
         int base = (int)floorf(y);
         float fraction = y - base;
-        Color lower = ink, upper = ink;
-        lower.a = (unsigned char)roundf(ink.a * (1 - fraction));
-        upper.a = (unsigned char)roundf(ink.a * fraction);
-        DrawPixel(steep ? base : x, steep ? x : base, lower);
-        DrawPixel(steep ? base + 1 : x, steep ? x : base + 1, upper);
+        BoatColor lower = ink, upper = ink;
+        lower.a = (uint8_t)roundf(ink.a * (1 - fraction));
+        upper.a = (uint8_t)roundf(ink.a * fraction);
+        boat_ui_canvas_draw_pixel(canvas, steep ? base : x, steep ? x : base, lower);
+        boat_ui_canvas_draw_pixel(canvas, steep ? base + 1 : x, steep ? x : base + 1, upper);
     }
 }
 
 // Presentation-only animation: no session or random state.
-static void draw_credits(const Title *t)
+static void draw_credits(BoatUiCanvas *canvas, const Title *t)
 {
-    BoatUiPalette p = boat_ui_palette();
+    BoatUiThemePalette p = boat_ui_theme_palette();
     double elapsed = t->time - t->credits_started;
     float phase = (float)elapsed;
-    DrawRectangle(0, px(t, 58), px(t, WIDTH), px(t, 129), p.shadow);
+    boat_ui_canvas_fill_rect_i(canvas, 0, px(t, 58), px(t, WIDTH), px(t, 129), p.shadow);
     // A receding water grid, with travelling crests instead of a space/star effect.
     for (int z = 0; z < 13; ++z) {
         float depth = (float)fmod(z + elapsed * .6, 13.0) / 13;
         float y = 73 + depth * depth * 111;
-        Color ink = Fade(p.border, .25f + depth * .3f);
+        BoatColor ink = fade_c(p.border, .25f + depth * .3f);
         for (int x = 0; x < WIDTH; x += 4) {
             float dy = sinf(x * .035f + phase * 1.8f + z) * depth * 3;
             float next = sinf((x + 4) * .035f + phase * 1.8f + z) * depth * 3;
-            credits_water_line(t, (Vector2) { pxf(t, (float)x), pxf(t, y + dy) },
-                (Vector2) { pxf(t, (float)x + 4), pxf(t, y + next) }, ink);
+            credits_water_line(canvas, t, (BoatVec2) { pxf(t, (float)x), pxf(t, y + dy) },
+                (BoatVec2) { pxf(t, (float)x + 4), pxf(t, y + next) }, ink);
         }
     }
     for (int x = -320; x <= 640; x += 64)
-        credits_water_line(t, (Vector2) { pxf(t, 160 + (x - 160) / 8.0f), pxf(t, 73) },
-            (Vector2) { pxf(t, (float)x), pxf(t, 185) }, Fade(p.border, .2f));
+        credits_water_line(canvas, t, (BoatVec2) { pxf(t, 160 + (x - 160) / 8.0f), pxf(t, 73) },
+            (BoatVec2) { pxf(t, (float)x), pxf(t, 185) }, fade_c(p.border, .2f));
     const char *heading = "CREDITS";
-    DrawRectangle(px(t, 119), px(t, 49), px(t, 82), px(t, 14), p.panel);
-    draw_text(
-        t->ui, heading, (px(t, WIDTH) - text_width(t->ui, heading)) / 2, px(t, 52), p.selected);
+    boat_ui_canvas_fill_rect_i(canvas, px(t, 119), px(t, 49), px(t, 82), px(t, 14), p.panel);
+    draw_text_c(canvas, false, heading, (px(t, WIDTH) - text_width_c(canvas, false, heading)) / 2,
+        px(t, 52), p.selected);
     // A movie-style roll: one font, centred lines and a quiet gap between sections.
     static const struct {
         const char *text;
@@ -1187,22 +1238,24 @@ static void draw_credits(const Title *t)
     int count = (int)(sizeof(lines) / sizeof(lines[0]));
     int period = count * 14 + 112;
     int origin = 98 - (int)fmod(elapsed * 10, period);
-    DrawLine(px(t, 24), px(t, 64), px(t, 296), px(t, 64), p.border);
-    DrawLine(px(t, 24), px(t, 165), px(t, 296), px(t, 165), p.border);
+    boat_ui_canvas_draw_line_i(canvas, px(t, 24), px(t, 64), px(t, 296), px(t, 64), p.border);
+    boat_ui_canvas_draw_line_i(canvas, px(t, 24), px(t, 165), px(t, 296), px(t, 165), p.border);
     // Scissor coordinates follow the target grid; text keeps its native size.
-    BeginScissorMode(px(t, 24), px(t, 66), px(t, 272), px(t, 97));
+    boat_ui_canvas_begin_scissor(
+        canvas, (BoatRect) { pxf(t, 24), pxf(t, 66), pxf(t, 272), pxf(t, 97) });
     for (int copy = 0; copy < 2; ++copy)
         for (int i = 0; i < count; ++i) {
             int y = origin + copy * period + i * 14;
             if (y < 59 || y >= 163 || !lines[i].text[0])
                 continue;
-            int x = (px(t, WIDTH) - text_width(t->ui, lines[i].text)) / 2;
-            draw_text(t->ui, lines[i].text, x + 1, px(t, y) + 1, p.shadow);
-            draw_text(t->ui, lines[i].text, x, px(t, y), lines[i].heading ? p.selected : p.text);
+            int x = (px(t, WIDTH) - text_width_c(canvas, false, lines[i].text)) / 2;
+            draw_text_c(canvas, false, lines[i].text, x + 1, px(t, y) + 1, p.shadow);
+            draw_text_c(
+                canvas, false, lines[i].text, x, px(t, y), lines[i].heading ? p.selected : p.text);
         }
-    EndScissorMode();
-    DrawRectangleRec(scaled_rect(t, row_bounds(t, 0)), p.selected);
-    draw_text(t->ui, "< BACK", px(t, 142), px(t, 175), p.selected_text);
+    boat_ui_canvas_end_scissor(canvas);
+    boat_ui_canvas_fill_rect(canvas, rect_to_boat(scaled_rect(t, row_bounds(t, 0))), p.selected);
+    draw_text_c(canvas, false, "< BACK", px(t, 142), px(t, 175), p.selected_text);
 }
 
 // -- Touch title -------------------------------------------------------------------------------
@@ -1246,25 +1299,36 @@ static TouchLayout touch_metrics(const Title *t)
     return l;
 }
 
-static int touch_text_width(Font font, const char *text, int scale)
+static int touch_text_width_c(const BoatUiCanvas *canvas, bool small, const char *text, int scale)
 {
-    return (int)roundf(MeasureTextEx(font, text, 16.0f * scale, 0).x);
+    const BoatUiFont *f = title_font(canvas, small);
+    if (!f)
+        return boat_ui_canvas_text_width(canvas, text, 8 * scale);
+    return boat_ui_font_measure(f, text, scale, 0).width;
 }
 
-static void touch_text(Font font, const char *text, int x, int y, int scale, Color ink)
+static void touch_text_c(
+    BoatUiCanvas *canvas, bool small, const char *text, int x, int y, int scale, BoatColor ink)
 {
-    int top = font.glyphs[GetGlyphIndex(font, 'A')].offsetY;
-    DrawTextEx(font, text, (Vector2) { (float)x, (float)(y - top * scale) }, 16.0f * scale, 0, ink);
+    const BoatUiFont *f = title_font(canvas, small);
+    if (!f) {
+        boat_ui_canvas_text(canvas, text, x, y, 8 * scale, ink);
+        return;
+    }
+    boat_ui_font_draw(canvas, f, text, x, y - f->cap_top * scale, scale, 0, ink);
 }
 
-static void touch_text_right(Font font, const char *text, int right, int y, int scale, Color ink)
+static void touch_text_right_c(
+    BoatUiCanvas *canvas, bool small, const char *text, int right, int y, int scale, BoatColor ink)
 {
-    touch_text(font, text, right - touch_text_width(font, text, scale), y, scale, ink);
+    touch_text_c(
+        canvas, small, text, right - touch_text_width_c(canvas, small, text, scale), y, scale, ink);
 }
 
-static const char *touch_fit(Font font, const char *text, int scale, int width)
+static const char *touch_fit_c(
+    const BoatUiCanvas *canvas, bool small, const char *text, int scale, int width)
 {
-    while (*text && touch_text_width(font, text, scale) > width)
+    while (*text && touch_text_width_c(canvas, small, text, scale) > width)
         ++text;
     return text;
 }
@@ -1303,57 +1367,83 @@ static void touch_publish(const Title *t, const TouchHitRects *hits)
         wake_touch_menu_layout(&hits->rect[0][0], hits->count);
 }
 
-static void touch_backdrop(const Title *t, const TouchLayout *l)
+static void fill_gradient_v(
+    BoatUiCanvas *canvas, int x, int y, int width, int height, BoatColor top, BoatColor bottom)
 {
-    BoatUiPalette p = boat_ui_palette();
+    if (height <= 0 || width <= 0)
+        return;
+    int bands = height > 64 ? 64 : height;
+    for (int i = 0; i < bands; ++i) {
+        int y0 = y + (i * height) / bands;
+        int y1 = y + ((i + 1) * height) / bands;
+        float frac = bands > 1 ? (float)i / (float)(bands - 1) : 0.0f;
+        BoatColor c = {
+            (uint8_t)roundf(top.r + (bottom.r - top.r) * frac),
+            (uint8_t)roundf(top.g + (bottom.g - top.g) * frac),
+            (uint8_t)roundf(top.b + (bottom.b - top.b) * frac),
+            (uint8_t)roundf(top.a + (bottom.a - top.a) * frac),
+        };
+        boat_ui_canvas_fill_rect_i(canvas, x, y0, width, y1 - y0, c);
+    }
+}
+
+static void touch_backdrop(BoatUiCanvas *canvas, const Title *t, const TouchLayout *l)
+{
+    BoatUiThemePalette p = boat_ui_theme_palette();
     if (l->wide) {
         float scale = fmaxf((float)t->width / 320.0f, (float)t->height / 200.0f);
         float sw = (float)t->width / scale, sh = (float)t->height / scale;
-        DrawTexturePro(t->backdrop, (Rectangle) { (320.0f - sw) / 2, (200.0f - sh) / 2, sw, sh },
-            (Rectangle) { 0, 0, (float)t->width, (float)t->height }, (Vector2) { 0 }, 0, WHITE);
-        DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .38f));
+        boat_ui_canvas_draw_texture(canvas, t->backdrop_tex,
+            (BoatRect) { (320.0f - sw) / 2, (200.0f - sh) / 2, sw, sh },
+            (BoatRect) { 0, 0, (float)t->width, (float)t->height }, rgb(255, 255, 255), false);
+        boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, fade_c(p.shadow, .38f));
         return;
     }
     int hero = t->width * 200 / 320;
-    DrawTexturePro(t->backdrop, (Rectangle) { 0, 0, 320, 200 },
-        (Rectangle) { 0, 0, (float)t->width, (float)hero }, (Vector2) { 0 }, 0, WHITE);
-    DrawRectangleGradientV(0, hero, t->width, t->height - hero, p.shadow, p.panel);
-    DrawRectangle(0, hero - 2, t->width, 4, Fade(p.panel, .55f));
+    boat_ui_canvas_draw_texture(canvas, t->backdrop_tex, (BoatRect) { 0, 0, 320, 200 },
+        (BoatRect) { 0, 0, (float)t->width, (float)hero }, rgb(255, 255, 255), false);
+    fill_gradient_v(canvas, 0, hero, t->width, t->height - hero, p.shadow, p.panel);
+    boat_ui_canvas_fill_rect_i(canvas, 0, hero - 2, t->width, 4, fade_c(p.panel, .55f));
 }
 
-static void touch_logo(const Title *t, const TouchLayout *l)
+static void touch_logo(BoatUiCanvas *canvas, const Title *t, const TouchLayout *l)
 {
+    if (!boat_ui_texture_valid(t->wordmark_tex))
+        return;
     int y = l->margin;
     int width = t->width - 2 * l->margin;
-    if (t->wordmark.width > width) {
-        int height = t->wordmark.height * width / t->wordmark.width;
-        DrawTexturePro(t->wordmark,
-            (Rectangle) { 0, 0, (float)t->wordmark.width, (float)t->wordmark.height },
-            (Rectangle) { (float)l->margin, (float)y, (float)width, (float)height },
-            (Vector2) { 0 }, 0, WHITE);
+    BoatRect src = { 0, 0, (float)t->wordmark_tex.width, (float)t->wordmark_tex.height };
+    if (t->wordmark_tex.width > width) {
+        int height = t->wordmark_tex.height * width / t->wordmark_tex.width;
+        boat_ui_canvas_draw_texture(canvas, t->wordmark_tex, src,
+            (BoatRect) { (float)l->margin, (float)y, (float)width, (float)height },
+            rgb(255, 255, 255), false);
         return;
     }
-    DrawTexture(t->wordmark, (t->width - t->wordmark.width) / 2, y, WHITE);
+    boat_ui_canvas_draw_texture(canvas, t->wordmark_tex, src,
+        (BoatRect) { (float)((t->width - t->wordmark_tex.width) / 2), (float)y,
+            (float)t->wordmark_tex.width, (float)t->wordmark_tex.height },
+        rgb(255, 255, 255), false);
 }
 
 static int touch_chevron_size(const TouchLayout *l) { return l->row / 2 + l->font * 2; }
 
-static void touch_chevron_right(int x, int y, int size, Color ink)
+static void touch_chevron_right(BoatUiCanvas *canvas, int x, int y, int size, BoatColor ink)
 {
     int arm = size / 4;
-    DrawLine(x, y - arm, x + arm, y, ink);
-    DrawLine(x, y + arm, x + arm, y, ink);
-    DrawLine(x + 1, y - arm, x + arm + 1, y, ink);
-    DrawLine(x + 1, y + arm, x + arm + 1, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x, y - arm, x + arm, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x, y + arm, x + arm, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x + 1, y - arm, x + arm + 1, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x + 1, y + arm, x + arm + 1, y, ink);
 }
 
-static void touch_chevron_left(int x, int y, int size, Color ink)
+static void touch_chevron_left(BoatUiCanvas *canvas, int x, int y, int size, BoatColor ink)
 {
     int arm = size / 4;
-    DrawLine(x + arm, y - arm, x, y, ink);
-    DrawLine(x + arm, y + arm, x, y, ink);
-    DrawLine(x + arm + 1, y - arm, x + 1, y, ink);
-    DrawLine(x + arm + 1, y + arm, x + 1, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x + arm, y - arm, x, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x + arm, y + arm, x, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x + arm + 1, y - arm, x + 1, y, ink);
+    boat_ui_canvas_draw_line_i(canvas, x + arm + 1, y + arm, x + 1, y, ink);
 }
 
 static int touch_menu_left(const Title *t, const TouchLayout *l, int *width)
@@ -1401,10 +1491,10 @@ static void touch_play_subtitle(const BoatTitleSettings *s, char *out, size_t si
         snprintf(out, size, "%s", place);
 }
 
-static void touch_draw_main(
-    const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
+static void touch_draw_main(BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s,
+    const TouchLayout *l, TouchHitRects *hits)
 {
-    BoatUiPalette p = boat_ui_palette();
+    BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const labels[TOUCH_MAIN_ROWS]
         = { "PLAY", "SETUP", "ROOMS", "OPTIONS", "CREDITS",
 #if defined(__EMSCRIPTEN__)
@@ -1415,7 +1505,7 @@ static void touch_draw_main(
           };
     Rectangle first = touch_main_bounds(t, l, TOUCH_PLAY);
     int top = (int)first.y - l->gap * 2;
-    DrawRectangle(0, top, t->width, t->height - top, Fade(p.shadow, .58f));
+    boat_ui_canvas_fill_rect_i(canvas, 0, top, t->width, t->height - top, fade_c(p.shadow, .58f));
     char subtitle[96];
     touch_play_subtitle(s, subtitle, sizeof(subtitle));
     for (int row = 0; row < TOUCH_MAIN_ROWS; ++row) {
@@ -1423,14 +1513,15 @@ static void touch_draw_main(
         bool primary = row == TOUCH_PLAY;
         bool footer = row == TOUCH_CREDITS || row == TOUCH_LEAVE;
         bool chevron = row == TOUCH_SETUP || row == TOUCH_ROOMS || row == TOUCH_OPTIONS;
-        Color ink = primary ? p.selected_text : p.text;
-        DrawRectangleRec(r, primary ? p.selected : (footer ? p.shadow : p.panel));
-        DrawRectangleLinesEx(r, 1, primary ? p.accent : p.border);
+        BoatColor ink = primary ? p.selected_text : p.text;
+        boat_ui_canvas_fill_rect(
+            canvas, rect_to_boat(r), primary ? p.selected : (footer ? p.shadow : p.panel));
+        boat_ui_canvas_stroke_rect(canvas, rect_to_boat(r), 1, primary ? p.accent : p.border);
         int x = (int)r.x + l->row / 2;
         int text_y = (int)r.y + (int)((r.height - 7 * l->font) / 2);
         if (footer) {
-            int width = touch_text_width(t->ui, labels[row], l->small);
-            touch_text(t->ui, labels[row], (int)(r.x + (r.width - width) / 2),
+            int width = touch_text_width_c(canvas, false, labels[row], l->small);
+            touch_text_c(canvas, false, labels[row], (int)(r.x + (r.width - width) / 2),
                 (int)r.y + (int)((r.height - 7 * l->small) / 2), l->small, p.text);
             touch_add(hits, t, r);
             continue;
@@ -1438,32 +1529,33 @@ static void touch_draw_main(
         if (primary) {
             int arm = l->font * 3;
             int cy = (int)(r.y + r.height / 2);
-            DrawTriangle((Vector2) { (float)x, (float)(cy - arm) },
-                (Vector2) { (float)x, (float)(cy + arm) },
-                (Vector2) { (float)(x + arm), (float)cy }, ink);
+            boat_ui_canvas_fill_triangle(canvas, (BoatVec2) { (float)x, (float)(cy - arm) },
+                (BoatVec2) { (float)x, (float)(cy + arm) },
+                (BoatVec2) { (float)(x + arm), (float)cy }, ink);
             x += arm + l->gap;
             if (l->wide) {
-                touch_text(t->ui, labels[row], x, text_y, l->font, ink);
-                int room = (int)(r.x + r.width) - x - touch_text_width(t->ui, labels[row], l->font)
-                    - l->gap * 2;
-                const char *shown = touch_fit(t->small, subtitle, l->small, room);
-                touch_text_right(t->small, shown, (int)(r.x + r.width) - l->gap, text_y, l->small,
-                    Fade(ink, .8f));
+                touch_text_c(canvas, false, labels[row], x, text_y, l->font, ink);
+                int room = (int)(r.x + r.width) - x
+                    - touch_text_width_c(canvas, false, labels[row], l->font) - l->gap * 2;
+                const char *shown = touch_fit_c(canvas, true, subtitle, l->small, room);
+                touch_text_right_c(canvas, true, shown, (int)(r.x + r.width) - l->gap, text_y,
+                    l->small, fade_c(ink, .8f));
             } else {
-                touch_text(t->ui, labels[row], x, (int)r.y + l->gap, l->font, ink);
-                touch_text(t->small, subtitle, x, (int)r.y + l->gap + 8 * l->font + 2, l->small,
-                    Fade(ink, .8f));
+                touch_text_c(canvas, false, labels[row], x, (int)r.y + l->gap, l->font, ink);
+                touch_text_c(canvas, true, subtitle, x, (int)r.y + l->gap + 8 * l->font + 2,
+                    l->small, fade_c(ink, .8f));
             }
         } else {
-            touch_text(t->ui, labels[row], x, text_y, l->font, ink);
+            touch_text_c(canvas, false, labels[row], x, text_y, l->font, ink);
             if (chevron)
-                touch_chevron_right((int)(r.x + r.width - l->row / 2), (int)(r.y + r.height / 2),
-                    touch_chevron_size(l), p.hint);
+                touch_chevron_right(canvas, (int)(r.x + r.width - l->row / 2),
+                    (int)(r.y + r.height / 2), touch_chevron_size(l), p.hint);
         }
         touch_add(hits, t, r);
     }
     int version_y = t->height - l->margin + 1;
-    touch_text(t->small, PROTEUS_VERSION, l->margin, version_y, l->small, Fade(p.hint, .8f));
+    touch_text_c(
+        canvas, true, PROTEUS_VERSION, l->margin, version_y, l->small, fade_c(p.hint, .8f));
 }
 
 static int touch_panel_rows(const Title *t, TouchRow *rows, int capacity)
@@ -1540,36 +1632,36 @@ static Rectangle touch_panel_bounds(
     return touch_row_bounds(t, l, position, count);
 }
 
-static void touch_draw_header(
-    const Title *t, const TouchLayout *l, const char *title, TouchHitRects *hits, Rectangle *back)
+static void touch_draw_header(BoatUiCanvas *canvas, const Title *t, const TouchLayout *l,
+    const char *title, TouchHitRects *hits, Rectangle *back)
 {
-    BoatUiPalette p = boat_ui_palette();
+    BoatUiThemePalette p = boat_ui_theme_palette();
     *back = (Rectangle) { l->margin, l->margin, l->row, l->row };
-    DrawRectangleRec(*back, p.panel);
-    DrawRectangleLinesEx(*back, 2, p.edge);
-    touch_chevron_left((int)back->x + l->row / 4, (int)(back->y + back->height / 2),
+    boat_ui_canvas_fill_rect(canvas, rect_to_boat(*back), p.panel);
+    boat_ui_canvas_stroke_rect(canvas, rect_to_boat(*back), 2, p.edge);
+    touch_chevron_left(canvas, (int)back->x + l->row / 4, (int)(back->y + back->height / 2),
         touch_chevron_size(l), p.text);
     int left = (int)(back->x + back->width) + l->gap;
     int available = t->width - l->margin - left;
-    Font font = t->ui;
+    bool use_small = false;
     int scale = l->font;
-    if (touch_text_width(font, title, scale) > available) {
-        font = t->small;
+    if (touch_text_width_c(canvas, use_small, title, scale) > available) {
+        use_small = true;
         scale = l->small;
     }
-    const char *shown = touch_fit(font, title, scale, available);
-    int width = touch_text_width(font, shown, scale);
-    touch_text(font, shown, left + (available - width) / 2,
+    const char *shown = touch_fit_c(canvas, use_small, title, scale, available);
+    int width = touch_text_width_c(canvas, use_small, shown, scale);
+    touch_text_c(canvas, use_small, shown, left + (available - width) / 2,
         l->margin + (int)((l->row - 7 * scale) / 2), scale, p.text);
     touch_add(hits, t, *back);
 }
 
 // Greedy word wrap in the compact face, at most MAX_LINES lines. Notes and connection messages
 // are not cut from the left the way a value is.
-static int touch_paragraph(
-    const Title *t, const TouchLayout *l, const char *text, int y, int max_lines)
+static int touch_paragraph(BoatUiCanvas *canvas, const Title *t, const TouchLayout *l,
+    const char *text, int y, int max_lines)
 {
-    BoatUiPalette p = boat_ui_palette();
+    BoatUiThemePalette p = boat_ui_theme_palette();
     int max_width = t->width - 2 * l->margin;
     int line = 0;
     const char *at = text;
@@ -1586,7 +1678,7 @@ static int touch_paragraph(
                 length = sizeof(buffer) - 1;
             memcpy(buffer, at, length);
             buffer[length] = 0;
-            if (touch_text_width(t->small, buffer, l->small) > max_width && best)
+            if (touch_text_width_c(canvas, true, buffer, l->small) > max_width && best)
                 break;
             best = length;
             line_end = word_end;
@@ -1601,8 +1693,8 @@ static int touch_paragraph(
             --length;
         memcpy(buffer, at, length);
         buffer[length] = 0;
-        int width = touch_text_width(t->small, buffer, l->small);
-        touch_text(t->small, buffer, (t->width - width) / 2, y + line * (8 * l->small + 2),
+        int width = touch_text_width_c(canvas, true, buffer, l->small);
+        touch_text_c(canvas, true, buffer, (t->width - width) / 2, y + line * (8 * l->small + 2),
             l->small, p.hint);
         ++line;
         at = line_end;
@@ -1612,29 +1704,31 @@ static int touch_paragraph(
     return line;
 }
 
-static void touch_draw_message_at(const Title *t, const TouchLayout *l, const char *text, int y)
+static void touch_draw_message_at(
+    BoatUiCanvas *canvas, const Title *t, const TouchLayout *l, const char *text, int y)
 {
-    BoatUiPalette p = boat_ui_palette();
-    DrawRectangle(
-        l->margin - 3, y - 2, t->width - 2 * l->margin + 6, 2 * (8 * l->small + 2) + 2, p.shadow);
-    touch_paragraph(t, l, text, y, 2);
+    BoatUiThemePalette p = boat_ui_theme_palette();
+    boat_ui_canvas_fill_rect_i(canvas, l->margin - 3, y - 2, t->width - 2 * l->margin + 6,
+        2 * (8 * l->small + 2) + 2, p.shadow);
+    touch_paragraph(canvas, t, l, text, y, 2);
 }
 
-static void touch_draw_message(const Title *t, const TouchLayout *l, const char *text)
+static void touch_draw_message(
+    BoatUiCanvas *canvas, const Title *t, const TouchLayout *l, const char *text)
 {
     touch_draw_message_at(
-        t, l, text, t->height - l->margin - l->row - l->gap - 2 * (8 * l->small + 2));
+        canvas, t, l, text, t->height - l->margin - l->row - l->gap - 2 * (8 * l->small + 2));
 }
 
-static void touch_draw_panel(
-    const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
+static void touch_draw_panel(BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s,
+    const TouchLayout *l, TouchHitRects *hits)
 {
-    BoatUiPalette p = boat_ui_palette();
+    BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const titles[] = { "", "SINGLE PLAYER", "ROOMS", "HOST A ROOM", "OPTIONS",
         "GRAPHICS", "NORDIC WATER", "CREDITS" };
-    DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .55f));
+    boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, fade_c(p.shadow, .55f));
     Rectangle back;
-    touch_draw_header(t, l, titles[t->panel], hits, &back);
+    touch_draw_header(canvas, t, l, titles[t->panel], hits, &back);
     TouchRow rows[TOUCH_OPTION_MAX];
     int count = touch_panel_rows(t, rows, TOUCH_OPTION_MAX);
     bool sticky_last = count > 0 && touch_action_row(t->panel, rows[count - 1].logical);
@@ -1650,9 +1744,9 @@ static void touch_draw_panel(
         bool disabled = t->panel == PANEL_GRAPHICS
             && (rows[i].logical == ROW_NORDIC ? s->classic_water
                                               : !graphics_count(s, rows[i].logical));
-        Color ink = disabled ? p.hint : action ? p.selected_text : p.text;
-        DrawRectangleRec(r, action ? p.selected : p.panel);
-        DrawRectangleLinesEx(r, 1, action ? p.accent : p.border);
+        BoatColor ink = disabled ? p.hint : action ? p.selected_text : p.text;
+        boat_ui_canvas_fill_rect(canvas, rect_to_boat(r), action ? p.selected : p.panel);
+        boat_ui_canvas_stroke_rect(canvas, rect_to_boat(r), 1, action ? p.accent : p.border);
         int x = (int)r.x + l->gap;
         int text_y = (int)r.y + (int)((r.height - 7 * l->font) / 2);
         int available = (int)r.width - 2 * l->gap;
@@ -1665,23 +1759,23 @@ static void touch_draw_panel(
             else
                 touch_plain_value(value, plain, sizeof(plain));
             int chevron_x = (int)(r.x + r.width - l->gap - l->font * 4);
-            int value_width = touch_text_width(t->small, plain, l->small);
-            int label_width = touch_text_width(t->ui, label, l->font);
+            int value_width = touch_text_width_c(canvas, true, plain, l->small);
+            int label_width = touch_text_width_c(canvas, false, label, l->font);
             if (label_width + value_width + l->font * 8 > available) {
-                touch_text(t->small, label, x, text_y, l->small, ink);
-                touch_text_right(
-                    t->small, plain, chevron_x - l->gap, text_y, l->small, Fade(ink, .85f));
+                touch_text_c(canvas, true, label, x, text_y, l->small, ink);
+                touch_text_right_c(
+                    canvas, true, plain, chevron_x - l->gap, text_y, l->small, fade_c(ink, .85f));
             } else {
-                touch_text(t->ui, label, x, text_y, l->font, ink);
-                touch_text_right(
-                    t->small, plain, chevron_x - l->gap, text_y, l->small, Fade(ink, .85f));
+                touch_text_c(canvas, false, label, x, text_y, l->font, ink);
+                touch_text_right_c(
+                    canvas, true, plain, chevron_x - l->gap, text_y, l->small, fade_c(ink, .85f));
             }
             if (!disabled)
                 touch_chevron_right(
-                    chevron_x, (int)(r.y + r.height / 2), touch_chevron_size(l), p.hint);
+                    canvas, chevron_x, (int)(r.y + r.height / 2), touch_chevron_size(l), p.hint);
         } else {
-            const char *shown = touch_fit(t->ui, label, l->font, available);
-            touch_text(t->ui, shown, x, text_y, l->font, ink);
+            const char *shown = touch_fit_c(canvas, false, label, l->font, available);
+            touch_text_c(canvas, false, shown, x, text_y, l->font, ink);
         }
         touch_add(hits, t, r);
     }
@@ -2052,15 +2146,15 @@ static void touch_apply_sheet(
     touch_option_apply(t, s, panel, row, index, choice, chosen);
 }
 
-static void touch_draw_sheet(
-    const Title *t, const BoatTitleSettings *s, const TouchLayout *l, TouchHitRects *hits)
+static void touch_draw_sheet(BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s,
+    const TouchLayout *l, TouchHitRects *hits)
 {
-    BoatUiPalette p = boat_ui_palette();
-    Color cover = p.shadow;
+    BoatUiThemePalette p = boat_ui_theme_palette();
+    BoatColor cover = p.shadow;
     cover.a = 255; // A chooser is a foreground surface, not a veil over another title.
-    DrawRectangle(0, 0, t->width, t->height, cover);
+    boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, cover);
     Rectangle back;
-    touch_draw_header(t, l, touch_sheet_title(t, s), hits, &back);
+    touch_draw_header(canvas, t, l, touch_sheet_title(t, s), hits, &back);
     const char *note = NULL;
     char work_text[160];
     if (t->sheet == SHEET_SAVE) {
@@ -2069,7 +2163,7 @@ static void touch_draw_sheet(
         note = "YOUR PROGRESS IS SAVED";
     }
     if (note)
-        touch_draw_message(t, l, note);
+        touch_draw_message(canvas, t, l, note);
     int count = touch_sheet_count(t, s);
     int current = touch_sheet_current(t, s);
     bool grid = count > 8;
@@ -2078,42 +2172,45 @@ static void touch_draw_sheet(
         char label[96];
         touch_sheet_label(t, s, i, label, sizeof(label));
         bool picked = i == current;
-        DrawRectangleRec(r, picked ? p.selected : p.panel);
-        DrawRectangleLinesEx(r, 1, picked ? p.accent : p.border);
-        Color ink = picked ? p.selected_text : p.text;
+        boat_ui_canvas_fill_rect(canvas, rect_to_boat(r), picked ? p.selected : p.panel);
+        boat_ui_canvas_stroke_rect(canvas, rect_to_boat(r), 1, picked ? p.accent : p.border);
+        BoatColor ink = picked ? p.selected_text : p.text;
         int available = (int)r.width - l->gap;
-        Font font = t->ui;
+        bool use_small = false;
         int scale = l->font;
-        if (touch_text_width(font, label, scale) > available) {
-            font = t->small;
+        if (touch_text_width_c(canvas, use_small, label, scale) > available) {
+            use_small = true;
             scale = l->small;
         }
-        const char *shown = touch_fit(font, label, scale, available);
-        int width = touch_text_width(font, shown, scale);
+        const char *shown = touch_fit_c(canvas, use_small, label, scale, available);
+        int width = touch_text_width_c(canvas, use_small, shown, scale);
         int y = (int)r.y + (int)((r.height - 7 * scale) / 2);
         if (grid)
-            touch_text(font, shown, (int)(r.x + (r.width - width) / 2), y, scale, ink);
+            touch_text_c(
+                canvas, use_small, shown, (int)(r.x + (r.width - width) / 2), y, scale, ink);
         else
-            touch_text(font, shown, (int)r.x + l->gap, y, scale, ink);
+            touch_text_c(canvas, use_small, shown, (int)r.x + l->gap, y, scale, ink);
         touch_add(hits, t, r);
     }
 }
 
-static void touch_draw_credits(const Title *t, const TouchLayout *l, TouchHitRects *hits)
+static void touch_draw_credits(
+    BoatUiCanvas *canvas, const Title *t, const TouchLayout *l, TouchHitRects *hits)
 {
-    BoatUiPalette p = boat_ui_palette();
+    BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const lines[] = { "THANKS TO", "erik", "bjoto", "w", "", "", "FONTS",
         "Daniel Linssen", "m5x7 / m3x6", "", "", "MUSIC", "Fjords by Pip Malt", "CC BY", "", "",
         "MAP DATA", "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "raylib", "ENet",
         "libcurl", "", "", "A PROTEUS GAME" };
-    DrawRectangle(0, 0, t->width, t->height, Fade(p.shadow, .62f));
+    boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, fade_c(p.shadow, .62f));
     Rectangle back;
-    touch_draw_header(t, l, "CREDITS", hits, &back);
+    touch_draw_header(canvas, t, l, "CREDITS", hits, &back);
     int top = l->margin + l->row + l->gap, bottom = t->height - l->margin;
     int line_height = 14 * l->small;
     int total = (int)(sizeof(lines) / sizeof(lines[0])) * line_height + 4 * line_height;
     int offset = (int)fmod((t->time - t->credits_started) * 10, (double)total);
-    BeginScissorMode(0, top, t->width, bottom - top);
+    boat_ui_canvas_begin_scissor(
+        canvas, (BoatRect) { 0, (float)top, (float)t->width, (float)(bottom - top) });
     for (int copy = 0; copy < 2; ++copy)
         for (int i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); ++i) {
             if (!lines[i][0])
@@ -2124,47 +2221,49 @@ static void touch_draw_credits(const Title *t, const TouchLayout *l, TouchHitRec
             bool heading = !strcmp(lines[i], "THANKS TO") || !strcmp(lines[i], "FONTS")
                 || !strcmp(lines[i], "MUSIC") || !strcmp(lines[i], "MAP DATA")
                 || !strcmp(lines[i], "LIBRARIES") || !strcmp(lines[i], "A PROTEUS GAME");
-            int width = touch_text_width(t->ui, lines[i], l->font);
-            touch_text(
-                t->ui, lines[i], (t->width - width) / 2, y, l->font, heading ? p.selected : p.text);
+            int width = touch_text_width_c(canvas, false, lines[i], l->font);
+            touch_text_c(canvas, false, lines[i], (t->width - width) / 2, y, l->font,
+                heading ? p.selected : p.text);
         }
-    EndScissorMode();
+    boat_ui_canvas_end_scissor(canvas);
 }
 
-static void draw_touch_ui(const Title *t, const BoatTitleSettings *s, const char *status)
+static void draw_touch_ui_canvas(
+    BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s, const char *status)
 {
     TouchLayout l = touch_metrics(t);
     TouchHitRects hits = { 0 };
-    touch_backdrop(t, &l);
+    touch_backdrop(canvas, t, &l);
     if (t->panel == PANEL_MAIN)
-        touch_logo(t, &l);
+        touch_logo(canvas, t, &l);
     if (t->panel == PANEL_CREDITS)
-        touch_draw_credits(t, &l, &hits);
+        touch_draw_credits(canvas, t, &l, &hits);
     else if (t->panel == PANEL_MAIN)
-        touch_draw_main(t, s, &l, &hits);
+        touch_draw_main(canvas, t, s, &l, &hits);
     else
-        touch_draw_panel(t, s, &l, &hits);
+        touch_draw_panel(canvas, t, s, &l, &hits);
     if (t->sheet != SHEET_NONE) {
         hits.count = 0;
-        touch_draw_sheet(t, s, &l, &hits);
+        touch_draw_sheet(canvas, t, s, &l, &hits);
     }
     if (status) {
-        BoatUiPalette p = boat_ui_palette();
-        int width = touch_text_width(t->ui, status, l.font);
-        const char *shown = touch_fit(t->ui, status, l.font, t->width - 2 * l.margin);
-        width = touch_text_width(t->ui, shown, l.font);
+        BoatUiThemePalette p = boat_ui_theme_palette();
+        const char *shown = touch_fit_c(canvas, false, status, l.font, t->width - 2 * l.margin);
+        int width = touch_text_width_c(canvas, false, shown, l.font);
         int x = (t->width - width) / 2, y = t->height / 2;
-        DrawRectangle(x - l.row / 2, y - l.row / 2, width + l.row, l.row * 2, p.shadow);
-        DrawRectangleLinesEx((Rectangle) { (float)(x - l.row / 2), (float)(y - l.row / 2),
-                                 (float)(width + l.row), (float)(l.row * 2) },
+        boat_ui_canvas_fill_rect_i(
+            canvas, x - l.row / 2, y - l.row / 2, width + l.row, l.row * 2, p.shadow);
+        boat_ui_canvas_stroke_rect(canvas,
+            (BoatRect) { (float)(x - l.row / 2), (float)(y - l.row / 2), (float)(width + l.row),
+                (float)(l.row * 2) },
             1, p.edge);
-        touch_text(t->ui, shown, x, y, l.font, p.selected);
+        touch_text_c(canvas, false, shown, x, y, l.font, p.selected);
     } else if ((t->panel == PANEL_GRAPHICS || t->panel == PANEL_NORDIC) && t->sheet == SHEET_NONE) {
         int count = row_count(t) - 1;
         Rectangle last = touch_row_bounds(t, &l, count - 1, count);
         int y = t->height - l.margin - 2 * (8 * l.small + 2);
         if (y >= last.y + last.height + l.gap)
-            touch_draw_message_at(t, &l,
+            touch_draw_message_at(canvas, t, &l,
                 t->panel == PANEL_NORDIC ? nordic_hint(t->selected) : graphics_hint(s, t->selected),
                 y);
     } else if (s->message[0] && t->sheet == SHEET_NONE) {
@@ -2173,9 +2272,9 @@ static void draw_touch_ui(const Title *t, const BoatTitleSettings *s, const char
             int y = (int)first.y - 2 * (8 * l.small + 2) - l.gap;
             if (y < l.margin)
                 y = t->height / 2; // Landscape has no room above the list; use a toast.
-            touch_draw_message_at(t, &l, s->message, y);
+            touch_draw_message_at(canvas, t, &l, s->message, y);
         } else {
-            touch_draw_message(t, &l, s->message);
+            touch_draw_message(canvas, t, &l, s->message);
         }
     }
     touch_publish(t, &hits);
@@ -2368,17 +2467,20 @@ static void touch_update(Title *t, BoatTitleSettings *s, const BoatAppInput *inp
         }
 }
 
-static void draw_ui(const Title *t, const BoatTitleSettings *s, const char *status)
+static void draw_ui_canvas(
+    BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s, const char *status)
 {
-    draw_logo(t);
-    crosshair(t, 22, 32, (PROTEUS_WARM_MENU ? boat_ui_palette().border : rgb(118, 203, 211)));
-    crosshair(t, 297, 32, (PROTEUS_WARM_MENU ? boat_ui_palette().border : rgb(118, 203, 211)));
+    draw_logo(canvas, t);
+    crosshair(canvas, t, 22, 32,
+        (PROTEUS_WARM_MENU ? boat_ui_theme_palette().border : rgb(118, 203, 211)));
+    crosshair(canvas, t, 297, 32,
+        (PROTEUS_WARM_MENU ? boat_ui_theme_palette().border : rgb(118, 203, 211)));
     if (t->panel == PANEL_CREDITS)
-        draw_credits(t);
+        draw_credits(canvas, t);
     else
-        draw_menu(t, s, status);
+        draw_menu(canvas, t, s, status);
     if (t->panel != PANEL_CREDITS)
-        draw_footer_text(t, t->small, PROTEUS_VERSION, 8);
+        draw_footer_text(canvas, t, true, PROTEUS_VERSION, 8);
 }
 
 // High resolution composes the full-size backdrop with the finer 640x400 UI overlay. The overlay
@@ -2404,23 +2506,26 @@ static void draw_screen(const Title *t, const BoatTitleSettings *s, const char *
 {
     if (t->touch) {
         BeginTextureMode(t->target);
-        draw_touch_ui(t, s, status);
+        BoatUiCanvas canvas = boat_ui_canvas_rl(t->width, t->height, &t->canvas_fonts);
+        draw_touch_ui_canvas(&canvas, t, s, status);
         EndTextureMode();
         return;
     }
     if (t->resolution != BOAT_RESOLUTION_LOW) {
         BeginTextureMode(t->target);
         boat_screen_begin_overlay();
-        draw_ui(t, s, status);
+        BoatUiCanvas canvas = boat_ui_canvas_rl(px(t, WIDTH), px(t, HEIGHT), &t->canvas_fonts);
+        draw_ui_canvas(&canvas, t, s, status);
         boat_screen_end_overlay();
         EndTextureMode();
         return;
     }
     BeginTextureMode(t->target);
-    DrawTexturePro(t->backdrop,
-        (Rectangle) { 0, 0, (float)t->backdrop.width, (float)t->backdrop.height },
-        (Rectangle) { 0, 0, (float)px(t, WIDTH), (float)px(t, HEIGHT) }, (Vector2) { 0 }, 0, WHITE);
-    draw_ui(t, s, status);
+    BoatUiCanvas canvas = boat_ui_canvas_rl(px(t, WIDTH), px(t, HEIGHT), &t->canvas_fonts);
+    boat_ui_canvas_draw_texture(&canvas, t->backdrop_tex,
+        (BoatRect) { 0, 0, (float)t->backdrop_tex.width, (float)t->backdrop_tex.height },
+        (BoatRect) { 0, 0, (float)px(t, WIDTH), (float)px(t, HEIGHT) }, rgb(255, 255, 255), false);
+    draw_ui_canvas(&canvas, t, s, status);
     EndTextureMode();
 }
 
@@ -2475,94 +2580,159 @@ static void present(Title *t)
     EndDrawing();
 }
 
-static Font load_title_font(const char *asset)
+static void grade_river_image(BoatImage *image, bool windows)
 {
-    char path[4096];
-    if (!boat_asset_path(path, sizeof(path), asset))
-        return (Font) { 0 };
-    Font font = LoadFont(path);
-    // LoadFont falls back to raylib's default when a required bitmap asset is missing.
-    if (font.texture.id == GetFontDefault().texture.id)
-        return (Font) { 0 };
-    if (IsTextureValid(font.texture))
-        SetTextureFilter(font.texture, TEXTURE_FILTER_POINT);
-    return font;
-}
-
-static void grade_river(Image *image, bool windows)
-{
-    ImageFormat(image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
 #if !PROTEUS_WARM_MENU
-    Color *pixels = image->data;
+    if (!image || !image->pixels)
+        return;
     for (int y = 0; y < image->height; ++y)
         for (int x = 0; x < image->width; ++x) {
-            Color *p = &pixels[y * image->width + x];
+            uint8_t *p = image->pixels + (size_t)(y * image->width + x) * 4u;
             bool water = y >= 87;
-            p->r = (unsigned char)(p->r * (water ? .43f : .22f));
-            p->g = (unsigned char)(p->g * (water ? .73f : .37f));
-            p->b = (unsigned char)(p->b * (water ? .91f : .58f));
+            p[0] = (uint8_t)(p[0] * (water ? .43f : .22f));
+            p[1] = (uint8_t)(p[1] * (water ? .73f : .37f));
+            p[2] = (uint8_t)(p[2] * (water ? .91f : .58f));
         }
     // A few occupied windows in this fixed 320x200 river composition, not a star field.
-    static const Vector2 windows_at[] = { { 1, 76 }, { 4, 79 }, { 8, 76 }, { 13, 82 }, { 17, 79 },
+    static const int windows_at[][2] = { { 1, 76 }, { 4, 79 }, { 8, 76 }, { 13, 82 }, { 17, 79 },
         { 21, 76 }, { 28, 81 }, { 31, 78 }, { 35, 82 }, { 229, 82 }, { 238, 81 }, { 244, 80 },
         { 248, 83 }, { 255, 81 }, { 263, 82 }, { 271, 80 }, { 278, 83 }, { 285, 81 }, { 292, 80 },
         { 299, 82 }, { 306, 79 }, { 313, 82 } };
     if (windows && image->width == WIDTH && image->height == HEIGHT)
-        for (unsigned i = 0; i < sizeof(windows_at) / sizeof(windows_at[0]); ++i)
-            pixels[(int)windows_at[i].y * WIDTH + (int)windows_at[i].x]
-                = i % 3 ? rgb(205, 181, 119) : rgb(140, 165, 154);
+        for (unsigned i = 0; i < sizeof(windows_at) / sizeof(windows_at[0]); ++i) {
+            BoatColor c = i % 3 ? rgb(205, 181, 119) : rgb(140, 165, 154);
+            uint8_t *p = image->pixels + (size_t)(windows_at[i][1] * WIDTH + windows_at[i][0]) * 4u;
+            p[0] = c.r;
+            p[1] = c.g;
+            p[2] = c.b;
+            p[3] = c.a;
+        }
 #else
+    (void)image;
     (void)windows;
 #endif
 }
 
-static bool open_title(Title *t, BoatResolution resolution, bool touch, bool capture)
+#if PROTEUS_WARM_MENU
+static void replace_image_color(BoatImage *image, BoatColor from, BoatColor to)
 {
-    char path[4096];
-    *t = (Title) { 0 };
-    t->touch = touch;
-    t->width = WIDTH;
-    t->height = HEIGHT;
-    if (!boat_asset_path(path, sizeof(path), "title/river-backdrop.png"))
-        return false;
-    // Grade the captured river once at load, preserving its exact geometry and pixel grid.
-    // This is a title palette, not a gameplay time-of-day or world-lighting model.
-    Image image = LoadImage(path);
-    if (!IsImageValid(image))
-        return false;
-    grade_river(&image, true);
-    t->backdrop = LoadTextureFromImage(image);
-    UnloadImage(image);
-    if (boat_asset_path(path, sizeof(path), "title/river-backdrop-high.png")) {
-        Image high = LoadImage(path);
-        if (IsImageValid(high)) {
-            grade_river(&high, false);
-            t->backdrop_high = LoadTextureFromImage(high);
-            UnloadImage(high);
+    if (!image || !image->pixels)
+        return;
+    size_t count = (size_t)image->width * (size_t)image->height;
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t *p = image->pixels + i * 4u;
+        if (p[0] == from.r && p[1] == from.g && p[2] == from.b && p[3] == from.a) {
+            p[0] = to.r;
+            p[1] = to.g;
+            p[2] = to.b;
+            p[3] = to.a;
         }
     }
-    if (touch ? !title_allocate_touch(t, capture) : !title_allocate(t, resolution))
+}
+#endif
+
+bool boat_title_load_backdrop_image(BoatImage *out, bool high)
+{
+    if (!out)
         return false;
+    *out = (BoatImage) { 0 };
+    char path[4096];
+    const char *asset = high ? "title/river-backdrop-high.png" : "title/river-backdrop.png";
+    if (!boat_asset_path(path, sizeof(path), asset))
+        return false;
+    if (!boat_image_load_png_file(path, out))
+        return false;
+    grade_river_image(out, !high);
+    return true;
+}
+
+bool boat_title_load_wordmark_image(BoatImage *out)
+{
+    if (!out)
+        return false;
+    *out = (BoatImage) { 0 };
+    char path[4096];
     if (!boat_asset_path(path, sizeof(path), "title/wake-velocity.png"))
         return false;
-    Image wordmark = LoadImage(path);
-    if (!IsImageValid(wordmark))
+    if (!boat_image_load_png_file(path, out))
         return false;
 #if PROTEUS_WARM_MENU
     // Keep the authored silhouette, stems and spacing with one sunny yellow ink
     // inside a strong navy edge and offset shadow.
-    ImageColorReplace(&wordmark, rgb(174, 245, 238), rgb(19, 40, 62));
-    ImageColorReplace(&wordmark, rgb(231, 128, 105), rgb(19, 40, 62));
-    ImageColorReplace(&wordmark, rgb(12, 45, 72), boat_ui_palette().selected);
+    replace_image_color(out, rgb(174, 245, 238), rgb(19, 40, 62));
+    replace_image_color(out, rgb(231, 128, 105), rgb(19, 40, 62));
+    replace_image_color(out, rgb(12, 45, 72), boat_ui_theme_palette().selected);
 #endif
-    t->wordmark = LoadTextureFromImage(wordmark);
-    UnloadImage(wordmark);
-    t->ui = load_title_font("fonts/m5x7.fnt");
-    t->small = load_title_font("fonts/m3x6.fnt");
+    return true;
+}
+
+static bool load_title_rl_font(
+    const char *asset, BoatBmFont *metrics, Texture2D *atlas, BoatUiFont *out_font)
+{
+    char fnt_path[4096], png_path[4096];
+    if (!boat_asset_path(fnt_path, sizeof(fnt_path), asset))
+        return false;
+    if (!boat_bmfont_load_file(fnt_path, metrics))
+        return false;
+    if (!boat_bmfont_resolve_page_path(fnt_path, metrics->page_file, png_path, sizeof(png_path))) {
+        boat_bmfont_free(metrics);
+        return false;
+    }
+    BoatImage img = { 0 };
+    if (!boat_image_load_png_file(png_path, &img)) {
+        boat_bmfont_free(metrics);
+        return false;
+    }
+    boat_ui_prepare_bmfont_atlas(&img);
+    Texture2D tex = LoadTextureFromImage(boat_image_to_rl(img));
+    boat_image_free(&img);
+    if (!IsTextureValid(tex)) {
+        boat_bmfont_free(metrics);
+        return false;
+    }
+    SetTextureFilter(tex, TEXTURE_FILTER_POINT);
+    *atlas = tex;
+    *out_font = (BoatUiFont) {
+        .metrics = metrics,
+        .atlas = boat_ui_texture_from_rl(tex),
+        .cap_top = boat_bmfont_cap_top(metrics),
+        .owns_metrics = false,
+    };
+    return true;
+}
+
+static bool open_title(Title *t, BoatResolution resolution, bool touch, bool capture)
+{
+    *t = (Title) { 0 };
+    t->touch = touch;
+    t->width = WIDTH;
+    t->height = HEIGHT;
+    // Grade the captured river once at load, preserving its exact geometry and pixel grid.
+    // This is a title palette, not a gameplay time-of-day or world-lighting model.
+    BoatImage image = { 0 };
+    if (!boat_title_load_backdrop_image(&image, false))
+        return false;
+    t->backdrop = LoadTextureFromImage(boat_image_to_rl(image));
+    boat_image_free(&image);
+    BoatImage high = { 0 };
+    if (boat_title_load_backdrop_image(&high, true)) {
+        t->backdrop_high = LoadTextureFromImage(boat_image_to_rl(high));
+        boat_image_free(&high);
+    }
+    if (touch ? !title_allocate_touch(t, capture) : !title_allocate(t, resolution))
+        return false;
+    BoatImage wordmark = { 0 };
+    if (!boat_title_load_wordmark_image(&wordmark))
+        return false;
+    t->wordmark = LoadTextureFromImage(boat_image_to_rl(wordmark));
+    boat_image_free(&wordmark);
+    bool ui_ok
+        = load_title_rl_font("fonts/m5x7.fnt", &t->ui_metrics, &t->ui_atlas, &t->canvas_fonts.ui);
+    bool small_ok = load_title_rl_font(
+        "fonts/m3x6.fnt", &t->small_metrics, &t->small_atlas, &t->canvas_fonts.compact);
     if (!IsTextureValid(t->backdrop) || !IsTextureValid(t->wordmark)
-        || !IsRenderTextureValid(t->target) || !IsFontValid(t->ui) || !IsTextureValid(t->ui.texture)
-        || !IsFontValid(t->small) || !IsTextureValid(t->small.texture)) {
-        fprintf(stderr, "Cannot load the title screen (%s).\n", path);
+        || !IsRenderTextureValid(t->target) || !ui_ok || !small_ok) {
+        fprintf(stderr, "Cannot load the title screen.\n");
         return false;
     }
     SetTextureFilter(t->backdrop, TEXTURE_FILTER_POINT);
@@ -2570,16 +2740,21 @@ static bool open_title(Title *t, BoatResolution resolution, bool touch, bool cap
         SetTextureFilter(t->backdrop_high, TEXTURE_FILTER_POINT);
     SetTextureFilter(t->wordmark, TEXTURE_FILTER_POINT);
     SetTextureFilter(t->target.texture, TEXTURE_FILTER_POINT);
+    t->backdrop_tex = boat_ui_texture_from_rl(t->backdrop);
+    t->backdrop_high_tex = boat_ui_texture_from_rl(t->backdrop_high);
+    t->wordmark_tex = boat_ui_texture_from_rl(t->wordmark);
     return true;
 }
 
 static void close_title(Title *t)
 {
     stop_search(t);
-    if (t->ui.glyphs)
-        UnloadFont(t->ui);
-    if (t->small.glyphs)
-        UnloadFont(t->small);
+    if (IsTextureValid(t->ui_atlas))
+        UnloadTexture(t->ui_atlas);
+    if (IsTextureValid(t->small_atlas))
+        UnloadTexture(t->small_atlas);
+    boat_bmfont_free(&t->ui_metrics);
+    boat_bmfont_free(&t->small_metrics);
     unload_title_targets(t);
     if (IsTextureValid(t->backdrop))
         UnloadTexture(t->backdrop);
@@ -2913,6 +3088,83 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
     return choice;
 }
 
+static void apply_capture_panel(
+    Title *t, const BoatTitleSettings *settings, const BoatTitleCapture *cap)
+{
+    if (!cap)
+        return;
+    if (cap->nordic)
+        t->panel = PANEL_NORDIC;
+    else if (cap->graphics)
+        open_graphics(t);
+    else if (cap->solo || cap->ask) {
+        t->panel = PANEL_SINGLE;
+        solo_refresh(t, settings);
+        t->selected = solo_index(t, t->solo_save ? ROW_SOLO_SAVE : ROW_SOLO_START);
+        for (int i = 0; i < 3 && t->solo_save && (int)t->save.mode != cap->save_mode; ++i)
+            boat_save_row_turn(&t->save, 1);
+        if (cap->ask && t->save.mode == BOAT_SAVE_DELETE)
+            boat_save_row_press(&t->save);
+        else if (cap->ask)
+            boat_save_row_start(&t->save);
+        if (t->touch && t->save.confirming) {
+            t->sheet = SHEET_SAVE;
+            t->sheet_panel = PANEL_SINGLE;
+            t->sheet_row = ROW_SOLO_SAVE;
+        }
+    }
+}
+
+void boat_title_frame_dimensions(const BoatTitleSettings *settings, int *out_frame_w,
+    int *out_frame_h, int *out_overlay_w, int *out_overlay_h)
+{
+    bool touch = settings && settings->touch;
+    BoatResolution res = settings ? settings->resolution : BOAT_RESOLUTION_LOW;
+    int fw = touch ? TOUCH_CAPTURE_WIDTH : (res != BOAT_RESOLUTION_LOW ? TITLE_FRAME_WIDTH : WIDTH);
+    int fh
+        = touch ? TOUCH_CAPTURE_HEIGHT : (res != BOAT_RESOLUTION_LOW ? TITLE_FRAME_HEIGHT : HEIGHT);
+    int ow = (!touch && res != BOAT_RESOLUTION_LOW) ? WIDTH * HIGH_UI_SCALE : 0;
+    int oh = (!touch && res != BOAT_RESOLUTION_LOW) ? HEIGHT * HIGH_UI_SCALE : 0;
+    if (out_frame_w)
+        *out_frame_w = fw;
+    if (out_frame_h)
+        *out_frame_h = fh;
+    if (out_overlay_w)
+        *out_overlay_w = ow;
+    if (out_overlay_h)
+        *out_overlay_h = oh;
+}
+
+void boat_title_draw_capture_canvas(BoatUiCanvas *canvas, const BoatTitleSettings *settings,
+    double time, const BoatTitleCapture *cap, const BoatTitleCanvasAssets *assets,
+    bool draw_backdrop)
+{
+    if (!canvas || !settings || !assets)
+        return;
+    Title t = { 0 };
+    t.touch = settings->touch;
+    t.resolution = settings->resolution;
+    t.ui_scale = t.touch ? 1 : title_ui_scale(settings->resolution);
+    t.width = t.touch ? TOUCH_CAPTURE_WIDTH : WIDTH;
+    t.height = t.touch ? TOUCH_CAPTURE_HEIGHT : HEIGHT;
+    t.time = time;
+    t.backdrop_tex = assets->backdrop;
+    t.backdrop_high_tex = assets->backdrop_high;
+    t.wordmark_tex = assets->wordmark;
+    apply_capture_panel(&t, settings, cap);
+    if (t.touch) {
+        draw_touch_ui_canvas(canvas, &t, settings, NULL);
+        return;
+    }
+    if (draw_backdrop && boat_ui_texture_valid(t.backdrop_tex)) {
+        boat_ui_canvas_draw_texture(canvas, t.backdrop_tex,
+            (BoatRect) { 0, 0, (float)t.backdrop_tex.width, (float)t.backdrop_tex.height },
+            (BoatRect) { 0, 0, (float)px(&t, WIDTH), (float)px(&t, HEIGHT) }, rgb(255, 255, 255),
+            false);
+    }
+    draw_ui_canvas(canvas, &t, settings, NULL);
+}
+
 bool boat_title_screenshot_panel(
     const BoatTitleSettings *settings, double time, const char *path, const BoatTitleCapture *cap)
 {
@@ -2920,26 +3172,7 @@ bool boat_title_screenshot_panel(
     bool ok = false;
     if (open_title(&t, settings->resolution, settings->touch, true)) {
         t.time = time;
-        if (cap->nordic)
-            t.panel = PANEL_NORDIC;
-        else if (cap->graphics)
-            open_graphics(&t);
-        else if (cap->solo || cap->ask) {
-            t.panel = PANEL_SINGLE;
-            solo_refresh(&t, settings);
-            t.selected = solo_index(&t, t.solo_save ? ROW_SOLO_SAVE : ROW_SOLO_START);
-            for (int i = 0; i < 3 && t.solo_save && (int)t.save.mode != cap->save_mode; ++i)
-                boat_save_row_turn(&t.save, 1);
-            if (cap->ask && t.save.mode == BOAT_SAVE_DELETE)
-                boat_save_row_press(&t.save);
-            else if (cap->ask)
-                boat_save_row_start(&t.save);
-            if (t.touch && t.save.confirming) {
-                t.sheet = SHEET_SAVE;
-                t.sheet_panel = PANEL_SINGLE;
-                t.sheet_row = ROW_SOLO_SAVE;
-            }
-        }
+        apply_capture_panel(&t, settings, cap);
         draw_screen(&t, settings, NULL);
         if (!t.touch && t.resolution != BOAT_RESOLUTION_LOW)
             composite_high(&t);

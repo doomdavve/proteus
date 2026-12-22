@@ -1,7 +1,8 @@
 #include "wake_velocity/wake_console.h"
 
 #include "raylib.h"
-#include "render/boat_ui.h"
+#include "render/boat_ui_canvas.h"
+#include "render/boat_ui_canvas_rl.h"
 #include "wake_velocity/wake_command.h"
 #include "wake_velocity/wake_console_bridge.h"
 #include <limits.h>
@@ -13,25 +14,26 @@
 // Nine-pixel rows leave room for descenders and a visible block cursor.
 enum { LOGO_CELL = 6, LINE_HEIGHT = 9, PAD = 4 };
 
-static int glyph_width(char c)
+static int glyph_width_canvas(const BoatUiCanvas *canvas, char c)
 {
     char glyph[] = { c, 0 };
-    return c == ' ' ? 3 : boat_ui_compact_width(glyph);
+    return c == ' ' ? 3 : boat_ui_canvas_compact_width(canvas, glyph);
 }
 
-static int text_width(const char *text, size_t count)
+static int text_width_canvas(const BoatUiCanvas *canvas, const char *text, size_t count)
 {
     int width = 0;
     for (size_t i = 0; i < count && text[i]; ++i)
-        width += glyph_width(text[i]);
+        width += glyph_width_canvas(canvas, text[i]);
     return width;
 }
 
-static size_t fit_text(const char *text, int width, bool monospace)
+static size_t fit_text_canvas(
+    const BoatUiCanvas *canvas, const char *text, int width, bool monospace)
 {
     size_t count = 0;
     while (text[count]) {
-        int advance = monospace ? LOGO_CELL : glyph_width(text[count]);
+        int advance = monospace ? LOGO_CELL : glyph_width_canvas(canvas, text[count]);
         if (advance > width)
             break;
         width -= advance;
@@ -40,9 +42,10 @@ static size_t fit_text(const char *text, int width, bool monospace)
     return count;
 }
 
-static size_t wrap_text(const char *text, int width, bool monospace)
+static size_t wrap_text_canvas(
+    const BoatUiCanvas *canvas, const char *text, int width, bool monospace)
 {
-    size_t count = fit_text(text, width, monospace);
+    size_t count = fit_text_canvas(canvas, text, width, monospace);
     if (!monospace && text[count])
         for (size_t i = count; i > 0; --i)
             if (text[i - 1] == ' ')
@@ -50,18 +53,31 @@ static size_t wrap_text(const char *text, int width, bool monospace)
     return count ? count : 1;
 }
 
-static unsigned wrapped_rows(const WakeConsole *console, int width)
+static unsigned wrapped_rows_canvas(
+    const BoatUiCanvas *canvas, const WakeConsole *console, int width)
 {
     unsigned rows = 0;
     for (unsigned i = 0; i < console->scroll_count; ++i) {
         const char *text = console->scroll[i];
         do {
-            size_t count = *text ? wrap_text(text, width, console->monospace[i]) : 0;
+            size_t count = *text ? wrap_text_canvas(canvas, text, width, console->monospace[i]) : 0;
             ++rows;
             text += count;
         } while (*text);
     }
     return rows;
+}
+
+static size_t wrap_text(const char *text, int width, bool monospace)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    return wrap_text_canvas(&canvas, text, width, monospace);
+}
+
+static unsigned wrapped_rows(const WakeConsole *console, int width)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    return wrapped_rows_canvas(&canvas, console, width);
 }
 
 size_t wake_console_transcript(const WakeConsole *console, bool all, char *out, size_t capacity)
@@ -81,10 +97,7 @@ size_t wake_console_transcript(const WakeConsole *console, bool all, char *out, 
     return at;
 }
 
-static void sync_browser(const WakeConsole *console)
-{
-    wake_console_bridge_sync(console);
-}
+static void sync_browser(const WakeConsole *console) { wake_console_bridge_sync(console); }
 
 void wake_console_init(WakeConsole *console)
 {
@@ -378,7 +391,8 @@ bool wake_console_input(WakeConsole *console, int key, int character, char *out,
     return false;
 }
 
-WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height)
+static WakeConsoleView console_view_canvas(
+    const BoatUiCanvas *canvas, const WakeConsole *console, int width, int height)
 {
     WakeConsoleView view = { 0 };
     if (width < 64 || height < 64)
@@ -390,16 +404,22 @@ WakeConsoleView wake_console_view(const WakeConsole *console, int width, int hei
         view.rows = 1;
     view.panel = PAD * 2 + (view.rows + 3) * LINE_HEIGHT;
     view.cursor_width = console->cursor < console->length
-        ? glyph_width(console->input[console->cursor])
-        : glyph_width('0');
-    int available = view.text_width - text_width("> ", 2);
-    int before_cursor = text_width(console->input, console->cursor);
+        ? glyph_width_canvas(canvas, console->input[console->cursor])
+        : glyph_width_canvas(canvas, '0');
+    int available = view.text_width - text_width_canvas(canvas, "> ", 2);
+    int before_cursor = text_width_canvas(canvas, console->input, console->cursor);
     while (before_cursor + view.cursor_width > available)
-        before_cursor -= glyph_width(console->input[view.input_first++]);
-    view.input_count = fit_text(console->input + view.input_first, available, false);
-    view.cursor_x = PAD + text_width("> ", 2) + before_cursor;
+        before_cursor -= glyph_width_canvas(canvas, console->input[view.input_first++]);
+    view.input_count = fit_text_canvas(canvas, console->input + view.input_first, available, false);
+    view.cursor_x = PAD + text_width_canvas(canvas, "> ", 2) + before_cursor;
 
     return view;
+}
+
+WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height)
+{
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
+    return console_view_canvas(&canvas, console, width, height);
 }
 
 bool wake_console_update(WakeConsole *console, int width, int height, char *out, size_t capacity)
@@ -451,22 +471,25 @@ bool wake_console_update(WakeConsole *console, int width, int height, char *out,
     return false;
 }
 
-static void draw_text(const char *text, size_t count, int x, int y, bool monospace, Color color)
+static void draw_text_canvas(BoatUiCanvas *canvas, const char *text, size_t count, int x, int y,
+    bool monospace, BoatColor color)
 {
     for (size_t i = 0; i < count && text[i]; ++i) {
         char glyph[] = { text[i], 0 };
-        int natural = boat_ui_compact_width(glyph);
-        int advance = monospace ? LOGO_CELL : glyph_width(text[i]);
+        int natural = boat_ui_canvas_compact_width(canvas, glyph);
+        int advance = monospace ? LOGO_CELL : glyph_width_canvas(canvas, text[i]);
         int center = x + (monospace ? LOGO_CELL / 2 : natural / 2);
-        if (!boat_ui_compact(glyph, center, y, color))
-            boat_ui_text(glyph, x, y, 8, color);
+        if (!boat_ui_canvas_compact(canvas, glyph, center, y, color))
+            boat_ui_canvas_text(canvas, glyph, x, y, 8, color);
         x += advance;
     }
 }
 
-static void draw_label(const char *text, int width, int y, Color color)
+static void draw_label_canvas(
+    BoatUiCanvas *canvas, const char *text, int width, int y, BoatColor color)
 {
-    draw_text(text, fit_text(text, width, false), PAD, y, false, color);
+    draw_text_canvas(
+        canvas, text, fit_text_canvas(canvas, text, width, false), PAD, y, false, color);
 }
 
 static Shader backdrop_shader;
@@ -524,43 +547,74 @@ static void draw_backdrop(Texture2D background, int width, int height, int panel
     EndShaderMode();
 }
 
+void wake_console_draw_canvas(BoatUiCanvas *canvas, const WakeConsole *console, int width,
+    int height, const BoatUiTexture *background, bool background_flip_y)
+{
+    if (!canvas || !console)
+        return;
+    WakeConsoleView view = console_view_canvas(canvas, console, width, height);
+    if (!console->open || !view.text_width)
+        return;
+    BoatColor accent = { 90, 240, 255, 255 }, ink = { 218, 223, 202, 255 },
+              white = { 245, 245, 245, 255 };
+    bool clip = canvas->width > 0 && canvas->height > 0;
+    if (clip)
+        boat_ui_canvas_begin_scissor(canvas, (BoatRect) { 0, 0, (float)width, (float)view.panel });
+    if (background && boat_ui_texture_valid(*background)) {
+        BoatRect src = {
+            0.0f,
+            background_flip_y ? (float)(height - view.panel) : 0.0f,
+            (float)width,
+            background_flip_y ? -(float)view.panel : (float)view.panel,
+        };
+        BoatRect dst = { 0.0f, 0.0f, (float)width, (float)view.panel };
+        boat_ui_canvas_console_blur(canvas, *background, src, dst);
+    }
+    boat_ui_canvas_fill_rect_i(canvas, 0, 0, width, view.panel, (BoatColor) { 8, 15, 22, 195 });
+    boat_ui_canvas_fill_rect_i(canvas, 0, view.panel - 2, width, 2, accent);
+    unsigned total = wrapped_rows_canvas(canvas, console, view.text_width);
+    unsigned maximum = total > (unsigned)view.rows ? total - (unsigned)view.rows : 0;
+    unsigned back = console->scroll_back < maximum ? console->scroll_back : maximum;
+    unsigned end = total - back;
+    unsigned start = end > (unsigned)view.rows ? end - (unsigned)view.rows : 0;
+    draw_label_canvas(
+        canvas, back ? "SCROLLBACK  PgDn: latest" : "CONSOLE  /help", view.text_width, PAD, accent);
+    unsigned row = 0;
+    for (unsigned i = 0; i < console->scroll_count; ++i) {
+        const char *text = console->scroll[i];
+        do {
+            size_t count = *text
+                ? wrap_text_canvas(canvas, text, view.text_width, console->monospace[i])
+                : 0;
+            if (row >= start && row < end)
+                draw_text_canvas(canvas, text, count, PAD,
+                    PAD + LINE_HEIGHT * (1 + (int)(row - start)), console->monospace[i], ink);
+            ++row;
+            text += count;
+        } while (*text);
+    }
+    int y = PAD + (view.rows + 1) * LINE_HEIGHT;
+    draw_text_canvas(canvas, view.input_first ? "< " : "> ", 2, PAD, y, false, accent);
+    draw_text_canvas(canvas, console->input + view.input_first, view.input_count,
+        PAD + text_width_canvas(canvas, "> ", 2), y, false, white);
+    boat_ui_canvas_fill_rect_i(canvas, view.cursor_x, y - 1, view.cursor_width, 9, accent);
+    if (console->cursor < console->length)
+        draw_text_canvas(canvas, console->input + console->cursor, 1, view.cursor_x, y, false,
+            (BoatColor) { 8, 15, 22, 255 });
+    draw_label_canvas(canvas, console->notice[0] ? console->notice : "Esc close  PgUp/PgDn scroll",
+        view.text_width, y + LINE_HEIGHT, ink);
+    if (clip)
+        boat_ui_canvas_end_scissor(canvas);
+}
+
 void wake_console_draw(
     const WakeConsole *console, int width, int height, const Texture2D *background)
 {
     WakeConsoleView view = wake_console_view(console, width, height);
     if (!console->open || !view.text_width)
         return;
-    Color accent = { 90, 240, 255, 255 }, ink = { 218, 223, 202, 255 };
     if (background && background->id)
         draw_backdrop(*background, width, height, view.panel);
-    DrawRectangle(0, 0, width, view.panel, (Color) { 8, 15, 22, 195 });
-    DrawRectangle(0, view.panel - 2, width, 2, accent);
-    unsigned total = wrapped_rows(console, view.text_width);
-    unsigned maximum = total > (unsigned)view.rows ? total - (unsigned)view.rows : 0;
-    unsigned back = console->scroll_back < maximum ? console->scroll_back : maximum;
-    unsigned end = total - back;
-    unsigned start = end > (unsigned)view.rows ? end - (unsigned)view.rows : 0;
-    draw_label(back ? "SCROLLBACK  PgDn: latest" : "CONSOLE  /help", view.text_width, PAD, accent);
-    unsigned row = 0;
-    for (unsigned i = 0; i < console->scroll_count; ++i) {
-        const char *text = console->scroll[i];
-        do {
-            size_t count = *text ? wrap_text(text, view.text_width, console->monospace[i]) : 0;
-            if (row >= start && row < end)
-                draw_text(text, count, PAD, PAD + LINE_HEIGHT * (1 + (int)(row - start)),
-                    console->monospace[i], ink);
-            ++row;
-            text += count;
-        } while (*text);
-    }
-    int y = PAD + (view.rows + 1) * LINE_HEIGHT;
-    draw_text(view.input_first ? "< " : "> ", 2, PAD, y, false, accent);
-    draw_text(console->input + view.input_first, view.input_count, PAD + text_width("> ", 2), y,
-        false, RAYWHITE);
-    DrawRectangle(view.cursor_x, y - 1, view.cursor_width, 9, accent);
-    if (console->cursor < console->length)
-        draw_text(console->input + console->cursor, 1, view.cursor_x, y, false,
-            (Color) { 8, 15, 22, 255 });
-    draw_label(console->notice[0] ? console->notice : "Esc close  PgUp/PgDn scroll",
-        view.text_width, y + LINE_HEIGHT, ink);
+    BoatUiCanvas canvas = boat_ui_canvas_rl_current(0, 0);
+    wake_console_draw_canvas(&canvas, console, width, height, NULL, false);
 }
