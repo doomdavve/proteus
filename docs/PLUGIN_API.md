@@ -1137,19 +1137,17 @@ are conservative authored-route checks, not a proof that every possible driving 
 moving fleet will always have an immediately available recovery point.
 
 ```sh
-./build/boat_race_trial --plugin plugins/river-sprint --play
-./build/boat_race_trial --plugin plugins/river-sprint --renderer cpu --output build/race.png --time 18
+./build/boat_race_trial --plugin plugins/river-sprint --output build/race.png --time 18
 ./build/validate_boat_plugin_race
 ./build/validate_boat_race_plugin
 ```
 
-The trial is a local course/source preview, with scripted steering unless `--play` is set.
-It displays authored gates, ferry and storm. It spawns at the first `grid` position,
-facing the start direction. Edit that position and restart with F7 to offset the boat
-without moving the start-line buoy row. It has no native round countdown, standings or
-results HUD; the headless fixture exercises the rules, crossings, recovery, deadlines and
-four-boat races through the real C engine. `--plugin` is refused with historical `--check`
-and `--gpu-check` modes. A voyage package belongs in `wake_velocity`, not this trial.
+The trial is a CPU-only local course/source preview with scripted steering, rendering authored
+gates, ferry and storm to a PNG. It spawns at the first `grid` position, facing the start
+direction. It has no native round countdown, standings or results HUD; the headless fixture
+exercises the rules, crossings, recovery, deadlines and four-boat races through the real C
+engine. `--plugin` is refused with historical `--check` mode. A voyage package belongs in
+`wake_velocity`, not this trial.
 
 Saves settle through P1's injected-time poller. F5 stages explicitly; F6 undoes or discards;
 F7 commits gameplay edits and restarts the preview's boat, clock, water and wakes. Only a

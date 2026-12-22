@@ -245,7 +245,7 @@ It is device-free; visual review commands live in [the skin guide](BOAT_SKINS.md
 `boat_fleet_render` runs `boat_fleet_review --check`: a four-boat fleet drawn from slot 0 with
 three rivals through the shared scene call; each rival must change the CPU image, a repeat must
 be identical and drawing must not change the fleet or presentations. For a look, run
-`./build/boat_fleet_review --renderer gpu --waves --time 4 --screenshot build/fleet.png`.
+`./build/boat_fleet_review --waves --time 4 --screenshot build/fleet.png` (CPU-only).
 
 `boat_handling` (`validate_boat`, `cpu`) also checks view-owned water-mesh caches
 (adventure A1.3). Two river caches at different patch centres and a basin cache are held
@@ -818,10 +818,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
 - `boat_race_trial` runs the [R0 ferry fixture](RACE_PLAN.md#r0-prototype--2026-10-24):
   source derivatives, bounded support/clock translation, source hull clearance/contact,
   four-emitter fleet restore, speed/angle/player-wake overlap and timed route/arrival sweeps.
-  `boat_race_trial_gpu` samples both production GLSL source recipes against CPU height,
-  slopes and vertical velocity when GPU tests are enabled, then verifies the mapped ferry
-  contributes pixels to the main, reflection and shadow passes with identical physical water.
-  It also samples both production storm recipes against CPU height, gradients and vertical velocity.
+  It is CPU-only; mapped-scenery ferry visibility/shadow/reflection and banked ghost+flag GPU
+  checks live in `validate_gpu_sdl --window` (`gpu_sdl_window` when `PROTEUS_GPU_TESTS` is enabled).
   The fixture also checks independent physical scenery emission/restore and visible trail
   bounds; `wake_objects_gpu` checks both object pools beyond slot 127, independent lifetimes,
   exact uploads and 4/8 KiB texture-resize round trips.

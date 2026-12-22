@@ -67,20 +67,16 @@ Run these commands from the repository root after building:
 
 ```sh
 ./build/wake_velocity --location outer --gpu-aa --waves --demo --frames 300
-./build/boat_flag_review --renderer gpu --scenario cruise --time 3 --frames 300
 ./build/boat_flag_review --scenario idle --time 5 --screenshot build/flag-idle.png
 ./build/boat_flag_review --scenario reverse --time 5 --screenshot build/flag-reverse.png
-./build/boat_flag_review --renderer gpu --scenario turn --time 5 \
-  --screenshot build/flag-turn-gpu.png
+./build/boat_flag_review --scenario turn --time 5 --screenshot build/flag-turn-cpu.png
 ./build/boat_flag_review --scenario cruise --time 5 --low-resolution \
   --screenshot build/flag-cruise-320.png
 ```
 
-The review tool supports `idle`, `cruise`, `turn`, and `reverse`, and defaults to CPU,
-a close stern-quarter camera, and a diagnostic 960×600 image. `--low-resolution` selects
-the gameplay's native 320×200 size. `--time` accepts 0–60 seconds; `--frames` runs a
-bounded windowed animation from that time. CPU screenshots need no window; GPU images
-and windowed playback need a desktop graphics context. Gameplay presentation retains
+The review tool is CPU-only (display-free); it supports `idle`, `cruise`, `turn`, and `reverse`,
+with a close stern-quarter camera and a diagnostic 960×600 image. `--low-resolution` selects
+the gameplay's native 320×200 size. `--time` accepts 0–60 seconds. Gameplay presentation retains
 nearest-neighbor integer scaling. From directly aft, a flag streaming astern is naturally
 edge-on and its cross may be hard to see at native resolution.
 

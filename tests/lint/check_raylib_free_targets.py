@@ -37,6 +37,11 @@ REQUIRED_TARGETS = (
     "boat_bot",
     "water_atlas_bake",
     "ambient_bake",
+    "boat_race_trial",
+    "harbor_review",
+    "boat_banking_review",
+    "boat_flag_review",
+    "boat_fleet_review",
 )
 
 # Targets whose native SDL3 windowing backend legitimately links macOS Cocoa/IOKit frameworks.
@@ -329,7 +334,9 @@ def make_clean_manifest(root):
     for name in REQUIRED_TARGETS:
         targets[name] = {
             "type": "EXECUTABLE" if name in {
-                "boat_server", "boat_bot", "water_atlas_bake", "ambient_bake"
+                "boat_server", "boat_bot", "water_atlas_bake", "ambient_bake",
+                "boat_race_trial", "harbor_review", "boat_banking_review",
+                "boat_flag_review", "boat_fleet_review",
             } else "STATIC_LIBRARY",
             "link_libraries": ["proteus_boat_core"] if name != "proteus_boat_core" else [],
             "interface_link_libraries": ["$<LINK_ONLY:proteus_json>"]

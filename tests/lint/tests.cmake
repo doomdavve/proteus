@@ -160,6 +160,11 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   boat_bot
   water_atlas_bake
   ambient_bake
+  boat_race_trial
+  harbor_review
+  boat_banking_review
+  boat_flag_review
+  boat_fleet_review
 )
 set(_rlf_queue ${PROTEUS_RAYLIB_FREE_TARGETS})
 set(_rlf_visited)

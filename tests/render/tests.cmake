@@ -86,12 +86,6 @@ target_link_libraries(validate_waterfront_lights PRIVATE proteus_scene)
 target_compile_options(validate_waterfront_lights PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lights COMMAND validate_waterfront_lights)
 if(PROTEUS_GPU_TESTS)
-  add_test(NAME ferry_gpu_screenshot COMMAND harbor_review --renderer gpu --view ferry
-    --waves --time 40 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/ferry-gpu.png)
-  set_tests_properties(ferry_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME harbor_gpu_screenshot COMMAND harbor_review --renderer gpu --view marina
-    --waves --time 2 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/harbor-marina-gpu.png)
-  set_tests_properties(harbor_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME boat_player_wake_gpu_screenshot COMMAND wake_study --player-wake --time 9
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-player-wake-gpu.png)
   add_test(NAME boat_player_wake_gpu_aa_screenshot COMMAND wake_study --player-wake --current --waves
@@ -103,13 +97,6 @@ if(PROTEUS_GPU_TESTS)
   set_tests_properties(boat_environment_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME boat_environment_gpu COMMAND validate_boat_environment --gpu)
   set_tests_properties(boat_environment_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME boat_flag_gpu COMMAND boat_flag_review --renderer gpu --scenario turn --time 5
-    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-flag-gpu.png)
-  set_tests_properties(boat_flag_gpu PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME boat_banking_gpu COMMAND boat_banking_review --gpu
-    --output ${CMAKE_CURRENT_BINARY_DIR}/banking-gpu)
-  set_tests_properties(boat_banking_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME gpu_water_surface COMMAND boat_water_review --check-gpu)
   set_tests_properties(gpu_water_surface PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME gpu_view_binding COMMAND boat_water_review --check-gpu-views)

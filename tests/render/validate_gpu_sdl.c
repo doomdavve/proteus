@@ -8,6 +8,8 @@
 #include "core/boat_wake_objects.h"
 #include "core/boat_water.h"
 #include "core/boat_world.h"
+#include "core/waterfront_city.h"
+#include "core/waterfront_traffic.h"
 #include "platform/boat_bmfont.h"
 #include "platform/boat_image.h"
 #include "platform/sdl_shell.h"
@@ -1716,6 +1718,179 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         CHECK(!(outside[0] > 240 && outside[1] > 200 && outside[2] < 100));
     }
 
+    // 6. RE3.4c: banked pose + Bayer-dithered ghost hull + cloth flag delta & 0-diff repeat.
+    CHECK(gpu_sdl_device_resize_targets(device, 320, 200));
+    BoatImage img_banked_no_ghost = { 0 };
+    BoatImage img_banked_ghost = { 0 };
+    BoatImage img_banked_ghost_rep = { 0 };
+    unsigned banked_ghost_changed = 0;
+    {
+        BoatViewState banked = view_state;
+        banked.boat.roll = 18.0f * BOAT_DEG2RAD;
+        banked.boat.pitch = 4.0f * BOAT_DEG2RAD;
+        banked.boat.velocity = (BoatVec2) { 3.0f, -12.0f };
+        banked.boat.engine_angle = 0.35f;
+        banked.skin = BOAT_SKIN_SWEDEN;
+
+        BoatPresentation banked_pres = { 0 };
+        boat_presentation_reset(&banked_pres);
+        for (int tick = 0; tick < 24; ++tick) {
+            boat_presentation_step_flag(
+                &banked_pres.flag, &banked.boat, banked.time + (double)tick * BOAT_TICK_SECONDS);
+        }
+
+        static WaterfrontSceneFrame banked_frame;
+        static WaterfrontSceneFrame banked_ghost_frame;
+        BoatCamera close_cam = { .distance = 10.0f, .height = 4.5f };
+        boat_scene_frame(&banked, &banked_pres, &world, close_cam, &banked_frame);
+        banked_frame.lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
+        gpu_sdl_scene_set_grade(scene, waterfront_grade(WATERFRONT_DAYLIGHT_DAY));
+
+        banked_ghost_frame = banked_frame;
+        BoatViewState ghost_view = banked;
+        float h = banked.boat.heading;
+        ghost_view.boat.position.x += 5.0f * sinf(h) + 2.5f * cosf(h);
+        ghost_view.boat.position.y += -5.0f * cosf(h) + 2.5f * sinf(h);
+        ghost_view.skin = BOAT_SKIN_FINLAND;
+        BoatVec3 cloth_shift = {
+            -(ghost_view.boat.position.x - banked.boat.position.x),
+            0.0f,
+            ghost_view.boat.position.y - banked.boat.position.y,
+        };
+        BoatFlag ghost_cloth = banked_pres.flag;
+        for (int i = 0; i < BOAT_FLAG_POINTS; ++i) {
+            ghost_cloth.surface.points[i]
+                = boat_vec3_add(ghost_cloth.surface.points[i], cloth_shift);
+            ghost_cloth.previous[i] = boat_vec3_add(ghost_cloth.previous[i], cloth_shift);
+        }
+        WaterfrontPlayerState ghost_pose = { 0 };
+        boat_player_pose(&ghost_view, &ghost_cloth, &ghost_pose);
+        banked_ghost_frame.ghost_opacity = 0.6f;
+        banked_ghost_frame.ghost_skin = ghost_view.skin;
+        banked_ghost_frame.ghost_hull = ghost_pose.hull;
+        banked_ghost_frame.ghost_cabin = ghost_pose.cabin;
+        banked_ghost_frame.ghost_engine = ghost_pose.engine;
+        banked_ghost_frame.ghost_flag = ghost_pose.flag;
+
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &banked_frame, water_mesh, NULL));
+        CHECK(gpu_sdl_device_present(device, true));
+        CHECK(gpu_sdl_device_end_frame_readback(device, &img_banked_no_ghost));
+
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &banked_ghost_frame, water_mesh, NULL));
+        CHECK(gpu_sdl_device_present(device, true));
+        CHECK(gpu_sdl_device_end_frame_readback(device, &img_banked_ghost));
+
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &banked_ghost_frame, water_mesh, NULL));
+        CHECK(gpu_sdl_device_present(device, true));
+        CHECK(gpu_sdl_device_end_frame_readback(device, &img_banked_ghost_rep));
+
+        CHECK(memcmp(img_banked_ghost.pixels, img_banked_ghost_rep.pixels, byte_count) == 0);
+        CHECK(check_rendered_image(&img_banked_ghost, NULL) == 0);
+        for (size_t p = 0; p < (size_t)img_banked_ghost.width * (size_t)img_banked_ghost.height;
+            ++p) {
+            if (memcmp(&img_banked_ghost.pixels[p * 4u], &img_banked_no_ghost.pixels[p * 4u], 4u)
+                != 0) {
+                ++banked_ghost_changed;
+            }
+        }
+        CHECK(banked_ghost_changed > 10u);
+    }
+
+    // 7. RE3.4c: mapped river scenery + travelling ferry visibility, shadows & reflections delta.
+    BoatImage img_ferry_with = { 0 };
+    BoatImage img_ferry_with_rep = { 0 };
+    BoatImage img_ferry_without = { 0 };
+    unsigned ferry_changed = 0;
+    {
+        WaterfrontScenery river_scenery = { 0 };
+        CHECK(waterfront_scenery_init(&river_scenery, &waterfront_city_river_map));
+        CHECK(gpu_sdl_scene_bind_scenery(scene, &river_scenery));
+        gpu_sdl_scene_set_shadows_enabled(scene, true);
+        gpu_sdl_scene_set_reflections_enabled(scene, true);
+        gpu_sdl_scene_set_grade(scene, waterfront_grade(WATERFRONT_DAYLIGHT_DAY));
+
+        BoatWater river_water = boat_water_gentle();
+        static WaterfrontSceneFrame ferry_frame;
+        static WaterfrontSceneFrame ferry_frame_without;
+        waterfront_scene_evaluate(40.0, river_water, &ferry_frame);
+        ferry_frame.lighting = waterfront_lighting(WATERFRONT_DAYLIGHT_DAY);
+        CHECK(!ferry_frame.boating_basin && ferry_frame.traffic.vessel_count > 3
+            && !ferry_frame.traffic.hidden[3]);
+
+        WaterfrontVesselMotion fm = waterfront_traffic_motion(3, 40.0);
+        BoatVec3 f_fwd = boat_vec3_norm(fm.velocity);
+        BoatVec3 f_right = { -f_fwd.z, 0.0f, f_fwd.x };
+        ferry_frame.camera = (View3D) {
+            .position = boat_vec3_add(fm.position,
+                boat_vec3_add(
+                    boat_vec3_add(boat_vec3_scale(f_right, 32.0f), boat_vec3_scale(f_fwd, 12.0f)),
+                    (BoatVec3) { 0.0f, 10.0f, 0.0f })),
+            .target = boat_vec3_add(fm.position, (BoatVec3) { 0.0f, 2.0f, 0.0f }),
+            .up = { 0.0f, 1.0f, 0.0f },
+            .vertical_fov = 58.0f * BOAT_DEG2RAD,
+            .near_plane = 0.25f,
+            .far_plane = 1400.0f,
+        };
+        ferry_frame.player_active = true;
+        ferry_frame.hide_player = true;
+        ferry_frame.player_water = river_water;
+        ferry_frame.player.hull = ferry_frame.player.cabin = ferry_frame.player.engine
+            = (Transform3D) { .position
+                  = { ferry_frame.camera.target.x, -100.0f, ferry_frame.camera.target.z },
+                  .scale = { 1.0f, 1.0f, 1.0f } };
+
+        ferry_frame_without = ferry_frame;
+        ferry_frame_without.traffic.hidden[3] = true;
+
+        const Mesh3D *river_patch = boat_water_patch(&water_cache, &waterfront_city_river_map,
+            (BoatVec2) { ferry_frame.camera.target.x, ferry_frame.camera.target.z });
+        CHECK(river_patch != NULL && river_patch->triangle_count > 0);
+
+        GpuSdlSceneStats st_ferry_with = { 0 };
+        GpuSdlSceneStats st_ferry_without = { 0 };
+
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &ferry_frame, river_patch, &st_ferry_with));
+        CHECK(gpu_sdl_device_present(device, true));
+        CHECK(gpu_sdl_device_end_frame_readback(device, &img_ferry_with));
+
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &ferry_frame, river_patch, NULL));
+        CHECK(gpu_sdl_device_present(device, true));
+        CHECK(gpu_sdl_device_end_frame_readback(device, &img_ferry_with_rep));
+
+        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        CHECK(gpu_sdl_device_begin_frame(device));
+        CHECK(gpu_sdl_scene_render(scene, &ferry_frame_without, river_patch, &st_ferry_without));
+        CHECK(gpu_sdl_device_present(device, true));
+        CHECK(gpu_sdl_device_end_frame_readback(device, &img_ferry_without));
+
+        CHECK(st_ferry_with.tiles_drawn > 0);
+        CHECK(st_ferry_with.shadow_draw_calls > 0 && st_ferry_with.reflection_draw_calls > 0
+            && st_ferry_with.reflections_active);
+        CHECK(st_ferry_with.shadow_triangles > st_ferry_without.shadow_triangles);
+        CHECK(memcmp(img_ferry_with.pixels, img_ferry_with_rep.pixels, byte_count) == 0);
+        CHECK(check_rendered_image(&img_ferry_with, NULL) == 0);
+        for (size_t p = 0; p < (size_t)img_ferry_with.width * (size_t)img_ferry_with.height; ++p) {
+            if (memcmp(&img_ferry_with.pixels[p * 4u], &img_ferry_without.pixels[p * 4u], 4u)
+                != 0) {
+                ++ferry_changed;
+            }
+        }
+        CHECK(ferry_changed > 5u);
+
+        CHECK(gpu_sdl_scene_bind_scenery(scene, NULL));
+        waterfront_scenery_destroy(&river_scenery);
+    }
+
     if (screenshot_path && screenshot_path[0] != '\0') {
         CHECK(boat_image_flip_horizontal(&img_hdr));
         CHECK(boat_image_save_png_file(&img_hdr, screenshot_path));
@@ -1737,16 +1912,22 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     printf("gpu_sdl_window=ok driver=%s device=\"%s\" size=%dx%d hdr=%d(post=%u) "
            "fallback=%d(graded_post=%u) aa=%d(post=%u) rearview=%dx%d(distinct=%d) "
            "hud1x=%dx%d(distinct=%d,hash=%08" PRIx32 ") hud2x=%dx%d(distinct=%d,hash=%08" PRIx32
-           ") "
+           ") banked_ghost_diff=%u ferry_diff=%u "
            "distinct=%d/%d/%d hash_hdr=%08" PRIx32 " hash_fb=%08" PRIx32 " hash_aa=%08" PRIx32
            " hash_rv=%08" PRIx32 "\n",
         info.driver, info.device_name, img_hdr.width, img_hdr.height, st_hdr.hdr_active ? 1 : 0,
         st_hdr.post_draw_calls, st_fb.rgba8_hdr_fallback ? 1 : 0, st_fb_graded.post_draw_calls,
         st_aa.aa_active ? 1 : 0, st_aa.post_draw_calls, img_rv1.width, img_rv1.height, distinct_rv,
         img_hud1x.width, img_hud1x.height, distinct_hud1x, hud1x_hash1, img_hud2x.width,
-        img_hud2x.height, distinct_hud2x, hud2x_hash1, distinct_hdr, distinct_fb, distinct_aa,
-        hdr_hash1, fb_hash1, aa_hash1, rv_hash1);
+        img_hud2x.height, distinct_hud2x, hud2x_hash1, banked_ghost_changed, ferry_changed,
+        distinct_hdr, distinct_fb, distinct_aa, hdr_hash1, fb_hash1, aa_hash1, rv_hash1);
 
+    boat_image_free(&img_ferry_with);
+    boat_image_free(&img_ferry_with_rep);
+    boat_image_free(&img_ferry_without);
+    boat_image_free(&img_banked_no_ghost);
+    boat_image_free(&img_banked_ghost);
+    boat_image_free(&img_banked_ghost_rep);
     boat_image_free(&img_hud1x);
     boat_image_free(&img_hud1x_rep);
     boat_image_free(&img_hud2x);

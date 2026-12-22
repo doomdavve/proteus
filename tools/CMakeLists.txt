@@ -1,8 +1,7 @@
-# Race R0: measured shortened river route, source contracts, captures and playable trial.
-add_executable(boat_race_trial boat_race_trial.c boat_vessel_wake_gpu.c
-  boat_race_plugin.c boat_race_plugin.h)
-target_include_directories(boat_race_trial PRIVATE ${PROJECT_SOURCE_DIR} ${raylib_SOURCE_DIR}/src)
-target_link_libraries(boat_race_trial PRIVATE proteus_boat_drive proteus_gpu proteus_plugins
+# Race R0: measured shortened river route, source contracts and CPU captures.
+add_executable(boat_race_trial boat_race_trial.c boat_race_plugin.c boat_race_plugin.h)
+target_include_directories(boat_race_trial PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(boat_race_trial PRIVATE proteus_boat_session proteus_plugins
   proteus_plugin_catalog)
 target_compile_options(boat_race_trial PRIVATE ${PROTEUS_WARNINGS})
 
@@ -62,7 +61,7 @@ add_dependencies(boat_flag_review proteus_assets)
 add_executable(boat_fleet_review boat_fleet_review.c)
 add_dependencies(boat_fleet_review proteus_assets)
 foreach(target boat_banking_review boat_flag_review boat_fleet_review)
-  target_link_libraries(${target} PRIVATE proteus_boat_session proteus_gpu)
+  target_link_libraries(${target} PRIVATE proteus_boat_session)
 endforeach()
 # The drive library adds boat_profile statistics to the session.
 target_link_libraries(boat_water_review PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
@@ -90,9 +89,8 @@ add_executable(boat_bot boat_bot.c ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.
 
 add_executable(harbor_review harbor_review.c)
 add_dependencies(harbor_review proteus_assets)
-target_link_libraries(harbor_review PRIVATE proteus_gpu)
-target_compile_options(harbor_review PRIVATE
-  $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
+target_link_libraries(harbor_review PRIVATE proteus_scene)
+target_compile_options(harbor_review PRIVATE ${PROTEUS_WARNINGS})
 endif()
 
 # Offline utilities consume validator fixtures without exposing them to applications.

@@ -275,7 +275,7 @@ default smoothing. Explicit `--gpu-aa` still conflicts with each of these choice
 ./build/wake_velocity --plugin plugins/langedrag
 ./build/wake_velocity --plugin plugins/harbor-life --start 2,161,90
 ./build/wake_velocity --plugin plugins/harbor-life --start -6,210,20
-./build/boat_race_trial --plugin plugins/river-sprint --play
+./build/boat_race_trial --plugin plugins/river-sprint --output build/race.png --time 18
 ./build/boat_plugin_review plugins/shelter-tour 120 360
 python3 tools/plugin_author.py schema
 python3 tools/plugin_author.py preview plugins/shelter-tour --ticks 360

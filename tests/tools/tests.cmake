@@ -61,11 +61,6 @@ add_test(NAME boat_race_trial COMMAND boat_race_trial --check)
 set_tests_properties(boat_race_trial PROPERTIES
   PASS_REGULAR_EXPRESSION "boat_race_trial=ok" LABELS "core;cpu")
 set_tests_properties(boat_race_trial PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-if(PROTEUS_GPU_TESTS)
-  add_test(NAME boat_race_trial_gpu COMMAND boat_race_trial --gpu-check)
-  set_tests_properties(boat_race_trial_gpu PROPERTIES LABELS "gpu;render" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "ferry_visibility=ok" WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-endif()
 add_test(NAME release_command COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_cut_release.py)
 set_tests_properties(release_command PROPERTIES LABELS "cpu")

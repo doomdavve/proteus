@@ -1,18 +1,17 @@
 // R0 fixture: a shortened river route and one independently owned physical ferry wake.
+#include "core/boat_fleet.h"
 #include "core/boat_map.h"
 #include "core/boat_math.h"
 #include "core/boat_race.h"
-#include "core/boat_reset_hold.h"
 #include "core/boat_throttle.h"
 #include "core/waterfront_traffic.h"
+#include "platform/boat_image.h"
 #include "plugins/boat_plugin_catalog.h"
-#include "raylib.h"
-#include "render/boat_gpu.h"
-#include "render/boat_raylib_types.h"
-#include "support/boat_test_scenery.h"
+#include "render/boat_view.h"
+#include "scenery/boat_scenery.h"
+#include "session/boat_session.h"
 #include "support/boat_test_world.h"
 #include "tools/boat_race_plugin.h"
-#include "wake_velocity/wake_velocity_drive.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,14 +25,53 @@
             exit(1);                                                                               \
         }                                                                                          \
     } while (0)
-void boat_vessel_wake_gpu_check(BoatVesselWake wake);
-void boat_water_storm_gpu_check(BoatStorm storm);
-void boat_water_radial_gpu_check(void);
-bool boat_vessel_wake_shadow_read(Texture2D texture, float *pixels);
+
+typedef struct {
+    BoatWakeObjects wakes;
+    BoatWakeObjects traffic;
+    bool traffic_enabled;
+} TrialWakes;
 
 static RacePlugin plugin;
 static const char *plugin_path;
 static bool plugin_enabled;
+
+static void load_scenery(void)
+{
+    if (boat_scenery_load_all("assets/")
+        && boat_scenery_load_location(&test_river_definition, "assets/"))
+        return;
+    if (!boat_scenery_load_all(PROTEUS_SOURCE_DIR "/assets/")
+        || !boat_scenery_load_location(&test_river_definition, PROTEUS_SOURCE_DIR "/assets/")) {
+        fprintf(stderr,
+            "Cannot load the scenery packs from " PROTEUS_SOURCE_DIR "/assets/geometry/.\n");
+        exit(1);
+    }
+}
+
+static void trial_wakes_reset(TrialWakes *objects, BoatSession *session)
+{
+    *objects = (TrialWakes) { 0 };
+    CHECK(boat_wake_objects_init(
+        &objects->wakes, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT));
+    session->world.water.objects = &objects->wakes;
+}
+
+static void trial_step(BoatSession *session, BoatInput input, TrialWakes *objects)
+{
+    if (objects)
+        boat_wake_objects_advance(&objects->wakes);
+    if (objects && objects->traffic_enabled)
+        CHECK(waterfront_traffic_wakes_step(
+            &objects->traffic, boat_session_time(session) + BOAT_TICK_SECONDS));
+    boat_session_step(session, input);
+    if (objects) {
+        double now = boat_session_time(session);
+        BoatWakeStern s = boat_wake_stern(&session->boat, &session->world, now);
+        CHECK(boat_wake_objects_track(&objects->wakes, 0, (BoatVec2) { (float)s.x, (float)s.z },
+            (float)hypot(s.vx, s.vz), (float)s.wet));
+    }
+}
 
 static const BoatRaceCourse *bundled_course(void)
 {
@@ -75,7 +113,7 @@ static BoatVesselWake ferry(void)
 
 static float heading_to(BoatVec2 a, BoatVec2 b) { return atan2f(b.x - a.x, a.y - b.y); }
 
-static void start(BoatSession *session, ObjectStudy *objects, bool source, double delay)
+static void start(BoatSession *session, TrialWakes *objects, bool source, double delay)
 {
     BoatWater water = { 0 };
     if (source)
@@ -84,7 +122,7 @@ static void start(BoatSession *session, ObjectStudy *objects, bool source, doubl
     session->boat.position = route[0];
     session->boat.heading = heading_to(route[0], route[1]);
     boat_session_set_tick(session, (uint64_t)llround(delay * BOAT_TICK_HZ));
-    object_study_reset(objects, session, false, BOAT_OBJECT_LIFE_TICKS, BOAT_OBJECT_DEFAULT_HEIGHT);
+    trial_wakes_reset(objects, session);
     objects->wakes.tick = session->tick;
     objects->traffic_enabled = source;
     if (source) {
@@ -97,7 +135,7 @@ static void start(BoatSession *session, ObjectStudy *objects, bool source, doubl
 
 static BoatInput pilot(const Boat *boat, BoatVec2 target, float thrust)
 {
-    float error = remainderf(heading_to(boat->position, target) - boat->heading, 2 * PI);
+    float error = remainderf(heading_to(boat->position, target) - boat->heading, 2 * BOAT_PI);
     float wheel = boat_clamp(1.5f * error - .8f * boat->yaw_velocity, -.6f, .6f);
     return (BoatInput) { .steering_rate = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
         .throttle_rate = boat_throttle_rate(boat->throttle, thrust) };
@@ -269,80 +307,6 @@ static void traffic_contracts(void)
     CHECK(trial.wakes[0].pose.scale.x > ordinary.wakes[0].pose.scale.x);
 }
 
-// Keep the physical water identical and remove only the ferry's render pieces. An image
-// difference in all three passes guards the mapped-scenery bug, which recipe parity missed.
-static void ferry_visibility(void)
-{
-    SetConfigFlags(FLAG_WINDOW_HIDDEN);
-    InitWindow(320, 200, "Mapped ferry visibility regression");
-    CHECK(IsWindowReady());
-    BoatSession session;
-    ObjectStudy objects;
-    start(&session, &objects, true, 0);
-    BoatVec2 ship;
-    CHECK(boat_vessel_wake_position(ferry(), 0, &ship));
-    session.boat.position = boat_vec2_add(ship, (BoatVec2) { -35, 40 });
-    session.boat.heading = heading_to(session.boat.position, ship);
-    session.presentation.camera_heading = session.boat.heading;
-    BoatViewState view = boat_session_view(&session);
-    BoatCamera camera = { .distance = 24, .height = 10 };
-    BoatGpu gpu = { 0 };
-    CHECK(boat_gpu_init(&gpu, false));
-    boat_gpu_draw(&gpu, &view, &session.presentation, &session.world, camera);
-    CHECK(!gpu.failed);
-    WaterfrontSceneFrame frame;
-    boat_scene_frame(&view, &session.presentation, &session.world, camera, &frame);
-    CHECK(!frame.boating_basin && frame.scenery_count > 0);
-    gpu.scene.near_water = gpu.wave_mesh;
-    Image present[2];
-    Texture2D depth = waterfront_gpu_scene_shadow_map(&gpu.scene);
-    size_t shadow_count = (size_t)depth.width * depth.height;
-    float *shadows = malloc(2 * shadow_count * sizeof(float));
-    CHECK(depth.id && shadows);
-    for (int pass = 0; pass < 2; ++pass) {
-        if (pass)
-            frame.scenery_count = 0;
-        BeginTextureMode(gpu.target);
-        waterfront_gpu_scene_draw(&gpu.scene, &frame, 320, 200);
-        EndTextureMode();
-        CHECK(boat_vessel_wake_shadow_read(depth, shadows + pass * shadow_count));
-        Texture2D textures[] = { gpu.target.texture, gpu.scene.reflection.texture };
-        for (unsigned i = 0; i < 2; ++i) {
-            Image image = LoadImageFromTexture(textures[i]);
-            CHECK(image.data);
-            if (!pass)
-                present[i] = image;
-            else {
-                CHECK(image.width == present[i].width && image.height == present[i].height);
-                Color *with = LoadImageColors(present[i]), *without = LoadImageColors(image);
-                CHECK(with && without);
-                unsigned changed = 0;
-                for (int p = 0; p < image.width * image.height; ++p)
-                    if (memcmp(&with[p], &without[p], sizeof(Color)))
-                        ++changed;
-                printf("ferry_visibility_pass=%u changed_pixels=%u\n", i, changed);
-                CHECK(changed > 5);
-                UnloadImageColors(with);
-                UnloadImageColors(without);
-                UnloadImage(present[i]);
-                UnloadImage(image);
-            }
-        }
-    }
-    unsigned shadow_changed = 0;
-    for (size_t i = 0; i < shadow_count; ++i)
-        if (fabsf(shadows[i] - shadows[i + shadow_count]) > .0000001f)
-            ++shadow_changed;
-    printf("ferry_visibility_pass=shadow changed_pixels=%u\n", shadow_changed);
-    CHECK(shadow_changed > 5);
-    free(shadows);
-    gpu.scene.near_water = (Mesh) { 0 };
-    boat_gpu_destroy(&gpu);
-    boat_session_destroy(&session);
-    CloseWindow();
-    puts("ferry_visibility=ok");
-}
-
 typedef struct {
     double seconds, flight;
     float distance, min_clearance, max_height, min_source_distance, end_speed;
@@ -354,7 +318,7 @@ typedef struct {
 static Report measure(bool source, double delay, float thrust, float offset, bool player_wakes)
 {
     BoatSession session;
-    ObjectStudy objects;
+    TrialWakes objects;
     start(&session, &objects, source, delay);
     session.presentation_enabled = false;
     if (!player_wakes) {
@@ -367,8 +331,8 @@ static Report measure(bool source, double delay, float thrust, float offset, boo
     BoatMotionState previous = session.boat.motion_state;
     for (unsigned t = 0; t < 90 * BOAT_TICK_HZ && next < ROUTE_COUNT; ++t) {
         Boat before = session.boat;
-        timed_boat_step(&session, pilot(&session.boat, route[next], thrust), NULL,
-            player_wakes ? &objects : NULL);
+        trial_step(
+            &session, pilot(&session.boat, route[next], thrust), player_wakes ? &objects : NULL);
         advance_target(&session.boat, &next);
         r.seconds += BOAT_TICK_SECONDS;
         r.distance += boat_vec2_dist(before.position, session.boat.position);
@@ -533,8 +497,8 @@ static void checks(void)
     puts("boat_race_trial=ok");
 }
 
-// Keep the historical R0 checks intact; opt into the current race layout for visual play.
-static void preview_start(BoatSession *session, ObjectStudy *objects, bool source, bool skill)
+// Keep the historical R0 checks intact; opt into the current race layout for visual previews.
+static void preview_start(BoatSession *session, TrialWakes *objects, bool source, bool skill)
 {
     start(session, objects, source, 0);
     if (skill) {
@@ -571,27 +535,28 @@ static void preview_advance(const Boat *boat, BoatVec2 previous, unsigned *next,
         ++*next;
 }
 
+static void usage(void)
+{
+    fprintf(stderr,
+        "Usage: boat_race_trial --check | --output FILE [--time 0..90] [--skill-course] "
+        "[--plugin DIR] [--no-source] [--wave-scale 0..4] [--renderer cpu]\n");
+}
+
 int main(int argc, char **argv)
 {
-    test_scenery_load();
-    bool check = false, gpu_check = false, gpu_enabled = true, play = false, source = true;
-    bool skill = false;
+    load_scenery();
+    bool check = false, source = true, skill = false;
     const char *output = NULL;
     double seconds = 12;
     float wave_scale = 1;
-    int frames = 0;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--check"))
             check = true;
-        else if (!strcmp(argv[i], "--gpu-check"))
-            gpu_check = true;
         else if (!strcmp(argv[i], "--plugin") && i + 1 < argc) {
             plugin_path = argv[++i];
             skill = true;
         } else if (!strcmp(argv[i], "--skill-course"))
             skill = true;
-        else if (!strcmp(argv[i], "--play"))
-            play = true;
         else if (!strcmp(argv[i], "--no-source"))
             source = false;
         else if (!strcmp(argv[i], "--wave-scale") && i + 1 < argc) {
@@ -601,9 +566,21 @@ int main(int argc, char **argv)
                 return 2;
         } else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) {
             const char *name = argv[++i];
-            if (strcmp(name, "gpu") && strcmp(name, "cpu"))
+            if (!strcmp(name, "gpu")) {
+                fprintf(stderr,
+                    "boat_race_trial is CPU-only; --renderer gpu is no longer supported.\n");
+                usage();
                 return 2;
-            gpu_enabled = !strcmp(name, "gpu");
+            }
+            if (strcmp(name, "cpu")) {
+                usage();
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--gpu-check") || !strcmp(argv[i], "--play")
+            || !strcmp(argv[i], "--frames")) {
+            fprintf(stderr, "boat_race_trial is CPU-only; %s is no longer supported.\n", argv[i]);
+            usage();
+            return 2;
         } else if (!strcmp(argv[i], "--output") && i + 1 < argc)
             output = argv[++i];
         else if (!strcmp(argv[i], "--time") && i + 1 < argc) {
@@ -611,208 +588,68 @@ int main(int argc, char **argv)
             seconds = strtod(argv[++i], &end);
             if (*end || !isfinite(seconds) || seconds < 0 || seconds > 90)
                 return 2;
-        } else if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
-            char *end;
-            long value = strtol(argv[++i], &end, 10);
-            if (*end || value < 1 || value > 100000)
-                return 2;
-            frames = (int)value;
         } else {
-            fprintf(stderr,
-                "Usage: boat_race_trial [--check] [--play] [--skill-course] [--plugin DIR] "
-                "[--no-source] "
-                "[--wave-scale 0..4] [--renderer cpu|gpu] [--output FILE --time SECONDS] [--frames "
-                "COUNT]\n");
+            usage();
             return 2;
         }
     }
-    SetTraceLogLevel(LOG_WARNING);
-    if (plugin_path && (check || gpu_check)) {
+    if (plugin_path && check) {
         fprintf(stderr,
             "--plugin is for local preview; use validate_boat_plugin_race for headless checks.\n");
         return 2;
     }
     if (plugin_path
-        && !race_plugin_open(&plugin, plugin_path, test_world(BOAT_LOCATION_OUTER), GetTime())) {
+        && !race_plugin_open(&plugin, plugin_path, test_world(BOAT_LOCATION_OUTER), 0.0)) {
         test_worlds_close();
         return 1;
     }
     plugin_enabled = plugin_path != NULL;
-    if (gpu_check) {
-        boat_water_radial_gpu_check();
-        boat_vessel_wake_gpu_check(ferry());
-        boat_water_storm_gpu_check(preview_course()->storm);
-        ferry_visibility();
-        return 0;
-    }
     if (check) {
         checks();
+        test_worlds_close();
         return 0;
     }
-    if (output && play)
-        return 2;
-    BoatSession session;
-    ObjectStudy objects;
-    preview_start(&session, &objects, source, skill);
     if (!output) {
-        session.world.water.storm.height *= wave_scale;
-        session.world.water.vessel.height *= wave_scale;
+        usage();
+        test_worlds_close();
+        return 2;
     }
+    BoatSession session;
+    TrialWakes objects;
+    preview_start(&session, &objects, source, skill);
     unsigned next = 1;
     unsigned targets = skill ? preview_course()->gate_count : ROUTE_COUNT - 1;
-    if (output)
-        for (unsigned t = 0; t < (unsigned)llround(seconds * BOAT_TICK_HZ); ++t) {
-            BoatVec2 previous = session.boat.position;
-            timed_boat_step(&session,
-                pilot(&session.boat, preview_target(next, skill), skill && next > targets ? 0 : 1),
-                NULL, &objects);
-            preview_advance(&session.boat, previous, &next, skill);
-        }
+    for (unsigned t = 0; t < (unsigned)llround(seconds * BOAT_TICK_HZ); ++t) {
+        BoatVec2 previous = session.boat.position;
+        trial_step(&session,
+            pilot(&session.boat, preview_target(next, skill), skill && next > targets ? 0 : 1),
+            &objects);
+        preview_advance(&session.boat, previous, &next, skill);
+    }
     // Captures keep the default driven path/camera so height comparisons share a view.
-    if (output) {
-        session.world.water.storm.height *= wave_scale;
-        session.world.water.vessel.height *= wave_scale;
-    }
-    bool window = gpu_enabled || !output;
-    if (window) {
-        SetConfigFlags(output ? FLAG_WINDOW_HIDDEN : FLAG_WINDOW_RESIZABLE);
-        InitWindow(960, 600,
-            skill ? "River sprint - skill course"
-                  : "River sprint R0 - shortened route / ferry trial");
-        CHECK(IsWindowReady());
-        SetTargetFPS(60);
-    }
-    BoatGpu gpu = { 0 };
+    session.world.water.storm.height *= wave_scale;
+    session.world.water.vessel.height *= wave_scale;
+
+    BoatViewState view = boat_session_view(&session);
+    view.race.course = preview_course();
+    view.race.enabled = true; // The race room's start, checkpoint and finish lines.
+    if (skill)
+        view.race.next_gate = (uint8_t)(next - 1);
+    BoatCamera camera = { .distance = 40, .height = 14 };
+    if (skill)
+        camera = (BoatCamera) { .distance = session.world.definition->camera_distance,
+            .height = session.world.definition->camera_height };
+
     Renderer3D cpu = { 0 };
     BoatCpuView cpu_view = { 0 };
-    Color pixels[320 * 200];
-    Texture2D texture = { 0 };
-    if (gpu_enabled)
-        CHECK(boat_gpu_init(&gpu, false));
-    if (!gpu_enabled && !output) {
-        Image blank = GenImageColor(320, 200, BLACK);
-        texture = LoadTextureFromImage(blank);
-        UnloadImage(blank);
-    }
-    double accumulator = 0;
-    unsigned frame = 0;
-    bool staged_previous_frame = false;
-    float target_thrust = 0;
-    BoatResetHold reset_hold = { 0 };
-    while (output || !WindowShouldClose()) {
-        if (!output) {
-            bool plugin_restart = plugin_enabled
-                && race_plugin_frame(&plugin, IsKeyPressed(KEY_F5), IsKeyPressed(KEY_F6),
-                    IsKeyPressed(KEY_F7), GetTime());
-            if (plugin_restart
-                || boat_reset_hold_update(
-                    &reset_hold, IsKeyDown(KEY_BACKSPACE), IsWindowFocused(), GetFrameTime())) {
-                boat_session_destroy(&session);
-                preview_start(&session, &objects, source, skill);
-                session.world.water.storm.height *= wave_scale;
-                session.world.water.vessel.height *= wave_scale;
-                targets = skill ? preview_course()->gate_count : ROUTE_COUNT - 1;
-                next = 1;
-                target_thrust = 0;
-                accumulator = 0;
-            }
-            target_thrust = IsWindowFocused()
-                ? boat_pedal_target(IsKeyDown(KEY_W) || IsKeyDown(KEY_UP),
-                      IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN),
-                      IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT))
-                : 0;
-            if (plugin_enabled && (plugin.staged || staged_previous_frame))
-                accumulator = 0;
-            else
-                accumulator += fmin(GetFrameTime(), .1);
-            staged_previous_frame = plugin_enabled && plugin.staged;
-            while (accumulator >= BOAT_TICK_SECONDS) {
-                BoatInput input = play ? (BoatInput) { .steering_rate
-                    = (float)(IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))
-                        - (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)),
-                    .throttle_rate = boat_throttle_rate(session.boat.throttle, target_thrust) }
-                                       : pilot(&session.boat, preview_target(next, skill),
-                                             next <= targets ? 1 : 0);
-                BoatVec2 previous = session.boat.position;
-                timed_boat_step(&session, input, NULL, &objects);
-                preview_advance(&session.boat, previous, &next, skill);
-                accumulator -= BOAT_TICK_SECONDS;
-            }
-        }
-        BoatViewState view = boat_session_view(&session);
-        view.race.course = preview_course();
-        view.race.enabled = true; // The race room's start, checkpoint and finish lines.
-        if (skill)
-            view.race.next_gate = (uint8_t)(next - 1);
-        BoatCamera camera = { .distance = 40, .height = 14 };
-        if (skill)
-            camera = (BoatCamera) { .distance = session.world.definition->camera_distance,
-                .height = session.world.definition->camera_height };
-        if (gpu_enabled) {
-            boat_gpu_draw(&gpu, &view, &session.presentation, &session.world, camera);
-            CHECK(!gpu.failed);
-        } else
-            CHECK(boat_draw(&cpu, &cpu_view, pixels, 320, 200, &view, &session.presentation,
-                &session.world, camera));
-        if (output) {
-            Image image = gpu_enabled
-                ? LoadImageFromTexture(gpu.target.texture)
-                : (Image) { pixels, 320, 200, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
-            CHECK(image.data);
-            if (gpu_enabled) {
-                ImageFlipVertical(&image);
-                ImageFlipHorizontal(&image);
-            }
-            CHECK(ExportImage(image, output));
-            if (gpu_enabled)
-                UnloadImage(image);
-            break;
-        }
-        if (!gpu_enabled)
-            UpdateTexture(texture, pixels);
-        BeginDrawing();
-        ClearBackground(BLACK);
-        int scale = GetScreenWidth() / 320;
-        if (GetScreenHeight() / 200 < scale)
-            scale = GetScreenHeight() / 200;
-        if (scale < 1)
-            scale = 1;
-        Rectangle dest = { (GetScreenWidth() - 320 * scale) / 2.0f,
-            (GetScreenHeight() - 200 * scale) / 2.0f, 320 * scale, 200 * scale };
-        DrawTexturePro(gpu_enabled ? gpu.target.texture : texture,
-            gpu_enabled ? (Rectangle) { 320, 200, -320, -200 } : (Rectangle) { 0, 0, 320, 200 },
-            dest, (Vector2) { 0 }, 0, WHITE);
-        DrawRectangle(0, 0, GetScreenWidth(), plugin_enabled ? 84 : 58, (Color) { 0, 0, 0, 180 });
-        DrawText(
-            TextFormat("%s  %.2f s   %u landings   %.1f m/s   target %u/%u",
-                skill ? "SKILL COURSE" : "R0 PROTOTYPE", view.time, session.boat.landings,
-                boat_vec2_len(session.boat.velocity), next <= targets ? next : targets, targets),
-            12, 8, 20, WHITE);
-        DrawText(play ? "Hold W/S: forward/reverse | Shift: precision | A/D steer | Esc exit"
-                      : "Scripted route | Hold Backspace 1 s: restart | Esc exit",
-            12, 34, 18, WHITE);
-        if (plugin_enabled)
-            DrawText(TextFormat("%.110s", plugin.notice), 12, 64, 16, YELLOW);
-        if (play && (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)))
-            DrawText("PRECISION", 12, plugin_enabled ? 88 : 64, 14, (Color) { 118, 196, 178, 255 });
-        if (reset_hold.seconds > 0) {
-            DrawText("HOLD BACKSPACE: RESTART", 12, GetScreenHeight() - 32, 16, YELLOW);
-            DrawRectangle(12, GetScreenHeight() - 12,
-                (int)(180 * reset_hold.seconds / BOAT_RESET_HOLD_SECONDS), 4, YELLOW);
-        }
-        EndDrawing();
-        if (frames && ++frame >= (unsigned)frames)
-            break;
-    }
-    if (gpu_enabled)
-        boat_gpu_destroy(&gpu);
-    if (texture.id)
-        UnloadTexture(texture);
+    BoatColor pixels[320 * 200];
+    CHECK(boat_draw(
+        &cpu, &cpu_view, pixels, 320, 200, &view, &session.presentation, &session.world, camera));
+    CHECK(boat_image_write_png_rgba(output, 320, 200, (const uint8_t *)pixels));
+
     boat_cpu_view_destroy(&cpu_view);
     renderer3d_destroy(&cpu);
     boat_session_destroy(&session);
-    if (window)
-        CloseWindow();
     test_worlds_close();
     return 0;
 }
