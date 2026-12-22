@@ -60,8 +60,9 @@ types/math, `boat_inflate`/`sdefl`, standalone `stb_image`/`stb_image_write` + B
 core/net/scenery/plugin/work-session/server/bot/bake targets and boundary/link guards) and
 Milestone RE3 (raylib-free `proteus_scene`/`proteus_sdl_shell`/`proteus_gpu_sdl` 3D/water/HDR/UI
 renderer, offline `SDL_shadercross` runtime-loaded shaders, native `wake_velocity --renderer sdl`,
-ported review tools and macOS Metal vs GL verification on `feat/raylib-exit-m3`) are complete;
-music retains SunVox and retires XM, and RE4 starts after RE3 is reviewed and integrated. Existing
+ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
+files and audio) is in progress, native only: the browser build is out of scope for now. Music
+retains SunVox and retires XM. Existing
 graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership

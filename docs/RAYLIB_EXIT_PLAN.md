@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete on `feat/raylib-exit-m3` (2026-12-22), awaiting user review and PR integration before RE4.
-Current milestone: RE3 closed on `feat/raylib-exit-m3`; `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
+Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
 Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: User review and PR integration of `feat/raylib-exit-m3`, then RE4.1 (complete SDL3 platform loop and files).
+Next: RE4.1a (SDL host: input state, text, pointer lock, clipboard, fullscreen).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -748,11 +748,31 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
 The minimal trimmed-SDL3 window/event/clock shell enters during RE3.1–RE3.2 per RE1.4; RE4
 finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` and retires XM.
 
-- **RE4.1 Complete platform loop and files:** Finish migrating input snapshots, focus/pause, high
-  DPI/fullscreen/resize, keyboard/text/clipboard, mouse/pointer lock, gamepad/pedals, file/asset
-  paths (`boat_assets.h`, `frame_pacer`) and no-window commands to SDL3 / project helpers, and
-  remove remaining raylib window/platform glue. (Browser touch/back/Asyncify items apply only if
-  the optional WebGPU route is later enabled.)
+- **RE4.1 Complete platform loop and files:** Move input snapshots, focus/pause, high
+  DPI/fullscreen/resize, keyboard/text/clipboard, mouse/pointer lock, file/asset paths
+  (`boat_assets.h`, `frame_pacer`) and no-window commands to SDL3 / project helpers, and make
+  SDL_GPU the native renderer.
+  *Browser scope (user decision, 2026-12-22):* the browser build is dropped from this track for
+  now. Native code moves straight to SDL3 with no raylib backend kept for the browser. The web
+  sources, page scripts and their tests stay in the tree unmaintained, and the browser game is
+  expected to stop compiling during RE4.1. A tagged release builds and deploys the browser client
+  (`web-pages.yml`, `tools/cut_release.py`, Winterfell), so no release can be cut from this work
+  until that coupling is decided in RE5.
+  *Audit (2026-12-22):* `--renderer sdl` was a scripted preview loop without input, menu, console,
+  music or title; the interactive session loop and title were raylib-only. No gamepad code exists,
+  and "pedals" are the browser's touch pedals, so there is nothing to migrate and `SDL_JOYSTICK`
+  stays off; gamepad support would be a separate feature.
+  - **RE4.1a SDL host:** extend `proteus_sdl_shell` with a pure per-frame input state (keys, edges,
+    repeat, text, pointer, wheel), pointer lock, clipboard, fullscreen, window controls and refresh
+    rate, tested with synthetic events.
+  - **RE4.1b App input and files:** move the app's input, console, title and session modules,
+    `frame_pacer` and asset/file paths onto it. A temporary raylib feeder keeps the old window
+    playable until RE4.1d deletes it.
+  - **RE4.1c One session loop:** run the interactive session on SDL_GPU; delete the separate SDL
+    preview loop.
+  - **RE4.1d Title and launch:** interactive title, loading screen and title/session return on SDL;
+    `--renderer gpu` now means SDL_GPU (`sdl` stays an alias); remove the game's OpenGL path.
+  - **RE4.1e Close:** guides, full verification and the manual input check.
 - **RE4.2 PCM/device (`SDL_AudioStream`):** Isolate stream/device lifecycle, format/rate
   conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`
   on SDL3 `SDL_AudioStream` (`miniaudio` as documented fallback if needed). Route SunVox output
