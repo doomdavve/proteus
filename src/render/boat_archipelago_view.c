@@ -5,6 +5,7 @@
 #include "core/boat_math.h"
 #include "core/boat_scene_definition.h"
 #include "core/waterfront_service.h"
+#include "render/saltvik_home.h"
 #include "scenery/building_windows.h"
 
 #include <math.h>
@@ -25,10 +26,33 @@ static void part(WaterfrontSceneFrame *frame, BoatVec3 origin, float heading, Bo
         return;
     offset = boat_vec3_transform(offset, boat_mat4_rotate_y(heading));
     int i = frame->scenery_count++;
-    frame->scenery[i].transform = (Transform3D) { .position = boat_vec3_add(origin, offset),
-        .rotation = { swing, heading, 0 },
-        .scale = size };
+    frame->scenery[i].transform = (Transform3D) {
+        .position = boat_vec3_add(origin, offset), .rotation = { swing, heading, 0 }, .scale = size
+    };
     frame->scenery[i].color = color;
+}
+
+static BoatArchipelagoResidentPose walk_pose(
+    const BoatVec3 *points, unsigned count, float progress, bool returning)
+{
+    BoatArchipelagoResidentPose pose = { .walking = true };
+    float length = 0;
+    for (unsigned i = 1; i < count; ++i)
+        length += boat_vec3_dist(points[i - 1], points[i]);
+    float remaining = progress * length;
+    for (unsigned i = 1; i < count; ++i) {
+        BoatVec3 a = points[i - 1], b = points[i];
+        float segment = boat_vec3_dist(a, b);
+        if (remaining > segment && i + 1 < count) {
+            remaining -= segment;
+            continue;
+        }
+        pose.position
+            = boat_vec3_lerp(a, b, segment > 0 ? boat_clamp(remaining / segment, 0, 1) : 0);
+        pose.heading = atan2f(b.x - a.x, -(b.z - a.z)) + (returning ? BOAT_PI : 0);
+        break;
+    }
+    return pose;
 }
 
 BoatArchipelagoResidentPose boat_archipelago_resident_pose(
@@ -57,22 +81,9 @@ BoatArchipelagoResidentPose boat_archipelago_resident_pose(
         progress = 1 - (clock - 2 * r->pause - walk) / walk;
         pose.walking = true;
     }
-    float length = 0;
-    for (unsigned i = 1; i < count; ++i)
-        length += boat_vec3_dist(points[i - 1], points[i]);
-    float remaining = progress * length;
-    for (unsigned i = 1; i < count; ++i) {
-        BoatVec3 a = points[i - 1], b = points[i];
-        float segment = boat_vec3_dist(a, b);
-        if (remaining > segment && i + 1 < count) {
-            remaining -= segment;
-            continue;
-        }
-        pose.position
-            = boat_vec3_lerp(a, b, segment > 0 ? boat_clamp(remaining / segment, 0, 1) : 0);
-        pose.heading = atan2f(b.x - a.x, -(b.z - a.z)) + (returning ? BOAT_PI : 0);
-        break;
-    }
+    bool walking = pose.walking;
+    pose = walk_pose(points, count, progress, returning);
+    pose.walking = walking;
     return pose;
 }
 
@@ -207,15 +218,15 @@ static void fish_box(WaterfrontSceneFrame *frame, BoatVec3 p, float angle, float
 {
     part(frame, p, angle, (BoatVec3) { 0 }, (BoatVec3) { .87f, .48f * height, .61f },
         (BoatColor) { 11, 156, 207, 255 }, 0);
-    part(frame, p, angle, (BoatVec3) { 0, .2f * height, 0 }, (BoatVec3) { .92f, .1f * height, .66f },
-        (BoatColor) { 116, 233, 240, 255 }, 0);
+    part(frame, p, angle, (BoatVec3) { 0, .2f * height, 0 },
+        (BoatVec3) { .92f, .1f * height, .66f }, (BoatColor) { 116, 233, 240, 255 }, 0);
 }
 
 static BoatVec3 in_box(BoatVec3 box, float angle, unsigned slot)
 {
     return boat_vec3_add(box,
-        boat_vec3_transform((BoatVec3) { ((float)slot - 1) * .26f, .34f, 0 },
-            boat_mat4_rotate_y(angle)));
+        boat_vec3_transform(
+            (BoatVec3) { ((float)slot - 1) * .26f, .34f, 0 }, boat_mat4_rotate_y(angle)));
 }
 
 static void fish(WaterfrontSceneFrame *frame, BoatVec3 p, float angle, float flat, bool dry)
@@ -349,6 +360,62 @@ static FishingPose fishing_pose(const SaltvikSnapshot *v, const Saltvik *preview
     return (FishingPose) { 0 };
 }
 
+static void fisher_hat(WaterfrontSceneFrame *frame, BoatVec3 sailor, float facing)
+{
+    part(frame, sailor, facing, (BoatVec3) { 0, 1.76f, .04f }, (BoatVec3) { .41f, .16f, .5f },
+        gold_color, 0);
+}
+
+static const BoatColor fisher_coat = { 238, 66, 27, 255 };
+
+static void night_walk(WaterfrontSceneFrame *frame, const BoatSceneBerth *berth,
+    const WaterfrontServiceHull *hull, Transform3D pose, SaltvikRoutine routine)
+{
+    // One end of the boarding planks rides the gunwale, the other rests on the finger.
+    BoatVec3 rail = boat_model_point(
+        pose, (BoatVec3) { -.46f * hull->spec.beam, hull->spec.freeboard, .85f });
+    BoatVec3 start = saltvik_home_walk[0];
+    BoatVec3 pier = landing(berth, start.x, start.z, start.y);
+    for (int i = -1; i <= 1; ++i) {
+        BoatVec3 offset = boat_vec3_transform(
+            (BoatVec3) { 0, -.09f, i * .18f }, boat_mat4_rotate_y(berth->heading));
+        beam(frame, boat_vec3_add(rail, offset), boat_vec3_add(pier, offset), .18f,
+            (BoatColor) { 145, 105, 68, 255 });
+    }
+    if (routine.window_lit) {
+        BoatVec3 w = saltvik_home_window;
+        for (int side = -1; side <= 1; side += 2) {
+            int pane = frame->scenery_count;
+            part(frame, landing(berth, w.x - .015f, w.z + side * .30f, w.y), berth->heading,
+                (BoatVec3) { 0 }, (BoatVec3) { .02f, 1.22f, .46f },
+                (BoatColor) { 255, 202, 97, 255 }, 0);
+            if (frame->scenery_count > pane)
+                frame->scenery[pane].emissive = true;
+        }
+    }
+    if (routine.phase == SALTVIK_INDOORS)
+        return;
+
+    bool back = routine.phase == SALTVIK_WALK_BACK;
+    float t = routine.progress;
+    BoatVec3 feet;
+    float heading;
+    // Keep the walk along the quay independent of waves once off the ramp.
+    if (t < .125f) {
+        BoatVec3 deck = boat_model_point(pose, (BoatVec3) { 0, .62f * hull->spec.freeboard, .42f });
+        BoatVec3 a = t < .05f ? deck : rail, b = t < .05f ? rail : pier;
+        feet = boat_vec3_lerp(a, b, t < .05f ? t / .05f : (t - .05f) / .075f);
+        heading = atan2f(b.x - a.x, b.z - a.z) + (back ? BOAT_PI : 0);
+    } else {
+        BoatArchipelagoResidentPose walk = walk_pose(saltvik_home_walk,
+            sizeof(saltvik_home_walk) / sizeof(*saltvik_home_walk), (t - .125f) / .875f, back);
+        feet = landing(berth, walk.position.x, walk.position.z, walk.position.y);
+        heading = berth->heading + walk.heading + BOAT_PI;
+    }
+    person(frame, feet, heading, .45f * sinf(42 * BOAT_PI * t), fisher_coat, 0, false);
+    fisher_hat(frame, feet, heading);
+}
+
 static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServiceHull *hull,
     Transform3D pose, const Saltvik *sim, BoatVec3 player, WaterfrontSceneFrame *frame)
 {
@@ -371,17 +438,20 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
     // Lower the arms before dusk even after the last near trip.
     float pass = ease(land.age, -2.8f, -2) - ease(land.age, -.4f, 1.2f);
     pass *= ease(boat_tick_seconds(light), 0, .45f);
-    bool seated
-        = !light || (v->slots == SALTVIK_TRIPS && !v->trip.ground && !v->stock.hold && !pass);
+    bool seated = v->slots == SALTVIK_TRIPS && !v->trip.ground && !v->stock.hold && !pass;
     float turn = ease(land.age, -1.7f, -.9f);
     float facing = hull->heading + BOAT_PI + BOAT_PI / 2 * (cast + pass * (2 - turn));
     float floor = hull->spec.freeboard * .62f;
     BoatVec3 sailor = boat_model_point(
         pose, (BoatVec3) { -.3f * turn * pass, floor - (seated ? .37f : 0), .42f + .2f * pass });
-    BoatVec3 hand = person(frame, sailor, facing, 0, (BoatColor) { 238, 66, 27, 255 },
-        seated ? .8f : cast * (1 + lift) + pass * (1 + ease(land.age, -1.8f, -.8f)), seated);
-    part(frame, sailor, facing, (BoatVec3) { 0, 1.76f, .04f }, (BoatVec3) { .41f, .16f, .5f },
-        gold_color, 0);
+    SaltvikRoutine routine = saltvik_routine(tick);
+    BoatVec3 hand = sailor;
+    if (routine.phase == SALTVIK_ABOARD) {
+        hand = person(frame, sailor, facing, 0, fisher_coat,
+            seated ? .8f : cast * (1 + lift) + pass * (1 + ease(land.age, -1.8f, -.8f)), seated);
+        fisher_hat(frame, sailor, facing);
+    } else
+        night_walk(frame, berth, hull, pose, routine);
     BoatVec3 hook = cast > 0 ? cast_line(frame, hand, facing, cast, lift, work.pull) : hand;
 
     // When the landing has limited space only the accepted part leaves the stern.
@@ -415,7 +485,8 @@ static void saltvik_work(const BoatSceneDefinition *life, const WaterfrontServic
         float angle = hull->heading - BOAT_PI / 2 * turn * (direct ? 1 : 1 - toss);
         fish_box(frame, crate, angle, 1);
         for (unsigned i = 0; i < offer; ++i) {
-            BoatVec3 p = boat_vec3_lerp(in_box(crate, angle, kept + i), in_box(crate, angle, i), pick);
+            BoatVec3 p
+                = boat_vec3_lerp(in_box(crate, angle, kept + i), in_box(crate, angle, i), pick);
             fish(frame, p, angle, 1, false);
         }
     }
@@ -516,15 +587,14 @@ void boat_archipelago_lanterns_evaluate(
             float angle = face * BOAT_PI / 2;
             float gain = .4f + .6f * powf(fmaxf(0, cosf(angle - rotation)), 12);
             int i = frame->scenery_count++;
-            frame->scenery[i].transform = (Transform3D) { .position
-                = boat_vec3_add(lamps[lamp].position,
-                    (BoatVec3) { sinf(angle) * (lamps[lamp].width / 2 + .035f), 0,
-                        cosf(angle) * (lamps[lamp].width / 2 + .035f) }),
-                .rotation = { 0, angle, 0 },
-                .scale = { lamps[lamp].width, 2.6f, .04f } };
-            frame->scenery[i].color
-                = (BoatColor) { (uint8_t)(255 * gain), (uint8_t)(228 * gain), (uint8_t)(156 * gain),
-                      255 };
+            frame->scenery[i].transform
+                = (Transform3D) { .position = boat_vec3_add(lamps[lamp].position,
+                                      (BoatVec3) { sinf(angle) * (lamps[lamp].width / 2 + .035f), 0,
+                                          cosf(angle) * (lamps[lamp].width / 2 + .035f) }),
+                      .rotation = { 0, angle, 0 },
+                      .scale = { lamps[lamp].width, 2.6f, .04f } };
+            frame->scenery[i].color = (BoatColor) { (uint8_t)(255 * gain), (uint8_t)(228 * gain),
+                (uint8_t)(156 * gain), 255 };
             frame->scenery[i].emissive = true;
         }
     }

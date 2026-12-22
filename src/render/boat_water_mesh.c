@@ -9,6 +9,26 @@
 
 typedef BoatWaterMeshSurface Surface;
 
+Mesh3D boat_water_horizon(BoatHorizon *storage, const BoatMapDescription *map)
+{
+    const BoatOceanLimit *limit = map->ocean;
+    float half = limit->half_width + limit->apron;
+    BoatColor water = map->mesh->triangles[0].color;
+    for (unsigned i = 0; i < 4; ++i) {
+        float x = i == 0 || i == 1 ? 1 : -1;
+        float z = i == 1 || i == 2 ? 1 : -1;
+        for (unsigned j = 0; j < 2; ++j) {
+            float d = half + (j ? 5000 : 0); // Beyond the far clip plane.
+            storage->vertices[4 * j + i]
+                = (BoatVec3) { -limit->centre.x + x * d, 0, limit->centre.y + z * d };
+        }
+        unsigned next = (i + 1) % 4;
+        storage->triangles[2 * i] = (Triangle3D) { { i, next, i + 4 }, water };
+        storage->triangles[2 * i + 1] = (Triangle3D) { { next, next + 4, i + 4 }, water };
+    }
+    return (Mesh3D) { storage->vertices, storage->triangles, 8 };
+}
+
 const BoatMapDescription *boat_water_render_map(const BoatMapDescription *map)
 {
     const BoatGeneratedWorld *generated = boat_generated_world(map);

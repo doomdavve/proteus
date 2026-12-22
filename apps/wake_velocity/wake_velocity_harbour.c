@@ -75,7 +75,14 @@ WakeHarbourState wake_harbour_state(const Saltvik *sim)
 {
     const SaltvikSnapshot *s = saltvik_snapshot(sim);
     unsigned minutes = local_minutes(s->tick);
+    SaltvikRoutine routine = saltvik_routine(s->tick);
+    static const char *const phases[] = { [SALTVIK_ABOARD] = "aboard",
+        [SALTVIK_WALK_HOME] = "walk home",
+        [SALTVIK_INDOORS] = "indoors",
+        [SALTVIK_WALK_BACK] = "walk back" };
     return (WakeHarbourState) { .status = status(sim),
+        .routine = phases[routine.phase],
+        .window_lit = routine.window_lit,
         .skipped = s->slots - s->trips - (s->trip.ground != SALTVIK_NONE),
         .hour = minutes / 60,
         .minute = minutes % 60 };
@@ -107,6 +114,8 @@ static void current(FILE *out, const Saltvik *sim)
     const SaltvikSnapshot *s = saltvik_snapshot(sim);
     WakeHarbourState now = wake_harbour_state(sim);
     clock_fields(out, s->tick);
+    fprintf(out, "\"routine\":\"%s\",\"window_lit\":%s,", now.routine,
+        now.window_lit ? "true" : "false");
     fprintf(out,
         "\"tick\":%" PRIu64 ",\"status\":\"%s\",\"active_ground\":\"%s\","
         "\"slots\":%u,\"skipped\":%u,\"trips\":%u,\"stock\":",

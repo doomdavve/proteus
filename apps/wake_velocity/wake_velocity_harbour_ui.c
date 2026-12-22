@@ -191,7 +191,10 @@ void wake_harbour_draw_canvas(BoatUiCanvas *canvas, const WakeHarbour *h, int sc
     right(&d, 124, 4, buf, ink);
     right(&d, RIGHT, 4, "F10 hide", muted);
     const char *ground = s->trip.ground ? saltvik_ground_name(s->trip.ground) : "";
-    snprintf(buf, sizeof(buf), "Now  %s %s", ground, now.status);
+    const char *intent = saltvik_daylight_ticks(s->tick) ? now.status
+        : now.window_lit                                 ? "indoors (lit)"
+                                                         : now.routine;
+    snprintf(buf, sizeof(buf), "Now  %s %s", ground, intent);
     h_text(&d, buf, 6, 18, teal);
     snprintf(buf, sizeof(buf), "tick %" PRIu64, s->tick);
     right(&d, RIGHT, 18, buf, ink);

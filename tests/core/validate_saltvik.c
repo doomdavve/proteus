@@ -264,6 +264,16 @@ int main(void)
     CHECK(!saltvik_itinerary(NULL, saltvik_defaults()));
     first_trip();
     daylight();
+    CHECK(saltvik_routine(26999).phase == SALTVIK_ABOARD);
+    CHECK(saltvik_routine(27000).phase == SALTVIK_WALK_HOME);
+    CHECK(saltvik_routine(28440).progress == .5f);
+    CHECK(saltvik_routine(29880).phase == SALTVIK_INDOORS);
+    CHECK(saltvik_routine(29880).window_lit && saltvik_routine(33479).window_lit);
+    CHECK(!saltvik_routine(33480).window_lit);
+    CHECK(saltvik_routine(78119).phase == SALTVIK_INDOORS);
+    CHECK(saltvik_routine(78120).phase == SALTVIK_WALK_BACK);
+    CHECK(saltvik_routine(79560).progress == .5f);
+    CHECK(saltvik_routine(81000).phase == SALTVIK_ABOARD);
     blocked();
     replay(saltvik_defaults());
     c.ground = c.rack = c.landing = SALTVIK_CAPACITY;

@@ -249,6 +249,9 @@ multiplayer protocol spec as affected. Search README, docs and plugin guides for
 claims. Link the spec from the documentation index and mark this plan done only after the
 review decision; turn deferred work into named open items or explicitly drop it.
 
+**Tools:** remove the wake tools marked `until: Wake research closes` in the [tool catalogue](TOOLS.md),
+with their build and test entries: delete rejected candidates, keep any audit that guards production wakes.
+
 **Demo:** retained baseline/final review bundle with verified reproduction commands.
 **Numbers:** final before/after table and raw-report links, including all remaining platform limits.
 **Exit:** changed local links checked, verification evidence dated, implementation/agent playback/

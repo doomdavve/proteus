@@ -244,7 +244,7 @@ static int soak(double seconds, const char *directory, bool waves)
     const uint64_t samples[] = { 120 * 60, total / 2, total };
     Renderer3D renderer = { 0 };
     BoatCpuView cpu_view = { 0 };
-    Color *pixels = malloc(320 * 200 * sizeof(*pixels));
+    BoatColor *pixels = malloc(320 * 200 * sizeof(*pixels));
     CHECK(pixels);
     uint64_t hash = WAKE_VELOCITY_HASH_SEED, recoveries = 0, stuck_ticks = 0, landings = 0;
     unsigned waypoint = 0;

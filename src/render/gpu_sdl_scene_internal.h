@@ -201,6 +201,7 @@ struct GpuSdlScene {
     GpuSdlMapTile *tiles;
     size_t tile_count;
     GpuSdlMesh *map_water;
+    GpuSdlMesh *horizon_water;
     GpuSdlMesh *corner_opaque;
     GpuSdlMesh *corner_emissive;
     GpuSdlMesh *corner_quay;

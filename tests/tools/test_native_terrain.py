@@ -5,6 +5,7 @@ from itertools import zip_longest
 import json
 import math
 import os
+import re
 import shutil
 from pathlib import Path
 import struct
@@ -42,6 +43,21 @@ def check_terrain_mesh(test, left, right):
     size = 3 * (1 + max(max(faces[i::4]) for i in range(3)))
     test.assertTrue(left['vertices'][:size].tobytes() == right['vertices'][:size].tobytes())
     return end
+
+
+def check_inner_terrain(test, control, expanded):
+    # The collar appends vertices, water and land to their respective sections.
+    a, b = control['water']*4, control['bridge_first']*4
+    c = expanded['water']*4
+    words = expanded['triangles']
+    inner = dict(expanded, triangles=words[:a] + words[c:c+b-a], water=a//4, bridge_first=b//4)
+    check_terrain_mesh(test, control, inner)
+
+
+def check_inner_ground(test, original, expanded):
+    test.assertEqual(len(expanded), 232**2)
+    inner = [expanded[j*232+i] for j in range(22, 210) for i in range(22, 210)]
+    test.assertEqual(list(original), inner)
 
 
 class NativeTerrain(unittest.TestCase):
@@ -333,10 +349,10 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         'e77e50456eb70b71f7107e5c5707661a8ef551972980bec329b14ac8852f0499')
+                         '93efc8cd0c91eecdedfcd25115bc59658cabdec7c88f04e2360361082cf58237')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
-        check_terrain_mesh(self, world_pack.decode_scenery(scenery), shipped['mesh'])
-        self.assertTrue(list(ground) == shipped['ground'])
+        check_inner_terrain(self, world_pack.decode_scenery(scenery), shipped['mesh'])
+        check_inner_ground(self, ground, shipped['ground'])
 
     def test_uncut_surface(self):
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
@@ -352,12 +368,15 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(terrain.land[12000][0][0], (-2591.9561, 8.5979, -2032.4552))
         self.assertEqual(terrain.land[16210][1], (128, 124, 117))
 
+    def test_ocean(self):
+        subprocess.run([VALIDATOR, '--ocean', SHIPPED], check=True)
+
     def test_lofoten(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.base = Path(directory.name) / 'world.pack'
         shutil.copyfile(BASE, self.base)
-        shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory.name)
+        shutil.copy(BASE.with_name('water_atlas.bin'), directory.name)
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
@@ -426,7 +445,8 @@ class LofotenBake(unittest.TestCase):
         after, b = compare_terrain.read_bake(promoted.parent)
         self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
         self.check_fishing_run(before, after, b)
-        for key in ('water_header_sha256', 'atlas', 'places', 'spawn', 'voyages', 'relief'):
+        self.assertNotEqual(before['water_header_sha256'], after['water_header_sha256'])
+        for key in ('atlas', 'places', 'spawn', 'voyages', 'relief'):
             self.assertEqual(before[key], after[key], key)
         for manifest in (before, after):
             caps = manifest['site_discovery'].pop('caps')
@@ -455,6 +475,11 @@ class LofotenBake(unittest.TestCase):
             self.check_saltvik_windows(homes, windows[:count])
             del windows[:count]
             world['scenery'] = b''
+        check_inner_ground(self, a['ground'], b['ground'])
+        self.assertEqual(b['world'], dict(a['world'], navigation_triangles=b['mesh']['water'],
+                                         ground_x0=-1296, ground_z0=-3392,
+                                         ground_columns=232, ground_rows=232))
+        b['world'], b['ground'] = a['world'], a['ground']
         self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
 
     def check_fishing_run(self, before, after, pack):
@@ -511,11 +536,11 @@ class LofotenBake(unittest.TestCase):
         del pieces[-2:]
 
     def check_saltvik_mesh(self, left, right):
-        end = check_terrain_mesh(self, left, right)
+        check_inner_terrain(self, left, right)
         # Added geometry renumbers vertices. Compare actual corners outside Saltvik.
         def distant_faces(mesh):
             points, words = mesh['vertices'], mesh['triangles']
-            for i in range(end, len(words), 4):
+            for i in range(mesh['bridge_first']*4, len(words), 4):
                 a, b, c, colour = words[i:i + 4]
                 if any(math.hypot(points[3*j], points[3*j+2]) > 300 for j in (a, b, c)):
                     yield colour, tuple(points[3*j:3*j+3] for j in (a, b, c))
@@ -545,6 +570,66 @@ class LofotenBake(unittest.TestCase):
                 self.fail(f'pane off wall: {window}')
         self.assertEqual(len(seen), len(homes))
 
+    def check_home_walk(self, world, site):
+        # Read the actual renderer path. Project dressed horizontal and front
+        # faces back into the berth frame so a moved cabin or missing plank fails.
+        header = (ROOT / 'src/render/saltvik_home.h').read_text()
+        vectors = re.findall(r'\{ ([-.\d]+)f, ([-.\d]+)f, ([-.\d]+)f \}', header)
+        *walk, window = [tuple(map(float, v)) for v in vectors]
+        berth = saltvik.fishing_berth(site)
+        c, s = saltvik.V.right(berth['heading'])
+
+        def local(point):
+            x, y, z = point
+            x, z = world.frame_xz(x, z)
+            dx, dz = x - berth['x'], z - berth['z']
+            return (round(dx*c + dz*s, 4), round(y - berth['deck'], 4),
+                    round(-dx*s + dz*c, 4))
+
+        floors, walls, ends = [], [], []
+
+        def face(a, b, d, e, colour):
+            (x, X), (y, Y), (z, Z) = [(min(axis), max(axis))
+                                       for axis in zip(*map(local, (a, b, d, e)))]
+            if y == Y and y >= 0:
+                floors.append((x, X, z, Z, y))
+            if x == X and Y > y:
+                walls.append((x, y, Y, z, Z))
+            if z == Z and Y > y:
+                ends.append((z, y, Y, x, X))
+
+        row, home = saltvik.fisher_home(site)
+        finger = next(d for d in site.docks if math.dist(d[0], (berth['x'], berth['z'])) < 3)
+        with patch.object(world, 'quad', face):
+            saltvik.dock(world, *finger, None)
+            saltvik.dock(world, *row['wharf'], row)
+            world.draw_shed(site, site.sheds.index(home), home)
+
+        self.assertEqual(walk[0], (2.6, 0, .85))
+        u, y, v = walk[-1]
+        self.assertIn((u, y, y+2.5, round(v-.61, 4), round(v+.61, 4)), walls)
+        u, y, v = window
+        self.assertIn((u, round(y-.635, 4), round(y+.635, 4), round(v-.54, 4),
+                       round(v+.54, 4)), walls)
+
+        for path in (walk, walk[::-1]):
+            for a, b in zip(path, path[1:]):
+                self.assertLessEqual(abs(a[1]-b[1]), .201)
+                count = math.ceil(math.dist(a, b) / .05)
+                for i in range(count+1):
+                    u, h, v = (p+(q-p)*i/count for p, q in zip(a, b))
+                    top = max((y for x, X, z, Z, y in floors
+                               if x-.001 <= u <= X+.001 and z-.001 <= v <= Z+.001
+                               and y <= h+1.9), default=-1)
+                    self.assertLessEqual(abs(top-h), .201, (u, h, v, top))
+                    # The door itself is the endpoint. Allow the risers underfoot.
+                    self.assertFalse(any(abs(x-u) < .03 and z <= v <= Z
+                                         and y < h+1.9 and Y > h+.21 and x < walk[-1][0]
+                                         for x, y, Y, z, Z in walls), (u, h, v))
+                    self.assertFalse(any(abs(z-v) < .03 and x <= u <= X
+                                         and y < h+1.9 and Y > h+.21
+                                         for z, y, Y, x, X in ends), (u, h, v))
+
     def test_saltvik_layout(self):
         recipe = world_recipe.load(RECIPES / 'lofoten.json')
         world = bake.AtlasWorld(22, 8, recipe=recipe)
@@ -554,6 +639,7 @@ class LofotenBake(unittest.TestCase):
         site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
         self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
+        self.check_home_walk(world, site)
         # The first 11 segments join the wharves. Every spur ends at one front step.
         self.assertEqual({h['door'] for h in site.houses}, {b for _, b in site.paths[11:]})
         for a, b in site.paths:
@@ -585,7 +671,7 @@ class LofotenBake(unittest.TestCase):
         control = self.root / 'world.pack'
         shutil.copyfile(BASE, control)
         for directory in (control.parent, trial.parent):
-            shutil.copy(SHIPPED.with_name('water_atlas.bin'), directory)
+            shutil.copy(BASE.with_name('water_atlas.bin'), directory)
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / recipe))
         world.shaped_heights()
         sidecar = self.root / 'trial.terrain'

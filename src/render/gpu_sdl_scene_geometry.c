@@ -70,6 +70,8 @@ void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
     memset(scene->shore_foam, 0, sizeof(scene->shore_foam));
     gpu_sdl_mesh_destroy(dev, scene->map_water);
     scene->map_water = NULL;
+    gpu_sdl_mesh_destroy(dev, scene->horizon_water);
+    scene->horizon_water = NULL;
     gpu_sdl_mesh_destroy(dev, scene->corner_opaque);
     scene->corner_opaque = NULL;
     gpu_sdl_mesh_destroy(dev, scene->corner_emissive);
@@ -753,6 +755,16 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         }
     } else {
         vlist_destroy(&map_water_list);
+    }
+    if (scenery->map->ocean) {
+        BoatHorizon storage;
+        Mesh3D sea = boat_water_horizon(&storage, scenery->map);
+        scene->horizon_water
+            = gpu_sdl_mesh_upload_mesh3d(scene->device, &sea, NULL, 0, GPU_SDL_NORMAL_FLAT);
+        if (!scene->horizon_water) {
+            gpu_sdl_scene_clear_bound_scenery(scene);
+            return false;
+        }
     }
 
     if (!build_corner_meshes(scene, scenery)) {

@@ -156,6 +156,12 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**At the edge of Lofoten.** You can sail around the islands in open water.
+A line of linked floats with taller orange lights marks the limit. The sea
+continues to the horizon beyond it. Approach at an angle to glide along the
+line. Head straight for it and the boat slows to a stop. Steer away or reverse
+to head back out.
+
 **Watch the Saltvik fishing trip.** A skiff leaves the five-cabin pier 48 seconds
 into the outing. By default it fishes from about 71 to 82 seconds, then returns
 at 105 seconds. Watch for the red float, then follow the blue box from
@@ -168,19 +174,25 @@ A full landing can keep the skiff tied up with fish still aboard.
 Every two minutes the fisher can choose the near ground, the far ground or a
 wait at the pier. A second cast is possible if daylight and hold space allow.
 By default the second trip stops closer to the pier at about 184 seconds.
-The fisher sits down at 18:00 (225 seconds in) and rests until 06:00.
+At 18:00 (225 seconds in), the fisher leaves the skiff and walks to the red
+cabin with the green door. Watch the window to the right of the door. It
+lights up for 30 seconds after the fisher goes inside. The fisher walks
+back before sunrise and boards at 06:00.
 The worker keeps tending the catch overnight. After 120 departure opportunities
 the skiff stays tied up. Its hull is solid, so leave room for it to turn.
 The crew works independently of you.
 
 For a closer look, start alongside the fishing spot or near the pier with the
 [world clock](COMMAND_LINE.md#rendering-captures-and-profiling) already running.
-Run either line and leave the throttle alone to watch, or take the helm and explore.
+The last two starts show the crossing to the pier and the arrival home.
+Leave the throttle alone to watch, or take the helm and explore.
 Hold Backspace for one second to restart at the same clock.
 
 ```sh
 ./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 69 --start -11,-138,-80
 ./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 101 --start -60,-123,-167
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 223 --start -55,-119,166
+./build/wake_velocity --no-audio --world lofoten --camera-distance 8 --camera-height 4 --clock 240 --start -45,-96,-132
 ```
 
 The **F10** panel in Saltvik shows the current fishing ground,

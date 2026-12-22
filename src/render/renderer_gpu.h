@@ -126,6 +126,7 @@ typedef struct {
     WaterfrontGpuTiled facades;
     WaterfrontGpuTiled roofs;
     WaterfrontGpuTiled quay; // All ground materials, including authored pavement tops.
+    Mesh horizon; // Presentation sea outside an ocean crop.
     Mesh water; // The map water's first index range (all of it unless it is large).
     Mesh *water_more; // Further ranges, drawn only while water is still the bound map's.
     int water_more_count;

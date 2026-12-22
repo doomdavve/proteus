@@ -734,6 +734,20 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
         stats->water_draw_calls++;
         stats->instances++;
         stats->triangles += scene->map_water->index_count / 3u;
+
+        if (scene->horizon_water && scene->horizon_water->index_count > 0) {
+            SDL_GPUBufferBinding hvbuf
+                = { .buffer = scene->horizon_water->vertex_buffer, .offset = 0 };
+            SDL_GPUBufferBinding hibuf
+                = { .buffer = scene->horizon_water->index_buffer, .offset = 0 };
+            SDL_BindGPUVertexBuffers(pass, 0, &hvbuf, 1);
+            SDL_BindGPUIndexBuffer(pass, &hibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            SDL_DrawGPUIndexedPrimitives(pass, scene->horizon_water->index_count, 1, 0, 0, 0);
+            stats->draw_calls++;
+            stats->water_draw_calls++;
+            stats->instances++;
+            stats->triangles += scene->horizon_water->index_count / 3u;
+        }
     }
 
     // Pass 2 (or 0 in basin): near wave patch or full basin water mesh.

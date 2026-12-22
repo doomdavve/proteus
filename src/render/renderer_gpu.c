@@ -1245,6 +1245,11 @@ static bool build_city(const WaterfrontScenery *scenery, WaterfrontGpuTiled *cit
     ok = tiled_builder_finish(&builders[CITY_SURFACE_ROOF], roofs, STATIC_MAPPED) && ok;
     ok = tiled_builder_finish(&builders[CITY_SURFACE_QUAY], quay, STATIC_GROUND) && ok;
     ok = builder_finish_water(&water_builder, scene) && ok;
+    if (ok && scenery->map->ocean) {
+        BoatHorizon storage;
+        Mesh3D sea = boat_water_horizon(&storage, scenery->map);
+        ok = build_source_mesh(&scene->horizon, &sea);
+    }
     return ok;
 failed:
     for (size_t i = 0; i < sizeof(builders) / sizeof(builders[0]); ++i)
@@ -1909,6 +1914,7 @@ static void unbind_map(WaterfrontGpuScene *scene)
     tiled_destroy(&scene->facades);
     tiled_destroy(&scene->roofs);
     tiled_destroy(&scene->quay);
+    unload_mesh(&scene->horizon);
     unload_mesh(&scene->water);
     for (int i = 0; i < scene->water_more_count; ++i)
         unload_mesh(&scene->water_more[i]);
@@ -3989,6 +3995,8 @@ static void draw_water(
     SetShaderValue(scene->water_shader, location, &pass, SHADER_UNIFORM_INT);
     if (scene->water.vaoId)
         submit(scene->water, scene->water_material, MatrixIdentity(), WATERFRONT_GPU_GROUP_WATER);
+    if (scene->horizon.vaoId && scene->water.vaoId == scene->water_head)
+        submit(scene->horizon, scene->water_material, MatrixIdentity(), WATERFRONT_GPU_GROUP_WATER);
     if (water_more_bound(scene))
         for (int i = 0; i < scene->water_more_count; ++i)
             submit(scene->water_more[i], scene->water_material, MatrixIdentity(),

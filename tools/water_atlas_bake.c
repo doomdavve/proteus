@@ -178,7 +178,8 @@ static unsigned char *bake(const BoatMapDescription *description, float spacing,
         for (int i = 0; i < r.width; ++i) {
             float x = r.origin_x + (i + .5f) * spacing, z = r.origin_z + (j + .5f) * spacing;
             // Collision queries take simulation X, the renderer's negated.
-            r.water[(size_t)j * r.width + i] = boat_map_water(&map, (BoatVec2) { -x, z }, 0);
+            r.water[(size_t)j * r.width + i]
+                = boat_map_physical_water(&map, (BoatVec2) { -x, z }, 0);
         }
     size_t water_texels = 0;
     double shelter_sum = 0, chop_sum = 0;

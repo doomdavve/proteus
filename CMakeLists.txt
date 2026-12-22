@@ -118,6 +118,7 @@ endif()
 add_subdirectory(apps/boat_server)
 add_subdirectory(apps/cargo_sandbox)
 add_subdirectory(apps/dance_study)
+add_subdirectory(prototypes)
 
 add_custom_target(proteus_assets
   COMMAND ${CMAKE_COMMAND} -E copy_directory

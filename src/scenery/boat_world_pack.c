@@ -1109,6 +1109,15 @@ static void fill_map(Reader *r, BoatWorldPack *pack, const SceneryCounts *c, con
     pack->map = (BoatMapDescription) {
         .mesh = &pack->water, .bridge_first_triangle = c->water, .generated = &pack->world
     };
+    // Seed 22 revision 7 also has earlier crops. Only the extended Lofoten grid
+    // provides the surveyed 320 m band. Do not opt old packs in by name.
+    const BoatGeneratedGround *g = &pack->world.ground;
+    const BoatGeneratedIdentity *id = &pack->world.identity;
+    if (id->seed_set && id->seed == 22 && id->recipe == 7 && g->columns == 232 && g->rows == 232
+        && g->step == 32 && g->x0 == -1296 && g->z0 == -3392) {
+        static const BoatOceanLimit ocean = { { 2400, 304 }, 3600, 192, 96 };
+        pack->map.ocean = &ocean;
+    }
     pack->surface
         = (BoatMapDescription) { .mesh = &pack->surface_mesh, .bridge_first_triangle = drawn };
     pack->world.map = &pack->map;

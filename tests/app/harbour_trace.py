@@ -120,6 +120,13 @@ assert check_view(events, 34560, "resting")["skipped"] == 1
 dawn = check_view(events, 81000, "moored", "none", "--lighting-hour", "23")
 assert dawn["local"] == "06:00" and dawn["daylight_ticks"] == 54000 and dawn["skipped"] == 4
 check_view(events, 92160, "trip", "far")
+for second, phase, lit in [(225, "walk home", False), (249, "indoors", True),
+                           (279, "indoors", False), (651, "walk back", False),
+                           (675, "aboard", False)]:
+    live = check_view(events, second * 120, "moored" if phase == "aboard" else "resting")
+    replay = json.loads(run(*world, "--harbour-trace", str(second)).splitlines()[-1])
+    for state in (live, replay):
+        assert (state["routine"], state["window_lit"]) == (phase, lit)
 
 run(*trace, "--harbour-inspect", fail=True)
 run("--harbour-inspect", fail=True)

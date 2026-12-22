@@ -19,7 +19,8 @@ static BoatVec3 crane_point(float x, float y, float z)
 static void beam(Renderer3D *r, BoatVec3 a, BoatVec3 b, float width, float depth)
 {
     BoatVec3 direction = boat_vec3_norm(boat_vec3_sub(b, a));
-    BoatVec3 reference = fabsf(direction.y) > 0.9f ? (BoatVec3) { 1, 0, 0 } : (BoatVec3) { 0, 1, 0 };
+    BoatVec3 reference
+        = fabsf(direction.y) > 0.9f ? (BoatVec3) { 1, 0, 0 } : (BoatVec3) { 0, 1, 0 };
     BoatVec3 right
         = boat_vec3_scale(boat_vec3_norm(boat_vec3_cross(reference, direction)), width / 2);
     BoatVec3 up = boat_vec3_scale(boat_vec3_norm(boat_vec3_cross(direction, right)), depth / 2);
@@ -74,7 +75,8 @@ static void crane(Renderer3D *r, const WaterfrontScenery *scenery)
     beam(r, crane_point(2, 48, 0), crane_point(8, 48, 0), 1.5f, 1.5f);
 }
 
-static void glow_quad(Renderer3D *r, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec3 d, BoatColor color)
+static void glow_quad(
+    Renderer3D *r, BoatVec3 a, BoatVec3 b, BoatVec3 c, BoatVec3 d, BoatColor color)
 {
     BoatVec3 vertices[] = { a, b, c, d };
     Triangle3D triangles[] = { { { 0, 1, 2 }, color }, { { 0, 2, 3 }, color } };
@@ -140,8 +142,9 @@ static void windows(Renderer3D *r, const BoatMapDescription *map, const unsigned
             for (int column = 0; 2.5f + column * 4 < length - 1.5f; ++column) {
                 unsigned int seed = waterfront_window_seed(i, column, floor);
                 BoatColor color = window_color(seed, lighting);
-                BoatVec3 p = boat_vec3_add(boat_vec3_add(a, boat_vec3_scale(along, 2.5f + column * 4)),
-                    boat_vec3_scale(normal, .035f));
+                BoatVec3 p
+                    = boat_vec3_add(boat_vec3_add(a, boat_vec3_scale(along, 2.5f + column * 4)),
+                        boat_vec3_scale(normal, .035f));
                 p.y = a.y + 1.5f + floor * 3.2f;
                 BoatVec3 q = boat_vec3_add(p, boat_vec3_scale(along, floor == 0 ? 2.2f : 1.5f));
                 BoatVec3 up = { 0, floor == 0 ? 1.9f : 1.5f, 0 };
@@ -207,7 +210,8 @@ static void facade_windows(
         float dx = fmaxf(fmaxf(building->min.x - eye.x, eye.x - building->max.x), 0);
         float dz = fmaxf(fmaxf(building->min.z - eye.z, eye.z - building->max.z), 0);
         if (dx * dx + dz * dz > range * range
-            || !renderer3d_box_visible(r, boat_vec3_sub_value(building->min, BUILDING_WINDOW_MARGIN),
+            || !renderer3d_box_visible(r,
+                boat_vec3_sub_value(building->min, BUILDING_WINDOW_MARGIN),
                 boat_vec3_add_value(building->max, BUILDING_WINDOW_MARGIN)))
             continue;
         for (size_t f = 0; f < building->facade_count; ++f) {
@@ -236,7 +240,8 @@ static void waterline_details(Renderer3D *r, const WaterfrontScenery *scenery)
             continue;
         Triangle3D triangles[12];
         for (int f = 0; f < 12; ++f)
-            triangles[f] = (Triangle3D) { { faces[f][0], faces[f][1], faces[f][2] }, boxes[i].color };
+            triangles[f]
+                = (Triangle3D) { { faces[f][0], faces[f][1], faces[f][2] }, boxes[i].color };
         Mesh3D mesh = { boxes[i].vertices, triangles, 12 };
         renderer3d_draw_mesh(r, &mesh, (Transform3D) { .scale = { 1, 1, 1 } });
     }
@@ -317,6 +322,25 @@ bool waterfront_draw_boating(Renderer3D *r, const WaterfrontScenery *scenery, Bo
     // off their wall, so the test grows each tile's box by more than that.
     const BoatMapTiles *tiles = &scenery->tiles;
     const Mesh3D *city = scenery->full->mesh;
+    if (scenery->map->ocean) {
+        BoatHorizon storage;
+        Mesh3D sea = boat_water_horizon(&storage, scenery->map);
+        Transform3D identity = { .scale = { 1, 1, 1 } };
+        if (omit_water) {
+            // Match displaced water's level-surface shade at the seam.
+            for (size_t i = 0; i < sea.triangle_count; ++i)
+                storage.triangles[i].color = (BoatColor) { 42, 75, 98, 255 };
+            BoatVec3 tint = r->emissive_tint;
+            r->emissive_tint = lighting->water;
+            renderer3d_draw_emissive_mesh(r, &sea, identity);
+            r->emissive_tint = tint;
+        } else {
+            BoatVec3 tint = r->tint;
+            r->tint = boat_vec3_mul(tint, lighting->water);
+            renderer3d_draw_mesh(r, &sea, identity);
+            r->tint = tint;
+        }
+    }
     if (!omit_water) {
         Mesh3D water = *city;
         water.triangle_count = tiles->water_count;
