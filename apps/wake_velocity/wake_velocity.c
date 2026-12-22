@@ -2004,6 +2004,7 @@ static int study(int argc, char **argv)
         window_owned = true;
         app_window = (WakeWindow) { 0 };
     }
+    app_window.unattended = hidden || frame_limit > 0;
     bool nordic_water = gpu_enabled && water_style != WATER_CLASSIC && supports_nordic(location);
     bool nordic_harbour = nordic_water && location->id == BOAT_LOCATION_OUTER;
     WakeSdlConfig sdl_config = {

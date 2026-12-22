@@ -866,9 +866,16 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     Release, visible 600-frame outer demo at default settings on a 120 Hz display, two runs: frame
     interval p50/p95/p99 8.32/9.07/9.29 and 8.32/9.11/9.36 ms, one first frame of 107 to 116 ms.
     Reports use a hidden window, so that build had one line changed to show it.
-    *Open:* the user's manual check of the title, real keyboard and mouse, and audible sound;
-    compiling and running on Windows and Linux; tests with visible windows need the desktop focus; the changed CI steps, which have not run; a lost
-    GPU device ends the session or title instead of being recreated.
+    *Follow-up (2026-12-23):* `--frames` and hidden runs now count as focused
+    (`WakeWindow.unattended`), so scripted runs don't pause behind another window. The Mac's lid was
+    closed during the full rerun: 736 of 754 passed. `harbour_trace` timed out across the sleep and
+    passed alone (78 s). The other 17 are OpenGL tests that open a raylib window, which needs a
+    display; two were retried without one and failed the same way. They need a rerun with the lid
+    open. The six SDL window tests, `wake_velocity_work_gpu` included, passed four times in a row with
+    no display or focus.
+    *Open:* that OpenGL rerun; the user's manual check of the title, real keyboard and mouse, and audible sound;
+    compiling and running on Windows and Linux; the changed CI steps, which have not run; a lost GPU
+    device ends the session or title instead of being recreated.
 - **RE4.2 PCM/device (`SDL_AudioStream`):** Isolate stream/device lifecycle, format/rate
   conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`
   on SDL3 `SDL_AudioStream` (`miniaudio` as documented fallback if needed). Route SunVox output

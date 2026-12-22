@@ -29,8 +29,7 @@ void wake_window_refresh(WakeWindow *window)
     window->display_scale = state->display_scale;
     window->refresh_rate = proteus_sdl_shell_refresh_rate(shell);
     window->frame_time = frame_time;
-    // A hidden window never gets the focus, and its scripted run must not pause for that.
-    window->focused = state->focused || host->hidden;
+    window->focused = state->focused || window->unattended;
     window->minimized = state->minimized;
     window->fullscreen = proteus_sdl_shell_fullscreen(shell);
     window->closing = state->quit_requested;

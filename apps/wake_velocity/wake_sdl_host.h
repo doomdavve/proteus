@@ -20,7 +20,6 @@ typedef struct WakeSdlHost {
     GpuSdlUi *ui;
     BoatUiFonts fonts;
     bool frame_open;
-    bool hidden;
 } WakeSdlHost;
 
 // A HIDDEN window has a fixed size. NULL with the reason in ERROR when no window or device opens.

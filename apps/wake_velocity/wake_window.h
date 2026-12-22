@@ -22,6 +22,9 @@ typedef struct WakeWindow {
     // Set by the game: a text field (the console, a title field) takes the typed characters. Only
     // then may the window use the system's text input, which can hold back keys.
     bool text_input;
+    // Set by the game: a scripted run (--frames, a hidden window) counts as focused, so it doesn't
+    // pause when another window has the focus.
+    bool unattended;
 } WakeWindow;
 
 // Start a frame: take the input since the last one and update the rest. Every press, character
