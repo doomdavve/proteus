@@ -212,15 +212,18 @@ if(NOT EMSCRIPTEN)
 
   # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
   add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
+  add_dependencies(validate_gpu_sdl proteus_assets)
   target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
   target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
   target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
   set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
   if(PROTEUS_GPU_TESTS)
     add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
     set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
       PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
   endif()
 endif()

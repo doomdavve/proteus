@@ -51,11 +51,12 @@ target_link_libraries(proteus_gpu PUBLIC proteus_render)
 target_compile_options(proteus_gpu PRIVATE ${PROTEUS_WARNINGS})
 
 if(NOT EMSCRIPTEN)
-  # Raylib-free SDL_GPU 3D+2D graphics backend over proteus_sdl_shell (RE3.2-RE3.4).
-  # Shaders are compiled offline via tools/compile_sdl_shaders.py into gpu_sdl_shaders_gen.{h,c}.
+  # Raylib-free SDL_GPU 3D+2D graphics backend over proteus_sdl_shell (RE3.2-RE3.5).
+  # Shaders are compiled offline via tools/compile_sdl_shaders.py into assets/shaders/sdl/generated/
+  # and described by metadata in gpu_sdl_shaders_gen.h.
   add_library(proteus_gpu_sdl STATIC
     gpu_sdl_math.c gpu_sdl_math.h
-    gpu_sdl_shaders_gen.c gpu_sdl_shaders_gen.h
+    gpu_sdl_shaders_gen.h
     gpu_sdl_device.c gpu_sdl_device.h
     gpu_sdl_mesh.c gpu_sdl_mesh.h
     gpu_sdl_wake_stamp.c gpu_sdl_wake_stamp.h

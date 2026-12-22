@@ -38,59 +38,170 @@ void gpu_sdl_device_set_error(GpuSdlDevice *device, const char *context)
     write_error_buf(device->error, sizeof(device->error), context, sdl_err);
 }
 
+static bool join_shader_path(
+    char *out, size_t out_size, const char *dir, const char *subdir, const char *filename)
+{
+    if (!out || out_size == 0 || !filename || !filename[0]) {
+        return false;
+    }
+    int n = 0;
+    if (dir && dir[0] != '\0') {
+        size_t dlen = strlen(dir);
+        bool has_sep = (dir[dlen - 1u] == '/' || dir[dlen - 1u] == '\\');
+        if (subdir && subdir[0] != '\0') {
+            n = snprintf(out, out_size, has_sep ? "%s%s/%s" : "%s/%s/%s", dir, subdir, filename);
+        } else {
+            n = snprintf(out, out_size, has_sep ? "%s%s" : "%s/%s", dir, filename);
+        }
+    } else if (subdir && subdir[0] != '\0') {
+        n = snprintf(out, out_size, "%s/%s", subdir, filename);
+    } else {
+        n = snprintf(out, out_size, "%s", filename);
+    }
+    return n > 0 && (size_t)n < out_size;
+}
+
+static void *try_load_shader_path(
+    GpuSdlDevice *device, const char *path, size_t *out_size, bool *out_fatal)
+{
+    SDL_PathInfo pinfo = { 0 };
+    if (!SDL_GetPathInfo(path, &pinfo) || pinfo.type != SDL_PATHTYPE_FILE) {
+        return NULL;
+    }
+    size_t file_size = 0;
+    void *data = SDL_LoadFile(path, &file_size);
+    if (!data) {
+        gpu_sdl_device_set_error(device, path);
+        *out_fatal = true;
+        return NULL;
+    }
+    if (file_size == 0) {
+        SDL_free(data);
+        write_error_buf(device->error, sizeof(device->error), "empty shader file", path);
+        *out_fatal = true;
+        return NULL;
+    }
+    *out_size = file_size;
+    return data;
+}
+
+static void *load_shader_binary(GpuSdlDevice *device, const char *filename, size_t *out_size)
+{
+    if (!device || !filename || !filename[0] || !out_size) {
+        return NULL;
+    }
+    *out_size = 0;
+
+    char candidate[4096];
+    bool fatal = false;
+
+    if (device->shader_dir && device->shader_dir[0] != '\0'
+        && join_shader_path(candidate, sizeof(candidate), device->shader_dir, NULL, filename)) {
+        void *data = try_load_shader_path(device, candidate, out_size, &fatal);
+        if (data || fatal) {
+            return data;
+        }
+    }
+
+    const char *asset_dir = getenv("PROTEUS_ASSET_DIR");
+    if (asset_dir && asset_dir[0] != '\0'
+        && join_shader_path(
+            candidate, sizeof(candidate), asset_dir, "shaders/sdl/generated", filename)) {
+        void *data = try_load_shader_path(device, candidate, out_size, &fatal);
+        if (data || fatal) {
+            return data;
+        }
+    }
+
+    if (join_shader_path(
+            candidate, sizeof(candidate), NULL, "assets/shaders/sdl/generated", filename)) {
+        void *data = try_load_shader_path(device, candidate, out_size, &fatal);
+        if (data || fatal) {
+            return data;
+        }
+    }
+
+    const char *base_path = SDL_GetBasePath();
+    if (base_path && base_path[0] != '\0') {
+        static const char *const base_subdirs[3] = {
+            "assets/shaders/sdl/generated",
+            "../Resources/assets/shaders/sdl/generated",
+            "../assets/shaders/sdl/generated",
+        };
+        for (size_t i = 0; i < 3; ++i) {
+            if (join_shader_path(
+                    candidate, sizeof(candidate), base_path, base_subdirs[i], filename)) {
+                void *data = try_load_shader_path(device, candidate, out_size, &fatal);
+                if (data || fatal) {
+                    return data;
+                }
+            }
+        }
+    }
+
+    write_error_buf(device->error, sizeof(device->error),
+        "compiled SDL shader not found in asset search paths", filename);
+    return NULL;
+}
+
 SDL_GPUShader *gpu_sdl_create_shader_bundle(GpuSdlDevice *device, GpuSdlShaderId id)
 {
     if (!device || !device->gpu) {
         return NULL;
     }
-    const GpuSdlShaderBlob *blob = gpu_sdl_shader_blob(id);
-    if (!blob) {
+    const GpuSdlShaderBundleMeta *meta = gpu_sdl_shader_bundle_meta(id);
+    if (!meta) {
         write_error_buf(device->error, sizeof(device->error), "invalid shader bundle ID", "");
         return NULL;
     }
-    SDL_GPUShaderFormat supported = SDL_GetGPUShaderFormats(device->gpu);
+
     SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_INVALID;
-    const uint8_t *code = NULL;
-    size_t code_size = 0;
+    const char *filename = NULL;
     const char *entrypoint = NULL;
 
-    if ((supported & SDL_GPU_SHADERFORMAT_MSL) != 0 && blob->msl && blob->msl_size > 0) {
+    if ((device->info.shader_formats & GPU_SDL_SHADER_MSL) != 0 && meta->msl_file
+        && meta->msl_size > 0) {
         format = SDL_GPU_SHADERFORMAT_MSL;
-        code = blob->msl;
-        code_size = blob->msl_size;
-        entrypoint = blob->msl_entrypoint;
-    } else if ((supported & SDL_GPU_SHADERFORMAT_SPIRV) != 0 && blob->spirv
-        && blob->spirv_size > 0) {
+        filename = meta->msl_file;
+        entrypoint = meta->msl_entrypoint;
+    } else if ((device->info.shader_formats & GPU_SDL_SHADER_SPIRV) != 0 && meta->spirv_file
+        && meta->spirv_size > 0) {
         format = SDL_GPU_SHADERFORMAT_SPIRV;
-        code = blob->spirv;
-        code_size = blob->spirv_size;
-        entrypoint = blob->spirv_entrypoint;
-    } else if ((supported & SDL_GPU_SHADERFORMAT_DXIL) != 0 && blob->dxil && blob->dxil_size > 0) {
+        filename = meta->spirv_file;
+        entrypoint = meta->spirv_entrypoint;
+    } else if ((device->info.shader_formats & GPU_SDL_SHADER_DXIL) != 0 && meta->dxil_file
+        && meta->dxil_size > 0) {
         format = SDL_GPU_SHADERFORMAT_DXIL;
-        code = blob->dxil;
-        code_size = blob->dxil_size;
-        entrypoint = blob->dxil_entrypoint;
+        filename = meta->dxil_file;
+        entrypoint = meta->dxil_entrypoint;
     } else {
         write_error_buf(device->error, sizeof(device->error),
-            "no compatible shader payload in bundle for device", blob->name);
+            "no compatible shader payload in bundle for device", meta->name);
+        return NULL;
+    }
+
+    size_t code_size = 0;
+    void *code = load_shader_binary(device, filename, &code_size);
+    if (!code) {
         return NULL;
     }
 
     SDL_GPUShaderCreateInfo info = {
         .code_size = code_size,
-        .code = code,
+        .code = (const Uint8 *)code,
         .entrypoint = entrypoint,
         .format = format,
-        .stage = blob->stage == GPU_SDL_STAGE_VERTEX ? SDL_GPU_SHADERSTAGE_VERTEX
+        .stage = meta->stage == GPU_SDL_STAGE_VERTEX ? SDL_GPU_SHADERSTAGE_VERTEX
                                                      : SDL_GPU_SHADERSTAGE_FRAGMENT,
-        .num_samplers = blob->num_samplers,
-        .num_storage_textures = blob->num_storage_textures,
-        .num_storage_buffers = blob->num_storage_buffers,
-        .num_uniform_buffers = blob->num_uniform_buffers,
+        .num_samplers = meta->num_samplers,
+        .num_storage_textures = meta->num_storage_textures,
+        .num_storage_buffers = meta->num_storage_buffers,
+        .num_uniform_buffers = meta->num_uniform_buffers,
     };
     SDL_GPUShader *shader = SDL_CreateGPUShader(device->gpu, &info);
+    SDL_free(code);
     if (!shader) {
-        gpu_sdl_device_set_error(device, blob->name);
+        gpu_sdl_device_set_error(device, meta->name);
     }
     return shader;
 }
@@ -316,12 +427,23 @@ GpuSdlDevice *gpu_sdl_device_create(
     }
     device->window = window;
     device->present_flip_x = cfg.present_flip_x;
+    if (cfg.shader_dir && cfg.shader_dir[0] != '\0') {
+        size_t len = strlen(cfg.shader_dir);
+        device->shader_dir = malloc(len + 1u);
+        if (!device->shader_dir) {
+            write_error_buf(error_buf, error_size, "out of memory copying shader_dir", "");
+            free(device);
+            return NULL;
+        }
+        memcpy(device->shader_dir, cfg.shader_dir, len + 1u);
+    }
 
     SDL_GPUShaderFormat requested_formats
         = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL;
     device->gpu = SDL_CreateGPUDevice(requested_formats, cfg.debug_mode, NULL);
     if (!device->gpu) {
         write_error_buf(error_buf, error_size, "SDL_CreateGPUDevice", SDL_GetError());
+        free(device->shader_dir);
         free(device);
         return NULL;
     }
@@ -329,6 +451,7 @@ GpuSdlDevice *gpu_sdl_device_create(
     if (!SDL_ClaimWindowForGPUDevice(device->gpu, window)) {
         write_error_buf(error_buf, error_size, "SDL_ClaimWindowForGPUDevice", SDL_GetError());
         SDL_DestroyGPUDevice(device->gpu);
+        free(device->shader_dir);
         free(device);
         return NULL;
     }
@@ -509,6 +632,7 @@ void gpu_sdl_device_destroy(GpuSdlDevice *device)
         }
         SDL_DestroyGPUDevice(device->gpu);
     }
+    free(device->shader_dir);
     free(device);
 }
 

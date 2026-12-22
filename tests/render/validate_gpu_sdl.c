@@ -64,15 +64,37 @@ static void mul_mat4_vec4(BoatMat4 m, const float v[4], float out[4])
     out[3] = m.m3 * v[0] + m.m7 * v[1] + m.m11 * v[2] + m.m15 * v[3];
 }
 
+static int check_shader_file_bytes(
+    const char *filename, size_t expected_size, const uint8_t *magic, size_t magic_len)
+{
+    char path[512];
+    int n = snprintf(path, sizeof(path), "assets/shaders/sdl/generated/%s", filename);
+    CHECK(n > 0 && (size_t)n < sizeof(path));
+    FILE *f = fopen(path, "rb");
+    CHECK(f != NULL);
+    CHECK(fseek(f, 0, SEEK_END) == 0);
+    long sz = ftell(f);
+    CHECK(sz > 0 && (size_t)sz == expected_size);
+    if (magic && magic_len > 0) {
+        uint8_t hdr[8] = { 0 };
+        CHECK(magic_len <= sizeof(hdr));
+        CHECK(fseek(f, 0, SEEK_SET) == 0);
+        CHECK(fread(hdr, 1, magic_len, f) == magic_len);
+        CHECK(memcmp(hdr, magic, magic_len) == 0);
+    }
+    fclose(f);
+    return 0;
+}
+
 static int test_shader_bundle_metadata(void)
 {
     CHECK(GPU_SDL_SHADER_COUNT == 22);
-    CHECK(gpu_sdl_shader_blob(GPU_SDL_SHADER_COUNT) == NULL);
+    CHECK(gpu_sdl_shader_bundle_meta(GPU_SDL_SHADER_COUNT) == NULL);
 
     static const struct {
         GpuSdlShaderId id;
         const char *name;
-        GpuSdlShaderStageKind stage;
+        GpuSdlShaderStage stage;
         uint32_t samplers;
         uint32_t uniforms;
     } expected[GPU_SDL_SHADER_COUNT] = {
@@ -100,26 +122,46 @@ static int test_shader_bundle_metadata(void)
         { GPU_SDL_SHADER_FIXTURE_FRAG, "fixture.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
     };
 
+    static const uint8_t spirv_magic[4] = { 0x03, 0x02, 0x23, 0x07 };
+    static const uint8_t dxil_magic[4] = { 'D', 'X', 'B', 'C' };
+
     for (int i = 0; i < GPU_SDL_SHADER_COUNT; ++i) {
-        const GpuSdlShaderBlob *blob = gpu_sdl_shader_blob(expected[i].id);
-        CHECK(blob != NULL);
-        CHECK(strcmp(blob->name, expected[i].name) == 0);
-        CHECK(blob->stage == expected[i].stage);
-        CHECK(strcmp(blob->msl_entrypoint, "main0") == 0);
-        CHECK(strcmp(blob->spirv_entrypoint, "main") == 0);
-        CHECK(strcmp(blob->dxil_entrypoint, "main") == 0);
-        CHECK(blob->num_samplers == expected[i].samplers);
-        CHECK(blob->num_uniform_buffers == expected[i].uniforms);
-        CHECK(blob->num_storage_textures == 0u);
-        CHECK(blob->num_storage_buffers == 0u);
-        CHECK(blob->msl != NULL && blob->msl_size > 16u);
-        CHECK(blob->spirv != NULL && blob->spirv_size >= 20u);
-        CHECK(blob->dxil != NULL && blob->dxil_size >= 32u);
-        // SPIR-V magic number (0x07230203 little-endian) and DXBC/DXIL magic ("DXBC").
-        CHECK(blob->spirv[0] == 0x03 && blob->spirv[1] == 0x02 && blob->spirv[2] == 0x23
-            && blob->spirv[3] == 0x07);
-        CHECK(blob->dxil[0] == 'D' && blob->dxil[1] == 'X' && blob->dxil[2] == 'B'
-            && blob->dxil[3] == 'C');
+        const GpuSdlShaderBundleMeta *meta = gpu_sdl_shader_bundle_meta(expected[i].id);
+        CHECK(meta != NULL);
+        CHECK(strcmp(meta->name, expected[i].name) == 0);
+        CHECK(meta->stage == expected[i].stage);
+        CHECK(strcmp(meta->msl_entrypoint, "main0") == 0);
+        CHECK(strcmp(meta->spirv_entrypoint, "main") == 0);
+        CHECK(strcmp(meta->dxil_entrypoint, "main") == 0);
+        CHECK(meta->num_samplers == expected[i].samplers);
+        CHECK(meta->num_uniform_buffers == expected[i].uniforms);
+        CHECK(meta->num_storage_textures == 0u);
+        CHECK(meta->num_storage_buffers == 0u);
+        CHECK(meta->msl_file != NULL && meta->msl_size > 16u);
+        CHECK(meta->spirv_file != NULL && meta->spirv_size >= 20u);
+        CHECK(meta->dxil_file != NULL && meta->dxil_size >= 32u);
+
+        char expected_file[64];
+        snprintf(expected_file, sizeof(expected_file), "%s.msl", expected[i].name);
+        CHECK(strcmp(meta->msl_file, expected_file) == 0);
+        snprintf(expected_file, sizeof(expected_file), "%s.spv", expected[i].name);
+        CHECK(strcmp(meta->spirv_file, expected_file) == 0);
+        snprintf(expected_file, sizeof(expected_file), "%s.dxil", expected[i].name);
+        CHECK(strcmp(meta->dxil_file, expected_file) == 0);
+
+        if (check_shader_file_bytes(meta->msl_file, meta->msl_size, NULL, 0) != 0) {
+            return 1;
+        }
+        if (check_shader_file_bytes(
+                meta->spirv_file, meta->spirv_size, spirv_magic, sizeof(spirv_magic))
+            != 0) {
+            return 1;
+        }
+        if (check_shader_file_bytes(
+                meta->dxil_file, meta->dxil_size, dxil_magic, sizeof(dxil_magic))
+            != 0) {
+            return 1;
+        }
     }
     return 0;
 }

@@ -9,9 +9,7 @@
   "includes": [],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "581e0b2746016fb4aca7683ee9ad9fc2ae1cfb1834cedf261cc362100e4709fe",
-    "source": "src/render/gpu_sdl_shaders_gen.c",
-    "source_sha256": "3ae022853886a598d4bf0f3e2b27c70cc75ecfb0823453e9a833a09cd23706b2"
+    "header_sha256": "30364e187d4e196e4568c9b25b6bdb3aa03f08d24f8b1443ba1975ee512e188f"
   },
   "shaders": [
     {

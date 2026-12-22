@@ -4,12 +4,13 @@
 Compiles single-source HLSL shaders in assets/shaders/sdl/*.{vert,frag}.hlsl into
 checked-in MSL, SPIR-V, DXIL and JSON reflection payloads under
 assets/shaders/sdl/generated/, updates assets/shaders/sdl/generated/manifest.json,
-and emits src/render/gpu_sdl_shaders_gen.{h,c}.
+and emits the metadata-only header src/render/gpu_sdl_shaders_gen.h.
 
-Normal CMake builds never invoke shadercross: they compile the checked-in C bundle
-directly. Run with --check (used by CTest sdl_shaders_manifest) to verify all HLSL
-sources, generated binaries, reflection counts, manifest digests and C bundle match
-without needing a shadercross binary.
+Normal CMake builds never invoke shadercross: proteus_gpu_sdl loads the checked-in
+compiled binaries from assets/shaders/sdl/generated/ at runtime using the metadata in
+src/render/gpu_sdl_shaders_gen.h. Run with --check (used by CTest sdl_shaders_manifest)
+to verify all HLSL sources, generated binaries, reflection counts, manifest digests and
+generated header match without needing a shadercross binary.
 """
 
 from __future__ import annotations
@@ -114,10 +115,6 @@ def enum_name(shader_key: str) -> str:
     return "GPU_SDL_SHADER_" + shader_key.replace(".", "_").replace("-", "_").upper()
 
 
-def c_ident(shader_key: str, fmt: str) -> str:
-    return "gpu_sdl_shader_" + shader_key.replace(".", "_").replace("-", "_") + "_" + fmt
-
-
 def parse_reflection(json_path: Path) -> dict[str, int]:
     data = json.loads(json_path.read_text(encoding="utf-8"))
     refl: dict[str, int] = {}
@@ -129,24 +126,25 @@ def parse_reflection(json_path: Path) -> dict[str, int]:
     return refl
 
 
-def format_byte_array(symbol: str, payload: bytes) -> list[str]:
-    lines = [
-        "// clang-format off",
-        f"static const uint8_t {symbol}[{len(payload)}] = {{",
-    ]
-    per_line = 12
-    for offset in range(0, len(payload), per_line):
-        chunk = payload[offset : offset + per_line]
-        hexes = ", ".join(f"0x{b:02x}" for b in chunk)
-        lines.append(f"    {hexes},")
-    lines.append("};")
-    lines.append("// clang-format on")
+def wrap_c_fields(prefix: str, fields: list[str], suffix: str, indent: str = "            ") -> list[str]:
+    lines: list[str] = []
+    current = prefix
+    for idx, field in enumerate(fields):
+        sep = "" if idx == 0 else ", "
+        addition = f"{sep}{field}"
+        is_last = idx == len(fields) - 1
+        end = suffix if is_last else ""
+        if len(current) + len(addition) + len(end) <= 100:
+            current += addition
+        else:
+            lines.append(current + ",")
+            current = indent + field
+        if is_last:
+            lines.append(current + suffix)
     return lines
 
 
-def render_c_bundle(
-    entries: list[dict], gen_dir: Path
-) -> tuple[str, str]:
+def render_c_header(entries: list[dict]) -> str:
     header_lines = [
         "#ifndef PROTEUS_GPU_SDL_SHADERS_GEN_H",
         "#define PROTEUS_GPU_SDL_SHADERS_GEN_H",
@@ -167,14 +165,20 @@ def render_c_bundle(
             "    GPU_SDL_SHADER_COUNT,",
             "} GpuSdlShaderId;",
             "",
-            "typedef enum GpuSdlShaderStageKind {",
+            "typedef enum GpuSdlShaderStage {",
             "    GPU_SDL_STAGE_VERTEX = 0,",
             "    GPU_SDL_STAGE_FRAGMENT = 1,",
-            "} GpuSdlShaderStageKind;",
+            "} GpuSdlShaderStage;",
             "",
-            "typedef struct GpuSdlShaderBlob {",
+            "typedef struct GpuSdlShaderBundleMeta {",
             "    const char *name;",
-            "    GpuSdlShaderStageKind stage;",
+            "    GpuSdlShaderStage stage;",
+            "    const char *msl_file;",
+            "    size_t msl_size;",
+            "    const char *spirv_file;",
+            "    size_t spirv_size;",
+            "    const char *dxil_file;",
+            "    size_t dxil_size;",
             "    const char *msl_entrypoint;",
             "    const char *spirv_entrypoint;",
             "    const char *dxil_entrypoint;",
@@ -182,41 +186,15 @@ def render_c_bundle(
             "    uint32_t num_storage_textures;",
             "    uint32_t num_storage_buffers;",
             "    uint32_t num_uniform_buffers;",
-            "    const uint8_t *msl;",
-            "    size_t msl_size;",
-            "    const uint8_t *spirv;",
-            "    size_t spirv_size;",
-            "    const uint8_t *dxil;",
-            "    size_t dxil_size;",
-            "} GpuSdlShaderBlob;",
+            "} GpuSdlShaderBundleMeta;",
             "",
-            "const GpuSdlShaderBlob *gpu_sdl_shader_blob(GpuSdlShaderId id);",
-            "",
-            "#endif",
-            "",
+            "static inline const GpuSdlShaderBundleMeta *gpu_sdl_shader_bundle_meta(GpuSdlShaderId id)",
+            "{",
+            "    // clang-format off",
+            "    static const GpuSdlShaderBundleMeta SHADER_META[GPU_SDL_SHADER_COUNT] = {",
         ]
     )
 
-    source_lines = [
-        '// Generated by tools/compile_sdl_shaders.py from assets/shaders/sdl/*.hlsl.',
-        '// Do not edit by hand; re-run tools/compile_sdl_shaders.py to regenerate.',
-        "",
-        '#include "render/gpu_sdl_shaders_gen.h"',
-        "",
-    ]
-
-    for entry in entries:
-        key = entry["id"]
-        for fmt in ("msl", "spirv", "dxil"):
-            payload_path = gen_dir / Path(entry["outputs"][fmt]["path"]).name
-            raw = payload_path.read_bytes()
-            # Keep MSL text NUL-terminated for safety while reporting exact code_size.
-            if fmt == "msl":
-                raw = raw + b"\x00"
-            source_lines.extend(format_byte_array(c_ident(key, fmt), raw))
-            source_lines.append("")
-
-    source_lines.append("static const GpuSdlShaderBlob SHADER_BLOBS[GPU_SDL_SHADER_COUNT] = {")
     for entry in entries:
         key = entry["id"]
         refl = entry["reflection"]
@@ -225,46 +203,45 @@ def render_c_bundle(
             if entry["stage"] == "vertex"
             else "GPU_SDL_STAGE_FRAGMENT"
         )
-        msl_sym = c_ident(key, "msl")
-        spv_sym = c_ident(key, "spirv")
-        dxil_sym = c_ident(key, "dxil")
-        source_lines.extend(
-            [
-                f"    [{entry['enum_id']}] = {{",
-                f'        .name = "{key}",',
-                f"        .stage = {stage_enum},",
-                f'        .msl_entrypoint = "{entry["entrypoints"]["msl"]}",',
-                f'        .spirv_entrypoint = "{entry["entrypoints"]["spirv"]}",',
-                f'        .dxil_entrypoint = "{entry["entrypoints"]["dxil"]}",',
-                f"        .num_samplers = {refl['samplers']}u,",
-                f"        .num_storage_textures = {refl['storage_textures']}u,",
-                f"        .num_storage_buffers = {refl['storage_buffers']}u,",
-                f"        .num_uniform_buffers = {refl['uniform_buffers']}u,",
-                f"        .msl = {msl_sym},",
-                f"        .msl_size = {entry['outputs']['msl']['size']}u,",
-                f"        .spirv = {spv_sym},",
-                f"        .spirv_size = {entry['outputs']['spirv']['size']}u,",
-                f"        .dxil = {dxil_sym},",
-                f"        .dxil_size = {entry['outputs']['dxil']['size']}u,",
-                "    },",
-            ]
+        msl_file = Path(entry["outputs"]["msl"]["path"]).name
+        spv_file = Path(entry["outputs"]["spirv"]["path"]).name
+        dxil_file = Path(entry["outputs"]["dxil"]["path"]).name
+        fields = [
+            f'"{key}"',
+            stage_enum,
+            f'"{msl_file}"',
+            f"{entry['outputs']['msl']['size']}u",
+            f'"{spv_file}"',
+            f"{entry['outputs']['spirv']['size']}u",
+            f'"{dxil_file}"',
+            f"{entry['outputs']['dxil']['size']}u",
+            f'"{entry["entrypoints"]["msl"]}"',
+            f'"{entry["entrypoints"]["spirv"]}"',
+            f'"{entry["entrypoints"]["dxil"]}"',
+            f"{refl['samplers']}u",
+            f"{refl['storage_textures']}u",
+            f"{refl['storage_buffers']}u",
+            f"{refl['uniform_buffers']}u",
+        ]
+        header_lines.extend(
+            wrap_c_fields(f"        [{entry['enum_id']}] = {{ ", fields, " },")
         )
-    source_lines.extend(
+
+    header_lines.extend(
         [
-            "};",
-            "",
-            "const GpuSdlShaderBlob *gpu_sdl_shader_blob(GpuSdlShaderId id)",
-            "{",
+            "    };",
+            "    // clang-format on",
             "    if ((unsigned int)id >= (unsigned int)GPU_SDL_SHADER_COUNT) {",
             "        return NULL;",
             "    }",
-            "    return &SHADER_BLOBS[id];",
+            "    return &SHADER_META[id];",
             "}",
+            "",
+            "#endif",
             "",
         ]
     )
-
-    return "\n".join(header_lines), "\n".join(source_lines)
+    return "\n".join(header_lines)
 
 
 def resolve_shadercross(explicit: str | None) -> str:
@@ -287,7 +264,7 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
     gen_dir = shader_dir / "generated"
     gen_dir.mkdir(parents=True, exist_ok=True)
     header_path = root / "src/render/gpu_sdl_shaders_gen.h"
-    source_path = root / "src/render/gpu_sdl_shaders_gen.c"
+    legacy_source_path = root / "src/render/gpu_sdl_shaders_gen.c"
 
     shaders = discover_shaders(shader_dir)
     includes = discover_includes(shader_dir)
@@ -338,6 +315,12 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
             }
 
         refl = parse_reflection(gen_dir / f"{key}.json")
+        if refl["storage_textures"] != 0:
+            print(
+                f"{key}: unsupported storage_textures={refl['storage_textures']} (expected 0)",
+                file=sys.stderr,
+            )
+            return 1
         entries.append(
             {
                 "id": key,
@@ -360,11 +343,11 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
         if existing.is_file() and existing.name not in expected_gen_files:
             existing.unlink()
 
-    header_text, source_text = render_c_bundle(entries, gen_dir)
+    header_text = render_c_header(entries)
     header_bytes = header_text.encode("utf-8")
-    source_bytes = source_text.encode("utf-8")
     header_path.write_bytes(header_bytes)
-    source_path.write_bytes(source_bytes)
+    if legacy_source_path.exists():
+        legacy_source_path.unlink()
 
     manifest = {
         "schema_version": 1,
@@ -379,8 +362,6 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
         "c_bundle": {
             "header": header_path.relative_to(root).as_posix(),
             "header_sha256": sha256_bytes(header_bytes),
-            "source": source_path.relative_to(root).as_posix(),
-            "source_sha256": sha256_bytes(source_bytes),
         },
         "shaders": entries,
     }
@@ -389,7 +370,7 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
 
     print(
         f"compiled {len(entries)} SDL_GPU shaders -> {gen_dir.relative_to(root)} "
-        f"and {source_path.relative_to(root)}"
+        f"and {header_path.relative_to(root)}"
     )
     return 0
 
@@ -482,31 +463,42 @@ def check_all(root: Path) -> int:
                     problems.append(
                         f"{key}: reflection mismatch manifest={entry.get('reflection')} json={disk_refl}"
                     )
+                if disk_refl.get("storage_textures") != 0:
+                    problems.append(
+                        f"{key}: storage_textures={disk_refl.get('storage_textures')} (expected 0)"
+                    )
             except ValueError as exc:
                 problems.append(str(exc))
+        else:
+            problems.append(f"{key}: missing reflection JSON {json_path.name}")
 
     for disk_file in sorted(gen_dir.iterdir()):
         if disk_file.is_file() and disk_file.name not in expected_gen_files:
             problems.append(f"untracked file in generated dir: {disk_file.name}")
 
+    legacy_source = root / "src/render/gpu_sdl_shaders_gen.c"
+    if legacy_source.exists():
+        problems.append("legacy C shader blob still exists: src/render/gpu_sdl_shaders_gen.c")
+
     if not problems:
-        expected_h, expected_c = render_c_bundle(entries, gen_dir)
+        expected_h = render_c_header(entries)
         c_bundle = manifest.get("c_bundle", {})
-        for kind, expected_text in (("header", expected_h), ("source", expected_c)):
-            rel = c_bundle.get(kind)
-            if not rel:
-                problems.append(f"manifest missing c_bundle.{kind}")
-                continue
+        if "source" in c_bundle or "source_sha256" in c_bundle:
+            problems.append("manifest c_bundle still references removed source file")
+        rel = c_bundle.get("header")
+        if not rel:
+            problems.append("manifest missing c_bundle.header")
+        else:
             full = root / rel
             if not full.is_file():
-                problems.append(f"missing generated C file: {rel}")
-                continue
-            disk_bytes = full.read_bytes()
-            exp_bytes = expected_text.encode("utf-8")
-            if disk_bytes != exp_bytes:
-                problems.append(f"generated C file out of sync with generated/ blobs: {rel}")
-            if sha256_bytes(disk_bytes) != c_bundle.get(f"{kind}_sha256"):
-                problems.append(f"manifest sha256 mismatch for {rel}")
+                problems.append(f"missing generated C header: {rel}")
+            else:
+                disk_bytes = full.read_bytes()
+                exp_bytes = expected_h.encode("utf-8")
+                if disk_bytes != exp_bytes:
+                    problems.append(f"generated C header out of sync with manifest: {rel}")
+                if sha256_bytes(disk_bytes) != c_bundle.get("header_sha256"):
+                    problems.append(f"manifest sha256 mismatch for {rel}")
 
     if problems:
         for problem in problems:

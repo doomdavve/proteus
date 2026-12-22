@@ -46,6 +46,7 @@ struct GpuSdlDevice {
 
     SDL_GPUCommandBuffer *frame_cmd;
     bool present_flip_x;
+    char *shader_dir;
     char error[GPU_SDL_ERROR_MAX];
 };
 

@@ -29,6 +29,7 @@ typedef struct GpuSdlDeviceConfig {
     int logical_height; // Defaults to 200 when <= 0.
     bool debug_mode; // Enable backend GPU validation layers when supported.
     bool present_flip_x; // Default horizontal mirror flag for swapchain presentation.
+    const char *shader_dir; // Optional directory of compiled SDL shaders (NULL = default probe).
 } GpuSdlDeviceConfig;
 
 typedef struct GpuSdlDeviceInfo {
