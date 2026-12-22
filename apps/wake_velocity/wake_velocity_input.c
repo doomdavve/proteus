@@ -1,30 +1,40 @@
 #include "wake_velocity/wake_velocity_input.h"
 #include "wake_velocity/wake_velocity_controls.h"
 
-BoatAppInput boat_app_input_sample(void)
+BoatAppInput boat_app_input_sample(const HostInput *host)
 {
     BoatAppInput input = { 0 };
-    input.up = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W);
-    input.down = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S);
-    input.left = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A);
-    input.right = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D);
-    input.confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
-    input.activate = input.confirm || IsKeyPressed(KEY_SPACE);
-    input.back = IsKeyPressed(KEY_ESCAPE);
-    input.pause = IsKeyPressed(KEY_P);
-    input.bracket_left = IsKeyPressed(KEY_LEFT_BRACKET);
-    input.bracket_right = IsKeyPressed(KEY_RIGHT_BRACKET);
-    input.backslash = IsKeyPressed(KEY_BACKSLASH);
-    input.backspace_down = IsKeyDown(KEY_BACKSPACE);
-    input.pointer = GetMousePosition();
-    input.pointer_delta = GetMouseDelta();
-    input.pointer_pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-    input.pointer_down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    input.helm_left = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A);
-    input.helm_right = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D);
-    input.throttle_up = IsKeyDown(KEY_UP) || IsKeyDown(KEY_W);
-    input.throttle_down = IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
-    input.precision = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+    input.up
+        = host_input_key_pressed(host, HOST_KEY_UP) || host_input_key_pressed(host, HOST_KEY_W);
+    input.down
+        = host_input_key_pressed(host, HOST_KEY_DOWN) || host_input_key_pressed(host, HOST_KEY_S);
+    input.left
+        = host_input_key_pressed(host, HOST_KEY_LEFT) || host_input_key_pressed(host, HOST_KEY_A);
+    input.right
+        = host_input_key_pressed(host, HOST_KEY_RIGHT) || host_input_key_pressed(host, HOST_KEY_D);
+    input.confirm = host_input_key_pressed(host, HOST_KEY_ENTER)
+        || host_input_key_pressed(host, HOST_KEY_KP_ENTER);
+    input.activate = input.confirm || host_input_key_pressed(host, HOST_KEY_SPACE);
+    input.back = host_input_key_pressed(host, HOST_KEY_ESCAPE);
+    input.pause = host_input_key_pressed(host, HOST_KEY_P);
+    input.bracket_left = host_input_key_pressed(host, HOST_KEY_LEFT_BRACKET);
+    input.bracket_right = host_input_key_pressed(host, HOST_KEY_RIGHT_BRACKET);
+    input.backslash = host_input_key_pressed(host, HOST_KEY_BACKSLASH);
+    input.backspace_down = host_input_key_down(host, HOST_KEY_BACKSPACE);
+    input.pointer = (Vector2) { host->mouse_x, host->mouse_y };
+    input.pointer_delta = (Vector2) { host->delta_x, host->delta_y };
+    input.pointer_pressed = host->left_pressed;
+    input.pointer_down = host->left_down;
+    input.helm_left
+        = host_input_key_down(host, HOST_KEY_LEFT) || host_input_key_down(host, HOST_KEY_A);
+    input.helm_right
+        = host_input_key_down(host, HOST_KEY_RIGHT) || host_input_key_down(host, HOST_KEY_D);
+    input.throttle_up
+        = host_input_key_down(host, HOST_KEY_UP) || host_input_key_down(host, HOST_KEY_W);
+    input.throttle_down
+        = host_input_key_down(host, HOST_KEY_DOWN) || host_input_key_down(host, HOST_KEY_S);
+    input.precision = host_input_key_down(host, HOST_KEY_LEFT_SHIFT)
+        || host_input_key_down(host, HOST_KEY_RIGHT_SHIFT);
     return input;
 }
 

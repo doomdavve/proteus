@@ -21,6 +21,7 @@ typedef struct {
     int scene_width, scene_height;
     int reflection_width, reflection_height;
     int monitor_refresh_hz;
+    float display_scale; // 0 when there is no window.
 } WakePerformanceInfo;
 
 // Writes a new bundle to DESTINATION, which must not exist. A ".zip" destination leaves only
@@ -32,7 +33,6 @@ bool wake_performance_export(const BoatCapture *capture, const WakePerformanceIn
 // Per-user report directory. False when the platform exposes no writable home.
 bool wake_performance_default_directory(char *out, size_t size);
 // A timestamped bundle name inside DIRECTORY, e.g. performance-20261101-153000.
-bool wake_performance_default_name(
-    const char *directory, char *out, size_t size, bool zip);
+bool wake_performance_default_name(const char *directory, char *out, size_t size, bool zip);
 
 #endif

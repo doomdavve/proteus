@@ -15,7 +15,7 @@ static inline void test_scenery_load(void)
     // Packaged review tools keep assets beside the executable. Repository tools without an
     // adjacent package fall back to the source-tree fixture path below.
     char assets[4096];
-    if (boat_asset_path(assets, sizeof(assets), "") && DirectoryExists(assets)
+    if (boat_asset_path(assets, sizeof(assets), "") && boat_file_directory_exists(assets)
         && boat_scenery_load_all(assets)
         && boat_scenery_load_location(&test_river_definition, assets))
         return;

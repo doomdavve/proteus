@@ -3,10 +3,15 @@ add_library(proteus_file STATIC boat_file.c boat_file.h)
 target_include_directories(proteus_file PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_compile_options(proteus_file PRIVATE ${PROTEUS_WARNINGS})
 
+# Process monotonic clock and sleep. No raylib or SDL; works before a window exists.
+add_library(proteus_host_clock STATIC host_clock.c host_clock.h)
+target_include_directories(proteus_host_clock PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_compile_options(proteus_host_clock PRIVATE ${PROTEUS_WARNINGS})
+
 # Absolute-deadline frame pacing with a vsync backstop for windowed loops (sleeps; not core).
 add_library(proteus_frame_pacer STATIC frame_pacer.c frame_pacer.h)
 target_include_directories(proteus_frame_pacer PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(proteus_frame_pacer PUBLIC raylib)
+target_link_libraries(proteus_frame_pacer PRIVATE proteus_host_clock)
 target_compile_options(proteus_frame_pacer PRIVATE ${PROTEUS_WARNINGS})
 
 # Raylib-free RGBA8 image buffer and bounded PNG decoder/encoder (stb_image / stb_image_write).

@@ -29,6 +29,8 @@ typedef enum HostKey {
     HOST_KEY_V,
     HOST_KEY_W,
     HOST_KEY_ONE,
+    HOST_KEY_TWO,
+    HOST_KEY_THREE,
     HOST_KEY_MINUS,
     HOST_KEY_EQUAL,
     HOST_KEY_LEFT_BRACKET,

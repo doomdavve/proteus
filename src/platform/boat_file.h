@@ -13,7 +13,14 @@
 bool boat_file_data_directory(char *path, size_t size);
 // Create one directory level. An existing directory is fine.
 bool boat_file_make_directory(const char *path);
+// Create PATH and any missing parents.
+bool boat_file_make_directories(const char *path);
+bool boat_file_directory_exists(const char *path);
 bool boat_file_exists(const char *path);
+// This program's executable file, and the directory holding it with a trailing separator ("./"
+// when it cannot be found). Neither needs a window.
+bool boat_file_executable(char *path, size_t size);
+bool boat_file_executable_directory(char *path, size_t size);
 // Read a whole file of at most CAPACITY bytes. A larger file fails.
 bool boat_file_read(const char *path, unsigned char *out, size_t capacity, size_t *size);
 // Read up to CAPACITY leading bytes and report how many came back; a larger file is not an error.

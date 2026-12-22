@@ -49,11 +49,8 @@ float boat_metric_present(BoatFrameMetrics frame);
 float boat_metric_discarded(BoatFrameMetrics frame);
 float boat_metric_ticks(BoatFrameMetrics frame);
 float boat_profile_discarded_seconds(double raw_delta, bool active);
-// With a live raylib window, pass true to use GetTime(). Otherwise use a platform monotonic clock.
-double boat_profile_time(bool window_ready);
 BoatProfileSnapshot boat_profile_snapshot(const BoatProfile *profile);
 void boat_profile_draw_canvas(
     BoatUiCanvas *canvas, const BoatProfileSnapshot *snapshot, int x, int y);
-void boat_profile_draw(const BoatProfileSnapshot *snapshot, int x, int y);
 
 #endif

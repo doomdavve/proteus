@@ -1,3 +1,4 @@
+#include "platform/host_clock.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "render/boat_raylib_types.h"
@@ -47,7 +48,7 @@ static void baseline_step(BoatSession *session, float steering, float throttle,
     BoatFrameMetrics *metrics, BaselineStudy *objects)
 {
     Boat *boat = &session->boat;
-    double started = boat_profile_time(IsWindowReady());
+    double started = host_clock_now();
     if (objects)
         boat_wake_objects_advance(&objects->wakes);
     boat_session_step(
@@ -91,7 +92,7 @@ static void baseline_step(BoatSession *session, float steering, float throttle,
             baseline_track(objects, other, &objects->other_world, other_time, 1);
         }
     }
-    float elapsed = (float)((boat_profile_time(IsWindowReady()) - started) * 1000.0);
+    float elapsed = (float)((host_clock_now() - started) * 1000.0);
     if (metrics) {
         metrics->physics_ms += elapsed;
         metrics->physics_max_ms = fmaxf(metrics->physics_max_ms, elapsed);

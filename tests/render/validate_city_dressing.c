@@ -36,7 +36,7 @@ static uint64_t box_digest(const WaterfrontScenery *s)
     uint64_t h = UINT64_C(14695981039346656037);
     for (size_t i = 0; i < s->count; ++i) {
         h = mix(h, s->boxes[i].vertices, sizeof(s->boxes[i].vertices));
-        h = mix(h, &s->boxes[i].color, sizeof(Color));
+        h = mix(h, &s->boxes[i].color, sizeof(BoatColor));
         unsigned char flags = (unsigned char)(s->boxes[i].emissive | s->boxes[i].waterline << 1);
         h = mix(h, &flags, 1);
     }

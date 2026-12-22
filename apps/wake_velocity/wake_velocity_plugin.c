@@ -3,7 +3,6 @@
 #include "plugins/boat_plugin_eval.h"
 #include "plugins/boat_plugin_image.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -1219,12 +1218,6 @@ void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int
     for (int i = 0; i < rows; ++i)
         boat_ui_canvas_text(canvas, lines[i], x, top + 3 + i * 16, 12,
             i == 0 ? (plugin->alert ? warning : accent) : white);
-}
-
-void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
-    wake_plugin_draw_canvas(&canvas, plugin, x, bottom);
 }
 
 // Route strings and ref-counted music assets live in revision storage: ordinary struct

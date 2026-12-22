@@ -149,12 +149,9 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
     boat_ui_canvas_text(canvas, hint, x, y + 1, 10, palette.hint);
 }
 
-void boat_menu_draw(const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked)
+void boat_menu_draw(
+    const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked, bool fullscreen)
 {
-    bool fullscreen = false;
-#if !defined(__EMSCRIPTEN__)
-    fullscreen = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
-#endif
     BeginMode2D(camera);
     BoatUiCanvas canvas = boat_ui_canvas_rl_current(WIDTH, HEIGHT);
     boat_menu_draw_canvas(&canvas, menu, mouse_steering, networked, fullscreen);

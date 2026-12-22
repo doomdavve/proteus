@@ -1,6 +1,5 @@
 #include "core/boat_clock.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 #include "wake_velocity/wake_velocity_harbour.h"
 
 #include <inttypes.h>
@@ -21,9 +20,9 @@ static const SaltvikEvent *selection(const WakeHarbour *h)
     return NULL;
 }
 
-void wake_harbour_input(WakeHarbour *h)
+void wake_harbour_input(WakeHarbour *h, const HostInput *input)
 {
-    if (IsKeyPressed(KEY_F10)) {
+    if (host_input_key_pressed(input, HOST_KEY_F10)) {
         h->inspect = !h->inspect;
         h->selected = 0;
     }
@@ -33,11 +32,13 @@ void wake_harbour_input(WakeHarbour *h)
     const SaltvikEvent *e = selection(h);
     if (!e)
         return;
-    if (IsKeyPressed(KEY_END))
+    if (host_input_key_pressed(input, HOST_KEY_END))
         h->selected = 0;
-    else if (IsKeyPressed(KEY_J) || IsKeyPressedRepeat(KEY_J))
+    else if (host_input_key_pressed(input, HOST_KEY_J)
+        || host_input_key_repeated(input, HOST_KEY_J))
         h->selected = e->id > s->dropped + 1 ? e->id - 1 : e->id;
-    else if (IsKeyPressed(KEY_K) || IsKeyPressedRepeat(KEY_K))
+    else if (host_input_key_pressed(input, HOST_KEY_K)
+        || host_input_key_repeated(input, HOST_KEY_K))
         h->selected = e->id < s->dropped + s->count ? e->id + 1 : 0;
 }
 
@@ -217,10 +218,4 @@ void wake_harbour_draw_canvas(BoatUiCanvas *canvas, const WakeHarbour *h, int sc
     h_rect(&d, 6, 164, WIDTH - 12, 1, rule);
     h_text(&d, "J/K events", 6, 168, muted);
     right(&d, RIGHT, 168, h->selected ? "End live" : "Latest choice", h->selected ? amber : teal);
-}
-
-void wake_harbour_draw(const WakeHarbour *h, int scale, float rate)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
-    wake_harbour_draw_canvas(&canvas, h, scale, rate);
 }

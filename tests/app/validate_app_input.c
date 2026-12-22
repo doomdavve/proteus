@@ -1,3 +1,4 @@
+#include "wake_velocity/wake_velocity_controls.h"
 #include "wake_velocity/wake_velocity_input.h"
 #include "wake_velocity/wake_velocity_menu.h"
 
@@ -5,8 +6,8 @@
 #include <stdlib.h>
 
 // The pause menu's input handling: keyboard navigation, activation per row, pointer hover and
-// press, and the menu clock, all driven by synthetic BoatAppInput values. No window, no raylib
-// input reads, and no wall time.
+// press, and the menu clock, all driven by synthetic BoatAppInput values, and that value itself
+// from synthetic keys and mouse events. No window and no wall time.
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         if (!(condition)) {                                                                        \
@@ -14,6 +15,59 @@
             exit(1);                                                                               \
         }                                                                                          \
     } while (0)
+
+static int lock_calls;
+
+void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
+{
+    host_input_set_pointer_locked(&window->input, locked);
+    ++lock_calls;
+}
+
+static BoatAppInput tap(HostKey key)
+{
+    HostInput host = { 0 };
+    host_input_apply_key(&host, key, true, false);
+    return boat_app_input_sample(&host);
+}
+
+static void check_sample(void)
+{
+    CHECK(tap(HOST_KEY_UP).up && tap(HOST_KEY_W).up && tap(HOST_KEY_W).throttle_up);
+    CHECK(tap(HOST_KEY_S).down && tap(HOST_KEY_DOWN).throttle_down);
+    CHECK(tap(HOST_KEY_A).left && tap(HOST_KEY_A).helm_left && tap(HOST_KEY_RIGHT).helm_right);
+    CHECK(tap(HOST_KEY_KP_ENTER).confirm && tap(HOST_KEY_ENTER).activate);
+    CHECK(tap(HOST_KEY_SPACE).activate && !tap(HOST_KEY_SPACE).confirm);
+    CHECK(tap(HOST_KEY_ESCAPE).back && tap(HOST_KEY_P).pause);
+    CHECK(tap(HOST_KEY_RIGHT_SHIFT).precision && tap(HOST_KEY_BACKSPACE).backspace_down);
+
+    // A held key steers on but navigates once; the pointer reports edges and motion.
+    HostInput host = { 0 };
+    host_input_apply_key(&host, HOST_KEY_LEFT, true, false);
+    host_input_apply_motion(&host, 10, 20, 0, 0);
+    host_input_apply_left_button(&host, true);
+    BoatAppInput input = boat_app_input_sample(&host);
+    CHECK(input.left && input.helm_left && input.pointer_pressed && input.pointer_down);
+    CHECK(input.pointer.x == 10 && input.pointer.y == 20 && input.pointer_delta.x == 0);
+    host_input_begin_frame(&host);
+    host_input_apply_motion(&host, 13, 19, 0, 0);
+    input = boat_app_input_sample(&host);
+    CHECK(!input.left && input.helm_left && !input.pointer_pressed && input.pointer_down);
+    CHECK(input.pointer_delta.x == 3 && input.pointer_delta.y == -1);
+}
+
+static void check_capture(void)
+{
+    WakeWindow window = { 0 };
+    CHECK(wake_mouse_capture(&window, true, true, false) == 1 && window.input.pointer_locked);
+    CHECK(wake_mouse_capture(&window, true, true, true) == 1 && lock_calls == 1);
+    CHECK(wake_mouse_capture(&window, false, true, true) == 0 && !window.input.pointer_locked);
+    host_input_apply_key(&window.input, HOST_KEY_M, true, false);
+    host_input_apply_key(&window.input, HOST_KEY_F11, true, false);
+    CHECK(wake_mouse_toggle_pressed(&window.input) && wake_fullscreen_key_pressed(&window.input));
+    host_input_begin_frame(&window.input);
+    CHECK(!wake_mouse_toggle_pressed(&window.input) && !wake_fullscreen_key_pressed(&window.input));
+}
 
 static const Camera2D CAMERA = { .zoom = 1 };
 
@@ -178,6 +232,8 @@ static void check_menu_gate(void)
 
 int main(void)
 {
+    check_sample();
+    check_capture();
     check_zero_input();
     check_navigation();
     check_activation();

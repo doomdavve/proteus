@@ -102,6 +102,26 @@ static void check_make_directory(const char *dir)
     CHECK(boat_file_make_directory(path));
     snprintf(path, sizeof path, "%s/missing/deeper", dir);
     CHECK(!boat_file_make_directory(path));
+    snprintf(path, sizeof path, "%s/parents/deeper/deepest", dir);
+    CHECK(boat_file_make_directories(path) && boat_file_directory_exists(path));
+    CHECK(boat_file_make_directories(path)); // Again, with everything there.
+    snprintf(path, sizeof path, "%s/plain", dir);
+    put(path, "x");
+    CHECK(!boat_file_directory_exists(path) && !boat_file_make_directories(path));
+    snprintf(path, sizeof path, "%s/plain/below", dir);
+    CHECK(!boat_file_make_directories(path) && !boat_file_make_directories(""));
+}
+
+static void check_executable(void)
+{
+    char path[4096], directory[4096], small[4];
+    CHECK(boat_file_executable(path, sizeof path) && boat_file_exists(path));
+    CHECK(boat_file_executable_directory(directory, sizeof directory));
+    CHECK(boat_file_directory_exists(directory) && !boat_file_directory_exists(path));
+    size_t length = strlen(directory);
+    CHECK(!strncmp(path, directory, length) && !strpbrk(path + length, "/\\"));
+    CHECK(!strncmp(path + length, "validate_boat_file", strlen("validate_boat_file")));
+    CHECK(!boat_file_executable(small, sizeof small));
 }
 
 static void check_write(const char *dir)
@@ -284,6 +304,7 @@ int main(int argc, char **argv)
     clean_leftovers(dir);
     check_data_directory();
     check_make_directory(dir);
+    check_executable();
     check_write(dir);
     check_replace(dir);
     check_failed_write(dir);

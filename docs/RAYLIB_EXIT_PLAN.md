@@ -4,7 +4,7 @@ Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13
 Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
 Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.1b (app input and files on the SDL host).
+Next: RE4.1c (one interactive session loop on SDL_GPU).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -765,8 +765,7 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   - **RE4.1a SDL host (done 2026-12-22):** `proteus_host_input` (`src/platform/host_input.[ch]`)
     holds caller-owned per-frame keys, edges, repeats, text, pointer and wheel without SDL or
     raylib. `proteus_sdl_shell` fills it from SDL events (physical scancodes) and adds pointer
-    lock, clipboard, borderless fullscreen, window controls and refresh rate. No app module uses
-    it yet.
+    lock, clipboard, borderless fullscreen, window controls and refresh rate.
     *Verified (macOS arm64, Debug):* `host_input`, `sdl_shell` (synthetic events on SDL's dummy
     driver), `sdl_shell_window`, `gpu_sdl`, `test_time`, `module_includes` and
     `raylib_free_targets` with their self-tests passed; `ctest --preset quick` passed 474/474;
@@ -774,10 +773,21 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     trackpad, pointer lock, system clipboard and visible fullscreen were not exercised.
     *Known limit:* while text input is on, SDL on macOS withholds the key press of a dead key
     or an input-method composition, which GLFW reported (on a Swedish layout, the keys at `=` and
-    `]`). Text input stays on because play shortcuts such as `?` and `,` read characters.
-  - **RE4.1b App input and files:** move the app's input, console, title and session modules,
-    `frame_pacer` and asset/file paths onto it. A temporary raylib feeder keeps the old window
-    playable until RE4.1d deletes it.
+    `]`). RE4.1b limits this to open text fields.
+  - **RE4.1b App input and files (done 2026-12-22):** the game's modules read input, window size,
+    focus and frame time from one app-owned `WakeWindow` (`apps/wake_velocity/wake_window.h`) and
+    the clock from `proteus_host_clock`. The temporary `wake_window_raylib.c` fills it from the
+    raylib window until RE4.1d. `frame_pacer`, `boat_assets.h` and the file helpers no longer use
+    raylib. SDL text input is off unless a text field is active (`WakeWindow.text_input`,
+    `proteus_sdl_shell_set_text_input`); otherwise characters come from key presses. Opening,
+    sizing and closing the window, and drawing, are still raylib.
+    *Verified (macOS arm64, Debug):* `ctest --preset quick` passed 474/474 and a targeted set of
+    app, platform, session and lint tests 113/113; 120-frame `--demo` runs exited cleanly with the
+    default renderer and `--renderer sdl`; the CPU basin capture at 3 s is byte-identical to the
+    one before the change, also when run from another directory. Real keyboard, mouse, clipboard
+    and fullscreen, Windows and Linux were not exercised.
+    *Known limit:* with text input off, AltGr characters on Windows layouts and keypad digits
+    probably give no character under SDL (untested).
   - **RE4.1c One session loop:** run the interactive session on SDL_GPU; delete the separate SDL
     preview loop.
   - **RE4.1d Title and launch:** interactive title, loading screen and title/session return on SDL;

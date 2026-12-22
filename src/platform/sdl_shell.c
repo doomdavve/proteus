@@ -227,9 +227,6 @@ bool proteus_sdl_shell_open(ProteusSdlShell *shell, const ProteusSdlWindowConfig
 
     shell->window = window;
     shell->window_id = (uint32_t)SDL_GetWindowID(window);
-    if (!SDL_StartTextInput(window)) {
-        SDL_Log("Text input is unavailable: %s", SDL_GetError());
-    }
 
     int lw = cfg.width;
     int lh = cfg.height;
@@ -263,6 +260,7 @@ void proteus_sdl_shell_close(ProteusSdlShell *shell)
         shell->window = NULL;
     }
     shell->window_id = 0;
+    shell->text_input = false;
     if (shell->video_initialized) {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         shell->video_initialized = false;
@@ -309,6 +307,10 @@ static HostKey host_key(SDL_Scancode code)
         return HOST_KEY_W;
     case SDL_SCANCODE_1:
         return HOST_KEY_ONE;
+    case SDL_SCANCODE_2:
+        return HOST_KEY_TWO;
+    case SDL_SCANCODE_3:
+        return HOST_KEY_THREE;
     case SDL_SCANCODE_MINUS:
         return HOST_KEY_MINUS;
     case SDL_SCANCODE_EQUALS:
@@ -400,18 +402,23 @@ static HostKey host_key(SDL_Scancode code)
     }
 }
 
+static void apply_character(HostInput *input, Uint32 codepoint)
+{
+    // SDL reports malformed bytes as U+FFFD, and keys without a character as codes above Unicode.
+    // Control characters and the macOS function-key range aren't text either.
+    if (codepoint < 32 || (codepoint > 126 && codepoint < 160)
+        || (codepoint >= 0xf700 && codepoint <= 0xf7ff)
+        || codepoint == SDL_INVALID_UNICODE_CODEPOINT || codepoint > 0x10ffff) {
+        return;
+    }
+    host_input_apply_text(input, codepoint);
+}
+
 static void apply_text(HostInput *input, const char *text)
 {
     Uint32 codepoint;
     while (text && (codepoint = SDL_StepUTF8(&text, NULL)) != 0) {
-        // SDL reports malformed bytes as U+FFFD. Control characters and the macOS function-key
-        // range aren't text either.
-        if (codepoint < 32 || (codepoint > 126 && codepoint < 160)
-            || (codepoint >= 0xf700 && codepoint <= 0xf7ff)
-            || codepoint == SDL_INVALID_UNICODE_CODEPOINT) {
-            continue;
-        }
-        host_input_apply_text(input, codepoint);
+        apply_character(input, codepoint);
     }
 }
 
@@ -430,10 +437,15 @@ static void apply_input_event(
         if (for_window(shell, event->key.windowID)) {
             host_input_apply_key(
                 input, host_key(event->key.scancode), event->key.down, event->key.repeat);
+            if (!shell->text_input && event->key.down
+                && !(event->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+                apply_character(
+                    input, SDL_GetKeyFromScancode(event->key.scancode, event->key.mod, false));
+            }
         }
         break;
     case SDL_EVENT_TEXT_INPUT:
-        if (for_window(shell, event->text.windowID)) {
+        if (shell->text_input && for_window(shell, event->text.windowID)) {
             apply_text(input, event->text.text);
         }
         break;
@@ -553,6 +565,20 @@ static bool window_result(ProteusSdlShell *shell, bool ok, const char *context)
         set_error_from_sdl(shell, context);
     }
     return ok;
+}
+
+bool proteus_sdl_shell_set_text_input(ProteusSdlShell *shell, bool enabled)
+{
+    if (shell->text_input == enabled) {
+        return true;
+    }
+    if (!window_result(shell,
+            enabled ? SDL_StartTextInput(shell->window) : SDL_StopTextInput(shell->window),
+            enabled ? "SDL_StartTextInput failed" : "SDL_StopTextInput failed")) {
+        return false;
+    }
+    shell->text_input = enabled;
+    return true;
 }
 
 bool proteus_sdl_shell_set_pointer_lock(ProteusSdlShell *shell, HostInput *input, bool locked)

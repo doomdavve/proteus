@@ -305,7 +305,7 @@ bool wake_lighting_review_begin(
     }
 
     if (scene != NULL) {
-        if (!IsWindowReady() || scene->sky_mask.id == 0 || scene->sky_shader.id == 0
+        if (scene->sky_mask.id == 0 || scene->sky_shader.id == 0
             || scene->sky_shader.id == rlGetShaderIdDefault())
             goto fail;
         int location = GetShaderLocation(scene->sky_shader, "sunDirection");

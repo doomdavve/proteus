@@ -31,6 +31,9 @@ REQUIRED_TARGETS = (
     "proteus_bmfont",
     "proteus_scene",
     "proteus_boat_session",
+    "proteus_file",
+    "proteus_host_clock",
+    "proteus_frame_pacer",
     "proteus_host_input",
     "proteus_sdl_shell",
     "proteus_gpu_sdl",
@@ -60,7 +63,6 @@ FORBIDDEN_TARGET_NAMES = frozenset({
     "rlgl",
     "proteus_render",
     "proteus_gpu",
-    "proteus_frame_pacer",
 })
 
 FORBIDDEN_LINK_ITEM = re.compile(

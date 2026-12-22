@@ -150,6 +150,9 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_plugin_data
   proteus_plugins
   proteus_work_session
+  proteus_file
+  proteus_host_clock
+  proteus_frame_pacer
   proteus_image
   proteus_bmfont
   proteus_scene

@@ -8,8 +8,7 @@
 #include "wake_velocity/wake_command.h"
 #include "wake_velocity/wake_console.h"
 #include "wake_velocity/wake_velocity_plugin.h"
-
-#include "raylib.h"
+#include "wake_velocity/wake_window.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -75,10 +74,10 @@ static void test_console(void)
     for (const char *c = text; *c; ++c)
         CHECK(!wake_console_input(&console, 0, *c, line, sizeof(line)), "char submitted");
     CHECK(!strcmp(console.input, text), "console input is '%s'", console.input);
-    CHECK(wake_console_input(&console, KEY_ENTER, 0, line, sizeof(line)), "Enter submits");
+    CHECK(wake_console_input(&console, HOST_KEY_ENTER, 0, line, sizeof(line)), "Enter submits");
     CHECK(!strcmp(line, text), "submitted '%s'", line);
     CHECK(console.history_count == 1 && !console.length, "history recorded and input cleared");
-    CHECK(!wake_console_input(&console, KEY_UP, 0, line, sizeof(line)), "history recall");
+    CHECK(!wake_console_input(&console, HOST_KEY_UP, 0, line, sizeof(line)), "history recall");
     CHECK(!strcmp(console.input, text), "recalled input");
     wake_console_print(&console, "one");
     wake_console_print(&console, "two");
@@ -86,11 +85,97 @@ static void test_console(void)
     wake_console_clear(&console);
     CHECK(console.scroll_count == 0, "clear empties scrollback");
     console.open = true;
-    CHECK(wake_console_input(&console, KEY_ESCAPE, 0, line, sizeof(line)) == false && !console.open,
+    CHECK(wake_console_input(&console, HOST_KEY_ESCAPE, 0, line, sizeof(line)) == false
+            && !console.open,
         "Escape closes");
-    CHECK(wake_console_open_key(KEY_GRAVE) && wake_console_open_key(KEY_F2)
-            && wake_console_open_key(161),
-        "opening keys");
+    const HostKey opening[] = { HOST_KEY_GRAVE, HOST_KEY_ISO, HOST_KEY_F2 };
+    for (unsigned i = 0; i < sizeof(opening) / sizeof(opening[0]); ++i) {
+        HostInput input = { 0 };
+        CHECK(!wake_console_open_pressed(&input), "no key, no console");
+        host_input_apply_key(&input, opening[i], true, false);
+        CHECK(wake_console_open_pressed(&input), "opening key %u", i);
+        host_input_begin_frame(&input);
+        CHECK(!wake_console_open_pressed(&input), "holding key %u opens once", i);
+    }
+}
+
+static char clipboard[4096];
+
+bool wake_window_clipboard_get(char *text, size_t capacity)
+{
+    snprintf(text, capacity, "%s", clipboard);
+    return text[0] != '\0';
+}
+
+void wake_window_clipboard_set(const char *text)
+{
+    snprintf(clipboard, sizeof(clipboard), "%s", text);
+}
+
+static void press(HostInput *input, HostKey key)
+{
+    host_input_apply_key(input, key, false, false);
+    host_input_apply_key(input, key, true, false);
+}
+
+// Whole frames of keys, characters, wheel and clipboard through the live console's update.
+static void test_console_frames(void)
+{
+    WakeConsole console;
+    wake_console_init(&console);
+    console.open = true;
+    HostInput input = { 0 };
+    char out[WAKE_CONSOLE_INPUT];
+#define FRAME() wake_console_update(&console, &input, 320, 200, out, sizeof(out))
+    host_input_apply_text(&input, 'a');
+    host_input_apply_text(&input, 0xe5); // Not ASCII: ignored.
+    host_input_apply_text(&input, 'b');
+    host_input_apply_text(&input, 'c');
+    press(&input, HOST_KEY_BACKSPACE);
+    press(&input, HOST_KEY_BACKSPACE); // Pressed twice between two frames.
+    CHECK(!FRAME() && !strcmp(console.input, "a"), "typed '%s'", console.input);
+
+    host_input_begin_frame(&input);
+    CHECK(!FRAME() && !strcmp(console.input, "a"), "a held key alone does nothing");
+    host_input_apply_key(&input, HOST_KEY_BACKSPACE, true, true);
+    CHECK(!FRAME() && !console.length, "a held key repeats");
+
+    // Shortcuts neither type nor lose the clipboard.
+    host_input_begin_frame(&input);
+    snprintf(clipboard, sizeof(clipboard), "/status");
+    host_input_apply_key(&input, HOST_KEY_LEFT_SUPER, true, false);
+    press(&input, HOST_KEY_V);
+    host_input_apply_text(&input, 'v');
+    CHECK(!FRAME() && !strcmp(console.input, "/status"), "pasted '%s'", console.input);
+    host_input_begin_frame(&input);
+    memset(clipboard, 'x', WAKE_CONSOLE_INPUT * 2);
+    clipboard[WAKE_CONSOLE_INPUT * 2] = '\0';
+    press(&input, HOST_KEY_V);
+    CHECK(!FRAME() && !strcmp(console.input, "/status") && strstr(console.notice, "too long"),
+        "an oversize paste is refused, not cut");
+    host_input_begin_frame(&input);
+    wake_console_print(&console, "output");
+    press(&input, HOST_KEY_C);
+    CHECK(!FRAME() && strstr(clipboard, "output"), "copied '%s'", clipboard);
+    host_input_apply_key(&input, HOST_KEY_LEFT_SUPER, false, false);
+
+    host_input_begin_frame(&input);
+    press(&input, HOST_KEY_ENTER);
+    CHECK(FRAME() && !strcmp(out, "/status"), "Enter submits '%s'", out);
+
+    // A shifted section or backquote key types; alone it closes and types nothing.
+    host_input_begin_frame(&input);
+    host_input_apply_key(&input, HOST_KEY_LEFT_SHIFT, true, false);
+    press(&input, HOST_KEY_ISO);
+    host_input_apply_text(&input, '~');
+    CHECK(!FRAME() && console.open && !strcmp(console.input, "~"), "shifted key types");
+    host_input_apply_key(&input, HOST_KEY_LEFT_SHIFT, false, false);
+    host_input_begin_frame(&input);
+    press(&input, HOST_KEY_ISO);
+    host_input_apply_text(&input, '<');
+    CHECK(!FRAME() && !console.open && !strcmp(console.input, "~"), "the key closes");
+    CHECK(!host_input_next_text(&input), "and its character goes nowhere else");
+#undef FRAME
 }
 
 static void test_console_comfort(void)
@@ -107,27 +192,27 @@ static void test_console_comfort(void)
     CHECK(console.scroll_count == 12, "reopening does not repeat the welcome");
     char line[WAKE_CONSOLE_INPUT];
     CHECK(wake_console_paste(&console, "first"), "paste input");
-    wake_console_input(&console, KEY_ENTER, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_ENTER, 0, line, sizeof(line));
     wake_console_paste(&console, "draft");
-    wake_console_input(&console, KEY_UP, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_UP, 0, line, sizeof(line));
     CHECK(!strcmp(console.input, "first"), "history recalled");
-    wake_console_input(&console, KEY_DOWN, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_DOWN, 0, line, sizeof(line));
     CHECK(!strcmp(console.input, "draft"), "history restores unfinished draft");
-    wake_console_input(&console, KEY_HOME, 0, line, sizeof(line));
-    wake_console_input(&console, KEY_DELETE, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_HOME, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_DELETE, 0, line, sizeof(line));
     CHECK(!strcmp(console.input, "raft") && console.cursor == 0, "delete at start");
     wake_console_input(&console, 0, 'c', line, sizeof(line));
     CHECK(!strcmp(console.input, "craft") && console.cursor == 1, "insert at cursor");
-    wake_console_input(&console, KEY_RIGHT, 0, line, sizeof(line));
-    wake_console_input(&console, KEY_BACKSPACE, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_RIGHT, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_BACKSPACE, 0, line, sizeof(line));
     CHECK(!strcmp(console.input, "caft"), "backspace inside line");
-    wake_console_input(&console, KEY_END, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_END, 0, line, sizeof(line));
     CHECK(console.cursor == console.length, "End moves to end");
     CHECK(!wake_console_paste(&console, "bad\n/restart") && !strcmp(console.input, "caft"),
         "multiline paste rejected atomically");
     CHECK(!wake_console_paste(&console, "bad\ttext"), "control character paste rejected");
     CHECK(!wake_console_paste(&console, "\xc3\xa5"), "unsupported UTF-8 rejected atomically");
-    wake_console_input(&console, KEY_ENTER, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_ENTER, 0, line, sizeof(line));
     char full[WAKE_CONSOLE_INPUT];
     memset(full, 'W', sizeof(full) - 1);
     full[sizeof(full) - 1] = 0;
@@ -140,11 +225,11 @@ static void test_console_comfort(void)
             "end cursor fits width %d", width);
         CHECK(view.panel <= 200 && view.rows > 0, "panel fits");
     }
-    wake_console_input(&console, KEY_HOME, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_HOME, 0, line, sizeof(line));
     WakeConsoleView view = wake_console_view(&console, 320, 200);
     CHECK(view.input_first == 0 && view.cursor_x == 11, "Home shows start of long input");
-    CHECK(
-        !wake_console_input(&console, KEY_ENTER, 0, line, 2) && console.length == sizeof(full) - 1,
+    CHECK(!wake_console_input(&console, HOST_KEY_ENTER, 0, line, 2)
+            && console.length == sizeof(full) - 1,
         "small submit buffer never truncates an edit");
     wake_console_clear(&console);
     wake_console_print(&console, "older output");
@@ -169,10 +254,10 @@ static void test_console_comfort(void)
     CHECK(strstr(transcript, "line 5\n") == transcript && !strstr(transcript, "older output"),
         "copy markers follow scrollback eviction");
     for (unsigned i = 0; i < 100; ++i)
-        wake_console_input(&console, KEY_PAGE_UP, 0, line, sizeof(line));
+        wake_console_input(&console, HOST_KEY_PAGE_UP, 0, line, sizeof(line));
     CHECK(console.scroll_back == console.scroll_count - console.visible_rows,
         "PgUp stops at first full page, never a blank page");
-    wake_console_input(&console, KEY_PAGE_DOWN, 0, line, sizeof(line));
+    wake_console_input(&console, HOST_KEY_PAGE_DOWN, 0, line, sizeof(line));
     unsigned back = console.scroll_back;
     wake_console_print(&console, "new line");
     CHECK(console.scroll_back == back + 1, "new output preserves viewport when oldest line evicts");
@@ -189,11 +274,11 @@ static void test_console_completion(void)
     console.open = true;
     char out[WAKE_CONSOLE_INPUT];
     wake_console_paste(&console, "/st");
-    wake_console_input(&console, KEY_TAB, 0, out, sizeof(out));
+    wake_console_input(&console, HOST_KEY_TAB, 0, out, sizeof(out));
     CHECK(!strcmp(console.input, "/status"), "unique Tab match");
     wake_console_complete(&console, false);
     CHECK(!strcmp(console.input, "/status"), "unique completion stays stable");
-    wake_console_input(&console, KEY_ENTER, 0, out, sizeof(out));
+    wake_console_input(&console, HOST_KEY_ENTER, 0, out, sizeof(out));
     wake_console_paste(&console, "/s");
     wake_console_complete(&console, false);
     CHECK(!strcmp(console.input, "/status"), "first ambiguous match");
@@ -204,7 +289,7 @@ static void test_console_completion(void)
     wake_console_paste(&console, "x");
     CHECK(!wake_console_complete(&console, false) && !strcmp(console.input, "/statusx"),
         "typing resets the original prefix; no match leaves input intact");
-    wake_console_input(&console, KEY_ENTER, 0, out, sizeof(out));
+    wake_console_input(&console, HOST_KEY_ENTER, 0, out, sizeof(out));
     wake_console_paste(&console, "/cap");
     wake_console_complete(&console, false);
     CHECK(!strcmp(console.input, "/capabilit"), "Tab first extends the common prefix");
@@ -212,15 +297,15 @@ static void test_console_completion(void)
     CHECK(!strcmp(console.input, "/capabilities"), "next Tab starts full matches");
     wake_console_complete(&console, false);
     CHECK(!strcmp(console.input, "/capability"), "then next common-prefix match");
-    wake_console_input(&console, KEY_ENTER, 0, out, sizeof(out));
+    wake_console_input(&console, HOST_KEY_ENTER, 0, out, sizeof(out));
     wake_console_paste(&console, "  /st tail");
     console.cursor = 5;
     wake_console_complete(&console, false);
     CHECK(!strcmp(console.input, "  /status tail") && console.cursor == 9,
         "completion preserves leading whitespace, arguments and cursor position");
-    wake_console_input(&console, KEY_END, 0, out, sizeof(out));
+    wake_console_input(&console, HOST_KEY_END, 0, out, sizeof(out));
     CHECK(!wake_console_complete(&console, false), "arguments are not completed");
-    wake_console_input(&console, KEY_ENTER, 0, out, sizeof(out));
+    wake_console_input(&console, HOST_KEY_ENTER, 0, out, sizeof(out));
     wake_console_paste(&console, "def.scene");
     CHECK(!wake_console_complete(&console, false) && !strcmp(console.input, "def.scene"),
         "Lua is untouched");
@@ -663,6 +748,7 @@ int main(int argc, char **argv)
         return boat_plugin_query_worker();
     test_work_requests();
     test_console();
+    test_console_frames();
     test_console_comfort();
     test_console_completion();
     test_source();

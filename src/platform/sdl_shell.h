@@ -55,6 +55,7 @@ typedef struct ProteusSdlShell {
     SDL_Window *window;
     uint32_t window_id;
     bool video_initialized;
+    bool text_input;
     ProteusSdlWindowState state;
     char error[PROTEUS_SDL_ERROR_MAX];
 } ProteusSdlShell;
@@ -88,6 +89,12 @@ void proteus_sdl_shell_close(ProteusSdlShell *shell);
 // Returns true while open and quit has not been requested.
 bool proteus_sdl_shell_poll_events(
     ProteusSdlShell *shell, HostInput *input, ProteusSdlFrameEvents *out_events);
+
+// Text mode is for text fields only: characters come from the system's text input, with dead keys
+// and input methods, which may hold back the presses they use. It is off after opening. While off,
+// every press is reported and characters come from the presses and repeats themselves, by the
+// current layout, except with Ctrl or Cmd held.
+bool proteus_sdl_shell_set_text_input(ProteusSdlShell *shell, bool enabled);
 
 // Hide the cursor and report motion only, without the window edge stopping it. SDL suspends the
 // lock while the window is unfocused. INPUT is the state passed to poll_events.

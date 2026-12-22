@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L // readlink under strict C17 (glibc).
+#endif
 #include "platform/boat_file.h"
 
 #include <errno.h>
@@ -12,6 +15,11 @@
 #else
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <stdint.h>
 #endif
 
 bool boat_file_data_directory(char *path, size_t size)
@@ -49,6 +57,76 @@ bool boat_file_make_directory(const char *path)
     struct stat info;
     return errno == EEXIST && stat(path, &info) == 0 && S_ISDIR(info.st_mode);
 #endif
+}
+
+static bool separator(char c)
+{
+#ifdef _WIN32
+    return c == '/' || c == '\\';
+#else
+    return c == '/';
+#endif
+}
+
+bool boat_file_make_directories(const char *path)
+{
+    char part[4096];
+    size_t length = strlen(path);
+    if (!length || length >= sizeof(part))
+        return false;
+    memcpy(part, path, length + 1);
+    // Existing parents may refuse creation (a drive, a read-only root); only the result counts.
+    for (size_t i = 1; i < length; ++i)
+        if (separator(part[i])) {
+            char saved = part[i];
+            part[i] = '\0';
+            boat_file_make_directory(part);
+            part[i] = saved;
+        }
+    return boat_file_make_directory(part) || boat_file_directory_exists(part);
+}
+
+bool boat_file_directory_exists(const char *path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    struct stat info;
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+#endif
+}
+
+bool boat_file_executable(char *path, size_t size)
+{
+#if defined(_WIN32)
+    DWORD length = GetModuleFileNameA(NULL, path, (DWORD)size);
+    return length > 0 && length < size;
+#elif defined(__APPLE__)
+    uint32_t capacity = (uint32_t)size;
+    return _NSGetExecutablePath(path, &capacity) == 0;
+#else
+    ssize_t length = readlink("/proc/self/exe", path, size);
+    if (length <= 0 || (size_t)length >= size)
+        return false;
+    path[length] = '\0';
+    return true;
+#endif
+}
+
+bool boat_file_executable_directory(char *path, size_t size)
+{
+    if (boat_file_executable(path, size)) {
+        size_t length = strlen(path);
+        while (length && !separator(path[length - 1]))
+            --length;
+        if (length) {
+            path[length] = '\0';
+            return true;
+        }
+    }
+    int n = snprintf(path, size, "./");
+    return n > 0 && (size_t)n < size;
 }
 
 bool boat_file_exists(const char *path)

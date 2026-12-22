@@ -40,7 +40,7 @@ add_library(proteus_render STATIC
   boat_ui_canvas_rl.c boat_ui_canvas_rl.h
   boat_ui.c boat_ui.h
   boat_screen.c boat_screen.h)
-target_link_libraries(proteus_render PUBLIC proteus_scene raylib)
+target_link_libraries(proteus_render PUBLIC proteus_scene proteus_file raylib)
 target_compile_options(proteus_render PRIVATE ${PROTEUS_WARNINGS})
 
 # GPU renderers, linked only by graphics executables.

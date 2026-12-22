@@ -131,7 +131,12 @@ void wake_console_open(WakeConsole *console, const char *version)
     wake_console_print(console, "Ctrl/Cmd+V paste  Up/Down history");
 }
 
-bool wake_console_open_key(int key) { return key == KEY_GRAVE || key == KEY_F2 || key == 161; }
+bool wake_console_open_pressed(const HostInput *input)
+{
+    return host_input_key_pressed(input, HOST_KEY_GRAVE)
+        || host_input_key_pressed(input, HOST_KEY_ISO)
+        || host_input_key_pressed(input, HOST_KEY_F2);
+}
 
 void wake_console_print(void *context, const char *line)
 {
@@ -322,21 +327,22 @@ static void recall(WakeConsole *console, bool older)
     console->cursor = console->length = strlen(console->input);
 }
 
-bool wake_console_input(WakeConsole *console, int key, int character, char *out, size_t capacity)
+bool wake_console_input(
+    WakeConsole *console, HostKey key, int character, char *out, size_t capacity)
 {
     if (!console->open || !out || !capacity)
         return false;
-    if (key == KEY_TAB) {
+    if (key == HOST_KEY_TAB) {
         wake_console_complete(console, false);
         return false;
     }
     if (key)
         console->completing = false;
-    if (key == KEY_ESCAPE) {
+    if (key == HOST_KEY_ESCAPE) {
         console->open = false;
         return false;
     }
-    if (key == KEY_ENTER || key == KEY_KP_ENTER) {
+    if (key == HOST_KEY_ENTER || key == HOST_KEY_KP_ENTER) {
         if (console->length >= capacity)
             return false;
         memcpy(out, console->input, console->length + 1);
@@ -357,27 +363,27 @@ bool wake_console_input(WakeConsole *console, int key, int character, char *out,
         console->history_at = -1;
         return submitted;
     }
-    if (key == KEY_LEFT && console->cursor)
+    if (key == HOST_KEY_LEFT && console->cursor)
         --console->cursor;
-    else if (key == KEY_RIGHT && console->cursor < console->length)
+    else if (key == HOST_KEY_RIGHT && console->cursor < console->length)
         ++console->cursor;
-    else if (key == KEY_HOME)
+    else if (key == HOST_KEY_HOME)
         console->cursor = 0;
-    else if (key == KEY_END)
+    else if (key == HOST_KEY_END)
         console->cursor = console->length;
-    else if ((key == KEY_BACKSPACE && console->cursor)
-        || (key == KEY_DELETE && console->cursor < console->length)) {
-        size_t at = key == KEY_BACKSPACE ? --console->cursor : console->cursor;
+    else if ((key == HOST_KEY_BACKSPACE && console->cursor)
+        || (key == HOST_KEY_DELETE && console->cursor < console->length)) {
+        size_t at = key == HOST_KEY_BACKSPACE ? --console->cursor : console->cursor;
         memmove(console->input + at, console->input + at + 1, console->length - at);
         --console->length;
         changed(console);
-    } else if (key == KEY_UP || key == KEY_DOWN)
-        recall(console, key == KEY_UP);
-    else if (key == KEY_PAGE_UP || key == KEY_PAGE_DOWN) {
+    } else if (key == HOST_KEY_UP || key == HOST_KEY_DOWN)
+        recall(console, key == HOST_KEY_UP);
+    else if (key == HOST_KEY_PAGE_UP || key == HOST_KEY_PAGE_DOWN) {
         unsigned rows = wrapped_rows(console, (int)console->text_width);
         unsigned maximum = rows > console->visible_rows ? rows - console->visible_rows : 0;
         unsigned step = console->visible_rows > 1 ? console->visible_rows - 1 : 1;
-        if (key == KEY_PAGE_UP) {
+        if (key == HOST_KEY_PAGE_UP) {
             console->scroll_back += step;
             if (console->scroll_back > maximum)
                 console->scroll_back = maximum;
@@ -422,7 +428,8 @@ WakeConsoleView wake_console_view(const WakeConsole *console, int width, int hei
     return console_view_canvas(&canvas, console, width, height);
 }
 
-bool wake_console_update(WakeConsole *console, int width, int height, char *out, size_t capacity)
+bool wake_console_update(
+    WakeConsole *console, HostInput *input, int width, int height, char *out, size_t capacity)
 {
     WakeConsoleView view = wake_console_view(console, width, height);
     unsigned width_pixels = view.text_width > 0 ? (unsigned)view.text_width : 1;
@@ -430,30 +437,37 @@ bool wake_console_update(WakeConsole *console, int width, int height, char *out,
         console->scroll_back = 0;
     console->text_width = width_pixels;
     console->visible_rows = view.rows > 0 ? (unsigned)view.rows : 1;
-    bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-    bool shortcut = (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)
-                        || IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_RIGHT_SUPER))
-        && !IsKeyDown(KEY_LEFT_ALT) && !IsKeyDown(KEY_RIGHT_ALT);
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_F2)
-        || (!shift && (IsKeyPressed(KEY_GRAVE) || IsKeyPressed(161)))) {
+    bool shift = host_input_key_down(input, HOST_KEY_LEFT_SHIFT)
+        || host_input_key_down(input, HOST_KEY_RIGHT_SHIFT);
+    bool shortcut = (host_input_key_down(input, HOST_KEY_LEFT_CONTROL)
+                        || host_input_key_down(input, HOST_KEY_RIGHT_CONTROL)
+                        || host_input_key_down(input, HOST_KEY_LEFT_SUPER)
+                        || host_input_key_down(input, HOST_KEY_RIGHT_SUPER))
+        && !host_input_key_down(input, HOST_KEY_LEFT_ALT)
+        && !host_input_key_down(input, HOST_KEY_RIGHT_ALT);
+    if (host_input_key_pressed(input, HOST_KEY_ESCAPE) || host_input_key_pressed(input, HOST_KEY_F2)
+        || (!shift
+            && (host_input_key_pressed(input, HOST_KEY_GRAVE)
+                || host_input_key_pressed(input, HOST_KEY_ISO)))) {
         console->open = false;
         wake_console_bridge_closed();
-        while (GetCharPressed()) { }
+        while (host_input_next_text(input)) { }
         return false;
     }
-    wake_console_bridge_clipboard(console, shortcut, shift);
-    int character;
-    while ((character = GetCharPressed()))
+    wake_console_bridge_clipboard(console, input, shortcut, shift);
+    uint32_t character;
+    while ((character = host_input_next_text(input)))
         if (!shortcut)
-            wake_console_input(console, 0, character, out, capacity);
+            wake_console_input(console, HOST_KEY_NONE, (int)character, out, capacity);
     wake_console_bridge_complete(console);
-    const int keys[] = { KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_DELETE, KEY_LEFT, KEY_RIGHT,
-        KEY_HOME, KEY_END, KEY_UP, KEY_DOWN, KEY_PAGE_UP, KEY_PAGE_DOWN };
+    const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_KP_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_DELETE,
+        HOST_KEY_LEFT, HOST_KEY_RIGHT, HOST_KEY_HOME, HOST_KEY_END, HOST_KEY_UP, HOST_KEY_DOWN,
+        HOST_KEY_PAGE_UP, HOST_KEY_PAGE_DOWN };
     // Queued press events preserve quick release/re-presses between frames. Repeats are a
-    // separate raylib signal, so a held editing key repeats without submitting Enter again.
-    int queued_key;
-    while ((queued_key = GetKeyPressed())) {
-        if (queued_key == KEY_TAB && wake_console_bridge_tab_key())
+    // separate signal, so a held editing key repeats without submitting Enter again.
+    HostKey queued_key;
+    while ((queued_key = host_input_next_key(input))) {
+        if (queued_key == HOST_KEY_TAB && wake_console_bridge_tab_key())
             wake_console_complete(console, shift);
         for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i)
             if (queued_key == keys[i]) {
@@ -463,11 +477,12 @@ bool wake_console_update(WakeConsole *console, int width, int height, char *out,
             }
     }
     for (unsigned i = 2; i < sizeof(keys) / sizeof(keys[0]); ++i)
-        if (IsKeyPressedRepeat(keys[i]))
+        if (host_input_key_repeated(input, keys[i]))
             wake_console_input(console, keys[i], 0, out, capacity);
-    float wheel = GetMouseWheelMove();
+    float wheel = host_input_wheel(input);
     if (wheel != 0)
-        wake_console_input(console, wheel > 0 ? KEY_PAGE_UP : KEY_PAGE_DOWN, 0, out, capacity);
+        wake_console_input(
+            console, wheel > 0 ? HOST_KEY_PAGE_UP : HOST_KEY_PAGE_DOWN, 0, out, capacity);
     return false;
 }
 

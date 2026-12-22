@@ -1,7 +1,5 @@
 #include "wake_velocity/wake_velocity_controls.h"
 
-#include "raylib.h"
-
 #include <math.h>
 
 bool wake_touch_pointer(void) { return false; }
@@ -46,20 +44,22 @@ int wake_touch_tap(float *position)
     return 0;
 }
 
-bool wake_mouse_toggle_pressed(void) { return IsKeyPressed(KEY_M); }
+bool wake_mouse_toggle_pressed(const HostInput *input)
+{
+    return host_input_key_pressed(input, HOST_KEY_M);
+}
 
-int wake_mouse_capture(bool wanted, bool available, bool captured)
+int wake_mouse_capture(WakeWindow *window, bool wanted, bool available, bool captured)
 {
     (void)available;
-    if (wanted != captured) {
-        if (wanted)
-            DisableCursor();
-        else
-            EnableCursor();
-    }
+    if (wanted != captured)
+        wake_window_set_pointer_lock(window, wanted);
     return wanted ? 1 : 0;
 }
 
 float wake_mouse_movement(float native_delta) { return native_delta; }
 
-bool wake_fullscreen_key_pressed(void) { return IsKeyPressed(KEY_F11); }
+bool wake_fullscreen_key_pressed(const HostInput *input)
+{
+    return host_input_key_pressed(input, HOST_KEY_F11);
+}

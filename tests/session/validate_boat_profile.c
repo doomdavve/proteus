@@ -1,4 +1,5 @@
 #include "core/boat.h"
+#include "platform/host_clock.h"
 #include "render/boat_view.h"
 #include "support/boat_test_session.h"
 #include "wake_velocity/boat_profile.h"
@@ -78,10 +79,10 @@ static int check_drive(void)
         boat_session_step(
             &plain_session, (BoatInput) { .steering_rate = steering, .throttle_rate = throttle });
         BoatFrameMetrics frame = { 0 };
-        double started = boat_profile_time(false);
+        double started = host_clock_now();
         boat_session_step(&measured_session,
             (BoatInput) { .steering_rate = steering, .throttle_rate = throttle });
-        frame.physics_ms = (float)((boat_profile_time(false) - started) * 1000.0);
+        frame.physics_ms = (float)((host_clock_now() - started) * 1000.0);
         frame.physics_max_ms = frame.physics_ms;
         frame.simulation_ms = frame.physics_ms;
         frame.ticks = 1;

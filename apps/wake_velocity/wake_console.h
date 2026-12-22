@@ -2,6 +2,7 @@
 #define WAKE_CONSOLE_H
 // PC (docs/PLUGIN_DEFAULT_PLAN.md): bounded console editing and scrollback. Commands live in
 // wake_command.c; input and transcript helpers can be driven without a window.
+#include "platform/host_input.h"
 #include "raylib.h"
 #include "render/boat_ui_canvas.h"
 #include <stdbool.h>
@@ -37,7 +38,7 @@ typedef struct {
 
 void wake_console_init(WakeConsole *console);
 void wake_console_open(WakeConsole *console, const char *version);
-bool wake_console_open_key(int key);
+bool wake_console_open_pressed(const HostInput *input);
 void wake_console_print(void *context, const char *line);
 void wake_console_clear(void *context);
 // Echo a submitted command and mark its output for Copy. Does not execute it.
@@ -47,10 +48,13 @@ size_t wake_console_transcript(const WakeConsole *console, bool all, char *out, 
 // Paste one printable ASCII line atomically; multiline/oversize pastes leave input untouched.
 bool wake_console_complete(WakeConsole *console, bool reverse);
 bool wake_console_paste(WakeConsole *console, const char *text);
-bool wake_console_input(WakeConsole *console, int key, int character, char *out, size_t capacity);
+bool wake_console_input(
+    WakeConsole *console, HostKey key, int character, char *out, size_t capacity);
 WakeConsoleView wake_console_view(const WakeConsole *console, int width, int height);
-// Poll platform keys/clipboard. True when OUT receives a submitted line.
-bool wake_console_update(WakeConsole *console, int width, int height, char *out, size_t capacity);
+// Take the frame's keys, characters and wheel. True when OUT receives a submitted line. While the
+// console is open it is an active text field.
+bool wake_console_update(
+    WakeConsole *console, HostInput *input, int width, int height, char *out, size_t capacity);
 // Optional background texture supplies a 9-tap soft backdrop via BoatUiCanvas console_blur.
 void wake_console_draw_canvas(BoatUiCanvas *canvas, const WakeConsole *console, int width,
     int height, const BoatUiTexture *background, bool background_flip_y);

@@ -11,7 +11,8 @@ add_library(proteus_boat_drive STATIC
   wake_velocity_drive.c wake_velocity_state.c boat_profile.c
   wake_velocity_discovery.c wake_velocity_discovery.h)
 target_include_directories(proteus_boat_drive PUBLIC ${PROJECT_SOURCE_DIR}/apps)
-target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session proteus_render)
+target_link_libraries(proteus_boat_drive PUBLIC proteus_boat_session proteus_render
+  proteus_host_clock)
 target_compile_options(proteus_boat_drive PRIVATE ${PROTEUS_WARNINGS})
 
 # G0w report metadata: keep the revision and configuration explicit. Multi-config generators
@@ -53,7 +54,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
   target_link_options(wake_velocity PRIVATE -Wl,--allow-multiple-definition)
 endif()
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_gpu proteus_frame_pacer
-  proteus_work_save proteus_music_runtime proteus_image)
+  proteus_work_save proteus_music_runtime proteus_image proteus_file proteus_host_input)
 if(NOT EMSCRIPTEN)
   proteus_stage_sunvox(wake_velocity)
 endif()
@@ -70,7 +71,8 @@ else()
     wake_velocity_sdl.c wake_velocity_sdl.h
     wake_velocity_work.c wake_velocity_worlds.c
     wake_velocity_scenery.c wake_velocity_app.c wake_console_bridge.c
-    wake_velocity_controls.c wake_velocity_music_platform.c)
+    wake_velocity_controls.c wake_velocity_music_platform.c
+    wake_window_raylib.c wake_window.h)
   target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 endif()
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB

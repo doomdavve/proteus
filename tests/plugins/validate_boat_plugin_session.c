@@ -9,6 +9,7 @@
 #include "core/waterfront_outer.h"
 #include "core/waterfront_service.h"
 #include "core/waterfront_traffic.h"
+#include "platform/boat_file.h"
 #include "plugins/boat_plugin_host.h"
 #include "plugins/boat_plugin_image.h"
 #include "plugins/boat_plugin_load.h"
@@ -43,7 +44,7 @@ static const char *session_dir(void)
     unsigned pid = (unsigned)getpid();
 #endif
     snprintf(directory, sizeof(directory), "%s/%u", BOAT_PLUGIN_SESSION_DIR, pid);
-    MakeDirectory(directory);
+    boat_file_make_directories(directory);
     return directory;
 }
 

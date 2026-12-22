@@ -201,7 +201,7 @@ static void write_manifest(FILE *out, const BoatCapture *capture, const WakePerf
     const char *renderer = gl_string(GL_RENDERER);
     const char *version = gl_string(GL_VERSION);
     const char *vendor = gl_string(GL_VENDOR);
-    Vector2 dpi = IsWindowReady() ? GetWindowScaleDPI() : (Vector2) { 1, 1 };
+    double scale = info->display_scale > 0 ? info->display_scale : 1;
     fprintf(out, "{\n  \"format\":\"wake-velocity-performance\",\"revision\":%d,\n",
         PERFORMANCE_FORMAT_REVISION);
     fprintf(out, "  \"capture_kind\":\"%s\",\"captured_at\":\"%s\",\n",
@@ -225,7 +225,7 @@ static void write_manifest(FILE *out, const BoatCapture *capture, const WakePerf
     fputs(",\n    \"gl_version\":", out);
     json_string(out, version ? version : "unavailable");
     fprintf(out, ",\n    \"monitor_refresh_hz\":%d,\"dpi\":[%.6g,%.6g]},\n",
-        info->monitor_refresh_hz, (double)dpi.x, (double)dpi.y);
+        info->monitor_refresh_hz, scale, scale);
     fprintf(out,
         "  \"session\":{\"map\":\"%s\",\"preset\":\"%s\",\"vsync\":%s,\"aa\":%s,"
         "\"fullscreen\":%s,\n"

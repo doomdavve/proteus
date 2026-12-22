@@ -1,4 +1,5 @@
 /* Finite scripted wake-return workload; no window, audio, replay or timed I/O. */
+#include "platform/host_clock.h"
 #include "support/boat_test_scenery.h"
 #include "support/boat_test_world.h"
 #include "wake_velocity/wake_velocity_state.h"
@@ -94,10 +95,10 @@ int main(int argc, char **argv)
     unsigned tick = 0;
     uint64_t hash = WAKE_VELOCITY_HASH_SEED;
     for (unsigned f = 0; f < warmup + frames; ++f) {
-        double start = boat_profile_time(false);
+        double start = host_clock_now();
         for (unsigned j = 0; j < 2; ++j)
             demo_step(&session, (int)tick++, NULL, &objects);
-        double elapsed = (boat_profile_time(false) - start) * 1000;
+        double elapsed = (host_clock_now() - start) * 1000;
         /* Trace serialization is deliberately outside the measured simulation interval. */
         double now = boat_session_time(&session);
         hash = wake_velocity_state_hash(hash, boat, now, object_study_wakes(&objects));

@@ -1,8 +1,9 @@
 #include "wake_velocity/wake_velocity_app.h"
 
+#include "platform/host_clock.h"
 #include "raylib.h"
 
-double wake_app_now(void) { return GetTime(); }
+double wake_app_now(void) { return host_clock_now(); }
 
 unsigned wake_app_window_flags(bool hidden)
 {

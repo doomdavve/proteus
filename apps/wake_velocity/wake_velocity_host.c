@@ -17,11 +17,10 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
 extern char **environ;
 #endif
+
+#include "platform/boat_file.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -143,8 +142,7 @@ static bool spawn(NetHost *host, const NetHostOptions *options, char *error, siz
 {
     char path[1024], port[8], line[2048];
     const char *argv[NET_HOST_ARGUMENTS];
-    DWORD length = GetModuleFileNameA(NULL, path, sizeof(path));
-    if (!length || length >= sizeof(path)) {
+    if (!boat_file_executable(path, sizeof(path))) {
         snprintf(error, size, "Cannot find this program's own path to start the room.");
         return false;
     }
@@ -236,27 +234,12 @@ static void kill_child(NetHost *host)
     waitpid(host->pid, NULL, 0);
 }
 
-// This program's executable: the room runs as a second copy of it.
-static bool own_path(char *path, size_t size)
-{
-#ifdef __APPLE__
-    uint32_t capacity = (uint32_t)size;
-    return _NSGetExecutablePath(path, &capacity) == 0;
-#else
-    ssize_t length = readlink("/proc/self/exe", path, size - 1);
-    if (length <= 0 || (size_t)length >= size - 1)
-        return false;
-    path[length] = 0;
-    return true;
-#endif
-}
-
 static bool spawn(NetHost *host, const NetHostOptions *options, char *error, size_t size)
 {
     char path[1024], port[8];
     const char *argv[1 + NET_HOST_ARGUMENTS]; // The program path, then the arguments.
     host->input = host->output = -1;
-    if (!own_path(path, sizeof(path))) {
+    if (!boat_file_executable(path, sizeof(path))) {
         snprintf(error, size, "Cannot find this program's own path to start the room.");
         return false;
     }

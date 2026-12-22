@@ -135,14 +135,21 @@ static int test_clock_and_null_safety(void)
 }
 
 // The dummy driver has no display or devices, so the test pushes the events a real one would send.
-static void push_key(const ProteusSdlShell *shell, SDL_Scancode code, bool down, bool repeat)
+static void push_key_with(
+    const ProteusSdlShell *shell, SDL_Scancode code, SDL_Keymod mod, bool down, bool repeat)
 {
     SDL_Event event = { .type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP };
     event.key.windowID = shell->window_id;
     event.key.scancode = code;
     event.key.down = down;
     event.key.repeat = repeat;
+    event.key.mod = mod;
     SDL_PushEvent(&event);
+}
+
+static void push_key(const ProteusSdlShell *shell, SDL_Scancode code, bool down, bool repeat)
+{
+    push_key_with(shell, code, SDL_KMOD_NONE, down, repeat);
 }
 
 static void push_text(const ProteusSdlShell *shell, const char *text)
@@ -206,6 +213,7 @@ static int check_key_map(ProteusSdlShell *shell)
         HostKey key;
     } named[] = {
         { SDL_SCANCODE_W, HOST_KEY_W },
+        { SDL_SCANCODE_3, HOST_KEY_THREE },
         { SDL_SCANCODE_A, HOST_KEY_A },
         { SDL_SCANCODE_GRAVE, HOST_KEY_GRAVE },
         { SDL_SCANCODE_RETURN, HOST_KEY_ENTER },
@@ -232,9 +240,61 @@ static int check_key_map(ProteusSdlShell *shell)
     return 0;
 }
 
+// Outside text fields the shortcuts' characters come from the presses alone.
+static int check_text_scope(ProteusSdlShell *shell)
+{
+    HostInput input = { 0 };
+    CHECK(!SDL_TextInputActive(shell->window));
+    push_key_with(shell, SDL_SCANCODE_SLASH, SDL_KMOD_LSHIFT, true, false);
+    push_key(shell, SDL_SCANCODE_SLASH, false, false);
+    push_key(shell, SDL_SCANCODE_COMMA, true, false);
+    push_key(shell, SDL_SCANCODE_COMMA, true, true);
+    push_key(shell, SDL_SCANCODE_0, true, false);
+    push_key(shell, SDL_SCANCODE_BACKSLASH, true, false);
+    // No characters: shortcuts, control keys and keys that only move or modify.
+    push_key_with(shell, SDL_SCANCODE_V, SDL_KMOD_LCTRL, true, false);
+    push_key_with(shell, SDL_SCANCODE_C, SDL_KMOD_RGUI, true, false);
+    push_key(shell, SDL_SCANCODE_RETURN, true, false);
+    push_key(shell, SDL_SCANCODE_BACKSPACE, true, false);
+    push_key(shell, SDL_SCANCODE_DELETE, true, false);
+    push_key(shell, SDL_SCANCODE_LEFT, true, false);
+    push_key(shell, SDL_SCANCODE_LSHIFT, true, false);
+    push_text(shell, "x"); // Late text input is ignored too.
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    const uint32_t shortcuts[] = { '?', ',', ',', '0', '\\', 0 };
+    for (size_t i = 0; i < sizeof(shortcuts) / sizeof(shortcuts[0]); ++i)
+        CHECK(host_input_next_text(&input) == shortcuts[i]);
+
+    // The key that opens a text field types in the frame that opens it, where the opener drops
+    // it, and not again once the field takes text input.
+    input = (HostInput) { 0 };
+    push_key(shell, SDL_SCANCODE_GRAVE, true, false);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(host_input_key_pressed(&input, HOST_KEY_GRAVE) && host_input_next_text(&input) == '`');
+    CHECK(proteus_sdl_shell_set_text_input(shell, true));
+    CHECK(proteus_sdl_shell_set_text_input(shell, true) && SDL_TextInputActive(shell->window));
+    push_key(shell, SDL_SCANCODE_GRAVE, true, true);
+    push_key(shell, SDL_SCANCODE_GRAVE, false, false);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(host_input_next_text(&input) == 0);
+    // In the field one keystroke is a press and one character, never two.
+    push_key(shell, SDL_SCANCODE_A, true, false);
+    push_text(shell, "a");
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(host_input_key_pressed(&input, HOST_KEY_A) && host_input_next_text(&input) == 'a');
+    CHECK(host_input_next_text(&input) == 0);
+
+    CHECK(proteus_sdl_shell_set_text_input(shell, false) && !SDL_TextInputActive(shell->window));
+    push_key(shell, SDL_SCANCODE_PERIOD, true, false);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(host_input_next_text(&input) == '.');
+    return 0;
+}
+
 static int check_events(ProteusSdlShell *shell)
 {
     HostInput input = { 0 };
+    CHECK(proteus_sdl_shell_set_text_input(shell, true));
     // Text: one to four byte characters; malformed bytes, controls and function keys are dropped.
     push_text(shell, "a\xc3\xa5\xe2\x82\xac\xf0\x9f\x9a\xa4");
     push_text(shell, "\xff\xc3(\xe2\x82");
@@ -243,6 +303,7 @@ static int check_events(ProteusSdlShell *shell)
     const uint32_t expected[] = { 'a', 0xe5, 0x20ac, 0x1f6a4, '(', 'z', 0 };
     for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i)
         CHECK(host_input_next_text(&input) == expected[i]);
+    CHECK(proteus_sdl_shell_set_text_input(shell, false));
 
     push_motion(shell->window_id, 20, 30, 0, 0);
     push_motion(shell->window_id, 25, 28, 0, 0);
@@ -333,7 +394,8 @@ static int test_dummy_window(void)
         fprintf(stderr, "dummy open failed: %s\n", proteus_sdl_shell_error(&shell));
         return 1;
     }
-    int failed = check_key_map(&shell) || check_events(&shell) || check_controls(&shell);
+    int failed = check_key_map(&shell) || check_text_scope(&shell) || check_events(&shell)
+        || check_controls(&shell);
     proteus_sdl_shell_close(&shell);
     SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
     return failed;

@@ -1,5 +1,5 @@
 #include "wake_velocity/wake_velocity_local.h"
-#include "raylib.h"
+#include "platform/host_clock.h"
 #include "session/boat_time_control.h"
 
 #include <math.h>
@@ -137,7 +137,7 @@ static bool run(WakeLocal *local, BoatSession *session, ObjectStudy *objects, un
     BoatInput input, float thrust_target, float steering_target, bool script, double now,
     BoatFrameMetrics *metrics)
 {
-    double started = boat_profile_time(IsWindowReady());
+    double started = host_clock_now();
     if (local->course_active && session->runs.practice)
         wake_course_practice(&local->course);
     Present context = { local, session };
@@ -153,7 +153,7 @@ static bool run(WakeLocal *local, BoatSession *session, ObjectStudy *objects, un
     if (ok)
         course_sync(local, session);
     local->hold = false; // The view now shows a deferred migration pending, or its outcome.
-    float elapsed = (float)((boat_profile_time(IsWindowReady()) - started) * 1000.0);
+    float elapsed = (float)((host_clock_now() - started) * 1000.0);
     if (metrics && grant) {
         metrics->physics_ms += elapsed;
         metrics->physics_max_ms = fmaxf(metrics->physics_max_ms, elapsed);

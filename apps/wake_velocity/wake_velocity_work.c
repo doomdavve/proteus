@@ -269,8 +269,8 @@ bool wake_work_save_leave(WakeWork *work)
         || boat_work_save_leave(authority(work), &work->save, (int64_t)time(NULL));
 }
 
-BoatWorkFrame wake_work_frame_input(WakeWork *work, bool active, bool demo, float steering_target,
-    float steering_rate, float thrust_target)
+BoatWorkFrame wake_work_frame_input(WakeWork *work, const HostInput *input, bool active, bool demo,
+    float steering_target, float steering_rate, float thrust_target)
 {
     BoatWorkFrame frame = { .actions = work->actions,
         .active = active,
@@ -282,21 +282,26 @@ BoatWorkFrame wake_work_frame_input(WakeWork *work, bool active, bool demo, floa
     if (!active)
         return frame;
     static const struct {
-        int key;
+        HostKey key;
         unsigned action;
-    } presses[] = { { KEY_F, BOAT_WORK_HOOK }, { KEY_L, BOAT_WORK_LASH }, { KEY_G, BOAT_WORK_MOOR },
-        { KEY_TAB, BOAT_WORK_VIEW }, { KEY_J, BOAT_WORK_NEXT_TARGET } };
+    } presses[] = { { HOST_KEY_F, BOAT_WORK_HOOK }, { HOST_KEY_L, BOAT_WORK_LASH },
+        { HOST_KEY_G, BOAT_WORK_MOOR }, { HOST_KEY_TAB, BOAT_WORK_VIEW },
+        { HOST_KEY_J, BOAT_WORK_NEXT_TARGET } };
     for (size_t i = 0; i < sizeof(presses) / sizeof(presses[0]); ++i)
-        if (IsKeyPressed(presses[i].key))
+        if (host_input_key_pressed(input, presses[i].key))
             frame.actions |= presses[i].action;
-    if (IsKeyDown(KEY_SPACE))
+    if (host_input_key_down(input, HOST_KEY_SPACE))
         frame.actions |= BOAT_WORK_BRAKE;
+    static const HostKey aim_keys[] = { HOST_KEY_ONE, HOST_KEY_TWO, HOST_KEY_THREE };
     for (unsigned i = 1; i <= 3; ++i)
-        if (IsKeyPressed(KEY_ONE + (int)i - 1))
+        if (host_input_key_pressed(input, aim_keys[i - 1]))
             frame.aim = i; // The highest pressed, as the keys were read in order.
-    frame.slew = (float)(IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
-    frame.reach = (float)(IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
-    frame.hoist = (float)(IsKeyDown(KEY_Q) - IsKeyDown(KEY_E));
+    frame.slew
+        = (float)(host_input_key_down(input, HOST_KEY_D) - host_input_key_down(input, HOST_KEY_A));
+    frame.reach
+        = (float)(host_input_key_down(input, HOST_KEY_W) - host_input_key_down(input, HOST_KEY_S));
+    frame.hoist
+        = (float)(host_input_key_down(input, HOST_KEY_Q) - host_input_key_down(input, HOST_KEY_E));
     return frame;
 }
 

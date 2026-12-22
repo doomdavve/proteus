@@ -37,6 +37,21 @@ bool wake_app_viewport(int *width, int *height)
     return false;
 }
 void wake_app_canvas_fit(void) { }
+double wake_app_now(void) { abort(); }
+
+// Nor do they run the title's window loop.
+bool wake_window_begin_frame(WakeWindow *window)
+{
+    (void)window;
+    abort();
+}
+void wake_window_present(void) { abort(); }
+void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
+{
+    (void)window;
+    (void)locked;
+    abort();
+}
 
 // These settings tests never enter the Single Player working-harbour panel.
 void wake_work_title_scan(const char *data_dir, BoatTitleSave *save)

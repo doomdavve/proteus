@@ -44,12 +44,15 @@ int main(void)
     CHECK(NEAR(frame_pacer_next(&pacer, 2.6 * t), 3.5 * t));
 
     // A vsync backstop above the display rate never waits while swaps arrive at the display rate.
-    frame_pacer_init(&pacer, 120 * FRAME_PACER_VSYNC_HEADROOM);
+    frame_pacer_init_vsync(&pacer, 120);
     frame_pacer_next(&pacer, 0);
     for (int i = 1; i <= 1200; ++i) {
         double vblank = i / 120.0 + 0.004;
         CHECK(frame_pacer_next(&pacer, vblank) == vblank);
     }
+    // Without a known refresh rate the backstop assumes 60 Hz.
+    frame_pacer_init_vsync(&pacer, 0);
+    CHECK(NEAR(pacer.period, t / FRAME_PACER_VSYNC_HEADROOM));
     puts("frame pacer deadline chain pass");
     return 0;
 }

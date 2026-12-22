@@ -5,6 +5,7 @@
 #include "net/boat_net_protocol.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_bmfont.h"
+#include "platform/boat_file.h"
 #include "platform/boat_image.h"
 #include "platform/frame_pacer.h"
 #include "raylib.h"
@@ -197,6 +198,7 @@ static unsigned host_location(const BoatTitleSettings *s)
 }
 
 typedef struct {
+    WakeWindow *window; // NULL for captures, which present nothing.
     Texture2D backdrop, backdrop_high, wordmark;
     BoatUiTexture backdrop_tex, backdrop_high_tex, wordmark_tex;
     BoatBmFont ui_metrics, small_metrics;
@@ -347,7 +349,7 @@ static bool title_allocate(Title *t, BoatResolution resolution)
 
 // The touch title uses the page's whole viewport instead of a 320x200 letterbox, and it always
 // composes at one logical pixel. The window backing stays 3x so the bitmap type keeps its grid.
-static bool title_allocate_touch(Title *t, bool capture)
+static bool title_allocate_touch(Title *t)
 {
     int width = TOUCH_CAPTURE_WIDTH, height = TOUCH_CAPTURE_HEIGHT;
     int viewport_width, viewport_height;
@@ -356,9 +358,9 @@ static bool title_allocate_touch(Title *t, bool capture)
         height = viewport_height;
         SetWindowSize(width * 3, height * 3);
         wake_app_canvas_fit();
-    } else if (!capture) {
-        width = GetScreenWidth() / 3;
-        height = GetScreenHeight() / 3;
+    } else if (t->window) {
+        width = t->window->width / 3;
+        height = t->window->height / 3;
         if (width < WIDTH)
             width = WIDTH;
         if (height < HEIGHT)
@@ -2424,7 +2426,7 @@ static void touch_update(Title *t, BoatTitleSettings *s, const BoatAppInput *inp
     if (!input->pointer_pressed)
         return;
     BoatScreenLayout layout = boat_screen_layout(
-        BOAT_RESOLUTION_LOW, t->width, t->height, GetScreenWidth(), GetScreenHeight());
+        BOAT_RESOLUTION_LOW, t->width, t->height, t->window->width, t->window->height);
     Vector2 point = { (input->pointer.x - layout.destination.x) / layout.scale,
         (input->pointer.y - layout.destination.y) / layout.scale };
     TouchLayout l = touch_metrics(t);
@@ -2529,9 +2531,9 @@ static void draw_screen(const Title *t, const BoatTitleSettings *s, const char *
     EndTextureMode();
 }
 
-static int scale(void)
+static int scale(const WakeWindow *window)
 {
-    int x = GetScreenWidth() / WIDTH, y = GetScreenHeight() / HEIGHT;
+    int x = window->width / WIDTH, y = window->height / HEIGHT;
     return x < y ? (x < 1 ? 1 : x) : (y < 1 ? 1 : y);
 }
 
@@ -2539,19 +2541,19 @@ static void present(Title *t)
 {
     if (t->touch) {
         BoatScreenLayout layout = boat_screen_layout(
-            BOAT_RESOLUTION_LOW, t->width, t->height, GetScreenWidth(), GetScreenHeight());
+            BOAT_RESOLUTION_LOW, t->width, t->height, t->window->width, t->window->height);
         BeginDrawing();
         ClearBackground(boat_ui_palette().shadow);
         SetTextureFilter(t->target.texture, TEXTURE_FILTER_POINT);
         DrawTexturePro(t->target.texture,
             (Rectangle) { 0, 0, (float)t->target.texture.width, -(float)t->target.texture.height },
             layout.destination, (Vector2) { 0 }, 0, WHITE);
-        frame_pacer_wait(&t->pacer);
-        EndDrawing();
+        frame_pacer_wait(&t->pacer, wake_app_now());
+        wake_window_present();
         return;
     }
     BoatScreenLayout layout
-        = boat_screen_layout(t->resolution, WIDTH, HEIGHT, GetScreenWidth(), GetScreenHeight());
+        = boat_screen_layout(t->resolution, WIDTH, HEIGHT, t->window->width, t->window->height);
     BeginDrawing();
     ClearBackground(boat_ui_palette().shadow);
     if (t->resolution != BOAT_RESOLUTION_LOW) {
@@ -2576,8 +2578,8 @@ static void present(Title *t)
             (Rectangle) { 0, 0, (float)t->target.texture.width, -(float)t->target.texture.height },
             layout.destination, (Vector2) { 0 }, 0, WHITE);
     }
-    frame_pacer_wait(&t->pacer);
-    EndDrawing();
+    frame_pacer_wait(&t->pacer, wake_app_now());
+    wake_window_present();
 }
 
 static void grade_river_image(BoatImage *image, bool windows)
@@ -2701,9 +2703,10 @@ static bool load_title_rl_font(
     return true;
 }
 
-static bool open_title(Title *t, BoatResolution resolution, bool touch, bool capture)
+// WINDOW is NULL for a capture.
+static bool open_title(Title *t, BoatResolution resolution, bool touch, WakeWindow *window)
 {
-    *t = (Title) { 0 };
+    *t = (Title) { .window = window };
     t->touch = touch;
     t->width = WIDTH;
     t->height = HEIGHT;
@@ -2719,7 +2722,7 @@ static bool open_title(Title *t, BoatResolution resolution, bool touch, bool cap
         t->backdrop_high = LoadTextureFromImage(boat_image_to_rl(high));
         boat_image_free(&high);
     }
-    if (touch ? !title_allocate_touch(t, capture) : !title_allocate(t, resolution))
+    if (touch ? !title_allocate_touch(t) : !title_allocate(t, resolution))
         return false;
     BoatImage wordmark = { 0 };
     if (!boat_title_load_wordmark_image(&wordmark))
@@ -2774,13 +2777,16 @@ static void begin_edit(Title *t, char *field)
 static void edit(Title *t, size_t capacity, bool spaces)
 {
     size_t length = strlen(t->editing);
+    HostInput *input = &t->window->input;
     int character;
-    while ((character = GetCharPressed()) != 0)
+    while ((character = (int)host_input_next_text(input)) != 0)
         if (character > 32 - spaces && character < 127 && length + 1 < capacity) {
             t->editing[length++] = (char)character;
             t->editing[length] = 0;
         }
-    if (length && (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)))
+    if (length
+        && (host_input_key_pressed(input, HOST_KEY_BACKSPACE)
+            || host_input_key_repeated(input, HOST_KEY_BACKSPACE)))
         t->editing[--length] = 0;
 }
 
@@ -2802,39 +2808,31 @@ static bool finish_edit(Title *t, bool keep)
     return keep;
 }
 
-BoatTitleChoice boat_title_run(BoatTitleSettings *s)
+BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window)
 {
     Title t;
-    if (!open_title(&t, s->resolution, s->touch || wake_touch_pointer(), false)) {
+    if (!open_title(&t, s->resolution, s->touch || wake_touch_pointer(), window)) {
         close_title(&t);
         return BOAT_TITLE_EXIT;
     }
     SetWindowTitle("Wake Velocity");
-    frame_pacer_init_window(&t.pacer);
+    frame_pacer_init_vsync(&t.pacer, window->refresh_rate);
     BoatTitleChoice choice = BOAT_TITLE_EXIT;
     bool chosen = false;
-    bool settled = false;
-    while (!chosen && !WindowShouldClose()) {
-        t.time += GetFrameTime();
+    while (!chosen && wake_window_begin_frame(window)) {
+        t.time += window->frame_time;
         if (t.touch) {
             int viewport_width, viewport_height;
             bool page = wake_app_viewport(&viewport_width, &viewport_height);
             if (!page) {
-                viewport_width = GetScreenWidth() / 3;
-                viewport_height = GetScreenHeight() / 3;
+                viewport_width = window->width / 3;
+                viewport_height = window->height / 3;
             }
             if ((page || (viewport_width >= WIDTH && viewport_height >= HEIGHT))
                 && (viewport_width != t.width || viewport_height != t.height))
-                title_allocate_touch(&t, false); // Rotation or a resized window changed the frame.
+                title_allocate_touch(&t); // Rotation or a resized window changed the frame.
         }
-        if (!settled) {
-            // The key or click that ended a session still reads as pressed in this frame.
-            draw_screen(&t, s, NULL);
-            present(&t);
-            settled = true;
-            continue;
-        }
-        BoatAppInput in = boat_app_input_sample();
+        BoatAppInput in = boat_app_input_sample(&window->input);
         boat_app_input_poll_touch(&in);
         if (t.touch) {
             touch_update(&t, s, &in, &choice, &chosen);
@@ -2852,13 +2850,12 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
                     back = false;
                 }
             } else {
-                while (GetCharPressed() != 0) { } // Letters typed outside a field are not kept.
                 step = (int)in.down - (int)in.up;
                 activate = in.activate;
-                int k = scale();
+                int k = scale(window);
                 Vector2 mouse = pointer;
-                Vector2 point = { (mouse.x - (GetScreenWidth() - WIDTH * k) / 2) / k,
-                    (mouse.y - (GetScreenHeight() - HEIGHT * k) / 2) / k };
+                Vector2 point = { (mouse.x - (window->width - WIDTH * k) / 2) / k,
+                    (mouse.y - (window->height - HEIGHT * k) / 2) / k };
                 Vector2 moved = in.pointer_delta;
                 for (int i = 0; i < row_count(&t); ++i)
                     if (CheckCollisionPointRec(point, row_bounds(&t, i))) {
@@ -3077,6 +3074,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
             } else if (back)
                 chosen = true;
         }
+        window->text_input = t.editing != NULL;
         char status[128];
         snprintf(status, sizeof(status), "CONNECTING TO %s ...", s->address);
         if (choice == BOAT_TITLE_HOST)
@@ -3084,6 +3082,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s)
         draw_screen(&t, s, choice == BOAT_TITLE_JOIN || choice == BOAT_TITLE_HOST ? status : NULL);
         present(&t);
     }
+    window->text_input = false;
     close_title(&t);
     return choice;
 }
@@ -3170,7 +3169,7 @@ bool boat_title_screenshot_panel(
 {
     Title t;
     bool ok = false;
-    if (open_title(&t, settings->resolution, settings->touch, true)) {
+    if (open_title(&t, settings->resolution, settings->touch, NULL)) {
         t.time = time;
         apply_capture_panel(&t, settings, cap);
         draw_screen(&t, settings, NULL);
@@ -3191,7 +3190,7 @@ bool boat_title_screenshot(const BoatTitleSettings *settings, double time, const
 {
     Title t;
     bool ok = false;
-    if (open_title(&t, settings->resolution, settings->touch, true)) {
+    if (open_title(&t, settings->resolution, settings->touch, NULL)) {
         t.time = time;
         draw_screen(&t, settings, NULL);
         if (!t.touch && t.resolution != BOAT_RESOLUTION_LOW)
@@ -3301,10 +3300,11 @@ void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)
 
 void boat_title_save(const BoatTitleSettings *s)
 {
-    char path[4096];
-    if (!settings_path(path, sizeof(path)))
+    char directory[2048], path[4096];
+    if (!boat_replay_data_directory(directory, sizeof(directory))
+        || !settings_path(path, sizeof(path)))
         return;
-    MakeDirectory(GetDirectoryPath(path));
+    boat_file_make_directories(directory);
     FILE *file = fopen(path, "w");
     if (!file)
         return;

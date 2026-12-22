@@ -20,7 +20,7 @@ target_include_directories(validate_boat_title PRIVATE "${CMAKE_CURRENT_BINARY_D
 # The title reaches discovery only through wake_velocity_servers.h (stubbed here), so it links
 # the pure protocol for LAN room lists and no transport.
 target_link_libraries(validate_boat_title PRIVATE proteus_render proteus_work_save
-  proteus_frame_pacer proteus_boat_net)
+  proteus_frame_pacer proteus_boat_net proteus_host_input)
 target_compile_options(validate_boat_title PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_title_settings COMMAND validate_boat_title "${BOAT_TITLE_SETTINGS_DIR}")
 set_tests_properties(boat_title_settings PROPERTIES LABELS "cpu")
@@ -29,13 +29,14 @@ if(NOT EMSCRIPTEN)
   add_executable(validate_wake_velocity_host tests/app/validate_wake_velocity_host.c
     apps/wake_velocity/wake_velocity_host.c)
   target_include_directories(validate_wake_velocity_host PRIVATE tools)
+  target_link_libraries(validate_wake_velocity_host PRIVATE proteus_file)
   target_compile_options(validate_wake_velocity_host PRIVATE ${PROTEUS_WARNINGS})
   proteus_add_case_tests(wake_velocity_host validate_wake_velocity_host LABELS cpu quick)
 endif()
-# The pause menu's input handling, driven by synthetic BoatAppInput values (no window or raylib
-# input reads).
-add_executable(validate_app_input tests/app/validate_app_input.c apps/wake_velocity/wake_velocity_menu.c)
-target_link_libraries(validate_app_input PRIVATE proteus_render)
+# The game's input value and the pause menu's handling of it, from synthetic keys (no window).
+add_executable(validate_app_input tests/app/validate_app_input.c apps/wake_velocity/wake_velocity_menu.c
+  apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_controls.c)
+target_link_libraries(validate_app_input PRIVATE proteus_render proteus_host_input)
 target_compile_options(validate_app_input PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME app_input COMMAND validate_app_input)
 set_tests_properties(app_input PROPERTIES LABELS "cpu;quick")
@@ -135,7 +136,7 @@ if(NOT EMSCRIPTEN)
     apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c apps/wake_velocity/wake_console.c
     apps/wake_velocity/wake_console_bridge.c)
   target_link_libraries(validate_wake_command PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog
-    proteus_boat_session proteus_render)
+    proteus_boat_session proteus_render proteus_host_input)
   target_compile_options(validate_wake_command PRIVATE ${PROTEUS_WARNINGS})
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
   target_compile_definitions(validate_wake_command PRIVATE

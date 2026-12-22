@@ -4,6 +4,7 @@
 #include "render/boat_screen_layout.h"
 #include "render/boat_ui_canvas.h"
 #include "wake_velocity/wake_velocity_worlds.h"
+#include "wake_velocity/wake_window.h"
 
 #include <stdbool.h>
 
@@ -129,7 +130,8 @@ const char *boat_title_place(const BoatTitleSettings *settings);
 void boat_title_load(BoatTitleSettings *settings, WakeWorlds *worlds);
 void boat_title_save(const BoatTitleSettings *settings);
 // Run the menu until the player chooses. JOIN and HOST have already shown a status frame.
-BoatTitleChoice boat_title_run(BoatTitleSettings *settings);
+// While a name or address is edited, WINDOW->text_input is set.
+BoatTitleChoice boat_title_run(BoatTitleSettings *settings, WakeWindow *window);
 // Deterministic 320x200 capture of the main menu at TIME seconds.
 bool boat_title_screenshot(const BoatTitleSettings *settings, double time, const char *path);
 
