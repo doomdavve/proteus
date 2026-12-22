@@ -35,6 +35,7 @@ WakeSdlHost *wake_sdl_host_open(int width, int height, bool hidden, char *error,
         set_error(error, error_size, "out of memory");
         return NULL;
     }
+    host->hidden = hidden;
     ProteusSdlWindowConfig window = {
         .title = "Wake Velocity",
         .width = width,

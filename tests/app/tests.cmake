@@ -237,8 +237,17 @@ if(PROTEUS_GPU_TESTS)
     --frames 60)
   set_tests_properties(wake_velocity_work_gpu PROPERTIES
     PASS_REGULAR_EXPRESSION "Saved .*cargo-proteus.outer-work.sav at tick")
+  # A performance report's hidden window drives the boat although it never has the focus.
+  set(report_dir ${CMAKE_CURRENT_BINARY_DIR}/performance-report-gpu)
+  add_test(NAME wake_velocity_report_clean COMMAND ${CMAKE_COMMAND} -E rm -rf ${report_dir})
+  set_tests_properties(wake_velocity_report_clean PROPERTIES LABELS "gpu"
+    FIXTURES_SETUP performance_report)
+  add_test(NAME wake_velocity_report_gpu COMMAND wake_velocity --no-audio --location basin --demo
+    --frames 60 --performance-report ${report_dir})
+  set_tests_properties(wake_velocity_report_gpu PROPERTIES FIXTURES_REQUIRED performance_report
+    PASS_REGULAR_EXPRESSION "generation 1, [1-9][0-9]* ticks")
   set_tests_properties(wake_velocity_host_gpu wake_velocity_session_gpu wake_velocity_session_cpu
-    wake_velocity_work_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60)
+    wake_velocity_work_gpu wake_velocity_report_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60)
 endif()
 # Lua plugin P1: the reference plugin's outing at the outer location, and the modes it refuses.
 add_test(NAME wake_velocity_plugin_screenshot COMMAND wake_velocity --renderer cpu
