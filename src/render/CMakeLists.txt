@@ -61,6 +61,11 @@ if(NOT EMSCRIPTEN)
     gpu_sdl_wake_stamp.c gpu_sdl_wake_stamp.h
     gpu_sdl_water_history.c gpu_sdl_water_history.h
     gpu_sdl_scene.c gpu_sdl_scene.h
+    gpu_sdl_scene_geometry.c
+    gpu_sdl_scene_shadows.c
+    gpu_sdl_scene_water.c
+    gpu_sdl_scene_post.c
+    gpu_sdl_scene_internal.h
     gpu_sdl_rearview.c gpu_sdl_rearview.h
     gpu_sdl_ui.c gpu_sdl_ui.h
     gpu_sdl_internal.h)
