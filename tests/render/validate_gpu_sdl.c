@@ -1427,7 +1427,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(gpu_sdl_scene_hdr_bytes(scene) > 0);
     CHECK(!gpu_sdl_scene_aa_active(scene));
 
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_hdr));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1437,7 +1437,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(st_hdr.water_draw_calls >= 1 && st_hdr.reflections_active && st_hdr.scene_depth_active);
 
     // Same-mode HDR repeat must be 0-diff bit-identical.
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_hdr_rep));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1455,7 +1455,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     // Confirm bloom visibly changes the HDR output compared to bloom_strength == 0.
     gpu_sdl_scene_set_bloom_strength(scene, 0.0f);
     CHECK(NEAR(gpu_sdl_scene_bloom_strength(scene), 0.0f, 1e-6f));
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, NULL));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1469,7 +1469,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(!gpu_sdl_scene_hdr_active(scene));
     CHECK(gpu_sdl_scene_hdr_bytes(scene) == 0);
 
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_fb));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1477,7 +1477,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(!st_fb.hdr_active && !st_fb.aa_active && st_fb.rgba8_hdr_fallback);
     CHECK(!st_fb.wake_stamp_rgba16f && !st_fb.water_history_rgba16f);
 
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_fb_rep));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1494,7 +1494,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     warm_grade.exposure = 1.15f;
     warm_grade.saturation = 1.12f;
     gpu_sdl_scene_set_grade(scene, warm_grade);
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_fb_graded));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1514,7 +1514,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(gpu_sdl_scene_aa_active(scene));
     CHECK(!gpu_sdl_scene_hdr_active(scene));
 
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_aa));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1522,7 +1522,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     CHECK(st_aa.aa_active && !st_aa.hdr_active && !st_aa.rgba8_hdr_fallback);
     CHECK(st_aa.post_draw_calls == 1u); // downsample pass
 
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, &st_aa_rep));
     CHECK(gpu_sdl_device_present(device, true));
@@ -1545,7 +1545,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     bool rv_cached = true;
     bool rv_rendered2 = false;
     bool rv_rendered3 = false;
-    (void)proteus_sdl_shell_poll_events(&shell, &ev);
+    (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
     CHECK(gpu_sdl_device_begin_frame(device));
     CHECK(gpu_sdl_rearview_update(rearview, scene, &view_state, &pres, &world, NULL, water_mesh,
         WATERFRONT_DAYLIGHT_SUNSET, 0.0f, false, &rv_rendered1));
@@ -1645,7 +1645,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
 
     // 5a. 1x (320x200 scene + 320x200 premultiplied HUD overlay + console_blur + scissor).
     for (int pass = 0; pass < 2; ++pass) {
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, NULL));
 
@@ -1701,7 +1701,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     //     with 5x7 fallback font + console_blur + scissor).
     CHECK(gpu_sdl_device_resize_targets(device, 640, 400));
     for (int pass = 0; pass < 2; ++pass) {
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &frame, water_mesh, NULL));
 
@@ -1814,19 +1814,19 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         banked_ghost_frame.ghost_engine = ghost_pose.engine;
         banked_ghost_frame.ghost_flag = ghost_pose.flag;
 
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &banked_frame, water_mesh, NULL));
         CHECK(gpu_sdl_device_present(device, true));
         CHECK(gpu_sdl_device_end_frame_readback(device, &img_banked_no_ghost));
 
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &banked_ghost_frame, water_mesh, NULL));
         CHECK(gpu_sdl_device_present(device, true));
         CHECK(gpu_sdl_device_end_frame_readback(device, &img_banked_ghost));
 
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &banked_ghost_frame, water_mesh, NULL));
         CHECK(gpu_sdl_device_present(device, true));
@@ -1897,19 +1897,19 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
         GpuSdlSceneStats st_ferry_with = { 0 };
         GpuSdlSceneStats st_ferry_without = { 0 };
 
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &ferry_frame, river_patch, &st_ferry_with));
         CHECK(gpu_sdl_device_present(device, true));
         CHECK(gpu_sdl_device_end_frame_readback(device, &img_ferry_with));
 
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &ferry_frame, river_patch, NULL));
         CHECK(gpu_sdl_device_present(device, true));
         CHECK(gpu_sdl_device_end_frame_readback(device, &img_ferry_with_rep));
 
-        (void)proteus_sdl_shell_poll_events(&shell, &ev);
+        (void)proteus_sdl_shell_poll_events(&shell, NULL, &ev);
         CHECK(gpu_sdl_device_begin_frame(device));
         CHECK(gpu_sdl_scene_render(scene, &ferry_frame_without, river_patch, &st_ferry_without));
         CHECK(gpu_sdl_device_present(device, true));

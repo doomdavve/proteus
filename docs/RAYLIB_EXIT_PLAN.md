@@ -4,7 +4,7 @@ Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13
 Current milestone: RE4.1 (platform loop and files). RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
 Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.1a (SDL host: input state, text, pointer lock, clipboard, fullscreen).
+Next: RE4.1b (app input and files on the SDL host).
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -762,9 +762,19 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   music or title; the interactive session loop and title were raylib-only. No gamepad code exists,
   and "pedals" are the browser's touch pedals, so there is nothing to migrate and `SDL_JOYSTICK`
   stays off; gamepad support would be a separate feature.
-  - **RE4.1a SDL host:** extend `proteus_sdl_shell` with a pure per-frame input state (keys, edges,
-    repeat, text, pointer, wheel), pointer lock, clipboard, fullscreen, window controls and refresh
-    rate, tested with synthetic events.
+  - **RE4.1a SDL host (done 2026-12-22):** `proteus_host_input` (`src/platform/host_input.[ch]`)
+    holds caller-owned per-frame keys, edges, repeats, text, pointer and wheel without SDL or
+    raylib. `proteus_sdl_shell` fills it from SDL events (physical scancodes) and adds pointer
+    lock, clipboard, borderless fullscreen, window controls and refresh rate. No app module uses
+    it yet.
+    *Verified (macOS arm64, Debug):* `host_input`, `sdl_shell` (synthetic events on SDL's dummy
+    driver), `sdl_shell_window`, `gpu_sdl`, `test_time`, `module_includes` and
+    `raylib_free_targets` with their self-tests passed; `ctest --preset quick` passed 474/474;
+    `wake_velocity --no-audio --renderer sdl --demo --frames 60` exited cleanly. Real keyboard,
+    trackpad, pointer lock, system clipboard and visible fullscreen were not exercised.
+    *Known limit:* while text input is on, SDL on macOS withholds the key press of a dead key
+    or an input-method composition, which GLFW reported (on a Swedish layout, the keys at `=` and
+    `]`). Text input stays on because play shortcuts such as `?` and `,` read characters.
   - **RE4.1b App input and files:** move the app's input, console, title and session modules,
     `frame_pacer` and asset/file paths onto it. A temporary raylib feeder keeps the old window
     playable until RE4.1d deletes it.

@@ -1,6 +1,7 @@
 #include "platform/sdl_shell.h"
 
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -192,6 +193,13 @@ bool proteus_sdl_shell_open(ProteusSdlShell *shell, const ProteusSdlWindowConfig
     ProteusSdlWindowConfig cfg
         = proteus_sdl_shell_normalize_config(config ? *config : (ProteusSdlWindowConfig) { 0 });
 
+    // Held keys repeat instead of opening the accent popup, trackpads keep their scroll inertia,
+    // and the click that focuses the window counts, as they did under raylib.
+    SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
+    SDL_SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1");
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    // Fullscreen covers the desktop at once, without moving to a separate macOS Space.
+    SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         set_error_from_sdl(shell, "SDL_InitSubSystem(SDL_INIT_VIDEO) failed");
         return false;
@@ -219,6 +227,9 @@ bool proteus_sdl_shell_open(ProteusSdlShell *shell, const ProteusSdlWindowConfig
 
     shell->window = window;
     shell->window_id = (uint32_t)SDL_GetWindowID(window);
+    if (!SDL_StartTextInput(window)) {
+        SDL_Log("Text input is unavailable: %s", SDL_GetError());
+    }
 
     int lw = cfg.width;
     int lh = cfg.height;
@@ -259,8 +270,210 @@ void proteus_sdl_shell_close(ProteusSdlShell *shell)
     memset(&shell->state, 0, sizeof(shell->state));
 }
 
-bool proteus_sdl_shell_poll_events(ProteusSdlShell *shell, ProteusSdlFrameEvents *out_events)
+static HostKey host_key(SDL_Scancode code)
 {
+    switch (code) {
+    case SDL_SCANCODE_A:
+        return HOST_KEY_A;
+    case SDL_SCANCODE_B:
+        return HOST_KEY_B;
+    case SDL_SCANCODE_C:
+        return HOST_KEY_C;
+    case SDL_SCANCODE_D:
+        return HOST_KEY_D;
+    case SDL_SCANCODE_E:
+        return HOST_KEY_E;
+    case SDL_SCANCODE_F:
+        return HOST_KEY_F;
+    case SDL_SCANCODE_G:
+        return HOST_KEY_G;
+    case SDL_SCANCODE_J:
+        return HOST_KEY_J;
+    case SDL_SCANCODE_K:
+        return HOST_KEY_K;
+    case SDL_SCANCODE_L:
+        return HOST_KEY_L;
+    case SDL_SCANCODE_M:
+        return HOST_KEY_M;
+    case SDL_SCANCODE_N:
+        return HOST_KEY_N;
+    case SDL_SCANCODE_P:
+        return HOST_KEY_P;
+    case SDL_SCANCODE_Q:
+        return HOST_KEY_Q;
+    case SDL_SCANCODE_S:
+        return HOST_KEY_S;
+    case SDL_SCANCODE_V:
+        return HOST_KEY_V;
+    case SDL_SCANCODE_W:
+        return HOST_KEY_W;
+    case SDL_SCANCODE_1:
+        return HOST_KEY_ONE;
+    case SDL_SCANCODE_MINUS:
+        return HOST_KEY_MINUS;
+    case SDL_SCANCODE_EQUALS:
+        return HOST_KEY_EQUAL;
+    case SDL_SCANCODE_LEFTBRACKET:
+        return HOST_KEY_LEFT_BRACKET;
+    case SDL_SCANCODE_RIGHTBRACKET:
+        return HOST_KEY_RIGHT_BRACKET;
+    case SDL_SCANCODE_BACKSLASH:
+        return HOST_KEY_BACKSLASH;
+    case SDL_SCANCODE_GRAVE:
+        return HOST_KEY_GRAVE;
+    case SDL_SCANCODE_SPACE:
+        return HOST_KEY_SPACE;
+    case SDL_SCANCODE_RETURN:
+        return HOST_KEY_ENTER;
+    case SDL_SCANCODE_ESCAPE:
+        return HOST_KEY_ESCAPE;
+    case SDL_SCANCODE_TAB:
+        return HOST_KEY_TAB;
+    case SDL_SCANCODE_BACKSPACE:
+        return HOST_KEY_BACKSPACE;
+    case SDL_SCANCODE_DELETE:
+        return HOST_KEY_DELETE;
+    case SDL_SCANCODE_LEFT:
+        return HOST_KEY_LEFT;
+    case SDL_SCANCODE_RIGHT:
+        return HOST_KEY_RIGHT;
+    case SDL_SCANCODE_UP:
+        return HOST_KEY_UP;
+    case SDL_SCANCODE_DOWN:
+        return HOST_KEY_DOWN;
+    case SDL_SCANCODE_HOME:
+        return HOST_KEY_HOME;
+    case SDL_SCANCODE_END:
+        return HOST_KEY_END;
+    case SDL_SCANCODE_PAGEUP:
+        return HOST_KEY_PAGE_UP;
+    case SDL_SCANCODE_PAGEDOWN:
+        return HOST_KEY_PAGE_DOWN;
+    case SDL_SCANCODE_F2:
+        return HOST_KEY_F2;
+    case SDL_SCANCODE_F3:
+        return HOST_KEY_F3;
+    case SDL_SCANCODE_F4:
+        return HOST_KEY_F4;
+    case SDL_SCANCODE_F5:
+        return HOST_KEY_F5;
+    case SDL_SCANCODE_F6:
+        return HOST_KEY_F6;
+    case SDL_SCANCODE_F7:
+        return HOST_KEY_F7;
+    case SDL_SCANCODE_F8:
+        return HOST_KEY_F8;
+    case SDL_SCANCODE_F9:
+        return HOST_KEY_F9;
+    case SDL_SCANCODE_F10:
+        return HOST_KEY_F10;
+    case SDL_SCANCODE_F11:
+        return HOST_KEY_F11;
+    case SDL_SCANCODE_KP_PLUS:
+        return HOST_KEY_KP_ADD;
+    case SDL_SCANCODE_KP_MINUS:
+        return HOST_KEY_KP_SUBTRACT;
+    case SDL_SCANCODE_KP_ENTER:
+        return HOST_KEY_KP_ENTER;
+    case SDL_SCANCODE_LSHIFT:
+        return HOST_KEY_LEFT_SHIFT;
+    case SDL_SCANCODE_RSHIFT:
+        return HOST_KEY_RIGHT_SHIFT;
+    case SDL_SCANCODE_LCTRL:
+        return HOST_KEY_LEFT_CONTROL;
+    case SDL_SCANCODE_RCTRL:
+        return HOST_KEY_RIGHT_CONTROL;
+    case SDL_SCANCODE_LALT:
+        return HOST_KEY_LEFT_ALT;
+    case SDL_SCANCODE_RALT:
+        return HOST_KEY_RIGHT_ALT;
+    case SDL_SCANCODE_LGUI:
+        return HOST_KEY_LEFT_SUPER;
+    case SDL_SCANCODE_RGUI:
+        return HOST_KEY_RIGHT_SUPER;
+#ifndef _WIN32 // The key never opened the console there: GLFW gives it another name on Windows.
+    case SDL_SCANCODE_NONUSBACKSLASH:
+        return HOST_KEY_ISO;
+#endif
+    default:
+        return HOST_KEY_NONE;
+    }
+}
+
+static void apply_text(HostInput *input, const char *text)
+{
+    Uint32 codepoint;
+    while (text && (codepoint = SDL_StepUTF8(&text, NULL)) != 0) {
+        // SDL reports malformed bytes as U+FFFD. Control characters and the macOS function-key
+        // range aren't text either.
+        if (codepoint < 32 || (codepoint > 126 && codepoint < 160)
+            || (codepoint >= 0xf700 && codepoint <= 0xf7ff)
+            || codepoint == SDL_INVALID_UNICODE_CODEPOINT) {
+            continue;
+        }
+        host_input_apply_text(input, codepoint);
+    }
+}
+
+// SDL uses window id 0 for input without a window, such as releases after focus moved away.
+static bool for_window(const ProteusSdlShell *shell, SDL_WindowID id)
+{
+    return id == 0 || id == (SDL_WindowID)shell->window_id;
+}
+
+static void apply_input_event(
+    const ProteusSdlShell *shell, HostInput *input, const SDL_Event *event)
+{
+    switch (event->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        if (for_window(shell, event->key.windowID)) {
+            host_input_apply_key(
+                input, host_key(event->key.scancode), event->key.down, event->key.repeat);
+        }
+        break;
+    case SDL_EVENT_TEXT_INPUT:
+        if (for_window(shell, event->text.windowID)) {
+            apply_text(input, event->text.text);
+        }
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (for_window(shell, event->motion.windowID)) {
+            host_input_apply_motion(
+                input, event->motion.x, event->motion.y, event->motion.xrel, event->motion.yrel);
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event->button.button == SDL_BUTTON_LEFT && for_window(shell, event->button.windowID)) {
+            // A click may arrive before any motion, for example the one that focuses the window.
+            host_input_apply_motion(input, event->button.x, event->button.y, 0, 0);
+            host_input_apply_left_button(input, event->button.down);
+        }
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (for_window(shell, event->wheel.windowID)) {
+            // SDL's horizontal axis points right; raylib's points left.
+            host_input_apply_wheel(input, -event->wheel.x, event->wheel.y);
+        }
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        if (for_window(shell, event->window.windowID)) {
+            host_input_apply_focus(input, event->type == SDL_EVENT_WINDOW_FOCUS_GAINED);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+bool proteus_sdl_shell_poll_events(
+    ProteusSdlShell *shell, HostInput *input, ProteusSdlFrameEvents *out_events)
+{
+    if (input) {
+        host_input_begin_frame(input);
+    }
     ProteusSdlFrameEvents events;
     proteus_sdl_shell_state_begin_frame(shell ? &shell->state : NULL, &events);
     if (!shell || !shell->window) {
@@ -272,6 +485,9 @@ bool proteus_sdl_shell_poll_events(ProteusSdlShell *shell, ProteusSdlFrameEvents
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        if (input) {
+            apply_input_event(shell, input, &event);
+        }
         if (event.type == SDL_EVENT_QUIT) {
             proteus_sdl_shell_state_apply_quit(&shell->state, &events);
             continue;
@@ -330,6 +546,85 @@ bool proteus_sdl_shell_poll_events(ProteusSdlShell *shell, ProteusSdlFrameEvents
     }
     return !events.quit;
 }
+
+static bool window_result(ProteusSdlShell *shell, bool ok, const char *context)
+{
+    if (!ok) {
+        set_error_from_sdl(shell, context);
+    }
+    return ok;
+}
+
+bool proteus_sdl_shell_set_pointer_lock(ProteusSdlShell *shell, HostInput *input, bool locked)
+{
+    if (!window_result(shell, SDL_SetWindowRelativeMouseMode(shell->window, locked),
+            "SDL_SetWindowRelativeMouseMode failed")) {
+        return false;
+    }
+    host_input_set_pointer_locked(input, locked);
+    return true;
+}
+
+bool proteus_sdl_shell_pointer_locked(const ProteusSdlShell *shell)
+{
+    return SDL_GetWindowRelativeMouseMode(shell->window);
+}
+
+bool proteus_sdl_shell_toggle_fullscreen(ProteusSdlShell *shell)
+{
+    return window_result(shell,
+        SDL_SetWindowFullscreen(shell->window, !proteus_sdl_shell_fullscreen(shell)),
+        "SDL_SetWindowFullscreen failed");
+}
+
+bool proteus_sdl_shell_fullscreen(const ProteusSdlShell *shell)
+{
+    return (SDL_GetWindowFlags(shell->window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+bool proteus_sdl_shell_set_size(ProteusSdlShell *shell, int width, int height)
+{
+    return window_result(
+        shell, SDL_SetWindowSize(shell->window, width, height), "SDL_SetWindowSize failed");
+}
+
+bool proteus_sdl_shell_set_min_size(ProteusSdlShell *shell, int width, int height)
+{
+    return window_result(shell, SDL_SetWindowMinimumSize(shell->window, width, height),
+        "SDL_SetWindowMinimumSize failed");
+}
+
+bool proteus_sdl_shell_set_title(ProteusSdlShell *shell, const char *title)
+{
+    return window_result(
+        shell, SDL_SetWindowTitle(shell->window, title), "SDL_SetWindowTitle failed");
+}
+
+bool proteus_sdl_shell_show(ProteusSdlShell *shell)
+{
+    return window_result(shell, SDL_ShowWindow(shell->window), "SDL_ShowWindow failed");
+}
+
+bool proteus_sdl_shell_focused(const ProteusSdlShell *shell) { return shell->state.focused; }
+
+int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell)
+{
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(shell->window));
+    return mode && mode->refresh_rate > 0 ? (int)lroundf(mode->refresh_rate) : 0;
+}
+
+bool proteus_sdl_clipboard_get(char *buffer, size_t capacity)
+{
+    if (capacity == 0) {
+        return false;
+    }
+    char *text = SDL_GetClipboardText();
+    SDL_utf8strlcpy(buffer, text ? text : "", capacity);
+    SDL_free(text);
+    return buffer[0] != '\0';
+}
+
+bool proteus_sdl_clipboard_set(const char *text) { return SDL_SetClipboardText(text); }
 
 SDL_Window *proteus_sdl_shell_window(const ProteusSdlShell *shell)
 {

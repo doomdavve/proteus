@@ -34,9 +34,15 @@ add_test(NAME boat_bmfont COMMAND validate_boat_bmfont
   ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts)
 set_tests_properties(boat_bmfont PROPERTIES LABELS "cpu;quick")
 
+add_executable(validate_host_input tests/platform/validate_host_input.c)
+target_link_libraries(validate_host_input PRIVATE proteus_host_input)
+target_compile_options(validate_host_input PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME host_input COMMAND validate_host_input)
+set_tests_properties(host_input PROPERTIES LABELS "cpu;quick")
+
 if(NOT EMSCRIPTEN)
   add_executable(validate_sdl_shell tests/platform/validate_sdl_shell.c)
-  target_link_libraries(validate_sdl_shell PRIVATE proteus_sdl_shell)
+  target_link_libraries(validate_sdl_shell PRIVATE proteus_sdl_shell SDL3::SDL3-static)
   target_compile_options(validate_sdl_shell PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME sdl_shell COMMAND validate_sdl_shell)
   set_tests_properties(sdl_shell PROPERTIES LABELS "cpu;quick")

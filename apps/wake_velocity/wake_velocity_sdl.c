@@ -324,7 +324,7 @@ bool wake_sdl_renderer_poll(
         return false;
     }
     ProteusSdlFrameEvents ev = { 0 };
-    bool alive = proteus_sdl_shell_poll_events(&r->shell, &ev);
+    bool alive = proteus_sdl_shell_poll_events(&r->shell, NULL, &ev);
     int win_w = ev.pixel_width > 0 ? ev.pixel_width : r->logical_width;
     int win_h = ev.pixel_height > 0 ? ev.pixel_height : r->logical_height;
     if (out_window_w) {

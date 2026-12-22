@@ -22,10 +22,18 @@ target_include_directories(proteus_bmfont PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(proteus_bmfont PUBLIC proteus_image)
 target_compile_options(proteus_bmfont PRIVATE ${PROTEUS_WARNINGS})
 
+# Per-frame keyboard, text and mouse state. Pure data; no SDL or raylib.
+add_library(proteus_host_input STATIC host_input.c host_input.h)
+target_include_directories(proteus_host_input PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_compile_options(proteus_host_input PRIVATE ${PROTEUS_WARNINGS})
+if(UNIX)
+  target_link_libraries(proteus_host_input PUBLIC m)
+endif()
+
 if(NOT EMSCRIPTEN)
-  # Minimal raylib-free SDL3 window, event and monotonic clock shell (RE3.1b).
+  # Raylib-free SDL3 window, input event and monotonic clock shell.
   add_library(proteus_sdl_shell STATIC sdl_shell.c sdl_shell.h)
   target_include_directories(proteus_sdl_shell PUBLIC ${PROJECT_SOURCE_DIR}/src)
-  target_link_libraries(proteus_sdl_shell PRIVATE SDL3::SDL3-static)
+  target_link_libraries(proteus_sdl_shell PUBLIC proteus_host_input PRIVATE SDL3::SDL3-static)
   target_compile_options(proteus_sdl_shell PRIVATE ${PROTEUS_WARNINGS})
 endif()

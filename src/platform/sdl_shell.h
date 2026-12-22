@@ -1,8 +1,10 @@
 #ifndef PROTEUS_SDL_SHELL_H
 #define PROTEUS_SDL_SHELL_H
 
-// Minimal native SDL3 window, event and monotonic clock shell (RE3.1b).
+// Native SDL3 window, input event and monotonic clock shell.
 // Keeps <SDL3/SDL.h> out of callers; SDL_GPU backends receive an opaque SDL_Window *.
+
+#include "platform/host_input.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -81,9 +83,34 @@ bool proteus_sdl_shell_open(ProteusSdlShell *shell, const ProteusSdlWindowConfig
 // Destroy the window and release this shell's SDL video subsystem reference; safe if unopened.
 void proteus_sdl_shell_close(ProteusSdlShell *shell);
 
-// Drain pending SDL events into OUT_EVENTS and update shell state.
+// Drain pending SDL events into OUT_EVENTS and update shell state. INPUT, when given, begins a new
+// frame and receives the keyboard, text and mouse events.
 // Returns true while open and quit has not been requested.
-bool proteus_sdl_shell_poll_events(ProteusSdlShell *shell, ProteusSdlFrameEvents *out_events);
+bool proteus_sdl_shell_poll_events(
+    ProteusSdlShell *shell, HostInput *input, ProteusSdlFrameEvents *out_events);
+
+// Hide the cursor and report motion only, without the window edge stopping it. SDL suspends the
+// lock while the window is unfocused. INPUT is the state passed to poll_events.
+bool proteus_sdl_shell_set_pointer_lock(ProteusSdlShell *shell, HostInput *input, bool locked);
+bool proteus_sdl_shell_pointer_locked(const ProteusSdlShell *shell);
+
+// Borderless fullscreen at the desktop resolution.
+bool proteus_sdl_shell_toggle_fullscreen(ProteusSdlShell *shell);
+bool proteus_sdl_shell_fullscreen(const ProteusSdlShell *shell);
+
+// Sizes are logical; the new size reaches the shell state through the next poll_events.
+bool proteus_sdl_shell_set_size(ProteusSdlShell *shell, int width, int height);
+bool proteus_sdl_shell_set_min_size(ProteusSdlShell *shell, int width, int height);
+bool proteus_sdl_shell_set_title(ProteusSdlShell *shell, const char *title);
+bool proteus_sdl_shell_show(ProteusSdlShell *shell);
+bool proteus_sdl_shell_focused(const ProteusSdlShell *shell);
+// Refresh rate of the window's display in whole Hz, or 0 when unknown.
+int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell);
+
+// Copy the clipboard text into BUFFER, cut at a whole character if it doesn't fit. Returns false
+// (and an empty string) when there is no text. The clipboard needs an open shell.
+bool proteus_sdl_clipboard_get(char *buffer, size_t capacity);
+bool proteus_sdl_clipboard_set(const char *text);
 
 SDL_Window *proteus_sdl_shell_window(const ProteusSdlShell *shell);
 const char *proteus_sdl_shell_error(const ProteusSdlShell *shell);

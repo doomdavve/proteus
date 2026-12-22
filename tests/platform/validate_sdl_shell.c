@@ -1,6 +1,7 @@
 /* Display-free unit tests for proteus_sdl_shell (plus opt-in --window GPU smoke). */
 #include "platform/sdl_shell.h"
 
+#include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -127,10 +128,215 @@ static int test_clock_and_null_safety(void)
     CHECK(proteus_sdl_shell_state(NULL) == NULL);
     CHECK(!proteus_sdl_shell_open(NULL, NULL));
     ProteusSdlFrameEvents events = { .quit = true, .resized = true };
-    CHECK(!proteus_sdl_shell_poll_events(NULL, &events));
+    CHECK(!proteus_sdl_shell_poll_events(NULL, NULL, &events));
     CHECK(!events.quit && !events.resized);
     proteus_sdl_shell_close(NULL);
     return 0;
+}
+
+// The dummy driver has no display or devices, so the test pushes the events a real one would send.
+static void push_key(const ProteusSdlShell *shell, SDL_Scancode code, bool down, bool repeat)
+{
+    SDL_Event event = { .type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP };
+    event.key.windowID = shell->window_id;
+    event.key.scancode = code;
+    event.key.down = down;
+    event.key.repeat = repeat;
+    SDL_PushEvent(&event);
+}
+
+static void push_text(const ProteusSdlShell *shell, const char *text)
+{
+    SDL_Event event = { .type = SDL_EVENT_TEXT_INPUT };
+    event.text.windowID = shell->window_id;
+    event.text.text = text;
+    SDL_PushEvent(&event);
+}
+
+static void push_motion(uint32_t window, float x, float y, float dx, float dy)
+{
+    SDL_Event event = { .type = SDL_EVENT_MOUSE_MOTION };
+    event.motion.windowID = window;
+    event.motion.x = x;
+    event.motion.y = y;
+    event.motion.xrel = dx;
+    event.motion.yrel = dy;
+    SDL_PushEvent(&event);
+}
+
+static void push_button(const ProteusSdlShell *shell, Uint8 button, bool down, float x, float y)
+{
+    SDL_Event event = { .type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP };
+    event.button.windowID = shell->window_id;
+    event.button.button = button;
+    event.button.down = down;
+    event.button.x = x;
+    event.button.y = y;
+    SDL_PushEvent(&event);
+}
+
+static void push_window(const ProteusSdlShell *shell, SDL_EventType type)
+{
+    SDL_Event event = { .type = type };
+    event.window.windowID = shell->window_id;
+    SDL_PushEvent(&event);
+}
+
+static int check_key_map(ProteusSdlShell *shell)
+{
+    HostInput input = { 0 };
+    int seen[HOST_KEY_COUNT] = { 0 };
+    for (int code = 0; code < SDL_SCANCODE_COUNT; ++code) {
+        push_key(shell, (SDL_Scancode)code, true, false);
+        push_key(shell, (SDL_Scancode)code, false, false);
+        proteus_sdl_shell_poll_events(shell, &input, NULL);
+        ++seen[host_input_next_key(&input)];
+        CHECK(host_input_next_key(&input) == HOST_KEY_NONE);
+    }
+    for (int key = HOST_KEY_NONE + 1; key < HOST_KEY_COUNT; ++key) {
+#ifdef _WIN32
+        CHECK(seen[key] == (key != HOST_KEY_ISO));
+#else
+        CHECK(seen[key] == 1);
+#endif
+    }
+
+    const struct {
+        SDL_Scancode code;
+        HostKey key;
+    } named[] = {
+        { SDL_SCANCODE_W, HOST_KEY_W },
+        { SDL_SCANCODE_A, HOST_KEY_A },
+        { SDL_SCANCODE_GRAVE, HOST_KEY_GRAVE },
+        { SDL_SCANCODE_RETURN, HOST_KEY_ENTER },
+        { SDL_SCANCODE_KP_ENTER, HOST_KEY_KP_ENTER },
+        { SDL_SCANCODE_RIGHTBRACKET, HOST_KEY_RIGHT_BRACKET },
+        { SDL_SCANCODE_LCTRL, HOST_KEY_LEFT_CONTROL },
+        { SDL_SCANCODE_RGUI, HOST_KEY_RIGHT_SUPER },
+#ifndef _WIN32
+        { SDL_SCANCODE_NONUSBACKSLASH, HOST_KEY_ISO },
+#endif
+    };
+    for (size_t i = 0; i < sizeof(named) / sizeof(named[0]); ++i) {
+        push_key(shell, named[i].code, true, false);
+        proteus_sdl_shell_poll_events(shell, &input, NULL);
+        CHECK(host_input_key_pressed(&input, named[i].key));
+        push_key(shell, named[i].code, true, true);
+        proteus_sdl_shell_poll_events(shell, &input, NULL);
+        CHECK(host_input_key_repeated(&input, named[i].key));
+        CHECK(!host_input_key_pressed(&input, named[i].key));
+        push_key(shell, named[i].code, false, false);
+        proteus_sdl_shell_poll_events(shell, &input, NULL);
+        CHECK(!host_input_key_down(&input, named[i].key));
+    }
+    return 0;
+}
+
+static int check_events(ProteusSdlShell *shell)
+{
+    HostInput input = { 0 };
+    // Text: one to four byte characters; malformed bytes, controls and function keys are dropped.
+    push_text(shell, "a\xc3\xa5\xe2\x82\xac\xf0\x9f\x9a\xa4");
+    push_text(shell, "\xff\xc3(\xe2\x82");
+    push_text(shell, "\x7f\xef\x9c\x84z");
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    const uint32_t expected[] = { 'a', 0xe5, 0x20ac, 0x1f6a4, '(', 'z', 0 };
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i)
+        CHECK(host_input_next_text(&input) == expected[i]);
+
+    push_motion(shell->window_id, 20, 30, 0, 0);
+    push_motion(shell->window_id, 25, 28, 0, 0);
+    push_motion(shell->window_id + 1, 200, 200, 0, 0); // Another window's.
+    push_button(shell, SDL_BUTTON_RIGHT, true, 25, 28);
+    push_button(shell, SDL_BUTTON_LEFT, true, 25, 28);
+    SDL_Event wheel = { .type = SDL_EVENT_MOUSE_WHEEL };
+    wheel.wheel.windowID = shell->window_id;
+    wheel.wheel.y = 1.5f;
+    SDL_PushEvent(&wheel);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(input.mouse_x == 25 && input.mouse_y == 28);
+    CHECK(input.delta_x == 5 && input.delta_y == -2);
+    CHECK(input.left_down && input.left_pressed);
+    CHECK(host_input_wheel(&input) == 1.5f);
+    wheel.wheel.x = 2;
+    wheel.wheel.y = 0;
+    SDL_PushEvent(&wheel);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(host_input_wheel(&input) == -2); // Positive is left, as in raylib.
+
+    push_key(shell, SDL_SCANCODE_W, true, false);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    push_window(shell, SDL_EVENT_WINDOW_FOCUS_GAINED);
+    push_window(shell, SDL_EVENT_WINDOW_FOCUS_LOST);
+    ProteusSdlFrameEvents events;
+    proteus_sdl_shell_poll_events(shell, &input, &events);
+    CHECK(events.focus_changed && !proteus_sdl_shell_focused(shell));
+    CHECK(!host_input_key_down(&input, HOST_KEY_W) && !input.left_down && !input.left_pressed);
+    push_window(shell, SDL_EVENT_WINDOW_FOCUS_GAINED);
+    push_motion(shell->window_id, 300, 180, 0, 0);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(proteus_sdl_shell_focused(shell) && input.delta_x == 0 && input.mouse_x == 300);
+    return 0;
+}
+
+static int check_controls(ProteusSdlShell *shell)
+{
+    HostInput input = { 0 };
+    CHECK(proteus_sdl_shell_set_pointer_lock(shell, &input, true));
+    CHECK(proteus_sdl_shell_pointer_locked(shell) && input.pointer_locked);
+    push_motion(shell->window_id, 10, 10, 4, -3);
+    proteus_sdl_shell_poll_events(shell, &input, NULL);
+    CHECK(input.delta_x == 4 && input.delta_y == -3);
+    CHECK(proteus_sdl_shell_set_pointer_lock(shell, &input, false));
+    CHECK(!proteus_sdl_shell_pointer_locked(shell) && !input.pointer_locked);
+
+    char text[8];
+    CHECK(proteus_sdl_clipboard_set("sj\xc3\xb6"
+                                    "fart"));
+    char whole[32];
+    CHECK(proteus_sdl_clipboard_get(whole, sizeof(whole)));
+    CHECK(strcmp(whole,
+              "sj\xc3\xb6"
+              "fart")
+        == 0);
+    CHECK(proteus_sdl_clipboard_get(text, 4)); // The two-byte character doesn't fit.
+    CHECK(strcmp(text, "sj") == 0);
+    CHECK(proteus_sdl_clipboard_set(""));
+    CHECK(!proteus_sdl_clipboard_get(text, sizeof(text)) && text[0] == '\0');
+
+    ProteusSdlFrameEvents events;
+    CHECK(proteus_sdl_shell_show(shell));
+    CHECK(proteus_sdl_shell_set_title(shell, "Renamed"));
+    CHECK(strcmp(SDL_GetWindowTitle(shell->window), "Renamed") == 0);
+    CHECK(proteus_sdl_shell_set_min_size(shell, 200, 100));
+    CHECK(proteus_sdl_shell_set_size(shell, 400, 260));
+    proteus_sdl_shell_poll_events(shell, NULL, &events);
+    CHECK(events.resized && events.logical_width == 400 && events.logical_height == 260);
+
+    CHECK(!proteus_sdl_shell_fullscreen(shell));
+    CHECK(proteus_sdl_shell_toggle_fullscreen(shell) && proteus_sdl_shell_fullscreen(shell));
+    proteus_sdl_shell_poll_events(shell, NULL, &events);
+    CHECK(events.resized && events.logical_width > 400);
+    CHECK(proteus_sdl_shell_toggle_fullscreen(shell) && !proteus_sdl_shell_fullscreen(shell));
+    proteus_sdl_shell_poll_events(shell, NULL, &events);
+    CHECK(events.logical_width == 400 && events.logical_height == 260);
+    CHECK(proteus_sdl_shell_refresh_rate(shell) >= 0);
+    return 0;
+}
+
+static int test_dummy_window(void)
+{
+    ProteusSdlShell shell;
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    ProteusSdlWindowConfig cfg = { .width = 320, .height = 200, .hidden = true, .resizable = true };
+    if (!proteus_sdl_shell_open(&shell, &cfg)) {
+        fprintf(stderr, "dummy open failed: %s\n", proteus_sdl_shell_error(&shell));
+        return 1;
+    }
+    int failed = check_key_map(&shell) || check_events(&shell) || check_controls(&shell);
+    proteus_sdl_shell_close(&shell);
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+    return failed;
 }
 
 static int test_live_window(void)
@@ -156,8 +362,12 @@ static int test_live_window(void)
     CHECK(state->display_scale > 0.0f);
 
     ProteusSdlFrameEvents events;
-    CHECK(proteus_sdl_shell_poll_events(&shell, &events));
+    CHECK(proteus_sdl_shell_poll_events(&shell, NULL, &events));
     CHECK(!events.quit);
+    CHECK(proteus_sdl_shell_refresh_rate(&shell) >= 0);
+    CHECK(proteus_sdl_shell_set_size(&shell, 400, 260));
+    CHECK(proteus_sdl_shell_poll_events(&shell, NULL, &events));
+    CHECK(events.logical_width == 400 && events.logical_height == 260);
 
     proteus_sdl_shell_close(&shell);
     CHECK(proteus_sdl_shell_window(&shell) == NULL);
@@ -174,7 +384,7 @@ int main(int argc, char **argv)
         }
     }
     if (test_normalize_config() != 0 || test_state_transitions() != 0
-        || test_clock_and_null_safety() != 0) {
+        || test_clock_and_null_safety() != 0 || test_dummy_window() != 0) {
         return 1;
     }
     if (run_window && test_live_window() != 0) {
