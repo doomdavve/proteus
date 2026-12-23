@@ -10,9 +10,15 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_VIDEO ON CACHE BOOL "" FORCE)
 set(SDL_GPU ON CACHE BOOL "" FORCE)
 
-# SDL_AUDIO stays off until RE4.2 moves audio over from raylib, and SDL_JOYSTICK because the game
-# reads no gamepads. X11 screensaver/xtest, D-Bus, IBus, udev, io_uring, hidapi and power aren't needed.
-set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
+# Core Audio, WASAPI (DirectSound as its fallback) and PipeWire, PulseAudio or ALSA, which are loaded
+# at run time; the dummy driver serves tests.
+set(SDL_AUDIO ON CACHE BOOL "" FORCE)
+set(SDL_DISKAUDIO OFF CACHE BOOL "" FORCE)
+set(SDL_JACK OFF CACHE BOOL "" FORCE)
+set(SDL_SNDIO OFF CACHE BOOL "" FORCE)
+set(SDL_OSS OFF CACHE BOOL "" FORCE)
+
+# SDL_JOYSTICK stays off because the game reads no gamepads. X11 screensaver/xtest, D-Bus, IBus, udev, io_uring, hidapi and power aren't needed.
 set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
 set(SDL_POWER OFF CACHE BOOL "" FORCE)

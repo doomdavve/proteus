@@ -41,4 +41,10 @@ if(NOT EMSCRIPTEN)
   target_include_directories(proteus_sdl_shell PUBLIC ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(proteus_sdl_shell PUBLIC proteus_host_input PRIVATE SDL3::SDL3-static)
   target_compile_options(proteus_sdl_shell PRIVATE ${PROTEUS_WARNINGS})
+
+  # Raylib-free SDL3 playback device and its sources.
+  add_library(proteus_sdl_audio STATIC sdl_audio.c sdl_audio.h)
+  target_include_directories(proteus_sdl_audio PUBLIC ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(proteus_sdl_audio PRIVATE SDL3::SDL3-static)
+  target_compile_options(proteus_sdl_audio PRIVATE ${PROTEUS_WARNINGS})
 endif()
