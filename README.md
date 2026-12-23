@@ -1,7 +1,7 @@
 # Wake Velocity
 
 Navigate Gothenburg’s waterways by boat. Wake Velocity is a low-fi indie game featuring responsive
-boat handling, chunky low-resolution scenery, and an original tracker soundtrack.
+boat handling, chunky low-resolution scenery, and an original soundtrack.
 
 **[Play in your browser](https://doomdavve.github.io/proteus/)** ·
 **[Download for macOS or Windows](https://github.com/doomdavve/proteus/releases/latest)**
@@ -38,7 +38,8 @@ Wake Velocity is in active development. Expect some rough edges; the
 
 ## Build and develop
 
-The game is written in **C17 with raylib**. Boat physics, networking and presentation
+The game is written in **C17**, with SDL3 and its GPU API for the window, graphics and sound,
+and SunVox for music. Boat physics, networking and presentation
 are separate, with a GPU renderer and a CPU reference renderer. Every native solo session starts
 from a package compiled at build time; Lua authoring (`--plugin`) lets you edit voyages and preview
 race courses while playing. The [authoring tools](docs/PLUGIN_API.md#native-authoring-tools-p41)
@@ -48,7 +49,7 @@ provide machine-readable schemas and isolated, deterministic voyage/race preview
 You'll need CMake 3.24+, a C compiler and native libcurl development files. Check the
 [Linux](docs/LINUX_BUILD.md), [macOS](docs/MACOS_BUILD.md) or
 [Windows](docs/WINDOWS_BUILD.md) guide for platform setup. The first configure downloads
-pinned raylib, SunVox and native ENet dependencies. SunVox is required and configured
+pinned SDL3, raylib, SunVox and native ENet dependencies. SunVox is required and configured
 automatically; [music setup](docs/MUSIC.md#sunvox-build-dependency) covers offline SDK reuse.
 Run these commands from the repository root:
 

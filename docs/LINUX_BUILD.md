@@ -1,16 +1,22 @@
 # Linux Wake Velocity checks
 
-Status, 2026-10-24: native Wayland is enabled by default in Linux builds, alongside X11.
-The pinned GLFW selects Wayland in a Wayland session and X11 in an X11 session, using
-`XDG_SESSION_TYPE` and the available display environment. With no recognized session type,
-it tries Wayland before X11. No simulation or renderer changes are needed.
+Status, 2026-12-22: the game opens its window with SDL3 and draws with `SDL_GPU` over **Vulkan**;
+it no longer uses OpenGL or GLFW. **This has not been compiled or run on Linux yet**: the smoke
+checks below were rewritten for it and still need a qualification run. The findings and results
+dated before that describe the earlier OpenGL/GLFW game.
+
+Playing needs a Vulkan 1.0 driver with `VK_KHR_swapchain` and `VK_KHR_maintenance1`, plus the device
+features SDL's Vulkan backend asks for (independent blending, cube map arrays, depth clamp, clip
+distances, indirect first instance, sample-rate shading). SDL takes Wayland when the compositor
+offers the `fifo-v1` protocol, otherwise X11 (through XWayland in a Wayland session), and Wayland
+again when there is no X11 display. `SDL_VIDEO_DRIVER=wayland` or `x11` overrides that.
 `.github/workflows/linux-boat.yml` builds both backends on Ubuntu 24.04, runs the routine
 [bounded CI lane](TESTING.md#routine-ci-budget) on pull requests/main with a three-minute
 job cap. Manual dispatch runs the full CPU suite, checks native Wayland startup/clean exit
 with headless Weston, and retains the Xvfb X11 smoke check. Both desktop checks assert the
-backend reported by raylib. Earlier Linux CI compiled and ran the CPU suite;
-the native Wayland CI smoke run now reaches a startup crash described below. A targeted
-GLFW backport is implemented; its Linux rerun and user acceptance remain pending.
+window system and GPU driver the game reports. Earlier Linux CI compiled and ran the CPU suite;
+the native Wayland CI smoke run now reaches a startup crash described below. That was in GLFW, which
+the game no longer opens; tools with raylib windows still have the backport, not rerun on Linux.
 
 ## Earlier Linux CI findings (before Wayland enablement)
 
@@ -50,7 +56,8 @@ review of the new baseline remain unverified.
 On Ubuntu 24.04:
 
 ```sh
-sudo apt-get install libcurl4-openssl-dev libasound2-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+sudo apt-get install libcurl4-openssl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev \
+  libxrandr-dev libxi-dev libxcursor-dev \
   libxinerama-dev libxss-dev libxtst-dev libxext-dev libxfixes-dev libgl1-mesa-dev libwayland-dev \
   libxkbcommon-dev libegl1-mesa-dev wayland-protocols pkg-config weston xvfb xauth
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF \
@@ -60,31 +67,31 @@ ctest --test-dir build-linux -j 4 --output-on-failure
 ./build-linux/wake_velocity
 ```
 
-Both backend options default to `ON` on fresh Linux configurations. Existing build directories
-retain their cache values; the explicit flags above also enable Wayland in an older X11-only
-build. For a Wayland-only build, set `-DGLFW_BUILD_X11=OFF`. For an X11-only build, set
-`-DGLFW_BUILD_WAYLAND=OFF`. On a desktop with XWayland available, launch with
-`XDG_SESSION_TYPE=x11 ./build-linux/wake_velocity` to select X11 without rebuilding.
-Add `--verbose` to show graphics/window initialization, including the selected backend
-as `GLFW - Wayland` or `GLFW - X11`.
+SDL's part of the build includes both window systems, and PipeWire, PulseAudio and ALSA sound, when
+their development packages are installed; it loads the sound libraries at run time. The `GLFW_BUILD_*` flags concern only the tools that still open raylib windows (cargo
+sandbox, some review tools); both default to `ON` on fresh configurations.
+Launch with `SDL_VIDEO_DRIVER=x11 ./build-linux/wake_velocity` to select X11 in a Wayland session
+without rebuilding. `--verbose` prints the choice when a session starts, for example
+`Window: SDL wayland, SDL_GPU vulkan / llvmpipe (...)`.
 
 ## Desktop smoke checks
 
-Run from the repository root after building:
+Run from the repository root after building. Without a GPU, Mesa's software Vulkan driver is enough:
 
 ```sh
+sudo apt-get install mesa-vulkan-drivers
 bash tests/lint/check_wayland.sh build-linux
 XDG_SESSION_TYPE=x11 xvfb-run -a timeout 60s ./build-linux/wake_velocity \
-  --verbose --location basin --mouse-steering --frames 120
+  --no-audio --verbose --location basin --mouse-steering --frames 120
 ```
 
 The Wayland script starts an isolated headless Weston compositor with Mesa software rendering,
 unsets `DISPLAY` to prevent XWayland use, launches 120 GPU frames with mouse capture enabled,
-and checks the backend log. It bounds compositor startup and app execution, cleans up the
+and checks the `Window:` line for Wayland and Vulkan. It bounds compositor startup and app execution, cleans up the
 compositor/runtime directory, and leaves `weston-smoke.log` and `wayland-smoke.log` in the
 build directory. CI also records `x11-smoke.log` and uploads the logs even on failure.
 
-The [accepted control scheme](BOAT_HUD.md) uses raylib/GLFW for native capture, relative
+The [accepted control scheme](BOAT_HUD.md) uses SDL for native capture, relative
 movement and vertical scrolling. Shared controller checks run in `boat_handling`; the browser
 event contract also runs when Node.js is available. Virtual compositor checks cover startup/exit,
 not real pointer movement, scrolling, audio or desktop window-manager behavior. Physical
@@ -93,11 +100,10 @@ help, focus loss and Escape, scrolling, resizing and integer/fractional display 
 Pointer capture requires compositor support for the relative-pointer and pointer-constraints
 protocols. Audio, connected play and physical desktop checks remain unverified.
 
-Completed task: enable Wayland by default, retain X11 compatibility, add backend-asserting
-Weston/Xvfb CI checks, and backport the bundled GLFW no-seat initialization fix. Next task:
-rerun Linux CI to verify the backport under headless Weston and the X11 smoke check, review
+Completed task: point the Weston/Xvfb checks at the SDL window and Vulkan (2026-12-22, not run).
+Next task: run Linux qualification for the SDL build and both smoke checks, review
 CPU screenshots, then qualify physical Wayland desktops and native multiplayer on Linux.
-Local verification is recorded below.
+Earlier local verification, of the GLFW build, is recorded below.
 macOS/browser verification evidence belongs to [the HUD owner](BOAT_HUD.md).
 
 ## Wayland change verification, 2026-10-24

@@ -87,6 +87,7 @@ typedef struct BoatUiCanvas {
     int width;
     int height;
     const BoatUiFonts *fonts;
+    float view_x, view_y, view_zoom; // See boat_ui_canvas_view; zoom 0 draws unscaled.
 } BoatUiCanvas;
 
 static inline bool boat_ui_texture_valid(BoatUiTexture texture)
@@ -98,6 +99,10 @@ static inline bool boat_ui_font_valid(const BoatUiFont *font)
 {
     return font != NULL && font->metrics != NULL && boat_ui_texture_valid(font->atlas);
 }
+
+// CANVAS for a panel laid out on its own grid: one unit becomes ZOOM pixels from (X, Y) on.
+// Drawing then uses the panel's coordinates; CANVAS itself is unchanged.
+BoatUiCanvas boat_ui_canvas_view(const BoatUiCanvas *canvas, float x, float y, float zoom);
 
 // Compile-time menu palette (honours PROTEUS_WARM_MENU).
 BoatUiThemePalette boat_ui_theme_palette(void);

@@ -14,6 +14,7 @@
  */
 #include "core/boat_helm.h"
 #include "net/boat_local.h"
+#include "platform/boat_file.h"
 #include "plugins/boat_plugin_eval.h"
 #include "session/boat_time_control.h"
 #include "support/boat_fixtures.h"
@@ -1243,10 +1244,10 @@ static int course_saved_ghost(void)
         remove(runs->best_path);
     }
     snprintf(path, sizeof(path), "%s", play.session.runs.best_path);
-    CHECK(path[0] && !FileExists(path));
+    CHECK(path[0] && !boat_file_exists(path));
     if (attempt(trial))
         return 1;
-    CHECK(!strcmp(play.session.runs.notice, "New personal best!") && FileExists(path));
+    CHECK(!strcmp(play.session.runs.notice, "New personal best!") && boat_file_exists(path));
     BoatReplay first = { 0 };
     CHECK(boat_replay_copy(&first, &play.session.runs.best));
     remove(direct.session.runs.best_path);

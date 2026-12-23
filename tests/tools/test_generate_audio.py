@@ -1,4 +1,4 @@
-"""Check PCM preservation across WAV and mixed 8/16-bit XM sample export."""
+"""Check the sample synthesis and that WAV export preserves its PCM."""
 
 import math
 from pathlib import Path
@@ -69,48 +69,6 @@ class AudioExportTest(unittest.TestCase):
                 decoded = (list(struct.unpack(f"<{len(data) // 2}h", data))
                            if sample.bits == 16 else [x - 128 for x in data])
                 self.assertEqual(decoded, sample.pcm)
-
-    def test_xm_headers_and_delta_pcm(self):
-        self.check_xm(self.samples)
-
-    def test_mixed_bit_depth_xm(self):
-        self.check_xm({**self.samples, "synth": audio.Sample(
-            [-128, 127, 0, -1, 1], 16000, 8)})
-
-    def check_xm(self, samples):
-        # Walk the actual file using its on-disk sizes, including byte lengths
-        # for 16-bit samples. Decoding must recover every signed PCM value.
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "test.xm"
-            audio.write_xm(path, samples)
-            data = path.read_bytes()
-        self.assertEqual(struct.unpack_from("<8H", data, 64), (8, 0, 8, 8, 5, 1, 6, 125))
-        offset = 60 + struct.unpack_from("<I", data, 60)[0]
-        for _ in range(8):
-            size, _, rows, packed = struct.unpack_from("<IBHH", data, offset)
-            self.assertEqual(rows, 64)
-            offset += size + packed
-        for sample in samples.values():
-            offset += struct.unpack_from("<I", data, offset)[0]
-            length, start, loop, volume, fine, flags, pan, relative, _ = struct.unpack_from(
-                "<IIIBbBBbB", data, offset)
-            bits = 16 if flags & 16 else 8
-            self.assertEqual(bits, sample.bits)
-            self.assertEqual((start, loop, volume, pan, flags & 3), (0, 0, 56, 128, 0))
-            self.assertEqual(length, len(sample.pcm) * (bits // 8))
-            rate = 8363 * 2 ** ((relative + fine / 128) / 12)
-            self.assertLess(abs(1200 * math.log2(rate / sample.rate)), 0.4)
-            offset += 40
-            decoded = []
-            accumulator = 0
-            for pos in range(offset, offset + length, bits // 8):
-                delta = int.from_bytes(data[pos:pos + bits // 8], "little")
-                accumulator = (accumulator + delta) % (1 << bits)
-                decoded.append(accumulator if accumulator < (1 << (bits - 1))
-                               else accumulator - (1 << bits))
-            self.assertEqual(decoded, sample.pcm)
-            offset += length
-        self.assertEqual(offset, len(data))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 // Headless virtual-clock validation for WakeMusicController (no window or audio device).
+#include "plugins/boat_music_package.h"
 #include "plugins/boat_music_scheduler.h"
 #include "wake_velocity/wake_velocity_music_controller.h"
 
@@ -314,21 +315,7 @@ static bool test_selection_and_fallbacks(void)
     CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !d.allow_sfx && fb.init_calls == 0);
     wake_music_controller_destroy(&ctrl);
 
-    // 3. Explicit fixed override ignores adaptive package.
-    fb = (FakeBackend) { .available = true };
-    wake_music_controller_init(&ctrl,
-        &(WakeMusicControllerConfig) {
-            .user_choice = BOAT_MUSIC_ACID_WAKE,
-            .audio_device_ready = true,
-            .backend = &ops,
-        });
-    wake_music_controller_set_session_music(&ctrl, m1, 1, false);
-    d = wake_music_controller_update(&ctrl, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_ACID_WAKE);
-    CHECK(!d.fallback_to_fixed && fb.init_calls == 0);
-    wake_music_controller_destroy(&ctrl);
-
-    // 4. Auto with missing backend falls back cleanly to BOAT_MUSIC_LITTLE_BOAT.
+    // 3. Auto without a backend is silent, with engine and water left on.
     fb = (FakeBackend) { .available = false };
     wake_music_controller_init(&ctrl,
         &(WakeMusicControllerConfig) {
@@ -338,12 +325,11 @@ static bool test_selection_and_fallbacks(void)
         });
     wake_music_controller_set_session_music(&ctrl, m1, 1, false);
     d = wake_music_controller_update(&ctrl, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(d.fallback_to_fixed && fb.init_calls == 0);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && d.allow_sfx && fb.init_calls == 0);
     wake_music_controller_destroy(&ctrl);
 
-    // 5. Auto with failed initial prep (init failure & start failure) falls back cleanly and
-    // recovers on next valid owner.
+    // 4. Auto with failed initial prep (init failure & start failure) is silent, reports each
+    // failure once and recovers on next valid owner.
     fb = (FakeBackend) { .available = true, .fail_init = true };
     wake_music_controller_init(&ctrl,
         &(WakeMusicControllerConfig) {
@@ -353,14 +339,16 @@ static bool test_selection_and_fallbacks(void)
         });
     wake_music_controller_set_session_music(&ctrl, m1, 1, false);
     d = wake_music_controller_update(&ctrl, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(d.fallback_to_fixed && ctrl.adaptive_state == BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && d.allow_sfx);
+    CHECK(ctrl.adaptive_state == BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED && ctrl.load_failures == 1);
+    CHECK(ctrl.last_error[0]);
     fb.fail_init = false;
     fb.fail_start = true;
     wake_music_controller_set_session_music(&ctrl, m1, 2, false);
     d = wake_music_controller_update(&ctrl, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(d.fallback_to_fixed && ctrl.adaptive_state == BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && d.allow_sfx);
+    CHECK(ctrl.adaptive_state == BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED && ctrl.load_failures == 2);
+    CHECK(ctrl.last_error[0]);
     fb.fail_start = false;
     wake_music_controller_set_session_music(&ctrl, m1, 3, false);
     d = wake_music_controller_update(&ctrl, &ctx, 0.016);
@@ -498,12 +486,11 @@ static bool test_reload_undo_owner_and_context(void)
     d = wake_music_controller_update(&ctrl, &ctx, 0.016);
     CHECK(ctrl.active_music && !strcmp(ctrl.active_music->package.digest, m_room->package.digest));
 
-    // Removing both room and session music falls back cleanly to BOAT_MUSIC_LITTLE_BOAT.
+    // Removing both room and session music without a default stops the engine.
     wake_music_controller_set_room_music(&ctrl, NULL);
     wake_music_controller_set_session_music(&ctrl, NULL, 7, false);
     d = wake_music_controller_update(&ctrl, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(d.fallback_to_fixed && !ctrl.has_active_cue);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !ctrl.has_active_cue);
 
     wake_music_controller_destroy(&ctrl);
     fake_shutdown(&fb);
@@ -556,31 +543,20 @@ static bool test_room_music_behavior(void)
     CHECK(snap_late.current_frame == 0 && snap_late.song_tick == 0);
     CHECK(wake_music_controller_render_pcm(&late, pcm, 512) && pcm_peak(pcm, 512) > 0.01f);
 
-    // 2. Explicit Off and fixed tracks override room music; Auto restores it cleanly.
+    // 2. Off overrides room music; Auto restores it cleanly.
     wake_music_controller_set_choice(&late, BOAT_MUSIC_OFF);
     d = wake_music_controller_update(&late, &ctx, 0.016);
     CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !d.play_music && d.allow_sfx);
-
-    wake_music_controller_set_choice(&late, BOAT_MUSIC_ACID_WAKE);
-    d = wake_music_controller_update(&late, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_ACID_WAKE
-        && !d.fallback_to_fixed);
-
-    wake_music_controller_set_choice(&late, BOAT_MUSIC_LITTLE_BOAT);
-    d = wake_music_controller_update(&late, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT
-        && !d.fallback_to_fixed);
 
     wake_music_controller_set_choice(&late, BOAT_MUSIC_AUTO);
     d = wake_music_controller_update(&late, &ctx, 0.016);
     CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music);
     CHECK(late.active_music && !strcmp(late.active_music->package.digest, m_room->package.digest));
 
-    // 3. Missing/mismatched room music passes NULL -> falls back to default fixed XM under Auto.
+    // 3. Missing/mismatched room music passes NULL: silence without a default cue.
     wake_music_controller_set_room_music(&late, NULL);
     d = wake_music_controller_update(&late, &ctx, 0.016);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT
-        && d.fallback_to_fixed && !late.has_active_cue);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !late.has_active_cue);
 
     wake_music_controller_destroy(&late);
     wake_music_controller_destroy(&early);
@@ -590,7 +566,166 @@ static bool test_room_music_behavior(void)
     return true;
 }
 
+static bool plays(const WakeMusicController *ctrl, const BoatPluginMusic *music)
+{
+    return ctrl->has_active_cue && ctrl->active_music
+        && !strcmp(ctrl->active_music->package.digest, music->package.digest);
+}
+
+// Render past the next 384-tick boundary and let the controller see what the engine committed.
+static bool cross_boundary(WakeMusicController *ctrl, const BoatMusicContext *context)
+{
+    float pcm[1000];
+    for (unsigned step = 0; step < 240; ++step)
+        if (!wake_music_controller_render_pcm(ctrl, pcm, 500))
+            return false;
+    BoatMusicSelectDecision d = wake_music_controller_update(ctrl, context, 0.016);
+    return d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music;
+}
+
+static bool test_default_music(void)
+{
+    BoatPluginMusic *standard = make_test_music("pkg.default", "home", 384, 30);
+    BoatPluginMusic *m1 = make_test_music("pkg.music", "sail", 384, 31);
+    BoatPluginMusic *m2 = make_test_music("pkg.music", "sail", 384, 32);
+    BoatPluginMusic *room = make_test_music("pkg.room", "room", 384, 33);
+    CHECK(standard && m1 && m2 && room);
+    FakeBackend fb = { .available = true };
+    WakeMusicBackendOps ops = fake_ops(&fb);
+    const WakeMusicControllerConfig config
+        = { .user_choice = BOAT_MUSIC_AUTO, .audio_device_ready = true, .backend = &ops };
+    BoatMusicContext ctx = { .area = BOAT_MUSIC_AREA_HARBOUR, .focused = true };
+    WakeMusicController ctrl;
+
+    // 1. Alone it plays at once; a session's cue takes over at a boundary, and a room's over that.
+    wake_music_controller_init(&ctrl, &config);
+    wake_music_controller_set_default_music(&ctrl, standard);
+    BoatMusicSelectDecision d = wake_music_controller_update(&ctrl, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music && plays(&ctrl, standard));
+    CHECK(ctrl.active_owner == WAKE_MUSIC_OWNER_DEFAULT);
+    wake_music_controller_set_session_music(&ctrl, m1, 1, false);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, m1));
+    wake_music_controller_set_room_music(&ctrl, room);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, room));
+    CHECK(ctrl.active_owner == WAKE_MUSIC_OWNER_ROOM);
+
+    // 2. Each one returns to the next as it goes away, without restarting the engine.
+    wake_music_controller_set_room_music(&ctrl, NULL);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, m1));
+    wake_music_controller_set_session_music(&ctrl, NULL, 2, false);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, standard));
+    CHECK(ctrl.active_owner == WAKE_MUSIC_OWNER_DEFAULT && fb.init_calls == 1);
+
+    // 3. Undo to a revision with music, and on to one without: each time the right cue, although
+    // the engine's own previous revision is another owner's.
+    wake_music_controller_set_session_music(&ctrl, m2, 3, false);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, m2));
+    wake_music_controller_set_session_music(&ctrl, m1, 4, true);
+    CHECK(!ctrl.staged_is_undo && cross_boundary(&ctrl, &ctx) && plays(&ctrl, m1));
+    wake_music_controller_set_session_music(&ctrl, NULL, 5, true);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, standard));
+
+    // 4. A cue that comes and goes before the boundary leaves the default untouched.
+    wake_music_controller_set_room_music(&ctrl, room);
+    CHECK(ctrl.has_staged_music);
+    wake_music_controller_set_room_music(&ctrl, NULL);
+    CHECK(!ctrl.has_staged_music && ctrl.active_owner == WAKE_MUSIC_OWNER_DEFAULT);
+    CHECK(cross_boundary(&ctrl, &ctx) && plays(&ctrl, standard));
+
+    // 5. A cue that cannot be staged leaves the default playing.
+    fb.fail_stage = true;
+    wake_music_controller_set_session_music(&ctrl, m1, 6, false);
+    d = wake_music_controller_update(&ctrl, &ctx, 0.016);
+    CHECK(d.retain_active_cue && d.play_music && plays(&ctrl, standard));
+    CHECK(ctrl.load_failures == 1);
+    fb.fail_stage = false;
+    wake_music_controller_destroy(&ctrl);
+
+    // 6. Set last, as a session does, it does not delay the session's cue.
+    wake_music_controller_init(&ctrl, &config);
+    wake_music_controller_set_session_music(&ctrl, m1, 1, false);
+    wake_music_controller_set_default_music(&ctrl, standard);
+    CHECK(plays(&ctrl, m1) && !ctrl.has_staged_music);
+    wake_music_controller_destroy(&ctrl);
+
+    // 7. A session cue that cannot start: the default plays instead.
+    wake_music_controller_init(&ctrl, &config);
+    fb.fail_start = true;
+    wake_music_controller_set_session_music(&ctrl, m1, 1, false);
+    CHECK(!ctrl.has_active_cue && ctrl.load_failures == 1);
+    fb.fail_start = false;
+    wake_music_controller_set_default_music(&ctrl, standard);
+    CHECK(plays(&ctrl, standard) && ctrl.load_failures == 1);
+    wake_music_controller_destroy(&ctrl);
+
+    // 8. Without SunVox there is one report and silence, not a second try.
+    wake_music_controller_init(&ctrl, &config);
+    fb.fail_init = true;
+    wake_music_controller_set_session_music(&ctrl, m1, 1, false);
+    wake_music_controller_set_default_music(&ctrl, standard);
+    d = wake_music_controller_update(&ctrl, &ctx, 0.016);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && d.allow_sfx && ctrl.load_failures == 1);
+    wake_music_controller_destroy(&ctrl);
+
+    fake_shutdown(&fb);
+    boat_plugin_music_release(room);
+    boat_plugin_music_release(m2);
+    boat_plugin_music_release(m1);
+    boat_plugin_music_release(standard);
+    return true;
+}
+
 #ifdef PROTEUS_TEST_SUNVOX_LIBRARY
+// The bundled default is audible, unclipped and about as loud as the XM track it replaced, which
+// measured 0.0215 RMS over its 32 bars before the game's mix gain (RE4.3a).
+static bool test_default_package_level(void)
+{
+    BoatMusicPackage *package = calloc(1, sizeof(*package));
+    BoatPluginDiagnostic diag = { 0 };
+    CHECK(package
+        && boat_music_package_read("plugins/music-audition", package, &diag) == BOAT_PLUGIN_OK);
+    BoatPluginMusic *music = boat_plugin_music_create(package, "bank", 4);
+    free(package);
+    CHECK(music);
+    for (unsigned open_water = 0; open_water < 2; ++open_water) {
+        WakeMusicController ctrl;
+        wake_music_controller_init(&ctrl,
+            &(WakeMusicControllerConfig) {
+                .user_choice = BOAT_MUSIC_AUTO,
+                .audio_device_ready = true,
+                .sdk_library = PROTEUS_TEST_SUNVOX_LIBRARY,
+            });
+        wake_music_controller_set_default_music(&ctrl, music);
+        BoatMusicContext ctx
+            = { .area = open_water ? BOAT_MUSIC_AREA_OPEN_WATER : BOAT_MUSIC_AREA_HARBOUR,
+                  .activity = open_water ? BOAT_MUSIC_ACTIVITY_CRUISING : BOAT_MUSIC_ACTIVITY_IDLE,
+                  .focused = true };
+        for (unsigned i = 0; i < 2; ++i) // Past the mood's dwell.
+            CHECK(wake_music_controller_update(&ctrl, &ctx, 1.0).play_music);
+        // The mood changes within two bars; then one 16-bar chord cycle.
+        float pcm[1024];
+        for (unsigned i = 0; i < 560; ++i)
+            CHECK(wake_music_controller_render_pcm(&ctrl, pcm, 512));
+        double energy = 0;
+        float peak = 0;
+        enum { BLOCKS = 4286 };
+        for (unsigned i = 0; i < BLOCKS; ++i) {
+            CHECK(wake_music_controller_render_pcm(&ctrl, pcm, 512));
+            peak = fmaxf(peak, pcm_peak(pcm, 512));
+            for (unsigned k = 0; k < 1024; ++k)
+                energy += (double)pcm[k] * pcm[k];
+        }
+        double rms = sqrt(energy / (BLOCKS * 1024.0));
+        CHECK(isfinite(rms) && fabs(20 * log10(rms / 0.0215)) < 3 && peak < 0.72f);
+        BoatMusicEngineSnapshot snap;
+        wake_music_controller_snapshot(&ctrl, &snap);
+        CHECK(!strcmp(snap.active_mood_id, open_water ? "open-water" : "harbour"));
+        wake_music_controller_destroy(&ctrl);
+    }
+    boat_plugin_music_release(music);
+    return true;
+}
+
 static bool test_live_sunvox_controller(void)
 {
     BoatPluginMusic *m1 = make_test_music("pkg.sv1", "sail", 384, 10);
@@ -631,10 +766,17 @@ static bool test_live_sunvox_controller(void)
 }
 #endif
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--default-level")) {
+#ifdef PROTEUS_TEST_SUNVOX_LIBRARY
+        return test_default_package_level() ? 0 : 1;
+#else
+        return 1;
+#endif
+    }
     if (!test_selection_and_fallbacks() || !test_reload_undo_owner_and_context()
-        || !test_room_music_behavior())
+        || !test_room_music_behavior() || !test_default_music())
         return 1;
 #ifdef PROTEUS_TEST_SUNVOX_LIBRARY
     if (!test_live_sunvox_controller())

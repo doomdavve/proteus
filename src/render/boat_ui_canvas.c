@@ -218,6 +218,44 @@ void boat_ui_prepare_bmfont_atlas(BoatImage *image)
     }
 }
 
+BoatUiCanvas boat_ui_canvas_view(const BoatUiCanvas *canvas, float x, float y, float zoom)
+{
+    BoatUiCanvas view = *canvas;
+    view.view_x = x;
+    view.view_y = y;
+    view.view_zoom = zoom;
+    return view;
+}
+
+static float view_length(const BoatUiCanvas *canvas, float length)
+{
+    return canvas->view_zoom > 0.0f ? length * canvas->view_zoom : length;
+}
+
+static BoatRect view_rect(const BoatUiCanvas *canvas, BoatRect rect)
+{
+    float zoom = canvas->view_zoom;
+    return zoom > 0.0f ? (BoatRect) { canvas->view_x + rect.x * zoom,
+        canvas->view_y + rect.y * zoom, rect.width * zoom, rect.height * zoom }
+                       : rect;
+}
+
+static BoatVec2 view_corner(const BoatUiCanvas *canvas, BoatVec2 point)
+{
+    BoatRect at = view_rect(canvas, (BoatRect) { point.x, point.y, 0.0f, 0.0f });
+    return (BoatVec2) { at.x, at.y };
+}
+
+// Lines and circles are positioned by the middle of a pixel, whose own middle scales too.
+static BoatVec2 view_center(const BoatUiCanvas *canvas, BoatVec2 point)
+{
+    if (canvas->view_zoom <= 0.0f) {
+        return point;
+    }
+    BoatVec2 at = view_corner(canvas, (BoatVec2) { point.x + 0.5f, point.y + 0.5f });
+    return (BoatVec2) { at.x - 0.5f, at.y - 0.5f };
+}
+
 void boat_ui_canvas_fill_rect(BoatUiCanvas *canvas, BoatRect rect, BoatColor color)
 {
     if (!canvas || !canvas->ops || !canvas->ops->fill_rect) {
@@ -226,7 +264,7 @@ void boat_ui_canvas_fill_rect(BoatUiCanvas *canvas, BoatRect rect, BoatColor col
     if (rect.width <= 0.0f || rect.height <= 0.0f) {
         return;
     }
-    canvas->ops->fill_rect(canvas->ctx, rect, color);
+    canvas->ops->fill_rect(canvas->ctx, view_rect(canvas, rect), color);
 }
 
 void boat_ui_canvas_fill_rect_i(
@@ -245,7 +283,8 @@ void boat_ui_canvas_stroke_rect(
     if (rect.width <= 0.0f || rect.height <= 0.0f || thickness <= 0.0f) {
         return;
     }
-    canvas->ops->stroke_rect(canvas->ctx, rect, thickness, color);
+    canvas->ops->stroke_rect(
+        canvas->ctx, view_rect(canvas, rect), view_length(canvas, thickness), color);
 }
 
 void boat_ui_canvas_stroke_rect_i(
@@ -261,7 +300,8 @@ void boat_ui_canvas_draw_line(
     if (!canvas || !canvas->ops || !canvas->ops->draw_line) {
         return;
     }
-    canvas->ops->draw_line(canvas->ctx, a, b, thickness > 0.0f ? thickness : 1.0f, color);
+    canvas->ops->draw_line(canvas->ctx, view_center(canvas, a), view_center(canvas, b),
+        view_length(canvas, thickness > 0.0f ? thickness : 1.0f), color);
 }
 
 void boat_ui_canvas_draw_line_i(
@@ -277,7 +317,8 @@ void boat_ui_canvas_fill_circle(
     if (!canvas || !canvas->ops || !canvas->ops->fill_circle || radius <= 0.0f) {
         return;
     }
-    canvas->ops->fill_circle(canvas->ctx, center, radius, color);
+    canvas->ops->fill_circle(
+        canvas->ctx, view_center(canvas, center), view_length(canvas, radius), color);
 }
 
 void boat_ui_canvas_stroke_circle(
@@ -286,7 +327,8 @@ void boat_ui_canvas_stroke_circle(
     if (!canvas || !canvas->ops || !canvas->ops->stroke_circle || radius <= 0.0f) {
         return;
     }
-    canvas->ops->stroke_circle(canvas->ctx, center, radius, color);
+    canvas->ops->stroke_circle(
+        canvas->ctx, view_center(canvas, center), view_length(canvas, radius), color);
 }
 
 void boat_ui_canvas_fill_triangle(
@@ -295,7 +337,8 @@ void boat_ui_canvas_fill_triangle(
     if (!canvas || !canvas->ops || !canvas->ops->fill_triangle) {
         return;
     }
-    canvas->ops->fill_triangle(canvas->ctx, a, b, c, color);
+    canvas->ops->fill_triangle(
+        canvas->ctx, view_corner(canvas, a), view_corner(canvas, b), view_corner(canvas, c), color);
 }
 
 void boat_ui_canvas_draw_pixel(BoatUiCanvas *canvas, int x, int y, BoatColor color)
@@ -303,10 +346,10 @@ void boat_ui_canvas_draw_pixel(BoatUiCanvas *canvas, int x, int y, BoatColor col
     if (!canvas || !canvas->ops) {
         return;
     }
-    if (canvas->ops->draw_pixel) {
+    if (canvas->ops->draw_pixel && canvas->view_zoom <= 0.0f) {
         canvas->ops->draw_pixel(canvas->ctx, x, y, color);
-    } else if (canvas->ops->fill_rect) {
-        canvas->ops->fill_rect(canvas->ctx, (BoatRect) { (float)x, (float)y, 1.0f, 1.0f }, color);
+    } else {
+        boat_ui_canvas_fill_rect_i(canvas, x, y, 1, 1, color);
     }
 }
 
@@ -319,7 +362,7 @@ void boat_ui_canvas_draw_texture(BoatUiCanvas *canvas, BoatUiTexture texture, Bo
     if (dst.width <= 0.0f || dst.height <= 0.0f) {
         return;
     }
-    canvas->ops->draw_texture(canvas->ctx, texture, src, dst, tint, bilinear);
+    canvas->ops->draw_texture(canvas->ctx, texture, src, view_rect(canvas, dst), tint, bilinear);
 }
 
 void boat_ui_canvas_begin_scissor(BoatUiCanvas *canvas, BoatRect rect)
@@ -327,7 +370,7 @@ void boat_ui_canvas_begin_scissor(BoatUiCanvas *canvas, BoatRect rect)
     if (!canvas || !canvas->ops || !canvas->ops->begin_scissor) {
         return;
     }
-    canvas->ops->begin_scissor(canvas->ctx, rect);
+    canvas->ops->begin_scissor(canvas->ctx, view_rect(canvas, rect));
 }
 
 void boat_ui_canvas_end_scissor(BoatUiCanvas *canvas)
@@ -345,12 +388,21 @@ void boat_ui_canvas_console_blur(
         || dst.height <= 0.0f) {
         return;
     }
+    dst = view_rect(canvas, dst);
     if (canvas->ops->draw_console_blur) {
         canvas->ops->draw_console_blur(canvas->ctx, source, src, dst);
     } else if (canvas->ops->draw_texture) {
         canvas->ops->draw_texture(
             canvas->ctx, source, src, dst, (BoatColor) { 255, 255, 255, 255 }, true);
     }
+}
+
+static void draw_default_text(
+    BoatUiCanvas *canvas, const char *text, int x, int y, int size, BoatColor color)
+{
+    BoatVec2 at = view_corner(canvas, (BoatVec2) { (float)x, (float)y });
+    canvas->ops->draw_default_text(
+        canvas->ctx, text, (int)at.x, (int)at.y, (int)view_length(canvas, (float)size), color);
 }
 
 static uint32_t next_utf8_cp(const char **cursor)
@@ -472,7 +524,7 @@ void boat_ui_canvas_text(
         return;
     }
     if (canvas->ops && canvas->ops->draw_default_text) {
-        canvas->ops->draw_default_text(canvas->ctx, text, x, y, size, color);
+        draw_default_text(canvas, text, x, y, size, color);
         return;
     }
     if (canvas->fonts && boat_ui_font_valid(&canvas->fonts->fallback)) {
@@ -518,6 +570,6 @@ void boat_ui_canvas_fallback_text(
         return;
     }
     if (canvas->ops && canvas->ops->draw_default_text) {
-        canvas->ops->draw_default_text(canvas->ctx, text, x, y, size, color);
+        draw_default_text(canvas, text, x, y, size, color);
     }
 }

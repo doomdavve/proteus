@@ -1,8 +1,10 @@
 #ifndef PROTEUS_SDL_SHELL_H
 #define PROTEUS_SDL_SHELL_H
 
-// Minimal native SDL3 window, event and monotonic clock shell (RE3.1b).
+// Native SDL3 window, input event and monotonic clock shell.
 // Keeps <SDL3/SDL.h> out of callers; SDL_GPU backends receive an opaque SDL_Window *.
+
+#include "platform/host_input.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -53,6 +55,7 @@ typedef struct ProteusSdlShell {
     SDL_Window *window;
     uint32_t window_id;
     bool video_initialized;
+    bool text_input;
     ProteusSdlWindowState state;
     char error[PROTEUS_SDL_ERROR_MAX];
 } ProteusSdlShell;
@@ -81,9 +84,38 @@ bool proteus_sdl_shell_open(ProteusSdlShell *shell, const ProteusSdlWindowConfig
 // Destroy the window and release this shell's SDL video subsystem reference; safe if unopened.
 void proteus_sdl_shell_close(ProteusSdlShell *shell);
 
-// Drain pending SDL events into OUT_EVENTS and update shell state.
+// Drain pending SDL events into OUT_EVENTS and update shell state. INPUT, when given, begins a new
+// frame and receives the keyboard, text and mouse events.
 // Returns true while open and quit has not been requested.
-bool proteus_sdl_shell_poll_events(ProteusSdlShell *shell, ProteusSdlFrameEvents *out_events);
+bool proteus_sdl_shell_poll_events(
+    ProteusSdlShell *shell, HostInput *input, ProteusSdlFrameEvents *out_events);
+
+// Text mode is for text fields only: characters come from the system's text input, with dead keys
+// and input methods, which may hold back the presses they use. It is off after opening. While off,
+// every press is reported and characters come from the presses and repeats themselves, by the
+// current layout, except with Ctrl or Cmd held. AltGr counts as itself, not as Ctrl+Alt.
+bool proteus_sdl_shell_set_text_input(ProteusSdlShell *shell, bool enabled);
+
+// Hide the cursor and report motion only, without the window edge stopping it. SDL suspends the
+// lock while the window is unfocused. INPUT is the state passed to poll_events.
+bool proteus_sdl_shell_set_pointer_lock(ProteusSdlShell *shell, HostInput *input, bool locked);
+
+// Borderless fullscreen at the desktop resolution.
+bool proteus_sdl_shell_toggle_fullscreen(ProteusSdlShell *shell);
+bool proteus_sdl_shell_fullscreen(const ProteusSdlShell *shell);
+
+// The smallest logical size a user may drag the window to.
+bool proteus_sdl_shell_set_min_size(ProteusSdlShell *shell, int width, int height);
+// Refresh rate of the window's display in whole Hz, or 0 when unknown.
+int proteus_sdl_shell_refresh_rate(const ProteusSdlShell *shell);
+
+// Copy the clipboard text into BUFFER, cut at a whole character if it doesn't fit. Returns false
+// (and an empty string) when there is no text. The clipboard needs an open shell.
+bool proteus_sdl_clipboard_get(char *buffer, size_t capacity);
+bool proteus_sdl_clipboard_set(const char *text);
+
+// SDL's name for the window system in use ("cocoa", "windows", "x11", "wayland"), or "none".
+const char *proteus_sdl_video_driver(void);
 
 SDL_Window *proteus_sdl_shell_window(const ProteusSdlShell *shell);
 const char *proteus_sdl_shell_error(const ProteusSdlShell *shell);
@@ -91,9 +123,5 @@ const ProteusSdlWindowState *proteus_sdl_shell_state(const ProteusSdlShell *shel
 
 // Monotonic clock in nanoseconds since SDL initialization (lazy-initialized).
 uint64_t proteus_sdl_clock_now_ns(void);
-// Elapsed seconds between PREV_NS and NOW_NS; backwards steps return 0.0, capped at MAX_DT if > 0.
-double proteus_sdl_clock_step_seconds(uint64_t prev_ns, uint64_t now_ns, double max_dt);
-// Sleep for at least NS nanoseconds (no-op when NS == 0).
-void proteus_sdl_delay_ns(uint64_t ns);
 
 #endif

@@ -3,7 +3,7 @@ set(PROTEUS_SUNVOX_SDK "" CACHE PATH "Extracted SunVox 2.1.4d SDK root (empty: d
 if(NOT PROTEUS_SUNVOX_SDK)
   FetchContent_Declare(proteus_sunvox
     URL https://warmplace.ru/soft/sunvox/sunvox_lib-2.1.4d.zip
-    URL_HASH SHA256=abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057
+    URL_HASH SHA256=d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     TIMEOUT 120
     INACTIVITY_TIMEOUT 30
@@ -16,7 +16,7 @@ else()
 endif()
 
 set(_sunvox_required headers/sunvox.h
-  docs/license/LICENSE.txt docs/license/libflac.txt docs/license/sundog.txt docs/license/tremor.txt)
+  docs/license/sunvox.txt docs/license/libflac.txt docs/license/sundog.txt docs/license/tremor.txt)
 if(EMSCRIPTEN)
   list(APPEND _sunvox_required js/lib/sunvox.js js/lib/sunvox.wasm js/lib/sunvox_lib_loader.js)
 else()

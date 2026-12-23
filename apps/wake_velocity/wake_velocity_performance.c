@@ -6,13 +6,6 @@
 #include "wake_velocity/wake_velocity_performance.h"
 
 #include "boat_version.h"
-#if defined(__EMSCRIPTEN__)
-#include <GLES3/gl3.h>
-#else
-#include "external/glad.h"
-#endif
-#include "raylib.h"
-
 #include <errno.h>
 #include <math.h>
 #include <stdint.h>
@@ -24,7 +17,7 @@
 #if defined(_WIN32)
 #include <direct.h>
 #define WIN32_LEAN_AND_MEAN
-#define NOGDI // raylib's Rectangle, CloseWindow and ShowCursor.
+#define NOGDI
 #define NOUSER
 #include <windows.h>
 #define make_dir(path) _mkdir(path)
@@ -186,22 +179,10 @@ static void write_segment_summaries(FILE *out, const BoatCapture *capture, float
     fputs("\n  ],\n", out);
 }
 
-static const char *gl_string(GLenum name)
-{
-#if !defined(__EMSCRIPTEN__)
-    if (!glGetString)
-        return NULL; // No loaded context: a CPU renderer capture.
-#endif
-    return (const char *)glGetString(name);
-}
-
 static void write_manifest(FILE *out, const BoatCapture *capture, const WakePerformanceInfo *info,
     const BoatCaptureSummary *summary, const char *timestamp)
 {
-    const char *renderer = gl_string(GL_RENDERER);
-    const char *version = gl_string(GL_VERSION);
-    const char *vendor = gl_string(GL_VENDOR);
-    Vector2 dpi = IsWindowReady() ? GetWindowScaleDPI() : (Vector2) { 1, 1 };
+    double scale = info->display_scale > 0 ? info->display_scale : 1;
     fprintf(out, "{\n  \"format\":\"wake-velocity-performance\",\"revision\":%d,\n",
         PERFORMANCE_FORMAT_REVISION);
     fprintf(out, "  \"capture_kind\":\"%s\",\"captured_at\":\"%s\",\n",
@@ -219,13 +200,13 @@ static void write_manifest(FILE *out, const BoatCapture *capture, const WakePerf
     fputs("},\n  \"system\":{\"cpu\":", out);
     json_string(out, cpu_label());
     fputs(",\n    \"memory_bytes\":null,\n    \"gl_vendor\":", out);
-    json_string(out, vendor ? vendor : "unknown");
+    json_string(out, "unknown");
     fputs(",\n    \"gl_renderer\":", out);
-    json_string(out, renderer ? renderer : "unavailable");
+    json_string(out, info->device_name ? info->device_name : "unavailable");
     fputs(",\n    \"gl_version\":", out);
-    json_string(out, version ? version : "unavailable");
+    json_string(out, "unavailable");
     fprintf(out, ",\n    \"monitor_refresh_hz\":%d,\"dpi\":[%.6g,%.6g]},\n",
-        info->monitor_refresh_hz, (double)dpi.x, (double)dpi.y);
+        info->monitor_refresh_hz, scale, scale);
     fprintf(out,
         "  \"session\":{\"map\":\"%s\",\"preset\":\"%s\",\"vsync\":%s,\"aa\":%s,"
         "\"fullscreen\":%s,\n"

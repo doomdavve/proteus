@@ -2,8 +2,7 @@
 
 Current status reconciled on 2026-11-07. The main program is the boating game `wake_velocity`
 (formerly `boat_study`; [rename record](MULTIPLAYER_PLAN.md#host-from-the-game--2026-10-25))
-(Wake Velocity), with quiet engine/water audio and a choice of the gentle A little boat loop,
-Acid Wake techno or Off. It provides free boating in the basin and in Gothenburg Harbour (`outer`),
+(Wake Velocity), with quiet engine/water audio and adaptive SunVox music, by default the gentle A little boat. It provides free boating in the basin and in Gothenburg Harbour (`outer`),
 plus the local experimental Skerry Reach archipelago (`archipelago`), a
 basin time trial, the Långedrag voyage and multiplayer rooms. It defaults to GPU rendering; the CPU reference supports
 display-free captures. The four-minute Eriksberg demo (`proteus`), its soundtrack, the separate
@@ -59,10 +58,13 @@ decision and [architecture target boundaries](ARCHITECTURE.md)), Milestone RE2 (
 types/math, `boat_inflate`/`sdefl`, standalone `stb_image`/`stb_image_write` + BMFont, raylib-free
 core/net/scenery/plugin/work-session/server/bot/bake targets and boundary/link guards) and
 Milestone RE3 (raylib-free `proteus_scene`/`proteus_sdl_shell`/`proteus_gpu_sdl` 3D/water/HDR/UI
-renderer, offline `SDL_shadercross` runtime-loaded shaders, native `wake_velocity --renderer sdl`,
-ported review tools and macOS Metal vs GL verification on `feat/raylib-exit-m3`) are complete;
-music retains SunVox and retires XM, and RE4 starts after RE3 is reviewed and integrated. Existing
-graphics, music and platform acceptance loops remain with their owners.
+renderer, offline `SDL_shadercross` runtime-loaded shaders, the `SDL_GPU` renderer of `wake_velocity`,
+ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
+files and audio) is in progress, native only: RE4.1 is implemented, so the game runs on SDL3 +
+`SDL_GPU` alone, RE4.2 moved its sound and SunVox music to SDL3, and RE4.3a dropped XM and raylib from the
+game. RE4.3b removed the last XM music together with the dance study, which the user retired on
+2026-12-23. RE4.4 (closing checks) is next; listening, Windows and Linux are open. The browser
+build is out of scope for now. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 
@@ -247,7 +249,7 @@ and broader network/platform qualification remain open.
 | [Marine HUD and controls](BOAT_HUD.md) | `controls-pedals-stability` implements held W/S pedals, Shift precision, 0.25 s command travel, safe menu/held reset, and automatic aerial stabilization; mouse hold and keyboard spring return retained; physics 9 | Isolated from base `2b55994`, pending integration and human feel review; [verification, conflicts and handoff](CONTROLS_PEDALS_HANDOFF.md) |
 | [Boating design](BOATING_PLAN.md) | The [cabin boat](BOATING_PLAN.md#cabin-boat-return--2026-10-30) is selectable for solo play alongside the explorer and Nordic speedboats; its reviewed appearance and 25-knot calm-water free-boating engine are implemented, with manual gameplay acceptance pending. Single-player [play-testing time controls](BOATING_PLAN.md#play-testing-time-controls--2026-10-28) implemented (¼×–8×, practice-only altered courses; build/full CTest and automated window checks through 8× passed, 8× user-played and accepted). Basin and river locations (Eriksberg location removed 2026-10-25); timed S course, recordings, persistent bests, ghosts, replays, full-window presentation with modal `?` help, quiet engine/water audio with a joyful repeating XM, a user-accepted wind-driven Swedish ensign, and a user-accepted speedboat shape with [four Nordic skins and flags](BOAT_SKINS.md) implemented in an isolated branch | Nordic skins/flags user-accepted; [sleeker speed profile](BOATING_PLAN.md#speedboat-skins--2026-10-24) in `boat-white-hulls` user-accepted; twin outboards user-accepted; [integration branch](BOAT_SKINS_HANDOFF.md) folded into main 2026-10-25 after A2.3 (with the browser title/WebRTC work); river close-camera default implemented and user-approved; score-loop remains proposed; staged archipelago exploration now owned by the [free-riding adventure plan](FREE_RIDING_ADVENTURE_PLAN.md) |
 | [Adaptive music and plugins](ADAPTIVE_MUSIC_PLAN.md) | AM1–AM2 implemented and user-accepted on macOS (2026-12-01): validated Lua-generated A little boat package, `music.define`/`music.control` + `music.request` transactions, `transition_ticks` polyphony, `BoatMusicScheduler`, 3-slot SunVox `BoatMusicEngine`, and live/scripted transition, reload and Undo audition; [required pinned SDK and automatic tool/runtime packaging](MUSIC.md#sunvox-build-dependency) | Windows production admission, browser/Wasm AM2 checks, and AM3 game/browser/room integration ([plan](ADAPTIVE_MUSIC_PLAN.md)) |
-| [Boating music](BOATING_PLAN.md#selectable-soundtracks--2026-10-24) | Saved native soundtrack choice and browser selector: A little boat (default), original Acid Wake techno (132 BPM), or Off; new XM decoder/loop check and native Wayland menu/playback checks passed | Listen to Acid Wake and play the selector; connected, browser and packaged playback pending; Fedora suite retains the earlier CPU checksum failure |
+| [Boating music](BOATING_PLAN.md#selectable-soundtracks--2026-10-24) | Superseded 2026-12-23: the fixed XM tracks are retired and the native soundtrack is AUTO or OFF ([music guide](MUSIC.md#what-the-game-plays)) | None; listening to the default music belongs to the [raylib exit plan](RAYLIB_EXIT_PLAN.md) |
 | [Tools and prototypes](TOOLS.md) | Catalogue with worked examples, `./studio` and `prototypes/` implemented locally 2026-12-21; [plan](TOOLS_STUDIO_PLAN.md) | User review and merge; [leftovers](TOOLS_STUDIO_PLAN.md#leftovers) |
 | [Boat physics](BOAT_PHYSICS_PLAN.md) | Accepted H3 grip and turn banking retained; [arcade stability study](ARCADE_STABILITY.md) adds recovery and steering air roll (revision 7), integrated into main | User requested heavier, more satisfying landings (2026-10-24); [landing candidate L1](BOAT_PHYSICS_PLAN.md#l1-candidate--2026-10-24) (landing speed scrub, revision 8; splash, hull slap) played 2026-10-25: the user liked the impact feel after the camera dip was removed; stability candidate needs play feedback; combined multiplayer feel and platform qualification pending |
 | [Wake research](WAKE_RESEARCH_PLAN.md) | R1 cosmetic trails local; R2a alternatives rejected; R2b design reviewed, physical recipe unchanged | [R2b proposal](WAKE_R2B_DESIGN.md) and [algebra evidence](evidence/wakes/r2b/README.md); private p=1 screen next; HDR tails and acceptance open; [wake rewrite](WAKE_REWRITE_PLAN.md) is historical evidence |
@@ -256,8 +258,8 @@ and broader network/platform qualification remain open.
 | [River location retirement](RIVER_RETIREMENT_PLAN.md) | `river` retired into `outer` (2026-11-04): title default, races and rooms on outer, protocol v12; crop kept as kit layout data and validator fixture | Set Winterfell's room to `outer` with the next release; play solo, deathmatch and a race on outer |
 | [River / Älvsborgsbron](river/README.md) | Separate source/crop, navigable bridge blockout, blocking tower legs, and grounded road approaches; retired as a location 2026-11-04 | History; the crop lives on inside the outer map |
 | [macOS app builds](MACOS_BUILD.md) | Apple Silicon action, relocatable app bundle, preferred river launch, ad-hoc signing, ZIP/checksum; title backdrop packaging fix added | Verify macOS packaging CI and launch the downloaded app from Finder; macOS 13 execution pending |
-| [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI | Verify the current Windows workflow and launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
-| [Linux builds](LINUX_BUILD.md) | Native Wayland enabled with X11 compatibility; Weston/Xvfb CI checks configured; bundled GLFW no-seat startup crash backport implemented | Rerun Linux CI to verify the Weston crash fix and X11 startup, review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
+| [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI; the game now uses SDL3 with Direct3D 12, not yet compiled or run on Windows | Verify the current Windows workflow and launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
+| [Linux builds](LINUX_BUILD.md) | The game uses SDL3 with Vulkan (Wayland or X11), not yet compiled or run on Linux; Weston/Xvfb CI checks rewritten for it | Run Linux qualification for the SDL build and both smoke checks, review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
 | [Automated releases](RELEASES.md) | Release command builds/tests, publishes, verifies downloads and updates/deploys the hosting baseline; preflight and verification-only modes, retry evidence and offline failure guards | v0.0.31 published and deployed to Winterfell (2026-11-14): 560 CPU tests, native archive checks and browser/native joins passed (v0.0.28 the same day); earlier: v0.0.24 end to end (2026-11-01), 343 CPU tests, download checks, Mac package demo, native/browser joins and three-engine plugin qualification (retry, Firefox deadline still open) passed; next: human input/audio and wider network review ([status](RELEASES.md#status-and-verification)) |
 | [Browser boating](WEB_BUILD.md) | [Screenshot/PLAY landing page, footer repository link and in-game fullscreen](WEB_BUILD.md#minimal-landing-page-2026-11-01); shared title, saved setup/settings (including multiplayer smoothing), P/Escape menu and return-to-title; optional WebRTC client and native endpoint alongside ENet; [canvas touch/tilt controls with multi-touch holds, phone-sized targets and adaptive portrait viewport](WEB_BUILD.md#canvas-touch-controls-2026-11-04), plus Home Screen presentation | Chrome/SwiftShader fullscreen P-menu/capture check passes (2026-10-28; [evidence](TITLE_SCREEN_PLAN.md#fullscreen-menu-shortcut-2026-10-28)); title/persistence/repeated-session and mixed native/browser free/deathmatch/race automation pass (2026-10-25); canvas touch controls user-accepted on iPhone 17 Pro over local HTTP (2026-11-04); next: physical portrait/tilt/Android/Home Screen review, real impairment, other physical devices, Firefox/Safari, tab suspension and public WSS/ICE/TURN qualification; [status and limits](WEB_BUILD.md#webrtc-rooms) |
 
@@ -299,10 +301,10 @@ does not authorize advancing every plan. Use the requested track's scope and acc
 - [Player flag](BOAT_FLAG.md): breeze, apparent wind, cloth, playback, and close review commands.
 - [Harbor gulls](HARBOR_GULLS.md): boating flocks, social cues, vessel reactions, and review commands.
 - [Harbor traffic](HARBOR_TRAFFIC.md): travelling craft, ferry, routes, moving contacts, and visual wakes.
-- [Music workflow](MUSIC.md): boating XMs, generators, validation and runtime selection.
+- [Music workflow](MUSIC.md): the game's SunVox packages, authoring, validation and runtime selection.
 - [Windows builds](WINDOWS_BUILD.md), [macOS app builds](MACOS_BUILD.md),
   [automated releases](RELEASES.md), [browser boating](WEB_BUILD.md),
-  [dance study](DANCE_STUDY.md), and [Emacs setup](emacs.md).
+  and [Emacs setup](emacs.md).
 - The original waterfront plan, Eriksberg survey, living-city baseline audit, GPU migration plan
   and soundtrack plan described the removed demo and were deleted on 2026-10-25; read them in the
   git history. Dated progress entries elsewhere retain results for their original revisions.

@@ -16,8 +16,9 @@ through, for example: host.bat --waves
 Hosting over the internet needs UDP port forwarding or a VPN; rooms have no
 encryption or accounts.
 
-Requires a GPU/driver supporting OpenGL 3.3. The build uses static raylib
-and the static MSVC runtime.
+Requires Windows 10 or later and a GPU/driver supporting Direct3D 12 (feature level 11_0,
+shader model 6.0). Playing needs one with either renderer. collect-performance.bat still
+uses OpenGL 3.3. SDL3 and the MSVC runtime are linked statically.
 
 A/D or Left/Right: steer (the wheel springs back to centre when released)
 W/S, Up/Down or the scroll wheel (down: more): step thrust (4 forward / neutral / 2 reverse);
@@ -35,7 +36,7 @@ Explicit options skip the title. Gothenburg Harbour (`outer`) with 4x4 supersamp
   .\wake_velocity.exe --location outer --gpu --gpu-aa
 
 If GPU startup fails, launch from PowerShell to read the diagnostic output.
-CPU rendering is also available:
+CPU rendering is also available, though its window needs the same GPU support:
   .\wake_velocity.exe --renderer cpu --location outer
 
 Use --location basin for the handling basin. Add --waves for gentle
@@ -75,7 +76,7 @@ whether the problem also happens without --gpu-aa.
 Map data (c) OpenStreetMap contributors, ODbL 1.0:
 https://www.openstreetmap.org/copyright
 Source details: assets/geometry/outer/manifest.json and assets/geometry/river/manifest.json
-raylib, GLFW and ENet license notices are included alongside this file.
+SDL3, raylib, GLFW, stb, jsmn, ENet, Lua and curl license notices are included alongside this file.
 
 Powered by SunVox (modular synth & tracker)
 Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru

@@ -166,7 +166,7 @@ class Catalogue(unittest.TestCase):
 
     def test_apps_group_holds_the_apps(self):
         apps = {e["name"]: e["path"] for e in self.entries if e["group"] == "apps"}
-        self.assertEqual({"cargo_sandbox", "dance_study", "wake_study"}, set(apps))
+        self.assertEqual({"cargo_sandbox", "wake_study"}, set(apps))
         self.assertTrue(all(p.startswith("apps/") for p in apps.values()))
 
 

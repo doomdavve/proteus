@@ -169,12 +169,11 @@ changes affect only newly scheduled notes. Preview reports queued-frame latency.
 unknown IDs or stale owner revisions yield diagnostics without changing the active cue.
 The exact C transaction opcode/codec is AM2 implementation work, not a new shipped Lua method.
 
-Off always wins. Existing explicit fixed-track selection wins over `Auto` and package
-suggestions (`Off > explicit fixed track > Auto`). `Auto` selects the explicitly active session
-package (or locally resolved room cue, with room cues overriding the solo session owner when
-joined) as sole music owner, with no racing callbacks or implicit stacking. Missing assets,
-unsupported versions, unavailable backends or failed initial preparation fall back to the
-default fixed track (`A little boat`); a failed reload retains the previous working cue.
+Off always wins. `Auto` selects the explicitly active session package (or locally resolved room
+cue, with room cues overriding the solo session owner when joined) as sole music owner, with no
+racing callbacks or implicit stacking, and the bundled A little boat package without one. Missing
+assets, unsupported versions or a failed initial preparation also leave that default playing; a
+failed reload retains the previous working cue, and an unavailable backend means no music.
 `BoatMusicContext` samples virtual simulation state (`speed_mps`, `speed_norm`, `area`,
 `activity`, `intensity`, `paused`, `focused`) with Schmitt-trigger energy tiers `0..3` and a
 750 ms default virtual-clock dwell (`BoatMusicContextState`), mapping calm/open/work/race/storm
@@ -202,7 +201,7 @@ asset store and across the `PSTD` (`0x50535444`) wire format (`BoatPluginDecoded
 `BoatPluginRevision.music`). Browser playback uses `web/music_bridge.js` and
 `boat_music_sunvox_graph_web.c` (`OFFLINE | FLOAT32` pull bridge). `tools/package_web.py` stages required `sunvox/*` and
 `licenses/sunvox/*` from the configured SDK, with `--sunvox-sdk <dir>` available as an override.
-Missing SDK files fail packaging; runtime cue preparation failures retain fixed XM fallback.
+Missing SDK files fail packaging; runtime cue preparation failures leave the default cue playing.
 
 Validate complete candidates before atomic installation: definition, asset identity, bank
 schema, controller mapping, computed polyphony and prepared render resources. Failed staging

@@ -32,8 +32,9 @@ That is direction approval, not adoption of a backend or acceptance of unheard m
 
 Check the [open loops board](README.md#open-loops) before implementation. This track defers
 existing fixed-soundtrack listening/package checks, title music/volume UI, plugin P5/marina
-follow-ups and unrelated gameplay, scenery and release work. Existing A little boat, Acid Wake
-and Off remain available until an explicit integration step changes their selection contract.
+follow-ups and unrelated gameplay, scenery and release work. That integration step was RE4.3a of the
+[raylib exit plan](RAYLIB_EXIT_PLAN.md) (2026-12-23): the fixed tracks are gone, and Auto falls back
+to the A little boat package instead of its XM.
 
 The local `music-conductor-prototype` branch at `c92fc91` contains the earlier standalone XM
 audition. It predecodes two eight-bar themes and two two-bar bridges at 100 BPM, schedules

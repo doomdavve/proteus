@@ -33,7 +33,7 @@ jobs:
       - name: Install desktop build and virtual display dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev libasound2-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxext-dev libxfixes-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev wayland-protocols pkg-config weston xvfb xauth
+          sudo apt-get install -y libcurl4-openssl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxext-dev libxfixes-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev wayland-protocols pkg-config weston xvfb xauth
       - name: Configure
         run: >-
           cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF
@@ -61,6 +61,11 @@ jobs:
         run: |
           { echo '### Linux plugin costs (boat_plugin_bench, shelter-tour)'; echo '```'
             ./build-linux/boat_plugin_bench plugins/shelter-tour; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      # The game window needs an SDL_GPU device; runners have no GPU, so Mesa's software Vulkan
+      # driver (lavapipe) stands in. Separate from the packages above to keep the PR lane short.
+      - name: Install software Vulkan driver
+        if: env.PROTEUS_QUALIFY == 'true'
+        run: sudo apt-get install -y mesa-vulkan-drivers
       - name: Check native Wayland startup and clean exit
         if: env.PROTEUS_QUALIFY == 'true'
         run: bash tests/lint/check_wayland.sh build-linux
@@ -68,8 +73,8 @@ jobs:
         if: env.PROTEUS_QUALIFY == 'true'
         run: |
           set -o pipefail
-          XDG_SESSION_TYPE=x11 xvfb-run -a timeout 60s ./build-linux/wake_velocity --verbose --location basin --mouse-steering --frames 120 2>&1 | tee build-linux/x11-smoke.log
-          grep -F 'PLATFORM: DESKTOP (GLFW - X11): Initialized successfully' build-linux/x11-smoke.log
+          XDG_SESSION_TYPE=x11 xvfb-run -a timeout 60s ./build-linux/wake_velocity --no-audio --verbose --location basin --mouse-steering --frames 120 2>&1 | tee build-linux/x11-smoke.log
+          grep -F 'Window: SDL x11, SDL_GPU vulkan' build-linux/x11-smoke.log
       - name: Upload desktop smoke logs
         if: always() && env.PROTEUS_QUALIFY == 'true'
         uses: actions/upload-artifact@v4

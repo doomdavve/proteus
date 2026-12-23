@@ -473,26 +473,7 @@ static bool make_parent_directories(const char *file_path)
         return false;
     memcpy(dir, file_path, len);
     dir[len] = '\0';
-    bool ok = true;
-    for (char *p = dir + 1; *p && ok; ++p) {
-        if (*p == '/'
-#ifdef _WIN32
-            || *p == '\\'
-#endif
-        ) {
-            char saved = *p;
-            *p = '\0';
-            if (dir[0]
-#ifdef _WIN32
-                && !(p - dir == 2 && dir[1] == ':')
-#endif
-            )
-                ok = boat_file_make_directory(dir);
-            *p = saved;
-        }
-    }
-    if (ok)
-        ok = boat_file_make_directory(dir);
+    bool ok = boat_file_make_directories(dir);
     free(dir);
     return ok;
 }

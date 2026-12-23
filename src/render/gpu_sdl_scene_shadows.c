@@ -466,7 +466,7 @@ CityFrameUniforms gpu_sdl_scene_build_city_frame_uniforms(const GpuSdlScene *sce
     BoatVec3 anchor = frame->player_active ? frame->camera.target : frame->camera.position;
     u.window_anchor_range_local_cnt[0] = anchor.x;
     u.window_anchor_range_local_cnt[1] = anchor.z;
-    u.window_anchor_range_local_cnt[2] = 0.0f;
+    u.window_anchor_range_local_cnt[2] = BUILDING_WINDOW_NEAR_RANGE;
     u.window_anchor_range_local_cnt[3]
         = scene->lighting_enabled ? (float)scene->fallback_light_count : 0.0f;
 
@@ -621,7 +621,7 @@ void gpu_sdl_scene_draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass,
 }
 
 bool gpu_sdl_scene_run_shadow_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd,
-    SDL_GPUTexture *shadow_tex, BoatMat4 light_vp, uint32_t shadow_base_instance,
+    SDL_GPUTexture *shadow_tex, BoatMat4 light_vp, SceneBatchPhase phase, uint32_t base_instance,
     GpuSdlSceneStats *stats)
 {
     SDL_GPUDepthStencilTargetInfo depth_target = {
@@ -638,14 +638,15 @@ bool gpu_sdl_scene_run_shadow_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd
         return false;
     }
 
-    if (scene->shadow_batch.run_count > 0 && scene->instance_buffer) {
+    const GpuSdlInstanceBatch *batch = &scene->batches[phase];
+    if (batch->run_count > 0 && scene->instance_buffer) {
         ShadowVsUniforms svs;
         gpu_sdl_mat4_pack_column_major(light_vp, svs.light_view_projection);
         SDL_PushGPUVertexUniformData(cmd, 0, &svs, sizeof(svs));
 
         SDL_GPUGraphicsPipeline *active_pipe = NULL;
-        for (uint32_t i = 0; i < scene->shadow_batch.run_count; ++i) {
-            const GpuSdlBatchRun *run = &scene->shadow_batch.runs[i];
+        for (uint32_t i = 0; i < batch->run_count; ++i) {
+            const GpuSdlBatchRun *run = &batch->runs[i];
             const GpuSdlMesh *mesh = gpu_sdl_scene_resolve_mesh(scene, run->mesh_id);
             if (!mesh || !mesh->vertex_buffer || !mesh->index_buffer || mesh->index_count == 0
                 || run->instance_count == 0) {
@@ -661,8 +662,8 @@ bool gpu_sdl_scene_run_shadow_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd
             SDL_GPUBufferBinding vbufs[2] = {
                 { .buffer = mesh->vertex_buffer, .offset = 0 },
                 { .buffer = scene->instance_buffer,
-                    .offset = (shadow_base_instance + run->first_instance)
-                        * (Uint32)sizeof(GpuSdlInstance) },
+                    .offset
+                    = (base_instance + run->first_instance) * (Uint32)sizeof(GpuSdlInstance) },
             };
             SDL_BindGPUVertexBuffers(pass, 0, vbufs, 2);
             SDL_BindGPUIndexBuffer(pass,

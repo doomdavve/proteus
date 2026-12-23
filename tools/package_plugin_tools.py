@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the plugin authoring tools, worker and examples into a native release package."""
+"""Install the plugin authoring tools, worker, examples and the game's music into a native release package."""
 
 import argparse
 import json
@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ("plugin_author.py", "plugin_schema.py", "plugin_workspace.py", "plugin_anchors.json")
 EXAMPLES = ("langedrag", "river-sprint", "shelter-tour", "harbor-life", "basin-free",
             "outer-free", "archipelago-free", "time-trial", "deathmatch", "harbor-room", "harbor-race")
+MUSIC = ("music-audition", "music-fjords")  # Played by the game itself; also proteus_assets.
 
 
 def install(authoring, worker, worker_path, game_path, plugins, package, version):
@@ -25,7 +26,7 @@ def install(authoring, worker, worker_path, game_path, plugins, package, version
     Path(worker_path).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(worker, worker_path)
     plugins.mkdir(parents=True, exist_ok=True)
-    for name in EXAMPLES:
+    for name in EXAMPLES + MUSIC:
         shutil.copytree(ROOT / "plugins" / name, plugins / name)
 
     def relative(path):

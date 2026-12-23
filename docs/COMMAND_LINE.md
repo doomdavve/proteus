@@ -85,8 +85,8 @@ advancing and saving. The [lighting plan](SUNSET_PLAN.md#t4-implementation-2026-
 full contract.
 
 Two developer review requests belong to a working-harbour run and are console lines, not
-options: `/work clock-report FILE` starts one CSV of actual GL sun/mask observations and optional
-GPU times (up to 18,000 frames; `/work clock-report stop`, or leaving the game, writes it), and
+options: `/work clock-report FILE` starts one CSV of the session clock, the frame times and the light
+direction each frame was drawn with, on either renderer (up to 18,000 frames; `/work clock-report stop`, or leaving the game, writes it), and
 `/work pose swing|deck|approach` prepares a real cargo-api pose, refused with a reason when the
 session cannot reach it. Send them through the live console (F2) or the bridge
 (`plugin_author.py live-console --line TEXT`, `./wv console`); they need a window, so no
@@ -239,9 +239,9 @@ engine in free boating; the cabin boat reaches about 25 knots on calm water; the
 15 m canal tour boat, about 8 knots, whose default camera sits 12 m farther back and 4 m higher.
 Courses retain
 the standard engine. Multiplayer assigns liveries
-by slot. `--soundtrack a-little-boat|acid-wake|auto|off` selects local music (default
-`a-little-boat`; `auto` plays an active `music.define` session or resolved room cue when
-available and falls back to `a-little-boat` otherwise). `--mouse-steering`
+by slot. `--soundtrack auto|off` selects local music (default `auto`): the
+room's, plugin's or world's own cue, else A little boat. The retired names `a-little-boat` and
+`acid-wake` still work as `auto`, with a notice. `--mouse-steering`
 starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md).
 Browser packaging includes the required SunVox runtime and notices from the configured SDK;
 `tools/package_web.py --sunvox-sdk DIR` overrides that path. See [music setup](MUSIC.md#sunvox-build-dependency).
@@ -451,12 +451,14 @@ recorded in the [lighting plan](SUNSET_PLAN.md#t3-implementation-2026-11-08).
 started from `--title`. Use it for graphics-only demos and captures; it does not change saved
 soundtrack preferences. `--soundtrack off` disables only music.
 
-GPU is the default. `--renderer cpu` selects the software reference; `--gpu` is an alias
-for `--renderer gpu`. Native builds also accept `--renderer sdl` to select the `SDL_GPU`
-backend (Metal on macOS) for gameplay screenshots, `--title --screenshot`, and `--demo --frames`
-drives. `--gpu-aa` enables 4×4 supersampling while preserving the logical
+GPU is the default and draws through `SDL_GPU` (Metal on macOS) in the title and every session;
+`--gpu` and `--renderer sdl` are other names for `--renderer gpu`. There is no OpenGL renderer in
+the game any more. Performance reports have no GPU times. `--renderer cpu` selects the slow
+software reference: its window still needs a GPU to show the frames, its `--screenshot` needs
+neither a window nor a GPU. Without a usable GPU device the title and sessions stop with an error.
+`--gpu-aa` enables 4×4 supersampling while preserving the logical
 320×200 pixel grid and integer-scaled desktop presentation. It does not select a location
-or renderer. GPU captures need a graphics context; CPU captures need no window.
+or renderer. GPU captures need a GPU device; CPU captures need no window.
 
 Use `--resolution low|2x|high` to choose scene detail. The default is `low`.
 On desktop, `2x` caps the scene at 640×400 even in fullscreen. The `high` cap is 1280×800.
@@ -595,7 +597,8 @@ Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
 `--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables
 sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
-The title uses display sync. `--verbose` reports graphics/window and resource startup.
+The title uses display sync. With `--verbose`, a session prints its window
+system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 F3 or `--profiler` shows rolling frame timings; GPU scene time measures CPU submission,
 not GPU execution. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).

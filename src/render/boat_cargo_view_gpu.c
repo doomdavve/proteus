@@ -46,33 +46,20 @@ static void cargo_gpu_draw(BoatCargoViewGpu *g, const Mesh3D *m, CargoGpuShading
         BoatVec3 c = m->vertices[triangle.vertices[2]];
         BoatVec3 normal = boat_vec3_norm(boat_vec3_cross(boat_vec3_sub(b, a), boat_vec3_sub(c, a)));
         float shade = 1;
-        BoatVec3 levels = { 1, 1, 1 };
+        BoatColor color = triangle.color;
         if (shading == CARGO_GPU_FIXED)
             shade = .3f + .7f * fmaxf(0, boat_vec3_dot(normal, light));
-        else if (shading == CARGO_GPU_FRAME) {
-            float brightness = lighting->cpu_ambient
-                + lighting->cpu_direct
-                    * fmaxf(
-                        0, boat_vec3_dot(normal, waterfront_lighting_light_direction(lighting)));
-            levels = (BoatVec3) { boat_clamp(brightness * lighting->cpu_tint.x, 0, 1),
-                boat_clamp(brightness * lighting->cpu_tint.y, 0, 1),
-                boat_clamp(brightness * lighting->cpu_tint.z, 0, 1) };
-        }
+        else if (shading == CARGO_GPU_FRAME)
+            color = boat_cargo_view_lit(lighting, a, b, c, color);
         for (int i = 0; i < 3; ++i) {
             size_t v = t * 3 + i;
             BoatVec3 p = m->vertices[triangle.vertices[i]];
             g->mesh.vertices[v * 3] = p.x;
             g->mesh.vertices[v * 3 + 1] = p.y;
             g->mesh.vertices[v * 3 + 2] = p.z;
-            if (shading == CARGO_GPU_FRAME) {
-                g->mesh.colors[v * 4] = (unsigned char)(triangle.color.r * levels.x);
-                g->mesh.colors[v * 4 + 1] = (unsigned char)(triangle.color.g * levels.y);
-                g->mesh.colors[v * 4 + 2] = (unsigned char)(triangle.color.b * levels.z);
-            } else {
-                g->mesh.colors[v * 4] = (unsigned char)(triangle.color.r * shade);
-                g->mesh.colors[v * 4 + 1] = (unsigned char)(triangle.color.g * shade);
-                g->mesh.colors[v * 4 + 2] = (unsigned char)(triangle.color.b * shade);
-            }
+            g->mesh.colors[v * 4] = (unsigned char)(color.r * shade);
+            g->mesh.colors[v * 4 + 1] = (unsigned char)(color.g * shade);
+            g->mesh.colors[v * 4 + 2] = (unsigned char)(color.b * shade);
             g->mesh.colors[v * 4 + 3] = 255;
         }
     }

@@ -5,7 +5,7 @@ import hashlib
 import zipfile
 from pathlib import Path
 
-PIN = "abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057"
+PIN = "d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377"
 
 
 def main():

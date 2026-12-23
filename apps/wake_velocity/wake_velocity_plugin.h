@@ -172,7 +172,6 @@ bool wake_plugin_checkpoint(
 void wake_plugin_publish(WakePlugin *plugin, const BoatSession *session);
 // The authoring panel, in screen pixels, with its last line ending above BOTTOM.
 void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int x, int bottom);
-void wake_plugin_draw(const WakePlugin *plugin, int x, int bottom);
 
 // PC live console -----------------------------------------------------------------------------
 // Move a running session from runtime to authoring. The catalog revision's embedded source and

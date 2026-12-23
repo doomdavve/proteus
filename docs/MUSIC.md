@@ -1,17 +1,42 @@
 # Working on the music
 
-The boating game plays the XM modules in `assets/music/`; CMake copies the directory into the
-build on every build, so rebuild after editing one. The four-minute demo and its “Below the
-surface” soundtrack were removed on 2026-10-25 and remain in the git history.
+The boating game plays SunVox music only: Lua packages rendered live by the adaptive music engine.
+The four-minute demo and its “Below the surface”
+soundtrack were removed on 2026-10-25, and the fixed XM tracks A little boat and Acid Wake on
+2026-12-23, as were the dance study and its starter XM; they remain in the git history.
 
-The playback helper (`src/audio/xm_audio.c`) reconstructs the XM decoder from its source before
-starting or seeking. Raylib's duration scan can leave a pending jump which its partial decoder
-reset does not clear; reusing that state would play only the first sound. The XM validation
-covers that loader sequence and backward seeking as well as full-song decoding. Call the
-helper only while the audio stream is stopped.
+## What the game plays
+
+SETTINGS → SOUNDTRACK on the title, or `--soundtrack auto|off`, chooses between AUTO (the default)
+and OFF. The choice is saved in `title.txt`, applies to single player and multiplayer, and is local
+to each listener. AUTO plays the first of these that exists:
+
+1. the room's cue, resolved from a local package (`plugins/` in the working directory, else the
+   bundled ones);
+2. the session's cue: the active plugin's `music.define`, or the world's package
+   (`plugins/music-fjords` in Lofoten);
+3. [A little boat](../plugins/music-audition/README.md) (`plugins/music-audition`), the default.
+
+A cue that appears or goes away takes over at the next musical boundary. A failed reload keeps the
+active cue; a cue that cannot be loaded leaves the default playing. If the default package or SunVox
+itself cannot be loaded, the game prints one warning and stays silent, with engine and water sounds
+working. OFF always wins and also keeps those. Pausing or losing focus pauses the music.
+
+The build copies the two bundled packages to `assets/plugins/` beside the game, and the release
+packagers put them in the same place, so the game finds them from any working directory. Rebuild
+after editing one, or pass its source with `--plugin`. A little boat consists of `boating-*` voices
+alone; `wake_music_controller_package_gain` sets such packages to the level the XM track had.
 
 For graphics-only runs, pass `--no-audio` to disable both music and sound effects without
 changing saved preferences. `--soundtrack off` disables music alone.
+
+## Playback device
+
+Each session of the game opens one SDL3 playback device for engine, water, effects and SunVox music
+(`src/platform/sdl_audio.h`) and closes it at the end. It follows the system's default device.
+Without a usable device the game prints one `No sound:` line and runs silently; `--no-audio` does
+not start SDL audio at all. `--verbose` prints the audio driver, and `SDL_AUDIO_DRIVER` selects one,
+for example `SDL_AUDIO_DRIVER=dummy` for a run without output.
 
 ## Adaptive music (AM1–AM3)
 
@@ -24,13 +49,16 @@ records the original engineering probes and the [draft plugin contract](MUSIC_PL
 [Fjords](../plugins/music-fjords/README.md) (adapting *"Fjords"* by Pip Malt, CC BY) run through
 `music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`; launching a Lofoten
 world pack (`--world lofoten` or `--world-pack .../lofoten/world.pack`) also loads `Fjords`
-automatically under `--soundtrack auto`. The fixed-track XM playback and selection contract below
-remain intact.
+automatically under `--soundtrack auto`.
 
 ## SunVox build dependency
 
 SunVox 2.1.4d is required. A normal `cmake -S . -B build` downloads and verifies the SDK
-against SHA-256 `abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057`.
+against SHA-256 `d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377`.
+The vendor replaced the archive under the same name on 2026-12-23: only README and licence texts
+changed (the SDK is now under the MIT license, in `docs/license/sunvox.txt`); every library,
+header and source file is identical to the archive pinned before. Copies extracted before then
+have `LICENSE.txt` instead and are rejected.
 The SDK stays under the ignored build directory; no SDK binaries are tracked. Unsupported
 native platforms or missing SDK files fail configuration instead of selecting a silent backend.
 Supported native runtimes are macOS ARM64/x64, Linux ARM64/x64 and Windows x86/x64;
@@ -121,7 +149,7 @@ existing 2 MiB Lua heap and instruction limits; source cannot access files/audio
 ambient random state. A local arithmetic seed can generate repeatable note variations. The current original-song
 package uses fixed shared melody/chord tables and reproduces the original onset grid.
 Its lead now decays naturally until the next onset; an isolated-audio comparison checks pitch
-and envelope against the original XM. Listening acceptance remains open.
+and envelope against values measured from the original XM. Listening acceptance remains open.
 
 Native acquisition trusts the caller-selected package-directory path, rejects links/nonregular
 member files and checks exact bank length/SHA-256 before decoding. Directory ancestors are
@@ -164,114 +192,16 @@ Authoring tips:
   (`juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`, `fm-bell`, `warm-organ`)
   for harmonic and melodic width.
 
-## Boating background loop
+## Sample pack
 
-`wake_velocity` defaults to [A little boat](../assets/music/a-little-boat.xm): an
-original, quiet C-major piece at 84 BPM / speed 6, 32 bars (91.43 seconds), repeating
-from the beginning. Soft rounded keys, a humming melody, and a sine-led bass use simple
-major/sixth/seventh harmony and sparse call-and-answer phrases. There are no drums,
-intensity layers, or boat-dependent changes. Playback volume is 0.35; engine/water
-remain independently mixed. Focus loss and paused replays pause the music.
-The dance study's starter remains separate.
-
-Regenerate only this asset with `python3 tools/generate_boating_music.py`, then rebuild
-to refresh the bundled copy. This reuses the starter generator's XM encoding helpers
-without overwriting its samples or module. Edit the new module in FastTracker, or change
-the dedicated generator (regeneration replaces tracker edits). CMake bundles it next
-to the other music and `boating_xm_is_valid` checks decoder loading/reset, seeking,
-finite unclipped samples, and continued sound across two loop boundaries.
-
-### Acid Wake and soundtrack selection
-
-Choose SETTINGS → SOUNDTRACK on the native title, or Soundtrack in the browser launcher's
-Settings before PLAY. The choices are A LITTLE BOAT, ACID WAKE, AUTO and OFF. Native settings
-persist in `title.txt` and apply to both single player and multiplayer; the choice is local
-to each listener. Direct command-line sessions accept
-`--soundtrack a-little-boat|acid-wake|auto|off` and default to A little boat. `AUTO` plays an
-active adaptive `music.define` cue when prepared, or falls back to A little boat otherwise; Off
-always wins and leaves the engine and water mix active.
-
-[Acid Wake](../assets/music/acid-wake.xm) is an original 64-bar D-minor acid techno piece
-at 132 BPM / speed 6, with a 116.36-second loop. A resonant saw/square bass uses sixteenth-note
-phrases, slides, accents and changing cutoff brightness, with a four-on-the-floor kick,
-clap, closed/open hats, a minor-ninth stab and a quiet dotted-eighth echo. Intro, groove,
-breakdown, build and return are authored into the arrangement. This is TB-303-inspired
-sound design using synthesized PCM, not a recording or a circuit-accurate emulator.
-
-```sh
-python3 tools/generate_acid_music.py
-cmake --build build -j
-./build/validate_xm assets/music/acid-wake.xm --acid
-./build/wake_velocity --soundtrack acid-wake
-```
-
-The generator writes only `acid-wake.xm`; existing accepted music and sample WAVs are
-untouched. Eight bar-long bass phrase samples preserve continuous slide/filter gestures;
-edit their notes and synthesis in the generator, or rearrange phrases, drums and levels in
-FastTracker. Regeneration replaces edits to this XM. `acid_xm_is_valid` checks fresh-load
-start, seeking, finite unclipped PCM and two loop boundaries over 235 seconds. Native
-packaging copies the asset directory; the browser build explicitly preloads both tracks.
-Implementation and verification status belong to the
-[boating plan](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
-
-## Archived starter sketch
-
-The notes below describe the original starter XM, retained for the separate dance study.
-
-`starter.xm` is a sketch, not precious source material. It is meant to give us
-something audible and synchronized on day one.
-
-## Arrangement
-
-At 125 BPM and speed 6, four rows make one beat and 16 rows make one 4/4 bar.
-Every pattern is four bars and lasts 7.68 seconds.
-
-| Pattern | Role | Layers |
-|---|---|---|
-| 00 | Intro | Kick and sparse hat |
-| 01 | Rhythm enters | Drums and bass |
-| 02 | Harmony enters | Drums, bass, minor chord stabs |
-| 03 | First peak | Full arrangement and lead |
-| 04 | Breakdown | Drums and bass; no chords or lead |
-| 05 | Rebuild | Full arrangement and lead |
-| 06 | Lift | New root, full arrangement and lead |
-| 07 | Ending/loop | Full arrangement and snare fill |
-
-## Channels
-
-| Channel | Purpose |
-|---|---|
-| 1 | Kick |
-| 2 | Snare |
-| 3 | Closed hi-hat |
-| 4 | Bass |
-| 5–7 | Three-note chord |
-| 8 | Lead |
-
-## First useful edits in FastTracker II Clone
-
-1. Save the generated module under a new name before experimenting.
-2. Solo channels to hear what each layer contributes.
-3. Change the bass notes in channel 4, then move the chord notes by the same
-   number of semitones.
-4. Rewrite channel 8. A short, memorable motif is more valuable than many notes.
-5. Replace instruments one at a time by loading WAV samples from
-   `assets/samples` into their existing instrument slots.
-
-The generator is deterministic. Running it again overwrites `starter.xm` and the
-five generated WAV files, so keep the evolving composition under another name,
-for example `proteus-theme.xm`. To select it for the dance study, update that tool's
-`starter.xm` load/seek paths in `apps/dance_study/dance_study.c` and ensure CMake bundles the file.
-
-## Making new samples without a sample library
-
-Run `python3 tools/generate_audio.py` from the repository root. It uses only the
-Python standard library. Check sample encoding with
-`python3 -m unittest discover -s tools -p 'test_generate_audio.py'`, then run
-`ctest --test-dir build --output-on-failure` to check playback through the XM decoder.
+`assets/samples` holds five generated WAVs: kick, snare, hat, bass and synth. They were the
+instruments of the starter XM removed on 2026-12-23; no program uses them now. Run
+`python3 tools/generate_audio.py` from the repository root to write them again. It uses only the
+Python standard library and is deterministic, so unchanged code gives identical files. Check it with
+`python3 -m unittest discover -s tests/tools -p 'test_generate_audio.py'`.
 
 The drums in `make_drums()` are synthesized at 44.1 kHz and stored as 16-bit mono
-PCM in both the WAVs and XM. Each has its own fixed noise seed:
+PCM. Each has its own fixed noise seed:
 
 - Kick: an exponential pitch sweep from 155 Hz to 49 Hz, a short second harmonic,
   soft saturation, and a filtered noise beater transient. Sweep time controls the
@@ -283,17 +213,14 @@ PCM in both the WAVs and XM. Each has its own fixed noise seed:
   slower decay controls how tightly the hat closes.
 
 `finish_sample()` removes subsonic DC, fades the sample boundaries, and sets a
-separate peak level for each instrument with headroom. XM tuning preserves the
-drums' intended playback rate at C-4; its finite tuning resolution introduces a
-small rounding error.
+separate peak level for each instrument with headroom.
 
 The bass in `make_bass()` also uses 44.1 kHz/16-bit mono PCM. A finite mix of 24
 saw/pulse-like harmonics gives it a bright pluck, with a brightness cutoff falling
 from 1800 Hz towards 260 Hz over a 65 ms decay. A separate fundamental decays more
 slowly to retain low-end weight. The 2.5 ms attack and 45 ms tail fade soften the
 sample boundaries. Change the harmonic weights for the tone, cutoff and its decay
-for the pluck, or body decay for a longer bass. These times describe the source
-sample; lower tracker notes stretch it during playback.
+for the pluck, or body decay for a longer bass.
 
 The lead/chord instrument in `make_synth()` is a 44.1 kHz/16-bit pluck with three
 saw-like voices: a strong centre voice and two quieter voices detuned by ±5 cents.
@@ -302,23 +229,5 @@ high notes. Brightness falls from 2600 Hz towards 650 Hz with an 85 ms decay;
 the amplitude decays over 160 ms. A 4 ms attack and 60 ms tail fade smooth the
 boundaries of the 440 ms source sample. Detuning and voice gains control thickness;
 the cutoff and harmonic weights control how sharply chords and lead cut through.
-Higher tracker notes shorten the source envelope during playback.
 
-Both melodic fundamentals compensate for the old samples' approximate XM tuning
-so the existing bass line, chords, and lead keep their audible pitch. All five
-instruments now use 44.1 kHz/16-bit PCM. Instrument slots, patterns, volumes, and
-125 BPM/speed-6 timing are unchanged.
-
-Audition `assets/samples/kick.wav`, `snare.wav`, and `hat.wav` individually, then
-open `assets/music/starter.xm` in FastTracker and listen from 7.68 seconds for the
-drums with bass and the later full arrangement.
-To compare revisions, keep a copy of the previous XM before regenerating, and solo
-channels 1–3 in FastTracker II Clone.
-
-For the bass, audition `assets/samples/bass.wav`, then solo channel 4 in the
-tracker and listen with the drums at 7.68 seconds and the chords at 15.36 seconds.
-
-For the synth, audition `assets/samples/synth.wav`, then listen to the starter XM
-in FastTracker from 15.36 seconds for chords and 23.04 seconds for the full arrangement
-with melody. Solo channels 5–7 for the chord voicing or
-channel 8 for the lead in FastTracker II Clone.
+Both melodic samples sound at about 129 Hz, near C3.

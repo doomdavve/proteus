@@ -769,4 +769,4 @@ supports deterministic direct seeking. Perched gulls remain pending.
 
 The earlier short/long storyboard routes remain diagnostic references. Main-demo
 scene switching and the starscroll, fire, and plasma implementations were removed.
-The starter XM remains for the independent dance study and sample-generation workflow.
+The starter XM and the dance study that used it were removed on 2026-12-23.

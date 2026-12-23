@@ -14,6 +14,7 @@
 
 #include "core/boat_model.h"
 #include "core/boat_view_state.h"
+#include "platform/host_input.h"
 #include "render/boat_ui_canvas.h"
 #include "render/boat_view.h"
 #include "session/boat_session.h"
@@ -78,8 +79,8 @@ const BoatWorkSession *wake_work_view(const WakeWork *work);
 // and the crane axes A/D slew, W/S reach, Q/E hoist, which the authority applies only in crane
 // view), with the helm targets. ACTIVE is false while a menu, help or another window has the
 // keys; DEMO rests the helm. Never reads the save keys: there are none.
-BoatWorkFrame wake_work_frame_input(WakeWork *work, bool active, bool demo, float steering_target,
-    float steering_rate, float thrust_target);
+BoatWorkFrame wake_work_frame_input(WakeWork *work, const HostInput *input, bool active, bool demo,
+    float steering_target, float steering_rate, float thrust_target);
 // One host frame on the local authority: FRAME, then the grant the accumulator holds (at most
 // BOAT_WORK_LOCAL_MAX_GRANT ticks; the rest waits), stepping GAME's presentation per tick and
 // syncing GAME afterwards. False on an endpoint failure.
@@ -108,6 +109,5 @@ const BoatViewProps *wake_work_props(WakeWork *work);
 // marks, drawn over the game's HUD. Counts down the SAVED mark one presentation frame.
 void wake_work_hud_canvas(BoatUiCanvas *canvas, WakeWork *work,
     const WakeWorkProjection *projection, int width, int height);
-void wake_work_hud(WakeWork *work, const WakeWorkProjection *projection, int width, int height);
 
 #endif

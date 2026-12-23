@@ -1,8 +1,9 @@
-# A little boat — original melody feasibility audition
+# A little boat — the game's default music
 
-The AM1 audition now rebuilds the original A little boat score rather than using the
-initial River Glass sketch. Source: `tools/generate_boating_music.py` and the unchanged
-`assets/music/a-little-boat.xm`. The full 32 bars run at the original 84 BPM.
+`wake_velocity` plays this package under `--soundtrack auto` wherever a room, plugin or world brings
+no music of its own ([music guide](../../docs/MUSIC.md#what-the-game-plays)). It began as the AM1
+audition, whose name the directory and id keep. It rebuilds the score of the game's original XM
+track, removed on 2026-12-23: the full 32 bars at 84 BPM.
 
 Both moods preserve all 56 melody pitches and onsets, including the original second-half
 phrase variation and rests. Each two-bar cell starts with rolled chord notes at rows 0/1/2;
@@ -22,7 +23,6 @@ full-mix PCM. No audio is stored in the
 package. Update manifest bank length/hash after an intentional bank edit.
 
 The standalone audition defaults to one complete 32-bar pass plus a 2.5-second release tail.
-Use its 1/2 keys to compare moods from their starts. Source packages remain excluded from the
-game catalog; existing soundtrack choices and the original XM stay unchanged. See the
+Use its 1/2 keys to compare moods from their starts. See the
 [music guide](../../docs/MUSIC.md#standalone-music-package-audition-am1) and
-[adaptive plan](../../docs/ADAPTIVE_MUSIC_PLAN.md). The user accepted the corrected melody; live mood transitions remain future work.
+[adaptive plan](../../docs/ADAPTIVE_MUSIC_PLAN.md). The user accepted the corrected melody; the package as the game's default music has not been listened to yet.

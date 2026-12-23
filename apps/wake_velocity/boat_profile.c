@@ -1,21 +1,8 @@
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-#define _POSIX_C_SOURCE 200809L // clock_gettime under strict C17 (glibc).
-#endif
 #include "wake_velocity/boat_profile.h"
-
-#include "raylib.h"
-#include "render/boat_ui_canvas_rl.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOGDI
-#define NOUSER
-#include <windows.h>
-#endif
 
 static int compare_float(const void *a, const void *b)
 {
@@ -90,22 +77,6 @@ float boat_profile_discarded_seconds(double raw_delta, bool active)
     return active ? (float)fmax(raw_delta - 0.1, 0.0) : 0.0f;
 }
 
-double boat_profile_time(bool window_ready)
-{
-    if (window_ready)
-        return GetTime();
-#ifdef _WIN32
-    LARGE_INTEGER frequency, counter;
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&counter);
-    return (double)counter.QuadPart / (double)frequency.QuadPart;
-#else
-    struct timespec stamp;
-    clock_gettime(CLOCK_MONOTONIC, &stamp);
-    return (double)stamp.tv_sec + (double)stamp.tv_nsec / 1000000000.0;
-#endif
-}
-
 static const struct {
     const char *label;
     float (*select)(BoatFrameMetrics);
@@ -144,10 +115,4 @@ void boat_profile_draw_canvas(
     }
     boat_ui_canvas_fallback_text(
         canvas, "nested totals overlap; frame includes all sections", x + 10, y + 182, 11, gray);
-}
-
-void boat_profile_draw(const BoatProfileSnapshot *snapshot, int x, int y)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
-    boat_profile_draw_canvas(&canvas, snapshot, x, y);
 }

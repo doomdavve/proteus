@@ -96,7 +96,7 @@ Git revision (with `-dirty` for tracked changes), build type/compiler, platform,
 presentation choice, warmup/measured/total tick counts, wake lifetime/height and observed births/peak/landings.
 `simulation_ms` contains p50/p95/p99/max over **all measured frames**, using sorted index
 `floor((frames - 1) * percentile / 100)`. CSV columns are zero-based `frame`, absolute
-`end_tick`, and `simulation_ms`. The values use `boat_profile_time(false)` and include the
+`end_tick`, and `simulation_ms`. The values use `host_clock_now()` and include the
 existing shared tick wrapper. `render_cpu_ms` and `gpu_ms` are null because they are unavailable.
 The report is written and samples sorted after all ticks; timing excludes hashing and file I/O.
 
@@ -125,7 +125,8 @@ mkdir -p build/adventure/a0-performance
 
 `--benchmark PREFIX` writes `PREFIX.json` and `PREFIX.csv`. The parent directory must exist;
 the tool opens both files before the voyage and removes them if the run fails. `--aa off|4x4`
-is required. `--renderer` may only be `gpu` (the default), and `--check`, the `--check-gpu*`
+is required. `--renderer` may be `gpu` (OpenGL, the default) or `sdl`
+(`SDL_GPU`, which the game uses), and `--check`, the `--check-gpu*`
 modes, `--output` and `--sequence` are rejected. An empty prefix, one over 4000 bytes or one
 ending in `/` is rejected. Any of these, a route failure or a truncated write returns nonzero.
 The existing `--check`, `--output` and `--sequence` modes are unchanged. Every route mode
@@ -141,7 +142,7 @@ is the game default, VSync with the pacer as a backstop just above the monitor r
 the 320 × 200 target to the 960 × 600 window and call `EndDrawing()`.
 
 Each CSV row has the tick range, route destination, pose and these durations, measured with
-`boat_profile_time(false)` (the platform monotonic clock):
+`host_clock_now()` (the platform monotonic clock):
 
 - `simulation_ms`: the frame's ticks, including the route controller.
 - `render_submit_ms`: `boat_gpu_draw()` and the batch flush. This is CPU submission.
@@ -209,7 +210,7 @@ standalone probe on this machine exceeded it in 179–199 of 200 sleeps. Each ov
 because the next wait starts from the late frame end, so the cadence settles below 60 Hz.
 
 `src/platform/frame_pacer.[ch]` replaces the cap in `wake_velocity` (session and title) with a chain of
-absolute deadlines. `frame_pacer_wait()` runs just before `EndDrawing()` with
+absolute deadlines. `frame_pacer_wait()` runs just before the frame is presented, with
 `SetTargetFPS(0)`, so input is still polled right after the swap. It sleeps to 1 ms before the
 deadline and spins the rest. A late frame is repaid by the next one, and a stall of more than one
 period restarts the chain. `GetFrameTime()` still spans the whole loop, so the accumulator and

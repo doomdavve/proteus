@@ -92,7 +92,7 @@ instrumented. **Limits:** ten minutes is a smoke run, not a campaign; the next s
 (hours) with a recordings corpus, ideally after seeding with real session traffic. Not fuzzed: WebRTC signalling and SDP (inside
 libdatachannel), room package and Lua definition parsing (operator-supplied; H3's trust-boundary
 confirmation that no client bytes reach them is still owed), and the rest of the C code. `strcpy` in
-`apps/dance_study/choreography.c` and `sprintf` in `tools/wake_play_review.c` are outside the server
+`apps/dance_study/choreography.c` (removed 2026-12-23) and `sprintf` in `tools/wake_play_review.c` are outside the server
 and left alone.
 
 ## H4 evidence

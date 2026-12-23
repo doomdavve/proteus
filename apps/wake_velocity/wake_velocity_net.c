@@ -1,11 +1,8 @@
 #include "wake_velocity/wake_velocity_net.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "core/boat_math.h"
 #include "render/boat_hud.h"
-#include "render/boat_raylib_types.h"
 #include "render/boat_skin.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 #include <ctype.h>
 #include <inttypes.h>
 #include <math.h>
@@ -145,22 +142,19 @@ static void blend_corrections(WakeRoom *net, float dt)
         for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
             BoatPredictionError *o = &net->offset[i];
             const BoatPredictionError *e = &p->error[i];
-            *o = e->snap
-                ? (BoatPredictionError) { 0 }
-                : (BoatPredictionError) { boat_vec2_from_rl(Vector2Add(boat_vec2_to_rl(o->position),
-                                              boat_vec2_to_rl(e->position))),
-                      o->heading + e->heading, o->height + e->height, o->pitch + e->pitch,
-                      o->roll + e->roll, false };
-            if (Vector2Length(boat_vec2_to_rl(o->position)) > BOAT_PREDICTION_SNAP_DISTANCE)
+            *o = e->snap ? (BoatPredictionError) { 0 }
+                         : (BoatPredictionError) { boat_vec2_add(o->position, e->position),
+                               o->heading + e->heading, o->height + e->height, o->pitch + e->pitch,
+                               o->roll + e->roll, false };
+            if (boat_vec2_len(o->position) > BOAT_PREDICTION_SNAP_DISTANCE)
                 *o = (BoatPredictionError) { 0 };
         }
     }
     float keep = expf(-dt / .04f);
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         BoatPredictionError *o = &net->offset[i];
-        *o = (BoatPredictionError) { boat_vec2_from_rl(
-                                         Vector2Scale(boat_vec2_to_rl(o->position), keep)),
-            o->heading * keep, o->height * keep, o->pitch * keep, o->roll * keep, false };
+        *o = (BoatPredictionError) { boat_vec2_scale(o->position, keep), o->heading * keep,
+            o->height * keep, o->pitch * keep, o->roll * keep, false };
     }
 }
 
@@ -168,8 +162,7 @@ static Boat shown(const WakeRoom *net, unsigned slot)
 {
     Boat boat = boat_net_client_view(&net->client)->state.slots[slot].boat;
     const BoatPredictionError *o = &net->offset[slot];
-    boat.position = boat_vec2_from_rl(
-        Vector2Add(boat_vec2_to_rl(boat.position), boat_vec2_to_rl(o->position)));
+    boat.position = boat_vec2_add(boat.position, o->position);
     boat.heading += o->heading;
     boat.height += o->height;
     boat.pitch += o->pitch;
@@ -177,23 +170,25 @@ static Boat shown(const WakeRoom *net, unsigned slot)
     return boat;
 }
 
-bool wake_room_frame(WakeRoom *net, BoatSession *session, BoatInput input, float thrust_target,
-    float steering_target, bool active, bool reset)
+bool wake_room_frame(WakeRoom *net, BoatSession *session, const WakeWindow *window, BoatInput input,
+    float thrust_target, float steering_target, bool active, bool reset)
 {
+    const HostInput *keys = &window->input;
     BoatNetClient *c = &net->client;
     double now = boat_net_clock();
     if (!active || reset)
         net->weapons_blocked = true;
-    if (!IsKeyDown(KEY_SPACE) && !IsKeyDown(KEY_E) && !IsKeyDown(KEY_Q) && active)
+    if (!host_input_key_down(keys, HOST_KEY_SPACE) && !host_input_key_down(keys, HOST_KEY_E)
+        && !host_input_key_down(keys, HOST_KEY_Q) && active)
         net->weapons_blocked = false;
     if (active && !net->weapons_blocked && c->accept.mode == BOAT_NET_MODE_DEATHMATCH) {
-        input.gun = IsKeyDown(KEY_SPACE);
-        if (IsKeyPressed(KEY_E)) {
+        input.gun = host_input_key_down(keys, HOST_KEY_SPACE);
+        if (host_input_key_pressed(keys, HOST_KEY_E)) {
             if (++net->grenade_request == 0)
                 ++net->grenade_request;
         }
         input.grenade = net->grenade_request;
-        if (IsKeyPressed(KEY_Q) && ++net->torpedo_request == 0)
+        if (host_input_key_pressed(keys, HOST_KEY_Q) && ++net->torpedo_request == 0)
             ++net->torpedo_request;
         input.torpedo = net->torpedo_request;
     }
@@ -209,7 +204,7 @@ bool wake_room_frame(WakeRoom *net, BoatSession *session, BoatInput input, float
     boat_net_enet_flush(net->enet);
 #endif
     attach(net, session);
-    blend_corrections(net, fminf(GetFrameTime(), .1f));
+    blend_corrections(net, fminf(window->frame_time, .1f));
     const BoatFleet *view = boat_net_client_view(c);
     const BoatFleetSlot *own = &view->state.slots[c->slot];
     net->own_visible = own->active;
@@ -234,7 +229,7 @@ bool wake_room_frame(WakeRoom *net, BoatSession *session, BoatInput input, float
     }
     // Every remote's proximity mode follows the physical predicted hulls.
     double server_tick = boat_net_client_server_tick(c, now);
-    float dt = fminf(GetFrameTime(), .1f);
+    float dt = fminf(window->frame_time, .1f);
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {
         const BoatFleetSlot *slot = &view->state.slots[i];
         net->visible[i] = i != c->slot && slot->active;
@@ -435,12 +430,6 @@ int wake_room_draw_roster_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int 
     return top;
 }
 
-int wake_room_draw_roster(const WakeRoom *net, int right, int top)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
-    return wake_room_draw_roster_canvas(&canvas, net, right, top);
-}
-
 bool wake_room_deathmatch(const WakeRoom *net)
 {
     return net->client.accept.mode == BOAT_NET_MODE_DEATHMATCH && net->client.match_valid;
@@ -595,13 +584,6 @@ void wake_room_draw_match_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int 
         draw_scoreboard(canvas, c, width, height, server_tick);
 }
 
-void wake_room_draw_match(
-    const WakeRoom *net, int width, int height, int header_top, int feed_top, bool scoreboard)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
-    wake_room_draw_match_canvas(&canvas, net, width, height, header_top, feed_top, scoreboard);
-}
-
 bool wake_room_race(const WakeRoom *net)
 {
     return net->client.accept.mode == BOAT_NET_MODE_RACE && net->client.race_valid;
@@ -667,12 +649,6 @@ int wake_room_draw_objective_canvas(BoatUiCanvas *canvas, const WakeRoom *net, i
                 12, color);
     }
     return top + height;
-}
-
-int wake_room_draw_objective(const WakeRoom *net, int right, int top)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(GetScreenWidth(), GetScreenHeight());
-    return wake_room_draw_objective_canvas(&canvas, net, right, top);
 }
 
 static const char *ordinal(unsigned place)
@@ -875,12 +851,6 @@ void wake_room_draw_race_canvas(
         draw_race_board(canvas, net, &race, width, height, server_tick);
 }
 
-void wake_room_draw_race(const WakeRoom *net, int width, int height, int feed_top, bool board)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
-    wake_room_draw_race_canvas(&canvas, net, width, height, feed_top, board);
-}
-
 void wake_room_close(WakeRoom *net)
 {
     if (!net->transport_open)
@@ -978,11 +948,4 @@ void wake_room_combat_hud_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int 
     if (confirmed->hit_tick && c->fleet.state.tick >= confirmed->hit_tick
         && c->fleet.state.tick - confirmed->hit_tick < 18)
         boat_ui_canvas_text(canvas, "+", width / 2 - 3, 70, 10, (BoatColor) { 164, 228, 239, 255 });
-}
-
-void wake_room_combat_hud(const WakeRoom *net, int width, int height, const BoatViewState *view,
-    const BoatPresentation *presentation, const BoatWorld *world, BoatCamera camera)
-{
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(width, height);
-    wake_room_combat_hud_canvas(&canvas, net, width, height, view, presentation, world, camera);
 }

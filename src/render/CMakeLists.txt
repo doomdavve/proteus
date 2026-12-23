@@ -23,6 +23,7 @@ add_library(proteus_scene STATIC
   renderer3d.c renderer3d.h
   waterfront.c waterfront.h
   waterfront_corner.c waterfront_corner.h
+  waterfront_detail.c waterfront_detail.h
   waterfront_grade.c waterfront_grade.h
   waterfront_harbor_view.c waterfront_harbor_view.h
   waterfront_lighting.c waterfront_lighting.h
@@ -40,7 +41,7 @@ add_library(proteus_render STATIC
   boat_ui_canvas_rl.c boat_ui_canvas_rl.h
   boat_ui.c boat_ui.h
   boat_screen.c boat_screen.h)
-target_link_libraries(proteus_render PUBLIC proteus_scene raylib)
+target_link_libraries(proteus_render PUBLIC proteus_scene proteus_file raylib)
 target_compile_options(proteus_render PRIVATE ${PROTEUS_WARNINGS})
 
 # GPU renderers, linked only by graphics executables.

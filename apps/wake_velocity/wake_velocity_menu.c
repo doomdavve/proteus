@@ -1,6 +1,7 @@
 #include "wake_velocity/wake_velocity_menu.h"
+
+#include "core/boat_math.h"
 #include "render/boat_ui_canvas.h"
-#include "render/boat_ui_canvas_rl.h"
 #include "wake_velocity/wake_velocity_input.h"
 
 #include <stddef.h>
@@ -33,10 +34,10 @@ static int row_at(const BoatMenu *menu, int position)
     return menu->return_label == NULL && position >= ROW_RETURN ? position + 1 : position;
 }
 
-static Rectangle row_bounds(const BoatMenu *menu, int row)
+static BoatRect row_bounds(const BoatMenu *menu, int row)
 {
     int top = (HEIGHT - row_count(menu) * ROW_HEIGHT) / 2;
-    return (Rectangle) { 60, (float)(top + row * ROW_HEIGHT), 200, ROW_HEIGHT - 2 };
+    return (BoatRect) { 60, (float)(top + row * ROW_HEIGHT), 200, ROW_HEIGHT - 2 };
 }
 
 void boat_menu_open(BoatMenu *menu)
@@ -47,19 +48,20 @@ void boat_menu_open(BoatMenu *menu)
 }
 
 BoatMenuChoice boat_menu_update(
-    BoatMenu *menu, const BoatAppInput *input, Camera2D camera, float dt)
+    BoatMenu *menu, const BoatAppInput *input, BoatMenuPlacement placement, float dt)
 {
     menu->time += dt;
     int count = row_count(menu);
     int step = input->down - input->up;
     menu->selected = (menu->selected + step + count) % count;
     bool activate = input->activate;
-    Vector2 pointer = input->pointer;
+    BoatVec2 pointer = input->pointer;
     bool pointer_pressed = input->pointer_pressed;
-    Vector2 point = GetScreenToWorld2D(pointer, camera);
-    Vector2 moved = input->pointer_delta;
+    BoatVec2 point = { (pointer.x - placement.x) / placement.zoom,
+        (pointer.y - placement.y) / placement.zoom };
+    BoatVec2 moved = input->pointer_delta;
     for (int i = 0; i < count; ++i)
-        if (CheckCollisionPointRec(point, row_bounds(menu, i))) {
+        if (boat_rect_contains(row_bounds(menu, i), point)) {
             if (moved.x || moved.y)
                 menu->selected = i;
             if (pointer_pressed) {
@@ -93,7 +95,7 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
     if (!canvas || !menu)
         return;
     BoatUiThemePalette palette = boat_ui_theme_palette();
-    Rectangle first = row_bounds(menu, 0), last = row_bounds(menu, row_count(menu) - 1);
+    BoatRect first = row_bounds(menu, 0), last = row_bounds(menu, row_count(menu) - 1);
     int top = (int)first.y - 19, height = (int)(last.y + last.height - first.y) + 24;
     boat_ui_canvas_fill_rect_i(canvas, 52, top, 216, height, palette.panel);
     boat_ui_canvas_stroke_rect_i(canvas, 52, top, 216, height, palette.edge);
@@ -106,13 +108,12 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
 #endif
         "", "", "" }; // RETURN, RESET and LEAVE use the caller's labels.
     for (int i = 0; i < row_count(menu); ++i) {
-        Rectangle row = row_bounds(menu, i);
-        BoatRect row_r = { row.x, row.y, row.width, row.height };
+        BoatRect row = row_bounds(menu, i);
         int choice = row_at(menu, i);
         bool active = i == menu->selected;
         if (active) {
-            boat_ui_canvas_fill_rect(canvas, row_r, palette.selected);
-            boat_ui_canvas_stroke_rect(canvas, row_r, 1.0f, palette.edge);
+            boat_ui_canvas_fill_rect(canvas, row, palette.selected);
+            boat_ui_canvas_stroke_rect(canvas, row, 1.0f, palette.edge);
             for (int j = 0; j < 3; ++j)
                 boat_ui_canvas_draw_line_i(
                     canvas, 66 + j, (int)row.y + 4 + j, 66 + j, (int)row.y + 9 - j, palette.accent);
@@ -147,16 +148,4 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
     int x = (WIDTH - hint_w) / 2, y = top + height + 3;
     boat_ui_canvas_fill_rect_i(canvas, x - 3, y - 1, hint_w + 6, 12, palette.shadow);
     boat_ui_canvas_text(canvas, hint, x, y + 1, 10, palette.hint);
-}
-
-void boat_menu_draw(const BoatMenu *menu, Camera2D camera, bool mouse_steering, bool networked)
-{
-    bool fullscreen = false;
-#if !defined(__EMSCRIPTEN__)
-    fullscreen = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
-#endif
-    BeginMode2D(camera);
-    BoatUiCanvas canvas = boat_ui_canvas_rl_current(WIDTH, HEIGHT);
-    boat_menu_draw_canvas(&canvas, menu, mouse_steering, networked, fullscreen);
-    EndMode2D();
 }

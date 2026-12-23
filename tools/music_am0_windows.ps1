@@ -19,7 +19,7 @@ Get-Command cl.exe -ErrorAction Stop | Out-Null
 Get-Command $Python -ErrorAction Stop | Out-Null
 $root = Split-Path -Parent $PSScriptRoot
 $archive = (Resolve-Path -LiteralPath $SdkArchive).Path
-$expected = "abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057"
+$expected = "d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377"
 $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) {
     throw "SDK archive does not match pinned SunVox 2.1.4d."

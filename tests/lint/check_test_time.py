@@ -27,6 +27,10 @@ TEST_ARGS = re.compile(r"(?<!\w)--(seconds|frames)\b")
 ALLOWED_TESTS = {
     "wake_velocity_host_gpu": "windowed frames follow the display; the game loop takes its "
                               "frame time from the wall clock",
+    "wake_velocity_session_gpu": "as wake_velocity_host_gpu",
+    "wake_velocity_session_cpu": "as wake_velocity_host_gpu",
+    "wake_velocity_work_gpu": "as wake_velocity_host_gpu",
+    "wake_velocity_report_gpu": "as wake_velocity_host_gpu",
 }
 
 

@@ -98,41 +98,60 @@ typedef struct WaterFsUniforms {
     float glitter_waves[GPU_SDL_GLITTER_WAVES][4];
 } WaterFsUniforms;
 
-bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene)
+bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene, int width, int height)
 {
     GpuSdlDevice *dev = scene->device;
     SDL_GPUTextureCreateInfo col_info = {
         .type = SDL_GPU_TEXTURETYPE_2D,
         .format = dev->color_format,
         .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
-        .width = GPU_SDL_REFLECTION_WIDTH,
-        .height = GPU_SDL_REFLECTION_HEIGHT,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
         .layer_count_or_depth = 1,
         .num_levels = 1,
         .sample_count = SDL_GPU_SAMPLECOUNT_1,
     };
-    scene->reflection_color_tex = SDL_CreateGPUTexture(dev->gpu, &col_info);
-    if (!scene->reflection_color_tex) {
+    SDL_GPUTextureCreateInfo dep_info = col_info;
+    dep_info.format = dev->depth_format;
+    dep_info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    SDL_GPUTexture *color = SDL_CreateGPUTexture(dev->gpu, &col_info);
+    if (!color) {
         gpu_sdl_device_set_error(dev, "create reflection color target");
         return false;
     }
-
-    SDL_GPUTextureCreateInfo dep_info = {
-        .type = SDL_GPU_TEXTURETYPE_2D,
-        .format = dev->depth_format,
-        .usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-        .width = GPU_SDL_REFLECTION_WIDTH,
-        .height = GPU_SDL_REFLECTION_HEIGHT,
-        .layer_count_or_depth = 1,
-        .num_levels = 1,
-        .sample_count = SDL_GPU_SAMPLECOUNT_1,
-    };
-    scene->reflection_depth_tex = SDL_CreateGPUTexture(dev->gpu, &dep_info);
-    if (!scene->reflection_depth_tex) {
+    SDL_GPUTexture *depth = SDL_CreateGPUTexture(dev->gpu, &dep_info);
+    if (!depth) {
         gpu_sdl_device_set_error(dev, "create reflection depth target");
+        SDL_ReleaseGPUTexture(dev->gpu, color);
         return false;
     }
+    if (scene->reflection_color_tex) {
+        SDL_ReleaseGPUTexture(dev->gpu, scene->reflection_color_tex);
+    }
+    if (scene->reflection_depth_tex) {
+        SDL_ReleaseGPUTexture(dev->gpu, scene->reflection_depth_tex);
+    }
+    scene->reflection_color_tex = color;
+    scene->reflection_depth_tex = depth;
+    scene->reflection_width = width;
+    scene->reflection_height = height;
     return true;
+}
+
+bool gpu_sdl_scene_set_reflection_size(GpuSdlScene *scene, int width, int height)
+{
+    if (!scene || width <= 0 || height <= 0 || width > BOAT_IMAGE_MAX_DIM
+        || height > BOAT_IMAGE_MAX_DIM || scene->device->frame_cmd) {
+        return false;
+    }
+    return (width == scene->reflection_width && height == scene->reflection_height)
+        || gpu_sdl_scene_create_reflection_targets(scene, width, height);
+}
+
+void gpu_sdl_scene_reflection_size(const GpuSdlScene *scene, int *width, int *height)
+{
+    *width = scene->reflection_width;
+    *height = scene->reflection_height;
 }
 
 GpuSdlTexture *gpu_sdl_scene_create_default_nordic_tile(GpuSdlDevice *dev)
@@ -383,11 +402,12 @@ bool gpu_sdl_scene_run_reflection_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer 
     gpu_sdl_scene_draw_sky(
         scene, pass, cmd, refl_cam, frame, aspect, false, &stats->reflection_draw_calls, NULL);
 
-    CityFrameUniforms refl_u = gpu_sdl_scene_build_city_frame_uniforms(scene, frame,
-        refl_cam->position, near_light_vp, far_light_vp, shadows_active, far_shadows_active, true,
-        false, GPU_SDL_REFLECTION_WIDTH);
-    gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->reflection_batch, refl_base_instance,
-        refl_vp, &refl_u, frame, true, false, &stats->reflection_draw_calls, NULL, NULL);
+    CityFrameUniforms refl_u
+        = gpu_sdl_scene_build_city_frame_uniforms(scene, frame, refl_cam->position, near_light_vp,
+            far_light_vp, shadows_active, far_shadows_active, true, false, scene->reflection_width);
+    gpu_sdl_scene_draw_city_batch(scene, pass, cmd, &scene->batches[SCENE_PHASE_REFLECTION],
+        refl_base_instance, refl_vp, &refl_u, frame, true, false, &stats->reflection_draw_calls,
+        NULL, NULL);
 
     SDL_EndGPURenderPass(pass);
     return true;
@@ -559,8 +579,8 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
 
     fsu.object_lives_refl_texel[0] = object_life;
     fsu.object_lives_refl_texel[1] = object_traffic_life;
-    fsu.object_lives_refl_texel[2] = 1.0f / (float)GPU_SDL_REFLECTION_WIDTH;
-    fsu.object_lives_refl_texel[3] = 1.0f / (float)GPU_SDL_REFLECTION_HEIGHT;
+    fsu.object_lives_refl_texel[2] = 1.0f / (float)scene->reflection_width;
+    fsu.object_lives_refl_texel[3] = 1.0f / (float)scene->reflection_height;
 
     if (stamp_for_water) {
         gpu_sdl_wake_stamp_rect(scene->wake_stamp, fsu.stamp_rect);
@@ -717,25 +737,27 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     SDL_PushGPUVertexUniformData(cmd, 1, &legacy, sizeof(legacy));
     SDL_PushGPUFragmentUniformData(cmd, 1, &legacy, sizeof(legacy));
 
-    // Pass 1 (or 0): map water far planar field.
+    // Pass 1 (or 0): far planar field, or all of a calm surface.
     if (has_map_water) {
+        const GpuSdlMesh *flat = frame->boating_basin ? scene->basin_water : scene->map_water;
         int pass_id = has_near_water ? 1 : 0;
         vsu.wave_flags[1] = pass_id;
         fsu.flags_a[1] = pass_id;
         SDL_PushGPUVertexUniformData(cmd, 0, &vsu, sizeof(vsu));
         SDL_PushGPUFragmentUniformData(cmd, 0, &fsu, sizeof(fsu));
 
-        SDL_GPUBufferBinding vbuf = { .buffer = scene->map_water->vertex_buffer, .offset = 0 };
-        SDL_GPUBufferBinding ibuf = { .buffer = scene->map_water->index_buffer, .offset = 0 };
+        SDL_GPUBufferBinding vbuf = { .buffer = flat->vertex_buffer, .offset = 0 };
+        SDL_GPUBufferBinding ibuf = { .buffer = flat->index_buffer, .offset = 0 };
         SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
         SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(pass, scene->map_water->index_count, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(pass, flat->index_count, 1, 0, 0, 0);
         stats->draw_calls++;
         stats->water_draw_calls++;
         stats->instances++;
-        stats->triangles += scene->map_water->index_count / 3u;
+        stats->triangles += flat->index_count / 3u;
 
-        if (scene->horizon_water && scene->horizon_water->index_count > 0) {
+        if (!frame->boating_basin && scene->horizon_water
+            && scene->horizon_water->index_count > 0) {
             SDL_GPUBufferBinding hvbuf
                 = { .buffer = scene->horizon_water->vertex_buffer, .offset = 0 };
             SDL_GPUBufferBinding hibuf
@@ -750,7 +772,7 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
         }
     }
 
-    // Pass 2 (or 0 in basin): near wave patch or full basin water mesh.
+    // Pass 2 (or 0 in basin): near wave patch.
     if (has_near_water) {
         int pass_id = has_map_water ? 2 : 0;
         vsu.wave_flags[1] = pass_id;

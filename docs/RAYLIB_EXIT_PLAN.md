@@ -1,11 +1,11 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete on `feat/raylib-exit-m3` (2026-12-22), awaiting user review and PR integration before RE4.
-Current milestone: RE3 closed on `feat/raylib-exit-m3`; `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity --renderer sdl` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal while raylib GL/CPU remain runnable.
-Open: RE4–RE5 migration (full SDL3 input/files/audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan, `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
+RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
+Open: RE4–RE5 migration (remaining `proteus_gpu` and raylib audio targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: User review and PR integration of `feat/raylib-exit-m3`, then RE4.1 (complete SDL3 platform loop and files).
-Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
+Next: macOS CI on RE4's pull request (#261) and its merge; then RE5.
+Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
 ## Goal and boundaries
@@ -748,24 +748,240 @@ baseline so `SDL_GPU` owns a real `SDL_Window` without temporary GLFW/GL/Metal b
 The minimal trimmed-SDL3 window/event/clock shell enters during RE3.1–RE3.2 per RE1.4; RE4
 finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` and retires XM.
 
-- **RE4.1 Complete platform loop and files:** Finish migrating input snapshots, focus/pause, high
-  DPI/fullscreen/resize, keyboard/text/clipboard, mouse/pointer lock, gamepad/pedals, file/asset
-  paths (`boat_assets.h`, `frame_pacer`) and no-window commands to SDL3 / project helpers, and
-  remove remaining raylib window/platform glue. (Browser touch/back/Asyncify items apply only if
-  the optional WebGPU route is later enabled.)
+- **RE4.1 Complete platform loop and files:** Move input snapshots, focus/pause, high
+  DPI/fullscreen/resize, keyboard/text/clipboard, mouse/pointer lock, file/asset paths
+  (`boat_assets.h`, `frame_pacer`) and no-window commands to SDL3 / project helpers, and make
+  SDL_GPU the native renderer.
+  *Browser scope (user decision, 2026-12-22):* the browser build is dropped from this track for
+  now. Native code moves straight to SDL3 with no raylib backend kept for the browser. The web
+  sources, page scripts and their tests stay in the tree unmaintained, and the browser game is
+  expected to stop compiling during RE4.1. A tagged release builds and deploys the browser client
+  (`web-pages.yml`, `tools/cut_release.py`, Winterfell), so no release can be cut from this work
+  until that coupling is decided in RE5.
+  *Audit (2026-12-22):* `--renderer sdl` was a scripted preview loop without input, menu, console,
+  music or title; the interactive session loop and title were raylib-only. No gamepad code exists,
+  and "pedals" are the browser's touch pedals, so there is nothing to migrate and `SDL_JOYSTICK`
+  stays off; gamepad support would be a separate feature.
+  - **RE4.1a SDL host (done 2026-12-22):** `proteus_host_input` (`src/platform/host_input.[ch]`)
+    holds caller-owned per-frame keys, edges, repeats, text, pointer and wheel without SDL or
+    raylib. `proteus_sdl_shell` fills it from SDL events (physical scancodes) and adds pointer
+    lock, clipboard, borderless fullscreen, window controls and refresh rate.
+    *Verified (macOS arm64, Debug):* `host_input`, `sdl_shell` (synthetic events on SDL's dummy
+    driver), `sdl_shell_window`, `gpu_sdl`, `test_time`, `module_includes` and
+    `raylib_free_targets` with their self-tests passed; `ctest --preset quick` passed 474/474;
+    `wake_velocity --no-audio --renderer sdl --demo --frames 60` exited cleanly. Real keyboard,
+    trackpad, pointer lock, system clipboard and visible fullscreen were not exercised.
+    *Known limit:* while text input is on, SDL on macOS withholds the key press of a dead key
+    or an input-method composition, which GLFW reported (on a Swedish layout, the keys at `=` and
+    `]`). RE4.1b limits this to open text fields.
+  - **RE4.1b App input and files (done 2026-12-22):** the game's modules read input, window size,
+    focus and frame time from one app-owned `WakeWindow` (`apps/wake_velocity/wake_window.h`) and
+    the clock from `proteus_host_clock`. The temporary `wake_window_raylib.c` fills it from the
+    raylib window until RE4.1d. `frame_pacer`, `boat_assets.h` and the file helpers no longer use
+    raylib. SDL text input is off unless a text field is active (`WakeWindow.text_input`,
+    `proteus_sdl_shell_set_text_input`); otherwise characters come from key presses. Opening,
+    sizing and closing the window, and drawing, are still raylib.
+    *Verified (macOS arm64, Debug):* `ctest --preset quick` passed 474/474 and a targeted set of
+    app, platform, session and lint tests 113/113; 120-frame `--demo` runs exited cleanly with the
+    default renderer and `--renderer sdl`; the CPU basin capture at 3 s is byte-identical to the
+    one before the change, also when run from another directory. Real keyboard, mouse, clipboard
+    and fullscreen, Windows and Linux were not exercised.
+    *Known limit, fixed in RE4.1c:* with text input off, AltGr characters on Windows layouts and
+    keypad digits gave no character under SDL.
+  - **RE4.1c One session loop (done 2026-12-22):** `--renderer sdl` runs the game's one session
+    loop; the separate preview loop is deleted. `wake_window_sdl.c` implements `WakeWindow` over
+    `ProteusSdlShell`, and `wake_window_raylib.c` forwards to it until RE4.1d. Both backends draw
+    the HUD, menu, help and console through the same `BoatUiCanvas` calls. Audio is still raylib's.
+    *Verified (macOS arm64, Metal, Debug):* `ctest --preset quick` 474/474 and `-L gpu` 41/41,
+    including new SDL room, 2x/HDR drive and work-save runs and a target resize check.
+    `--screenshot` output at 3 s is byte-identical to before (basin and outer, low and 2x; outer
+    with AA). Stills compared with OpenGL: basin, outer, work mode, 2x, HDR and AA. Synthetic
+    events on SDL covered the menu, help, console, profiler, chart, replay, mirror, live resize,
+    minimise/restore, fullscreen and quit; a two-boat room and an audio start/stop also ran.
+    Visible 900-frame demo intervals at low, p50/p95: sync 8.3/8.7 ms (120 Hz), 60 fps
+    16.7/16.8 ms, 120 fps 8.3/8.3 ms, uncapped 4.7/5.2 ms.
+    *Not verified:* motion quality, a real keyboard, mouse or trackpad, audible sound, moving
+    between displays, Windows and Linux.
+    *Differences from OpenGL:* no GPU times in performance reports, no `/work clock-report`, and
+    hidden performance runs stay near the display's pace even uncapped. The missing far-detail
+    level and the smaller, dimmer harbour windows found here were fixed in RE4.1c2.
+  - **RE4.1c2 Renderer parity (done 2026-12-22):** SDL now draws the harbour's near windows as
+    quads with reveals, streams them by cell, and has the two detail levels with the same switching
+    distances (`waterfront_detail.[ch]`, free of raylib; `renderer_gpu.c` keeps its own copy until
+    RE5 ports or retires the tools that use it). The sweep also fixed the basin's far water (displaced everywhere instead of
+    a flat plane with a near patch), the reflection size of screenshots, foam and lamp lenses in
+    passes OpenGL leaves out, traffic wake lighting, two-sided and emissive shadow casters, shadow
+    culling, depth clipping, and the mirror's 30 Hz cap and prop brightness with a running clock.
+    The near water patch is uploaded when it changes, not every frame.
+    *Ran (macOS arm64, Metal, stills):* 14 paired captures (basin, archipelago, outer; day, sunset,
+    night; low, 2x, AA). Mean absolute difference from OpenGL, of 255: outer day at 12 s 2.50 to
+    0.19, outer night 4.15 to 0.17, all 14 now at most 0.35; the OpenGL files are unchanged. Two
+    drives in 0.1 s steps (day 1 to 7.9 s across detail and window-cell switches, dusk 14 to 23.9 s
+    across window-cell switches): the change from one frame to the next differs from OpenGL's by at
+    most 0.16, against steps of 2 to 30, so nothing pops on one renderer only. `quick` (475) and
+    `-L gpu` (41) passed.
+    CPU render time, RelWithDebInfo, outer `--demo`, 1,500 frames, p50: SDL 2.69 to 1.43 ms, OpenGL
+    2.19 ms; at `--fps 120` SDL is 1.54/3.00 ms p50/p95 and OpenGL 2.09/2.49 ms.
+    *Don't rely on these times:* the SDL runs may have measured a paused boat (see RE4.1e).
+    *Still differs:* single-pixel scatter in the water, and a few pixels where distant shore and
+    water meet. SDL's frame-to-frame CPU time varies more. Without HDR targets SDL applies the
+    8-bit grade where OpenGL shows none.
+    *Not verified:* motion watched in a window, Windows and Linux.
+  - **RE4.1d Title and launch (done 2026-12-22):** the whole native game runs on SDL. One window and
+    `SDL_GPU` device (`wake_sdl_host`) live from the title through its sessions and back; a session
+    launched directly opens its own. `--renderer gpu` and `--gpu` mean `SDL_GPU`, `sdl` stays an
+    alias, and `--renderer cpu` shows its frames through the same device. The game's OpenGL drawing,
+    raylib window and GPU timer are gone and it no longer links `proteus_gpu`; raylib remains for
+    audio (`wake_velocity_music`, `boat_audio`, `xm_audio`) until RE4.2 and RE4.3, and a lint keeps
+    it there. `renderer_gpu.c` and the rest of `proteus_gpu` stay for other tools until RE5.
+    `/work clock-report` now records the light direction instead of OpenGL uploads and GPU times.
+    Fixed on the way: SDL reuses command buffer addresses, so the UI could keep the last frame's
+    swapchain texture.
+    *Ran (macOS arm64, Metal):* `quick` (475) and `-L gpu` (42) passed, not the full suite. The new
+    `wake_title_session` drives title, session, title, session, title and close with synthetic
+    events. Session
+    screenshots are byte-identical to the previous commit's SDL ones (basin, archipelago, work,
+    outer day, night, 2x and AA), as are HUD captures of a live demo when its timing agrees, and the
+    CPU basin screenshot is unchanged. Title captures differ from OpenGL by at most 0.26 of 255 on average.
+    Windowed: `--demo --frames 120` with and without audio, the title with audio until closed, and
+    CPU drives in basin and outer. Without a video driver the game stops with its error text and
+    CPU screenshots still work.
+    *Accepted:* the user played SDL against OpenGL on 2026-12-22 and said "SDL feels right!": the
+    look and feel of the session on macOS, no wider.
+    *Not verified:* the title and the change to and from a session watched by eye, real keyboard and
+    mouse in the title, Windows and Linux.
+  - **RE4.1e Close (done 2026-12-23):** packages ship SDL3's and stb's notices
+    beside raylib's, the title credits name SDL3, and packaging CI checks that the SDL shaders are
+    there. `--verbose` prints the window system and GPU driver; the Linux smoke steps now look for
+    that line under Weston and Xvfb with Mesa's software Vulkan driver, in qualification runs only. The
+    platform guides give Metal, D3D12 and Vulkan as requirements. A review of the branch removed
+    `boat_gpu_timer.h` and shell functions nothing used.
+    Fixed on the way: SDL gives a hidden window no focus, so `--performance-report` had measured a
+    paused session (0 ticks) since RE4.1 moved it to SDL; `wake_velocity_report_gpu` now guards
+    it. Hidden SDL reports made before this fix show a still boat.
+    *Ran (macOS arm64, Metal):* Debug build without warnings. Full suite without worldgen, `-j 8`:
+    753 of 754, including the loopback UDP ones. `wake_velocity_work_gpu` failed once: its session did
+    not advance a tick, probably because the window never got the focus. It passed in the two full runs
+    before that and five times alone, and `-L gpu` alone passed. The macOS package, built from Release, moved out of the tree and run from another directory with its
+    build directory deleted: 60 GPU demo frames and a CPU screenshot of outer, both looked at.
+    Release, visible 600-frame outer demo at default settings on a 120 Hz display, two runs: frame
+    interval p50/p95/p99 8.32/9.07/9.29 and 8.32/9.11/9.36 ms, one first frame of 107 to 116 ms.
+    Reports use a hidden window, so that build had one line changed to show it.
+    *Follow-up (2026-12-23):* `--frames` and hidden runs now count as focused
+    (`WakeWindow.unattended`), so scripted runs don't pause behind another window. The Mac's lid was
+    closed during the full rerun: 736 of 754 passed. `harbour_trace` timed out across the sleep and
+    passed alone (78 s). The other 17 are OpenGL tests that open a raylib window, which needs a
+    display; all 17 passed when rerun with the lid open the same day. The six SDL window tests, `wake_velocity_work_gpu` included, passed four times in a row with
+    no display or focus.
+    *Accepted:* on 2026-12-23 the user went through the title menus, started and left games, and used
+    F11, and reported that it all worked (macOS).
+    *Open:* pasting into the address field and audible sound, which that report did not mention; compiling and running on Windows and Linux; the changed CI steps, which have not run; a lost GPU
+    device ends the session or title instead of being recreated.
 - **RE4.2 PCM/device (`SDL_AudioStream`):** Isolate stream/device lifecycle, format/rate
   conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`
   on SDL3 `SDL_AudioStream` (`miniaudio` as documented fallback if needed). Route SunVox output
   and sound effects without modifying the scheduler or making core depend on devices/files.
+  - **Implemented (2026-12-23):** each session opens one SDL playback device
+    (`proteus_sdl_audio`, `src/platform/sdl_audio.[ch]`) and closes it at the end. `boat_audio` is
+    synthesis only (`proteus_boat_audio`); `wake_velocity_sound.[ch]` renders it on the game's
+    thread into a queue, so it shares nothing with the audio thread. SunVox renders on SDL's audio
+    thread, as it did on raylib's; pausing unbinds its stream, which waits for a running callback,
+    and that now also happens before the engine is freed. The gain of 0.6875 that raylib's centre
+    pan applied is kept. Without a device there is one warning and silence. `cmake/Sdl3.cmake`
+    turns on audio with Core Audio, WASAPI, and PipeWire, PulseAudio and ALSA loaded at run time; Linux
+    builds need `libpulse-dev` and `libpipewire-0.3-dev` for the first two.
+    *Latency by design:* the engine queue refills to 43–53 ms (raylib: 43–85 ms) after a first
+    fill of 85 ms as before. On macOS SDL's device buffers hold 32 ms (six of 256 frames) where
+    raylib's period was 10 ms, so SunVox music is about 20 ms later than before.
+    *Temporary, ended by RE4.3a:* the fixed XM tracks stay on raylib in `wake_velocity_xm.c`, with
+    raylib's device opened when one first plays. `a-little-boat` is still the default of
+    `--soundtrack`, and Auto falls back to it without a SunVox cue, so those runs open both
+    devices. The `raylib_free_targets` lint allows raylib in that one game file only.
+    *Ran (macOS arm64, Debug):* `quick` 476/476, `-L gpu` 44/44 and `-L audio` 13/13, not the full
+    suite. A 30 s synthesis hash over varied input is the same before and after. `sdl_audio` (new)
+    and 200-frame SunVox sessions (Lofoten and Night Harbour, dummy driver) ran clean under
+    ThreadSanitizer and AddressSanitizer. 300-frame demos on Core Audio with the default track,
+    with `--soundtrack off` and with `--no-audio` exited cleanly; raylib's device opened only for
+    the XM track. In 400-frame demos the engine queue was never empty after the first frame, except
+    once behind a 314 ms first frame. The title-session-title test, changed locally to run with sound,
+    passed on the dummy driver and on Core Audio.
+    *Not verified:* nothing has been listened to; changing or unplugging the output device;
+    Windows and Linux, including the changed package lists.
 - **RE4.3 SunVox-only music:** Remove fixed XM selections, Auto's XM fallback, decoder/seek
-  code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
-  playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the
+  code, XM assets, generators' XM outputs and packaging. Migrate saved settings to
+  SunVox and retire the dance study (user decision, 2026-12-23). Replace XM-specific validation and reference fixtures, preserve the
   surviving sample-generation workflow and update controls, audio guides and attribution.
+  - **RE4.3a The game (implemented 2026-12-23):** `wake_velocity` plays SunVox music only and links
+    no raylib. *Decided by the coordinator from this plan, not yet by the user:* the default music is
+    the existing SunVox version of A little boat (`plugins/music-audition`; directory and id kept)
+    wherever no room, plugin or world brings a cue; SOUNDTRACK and `--soundtrack` are AUTO (default)
+    or OFF; the saved and command-line names `a-little-boat` and `acid-wake` mean AUTO; Acid Wake has
+    no SunVox version and is retired; without the package or SunVox there is one warning and silence.
+    `WakeMusicController` holds the default as a third owner under room and session music. When a cue
+    goes away the default takes over at the next musical boundary, instead of the engine stopping.
+    The engine's Undo is now used only when it would bring back the wanted revision, since another
+    owner's cue may have played in between. The scheduler is unchanged.
+    *Found on the way:* Fjords was read from the working directory and was in no package, so a
+    released game had no Lofoten music. Both packages are now copied to `assets/plugins/` by the build
+    and the macOS and Windows packagers (there is no Linux package) and found beside the executable.
+    *Level:* the package as it was played 7.8 dB (Harbour) and 9.0 dB (Open water) louder than the XM
+    track. `wake_music_controller_package_gain` for packages of `boating-*` voices alone went from 64
+    to 24: now -0.7 and +0.5 dB (RMS over 32 bars after the mix gain: XM -36.6, package -37.3 and
+    -36.1 dBFS; full-throttle engine -36.2, half -41.2). Fjords (-23.6 and -22.3) and Night Harbour
+    are unchanged, so Lofoten's music is about 14 dB louder than the default.
+    *Start cost (Debug, M1 Max):* about 13 ms per session: 3.6 ms for the package, 10 ms for SunVox.
+    *Removed:* `wake_velocity_xm.[ch]`, both XM tracks and their generators, `music_reference`, and the
+    game's Wayland duplicate-symbol workaround. The melody, sample and envelope checks against the XM
+    now use data taken from it before its removal. The plugin worker's needless raylib link is gone
+    too, so the macOS package contains no raylib or GLFW; it keeps raylib's notice for the adapted
+    raymath in `boat_math.h`. The Windows package keeps both notices for `boat_water_review.exe`. The
+    credits page names SunVox instead of raylib.
+    *Ran (macOS arm64, Debug):* `quick` 477/477, `-L audio` 15/15, `-L gpu` 44/44, not the full
+    suite. `raylib_free_targets` now covers the game and the worker, their static libraries' link
+    graph and the symbols inside them; it finds 68 problems in the previous game binary. 300-frame
+    demos on the dummy driver: default, `--soundtrack off`, `--no-audio`, `--world lofoten` and
+    `--soundtrack acid-wake`. With a temporary probe in the audio callback, 200-frame demos sounded
+    A little boat in the basin and Gothenburg Harbour, Fjords in Lofoten and Night Harbour with its
+    plugin, on the dummy driver, and A little boat on Core Audio. The extracted macOS package played
+    from another directory, with one warning each for a missing package and a blocked SunVox library.
+    The CPU basin frame is byte-identical. SETTINGS inspected in a capture (temporary capture option).
+    *Not verified:* nothing has been listened to, including the new level; a live room's cue in the
+    game (the controller's tests cover it); Windows and Linux builds, and the changed Windows package
+    steps. The browser build loses its XM tracks and stays unmaintained on this branch.
+  - **RE4.3b The rest of XM, and the dance study (done 2026-12-23):** the user decided on 2026-12-23
+    to throw the dance study away instead of moving it to SunVox. With it went the last XM music, so
+    the project plays SunVox music only.
+    *Removed:* `apps/dance_study`, its scores in `assets/dance`, `validate_dance`,
+    `validate_choreography` and their five tests, its catalogue entry and guide; `xm_audio.[ch]`,
+    `assets/music/starter.xm`, `validate_xm` and the XM writer in `tools/generate_audio.py` with its
+    tests. Everything is in the git history. raylib still contains its own XM decoder until RE5, so
+    the `raylib_free_targets` lint keeps looking for it in the game.
+    *Also:* `validate_boat_audio` writes its optional preview WAV itself (16-bit) and no longer links
+    raylib.
+    *Left without a user:* the five WAVs in `assets/samples`, `tools/generate_audio.py` and its test.
+    They are kept, and the generator still writes identical files; whether to drop them is the user's
+    decision.
+    *Left for RE5:* `music_audition` and `music_am0_native` still play through raylib. The unmaintained
+    browser sources are unchanged; a comment in `web/music_bridge.js` still mentions XM.
+    *Ran (macOS arm64, Debug, new build directory):* configure and full build, where the only warnings
+    come from raylib's own sources; `quick` 472/472, `-L audio` 15/15 and `-L gpu` 44/44, not the full
+    suite; a 300-frame `wake_velocity` demo on the dummy sound driver.
+    *Not verified:* Windows and Linux builds; nothing has been listened to.
 - **RE4.4 Close/verify:** Dedicated final worker runs full build/CTest, synthetic input/lifecycle
   tests, virtual-time scheduler tests, headless SunVox PCM render checks, manual input/motion and
   actual audio listening separately recorded. Verify pause/resume and device teardown on native
   targets. Update music/platform/playing/command-line contracts and document platform/hardware
   gaps.
+  *Ran (2026-12-23, macOS arm64, Metal, Debug):* build without warnings; full suite without
+  worldgen, `-j 8`: 749 of 749, none skipped. The review of the sound code found no problem in
+  how the audio thread is stopped before the state it renders from is freed.
+  *CI (2026-12-23, #261):* the routine Linux and Windows checks and the Linux sanitizers pass. Windows
+  found one bug, fixed: `boat_file_make_directory` took a plain file for an existing directory. The
+  macOS job got no runner in three attempts. The browser build fails, as expected.
+  *Accepted:* asked to listen to the engine, *A little boat* and *Fjords*, the user said "Sound is
+  great!" on 2026-12-23 (macOS).
+  *Open:* changing the output device while playing; running the game on Windows and Linux with a
+  real display and sound; the qualification-only CI steps; the macOS CI job.
 
 ### RE5 — remove dependency and qualify distribution (after RE4)
 
@@ -774,7 +990,21 @@ plus a bounded browser proof (or an explicit separate decision) before migrating
 and explicitly reconcile `tools/cut_release.py` and Winterfell (`wake.davve.net`) browser-client
 coupling before dropping raylib from web builds.
 
-- **RE5.1 Remaining consumers:** Port dance study, cargo sandbox, review/capture/benchmark tools,
+Upstream state to track, checked 2026-12-22 (nothing here has been built or tested by us):
+
+- **SDL 3.6.0** ([milestone](https://github.com/libsdl-org/SDL/milestone/32)): first stable release
+  with the WebGPU backend, merged to `main` on 2026-11-28
+  ([#16020](https://github.com/libsdl-org/SDL/pull/16020)) and present in the 3.5.2 preview; planned
+  for January 2027. Our 3.4.22 pin has no browser driver. Open backend bugs, such as
+  [#17017](https://github.com/libsdl-org/SDL/issues/17017), should settle before we adopt it.
+- **WGSL output in `SDL_shadercross`** ([#232](https://github.com/libsdl-org/SDL_shadercross/issues/232),
+  draft [#233](https://github.com/libsdl-org/SDL_shadercross/pull/233)): needed for our 22 shaders and
+  the likely blocker, since the draft depends on the separate Taint tool.
+- **Our browser proof:** use a real water and HDR scene; check the Asyncify requirement, CPU use, device
+  release, and the required WebGPU features on Safari and phones.
+- SDL 3.6 also adds GPU timestamp queries, which could restore `gpu_ms` on native SDL_GPU.
+
+- **RE5.1 Remaining consumers:** Port cargo sandbox, review/capture/benchmark tools,
   audio tools and validators enumerated by RE1. Deliberate retirement requires user approval.
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
   GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline

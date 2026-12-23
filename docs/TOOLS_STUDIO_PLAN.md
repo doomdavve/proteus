@@ -104,7 +104,7 @@ A tool without an example cannot be run here without something that is missing:
 | --- | --- |
 | `building_families`, `building_kit`, `outer_bridges`, `prepare_outer_map`, `prepare_terrain_dem`, `prepare_waterfront`, `prepare_adventure_sources`, `prepare_terrain_sources` | numpy, shapely or pyproj (not installed); some also need downloaded source data |
 | `generate_app_icons`, `generate_menu_fonts`, `generate_title_wordmark` | Pillow or Playwright; they also write into `assets/` |
-| `generate_audio`, `generate_acid_music`, `generate_boating_music`, `generate_gpu_textures` | no output option or check mode: they overwrite tracked assets |
+| `generate_audio`, `generate_gpu_textures` | no output option or check mode: they overwrite tracked assets |
 | `it_to_music_lua`, `validate_boat_session_record`, `compare_harbour`, `compare_performance_reports`, `summarize_graphics_benchmarks`, `test_timing` | an input file that is not tracked (module, recording, traces, report bundle, JUnit XML) |
 | `compare_terrain`, `skyline_measure`, `archipelago_exact` | bake directories produced by earlier commands |
 | `boat_benchmark_baseline` | a fix: it asserts `physics_revision == 7`, the game is at 9, so it fails after its first run |

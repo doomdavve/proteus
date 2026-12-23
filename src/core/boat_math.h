@@ -34,6 +34,7 @@
 #include "core/boat_types.h"
 
 #include <math.h>
+#include <stdbool.h>
 
 #define BOAT_PI 3.14159265358979323846f
 #define BOAT_EPSILON 0.000001f
@@ -150,6 +151,12 @@ static inline BoatVec2 boat_vec2_rotate(BoatVec2 v, float angle)
     float cosres = cosf(angle);
     float sinres = sinf(angle);
     return (BoatVec2) { v.x * cosres - v.y * sinres, v.x * sinres + v.y * cosres };
+}
+
+static inline bool boat_rect_contains(BoatRect rect, BoatVec2 point)
+{
+    return point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y
+        && point.y < rect.y + rect.height;
 }
 
 static inline int boat_vec2_equals(BoatVec2 a, BoatVec2 b)

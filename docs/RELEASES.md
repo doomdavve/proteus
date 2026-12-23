@@ -30,6 +30,10 @@ and Windows x64 package for the same version tag, then attaches both ZIPs and th
 SHA-256 files to a GitHub Release. Downloads from Releases do not require navigating
 Actions artifacts and are not subject to their 30-day retention policy.
 
+**No release can be cut from the SDL work yet (2026-12-22).** A release includes the matching browser
+client, and the browser build has not followed the game to SDL3 and is out of scope for now
+([raylib exit plan](RAYLIB_EXIT_PLAN.md)). Windows and Linux are also untested with SDL.
+
 ## Publish a version
 
 ### Release command

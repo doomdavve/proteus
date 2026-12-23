@@ -687,6 +687,7 @@ bool gpu_sdl_device_begin_frame(GpuSdlDevice *device)
         gpu_sdl_device_set_error(device, "SDL_AcquireGPUCommandBuffer");
         return false;
     }
+    ++device->frame_serial;
     return true;
 }
 
@@ -752,6 +753,34 @@ bool gpu_sdl_device_present(GpuSdlDevice *device, bool flip_x)
     SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
     return true;
+}
+
+bool gpu_sdl_device_set_vsync(GpuSdlDevice *device, bool vsync)
+{
+    if (!device || !device->gpu || !device->window || device->frame_cmd) {
+        return false;
+    }
+    SDL_GPUPresentMode mode = SDL_GPU_PRESENTMODE_VSYNC;
+    if (!vsync && device->info.immediate_present_supported) {
+        mode = SDL_GPU_PRESENTMODE_IMMEDIATE;
+    } else if (!vsync
+        && SDL_WindowSupportsGPUPresentMode(
+            device->gpu, device->window, SDL_GPU_PRESENTMODE_MAILBOX)) {
+        mode = SDL_GPU_PRESENTMODE_MAILBOX;
+    }
+    if (!SDL_SetGPUSwapchainParameters(
+            device->gpu, device->window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) {
+        gpu_sdl_device_set_error(device, "SDL_SetGPUSwapchainParameters");
+        return false;
+    }
+    return true;
+}
+
+void gpu_sdl_device_wait_swapchain(GpuSdlDevice *device)
+{
+    if (device && device->gpu && device->window && !device->frame_cmd) {
+        (void)SDL_WaitForGPUSwapchain(device->gpu, device->window);
+    }
 }
 
 bool gpu_sdl_device_end_frame(GpuSdlDevice *device)

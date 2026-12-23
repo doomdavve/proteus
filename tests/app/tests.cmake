@@ -19,8 +19,8 @@ add_executable(validate_boat_title tests/app/validate_boat_title.c apps/wake_vel
 target_include_directories(validate_boat_title PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The title reaches discovery only through wake_velocity_servers.h (stubbed here), so it links
 # the pure protocol for LAN room lists and no transport.
-target_link_libraries(validate_boat_title PRIVATE proteus_render proteus_work_save
-  proteus_frame_pacer proteus_boat_net)
+target_link_libraries(validate_boat_title PRIVATE proteus_scene proteus_work_save
+  proteus_boat_net proteus_host_input)
 target_compile_options(validate_boat_title PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_title_settings COMMAND validate_boat_title "${BOAT_TITLE_SETTINGS_DIR}")
 set_tests_properties(boat_title_settings PROPERTIES LABELS "cpu")
@@ -29,13 +29,14 @@ if(NOT EMSCRIPTEN)
   add_executable(validate_wake_velocity_host tests/app/validate_wake_velocity_host.c
     apps/wake_velocity/wake_velocity_host.c)
   target_include_directories(validate_wake_velocity_host PRIVATE tools)
+  target_link_libraries(validate_wake_velocity_host PRIVATE proteus_file)
   target_compile_options(validate_wake_velocity_host PRIVATE ${PROTEUS_WARNINGS})
   proteus_add_case_tests(wake_velocity_host validate_wake_velocity_host LABELS cpu quick)
 endif()
-# The pause menu's input handling, driven by synthetic BoatAppInput values (no window or raylib
-# input reads).
-add_executable(validate_app_input tests/app/validate_app_input.c apps/wake_velocity/wake_velocity_menu.c)
-target_link_libraries(validate_app_input PRIVATE proteus_render)
+# The game's input value and the pause menu's handling of it, from synthetic keys (no window).
+add_executable(validate_app_input tests/app/validate_app_input.c apps/wake_velocity/wake_velocity_menu.c
+  apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_controls.c)
+target_link_libraries(validate_app_input PRIVATE proteus_render proteus_host_input)
 target_compile_options(validate_app_input PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME app_input COMMAND validate_app_input)
 set_tests_properties(app_input PROPERTIES LABELS "cpu;quick")
@@ -107,7 +108,7 @@ if(NOT EMSCRIPTEN)
 endif()
 
 add_executable(validate_boat_drive tests/app/validate_boat_drive.c)
-target_link_libraries(validate_boat_drive PRIVATE proteus_boat_drive)
+target_link_libraries(validate_boat_drive PRIVATE proteus_boat_drive proteus_render)
 target_compile_options(validate_boat_drive PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_drive_extraction COMMAND validate_boat_drive)
@@ -135,7 +136,7 @@ if(NOT EMSCRIPTEN)
     apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c apps/wake_velocity/wake_console.c
     apps/wake_velocity/wake_console_bridge.c)
   target_link_libraries(validate_wake_command PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog
-    proteus_boat_session proteus_render)
+    proteus_boat_session proteus_render proteus_host_input)
   target_compile_options(validate_wake_command PRIVATE ${PROTEUS_WARNINGS})
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
   target_compile_definitions(validate_wake_command PRIVATE
@@ -219,10 +220,34 @@ add_test(NAME boat_host COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(boat_host PROPERTIES PASS_REGULAR_EXPRESSION "boat_host=ok" TIMEOUT 30)
 if(PROTEUS_GPU_TESTS)
   # A windowed host session on a private port: start the room, join it, leave, close it.
-  add_test(NAME wake_velocity_host_gpu
-    COMMAND wake_velocity --host deathmatch --location outer --port 24779 --frames 120)
-  set_tests_properties(wake_velocity_host_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+  add_test(NAME wake_velocity_host_gpu COMMAND wake_velocity --no-audio
+    --host deathmatch --location outer --port 24779 --frames 120)
+  set_tests_properties(wake_velocity_host_gpu PROPERTIES
     PASS_REGULAR_EXPRESSION "standard input closed; closing the room")
+  # The same interactive loop: a scripted solo drive with the renderer's older name, one with the
+  # CPU renderer's frames, and a work session that saves on leaving.
+  add_test(NAME wake_velocity_session_gpu COMMAND wake_velocity --no-audio --renderer sdl
+    --location basin --resolution 2x --hdr on --demo --frames 60
+    --frame-capture ${CMAKE_CURRENT_BINARY_DIR}/boat-session-gpu.png)
+  add_test(NAME wake_velocity_session_cpu COMMAND wake_velocity --no-audio --renderer cpu
+    --location basin --demo --frames 10
+    --frame-capture ${CMAKE_CURRENT_BINARY_DIR}/boat-session-cpu.png)
+  add_test(NAME wake_velocity_work_gpu COMMAND wake_velocity --no-audio
+    --package proteus.outer-work --data-dir ${CMAKE_CURRENT_BINARY_DIR}/work-session-gpu
+    --frames 60)
+  set_tests_properties(wake_velocity_work_gpu PROPERTIES
+    PASS_REGULAR_EXPRESSION "Saved .*cargo-proteus.outer-work.sav at tick")
+  # A performance report's hidden window drives the boat although it never has the focus.
+  set(report_dir ${CMAKE_CURRENT_BINARY_DIR}/performance-report-gpu)
+  add_test(NAME wake_velocity_report_clean COMMAND ${CMAKE_COMMAND} -E rm -rf ${report_dir})
+  set_tests_properties(wake_velocity_report_clean PROPERTIES LABELS "gpu"
+    FIXTURES_SETUP performance_report)
+  add_test(NAME wake_velocity_report_gpu COMMAND wake_velocity --no-audio --location basin --demo
+    --frames 60 --performance-report ${report_dir})
+  set_tests_properties(wake_velocity_report_gpu PROPERTIES FIXTURES_REQUIRED performance_report
+    PASS_REGULAR_EXPRESSION "generation 1, [1-9][0-9]* ticks")
+  set_tests_properties(wake_velocity_host_gpu wake_velocity_session_gpu wake_velocity_session_cpu
+    wake_velocity_work_gpu wake_velocity_report_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60)
 endif()
 # Lua plugin P1: the reference plugin's outing at the outer location, and the modes it refuses.
 add_test(NAME wake_velocity_plugin_screenshot COMMAND wake_velocity --renderer cpu
@@ -403,26 +428,6 @@ set_tests_properties(
 # The retired river location names its replacement instead of printing the usage.
 add_test(NAME boat_river_location_retired COMMAND wake_velocity --location river)
 
-add_executable(validate_dance tests/app/validate_dance.c apps/dance_study/dance.c apps/dance_study/choreography.c)
-target_link_libraries(validate_dance PRIVATE proteus_render)
-target_compile_options(validate_dance PRIVATE
-  $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
-)
-add_test(NAME dance_constraints COMMAND validate_dance)
-add_test(NAME house_dance_constraints COMMAND validate_dance ${CMAKE_CURRENT_SOURCE_DIR}/assets/dance/house.dance)
-add_test(NAME house_groove_constraints COMMAND validate_dance ${CMAKE_CURRENT_SOURCE_DIR}/assets/dance/house-groove.dance)
-add_executable(validate_choreography tests/app/validate_choreography.c apps/dance_study/choreography.c
-  apps/dance_study/dance.c)
-target_link_libraries(validate_choreography PRIVATE proteus_render)
-target_compile_options(validate_choreography PRIVATE
-  $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
-)
-add_test(NAME choreography_language COMMAND validate_choreography
-  ${CMAKE_CURRENT_BINARY_DIR}/choreography-validation.dance)
-add_test(NAME dance_screenshot
-  COMMAND dance_study --time 8.8 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/dance-screenshot.png
-)
-
 # Presentation discoveries use virtual simulation time; recovery retains the current trip.
 add_executable(validate_wake_discovery tests/app/validate_wake_discovery.c)
 target_link_libraries(validate_wake_discovery PRIVATE proteus_boat_drive)
@@ -471,6 +476,27 @@ if(Python3_FOUND)
     endif()
   endforeach()
   add_dependencies(validate_wake_world_title proteus_assets)
+  if(PROTEUS_GPU_TESTS)
+    # The same, with the window's event poll in the test too: title, session and back.
+    set(title_session_sources ${wake_world_title_sources})
+    list(FILTER title_session_sources EXCLUDE REGEX "/wake_window_sdl\\.c$")
+    add_executable(validate_title_session tests/app/validate_title_session.c
+      ${title_session_sources})
+    foreach(property LINK_LIBRARIES INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS
+        LINK_OPTIONS)
+      get_target_property(value wake_velocity ${property})
+      if(value)
+        set_property(TARGET validate_title_session PROPERTY ${property} "${value}")
+      endif()
+    endforeach()
+    target_link_libraries(validate_title_session PRIVATE SDL3::SDL3-static)
+    add_dependencies(validate_title_session proteus_assets)
+    set(title_session_data ${CMAKE_CURRENT_BINARY_DIR}/title-session-data)
+    add_test(NAME wake_title_session COMMAND validate_title_session ${title_session_data})
+    set_tests_properties(wake_title_session PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+      ENVIRONMENT "HOME=${title_session_data};XDG_DATA_HOME=${title_session_data};LOCALAPPDATA=${title_session_data}"
+      PASS_REGULAR_EXPRESSION "title_session=ok")
+  endif()
   set(WAKE_WORLD_CHECK ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/app/world_cli_check.py --game $<TARGET_FILE:wake_velocity>
     --fixtures ${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures)

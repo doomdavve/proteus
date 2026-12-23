@@ -202,6 +202,16 @@ add_test(NAME boat_camera COMMAND validate_boat_camera)
 set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"
   PASS_REGULAR_EXPRESSION "boat_camera=ok")
 
+# Detail levels and window streaming of the static map, without a display.
+add_executable(validate_waterfront_detail tests/render/validate_waterfront_detail.c)
+add_dependencies(validate_waterfront_detail proteus_assets)
+target_link_libraries(validate_waterfront_detail PRIVATE proteus_scene)
+target_compile_options(validate_waterfront_detail PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME waterfront_detail COMMAND validate_waterfront_detail)
+set_tests_properties(waterfront_detail PROPERTIES LABELS "render;cpu;quick"
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  PASS_REGULAR_EXPRESSION "waterfront_detail=ok")
+
 if(NOT EMSCRIPTEN)
   # RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
   add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}

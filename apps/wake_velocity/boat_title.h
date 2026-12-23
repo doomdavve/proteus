@@ -2,10 +2,12 @@
 #define BOAT_TITLE_H
 #include "platform/boat_image.h"
 #include "render/boat_screen_layout.h"
-#include "render/boat_ui_canvas.h"
 #include "wake_velocity/wake_velocity_worlds.h"
+#include "wake_velocity/wake_window.h"
 
 #include <stdbool.h>
+
+typedef struct WakeSdlHost WakeSdlHost;
 
 typedef enum {
     BOAT_FPS_SYNC,
@@ -128,10 +130,9 @@ const char *boat_title_place(const BoatTitleSettings *settings);
 // Remembered between launches in the per-user data directory; defaults when absent.
 void boat_title_load(BoatTitleSettings *settings, WakeWorlds *worlds);
 void boat_title_save(const BoatTitleSettings *settings);
-// Run the menu until the player chooses. JOIN and HOST have already shown a status frame.
-BoatTitleChoice boat_title_run(BoatTitleSettings *settings);
-// Deterministic 320x200 capture of the main menu at TIME seconds.
-bool boat_title_screenshot(const BoatTitleSettings *settings, double time, const char *path);
+// Run the menu on HOST's window until the player chooses. JOIN and HOST have already shown a status
+// frame. While a name or address is edited, WINDOW->text_input is set.
+BoatTitleChoice boat_title_run(BoatTitleSettings *settings, WakeWindow *window, WakeSdlHost *host);
 
 // The working-harbour save slot as the SAVE row sees it (SV1h). The game side
 // (wake_velocity_work.c) scans, deletes and sets aside; the title draws and asks.
@@ -154,22 +155,12 @@ typedef struct {
     bool solo, ask, graphics, nordic;
     int save_mode;
 } BoatTitleCapture;
-bool boat_title_screenshot_panel(
+// Deterministic capture at TIME seconds in a hidden window: 320x200, or 1280x800 above low
+// resolution. CAP may be NULL: the main menu.
+bool boat_title_screenshot(
     const BoatTitleSettings *settings, double time, const char *path, const BoatTitleCapture *cap);
 
-// Raylib-free BoatUiCanvas title capture entry points (used by --renderer sdl --title
-// --screenshot).
-typedef struct BoatTitleCanvasAssets {
-    BoatUiTexture backdrop;
-    BoatUiTexture backdrop_high;
-    BoatUiTexture wordmark;
-} BoatTitleCanvasAssets;
-
+// The artwork, graded for the title.
 bool boat_title_load_backdrop_image(BoatImage *out, bool high);
 bool boat_title_load_wordmark_image(BoatImage *out);
-void boat_title_frame_dimensions(const BoatTitleSettings *settings, int *out_frame_w,
-    int *out_frame_h, int *out_overlay_w, int *out_overlay_h);
-void boat_title_draw_capture_canvas(BoatUiCanvas *canvas, const BoatTitleSettings *settings,
-    double time, const BoatTitleCapture *cap, const BoatTitleCanvasAssets *assets,
-    bool draw_backdrop);
 #endif

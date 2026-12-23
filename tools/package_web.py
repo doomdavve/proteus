@@ -91,7 +91,7 @@ def build_version(root):
 
 
 SUNVOX_JS_FILES = ("sunvox.js", "sunvox.wasm", "sunvox_lib_loader.js")
-SUNVOX_LICENSE_FILES = ("LICENSE.txt", "libflac.txt", "sundog.txt", "tremor.txt")
+SUNVOX_LICENSE_FILES = ("sunvox.txt", "libflac.txt", "sundog.txt", "tremor.txt")
 
 
 def stage_sunvox_sdk(sdk_dir, site, files):

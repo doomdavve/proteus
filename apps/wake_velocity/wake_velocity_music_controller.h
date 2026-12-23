@@ -3,7 +3,7 @@
 
 // Pure-C adaptive music controller (no raylib window or audio device calls).
 // Coordinates soundtrack selection precedence, session/room BoatPluginMusic ownership,
-// virtual-clock context hysteresis, live reload/Undo transitions, initial fallback, active cue
+// virtual-clock context hysteresis, live reload/Undo transitions, the default cue, active cue
 // retention on failed reload, and thread-safe PCM rendering.
 
 #include "music/boat_music_engine.h"
@@ -16,6 +16,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+// Whose cue plays. Room music wins over session music (a plugin's or world's), then the default.
+typedef enum {
+    WAKE_MUSIC_OWNER_DEFAULT = 0,
+    WAKE_MUSIC_OWNER_SESSION,
+    WAKE_MUSIC_OWNER_ROOM,
+} WakeMusicOwner;
 
 // Optional backend operations for headless testing without a live SunVox dynamic library.
 // Production callers pass NULL to use the default BoatMusicEngine runtime.
@@ -63,11 +70,13 @@ typedef struct {
     double dwell_seconds;
     char sdk_library[4096];
 
+    BoatPluginMusic *default_music;
     BoatPluginMusic *session_music;
     BoatPluginMusic *room_music;
     BoatPluginMusic *active_music;
     BoatPluginMusic *staged_music;
-    bool active_from_room;
+    WakeMusicOwner active_owner;
+    char previous_digest[65]; // The cue before the active one, which the engine can Undo to.
 
     uint64_t session_epoch;
     unsigned owner_generation;
@@ -84,6 +93,7 @@ typedef struct {
     BoatMusicContextState context_state;
     BoatMusicSelectDecision last_decision;
     char last_error[256];
+    unsigned load_failures; // Cues that could not start, stage or keep rendering.
 
     // Cross-thread audio state shared cleanly with wake_music_controller_render_pcm.
     atomic_bool audio_enabled;
@@ -101,6 +111,11 @@ void wake_music_controller_destroy(WakeMusicController *controller);
 
 void wake_music_controller_set_choice(WakeMusicController *controller, unsigned user_choice);
 void wake_music_controller_set_audio_device_ready(WakeMusicController *controller, bool ready);
+
+// The bundled cue for when neither a session nor a room has one. Set it after those, so that they
+// start at once instead of at the default's next phrase boundary.
+void wake_music_controller_set_default_music(
+    WakeMusicController *controller, const BoatPluginMusic *music);
 
 // Update the solo/plugin session owner (NULL removes the session music owner).
 void wake_music_controller_set_session_music(WakeMusicController *controller,
@@ -128,7 +143,7 @@ BoatMusicSelectDecision wake_music_controller_update(
 bool wake_music_controller_render_pcm(
     WakeMusicController *controller, float *stereo_out, unsigned frames);
 
-// Pure package loudness scaling factor matching fixed XM playback levels.
+// Pure package loudness scaling factor, by the kind of voices it uses.
 float wake_music_controller_package_gain(const BoatMusicPackage *package);
 
 // Thread-safe snapshot query for diagnostics and unit tests.

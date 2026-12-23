@@ -1,9 +1,12 @@
 #include "wake_velocity/boat_title.h"
 
 #include "core/boat_location.h"
+#include "platform/frame_pacer.h"
 #include "render/boat_skin.h"
 #include "session/boat_replay.h"
 #include "wake_velocity/boat_music.h"
+#include "wake_velocity/wake_sdl_host.h"
+#include "wake_velocity/wake_title_view.h"
 #include "wake_velocity/wake_velocity_servers.h"
 
 #include <stdio.h>
@@ -29,14 +32,89 @@ bool boat_replay_data_directory(char *path, size_t size)
     return count > 0 && (size_t)count < size;
 }
 
-// The settings tests never allocate or present the touch title; native has no page viewport.
+// The title without a window: frames come from SCRIPT and nothing is drawn.
+static const WakeTitleArt no_art;
+static int script_frame;
+static void (*script)(int frame, HostInput *input);
+static bool script_text_input[64];
+
 bool wake_app_viewport(int *width, int *height)
 {
     (void)width;
     (void)height;
     return false;
 }
-void wake_app_canvas_fit(void) { }
+double wake_app_now(void) { return script_frame / 60.0; } // Virtual; the pacer below never waits.
+
+bool wake_window_begin_frame(WakeWindow *window)
+{
+    CHECK(script && script_frame < 63); // A script always ends in a choice.
+    script_text_input[script_frame] = window->text_input;
+    host_input_begin_frame(&window->input);
+    script(script_frame++, &window->input);
+    return true;
+}
+bool wake_window_present(void) { return true; }
+bool wake_window_clipboard_get(char *text, size_t capacity)
+{
+    snprintf(text, capacity, "fjord.example:24680\n");
+    return true;
+}
+void wake_window_set_pointer_lock(WakeWindow *window, bool locked)
+{
+    (void)window;
+    (void)locked;
+    abort();
+}
+void frame_pacer_init_vsync(FramePacer *pacer, int refresh_rate)
+{
+    (void)pacer;
+    (void)refresh_rate;
+}
+void frame_pacer_wait(FramePacer *pacer, double now)
+{
+    (void)pacer;
+    (void)now;
+}
+WakeTitleView *wake_title_view_open(WakeSdlHost *host)
+{
+    (void)host;
+    return (WakeTitleView *)&no_art;
+}
+void wake_title_view_close(WakeTitleView *view) { (void)view; }
+bool wake_title_view_draw(
+    WakeTitleView *view, const WakeTitleFrame *frame, WakeTitleDraw *draw, void *context)
+{
+    (void)view;
+    (void)frame;
+    (void)draw;
+    (void)context;
+    return true;
+}
+bool wake_title_view_capture(WakeTitleView *view, const WakeTitleFrame *frame, WakeTitleDraw *draw,
+    void *context, const char *path)
+{
+    (void)view;
+    (void)frame;
+    (void)draw;
+    (void)context;
+    (void)path;
+    abort();
+}
+WakeSdlHost *wake_sdl_host_open(int width, int height, bool hidden, char *error, size_t error_size)
+{
+    (void)width;
+    (void)height;
+    (void)hidden;
+    (void)error;
+    (void)error_size;
+    abort();
+}
+void wake_sdl_host_close(WakeSdlHost *host)
+{
+    (void)host;
+    abort();
+}
 
 // These settings tests never enter the Single Player working-harbour panel.
 void wake_work_title_scan(const char *data_dir, BoatTitleSave *save)
@@ -100,8 +178,7 @@ bool wake_lan_receive(WakeLanSearch *search, BoatNetLanRoom *room)
 }
 void wake_lan_close(WakeLanSearch *search)
 {
-    (void)search;
-    abort();
+    CHECK(!search); // None was opened.
 }
 
 static void write_text(const char *text)
@@ -382,7 +459,7 @@ static void check_other_fields(void)
     snprintf(saved.address, sizeof(saved.address), "example.test:24680");
     saved.skin = BOAT_SKIN_CABIN;
     saved.mouse_steering = true;
-    saved.soundtrack = BOAT_MUSIC_ACID_WAKE;
+    saved.soundtrack = BOAT_MUSIC_OFF;
     saved.location = BOAT_LOCATION_BASIN;
     saved.waves = false;
     saved.smooth_edges = false;
@@ -399,7 +476,7 @@ static void check_other_fields(void)
     CHECK(!strcmp(loaded.address, "example.test:24680"));
     CHECK(loaded.skin == BOAT_SKIN_CABIN);
     CHECK(loaded.mouse_steering);
-    CHECK(loaded.soundtrack == BOAT_MUSIC_ACID_WAKE);
+    CHECK(loaded.soundtrack == BOAT_MUSIC_OFF);
     CHECK(loaded.location == BOAT_LOCATION_BASIN);
     CHECK(!loaded.waves);
     CHECK(!loaded.smooth_edges);
@@ -498,22 +575,73 @@ static void check_worlds(void)
     remove(settings_file);
 }
 
-static void check_soundtrack_auto(void)
+static void check_soundtrack(void)
 {
     BoatTitleSettings saved, loaded;
     boat_title_defaults(&saved);
-    CHECK(saved.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(BOAT_MUSIC_OFF == BOAT_MUSIC_COUNT - 1);
-    CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->id, "auto"));
+    CHECK(saved.soundtrack == BOAT_MUSIC_AUTO && BOAT_MUSIC_COUNT == 2);
+    for (unsigned choice = 0; choice < BOAT_MUSIC_COUNT; ++choice) {
+        saved.soundtrack = choice;
+        boat_title_save(&saved);
+        CHECK(file_contains(choice == BOAT_MUSIC_OFF ? "soundtrack=off\n" : "soundtrack=auto\n"));
+        boat_title_load(&loaded, NULL);
+        CHECK(loaded.soundtrack == choice);
+    }
 
-    saved.soundtrack = BOAT_MUSIC_AUTO;
-    boat_title_save(&saved);
-    CHECK(file_contains("soundtrack=auto\n"));
-    boat_title_load(&loaded, NULL);
-    CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
-
+    // The fixed tracks of releases before RE4.3 load as AUTO and are saved so.
+    static const char *const retired[] = { "a-little-boat", "acid-wake" };
+    for (unsigned i = 0; i < 2; ++i) {
+        char text[64];
+        snprintf(text, sizeof(text), "name=before\nsoundtrack=%s\n", retired[i]);
+        load_text(&loaded, text);
+        CHECK(!strcmp(loaded.name, "before") && loaded.soundtrack == BOAT_MUSIC_AUTO);
+        boat_title_save(&loaded);
+        CHECK(file_contains("soundtrack=auto\n"));
+    }
     load_text(&loaded, "name=badmusic\nsoundtrack=bogus-track\n");
-    CHECK(loaded.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
+    CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
+}
+
+static void press(HostInput *input, HostKey key)
+{
+    host_input_apply_key(input, key, true, false);
+    host_input_apply_key(input, key, false, false);
+}
+
+// Settings, the name: typing, a paste cut to the 16 letters a name may have, and the shortcut's
+// own letter left out. Then Escape twice, which exits.
+static void name_script(int frame, HostInput *input)
+{
+    static const HostKey keys[] = { HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_ENTER, HOST_KEY_UP,
+        HOST_KEY_UP, HOST_KEY_ENTER };
+    if (frame < 6)
+        press(input, keys[frame]);
+    else if (frame == 6)
+        host_input_apply_text(input, 'C');
+    else if (frame == 7) {
+        host_input_apply_key(input, HOST_KEY_LEFT_CONTROL, true, false);
+        host_input_apply_text(input, 'v');
+        press(input, HOST_KEY_V);
+    } else if (frame == 8) {
+        host_input_apply_key(input, HOST_KEY_LEFT_CONTROL, false, false);
+        host_input_apply_text(input, 'x'); // Full.
+    } else if (frame == 9)
+        press(input, HOST_KEY_ENTER);
+    else
+        press(input, HOST_KEY_ESCAPE);
+}
+
+static void check_typing(void)
+{
+    BoatTitleSettings settings;
+    WakeWindow window = { .width = 960, .height = 600 };
+    boat_title_defaults(&settings);
+    snprintf(settings.name, sizeof(settings.name), "AB");
+    script = name_script;
+    CHECK(boat_title_run(&settings, &window, NULL) == BOAT_TITLE_EXIT);
+    CHECK(!strcmp(settings.name, "ABCfjord.example"));
+    CHECK(!script_text_input[5] && script_text_input[6] && script_text_input[9]);
+    CHECK(!script_text_input[10] && !window.text_input && script_frame == 12);
 }
 
 int main(int argc, char **argv)
@@ -536,7 +664,8 @@ int main(int argc, char **argv)
     check_other_fields();
     check_archipelago_selection();
     check_worlds();
-    check_soundtrack_auto();
+    check_soundtrack();
+    check_typing();
     printf("boat title settings checks passed\n");
     return 0;
 }

@@ -1,4 +1,4 @@
--- A little boat: source arrangement from tools/generate_boating_music.py.
+-- A little boat: the game's default music, arranged from its original XM module.
 -- XM note 49 is C4 (MIDI 60), so authored XM pitches become MIDI pitches +11.
 -- Four rows are one beat; the melody starts at row4, behind the row0/1/2 arpeggio.
 local chords = {

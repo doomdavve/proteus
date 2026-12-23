@@ -3,7 +3,7 @@
 `boat_sandbox_save` (SV1b, `cpu;quick`) checks the sandbox save's byte format, header-only discovery, corruption and
 bounds, compatibility verdicts, the work digest and the pure autosave policy (SV1c) on byte buffers and virtual
 ticks only. `boat_file` (SV1d, `cpu;quick`) checks atomic writes with `.bak`, failed writes, set-aside, bounded listing and
-reads in a build-tree directory. `app_input` (AR2a, `cpu;quick`) drives the pause menu's `boat_menu_update` with synthetic `BoatAppInput` values (navigation wrap, per-row activation, steering/fullscreen turns, pointer hover/press, menu clock); no window or raylib input. `boat_work_menu` (SV1h, `cpu;quick`) checks the Single Player menu's save discovery in build-tree directories (none, one, corrupt, newer format, changed package, many files, ignored names, fixed time zone), set-aside, delete-only-that-package and the SAVE row's confirmations with no clock, plus the save identity's writer string. `wake_velocity_title_start.outer-working-harbour` (slow lane) starts the menu's content without a window. No title capture is a CTest (it needs a window): run `wake_velocity --title --screenshot FILE --content working-harbour --data-dir DIR [--save-mode new --ask]` by hand. `cargo_sandbox_save_*` and `cargo_sandbox_autosave*` (SV1d, slow lane) write, resume and
+reads in a build-tree directory. `app_input` (AR2a, `cpu;quick`) drives the pause menu's `boat_menu_update` with synthetic `BoatAppInput` values (navigation wrap, per-row activation, steering/fullscreen turns, pointer hover/press, menu clock), and the sampling of that value from synthetic keys, motion and buttons, with pointer capture; no window or raylib input. `boat_work_menu` (SV1h, `cpu;quick`) checks the Single Player menu's save discovery in build-tree directories (none, one, corrupt, newer format, changed package, many files, ignored names, fixed time zone), set-aside, delete-only-that-package and the SAVE row's confirmations with no clock, plus the save identity's writer string. `wake_velocity_title_start.outer-working-harbour` (slow lane) starts the menu's content without a window. No title capture is a CTest (it needs a window): run `wake_velocity --title --screenshot FILE --content working-harbour --data-dir DIR [--save-mode new --ask]` by hand. `cargo_sandbox_save_*` and `cargo_sandbox_autosave*` (SV1d, slow lane) write, resume and
 reject saves under `build/sandbox-save-tests` and drive the loop's autosave on a virtual clock; none touches the user's
 data directory; each fails on the program's exit code (`--expect resumed|rejected`; a rejected fixture is moved back afterwards, so `ctest --repeat` can rerun it). `cargo_sandbox_scene_survives_reset`
 (`--scene-check`) requires a session reset to keep the package's scene, with its custom notice. `cargo_sandbox_resume_<scenario>` (SV1c, slow lane, about 1 s each) stages a review scenario, saves it,
@@ -545,8 +545,8 @@ event arrives). Measured costs may be printed but never asserted.
 headers, every script CMake registers as a test, and the `add_test` commands. It rejects
 sleeps and waits, wall-clock reads in test scripts, and `--seconds`/`--frames` runs. A wait
 bounded by a deadline must say so in a `deadline` comment on its line. `*_rejected` argument
-checks are exempt. The one listed exception is `wake_velocity_host_gpu`, whose windowed frames
-follow the display.
+checks are exempt. The listed exceptions are `wake_velocity_host_gpu`, `wake_velocity_session_gpu`,
+`wake_velocity_session_cpu` and `wake_velocity_work_gpu`, whose windowed frames follow the display.
 
 **Measuring.** `tools/test_timing.py` ranks a CTest JUnit report. It prints buckets (≤20 ms,
 ≤50 ms, ≤1 s, >1 s) and the quick tests over a budget (`--budget`, default 0.1 s). `--enforce`
@@ -575,10 +575,11 @@ Existing detent/scroll helpers remain numerical/review fixtures, not live contro
 
 ## Routine checks
 
-Boating music checks are `boating_xm_is_valid` (A little boat) and `acid_xm_is_valid`
-(Acid Wake): fresh decoder startup, seeking, finite unclipped PCM and two loop boundaries.
-The Acid Wake check renders 235 seconds at 132 BPM. These do not establish listening
-acceptance or menu interaction; see [boating music evidence](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
+The game's music is checked without a device. `music_select_is_valid` and
+`music_controller_is_valid` cover AUTO/OFF, the owners' precedence, the default cue, Undo and
+failed loads. `music_default_level` renders both moods of A little boat as the game does and keeps
+them audible, unclipped and within 3 dB of the level of the XM track they replaced.
+None of these establish listening acceptance.
 
 The standalone AM1 package decoder adds `music_package_is_valid`: strict schema/assets,
 restricted Lua budgets, canonical hash vectors, transactional failure and release-aware
@@ -586,10 +587,11 @@ polyphony. `music_audition_default_sdk` renders without an explicit library argu
 `music_render_is_valid` additionally renders through the required pinned SDK and checks
 repeatability, frame timing, note-off/release preservation,
 late silence and overflow rejection. `music_original_arrangement` also checks every melody pitch/onset
-in both moods against the actual original XM, Harbour arpeggio/bass events, 84 BPM and the
-one-beat lagging lead entry. `music_original_articulation` additionally compares all three
-host-generated samples against original XM PCM (within one 16-bit quantisation step), and
-isolates the actual rendered lead to compare its early decay and four note pitches. This
+in both moods against the original melody kept in the test, Harbour arpeggio/bass events, 84 BPM and the
+one-beat lagging lead entry. `music_voice_is_valid` compares 50 points of each of the three
+host-generated samples with the original PCM (within one 16-bit quantisation step), and
+`music_original_articulation` isolates the actual rendered lead to compare its early decay and
+four note pitches with values measured from the original module. This
 checks a limited audio excerpt, not whole-song perceptual equivalence. These are slow-lane offline tests; no device or wall-clock
 wait is used. The game/catalog does not link the audition decoder or renderer. Musical
 acceptance and physical playback are separate from these checks; see [music](MUSIC.md#standalone-music-package-audition-am1).
@@ -808,7 +810,12 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   `boat_core_boundary_self_test` (`quick`) runs its `--self-test`.
 - `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
   `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
-  include or symbol dependencies across the 13 raylib-free library and executable targets.
+  include or symbol dependencies across the listed raylib-free library and executable targets, and
+  to keep raylib and OpenGL headers out of the native game's sources and raylib, GLFW and XM decoder
+  code out of the built game.
+- `sdl_audio` (`audio;quick`) runs `validate_sdl_audio`: the playback device module on SDL's dummy
+  driver. It covers queue refills, pulled sources, pausing and removal against the device thread,
+  reopening, and no device. Sample checks read the streams directly, so they need no real time.
 - `platform_bridges` runs `tests/lint/check_platform_bridges.py`: inline JavaScript (`EM_JS`,
   `EM_ASM`, `emscripten_*run_script*`) lives only in CMake-selected `*_web.c` backends or in the
   listed legacy files, each at exactly its recorded count; files migrated onto an application
@@ -951,11 +958,12 @@ plus a bounded 241-sample virtual cycle that crosses midnight and alternates the
 azimuth-seam views, also advancing wind across its bounded period. A separate probe texture proves the upload spies work before the sky's
 zero-write measurement.
 The original target/overlay/squall/pass checks remain. This requires `PROTEUS_GPU_TESTS=ON`
-and a desktop graphics context; detailed evidence and limits live in the
+and an OpenGL desktop context; detailed evidence and limits live in the
 [lighting plan](SUNSET_PLAN.md#t2a-implementation-2026-11-07).
 
-GPU checks are opt-in and require a desktop graphics context. Configure and run the
-labelled cases on a machine that can create a raylib/OpenGL window:
+GPU checks are opt-in and require a desktop session. Configure and run the
+labelled cases on a machine that can open a window. The game's cases need an `SDL_GPU` device
+(Metal on macOS); several tools' cases still need raylib's OpenGL window:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=ON
@@ -963,7 +971,7 @@ cmake --build build -j
 ctest --test-dir build -L gpu --output-on-failure
 ```
 
-On macOS, a sleeping display can make pinned GLFW report no monitor even though AppKit still
+On macOS, a sleeping display can make raylib's GLFW report no monitor even though AppKit still
 lists a screen. For an unattended GPU run, keep the display awake for the command with
 `caffeinate -d -i -u ctest --test-dir build -L gpu --output-on-failure`; the assertion ends
 with the command and does not change saved power settings. The 2026-11-07 lighting run
@@ -1160,8 +1168,15 @@ on free ports and one `boat_bot --snapshots 3` session. It then closes the room'
 as the hosting game does when it leaves or dies. The room must report it, keep
 `accepted=1 left=1` and exit 0 within a 2 s deadline. With GPU tests enabled,
 `wake_velocity_host_gpu` hosts a windowed outer deathmatch with `--host` on port 24779 for 120
-frames and requires the room to close after the session. It is the one listed exception to
+frames and requires the room to close after the session. It is a listed exception to
 [the no-wall-time rule](#no-wall-time): windowed frames follow the display.
+`wake_velocity_session_gpu`, `wake_velocity_session_cpu` and `wake_velocity_work_gpu` run a
+scripted drive on each renderer and a work session that saves on leaving. `wake_title_session`
+runs the game's own `main` with synthetic SDL events: title, every resolution, a session, the
+title again, a second session, the title and its close button, all in one window. It checks that
+Enter held while leaving does nothing in the title and that pointer lock ends with the session.
+Its settings go to a build-tree directory, and frames, not time, drive its script.
+`boat_title_settings` covers typing and paste in a title field without a window.
 
 **Manual soak.** `tests/room/boat_net_session.py` is not a CTest test. It runs real processes on the
 wall clock: three predicting bots stay while a fourth leaves, joins in progress, crashes, times
@@ -1269,8 +1284,9 @@ python3 tests/lint/check_core_boundary.py --self-test
 `raylib_free_targets` (`tests/lint/check_raylib_free_targets.py`, `quick;ci`) verifies at
 configure and test time that `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`,
 `proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
-`proteus_image`, `proteus_bmfont`, `boat_server`, `boat_bot`, `water_atlas_bake` and
-`ambient_bake` carry no direct or transitive `raylib` link dependency, no raylib include directory
+`proteus_image`, `proteus_bmfont`, `proteus_boat_drive`, `proteus_local_drive`,
+`proteus_wake_objective`, `boat_server`, `boat_bot`, `water_atlas_bake`, `ambient_bake` and the
+other targets it lists carry no direct or transitive `raylib` link dependency, no raylib include directory
 or header include, and no raylib/raymath/OpenGL/Cocoa/X11/Wayland binary dependencies when built
 artifacts and `nm`/`otool`/`ldd` are present (missing unbuilt tool artifacts are skipped so the
 bounded `ci` target passes on all platforms). `raylib_free_targets_self_test` (`quick;ci`) runs

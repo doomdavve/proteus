@@ -1,5 +1,6 @@
 // Deterministic boat-level water audit. Uses the playable simulation, not a camera spline.
 #include "external/glad.h"
+#include "platform/host_clock.h"
 #include "support/boat_test_scenery.h"
 
 #include "core/boat_fleet.h"
@@ -1796,7 +1797,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
     for (;;) {
         BenchFrame *frame = &frames[count];
         frame->first_tick = tick;
-        double start = boat_profile_time(false);
+        double start = host_clock_now();
         if (stress) {
             if (count > 0 && !stress_advance(&stress_fixture, STRESS_TICKS_PER_FRAME)) {
                 error = "stress fixture failed";
@@ -1811,7 +1812,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
                 finished = route_finished(boat, route, destination);
             } while (tick % 2 && !finished);
         }
-        double simulated = boat_profile_time(false);
+        double simulated = host_clock_now();
         int rebuilds = gpu.wave_rebuilds;
         bool timed = gpu_timer_begin(&timer, count);
         if (stress) {
@@ -1827,13 +1828,13 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
         rlDrawRenderBatchActive();
         if (timed)
             glEndQuery(GL_TIME_ELAPSED);
-        double submitted = boat_profile_time(false);
+        double submitted = host_clock_now();
         BeginDrawing();
         ClearBackground(BLACK);
         DrawTexturePro(gpu.target.texture, (Rectangle) { 0, 0, -320, -200 },
             (Rectangle) { 0, 0, 960, 600 }, (Vector2) { 0 }, 0, WHITE);
         EndDrawing();
-        double presented = boat_profile_time(false);
+        double presented = host_clock_now();
         frame->end_tick = tick;
         frame->destination = destination;
         frame->x = boat->position.x;
@@ -1938,7 +1939,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
         static float texels[WATERFRONT_LIGHT_TEXELS * 4];
         const WaterfrontLightClusters *source = gpu.scene.light_clusters;
         enum { REBUILDS = 50 };
-        double begin = boat_profile_time(false);
+        double begin = host_clock_now();
         for (int r = 0; r < REBUILDS; ++r) {
             waterfront_lights_begin(&rebuilt);
             for (int i = 0; i < source->light_count; ++i)
@@ -1946,7 +1947,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
             waterfront_lights_build(&rebuilt);
             waterfront_lights_pack(&rebuilt, texels);
         }
-        light_build_us = (boat_profile_time(false) - begin) * 1e6 / REBUILDS;
+        light_build_us = (host_clock_now() - begin) * 1e6 / REBUILDS;
     }
     fprintf(json,
         "{\n  \"schema_revision\":7,\"tool\":\"boat_water_review\",\"mode\":\"benchmark\",\n"
@@ -1980,7 +1981,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
     else
         fputs("null", json);
     fprintf(json,
-        ",\n  \"clock\":\"boat_profile_time(false) platform monotonic\","
+        ",\n  \"clock\":\"platform monotonic\","
         "\"tick_hz\":120,\"ticks_per_frame\":2,\n"
         "  \"frames\":%d,\"warmup_frames\":%d,\"measured_frames\":%d,\"total_ticks\":%d,"
         "\"warmup_end_tick\":%d,\n"
@@ -2322,7 +2323,7 @@ static int lighting_qualify(
         error = "allocation failed";
         goto cleanup;
     }
-    double initialization_start = boat_profile_time(false);
+    double initialization_start = host_clock_now();
     if (use_gpu) {
         SetConfigFlags(FLAG_WINDOW_HIDDEN);
         InitWindow(960, 600, "Proteus / lighting qualification");
@@ -2351,17 +2352,17 @@ static int lighting_qualify(
         error = "qualification fixture failed";
         goto cleanup;
     }
-    initialization_ms = (boat_profile_time(false) - initialization_start) * 1000;
+    initialization_ms = (host_clock_now() - initialization_start) * 1000;
     for (int pass = 0; pass < 2; ++pass) {
         QualRun *run = pass ? &cycle_run : &fixed_run;
         QualFrame *frames = pass ? cycle : fixed;
         for (int i = 0; i < total; ++i) {
-            double begin = boat_profile_time(false);
+            double begin = host_clock_now();
             if (i > 0 && !qualification_advance(run, route)) {
                 error = "qualification fixture failed";
                 goto cleanup;
             }
-            double simulated = boat_profile_time(false);
+            double simulated = host_clock_now();
             int measured = i - QUALIFY_WARMUP;
             double elapsed = measured > 0 ? measured * stride : 0;
             double hour
@@ -2380,7 +2381,7 @@ static int lighting_qualify(
                 rlDrawRenderBatchActive();
             if (timed)
                 glEndQuery(GL_TIME_ELAPSED);
-            double submitted = boat_profile_time(false);
+            double submitted = host_clock_now();
             double presented = submitted;
             if (use_gpu) {
                 // The benchmark's presentation path: the whole rendered frame reaches the window
@@ -2392,7 +2393,7 @@ static int lighting_qualify(
                         0, 0, -(float)gpu.target.texture.width, -(float)gpu.target.texture.height },
                     (Rectangle) { 0, 0, 960, 600 }, (Vector2) { 0 }, 0, WHITE);
                 EndDrawing();
-                presented = boat_profile_time(false);
+                presented = host_clock_now();
             }
             WaterfrontSkyStats sky_after = waterfront_sky_stats();
             frame->simulation_ms = (float)((simulated - begin) * 1000);

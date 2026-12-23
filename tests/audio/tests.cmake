@@ -1,31 +1,16 @@
 # tests/audio: registered from tests/tests.cmake in the project root's directory scope.
 
-add_executable(validate_xm
-  tests/audio/validate_xm.c
-  src/audio/xm_audio.c
-)
-target_include_directories(validate_xm PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/src
-  ${raylib_SOURCE_DIR}/src
-  ${raylib_SOURCE_DIR}/src/external
-)
-if(NOT MSVC)
-  target_link_libraries(validate_xm PRIVATE m)
-endif()
-add_executable(validate_boat_audio tests/audio/validate_boat_audio.c src/audio/boat_audio.c)
-target_include_directories(validate_boat_audio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(validate_boat_audio PRIVATE raylib)
+add_executable(validate_boat_audio tests/audio/validate_boat_audio.c)
+target_link_libraries(validate_boat_audio PRIVATE proteus_boat_audio)
 target_compile_options(validate_boat_audio PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_audio_is_valid COMMAND validate_boat_audio)
-add_test(NAME starter_xm_is_valid
-  COMMAND validate_xm ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/starter.xm
-)
 
-add_test(NAME boating_xm_is_valid
-  COMMAND validate_xm ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm --background)
-add_test(NAME acid_xm_is_valid
-  COMMAND validate_xm ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/acid-wake.xm --acid)
+add_executable(validate_music_voice tests/audio/validate_music_voice.c)
+target_link_libraries(validate_music_voice PRIVATE proteus_music_voice)
+target_compile_options(validate_music_voice PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME music_voice_is_valid COMMAND validate_music_voice)
+set_tests_properties(music_voice_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
 add_executable(validate_music_package tests/audio/validate_music_package.c)
 target_link_libraries(validate_music_package PRIVATE proteus_music_package)
@@ -98,6 +83,9 @@ add_test(NAME music_controller_is_valid COMMAND validate_music_controller)
 set_tests_properties(music_controller_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
 if(TARGET music_audition)
+  add_test(NAME music_default_level COMMAND validate_music_controller --default-level)
+  set_tests_properties(music_default_level PROPERTIES LABELS "audio;cpu;slow"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_test(NAME music_audition_default_sdk COMMAND music_audition
     ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-fjords --no-audio --duration 1)
   set_tests_properties(music_audition_default_sdk PROPERTIES LABELS "audio;cpu;slow"
@@ -132,22 +120,11 @@ if(TARGET music_audition)
   add_test(NAME music_original_arrangement COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/audio/check_music_original.py
     $<TARGET_FILE:music_audition> ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
-    "${_music_sdk_library}" ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm)
+    "${_music_sdk_library}")
   set_tests_properties(music_original_arrangement PROPERTIES LABELS "audio;cpu;slow")
-endif()
-
-if(TARGET music_audition)
-  add_executable(music_reference tests/audio/music_reference.c)
-  target_include_directories(music_reference PRIVATE ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src
-    ${raylib_SOURCE_DIR}/src ${raylib_SOURCE_DIR}/src/external)
-  target_link_libraries(music_reference PRIVATE proteus_music_voice)
-  if(NOT MSVC)
-    target_link_libraries(music_reference PRIVATE m)
-  endif()
   add_test(NAME music_original_articulation COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/audio/check_music_articulation.py
-    $<TARGET_FILE:music_reference> $<TARGET_FILE:music_audition>
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition "${_music_sdk_library}"
-    ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm)
+    $<TARGET_FILE:music_audition> ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
+    "${_music_sdk_library}")
   set_tests_properties(music_original_articulation PROPERTIES LABELS "audio;cpu;slow")
 endif()

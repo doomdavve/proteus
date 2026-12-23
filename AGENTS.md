@@ -2,8 +2,9 @@
 
 ## Project
 
-Proteus is a small C17/raylib playground with low-resolution, integer-scaled visuals and
-tracker music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
+Proteus is a small C17 playground (SDL3 in the game; raylib in the cargo sandbox and older tools,
+see `docs/RAYLIB_EXIT_PLAN.md`) with low-resolution, integer-scaled visuals and
+SunVox music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
 the basin and the Gothenburg river. Keep the code and project structure simple; this is a
 playground for iterating on effects, timing, audio, and presentation.
 
@@ -27,8 +28,12 @@ playground for iterating on effects, timing, audio, and presentation.
 ## Layout
 
 - `apps/wake_velocity/wake_velocity.c`: the boating game's command line, title, application loop and presentation.
+- `apps/wake_velocity/wake_sdl_host.[ch]`: the game's one window, `SDL_GPU` device and fonts, shared by the title
+  (`boat_title.c`, `wake_title_view.[ch]`) and the sessions (`wake_velocity_sdl.[ch]`); input and window state reach
+  the game through `wake_window.h`.
 - `src/render/waterfront_scene.[ch]`, `src/render/waterfront.c`: river scenery, sky, gulls and street actors
-  evaluated into a frame shared by the CPU (`renderer3d`) and GPU (`renderer_gpu`) renderers.
+  evaluated into a frame shared by the CPU (`renderer3d`) and GPU (`gpu_sdl_*`; `renderer_gpu` in
+  older tools) renderers.
 - `src/core/boat_model.[ch]`: parameterized visual boat recipes and caller-owned generated meshes.
 - `src/core/waterfront_harbor.[ch]`: moored fleet, berth geometry, shared wave poses, and contact envelopes.
 - `src/core/waterfront_traffic.[ch]`: travelling craft, ferry routes, visual wakes, and moving contacts.
@@ -73,16 +78,15 @@ playground for iterating on effects, timing, audio, and presentation.
 - `prototypes/NAME/`: throwaway programs started with `./studio new NAME "Question?"`, one question
   each. They need no tests or docs, stay out of the default build and CI, and production code, tools
   and tests never include or link them.
-- `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
-- `assets/music/`: XM music for the boating game and the dance study.
-- `assets/samples/`: source WAV samples for tracker editing.
-- `tools/generate_audio.py`: deterministic generator for the starter samples and XM.
-- `tests/audio/validate_xm.c`: XM parser/render smoke test used by CTest.
+- `plugins/music-audition` (A little boat, the default) and `plugins/music-fjords`: the game's
+  music, copied to the build's and the releases' `assets/plugins/`.
+- `assets/samples/`: generated WAV samples; no program uses them now.
+- `tools/generate_audio.py`: deterministic generator for those samples.
 - `docs/`: focused workflow notes, including music and editor setup.
 
 ## Build and verify
 
-The first configure fetches pinned raylib 6.0 sources, the required SunVox 2.1.4d SDK
+The first configure fetches pinned SDL3 and raylib 6.0 sources, the required SunVox 2.1.4d SDK
 (and, for native builds, ENet v1.3.18), so it needs network access. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
 for an offline SunVox SDK override. Lua 5.4.9 is extracted from the checksum-verified
 archive shipped in `third_party/lua`, without a network request.
@@ -126,7 +130,7 @@ whole run without changing saved soundtrack preferences. Omit it only when testi
 For example: `./build/wake_velocity --no-audio --demo --frames 120`.
 
 For deterministic CPU visual verification, render and inspect representative frames without opening
-a window. `wake_velocity` defaults to GPU and therefore needs a graphics context; select
+a window. `wake_velocity` defaults to GPU (`SDL_GPU`) and therefore needs a GPU device; select
 `--renderer cpu` for display-free captures. `--time` is the simulated seconds of the scripted
 screenshot drive.
 
@@ -154,10 +158,8 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
 - Format C with the checked-in `.clang-format`; use four spaces and keep lines near 100 columns.
 - Keep the project warning-clean under the compiler flags in `CMakeLists.txt`.
 - Preserve nearest-neighbour, integer-scaled rendering unless a change explicitly targets it.
-- The separate dance study uses the original 125 BPM starter XM.
-- Treat `assets/music/starter.xm` and the sample WAVs as generated outputs. Running
-  `python3 tools/generate_audio.py` overwrites them; do so only when the generated audio is meant to
-  change, and validate the resulting XM.
+- Treat the sample WAVs as generated outputs. Running `python3 tools/generate_audio.py` overwrites
+  them; do so only when the generated audio is meant to change.
 - Update the nearby documentation when controls, asset names, arrangement, or development commands
   change.
 - Do not commit `build/`, caches, or machine-specific compile databases.

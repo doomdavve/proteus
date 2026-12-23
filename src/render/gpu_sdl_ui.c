@@ -115,7 +115,7 @@ struct GpuSdlUi {
     BoatUiCanvas canvas;
 
     // Per-frame cached swapchain texture (SDL_GPU allows one acquire per command buffer).
-    SDL_GPUCommandBuffer *swap_cmd;
+    uint64_t swap_frame; // The device's frame_serial the drawable below belongs to.
     SDL_GPUTexture *swap_tex;
     int swap_width;
     int swap_height;
@@ -967,8 +967,8 @@ static bool acquire_swapchain_once(GpuSdlUi *ui)
     if (!dev || !dev->frame_cmd || !dev->window) {
         return false;
     }
-    if (ui->swap_cmd != dev->frame_cmd) {
-        ui->swap_cmd = dev->frame_cmd;
+    if (ui->swap_frame != dev->frame_serial) {
+        ui->swap_frame = dev->frame_serial;
         ui->swap_tex = NULL;
         ui->swap_width = 0;
         ui->swap_height = 0;

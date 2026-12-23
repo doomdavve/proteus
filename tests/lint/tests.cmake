@@ -150,11 +150,21 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_plugin_data
   proteus_plugins
   proteus_work_session
+  proteus_file
+  proteus_host_clock
+  proteus_frame_pacer
   proteus_image
   proteus_bmfont
   proteus_scene
   proteus_boat_session
+  proteus_boat_drive
+  proteus_local_drive
+  proteus_wake_objective
+  proteus_host_input
   proteus_sdl_shell
+  proteus_sdl_audio
+  proteus_boat_audio
+  proteus_music_runtime
   proteus_gpu_sdl
   boat_server
   boat_bot
@@ -165,6 +175,8 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   boat_banking_review
   boat_flag_review
   boat_fleet_review
+  wake_velocity
+  boat_plugin_worker
 )
 set(_rlf_queue ${PROTEUS_RAYLIB_FREE_TARGETS})
 set(_rlf_visited)

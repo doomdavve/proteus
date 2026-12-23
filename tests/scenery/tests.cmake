@@ -2,12 +2,12 @@
 
 # Adventure A1.1: explicit map descriptions and independently owned collision caches.
 add_executable(validate_boat_map tests/scenery/validate_boat_map.c)
-target_link_libraries(validate_boat_map PRIVATE proteus_boat_scenery raylib)
+target_link_libraries(validate_boat_map PRIVATE proteus_boat_scenery proteus_file)
 target_compile_options(validate_boat_map PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_map validate_boat_map LABELS core cpu)
 # Adventure A3.1: the baked first outer-river slice answers the A0.3 route and shelter queries.
 add_executable(validate_boat_outer_map tests/scenery/validate_boat_outer_map.c)
-target_link_libraries(validate_boat_outer_map PRIVATE proteus_boat_scenery raylib)
+target_link_libraries(validate_boat_outer_map PRIVATE proteus_boat_scenery proteus_file)
 target_compile_options(validate_boat_outer_map PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_outer_map COMMAND validate_boat_outer_map)
 set_tests_properties(boat_outer_map PROPERTIES PASS_REGULAR_EXPRESSION "boat_outer_map=ok")
@@ -20,12 +20,12 @@ add_test(NAME boat_scenery COMMAND validate_boat_scenery)
 set_tests_properties(boat_scenery PROPERTIES PASS_REGULAR_EXPRESSION "boat_scenery=ok")
 # Adventure A2.2: in-memory tile catalogue and indexed collision, exact against the full scan.
 add_executable(validate_boat_map_index tests/scenery/validate_boat_map_index.c)
-target_link_libraries(validate_boat_map_index PRIVATE proteus_boat_scenery raylib)
+target_link_libraries(validate_boat_map_index PRIVATE proteus_boat_scenery proteus_file)
 target_compile_options(validate_boat_map_index PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_map_index validate_boat_map_index LABELS core cpu)
 # Buildings: the window generator's seeds and expansion of the shipped packs' facade records.
 add_executable(validate_building_windows tests/scenery/validate_building_windows.c)
-target_link_libraries(validate_building_windows PRIVATE proteus_boat_scenery raylib)
+target_link_libraries(validate_building_windows PRIVATE proteus_boat_scenery proteus_file)
 target_compile_options(validate_building_windows PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME building_windows COMMAND validate_building_windows)
 set_tests_properties(building_windows PROPERTIES PASS_REGULAR_EXPRESSION "building_windows=ok"

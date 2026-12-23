@@ -67,6 +67,13 @@ bool gpu_sdl_device_begin_frame(GpuSdlDevice *device);
 // If the window is minimized (NULL swapchain texture), skips cleanly and returns true.
 bool gpu_sdl_device_present(GpuSdlDevice *device, bool flip_x);
 
+// Present in step with the display (the default) or at once. Without immediate presentation the
+// swapchain replaces waiting frames instead, or keeps the display's pace. Not during a frame.
+bool gpu_sdl_device_set_vsync(GpuSdlDevice *device, bool vsync);
+// Block until the GPU can take another presented frame, so that the caller reads its input after
+// that wait and not before it.
+void gpu_sdl_device_wait_swapchain(GpuSdlDevice *device);
+
 // Submit the current frame's command buffer without readback.
 bool gpu_sdl_device_end_frame(GpuSdlDevice *device);
 
