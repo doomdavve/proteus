@@ -1,5 +1,10 @@
 # Winterfell internet room
 
+**The browser client is no longer built (RE5.2, 2026-12-23).** The hosted and GitHub Pages copies are
+v0.0.33 and stay as they are. The `wake_velocity` role in `davve-srv` still builds that client from
+the release tag and must drop those steps before the next deployment (see
+[releases](RELEASES.md)). Browser details below describe the deployment as it runs now.
+
 The Winterfell deployment runs released **v0.0.26**, commit
 `ab01d92daeb8d31470bd1ebbba0fd11ecda1aa06`, with the optional WebRTC transport enabled.
 The native room, hosted browser and Pages client use protocol v14 / physics 9. The room runs the
@@ -34,7 +39,7 @@ The v0.0.25 protocol-v12 cutover retired the room's `--location river`. Hosting 
 configured location; version pin `09a8cf2` and the ordinary role deployed the outer deathmatch.
 [Current verification](#status-and-verification--2026-11-09) records deployment and client evidence.
 
-Every release must include this hosted cutover after native publication and Pages succeed.
+Every release must include this hosted cutover after native publication succeeds.
 The [release command](RELEASES.md#release-command) automates the version-pin commit, pushes
 the private hosting baseline and executes/verifies this routine role. Its preflight mode
 checks prerequisites before publication. The manual steps below remain the fallback.
@@ -89,9 +94,7 @@ must not keep using a stale version entry bundled in its own build.
 
 To change names, descriptions or add known servers, edit
 `davve-srv/ansible/roles/wake_velocity/templates/servers.json.j2`
-and rerun deployment; no Wasm rebuild is needed. `web/servers.json` remains a local fixture/
-example directory. Custom launchers can use it by setting `boatServerListUrl: 'servers.json'`
-or omitting that setting. No accounts or dynamic registry service is required.
+and rerun deployment; no rebuild is needed. No accounts or dynamic registry service is required.
 
 ## Router and network
 
@@ -156,6 +159,9 @@ Check from a separate internet connection: an on-LAN public-address test depends
 hairpin NAT and does not qualify a residential WAN path.
 
 ## Standalone controller deployment (legacy)
+
+**Historical, does not run from this tree:** `tools/build_winterfell_web.sh` and the browser sources were
+removed in RE5.2. `deploy/` is kept for reference.
 
 From the Proteus repository root, activate the pinned Emscripten SDK as described in
 [the browser guide](WEB_BUILD.md), then build the released-core browser UI and deploy using

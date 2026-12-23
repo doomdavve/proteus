@@ -17,9 +17,9 @@ the detail; where plans disagreed, the entry with the newer date was used.
 
 | Area | Open loop (human check or unfinished step) | Since | Owner |
 | --- | --- | --- | --- |
-| Developer tools | User review of the catalogue and its examples, then merge; C tool `--help` and one raylib exit plan line wait for RE3 | 2026-12-21 | [tools plan](TOOLS_STUDIO_PLAN.md#leftovers) |
-| Adaptive music | Required pinned SDK setup and runtime/tool packaging completed; Windows production admission, browser/Wasm checks, live game cue listening and AM4–AM5 remain with the music owner | 2026-12-03 | [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md), [SDK integration](SUNVOX_INTEGRATION_PLAN.md) |
-| Touch title | Large-row touch title in [PR #235](https://github.com/doomdavve/proteus/pull/235); physical iPhone/Android review, NAME/ADDRESS text entry, browser/Android back and the in-game pause menu remain open | 2026-11-28 | [touch menu plan](TOUCH_MENU_PLAN.md) |
+| Developer tools | User review of the catalogue and its examples, then merge; C tool `--help` | 2026-12-21 | [tools plan](TOOLS_STUDIO_PLAN.md#leftovers) |
+| Adaptive music | Required pinned SDK setup and runtime/tool packaging completed; Windows production admission, live game cue listening and AM4–AM5 remain with the music owner | 2026-12-03 | [adaptive music plan](ADAPTIVE_MUSIC_PLAN.md), [SDK integration](SUNVOX_INTEGRATION_PLAN.md) |
+| Touch title | Large-row touch title in [PR #235](https://github.com/doomdavve/proteus/pull/235); its only user, the browser client, was removed 2026-12-23: decide whether the touch layout goes too | 2026-11-28 | [touch menu plan](TOUCH_MENU_PLAN.md) |
 | Procedural world | New-coast generator: G0 contract, G1 atlas and the G1b dressed pilot (seed 5: village, marina, fishing harbour, boathouses, docking craft) accepted by the user. G2a coarse navigation over 100+ seeds and G2b exact checks plus GPU drives on four seeds are implemented (user review owed); G3 site discovery, G4a berths/multi-stop services and G4b generated voyages are implemented and verified; the user accepted G4 2026-11-30; G5 delivery decided 2026-11-30: offline packs, native first; G5 in progress (G5i world registry implemented, next G5j seed selection). Generated voyages reuse shared marina services; runtime is optional. | 2026-11-30 | [Skerry Reach plan](PROCEDURAL_WORLD_PLAN.md#invented-coastlines--plan-requested-2026-11-28) |
 | Themed worlds | Lofoten now includes the approved [full range](LOFOTEN_PROMOTION_PLAN.md) in the native title's PLACE row. The [single peak](NATIVE_TERRAIN_PLAN.md) and [range replay](LOFOTEN_RANGE_PLAN.md) remain available on the [original pack](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds). All three Lofoten terrain variants use the [native terrain generator](NATIVE_TERRAIN_CONSOLIDATION_PLAN.md). The default pack includes the approved [Saltvik showcase](SALTVIK_PLAN.md) and a [fishing trip and catch delivery](LIVING_SALTVIK_PLAN.md) ready for user review. The Lofoten milestone remains open and G5j seed selection stays paused. | 2026-12-18 | [themed worlds plan](THEMED_WORLDS_PLAN.md) |
 | Living harbour | The [Saltvik crew and catch](LIVING_HARBOUR_PLAN.md), skiff and replay follow the same fishing decisions. Local verification is complete. User review remains open. | 2026-12-19 | [Fishing decisions](FISHER_PLAN.md) |
@@ -46,7 +46,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Göteborg landmarks | OSM landmarks (A3.5d) and hand-authored/skyline steps after the river kit | 2026-10-27 | [adventure steps](FREE_RIDING_ADVENTURE_FIRST_STEPS.md#landmark-backlog-2026-10-27) |
 | Controls | Pedal controls are on `main`; the human feel review is still open | 2026-10-26 | [pedals handoff](CONTROLS_PEDALS_HANDOFF.md) |
 | Living city | Step 06 people and cyclists; perched gulls | 2026-10-31 | [living city plan](LIVING_CITY_PLAN.md) |
-| Platforms | Human checks on macOS 13, Windows and Linux builds, browsers and physical devices | 2026-10-24 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md), [web](WEB_BUILD.md) |
+| Platforms | Human checks on macOS 13, Windows and Linux builds | 2026-10-24 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md) |
 | Releases | v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
 
 ## Raylib exit planning
@@ -63,8 +63,9 @@ ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 
 files and audio) is complete, native only: the game runs on SDL3 +
 `SDL_GPU` alone, RE4.2 moved its sound and SunVox music to SDL3, and RE4.3a dropped XM and raylib from the
 game. RE4.3b removed the last XM music together with the dance study, which the user retired on
-2026-12-23. RE5 (removing the dependency) has started; Windows and Linux are open. The browser
-build does not work on `main`. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
+2026-12-23. RE5.2 removed raylib, the OpenGL renderer and the browser
+client; qualification (RE5.3) is next, and Windows and Linux are open. The next release waits for the
+hosting role to stop building the browser client. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 
@@ -261,7 +262,7 @@ and broader network/platform qualification remain open.
 | [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI; the game now uses SDL3 with Direct3D 12, not yet compiled or run on Windows | Verify the current Windows workflow and launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
 | [Linux builds](LINUX_BUILD.md) | The game uses SDL3 with Vulkan (Wayland or X11), not yet compiled or run on Linux; Weston/Xvfb CI checks rewritten for it | Run Linux qualification for the SDL build and both smoke checks, review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
 | [Automated releases](RELEASES.md) | Release command builds/tests, publishes, verifies downloads and updates/deploys the hosting baseline; preflight and verification-only modes, retry evidence and offline failure guards | v0.0.31 published and deployed to Winterfell (2026-11-14): 560 CPU tests, native archive checks and browser/native joins passed (v0.0.28 the same day); earlier: v0.0.24 end to end (2026-11-01), 343 CPU tests, download checks, Mac package demo, native/browser joins and three-engine plugin qualification (retry, Firefox deadline still open) passed; next: human input/audio and wider network review ([status](RELEASES.md#status-and-verification)) |
-| [Browser boating](WEB_BUILD.md) | [Screenshot/PLAY landing page, footer repository link and in-game fullscreen](WEB_BUILD.md#minimal-landing-page-2026-11-01); shared title, saved setup/settings (including multiplayer smoothing), P/Escape menu and return-to-title; optional WebRTC client and native endpoint alongside ENet; [canvas touch/tilt controls with multi-touch holds, phone-sized targets and adaptive portrait viewport](WEB_BUILD.md#canvas-touch-controls-2026-11-04), plus Home Screen presentation | Chrome/SwiftShader fullscreen P-menu/capture check passes (2026-10-28; [evidence](TITLE_SCREEN_PLAN.md#fullscreen-menu-shortcut-2026-10-28)); title/persistence/repeated-session and mixed native/browser free/deathmatch/race automation pass (2026-10-25); canvas touch controls user-accepted on iPhone 17 Pro over local HTTP (2026-11-04); next: physical portrait/tilt/Android/Home Screen review, real impairment, other physical devices, Firefox/Safari, tab suspension and public WSS/ICE/TURN qualification; [status and limits](WEB_BUILD.md#webrtc-rooms) |
+| [Browser boating](WEB_BUILD.md) | Retired 2026-12-23 with the OpenGL renderer; the published pages stay at v0.0.33 | None; a WebGPU client needs its own decision |
 
 These are separate work tracks, not a single execution queue. A next task in one plan
 does not authorize advancing every plan. Use the requested track's scope and acceptance checks.
@@ -303,7 +304,7 @@ does not authorize advancing every plan. Use the requested track's scope and acc
 - [Harbor traffic](HARBOR_TRAFFIC.md): travelling craft, ferry, routes, moving contacts, and visual wakes.
 - [Music workflow](MUSIC.md): the game's SunVox packages, authoring, validation and runtime selection.
 - [Windows builds](WINDOWS_BUILD.md), [macOS app builds](MACOS_BUILD.md),
-  [automated releases](RELEASES.md), [browser boating](WEB_BUILD.md),
+  [automated releases](RELEASES.md),
   and [Emacs setup](emacs.md).
 - The original waterfront plan, Eriksberg survey, living-city baseline audit, GPU migration plan
   and soundtrack plan described the removed demo and were deleted on 2026-10-25; read them in the

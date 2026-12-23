@@ -130,7 +130,7 @@ water, with a low quay, two block clouds and short horizontal reflections. Six f
 colours retain the daylight scene's feel at Home Screen and favicon sizes. The opaque
 square has no baked-in rounded corners. This supersedes the original dark boat icon.
 
-[`web/icon.svg`](../web/icon.svg) owns the artwork. The existing launcher and manifest
+[`wake-velocity.svg`](../assets/icons/wake-velocity.svg) (then `web/icon.svg`) owns the artwork. The existing launcher and manifest
 consume regenerated 180/192/512 px PNGs. A 1024 px master, multi-size Windows ICO and macOS
 ICNS are available in [`assets/icons`](../assets/icons/README.md), with a shared SVG export
 command. Desktop package integration is a future step; existing native packages do not yet

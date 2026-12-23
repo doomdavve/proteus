@@ -5,8 +5,9 @@
 
 ## Start playing
 
-[Play in your browser](https://doomdavve.github.io/proteus/) or download a native build
-from [Releases](https://github.com/doomdavve/proteus/releases/latest).
+Download a build from [Releases](https://github.com/doomdavve/proteus/releases/latest). An older
+[browser version](https://doomdavve.github.io/proteus/) (v0.0.33) is still online but gets no updates;
+this guide describes the native game.
 Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md).
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
@@ -18,7 +19,7 @@ to choose from a list. BACK or Escape saves the choices and returns to the previ
 FRAME RATE sets a target for native gameplay in solo and rooms. SYNC follows the display
 (default). Choose 60 or 120 to request that many frames per second with sync off. UNCAPPED
 removes both limits and can draw more power. Actual rates depend on the machine and scene.
-The title stays synced and the browser controls its own pacing.
+The title stays synced.
 
 LIGHTING cycles DAY
 (the default), SUNSET, DUSK, then 00:00 through 23:00 with Left/Right, Enter or a click.
@@ -77,8 +78,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 Holding both thrust directions selects neutral. Reverse power is weaker than forward;
 Shift selects 5% power in either direction. Outside the console, scrolling is unassigned and R does nothing.
 
-The live console is available in native solo free boating and voyages and desktop browsers with a
-physical keyboard, including release builds. Its first opening shows a boat logo, build version and
+The live console is available in native solo free boating and voyages, including release builds. Its first opening shows a boat logo, build version and
 quick help. The panel uses the smallest bundled m3x6 pixel face, natural letter spacing and
 crisp integer scaling. Only the boat drawing uses fixed-width cells. The translucent panel shows
 the world beneath it; GPU rendering adds a light background blur while the text stays sharp. It takes typed input while the world keeps running with a neutral helm. A plain line
@@ -104,18 +104,15 @@ While the console is open:
 Completion first expands a shared prefix, then cycles command names; Lua and arguments stay
 untouched. Copy keeps the original output lines, without display wrapping. These shortcuts copy output even
 while a command is being edited; mouse text selection is not available. Multiline, unsupported
-character and oversized pastes are rejected without changing the input. Clipboard refusal in a
-browser is shown in the console footer. `/clear` clears output and the copy buffer, preserving
+character and oversized pastes are rejected without changing the input. `/clear` clears output and the copy buffer, preserving
 command history. Scrollback retains 200 logical lines and history retains 16 commands.
 
 Mouse steering captures the pointer. Move horizontally to turn the wheel, then stop
 moving to hold its setting; move back to straighten it. The wheel needle shows the actual
-steering angle. Help, menus and loss of focus release capture. In a browser, click the
-canvas after resuming to recapture; use keyboard steering if capture is unavailable.
+steering angle. Help, menus and loss of focus release capture.
 
 Solo play pauses in help/menu or on focus loss. Multiplayer continues and your boat
-idles with neutral thrust and centred steering. Use P for the browser menu because
-Escape may also leave fullscreen. Return to the title or leave a room through the menu.
+idles with neutral thrust and centred steering. Return to the title or leave a room through the menu.
 
 A brief Backspace tap does nothing. Releasing the key, opening help/menu or losing focus
 cancels the reset hold. A reset centres steering and selects neutral. Bad landings can
@@ -141,7 +138,7 @@ jetties; leave room for their solid hulls. A day/night cycle takes 15 simulated 
 pauses with the world; select a fixed LIGHTING choice or use `--daylight day` to hold the light.
 This first procedural location is solo free boating, with a fixed baked seed; it has no
 work jobs or multiplayer rooms. See [the world guide](PROCEDURAL_WORLD.md) for the generation
-recipe and alternate-seed review commands. Public downloads and the hosted browser change
+recipe and alternate-seed review commands. Public downloads change
 only when a release containing this work is published.
 
 The native game also lists generated worlds on PLACE, after the built-in ones, from its
@@ -302,7 +299,7 @@ unfinished attempt but preserves your last completed run and personal best.
 | Click/drag replay timeline | Seek and pause |
 | [ / ] or , / . | Slower/faster solo simulation or replay, from ¼× to 8× (`,` `.` and the typed brackets work on any layout, e.g. Swedish AltGr+8/9) |
 | \ or 0 | Restore 1× |
-| F11 | Toggle borderless fullscreen (also in the Escape menu); not in the browser |
+| F11 | Toggle borderless fullscreen (also in the Escape menu) |
 | Backslash | Restore normal speed |
 
 Use the menu's RESTART RUN to leave replay; Backspace reset is inactive during playback.
@@ -331,17 +328,9 @@ incompatible or damaged runs are ignored with a message. A failed save preserves
 in memory. Recording is limited to ten minutes; longer runs can finish but cannot replace
 recorded bests. See [import/export commands](COMMAND_LINE.md#courses-and-recordings).
 
-Browser saves are local to the browser and site through IndexedDB. Clearing site data
-removes them, and they do not sync with native saves. Play still works if durable storage
-is unavailable. The browser page does not expose local recording import/export.
-Development browser builds also offer an opt-in [PLUGIN VOYAGE source-bundle panel](PLUGIN_API.md#browser-source-bundles-p43)
-for solo outer-map descriptors: import/edit source, stage it, then play; live route/water edits
-wait for Apply, with Undo available. Opening the panel pauses solo input. Export preserves
-source; storage denial is reported, and restored source requires validation before play.
-
 ## Multiplayer
 
-Rooms support up to four players. Native and browser clients must match the room's
+Rooms support up to four players. Clients must match the room's
 protocol and physics versions; use matching releases when playing together.
 
 - **Free boating:** share the water, collide and jump each other's wakes.
@@ -371,9 +360,6 @@ and joining instructions. Native clients can also select a discovered LAN room o
 ADDRESS and CONNECT with `HOST:24680`. Left/Right cycles available rooms. The title has
 no token field; use `--token` from the terminal for token-protected rooms.
 
-Browsers join WebRTC-enabled rooms; they cannot discover LAN rooms or host an authority.
-See [browser multiplayer](WEB_BUILD.md#webrtc-rooms) for setup and limits.
-
 ### Hosting from the game
 
 On native builds, choose MULTIPLAYER → HOST A ROOM, select MODE (FREE BOATING, DEATHMATCH,
@@ -385,19 +371,9 @@ Velocity through the firewall. The room closes when you leave, quit or crash; CL
 ends it for everyone. Friends on the same network choose its LAN entry or join with
 `--connect HOST:24680`. Guest-network isolation, firewalls and VPNs can prevent discovery.
 
-Internet hosting needs UDP port forwarding or a VPN for native clients. Browser access
-needs the optional WebRTC endpoint. Native transport has no automatic NAT traversal,
+Internet hosting needs UDP port forwarding or a VPN for native clients. Native transport has no automatic NAT traversal,
 transport encryption or player accounts. See [server commands](COMMAND_LINE.md#rooms-and-scripted-clients)
 and the [hosting guide](MULTIPLAYER_HOSTING.md) for operator setup.
-
-## Phones and tablets
-
-The browser draws Forward/Reverse and left/right touch controls inside the game. Hold a
-pedal and a steering control together; release the pedal for neutral. Optional TILT steering
-and MENU are also in the game. Use MENU to recover or return to the title. Tilt requires HTTPS
-and permission; recenter after rotating. On iPhone, Safari's Share → Add to Home Screen → Open as Web App
-provides more screen space. Mobile weapons, replay controls and text editing remain
-limited; see [mobile controls and qualification](WEB_BUILD.md#mobile-controls-and-iphone-presentation-2026-10-28).
 
 Authority developers can capture a hosted session with `boat_server --record PATH` and inspect
 it with the headless reconstruction tool; see [session recordings](SESSION_RECORDING.md).

@@ -69,18 +69,13 @@ camera bounds.
 `boat_plugin_session.harbor_appearance_edits`, `boat_plugin_stage` and `wake_command` exercise
 the actual session, isolated worker and console Apply/Undo paths. Room definition-size and
 contact/prediction checks carry customized hulls; source/catalog equality covers bundled data.
-The optional browser authoring checker now includes M2 name/dimension edits, Undo/export and
-a large source reply. See [the owning result](MARINA_AUTHORING_PLAN.md#m2-implementation-status--2026-11-03)
+See [the owning result](MARINA_AUTHORING_PLAN.md#m2-implementation-status--2026-11-03)
 for actual verification and remaining human/platform limits.
 
 P4.9 `boat_plugin_eval` checks the bounded objective worker protocol against the native
 transaction engine: canonical state, lossless wide integers, exact framing, capacities,
-protected fields and stale/malformed replies. `web_plugin_author` includes the module bundle (version 2) and source-image checks, among them the golden image vector shared with `boat_plugin_modules` and `test_plugin_author.py`, and virtual-time
-objective transport reuse, cancellation, late watchdog/result and failure checks. The optional
-three-engine `check_web_plugin_author.py` also runs `check_web_plugin_objective.py` for browser
-init/update/timers, simulation gating, recovery events, migration/Undo/cancel/restart, failure,
-timeout/freeze and repeated-session cleanup. Delivery timings and worker Wasm linear memory are
-evidence, not asserted performance budgets; physical devices and process memory remain open.
+protected fields and stale/malformed replies.
+The browser's half of these checks went with the browser client ([RE5.2](RAYLIB_EXIT_PLAN.md)).
 See [P4.9](PLUGIN_PLAN.md#p49-result-2026-10-30).
 
 P3.1 `boat_plugin_state.*` covers fresh-instance objective callbacks, canonical integer state,
@@ -151,8 +146,7 @@ requests covered by these filters.
 ### Routine CI budget
 
 Routine native PR and `main` jobs have a **three-minute job timeout**, including checkout,
-dependency setup, configuration, compilation and tests. Browser authoring PR jobs have the
-same cap. GitHub queue/runner allocation time is outside the job timeout. Each native test
+dependency setup, configuration, compilation and tests. GitHub queue/runner allocation time is outside the job timeout. Each native test
 step has a one-minute cap, fails on the first failure, and writes JUnit results.
 JUnit artifacts are uploaded only on failures; passing runs retain their logs and timings. Older PR
 revisions are cancelled when a newer revision is pushed; release jobs are not cancelled.
@@ -181,8 +175,7 @@ integration, benchmarks, desktop-startup qualification and package/relocation/si
 Those tests remain in local `ctest --preset full`. Native manual dispatch runs the existing
 broader qualification paths; tagged release calls retain macOS/Windows packaging and their
 existing longer timeouts. Linux manual dispatch retains the full CPU suite, benchmarks and
-Wayland/X11 smoke checks. Browser manual qualification keeps its three-engine checks and
-30-minute limit. PR/main jobs no longer produce native download packages; use release or
+Wayland/X11 smoke checks. PR/main jobs no longer produce native download packages; use release or
 manual qualification when a package is needed. The native macOS and Windows qualification lanes
 also run nightly from `main` (03:00/03:30 UTC) so slow-lane regressions surface within a day
 instead of at the next release tag; v0.0.32's qualification failures built up unseen that way.
@@ -206,14 +199,13 @@ production authoring deadline; result and artifact equality remain required.
 
 The checkout includes the unmodified Lua source archive in `third_party/lua`. The shared
 `cmake/LuaSource.cmake` declaration extracts that local archive with the published SHA-256
-check, including in fresh native and browser builds. Lua requires neither lua.org access
+check, including in fresh builds. Lua requires neither lua.org access
 nor an Actions cache. Existing `FETCHCONTENT_SOURCE_DIR_LUA` overrides remain available.
 The archive's provenance, license and upgrade procedure are in
 [the vendor guide](../third_party/lua/README.md).
 
-Raylib/ENet Git fetches, libcurl and SDKs still require their existing setup/network access.
-Older release tags retain their original Lua fetching behaviour. The browser authoring path
-filter includes both the Lua declaration and archive so dependency updates trigger its build.
+ENet's Git fetch, SDL3's archive, libcurl and SDKs still require their existing setup/network access.
+Older release tags retain their original Lua fetching behaviour.
 Implementation/evidence: [dependency availability plan](DEPENDENCY_CACHE_PLAN.md).
 
 2026-11-03 workflow filter follow-up: PR #135 included `tools/windows/README.txt` and therefore
@@ -321,19 +313,10 @@ with both float and quantized rates, sustained target holding and virtual networ
 checks. Relative mouse mapping covers accumulated movement and lock reversal; scroll thrust
 covers fractional/multiple-step input, neutral crossing and overscroll reversal; held-key thrust
 covers the 0.5 s repeat, re-press and limits. See [the HUD guide](BOAT_HUD.md) for power
-settings, visual fixtures and the remaining manual checks. When Node.js is installed,
-`web_mouse_controls` runs the browser event-contract tests without a browser.
-`web_console_controls` (`cpu;quick`) checks console clipboard writes, paste events, focus and
-queued Tab/Shift+Tab input; run it directly with `node tests/web/test_web_console_controls.cjs`.
-`wake_command` covers the headless editor, completion and command semantics. Real Wasm
-checks use the opt-in [Playwright command](WEB_BUILD.md#mouse-and-scroll-qualification-2026-10-24).
-`web_rtc_transport` checks browser network bounds and reconnect callbacks; `boat_net_mux`
-checks colliding peer IDs, routing and disconnect isolation across two transports. Browser
-title/persistence and mixed WebRTC/ENet gameplay use the opt-in
-[title and multiplayer checks](WEB_BUILD.md#webrtc-rooms), with the optional native endpoint.
-`web_server_directory` checks fetched known-server schema, version matching, refresh and
-failure behavior under Node. The opt-in [directory browser check](WEB_BUILD.md#known-browser-servers-2026-10-26)
-joins the named room without typing and can simulate a failed list with manual fallback.
+settings, visual fixtures and the remaining manual checks.
+`wake_command` covers the headless editor, completion and command semantics.
+`boat_net_mux`
+checks colliding peer IDs, routing and disconnect isolation across two transports.
 
 ## Lanes, cases and timing
 
@@ -629,8 +612,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   session with identical input to Långedrag and compares the boat, the water and every voyage
   field at each tick. The `wake_velocity_plugin_*` tests render a CPU frame with the plugin and
   check that `--plugin` is refused with a room, the course, another location or a missing package.
-  The browser evaluates objectives only on its local authority's isolated worker; the
-  `boat_local.isolated_*` cases check that path natively over a C model of the worker.
+  The `boat_local.isolated_*` cases check an authority whose objective runs on an isolated worker,
+  over a C model of it. Only the removed browser client used that path.
 - `boat_plugin_catalog` (PD1/PD5) decodes every generated entry and proves it equals evaluating
   its embedded source, that the basin-free, outer-voyage and time-trial defaults equal
   the shipped `proteus_boat_fixtures` values, and that catalog decoding creates no Lua state (the
@@ -751,26 +734,17 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
 - `boat_core_boundary` runs `tests/lint/check_core_boundary.py` over the core sources and archive,
   `boat_net_boundary` does the same for the core and net libraries together, and
   `boat_core_boundary_self_test` (`quick`) runs its `--self-test`.
-- `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
-  `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
-  include or symbol dependencies across the listed raylib-free library and executable targets, and
-  to keep raylib and OpenGL headers out of the native game's sources and raylib, GLFW and XM decoder
-  code out of the built game.
+- `retired_dependencies` (`quick;ci`) and `retired_dependencies_self_test` (`quick`) run
+  `tests/lint/check_retired_dependencies.py`: no C include of raylib, GLFW, OpenGL loaders or
+  Emscripten, no Emscripten macro, and none of those names in the CMake files. Comments may
+  mention them.
 - `sdl_audio` (`audio;quick`) runs `validate_sdl_audio`: the playback device module on SDL's dummy
   driver. It covers queue refills, pulled sources, pausing and removal against the device thread,
   reopening, and no device. Sample checks read the streams directly, so they need no real time.
-- `platform_bridges` runs `tests/lint/check_platform_bridges.py`: inline JavaScript (`EM_JS`,
-  `EM_ASM`, `emscripten_*run_script*`) lives only in CMake-selected `*_web.c` backends or in the
-  listed legacy files, each at exactly its recorded count; files migrated onto an application
-  service (title, game, input, console, plugin glue) do not reach its backends directly; and
-  the build files name `*_web.c` sources only in EMSCRIPTEN branches or in its allowlisted
-  native test targets (`validate_boat_plugin_stage_web`). `platform_bridges_detects` is its
-  negative control.
 - `plugin_stage_backend` runs `tests/lint/check_plugin_stage_backend.py`. With comments and string
   literals blanked, common plugin staging (`boat_plugin_stage.c` and its headers) includes no
-  OS/browser header and names no listed process, handle, Emscripten or platform-macro
-  identifier. Each platform backend includes none of a listed set of other platforms' headers,
-  only staging, its backends and `validate_boat_plugin_stage_web` include the private backend
+  OS header and names no listed process, handle or platform-macro identifier. Each platform backend includes none of a listed set of other platforms' headers,
+  only staging and its backends include the private backend
   header, and `proteus_plugins` lists each backend once. `plugin_stage_backend_self_test` (slow
   lane) plants each violation in a temporary copy and checks that it is caught.
 - `boat_fleet` runs `validate_boat_fleet` (multiplayer M2 fleet step, contacts, spawns and
@@ -833,7 +807,7 @@ cmake -S . -B build -DPROTEUS_OPTIMIZE_TESTS=OFF
 cmake --build build -j
 ```
 
-Clang/GCC builds, raylib included, compile with `-ffp-contract=off` (since 2026-10-26), so no
+Clang/GCC builds, dependencies included, compile with `-ffp-contract=off` (since 2026-10-26), so no
 compiler fuses multiply-adds on its own and the `boat_map` and `city_dressing` digests match
 between Apple Silicon macOS and x86-64 Linux. Explicit `fma()` calls are unaffected. MSVC does
 not contract by default.
@@ -1210,19 +1184,8 @@ each rule rejects a known violation, and `boat_core_boundary_self_test` exposes 
 python3 tests/lint/check_core_boundary.py --self-test
 ```
 
-`raylib_free_targets` (`tests/lint/check_raylib_free_targets.py`, `quick;ci`) verifies at
-configure and test time that `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`,
-`proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
-`proteus_image`, `proteus_bmfont`, `proteus_boat_drive`, `proteus_local_drive`,
-`proteus_wake_objective`, `boat_server`, `boat_bot`, `water_atlas_bake`, `ambient_bake` and the
-other targets it lists carry no direct or transitive `raylib` link dependency, no raylib include directory
-or header include, and no raylib/raymath/OpenGL/Cocoa/X11/Wayland binary dependencies when built
-artifacts and `nm`/`otool`/`ldd` are present (missing unbuilt tool artifacts are skipped so the
-bounded `ci` target passes on all platforms). `raylib_free_targets_self_test` (`quick;ci`) runs
-its `--self-test`.
-
 The source gates discover every C source and header recursively in `src/core/` and `src/net/`,
-independently of CMake registration. Net excludes only the named ENet, RTC and web transport
+independently of CMake registration. Net excludes only the named ENet and RTC transport
 pairs at its module root; nested files are still checked. The checker self-test plants an
 unregistered nested header violation and a nested transport-name violation.
 
@@ -1368,16 +1331,6 @@ This guards against the skin mesh's normalization cancelling the hull pose scale
 gate renders the aft camera at three headings, checks that only trailing boats appear, verifies
 starboard placement after mirroring and confirms read-only fleet state.
 
-For a display-free WebGL2 comparison of both production radial shader recipes:
-
-```sh
-python tests/web/check_web_combat_wave.py
-```
-
-This optional command needs Playwright and Chrome; its float probes independently check height,
-gradient and vertical speed. `check_web_multiplayer.py --mode deathmatch` also exercises gun and
-numbered grenade commands, page reception and captures the weapon HUD and burst over WebRTC.
-
 Current automated/manual evidence and unavailable platform checks belong to the
 [deathmatch owner](DEATHMATCH_PLAN.md#weapon-milestone--2026-10-26-superseded-rules-historical-evidence).
 
@@ -1398,11 +1351,7 @@ malformed/oversized output, syntax failure and the live F5/completion adapter. I
 completion loops await an external event; CTest supplies the failure deadline. No simulated
 clock is advanced to wait for a child. See [live descriptor staging](PLUGIN_API.md#live-descriptor-staging-p42).
 It also covers console queries: answer, syntax error, the exact five-second deadline, cancel and
-worker faults. `boat_plugin_stage_web` (quick) compiles the real common staging and browser
-backend natively against a C model of the page transport, runs workers in process and uses
-virtual time. It covers the empty-host launch receipt, rejected race/match packages, the 15 s
-query deadline message, job release after failed or unreadable queries, and replies at the
-160 KiB bridge limit. It does not run the page's JavaScript or a real Web Worker.
+worker faults.
 
 P4.5 adds `boat_plugin_capture` (native, slow render lane): the same script with `--game`
 runs real CPU captures of every outer anchor, repeatable pinned evidence, a rejected candidate and
@@ -1435,51 +1384,15 @@ the copied tool from another directory (capabilities, anchors, validate of every
 no bytecode cache, refusal of an unknown layout). Only the render lane, with `--game`, adds a
 capture. See [packaged authoring tools](PLUGIN_API.md#packaged-authoring-tools-p47).
 
-P4.3 adds `web_plugin_author` (Node, CPU quick lane): portable bundle/UTF-8 byte caps, immutable
-framing, bounded worker lanes, one-use receipts, stale epochs, virtual deadlines, cancellation,
-late output and worker/exit/framing faults. PD4 adds `web_plugin_wire` (quick), which fails if
-`web/plugin_author.js`'s wire magic differs from `BOAT_PLUGIN_WIRE_VERSION`, and extends the Node
-contract with scene and free/course imports plus room-kind rejection. `tools/package_web.py`
-runs `tools/check_web_wasm.py` on every packaged site: the game Wasm must lack Lua parser/VM
-strings, with `plugin_stage.wasm` as the positive control. The opt-in
-`python3 tests/web/check_web_plugin_author.py --browser chromium --url http://127.0.0.1:8000/ --output build-web/plugin-browser-check`
-(also `firefox` or `webkit`) drives an actual served Wasm build through bundle export/import (including a modules package),
-capability rejection, scene/free/course staging and launch, repeated worker validations, launch,
-live rename and syntax failure, held water Apply/Undo, stale output, cancellation, navigation
-mid-validation, repeated source restore/revalidation and storage denial. On Chromium it also
-freezes the tab mid-validation.
-The authoring check also launches `marina-route-demo` through the real worker/staging wire,
-holds a dwell-time edit for Apply, and restores the prior route revision with Undo/Apply.
-It awaits the asynchronously loaded outer scenery before editing the route.
-The title check covers the bundled Harbor life catalog session, the desktop console
-query/export/live-edit path and the absence of a worker in a normal session.
-It awaits application/worker conditions; the only fixed waits are the freeze durations themselves.
-The browser PR workflow runs the Node contracts and packages the Wasm build. Full three-engine
-qualification is manual-only; dispatch it for browser/plugin lifecycle changes and before a
-release, using `gh workflow run web-plugin.yml --ref BRANCH`. It is not run on ordinary pushes
-to `main`. Superseded PR builds are canceled. The [browser guide](WEB_BUILD.md#plugin-source-bundles-p43) owns setup/limits.
-
 ## Authority hunt checks
 
 `boat_room_objective.four_crews` drives the bundled hunt over the memory transport with four
 crews on lossy, duplicating, reordering links: two joiners during play, a fifth refused as full, a
 leaver replaced in its slot with a zero score, and a completed hunt restarting for everyone. After
 the links settle, every client's mirrored HUD equals the authority's. It does not cover server tick
-cost, the web build or WebRTC. `boat_room_objective.revision_waits_once` offers a changing
+cost or WebRTC. `boat_room_objective.revision_waits_once` offers a changing
 candidate file to an occupied room on the virtual clock and requires one "waits for an empty
 room" line per pending revision.
-
-### Browser hunt case and old-bundle rejection
-
-`python3 tests/web/check_web_multiplayer.py --mode hunt` (opt-in; Playwright, Chrome, a served Wasm
-build and a WebRTC-enabled native build) starts a free `outer` room running `proteus.outer-hunt`,
-one native `boat_bot` and one browser player, runs the usual drive/reset/leave/rejoin sequence and
-then requires the bot's mirrored HUD to show `CREW 2` and the server to have printed objective
-rows. `--old-url URL` additionally opens a bundle built from an older commit (serve it on another
-port) and requires the page to report `Cannot join` without joining and the room to count a
-`rejected: version=1` (the old client cannot decode the Reject). Passed on 2026-11-14 (Chrome,
-Apple M1 Max, Emscripten 6.0.12, old bundle `v0.0.25`); only that platform has been run. Commands are in
-the [browser guide](WEB_BUILD.md#hunt-case-and-old-bundle-rejection-p5h).
 
 ### Server tick cost (manual, real time)
 
@@ -1496,41 +1409,8 @@ clients). Results are recorded in the [P5 plan](PLUGIN_P5_PLAN.md#p5h-measuremen
 
 ### Manual play checks (P5)
 
-Both need a Wasm build or two native games; no check here is accepted until the user reports it.
-
-**Play check 2: one native and one browser player on a local WebRTC room.** Build once (C++
-compiler and OpenSSL needed; first configure fetches libdatachannel; the Wasm build needs the
-pinned Emscripten, see [WEB_BUILD.md](WEB_BUILD.md#build-and-deployment)):
-
-```sh
-cd <worktree>
-cmake -S . -B build-rtc -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_WEBRTC=ON
-cmake --build build-rtc --parallel --target boat_server boat_bot wake_velocity
-source ~/src/emsdk/emsdk_env.sh   # activate first if needed: ~/src/emsdk/emsdk activate "$(cat web/emsdk-version)"
-emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=MinSizeRel
-cmake --build build-web --target web --parallel
-```
-
-Then, in three terminals from the worktree root:
-
-```sh
-# 1. the room (ENet 24680 for native, WebRTC signalling 24682 for the browser)
-./build-rtc/boat_server --bind 127.0.0.1 --port 24680 --rtc-port 24682 --no-lan --mode free --location outer --package proteus.outer-hunt
-# 2. the browser build
-python3 -m http.server 8000 --directory build-web/site
-# 3. the native player
-./build-rtc/wake_velocity --connect 127.0.0.1:24680 --name native
-```
-
-In Chrome open `http://127.0.0.1:8000/`, press PLAY, choose MULTIPLAYER, edit the URL to
-`ws://127.0.0.1:24682` and CONNECT (do not use the default hosted server). Pass when: (1) both
-players are in the room and each sees the other boat; (2) both HUD panels list `CREW 1` and
-`CREW 2` and the same `HUNT` value, and the minimap shows five marks; (3) driving each boat into
-a mark raises only that crew's count on both screens within about a second; (4) when both crews
-have all five marks the hunt restarts and both counts return to 0; (5) closing the browser tab
-removes `CREW 2` from the native HUD and the server prints a crew-left row; (6) the server
-terminal shows no `faults` or errors (Ctrl+C prints the summary). Report any stutter, missing
-mark ring or HUD disagreement.
+This needs two native games; it is accepted only when the user reports it. (Play check 2, a native and
+a browser player, went with the browser client.)
 
 **P5f moved-mark check: a mark moved in a hosted hunt reaches game clients as a revision.** The
 revision commits only when the room is empty, then the hunt restarts:

@@ -239,8 +239,6 @@ by slot. `--soundtrack auto|off` selects local music (default `auto`): the
 room's, plugin's or world's own cue, else A little boat. The retired names `a-little-boat` and
 `acid-wake` still work as `auto`, with a notice. `--mouse-steering`
 starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md).
-Browser packaging includes the required SunVox runtime and notices from the configured SDK;
-`tools/package_web.py --sunvox-sdk DIR` overrides that path. See [music setup](MUSIC.md#sunvox-build-dependency).
 
 ### Bundled packages
 
@@ -256,8 +254,7 @@ default for the basin and `archipelago` is free boating, for `outer` the Långed
 `--course` the basin time trial. `--package ID` selects another bundled package, which must
 belong to the session's location and mode (for example `proteus.harbor-life` on `outer`).
 Launching a package starts no Lua VM, polls no files and shows no authoring panel. There is no
-compiled-content switch: every solo session takes this path. Browser solo sessions use the same
-catalog, built into the game Wasm; rooms receive their definition as data. An unknown ID, or a
+compiled-content switch: every solo session takes this path. Rooms receive their definition as data. An unknown ID, or a
 package for another location, fails with an explicit message. The title's single-player
 panel selects Standard, Harbor life, the Grodan tour or the canal tour for `outer` on native and
 web builds. Both tours are `proteus.grodan`: the Grodan tour always uses the Grodan, as
@@ -290,8 +287,7 @@ events and command traces. Ticks default to 120/360, within 0..72000. See the
 [migration/review contract](PLUGIN_API.md#live-migration-and-review-p33b) for inputs and limits.
 
 CLI voyage, free and course packages select their own location and run in native solo play.
-The browser offers [descriptor source bundles](PLUGIN_API.md#browser-source-bundles-p43)
-through its PLUGIN VOYAGE panel, including free/course kinds and authored scenes. Saving
+Saving
 reloads the package; F5 reloads now, F6 undoes/discards and F7 applies a pending migration or restart.
 Invalid edits leave the running descriptor intact. Packaged plugin examples live under
 `assets/plugins/`; copy one somewhere writable to edit it. Packages also ship the
@@ -304,8 +300,7 @@ Eriksberg marina berths; a layout change is live when the boat is clear of the n
 ### Live console
 
 In native solo free boating and voyages, including release builds, press `` ` ``, `F2` or the
-world-1 key (`§` on some macOS ISO keyboards). Desktop browsers with a physical keyboard also
-offer it; touch-only phones do not. A plain line edits the package's `def` table; `=`
+world-1 key (`§` on some macOS ISO keyboards). A plain line edits the package's `def` table; `=`
 starts a read-only query; `/` starts a command. The simulation keeps running with a neutral helm.
 The first opening shows the build version and quick help. `/help` explains commands and
 `/help status` explains one. Ctrl/Cmd+C copies the latest command and output; add Shift for all
@@ -325,7 +320,7 @@ The first edit moves a bundled session to authoring; the catalog's embedded sour
 Each edit is composed as one entry and evaluated in the isolated worker, so Lua never runs on the
 game thread and the boat is never moved. Layout edits install live when the hull is clear and are
 otherwise held until it is. `/save DIR` writes a complete package and refuses a non-empty directory
-that is not this session's package; in the browser the same command downloads a source bundle. See the
+that is not this session's package. See the
 [console contract](PLUGIN_API.md#live-console-and-command-layer-pc) for the command list and limits.
 `--plugin-bridge DIR` exposes the same lines as `plugin_author.py live-console --line TEXT`, and
 holds saved plugin files until F5 or a tool stages them ([agent workspaces](PLUGIN_API.md#agent-workspaces)).
@@ -385,7 +380,7 @@ solo path rather than the local authority. `wake_velocity` rejects these options
 
 Their historical behavior, restrictions and measurements live in the
 [wake rewrite plan](WAKE_REWRITE_PLAN.md), [field results](WAKE_CANDIDATE_RESULTS.md)
-and [arcade object results](WAKE_OBJECT_RESULTS.md). Field mode is unavailable in browsers.
+and [arcade object results](WAKE_OBJECT_RESULTS.md).
 
 ## Rendering, captures and profiling
 
@@ -507,7 +502,7 @@ They leave automatic fallback enabled and have no effect on Classic.
 Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
 Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
 and 1280×800 at 2X or HIGH. `--touch-menu` forces the large-row touch title for native
-review and writes a 320×692 portrait capture; browsers select it themselves on a coarse pointer.
+review and writes a 320×692 portrait capture.
 The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).
 
 Screenshots use a deterministic scripted drive, not interactive elapsed time. `--time`
@@ -561,7 +556,7 @@ authority and client in the game process, live, under `--demo` and in `--screens
 (whose scripted drive runs on virtual time); the time trial's course, recording, best selection
 and practice latch run on the authority, and its best and last runs are saved after the frame as
 before. Replay viewing is client-side (`--replay` opens no local session; the L/B keys pause the
-attempt's ticks). The developer studies, voyages, working-harbour packages, rooms and the browser keep the direct
+attempt's ticks). The developer studies, voyages, working-harbour packages and rooms keep the direct
 session path. At exit the game
 prints a `Local session:` line with its generation, ticks, chunks and restarts.
 
@@ -693,6 +688,5 @@ definition revisions keep simulation running until resolved. `--seconds`, `--tic
 `--record` and scripted runs keep advancing when empty.
 
 For joining and firewall guidance see [multiplayer](PLAYING.md#multiplayer). For internet
-and browser endpoint operation see [hosting](MULTIPLAYER_HOSTING.md) and
-[WebRTC rooms](WEB_BUILD.md#webrtc-rooms). Wire layout belongs to the
+rooms see [hosting](MULTIPLAYER_HOSTING.md). Wire layout belongs to the
 [protocol reference](MULTIPLAYER_PROTOCOL.md).

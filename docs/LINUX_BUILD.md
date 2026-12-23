@@ -16,7 +16,7 @@ job cap. Manual dispatch runs the full CPU suite, checks native Wayland startup/
 with headless Weston, and retains the Xvfb X11 smoke check. Both desktop checks assert the
 window system and GPU driver the game reports. Earlier Linux CI compiled and ran the CPU suite;
 the native Wayland CI smoke run now reaches a startup crash described below. That was in GLFW, which
-the game no longer opens; tools with raylib windows still have the backport, not rerun on Linux.
+is gone from the project.
 
 ## Earlier Linux CI findings (before Wayland enablement)
 
@@ -60,16 +60,14 @@ sudo apt-get install libcurl4-openssl-dev libasound2-dev libpulse-dev libpipewir
   libxrandr-dev libxi-dev libxcursor-dev \
   libxinerama-dev libxss-dev libxtst-dev libxext-dev libxfixes-dev libgl1-mesa-dev libwayland-dev \
   libxkbcommon-dev libegl1-mesa-dev wayland-protocols pkg-config weston xvfb xauth
-cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF \
-  -DGLFW_BUILD_WAYLAND=ON -DGLFW_BUILD_X11=ON
+cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF
 cmake --build build-linux --parallel 2
 ctest --test-dir build-linux -j 4 --output-on-failure
 ./build-linux/wake_velocity
 ```
 
 SDL's part of the build includes both window systems, and PipeWire, PulseAudio and ALSA sound, when
-their development packages are installed; it loads the sound libraries at run time. The `GLFW_BUILD_*` flags concern only the tools that still open raylib windows (cargo
-sandbox, some review tools); both default to `ON` on fresh configurations.
+their development packages are installed; it loads the sound libraries at run time.
 Launch with `SDL_VIDEO_DRIVER=x11 ./build-linux/wake_velocity` to select X11 in a Wayland session
 without rebuilding. `--verbose` prints the choice when a session starts, for example
 `Window: SDL wayland, SDL_GPU vulkan / llvmpipe (...)`.
@@ -131,7 +129,7 @@ intentionally advertises no input seat, leaving that pointer null. This matches
 [GLFW issue 2517](https://github.com/glfw/glfw/issues/2517), including its upstream backtrace;
 the supplied Proteus log contains no backtrace, so the exact failing stack remains inferred.
 
-`cmake/PatchGlfwWayland.cmake` backports the null-seat guard to the fetched GLFW source when
+`cmake/PatchGlfwWayland.cmake` (removed with GLFW, 2026-12-23) backported the null-seat guard to the fetched GLFW source when
 configuring native Linux with Wayland enabled. It runs on every configure, accepts the already
 patched form without rewriting it, and fails clearly if neither expected form exists. This
 also covers existing build directories. The pinned raylib version and the native Wayland smoke

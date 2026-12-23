@@ -3,7 +3,6 @@
 Navigate Gothenburg’s waterways by boat. Wake Velocity is a low-fi indie game featuring responsive
 boat handling, chunky low-resolution scenery, and an original soundtrack.
 
-**[Play in your browser](https://doomdavve.github.io/proteus/)** ·
 **[Download for macOS or Windows](https://github.com/doomdavve/proteus/releases/latest)**
 
 ![A speedboat leaving a foamy wake on the Gothenburg river, with the city ahead](docs/adventure/upstream-lindholmen-gpu.png)
@@ -25,11 +24,10 @@ boat handling, chunky low-resolution scenery, and an original soundtrack.
 
 ## Get on the water
 
-The browser version is the quickest way to try it. Press **PLAY**, then choose
-**SINGLE PLAYER** or **MULTIPLAYER**. Desktop keyboard and mouse controls are supported;
-phones get a large-row touch menu, touch controls and optional tilt steering.
+Download it for macOS or Windows, then choose **SINGLE PLAYER** or **MULTIPLAYER**. An older
+[browser version](https://doomdavve.github.io/proteus/) (v0.0.33) is still online but gets no updates.
 
-On desktop, hold **W/S** for forward/reverse thrust and **A/D** to steer. Press **?** for
+Hold **W/S** for forward/reverse thrust and **A/D** to steer. Press **?** for
 help or **P** for the menu. The [playing guide](docs/PLAYING.md) covers exploring, racing,
 joining friends and recovering an overturned boat.
 
@@ -43,13 +41,12 @@ and SunVox for music. Boat physics, networking and presentation
 are separate, with a GPU renderer and a CPU reference renderer. Every native solo session starts
 from a package compiled at build time; Lua authoring (`--plugin`) lets you edit voyages and preview
 race courses while playing. The [authoring tools](docs/PLUGIN_API.md#native-authoring-tools-p41)
-provide machine-readable schemas and isolated, deterministic voyage/race previews. Development
-[browser builds](docs/WEB_BUILD.md#plugin-source-bundles-p43) also import/export solo voyages with optional objectives and timers.
+provide machine-readable schemas and isolated, deterministic voyage/race previews.
 
 You'll need CMake 3.24+, a C compiler and native libcurl development files. Check the
 [Linux](docs/LINUX_BUILD.md), [macOS](docs/MACOS_BUILD.md) or
 [Windows](docs/WINDOWS_BUILD.md) guide for platform setup. The first configure downloads
-pinned SDL3, raylib, SunVox and native ENet dependencies. SunVox is required and configured
+pinned SDL3, SunVox and ENet dependencies. SunVox is required and configured
 automatically; [music setup](docs/MUSIC.md#sunvox-build-dependency) covers offline SDK reuse.
 Run these commands from the repository root:
 
@@ -70,7 +67,7 @@ or [Lua gameplay plugins](docs/PLUGIN_API.md). There is room to work on boat fee
 water, scenery, game modes and sound. Keep changes small and use a separate Git worktree
 and pull request; [AGENTS.md](AGENTS.md) describes the project workflow.
 
-[Command-line reference](docs/COMMAND_LINE.md) · [Browser builds](docs/WEB_BUILD.md) ·
+[Command-line reference](docs/COMMAND_LINE.md) ·
 [Music](docs/MUSIC.md) · [Editor setup](docs/emacs.md) · [All documentation](docs/README.md)
 
 Code is [MIT licensed](LICENSE). Map data © OpenStreetMap contributors, ODbL 1.0;

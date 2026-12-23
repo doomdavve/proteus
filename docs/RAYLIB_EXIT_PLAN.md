@@ -1,10 +1,10 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
-RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE5 migration (no executable links raylib; its libraries, browser build and fetch remain), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal.
+Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), leftovers of the browser client, Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE5.2, delete the OpenGL renderer, the browser build and raylib.
+Next: RE5.3 qualification.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -67,7 +67,7 @@ These are configured link inputs. Archive extraction and runtime device use depe
 To reproduce the trace with the Unix Makefiles generator, inspect
 `build/re11/**/CMakeFiles/<target>.dir/link.txt`. Target definitions live in
 [tools](../tools/CMakeLists.txt), [test registration](../tests/tests.cmake),
-[web](../cmake/Web.cmake) and the application/module CMake files.
+web and the application/module CMake files.
 
 ### Platform floors and notices
 
@@ -1173,12 +1173,40 @@ the audition window, Windows and Linux builds.
 Commit `1bf8cf6b` is the last that has them. `music_am0_web_capacity.html` stays, but nothing serves it
 any more: [the AM0 guide](MUSIC_AM0.md) says how to run it. No executable links raylib now.
 
-- **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
-  GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline
-  dependency overrides and complete third-party notices (SDL3, `stb_image`, `stb_image_write`,
-  `sdefl`, ENet, Lua, jsmn, SunVox, fonts, OSM). Verify clean configuration without raylib
-  present, headless server independence and package relocation; handle web packaging per the
-  optional WebGPU gate above.
+#### RE5.2 OpenGL, raylib and browser removal — 2026-12-23
+
+**Gone** (about 20,000 lines; commit `1bf8cf6b` is the last with them):
+
+- The OpenGL renderer: `proteus_render`, `proteus_gpu` and the GLSL shaders. Comments in the HLSL
+  shaders still name the GLSL files they were ported from; editing them means recompiling the shaders.
+- raylib's fetch, the GLFW options and Wayland patch, and the Windows `user32` link workarounds.
+- The browser client: `web/`, `tests/web/`, `cmake/Web.cmake`, the `*_web.c` backends, both workflows,
+  its packaging and check tools, the browser policy switches in plugin staging, and the browser steps
+  of `tools/cut_release.py`. The icon's SVG moved to `assets/icons/`.
+
+**Changed**
+
+- raylib's notice comes from `third_party/raymath/LICENSE`, since `boat_math.h` adapts its raymath.
+- `retired_dependencies` replaces `raylib_free_targets` and `platform_bridges`. It only looks at C
+  includes, Emscripten macros and CMake names, and no longer inspects built programs.
+
+**Checked** (macOS arm64): a new build directory configured and built with no raylib in it (Release). All
+724 `full` tests passed, 38 of them on Metal (Debug). Three GPU frames and one CPU frame are
+byte-identical to the build before this step. The macOS package built, holds the notice, and drew the
+same frame when started from `/`. *Not checked:* Windows and Linux builds and workflows, and the
+Windows packaging step.
+
+**Open after RE5.2**
+
+- *The next release is blocked by hosting.* The `wake_velocity` role in `davve-srv` still builds the
+  browser client from the release tag ([releases](RELEASES.md)).
+- *Browser hooks in the game do nothing now:* the touch controls and touch title, deferred scenery, the
+  console page bridge, the page viewport and the isolated objective worker. Removing them changes the
+  game loop, so it is a step of its own.
+- *Kept, needs a decision:* the optional WebRTC endpoint (`PROTEUS_WEBRTC`), which only the published
+  v0.0.33 pages use; the browser fields in `plugin_author.py capabilities`; and the old
+  `deploy/` playbook, whose browser half no longer runs.
+
 - **RE5.3 Qualification:** Dedicated final worker runs full build/CTest, existing CI target/lane,
   inspected visual matrix, Release budgets, manual motion/input/audio and packaged native checks
   (plus browser checks if the optional WebGPU route is active). Confirm macOS GPU path actually

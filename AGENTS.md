@@ -2,8 +2,7 @@
 
 ## Project
 
-Proteus is a small C17 playground (SDL3; raylib is being removed,
-see `docs/RAYLIB_EXIT_PLAN.md`) with low-resolution, integer-scaled visuals and
+Proteus is a small C17 playground (SDL3) with low-resolution, integer-scaled visuals and
 SunVox music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
 the basin and the Gothenburg river. Keep the code and project structure simple; this is a
 playground for iterating on effects, timing, audio, and presentation.
@@ -32,8 +31,7 @@ playground for iterating on effects, timing, audio, and presentation.
   (`boat_title.c`, `wake_title_view.[ch]`) and the sessions (`wake_velocity_sdl.[ch]`); input and window state reach
   the game through `wake_window.h`.
 - `src/render/waterfront_scene.[ch]`, `src/render/waterfront.c`: river scenery, sky, gulls and street actors
-  evaluated into a frame shared by the CPU (`renderer3d`) and GPU (`gpu_sdl_*`; `renderer_gpu` in
-  older tools) renderers.
+  evaluated into a frame shared by the CPU (`renderer3d`) and GPU (`gpu_sdl_*`) renderers.
 - `src/core/boat_model.[ch]`: parameterized visual boat recipes and caller-owned generated meshes.
 - `src/core/waterfront_harbor.[ch]`: moored fleet, berth geometry, shared wave poses, and contact envelopes.
 - `src/core/waterfront_traffic.[ch]`: travelling craft, ferry routes, visual wakes, and moving contacts.
@@ -86,8 +84,8 @@ playground for iterating on effects, timing, audio, and presentation.
 
 ## Build and verify
 
-The first configure fetches pinned SDL3 and raylib 6.0 sources, the required SunVox 2.1.4d SDK
-(and, for native builds, ENet v1.3.18), so it needs network access. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
+The first configure fetches pinned SDL3 sources, the required SunVox 2.1.4d SDK
+and ENet v1.3.18, so it needs network access. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
 for an offline SunVox SDK override. Lua 5.4.9 is extracted from the checksum-verified
 archive shipped in `third_party/lua`, without a network request.
 
@@ -204,14 +202,14 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
   [release command](docs/RELEASES.md#release-command) for preflight, controller setup and retries.
   It builds/tests, publishes, verifies downloads, updates the private hosting baseline and
   deploys/verifies Winterfell. Use `--check` to check prerequisites without publishing/deploying.
-- A release includes upgrading the hosted Winterfell room and its matching browser client.
-  Publishing native packages and GitHub Pages alone does not complete a release.
+- A release includes upgrading the hosted Winterfell room. There is no new browser
+  client since RE5.2. Publishing native packages alone does not complete a release.
 - After publication succeeds, update `wake_velocity_version` in
   `../davve-srv/ansible/host_vars/winterfell/main.yml`, commit and push in `davve-srv`, then
   run `scripts/ansible-run.sh --limit winterfell --tags wake_velocity` from that repository.
   Use its existing vault/controller setup and the routine role, not the legacy Proteus playbook.
-- Verify the running release, room/relay health, hosted browser version, directory compatibility
-  metadata and matching native/browser joins. Record deployment evidence and any limits in
+- Verify the running release, room/relay health, directory compatibility metadata and a
+  matching native join. Record deployment evidence and any limits in
   `docs/RELEASES.md`, `docs/MULTIPLAYER_HOSTING.md` and `davve-srv/docs/wake-velocity.md`.
   See [the hosting guide](docs/MULTIPLAYER_HOSTING.md#routine-deployments-davve-srv).
 

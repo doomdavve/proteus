@@ -168,7 +168,7 @@ The existing route audit is a good starting fixture, but it does not cover all t
 
 Two specific costs to investigate:
 
-- [`boat_gpu.c`](../src/render/boat_gpu.c) renders AA at 1280x800 before downsampling to 320x200:
+- `boat_gpu.c` renders AA at 1280x800 before downsampling to 320x200:
   sixteen times the main-target pixel count. Both water shaders loop over live wake entries
   (capacity 64), with early exits. Bound nearby wake work and expose quality settings before
   multiplying history by the number of vessels. Preserve exact physics queries separately from
