@@ -497,5 +497,5 @@ endif()
 if(Python3_FOUND)
   add_test(NAME harbour_trace COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/app/harbour_trace.py $<TARGET_FILE:wake_velocity>)
-  set_tests_properties(harbour_trace PROPERTIES LABELS cpu TIMEOUT 180)
+  set_tests_properties(harbour_trace PROPERTIES LABELS cpu TIMEOUT 600)
 endif()

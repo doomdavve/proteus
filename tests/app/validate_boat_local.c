@@ -344,6 +344,15 @@ static const BoatVoyageRoute *local_route(void)
     return &boat_plugin_host_active(&local_plugin->host)->voyage.route;
 }
 
+// Field by field: BoatStorm ends in padding, which copies need not keep.
+static bool same_storm(const BoatStorm *a, const BoatStorm *b)
+{
+    return a->centre.x == b->centre.x && a->centre.y == b->centre.y
+        && a->velocity.x == b->velocity.x && a->velocity.y == b->velocity.y
+        && a->radius == b->radius && a->height == b->height && a->started == b->started
+        && a->build == b->build;
+}
+
 static bool same_voyage(void)
 {
     uint8_t a[WAKE_VOYAGE_STATE_BYTES], b[WAKE_VOYAGE_STATE_BYTES], c[WAKE_VOYAGE_STATE_BYTES];
@@ -355,9 +364,9 @@ static bool same_voyage(void)
         && (route_lag || (local_plugin && local_plugin->authority->migrating)
             || play.session.voyage.route == local_route())
         && game.voyage.voyage.route == local_route()
-        && !memcmp(storm, &play.session.world.water.storm, sizeof(*storm))
-        && !memcmp(storm, &lp->server.fleet.world.water.storm, sizeof(*storm))
-        && !memcmp(storm, &lp->client.prediction.fleet.world.water.storm, sizeof(*storm));
+        && same_storm(storm, &play.session.world.water.storm)
+        && same_storm(storm, &lp->server.fleet.world.water.storm)
+        && same_storm(storm, &lp->client.prediction.fleet.world.water.storm);
 }
 
 static bool same_trace(const WakeObjective *a, const WakeObjective *b)

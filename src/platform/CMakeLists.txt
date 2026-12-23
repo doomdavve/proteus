@@ -18,6 +18,9 @@ target_compile_options(proteus_frame_pacer PRIVATE ${PROTEUS_WARNINGS})
 add_library(proteus_image STATIC boat_image.c boat_image.h boat_image_stb.c boat_image_stb.h)
 target_include_directories(proteus_image PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_compile_options(proteus_image PRIVATE ${PROTEUS_WARNINGS})
+if(UNIX)
+  target_link_libraries(proteus_image PUBLIC m)
+endif()
 set_source_files_properties(boat_image_stb.c PROPERTIES COMPILE_OPTIONS
   "$<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-w>$<$<C_COMPILER_ID:MSVC>:/W0>")
 
