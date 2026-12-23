@@ -88,7 +88,7 @@ static int check_shader_file_bytes(
 
 static int test_shader_bundle_metadata(void)
 {
-    CHECK(GPU_SDL_SHADER_COUNT == 22);
+    CHECK(GPU_SDL_SHADER_COUNT == 23);
     CHECK(gpu_sdl_shader_bundle_meta(GPU_SDL_SHADER_COUNT) == NULL);
 
     static const struct {
@@ -120,6 +120,7 @@ static int test_shader_bundle_metadata(void)
         { GPU_SDL_SHADER_CONSOLE_BLUR_FRAG, "console_blur.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
         { GPU_SDL_SHADER_FIXTURE_VERT, "fixture.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_FIXTURE_FRAG, "fixture.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
+        { GPU_SDL_SHADER_WATER_PROBE_FRAG, "water_probe.frag", GPU_SDL_STAGE_FRAGMENT, 0u, 1u },
     };
 
     static const uint8_t spirv_magic[4] = { 0x03, 0x02, 0x23, 0x07 };

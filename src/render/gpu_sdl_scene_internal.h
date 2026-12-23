@@ -2,7 +2,8 @@
 #define PROTEUS_GPU_SDL_SCENE_INTERNAL_H
 
 // Private scene structures and pass helpers shared ONLY among src/render/gpu_sdl_scene*.c.
-// Never include this header from public headers or outside proteus_gpu_sdl.
+// Never include this header from public headers or outside proteus_gpu_sdl, except in
+// tests/render/validate_gpu_sdl_sea.c, which reads the water pass back.
 
 #include "render/gpu_sdl_internal.h"
 #include "render/gpu_sdl_scene.h"

@@ -84,11 +84,6 @@ target_compile_options(wake_objects_review PRIVATE
 add_dependencies(wake_objects_review proteus_assets)
 proteus_add_case_tests(wake_objects wake_objects_review LABELS cpu
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-if(PROTEUS_GPU_TESTS)
-  add_test(NAME wake_objects_gpu COMMAND wake_objects_review --gpu)
-  set_tests_properties(wake_objects_gpu PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 120)
-endif()
 add_test(NAME boat_fleet_render COMMAND boat_fleet_review --check)
 set_tests_properties(boat_fleet_render PROPERTIES LABELS "render;cpu"
   PASS_REGULAR_EXPRESSION "boat_fleet_render=ok")

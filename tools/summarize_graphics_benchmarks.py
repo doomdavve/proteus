@@ -3,7 +3,7 @@
 
 Usage: summarize_graphics_benchmarks.py DIR [DIR ...]
 
-Reads every *.json report (schema revision 4), groups repeated runs by scenario,
+Reads every *.json report (schema revision 4 or later), groups repeated runs by scenario,
 preset and AA, and prints a Markdown table of median p50/p95/p99 values plus the
 submission and triangle medians. Nothing is asserted: this is a reporting helper
 for measured hardware runs, not a CTest gate.

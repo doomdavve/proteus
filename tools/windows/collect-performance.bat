@@ -54,9 +54,9 @@ for %%P in (%PRESETS%) do (
         set "PREFIX=%RUN%\%%S-%%P-aa%%A-r%%R"
         echo Running %%S %%P AA %%A, repeat %%R ...
         if /I "%%P"=="waves" (
-          "%TOOL%" --benchmark "%RUN%\%%S-%%P-aa%%A-r%%R" --aa %%A --scenario %%S --waves >> "%LOG%" 2>&1
+          "%TOOL%" --renderer sdl --benchmark "%RUN%\%%S-%%P-aa%%A-r%%R" --aa %%A --scenario %%S --waves >> "%LOG%" 2>&1
         ) else (
-          "%TOOL%" --benchmark "%RUN%\%%S-%%P-aa%%A-r%%R" --aa %%A --scenario %%S >> "%LOG%" 2>&1
+          "%TOOL%" --renderer sdl --benchmark "%RUN%\%%S-%%P-aa%%A-r%%R" --aa %%A --scenario %%S >> "%LOG%" 2>&1
         )
         if errorlevel 1 (
           echo Failed: %%S %%P AA %%A repeat %%R >> "%LOG%"

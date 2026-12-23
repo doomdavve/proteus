@@ -111,8 +111,8 @@ performance is poor.
 The game draws with `SDL_GPU` over **Direct3D 12** (2026-12-22). It needs Windows 10 or later and a
 GPU driver with feature level 11_0, resource binding tier 2 and shader model 6.0, for
 `--renderer cpu` too, whose window shows its frames through the GPU; only CPU screenshots need
-none. **This has not been compiled or run on Windows yet.** `boat_water_review.exe`, and so
-`collect-performance.bat`, still uses OpenGL 3.3 unless given `--renderer sdl`.
+none. **This has not been compiled or run on Windows yet.** `collect-performance.bat` measures the
+same renderer (since 2026-12-23), so its reports have no GPU times and do not compare with older ones.
 
 The executable also accepts `--location river` for the bridge expansion, `--waves`
 for gentle waves, and `--course` for the basin time trial. Renderer defaults are the

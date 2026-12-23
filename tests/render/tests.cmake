@@ -95,51 +95,17 @@ if(PROTEUS_GPU_TESTS)
   add_test(NAME boat_environment_gpu_screenshot COMMAND wake_velocity --current --crossing-wake
     --waves --gpu-aa --time 9 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-environment-gpu.png)
   set_tests_properties(boat_environment_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME boat_environment_gpu COMMAND validate_boat_environment --gpu)
-  set_tests_properties(boat_environment_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME gpu_water_surface COMMAND boat_water_review --check-gpu)
-  set_tests_properties(gpu_water_surface PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME gpu_view_binding COMMAND boat_water_review --check-gpu-views)
-  set_tests_properties(gpu_view_binding PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  # Adventure A2.3: per-tile culling draws the same GPU and CPU pixels as drawing every tile.
-  add_test(NAME tile_culling COMMAND boat_water_review --check-culling)
-  set_tests_properties(tile_culling PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "tile_culling=ok")
-  # Graphics G2b: turning changes no detail level, and crossing the band out and back ends even.
-  add_test(NAME detail_transitions COMMAND boat_water_review --check-detail)
-  set_tests_properties(detail_transitions PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "detail_check=ok")
-  # Graphics G5a: high resolution, HDR bloom and fallback, preset changes and the HUD overlay.
-  add_test(NAME presentation COMMAND boat_water_review --check-presentation)
-  set_tests_properties(presentation PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "presentation=ok")
-  # Graphics G5b: clustered lights match every light tested everywhere, and the fallback.
-  add_test(NAME light_clusters COMMAND boat_water_review --check-light-clusters)
-  set_tests_properties(light_clusters PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "light_clusters=ok")
-  # Graphics G1: scalar and instanced objects draw the same bytes in every pass.
-  add_test(NAME instancing_parity COMMAND boat_water_review --check-instancing)
-  set_tests_properties(instancing_parity PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "instancing_parity=ok")
-  # Graphics G3a: the stamped wake field against the analytic pieces, lifecycle and switch.
-  add_test(NAME wake_stamp COMMAND boat_water_review --check-wake-stamp)
-  set_tests_properties(wake_stamp PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "wake_stamp=ok")
-  # Graphics G3b: foam history and ripples: replay, pause, catch-up, resets, scroll, stability.
-  add_test(NAME water_history COMMAND boat_water_review --check-water-history)
-  set_tests_properties(water_history PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "water_history=ok")
-  # Graphics G4: the opaque depth copy shades quay water, only lightens, and falls back; the
-  # outer map binds its water atlas.
-  add_test(NAME scene_depth COMMAND boat_water_review --check-scene-depth)
-  set_tests_properties(scene_depth PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "scene_depth=ok")
-  add_test(NAME gpu_view_lifecycle COMMAND boat_water_review --check-gpu-lifecycle)
-  set_tests_properties(gpu_view_lifecycle PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  # G5g: the water a GPU binds for the compiled and for run-time worlds is the world's own.
-  add_test(NAME gpu_world_agreement COMMAND boat_water_review --check-gpu-world)
-  set_tests_properties(gpu_world_agreement PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "gpu_world=ok")
+  # The renderer the game uses: each case also repeats a basin, river, Nordic, history, HDR, AA and
+  # rearview pass. boat_water_review's OpenGL checks are no longer run.
+  foreach(case light-clusters water-history scene-depth wake-stamp culling detail presentation)
+    string(REPLACE "-" "_" name ${case})
+    add_test(NAME sdl_water_${name} COMMAND boat_water_review --renderer sdl --check-${case})
+    set_tests_properties(sdl_water_${name} PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+      PASS_REGULAR_EXPRESSION "sdl_water_${case}=ok")
+  endforeach()
+  add_test(NAME sdl_water_lifecycle COMMAND boat_water_review --renderer sdl --check-gpu-lifecycle)
+  set_tests_properties(sdl_water_lifecycle PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "sdl_water_lifecycle=ok")
   add_test(NAME boat_river_benchmark_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/render/validate_boat_water_benchmark.py
     $<TARGET_FILE:boat_water_review>)
@@ -192,6 +158,9 @@ if(PROTEUS_GPU_TESTS)
     PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   add_test(NAME gpu_surface_materials COMMAND gpu_fixture --city --check)
   set_tests_properties(gpu_surface_materials PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
+  add_test(NAME sdl_city_fixture COMMAND gpu_fixture --renderer sdl --city --check)
+  set_tests_properties(sdl_city_fixture PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "gpu_fixture=ok")
 endif()
 
 # TW4b: the chase camera keeps out of a generated world's land.
@@ -230,7 +199,16 @@ if(NOT EMSCRIPTEN)
   set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
+  # The drawn ambient sea against the CPU sea that moves the boat.
+  add_executable(validate_gpu_sdl_sea tests/render/validate_gpu_sdl_sea.c)
+  target_link_libraries(validate_gpu_sdl_sea PRIVATE proteus_gpu_sdl proteus_sdl_shell
+    SDL3::SDL3-static)
+  target_compile_options(validate_gpu_sdl_sea PRIVATE ${PROTEUS_WARNINGS})
   if(PROTEUS_GPU_TESTS)
+    add_test(NAME gpu_sdl_sea COMMAND validate_gpu_sdl_sea)
+    set_tests_properties(gpu_sdl_sea PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+      PASS_REGULAR_EXPRESSION "gpu_sdl_sea=ok")
     add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
     set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}

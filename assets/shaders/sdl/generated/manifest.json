@@ -9,7 +9,7 @@
   "includes": [],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "30364e187d4e196e4568c9b25b6bdb3aa03f08d24f8b1443ba1975ee512e188f"
+    "header_sha256": "79c6eb698f8ced8bdfb86b35b16ce774b61f956e494a2b10cddfcde810547720"
   },
   "shaders": [
     {
@@ -889,6 +889,46 @@
           "path": "assets/shaders/sdl/generated/fixture.frag.json",
           "size": 307,
           "sha256": "fcd59b98ce7185aacd5a4a5c29376e37e5f1befbe86d18e939c9004b6ba0844f"
+        }
+      }
+    },
+    {
+      "id": "water_probe.frag",
+      "enum_id": "GPU_SDL_SHADER_WATER_PROBE_FRAG",
+      "stage": "fragment",
+      "source": "assets/shaders/sdl/water_probe.frag.hlsl",
+      "source_sha256": "8b0d87ee5ee56d5ac507f853b4fa33ee78767d53f99f4efee82d9d2dec355a94",
+      "entrypoints": {
+        "msl": "main0",
+        "spirv": "main",
+        "dxil": "main"
+      },
+      "reflection": {
+        "samplers": 0,
+        "storage_textures": 0,
+        "storage_buffers": 0,
+        "uniform_buffers": 1
+      },
+      "outputs": {
+        "msl": {
+          "path": "assets/shaders/sdl/generated/water_probe.frag.msl",
+          "size": 2296,
+          "sha256": "c6d23d37fb4df36c5e7609b49d1475b8420b132389513b3ed7210136da52a279"
+        },
+        "spirv": {
+          "path": "assets/shaders/sdl/generated/water_probe.frag.spv",
+          "size": 6104,
+          "sha256": "70a75dc08aa02b114d010eeee149dc7035ba7cfce1d2d710add61bac346e9d0c"
+        },
+        "dxil": {
+          "path": "assets/shaders/sdl/generated/water_probe.frag.dxil",
+          "size": 5848,
+          "sha256": "0e21ba44bbfa508def3efd67e30970898db5410f9c60d377f1c4f070610067a9"
+        },
+        "json": {
+          "path": "assets/shaders/sdl/generated/water_probe.frag.json",
+          "size": 242,
+          "sha256": "1da93c088bf373d74d5420be8f7d5b4703e1bb4895cf228f2bf291cb1d1716dd"
         }
       }
     }

@@ -48,7 +48,7 @@ add_executable(validate_boat tests/core/validate_boat.c)
 add_executable(validate_boat_banking tests/core/validate_boat_banking.c)
 add_executable(validate_boat_turn_entry tests/core/validate_boat_turn_entry.c)
 add_executable(validate_boat_environment tests/core/validate_boat_environment.c)
-target_link_libraries(validate_boat_environment PRIVATE proteus_render)
+target_link_libraries(validate_boat_environment PRIVATE proteus_scene)
 add_executable(validate_boat_world tests/core/validate_boat_world.c)
 target_link_libraries(validate_boat_world PRIVATE proteus_boat_drive proteus_scene)
 # Display-free core gate: links the core library alone and checks its source/symbol boundary.

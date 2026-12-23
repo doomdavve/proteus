@@ -3888,6 +3888,25 @@ static int check_sdl_water(const char *mode)
             ok = false;
         }
         boat_image_free(&img_b);
+        if (ok && strcmp(mode, "detail") == 0) {
+            uint32_t triangles[2] = { 0 }, far_cells[2] = { 0 };
+            // West of the detailed river buildings: some of their cells are far from here.
+            outer_view.boat.position = (BoatVec2) { 400, -1150 };
+            for (int i = 0; ok && i < 8; ++i) { // Four headings, with distance detail off and on.
+                GpuSdlSceneStats st = { 0 };
+                gpu_sdl_scene_set_detail_enabled(host.scene, i % 2 != 0);
+                outer.presentation.camera_heading = (float)(i / 2) * BOAT_PI / 2;
+                ok = review_sdl_host_capture_world_image(&host, &outer_view, &outer.presentation,
+                    &outer.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
+                    WATERFRONT_DAYLIGHT_DAY, 0.0f, false, true, &img_b, &st);
+                triangles[i % 2] += st.triangles;
+                far_cells[i % 2] += st.detail_far_cells;
+                boat_image_free(&img_b);
+            }
+            printf("detail triangles off=%u on=%u far_cells off=%u on=%u\n", triangles[0],
+                triangles[1], far_cells[0], far_cells[1]);
+            ok = ok && far_cells[0] == 0 && far_cells[1] > 0 && triangles[1] < triangles[0];
+        }
         if (ok) {
             ok = review_sdl_host_capture_world_image(&host, &river_view, &river.presentation,
                      &river.world, BOAT_CAMERA_DEFAULT, NULL, NULL, NULL, 0.0f,
@@ -4141,7 +4160,7 @@ static int benchmark_sdl(const char *prefix, bool waves, bool aa, const Route *r
         format_final_state(state, sizeof(state), &session.boat, tick);
 
     fprintf(json,
-        "{\n  \"schema_revision\":7,\"tool\":\"boat_water_review\",\"mode\":\"benchmark\",\n"
+        "{\n  \"schema_revision\":8,\"tool\":\"boat_water_review\",\"mode\":\"benchmark\",\n"
         "  \"scenario\":\"%s\",\"route\":\"%s\",\"physics_revision\":%d,\n"
         "  \"build\":\"%s\",\"platform\":\"%s\",\n  \"gl_renderer\":",
         stress ? "stress-basin" : route->name, stress ? "stress-basin" : route->name,
@@ -4154,11 +4173,16 @@ static int benchmark_sdl(const char *prefix, bool waves, bool aa, const Route *r
     fprintf(json,
         ",\n  \"renderer\":\"sdl\",\"aa\":\"%s\",\"preset\":\"%s\",\"window\":\"hidden\","
         "\"pacing\":\"unpaced\",\"resolution\":\"%s\",\"hdr\":%s,\n"
-        "  \"frames\":%d,\"warmup_frames\":%d,\"measured_frames\":%d,\"total_ticks\":%d,\n"
-        "  \"run_completed\":true,\"route_completed\":%s,\"final_state\":\"%s\",\n",
+        "  \"frames\":%d,\"warmup_frames\":%d,\"measured_frames\":%d,\"total_ticks\":%d,"
+        "\"warmup_end_tick\":%d,\"tick_hz\":120,\"ticks_per_frame\":2,"
+        "\"internal_resolution\":[%d,%d],\n"
+        "  "
+        "\"run_completed\":true,\"route_completed\":%s,\"destination\":%zu,\"final_state\":\"%s\","
+        "\n",
         aa ? "4x4" : "off", waves ? "waves" : "flat", boat_resolution_name(review_resolution),
         gpu_sdl_scene_hdr_active(host.scene) ? "true" : "false", count, BENCH_WARMUP,
-        count - BENCH_WARMUP, tick, stress ? "false" : "true", state);
+        count - BENCH_WARMUP, tick, frames[BENCH_WARMUP - 1].end_tick, aa ? 1280 : cfg.width,
+        aa ? 800 : cfg.height, stress ? "false" : "true", destination, state);
     json_stats(json, "simulation_ms", frames, count, scratch, bench_simulation);
     json_stats(json, "render_submit_ms", frames, count, scratch, bench_render);
     json_stats(json, "present_ms", frames, count, scratch, bench_present);

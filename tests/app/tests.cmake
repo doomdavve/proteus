@@ -53,10 +53,6 @@ if(NOT EMSCRIPTEN)
   add_test(NAME cargo_sandbox_site COMMAND cargo_sandbox --survey)
   add_test(NAME cargo_sandbox_scene_survives_reset COMMAND cargo_sandbox --scene-check)
   add_test(NAME cargo_shadow_wave_cpu COMMAND cargo_sandbox --location basin --renderer cpu --shadow-review)
-  if(PROTEUS_GPU_TESTS)
-    add_test(NAME cargo_shadow_wave_gpu COMMAND cargo_sandbox --renderer gpu --shadow-review)
-    set_tests_properties(cargo_shadow_wave_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30)
-  endif()
   foreach(scenario shadow-high shadow-low remoor crossing receiver-approach delivered
     landing-built redelivered job-reset build-blocked quay-pickup jetty-approach jetty-delivered)
     add_test(NAME cargo_sandbox_${scenario}_screenshot COMMAND cargo_sandbox --renderer cpu

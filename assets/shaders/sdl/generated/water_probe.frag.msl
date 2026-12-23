@@ -1,0 +1,90 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_WaterFsUniforms
+{
+    float4x4 reflectionViewProjection;
+    float4x4 lightViewProjection;
+    float4x4 farLightViewProjection;
+    float4 objectColor;
+    float4 cameraPosition_crossingTime;
+    float4 sunDirection_waterShadowFloor;
+    float4 waterLight_glintSheen;
+    float4 glintColor_glintSparkle;
+    float4 highlightTint_windowLight;
+    float4 detailPhase_wakeAmp_surfScale;
+    float4 reflectionRipplePhase;
+    float4 wakeOffset_presScale_histGain;
+    float4 wavePatch;
+    float4 objectLives_reflTexel;
+    float4 stampRect;
+    float4 historyRect;
+    float4 historyDecode;
+    float4 sceneDepthParams;
+    float4 atlasRect;
+    float4 shoreFoam_gustOffset;
+    float4 squallWater;
+    float4 lightClusterLayout;
+    float4 nordicPhase;
+    float4 nordicOptions;
+    int4 flagsA;
+    int4 flagsB;
+    int4 flagsC;
+    int4 flagsD;
+    int4 flagsE;
+    float4 waveParameters[3];
+    float4 radialOrigin[4];
+    float4 radialMotion[4];
+    float4 stormArea;
+    float4 stormPhase;
+    float4 stormMotion;
+    float4 vesselOrigin;
+    float4 vesselMotion;
+    float4 vesselShape;
+    float4 gustWaves[4];
+    float4 glitterWaves[5];
+};
+
+struct type_WaterFsLegacyWakes
+{
+    float4 playerWakeOrigins[64];
+    float4 playerWakeParameters[64];
+};
+
+constant float _72 = {};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float3 in_var_TEXCOORD2 [[user(locn2)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_WaterFsUniforms& WaterFsUniforms [[buffer(0)]])
+{
+    main0_out out = {};
+    float3 _79;
+    _79 = float3(0.0);
+    float3 _80;
+    for (int _82 = 0; _82 < 3; _79 = _80, _82++)
+    {
+        float _97;
+        if (WaterFsUniforms.flagsA.z != 0)
+        {
+            _97 = 1.0 - smoothstep(0.64999997615814208984375, 2.5, 0.0);
+        }
+        else
+        {
+            _97 = 1.0;
+        }
+        _80 = _79 + float3(_72, WaterFsUniforms.waveParameters[_82].xy * ((WaterFsUniforms.waveParameters[_82].z * cos(dot(WaterFsUniforms.waveParameters[_82].xy, in.in_var_TEXCOORD2.xz) - WaterFsUniforms.waveParameters[_82].w)) * _97));
+    }
+    out.out_var_SV_Target0 = float4(in.in_var_TEXCOORD2.y, _79.yz, 1.0);
+    return out;
+}
+

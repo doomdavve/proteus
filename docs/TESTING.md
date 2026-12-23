@@ -57,17 +57,14 @@ hands-on controls are separate checks; see the [owning sandbox plan](FREE_RIDE_S
 `cargo_shadow_geometry` checks receiver-triangle clipping at a pitched/rolled bow,
 footprint bounds, actual nonplanar water receiver planes, above-projector rejection and
 empty results. `cargo_shadow_wave_cpu` drives 256 fixed virtual poses/phases and checks
-that a visible footprint remains in the rendered image. Optional `cargo_shadow_wave_gpu`
-(`PROTEUS_GPU_TESTS=ON`) repeats the checks on the real mapped GPU view and checks a
-populated-to-empty dynamic mesh for stale vertices. These are visibility/state checks,
+that a visible footprint remains in the rendered image. These are visibility/state checks,
 not performance targets. See the [wave-phase correction](FREE_RIDE_SANDBOX_PLAN.md#s0b-wave-phase-shadow-correction)
 for baseline failures, verification evidence and the approval-before-PR workflow.
 
 Marina M2: `harbor_geometry` checks appearance boundaries, canonical defaults, supported text,
 glyph geometry and the unchanged triangle budget. `harbor_view` checks independent CPU mesh
 owners, no-rebuild repeats, aborted candidates, 96 edit/remove cycles and customized contact/
-camera bounds. `gpu_view_binding` also checks independent customized uploads, no-reupload
-repeats, 32-slot capacity, removal and rollback after a forced second-upload failure.
+camera bounds.
 `boat_plugin.scene_appearance` covers strict Lua decoding and PST9 round trips/rejection;
 `boat_plugin_session.harbor_appearance_edits`, `boat_plugin_stage` and `wake_command` exercise
 the actual session, isolated worker and console Apply/Undo paths. Room definition-size and
@@ -257,9 +254,7 @@ pair must not disturb another cache's borrowed meshes.
 
 `boat_world_isolation` (`validate_boat_world`) also checks CPU view binding (adventure A1.4):
 two river views and a view of a synthetic harbor map draw interleaved, and destroying one view
-or rebinding another reproduces every frame exactly. `gpu_view_binding`
-(`boat_water_review --check-gpu-views`, `gpu`) does the same with two GPU views,
-including destroy and recreate with the context alive.
+or rebinding another reproduces every frame exactly.
 
 Adventure A1.5 adds the lifecycle gate. `boat_world_isolation` runs five scripted owners
 (basin, two river owners with different water, camera and steering, the synthetic harbor and a
@@ -271,13 +266,6 @@ river B and the harbor run alongside, and A is released mid-run. A failed init o
 owner and double destroys are checked too. `boat_map` releases a fleet's owner and checks that
 a fleet on a surviving owner continues like one restored onto a fresh owner, and `boat_net`'s
 `prediction_owners` releases one room's owner while the other prediction replays exactly.
-`gpu_view_lifecycle` (`boat_water_review --check-gpu-lifecycle`, `gpu`) renders two
-private river owners (one with an arcade world, so both patch caches build), the harbor and the
-basin. Shared views must reproduce the fresh-view references interleaved, after the first
-owner and its view are destroyed, and over three view recreate cycles with the context alive.
-It also resizes a view through portrait, wide and default targets with smoothing off/on;
-returning to the default target must reproduce the exact original pixels. Invalid dimensions
-must leave the existing renderable targets intact.
 `boat_world_agreement` (`core;cpu`, about 1.3 s; G5g) runs `scenery/boat_world_check.h` on the
 compiled Skerry Reach with its pack: the water each renderer draws and the pack's leading water
 must equal collision water (count, bounds, vertex hash), and starts, berths, service stops,
@@ -286,76 +274,40 @@ in navigable water and in the map, with finite values. It then damages a run-tim
 at a time (scenery and drawn water, a berth or start onto land, a route across land, NaN or
 far-away items, caps) and requires the check to name each. It is registered in shipped and pilot
 (`PROTEUS_ARCHIPELAGO_BAKE_DIR`) builds alike, and the pilot's `boat_archipelago_pilot` runs the
-same check first. `gpu_world_agreement` (`boat_water_review --check-gpu-world`, `gpu`) draws the
-compiled world and two run-time worlds on one kept view and compares the water the GPU uploaded
-(its retained unindexed source) with the world's, through the same check.
-`tile_culling` (`boat_water_review --check-culling`, `gpu`, about 9 s; adventure A2.3)
-renders 144 river poses (512 m and 1 km tiles, six route stops, four headings, default, close
-and overview cameras) culled and unculled, on the GPU with waves and on the CPU on flat water.
-The CPU pixels must be identical. The GPU images may differ by at most 1/255 in at most four
-pixels, the noise measured between two identical culled draws (6 of 48 runs, one pixel, 2026-11-01).
-Every pass must cull at least one tile.
-`detail_transitions` (`boat_water_review --check-detail`, `gpu`; graphics G2b) drives a river view
-through the distance-detail threshold. Orbiting the boat must change no level, a cell that just
-switched must hold under small camera movement, repeated out-and-back trips must end alike, and
-every cell with windows must keep them far. It also checks the migrated buildings' window cells
-(`docs/BUILDINGS.md`): expanded exactly within the near range plus prefetch of the anchor, released
-beyond twice the range, none left after a far teleport and expanded again on return. It prints the
-switch counts, near/far cells and window cell events.
-`instancing_parity` (`boat_water_review --check-instancing`, `gpu`, about 6 s; graphics G1) draws
-every G0 review pose and six stress frames scalar, instanced and instanced with a replay every
-three objects, with AA off and 4x4. The main image, reflection and both shadow depth maps must be
-byte-identical, with equal instances and triangles and fewer submissions.
-`wake_stamp` (`boat_water_review --check-wake-stamp`, `gpu`, about 3 s; graphics G3a) reads
-the stamped wake field back at three moments of the saturated four-boat fixture. It compares the
-field with the CPU pieces at 200,000 fixed world points against the
-[predeclared bounds](BOATING_PERFORMANCE.md#predeclared-accuracy-bounds), and checks that the
-listed outside pieces equal both pools beyond the field. Presented stamped and analytic
-captures must stay within the image bounds. It also checks that an identical redraw reuses the
-field, and that a teleport, rewind and new context each rebuild a correct one. The analytic
-switch must draw no field.
-`water_history` (`boat_water_review --check-water-history`, `gpu`, about 3 s; graphics G3b)
-drives the foam history and ripples with fixtures on irregular frame times and reads the state
-back. Two histories given the same inputs must match bit for bit, and so must a reset history
-and a fresh one. A repeated time must run nothing and leave the state alone. A quarter-second
-gap may run only the catch-up limit; a larger jump, rewind, teleport or content change must
-reset with pre-roll. The shore mask must be open over a water rectangle and closed beyond it,
-with no foam or height on closed texels or inside the hull disc. Stamped foam must halve within
-1.5 times its half-life and fall below 5% within 5 s. Scrolling one block must move foam exactly
-with the world and leave the new strip empty. A minute of rain, a bobbing contact and a fast
-hull must stay finite and within the height limit, with peak energy in the last 15 s at most 1.5
-times that of the 15 s before. Without float targets nothing runs. In the stress scene it checks
-resets and substeps, that history changes the image, and that drawing leaves the physical state
-unchanged.
-`scene_depth` (`boat_water_review --check-scene-depth`, `gpu`, about 1.5 s; graphics G4) draws
-the outer dock with and without the opaque depth copy. The copy must be taken inside the render
-texture and skipped when disabled or drawing to the default framebuffer; the outer map must bind
-its water atlas. The quay band must change between 100 pixels and 5% of the frame, and almost
-only lighten.
-`presentation` (`boat_water_review --check-presentation`, `gpu`, about 3 s; graphics G5a) draws
-the river at low and high resolution with and without HDR. Daytime HDR stays within one 8-bit step
-of the 8-bit scene; repeated preset and window-size changes, a second view and the rear-view
-mirror reproduce their frames; a same-wave-time light seek refreshes actual CPU and GPU mirror
-pixels and returning restores them; failed HDR allocations present the 8-bit frame exactly; a
-synthetic 3.5 spot blooms only a few pixels and clamps; and the HUD overlay composites like
-drawing over the scene. `boat_screen` and `waterfront_grade` (quick) check the layout sizes and
-the grades.
-`light_clusters` (`boat_water_review --check-light-clusters`, `gpu`, about 1 s; graphics G5b)
-draws the river at dusk, without and with 600 review lights, at low and high resolution. Each
-clustered frame must equal `--light-reference` (every light tested at every pixel) byte for byte,
-also after a rear-view mirror pass, with no dropped, clipped or overflowing lights; the daytime
-fallback frame stays within one 8-bit step of the clustered one; and the capped fallback must
-account for every light it leaves out. `waterfront_lights` (quick) checks the cluster slots, rank
-order, submission-order independence, overflow, capacity, packing and, at 20,000 points, that
-each slot list finds exactly the lights reaching the point.
+same check first.
+The `sdl_water_*` tests (`gpu`, about 2 s each) run `boat_water_review --renderer sdl --check-CASE`
+on the renderer the game uses. Every case first draws a quiet basin, the river twice (the frames
+must be equal), Nordic water, stepped foam history, HDR, the RGBA8 fallback, 4x4 AA and the rear-view
+mirror, and checks that the matching passes ran. Then:
+
+- `light_clusters`: dusk with clustered lights and with the capped fallback.
+- `water_history`: switching the history off runs no substeps.
+- `scene_depth`: the opaque depth copy runs where supported, and stops when switched off.
+- `wake_stamp`: the saturated four-boat stress scene stamps wake pieces.
+- `culling`: the outer map culls tiles, and rebinding the river reproduces its frame exactly.
+- `detail`: west of the detailed river buildings, distance detail draws fewer triangles.
+- `presentation`: a resize to 640x400 draws the full size.
+- `lifecycle`: a new window, device and scene reproduce the river frame exactly.
+
+They check state, counts and repeatability, not accuracy. `gpu_sdl_sea` (`validate_gpu_sdl_sea`, `gpu`,
+about 1 s) checks accuracy for the ambient sea: it draws 25 grids of 4,096 points through the game's
+own water pass and vertex shader, with a probe shader that includes the shipped fragment shader, and
+requires the drawn height and slope to match `boat_water_query` within 0.15 mm (and 0.00015 of slope)
+from 0 to 24 hours, around each wave's phase wrap and 2 km from the origin. After changing
+`water.frag.hlsl`, rerun `tools/compile_sdl_shaders.py`, which also rebuilds the probe. Not checked on
+the GPU: that wakes, storms and radial waves match the CPU, instanced against scalar drawing, and the
+uploaded water of run-time worlds (`boat_world_agreement` checks their CPU meshes).
+`boat_screen` and `waterfront_grade` (quick) check the layout sizes and the grades.
+`waterfront_lights` (quick) checks the cluster slots, rank order, submission-order independence,
+overflow, capacity, packing and, at 20,000 points, that each slot list finds exactly the lights
+reaching the point. `waterfront_detail` (quick) checks detail levels and window streaming.
 `water_atlas_river` and `water_atlas_outer` (`water_atlas_bake --check`; graphics G4) rebake each
 map's water atlas and require the committed sidecar byte for byte. `validate_boat_scenery`
 also rejects malformed, truncated, foreign-map and out-of-range atlases.
 `ambient_river` and `ambient_outer` (`ambient_bake --check`; graphics G5c, slow: about 1.5 s and
 20 s) rebake each map's ambient occlusion and require the committed sidecar byte for byte;
 `validate_boat_scenery` rejects malformed, truncated, stale-key, foreign-map and wet-corner
-sidecars and one loaded without its scenery, and `gpu_view_lifecycle` requires the river's
-occlusion to reach its uploaded vertices. `boat_handling.particle_lifecycle` (slow) pins the
+sidecars and one loaded without its scenery. `boat_handling.particle_lifecycle` (slow) pins the
 cube foam and spray signature through emission, a fast turn, a 2 m drop and expiry within
 declared ranges, checks that posing is pure and that the boat is identical whatever the
 presentation holds.
@@ -619,16 +571,10 @@ independent CPU checks run concurrently; fixture dependencies still govern captu
 The river frame benchmark has two checks in `tests/render/validate_boat_water_benchmark.py`.
 `boat_river_benchmark_options` (`cpu`) checks option and output-path rejection without
 opening a window. With GPU tests enabled, `boat_river_benchmark_contract` (`gpu`;
-about 32 s in Debug on an M1 Max) runs a hidden `--waves --aa off` voyage. It checks row
-counts, warmup flags, tick continuity, recomputed percentiles, deadline counts, finite values,
-route completion and exact final-state parity with `--check --waves`. Since A2.1 (schema 2)
-it also checks that the per-pass and per-group submission/triangle columns partition the
-totals, apart from the two sky quads. Since A2.3 (schema 3) it also checks the default
-`tile_size` (1,024 m then, 2,048 m since the outer follow-up), the per-pass `*_tiles_culled`
-columns and that the shadow pass culls tiles on every row (on more than three quarters of rows
-since the 512 m detail cells). Since G0 (schema 4) it also checks the `stress` scenario: the display-free
-`--stress-state` fixture must match the benchmark's exact `final_state`, and both wake pools
-must stay at capacity with reported emitter/piece counts. It asserts no timing thresholds.
+about 30 s in Debug on an M1 Max) runs a hidden `--renderer sdl --waves --aa off` voyage and the
+`stress` scenario side by side. It checks row counts, warmup flags, tick continuity, recomputed
+percentiles, finite values, route completion and exact final-state parity with `--check --waves` and
+with the display-free `--stress-state` fixture, whose wake pools stay at capacity. It asserts no timing thresholds.
 The `outer` scenario (2026-11-04) drives the river route on the outer map and continues across
 the estuary; its GPU run is not in this contract (about 12,000 frames), but `boat_outer_route`
 (`cpu`, about 1.7 s in Release) drives it display-free with `--check --scenario outer --waves`,
@@ -838,8 +784,7 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   It is CPU-only; mapped-scenery ferry visibility/shadow/reflection and banked ghost+flag GPU
   checks live in `validate_gpu_sdl --window` (`gpu_sdl_window` when `PROTEUS_GPU_TESTS` is enabled).
   The fixture also checks independent physical scenery emission/restore and visible trail
-  bounds; `wake_objects_gpu` checks both object pools beyond slot 127, independent lifetimes,
-  exact uploads and 4/8 KiB texture-resize round trips.
+  bounds.
 - `boat_race` runs `validate_boat_race` ([race R1](RACE_PLAN.md#r1-race-core--2026-10-24)):
   skill-gate endpoints and centre/outer-lane shoreline clearance, a full-width finish,
   mandatory line changes through consecutive openings (including edge cuts), compact storm

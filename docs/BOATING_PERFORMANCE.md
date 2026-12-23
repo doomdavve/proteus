@@ -616,7 +616,7 @@ The follow-up to P3's [outer 120 Hz finding](GRAPHICS_OVERHAUL_PLAN.md#outer-per
 measuring it.
 
 ```sh
-./build-release/boat_water_review --benchmark OUT/outer-high --aa off --waves --scenario outer \
+./build-release/boat_water_review --renderer sdl --benchmark OUT/outer-high --aa off --waves --scenario outer \
   --resolution high
 ```
 
@@ -865,13 +865,17 @@ and fixed review poses. `--stress-state` runs the same fixture without a graphic
 its final fleet state can be compared with a GPU benchmark run:
 
 ```sh
-./build-release/boat_water_review --benchmark OUT/river-waves-aaoff --aa off --waves
-./build-release/boat_water_review --benchmark OUT/stress-waves-aa4x4 --aa 4x4 --waves \
+./build-release/boat_water_review --renderer sdl --benchmark OUT/river-waves-aaoff --aa off --waves
+./build-release/boat_water_review --renderer sdl --benchmark OUT/stress-waves-aa4x4 --aa 4x4 --waves \
   --scenario stress
 ./build-release/boat_water_review --stress-state
 ./build-release/boat_water_review --review OUT/review
 python3 tools/summarize_graphics_benchmarks.py OUT
 ```
+
+`--renderer sdl` measures the renderer the game uses and writes report schema 8. It has no GPU timer:
+`gpu_ms` is null, there is no split by pass or group, and `gl_renderer` names the SDL driver and GPU.
+Do not compare its times with the OpenGL reports (schema 7 and older) in this document.
 
 The stress fixture puts four fleet boats on separated circles in the basin and runs a seeded
 traffic wake pool. Both 128-record pools are at capacity during measurement (the boat pool
