@@ -903,9 +903,10 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     ThreadSanitizer and AddressSanitizer. 300-frame demos on Core Audio with the default track,
     with `--soundtrack off` and with `--no-audio` exited cleanly; raylib's device opened only for
     the XM track. In 400-frame demos the engine queue was never empty after the first frame, except
-    once behind a 314 ms first frame.
-    *Not verified:* nothing has been listened to; changing or unplugging the output device; a
-    title-session-title round with sound; Windows and Linux, including the changed package lists.
+    once behind a 314 ms first frame. The title-session-title test, changed locally to run with sound,
+    passed on the dummy driver and on Core Audio.
+    *Not verified:* nothing has been listened to; changing or unplugging the output device;
+    Windows and Linux, including the changed package lists.
 - **RE4.3 SunVox-only music:** Remove fixed XM selections, Auto's XM fallback, decoder/seek
   code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
   playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the
