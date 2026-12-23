@@ -45,27 +45,15 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Göteborg landmarks | OSM landmarks (A3.5d) and hand-authored/skyline steps after the river kit | 2026-10-27 | [adventure steps](FREE_RIDING_ADVENTURE_FIRST_STEPS.md#landmark-backlog-2026-10-27) |
 | Controls | Pedal controls are on `main`; the human feel review is still open | 2026-10-26 | [pedals handoff](CONTROLS_PEDALS_HANDOFF.md) |
 | Living city | Step 06 people and cyclists; perched gulls | 2026-10-31 | [living city plan](LIVING_CITY_PLAN.md) |
-| Platforms | Human checks on macOS 13, Windows and Linux builds | 2026-10-24 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md) |
-| Releases | v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
+| Platforms | Human checks on macOS 13, and of the SDL3 game in a window on real Windows (Direct3D 12) and Linux machines; hardware without `RGBA16F` targets | 2026-12-23 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md) |
+| Browser client | The user aims to restart it. Needs a plan: WebGPU support for `SDL_GPU`, and whether to keep the isolated objective worker, the WebRTC endpoint and the browser fields of `plugin_author.py capabilities` | 2026-12-23 | [old client](WEB_BUILD.md) |
+| World bakes | `lofoten_bake` gives other `route_pieces` on Linux than the stored pack, so full Linux runs fail; cause not looked into | 2026-12-23 | [procedural world](PROCEDURAL_WORLD_PLAN.md) |
+| Releases | The next deployment waits for the hosting role to stop building the browser client; v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
 
-## Raylib exit planning
+## Raylib exit
 
-The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks moving off raylib to trimmed SDL3 + `SDL_GPU`
-(native Metal on macOS 13.0+, D3D12 on Windows x64, Vulkan on Linux x64/arm64), with Web optional
-and future WebGPU-only. Milestone RE1 (inventory, macOS baseline, isolated proofs, accepted stack
-decision and [architecture target boundaries](ARCHITECTURE.md)), Milestone RE2 (project `Boat*`
-types/math, `boat_inflate`/`sdefl`, standalone `stb_image`/`stb_image_write` + BMFont, raylib-free
-core/net/scenery/plugin/work-session/server/bot/bake targets and boundary/link guards) and
-Milestone RE3 (raylib-free `proteus_scene`/`proteus_sdl_shell`/`proteus_gpu_sdl` 3D/water/HDR/UI
-renderer, offline `SDL_shadercross` runtime-loaded shaders, the `SDL_GPU` renderer of `wake_velocity`,
-ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
-files and audio) is complete, native only: the game runs on SDL3 +
-`SDL_GPU` alone, RE4.2 moved its sound and SunVox music to SDL3, and RE4.3a dropped XM and raylib from the
-game. RE4.3b removed the last XM music together with the dance study, which the user retired on
-2026-12-23. RE5.2 removed raylib, the OpenGL renderer and the browser
-client, merged in PR #262. Qualification (RE5.3) has passed its automated checks on macOS, Windows and Linux,
-except a world bake that differs on Linux; play by hand is open. The next release waits for the
-hosting role to stop building the browser client. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
+Done 2026-12-23: everything runs on SDL3, `SDL_GPU` and SunVox. The [architecture spec](ARCHITECTURE.md#runtime-backends)
+holds the contract and the [raylib exit plan](RAYLIB_EXIT_PLAN.md) is history.
 
 ## Music plan ownership
 
@@ -147,8 +135,8 @@ verification limits.
 Plans describe work to do; a spec describes the system as it is, in the present tense and
 without dated results (see [Documentation maintenance](../AGENTS.md#documentation-maintenance)).
 
-- Existing specs: [architecture](ARCHITECTURE.md) (live module/library boundaries and accepted
-  raylib-exit targets; preserves open items in [architecture review](ARCHITECTURE_REVIEW.md) while
+- Existing specs: [architecture](ARCHITECTURE.md) (module and library boundaries, runtime
+  backends and supported platforms; preserves open items in [architecture review](ARCHITECTURE_REVIEW.md) while
   AR10 of the [restructuring plan](ARCHITECTURE_PLAN.md) adds authority/client closure),
   [Lua plugin API](PLUGIN_API.md), [multiplayer protocol](MULTIPLAYER_PROTOCOL.md),
   [testing](TESTING.md), [playing](PLAYING.md), [authority recordings](SESSION_RECORDING.md),
