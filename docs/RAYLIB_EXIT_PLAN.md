@@ -1,10 +1,10 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
-RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
+RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
 Open: RE4–RE5 migration (remaining `proteus_gpu` and raylib audio targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: the user listens to RE4.2 and RE4.3a; Windows and Linux CI on RE4's pull request; then RE5.
+Next: macOS CI on RE4's pull request (#261) and its merge; then RE5.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -975,8 +975,13 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   *Ran (2026-12-23, macOS arm64, Metal, Debug):* build without warnings; full suite without
   worldgen, `-j 8`: 749 of 749, none skipped. The review of the sound code found no problem in
   how the audio thread is stopped before the state it renders from is freed.
-  *Open:* listening to the engine, effects and music, their balance, and pause and resume on focus
-  loss; changing the output device; compiling and running on Windows and Linux.
+  *CI (2026-12-23, #261):* the routine Linux and Windows checks and the Linux sanitizers pass. Windows
+  found one bug, fixed: `boat_file_make_directory` took a plain file for an existing directory. The
+  macOS job got no runner in three attempts. The browser build fails, as expected.
+  *Accepted:* asked to listen to the engine, *A little boat* and *Fjords*, the user said "Sound is
+  great!" on 2026-12-23 (macOS).
+  *Open:* changing the output device while playing; running the game on Windows and Linux with a
+  real display and sound; the qualification-only CI steps; the macOS CI job.
 
 ### RE5 — remove dependency and qualify distribution (after RE4)
 
