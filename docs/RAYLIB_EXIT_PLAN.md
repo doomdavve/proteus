@@ -4,7 +4,7 @@ Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
 Open: RE4–RE5 migration (remaining `proteus_gpu` and raylib audio targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.4 (close and verify); the user listens to RE4.2 and RE4.3a.
+Next: the user listens to RE4.2 and RE4.3a; Windows and Linux CI on RE4's pull request; then RE5.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -972,6 +972,11 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   actual audio listening separately recorded. Verify pause/resume and device teardown on native
   targets. Update music/platform/playing/command-line contracts and document platform/hardware
   gaps.
+  *Ran (2026-12-23, macOS arm64, Metal, Debug):* build without warnings; full suite without
+  worldgen, `-j 8`: 749 of 749, none skipped. The review of the sound code found no problem in
+  how the audio thread is stopped before the state it renders from is freed.
+  *Open:* listening to the engine, effects and music, their balance, and pause and resume on focus
+  loss; changing the output device; compiling and running on Windows and Linux.
 
 ### RE5 — remove dependency and qualify distribution (after RE4)
 
