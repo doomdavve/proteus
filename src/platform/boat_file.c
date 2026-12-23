@@ -50,7 +50,7 @@ bool boat_file_make_directory(const char *path)
 #ifdef _WIN32
     if (CreateDirectoryA(path, NULL))
         return true;
-    return GetLastError() == ERROR_ALREADY_EXISTS;
+    return GetLastError() == ERROR_ALREADY_EXISTS && boat_file_directory_exists(path); // Or a file.
 #else
     if (mkdir(path, 0755) == 0)
         return true;
