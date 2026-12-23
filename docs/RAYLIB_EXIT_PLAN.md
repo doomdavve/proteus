@@ -2,7 +2,7 @@
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal.
-Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), leftovers of the browser client, Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), the isolated objective worker ([RE5.2b](#re52b-unused-touch-and-browser-hooks--2026-12-23)), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
 Next: RE5.3 qualification.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
@@ -1200,12 +1200,26 @@ Windows packaging step.
 
 - *The next release is blocked by hosting.* The `wake_velocity` role in `davve-srv` still builds the
   browser client from the release tag ([releases](RELEASES.md)).
-- *Browser hooks in the game do nothing now:* the touch controls and touch title, deferred scenery, the
-  console page bridge, the page viewport and the isolated objective worker. Removing them changes the
-  game loop, so it is a step of its own.
+- *Browser hooks in the game:* removed, see [RE5.2b](#re52b-unused-touch-and-browser-hooks--2026-12-23).
 - *Kept, needs a decision:* the optional WebRTC endpoint (`PROTEUS_WEBRTC`), which only the published
   v0.0.33 pages use; the browser fields in `plugin_author.py capabilities`; and the old
   `deploy/` playbook, whose browser half no longer runs.
+
+#### RE5.2b Unused touch and browser hooks — 2026-12-23
+
+**Gone:** the touch title and its `--touch-menu` option, the in-game touch controls, the scenery fetch
+wait (`wake_velocity_scenery`), the title and viewport hooks, the unused half of the console bridge,
+and the pointer-capture states only a page could report.
+
+**Checked** (macOS arm64, 2026-12-23): 18 captures (13 title panels at the three resolutions, four CPU
+and GPU scenes and one at high resolution) are byte-identical to the build before this step. All 724
+`full` tests passed, 38 of them on Metal (Debug). A windowed run with mouse steering finished.
+*Not checked:* playing by hand with mouse steering, the menu and the live console.
+
+**Kept, needs a decision:** the isolated objective worker (`WakeObjectiveWorker`, deferred commits in the
+local authority and the page actions in `wake_velocity_plugin`). Only `validate_boat_local` uses it.
+It is part of the network authority and its private messages, not just a page hook, and it could
+also isolate plugin objectives in the native game.
 
 - **RE5.3 Qualification:** Dedicated final worker runs full build/CTest, existing CI target/lane,
   inspected visual matrix, Release budgets, manual motion/input/audio and packaged native checks

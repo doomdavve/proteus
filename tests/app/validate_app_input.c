@@ -59,9 +59,12 @@ static void check_sample(void)
 static void check_capture(void)
 {
     WakeWindow window = { 0 };
-    CHECK(wake_mouse_capture(&window, true, true, false) == 1 && window.input.pointer_locked);
-    CHECK(wake_mouse_capture(&window, true, true, true) == 1 && lock_calls == 1);
-    CHECK(wake_mouse_capture(&window, false, true, true) == 0 && !window.input.pointer_locked);
+    wake_mouse_capture(&window, true, false);
+    CHECK(lock_calls == 1 && window.input.pointer_locked);
+    wake_mouse_capture(&window, true, true);
+    CHECK(lock_calls == 1 && window.input.pointer_locked);
+    wake_mouse_capture(&window, false, true);
+    CHECK(lock_calls == 2 && !window.input.pointer_locked);
     host_input_apply_key(&window.input, HOST_KEY_M, true, false);
     host_input_apply_key(&window.input, HOST_KEY_F11, true, false);
     CHECK(wake_mouse_toggle_pressed(&window.input) && wake_fullscreen_key_pressed(&window.input));

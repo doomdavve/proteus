@@ -493,17 +493,13 @@ They leave automatic fallback enabled and have no effect on Classic.
 ./build/wake_velocity --location outer --gpu-aa --screenshot build/outer-gpu.png --time 3
 ./build/wake_velocity --no-audio --title --screenshot build/title.png
 ./build/wake_velocity --no-audio --title --screenshot build/graphics.png --graphics --resolution 2x
-./build/wake_velocity --title --touch-menu
-./build/wake_velocity --title --screenshot build/title-touch.png --touch-menu
 ./build/wake_velocity --title --screenshot build/title-save.png --content working-harbour --data-dir build/work-profile --save-mode new --ask
 ./build/wake_velocity --renderer cpu --replay build/my-run.run --screenshot build/replay.png --time 5
 ```
 
 Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
 Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
-and 1280×800 at 2X or HIGH. `--touch-menu` forces the large-row touch title for native
-review and writes a 320×692 portrait capture.
-The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).
+and 1280×800 at 2X or HIGH.
 
 Screenshots use a deterministic scripted drive, not interactive elapsed time. `--time`
 selects simulated seconds: 0–60 normally, or 0–600 for replay, clamped to its finish.

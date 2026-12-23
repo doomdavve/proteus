@@ -1,6 +1,10 @@
-# Touch title menu
+# Touch title menu (retired)
 
-Status: [PR #235](https://github.com/doomdavve/proteus/pull/235) opened 2026-11-29; all four
+**Retired 2026-12-23.** The touch title and the in-game touch controls were removed with the browser client
+that used them ([raylib exit RE5.2](RAYLIB_EXIT_PLAN.md)). The last commit with the code is
+`f2563e08`. The open rows below are dropped; the rest of this file is history.
+
+Status when retired: [PR #235](https://github.com/doomdavve/proteus/pull/235) opened 2026-11-29; all four
 routine CI build jobs passed. A coarse primary pointer (or `--touch-menu`) replaces the 320×200
 title composition with a full-viewport list whose rows are at least 44–49 CSS pixels on a phone.
 Desktop keeps the existing title byte-for-byte.

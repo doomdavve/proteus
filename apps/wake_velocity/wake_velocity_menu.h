@@ -23,7 +23,7 @@ typedef struct {
     bool open;
     int selected;
     double time;
-    bool can_leave; // A shared title window lets a browser session return too.
+    bool can_leave; // Show the LEAVE row.
     const char *reset_label; // RESET BOAT, RESTART RUN or REQUEST RESET.
     const char *return_label; // NULL: no such row; otherwise the working harbour's RETURN CRATE.
     const char *reset_hint; // NULL keeps the HOLD BACKSPACE hint; otherwise this text while the

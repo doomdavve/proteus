@@ -12,9 +12,7 @@ Native first-launch details: [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md
 For a source build, run `./build/wake_velocity` from the repository root so assets resolve.
 
 The title offers SINGLE PLAYER, MULTIPLAYER, SETTINGS and CREDITS. SETTINGS remembers your
-name, boat livery, steering mode and soundtrack. Open GRAPHICS from SETTINGS or SINGLE PLAYER
-(OPTIONS or SETUP on touch). Use Left/Right, Enter or a click to change a value, or tap a row
-to choose from a list. BACK or Escape saves the choices and returns to the previous panel.
+name, boat livery, steering mode and soundtrack. Open GRAPHICS from SETTINGS or SINGLE PLAYER. Use Left/Right, Enter or a click to change a value. BACK or Escape saves the choices and returns to the previous panel.
 
 FRAME RATE sets a target for native gameplay in solo and rooms. SYNC follows the display
 (default). Choose 60 or 120 to request that many frames per second with sync off. UNCAPPED

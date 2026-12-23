@@ -102,8 +102,6 @@ size_t wake_console_transcript(const WakeConsole *console, bool all, char *out, 
     return at;
 }
 
-static void sync_browser(const WakeConsole *console) { wake_console_bridge_sync(console); }
-
 void wake_console_init(WakeConsole *console)
 {
     memset(console, 0, sizeof(*console));
@@ -177,7 +175,6 @@ void wake_console_print(void *context, const char *line)
         if (console->scroll_back > maximum)
             console->scroll_back = maximum;
     }
-    sync_browser(console);
 }
 
 void wake_console_clear(void *context)
@@ -186,7 +183,6 @@ void wake_console_clear(void *context)
     if (!console)
         return;
     console->scroll_count = console->scroll_back = console->output_start = 0;
-    sync_browser(console);
 }
 
 void wake_console_begin_command(WakeConsole *console, const char *line)
@@ -208,7 +204,6 @@ void wake_console_begin_command(WakeConsole *console, const char *line)
         line += length;
     } while (*line);
     console->output_start = start;
-    sync_browser(console);
 }
 
 static void changed(WakeConsole *console)
@@ -455,7 +450,6 @@ bool wake_console_update(
             && (host_input_key_pressed(input, HOST_KEY_GRAVE)
                 || host_input_key_pressed(input, HOST_KEY_ISO)))) {
         console->open = false;
-        wake_console_bridge_closed();
         while (host_input_next_text(input)) { }
         return false;
     }
@@ -464,7 +458,6 @@ bool wake_console_update(
     while ((character = host_input_next_text(input)))
         if (!shortcut)
             wake_console_input(console, HOST_KEY_NONE, (int)character, out, capacity);
-    wake_console_bridge_complete(console);
     const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_KP_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_DELETE,
         HOST_KEY_LEFT, HOST_KEY_RIGHT, HOST_KEY_HOME, HOST_KEY_END, HOST_KEY_UP, HOST_KEY_DOWN,
         HOST_KEY_PAGE_UP, HOST_KEY_PAGE_DOWN };
@@ -472,7 +465,7 @@ bool wake_console_update(
     // separate signal, so a held editing key repeats without submitting Enter again.
     HostKey queued_key;
     while ((queued_key = host_input_next_key(input))) {
-        if (queued_key == HOST_KEY_TAB && wake_console_bridge_tab_key())
+        if (queued_key == HOST_KEY_TAB)
             wake_console_complete(console, shift);
         for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i)
             if (queued_key == keys[i]) {

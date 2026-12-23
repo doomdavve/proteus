@@ -527,8 +527,6 @@ void wake_plugin_close(WakePlugin *plugin, BoatSession *session)
     }
 }
 
-bool wake_plugin_editing(void) { return false; }
-
 // PC live console -----------------------------------------------------------------------------
 
 static void json_text(char *out, size_t capacity, const char *text)
@@ -1056,11 +1054,6 @@ bool wake_plugin_checkpoint(
         out->state[out->state_size++] = (unsigned char)byte;
     }
     return true;
-}
-
-void wake_plugin_publish(WakePlugin *plugin, const BoatSession *session)
-{
-    (void)plugin, (void)session;
 }
 
 void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int x, int bottom)

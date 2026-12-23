@@ -46,7 +46,6 @@
 #include "wake_velocity/wake_velocity_music.h"
 #include "wake_velocity/wake_velocity_performance.h"
 #include "wake_velocity/wake_velocity_plugin.h"
-#include "wake_velocity/wake_velocity_scenery.h"
 #include "wake_velocity/wake_velocity_sdl.h"
 #include "wake_velocity/wake_velocity_servers.h"
 #include "wake_velocity/wake_velocity_sound.h"
@@ -71,61 +70,6 @@
 static WakeWindow app_window; // The one window; sessions borrow the title's.
 static WakeSdlHost *app_host; // Its SDL side; NULL before it opens.
 static const BoatColor letterbox = { 14, 23, 32, 255 }; // Around the integer-scaled frame.
-
-// Draw into the game's low-resolution frame. Unused since the browser build
-// went (RE5.2).
-static void draw_touch_controls(BoatUiCanvas *canvas, int width, int height, BoatRect destination,
-    bool enabled, int buttons, int button_height)
-{
-    int state = wake_touch_state();
-    if (!(state & 1))
-        return;
-    int steering_width = button_height > 30 ? button_height : 30;
-    int menu_width = button_height > 36 ? button_height : 36;
-    BoatRect bounds[8] = {
-        { width - 56, height - 2 * button_height - 8, 52, button_height },
-        { width - 56, height - button_height - 4, 52, button_height },
-        { 4, height - button_height - 4, steering_width, button_height },
-        { steering_width + 8, height - button_height - 4, steering_width, button_height },
-        { 4, 4, menu_width, button_height }, // Menu, tilt, recenter, fullscreen.
-        { menu_width + 8, 4, 56, button_height },
-        { menu_width + 68, 4, 50, button_height },
-        { menu_width + (state & 2 ? 122 : 68), 4, 66, button_height },
-    };
-    const char *labels[8] = { "FORWARD", "REVERSE", "LEFT", "RIGHT", "MENU",
-        state & 4       ? "WAIT..."
-            : state & 2 ? "USE TOUCH"
-                        : "TILT",
-        "RECENTER", state & 16 ? "EXIT FULL" : "FULLSCREEN" };
-    if (!(state & 2))
-        bounds[6].width = 0;
-    if (!(state & 8))
-        bounds[7].width = 0;
-    float regions[8][4];
-    BoatUiThemePalette palette = boat_ui_theme_palette();
-    for (int i = 0; i < 8; ++i) {
-        BoatRect box = bounds[i];
-        regions[i][0] = (destination.x + box.x * destination.width / width) / app_window.width;
-        regions[i][1] = (destination.y + box.y * destination.height / height) / app_window.height;
-        regions[i][2] = box.width * destination.width / width / app_window.width;
-        regions[i][3] = box.height * destination.height / height / app_window.height;
-        if (!box.width)
-            continue;
-        bool held = i < 4 && (buttons & (1 << i));
-        BoatColor fill = held ? (BoatColor) { 66, 103, 121, 235 } : (BoatColor) { 20, 38, 47, 210 };
-        BoatRect box_r = { box.x, box.y, box.width, box.height };
-        boat_ui_canvas_fill_rect(canvas, box_r, fill);
-        boat_ui_canvas_stroke_rect(canvas, box_r, 1.0f, palette.edge);
-        BoatColor text = i < 4 && !enabled ? palette.hint : palette.text;
-        boat_ui_canvas_text(canvas, labels[i],
-            (int)(box.x + (box.width - boat_ui_canvas_text_width(canvas, labels[i], 10)) / 2),
-            (int)box.y + (button_height - 10) / 2, 10, text);
-    }
-    wake_touch_layout(&regions[0][0]);
-    char status[128];
-    wake_touch_status(status, sizeof(status));
-    boat_ui_canvas_text(canvas, status, 4, button_height + 7, 10, palette.text);
-}
 
 // D6 (ledger L8): developer studies run on the direct path in their own executable, wake_study,
 // built from this file; the game names it instead of running them.
@@ -179,8 +123,6 @@ static void usage(void)
     cli_usage_line(stdout, "(no arguments)", "Open the title screen: single player, multiplayer,");
     cli_usage_line(stdout, "", "settings and credits");
     cli_usage_line(stdout, "--title", "Open the title screen explicitly");
-    cli_usage_line(
-        stdout, "--title --touch-menu", "Use the large touch title layout (review/captures)");
     cli_usage_line(
         stdout, "--title-start PLACE", "Start a PLACE as the title's START does (tests)");
     cli_usage_line(stdout, "--course", "Timed S course in the basin");
@@ -412,25 +354,11 @@ static void draw_loading(const char *text)
     wake_window_present();
 }
 
-// LOCATION's scenery, loaded now if it is not yet; every pack is read at start. False if it cannot
-// be acquired or loaded.
+// LOCATION's scenery: every pack is read at start, so this loads one only if it has gone since.
 static bool scenery_ready(const BoatWorldDefinition *location, const char *assets)
 {
-    if (!location->mapped || boat_scenery_of(location->map))
-        return true;
-    if (!wake_scenery_request(location, assets))
-        return false;
-    float progress = 0;
-    WakeSceneryStatus status;
-    while ((status = wake_scenery_poll(location, &progress)) == WAKE_SCENERY_PENDING
-        && wake_window_begin_frame(&app_window)) {
-        char text[64];
-        snprintf(text, sizeof(text), "LOADING %s %d%%", location->title, (int)(100 * progress));
-        draw_loading(text);
-    }
-    if (status != WAKE_SCENERY_READY)
-        return false;
-    return boat_scenery_load_location(location, assets);
+    return !location->mapped || boat_scenery_of(location->map)
+        || boat_scenery_load_location(location, assets);
 }
 
 static BoatWater study_water(
@@ -1555,7 +1483,7 @@ static int study(int argc, char **argv)
     // The mapped locations' scenery packs, which every view draws (the core uses only their
     // compiled water).
     char assets[4096];
-    if (!boat_asset_path(assets, sizeof(assets), "") || !wake_scenery_startup(assets)) {
+    if (!boat_asset_path(assets, sizeof(assets), "") || !boat_scenery_load_all(assets)) {
         const char *failed = "a map";
         for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
             if (boat_location((BoatLocationId)i)->mapped
@@ -1899,16 +1827,12 @@ static int study(int argc, char **argv)
         ghost_view_flag = &ghost_cloth;
         ghost_opacity = .5f;
     }
-    // With deferred scenery (never natively, wake_scenery_deferred), defer the initial CPU draw and
-    // its screenshot export until then.
-    bool scenery_deferred = wake_scenery_deferred();
-    bool initial_cpu_draw_pending = !gpu_enabled && scenery_deferred;
-    if (!gpu_enabled && !scenery_deferred
+    if (!gpu_enabled
         && !boat_draw_with_ghost(&renderer, &cpu_view, pixels, width, height, view,
             view_presentation, view_world, camera_settings, ghost_view, ghost_view_flag,
             ghost_opacity))
         goto cleanup;
-    if (screenshot && !gpu_enabled && !scenery_deferred) {
+    if (screenshot && !gpu_enabled) {
         result
             = boat_image_write_png_rgba(screenshot, width, height, (const uint8_t *)pixels) ? 0 : 1;
         goto cleanup;
@@ -1978,23 +1902,6 @@ static int study(int argc, char **argv)
     bool vsync = fps == BOAT_FPS_SYNC;
     if (!wake_sdl_host_set_vsync(app_host, vsync && !hidden))
         goto cleanup;
-    if (scenery_deferred && !scenery_ready(location, assets)) {
-        fprintf(stderr, "Cannot load the %s scenery: %s.\n", location->name,
-            boat_scenery_cause_text(boat_scenery_last_cause()));
-        goto cleanup;
-    }
-    if (initial_cpu_draw_pending) {
-        if (!boat_draw_with_ghost(&renderer, &cpu_view, pixels, width, height, view,
-                view_presentation, view_world, camera_settings, ghost_view, ghost_view_flag,
-                ghost_opacity))
-            goto cleanup;
-        if (screenshot) {
-            result = boat_image_write_png_rgba(screenshot, width, height, (const uint8_t *)pixels)
-                ? 0
-                : 1;
-            goto cleanup;
-        }
-    }
     FramePacer pacer;
     if (vsync && !(window_owned && hidden))
         frame_pacer_init_vsync(&pacer, app_window.refresh_rate);
@@ -2073,8 +1980,6 @@ static int study(int argc, char **argv)
                                  : "BACK TO TITLE",
         .room_hint = host_mode ? "YOU HOST: CLOSING ENDS THE ROOM" : NULL };
     float mouse_wheel = session.boat.wheel;
-    bool mouse_unavailable = false;
-    wake_touch_session(true);
     Profiler profiler = { 0 };
     BoatProfile boat_profile = { 0 };
     BoatProfileSnapshot boat_snapshot = { 0 };
@@ -2145,8 +2050,7 @@ static int study(int argc, char **argv)
         console_was_open = console.open;
         bool console_available = false;
         console_available = plugin_active && !networked && !demo && !screenshot
-            && !session.runs.playing && !menu.open && !help_visible
-            && wake_console_bridge_text_entry();
+            && !session.runs.playing && !menu.open && !help_visible;
         if (console_available && !console.open && wake_console_open_pressed(&app_window.input)
             && app_window.focused) {
             wake_console_open(&console, PROTEUS_VERSION);
@@ -2154,7 +2058,6 @@ static int study(int argc, char **argv)
             console_just_opened = true;
             plugin_restart |= wake_command_frame(&command, &plugin, &session, wake_app_now());
         }
-        wake_console_bridge_state(console.open, console_available, app_window.focused);
         if (console.open && !console_just_opened
             && wake_console_update(
                 &console, &app_window.input, width, height, console_line, sizeof(console_line))) {
@@ -2187,7 +2090,6 @@ static int study(int argc, char **argv)
             = !console.open && !console_was_open && (app_input.back || app_input.pause);
         if (wake_fullscreen_key_pressed(&app_window.input))
             wake_window_toggle_fullscreen(&app_window);
-        menu_pressed |= wake_touch_menu_pressed();
         if (menu_pressed) {
             if (help_visible)
                 help_visible = false;
@@ -2197,8 +2099,6 @@ static int study(int argc, char **argv)
                 boat_menu_open(&menu);
         }
         bool menu_gate = boat_menu_gate(menu_was_open, menu.open, help_visible, app_window.focused);
-        if (menu_gate)
-            boat_app_input_poll_touch(&app_input);
         BoatScreenMetrics layout
             = boat_screen_metrics(resolution, width, height, app_window.width, app_window.height);
         int scale = layout.scale;
@@ -2230,7 +2130,6 @@ static int study(int argc, char **argv)
             else if (choice == BOAT_MENU_FULLSCREEN)
                 wake_window_toggle_fullscreen(&app_window);
             else if (choice == BOAT_MENU_STEERING) {
-                mouse_unavailable = false;
                 mouse_steering = !mouse_steering;
                 if (mouse_steering)
                     mouse_wheel = session.boat.wheel;
@@ -2240,56 +2139,26 @@ static int study(int argc, char **argv)
         bool active = app_window.focused && !help_visible && !menu.open && !menu_was_open;
         if (console.open || console_was_open)
             active = false;
-        if (plugin_path && wake_plugin_editing())
-            active = false;
         bool mouse_toggle_pressed = wake_mouse_toggle_pressed(&app_window.input);
         bool toggle_mouse = active && !demo && !session.runs.playing && mouse_toggle_pressed;
         if (toggle_mouse) {
-            mouse_unavailable = false;
             mouse_steering = !mouse_steering;
             if (mouse_steering)
                 mouse_wheel = session.boat.wheel;
         }
-        float mobile_target = NAN;
-        int mobile_buttons = 0;
-        int mobile_button_height = 26;
-        mobile_buttons = wake_touch_buttons(active && !demo && !session.runs.playing);
-        mobile_target = wake_touch_target();
-        mobile_button_height = wake_touch_button_height(width);
-        bool keyboard_steering = app_input.helm_right || app_input.helm_left;
-        bool mobile_driving = (mobile_buttons & 16) || isfinite(mobile_target);
-        bool mouse_driving = mouse_steering && !demo && !session.runs.playing && !mobile_driving;
-        int capture_state = wake_mouse_capture(&app_window, active && mouse_driving,
-            active && !demo && !session.runs.playing && !mobile_driving, mouse_captured);
-        if (capture_state & 4) {
-            // Denied or missing capture falls back to the keyboard.
-            mouse_unavailable = true;
-            mouse_steering = mouse_driving = false;
-        } else if (capture_state & 2) {
-            // The platform released the pointer: open the menu, keep mouse mode.
-            if (!menu.open)
-                boat_menu_open(&menu);
-            active = false;
-        }
-        if (capture_state & 6)
-            capture_state = wake_mouse_capture(
-                &app_window, false, active && !demo && !session.runs.playing, mouse_captured);
-        bool capture_mouse = (capture_state & 1) != 0;
+        bool mouse_driving = mouse_steering && !demo && !session.runs.playing;
+        bool capture_mouse = active && mouse_driving;
+        wake_mouse_capture(&app_window, capture_mouse, mouse_captured);
         bool capture_changed = capture_mouse != mouse_captured;
         mouse_captured = capture_mouse;
-        float mouse_delta = wake_mouse_movement(app_input.pointer_delta.x);
         // Capture warps the native cursor; discard that frame's delta. Stop moving to
         // hold this target, rather than deriving steering from a screen position.
         if (mouse_captured && !capture_changed)
-            mouse_wheel = boat_mouse_wheel(mouse_wheel, mouse_delta);
+            mouse_wheel = boat_mouse_wheel(mouse_wheel, app_input.pointer_delta.x);
         if (!active && networked)
             mouse_wheel = 0; // The authority neutralizes inactive controls too.
-        float steering_target = mouse_driving ? mouse_wheel
-            : !keyboard_steering              ? mobile_target
-                                              : NAN;
-        float steering_rate = keyboard_steering
-            ? (float)((int)app_input.helm_right - (int)app_input.helm_left)
-            : (float)(((mobile_buttons & 8) != 0) - ((mobile_buttons & 4) != 0));
+        float steering_target = mouse_driving ? mouse_wheel : NAN;
+        float steering_rate = (float)((int)app_input.helm_right - (int)app_input.helm_left);
         // The open console takes typed input, but the world keeps running with a neutral helm.
         bool console_simulating = false;
         console_simulating = console.open && !networked && !demo && !session.runs.playing;
@@ -2342,8 +2211,7 @@ static int study(int argc, char **argv)
         }
         bool precision = active && !demo && !session.runs.playing && app_input.precision;
         thrust_target = active && !demo && !session.runs.playing
-            ? boat_pedal_target(app_input.throttle_up || (mobile_buttons & 1),
-                  app_input.throttle_down || (mobile_buttons & 2), precision)
+            ? boat_pedal_target(app_input.throttle_up, app_input.throttle_down, precision)
             : 0;
         bool replay_adjusted = false;
         if (!active)
@@ -2397,8 +2265,6 @@ static int study(int argc, char **argv)
                 }
                 BoatRect bar = replay_timeline(app_window.width);
                 BoatRect hit = { bar.x - 4, bar.y - 6, bar.width + 8, bar.height + 12 };
-                // On the web a consumed touch tap may have overwritten the app's pointer values,
-                // but only while the menu is open, when this replay block is inactive.
                 if (app_input.pointer_pressed && boat_rect_contains(hit, app_input.pointer))
                     replay_dragging = true;
                 if (replay_dragging) {
@@ -2433,7 +2299,6 @@ static int study(int argc, char **argv)
                 active && host_input_key_pressed(&app_window.input, HOST_KEY_F5),
                 active && host_input_key_pressed(&app_window.input, HOST_KEY_F6),
                 active && host_input_key_pressed(&app_window.input, HOST_KEY_F7), wake_app_now());
-            wake_plugin_publish(&plugin, &session);
         }
         if (plugin_active)
             plugin_restart |= wake_command_frame(&command, &plugin, &session, wake_app_now());
@@ -2919,7 +2784,7 @@ static int study(int argc, char **argv)
                 .steering = view->boat.wheel,
                 .precision = precision,
                 .reset_progress = reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
-            hw, hh > hw ? hh - ((mobile_buttons & 16) ? 2 * mobile_button_height + 24 : 80) : hh);
+            hw, hh > hw ? hh - 80 : hh);
         if (work_mode)
             wake_work_hud_canvas(&hud_canvas, &work,
                 &(WakeWorkProjection) { .view = view,
@@ -2947,15 +2812,12 @@ static int study(int argc, char **argv)
         int hint_top = mirror_visible ? GPU_SDL_REARVIEW_BOTTOM + 12 : 4;
         BoatColor hint_ink = { 218, 223, 202, 255 };
         BoatColor amber_ink = { 233, 180, 104, 255 };
-        if (!(mobile_buttons & 16) && mouse_driving && !menu.open)
+        if (mouse_driving && !menu.open)
             boat_ui_canvas_text(&hud_canvas,
                 mouse_captured ? "MOUSE / P: MENU" : "MOUSE / CLICK TO CAPTURE", 4, hint_top, 10,
                 hint_ink);
-        else if (!(mobile_buttons & 16) && !menu.open)
+        else if (!menu.open)
             boat_ui_canvas_text(&hud_canvas, "P: MENU", 4, hint_top, 10, hint_ink);
-        if (mouse_unavailable)
-            boat_ui_canvas_text(
-                &hud_canvas, "MOUSE UNAVAILABLE / A/D / P: MENU", 4, hint_top, 10, hint_ink);
         if (review_label_frames > 0 && review_label) {
             --review_label_frames;
             boat_ui_canvas_text(&hud_canvas, review_label, 4, hh - 76, 10, amber_ink);
@@ -2967,9 +2829,6 @@ static int study(int argc, char **argv)
                 boat_time_rate(time_speed_index), session.runs.practice ? " / PRACTICE" : "");
             boat_ui_canvas_text(&hud_canvas, time_label, 4, hh - 64, 10, amber_ink);
         }
-        BoatUiCanvas touch_canvas = boat_ui_canvas_view(&hud_canvas, 0, 0, (float)hud_scale);
-        draw_touch_controls(&touch_canvas, width, height, destination,
-            active && !demo && !session.runs.playing, mobile_buttons, mobile_button_height);
         int sw = app_window.width, sh = app_window.height;
         bool capture_frame = frame_capture && frames + 1 == frame_limit;
         if (!wake_sdl_renderer_end_hud(sdl)) {
@@ -3272,9 +3131,8 @@ cleanup:
     boat_session_destroy(&session);
     app_window.text_input = false;
     if (window_ready) {
-        (void)wake_mouse_capture(&app_window, false, false, mouse_captured);
+        wake_mouse_capture(&app_window, false, mouse_captured);
         wake_console_use_fonts(NULL);
-        wake_touch_session(false);
     }
     wake_sdl_renderer_destroy(sdl);
     if (window_owned) {
@@ -3512,12 +3370,10 @@ int main(int argc, char **argv)
         argc -= 2;
     }
     bool capture = argc >= 4 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--screenshot");
-    bool touch_menu = argc == 3 && !strcmp(argv[1], "--title") && !strcmp(argv[2], "--touch-menu");
-    if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture && !touch_menu)
+    if (argc != 1 && !(argc == 2 && !strcmp(argv[1], "--title")) && !capture)
         return study(argc, argv);
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
-    settings.touch = touch_menu;
     BoatTitleCapture capture_options = { 0 };
     if (capture) {
         for (int i = 4; i < argc; ++i) {
@@ -3560,9 +3416,7 @@ int main(int argc, char **argv)
                     return 1;
                 }
                 capture_options.solo = true;
-            } else if (!strcmp(argv[i], "--touch-menu"))
-                settings.touch = true;
-            else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc)
+            } else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc)
                 settings.data_dir = argv[++i];
             else {
                 fprintf(stderr, "--title --screenshot: unknown option %s.\n", argv[i]);
@@ -3583,8 +3437,6 @@ int main(int argc, char **argv)
         return 1;
     }
     wake_window_attach(app_host);
-    if (!study_no_audio)
-        wake_app_title_open();
     wake_servers_start();
     (void)proteus_sdl_shell_set_min_size(&app_host->shell, 320, 200);
     wake_window_refresh(&app_window);
@@ -3609,8 +3461,6 @@ int main(int argc, char **argv)
     }
     boat_title_save(&settings); // Also keep settings changed just before Exit.
     wake_servers_stop();
-    if (!study_no_audio)
-        wake_app_title_close();
     wake_window_attach(NULL);
     wake_sdl_host_close(app_host);
     app_host = NULL;
