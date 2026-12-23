@@ -131,13 +131,12 @@ cargo sandbox still use raylib:
   `proteus_bmfont`.
 - **Graphics and presentation:** Native builds now provide both the raylib-free `SDL_GPU` backend
   (`proteus_gpu_sdl` + `proteus_sdl_shell`, the only GPU path of `wake_velocity`, whose title and
-  sessions share one window and device in `wake_sdl_host`, and an option of
+  sessions share one window and device in `wake_sdl_host`, and of
   `boat_water_review`, `gpu_fixture` and `title_backdrop`, using runtime-loaded `SDL_shadercross`
   assets in `assets/shaders/sdl/generated/`, without GPU times) and
-  the legacy raylib/`rlgl` OpenGL 3.3 backend for the remaining tools (`proteus_render`,
+  the legacy raylib/`rlgl` OpenGL 3.3 backend for `cargo_sandbox` (`proteus_render`,
   `proteus_gpu`, desktop GLAD;
-  Emscripten 6.0.12 WebGL 2 on web). `boat_water_review` times its OpenGL frames with
-  `GL_TIME_ELAPSED`.
+  Emscripten 6.0.12 WebGL 2 on web).
 - **Platform and audio:** The game's windowing, input, DPI/resize and clipboard use `proteus_sdl_shell`;
   file helpers and `proteus_frame_pacer` use neither library. Each session opens one SDL playback
   device (`wake_velocity_sound`): engine and effects are synthesised on the game's thread into a

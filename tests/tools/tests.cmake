@@ -77,8 +77,7 @@ add_test(NAME boat_benchmark_contract COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/validate_boat_benchmark.py $<TARGET_FILE:boat_benchmark>)
 
 add_executable(wake_objects_review tools/wake_objects_review.c)
-target_include_directories(wake_objects_review PRIVATE ${raylib_SOURCE_DIR}/src)
-target_link_libraries(wake_objects_review PRIVATE proteus_boat_session proteus_gpu)
+target_link_libraries(wake_objects_review PRIVATE proteus_boat_session)
 target_compile_options(wake_objects_review PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_dependencies(wake_objects_review proteus_assets)

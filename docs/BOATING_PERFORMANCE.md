@@ -125,11 +125,10 @@ mkdir -p build/adventure/a0-performance
 
 `--benchmark PREFIX` writes `PREFIX.json` and `PREFIX.csv`. The parent directory must exist;
 the tool opens both files before the voyage and removes them if the run fails. `--aa off|4x4`
-is required. `--renderer` may be `gpu` (OpenGL, the default) or `sdl`
-(`SDL_GPU`, which the game uses), and `--check`, the `--check-gpu*`
-modes, `--output` and `--sequence` are rejected. An empty prefix, one over 4000 bytes or one
+is required. `--renderer`, `--check` and the
+`--check-CASE` modes are rejected. An empty prefix, one over 4000 bytes or one
 ending in `/` is rejected. Any of these, a route failure or a truncated write returns nonzero.
-The existing `--check`, `--output` and `--sequence` modes are unchanged. Every route mode
+Every route mode
 now prints a `final_state` line of exact `%a` values.
 
 Frame 0 draws the initial pose. Each later frame steps two ticks, or one when the route ends
@@ -616,7 +615,7 @@ The follow-up to P3's [outer 120 Hz finding](GRAPHICS_OVERHAUL_PLAN.md#outer-per
 measuring it.
 
 ```sh
-./build-release/boat_water_review --renderer sdl --benchmark OUT/outer-high --aa off --waves --scenario outer \
+./build-release/boat_water_review --benchmark OUT/outer-high --aa off --waves --scenario outer \
   --resolution high
 ```
 
@@ -860,20 +859,19 @@ predeclared gates; it is not a look review or user acceptance.
 
 ### Commands
 
-`boat_water_review` keeps its river route and adds a deterministic four-boat stress scenario
-and fixed review poses. `--stress-state` runs the same fixture without a graphics context, so
+`boat_water_review` keeps its river route and adds a deterministic four-boat stress scenario.
+`--stress-state` runs the same fixture without a graphics context, so
 its final fleet state can be compared with a GPU benchmark run:
 
 ```sh
-./build-release/boat_water_review --renderer sdl --benchmark OUT/river-waves-aaoff --aa off --waves
-./build-release/boat_water_review --renderer sdl --benchmark OUT/stress-waves-aa4x4 --aa 4x4 --waves \
+./build-release/boat_water_review --benchmark OUT/river-waves-aaoff --aa off --waves
+./build-release/boat_water_review --benchmark OUT/stress-waves-aa4x4 --aa 4x4 --waves \
   --scenario stress
 ./build-release/boat_water_review --stress-state
-./build-release/boat_water_review --review OUT/review
 python3 tools/summarize_graphics_benchmarks.py OUT
 ```
 
-`--renderer sdl` measures the renderer the game uses and writes report schema 8. It has no GPU timer:
+The benchmark measures the renderer the game uses and writes report schema 8. It has no GPU timer:
 `gpu_ms` is null, there is no split by pass or group, and `gl_renderer` names the SDL driver and GPU.
 Do not compare its times with the OpenGL reports (schema 7 and older) in this document.
 
@@ -994,6 +992,9 @@ Read gate columns against each report's `p95`; `p50` is typically far lower for 
   visible-play/live-export qualification remains open under G0w.
 
 ## Lighting T2c fixed-vs-cycle qualification — 2026-11-07
+
+Historical: since 2026-12-23 the tool qualifies the CPU renderer only and takes no `--renderer`,
+`--resolution` or `--hdr` ([current options](COMMAND_LINE.md)).
 
 `boat_water_review --lighting-qualify PREFIX` extends the G0 tooling with a bounded lighting
 audit rather than a new benchmark framework. It reuses the existing session/fixture routes,

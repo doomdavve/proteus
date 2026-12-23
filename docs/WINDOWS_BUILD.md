@@ -97,8 +97,8 @@ Artifacts expire after 30 days. `build.txt` records the version and source commi
 includes shader/texture/title assets, bitmap menu fonts and their attribution, the music
 packages in `assets/plugins/`, and map attribution; geometry is
 compiled into the executable. Asset loading uses the executable directory, so the folder can be moved.
-SDL3 and the MSVC runtime are statically linked for this workflow; only the bundled review tool
-`boat_water_review.exe` still contains raylib, so its notice stays. The required SunVox DLL
+SDL3 and the MSVC runtime are statically linked for this workflow. Nothing shipped links
+raylib; its notice stays for the adapted math in `boat_math.h`. The required SunVox DLL
 and `sunvox-license/` notices ship beside the executable; normal CMake configuration fetches
 the pinned SDK automatically (see [music setup](MUSIC.md#sunvox-build-dependency)).
 

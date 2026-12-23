@@ -183,9 +183,8 @@ jobs:
           Copy-Item tools/windows/README.txt $package
           Copy-Item build-win/sdl3-LICENSE.txt "$package/sdl3-LICENSE.txt"
           Copy-Item third_party/stb/LICENSE "$package/stb-LICENSE.txt"
-          # boat_water_review.exe still links raylib and its GLFW; the game does not.
+          # Nothing shipped links raylib; boat_math.h adapts its raymath.
           Copy-Item build-win/_deps/raylib-src/LICENSE "$package/raylib-LICENSE.txt"
-          Copy-Item build-win/_deps/raylib-src/src/external/glfw/LICENSE.md "$package/glfw-LICENSE.md"
           Copy-Item build-win/_deps/enet-src/LICENSE "$package/enet-LICENSE.txt"
           Copy-Item third_party/jsmn/LICENSE "$package/jsmn-LICENSE.txt"
           Copy-Item build-win/lua-LICENSE.txt "$package/lua-LICENSE.txt"

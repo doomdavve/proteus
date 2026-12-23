@@ -1,8 +1,8 @@
 /* G5g: the CPU renderer, the GPU renderer, collision and the life scene agree on a generated
  * world. The compiled Skerry Reach (the shipped bake, or a pilot bake configured with
  * PROTEUS_ARCHIPELAGO_BAKE_DIR) must pass boat_world_check with its own scenery pack; then a
- * run-time copy of it is damaged one thing at a time and the check must name each. The GPU half
- * (what a GPU binds) is boat_water_review --check-gpu-world. Virtual clock only. */
+ * run-time copy of it is damaged one thing at a time and the check must name each. What a GPU
+ * binds is not checked. Virtual clock only. */
 #include "core/boat_archipelago.h"
 #include "render/boat_water_mesh.h"
 #include "scenery/boat_scenery.h"

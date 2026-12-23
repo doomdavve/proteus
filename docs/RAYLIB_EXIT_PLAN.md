@@ -2,9 +2,9 @@
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE5 migration ([7 executables still link raylib](#re51a-what-still-uses-raylib--2026-12-23)), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+Open: RE5 migration ([3 executables still link raylib](#re51a-what-still-uses-raylib--2026-12-23)), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE5.1d, remove the OpenGL paths from the four review tools.
+Next: RE5.1e, `cargo_sandbox` without its window, `music_audition` and the prototype template on SDL.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -1122,6 +1122,27 @@ run-time worlds. `gpu_surface_materials` still runs on OpenGL until RE5.1d.
 five parallel parts. The first run had one failure, the new `detail` check: its view held no far
 buildings. It passed after the view moved. *Not verified:* Windows and Linux builds, the SDL checks on
 D3D12 and Vulkan, and `collect-performance.bat` on Windows.
+
+#### RE5.1d Review tools — 2026-12-23
+
+`boat_water_review`, `gpu_fixture`, `title_backdrop` and `wake_objects_review` no longer contain OpenGL
+or link raylib. `cargo_sandbox`, `music_audition` and `music_am0_native` still do.
+
+- The first three always draw with the game's renderer, and `--renderer` is gone. `boat_water_review`
+  keeps the eight checks CTest runs (`--check-gpu-lifecycle` is now `--check-lifecycle`) and drops
+  `--check-gpu`, `--check-gpu-views`, `--check-gpu-world` and `--check-instancing`.
+- `--lighting-qualify` draws on the CPU only; its report is schema 2, without GPU and presentation fields.
+- `gpu_fixture` loses `--shadow-map`, `--shadow-resolution` and `--invalid-shader`, which only OpenGL had.
+- `wake_objects_review` keeps its CPU cases and loses `--gpu` and `--desktop`.
+- The Windows package no longer carries GLFW's notice: nothing in it links GLFW.
+
+*No longer checked on a GPU,* with `gpu_surface_materials` gone: ground and facade materials (IDs, near
+detail, far stability), facade UV scale, shadow cascade blending, clipping at the reflection's
+waterline, and sky texture uploads over a day.
+
+*Ran (macOS arm64, Metal, Debug):* build without warnings; all 737 tests of the `full` preset passed, in
+five parallel parts, 38 of them on the GPU. The title view and the city and 2D fixture images were
+inspected. *Not verified:* Windows and Linux builds, and the changed Windows package step.
 
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
   GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline

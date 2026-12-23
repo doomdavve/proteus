@@ -62,8 +62,8 @@ with tempfile.TemporaryDirectory() as directory:
         ['--benchmark', root / 'x'],
         ['--benchmark', root / 'x', '--aa', '2x2'],
         ['--benchmark', root / 'x', '--aa', 'off', '--check'],
-        ['--benchmark', root / 'x', '--aa', 'off', '--check-gpu'],
-        ['--benchmark', root / 'x', '--aa', 'off', '--check-gpu-lifecycle'],
+        ['--benchmark', root / 'x', '--aa', 'off', '--check-culling'],
+        ['--benchmark', root / 'x', '--aa', 'off', '--check-lifecycle'],
         ['--benchmark', root / 'x', '--aa', 'off', '--output', root / 'out'],
         ['--benchmark', root / 'x', '--aa', 'off', '--sequence'],
         ['--benchmark', root / 'x', '--aa', 'off', '--renderer', 'cpu'],
@@ -106,7 +106,7 @@ with tempfile.TemporaryDirectory() as directory:
     stress = root / 'stress-off'
     # No timing is asserted, so the two runs may share the GPU.
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        bench = ('--renderer', 'sdl', '--aa', 'off', '--waves', '--benchmark')
+        bench = ('--aa', 'off', '--waves', '--benchmark')
         river_run = pool.submit(run, *bench, prefix)
         stress_run = pool.submit(run, *bench, stress, '--scenario', 'stress')
         result, stress_result = river_run.result(), stress_run.result()

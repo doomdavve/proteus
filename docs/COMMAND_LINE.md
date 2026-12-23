@@ -420,24 +420,22 @@ fixed-lighting option the same hour can be captured at different moments:
 ```
 
 `boat_water_review` provides `--check` (route checks), `--stress-state`, `--benchmark PREFIX`
-(`--renderer gpu|sdl --aa off|4x4`), `--lighting-qualify PREFIX`, and the 12 `--check-*` GPU
-diagnostics (`--renderer gpu|sdl`); unused capture/clip modes (`--output`, `--review`, `--compare`,
-`--geometry`, `--history-clip`, `--place-clip`) were removed. `gpu_fixture` and `title_backdrop`
-also accept `--renderer gpu|sdl` on native builds.
+(`--aa off|4x4`), `--lighting-qualify PREFIX` and the eight `--check-CASE` renderer checks
+([testing guide](TESTING.md)). `gpu_fixture` draws a fixed city view and `title_backdrop` the title's
+river view. Since 2026-12-23 the checks, benchmark and these two tools always use the game's `SDL_GPU`
+renderer, and none takes `--renderer`.
 
 `boat_water_review --lighting-qualify PREFIX` is the bounded T2c developer audit. It draws the
 same full physical trajectory twice with production scene drawing: once holding
 `--lighting-hour` and once sampling the virtual 900 s cycle (`0..900` inclusive). It defaults to
 241 measured samples (`--lighting-samples` accepts 25..3601), excludes a separate eight-frame
-warmup, and writes `PREFIX.json` plus `PREFIX.csv` with per-frame hour, simulation, submission,
-presentation, frame and actual `GL_TIME_ELAPSED` where available, plus CPU sky/reference/cache
-counters and GPU counters. It never sleeps or advances the game clock; pose ticks are independent
-of the light. The CPU renderer supports only its existing 320x200 low, non-HDR path; use
-`--renderer gpu --resolution high --hdr on` for those presets. Reports contain no pass/fail
-timing threshold.
+warmup, and writes `PREFIX.json` plus `PREFIX.csv` with per-frame hour, simulation, drawing and frame
+times and the sky, reference and cache counters. It never sleeps or advances the game clock; pose ticks
+are independent of the light. It draws with the CPU renderer at 320x200 only. Reports contain no
+pass/fail timing threshold.
 
 ```sh
-./build/boat_water_review --lighting-qualify build/lighting-qualify --renderer cpu \
+./build/boat_water_review --lighting-qualify build/lighting-qualify \
   --scenario stress --lighting-samples 25 --waves
 ```
 

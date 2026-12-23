@@ -76,7 +76,7 @@ whether the problem also happens without --gpu-aa.
 Map data (c) OpenStreetMap contributors, ODbL 1.0:
 https://www.openstreetmap.org/copyright
 Source details: assets/geometry/outer/manifest.json and assets/geometry/river/manifest.json
-SDL3, raylib, GLFW, stb, jsmn, ENet, Lua and curl license notices are included alongside this file.
+SDL3, raylib (adapted math), stb, jsmn, ENet, Lua and curl license notices are included alongside this file.
 
 Powered by SunVox (modular synth & tracker)
 Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru

@@ -96,16 +96,14 @@ if(PROTEUS_GPU_TESTS)
     --waves --gpu-aa --time 9 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-environment-gpu.png)
   set_tests_properties(boat_environment_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   # The renderer the game uses: each case also repeats a basin, river, Nordic, history, HDR, AA and
-  # rearview pass. boat_water_review's OpenGL checks are no longer run.
-  foreach(case light-clusters water-history scene-depth wake-stamp culling detail presentation)
+  # rearview pass.
+  foreach(case light-clusters water-history scene-depth wake-stamp culling detail presentation
+      lifecycle)
     string(REPLACE "-" "_" name ${case})
-    add_test(NAME sdl_water_${name} COMMAND boat_water_review --renderer sdl --check-${case})
+    add_test(NAME sdl_water_${name} COMMAND boat_water_review --check-${case})
     set_tests_properties(sdl_water_${name} PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
       PASS_REGULAR_EXPRESSION "sdl_water_${case}=ok")
   endforeach()
-  add_test(NAME sdl_water_lifecycle COMMAND boat_water_review --renderer sdl --check-gpu-lifecycle)
-  set_tests_properties(sdl_water_lifecycle PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sdl_water_lifecycle=ok")
   add_test(NAME boat_river_benchmark_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/render/validate_boat_water_benchmark.py
     $<TARGET_FILE:boat_water_review>)
@@ -156,9 +154,7 @@ if(PROTEUS_GPU_TESTS)
     PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   set_tests_properties(boat_gpu_screenshot boat_gpu_aa_screenshot boat_wave_gpu_screenshot
     PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME gpu_surface_materials COMMAND gpu_fixture --city --check)
-  set_tests_properties(gpu_surface_materials PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME sdl_city_fixture COMMAND gpu_fixture --renderer sdl --city --check)
+  add_test(NAME sdl_city_fixture COMMAND gpu_fixture --city --check)
   set_tests_properties(sdl_city_fixture PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
     PASS_REGULAR_EXPRESSION "gpu_fixture=ok")
 endif()

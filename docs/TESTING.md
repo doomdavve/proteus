@@ -275,7 +275,7 @@ at a time (scenery and drawn water, a berth or start onto land, a route across l
 far-away items, caps) and requires the check to name each. It is registered in shipped and pilot
 (`PROTEUS_ARCHIPELAGO_BAKE_DIR`) builds alike, and the pilot's `boat_archipelago_pilot` runs the
 same check first.
-The `sdl_water_*` tests (`gpu`, about 2 s each) run `boat_water_review --renderer sdl --check-CASE`
+The `sdl_water_*` tests (`gpu`, about 2 s each) run `boat_water_review --check-CASE`
 on the renderer the game uses. Every case first draws a quiet basin, the river twice (the frames
 must be equal), Nordic water, stepped foam history, HDR, the RGBA8 fallback, 4x4 AA and the rear-view
 mirror, and checks that the matching passes ran. Then:
@@ -311,9 +311,6 @@ sidecars and one loaded without its scenery. `boat_handling.particle_lifecycle` 
 cube foam and spray signature through emission, a fast turn, a 2 m drop and expiry within
 declared ranges, checks that posing is pure and that the boat is identical whatever the
 presentation holds.
-`boat_water_review --geometry` prints each map's static GPU bytes (graphics G2a) and
-`--compare A B` checks two `--review` directories against the G0 image bounds. Neither is a CTest:
-review captures compare only within one platform and build.
 
 The original HUD/control worktree checks below remain legacy numerical fixtures; live pedal
 controls are verified in [the current controls section](#pedal-controls-verification).
@@ -571,7 +568,7 @@ independent CPU checks run concurrently; fixture dependencies still govern captu
 The river frame benchmark has two checks in `tests/render/validate_boat_water_benchmark.py`.
 `boat_river_benchmark_options` (`cpu`) checks option and output-path rejection without
 opening a window. With GPU tests enabled, `boat_river_benchmark_contract` (`gpu`;
-about 30 s in Debug on an M1 Max) runs a hidden `--renderer sdl --waves --aa off` voyage and the
+about 30 s in Debug on an M1 Max) runs a hidden `--waves --aa off` voyage and the
 `stress` scenario side by side. It checks row counts, warmup flags, tick continuity, recomputed
 percentiles, finite values, route completion and exact final-state parity with `--check --waves` and
 with the display-free `--stress-state` fixture, whose wake pools stay at capacity. It asserts no timing thresholds.
@@ -894,21 +891,16 @@ suite, actual windowed 8× cycle, captures and platform limits.
 
 ## GPU checks
 
-`gpu_fixture --city --check` (CTest `gpu_surface_materials`) also verifies reflection waterline
-clipping: above-water scenery remains visible, submerged scenery cannot change the reflection,
-and clipping is reset before the main pass. It also compares the uniform-shaded GPU sky with
-the CPU panorama at selected legacy/hour values and low/high sizes, checks direct/backward
-seeks in lighting and cloud time (including the wind period), and independent scene recreation, and observes native GL texture calls across 24 hours
-plus a bounded 241-sample virtual cycle that crosses midnight and alternates the above-city and
-azimuth-seam views, also advancing wind across its bounded period. A separate probe texture proves the upload spies work before the sky's
-zero-write measurement.
-The original target/overlay/squall/pass checks remain. This requires `PROTEUS_GPU_TESTS=ON`
-and an OpenGL desktop context; detailed evidence and limits live in the
-[lighting plan](SUNSET_PLAN.md#t2a-implementation-2026-11-07).
+`sdl_city_fixture` (`gpu_fixture --city --check`) checks 2D orientation and colours, that the city frame
+repeats exactly with its shadow, reflection and water passes, HDR and the RGBA8 fallback, that the GPU
+sky matches the CPU sky at 06:30 within 3 of 255 for 99% of the probes, and that seeking back to an
+hour redraws it exactly. The OpenGL fixture it replaced (`gpu_surface_materials`, removed
+2026-12-23) also checked ground and facade materials, shadow cascade blending, clipping at the
+reflection's waterline, and sky texture uploads over a day. Those have no GPU check now.
 
 GPU checks are opt-in and require a desktop session. Configure and run the
 labelled cases on a machine that can open a window. The game's cases need an `SDL_GPU` device
-(Metal on macOS); several tools' cases still need raylib's OpenGL window:
+(Metal on macOS):
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=ON
@@ -916,17 +908,9 @@ cmake --build build -j
 ctest --test-dir build -L gpu --output-on-failure
 ```
 
-On macOS, a sleeping display can make raylib's GLFW report no monitor even though AppKit still
-lists a screen. For an unattended GPU run, keep the display awake for the command with
-`caffeinate -d -i -u ctest --test-dir build -L gpu --output-on-failure`; the assertion ends
-with the command and does not change saved power settings. The 2026-11-07 lighting run
-confirmed this with CoreGraphics (`active=0 asleep=1`) and GLFW (zero monitors), then passed
-with a temporary awake assertion. See the lighting plan for the verification record.
-
 The default display-free suite omits these checks. Report that omission when recording
-verification. The `gpu_surface_materials` case also probes the production city shader
-with controlled near/far depths: near-map precedence, distant shadow coverage, blended handover, outer fade
-and disabled-far fallback. Fixture capture commands live in the [renderer guide](3D.md#gpu-review-captures).
+verification. Fixture capture commands
+live in the [renderer guide](3D.md#gpu-review-captures).
 
 ## Network checks
 
