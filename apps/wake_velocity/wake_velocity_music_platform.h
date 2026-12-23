@@ -4,9 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// Platform-specific SunVox SDK path resolution (native) or browser bridge reset (Emscripten).
-// CMake selects wake_velocity_music_platform.c or wake_velocity_music_platform_web.c.
+// Platform-specific SunVox SDK path resolution .
 bool wake_music_platform_sdk_path(char *out, size_t capacity);
-void wake_music_platform_reset(void);
 
 #endif

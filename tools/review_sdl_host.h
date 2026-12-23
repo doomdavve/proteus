@@ -4,8 +4,6 @@
 // Shared native SDL_GPU host for visual/benchmark review tools (RE3.4c).
 // Raylib-free and omits <SDL3/SDL.h> so review tools can compile both legacy GL and SDL_GPU paths.
 
-#if !defined(__EMSCRIPTEN__)
-
 #include "core/boat_world.h"
 #include "platform/boat_image.h"
 #include "platform/frame_pacer.h"
@@ -97,7 +95,5 @@ bool review_sdl_host_save_canvas(ReviewSdlHost *host, const char *path);
 
 bool review_sdl_host_poll(ReviewSdlHost *host, ProteusSdlFrameEvents *out_events);
 double review_sdl_host_now_seconds(void);
-
-#endif // !defined(__EMSCRIPTEN__)
 
 #endif

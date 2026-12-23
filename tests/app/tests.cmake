@@ -1,13 +1,11 @@
 # tests/app: registered from tests/tests.cmake in the project root's directory scope.
 
-if(NOT EMSCRIPTEN)
-  add_executable(validate_boat_directory tests/app/validate_boat_directory.c apps/wake_velocity/boat_directory.c)
-  target_link_libraries(validate_boat_directory PRIVATE proteus_boat_net_enet CURL::libcurl
-    Threads::Threads proteus_json)
-  target_compile_options(validate_boat_directory PRIVATE ${PROTEUS_WARNINGS})
-  add_test(NAME boat_directory COMMAND validate_boat_directory)
-  set_tests_properties(boat_directory PROPERTIES LABELS "cpu;quick")
-endif()
+add_executable(validate_boat_directory tests/app/validate_boat_directory.c apps/wake_velocity/boat_directory.c)
+target_link_libraries(validate_boat_directory PRIVATE proteus_boat_net_enet CURL::libcurl
+  Threads::Threads proteus_json)
+target_compile_options(validate_boat_directory PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_directory COMMAND validate_boat_directory)
+set_tests_properties(boat_directory PROPERTIES LABELS "cpu;quick")
 
 # T3: title settings persistence and the title's lighting hand-off into each launch mode. The
 # build-tree data directory keeps the player's settings out of the test.
@@ -24,15 +22,13 @@ target_link_libraries(validate_boat_title PRIVATE proteus_scene proteus_work_sav
 target_compile_options(validate_boat_title PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_title_settings COMMAND validate_boat_title "${BOAT_TITLE_SETTINGS_DIR}")
 set_tests_properties(boat_title_settings PROPERTIES LABELS "cpu")
-if(NOT EMSCRIPTEN)
-  # The room command line wake_velocity --host passes to its --serve child.
-  add_executable(validate_wake_velocity_host tests/app/validate_wake_velocity_host.c
-    apps/wake_velocity/wake_velocity_host.c)
-  target_include_directories(validate_wake_velocity_host PRIVATE tools)
-  target_link_libraries(validate_wake_velocity_host PRIVATE proteus_file)
-  target_compile_options(validate_wake_velocity_host PRIVATE ${PROTEUS_WARNINGS})
-  proteus_add_case_tests(wake_velocity_host validate_wake_velocity_host LABELS cpu quick)
-endif()
+# The room command line wake_velocity --host passes to its --serve child.
+add_executable(validate_wake_velocity_host tests/app/validate_wake_velocity_host.c
+  apps/wake_velocity/wake_velocity_host.c)
+target_include_directories(validate_wake_velocity_host PRIVATE tools)
+target_link_libraries(validate_wake_velocity_host PRIVATE proteus_file)
+target_compile_options(validate_wake_velocity_host PRIVATE ${PROTEUS_WARNINGS})
+proteus_add_case_tests(wake_velocity_host validate_wake_velocity_host LABELS cpu quick)
 # The game's input value and the pause menu's handling of it, from synthetic keys (no window).
 add_executable(validate_app_input tests/app/validate_app_input.c apps/wake_velocity/wake_velocity_menu.c
   apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_controls.c)
@@ -41,67 +37,65 @@ target_compile_options(validate_app_input PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME app_input COMMAND validate_app_input)
 set_tests_properties(app_input PROPERTIES LABELS "cpu;quick")
 
-if(NOT EMSCRIPTEN)
-  foreach(side left right)
-    add_test(NAME cargo_sandbox_${side}_screenshot COMMAND cargo_sandbox --location basin
-      --scenario loaded-${side}
-      --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-${side}-test.png)
-    add_test(NAME cargo_sandbox_outer_${side}_screenshot COMMAND cargo_sandbox
-      --scenario loaded-${side}
-      --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-outer-${side}-test.png)
-  endforeach()
-  add_test(NAME cargo_sandbox_site COMMAND cargo_sandbox --survey)
-  add_test(NAME cargo_sandbox_scene_survives_reset COMMAND cargo_sandbox --scene-check)
-  add_test(NAME cargo_shadow_wave_cpu COMMAND cargo_sandbox --location basin --shadow-review)
-  foreach(scenario shadow-high shadow-low remoor crossing receiver-approach delivered
-    landing-built redelivered job-reset build-blocked quay-pickup jetty-approach jetty-delivered)
-    add_test(NAME cargo_sandbox_${scenario}_screenshot COMMAND cargo_sandbox
-      --scenario ${scenario}
-      --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-${scenario}-test.png)
-  endforeach()
-  # SV1d: a staged session is saved to a build-tree file, resumed by a later run and captured
-  # (the same landing-built frame as its screenshot test), and a save written by a package with
-  # a different work digest is set aside and the run starts fresh. Nothing touches the user's data
-  # directory because every run names its file.
-  set(SANDBOX_SAVE_DIR ${CMAKE_CURRENT_BINARY_DIR}/sandbox-save-tests)
-  file(MAKE_DIRECTORY ${SANDBOX_SAVE_DIR})
-  add_test(NAME cargo_sandbox_save_write COMMAND cargo_sandbox --scenario landing-built
-    --save ${SANDBOX_SAVE_DIR}/resume.sav --save-now)
-  add_test(NAME cargo_sandbox_save_resume COMMAND cargo_sandbox
-    --save ${SANDBOX_SAVE_DIR}/resume.sav --expect resumed
-    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-save-resume-test.png)
-  add_test(NAME cargo_sandbox_save_stale COMMAND cargo_sandbox --scenario landing-built
-    --save ${SANDBOX_SAVE_DIR}/stale.sav --save-now --stale-digest)
-  add_test(NAME cargo_sandbox_save_rejected COMMAND cargo_sandbox
-    --save ${SANDBOX_SAVE_DIR}/stale.sav --expect rejected
-    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-save-rejected-test.png)
-  set_tests_properties(cargo_sandbox_save_write PROPERTIES FIXTURES_SETUP sandbox_save_resume)
-  set_tests_properties(cargo_sandbox_save_resume PROPERTIES FIXTURES_REQUIRED sandbox_save_resume)
-  set_tests_properties(cargo_sandbox_save_stale PROPERTIES FIXTURES_SETUP sandbox_save_rejected)
-  set_tests_properties(cargo_sandbox_save_rejected PROPERTIES FIXTURES_REQUIRED
-    sandbox_save_rejected)
-  # The window loop's automatic saving on a virtual clock (2 ticks per frame): a periodic
-  # write, a milestone, pausing and quitting, then a later run resumes the last write.
-  add_test(NAME cargo_sandbox_autosave COMMAND cargo_sandbox --autosave-check --scenario departure
-    --save ${SANDBOX_SAVE_DIR}/autosave.sav)
-  add_test(NAME cargo_sandbox_autosave_resume COMMAND cargo_sandbox
-    --save ${SANDBOX_SAVE_DIR}/autosave.sav --expect resumed
-    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-autosave-resume-test.png)
-  set_tests_properties(cargo_sandbox_autosave PROPERTIES FIXTURES_SETUP sandbox_autosave)
-  set_tests_properties(cargo_sandbox_autosave_resume PROPERTIES FIXTURES_REQUIRED sandbox_autosave)
-  list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_autosave cargo_sandbox_autosave_resume)
-  list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_save_write cargo_sandbox_save_resume
-    cargo_sandbox_save_stale cargo_sandbox_save_rejected)
-  # SV1c: save the staged session, resume it from the record and from its encoded bytes, and
-  # require equal behaviour over 1200 scripted ticks. No window and no files.
-  foreach(scenario swing departure crossing delivered landing-built build-blocked quay-pickup
-    jetty-delivered delivery-pending capsized)
-    add_test(NAME cargo_sandbox_resume_${scenario} COMMAND cargo_sandbox --resume-check
-      --scenario ${scenario})
-    list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_resume_${scenario})
-  endforeach()
-  list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_scene_survives_reset)
-endif()
+foreach(side left right)
+  add_test(NAME cargo_sandbox_${side}_screenshot COMMAND cargo_sandbox --location basin
+    --scenario loaded-${side}
+    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-${side}-test.png)
+  add_test(NAME cargo_sandbox_outer_${side}_screenshot COMMAND cargo_sandbox
+    --scenario loaded-${side}
+    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-outer-${side}-test.png)
+endforeach()
+add_test(NAME cargo_sandbox_site COMMAND cargo_sandbox --survey)
+add_test(NAME cargo_sandbox_scene_survives_reset COMMAND cargo_sandbox --scene-check)
+add_test(NAME cargo_shadow_wave_cpu COMMAND cargo_sandbox --location basin --shadow-review)
+foreach(scenario shadow-high shadow-low remoor crossing receiver-approach delivered
+  landing-built redelivered job-reset build-blocked quay-pickup jetty-approach jetty-delivered)
+  add_test(NAME cargo_sandbox_${scenario}_screenshot COMMAND cargo_sandbox
+    --scenario ${scenario}
+    --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-${scenario}-test.png)
+endforeach()
+# SV1d: a staged session is saved to a build-tree file, resumed by a later run and captured
+# (the same landing-built frame as its screenshot test), and a save written by a package with
+# a different work digest is set aside and the run starts fresh. Nothing touches the user's data
+# directory because every run names its file.
+set(SANDBOX_SAVE_DIR ${CMAKE_CURRENT_BINARY_DIR}/sandbox-save-tests)
+file(MAKE_DIRECTORY ${SANDBOX_SAVE_DIR})
+add_test(NAME cargo_sandbox_save_write COMMAND cargo_sandbox --scenario landing-built
+  --save ${SANDBOX_SAVE_DIR}/resume.sav --save-now)
+add_test(NAME cargo_sandbox_save_resume COMMAND cargo_sandbox
+  --save ${SANDBOX_SAVE_DIR}/resume.sav --expect resumed
+  --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-save-resume-test.png)
+add_test(NAME cargo_sandbox_save_stale COMMAND cargo_sandbox --scenario landing-built
+  --save ${SANDBOX_SAVE_DIR}/stale.sav --save-now --stale-digest)
+add_test(NAME cargo_sandbox_save_rejected COMMAND cargo_sandbox
+  --save ${SANDBOX_SAVE_DIR}/stale.sav --expect rejected
+  --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-save-rejected-test.png)
+set_tests_properties(cargo_sandbox_save_write PROPERTIES FIXTURES_SETUP sandbox_save_resume)
+set_tests_properties(cargo_sandbox_save_resume PROPERTIES FIXTURES_REQUIRED sandbox_save_resume)
+set_tests_properties(cargo_sandbox_save_stale PROPERTIES FIXTURES_SETUP sandbox_save_rejected)
+set_tests_properties(cargo_sandbox_save_rejected PROPERTIES FIXTURES_REQUIRED
+  sandbox_save_rejected)
+# The window loop's automatic saving on a virtual clock (2 ticks per frame): a periodic
+# write, a milestone, pausing and quitting, then a later run resumes the last write.
+add_test(NAME cargo_sandbox_autosave COMMAND cargo_sandbox --autosave-check --scenario departure
+  --save ${SANDBOX_SAVE_DIR}/autosave.sav)
+add_test(NAME cargo_sandbox_autosave_resume COMMAND cargo_sandbox
+  --save ${SANDBOX_SAVE_DIR}/autosave.sav --expect resumed
+  --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-autosave-resume-test.png)
+set_tests_properties(cargo_sandbox_autosave PROPERTIES FIXTURES_SETUP sandbox_autosave)
+set_tests_properties(cargo_sandbox_autosave_resume PROPERTIES FIXTURES_REQUIRED sandbox_autosave)
+list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_autosave cargo_sandbox_autosave_resume)
+list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_save_write cargo_sandbox_save_resume
+  cargo_sandbox_save_stale cargo_sandbox_save_rejected)
+# SV1c: save the staged session, resume it from the record and from its encoded bytes, and
+# require equal behaviour over 1200 scripted ticks. No window and no files.
+foreach(scenario swing departure crossing delivered landing-built build-blocked quay-pickup
+  jetty-delivered delivery-pending capsized)
+  add_test(NAME cargo_sandbox_resume_${scenario} COMMAND cargo_sandbox --resume-check
+    --scenario ${scenario})
+  list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_resume_${scenario})
+endforeach()
+list(APPEND PROTEUS_RESUME_TESTS cargo_sandbox_scene_survives_reset)
 
 add_executable(validate_boat_drive tests/app/validate_boat_drive.c)
 target_link_libraries(validate_boat_drive PRIVATE proteus_boat_drive proteus_scene)
@@ -114,46 +108,44 @@ add_test(NAME wake_objects_lifetime_rejected COMMAND wake_velocity --wake-object
 set_tests_properties(wake_objects_course_rejected
   wake_objects_lifetime_rejected PROPERTIES WILL_FAIL TRUE)
 
-if(NOT EMSCRIPTEN)
-  # P4.6 live tool bridge over request files; --serve backs the client's end-to-end checks.
-  add_executable(validate_wake_bridge tests/app/validate_wake_bridge.c apps/wake_velocity/wake_velocity_bridge.c
-    apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c)
-  target_link_libraries(validate_wake_bridge PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_scene)
-  target_compile_options(validate_wake_bridge PRIVATE ${PROTEUS_WARNINGS})
-  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-bridge-test")
-  target_compile_definitions(validate_wake_bridge PRIVATE
-    BOAT_BRIDGE_TEST_DIR="${CMAKE_CURRENT_BINARY_DIR}/wake-bridge-test")
-  add_test(NAME wake_velocity_bridge COMMAND validate_wake_bridge)
-  set_tests_properties(wake_velocity_bridge PROPERTIES LABELS "cpu"
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
-  # PC: the command layer, console input/scrollback and live scene application, headless under a
-  # virtual clock and through the real isolated worker.
-  add_executable(validate_wake_command tests/app/validate_wake_command.c
-    apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c apps/wake_velocity/wake_console.c
-    apps/wake_velocity/wake_console_bridge.c)
-  target_link_libraries(validate_wake_command PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog
-    proteus_boat_session proteus_scene proteus_host_input)
-  target_compile_options(validate_wake_command PRIVATE ${PROTEUS_WARNINGS})
-  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
-  target_compile_definitions(validate_wake_command PRIVATE
-    WAKE_COMMAND_TEST_DIR="${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
-  add_test(NAME wake_command COMMAND validate_wake_command)
-  set_tests_properties(wake_command PROPERTIES LABELS "cpu"
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
-  add_test(NAME boat_plugin_author COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_plugin_author.py
-    --worker $<TARGET_FILE:boat_plugin_worker>
-    --bridge-server $<TARGET_FILE:validate_wake_bridge>)
-  # Four packages are previewed twice; Debug CI can exceed the old 10 s child deadline.
-  set_tests_properties(boat_plugin_author PROPERTIES LABELS "cpu" TIMEOUT 180)
-  # P4.5 pinned frame captures through the game's CPU screenshot path, also from a P4.7
-  # release layout of the authoring tools.
-  add_test(NAME boat_plugin_capture COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_plugin_author.py
-    --worker $<TARGET_FILE:boat_plugin_worker> --game $<TARGET_FILE:wake_velocity> Capture
-    Packaged)
-  set_tests_properties(boat_plugin_capture PROPERTIES LABELS "render" TIMEOUT 120)
-endif()
+# P4.6 live tool bridge over request files; --serve backs the client's end-to-end checks.
+add_executable(validate_wake_bridge tests/app/validate_wake_bridge.c apps/wake_velocity/wake_velocity_bridge.c
+  apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c)
+target_link_libraries(validate_wake_bridge PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_scene)
+target_compile_options(validate_wake_bridge PRIVATE ${PROTEUS_WARNINGS})
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-bridge-test")
+target_compile_definitions(validate_wake_bridge PRIVATE
+  BOAT_BRIDGE_TEST_DIR="${CMAKE_CURRENT_BINARY_DIR}/wake-bridge-test")
+add_test(NAME wake_velocity_bridge COMMAND validate_wake_bridge)
+set_tests_properties(wake_velocity_bridge PROPERTIES LABELS "cpu"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
+# PC: the command layer, console input/scrollback and live scene application, headless under a
+# virtual clock and through the real isolated worker.
+add_executable(validate_wake_command tests/app/validate_wake_command.c
+  apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c apps/wake_velocity/wake_console.c
+  apps/wake_velocity/wake_console_bridge.c)
+target_link_libraries(validate_wake_command PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog
+  proteus_boat_session proteus_scene proteus_host_input)
+target_compile_options(validate_wake_command PRIVATE ${PROTEUS_WARNINGS})
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
+target_compile_definitions(validate_wake_command PRIVATE
+  WAKE_COMMAND_TEST_DIR="${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
+add_test(NAME wake_command COMMAND validate_wake_command)
+set_tests_properties(wake_command PROPERTIES LABELS "cpu"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+add_test(NAME boat_plugin_author COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_plugin_author.py
+  --worker $<TARGET_FILE:boat_plugin_worker>
+  --bridge-server $<TARGET_FILE:validate_wake_bridge>)
+# Four packages are previewed twice; Debug CI can exceed the old 10 s child deadline.
+set_tests_properties(boat_plugin_author PROPERTIES LABELS "cpu" TIMEOUT 180)
+# P4.5 pinned frame captures through the game's CPU screenshot path, also from a P4.7
+# release layout of the authoring tools.
+add_test(NAME boat_plugin_capture COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_plugin_author.py
+  --worker $<TARGET_FILE:boat_plugin_worker> --game $<TARGET_FILE:wake_velocity> Capture
+  Packaged)
+set_tests_properties(boat_plugin_capture PROPERTIES LABELS "render" TIMEOUT 120)
 # AR6 (L0): the private local session against the game's direct free-boating path.
 add_executable(validate_boat_local tests/app/validate_boat_local.c apps/wake_velocity/wake_velocity_plugin.c)
 target_link_libraries(validate_boat_local PRIVATE proteus_local_drive proteus_boat_fixtures
@@ -503,7 +495,7 @@ if(Python3_FOUND)
     LABELS cpu TIMEOUT 240 PASS_REGULAR_EXPRESSION "world_cli=ok")
 endif()
 
-if(NOT EMSCRIPTEN AND Python3_FOUND)
+if(Python3_FOUND)
   add_test(NAME harbour_trace COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/app/harbour_trace.py $<TARGET_FILE:wake_velocity>)
   set_tests_properties(harbour_trace PROPERTIES LABELS cpu TIMEOUT 180)

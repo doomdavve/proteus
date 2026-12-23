@@ -637,7 +637,7 @@ static int test_hdr_aa_fallback_and_bloom_policy(void)
     CHECK(
         !r.hdr_active && r.aa_active && !r.rgba8_hdr_fallback && NEAR(r.detail_scale, 4.0f, 1e-6f));
 
-    // 4. Mutual exclusion: when both HDR and 4x4 AA are requested, AA wins (matching boat_gpu.c).
+    // 4. Mutual exclusion: when both HDR and 4x4 AA are requested, AA wins.
     r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
         .hdr_requested = true,
         .aa_requested = true,
@@ -1017,7 +1017,7 @@ static int test_ui_canvas_scissor_and_quads(void)
     fill = view_stats.last_fill;
     CHECK(fill.x == 10 && fill.y == 20 && fill.width == 30 && fill.height == 5);
 
-    // 5. Drive raylib-free HUD, course HUD, voyage HUD, and profiler against a mock canvas.
+    // 5. Drive the HUD, course HUD, voyage HUD, and profiler against a mock canvas.
     MockUiStats stats = { 0 };
     BoatUiFonts fake_fonts = {
         .fallback = {

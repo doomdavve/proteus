@@ -29,7 +29,6 @@
 #include <string.h>
 #include <time.h>
 #ifdef _WIN32
-// Exclude the GDI/user names raylib also declares (headers below may include raylib.h).
 #define WIN32_LEAN_AND_MEAN
 #define NOGDI
 #define NOUSER

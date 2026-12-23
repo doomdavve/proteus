@@ -15,12 +15,12 @@ if [ "$(uname -s)" != Linux ]; then
     exit 2
 fi
 
-# LSAN_JOBS bounds the build and test parallelism (default: all cores); LSAN_CMAKE_ARGS replaces
-# the GLFW backend flags on a host without the Wayland development packages.
+# LSAN_JOBS bounds the build and test parallelism (default: all cores); LSAN_CMAKE_ARGS adds
+# configure options, for example -DSDL_WAYLAND=OFF without the Wayland development packages.
 jobs=${LSAN_JOBS:-$(nproc)}
 cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_SANITIZE=address,undefined \
     -DPROTEUS_GPU_TESTS=OFF -DPROTEUS_TEST_TIMEOUT_SCALE=${LSAN_TIMEOUT_SCALE:-5} \
-    ${LSAN_CMAKE_ARGS:--DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=ON}
+    ${LSAN_CMAKE_ARGS:-}
 cmake --build "$build" -j"$jobs"
 
 export ASAN_OPTIONS="detect_leaks=1:abort_on_error=0:exitcode=23"

@@ -177,37 +177,34 @@ set_tests_properties(waterfront_detail PROPERTIES LABELS "render;cpu;quick"
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   PASS_REGULAR_EXPRESSION "waterfront_detail=ok")
 
-if(NOT EMSCRIPTEN)
-  # RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
-  add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check
-    --root ${CMAKE_CURRENT_SOURCE_DIR})
-  set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
-    PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
-
-  # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
-  add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
-  add_dependencies(validate_gpu_sdl proteus_assets)
-  target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
-  target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
-  target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
-  add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
-  set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+# RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
+add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check
+  --root ${CMAKE_CURRENT_SOURCE_DIR})
+set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
+  PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
+# RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
+add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
+add_dependencies(validate_gpu_sdl proteus_assets)
+target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
+target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
+set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
+# The drawn ambient sea against the CPU sea that moves the boat.
+add_executable(validate_gpu_sdl_sea tests/render/validate_gpu_sdl_sea.c)
+target_link_libraries(validate_gpu_sdl_sea PRIVATE proteus_gpu_sdl proteus_sdl_shell
+  SDL3::SDL3-static)
+target_compile_options(validate_gpu_sdl_sea PRIVATE ${PROTEUS_WARNINGS})
+if(PROTEUS_GPU_TESTS)
+  add_test(NAME gpu_sdl_sea COMMAND validate_gpu_sdl_sea)
+  set_tests_properties(gpu_sdl_sea PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
-  # The drawn ambient sea against the CPU sea that moves the boat.
-  add_executable(validate_gpu_sdl_sea tests/render/validate_gpu_sdl_sea.c)
-  target_link_libraries(validate_gpu_sdl_sea PRIVATE proteus_gpu_sdl proteus_sdl_shell
-    SDL3::SDL3-static)
-  target_compile_options(validate_gpu_sdl_sea PRIVATE ${PROTEUS_WARNINGS})
-  if(PROTEUS_GPU_TESTS)
-    add_test(NAME gpu_sdl_sea COMMAND validate_gpu_sdl_sea)
-    set_tests_properties(gpu_sdl_sea PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-      PASS_REGULAR_EXPRESSION "gpu_sdl_sea=ok")
-    add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
-    set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-      PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
-  endif()
+    PASS_REGULAR_EXPRESSION "gpu_sdl_sea=ok")
+  add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
+  set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
 endif()

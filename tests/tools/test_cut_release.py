@@ -244,8 +244,8 @@ class PublicationWait(unittest.TestCase):
         unrelated = dict(success, headBranch='main')
         with mock.patch.object(release.time, 'monotonic', side_effect=lambda: clock[0]), \
                 mock.patch.object(release.time, 'sleep', side_effect=advance), \
-                mock.patch.object(release, 'run', side_effect=[json.dumps([unrelated]), '[]',
-                                                              json.dumps([success]), json.dumps([success])]):
+                mock.patch.object(release, 'run', side_effect=[json.dumps([unrelated]),
+                                                              json.dumps([success])]):
             release.wait_for_publication(self, 'v1.0.1', 'abc123', 60)
         self.assertEqual(clock[0], 15)
 

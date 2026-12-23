@@ -96,7 +96,7 @@ def check_source(name, text, core_headers):
 
 def module_files(root, module):
     excluded = {"boat_net_enet.c", "boat_net_enet.h", "boat_net_rtc.c", "boat_net_rtc.h",
-                "boat_net_web.c", "boat_net_web.h"} if module == "net" else set()
+                } if module == "net" else set()
     directory = root / "src" / module
     return [p.relative_to(root).as_posix() for p in sorted(directory.rglob("*"))
             if p.suffix in {".c", ".h"}

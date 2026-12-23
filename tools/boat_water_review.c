@@ -334,7 +334,7 @@ static int bench_fail(const char *message)
 
 // Continuous river route at two ticks per rendered frame. Timed work is simulation, scene
 // submission and presentation; route checks, GPU polling and report writing are outside it.
-// Visible pacing: "cap" is raylib's SetTargetFPS(60) (the A0.4 baseline), "deadline" the game's
+// Visible pacing: "cap" is a plain 60 fps sleep (the A0.4 baseline), "deadline" the game's
 // 60 Hz pacer without vsync and "vsync" the game default (vsync with the pacer as a backstop).
 // Prepares a view's scenery at TILE_SIZE before its first draw; drawing keeps a ready scenery
 // of the same map. Zero keeps the default size.

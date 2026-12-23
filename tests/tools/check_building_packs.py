@@ -47,7 +47,7 @@ def main():
         assert len(styles) == 8 and all(r["first"] <= r["detail_first"] <= r["end"] for r in records)
         facades = [f for r in records for f in r["facades"]]
         assert facades, f"{name}: no facade records"
-        # The vertex format names a facade by a signed 16-bit number (renderer_gpu.c): more than
+        # The vertex format names a facade by a signed 16-bit number (gpu_sdl_scene_geometry.c): more than
         # 32,767 records would turn the far window mask off.
         assert len(facades) <= 32767, f"{name}: {len(facades)} facade records"
         check_report(name, directory, records)

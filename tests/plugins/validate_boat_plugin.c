@@ -2727,7 +2727,7 @@ static int tours(void)
     boat_voyage_recover(&v, &boat, 2);
     CHECK(v.shelter == 0 && boat.position.x == 650 && boat.heading == 1.33f);
 
-    // The browser worker's wire carries the tour and its captions.
+    // The worker's wire carries the tour and its captions.
     static BoatPluginDecoded decoded, back;
     static unsigned char wire[sizeof(BoatPluginDecoded)];
     memset(&decoded, 0, sizeof(decoded));
@@ -3246,7 +3246,7 @@ static int free_objective(void)
 }
 
 // P5a: free.marks for a room objective. The bundled hunt loads, validates on the outer map and
-// survives the browser wire; invalid marks report their field; rooms and solo refuse it.
+// survives the worker's wire; invalid marks report their field; rooms and solo refuse it.
 #define HUNT_MANIFEST JOB_MANIFEST("\"free.define\", \"objective.hud\"")
 #define HUNT_MARK(id, x, z, r)                                                                     \
     "{ id = '" id "', name = 'MARK', x = " #x ", z = " #z ", radius = " #r " },"
@@ -3272,7 +3272,7 @@ static int marks(void)
     CHECK(boat_world_resources_init(&world, outer));
     CHECK(boat_plugin_free_check_location(&free, outer, &world.map, &d) == BOAT_PLUGIN_OK);
 
-    // The browser worker's wire keeps every mark.
+    // The worker's wire keeps every mark.
     decoded.kind = BOAT_PLUGIN_KIND_FREE;
     memcpy(decoded.manifest, files.manifest, files.manifest_size);
     decoded.manifest_size = files.manifest_size;

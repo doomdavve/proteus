@@ -64,12 +64,9 @@ set_tests_properties(boat_race_trial PROPERTIES WORKING_DIRECTORY ${CMAKE_CURREN
 add_test(NAME release_command COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_cut_release.py)
 set_tests_properties(release_command PROPERTIES LABELS "cpu")
-add_test(NAME web_endpoint_configuration COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_configure_web_endpoint.py)
 add_test(NAME performance_analyzer COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_compare_performance_reports.py)
 set_tests_properties(performance_analyzer PROPERTIES LABELS "cpu")
-set_tests_properties(web_endpoint_configuration PROPERTIES LABELS "cpu")
 add_test(NAME worktree_gc COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_worktree_gc.py)
 set_tests_properties(worktree_gc PROPERTIES LABELS "cpu;quick")

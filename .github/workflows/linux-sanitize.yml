@@ -40,7 +40,7 @@ jobs:
       - name: Configure with ASan and UBSan
         run: >-
           cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF
-          -DPROTEUS_SANITIZE=address,undefined -DGLFW_BUILD_WAYLAND=ON -DGLFW_BUILD_X11=ON
+          -DPROTEUS_SANITIZE=address,undefined
       - name: Build the network, room and fuzz targets
         run: >-
           cmake --build build-san --parallel 2 --target fuzz_net_decode fuzz_net_server
@@ -79,7 +79,7 @@ jobs:
           CC: clang
         run: >-
           cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF
-          -DPROTEUS_FUZZ=ON -DGLFW_BUILD_WAYLAND=ON -DGLFW_BUILD_X11=ON
+          -DPROTEUS_FUZZ=ON
       - name: Build
         run: >-
           cmake --build build-fuzz --parallel 2 --target fuzz_net_decode fuzz_net_server

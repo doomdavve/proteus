@@ -1,9 +1,6 @@
-// AR3 scenery acquisition: make a mapped location's scenery pack available to
-// boat_scenery_load_location. CMake selects one implementation: wake_velocity_scenery.c (native
-// builds read every pack from disk at startup) or wake_velocity_scenery_web.c (the browser fetches
-// a pack when a session first needs it, through the page's Module.boatScenery). No call waits:
-// the caller draws its progress and yields a frame between polls. A fetched pack stays with the
-// page; the loaded scenery lives until boat_scenery_unload.
+// Makes each mapped location's scenery pack available to boat_scenery_load_location: every pack is
+// read from disk at startup. The request and poll calls served the browser's fetch, which RE5.2
+// removed; they succeed at once.
 #ifndef WAKE_VELOCITY_SCENERY_H
 #define WAKE_VELOCITY_SCENERY_H
 
@@ -12,11 +9,9 @@
 
 typedef enum { WAKE_SCENERY_PENDING, WAKE_SCENERY_READY, WAKE_SCENERY_FAILED } WakeSceneryStatus;
 
-// Once at startup, before any session: native loads every mapped pack (false when one fails);
-// the browser loads nothing and returns true.
+// Once at startup, before any session: loads every mapped pack; false when one fails.
 bool wake_scenery_startup(const char *assets);
-// Whether acquisition waits for a window: the browser fetches after a session's window opens, so
-// the session's first CPU draw (and its capture) waits for the pack. Native: false.
+// Whether acquisition waits for a window. Always false.
 bool wake_scenery_deferred(void);
 // Begin acquiring LOCATION's pack (mapped, not yet loaded). False when it cannot be requested.
 bool wake_scenery_request(const BoatWorldDefinition *location, const char *assets);

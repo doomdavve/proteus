@@ -1,11 +1,7 @@
 #ifndef WAKE_VELOCITY_NET_H
 #define WAKE_VELOCITY_NET_H
 #include "net/boat_net_client.h"
-#if defined(__EMSCRIPTEN__)
-#include "net/boat_net_web.h"
-#else
 #include "net/boat_net_enet.h"
-#endif
 #include "render/boat_ui_canvas.h"
 #include "render/boat_view.h"
 #include "session/boat_session.h"
@@ -22,9 +18,7 @@
 // keeps its own presentation (spray, cloth) and its skin: slots 0-3 are Sweden, Finland,
 // Denmark and Norway on every client.
 typedef struct {
-#if !defined(__EMSCRIPTEN__)
     BoatNetEnet *enet;
-#endif
     bool transport_open;
     bool weapons_blocked;
     uint16_t grenade_request;

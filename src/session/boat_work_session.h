@@ -34,7 +34,7 @@ typedef struct BoatWorkSession {
     unsigned target;
     unsigned guide; // S1d: the job's work.guide site, or site_count for none.
     const char *notice;
-    // A formatted notice; raylib's TextFormat buffers are reused within the next frame.
+    // A formatted notice;
     char notice_text[64];
     // S1c: the package's job. Native cargo events queue here until an update commits them.
     const BoatPluginRevision *revision; // NULL: no job (the basin reference or no objective).

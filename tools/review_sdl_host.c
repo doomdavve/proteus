@@ -1,4 +1,3 @@
-#if !defined(__EMSCRIPTEN__)
 
 #include "tools/review_sdl_host.h"
 
@@ -384,5 +383,3 @@ bool review_sdl_host_poll(ReviewSdlHost *host, ProteusSdlFrameEvents *out_events
 }
 
 double review_sdl_host_now_seconds(void) { return (double)proteus_sdl_clock_now_ns() * 1e-9; }
-
-#endif // !defined(__EMSCRIPTEN__)

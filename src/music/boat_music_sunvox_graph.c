@@ -11,13 +11,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 // SunVox's loader needs MessageBoxA, so NOUSER cannot hide the Win32 declarations.
-// Keep their names from colliding with raylib types/functions in the package headers.
 #define NOGDI
-#define CloseWindow Win32CloseWindow
-#define ShowCursor Win32ShowCursor
 #include <windows.h>
-#undef CloseWindow
-#undef ShowCursor
 #else
 #include <dlfcn.h>
 #endif

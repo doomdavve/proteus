@@ -14,12 +14,10 @@ include(${CMAKE_CURRENT_LIST_DIR}/session/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/room/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/fuzz/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/app/tests.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/web/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/lint/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/tools/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/studio/tests.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/support/tests.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/lint/raylib_users.cmake)
 
 # Properties that span the tests of several owners.
 set_tests_properties(boat_server_scripted_room_option_rejected boat_server_port_rejected

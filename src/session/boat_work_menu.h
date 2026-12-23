@@ -3,7 +3,7 @@
 
 // SV1h: what the Single Player menu knows about working-harbour saves. Discovery is a bounded
 // scan of a data directory that reads only each file's summary header; the SAVE row is a small
-// pure state machine (Continue, New and Delete, the last two behind a confirmation). No raylib,
+// pure state machine (Continue, New and Delete, the last two behind a confirmation). No
 // no clock: callers pass the display time zone, and the row never touches a file.
 
 #include "session/boat_sandbox_save.h"

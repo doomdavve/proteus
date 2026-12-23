@@ -1,5 +1,4 @@
 // Developer-only live lighting-cycle audit: rows are buffered and one CSV is written at the end.
-#ifndef __EMSCRIPTEN__
 
 #include "wake_velocity/wake_velocity_lighting_review.h"
 
@@ -195,37 +194,3 @@ bool wake_lighting_review_end(WakeLightingReview *review)
     free(state);
     return ok;
 }
-
-#else // __EMSCRIPTEN__
-
-#include "wake_velocity/wake_velocity_lighting_review.h"
-
-bool wake_lighting_review_begin(WakeLightingReview *review, const char *csv_path)
-{
-    if (review != NULL)
-        review->state = NULL;
-    (void)csv_path;
-    return false;
-}
-
-void wake_lighting_review_frame(WakeLightingReview *review, const BoatCaptureSample *sample,
-    uint64_t tick, double hours, double period, float rate, bool cycle_enabled, BoatVec3 light)
-{
-    (void)review;
-    (void)sample;
-    (void)tick;
-    (void)hours;
-    (void)period;
-    (void)rate;
-    (void)cycle_enabled;
-    (void)light;
-}
-
-bool wake_lighting_review_end(WakeLightingReview *review)
-{
-    if (review != NULL)
-        review->state = NULL;
-    return true;
-}
-
-#endif

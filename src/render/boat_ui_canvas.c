@@ -397,14 +397,6 @@ void boat_ui_canvas_console_blur(
     }
 }
 
-static void draw_default_text(
-    BoatUiCanvas *canvas, const char *text, int x, int y, int size, BoatColor color)
-{
-    BoatVec2 at = view_corner(canvas, (BoatVec2) { (float)x, (float)y });
-    canvas->ops->draw_default_text(
-        canvas->ctx, text, (int)at.x, (int)at.y, (int)view_length(canvas, (float)size), color);
-}
-
 static uint32_t next_utf8_cp(const char **cursor)
 {
     const unsigned char *s = (const unsigned char *)*cursor;
@@ -505,9 +497,6 @@ int boat_ui_canvas_text_width(const BoatUiCanvas *canvas, const char *text, int 
     if (canvas && canvas->fonts && boat_ui_font_valid(&canvas->fonts->ui)) {
         return boat_bmfont_text_width(canvas->fonts->ui.metrics, text, scale);
     }
-    if (canvas && canvas->ops && canvas->ops->measure_default_text) {
-        return canvas->ops->measure_default_text(canvas->ctx, text, size);
-    }
     return boat_bmfont_text_width(boat_bmfont_fallback(), text, scale);
 }
 
@@ -521,10 +510,6 @@ void boat_ui_canvas_text(
     if (canvas->fonts && boat_ui_font_valid(&canvas->fonts->ui)) {
         const BoatUiFont *ui = &canvas->fonts->ui;
         boat_ui_font_draw(canvas, ui, text, x, y - ui->cap_top * scale, scale, 0, color);
-        return;
-    }
-    if (canvas->ops && canvas->ops->draw_default_text) {
-        draw_default_text(canvas, text, x, y, size, color);
         return;
     }
     if (canvas->fonts && boat_ui_font_valid(&canvas->fonts->fallback)) {
@@ -567,9 +552,5 @@ void boat_ui_canvas_fallback_text(
         int scale = boat_ui_text_scale(size);
         const BoatUiFont *fb = &canvas->fonts->fallback;
         boat_ui_font_draw(canvas, fb, text, x, y - fb->cap_top * scale, scale, 0, color);
-        return;
-    }
-    if (canvas->ops && canvas->ops->draw_default_text) {
-        draw_default_text(canvas, text, x, y, size, color);
     }
 }

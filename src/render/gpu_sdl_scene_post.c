@@ -15,7 +15,7 @@ GpuSdlRenderModeResolved gpu_sdl_resolve_render_mode(const GpuSdlRenderModeConfi
     if (!cfg) {
         return out;
     }
-    // Match boat_gpu.c precedence: 4x4 AA supersampling is mutually exclusive with HDR and wins
+    // 4x4 AA supersampling is mutually exclusive with HDR and wins
     // when both are requested.
     if (cfg->aa_requested) {
         out.aa_active = true;

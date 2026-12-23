@@ -158,13 +158,11 @@ static void check_steering(void)
 
 static void check_fullscreen(void)
 {
-#if !defined(__EMSCRIPTEN__)
     BoatMenu menu = open_menu();
     menu.selected = 3;
     BoatAppInput input = { 0 };
     input.left = true;
     CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == BOAT_MENU_FULLSCREEN);
-#endif
 }
 
 static void check_pointer(void)

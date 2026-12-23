@@ -14,6 +14,7 @@
 // Common staging: request/reply wire framing, limits, deadlines and revision validity. Launch,
 // polling, byte transfer and termination live in the CMake-selected backend.
 #define BOAT_PLUGIN_STAGE_RESPONSE_MAX 229376u
+#define BOAT_PLUGIN_STAGE_SECONDS 5.0 // Acceptance deadline after start.
 
 // Deliberately fieldwise: network-order unsigned integers and IEEE-754 binary64 values;
 // strings have bounded uint32 lengths, with no NUL on the wire.
@@ -137,11 +138,7 @@ static bool query_read(Wire *w, BoatPluginFiles *f, char *expression, size_t cap
 int boat_plugin_query_worker(void)
 {
     boat_plugin_worker_binary_stdio();
-    return boat_plugin_query_worker_streams(stdin, stdout);
-}
-
-int boat_plugin_query_worker_streams(FILE *input, FILE *output)
-{
+    FILE *input = stdin, *output = stdout;
     BoatPluginFiles *f = calloc(1, sizeof(*f));
     char *expression = calloc(1, BOAT_PLUGIN_QUERY_MAX);
     char *text = calloc(1, BOAT_PLUGIN_QUERY_REPLY_MAX);
@@ -175,11 +172,7 @@ done:
 int boat_plugin_stage_worker(void)
 {
     boat_plugin_worker_binary_stdio();
-    return boat_plugin_stage_worker_streams(stdin, stdout);
-}
-
-int boat_plugin_stage_worker_streams(FILE *input, FILE *output)
-{
+    FILE *input = stdin, *output = stdout;
     BoatPluginFiles *f = calloc(1, sizeof(*f));
     BoatPluginDecoded *decoded = calloc(1, sizeof(*decoded));
     BoatPluginRevision *revision = calloc(1, sizeof(*revision));
@@ -199,16 +192,6 @@ int boat_plugin_stage_worker_streams(FILE *input, FILE *output)
         snprintf(d.file, sizeof(d.file), "plugin.json");
         snprintf(d.field, sizeof(d.field), "kind");
         snprintf(d.message, sizeof(d.message), "is not a supported kind");
-        goto done;
-    }
-    // Rooms carry their own definition as data. Browser solo has no race trial or match.
-    if (boat_plugin_worker_traits.solo_kinds_only
-        && (kind == BOAT_PLUGIN_KIND_RACE || kind == BOAT_PLUGIN_KIND_MATCH)) {
-        d.status = BOAT_PLUGIN_MANIFEST;
-        snprintf(d.file, sizeof(d.file), "plugin.json");
-        snprintf(d.field, sizeof(d.field), "kind");
-        snprintf(d.message, sizeof(d.message),
-            "%s packages are room content; join a room instead of importing one", m.kind);
         goto done;
     }
     if (!m.music_define && f->asset_size) {
@@ -385,7 +368,7 @@ static int failure(BoatPluginStageJob *j, BoatPluginHost *host, const char *reas
 }
 
 // Hand the request already written to J's input to the backend. Query and staging differ only
-// in the request bytes, the worker role and the browser pin.
+// in the request bytes and the worker role.
 static BoatPluginStageJob *launch(
     BoatPluginStageJob *j, const char *executable, BoatPluginWorkerRole role)
 {
@@ -393,8 +376,7 @@ static BoatPluginStageJob *launch(
     if (end < 0)
         goto failed;
     rewind(j->input);
-    const unsigned pin[3] = { j->base, (unsigned)j->epoch, (unsigned)(j->epoch >> 32) };
-    j->worker = boat_plugin_worker_start(executable, role, j->input, (size_t)end, j->output, pin);
+    j->worker = boat_plugin_worker_start(executable, role, j->input, (size_t)end, j->output);
     if (!j->worker)
         goto failed;
     return j;
@@ -406,15 +388,14 @@ failed:
 BoatPluginStageJob *boat_plugin_stage_start(
     const char *executable, const BoatPluginHost *host, const BoatPluginFiles *files, double now)
 {
-    if (!isfinite(now) || !files || (boat_plugin_worker_traits.needs_executable && !executable)
-        || (!boat_plugin_worker_traits.launch_receipt && !host->depth))
+    if (!isfinite(now) || !files || !executable || !host->depth)
         return NULL;
     BoatPluginStageJob *j = calloc(1, sizeof(*j));
     if (!j)
         return NULL;
     j->epoch = host->epoch;
-    j->base = host->depth ? boat_plugin_host_active(host)->number : 0;
-    j->deadline = now + boat_plugin_worker_traits.deadline;
+    j->base = boat_plugin_host_active(host)->number;
+    j->deadline = now + BOAT_PLUGIN_STAGE_SECONDS;
     j->input = tmpfile();
     j->output = tmpfile();
     if (!j->input || !j->output)
@@ -508,10 +489,7 @@ int boat_plugin_stage_poll(BoatPluginStageJob *j, BoatPluginHost *host, double n
     }
     // A receipt belongs only to this request/host epoch; the public host never accepts a digest
     // or caller-supplied revision as evidence. No Lua runs in this completion path.
-    if (ok && !host->depth && !j->base && !j->epoch) {
-        // Browser launch consumes a prepared worker receipt; there is no launch-time Lua VM.
-        ok = boat_plugin_host_start_decoded(host, host->location, host->map, r);
-    } else if (ok)
+    if (ok)
         ok = boat_plugin_host_stage_decoded(host, r, j->base, j->epoch);
     else {
         boat_plugin_host_discard(host);
@@ -527,16 +505,16 @@ BoatPluginStageJob *boat_plugin_query_start(const char *executable, const char *
     size_t manifest_size, const char *source, size_t source_size, const char *expression,
     double now)
 {
-    if ((boat_plugin_worker_traits.needs_executable && !executable) || !manifest || !source
-        || !expression || !isfinite(now) || manifest_size > BOAT_PLUGIN_MANIFEST_MAX
-        || source_size > BOAT_PLUGIN_SOURCE_MAX || strlen(expression) >= BOAT_PLUGIN_QUERY_MAX)
+    if (!executable || !manifest || !source || !expression || !isfinite(now)
+        || manifest_size > BOAT_PLUGIN_MANIFEST_MAX || source_size > BOAT_PLUGIN_SOURCE_MAX
+        || strlen(expression) >= BOAT_PLUGIN_QUERY_MAX)
         return NULL;
     BoatPluginStageJob *j = calloc(1, sizeof(*j));
     if (!j)
         return NULL;
     j->query = true;
     snprintf(j->expression, sizeof(j->expression), "%s", expression);
-    j->deadline = now + boat_plugin_worker_traits.deadline;
+    j->deadline = now + BOAT_PLUGIN_STAGE_SECONDS;
     j->input = tmpfile();
     j->output = tmpfile();
     if (!j->input || !j->output)
@@ -551,8 +529,7 @@ failed:
     return NULL;
 }
 
-// Read one completed query reply from OUTPUT. Both the native child and the browser worker
-// produce the same wire, so this is the one parser.
+// Read one completed query reply from OUTPUT.
 static int query_parse(
     FILE *output, bool success, char *text, size_t capacity, BoatPluginDiagnostic *result)
 {
@@ -595,10 +572,6 @@ int boat_plugin_query_poll(
         return -1;
     if (!isfinite(now) || now >= j->deadline) {
         j->finished = true;
-        if (result && boat_plugin_worker_traits.query_deadline_message) {
-            result->status = BOAT_PLUGIN_IO;
-            snprintf(result->message, sizeof(result->message), "worker deadline exceeded");
-        }
         return -1;
     }
     const char *reason = NULL;

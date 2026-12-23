@@ -2,9 +2,7 @@
 #define WAKE_VELOCITY_WORLDS_H
 
 // Generated worlds from packs: the registry of the worlds the game offers
-// (docs/PROCEDURAL_WORLD.md#world-registry) and the one being played. CMake selects
-// wake_velocity_worlds.c (native) or wake_velocity_worlds_web.c (the browser offers none and
-// carries no loader). Drawing thread only.
+// (docs/PROCEDURAL_WORLD.md#world-registry) and the one being played. Drawing thread only.
 #include "core/saltvik.h"
 #include "scenery/boat_world_pack.h"
 

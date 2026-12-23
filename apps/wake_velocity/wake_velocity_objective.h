@@ -2,11 +2,11 @@
 #define WAKE_VELOCITY_OBJECTIVE_H
 
 // A voyage plugin's objective transaction, owned by whichever side runs it: the direct path's
-// WakePlugin (the browser and the review tools) or the local authority's voyage adapter (L1b).
+// WakePlugin (the review tools) or the local authority's voyage adapter (L1b).
 // It queues the voyage's events after each tick, runs the update at every 12-tick boundary,
 // stages its batch for the next tick and commits it before that tick; a failing callback or a
 // full queue quarantines it. The revision is borrowed and never written. No drawing, input or
-// files; the native functions run Lua (the browser evaluates in its isolated worker instead).
+// files; it runs Lua.
 #include "core/boat_voyage.h"
 #include "plugins/boat_plugin_eval.h"
 #include "plugins/boat_plugin_revision.h"
@@ -73,7 +73,6 @@ void wake_objective_before_tick(WakeObjective *run);
 // boundary the objective must now evaluate; false otherwise, or after quarantine.
 bool wake_objective_queue(WakeObjective *run, const BoatPluginRevision *revision, uint64_t tick,
     const BoatVoyageEvents *events);
-#ifndef __EMSCRIPTEN__
 // Native evaluation (Lua). INIT after wake_objective_clear returned true.
 void wake_objective_init(WakeObjective *run, const BoatPluginRevision *revision, uint64_t tick);
 // The update after wake_objective_queue returned true.
@@ -83,9 +82,8 @@ void wake_objective_update(WakeObjective *run, const BoatPluginRevision *revisio
 // else changes either way; a pending batch stays pending.
 bool wake_objective_migrate(WakeObjective *run, const BoatPluginRevision *candidate,
     unsigned active, uint64_t tick, BoatPluginObjective *migrated);
-#endif
-// L4b: an isolated evaluator: the browser's objective worker (wake_velocity_plugin_web.h), or a
-// validator's model of it. Each job evaluates one encoded request; see those functions.
+// L4b: an isolated evaluator: a validator's model of one, since the browser's
+// went (RE5.2). Each job evaluates one encoded request; see those functions.
 typedef struct {
     unsigned (*start)(const unsigned char *bytes, unsigned size); // 0 when unavailable.
     int (*status)(unsigned job); // 0 pending, 1 replied, negative failed.

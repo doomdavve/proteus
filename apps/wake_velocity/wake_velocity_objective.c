@@ -101,7 +101,6 @@ bool wake_objective_queue(WakeObjective *run, const BoatPluginRevision *revision
         && !run->objective_pending;
 }
 
-#ifndef __EMSCRIPTEN__
 void wake_objective_init(WakeObjective *run, const BoatPluginRevision *revision, uint64_t tick)
 {
     boat_plugin_objective_step(&run->objective, revision->source, revision->source_size,
@@ -148,7 +147,6 @@ bool wake_objective_migrate(WakeObjective *run, const BoatPluginRevision *candid
     }
     return true;
 }
-#endif
 
 void wake_objective_cancel(WakeObjectiveJob *job, const WakeObjectiveWorker *worker)
 {

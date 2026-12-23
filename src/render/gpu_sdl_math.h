@@ -3,7 +3,7 @@
 
 // Display-free math, frustum culling, shadow projection, facade packing, viewport layout,
 // mesh packing and instanced batching helpers for proteus_gpu_sdl (RE3.2-RE3.3).
-// Contains no SDL or raylib headers.
+// Contains no SDL headers.
 
 #include "core/boat_types.h"
 #include "core/geometry3d.h"
@@ -28,7 +28,7 @@ typedef enum GpuSdlPassKind {
 } GpuSdlPassKind;
 
 // Facade data texture packs 256 facade records per row, 3 RGBA32F texels per record (768 texels
-// wide), matching assets/shaders/sdl/city.frag.hlsl and waterfront_city.fs.
+// wide), matching assets/shaders/sdl/city.frag.hlsl.
 enum {
     GPU_SDL_FACADE_ROW_RECORDS = 256,
     GPU_SDL_FACADE_TEXELS_PER_RECORD = 3,
@@ -95,7 +95,7 @@ typedef struct GpuSdlInstanceBatch {
     uint32_t run_capacity;
 } GpuSdlInstanceBatch;
 
-// Compose TRANSFORM as scale -> XYZ rotation -> translation, matching renderer3d/renderer_gpu.
+// Compose TRANSFORM as scale -> XYZ rotation -> translation, matching renderer3d.
 BoatMat4 gpu_sdl_mat4_transform(Transform3D transform);
 
 // Standard right-handed Y-up view matrix from View3D (camera looks along -Z in view space).
@@ -112,7 +112,7 @@ BoatMat4 gpu_sdl_mat4_ortho_zo(
     float left, float right, float bottom, float top, float near_plane, float far_plane);
 
 // Texel-snapped directional shadow view-projection matrix in [0, 1] NDC depth, matching
-// renderer_gpu.c's shadow_camera + ortho coverage.
+// the shadow camera's ortho coverage.
 BoatMat4 gpu_sdl_shadow_view_projection(
     BoatVec3 target, BoatVec3 light_direction, float coverage, int map_size, float light_distance);
 
@@ -121,7 +121,7 @@ BoatMat4 gpu_sdl_shadow_view_projection(
 float gpu_sdl_linearize_depth_zo(float depth, float near_plane, float far_plane);
 
 // Planar water reflection camera: mirrors position/target across y = 0, flips up to (0, -1, 0),
-// and applies 20% vertical FOV overscan matching renderer_gpu.c's render_reflection.
+// and applies 20% vertical FOV overscan.
 View3D gpu_sdl_reflection_camera(View3D camera);
 
 // World-anchored texel origin for the boat-following wake stamp field.

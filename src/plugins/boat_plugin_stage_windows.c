@@ -3,6 +3,8 @@
 // a wait on close.
 #include "plugins/boat_plugin_stage_backend.h"
 
+#include <stdbool.h>
+
 #include <stdlib.h>
 #include <string.h>
 #define WIN32_LEAN_AND_MEAN
@@ -11,11 +13,6 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
-
-const BoatPluginWorkerTraits boat_plugin_worker_traits = {
-    .deadline = 5.0,
-    .needs_executable = true,
-};
 
 struct BoatPluginWorker {
     HANDLE process; // NULL once the exit code has been collected.
@@ -28,10 +25,9 @@ void boat_plugin_worker_binary_stdio(void)
 }
 
 BoatPluginWorker *boat_plugin_worker_start(const char *executable, BoatPluginWorkerRole role,
-    FILE *request, size_t request_size, FILE *response, const unsigned pin[3])
+    FILE *request, size_t request_size, FILE *response)
 {
     (void)request_size;
-    (void)pin;
     BoatPluginWorker *w = calloc(1, sizeof(*w));
     if (!w)
         return NULL;

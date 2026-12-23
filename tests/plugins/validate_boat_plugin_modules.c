@@ -194,7 +194,7 @@ static int check_source_rules(const BoatPluginFiles *good)
     return 0;
 }
 
-// The browser (web/plugin_author.js) and the Python tools pack the same image; the three agree on
+// The Python tools pack the same image; both agree on
 // one byte string, kept in tests/support/fixtures/plugin_image_golden.hex (the Node and Python
 // tests pack the same three files and compare). The test runs from the source root.
 static int golden_image(void)
@@ -421,8 +421,8 @@ int main(int argc, char **argv)
     CHECK(stage(marina, marina_edit) == -1 && marina->diagnostic.status == BOAT_PLUGIN_SYNTAX);
     CHECK(!strcmp(marina->diagnostic.file, "modules/guests/routes.lua") && marina->diagnostic.line);
     CHECK(!marina->held && marina->numbered == marina_numbered);
-    CHECK(boat_test_edit_module(marina_files, "guests.services", "start_tick = 240",
-        "start_tick = 360", marina_edit));
+    CHECK(boat_test_edit_module(
+        marina_files, "guests.services", "start_tick = 240", "start_tick = 360", marina_edit));
     CHECK(stage(marina, marina_edit) == -1 && !marina->held
         && marina->numbered == marina_numbered); // The visit would cross the racetrack.
     free(marina);

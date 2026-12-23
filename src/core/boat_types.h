@@ -4,8 +4,7 @@
 #include <stdint.h>
 
 // Project-owned value types shared across simulation, scenery, net, plugin data and renderers.
-// Non-colliding names let translation units that still include raylib.h convert explicitly at the
-// boundary during RE2-RE4. Coordinates are Y-up right-handed; BoatMat4 stores elements row-major
+// Coordinates are Y-up right-handed; BoatMat4 stores elements row-major
 // in struct fields (matching raymath layout; transposed to column-major on GPU upload).
 
 typedef struct BoatVec2 {

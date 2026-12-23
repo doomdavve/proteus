@@ -19,9 +19,6 @@
 // The browser evaluates objectives only on its local authority's isolated worker (L4b): a host
 // with an authority never evaluates, and the browser's direct path (replay viewing) runs no
 // objective. Native direct hosts (the review tools) evaluate synchronously.
-#ifdef __EMSCRIPTEN__
-#include "wake_velocity/wake_velocity_plugin_web.h"
-#endif
 
 #include <errno.h>
 #include <limits.h>
@@ -41,12 +38,6 @@ static void report(WakePlugin *plugin, const char *outcome, bool alert, const ch
     snprintf(plugin->detail, sizeof(plugin->detail), "%s", detail);
     plugin->alert = alert;
     plugin->outcome = outcome;
-#ifdef __EMSCRIPTEN__
-    if (plugin->host.depth) {
-        wake_web_plugin_owner(boat_plugin_host_active(&plugin->host)->number,
-            (unsigned)plugin->host.epoch, (unsigned)(plugin->host.epoch >> 32), plugin->status);
-    }
-#endif
     fprintf(stderr, "Plugin %s: %s%s%s\n", plugin->directory, plugin->status,
         detail[0] ? " / " : "", detail);
 }
@@ -154,14 +145,7 @@ void wake_plugin_reset_objective(WakePlugin *plugin, const BoatSession *session)
     // generation when the game restarts it.
     if (!wake_objective_clear(&plugin->run, r, session->tick) || plugin->authority)
         return;
-#ifdef __EMSCRIPTEN__
-    plugin->run.objective.quarantined = true;
-    plugin->run.objective_diagnostic = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_IO };
-    snprintf(plugin->run.objective_diagnostic.message,
-        sizeof(plugin->run.objective_diagnostic.message), "no isolated objective evaluator");
-#else
     wake_objective_init(&plugin->run, r, session->tick);
-#endif
 }
 
 void wake_plugin_before_tick(WakePlugin *plugin)
@@ -177,9 +161,7 @@ void wake_plugin_after_tick(WakePlugin *plugin, const BoatSession *session)
     const BoatPluginRevision *r = boat_plugin_host_active(&plugin->host);
     if (!wake_objective_queue(&plugin->run, r, session->tick, &session->voyage_events))
         return;
-#ifndef __EMSCRIPTEN__ // Unreachable in the browser: its direct path never initializes one.
     wake_objective_update(&plugin->run, r, session->tick);
-#endif
 }
 
 bool wake_plugin_open(WakePlugin *plugin, const char *directory, BoatSession *session, double now)
@@ -195,30 +177,10 @@ bool wake_plugin_open(WakePlugin *plugin, const char *directory, BoatSession *se
     uint64_t key;
     bool read = read_package(plugin, &key) == BOAT_PLUGIN_OK;
     BoatPluginBundle bundle = boat_plugin_bundle(&plugin->files);
-#ifdef __EMSCRIPTEN__
-    (void)bundle;
-    // Only a completed, byte-matched browser-worker receipt may launch an imported package.
-    // Callback execution also uses worker receipts; no imported Lua runs on this thread.
-    BoatPluginManifest manifest;
-    bool parsed = read
-        && boat_plugin_parse_manifest(plugin->files.manifest, plugin->files.manifest_size, NULL,
-               &manifest, &plugin->host.diagnostic)
-            == BOAT_PLUGIN_OK;
-    plugin->host.location = session->world.definition;
-    plugin->host.map = &session->world.resources->map;
-    plugin->host.kind = parsed ? boat_plugin_kind_parse(manifest.kind) : BOAT_PLUGIN_KIND_NONE;
-    BoatPluginStageJob *launch = read && parsed && plugin->host.kind != BOAT_PLUGIN_KIND_NONE
-        ? boat_plugin_stage_start(NULL, &plugin->host, &plugin->files, now)
-        : NULL;
-    bool started = launch && boat_plugin_stage_poll(launch, &plugin->host, now) == 1;
-    boat_plugin_stage_close(launch);
-    plugin->stage_executable = "browser-worker";
-#else
     (void)bundle;
     bool started = read
         && boat_plugin_host_start_files(&plugin->host, session->world.definition,
             &session->world.resources->map, &plugin->files);
-#endif
     if (!started) {
         const BoatPluginDiagnostic *d = &plugin->host.diagnostic;
         fprintf(stderr, "Plugin %s: %s error in %s%s%.0d %s: %s\n", directory,
@@ -226,10 +188,8 @@ bool wake_plugin_open(WakePlugin *plugin, const char *directory, BoatSession *se
             d->message);
         return false;
     }
-#if !defined(__EMSCRIPTEN__)
     plugin->watching = true;
     boat_plugin_watch_start(&plugin->watch, key, now);
-#endif
     const BoatPluginRevision *active = boat_plugin_host_active(&plugin->host);
     switch (plugin->host.kind) {
     case BOAT_PLUGIN_KIND_VOYAGE:
@@ -264,13 +224,8 @@ bool wake_plugin_open(WakePlugin *plugin, const char *directory, BoatSession *se
     default:
         break;
     }
-    report(plugin, "active", false,
-#ifdef __EMSCRIPTEN__
-        "PLUGIN PANEL: STAGE / APPLY / UNDO",
-#else
-        "F5 RELOAD / F6 UNDO / SAVES RELOAD",
-#endif
-        "%s R1 ACTIVE %016llx", active->manifest.id, (unsigned long long)digest);
+    report(plugin, "active", false, "F5 RELOAD / F6 UNDO / SAVES RELOAD", "%s R1 ACTIVE %016llx",
+        active->manifest.id, (unsigned long long)digest);
     return true;
 }
 
@@ -284,10 +239,6 @@ bool wake_plugin_open_catalog(
     memset(plugin, 0, sizeof(*plugin));
     plugin->directory = entry->id;
     plugin->authoring = false;
-#ifdef __EMSCRIPTEN__
-    // The browser stages edits in a worker; there is no executable path.
-    plugin->stage_executable = "browser-worker";
-#endif
     BoatPluginRevision revision = { 0 };
     bool ok = boat_plugin_catalog_decode(entry, &revision, &plugin->host.diagnostic)
         && boat_plugin_host_start_decoded(
@@ -364,11 +315,6 @@ static bool commit(WakePlugin *plugin, BoatSession *session)
             return false;
         }
         if (!a) {
-#ifdef __EMSCRIPTEN__
-            report(plugin, "migration_failed", true, "no isolated objective evaluator",
-                "MIGRATION FAILED; KEEPING R%u", boat_plugin_host_active(&plugin->host)->number);
-            return false;
-#else
             BoatPluginObjective migrated;
             if (!wake_objective_migrate(&plugin->run, held,
                     boat_plugin_host_active(&plugin->host)->number, session->tick, &migrated)) {
@@ -381,7 +327,6 @@ static bool commit(WakePlugin *plugin, BoatSession *session)
             if (plugin->host.base != boat_plugin_host_active(&plugin->host)->number)
                 return false;
             plugin->run.staged_objective = migrated;
-#endif
         } else if (plugin->host.base != boat_plugin_host_active(&plugin->host)->number) {
             return false; // The authority migrated it: commit the host's table to the same one.
         }
@@ -529,23 +474,12 @@ static bool stage(WakePlugin *plugin, BoatSession *session, bool read_ok, double
         report_failure(plugin);
         return false;
     }
-#ifdef __EMSCRIPTEN__
-    (void)bundle;
-    (void)session;
-    plugin->host.diagnostic = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_IO };
-    snprintf(plugin->host.diagnostic.message, sizeof(plugin->host.diagnostic.message),
-        "browser reload requires isolated staging");
-    boat_plugin_host_discard(&plugin->host);
-    report_failure(plugin);
-    return false;
-#else
     (void)bundle;
     if (!boat_plugin_host_stage_files(&plugin->host, &plugin->files)) {
         report_failure(plugin);
         return false;
     }
     return offer(plugin, session);
-#endif
 }
 
 bool wake_plugin_stage_files(
@@ -591,19 +525,9 @@ void wake_plugin_close(WakePlugin *plugin, BoatSession *session)
         }
         session->world.scene = NULL;
     }
-#ifdef __EMSCRIPTEN__
-    wake_web_objective_shutdown(); // The authority's worker; late replies are inert.
-#endif
 }
 
-bool wake_plugin_editing(void)
-{
-#ifdef __EMSCRIPTEN__
-    return wake_web_plugin_editing();
-#else
-    return false;
-#endif
-}
+bool wake_plugin_editing(void) { return false; }
 
 // PC live console -----------------------------------------------------------------------------
 
@@ -829,7 +753,6 @@ bool wake_plugin_live_ready(const WakePlugin *plugin, const BoatSession *session
         &session->boat, &session->world, scene, boat_session_time(session), .5f);
 }
 
-#if !defined(__EMSCRIPTEN__)
 static bool directory_nonempty(const char *directory)
 {
 #ifdef _WIN32
@@ -924,17 +847,10 @@ static bool save_source(
     }
     return true;
 }
-#endif
 
 bool wake_plugin_save(
     const WakePlugin *plugin, const char *directory, char *message, size_t capacity)
 {
-#if defined(__EMSCRIPTEN__)
-    (void)plugin;
-    (void)directory;
-    snprintf(message, capacity, "the browser exports downloads instead");
-    return false;
-#else
     if (!plugin || !plugin->host.depth || !directory || !*directory) {
         snprintf(message, capacity, "no package to save");
         return false;
@@ -977,7 +893,6 @@ bool wake_plugin_save(
     }
     snprintf(message, capacity, "SAVED %s", directory);
     return true;
-#endif
 }
 
 bool wake_plugin_frame(
@@ -1145,23 +1060,7 @@ bool wake_plugin_checkpoint(
 
 void wake_plugin_publish(WakePlugin *plugin, const BoatSession *session)
 {
-#ifdef __EMSCRIPTEN__
-    static WakePluginCheckpoint c;
-    if (wake_plugin_checkpoint(plugin, session, &c))
-        wake_web_objective_snapshot((unsigned)c.tick, (unsigned)((uint64_t)c.tick >> 32),
-            (unsigned)c.native_tick, (unsigned)(c.native_tick >> 32), c.generation, c.initialized,
-            c.quarantined, c.events, c.waiting, c.state, c.state_size);
-    // One inspection in flight at a time: each answers within the next frame.
-    WakePluginAuthority *a = plugin->authority;
-    if (a && (!a->checkpoint_pending || a->inspections != a->checkpoint_asked)) {
-        a->checkpoint_asked = a->inspections;
-        a->checkpoint_pending = true;
-        if (!a->inspect(a->context))
-            a->failed = true;
-    }
-#else
     (void)plugin, (void)session;
-#endif
 }
 
 void wake_plugin_draw_canvas(BoatUiCanvas *canvas, const WakePlugin *plugin, int x, int bottom)

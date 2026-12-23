@@ -168,8 +168,9 @@ bool boat_water_wake_source(BoatWater water, double time, BoatVec2 *position)
     return water.wake_amplitude != 0 && time >= 0 && time <= 12;
 }
 
-// Compact wave packet with analytic spatial/time derivatives. Keep the matching GLSL
-// recipe in waterfront_water.vs/fs in sync. It is a scripted wake, not fluid simulation.
+// Compact wave packet with analytic spatial/time derivatives. Keep the matching HLSL
+// recipe in assets/shaders/sdl/water.vert/frag.hlsl in sync. It is a scripted wake, not fluid
+// simulation.
 static void crossing_wake(const BoatWater *water, BoatVec2 p, double time, float *height,
     BoatVec2 *gradient, float *vertical_speed)
 {

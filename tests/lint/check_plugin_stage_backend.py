@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Keep the common plugin staging code free of platform and JavaScript bridges.
+"""Keep the common plugin staging code free of platform code.
 
 src/plugins/boat_plugin_stage.c and its public and private headers are shared by every platform, so
-they must not include OS headers or name OS/JavaScript identifiers. Platform worker code lives
-only in the posix, windows and web backends, each of which may include just its own headers.
-The private backend header stays private to the common file and the three backends, and
+they must not include OS headers or name OS identifiers. Platform worker code lives
+only in the posix and windows backends, each of which may include just its own headers.
+The private backend header stays private to the common file and the two backends, and
 CMakeLists.txt selects exactly one backend file per platform. Comments and string literals are
 blanked before identifier matching, and --self-test plants violations in a temporary copy.
 """
@@ -18,35 +18,28 @@ from pathlib import Path
 
 COMMON_FILES = ("src/plugins/boat_plugin_stage.c", "src/plugins/boat_plugin_stage.h",
                 "src/plugins/boat_plugin_stage_backend.h")
-BACKEND_FILES = ("src/plugins/boat_plugin_stage_posix.c", "src/plugins/boat_plugin_stage_windows.c",
-                 "src/plugins/boat_plugin_stage_web.c")
+BACKEND_FILES = ("src/plugins/boat_plugin_stage_posix.c", "src/plugins/boat_plugin_stage_windows.c")
 PRIVATE_HEADER = "boat_plugin_stage_backend.h"
-PRIVATE_HEADER_ALLOWED = set(COMMON_FILES[:1]) | set(BACKEND_FILES) | {
-    "tests/plugins/validate_boat_plugin_stage_web.c"}
+PRIVATE_HEADER_ALLOWED = set(COMMON_FILES[:1]) | set(BACKEND_FILES)
 
-COMMON_HEADERS = ("windows.h", "io.h", "fcntl.h", "unistd.h", "spawn.h", "signal.h",
-                  "emscripten.h")
+COMMON_HEADERS = ("windows.h", "io.h", "fcntl.h", "unistd.h", "spawn.h", "signal.h")
 COMMON_IDENTIFIERS = re.compile(
-    r"\b(EM_[A-Z_]+|emscripten_\w+|CreateProcess\w*|posix_spawn|waitpid|kill|"
-    r"TerminateProcess|DuplicateHandle|HANDLE|pid_t|_setmode|Module|"
-    r"__linux__|__APPLE__|_MSC_VER|_WIN32|__EMSCRIPTEN__)\b")
+    r"\b(CreateProcess\w*|posix_spawn|waitpid|kill|"
+    r"TerminateProcess|DuplicateHandle|HANDLE|pid_t|_setmode|"
+    r"__linux__|__APPLE__|_MSC_VER|_WIN32)\b")
 COMMON_CALLS = re.compile(r"\b(system|popen)\s*\(")
 INCLUDE = re.compile(r'#include\s*[<"]([^>"]+)[>"]')
 
-POSIX_HEADERS = ("windows.h", "io.h", "emscripten.h")
-WINDOWS_HEADERS = ("spawn.h", "unistd.h", "signal.h", "sys/wait.h", "emscripten.h")
-WEB_HEADERS = ("windows.h", "io.h", "spawn.h", "unistd.h", "signal.h")
+POSIX_HEADERS = ("windows.h", "io.h")
+WINDOWS_HEADERS = ("spawn.h", "unistd.h", "signal.h", "sys/wait.h")
 BACKEND_HEADERS = {
     "src/plugins/boat_plugin_stage_posix.c": POSIX_HEADERS,
     "src/plugins/boat_plugin_stage_windows.c": WINDOWS_HEADERS,
-    "src/plugins/boat_plugin_stage_web.c": WEB_HEADERS,
 }
 
 SELF_TEST_APPENDS = (
     ("src/plugins/boat_plugin_stage.c", '#include <unistd.h>'),
     ("src/plugins/boat_plugin_stage.c", '#include <sys/wait.h>'),
-    ("src/plugins/boat_plugin_stage.c", "EM_ASYNC_JS(int, f, (void), {})"),
-    ("src/plugins/boat_plugin_stage.c", "static int x = emscripten_get_now;"),
     ("src/plugins/boat_plugin_stage.c", "static void *p = CreateProcessW;"),
     ("src/plugins/boat_plugin_stage.c", 'static int y(void) { return system("x"); }'),
     ("src/plugins/boat_plugin_stage.c", 'static void *q(void) { return popen("x", "r"); }'),
@@ -57,10 +50,9 @@ SELF_TEST_APPENDS = (
     ("src/plugins/boat_plugin_stage.c", "static pid_t z;"),
     ("src/plugins/boat_plugin_stage_posix.c", '#include <windows.h>'),
     ("src/plugins/boat_plugin_stage_windows.c", '#include <spawn.h>'),
-    ("src/plugins/boat_plugin_stage_web.c", '#include <sys/types.h>'),
 )
 
-SELF_TEST_ACCEPTED = ("// waitpid _WIN32 EM_JS\n"
+SELF_TEST_ACCEPTED = ("// waitpid _WIN32\n"
                       'static const char *s = "system( waitpid _WIN32";')
 
 
@@ -146,8 +138,7 @@ def check_backends(root):
             continue
         code = strip_comments(path.read_text(encoding="utf-8"))
         for number, header in includes(name, code):
-            if header in forbidden or (name == "src/plugins/boat_plugin_stage_web.c" and
-                                       header.startswith("sys/")):
+            if header in forbidden:
                 problems.append(f"{name}:{number}: backend includes foreign header <{header}>")
     return problems
 

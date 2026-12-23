@@ -41,7 +41,6 @@ PRODUCTION_SOURCES = (
     'tools/boat_bot.c',
     'apps/wake_velocity/boat_plugin_worker.c',
     'src/plugins/boat_plugin_catalog_gen.c',
-    'src/plugins/boat_plugin_stage_worker.c',
 )
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -74,7 +73,7 @@ for path in [root / name for name in PRODUCTION_SOURCES]:
     if 'boat_fixtures' in text:
         failures.append(f'{path.relative_to(root)}: production source uses boat fixtures')
 
-# No production target links the fixture library, in either native or web CMake files.
+# No production target links the fixture library, in any CMake file.
 build_files = [root / 'CMakeLists.txt']
 for directory in ('src', 'apps', 'tools'):
     build_files += sorted((root / directory).rglob('CMakeLists.txt'))

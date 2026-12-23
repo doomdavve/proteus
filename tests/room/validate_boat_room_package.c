@@ -437,7 +437,7 @@ static int definition_size(void)
     CHECK(boat_plugin_wire_encode(&stage, stage_bytes, sizeof(stage_bytes), &stage_size));
     CHECK(boat_plugin_wire_decode(stage_bytes, stage_size, &restored, &pd));
     CHECK(boat_scene_digest(&stage.free.scene) == boat_scene_digest(&restored.free.scene));
-    CHECK(stage_size + 1024 < 163840); // Browser reply cap includes bounded diagnostics.
+    CHECK(stage_size + 1024 < 163840); // The worker's reply cap.
     printf("room_package stage: maximum scene + full source %zu bytes, scene=%zu room=%zu\n",
         stage_size, sizeof(BoatSceneDefinition), sizeof(BoatRoomDefinition));
     // Truncation, a trailing byte and a corrupt digest are rejected.

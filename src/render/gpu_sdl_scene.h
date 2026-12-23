@@ -81,7 +81,7 @@ typedef struct GpuSdlSceneStats {
     bool rgba8_hdr_fallback;
 } GpuSdlSceneStats;
 
-// Pure display-free HDR / 4x4 AA mutual-exclusion & RGBA8 fallback policy matching boat_gpu.c.
+// Pure display-free HDR / 4x4 AA mutual-exclusion & RGBA8 fallback policy.
 // When both AA and HDR are requested, 4x4 AA takes precedence (hdr_active = false, aa_active =
 // true, detail_scale = 4.0).
 GpuSdlRenderModeResolved gpu_sdl_resolve_render_mode(const GpuSdlRenderModeConfig *cfg);
@@ -133,8 +133,8 @@ void gpu_sdl_scene_set_water_revision(GpuSdlScene *scene, uint64_t revision);
 void gpu_sdl_scene_set_props_mesh(GpuSdlScene *scene, const Mesh3D *props_mesh);
 
 // HDR (RGBA16F + 3-level bloom + WaterfrontGrade), 4x4 AA supersampling, and grade controls.
-// HDR and 4x4 AA are mutually exclusive (4x4 AA takes precedence when both are requested, matching
-// boat_gpu.c). Returns whether the requested mode is currently active.
+// HDR and 4x4 AA are mutually exclusive (4x4 AA takes precedence when both are requested). Returns
+// whether the requested mode is currently active.
 bool gpu_sdl_scene_set_hdr_enabled(GpuSdlScene *scene, bool enabled);
 bool gpu_sdl_scene_hdr_enabled(const GpuSdlScene *scene);
 bool gpu_sdl_scene_hdr_active(const GpuSdlScene *scene);

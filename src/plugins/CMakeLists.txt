@@ -30,7 +30,7 @@ endif()
 
 # AR5: plugin data and codecs. Manifest parsing, descriptor decoding and checks, digests, the
 # stage wire codec and the objective checkpoint codec over caller-owned bytes; no Lua, files,
-# processes or browser bridges (plugin_data_boundary). Data-only consumers link only this.
+# or processes (plugin_data_boundary). Data-only consumers link only this.
 add_library(proteus_plugin_data STATIC boat_plugin.c boat_plugin.h
   boat_music_context.c boat_music_context.h
   boat_music_data.c boat_music_data.h
@@ -52,9 +52,7 @@ target_compile_options(proteus_plugins PRIVATE ${PROTEUS_WARNINGS})
 target_sources(proteus_plugins PRIVATE boat_plugin_stage.c boat_plugin_stage.h
   boat_plugin_stage_backend.h boat_plugin_eval.c boat_plugin_eval.h)
 # AR4: one isolated-worker backend per platform behind the private boat_plugin_stage_backend.h.
-if(EMSCRIPTEN)
-  target_sources(proteus_plugins PRIVATE boat_plugin_stage_web.c)
-elseif(WIN32)
+if(WIN32)
   target_sources(proteus_plugins PRIVATE boat_plugin_stage_windows.c)
 else()
   target_sources(proteus_plugins PRIVATE boat_plugin_stage_posix.c)
@@ -62,23 +60,14 @@ endif()
 
 # PD1: bundled packages are evaluated and fully validated by a build-time generator. The
 # generated table and the lookup/decode helpers form a library that depends on proteus_plugins;
-# the generator itself never links the catalog, so there is no cycle. PD4 builds the same
-# generator as a Node program for the browser and lets CMake run it through the cross-compiling
-# emulator; only solo entries are linked into the game.
+# the generator itself never links the catalog, so there is no cycle.
 set(BOAT_PLUGIN_PACKAGES
   plugins/basin-free plugins/outer-free plugins/archipelago-free plugins/time-trial
   plugins/langedrag plugins/river-sprint plugins/harbor-life plugins/deathmatch
   plugins/harbor-room plugins/harbor-race plugins/grodan plugins/outer-work
   plugins/basin-work plugins/outer-hunt)
-if(EMSCRIPTEN)
-  set(BOAT_PLUGIN_CATALOG_PACKAGES
-    plugins/basin-free plugins/archipelago-free plugins/time-trial plugins/langedrag
-    plugins/harbor-life plugins/grodan)
-else()
-  set(BOAT_PLUGIN_CATALOG_PACKAGES ${BOAT_PLUGIN_PACKAGES})
-endif()
 set(BOAT_PLUGIN_PACKAGE_FILES)
-foreach(package IN LISTS BOAT_PLUGIN_CATALOG_PACKAGES)
+foreach(package IN LISTS BOAT_PLUGIN_PACKAGES)
   list(APPEND BOAT_PLUGIN_PACKAGE_FILES
     ${PROJECT_SOURCE_DIR}/${package}/plugin.json
     ${PROJECT_SOURCE_DIR}/${package}/main.lua)
@@ -89,21 +78,11 @@ endforeach()
 add_executable(boat_plugin_catalog_gen boat_plugin_catalog_gen.c)
 target_link_libraries(boat_plugin_catalog_gen PRIVATE proteus_plugins)
 target_compile_options(boat_plugin_catalog_gen PRIVATE ${PROTEUS_WARNINGS})
-if(EMSCRIPTEN)
-  # Build-time only: the game never links this Node program or its Lua.
-  set_target_properties(boat_plugin_catalog_gen PROPERTIES SUFFIX ".js")
-  target_link_options(boat_plugin_catalog_gen PRIVATE
-    -sENVIRONMENT=node -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB)
-endif()
-set(BOAT_PLUGIN_CATALOG_GEN $<TARGET_FILE:boat_plugin_catalog_gen>)
-if(CMAKE_CROSSCOMPILING_EMULATOR)
-  set(BOAT_PLUGIN_CATALOG_GEN ${CMAKE_CROSSCOMPILING_EMULATOR} ${BOAT_PLUGIN_CATALOG_GEN})
-endif()
 set(BOAT_PLUGIN_CATALOG_C "${PROJECT_BINARY_DIR}/generated/boat_plugin_catalog_data.c")
 add_custom_command(OUTPUT ${BOAT_PLUGIN_CATALOG_C}
   COMMAND ${CMAKE_COMMAND} -E make_directory "${PROJECT_BINARY_DIR}/generated"
-  COMMAND ${BOAT_PLUGIN_CATALOG_GEN} --output ${BOAT_PLUGIN_CATALOG_C}
-    ${BOAT_PLUGIN_CATALOG_PACKAGES}
+  COMMAND boat_plugin_catalog_gen --output ${BOAT_PLUGIN_CATALOG_C}
+    ${BOAT_PLUGIN_PACKAGES}
   DEPENDS boat_plugin_catalog_gen ${BOAT_PLUGIN_PACKAGE_FILES}
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
   COMMENT "Generating the bundled plugin catalog"

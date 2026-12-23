@@ -41,7 +41,7 @@ proteus_ci_cases(validate_waterfront_lighting "^waterfront_lighting$")
 
 # Keep the source/library boundaries and two asset-loading paths even though some have
 # historically been labelled slow. These have no multi-frame soak or preview process loop.
-foreach(test test_time platform_bridges plugin_stage_backend plugin_data_boundary
+foreach(test test_time retired_dependencies plugin_stage_backend plugin_data_boundary
     boat_core_boundary boat_net_boundary boat_screenshot boat_outer_screenshot)
   if(NOT TEST ${test})
     message(FATAL_ERROR "CI smoke check is missing: ${test}")

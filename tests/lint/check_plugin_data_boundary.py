@@ -4,10 +4,10 @@
 proteus_plugin_data parses manifests, validates and decodes descriptors, computes digests and
 reads the stage wire and objective checkpoint formats over caller-owned bytes. Its data-only
 consumers (saves, the compiled catalog and the data validator) must stay equally pure: no Lua
-evaluation, files, processes or browser bridges. Comments are stripped before include checks and
+evaluation, files or processes. Comments are stripped before include checks and
 comments plus string literals are blanked before identifier and call matching. The CMake source
 list of proteus_plugin_data must match DATA_FILES. With --nm and one or more --archive paths, the
-first archive's undefined symbols must be defined by the archives or allowed libc/libm/raylib
+first archive's undefined symbols must be defined by the archives or allowed libc/libm
 symbols; each --consumer-archive is checked the same way against all the listed archives.
 --self-test plants violations in a temporary copy.
 """
@@ -73,7 +73,6 @@ LIBRARY_SYMBOLS = re.compile(
     r"__asan_\w+|__ubsan_\w+|__sanitizer_\w+|"  # Runtime calls the sanitizers insert (H3).
     r"(?:sin|cos|tan|atan|atan2|sqrt|hypot|floor|ceil|round|trunc|fabs|fmin|fmax|fmod|exp|"
     r"log|pow|lround|lrint|copysign)[fl]?|__\w*isfinite\w*|__sincos[fl]?_stret)")
-RAYLIB_SYMBOLS = re.compile(r"(?:Vector[234]|Matrix|Quaternion)\w*")
 EXECUTION_SYMBOLS = re.compile(
     r"lua_|luaL_|luaopen_|boat_plugin_lua_|boat_plugin_load_|boat_plugin_host_|fopen|"
     r"posix_spawn|emscripten_")
@@ -260,10 +259,8 @@ def archive_problems(nm, archive, defined):
     for name in sorted(set(nm_symbols(nm, archive, ("-u",)))):
         if EXECUTION_SYMBOLS.search(name):
             problems.append(f"{Path(archive).name}: undefined {name} reaches Lua, files "
-                            "or browser bridges")
+                            "or processes")
         elif name in defined or LIBRARY_SYMBOLS.fullmatch(name):
-            continue
-        elif RAYLIB_SYMBOLS.fullmatch(name):
             continue
         else:
             problems.append(f"{Path(archive).name}: undefined {name} is neither defined "

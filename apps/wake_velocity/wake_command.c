@@ -268,9 +268,10 @@ static const struct {
     { "apply", "/apply", "Apply a held edit; may restart play." },
     { "restart", "/restart", "Restart play with the active revision." },
     { "clear", "/clear", "Clear output; keep input and history." },
-    { "save", "/save DIR", "Save a package; browser: download it." },
+    { "save", "/save DIR", "Save a package." },
     { "capability", "/capability scene.define", "Grant scene editing to this voyage." },
-    { "work", "/work pose|clock-report ...", "Working harbour: pose swing|deck|approach; clock-report FILE|stop." },
+    { "work", "/work pose|clock-report ...",
+        "Working harbour: pose swing|deck|approach; clock-report FILE|stop." },
 };
 
 unsigned wake_command_completions(const char *prefix, const char **matches, unsigned capacity)
@@ -416,7 +417,8 @@ static bool run_command(
         }
         memcpy(name, rest, n);
         name[n] = 0;
-        bool ok = command->work(command->work_context, name, trim(rest + n), message, sizeof(message));
+        bool ok
+            = command->work(command->work_context, name, trim(rest + n), message, sizeof(message));
         emit(command, "%s%s", ok ? "" : "REFUSED: ", message);
         return false;
     }

@@ -8,7 +8,4 @@
 void boat_course_hud_canvas(
     BoatUiCanvas *canvas, const BoatCourse *course, BoatVec2 position, int width);
 
-// Legacy raylib wrapper (implemented in proteus_render via boat_ui_canvas_rl).
-void boat_course_hud(const BoatCourse *course, BoatVec2 position, int width);
-
 #endif

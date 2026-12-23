@@ -1,7 +1,7 @@
 #ifndef PROTEUS_BOAT_FILE_H
 #define PROTEUS_BOAT_FILE_H
 
-// SV1d: the small file helpers for user data (saves, personal bests). No raylib, and not part
+// SV1d: the small file helpers for user data (saves, personal bests). Not part
 // of proteus_boat_core: the core and the net library do no file I/O.
 
 #include <stdbool.h>

@@ -16,7 +16,7 @@
 // glass and lit state. The CPU renderer draws the quads of facades near the camera; the GPU
 // renderer expands the cells near its anchor into meshes and its facade shader draws the same grid
 // beyond, with seeds, glass and occupancy computed by the formulas below (kept bit for bit in
-// assets/shaders/waterfront_city.fs). Both renderers therefore show the same windows, lit alike.
+// assets/shaders/sdl/city.frag.hlsl). Both renderers therefore show the same windows, lit alike.
 // No drawing, input, files or allocation here.
 
 // Horizontal distance from the camera (the followed boat) within which windows are quads; beyond
@@ -46,7 +46,7 @@ bool building_window_occupied(uint32_t seed);
 // building's family); a window follows it only if it is occupied, so the profile says how many of
 // the lit rooms keep their light on, and when. MINUTE is the minute of the day, 0..1439; a
 // negative MINUTE means no clock (a fixed daylight phase) and every occupied window is lit.
-// Integer arithmetic only: assets/shaders/waterfront_city.fs repeats it exactly.
+// Integer arithmetic only: assets/shaders/sdl/city.frag.hlsl repeats it exactly.
 //   RESIDENTIAL  evening from 16:00-20:00 to 22:00-01:00, 3 in 16 stay lit until 05:00 and 2 in 16
 //                rise at 05:00-07:00 (about 7% and 5% of all windows).
 //   WORKPLACE    shops and offices: lit through a working evening to 18:00-22:00, 1 in 16 all
@@ -100,7 +100,7 @@ typedef struct {
 
 // The window pane in the plane of the wall, as 4 faces: the glass, and an impression of the
 // reveal drawn on it, a dark band under the lintel, a mid band along the left jamb and a light
-// sill (shares of the window, shaded from its glass; assets/shaders/waterfront_city.fs draws the
+// sill (shares of the window, shaded from its glass; assets/shaders/sdl/city.frag.hlsl draws the
 // same bands beyond the quads). Returns the face count, at most BUILDING_WINDOW_FACES_MAX.
 #define BUILDING_WINDOW_FACES_MAX 4
 size_t building_window_faces(const BuildingWindow *window, BuildingWindowFace faces[4]);

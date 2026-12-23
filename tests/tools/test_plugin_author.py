@@ -714,7 +714,7 @@ class Modules(unittest.TestCase):
                               input=content, capture_output=True, timeout=30)
 
     def test_golden_image(self):
-        # The same three files and bytes the C packer and web/plugin_author.js are held to.
+        # The same three files and bytes the C packer is held to.
         files = [("main.lua", b"return {}\n"), ("marina", "return 'G\u00f6teborg'\n".encode()),
                  ("marina.berths", b"return {}\n")]
         image = author.pack_image(files)

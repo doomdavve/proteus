@@ -28,8 +28,8 @@ BUNDLE_MAX = 200000
 MODULES_MAX = 8
 MODULE_NAME_MAX = 32
 ENTRY = "main.lua"
-# The source image of src/plugins/boat_plugin_image.h; the browser packs the same bytes
-# (web/plugin_author.js) and tests/support/fixtures/plugin_image_golden.hex pins all three.
+# The source image of src/plugins/boat_plugin_image.h;
+# tests/support/fixtures/plugin_image_golden.hex pins both.
 IMAGE_MAGIC = b"\0PMI\x01"
 MODULE_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,2}\Z")
 NAME_RULE = ("must be 1-3 dot-separated names of a-z, 0-9 and '_', each starting with a letter, "

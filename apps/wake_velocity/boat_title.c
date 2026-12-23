@@ -30,17 +30,6 @@ enum { WIDTH = 320, HEIGHT = 200, ROW_HEIGHT = 16, HIGH_UI_SCALE = 2 };
 #define TITLE_FRAME_HEIGHT (HEIGHT * BOAT_SCREEN_HIGH_SCALE)
 
 typedef enum { ROW_SINGLE, ROW_MULTI, ROW_SETTINGS, ROW_CREDITS, ROW_EXIT, MAIN_ROWS } MainRow;
-#if defined(__EMSCRIPTEN__)
-typedef enum {
-    ROW_PUBLIC_SERVER,
-    ROW_ADDRESS,
-    ROW_CONNECT,
-    ROW_BACK,
-    JOIN_ROWS,
-    ROW_HOST_ROOM,
-    ROW_LAN
-} JoinRow;
-#else
 typedef enum {
     ROW_PUBLIC_SERVER,
     ROW_HOST_ROOM,
@@ -50,7 +39,6 @@ typedef enum {
     ROW_BACK,
     JOIN_ROWS
 } JoinRow;
-#endif
 typedef enum { ROW_MODE, ROW_PLACE, ROW_WATER, ROW_START, ROW_HOST_BACK, HOST_ROWS } HostRow;
 typedef enum {
     ROW_NAME,
@@ -157,15 +145,7 @@ static const struct {
         "CARGO JOBS THAT SAVE THEMSELVES (EXPERIMENT)" },
 };
 
-// The browser has no work package, so its menu stops before WORKING HARBOUR.
-static unsigned content_count(void)
-{
-#if defined(__EMSCRIPTEN__)
-    return BOAT_TITLE_OUTER_WORKING_HARBOUR;
-#else
-    return BOAT_TITLE_OUTER_CONTENTS;
-#endif
-}
+static unsigned content_count(void) { return BOAT_TITLE_OUTER_CONTENTS; }
 
 const char *boat_title_outer_content(unsigned content)
 {
@@ -210,7 +190,7 @@ typedef struct {
     char *editing; // The text field being typed into, if any.
     char before[64]; // Its value when editing started, restored by Escape.
     double time, credits_started;
-    // LAN search while the multiplayer panel is open (none in the browser).
+    // LAN search while the multiplayer panel is open.
     WakeLanSearch *lan;
     bool searching, moved; // MOVED: the player has picked a row since opening the panel.
     BoatNetLanList found;
@@ -671,11 +651,7 @@ static int graphics_count(const BoatTitleSettings *s, int row)
     case ROW_STYLE:
         return 2;
     case ROW_FPS:
-#if defined(__EMSCRIPTEN__)
-        return 0;
-#else
         return BOAT_FPS_COUNT;
-#endif
     default:
         return 0;
     }
@@ -846,11 +822,7 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
     }
     if (t->panel == PANEL_JOIN) {
         static const char *labels[JOIN_ROWS]
-#if defined(__EMSCRIPTEN__)
-            = { "SERVER", "URL", "CONNECT", "BACK" };
-#else
             = { "SERVER", "HOST A ROOM", "LAN", "ADDRESS", "CONNECT", "BACK" };
-#endif
         *label = labels[row];
         if (row == ROW_PUBLIC_SERVER) {
             if (wake_servers_count()) {
@@ -896,16 +868,12 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
     static const char *labels[MAIN_ROWS]
         = { "SINGLE PLAYER", "MULTIPLAYER", "SETTINGS", "CREDITS", "EXIT" };
     *label = labels[row];
-#if defined(__EMSCRIPTEN__)
-    if (row == ROW_EXIT)
-        *label = "BACK TO LAUNCHER";
-#endif
 }
 
 // What the LAN row's room is, or how to make one appear.
 static const char *lan_hint(const Title *t, char *out, size_t size)
 {
-    if (!t->searching) // The browser's WebRTC join hint is chosen before this is asked.
+    if (!t->searching)
         return "NO LAN SEARCH: TYPE AN ADDRESS BELOW";
     if (!t->found.count)
         return "NO ROOMS FOUND ON THIS NETWORK YET";
@@ -1042,10 +1010,6 @@ static void draw_menu(
         }
         hint = public_hint;
     }
-#if defined(__EMSCRIPTEN__)
-    if (!hint && t->panel == PANEL_JOIN)
-        hint = "JOIN A WEBRTC ROOM: WS:// OR WSS://";
-#endif
     char lan[96];
     if (!hint && t->panel == PANEL_JOIN && t->selected == ROW_LAN)
         hint = lan_hint(t, lan, sizeof(lan));
@@ -1438,13 +1402,7 @@ static void touch_draw_main(BoatUiCanvas *canvas, const Title *t, const BoatTitl
 {
     BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const labels[TOUCH_MAIN_ROWS]
-        = { "PLAY", "SETUP", "ROOMS", "OPTIONS", "CREDITS",
-#if defined(__EMSCRIPTEN__)
-              "LAUNCHER"
-#else
-              "QUIT"
-#endif
-          };
+        = { "PLAY", "SETUP", "ROOMS", "OPTIONS", "CREDITS", "QUIT" };
     BoatRect first = touch_main_bounds(t, l, TOUCH_PLAY);
     int top = (int)first.y - l->gap * 2;
     boat_ui_canvas_fill_rect_i(canvas, 0, top, t->width, t->height - top, fade_c(p.shadow, .58f));
@@ -1749,10 +1707,8 @@ static int touch_option_count(const Title *t, const BoatTitleSettings *s, int pa
     if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER)
             return wake_servers_count();
-#if !defined(__EMSCRIPTEN__)
         if (row == ROW_LAN)
             return (int)t->found.count;
-#endif
         return 0;
     }
     if (panel == PANEL_HOST) {
@@ -1787,10 +1743,8 @@ static int touch_option_current(const Title *t, const BoatTitleSettings *s, int 
     } else if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER)
             return (int)t->public_shown;
-#if !defined(__EMSCRIPTEN__)
         if (row == ROW_LAN)
             return (int)t->shown;
-#endif
     } else if (panel == PANEL_HOST) {
         if (row == ROW_MODE)
             return (int)s->host_mode;
@@ -1839,15 +1793,12 @@ static void touch_option_text(const Title *t, const BoatTitleSettings *s, int pa
         if (row == ROW_PUBLIC_SERVER) {
             wake_servers_text(index, WAKE_SERVER_NAME, name, sizeof(name));
             upper(out, size, name);
-        }
-#if !defined(__EMSCRIPTEN__)
-        else if (row == ROW_LAN) {
+        } else if (row == ROW_LAN) {
             boat_net_lan_endpoint(&t->found.rooms[index], name, sizeof(name));
             if (t->found.rooms[index].name[0])
                 snprintf(name, sizeof(name), "%s", t->found.rooms[index].name);
             upper(out, size, name);
         }
-#endif
         return;
     }
     if (panel == PANEL_HOST) {
@@ -1908,15 +1859,12 @@ static void touch_option_apply(Title *t, BoatTitleSettings *s, int panel, int ro
             } else {
                 snprintf(s->message, sizeof(s->message), "OTHER GAME VERSION; USE MATCHING CLIENT");
             }
-        }
-#if !defined(__EMSCRIPTEN__)
-        else if (row == ROW_LAN) {
+        } else if (row == ROW_LAN) {
             boat_net_lan_endpoint(&t->found.rooms[index], s->address, sizeof(s->address));
             t->shown = (unsigned)index;
             *choice = BOAT_TITLE_JOIN;
             *chosen = true;
         }
-#endif
     } else if (panel == PANEL_HOST) {
         if (row == ROW_MODE)
             s->host_mode = (unsigned)index;
@@ -2032,10 +1980,8 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
         label = "WAVES";
     else if (t->sheet_row == ROW_PUBLIC_SERVER)
         label = "SERVER";
-#if !defined(__EMSCRIPTEN__)
     else if (t->sheet_row == ROW_LAN)
         label = "LAN";
-#endif
     else if (t->sheet_row == ROW_MODE)
         label = "MODE";
     else if (t->sheet_row == ROW_PLACE)
@@ -2997,11 +2943,7 @@ void boat_title_defaults(BoatTitleSettings *s)
         .waves = true,
         .smooth_edges = true,
         .resolution = BOAT_RESOLUTION_LOW };
-#if defined(__EMSCRIPTEN__)
-    snprintf(s->address, sizeof(s->address), "ws://127.0.0.1:24682");
-#else
     snprintf(s->address, sizeof(s->address), "127.0.0.1:%d", BOAT_NET_PORT);
-#endif
 }
 
 void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)

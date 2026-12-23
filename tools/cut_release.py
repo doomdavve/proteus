@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish a checked commit, verify downloads, and upgrade the matched Winterfell pair."""
+"""Publish a checked commit, verify downloads, and upgrade the hosted Winterfell room."""
 
 import argparse
 from datetime import datetime, timezone
@@ -10,14 +10,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import time
 import zipfile
 
 PIN = 'ansible/host_vars/winterfell/main.yml'
 HOSTED = 'https://wake.davve.net/'
-PAGES = 'https://doomdavve.github.io/proteus/'
-CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 
 def run(*args, cwd=None, env=None, log=None, timeout=120):
@@ -122,9 +119,6 @@ def preflight(root, args):
     if not args.vault_password_file.is_file():
         raise RuntimeError('Set --vault-password-file or ANSIBLE_VAULT_PASSWORD_FILE to the '
                            'existing controller vault file')
-    if not os.access(args.chrome, os.X_OK):
-        raise RuntimeError('Set --chrome to an installed Google Chrome executable')
-    run(args.browser_python, '-c', 'import playwright.sync_api')
     run('gh', 'auth', 'status')
     run('ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', args.ssh_host, 'sudo -n true')
     return commit, exists
@@ -132,23 +126,15 @@ def preflight(root, args):
 
 def wait_for_publication(root, tag, commit, timeout):
     deadline = time.monotonic() + timeout
-    workflows = ('release.yml', 'web-pages.yml')
-    reported = set()
     while time.monotonic() < deadline:
-        complete = True
-        for workflow in workflows:
-            runs = json.loads(run('gh', 'run', 'list', '--workflow', workflow, '--commit', commit,
-                                  '--event', 'push', '--limit', '20', '--json',
-                                  'headBranch,status,conclusion,url', cwd=root))
-            matching = [r for r in runs if r['headBranch'] == tag]
-            if not matching or matching[0]['status'] != 'completed':
-                complete = False
-            elif matching[0]['conclusion'] != 'success':
+        runs = json.loads(run('gh', 'run', 'list', '--workflow', 'release.yml', '--commit', commit,
+                              '--event', 'push', '--limit', '20', '--json',
+                              'headBranch,status,conclusion,url', cwd=root))
+        matching = [r for r in runs if r['headBranch'] == tag]
+        if matching and matching[0]['status'] == 'completed':
+            if matching[0]['conclusion'] != 'success':
                 raise RuntimeError(f'Publication failed: {matching[0]["url"]}')
-            elif workflow not in reported:
-                print(matching[0]['url'], flush=True)
-                reported.add(workflow)
-        if complete:
+            print(matching[0]['url'], flush=True)
             return
         time.sleep(min(15, max(0, deadline - time.monotonic())))
     raise TimeoutError('Publication deadline exceeded; check Actions, then rerun the same tag')
@@ -218,13 +204,6 @@ def verify(root, args, commit):
         raise RuntimeError('Winterfell is missing from the public server directory')
     if (room['protocol'], room['physics']) != (protocol, physics):
         raise RuntimeError(f'Directory mismatch: {room}')
-    for name, url in (('hosted', HOSTED), ('pages', PAGES)):
-        html = run('curl', '-fsS', '--max-time', '30', url)
-        if f'Version {args.tag}<' not in html:
-            raise RuntimeError(f'Browser release mismatch: {url}')
-        run(args.browser_python, root / 'tests/web/check_web_server_directory.py',
-            '--url', url, '--output', args.output / name, '--executable', args.chrome,
-            log=args.output / f'{name}.log', timeout=180)
     native = run(root / 'build/boat_bot', '--connect', room['native'], '--name',
                  'release-check', '--predict', '--seconds', '5',
                  log=args.output / 'native.log', timeout=30)
@@ -278,7 +257,7 @@ def execute(root, args):
         evidence['status'] = 'failed'
         save()
         raise
-    print(f'Release and hosted cutover verified: {evidence["release"]}\n'
+    print(f'Release and hosted room verified: {evidence["release"]}\n'
           f'Evidence: {evidence_file}\n'
           'Update release/hosting documentation with these results and manual-review limits.')
 
@@ -293,8 +272,6 @@ def main(argv=None):
                         help='Existing controller vault file; defaults to environment or hosting repo')
     parser.add_argument('--output', type=Path, help='Defaults to source build/releases/TAG')
     parser.add_argument('--timeout', type=int, default=3600, help='Publication deadline in seconds')
-    parser.add_argument('--browser-python', default=sys.executable, help='Python with Playwright')
-    parser.add_argument('--chrome', default=CHROME, help='Installed Google Chrome executable')
     parser.add_argument('--ssh-host', default='winterfell', help='Winterfell SSH alias')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true', help='Check prerequisites without publishing/deploying')
