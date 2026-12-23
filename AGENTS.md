@@ -2,8 +2,8 @@
 
 ## Project
 
-Proteus is a small C17 playground (SDL3 in the game; raylib in older tools and the dance study, see
-`docs/RAYLIB_EXIT_PLAN.md`) with low-resolution, integer-scaled visuals and
+Proteus is a small C17 playground (SDL3 in the game; raylib in the cargo sandbox and older tools,
+see `docs/RAYLIB_EXIT_PLAN.md`) with low-resolution, integer-scaled visuals and
 SunVox music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
 the basin and the Gothenburg river. Keep the code and project structure simple; this is a
 playground for iterating on effects, timing, audio, and presentation.
@@ -78,13 +78,10 @@ playground for iterating on effects, timing, audio, and presentation.
 - `prototypes/NAME/`: throwaway programs started with `./studio new NAME "Question?"`, one question
   each. They need no tests or docs, stay out of the default build and CI, and production code, tools
   and tests never include or link them.
-- `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
-- `assets/music/`: the starter XM of the dance study. The game's music is the packages
-  `plugins/music-audition` (A little boat, the default) and `plugins/music-fjords`, copied to the
-  build's and the releases' `assets/plugins/`.
-- `assets/samples/`: source WAV samples for tracker editing.
-- `tools/generate_audio.py`: deterministic generator for the starter samples and XM.
-- `tests/audio/validate_xm.c`: XM parser/render smoke test used by CTest.
+- `plugins/music-audition` (A little boat, the default) and `plugins/music-fjords`: the game's
+  music, copied to the build's and the releases' `assets/plugins/`.
+- `assets/samples/`: generated WAV samples; no program uses them now.
+- `tools/generate_audio.py`: deterministic generator for those samples.
 - `docs/`: focused workflow notes, including music and editor setup.
 
 ## Build and verify
@@ -161,10 +158,8 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
 - Format C with the checked-in `.clang-format`; use four spaces and keep lines near 100 columns.
 - Keep the project warning-clean under the compiler flags in `CMakeLists.txt`.
 - Preserve nearest-neighbour, integer-scaled rendering unless a change explicitly targets it.
-- The separate dance study uses the original 125 BPM starter XM.
-- Treat `assets/music/starter.xm` and the sample WAVs as generated outputs. Running
-  `python3 tools/generate_audio.py` overwrites them; do so only when the generated audio is meant to
-  change, and validate the resulting XM.
+- Treat the sample WAVs as generated outputs. Running `python3 tools/generate_audio.py` overwrites
+  them; do so only when the generated audio is meant to change.
 - Update the nearby documentation when controls, asset names, arrangement, or development commands
   change.
 - Do not commit `build/`, caches, or machine-specific compile databases.

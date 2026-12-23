@@ -62,9 +62,9 @@ renderer, offline `SDL_shadercross` runtime-loaded shaders, the `SDL_GPU` render
 ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
 files and audio) is in progress, native only: RE4.1 is implemented, so the game runs on SDL3 +
 `SDL_GPU` alone, RE4.2 moved its sound and SunVox music to SDL3, and RE4.3a dropped XM and raylib from the
-game. Listening, Windows and Linux are open, and the dance study's music (RE4.3b) is next. The browser build is out of scope for now. Music
-retains SunVox and retires XM. Existing
-graphics, music and platform acceptance loops remain with their owners.
+game. RE4.3b removed the last XM music together with the dance study, which the user retired on
+2026-12-23. RE4.4 (closing checks) is next; listening, Windows and Linux are open. The browser
+build is out of scope for now. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
 
@@ -301,10 +301,10 @@ does not authorize advancing every plan. Use the requested track's scope and acc
 - [Player flag](BOAT_FLAG.md): breeze, apparent wind, cloth, playback, and close review commands.
 - [Harbor gulls](HARBOR_GULLS.md): boating flocks, social cues, vessel reactions, and review commands.
 - [Harbor traffic](HARBOR_TRAFFIC.md): travelling craft, ferry, routes, moving contacts, and visual wakes.
-- [Music workflow](MUSIC.md): boating XMs, generators, validation and runtime selection.
+- [Music workflow](MUSIC.md): the game's SunVox packages, authoring, validation and runtime selection.
 - [Windows builds](WINDOWS_BUILD.md), [macOS app builds](MACOS_BUILD.md),
   [automated releases](RELEASES.md), [browser boating](WEB_BUILD.md),
-  [dance study](DANCE_STUDY.md), and [Emacs setup](emacs.md).
+  and [Emacs setup](emacs.md).
 - The original waterfront plan, Eriksberg survey, living-city baseline audit, GPU migration plan
   and soundtrack plan described the removed demo and were deleted on 2026-10-25; read them in the
   git history. Dated progress entries elsewhere retain results for their original revisions.

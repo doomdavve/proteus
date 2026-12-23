@@ -1,11 +1,11 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
-RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3a (SunVox-only game without raylib): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE4–RE5 migration (the dance study's XM, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
+Open: RE4–RE5 migration (remaining `proteus_gpu` and raylib audio targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.3b (dance study to SunVox, retire the rest of XM); the user listens to RE4.2 and RE4.3a.
-Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
+Next: RE4.4 (close and verify); the user listens to RE4.2 and RE4.3a.
+Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
 ## Goal and boundaries
@@ -908,8 +908,8 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     *Not verified:* nothing has been listened to; changing or unplugging the output device;
     Windows and Linux, including the changed package lists.
 - **RE4.3 SunVox-only music:** Remove fixed XM selections, Auto's XM fallback, decoder/seek
-  code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
-  playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the
+  code, XM assets, generators' XM outputs and packaging. Migrate saved settings to
+  SunVox and retire the dance study (user decision, 2026-12-23). Replace XM-specific validation and reference fixtures, preserve the
   surviving sample-generation workflow and update controls, audio guides and attribution.
   - **RE4.3a The game (implemented 2026-12-23):** `wake_velocity` plays SunVox music only and links
     no raylib. *Decided by the coordinator from this plan, not yet by the user:* the default music is
@@ -948,9 +948,25 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     *Not verified:* nothing has been listened to, including the new level; a live room's cue in the
     game (the controller's tests cover it); Windows and Linux builds, and the changed Windows package
     steps. The browser build loses its XM tracks and stays unmaintained on this branch.
-  - **RE4.3b The rest of XM (next):** the dance study to SunVox, then `src/audio/xm_audio.*`,
-    `assets/music/starter.xm`, `validate_xm`, the XM output of `tools/generate_audio.py` (its samples
-    stay) and the remaining mentions.
+  - **RE4.3b The rest of XM, and the dance study (done 2026-12-23):** the user decided on 2026-12-23
+    to throw the dance study away instead of moving it to SunVox. With it went the last XM music, so
+    the project plays SunVox music only.
+    *Removed:* `apps/dance_study`, its scores in `assets/dance`, `validate_dance`,
+    `validate_choreography` and their five tests, its catalogue entry and guide; `xm_audio.[ch]`,
+    `assets/music/starter.xm`, `validate_xm` and the XM writer in `tools/generate_audio.py` with its
+    tests. Everything is in the git history. raylib still contains its own XM decoder until RE5, so
+    the `raylib_free_targets` lint keeps looking for it in the game.
+    *Also:* `validate_boat_audio` writes its optional preview WAV itself (16-bit) and no longer links
+    raylib.
+    *Left without a user:* the five WAVs in `assets/samples`, `tools/generate_audio.py` and its test.
+    They are kept, and the generator still writes identical files; whether to drop them is the user's
+    decision.
+    *Left for RE5:* `music_audition` and `music_am0_native` still play through raylib. The unmaintained
+    browser sources are unchanged; a comment in `web/music_bridge.js` still mentions XM.
+    *Ran (macOS arm64, Debug, new build directory):* configure and full build, where the only warnings
+    come from raylib's own sources; `quick` 472/472, `-L audio` 15/15 and `-L gpu` 44/44, not the full
+    suite; a 300-frame `wake_velocity` demo on the dummy sound driver.
+    *Not verified:* Windows and Linux builds; nothing has been listened to.
 - **RE4.4 Close/verify:** Dedicated final worker runs full build/CTest, synthetic input/lifecycle
   tests, virtual-time scheduler tests, headless SunVox PCM render checks, manual input/motion and
   actual audio listening separately recorded. Verify pause/resume and device teardown on native
@@ -978,7 +994,7 @@ Upstream state to track, checked 2026-12-22 (nothing here has been built or test
   release, and the required WebGPU features on Safari and phones.
 - SDL 3.6 also adds GPU timestamp queries, which could restore `gpu_ms` on native SDL_GPU.
 
-- **RE5.1 Remaining consumers:** Port dance study, cargo sandbox, review/capture/benchmark tools,
+- **RE5.1 Remaining consumers:** Port cargo sandbox, review/capture/benchmark tools,
   audio tools and validators enumerated by RE1. Deliberate retirement requires user approval.
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
   GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline

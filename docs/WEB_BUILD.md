@@ -561,15 +561,15 @@ The arcade object default and D3 selector share the existing browser launcher.
   than raylib's web resize handler. F11 toggles desktop fullscreen; a canvas control toggles
   fullscreen during mobile play. P/Escape or the mobile Menu button opens the shared in-game menu
   (P preserves fullscreen); title and sessions share the window.
-- **Assets:** preload both game XM tracks, the title backdrop, bitmap menu fonts and
+- **Assets:** preload the title backdrop, bitmap menu fonts and
   their attribution, textures and used shaders into `/assets`.
   `boat_asset_path()` already resolves that path under Wasm. Geometry is compiled from C
-  headers; geometry manifests, editor samples, dance files, and unrelated music are not
+  headers; geometry manifests and the sample pack are not
   runtime dependencies. The engine/water sounds are synthesized by the existing C audio code.
 - **Audio:** preload before enabling Play; invoke C `main` synchronously from its click
   handler so raylib/miniaudio starts audio during a user gesture, before the title yields.
-  Session cleanup unloads streams while retaining that device until the title exits. The same XM
-  decoder and streaming music code are used as on desktop.
+  Session cleanup unloads streams while retaining that device until the title exits. The XM
+  tracks this build used to stream were removed on 2026-12-23.
 - **Storage:** mount IDBFS at `/saves` with `autoPersist`, set `XDG_DATA_HOME=/saves`, and
   restore IndexedDB before enabling Play. The existing POSIX path, temporary-file/rename
   saves, format validation, bests, ghosts, and replay code operate unchanged. Browser writes

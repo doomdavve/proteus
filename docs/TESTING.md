@@ -579,8 +579,7 @@ The game's music is checked without a device. `music_select_is_valid` and
 `music_controller_is_valid` cover AUTO/OFF, the owners' precedence, the default cue, Undo and
 failed loads. `music_default_level` renders both moods of A little boat as the game does and keeps
 them audible, unclipped and within 3 dB of the level of the XM track they replaced.
-`starter_xm_is_valid` still decodes the dance study's module. None of these establish listening
-acceptance.
+None of these establish listening acceptance.
 
 The standalone AM1 package decoder adds `music_package_is_valid`: strict schema/assets,
 restricted Lua budgets, canonical hash vectors, transactional failure and release-aware

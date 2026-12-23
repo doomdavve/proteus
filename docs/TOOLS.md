@@ -40,7 +40,7 @@ runs with the interpreter that runs studio and `.sh` with bash.
 | `release` | Packaging and publishing; all manual |
 | `dev` | Repository maintenance |
 | `research` | Probes of an unfinished investigation; each says `until` |
-| `apps` | The side programs `cargo_sandbox`, `dance_study` and `wake_study`, exactly |
+| `apps` | The side programs `cargo_sandbox` and `wake_study`, exactly |
 | `support` | Files that are not commands: imported modules, headers, secondary sources, data |
 
 `list` hides `support` unless it is named.

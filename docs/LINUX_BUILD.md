@@ -69,7 +69,7 @@ ctest --test-dir build-linux -j 4 --output-on-failure
 
 SDL's part of the build includes both window systems, and PipeWire, PulseAudio and ALSA sound, when
 their development packages are installed; it loads the sound libraries at run time. The `GLFW_BUILD_*` flags concern only the tools that still open raylib windows (cargo
-sandbox, dance study, some review tools); both default to `ON` on fresh configurations.
+sandbox, some review tools); both default to `ON` on fresh configurations.
 Launch with `SDL_VIDEO_DRIVER=x11 ./build-linux/wake_velocity` to select X11 in a Wayland session
 without rebuilding. `--verbose` prints the choice when a session starts, for example
 `Window: SDL wayland, SDL_GPU vulkan / llvmpipe (...)`.

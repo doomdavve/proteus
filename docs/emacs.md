@@ -150,9 +150,8 @@ project directory. You can also switch to the `*compilation*` buffer and press
 `g`. Compilation mode recognizes Clang errors and warnings, so `M-g n` and
 `M-g p` move between source locations.
 
-The current test validates that the generated XM can be parsed and rendered by
-the same XM replay library raylib uses. It is deliberately quick enough to run
-after every build.
+For a run quick enough to follow every build, use `ctest --preset quick` instead
+of the full suite.
 
 To build and immediately run the demo, use `C-x p c`, edit the command in the
 minibuffer to the following, and press `RET`:
@@ -292,4 +291,4 @@ Useful GUD keys are:
 
 You can also type LLDB commands such as `breakpoint set --name draw_demo`, `run`,
 `frame variable`, and `bt` directly in the GUD buffer. CMake copies `assets`
-beside the executable, so starting it from `build` still finds the XM file.
+beside the executable, so starting it from `build` still finds them.

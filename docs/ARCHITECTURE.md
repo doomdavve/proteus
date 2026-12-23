@@ -38,7 +38,7 @@ flowchart TD
     core["core (proteus_boat_core)"]
     json["json (proteus_json)"]
     platform["platform (proteus_file, proteus_host_clock, proteus_frame_pacer, proteus_image, proteus_bmfont, proteus_host_input, proteus_sdl_shell, proteus_sdl_audio)"]
-    audio["audio (proteus_boat_audio, xm_audio)"]
+    audio["audio (proteus_boat_audio)"]
     scenery["scenery (proteus_boat_scenery, proteus_boat_deflate)"]
     net["net (proteus_boat_net)"]
     render["render (proteus_scene, proteus_render, proteus_gpu, proteus_gpu_sdl)"]
@@ -69,7 +69,7 @@ flowchart TD
 | `src/core/` | `proteus_boat_core` | Boat physics, water queries, wakes, contacts, course/race rules, compiled map water, generated boat recipes, harbour/traffic geometry and project-owned math/value types (`boat_types.h`, `boat_math.h`). Must not draw, read input, open windows/audio/sockets, touch files or link raylib or Lua. |
 | `src/json/` | `proteus_json` | Bounded JSON reader/helper built over `jsmn`, with no dependencies on other modules. |
 | `src/platform/` | `proteus_file`, `proteus_host_clock`, `proteus_frame_pacer`, `proteus_image`, `proteus_bmfont`, `proteus_host_input`, `proteus_sdl_shell`, `proteus_sdl_audio` | The SDL3 playback device and the sources it mixes (`proteus_sdl_audio`). Atomic file persistence, executable and asset path resolution, the monotonic process clock (`proteus_host_clock`), CLI usage helpers, capture helpers, frame pacing (`proteus_frame_pacer`), raylib-free RGBA8 PNG decode/encode (`proteus_image`, vendored `third_party/stb/`), raylib-free BMFont `.fnt` parsing/measurement with embedded 5×7 ASCII fallback (`proteus_bmfont`), per-frame keyboard/text/mouse state without SDL or raylib (`proteus_host_input`), and native trimmed-SDL3 window/input/clipboard/monotonic-clock shell (`proteus_sdl_shell`). |
-| `src/audio/` | `proteus_boat_audio`, `xm_audio.*` | Engine/water/effects PCM synthesis without a device or raylib, and legacy XM decoder/seek helpers for the dance study and `validate_xm` (retired in RE4.3b). |
+| `src/audio/` | `proteus_boat_audio` | Engine/water/effects PCM synthesis without a device or raylib. |
 | `src/scenery/` | `proteus_boat_scenery`, `proteus_boat_deflate` | Raylib-free scenery, water-atlas and ambient-pack loading (`assets/geometry/<map>/*.bin`), world checks, bounded `boat_inflate` and building window layout (`proteus_boat_scenery`), plus isolated raw DEFLATE compression over vendored `third_party/sdefl/sdefl.h` for bake tools and test fixtures (`proteus_boat_deflate`). |
 | `src/net/` | `proteus_boat_net` | Multiplayer protocol codec ([MULTIPLAYER_PROTOCOL.md](MULTIPLAYER_PROTOCOL.md)), authority/client sessions, prediction, remote view and memory transport. Obeys core purity; socket/ENet (`boat_net_enet.c`) and WebRTC transports stay outside the core archive check. |
 | `src/render/` | `proteus_scene`, `proteus_render`, `proteus_gpu`, `proteus_gpu_sdl` | Raylib-free shared scene evaluation (`waterfront_scene`), CPU software renderer (`renderer3d`), `BoatUiCanvas` HUD/profiler/title layout (`proteus_scene`), raylib-free native `SDL_GPU` 3D/water/HDR/AA/rearview/UI renderer loading offline-compiled `assets/shaders/sdl/generated/` shaders (`proteus_gpu_sdl`), plus legacy raylib GL/UI adapters (`proteus_render`, `proteus_gpu`). |
@@ -77,7 +77,7 @@ flowchart TD
 | `src/music/` | `proteus_music_voice`, SunVox graph/engine sources | Adaptive music scheduler, 3-slot SunVox voice engine and native/web SunVox runtime adapters over the required pinned SunVox 2.1.4d SDK ([MUSIC.md](MUSIC.md)). |
 | `src/session/` | `proteus_sandbox_save`, `proteus_work_session`, `proteus_work_local`, `proteus_work_save`, `proteus_boat_session` | Working-harbour session and local authority mirror, sandbox save codec (data-only), autosave persistence, replay/recording and session coordination. |
 | `src/room/` | `proteus_room_record_objective`, `proteus_session_record`, room server sources | Dedicated room server logic (`boat_server.c`), room packages, lockdown/hardening and authority session recording ([SERVER_SECURITY.md](SERVER_SECURITY.md), [SESSION_RECORDING.md](SESSION_RECORDING.md)). |
-| `apps/` | `wake_velocity`, `boat_server`, `dance_study`, `cargo_sandbox` | Main boating application (`proteus_boat_drive`, `proteus_local_drive`, `proteus_wake_objective`, title/input/console/UI glue), standalone server executable, dance choreography study and cargo sandbox. |
+| `apps/` | `wake_velocity`, `boat_server`, `cargo_sandbox` | Main boating application (`proteus_boat_drive`, `proteus_local_drive`, `proteus_wake_objective`, title/input/console/UI glue), standalone server executable and cargo sandbox. |
 | `tests/support/` | `boat_fixtures.*`, test worlds/helpers | Shipped voyage/course/rule test fixtures and test harnesses; never linked by production targets. |
 
 ## Enforced boundaries
@@ -118,8 +118,8 @@ invariants on every build:
 
 Simulation, net, scenery, plugin data/host, work session, `boat_server`, `boat_bot`,
 `water_atlas_bake` and `ambient_bake` are raylib-free. `wake_velocity` runs on SDL3 and
-`SDL_GPU` with SunVox music and links no raylib; older GPU/audio review tools, the cargo
-sandbox and the dance study still use raylib windows:
+`SDL_GPU` with SunVox music and links no raylib; older GPU/audio review tools and the
+cargo sandbox still use raylib:
 
 - **Types, math, asset packs, images and BMFont:** `proteus_boat_core` owns `BoatVec2`, `BoatVec3`,
   `BoatQuat`, `BoatMat4` and `BoatColor` (`src/core/boat_types.h`) and static-inline C17 math
@@ -165,7 +165,7 @@ remaining RE3–RE5 providers enter in their assigned milestones.
 | GPU rendering | **`SDL_GPU`** (bundled in trimmed SDL 3.4.22; pure C17 host, no per-OS Objective-C/swapchain/readback adapters) | Native Metal (macOS), D3D12 (Windows x64) and Vulkan (Linux x64/arm64); cross-backend `SDL_DownloadFromGPUTexture` capture and `RGBA16F` with `RGBA8` fallback (**RE3**). |
 | Shader pipeline | Offline host-only **`SDL_shadercross`** CLI (never shipped in runtime packages) | Emits MSL (macOS Metal), DXIL/DXBC (Windows D3D12), SPIR-V (Linux Vulkan) and future WGSL/SPIR-V for optional WebGPU. `SDL_shadercross` revision/checksum is pinned in **RE3** before translating production shaders. |
 | GPU timing | None on `SDL_GPU`: performance reports leave GPU times out | SDL 3.4.22 `SDL_GPU` exposes no GPU timestamp query API or native command-buffer handle. Do not patch SDL3 internals and never substitute CPU submission time for GPU execution time. Use Xcode Instruments / Metal System Trace or RenderDoc with `SDL_PushGPUDebugGroup` markers (**RE3.3**). |
-| Audio device and music | SDL3 **`SDL_AudioStream`** (`miniaudio` kept as documented fallback if blocking device/callback issues arise) + **SunVox 2.1.4d only** | Preserve effects PCM mixing, SunVox stereo callback lifecycle, focus/pause and `--no-audio` (**RE4.2**). Legacy XM playback and its distribution inputs are gone from the game (**RE4.3a**); the dance study's follow (**RE4.3b**). |
+| Audio device and music | SDL3 **`SDL_AudioStream`** (`miniaudio` kept as documented fallback if blocking device/callback issues arise) + **SunVox 2.1.4d only** | Preserve effects PCM mixing, SunVox stereo callback lifecycle, focus/pause and `--no-audio` (**RE4.2**). Legacy XM playback and its distribution inputs are gone (**RE4.3**). |
 
 Exact accepted revisions, archive SHA-256 checksums and candidate notices are recorded in
 [RAYLIB_EXIT_PLAN.md](RAYLIB_EXIT_PLAN.md#accepted-stack) and
