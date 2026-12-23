@@ -7,8 +7,8 @@ INCLUDE_DIRECTORIES, and SOURCES), source #includes, and any compiled archives/e
 present on disk when platform inspection tools (nm, otool, ldd) are available. Designed to pass
 both in full builds and in bounded CI builds where unbuilt tool targets are absent on disk.
 
-It also keeps the native game's own sources off OpenGL and raylib, apart from the one file that
-plays the XM tracks until RE4.3.
+It also keeps the native game's own sources off OpenGL and raylib, and looks inside a built game for
+raylib or GLFW code that a library brought in.
 
 Run with --self-test to confirm each rule rejects a known violation.
 """
@@ -55,6 +55,8 @@ REQUIRED_TARGETS = (
     "proteus_boat_drive",
     "proteus_local_drive",
     "proteus_wake_objective",
+    "wake_velocity",
+    "boat_plugin_worker",
 )
 
 # Targets whose native SDL3 backend legitimately links macOS Cocoa/IOKit frameworks.
@@ -62,6 +64,7 @@ SDL_PLATFORM_TARGETS = frozenset({
     "proteus_sdl_shell",
     "proteus_sdl_audio",
     "proteus_gpu_sdl",
+    "wake_velocity",
 })
 SDL_ALLOWED_FRAMEWORKS = frozenset({"cocoa", "iokit"})
 
@@ -104,6 +107,11 @@ FORBIDDEN_SYMBOLS = re.compile(
     r")$"
 )
 
+# One function from each part of raylib, GLFW and the XM decoder: defined inside an executable, they
+# were linked in from a static library, which the undefined symbols above cannot show.
+FORBIDDEN_DEFINED = re.compile(
+    r"^(?:InitWindow|rlglInit|InitAudioDevice|LoadMusicStream|glfwInit|jar_xm_\w+)$")
+
 FORBIDDEN_DARWIN_DYLIB = re.compile(
     r"(?:raylib|glfw|OpenGL\.framework|Cocoa\.framework|IOKit\.framework)"
 )
@@ -112,13 +120,11 @@ FORBIDDEN_LINUX_SO = re.compile(
 )
 
 
-# The game's own sources: raylib is left for the XM tracks only, in this file, until RE4.3.
+# The game's own sources.
 GAME_DIR = "apps/wake_velocity"
-GAME_XM_FILE = "wake_velocity_xm.c"
 GAME_RAYLIB_HEADER = re.compile(
     r"(?:^|/)(?:raylib|raymath|rlgl|glfw3|glad|boat_raylib_types|boat_ui_canvas_rl|boat_screen"
-    r"|renderer_gpu|boat_gpu)\.h$")
-GAME_XM_HEADER = re.compile(r"(?:^|/)(?:raylib|xm_audio)\.h$")
+    r"|renderer_gpu|boat_gpu|xm_audio)\.h$")
 
 
 def strip_comments(text):
@@ -305,7 +311,7 @@ def check_manifest(manifest, root, nm=None, require_built=False, verbose=True):
 
 
 def check_game_sources(root):
-    """No OpenGL or raylib header in the native game but the XM player's, in its one file."""
+    """No OpenGL or raylib header in the native game."""
     problems = []
     for path in sorted((root / GAME_DIR).glob("*.[ch]")):
         if path.stem.endswith("_web"):
@@ -315,10 +321,8 @@ def check_game_sources(root):
             match = re.match(r'\s*#\s*include\s*[<"]([^>"]+)[>"]', line)
             if not match:
                 continue
-            header = match.group(1)
-            xm = GAME_XM_HEADER.search(header)
-            if (xm and path.name != GAME_XM_FILE) or (not xm and GAME_RAYLIB_HEADER.search(header)):
-                problems.append(f"{GAME_DIR}/{path.name}:{line_no}: includes {header}")
+            if GAME_RAYLIB_HEADER.search(match.group(1)):
+                problems.append(f"{GAME_DIR}/{path.name}:{line_no}: includes {match.group(1)}")
     return problems
 
 
@@ -330,27 +334,38 @@ def nm_command_works(nm):
     return Path(nm).is_file() or shutil.which(nm) is not None
 
 
+def nm_symbols(nm, options, artifact_path):
+    cmd = [nm] if isinstance(nm, str) else list(nm)
+    result = subprocess.run([*cmd, *options, str(artifact_path)], check=True,
+                            capture_output=True, text=True)
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if not fields or line.endswith(":"):
+            continue
+        sym = fields[-1].split("@")[0]
+        yield sym[1:] if sys.platform == "darwin" and sym.startswith("_") else sym
+
+
 def check_artifact(target_name, target_type, artifact_path, nm):
     problems = []
     if nm_command_works(nm):
-        cmd = [nm] if isinstance(nm, str) else list(nm)
-        result = subprocess.run([*cmd, "-u", str(artifact_path)], check=True,
-                                capture_output=True, text=True)
-        for line in result.stdout.splitlines():
-            fields = line.split()
-            if not fields or line.endswith(":"):
-                continue
-            sym = fields[-1].split("@")[0]
-            if sys.platform == "darwin" and sym.startswith("_"):
-                sym = sym[1:]
+        for sym in nm_symbols(nm, ["-u"], artifact_path):
             if FORBIDDEN_SYMBOLS.match(sym):
                 problems.append(f"{target_name}: {artifact_path.name} references {sym}")
+        if target_type == "EXECUTABLE":
+            for sym in nm_symbols(nm, [], artifact_path):
+                if FORBIDDEN_DEFINED.match(sym):
+                    problems.append(f"{target_name}: {artifact_path.name} contains {sym}")
     if target_type == "EXECUTABLE":
         if sys.platform == "darwin" and shutil.which("otool"):
             out = subprocess.run(["otool", "-L", str(artifact_path)], check=True,
                                  capture_output=True, text=True).stdout
             for line in out.splitlines()[1:]:
-                if FORBIDDEN_DARWIN_DYLIB.search(line):
+                match = FORBIDDEN_DARWIN_DYLIB.search(line)
+                if match and target_name in SDL_PLATFORM_TARGETS and (
+                        match.group(0).split(".")[0].lower() in SDL_ALLOWED_FRAMEWORKS):
+                    continue
+                if match:
                     problems.append(
                         f"{target_name}: {artifact_path.name} links {line.strip()}"
                     )
@@ -505,13 +520,18 @@ def self_test():
                 "proteus_boat_core", "STATIC_LIBRARY", bad_art, [sys.executable, str(fake_nm)]
             ), sym
 
-        # The game's sources: raylib only in the XM player.
+        linked = root / "build/linked"
+        linked.write_text(f"{prefix}SDL_Init\n{prefix}jar_xm_reset\n", encoding="utf-8")
+        found = [sym for sym in nm_symbols([sys.executable, str(fake_nm)], [], linked)
+                 if FORBIDDEN_DEFINED.match(sym)]
+        assert found == ["jar_xm_reset"], found
+
+        # The game's sources: no raylib, except the browser's.
         game = root / GAME_DIR
         game.mkdir(parents=True)
-        (game / "wake_velocity_xm.c").write_text('#include "raylib.h"\n', encoding="utf-8")
         (game / "wake_velocity.c").write_text('#include "audio/boat_audio.h"\n', encoding="utf-8")
         (game / "wake_velocity_app_web.c").write_text('#include "raylib.h"\n', encoding="utf-8")
-        assert not check_game_sources(root), "XM player falsely flagged"
+        assert not check_game_sources(root), "game sources falsely flagged"
         for name, hdr in (("wake_velocity.c", "render/renderer_gpu.h"),
                           ("wake_velocity.c", "external/glad.h"), ("boat_title.c", "raylib.h"),
                           ("wake_velocity_music.h", "raylib.h"),

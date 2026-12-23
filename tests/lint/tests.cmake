@@ -175,6 +175,8 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   boat_banking_review
   boat_flag_review
   boat_fleet_review
+  wake_velocity
+  boat_plugin_worker
 )
 set(_rlf_queue ${PROTEUS_RAYLIB_FREE_TARGETS})
 set(_rlf_visited)
