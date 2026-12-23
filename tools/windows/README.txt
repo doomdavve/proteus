@@ -18,7 +18,7 @@ encryption or accounts.
 
 Requires Windows 10 or later and a GPU/driver supporting Direct3D 12 (feature level 11_0,
 shader model 6.0). Playing needs one with either renderer. collect-performance.bat still
-uses OpenGL 3.3. SDL3, raylib (audio) and the MSVC runtime are linked statically.
+uses OpenGL 3.3. SDL3 and the MSVC runtime are linked statically.
 
 A/D or Left/Right: steer (the wheel springs back to centre when released)
 W/S, Up/Down or the scroll wheel (down: more): step thrust (4 forward / neutral / 2 reverse);

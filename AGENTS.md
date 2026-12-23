@@ -2,9 +2,9 @@
 
 ## Project
 
-Proteus is a small C17 playground (SDL3 in the game; raylib for its XM tracks and in older tools, see
+Proteus is a small C17 playground (SDL3 in the game; raylib in older tools and the dance study, see
 `docs/RAYLIB_EXIT_PLAN.md`) with low-resolution, integer-scaled visuals and
-tracker music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
+SunVox music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
 the basin and the Gothenburg river. Keep the code and project structure simple; this is a
 playground for iterating on effects, timing, audio, and presentation.
 
@@ -79,7 +79,9 @@ playground for iterating on effects, timing, audio, and presentation.
   each. They need no tests or docs, stay out of the default build and CI, and production code, tools
   and tests never include or link them.
 - `src/audio/xm_audio.c`: XM-specific playback helpers layered over raylib's bundled decoder.
-- `assets/music/`: XM music for the boating game and the dance study.
+- `assets/music/`: the starter XM of the dance study. The game's music is the packages
+  `plugins/music-audition` (A little boat, the default) and `plugins/music-fjords`, copied to the
+  build's and the releases' `assets/plugins/`.
 - `assets/samples/`: source WAV samples for tracker editing.
 - `tools/generate_audio.py`: deterministic generator for the starter samples and XM.
 - `tests/audio/validate_xm.c`: XM parser/render smoke test used by CTest.

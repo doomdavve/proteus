@@ -1,10 +1,10 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
-RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE4–RE5 migration (SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3a (SunVox-only game without raylib): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
+Open: RE4–RE5 migration (the dance study's XM, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.3 (SunVox-only music, retire XM); the user listens to RE4.2.
+Next: RE4.3b (dance study to SunVox, retire the rest of XM); the user listens to RE4.2 and RE4.3a.
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -893,7 +893,7 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
     *Latency by design:* the engine queue refills to 43–53 ms (raylib: 43–85 ms) after a first
     fill of 85 ms as before. On macOS SDL's device buffers hold 32 ms (six of 256 frames) where
     raylib's period was 10 ms, so SunVox music is about 20 ms later than before.
-    *Temporary until RE4.3:* the fixed XM tracks stay on raylib in `wake_velocity_xm.c`, with
+    *Temporary, ended by RE4.3a:* the fixed XM tracks stay on raylib in `wake_velocity_xm.c`, with
     raylib's device opened when one first plays. `a-little-boat` is still the default of
     `--soundtrack`, and Auto falls back to it without a SunVox cue, so those runs open both
     devices. The `raylib_free_targets` lint allows raylib in that one game file only.
@@ -911,6 +911,46 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
   playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the
   surviving sample-generation workflow and update controls, audio guides and attribution.
+  - **RE4.3a The game (implemented 2026-12-23):** `wake_velocity` plays SunVox music only and links
+    no raylib. *Decided by the coordinator from this plan, not yet by the user:* the default music is
+    the existing SunVox version of A little boat (`plugins/music-audition`; directory and id kept)
+    wherever no room, plugin or world brings a cue; SOUNDTRACK and `--soundtrack` are AUTO (default)
+    or OFF; the saved and command-line names `a-little-boat` and `acid-wake` mean AUTO; Acid Wake has
+    no SunVox version and is retired; without the package or SunVox there is one warning and silence.
+    `WakeMusicController` holds the default as a third owner under room and session music. When a cue
+    goes away the default takes over at the next musical boundary, instead of the engine stopping.
+    The engine's Undo is now used only when it would bring back the wanted revision, since another
+    owner's cue may have played in between. The scheduler is unchanged.
+    *Found on the way:* Fjords was read from the working directory and was in no package, so a
+    released game had no Lofoten music. Both packages are now copied to `assets/plugins/` by the build
+    and the macOS and Windows packagers (there is no Linux package) and found beside the executable.
+    *Level:* the package as it was played 7.8 dB (Harbour) and 9.0 dB (Open water) louder than the XM
+    track. `wake_music_controller_package_gain` for packages of `boating-*` voices alone went from 64
+    to 24: now -0.7 and +0.5 dB (RMS over 32 bars after the mix gain: XM -36.6, package -37.3 and
+    -36.1 dBFS; full-throttle engine -36.2, half -41.2). Fjords (-23.6 and -22.3) and Night Harbour
+    are unchanged, so Lofoten's music is about 14 dB louder than the default.
+    *Start cost (Debug, M1 Max):* about 13 ms per session: 3.6 ms for the package, 10 ms for SunVox.
+    *Removed:* `wake_velocity_xm.[ch]`, both XM tracks and their generators, `music_reference`, and the
+    game's Wayland duplicate-symbol workaround. The melody, sample and envelope checks against the XM
+    now use data taken from it before its removal. The plugin worker's needless raylib link is gone
+    too, so the macOS package contains no raylib or GLFW; it keeps raylib's notice for the adapted
+    raymath in `boat_math.h`. The Windows package keeps both notices for `boat_water_review.exe`. The
+    credits page names SunVox instead of raylib.
+    *Ran (macOS arm64, Debug):* `quick` 477/477, `-L audio` 15/15, `-L gpu` 44/44, not the full
+    suite. `raylib_free_targets` now covers the game and the worker, their static libraries' link
+    graph and the symbols inside them; it finds 68 problems in the previous game binary. 300-frame
+    demos on the dummy driver: default, `--soundtrack off`, `--no-audio`, `--world lofoten` and
+    `--soundtrack acid-wake`. With a temporary probe in the audio callback, 200-frame demos sounded
+    A little boat in the basin and Gothenburg Harbour, Fjords in Lofoten and Night Harbour with its
+    plugin, on the dummy driver, and A little boat on Core Audio. The extracted macOS package played
+    from another directory, with one warning each for a missing package and a blocked SunVox library.
+    The CPU basin frame is byte-identical. SETTINGS inspected in a capture (temporary capture option).
+    *Not verified:* nothing has been listened to, including the new level; a live room's cue in the
+    game (the controller's tests cover it); Windows and Linux builds, and the changed Windows package
+    steps. The browser build loses its XM tracks and stays unmaintained on this branch.
+  - **RE4.3b The rest of XM (next):** the dance study to SunVox, then `src/audio/xm_audio.*`,
+    `assets/music/starter.xm`, `validate_xm`, the XM output of `tools/generate_audio.py` (its samples
+    stay) and the remaining mentions.
 - **RE4.4 Close/verify:** Dedicated final worker runs full build/CTest, synthetic input/lifecycle
   tests, virtual-time scheduler tests, headless SunVox PCM render checks, manual input/motion and
   actual audio listening separately recorded. Verify pause/resume and device teardown on native

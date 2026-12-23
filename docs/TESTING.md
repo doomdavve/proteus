@@ -575,10 +575,12 @@ Existing detent/scroll helpers remain numerical/review fixtures, not live contro
 
 ## Routine checks
 
-Boating music checks are `boating_xm_is_valid` (A little boat) and `acid_xm_is_valid`
-(Acid Wake): fresh decoder startup, seeking, finite unclipped PCM and two loop boundaries.
-The Acid Wake check renders 235 seconds at 132 BPM. These do not establish listening
-acceptance or menu interaction; see [boating music evidence](BOATING_PLAN.md#selectable-soundtracks--2026-10-24).
+The game's music is checked without a device. `music_select_is_valid` and
+`music_controller_is_valid` cover AUTO/OFF, the owners' precedence, the default cue, Undo and
+failed loads. `music_default_level` renders both moods of A little boat as the game does and keeps
+them audible, unclipped and within 3 dB of the level of the XM track they replaced.
+`starter_xm_is_valid` still decodes the dance study's module. None of these establish listening
+acceptance.
 
 The standalone AM1 package decoder adds `music_package_is_valid`: strict schema/assets,
 restricted Lua budgets, canonical hash vectors, transactional failure and release-aware
@@ -586,10 +588,11 @@ polyphony. `music_audition_default_sdk` renders without an explicit library argu
 `music_render_is_valid` additionally renders through the required pinned SDK and checks
 repeatability, frame timing, note-off/release preservation,
 late silence and overflow rejection. `music_original_arrangement` also checks every melody pitch/onset
-in both moods against the actual original XM, Harbour arpeggio/bass events, 84 BPM and the
-one-beat lagging lead entry. `music_original_articulation` additionally compares all three
-host-generated samples against original XM PCM (within one 16-bit quantisation step), and
-isolates the actual rendered lead to compare its early decay and four note pitches. This
+in both moods against the original melody kept in the test, Harbour arpeggio/bass events, 84 BPM and the
+one-beat lagging lead entry. `music_voice_is_valid` compares 50 points of each of the three
+host-generated samples with the original PCM (within one 16-bit quantisation step), and
+`music_original_articulation` isolates the actual rendered lead to compare its early decay and
+four note pitches with values measured from the original module. This
 checks a limited audio excerpt, not whole-song perceptual equivalence. These are slow-lane offline tests; no device or wall-clock
 wait is used. The game/catalog does not link the audition decoder or renderer. Musical
 acceptance and physical playback are separate from these checks; see [music](MUSIC.md#standalone-music-package-audition-am1).
@@ -809,7 +812,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
 - `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
   `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
   include or symbol dependencies across the listed raylib-free library and executable targets, and
-  to keep raylib and OpenGL headers out of the native game's sources, except the XM player's.
+  to keep raylib and OpenGL headers out of the native game's sources and raylib, GLFW and XM decoder
+  code out of the built game.
 - `sdl_audio` (`audio;quick`) runs `validate_sdl_audio`: the playback device module on SDL's dummy
   driver. It covers queue refills, pulled sources, pausing and removal against the device thread,
   reopening, and no device. Sample checks read the streams directly, so they need no real time.

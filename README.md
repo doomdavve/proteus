@@ -1,7 +1,7 @@
 # Wake Velocity
 
 Navigate Gothenburg’s waterways by boat. Wake Velocity is a low-fi indie game featuring responsive
-boat handling, chunky low-resolution scenery, and an original tracker soundtrack.
+boat handling, chunky low-resolution scenery, and an original soundtrack.
 
 **[Play in your browser](https://doomdavve.github.io/proteus/)** ·
 **[Download for macOS or Windows](https://github.com/doomdavve/proteus/releases/latest)**
@@ -39,7 +39,7 @@ Wake Velocity is in active development. Expect some rough edges; the
 ## Build and develop
 
 The game is written in **C17**, with SDL3 and its GPU API for the window, graphics and sound,
-and raylib for the fixed XM tracks. Boat physics, networking and presentation
+and SunVox for music. Boat physics, networking and presentation
 are separate, with a GPU renderer and a CPU reference renderer. Every native solo session starts
 from a package compiled at build time; Lua authoring (`--plugin`) lets you edit voyages and preview
 race courses while playing. The [authoring tools](docs/PLUGIN_API.md#native-authoring-tools-p41)

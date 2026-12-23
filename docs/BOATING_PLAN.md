@@ -897,7 +897,7 @@ The fixed arrangement repeats after 91.43 seconds at low volume, independent of
 handling. Focus loss / replay pause pauses playback; unload precedes audio-device
 shutdown. Screenshots do not start audio. The dedicated deterministic generator
 reuses existing XM helpers without changing the starter or main-demo soundtrack.
-See [music workflow](MUSIC.md#boating-background-loop) for the asset and command.
+The XM asset and its generator were removed on 2026-12-23; see [music](MUSIC.md#what-the-game-plays).
 
 Current task: background-loop implementation and automated verification complete.
 Verification on macOS, 2026-10-18: Debug configure/build passed without compiler
@@ -916,6 +916,10 @@ decoding cannot establish that.
 
 ## Selectable soundtracks — 2026-10-24
 
+Superseded 2026-12-23 by [RE4.3a](RAYLIB_EXIT_PLAN.md): the native game plays SunVox music only,
+SOUNDTRACK is AUTO or OFF, and both XM tracks and their generators are gone. Acid Wake is retired,
+and with it the listening tasks below. The rest of this section is history.
+
 Ownership: this section retains the fixed-track baseline and its outstanding checks. New
 programmable music work belongs to the [adaptive plan](ADAPTIVE_MUSIC_PLAN.md); the
 [documentation index](README.md#music-plan-ownership) maps plan ownership. The historical next task below is deferred
@@ -931,7 +935,7 @@ Acid Wake is an original 132 BPM, 64-bar D-minor techno loop with TB-303-style r
 bass phrases, accents, slides, kick/clap/hats, a breakdown and return. The dedicated
 `tools/generate_acid_music.py` writes only `assets/music/acid-wake.xm`, leaving accepted
 music and starter outputs intact. Native and web bundles include it. The
-[music workflow](MUSIC.md#acid-wake-and-soundtrack-selection) owns regeneration and editing.
+music workflow then owned regeneration and editing.
 
 Verification, 2026-10-24, Fedora 43 x86-64/GCC 15.3.1, Wayland-only builds:
 

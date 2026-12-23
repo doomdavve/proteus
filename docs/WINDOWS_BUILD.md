@@ -94,10 +94,11 @@ on Windows and double-click `launch.bat`. Here `<version>` is the release tag
 5. Double-click launch.bat to open the Wake Velocity title (`wake_velocity.exe` without options).
 
 Artifacts expire after 30 days. `build.txt` records the version and source commit. The package
-includes shader/texture/title assets, bitmap menu fonts and their attribution, background
-music, and map attribution; geometry is
+includes shader/texture/title assets, bitmap menu fonts and their attribution, the music
+packages in `assets/plugins/`, and map attribution; geometry is
 compiled into the executable. Asset loading uses the executable directory, so the folder can be moved.
-SDL3, raylib (XM tracks only) and the MSVC runtime are statically linked for this workflow. The required SunVox DLL
+SDL3 and the MSVC runtime are statically linked for this workflow; only the bundled review tool
+`boat_water_review.exe` still contains raylib, so its notice stays. The required SunVox DLL
 and `sunvox-license/` notices ship beside the executable; normal CMake configuration fetches
 the pinned SDK automatically (see [music setup](MUSIC.md#sunvox-build-dependency)).
 
@@ -215,7 +216,7 @@ The validator now measures actual backward displacement along the hull each tick
 retains the three-unit minimum and shoreline checks, and covers both quay directions
 at three nearby starting headings. This changes validation, not boat handling.
 
-The package now includes `a-little-boat.xm`; its relocation check explicitly selects
+The package then included `a-little-boat.xm` (removed with XM playback on 2026-12-23); its relocation check explicitly selects
 the CPU renderer. On Apple Silicon/macOS 26, Debug configure/build and all 69 CTests
 passed with desktop access (18 GPU checks); the Release handling test also passed.
 Workflow YAML parsing, changed documentation links, and `git diff --check` passed.
