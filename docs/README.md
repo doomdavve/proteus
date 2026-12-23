@@ -63,7 +63,8 @@ files and audio) is complete, native only: the game runs on SDL3 +
 `SDL_GPU` alone, RE4.2 moved its sound and SunVox music to SDL3, and RE4.3a dropped XM and raylib from the
 game. RE4.3b removed the last XM music together with the dance study, which the user retired on
 2026-12-23. RE5.2 removed raylib, the OpenGL renderer and the browser
-client; qualification (RE5.3) is next, and Windows and Linux are open. The next release waits for the
+client, merged in PR #262. Qualification (RE5.3) has passed its automated checks on macOS and Windows; the full
+Linux run needs a repeat after a link fix, and play by hand is open. The next release waits for the
 hosting role to stop building the browser client. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
 
 ## Music plan ownership
@@ -258,10 +259,10 @@ and broader network/platform qualification remain open.
 | [River location retirement](RIVER_RETIREMENT_PLAN.md) | `river` retired into `outer` (2026-11-04): title default, races and rooms on outer, protocol v12; crop kept as kit layout data and validator fixture | Set Winterfell's room to `outer` with the next release; play solo, deathmatch and a race on outer |
 | [River / Älvsborgsbron](river/README.md) | Separate source/crop, navigable bridge blockout, blocking tower legs, and grounded road approaches; retired as a location 2026-11-04 | History; the crop lives on inside the outer map |
 | [macOS app builds](MACOS_BUILD.md) | Apple Silicon action, relocatable app bundle, preferred river launch, ad-hoc signing, ZIP/checksum; title backdrop packaging fix added | Verify macOS packaging CI and launch the downloaded app from Finder; macOS 13 execution pending |
-| [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI; the game now uses SDL3 with Direct3D 12, not yet compiled or run on Windows | Verify the current Windows workflow and launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
-| [Linux builds](LINUX_BUILD.md) | The game uses SDL3 with Vulkan (Wayland or X11), not yet compiled or run on Linux; Weston/Xvfb CI checks rewritten for it | Run Linux qualification for the SDL build and both smoke checks, review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
+| [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI; the SDL3 game with Direct3D 12 passed the full workflow (2026-12-23), but no window has been opened on Windows | Launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
+| [Linux builds](LINUX_BUILD.md) | The game uses SDL3 with Vulkan (Wayland or X11), compiled in the routine CI lane but not yet run in a window on Linux; Weston/Xvfb CI checks rewritten for it | Run Linux qualification for the SDL build and both smoke checks, review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
 | [Automated releases](RELEASES.md) | Release command builds/tests, publishes, verifies downloads and updates/deploys the hosting baseline; preflight and verification-only modes, retry evidence and offline failure guards | v0.0.31 published and deployed to Winterfell (2026-11-14): 560 CPU tests, native archive checks and browser/native joins passed (v0.0.28 the same day); earlier: v0.0.24 end to end (2026-11-01), 343 CPU tests, download checks, Mac package demo, native/browser joins and three-engine plugin qualification (retry, Firefox deadline still open) passed; next: human input/audio and wider network review ([status](RELEASES.md#status-and-verification)) |
-| [Browser boating](WEB_BUILD.md) | Retired 2026-12-23 with the OpenGL renderer; the published pages stay at v0.0.33 | None; a WebGPU client needs its own decision |
+| [Browser boating](WEB_BUILD.md) | Retired 2026-12-23 with the OpenGL renderer; the published pages stay at v0.0.33 | The user aims to restart it (2026-12-23); a WebGPU client needs its own plan |
 
 These are separate work tracks, not a single execution queue. A next task in one plan
 does not authorize advancing every plan. Use the requested track's scope and acceptance checks.
