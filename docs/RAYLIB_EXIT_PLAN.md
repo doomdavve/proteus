@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE4–RE5 migration (remaining `proteus_gpu` and raylib audio targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+Open: RE5 migration ([42 executables still link raylib](#re51a-what-still-uses-raylib--2026-12-23)), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: macOS CI on RE4's pull request (#261) and its merge; then RE5.
+Next: the user's decisions on the [RE5.1a list](#re51a-what-still-uses-raylib--2026-12-23); then RE5.1b.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -1006,6 +1006,71 @@ Upstream state to track, checked 2026-12-22 (nothing here has been built or test
 
 - **RE5.1 Remaining consumers:** Port cargo sandbox, review/capture/benchmark tools,
   audio tools and validators enumerated by RE1. Deliberate retirement requires user approval.
+#### RE5.1a What still uses raylib — 2026-12-23
+
+Source audit of `main` at `1a857bfe`. Link facts come from RE4's macOS arm64 Debug build, less the
+three dance-study targets removed since. 42 executables link raylib. The game, server, bot, plugin
+worker and bake tools do not. Recommendations below are **proposals until the user decides**.
+
+**Programs and tools**
+
+| Item | What it uses raylib for | Recommendation |
+| --- | --- | --- |
+| `boat_water_review` | Old OpenGL renderer for 12 checks, the benchmark and `--lighting-qualify --renderer gpu`; an SDL path exists for the checks and the benchmark | **Port:** drop the GL half once its checks have SDL versions (below). Make SDL the default. Lighting qualification on the GPU needs an SDL path or becomes CPU only. Reports lose `gpu_ms` |
+| `gpu_fixture`, `title_backdrop` | GL path beside a working SDL path | **Port:** delete the GL path and make SDL the default |
+| `wake_objects_review` | GL window, `--gpu` shader check; its CPU cases are regression tests | **Port:** keep the CPU cases, move the shader check to SDL, drop the visible window |
+| `music_audition` | Window, keys, text, sound device, WAV writer | **Port** to `proteus_sdl_shell` and `proteus_sdl_audio`: tests and the music packages' guides use it |
+| `prototypes/template.c` | Window and drawing for `./studio new` | **Port** to the SDL shell; no prototypes exist yet |
+| `wake_geometry`, `wake_transport` | `ExportImage` only | **Port:** one call each, to `boat_image` |
+| `cargo_sandbox` | Its own window, input, HUD and GL drawing. 37 tests use it, all but one without a display | **Port the display-free modes, delete the window and GL drawing.** Working Harbour in the game is the played version. Lost: playing `proteus.basin-work`, which the game refuses, and `cargo_shadow_wave_gpu` |
+| `wake_research` (C, `.py`, media script) | GL benchmark that counts OpenGL calls | **Delete:** it measures the renderer the game no longer has. `wake_research_contract` and `wake_research_scene` go or shrink; `wake_turn_probes` stays |
+| `wake_transport_basin` (and media script) | Window for the R2b trial | **Delete:** the trial failed to preserve handling and the baseline was kept. This drops the still-open "user basin comparison" in the [wake plan](WAKE_RESEARCH_PLAN.md) |
+| `music_am0_native`, `music_am0_package.py`, `music_am0_web.{c,html}`, `music_am0_web_{build,check}.py` | Prove SunVox mixing through raylib's sound device | **Delete:** the game mixes SunVox through SDL3. The probes without raylib (`_budget`, `_msvc`, `_sdk`, `_windows.ps1`, `_web_capacity`) stay with the music plan |
+| `tools/raylib_exit_probe/` | RE1 candidate comparison (1,087 lines, own build) | **Delete:** the stack is chosen and results are in [RE1.3](RAYLIB_EXIT_CANDIDATES.md) |
+
+**Validators and helpers: port all 31, none deleted**
+
+- 13 need only `proteus_scene` instead of `proteus_render`; their sources compile with no raylib
+  headers present: `boat_plugin_review`, `measure_marina_package` and `validate_` `app_input`,
+  `boat_launch`, `boat_map_scaling`, `boat_plugin_modules`, `boat_plugin_stage`, `boat_work_local`,
+  `boat_world_agreement`, `city_dressing`, `harbor_life`, `wake_bridge`, `wake_command`.
+- 7 include a raylib header but call nothing in it: `validate_` `boat_flag`, `boat_local`,
+  `boat_plugin_session`, `boat_scenery`, `boat_screen`, `harbor_view`, `wake_worlds`.
+- 10 use its math, colour or image helpers, for which the project has or needs small equivalents:
+  `validate_` `boat_archipelago`, `boat_camera`, `boat_clock`, `boat_drive`, `boat_minimap`,
+  `boat_skin`, `boat_world`, `boat_world_lifetime`, `boat_world_pack`, `cargo_decal`.
+- `validate_boat_environment --gpu` compiles the production water shader and compares it with the CPU
+  sea. Its other cases need only math.
+
+**Libraries, build and packaging (RE5.2, after the above)**
+
+| Item | Recommendation |
+| --- | --- |
+| `proteus_gpu` and `proteus_render` (7,109 lines), GLSL in `assets/shaders/` (2,269 lines) | **Delete** when no tool uses them. The browser build is their only other user |
+| `cmake/Web.cmake`, `wake_velocity_app_web.c`, `web-plugin.yml`, `web-pages.yml`, `build_winterfell_web.sh` | **Needs the user's decision**, below |
+| raylib fetch, `PatchGlfwWayland.cmake`, `--allow-multiple-definition` workarounds | **Delete** |
+| macOS and Windows packages | Drop GLFW's notice. Keep raylib's for the adapted raymath in `boat_math.h`, from a copy in the repository. Point `collect-performance.bat` at SDL |
+
+**Findings**
+
+- *GPU tests mostly cover the wrong renderer.* 17 CTest GPU tests run the old OpenGL renderer. The
+  12 `boat_water_review --renderer sdl --check-*` modes are not registered in CTest.
+- *The SDL checks are thinner.* They share one function, and `--check-instancing` has no check of its
+  own there. No SDL test compares the shader's waves and wakes with the CPU sea that moves the boat.
+  So SDL versions come **before** any GL check is deleted.
+- *The browser build is broken on `main`* (expected since RE4), and `tools/cut_release.py` waits for
+  `web-pages.yml` to pass. No release can be cut until the browser step is decoupled or restored. The
+  published v0.0.33 site is unaffected.
+
+**Order:** RE5.1b relink and port the validators; RE5.1c SDL versions of the GL checks, registered in
+CTest; RE5.1d remove the GL paths from the tools; RE5.1e `cargo_sandbox`, `music_audition` and the
+prototype template; RE5.1f the approved deletions, with their catalogue entries and guides.
+
+**User decisions needed:** the four deletions and the `cargo_sandbox` window; whether to delete the
+WebGL browser sources (recoverable from git) and let releases go out without a new browser client.
+
+*Not checked:* no port has been built; Windows and Linux link lines were not inspected.
+
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
   GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline
   dependency overrides and complete third-party notices (SDL3, `stb_image`, `stb_image_write`,
