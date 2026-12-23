@@ -35,9 +35,6 @@ typedef struct WakePluginAuthority {
     // request was sent. Staging, Undo and Apply wait until its result arrives (L1-3).
     unsigned migrating, migrate_seen;
     bool failed; // A request could not be sent; the game stops the session.
-    // L4b (browser): the inspection count when the checkpoint last asked for one (0: never).
-    uint64_t checkpoint_asked;
-    bool checkpoint_pending;
 } WakePluginAuthority;
 
 // The browser page's authoring actions (wake_web_plugin_actions), for WakePlugin.actions.
@@ -97,8 +94,6 @@ void wake_plugin_close(WakePlugin *plugin, BoatSession *session);
 // A live tool bridge is attached: saved files no longer stage on their own, so a tool edits the
 // directory freely and stages by request. F5 and bridge stages still read it.
 void wake_plugin_hold_saves(WakePlugin *plugin);
-// Browser authoring controls pause solo input while the opt-in panel is open.
-bool wake_plugin_editing(void);
 // At a tick boundary: stage the package on RELOAD or a settled save, hold the previous revision
 // on UNDO (or discard a held one), and commit a held migration/restart on APPLY. The page's
 // ACTIONS join them; Undo or the page's cancel during a migration still in flight on the

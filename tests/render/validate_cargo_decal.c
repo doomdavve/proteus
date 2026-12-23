@@ -1,8 +1,6 @@
+#include "core/boat_math.h"
 #include "core/boat_pose.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "render/boat_cargo_view.h"
-#include "render/boat_raylib_types.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -24,9 +22,9 @@ int main(void)
     boat_model_begin(&receiver);
     // The bow extends beyond the raised loading deck, exactly as in the workboat view.
     boat_model_box(&receiver, (BoatVec3) { 0, .18f, 0 }, (BoatVec3) { 2.6f, .85f, 4.6f },
-        boat_color_from_rl(BLUE));
+        (BoatColor) { 0, 121, 241, 255 });
     boat_model_box(&receiver, (BoatVec3) { 0, .69f, 0 }, (BoatVec3) { 2.6f, .12f, 3.8f },
-        boat_color_from_rl(BROWN));
+        (BoatColor) { 127, 106, 79, 255 });
     for (int sample = 0; sample < 128; ++sample) {
         Boat b = { .height = .17f * sinf(sample * .17f),
             .pitch = .09f * cosf(sample * .19f),
@@ -46,13 +44,12 @@ int main(void)
             &out, &posed.mesh, cargo, NULL, 0, (BoatVec2) { 0 }, (BoatColor) { 0 }));
         CHECK(out.mesh.triangle_count > 0 && !out.overflow);
         for (size_t i = 0; i < out.mesh.triangle_count * 3; ++i) {
-            Vector3 p = boat_vec3_to_rl(out.vertices[i]);
+            BoatVec3 p = out.vertices[i];
             CHECK(p.x >= cargo.x - .5001f && p.x <= cargo.x + .5001f);
             CHECK(p.z >= cargo.z - .5001f && p.z <= cargo.z + .5001f);
             p.y -= .012f;
-            Vector3 local
-                = Vector3Transform(Vector3Subtract(p, boat_vec3_to_rl(boat_pose_hull(&b).position)),
-                    MatrixTranspose(boat_mat4_to_rl(boat_pose_rotation(&b))));
+            BoatVec3 local = boat_vec3_transform(boat_vec3_sub(p, boat_pose_hull(&b).position),
+                boat_mat4_transpose(boat_pose_rotation(&b)));
             CHECK(fabsf(local.y - .605f) < .0001f || fabsf(local.y - .75f) < .0001f);
             CHECK(fabsf(local.z) <= 2.3001f && fabsf(local.x) <= 1.3001f);
         }
@@ -60,12 +57,12 @@ int main(void)
     // A nonplanar water cell must retain its actual two planes, not a new four-corner quad.
     boat_model_begin(&receiver);
     boat_model_triangle(&receiver, (BoatVec3) { -1, 0, -1 }, (BoatVec3) { -1, 0, 1 },
-        (BoatVec3) { 1, .3f, 1 }, boat_color_from_rl(BLUE));
+        (BoatVec3) { 1, .3f, 1 }, (BoatColor) { 0, 121, 241, 255 });
     boat_model_triangle(&receiver, (BoatVec3) { -1, 0, -1 }, (BoatVec3) { 1, .3f, 1 },
-        (BoatVec3) { 1, 0, -1 }, boat_color_from_rl(BLUE));
+        (BoatVec3) { 1, 0, -1 }, (BoatColor) { 0, 121, 241, 255 });
     boat_model_begin(&out);
-    CHECK(boat_cargo_decal(
-        &out, &receiver.mesh, (BoatVec3) { 0, 2, 0 }, NULL, 0, (BoatVec2) { 0 }, (BoatColor) { 0 }));
+    CHECK(boat_cargo_decal(&out, &receiver.mesh, (BoatVec3) { 0, 2, 0 }, NULL, 0, (BoatVec2) { 0 },
+        (BoatColor) { 0 }));
     CHECK(out.mesh.triangle_count > 0);
     for (size_t i = 0; i < out.mesh.triangle_count * 3; ++i) {
         BoatVec3 p = out.vertices[i];
@@ -73,8 +70,8 @@ int main(void)
         CHECK(fabsf(p.y - height - .012f) < .0001f);
     }
     boat_model_begin(&out);
-    CHECK(boat_cargo_decal(
-        &out, &receiver.mesh, (BoatVec3) { 5, 2, 5 }, NULL, 0, (BoatVec2) { 0 }, (BoatColor) { 0 }));
+    CHECK(boat_cargo_decal(&out, &receiver.mesh, (BoatVec3) { 5, 2, 5 }, NULL, 0, (BoatVec2) { 0 },
+        (BoatColor) { 0 }));
     CHECK(!out.mesh.triangle_count);
     // Geometry above the projector's bottom is not a receiving surface.
     boat_model_begin(&out);

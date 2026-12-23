@@ -32,5 +32,3 @@ bool wake_music_platform_sdk_path(char *out, size_t capacity)
 #endif
     return false;
 }
-
-void wake_music_platform_reset(void) { }

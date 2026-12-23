@@ -12,7 +12,7 @@
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
-#define NOGDI // raylib's Rectangle, CloseWindow and ShowCursor.
+#define NOGDI
 #define NOUSER
 #include <windows.h>
 #else

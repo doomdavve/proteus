@@ -108,7 +108,7 @@ file was classified as C++.
 ## Give clangd the real build flags
 
 C needs the same include paths and defines in the editor that it receives from
-the compiler. In particular, `raylib.h` lives inside CMake's fetched dependency.
+the compiler. SDL3's headers, for example, live inside CMake's fetched dependency.
 Proteus enables `CMAKE_EXPORT_COMPILE_COMMANDS`, so configure the project once:
 
 ```sh
@@ -118,7 +118,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 This creates `build/compile_commands.json`. Clangd automatically searches a
 project's `build` directory for that file. After configuring, use
 `M-x eglot-reconnect` if an existing Eglot session still reports that it cannot
-find `raylib.h`.
+find `SDL3/SDL.h`.
 
 Do not commit `compile_commands.json`; it contains machine-specific paths and is
 already below the ignored `build` directory.
@@ -259,7 +259,7 @@ Eglot publishes clangd diagnostics through Flymake:
 | `M-x eglot-rename` | Rename a symbol across the project |
 | `M-x eglot-inlay-hints-mode` | Toggle parameter hints |
 
-Generated raylib sources live under `build/_deps`. They may emit diagnostics
+Fetched dependencies such as SDL3 live under `build/_deps`. They may emit diagnostics
 while compiling, but they are not Proteus source and should normally be left
 alone.
 

@@ -1,6 +1,6 @@
 # Wake Velocity app icon
 
-The editable source is [`web/icon.svg`](../../web/icon.svg). It reduces the daylight
+The editable source is [`wake-velocity.svg`](wake-velocity.svg). It reduces the daylight
 menu's Älvsborgsbron river view to two visible bridge towers, a level deck, blue water, blocky
 clouds and short reflections. Six flat colours and broad shapes keep it legible at small
 sizes. There is no lettering or baked-in corner mask; iOS applies its own shape.
@@ -12,10 +12,8 @@ Generated outputs:
 | `wake-velocity.png` | Opaque 1024×1024 master for packaging |
 | `wake-velocity.ico` | Windows: 16, 24, 32, 48, 64, 128 and 256 px |
 | `wake-velocity.icns` | macOS: standard and Retina representations through 1024 px |
-| `../../web/apple-touch-icon.png` | iOS Home Screen, 180×180 |
-| `../../web/icon-192.png`, `../../web/icon-512.png` | Android / web manifest |
 
-The web launcher already consumes the SVG and web PNGs. Desktop containers are ready for
+Desktop containers are ready for
 packaging reuse; the Windows executable resource and macOS bundle are not yet wired to them.
 
 Regenerate from the repository root (Python with Pillow and Playwright):

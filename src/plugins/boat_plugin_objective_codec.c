@@ -5,8 +5,7 @@
 #include <string.h>
 
 // The objective's canonical byte codec and timer validation. Kept apart from boat_plugin_state.c
-// so linking the codec never pulls in the Lua evaluator: the sandbox save (and so the browser
-// title) uses it, and the browser game must not carry Lua.
+// so linking the codec never pulls in the Lua evaluator: the sandbox save uses it.
 
 bool boat_plugin_objective_timers_valid(const BoatPluginObjective *o)
 {

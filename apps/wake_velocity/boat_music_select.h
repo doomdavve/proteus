@@ -1,7 +1,7 @@
 #ifndef PROTEUS_BOAT_MUSIC_SELECT_H
 #define PROTEUS_BOAT_MUSIC_SELECT_H
 
-// Pure soundtrack selection precedence and pause/focus state resolver (no raylib/window).
+// Pure soundtrack selection precedence and pause/focus state resolver (no window).
 #include "wake_velocity/boat_music.h"
 
 #include <stdbool.h>

@@ -5,6 +5,8 @@
 // stdin/stdout, non-blocking waitpid polling, and SIGKILL plus reaping on close.
 #include "plugins/boat_plugin_stage_backend.h"
 
+#include <stdbool.h>
+
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -14,11 +16,6 @@
 #include <unistd.h>
 extern char **environ;
 
-const BoatPluginWorkerTraits boat_plugin_worker_traits = {
-    .deadline = 5.0,
-    .needs_executable = true,
-};
-
 struct BoatPluginWorker {
     pid_t pid;
     bool running; // Spawned and not yet reaped.
@@ -27,10 +24,9 @@ struct BoatPluginWorker {
 void boat_plugin_worker_binary_stdio(void) { }
 
 BoatPluginWorker *boat_plugin_worker_start(const char *executable, BoatPluginWorkerRole role,
-    FILE *request, size_t request_size, FILE *response, const unsigned pin[3])
+    FILE *request, size_t request_size, FILE *response)
 {
     (void)request_size;
-    (void)pin;
     BoatPluginWorker *w = calloc(1, sizeof(*w));
     if (!w)
         return NULL;

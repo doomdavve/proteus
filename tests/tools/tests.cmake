@@ -64,12 +64,9 @@ set_tests_properties(boat_race_trial PROPERTIES WORKING_DIRECTORY ${CMAKE_CURREN
 add_test(NAME release_command COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_cut_release.py)
 set_tests_properties(release_command PROPERTIES LABELS "cpu")
-add_test(NAME web_endpoint_configuration COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_configure_web_endpoint.py)
 add_test(NAME performance_analyzer COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_compare_performance_reports.py)
 set_tests_properties(performance_analyzer PROPERTIES LABELS "cpu")
-set_tests_properties(web_endpoint_configuration PROPERTIES LABELS "cpu")
 add_test(NAME worktree_gc COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_worktree_gc.py)
 set_tests_properties(worktree_gc PROPERTIES LABELS "cpu;quick")
@@ -77,18 +74,12 @@ add_test(NAME boat_benchmark_contract COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/validate_boat_benchmark.py $<TARGET_FILE:boat_benchmark>)
 
 add_executable(wake_objects_review tools/wake_objects_review.c)
-target_include_directories(wake_objects_review PRIVATE ${raylib_SOURCE_DIR}/src)
-target_link_libraries(wake_objects_review PRIVATE proteus_boat_session proteus_gpu)
+target_link_libraries(wake_objects_review PRIVATE proteus_boat_session)
 target_compile_options(wake_objects_review PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_dependencies(wake_objects_review proteus_assets)
 proteus_add_case_tests(wake_objects wake_objects_review LABELS cpu
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-if(PROTEUS_GPU_TESTS)
-  add_test(NAME wake_objects_gpu COMMAND wake_objects_review --gpu)
-  set_tests_properties(wake_objects_gpu PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 120)
-endif()
 add_test(NAME boat_fleet_render COMMAND boat_fleet_review --check)
 set_tests_properties(boat_fleet_render PROPERTIES LABELS "render;cpu"
   PASS_REGULAR_EXPRESSION "boat_fleet_render=ok")
@@ -146,17 +137,7 @@ add_test(NAME ferry_cpu_screenshot COMMAND harbor_review --renderer cpu --view f
 add_test(NAME harbor_cpu_screenshot COMMAND harbor_review --renderer cpu --view marina
   --screenshot ${CMAKE_CURRENT_BINARY_DIR}/harbor-marina-cpu.png)
 
-# R0 is an opt-in measurement tool: never gate tests on elapsed timing.
-add_executable(wake_research tools/wake_research.c)
-target_include_directories(wake_research PRIVATE ${raylib_SOURCE_DIR}/src)
-target_link_libraries(wake_research PRIVATE proteus_boat_session proteus_gpu proteus_plugins)
-target_compile_options(wake_research PRIVATE ${PROTEUS_WARNINGS})
-add_dependencies(wake_research proteus_assets)
-add_test(NAME wake_research_contract COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_wake_research.py $<TARGET_FILE:wake_research>
-  $<TARGET_FILE:wake_turn_probes>)
-set_tests_properties(wake_research_contract PROPERTIES LABELS "cpu;slow"
-  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+# Measurements of the shipped wakes: never gate tests on elapsed timing.
 add_executable(wake_coverage tools/wake_coverage.c)
 target_link_libraries(wake_coverage PRIVATE proteus_plugins)
 target_compile_options(wake_coverage PRIVATE ${PROTEUS_WARNINGS})
@@ -169,49 +150,11 @@ set_tests_properties(wake_research_encounters PROPERTIES LABELS "cpu;core;slow")
 add_executable(wake_turn_probes tools/wake_turn_probes.c)
 target_link_libraries(wake_turn_probes PRIVATE proteus_boat_core)
 target_compile_options(wake_turn_probes PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME wake_turn_probes COMMAND wake_turn_probes
+  ${CMAKE_CURRENT_BINARY_DIR}/wake-turn-probes.csv)
+set_tests_properties(wake_turn_probes PROPERTIES LABELS "cpu;slow")
 add_test(NAME wake_research_coverage COMMAND wake_coverage
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/marina-berth-demo
   ${CMAKE_CURRENT_BINARY_DIR}/wake-research-coverage.csv)
 set_tests_properties(wake_research_coverage PROPERTIES LABELS "cpu;slow"
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-
-add_test(NAME wake_research_scene COMMAND wake_research
-  --output ${CMAKE_CURRENT_BINARY_DIR}/wake-research-scene --location outer
-  --scene plugins/marina-berth-demo --check-scene)
-set_tests_properties(wake_research_scene PROPERTIES LABELS "cpu;render;slow"
-  PASS_REGULAR_EXPRESSION "wake_research_scene=ok"
-  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-
-# Isolated R2a field screen: deliberately not linked into a production target.
-add_executable(wake_geometry tools/wake_geometry.c tools/wake_geometry_review.c)
-# Temporary raylib link for ExportImage in wake_geometry_review.c until RE2.4.
-target_link_libraries(wake_geometry PRIVATE proteus_boat_core raylib)
-target_compile_options(wake_geometry PRIVATE ${PROTEUS_WARNINGS})
-add_test(NAME wake_geometry_contract COMMAND wake_geometry --check)
-set_tests_properties(wake_geometry_contract PROPERTIES LABELS "cpu;slow")
-
-add_executable(wake_capture tools/wake_geometry.c tools/wake_capture.c tools/wake_capture_review.c)
-target_link_libraries(wake_capture PRIVATE proteus_boat_core)
-target_compile_options(wake_capture PRIVATE ${PROTEUS_WARNINGS})
-add_test(NAME wake_capture_contract COMMAND wake_capture)
-set_tests_properties(wake_capture_contract PROPERTIES LABELS "cpu;slow")
-
-add_executable(wake_transport tools/wake_geometry.c tools/wake_capture.c
-    tools/wake_transport.c tools/wake_transport_review.c)
-# Temporary raylib link for ExportImage in wake_transport_review.c until RE2.4.
-target_link_libraries(wake_transport PRIVATE proteus_boat_core raylib)
-target_compile_options(wake_transport PRIVATE ${PROTEUS_WARNINGS})
-add_test(NAME wake_transport_contract COMMAND wake_transport --check)
-set_tests_properties(wake_transport_contract PROPERTIES LABELS "cpu;slow")
-
-add_executable(wake_transport_basin tools/wake_geometry.c tools/wake_capture.c
-    tools/wake_transport.c tools/wake_transport_basin.c)
-target_link_libraries(wake_transport_basin PRIVATE proteus_boat_session proteus_gpu)
-target_compile_options(wake_transport_basin PRIVATE ${PROTEUS_WARNINGS})
-add_test(NAME wake_transport_basin_contract COMMAND wake_transport_basin --check)
-set_tests_properties(wake_transport_basin_contract PROPERTIES LABELS "cpu;render;slow"
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-add_test(NAME wake_transport_basin_gpu_rejected COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_wake_transport_basin.py
-    $<TARGET_FILE:wake_transport_basin>)
-set_tests_properties(wake_transport_basin_gpu_rejected PROPERTIES LABELS "cpu;quick")

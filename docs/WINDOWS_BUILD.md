@@ -97,8 +97,8 @@ Artifacts expire after 30 days. `build.txt` records the version and source commi
 includes shader/texture/title assets, bitmap menu fonts and their attribution, the music
 packages in `assets/plugins/`, and map attribution; geometry is
 compiled into the executable. Asset loading uses the executable directory, so the folder can be moved.
-SDL3 and the MSVC runtime are statically linked for this workflow; only the bundled review tool
-`boat_water_review.exe` still contains raylib, so its notice stays. The required SunVox DLL
+SDL3 and the MSVC runtime are statically linked for this workflow. raylib's notice
+(`third_party/raymath/LICENSE`) covers the math adapted from it in `boat_math.h`. The required SunVox DLL
 and `sunvox-license/` notices ship beside the executable; normal CMake configuration fetches
 the pinned SDK automatically (see [music setup](MUSIC.md#sunvox-build-dependency)).
 
@@ -111,8 +111,8 @@ performance is poor.
 The game draws with `SDL_GPU` over **Direct3D 12** (2026-12-22). It needs Windows 10 or later and a
 GPU driver with feature level 11_0, resource binding tier 2 and shader model 6.0, for
 `--renderer cpu` too, whose window shows its frames through the GPU; only CPU screenshots need
-none. **This has not been compiled or run on Windows yet.** `boat_water_review.exe`, and so
-`collect-performance.bat`, still uses OpenGL 3.3 unless given `--renderer sdl`.
+none. **This has not been compiled or run on Windows yet.** `collect-performance.bat` measures the
+same renderer (since 2026-12-23), so its reports have no GPU times and do not compare with older ones.
 
 The executable also accepts `--location river` for the bridge expansion, `--waves`
 for gentle waves, and `--course` for the basin time trial. Renderer defaults are the
@@ -139,8 +139,8 @@ GPU inventory, or compare different active GPUs as a code regression.
 
 See [Microsoft's per-app graphics preference instructions](https://support.microsoft.com/en-us/windows/hardware/display-graphics/optimizations-for-windowed-games-in-windows-11)
 and [NVIDIA's explanation of Windows GPU preference precedence](https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3d/Setting_the_Preferred_Graphics_Processor.htm).
-These references describe GPU selection. The game uses Direct3D 12 and the benchmark tool OpenGL;
-reports keep the field name `gl_renderer` for the adapter's name under both.
+These references describe GPU selection. The game and the benchmark tool use Direct3D 12;
+reports keep the field name `gl_renderer` for the adapter's name.
 The packaged `README.txt` carries the same selection/check instructions.
 
 2026-11-03: the first returned Windows benchmark collections identify `AMD Radeon(TM) Graphics`

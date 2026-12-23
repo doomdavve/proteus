@@ -1,5 +1,4 @@
 #include "core/boat_math.h"
-#include "raylib.h"
 #include "render/boat_flag.h"
 
 #include <math.h>

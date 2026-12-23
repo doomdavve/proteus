@@ -37,7 +37,6 @@ jobs:
       - name: Configure
         run: >-
           cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF
-          -DGLFW_BUILD_WAYLAND=ON -DGLFW_BUILD_X11=ON
 
       - name: Build routine CI targets
         if: env.PROTEUS_QUALIFY != 'true'

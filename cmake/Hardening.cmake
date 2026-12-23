@@ -1,11 +1,11 @@
 # H2: exploit-mitigation flags for native Linux builds (docs/SERVER_HARDENING_PLAN.md).
 #
-# Included before any dependency is fetched, so ENet, libjuice, libdatachannel, Lua and raylib
+# Included before any dependency is fetched, so ENet, libjuice, libdatachannel, Lua and SDL3
 # inherit the compile and link options. Flags the compiler rejects are skipped, so older or
 # unusual toolchains still configure. None of them changes floating-point results.
 option(PROTEUS_HARDEN "Build Linux binaries with exploit-mitigation flags" ON)
 
-if(NOT (PROTEUS_HARDEN AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN
+if(NOT (PROTEUS_HARDEN AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
         AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang"))
   return()
 endif()

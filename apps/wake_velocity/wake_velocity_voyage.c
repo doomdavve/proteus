@@ -6,19 +6,6 @@
 
 enum { EXPOSED = 1, ARRIVED = 2, TOO_FAST = 4, OBSERVED = 8, WEATHER = 16 };
 
-#ifdef __EMSCRIPTEN__
-// The browser evaluates objectives only through its isolated worker (L4b): the game always gives
-// the adapter one, and a migration (authoring) does not reach the browser's authority yet.
-static bool wake_objective_migrate(WakeObjective *run, const BoatPluginRevision *candidate,
-    unsigned active, uint64_t tick, BoatPluginObjective *migrated)
-{
-    (void)candidate, (void)active, (void)tick, (void)migrated;
-    snprintf(run->objective_diagnostic.message, sizeof(run->objective_diagnostic.message),
-        "the browser's local authority runs no migration");
-    return false;
-}
-#endif
-
 // INIT of REVISION's objective at TICK: on the isolated worker when the adapter has one (the
 // result arrives in a later service), otherwise at once.
 static void init_objective(
@@ -29,14 +16,7 @@ static void init_objective(
             revision, revision->number, v->objective.generation, tick, v->now);
         return;
     }
-#ifdef __EMSCRIPTEN__
-    v->objective.objective.quarantined = true;
-    v->objective.objective_diagnostic = (BoatPluginDiagnostic) { .status = BOAT_PLUGIN_IO };
-    snprintf(v->objective.objective_diagnostic.message,
-        sizeof(v->objective.objective_diagnostic.message), "no isolated objective evaluator");
-#else
     wake_objective_init(&v->objective, revision, tick);
-#endif
 }
 
 // The update at boundary TICK, as init_objective runs INIT.
@@ -47,9 +27,7 @@ static void update_objective(WakeVoyageAuthority *v, uint64_t tick)
             v->revision, v->revision->number, v->objective.generation, tick, v->now);
         return;
     }
-#ifndef __EMSCRIPTEN__
     wake_objective_update(&v->objective, v->revision, tick);
-#endif
 }
 
 void wake_voyage_init(WakeVoyageAuthority *voyage, const BoatSession *session, unsigned slot)
@@ -190,7 +168,8 @@ static bool recover(void *context, uint64_t tick, unsigned slot, Boat *boat)
 }
 
 // The host's commit of a held revision, as the direct path's commit applies it to the session and
-// objective (apps/wake_velocity/wake_velocity_plugin.c). A failed migration keeps everything and reports why.
+// objective (apps/wake_velocity/wake_velocity_plugin.c). A failed migration keeps everything and
+// reports why.
 static bool commit(void *context, uint64_t tick, unsigned slot, uint32_t number, uint8_t change,
     BoatNetCommitResult *result)
 {

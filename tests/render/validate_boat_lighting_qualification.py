@@ -26,46 +26,44 @@ def run(*args):
 with tempfile.TemporaryDirectory() as directory:
     root = pathlib.Path(directory)
     rejected = [
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--lighting-samples', '24'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--lighting-samples', '3602'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--lighting-samples', 'nan'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--resolution', 'high'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--hdr', 'on'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--daylight', 'sunset'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--aa', 'off'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--check'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--check-presentation'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--check-water-history'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--geometry'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--scenario', 'none'],
-        ['--lighting-qualify', '', '--renderer', 'cpu'],
-        ['--lighting-qualify', f'{root}/', '--renderer', 'cpu'],
+        ['--lighting-qualify', root / 'x', '--lighting-samples', '24'],
+        ['--lighting-qualify', root / 'x', '--lighting-samples', '3602'],
+        ['--lighting-qualify', root / 'x', '--lighting-samples', 'nan'],
+        ['--lighting-qualify', root / 'x', '--resolution', 'high'],
+        ['--lighting-qualify', root / 'x', '--hdr', 'on'],
+        ['--lighting-qualify', root / 'x', '--renderer', 'gpu'],
+        ['--lighting-qualify', root / 'x', '--daylight', 'sunset'],
+        ['--lighting-qualify', root / 'x', '--aa', 'off'],
+        ['--lighting-qualify', root / 'x', '--check'],
+        ['--lighting-qualify', root / 'x', '--check-presentation'],
+        ['--lighting-qualify', root / 'x', '--check-water-history'],
+        ['--lighting-qualify', root / 'x', '--geometry'],
+        ['--lighting-qualify', root / 'x', '--scenario', 'none'],
+        ['--lighting-qualify', ''],
+        ['--lighting-qualify', f'{root}/'],
         ['--lighting-samples', '25'],
-        ['--lighting-qualify', root / 'x', '--renderer', 'cpu', '--lighting-hour', 'nope'],
+        ['--lighting-qualify', root / 'x', '--lighting-hour', 'nope'],
     ]
     for args in rejected:
         result = run(*args)
         assert result.returncode != 0, args
     # An unusable prefix fails before a window or report is created.
-    assert run('--lighting-qualify', root / 'missing' / 'r', '--renderer', 'cpu',
+    assert run('--lighting-qualify', root / 'missing' / 'r',
                '--scenario', 'stress', '--lighting-samples', SAMPLES).returncode != 0
     assert not (root / 'missing' / 'r.json').exists()
 
     prefix = root / 'qualify'
-    result = run('--lighting-qualify', prefix, '--renderer', 'cpu', '--scenario', 'stress',
-                 '--lighting-samples', SAMPLES, '--waves', '--lighting-hour', '18.5',
-                 '--resolution', 'low', '--hdr', 'off')
+    result = run('--lighting-qualify', prefix, '--scenario', 'stress',
+                 '--lighting-samples', SAMPLES, '--waves', '--lighting-hour', '18.5')
     assert result.returncode == 0, result.stderr
     report = json.loads(prefix.with_suffix('.json').read_text())
     with prefix.with_suffix('.csv').open() as stream:
         rows = list(csv.DictReader(stream))
 
-    assert report['schema_revision'] == 1 and report['mode'] == 'lighting_qualification'
+    assert report['schema_revision'] == 2 and report['mode'] == 'lighting_qualification'
     assert report['tool'] == 'boat_water_review'
     assert report['renderer'] == 'cpu' and report['scenario'] == 'stress-basin'
     assert report['waves'] is True and report['resolution'] == [320, 200]
-    assert report['hdr'] is False and report['gpu_timer'] is None
-    assert report['gl_renderer'] is None and report['gl_version'] is None
     assert report['sample_count'] == SAMPLES and report['warmup_samples'] == WARMUP
     assert report['measured_samples'] == SAMPLES and report['frame_rows'] == ROWS
     assert abs(report['sample_stride_seconds'] - 900 / (SAMPLES - 1)) < 1e-12
@@ -80,22 +78,14 @@ with tempfile.TemporaryDirectory() as directory:
     assert report['runs']['fixed']['final_state'] == report['runs']['cycle']['final_state']
     assert report['runs']['fixed']['hour_bins_visited'] == 1
     assert report['runs']['cycle']['hour_bins_visited'] == 24
-    assert report['runs']['fixed']['gpu_samples'] == 0
-    assert report['runs']['cycle']['gpu_samples'] == 0
-    assert report['runs']['fixed']['gpu_ms'] is None
-    assert report['runs']['cycle']['gpu_ms'] is None
-    assert report['runs']['fixed']['gpu_samples_skipped'] == SAMPLES
-    assert report['runs']['cycle']['gpu_samples_skipped'] == SAMPLES
     assert report['runs']['fixed']['first_draw_ms'] >= 0
     assert report['runs']['cycle']['first_draw_ms'] >= 0
     assert 'counter_semantics' in report
-    for name in ('simulation_ms', 'submission_ms', 'present_ms', 'frame_ms',
+    for name in ('simulation_ms', 'submission_ms', 'frame_ms',
                  'app_submissions', 'scene_triangles', 'sky_draw_samples'):
         for run_name in ('fixed', 'cycle'):
             stats = report['runs'][run_name][name]
             assert stats['samples'] == SAMPLES, (run_name, name)
-    assert report['runs']['fixed']['present_ms']['max'] == 0
-    assert report['runs']['cycle']['present_ms']['max'] == 0
     # CPU sky work is reported honestly: reference and visible samples are separate.
     for run_name in ('fixed', 'cycle'):
         sky = report['runs'][run_name]['sky']
@@ -117,13 +107,11 @@ with tempfile.TemporaryDirectory() as directory:
     for row in fixed_rows:
         assert float(row['hour']) == 18.5
     for row in rows:
-        for key in ('simulation_ms', 'submission_ms', 'present_ms', 'frame_ms'):
+        for key in ('simulation_ms', 'submission_ms', 'frame_ms'):
             value = float(row[key])
             assert math.isfinite(value) and value >= 0, key
-        parts = sum(float(row[key]) for key in ('simulation_ms', 'submission_ms', 'present_ms'))
+        parts = sum(float(row[key]) for key in ('simulation_ms', 'submission_ms'))
         assert abs(parts - float(row['frame_ms'])) < 1e-3 + 1e-5 * parts
-        assert row['gpu_ms'] == ''
-        # CPU rows carry renderer3d mesh submissions/triangles, not GPU DrawMesh zeroes.
         assert int(row['app_submissions']) > 0 and int(row['scene_triangles']) > 0
     # Both runs advance the same independent physics; the final pose equality above is the
     # state contract, and the CSV carries one row per renderer per physical sample.

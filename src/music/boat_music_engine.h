@@ -114,7 +114,7 @@ bool boat_music_engine_consume_objective(BoatMusicEngine *engine,
 bool boat_music_engine_set_part_control(BoatMusicEngine *engine, unsigned part, uint16_t gain_q16,
     uint16_t brightness_q16, BoatPluginDiagnostic *diagnostic);
 
-// Audio-path block renderer (safe for raylib AudioStream callback or deterministic offline blocks).
+// Audio-path block renderer (safe for an audio callback or deterministic offline blocks).
 // Steps BoatMusicScheduler in bounded chunks, dispatches events at exact frame offsets, mixes all
 // active/retiring SunVox slots into stereo float32 STEREO_OUT[0..FRAMES*2-1], and zeroes output
 // on failure. Executes no Lua, file I/O, or slot graph construction.

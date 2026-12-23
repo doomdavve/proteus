@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The packages' registered worlds: tools/world_registry.py and the two package recipes."""
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -120,15 +119,13 @@ class RegistryTest(unittest.TestCase):
             self.assertIn(f"char {member}[{most + 1}];", header, name)
 
     def test_recipes_use_it(self):
-        """Both recipes check before they make anything, and the browser refuses a bake directory."""
+        """Both recipes check before they make anything."""
         mac = (ROOT / "tools/macos/package.py").read_text()
         self.assertLess(mac.index("world_registry.install(build)"), mac.index("mkdir("))
         self.assertIn("world_registry.install(build, assets)", mac)
         windows = (ROOT / ".github/workflows/windows-boat.yml").read_text()
         self.assertRegex(windows, r"python tools/world_registry\.py --build build-win "
                                   r'--output "\$package/assets"\n\s+if \(\$LASTEXITCODE -ne 0\)')
-        web = (ROOT / "cmake/Web.cmake").read_text()
-        self.assertTrue(re.search(r"if\(PROTEUS_ARCHIPELAGO_BAKE_DIR\)\s+message\(FATAL_ERROR", web))
 
 
 if __name__ == "__main__":

@@ -1,19 +1,17 @@
 #ifndef WAKE_VELOCITY_SERVERS_H
 #define WAKE_VELOCITY_SERVERS_H
 
-// AR3 server discovery for the title: the public room directory and the LAN room search. CMake
-// selects one implementation: wake_velocity_servers.c (native: boat_directory's background
-// client and ENet LAN broadcast) or wake_velocity_servers_web.c (the page's Module.boatServers
-// fetch; browsers have no LAN search). No call waits: a refresh or query starts work that later
-// polls observe, and the entries stay those of the last completed fetch.
+// Server discovery for the title: the public room directory (boat_directory's background client)
+// and the LAN room search (ENet broadcast). No call waits: a refresh or query starts work that
+// later polls observe, and the entries stay those of the last completed fetch.
 #include "net/boat_net_protocol.h"
 #include <stdbool.h>
 #include <stddef.h>
 
 typedef enum { WAKE_SERVER_NAME, WAKE_SERVER_DESCRIPTION, WAKE_SERVER_ADDRESS } WakeServerField;
 
-// Once per process, after the window opens and before it closes. Native start begins the first
-// directory fetch; the browser page owns its fetch, so both are no-ops there.
+// Once per process, after the window opens and before it closes. Start begins the
+// first directory fetch.
 void wake_servers_start(void);
 void wake_servers_stop(void);
 // Ask for a fresh directory listing; poll once per title frame to collect it.
@@ -27,7 +25,7 @@ void wake_servers_text(int index, WakeServerField field, char *out, size_t size)
 void wake_servers_status(char *out, size_t size);
 
 // LAN room search while the multiplayer panel is open. Open returns NULL when no search is
-// available (always in the browser, whose title shows its WebRTC join hint instead). Query sends
+// available. Query sends
 // one broadcast; receive returns one heard room.
 typedef struct WakeLanSearch WakeLanSearch;
 WakeLanSearch *wake_lan_open(void);

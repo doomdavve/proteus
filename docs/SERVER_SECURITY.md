@@ -19,7 +19,7 @@ line. No client-supplied bytes reach package, Lua or scenery parsing.
 
 Not defended: denial of service beyond the limits below, the integrity of game state by a
 compromised network parser (the server is one process, see [Decisions](#decisions)), the game
-client and browser build, the hosted web server (nginx), and release signing.
+client, the hosted web server (nginx), and release signing.
 
 ## Layers
 

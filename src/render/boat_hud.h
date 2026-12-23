@@ -27,18 +27,10 @@ typedef struct {
     bool overheated;
 } BoatHudCombat;
 
-// Raylib-free BoatUiCanvas entry points (used by SDL_GPU and the raylib adapter).
+// Drawn over the scene at its resolution, anchored to the bottom edge. No retained state.
 void boat_hud_draw_canvas(BoatUiCanvas *canvas, BoatHudTelemetry telemetry, int width, int height);
 void boat_hud_combat_draw_canvas(BoatUiCanvas *canvas, BoatHudCombat combat, int width, int height);
 void boat_hud_draw_rearview_canvas(
     BoatUiCanvas *canvas, BoatUiTexture mirror, int width, bool flip_x, bool flip_y);
-
-// Legacy raylib wrappers (implemented in proteus_render via boat_ui_canvas_rl).
-void boat_hud_combat_draw(BoatHudCombat combat, int width, int height);
-
-// Draw at scene resolution (320x200) in a render texture, then present with the scene
-// destination and nearest filtering. Composite over the scene before scaling so case
-// transparency blends correctly. Anchored to the bottom edge. No retained state.
-void boat_hud_draw(BoatHudTelemetry telemetry, int width, int height);
 
 #endif

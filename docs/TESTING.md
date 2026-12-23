@@ -57,33 +57,25 @@ hands-on controls are separate checks; see the [owning sandbox plan](FREE_RIDE_S
 `cargo_shadow_geometry` checks receiver-triangle clipping at a pitched/rolled bow,
 footprint bounds, actual nonplanar water receiver planes, above-projector rejection and
 empty results. `cargo_shadow_wave_cpu` drives 256 fixed virtual poses/phases and checks
-that a visible footprint remains in the rendered image. Optional `cargo_shadow_wave_gpu`
-(`PROTEUS_GPU_TESTS=ON`) repeats the checks on the real mapped GPU view and checks a
-populated-to-empty dynamic mesh for stale vertices. These are visibility/state checks,
+that a visible footprint remains in the rendered image. These are visibility/state checks,
 not performance targets. See the [wave-phase correction](FREE_RIDE_SANDBOX_PLAN.md#s0b-wave-phase-shadow-correction)
 for baseline failures, verification evidence and the approval-before-PR workflow.
 
 Marina M2: `harbor_geometry` checks appearance boundaries, canonical defaults, supported text,
 glyph geometry and the unchanged triangle budget. `harbor_view` checks independent CPU mesh
 owners, no-rebuild repeats, aborted candidates, 96 edit/remove cycles and customized contact/
-camera bounds. `gpu_view_binding` also checks independent customized uploads, no-reupload
-repeats, 32-slot capacity, removal and rollback after a forced second-upload failure.
+camera bounds.
 `boat_plugin.scene_appearance` covers strict Lua decoding and PST9 round trips/rejection;
 `boat_plugin_session.harbor_appearance_edits`, `boat_plugin_stage` and `wake_command` exercise
 the actual session, isolated worker and console Apply/Undo paths. Room definition-size and
 contact/prediction checks carry customized hulls; source/catalog equality covers bundled data.
-The optional browser authoring checker now includes M2 name/dimension edits, Undo/export and
-a large source reply. See [the owning result](MARINA_AUTHORING_PLAN.md#m2-implementation-status--2026-11-03)
+See [the owning result](MARINA_AUTHORING_PLAN.md#m2-implementation-status--2026-11-03)
 for actual verification and remaining human/platform limits.
 
 P4.9 `boat_plugin_eval` checks the bounded objective worker protocol against the native
 transaction engine: canonical state, lossless wide integers, exact framing, capacities,
-protected fields and stale/malformed replies. `web_plugin_author` includes the module bundle (version 2) and source-image checks, among them the golden image vector shared with `boat_plugin_modules` and `test_plugin_author.py`, and virtual-time
-objective transport reuse, cancellation, late watchdog/result and failure checks. The optional
-three-engine `check_web_plugin_author.py` also runs `check_web_plugin_objective.py` for browser
-init/update/timers, simulation gating, recovery events, migration/Undo/cancel/restart, failure,
-timeout/freeze and repeated-session cleanup. Delivery timings and worker Wasm linear memory are
-evidence, not asserted performance budgets; physical devices and process memory remain open.
+protected fields and stale/malformed replies.
+The browser's half of these checks went with the browser client ([RE5.2](RAYLIB_EXIT_PLAN.md)).
 See [P4.9](PLUGIN_PLAN.md#p49-result-2026-10-30).
 
 P3.1 `boat_plugin_state.*` covers fresh-instance objective callbacks, canonical integer state,
@@ -154,8 +146,7 @@ requests covered by these filters.
 ### Routine CI budget
 
 Routine native PR and `main` jobs have a **three-minute job timeout**, including checkout,
-dependency setup, configuration, compilation and tests. Browser authoring PR jobs have the
-same cap. GitHub queue/runner allocation time is outside the job timeout. Each native test
+dependency setup, configuration, compilation and tests. GitHub queue/runner allocation time is outside the job timeout. Each native test
 step has a one-minute cap, fails on the first failure, and writes JUnit results.
 JUnit artifacts are uploaded only on failures; passing runs retain their logs and timings. Older PR
 revisions are cancelled when a newer revision is pushed; release jobs are not cancelled.
@@ -184,8 +175,7 @@ integration, benchmarks, desktop-startup qualification and package/relocation/si
 Those tests remain in local `ctest --preset full`. Native manual dispatch runs the existing
 broader qualification paths; tagged release calls retain macOS/Windows packaging and their
 existing longer timeouts. Linux manual dispatch retains the full CPU suite, benchmarks and
-Wayland/X11 smoke checks. Browser manual qualification keeps its three-engine checks and
-30-minute limit. PR/main jobs no longer produce native download packages; use release or
+Wayland/X11 smoke checks. PR/main jobs no longer produce native download packages; use release or
 manual qualification when a package is needed. The native macOS and Windows qualification lanes
 also run nightly from `main` (03:00/03:30 UTC) so slow-lane regressions surface within a day
 instead of at the next release tag; v0.0.32's qualification failures built up unseen that way.
@@ -209,14 +199,13 @@ production authoring deadline; result and artifact equality remain required.
 
 The checkout includes the unmodified Lua source archive in `third_party/lua`. The shared
 `cmake/LuaSource.cmake` declaration extracts that local archive with the published SHA-256
-check, including in fresh native and browser builds. Lua requires neither lua.org access
+check, including in fresh builds. Lua requires neither lua.org access
 nor an Actions cache. Existing `FETCHCONTENT_SOURCE_DIR_LUA` overrides remain available.
 The archive's provenance, license and upgrade procedure are in
 [the vendor guide](../third_party/lua/README.md).
 
-Raylib/ENet Git fetches, libcurl and SDKs still require their existing setup/network access.
-Older release tags retain their original Lua fetching behaviour. The browser authoring path
-filter includes both the Lua declaration and archive so dependency updates trigger its build.
+ENet's Git fetch, SDL3's archive, libcurl and SDKs still require their existing setup/network access.
+Older release tags retain their original Lua fetching behaviour.
 Implementation/evidence: [dependency availability plan](DEPENDENCY_CACHE_PLAN.md).
 
 2026-11-03 workflow filter follow-up: PR #135 included `tools/windows/README.txt` and therefore
@@ -257,9 +246,7 @@ pair must not disturb another cache's borrowed meshes.
 
 `boat_world_isolation` (`validate_boat_world`) also checks CPU view binding (adventure A1.4):
 two river views and a view of a synthetic harbor map draw interleaved, and destroying one view
-or rebinding another reproduces every frame exactly. `gpu_view_binding`
-(`boat_water_review --check-gpu-views`, `gpu`) does the same with two GPU views,
-including destroy and recreate with the context alive.
+or rebinding another reproduces every frame exactly.
 
 Adventure A1.5 adds the lifecycle gate. `boat_world_isolation` runs five scripted owners
 (basin, two river owners with different water, camera and steering, the synthetic harbor and a
@@ -271,13 +258,6 @@ river B and the harbor run alongside, and A is released mid-run. A failed init o
 owner and double destroys are checked too. `boat_map` releases a fleet's owner and checks that
 a fleet on a surviving owner continues like one restored onto a fresh owner, and `boat_net`'s
 `prediction_owners` releases one room's owner while the other prediction replays exactly.
-`gpu_view_lifecycle` (`boat_water_review --check-gpu-lifecycle`, `gpu`) renders two
-private river owners (one with an arcade world, so both patch caches build), the harbor and the
-basin. Shared views must reproduce the fresh-view references interleaved, after the first
-owner and its view are destroyed, and over three view recreate cycles with the context alive.
-It also resizes a view through portrait, wide and default targets with smoothing off/on;
-returning to the default target must reproduce the exact original pixels. Invalid dimensions
-must leave the existing renderable targets intact.
 `boat_world_agreement` (`core;cpu`, about 1.3 s; G5g) runs `scenery/boat_world_check.h` on the
 compiled Skerry Reach with its pack: the water each renderer draws and the pack's leading water
 must equal collision water (count, bounds, vertex hash), and starts, berths, service stops,
@@ -286,82 +266,43 @@ in navigable water and in the map, with finite values. It then damages a run-tim
 at a time (scenery and drawn water, a berth or start onto land, a route across land, NaN or
 far-away items, caps) and requires the check to name each. It is registered in shipped and pilot
 (`PROTEUS_ARCHIPELAGO_BAKE_DIR`) builds alike, and the pilot's `boat_archipelago_pilot` runs the
-same check first. `gpu_world_agreement` (`boat_water_review --check-gpu-world`, `gpu`) draws the
-compiled world and two run-time worlds on one kept view and compares the water the GPU uploaded
-(its retained unindexed source) with the world's, through the same check.
-`tile_culling` (`boat_water_review --check-culling`, `gpu`, about 9 s; adventure A2.3)
-renders 144 river poses (512 m and 1 km tiles, six route stops, four headings, default, close
-and overview cameras) culled and unculled, on the GPU with waves and on the CPU on flat water.
-The CPU pixels must be identical. The GPU images may differ by at most 1/255 in at most four
-pixels, the noise measured between two identical culled draws (6 of 48 runs, one pixel, 2026-11-01).
-Every pass must cull at least one tile.
-`detail_transitions` (`boat_water_review --check-detail`, `gpu`; graphics G2b) drives a river view
-through the distance-detail threshold. Orbiting the boat must change no level, a cell that just
-switched must hold under small camera movement, repeated out-and-back trips must end alike, and
-every cell with windows must keep them far. It also checks the migrated buildings' window cells
-(`docs/BUILDINGS.md`): expanded exactly within the near range plus prefetch of the anchor, released
-beyond twice the range, none left after a far teleport and expanded again on return. It prints the
-switch counts, near/far cells and window cell events.
-`instancing_parity` (`boat_water_review --check-instancing`, `gpu`, about 6 s; graphics G1) draws
-every G0 review pose and six stress frames scalar, instanced and instanced with a replay every
-three objects, with AA off and 4x4. The main image, reflection and both shadow depth maps must be
-byte-identical, with equal instances and triangles and fewer submissions.
-`wake_stamp` (`boat_water_review --check-wake-stamp`, `gpu`, about 3 s; graphics G3a) reads
-the stamped wake field back at three moments of the saturated four-boat fixture. It compares the
-field with the CPU pieces at 200,000 fixed world points against the
-[predeclared bounds](BOATING_PERFORMANCE.md#predeclared-accuracy-bounds), and checks that the
-listed outside pieces equal both pools beyond the field. Presented stamped and analytic
-captures must stay within the image bounds. It also checks that an identical redraw reuses the
-field, and that a teleport, rewind and new context each rebuild a correct one. The analytic
-switch must draw no field.
-`water_history` (`boat_water_review --check-water-history`, `gpu`, about 3 s; graphics G3b)
-drives the foam history and ripples with fixtures on irregular frame times and reads the state
-back. Two histories given the same inputs must match bit for bit, and so must a reset history
-and a fresh one. A repeated time must run nothing and leave the state alone. A quarter-second
-gap may run only the catch-up limit; a larger jump, rewind, teleport or content change must
-reset with pre-roll. The shore mask must be open over a water rectangle and closed beyond it,
-with no foam or height on closed texels or inside the hull disc. Stamped foam must halve within
-1.5 times its half-life and fall below 5% within 5 s. Scrolling one block must move foam exactly
-with the world and leave the new strip empty. A minute of rain, a bobbing contact and a fast
-hull must stay finite and within the height limit, with peak energy in the last 15 s at most 1.5
-times that of the 15 s before. Without float targets nothing runs. In the stress scene it checks
-resets and substeps, that history changes the image, and that drawing leaves the physical state
-unchanged.
-`scene_depth` (`boat_water_review --check-scene-depth`, `gpu`, about 1.5 s; graphics G4) draws
-the outer dock with and without the opaque depth copy. The copy must be taken inside the render
-texture and skipped when disabled or drawing to the default framebuffer; the outer map must bind
-its water atlas. The quay band must change between 100 pixels and 5% of the frame, and almost
-only lighten.
-`presentation` (`boat_water_review --check-presentation`, `gpu`, about 3 s; graphics G5a) draws
-the river at low and high resolution with and without HDR. Daytime HDR stays within one 8-bit step
-of the 8-bit scene; repeated preset and window-size changes, a second view and the rear-view
-mirror reproduce their frames; a same-wave-time light seek refreshes actual CPU and GPU mirror
-pixels and returning restores them; failed HDR allocations present the 8-bit frame exactly; a
-synthetic 3.5 spot blooms only a few pixels and clamps; and the HUD overlay composites like
-drawing over the scene. `boat_screen` and `waterfront_grade` (quick) check the layout sizes and
-the grades.
-`light_clusters` (`boat_water_review --check-light-clusters`, `gpu`, about 1 s; graphics G5b)
-draws the river at dusk, without and with 600 review lights, at low and high resolution. Each
-clustered frame must equal `--light-reference` (every light tested at every pixel) byte for byte,
-also after a rear-view mirror pass, with no dropped, clipped or overflowing lights; the daytime
-fallback frame stays within one 8-bit step of the clustered one; and the capped fallback must
-account for every light it leaves out. `waterfront_lights` (quick) checks the cluster slots, rank
-order, submission-order independence, overflow, capacity, packing and, at 20,000 points, that
-each slot list finds exactly the lights reaching the point.
+same check first.
+The `sdl_water_*` tests (`gpu`, about 2 s each) run `boat_water_review --check-CASE`
+on the renderer the game uses. Every case first draws a quiet basin, the river twice (the frames
+must be equal), Nordic water, stepped foam history, HDR, the RGBA8 fallback, 4x4 AA and the rear-view
+mirror, and checks that the matching passes ran. Then:
+
+- `light_clusters`: dusk with clustered lights and with the capped fallback.
+- `water_history`: switching the history off runs no substeps.
+- `scene_depth`: the opaque depth copy runs where supported, and stops when switched off.
+- `wake_stamp`: the saturated four-boat stress scene stamps wake pieces.
+- `culling`: the outer map culls tiles, and rebinding the river reproduces its frame exactly.
+- `detail`: west of the detailed river buildings, distance detail draws fewer triangles.
+- `presentation`: a resize to 640x400 draws the full size.
+- `lifecycle`: a new window, device and scene reproduce the river frame exactly.
+
+They check state, counts and repeatability, not accuracy. `gpu_sdl_sea` (`validate_gpu_sdl_sea`, `gpu`,
+about 1 s) checks accuracy for the ambient sea: it draws 25 grids of 4,096 points through the game's
+own water pass and vertex shader, with a probe shader that includes the shipped fragment shader, and
+requires the drawn height and slope to match `boat_water_query` within 0.15 mm (and 0.00015 of slope)
+from 0 to 24 hours, around each wave's phase wrap and 2 km from the origin. After changing
+`water.frag.hlsl`, rerun `tools/compile_sdl_shaders.py`, which also rebuilds the probe. Not checked on
+the GPU: that wakes, storms and radial waves match the CPU, instanced against scalar drawing, and the
+uploaded water of run-time worlds (`boat_world_agreement` checks their CPU meshes).
+`boat_screen` and `waterfront_grade` (quick) check the layout sizes and the grades.
+`waterfront_lights` (quick) checks the cluster slots, rank order, submission-order independence,
+overflow, capacity, packing and, at 20,000 points, that each slot list finds exactly the lights
+reaching the point. `waterfront_detail` (quick) checks detail levels and window streaming.
 `water_atlas_river` and `water_atlas_outer` (`water_atlas_bake --check`; graphics G4) rebake each
 map's water atlas and require the committed sidecar byte for byte. `validate_boat_scenery`
 also rejects malformed, truncated, foreign-map and out-of-range atlases.
 `ambient_river` and `ambient_outer` (`ambient_bake --check`; graphics G5c, slow: about 1.5 s and
 20 s) rebake each map's ambient occlusion and require the committed sidecar byte for byte;
 `validate_boat_scenery` rejects malformed, truncated, stale-key, foreign-map and wet-corner
-sidecars and one loaded without its scenery, and `gpu_view_lifecycle` requires the river's
-occlusion to reach its uploaded vertices. `boat_handling.particle_lifecycle` (slow) pins the
+sidecars and one loaded without its scenery. `boat_handling.particle_lifecycle` (slow) pins the
 cube foam and spray signature through emission, a fast turn, a 2 m drop and expiry within
 declared ranges, checks that posing is pure and that the boat is identical whatever the
 presentation holds.
-`boat_water_review --geometry` prints each map's static GPU bytes (graphics G2a) and
-`--compare A B` checks two `--review` directories against the G0 image bounds. Neither is a CTest:
-review captures compare only within one platform and build.
 
 The original HUD/control worktree checks below remain legacy numerical fixtures; live pedal
 controls are verified in [the current controls section](#pedal-controls-verification).
@@ -372,19 +313,10 @@ with both float and quantized rates, sustained target holding and virtual networ
 checks. Relative mouse mapping covers accumulated movement and lock reversal; scroll thrust
 covers fractional/multiple-step input, neutral crossing and overscroll reversal; held-key thrust
 covers the 0.5 s repeat, re-press and limits. See [the HUD guide](BOAT_HUD.md) for power
-settings, visual fixtures and the remaining manual checks. When Node.js is installed,
-`web_mouse_controls` runs the browser event-contract tests without a browser.
-`web_console_controls` (`cpu;quick`) checks console clipboard writes, paste events, focus and
-queued Tab/Shift+Tab input; run it directly with `node tests/web/test_web_console_controls.cjs`.
-`wake_command` covers the headless editor, completion and command semantics. Real Wasm
-checks use the opt-in [Playwright command](WEB_BUILD.md#mouse-and-scroll-qualification-2026-10-24).
-`web_rtc_transport` checks browser network bounds and reconnect callbacks; `boat_net_mux`
-checks colliding peer IDs, routing and disconnect isolation across two transports. Browser
-title/persistence and mixed WebRTC/ENet gameplay use the opt-in
-[title and multiplayer checks](WEB_BUILD.md#webrtc-rooms), with the optional native endpoint.
-`web_server_directory` checks fetched known-server schema, version matching, refresh and
-failure behavior under Node. The opt-in [directory browser check](WEB_BUILD.md#known-browser-servers-2026-10-26)
-joins the named room without typing and can simulate a failed list with manual fallback.
+settings, visual fixtures and the remaining manual checks.
+`wake_command` covers the headless editor, completion and command semantics.
+`boat_net_mux`
+checks colliding peer IDs, routing and disconnect isolation across two transports.
 
 ## Lanes, cases and timing
 
@@ -619,16 +551,10 @@ independent CPU checks run concurrently; fixture dependencies still govern captu
 The river frame benchmark has two checks in `tests/render/validate_boat_water_benchmark.py`.
 `boat_river_benchmark_options` (`cpu`) checks option and output-path rejection without
 opening a window. With GPU tests enabled, `boat_river_benchmark_contract` (`gpu`;
-about 32 s in Debug on an M1 Max) runs a hidden `--waves --aa off` voyage. It checks row
-counts, warmup flags, tick continuity, recomputed percentiles, deadline counts, finite values,
-route completion and exact final-state parity with `--check --waves`. Since A2.1 (schema 2)
-it also checks that the per-pass and per-group submission/triangle columns partition the
-totals, apart from the two sky quads. Since A2.3 (schema 3) it also checks the default
-`tile_size` (1,024 m then, 2,048 m since the outer follow-up), the per-pass `*_tiles_culled`
-columns and that the shadow pass culls tiles on every row (on more than three quarters of rows
-since the 512 m detail cells). Since G0 (schema 4) it also checks the `stress` scenario: the display-free
-`--stress-state` fixture must match the benchmark's exact `final_state`, and both wake pools
-must stay at capacity with reported emitter/piece counts. It asserts no timing thresholds.
+about 30 s in Debug on an M1 Max) runs a hidden `--waves --aa off` voyage and the
+`stress` scenario side by side. It checks row counts, warmup flags, tick continuity, recomputed
+percentiles, finite values, route completion and exact final-state parity with `--check --waves` and
+with the display-free `--stress-state` fixture, whose wake pools stay at capacity. It asserts no timing thresholds.
 The `outer` scenario (2026-11-04) drives the river route on the outer map and continues across
 the estuary; its GPU run is not in this contract (about 12,000 frames), but `boat_outer_route`
 (`cpu`, about 1.7 s in Release) drives it display-free with `--check --scenario outer --waves`,
@@ -686,8 +612,8 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   session with identical input to Långedrag and compares the boat, the water and every voyage
   field at each tick. The `wake_velocity_plugin_*` tests render a CPU frame with the plugin and
   check that `--plugin` is refused with a room, the course, another location or a missing package.
-  The browser evaluates objectives only on its local authority's isolated worker; the
-  `boat_local.isolated_*` cases check that path natively over a C model of the worker.
+  The `boat_local.isolated_*` cases check an authority whose objective runs on an isolated worker,
+  over a C model of it. Only the removed browser client used that path.
 - `boat_plugin_catalog` (PD1/PD5) decodes every generated entry and proves it equals evaluating
   its embedded source, that the basin-free, outer-voyage and time-trial defaults equal
   the shipped `proteus_boat_fixtures` values, and that catalog decoding creates no Lua state (the
@@ -808,26 +734,17 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
 - `boat_core_boundary` runs `tests/lint/check_core_boundary.py` over the core sources and archive,
   `boat_net_boundary` does the same for the core and net libraries together, and
   `boat_core_boundary_self_test` (`quick`) runs its `--self-test`.
-- `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
-  `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
-  include or symbol dependencies across the listed raylib-free library and executable targets, and
-  to keep raylib and OpenGL headers out of the native game's sources and raylib, GLFW and XM decoder
-  code out of the built game.
+- `retired_dependencies` (`quick;ci`) and `retired_dependencies_self_test` (`quick`) run
+  `tests/lint/check_retired_dependencies.py`: no C include of raylib, GLFW, OpenGL loaders or
+  Emscripten, no Emscripten macro, and none of those names in the CMake files. Comments may
+  mention them.
 - `sdl_audio` (`audio;quick`) runs `validate_sdl_audio`: the playback device module on SDL's dummy
   driver. It covers queue refills, pulled sources, pausing and removal against the device thread,
   reopening, and no device. Sample checks read the streams directly, so they need no real time.
-- `platform_bridges` runs `tests/lint/check_platform_bridges.py`: inline JavaScript (`EM_JS`,
-  `EM_ASM`, `emscripten_*run_script*`) lives only in CMake-selected `*_web.c` backends or in the
-  listed legacy files, each at exactly its recorded count; files migrated onto an application
-  service (title, game, input, console, plugin glue) do not reach its backends directly; and
-  the build files name `*_web.c` sources only in EMSCRIPTEN branches or in its allowlisted
-  native test targets (`validate_boat_plugin_stage_web`). `platform_bridges_detects` is its
-  negative control.
 - `plugin_stage_backend` runs `tests/lint/check_plugin_stage_backend.py`. With comments and string
   literals blanked, common plugin staging (`boat_plugin_stage.c` and its headers) includes no
-  OS/browser header and names no listed process, handle, Emscripten or platform-macro
-  identifier. Each platform backend includes none of a listed set of other platforms' headers,
-  only staging, its backends and `validate_boat_plugin_stage_web` include the private backend
+  OS header and names no listed process, handle or platform-macro identifier. Each platform backend includes none of a listed set of other platforms' headers,
+  only staging and its backends include the private backend
   header, and `proteus_plugins` lists each backend once. `plugin_stage_backend_self_test` (slow
   lane) plants each violation in a temporary copy and checks that it is caught.
 - `boat_fleet` runs `validate_boat_fleet` (multiplayer M2 fleet step, contacts, spawns and
@@ -838,8 +755,7 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   It is CPU-only; mapped-scenery ferry visibility/shadow/reflection and banked ghost+flag GPU
   checks live in `validate_gpu_sdl --window` (`gpu_sdl_window` when `PROTEUS_GPU_TESTS` is enabled).
   The fixture also checks independent physical scenery emission/restore and visible trail
-  bounds; `wake_objects_gpu` checks both object pools beyond slot 127, independent lifetimes,
-  exact uploads and 4/8 KiB texture-resize round trips.
+  bounds.
 - `boat_race` runs `validate_boat_race` ([race R1](RACE_PLAN.md#r1-race-core--2026-10-24)):
   skill-gate endpoints and centre/outer-lane shoreline clearance, a full-width finish,
   mandatory line changes through consecutive openings (including edge cuts), compact storm
@@ -891,7 +807,7 @@ cmake -S . -B build -DPROTEUS_OPTIMIZE_TESTS=OFF
 cmake --build build -j
 ```
 
-Clang/GCC builds, raylib included, compile with `-ffp-contract=off` (since 2026-10-26), so no
+Clang/GCC builds, dependencies included, compile with `-ffp-contract=off` (since 2026-10-26), so no
 compiler fuses multiply-adds on its own and the `boat_map` and `city_dressing` digests match
 between Apple Silicon macOS and x86-64 Linux. Explicit `fma()` calls are unaffected. MSVC does
 not contract by default.
@@ -949,21 +865,16 @@ suite, actual windowed 8× cycle, captures and platform limits.
 
 ## GPU checks
 
-`gpu_fixture --city --check` (CTest `gpu_surface_materials`) also verifies reflection waterline
-clipping: above-water scenery remains visible, submerged scenery cannot change the reflection,
-and clipping is reset before the main pass. It also compares the uniform-shaded GPU sky with
-the CPU panorama at selected legacy/hour values and low/high sizes, checks direct/backward
-seeks in lighting and cloud time (including the wind period), and independent scene recreation, and observes native GL texture calls across 24 hours
-plus a bounded 241-sample virtual cycle that crosses midnight and alternates the above-city and
-azimuth-seam views, also advancing wind across its bounded period. A separate probe texture proves the upload spies work before the sky's
-zero-write measurement.
-The original target/overlay/squall/pass checks remain. This requires `PROTEUS_GPU_TESTS=ON`
-and an OpenGL desktop context; detailed evidence and limits live in the
-[lighting plan](SUNSET_PLAN.md#t2a-implementation-2026-11-07).
+`sdl_city_fixture` (`gpu_fixture --city --check`) checks 2D orientation and colours, that the city frame
+repeats exactly with its shadow, reflection and water passes, HDR and the RGBA8 fallback, that the GPU
+sky matches the CPU sky at 06:30 within 3 of 255 for 99% of the probes, and that seeking back to an
+hour redraws it exactly. The OpenGL fixture it replaced (`gpu_surface_materials`, removed
+2026-12-23) also checked ground and facade materials, shadow cascade blending, clipping at the
+reflection's waterline, and sky texture uploads over a day. Those have no GPU check now.
 
 GPU checks are opt-in and require a desktop session. Configure and run the
 labelled cases on a machine that can open a window. The game's cases need an `SDL_GPU` device
-(Metal on macOS); several tools' cases still need raylib's OpenGL window:
+(Metal on macOS):
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=ON
@@ -971,17 +882,9 @@ cmake --build build -j
 ctest --test-dir build -L gpu --output-on-failure
 ```
 
-On macOS, a sleeping display can make raylib's GLFW report no monitor even though AppKit still
-lists a screen. For an unattended GPU run, keep the display awake for the command with
-`caffeinate -d -i -u ctest --test-dir build -L gpu --output-on-failure`; the assertion ends
-with the command and does not change saved power settings. The 2026-11-07 lighting run
-confirmed this with CoreGraphics (`active=0 asleep=1`) and GLFW (zero monitors), then passed
-with a temporary awake assertion. See the lighting plan for the verification record.
-
 The default display-free suite omits these checks. Report that omission when recording
-verification. The `gpu_surface_materials` case also probes the production city shader
-with controlled near/far depths: near-map precedence, distant shadow coverage, blended handover, outer fade
-and disabled-far fallback. Fixture capture commands live in the [renderer guide](3D.md#gpu-review-captures).
+verification. Fixture capture commands
+live in the [renderer guide](3D.md#gpu-review-captures).
 
 ## Network checks
 
@@ -1281,19 +1184,8 @@ each rule rejects a known violation, and `boat_core_boundary_self_test` exposes 
 python3 tests/lint/check_core_boundary.py --self-test
 ```
 
-`raylib_free_targets` (`tests/lint/check_raylib_free_targets.py`, `quick;ci`) verifies at
-configure and test time that `proteus_boat_core`, `proteus_boat_net`, `proteus_boat_scenery`,
-`proteus_boat_deflate`, `proteus_plugin_data`, `proteus_plugins`, `proteus_work_session`,
-`proteus_image`, `proteus_bmfont`, `proteus_boat_drive`, `proteus_local_drive`,
-`proteus_wake_objective`, `boat_server`, `boat_bot`, `water_atlas_bake`, `ambient_bake` and the
-other targets it lists carry no direct or transitive `raylib` link dependency, no raylib include directory
-or header include, and no raylib/raymath/OpenGL/Cocoa/X11/Wayland binary dependencies when built
-artifacts and `nm`/`otool`/`ldd` are present (missing unbuilt tool artifacts are skipped so the
-bounded `ci` target passes on all platforms). `raylib_free_targets_self_test` (`quick;ci`) runs
-its `--self-test`.
-
 The source gates discover every C source and header recursively in `src/core/` and `src/net/`,
-independently of CMake registration. Net excludes only the named ENet, RTC and web transport
+independently of CMake registration. Net excludes only the named ENet and RTC transport
 pairs at its module root; nested files are still checked. The checker self-test plants an
 unregistered nested header violation and a nested transport-name violation.
 
@@ -1439,16 +1331,6 @@ This guards against the skin mesh's normalization cancelling the hull pose scale
 gate renders the aft camera at three headings, checks that only trailing boats appear, verifies
 starboard placement after mirroring and confirms read-only fleet state.
 
-For a display-free WebGL2 comparison of both production radial shader recipes:
-
-```sh
-python tests/web/check_web_combat_wave.py
-```
-
-This optional command needs Playwright and Chrome; its float probes independently check height,
-gradient and vertical speed. `check_web_multiplayer.py --mode deathmatch` also exercises gun and
-numbered grenade commands, page reception and captures the weapon HUD and burst over WebRTC.
-
 Current automated/manual evidence and unavailable platform checks belong to the
 [deathmatch owner](DEATHMATCH_PLAN.md#weapon-milestone--2026-10-26-superseded-rules-historical-evidence).
 
@@ -1469,11 +1351,7 @@ malformed/oversized output, syntax failure and the live F5/completion adapter. I
 completion loops await an external event; CTest supplies the failure deadline. No simulated
 clock is advanced to wait for a child. See [live descriptor staging](PLUGIN_API.md#live-descriptor-staging-p42).
 It also covers console queries: answer, syntax error, the exact five-second deadline, cancel and
-worker faults. `boat_plugin_stage_web` (quick) compiles the real common staging and browser
-backend natively against a C model of the page transport, runs workers in process and uses
-virtual time. It covers the empty-host launch receipt, rejected race/match packages, the 15 s
-query deadline message, job release after failed or unreadable queries, and replies at the
-160 KiB bridge limit. It does not run the page's JavaScript or a real Web Worker.
+worker faults.
 
 P4.5 adds `boat_plugin_capture` (native, slow render lane): the same script with `--game`
 runs real CPU captures of every outer anchor, repeatable pinned evidence, a rejected candidate and
@@ -1506,51 +1384,15 @@ the copied tool from another directory (capabilities, anchors, validate of every
 no bytecode cache, refusal of an unknown layout). Only the render lane, with `--game`, adds a
 capture. See [packaged authoring tools](PLUGIN_API.md#packaged-authoring-tools-p47).
 
-P4.3 adds `web_plugin_author` (Node, CPU quick lane): portable bundle/UTF-8 byte caps, immutable
-framing, bounded worker lanes, one-use receipts, stale epochs, virtual deadlines, cancellation,
-late output and worker/exit/framing faults. PD4 adds `web_plugin_wire` (quick), which fails if
-`web/plugin_author.js`'s wire magic differs from `BOAT_PLUGIN_WIRE_VERSION`, and extends the Node
-contract with scene and free/course imports plus room-kind rejection. `tools/package_web.py`
-runs `tools/check_web_wasm.py` on every packaged site: the game Wasm must lack Lua parser/VM
-strings, with `plugin_stage.wasm` as the positive control. The opt-in
-`python3 tests/web/check_web_plugin_author.py --browser chromium --url http://127.0.0.1:8000/ --output build-web/plugin-browser-check`
-(also `firefox` or `webkit`) drives an actual served Wasm build through bundle export/import (including a modules package),
-capability rejection, scene/free/course staging and launch, repeated worker validations, launch,
-live rename and syntax failure, held water Apply/Undo, stale output, cancellation, navigation
-mid-validation, repeated source restore/revalidation and storage denial. On Chromium it also
-freezes the tab mid-validation.
-The authoring check also launches `marina-route-demo` through the real worker/staging wire,
-holds a dwell-time edit for Apply, and restores the prior route revision with Undo/Apply.
-It awaits the asynchronously loaded outer scenery before editing the route.
-The title check covers the bundled Harbor life catalog session, the desktop console
-query/export/live-edit path and the absence of a worker in a normal session.
-It awaits application/worker conditions; the only fixed waits are the freeze durations themselves.
-The browser PR workflow runs the Node contracts and packages the Wasm build. Full three-engine
-qualification is manual-only; dispatch it for browser/plugin lifecycle changes and before a
-release, using `gh workflow run web-plugin.yml --ref BRANCH`. It is not run on ordinary pushes
-to `main`. Superseded PR builds are canceled. The [browser guide](WEB_BUILD.md#plugin-source-bundles-p43) owns setup/limits.
-
 ## Authority hunt checks
 
 `boat_room_objective.four_crews` drives the bundled hunt over the memory transport with four
 crews on lossy, duplicating, reordering links: two joiners during play, a fifth refused as full, a
 leaver replaced in its slot with a zero score, and a completed hunt restarting for everyone. After
 the links settle, every client's mirrored HUD equals the authority's. It does not cover server tick
-cost, the web build or WebRTC. `boat_room_objective.revision_waits_once` offers a changing
+cost or WebRTC. `boat_room_objective.revision_waits_once` offers a changing
 candidate file to an occupied room on the virtual clock and requires one "waits for an empty
 room" line per pending revision.
-
-### Browser hunt case and old-bundle rejection
-
-`python3 tests/web/check_web_multiplayer.py --mode hunt` (opt-in; Playwright, Chrome, a served Wasm
-build and a WebRTC-enabled native build) starts a free `outer` room running `proteus.outer-hunt`,
-one native `boat_bot` and one browser player, runs the usual drive/reset/leave/rejoin sequence and
-then requires the bot's mirrored HUD to show `CREW 2` and the server to have printed objective
-rows. `--old-url URL` additionally opens a bundle built from an older commit (serve it on another
-port) and requires the page to report `Cannot join` without joining and the room to count a
-`rejected: version=1` (the old client cannot decode the Reject). Passed on 2026-11-14 (Chrome,
-Apple M1 Max, Emscripten 6.0.12, old bundle `v0.0.25`); only that platform has been run. Commands are in
-the [browser guide](WEB_BUILD.md#hunt-case-and-old-bundle-rejection-p5h).
 
 ### Server tick cost (manual, real time)
 
@@ -1567,41 +1409,8 @@ clients). Results are recorded in the [P5 plan](PLUGIN_P5_PLAN.md#p5h-measuremen
 
 ### Manual play checks (P5)
 
-Both need a Wasm build or two native games; no check here is accepted until the user reports it.
-
-**Play check 2: one native and one browser player on a local WebRTC room.** Build once (C++
-compiler and OpenSSL needed; first configure fetches libdatachannel; the Wasm build needs the
-pinned Emscripten, see [WEB_BUILD.md](WEB_BUILD.md#build-and-deployment)):
-
-```sh
-cd <worktree>
-cmake -S . -B build-rtc -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_WEBRTC=ON
-cmake --build build-rtc --parallel --target boat_server boat_bot wake_velocity
-source ~/src/emsdk/emsdk_env.sh   # activate first if needed: ~/src/emsdk/emsdk activate "$(cat web/emsdk-version)"
-emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=MinSizeRel
-cmake --build build-web --target web --parallel
-```
-
-Then, in three terminals from the worktree root:
-
-```sh
-# 1. the room (ENet 24680 for native, WebRTC signalling 24682 for the browser)
-./build-rtc/boat_server --bind 127.0.0.1 --port 24680 --rtc-port 24682 --no-lan --mode free --location outer --package proteus.outer-hunt
-# 2. the browser build
-python3 -m http.server 8000 --directory build-web/site
-# 3. the native player
-./build-rtc/wake_velocity --connect 127.0.0.1:24680 --name native
-```
-
-In Chrome open `http://127.0.0.1:8000/`, press PLAY, choose MULTIPLAYER, edit the URL to
-`ws://127.0.0.1:24682` and CONNECT (do not use the default hosted server). Pass when: (1) both
-players are in the room and each sees the other boat; (2) both HUD panels list `CREW 1` and
-`CREW 2` and the same `HUNT` value, and the minimap shows five marks; (3) driving each boat into
-a mark raises only that crew's count on both screens within about a second; (4) when both crews
-have all five marks the hunt restarts and both counts return to 0; (5) closing the browser tab
-removes `CREW 2` from the native HUD and the server prints a crew-left row; (6) the server
-terminal shows no `faults` or errors (Ctrl+C prints the summary). Report any stutter, missing
-mark ring or HUD disagreement.
+This needs two native games; it is accepted only when the user reports it. (Play check 2, a native and
+a browser player, went with the browser client.)
 
 **P5f moved-mark check: a mark moved in a hosted hunt reaches game clients as a revision.** The
 revision commits only when the room is empty, then the hunt restarts:
@@ -1646,227 +1455,28 @@ The [session recording contract](SESSION_RECORDING.md) describes what is reconst
 checks establish headless behavior; they do not qualify cross-platform bit identity, visual
 playback, a room save or human multiplayer acceptance.
 
-## Wake research baseline (R0)
+## Wake checks
 
-The opt-in research tools leave the production recipe unchanged. Run from the repository root:
-
-```sh
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target wake_research wake_coverage wake_encounters wake_turn_probes -j
-mkdir -p build-release/wake-r0
-python3 tools/wake_research.py --binary build-release/wake_research --output build-release/wake-r0/cpu
-python3 tools/wake_research.py --binary build-release/wake_research --output build-release/wake-r0/gpu --gpu --traffic --paths circle --emitters 1 4 --layouts dense
-./build-release/wake_research --output build-release/wake-r0/scene-check --location outer --scene plugins/marina-berth-demo --check-scene
-./build-release/wake_coverage plugins/marina-berth-demo build-release/wake-r0/coverage.csv
-./build-release/wake_encounters build-release/wake-r0/encounters
-./build-release/wake_turn_probes build-release/wake-r0/turns.csv
-python3 tools/wake_research_media.py --binary build-release/wake_research --output build-release/wake-r0/media
-```
-
-GPU/media commands need a desktop graphics context; media additionally needs `ffmpeg` with H.264 encoding. Add `--location outer --high` to the matrix command for
-1280x800 HDR. Use `--visible` on a direct `wake_research` command for paced scripted playback;
-keep it separate from uncapped measurements. A direct example is
-`./build-release/wake_research --output build-release/wake-r0/play --path circle --gpu --visible`.
-
-The matrix performs three alternating repetitions with 20 simulated seconds of preroll and
-60 measured seconds each. It writes raw CSV, per-run JSON and `summary.json` with p50/p95/p99,
-absolute/percentage deltas, checksums and unavailable counters. Aggregate timing controls expose
-the cost of phase timers; separate diagnostic runs count support passes outside the query timer.
-`wake_coverage` includes per-vessel serviced trail counts as well as the scene aggregate;
-missing counts can include initial span maturation or sub-threshold motion. The service
-validator checks history expiry, dwell rejection, resolved hull dimensions and bounded
-combined cosmetic load. The authored-scene contract checks that accepted berths and hidden service routes reach render
-frames through the same production session-view builder used for captures. The contract test
-checks deterministic neutrality, 128-record sustained occupancy, wake-off,
-slow-source suppression, and raw teleport versus explicit restart. `wake_research_encounters`
-checks signed source-off fields and finite-difference derivatives while retaining a 27-case
-calm-twin outcome table. Neither test gates on wall-clock timing.
-
-[The R0 evidence guide](evidence/wakes/r0/README.md) defines workloads, coordinates, camera rigs,
-metric limits and the proposed behavioral/performance criteria. The source-path renderer is not
-a coupled hull-driving test; existing `wake_objects_review` cases retain that role. No timing
-figure from these tools establishes human acceptance or the existing graphics budget gates.
-
-## Wake geometry screen (R2a)
-
-`wake_geometry` is a private CPU-only experiment; games, `BoatWater`, shaders, networking and
-authorities never link it. The [R2a evidence](evidence/wakes/r2/README.md) records rejected
-short-span/capsule variants and interpretation limits. A passing contract does not select a
-geometry or qualify GPU cost, gameplay encounters or production budgets.
+Three programs measure the shipped wakes without a display. CTest runs them as
+`wake_research_coverage`, `wake_research_encounters` and `wake_turn_probes`:
 
 ```sh
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target wake_geometry -j
-./build-release/wake_geometry --check
-mkdir -p build-release/wake-r2/screen-new
-./build-release/wake_geometry --screen build-release/wake-r2/screen-new
-python3 tools/wake_geometry.py --binary build-release/wake_geometry --output build-release/wake-r2/cpu-new --bench
-python3 tools/wake_geometry.py --binary build-release/wake_geometry --output build-release/wake-r2/media-new --media
+cmake --build build-release --target wake_coverage wake_encounters wake_turn_probes -j
+mkdir -p build-release/wakes
+./build-release/wake_coverage plugins/marina-berth-demo build-release/wakes/coverage.csv
+./build-release/wake_encounters build-release/wakes/encounters
+./build-release/wake_turn_probes build-release/wakes/turns.csv
 ```
 
-Run timing separately from screens, rendering, encoding/playback and tests. The benchmark
-uses three alternating pairs, 20 simulated seconds preroll and 60 measured seconds. Source,
-30-query batch and enclosing timing belong to the private harness, not production physics.
-The actual workspace is shared across modes; logical record requirements differ. The report
-retains occupancy/birth assertions, exact commands, hashes, raw CSV and p50/p95/p99. No test
-gates on elapsed time.
+`wake_coverage` counts trails per serviced vessel and for the whole scene; missing counts can include
+initial span maturation or sub-threshold motion. `wake_encounters` checks signed source-off fields and
+finite-difference derivatives and keeps a 27-case calm-twin outcome table. `wake_turn_probes` compares
+the crests of a turning wake with a matched straight one. None gates on wall-clock time. The
+`wake_objects.*` cases cover wake contracts, hull jumps and bounded stress.
 
-Use fresh output directories. `--paths` restricts either driver (straight, circle, wide, eight,
-reverse, crossing); defaults are three timing paths and six media paths. The media driver
-requires ffmpeg/ffprobe, creates CPU signed-height/foam field pairs, checks 100 frames/movie,
-and preserves integer nearest-neighbor scaling. Wide and detail are diagnostic map views,
-not gameplay/chase cameras. Sources stop at 25 seconds; colors clip at ±2.4 m.
-`--source-root DIRECTORY` records archived sources when using a retained executable.
+`python3 tools/wake_divergence_design.py --output build-release/wakes/algebra` repeats the scalar
+algebra audit behind [the R2b proposal](WAKE_R2B_DESIGN.md). It is not a wake evaluator or a CTest.
 
-Direct modes are 0 baseline, 1 literal short spans, 2 open capsule, 3 angular capsule,
-4 mature-straight phase/fade-aligned short control. Example direct runs:
-
-```sh
-./build-release/wake_geometry --bench circle 3 4 dense --output build-release/wake-r2/angular.csv
-mkdir -p build-release/wake-r2/angular-frames
-./build-release/wake_geometry --clip circle 3 --output build-release/wake-r2/angular-frames --detail
-```
-
-`wake_geometry_contract` compares baseline records/query components to production, finite
-derivatives at capsule/angular and central envelope seams, signed nonadjacent same-emitter
-fronts and immutable historical records through later source motion/gaps/restart. It does not
-assert a performance threshold or excuse a candidate's field-screen failure.
-
-## Wake divergence design audits (R2b)
-
-[The R2b proposal](WAKE_R2B_DESIGN.md) is supported by a standalone, standard-library Python
-algebra audit. It is not a wake evaluator, source/capture implementation, benchmark or CTest.
-
-```sh
-python3 tools/wake_divergence_design.py --output build-release/wake-r2b/algebra-new
-```
-
-Use a fresh output directory. `report.json`, `maps.csv`, `transport.csv` and `folds.csv` retain
-synthetic scalar identity/derivative, map/determinant, independent-grid moment and curved-focus
-audits with script checksums. The report includes a synthetic regional concentration
-counterexample. It takes time as a mathematical input and has no wall-clock pass condition.
-The signed synthetic profile is not the production crest/trough; no gameplay, C-float/GPU
-parity, capture/reset/restore or performance qualification is implied.
-
-
-### Private capture lifecycle (R2b)
-
-`wake_capture` is a separate capture-only CPU harness using the unchanged R2a baseline evaluator.
-No production target links it. Its CTest drives virtual ticks through source restarts, strict
-turn-domain gates, frozen descriptors, predecessor expiry, slot reuse and transactional same-build
-snapshot restoration. Continuous fixtures and dry/slow/missed-tracking fixtures compare baseline
-physical records exactly. [Capture evidence](evidence/wakes/r2b/capture/README.md) records scope,
-resources, measurements and remaining limits.
-
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --target wake_capture -j
-ctest --test-dir build -R '^wake_capture_contract$' --output-on-failure
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target wake_capture -j
-mkdir -p build-release/wake-r2b/capture-new
-./build-release/wake_capture --bench > build-release/wake-r2b/capture-new/timings-raw.csv
-python3 tools/wake_capture_report.py build-release/wake-r2b/capture-new/timings-raw.csv build-release/wake-r2b/capture-new/timings.json
-```
-
-Run the uncapped benchmark without concurrent tests, GPU measurements or media processing. It
-alternates three baseline/capture pairs (baseline first) for one and four continuously emitting sources, each
-with 20 simulated seconds warmup and 60 measured seconds at two 120 Hz ticks per frame. Thirty
-unchanged baseline queries per frame provide a common workload and signed-height neutrality
-check. Tracking includes source evaluation/expiry/ledger work; queries include probe construction
-and accumulation. Restore validation and snapshot copies are outside timed frames. The report
-retains p50/p95/p99, p95 spread, absolute deltas and percentages only above .005 ms references.
-This is private harness overhead, not a production server or graphics budget qualification.
-
-### Private outward transport screen (R2b)
-
-`wake_transport` is the isolated p=1 outward-dilation field experiment; no production target
-links it. `wake_transport_contract` checks sampled baseline/inner identity, transformed support
-and envelope derivatives, signed mixed-curvature overlap in independent/nonadjacent emitter
-slots, unequal straight histories and same-build restored field equality. These tests do not
-qualify coupled hull response, GPU parity or gameplay acceptance.
-
-```sh
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target wake_transport -j
-./build-release/wake_transport --check
-mkdir -p build-release/wake-r2b/field-new/screen
-./build-release/wake_transport --screen build-release/wake-r2b/field-new/screen
-python3 tools/wake_transport.py --binary build-release/wake_transport --output build-release/wake-r2b/field-new/cpu --bench
-python3 tools/wake_transport.py --binary build-release/wake_transport --output build-release/wake-r2b/field-new/media --media
-python3 tools/wake_transport_report.py --screen build-release/wake-r2b/field-new/screen --cpu build-release/wake-r2b/field-new/cpu --output build-release/wake-r2b/field-new/report
-ffplay -autoexit -an build-release/wake-r2b/field-new/media/circle-detail-spread-paired.mp4
-```
-
-Use fresh directories. Timing runs must not overlap tests, media generation or playback. The
-report command expects the default 72-run matrix and checks every raw CPU hash, then retains
-p50/p95/p99, repetition ranges, absolute/relative changes and individual-run provisional CPU
-screen exceedances. Medians do not waive per-run tails. Both modes use the same captured source
-ledger and synthetic queries; baseline mode evaluates the original geometry. Pair order reverses
-between repetitions. The metadata records source/binary/driver hashes and exact commands.
-
-`--screen` writes straight/arrival, derivative, turning, mixed signed-crossing and full-support
-concentration tables. Source-off times are relative to emission stopping, not each record's
-age; concentration rows include surviving occupancy and expanded-support bounds. Grid extrema
-are sampled diagnostics. No local baseline-zero division is used as a mechanical tolerance.
-`--media` makes twelve matched fixed wide/detail field movies over six histories. Each revision
-shows signed height and separate cosmetic foam; movies are 100 frames/10 Hz after source-off,
-with nearest-neighbor integer enlargement. They are not game/chase or coupled-hull footage.
-See [field evidence](evidence/wakes/r2b/field/README.md) for the retained results, tail failure,
-reproduction limits and the still-open selection gates.
-
-### Experimental CPU basin trial (R2b)
-
-`wake_transport_basin` is a private CPU-only tool using production session/physics/render
-libraries. An optional borrowed `BoatWater` object sampler replaces only the object contribution;
-null retains the existing path. The GPU rejects an adapted surface rather than showing a different
-wave model. Contexts outlive every borrowed world/view copy and must be rebound after owner copies.
-Normal/current composition and arcade recovery remain shared; the private target owns source ticks.
-
-```sh
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target wake_transport_basin -j
-./build-release/wake_transport_basin --check
-./build-release/wake_transport_basin
-mkdir -p build-release/wake-r2b/basin-new
-./build-release/wake_transport_basin --screen build-release/wake-r2b/basin-new/hulls.csv
-python3 tools/wake_transport_hull_report.py build-release/wake-r2b/basin-new/hulls.csv build-release/wake-r2b/basin-new/hulls.json
-python3 tools/wake_transport_basin_media.py --binary build-release/wake_transport_basin --output build-release/wake-r2b/basin-new/media
-```
-
-The hull matrix has 252 frozen-source pairs, including 27 exact straight controls. Receivers do
-not emit. A mechanically equal calm reference is retained. Runs wait for source expiry and one
-second of stable virtual ticks after at least eight seconds, capped at 24 seconds. The report
-retains changed outcomes and ±10% screen flags, with absolute differences near zero; ratio floors
-are not new acceptance tolerances. The at-time trough matches the prior one-metre field sample
-and asserts an actual support query at its four-second source-off clock. This is not a universal
-concentration test or multi-source qualification. The handling-preservation screen fails.
-
-Media compares a ten-second closed-loop self-wake drive and two-second frozen gap12, gap50 and
-trough approaches. The gap50 case uses 24 m/s. Physics fixtures have distant walls to avoid contacts;
-short encounter clips stay within the finite rendered basin. Capture inspection and paced playback
-are distinct from human steering acceptance. The tool supports screenshots and ordinary windowed
-input; B selects the other model with a full reset. It has no GPU or network backend.
-
-For fully instrumented private checks (the first configure may fetch pinned dependencies):
-
-```sh
-cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_SANITIZE=address,undefined
-cmake --build build-sanitize --target wake_transport_basin -j
-./build-sanitize/wake_transport_basin --check
-```
-
-On macOS, profile the repeated private query workload with Instruments. `--profile PATH 0|1`
-repeats the dense-four benchmark with output discarded (0 baseline, 1 spread); it is not a CTest.
-Keep timing comparisons separate from profiling, encoding, tests and playback.
-
-```sh
-xcrun xctrace record --template 'Time Profiler' --time-limit 15s --output build-release/wake-r2b/basin-new/spread.trace --launch -- ./build-release/wake_transport --profile circle 1
-xcrun xctrace export --input build-release/wake-r2b/basin-new/spread.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' --output build-release/wake-r2b/basin-new/spread.xml
-python3 tools/wake_transport_profile.py build-release/wake-r2b/basin-new/spread.xml build-release/wake-r2b/basin-new/spread-profile.json
-```
-
-The time-profile aggregator resolves exported XML references and weights running samples;
-its leaf/inclusive percentages include warmup and harness work. Retain raw traces and exact binaries.
-The [trial evidence](evidence/wakes/r2b/basin/README.md) owns measurements, failed handling screens,
-verification and remaining CPU/GPU/platform limits. No testing result establishes user acceptance.
+The R0-R2b trial programs were removed in RE5. [The wake plan](WAKE_RESEARCH_PLAN.md) says where to
+find them and what is kept.

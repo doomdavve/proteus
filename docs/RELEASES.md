@@ -7,16 +7,15 @@ for LAN rooms; since 2026-10-25 the game serves rooms itself (`wake_velocity --s
 title's HOST A ROOM, Windows `host.bat`), so packages carry one game executable. Since P4.7
 they also carry the plugin authoring tools' `boat_plugin_worker` helper. M6 will add protocol/content
 identity, native cross-platform checks and a separate Linux headless-server distribution to
-release documentation. A future native multiplayer release need not imply browser multiplayer parity.
+release documentation.
 
-Native packages include the required SunVox runtime and complete `sunvox-license/` notices;
-browser packages include its JavaScript/Wasm runtime and `licenses/sunvox/`. Normal CMake
+Native packages include the required SunVox runtime and complete `sunvox-license/` notices.
+Normal CMake
 configuration supplies the pinned SDK; see [music setup](MUSIC.md#sunvox-build-dependency).
 
-Every release includes upgrading the [Winterfell room](MULTIPLAYER_HOSTING.md) and its
-matching hosted browser client. The `wake_velocity` role in `../davve-srv/ansible` owns
+Every release includes upgrading the [Winterfell room](MULTIPLAYER_HOSTING.md). The `wake_velocity` role in `../davve-srv/ansible` owns
 this required step: pin the published version, commit/push, then run the ordinary Ansible
-wrapper. Native and browser builds run on Winterfell with the optional WebRTC transport.
+wrapper.
 There is still no downloadable Linux server distribution.
 
 The earlier `v0.0.17-server-directory` UI backport is historical. v0.0.18 includes the directory,
@@ -30,9 +29,14 @@ and Windows x64 package for the same version tag, then attaches both ZIPs and th
 SHA-256 files to a GitHub Release. Downloads from Releases do not require navigating
 Actions artifacts and are not subject to their 30-day retention policy.
 
-**No release can be cut from the SDL work yet (2026-12-22).** A release includes the matching browser
-client, and the browser build has not followed the game to SDL3 and is out of scope for now
-([raylib exit plan](RAYLIB_EXIT_PLAN.md)). Windows and Linux are also untested with SDL.
+**Releases carry no browser client since RE5.2 (2026-12-23).** The published v0.0.33 pages stay online as
+they are. A room on a newer protocol or physics revision refuses them.
+
+**The next release is still blocked by hosting:** the `wake_velocity` role in `davve-srv` builds the
+browser client from the release tag, from files RE5.2 removed (`web/emsdk-version`, the `web` target,
+raylib's sources). It must drop those steps first, keeping `servers.json`, which the game's server
+list reads. `tools/cut_release.py --check` does not notice this. Windows and Linux are also untested
+with SDL.
 
 ## Publish a version
 
@@ -49,17 +53,15 @@ For the next version (replace the tag and paths as appropriate), check prerequis
 python3 tools/cut_release.py v0.0.27 \
   --hosting-repo /path/to/clean-davve-srv-worktree \
   --vault-password-file /path/to/davve-srv/ansible/.vault_pass.txt \
-  --browser-python /path/to/playwright-venv/bin/python \
   --check
 ```
 
 Repeat the command without `--check` to release. The command checks clean repositories,
-source/tag identity, hosting baseline ancestry, the vault file, required tools, Playwright,
-Chrome and noninteractive SSH/sudo access before publishing anything. `--check` fetches Git
+source/tag identity, hosting baseline ancestry, the vault file, required tools
+and noninteractive SSH/sudo access before publishing anything. `--check` fetches Git
 refs and checks access, but creates no tag, output directory or hosting change. Required tools:
 Git, GitHub CLI authenticated for this repository, CMake, CTest, curl, SSH and Ansible.
-Install Playwright in the chosen Python environment. Chrome defaults to the macOS application
-path; `--chrome` selects another installed executable. `--ssh-host` selects the Winterfell
+`--ssh-host` selects the Winterfell
 SSH alias. The vault path can also come from `ANSIBLE_VAULT_PASSWORD_FILE`, falling back to
 `ansible/.vault_pass.txt` in the hosting worktree. Vault contents are never printed.
 
@@ -67,17 +69,16 @@ A full run:
 
 1. Configures the source worktree's `build/` as Debug with GPU tests off, builds all targets
    (including the matching native bot), and runs `ctest --preset full` (not the `worldgen` lane).
-2. Creates/pushes the immutable tag, waits for native publication and Pages, downloads both
+2. Creates/pushes the immutable tag, waits for native publication, downloads both
    ZIPs and verifies SHA-256, ZIP integrity and embedded version/commit.
 3. Commits and pushes the hosting version pin, then fast-forwards its private remote baseline
    (`main` by default, configurable with `--hosting-branch`) before running the ordinary
    Winterfell role. Only pin changes may be ahead of that baseline; unrelated hosting work
    must be merged first. Concurrent pushes fail without force or automatic rebasing.
-4. Verifies room/relay health, deployed source commit, both live browser versions and named
-   joins, directory protocol/physics, and native joining with a consistent final state and
+4. Verifies room/relay health, deployed source commit, directory protocol/physics and native joining with a consistent final state and
    zero decode errors.
 
-Logs, browser captures, checksums and `verification.json` go under
+Logs, checksums and `verification.json` go under
 `build/releases/<tag>/` by default (`--output` overrides this). Evidence records the current
 stage and failure or success, so a failed retry does not leave an earlier success record.
 `--timeout` bounds publication waiting (default one hour); build, deployment and client
@@ -92,7 +93,7 @@ hosting baseline update, reconcile that worktree explicitly before retrying. Pub
 reruns remain governed by the immutable-tag rules below.
 
 For an already deployed release, add `--verify-only`: it rebuilds/tests the selected source,
-downloads/checks the existing release and verifies live services/clients, without pushing
+downloads/checks the existing release and verifies the live services, without pushing
 tags, changing pins or running Ansible. The source worktree must still match that tag.
 This command does not merge Proteus PRs, update narrative documentation, run mobile-device
 emulation, or replace human package/input/audio review. After success, update this guide,
@@ -132,21 +133,10 @@ git tag -a v0.1.0 -m "Wake Velocity v0.1.0"
 git push origin v0.1.0
 ```
 
-The same tag push also starts the separate **Web boating / GitHub Pages** workflow,
-which builds the browser game and updates the Pages site. Complete the one-time
-[Pages setup](WEB_BUILD.md#github-pages-setup), including allowing `v*` tags
-in the deployment environment, before the first web release. The tagged commit must
-contain the web workflow and build inputs. Web deployment and native ZIP publication
-run independently; either can succeed if the other fails. All `v*` tags, including
-prereleases, update the same Pages site. The [web build guide](WEB_BUILD.md) owns its
-deployment status and verification.
-
 Alternatively, publish a release in GitHub's **Releases → Draft a new release** UI
 using a tag beginning with `v`. Publishing it triggers the same builds and automatic
 attachments. Existing tags/releases created before this workflow was present are
 not processed retroactively; create the next version from a commit containing it.
-Publishing a Release for an existing tag alone does not trigger Pages; use a new tag
-push or a manual run of the web workflow for that deployment.
 
 The version-tag path creates a draft after both platform jobs succeed, uploads all
 four assets, then publishes it. A tag containing a hyphen, such as `v0.1.0-rc.1`,
@@ -161,20 +151,20 @@ in draft if its uploads fail. Do not move an already published version tag.
 
 ## Required Winterfell cutover
 
-After native publication and Pages deployment succeed:
+After native publication succeeds:
 
 1. In `../davve-srv`, set `wake_velocity_version` in
    `ansible/host_vars/winterfell/main.yml` to the newly published tag, then commit and push.
 2. From that repository run `scripts/ansible-run.sh --limit winterfell --tags wake_velocity`.
-   This builds the authority and matching browser client before switching the room and nginx;
+   This builds the authority before switching the room and nginx;
    players briefly disconnect during the room restart.
-3. Verify the running release, active room and relay, hosted browser version, public directory
-   protocol/physics, and matching native/browser joins. Record results and limits in this
+3. Verify the running release, active room and relay, public directory
+   protocol/physics, and a matching native join. Record results and limits in this
    document, the [hosting guide](MULTIPLAYER_HOSTING.md) and `davve-srv/docs/wake-velocity.md`.
 
 A release remains incomplete until the hosted cutover is verified or its blocker is reported.
 Use the [routine role](MULTIPLAYER_HOSTING.md#routine-deployments-davve-srv), not the legacy
-standalone playbook. Keep the server and hosted browser client on the same release.
+standalone playbook.
 
 ## Downloads and trust
 

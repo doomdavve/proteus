@@ -5,11 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Prefix sdefl's three external symbols so targets that still link raylib (which bundles sdefl
-// in rcore.c) do not collide at link time while third_party/sdefl/sdefl.h stays unmodified.
-#define sdefl_bound boat_sdefl_bound
-#define sdeflate boat_sdeflate
-#define zsdeflate boat_zsdeflate
 #define SDEFL_IMPLEMENTATION
 #include "../../third_party/sdefl/sdefl.h"
 

@@ -12,9 +12,7 @@ typedef enum {
     ROW_RESUME,
     ROW_STEERING,
     ROW_CONTROLS,
-#if !defined(__EMSCRIPTEN__)
-    ROW_FULLSCREEN, // The browser owns the page's fullscreen.
-#endif
+    ROW_FULLSCREEN,
     ROW_RETURN,
     ROW_RESET,
     ROW_LEAVE,
@@ -70,18 +68,14 @@ BoatMenuChoice boat_menu_update(
             }
         }
     int selected_row = row_at(menu, menu->selected);
-#if !defined(__EMSCRIPTEN__)
     if (selected_row == ROW_FULLSCREEN && (input->left || input->right))
         activate = true;
-#endif
     if (selected_row == ROW_STEERING && (activate || input->left || input->right))
         return BOAT_MENU_STEERING;
     if (!activate)
         return BOAT_MENU_NONE;
-#if !defined(__EMSCRIPTEN__)
     if (selected_row == ROW_FULLSCREEN)
         return BOAT_MENU_FULLSCREEN;
-#endif
     return selected_row == ROW_RESUME  ? BOAT_MENU_RESUME
         : selected_row == ROW_CONTROLS ? BOAT_MENU_CONTROLS
         : selected_row == ROW_RETURN   ? BOAT_MENU_RETURN
@@ -102,11 +96,8 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
     const char *heading = networked ? "ROOM MENU" : "PAUSED";
     boat_ui_canvas_text(canvas, heading,
         (WIDTH - boat_ui_canvas_text_width(canvas, heading, 10)) / 2, top + 5, 10, palette.text);
-    static const char *labels[ROWS] = { "RESUME", "STEERING", "CONTROLS",
-#if !defined(__EMSCRIPTEN__)
-        "FULLSCREEN",
-#endif
-        "", "", "" }; // RETURN, RESET and LEAVE use the caller's labels.
+    static const char *labels[ROWS] = { "RESUME", "STEERING", "CONTROLS", "FULLSCREEN", "", "",
+        "" }; // RETURN, RESET and LEAVE use the caller's labels.
     for (int i = 0; i < row_count(menu); ++i) {
         BoatRect row = row_bounds(menu, i);
         int choice = row_at(menu, i);
@@ -125,13 +116,9 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
                 : choice == ROW_RETURN ? menu->return_label
                                        : labels[choice],
             87, (int)row.y + 2, 10, ink);
-#if !defined(__EMSCRIPTEN__)
         if (choice == ROW_FULLSCREEN)
             boat_ui_canvas_text(
                 canvas, fullscreen ? "< ON >" : "< OFF >", 162, (int)row.y + 2, 10, ink);
-#else
-        (void)fullscreen;
-#endif
         if (choice == ROW_STEERING)
             boat_ui_canvas_text(canvas, mouse_steering ? "< MOUSE >" : "< KEYBOARD >", 162,
                 (int)row.y + 2, 10, ink);

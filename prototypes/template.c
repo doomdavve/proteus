@@ -1,6 +1,7 @@
 // @NAME@: a prototype started from prototypes/template.c. See README.md for its question.
-#include "raylib.h"
+#include "tools/review_sdl_host.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,27 +14,36 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--frames") == 0)
             frames = atoi(argv[i + 1]);
 
-    SetTraceLogLevel(LOG_WARNING);
-    InitWindow(LOW_W * SCALE, LOW_H * SCALE, "@NAME@");
-    if (!IsWindowReady())
+    // A canvas of LOW_W x LOW_H; with_scene adds the game's 3D renderer.
+    ReviewSdlHost host = { 0 };
+    ReviewSdlConfig config = { .title = "@NAME@",
+        .width = LOW_W,
+        .height = LOW_H,
+        .window_width = LOW_W * SCALE,
+        .window_height = LOW_H * SCALE,
+        .with_ui = true };
+    if (!review_sdl_host_init(&host, &config)) {
+        fprintf(stderr, "@NAME@: %s\n", host.error);
         return 1; // no display
-    RenderTexture2D target = LoadRenderTexture(LOW_W, LOW_H);
-    SetTextureFilter(target.texture, TEXTURE_FILTER_POINT);
-
-    for (int frame = 0; !WindowShouldClose() && frame != frames; frame++) {
-        BeginTextureMode(target);
-        ClearBackground((Color) { 12, 24, 40, 255 });
-        DrawRectangle(frame % (LOW_W - 16), LOW_H / 2 - 8, 16, 16, (Color) { 240, 200, 80, 255 });
-        EndTextureMode();
-
-        BeginDrawing();
-        ClearBackground(BLACK);
-        // The render target is stored upside down, hence the negative source height.
-        DrawTexturePro(target.texture, (Rectangle) { 0, 0, LOW_W, -LOW_H },
-            (Rectangle) { 0, 0, LOW_W * SCALE, LOW_H * SCALE }, (Vector2) { 0, 0 }, 0, WHITE);
-        EndDrawing();
     }
-    UnloadRenderTexture(target);
-    CloseWindow();
-    return 0;
+
+    HostInput input = { 0 };
+    ProteusSdlFrameEvents events;
+    int result = 0;
+    for (int frame = 0;
+        frame != frames && proteus_sdl_shell_poll_events(&host.shell, &input, &events)
+        && !host_input_key_pressed(&input, HOST_KEY_ESCAPE);
+        frame++) {
+        BoatUiCanvas *canvas = review_sdl_host_begin_canvas(&host, (BoatColor) { 12, 24, 40, 255 });
+        if (canvas)
+            boat_ui_canvas_fill_rect_i(canvas, frame % (LOW_W - 16), LOW_H / 2 - 8, 16, 16,
+                (BoatColor) { 240, 200, 80, 255 });
+        if (!canvas || !review_sdl_host_end_canvas(&host)) {
+            fprintf(stderr, "@NAME@: %s\n", host.error);
+            result = 1;
+            break;
+        }
+    }
+    review_sdl_host_destroy(&host);
+    return result;
 }

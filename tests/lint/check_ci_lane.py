@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-REQUIRED = {"test_time", "platform_bridges", "plugin_stage_backend", "plugin_data_boundary",
+REQUIRED = {"test_time", "retired_dependencies", "plugin_stage_backend", "plugin_data_boundary",
             "boat_core_boundary", "boat_net_boundary", "boat_screenshot", "boat_outer_screenshot"}
 
 

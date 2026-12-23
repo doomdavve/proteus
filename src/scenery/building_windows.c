@@ -180,7 +180,7 @@ size_t building_windows(const BoatSceneryFacade *facade, const BoatSceneryWindow
 }
 
 // Shares of a window's width and height of the bands drawn on the glass, and their shading
-// (kept in step with window_mask in assets/shaders/waterfront_city.fs).
+// (kept in step with window_mask in assets/shaders/sdl/city.frag.hlsl).
 #define BAND_TOP 0.14f
 #define BAND_SIDE 0.08f
 #define BAND_SILL 0.08f

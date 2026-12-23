@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// Software reference 3D rasterizer (raylib-free, proteus_scene).
+// Software reference 3D rasterizer (proteus_scene).
 // Coordinate and camera convention: Y-up right-handed world space; view space has +Z forward
 // toward TARGET, +X right = normalize(up x forward), +Y up = forward x right. Perspective
 // projection uses vertical_fov (radians) and depth stores reciprocal view Z (larger is nearer).

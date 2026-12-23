@@ -12,7 +12,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if !defined(__EMSCRIPTEN__)
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOGDI
@@ -23,7 +22,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#endif
 #endif
 
 static bool sha256_nonzero(const uint8_t sha256[32])
@@ -179,7 +177,6 @@ static bool check_bundled(BoatMusicCatalog *catalog, const BoatRoomMusicRef *ref
     return false;
 }
 
-#if !defined(__EMSCRIPTEN__)
 static bool read_manifest_bytes(const char *directory, char *out, size_t capacity, size_t *out_size)
 {
     char path[1024];
@@ -343,7 +340,6 @@ static bool scan_plugins_dir(BoatMusicCatalog *catalog, const BoatRoomMusicRef *
     return found;
 #endif
 }
-#endif
 
 BoatMusicCatalogResolution boat_music_catalog_resolve(
     BoatMusicCatalog *catalog, const BoatRoomMusicRef *ref)
@@ -401,7 +397,6 @@ BoatMusicCatalogResolution boat_music_catalog_resolve(
         return out;
     }
 
-#if !defined(__EMSCRIPTEN__)
     if (scan_plugins_dir(catalog, ref, &state, &resolved)) {
         out.status = BOAT_MUSIC_CATALOG_RESOLVED;
         out.music = resolved;
@@ -409,7 +404,6 @@ BoatMusicCatalogResolution boat_music_catalog_resolve(
             ref->package_id, ref->cue_id);
         return out;
     }
-#endif
 
     if (state.saw_hash_mismatch) {
         out.status = BOAT_MUSIC_CATALOG_HASH_MISMATCH;

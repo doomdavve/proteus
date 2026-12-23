@@ -22,7 +22,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
     parser.add_argument("--output-dir", type=Path, default=Path("build/macos-package"))
-    parser.add_argument("--raylib-source", type=Path, help="Override FetchContent source location")
     parser.add_argument("--enet-source", type=Path, help="Override FetchContent source location")
     parser.add_argument("--version", default="dev", help="Release tag or development build identity")
     args = parser.parse_args()
@@ -33,7 +32,6 @@ def main():
     root = Path(__file__).resolve().parents[2]
     build = args.build_dir.resolve()
     output = args.output_dir.resolve()
-    raylib = args.raylib_source or build / "_deps/raylib-src"
     enet = args.enet_source or build / "_deps/enet-src"
     app = output / "Wake Velocity.app"
     if app.exists():
@@ -92,8 +90,8 @@ def main():
                                  contents / "MacOS" / "wake_velocity", assets / "plugins",
                                  "macos-arm64", args.version)
     shutil.copy2(build / "sdl3-LICENSE.txt", resources / "sdl3-LICENSE.txt")
-    # Nothing links raylib, but src/core/boat_math.h adapts its raymath.
-    shutil.copy2(raylib / "LICENSE", resources / "raylib-LICENSE.txt")
+    # src/core/boat_math.h adapts raylib's raymath.
+    shutil.copy2(root / "third_party/raymath/LICENSE", resources / "raylib-LICENSE.txt")
     shutil.copy2(root / "third_party/jsmn/LICENSE", resources / "jsmn-LICENSE.txt")
     shutil.copy2(root / "third_party/stb/LICENSE", resources / "stb-LICENSE.txt")
     # wake_velocity links ENet for --connect (multiplayer M3).

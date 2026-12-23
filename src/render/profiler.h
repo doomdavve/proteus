@@ -64,7 +64,4 @@ ProfilerSnapshot profiler_snapshot_ex(const Profiler *profiler, float scene_time
 void profiler_draw_canvas(BoatUiCanvas *canvas, const Profiler *profiler,
     const ProfilerSnapshot *snapshot, VirtualSize size);
 
-// Legacy raylib wrapper (implemented in proteus_render via boat_ui_canvas_rl).
-void profiler_draw(const Profiler *profiler, const ProfilerSnapshot *snapshot, VirtualSize size);
-
 #endif

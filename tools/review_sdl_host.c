@@ -1,4 +1,3 @@
-#if !defined(__EMSCRIPTEN__)
 
 #include "tools/review_sdl_host.h"
 
@@ -115,6 +114,7 @@ bool review_sdl_host_init(ReviewSdlHost *host, const ReviewSdlConfig *cfg)
         }
     }
 
+    frame_pacer_init_vsync(&host->pacer, proteus_sdl_shell_refresh_rate(&host->shell));
     host->initialized = true;
     return true;
 }
@@ -323,6 +323,56 @@ bool review_sdl_host_capture_world_image(ReviewSdlHost *host, const BoatViewStat
         host, &frame, water_mesh, flip_x, out_image, out_stats);
 }
 
+BoatUiCanvas *review_sdl_host_begin_canvas(ReviewSdlHost *host, BoatColor clear)
+{
+    if (!host || !host->ui)
+        return NULL;
+    int width, height;
+    gpu_sdl_device_logical_size(host->device, &width, &height);
+    BoatUiCanvas *canvas = gpu_sdl_device_begin_frame(host->device)
+        ? gpu_sdl_ui_begin_composite(host->ui, width, height, true, clear, GPU_SDL_UI_BLEND_ALPHA)
+        : NULL;
+    if (!canvas)
+        set_error(host, gpu_sdl_device_error(host->device));
+    return canvas;
+}
+
+bool review_sdl_host_end_canvas(ReviewSdlHost *host)
+{
+    bool ok = gpu_sdl_ui_end_composite(host->ui);
+    frame_pacer_wait(&host->pacer, review_sdl_host_now_seconds());
+    int width, height;
+    BoatUiCanvas *window
+        = gpu_sdl_ui_begin_swapchain(host->ui, true, (BoatColor) { 0, 0, 0, 255 }, &width, &height);
+    if (window) { // NULL while minimized.
+        BoatUiTexture image = gpu_sdl_ui_composite_texture(host->ui);
+        int scale = width / image.width < height / image.height ? width / image.width
+                                                                : height / image.height;
+        if (scale < 1)
+            scale = 1;
+        BoatRect all = { 0, 0, (float)image.width, (float)image.height };
+        BoatRect shown = { (float)((width - image.width * scale) / 2),
+            (float)((height - image.height * scale) / 2), (float)(image.width * scale),
+            (float)(image.height * scale) };
+        boat_ui_canvas_draw_texture(
+            window, image, all, shown, (BoatColor) { 255, 255, 255, 255 }, false);
+        ok = gpu_sdl_ui_end_swapchain(host->ui) && ok;
+    }
+    ok = gpu_sdl_device_end_frame(host->device) && ok;
+    if (!ok)
+        set_error(host, gpu_sdl_device_error(host->device));
+    return ok;
+}
+
+bool review_sdl_host_save_canvas(ReviewSdlHost *host, const char *path)
+{
+    BoatImage image = { 0 };
+    bool ok
+        = gpu_sdl_ui_readback_composite(host->ui, &image) && boat_image_save_png_file(&image, path);
+    boat_image_free(&image);
+    return ok;
+}
+
 bool review_sdl_host_poll(ReviewSdlHost *host, ProteusSdlFrameEvents *out_events)
 {
     if (!host) {
@@ -333,5 +383,3 @@ bool review_sdl_host_poll(ReviewSdlHost *host, ProteusSdlFrameEvents *out_events
 }
 
 double review_sdl_host_now_seconds(void) { return (double)proteus_sdl_clock_now_ns() * 1e-9; }
-
-#endif // !defined(__EMSCRIPTEN__)

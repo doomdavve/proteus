@@ -3,9 +3,7 @@
  * physical step is the core-only order validate_boat_core uses. W4 extends this file with
  * map/cache lifecycle checks. */
 #include "core/boat_map.h"
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
+#include "core/boat_math.h"
 #include "render/boat_view.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -35,9 +33,9 @@ static void loop_inputs(const Boat *boat, int tick, float *wheel_change, float *
 {
     float throttle = tick < 1440 ? 1 : 0;
     float wheel = tick >= 420 && tick < 1440 ? 1 : 0;
-    *wheel_change = Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1);
+    *wheel_change = boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1);
     *throttle_change
-        = Clamp((throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1);
+        = boat_clamp((throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1);
 }
 
 static void drive(BoatSession *session, int tick)
@@ -102,9 +100,7 @@ static int interleaved(void)
         CHECK(same(&solo[i], &live[i]));
     // The worlds really differ: otherwise equality would prove nothing about isolation.
     CHECK(live[0].world.water.player_wake_count > 0 && live[1].world.water.player_wake_count > 0);
-    CHECK(Vector2Distance(
-              boat_vec2_to_rl(live[0].boat.position), boat_vec2_to_rl(live[1].boat.position))
-        > 1);
+    CHECK(boat_vec2_dist(live[0].boat.position, live[1].boat.position) > 1);
     CHECK(live[2].world.definition->mapped && !live[0].world.definition->mapped);
     printf("interleaved=ok sessions=basin-calm-d3,basin-waves-current-d3,river-waves "
            "ticks=%d d3=%d,%d\n",
@@ -130,9 +126,7 @@ static int clones(void)
     CHECK(same(&original, &reference));
     CHECK(!same(&original, &clone) && clone.tick == original.tick);
     CHECK(original.world.water.player_wake_count != clone.world.water.player_wake_count
-        || Vector2Distance(
-               boat_vec2_to_rl(original.boat.position), boat_vec2_to_rl(clone.boat.position))
-            > 1);
+        || boat_vec2_dist(original.boat.position, clone.boat.position) > 1);
     puts("clone=ok");
     return 0;
 }
@@ -166,8 +160,7 @@ static int views(void)
     boat_session_respawn(&session);
     CHECK(session.tick == before.tick && boat_session_time(&session) == boat_session_time(&before));
     CHECK(memcmp(&session.world.water, &before.world.water, sizeof(session.world.water)) == 0);
-    CHECK(Vector2Equals(
-        boat_vec2_to_rl(session.boat.position), boat_vec2_to_rl(session.world.definition->spawn)));
+    CHECK(boat_vec2_equals(session.boat.position, session.world.definition->spawn));
     CHECK(memcmp(&session.presentation, &rest, sizeof(rest)) == 0);
     boat_cpu_view_destroy(&cpu_view);
     renderer3d_destroy(&renderer);
@@ -307,7 +300,7 @@ static int view_binding(void)
     boat_session_init(&other, &harbor, (BoatWater) { 0 });
     Renderer3D ra = { 0 }, rb = { 0 }, rc = { 0 };
     BoatCpuView a = { 0 }, b = { 0 }, c = { 0 };
-    size_t size = 320 * 200 * sizeof(Color);
+    size_t size = 320 * 200 * sizeof(BoatColor);
     BoatColor *first = malloc(size), *pixels = malloc(size), *harbor_pixels = malloc(size);
     CHECK(first && pixels && harbor_pixels);
     BoatCamera camera = BOAT_CAMERA_DEFAULT;
@@ -706,7 +699,6 @@ static const TestCase cases[] = {
 int main(int argc, char **argv)
 {
     test_scenery_load();
-    SetTraceLogLevel(LOG_WARNING);
     int result = test_cases_main(cases, TEST_CASE_COUNT(cases), argc, argv);
     if (!result && argc == 1)
         puts("boat_world=ok");

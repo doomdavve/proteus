@@ -4,7 +4,6 @@
 
 #include "core/boat_location.h"
 #include "render/boat_minimap.h"
-#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "scenery/boat_scenery.h"
 #include "support/boat_test_cases.h"

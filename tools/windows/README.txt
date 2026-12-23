@@ -17,8 +17,8 @@ Hosting over the internet needs UDP port forwarding or a VPN; rooms have no
 encryption or accounts.
 
 Requires Windows 10 or later and a GPU/driver supporting Direct3D 12 (feature level 11_0,
-shader model 6.0). Playing needs one with either renderer. collect-performance.bat still
-uses OpenGL 3.3. SDL3 and the MSVC runtime are linked statically.
+shader model 6.0). Playing needs one with either renderer, and so does
+collect-performance.bat. SDL3 and the MSVC runtime are linked statically.
 
 A/D or Left/Right: steer (the wheel springs back to centre when released)
 W/S, Up/Down or the scroll wheel (down: more): step thrust (4 forward / neutral / 2 reverse);
@@ -76,7 +76,7 @@ whether the problem also happens without --gpu-aa.
 Map data (c) OpenStreetMap contributors, ODbL 1.0:
 https://www.openstreetmap.org/copyright
 Source details: assets/geometry/outer/manifest.json and assets/geometry/river/manifest.json
-SDL3, raylib, GLFW, stb, jsmn, ENet, Lua and curl license notices are included alongside this file.
+SDL3, raylib (its adapted math), stb, jsmn, ENet, Lua and curl license notices are included alongside this file.
 
 Powered by SunVox (modular synth & tracker)
 Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru

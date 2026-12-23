@@ -59,8 +59,6 @@ typedef struct {
         *data_dir; // Not remembered: --data-dir for the title, so tests never use the player's.
     bool work_new; // Set by START on WORKING HARBOUR: begin a new job instead of continuing.
     char message[160]; // Shown under the menu, e.g. why the last connection ended.
-    bool touch; // Presentation override for review/captures; coarse pointers select it themselves.
-    // It is never saved: a desktop can capture the phone layout without changing its own menu.
 } BoatTitleSettings;
 
 typedef enum {
@@ -71,7 +69,7 @@ typedef enum {
 } BoatTitleChoice;
 // The CONTENT row on GOTHENBURG HARBOUR: the Långedrag voyage, Harbor life, the Grodan canal tour
 // in the Grodan with its passengers, the same tour in the player's own boat, or the working
-// harbour (cargo jobs that save themselves; native builds only).
+// harbour (cargo jobs that save themselves).
 typedef enum {
     BOAT_TITLE_OUTER_STANDARD,
     BOAT_TITLE_OUTER_HARBOR_LIFE,

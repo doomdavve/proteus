@@ -10,16 +10,15 @@
 #include "core/boat_archipelago.h"
 #include "core/boat_clock.h"
 #include "core/boat_location.h"
+#include "core/boat_math.h"
 #include "core/boat_scene_definition.h"
 #include "core/saltvik.h"
 #include "core/waterfront_route.h"
 #include "core/waterfront_service.h"
 #include "core/waterfront_traffic.h"
-#include "raylib.h"
-#include "raymath.h"
+#include "platform/boat_image.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_minimap.h"
-#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "scenery/boat_deflate.h"
 #include "scenery/boat_inflate.h"
@@ -665,8 +664,7 @@ static int lifetime(void)
         CHECK(pack.map.generation == last);
 
         boat_session_init(&session, &pack.resources, boat_water_gentle());
-        CHECK(Vector2Equals(
-            boat_vec2_to_rl(session.boat.position), boat_vec2_to_rl(pack.world.spawn)));
+        CHECK(boat_vec2_equals(session.boat.position, pack.world.spawn));
         for (int t = 0; t < 60; ++t)
             boat_session_step(&session, (BoatInput) { .throttle_rate = 1 });
         CHECK(boat_draw(&renderer, &view, pixels, WIDTH, HEIGHT, SESSION_VIEW(&session),
@@ -731,7 +729,7 @@ typedef struct {
     int crew, workers, floats, crates, panes;
     unsigned fish, drying, dry, landed, on_line;
     bool carrying;
-    Vector3 fisher, worker, crate, tail;
+    BoatVec3 fisher, worker, crate, tail;
 } LandingView;
 
 static LandingView landing_view(
@@ -739,15 +737,15 @@ static LandingView landing_view(
 {
     static WaterfrontSceneFrame frame;
     memset(&frame, 0, sizeof(frame));
-    Vector3 origin = { -berth->x, 0, berth->z };
-    boat_archipelago_evaluate(world, (BoatWater) { 0 }, boat_tick_seconds(tick),
-        boat_vec3_from_rl(origin), (BoatVec3) { 0 }, sim, &frame);
+    BoatVec3 origin = { -berth->x, 0, berth->z };
+    boat_archipelago_evaluate(
+        world, (BoatWater) { 0 }, boat_tick_seconds(tick), origin, (BoatVec3) { 0 }, sim, &frame);
     LandingView view = { 0 };
     for (int i = 0; i < frame.scenery_count; ++i) {
         Transform3D part = frame.scenery[i].transform;
         BoatVec3 size = part.scale;
-        Vector3 p = Vector3Transform(Vector3Subtract(boat_vec3_to_rl(part.position), origin),
-            MatrixRotateY(-berth->heading));
+        BoatVec3 p = boat_vec3_transform(
+            boat_vec3_sub(part.position, origin), boat_mat4_rotate_y(-berth->heading));
         p.x = -p.x; // Distance along finger, then height and distance along wharf.
         if (size.x == .02f && size.y == 1.22f && size.z == .46f && frame.scenery[i].emissive)
             ++view.panes;
@@ -760,7 +758,7 @@ static LandingView landing_view(
         if (size.x == .92f && size.z == .66f) {
             ++view.crates;
             view.crate = p;
-            if (Vector3Distance(view.worker, p) < 1)
+            if (boat_vec3_dist(view.worker, p) < 1)
                 view.carrying = true;
         }
         if (size.x == .25f && size.y == .14f) {
@@ -798,15 +796,15 @@ static int delivery(const BoatSceneBerth *berth, SaltvikConfig config, unsigned 
     for (unsigned step = 1; step <= delay + 432; ++step) {
         LandingView at = seek_landing(berth, home + step * (BOAT_TICK_HZ / 10), config);
         CHECK(at.workers == 1 && at.crew == 1 && !at.floats);
-        CHECK(Vector3Distance(prev.worker, at.worker) < .16f);
+        CHECK(boat_vec3_dist(prev.worker, at.worker) < .16f);
         CHECK(at.worker.x >= 3 && at.worker.x <= 12 && at.worker.z <= 16.1f);
         CHECK(fabsf(at.worker.z) < .01f || at.worker.x > 11);
         CHECK(fabsf(at.worker.y - 3.34f) < .01f);
         CHECK(at.crates == (step < delay + 252));
         if (at.crates)
-            CHECK(Vector3Distance(prev.crate, at.crate) < .42f);
+            CHECK(boat_vec3_dist(prev.crate, at.crate) < .42f);
         if (step >= delay + 12 && step <= delay + 182)
-            CHECK(at.fish == 3 && Vector3Distance(at.crate, at.worker) < 1);
+            CHECK(at.fish == 3 && boat_vec3_dist(at.crate, at.worker) < 1);
         if (step >= delay + 232 && step <= delay + 342)
             CHECK(at.fish == 3 && at.tail.z > 17 && at.tail.y > 3);
         prev = at;
@@ -852,7 +850,7 @@ static int landing_work(const BoatSceneBerth *berth)
     CHECK(seek_landing(berth, 27826, config).carrying);
     LandingView skipped = seek_landing(berth, 2 * SALTVIK_PERIOD + 9665, config);
     CHECK(!skipped.floats && !skipped.crew && !skipped.panes);
-    CHECK(Vector3Distance(walking.fisher, seek_landing(berth, 79560, config).fisher) < .1f);
+    CHECK(boat_vec3_dist(walking.fisher, seek_landing(berth, 79560, config).fisher) < .1f);
     // Seek both ways across the threshold, light switch and boarding plank,
     // including a day after the last sailing slot.
     for (unsigned day = 0; day <= 17; day += 17) {
@@ -880,7 +878,7 @@ static int landing_work(const BoatSceneBerth *berth)
     for (size_t i = 0; i < sizeof(idle) / sizeof(*idle); ++i) {
         LandingView at = seek_landing(berth, idle[i], config);
         CHECK(!at.crates && !at.fish && !at.floats);
-        CHECK(at.workers == 1 && Vector3Distance(rest.worker, at.worker) < .01f);
+        CHECK(at.workers == 1 && boat_vec3_dist(rest.worker, at.worker) < .01f);
     }
 
     config.seed = 1;
@@ -1518,8 +1516,7 @@ static int image(const char *path, const char *out)
         boat_session_step(&session, (BoatInput) { 0 });
     CHECK(boat_draw(&renderer, &view, pixels, WIDTH, HEIGHT, SESSION_VIEW(&session),
         &session.presentation, &session.world, BOAT_CAMERA_DEFAULT));
-    CHECK(
-        ExportImage((Image) { pixels, WIDTH, HEIGHT, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 }, out));
+    CHECK(boat_image_write_png_rgba(out, WIDTH, HEIGHT, (const uint8_t *)pixels));
     boat_session_destroy(&session);
     boat_cpu_view_destroy(&view);
     renderer3d_destroy(&renderer);
@@ -1534,7 +1531,6 @@ int main(int argc, char **argv)
         TEST_CASE(files), SLOW_CASE(truncation), SLOW_CASE(flips), SLOW_CASE(extremes),
         SLOW_CASE(sealed_flips), SLOW_CASE(random_damage), SLOW_CASE(mutations),
         SLOW_CASE(lifetime), SLOW_CASE(budget_stops), SLOW_CASE(budget) };
-    SetTraceLogLevel(LOG_WARNING);
     if (argc == 3 && !strcmp(argv[1], "--load"))
         return load_by_hand(argv[2], true);
     if (argc == 3 && !strcmp(argv[1], "--load-once"))

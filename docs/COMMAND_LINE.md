@@ -16,30 +16,26 @@ carries the details, restrictions and examples. Launching without options opens 
 directly; `--title` selects the title explicitly. The direct-launch default location is
 `basin`, while the title's default outing is Gothenburg Harbour (`outer`).
 
-## Experimental cargo toy (native)
+## Working-harbour fixture (`cargo_sandbox`, native)
 
 ```sh
-./build/cargo_sandbox
-./build/cargo_sandbox --renderer cpu
-./build/cargo_sandbox --location basin
+./build/cargo_sandbox --scenario swing --screenshot build/cargo.png
+./build/cargo_sandbox --location basin --shadow-review
 ./build/cargo_sandbox --survey
 ./build/cargo_sandbox --help
 ```
 
-This separate native S0 experiment defaults to the Eriksberg inlet on `outer`, with a small
-service crane, one crate and a borrowed deck boat. `--location basin` retains the isolated
-reference (CPU draw distance is 240 m; the GPU view uses 4500 m). `--survey` checks the mapped work site without a window. Reset is immediate and
-it saves automatically (see below), and it stays the review harness; the game runs the same session from a working-harbour package (`wake_velocity --package proteus.outer-work`). Holding Space brakes; G
-starts/cancels assisted mooring when BERTH READY appears; N cycles the guided site (the job may
-choose it) and C returns an unhooked, unlashed crate to its source pad. The HUD shows persistent throttle, the landing
-footprint/deck gap before contact and the package's job row. See the [sandbox experiment](FREE_RIDE_SANDBOX_PLAN.md#s0a-try-the-cargo-toy)
-for the first lift, controls, capture/measurement commands and current limitations.
+`cargo_sandbox` stages the session that the game plays and checks or captures it without a window;
+to play it, use the package below. Each run takes one mode. `--screenshot` draws a `--scenario`
+with the CPU renderer (240 m draw distance), without a HUD. `--survey` checks the mapped work
+sites. `--resume-check`, `--save-now`, `--autosave-check` and `--scene-check` serve the save tests.
+The default location is `outer`; `--location basin` is the isolated reference. A save is used only
+when `--save FILE` or `--data-dir DIR` names one.
 
-`--shadow-review` is a developer-only, virtual-clock footprint visibility check (use
-`--location basin --renderer cpu` for display-free checks, or `--renderer gpu` with a
-desktop context). With `--screenshot FILE` it saves only the first failing frame; no image
-is written on success. `--scenario shadow-bow` and `shadow-water` show normal-colour
-wave-phase regression fixtures. See the [shadow correction](FREE_RIDE_SANDBOX_PLAN.md#s0b-wave-phase-shadow-correction).
+`--shadow-review` checks on a virtual clock that the crate's landing shadow stays visible. With
+`--screenshot FILE` it saves only the first failing frame. `--scenario shadow-bow` and
+`shadow-water` show the wave-phase regression cases. See the
+[shadow correction](FREE_RIDE_SANDBOX_PLAN.md#s0b-wave-phase-shadow-correction).
 
 ## Working harbour in the game (a package, native)
 
@@ -243,8 +239,6 @@ by slot. `--soundtrack auto|off` selects local music (default `auto`): the
 room's, plugin's or world's own cue, else A little boat. The retired names `a-little-boat` and
 `acid-wake` still work as `auto`, with a notice. `--mouse-steering`
 starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md).
-Browser packaging includes the required SunVox runtime and notices from the configured SDK;
-`tools/package_web.py --sunvox-sdk DIR` overrides that path. See [music setup](MUSIC.md#sunvox-build-dependency).
 
 ### Bundled packages
 
@@ -260,8 +254,7 @@ default for the basin and `archipelago` is free boating, for `outer` the Långed
 `--course` the basin time trial. `--package ID` selects another bundled package, which must
 belong to the session's location and mode (for example `proteus.harbor-life` on `outer`).
 Launching a package starts no Lua VM, polls no files and shows no authoring panel. There is no
-compiled-content switch: every solo session takes this path. Browser solo sessions use the same
-catalog, built into the game Wasm; rooms receive their definition as data. An unknown ID, or a
+compiled-content switch: every solo session takes this path. Rooms receive their definition as data. An unknown ID, or a
 package for another location, fails with an explicit message. The title's single-player
 panel selects Standard, Harbor life, the Grodan tour or the canal tour for `outer` on native and
 web builds. Both tours are `proteus.grodan`: the Grodan tour always uses the Grodan, as
@@ -294,8 +287,7 @@ events and command traces. Ticks default to 120/360, within 0..72000. See the
 [migration/review contract](PLUGIN_API.md#live-migration-and-review-p33b) for inputs and limits.
 
 CLI voyage, free and course packages select their own location and run in native solo play.
-The browser offers [descriptor source bundles](PLUGIN_API.md#browser-source-bundles-p43)
-through its PLUGIN VOYAGE panel, including free/course kinds and authored scenes. Saving
+Saving
 reloads the package; F5 reloads now, F6 undoes/discards and F7 applies a pending migration or restart.
 Invalid edits leave the running descriptor intact. Packaged plugin examples live under
 `assets/plugins/`; copy one somewhere writable to edit it. Packages also ship the
@@ -308,8 +300,7 @@ Eriksberg marina berths; a layout change is live when the boat is clear of the n
 ### Live console
 
 In native solo free boating and voyages, including release builds, press `` ` ``, `F2` or the
-world-1 key (`§` on some macOS ISO keyboards). Desktop browsers with a physical keyboard also
-offer it; touch-only phones do not. A plain line edits the package's `def` table; `=`
+world-1 key (`§` on some macOS ISO keyboards). A plain line edits the package's `def` table; `=`
 starts a read-only query; `/` starts a command. The simulation keeps running with a neutral helm.
 The first opening shows the build version and quick help. `/help` explains commands and
 `/help status` explains one. Ctrl/Cmd+C copies the latest command and output; add Shift for all
@@ -329,7 +320,7 @@ The first edit moves a bundled session to authoring; the catalog's embedded sour
 Each edit is composed as one entry and evaluated in the isolated worker, so Lua never runs on the
 game thread and the boat is never moved. Layout edits install live when the hull is clear and are
 otherwise held until it is. `/save DIR` writes a complete package and refuses a non-empty directory
-that is not this session's package; in the browser the same command downloads a source bundle. See the
+that is not this session's package. See the
 [console contract](PLUGIN_API.md#live-console-and-command-layer-pc) for the command list and limits.
 `--plugin-bridge DIR` exposes the same lines as `plugin_author.py live-console --line TEXT`, and
 holds saved plugin files until F5 or a tool stages them ([agent workspaces](PLUGIN_API.md#agent-workspaces)).
@@ -389,7 +380,7 @@ solo path rather than the local authority. `wake_velocity` rejects these options
 
 Their historical behavior, restrictions and measurements live in the
 [wake rewrite plan](WAKE_REWRITE_PLAN.md), [field results](WAKE_CANDIDATE_RESULTS.md)
-and [arcade object results](WAKE_OBJECT_RESULTS.md). Field mode is unavailable in browsers.
+and [arcade object results](WAKE_OBJECT_RESULTS.md).
 
 ## Rendering, captures and profiling
 
@@ -420,24 +411,22 @@ fixed-lighting option the same hour can be captured at different moments:
 ```
 
 `boat_water_review` provides `--check` (route checks), `--stress-state`, `--benchmark PREFIX`
-(`--renderer gpu|sdl --aa off|4x4`), `--lighting-qualify PREFIX`, and the 12 `--check-*` GPU
-diagnostics (`--renderer gpu|sdl`); unused capture/clip modes (`--output`, `--review`, `--compare`,
-`--geometry`, `--history-clip`, `--place-clip`) were removed. `gpu_fixture` and `title_backdrop`
-also accept `--renderer gpu|sdl` on native builds.
+(`--aa off|4x4`), `--lighting-qualify PREFIX` and the eight `--check-CASE` renderer checks
+([testing guide](TESTING.md)). `gpu_fixture` draws a fixed city view and `title_backdrop` the title's
+river view. Since 2026-12-23 the checks, benchmark and these two tools always use the game's `SDL_GPU`
+renderer, and none takes `--renderer`.
 
 `boat_water_review --lighting-qualify PREFIX` is the bounded T2c developer audit. It draws the
 same full physical trajectory twice with production scene drawing: once holding
 `--lighting-hour` and once sampling the virtual 900 s cycle (`0..900` inclusive). It defaults to
 241 measured samples (`--lighting-samples` accepts 25..3601), excludes a separate eight-frame
-warmup, and writes `PREFIX.json` plus `PREFIX.csv` with per-frame hour, simulation, submission,
-presentation, frame and actual `GL_TIME_ELAPSED` where available, plus CPU sky/reference/cache
-counters and GPU counters. It never sleeps or advances the game clock; pose ticks are independent
-of the light. The CPU renderer supports only its existing 320x200 low, non-HDR path; use
-`--renderer gpu --resolution high --hdr on` for those presets. Reports contain no pass/fail
-timing threshold.
+warmup, and writes `PREFIX.json` plus `PREFIX.csv` with per-frame hour, simulation, drawing and frame
+times and the sky, reference and cache counters. It never sleeps or advances the game clock; pose ticks
+are independent of the light. It draws with the CPU renderer at 320x200 only. Reports contain no
+pass/fail timing threshold.
 
 ```sh
-./build/boat_water_review --lighting-qualify build/lighting-qualify --renderer cpu \
+./build/boat_water_review --lighting-qualify build/lighting-qualify \
   --scenario stress --lighting-samples 25 --waves
 ```
 
@@ -504,17 +493,13 @@ They leave automatic fallback enabled and have no effect on Classic.
 ./build/wake_velocity --location outer --gpu-aa --screenshot build/outer-gpu.png --time 3
 ./build/wake_velocity --no-audio --title --screenshot build/title.png
 ./build/wake_velocity --no-audio --title --screenshot build/graphics.png --graphics --resolution 2x
-./build/wake_velocity --title --touch-menu
-./build/wake_velocity --title --screenshot build/title-touch.png --touch-menu
 ./build/wake_velocity --title --screenshot build/title-save.png --content working-harbour --data-dir build/work-profile --save-mode new --ask
 ./build/wake_velocity --renderer cpu --replay build/my-run.run --screenshot build/replay.png --time 5
 ```
 
 Title captures follow the saved RESOLUTION unless overridden by `--resolution low|2x|high`.
 Use `--graphics` to capture GRAPHICS or `--nordic` for its Nordic submenu. Desktop captures are 320×200 at LOW
-and 1280×800 at 2X or HIGH. `--touch-menu` forces the large-row touch title for native
-review and writes a 320×692 portrait capture; browsers select it themselves on a coarse pointer.
-The desktop 320×200 composition is unchanged. See [the touch menu plan](TOUCH_MENU_PLAN.md).
+and 1280×800 at 2X or HIGH.
 
 Screenshots use a deterministic scripted drive, not interactive elapsed time. `--time`
 selects simulated seconds: 0–60 normally, or 0–600 for replay, clamped to its finish.
@@ -567,7 +552,7 @@ authority and client in the game process, live, under `--demo` and in `--screens
 (whose scripted drive runs on virtual time); the time trial's course, recording, best selection
 and practice latch run on the authority, and its best and last runs are saved after the frame as
 before. Replay viewing is client-side (`--replay` opens no local session; the L/B keys pause the
-attempt's ticks). The developer studies, voyages, working-harbour packages, rooms and the browser keep the direct
+attempt's ticks). The developer studies, voyages, working-harbour packages and rooms keep the direct
 session path. At exit the game
 prints a `Local session:` line with its generation, ticks, chunks and restarts.
 
@@ -699,28 +684,5 @@ definition revisions keep simulation running until resolved. `--seconds`, `--tic
 `--record` and scripted runs keep advancing when empty.
 
 For joining and firewall guidance see [multiplayer](PLAYING.md#multiplayer). For internet
-and browser endpoint operation see [hosting](MULTIPLAYER_HOSTING.md) and
-[WebRTC rooms](WEB_BUILD.md#webrtc-rooms). Wire layout belongs to the
+rooms see [hosting](MULTIPLAYER_HOSTING.md). Wire layout belongs to the
 [protocol reference](MULTIPLAYER_PROTOCOL.md).
-
-## Experimental CPU wake basin tool
-
-`wake_transport_basin` is a separate research executable; these options do not belong to
-`wake_velocity`. It always uses CPU rendering and rejects `--renderer gpu`.
-
-```sh
-./build-release/wake_transport_basin --mode spread
-./build-release/wake_transport_basin --mode baseline
-./build-release/wake_transport_basin --demo --frames 600
-./build-release/wake_transport_basin --screenshot build-release/wake-basin.png --ticks 720
-```
-
-`--mode baseline|spread` starts the chosen evaluator (default spread). `--demo` supplies scripted
-controls; `--frames N` closes a windowed run after N frames. `--screenshot FILE --ticks N` or
-`--capture EXISTING_DIR --ticks N` drives a display-free script; capture writes a PNG every
-12 ticks (10 Hz). `--encounter gap12|gap50|eight-trough` selects a frozen receiver fixture and
-requires screenshot/capture with at most 240 ticks, keeping the view near the rendered basin.
-`--screen CSV` writes paired hull outcomes; `--check` runs private adapter/replay checks.
-See [trial controls](PLAYING.md#experimental-wake-research-basin) and
-[reproduction commands](TESTING.md#experimental-cpu-basin-trial-r2b). Changed curved handling
-remains experimental; no geometry or production GPU/network integration is selected.

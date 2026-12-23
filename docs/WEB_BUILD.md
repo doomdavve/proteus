@@ -1,6 +1,12 @@
-# Browser boating build
+# Browser boating build (retired)
 
-## Current status
+**Retired 2026-12-23.** [RE5.2](RAYLIB_EXIT_PLAN.md) removed the browser client with the OpenGL renderer it
+used. The pages on GitHub and Winterfell stay at v0.0.33 and get no updates. Nothing below can be
+built from this tree; the last commit with the sources is `1bf8cf6b`, where they no longer built; the
+v0.0.33 tag has the sources those pages came from. A new client would use WebGPU: see the upstream state in the
+[raylib exit plan](RAYLIB_EXIT_PLAN.md). The rest of this file is history.
+
+## Status before removal
 
 The browser enters the shared Wake Velocity title after the page's PLAY gesture. On a coarse
 pointer the title itself becomes a full-viewport touch menu with at least 48-pixel rows and
@@ -480,7 +486,7 @@ checks both shortcut and menu reset messages explicitly before asserting two com
 ## Build and deployment
 
 Install CMake 3.24+, Python 3 and the official Emscripten SDK. The toolchain is pinned in
-[web/emsdk-version](../web/emsdk-version); the workflow also pins the official SDK checkout.
+web/emsdk-version; the workflow also pins the official SDK checkout.
 Keep SDK updates coordinated with browser smoke checks. With an SDK checkout at `../emsdk`,
 run from the repository root:
 
@@ -526,7 +532,7 @@ deployments), as described in GitHub's
 
 [CMakeLists.txt](../CMakeLists.txt) defines the same boat executable and static boating
 libraries for both platforms. Emscripten selects raylib 6.0's `PLATFORM=Web`, OpenGL ES 3.0,
-and a static library, then [cmake/Web.cmake](../cmake/Web.cmake) configures the web-only
+and a static library, then cmake/Web.cmake configures the web-only
 output and applies its size optimization to the executable and each boating library. Native
 validators and studies are excluded from web configuration.
 No CTest executables are run as web programs.
@@ -576,7 +582,7 @@ The arcade object default and D3 selector share the existing browser launcher.
   are asynchronous; closing immediately after finishing can lose a pending write. Storage
   denial during restoration is reported on the page and gameplay can continue. Browser
   quota/eviction/private-mode policy can still prevent durable saves; these are not backups.
-- **Delivery:** [tools/package_web.py](../tools/package_web.py) hashes the actual JS/Wasm/data
+- **Delivery:** tools/package_web.py hashes the actual JS/Wasm/data
   bytes and writes the URL mapping into `index.html`. Relative URLs work under a repository
   Pages subpath. There is no service worker or preload cache. Only the generated `site/`
   directory is published; raylib's license is included. SDK/build/cache files stay local.
@@ -740,7 +746,7 @@ one complete SDP offer/answer after ICE gathering. Secure-page deployment needs 
 operated WSS/TLS endpoint (for example, a reverse proxy to this signaling listener), a reachable
 authority and a tested ICE route. `--ice-server URL` configures the native endpoint, and `--ice-server-file PATH` reads the
 same URL from a file so a TURN credential stays out of the process list; the
-`boatIceServers` array in [index.html](../web/index.html) configures browser STUN/TURN servers
+`boatIceServers` array in index.html configures browser STUN/TURN servers
 using standard `RTCIceServer` objects. Winterfell's separate operator deployment configures
 browser STUN and a private native TURN client; its [guide](MULTIPLAYER_HOSTING.md) owns the
 internet-path evidence. There is no bundled public server, TURN credential
@@ -822,7 +828,7 @@ Native regression and final browser input results are recorded at handoff below.
 
 Historical control implementation in `boat-marine-hud` (propulsion superseded by pedals): captured relative mouse steering, held
 wheel state and scroll thrust share the native C controllers. The browser adapter lives in
-[mouse_controls.js](../web/mouse_controls.js), installed by `runtime.js` and linked before it
+mouse_controls.js, installed by `runtime.js` and linked before it
 through `Web.cmake`. It requests capture directly from M/canvas-click gestures, waits for actual
 `pointerlockchange`, and falls back to keyboard mode with a visible message if capture fails.
 Browser Escape can bypass game key events, so external unlock is handled independently and

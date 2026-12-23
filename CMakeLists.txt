@@ -17,7 +17,7 @@ option(PROTEUS_WEBRTC "Build the optional native browser multiplayer endpoint" O
 if(PROTEUS_WEBRTC)
   enable_language(CXX)
 endif()
-if(APPLE AND NOT EMSCRIPTEN)
+if(APPLE)
   enable_language(OBJC)
 endif()
 
@@ -31,45 +31,16 @@ set(PROTEUS_ARCHIPELAGO_BAKE_DIR "" CACHE PATH "Archipelago bake to compile in (
 option(PROTEUS_GPU_TESTS "Enable GPU-context CTest cases" OFF)
 option(PROTEUS_OPTIMIZE_TESTS "Optimize numerical validators in Debug, retaining assertions" ON)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN)
-  # GLFW selects native Wayland in Wayland sessions, with X11 available for X11 desktops.
-  # Keep these cache options overridable for builds targeting only one window system.
-  option(GLFW_BUILD_WAYLAND "Build support for Wayland" ON)
-  option(GLFW_BUILD_X11 "Build support for X11" ON)
-endif()
-
-if(EMSCRIPTEN)
-  set(PLATFORM Web CACHE STRING "" FORCE)
-  set(OPENGL_VERSION "ES 3.0" CACHE STRING "" FORCE)
-  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-endif()
-
 # Round every float operation separately on every platform. Clang fuses multiply-adds on ARM by
-# default, which changed map and scenery digests between macOS and x86 Linux. Set before raylib
-# so its compiled raymath rounds like the inline copies in our validators.
+# default, which changed map and scenery digests between macOS and x86 Linux. Set before
+# the dependencies so everything in the build rounds alike.
 add_compile_options($<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-ffp-contract=off>)
 
 include(cmake/Sanitize.cmake) # Opt-in -DPROTEUS_SANITIZE=address,undefined; before the dependencies.
 include(cmake/Hardening.cmake) # Linux exploit-mitigation flags; before the dependencies.
 
 include(FetchContent)
-set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(
-  raylib
-  GIT_REPOSITORY https://github.com/raysan5/raylib.git
-  GIT_TAG 6.0
-  GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(raylib)
-
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
-  include(cmake/PatchGlfwWayland.cmake)
-  proteus_patch_glfw_wayland("${raylib_SOURCE_DIR}/src/external/glfw/src/wl_init.c")
-endif()
-
-if(NOT EMSCRIPTEN)
-  include(cmake/Sdl3.cmake)
-endif()
+include(cmake/Sdl3.cmake)
 
 if(APPLE)
   link_libraries("-framework Accelerate") # Double cosine backend; portable FFT elsewhere.
@@ -82,17 +53,15 @@ set(PROTEUS_WARNINGS $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wped
 add_compile_options($<$<COMPILE_LANG_AND_ID:C,MSVC>:/experimental:c11atomics>)
 
 # Imported targets are directory-scoped: find them here so the game and its tests see them.
-if(NOT EMSCRIPTEN)
-  find_package(CURL REQUIRED)
-  find_package(Threads REQUIRED)
-endif()
+find_package(CURL REQUIRED)
+find_package(Threads REQUIRED)
 
 # Executables and libraries keep landing in the build directory's root, as tests,
 # scripts and packaging expect (multi-config generators add the configuration).
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
-include(cmake/SunVox.cmake) # Mandatory pinned SDK, shared by native and web packaging.
+include(cmake/SunVox.cmake) # Mandatory pinned SDK.
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -110,12 +79,6 @@ add_subdirectory(src/music)
 add_subdirectory(src/net)
 add_subdirectory(apps/wake_velocity)
 add_subdirectory(tools)
-
-if(EMSCRIPTEN)
-  include(cmake/Web.cmake)
-  return() # Desktop studies and CTest tools remain native targets.
-endif()
-
 add_subdirectory(apps/boat_server)
 add_subdirectory(apps/cargo_sandbox)
 add_subdirectory(prototypes)
@@ -142,8 +105,6 @@ enable_testing()
 
 include(cmake/CaseTests.cmake)
 
-find_program(PROTEUS_NODE_EXECUTABLE node)
-
 if(PROTEUS_WEBRTC)
   include(cmake/WebRTC.cmake)
 endif()
@@ -163,8 +124,7 @@ set(PROTEUS_SLOW_TESTS
   cargo_sandbox_jetty-approach_screenshot cargo_sandbox_jetty-delivered_screenshot
   cargo_sandbox_site cargo_sandbox_outer_left_screenshot cargo_sandbox_outer_right_screenshot
   release_command
-  wake_research_contract wake_research_encounters wake_research_coverage wake_research_scene
-  wake_geometry_contract wake_capture_contract wake_transport_contract wake_transport_basin_contract
+  wake_research_encounters wake_research_coverage wake_turn_probes
   boat_audio_is_valid
   boat_banking_presentation boat_benchmark_contract boat_clock_soak_smoke boat_combat
   boat_lighting_qualification_contract
@@ -243,7 +203,7 @@ include(cmake/CI.cmake)
 # Debug wake_velocity also runs optimized boat code. Turn this off for instruction-by-instruction
 # debugging of these executables and libraries.
 if(PROTEUS_OPTIMIZE_TESTS)
-  foreach(target proteus_boat_core proteus_scene proteus_render proteus_boat_session proteus_boat_drive
+  foreach(target proteus_boat_core proteus_scene proteus_boat_session proteus_boat_drive
       validate_boat validate_boat_banking validate_boat_turn_entry
       validate_boat_environment validate_boat_replay boat_water_review wake_objects_review
       validate_boat_clock validate_boat_world validate_boat_core validate_boat_map

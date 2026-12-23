@@ -393,10 +393,6 @@ bool wake_sdl_renderer_draw_scene(WakeSdlRenderer *r, const BoatViewState *view,
     if (!r || !r->scene || !view || !presentation || !world) {
         return false;
     }
-    if (world->water.object_sample) {
-        fprintf(stderr, "SDL GPU renderer: the water surface has no matching shader recipe.\n");
-        return false;
-    }
     bool mapped = world->definition->mapped;
     const BoatMapDescription *map = world->definition->map;
     uint64_t generation = boat_map_generation(map);

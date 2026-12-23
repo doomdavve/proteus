@@ -3,7 +3,7 @@
 // PC (docs/PLUGIN_DEFAULT_PLAN.md): the live console and tool bridge's one command layer.
 // A line is an edit of `def`, a read-only `=` query, or a `/` command. Edits are composed as one
 // immutable entry file and submitted through the isolated staging worker; nothing here runs Lua
-// on the game thread, writes the live world, or moves the boat. No raylib and no file access:
+// on the game thread, writes the live world, or moves the boat. No file access:
 // saving is a caller-supplied operation.
 #include "wake_velocity/wake_velocity_plugin.h"
 
@@ -18,8 +18,8 @@ typedef bool (*WakeCommandSave)(
 
 // A host request: `/work NAME [ARGUMENT]` (the working harbour's developer tools). True when the
 // host took it; MESSAGE is then the one result line, else the reason.
-typedef bool (*WakeCommandWork)(void *context, const char *name, const char *argument,
-    char *message, size_t capacity);
+typedef bool (*WakeCommandWork)(
+    void *context, const char *name, const char *argument, char *message, size_t capacity);
 
 typedef struct {
     WakeCommandPrint print;

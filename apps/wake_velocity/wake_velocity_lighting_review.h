@@ -14,8 +14,7 @@
 // frames without allocating, and writes one CSV at end().
 //
 // Zero-initialize the handle before use. A NULL handle makes begin() fail; an inactive handle makes
-// frame() a no-op and end() succeed without doing anything. Native only: the browser returns
-// false from begin() and writes nothing.
+// frame() a no-op and end() succeed without doing anything.
 typedef struct {
     void *state;
 } WakeLightingReview;

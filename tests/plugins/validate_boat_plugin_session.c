@@ -14,7 +14,6 @@
 #include "plugins/boat_plugin_image.h"
 #include "plugins/boat_plugin_load.h"
 #include "plugins/boat_plugin_lua.h"
-#include "raylib.h"
 #include "session/boat_session.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_cases.h"
@@ -701,7 +700,8 @@ static int location_checks(void)
     bool found = false;
     for (int r = 10; r <= 70 && !found; r += 10)
         for (int a = 0; a < 36 && !found; ++a) {
-            edge = (BoatVec2) { 3600 + r * cosf(a * PI / 18), -3370 + r * sinf(a * PI / 18) };
+            edge = (BoatVec2) { 3600 + r * cosf(a * BOAT_PI / 18),
+                -3370 + r * sinf(a * BOAT_PI / 18) };
             edge = (BoatVec2) { roundf(edge.x), roundf(edge.y) };
             found = !boat_map_water(map, edge, 20);
         }

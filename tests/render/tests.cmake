@@ -1,12 +1,12 @@
 # tests/render: registered from tests/tests.cmake in the project root's directory scope.
 
 add_executable(validate_boat_flag tests/render/validate_boat_flag.c)
-target_link_libraries(validate_boat_flag PRIVATE proteus_render)
+target_link_libraries(validate_boat_flag PRIVATE proteus_scene)
 target_compile_options(validate_boat_flag PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_flag_cloth COMMAND validate_boat_flag)
 add_executable(validate_cargo_decal tests/render/validate_cargo_decal.c)
-target_link_libraries(validate_cargo_decal PRIVATE proteus_render)
+target_link_libraries(validate_cargo_decal PRIVATE proteus_scene)
 target_compile_options(validate_cargo_decal PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME cargo_shadow_geometry COMMAND validate_cargo_decal)
 add_test(NAME boat_lighting_qualification_contract COMMAND ${Python3_EXECUTABLE}
@@ -15,19 +15,19 @@ add_test(NAME boat_lighting_qualification_contract COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(boat_lighting_qualification_contract PROPERTIES LABELS "cpu;slow"
   TIMEOUT 240)
 add_executable(validate_boat_skin tests/render/validate_boat_skin.c)
-target_link_libraries(validate_boat_skin PRIVATE proteus_render)
+target_link_libraries(validate_boat_skin PRIVATE proteus_scene)
 target_compile_options(validate_boat_skin PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_skin COMMAND validate_boat_skin)
 set_tests_properties(boat_skin PROPERTIES LABELS "render;cpu")
 
 add_executable(validate_boat_minimap tests/render/validate_boat_minimap.c)
-target_link_libraries(validate_boat_minimap PRIVATE proteus_render)
+target_link_libraries(validate_boat_minimap PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_boat_minimap PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_minimap COMMAND validate_boat_minimap)
 set_tests_properties(boat_minimap PROPERTIES PASS_REGULAR_EXPRESSION "boat_minimap=ok")
 # Adventure A2.5: the local view's queries, tiles and water do not grow with distant map.
 add_executable(validate_boat_map_scaling tests/render/validate_boat_map_scaling.c)
-target_link_libraries(validate_boat_map_scaling PRIVATE proteus_render)
+target_link_libraries(validate_boat_map_scaling PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_boat_map_scaling PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_map_scaling COMMAND validate_boat_map_scaling)
 set_tests_properties(boat_map_scaling PROPERTIES PASS_REGULAR_EXPRESSION "boat_map_scaling=ok")
@@ -43,13 +43,13 @@ target_compile_options(validate_waterfront_actors PRIVATE
 add_test(NAME waterfront_actors COMMAND validate_waterfront_actors)
 
 add_executable(validate_city_dressing tests/render/validate_city_dressing.c)
-target_link_libraries(validate_city_dressing PRIVATE proteus_render)
+target_link_libraries(validate_city_dressing PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_city_dressing PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
 )
 add_test(NAME city_dressing COMMAND validate_city_dressing)
 add_executable(validate_harbor_view tests/render/validate_harbor_view.c)
-target_link_libraries(validate_harbor_view PRIVATE proteus_render)
+target_link_libraries(validate_harbor_view PRIVATE proteus_scene)
 target_compile_options(validate_harbor_view PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME harbor_view COMMAND validate_harbor_view)
 set_tests_properties(harbor_view PROPERTIES LABELS "cpu;quick")
@@ -74,7 +74,7 @@ target_compile_options(validate_waterfront_lighting PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lighting COMMAND validate_waterfront_lighting)
 add_test(NAME waterfront_lighting_sky COMMAND validate_waterfront_lighting --sky-check)
 add_executable(validate_boat_screen tests/render/validate_boat_screen.c)
-target_link_libraries(validate_boat_screen PRIVATE proteus_render)
+target_link_libraries(validate_boat_screen PRIVATE proteus_scene)
 target_compile_options(validate_boat_screen PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_screen COMMAND validate_boat_screen)
 add_executable(validate_waterfront_grade tests/render/validate_waterfront_grade.c)
@@ -95,51 +95,15 @@ if(PROTEUS_GPU_TESTS)
   add_test(NAME boat_environment_gpu_screenshot COMMAND wake_velocity --current --crossing-wake
     --waves --gpu-aa --time 9 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/boat-environment-gpu.png)
   set_tests_properties(boat_environment_gpu_screenshot PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME boat_environment_gpu COMMAND validate_boat_environment --gpu)
-  set_tests_properties(boat_environment_gpu PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME gpu_water_surface COMMAND boat_water_review --check-gpu)
-  set_tests_properties(gpu_water_surface PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME gpu_view_binding COMMAND boat_water_review --check-gpu-views)
-  set_tests_properties(gpu_view_binding PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  # Adventure A2.3: per-tile culling draws the same GPU and CPU pixels as drawing every tile.
-  add_test(NAME tile_culling COMMAND boat_water_review --check-culling)
-  set_tests_properties(tile_culling PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "tile_culling=ok")
-  # Graphics G2b: turning changes no detail level, and crossing the band out and back ends even.
-  add_test(NAME detail_transitions COMMAND boat_water_review --check-detail)
-  set_tests_properties(detail_transitions PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "detail_check=ok")
-  # Graphics G5a: high resolution, HDR bloom and fallback, preset changes and the HUD overlay.
-  add_test(NAME presentation COMMAND boat_water_review --check-presentation)
-  set_tests_properties(presentation PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "presentation=ok")
-  # Graphics G5b: clustered lights match every light tested everywhere, and the fallback.
-  add_test(NAME light_clusters COMMAND boat_water_review --check-light-clusters)
-  set_tests_properties(light_clusters PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "light_clusters=ok")
-  # Graphics G1: scalar and instanced objects draw the same bytes in every pass.
-  add_test(NAME instancing_parity COMMAND boat_water_review --check-instancing)
-  set_tests_properties(instancing_parity PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "instancing_parity=ok")
-  # Graphics G3a: the stamped wake field against the analytic pieces, lifecycle and switch.
-  add_test(NAME wake_stamp COMMAND boat_water_review --check-wake-stamp)
-  set_tests_properties(wake_stamp PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "wake_stamp=ok")
-  # Graphics G3b: foam history and ripples: replay, pause, catch-up, resets, scroll, stability.
-  add_test(NAME water_history COMMAND boat_water_review --check-water-history)
-  set_tests_properties(water_history PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "water_history=ok")
-  # Graphics G4: the opaque depth copy shades quay water, only lightens, and falls back; the
-  # outer map binds its water atlas.
-  add_test(NAME scene_depth COMMAND boat_water_review --check-scene-depth)
-  set_tests_properties(scene_depth PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "scene_depth=ok")
-  add_test(NAME gpu_view_lifecycle COMMAND boat_water_review --check-gpu-lifecycle)
-  set_tests_properties(gpu_view_lifecycle PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  # G5g: the water a GPU binds for the compiled and for run-time worlds is the world's own.
-  add_test(NAME gpu_world_agreement COMMAND boat_water_review --check-gpu-world)
-  set_tests_properties(gpu_world_agreement PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu
-    PASS_REGULAR_EXPRESSION "gpu_world=ok")
+  # The renderer the game uses: each case also repeats a basin, river, Nordic, history, HDR, AA and
+  # rearview pass.
+  foreach(case light-clusters water-history scene-depth wake-stamp culling detail presentation
+      lifecycle)
+    string(REPLACE "-" "_" name ${case})
+    add_test(NAME sdl_water_${name} COMMAND boat_water_review --check-${case})
+    set_tests_properties(sdl_water_${name} PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+      PASS_REGULAR_EXPRESSION "sdl_water_${case}=ok")
+  endforeach()
   add_test(NAME boat_river_benchmark_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/render/validate_boat_water_benchmark.py
     $<TARGET_FILE:boat_water_review>)
@@ -190,13 +154,14 @@ if(PROTEUS_GPU_TESTS)
     PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
   set_tests_properties(boat_gpu_screenshot boat_gpu_aa_screenshot boat_wave_gpu_screenshot
     PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
-  add_test(NAME gpu_surface_materials COMMAND gpu_fixture --city --check)
-  set_tests_properties(gpu_surface_materials PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu)
+  add_test(NAME sdl_city_fixture COMMAND gpu_fixture --city --check)
+  set_tests_properties(sdl_city_fixture PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "gpu_fixture=ok")
 endif()
 
 # TW4b: the chase camera keeps out of a generated world's land.
 add_executable(validate_boat_camera tests/render/validate_boat_camera.c)
-target_link_libraries(validate_boat_camera PRIVATE proteus_render)
+target_link_libraries(validate_boat_camera PRIVATE proteus_scene)
 target_compile_options(validate_boat_camera PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_camera COMMAND validate_boat_camera)
 set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"
@@ -212,28 +177,34 @@ set_tests_properties(waterfront_detail PROPERTIES LABELS "render;cpu;quick"
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   PASS_REGULAR_EXPRESSION "waterfront_detail=ok")
 
-if(NOT EMSCRIPTEN)
-  # RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
-  add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check
-    --root ${CMAKE_CURRENT_SOURCE_DIR})
-  set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
-    PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
-
-  # RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
-  add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
-  add_dependencies(validate_gpu_sdl proteus_assets)
-  target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
-  target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
-  target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
-  add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
-  set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+# RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
+add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check
+  --root ${CMAKE_CURRENT_SOURCE_DIR})
+set_tests_properties(sdl_shaders_manifest PROPERTIES LABELS "render;cpu;quick"
+  PASS_REGULAR_EXPRESSION "sdl_shaders_manifest=ok")
+# RE3.2-RE3.3: display-free SDL_GPU math/packing/batching/shader/viewport/timer tests + live Metal check.
+add_executable(validate_gpu_sdl tests/render/validate_gpu_sdl.c)
+add_dependencies(validate_gpu_sdl proteus_assets)
+target_include_directories(validate_gpu_sdl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/apps)
+target_link_libraries(validate_gpu_sdl PRIVATE proteus_gpu_sdl proteus_sdl_shell)
+target_compile_options(validate_gpu_sdl PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME gpu_sdl COMMAND validate_gpu_sdl)
+set_tests_properties(gpu_sdl PROPERTIES LABELS "render;cpu;quick"
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
+# The drawn ambient sea against the CPU sea that moves the boat.
+add_executable(validate_gpu_sdl_sea tests/render/validate_gpu_sdl_sea.c)
+target_link_libraries(validate_gpu_sdl_sea PRIVATE proteus_gpu_sdl proteus_sdl_shell
+  SDL3::SDL3-static)
+target_compile_options(validate_gpu_sdl_sea PRIVATE ${PROTEUS_WARNINGS})
+if(PROTEUS_GPU_TESTS)
+  add_test(NAME gpu_sdl_sea COMMAND validate_gpu_sdl_sea)
+  set_tests_properties(gpu_sdl_sea PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    PASS_REGULAR_EXPRESSION "gpu_sdl=ok")
-  if(PROTEUS_GPU_TESTS)
-    add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
-    set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-      PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
-  endif()
+    PASS_REGULAR_EXPRESSION "gpu_sdl_sea=ok")
+  add_test(NAME gpu_sdl_window COMMAND validate_gpu_sdl --window)
+  set_tests_properties(gpu_sdl_window PROPERTIES LABELS "gpu" RESOURCE_LOCK gpu TIMEOUT 30
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
 endif()

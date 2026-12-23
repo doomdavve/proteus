@@ -14,7 +14,7 @@ set_tests_properties(boat_outer_map PROPERTIES PASS_REGULAR_EXPRESSION "boat_out
 # Solo minimap: baked chart, projection, markers and trim; --screenshot writes review captures.
 # Adventure A3.5i: scenery packs load once, match the compiled water and reject bad input.
 add_executable(validate_boat_scenery tests/scenery/validate_boat_scenery.c)
-target_link_libraries(validate_boat_scenery PRIVATE proteus_render proteus_boat_deflate)
+target_link_libraries(validate_boat_scenery PRIVATE proteus_scene proteus_file proteus_boat_deflate)
 target_compile_options(validate_boat_scenery PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_scenery COMMAND validate_boat_scenery)
 set_tests_properties(boat_scenery PROPERTIES PASS_REGULAR_EXPRESSION "boat_scenery=ok")
@@ -33,7 +33,7 @@ set_tests_properties(building_windows PROPERTIES PASS_REGULAR_EXPRESSION "buildi
 
 # Procedural P2: actual C shoreline clearance on the generated routes, independent life and pack.
 add_executable(validate_boat_archipelago tests/scenery/validate_boat_archipelago.c)
-target_link_libraries(validate_boat_archipelago PRIVATE proteus_render)
+target_link_libraries(validate_boat_archipelago PRIVATE proteus_scene)
 target_compile_options(validate_boat_archipelago PRIVATE ${PROTEUS_WARNINGS})
 # The shipped bake's validator; a pilot build (PROTEUS_ARCHIPELAGO_BAKE_DIR) has boat_archipelago_pilot.
 if(NOT PROTEUS_ARCHIPELAGO_BAKE_DIR)
@@ -44,7 +44,7 @@ endif()
 
 # G5d: load, play and leave run-time worlds at reused addresses; release refusal and slots.
 add_executable(validate_boat_world_lifetime tests/scenery/validate_boat_world_lifetime.c)
-target_link_libraries(validate_boat_world_lifetime PRIVATE proteus_render proteus_boat_session
+target_link_libraries(validate_boat_world_lifetime PRIVATE proteus_scene proteus_boat_session
   proteus_boat_deflate)
 target_compile_options(validate_boat_world_lifetime PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_world_lifetime COMMAND validate_boat_world_lifetime)
@@ -54,7 +54,7 @@ set_tests_properties(boat_world_lifetime PROPERTIES LABELS "cpu"
 # G5g: CPU drawing, GPU source data, collision and the life scene agree on the compiled world; a
 # run-time copy is damaged one thing at a time. Its pack is the shipped one, or the pilot bake's.
 add_executable(validate_boat_world_agreement tests/scenery/validate_boat_world_agreement.c)
-target_link_libraries(validate_boat_world_agreement PRIVATE proteus_render)
+target_link_libraries(validate_boat_world_agreement PRIVATE proteus_scene)
 target_compile_options(validate_boat_world_agreement PRIVATE ${PROTEUS_WARNINGS})
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   get_filename_component(PROTEUS_ARCHIPELAGO_PACK_DIR "${PROTEUS_ARCHIPELAGO_BAKE_DIR}" ABSOLUTE
@@ -72,7 +72,7 @@ set_tests_properties(boat_world_agreement PROPERTIES LABELS "core;cpu"
 # G5h2: the world pack loader over the packs of tests/tools/world_pack_fixtures.py. The mutations
 # list (Python's verdict on seeded damage) and the byte-by-byte sweeps are slow.
 add_executable(validate_boat_world_pack tests/scenery/validate_boat_world_pack.c)
-target_link_libraries(validate_boat_world_pack PRIVATE proteus_render proteus_boat_session
+target_link_libraries(validate_boat_world_pack PRIVATE proteus_scene proteus_boat_session
   proteus_boat_deflate)
 target_compile_options(validate_boat_world_pack PRIVATE ${PROTEUS_WARNINGS})
 if(Python3_FOUND)
@@ -102,7 +102,7 @@ endif()
 # G1b-3: only a build configured with PROTEUS_ARCHIPELAGO_BAKE_DIR holds the pilot's voyages.
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   add_executable(validate_boat_archipelago_pilot tests/scenery/validate_boat_archipelago_pilot.c)
-  target_link_libraries(validate_boat_archipelago_pilot PRIVATE proteus_render)
+  target_link_libraries(validate_boat_archipelago_pilot PRIVATE proteus_scene)
   target_compile_options(validate_boat_archipelago_pilot PRIVATE ${PROTEUS_WARNINGS})
   add_test(NAME boat_archipelago_pilot COMMAND validate_boat_archipelago_pilot)
   set_tests_properties(boat_archipelago_pilot PROPERTIES LABELS "core;cpu"

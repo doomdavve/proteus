@@ -3,7 +3,7 @@
 # (-fno-sanitize-recover), so any test that hits one fails.
 set(PROTEUS_SANITIZE "" CACHE STRING "Comma-separated -fsanitize list, e.g. address,undefined")
 
-if(PROTEUS_SANITIZE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT EMSCRIPTEN)
+if(PROTEUS_SANITIZE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-fsanitize=${PROTEUS_SANITIZE} -fno-sanitize-recover=all
     -fno-omit-frame-pointer -g)
   add_link_options(-fsanitize=${PROTEUS_SANITIZE})
@@ -14,7 +14,7 @@ endif()
 # libFuzzer build instruments everything (with the sanitizers) and links the fuzzer runtime into
 # the harnesses only (tests/fuzz/tests.cmake).
 option(PROTEUS_FUZZ "Link the fuzz harnesses with libFuzzer (Clang)" OFF)
-if(PROTEUS_FUZZ AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT EMSCRIPTEN)
+if(PROTEUS_FUZZ AND CMAKE_C_COMPILER_ID MATCHES "Clang")
   add_compile_options(-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all
     -fno-omit-frame-pointer -g)
   add_link_options(-fsanitize=address,undefined)

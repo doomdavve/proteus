@@ -1,5 +1,4 @@
 #include "wake_velocity/wake_velocity_input.h"
-#include "wake_velocity/wake_velocity_controls.h"
 
 BoatAppInput boat_app_input_sample(const HostInput *host)
 {
@@ -36,11 +35,4 @@ BoatAppInput boat_app_input_sample(const HostInput *host)
     input.precision = host_input_key_down(host, HOST_KEY_LEFT_SHIFT)
         || host_input_key_down(host, HOST_KEY_RIGHT_SHIFT);
     return input;
-}
-
-void boat_app_input_poll_touch(BoatAppInput *input)
-{
-    int touch_click = wake_touch_tap(&input->pointer.x);
-    if (touch_click)
-        input->pointer_pressed = touch_click > 0;
 }

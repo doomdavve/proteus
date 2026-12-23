@@ -59,6 +59,7 @@ SHADER_ORDER = [
     "console_blur.frag",
     "fixture.vert",
     "fixture.frag",
+    "water_probe.frag",
 ]
 
 TARGETS = (

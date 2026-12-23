@@ -4,7 +4,7 @@
 // AR6 (ledger L0): the game's glue for private free boating as a local authority and client
 // (src/net/boat_local.h). The game keeps its BoatSession for views, audio and HUD; this glue fills
 // its boat, clock, presentation and arcade wake pool from the client's prediction, never from
-// the authority. Native and (L4a) browser builds.
+// the authority.
 #include "net/boat_local.h"
 #include "wake_velocity/boat_profile.h"
 #include "wake_velocity/wake_velocity_course.h"
@@ -32,7 +32,7 @@ typedef struct {
     void *resolve_context;
     // L1b: the client's view of the authority's objective after each frame.
     WakeObjectiveView objective;
-    // L4b: the authority's isolated objective evaluator (the browser's worker; NULL natively,
+    // L4b: the authority's isolated objective evaluator (validators only; NULL in the game,
     // where the authority evaluates at once). Set by the game before opening.
     const WakeObjectiveWorker *worker;
     // L4b: a request that starts a job on the worker (a migration or a voyage restart) is on its
@@ -62,10 +62,11 @@ bool wake_local_waiting(const WakeLocal *local);
 // Grant the ticks ACCUMULATOR holds (boat_time_grant, at most BOAT_LOCAL_MAX_GRANT; any excess
 // stays for the next frame) and run them. L4b: with a worker and an objective, a grant ends at
 // the next update boundary, and a waiting frame grants nothing and empties ACCUMULATOR (as the
-// direct path's worker gate does) while the authority still services its evaluator; then copy the predicted pool into OBJECTS. Presentation
-// steps per predicted tick against the pool the boat read. A time trial first latches SESSION's
-// practice on the authority; afterwards SESSION's course shows the authority's state and a
-// finish is settled into its runs for boat_session_flush. False on an endpoint failure (D10).
+// direct path's worker gate does) while the authority still services its evaluator; then copy the
+// predicted pool into OBJECTS. Presentation steps per predicted tick against the pool the boat
+// read. A time trial first latches SESSION's practice on the authority; afterwards SESSION's course
+// shows the authority's state and a finish is settled into its runs for boat_session_flush. False
+// on an endpoint failure (D10).
 bool wake_local_frame(WakeLocal *local, BoatSession *session, ObjectStudy *objects,
     double *accumulator, BoatInput input, float thrust_target, float steering_target, double now,
     BoatFrameMetrics *metrics);

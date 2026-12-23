@@ -1,6 +1,4 @@
 /* Compare the frozen 2994e0d app driver against the extracted production helper. */
-#include "raylib.h"
-#include "raymath.h"
 #include "render/boat_view.h"
 #include "support/boat_drive_baseline.h"
 #include "support/boat_test_world.h"

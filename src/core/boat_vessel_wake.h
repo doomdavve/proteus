@@ -27,7 +27,7 @@ bool boat_vessel_wake_valid(BoatVesselWake wake);
 BoatVesselWakeSample boat_vessel_wake_query(BoatVesselWake wake, BoatVec2 point, double time);
 // Visible hull centre, including the stationary runout after emission ends.
 bool boat_vessel_wake_position(BoatVesselWake wake, double time, BoatVec2 *position);
-// Three renderer/world-space vec4 uniforms; inactive clock is -1. CPU and GLSL use the
+// Three renderer/world-space vec4 uniforms; inactive clock is -1. CPU and HLSL use the
 // same bounded float age, after subtracting the absolute start in double precision.
 void boat_vessel_wake_uniforms(BoatVesselWake wake, double time, float values[12]);
 

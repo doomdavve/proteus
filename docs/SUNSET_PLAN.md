@@ -588,6 +588,8 @@ simulation/submission/presentation/frame/GPU times, p50/p95/p99/max, deadline mi
 state parity, CPU sky reference/visible/cache counters and scene submission counters. No
 timing threshold is embedded in CTest and no game clock or Auto behavior was added.
 
+The GPU path and `--renderer` were removed on 2026-12-23; the command was:
+
 ```sh
 ./build/boat_water_review --lighting-qualify build/lighting-qualify --renderer gpu \
   --scenario outer --lighting-samples 241 --waves --lighting-hour 6.5 \

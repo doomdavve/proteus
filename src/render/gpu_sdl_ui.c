@@ -660,8 +660,6 @@ static const BoatUiCanvasOps sdl_ui_canvas_ops = {
     .begin_scissor = sdl_ui_begin_scissor,
     .end_scissor = sdl_ui_end_scissor,
     .draw_console_blur = sdl_ui_draw_console_blur,
-    .draw_default_text = NULL,
-    .measure_default_text = NULL,
 };
 
 static bool ensure_gpu_buffers(GpuSdlUi *ui, uint32_t vbytes, uint32_t ibytes)

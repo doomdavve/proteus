@@ -68,8 +68,6 @@ void wake_music_close(WakeMusic *music)
         return;
     proteus_sdl_audio_remove(&music->adaptive); // Before the controller its thread renders from.
     wake_music_controller_destroy(&music->controller);
-    if (!music->no_audio)
-        wake_music_platform_reset();
     music->initialized = false;
 }
 

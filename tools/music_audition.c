@@ -1,9 +1,11 @@
 // AM1/AM2 standalone package audition. Game integration belongs to AM3.
 #define _POSIX_C_SOURCE 200809L
 #include "music/boat_music_engine.h"
+#include "platform/boat_file.h"
+#include "platform/sdl_audio.h"
 #include "plugins/boat_music_package.h"
-#include "raylib.h"
 #include "tools/music_am1_render.h"
+#include "tools/review_sdl_host.h"
 
 #include <errno.h>
 #include <math.h>
@@ -144,22 +146,44 @@ static bool parse_u32_arg(const char *arg, uint32_t *out)
     return true;
 }
 
+static bool write_wav_file(const char *path, const float *samples, size_t frames)
+{
+    enum { CHANNELS = 2, FRAME = CHANNELS * sizeof(float), RATE = BOAT_MUSIC_SAMPLE_RATE };
+    if (frames > (UINT32_MAX - 44) / FRAME)
+        return false;
+    uint32_t bytes = (uint32_t)(frames * FRAME);
+    struct {
+        char riff[4];
+        uint32_t riff_bytes;
+        char wave_fmt[8];
+        uint32_t fmt_bytes;
+        uint16_t format, channels; // Format 3: IEEE float.
+        uint32_t rate, byte_rate;
+        uint16_t frame_bytes, sample_bits;
+        char data[4];
+        uint32_t data_bytes;
+    } header = { { 'R', 'I', 'F', 'F' }, 36 + bytes, { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' }, 16,
+        3, CHANNELS, RATE, RATE * FRAME, FRAME, 32, { 'd', 'a', 't', 'a' }, bytes };
+    _Static_assert(sizeof(header) == 44, "WAV header has no padding");
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return false;
+    bool ok = fwrite(&header, sizeof(header), 1, file) == 1
+        && fwrite(samples, FRAME, frames, file) == frames;
+    return fclose(file) == 0 && ok;
+}
+
 static bool export_audio(
     const char *directory, const BoatMusicPackage *package, Audition *auditions)
 {
-    if (!DirectoryExists(directory) && MakeDirectory(directory) != 0)
+    if (!boat_file_make_directories(directory))
         return false;
     char path[2048];
     for (unsigned mood = 0; mood < package->mood_count; ++mood) {
         if (snprintf(path, sizeof(path), "%s/%s.wav", directory, package->moods[mood].id)
             >= (int)sizeof(path))
             return false;
-        Wave wave = { .frameCount = (unsigned)auditions[mood].frames,
-            .sampleRate = 48000,
-            .sampleSize = 32,
-            .channels = 2,
-            .data = auditions[mood].samples };
-        if (!ExportWave(wave, path))
+        if (!write_wav_file(path, auditions[mood].samples, auditions[mood].frames))
             return false;
     }
     size_t canonical_size = boat_music_package_canonical(package, NULL, 0);
@@ -206,71 +230,106 @@ static bool export_audio(
     return fclose(file) == 0 && ok;
 }
 
+// One rendered mood on the audio thread. The loop changes it only while the source is stopped.
+typedef struct {
+    const Audition *audition;
+    atomic_size_t position;
+} Playback;
+
+static void play_callback(void *context, float *samples, unsigned frames)
+{
+    Playback *playback = context;
+    size_t position = atomic_load_explicit(&playback->position, memory_order_relaxed);
+    size_t left = playback->audition->frames - position;
+    size_t count = left < frames ? left : frames;
+    memcpy(samples, playback->audition->samples + position * 2, count * 2 * sizeof(*samples));
+    memset(samples + count * 2, 0, (frames - count) * 2 * sizeof(*samples));
+    atomic_store_explicit(&playback->position, position + count, memory_order_relaxed);
+}
+
+static void play_from_start(
+    ProteusSdlAudioSource *source, Playback *playback, const Audition *audition)
+{
+    proteus_sdl_audio_set_playing(source, false);
+    playback->audition = audition;
+    atomic_store_explicit(&playback->position, 0, memory_order_relaxed);
+    proteus_sdl_audio_set_playing(source, true);
+}
+
+static bool draw_moods(
+    ReviewSdlHost *host, const BoatMusicPackage *package, unsigned current, bool playing)
+{
+    const BoatColor bright = { 245, 245, 245, 255 }, plain = { 200, 200, 200, 255 },
+                    chosen = { 102, 191, 255, 255 };
+    BoatUiCanvas *canvas = review_sdl_host_begin_canvas(host, (BoatColor) { 18, 37, 47, 255 });
+    if (!canvas)
+        return false;
+    boat_ui_canvas_text(canvas, package->name, 12, 11, 10, bright);
+    boat_ui_canvas_text(canvas, "Select a mood to audition it from the start:", 12, 32, 10, plain);
+    for (unsigned i = 0; i < package->mood_count; ++i) {
+        char line[BOAT_PLUGIN_MUSIC_TEXT + 32];
+        snprintf(line, sizeof(line), "%u  %s%s", i + 1, package->moods[i].id,
+            i != current  ? ""
+                : playing ? "   playing"
+                          : "   selected");
+        boat_ui_canvas_text(canvas, line, 12, 49 + (int)i * 11, 10, i == current ? chosen : plain);
+    }
+    boat_ui_canvas_text(canvas, "SPACE: restart    ESC: exit", 12, 142, 10, plain);
+    return review_sdl_host_end_canvas(host);
+}
+
 static bool play(
     const BoatMusicPackage *package, Audition *auditions, unsigned demo_frames, const char *output)
 {
-    InitWindow(720, 320, "Music package audition");
-    if (!IsWindowReady())
+    ReviewSdlHost host = { 0 };
+    ReviewSdlConfig config = { .title = "Music package audition",
+        .width = 360,
+        .height = 160,
+        .window_width = 720,
+        .window_height = 320,
+        .with_ui = true };
+    if (!review_sdl_host_init(&host, &config)) {
+        fprintf(stderr, "Cannot open the audition window: %s\n", host.error);
         return false;
-    InitAudioDevice();
-    bool ok = IsAudioDeviceReady();
-    Sound sounds[BOAT_MUSIC_MOODS_MAX] = { 0 };
-    for (unsigned i = 0; ok && i < package->mood_count; ++i) {
-        Wave wave = { .frameCount = (unsigned)auditions[i].frames,
-            .sampleRate = 48000,
-            .sampleSize = 32,
-            .channels = 2,
-            .data = auditions[i].samples };
-        sounds[i] = LoadSoundFromWave(wave);
-        ok = IsSoundValid(sounds[i]);
     }
-    if (ok) {
-        unsigned current = package->default_mood;
-        PlaySound(sounds[current]);
-        SetTargetFPS(60);
-        for (unsigned frame = 0; !WindowShouldClose() && (!demo_frames || frame < demo_frames);
-            ++frame) {
-            if (demo_frames && frame == demo_frames / 2 && package->mood_count > 1) {
-                StopSound(sounds[current]);
-                current = (current + 1) % package->mood_count;
-                PlaySound(sounds[current]);
-            }
-            for (unsigned i = 0; i < package->mood_count; ++i) {
-                if (IsKeyPressed(KEY_ONE + (int)i)) {
-                    StopSound(sounds[current]);
-                    current = i;
-                    PlaySound(sounds[current]);
-                }
-            }
-            if (IsKeyPressed(KEY_SPACE)) {
-                StopSound(sounds[current]);
-                PlaySound(sounds[current]);
-            }
-            BeginDrawing();
-            ClearBackground((Color) { 18, 37, 47, 255 });
-            DrawText(package->name, 24, 22, 26, RAYWHITE);
-            DrawText("Select a mood to audition it from the start:", 24, 65, 18, LIGHTGRAY);
-            for (unsigned i = 0; i < package->mood_count; ++i)
-                DrawText(TextFormat("%u  %s%s", i + 1, package->moods[i].id,
-                             i == current
-                                 ? (IsSoundPlaying(sounds[current]) ? "   playing" : "   selected")
-                                 : ""),
-                    24, 98 + (int)i * 22, 18, i == current ? SKYBLUE : LIGHTGRAY);
-            DrawText("SPACE: restart    ESC: exit", 24, 270, 18, LIGHTGRAY);
-            EndDrawing();
-            if (demo_frames && frame + 1 == demo_frames) {
-                char path[2048];
-                if (snprintf(path, sizeof(path), "%s/audition.png", output) < (int)sizeof(path))
-                    TakeScreenshot(path);
-            }
+    unsigned current = package->default_mood;
+    Playback playback = { .audition = &auditions[current] };
+    ProteusSdlAudio audio = { 0 };
+    ProteusSdlAudioSource source = { 0 };
+    bool ok = proteus_sdl_audio_open(&audio)
+        && proteus_sdl_audio_add(&audio, &source, 2, true, play_callback, &playback);
+    if (ok)
+        play_from_start(&source, &playback, &auditions[current]);
+    HostInput input = { 0 };
+    ProteusSdlFrameEvents events;
+    for (unsigned frame = 0; ok && (!demo_frames || frame < demo_frames)
+        && proteus_sdl_shell_poll_events(&host.shell, &input, &events)
+        && !host_input_key_pressed(&input, HOST_KEY_ESCAPE);
+        ++frame) {
+        unsigned next = current;
+        if (demo_frames && frame == demo_frames / 2)
+            next = (current + 1) % package->mood_count;
+        for (uint32_t text; (text = host_input_next_text(&input));)
+            if (text >= '1' && text < '1' + package->mood_count)
+                next = text - '1';
+        if (next != current || host_input_key_pressed(&input, HOST_KEY_SPACE)) {
+            current = next;
+            play_from_start(&source, &playback, &auditions[current]);
+        }
+        bool playing = atomic_load_explicit(&playback.position, memory_order_relaxed)
+            < auditions[current].frames;
+        ok = draw_moods(&host, package, current, playing);
+        if (!ok)
+            fprintf(stderr, "Cannot draw the audition window: %s\n", host.error);
+        if (ok && demo_frames && frame + 1 == demo_frames) {
+            char path[2048];
+            ok = snprintf(path, sizeof(path), "%s/audition.png", output) < (int)sizeof(path)
+                && review_sdl_host_save_canvas(&host, path);
         }
     }
-    for (unsigned i = 0; i < package->mood_count; ++i)
-        if (IsSoundValid(sounds[i]))
-            UnloadSound(sounds[i]);
-    if (IsAudioDeviceReady())
-        CloseAudioDevice();
-    CloseWindow();
+    proteus_sdl_audio_remove(&source);
+    proteus_sdl_audio_close(&audio);
+    review_sdl_host_destroy(&host);
     return ok;
 }
 
@@ -558,12 +617,7 @@ static bool run_am2_headless(const BoatMusicPackage *package, const char *sdk, f
         ok = false;
     }
     if (ok && write_wav) {
-        Wave wave = { .frameCount = (unsigned)total_frames,
-            .sampleRate = BOAT_MUSIC_SAMPLE_RATE,
-            .sampleSize = 32,
-            .channels = 2,
-            .data = wav_buf };
-        if (!ExportWave(wave, write_wav)) {
+        if (!write_wav_file(write_wav, wav_buf, (size_t)total_frames)) {
             fprintf(stderr, "Failed to export AM2 WAV to %s\n", write_wav);
             ok = false;
         }
@@ -577,9 +631,9 @@ static bool run_am2_headless(const BoatMusicPackage *package, const char *sdk, f
     return ok;
 }
 
-static void live_audio_callback(void *buffer, unsigned frames)
+static void live_audio_callback(void *context, float *out, unsigned frames)
 {
-    float *out = buffer;
+    (void)context;
     if (atomic_load_explicit(&g_live_audio.quit, memory_order_acquire)
         || atomic_load_explicit(&g_live_audio.render_error, memory_order_acquire)
         || !g_live_audio.engine) {
@@ -820,32 +874,20 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
         "\nControls: 1..%u mood | m next mood | r reload | u undo | q quit\n", package->mood_count);
     fflush(stdout);
 
-    bool audio_ready = false;
-    AudioStream stream = { 0 };
-    bool stream_valid = false;
+    ProteusSdlAudio audio = { 0 };
+    ProteusSdlAudioSource source = { 0 };
     if (!no_audio) {
-        InitAudioDevice();
-        audio_ready = IsAudioDeviceReady();
-        if (!audio_ready) {
-            fprintf(stderr, "Cannot open audio device\n");
-            boat_music_engine_shutdown(engine);
-            free(engine);
-            return false;
-        }
-        stream = LoadAudioStream(BOAT_MUSIC_SAMPLE_RATE, 32, 2);
-        stream_valid = IsAudioStreamValid(stream);
-        if (!stream_valid) {
-            fprintf(stderr, "Cannot open 48 kHz stereo audio stream\n");
-            CloseAudioDevice();
-            boat_music_engine_shutdown(engine);
-            free(engine);
-            return false;
-        }
         g_live_audio = (LiveAudioContext) { .engine = engine, .scale = scale };
         atomic_init(&g_live_audio.quit, false);
         atomic_init(&g_live_audio.render_error, false);
-        SetAudioStreamCallback(stream, live_audio_callback);
-        PlayAudioStream(stream);
+        if (!proteus_sdl_audio_open(&audio)
+            || !proteus_sdl_audio_add(&audio, &source, 2, true, live_audio_callback, NULL)) {
+            proteus_sdl_audio_close(&audio);
+            boat_music_engine_shutdown(engine);
+            free(engine);
+            return false;
+        }
+        proteus_sdl_audio_set_playing(&source, true);
     }
 
 #ifdef _WIN32
@@ -995,12 +1037,8 @@ static bool run_am2_live(const char *directory, const BoatMusicPackage *package,
         ok = false;
     }
     atomic_store_explicit(&g_live_audio.quit, true, memory_order_release);
-    if (stream_valid) {
-        StopAudioStream(stream);
-        UnloadAudioStream(stream);
-    }
-    if (audio_ready)
-        CloseAudioDevice();
+    proteus_sdl_audio_remove(&source);
+    proteus_sdl_audio_close(&audio);
     g_live_audio.engine = NULL;
 
     BoatMusicEngineSnapshot final_snap = { 0 };
@@ -1026,13 +1064,13 @@ static const char *default_sdk_path(char *path, size_t capacity)
 #else
     const char *name = "sunvox.so";
 #endif
-    const char *directory = GetApplicationDirectory();
-    if (directory && directory[0]) {
+    char directory[3072];
+    if (boat_file_executable_directory(directory, sizeof(directory))) {
         int n = snprintf(path, capacity, "%s%s", directory, name);
-        if (n > 0 && (size_t)n < capacity && FileExists(path))
+        if (n > 0 && (size_t)n < capacity && boat_file_exists(path))
             return path;
     }
-    if (FileExists(PROTEUS_SUNVOX_LIBRARY))
+    if (boat_file_exists(PROTEUS_SUNVOX_LIBRARY))
         return PROTEUS_SUNVOX_LIBRARY;
     return NULL;
 }

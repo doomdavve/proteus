@@ -1244,7 +1244,7 @@ uint64_t boat_net_content_digest(void)
     digest_float(&d, BOAT_CONTACT_RESTITUTION);
     // Weather recipe revisions stay engine content. The course, rules and harbour contacts
     // travel in the room definition instead.
-    digest_u64(&d, 3); // Local storm recipe revision (CPU and production GLSL).
+    digest_u64(&d, 3); // Local storm recipe revision (CPU and GPU shaders).
     digest_u64(&d, 2); // Ferry recipe revision: centred crest and tapered three-wave packet.
     // Authored harbour contacts travel in the room definition, so only the contact recipe
     // revision stays in the engine digest.

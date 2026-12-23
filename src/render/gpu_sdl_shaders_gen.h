@@ -30,6 +30,7 @@ typedef enum GpuSdlShaderId {
     GPU_SDL_SHADER_CONSOLE_BLUR_FRAG,
     GPU_SDL_SHADER_FIXTURE_VERT,
     GPU_SDL_SHADER_FIXTURE_FRAG,
+    GPU_SDL_SHADER_WATER_PROBE_FRAG,
     GPU_SDL_SHADER_COUNT,
 } GpuSdlShaderId;
 
@@ -125,6 +126,9 @@ static inline const GpuSdlShaderBundleMeta *gpu_sdl_shader_bundle_meta(GpuSdlSha
         [GPU_SDL_SHADER_FIXTURE_FRAG] = { "fixture.frag", GPU_SDL_STAGE_FRAGMENT, "fixture.frag.msl",
             685u, "fixture.frag.spv", 1176u, "fixture.frag.dxil", 4276u, "main0", "main", "main", 1u,
             0u, 0u, 1u },
+        [GPU_SDL_SHADER_WATER_PROBE_FRAG] = { "water_probe.frag", GPU_SDL_STAGE_FRAGMENT,
+            "water_probe.frag.msl", 2296u, "water_probe.frag.spv", 6104u, "water_probe.frag.dxil",
+            5848u, "main0", "main", "main", 0u, 0u, 0u, 1u },
     };
     // clang-format on
     if ((unsigned int)id >= (unsigned int)GPU_SDL_SHADER_COUNT) {

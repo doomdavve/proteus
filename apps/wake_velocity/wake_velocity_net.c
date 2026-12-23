@@ -9,9 +9,6 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-#if defined(__EMSCRIPTEN__)
-#include <emscripten.h>
-#endif
 
 static const char *phase_text(BoatNetClientPhase phase)
 {
@@ -42,13 +39,6 @@ bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, co
     char error[160];
     *net = (WakeRoom) { 0 };
     BoatNetTransport transport;
-#if defined(__EMSCRIPTEN__)
-    if (!boat_net_web_connect(endpoint, error, sizeof(error))) {
-        fail(net, "Cannot connect: %s", error);
-        return false;
-    }
-    transport = boat_net_web_transport();
-#else
     char host[256];
     uint16_t port;
     if (!boat_net_parse_endpoint(endpoint, host, sizeof(host), &port)) {
@@ -66,7 +56,6 @@ bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, co
         return false;
     }
     transport = boat_net_enet_transport(net->enet);
-#endif
     net->transport_open = true;
     BoatNetClientConfig config = { .name = name,
         .token = token,
@@ -96,19 +85,11 @@ bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, co
                     BOAT_PHYSICS_REVISION);
             else
                 fail(net, "Cannot join %s: %s", endpoint, boat_net_client_failure(&net->client));
-#if defined(__EMSCRIPTEN__)
-            if (boat_net_web_failure()[0])
-                fail(net, "%s", boat_net_web_failure());
-#endif
             wake_room_close(net);
             return false;
         }
-#if defined(__EMSCRIPTEN__)
-        emscripten_sleep(10); // Let signaling and DataChannel events run during the handshake.
-#else
         boat_net_enet_flush(net->enet);
         boat_net_enet_wait(net->enet, .01);
-#endif
     }
     fprintf(stdout, "Joined as slot %u at tick %llu (%s, %s water).\n", net->client.slot + 1,
         (unsigned long long)net->client.fleet.state.tick,
@@ -200,9 +181,7 @@ bool wake_room_frame(WakeRoom *net, BoatSession *session, const WakeWindow *wind
         fail(net, "Disconnected: %s.", boat_net_client_failure(c));
         return false;
     }
-#if !defined(__EMSCRIPTEN__)
     boat_net_enet_flush(net->enet);
-#endif
     attach(net, session);
     blend_corrections(net, fminf(window->frame_time, .1f));
     const BoatFleet *view = boat_net_client_view(c);
@@ -888,13 +867,9 @@ void wake_room_close(WakeRoom *net)
             (unsigned long long)n->resets, n->max_reset * 1000,
             (unsigned long long)n->resets_dropped);
     boat_net_client_leave(&net->client);
-#if defined(__EMSCRIPTEN__)
-    boat_net_web_close();
-#else
     boat_net_enet_close(net->enet, 1);
     net->enet = NULL;
     boat_net_enet_cleanup();
-#endif
     net->transport_open = false;
 }
 

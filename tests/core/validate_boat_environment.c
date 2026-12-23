@@ -1,10 +1,7 @@
 #include "core/boat_clock.h"
 #include "core/boat_map.h"
 #include "core/boat_math.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "render/waterfront_scene.h"
-#include "rlgl.h"
 #include "support/boat_test_cases.h"
 #include "support/boat_test_session.h"
 
@@ -144,7 +141,7 @@ static int wake_crossings(void)
             BoatSession a, b;
             physics_session(&a, BOAT_LOCATION_BASIN);
             a.boat.position = (BoatVec2) { 0, 1.6f };
-            a.boat.heading = ai * PI / 4;
+            a.boat.heading = ai * BOAT_PI / 4;
             boat_session_set_tick(&a, 1200);
             a.boat.velocity = (BoatVec2) { sinf(a.boat.heading) * speeds[si],
                 -cosf(a.boat.heading) * speeds[si] };
@@ -269,234 +266,6 @@ static int player_wake_checks(void)
     return 0;
 }
 
-// Upload the production float payloads derived from double TIME to each probe shader.
-static void set_probe_time(Shader slope, Shader height, BoatWater water, double time)
-{
-    float waves[12], origins[BOAT_WAKE_SEGMENTS * 4], parameters[BOAT_WAKE_SEGMENTS * 4];
-    boat_water_wave_uniforms(water, time, waves);
-    float clock = boat_water_crossing_clock(water, time);
-    int count = boat_water_wake_uniforms(water, time, origins, parameters);
-    float amplitude = water.wake_amplitude;
-    float offset[] = { -water.wake_offset.x, water.wake_offset.y };
-    const Shader shaders[] = { slope, height };
-    for (int si = 0; si < 2; ++si) {
-        Shader shader = shaders[si];
-        SetShaderValueV(
-            shader, GetShaderLocation(shader, "waveParameters[0]"), waves, SHADER_UNIFORM_VEC4, 3);
-        SetShaderValue(
-            shader, GetShaderLocation(shader, "crossingWakeTime"), &clock, SHADER_UNIFORM_FLOAT);
-        SetShaderValue(
-            shader, GetShaderLocation(shader, "playerWakeCount"), &count, SHADER_UNIFORM_INT);
-        if (count) {
-            SetShaderValueV(shader, GetShaderLocation(shader, "playerWakeOrigins[0]"), origins,
-                SHADER_UNIFORM_VEC4, count);
-            SetShaderValueV(shader, GetShaderLocation(shader, "playerWakeParameters[0]"),
-                parameters, SHADER_UNIFORM_VEC4, count);
-        }
-        SetShaderValue(
-            shader, GetShaderLocation(shader, "wakeAmplitude"), &amplitude, SHADER_UNIFORM_FLOAT);
-        SetShaderValue(
-            shader, GetShaderLocation(shader, "wakeOffset"), offset, SHADER_UNIFORM_VEC2);
-    }
-}
-
-// Unclamped RGBA32F readback: 8-bit targets cannot resolve millimetre phase errors.
-static RenderTexture2D float_target(int size)
-{
-    RenderTexture2D target = { .id = rlLoadFramebuffer(),
-        .texture = { .width = size,
-            .height = size,
-            .mipmaps = 1,
-            .format = PIXELFORMAT_UNCOMPRESSED_R32G32B32A32 } };
-    target.texture.id = rlLoadTexture(NULL, size, size, target.texture.format, 1);
-    rlFramebufferAttach(
-        target.id, target.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
-    if (!target.texture.id || !rlFramebufferComplete(target.id)) {
-        rlUnloadFramebuffer(target.id);
-        rlUnloadTexture(target.texture.id);
-        return (RenderTexture2D) { 0 };
-    }
-    return target;
-}
-
-static bool read_center(RenderTexture2D target, float *rgb)
-{
-    float *pixels = rlReadTexturePixels(
-        target.texture.id, target.texture.width, target.texture.height, target.texture.format);
-    if (!pixels)
-        return false;
-    int center = (target.texture.height / 2 * target.texture.width + target.texture.width / 2) * 4;
-    memcpy(rgb, pixels + center, 3 * sizeof(float));
-    MemFree(pixels);
-    return true;
-}
-
-typedef struct {
-    Shader slope, height;
-    Material material;
-    Mesh plane;
-    float *rest;
-    RenderTexture2D target;
-    float error; // Largest observed CPU/GPU difference in height or slope.
-    int checked;
-} GpuProbe;
-
-// Compare one world point: production fragment height/slope and actual vertex displacement.
-static int probe_point(GpuProbe *probe, BoatWater water, BoatVec2 p, double time, float tolerance)
-{
-    BoatWaterSample q = boat_water_query(water, p, time);
-    float world[] = { -p.x, p.y };
-    SetShaderValue(
-        probe->slope, GetShaderLocation(probe->slope, "probePosition"), world, SHADER_UNIFORM_VEC2);
-    BeginTextureMode(probe->target);
-    ClearBackground(BLANK);
-    BeginShaderMode(probe->slope);
-    DrawRectangle(0, 0, probe->target.texture.width, probe->target.texture.height, WHITE);
-    EndShaderMode();
-    EndTextureMode();
-    float actual[3];
-    CHECK(read_center(probe->target, actual));
-    float values[] = { q.height, q.normal.x / q.normal.y, -q.normal.z / q.normal.y };
-    for (int i = 0; i < 3; ++i) {
-        float error = fabsf(actual[i] - values[i]);
-        probe->error = fmaxf(probe->error, error);
-        if (error > tolerance)
-            fprintf(stderr, "fragment mismatch x=%g z=%g t=%.17g channel=%d cpu=%g gpu=%g\n", p.x,
-                p.y, time, i, values[i], actual[i]);
-        CHECK(error <= tolerance);
-    }
-    Camera3D camera = { .position = { world[0], 10, world[1] },
-        .target = { world[0], 0, world[1] },
-        .up = { 0, 0, -1 },
-        .fovy = .01f,
-        .projection = CAMERA_ORTHOGRAPHIC };
-    for (int v = 0; v < probe->plane.vertexCount; ++v) {
-        probe->plane.vertices[v * 3] = probe->rest[v * 3] + world[0];
-        probe->plane.vertices[v * 3 + 2] = probe->rest[v * 3 + 2] + world[1];
-    }
-    UpdateMeshBuffer(probe->plane, 0, probe->plane.vertices,
-        probe->plane.vertexCount * 3 * (int)sizeof(float), 0);
-    BeginTextureMode(probe->target);
-    ClearBackground(BLANK);
-    BeginMode3D(camera);
-    DrawMesh(probe->plane, probe->material, MatrixIdentity());
-    EndMode3D();
-    EndTextureMode();
-    CHECK(read_center(probe->target, actual));
-    float error = fabsf(actual[0] - q.height);
-    probe->error = fmaxf(probe->error, error);
-    if (error > tolerance)
-        fprintf(stderr, "vertex mismatch x=%g z=%g t=%.17g cpu=%g gpu=%g\n", p.x, p.y, time,
-            q.height, actual[0]);
-    CHECK(error <= tolerance);
-    ++probe->checked;
-    return 0;
-}
-
-static int probe_grid(GpuProbe *probe, BoatWater water, double time, float tolerance)
-{
-    set_probe_time(probe->slope, probe->height, water, time);
-    for (int x = -16; x <= 16; x += 8)
-        for (int z = -24; z <= 16; z += 4)
-            CHECK(
-                probe_point(probe, water, (BoatVec2) { (float)x, (float)z }, time, tolerance) == 0);
-    return 0;
-}
-
-// Compile the production fragment wave/wake functions into a readback probe, then test the
-// actual production vertex displacement independently. No copied wave formula in tests.
-static int gpu_checks(void)
-{
-    SetTraceLogLevel(LOG_WARNING);
-    SetConfigFlags(FLAG_WINDOW_HIDDEN);
-    InitWindow(32, 32, "Environment parity");
-    CHECK(IsWindowReady());
-    char *fragment = LoadFileText("assets/shaders/waterfront_water.fs");
-    char *vertex = LoadFileText("assets/shaders/waterfront_water.vs");
-    CHECK(fragment && vertex);
-    char *main = strstr(fragment, "void main()");
-    CHECK(main);
-    size_t prefix = (size_t)(main - fragment);
-    char *source = malloc(prefix + 512);
-    CHECK(source);
-    memcpy(source, fragment, prefix);
-    strcpy(source + prefix,
-        "uniform vec2 probePosition;\nvoid main() { finalColor = vec4("
-        "ambientWaves(probePosition, 0.0) + crossingWake(probePosition, crossingWakeTime)"
-        " + playerWake(probePosition), 1.0); }");
-    GpuProbe probe = { .slope = LoadShaderFromMemory(NULL, source) };
-    const char *height_fragment = "#version 330\nin vec3 fragWorldPosition;\n"
-                                  "out vec4 finalColor; void main() { "
-                                  "finalColor=vec4(fragWorldPosition.y,0,0,1); }";
-    probe.height = LoadShaderFromMemory(vertex, height_fragment);
-    CHECK(IsShaderValid(probe.slope) && IsShaderValid(probe.height));
-    free(source);
-    UnloadFileText(fragment);
-    UnloadFileText(vertex);
-    probe.target = float_target(8);
-    CHECK(probe.target.id);
-    probe.plane = GenMeshPlane(.01f, .01f, 1, 1);
-    probe.rest = malloc((size_t)probe.plane.vertexCount * 3 * sizeof(float));
-    CHECK(probe.rest);
-    memcpy(probe.rest, probe.plane.vertices, (size_t)probe.plane.vertexCount * 3 * sizeof(float));
-    probe.material = LoadMaterialDefault();
-    probe.material.shader = probe.height;
-    int enabled = 1, patch = 0;
-    SetShaderValue(probe.height, GetShaderLocation(probe.height, "physicalWaves"), &enabled,
-        SHADER_UNIFORM_INT);
-    SetShaderValue(probe.height, GetShaderLocation(probe.height, "waterPatchPass"), &patch,
-        SHADER_UNIFORM_INT);
-    // Observed 2026-10-23 on Apple M1 Max: wakes <=3.5e-4 and ambient <=6.5e-5 at every epoch.
-    // Float shader time would add about 1e-3 m of ambient phase error at 24 hours.
-    const float tolerance = 5e-4f, ambient_tolerance = 1.5e-4f;
-    // Short-session crossing and player wakes, exercising a full uniform array.
-    BoatWater wake = boat_water_test(false, false, true);
-    wake.player_wake_enabled = true;
-    wake.wake_offset = (BoatVec2) { 3, -2 };
-    const double epochs[] = { 0, 3600, 86400 };
-    for (int e = 0; e < 3; ++e) {
-        BoatWater water = e ? boat_water_gentle() : wake;
-        water.player_wake_enabled = true;
-        water.wake_amplitude = wake.wake_amplitude; // Gated off after 24 s at later epochs.
-        water.wake_offset = wake.wake_offset;
-        // The local packets occupy the last three slots after stale far-away history.
-        for (int i = 0; i < BOAT_WAKE_SEGMENTS - 3; ++i)
-            boat_water_emit_wake(
-                &water, (BoatVec2) { 500, 500 }, (BoatVec2) { 508, 500 }, epochs[e] + 4, .4f, 20);
-        boat_water_emit_wake(
-            &water, (BoatVec2) { -20, -8 }, (BoatVec2) { -12, -8 }, epochs[e] + 4, .4f, 20);
-        boat_water_emit_wake(
-            &water, (BoatVec2) { -12, -8 }, (BoatVec2) { -4, -4 }, epochs[e] + 4.4f, .4f, 20);
-        boat_water_emit_wake(
-            &water, (BoatVec2) { -4, -4 }, (BoatVec2) { 4, -4 }, epochs[e] + 4.8f, .4f, 20);
-        for (double t = 8; t <= 16; t += 4)
-            CHECK(probe_grid(&probe, water, epochs[e] + t, tolerance) == 0);
-    }
-    // Ambient-only surface immediately around each component's individual phase wrap.
-    BoatWater ambient = boat_water_gentle();
-    const float speeds[] = { ambient.angular_speed, ambient.crossing[0].angular_speed,
-        ambient.crossing[1].angular_speed };
-    for (int i = 0; i < 3; ++i)
-        for (int e = 1; e < 3; ++e) {
-            double n = floor(speeds[i] * epochs[e] / BOAT_TWO_PI);
-            double wrap = (2 * n + 1) * (BOAT_TWO_PI / 2) / speeds[i];
-            for (int side = -1; side <= 1; side += 2)
-                CHECK(probe_grid(&probe, ambient, wrap + side * 1e-4, ambient_tolerance) == 0);
-        }
-    // Material borrows the shader; release it separately exactly once.
-    probe.material.shader = (Shader) { 0 };
-    free(probe.rest);
-    UnloadMaterial(probe.material);
-    UnloadMesh(probe.plane);
-    UnloadShader(probe.slope);
-    UnloadShader(probe.height);
-    rlUnloadFramebuffer(probe.target.id);
-    rlUnloadTexture(probe.target.texture.id);
-    CloseWindow();
-    printf("boat_environment_gpu=ok samples=%d max_error=%.3g\n", probe.checked, probe.error);
-    return 0;
-}
-
 // Independent double reference for the ambient components; it never uses packed phases.
 static double ambient_reference(BoatWater water, BoatVec2 p, double time)
 {
@@ -557,7 +326,7 @@ static int clock_checks(void)
             = { { ambient.amplitude, ambient.wavelength, ambient.angular_speed, ambient.direction },
                   ambient.crossing[0], ambient.crossing[1] };
         for (int i = 0; i < 3; ++i) {
-            float k = 2 * PI / waves[i].wavelength;
+            float k = 2 * BOAT_PI / waves[i].wavelength;
             height += waves[i].amplitude
                 * sinf(k * boat_vec2_dot(waves[i].direction, p) - waves[i].angular_speed * time);
         }
@@ -647,8 +416,6 @@ static const TestCase cases[] = {
 
 int main(int argc, char **argv)
 {
-    if (argc == 2 && strcmp(argv[1], "--gpu") == 0)
-        return gpu_checks();
     int status = test_cases_main(cases, TEST_CASE_COUNT(cases), argc, argv);
     if (status == 0 && argc == 1)
         puts("boat_environment=ok");

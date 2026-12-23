@@ -22,7 +22,7 @@ import plugin_author  # noqa: E402
 FIX = "python3 tools/plugin_author.py sync-shared"
 # Files that list packages, and so must not list a "_" directory.
 LISTS = ("CMakeLists.txt", "src/plugins/CMakeLists.txt", "tools/package_plugin_tools.py",
-         "tools/package_web.py", "tools/cut_release.py")
+         "tools/cut_release.py")
 PACKAGE_REF = re.compile(r"plugins/(_[A-Za-z0-9_.-]*)")
 
 

@@ -143,8 +143,6 @@ this branch does not touch.
 ## Leftovers
 
 - `--help` for the C tools that lack it, after RE3 merges.
-- After RE3 merges, add to [the raylib exit plan](RAYLIB_EXIT_PLAN.md)'s closing step: remove the
-  `raylib_exit_probe` tools and their catalogue lines. Not edited here because RE3 owns that plan.
 - The [example gaps](#example-gaps).
 - `tools/boat_benchmark_baseline.py` asserts `physics_revision == 7`; `BOAT_PHYSICS_REVISION` is 9,
   so it fails after its first run. Not fixed: its owner decides whether to rebaseline.

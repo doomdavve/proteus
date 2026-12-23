@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -71,7 +71,7 @@ static bool replace(
     memcpy(out + before + insert, at + strlen(needle), after + 1);
     return true;
 }
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#ifndef _WIN32
 static bool write_file(const char *directory, const char *name, const char *text)
 {
     char path[512];
@@ -417,7 +417,7 @@ int main(int argc, char **argv)
 {
     if (!run())
         return 1;
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#ifndef _WIN32
     if (!acquisition())
         return 1;
 #endif

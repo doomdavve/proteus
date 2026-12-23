@@ -1,5 +1,9 @@
 # Lua plugin API (voyage/race authoring and optional voyage objectives)
 
+**The browser client was removed on 2026-12-23** ([RE5.2](RAYLIB_EXIT_PLAN.md)). What this guide says about
+the browser, its worker and its editor describes the published v0.0.33 pages. The version 2 bundle
+format stays, for `plugin_author.py export` and `import`.
+
 **P0–P3 native descriptors/objectives, P4.1–P4.9 authoring tools/browser objective isolation, the full L1.1–L1.4 + L2.1–L2.3 marina path, PD1 bundled runtime, the PC live console and PD4 browser parity implemented**. The bundled `harbor-life` example now uses a twelve-berth, two-row Eriksberg marina layout; M2 adds bounded per-boat dimensions/colors/masts and painted hull names; M3 adds bounded authored open/loop line/arc traffic paths with stops and schedule clearance; M4 adds vessels and one-shot resident/visitor berth services; M5 adds package-local modules, a shared marina module and an integrated example. Its README lists the remaining native scene gaps (crane/building restyling and lighting).
 Native tooling includes schema discovery, isolated validation/preview, live descriptor staging,
 draft workspace access, pinned frame capture and a [live tool bridge](#live-tool-bridge-p46) to a
@@ -79,9 +83,9 @@ authored `outer` voyage), `proteus.time-trial` (`course`), `proteus.river-sprint
 `proteus.harbor-race` (a river race with an authored obstacle berth). Both races run on `outer`;
 the separate `river` location and `proteus.river-free` were retired on 2026-11-04.
 The native catalog also bundles `proteus.outer-work` (`free`, `outer`), the
-[work-site](#work-sites-s1a) package that `cargo_sandbox` loads; it is never a default and the
+[work-site](#work-sites-s1a) package that the game's Working Harbour plays and `cargo_sandbox` checks; it is never a default and the
 browser catalog omits it. `proteus.basin-work` (`free`, `basin`) is the basin's reference fixture
-for the sandbox: one `service_platform` at the origin, no job. `boat_plugin_catalog_work_default`
+for `cargo_sandbox`: one `service_platform` at the origin, no job. `boat_plugin_catalog_work_default`
 maps a location to its work package (`boat_plugin_catalog_default` never returns either).
 `plugins/langedrag`, `plugins/river-sprint`, `plugins/basin-free`, `plugins/archipelago-free`, `plugins/outer-free`,
 `plugins/time-trial`, `plugins/deathmatch`, `plugins/harbor-room` and `plugins/harbor-race` are
@@ -280,7 +284,7 @@ berth. A run from a package directory (`--plugin DIR`) is under authoring: it ne
 writes the game's default data directory, only a `--save` or `--data-dir` it is given. A bundled
 package (`--package ID`) saves as a player's session does.
 
-Saves (SV1d, merged in #169, 2026-11-07): `cargo_sandbox` and the game's Working Harbour save and resumes the session automatically; the
+Saves (SV1d, merged in #169, 2026-11-07): the game's Working Harbour saves and resumes the session automatically; the
 package does nothing. It writes `cargo-<package id>.sav` (with `.bak`) in the data directory
 (`--data-dir DIR` overrides it, `--save FILE` names a file, `--new` starts fresh), at milestones
 (a committed change to the job's state, HUD or timers; a site built; a load number, delivery,
@@ -1425,14 +1429,6 @@ ctest --test-dir build -R boat_plugin --output-on-failure
 ./build/wake_velocity --renderer cpu --plugin plugins/langedrag --time 3 --screenshot build/p.png
 ```
 
-Web preflight, using emsdk at `../emsdk` (README web section):
-
-```sh
-../emsdk/upstream/emscripten/emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=MinSizeRel
-cmake --build build-web --target validate_boat_plugin
-node build-web/validate_boat_plugin.js
-```
-
 ## Objective transactions (P3.1 / P3.2)
 
 [`boat_plugin_state.h`](../src/plugins/boat_plugin_state.h) exposes the transaction operations.
@@ -2117,6 +2113,8 @@ recovery acceptance remains open.
 
 ## Browser source bundles (P4.3)
 
+*The panel described here was removed on 2026-12-23; the bundle format remains.*
+
 In a built/served browser client, add `?author` to the URL (for example,
 `http://localhost:8000/?author`), then expand **PLUGIN VOYAGE** below the launcher. Load the example
 or import a `*.wake-plugin.json` source bundle, edit `plugin.json`, `main.lua` and any modules, then select
@@ -2199,6 +2197,8 @@ Current browser evidence and device limits belong to the [P4.9 result](PLUGIN_PL
 
 
 ## Browser objective transactions (P4.9)
+
+*Removed with the browser client on 2026-12-23.*
 
 Export `plugins/shelter-tour` with `plugin_author.py export` and import it through the same
 PLUGIN VOYAGE panel. Initialization, updates, migration, restart and Undo use an isolated

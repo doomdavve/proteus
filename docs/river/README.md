@@ -147,20 +147,9 @@ water below the deck is open, and the outer crop remains closed.
 ```sh
 ./build/boat_water_review --check
 ./build/boat_water_review --check --waves
-./build/boat_water_review --renderer cpu --output build/river-cpu
-./build/boat_water_review --renderer gpu --output build/river-gpu
-./build/boat_water_review --renderer gpu --waves --output build/river-wave-gpu
 ```
 
-GPU checks require desktop graphics access. Each capture run exports named dock,
-river, approach, under-bridge, past-bridge, beyond, and final look-back images plus a
-CSV of actual boat poses. GPU runs also sample rendering throughout the journey.
-Additional `north-landfall.png` and `south-landfall.png` captures inspect the connections from
-fixed water positions. `connections-overview.png` uses an elevated inspection camera to show
-the road-to-deck and road-to-ground joins; these views are separate from the recorded voyage.
-Use `--visible` for live GPU playback, and `--sequence` to export every sampled frame.
-The river's default review view matches the playable 32/6 camera; close captures retain
-the existing 12/6 water-detail view.
+Use `wake_velocity --screenshot` for images; the tool's capture modes were removed.
 
 Both water presets reach the end in approximately 101 seconds without a hull-clearance
 failure. Inspected CPU and GPU captures show the suspension silhouette on approach,

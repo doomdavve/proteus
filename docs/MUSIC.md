@@ -62,8 +62,8 @@ have `LICENSE.txt` instead and are rejected.
 The SDK stays under the ignored build directory; no SDK binaries are tracked. Unsupported
 native platforms or missing SDK files fail configuration instead of selecting a silent backend.
 Supported native runtimes are macOS ARM64/x64, Linux ARM64/x64 and Windows x86/x64;
-macOS builds select one architecture. Emscripten uses the SDK's JavaScript/Wasm runtime.
-Build support does not establish physical audio or browser qualification.
+macOS builds select one architecture.
+Build support does not establish physical audio qualification.
 
 For an offline SDK, verify/extract the pinned archive with
 `python3 tools/music_am0_sdk.py /path/to/sunvox_lib-2.1.4d.zip /path/to/sdk`, then configure:
@@ -78,9 +78,7 @@ dependencies must also be cached for a completely offline build.
 
 CMake copies the native library and `sunvox-license/` beside `wake_velocity` and
 `music_audition`. Native packages retain both, and the macOS packager signs the bundled dylib.
-Browser packaging reads the resolved SDK from the build's `sunvox-sdk-path.txt`; its
-`--sunvox-sdk DIR` override remains available. It includes `sunvox/*` and `licenses/sunvox/*`
-and rejects missing SDK files/notices. The archive license requires the full notice directory
+The archive license requires the full notice directory
 and this credit in distributed product documentation:
 
 > Powered by SunVox (modular synth & tracker)
@@ -112,7 +110,7 @@ Press **1** for Harbour, **2** for Open water, **Space** to restart the selected
 **Escape** to exit in AM1 `--play` mode (which starts each mood from its beginning). Omit
 `--play` for display/device-free AM1 rendering. `--repeats 1..4` chooses how many complete
 phrases to render (one by default). A scripted `--play --frames 180` check selects the next
-mood halfway through and saves `audition.png` before closing.
+mood halfway through and saves `audition.png` (the 360×160 canvas) before closing.
 
 For AM2 live position-preserving transitions, reload, and scripted transition exports:
 

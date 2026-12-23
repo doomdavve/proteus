@@ -88,7 +88,7 @@ static int check_shader_file_bytes(
 
 static int test_shader_bundle_metadata(void)
 {
-    CHECK(GPU_SDL_SHADER_COUNT == 22);
+    CHECK(GPU_SDL_SHADER_COUNT == 23);
     CHECK(gpu_sdl_shader_bundle_meta(GPU_SDL_SHADER_COUNT) == NULL);
 
     static const struct {
@@ -120,6 +120,7 @@ static int test_shader_bundle_metadata(void)
         { GPU_SDL_SHADER_CONSOLE_BLUR_FRAG, "console_blur.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
         { GPU_SDL_SHADER_FIXTURE_VERT, "fixture.vert", GPU_SDL_STAGE_VERTEX, 0u, 1u },
         { GPU_SDL_SHADER_FIXTURE_FRAG, "fixture.frag", GPU_SDL_STAGE_FRAGMENT, 1u, 1u },
+        { GPU_SDL_SHADER_WATER_PROBE_FRAG, "water_probe.frag", GPU_SDL_STAGE_FRAGMENT, 0u, 1u },
     };
 
     static const uint8_t spirv_magic[4] = { 0x03, 0x02, 0x23, 0x07 };
@@ -636,7 +637,7 @@ static int test_hdr_aa_fallback_and_bloom_policy(void)
     CHECK(
         !r.hdr_active && r.aa_active && !r.rgba8_hdr_fallback && NEAR(r.detail_scale, 4.0f, 1e-6f));
 
-    // 4. Mutual exclusion: when both HDR and 4x4 AA are requested, AA wins (matching boat_gpu.c).
+    // 4. Mutual exclusion: when both HDR and 4x4 AA are requested, AA wins.
     r = gpu_sdl_resolve_render_mode(&(GpuSdlRenderModeConfig) {
         .hdr_requested = true,
         .aa_requested = true,
@@ -1016,7 +1017,7 @@ static int test_ui_canvas_scissor_and_quads(void)
     fill = view_stats.last_fill;
     CHECK(fill.x == 10 && fill.y == 20 && fill.width == 30 && fill.height == 5);
 
-    // 5. Drive raylib-free HUD, course HUD, voyage HUD, and profiler against a mock canvas.
+    // 5. Drive the HUD, course HUD, voyage HUD, and profiler against a mock canvas.
     MockUiStats stats = { 0 };
     BoatUiFonts fake_fonts = {
         .fallback = {

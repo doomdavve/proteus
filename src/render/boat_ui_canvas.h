@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 typedef struct BoatUiTexture {
-    uintptr_t handle; // Backend-owned handle (e.g. const GpuSdlTexture * or raylib texture id).
+    uintptr_t handle; // Backend-owned handle (e.g. const GpuSdlTexture *).
     int width;
     int height;
     uint32_t flags;
@@ -31,7 +31,7 @@ typedef struct BoatUiFonts {
     BoatUiFont fallback; // Built-in 5x7 ASCII fallback atlas (8px lineHeight) when loaded.
 } BoatUiFonts;
 
-// Compile-time menu palette shared by the title and in-game overlays (raylib-free BoatColor).
+// Compile-time menu palette shared by the title and in-game overlays.
 typedef struct BoatUiThemePalette {
     BoatColor panel;
     BoatColor border;
@@ -76,9 +76,6 @@ typedef struct BoatUiCanvasOps {
     void (*begin_scissor)(void *ctx, BoatRect rect);
     void (*end_scissor)(void *ctx);
     void (*draw_console_blur)(void *ctx, BoatUiTexture source, BoatRect src, BoatRect dst);
-    // Optional legacy fallback when no BoatUiFont atlas is loaded (used by raylib GL adapter).
-    void (*draw_default_text)(void *ctx, const char *text, int x, int y, int size, BoatColor color);
-    int (*measure_default_text)(void *ctx, const char *text, int size);
 } BoatUiCanvasOps;
 
 typedef struct BoatUiCanvas {
@@ -170,8 +167,8 @@ int boat_ui_canvas_compact_width(const BoatUiCanvas *canvas, const char *text);
 bool boat_ui_canvas_compact(
     BoatUiCanvas *canvas, const char *text, int center, int y, BoatColor color);
 
-// Diagnostic text (profiler / boat_profile): uses the 5x7 fallback BMFont atlas when available,
-// or the backend's default text hook on legacy raylib GL.
+// Diagnostic text (profiler / boat_profile): drawn with the 5x7 fallback BMFont atlas; nothing
+// without it.
 void boat_ui_canvas_fallback_text(
     BoatUiCanvas *canvas, const char *text, int x, int y, int size, BoatColor color);
 

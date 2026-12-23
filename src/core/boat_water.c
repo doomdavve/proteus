@@ -74,9 +74,8 @@ BoatWater boat_water_test(bool waves, bool current, bool wake)
 static bool displaced(const BoatWater *water)
 {
     return water->amplitude != 0 || water->wake_amplitude != 0 || water->player_wake_enabled
-        || water->objects || water->object_sample || water->traffic_objects
-        || water->vessel.height > 0 || water->radial != NULL
-        || (water->storm.radius > 0 && water->storm.height > 0);
+        || water->objects || water->traffic_objects || water->vessel.height > 0
+        || water->radial != NULL || (water->storm.radius > 0 && water->storm.height > 0);
 }
 
 bool boat_water_displaced(BoatWater water) { return displaced(&water); }
@@ -169,8 +168,9 @@ bool boat_water_wake_source(BoatWater water, double time, BoatVec2 *position)
     return water.wake_amplitude != 0 && time >= 0 && time <= 12;
 }
 
-// Compact wave packet with analytic spatial/time derivatives. Keep the matching GLSL
-// recipe in waterfront_water.vs/fs in sync. It is a scripted wake, not fluid simulation.
+// Compact wave packet with analytic spatial/time derivatives. Keep the matching HLSL
+// recipe in assets/shaders/sdl/water.vert/frag.hlsl in sync. It is a scripted wake, not fluid
+// simulation.
 static void crossing_wake(const BoatWater *water, BoatVec2 p, double time, float *height,
     BoatVec2 *gradient, float *vertical_speed)
 {
@@ -451,10 +451,8 @@ static BoatWaterSample query(const BoatWater *water, BoatVec2 position, double t
         sample.velocity.y += q.vertical_velocity;
     }
     player_wake(water, position, time, &sample.height, &gradient, &sample.velocity.y);
-    if (water->objects || water->object_sample) {
-        BoatWakeObjectSample q = water->object_sample
-            ? water->object_sample(water->object_context, position, time)
-            : boat_wake_objects_query(water->objects, position);
+    if (water->objects) {
+        BoatWakeObjectSample q = boat_wake_objects_query(water->objects, position);
         sample.height += q.height;
         sample.crest_foam += q.crest_foam;
         gradient = boat_vec2_add(gradient, q.gradient);

@@ -1,7 +1,7 @@
 #ifndef PROTEUS_WAKE_VELOCITY_MUSIC_CONTROLLER_H
 #define PROTEUS_WAKE_VELOCITY_MUSIC_CONTROLLER_H
 
-// Pure-C adaptive music controller (no raylib window or audio device calls).
+// Pure-C adaptive music controller (no window or audio device calls).
 // Coordinates soundtrack selection precedence, session/room BoatPluginMusic ownership,
 // virtual-clock context hysteresis, live reload/Undo transitions, the default cue, active cue
 // retention on failed reload, and thread-safe PCM rendering.
