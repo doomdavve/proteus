@@ -43,19 +43,19 @@ set_tests_properties(app_input PROPERTIES LABELS "cpu;quick")
 
 if(NOT EMSCRIPTEN)
   foreach(side left right)
-    add_test(NAME cargo_sandbox_${side}_screenshot COMMAND cargo_sandbox --location basin --renderer cpu
+    add_test(NAME cargo_sandbox_${side}_screenshot COMMAND cargo_sandbox --location basin
       --scenario loaded-${side}
       --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-${side}-test.png)
-    add_test(NAME cargo_sandbox_outer_${side}_screenshot COMMAND cargo_sandbox --renderer cpu
+    add_test(NAME cargo_sandbox_outer_${side}_screenshot COMMAND cargo_sandbox
       --scenario loaded-${side}
       --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-outer-${side}-test.png)
   endforeach()
   add_test(NAME cargo_sandbox_site COMMAND cargo_sandbox --survey)
   add_test(NAME cargo_sandbox_scene_survives_reset COMMAND cargo_sandbox --scene-check)
-  add_test(NAME cargo_shadow_wave_cpu COMMAND cargo_sandbox --location basin --renderer cpu --shadow-review)
+  add_test(NAME cargo_shadow_wave_cpu COMMAND cargo_sandbox --location basin --shadow-review)
   foreach(scenario shadow-high shadow-low remoor crossing receiver-approach delivered
     landing-built redelivered job-reset build-blocked quay-pickup jetty-approach jetty-delivered)
-    add_test(NAME cargo_sandbox_${scenario}_screenshot COMMAND cargo_sandbox --renderer cpu
+    add_test(NAME cargo_sandbox_${scenario}_screenshot COMMAND cargo_sandbox
       --scenario ${scenario}
       --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-${scenario}-test.png)
   endforeach()
@@ -67,12 +67,12 @@ if(NOT EMSCRIPTEN)
   file(MAKE_DIRECTORY ${SANDBOX_SAVE_DIR})
   add_test(NAME cargo_sandbox_save_write COMMAND cargo_sandbox --scenario landing-built
     --save ${SANDBOX_SAVE_DIR}/resume.sav --save-now)
-  add_test(NAME cargo_sandbox_save_resume COMMAND cargo_sandbox --renderer cpu
+  add_test(NAME cargo_sandbox_save_resume COMMAND cargo_sandbox
     --save ${SANDBOX_SAVE_DIR}/resume.sav --expect resumed
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-save-resume-test.png)
   add_test(NAME cargo_sandbox_save_stale COMMAND cargo_sandbox --scenario landing-built
     --save ${SANDBOX_SAVE_DIR}/stale.sav --save-now --stale-digest)
-  add_test(NAME cargo_sandbox_save_rejected COMMAND cargo_sandbox --renderer cpu
+  add_test(NAME cargo_sandbox_save_rejected COMMAND cargo_sandbox
     --save ${SANDBOX_SAVE_DIR}/stale.sav --expect rejected
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-save-rejected-test.png)
   set_tests_properties(cargo_sandbox_save_write PROPERTIES FIXTURES_SETUP sandbox_save_resume)
@@ -84,7 +84,7 @@ if(NOT EMSCRIPTEN)
   # write, a milestone, pausing and quitting, then a later run resumes the last write.
   add_test(NAME cargo_sandbox_autosave COMMAND cargo_sandbox --autosave-check --scenario departure
     --save ${SANDBOX_SAVE_DIR}/autosave.sav)
-  add_test(NAME cargo_sandbox_autosave_resume COMMAND cargo_sandbox --renderer cpu
+  add_test(NAME cargo_sandbox_autosave_resume COMMAND cargo_sandbox
     --save ${SANDBOX_SAVE_DIR}/autosave.sav --expect resumed
     --screenshot ${CMAKE_CURRENT_BINARY_DIR}/cargo-autosave-resume-test.png)
   set_tests_properties(cargo_sandbox_autosave PROPERTIES FIXTURES_SETUP sandbox_autosave)

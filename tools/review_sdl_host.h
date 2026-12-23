@@ -8,6 +8,7 @@
 
 #include "core/boat_world.h"
 #include "platform/boat_image.h"
+#include "platform/frame_pacer.h"
 #include "platform/sdl_shell.h"
 #include "render/boat_presentation.h"
 #include "render/boat_ui_canvas.h"
@@ -52,6 +53,7 @@ typedef struct ReviewSdlHost {
     const BoatMapDescription *bound_map;
     uint64_t bound_generation;
     BoatWaterMeshCache water_cache;
+    FramePacer pacer; // Used by the canvas loop only.
     bool initialized;
     char error[256];
 } ReviewSdlHost;
@@ -84,6 +86,14 @@ bool review_sdl_host_capture_world_image(ReviewSdlHost *host, const BoatViewStat
     const BoatRivals *rivals, const BoatViewState *ghost, const BoatFlag *ghost_flag,
     float ghost_opacity, float daylight, float hour, bool hour_set, bool flip_x,
     BoatImage *out_image, GpuSdlSceneStats *out_stats);
+
+// One frame of 2D drawing (needs with_ui) on a canvas of the configured width x height, shown in
+// the window at the largest whole-number scale and paced to the display. NULL on failure: see
+// error.
+BoatUiCanvas *review_sdl_host_begin_canvas(ReviewSdlHost *host, BoatColor clear);
+bool review_sdl_host_end_canvas(ReviewSdlHost *host);
+// The last finished canvas.
+bool review_sdl_host_save_canvas(ReviewSdlHost *host, const char *path);
 
 bool review_sdl_host_poll(ReviewSdlHost *host, ProteusSdlFrameEvents *out_events);
 double review_sdl_host_now_seconds(void);

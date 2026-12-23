@@ -2,14 +2,13 @@
 # wrapper libraries. Remove a name when its target is ported or deleted; the list ends empty.
 set(PROTEUS_RAYLIB_USERS
   proteus_render proteus_gpu
-  cargo_sandbox music_audition music_am0_native)
+  music_am0_native)
 
 function(proteus_check_raylib_users dir)
   get_property(targets DIRECTORY ${dir} PROPERTY BUILDSYSTEM_TARGETS)
   foreach(target IN LISTS targets)
     get_target_property(type ${target} TYPE)
-    if(type STREQUAL "UTILITY" OR type STREQUAL "INTERFACE_LIBRARY" OR target MATCHES "^prototype_"
-        OR target IN_LIST PROTEUS_RAYLIB_USERS)
+    if(type STREQUAL "UTILITY" OR type STREQUAL "INTERFACE_LIBRARY" OR target IN_LIST PROTEUS_RAYLIB_USERS)
       continue()
     endif()
     get_target_property(links ${target} LINK_LIBRARIES)

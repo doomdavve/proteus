@@ -118,8 +118,7 @@ invariants on every build:
 
 Simulation, net, scenery, plugin data/host, work session, `boat_server`, `boat_bot`,
 `water_atlas_bake` and `ambient_bake` are raylib-free. `wake_velocity` runs on SDL3 and
-`SDL_GPU` with SunVox music and links no raylib; older GPU/audio review tools and the
-cargo sandbox still use raylib:
+`SDL_GPU` with SunVox music. Only the `music_am0_native` probe still links raylib:
 
 - **Types, math, asset packs, images and BMFont:** `proteus_boat_core` owns `BoatVec2`, `BoatVec3`,
   `BoatQuat`, `BoatMat4` and `BoatColor` (`src/core/boat_types.h`) and static-inline C17 math
@@ -134,15 +133,15 @@ cargo sandbox still use raylib:
   sessions share one window and device in `wake_sdl_host`, and of
   `boat_water_review`, `gpu_fixture` and `title_backdrop`, using runtime-loaded `SDL_shadercross`
   assets in `assets/shaders/sdl/generated/`, without GPU times) and
-  the legacy raylib/`rlgl` OpenGL 3.3 backend for `cargo_sandbox` (`proteus_render`,
-  `proteus_gpu`, desktop GLAD;
-  Emscripten 6.0.12 WebGL 2 on web).
+  the legacy raylib/`rlgl` OpenGL 3.3 backend (`proteus_render`, `proteus_gpu`, desktop GLAD), which
+  no native program uses and RE5.2 removes.
 - **Platform and audio:** The game's windowing, input, DPI/resize and clipboard use `proteus_sdl_shell`;
   file helpers and `proteus_frame_pacer` use neither library. Each session opens one SDL playback
   device (`wake_velocity_sound`): engine and effects are synthesised on the game's thread into a
   short queue, and SunVox music (pinned **2.1.4d** SDK) renders on SDL's audio thread:
   `WakeMusicController` plays a room's cue, else the plugin's or world's, else the bundled A little
-  boat. The windows and audio of the tools above still use raylib (with GLFW Wayland/X11 on Linux).
+  boat. `music_audition` and prototypes use the same shell; `music_audition` plays
+  through `proteus_sdl_audio`.
 
 ## Accepted raylib-exit target architecture (RE2–RE5)
 

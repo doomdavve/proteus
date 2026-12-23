@@ -2,9 +2,9 @@
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE5 migration ([3 executables still link raylib](#re51a-what-still-uses-raylib--2026-12-23)), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+Open: RE5 migration ([1 executable still links raylib](#re51a-what-still-uses-raylib--2026-12-23)), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE5.1e, `cargo_sandbox` without its window, `music_audition` and the prototype template on SDL.
+Next: RE5.1f, delete `music_am0_native` with its browser probe and `tools/raylib_exit_probe`.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -1143,6 +1143,28 @@ waterline, and sky texture uploads over a day.
 *Ran (macOS arm64, Metal, Debug):* build without warnings; all 737 tests of the `full` preset passed, in
 five parallel parts, 38 of them on the GPU. The title view and the city and 2D fixture images were
 inspected. *Not verified:* Windows and Linux builds, and the changed Windows package step.
+
+#### RE5.1e Cargo sandbox, music audition, prototypes — 2026-12-23
+
+Only `music_am0_native` still links raylib, besides the two OpenGL libraries that nothing native uses.
+
+- `cargo_sandbox` has no window, HUD or OpenGL (1,486 → 923 lines). It keeps the CPU captures, the site
+  survey, the shadow review and the save checks, and takes exactly one mode per run. `--renderer`,
+  `--demo`, `--frames` and `--new` are gone. Working Harbour is played in the game;
+  `proteus.basin-work` can no longer be played, as approved.
+- `music_audition` opens its `--play` window through the review host and plays through
+  `proteus_sdl_audio`, in `--live` too. It writes its own WAV files. Pressing the current mood's
+  number no longer restarts it; SPACE does.
+- `review_sdl_host` can show a 2D canvas in a window. The prototype template draws on it, and
+  prototypes lose their exemption from the raylib check in `tests/lint/raylib_users.cmake`.
+
+*Ran (macOS arm64, Metal, Debug):* build without warnings; all 737 tests of the `full` preset passed, in
+five parallel parts, 38 of them on the GPU (`studio_examples` after its catalogue entry was updated).
+27 `cargo_sandbox` captures equal the old program's pixel for pixel, and the WAV files, score and
+report of `music_audition` equal the old tool's byte for byte. Its window was checked from a scripted
+`--play` capture, and `--live` ran for 3 s, both on SDL's dummy sound device. A prototype made with
+`./studio new` built and ran 90 frames. *Not verified:* playback on a real sound device, keys typed in
+the audition window, Windows and Linux builds.
 
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
   GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline

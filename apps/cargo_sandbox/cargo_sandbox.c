@@ -1,22 +1,18 @@
-// Native cargo handling toy. Its work sites and job come from a bundled package per location
-// (S1a-S1c); no progression, files or network state enter the simulation.
+// Working-harbour fixture without a window: stages the session the game plays, then
+// captures it with the CPU renderer or checks saving, resuming, landing shadows and work sites.
+// Sites and job come from a bundled package per location.
 #include "core/boat_cargo.h"
 #include "core/boat_math.h"
 #include "core/boat_model.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_file.h"
+#include "platform/boat_image.h"
 #include "plugins/boat_plugin_catalog.h"
 #include "plugins/boat_plugin_state.h"
-#include "raylib.h"
-#include "raymath.h"
 #include "render/boat_cargo_view.h"
-#include "render/boat_cargo_view_gpu.h"
-#include "render/boat_raylib_types.h"
 #include "render/boat_water_mesh.h"
 #include "render/renderer3d.h"
-#include "render/renderer_gpu.h"
 #include "render/waterfront.h"
-#include "rlgl.h"
 #include "scenery/boat_scenery.h"
 #include "session/boat_sandbox_save.h"
 #include "session/boat_work_save.h"
@@ -29,39 +25,27 @@
 #include <string.h>
 #include <time.h>
 
-enum { WIDTH = 480, HEIGHT = 300, MAX_VERTICES = BOAT_MODEL_MAX_TRIANGLES * 3 };
-static const Color yellow = { 241, 183, 57, 255 }, teal = { 45, 116, 127, 255 };
-static const Color ink = { 20, 31, 42, 255 }, green = { 99, 216, 156, 255 };
-static bool shadow_review;
-static const Vector3 shadow_review_positions[]
+enum { WIDTH = 480, HEIGHT = 300 };
+static const BoatVec3 shadow_review_positions[]
     = { { .65f, 2.7f, .65f }, { .65f, 2.7f, -2.35f }, { 2.8f, 2.7f, .65f }, { -5, 2.7f, 0 },
           { .65f, 1.4f, .65f }, { .65f, 1.4f, -2.35f }, { 2.8f, 2.7f, -2.2f }, { 3.5f, 2.7f, 1 } };
 static const int shadow_review_surfaces[] = { 0, 0, 1, 0, 0, 0, 1, 1 };
 enum { SHADOW_REVIEW_FRAMES = 256 };
-static int shadow_pixel_count(const void *rgba, int frame)
+static int shadow_pixel_count(const BoatColor *pixels, int frame)
 {
     int count = 0, surface = shadow_review_surfaces[frame / 32];
-    const uint8_t *bytes = rgba;
     for (int i = 0; i < WIDTH * HEIGHT; ++i) {
-        const uint8_t *p = bytes + i * 4;
-        count += surface == 0 ? p[0] > 120 && p[1] < 8 && p[2] < 8
-            : surface == 1    ? p[0] > 120 && p[1] < 8 && p[2] > 120
-                              : p[0] < 8 && p[1] < 8 && p[2] > 120;
+        BoatColor p = pixels[i];
+        count += surface == 0 ? p.r > 120 && p.g < 8 && p.b < 8 : p.r > 120 && p.g < 8 && p.b > 120;
     }
     return count;
 }
-
-typedef BoatCargoViewGpu GpuMesh;
 
 typedef struct {
     WaterfrontScenery scenery;
     BoatWaterMeshCache water;
     WaterfrontHarborModels harbor;
-    WaterfrontGpuScene gpu;
     WaterfrontSceneFrame frame;
-    Mesh patch;
-    Vector2 patch_centre;
-    int patch_capacity;
 } HarbourView;
 
 static BoatCargoView view_of(const BoatWorkSession *e)
@@ -94,269 +78,6 @@ static bool harbour_cpu(
     return waterfront_draw_harbor(cpu, &h->harbor, &h->frame.harbor);
 }
 
-static bool harbour_gpu_water(HarbourView *h, const BoatWorkSession *e)
-{
-    Vector2 centre
-        = { roundf(-e->boat.position.x / 12) * 12, roundf(e->boat.position.y / 12) * 12 };
-    if (h->patch.vaoId && Vector2Equals(centre, h->patch_centre))
-        return true;
-    const Mesh3D *source = boat_water_patch(&h->water, e->world.definition->map,
-        (BoatVec2) { -e->boat.position.x, e->boat.position.y });
-    if (!source)
-        return false;
-    int count = (int)source->triangle_count * 3;
-    if (!h->patch.vaoId || count > h->patch_capacity) {
-        if (h->patch.vaoId)
-            UnloadMesh(h->patch);
-        h->patch_capacity = count;
-        h->patch = (Mesh) { .vertexCount = count, .triangleCount = count / 3 };
-        h->patch.vertices = MemAlloc((unsigned int)count * 3 * sizeof(float));
-        if (!h->patch.vertices)
-            return false;
-        memset(h->patch.vertices, 0, (size_t)count * 3 * sizeof(float));
-        UploadMesh(&h->patch, true);
-    }
-    for (int i = 0; i < count; ++i) {
-        BoatVec3 v = source->vertices[source->triangles[i / 3].vertices[i % 3]];
-        h->patch.vertices[3 * i] = v.x;
-        h->patch.vertices[3 * i + 1] = v.y;
-        h->patch.vertices[3 * i + 2] = v.z;
-    }
-    h->patch.vertexCount = count;
-    h->patch.triangleCount = count / 3;
-    UpdateMeshBuffer(h->patch, 0, h->patch.vertices, count * 3 * sizeof(float), 0);
-    h->patch_centre = centre;
-    h->gpu.near_water = h->patch; // Borrowed by the scene, exactly as in BoatGpu.
-    return h->patch.vaoId != 0;
-}
-
-static bool shadow_stream_check(GpuMesh *gpu, RenderTexture2D target)
-{
-    static BoatModel triangle;
-    boat_model_begin(&triangle);
-    boat_model_triangle(&triangle, (BoatVec3) { -1, -1, 0 }, (BoatVec3) { 1, -1, 0 },
-        (BoatVec3) { 0, 1, 0 }, boat_color_from_rl(RED));
-    Camera3D camera = { { 0, 0, 4 }, { 0 }, { 0, 1, 0 }, 55, CAMERA_PERSPECTIVE };
-    int counts[2];
-    for (int pass = 0; pass < 2; ++pass) {
-        if (pass)
-            boat_model_begin(&triangle);
-        BeginTextureMode(target);
-        ClearBackground(BLACK);
-        BeginMode3D(camera);
-        boat_cargo_view_gpu_draw(gpu, &triangle.mesh, false);
-        EndMode3D();
-        EndTextureMode();
-        Image capture = LoadImageFromTexture(target.texture);
-        Color *pixels = LoadImageColors(capture);
-        counts[pass] = 0;
-        for (int i = 0; i < WIDTH * HEIGHT; ++i)
-            counts[pass] += pixels[i].r > 120 && pixels[i].g < 80 && pixels[i].b < 80;
-        UnloadImageColors(pixels);
-        UnloadImage(capture);
-    }
-    printf("shadow stream: populated=%d pixels; empty=%d pixels\n", counts[0], counts[1]);
-    return counts[0] > 20 && counts[1] == 0;
-}
-
-static bool button(Rectangle r, const char *label, Vector2 mouse, bool enabled, bool held)
-{
-    bool over = enabled && CheckCollisionPointRec(mouse, r);
-    DrawRectangleRec(r, over ? teal : (Color) { 42, 58, 69, 255 });
-    DrawText(label, (int)r.x + 5, (int)r.y + 6, 10, enabled ? RAYWHITE : GRAY);
-    return over
-        && (held ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) : IsMouseButtonPressed(MOUSE_BUTTON_LEFT));
-}
-
-// A screen marker over the target berth, so a distant site can be found from the helm.
-static void target_marker(const BoatWorkSession *e, View3D view)
-{
-    Vector3 berth = boat_vec3_to_rl(
-        boat_cargo_site_point(&e->sandbox.cranes[e->target], (BoatVec3) { 0, 4, 0 }));
-    Vector3 view_pos = boat_vec3_to_rl(view.position);
-    Vector3 view_target = boat_vec3_to_rl(view.target);
-    Vector3 forward = Vector3Subtract(view_target, view_pos);
-    if (Vector3DotProduct(Vector3Subtract(berth, view_pos), forward) <= 0)
-        return;
-    Camera3D camera = { view_pos, view_target, boat_vec3_to_rl(view.up), view.vertical_fov * RAD2DEG,
-        CAMERA_PERSPECTIVE };
-    Vector2 p = GetWorldToScreenEx(berth, camera, WIDTH, HEIGHT);
-    p.x = WIDTH - p.x; // Every view uses the game's mirrored presentation (starboard right).
-    // The helm camera looks down at the boat, so a distant berth is usually above the view:
-    // pin the marker to the view's edge and point it outward.
-    bool above = p.y < 72;
-    p.x = Clamp(p.x, 12, WIDTH - 12);
-    p.y = Clamp(p.y, 72, 210);
-    if (above)
-        DrawTriangle((Vector2) { p.x, p.y - 10 }, (Vector2) { p.x - 6, p.y },
-            (Vector2) { p.x + 6, p.y }, yellow);
-    else
-        DrawTriangle((Vector2) { p.x - 5, p.y - 8 }, (Vector2) { p.x, p.y },
-            (Vector2) { p.x + 5, p.y - 8 }, yellow);
-    Vector2 to = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[e->target])),
-        boat_vec2_to_rl(e->boat.position));
-    const char *label
-        = TextFormat("%s %.0f m", TextToUpper(e->sites[e->target].id), Vector2Length(to));
-    int width = MeasureText(label, 10);
-    DrawText(label, (int)Clamp(p.x - width / 2.0f, 4, WIDTH - 4 - width),
-        above ? (int)p.y + 3 : (int)p.y - 20, 10, yellow);
-}
-
-// The job's committed HUD rows, right-aligned under the status bar.
-static void job_ui(const BoatWorkSession *e)
-{
-    if (!e->revision)
-        return;
-    int y = 61;
-    for (unsigned i = 0; i <= e->objective.hud_count; ++i) {
-        const BoatPluginHud *row = &e->objective.hud[i];
-        const char *text = i < e->objective.hud_count
-            ? TextFormat("%s: %lld", row->label, (long long)row->value)
-            : e->objective.quarantined ? "JOB SUSPENDED"
-                                       : e->waiting;
-        if (!text)
-            break;
-        int width = MeasureText(text, 10);
-        DrawRectangle(WIDTH - width - 14, y - 3, width + 10, 15, ink);
-        DrawText(text, WIDTH - width - 9, y, 10,
-            i < e->objective.hud_count ? yellow : (Color) { 232, 106, 84, 255 });
-        y += 16;
-    }
-}
-
-static void ui(
-    BoatWorkSession *e, View3D view, Vector2 mouse, float *slew, float *reach, float *hoist)
-{
-    const BoatCargo *c = &e->sandbox.cargo;
-    BoatCargoMoorStatus berth = boat_cargo_moor_status(&e->sandbox, &e->boat);
-    const char *states[] = { "ON PAD", "ON HOOK", "LOOSE ON DECK", "LASHED", "FREE / FLOATING" };
-    const char *state = states[c->state];
-    if (c->state == BOAT_CARGO_PAD
-        && e->sandbox.cranes[c->pad].preset == BOAT_SCENE_WORK_RECEIVING_PLATFORM)
-        state = "ON RECEIVING PAD";
-    DrawRectangle(0, 0, WIDTH, 57, ink);
-    DrawText(TextFormat("%s / CARGO TOY", TextToUpper(e->sites[berth.site].id)), 9, 6, 10, yellow);
-    const char *throttle = fabsf(e->boat.throttle) < .005f
-        ? "THROTTLE IDLE"
-        : TextFormat("THROTTLE %s %.0f%%", e->boat.throttle > 0 ? "FWD" : "REV",
-              fabsf(e->boat.throttle) * 100);
-    DrawText(throttle, 280, 6, 10, RAYWHITE);
-    DrawRectangle(394, 8, 78, 5, (Color) { 55, 70, 77, 255 });
-    float thrust = e->boat.throttle * 38;
-    DrawRectangle(
-        (int)(433 + fminf(thrust, 0)), 8, (int)fabsf(thrust), 5, thrust >= 0 ? green : yellow);
-    DrawLine(433, 6, 433, 15, RAYWHITE);
-    DrawText(TextFormat("%s  |  %s  |  %s  |  %.1f m/s",
-                 e->crane_view ? "CRANE CONTROLS" : "HELM CONTROLS",
-                 e->sandbox.moored        ? "MOORED"
-                     : e->sandbox.mooring ? "MOORING"
-                                          : "UNMOORED",
-                 state, Vector2Length(boat_vec2_to_rl(e->boat.velocity))),
-        9, 21, 10, RAYWHITE);
-    if (e->crane_view) {
-        BoatCargoShadow deck = boat_cargo_shadow(
-            &e->sandbox, &e->boat, &e->world, boat_tick_seconds(e->tick), BOAT_CARGO_SHADOW_DECK);
-        if (c->state == BOAT_CARGO_HANGING && deck.count)
-            DrawText(TextFormat("DECK GAP %.2f m / E LOWERS / Q RAISES", fmaxf(0, deck.clearance)),
-                9, 40, 10, yellow);
-        else
-            DrawText(
-                "DARK FOOTPRINT = LANDING SURFACE / TAB SWITCHES CONTROLS", 9, 40, 10, RAYWHITE);
-    } else if (berth.site != e->target && !e->sandbox.moored && !e->sandbox.mooring) {
-        // Away from the target, steer toward it; its own berth takes over on arrival.
-        Vector2 to
-            = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[e->target])),
-                boat_vec2_to_rl(e->boat.position));
-        float turn = remainderf(atan2f(to.x, -to.y) - e->boat.heading, 2 * PI);
-        DrawText(TextFormat("TO %s %.0f m / %s %.0f deg / N: NEXT SITE",
-                     TextToUpper(e->sites[e->target].id), Vector2Length(to),
-                     turn < 0 ? "LEFT" : "RIGHT", fabsf(turn) * RAD2DEG),
-            9, 40, 10, yellow);
-        target_marker(e, view);
-    } else {
-        Vector2 to
-            = Vector2Subtract(boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[berth.site])),
-                boat_vec2_to_rl(e->boat.position));
-        float turn = berth.reason == BOAT_CARGO_MOOR_DISTANCE
-            ? remainderf(atan2f(to.x, -to.y) - e->boat.heading, 2 * PI)
-            : berth.heading_error;
-        DrawText(
-            TextFormat("BERTH %.1f m / %s %.0f deg / ENGINE %+03.0f%%", berth.distance,
-                turn < 0 ? "LEFT" : "RIGHT", fabsf(turn) * RAD2DEG, e->boat.engine_response * 100),
-            9, 40, 10, berth.reason == BOAT_CARGO_MOOR_READY ? green : RAYWHITE);
-        if (!e->sandbox.moored && !e->sandbox.mooring && berth.distance > 12)
-            target_marker(e, view);
-    }
-    DrawRectangle(0, 218, WIDTH, 82, ink);
-    const char *prompt = e->notice;
-    if (e->sandbox.mooring)
-        prompt = "MOORING ASSIST: stopping and aligning. G: cancel.";
-    else if (!e->crane_view && e->sandbox.moored)
-        prompt = "MOORED. TAB: crane controls. G: unmoor and drive.";
-    else if (e->braking)
-        prompt = "BRAKING: throttle idle, slowing to a stop. G when BERTH READY.";
-    else if (e->crane_view && !e->sandbox.moored)
-        prompt = "Ready to drive. TAB switches to HELM CONTROLS; arrows drive.";
-    else if (!e->crane_view && !e->sandbox.moored && berth.reason == BOAT_CARGO_MOOR_READY)
-        prompt = "BERTH READY. G: assisted mooring. SPACE: brake.";
-    else if (!e->crane_view && !e->sandbox.moored && berth.distance < 12)
-        prompt = berth.reason == BOAT_CARGO_MOOR_FAST
-            ? "Hold SPACE to brake below 1.5 m/s, then G: assisted mooring."
-            : berth.reason == BOAT_CARGO_MOOR_HEADING
-            ? "Turn toward the berth's bow arrow; G when BERTH READY."
-            : "Approach the boat outline slowly; SPACE brakes; G when ready.";
-    else if (c->state == BOAT_CARGO_SECURED && e->sandbox.moored)
-        prompt = "Cargo secured. G: unmoor, TAB: helm controls, arrows: drive.";
-    else if (c->state == BOAT_CARGO_HANGING && c->deck_contact)
-        prompt = "Resting on deck. F: release hook, wait briefly, L: lash.";
-    else if (c->state == BOAT_CARGO_LOOSE && c->settled >= .5f)
-        prompt = "Settled. L: lash, G: unmoor, TAB: helm. Arrows to drive.";
-    else if (e->aim)
-        prompt = "Aim assist lifting / slewing. E: lower slowly onto the deck.";
-    else if (c->state == BOAT_CARGO_FLOATING && c->wet)
-        prompt = "Crate in the water. C: return it to its source pad.";
-    DrawText(prompt, 8, 221, 10, RAYWHITE);
-    if (button((Rectangle) { 8, 236, 70, 22 }, "F Hook", mouse, !e->paused, false))
-        boat_work_hook_action(e);
-    if (button((Rectangle) { 82, 236, 70, 22 }, "L Lash", mouse, !e->paused, false))
-        boat_work_lash_action(e);
-    if (button((Rectangle) { 156, 236, 70, 22 },
-            e->sandbox.mooring      ? "G Cancel"
-                : e->sandbox.moored ? "G Unmoor"
-                                    : "G Moor",
-            mouse, !e->paused, false))
-        boat_work_moor_action(e);
-    if (button((Rectangle) { 230, 236, 85, 22 }, e->crane_view ? "TAB Helm" : "TAB Crane", mouse,
-            !e->paused && (e->crane_view || e->sandbox.moored), false))
-        boat_work_view_action(e);
-    if (button((Rectangle) { 319, 236, 72, 22 }, "R Reset", mouse, true, false))
-        boat_work_session_reset(e);
-    if (button((Rectangle) { 395, 236, 77, 22 }, e->paused ? "P Resume" : "P Pause", mouse, true,
-            false))
-        e->paused = !e->paused;
-    if (e->crane_view) {
-        bool enabled = !e->paused && e->sandbox.moored;
-        const char *labels[] = { "A <", "D >", "W Out", "S In", "Q Up", "E Down" };
-        float *rates[] = { slew, slew, reach, reach, hoist, hoist };
-        const float signs[] = { -1, 1, 1, -1, 1, -1 };
-        for (int i = 0; i < 6; ++i)
-            if (button((Rectangle) { 8 + i * 52, 263, 48, 22 }, labels[i], mouse, enabled, true))
-                *rates[i] = signs[i];
-        for (int i = 1; i <= 3; ++i)
-            if (button((Rectangle) { 324 + (i - 1) * 50, 263, 46, 22 },
-                    i == 1       ? "1 Pad"
-                        : i == 2 ? "2 Left"
-                                 : "3 Rgt",
-                    mouse, enabled, false))
-                e->aim = i;
-    } else
-        DrawText("UP/DOWN: throttle  LEFT/RIGHT: steer  SPACE: brake  N: next site", 8, 269, 10,
-            RAYWHITE);
-    job_ui(e);
-    if (e->paused)
-        DrawText("PAUSED", 205, 100, 20, yellow);
-}
-
 static bool stage(BoatWorkSession *e, const char *name)
 {
     if (!strcmp(name, "origin"))
@@ -369,10 +90,10 @@ static bool stage(BoatWorkSession *e, const char *name)
     } else if (!strcmp(name, "shadow-bow") || !strcmp(name, "shadow-water")) {
         for (int i = 0; i < 420; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
-        Vector3 p
+        BoatVec3 p
             = !strcmp(name, "shadow-bow") ? shadow_review_positions[5] : shadow_review_positions[6];
         BoatCargoCrane *crane = &e->sandbox.cranes[e->sandbox.active];
-        e->sandbox.cargo.position = boat_cargo_site_point(crane, boat_vec3_from_rl(p));
+        e->sandbox.cargo.position = boat_cargo_site_point(crane, p);
         e->sandbox.cargo.state = BOAT_CARGO_HANGING;
         e->sandbox.cargo.rotation = (BoatVec3) { 0 };
         e->sandbox.cargo.deck_contact = false;
@@ -426,10 +147,10 @@ static bool stage(BoatWorkSession *e, const char *name)
         if (!stage(e, "departure"))
             return false;
         e->crane_view = false;
-        Vector2 from = boat_vec2_to_rl(e->boat.position);
-        Vector2 to = boat_vec2_to_rl(boat_cargo_berth(&e->sandbox.cranes[e->target]));
-        e->boat.position = boat_vec2_from_rl(Vector2Lerp(from, to, .3f));
-        Vector2 ahead = Vector2Subtract(to, boat_vec2_to_rl(e->boat.position));
+        BoatVec2 from = e->boat.position;
+        BoatVec2 to = boat_cargo_berth(&e->sandbox.cranes[e->target]);
+        e->boat.position = boat_vec2_lerp(from, to, .3f);
+        BoatVec2 ahead = boat_vec2_sub(to, e->boat.position);
         e->boat.heading = atan2f(ahead.x, -ahead.y) + .25f;
         for (int i = 0; i < 120; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
@@ -522,13 +243,12 @@ static bool stage(BoatWorkSession *e, const char *name)
             return false;
         const BoatCargoCrane *landing = boat_work_active(e), *quay = &e->sandbox.cranes[built];
         e->crane_view = false;
-        Vector3 between
-            = Vector3Lerp(boat_vec3_to_rl(boat_cargo_site_point(landing, (BoatVec3) { -2, 0, 1 })),
-                boat_vec3_to_rl(boat_cargo_site_point(quay, (BoatVec3) { -2, 0, 1 })), .5f);
-        Vector3 out = boat_vec3_to_rl(boat_cargo_site_point(landing, (BoatVec3) { 0, 0, -15 }));
-        Vector3 at = Vector3Add(between, Vector3Subtract(out, boat_vec3_to_rl(landing->origin)));
+        BoatVec3 between = boat_vec3_lerp(boat_cargo_site_point(landing, (BoatVec3) { -2, 0, 1 }),
+            boat_cargo_site_point(quay, (BoatVec3) { -2, 0, 1 }), .5f);
+        BoatVec3 out = boat_cargo_site_point(landing, (BoatVec3) { 0, 0, -15 });
+        BoatVec3 at = boat_vec3_add(between, boat_vec3_sub(out, landing->origin));
         e->boat.position = (BoatVec2) { -at.x, at.z };
-        e->boat.heading = landing->heading + PI;
+        e->boat.heading = landing->heading + BOAT_PI;
         e->boat.velocity = (BoatVec2) { 0 };
         for (int i = 0; i < 60; ++i)
             boat_work_session_tick(e, 0, 0, 0, (BoatInput) { 0 });
@@ -545,10 +265,7 @@ static bool stage(BoatWorkSession *e, const char *name)
         if (!strcmp(name, "receiver-approach"))
             return true;
         // S1c/S1d: the package's job counts the delivery once, builds its hidden quay and jetty
-        // and uses the crate up for load 2 on the quay's pad. The notice must be owned text,
-        // not a reused raylib TextFormat buffer.
-        for (int i = 0; i < 8; ++i) // Cycle every TextFormat buffer, as one HUD frame does.
-            TextFormat("%d", i);
+        // and uses the crate up for load 2 on the quay's pad.
         unsigned quay = boat_work_find_site(e, "landing_quay");
         if (e->revision && quay == e->site_count)
             return false;
@@ -804,7 +521,7 @@ static bool migrate_check(BoatWorkSession *e, const unsigned char *bytes, size_t
     return true;
 }
 
-// The window loop's automatic saving driven on a virtual clock: 2 ticks per frame, no window
+// The game loop's automatic saving driven on a virtual clock: 2 ticks per frame, no window
 // and no wall time. The staged session drifts, lashes at one frame, pauses at another and
 // quits; the writes must be one periodic, one milestone, one on pausing and one on quitting.
 static bool autosave_check(BoatWorkSession *e, BoatWorkSave *file)
@@ -878,12 +595,85 @@ static bool scene_check(BoatWorkSession *e, BoatPluginRevision *revision)
     return true;
 }
 
+// The whole view into PIXELS. MASK paints the landing shadow in diagnostic colours.
+static bool draw(
+    const BoatWorkSession *e, HarbourView *harbour, Renderer3D *cpu, BoatColor *pixels, bool mask)
+{
+    static BoatModel solids, water, body_decal, water_decal;
+    const BoatWorldDefinition *location = e->world.definition;
+    BoatCargoView view_state = view_of(e);
+    size_t receiver_count = boat_cargo_view_scene(&view_state, &solids);
+    Mesh3D receivers = solids.mesh;
+    receivers.triangle_count = receiver_count;
+    boat_model_begin(&body_decal);
+    if (!boat_cargo_decal(&body_decal, &receivers, e->sandbox.cargo.position, NULL, 0,
+            (BoatVec2) { 0 }, mask ? (BoatColor) { 255, 0, 0, 255 } : (BoatColor) { 0 }))
+        return false;
+    if (!location->mapped)
+        boat_cargo_view_water(&view_state, &water);
+    View3D view = boat_cargo_view_camera(&view_state, &harbour->scenery);
+    view.far_plane = 240; // Bound the reference rasterizer's displaced-water work.
+    for (int i = 0; i < WIDTH * HEIGHT; ++i)
+        pixels[i] = (BoatColor) { 145, 173, 185, 255 };
+    if (location->mapped) {
+        waterfront_scene_evaluate_ground_scene(e->world.scene, boat_tick_seconds(e->tick),
+            e->world.water, waterfront_kit_ground(location->map), &harbour->frame);
+        harbour->frame.camera = view;
+        harbour->frame.time = boat_tick_seconds(e->tick);
+        harbour->frame.player_active = true;
+        harbour->frame.hide_player = true;
+        harbour->frame.player_water = e->world.water;
+        harbour->frame.player.hull = boat_pose_hull(&e->boat);
+        if (!harbour_cpu(harbour, cpu, pixels, view, e))
+            return false;
+    } else if (!renderer3d_begin(cpu, pixels, WIDTH, HEIGHT, view, (BoatVec3) { -1, 3, 2 })) {
+        return false;
+    }
+    Transform3D identity = { .scale = { 1, 1, 1 } };
+    if (!location->mapped)
+        renderer3d_draw_emissive_mesh(cpu, &water.mesh, identity);
+    cpu->light_direction = boat_vec3_norm((BoatVec3) { -1, 3, 2 });
+    renderer3d_draw_mesh(cpu, &solids.mesh, identity);
+    boat_model_begin(&water_decal);
+    const Mesh3D *water_receiver = location->mapped ? &harbour->water.surface.mesh : &water.mesh;
+    if (!boat_cargo_decal(&water_decal, water_receiver, e->sandbox.cargo.position, NULL, 0,
+            (BoatVec2) { 0 }, mask ? (BoatColor) { 255, 0, 255, 255 } : (BoatColor) { 0 }))
+        return false;
+    renderer3d_draw_emissive_mesh(cpu, &water_decal.mesh, identity);
+    renderer3d_draw_mesh(cpu, &body_decal.mesh, identity);
+    return true;
+}
+
+static const char usage[]
+    = "Usage: cargo_sandbox MODE [--location outer|basin] [--package ID] [--scenario NAME]\n"
+      "Working-harbour fixture without a window. Play it with\n"
+      "wake_velocity --package proteus.outer-work.\n"
+      "Modes:\n"
+      "  --screenshot FILE  draw the session with the CPU renderer\n"
+      "  --survey           check every work site's water, berth, traffic and camera\n"
+      "  --shadow-review    check the landing shadow over a virtual wave cycle\n"
+      "                     (with --screenshot: draw the first missing one)\n"
+      "  --scene-check      check that a session reset keeps the package's scene\n"
+      "  --resume-check     save, resume twice and compare 1200 ticks\n"
+      "  --save-now         write the save file once\n"
+      "  --autosave-check   drive automatic saving on a virtual clock and check when it writes\n"
+      "Options:\n"
+      "  --package ID       bundled free package with scene.work sites (default: the location's)\n"
+      "  --save FILE | --data-dir DIR   the save file (cargo-<package>.sav in DIR). A screenshot\n"
+      "                     of the origin scenario resumes it\n"
+      "  --expect resumed|rejected   fail unless the save resumed or was set aside as .rejected\n"
+      "                     (a rejected file is then restored)\n"
+      "  --stale-digest     with --save-now: as if written by a changed package\n"
+      "Scenarios: origin swing departure loaded-left loaded-right shadow-high shadow-low\n"
+      "  shadow-bow shadow-water berth-approach mooring remoor crossing receiver-approach\n"
+      "  delivered landing-built redelivered job-reset build-blocked quay-pickup jetty-approach\n"
+      "  jetty-delivered delivery-pending capsized\n";
+
 int main(int argc, char **argv)
 {
-    bool gpu = true, demo = false, survey = false, resume = false, fresh = false, save_now = false,
-         autosave = false, scene_check_flag = false, stale_digest = false;
+    bool survey = false, resume = false, save_now = false, shadow_review = false, autosave = false,
+         scene_check_flag = false, stale_digest = false;
     const BoatWorldDefinition *location = boat_location(BOAT_LOCATION_OUTER);
-    int frames = 0;
     const char *screenshot = NULL, *scenario = "origin", *package = NULL, *save_arg = NULL,
                *data_dir = NULL, *expect = NULL;
     for (int i = 1; i < argc; ++i) {
@@ -901,8 +691,6 @@ int main(int argc, char **argv)
             save_arg = argv[++i];
         else if (!strcmp(argv[i], "--data-dir") && i + 1 < argc)
             data_dir = argv[++i];
-        else if (!strcmp(argv[i], "--new"))
-            fresh = true;
         else if (!strcmp(argv[i], "--save-now"))
             save_now = true;
         else if (!strcmp(argv[i], "--autosave-check"))
@@ -917,62 +705,12 @@ int main(int argc, char **argv)
             stale_digest = true;
         else if (!strcmp(argv[i], "--shadow-review"))
             shadow_review = true;
-        else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) {
-            const char *renderer = argv[++i];
-            if (strcmp(renderer, "cpu") && strcmp(renderer, "gpu"))
-                return 2;
-            gpu = !strcmp(renderer, "gpu");
-        } else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc)
+        else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc)
             screenshot = argv[++i];
         else if (!strcmp(argv[i], "--scenario") && i + 1 < argc)
             scenario = argv[++i];
-        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
-            char *end;
-            long n = strtol(argv[++i], &end, 10);
-            if (*end || n < 1 || n > 100000)
-                return 2;
-            frames = (int)n;
-        } else if (!strcmp(argv[i], "--demo"))
-            demo = true;
         else {
-            fprintf(stderr,
-                "Usage: cargo_sandbox [--location outer|basin] [--package ID] [--survey]\n"
-                "  --package: bundled free package with scene.work sites (default per "
-                "location)\n"
-                "  [--renderer cpu|gpu] [--demo] [--frames N]\n"
-                "  [--shadow-review] (virtual wave-cycle pixel/stream checks)\n"
-                "  [--screenshot FILE] [--scenario "
-                "origin|swing|departure|loaded-left|loaded-right|shadow-high|shadow-low|shadow-bow|"
-                "shadow-water|"
-                "berth-approach|mooring|remoor|crossing|receiver-approach|delivered|landing-built|"
-                "\n"
-                "redelivered|job-reset|build-blocked|quay-pickup|jetty-approach|jetty-delivered|\n"
-                "delivery-pending|capsized]\n"
-                "  [--resume-check] (with --scenario: save, resume twice, compare 1200 ticks)\n"
-                "  Saving is automatic (milestones, every 30 s of play, pause, focus loss, quit) "
-                "and "
-                "resumes\n"
-                "  at startup; only interactive play uses the game's data directory.\n"
-                "  [--save FILE | --data-dir DIR] pick the save file (cargo-<package>.sav in "
-                "DIR);\n"
-                "  --scenario, --screenshot, --survey, --demo and --frames use a save only with "
-                "one "
-                "of these.\n"
-                "  [--new] start fresh, replacing the save at the first write (kept as FILE.bak)\n"
-                "  [--save-now] (test fixture, with --scenario and a save file) write once and "
-                "exit;\n"
-                "  [--stale-digest] makes that file look written by a changed package\n"
-                "  [--autosave-check] (test fixture, with --scenario and a save file) drives the "
-                "window\n"
-                "  loop's automatic saving on a virtual clock and checks when it writes\n"
-                "  [--scene-check] (test fixture) checks that a session reset keeps the package's "
-                "scene\n"
-                "  [--expect resumed|rejected] (test fixture, with a save file) fails unless the "
-                "save\n"
-                "  resumed or was set aside as .rejected (a rejected fixture is then restored)\n"
-                "F hook, Q/E hoist, A/D slew, W/S reach, 1/2/3 aim assist, L lash,\n"
-                "G moor/cancel, TAB crane/helm, arrows drive, hold SPACE to brake, N next site,\n"
-                "C return an unhooked, unlashed crate to its source pad, P pause, R reset.\n");
+            fprintf(stderr, "%s", usage);
             return !strcmp(argv[i], "--help") ? 0 : 2;
         }
     }
@@ -989,29 +727,22 @@ int main(int argc, char **argv)
         && strcmp(scenario, "jetty-delivered") && strcmp(scenario, "delivery-pending")
         && strcmp(scenario, "capsized"))
         return 2;
-    if (resume && (screenshot || frames || demo || survey || shadow_review))
-        return 2;
-    if (scene_check_flag
-        && (screenshot || frames || demo || survey || resume || shadow_review || save_now
-            || autosave))
-        return 2;
-    if (expect && (!(save_arg || data_dir) || strcmp(scenario, "origin")))
-        return 2;
-    if ((save_now || autosave)
-        && (!(save_arg || data_dir) || screenshot || frames || demo || survey || resume
-            || (save_now && autosave)))
-        return 2;
-    if (shadow_review && (frames || demo || survey || strcmp(scenario, "origin"))) {
-        fprintf(stderr, "--shadow-review uses its own fixed virtual poses; omit other modes.\n");
+    int modes
+        = survey + resume + save_now + autosave + scene_check_flag + (shadow_review || screenshot);
+    if (modes != 1) {
+        fprintf(stderr, "Choose one mode.\n%s", usage);
         return 2;
     }
-    if (screenshot && (frames || demo)) {
-        fprintf(stderr, "Use --scenario for a capture; --demo/--frames need a live window.\n");
+    if (expect && (!(save_arg || data_dir) || strcmp(scenario, "origin")))
+        return 2;
+    if ((save_now || autosave) && !(save_arg || data_dir))
+        return 2;
+    if (shadow_review && strcmp(scenario, "origin")) {
+        fprintf(stderr, "--shadow-review uses its own fixed virtual poses.\n");
         return 2;
     }
     static BoatWorldResources resources;
     BoatWorkSession e = { .resources = &resources, .writer = "cargo_sandbox" };
-    SetTraceLogLevel(LOG_WARNING);
     if (!boat_world_resources_init(&resources, location))
         return 1;
     // Every location reads its bundled package; the basin's is its reference fixture.
@@ -1040,12 +771,9 @@ int main(int argc, char **argv)
         boat_world_resources_destroy(&resources);
         return ok ? 0 : 1;
     }
-    // Which file, if any. Only plain interactive play uses the game's data directory; every
-    // staged, scripted or capture run uses a save only when told which one.
+    // Which file, if any: a run uses a save only when told which one.
     static BoatWorkSave save;
-    bool plain = !screenshot && !shadow_review && !survey && !resume && !demo && !frames
-        && !strcmp(scenario, "origin");
-    if (e.revision && (save_arg || data_dir || plain))
+    if (e.revision && (save_arg || data_dir))
         boat_work_save_path(&save, save_arg, data_dir, e.revision->free.manifest.id);
     save.stale_digest = stale_digest;
     if (expect && !save.enabled) {
@@ -1054,8 +782,8 @@ int main(int argc, char **argv)
         return 2;
     }
     int loaded = 0;
-    if (save.enabled && !fresh && !strcmp(scenario, "origin") && !shadow_review && !survey
-        && !resume && !autosave)
+    if (save.enabled && !strcmp(scenario, "origin") && !shadow_review && !survey && !resume
+        && !autosave)
         loaded = boat_work_save_load(&e, &save);
     if (expect) {
         bool ok = (!strcmp(expect, "resumed") && loaded == 1)
@@ -1143,344 +871,53 @@ int main(int argc, char **argv)
         boat_world_resources_destroy(&resources);
         return ok ? 0 : 1;
     }
-    static BoatModel solids, water, body_decal, water_decal;
     static BoatColor pixels[WIDTH * HEIGHT];
     Renderer3D cpu = { 0 };
-    Image image = { pixels, WIDTH, HEIGHT, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
-    SetTraceLogLevel(LOG_WARNING);
-    bool headless = (screenshot || shadow_review) && !gpu;
-    RenderTexture2D target = { 0 }, world_target = { 0 };
-    Texture2D texture = { 0 };
-    GpuMesh mesh = { 0 };
-    if (!headless) {
-        SetConfigFlags(screenshot || shadow_review ? FLAG_WINDOW_HIDDEN
-                                                   : FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-        InitWindow(WIDTH * 2, HEIGHT * 2, "Wake Velocity - cargo handling experiment");
-        if (!IsWindowReady())
-            return 1;
-        SetWindowMinSize(WIDTH, HEIGHT);
-        SetTargetFPS(60);
-        target = LoadRenderTexture(WIDTH, HEIGHT);
-        if (gpu && !boat_cargo_view_gpu_init(&mesh))
-            return 1;
-        if (gpu && location->mapped) {
-            char shader[4096];
-            world_target = LoadRenderTexture(WIDTH, HEIGHT);
-            if (!world_target.id
-                || !boat_asset_path(shader, sizeof(shader), "shaders/waterfront_city.fs")
-                || !waterfront_gpu_scene_init(&harbour.gpu, shader)
-                || !waterfront_gpu_scene_bind(&harbour.gpu, &harbour.scenery))
-                return 1;
-        }
-        if (!gpu)
-            texture = LoadTextureFromImage(image);
-    }
-    if (shadow_review && gpu && !shadow_stream_check(&mesh, target))
-        return 1;
-    int result = 0, frame = 0;
-    double accumulator = 0;
-    float mouse_slew = 0, mouse_reach = 0, mouse_hoist = 0;
-    save.autosaving = save.enabled && !headless && !screenshot && !shadow_review;
-    BoatWorkFrameWatch frame_watch = { .last = boat_work_watch(&e), .was_focused = true };
-    int review_missing = 0, review_min = WIDTH * HEIGHT;
-    while (headless || !WindowShouldClose()) {
+    int result = 0, review_missing = 0, review_min = WIDTH * HEIGHT;
+    for (int frame = 0; frame < (shadow_review ? SHADOW_REVIEW_FRAMES : 1); ++frame) {
+        int sample = frame % 32, surface = frame / 32;
         if (shadow_review) {
-            int sample = frame % 32, surface = frame / 32;
             if (!sample)
                 boat_work_session_reset(&e);
             for (int i = 0; i < 30; ++i)
                 boat_work_session_tick(&e, 0, 0, 0, (BoatInput) { 0 });
             e.sandbox.cargo.state = BOAT_CARGO_HANGING;
             e.sandbox.cargo.deck_contact = false;
-            Vector3 p = shadow_review_positions[surface];
             e.sandbox.cargo.position
-                = boat_cargo_site_point(boat_work_active(&e), boat_vec3_from_rl(p));
+                = boat_cargo_site_point(boat_work_active(&e), shadow_review_positions[surface]);
             e.sandbox.cargo.rotation = (BoatVec3) { 0 };
-        } else if (!headless && !screenshot) {
-            if (IsKeyPressed(KEY_R)) {
-                boat_work_session_reset(&e);
-                boat_autosave_note(&save.autosave, e.tick, true, true); // A new session.
-            }
-            if (IsKeyPressed(KEY_P))
-                e.paused = !e.paused;
-            if (!e.paused) {
-                if (IsKeyPressed(KEY_F))
-                    boat_work_hook_action(&e);
-                if (IsKeyPressed(KEY_L))
-                    boat_work_lash_action(&e);
-                if (IsKeyPressed(KEY_G))
-                    boat_work_moor_action(&e);
-                if (IsKeyPressed(KEY_TAB))
-                    boat_work_view_action(&e);
-                if (e.crane_view && e.sandbox.moored)
-                    for (int i = 1; i <= 3; ++i)
-                        if (IsKeyPressed(KEY_ONE + i - 1))
-                            e.aim = i;
-                if (IsKeyDown(KEY_SPACE))
-                    e.boat.throttle = 0;
-                if (IsKeyPressed(KEY_N) && !e.sandbox.moored && !e.sandbox.mooring)
-                    e.target = boat_work_next_site(&e, e.target);
-                if (IsKeyPressed(KEY_C))
-                    boat_work_recover_action(&e);
-            }
-            e.braking = !e.paused && !e.crane_view && !e.sandbox.moored && !e.sandbox.mooring
-                && IsKeyDown(KEY_SPACE);
-            accumulator = e.paused ? 0 : accumulator + (demo ? 1.0 / 60 : fmin(GetFrameTime(), .1));
-            float slew = mouse_slew, reach = mouse_reach, hoist = mouse_hoist;
-            if (IsKeyDown(KEY_A))
-                slew -= 1;
-            if (IsKeyDown(KEY_D))
-                slew += 1;
-            if (IsKeyDown(KEY_W))
-                reach += 1;
-            if (IsKeyDown(KEY_S))
-                reach -= 1;
-            if (IsKeyDown(KEY_Q))
-                hoist += 1;
-            if (IsKeyDown(KEY_E))
-                hoist -= 1;
-            BoatInput input = { 0 };
-            if (!e.crane_view) {
-                input.throttle_rate = IsKeyDown(KEY_UP) - IsKeyDown(KEY_DOWN);
-                input.steering_rate = IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT);
-                if (e.braking)
-                    input.throttle_rate = 0;
-            }
-            if (demo && e.tick == 0)
-                boat_cargo_hook_toggle(&e.sandbox);
-            while (accumulator >= BOAT_TICK_SECONDS) {
-                if (demo) {
-                    slew = sinf((float)e.tick * .003f) * .6f;
-                    reach = sinf((float)e.tick * .002f) * .4f;
-                    hoist = e.tick < 240 ? 1 : 0;
-                }
-                boat_work_session_tick(&e, slew, reach, hoist, input);
-                accumulator -= BOAT_TICK_SECONDS;
-            }
-            if (save.autosaving)
-                boat_work_save_frame(
-                    &e, &save, &frame_watch, e.paused, IsWindowFocused(), (int64_t)time(NULL));
         }
-        BoatCargoView view_state = view_of(&e);
-        size_t receiver_count = boat_cargo_view_scene(&view_state, &solids);
-        Mesh3D receivers = solids.mesh;
-        receivers.triangle_count = receiver_count;
-        boat_model_begin(&body_decal);
-        if (!boat_cargo_decal(&body_decal, &receivers, e.sandbox.cargo.position, NULL, 0,
-                (BoatVec2) { 0 },
-                shadow_review ? (BoatColor) { 255, 0, 0, 255 } : (BoatColor) { 0 })) {
+        if (!draw(&e, &harbour, &cpu, pixels, shadow_review)) {
             result = 1;
             break;
         }
-        if (!location->mapped)
-            boat_cargo_view_water(&view_state, &water);
-        View3D view = boat_cargo_view_camera(&view_state, &harbour.scenery);
-        if (!gpu)
-            view.far_plane = 240; // Bound the reference rasterizer's displaced-water work.
-        if (location->mapped) {
-            waterfront_scene_evaluate_ground_scene(e.world.scene, boat_tick_seconds(e.tick),
-                e.world.water, waterfront_kit_ground(location->map), &harbour.frame);
-            harbour.frame.camera = view;
-            harbour.frame.time = boat_tick_seconds(e.tick);
-            harbour.frame.player_active = true;
-            harbour.frame.hide_player = true;
-            harbour.frame.player_water = e.world.water;
-            harbour.frame.player.hull = boat_pose_hull(&e.boat);
-        }
-        if (!gpu) {
-            for (int i = 0; i < WIDTH * HEIGHT; ++i)
-                pixels[i] = (BoatColor) { 145, 173, 185, 255 };
-            bool ready = location->mapped
-                ? harbour_cpu(&harbour, &cpu, pixels, view, &e)
-                : renderer3d_begin(&cpu, pixels, WIDTH, HEIGHT, view, (BoatVec3) { -1, 3, 2 });
-            if (!ready) {
-                result = 1;
-                break;
-            }
-            Transform3D identity = { .scale = { 1, 1, 1 } };
-            if (!location->mapped)
-                renderer3d_draw_emissive_mesh(&cpu, &water.mesh, identity);
-            cpu.light_direction = boat_vec3_norm((BoatVec3) { -1, 3, 2 });
-            renderer3d_draw_mesh(&cpu, &solids.mesh, identity);
-            boat_model_begin(&water_decal);
-            const Mesh3D *water_receiver
-                = location->mapped ? &harbour.water.surface.mesh : &water.mesh;
-            if (!boat_cargo_decal(&water_decal, water_receiver, e.sandbox.cargo.position, NULL, 0,
-                    (BoatVec2) { 0 },
-                    shadow_review ? (BoatColor) { 255, 0, 255, 255 } : (BoatColor) { 0 })) {
-                result = 1;
-                break;
-            }
-            renderer3d_draw_emissive_mesh(&cpu, &water_decal.mesh, identity);
-            renderer3d_draw_mesh(&cpu, &body_decal.mesh, identity);
-            if (headless) {
-                if (!shadow_review) {
-                    result = ExportImage(image, screenshot) ? 0 : 1;
-                    break;
-                }
-            } else {
-                UpdateTexture(texture, pixels);
-            }
-        }
-        if (shadow_review && headless) {
-            int surface = frame / 32;
-            int count = shadow_pixel_count(pixels, frame);
-            if (count < review_min)
-                review_min = count;
-            if (!count) {
-                printf("shadow missing: case=%d sample=%d time=%.2f\n", surface, frame % 32,
-                    boat_tick_seconds(e.tick));
-                if (!review_missing && screenshot)
-                    ExportImage(image, screenshot);
-                ++review_missing;
-            }
-            if (++frame == SHADOW_REVIEW_FRAMES)
-                break;
-            continue;
-        }
-        int scale = (int)fminf(GetScreenWidth() / (float)WIDTH, GetScreenHeight() / (float)HEIGHT);
-        if (scale < 1)
-            scale = 1;
-        Vector2 offset = { (GetScreenWidth() - WIDTH * scale) / 2.0f,
-            (GetScreenHeight() - HEIGHT * scale) / 2.0f };
-        Vector2 mouse = Vector2Scale(Vector2Subtract(GetMousePosition(), offset), 1.0f / scale);
-        BeginTextureMode(world_target.id ? world_target : target);
-        ClearBackground((Color) { 145, 173, 185, 255 });
-        if (gpu) {
-            if (location->mapped
-                && (!harbour_gpu_water(&harbour, &e)
-                    || !waterfront_gpu_scene_draw(&harbour.gpu, &harbour.frame, WIDTH, HEIGHT))) {
-                EndTextureMode();
-                result = 1;
-                break;
-            }
-            Camera3D ray = { boat_vec3_to_rl(view.position), boat_vec3_to_rl(view.target),
-                boat_vec3_to_rl(view.up), view.vertical_fov * RAD2DEG, CAMERA_PERSPECTIVE };
-            BeginMode3D(ray);
-            // Match the game's mirrored presentation basis, so starboard is screen-right
-            // from behind the helm. The reflection reverses winding; depth still hides backs.
-            Matrix projection = MatrixPerspective(
-                view.vertical_fov, WIDTH / (float)HEIGHT, view.near_plane, view.far_plane);
-            if (!location->mapped)
-                projection.m0 = -projection.m0;
-            rlSetMatrixProjection(projection);
-            rlDisableBackfaceCulling();
-            if (!location->mapped)
-                boat_cargo_view_gpu_draw(&mesh, &water.mesh, false);
-            boat_cargo_view_gpu_draw(&mesh, &solids.mesh, true);
-            boat_model_begin(&water_decal);
-            Vector2 focus = { -e.boat.position.x, e.boat.position.y };
-            const Mesh3D *water_receiver = &water.mesh;
-            const BoatWater *displace = NULL;
-            Mesh3D far_water;
-            if (location->mapped) {
-                Vector2 cargo = { e.sandbox.cargo.position.x, e.sandbox.cargo.position.z };
-                if (Vector2Distance(cargo, focus) < BOAT_WATER_PATCH_RADIUS) {
-                    water_receiver = &harbour.water.patches[0].mesh;
-                    displace = &e.world.water;
-                } else {
-                    far_water = *location->map->mesh;
-                    far_water.triangle_count = boat_map_leading_water(location->map->mesh);
-                    water_receiver = &far_water;
-                }
-            }
-            if (!boat_cargo_decal(&water_decal, water_receiver, e.sandbox.cargo.position, displace,
-                    boat_tick_seconds(e.tick), boat_vec2_from_rl(focus),
-                    shadow_review ? (BoatColor) { 255, 0, 255, 255 } : (BoatColor) { 0 })) {
-                EndMode3D();
-                EndTextureMode();
-                result = 1;
-                break;
-            }
-            boat_cargo_view_gpu_draw(&mesh, &water_decal.mesh, false);
-            boat_cargo_view_gpu_draw(&mesh, &body_decal.mesh, true);
-            rlEnableBackfaceCulling();
-            EndMode3D();
-        } else
-            DrawTexture(texture, 0, 0, WHITE);
-        if (world_target.id) {
-            EndTextureMode();
-            BeginTextureMode(target);
-            ClearBackground(BLACK);
-            DrawTexturePro(world_target.texture, (Rectangle) { 0, 0, -WIDTH, -HEIGHT },
-                (Rectangle) { 0, 0, WIDTH, HEIGHT }, (Vector2) { 0 }, 0, WHITE);
-        }
-        mouse_slew = mouse_reach = mouse_hoist = 0;
-        ui(&e, view, screenshot ? (Vector2) { -1, -1 } : mouse, &mouse_slew, &mouse_reach,
-            &mouse_hoist);
-        if (save.failed || save.mark > 0) {
-            const char *text = save.failed ? "SAVE FAILED" : "SAVED";
-            int width = MeasureText(text, 10);
-            DrawRectangle(WIDTH - width - 14, 199, width + 10, 15, ink);
-            DrawText(text, WIDTH - width - 9, 202, 10,
-                save.failed ? (Color) { 232, 106, 84, 255 } : green);
-            if (save.mark > 0)
-                --save.mark;
-        }
-        EndTextureMode();
-        if (shadow_review) {
-            Image capture = LoadImageFromTexture(target.texture);
-            ImageFlipVertical(&capture);
-            Color *review_pixels = LoadImageColors(capture);
-            int surface = frame / 32;
-            int count = shadow_pixel_count(review_pixels, frame);
-            if (count < review_min)
-                review_min = count;
-            if (!count) {
-                printf("shadow missing: case=%d sample=%d time=%.2f\n", surface, frame % 32,
-                    boat_tick_seconds(e.tick));
-                if (!review_missing && screenshot)
-                    ExportImage(capture, screenshot);
-                ++review_missing;
-            }
-            UnloadImageColors(review_pixels);
-            UnloadImage(capture);
-            if (++frame == SHADOW_REVIEW_FRAMES)
-                break;
-            continue;
-        } else if (screenshot) {
-            Image capture = LoadImageFromTexture(target.texture);
-            ImageFlipVertical(&capture);
-            result = ExportImage(capture, screenshot) ? 0 : 1;
-            UnloadImage(capture);
+        if (!shadow_review) {
+            result = boat_image_write_png_rgba(screenshot, WIDTH, HEIGHT, (const uint8_t *)pixels)
+                ? 0
+                : 1;
             break;
         }
-        BeginDrawing();
-        ClearBackground(BLACK);
-        DrawTexturePro(target.texture, (Rectangle) { 0, 0, WIDTH, -HEIGHT },
-            (Rectangle) { offset.x, offset.y, WIDTH * scale, HEIGHT * scale }, (Vector2) { 0 }, 0,
-            WHITE);
-        EndDrawing();
-        if (frames && ++frame >= frames)
-            break;
+        int count = shadow_pixel_count(pixels, frame);
+        if (count < review_min)
+            review_min = count;
+        if (!count) {
+            printf("shadow missing: case=%d sample=%d time=%.2f\n", surface, sample,
+                boat_tick_seconds(e.tick));
+            if (!review_missing && screenshot)
+                (void)boat_image_write_png_rgba(screenshot, WIDTH, HEIGHT, (const uint8_t *)pixels);
+            ++review_missing;
+        }
     }
-    if (save.autosaving)
-        boat_work_save_leave(&e, &save, (int64_t)time(NULL));
     if (shadow_review) {
-        printf("shadow review: %s, %d/256 missing, minimum %d visible pixels\n",
-            gpu ? "GPU" : "CPU", review_missing, review_min);
-        result = review_missing ? 1 : 0;
+        printf("shadow review: %d/256 missing, minimum %d visible pixels\n", review_missing,
+            review_min);
+        result = result || review_missing ? 1 : 0;
     }
     renderer3d_destroy(&cpu);
     waterfront_scenery_destroy(&harbour.scenery);
     waterfront_harbor_models_destroy(&harbour.harbor);
     boat_water_mesh_cache_destroy(&harbour.water);
     boat_world_resources_destroy(&resources);
-    if (!headless) {
-        if (gpu) {
-            if (location->mapped)
-                waterfront_gpu_scene_destroy(&harbour.gpu);
-            if (harbour.patch.vaoId)
-                UnloadMesh(harbour.patch);
-            UnloadMesh(mesh.mesh);
-            UnloadMaterial(mesh.material);
-        } else
-            UnloadTexture(texture);
-        UnloadRenderTexture(target);
-        if (world_target.id)
-            UnloadRenderTexture(world_target);
-        CloseWindow();
-    }
     boat_scenery_unload();
     return result;
 }

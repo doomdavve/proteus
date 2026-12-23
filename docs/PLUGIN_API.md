@@ -79,9 +79,9 @@ authored `outer` voyage), `proteus.time-trial` (`course`), `proteus.river-sprint
 `proteus.harbor-race` (a river race with an authored obstacle berth). Both races run on `outer`;
 the separate `river` location and `proteus.river-free` were retired on 2026-11-04.
 The native catalog also bundles `proteus.outer-work` (`free`, `outer`), the
-[work-site](#work-sites-s1a) package that `cargo_sandbox` loads; it is never a default and the
+[work-site](#work-sites-s1a) package that the game's Working Harbour plays and `cargo_sandbox` checks; it is never a default and the
 browser catalog omits it. `proteus.basin-work` (`free`, `basin`) is the basin's reference fixture
-for the sandbox: one `service_platform` at the origin, no job. `boat_plugin_catalog_work_default`
+for `cargo_sandbox`: one `service_platform` at the origin, no job. `boat_plugin_catalog_work_default`
 maps a location to its work package (`boat_plugin_catalog_default` never returns either).
 `plugins/langedrag`, `plugins/river-sprint`, `plugins/basin-free`, `plugins/archipelago-free`, `plugins/outer-free`,
 `plugins/time-trial`, `plugins/deathmatch`, `plugins/harbor-room` and `plugins/harbor-race` are
@@ -280,7 +280,7 @@ berth. A run from a package directory (`--plugin DIR`) is under authoring: it ne
 writes the game's default data directory, only a `--save` or `--data-dir` it is given. A bundled
 package (`--package ID`) saves as a player's session does.
 
-Saves (SV1d, merged in #169, 2026-11-07): `cargo_sandbox` and the game's Working Harbour save and resumes the session automatically; the
+Saves (SV1d, merged in #169, 2026-11-07): the game's Working Harbour saves and resumes the session automatically; the
 package does nothing. It writes `cargo-<package id>.sav` (with `.bak`) in the data directory
 (`--data-dir DIR` overrides it, `--save FILE` names a file, `--new` starts fresh), at milestones
 (a committed change to the job's state, HUD or timers; a site built; a load number, delivery,

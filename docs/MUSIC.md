@@ -112,7 +112,7 @@ Press **1** for Harbour, **2** for Open water, **Space** to restart the selected
 **Escape** to exit in AM1 `--play` mode (which starts each mood from its beginning). Omit
 `--play` for display/device-free AM1 rendering. `--repeats 1..4` chooses how many complete
 phrases to render (one by default). A scripted `--play --frames 180` check selects the next
-mood halfway through and saves `audition.png` before closing.
+mood halfway through and saves `audition.png` (the 360×160 canvas) before closing.
 
 For AM2 live position-preserving transitions, reload, and scripted transition exports:
 

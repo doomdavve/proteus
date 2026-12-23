@@ -133,7 +133,7 @@ A prototype is a throwaway program that answers one question.
   `prototypes/template.c`, and a `README.md` with the question and start date. NAME matches
   `[a-z][a-z0-9_]*`; it never overwrites and refuses the name of a tool.
 - A directory with a matching name and at least one `.c` file builds as `prototype_NAME`, linked
-  with the GPU renderer, the boat session libraries and raylib, under the project's warnings.
+  with the review host (SDL window and GPU renderer) and the boat session libraries, under the project's warnings.
   Targets are native only and left out of the default build and `ci`, so a broken prototype fails
   neither. A prototype has no `CMakeLists.txt` of its own.
 - `./studio run NAME` configures again before building, so a new directory is found.

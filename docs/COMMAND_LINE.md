@@ -16,30 +16,26 @@ carries the details, restrictions and examples. Launching without options opens 
 directly; `--title` selects the title explicitly. The direct-launch default location is
 `basin`, while the title's default outing is Gothenburg Harbour (`outer`).
 
-## Experimental cargo toy (native)
+## Working-harbour fixture (`cargo_sandbox`, native)
 
 ```sh
-./build/cargo_sandbox
-./build/cargo_sandbox --renderer cpu
-./build/cargo_sandbox --location basin
+./build/cargo_sandbox --scenario swing --screenshot build/cargo.png
+./build/cargo_sandbox --location basin --shadow-review
 ./build/cargo_sandbox --survey
 ./build/cargo_sandbox --help
 ```
 
-This separate native S0 experiment defaults to the Eriksberg inlet on `outer`, with a small
-service crane, one crate and a borrowed deck boat. `--location basin` retains the isolated
-reference (CPU draw distance is 240 m; the GPU view uses 4500 m). `--survey` checks the mapped work site without a window. Reset is immediate and
-it saves automatically (see below), and it stays the review harness; the game runs the same session from a working-harbour package (`wake_velocity --package proteus.outer-work`). Holding Space brakes; G
-starts/cancels assisted mooring when BERTH READY appears; N cycles the guided site (the job may
-choose it) and C returns an unhooked, unlashed crate to its source pad. The HUD shows persistent throttle, the landing
-footprint/deck gap before contact and the package's job row. See the [sandbox experiment](FREE_RIDE_SANDBOX_PLAN.md#s0a-try-the-cargo-toy)
-for the first lift, controls, capture/measurement commands and current limitations.
+`cargo_sandbox` stages the session that the game plays and checks or captures it without a window;
+to play it, use the package below. Each run takes one mode. `--screenshot` draws a `--scenario`
+with the CPU renderer (240 m draw distance), without a HUD. `--survey` checks the mapped work
+sites. `--resume-check`, `--save-now`, `--autosave-check` and `--scene-check` serve the save tests.
+The default location is `outer`; `--location basin` is the isolated reference. A save is used only
+when `--save FILE` or `--data-dir DIR` names one.
 
-`--shadow-review` is a developer-only, virtual-clock footprint visibility check (use
-`--location basin --renderer cpu` for display-free checks, or `--renderer gpu` with a
-desktop context). With `--screenshot FILE` it saves only the first failing frame; no image
-is written on success. `--scenario shadow-bow` and `shadow-water` show normal-colour
-wave-phase regression fixtures. See the [shadow correction](FREE_RIDE_SANDBOX_PLAN.md#s0b-wave-phase-shadow-correction).
+`--shadow-review` checks on a virtual clock that the crate's landing shadow stays visible. With
+`--screenshot FILE` it saves only the first failing frame. `--scenario shadow-bow` and
+`shadow-water` show the wave-phase regression cases. See the
+[shadow correction](FREE_RIDE_SANDBOX_PLAN.md#s0b-wave-phase-shadow-correction).
 
 ## Working harbour in the game (a package, native)
 

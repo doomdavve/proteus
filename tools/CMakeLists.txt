@@ -17,7 +17,7 @@ if(NOT EMSCRIPTEN)
 add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)
 target_include_directories(proteus_review_sdl_host PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(proteus_review_sdl_host PUBLIC proteus_sdl_shell proteus_gpu_sdl
-  PRIVATE proteus_file)
+  proteus_frame_pacer PRIVATE proteus_file)
 target_compile_definitions(proteus_review_sdl_host PRIVATE
   PROTEUS_REVIEW_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
@@ -118,7 +118,9 @@ if(NOT EMSCRIPTEN)
   add_executable(music_audition music_audition.c)
   proteus_stage_sunvox(music_audition)
   set_property(TARGET music_audition PROPERTY PROTEUS_SUNVOX_LIBRARY "${_am0_sunvox_library}")
-  target_link_libraries(music_audition PRIVATE proteus_music_am1 raylib)
+  target_link_libraries(music_audition PRIVATE proteus_music_am1 proteus_review_sdl_host
+    proteus_sdl_audio proteus_file)
+  add_dependencies(music_audition proteus_assets)
   target_compile_options(music_audition PRIVATE ${PROTEUS_WARNINGS})
   if(NOT WIN32)
     add_executable(music_am0_native music_am0_native.c)

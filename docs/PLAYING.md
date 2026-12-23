@@ -242,17 +242,9 @@ A squall builds offshore as you approach the outer fjord. The eastern shore offe
 calmer water. The chart shows shelters, the destination and the exposed area; its blue
 shore tints show distance from land, not depth. This is a game map, not a navigation aid.
 The longer adventure to Vinga remains [planned](FREE_RIDING_ADVENTURE_PLAN.md).
-A separate native [cargo/crane experiment](FREE_RIDE_SANDBOX_PLAN.md#s0a-try-the-cargo-toy)
-is available as `./build/cargo_sandbox`, outside the normal free ride menu. It starts at a
-temporary Eriksberg service platform; Tab switches helm/crane controls and camera.
-In this toy, Up/Down sets throttle, holding Space brakes, and G starts/cancels assisted
-mooring when the HUD says BERTH READY. The berth outline marks the final boat pose; a
-projected landing footprint and DECK GAP readout help place the crate. After departure the HUD
-and a yellow marker guide to the next site (N cycles). The job, shown top right, is to carry
-the crate to the landing and set it on the marked pad; that builds a quay beside the landing,
-whose pad holds the next crate. Carry that one east along the river to the new jetty. C returns
-a crate in the water to its latest starting pad, and R restarts everything.
-The same working harbour also runs inside the game (experimental). On the native build, choose
+In the working harbour (experimental) you moor at a crane, load a crate and carry it to the landing.
+Setting it on the marked pad builds a quay beside the landing, whose pad holds the next crate. Carry
+that one east along the river to the new jetty. On the native build, choose
 SINGLE PLAYER, PLACE GOTHENBURG HARBOUR, CONTENT < WORKING HARBOUR > (or launch
 `./build/wake_velocity --package proteus.outer-work`). It keeps the game's camera and keys, adds the
 crane controls, and saves itself automatically: there is no save key, and the menu, losing focus and
