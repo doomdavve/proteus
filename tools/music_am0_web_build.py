@@ -16,7 +16,7 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 args.output.mkdir(parents=True, exist_ok=True)
 # Exact web files from official sunvox_lib-2.1.4d.zip, archive SHA-256:
-# abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057
+# d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377
 pinned = {
     'sunvox.js': 'f088ccca15c2310e583def8b22557181429289d9da68c08546dbb828241c964e',
     'sunvox.wasm': '3c27c364ff4045519fd8d57831ebf7bdc148628a3e2f60b0797ad920f9a785c1',

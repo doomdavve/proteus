@@ -54,7 +54,11 @@ automatically under `--soundtrack auto`.
 ## SunVox build dependency
 
 SunVox 2.1.4d is required. A normal `cmake -S . -B build` downloads and verifies the SDK
-against SHA-256 `abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057`.
+against SHA-256 `d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377`.
+The vendor replaced the archive under the same name on 2026-12-23: only README and licence texts
+changed (the SDK is now under the MIT license, in `docs/license/sunvox.txt`); every library,
+header and source file is identical to the archive pinned before. Copies extracted before then
+have `LICENSE.txt` instead and are rejected.
 The SDK stays under the ignored build directory; no SDK binaries are tracked. Unsupported
 native platforms or missing SDK files fail configuration instead of selecting a silent backend.
 Supported native runtimes are macOS ARM64/x64, Linux ARM64/x64 and Windows x86/x64;

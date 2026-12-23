@@ -36,6 +36,8 @@ than parts of the archive; compile against the pinned header, not copied website
 
 Archive: `https://warmplace.ru/soft/sunvox/sunvox_lib-2.1.4d.zip`.
 SHA-256: `abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057`.
+The vendor replaced the archive on 2026-12-23; the [music guide](MUSIC.md#sunvox-build-dependency)
+has the current checksum and licence.
 The archive's SDK root is `sunvox_lib/sunvox_lib`; source libraries are its siblings.
 The runtime reports `0x020104`; the suffix is not encoded, so a version check cannot replace
 archive verification. [The helper](../tools/music_am0_sdk.py) verifies the archive before extraction.
