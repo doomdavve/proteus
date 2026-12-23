@@ -81,16 +81,17 @@ static void default_snapshot(void *context, BoatMusicEngineSnapshot *out)
     boat_music_engine_snapshot((BoatMusicEngine *)context, out);
 }
 
-static const BoatPluginMusic *effective_owner(const WakeMusicController *c, bool *out_from_room)
+static const BoatPluginMusic *effective_owner(const WakeMusicController *c, WakeMusicOwner *owner)
 {
-    if (c->room_music) {
-        if (out_from_room)
-            *out_from_room = true;
-        return c->room_music;
-    }
-    if (out_from_room)
-        *out_from_room = false;
-    return c->session_music;
+    *owner = c->room_music ? WAKE_MUSIC_OWNER_ROOM
+        : c->session_music ? WAKE_MUSIC_OWNER_SESSION
+                           : WAKE_MUSIC_OWNER_DEFAULT;
+    return c->room_music ? c->room_music : c->session_music ? c->session_music : c->default_music;
+}
+
+static bool same_music(const BoatPluginMusic *a, const BoatPluginMusic *b)
+{
+    return a && b && strcmp(a->package.digest, b->package.digest) == 0;
 }
 
 static void set_gain_target(WakeMusicController *c, float gain, bool immediate)
@@ -114,6 +115,13 @@ static void set_error_diag(
         snprintf(c->last_error, sizeof(c->last_error), "adaptive music error");
 }
 
+static void note_load_failure(
+    WakeMusicController *c, const BoatPluginDiagnostic *diag, const char *error)
+{
+    set_error_diag(c, diag, error);
+    ++c->load_failures;
+}
+
 static void stop_adaptive_engine(WakeMusicController *c)
 {
     atomic_store_explicit(&c->audio_enabled, false, memory_order_release);
@@ -124,7 +132,8 @@ static void stop_adaptive_engine(WakeMusicController *c)
     c->active_music = NULL;
     boat_plugin_music_release(c->staged_music);
     c->staged_music = NULL;
-    c->active_from_room = false;
+    c->active_owner = WAKE_MUSIC_OWNER_DEFAULT;
+    c->previous_digest[0] = '\0';
     c->has_active_cue = false;
     c->has_staged_music = false;
     c->staged_is_undo = false;
@@ -147,6 +156,9 @@ static void sync_committed_revision(WakeMusicController *c)
         return;
     if (!snap.has_pending_commit && snap.active_revision >= c->staged_engine_revision
         && c->staged_engine_revision > 0) {
+        if (c->active_music)
+            snprintf(c->previous_digest, sizeof(c->previous_digest), "%s",
+                c->active_music->package.digest);
         boat_plugin_music_release(c->active_music);
         c->active_music = c->staged_music;
         c->staged_music = NULL;
@@ -170,8 +182,7 @@ static void sync_committed_revision(WakeMusicController *c)
 
 static bool auto_playback_permitted(const WakeMusicController *c)
 {
-    unsigned choice = c->user_choice < BOAT_MUSIC_COUNT ? c->user_choice : BOAT_MUSIC_LITTLE_BOAT;
-    return !c->no_audio && c->audio_device_ready && choice == BOAT_MUSIC_AUTO;
+    return !c->no_audio && c->audio_device_ready && c->user_choice == BOAT_MUSIC_AUTO;
 }
 
 static bool backend_available(const WakeMusicController *c)
@@ -180,17 +191,8 @@ static bool backend_available(const WakeMusicController *c)
 }
 
 static void activate_initial_owner(
-    WakeMusicController *c, const BoatPluginMusic *owner, bool from_room)
+    WakeMusicController *c, const BoatPluginMusic *music, WakeMusicOwner owner)
 {
-    if (!owner || !auto_playback_permitted(c))
-        return;
-    if (!backend_available(c)) {
-        c->adaptive_state = BOAT_MUSIC_ADAPTIVE_NONE;
-        return;
-    }
-    if (c->initial_failed_for_current_owner)
-        return;
-
     char error[256] = { 0 };
     if (!c->backend_initialized) {
         if (!c->ops.init
@@ -198,7 +200,7 @@ static void activate_initial_owner(
                 c->ops.context, c->sdk_library[0] ? c->sdk_library : NULL, error, sizeof(error))) {
             c->adaptive_state = BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED;
             c->initial_failed_for_current_owner = true;
-            set_error_diag(c, NULL, error);
+            note_load_failure(c, NULL, error);
             return;
         }
         c->backend_initialized = true;
@@ -208,10 +210,10 @@ static void activate_initial_owner(
     unsigned gen = ++c->owner_generation;
     uint32_t seed = c->seed ? c->seed : 1u;
     if (!c->ops.start
-        || !c->ops.start(c->ops.context, &owner->package, gen, seed, &diag, error, sizeof(error))) {
+        || !c->ops.start(c->ops.context, &music->package, gen, seed, &diag, error, sizeof(error))) {
         c->adaptive_state = BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED;
         c->initial_failed_for_current_owner = true;
-        set_error_diag(c, &diag, error);
+        note_load_failure(c, &diag, error);
         return;
     }
 
@@ -220,10 +222,10 @@ static void activate_initial_owner(
         c->ops.snapshot(c->ops.context, &snap);
 
     boat_plugin_music_release(c->active_music);
-    c->active_music = boat_plugin_music_retain((BoatPluginMusic *)owner);
+    c->active_music = boat_plugin_music_retain((BoatPluginMusic *)music);
     boat_plugin_music_release(c->staged_music);
     c->staged_music = NULL;
-    c->active_from_room = from_room;
+    c->active_owner = owner;
     c->has_active_cue = true;
     c->has_staged_music = false;
     c->staged_is_undo = false;
@@ -232,14 +234,14 @@ static void activate_initial_owner(
     c->adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
     c->initial_failed_for_current_owner = false;
     c->last_error[0] = '\0';
-    boat_music_context_init(&c->context_state, &owner->package, c->dwell_seconds);
-    set_gain_target(c, wake_music_controller_package_gain(&owner->package), true);
+    boat_music_context_init(&c->context_state, &music->package, c->dwell_seconds);
+    set_gain_target(c, wake_music_controller_package_gain(&music->package), true);
 }
 
 static void apply_owner_change(WakeMusicController *c, bool is_undo)
 {
-    bool from_room = false;
-    const BoatPluginMusic *desired = effective_owner(c, &from_room);
+    WakeMusicOwner owner;
+    const BoatPluginMusic *desired = effective_owner(c, &owner);
 
     if (!desired) {
         stop_adaptive_engine(c);
@@ -250,7 +252,12 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
         return;
 
     if (!c->has_active_cue) {
-        activate_initial_owner(c, desired, from_room);
+        if (!c->initial_failed_for_current_owner)
+            activate_initial_owner(c, desired, owner);
+        // A cue that cannot start leaves the default playing, unless SunVox itself is unusable.
+        if (!c->has_active_cue && c->backend_initialized && owner != WAKE_MUSIC_OWNER_DEFAULT
+            && c->default_music)
+            activate_initial_owner(c, c->default_music, WAKE_MUSIC_OWNER_DEFAULT);
         return;
     }
 
@@ -260,33 +267,33 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
     if (c->ops.snapshot)
         c->ops.snapshot(c->ops.context, &snap);
 
-    if (is_undo && !from_room && !c->active_from_room) {
-        // An Undo issued before the pending edit crossed its phrase boundary simply discards the
-        // uncommitted staged slot so the active cue keeps playing uninterrupted.
-        if (c->has_staged_music && snap.has_pending_commit && c->active_music
-            && strcmp(desired->package.digest, c->active_music->package.digest) == 0) {
-            if (c->ops.discard)
-                c->ops.discard(c->ops.context);
-            boat_plugin_music_release(c->staged_music);
-            c->staged_music = NULL;
-            c->has_staged_music = false;
-            c->staged_is_undo = false;
-            c->staged_engine_revision = 0;
-            c->adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
-            c->last_error[0] = '\0';
-            return;
-        }
-        if (!c->has_staged_music && c->active_music
-            && strcmp(desired->package.digest, c->active_music->package.digest) == 0) {
-            c->adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
-            c->last_error[0] = '\0';
-            return;
-        }
+    // Going back before the pending edit crossed its phrase boundary (an immediate Undo, or a room
+    // that dropped its cue) just discards it, so the active cue keeps playing uninterrupted.
+    if (c->has_staged_music && snap.has_pending_commit && same_music(desired, c->active_music)) {
+        if (c->ops.discard)
+            c->ops.discard(c->ops.context);
+        boat_plugin_music_release(c->staged_music);
+        c->staged_music = NULL;
+        c->has_staged_music = false;
+        c->staged_is_undo = false;
+        c->staged_engine_revision = 0;
+    }
+    if (same_music(desired, c->has_staged_music ? c->staged_music : c->active_music)) {
+        c->active_owner = owner;
+        c->adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
+        c->last_error[0] = '\0';
+        return;
+    }
+
+    // The engine's own Undo brings back the revision it played before, which may instead be another
+    // owner's cue; anything else is staged like an edit.
+    if (is_undo && owner == WAKE_MUSIC_OWNER_SESSION && c->active_owner == owner
+        && strcmp(desired->package.digest, c->previous_digest) == 0) {
         BoatPluginDiagnostic diag = { 0 };
         char error[256] = { 0 };
         if (!c->ops.undo || !c->ops.undo(c->ops.context, &diag, error, sizeof(error))) {
             c->adaptive_state = BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED;
-            set_error_diag(c, &diag, error);
+            note_load_failure(c, &diag, error);
             return;
         }
         if (c->ops.snapshot)
@@ -298,7 +305,7 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
             if (c->ops.discard)
                 c->ops.discard(c->ops.context);
             c->adaptive_state = BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED;
-            set_error_diag(c, &diag, NULL);
+            note_load_failure(c, &diag, NULL);
             return;
         }
         boat_plugin_music_release(c->staged_music);
@@ -311,14 +318,6 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
         return;
     }
 
-    const BoatPluginMusic *current = c->has_staged_music ? c->staged_music : c->active_music;
-    if (current && strcmp(desired->package.digest, current->package.digest) == 0
-        && c->active_from_room == from_room) {
-        c->adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
-        c->last_error[0] = '\0';
-        return;
-    }
-
     BoatPluginDiagnostic diag = { 0 };
     char error[256] = { 0 };
     if (!c->ops.stage_package
@@ -326,7 +325,7 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
         if (c->ops.discard)
             c->ops.discard(c->ops.context);
         c->adaptive_state = BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED;
-        set_error_diag(c, &diag, error);
+        note_load_failure(c, &diag, error);
         return;
     }
     if (c->ops.snapshot)
@@ -338,13 +337,13 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
         if (c->ops.discard)
             c->ops.discard(c->ops.context);
         c->adaptive_state = BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED;
-        set_error_diag(c, &diag, NULL);
+        note_load_failure(c, &diag, NULL);
         return;
     }
 
     boat_plugin_music_release(c->staged_music);
     c->staged_music = boat_plugin_music_retain((BoatPluginMusic *)desired);
-    c->active_from_room = from_room;
+    c->active_owner = owner;
     c->has_staged_music = true;
     c->staged_is_undo = false;
     c->staged_engine_revision = staged_rev;
@@ -389,7 +388,7 @@ float wake_music_controller_package_gain(const BoatMusicPackage *package)
             ref_parts++;
     }
     if (ref_parts == package->part_count)
-        return 64.0f;
+        return 24.0f; // A little boat, as loud as its former XM track.
     if (ref_parts > 0)
         return 36.0f;
     return 20.0f;
@@ -421,9 +420,8 @@ void wake_music_controller_init(
         };
     }
     controller->initialized = true;
-    controller->user_choice = config && config->user_choice < BOAT_MUSIC_COUNT
-        ? config->user_choice
-        : BOAT_MUSIC_LITTLE_BOAT;
+    controller->user_choice
+        = config && config->user_choice < BOAT_MUSIC_COUNT ? config->user_choice : BOAT_MUSIC_AUTO;
     controller->no_audio = config ? config->no_audio : false;
     controller->audio_device_ready = config ? config->audio_device_ready : false;
     controller->seed = config && config->seed ? config->seed : 1u;
@@ -451,6 +449,8 @@ void wake_music_controller_destroy(WakeMusicController *controller)
     controller->session_music = NULL;
     boat_plugin_music_release(controller->room_music);
     controller->room_music = NULL;
+    boat_plugin_music_release(controller->default_music);
+    controller->default_music = NULL;
     controller->initialized = false;
     memset(controller, 0, sizeof(*controller));
 }
@@ -459,7 +459,7 @@ void wake_music_controller_set_choice(WakeMusicController *controller, unsigned 
 {
     if (!controller || !controller->initialized)
         return;
-    unsigned next = user_choice < BOAT_MUSIC_COUNT ? user_choice : BOAT_MUSIC_LITTLE_BOAT;
+    unsigned next = user_choice < BOAT_MUSIC_COUNT ? user_choice : BOAT_MUSIC_AUTO;
     if (next == controller->user_choice)
         return;
     controller->user_choice = next;
@@ -514,6 +514,18 @@ void wake_music_controller_set_room_music(
     apply_owner_change(controller, false);
 }
 
+void wake_music_controller_set_default_music(
+    WakeMusicController *controller, const BoatPluginMusic *music)
+{
+    if (!controller || !controller->initialized)
+        return;
+    BoatPluginMusic *retained = boat_plugin_music_retain((BoatPluginMusic *)music);
+    boat_plugin_music_release(controller->default_music);
+    controller->default_music = retained;
+    if ((!controller->room_music && !controller->session_music) || !controller->has_active_cue)
+        apply_owner_change(controller, false);
+}
+
 void wake_music_controller_note_reload_failure(WakeMusicController *controller)
 {
     if (!controller || !controller->initialized)
@@ -528,7 +540,8 @@ bool wake_music_controller_consume_objective(
     if (!controller || !controller->initialized || !objective || !controller->has_active_cue
         || !controller->backend_initialized || !controller->ops.consume_objective)
         return false;
-    if (controller->last_decision.mode != BOAT_MUSIC_MODE_ADAPTIVE)
+    if (controller->last_decision.mode != BOAT_MUSIC_MODE_ADAPTIVE
+        || controller->active_owner == WAKE_MUSIC_OWNER_DEFAULT) // The plugin has no cue playing.
         return false;
     BoatPluginDiagnostic diag = { 0 };
     bool ok = controller->ops.consume_objective(
@@ -543,7 +556,6 @@ BoatMusicSelectDecision wake_music_controller_update(
 {
     BoatMusicSelectDecision empty = {
         .mode = BOAT_MUSIC_MODE_NONE,
-        .fixed_track = BOAT_MUSIC_OFF,
         .pause_music = true,
         .mute_music = true,
     };
@@ -555,6 +567,7 @@ BoatMusicSelectDecision wake_music_controller_update(
 
     if (atomic_load_explicit(&controller->render_error, memory_order_acquire)) {
         stop_adaptive_engine(controller);
+        note_load_failure(controller, NULL, "SunVox stopped rendering");
         controller->adaptive_state = BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED;
         controller->initial_failed_for_current_owner = true;
     }

@@ -20,16 +20,18 @@ static unsigned checks;
 static bool test_soundtrack_parsing(void)
 {
     unsigned choice = 99;
-    CHECK(boat_music_parse("a-little-boat", &choice) && choice == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(boat_music_parse("acid-wake", &choice) && choice == BOAT_MUSIC_ACID_WAKE);
     CHECK(boat_music_parse("auto", &choice) && choice == BOAT_MUSIC_AUTO);
     CHECK(boat_music_parse("off", &choice) && choice == BOAT_MUSIC_OFF);
+    // The retired fixed tracks are AUTO.
+    CHECK(boat_music_parse("a-little-boat", &choice) && choice == BOAT_MUSIC_AUTO);
+    choice = BOAT_MUSIC_OFF;
+    CHECK(boat_music_parse("acid-wake", &choice) && choice == BOAT_MUSIC_AUTO);
     CHECK(!boat_music_parse("unknown", &choice));
     CHECK(!boat_music_parse(NULL, &choice));
     CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->id, "auto"));
     CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->label, "AUTO"));
-    CHECK(boat_music(BOAT_MUSIC_AUTO)->asset == NULL);
-    CHECK(!strcmp(boat_music(999)->id, "a-little-boat"));
+    CHECK(!strcmp(boat_music(BOAT_MUSIC_OFF)->label, "OFF"));
+    CHECK(!strcmp(boat_music(999)->id, "auto"));
     return true;
 }
 
@@ -48,71 +50,44 @@ static bool test_selection_precedence(void)
     };
     BoatMusicSelectDecision d = boat_music_select_resolve(&in);
     CHECK(d.mode == BOAT_MUSIC_MODE_NONE);
-    CHECK(d.fixed_track == BOAT_MUSIC_OFF);
     CHECK(!d.play_music && d.pause_music && d.mute_music);
-    CHECK(!d.retain_active_cue && !d.fallback_to_fixed);
+    CHECK(!d.retain_active_cue);
     CHECK(d.allow_sfx);
 
     // 2. --no-audio disables both music and SFX.
-    in.user_choice = BOAT_MUSIC_LITTLE_BOAT;
+    in.user_choice = BOAT_MUSIC_AUTO;
     in.no_audio = true;
     d = boat_music_select_resolve(&in);
     CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !d.play_music && !d.allow_sfx);
 
-    // 3. Explicit fixed track overrides active adaptive package.
+    // 3. Auto plays the ready cue.
     in.no_audio = false;
-    in.user_choice = BOAT_MUSIC_ACID_WAKE;
     d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM);
-    CHECK(d.fixed_track == BOAT_MUSIC_ACID_WAKE);
-    CHECK(!d.retain_active_cue && !d.fallback_to_fixed);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && !d.retain_active_cue);
     CHECK(d.play_music && !d.pause_music && !d.mute_music && d.allow_sfx);
 
-    in.user_choice = BOAT_MUSIC_LITTLE_BOAT;
-    d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM);
-    CHECK(d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(!d.retain_active_cue && !d.fallback_to_fixed);
-
-    // 4. Auto selects adaptive cue when backend is present and cue is READY.
-    in.user_choice = BOAT_MUSIC_AUTO;
-    in.adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
-    in.has_active_cue = true;
-    d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE);
-    CHECK(d.fixed_track == BOAT_MUSIC_OFF);
-    CHECK(!d.retain_active_cue && !d.fallback_to_fixed);
-    CHECK(d.play_music && !d.pause_music && !d.mute_music);
-
-    // 5. Auto retains active cue across failed reload (retain_active_cue == true).
+    // 4. Auto retains the active cue across a failed reload.
     in.adaptive_state = BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED;
-    in.has_active_cue = true;
     d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE);
-    CHECK(d.retain_active_cue && !d.fallback_to_fixed);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.retain_active_cue && d.play_music);
 
-    // 6. Failed initial prep (no active cue) falls back cleanly to BOAT_MUSIC_LITTLE_BOAT.
-    in.adaptive_state = BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED;
+    // 5. Without a usable cue or backend there is no music, but the engine and water stay.
+    static const BoatMusicAdaptiveState unusable[] = { BOAT_MUSIC_ADAPTIVE_NONE,
+        BOAT_MUSIC_ADAPTIVE_INITIAL_FAILED, BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED };
     in.has_active_cue = false;
-    d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM);
-    CHECK(d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(!d.retain_active_cue && d.fallback_to_fixed);
-
-    // 7. Missing adaptive cue or missing backend falls back cleanly to BOAT_MUSIC_LITTLE_BOAT.
-    in.adaptive_state = BOAT_MUSIC_ADAPTIVE_NONE;
-    d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(d.fallback_to_fixed);
-
+    for (unsigned i = 0; i < 3; ++i) {
+        in.adaptive_state = unusable[i];
+        d = boat_music_select_resolve(&in);
+        CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !d.play_music && !d.retain_active_cue);
+        CHECK(d.allow_sfx);
+    }
     in.adaptive_state = BOAT_MUSIC_ADAPTIVE_READY;
     in.has_active_cue = true;
     in.backend_available = false;
     d = boat_music_select_resolve(&in);
-    CHECK(d.mode == BOAT_MUSIC_MODE_FIXED_XM && d.fixed_track == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(!d.retain_active_cue && d.fallback_to_fixed);
+    CHECK(d.mode == BOAT_MUSIC_MODE_NONE && !d.play_music && d.allow_sfx);
 
-    // 8. Pause and focus mute/pause rules.
+    // 6. Pause and focus mute/pause rules.
     in.backend_available = true;
     in.paused = true;
     in.focused = true;

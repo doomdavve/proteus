@@ -74,8 +74,6 @@ def main():
     assets.mkdir()
     for directory in ("shaders", "textures", "title", "fonts"):
         shutil.copytree(build / "assets" / directory, assets / directory)
-    (assets / "music").mkdir()
-    shutil.copy2(build / "assets/music/a-little-boat.xm", assets / "music")
     # The outer location's scenery pack, which the game loads at start (A3.5i), and the
     # Eriksberg river crop's, which lays out the river kit on it.
     for name in ("river", "outer", "archipelago"):
@@ -87,16 +85,15 @@ def main():
             shutil.copy2(root / "assets/geometry" / name / file, assets / "geometry" / name)
     # The generated worlds the game offers.
     world_registry.install(build, assets)
-    # Reference Lua plugins (--plugin) and their authoring tools; authors copy an example
-    # somewhere writable to edit it. Nested code must live in Contents/MacOS to be signed.
+    # The game's music, reference Lua plugins (--plugin) and their authoring tools; authors copy an
+    # example somewhere writable to edit it. Nested code must live in Contents/MacOS to be signed.
     package_plugin_tools.install(resources / "authoring", worker,
                                  contents / "MacOS" / "boat_plugin_worker",
                                  contents / "MacOS" / "wake_velocity", assets / "plugins",
                                  "macos-arm64", args.version)
     shutil.copy2(build / "sdl3-LICENSE.txt", resources / "sdl3-LICENSE.txt")
-    # raylib plays the audio; its library still brings GLFW.
+    # Nothing links raylib, but src/core/boat_math.h adapts its raymath.
     shutil.copy2(raylib / "LICENSE", resources / "raylib-LICENSE.txt")
-    shutil.copy2(raylib / "src/external/glfw/LICENSE.md", resources / "glfw-LICENSE.md")
     shutil.copy2(root / "third_party/jsmn/LICENSE", resources / "jsmn-LICENSE.txt")
     shutil.copy2(root / "third_party/stb/LICENSE", resources / "stb-LICENSE.txt")
     # wake_velocity links ENet for --connect (multiplayer M3).

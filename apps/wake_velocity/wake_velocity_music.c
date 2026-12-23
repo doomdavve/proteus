@@ -3,7 +3,6 @@
 #include "wake_velocity/boat_music.h"
 #include "wake_velocity/wake_velocity_music_platform.h"
 #include "wake_velocity/wake_velocity_sound.h"
-#include "wake_velocity/wake_velocity_xm.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -31,23 +30,22 @@ static void play_adaptive(WakeMusic *music)
     proteus_sdl_audio_set_playing(&music->adaptive, true);
 }
 
-// Losing its last owner frees the engine, so the audio thread must be out of it first.
+// Losing its last cue frees the engine, so the audio thread must be out of it first.
 static void before_owner_change(
     WakeMusic *music, const BoatPluginMusic *session_music, const BoatPluginMusic *room_music)
 {
-    if (!session_music && !room_music)
+    if (!session_music && !room_music && !music->controller.default_music)
         pause_adaptive(music);
 }
 
-void wake_music_init(WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice,
-    bool no_audio, bool verbose)
+void wake_music_init(
+    WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice, bool no_audio)
 {
     if (!music)
         return;
     memset(music, 0, sizeof(*music));
     music->initialized = true;
     music->no_audio = no_audio;
-    music->verbose = verbose;
     music->device = device;
 
     char sdk_path[4096] = { 0 };
@@ -69,11 +67,16 @@ void wake_music_close(WakeMusic *music)
     if (!music || !music->initialized)
         return;
     proteus_sdl_audio_remove(&music->adaptive); // Before the controller its thread renders from.
-    wake_xm_close();
     wake_music_controller_destroy(&music->controller);
     if (!music->no_audio)
         wake_music_platform_reset();
     music->initialized = false;
+}
+
+void wake_music_set_default_music(WakeMusic *music, const BoatPluginMusic *default_music)
+{
+    if (music && music->initialized)
+        wake_music_controller_set_default_music(&music->controller, default_music);
 }
 
 void wake_music_set_session_music(
@@ -114,7 +117,6 @@ BoatMusicSelectDecision wake_music_update(
 {
     BoatMusicSelectDecision decision = {
         .mode = BOAT_MUSIC_MODE_NONE,
-        .fixed_track = BOAT_MUSIC_OFF,
         .pause_music = true,
         .mute_music = true,
     };
@@ -123,16 +125,17 @@ BoatMusicSelectDecision wake_music_update(
 
     decision = wake_music_controller_update(&music->controller, context, dt_seconds);
 
+    if (music->controller.load_failures != music->reported_failures) {
+        music->reported_failures = music->controller.load_failures;
+        fprintf(stderr, "Music unavailable: %s\n", music->controller.last_error);
+    }
+
     // Paused music keeps its place; losing focus pauses it too (boat_music_select).
     bool play = !music->no_audio && music->device->device && decision.play_music;
     if (play && decision.mode == BOAT_MUSIC_MODE_ADAPTIVE)
         play_adaptive(music);
     else
         pause_adaptive(music);
-    if (play && decision.mode == BOAT_MUSIC_MODE_FIXED_XM)
-        wake_xm_play(decision.fixed_track, music->verbose);
-    else
-        wake_xm_pause();
     return decision;
 }
 

@@ -804,7 +804,7 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
         } else if (row == ROW_MOUSE)
             snprintf(value, size, "< %s >", s->mouse_steering ? "MOUSE" : "KEYBOARD");
         else if (row == ROW_MUSIC)
-            snprintf(value, size, "%s", boat_music(s->soundtrack)->label);
+            snprintf(value, size, "< %s >", boat_music(s->soundtrack)->label);
         else if (row == ROW_GRAPHICS)
             snprintf(value, size, "%s  >", resolutions[s->resolution]);
         return;
@@ -985,11 +985,9 @@ static void draw_menu(
         draw_text_c(canvas, false, label, px(t, main ? 84 : 72), text_y, ink);
         if (value[0]) {
             int value_x = px(t,
-                t->panel == PANEL_JOIN && i == ROW_ADDRESS ? 122
-                    : t->panel == PANEL_NORDIC || t->panel == PANEL_GRAPHICS
-                        || (t->panel == PANEL_SETTINGS && i == ROW_MUSIC)
-                    ? 154
-                    : 142);
+                t->panel == PANEL_JOIN && i == ROW_ADDRESS                   ? 122
+                    : t->panel == PANEL_NORDIC || t->panel == PANEL_GRAPHICS ? 154
+                                                                             : 142);
             const char *shown = fit_c(canvas, false, value, px(t, 268) - value_x);
             draw_text_c(canvas, false, shown, value_x, text_y, ink);
             bool typing = t->editing && active;
@@ -1011,7 +1009,8 @@ static void draw_menu(
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_MOUSE)
         hint = "REMEMBERED; ESC MENU OR M SWITCHES IN GAME";
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_MUSIC)
-        hint = "LEFT / RIGHT OR CLICK: CHOOSE MUSIC";
+        hint = s->soundtrack == BOAT_MUSIC_OFF ? "OFF: ENGINE AND WATER ONLY"
+                                               : "AUTO: THE PLACE'S MUSIC, OR A LITTLE BOAT";
     if (!hint && t->panel == PANEL_NORDIC)
         hint = nordic_hint(t->selected);
     if (!hint && t->panel == PANEL_GRAPHICS)
@@ -1171,7 +1170,7 @@ static void draw_credits(BoatUiCanvas *canvas, const Title *t)
         { "", false },
         { "LIBRARIES", true },
         { "SDL3", false },
-        { "raylib", false },
+        { "SunVox", false },
         { "ENet", false },
         { "libcurl", false },
         { "", false },
@@ -2142,7 +2141,7 @@ static void touch_draw_credits(
     BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const lines[] = { "THANKS TO", "erik", "bjoto", "w", "", "", "FONTS",
         "Daniel Linssen", "m5x7 / m3x6", "", "", "MUSIC", "Fjords by Pip Malt", "CC BY", "", "",
-        "MAP DATA", "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "SDL3", "raylib",
+        "MAP DATA", "OpenStreetMap contributors", "ODbL 1.0", "", "", "LIBRARIES", "SDL3", "SunVox",
         "ENet", "libcurl", "", "", "A PROTEUS GAME" };
     boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, fade_c(p.shadow, .62f));
     BoatRect back;

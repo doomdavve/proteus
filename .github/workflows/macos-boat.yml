@@ -81,7 +81,9 @@ jobs:
           "$app/Contents/MacOS/wake_velocity" --renderer cpu --location outer --time 3 --screenshot relocated.png
           test -s relocated.png
           "$app/Contents/MacOS/wake_velocity" --serve --scripted --ticks 240
-          test -s "$app/Contents/Resources/assets/music/a-little-boat.xm"
+          for package in music-audition music-fjords; do
+            test -s "$app/Contents/Resources/assets/plugins/$package/main.lua"
+          done
           test -s "$app/Contents/Resources/assets/geometry/river/scenery.bin"
           test -s "$app/Contents/Resources/assets/geometry/outer/scenery.bin"
           test -s "$app/Contents/Resources/assets/geometry/outer/water_atlas.bin"

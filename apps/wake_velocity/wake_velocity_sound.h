@@ -13,8 +13,7 @@ typedef struct {
     BoatAudioInput input;
 } WakeSound;
 
-// What raylib's mixer gave each side of a centred source; keeps the game's level and the balance
-// with music that still plays through raylib.
+// What raylib's mixer gave each side of a centred source; keeps the game's level.
 #define WAKE_SOUND_MIX_GAIN .6875f
 
 // SOUND must stay at one address until closed. Without a device it stays silent.

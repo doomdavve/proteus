@@ -14,8 +14,7 @@ typedef enum {
 } BoatMusicAdaptiveState;
 
 typedef enum {
-    BOAT_MUSIC_MODE_NONE = 0, // Off or --no-audio: no music stream plays.
-    BOAT_MUSIC_MODE_FIXED_XM, // Fixed XM track (fixed_track).
+    BOAT_MUSIC_MODE_NONE = 0, // Off, --no-audio or no usable cue: no music plays.
     BOAT_MUSIC_MODE_ADAPTIVE // Live adaptive engine cue.
 } BoatMusicMode;
 
@@ -32,19 +31,15 @@ typedef struct {
 
 typedef struct {
     BoatMusicMode mode;
-    unsigned fixed_track; // Resolved fixed BOAT_MUSIC_* when mode == FIXED_XM, else BOAT_MUSIC_OFF.
     bool retain_active_cue; // True when Auto retains the prior active cue after failed reload.
-    bool fallback_to_fixed; // True when Auto fell back to BOAT_MUSIC_LITTLE_BOAT.
     bool play_music; // True when music stream/engine should advance and be audible.
     bool pause_music; // True when music playback should pause (paused, unfocused, or no device).
     bool mute_music; // True when music output should be muted (NONE or unfocused).
     bool allow_sfx; // True unless no_audio (Off keeps engine/water SFX active).
 } BoatMusicSelectDecision;
 
-// Resolve soundtrack mode with strict precedence:
-//   --no-audio / Off > explicit fixed track (A little boat / Acid Wake) > Auto.
-// Auto uses the adaptive cue when backend_available and READY (or retains has_active_cue on
-// RELOAD_FAILED), and otherwise falls back cleanly to BOAT_MUSIC_LITTLE_BOAT.
+// Off and --no-audio always win. Auto plays the controller's cue when it is READY, retains the
+// active one on RELOAD_FAILED, and is silent (engine and water stay) without a cue or backend.
 BoatMusicSelectDecision boat_music_select_resolve(const BoatMusicSelectInput *input);
 
 #endif

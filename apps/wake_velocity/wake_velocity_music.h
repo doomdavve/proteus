@@ -2,7 +2,7 @@
 #define PROTEUS_WAKE_VELOCITY_MUSIC_H
 
 // Game-side soundtrack player: live adaptive SunVox music as a source on the session's playback
-// device, and until RE4.3 the fixed XM tracks (wake_velocity_xm.h).
+// device.
 #include "core/boat_location.h"
 #include "platform/sdl_audio.h"
 #include "plugins/boat_music_context.h"
@@ -17,17 +17,19 @@ typedef struct {
     WakeMusicController controller;
     bool initialized;
     bool no_audio;
-    bool verbose;
+    unsigned reported_failures; // Of controller.load_failures.
     const ProteusSdlAudio *device;
     ProteusSdlAudioSource adaptive; // Added when a cue first plays.
     bool adaptive_failed;
 } WakeMusic;
 
 // DEVICE may be closed (silence) and must outlive MUSIC, which must stay at one address.
-void wake_music_init(WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice,
-    bool no_audio, bool verbose);
+void wake_music_init(
+    WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice, bool no_audio);
 void wake_music_close(WakeMusic *music);
 
+// The bundled cue for when neither a session nor a room has one; set it after those.
+void wake_music_set_default_music(WakeMusic *music, const BoatPluginMusic *default_music);
 void wake_music_set_session_music(
     WakeMusic *music, const BoatPluginMusic *session_music, uint64_t owner_epoch, bool is_undo);
 // Room-owned cue hook (ready for AM3.4 room music metadata). Room music overrides session music

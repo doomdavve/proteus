@@ -459,7 +459,7 @@ static void check_other_fields(void)
     snprintf(saved.address, sizeof(saved.address), "example.test:24680");
     saved.skin = BOAT_SKIN_CABIN;
     saved.mouse_steering = true;
-    saved.soundtrack = BOAT_MUSIC_ACID_WAKE;
+    saved.soundtrack = BOAT_MUSIC_OFF;
     saved.location = BOAT_LOCATION_BASIN;
     saved.waves = false;
     saved.smooth_edges = false;
@@ -476,7 +476,7 @@ static void check_other_fields(void)
     CHECK(!strcmp(loaded.address, "example.test:24680"));
     CHECK(loaded.skin == BOAT_SKIN_CABIN);
     CHECK(loaded.mouse_steering);
-    CHECK(loaded.soundtrack == BOAT_MUSIC_ACID_WAKE);
+    CHECK(loaded.soundtrack == BOAT_MUSIC_OFF);
     CHECK(loaded.location == BOAT_LOCATION_BASIN);
     CHECK(!loaded.waves);
     CHECK(!loaded.smooth_edges);
@@ -575,22 +575,31 @@ static void check_worlds(void)
     remove(settings_file);
 }
 
-static void check_soundtrack_auto(void)
+static void check_soundtrack(void)
 {
     BoatTitleSettings saved, loaded;
     boat_title_defaults(&saved);
-    CHECK(saved.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
-    CHECK(BOAT_MUSIC_OFF == BOAT_MUSIC_COUNT - 1);
-    CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->id, "auto"));
+    CHECK(saved.soundtrack == BOAT_MUSIC_AUTO && BOAT_MUSIC_COUNT == 2);
+    for (unsigned choice = 0; choice < BOAT_MUSIC_COUNT; ++choice) {
+        saved.soundtrack = choice;
+        boat_title_save(&saved);
+        CHECK(file_contains(choice == BOAT_MUSIC_OFF ? "soundtrack=off\n" : "soundtrack=auto\n"));
+        boat_title_load(&loaded, NULL);
+        CHECK(loaded.soundtrack == choice);
+    }
 
-    saved.soundtrack = BOAT_MUSIC_AUTO;
-    boat_title_save(&saved);
-    CHECK(file_contains("soundtrack=auto\n"));
-    boat_title_load(&loaded, NULL);
-    CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
-
+    // The fixed tracks of releases before RE4.3 load as AUTO and are saved so.
+    static const char *const retired[] = { "a-little-boat", "acid-wake" };
+    for (unsigned i = 0; i < 2; ++i) {
+        char text[64];
+        snprintf(text, sizeof(text), "name=before\nsoundtrack=%s\n", retired[i]);
+        load_text(&loaded, text);
+        CHECK(!strcmp(loaded.name, "before") && loaded.soundtrack == BOAT_MUSIC_AUTO);
+        boat_title_save(&loaded);
+        CHECK(file_contains("soundtrack=auto\n"));
+    }
     load_text(&loaded, "name=badmusic\nsoundtrack=bogus-track\n");
-    CHECK(loaded.soundtrack == BOAT_MUSIC_LITTLE_BOAT);
+    CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
 }
 
 static void press(HostInput *input, HostKey key)
@@ -655,7 +664,7 @@ int main(int argc, char **argv)
     check_other_fields();
     check_archipelago_selection();
     check_worlds();
-    check_soundtrack_auto();
+    check_soundtrack();
     check_typing();
     printf("boat title settings checks passed\n");
     return 0;

@@ -41,8 +41,6 @@ configure_file(assets/title/wake-velocity.png "${WEB_ASSETS}/title/wake-velocity
 configure_file(assets/title/river-backdrop.png "${WEB_ASSETS}/title/river-backdrop.png" COPYONLY)
 configure_file(assets/title/river-backdrop-high.png
   "${WEB_ASSETS}/title/river-backdrop-high.png" COPYONLY)
-configure_file(assets/music/a-little-boat.xm "${WEB_ASSETS}/music/a-little-boat.xm" COPYONLY)
-configure_file(assets/music/acid-wake.xm "${WEB_ASSETS}/music/acid-wake.xm" COPYONLY)
 # The Eriksberg river crop's scenery pack, which lays out the river kit on the outer map, is
 # preloaded with the page. The outer pack is served next to it and fetched only when a session
 # needs it (web/scenery_loader.js), so basin players never download it.
@@ -93,8 +91,6 @@ set_property(TARGET wake_velocity APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/title/river-backdrop.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/title/river-backdrop-high.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/title/wake-velocity.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/music/a-little-boat.xm"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/music/acid-wake.xm"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/geometry/river/scenery.bin"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/scenery_loader.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/rtc_transport.js"

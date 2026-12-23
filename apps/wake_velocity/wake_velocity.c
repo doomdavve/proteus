@@ -224,8 +224,8 @@ static void usage(void)
     cli_usage_line(stdout, "", "NAME is a generated world's named start; R returns to it");
     cli_usage_line(stdout, "--skin NAME", "sweden|finland|denmark|norway|explorer|cabin|grodan");
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
-    cli_usage_line(
-        stdout, "--soundtrack NAME", "a-little-boat|acid-wake|auto|off (default a-little-boat)");
+    cli_usage_line(stdout, "--soundtrack NAME",
+        "auto|off (default auto: this place's music, else A little boat)");
     cli_usage_line(stdout, "--mouse-steering", "Start with captured mouse steering");
     cli_usage_line(stdout, "--plugin DIR", "Solo voyage or working harbour from a Lua plugin");
     cli_usage_line(stdout, "", "Saves reload; F5 reload, F6 undo, F7 apply migration/restart");
@@ -845,8 +845,7 @@ static void sync_room_music(WakeMusic *music, BoatMusicCatalog *catalog, const W
                 fprintf(stderr, "Room music resolved: %s (%s)\n", room->music.package_id,
                     room->music.cue_id);
         } else {
-            fprintf(stderr,
-                "Room music %s (%s) unavailable (%s): %s; falling back to default soundtrack\n",
+            fprintf(stderr, "Room music %s (%s) unavailable (%s): %s; using local music\n",
                 room->music.package_id, room->music.cue_id,
                 boat_music_catalog_status_name(res.status), res.detail);
         }
@@ -896,18 +895,20 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
     return false;
 }
 
-// Load a pack world's dedicated adaptive music package when one is configured (e.g. Fjords for
-// Lofoten). Returns a retained BoatPluginMusic* for the caller to release, or NULL on absence or
-// failure (missing music never blocks entering a world).
-static BoatPluginMusic *load_world_music(const char *world_id, const char *world_file)
+// What AUTO plays without a room, plugin or world cue: A little boat.
+#define WAKE_DEFAULT_MUSIC_PACKAGE "plugins/music-audition"
+
+// Load the music package bundled at PACKAGE in the assets, which may be NULL. Returns a retained
+// BoatPluginMusic* for the caller to release, or NULL on absence or failure (missing music never
+// blocks play).
+static BoatPluginMusic *load_music(const char *package)
 {
 #if defined(__EMSCRIPTEN__)
-    (void)world_id;
-    (void)world_file;
+    (void)package;
     return NULL;
 #else
-    const char *dir = wake_world_music_package(world_id, world_file);
-    if (!dir)
+    char dir[4096];
+    if (!package || !boat_asset_path(dir, sizeof(dir), package))
         return NULL;
     BoatPluginFiles *files = malloc(sizeof(*files));
     BoatMusicPackage *pkg = calloc(1, sizeof(*pkg));
@@ -933,11 +934,11 @@ static BoatPluginMusic *load_world_music(const char *world_id, const char *world
     if (status == BOAT_PLUGIN_OK)
         loaded = boat_plugin_music_create(pkg, files->asset, files->asset_size);
     if (!loaded)
-        fprintf(stderr, "World music %s unavailable: %s\n", dir,
+        fprintf(stderr, "Music %s unavailable: %s\n", dir,
             diag.message[0] ? diag.message : boat_plugin_status_name(status));
     else if (study_verbose)
-        fprintf(stderr, "World music loaded: %s (%s) from %s\n", loaded->package.id,
-            loaded->package.cue, dir);
+        fprintf(stderr, "Music loaded: %s (%s) from %s\n", loaded->package.id, loaded->package.cue,
+            dir);
     free(pkg);
     free(files);
     return loaded;
@@ -953,7 +954,7 @@ static int study(int argc, char **argv)
     WakeLightingReview lighting_review = { 0 };
     const char *screenshot = NULL;
     unsigned int skin = BOAT_SKIN_SWEDEN;
-    unsigned soundtrack = BOAT_MUSIC_LITTLE_BOAT;
+    unsigned soundtrack = BOAT_MUSIC_AUTO;
     bool skin_set = false;
     const char *replay_path = NULL, *ghost_path = NULL, *data_dir = NULL, *export_path = NULL;
     float time = 0;
@@ -1015,6 +1016,9 @@ static int study(int argc, char **argv)
         } else if (strcmp(argv[i], "--soundtrack") == 0 && i + 1 < argc) {
             if (!boat_music_parse(argv[++i], &soundtrack))
                 goto invalid;
+            if (strcmp(argv[i], boat_music(soundtrack)->id) != 0)
+                fprintf(stderr, "--soundtrack %s is retired; using %s.\n", argv[i],
+                    boat_music(soundtrack)->id);
         } else if (strcmp(argv[i], "--skin") == 0 && i + 1 < argc) {
             if (!boat_skin_parse(argv[++i], &skin))
                 goto invalid;
@@ -1652,7 +1656,7 @@ static int study(int argc, char **argv)
     memset(&wake_music, 0, sizeof(wake_music));
     BoatMusicCatalog music_catalog = { 0 };
     BoatPluginMusic *room_music = NULL;
-    BoatPluginMusic *world_music = NULL;
+    BoatPluginMusic *world_music = NULL, *default_music = NULL;
     float thrust_target = 0;
     BoatResetHold reset_hold = { 0 };
     BoatSession session;
@@ -2086,10 +2090,14 @@ static int study(int argc, char **argv)
         wake_sound_open(&sound, BOAT_ENGINE_DEFAULT);
     if (study_verbose)
         fprintf(stderr, "Audio driver: %s\n", sound.device.driver ? sound.device.driver : "none");
-    wake_music_init(&wake_music, &sound.device, soundtrack, study_no_audio, study_verbose);
+    wake_music_init(&wake_music, &sound.device, soundtrack, study_no_audio);
+    // A room's cue may be any local package: the working directory's, else the bundled ones.
+    char music_plugins[4096] = "plugins";
+    if (!boat_file_directory_exists(music_plugins))
+        (void)boat_asset_path(music_plugins, sizeof(music_plugins), "plugins");
     boat_music_catalog_init(&music_catalog,
         &(BoatMusicCatalogConfig) {
-            .plugins_dir = "plugins",
+            .plugins_dir = music_plugins,
             .bundled = boat_plugin_catalog_table,
             .bundled_count = boat_plugin_catalog_count,
         });
@@ -2114,9 +2122,13 @@ static int study(int argc, char **argv)
             active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
             false);
     } else if (pack_world) {
-        world_music = load_world_music(world_id, world_file);
+        world_music = load_music(wake_world_music_package(world_id, world_file));
         if (world_music)
             wake_music_set_session_music(&wake_music, world_music, 1, false);
+    }
+    if (soundtrack != BOAT_MUSIC_OFF && sound.device.device) {
+        default_music = load_music(WAKE_DEFAULT_MUSIC_PACKAGE);
+        wake_music_set_default_music(&wake_music, default_music);
     }
     double accumulator = 0;
     bool work_was_active = false;
@@ -3337,14 +3349,14 @@ cleanup:
             (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
             object_life, object_height);
     }
-    wake_music_set_session_music(&wake_music, NULL, 0, false);
+    wake_music_close(&wake_music);
+    boat_plugin_music_release(default_music);
+    default_music = NULL;
     boat_plugin_music_release(world_music);
     world_music = NULL;
-    wake_music_set_room_music(&wake_music, NULL);
     boat_plugin_music_release(room_music);
     room_music = NULL;
     boat_music_catalog_destroy(&music_catalog);
-    wake_music_close(&wake_music);
     wake_sound_close(&sound);
 #ifdef PROTEUS_BOAT_NET
     if (net)

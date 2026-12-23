@@ -126,6 +126,12 @@ add_custom_target(proteus_assets
           ${CMAKE_CURRENT_SOURCE_DIR}/assets
           $<TARGET_FILE_DIR:wake_velocity>/assets
 )
+# The game's own music, where the packages have it too (tools/package_plugin_tools.py).
+foreach(package music-audition music-fjords)
+  add_custom_command(TARGET proteus_assets POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/plugins/${package}
+            $<TARGET_FILE_DIR:wake_velocity>/assets/plugins/${package})
+endforeach()
 if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   add_custom_command(TARGET proteus_assets POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -160,7 +166,7 @@ set(PROTEUS_SLOW_TESTS
   release_command
   wake_research_contract wake_research_encounters wake_research_coverage wake_research_scene
   wake_geometry_contract wake_capture_contract wake_transport_contract wake_transport_basin_contract
-  acid_xm_is_valid boat_audio_is_valid boating_xm_is_valid starter_xm_is_valid
+  boat_audio_is_valid starter_xm_is_valid
   boat_banking_presentation boat_benchmark_contract boat_clock_soak_smoke boat_combat
   boat_lighting_qualification_contract
   boat_room_record_objective boat_session_record_process
@@ -200,7 +206,7 @@ list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigatio
   archipelago_sites archipelago_atlas_bake native_terrain lofoten_bake)
 
 if(TEST music_render_is_valid)
-  list(APPEND PROTEUS_SLOW_TESTS music_audition_default_sdk music_render_is_valid music_am2_render_is_valid
+  list(APPEND PROTEUS_SLOW_TESTS music_default_level music_audition_default_sdk music_render_is_valid music_am2_render_is_valid
     music_bank_render_is_valid music_original_arrangement music_original_articulation)
 endif()
 
