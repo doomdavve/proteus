@@ -12,9 +12,8 @@ target_include_directories(validate_xm PRIVATE
 if(NOT MSVC)
   target_link_libraries(validate_xm PRIVATE m)
 endif()
-add_executable(validate_boat_audio tests/audio/validate_boat_audio.c src/audio/boat_audio.c)
-target_include_directories(validate_boat_audio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(validate_boat_audio PRIVATE raylib)
+add_executable(validate_boat_audio tests/audio/validate_boat_audio.c)
+target_link_libraries(validate_boat_audio PRIVATE proteus_boat_audio raylib)
 target_compile_options(validate_boat_audio PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_audio_is_valid COMMAND validate_boat_audio)

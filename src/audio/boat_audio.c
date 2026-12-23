@@ -3,7 +3,6 @@
 #include <math.h>
 
 #define ENGINE_RATE 48000
-#define ENGINE_BUFFER 2048
 
 static float random_state(uint32_t *state)
 {
@@ -40,20 +39,6 @@ void boat_audio_reset(BoatAudio *audio, BoatEngineVoice voice)
         .splash_random = 0x5d2f61u,
         .active_gain = 1,
         .active_target = 1 };
-}
-
-void boat_audio_init(BoatAudio *audio, BoatEngineVoice voice)
-{
-    boat_audio_reset(audio, voice);
-    if (!IsAudioDeviceReady())
-        InitAudioDevice();
-    if (!IsAudioDeviceReady())
-        return;
-    SetAudioStreamBufferSizeDefault(ENGINE_BUFFER);
-    audio->stream = LoadAudioStream(ENGINE_RATE, 32, 1);
-    audio->ready = IsAudioStreamValid(audio->stream);
-    if (audio->ready)
-        PlayAudioStream(audio->stream);
 }
 
 static float bounded(float value, float maximum)
@@ -153,27 +138,4 @@ void boat_audio_render(BoatAudio *audio, BoatAudioInput input, float *samples, s
     }
 }
 
-void boat_audio_update(BoatAudio *audio, BoatAudioInput input, bool active)
-{
-    if (!audio->ready)
-        return;
-    audio->active_target = active ? 1 : 0;
-    while (IsAudioStreamProcessed(audio->stream)) {
-        float samples[ENGINE_BUFFER];
-        boat_audio_render(audio, input, samples, ENGINE_BUFFER);
-        UpdateAudioStream(audio->stream, samples, ENGINE_BUFFER);
-    }
-}
-
-void boat_audio_destroy(BoatAudio *audio)
-{
-    if (audio->ready) {
-        StopAudioStream(audio->stream);
-        UnloadAudioStream(audio->stream);
-    }
-#if !defined(__EMSCRIPTEN__)
-    if (IsAudioDeviceReady())
-        CloseAudioDevice();
-#endif
-    *audio = (BoatAudio) { 0 };
-}
+void boat_audio_set_active(BoatAudio *audio, bool active) { audio->active_target = active ? 1 : 0; }

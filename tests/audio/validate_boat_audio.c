@@ -1,5 +1,7 @@
 #include "audio/boat_audio.h"
 
+#include "raylib.h" // ExportWave, for the optional preview.
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

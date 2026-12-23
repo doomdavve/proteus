@@ -1,4 +1,3 @@
-#include "audio/boat_audio.h"
 #include "boat_version.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_helm.h"
@@ -50,6 +49,7 @@
 #include "wake_velocity/wake_velocity_scenery.h"
 #include "wake_velocity/wake_velocity_sdl.h"
 #include "wake_velocity/wake_velocity_servers.h"
+#include "wake_velocity/wake_velocity_sound.h"
 #include "wake_velocity/wake_velocity_work.h"
 #include "wake_velocity/wake_velocity_worlds.h"
 #ifndef __EMSCRIPTEN__
@@ -1271,7 +1271,6 @@ static int study(int argc, char **argv)
             fprintf(stderr, "--harbour-trace takes only --world lofoten and harbour settings.\n");
             return 1;
         }
-        SetTraceLogLevel(LOG_NONE);
         if (!enter_world(world_id, NULL, NULL))
             return 1;
         // The trace option itself does not change the default itinerary.
@@ -1577,7 +1576,6 @@ static int study(int argc, char **argv)
         camera_settings.height = camera_default.height;
 
     study_verbose = verbose;
-    SetTraceLogLevel(verbose ? LOG_INFO : LOG_WARNING); // raylib's audio.
     if (pack_world) {
         if (!enter_world(world_id, world_file, terrain))
             return 1;
@@ -1649,7 +1647,7 @@ static int study(int argc, char **argv)
     BoatMinimapMode minimap_mode = BOAT_MINIMAP_HIDDEN;
     WakeSdlRenderer *sdl = NULL;
     bool window_ready = false, window_owned = false, mouse_captured = false;
-    BoatAudio audio = { 0 };
+    WakeSound sound = { 0 };
     static WakeMusic wake_music;
     memset(&wake_music, 0, sizeof(wake_music));
     BoatMusicCatalog music_catalog = { 0 };
@@ -2085,8 +2083,10 @@ static int study(int argc, char **argv)
     if (boat_minimap_init(&minimap, location) && !wake_sdl_renderer_init_minimap(sdl, &minimap))
         goto cleanup;
     if (!study_no_audio)
-        boat_audio_init(&audio, BOAT_ENGINE_DEFAULT);
-    wake_music_init(&wake_music, soundtrack, study_no_audio);
+        wake_sound_open(&sound, BOAT_ENGINE_DEFAULT);
+    if (study_verbose)
+        fprintf(stderr, "Audio driver: %s\n", sound.device.driver ? sound.device.driver : "none");
+    wake_music_init(&wake_music, &sound.device, soundtrack, study_no_audio, study_verbose);
     boat_music_catalog_init(&music_catalog,
         &(BoatMusicCatalogConfig) {
             .plugins_dir = "plugins",
@@ -2892,7 +2892,7 @@ static int study(int argc, char **argv)
             room_race, room_racing, room_deathmatch, music_paused, app_window.focused);
         BoatMusicSelectDecision music_decision = wake_music_update(
             &wake_music, &music_context, fmin((double)app_window.frame_time, 0.1));
-        boat_audio_update(&audio, audio_input,
+        wake_sound_update(&sound, audio_input,
             music_decision.allow_sfx && (active || console_simulating)
                 && (!session.runs.playing || !session.runs.paused));
         metrics.audio_ms = (float)((wake_app_now() - audio_started_at) * 1000.0);
@@ -3345,7 +3345,7 @@ cleanup:
     room_music = NULL;
     boat_music_catalog_destroy(&music_catalog);
     wake_music_close(&wake_music);
-    boat_audio_destroy(&audio);
+    wake_sound_close(&sound);
 #ifdef PROTEUS_BOAT_NET
     if (net)
         wake_room_close(net);
@@ -3665,7 +3665,6 @@ int main(int argc, char **argv)
             }
         }
     }
-    SetTraceLogLevel(LOG_WARNING); // raylib's audio.
     if (capture)
         return boat_title_screenshot(&settings, 2.5, argv[3], argc > 4 ? &capture_options : NULL)
             ? 0

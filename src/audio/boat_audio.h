@@ -1,7 +1,9 @@
 #ifndef PROTEUS_BOAT_AUDIO_H
 #define PROTEUS_BOAT_AUDIO_H
 
-#include "raylib.h"
+// Engine, water and weapon synthesis: 48 kHz mono float, no device, threads or files.
+
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -24,7 +26,6 @@ typedef struct {
 } BoatAudioInput;
 
 typedef struct {
-    AudioStream stream;
     BoatEngineVoice voice;
     double phase;
     float load, noise_low;
@@ -42,16 +43,12 @@ typedef struct {
     float active_gain, active_target;
     uint64_t gun_tick, grenade_tick;
     float gun_pulse, grenade_pulse, weapon_low;
-    bool ready;
 } BoatAudio;
 
-// Device-free synthesis, also used by offline verification and WAV previews.
 void boat_audio_reset(BoatAudio *audio, BoatEngineVoice voice);
 void boat_audio_render(BoatAudio *audio, BoatAudioInput input, float *samples, size_t count);
 
-void boat_audio_init(BoatAudio *audio, BoatEngineVoice voice);
-// Actual propulsion and hull motion; inactive gently fades the whole mix.
-void boat_audio_update(BoatAudio *audio, BoatAudioInput input, bool active);
-void boat_audio_destroy(BoatAudio *audio);
+// Inactive gently fades the whole mix out over the following samples.
+void boat_audio_set_active(BoatAudio *audio, bool active);
 
 #endif

@@ -162,6 +162,9 @@ set(PROTEUS_RAYLIB_FREE_TARGETS
   proteus_wake_objective
   proteus_host_input
   proteus_sdl_shell
+  proteus_sdl_audio
+  proteus_boat_audio
+  proteus_music_runtime
   proteus_gpu_sdl
   boat_server
   boat_bot

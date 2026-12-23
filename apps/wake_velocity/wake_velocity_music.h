@@ -1,16 +1,15 @@
 #ifndef PROTEUS_WAKE_VELOCITY_MUSIC_H
 #define PROTEUS_WAKE_VELOCITY_MUSIC_H
 
-// Game-side soundtrack player managing fixed XM Music streams and live adaptive stereo float32
-// raylib AudioStream playback (native SunVox runtime or Emscripten pull bridge).
+// Game-side soundtrack player: live adaptive SunVox music as a source on the session's playback
+// device, and until RE4.3 the fixed XM tracks (wake_velocity_xm.h).
 #include "core/boat_location.h"
+#include "platform/sdl_audio.h"
 #include "plugins/boat_music_context.h"
 #include "plugins/boat_music_data.h"
 #include "wake_velocity/boat_music_select.h"
 #include "wake_velocity/wake_velocity_music_controller.h"
 
-#include "raylib.h"
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -18,25 +17,15 @@ typedef struct {
     WakeMusicController controller;
     bool initialized;
     bool no_audio;
-
-    Music xm_stream;
-    bool xm_ready;
-    bool xm_paused;
-    unsigned xm_track;
-    float xm_volume;
-    bool xm_warned_missing;
-
-    AudioStream adaptive_stream;
-    bool adaptive_stream_ready;
-    bool adaptive_callback_attached;
-    bool adaptive_stream_paused;
-    float adaptive_stream_volume;
-    atomic_bool adaptive_playing;
-    atomic_bool audio_quit;
-    atomic_bool audio_error;
+    bool verbose;
+    const ProteusSdlAudio *device;
+    ProteusSdlAudioSource adaptive; // Added when a cue first plays.
+    bool adaptive_failed;
 } WakeMusic;
 
-void wake_music_init(WakeMusic *music, unsigned user_choice, bool no_audio);
+// DEVICE may be closed (silence) and must outlive MUSIC, which must stay at one address.
+void wake_music_init(WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice,
+    bool no_audio, bool verbose);
 void wake_music_close(WakeMusic *music);
 
 void wake_music_set_session_music(

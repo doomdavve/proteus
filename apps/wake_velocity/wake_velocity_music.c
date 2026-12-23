@@ -1,141 +1,54 @@
 #include "wake_velocity/wake_velocity_music.h"
 
-#include "audio/xm_audio.h"
-#include "platform/boat_assets.h"
 #include "wake_velocity/boat_music.h"
 #include "wake_velocity/wake_velocity_music_platform.h"
+#include "wake_velocity/wake_velocity_sound.h"
+#include "wake_velocity/wake_velocity_xm.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
-enum { WAKE_MUSIC_STREAM_BUFFER_FRAMES = 2048 };
-
-static WakeMusic *g_active_wake_music;
-
-static void wake_music_audio_callback(void *buffer, unsigned frames)
+// SDL's audio thread. The controller writes silence itself while disabled or after an error.
+static void render_adaptive(void *context, float *samples, unsigned frames)
 {
-    WakeMusic *wm = g_active_wake_music;
-    float *out = buffer;
-    if (!out || !frames)
-        return;
-    if (!wm || atomic_load_explicit(&wm->audio_quit, memory_order_acquire)
-        || !atomic_load_explicit(&wm->adaptive_playing, memory_order_acquire)
-        || atomic_load_explicit(&wm->audio_error, memory_order_acquire)) {
-        memset(out, 0, (size_t)frames * 2u * sizeof(*out));
-        return;
-    }
-    if (!wake_music_controller_render_pcm(&wm->controller, out, frames)) {
-        memset(out, 0, (size_t)frames * 2u * sizeof(*out));
-        atomic_store_explicit(&wm->audio_error, true, memory_order_release);
-    }
+    (void)wake_music_controller_render_pcm(context, samples, frames);
 }
 
-static void stop_xm_stream(WakeMusic *wm)
+// Once this returns the audio thread is out of the controller, and stays out until play_adaptive.
+static void pause_adaptive(WakeMusic *music)
 {
-    if (!wm->xm_ready)
-        return;
-    StopMusicStream(wm->xm_stream);
-    UnloadMusicStream(wm->xm_stream);
-    wm->xm_stream = (Music) { 0 };
-    wm->xm_ready = false;
-    wm->xm_paused = false;
-    wm->xm_track = BOAT_MUSIC_OFF;
+    proteus_sdl_audio_set_playing(&music->adaptive, false);
 }
 
-static void pause_xm_stream(WakeMusic *wm)
+static void play_adaptive(WakeMusic *music)
 {
-    if (!wm->xm_ready || wm->xm_paused)
-        return;
-    PauseMusicStream(wm->xm_stream);
-    wm->xm_paused = true;
-}
-
-static void ensure_xm_stream(WakeMusic *wm, unsigned track_id)
-{
-    if (wm->xm_ready && wm->xm_track == track_id)
-        return;
-    stop_xm_stream(wm);
-    const BoatMusic *track = boat_music(track_id);
-    if (!track || !track->asset)
-        return;
-    char music_path[4096];
-    if (!boat_asset_path(music_path, sizeof(music_path), track->asset)) {
-        if (!wm->xm_warned_missing) {
-            TraceLog(LOG_WARNING, "Boating background music asset could not be located");
-            wm->xm_warned_missing = true;
-        }
-        return;
+    if (!music->adaptive.stream && !music->adaptive_failed) {
+        music->adaptive_failed = !proteus_sdl_audio_add(
+            music->device, &music->adaptive, 2, true, render_adaptive, &music->controller);
+        proteus_sdl_audio_set_gain(&music->adaptive, WAKE_SOUND_MIX_GAIN);
     }
-    wm->xm_stream = LoadMusicStream(music_path);
-    wm->xm_ready = IsMusicValid(wm->xm_stream);
-    if (wm->xm_ready && !xm_music_start_at(&wm->xm_stream, music_path, 0)) {
-        UnloadMusicStream(wm->xm_stream);
-        wm->xm_stream = (Music) { 0 };
-        wm->xm_ready = false;
-    }
-    if (!wm->xm_ready) {
-        if (!wm->xm_warned_missing) {
-            TraceLog(LOG_WARNING, "Boating background music could not be loaded");
-            wm->xm_warned_missing = true;
-        }
-        return;
-    }
-    wm->xm_stream.looping = true;
-    wm->xm_track = track_id;
-    wm->xm_volume = track->volume;
-    SetMusicVolume(wm->xm_stream, wm->xm_volume);
-    PlayMusicStream(wm->xm_stream);
-    wm->xm_paused = false;
+    proteus_sdl_audio_set_playing(&music->adaptive, true);
 }
 
-static void pause_adaptive_stream(WakeMusic *wm)
+// Losing its last owner frees the engine, so the audio thread must be out of it first.
+static void before_owner_change(
+    WakeMusic *music, const BoatPluginMusic *session_music, const BoatPluginMusic *room_music)
 {
-    atomic_store_explicit(&wm->adaptive_playing, false, memory_order_release);
-    if (!wm->adaptive_stream_ready || wm->adaptive_stream_paused)
-        return;
-    PauseAudioStream(wm->adaptive_stream);
-    wm->adaptive_stream_paused = true;
+    if (!session_music && !room_music)
+        pause_adaptive(music);
 }
 
-static void ensure_adaptive_stream(WakeMusic *wm)
-{
-    if (wm->adaptive_stream_ready)
-        return;
-    if (!IsAudioDeviceReady())
-        return;
-    SetAudioStreamBufferSizeDefault(WAKE_MUSIC_STREAM_BUFFER_FRAMES);
-    wm->adaptive_stream = LoadAudioStream(BOAT_MUSIC_SAMPLE_RATE, 32, 2);
-    SetAudioStreamBufferSizeDefault(0);
-    if (!IsAudioStreamValid(wm->adaptive_stream)) {
-        TraceLog(LOG_WARNING, "Adaptive music stream could not be created");
-        return;
-    }
-    wm->adaptive_stream_ready = true;
-    wm->adaptive_stream_volume = 1.0f;
-    atomic_store_explicit(&wm->audio_quit, false, memory_order_release);
-    atomic_store_explicit(&wm->adaptive_playing, false, memory_order_release);
-    atomic_store_explicit(&wm->audio_error, false, memory_order_release);
-    g_active_wake_music = wm;
-    SetAudioStreamCallback(wm->adaptive_stream, wake_music_audio_callback);
-    wm->adaptive_callback_attached = true;
-    PlayAudioStream(wm->adaptive_stream);
-    PauseAudioStream(wm->adaptive_stream);
-    wm->adaptive_stream_paused = true;
-}
-
-void wake_music_init(WakeMusic *music, unsigned user_choice, bool no_audio)
+void wake_music_init(WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice,
+    bool no_audio, bool verbose)
 {
     if (!music)
         return;
     memset(music, 0, sizeof(*music));
     music->initialized = true;
     music->no_audio = no_audio;
-    music->xm_track = BOAT_MUSIC_OFF;
-    music->adaptive_stream_volume = 1.0f;
-    atomic_init(&music->adaptive_playing, false);
-    atomic_init(&music->audio_quit, false);
-    atomic_init(&music->audio_error, false);
+    music->verbose = verbose;
+    music->device = device;
 
     char sdk_path[4096] = { 0 };
     if (!no_audio)
@@ -144,7 +57,7 @@ void wake_music_init(WakeMusic *music, unsigned user_choice, bool no_audio)
     WakeMusicControllerConfig cfg = {
         .user_choice = user_choice,
         .no_audio = no_audio,
-        .audio_device_ready = !no_audio && IsAudioDeviceReady(),
+        .audio_device_ready = !no_audio && device->device,
         .sdk_library = sdk_path[0] ? sdk_path : NULL,
         .seed = 1u,
     };
@@ -155,21 +68,8 @@ void wake_music_close(WakeMusic *music)
 {
     if (!music || !music->initialized)
         return;
-    atomic_store_explicit(&music->adaptive_playing, false, memory_order_release);
-    atomic_store_explicit(&music->audio_quit, true, memory_order_release);
-    if (music->adaptive_stream_ready) {
-        StopAudioStream(music->adaptive_stream);
-        if (music->adaptive_callback_attached) {
-            SetAudioStreamCallback(music->adaptive_stream, NULL);
-            music->adaptive_callback_attached = false;
-        }
-        UnloadAudioStream(music->adaptive_stream);
-        music->adaptive_stream = (AudioStream) { 0 };
-        music->adaptive_stream_ready = false;
-    }
-    if (g_active_wake_music == music)
-        g_active_wake_music = NULL;
-    stop_xm_stream(music);
+    proteus_sdl_audio_remove(&music->adaptive); // Before the controller its thread renders from.
+    wake_xm_close();
     wake_music_controller_destroy(&music->controller);
     if (!music->no_audio)
         wake_music_platform_reset();
@@ -181,6 +81,7 @@ void wake_music_set_session_music(
 {
     if (!music || !music->initialized)
         return;
+    before_owner_change(music, session_music, music->controller.room_music);
     wake_music_controller_set_session_music(
         &music->controller, session_music, owner_epoch, is_undo);
 }
@@ -189,6 +90,7 @@ void wake_music_set_room_music(WakeMusic *music, const BoatPluginMusic *room_mus
 {
     if (!music || !music->initialized)
         return;
+    before_owner_change(music, music->controller.session_music, room_music);
     wake_music_controller_set_room_music(&music->controller, room_music);
 }
 
@@ -219,56 +121,18 @@ BoatMusicSelectDecision wake_music_update(
     if (!music || !music->initialized)
         return decision;
 
-    wake_music_controller_set_audio_device_ready(
-        &music->controller, !music->no_audio && IsAudioDeviceReady());
     decision = wake_music_controller_update(&music->controller, context, dt_seconds);
 
-    if (music->no_audio || !IsAudioDeviceReady()) {
-        pause_adaptive_stream(music);
-        pause_xm_stream(music);
-        return decision;
-    }
-
-    if (decision.mode == BOAT_MUSIC_MODE_ADAPTIVE) {
-        pause_xm_stream(music);
-        ensure_adaptive_stream(music);
-        if (music->adaptive_stream_ready) {
-            float vol = decision.mute_music ? 0.0f : 1.0f;
-            if (vol != music->adaptive_stream_volume) {
-                SetAudioStreamVolume(music->adaptive_stream, vol);
-                music->adaptive_stream_volume = vol;
-            }
-            if (decision.play_music) {
-                atomic_store_explicit(&music->adaptive_playing, true, memory_order_release);
-                if (music->adaptive_stream_paused) {
-                    ResumeAudioStream(music->adaptive_stream);
-                    music->adaptive_stream_paused = false;
-                }
-            } else {
-                pause_adaptive_stream(music);
-            }
-        }
-    } else if (decision.mode == BOAT_MUSIC_MODE_FIXED_XM) {
-        pause_adaptive_stream(music);
-        ensure_xm_stream(music, decision.fixed_track);
-        if (music->xm_ready) {
-            float vol = decision.mute_music ? 0.0f : music->xm_volume;
-            SetMusicVolume(music->xm_stream, vol);
-            if (decision.play_music) {
-                if (music->xm_paused) {
-                    ResumeMusicStream(music->xm_stream);
-                    music->xm_paused = false;
-                }
-            } else {
-                pause_xm_stream(music);
-            }
-            UpdateMusicStream(music->xm_stream);
-        }
-    } else {
-        pause_adaptive_stream(music);
-        pause_xm_stream(music);
-    }
-
+    // Paused music keeps its place; losing focus pauses it too (boat_music_select).
+    bool play = !music->no_audio && music->device->device && decision.play_music;
+    if (play && decision.mode == BOAT_MUSIC_MODE_ADAPTIVE)
+        play_adaptive(music);
+    else
+        pause_adaptive(music);
+    if (play && decision.mode == BOAT_MUSIC_MODE_FIXED_XM)
+        wake_xm_play(decision.fixed_track, music->verbose);
+    else
+        wake_xm_pause();
     return decision;
 }
 

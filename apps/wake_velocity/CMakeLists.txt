@@ -38,22 +38,25 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   boat_music_select.c boat_music_select.h
   wake_velocity_music_controller.c wake_velocity_music_controller.h
   wake_velocity_music.c wake_velocity_music.h
+  wake_velocity_sound.c wake_velocity_sound.h
+  wake_velocity_xm.c wake_velocity_xm.h # Raylib; goes with the XM tracks in RE4.3.
   wake_velocity_music_platform.h
   wake_velocity_lighting_review.c wake_velocity_lighting_review.h
   wake_velocity_work.h wake_velocity_worlds.h wake_velocity_scenery.h wake_velocity_app.h
   wake_velocity_controls.h
   boat_title.c
-  ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c ${PROJECT_SOURCE_DIR}/src/audio/boat_audio.c
+  ${PROJECT_SOURCE_DIR}/src/platform/cli_usage.c wake_velocity_performance.c
   ${PROJECT_SOURCE_DIR}/src/audio/xm_audio.c ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN AND GLFW_BUILD_WAYLAND)
-  # While raylib supplies the audio (until RE4.3), static libSDL3.a and raylib's bundled GLFW both emit
+  # While raylib plays the XM tracks (until RE4.3), static libSDL3.a and raylib's bundled GLFW both emit
   # wayland-scanner protocol descriptors (e.g. wp_fractional_scale_manager_v1_interface).
   # Link SDL3 before raylib so SDL3's newer backwards-compatible descriptors (v7/v11/v3)
   # win under --allow-multiple-definition.
-  target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+  target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_sdl_audio proteus_gpu_sdl)
   target_link_options(wake_velocity PRIVATE -Wl,--allow-multiple-definition)
 endif()
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive raylib proteus_frame_pacer
+  proteus_boat_audio
   proteus_work_save proteus_music_runtime proteus_image proteus_file proteus_host_input)
 if(NOT EMSCRIPTEN)
   proteus_stage_sunvox(wake_velocity)
@@ -143,7 +146,7 @@ if(NOT EMSCRIPTEN)
   if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GLFW_BUILD_WAYLAND))
     # Link SDL3 consumers after proteus_local_drive and raylib-linked libraries so MSVC link order
     # resolves raylib before SDL3's dependencies.
-    target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_gpu_sdl)
+    target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_sdl_audio proteus_gpu_sdl)
   endif()
 endif()
 

@@ -7,7 +7,8 @@ INCLUDE_DIRECTORIES, and SOURCES), source #includes, and any compiled archives/e
 present on disk when platform inspection tools (nm, otool, ldd) are available. Designed to pass
 both in full builds and in bounded CI builds where unbuilt tool targets are absent on disk.
 
-It also keeps the native game's own sources off OpenGL and raylib, apart from raylib's audio.
+It also keeps the native game's own sources off OpenGL and raylib, apart from the one file that
+plays the XM tracks until RE4.3.
 
 Run with --self-test to confirm each rule rejects a known violation.
 """
@@ -38,6 +39,9 @@ REQUIRED_TARGETS = (
     "proteus_frame_pacer",
     "proteus_host_input",
     "proteus_sdl_shell",
+    "proteus_sdl_audio",
+    "proteus_boat_audio",
+    "proteus_music_runtime",
     "proteus_gpu_sdl",
     "boat_server",
     "boat_bot",
@@ -53,9 +57,10 @@ REQUIRED_TARGETS = (
     "proteus_wake_objective",
 )
 
-# Targets whose native SDL3 windowing backend legitimately links macOS Cocoa/IOKit frameworks.
+# Targets whose native SDL3 backend legitimately links macOS Cocoa/IOKit frameworks.
 SDL_PLATFORM_TARGETS = frozenset({
     "proteus_sdl_shell",
+    "proteus_sdl_audio",
     "proteus_gpu_sdl",
 })
 SDL_ALLOWED_FRAMEWORKS = frozenset({"cocoa", "iokit"})
@@ -107,13 +112,13 @@ FORBIDDEN_LINUX_SO = re.compile(
 )
 
 
-# The game's own sources: raylib is left for audio only, behind these files.
+# The game's own sources: raylib is left for the XM tracks only, in this file, until RE4.3.
 GAME_DIR = "apps/wake_velocity"
-GAME_AUDIO_FILES = frozenset({"wake_velocity_music.h", "wake_velocity_music.c", "wake_velocity.c"})
+GAME_XM_FILE = "wake_velocity_xm.c"
 GAME_RAYLIB_HEADER = re.compile(
     r"(?:^|/)(?:raylib|raymath|rlgl|glfw3|glad|boat_raylib_types|boat_ui_canvas_rl|boat_screen"
     r"|renderer_gpu|boat_gpu)\.h$")
-GAME_AUDIO_HEADER = re.compile(r"(?:^|/)(?:raylib|boat_audio|xm_audio|wake_velocity_music)\.h$")
+GAME_XM_HEADER = re.compile(r"(?:^|/)(?:raylib|xm_audio)\.h$")
 
 
 def strip_comments(text):
@@ -300,7 +305,7 @@ def check_manifest(manifest, root, nm=None, require_built=False, verbose=True):
 
 
 def check_game_sources(root):
-    """No OpenGL or raylib header in the native game but the audio ones, in the audio files."""
+    """No OpenGL or raylib header in the native game but the XM player's, in its one file."""
     problems = []
     for path in sorted((root / GAME_DIR).glob("*.[ch]")):
         if path.stem.endswith("_web"):
@@ -311,8 +316,8 @@ def check_game_sources(root):
             if not match:
                 continue
             header = match.group(1)
-            audio = path.name in GAME_AUDIO_FILES and GAME_AUDIO_HEADER.search(header)
-            if not audio and (GAME_RAYLIB_HEADER.search(header) or GAME_AUDIO_HEADER.search(header)):
+            xm = GAME_XM_HEADER.search(header)
+            if (xm and path.name != GAME_XM_FILE) or (not xm and GAME_RAYLIB_HEADER.search(header)):
                 problems.append(f"{GAME_DIR}/{path.name}:{line_no}: includes {header}")
     return problems
 
@@ -500,16 +505,17 @@ def self_test():
                 "proteus_boat_core", "STATIC_LIBRARY", bad_art, [sys.executable, str(fake_nm)]
             ), sym
 
-        # The game's sources: raylib only through the audio headers of the audio files.
+        # The game's sources: raylib only in the XM player.
         game = root / GAME_DIR
         game.mkdir(parents=True)
-        (game / "wake_velocity_music.h").write_text('#include "raylib.h"\n', encoding="utf-8")
+        (game / "wake_velocity_xm.c").write_text('#include "raylib.h"\n', encoding="utf-8")
         (game / "wake_velocity.c").write_text('#include "audio/boat_audio.h"\n', encoding="utf-8")
         (game / "wake_velocity_app_web.c").write_text('#include "raylib.h"\n', encoding="utf-8")
-        assert not check_game_sources(root), "audio headers falsely flagged"
+        assert not check_game_sources(root), "XM player falsely flagged"
         for name, hdr in (("wake_velocity.c", "render/renderer_gpu.h"),
                           ("wake_velocity.c", "external/glad.h"), ("boat_title.c", "raylib.h"),
-                          ("boat_title.c", "wake_velocity/wake_velocity_music.h")):
+                          ("wake_velocity_music.h", "raylib.h"),
+                          ("wake_velocity_music.c", "audio/xm_audio.h")):
             (game / name).write_text(f'#include "{hdr}"\n', encoding="utf-8")
             assert len(check_game_sources(root)) == 1, f"{name} including {hdr} not caught"
             (game / name).unlink()
