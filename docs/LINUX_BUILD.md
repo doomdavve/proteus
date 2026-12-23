@@ -56,7 +56,8 @@ review of the new baseline remain unverified.
 On Ubuntu 24.04:
 
 ```sh
-sudo apt-get install libcurl4-openssl-dev libasound2-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+sudo apt-get install libcurl4-openssl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev \
+  libxrandr-dev libxi-dev libxcursor-dev \
   libxinerama-dev libxss-dev libxtst-dev libxext-dev libxfixes-dev libgl1-mesa-dev libwayland-dev \
   libxkbcommon-dev libegl1-mesa-dev wayland-protocols pkg-config weston xvfb xauth
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_GPU_TESTS=OFF \
@@ -66,8 +67,8 @@ ctest --test-dir build-linux -j 4 --output-on-failure
 ./build-linux/wake_velocity
 ```
 
-SDL's part of the build includes both window systems when their development packages are
-installed. The `GLFW_BUILD_*` flags concern only the tools that still open raylib windows (cargo
+SDL's part of the build includes both window systems, and PipeWire, PulseAudio and ALSA sound, when
+their development packages are installed; it loads the sound libraries at run time. The `GLFW_BUILD_*` flags concern only the tools that still open raylib windows (cargo
 sandbox, dance study, some review tools); both default to `ON` on fresh configurations.
 Launch with `SDL_VIDEO_DRIVER=x11 ./build-linux/wake_velocity` to select X11 in a Wayland session
 without rebuilding. `--verbose` prints the choice when a session starts, for example

@@ -809,7 +809,10 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
 - `raylib_free_targets` (`quick;ci`) and `raylib_free_targets_self_test` (`quick;ci`) run
   `tests/lint/check_raylib_free_targets.py` to enforce zero direct or transitive `raylib` link,
   include or symbol dependencies across the listed raylib-free library and executable targets, and
-  to keep raylib (but its audio) and OpenGL headers out of the native game's sources.
+  to keep raylib and OpenGL headers out of the native game's sources, except the XM player's.
+- `sdl_audio` (`audio;quick`) runs `validate_sdl_audio`: the playback device module on SDL's dummy
+  driver. It covers queue refills, pulled sources, pausing and removal against the device thread,
+  reopening, and no device. Sample checks read the streams directly, so they need no real time.
 - `platform_bridges` runs `tests/lint/check_platform_bridges.py`: inline JavaScript (`EM_JS`,
   `EM_ASM`, `emscripten_*run_script*`) lives only in CMake-selected `*_web.c` backends or in the
   listed legacy files, each at exactly its recorded count; files migrated onto an application

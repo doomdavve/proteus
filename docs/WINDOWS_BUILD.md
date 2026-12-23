@@ -97,7 +97,7 @@ Artifacts expire after 30 days. `build.txt` records the version and source commi
 includes shader/texture/title assets, bitmap menu fonts and their attribution, background
 music, and map attribution; geometry is
 compiled into the executable. Asset loading uses the executable directory, so the folder can be moved.
-SDL3, raylib (audio only) and the MSVC runtime are statically linked for this workflow. The required SunVox DLL
+SDL3, raylib (XM tracks only) and the MSVC runtime are statically linked for this workflow. The required SunVox DLL
 and `sunvox-license/` notices ship beside the executable; normal CMake configuration fetches
 the pinned SDK automatically (see [music setup](MUSIC.md#sunvox-build-dependency)).
 

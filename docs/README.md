@@ -62,8 +62,8 @@ Milestone RE3 (raylib-free `proteus_scene`/`proteus_sdl_shell`/`proteus_gpu_sdl`
 renderer, offline `SDL_shadercross` runtime-loaded shaders, the `SDL_GPU` renderer of `wake_velocity`,
 ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
 files and audio) is in progress, native only: RE4.1 is implemented, so the game runs on SDL3 +
-`SDL_GPU` alone with raylib left for its audio; its manual check, Windows and Linux are open, and
-the audio device (RE4.2) is next. The browser build is out of scope for now. Music
+`SDL_GPU` alone, and RE4.2 moved its sound and SunVox music to SDL3, leaving raylib for the fixed XM
+tracks. Listening, Windows and Linux are open, and retiring XM (RE4.3) is next. The browser build is out of scope for now. Music
 retains SunVox and retires XM. Existing
 graphics, music and platform acceptance loops remain with their owners.
 

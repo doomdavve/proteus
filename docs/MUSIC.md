@@ -13,6 +13,17 @@ helper only while the audio stream is stopped.
 For graphics-only runs, pass `--no-audio` to disable both music and sound effects without
 changing saved preferences. `--soundtrack off` disables music alone.
 
+## Playback device
+
+Each session of the game opens one SDL3 playback device for engine, water, effects and SunVox music
+(`src/platform/sdl_audio.h`) and closes it at the end. It follows the system's default device.
+Without a usable device the game prints one `No sound:` line and runs silently; `--no-audio` does
+not start SDL audio at all. `--verbose` prints the audio driver, and `SDL_AUDIO_DRIVER` selects one,
+for example `SDL_AUDIO_DRIVER=dummy` for a run without output. Until RE4.3 of the
+[raylib exit plan](RAYLIB_EXIT_PLAN.md) the fixed XM tracks still play through raylib, which opens
+its own device when one first plays and ignores `SDL_AUDIO_DRIVER`; `--soundtrack off` and SunVox
+music never open it.
+
 ## Adaptive music (AM1–AM3)
 
 The [documentation index](README.md#music-plan-ownership) maps plan ownership. The

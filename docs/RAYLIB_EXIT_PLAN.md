@@ -1,10 +1,10 @@
 # Raylib exit plan
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 in progress on `feat/raylib-exit-re4`.
-RE4.1 (platform loop and files): complete on macOS (2026-12-23); listening is checked with RE4.2's device. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE4–RE5 migration (SDL3 audio, SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound): implemented (2026-12-23), not yet listened to. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
+Open: RE4–RE5 migration (SunVox-only XM retirement, remaining `proteus_gpu` targets), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE4.2 (audio device on `SDL_AudioStream`).
+Next: RE4.3 (SunVox-only music, retire XM); the user listens to RE4.2.
 Music direction: SunVox only. RE4 removes legacy XM playback and its distribution inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -881,6 +881,31 @@ finishes platform input/file migration, moves audio to SDL3 `SDL_AudioStream` an
   conversion, mixing, callback/stream synchronization, underflow handling, volume and `--no-audio`
   on SDL3 `SDL_AudioStream` (`miniaudio` as documented fallback if needed). Route SunVox output
   and sound effects without modifying the scheduler or making core depend on devices/files.
+  - **Implemented (2026-12-23):** each session opens one SDL playback device
+    (`proteus_sdl_audio`, `src/platform/sdl_audio.[ch]`) and closes it at the end. `boat_audio` is
+    synthesis only (`proteus_boat_audio`); `wake_velocity_sound.[ch]` renders it on the game's
+    thread into a queue, so it shares nothing with the audio thread. SunVox renders on SDL's audio
+    thread, as it did on raylib's; pausing unbinds its stream, which waits for a running callback,
+    and that now also happens before the engine is freed. The gain of 0.6875 that raylib's centre
+    pan applied is kept. Without a device there is one warning and silence. `cmake/Sdl3.cmake`
+    turns on audio with Core Audio, WASAPI, and PipeWire, PulseAudio and ALSA loaded at run time; Linux
+    builds need `libpulse-dev` and `libpipewire-0.3-dev` for the first two.
+    *Latency by design:* the engine queue refills to 43–53 ms (raylib: 43–85 ms) after a first
+    fill of 85 ms as before. On macOS SDL's device buffers hold 32 ms (six of 256 frames) where
+    raylib's period was 10 ms, so SunVox music is about 20 ms later than before.
+    *Temporary until RE4.3:* the fixed XM tracks stay on raylib in `wake_velocity_xm.c`, with
+    raylib's device opened when one first plays. `a-little-boat` is still the default of
+    `--soundtrack`, and Auto falls back to it without a SunVox cue, so those runs open both
+    devices. The `raylib_free_targets` lint allows raylib in that one game file only.
+    *Ran (macOS arm64, Debug):* `quick` 476/476, `-L gpu` 44/44 and `-L audio` 13/13, not the full
+    suite. A 30 s synthesis hash over varied input is the same before and after. `sdl_audio` (new)
+    and 200-frame SunVox sessions (Lofoten and Night Harbour, dummy driver) ran clean under
+    ThreadSanitizer and AddressSanitizer. 300-frame demos on Core Audio with the default track,
+    with `--soundtrack off` and with `--no-audio` exited cleanly; raylib's device opened only for
+    the XM track. In 400-frame demos the engine queue was never empty after the first frame, except
+    once behind a 314 ms first frame.
+    *Not verified:* nothing has been listened to; changing or unplugging the output device; a
+    title-session-title round with sound; Windows and Linux, including the changed package lists.
 - **RE4.3 SunVox-only music:** Remove fixed XM selections, Auto's XM fallback, decoder/seek
   code, XM assets, generators' XM outputs and packaging. Migrate saved settings and dance
   playback to SunVox. Replace XM-specific validation and reference fixtures, preserve the

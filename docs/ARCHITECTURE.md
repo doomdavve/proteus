@@ -37,8 +37,8 @@ The codebase currently builds static libraries per module under `src/`, with exe
 flowchart TD
     core["core (proteus_boat_core)"]
     json["json (proteus_json)"]
-    platform["platform (proteus_file, proteus_host_clock, proteus_frame_pacer, proteus_image, proteus_bmfont, proteus_host_input, proteus_sdl_shell)"]
-    audio["audio (boat_audio, xm_audio)"]
+    platform["platform (proteus_file, proteus_host_clock, proteus_frame_pacer, proteus_image, proteus_bmfont, proteus_host_input, proteus_sdl_shell, proteus_sdl_audio)"]
+    audio["audio (proteus_boat_audio, xm_audio)"]
     scenery["scenery (proteus_boat_scenery, proteus_boat_deflate)"]
     net["net (proteus_boat_net)"]
     render["render (proteus_scene, proteus_render, proteus_gpu, proteus_gpu_sdl)"]
@@ -68,8 +68,8 @@ flowchart TD
 | --- | --- | --- |
 | `src/core/` | `proteus_boat_core` | Boat physics, water queries, wakes, contacts, course/race rules, compiled map water, generated boat recipes, harbour/traffic geometry and project-owned math/value types (`boat_types.h`, `boat_math.h`). Must not draw, read input, open windows/audio/sockets, touch files or link raylib or Lua. |
 | `src/json/` | `proteus_json` | Bounded JSON reader/helper built over `jsmn`, with no dependencies on other modules. |
-| `src/platform/` | `proteus_file`, `proteus_host_clock`, `proteus_frame_pacer`, `proteus_image`, `proteus_bmfont`, `proteus_host_input`, `proteus_sdl_shell` | Atomic file persistence, executable and asset path resolution, the monotonic process clock (`proteus_host_clock`), CLI usage helpers, capture helpers, frame pacing (`proteus_frame_pacer`), raylib-free RGBA8 PNG decode/encode (`proteus_image`, vendored `third_party/stb/`), raylib-free BMFont `.fnt` parsing/measurement with embedded 5×7 ASCII fallback (`proteus_bmfont`), per-frame keyboard/text/mouse state without SDL or raylib (`proteus_host_input`), and native trimmed-SDL3 window/input/clipboard/monotonic-clock shell (`proteus_sdl_shell`). |
-| `src/audio/` | `boat_audio.*`, `xm_audio.*` | Real-time engine/water/effects PCM mixing and legacy XM decoder/seek helpers (compiled into audio consumers; XM scheduled for retirement in RE4.3). |
+| `src/platform/` | `proteus_file`, `proteus_host_clock`, `proteus_frame_pacer`, `proteus_image`, `proteus_bmfont`, `proteus_host_input`, `proteus_sdl_shell`, `proteus_sdl_audio` | The SDL3 playback device and the sources it mixes (`proteus_sdl_audio`). Atomic file persistence, executable and asset path resolution, the monotonic process clock (`proteus_host_clock`), CLI usage helpers, capture helpers, frame pacing (`proteus_frame_pacer`), raylib-free RGBA8 PNG decode/encode (`proteus_image`, vendored `third_party/stb/`), raylib-free BMFont `.fnt` parsing/measurement with embedded 5×7 ASCII fallback (`proteus_bmfont`), per-frame keyboard/text/mouse state without SDL or raylib (`proteus_host_input`), and native trimmed-SDL3 window/input/clipboard/monotonic-clock shell (`proteus_sdl_shell`). |
+| `src/audio/` | `proteus_boat_audio`, `xm_audio.*` | Engine/water/effects PCM synthesis without a device or raylib, and legacy XM decoder/seek helpers (compiled into raylib consumers; XM scheduled for retirement in RE4.3). |
 | `src/scenery/` | `proteus_boat_scenery`, `proteus_boat_deflate` | Raylib-free scenery, water-atlas and ambient-pack loading (`assets/geometry/<map>/*.bin`), world checks, bounded `boat_inflate` and building window layout (`proteus_boat_scenery`), plus isolated raw DEFLATE compression over vendored `third_party/sdefl/sdefl.h` for bake tools and test fixtures (`proteus_boat_deflate`). |
 | `src/net/` | `proteus_boat_net` | Multiplayer protocol codec ([MULTIPLAYER_PROTOCOL.md](MULTIPLAYER_PROTOCOL.md)), authority/client sessions, prediction, remote view and memory transport. Obeys core purity; socket/ENet (`boat_net_enet.c`) and WebRTC transports stay outside the core archive check. |
 | `src/render/` | `proteus_scene`, `proteus_render`, `proteus_gpu`, `proteus_gpu_sdl` | Raylib-free shared scene evaluation (`waterfront_scene`), CPU software renderer (`renderer3d`), `BoatUiCanvas` HUD/profiler/title layout (`proteus_scene`), raylib-free native `SDL_GPU` 3D/water/HDR/AA/rearview/UI renderer loading offline-compiled `assets/shaders/sdl/generated/` shaders (`proteus_gpu_sdl`), plus legacy raylib GL/UI adapters (`proteus_render`, `proteus_gpu`). |
@@ -99,8 +99,8 @@ invariants on every build:
   `proteus_boat_drive`, `proteus_local_drive` and `proteus_wake_objective`, `boat_server`,
   `boat_bot`, `water_atlas_bake`, `ambient_bake` and the others it lists carry no direct or
   transitive `raylib` link dependency. It also refuses raylib and OpenGL headers in the native
-  sources of `apps/wake_velocity/`, except raylib's audio in `wake_velocity.c` and
-  `wake_velocity_music.[ch]`.
+  sources of `apps/wake_velocity/`, except in `wake_velocity_xm.c`, which plays the XM tracks
+  until RE4.3.
 - **`plugin_data_boundary`** (`check_plugin_data_boundary.py`): keeps `proteus_plugin_data` and
   its data-only consumers (`proteus_sandbox_save`, `proteus_plugin_catalog`) free of Lua
   evaluation, file I/O, process launch and browser bridges at both source and archive level.
@@ -119,7 +119,7 @@ invariants on every build:
 
 Simulation, net, scenery, plugin data/host, work session, `boat_server`, `boat_bot`,
 `water_atlas_bake` and `ambient_bake` are raylib-free. `wake_velocity` runs on SDL3 and
-`SDL_GPU` and links pinned **raylib 6.0** for audio only; older GPU/audio review tools, the cargo
+`SDL_GPU` and links pinned **raylib 6.0** for its fixed XM tracks only; older GPU/audio review tools, the cargo
 sandbox and the dance study still use raylib windows:
 
 - **Types, math, asset packs, images and BMFont:** `proteus_boat_core` owns `BoatVec2`, `BoatVec3`,
@@ -140,9 +140,11 @@ sandbox and the dance study still use raylib windows:
   Emscripten 6.0.12 WebGL 2 on web). `boat_water_review` times its OpenGL frames with
   `GL_TIME_ELAPSED`.
 - **Platform and audio:** The game's windowing, input, DPI/resize and clipboard use `proteus_sdl_shell`;
-  file helpers and `proteus_frame_pacer` use neither library. Audio streams, and the windows of the
-  tools above, still use raylib (with GLFW Wayland/X11 on Linux). Music uses the required
-  pinned **SunVox 2.1.4d** SDK alongside legacy raylib/`jar_xm` XM playback.
+  file helpers and `proteus_frame_pacer` use neither library. Each session opens one SDL playback
+  device (`wake_velocity_sound`): engine and effects are synthesised on the game's thread into a
+  short queue, and SunVox music (pinned **2.1.4d** SDK) renders on SDL's audio thread. The fixed XM
+  tracks still play through raylib/`jar_xm` on raylib's own device, opened when one plays. The
+  windows and audio of the tools above still use raylib (with GLFW Wayland/X11 on Linux).
 
 ## Accepted raylib-exit target architecture (RE2–RE5)
 

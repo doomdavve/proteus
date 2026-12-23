@@ -2,7 +2,7 @@
 
 ## Project
 
-Proteus is a small C17 playground (SDL3 in the game; raylib for its audio and in older tools, see
+Proteus is a small C17 playground (SDL3 in the game; raylib for its XM tracks and in older tools, see
 `docs/RAYLIB_EXIT_PLAN.md`) with low-resolution, integer-scaled visuals and
 tracker music. Its main program is the boating game `wake_velocity` (released as Wake Velocity) in
 the basin and the Gothenburg river. Keep the code and project structure simple; this is a
