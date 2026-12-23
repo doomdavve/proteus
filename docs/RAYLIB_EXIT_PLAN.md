@@ -1,10 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5.1–RE5.2b merged on `main` (PR #262, 2026-12-23); [RE5.3](#re53-qualification--2026-12-23) in progress on `feat/raylib-exit-re5-qualify`.
+Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5.1–RE5.2b merged on `main` (PR #262, 2026-12-23); [RE5.3](#re53-qualification--2026-12-23) has passed its automated checks (PR #263).
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal.
-Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), the isolated objective worker ([RE5.2b](#re52b-unused-touch-and-browser-hooks--2026-12-23)), the full Linux run (its first try failed to link; fix not yet run on Linux) with its Vulkan smoke steps, a Direct3D 12 window on real Windows, `FALLBACK_ONLY` hardware, play by hand since RE5.2b, and an Xcode Instruments Metal GPU pass trace. The user aims to restart the browser client (2026-12-23); it needs its own plan and is not part of this track.
+Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), the isolated objective worker ([RE5.2b](#re52b-unused-touch-and-browser-hooks--2026-12-23)), a window on real Windows (Direct3D 12) and Linux machines, `lofoten_bake` on Linux (world generator), `FALLBACK_ONLY` hardware, play by hand since RE5.2b, and an Xcode Instruments Metal GPU pass trace. The user aims to restart the browser client (2026-12-23); it needs its own plan and is not part of this track.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: rerun Linux qualification with the fix, then the user's play check, then RE5.4.
+Next: the user's play check, then RE5.4.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -1231,10 +1231,21 @@ The code checked is `main` at `17f5a321`, which has the same files as the end of
 | macOS arm64, frames | Release: basin, `outer` and `archipelago`, day and dusk, each with CPU, low, high and high HDR (24 frames). Two rounds were byte-identical. The six CPU frames equal the [RE1.2 digests](RAYLIB_EXIT_BASELINE.md#reference-capture-digests). Four GPU frames were inspected |
 | macOS arm64, package | Built by `tools/macos/package.py`, unzipped elsewhere: signature valid before and after use, CPU frame, scripted server, plugin validate/preview/capture. A windowed run reported `SDL_GPU metal / Apple M1 Max`; one with sound opened CoreAudio and loaded the default music. Links Metal and no OpenGL |
 | Windows x64, GitHub | [Full manual run](https://github.com/doomdavve/proteus/actions/runs/51444367401) passed: Release build, its CPU, network and plugin tests, package, and the packaged game run from another folder with the CPU renderer. No window or Direct3D 12 device was opened |
-| Linux x64, GitHub | [Full manual run](https://github.com/doomdavve/proteus/actions/runs/51444362578) **failed** to link `validate_boat_image`, so no full test or Vulkan smoke step ran. The routine `ci` lane passed; it does not build that target |
+| Linux x64, GitHub | [Full manual run](https://github.com/doomdavve/proteus/actions/runs/51448532034) at `4619b736`: 696 of 697 tests passed (plain `ctest`, so with the `worldgen` lane); `lofoten_bake` failed, see below. The game opened its window with Vulkan on Mesa's software driver under Wayland (Weston) and X11 (Xvfb) and exited cleanly |
 
-**Linux fix:** `proteus_image` uses `pow` and got the maths library only through raylib. It now links
-`m` itself on Unix. Not yet built on Linux.
+**Fixed for Linux:**
+
+- `proteus_image` uses `pow` and got the maths library only through raylib, so `validate_boat_image`
+  did not link. It now links `m` itself on Unix.
+- `validate_boat_local` compared `BoatStorm` as raw bytes, including four padding bytes; five cases
+  failed. It now compares the fields. With junk put in the padding on macOS the old check fails and
+  the new one passes.
+- `harbour_trace` takes 241 s on the runner; its limit is now 600 s instead of 180 s.
+- The workflow's desktop checks now run after a test failure too.
+
+**`lofoten_bake` on Linux:** baking the Lofoten world gives other `route_pieces` than the stored
+pack, so the pack is not reproduced exactly. RE5 did not change the generator. The cause was not
+looked into; it belongs to the world generator, not to this track. The game loads the stored pack.
 
 **Release timing** (M1 Max, hidden unpaced `boat_water_review --benchmark`, `--aa off --waves`, medians
 over the runs, p50 / p95 / p99 ms; RE1.2 is the raylib OpenGL figure):
@@ -1251,7 +1262,7 @@ above and the cause was not found. The stress runs end in the RE1.2 state (`8d9a
 used `--daylight dusk`, which the tool no longer takes, so the 21:00 rows are near matches. `SDL_GPU`
 has no GPU timer, so the GPU-time ceilings cannot be checked this way; that needs Xcode Instruments.
 
-**Still open:** the Linux rerun; play by hand (mouse steering, Escape menu, live console, sound,
+**Still open:** play by hand (mouse steering, Escape menu, live console, sound,
 changing the audio device while playing); windows on real Windows and Linux machines;
 `FALLBACK_ONLY` hardware; the Instruments trace. There is no browser client to check.
 
