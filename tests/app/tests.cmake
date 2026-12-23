@@ -428,26 +428,6 @@ set_tests_properties(
 # The retired river location names its replacement instead of printing the usage.
 add_test(NAME boat_river_location_retired COMMAND wake_velocity --location river)
 
-add_executable(validate_dance tests/app/validate_dance.c apps/dance_study/dance.c apps/dance_study/choreography.c)
-target_link_libraries(validate_dance PRIVATE proteus_render)
-target_compile_options(validate_dance PRIVATE
-  $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
-)
-add_test(NAME dance_constraints COMMAND validate_dance)
-add_test(NAME house_dance_constraints COMMAND validate_dance ${CMAKE_CURRENT_SOURCE_DIR}/assets/dance/house.dance)
-add_test(NAME house_groove_constraints COMMAND validate_dance ${CMAKE_CURRENT_SOURCE_DIR}/assets/dance/house-groove.dance)
-add_executable(validate_choreography tests/app/validate_choreography.c apps/dance_study/choreography.c
-  apps/dance_study/dance.c)
-target_link_libraries(validate_choreography PRIVATE proteus_render)
-target_compile_options(validate_choreography PRIVATE
-  $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
-)
-add_test(NAME choreography_language COMMAND validate_choreography
-  ${CMAKE_CURRENT_BINARY_DIR}/choreography-validation.dance)
-add_test(NAME dance_screenshot
-  COMMAND dance_study --time 8.8 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/dance-screenshot.png
-)
-
 # Presentation discoveries use virtual simulation time; recovery retains the current trip.
 add_executable(validate_wake_discovery tests/app/validate_wake_discovery.c)
 target_link_libraries(validate_wake_discovery PRIVATE proteus_boat_drive)

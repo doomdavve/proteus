@@ -118,7 +118,6 @@ endif()
 
 add_subdirectory(apps/boat_server)
 add_subdirectory(apps/cargo_sandbox)
-add_subdirectory(apps/dance_study)
 add_subdirectory(prototypes)
 
 add_custom_target(proteus_assets
@@ -166,7 +165,7 @@ set(PROTEUS_SLOW_TESTS
   release_command
   wake_research_contract wake_research_encounters wake_research_coverage wake_research_scene
   wake_geometry_contract wake_capture_contract wake_transport_contract wake_transport_basin_contract
-  boat_audio_is_valid starter_xm_is_valid
+  boat_audio_is_valid
   boat_banking_presentation boat_benchmark_contract boat_clock_soak_smoke boat_combat
   boat_lighting_qualification_contract
   boat_room_record_objective boat_session_record_process
