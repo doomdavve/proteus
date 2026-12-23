@@ -117,7 +117,7 @@ Release and direct ASan/UBSan (`-O1 -g -fsanitize=address,undefined`). Productio
 behavior is unchanged; no new hands-on input, audio, browser, slower-GPU or player acceptance
 is claimed. R0/R1 HDR variation/tails remain open before R4.
 
-Commands are in [Testing](../../../../TESTING.md#private-capture-lifecycle-r2b).
+The programs were removed in RE5; [the wake plan](../../../../WAKE_RESEARCH_PLAN.md#trial-programs-removed--2026-12-23) says where to find them and their commands.
 [Manifest](manifest.json) records exact source/report/artifact checksums and local raw paths.
 Artifacts are under `/private/tmp/proteus-wake-research/build-release/wake-r2b/capture/`.
 

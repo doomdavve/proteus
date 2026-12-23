@@ -164,7 +164,7 @@ tests cover unchanged production behavior, not GPU execution of this transform. 
 input/audio, browser/slower-GPU or gameplay acceptance is claimed. R0/R1 HDR concerns remain open.
 
 [Manifest](manifest.json) retains commands, source/report/media/raw hashes and local artifact paths.
-Commands are in [Testing](../../../../TESTING.md#private-outward-transport-screen-r2b).
+The programs were removed in RE5; [the wake plan](../../../../WAKE_RESEARCH_PLAN.md#trial-programs-removed--2026-12-23) says where to find them and their commands.
 Artifacts live under `/private/tmp/proteus-wake-research/build-release/wake-r2b/field/`.
 Next: CPU profiling/tail investigation, then private coupled-hull encounters with targeted outer
 fronts and the figure-eight trough change. Geometry selection, GPU/protocol integration and R3

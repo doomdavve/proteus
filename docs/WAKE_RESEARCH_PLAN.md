@@ -1,11 +1,11 @@
 # Wake coverage, turning continuity and lifetime research
 
-Status, 2026-11-19: R2b experimental CPU basin trial implemented; handling preservation failed.
-Current step: retain production baseline; offer reset-based experimental comparison.
-Open: changed curved encounters/player feedback; full-frame, multi-source, GPU/platform and HDR review.
-Done when: each step has matched before/after motion demos and performance numbers,
-a reviewed candidate meets the agreed budgets, and its contract is moved into the specs.
-Next: user basin comparison and review the changed encounter contract; no geometry selected.
+Status, 2026-12-23: superseded; the user plans to redo the wakes, with new tools. R0-R2b selected no
+geometry, and the shipped wake recipe is unchanged.
+Current step: none. The [trial programs were removed](#trial-programs-removed--2026-12-23).
+Open: the three reported faults below (missing, broken and short-lived wakes) are the redo's to answer.
+Done when: a plan for the redo exists and names what it takes from this one.
+Next: write that plan when the user starts the redo; nothing here is scheduled.
 
 ## Scope and existing work
 
@@ -575,8 +575,8 @@ wire, GPU and authority work, R0/R1 HDR issues and wider review remain open. Wor
 
 Implemented the requested experimental CPU basin trial in the existing worktree. Run
 `./build-release/wake_transport_basin`: W/S throttle, A/D steer, R reset, B baseline/spread
-comparison with reset, Esc quit. [Playing](PLAYING.md#experimental-wake-research-basin) and
-[trial evidence](evidence/wakes/r2b/basin/README.md) own commands, measurements and limits.
+comparison with reset, Esc quit. The
+[trial evidence](evidence/wakes/r2b/basin/README.md) owns measurements and limits.
 Production `wake_velocity` keeps its wake recipe; no GPU transform or network option is added.
 
 Instruments profiles guided exact support rejection and avoided redundant transform work.
@@ -607,3 +607,19 @@ Release targets and fully instrumented ASan/UBSan check pass. Full CTest on 2026
 Next: user comparison and review of the changed curved encounter contract. Do not infer acceptance
 from launching the trial. R3 remains dependent on a selected geometry; full-frame/relative CPU,
 HDR, GPU, wider platforms, networking and multi-source checks retain their owners. No push or PR.
+
+## Trial programs removed — 2026-12-23
+
+The user plans to redo the wakes and expects new tools for it, so
+[RE5](RAYLIB_EXIT_PLAN.md) deleted the programs of the trials that were not selected:
+`wake_research`, `wake_geometry`, `wake_capture`, `wake_transport`, `wake_transport_basin`, their
+scripts and tests, and the `BoatWater.object_sample` hook that only the basin trial used. This drops
+the open user comparison in the basin. `git show 1a857bfe:tools/wake_transport.c` and the like still
+read them; their commands are in `docs/TESTING.md` at that commit.
+
+Kept: the evidence and design documents, the programs that measure the shipped wakes
+([wake checks](TESTING.md#wake-checks)), and the `wake_objects.*` tests.
+
+Findings for the redo: shorter spans, an open capsule and an angular capsule all changed straight
+wakes too much (R2a). Outward spreading gave useful coverage in turns, but changed 167 of 252 frozen
+curved encounters by more than 10% and the landing count in 35 (R2b).

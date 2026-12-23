@@ -3,7 +3,7 @@
 set(PROTEUS_RAYLIB_USERS
   proteus_render proteus_gpu
   boat_water_review gpu_fixture title_backdrop wake_objects_review validate_boat_environment
-  cargo_sandbox music_audition music_am0_native wake_research wake_transport_basin)
+  cargo_sandbox music_audition music_am0_native)
 
 function(proteus_check_raylib_users dir)
   get_property(targets DIRECTORY ${dir} PROPERTY BUILDSYSTEM_TARGETS)

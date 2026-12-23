@@ -139,7 +139,7 @@ in 108.35 s with desktop/socket access. Tests check null-path query parity, 480-
 parity with a callback-only airborne control, shared physics/render callback clock, GPU refusal
 and deterministic curved replay. Final help/label-only updates passed three focused checks, including the CI lane check. No new human steering, audio listening, browser or slower-GPU acceptance is claimed.
 
-[Testing commands](../../../../TESTING.md#experimental-cpu-basin-trial-r2b) describe reproduction.
+The programs were removed in RE5; [the wake plan](../../../../WAKE_RESEARCH_PLAN.md#trial-programs-removed--2026-12-23) says where to find them and their commands.
 [Manifest](manifest.json) retains source/raw/report/movie hashes, exact commands and local paths
 under `/private/tmp/proteus-wake-research/build-release/wake-r2b/basin/`. Large artifacts and
 sanitizer build trees remain outside Git. Work remains local; no push or PR is authorized.

@@ -349,12 +349,6 @@ void boat_gpu_draw_scene(BoatGpu *gpu, const BoatViewState *view,
 {
     const Boat *boat = &view->boat;
     gpu->failed = false;
-    if (world->water.object_sample) {
-        // A local CPU adapter has no matching shader recipe. Refuse a mismatched surface.
-        fprintf(stderr, "GPU renderer: the water surface has no matching shader recipe.\n");
-        gpu->failed = true;
-        return;
-    }
     bool mapped = world->definition->mapped;
     const BoatMapDescription *map = world->definition->map;
     uint64_t generation = boat_map_generation(map);
