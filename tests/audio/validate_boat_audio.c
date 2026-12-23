@@ -1,14 +1,45 @@
 #include "audio/boat_audio.h"
 
-#include "raylib.h" // ExportWave, for the optional preview.
-
 #include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define RATE 48000
 #define SECONDS 12
+
+static void put_le(FILE *file, uint32_t value, int bytes)
+{
+    for (int i = 0; i < bytes; ++i)
+        fputc((int)(value >> (8 * i) & 255), file);
+}
+
+// The optional preview: 16-bit mono PCM.
+static bool write_wav(const char *path, const float *samples, size_t count)
+{
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return false;
+    uint32_t bytes = (uint32_t)count * 2;
+    fputs("RIFF", file);
+    put_le(file, 36 + bytes, 4);
+    fputs("WAVEfmt ", file);
+    put_le(file, 16, 4);
+    put_le(file, 1, 2);
+    put_le(file, 1, 2);
+    put_le(file, RATE, 4);
+    put_le(file, RATE * 2, 4);
+    put_le(file, 2, 2);
+    put_le(file, 16, 2);
+    fputs("data", file);
+    put_le(file, bytes, 4);
+    for (size_t i = 0; i < count; ++i)
+        put_le(file, (uint32_t)lrintf(fmaxf(-1, fminf(samples[i], 1)) * 32767), 2);
+    bool written = !ferror(file);
+    return fclose(file) == 0 && written;
+}
 
 static bool validate_water(void)
 {
@@ -102,12 +133,7 @@ int main(int argc, char **argv)
                 .wave_entry = encounter };
             boat_audio_render(&audio, input, samples + offset, 960);
         }
-        Wave wave = { .frameCount = (unsigned int)count,
-            .sampleRate = RATE,
-            .sampleSize = 32,
-            .channels = 1,
-            .data = samples };
-        valid = ExportWave(wave, argv[1]) && valid;
+        valid = write_wav(argv[1], samples, count) && valid;
     }
     printf("engine audio: peak %.3f, mean %.6f, idle RMS %.3f, thrust RMS %.3f\n", peak,
         mean / (double)count, sqrt(idle_energy / RATE), sqrt(loaded_energy / RATE));

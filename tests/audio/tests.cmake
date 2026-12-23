@@ -1,25 +1,10 @@
 # tests/audio: registered from tests/tests.cmake in the project root's directory scope.
 
-add_executable(validate_xm
-  tests/audio/validate_xm.c
-  src/audio/xm_audio.c
-)
-target_include_directories(validate_xm PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/src
-  ${raylib_SOURCE_DIR}/src
-  ${raylib_SOURCE_DIR}/src/external
-)
-if(NOT MSVC)
-  target_link_libraries(validate_xm PRIVATE m)
-endif()
 add_executable(validate_boat_audio tests/audio/validate_boat_audio.c)
-target_link_libraries(validate_boat_audio PRIVATE proteus_boat_audio raylib)
+target_link_libraries(validate_boat_audio PRIVATE proteus_boat_audio)
 target_compile_options(validate_boat_audio PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_audio_is_valid COMMAND validate_boat_audio)
-add_test(NAME starter_xm_is_valid
-  COMMAND validate_xm ${CMAKE_CURRENT_SOURCE_DIR}/assets/music/starter.xm
-)
 
 add_executable(validate_music_voice tests/audio/validate_music_voice.c)
 target_link_libraries(validate_music_voice PRIVATE proteus_music_voice)

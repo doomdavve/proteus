@@ -107,8 +107,9 @@ FORBIDDEN_SYMBOLS = re.compile(
     r")$"
 )
 
-# One function from each part of raylib, GLFW and the XM decoder: defined inside an executable, they
-# were linked in from a static library, which the undefined symbols above cannot show.
+# One function from each part of raylib (with its bundled XM decoder) and GLFW: defined inside an
+# executable, they were linked in from a static library, which the undefined symbols above cannot
+# show.
 FORBIDDEN_DEFINED = re.compile(
     r"^(?:InitWindow|rlglInit|InitAudioDevice|LoadMusicStream|glfwInit|jar_xm_\w+)$")
 
@@ -124,7 +125,7 @@ FORBIDDEN_LINUX_SO = re.compile(
 GAME_DIR = "apps/wake_velocity"
 GAME_RAYLIB_HEADER = re.compile(
     r"(?:^|/)(?:raylib|raymath|rlgl|glfw3|glad|boat_raylib_types|boat_ui_canvas_rl|boat_screen"
-    r"|renderer_gpu|boat_gpu|xm_audio)\.h$")
+    r"|renderer_gpu|boat_gpu)\.h$")
 
 
 def strip_comments(text):
@@ -535,7 +536,7 @@ def self_test():
         for name, hdr in (("wake_velocity.c", "render/renderer_gpu.h"),
                           ("wake_velocity.c", "external/glad.h"), ("boat_title.c", "raylib.h"),
                           ("wake_velocity_music.h", "raylib.h"),
-                          ("wake_velocity_music.c", "audio/xm_audio.h")):
+                          ("wake_velocity_music.c", "render/boat_gpu.h")):
             (game / name).write_text(f'#include "{hdr}"\n', encoding="utf-8")
             assert len(check_game_sources(root)) == 1, f"{name} including {hdr} not caught"
             (game / name).unlink()
