@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "core/boat_math.h"
-#include "raylib.h"
+#include "platform/boat_image.h"
 #include "wake_geometry.h"
 #include <math.h>
 #include <stdio.h>
@@ -408,7 +408,7 @@ static void turns(FILE *out)
     for (R2Mode mode = 0; mode < R2_MODES; ++mode)
         for (unsigned ri = 0; ri < 2; ++ri) {
             float radius = radii[ri];
-            unsigned ticks = (unsigned)(PI / 2 * radius / 15 * 120) / 60 * 60;
+            unsigned ticks = (unsigned)(BOAT_PI / 2 * radius / 15 * 120) / 60 * 60;
             R2Field w = turn_seed(mode, radius, ticks, false),
                     line = turn_seed(mode, radius, ticks, true);
             for (unsigned gi = 0; gi < 3; ++gi)
@@ -516,7 +516,7 @@ static void concentration(FILE *out)
     for (R2Mode mode = 0; mode < R2_MODES; ++mode)
         for (unsigned ri = 0; ri < 2; ++ri) {
             float radius = radii[ri], extent = radius + 42;
-            unsigned ticks = (unsigned)(PI / 2 * radius / 15 * 120) / 60 * 60;
+            unsigned ticks = (unsigned)(BOAT_PI / 2 * radius / 15 * 120) / 60 * 60;
             R2Field w = turn_seed(mode, radius, ticks, false);
             for (unsigned level = 0; level < 2; ++level)
                 for (unsigned ai = 0; ai < 5; ++ai) {
@@ -617,7 +617,7 @@ static void clip(const char *path, R2Mode mode, const char *root, bool detail)
         center = (BoatVec2) { 25, 25 };
     float range = detail ? 80 : 160;
     const unsigned size = 96;
-    Color pixels[96 * 192];
+    BoatColor pixels[96 * 192];
     for (unsigned frame = 0; frame < 100; ++frame) {
         for (unsigned y = 0; y < size; ++y)
             for (unsigned x = 0; x < size; ++x) {
@@ -625,26 +625,21 @@ static void clip(const char *path, R2Mode mode, const char *root, bool detail)
                     center.y + ((y + .5f) / size - .5f) * range };
                 BoatWakeObjectSample s = r2_query(&w, p, 25 + frame / 10.0);
                 float h = boat_clamp(s.height / 2.4f, -1, 1);
-                Color color = h >= 0 ? (Color) { (unsigned char)(20 + h * 235), 20, 30, 255 }
-                                     : (Color) { 20, 20, (unsigned char)(30 - h * 225), 255 };
+                BoatColor color = h >= 0
+                    ? (BoatColor) { (unsigned char)(20 + h * 235), 20, 30, 255 }
+                    : (BoatColor) { 20, 20, (unsigned char)(30 - h * 225), 255 };
                 pixels[y * size * 2 + x] = color;
                 unsigned char foam = (unsigned char)(255 * boat_clamp(s.crest_foam, 0, 1));
-                pixels[y * size * 2 + x + size] = (Color) { foam, foam, foam, 255 };
+                pixels[y * size * 2 + x + size] = (BoatColor) { foam, foam, foam, 255 };
             }
         char name[4096];
         CHECK(snprintf(name, sizeof(name), "%s/%04u.png", root, frame) < (int)sizeof(name));
-        CHECK(ExportImage((Image) { .data = pixels,
-                              .width = 192,
-                              .height = 96,
-                              .mipmaps = 1,
-                              .format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 },
-            name));
+        CHECK(boat_image_write_png_rgba(name, 192, 96, (const uint8_t *)pixels));
     }
 }
 
 int main(int argc, char **argv)
 {
-    SetTraceLogLevel(LOG_WARNING);
     if (argc == 2 && !strcmp(argv[1], "--check")) {
         float match = parity();
         attribution();

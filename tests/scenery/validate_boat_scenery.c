@@ -11,8 +11,6 @@
 #include "scenery/building_windows.h"
 #include "support/boat_test_scenery.h"
 
-#include "raymath.h"
-
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -422,7 +420,7 @@ int main(void)
     // The payload is the vertices and triangles, nothing else.
     size_t triangle_bytes = full->mesh->triangle_count * sizeof(Triangle3D);
     size_t bytes = boat_scenery_bytes(&waterfront_outer_map);
-    CHECK(bytes > triangle_bytes && (bytes - triangle_bytes) % sizeof(Vector3) == 0);
+    CHECK(bytes > triangle_bytes && (bytes - triangle_bytes) % sizeof(BoatVec3) == 0);
     free(copy);
     free(pack);
 

@@ -1,7 +1,5 @@
+#include "core/boat_math.h"
 #include "platform/host_clock.h"
-#include "raylib.h"
-#include "raymath.h"
-#include "render/boat_raylib_types.h"
 #include "support/boat_test_world.h"
 #include "wake_velocity/wake_velocity_drive.h"
 #include <math.h>
@@ -28,7 +26,7 @@ static void baseline_reset(
     session->world.water.objects = &study->wakes;
     boat_reset(&study->other);
     study->other.position = (BoatVec2) { -65, -12 };
-    study->other.heading = PI / 2;
+    study->other.heading = BOAT_PI / 2;
     boat_world_init(&study->other_world, test_world(BOAT_LOCATION_BASIN),
         (BoatWater) { .objects = &study->wakes });
 }
@@ -57,32 +55,31 @@ static void baseline_step(BoatSession *session, float steering, float throttle,
     if (objects) {
         baseline_track(objects, boat, &session->world, now, 0);
         if (objects->crossing) {
-            const Vector2 route[] = { { 60, -12 }, { 0, -55 }, { -60, -12 }, { 0, 45 } };
+            const BoatVec2 route[] = { { 60, -12 }, { 0, -55 }, { -60, -12 }, { 0, 45 } };
             Boat *other = &objects->other;
-            Vector2 delta
-                = Vector2Subtract(route[objects->waypoint], boat_vec2_to_rl(other->position));
-            if (Vector2Length(delta) < 16)
+            BoatVec2 delta = boat_vec2_sub(route[objects->waypoint], other->position);
+            if (boat_vec2_len(delta) < 16)
                 objects->waypoint = (objects->waypoint + 1) % 4;
             float target = atan2f(delta.x, -delta.y);
-            float error = remainderf(target - other->heading, 2 * PI);
-            float wheel = Clamp(2 * error - other->yaw_velocity, -1, 1);
+            float error = remainderf(target - other->heading, 2 * BOAT_PI);
+            float wheel = boat_clamp(2 * error - other->yaw_velocity, -1, 1);
             // Recovery once narrowed the crossing boat's cached time to float for this tick.
             double other_time = now;
             boat_step(other, &objects->other_world, now,
-                (BoatInput) { .steering_rate = Clamp((wheel - other->wheel) / BOAT_STEP, -1, 1),
-                    .throttle_rate
-                    = Clamp((.75f - other->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
+                (BoatInput) {
+                    .steering_rate = boat_clamp((wheel - other->wheel) / BOAT_STEP, -1, 1),
+                    .throttle_rate = boat_clamp(
+                        (.75f - other->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1,
                         1) });
             boat_collide_pair(boat, 1, other, 1.6f);
             if (other->motion_state == BOAT_CAPSIZED) {
                 objects->recovery_time += BOAT_STEP;
-                Vector2 spawn = { -65, -12 };
-                if (objects->recovery_time >= 2
-                    && Vector2Distance(boat_vec2_to_rl(boat->position), spawn) > 10) {
+                BoatVec2 spawn = { -65, -12 };
+                if (objects->recovery_time >= 2 && boat_vec2_dist(boat->position, spawn) > 10) {
                     other_time = (float)other_time;
                     boat_reset(other);
-                    other->position = boat_vec2_from_rl(spawn);
-                    other->heading = PI / 2;
+                    other->position = spawn;
+                    other->heading = BOAT_PI / 2;
                     objects->wakes.emitters[1]
                         = (BoatWakeObjectEmitter) { .next = objects->wakes.emitters[1].next };
                     objects->waypoint = 0;
@@ -107,17 +104,18 @@ static void baseline_demo(
     if (objects || session->world.water.player_wake_enabled) {
         float throttle = tick < 1440 ? 1 : 0;
         float wheel = tick >= 420 && tick < 1440 ? 1 : 0;
-        baseline_step(session, Clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
-            Clamp((throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1),
+        baseline_step(session, boat_clamp((wheel - boat->wheel) / BOAT_STEP, -1, 1),
+            boat_clamp(
+                (throttle - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1),
             metrics, objects);
         return;
     }
     if (session->world.water.wake_amplitude != 0
-        || Vector2LengthSqr(boat_vec2_to_rl(session->world.water.current)) > 0) {
+        || boat_vec2_len_sqr(session->world.water.current) > 0) {
         // Let the source become visible, approach its spreading wake, then recover in neutral.
         float target = tick < 720 ? 0 : tick < 1200 ? .65f : 0;
         baseline_step(session, 0,
-            Clamp((target - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1),
+            boat_clamp((target - boat->throttle) / (BOAT_THROTTLE_COMMAND_RATE * BOAT_STEP), -1, 1),
             metrics, objects);
         return;
     }

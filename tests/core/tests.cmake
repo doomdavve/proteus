@@ -36,7 +36,7 @@ target_compile_options(validate_boat_route_clearance PRIVATE ${PROTEUS_WARNINGS}
 add_test(NAME boat_route_clearance COMMAND validate_boat_route_clearance)
 set_tests_properties(boat_route_clearance PROPERTIES LABELS "core;cpu;quick")
 add_executable(validate_boat_clock tests/core/validate_boat_clock.c)
-target_link_libraries(validate_boat_clock PRIVATE proteus_boat_drive proteus_render)
+target_link_libraries(validate_boat_clock PRIVATE proteus_boat_drive proteus_scene)
 target_compile_options(validate_boat_clock PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 set(BOAT_CLOCK_TEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/boat-clock-test")
@@ -50,7 +50,7 @@ add_executable(validate_boat_turn_entry tests/core/validate_boat_turn_entry.c)
 add_executable(validate_boat_environment tests/core/validate_boat_environment.c)
 target_link_libraries(validate_boat_environment PRIVATE proteus_render)
 add_executable(validate_boat_world tests/core/validate_boat_world.c)
-target_link_libraries(validate_boat_world PRIVATE proteus_boat_drive proteus_render)
+target_link_libraries(validate_boat_world PRIVATE proteus_boat_drive proteus_scene)
 # Display-free core gate: links the core library alone and checks its source/symbol boundary.
 add_executable(validate_boat_core tests/core/validate_boat_core.c)
 target_link_libraries(validate_boat_core PRIVATE proteus_boat_core)

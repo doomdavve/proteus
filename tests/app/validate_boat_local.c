@@ -24,7 +24,6 @@
 #include "wake_velocity/wake_velocity_plugin.h"
 
 #include "core/boat_math.h"
-#include "raylib.h"
 
 #include <inttypes.h>
 #include <limits.h>
@@ -182,7 +181,7 @@ static BoatInput pilot_input(Pilot *p, const Boat *b)
     BoatVec2 target = boat_fixture_course_gates[gate].centre;
     target.y -= 2;
     BoatVec2 delta = boat_vec2_sub(target, b->position);
-    float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * PI);
+    float error = remainderf(atan2f(delta.x, -delta.y) - b->heading, 2 * BOAT_PI);
     float wheel = boat_clamp(3.0f * error - .7f * b->yaw_velocity, -1, 1);
     float throttle = fabsf(error) > .4f ? .25f : 1;
     return (BoatInput) { .steering_rate = boat_clamp((wheel - b->wheel) / BOAT_STEP, -1, 1),

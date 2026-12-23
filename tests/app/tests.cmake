@@ -36,7 +36,7 @@ endif()
 # The game's input value and the pause menu's handling of it, from synthetic keys (no window).
 add_executable(validate_app_input tests/app/validate_app_input.c apps/wake_velocity/wake_velocity_menu.c
   apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_controls.c)
-target_link_libraries(validate_app_input PRIVATE proteus_render proteus_host_input)
+target_link_libraries(validate_app_input PRIVATE proteus_scene proteus_host_input)
 target_compile_options(validate_app_input PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME app_input COMMAND validate_app_input)
 set_tests_properties(app_input PROPERTIES LABELS "cpu;quick")
@@ -108,7 +108,7 @@ if(NOT EMSCRIPTEN)
 endif()
 
 add_executable(validate_boat_drive tests/app/validate_boat_drive.c)
-target_link_libraries(validate_boat_drive PRIVATE proteus_boat_drive proteus_render)
+target_link_libraries(validate_boat_drive PRIVATE proteus_boat_drive proteus_scene)
 target_compile_options(validate_boat_drive PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_drive_extraction COMMAND validate_boat_drive)
@@ -122,7 +122,7 @@ if(NOT EMSCRIPTEN)
   # P4.6 live tool bridge over request files; --serve backs the client's end-to-end checks.
   add_executable(validate_wake_bridge tests/app/validate_wake_bridge.c apps/wake_velocity/wake_velocity_bridge.c
     apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c)
-  target_link_libraries(validate_wake_bridge PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
+  target_link_libraries(validate_wake_bridge PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_scene)
   target_compile_options(validate_wake_bridge PRIVATE ${PROTEUS_WARNINGS})
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-bridge-test")
   target_compile_definitions(validate_wake_bridge PRIVATE
@@ -136,7 +136,7 @@ if(NOT EMSCRIPTEN)
     apps/wake_velocity/wake_velocity_plugin.c apps/wake_velocity/wake_command.c apps/wake_velocity/wake_console.c
     apps/wake_velocity/wake_console_bridge.c)
   target_link_libraries(validate_wake_command PRIVATE proteus_plugins proteus_wake_objective proteus_plugin_catalog
-    proteus_boat_session proteus_render proteus_host_input)
+    proteus_boat_session proteus_scene proteus_host_input)
   target_compile_options(validate_wake_command PRIVATE ${PROTEUS_WARNINGS})
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wake-command-test")
   target_compile_definitions(validate_wake_command PRIVATE
@@ -161,7 +161,7 @@ endif()
 # AR6 (L0): the private local session against the game's direct free-boating path.
 add_executable(validate_boat_local tests/app/validate_boat_local.c apps/wake_velocity/wake_velocity_plugin.c)
 target_link_libraries(validate_boat_local PRIVATE proteus_local_drive proteus_boat_fixtures
-  proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_render)
+  proteus_plugins proteus_wake_objective proteus_plugin_catalog proteus_boat_session proteus_scene)
 target_compile_options(validate_boat_local PRIVATE ${PROTEUS_WARNINGS})
 # authoring_trace opens plugins/shelter-tour; the saves case writes in the build directory.
 target_compile_definitions(validate_boat_local PRIVATE
@@ -169,7 +169,7 @@ target_compile_definitions(validate_boat_local PRIVATE
 proteus_add_case_tests(boat_local validate_boat_local LABELS core cpu)
 # G5e: a generated world's launch, reset and named starts.
 add_executable(validate_boat_launch tests/app/validate_boat_launch.c)
-target_link_libraries(validate_boat_launch PRIVATE proteus_local_drive proteus_render
+target_link_libraries(validate_boat_launch PRIVATE proteus_local_drive proteus_scene
   proteus_boat_session proteus_boat_deflate)
 target_compile_options(validate_boat_launch PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_local_launch validate_boat_launch LABELS core cpu)
@@ -445,7 +445,7 @@ set_tests_properties(boat_server_archipelago_rejected PROPERTIES WILL_FAIL TRUE)
 if(Python3_FOUND)
   add_executable(validate_wake_worlds tests/app/validate_wake_worlds.c
     apps/wake_velocity/wake_velocity_worlds.c)
-  target_link_libraries(validate_wake_worlds PRIVATE proteus_local_drive proteus_render
+  target_link_libraries(validate_wake_worlds PRIVATE proteus_local_drive proteus_scene
     proteus_boat_session)
   target_compile_options(validate_wake_worlds PRIVATE ${PROTEUS_WARNINGS})
   foreach(case parsing bad_lines conflicts packs_are_checked modes reenter switching refused_leave

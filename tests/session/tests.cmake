@@ -13,7 +13,7 @@ add_test(NAME boat_work_menu COMMAND validate_boat_work_menu ${CMAKE_CURRENT_BIN
 set_tests_properties(boat_work_menu PROPERTIES LABELS "cpu;quick")
 # L3: the working harbour on its private local endpoint against the direct session.
 add_executable(validate_boat_work_local tests/session/validate_boat_work_local.c)
-target_link_libraries(validate_boat_work_local PRIVATE proteus_work_local proteus_render
+target_link_libraries(validate_boat_work_local PRIVATE proteus_work_local proteus_scene
   proteus_plugin_catalog)
 target_compile_options(validate_boat_work_local PRIVATE ${PROTEUS_WARNINGS})
 proteus_add_case_tests(boat_work_local validate_boat_work_local LABELS core cpu)

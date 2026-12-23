@@ -184,8 +184,7 @@ set_tests_properties(wake_research_scene PROPERTIES LABELS "cpu;render;slow"
 
 # Isolated R2a field screen: deliberately not linked into a production target.
 add_executable(wake_geometry tools/wake_geometry.c tools/wake_geometry_review.c)
-# Temporary raylib link for ExportImage in wake_geometry_review.c until RE2.4.
-target_link_libraries(wake_geometry PRIVATE proteus_boat_core raylib)
+target_link_libraries(wake_geometry PRIVATE proteus_boat_core proteus_image)
 target_compile_options(wake_geometry PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME wake_geometry_contract COMMAND wake_geometry --check)
 set_tests_properties(wake_geometry_contract PROPERTIES LABELS "cpu;slow")
@@ -198,8 +197,7 @@ set_tests_properties(wake_capture_contract PROPERTIES LABELS "cpu;slow")
 
 add_executable(wake_transport tools/wake_geometry.c tools/wake_capture.c
     tools/wake_transport.c tools/wake_transport_review.c)
-# Temporary raylib link for ExportImage in wake_transport_review.c until RE2.4.
-target_link_libraries(wake_transport PRIVATE proteus_boat_core raylib)
+target_link_libraries(wake_transport PRIVATE proteus_boat_core proteus_image)
 target_compile_options(wake_transport PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME wake_transport_contract COMMAND wake_transport --check)
 set_tests_properties(wake_transport_contract PROPERTIES LABELS "cpu;slow")

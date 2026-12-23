@@ -6,8 +6,8 @@
  * Review: --screenshot FILE [--mode corner|chart] [--location outer]
  * [--background SCENE.png] [--at X,Z,HEADING] [--shelter N] [--scale N] writes one composition,
  * over a 320x200 scene capture when given and nearest-scaled N times, without opening a window. */
+#include "platform/boat_image.h"
 #include "render/boat_minimap.h"
-#include "render/boat_raylib_types.h"
 #include "support/boat_fixtures.h"
 #include "support/boat_test_scenery.h"
 
@@ -51,6 +51,36 @@ static bool contains(BoatRect outer, BoatRect inner)
     return inner.x >= outer.x && inner.y >= outer.y
         && inner.x + inner.width <= outer.x + outer.width
         && inner.y + inner.height <= outer.y + outer.height;
+}
+
+// Source-over FRAME onto SCENE with its corner at LEFT, TOP.
+static void draw_over(BoatImage *scene, const BoatImage *frame, int left, int top)
+{
+    for (int y = 0; y < frame->height; ++y)
+        for (int x = 0; x < frame->width; ++x) {
+            int sx = left + x, sy = top + y;
+            if (sx < 0 || sy < 0 || sx >= scene->width || sy >= scene->height)
+                continue;
+            const uint8_t *from = frame->pixels + 4 * (y * frame->width + x);
+            uint8_t *to = scene->pixels + 4 * (sy * scene->width + sx);
+            for (int c = 0; c < 3; ++c)
+                to[c] = (uint8_t)((from[c] * from[3] + to[c] * (255 - from[3])) / 255);
+            to[3] = (uint8_t)(from[3] + to[3] * (255 - from[3]) / 255);
+        }
+}
+
+static bool save_scaled(const BoatImage *scene, int scale, const char *path)
+{
+    BoatImage large = { 0 };
+    if (!boat_image_alloc(&large, scene->width * scale, scene->height * scale))
+        return false;
+    for (int y = 0; y < large.height; ++y)
+        for (int x = 0; x < large.width; ++x)
+            memcpy(large.pixels + 4 * (y * large.width + x),
+                scene->pixels + 4 * (y / scale * scene->width + x / scale), 4);
+    bool ok = boat_image_save_png_file(&large, path);
+    boat_image_free(&large);
+    return ok;
 }
 
 static int review(int argc, char **argv)
@@ -99,16 +129,19 @@ static int review(int argc, char **argv)
     }
     const BoatImage *frame
         = boat_minimap_compose(&minimap, mode, route_for(location) ? &voyage : NULL, at, heading);
-    Image scene = background ? LoadImage(background)
-                             : GenImageColor(WIDTH, HEIGHT, (Color) { 14, 23, 32, 255 });
-    ImageFormat(&scene, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
-    Rectangle bounds
-        = boat_rect_to_rl(boat_minimap_bounds(&minimap, mode, scene.width, scene.height));
-    ImageDraw(&scene, boat_image_to_rl(*frame), (Rectangle) { 0, 0, bounds.width, bounds.height },
-        bounds, WHITE);
-    ImageResizeNN(&scene, scene.width * scale, scene.height * scale);
-    bool ok = ExportImage(scene, screenshot);
-    UnloadImage(scene);
+    BoatImage scene = { 0 };
+    if (background ? !boat_image_load_png_file(background, &scene)
+                   : !boat_image_alloc(&scene, WIDTH, HEIGHT)) {
+        fprintf(stderr, "No scene image %s\n", background ? background : "");
+        boat_minimap_destroy(&minimap);
+        return 1;
+    }
+    if (!background)
+        boat_image_fill(&scene, (BoatColorRgba) { 14, 23, 32, 255 });
+    BoatRect bounds = boat_minimap_bounds(&minimap, mode, scene.width, scene.height);
+    draw_over(&scene, frame, (int)bounds.x, (int)bounds.y);
+    bool ok = save_scaled(&scene, scale, screenshot);
+    boat_image_free(&scene);
     boat_minimap_destroy(&minimap);
     return ok ? 0 : 1;
 }
@@ -116,7 +149,6 @@ static int review(int argc, char **argv)
 int main(int argc, char **argv)
 {
     test_scenery_load();
-    SetTraceLogLevel(LOG_WARNING);
     if (argc > 1)
         return review(argc, argv);
 
@@ -155,8 +187,7 @@ int main(int argc, char **argv)
             if (route_for(location)) {
                 const BoatVoyageRoute *route = route_for(location);
                 for (unsigned i = 0; i < route->shelter_count; ++i) {
-                    BoatVec2 p
-                        = boat_minimap_project(&minimap, mode, route->shelters[i].position);
+                    BoatVec2 p = boat_minimap_project(&minimap, mode, route->shelters[i].position);
                     CHECK(p.x >= TRIM && p.y >= TRIM && p.x < layer->frame.width - TRIM
                         && p.y < layer->frame.height - TRIM);
                     CHECK(watery(pixel(&layer->base, (BoatVec2) { p.x - TRIM, p.y - TRIM })));
@@ -169,8 +200,8 @@ int main(int argc, char **argv)
             boat_voyage_start(&voyage, route_for(location), 0);
         for (int mode = BOAT_MINIMAP_CORNER; mode <= BOAT_MINIMAP_CHART; ++mode) {
             BoatImage trim = { 0 };
-            CHECK(boat_image_alloc(&trim, minimap.layers[mode].frame.width,
-                minimap.layers[mode].frame.height));
+            CHECK(boat_image_alloc(
+                &trim, minimap.layers[mode].frame.width, minimap.layers[mode].frame.height));
             memcpy(trim.pixels, minimap.layers[mode].frame.pixels,
                 (size_t)trim.width * (size_t)trim.height * 4);
             const BoatImage *frame

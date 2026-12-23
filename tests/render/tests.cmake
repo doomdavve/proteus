@@ -1,12 +1,12 @@
 # tests/render: registered from tests/tests.cmake in the project root's directory scope.
 
 add_executable(validate_boat_flag tests/render/validate_boat_flag.c)
-target_link_libraries(validate_boat_flag PRIVATE proteus_render)
+target_link_libraries(validate_boat_flag PRIVATE proteus_scene)
 target_compile_options(validate_boat_flag PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
 add_test(NAME boat_flag_cloth COMMAND validate_boat_flag)
 add_executable(validate_cargo_decal tests/render/validate_cargo_decal.c)
-target_link_libraries(validate_cargo_decal PRIVATE proteus_render)
+target_link_libraries(validate_cargo_decal PRIVATE proteus_scene)
 target_compile_options(validate_cargo_decal PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME cargo_shadow_geometry COMMAND validate_cargo_decal)
 add_test(NAME boat_lighting_qualification_contract COMMAND ${Python3_EXECUTABLE}
@@ -15,19 +15,19 @@ add_test(NAME boat_lighting_qualification_contract COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(boat_lighting_qualification_contract PROPERTIES LABELS "cpu;slow"
   TIMEOUT 240)
 add_executable(validate_boat_skin tests/render/validate_boat_skin.c)
-target_link_libraries(validate_boat_skin PRIVATE proteus_render)
+target_link_libraries(validate_boat_skin PRIVATE proteus_scene)
 target_compile_options(validate_boat_skin PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_skin COMMAND validate_boat_skin)
 set_tests_properties(boat_skin PROPERTIES LABELS "render;cpu")
 
 add_executable(validate_boat_minimap tests/render/validate_boat_minimap.c)
-target_link_libraries(validate_boat_minimap PRIVATE proteus_render)
+target_link_libraries(validate_boat_minimap PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_boat_minimap PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_minimap COMMAND validate_boat_minimap)
 set_tests_properties(boat_minimap PROPERTIES PASS_REGULAR_EXPRESSION "boat_minimap=ok")
 # Adventure A2.5: the local view's queries, tiles and water do not grow with distant map.
 add_executable(validate_boat_map_scaling tests/render/validate_boat_map_scaling.c)
-target_link_libraries(validate_boat_map_scaling PRIVATE proteus_render)
+target_link_libraries(validate_boat_map_scaling PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_boat_map_scaling PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_map_scaling COMMAND validate_boat_map_scaling)
 set_tests_properties(boat_map_scaling PROPERTIES PASS_REGULAR_EXPRESSION "boat_map_scaling=ok")
@@ -43,13 +43,13 @@ target_compile_options(validate_waterfront_actors PRIVATE
 add_test(NAME waterfront_actors COMMAND validate_waterfront_actors)
 
 add_executable(validate_city_dressing tests/render/validate_city_dressing.c)
-target_link_libraries(validate_city_dressing PRIVATE proteus_render)
+target_link_libraries(validate_city_dressing PRIVATE proteus_scene proteus_file)
 target_compile_options(validate_city_dressing PRIVATE
   $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>
 )
 add_test(NAME city_dressing COMMAND validate_city_dressing)
 add_executable(validate_harbor_view tests/render/validate_harbor_view.c)
-target_link_libraries(validate_harbor_view PRIVATE proteus_render)
+target_link_libraries(validate_harbor_view PRIVATE proteus_scene)
 target_compile_options(validate_harbor_view PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME harbor_view COMMAND validate_harbor_view)
 set_tests_properties(harbor_view PROPERTIES LABELS "cpu;quick")
@@ -74,7 +74,7 @@ target_compile_options(validate_waterfront_lighting PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME waterfront_lighting COMMAND validate_waterfront_lighting)
 add_test(NAME waterfront_lighting_sky COMMAND validate_waterfront_lighting --sky-check)
 add_executable(validate_boat_screen tests/render/validate_boat_screen.c)
-target_link_libraries(validate_boat_screen PRIVATE proteus_render)
+target_link_libraries(validate_boat_screen PRIVATE proteus_scene)
 target_compile_options(validate_boat_screen PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_screen COMMAND validate_boat_screen)
 add_executable(validate_waterfront_grade tests/render/validate_waterfront_grade.c)
@@ -196,7 +196,7 @@ endif()
 
 # TW4b: the chase camera keeps out of a generated world's land.
 add_executable(validate_boat_camera tests/render/validate_boat_camera.c)
-target_link_libraries(validate_boat_camera PRIVATE proteus_render)
+target_link_libraries(validate_boat_camera PRIVATE proteus_scene)
 target_compile_options(validate_boat_camera PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_camera COMMAND validate_boat_camera)
 set_tests_properties(boat_camera PROPERTIES LABELS "render;cpu;quick"

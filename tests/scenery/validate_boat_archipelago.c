@@ -11,13 +11,14 @@
 #include "core/waterfront_flock.h"
 #include "core/waterfront_harbor.h"
 #include "core/waterfront_outer.h"
+#include "platform/boat_image.h"
 #include "render/boat_archipelago_view.h"
 #include "render/boat_minimap.h"
-#include "render/boat_raylib_types.h"
 #include "render/boat_view.h"
 #include "render/boat_water_mesh.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/building_windows.h"
+#include "support/boat_test_image.h"
 
 #define Vector2 BoatVec2
 #include "../../assets/geometry/archipelago/routes.h"
@@ -138,7 +139,7 @@ static int drive(void)
             distance = boat_vec2_len(delta);
         }
         float desired = atan2f(delta.x, -delta.y);
-        float error = remainderf(desired - boat.heading, 2 * PI);
+        float error = remainderf(desired - boat.heading, 2 * BOAT_PI);
         float wheel = boat_clamp(error * 1.2f - boat.yaw_velocity * 1.4f, -.7f, .7f);
         float speed = boat_vec2_len(boat.velocity);
         float target_speed = fabsf(error) > .35f ? 5 : distance < 70 ? 6 : 10;
@@ -303,7 +304,8 @@ static int life(void)
             = boat_archipelago_resident_pose(r, begin + 2 * r->pause + walk * 1.63);
         CHECK(outward.walking && inward.walking);
         CHECK(boat_vec3_dist(outward.position, inward.position) < .001f);
-        CHECK(fabsf(fabsf(remainderf(outward.heading - inward.heading, 2 * PI)) - PI) < .001f);
+        CHECK(fabsf(fabsf(remainderf(outward.heading - inward.heading, 2 * BOAT_PI)) - BOAT_PI)
+            < .001f);
         CHECK(!boat_archipelago_resident_pose(r, NAN).walking);
     }
     WaterfrontSceneFrame a = { 0 }, b = { 0 }, other = { 0 };
@@ -353,7 +355,7 @@ static int marina_and_clock(void)
     }
     WaterfrontVesselMotion motion = waterfront_route_motion(&scene->traffic, 1, 0);
     printf("archipelago_fishing position=%g,%g heading=%g triangles=%zu\n", -motion.position.x,
-        motion.position.z, motion.heading * RAD2DEG, mesh->triangle_count);
+        motion.position.z, motion.heading * BOAT_RAD2DEG, mesh->triangle_count);
     CHECK(scene->berths_present && scene->berth_count >= 9 && scene->berth_count <= 12);
     WaterfrontSceneFrame frame = { 0 };
     boat_archipelago_evaluate(
@@ -443,14 +445,22 @@ static int lanterns(void)
     return 0;
 }
 
+static bool in_triangle(BoatVec2 p, BoatVec2 a, BoatVec2 b, BoatVec2 c)
+{
+    float area = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+    float u = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / area;
+    float v = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / area;
+    return u > 0 && v > 0 && 1 - u - v > 0;
+}
+
 static bool surface_contains(const Mesh3D *mesh, BoatVec3 p)
 {
     for (size_t i = 0; i < mesh->triangle_count; ++i) {
         const Triangle3D *t = &mesh->triangles[i];
         BoatVec3 a = mesh->vertices[t->vertices[0]], b = mesh->vertices[t->vertices[1]],
                  c = mesh->vertices[t->vertices[2]];
-        if (CheckCollisionPointTriangle((Vector2) { p.x, p.z }, (Vector2) { a.x, a.z },
-                (Vector2) { b.x, b.z }, (Vector2) { c.x, c.z }))
+        if (in_triangle((BoatVec2) { p.x, p.z }, (BoatVec2) { a.x, a.z }, (BoatVec2) { b.x, b.z },
+                (BoatVec2) { c.x, c.z }))
             return true;
     }
     return false;
@@ -511,8 +521,7 @@ static int house_windows(void)
                 building_window_glass(w->seed), lit ? 1.0f : 0.0f, &frame.lighting);
             CHECK(emitted + 3 <= frame.scenery_count);
             CHECK(boat_vec3_equals(w->position, frame.scenery[emitted].transform.position));
-            CHECK(ColorIsEqual(
-                boat_color_to_rl(expected), boat_color_to_rl(frame.scenery[emitted].color)));
+            CHECK(test_color_equal(expected, frame.scenery[emitted].color));
             CHECK(frame.scenery[emitted].emissive);
             emitted += 3;
             if (hours[h] == 21 && lit)
@@ -817,8 +826,7 @@ static int second_world(void)
     for (int i = 0; i < fb.scenery_count; ++i)
         CHECK(fabsf(fb.scenery[i].transform.position.x - at.x) < 10
             && fabsf(fb.scenery[i].transform.position.z - (at.z + 8)) < 10);
-    CHECK(ColorIsEqual(
-        boat_color_to_rl(fb.scenery[2].color), boat_color_to_rl(b_residents[0].coat)));
+    CHECK(test_color_equal(fb.scenery[2].color, b_residents[0].coat));
     // Lights, at night and from a camera at B's windows.
     static WaterfrontSceneFrame lit_a, lit_b;
     lit_a = (WaterfrontSceneFrame) { 0 };
@@ -872,16 +880,19 @@ static int second_world(void)
     const BoatImage *marked
         = boat_minimap_compose(&chart, BOAT_MINIMAP_CHART, NULL, (BoatVec2) { 0, 0 }, 0);
     CHECK(marked);
-    Image marked_copy = ImageCopy(boat_image_to_rl(*marked));
+    BoatImage marked_copy = { 0 };
+    CHECK(boat_image_alloc(&marked_copy, marked->width, marked->height));
+    memcpy(marked_copy.pixels, marked->pixels,
+        (size_t)marked->width * (size_t)marked->height * sizeof(BoatColor));
     for (size_t i = 0; i < b.place_count; ++i) {
         BoatVec2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, b_places[i].position);
-        CHECK(ColorIsEqual(GetImageColor(marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
-            (Color) { 30, 32, 36, 255 }));
+        CHECK(test_color_equal(test_image_pixel(&marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
+            (BoatColor) { 30, 32, 36, 255 }));
     }
     for (size_t i = 0; i < a->place_count; ++i) {
         BoatVec2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, a->places[i].position);
-        CHECK(!ColorIsEqual(GetImageColor(marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
-            (Color) { 30, 32, 36, 255 }));
+        CHECK(!test_color_equal(test_image_pixel(&marked_copy, (int)floorf(p.x), (int)floorf(p.y)),
+            (BoatColor) { 30, 32, 36, 255 }));
     }
     // Zero places, and a count whose array is NULL, mark nothing.
     const BoatArchipelagoPlace *own_places = b.places;
@@ -894,14 +905,14 @@ static int second_world(void)
         CHECK(bare_chart);
         for (size_t i = 0; i < own_count; ++i) {
             BoatVec2 p = boat_minimap_project(&chart, BOAT_MINIMAP_CHART, own_places[i].position);
-            CHECK(!ColorIsEqual(
-                GetImageColor(boat_image_to_rl(*bare_chart), (int)floorf(p.x), (int)floorf(p.y)),
-                (Color) { 30, 32, 36, 255 }));
+            CHECK(
+                !test_color_equal(test_image_pixel(bare_chart, (int)floorf(p.x), (int)floorf(p.y)),
+                    (BoatColor) { 30, 32, 36, 255 }));
         }
     }
     b.places = own_places;
     b.place_count = own_count;
-    UnloadImage(marked_copy);
+    boat_image_free(&marked_copy);
     boat_minimap_destroy(&chart);
     CHECK(boat_scenery_release(&map));
     BoatPresentation presentation = { 0 };
@@ -962,7 +973,6 @@ static int scenery(void)
 
 int main(void)
 {
-    SetTraceLogLevel(LOG_WARNING);
     CHECK(geometry() == 0);
     CHECK(drive() == 0);
     CHECK(isolation() == 0);
