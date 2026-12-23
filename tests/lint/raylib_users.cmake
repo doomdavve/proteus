@@ -1,8 +1,7 @@
 # RE5: configuring fails when a target outside this list links raylib, directly or through its two
 # wrapper libraries. Remove a name when its target is ported or deleted; the list ends empty.
 set(PROTEUS_RAYLIB_USERS
-  proteus_render proteus_gpu
-  music_am0_native)
+  proteus_render proteus_gpu)
 
 function(proteus_check_raylib_users dir)
   get_property(targets DIRECTORY ${dir} PROPERTY BUILDSYSTEM_TARGETS)

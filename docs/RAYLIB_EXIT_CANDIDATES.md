@@ -1,6 +1,6 @@
 # RE1.3 platform and graphics candidates
 
-The optional [proof project](../tools/raylib_exit_probe/CMakeLists.txt) compares three isolated
+The proof project `tools/raylib_exit_probe` (removed 2026-12-23, last in commit `1bf8cf6b`) compared three isolated
 candidates on the same test scene independently of the game and its CMake graph: **A · Sokol**
 (`probe_sokol`: `sokol_app` + `sokol_gfx`), **B · SDL3 + Sokol** (`probe_sdl`: SDL 3.4.22 windowing
 + `sokol_gfx`), and **C · SDL3 + SDL_GPU** (`probe_sdl_gpu`: SDL 3.4.22 windowing + `SDL_GPU` on

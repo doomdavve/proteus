@@ -2,9 +2,9 @@
 
 Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
 RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal; OpenGL remains only in other tools (RE4.1d).
-Open: RE5 migration ([1 executable still links raylib](#re51a-what-still-uses-raylib--2026-12-23)), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
+Open: RE5 migration (no executable links raylib; its libraries, browser build and fetch remain), the browser build and releases (both blocked, see there), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
 Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE5.1f, delete `music_am0_native` with its browser probe and `tools/raylib_exit_probe`.
+Next: RE5.2, delete the OpenGL renderer, the browser build and raylib.
 Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
 Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
 
@@ -122,7 +122,7 @@ and browser/device coverage, and cross-backend visual tolerances remain open.
 
 ## RE1.3 candidate proof
 
-On 2026-12-03, built and ran the isolated [candidate proof](../tools/raylib_exit_probe/CMakeLists.txt)
+On 2026-12-03, built and ran the isolated candidate proof (`tools/raylib_exit_probe`, since removed)
 comparing Sokol windowing (`probe_sokol`: `sokol_app` + `sokol_gfx`), SDL3 windowing + Sokol
 (`probe_sdl`: SDL 3.4.22 + `sokol_gfx`), and (in RE1.3b) pure-C17 `SDL3 + SDL_GPU`
 (`probe_sdl_gpu`: SDL 3.4.22 + `SDL_GPU` on native macOS Metal). Production code and default CMake
@@ -1165,6 +1165,13 @@ report of `music_audition` equal the old tool's byte for byte. Its window was ch
 `--play` capture, and `--live` ran for 3 s, both on SDL's dummy sound device. A prototype made with
 `./studio new` built and ran 90 frames. *Not verified:* playback on a real sound device, keys typed in
 the audition window, Windows and Linux builds.
+
+#### RE5.1f Approved deletions — 2026-12-23
+
+`music_am0_native`, `music_am0_package.py`, the raylib browser probe (`music_am0_web.{c,html}`,
+`music_am0_web_{build,check}.py`) and `tools/raylib_exit_probe/` are gone, with their catalogue lines.
+Commit `1bf8cf6b` is the last that has them. `music_am0_web_capacity.html` stays, but nothing serves it
+any more: [the AM0 guide](MUSIC_AM0.md) says how to run it. No executable links raylib now.
 
 - **RE5.2 Build/distribution:** Remove raylib fetch/link/includes, private headers and obsolete
   GLFW patch; finalize offline `SDL_shadercross` integration, native packaging, CI lanes, offline

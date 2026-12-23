@@ -71,9 +71,10 @@ working-directory/DLL search. Keep Windows SDK inclusion inside the backend tran
 so Windows/raylib name collisions do not leak into application code. Future packaging must
 copy the correct architecture and notices, sign macOS artifacts and test relocatable launches.
 
-## Native probe
+## Native probe (removed)
 
-The opt-in [native probe](../tools/music_am0_native.c) builds a Generator -> Filter -> Output
+Removed on 2026-12-23 ([RE5.1f](RAYLIB_EXIT_PLAN.md)): the game mixes SunVox through SDL3. This section and
+the browser and packaging results below describe the probes as they were. The native probe built a Generator -> Filter -> Output
 chain using public calls. It sends MIDI60 as SunVox NN49, opens cutoff from 400 to 8000 Hz at
 0.5 simulated seconds, sends note-off at one second and checks for a release tail then silence.
 Attack is 15.625 ms, release 250 ms, polyphony four. SDK event timestamps derive from rendered
@@ -88,24 +89,7 @@ AM2 work. Sampled thread stacks diagnosed an initial probe-only WaitTime stall (
 clock was uninitialised without a window); the probe now uses a bounded POSIX wait for device
 completion. It is a manual device check, not a wall-clock-dependent CTest.
 
-Run from the repository root after downloading the pinned archive explicitly:
-
-```sh
-python3 tools/music_am0_sdk.py /path/to/sunvox_lib-2.1.4d.zip build/sunvox-sdk
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
-  -DPROTEUS_SUNVOX_SDK="$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib"
-cmake --build build --target music_am0_native -j
-./build/music_am0_native \
-  "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
-  build/am0-offline.wav
-./build/music_am0_native \
-  "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" \
-  build/am0-device.wav --device
-```
-
-The probe target supports macOS and Linux x64; use the corresponding SDK library path for
-Linux/x64. Windows is intentionally not marked qualified by that target. Disable the optional
-probe with `-DPROTEUS_SUNVOX_SDK=`. SDK extraction and WAVs stay under ignored build output.
+## MSVC smoke
 
 The [MSVC smoke](../tools/music_am0_msvc.c) is prepared but **not compiled or executed** here.
 In an x64 Visual Studio developer shell, with the verified SDK extracted, run:
@@ -118,25 +102,13 @@ build\music_am0_msvc.exe C:\sdk\sunvox_lib\sunvox_lib\windows\lib_x86_64\sunvox.
 It proves only C ABI loading/rendering if it passes. A Windows raylib mixer/relocatable package
 run is a further admission check; do not infer either from the supplied DLL or sample project.
 
-## Browser probe
+## Browser probe (removed)
 
-The [build helper](../tools/music_am0_web_build.py) verifies hashes for SDK `sunvox.js`,
+The build helper, removed with the native probe, verified hashes for SDK `sunvox.js`,
 `sunvox.wasm` and `sunvox_lib_loader.js`. The SDK runs OFFLINE/FLOAT32, creating no AudioContext.
 Its separate Wasm memory renders into preallocated storage, then JS copies PCM into the
 Emscripten raylib stream. Raylib alone owns audio output and mixing. An independent raylib
 Sound plays at 997 Hz; mixed-output analysis proves its contribution separately from music.
-
-Use an existing Emscripten raylib build from this repository (directory with include/ and
-libraylib.a) and the same emcc version as that archive:
-
-```sh
-python3 tools/music_am0_web_build.py \
-  --sdk build/sunvox-sdk/sunvox_lib/sunvox_lib \
-  --raylib build-web/_deps/raylib-build/raylib \
-  --emcc /path/to/emsdk/upstream/emscripten/emcc
-python3 tools/music_am0_web_check.py --executable /path/to/chromium
-python3 tools/music_am0_web_check.py --executable /path/to/chromium --device-rate 44100
-```
 
 The check needs Playwright installed in its Python environment. It starts a loopback-only
 server, clicks the one-shot probe button and completes by rendered-frame count, with actual
@@ -252,26 +224,24 @@ proof or an allocator-enforced ceiling; RSS includes more than engine-owned allo
 
 The separate [browser capacity probe](../tools/music_am0_web_capacity.html) runs through the
 same 32 parameter corners for 64 cycles (11,145,216 virtual frames) with held-note, release,
-close/reopen and silence checks. Run it with `--capacity` on the existing web checker after
-rebuilding the web probe. Chromium 156.0.8078.4 passed. SunVox Wasm linear memory remained
+close/reopen and silence checks. To run it, serve a directory holding
+the page and the SDK's `js/lib` files, then press its button. Chromium 156.0.8078.4 passed. SunVox Wasm linear memory remained
 17,039,360 bytes (16.25 MiB) throughout; the final checked virtual rendering took 7,238.2 ms, total 7,265.1 ms.
 This is an offline synchronous capacity check, not real-time game-load/dropout qualification.
 Wasm memory size is allocator highwater/reserved linear memory, not live-allocation usage;
 no growth across this experiment does not prove general leak freedom. The existing 48/44.1 kHz
 mixer checks remain separate from this device-free capacity mode.
 
-Local macOS packaging: [the helper](../tools/music_am0_package.py) verifies the SDK binary hash,
-copies the probe/library and all licence notices, and ad-hoc signs/verifies both binaries.
+Local macOS packaging: a helper, removed with the native probe, verified the SDK binary hash,
+copied the probe/library and all licence notices, and ad-hoc signed/verified both binaries.
 The generated package was copied to a path with spaces and launched from an unrelated working
 directory; offline and Core Audio/raylib device captures both passed with the prior metrics.
 This qualifies isolated ARM64 probe relocation only, not the game's universal/signing/notarised
-release pipeline. The helper refuses to overwrite previous evidence.
+release pipeline.
 
 ```sh
-python3 tools/music_am0_package.py --sdk build/sunvox-sdk/sunvox_lib/sunvox_lib
 ./build/music_am0_budget \
   "$PWD/build/sunvox-sdk/sunvox_lib/sunvox_lib/macos/lib_arm64/sunvox.dylib" 3 --cycles 100
-python3 tools/music_am0_web_check.py --executable /path/to/chromium --capacity
 ```
 
 The [Windows helper](../tools/music_am0_windows.ps1) prepares an x64 MSVC C17 ABI probe,

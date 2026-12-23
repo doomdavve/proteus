@@ -118,7 +118,7 @@ invariants on every build:
 
 Simulation, net, scenery, plugin data/host, work session, `boat_server`, `boat_bot`,
 `water_atlas_bake` and `ambient_bake` are raylib-free. `wake_velocity` runs on SDL3 and
-`SDL_GPU` with SunVox music. Only the `music_am0_native` probe still links raylib:
+`SDL_GPU` with SunVox music. No native program links raylib:
 
 - **Types, math, asset packs, images and BMFont:** `proteus_boat_core` owns `BoatVec2`, `BoatVec3`,
   `BoatQuat`, `BoatMat4` and `BoatColor` (`src/core/boat_types.h`) and static-inline C17 math
