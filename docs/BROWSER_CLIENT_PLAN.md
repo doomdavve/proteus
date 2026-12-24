@@ -2,12 +2,13 @@
 
 Status, 2026-12-24: BC0–BC4 are done; the user played solo and in a local room and accepted both. BC5 is built: a
 release makes a web package, and GitHub Pages and Winterfell publish it. Nothing has been published yet.
-Open: the new CI and release workflows have not run on GitHub, and the hosting role has not run on Winterfell.
+Open: `web.yml` passes on draft PR #266, but the release and Pages jobs run only for a tag, and the hosting role has
+not run on Winterfell.
 Mouse steering is deferred until the user has a mouse, native and browser. Real Safari, a room over the internet
 and the browser on Windows, Linux and phones are untested.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: run the workflows on GitHub, then the first release with the user's approval.
+Next: merge #266 and the hosting role, then the first release with the user's approval.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -257,7 +258,8 @@ checksum and commit, and no longer builds a page or installs Emscripten. `cut_re
 that the hosted page is the released version.
 
 **Checks, M1 Max.** The unpacked package passed `play_solo.cjs` in Chromium and WebKit and `play_rooms.cjs` in Firefox.
-Unit tests cover the package, publisher and release command. The role passed only Ansible's syntax check.
+Unit tests cover the package, publisher and release command. The role passed only Ansible's syntax check. On GitHub's runners the page job took 1:14–1:37 and the server job 2:14
+of the three minutes allowed.
 
 ## Decisions
 
