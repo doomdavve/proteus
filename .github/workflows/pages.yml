@@ -1,0 +1,49 @@
+# Puts a published release's web package on GitHub Pages. A release calls this; run it by hand for a
+# release that was published from a developer's computer: gh workflow run pages.yml -f tag=v0.1.0
+name: Pages Wake Velocity
+
+on:
+  workflow_call:
+    inputs:
+      tag: {type: string, required: true}
+  workflow_dispatch:
+    inputs:
+      tag: {type: string, required: true, description: Published release}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Download and check the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          package="wake_velocity-${TAG}-web"
+          gh release download "$TAG" --pattern "$package.zip*"
+          sha256sum -c "$package.zip.sha256"
+          unzip -q "$package.zip"
+          grep -x "Version: $TAG" "$package/build.txt"
+          mv "$package" site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v5

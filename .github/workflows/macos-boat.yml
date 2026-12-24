@@ -21,7 +21,8 @@ permissions:
 
 # Cancel obsolete PR runs without interrupting main or release qualification.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # Named here: in a release github.workflow is the caller, and the platforms would share a queue.
+  group: macos-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

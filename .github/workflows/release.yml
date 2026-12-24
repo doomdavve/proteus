@@ -3,8 +3,6 @@ name: Release Wake Velocity
 on:
   push:
     tags: ['v*']
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -82,25 +80,10 @@ jobs:
   pages:
     if: ${{ !contains(github.ref_name, '-') }}
     needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: wake_velocity-${{ github.ref_name }}-web
-      - run: unzip -q "wake_velocity-${GITHUB_REF_NAME}-web.zip"
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: wake_velocity-${{ github.ref_name }}-web
-      - uses: actions/configure-pages@v5
-      - id: deployment
-        uses: actions/deploy-pages@v5
+    uses: ./.github/workflows/pages.yml
+    with:
+      tag: ${{ github.ref_name }}
