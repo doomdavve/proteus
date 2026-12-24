@@ -14,6 +14,8 @@ void host_input_begin_frame(HostInput *input)
     input->delta_x = input->delta_y = 0;
     input->wheel_x = input->wheel_y = 0;
     input->left_pressed = input->left_released = false;
+    for (int i = 0; i < HOST_INPUT_TOUCHES; ++i)
+        input->touches[i].pressed = false;
 }
 
 void host_input_apply_key(HostInput *input, HostKey key, bool down, bool repeat)
@@ -63,6 +65,26 @@ void host_input_apply_left_button(HostInput *input, bool down)
     input->left_down = down;
 }
 
+void host_input_apply_touch(HostInput *input, uint64_t finger, float x, float y, bool down)
+{
+    HostTouch *touch = NULL;
+    for (int i = 0; i < HOST_INPUT_TOUCHES && !touch; ++i)
+        if (input->touches[i].down && input->touches[i].finger == finger)
+            touch = &input->touches[i];
+    if (!touch && !down)
+        return;
+    for (int i = 0; i < HOST_INPUT_TOUCHES && !touch; ++i)
+        if (!input->touches[i].down && !input->touches[i].pressed) {
+            touch = &input->touches[i];
+            *touch = (HostTouch) { finger, x, y, x, y, true, true };
+        }
+    if (!touch)
+        return;
+    touch->x = x;
+    touch->y = y;
+    touch->down = down;
+}
+
 void host_input_apply_wheel(HostInput *input, float x, float y)
 {
     input->wheel_x += x;
@@ -81,6 +103,7 @@ void host_input_apply_focus(HostInput *input, bool focused)
     if (!focused) {
         memset(input->down, 0, sizeof(input->down));
         host_input_apply_left_button(input, false);
+        memset(input->touches, 0, sizeof(input->touches));
     }
     drop_motion(input);
 }

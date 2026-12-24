@@ -16,6 +16,16 @@ carries the details, restrictions and examples. Launching without options opens 
 directly; `--title` selects the title explicitly. The direct-launch default location is
 `basin`, while the title's default outing is Gothenburg Harbour (`outer`).
 
+## Touch screens
+
+`--touch-menu` works with every way to start the game. The picture then fills the window, the title and the pause menu
+get rows for fingers, and driving gets buttons on the screen. Mouse steering is off. Nothing is saved, so a desktop can use it to try
+the phone's layout. The browser page adds it by itself on a phone or tablet.
+
+```sh
+./build/wake_velocity --no-audio --title --touch-menu --screenshot build/touch.png
+```
+
 ## Working-harbour fixture (`cargo_sandbox`, native)
 
 ```sh

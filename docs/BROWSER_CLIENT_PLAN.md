@@ -1,13 +1,13 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0–BC4 are done; the user played solo and in a local room and accepted both. BC5: v0.0.34 is
-released and deployed, and three browser engines and a native bot join the Winterfell room.
-Open: GitHub Pages still has v0.0.33 until `pages.yml` is merged and run. Mouse steering is deferred until the user has
-a mouse, native and browser. Real Safari, a browser on another network, the relay, and the browser on Windows, Linux and
-phones are untested.
+Status, 2026-12-24: BC0–BC5 are done. v0.0.34 is on Winterfell and GitHub Pages, and three browser engines and a
+native bot join the room from both. BC6 has begun: v0.0.34 stops at LOADING on an iPhone. With the
+fix and the touch controls in the tree, the user accepted it on the iPhone; it is not released.
+Open: Mouse steering is deferred until the user has a mouse, native and browser. Desktop Safari, a browser on another
+network, the relay, and the browser on Windows and Linux are untested.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: `gh workflow run pages.yml -f tag=v0.0.34`, then BC6, phones.
+Next: merge and release BC6, then BC7.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -263,6 +263,32 @@ drives for 8 s in each engine. v0.0.34 passed it on 2026-12-24 ([evidence](RELEA
 Unit tests cover the package, publisher and release command. On GitHub's runners the page job took 1:14–1:37 and the server job 2:14
 of the three minutes allowed.
 
+## BC6: phones — begun 2026-12-24
+
+The user's iPhone (Safari 27.2) stayed at LOADING on v0.0.34. The hosting log showed that it never asked for the game.
+Safari on iPhones has no pointer lock, and the page stopped with an error where it prepared for it, before it looked for
+WebGPU. The page now leaves that out on phones, and says so if anything else goes wrong before the game runs.
+
+`node tests/web/play_phone.cjs` opens the page as an iPhone would, in WebKit without those functions. v0.0.34 fails it as
+the phone did. The user opened the fixed page on the iPhone on 2026-12-24: "works!". Speed, sound and heat were not
+reported, and no Android phone has been tried.
+
+**Touch, 2026-12-24.** A page opened on a device whose main pointer is a finger starts the game with
+[`--touch-menu`](COMMAND_LINE.md#touch-screens). It brings back the [touch title](TOUCH_MENU_PLAN.md), and:
+
+- The picture fills the window at a whole scale, 2 sideways and 1 upright on an iPhone, and follows when it is turned.
+- Buttons in the picture (`wake_touch_controls.[ch]`) press the ordinary keys: LEFT, RIGHT, FORWARD, REVERSE and MENU,
+  and WATER, WAVE and TORPEDO in a deathmatch. Several fingers work at once, and a thumb can slide between two
+  buttons of a pair.
+- The pause menu has larger rows and leaves out steering, the list of keys and fullscreen.
+
+Checked on one M1 Max Mac in WebKit as an iPhone 15, both ways up: `play_phone.cjs` opens the title's panels, drives with
+two fingers and checks that both buttons go down and come up; a separate run fired the water cannon in a local
+deathmatch. The `touch_controls` test checks the layout for eleven window sizes, and what fingers press.
+The user tried this build (`aec17579`) on the iPhone on 2026-12-24: "It feels right!" Turning the phone, sound, heat and
+rooms were not reported one by one.
+Not there: typing a name or an address, the working harbour's keys, the cameras, map and other single keys, and tilting to steer.
+
 ## Decisions
 
 The user agreed to 1–3 on 2026-12-24.
@@ -290,7 +316,7 @@ first; BC3 and BC4 can swap.
 | BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
 | BC3 Whole solo game | [Above](#bc3-whole-solo-game--2026-12-24) | Done 2026-12-24 |
 | BC4 Rooms | [Above](#bc4-rooms--2026-12-24) | Done 2026-12-24 |
-| BC5 Release | [v0.0.34](#bc5-release--2026-12-24) is out; GitHub Pages is left | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
+| BC5 Release | Done 2026-12-24, [v0.0.34](#bc5-release--2026-12-24) | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |
 | BC7 Close | Browser spec replacing `WEB_BUILD.md`; leftovers to the open loops board; plan to history | The index lists the spec |
 

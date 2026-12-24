@@ -25,6 +25,7 @@ typedef struct {
     float hull, heat, pressure, grenade_seconds, torpedo_seconds;
     unsigned torpedoes;
     bool overheated;
+    bool touch; // Names the weapons as the touch buttons do, not by their keys.
 } BoatHudCombat;
 
 // Drawn over the scene at its resolution, anchored to the bottom edge. No retained state.

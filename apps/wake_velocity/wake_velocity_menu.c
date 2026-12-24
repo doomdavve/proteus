@@ -19,23 +19,35 @@ typedef enum {
     ROWS
 } Row;
 
-static int row_count(const BoatMenu *menu)
+static bool row_shown(const BoatMenu *menu, int row)
 {
-    int count = menu->can_leave ? ROWS : ROW_LEAVE;
-    return menu->return_label ? count : count - 1;
+    if (row == ROW_STEERING || row == ROW_CONTROLS || row == ROW_FULLSCREEN)
+        return menu->row_height == 0; // Fingers have their own controls, and phones no fullscreen.
+    return row == ROW_RETURN ? menu->return_label != NULL : row != ROW_LEAVE || menu->can_leave;
 }
 
-// Maps a visible position to its Row, skipping ROW_RETURN when it is not offered. ROW_LEAVE is
-// last, so row_count already hides it when !can_leave.
+static int row_count(const BoatMenu *menu)
+{
+    int count = 0;
+    for (int row = 0; row < ROWS; ++row)
+        count += row_shown(menu, row);
+    return count;
+}
+
+// Maps a visible position to its Row.
 static int row_at(const BoatMenu *menu, int position)
 {
-    return menu->return_label == NULL && position >= ROW_RETURN ? position + 1 : position;
+    int row = 0;
+    while (row < ROWS && (!row_shown(menu, row) || position-- > 0))
+        ++row;
+    return row;
 }
 
 static BoatRect row_bounds(const BoatMenu *menu, int row)
 {
-    int top = (HEIGHT - row_count(menu) * ROW_HEIGHT) / 2;
-    return (BoatRect) { 60, (float)(top + row * ROW_HEIGHT), 200, ROW_HEIGHT - 2 };
+    int height = menu->row_height ? menu->row_height : ROW_HEIGHT;
+    int top = (HEIGHT - row_count(menu) * height) / 2;
+    return (BoatRect) { 60, (float)(top + row * height), 200, (float)(height - 2) };
 }
 
 void boat_menu_open(BoatMenu *menu)
@@ -110,6 +122,7 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
                     canvas, 66 + j, (int)row.y + 4 + j, 66 + j, (int)row.y + 9 - j, palette.accent);
         }
         BoatColor ink = active ? palette.selected_text : palette.text;
+        row.y += (float)((int)(row.height - (ROW_HEIGHT - 2)) / 2);
         boat_ui_canvas_text(canvas,
             choice == ROW_LEAVE        ? menu->leave_label
                 : choice == ROW_RESET  ? menu->reset_label
@@ -125,11 +138,14 @@ void boat_menu_draw_canvas(BoatUiCanvas *canvas, const BoatMenu *menu, bool mous
     }
     int selected_row = row_at(menu, menu->selected);
     const char *hint = selected_row == ROW_RESET
-        ? (menu->reset_hint ? menu->reset_hint : "ALSO: HOLD BACKSPACE FOR ONE SECOND")
+        ? (menu->reset_hint          ? menu->reset_hint
+                  : menu->row_height ? "PUTS THE BOAT BACK AT ITS START"
+                                     : "ALSO: HOLD BACKSPACE FOR ONE SECOND")
         : selected_row == ROW_RETURN   ? "RELEASE THE HOOK AND UNLASH FIRST"
         : selected_row == ROW_STEERING ? "LEFT / RIGHT OR CLICK; M IN GAME"
         : networked && menu->room_hint ? menu->room_hint
         : networked                    ? "THE ROOM KEEPS RUNNING; YOUR BOAT IDLES"
+        : menu->row_height             ? "TAP RESUME TO GO ON"
                                        : "P / ESC: RESUME";
     int hint_w = boat_ui_canvas_text_width(canvas, hint, 10);
     int x = (WIDTH - hint_w) / 2, y = top + height + 3;

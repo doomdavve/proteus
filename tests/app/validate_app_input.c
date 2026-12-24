@@ -87,6 +87,19 @@ static BoatMenu open_menu(void)
     return menu;
 }
 
+// Fingers: only RESUME, RESET and LEAVE, 40 high.
+static void check_touch_rows(void)
+{
+    static const BoatMenuChoice expected[] = { BOAT_MENU_RESUME, BOAT_MENU_RESET, BOAT_MENU_LEAVE };
+    for (int i = 0; i < 3; ++i) {
+        BoatMenu menu = open_menu();
+        menu.row_height = 40;
+        BoatAppInput input
+            = { .pointer = { 160, 40 + (float)i * 40 + 35 }, .pointer_pressed = true };
+        CHECK(boat_menu_update(&menu, &input, PLACEMENT, 0) == expected[i]);
+    }
+}
+
 static BoatVec2 row_center(int row) { return (BoatVec2) { 160, ROW_TOP + row * ROW_STEP + 7 }; }
 
 static void check_zero_input(void)
@@ -235,6 +248,7 @@ int main(void)
 {
     check_sample();
     check_capture();
+    check_touch_rows();
     check_zero_input();
     check_navigation();
     check_activation();

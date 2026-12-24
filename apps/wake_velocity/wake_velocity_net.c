@@ -467,6 +467,14 @@ static void backed_text(
     boat_ui_canvas_text(canvas, text, x, y, size, color);
 }
 
+// A room's line at the top, in the small letters where the large ones are too wide.
+static void headline(BoatUiCanvas *canvas, const char *text, int width, int y, BoatColor color)
+{
+    int size = boat_ui_canvas_text_width(canvas, text, 20) + 12 > width ? 10 : 20;
+    backed_text(
+        canvas, text, (width - boat_ui_canvas_text_width(canvas, text, size)) / 2, y, size, color);
+}
+
 static void format_feed_text(char *out, size_t cap, const BoatNetFeedEntry *e)
 {
     const BoatNetMatchEvent *v = &e->event;
@@ -587,8 +595,8 @@ void wake_room_draw_match_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int 
         snprintf(top, sizeof(top), "ROUND %u OVER / NEXT IN %s", (unsigned)m->round, clk);
     else
         snprintf(top, sizeof(top), "WARMUP / WAITING FOR ANOTHER PLAYER");
-    backed_text(canvas, top, (width - boat_ui_canvas_text_width(canvas, top, 20)) / 2, header_top,
-        20, m->phase == BOAT_MATCH_PLAYING && left < 30 ? net_orange : net_white);
+    headline(canvas, top, width, header_top,
+        m->phase == BOAT_MATCH_PLAYING && left < 30 ? net_orange : net_white);
     draw_feed(canvas, c, width - 12, feed_top, now);
     if (scoreboard || m->phase == BOAT_MATCH_INTERMISSION)
         draw_scoreboard(canvas, c, width, height, server_tick);
@@ -789,8 +797,8 @@ static void draw_race_board(BoatUiCanvas *canvas, const WakeRoom *net, const Boa
     }
 }
 
-void wake_room_draw_race_canvas(
-    BoatUiCanvas *canvas, const WakeRoom *net, int width, int height, int feed_top, bool board)
+void wake_room_draw_race_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
+    int header_top, int feed_top, bool board)
 {
     if (!canvas || !net || !wake_room_race(net))
         return;
@@ -843,8 +851,7 @@ void wake_room_draw_race_canvas(
         snprintf(top + len, sizeof(top) - len, "   CLOSES IN %.0f", ceil(fmax(0, left)));
         color = left < 5 ? net_orange : color;
     }
-    backed_text(
-        canvas, top, (width - boat_ui_canvas_text_width(canvas, top, 20)) / 2, 12, 20, color);
+    headline(canvas, top, width, header_top, color);
     // Countdown: 3, 2, 1 before GO, then GO! for a second.
     if (own->current && s->phase != BOAT_RACE_WAITING && to_go > -1 && to_go <= 3) {
         char big[16];
@@ -905,8 +912,8 @@ void wake_room_close(WakeRoom *net)
 }
 
 void wake_room_combat_hud_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
-    const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
-    BoatCamera camera)
+    int instruments_bottom, bool touch, const BoatViewState *view,
+    const BoatPresentation *presentation, const BoatWorld *world, BoatCamera camera)
 {
     if (!canvas || !net)
         return;
@@ -926,8 +933,9 @@ void wake_room_combat_hud_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int 
             .torpedo_seconds
             = (float)(p->next_torpedo > f->state.tick ? p->next_torpedo - f->state.tick : 0)
                 / BOAT_TICK_HZ,
-            .torpedoes = p->ammo },
-        width, height);
+            .torpedoes = p->ammo,
+            .touch = touch },
+        width, instruments_bottom);
     // Confirmed damage only: prediction corrections cannot invent hit numbers.
     const BoatCombatPlayer *confirmed = &c->fleet.state.combat.players[c->slot];
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i) {

@@ -77,8 +77,8 @@ void wake_room_marks_view(const WakeRoom *net, BoatViewState *view);
 // objective shows OBJECTIVE SUSPENDED. Returns the y below the panel (TOP when nothing is drawn).
 int wake_room_draw_objective_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int right, int top);
 void wake_room_combat_hud_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
-    const BoatViewState *view, const BoatPresentation *presentation, const BoatWorld *world,
-    BoatCamera camera);
+    int instruments_bottom, bool touch, const BoatViewState *view,
+    const BoatPresentation *presentation, const BoatWorld *world, BoatCamera camera);
 // Deathmatch HUD at window resolution: round clock and own score at HEADER_TOP, a kill feed
 // below FEED_TOP at the right, and the scoreboard while SCOREBOARD is held or between rounds.
 void wake_room_draw_match_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
@@ -86,7 +86,7 @@ void wake_room_draw_match_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int 
 // Race HUD at window resolution: phase, clock, live position and next gate at the top centre,
 // a large countdown, finishes and retirements below FEED_TOP at the right, and the standings
 // while BOARD is held or during results.
-void wake_room_draw_race_canvas(
-    BoatUiCanvas *canvas, const WakeRoom *net, int width, int height, int feed_top, bool board);
+void wake_room_draw_race_canvas(BoatUiCanvas *canvas, const WakeRoom *net, int width, int height,
+    int header_top, int feed_top, bool board);
 void wake_room_close(WakeRoom *net);
 #endif
