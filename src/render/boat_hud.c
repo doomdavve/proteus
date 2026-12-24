@@ -176,15 +176,20 @@ void boat_hud_combat_draw_canvas(BoatUiCanvas *canvas, BoatHudCombat combat, int
     label(hull, "HEEL", 19, 34, muted);
     box(hull, 32, 34, 13, 4, muted);
     box(hull, 32, 34, (int)(13 * bounded(combat.pressure, 0, 1)), 4, amber);
-    label(weapons, combat.overheated ? "COOL" : "SPACE", 27, 7, combat.overheated ? amber : muted);
+    label(weapons,
+        combat.overheated  ? "COOL"
+            : combat.touch ? "WATER"
+                           : "SPACE",
+        27, 7, combat.overheated ? amber : muted);
     box(weapons, 8, 15, 38, 3, muted);
     box(weapons, 8, 15, (int)(38 * bounded(combat.heat, 0, 1)), 3, amber);
+    const char *wave = combat.touch ? "WAVE" : "E";
     if (combat.grenade_seconds > 0)
-        snprintf(text, sizeof(text), "E %.1f", combat.grenade_seconds);
+        snprintf(text, sizeof(text), "%s %.1f", wave, combat.grenade_seconds);
     else
-        snprintf(text, sizeof(text), "E READY");
+        snprintf(text, sizeof(text), "%s READY", wave);
     label(weapons, text, 27, 23, combat.grenade_seconds > 0 ? muted : ahead);
-    snprintf(text, sizeof(text), "Q %u", combat.torpedoes);
+    snprintf(text, sizeof(text), "%s %u", combat.touch ? "TORPEDO" : "Q", combat.torpedoes);
     label(weapons, text, 27, 33, combat.torpedoes && combat.torpedo_seconds <= 0 ? ahead : amber);
 }
 

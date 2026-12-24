@@ -29,6 +29,7 @@ typedef struct {
     const char *reset_hint; // NULL keeps the HOLD BACKSPACE hint; otherwise this text while the
                             // reset row is selected.
     const char *leave_label; // QUIT, BACK TO TITLE, LEAVE ROOM or CLOSE ROOM.
+    int row_height; // In menu pixels, for fingers, without the rows they do not need; 0: normal.
     const char *room_hint; // Replaces the networked hint (a hosted room), if set.
 } BoatMenu;
 

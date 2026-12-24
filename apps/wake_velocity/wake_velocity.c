@@ -34,6 +34,7 @@
 #include "wake_velocity/wake_console_bridge.h"
 #include "wake_velocity/wake_cpu_mirror.h"
 #include "wake_velocity/wake_sdl_host.h"
+#include "wake_velocity/wake_touch_controls.h"
 #include "wake_velocity/wake_velocity_app.h"
 #include "wake_velocity/wake_velocity_assets.h"
 #include "wake_velocity/wake_velocity_bridge.h"
@@ -69,6 +70,7 @@
 #include <string.h>
 
 static WakeWindow app_window; // The one window; sessions borrow the title's.
+static bool touch_screen; // --touch-menu: the picture fills the window and has buttons for fingers.
 static WakeSdlHost *app_host; // Its SDL side; NULL before it opens.
 static const BoatColor letterbox = { 14, 23, 32, 255 }; // Around the integer-scaled frame.
 
@@ -124,6 +126,7 @@ static void usage(void)
     cli_usage_line(stdout, "(no arguments)", "Open the title screen: single player, multiplayer,");
     cli_usage_line(stdout, "", "settings and credits");
     cli_usage_line(stdout, "--title", "Open the title screen explicitly");
+    cli_usage_line(stdout, "--touch-menu", "Use the layout and driving buttons for touch screens");
     cli_usage_line(
         stdout, "--title-start PLACE", "Start a PLACE as the title's START does (tests)");
     cli_usage_line(stdout, "--course", "Timed S course in the basin");
@@ -1856,6 +1859,11 @@ static int study(int argc, char **argv)
     app_window.unattended = hidden || frame_limit > 0;
     bool nordic_water = gpu_enabled && water_style != WATER_CLASSIC && supports_nordic(location);
     bool nordic_harbour = nordic_water && location->id == BOAT_LOCATION_OUTER;
+    if (touch_screen && gpu_enabled && !hidden) {
+        wake_window_attach(app_host);
+        wake_window_refresh(&app_window);
+        wake_touch_frame(app_window.width, app_window.height, &width, &height);
+    }
     WakeSdlConfig sdl_config = {
         .logical_width = width,
         .logical_height = height,
@@ -1984,6 +1992,8 @@ static int study(int argc, char **argv)
                                  : "BACK TO TITLE",
         .room_hint = host_mode ? "YOU HOST: CLOSING ENDS THE ROOM" : NULL };
     float mouse_wheel = session.boat.wheel;
+    WakeTouchControls touch_controls = { 0 };
+    WakeTouchLayout touch_layout = { 0 };
     Profiler profiler = { 0 };
     BoatProfile boat_profile = { 0 };
     BoatProfileSnapshot boat_snapshot = { 0 };
@@ -2038,6 +2048,21 @@ static int study(int argc, char **argv)
         double current_frame_started_at = wake_app_now();
         frame_started_at = current_frame_started_at;
         BoatFrameMetrics metrics = { 0 }; // Reset once before any tick in this frame.
+        if (touch_screen && gpu_enabled) {
+            // A phone may have been turned.
+            wake_touch_frame(app_window.width, app_window.height, &width, &height);
+            bool weapons = false;
+#ifdef PROTEUS_BOAT_NET
+            weapons = net && wake_room_deathmatch(net);
+#endif
+            touch_layout = wake_touch_layout(width, height, weapons);
+            BoatRect frame = boat_screen_metrics(
+                resolution, width, height, app_window.width, app_window.height)
+                                 .destination;
+            wake_touch_update(&touch_controls, &app_window.input, &touch_layout, frame,
+                !menu.open && !help_visible && !demo && !session.runs.playing);
+            mouse_steering = false; // The first finger would steer as well.
+        }
         BoatAppInput app_input = boat_app_input_sample(&app_window.input);
         uint32_t character;
         bool help_pressed = false;
@@ -2116,6 +2141,8 @@ static int study(int argc, char **argv)
             = { .x = destination.x + (float)((width * scale - 320 * menu_zoom) / 2),
                   .y = destination.y + (float)((height * scale - 200 * menu_zoom) / 2),
                   .zoom = (float)menu_zoom };
+        if (touch_screen) // At most 48 window units each, and all four rows fit.
+            menu.row_height = (int)fminf(48, (float)(height * scale - 60) / 4) / menu_zoom;
         if (menu_gate) {
             BoatMenuChoice choice
                 = boat_menu_update(&menu, &app_input, menu_placement, app_window.frame_time);
@@ -2783,13 +2810,17 @@ static int study(int argc, char **argv)
             break;
         }
         BoatUiCanvas hud_canvas = *hud;
+        int instruments_bottom = touch_layout.frame_height
+            ? touch_layout.instruments_bottom * hud_scale
+            : hh > hw ? hh - 80
+                      : hh;
         boat_hud_draw_canvas(&hud_canvas,
             (BoatHudTelemetry) { .speed_mps = hypotf(view->boat.velocity.x, view->boat.velocity.y),
                 .thrust = view->boat.throttle,
                 .steering = view->boat.wheel,
                 .precision = precision,
                 .reset_progress = reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
-            hw, hh > hw ? hh - 80 : hh);
+            hw, instruments_bottom);
         if (work_mode)
             wake_work_hud_canvas(&hud_canvas, &work,
                 &(WakeWorkProjection) { .view = view,
@@ -2809,8 +2840,9 @@ static int study(int argc, char **argv)
         }
 #ifdef PROTEUS_BOAT_NET
         if (net)
-            wake_room_combat_hud_canvas(
-                &hud_canvas, net, hw, hh, view, view_presentation, view_world, camera_settings);
+            wake_room_combat_hud_canvas(&hud_canvas, net, hw, hh,
+                touch_screen ? instruments_bottom : hh, touch_screen, view, view_presentation,
+                view_world, camera_settings);
 #endif
         if (mirror_visible)
             wake_sdl_renderer_draw_rearview(sdl, &hud_canvas, hw);
@@ -2821,7 +2853,7 @@ static int study(int argc, char **argv)
             boat_ui_canvas_text(&hud_canvas,
                 mouse_captured ? "MOUSE / P: MENU" : "MOUSE / CLICK TO CAPTURE", 4, hint_top, 10,
                 hint_ink);
-        else if (!menu.open)
+        else if (!menu.open && !touch_screen)
             boat_ui_canvas_text(&hud_canvas, "P: MENU", 4, hint_top, 10, hint_ink);
         if (review_label_frames > 0 && review_label) {
             --review_label_frames;
@@ -2834,7 +2866,22 @@ static int study(int argc, char **argv)
                 boat_time_rate(time_speed_index), session.runs.practice ? " / PRACTICE" : "");
             boat_ui_canvas_text(&hud_canvas, time_label, 4, hh - 64, 10, amber_ink);
         }
+        if (touch_layout.frame_height) {
+            BoatUiCanvas canvas = boat_ui_canvas_view(&hud_canvas, 0, 0, (float)hud_scale);
+            wake_touch_draw(&canvas, &touch_controls, &touch_layout,
+                !menu.open && !help_visible && !demo && !session.runs.playing);
+        }
         int sw = app_window.width, sh = app_window.height;
+        int notice_left = 12, notice_top = 36, header_top = 12;
+        if (touch_layout.frame_height) { // Beside MENU.
+            BoatRect corner = touch_layout.bounds[WAKE_TOUCH_MENU];
+            if (width > height)
+                notice_left += (int)(destination.x + (corner.x + corner.width) * (float)scale);
+            else { // Too narrow for that: below it.
+                header_top = (int)(destination.y + (corner.y + corner.height) * (float)scale) + 8;
+                notice_top = header_top + 28;
+            }
+        }
         bool capture_frame = frame_capture && frames + 1 == frame_limit;
         if (!wake_sdl_renderer_end_hud(sdl)) {
             result = 1;
@@ -2874,23 +2921,26 @@ static int study(int argc, char **argv)
             boat_ui_canvas_text(&screen_canvas, disc_line, 12, 64, 16, skyblue);
         }
         if (notice)
-            boat_ui_canvas_text(&screen_canvas, notice, 12, 36, 20, orange);
+            boat_ui_canvas_text(&screen_canvas, notice, notice_left, notice_top, 20, orange);
         else if (view->boat.motion_state == BOAT_CAPSIZED)
-            boat_ui_canvas_text(&screen_canvas, "CAPSIZED / HOLD BACKSPACE 1s", 12, 36, 20, orange);
+            boat_ui_canvas_text(&screen_canvas,
+                touch_screen ? "CAPSIZED / RECOVER IN MENU" : "CAPSIZED / HOLD BACKSPACE 1s",
+                notice_left, notice_top, 20, orange);
         else if (view->boat.motion_state == BOAT_AIRBORNE)
-            boat_ui_canvas_text(&screen_canvas, "AIRBORNE", 12, 36, 16, skyblue);
+            boat_ui_canvas_text(&screen_canvas, "AIRBORNE", notice_left, notice_top, 16, skyblue);
         else if (view->boat.motion_state == BOAT_LANDING)
-            boat_ui_canvas_text(&screen_canvas, "LANDING", 12, 36, 16, skyblue);
+            boat_ui_canvas_text(&screen_canvas, "LANDING", notice_left, notice_top, 16, skyblue);
         if (course)
             course_runs_hud_canvas(&screen_canvas, &session.runs, view, ghost_view, sw);
         if (networked) {
 #ifdef PROTEUS_BOAT_NET
-            boat_ui_canvas_text(&screen_canvas, wake_room_status(net), 12,
-                (int)destination.y + (height - 48) * scale - 16, 12, skyblue);
+            if (!touch_screen) // The buttons are there.
+                boat_ui_canvas_text(&screen_canvas, wake_room_status(net), 12,
+                    (int)destination.y + (height - 48) * scale - 16, 12, skyblue);
             int match_top = mirror_visible
                 ? (int)destination.y + (GPU_SDL_REARVIEW_BOTTOM + 2) * scale / hud_scale
-                : 12;
-            int roster_top = mirror_visible ? match_top + 28 : 12;
+                : header_top;
+            int roster_top = mirror_visible || header_top > 12 ? match_top + 28 : 12;
             if (minimap_mode == BOAT_MINIMAP_CORNER) // The roster continues below the map.
                 roster_top = (int)fmaxf((float)roster_top,
                     destination.y
@@ -2901,7 +2951,7 @@ static int study(int argc, char **argv)
             feed_top = objective_bottom > feed_top + 8 ? objective_bottom : feed_top;
             wake_room_draw_match_canvas(&screen_canvas, net, sw, sh, match_top, feed_top + 8,
                 active && host_input_key_down(&app_window.input, HOST_KEY_TAB));
-            wake_room_draw_race_canvas(&screen_canvas, net, sw, sh, feed_top + 8,
+            wake_room_draw_race_canvas(&screen_canvas, net, sw, sh, header_top, feed_top + 8,
                 active && host_input_key_down(&app_window.input, HOST_KEY_TAB));
 #endif
         } else if (!app_window.focused && !menu.open)
@@ -3350,6 +3400,16 @@ int main(int argc, char **argv)
             argv[j] = argv[j + 1];
         --argc;
     }
+    for (int i = 1; i < argc;) {
+        if (strcmp(argv[i], "--touch-menu") != 0) {
+            ++i;
+            continue;
+        }
+        touch_screen = true;
+        for (int j = i; j < argc; ++j)
+            argv[j] = argv[j + 1];
+        --argc;
+    }
     if (argc == 2 && !strcmp(argv[1], "--plugin-stage-worker"))
         return boat_plugin_stage_worker();
     if (argc == 2 && !strcmp(argv[1], "--plugin-query-worker"))
@@ -3379,6 +3439,7 @@ int main(int argc, char **argv)
         return study(argc, argv);
     BoatTitleSettings settings;
     boat_title_load(&settings, registry());
+    settings.touch = touch_screen;
     BoatTitleCapture capture_options = { 0 };
     if (capture) {
         for (int i = 4; i < argc; ++i) {
