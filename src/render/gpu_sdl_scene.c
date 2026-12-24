@@ -911,7 +911,7 @@ bool gpu_sdl_scene_render_target(GpuSdlScene *scene, const WaterfrontSceneFrame 
     bool reflections_active = scene->reflections_enabled && scene->reflection_color_tex != NULL
         && scene->reflection_depth_tex != NULL;
     bool scene_depth_active = scene->scene_depth_enabled && target->scene_depth_tex != NULL;
-    bool nordic_active = scene->nordic_enabled && frame->player_active && !frame->map_only
+    bool nordic_active = scene->nordic_enabled && frame->player_active
         && (scene->custom_nordic_tex != NULL || scene->default_nordic_tex != NULL);
 
     BoatVec3 light_dir = waterfront_lighting_light_direction(&frame->lighting);

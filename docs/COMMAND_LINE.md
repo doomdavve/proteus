@@ -466,15 +466,15 @@ Both modes reduce detail to fit smaller windows, require the GPU and exclude `--
 HDR defaults on for both and off for low.
 Use `--hdr off` to disable bloom and grading. GPU screenshots use the scene dimensions.
 
-The GPU renderer uses Nordic water by default in the basin and
-Gothenburg Harbour. It changes ripple shading, reflections and highlights. In the
-harbour, ripples soften in shelter and shallow water takes on a green tint.
-By default Nordic in the harbour uses at least 320×200 for reflections, including
+The GPU renderer uses Nordic water by default in the basin,
+Gothenburg Harbour and world packs (such as Lofoten). It changes ripple shading, reflections and
+highlights. On mapped water with a water atlas, ripples soften in shelter and shallow water takes
+on a green tint. By default Nordic on mapped water uses at least 320×200 for reflections, including
 with `--gpu-aa`. Reflection offsets and brightness steps soften near the horizon.
 Both styles share the same [rideable wakes](PLAYING.md), foam and spray.
 Use `--water-style classic` for the original surface. The older spelling
 `--water-style default` still means Classic for repeatable comparisons.
-CPU rendering, Skerry Reach and world packs use Classic and reject an explicit
+CPU rendering and Skerry Reach use Classic and reject an explicit
 `--water-style nordic` at launch. An archipelago room selected after connection
 always uses Classic. If the ripple texture cannot load, automatic selection falls
 back to Classic and an explicit Nordic request fails.

@@ -1,6 +1,6 @@
 # Nordic water in Wake Velocity
 
-State — W6 complete. Nordic is the GPU default in the basin and Gothenburg Harbour.
+State — W6 complete. Nordic is the GPU default in the basin, Gothenburg Harbour and world packs (such as Lofoten).
 Open — Rendering and playtest checks have owners below.
 Done when — The user has decided the default, wake behaviour and rendering costs
 are documented, and remaining work has an owner or is explicitly dropped.
@@ -440,3 +440,24 @@ on all three maps. Skerry Reach and a separate CPU basin capture matched
 Classic with the option omitted. Inspected both GPU defaults, Classic harbour
 and Skerry Reach. A muted 120-frame harbour demo completed. No live room,
 browser or forced texture failure check in this step.
+
+## World packs (Lofoten) · 2026-12-24
+
+Enabled Nordic water on GPU for world packs (including Lofoten). Previously, two
+gates kept it off: `supports_nordic()` in `apps/wake_velocity/wake_velocity.c`
+admitted only `basin` and `outer` (while world packs inherit
+`BOAT_LOCATION_ARCHIPELAGO`), and `gpu_sdl_scene_render_target()` in
+`src/render/gpu_sdl_scene.c` gated `nordic_active` on `!frame->map_only`.
+Mapped Nordic places now share the 320×200 low/AA reflection floor for mountain
+and village skylines; Skerry Reach (`--location archipelago`) and CPU rendering
+remain Classic.
+
+Verified on macOS arm64 (Debug): warning-clean build, `clang-format --dry-run
+--Werror`, full CTest (`ctest --preset full`, 689/689 passed; 16 loopback socket
+tests run unsandboxed), `python3 tests/render/validate_water_style.py
+./build/wake_velocity` (covering `basin`, `outer`, `archipelago` and `lofoten`),
+and a muted 120-frame windowed GPU demo in Lofoten. Visually inspected Classic vs
+Nordic captures in Lofoten (day 2× and `--gpu-aa`, sunset hour 18, night hour 0,
+rocky shore and open ocean horizon) and the title GRAPHICS screen. Browser,
+Windows/Linux, live interactive driving and performance profiling remain
+unchecked.

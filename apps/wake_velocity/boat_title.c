@@ -732,7 +732,7 @@ static const char *graphics_hint(const BoatTitleSettings *s, int row)
         return s->classic_water ? "SELECT NORDIC WATER TO ADJUST" : "ADJUST NORDIC WATER";
     case ROW_STYLE:
         return s->classic_water ? "CLASSIC WATER ON EVERY MAP"
-                                : "NORDIC IN BASIN AND HARBOUR, CLASSIC ELSEWHERE";
+                                : "NORDIC EVERYWHERE EXCEPT SKERRY REACH";
     default:
         return "SAVE GRAPHICS FOR SOLO AND ROOMS";
     }

@@ -194,7 +194,7 @@ static void usage(void)
     cli_usage_line(stdout, "--nordic-colour teal|blue|green", "Nordic water tint");
     cli_usage_line(stdout, "--nordic-stepping normal|fine|smooth", "Nordic pixel stepping");
     cli_usage_line(stdout, "--water-style classic|nordic",
-        "Nordic by default on GPU in basin and outer only. 'default' aliases classic.");
+        "Nordic by default on GPU in basin, outer and world packs. 'default' aliases classic.");
     cli_usage_line(stdout, "--gpu-aa", "4x supersampling");
     cli_usage_line(stdout, "--resolution low|2x|high",
         "320x200 (default), up to 640x400 or 1280x800. 2x and high need GPU without --gpu-aa");
@@ -612,17 +612,17 @@ static const char *presentation_preset(bool aa, BoatResolution resolution, bool 
     return hdr ? "hdr" : "default";
 }
 
-static bool supports_nordic(const BoatWorldDefinition *location)
+static bool supports_nordic(const BoatWorldDefinition *location, bool pack_world)
 {
-    return location->id == BOAT_LOCATION_BASIN || location->id == BOAT_LOCATION_OUTER;
+    return location->id == BOAT_LOCATION_BASIN || location->id == BOAT_LOCATION_OUTER || pack_world;
 }
 
 // Adapt the layout's reflection size to the Nordic water and its --nordic-reflections choice.
 static void nordic_reflection_size(int *width, int *height, int scene_scale, int scene_width,
-    int scene_height, bool nordic, bool harbour, int reflections)
+    int scene_height, bool nordic, bool skyline, int reflections)
 {
     // Resolve the skyline at least once per desktop logical pixel, even under SSAA.
-    if (harbour && scene_scale == 1) {
+    if (skyline && scene_scale == 1) {
         *width = 320;
         *height = 200;
     }
@@ -635,13 +635,13 @@ static void nordic_reflection_size(int *width, int *height, int scene_scale, int
     }
 }
 
-// Size the scene and its reflection for LAYOUT; failure keeps the previous targets. The outer
-// harbour's Nordic water keeps the finer reflection.
+// Size the scene and its reflection for LAYOUT; failure keeps the previous targets. Mapped Nordic
+// places keep the finer reflection for skyline detail.
 static bool apply_screen_layout(
-    WakeSdlRenderer *sdl, BoatScreenMetrics metrics, bool nordic, bool outer, int reflections)
+    WakeSdlRenderer *sdl, BoatScreenMetrics metrics, bool nordic, bool mapped, int reflections)
 {
     nordic_reflection_size(&metrics.reflection_width, &metrics.reflection_height,
-        metrics.scene_scale, metrics.scene_width, metrics.scene_height, nordic, nordic && outer,
+        metrics.scene_scale, metrics.scene_width, metrics.scene_height, nordic, nordic && mapped,
         reflections);
     return wake_sdl_renderer_resize(sdl, &metrics);
 }
@@ -1384,8 +1384,9 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
     }
-    if (water_style == WATER_NORDIC && (!gpu_enabled || !supports_nordic(location))) {
-        fprintf(stderr, "--water-style nordic needs the GPU renderer in basin or outer.\n");
+    if (water_style == WATER_NORDIC && (!gpu_enabled || !supports_nordic(location, pack_world))) {
+        fprintf(stderr,
+            "--water-style nordic needs the GPU renderer in basin, outer or a world pack.\n");
         goto invalid;
     }
     if (resolution != BOAT_RESOLUTION_LOW && (!gpu_enabled || gpu_aa)) {
@@ -1857,8 +1858,9 @@ static int study(int argc, char **argv)
         app_window = (WakeWindow) { 0 };
     }
     app_window.unattended = hidden || frame_limit > 0;
-    bool nordic_water = gpu_enabled && water_style != WATER_CLASSIC && supports_nordic(location);
-    bool nordic_harbour = nordic_water && location->id == BOAT_LOCATION_OUTER;
+    bool nordic_water
+        = gpu_enabled && water_style != WATER_CLASSIC && supports_nordic(location, pack_world);
+    bool nordic_mapped = nordic_water && location->mapped;
     if (touch_screen && gpu_enabled && !hidden) {
         wake_window_attach(app_host);
         wake_window_refresh(&app_window);
@@ -1895,7 +1897,7 @@ static int study(int argc, char **argv)
                 boat_screen_metrics(resolution, width, height,
                     width * boat_resolution_window_scale(resolution),
                     height * boat_resolution_window_scale(resolution)),
-                nordic_water, nordic_harbour, nordic.value[NORDIC_REFLECTIONS])
+                nordic_water, nordic_mapped, nordic.value[NORDIC_REFLECTIONS])
             && wake_sdl_host_begin_frame(app_host)
             && wake_sdl_renderer_draw_scene(sdl, view, view_presentation, view_world,
                 camera_settings, NULL, ghost_view, ghost_view_flag, ghost_opacity, false)
@@ -2134,7 +2136,7 @@ static int study(int argc, char **argv)
         BoatRect destination = layout.destination;
         // A failed high-resolution reallocation keeps drawing at the previous size.
         (void)apply_screen_layout(
-            sdl, layout, nordic_water, nordic_harbour, nordic.value[NORDIC_REFLECTIONS]);
+            sdl, layout, nordic_water, nordic_mapped, nordic.value[NORDIC_REFLECTIONS]);
         // High resolution draws the menu at the HUD's finer grid (never below one pixel).
         int menu_zoom = scale / hud_scale < 1 ? 1 : scale / hud_scale;
         BoatMenuPlacement menu_placement
