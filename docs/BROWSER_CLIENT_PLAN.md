@@ -1,12 +1,12 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0–BC3 are done and merged (#264); the user played solo and accepted it. BC4 is built: browser
-and native players share a room. It passes scripted runs in Chromium, WebKit and Firefox on one M1 Max Mac.
-Open: the user has not tried a room in a browser yet. Mouse steering is deferred until the user has a mouse,
+Status, 2026-12-24: BC0–BC3 are done and merged (#264); the user played solo and accepted it. BC4 is done: browser
+and native players share a room, which the user also played and accepted. It passes scripted runs in Chromium, WebKit and Firefox on one M1 Max Mac.
+Open: mouse steering is deferred until the user has a mouse,
 native and browser. Real Safari and the browser on Windows, Linux and phones are untested, and so is a hosted room.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: the user tries a room, then BC5, release.
+Next: BC5, release.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -228,6 +228,9 @@ again by address and sees the room close. Two browsers and two bots fill a death
 player is refused. No client had a decode error and the deathmatch room saw no malformed message. A really hidden
 Chromium tab stayed for 40 s with its strictest timer limits, set to begin after 10 s instead of five minutes.
 
+**Accepted:** the user played native and browser together through a local server on the Mac on 2026-12-24: "Works great!"
+Which browser was not recorded.
+
 **Known limits.** With a VPN on, Chromium and Firefox may reach even a room on the same computer through the VPN:
 about 50 ms with 200 ms peaks was measured, against 4 ms directly. A room on `ws://` cannot be joined from an `https`
 page, except on the same computer. No `wss://` room, STUN answer or relay was tested; BC5 does that.
@@ -258,7 +261,7 @@ first; BC3 and BC4 can swap.
 | BC1 Renderer in the tree | [Above](#bc1-renderer-in-the-tree--2026-12-24) | Done 2026-12-24 |
 | BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
 | BC3 Whole solo game | [Above](#bc3-whole-solo-game--2026-12-24) | Done 2026-12-24 |
-| BC4 Rooms | [Built](#bc4-rooms--2026-12-24) | A browser and a native client finish a room session together with no decode errors (done 2026-12-24); the user has tried a room |
+| BC4 Rooms | [Above](#bc4-rooms--2026-12-24) | Done 2026-12-24 |
 | BC5 Release | Packaging with hashed file names and licence notices; a short CI build within the [CI budget](TESTING.md#routine-ci-budget); `cut_release.py`, Pages and the `davve-srv` role build the new client; the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |
 | BC7 Close | Browser spec replacing `WEB_BUILD.md`; leftovers to the open loops board; plan to history | The index lists the spec |

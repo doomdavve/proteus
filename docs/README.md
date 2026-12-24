@@ -46,7 +46,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Controls | Pedal controls are on `main`; the human feel review is still open | 2026-10-26 | [pedals handoff](CONTROLS_PEDALS_HANDOFF.md) |
 | Living city | Step 06 people and cyclists; perched gulls | 2026-10-31 | [living city plan](LIVING_CITY_PLAN.md) |
 | Platforms | Human checks on macOS 13, and of the SDL3 game in a window on real Windows (Direct3D 12) and Linux machines; hardware without `RGBA16F` targets | 2026-12-23 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md) |
-| Browser client | Solo play is done (BC3). Rooms shared with native players are built (BC4); the user has yet to try one. Mouse steering on the new SDL pin waits, native and browser, until the user has a mouse | 2026-12-24 | [browser client plan](BROWSER_CLIENT_PLAN.md) |
+| Browser client | Solo play is done (BC3). Rooms shared with native players are done (BC4); release is next (BC5). Mouse steering on the new SDL pin waits, native and browser, until the user has a mouse | 2026-12-24 | [browser client plan](BROWSER_CLIENT_PLAN.md) |
 | World bakes | `lofoten_bake` gives other `route_pieces` on Linux than the stored pack, so full Linux runs fail; cause not looked into | 2026-12-23 | [procedural world](PROCEDURAL_WORLD_PLAN.md) |
 | Releases | The next deployment waits for the hosting role, which still builds the old browser client; the user has put it off until the browser client is ready ([BC5](BROWSER_CLIENT_PLAN.md#steps)); v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
 
