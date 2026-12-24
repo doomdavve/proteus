@@ -36,7 +36,7 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Multiplayer | M6, M7 and M8 acceptance: human play, platform/impairment/soak and browser qualification | 2026-10-26 | [M6](MULTIPLAYER_PLAN.md#m6--friends-over-the-internet-and-native-packaging), [browser](WEB_BUILD.md#webrtc-rooms) |
 | Deathmatch | Playtest steps not started (step 0 first); "cannot jump over a boat" re-reported | 2026-11-01 | [playtest plan](DEATHMATCH_PLAYTEST_PLAN.md) |
 | Race | List the improvements from the first human race; assess 63-71 s pacing | 2026-10-24 | [race plan](RACE_PLAN.md) |
-| Nordic water | Nordic is the GPU default in the basin and Gothenburg Harbour. Classic remains available | 2026-12-13 | [Nordic water plan](NORDIC_WATER_PLAN.md) |
+| Nordic water | Nordic is the GPU default in the basin, Gothenburg Harbour and world packs (such as Lofoten). Classic remains available | 2026-12-24 | [Nordic water plan](NORDIC_WATER_PLAN.md) |
 | Graphics settings | Controls complete. Physical input, live room launches and sustained frame rates remain unverified | 2026-12-13 | [Graphics settings plan](GRAPHICS_SETTINGS_PLAN.md) |
 | Graphics | Batch C review and the returned Windows report | 2026-11-04 | [graphics plan](GRAPHICS_OVERHAUL_PLAN.md) |
 | Vinga | Integration planned; V0 terrain acquisition, raster validation and corridor selection next | 2026-11-15 | [Vinga integration plan](VINGA_INTEGRATION_PLAN.md) |

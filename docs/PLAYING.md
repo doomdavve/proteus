@@ -30,9 +30,10 @@ RESOLUTION applies to the title and each new session. LOW draws a 320×200 scene
 640×400 HUD and title menu over a 1280×800 title backdrop. For the sharpest picture,
 use a window that fits a whole multiple of the scene. EDGES chooses PIXEL or SMOOTH
 (the default) for LOW only. Switching to 2X or HIGH preserves that choice.
-WATER STYLE defaults to NORDIC for the basin and Gothenburg Harbour on GPU. Other maps
-use CLASSIC automatically. Choose CLASSIC for the original water on every map. This changes
-only your view, including when you host or join a room. WAVES still controls the ride.
+WATER STYLE defaults to NORDIC on GPU in the basin, Gothenburg Harbour and world packs (such as
+Lofoten). Skerry Reach uses CLASSIC automatically. Choose CLASSIC for the original water on every
+map. This changes only your view, including when you host or join a room. WAVES still controls the
+ride.
 
 With NORDIC selected, open NORDIC → ADJUST in GRAPHICS. REFLECTIONS controls scenery detail.
 AUTO keeps the usual size, HALF reduces it and FULL matches the scene, which can cost more
@@ -207,10 +208,10 @@ The basin provides an open practice area. Player wakes are rideable; crossing yo
 boat's wake can launch you into the air. Steering still provides modest yaw in flight,
 while automatic stabilization helps the boat land upright.
 
-**Nordic water** is the GPU default in the basin and Gothenburg Harbour.
-For the original look, launch with
+**Nordic water** is the GPU default in the basin, Gothenburg Harbour and world packs (such as
+Lofoten). For the original look, launch with
 [`--water-style classic`](COMMAND_LINE.md#rendering-captures-and-profiling).
-The CPU renderer, Skerry Reach and world packs always use Classic.
+The CPU renderer and Skerry Reach always use Classic.
 
 Watch for the bright crest when you turn back across your trail. The small
 ripples and glints are visual. The crest travels at the same speed, rises as
