@@ -1,14 +1,9 @@
 # Winterfell internet room
 
-**The next deployment changes how the page gets there (BC5, 2026-12-24, not yet used).** The `wake_velocity` role in
-`davve-srv` downloads the release's web ZIP instead of building the page (see [releases](RELEASES.md)). Until then the
-hosted and GitHub Pages copies stay at v0.0.33. Browser details below describe the deployment as it runs now.
-
-The Winterfell deployment runs released **v0.0.26**, commit
-`ab01d92daeb8d31470bd1ebbba0fd11ecda1aa06`, with the optional WebRTC transport enabled.
-The native room, hosted browser and Pages client use protocol v14 / physics 9. The room runs the
+The Winterfell deployment runs released **v0.0.34**, commit `cea774432d69e26f8f180e3f2f34ac9c71e3b2c3`, with the
+WebRTC transport enabled: protocol 18 / physics 9 ([evidence](RELEASES.md#v0034--2026-12-24)). The room runs the
 `proteus.deathmatch` package and sends clients its definition as data, so the browser needs no Lua.
-Upgrade native clients to this matching release.
+Native players need this release.
 It hosts one shared four-player outer-river deathmatch room for native and browser players.
 The [arsenal](DEATHMATCH_PLAN.md#arsenal-milestone--2026-10-27) provides the water cannon
 (hold Space), stern wave grenade (E), torpedo (Q) and optional rearview mirror (V).
@@ -16,7 +11,7 @@ A round starts when two players join. There is no room token or player account r
 
 ## Join
 
-- Native: use v0.0.26, choose MULTIPLAYER and select WINTERFELL, or enter
+- Native: use v0.0.34, choose MULTIPLAYER and select WINTERFELL, or enter
   `wake.davve.net:24680`.
 - Browser: open [Wake Velocity on Winterfell](https://wake.davve.net/) or
   [GitHub Pages](https://doomdavve.github.io/proteus/), press PLAY, choose MULTIPLAYER,
@@ -24,9 +19,9 @@ A round starts when two players join. There is no room token or player account r
   URL / CONNECT remain available for manual joining.
 - On the home LAN, the native address `10.0.21.3:24680` bypasses router hairpin NAT.
 
-The native server and hosted browser client are built from the same v0.0.26 tag by the
-`wake_velocity` role in `davve-srv`. The published Pages client is also v0.0.26 and uses
-the same public directory and signaling endpoint. The directory reports protocol 14 / physics 9.
+The `wake_velocity` role in `davve-srv` builds the server from the tag and publishes the release's web package.
+GitHub Pages serves the same package and uses the same directory and room. (On 2026-12-24 it still had v0.0.33, which
+cannot join; see the release evidence.)
 Both launchers include public STUN. The public `wake.davve.net` hostname avoids the VPN's
 private `*.winterfell.davve.net` DNS override. Native v0.0.20 includes the connection fix;
 the v0.0.18 connection limitation described in the historical notes no longer applies.
@@ -53,10 +48,9 @@ scripts/ansible-run.sh --limit winterfell --tags wake_velocity
 ```
 
 The ordinary unfiltered wrapper also includes the game in the baseline. The tagged command
-limits changes to this role. It builds native and browser artifacts on Winterfell, reads the
-SDK version from the selected release, and caches the pinned SDK per version under `/srv`.
-The controller needs no Proteus checkout, local Emscripten, release artifacts or extra-vars.
-Both builds finish before service/nginx configuration is switched. Upgrades briefly disconnect
+limits changes to this role. It builds the server on Winterfell and downloads the release's web package, checking
+its SHA-256 and commit. The controller needs no Proteus checkout, Emscripten, release artifacts or extra-vars.
+Both finish before service/nginx configuration is switched. Upgrades briefly disconnect
 players; repeat deployments reuse the builds and leave a healthy room running.
 
 The v0.0.26 cutover passed through that exact wrapper on 2026-11-09.

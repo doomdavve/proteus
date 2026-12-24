@@ -1,14 +1,13 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0–BC4 are done; the user played solo and in a local room and accepted both. BC5 is built: a
-release makes a web package, and GitHub Pages and Winterfell publish it. Nothing has been published yet.
-Open: `web.yml` passes on draft PR #266, but the release and Pages jobs run only for a tag, and the hosting role has
-not run on Winterfell.
-Mouse steering is deferred until the user has a mouse, native and browser. Real Safari, a room over the internet
-and the browser on Windows, Linux and phones are untested.
+Status, 2026-12-24: BC0–BC4 are done; the user played solo and in a local room and accepted both. BC5: v0.0.34 is
+released and deployed, and three browser engines and a native bot join the Winterfell room.
+Open: GitHub Pages still has v0.0.33 until `pages.yml` is merged and run. Mouse steering is deferred until the user has
+a mouse, native and browser. Real Safari, a browser on another network, the relay, and the browser on Windows, Linux and
+phones are untested.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: merge #266 and the hosting role, then the first release with the user's approval.
+Next: `gh workflow run pages.yml -f tag=v0.0.34`, then BC6, phones.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -235,7 +234,7 @@ Which browser was not recorded.
 
 **Known limits.** With a VPN on, Chromium and Firefox may reach even a room on the same computer through the VPN:
 about 50 ms with 200 ms peaks was measured, against 4 ms directly. A room on `ws://` cannot be joined from an `https`
-page, except on the same computer. No `wss://` room, STUN answer or relay was tested; BC5 does that.
+page, except on the same computer. No relay was tested.
 
 ## BC5: release — 2026-12-24
 
@@ -252,13 +251,16 @@ new version is published cannot fetch further maps; the game says so, and reload
 **CI.** `web.yml` builds and packages the page, and builds the WebRTC server, starts it and joins it natively. It does
 not run the page, because the runners have no graphics card: the `play_*.cjs` runs stay a local check.
 
-**Release.** The web ZIP is a third release asset beside the Mac and Windows ones. `release.yml` puts it on GitHub
+**Release.** The web ZIP is a third release asset beside the Mac and Windows ones. `pages.yml` puts it on GitHub
 Pages, except for prerelease tags. The `wake_velocity` role in `davve-srv` downloads the same ZIP, checks its
 checksum and commit, and no longer builds a page or installs Emscripten. `cut_release.py` also checks the web ZIP and
 that the hosted page is the released version.
 
+**Hosted room.** After a release, `node tests/web/play_hosted.cjs` joins the published room from the published page and
+drives for 8 s in each engine. v0.0.34 passed it on 2026-12-24 ([evidence](RELEASES.md#v0034--2026-12-24)).
+
 **Checks, M1 Max.** The unpacked package passed `play_solo.cjs` in Chromium and WebKit and `play_rooms.cjs` in Firefox.
-Unit tests cover the package, publisher and release command. The role passed only Ansible's syntax check. On GitHub's runners the page job took 1:14–1:37 and the server job 2:14
+Unit tests cover the package, publisher and release command. On GitHub's runners the page job took 1:14–1:37 and the server job 2:14
 of the three minutes allowed.
 
 ## Decisions
@@ -288,7 +290,7 @@ first; BC3 and BC4 can swap.
 | BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
 | BC3 Whole solo game | [Above](#bc3-whole-solo-game--2026-12-24) | Done 2026-12-24 |
 | BC4 Rooms | [Above](#bc4-rooms--2026-12-24) | Done 2026-12-24 |
-| BC5 Release | [Built](#bc5-release--2026-12-24); the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
+| BC5 Release | [v0.0.34](#bc5-release--2026-12-24) is out; GitHub Pages is left | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |
 | BC7 Close | Browser spec replacing `WEB_BUILD.md`; leftovers to the open loops board; plan to history | The index lists the spec |
 

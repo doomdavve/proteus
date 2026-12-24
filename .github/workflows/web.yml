@@ -40,13 +40,15 @@ jobs:
           ref: 3b3963d86a5c97adaf6eaa845cdfe0b811c2f960 # Knows cmake/emsdk-version.
           path: .emsdk
           persist-credentials: false
+      - name: Move it out of the checkout # Or the package says that the source was changed.
+        run: mv .emsdk "$RUNNER_TEMP/emsdk"
       - name: Install Emscripten
         run: |
-          .emsdk/emsdk install "$(cat cmake/emsdk-version)"
-          .emsdk/emsdk activate "$(cat cmake/emsdk-version)"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$(cat cmake/emsdk-version)"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$(cat cmake/emsdk-version)"
       - name: Build the game
         run: |
-          source .emsdk/emsdk_env.sh
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
           cmake --build build-web --target wake_velocity --parallel "$(nproc)"
       - name: Package
