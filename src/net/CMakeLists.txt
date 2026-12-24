@@ -11,6 +11,10 @@ add_library(proteus_boat_net STATIC ${PROTEUS_BOAT_NET_SOURCES})
 target_link_libraries(proteus_boat_net PUBLIC proteus_boat_core)
 target_compile_options(proteus_boat_net PRIVATE ${PROTEUS_WARNINGS})
 
+if(EMSCRIPTEN)
+  return() # Browsers have no UDP sockets.
+endif()
+
 # ENet v1.3.18 (MIT, LICENSE in its source tree), pinned to the tag's commit. Its sources are
 # compiled here as a static library with its own configure checks and no project warnings.
 FetchContent_Declare(

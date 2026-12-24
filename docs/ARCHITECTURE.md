@@ -138,8 +138,7 @@ Windows, SunVox with its `docs/license/` files, the fonts and the OpenStreetMap 
 - **Linux:** x64 or arm64, Wayland or X11, Vulkan 1.0 with the features in the
   [Linux guide](LINUX_BUILD.md).
 - **Not supported:** OpenGL on any platform, Windows arm64 and XM music.
-- **Browser:** there is no browser client yet, and releases go out without one. The renderer builds for WebGPU
-  (`cmake/Web.cmake`); the [browser client plan](BROWSER_CLIENT_PLAN.md) owns the rest.
+- **Browser:** a client on WebGPU is being built (`cmake/Web.cmake`, `web/`); releases go out without it. The [browser client plan](BROWSER_CLIENT_PLAN.md) owns the rest.
 
 ### Comparing images
 

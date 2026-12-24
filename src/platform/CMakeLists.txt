@@ -10,6 +10,11 @@ target_compile_options(proteus_host_clock PRIVATE ${PROTEUS_WARNINGS})
 
 # Absolute-deadline frame pacing with a vsync backstop for windowed loops (sleeps; not core).
 add_library(proteus_frame_pacer STATIC frame_pacer.c frame_pacer.h)
+if(EMSCRIPTEN)
+  target_sources(proteus_frame_pacer PRIVATE frame_pacer_web.c) # Waits for animation frames.
+else()
+  target_sources(proteus_frame_pacer PRIVATE frame_pacer_wait.c)
+endif()
 target_include_directories(proteus_frame_pacer PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(proteus_frame_pacer PRIVATE proteus_host_clock)
 target_compile_options(proteus_frame_pacer PRIVATE ${PROTEUS_WARNINGS})

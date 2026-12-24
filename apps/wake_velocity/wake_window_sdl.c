@@ -1,5 +1,6 @@
 #include "wake_velocity/wake_window.h"
 
+#include "platform/frame_pacer.h"
 #include "platform/host_clock.h"
 #include "wake_velocity/wake_sdl_host.h"
 
@@ -46,6 +47,7 @@ bool wake_window_begin_frame(WakeWindow *window)
 bool wake_window_present(void)
 {
     bool shown = wake_sdl_host_end_frame(host);
+    frame_pacer_presented();
     double now = host_clock_now();
     frame_time = presented_at > 0 ? (float)(now - presented_at) : 0;
     presented_at = now;

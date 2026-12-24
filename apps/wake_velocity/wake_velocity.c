@@ -1600,12 +1600,14 @@ static int study(int argc, char **argv)
         result = ok ? 0 : 1;
         goto cleanup;
     }
+    // Reloading an authored plugin runs this program again. In a browser it has no path.
     static char stage_executable[2048];
-    if (!boat_file_executable(stage_executable, sizeof(stage_executable))) {
+    bool can_stage = boat_file_executable(stage_executable, sizeof(stage_executable));
+    if (!can_stage && plugin_path) {
         fprintf(stderr, "Cannot find this program's own path.\n");
         goto cleanup;
     }
-    if (plugin_active)
+    if (plugin_active && can_stage)
         plugin.stage_executable = stage_executable;
     static WakeBridge bridge;
     if (bridge_path && !wake_bridge_open(&bridge, bridge_path, wake_app_now()))

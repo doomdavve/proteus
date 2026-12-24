@@ -1,12 +1,12 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0 and BC1 are done. The shipped renderer builds for the browser from this tree and
-passes its GPU checks in Chromium, WebKit and Firefox. The game itself does not build for the browser yet.
-Open: phones, Windows, Linux and real Safari are untested, as are input, sound, saves and rooms; the user has
-not yet tried pointer-lock steering on the new SDL ([BC1](#bc1-renderer-in-the-tree--2026-12-24)).
+Status, 2026-12-24: BC0 and BC1 are done and BC2 is built. The game runs from a web page, silent, on every place
+the title offers, and passes a scripted play in Chromium, WebKit and Firefox on one M1 Max Mac.
+Open: the user has not driven it yet, which BC2 needs. Mouse steering is deferred until they have a mouse, native
+and browser. Real Safari, Windows, Linux and phones are untested. Sound, kept saves and rooms are not built.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: BC2, driving a boat from the title in a desktop browser.
+Next: the user's drive, then BC3, the whole solo game with sound and saves.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -113,6 +113,47 @@ the 37 GPU tests; `wake_velocity --no-audio --location outer --demo --frames 180
 built for the browser and passed both validators in the three engines. The new SDL has not been built on
 Windows or Linux.
 
+## BC2: drive a boat — 2026-12-24
+
+**Play it**
+
+```sh
+cmake --build build-web -j 4            # configured as in BC1
+python3 -m http.server -d build-web --bind 127.0.0.1 8000    # then open http://localhost:8000
+node tests/web/play_game.cjs            # the scripted play; pictures in build-web/shots
+```
+
+`?arg=` passes a game option each, such as `?arg=--title-start&arg=outer-grodan`.
+
+**How it is built.** `apps/wake_velocity` builds from its native source list. The differences are:
+
+- `frame_pacer_web.c` waits for animation frames, after presenting: a browser takes back a frame that is not
+  presented before the program next waits. The native pacer still waits before presenting.
+- `wake_velocity_rooms_web.c` stands in for ENet, the server list, LAN search and hosting until BC4.
+- `web/index.html` and `web/shell.js` are the page: they check for WebGPU and JSPI, explain what is missing, and start the
+  game from PLAY. Esc frees a locked pointer without telling the page, so the page passes the key on and the
+  menu opens as in the native game. A refused pointer lock is asked for again at the next click.
+- `boat_plugin_catalog_gen` runs under Emscripten's Node.js during the build, so no second build is needed.
+- Lua is in the page. Only the bundled packages use it, and Working Harbour needs it.
+
+**Checks, M1 Max.** `play_game.cjs` presses PLAY, drives in Gothenburg Harbour with keys and mouse steering, loses the
+pointer lock, resizes, enters and leaves fullscreen, returns to the title and drives in the basin. It fails on
+any unexpected message and if the simulation did not run.
+
+| Engine | Result | Frame interval in the harbour, median / p95 / max |
+| --- | --- | --- |
+| Chromium 156, headless, 60 Hz | pass | 16.7 / 17.0 / 22.4 ms |
+| WebKit 27.2, headless, 60 Hz | pass, but pointer lock is refused there and so untested | 17 / 18 / 24 ms |
+| Firefox 157, window, 120 Hz | pass | 8 / 10 / 40 ms |
+| Google Chrome 159, headless, 60 Hz | pass | 16.7 / 17.4 / 24.1 ms |
+
+The other seven places on the title each ran 150 frames in Chromium. The pictures were compared by eye across the
+three engines. `ctest --preset full` passed 724/724.
+
+**Known limits.** The download is 32 MB because every map is in it (BC3 splits it). Settings, times and saves are
+gone after a reload (BC3). Browsers stop animation frames in a hidden tab, so the game stands still there,
+which BC4 must handle in rooms. At a display scale such as 125% pixels are slightly uneven.
+
 ## Decisions
 
 The user agreed to 1–3 on 2026-12-24.
@@ -137,7 +178,7 @@ first; BC3 and BC4 can swap.
 | --- | --- | --- |
 | BC0 Readiness | The test above | Done 2026-12-24 |
 | BC1 Renderer in the tree | [Above](#bc1-renderer-in-the-tree--2026-12-24) | Done 2026-12-24 |
-| BC2 Drive a boat | The game compiles without ENet, curl, child processes and hosting; the page, frame timing from `requestAnimationFrame`, keyboard, mouse and pointer lock, focus, resize and fullscreen; title to solo session in the basin and Gothenburg Harbour; the page explains a missing WebGPU | The user has driven from the title in a desktop browser and accepts the feel |
+| BC2 Drive a boat | [Built](#bc2-drive-a-boat--2026-12-24)  | The user has driven from the title in a desktop browser and accepts the feel |
 | BC3 Whole solo game | Engine and water sound after the PLAY click; SunVox music through its Wasm build; settings and automatic saves in IndexedDB; maps fetched when chosen; time trials, voyages and Working Harbour; objectives in the worker | A solo checklist passes in the three engines; the user has listened to it; reloading the page loses no progress |
 | BC4 Rooms | The browser side of the WebRTC transport and the server list, from `1bf8cf6b`, on today's protocol; native and browser players in one local room | A browser and a native client finish a room session together with no decode errors |
 | BC5 Release | Packaging with hashed file names and licence notices; a short CI build within the [CI budget](TESTING.md#routine-ci-budget); `cut_release.py`, Pages and the `davve-srv` role build the new client; the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
@@ -146,16 +187,12 @@ first; BC3 and BC4 can swap.
 
 ## Work already known
 
-- **Native-only parts** the browser build must leave out or replace: ENet and hosting
-  (`boat_net_enet.c`, `wake_velocity_host.c`), the curl server list (`boat_directory.c`), child
-  processes for plugin staging (`boat_plugin_stage_posix.c`) and SunVox's dynamic library. The old client
-  replaced each with a `*_web.c` file; those files are the starting point, chosen in CMake.
-- **Build-time tools:** `boat_plugin_catalog_gen` must run on the build machine, so the browser configure
-  needs a host build of it or its output.
-- **Plugins:** bundled packages are evaluated at build time and need no Lua in the page. The live
-  console and package import need an isolated worker and are not planned here.
-- **Lint:** `check_retired_dependencies.py` allows Emscripten only in the browser CMake files and in C files
-  named `web_*` or `*_web`.
+- **Child processes:** reloading an authored plugin runs the game's own program again, which a browser cannot.
+  The page leaves reloading out. The old client's `*_web.c` files and page scripts are the starting point
+  for BC3's worker and BC4's transport.
+- **Music:** SunVox's native library is loaded at run time; BC3 replaces that with the SDK's Wasm build.
+- **Lint:** `check_retired_dependencies.py` allows Emscripten only in C files named `web_*` or `*_web` and
+  in the CMake files that select them.
 - **Download size:** the outer map's files are 7.7 MB (6.8 MB gzipped) and the Lofoten world 8.8 MB,
   so maps load when chosen. The old page needed about 2.9 MB before play.
 - **Dependencies:** SDL's build fetches `emdawnwebgpu` through Emscripten, whose version pins it.

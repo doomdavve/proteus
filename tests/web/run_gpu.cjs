@@ -7,8 +7,8 @@
 // installed Google Chrome), --files DIR to keep what a program wrote to /out, --seconds N.
 // Firefox opens a window: its headless mode has no WebGPU.
 'use strict';
-const fs = require('fs'), http = require('http'), path = require('path');
-const playwright = require('playwright-core');
+const fs = require('fs'), path = require('path');
+const {serve, launch} = require('./browser.cjs');
 
 const options = {build: 'build-web', browser: 'chromium,webkit,firefox', files: '', seconds: '60'};
 const args = process.argv.slice(2);
@@ -21,7 +21,6 @@ while (args[0]?.startsWith('--')) {
   options[name] = args.shift();
 }
 const programs = args.length ? [args] : [['validate_gpu_sdl', '--window'], ['validate_gpu_sdl_sea']];
-const types = {'.js': 'text/javascript', '.wasm': 'application/wasm'};
 
 const page = ([program, ...programArgs]) => `<!doctype html><link rel=icon href="data:,">
 <canvas id=canvas width=640 height=400></canvas><script>
@@ -31,35 +30,8 @@ var Module = {canvas: document.getElementById('canvas'), arguments: ${JSON.strin
   onExit: code => { window.exitStatus = code; }, onAbort: why => { window.exitStatus = 'abort: ' + why; }};
 </script><script src="/${program}.js"></script>`;
 
-function serve(command) {
-  const server = http.createServer((request, response) => {
-    const url = request.url.split('?')[0];
-    if (url === '/') {
-      response.setHeader('content-type', 'text/html');
-      return response.end(page(command));
-    }
-    const file = path.join(options.build, path.basename(url));
-    if (!fs.existsSync(file)) {
-      response.statusCode = 404;
-      return response.end();
-    }
-    response.setHeader('content-type', types[path.extname(file)] || 'application/octet-stream');
-    fs.createReadStream(file).pipe(response);
-  });
-  return new Promise(done => server.listen(0, '127.0.0.1', () => done(server)));
-}
-
-function launch(engine) {
-  if (engine === 'webkit') return playwright.webkit.launch();
-  if (engine === 'firefox') {
-    return playwright.firefox.launch({headless: false,
-      firefoxUserPrefs: {'dom.webgpu.enabled': true, 'gfx.webgpu.ignore-blocklist': true}});
-  }
-  return playwright.chromium.launch({channel: engine, args: ['--enable-unsafe-webgpu']});
-}
-
 async function run(engine, command) {
-  const server = await serve(command);
+  const server = await serve(options.build, page(command));
   let browser, status = 'timeout';
   try {
     browser = await launch(engine);

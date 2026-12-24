@@ -17,5 +17,9 @@ target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_m
 if(NOT WIN32 AND NOT APPLE AND NOT MSVC)
   target_link_libraries(proteus_music_runtime PRIVATE m)
 endif()
+if(EMSCRIPTEN)
+  # The header knows no browser. Its Linux loader compiles, and finds no library (music is BC3).
+  target_compile_definitions(proteus_music_runtime PRIVATE linux=1)
+endif()
 set_property(TARGET proteus_music_runtime PROPERTY PROTEUS_SUNVOX_LIBRARY "${PROTEUS_SUNVOX_LIBRARY}")
 target_compile_options(proteus_music_runtime PRIVATE ${PROTEUS_WARNINGS})

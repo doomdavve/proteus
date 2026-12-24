@@ -33,3 +33,7 @@ void frame_pacer_init_vsync(FramePacer *pacer, int refresh_rate);
 double frame_pacer_next(FramePacer *pacer, double now);
 // Advances the chain from the monotonic time NOW and waits for the frame's deadline.
 void frame_pacer_wait(FramePacer *pacer, double now);
+// Call right after presenting. A browser shows frames and delivers input only while the program
+// waits, and takes back a frame that is not presented before the next wait. So there
+// frame_pacer_wait only notes the deadline and the waiting is done here; elsewhere this is empty.
+void frame_pacer_presented(void);

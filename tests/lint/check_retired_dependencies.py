@@ -3,7 +3,7 @@
 
 RE5 removed them (docs/RAYLIB_EXIT_PLAN.md). This checks C includes and platform macros, and names
 in the CMake files. Comments may still mention them. The browser build (docs/BROWSER_CLIENT_PLAN.md)
-may use Emscripten in the CMake files that select it and in C files named web_* or *_web.
+may use Emscripten in C files named web_* or *_web and in the CMake files that select them.
 """
 
 import argparse
@@ -16,7 +16,7 @@ DIRECTORIES = ("src", "apps", "tools", "tests", "prototypes", "cmake")
 INCLUDE = re.compile(
     r'^\s*#\s*include\s*[<"](?:[^">]*/)?((?:raylib|raymath|rlgl|glad|glfw3|emscripten|html5)\.h)[>"]')
 BROWSER = re.compile(r"emscripten|html5|^EM_", re.IGNORECASE)
-BROWSER_CMAKE = ("CMakeLists.txt", "cmake/Sdl3.cmake", "cmake/Web.cmake")
+BROWSER_CMAKE = re.compile(r"CMakeLists\.txt|(?:src|apps)/\w+/CMakeLists\.txt|cmake/(?:Sdl3|SunVox|Web)\.cmake")
 MACRO = re.compile(r"\b(__EMSCRIPTEN__|EM_(?:ASM|JS|ASYNC_JS)\w*)\b")
 CMAKE = re.compile(r"\b(raylib|glfw\w*|OpenGL|opengl32|EMSCRIPTEN)\b", re.IGNORECASE)
 
@@ -42,7 +42,7 @@ def check(root):
         for number, line in enumerate(text.splitlines(), 1):
             match = CMAKE.search(line) if cmake else INCLUDE.search(line) or MACRO.search(line)
             name = path.relative_to(root).as_posix()
-            browser = (name in BROWSER_CMAKE if cmake
+            browser = (BROWSER_CMAKE.fullmatch(name) if cmake
                        else path.stem.startswith("web_") or path.stem.endswith("_web"))
             if match and not (browser and BROWSER.search(match.group(1))):
                 problems.append(f"{path.relative_to(root)}:{number}: uses {match.group(1)}")
@@ -53,10 +53,12 @@ def self_test():
     rejected = (("src/a.c", '#include "raylib.h"\n'), ("src/a.h", "#include <GLFW/glfw3.h>\n"),
                 ("apps/a.c", "#ifdef __EMSCRIPTEN__\n#endif\n"),
                 ("tools/CMakeLists.txt", "target_link_libraries(a PRIVATE raylib)\n"),
+                ("tests/CMakeLists.txt", "if(EMSCRIPTEN)\nendif()\n"),
                 ("cmake/A.cmake", "if(EMSCRIPTEN)\nendif()\n"),
                 ("src/a_web.c", '#include "raylib.h"\n'),
                 ("CMakeLists.txt", "option(GLFW_BUILD_X11 \"\" ON)\n"))
     accepted = (("src/a_web.c", "#include <emscripten.h>\n"),
+                ("src/a/CMakeLists.txt", "if(EMSCRIPTEN)\nendif()\n"),
                 ("CMakeLists.txt", "if(EMSCRIPTEN)\nendif()\n"),
                 ("src/a.c", '// raylib.h\n#include "core/boat.h"\n'),
                 ("CMakeLists.txt", "# raylib is gone\nproject(a)\n"))
