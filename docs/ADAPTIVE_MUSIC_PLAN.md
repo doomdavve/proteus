@@ -2,7 +2,7 @@
 
 Status: AM3 and the host sound bank are implemented, user-accepted on audition WAVs, rebased onto `main` (`b938e7c`), and locally verified on macOS; ready to open PR for CI.
 Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and macOS verification; 13 new sound-bank voices, stereo BBD chorus bus, web bridge parity, docs, audition WAV renders + user acceptance, and post-rebase Debug/CTest verification on `feat/music-sound-bank`.
-Local: the [Acid Wake package](#acid-wake-port--2026-12-24) and its `acid-bass` voice; user listening is owed.
+Local: the [Acid Wake package](#acid-wake-port--2026-12-24) and its `acid-bass` voice and soundtrack choice; accepted by the user.
 Open: Windows MSVC CI/production admission, Emscripten/browser live Wasm compilation and playback, live game cue listening, and AM4–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
@@ -682,5 +682,12 @@ with solo renders of each part, on macOS (Apple Silicon, Debug):
 - A windowed `--demo` run with SDL's dummy audio driver started the `acid-wake` cue and moved to
   `race` at speed.
 
-Owed: the user's listening, in the audition tool and in play. Pitch slides and panning would need
-new engine features and are not planned.
+The user listened and accepted it the same day ("I like it!"). It is now the ACID WAKE choice of
+SETTINGS -> SOUNDTRACK and `--soundtrack acid-wake`, playing instead of any other cue, and is
+bundled with the game and the releases. Pitch slides and panning would need new engine features
+and are not planned.
+
+Checked for the choice on macOS, 2026-12-24: in Lofoten `--soundtrack acid-wake` started Acid Wake
+and `auto` still started Fjords (dummy audio driver); a GPU capture of the settings panel; 684 of
+687 `full` tests, the failures being intermittent `boat_net_enet` prediction checks. Native
+packages with the third music package have not been built.

@@ -22,10 +22,13 @@ static bool test_soundtrack_parsing(void)
     unsigned choice = 99;
     CHECK(boat_music_parse("auto", &choice) && choice == BOAT_MUSIC_AUTO);
     CHECK(boat_music_parse("off", &choice) && choice == BOAT_MUSIC_OFF);
-    // The retired fixed tracks are AUTO.
+    // The retired A little boat choice is AUTO.
     CHECK(boat_music_parse("a-little-boat", &choice) && choice == BOAT_MUSIC_AUTO);
-    choice = BOAT_MUSIC_OFF;
-    CHECK(boat_music_parse("acid-wake", &choice) && choice == BOAT_MUSIC_AUTO);
+    CHECK(boat_music_parse("acid-wake", &choice) && choice == BOAT_MUSIC_ACID_WAKE);
+    CHECK(boat_music_is_fixed(BOAT_MUSIC_ACID_WAKE));
+    CHECK(!boat_music_is_fixed(BOAT_MUSIC_AUTO) && !boat_music_is_fixed(BOAT_MUSIC_OFF));
+    CHECK(!strcmp(boat_music(BOAT_MUSIC_ACID_WAKE)->package, "plugins/music-acid-wake"));
+    CHECK(boat_music(BOAT_MUSIC_AUTO)->package && !boat_music(BOAT_MUSIC_OFF)->package);
     CHECK(!boat_music_parse("unknown", &choice));
     CHECK(!boat_music_parse(NULL, &choice));
     CHECK(!strcmp(boat_music(BOAT_MUSIC_AUTO)->id, "auto"));
@@ -65,6 +68,12 @@ static bool test_selection_precedence(void)
     d = boat_music_select_resolve(&in);
     CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && !d.retain_active_cue);
     CHECK(d.play_music && !d.pause_music && !d.mute_music && d.allow_sfx);
+
+    // A fixed track is chosen the same way.
+    in.user_choice = BOAT_MUSIC_ACID_WAKE;
+    d = boat_music_select_resolve(&in);
+    CHECK(d.mode == BOAT_MUSIC_MODE_ADAPTIVE && d.play_music);
+    in.user_choice = BOAT_MUSIC_AUTO;
 
     // 4. Auto retains the active cue across a failed reload.
     in.adaptive_state = BOAT_MUSIC_ADAPTIVE_RELOAD_FAILED;

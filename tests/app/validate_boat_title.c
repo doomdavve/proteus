@@ -579,25 +579,25 @@ static void check_soundtrack(void)
 {
     BoatTitleSettings saved, loaded;
     boat_title_defaults(&saved);
-    CHECK(saved.soundtrack == BOAT_MUSIC_AUTO && BOAT_MUSIC_COUNT == 2);
+    CHECK(saved.soundtrack == BOAT_MUSIC_AUTO && BOAT_MUSIC_COUNT == 3);
     for (unsigned choice = 0; choice < BOAT_MUSIC_COUNT; ++choice) {
         saved.soundtrack = choice;
         boat_title_save(&saved);
-        CHECK(file_contains(choice == BOAT_MUSIC_OFF ? "soundtrack=off\n" : "soundtrack=auto\n"));
+        char line[64];
+        snprintf(line, sizeof(line), "soundtrack=%s\n", boat_music(choice)->id);
+        CHECK(file_contains(line));
         boat_title_load(&loaded, NULL);
         CHECK(loaded.soundtrack == choice);
     }
 
-    // The fixed tracks of releases before RE4.3 load as AUTO and are saved so.
-    static const char *const retired[] = { "a-little-boat", "acid-wake" };
-    for (unsigned i = 0; i < 2; ++i) {
-        char text[64];
-        snprintf(text, sizeof(text), "name=before\nsoundtrack=%s\n", retired[i]);
-        load_text(&loaded, text);
-        CHECK(!strcmp(loaded.name, "before") && loaded.soundtrack == BOAT_MUSIC_AUTO);
-        boat_title_save(&loaded);
-        CHECK(file_contains("soundtrack=auto\n"));
-    }
+    // Releases before RE4.3 saved two fixed tracks: A little boat is now AUTO's, Acid Wake
+    // returned.
+    load_text(&loaded, "name=before\nsoundtrack=a-little-boat\n");
+    CHECK(!strcmp(loaded.name, "before") && loaded.soundtrack == BOAT_MUSIC_AUTO);
+    boat_title_save(&loaded);
+    CHECK(file_contains("soundtrack=auto\n"));
+    load_text(&loaded, "name=before\nsoundtrack=acid-wake\n");
+    CHECK(!strcmp(loaded.name, "before") && loaded.soundtrack == BOAT_MUSIC_ACID_WAKE);
     load_text(&loaded, "name=badmusic\nsoundtrack=bogus-track\n");
     CHECK(loaded.soundtrack == BOAT_MUSIC_AUTO);
 }

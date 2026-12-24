@@ -919,7 +919,8 @@ decoding cannot establish that.
 Superseded 2026-12-23 by [RE4.3a](RAYLIB_EXIT_PLAN.md): the native game plays SunVox music only,
 SOUNDTRACK is AUTO or OFF, and both XM tracks and their generators are gone. The Acid Wake XM is retired,
 and with it the listening tasks below; the track returned as the
-[music-acid-wake](../plugins/music-acid-wake/README.md) package on 2026-12-24. The rest of this section is history.
+[music-acid-wake](../plugins/music-acid-wake/README.md) package
+and soundtrack choice on 2026-12-24. The rest of this section is history.
 
 Ownership: this section retains the fixed-track baseline and its outstanding checks. New
 programmable music work belongs to the [adaptive plan](ADAPTIVE_MUSIC_PLAN.md); the

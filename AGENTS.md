@@ -76,7 +76,8 @@ playground for iterating on effects, timing, audio, and presentation.
 - `prototypes/NAME/`: throwaway programs started with `./studio new NAME "Question?"`, one question
   each. They need no tests or docs, stay out of the default build and CI, and production code, tools
   and tests never include or link them.
-- `plugins/music-audition` (A little boat, the default) and `plugins/music-fjords`: the game's
+- `plugins/music-audition` (A little boat, the default), `plugins/music-acid-wake` (a soundtrack
+  choice) and `plugins/music-fjords`: the game's
   music, copied to the build's and the releases' `assets/plugins/`.
 - `assets/samples/`: generated WAV samples; no program uses them now.
 - `tools/generate_audio.py`: deterministic generator for those samples.

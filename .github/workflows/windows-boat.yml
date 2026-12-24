@@ -236,7 +236,7 @@ jobs:
             if (-not (Test-Path $shaders -PathType Leaf)) {
               throw "Packaged SDL_GPU shaders are missing: $shaders"
             }
-            foreach ($music in @("music-audition", "music-fjords")) {
+            foreach ($music in @("music-audition", "music-acid-wake", "music-fjords")) {
               $score = Join-Path (Split-Path $exe) "assets/plugins/$music/main.lua"
               if (-not (Test-Path $score -PathType Leaf)) { throw "Packaged music is missing: $score" }
             }

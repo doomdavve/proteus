@@ -572,6 +572,46 @@ static bool plays(const WakeMusicController *ctrl, const BoatPluginMusic *music)
         && !strcmp(ctrl->active_music->package.digest, music->package.digest);
 }
 
+// A fixed track plays instead of every other cue, whatever order they arrive and leave in.
+static bool test_fixed_track(void)
+{
+    BoatPluginMusic *track = make_test_music("proteus.fixed", "fixed", 384, 31);
+    BoatPluginMusic *session = make_test_music("proteus.session", "session", 384, 32);
+    BoatPluginMusic *room = make_test_music("proteus.room", "room", 384, 33);
+    CHECK(track && session && room);
+    FakeBackend fake = { .available = true };
+    WakeMusicBackendOps ops = fake_ops(&fake);
+    WakeMusicController ctrl;
+    wake_music_controller_init(&ctrl,
+        &(WakeMusicControllerConfig) {
+            .user_choice = BOAT_MUSIC_ACID_WAKE,
+            .audio_device_ready = true,
+            .backend = &ops,
+        });
+    BoatMusicContext ctx = { .area = BOAT_MUSIC_AREA_HARBOUR, .focused = true };
+    wake_music_controller_set_session_music(&ctrl, session, 1, false);
+    CHECK(!ctrl.has_active_cue); // Nothing else starts while the track is still loading.
+    wake_music_controller_set_default_music(&ctrl, track);
+    CHECK(wake_music_controller_update(&ctrl, &ctx, 0.016).play_music && plays(&ctrl, track));
+
+    wake_music_controller_set_room_music(&ctrl, room);
+    wake_music_controller_set_session_music(&ctrl, room, 2, false);
+    CHECK(plays(&ctrl, track) && !ctrl.has_staged_music);
+    wake_music_controller_set_room_music(&ctrl, NULL);
+    wake_music_controller_set_session_music(&ctrl, NULL, 3, false);
+    CHECK(plays(&ctrl, track) && !ctrl.has_staged_music);
+    CHECK(wake_music_controller_update(&ctrl, &ctx, 0.016).play_music);
+
+    wake_music_controller_set_choice(&ctrl, BOAT_MUSIC_OFF);
+    CHECK(!wake_music_controller_update(&ctrl, &ctx, 0.016).play_music);
+    wake_music_controller_destroy(&ctrl);
+    fake_shutdown(&fake);
+    boat_plugin_music_release(room);
+    boat_plugin_music_release(session);
+    boat_plugin_music_release(track);
+    return true;
+}
+
 // Render past the next 384-tick boundary and let the controller see what the engine committed.
 static bool cross_boundary(WakeMusicController *ctrl, const BoatMusicContext *context)
 {
@@ -776,7 +816,7 @@ int main(int argc, char **argv)
 #endif
     }
     if (!test_selection_and_fallbacks() || !test_reload_undo_owner_and_context()
-        || !test_room_music_behavior() || !test_default_music())
+        || !test_room_music_behavior() || !test_default_music() || !test_fixed_track())
         return 1;
 #ifdef PROTEUS_TEST_SUNVOX_LIBRARY
     if (!test_live_sunvox_controller())

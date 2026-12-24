@@ -4,14 +4,14 @@ The boating game plays SunVox music only: Lua packages rendered live by the adap
 The four-minute demo and its “Below the surface”
 soundtrack were removed on 2026-10-25, and the fixed XM tracks A little boat and Acid Wake on
 2026-12-23, as were the dance study and its starter XM; they remain in the git history. Both tracks
-live on as packages: A little boat is the default and [Acid Wake](../plugins/music-acid-wake/README.md)
-plays with `--plugin plugins/music-acid-wake`.
+live on as packages: A little boat is the default and Acid Wake is a soundtrack choice.
 
 ## What the game plays
 
-SETTINGS → SOUNDTRACK on the title, or `--soundtrack auto|off`, chooses between AUTO (the default)
-and OFF. The choice is saved in `title.txt`, applies to single player and multiplayer, and is local
-to each listener. AUTO plays the first of these that exists:
+SETTINGS → SOUNDTRACK on the title, or `--soundtrack auto|acid-wake|off`, chooses between AUTO (the
+default), ACID WAKE and OFF. The choice is saved in `title.txt`, applies to single player and multiplayer, and is local
+to each listener. ACID WAKE plays [that track](../plugins/music-acid-wake/README.md) everywhere,
+instead of any room, plugin or world cue. AUTO plays the first of these that exists:
 
 1. the room's cue, resolved from a local package (`plugins/` in the working directory, else the
    bundled ones);
@@ -24,7 +24,7 @@ active cue; a cue that cannot be loaded leaves the default playing. If the defau
 itself cannot be loaded, the game prints one warning and stays silent, with engine and water sounds
 working. OFF always wins and also keeps those. Pausing or losing focus pauses the music.
 
-The build copies the two bundled packages to `assets/plugins/` beside the game, and the release
+The build copies the three bundled packages to `assets/plugins/` beside the game, and the release
 packagers put them in the same place, so the game finds them from any working directory. Rebuild
 after editing one, or pass its source with `--plugin`. A little boat consists of `boating-*` voices
 alone; `wake_music_controller_package_gain` sets such packages to the level the XM track had.

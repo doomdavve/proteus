@@ -89,7 +89,7 @@ add_custom_target(proteus_assets
           $<TARGET_FILE_DIR:wake_velocity>/assets
 )
 # The game's own music, where the packages have it too (tools/package_plugin_tools.py).
-foreach(package music-audition music-fjords)
+foreach(package music-audition music-acid-wake music-fjords)
   add_custom_command(TARGET proteus_assets POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/plugins/${package}
             $<TARGET_FILE_DIR:wake_velocity>/assets/plugins/${package})

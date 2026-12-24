@@ -5,11 +5,13 @@
 `assets/music/acid-wake.xm`, removed on 2026-12-23 and still in the git history (`e58c641e`).
 
 ```sh
-./build/wake_velocity --plugin plugins/music-acid-wake
+./build/wake_velocity --soundtrack acid-wake            # or SETTINGS -> SOUNDTRACK on the title
 ./build/music_audition plugins/music-acid-wake --live   # 1, 2 and 3 choose a mood
 ```
 
-The game's default music is unchanged, and the package is not copied to the releases.
+As a soundtrack choice it plays instead of any room, plugin or world cue. The build and the releases
+copy the package to `assets/plugins/`; rebuild after editing it, or pass this directory with
+`--plugin`.
 
 ## Moods
 
