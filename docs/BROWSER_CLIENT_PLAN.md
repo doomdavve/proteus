@@ -1,13 +1,13 @@
 # Browser client plan
 
 Status, 2026-12-24: BC0–BC5 are done. v0.0.34 is on Winterfell and GitHub Pages, and three browser engines and a
-native bot join the room from both. BC6 has begun: v0.0.34 stops at LOADING on an iPhone; fixed in the tree, not
-yet tried on a phone.
+native bot join the room from both. BC6 has begun: v0.0.34 stops at LOADING on an iPhone. With the
+fix in the tree the game runs on the user's iPhone; the touch title and controls are built, not yet tried on a phone.
 Open: Mouse steering is deferred until the user has a mouse, native and browser. Desktop Safari, a browser on another
 network, the relay, and the browser on Windows and Linux are untested.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: the user's iPhone opens a build with the fix; then the touch title and controls.
+Next: the user drives with the touch controls on the iPhone; then a release with them.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -270,8 +270,22 @@ Safari on iPhones has no pointer lock, and the page stopped with an error where 
 WebGPU. The page now leaves that out on phones, and says so if anything else goes wrong before the game runs.
 
 `node tests/web/play_phone.cjs` opens the page as an iPhone would, in WebKit without those functions. v0.0.34 fails it as
-the phone did; the fixed page reaches the title, and a tap opens SINGLE PLAYER. That says nothing yet about a real
-phone's WebGPU, memory or speed. There are no touch controls for driving, and the menu fills a small part of the screen.
+the phone did. The user opened the fixed page on the iPhone on 2026-12-24: "works!". Speed, sound and heat were not
+reported, and no Android phone has been tried.
+
+**Touch, 2026-12-24.** A page opened on a device whose main pointer is a finger starts the game with
+[`--touch-menu`](COMMAND_LINE.md#touch-screens). It brings back the [touch title](TOUCH_MENU_PLAN.md), and:
+
+- The picture fills the window at a whole scale, 2 sideways and 1 upright on an iPhone, and follows when it is turned.
+- Buttons in the picture (`wake_touch_controls.[ch]`) press the ordinary keys: LEFT, RIGHT, FORWARD, REVERSE and MENU,
+  and WATER, WAVE and TORPEDO in a deathmatch. Several fingers work at once, and a thumb can slide between two
+  buttons of a pair.
+- The pause menu has larger rows and leaves out steering, the list of keys and fullscreen.
+
+Checked on one M1 Max Mac in WebKit as an iPhone 15, both ways up: `play_phone.cjs` opens the title's panels, drives with
+two fingers and checks that both buttons go down and come up; a separate run fired the water cannon in a local
+deathmatch. The `touch_controls` test checks the layout for eleven window sizes, and what fingers press.
+Not there: typing a name or an address, the working harbour's keys, the cameras, map and other single keys, and tilting to steer.
 
 ## Decisions
 

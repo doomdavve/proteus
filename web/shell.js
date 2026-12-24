@@ -70,10 +70,16 @@ function passOnEscape() {
   }, true);
 }
 
+// Without any in the address, a phone or tablet gets the layout for fingers.
+function launchArguments() {
+  const given = new URLSearchParams(location.search).getAll('arg');
+  return given.length || !matchMedia('(pointer: coarse)').matches ? given : ['--touch-menu'];
+}
+
 var Module = {
   canvas,
   noInitialRun: true,
-  arguments: new URLSearchParams(location.search).getAll('arg'),
+  arguments: launchArguments(),
   print: text => console.log(text),
   printErr: text => console.warn(text),
   setStatus: text => {
