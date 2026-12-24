@@ -117,6 +117,21 @@ static const BoatMusicSunvoxCtl CTL_SUB_BASS[] = {
     { 19, 10000 },
 };
 
+// One saw through a resonant low-pass that falls during the note. F.freq is exponential, so 6000
+// opens to a few hundred hertz: the ringing band of the retired Acid Wake phrase samples.
+static const BoatMusicSunvoxCtl CTL_ACID_BASS[] = {
+    { 1, 1 },
+    { 8, 1000 },
+    { 9, 1 },
+    { 10, 6000 },
+    { 11, 1000 },
+    { 12, 1 },
+    { 13, 0 },
+    { 14, 205 },
+    { 15, 1 },
+    { 19, 0 },
+};
+
 static const BoatMusicSunvoxCtl CTL_FM_EPIANO[] = {
     { 1, 110 },
     { 3, 1 },
@@ -229,6 +244,8 @@ static const VoiceRecipe VOICE_RECIPES[BOAT_MUSIC_WAVE_COUNT] = {
         0, CTL_ARRAY(CTL_DRUM_KIT) },
     [BOAT_MUSIC_PUNCH_KICK] = { RECIPE_KICKER, "Kicker", 0, -1, 192, false, true, false, false, 0,
         CTL_ARRAY(CTL_PUNCH_KICK) },
+    [BOAT_MUSIC_ACID_BASS] = { RECIPE_ANALOG_GEN, "Analog generator", -12, -1, 96, false, true,
+        false, false, 0, CTL_ARRAY(CTL_ACID_BASS) },
 };
 
 _Static_assert(sizeof(VOICE_RECIPES) / sizeof(VOICE_RECIPES[0]) == BOAT_MUSIC_WAVE_COUNT,

@@ -235,9 +235,9 @@ engine in free boating; the cabin boat reaches about 25 knots on calm water; the
 15 m canal tour boat, about 8 knots, whose default camera sits 12 m farther back and 4 m higher.
 Courses retain
 the standard engine. Multiplayer assigns liveries
-by slot. `--soundtrack auto|off` selects local music (default `auto`): the
-room's, plugin's or world's own cue, else A little boat. The retired names `a-little-boat` and
-`acid-wake` still work as `auto`, with a notice. `--mouse-steering`
+by slot. `--soundtrack auto|acid-wake|off` selects local music (default `auto`): the
+room's, plugin's or world's own cue, else A little boat. `acid-wake` plays Acid Wake
+instead of any of those. The retired name `a-little-boat` still works as `auto`, with a notice. `--mouse-steering`
 starts with captured mouse steering. See [skins](BOAT_SKINS.md) and [music](MUSIC.md).
 
 ### Bundled packages

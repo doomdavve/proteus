@@ -1,7 +1,8 @@
 # Adaptive music and plugin authoring
 
-Status: AM3 and the 20-voice host sound bank are implemented, user-accepted on audition WAVs, rebased onto `main` (`b938e7c`), and locally verified on macOS; ready to open PR for CI.
+Status: AM3 and the host sound bank are implemented, user-accepted on audition WAVs, rebased onto `main` (`b938e7c`), and locally verified on macOS; ready to open PR for CI.
 Completed: AM0 local checks; AM1/AM2 accepted; AM3 asset transport, runtime/context, game/web integration, room refs, second package, and macOS verification; 13 new sound-bank voices, stereo BBD chorus bus, web bridge parity, docs, audition WAV renders + user acceptance, and post-rebase Debug/CTest verification on `feat/music-sound-bank`.
+Local: the [Acid Wake package](#acid-wake-port--2026-12-24) and its `acid-bass` voice and soundtrack choice; accepted by the user.
 Open: Windows MSVC CI/production admission, Emscripten/browser live Wasm compilation and playback, live game cue listening, and AM4–AM5.
 Done when: one plugin-authored cue transforms between recognisable moods in native/browser
 play, with safe loading/reload, measured costs and accepted musical results.
@@ -658,3 +659,35 @@ Unverified limits for this sound-bank milestone:
   the native `web_music_bridge` Node/C checks ran).
 - Windows MSVC CI build and test qualification (to be verified on PR CI).
 - Live game cue listening in `wake_velocity` (only offline audition WAV renders were listened to).
+
+## Acid Wake port — 2026-12-24
+
+The retired Acid Wake XM is now `plugins/music-acid-wake`, with three moods that each play 32 of
+its 64 bars; the [package guide](../plugins/music-acid-wake/README.md) has the arrangement and the
+differences from the XM. It added one host voice, `acid-bass`, appended to `BoatMusicWave` so that
+earlier wire values stay the same. An older build rejects a bank that names it.
+
+The original was rendered from its generator (`c15f9445^:tools/generate_acid_music.py`) and compared
+with solo renders of each part, on macOS (Apple Silicon, Debug):
+
+- Every onset and pitch of the chosen patterns is present, with none added (1,002, 1,330 and 1,448
+  notes; the pitches of the drum parts were not compared).
+- Part levels relative to the kick are within 1.3 dB of the original in all three moods.
+- Spectral centroid of the acid line: 262, 298 and 313 Hz, against 242, 291 and 332 Hz. The nearest
+  earlier voice, `sh101-bass`, gave 170 Hz.
+- At the game's fixed package gain the moods measure -22.5, -19.7 and -19.3 dBFS RMS; Fjords
+  measures -20.5 and -19.1.
+- `ctest --preset full`: 684 of 687 passed. `boat_net_enet.enet_loopback`, `.enet_lifecycle` and
+  `.mapped_rooms` fail intermittently, on unmodified `main` (`17f5a321`) as well.
+- A windowed `--demo` run with SDL's dummy audio driver started the `acid-wake` cue and moved to
+  `race` at speed.
+
+The user listened and accepted it the same day ("I like it!"). It is now the ACID WAKE choice of
+SETTINGS -> SOUNDTRACK and `--soundtrack acid-wake`, playing instead of any other cue, and is
+bundled with the game and the releases. Pitch slides and panning would need new engine features
+and are not planned.
+
+Checked for the choice on macOS, 2026-12-24: in Lofoten `--soundtrack acid-wake` started Acid Wake
+and `auto` still started Fjords (dummy audio driver); a GPU capture of the settings panel; 684 of
+687 `full` tests, the failures being intermittent `boat_net_enet` prediction checks. Native
+packages with the third music package have not been built.

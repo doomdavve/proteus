@@ -945,8 +945,9 @@ static void draw_menu(
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_MOUSE)
         hint = "REMEMBERED; ESC MENU OR M SWITCHES IN GAME";
     if (!hint && t->panel == PANEL_SETTINGS && t->selected == ROW_MUSIC)
-        hint = s->soundtrack == BOAT_MUSIC_OFF ? "OFF: ENGINE AND WATER ONLY"
-                                               : "AUTO: THE PLACE'S MUSIC, OR A LITTLE BOAT";
+        hint = s->soundtrack == BOAT_MUSIC_OFF      ? "OFF: ENGINE AND WATER ONLY"
+            : s->soundtrack == BOAT_MUSIC_ACID_WAKE ? "ACID TECHNO, EVERYWHERE"
+                                                    : "AUTO: THE PLACE'S MUSIC, OR A LITTLE BOAT";
     if (!hint && t->panel == PANEL_NORDIC)
         hint = nordic_hint(t->selected);
     if (!hint && t->panel == PANEL_GRAPHICS)

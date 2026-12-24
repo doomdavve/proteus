@@ -83,6 +83,10 @@ static void default_snapshot(void *context, BoatMusicEngineSnapshot *out)
 
 static const BoatPluginMusic *effective_owner(const WakeMusicController *c, WakeMusicOwner *owner)
 {
+    if (boat_music_is_fixed(c->user_choice)) { // default_music holds the chosen track.
+        *owner = WAKE_MUSIC_OWNER_DEFAULT;
+        return c->default_music;
+    }
     *owner = c->room_music ? WAKE_MUSIC_OWNER_ROOM
         : c->session_music ? WAKE_MUSIC_OWNER_SESSION
                            : WAKE_MUSIC_OWNER_DEFAULT;
@@ -180,9 +184,9 @@ static void sync_committed_revision(WakeMusicController *c)
     }
 }
 
-static bool auto_playback_permitted(const WakeMusicController *c)
+static bool playback_permitted(const WakeMusicController *c)
 {
-    return !c->no_audio && c->audio_device_ready && c->user_choice == BOAT_MUSIC_AUTO;
+    return !c->no_audio && c->audio_device_ready && c->user_choice != BOAT_MUSIC_OFF;
 }
 
 static bool backend_available(const WakeMusicController *c)
@@ -248,7 +252,7 @@ static void apply_owner_change(WakeMusicController *c, bool is_undo)
         return;
     }
 
-    if (!auto_playback_permitted(c) || !backend_available(c))
+    if (!playback_permitted(c) || !backend_available(c))
         return;
 
     if (!c->has_active_cue) {
@@ -464,7 +468,7 @@ void wake_music_controller_set_choice(WakeMusicController *controller, unsigned 
         return;
     controller->user_choice = next;
     controller->initial_failed_for_current_owner = false;
-    if (auto_playback_permitted(controller)) {
+    if (playback_permitted(controller)) {
         apply_owner_change(controller, false);
     } else {
         atomic_store_explicit(&controller->audio_enabled, false, memory_order_release);
@@ -477,7 +481,7 @@ void wake_music_controller_set_audio_device_ready(WakeMusicController *controlle
     if (!controller || !controller->initialized || controller->audio_device_ready == ready)
         return;
     controller->audio_device_ready = ready;
-    if (ready && auto_playback_permitted(controller))
+    if (ready && playback_permitted(controller))
         apply_owner_change(controller, false);
     else if (!ready)
         atomic_store_explicit(&controller->audio_enabled, false, memory_order_release);
@@ -522,7 +526,8 @@ void wake_music_controller_set_default_music(
     BoatPluginMusic *retained = boat_plugin_music_retain((BoatPluginMusic *)music);
     boat_plugin_music_release(controller->default_music);
     controller->default_music = retained;
-    if ((!controller->room_music && !controller->session_music) || !controller->has_active_cue)
+    if (boat_music_is_fixed(controller->user_choice)
+        || (!controller->room_music && !controller->session_music) || !controller->has_active_cue)
         apply_owner_change(controller, false);
 }
 

@@ -28,7 +28,8 @@ void wake_music_init(
     WakeMusic *music, const ProteusSdlAudio *device, unsigned user_choice, bool no_audio);
 void wake_music_close(WakeMusic *music);
 
-// The bundled cue for when neither a session nor a room has one; set it after those.
+// The bundled cue for when neither a session nor a room has one, or the chosen fixed track; set it
+// after those.
 void wake_music_set_default_music(WakeMusic *music, const BoatPluginMusic *default_music);
 void wake_music_set_session_music(
     WakeMusic *music, const BoatPluginMusic *session_music, uint64_t owner_epoch, bool is_undo);

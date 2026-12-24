@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "format": "proteus.synth-bank",
+  "voices": [
+    {
+      "id": "river-kick",
+      "wave": "punch-kick",
+      "attack_ms": 4,
+      "release_ms": 40,
+      "polyphony": 2
+    },
+    {
+      "id": "warehouse-clap",
+      "wave": "drum-kit",
+      "attack_ms": 4,
+      "release_ms": 40,
+      "polyphony": 2
+    },
+    {
+      "id": "closed-hat",
+      "wave": "drum-kit",
+      "attack_ms": 4,
+      "release_ms": 20,
+      "polyphony": 4
+    },
+    {
+      "id": "open-hat",
+      "wave": "drum-kit",
+      "attack_ms": 4,
+      "release_ms": 60,
+      "polyphony": 2
+    },
+    {
+      "id": "acid-line",
+      "wave": "acid-bass",
+      "attack_ms": 4,
+      "release_ms": 16,
+      "polyphony": 2
+    },
+    {
+      "id": "acid-accent",
+      "wave": "acid-bass",
+      "attack_ms": 4,
+      "release_ms": 16,
+      "polyphony": 2
+    },
+    {
+      "id": "acid-echo",
+      "wave": "acid-bass",
+      "attack_ms": 4,
+      "release_ms": 30,
+      "polyphony": 2
+    },
+    {
+      "id": "minor-ninth",
+      "wave": "sine",
+      "attack_ms": 4,
+      "release_ms": 260,
+      "polyphony": 4
+    }
+  ]
+}

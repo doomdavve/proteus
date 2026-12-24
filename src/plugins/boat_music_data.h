@@ -40,6 +40,7 @@ typedef enum {
     BOAT_MUSIC_WARM_ORGAN,
     BOAT_MUSIC_DRUM_KIT,
     BOAT_MUSIC_PUNCH_KICK,
+    BOAT_MUSIC_ACID_BASS, // Appended: the plugin wire carries these values.
     BOAT_MUSIC_WAVE_COUNT
 } BoatMusicWave;
 

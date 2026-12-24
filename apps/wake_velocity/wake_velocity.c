@@ -154,7 +154,7 @@ static void usage(void)
     cli_usage_line(stdout, "--skin NAME", "sweden|finland|denmark|norway|explorer|cabin|grodan");
     cli_usage_line(stdout, "", "default sweden; explorer and cabin have their own engines");
     cli_usage_line(stdout, "--soundtrack NAME",
-        "auto|off (default auto: this place's music, else A little boat)");
+        "auto|acid-wake|off (default auto: this place's music, else A little boat)");
     cli_usage_line(stdout, "--mouse-steering", "Start with captured mouse steering");
     cli_usage_line(stdout, "--plugin DIR", "Solo voyage or working harbour from a Lua plugin");
     cli_usage_line(stdout, "", "Saves reload; F5 reload, F6 undo, F7 apply migration/restart");
@@ -781,9 +781,6 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
     fprintf(stderr, "%s\n", study_failure);
     return false;
 }
-
-// What AUTO plays without a room, plugin or world cue: A little boat.
-#define WAKE_DEFAULT_MUSIC_PACKAGE "plugins/music-audition"
 
 // Load the music package bundled at PACKAGE in the assets, which may be NULL. Returns a retained
 // BoatPluginMusic* for the caller to release, or NULL on absence or failure (missing music never
@@ -1960,7 +1957,9 @@ static int study(int argc, char **argv)
             wake_music_set_session_music(&wake_music, world_music, 1, false);
     }
     if (soundtrack != BOAT_MUSIC_OFF && sound.device.device) {
-        default_music = load_music(WAKE_DEFAULT_MUSIC_PACKAGE);
+        default_music = load_music(boat_music(soundtrack)->package);
+        if (!default_music && soundtrack != BOAT_MUSIC_AUTO)
+            default_music = load_music(boat_music(BOAT_MUSIC_AUTO)->package);
         wake_music_set_default_music(&wake_music, default_music);
     }
     double accumulator = 0;

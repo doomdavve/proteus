@@ -727,7 +727,7 @@ static bool test_fixtures_transition_live(int argc, char **argv)
 
 static bool test_sound_bank_voices_schedule(void)
 {
-    static const char *const new_waves[13] = {
+    static const char *const new_waves[14] = {
         "juno-pad",
         "juno-strings",
         "sh101-bass",
@@ -741,6 +741,7 @@ static bool test_sound_bank_voices_schedule(void)
         "warm-organ",
         "drum-kit",
         "punch-kick",
+        "acid-bass",
     };
     const char *src
         = "return { free={version=1}, music={version=1,cue='bank-check',bank='instruments',"
@@ -753,7 +754,7 @@ static bool test_sound_bank_voices_schedule(void)
     BoatMusicScheduler sched;
     CHECK(boat_music_scheduler_init(&sched));
     BoatPluginDiagnostic diag;
-    for (unsigned i = 0; i < 13; i++) {
+    for (unsigned i = 0; i < 14; i++) {
         char bank[256], bank_sha[65];
         snprintf(bank, sizeof(bank),
             "{\"version\":1,\"format\":\"proteus.synth-bank\",\"voices\":[{\"id\":\"keys\","

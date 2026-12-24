@@ -48,6 +48,8 @@ proteus_web_program(wake_velocity shaders/sdl/generated fonts textures title)
 target_link_options(wake_velocity PRIVATE "SHELL:--exclude-file *.dxil --exclude-file *.msl --exclude-file *.spv")
 foreach(file IN ITEMS assets/worlds/worlds.txt
     plugins/music-audition/plugin.json plugins/music-audition/main.lua plugins/music-audition/bank.json
+    plugins/music-acid-wake/plugin.json plugins/music-acid-wake/main.lua
+    plugins/music-acid-wake/bank.json
     plugins/music-fjords/plugin.json plugins/music-fjords/main.lua plugins/music-fjords/bank.json)
   string(REGEX REPLACE "^assets/" "" name ${file})
   target_link_options(wake_velocity PRIVATE

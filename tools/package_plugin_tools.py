@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ("plugin_author.py", "plugin_schema.py", "plugin_workspace.py", "plugin_anchors.json")
 EXAMPLES = ("langedrag", "river-sprint", "shelter-tour", "harbor-life", "basin-free",
             "outer-free", "archipelago-free", "time-trial", "deathmatch", "harbor-room", "harbor-race")
-MUSIC = ("music-audition", "music-fjords")  # Played by the game itself; also proteus_assets.
+# Played by the game itself; also proteus_assets.
+MUSIC = ("music-audition", "music-acid-wake", "music-fjords")
 
 
 def install(authoring, worker, worker_path, game_path, plugins, package, version):

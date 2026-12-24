@@ -3,13 +3,15 @@
 The boating game plays SunVox music only: Lua packages rendered live by the adaptive music engine.
 The four-minute demo and its “Below the surface”
 soundtrack were removed on 2026-10-25, and the fixed XM tracks A little boat and Acid Wake on
-2026-12-23, as were the dance study and its starter XM; they remain in the git history.
+2026-12-23, as were the dance study and its starter XM; they remain in the git history. Both tracks
+live on as packages: A little boat is the default and Acid Wake is a soundtrack choice.
 
 ## What the game plays
 
-SETTINGS → SOUNDTRACK on the title, or `--soundtrack auto|off`, chooses between AUTO (the default)
-and OFF. The choice is saved in `title.txt`, applies to single player and multiplayer, and is local
-to each listener. AUTO plays the first of these that exists:
+SETTINGS → SOUNDTRACK on the title, or `--soundtrack auto|acid-wake|off`, chooses between AUTO (the
+default), ACID WAKE and OFF. The choice is saved in `title.txt`, applies to single player and multiplayer, and is local
+to each listener. ACID WAKE plays [that track](../plugins/music-acid-wake/README.md) everywhere,
+instead of any room, plugin or world cue. AUTO plays the first of these that exists:
 
 1. the room's cue, resolved from a local package (`plugins/` in the working directory, else the
    bundled ones);
@@ -22,7 +24,7 @@ active cue; a cue that cannot be loaded leaves the default playing. If the defau
 itself cannot be loaded, the game prints one warning and stays silent, with engine and water sounds
 working. OFF always wins and also keeps those. Pausing or losing focus pauses the music.
 
-The build copies the two bundled packages to `assets/plugins/` beside the game, and the release
+The build copies the three bundled packages to `assets/plugins/` beside the game, and the release
 packagers put them in the same place, so the game finds them from any working directory. Rebuild
 after editing one, or pass its source with `--plugin`. A little boat consists of `boating-*` voices
 alone; `wake_music_controller_package_gain` sets such packages to the level the XM track had.
@@ -45,7 +47,8 @@ The [documentation index](README.md#music-plan-ownership) maps plan ownership. T
 plugin-authored cues whose moods respond to boating context. The [AM0 report](MUSIC_AM0.md)
 records the original engineering probes and the [draft plugin contract](MUSIC_PLUGIN_V1_PROPOSAL.md).
 [A little boat](../plugins/music-audition/README.md),
-[Night Harbour](../plugins/music-night-harbour/README.md) and
+[Night Harbour](../plugins/music-night-harbour/README.md),
+[Acid Wake](../plugins/music-acid-wake/README.md) and
 [Fjords](../plugins/music-fjords/README.md) (adapting *"Fjords"* by Pip Malt, CC BY) run through
 `music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`; launching a Lofoten
 world pack (`--world lofoten` or `--world-pack .../lofoten/world.pack`) also loads `Fjords`
@@ -160,7 +163,7 @@ saved preference or production plugin API is changed by running it.
 
 ### Host sound-bank voices and authoring
 
-`proteus.synth-bank` exports 20 host-owned voices (`wave`) across five families. Each voice takes
+`proteus.synth-bank` exports 21 host-owned voices (`wave`) across six families. Each voice takes
 `attack_ms` (`4..500`), `release_ms` (`10..2000`), and `polyphony` (`1..4`, sum `<= 32` across
 at most 8 voices), except `boating-*` recipes which require fixed `12`/`75`/`12` ms attack and
 `10` ms release metadata:
@@ -173,6 +176,7 @@ at most 8 voices), except `boating-*` recipes which require fixed `12`/`75`/`12`
 | Analog synth (dry) | `sh101-bass`, `analog-lead`, `sub-bass` | Dry | Focused mono-like bass, lead, and sub without chorus smear; cutoff `400..14000 Hz`. |
 | FM synth | `fm-epiano`, `fm-bell`, `warm-organ` | Stereo chorus | Velocity-responsive EP, bell chimes, and organ with stereo BBD width; cutoff `400..14000 Hz`. |
 | FM synth (dry) | `fm-bass` | Dry | Tight percussive FM bass; cutoff `400..14000 Hz`. |
+| Acid bass (dry) | `acid-bass` | Dry | One saw through a resonant low-pass that falls during each note; short gates (`4` ms attack, about `16` ms release) and a brighter second part for accents give a 303-style line; cutoff `400..14000 Hz`. |
 | Percussion | `drum-kit`, `punch-kick` | Dry | `drum-kit` (`DrumSynth`) maps pitch classes per octave; `punch-kick` (`Kicker`) is a dedicated kick drum; cutoff `400..14000 Hz`. |
 
 Authoring tips:
@@ -181,14 +185,14 @@ Authoring tips:
   kick/bass, `E..F#` (`4..6`) = hi-hat (`E`/`F` longer open hat, `F#` shorter/tighter closed
   hat), `G..B` (`7..11`) = snare. Higher octaves shift pitch and decay.
 - **`brightness` (`0..1`)**: controls each part's per-voice low-pass `Filter` cutoff exponentially
-  (`400..8000 Hz` on basic oscillators, `400..14000 Hz` on `boating-*` and all 13 sound-bank
+  (`400..8000 Hz` on basic oscillators, `400..14000 Hz` on `boating-*` and all 14 sound-bank
   voices) and smooths during mood transitions. Keep `brightness` around `0.35..0.65` for pads and
   keys, raising it on plucks, leads, brass, and drums in higher-energy moods.
 - **Polyphony and transitions**: keep `release_ms` short enough (`40..240 ms` on arps/bass/drums,
   `250..650 ms` on pads/strings/keys) or size `polyphony` up to `4` so decaying tails do not exceed
   a voice's polyphony across `transition_ticks` mood switches.
 - **Dry vs chorus layering**: anchor low end and leads with dry voices (`sub-bass`, `sh101-bass`,
-  `fm-bass`, `analog-lead`, `drum-kit`, `punch-kick`) and reserve the shared stereo BBD chorus bus
+  `fm-bass`, `acid-bass`, `analog-lead`, `drum-kit`, `punch-kick`) and reserve the shared stereo BBD chorus bus
   (`juno-pad`, `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`, `fm-bell`, `warm-organ`)
   for harmonic and melodic width.
 
