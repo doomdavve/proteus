@@ -237,7 +237,9 @@ were published by hand; downloads, deployment, directory, page version and nativ
 functions of `cut_release.py`. `play_hosted.cjs` joined the room from `https://wake.davve.net/` in Chromium 156,
 WebKit 27.2 and Firefox 157: about 255 snapshots in 8 s, no decode errors, 20 ms, connected directly without the relay.
 
-Limits: GitHub Pages still has v0.0.33, which this room refuses, until `pages.yml` is on `main` and is run for v0.0.34.
+GitHub Pages got v0.0.34 the same day through `pages.yml`, and passed the same run.
+
+Limits: on an iPhone the page stays at LOADING ([BC6](BROWSER_CLIENT_PLAN.md#bc6-phones--begun-2026-12-24)).
 The Mac package has run only on that Mac. The page's `build.txt` says "Uncommitted changes: True" because the build
 kept Emscripten inside the checkout; the source was the tag's (fixed after the release). Not tested: a join through the
 relay, a browser on another network, human play in the hosted room.

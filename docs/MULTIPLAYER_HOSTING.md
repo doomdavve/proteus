@@ -20,8 +20,7 @@ A round starts when two players join. There is no room token or player account r
 - On the home LAN, the native address `10.0.21.3:24680` bypasses router hairpin NAT.
 
 The `wake_velocity` role in `davve-srv` builds the server from the tag and publishes the release's web package.
-GitHub Pages serves the same package and uses the same directory and room. (On 2026-12-24 it still had v0.0.33, which
-cannot join; see the release evidence.)
+GitHub Pages serves the same package and uses the same directory and room.
 Both launchers include public STUN. The public `wake.davve.net` hostname avoids the VPN's
 private `*.winterfell.davve.net` DNS override. Native v0.0.20 includes the connection fix;
 the v0.0.18 connection limitation described in the historical notes no longer applies.
