@@ -161,7 +161,7 @@ def download(root, args, commit):
         raise RuntimeError('Release is still a draft')
     run('gh', 'release', 'download', args.tag, '--dir', args.output, '--clobber', cwd=root)
     checksums = {}
-    for platform in ('macos-arm64', 'windows-x64'):
+    for platform in ('macos-arm64', 'windows-x64', 'web'):
         archive = args.output / f'wake_velocity-{args.tag}-{platform}.zip'
         checksums[archive.name] = verify_archive(archive, args.tag, commit)
     return release['url'], checksums
@@ -204,6 +204,9 @@ def verify(root, args, commit):
         raise RuntimeError('Winterfell is missing from the public server directory')
     if (room['protocol'], room['physics']) != (protocol, physics):
         raise RuntimeError(f'Directory mismatch: {room}')
+    page = run('curl', '-fsS', '--max-time', '30', HOSTED + 'build.txt')
+    if page.splitlines()[:2] != [f'Version: {args.tag}', f'Commit: {commit}']:
+        raise RuntimeError(f'The hosted page is another version: {page}')
     native = run(root / 'build/boat_bot', '--connect', room['native'], '--name',
                  'release-check', '--predict', '--seconds', '5',
                  log=args.output / 'native.log', timeout=30)

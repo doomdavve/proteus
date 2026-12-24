@@ -1,9 +1,8 @@
 # Winterfell internet room
 
-**The browser client is no longer built (RE5.2, 2026-12-23).** The hosted and GitHub Pages copies are
-v0.0.33 and stay as they are. The `wake_velocity` role in `davve-srv` still builds that client from
-the release tag and must drop those steps before the next deployment (see
-[releases](RELEASES.md)). Browser details below describe the deployment as it runs now.
+**The next deployment changes how the page gets there (BC5, 2026-12-24, not yet used).** The `wake_velocity` role in
+`davve-srv` downloads the release's web ZIP instead of building the page (see [releases](RELEASES.md)). Until then the
+hosted and GitHub Pages copies stay at v0.0.33. Browser details below describe the deployment as it runs now.
 
 The Winterfell deployment runs released **v0.0.26**, commit
 `ab01d92daeb8d31470bd1ebbba0fd11ecda1aa06`, with the optional WebRTC transport enabled.
