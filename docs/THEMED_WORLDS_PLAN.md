@@ -6,8 +6,8 @@ and [Saltvik village](SALTVIK_PLAN.md). The wider milestone remains open.
 pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
-**Next** — Review the [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) with the user before
-choosing the next TW4 task.
+**Next** — The user drives the [living slopes trial](#tw4-living-slopes-trial-2026-12-24) and says
+what to spread, change or drop. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 
@@ -54,7 +54,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
 | TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, liked by the user, see [TW4a-3 result](#tw4a-3-result-2026-12-03). Part 4 (contact line) done 2026-12-14, accepted as not blocking by the user, see [TW4a-4 result](#tw4a-4-result-2026-12-14) |
-| TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | |
+| TW4 | Slope colours, softer colour edges, stilt cabins, drying racks, own place names | CPU/GPU captures, user drive | Trial of slopes, birches and one homestead built 2026-12-24, user drive owed, see [trial](#tw4-living-slopes-trial-2026-12-24) |
 | TW4b | Chase camera against terrain: reuse GH2's pose-only arm sampling in `boat_camera` (`src/render/boat_view.c`) to pull the eye in front of land, not only under decks. The user has seen the clipping in other locations too; not a big problem | No eye inside rock at the TW2d B start; bridges unchanged; user drive | Implemented 2026-12-02 for generated worlds, see [TW4b result](#tw4b-result-2026-12-02); user drive owed |
 | TW-R | Register Lofoten so the title offers it (user request 2026-12-14: the worlds were not reachable from the title). Commit the bake's `world.pack` under `assets/worlds/lofoten/` and add it to `assets/worlds/worlds.txt`; rebake it whenever the recipe changes | `tools/world_registry.py --build build` accepts it; `--world lofoten` and `--title-start lofoten` load it; full CTest | Done 2026-12-14, see [TW-R result](#tw-r-result-2026-12-14); a human title pick is owed |
 | TW5 | GPU frame times (user saw 2-3 ms on F3), full CTest, closing step into `PROCEDURAL_WORLD.md` | Budget met, spec updated | |
@@ -477,6 +477,33 @@ so the shore now changes no more than the water does without it. `ctest -L quick
 unseen by eye; the user's drive decides.
 
 **User's word (2026-12-14).** After driving the steadied version: "Ok, this is good enough to not block work". Not a final look; the wave-born foam may get tuning later.
+
+## TW4 living slopes trial (2026-12-24)
+
+The user finds the mountains short of detail and possibly too pointy, and wants them inviting, "a
+place you can be", as magical as the Gothenburg waterfront. They agreed to this order: surface,
+trees, signs of life, better shapes. The trial builds a piece of each on `feat/lofoten-living-slopes`:
+
+- **Surface** and **birches** cover all of Lofoten.
+- **Massif**: ridge 10 of the recipe, at the head of the Saltvik fjord, is broad and flat-topped
+  (`top_m` 72). The other ridges keep their crests.
+- **Homestead**: one red cabin above the cove at the massif's foot, lit in the evening.
+
+The [world guide](PROCEDURAL_WORLD.md) describes how they work.
+
+**Checked** (macOS, M1 Max, Debug, GPU): stills of six views at low and high resolution, and at 19:00
+and 21:30. Captures of `outer` and `basin` have the same pixels as `main`. In 900-frame drives without
+frame pacing, median frame intervals were 8.2–8.3 ms before and after at low and high resolution. The
+display still held them to 120 Hz, so this shows no loss but not the remaining headroom.
+
+`ctest --preset full` passed 691 of 691. The world-generation lane passed all 8 tests, with
+`lofoten_bake` rerun alone after its pinned counts of raised land were updated for the massif.
+
+**Limits.** Looks in motion are for the user to judge: over 0.1 s the land changes about 3.5 times as
+much as the plain land did, and far birches are only a pixel or two. Shadows of birches are left out
+of the far shadow map. No other GPU, Windows or browser was run.
+
+**Not in the trial.** Sheep, a waterfall, chimney smoke, cairns, more homesteads and more massifs.
 
 ## Deferred
 
