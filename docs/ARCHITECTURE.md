@@ -139,7 +139,8 @@ Windows, SunVox with its `docs/license/` files, the fonts and the OpenStreetMap 
   [Linux guide](LINUX_BUILD.md).
 - **Not supported:** OpenGL on any platform, Windows arm64 and XM music.
 - **Browser:** there is no browser client, and releases go out without one. SDL 3.4.22 has no
-  browser driver for `SDL_GPU`, so a new client needs WebGPU support and its own plan.
+  browser driver for `SDL_GPU`, so a new client waits for the
+  [browser client plan](BROWSER_CLIENT_PLAN.md).
 
 ### Comparing images
 

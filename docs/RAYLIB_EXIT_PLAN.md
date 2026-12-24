@@ -988,7 +988,7 @@ plus a bounded browser proof (or an explicit separate decision) before migrating
 and explicitly reconcile `tools/cut_release.py` and Winterfell (`wake.davve.net`) browser-client
 coupling before dropping raylib from web builds.
 
-Upstream state to track, checked 2026-12-22 (nothing here has been built or tested by us):
+Upstream state as of 2026-12-22, superseded by the test in the [browser client plan](BROWSER_CLIENT_PLAN.md#bc0-is-sdl-ready--2026-12-24):
 
 - **SDL 3.6.0** ([milestone](https://github.com/libsdl-org/SDL/milestone/32)): first stable release
   with the WebGPU backend, merged to `main` on 2026-11-28
@@ -1279,7 +1279,7 @@ history, attribution, and the browser text that `PLUGIN_API.md` marks as describ
 | Xcode Instruments Metal GPU trace, GPU-time ceilings | [Graphics overhaul](GRAPHICS_OVERHAUL_PLAN.md) |
 | `lofoten_bake` gives other routes on Linux | Procedural world, [open loops](README.md#open-loops) |
 | `davve-srv` role still builds the browser client; old `deploy/` playbook | [Releases](RELEASES.md) |
-| New browser client; whether to keep the isolated objective worker, `PROTEUS_WEBRTC` and the browser fields of `plugin_author.py capabilities` | Browser client, [open loops](README.md#open-loops); its plan is not written yet |
+| New browser client; whether to keep the isolated objective worker, `PROTEUS_WEBRTC` and the browser fields of `plugin_author.py capabilities` | Browser client, [browser client plan](BROWSER_CLIENT_PLAN.md) |
 
 The original step definitions follow.
 
