@@ -174,6 +174,11 @@ SDL_GPUShader *gpu_sdl_create_shader_bundle(GpuSdlDevice *device, GpuSdlShaderId
         format = SDL_GPU_SHADERFORMAT_DXIL;
         filename = meta->dxil_file;
         entrypoint = meta->dxil_entrypoint;
+    } else if ((device->info.shader_formats & GPU_SDL_SHADER_WGSL) != 0 && meta->wgsl_file
+        && meta->wgsl_size > 0) {
+        format = SDL_GPU_SHADERFORMAT_WGSL;
+        filename = meta->wgsl_file;
+        entrypoint = meta->wgsl_entrypoint;
     } else {
         write_error_buf(device->error, sizeof(device->error),
             "no compatible shader payload in bundle for device", meta->name);
@@ -438,8 +443,8 @@ GpuSdlDevice *gpu_sdl_device_create(
         memcpy(device->shader_dir, cfg.shader_dir, len + 1u);
     }
 
-    SDL_GPUShaderFormat requested_formats
-        = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL;
+    SDL_GPUShaderFormat requested_formats = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV
+        | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_WGSL;
     device->gpu = SDL_CreateGPUDevice(requested_formats, cfg.debug_mode, NULL);
     if (!device->gpu) {
         write_error_buf(error_buf, error_size, "SDL_CreateGPUDevice", SDL_GetError());
@@ -460,6 +465,11 @@ GpuSdlDevice *gpu_sdl_device_create(
     if (driver) {
         snprintf(device->info.driver, sizeof(device->info.driver), "%s", driver);
     }
+    // SDL waits for a frame when this many submissions are unfinished. Firefox can report finished
+    // work as late as 100 ms, and with SDL's default of two that wait then stops every frame.
+    if (strcmp(device->info.driver, "webgpu") == 0) {
+        (void)SDL_SetGPUAllowedFramesInFlight(device->gpu, 3);
+    }
     SDL_PropertiesID props = SDL_GetGPUDeviceProperties(device->gpu);
     const char *dev_name = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown");
     if (dev_name) {
@@ -474,6 +484,9 @@ GpuSdlDevice *gpu_sdl_device_create(
     }
     if (supported & SDL_GPU_SHADERFORMAT_DXIL) {
         device->info.shader_formats |= GPU_SDL_SHADER_DXIL;
+    }
+    if (supported & SDL_GPU_SHADERFORMAT_WGSL) {
+        device->info.shader_formats |= GPU_SDL_SHADER_WGSL;
     }
 
     device->color_format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;

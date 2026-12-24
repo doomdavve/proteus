@@ -25,18 +25,17 @@ completed. Tag publication does not automatically upgrade the room. Complete eac
 directory reports the deployed server's compatibility to Pages and Winterfell clients.
 
 The **Release Wake Velocity** workflow builds and tests the Apple Silicon Mac app
-and Windows x64 package for the same version tag, then attaches both ZIPs and their
+and Windows x64 packages and the web package for the same version tag, then attaches the ZIPs and their
 SHA-256 files to a GitHub Release. Downloads from Releases do not require navigating
 Actions artifacts and are not subject to their 30-day retention policy.
 
-**Releases carry no browser client since RE5.2 (2026-12-23).** The published v0.0.33 pages stay online as
-they are. A room on a newer protocol or physics revision refuses them.
+**Releases carry the browser client again (BC5, 2026-12-24, not yet used).** The web ZIP is a third asset, built by
+`web.yml`. GitHub Pages publishes it for every tag without a prerelease suffix, and the `wake_velocity` role in
+`davve-srv` publishes the same ZIP on Winterfell. Until the next release both sites stay at v0.0.33.
 
-**The next release is still blocked by hosting:** the `wake_velocity` role in `davve-srv` builds the
-browser client from the release tag, from files RE5.2 removed (`web/emsdk-version`, the `web` target,
-raylib's sources). It must drop those steps first, keeping `servers.json`, which the game's server
-list reads. `tools/cut_release.py --check` does not notice this. Windows and Linux are also untested
-with SDL.
+**Before the next release,** merge the `davve-srv` branch `feat/wake-web-package`: the role on its `main` still builds
+the page from files that RE5.2 removed, and `tools/cut_release.py --check` does not notice. The SDL3 game has not been
+opened on a real Windows or Linux desktop.
 
 ## Publish a version
 
@@ -69,13 +68,13 @@ A full run:
 
 1. Configures the source worktree's `build/` as Debug with GPU tests off, builds all targets
    (including the matching native bot), and runs `ctest --preset full` (not the `worldgen` lane).
-2. Creates/pushes the immutable tag, waits for native publication, downloads both
+2. Creates/pushes the immutable tag, waits for native publication, downloads the three
    ZIPs and verifies SHA-256, ZIP integrity and embedded version/commit.
 3. Commits and pushes the hosting version pin, then fast-forwards its private remote baseline
    (`main` by default, configurable with `--hosting-branch`) before running the ordinary
    Winterfell role. Only pin changes may be ahead of that baseline; unrelated hosting work
    must be merged first. Concurrent pushes fail without force or automatic rebasing.
-4. Verifies room/relay health, deployed source commit, directory protocol/physics and native joining with a consistent final state and
+4. Verifies room/relay health, deployed source commit, directory protocol/physics, the hosted page's version and native joining with a consistent final state and
    zero decode errors.
 
 Logs, checksums and `verification.json` go under

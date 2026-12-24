@@ -17,5 +17,10 @@ target_link_libraries(proteus_music_runtime PUBLIC proteus_music_voice proteus_m
 if(NOT WIN32 AND NOT APPLE AND NOT MSVC)
   target_link_libraries(proteus_music_runtime PRIVATE m)
 endif()
+if(EMSCRIPTEN)
+  # The SDK's Wasm library is a program of its own, which the page loads.
+  target_sources(proteus_music_runtime PRIVATE boat_music_sunvox_web.c)
+  target_compile_definitions(proteus_music_runtime PRIVATE SUNVOX_STATIC_LIB=1)
+endif()
 set_property(TARGET proteus_music_runtime PROPERTY PROTEUS_SUNVOX_LIBRARY "${PROTEUS_SUNVOX_LIBRARY}")
 target_compile_options(proteus_music_runtime PRIVATE ${PROTEUS_WARNINGS})

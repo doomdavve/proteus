@@ -1,0 +1,6 @@
+{
+  "name": "proteus-browser-checks",
+  "private": true,
+  "description": "Drives the browser build in Chromium, WebKit and Firefox (docs/BROWSER_CLIENT_PLAN.md)",
+  "dependencies": { "playwright-core": "1.64.0" }
+}

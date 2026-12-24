@@ -39,7 +39,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   wake_velocity_music_controller.c wake_velocity_music_controller.h
   wake_velocity_music.c wake_velocity_music.h
   wake_velocity_sound.c wake_velocity_sound.h
-  wake_velocity_music_platform.h
+  wake_velocity_music_platform.h wake_velocity_assets.h
   wake_velocity_lighting_review.c wake_velocity_lighting_review.h
   wake_velocity_work.h wake_velocity_worlds.h wake_velocity_app.h
   wake_velocity_controls.h
@@ -49,14 +49,16 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_frame_pacer
   proteus_boat_audio
   proteus_work_save proteus_music_runtime proteus_image proteus_file proteus_host_input)
-proteus_stage_sunvox(wake_velocity)
+if(NOT EMSCRIPTEN)
+  proteus_stage_sunvox(wake_velocity)
+endif()
 target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbour.h
   wake_velocity_harbour_ui.c
   wake_velocity_sdl.c wake_velocity_sdl.h wake_sdl_host.c wake_sdl_host.h
   wake_title_view.c wake_title_view.h wake_cpu_mirror.c wake_cpu_mirror.h
   wake_velocity_work.c wake_velocity_worlds.c
   wake_velocity_app.c wake_console_bridge.c
-  wake_velocity_controls.c wake_velocity_music_platform.c
+  wake_velocity_controls.c
   wake_window_sdl.c wake_window.h)
 target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
@@ -99,18 +101,29 @@ target_link_libraries(proteus_local_drive PUBLIC proteus_boat_drive proteus_boat
 target_compile_options(proteus_local_drive PRIVATE ${PROTEUS_WARNINGS})
 target_link_libraries(wake_velocity PRIVATE proteus_local_drive)
 
-target_link_libraries(wake_velocity PRIVATE proteus_boat_net_enet)
 target_compile_definitions(wake_velocity PRIVATE PROTEUS_BOAT_NET=1)
-target_sources(wake_velocity PRIVATE boat_directory.c boat_directory.h
-  wake_velocity_servers.c wake_velocity_servers.h)
-target_link_libraries(wake_velocity PRIVATE CURL::libcurl Threads::Threads proteus_json)
+target_sources(wake_velocity PRIVATE wake_velocity_net.c wake_velocity_net.h
+  wake_velocity_servers.h wake_velocity_host.h wake_velocity_server_list.c
+  boat_directory_list.c boat_directory.h)
+target_link_libraries(wake_velocity PRIVATE proteus_json)
+if(EMSCRIPTEN)
+  target_sources(wake_velocity PRIVATE wake_velocity_rooms_web.c wake_velocity_assets_web.c
+    wake_velocity_music_platform_web.c)
+  target_compile_definitions(wake_velocity PRIVATE _POSIX_C_SOURCE=200809L # gmtime_r
+    WAKE_JOIN_ONLY=1) # The title offers no hosting and no LAN search.
+else()
+target_sources(wake_velocity PRIVATE wake_velocity_assets.c wake_velocity_music_platform.c)
+target_link_libraries(wake_velocity PRIVATE proteus_boat_net_enet)
+target_sources(wake_velocity PRIVATE boat_directory.c wake_velocity_servers.c)
+target_link_libraries(wake_velocity PRIVATE CURL::libcurl Threads::Threads)
 
 # The game hosts a room by running itself as `--serve`, boat_server's command line.
-target_sources(wake_velocity PRIVATE wake_velocity_net.c wake_velocity_net.h
+target_sources(wake_velocity PRIVATE
   wake_velocity_host.c wake_velocity_host.h ${PROJECT_SOURCE_DIR}/src/room/boat_server.c ${PROJECT_SOURCE_DIR}/src/room/boat_server.h
   ${PROJECT_SOURCE_DIR}/src/room/boat_room_package.c ${PROJECT_SOURCE_DIR}/src/room/boat_room_package.h
   ${PROJECT_SOURCE_DIR}/src/room/boat_room_objective.c ${PROJECT_SOURCE_DIR}/src/room/boat_room_objective.h
   ${PROJECT_SOURCE_DIR}/src/room/boat_lockdown.c ${PROJECT_SOURCE_DIR}/src/room/boat_lockdown.h)
+endif()
 
 # Plugin descriptor transactions and the PC console.
 target_sources(wake_velocity PRIVATE wake_velocity_plugin.c wake_velocity_plugin.h
@@ -120,6 +133,10 @@ target_link_libraries(wake_velocity PRIVATE proteus_plugins proteus_wake_objecti
 target_sources(wake_velocity PRIVATE wake_velocity_bridge.c wake_velocity_bridge.h)
 target_link_libraries(wake_velocity PRIVATE proteus_sdl_shell proteus_sdl_audio proteus_gpu_sdl)
 
+
+if(EMSCRIPTEN)
+  return() # cmake/Web.cmake packs the assets and links the page.
+endif()
 
 add_dependencies(wake_velocity proteus_assets)
 # D6 (ledger L8): developer studies (--player-wake, --no-player-wake,

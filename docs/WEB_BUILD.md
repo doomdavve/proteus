@@ -3,8 +3,8 @@
 **Retired 2026-12-23.** [RE5.2](RAYLIB_EXIT_PLAN.md) removed the browser client with the OpenGL renderer it
 used. The pages on GitHub and Winterfell stay at v0.0.33 and get no updates. Nothing below can be
 built from this tree; the last commit with the sources is `1bf8cf6b`, where they no longer built; the
-v0.0.33 tag has the sources those pages came from. A new client would use WebGPU: see the upstream state in the
-[raylib exit plan](RAYLIB_EXIT_PLAN.md). The rest of this file is history.
+v0.0.33 tag has the sources those pages came from. The [browser client plan](BROWSER_CLIENT_PLAN.md)
+owns its WebGPU successor. The rest of this file is history.
 
 ## Status before removal
 

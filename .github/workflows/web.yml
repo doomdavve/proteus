@@ -1,0 +1,89 @@
+name: Web Wake Velocity
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '**/README.txt'
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - '**/README.txt'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Cancel obsolete PR runs without interrupting main or releases.
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Compiles and packages the page. Runners have no graphics card, so it is not run here:
+  # tests/web/play_*.cjs do that on a developer's computer (docs/TESTING.md).
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ startsWith(github.ref, 'refs/tags/') && 20 || 3 }}
+    env:
+      PACKAGE_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('ci-{0}', github.sha) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the Emscripten installer
+        uses: actions/checkout@v6
+        with:
+          repository: emscripten-core/emsdk
+          ref: 3b3963d86a5c97adaf6eaa845cdfe0b811c2f960 # Knows cmake/emsdk-version.
+          path: .emsdk
+          persist-credentials: false
+      - name: Install Emscripten
+        run: |
+          .emsdk/emsdk install "$(cat cmake/emsdk-version)"
+          .emsdk/emsdk activate "$(cat cmake/emsdk-version)"
+      - name: Build the game
+        run: |
+          source .emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --target wake_velocity --parallel "$(nproc)"
+      - name: Package
+        run: >-
+          python3 tools/web/package.py --version "$PACKAGE_VERSION"
+          --servers https://wake.davve.net/servers.json
+      - name: Upload the package
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: wake_velocity-${{ env.PACKAGE_VERSION }}-web
+          path: build-web/package/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # The room server that takes browsers, as the hosting builds it.
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ startsWith(github.ref, 'refs/tags/') && 20 || 3 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The server needs no window; the runner has the rest. Refreshing the index can take a minute.
+      - name: Install dependencies
+        run: >-
+          sudo apt-get install -y libcurl4-openssl-dev
+          || { sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev; }
+      - name: Build
+        run: |
+          cmake -S . -B build-server -DCMAKE_BUILD_TYPE=Release -DPROTEUS_WEBRTC=ON -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_C_FLAGS=-D_DEFAULT_SOURCE -DCMAKE_C_STANDARD_LIBRARIES=-lstdc++
+          cmake --build build-server --target boat_server boat_bot --parallel "$(nproc)"
+      - name: Start it and join
+        run: |
+          ./build-server/boat_server --location outer --rtc-port 24682 --no-lan --seconds 20 &
+          sleep 1
+          ./build-server/boat_bot --connect 127.0.0.1:24680 --predict --seconds 5 | tee bot.log
+          grep -q 'final=consistent' bot.log
+          curl --silent --max-time 5 --include --no-buffer --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://127.0.0.1:24682/ | head -1 | tee socket.log || true
+          grep -q '101' socket.log

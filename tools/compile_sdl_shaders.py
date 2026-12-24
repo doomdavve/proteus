@@ -2,9 +2,12 @@
 """Offline SDL_shadercross shader compiler and manifest verifier for proteus_gpu_sdl.
 
 Compiles single-source HLSL shaders in assets/shaders/sdl/*.{vert,frag}.hlsl into
-checked-in MSL, SPIR-V, DXIL and JSON reflection payloads under
+checked-in MSL, SPIR-V, DXIL, WGSL and JSON reflection payloads under
 assets/shaders/sdl/generated/, updates assets/shaders/sdl/generated/manifest.json,
 and emits the metadata-only header src/render/gpu_sdl_shaders_gen.h.
+
+WGSL, for the browser, is translated from the SPIR-V by Taint's spv2wgsl. --wgsl refreshes only
+those files from the checked-in SPIR-V and needs no shadercross.
 
 Normal CMake builds never invoke shadercross: proteus_gpu_sdl loads the checked-in
 compiled binaries from assets/shaders/sdl/generated/ at runtime using the metadata in
@@ -32,6 +35,13 @@ SHADERCROSS_PIN = {
         "45ffcfb83004651755c816c196666d0d7456ee63"
     ),
     "tarball_sha256": "9c8b1ac4d5f69105af81ab21a5e3720c5acc2beca63a2c3b58f60b9a7f6b820a",
+}
+
+# SPIR-V to WGSL: the translator SDL_shadercross is adopting (its pull request 233). Build it with
+#   cmake -S taint -B taint/build -DCMAKE_BUILD_TYPE=Release && cmake --build taint/build -t spv2wgsl
+TAINT_PIN = {
+    "repo": "https://github.com/taisei-project/taint",
+    "commit": "f8aa8972bbcc18a1911a2201c24e6fa9d5f64f26",
 }
 
 # Fixed enum ordering for src/render/gpu_sdl_shaders_gen.h.
@@ -180,9 +190,12 @@ def render_c_header(entries: list[dict]) -> str:
             "    size_t spirv_size;",
             "    const char *dxil_file;",
             "    size_t dxil_size;",
+            "    const char *wgsl_file;",
+            "    size_t wgsl_size;",
             "    const char *msl_entrypoint;",
             "    const char *spirv_entrypoint;",
             "    const char *dxil_entrypoint;",
+            "    const char *wgsl_entrypoint;",
             "    uint32_t num_samplers;",
             "    uint32_t num_storage_textures;",
             "    uint32_t num_storage_buffers;",
@@ -207,6 +220,7 @@ def render_c_header(entries: list[dict]) -> str:
         msl_file = Path(entry["outputs"]["msl"]["path"]).name
         spv_file = Path(entry["outputs"]["spirv"]["path"]).name
         dxil_file = Path(entry["outputs"]["dxil"]["path"]).name
+        wgsl_file = Path(entry["outputs"]["wgsl"]["path"]).name
         fields = [
             f'"{key}"',
             stage_enum,
@@ -216,9 +230,12 @@ def render_c_header(entries: list[dict]) -> str:
             f"{entry['outputs']['spirv']['size']}u",
             f'"{dxil_file}"',
             f"{entry['outputs']['dxil']['size']}u",
+            f'"{wgsl_file}"',
+            f"{entry['outputs']['wgsl']['size']}u",
             f'"{entry["entrypoints"]["msl"]}"',
             f'"{entry["entrypoints"]["spirv"]}"',
             f'"{entry["entrypoints"]["dxil"]}"',
+            f'"{entry["entrypoints"]["wgsl"]}"',
             f"{refl['samplers']}u",
             f"{refl['storage_textures']}u",
             f"{refl['storage_buffers']}u",
@@ -245,6 +262,35 @@ def render_c_header(entries: list[dict]) -> str:
     return "\n".join(header_lines)
 
 
+def resolve_spv2wgsl(explicit: str | None) -> str:
+    for cand in (explicit, os.environ.get("PROTEUS_SPV2WGSL"), shutil.which("spv2wgsl")):
+        if cand and Path(cand).is_file():
+            return str(Path(cand))
+    raise SystemExit(
+        "spv2wgsl binary not found. Pass --spv2wgsl <path>, set PROTEUS_SPV2WGSL, or put it on PATH. "
+        f"It is part of Taint: {TAINT_PIN['repo']} at {TAINT_PIN['commit']}."
+    )
+
+
+def translate_wgsl(spv2wgsl_bin: str, spv_path: Path, out_path: Path) -> bool:
+    proc = subprocess.run([spv2wgsl_bin], input=spv_path.read_bytes(), capture_output=True)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        print(f"spv2wgsl failed for {spv_path}:", file=sys.stderr)
+        print(proc.stderr.decode("utf-8", "replace"), file=sys.stderr)
+        return False
+    out_path.write_bytes(proc.stdout.rstrip() + b"\n")
+    return True
+
+
+def output_info(root: Path, path: Path) -> dict:
+    raw = path.read_bytes()
+    return {
+        "path": path.relative_to(root).as_posix(),
+        "size": len(raw),
+        "sha256": sha256_bytes(raw),
+    }
+
+
 def resolve_shadercross(explicit: str | None) -> str:
     candidates = [
         explicit,
@@ -260,7 +306,7 @@ def resolve_shadercross(explicit: str | None) -> str:
     )
 
 
-def compile_all(root: Path, shadercross_bin: str) -> int:
+def compile_all(root: Path, shadercross_bin: str, spv2wgsl_bin: str) -> int:
     shader_dir = root / "assets/shaders/sdl"
     gen_dir = shader_dir / "generated"
     gen_dir.mkdir(parents=True, exist_ok=True)
@@ -309,11 +355,13 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
             if not raw:
                 print(f"empty output produced: {out_path}", file=sys.stderr)
                 return 1
-            outputs[fmt_key] = {
-                "path": out_path.relative_to(root).as_posix(),
-                "size": len(raw),
-                "sha256": sha256_bytes(raw),
-            }
+            outputs[fmt_key] = output_info(root, out_path)
+
+        wgsl_path = gen_dir / f"{key}.wgsl"
+        expected_gen_files.add(wgsl_path.name)
+        if not translate_wgsl(spv2wgsl_bin, gen_dir / f"{key}.spv", wgsl_path):
+            return 1
+        outputs["wgsl"] = output_info(root, wgsl_path)
 
         refl = parse_reflection(gen_dir / f"{key}.json")
         if refl["storage_textures"] != 0:
@@ -333,6 +381,7 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
                     "msl": "main0",
                     "spirv": "main",
                     "dxil": "main",
+                    "wgsl": "main",
                 },
                 "reflection": refl,
                 "outputs": outputs,
@@ -353,6 +402,7 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
     manifest = {
         "schema_version": 1,
         "shadercross": SHADERCROSS_PIN,
+        "taint": TAINT_PIN,
         "includes": [
             {
                 "path": inc.relative_to(root).as_posix(),
@@ -376,6 +426,28 @@ def compile_all(root: Path, shadercross_bin: str) -> int:
     return 0
 
 
+def refresh_wgsl(root: Path, spv2wgsl_bin: str) -> int:
+    """Translate the checked-in SPIR-V again; every other payload stays as it is."""
+    manifest_path = root / "assets/shaders/sdl/generated/manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for entry in manifest["shaders"]:
+        spv_path = root / entry["outputs"]["spirv"]["path"]
+        wgsl_path = spv_path.with_suffix(".wgsl")
+        if not translate_wgsl(spv2wgsl_bin, spv_path, wgsl_path):
+            return 1
+        entry["outputs"]["wgsl"] = output_info(root, wgsl_path)
+        entry["entrypoints"]["wgsl"] = "main"
+    header_path = root / manifest["c_bundle"]["header"]
+    header_bytes = render_c_header(manifest["shaders"]).encode("utf-8")
+    header_path.write_bytes(header_bytes)
+    manifest["c_bundle"]["header_sha256"] = sha256_bytes(header_bytes)
+    items = [(k, v) for k, v in manifest.items() if k != "taint"]
+    items.insert(2, ("taint", TAINT_PIN))
+    manifest_path.write_text(json.dumps(dict(items), indent=2) + "\n", encoding="utf-8")
+    print(f"translated {len(manifest['shaders'])} shaders to WGSL")
+    return 0
+
+
 def check_all(root: Path) -> int:
     shader_dir = root / "assets/shaders/sdl"
     gen_dir = shader_dir / "generated"
@@ -396,6 +468,9 @@ def check_all(root: Path) -> int:
         problems.append(f"unexpected schema_version: {manifest.get('schema_version')!r}")
     if manifest.get("shadercross") != SHADERCROSS_PIN:
         problems.append("manifest shadercross pin metadata does not match compile_sdl_shaders.py")
+
+    if manifest.get("taint") != TAINT_PIN:
+        problems.append("manifest taint pin metadata does not match compile_sdl_shaders.py")
 
     discovered_shaders = discover_shaders(shader_dir)
     discovered_includes = discover_includes(shader_dir)
@@ -440,7 +515,7 @@ def check_all(root: Path) -> int:
             problems.append(f"{key}: HLSL source modified since last compile ({entry.get('source')})")
 
         outputs = entry.get("outputs", {})
-        for fmt_key, _, ext in TARGETS:
+        for fmt_key in [target[0] for target in TARGETS] + ["wgsl"]:
             info = outputs.get(fmt_key)
             if not isinstance(info, dict):
                 problems.append(f"{key}: missing output entry {fmt_key}")
@@ -524,6 +599,15 @@ def main() -> int:
         help="Path to the offline shadercross CLI binary (or set PROTEUS_SHADERCROSS)",
     )
     parser.add_argument(
+        "--spv2wgsl",
+        help="Path to Taint's spv2wgsl binary (or set PROTEUS_SPV2WGSL)",
+    )
+    parser.add_argument(
+        "--wgsl",
+        action="store_true",
+        help="Only refresh the WGSL files, from the checked-in SPIR-V",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="Verify HLSL sources, generated payloads, C bundle and manifest without shadercross",
@@ -533,8 +617,10 @@ def main() -> int:
 
     if args.check:
         return check_all(root)
-    shadercross_bin = resolve_shadercross(args.shadercross)
-    return compile_all(root, shadercross_bin)
+    spv2wgsl_bin = resolve_spv2wgsl(args.spv2wgsl)
+    if args.wgsl:
+        return refresh_wgsl(root, spv2wgsl_bin)
+    return compile_all(root, resolve_shadercross(args.shadercross), spv2wgsl_bin)
 
 
 if __name__ == "__main__":

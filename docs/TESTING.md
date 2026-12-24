@@ -180,6 +180,10 @@ manual qualification when a package is needed. The native macOS and Windows qual
 also run nightly from `main` (03:00/03:30 UTC) so slow-lane regressions surface within a day
 instead of at the next release tag; v0.0.32's qualification failures built up unseen that way.
 
+`web.yml` has two jobs with the same cap: the browser page, compiled and packaged but not run, and the WebRTC room
+server, started and joined by `boat_bot`. Run the page itself with `tests/web/play_game.cjs`, `play_solo.cjs` and
+`play_rooms.cjs`, which drive real browser engines ([browser client](BROWSER_CLIENT_PLAN.md)).
+
 Windows routine builds use Ninja with the same MSVC compiler; manual/release qualification
 keeps the Visual Studio generator. Windows routine Release builds use `x64-windows-static-release` to avoid compiling unused
 Debug curl/zlib variants. ABI-checked vcpkg binary archives are restored/saved around dependency

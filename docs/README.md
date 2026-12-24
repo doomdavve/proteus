@@ -45,26 +45,15 @@ the detail; where plans disagreed, the entry with the newer date was used.
 | Göteborg landmarks | OSM landmarks (A3.5d) and hand-authored/skyline steps after the river kit | 2026-10-27 | [adventure steps](FREE_RIDING_ADVENTURE_FIRST_STEPS.md#landmark-backlog-2026-10-27) |
 | Controls | Pedal controls are on `main`; the human feel review is still open | 2026-10-26 | [pedals handoff](CONTROLS_PEDALS_HANDOFF.md) |
 | Living city | Step 06 people and cyclists; perched gulls | 2026-10-31 | [living city plan](LIVING_CITY_PLAN.md) |
-| Platforms | Human checks on macOS 13, Windows and Linux builds | 2026-10-24 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md) |
-| Releases | v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
+| Platforms | Human checks on macOS 13, and of the SDL3 game in a window on real Windows (Direct3D 12) and Linux machines; hardware without `RGBA16F` targets | 2026-12-23 | [macOS](MACOS_BUILD.md), [Windows](WINDOWS_BUILD.md), [Linux](LINUX_BUILD.md) |
+| Browser client | Solo play is done (BC3). Rooms shared with native players are done (BC4). Release is built (BC5); its first use waits for the user. Mouse steering on the new SDL pin waits, native and browser, until the user has a mouse | 2026-12-24 | [browser client plan](BROWSER_CLIENT_PLAN.md) |
+| World bakes | `lofoten_bake` gives other `route_pieces` on Linux than the stored pack, so full Linux runs fail; cause not looked into | 2026-12-23 | [procedural world](PROCEDURAL_WORLD_PLAN.md) |
+| Releases | The next deployment waits for the hosting role, which still builds the old browser client; the user has put it off until the browser client is ready ([BC5](BROWSER_CLIENT_PLAN.md#steps)); v0.0.26 recorded; v0.0.31 is the latest published/deployed release; human input/audio, physical-device/network and browser timing/freshness review remain | 2026-11-14 | [releases](RELEASES.md#status-and-verification) |
 
-## Raylib exit planning
+## Raylib exit
 
-The [raylib exit plan](RAYLIB_EXIT_PLAN.md) tracks moving off raylib to trimmed SDL3 + `SDL_GPU`
-(native Metal on macOS 13.0+, D3D12 on Windows x64, Vulkan on Linux x64/arm64), with Web optional
-and future WebGPU-only. Milestone RE1 (inventory, macOS baseline, isolated proofs, accepted stack
-decision and [architecture target boundaries](ARCHITECTURE.md)), Milestone RE2 (project `Boat*`
-types/math, `boat_inflate`/`sdefl`, standalone `stb_image`/`stb_image_write` + BMFont, raylib-free
-core/net/scenery/plugin/work-session/server/bot/bake targets and boundary/link guards) and
-Milestone RE3 (raylib-free `proteus_scene`/`proteus_sdl_shell`/`proteus_gpu_sdl` 3D/water/HDR/UI
-renderer, offline `SDL_shadercross` runtime-loaded shaders, the `SDL_GPU` renderer of `wake_velocity`,
-ported review tools and macOS Metal vs GL verification) are complete. RE4 (SDL3 platform loop,
-files and audio) is complete, native only: the game runs on SDL3 +
-`SDL_GPU` alone, RE4.2 moved its sound and SunVox music to SDL3, and RE4.3a dropped XM and raylib from the
-game. RE4.3b removed the last XM music together with the dance study, which the user retired on
-2026-12-23. RE5.2 removed raylib, the OpenGL renderer and the browser
-client; qualification (RE5.3) is next, and Windows and Linux are open. The next release waits for the
-hosting role to stop building the browser client. Music is SunVox only. Existing graphics, music and platform acceptance loops remain with their owners.
+Done 2026-12-23: everything runs on SDL3, `SDL_GPU` and SunVox. The [architecture spec](ARCHITECTURE.md#runtime-backends)
+holds the contract and the [raylib exit plan](RAYLIB_EXIT_PLAN.md) is history.
 
 ## Music plan ownership
 
@@ -146,8 +135,8 @@ verification limits.
 Plans describe work to do; a spec describes the system as it is, in the present tense and
 without dated results (see [Documentation maintenance](../AGENTS.md#documentation-maintenance)).
 
-- Existing specs: [architecture](ARCHITECTURE.md) (live module/library boundaries and accepted
-  raylib-exit targets; preserves open items in [architecture review](ARCHITECTURE_REVIEW.md) while
+- Existing specs: [architecture](ARCHITECTURE.md) (module and library boundaries, runtime
+  backends and supported platforms; preserves open items in [architecture review](ARCHITECTURE_REVIEW.md) while
   AR10 of the [restructuring plan](ARCHITECTURE_PLAN.md) adds authority/client closure),
   [Lua plugin API](PLUGIN_API.md), [multiplayer protocol](MULTIPLAYER_PROTOCOL.md),
   [testing](TESTING.md), [playing](PLAYING.md), [authority recordings](SESSION_RECORDING.md),
@@ -258,10 +247,10 @@ and broader network/platform qualification remain open.
 | [River location retirement](RIVER_RETIREMENT_PLAN.md) | `river` retired into `outer` (2026-11-04): title default, races and rooms on outer, protocol v12; crop kept as kit layout data and validator fixture | Set Winterfell's room to `outer` with the next release; play solo, deathmatch and a race on outer |
 | [River / Älvsborgsbron](river/README.md) | Separate source/crop, navigable bridge blockout, blocking tower legs, and grounded road approaches; retired as a location 2026-11-04 | History; the crop lives on inside the outer map |
 | [macOS app builds](MACOS_BUILD.md) | Apple Silicon action, relocatable app bundle, preferred river launch, ad-hoc signing, ZIP/checksum; title backdrop packaging fix added | Verify macOS packaging CI and launch the downloaded app from Finder; macOS 13 execution pending |
-| [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI; the game now uses SDL3 with Direct3D 12, not yet compiled or run on Windows | Verify the current Windows workflow and launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
-| [Linux builds](LINUX_BUILD.md) | The game uses SDL3 with Vulkan (Wayland or X11), not yet compiled or run on Linux; Weston/Xvfb CI checks rewritten for it | Run Linux qualification for the SDL build and both smoke checks, review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
+| [Windows builds](WINDOWS_BUILD.md) | Portable x64 action; reversal and basin impact-bound corrections, bundled music, relocated CPU check; ENet/`boat_server` MSVC build and packaged server passed CI (run 40083439355, 2026-10-24); title backdrop packaging fix added, pending CI; the SDL3 game with Direct3D 12 passed the full workflow (2026-12-23), but no window has been opened on Windows | Launch the downloaded app; then physical mouse/scroll, GPU/audio and connected controls |
+| [Linux builds](LINUX_BUILD.md) | The game uses SDL3 with Vulkan (Wayland or X11), passed the Weston and Xvfb window checks with software Vulkan (2026-12-23) | Review CPU screenshots; GNOME/KDE physical input, display scaling, audio and connected play pending |
 | [Automated releases](RELEASES.md) | Release command builds/tests, publishes, verifies downloads and updates/deploys the hosting baseline; preflight and verification-only modes, retry evidence and offline failure guards | v0.0.31 published and deployed to Winterfell (2026-11-14): 560 CPU tests, native archive checks and browser/native joins passed (v0.0.28 the same day); earlier: v0.0.24 end to end (2026-11-01), 343 CPU tests, download checks, Mac package demo, native/browser joins and three-engine plugin qualification (retry, Firefox deadline still open) passed; next: human input/audio and wider network review ([status](RELEASES.md#status-and-verification)) |
-| [Browser boating](WEB_BUILD.md) | Retired 2026-12-23 with the OpenGL renderer; the published pages stay at v0.0.33 | None; a WebGPU client needs its own decision |
+| [Browser client](BROWSER_CLIENT_PLAN.md) | Solo play runs from a web page in Chromium, WebKit and Firefox (2026-12-24), with sound and kept saves, and shares rooms with native players. The [old client](WEB_BUILD.md) is retired and its pages stay at v0.0.33 | Merge BC5 and the hosting role, then the first release with the user's approval |
 
 These are separate work tracks, not a single execution queue. A next task in one plan
 does not authorize advancing every plan. Use the requested track's scope and acceptance checks.

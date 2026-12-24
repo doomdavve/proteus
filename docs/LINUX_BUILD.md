@@ -1,9 +1,9 @@
 # Linux Wake Velocity checks
 
-Status, 2026-12-22: the game opens its window with SDL3 and draws with `SDL_GPU` over **Vulkan**;
-it no longer uses OpenGL or GLFW. **This has not been compiled or run on Linux yet**: the smoke
-checks below were rewritten for it and still need a qualification run. The findings and results
-dated before that describe the earlier OpenGL/GLFW game.
+Status, 2026-12-23: the game opens its window with SDL3 and draws with `SDL_GPU` over **Vulkan**;
+it no longer uses OpenGL or GLFW. The full workflow built it and passed both window checks below
+with Mesa's software Vulkan driver; one test, `lofoten_bake`, fails on Linux ([details](RAYLIB_EXIT_PLAN.md#re53-qualification--2026-12-23)).
+No real Linux desktop or GPU has been tried. The findings and results dated before 2026-12-22 describe the earlier OpenGL/GLFW game.
 
 Playing needs a Vulkan 1.0 driver with `VK_KHR_swapchain` and `VK_KHR_maintenance1`, plus the device
 features SDL's Vulkan backend asks for (independent blending, cube map arrays, depth clamp, clip
@@ -98,9 +98,8 @@ help, focus loss and Escape, scrolling, resizing and integer/fractional display 
 Pointer capture requires compositor support for the relative-pointer and pointer-constraints
 protocols. Audio, connected play and physical desktop checks remain unverified.
 
-Completed task: point the Weston/Xvfb checks at the SDL window and Vulkan (2026-12-22, not run).
-Next task: run Linux qualification for the SDL build and both smoke checks, review
-CPU screenshots, then qualify physical Wayland desktops and native multiplayer on Linux.
+Completed task: point the Weston/Xvfb checks at the SDL window and Vulkan (2026-12-22; both passed
+2026-12-23). Next task: review CPU screenshots, then qualify physical Wayland desktops and native multiplayer on Linux.
 Earlier local verification, of the GLFW build, is recorded below.
 macOS/browser verification evidence belongs to [the HUD owner](BOAT_HUD.md).
 

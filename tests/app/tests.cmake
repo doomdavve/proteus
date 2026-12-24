@@ -1,6 +1,7 @@
 # tests/app: registered from tests/tests.cmake in the project root's directory scope.
 
-add_executable(validate_boat_directory tests/app/validate_boat_directory.c apps/wake_velocity/boat_directory.c)
+add_executable(validate_boat_directory tests/app/validate_boat_directory.c 
+  apps/wake_velocity/boat_directory.c apps/wake_velocity/boat_directory_list.c)
 target_link_libraries(validate_boat_directory PRIVATE proteus_boat_net_enet CURL::libcurl
   Threads::Threads proteus_json)
 target_compile_options(validate_boat_directory PRIVATE ${PROTEUS_WARNINGS})
@@ -497,5 +498,5 @@ endif()
 if(Python3_FOUND)
   add_test(NAME harbour_trace COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/app/harbour_trace.py $<TARGET_FILE:wake_velocity>)
-  set_tests_properties(harbour_trace PROPERTIES LABELS cpu TIMEOUT 180)
+  set_tests_properties(harbour_trace PROPERTIES LABELS cpu TIMEOUT 600)
 endif()

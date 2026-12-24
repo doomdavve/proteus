@@ -31,7 +31,7 @@ if command == os.environ.get('TEST_GH_FAIL'):
         cli.chmod(0o755)
 
     def make_assets(self, tag="v0.1.0"):
-        for platform in ("macos-arm64", "windows-x64"):
+        for platform in ("macos-arm64", "windows-x64", "web"):
             for suffix in (".zip", ".zip.sha256"):
                 (self.assets / f"wake_velocity-{tag}-{platform}{suffix}").write_text("fixture")
 
@@ -52,7 +52,7 @@ if command == os.environ.get('TEST_GH_FAIL'):
         self.assertEqual([call[1] for call in calls], ["view", "create", "upload", "edit"])
         self.assertEqual(calls[1], ["release", "create", "v0.1.0", "--verify-tag", "--generate-notes", "--draft"])
         self.assertEqual(calls[2][-1], "--clobber")
-        self.assertEqual(len(calls[2][3:-1]), 4)
+        self.assertEqual(len(calls[2][3:-1]), 6)
         self.assertTrue(all(Path(asset).is_file() for asset in calls[2][3:-1]))
         self.assertEqual(calls[3], ["release", "edit", "v0.1.0", "--draft=false"])
 

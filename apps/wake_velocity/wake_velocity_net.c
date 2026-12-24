@@ -1,8 +1,11 @@
 #include "wake_velocity/wake_velocity_net.h"
 #include "core/boat_math.h"
+#include "platform/boat_assets.h"
 #include "render/boat_hud.h"
 #include "render/boat_skin.h"
 #include "render/boat_ui_canvas.h"
+#include "scenery/boat_scenery.h"
+#include "wake_velocity/wake_velocity_assets.h"
 #include <ctype.h>
 #include <inttypes.h>
 #include <math.h>
@@ -33,7 +36,14 @@ static void attach(WakeRoom *net, BoatSession *session)
     session->world = boat_fleet_world(boat_net_client_view(&net->client));
 }
 
-bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, const char *token,
+// Whether the map of the room that has just accepted this client is loaded.
+static bool map_ready(const WakeRoom *net)
+{
+    const BoatWorldDefinition *location = boat_location(net->client.accept.location);
+    return !location->mapped || boat_scenery_of(location->map);
+}
+
+static bool join(WakeRoom *net, const char *endpoint, const char *name, const char *token,
     const BoatWorldResources *worlds, BoatSession *session)
 {
     char error[160];
@@ -88,6 +98,8 @@ bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, co
             wake_room_close(net);
             return false;
         }
+        if (net->client.phase >= BOAT_NET_CLIENT_BOOTSTRAP && !map_ready(net))
+            return true; // The caller gets the map first.
         boat_net_enet_flush(net->enet);
         boat_net_enet_wait(net->enet, .01);
     }
@@ -103,6 +115,25 @@ bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, co
     for (unsigned i = 0; i < BOAT_FLEET_SLOTS; ++i)
         boat_presentation_reset(&net->presentations[i]);
     return true;
+}
+
+bool wake_room_connect(WakeRoom *net, const char *endpoint, const char *name, const char *token,
+    const BoatWorldResources *worlds, BoatSession *session)
+{
+    if (!join(net, endpoint, name, token, worlds, session))
+        return false;
+    if (map_ready(net))
+        return true;
+    // Only the browser: the room has told which map it plays, which is downloaded now. That can
+    // take longer than a room waits for a player, so leave and join again.
+    const BoatWorldDefinition *location = boat_location(net->client.accept.location);
+    wake_room_close(net);
+    char assets[4096];
+    if (!boat_asset_path(assets, sizeof(assets), "") || !wake_assets_load_map(location, assets)) {
+        fail(net, "Could not load the map. Try again.");
+        return false;
+    }
+    return join(net, endpoint, name, token, worlds, session);
 }
 
 bool wake_room_ready(WakeRoom *net)

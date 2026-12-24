@@ -1,12 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5 in progress on `feat/raylib-exit-re5`.
-RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal.
-Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), the isolated objective worker ([RE5.2b](#re52b-unused-touch-and-browser-hooks--2026-12-23)), Windows D3D12, Linux Vulkan and its CI smoke steps (none run with the SDL game yet), `FALLBACK_ONLY` hardware, interactive input/audio, Xcode Instruments Metal GPU pass trace, and optional WebGPU qualification.
-Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: RE5.3 qualification.
-Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
-Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
+Status: **done 2026-12-23.** The shipped programs, tools and tests build and run without raylib, GLFW or
+OpenGL. Merged in PRs #260 (RE3), #261 (RE4), #262 and #263 (RE5); RE5.4 closed the plan. The user
+played the game on macOS after RE5.3 and approved it.
+The contract is now [ARCHITECTURE.md](ARCHITECTURE.md#runtime-backends); this file is history.
+Leftovers moved to other owners: see [RE5.4](#re54-closure--2026-12-23).
 
 ## Goal and boundaries
 
@@ -990,7 +988,7 @@ plus a bounded browser proof (or an explicit separate decision) before migrating
 and explicitly reconcile `tools/cut_release.py` and Winterfell (`wake.davve.net`) browser-client
 coupling before dropping raylib from web builds.
 
-Upstream state to track, checked 2026-12-22 (nothing here has been built or tested by us):
+Upstream state as of 2026-12-22, superseded by the test in the [browser client plan](BROWSER_CLIENT_PLAN.md#bc0-is-sdl-ready--2026-12-24):
 
 - **SDL 3.6.0** ([milestone](https://github.com/libsdl-org/SDL/milestone/32)): first stable release
   with the WebGPU backend, merged to `main` on 2026-11-28
@@ -1220,6 +1218,70 @@ and GPU scenes and one at high resolution) are byte-identical to the build befor
 local authority and the page actions in `wake_velocity_plugin`). Only `validate_boat_local` uses it.
 It is part of the network authority and its private messages, not just a page hook, and it could
 also isolate plugin objectives in the native game.
+
+#### RE5.3 Qualification — 2026-12-23
+
+The code checked is `main` at `17f5a321`, which has the same files as the end of RE5.2b.
+
+| Where | Result |
+| --- | --- |
+| macOS arm64, tests | All 724 `full` tests passed (Debug, 38 on Metal), with the link fix below applied |
+| macOS arm64, frames | Release: basin, `outer` and `archipelago`, day and dusk, each with CPU, low, high and high HDR (24 frames). Two rounds were byte-identical. The six CPU frames equal the [RE1.2 digests](RAYLIB_EXIT_BASELINE.md#reference-capture-digests). Four GPU frames were inspected |
+| macOS arm64, package | Built by `tools/macos/package.py`, unzipped elsewhere: signature valid before and after use, CPU frame, scripted server, plugin validate/preview/capture. A windowed run reported `SDL_GPU metal / Apple M1 Max`; one with sound opened CoreAudio and loaded the default music. Links Metal and no OpenGL |
+| Windows x64, GitHub | [Full manual run](https://github.com/doomdavve/proteus/actions/runs/51444367401) passed: Release build, its CPU, network and plugin tests, package, and the packaged game run from another folder with the CPU renderer. No window or Direct3D 12 device was opened |
+| Linux x64, GitHub | [Full manual run](https://github.com/doomdavve/proteus/actions/runs/51448532034) at `4619b736`: 696 of 697 tests passed (plain `ctest`, so with the `worldgen` lane); `lofoten_bake` failed, see below. The game opened its window with Vulkan on Mesa's software driver under Wayland (Weston) and X11 (Xvfb) and exited cleanly |
+
+**Fixed for Linux:**
+
+- `proteus_image` uses `pow` and got the maths library only through raylib, so `validate_boat_image`
+  did not link. It now links `m` itself on Unix.
+- `validate_boat_local` compared `BoatStorm` as raw bytes, including four padding bytes; five cases
+  failed. It now compares the fields. With junk put in the padding on macOS the old check fails and
+  the new one passes.
+- `harbour_trace` takes 241 s on the runner; its limit is now 600 s instead of 180 s.
+- The workflow's desktop checks now run after a test failure too.
+
+**`lofoten_bake` on Linux:** baking the Lofoten world gives other `route_pieces` than the stored
+pack, so the pack is not reproduced exactly. RE5 did not change the generator. The cause was not
+looked into; it belongs to the world generator, not to this track. The game loads the stored pack.
+
+**Release timing** (M1 Max, hidden unpaced `boat_water_review --benchmark`, `--aa off --waves`, medians
+over the runs, p50 / p95 / p99 ms; RE1.2 is the raylib OpenGL figure):
+
+| Scenario | Runs | Frame work | RE1.2 frame work | CPU submission | RE1.2 |
+| --- | ---: | --- | --- | --- | --- |
+| Outer low, day | 3 | 1.47 / 1.75 / 1.93 | 1.82 / 5.29 / 6.38 | 1.31 / 1.57 / 1.74 | 1.20 / 1.68 / 2.00 |
+| Four boats low, day | 2 | 2.56 / 2.82 / 2.98 | 3.38 / 6.64 / 8.35 | 1.67 / 1.88 / 2.06 | 1.91 / 2.43 / 2.72 |
+| Four boats high LDR, 21:00 | 3 | 2.61 / 2.94 / 3.16 | 4.12 / 6.50 / 8.05 | 1.71 / 2.00 / 2.19 | 2.44 / 3.20 / 3.42 |
+| Four boats high HDR, 21:00 | 3 | 2.66 / 2.96 / 3.14 | 4.27 / 7.63 / 8.90 | 1.76 / 2.02 / 2.19 | 2.65 / 3.39 / 3.70 |
+
+An earlier set of three four-boat low runs was slower (3.82 / 4.23 / 4.47); two repeats gave the row
+above and the cause was not found. The stress runs end in the RE1.2 state (`8d9af1216d2cf172`). RE1.2
+used `--daylight dusk`, which the tool no longer takes, so the 21:00 rows are near matches. `SDL_GPU`
+has no GPU timer, so the GPU-time ceilings cannot be checked this way; that needs Xcode Instruments.
+
+**Play by hand:** the user played on macOS and approved it (2026-12-23).
+
+**Still open** (carried in [RE5.4](#re54-closure--2026-12-23)): windows on real Windows and Linux machines;
+`FALLBACK_ONLY` hardware; the Instruments trace. There is no browser client to check.
+
+#### RE5.4 Closure — 2026-12-23
+
+The backends, supported platforms and image comparison rules moved into
+[ARCHITECTURE.md](ARCHITECTURE.md#runtime-backends). The move corrected three stale claims there: gamepad
+support is off, `proteus_render` and `proteus_gpu` are gone, and `src/worldgen/` was missing. Live guides
+were searched for raylib, GLFW, OpenGL, WebGL and Emscripten instructions; what remains is dated
+history, attribution, and the browser text that `PLUGIN_API.md` marks as describing v0.0.33.
+
+| Leftover | Now with |
+| --- | --- |
+| A window on real Windows (Direct3D 12) and Linux machines; hardware without `RGBA16F` targets | Platforms, [open loops](README.md#open-loops) |
+| Xcode Instruments Metal GPU trace, GPU-time ceilings | [Graphics overhaul](GRAPHICS_OVERHAUL_PLAN.md) |
+| `lofoten_bake` gives other routes on Linux | Procedural world, [open loops](README.md#open-loops) |
+| `davve-srv` role still builds the browser client; old `deploy/` playbook | [Releases](RELEASES.md) |
+| New browser client; whether to keep the isolated objective worker, `PROTEUS_WEBRTC` and the browser fields of `plugin_author.py capabilities` | Browser client, [browser client plan](BROWSER_CLIENT_PLAN.md) |
+
+The original step definitions follow.
 
 - **RE5.3 Qualification:** Dedicated final worker runs full build/CTest, existing CI target/lane,
   inspected visual matrix, Release budgets, manual motion/input/audio and packaged native checks

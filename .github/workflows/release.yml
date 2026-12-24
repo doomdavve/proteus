@@ -22,8 +22,12 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/windows-boat.yml
 
+  web:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/web.yml
+
   publish:
-    needs: [macos, windows]
+    needs: [macos, windows, web]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -45,6 +49,11 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          name: wake_velocity-${{ github.ref_name }}-web
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
           name: wake_velocity-${{ github.ref_name }}-windows-x64
           path: windows-package/wake_velocity-${{ github.ref_name }}-windows-x64
 
@@ -60,10 +69,38 @@ jobs:
           sha256sum "${package}.zip" > "${package}.zip.sha256"
           sha256sum -c "${package}.zip.sha256"
           sha256sum -c "wake_velocity-${RELEASE_TAG}-macos-arm64.zip.sha256"
+          sha256sum -c "wake_velocity-${RELEASE_TAG}-web.zip.sha256"
 
-      - name: Publish release with both apps
+      - name: Publish release with all packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: bash tools/publish_release.sh "$RELEASE_TAG" release-assets
+
+  # GitHub Pages serves the release's web package. A prerelease leaves it alone.
+  pages:
+    if: ${{ !contains(github.ref_name, '-') }}
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wake_velocity-${{ github.ref_name }}-web
+      - run: unzip -q "wake_velocity-${GITHUB_REF_NAME}-web.zip"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: wake_velocity-${{ github.ref_name }}-web
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v5
