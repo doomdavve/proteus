@@ -677,6 +677,10 @@ with solo renders of each part, on macOS (Apple Silicon, Debug):
   earlier voice, `sh101-bass`, gave 170 Hz.
 - At the game's fixed package gain the moods measure -22.5, -19.7 and -19.3 dBFS RMS; Fjords
   measures -20.5 and -19.1.
+- `ctest --preset full`: 684 of 687 passed. `boat_net_enet.enet_loopback`, `.enet_lifecycle` and
+  `.mapped_rooms` fail intermittently, on unmodified `main` (`17f5a321`) as well.
+- A windowed `--demo` run with SDL's dummy audio driver started the `acid-wake` cue and moved to
+  `race` at speed.
 
 Owed: the user's listening, in the audition tool and in play. Pitch slides and panning would need
 new engine features and are not planned.
