@@ -103,16 +103,19 @@ target_link_libraries(wake_velocity PRIVATE proteus_local_drive)
 
 target_compile_definitions(wake_velocity PRIVATE PROTEUS_BOAT_NET=1)
 target_sources(wake_velocity PRIVATE wake_velocity_net.c wake_velocity_net.h
-  wake_velocity_servers.h wake_velocity_host.h)
+  wake_velocity_servers.h wake_velocity_host.h wake_velocity_server_list.c
+  boat_directory_list.c boat_directory.h)
+target_link_libraries(wake_velocity PRIVATE proteus_json)
 if(EMSCRIPTEN)
   target_sources(wake_velocity PRIVATE wake_velocity_rooms_web.c wake_velocity_assets_web.c
     wake_velocity_music_platform_web.c)
-  target_compile_definitions(wake_velocity PRIVATE _POSIX_C_SOURCE=200809L) # gmtime_r
+  target_compile_definitions(wake_velocity PRIVATE _POSIX_C_SOURCE=200809L # gmtime_r
+    WAKE_JOIN_ONLY=1) # The title offers no hosting and no LAN search.
 else()
 target_sources(wake_velocity PRIVATE wake_velocity_assets.c wake_velocity_music_platform.c)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_net_enet)
-target_sources(wake_velocity PRIVATE boat_directory.c boat_directory.h wake_velocity_servers.c)
-target_link_libraries(wake_velocity PRIVATE CURL::libcurl Threads::Threads proteus_json)
+target_sources(wake_velocity PRIVATE boat_directory.c wake_velocity_servers.c)
+target_link_libraries(wake_velocity PRIVATE CURL::libcurl Threads::Threads)
 
 # The game hosts a room by running itself as `--serve`, boat_server's command line.
 target_sources(wake_velocity PRIVATE

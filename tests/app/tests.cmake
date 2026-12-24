@@ -1,6 +1,7 @@
 # tests/app: registered from tests/tests.cmake in the project root's directory scope.
 
-add_executable(validate_boat_directory tests/app/validate_boat_directory.c apps/wake_velocity/boat_directory.c)
+add_executable(validate_boat_directory tests/app/validate_boat_directory.c 
+  apps/wake_velocity/boat_directory.c apps/wake_velocity/boat_directory_list.c)
 target_link_libraries(validate_boat_directory PRIVATE proteus_boat_net_enet CURL::libcurl
   Threads::Threads proteus_json)
 target_compile_options(validate_boat_directory PRIVATE ${PROTEUS_WARNINGS})

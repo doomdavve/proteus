@@ -294,6 +294,11 @@ void boat_net_rtc_close(BoatNetRtc *rtc)
         return;
     if (rtc->listener >= 0)
         rtcDeleteWebSocketServer(rtc->listener);
+    bool connected = false;
+    for (unsigned i = 0; i < BOAT_NET_MAX_PEERS; ++i)
+        connected = connected || rtc->peers[i].connected;
+    if (connected)
+        boat_net_sleep(.25); // Closing drops what is still on its way, such as the room's goodbye.
     for (unsigned i = 0; i < rtc->count; ++i)
         rtcDeleteWebSocket(rtc->accepted[i]);
     for (unsigned i = 0; i < BOAT_NET_MAX_PEERS; ++i)

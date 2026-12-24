@@ -32,12 +32,18 @@ enum { WIDTH = 320, HEIGHT = 200, ROW_HEIGHT = 16, HIGH_UI_SCALE = 2 };
 typedef enum { ROW_SINGLE, ROW_MULTI, ROW_SETTINGS, ROW_CREDITS, ROW_EXIT, MAIN_ROWS } MainRow;
 typedef enum {
     ROW_PUBLIC_SERVER,
+#ifndef WAKE_JOIN_ONLY
     ROW_HOST_ROOM,
     ROW_LAN,
+#endif
     ROW_ADDRESS,
     ROW_CONNECT,
     ROW_BACK,
-    JOIN_ROWS
+    JOIN_ROWS,
+#ifdef WAKE_JOIN_ONLY
+    ROW_HOST_ROOM, // Not shown: this build cannot host a room or search the LAN.
+    ROW_LAN,
+#endif
 } JoinRow;
 typedef enum { ROW_MODE, ROW_PLACE, ROW_WATER, ROW_START, ROW_HOST_BACK, HOST_ROWS } HostRow;
 typedef enum {
@@ -780,8 +786,12 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
         return;
     }
     if (t->panel == PANEL_JOIN) {
-        static const char *labels[JOIN_ROWS]
-            = { "SERVER", "HOST A ROOM", "LAN", "ADDRESS", "CONNECT", "BACK" };
+        static const char *labels[] = { [ROW_PUBLIC_SERVER] = "SERVER",
+            [ROW_HOST_ROOM] = "HOST A ROOM",
+            [ROW_LAN] = "LAN",
+            [ROW_ADDRESS] = "ADDRESS",
+            [ROW_CONNECT] = "CONNECT",
+            [ROW_BACK] = "BACK" };
         *label = labels[row];
         if (row == ROW_PUBLIC_SERVER) {
             if (wake_servers_count()) {

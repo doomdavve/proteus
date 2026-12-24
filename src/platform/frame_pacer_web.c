@@ -6,13 +6,16 @@
 
 // clang-format off
 // False when the page has just lost the focus: the program then gets a frame at once, in which it
-// saves and falls silent. A browser gives a hidden or closing tab no more animation frames.
+// saves and falls silent. A browser gives a hidden or closing tab no more animation frames. A room goes
+// on without them, so there a hidden tab gets two frames a second, or the one that browsers allow.
 EM_ASYNC_JS(int, next_animation_frame, (void), {
     return await new Promise(resolve => {
         const request = requestAnimationFrame(() => done(1));
         const leave = () => done(0);
+        const timer = document.hidden && Module.room?.joined() ? setTimeout(() => done(1), 500) : 0;
         const done = shown => {
             cancelAnimationFrame(request);
+            clearTimeout(timer);
             window.removeEventListener("blur", leave);
             resolve(shown);
         };

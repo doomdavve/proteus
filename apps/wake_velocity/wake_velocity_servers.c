@@ -20,27 +20,7 @@ void wake_servers_stop(void)
 
 void wake_servers_refresh(void) { boat_directory_refresh(directory); }
 void wake_servers_poll(void) { boat_directory_poll(directory); }
-int wake_servers_count(void) { return (int)boat_directory_list(directory)->count; }
-
-bool wake_servers_compatible(int index, int protocol, int physics)
-{
-    const BoatDirectoryList *list = boat_directory_list(directory);
-    return index >= 0 && (unsigned)index < list->count && list->entries[index].protocol == protocol
-        && list->entries[index].physics == physics;
-}
-
-void wake_servers_text(int index, WakeServerField field, char *out, size_t size)
-{
-    const BoatDirectoryList *list = boat_directory_list(directory);
-    const char *value = "";
-    if (index >= 0 && (unsigned)index < list->count) {
-        const BoatDirectoryEntry *entry = &list->entries[index];
-        value = field == WAKE_SERVER_NAME      ? entry->name
-            : field == WAKE_SERVER_DESCRIPTION ? entry->description
-                                               : entry->address;
-    }
-    snprintf(out, size, "%s", value);
-}
+const BoatDirectoryList *wake_servers_list(void) { return boat_directory_list(directory); }
 
 void wake_servers_status(char *out, size_t size)
 {

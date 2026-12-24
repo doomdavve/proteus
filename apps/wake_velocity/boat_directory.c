@@ -4,7 +4,6 @@
 #define NOUSER
 #endif
 #include "wake_velocity/boat_directory.h"
-#include "net/boat_net_enet.h"
 #include <curl/curl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,56 +14,8 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #endif
-#include "json/boat_json.h"
 
 #define DIRECTORY_URL "https://wake.davve.net/servers.json"
-enum { TOKENS_MAX = 2048 };
-
-bool boat_directory_parse(const char *json, size_t length, BoatDirectoryList *out)
-{
-    if (!json || !out || length > BOAT_DIRECTORY_BODY_MAX || memchr(json, 0, length))
-        return false;
-    jsmntok_t tokens[TOKENS_MAX];
-    int count = boat_json_parse(json, length, tokens, TOKENS_MAX);
-    if (count < 0)
-        return false;
-    int version = boat_json_member(json, tokens, count, 0, "version");
-    int servers = boat_json_member(json, tokens, count, 0, "servers"), v;
-    if (version < 0 || servers < 0 || !boat_json_int(json, &tokens[version], &v) || v != 1
-        || tokens[servers].type != JSMN_ARRAY || tokens[servers].size > BOAT_DIRECTORY_MAX)
-        return false;
-    BoatDirectoryList list = { 0 };
-    for (int i = servers + 1; i < count && tokens[i].start < tokens[servers].end;
-        i = boat_json_next(tokens, count, i)) {
-        if (tokens[i].type != JSMN_OBJECT)
-            return false;
-        int name = boat_json_member(json, tokens, count, i, "name");
-        int desc = boat_json_member(json, tokens, count, i, "description");
-        int native = boat_json_member(json, tokens, count, i, "native");
-        int protocol = boat_json_member(json, tokens, count, i, "protocol");
-        int physics = boat_json_member(json, tokens, count, i, "physics");
-        if (name < 0 || desc < 0 || native == -2 || protocol < 0 || physics < 0)
-            return false;
-        BoatDirectoryEntry entry = { 0 };
-        if (!boat_json_text(json, &tokens[name], entry.name, sizeof(entry.name))
-            || !boat_json_text(json, &tokens[desc], entry.description, sizeof(entry.description))
-            || !boat_json_int(json, &tokens[protocol], &entry.protocol)
-            || !boat_json_int(json, &tokens[physics], &entry.physics))
-            return false;
-        if (native < 0)
-            continue;
-        char host[64];
-        uint16_t port;
-        if (!boat_json_text(json, &tokens[native], entry.address, sizeof(entry.address))
-            || !boat_net_parse_endpoint(entry.address, host, sizeof(host), &port)
-            || strspn(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
-                != strlen(host))
-            return false;
-        list.entries[list.count++] = entry;
-    }
-    *out = list;
-    return true;
-}
 
 typedef struct {
     char data[BOAT_DIRECTORY_BODY_MAX + 1];
@@ -107,7 +58,7 @@ static void fetch(BoatDirectory *d)
         CURLcode code = curl_easy_perform(curl);
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
         d->success = code == CURLE_OK && status == 200
-            && boat_directory_parse(body.data, body.length, &d->result);
+            && boat_directory_parse(body.data, body.length, BOAT_DIRECTORY_NATIVE, &d->result);
         curl_easy_cleanup(curl);
         curl_slist_free_all(headers);
     }
@@ -183,10 +134,8 @@ const BoatDirectoryList *boat_directory_list(const BoatDirectory *d)
 }
 const char *boat_directory_status(const BoatDirectory *d)
 {
-    return d && d->running    ? "LOADING SERVER LIST..."
-        : !d || !d->available ? "LIST UNAVAILABLE; MANUAL ADDRESS STILL WORKS"
-        : !d->list.count      ? "NO PUBLIC SERVERS LISTED"
-                              : "CHOOSE A SERVER; ENTER TO JOIN";
+    return boat_directory_status_text(
+        d && d->running, d && d->available, boat_directory_list(d)->count);
 }
 void boat_directory_destroy(BoatDirectory *d)
 {
