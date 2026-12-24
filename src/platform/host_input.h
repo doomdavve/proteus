@@ -78,6 +78,17 @@ typedef enum HostKey {
 
 enum { HOST_INPUT_QUEUE = 16 }; // Later keys or characters in the same frame are dropped.
 
+enum { HOST_INPUT_TOUCHES = 8 }; // Further fingers are ignored.
+
+// A finger on a touch screen, in window logical pixels.
+typedef struct HostTouch {
+    uint64_t finger; // The system's name for it.
+    float start_x, start_y; // Where it landed.
+    float x, y;
+    bool down;
+    bool pressed; // It landed in this frame, even if it left again.
+} HostTouch;
+
 // Zero-initialize; read through the queries below.
 typedef struct HostInput {
     bool down[HOST_KEY_COUNT];
@@ -93,6 +104,7 @@ typedef struct HostInput {
     bool mouse_anchored; // mouse_x/y is a valid start for the next delta.
     bool pointer_locked;
     bool left_down, left_pressed, left_released;
+    HostTouch touches[HOST_INPUT_TOUCHES];
 } HostInput;
 
 void host_input_begin_frame(HostInput *input);
@@ -101,6 +113,8 @@ void host_input_apply_text(HostInput *input, uint32_t codepoint);
 // X and Y are window logical pixels. DX and DY are the device motion, used only while locked.
 void host_input_apply_motion(HostInput *input, float x, float y, float dx, float dy);
 void host_input_apply_left_button(HostInput *input, bool down);
+// The first finger also arrives as the mouse, so only what needs several fingers reads TOUCHES.
+void host_input_apply_touch(HostInput *input, uint64_t finger, float x, float y, bool down);
 // Positive Y scrolls up and positive X scrolls left, as in raylib. Events in a frame add up.
 void host_input_apply_wheel(HostInput *input, float x, float y);
 // Losing focus releases everything held. Either change discards motion so far this frame.

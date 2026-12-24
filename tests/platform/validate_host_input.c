@@ -157,9 +157,40 @@ static int test_focus(void)
     return 0;
 }
 
+static int test_touch(void)
+{
+    HostInput input = { 0 };
+    host_input_apply_touch(&input, 7, 10, 20, true);
+    host_input_apply_touch(&input, 9, 100, 20, true);
+    host_input_apply_touch(&input, 7, 15, 25, true);
+    HostTouch *first = &input.touches[0], *second = &input.touches[1];
+    CHECK(first->down && first->pressed && first->x == 15 && first->start_x == 10);
+    CHECK(second->down && second->finger == 9 && second->x == 100);
+    host_input_begin_frame(&input);
+    CHECK(first->down && !first->pressed);
+    host_input_apply_touch(&input, 7, 15, 25, false);
+    host_input_apply_touch(&input, 5, 1, 1, false); // Never landed.
+    CHECK(!first->down && second->down && !input.touches[2].down);
+
+    // A tap within one frame is still seen, and keeps its place until the next frame.
+    host_input_apply_touch(&input, 8, 40, 50, true);
+    host_input_apply_touch(&input, 8, 41, 50, false);
+    host_input_apply_touch(&input, 8, 60, 50, true);
+    CHECK(first->pressed && !first->down && first->start_x == 40);
+    CHECK(input.touches[2].down && input.touches[2].start_x == 60);
+    host_input_apply_focus(&input, false);
+    for (int i = 0; i < HOST_INPUT_TOUCHES; ++i)
+        CHECK(!input.touches[i].down && !input.touches[i].pressed);
+    for (int i = 0; i < HOST_INPUT_TOUCHES + 2; ++i)
+        host_input_apply_touch(&input, 100 + (uint64_t)i, 0, 0, true);
+    CHECK(input.touches[HOST_INPUT_TOUCHES - 1].finger == 100 + HOST_INPUT_TOUCHES - 1);
+    return 0;
+}
+
 int main(void)
 {
-    if (test_keys() || test_queues() || test_mouse() || test_pointer_lock() || test_focus())
+    if (test_keys() || test_queues() || test_mouse() || test_pointer_lock() || test_focus()
+        || test_touch())
         return 1;
     puts("host_input unit tests pass");
     return 0;

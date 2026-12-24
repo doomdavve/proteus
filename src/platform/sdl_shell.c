@@ -510,6 +510,18 @@ static void apply_input_event(
             host_input_apply_left_button(input, event->button.down);
         }
         break;
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+        if (for_window(shell, event->tfinger.windowID)) {
+            bool down
+                = event->type == SDL_EVENT_FINGER_DOWN || event->type == SDL_EVENT_FINGER_MOTION;
+            host_input_apply_touch(input, event->tfinger.fingerID,
+                event->tfinger.x * (float)shell->state.logical_width,
+                event->tfinger.y * (float)shell->state.logical_height, down);
+        }
+        break;
     case SDL_EVENT_MOUSE_WHEEL:
         if (for_window(shell, event->wheel.windowID)) {
             // SDL's horizontal axis points right; raylib's points left.
