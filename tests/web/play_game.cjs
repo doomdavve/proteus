@@ -22,7 +22,7 @@ async function play(engine) {
   const server = await serve(options.build), browser = await launch(engine), problems = [];
   const check = (ok, what) => { if (!ok) problems.push(what); };
   try {
-    const tab = await browser.newPage({viewport: {width: 1280, height: 800}});
+    const tab = await browser.newPage({viewport: {width: 1500, height: 800}});
     let ticks = 0; // Of the last session, printed when it ends.
     tab.on('console', message => {
       const text = message.text(), ended = /^Wake objects: (\d+) ticks/.exec(text);
@@ -74,11 +74,13 @@ async function play(engine) {
     await tab.click('#play');
     await tab.waitForFunction(() => window.frames.length > 30, null, {timeout: 20000});
     await frames('title', 2);
+    check(await size() === '1500x800', `the title's canvas is ${await size()}, not the page's 1500x800`);
     await shot('title');
     await press('Enter', 2); // SINGLE PLAYER, then START: Gothenburg Harbour.
     await tab.waitForTimeout(3000);
     await tab.keyboard.down('w');
     await frames('harbour', 5);
+    check(await size() === '1500x800', `the harbour's canvas is ${await size()}, not the page's 1500x800`);
     await tab.keyboard.down('d');
     await tab.waitForTimeout(1000);
     await shot('harbour');
@@ -110,7 +112,7 @@ async function play(engine) {
     await tab.waitForTimeout(500);
     check(await size() === '1000x640', `canvas ${await size()} after resizing to 1000x640`);
     await shot('resized');
-    await tab.setViewportSize({width: 1280, height: 800});
+    await tab.setViewportSize({width: 1500, height: 800});
     await press('F11');
     await tab.waitForTimeout(1500);
     const full = await tab.evaluate(() => document.fullscreenElement !== null);

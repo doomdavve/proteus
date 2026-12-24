@@ -1,13 +1,13 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0–BC2 are done; the user drove it and said it "looks great". BC3 is built: solo play has
-sound, music and kept saves, and downloads each map when it is chosen. It passes scripted runs in Chromium, WebKit
-and Firefox on one M1 Max Mac. The branch is on draft PR #264.
-Open: the user has not listened to BC3 yet. Mouse steering is deferred until they have a mouse, native and browser.
-Real Safari and the browser on Windows, Linux and phones are untested. Rooms are not built.
+Status, 2026-12-24: BC0–BC3 are done. Solo play runs from a web page with sound, music and kept saves, and downloads
+each map when it is chosen. The user played it ("looks great") and listened to it ("sound great"). It passes scripted
+runs in Chromium, WebKit and Firefox on one M1 Max Mac. The branch is on draft PR #264.
+Open: mouse steering is deferred until the user has a mouse, native and browser. Real Safari and the browser on
+Windows, Linux and phones are untested. Rooms are not built.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: the user listens to BC3, then BC4, rooms.
+Next: BC4, rooms.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -190,6 +190,10 @@ again in the first three with unchanged frame intervals. A pretended hidden tab 
 three. A best time from the native test files, put in the page's data directory, was shown after a reload in
 Chromium; nobody has finished a trial in a browser.
 
+**Accepted:** the user listened on 2026-12-24: "The sound and music sound great!" They also saw the picture stretched
+to the window until a resize. SDL kept the size the game opened with; `web/shell.js` now makes it follow the page,
+and `play_game.cjs` uses a window of another shape than the game's and checks the size.
+
 **Known limits.** Browsers may delete a site's data; Safari may do so after seven days of browsing without a visit. Saves
 stay in one browser and do not move to the native game.
 
@@ -218,7 +222,7 @@ first; BC3 and BC4 can swap.
 | BC0 Readiness | The test above | Done 2026-12-24 |
 | BC1 Renderer in the tree | [Above](#bc1-renderer-in-the-tree--2026-12-24) | Done 2026-12-24 |
 | BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
-| BC3 Whole solo game | [Built](#bc3-whole-solo-game--2026-12-24) | A solo checklist passes in the three engines (done 2026-12-24); the user has listened to it; reloading the page loses no progress |
+| BC3 Whole solo game | [Above](#bc3-whole-solo-game--2026-12-24) | Done 2026-12-24 |
 | BC4 Rooms | The browser side of the WebRTC transport and the server list, from `1bf8cf6b`, on today's protocol; native and browser players in one local room | A browser and a native client finish a room session together with no decode errors |
 | BC5 Release | Packaging with hashed file names and licence notices; a short CI build within the [CI budget](TESTING.md#routine-ci-budget); `cut_release.py`, Pages and the `davve-srv` role build the new client; the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |

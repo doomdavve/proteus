@@ -281,6 +281,14 @@ AudioContext.prototype.createScriptProcessor = function (size, inputs, channels)
   return processor;
 };
 
+// The page sizes the canvas, but SDL gives its picture the size the game opened with until the browser
+// window is resized. Tell it to look again whenever the two differ.
+new MutationObserver(() => {
+  const {width, height} = canvas.getBoundingClientRect();
+  if (width && (Math.abs(canvas.width - width) > 1 || Math.abs(canvas.height - height) > 1))
+    window.dispatchEvent(new UIEvent('resize'));
+}).observe(canvas, {attributeFilter: ['width', 'height']});
+
 // Browsers keep sound off until the player does something, and Safari until it is asked for during
 // a key press or click.
 for (const event of ['keydown', 'pointerup']) {
