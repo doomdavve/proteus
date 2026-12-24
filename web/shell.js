@@ -44,6 +44,7 @@ function retryPointerLock() {
 // Esc makes the browser free a locked pointer without telling the page about the key. Pass it on, so
 // that it opens the menu as in the native game. The game's own releases go through exitPointerLock.
 function passOnEscape() {
+  if (!document.exitPointerLock) return; // Phones.
   const release = document.exitPointerLock.bind(document);
   let ours = false, passedAt = -Infinity, seenAt = -Infinity;
   document.exitPointerLock = () => {
@@ -69,10 +70,16 @@ function passOnEscape() {
   }, true);
 }
 
+// Without any in the address, a phone or tablet gets the layout for fingers.
+function launchArguments() {
+  const given = new URLSearchParams(location.search).getAll('arg');
+  return given.length || !matchMedia('(pointer: coarse)').matches ? given : ['--touch-menu'];
+}
+
 var Module = {
   canvas,
   noInitialRun: true,
-  arguments: new URLSearchParams(location.search).getAll('arg'),
+  arguments: launchArguments(),
   print: text => console.log(text),
   printErr: text => console.warn(text),
   setStatus: text => {
@@ -311,6 +318,13 @@ window.addEventListener('beforeunload', event => {
   setTimeout(regainFocus, 1000);
 }, true);
 
+// Whatever goes wrong before the game runs must not leave the page at LOADING.
+function failToStart(error) {
+  console.log(`Not started: ${error}`);
+  if (!document.body.classList.contains('playing'))
+    stop(`The game could not start (${error}). Reload the page to try again.`);
+}
+
 play.addEventListener('click', async () => {
   play.disabled = true;
   await Promise.all([saves.open(), music]);
@@ -320,9 +334,11 @@ play.addEventListener('click', async () => {
 });
 
 const music = Module.arguments.includes('--no-audio') ? null : loadMusic();
-retryPointerLock();
-passOnEscape();
-missing().then(reason => {
+(async () => {
+  retryPointerLock();
+  passOnEscape();
+  return missing();
+})().then(reason => {
   if (reason) {
     stop(reason);
     play.textContent = 'NOT SUPPORTED';
@@ -330,4 +346,4 @@ missing().then(reason => {
   }
   addScript('wake_velocity.js')
     .catch(() => stop('The game could not be downloaded. Reload the page to try again.'));
-});
+}).catch(failToStart);

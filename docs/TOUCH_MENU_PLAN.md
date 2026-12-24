@@ -1,4 +1,7 @@
-# Touch title menu (retired)
+# Touch title menu
+
+**Back since 2026-12-24** in the [new browser client](BROWSER_CLIENT_PLAN.md#bc6-phones--begun-2026-12-24), which owns its status.
+The rest of this file is history of the first version.
 
 **Retired 2026-12-23.** The touch title and the in-game touch controls were removed with the browser client
 that used them ([raylib exit RE5.2](RAYLIB_EXIT_PLAN.md)). The last commit with the code is

@@ -58,7 +58,7 @@ target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbo
   wake_title_view.c wake_title_view.h wake_cpu_mirror.c wake_cpu_mirror.h
   wake_velocity_work.c wake_velocity_worlds.c
   wake_velocity_app.c wake_console_bridge.c
-  wake_velocity_controls.c
+  wake_velocity_controls.c wake_touch_controls.c wake_touch_controls.h
   wake_window_sdl.c wake_window.h)
 target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB

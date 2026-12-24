@@ -59,6 +59,7 @@ typedef struct {
         *data_dir; // Not remembered: --data-dir for the title, so tests never use the player's.
     bool work_new; // Set by START on WORKING HARBOUR: begin a new job instead of continuing.
     char message[160]; // Shown under the menu, e.g. why the last connection ended.
+    bool touch; // The large layout for touch screens (--touch-menu). Not remembered.
 } BoatTitleSettings;
 
 typedef enum {

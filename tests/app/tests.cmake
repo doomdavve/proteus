@@ -13,7 +13,8 @@ set_tests_properties(boat_directory PROPERTIES LABELS "cpu;quick")
 set(BOAT_TITLE_SETTINGS_DIR "${CMAKE_CURRENT_BINARY_DIR}/boat-title-settings-tests")
 file(MAKE_DIRECTORY "${BOAT_TITLE_SETTINGS_DIR}")
 add_executable(validate_boat_title tests/app/validate_boat_title.c apps/wake_velocity/boat_title.c
-  apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_velocity_worlds.c)
+  apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_touch_controls.c
+  apps/wake_velocity/wake_velocity_worlds.c)
 target_include_directories(validate_boat_title PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The title reaches discovery only through wake_velocity_servers.h (stubbed here), so it links
 # the pure protocol for LAN room lists and no transport.
@@ -36,6 +37,13 @@ target_link_libraries(validate_app_input PRIVATE proteus_scene proteus_host_inpu
 target_compile_options(validate_app_input PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME app_input COMMAND validate_app_input)
 set_tests_properties(app_input PROPERTIES LABELS "cpu;quick")
+# The touch screen's picture size and its buttons, from synthetic fingers.
+add_executable(validate_touch_controls tests/app/validate_touch_controls.c
+  apps/wake_velocity/wake_touch_controls.c)
+target_link_libraries(validate_touch_controls PRIVATE proteus_scene proteus_host_input)
+target_compile_options(validate_touch_controls PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME touch_controls COMMAND validate_touch_controls)
+set_tests_properties(touch_controls PROPERTIES LABELS "cpu;quick")
 
 foreach(side left right)
   add_test(NAME cargo_sandbox_${side}_screenshot COMMAND cargo_sandbox --location basin

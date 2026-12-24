@@ -19,7 +19,8 @@
   footer { color: #8fa6a9; font-size: 12px; }
   a { color: inherit; }
   /* SDL sizes its window from the canvas's CSS size. The game scales whole pixels itself. */
-  #canvas { display: none; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #canvas { display: none; width: 100vw; height: 100dvh; image-rendering: pixelated; outline: none;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   #note { display: none; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
     margin: 0; padding: 8px 16px; background: #101e25e6; color: #edf2eb; pointer-events: none; }
   #note:not(:empty) { display: block; }
