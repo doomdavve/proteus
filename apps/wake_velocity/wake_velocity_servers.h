@@ -5,6 +5,7 @@
 // and the LAN room search (ENet broadcast). No call waits: a refresh or query starts work that
 // later polls observe, and the entries stay those of the last completed fetch.
 #include "net/boat_net_protocol.h"
+#include "wake_velocity/boat_directory.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -17,6 +18,7 @@ void wake_servers_stop(void);
 // Ask for a fresh directory listing; poll once per title frame to collect it.
 void wake_servers_refresh(void);
 void wake_servers_poll(void);
+const BoatDirectoryList *wake_servers_list(void); // Of the last completed fetch.
 int wake_servers_count(void);
 // Whether entry INDEX speaks this protocol and physics revision (false when out of range).
 bool wake_servers_compatible(int index, int protocol, int physics);

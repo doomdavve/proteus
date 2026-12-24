@@ -1,13 +1,12 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0–BC3 are done. Solo play runs from a web page with sound, music and kept saves, and downloads
-each map when it is chosen. The user played it ("looks great") and listened to it ("sound great"). It passes scripted
-runs in Chromium, WebKit and Firefox on one M1 Max Mac. The branch is on draft PR #264.
-Open: mouse steering is deferred until the user has a mouse, native and browser. Real Safari and the browser on
-Windows, Linux and phones are untested. Rooms are not built.
+Status, 2026-12-24: BC0–BC3 are done and merged (#264); the user played solo and accepted it. BC4 is built: browser
+and native players share a room. It passes scripted runs in Chromium, WebKit and Firefox on one M1 Max Mac.
+Open: the user has not tried a room in a browser yet. Mouse steering is deferred until the user has a mouse,
+native and browser. Real Safari and the browser on Windows, Linux and phones are untested, and so is a hosted room.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: BC4, rooms.
+Next: the user tries a room, then BC5, release.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -130,7 +129,7 @@ node tests/web/play_game.cjs            # the scripted play; pictures in build-w
 
 - `frame_pacer_web.c` waits for animation frames, after presenting: a browser takes back a frame that is not
   presented before the program next waits. The native pacer still waits before presenting.
-- `wake_velocity_rooms_web.c` stands in for ENet, the server list, LAN search and hosting until BC4.
+- `wake_velocity_rooms_web.c` stands in for ENet, the server list, LAN search and hosting; [BC4](#bc4-rooms--2026-12-24) made it real.
 - `web/index.html` and `web/shell.js` are the page: they check for WebGPU and JSPI, explain what is missing, and start the
   game from PLAY. Esc frees a locked pointer without telling the page, so the page passes the key on and the
   menu opens as in the native game. A refused pointer lock is asked for again at the next click.
@@ -153,8 +152,8 @@ three engines. `ctest --preset full` passed 724/724.
 
 **Accepted:** the user played it on 2026-12-24 ("looks great"); which browser was not recorded.
 
-**Known limits.** Browsers stop animation frames in a hidden tab, so the game stands still there, which BC4
-must handle in rooms. At a display scale such as 125% pixels are slightly uneven.
+**Known limits.** Browsers stop animation frames in a hidden tab, so the game stands still there; rooms go on
+([BC4](#bc4-rooms--2026-12-24)). At a display scale such as 125% pixels are slightly uneven.
 
 ## BC3: whole solo game — 2026-12-24
 
@@ -197,6 +196,42 @@ and `play_game.cjs` uses a window of another shape than the game's and checks th
 **Known limits.** Browsers may delete a site's data; Safari may do so after seven days of browsing without a visit. Saves
 stay in one browser and do not move to the native game.
 
+## BC4: rooms — 2026-12-24
+
+A room takes browsers when its server is built with WebRTC and started with `--rtc-port`. With the same number for
+both ports (UDP for native players, TCP for browsers) everyone types the same address:
+
+```sh
+cmake -S . -B build-rtc -DCMAKE_BUILD_TYPE=Debug -DPROTEUS_WEBRTC=ON
+cmake --build build-rtc -j --target boat_server boat_bot
+./build-rtc/boat_server --location outer --port 24680 --rtc-port 24680
+node tests/web/play_rooms.cjs           # starts its own rooms and native bots
+```
+
+**Connection.** `web/rooms.js` opens the five data channels of today's protocol and `wake_velocity_rooms_web.c` offers
+them as ENet's functions, so the client code is the native one. ADDRESS takes `HOST:PORT`, `ws://` or `wss://`.
+Public rooms (`wss://`) ask a STUN server for the browser's address, as the old client did. The offer leaves after two
+seconds at most: with a STUN server that does not answer, WebKit was still gathering addresses after 15.
+
+**Server list.** The page fetches `servers.json` from beside itself and lists the servers with a `websocket` address;
+`boat_directory_list.c` checks it for both clients. A local build has an empty list. HOST A ROOM and LAN are not shown,
+because a browser can do neither.
+
+**Maps.** The room tells which map it plays. If the page does not have it, the player leaves, downloads it and joins
+again, since a slow download can outlast the ten seconds that a room allows for joining.
+
+**Hidden tab.** The boat stops, and the game asks for two frames a second to stay in the room. Chromium allows one.
+
+**Checks, M1 Max.** In Chromium 156, WebKit 27.2 and Firefox 157 `play_rooms.cjs` gets a clear message for a wrong
+address, joins the harbour from the list beside a native bot, survives 8 s of a pretended hidden tab, leaves, joins
+again by address and sees the room close. Two browsers and two bots fill a deathmatch for a whole round and a fifth
+player is refused. No client had a decode error and the deathmatch room saw no malformed message. A really hidden
+Chromium tab stayed for 40 s with its strictest timer limits, set to begin after 10 s instead of five minutes.
+
+**Known limits.** With a VPN on, Chromium and Firefox may reach even a room on the same computer through the VPN:
+about 50 ms with 200 ms peaks was measured, against 4 ms directly. A room on `ws://` cannot be joined from an `https`
+page, except on the same computer. No `wss://` room, STUN answer or relay was tested; BC5 does that.
+
 ## Decisions
 
 The user agreed to 1–3 on 2026-12-24.
@@ -208,7 +243,7 @@ The user agreed to 1–3 on 2026-12-24.
    153 or Safari 27. Asyncify was as fast, made the Wasm about 11% larger and would add
    older browsers such as Safari 26.
 3. **Desktop first, phones last** (BC6). Touch needs its own title and controls.
-4. **Keep `PROTEUS_WEBRTC`** (proposed): BC4 needs the endpoint for rooms. BC3 did not need `WakeObjectiveWorker`.
+4. **Keep `PROTEUS_WEBRTC`**: BC4 uses the endpoint for rooms. BC3 did not need `WakeObjectiveWorker`.
    BC7 decides whether to remove it and the browser fields of `plugin_author.py capabilities`.
 
 ## Steps
@@ -223,7 +258,7 @@ first; BC3 and BC4 can swap.
 | BC1 Renderer in the tree | [Above](#bc1-renderer-in-the-tree--2026-12-24) | Done 2026-12-24 |
 | BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
 | BC3 Whole solo game | [Above](#bc3-whole-solo-game--2026-12-24) | Done 2026-12-24 |
-| BC4 Rooms | The browser side of the WebRTC transport and the server list, from `1bf8cf6b`, on today's protocol; native and browser players in one local room | A browser and a native client finish a room session together with no decode errors |
+| BC4 Rooms | [Built](#bc4-rooms--2026-12-24) | A browser and a native client finish a room session together with no decode errors (done 2026-12-24); the user has tried a room |
 | BC5 Release | Packaging with hashed file names and licence notices; a short CI build within the [CI budget](TESTING.md#routine-ci-budget); `cut_release.py`, Pages and the `davve-srv` role build the new client; the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |
 | BC7 Close | Browser spec replacing `WEB_BUILD.md`; leftovers to the open loops board; plan to history | The index lists the spec |
@@ -231,7 +266,7 @@ first; BC3 and BC4 can swap.
 ## Work already known
 
 - **Child processes:** reloading an authored plugin runs the game's own program again, which a browser cannot.
-  The page leaves reloading out. The old client's page scripts are the starting point for BC4's transport.
+  The page leaves reloading out.
 - **Lint:** `check_retired_dependencies.py` allows Emscripten only in C files named `web_*` or `*_web` and
   in the CMake files that select them.
 - **Credit:** SunVox and Lua need their notices in what BC5 publishes; the page itself credits SunVox.

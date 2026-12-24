@@ -14,8 +14,14 @@ typedef struct {
 } BoatDirectoryList;
 typedef struct BoatDirectory BoatDirectory;
 
+// Which of a server's addresses to list: "native" (HOST:PORT) or "websocket" (wss://). A server
+// without that address is left out.
+typedef enum { BOAT_DIRECTORY_NATIVE, BOAT_DIRECTORY_BROWSER } BoatDirectoryClient;
+
 // Parse into a temporary list; failure never changes OUT.
-bool boat_directory_parse(const char *json, size_t length, BoatDirectoryList *out);
+bool boat_directory_parse(
+    const char *json, size_t length, BoatDirectoryClient client, BoatDirectoryList *out);
+const char *boat_directory_status_text(bool loading, bool available, unsigned count);
 BoatDirectory *boat_directory_create(void);
 void boat_directory_refresh(BoatDirectory *directory);
 void boat_directory_poll(BoatDirectory *directory);

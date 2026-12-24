@@ -12,9 +12,18 @@
 #include "room/boat_fleet_bots.h"
 
 #include <inttypes.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static volatile sig_atomic_t stopping; // Ctrl+C: leave the room and print the summary.
+
+static void request_stop(int signal_number)
+{
+    (void)signal_number;
+    stopping = 1;
+}
 
 static void usage(FILE *out)
 {
@@ -223,7 +232,8 @@ int main(int argc, char **argv)
     bool joined = false, running = true;
     double next_reset = 0, next_inactive = 0, inactive_until = 0;
     unsigned inactive_periods = 0, max_players = 0, max_wakes = 0;
-    while (running) {
+    signal(SIGINT, request_stop);
+    while (running && !stopping) {
         double now = boat_net_clock();
         BoatInput input = { 0 };
         const BoatFleetSlot *own = boat_net_client_own(&client);

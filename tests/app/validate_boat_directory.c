@@ -8,7 +8,7 @@
 
 static bool parse(const char *json, BoatDirectoryList *list)
 {
-    return boat_directory_parse(json, strlen(json), list);
+    return boat_directory_parse(json, strlen(json), BOAT_DIRECTORY_NATIVE, list);
 }
 int main(void)
 {
@@ -52,8 +52,22 @@ int main(void)
     assert(list.count == 2);
     char oversized[BOAT_DIRECTORY_BODY_MAX + 1];
     memset(oversized, ' ', sizeof(oversized));
-    assert(!boat_directory_parse(oversized, sizeof(oversized), &list));
+    assert(!boat_directory_parse(oversized, sizeof(oversized), BOAT_DIRECTORY_NATIVE, &list));
     assert(parse("{\"version\":1,\"servers\":[]}", &list));
+    // The browser lists the same servers by their secure WebSocket address.
+#define SERVER(address)                                                                            \
+    "{\"name\":\"A\",\"description\":\"B\"," address "\"protocol\":6,\"physics\":9}"
+#define LIST(servers) "{\"version\":1,\"servers\":[" servers "]}"
+    const char *both = LIST(SERVER("\"native\":\"a.example:1\",") "," SERVER(
+        "\"native\":\"b.example:1\",\"websocket\":\"wss://b.example/room\","));
+    assert(boat_directory_parse(both, strlen(both), BOAT_DIRECTORY_BROWSER, &list));
+    assert(list.count == 1 && !strcmp(list.entries[0].address, "wss://b.example/room"));
+    const char *refused[] = { LIST(SERVER("\"websocket\":\"ws://b.example/room\",")),
+        LIST(SERVER("\"websocket\":\"wss://\",")),
+        LIST(SERVER("\"websocket\":\"wss://user@b.example/\",")) };
+    for (unsigned i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i)
+        assert(
+            !boat_directory_parse(refused[i], strlen(refused[i]), BOAT_DIRECTORY_BROWSER, &list));
     puts("boat_directory=ok");
     return 0;
 }

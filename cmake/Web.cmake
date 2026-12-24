@@ -70,4 +70,7 @@ foreach(file sunvox.js sunvox.wasm)
 endforeach()
 configure_file(web/index.html ${PROJECT_BINARY_DIR}/index.html COPYONLY)
 configure_file(web/shell.js ${PROJECT_BINARY_DIR}/shell.js COPYONLY)
+# Whoever publishes the page replaces this with the public rooms (docs/MULTIPLAYER_HOSTING.md).
+file(CONFIGURE OUTPUT ${PROJECT_BINARY_DIR}/servers.json CONTENT "{\"version\": 1, \"servers\": []}\n")
+configure_file(web/rooms.js ${PROJECT_BINARY_DIR}/rooms.js COPYONLY)
 configure_file(web/sound_worklet.js ${PROJECT_BINARY_DIR}/sound_worklet.js COPYONLY)
