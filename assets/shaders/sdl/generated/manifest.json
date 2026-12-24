@@ -6,10 +6,14 @@
     "tarball_url": "https://codeload.github.com/libsdl-org/SDL_shadercross/tar.gz/45ffcfb83004651755c816c196666d0d7456ee63",
     "tarball_sha256": "9c8b1ac4d5f69105af81ab21a5e3720c5acc2beca63a2c3b58f60b9a7f6b820a"
   },
+  "taint": {
+    "repo": "https://github.com/taisei-project/taint",
+    "commit": "f8aa8972bbcc18a1911a2201c24e6fa9d5f64f26"
+  },
   "includes": [],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "79c6eb698f8ced8bdfb86b35b16ce774b61f956e494a2b10cddfcde810547720"
+    "header_sha256": "cb0cf590dfa46f0e0274134ee6d29bf0c8701e7195d6d6f1796ec0ec55dd68bf"
   },
   "shaders": [
     {
@@ -21,7 +25,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -49,6 +54,11 @@
           "path": "assets/shaders/sdl/generated/present.vert.json",
           "size": 306,
           "sha256": "f4220e8b73dc6839a405e54a42b6c0a2c83388580d32968ada6a36916b463843"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/present.vert.wgsl",
+          "size": 760,
+          "sha256": "92eafcd957485e5387694f38b5617cc7320bd6f0c4135d614f7283183160e8c6"
         }
       }
     },
@@ -61,7 +71,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 1,
@@ -89,6 +100,11 @@
           "path": "assets/shaders/sdl/generated/present.frag.json",
           "size": 242,
           "sha256": "9beeefaccf4b0fdd80d905504b595a7f16e479330245a873a28709ab93485702"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/present.frag.wgsl",
+          "size": 491,
+          "sha256": "9eef63cbc62f946e97dfe3524a1b60f9721352cbf38596f91d7c48b1f10a40ba"
         }
       }
     },
@@ -101,7 +117,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -129,6 +146,11 @@
           "path": "assets/shaders/sdl/generated/sky.vert.json",
           "size": 306,
           "sha256": "b23911184b760c0b60da0644d945194a7e7b946cb4a99f4dbdb3ca14f11a4e9d"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/sky.vert.wgsl",
+          "size": 472,
+          "sha256": "324ab2c739cf44c5213d71648f9e585e641dc60a4c34e559f58df6f71267997a"
         }
       }
     },
@@ -141,7 +163,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 1,
@@ -169,6 +192,11 @@
           "path": "assets/shaders/sdl/generated/sky.frag.json",
           "size": 242,
           "sha256": "9beeefaccf4b0fdd80d905504b595a7f16e479330245a873a28709ab93485702"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/sky.frag.wgsl",
+          "size": 14892,
+          "sha256": "e4b2f7143f677ced852994842905abf3206024062ae40ddd70080ab53b0d476e"
         }
       }
     },
@@ -181,7 +209,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -209,6 +238,11 @@
           "path": "assets/shaders/sdl/generated/shadow.vert.json",
           "size": 437,
           "sha256": "e1c293c1c945eb696675f3349db260d7b7f96429f9c0199f6549d451b090190c"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/shadow.vert.wgsl",
+          "size": 666,
+          "sha256": "bf5f6063427c99070d864d459e13739dc3dd9893f84dc7f6313c891c298965c4"
         }
       }
     },
@@ -221,7 +255,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -249,6 +284,11 @@
           "path": "assets/shaders/sdl/generated/shadow.frag.json",
           "size": 114,
           "sha256": "a1dbd45f736b1e08ceab2191fea07daed473c9b367fca13de39818534ef1aa90"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/shadow.frag.wgsl",
+          "size": 65,
+          "sha256": "9773b0e38b7f7d72b766e1b12806400227b945ceced8f99a3128e6c8b09529a9"
         }
       }
     },
@@ -261,7 +301,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -289,6 +330,11 @@
           "path": "assets/shaders/sdl/generated/city.vert.json",
           "size": 1481,
           "sha256": "59a9af396d0aac243a96a3dc0b5f6953df0f840c12c33262c5e6e2f7f7c9819d"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/city.vert.wgsl",
+          "size": 2685,
+          "sha256": "cc862fe107df93b35d871b902b007480a00f430af1823d4e3c578de09f1cb762"
         }
       }
     },
@@ -301,7 +347,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 5,
@@ -329,6 +376,11 @@
           "path": "assets/shaders/sdl/generated/city.frag.json",
           "size": 690,
           "sha256": "fb5c6d63bbbba1391c2a2fc658ddb08ccb474d15bd7c0bd9e669084f9ee8e5ac"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/city.frag.wgsl",
+          "size": 66722,
+          "sha256": "772015b0d8282a14e63f53670a36fd4a3d141fee01889a393195187d7b416f42"
         }
       }
     },
@@ -341,7 +393,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 1,
@@ -369,6 +422,11 @@
           "path": "assets/shaders/sdl/generated/water.vert.json",
           "size": 634,
           "sha256": "97ef5e779c33cc0e79eb9eecd1a7830516c9b37194858dac9c81254f5e1942ea"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/water.vert.wgsl",
+          "size": 17696,
+          "sha256": "92eb9b38e69aaa4951069a95a0dee6417fbd9a7073b24e632ea55556d038821e"
         }
       }
     },
@@ -381,7 +439,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 11,
@@ -409,6 +468,11 @@
           "path": "assets/shaders/sdl/generated/water.frag.json",
           "size": 438,
           "sha256": "fae9eeeab4e6af5e400f13d7c599f3c38f6bc7cd4bcb03996e56cf2c5f9280e8"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/water.frag.wgsl",
+          "size": 95538,
+          "sha256": "e2a81b2a4e95bed37630e7dd28c6cb456f565088d1cfc085c7398a3472b800d3"
         }
       }
     },
@@ -421,7 +485,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -449,6 +514,11 @@
           "path": "assets/shaders/sdl/generated/wake_stamp.vert.json",
           "size": 433,
           "sha256": "88400dc06483c00119a8374bc1775ada5f16aa6351bb022a6355ac155438c940"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.vert.wgsl",
+          "size": 755,
+          "sha256": "ef9cd8435b75de27b597c54b6b7b8ee21a216be32957cd9de442dc447f258272"
         }
       }
     },
@@ -461,7 +531,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 2,
@@ -489,6 +560,11 @@
           "path": "assets/shaders/sdl/generated/wake_stamp.frag.json",
           "size": 304,
           "sha256": "328bf2f18b74899d7ff2505868ea580615b2d6cea593ea157977b05ee70de5b0"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/wake_stamp.frag.wgsl",
+          "size": 5214,
+          "sha256": "7e105be2c0d0c85293c417a602e4276e41bc472534c3c488ef87b6488ffabd20"
         }
       }
     },
@@ -501,7 +577,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -529,6 +606,11 @@
           "path": "assets/shaders/sdl/generated/water_history.vert.json",
           "size": 177,
           "sha256": "67b609e186fd04968bf67d7a34fa21ac7e738f9a785719ec3830afb17ff5bb09"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/water_history.vert.wgsl",
+          "size": 407,
+          "sha256": "1cf531f75ec3a5ef55121dc09d55c46cd516dcdc946d79cb77ddac5305501e7b"
         }
       }
     },
@@ -541,7 +623,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 3,
@@ -569,6 +652,11 @@
           "path": "assets/shaders/sdl/generated/water_history.frag.json",
           "size": 179,
           "sha256": "15aa3cd420c4e6ba4d3935421db2be359894b9331395f67be5200bd15bb5f761"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/water_history.frag.wgsl",
+          "size": 21822,
+          "sha256": "acb3c8e89778de6370ea4c45397da6be7977e34b411f7d8dfc3714ec4011cc8d"
         }
       }
     },
@@ -581,7 +669,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -609,6 +698,11 @@
           "path": "assets/shaders/sdl/generated/post.vert.json",
           "size": 306,
           "sha256": "b23911184b760c0b60da0644d945194a7e7b946cb4a99f4dbdb3ca14f11a4e9d"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/post.vert.wgsl",
+          "size": 472,
+          "sha256": "324ab2c739cf44c5213d71648f9e585e641dc60a4c34e559f58df6f71267997a"
         }
       }
     },
@@ -621,7 +715,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 2,
@@ -649,6 +744,11 @@
           "path": "assets/shaders/sdl/generated/post.frag.json",
           "size": 242,
           "sha256": "3a4cdda0a062cdafd99f892b783619669fc3576c76b501f0ae258aa26cdb289e"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/post.frag.wgsl",
+          "size": 6100,
+          "sha256": "7f2ec58b8218dcff49429c49e3c443c5108f0f2811da4a9420b066e25ec23fa7"
         }
       }
     },
@@ -661,7 +761,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -689,6 +790,11 @@
           "path": "assets/shaders/sdl/generated/downsample.vert.json",
           "size": 306,
           "sha256": "b23911184b760c0b60da0644d945194a7e7b946cb4a99f4dbdb3ca14f11a4e9d"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/downsample.vert.wgsl",
+          "size": 472,
+          "sha256": "324ab2c739cf44c5213d71648f9e585e641dc60a4c34e559f58df6f71267997a"
         }
       }
     },
@@ -701,7 +807,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 1,
@@ -729,6 +836,11 @@
           "path": "assets/shaders/sdl/generated/downsample.frag.json",
           "size": 242,
           "sha256": "1a1bb85d64de659684f59f3e7fee05320dfa5b99a730b91f3ccf5e1346548d33"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/downsample.frag.wgsl",
+          "size": 2024,
+          "sha256": "11c5028ca78e2c9b2af4083bd318f7f3fd97562f24eca8622591115daacebac0"
         }
       }
     },
@@ -741,7 +853,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -769,6 +882,11 @@
           "path": "assets/shaders/sdl/generated/console_blur.vert.json",
           "size": 241,
           "sha256": "9aff08f4db7005209bfac094cf55928b628af9884dbd62891fb4e1c049e6208a"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/console_blur.vert.wgsl",
+          "size": 865,
+          "sha256": "fc06440af6003de1d1bbd6cdc25112158e8f2aa6c4ae8e9d8e7c9552028dee2f"
         }
       }
     },
@@ -781,7 +899,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 1,
@@ -809,6 +928,11 @@
           "path": "assets/shaders/sdl/generated/console_blur.frag.json",
           "size": 242,
           "sha256": "9beeefaccf4b0fdd80d905504b595a7f16e479330245a873a28709ab93485702"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/console_blur.frag.wgsl",
+          "size": 1839,
+          "sha256": "db0c0d47052736a5e1f11c8b245829e994ac405c97ce0b3fb6f3ba50afcf2996"
         }
       }
     },
@@ -821,7 +945,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -849,6 +974,11 @@
           "path": "assets/shaders/sdl/generated/fixture.vert.json",
           "size": 437,
           "sha256": "88b93321de03838f2b153aaea0ca58a619dd84e6d8aa637f7d3d33e9b5c67d1a"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/fixture.vert.wgsl",
+          "size": 742,
+          "sha256": "73c02fcbc4a9f558207d9b849e5201ec0f9ac5410d13bd0879d1a86e4e19a663"
         }
       }
     },
@@ -861,7 +991,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 1,
@@ -889,6 +1020,11 @@
           "path": "assets/shaders/sdl/generated/fixture.frag.json",
           "size": 307,
           "sha256": "fcd59b98ce7185aacd5a4a5c29376e37e5f1befbe86d18e939c9004b6ba0844f"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/fixture.frag.wgsl",
+          "size": 570,
+          "sha256": "3441734a8506e795b00d1bd32592417531d5c08f1fd2748865b6f35079429a2c"
         }
       }
     },
@@ -901,7 +1037,8 @@
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
-        "dxil": "main"
+        "dxil": "main",
+        "wgsl": "main"
       },
       "reflection": {
         "samplers": 0,
@@ -929,6 +1066,11 @@
           "path": "assets/shaders/sdl/generated/water_probe.frag.json",
           "size": 242,
           "sha256": "1da93c088bf373d74d5420be8f7d5b4703e1bb4895cf228f2bf291cb1d1716dd"
+        },
+        "wgsl": {
+          "path": "assets/shaders/sdl/generated/water_probe.frag.wgsl",
+          "size": 3846,
+          "sha256": "4e8ef18ffd2ee455b0e45e6617d3f7c9503af8ebf836be0507e6498ebea28627"
         }
       }
     }

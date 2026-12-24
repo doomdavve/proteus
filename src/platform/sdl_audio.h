@@ -22,6 +22,8 @@ enum {
     // engine to follow the throttle. The first fill is larger, as the first frame is the slowest.
     PROTEUS_SDL_AUDIO_QUEUE = 2560,
     PROTEUS_SDL_AUDIO_FIRST_QUEUE = 4096,
+    // A device that takes much at a time (a browser's) gets a queue of one take and this.
+    PROTEUS_SDL_AUDIO_SPARE = 2048,
 };
 
 // Writes FRAMES interleaved frames.
@@ -29,6 +31,7 @@ typedef void (*ProteusSdlAudioRender)(void *context, float *samples, unsigned fr
 
 typedef struct {
     uint32_t device; // 0: closed, or no device; sources can't be added then.
+    int queue; // What a feed fills a queued source to, in frames.
     const char *driver; // SDL's name for the audio system in use.
 } ProteusSdlAudio;
 
@@ -39,6 +42,7 @@ typedef struct {
     ProteusSdlAudioRender render;
     void *context;
     unsigned channels;
+    int queue;
     bool pulled, playing, fed;
 } ProteusSdlAudioSource;
 

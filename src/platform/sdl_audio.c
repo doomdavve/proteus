@@ -29,6 +29,13 @@ bool proteus_sdl_audio_open(ProteusSdlAudio *audio)
         return false;
     }
     audio->driver = SDL_GetCurrentAudioDriver();
+    audio->queue = PROTEUS_SDL_AUDIO_QUEUE;
+    int take = 0;
+    if (SDL_GetAudioDeviceFormat(audio->device, &spec, &take) && spec.freq > 0) {
+        take = (int)((int64_t)take * PROTEUS_SDL_AUDIO_RATE / spec.freq);
+        if (take + PROTEUS_SDL_AUDIO_SPARE > audio->queue)
+            audio->queue = take + PROTEUS_SDL_AUDIO_SPARE;
+    }
     return true;
 }
 
@@ -81,6 +88,7 @@ bool proteus_sdl_audio_add(const ProteusSdlAudio *audio, ProteusSdlAudioSource *
         .render = render,
         .context = context,
         .channels = channels,
+        .queue = audio->queue,
         .pulled = pulled };
     if (pulled)
         SDL_SetAudioStreamGetCallback(stream, pull, source);
@@ -115,7 +123,9 @@ void proteus_sdl_audio_feed(ProteusSdlAudioSource *source)
     if (!source->stream || source->pulled)
         return;
     int frame_size = (int)(source->channels * sizeof(float));
-    int target = source->fed ? PROTEUS_SDL_AUDIO_QUEUE : PROTEUS_SDL_AUDIO_FIRST_QUEUE;
+    int target = source->queue;
+    if (!source->fed && target < PROTEUS_SDL_AUDIO_FIRST_QUEUE)
+        target = PROTEUS_SDL_AUDIO_FIRST_QUEUE;
     source->fed = true;
     // The device only takes away meanwhile, so counting up from one reading ends the loop.
     int queued = SDL_GetAudioStreamQueued(source->stream);

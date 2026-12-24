@@ -1356,8 +1356,11 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
     t.window = window;
     frame_pacer_init_vsync(&t.pacer, window->refresh_rate);
     BoatTitleChoice choice = BOAT_TITLE_EXIT;
-    bool chosen = false;
+    bool chosen = false, was_focused = window->focused;
     while (!chosen && wake_window_begin_frame(window)) {
+        if (was_focused && !window->focused)
+            boat_title_save(s); // The player may close it from outside, such as a browser's tab.
+        was_focused = window->focused;
         t.time += window->frame_time;
         BoatAppInput in = boat_app_input_sample(&window->input);
         BoatVec2 pointer = in.pointer;

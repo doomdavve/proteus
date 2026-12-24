@@ -165,7 +165,7 @@ void wake_worlds_check(WakeWorlds *worlds, const char *assets)
     }
 }
 
-WakeWorlds *wake_worlds(const char *assets)
+WakeWorlds *wake_worlds(const char *assets, bool installed)
 {
     static WakeWorlds worlds;
     static bool read;
@@ -189,7 +189,10 @@ WakeWorlds *wake_worlds(const char *assets)
     if (worlds.problems)
         fprintf(stderr, "World registry %s: %s (%u bad line%s left out).\n", path, worlds.problem,
             worlds.problems, worlds.problems == 1 ? "" : "s");
-    wake_worlds_check(&worlds, assets);
+    if (installed)
+        wake_worlds_check(&worlds, assets);
+    else // Entering a world checks its pack.
+        snprintf(worlds.assets, sizeof(worlds.assets), "%s", assets);
     for (unsigned i = 0; i < worlds.count; ++i)
         if (!worlds.worlds[i].offered)
             fprintf(stderr, "World %s is not offered: %s.\n", worlds.worlds[i].id,

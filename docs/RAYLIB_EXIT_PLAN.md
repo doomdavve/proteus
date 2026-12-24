@@ -1,12 +1,10 @@
 # Raylib exit plan
 
-Status: RE1 complete (2026-12-03); RE2 complete and merged on `main` (2026-12-13); RE3 complete and merged on `main` (PR #260, 2026-12-22); RE4 complete and merged on `main` (PR #261, 2026-12-23); RE5.1–RE5.2b merged on `main` (PR #262, 2026-12-23); [RE5.3](#re53-qualification--2026-12-23) has passed its automated checks (PR #263).
-RE4.1 (platform loop and files): complete on macOS (2026-12-23). RE4.2 (SDL3 sound) and RE4.3 (SunVox-only music, game without raylib, dance study retired): complete (2026-12-23), sound accepted by the user on macOS. RE3 baseline: `proteus_scene` (`BoatUiCanvas`, HUD, profiler), `proteus_boat_session`, native `proteus_sdl_shell`, offline `SDL_shadercross` runtime-loaded shader assets (22 shaders), and `proteus_gpu_sdl` (5-pass 3D scene + HDR/AA/rearview + `gpu_sdl_ui`) are raylib-free; `wake_velocity` and ported tools (`boat_water_review`, `gpu_fixture`, `title_backdrop`, plus 5 raylib-free CPU-only review tools) are verified on macOS Metal.
-Open: RE5 migration (raylib is gone; RE5.3 qualification and RE5.4 remain), the next release (blocked by the hosting role, see [RE5.2](#re52-openglraylib-and-browser-removal--2026-12-23)), the isolated objective worker ([RE5.2b](#re52b-unused-touch-and-browser-hooks--2026-12-23)), a window on real Windows (Direct3D 12) and Linux machines, `lofoten_bake` on Linux (world generator), `FALLBACK_ONLY` hardware, play by hand since RE5.2b, and an Xcode Instruments Metal GPU pass trace. The user aims to restart the browser client (2026-12-23); it needs its own plan and is not part of this track.
-Done when: shipped programs, tools and tests build/run without raylib, with preserved contracts.
-Next: the user's play check, then RE5.4.
-Music direction: SunVox only; RE4.3 removed XM playback and its inputs.
-Owner: this plan. Architecture boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md); current runtime contracts remain in the existing guides/specs.
+Status: **done 2026-12-23.** The shipped programs, tools and tests build and run without raylib, GLFW or
+OpenGL. Merged in PRs #260 (RE3), #261 (RE4), #262 and #263 (RE5); RE5.4 closed the plan. The user
+played the game on macOS after RE5.3 and approved it.
+The contract is now [ARCHITECTURE.md](ARCHITECTURE.md#runtime-backends); this file is history.
+Leftovers moved to other owners: see [RE5.4](#re54-closure--2026-12-23).
 
 ## Goal and boundaries
 
@@ -990,7 +988,7 @@ plus a bounded browser proof (or an explicit separate decision) before migrating
 and explicitly reconcile `tools/cut_release.py` and Winterfell (`wake.davve.net`) browser-client
 coupling before dropping raylib from web builds.
 
-Upstream state to track, checked 2026-12-22 (nothing here has been built or tested by us):
+Upstream state as of 2026-12-22, superseded by the test in the [browser client plan](BROWSER_CLIENT_PLAN.md#bc0-is-sdl-ready--2026-12-24):
 
 - **SDL 3.6.0** ([milestone](https://github.com/libsdl-org/SDL/milestone/32)): first stable release
   with the WebGPU backend, merged to `main` on 2026-11-28
@@ -1262,9 +1260,28 @@ above and the cause was not found. The stress runs end in the RE1.2 state (`8d9a
 used `--daylight dusk`, which the tool no longer takes, so the 21:00 rows are near matches. `SDL_GPU`
 has no GPU timer, so the GPU-time ceilings cannot be checked this way; that needs Xcode Instruments.
 
-**Still open:** play by hand (mouse steering, Escape menu, live console, sound,
-changing the audio device while playing); windows on real Windows and Linux machines;
+**Play by hand:** the user played on macOS and approved it (2026-12-23).
+
+**Still open** (carried in [RE5.4](#re54-closure--2026-12-23)): windows on real Windows and Linux machines;
 `FALLBACK_ONLY` hardware; the Instruments trace. There is no browser client to check.
+
+#### RE5.4 Closure — 2026-12-23
+
+The backends, supported platforms and image comparison rules moved into
+[ARCHITECTURE.md](ARCHITECTURE.md#runtime-backends). The move corrected three stale claims there: gamepad
+support is off, `proteus_render` and `proteus_gpu` are gone, and `src/worldgen/` was missing. Live guides
+were searched for raylib, GLFW, OpenGL, WebGL and Emscripten instructions; what remains is dated
+history, attribution, and the browser text that `PLUGIN_API.md` marks as describing v0.0.33.
+
+| Leftover | Now with |
+| --- | --- |
+| A window on real Windows (Direct3D 12) and Linux machines; hardware without `RGBA16F` targets | Platforms, [open loops](README.md#open-loops) |
+| Xcode Instruments Metal GPU trace, GPU-time ceilings | [Graphics overhaul](GRAPHICS_OVERHAUL_PLAN.md) |
+| `lofoten_bake` gives other routes on Linux | Procedural world, [open loops](README.md#open-loops) |
+| `davve-srv` role still builds the browser client; old `deploy/` playbook | [Releases](RELEASES.md) |
+| New browser client; whether to keep the isolated objective worker, `PROTEUS_WEBRTC` and the browser fields of `plugin_author.py capabilities` | Browser client, [browser client plan](BROWSER_CLIENT_PLAN.md) |
+
+The original step definitions follow.
 
 - **RE5.3 Qualification:** Dedicated final worker runs full build/CTest, existing CI target/lane,
   inspected visual matrix, Release budgets, manual motion/input/audio and packaged native checks

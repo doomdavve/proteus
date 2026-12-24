@@ -80,11 +80,11 @@ $qualified = $probeExit -eq 0
     msvcVersion = $env:VCToolsVersion
     offlineAbiAndRelocationPassed = $qualified
     probeExitCode = $probeExit
-    windowsRaylibMixer = "NOT RUN: this helper builds only the offline ABI probe"
+    windowsGameMixer = "NOT RUN: this helper builds only the offline ABI probe"
     releasePackaging = "NOT QUALIFIED: isolated probe relocation only"
     humanListening = "NOT RUN"
-    next = "Build/run the shared SunVox and actual raylib engine/water mixer on Windows; then qualify the production relocatable package. See docs/MUSIC_AM0.md."
+    next = "Build/run the shared SunVox and the game's SDL3 mixer on Windows; then qualify the production relocatable package. See docs/MUSIC_AM0.md."
 } | ConvertTo-Json | Set-Content -LiteralPath "$output/result.json" -Encoding UTF8
 if (-not $qualified) { throw "Relocated offline probe failed. See relocated-offline.log and result.json." }
-Write-Output "Offline ABI and isolated relocation passed. Windows raylib mixing remains unqualified."
+Write-Output "Offline ABI and isolated relocation passed. Mixing in the game on Windows remains unqualified."
 Write-Output "Evidence: $output/result.json"

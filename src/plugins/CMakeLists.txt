@@ -78,6 +78,11 @@ endforeach()
 add_executable(boat_plugin_catalog_gen boat_plugin_catalog_gen.c)
 target_link_libraries(boat_plugin_catalog_gen PRIVATE proteus_plugins)
 target_compile_options(boat_plugin_catalog_gen PRIVATE ${PROTEUS_WARNINGS})
+if(EMSCRIPTEN)
+  # The browser build runs it under Node.js on the build machine's own files.
+  target_link_options(boat_plugin_catalog_gen PRIVATE -sNODERAWFS=1 -sSTACK_SIZE=8MB
+    -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
+endif()
 set(BOAT_PLUGIN_CATALOG_C "${PROJECT_BINARY_DIR}/generated/boat_plugin_catalog_data.c")
 add_custom_command(OUTPUT ${BOAT_PLUGIN_CATALOG_C}
   COMMAND ${CMAKE_COMMAND} -E make_directory "${PROJECT_BINARY_DIR}/generated"

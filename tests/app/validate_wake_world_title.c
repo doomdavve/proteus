@@ -46,7 +46,7 @@ static int launches(const char *directory)
     char assets[2048];
     snprintf(assets, sizeof(assets), "%s/", directory);
     snprintf(shot, sizeof(shot), "%s/title.png", directory);
-    WakeWorlds *worlds = wake_worlds(assets); // Before the game would read its own.
+    WakeWorlds *worlds = wake_worlds(assets, true); // Before the game would read its own.
     CHECK(registry() == worlds && worlds->count == 4);
     boat_title_defaults(&settings);
     settings.worlds = worlds;

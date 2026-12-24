@@ -143,8 +143,8 @@ static int packs_are_checked(void)
     // An unreadable directory refuses every entry, and no file is no worlds.
     wake_worlds_check(&w, "/nonexistent/");
     CHECK(!w.worlds[0].offered && !w.worlds[3].offered);
-    WakeWorlds *none = wake_worlds("/nonexistent/");
-    CHECK(!none->count && !none->problems && wake_worlds(fixtures) == none && !none->count);
+    WakeWorlds *none = wake_worlds("/nonexistent/", true);
+    CHECK(!none->count && !none->problems && wake_worlds(fixtures, true) == none && !none->count);
     return 0;
 }
 

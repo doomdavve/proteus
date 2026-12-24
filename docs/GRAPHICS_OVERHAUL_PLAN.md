@@ -20,6 +20,10 @@ capture and Mac analysis belong to [P1](#p1--performance-foundations), at its
 M1 Max budgets remain the reference; [returned AMD/GeForce results and the deferred hitch](BOATING_PERFORMANCE.md#windows-full-matrices-and-deferred-river-hitch--2026-11-03)
 record this Windows build separately from later checkpoint qualification.
 
+Since 2026-12-23 the game draws with `SDL_GPU`, which has no GPU timer, so the GPU-time budgets here
+come from the retired OpenGL renderer. Checking them again needs an Xcode Instruments trace (carried
+over from the [raylib exit](RAYLIB_EXIT_PLAN.md#re54-closure--2026-12-23)).
+
 ## Intended result
 
 Move the GPU renderer towards massive geometric and lighting complexity while keeping the game's

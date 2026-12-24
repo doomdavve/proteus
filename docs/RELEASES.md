@@ -35,8 +35,9 @@ they are. A room on a newer protocol or physics revision refuses them.
 **The next release is still blocked by hosting:** the `wake_velocity` role in `davve-srv` builds the
 browser client from the release tag, from files RE5.2 removed (`web/emsdk-version`, the `web` target,
 raylib's sources). It must drop those steps first, keeping `servers.json`, which the game's server
-list reads. `tools/cut_release.py --check` does not notice this. Windows and Linux are also untested
-with SDL.
+list reads. `tools/cut_release.py --check` does not notice this. The old `deploy/`
+playbook's browser half no longer runs either. The SDL3 game has not been opened on a real Windows or
+Linux desktop.
 
 ## Publish a version
 

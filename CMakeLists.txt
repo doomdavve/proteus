@@ -17,6 +17,9 @@ option(PROTEUS_WEBRTC "Build the optional native browser multiplayer endpoint" O
 if(PROTEUS_WEBRTC)
   enable_language(CXX)
 endif()
+if(EMSCRIPTEN)
+  enable_language(CXX) # SDL's WebGPU backend links C++.
+endif()
 if(APPLE)
   enable_language(OBJC)
 endif()
@@ -47,6 +50,12 @@ if(APPLE)
 endif()
 
 set(PROTEUS_WARNINGS $<$<C_COMPILER_ID:AppleClang,Clang,GNU>:-Wall;-Wextra;-Wpedantic>)
+
+if(EMSCRIPTEN)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  include(cmake/Web.cmake)
+  return()
+endif()
 
 # MSVC gates C11 atomics behind an opt-in even in C17 mode. Music headers expose
 # atomic fields to the game, study and validators; enable support for all project C targets.

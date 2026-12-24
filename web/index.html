@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wake Velocity</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101e25; color: #edf2eb; }
+  #start { height: 100%; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: .2em; }
+  #play { min-width: 240px; padding: 16px; font: inherit; font-weight: 700; letter-spacing: .15em;
+    border: 0; border-radius: 2px; background: #dbe7b3; color: #1b302f; cursor: pointer; }
+  #play:disabled { opacity: .55; cursor: default; }
+  #play:focus-visible { outline: 2px solid #edf2eb; outline-offset: 4px; }
+  #status { margin: 0; max-width: 60ch; text-align: center; color: #afc2c4; }
+  footer { color: #8fa6a9; font-size: 12px; }
+  a { color: inherit; }
+  /* SDL sizes its window from the canvas's CSS size. The game scales whole pixels itself. */
+  #canvas { display: none; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #note { display: none; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    margin: 0; padding: 8px 16px; background: #101e25e6; color: #edf2eb; pointer-events: none; }
+  #note:not(:empty) { display: block; }
+  .playing #start { display: none; }
+  .playing #canvas { display: block; }
+</style>
+</head>
+<body>
+<main id="start">
+  <h1>WAKE VELOCITY</h1>
+  <button id="play" disabled>LOADING</button>
+  <p id="status" role="status"></p>
+  <footer><a href="https://github.com/doomdavve/proteus/releases">Mac, Windows and Linux downloads</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL · Powered by <a href="https://warmplace.ru/soft/sunvox/">SunVox</a> (modular synth &amp; tracker), © 2008–2026 Alexander Zolotov, WarmPlace.ru</footer>
+</main>
+<canvas id="canvas" tabindex="0" aria-label="Wake Velocity. Press question mark for the controls."></canvas>
+<p id="note" role="status"></p>
+<script src="downloads.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

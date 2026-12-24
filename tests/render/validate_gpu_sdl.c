@@ -134,6 +134,7 @@ static int test_shader_bundle_metadata(void)
         CHECK(strcmp(meta->msl_entrypoint, "main0") == 0);
         CHECK(strcmp(meta->spirv_entrypoint, "main") == 0);
         CHECK(strcmp(meta->dxil_entrypoint, "main") == 0);
+        CHECK(strcmp(meta->wgsl_entrypoint, "main") == 0);
         CHECK(meta->num_samplers == expected[i].samplers);
         CHECK(meta->num_uniform_buffers == expected[i].uniforms);
         CHECK(meta->num_storage_textures == 0u);
@@ -141,6 +142,7 @@ static int test_shader_bundle_metadata(void)
         CHECK(meta->msl_file != NULL && meta->msl_size > 16u);
         CHECK(meta->spirv_file != NULL && meta->spirv_size >= 20u);
         CHECK(meta->dxil_file != NULL && meta->dxil_size >= 32u);
+        CHECK(meta->wgsl_file != NULL && meta->wgsl_size > 16u);
 
         char expected_file[64];
         snprintf(expected_file, sizeof(expected_file), "%s.msl", expected[i].name);
@@ -149,6 +151,8 @@ static int test_shader_bundle_metadata(void)
         CHECK(strcmp(meta->spirv_file, expected_file) == 0);
         snprintf(expected_file, sizeof(expected_file), "%s.dxil", expected[i].name);
         CHECK(strcmp(meta->dxil_file, expected_file) == 0);
+        snprintf(expected_file, sizeof(expected_file), "%s.wgsl", expected[i].name);
+        CHECK(strcmp(meta->wgsl_file, expected_file) == 0);
 
         if (check_shader_file_bytes(meta->msl_file, meta->msl_size, NULL, 0) != 0) {
             return 1;
@@ -161,6 +165,9 @@ static int test_shader_bundle_metadata(void)
         if (check_shader_file_bytes(
                 meta->dxil_file, meta->dxil_size, dxil_magic, sizeof(dxil_magic))
             != 0) {
+            return 1;
+        }
+        if (check_shader_file_bytes(meta->wgsl_file, meta->wgsl_size, NULL, 0) != 0) {
             return 1;
         }
     }

@@ -6,7 +6,11 @@ add_library(proteus_boat_scenery STATIC boat_scenery.c boat_scenery.h boat_world
   boat_water_atlas.c boat_water_atlas.h boat_ambient.c boat_ambient.h)
 target_link_libraries(proteus_boat_scenery PUBLIC proteus_boat_core proteus_worldgen)
 # Validators and review tools load the packs from the source tree (tests/support/boat_test_scenery.h).
-target_compile_definitions(proteus_boat_scenery INTERFACE PROTEUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+if(NOT DEFINED PROTEUS_RUNTIME_SOURCE_DIR) # The browser build has its own.
+  set(PROTEUS_RUNTIME_SOURCE_DIR "${PROJECT_SOURCE_DIR}")
+endif()
+target_compile_definitions(proteus_boat_scenery INTERFACE
+  PROTEUS_SOURCE_DIR="${PROTEUS_RUNTIME_SOURCE_DIR}")
 target_compile_options(proteus_boat_scenery PRIVATE ${PROTEUS_WARNINGS})
 # Integer code every byte of a world pack passes through.
 if(PROTEUS_OPTIMIZE_TESTS)

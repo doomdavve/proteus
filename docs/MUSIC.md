@@ -76,6 +76,8 @@ This path names the directory containing `headers/`, `docs/`, and platform libra
 An empty override (`-DPROTEUS_SUNVOX_SDK=`) restores the pinned download. Other fetched
 dependencies must also be cached for a completely offline build.
 
+The browser build uses the same SDK's Wasm library ([BC3](BROWSER_CLIENT_PLAN.md#bc3-whole-solo-game--2026-12-24)).
+
 CMake copies the native library and `sunvox-license/` beside `wake_velocity` and
 `music_audition`. Native packages retain both, and the macOS packager signs the bundled dylib.
 The archive license requires the full notice directory

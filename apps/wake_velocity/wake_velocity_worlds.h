@@ -37,7 +37,7 @@ void wake_worlds_parse(WakeWorlds *worlds, const char *text, size_t size);
 void wake_worlds_check(WakeWorlds *worlds, const char *assets);
 // The game's registry, read and checked on the first call from ASSETS (from then on ignored);
 // bad lines and refused entries are reported on stderr. A missing file is an empty registry.
-WakeWorlds *wake_worlds(const char *assets);
+WakeWorlds *wake_worlds(const char *assets, bool installed);
 // The file of entry WORLD. False when PATH is too small.
 bool wake_worlds_path(const WakeWorlds *worlds, const WakeWorld *world, char *path, size_t size);
 // The entry called ID, offered or not, or NULL.
