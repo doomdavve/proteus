@@ -28,7 +28,8 @@ add_library(proteus_scene STATIC
   waterfront_harbor_view.c waterfront_harbor_view.h
   waterfront_lighting.c waterfront_lighting.h
   waterfront_lights.c waterfront_lights.h
-  waterfront_scene.c waterfront_scene.h)
+  waterfront_scene.c waterfront_scene.h
+  waterfront_slopes.c waterfront_slopes.h)
 target_link_libraries(proteus_scene PUBLIC proteus_boat_core proteus_boat_scenery proteus_image
   proteus_bmfont)
 target_compile_definitions(proteus_scene PUBLIC PROTEUS_WARM_MENU=$<BOOL:${PROTEUS_WARM_MENU}>)

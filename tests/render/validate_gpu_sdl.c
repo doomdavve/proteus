@@ -603,6 +603,16 @@ static int test_instance_batching(void)
     CHECK(NEAR(batch.instances[0].color[0], 1.0f, 1e-5f)
         && NEAR(batch.instances[0].color[2], 0.0f, 1e-5f));
 
+    // Stored instances (the birches) add a run but no instance, and nothing merges into them.
+    uint32_t instances = batch.instance_count, runs = batch.run_count;
+    CHECK(gpu_sdl_batch_add_stored(&batch, 7, 0, 40, 12));
+    CHECK(gpu_sdl_batch_add_matrix_pass(&batch, 7, 0, false, GPU_SDL_PASS_STANDARD,
+        boat_mat4_identity(), (BoatColor) { 255, 255, 255, 255 }, false));
+    CHECK(batch.run_count == runs + 2 && batch.instance_count == instances + 1);
+    CHECK(batch.runs[runs].stored && batch.runs[runs].first_instance == 40
+        && batch.runs[runs].instance_count == 12);
+    CHECK(!batch.runs[runs + 1].stored && batch.runs[runs + 1].first_instance == instances);
+
     gpu_sdl_batch_reset(&batch);
     CHECK(batch.instance_count == 0 && batch.run_count == 0);
     gpu_sdl_batch_destroy(&batch);

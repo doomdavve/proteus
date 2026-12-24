@@ -138,6 +138,91 @@ float3 ground_albedo(float3 worldPos, float2 uv, float4 vcol, float2 footprint)
     return vcol.rgb * (0.95 + 0.12 * weather + 0.05 * grain - 0.12 * joint);
 }
 
+// Noise on a steep face: S metres along it and H metres up it, projected from the side it faces.
+// LEAN shears it, so that no two layers run parallel.
+float face_noise(float3 p, float2 side, float s, float h, float lean, float pixelWidth)
+{
+    float visible = 1.0 - smoothstep(min(s, h) * 0.25, min(s, h), pixelWidth);
+    float2 along = (p.xz + lean * p.y) / s;
+    return visible * lerp(ground_noise(float2(along.x, p.y / h) + 17.0),
+        ground_noise(float2(along.y, p.y / h) + 53.0), side.x);
+}
+
+// A patch with a crisp outline, like those of the clouds and the water: 0 below EDGE, 1 above.
+float patch(float value, float edge)
+{
+    return smoothstep(edge - 0.012, edge + 0.012, value);
+}
+
+// Mountain land, from its height and the slope of its smoothed normal N, so that materials end in
+// ragged lines rather than at the edges of the 16 m triangles. WOOD is 0..1 (birches stand there).
+// Every pattern fades out as it nears a pixel. SHADE darkens the rock under its overhangs.
+float3 terrain_albedo(float3 p, float3 n, float wood, float pixelWidth, out float shade)
+{
+    float broad = ground_detail(p.xz, 74.0, pixelWidth);
+    float mid = ground_detail(p.xz + float2(31.0, 7.0), 21.0, pixelWidth);
+    float small = ground_detail(p.xz + float2(5.0, 91.0), 6.0, pixelWidth);
+    float tuft = ground_detail(p.xz + float2(61.0, 23.0), 1.3, pixelWidth);
+    float2 side = n.xz * n.xz + 1e-4;
+    side /= side.x + side.y;
+
+    // Bend the face before drawing on it, so that no line runs straight.
+    float3 q = p;
+    q.xz += 26.0 * face_noise(p, side, 60.0, 48.0, 0.0, pixelWidth);
+    q.y += 30.0 * face_noise(p, side, 85.0, 120.0, 0.3, pixelWidth);
+    float gully = face_noise(q, side, 47.0, 330.0, 0.12, pixelWidth);
+    float rib = face_noise(q, side, 15.0, 75.0, -0.22, pixelWidth);
+    float crack = face_noise(q, side, 5.0, 60.0, 0.17, pixelWidth);
+    float slab = face_noise(q, side, 23.0, 13.0, 0.4, pixelWidth);
+    float chip = face_noise(q, side, 5.5, 3.5, -0.5, pixelWidth);
+
+    // Broken shelves across the face: some long, some short, none evenly spaced.
+    float shelf = face_noise(q, side, 95.0, 15.0, 0.08, pixelWidth) + 0.35 * slab;
+    float ledge = patch(shelf, 0.17);
+    float under = patch(face_noise(q + float3(0.0, 3.5, 0.0), side, 95.0, 15.0, 0.08, pixelWidth)
+        + 0.35 * slab, 0.17) * (1.0 - ledge);
+
+    float steep = 1.0 - n.y;
+    float bare = steep + 0.15 * broad + 0.12 * mid + 0.07 * small + 0.12 * gully
+        + 0.12 * smoothstep(150.0, 380.0, p.y) - 0.06 * (1.0 - smoothstep(10.0, 90.0, p.y));
+    float rock = patch(bare, 0.285);
+
+    // Turf in flat tones: meadow by the shore, then heather and lichen, scree below the walls.
+    float high = p.y + 130.0 * broad + 60.0 * mid;
+    float tone = mid + 0.6 * small;
+    float3 turf = lerp(float3(0.35, 0.49, 0.25), float3(0.41, 0.54, 0.27), patch(tone, -0.05));
+    turf = lerp(turf, float3(0.48, 0.57, 0.30), patch(tone, 0.22));
+    float3 heath = lerp(float3(0.41, 0.45, 0.28), float3(0.47, 0.47, 0.31), patch(tone, 0.0));
+    heath = lerp(heath, float3(0.45, 0.36, 0.35), patch(small + 0.7 * broad, 0.20));
+    turf = lerp(turf, heath, patch((high - 120.0) / 120.0, 0.0));
+    turf = lerp(turf, float3(0.27, 0.39, 0.20), patch(wood + 0.5 * small, 0.42));
+    turf *= 1.0 - 0.13 * patch(tuft + 0.4 * small, 0.17);
+    float scree = patch(bare + 0.10 * rib, 0.235) * patch(mid + small, 0.0)
+        * smoothstep(12.0, 40.0, p.y);
+    turf = lerp(turf, float3(0.57, 0.55, 0.52) * (1.0 - 0.16 * patch(tuft + small, 0.06)), scree);
+
+    // Granite: warm where it lies open, cool in the walls, dark in the clefts.
+    float wall = smoothstep(0.36, 0.60, steep);
+    float3 stone = lerp(float3(0.61, 0.585, 0.55), float3(0.49, 0.51, 0.55), wall);
+    stone *= 1.0 + 0.16 * gully;
+    stone *= 1.0 - 0.13 * patch(rib + 0.4 * slab, 0.06) + 0.09 * patch(slab - 0.4 * rib, 0.12);
+    stone = lerp(stone, stone * float3(0.66, 0.68, 0.74), patch(crack + 0.8 * gully, 0.27));
+    stone = lerp(stone, float3(0.55, 0.49, 0.39), 0.6 * patch(-gully - 0.5 * rib, 0.20) * (1.0 - wall));
+    stone *= 1.0 - 0.10 * patch(chip, 0.18);
+    // Grass holds on to the shelves, thinner up the wall and towards the tops.
+    float green = ledge * patch(rib + 0.4 * mid + 0.55 - 0.6 * steep - p.y / 900.0, 0.0);
+    stone = lerp(stone, float3(0.40, 0.48, 0.26), green);
+
+    float3 color = lerp(turf, stone, rock);
+    // Late snow lies in the high gullies and on their shelves.
+    float snow = (p.y - 390.0) / 200.0 - 1.5 * gully - 0.8 * rib + 0.25 * ledge
+        - 2.0 * max(steep - 0.36, 0.0);
+    color = lerp(color, float3(0.89, 0.92, 0.96), patch(snow, 0.25));
+
+    shade = 1.0 - 0.24 * rock * under;
+    return color;
+}
+
 float3 facade_albedo(float2 p, float4 vcol, float2 footprint)
 {
     float pixelWidth = max(footprint.x, footprint.y);
@@ -458,6 +543,8 @@ float4 main(FsIn input) : SV_Target0
     // Compute derivatives up front before any pixel-divergent branches/discards.
     float2 groundFootprint = max(abs(ddx(input.world_position.xz)), abs(ddy(input.world_position.xz)));
     float2 uvFootprint = max(abs(ddx(input.uv)), abs(ddy(input.uv)));
+    // The mean of the two pixel axes: a slope seen edge on stretches only one of them.
+    float terrainFootprint = sqrt(length(ddx(input.world_position)) * length(ddy(input.world_position)));
 
     if (ghostOpacity > 0.0) {
         static const int bayer[16] = {
@@ -478,7 +565,17 @@ float4 main(FsIn input) : SV_Target0
     float emissiveGain = fog_emissive_ghost_winLight.y;
 
     float4 albedo = albedoTex.Sample(albedoSmp, input.uv) * input.object_color * input.vertex_color;
-    if (groundPass != 0) {
+    float3 normal = normalize(input.world_normal);
+    if (groundPass == 2) {
+        float2 flat = input.uv;
+        float3 smoothed = float3(flat.x, sqrt(max(1.0 - dot(flat, flat), 0.0)), flat.y);
+        float shade;
+        float3 land = terrain_albedo(
+            input.world_position, smoothed, input.vertex_color.a, terrainFootprint, shade);
+        albedo = float4(land * shade, 1.0) * input.object_color;
+        // Keep some of the facets: the chunky planes are part of the look.
+        normal = normalize(lerp(normal, smoothed, 0.65));
+    } else if (groundPass != 0) {
         albedo = float4(ground_albedo(input.world_position, input.uv, input.vertex_color, groundFootprint),
             input.vertex_color.a) * input.object_color;
     }
@@ -511,7 +608,6 @@ float4 main(FsIn input) : SV_Target0
         return float4(apply_atmosphere(albedo.rgb * gain, input.world_position), albedo.a);
     }
 
-    float3 normal = normalize(input.world_normal);
     float directional = max(0.0, dot(normal, normalize(directionalDirection_shadows.xyz)));
     float occlusion = input.occlusion;
     if (facadePass != 0) {

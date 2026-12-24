@@ -529,6 +529,15 @@ void gpu_sdl_scene_draw_sky(GpuSdlScene *scene, SDL_GPURenderPass *pass, SDL_GPU
     }
 }
 
+static SDL_GPUBufferBinding instance_binding(
+    const GpuSdlScene *scene, const GpuSdlBatchRun *run, uint32_t base_instance)
+{
+    uint32_t first = run->first_instance + (run->stored ? 0 : base_instance);
+    return (SDL_GPUBufferBinding) { .buffer
+        = run->stored ? scene->woods_buffer : scene->instance_buffer,
+        .offset = first * (Uint32)sizeof(GpuSdlInstance) };
+}
+
 void gpu_sdl_scene_draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     SDL_GPUCommandBuffer *cmd, const GpuSdlInstanceBatch *batch, uint32_t base_instance,
     BoatMat4 vp, const CityFrameUniforms *frame_u, const WaterfrontSceneFrame *frame,
@@ -577,7 +586,9 @@ void gpu_sdl_scene_draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass,
             vs_u.facade_pass = run->pass_kind == GPU_SDL_PASS_FACADE ? 1 : 0;
             SDL_PushGPUVertexUniformData(cmd, 0, &vs_u, sizeof(vs_u));
             CityDrawUniforms draw_u = {
-                .ground_pass = run->pass_kind == GPU_SDL_PASS_GROUND ? 1 : 0,
+                .ground_pass = run->pass_kind == GPU_SDL_PASS_GROUND ? 1
+                    : run->pass_kind == GPU_SDL_PASS_TERRAIN         ? 2
+                                                                     : 0,
                 .facade_pass = run->pass_kind == GPU_SDL_PASS_FACADE ? 1 : 0,
                 .window_pass = run->pass_kind == GPU_SDL_PASS_WINDOW ? 1 : 0,
                 .ghost_opacity = run->pass_kind == GPU_SDL_PASS_GHOST ? frame->ghost_opacity : 0.0f,
@@ -599,8 +610,7 @@ void gpu_sdl_scene_draw_city_batch(GpuSdlScene *scene, SDL_GPURenderPass *pass,
 
         SDL_GPUBufferBinding vbufs[2] = {
             { .buffer = mesh->vertex_buffer, .offset = 0 },
-            { .buffer = scene->instance_buffer,
-                .offset = (base_instance + run->first_instance) * (Uint32)sizeof(GpuSdlInstance) },
+            instance_binding(scene, run, base_instance),
         };
         SDL_BindGPUVertexBuffers(pass, 0, vbufs, 2);
         SDL_BindGPUIndexBuffer(pass,
@@ -661,9 +671,7 @@ bool gpu_sdl_scene_run_shadow_pass(GpuSdlScene *scene, SDL_GPUCommandBuffer *cmd
             }
             SDL_GPUBufferBinding vbufs[2] = {
                 { .buffer = mesh->vertex_buffer, .offset = 0 },
-                { .buffer = scene->instance_buffer,
-                    .offset
-                    = (base_instance + run->first_instance) * (Uint32)sizeof(GpuSdlInstance) },
+                instance_binding(scene, run, base_instance),
             };
             SDL_BindGPUVertexBuffers(pass, 0, vbufs, 2);
             SDL_BindGPUIndexBuffer(pass,

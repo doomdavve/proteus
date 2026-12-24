@@ -6,6 +6,7 @@
 #include "render/boat_water_mesh.h"
 #include "render/gpu_sdl_math.h"
 #include "render/gpu_sdl_mesh.h"
+#include "render/waterfront_slopes.h"
 #include "scenery/boat_ambient.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
@@ -101,6 +102,15 @@ void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
     scene->horizon_water = NULL;
     gpu_sdl_mesh_destroy(dev, scene->crane);
     scene->crane = NULL;
+    gpu_sdl_mesh_destroy(dev, scene->birch);
+    gpu_sdl_mesh_destroy(dev, scene->birch_far);
+    scene->birch = scene->birch_far = NULL;
+    if (scene->woods_buffer) {
+        SDL_ReleaseGPUBuffer(dev->gpu, scene->woods_buffer);
+        scene->woods_buffer = NULL;
+    }
+    free(scene->woods);
+    scene->woods = NULL;
     scene->scenery_content_key = 0;
     scene->cafe_lift = 0.0f;
     scene->has_scenery = false;
@@ -203,6 +213,24 @@ static bool vlist_add_ground_triangle(VertexList *list, BoatVec3 a, BoatVec3 b, 
         GpuSdlVertex *v = &list->vertices[list->count - (uint32_t)i];
         v->texcoord[0] = (float)finish;
         v->texcoord[1] = 0.0f;
+    }
+    return true;
+}
+
+// Shaded by assets/shaders/sdl/city.frag.hlsl from its shape, not its packed colour: the texture
+// coordinate holds X and Z of the smoothed normal and the colour's alpha how wooded it is.
+static bool vlist_add_terrain_triangle(VertexList *list, const BoatVec3 p[3],
+    const WaterfrontSlopes *slopes, const Triangle3D *tri, const unsigned char *corners)
+{
+    if (!vlist_add_triangle(list, p[0], p[1], p[2], tri->color, corners)) {
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        GpuSdlVertex *v = &list->vertices[list->count - 3u + (uint32_t)i];
+        BoatVec3 n = slopes->normals[tri->vertices[i]];
+        v->texcoord[0] = n.x;
+        v->texcoord[1] = n.z;
+        v->color[3] = (uint8_t)(255.0f * waterfront_slopes_woods(p[i], n) + 0.5f);
     }
     return true;
 }
@@ -495,6 +523,137 @@ static CitySurfaceClass classify_city_surface(
     return SURF_FLAT;
 }
 
+// A birch one metre high: a pale tapered trunk under two offset, rounded crowns. The far one is a
+// single crown, for cells where a tree is a few pixels.
+static bool add_crown(VertexList *list, BoatVec3 centre, float radius, float half, int sides,
+    BoatColor low, BoatColor high)
+{
+    BoatVec3 top = { centre.x, centre.y + half, centre.z };
+    BoatVec3 bottom = { centre.x, centre.y - half, centre.z };
+    for (int i = 0; i < sides; ++i) {
+        BoatVec3 lower[2], upper[2];
+        for (int k = 0; k < 2; ++k) {
+            float turn = 6.2831853f * (float)(i + k) / (float)sides;
+            float c = radius * cosf(turn), s = radius * sinf(turn);
+            lower[k] = (BoatVec3) { centre.x + c, centre.y - 0.42f * half, centre.z + s };
+            upper[k]
+                = (BoatVec3) { centre.x + 0.8f * c, centre.y + 0.45f * half, centre.z + 0.8f * s };
+        }
+        if (!vlist_add_triangle(list, upper[1], upper[0], top, high, NULL)
+            || !vlist_add_triangle(list, lower[1], lower[0], upper[0], high, NULL)
+            || !vlist_add_triangle(list, lower[1], upper[0], upper[1], high, NULL)
+            || !vlist_add_triangle(list, lower[0], lower[1], bottom, low, NULL)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static GpuSdlMesh *birch_mesh(GpuSdlDevice *device, bool far)
+{
+    static const BoatColor low = { 86, 116, 58, 255 }, high = { 128, 162, 76, 255 };
+    // Closer tones: a crown of one or two pixels must not sparkle as the boat moves.
+    static const BoatColor far_low = { 98, 128, 63, 255 }, far_high = { 112, 144, 69, 255 };
+    static const BoatColor bark = { 232, 228, 214, 255 };
+    VertexList list = { 0 };
+    bool ok = far ? add_crown(&list, (BoatVec3) { 0, 0.60f, 0 }, 0.29f, 0.40f, 4, far_low, far_high)
+                  : add_crown(&list, (BoatVec3) { 0.07f, 0.52f, 0.02f }, 0.26f, 0.24f, 6, low, high)
+            && add_crown(&list, (BoatVec3) { -0.06f, 0.77f, -0.04f }, 0.20f, 0.23f, 5, low, high);
+    for (int i = 0; ok && !far && i < 3; ++i) {
+        float a = 2.0943951f * (float)i, b = 2.0943951f * (float)(i + 1);
+        BoatVec3 p = { 0.035f * cosf(a), 0, 0.035f * sinf(a) };
+        BoatVec3 q = { 0.035f * cosf(b), 0, 0.035f * sinf(b) };
+        BoatVec3 top = { 0, 0.6f, 0 };
+        ok = vlist_add_triangle(&list, q, p, top, bark, NULL);
+    }
+    GpuSdlMesh *mesh = ok ? vlist_upload(device, &list) : NULL;
+    vlist_destroy(&list);
+    return mesh;
+}
+
+static SDL_GPUBuffer *upload_instances(
+    GpuSdlDevice *dev, const GpuSdlInstance *instances, size_t count)
+{
+    Uint32 bytes = (Uint32)(count * sizeof(*instances));
+    SDL_GPUBuffer *buffer = SDL_CreateGPUBuffer(dev->gpu,
+        &(SDL_GPUBufferCreateInfo) { .usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = bytes });
+    SDL_GPUTransferBuffer *transfer = SDL_CreateGPUTransferBuffer(dev->gpu,
+        &(SDL_GPUTransferBufferCreateInfo) {
+            .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = bytes });
+    void *mapped = transfer ? SDL_MapGPUTransferBuffer(dev->gpu, transfer, false) : NULL;
+    bool ok = false;
+    if (buffer && mapped) {
+        memcpy(mapped, instances, bytes);
+        SDL_UnmapGPUTransferBuffer(dev->gpu, transfer);
+        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(dev->gpu);
+        SDL_GPUCopyPass *copy = cmd ? SDL_BeginGPUCopyPass(cmd) : NULL;
+        if (copy) {
+            SDL_UploadToGPUBuffer(copy,
+                &(SDL_GPUTransferBufferLocation) { .transfer_buffer = transfer },
+                &(SDL_GPUBufferRegion) { .buffer = buffer, .size = bytes }, false);
+            SDL_EndGPUCopyPass(copy);
+        }
+        ok = cmd && SDL_SubmitGPUCommandBuffer(cmd) && copy;
+    }
+    if (transfer) {
+        SDL_ReleaseGPUTransferBuffer(dev->gpu, transfer);
+    }
+    if (!ok) {
+        gpu_sdl_device_set_error(dev, "upload stored instances");
+        if (buffer) {
+            SDL_ReleaseGPUBuffer(dev->gpu, buffer);
+        }
+        return NULL;
+    }
+    return buffer;
+}
+
+// Sorts the trees by detail cell, so each cell is one instanced draw.
+static bool bind_woods(
+    GpuSdlScene *scene, const WaterfrontDetailGrid *grid, const WaterfrontSlopes *slopes)
+{
+    if (slopes->tree_count == 0) {
+        return true;
+    }
+    GpuSdlInstance *instances = malloc(slopes->tree_count * sizeof(*instances));
+    scene->woods = calloc(scene->detail_cells, sizeof(*scene->woods));
+    bool ok = instances && scene->woods;
+    for (size_t i = 0; ok && i < slopes->tree_count; ++i) {
+        ++scene->woods[waterfront_detail_cell_of(grid, slopes->trees[i].foot)].count;
+    }
+    uint32_t next = 0;
+    for (size_t c = 0; ok && c < scene->detail_cells; ++c) {
+        scene->woods[c].first = next;
+        next += scene->woods[c].count;
+        scene->woods[c].count = 0;
+    }
+    for (size_t i = 0; ok && i < slopes->tree_count; ++i) {
+        const WaterfrontTree *tree = &slopes->trees[i];
+        GpuSdlWoodsCell *cell = &scene->woods[waterfront_detail_cell_of(grid, tree->foot)];
+        float width = tree->height * tree->spread;
+        Transform3D pose = { .position = tree->foot,
+            .rotation = { 0, tree->turn, 0 },
+            .scale = { width, tree->height, width } };
+        BoatVec3 reach = { width, tree->height, width };
+        BoatVec3 low = boat_vec3_sub(tree->foot, reach), high = boat_vec3_add(tree->foot, reach);
+        cell->bounds.min = cell->count ? boat_vec3_min(cell->bounds.min, low) : low;
+        cell->bounds.max = cell->count ? boat_vec3_max(cell->bounds.max, high) : high;
+        GpuSdlInstance *at = &instances[cell->first + cell->count++];
+        *at = gpu_sdl_make_instance(gpu_sdl_mat4_transform(pose), WHITE_COLOR, false);
+        at->color[0] = 0.78f + 0.44f * tree->tint;
+        at->color[1] = 0.80f + 0.28f * tree->tint;
+        at->color[2] = 0.86f + 0.10f * tree->tint;
+    }
+    if (ok) {
+        scene->woods_buffer = upload_instances(scene->device, instances, slopes->tree_count);
+        scene->birch = birch_mesh(scene->device, false);
+        scene->birch_far = birch_mesh(scene->device, true);
+        ok = scene->woods_buffer && scene->birch && scene->birch_far;
+    }
+    free(instances);
+    return ok;
+}
+
 bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *scenery)
 {
     if (!scene) {
@@ -523,8 +682,10 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
     }
     VertexList *lists = calloc(mesh_count, sizeof(*lists));
     VertexList map_water_list = { 0 };
+    WaterfrontSlopes slopes = { 0 };
     if (!scene->map_meshes || !scene->detail_far[0] || !scene->detail_far[1] || !lists
-        || !waterfront_window_field_init(&scene->window_field, map, &grid)) {
+        || !waterfront_window_field_init(&scene->window_field, map, &grid)
+        || !waterfront_slopes_init(&slopes, map, scenery->map->ocean != NULL)) {
         goto failed;
     }
 
@@ -592,6 +753,16 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
             continue;
         }
         const unsigned char *corners = occlusion ? &occlusion[i * 3] : NULL;
+        if (i >= slopes.first && i < slopes.end) {
+            BoatVec3 p[3] = { a, b, c };
+            BoatVec3 middle = boat_vec3_scale(boat_vec3_add(a, boat_vec3_add(b, c)), 1.0f / 3.0f);
+            if (!vlist_add_terrain_triangle(
+                    &lists[tile_slot(scene, MAP_TERRAIN, map_tile_of(scenery, middle))], p, &slopes,
+                    tri, corners)) {
+                goto failed;
+            }
+            continue;
+        }
         unsigned char role = roles ? roles[i] : 0;
 
         bool planting = (color.r == 72 && color.g == 105) || (color.r == 61 && color.g == 91);
@@ -657,7 +828,7 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
             goto failed;
         }
     }
-    if (!add_corner_boxes(scene, scenery, &grid, lists)) {
+    if (!add_corner_boxes(scene, scenery, &grid, lists) || !bind_woods(scene, &grid, &slopes)) {
         goto failed;
     }
     for (size_t i = 0; i < mesh_count; ++i) {
@@ -671,6 +842,7 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
     }
     free(lists);
     lists = NULL;
+    waterfront_slopes_destroy(&slopes);
 
     if (map_water_list.count > 0) {
         scene->map_water = vlist_upload(scene->device, &map_water_list);
@@ -720,6 +892,7 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
     return true;
 
 failed:
+    waterfront_slopes_destroy(&slopes);
     vlist_destroy(&map_water_list);
     for (size_t i = 0; lists && i < mesh_count; ++i) {
         vlist_destroy(&lists[i]);
@@ -838,6 +1011,10 @@ const GpuSdlMesh *gpu_sdl_scene_resolve_mesh(const GpuSdlScene *scene, uint32_t 
         return scene->window_reveal;
     case MESH_CRANE:
         return scene->crane;
+    case MESH_BIRCH:
+        return scene->birch;
+    case MESH_BIRCH_FAR:
+        return scene->birch_far;
     default:
         break;
     }
@@ -1061,10 +1238,31 @@ static bool is_shadow(const SceneBatchBuilder *b)
     return b->phase == SCENE_PHASE_SHADOW || b->phase == SCENE_PHASE_FAR_SHADOW;
 }
 
+static bool add_woods(SceneBatchBuilder *b)
+{
+    const GpuSdlScene *scene = b->scene;
+    for (size_t c = 0; scene->woods && c < scene->detail_cells; ++c) {
+        const GpuSdlWoodsCell *cell = &scene->woods[c];
+        // Trees are too small for the far shadow map's 1.5 m texels.
+        if (cell->count == 0 || b->phase == SCENE_PHASE_FAR_SHADOW
+            || !gpu_sdl_box_in_view(b->vp, cell->bounds)) {
+            continue;
+        }
+        if (!gpu_sdl_batch_add_stored(b->batch, cell_is_far(b, c) ? MESH_BIRCH_FAR : MESH_BIRCH,
+                TEX_WHITE, cell->first, cell->count)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool add_map_surfaces(SceneBatchBuilder *b)
 {
     bool shadow = is_shadow(b);
     return add_tile_class(b, MAP_CITY, TEX_WHITE, GPU_SDL_PASS_STANDARD, false)
+        && add_tile_class(
+            b, MAP_TERRAIN, TEX_WHITE, shadow ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_TERRAIN, false)
+        && add_woods(b)
         && add_tile_class(
             b, MAP_FACADES, TEX_WHITE, shadow ? GPU_SDL_PASS_STANDARD : GPU_SDL_PASS_FACADE, false)
         && add_tile_class(b, MAP_ROOFS, TEX_ROOF, GPU_SDL_PASS_STANDARD, false)

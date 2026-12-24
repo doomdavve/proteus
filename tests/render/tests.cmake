@@ -181,6 +181,15 @@ set_tests_properties(waterfront_detail PROPERTIES LABELS "render;cpu;quick"
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   PASS_REGULAR_EXPRESSION "waterfront_detail=ok")
 
+add_executable(validate_waterfront_slopes tests/render/validate_waterfront_slopes.c)
+add_dependencies(validate_waterfront_slopes proteus_assets)
+target_link_libraries(validate_waterfront_slopes PRIVATE proteus_scene)
+target_compile_options(validate_waterfront_slopes PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME waterfront_slopes COMMAND validate_waterfront_slopes)
+set_tests_properties(waterfront_slopes PROPERTIES LABELS "render;cpu"
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  PASS_REGULAR_EXPRESSION "waterfront_slopes=ok")
+
 # RE3.3a: verify offline SDL_shadercross manifest, HLSL hashes, reflection and C bundle.
 add_test(NAME sdl_shaders_manifest COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_sdl_shaders.py --check

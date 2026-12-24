@@ -13,7 +13,7 @@
   "includes": [],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "cb0cf590dfa46f0e0274134ee6d29bf0c8701e7195d6d6f1796ec0ec55dd68bf"
+    "header_sha256": "ee513be45171d8c92a080aa47e139f4736fc0b09005709f23dff501e0cd2d9a2"
   },
   "shaders": [
     {
@@ -343,7 +343,7 @@
       "enum_id": "GPU_SDL_SHADER_CITY_FRAG",
       "stage": "fragment",
       "source": "assets/shaders/sdl/city.frag.hlsl",
-      "source_sha256": "0f54d505f66fcda39f9185782534ee186516ce84ea5b55d3f1b828162c7fd14d",
+      "source_sha256": "e56781a4549cb1ca5fd96244a77d64b39a95d3a783820891c98fcc93e08b6e6d",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -359,18 +359,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/city.frag.msl",
-          "size": 67978,
-          "sha256": "93f81c90caec89093826cc351e434b3a7645b2a97c5b5f7a11a9f6125a874ee0"
+          "size": 110821,
+          "sha256": "4eee829d02e9442868091d4b087b47ce8fbf758b29a35db7bc1a5ce459e643c4"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/city.frag.spv",
-          "size": 58752,
-          "sha256": "21a2154e1259d7e9ee13f342a58e20256238388210d0211a3c192b334d743ab4"
+          "size": 107068,
+          "sha256": "bf814f50a838b868957993c4762a8ed96277c6ea4ef2780f7839d43b77613486"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/city.frag.dxil",
-          "size": 25352,
-          "sha256": "108d8eaa2d9910ead936c76c3e453e81ac29f7dc8f88832d1c43609256b9c8a8"
+          "size": 39924,
+          "sha256": "5b6bbb52b89d8648834f8666ef6a1a937c7fc92006ef7599a617f9205348fab4"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/city.frag.json",
@@ -379,8 +379,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/city.frag.wgsl",
-          "size": 66722,
-          "sha256": "772015b0d8282a14e63f53670a36fd4a3d141fee01889a393195187d7b416f42"
+          "size": 121377,
+          "sha256": "434db33a3eb53d1c8ba0c7235bf0efa16944516ed51e4766438f4825229ce69c"
         }
       }
     },
