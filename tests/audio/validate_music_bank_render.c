@@ -33,7 +33,7 @@ typedef struct {
     bool percussive;
 } BankVoiceCase;
 
-static const BankVoiceCase BANK_CASES[13] = {
+static const BankVoiceCase BANK_CASES[14] = {
     { "juno-pad", BOAT_MUSIC_JUNO_PAD, 120, 2000, 4, 84, true, 60, false },
     { "juno-strings", BOAT_MUSIC_JUNO_STRINGS, 180, 2000, 4, 54, true, 60, false },
     { "sh101-bass", BOAT_MUSIC_SH101_BASS, 8, 2000, 2, 76, false, 48, false },
@@ -47,6 +47,7 @@ static const BankVoiceCase BANK_CASES[13] = {
     { "warm-organ", BOAT_MUSIC_WARM_ORGAN, 18, 2000, 4, 96, true, 60, false },
     { "drum-kit", BOAT_MUSIC_DRUM_KIT, 4, 2000, 4, 240, false, 60, true },
     { "punch-kick", BOAT_MUSIC_PUNCH_KICK, 4, 2000, 4, 192, false, 48, true },
+    { "acid-bass", BOAT_MUSIC_ACID_BASS, 4, 2000, 2, 96, false, 38, false },
 };
 
 static double window_rms(const float *pcm, size_t start_frame, size_t end_frame)
@@ -175,7 +176,8 @@ static bool test_specs_and_legacy_metadata(const char *sdk_library)
         CHECK(boat_music_sunvox_voice_gain_ctl(wave, 65535u) == 128);
     }
 
-    // All 13 new voices have strictly increasing unique non-zero ctls, expected base_vol & chorus.
+    // All 14 sound-bank voices have strictly increasing unique non-zero ctls, expected base_vol &
+    // chorus.
     for (size_t i = 0; i < sizeof(BANK_CASES) / sizeof(BANK_CASES[0]); ++i) {
         const BankVoiceCase *vc = &BANK_CASES[i];
         BoatMusicVoice v = { .id = "bank",
@@ -242,7 +244,7 @@ static bool test_specs_and_legacy_metadata(const char *sdk_library)
     return true;
 }
 
-static bool test_all_13_voices_render(const char *sdk_library)
+static bool test_all_14_voices_render(const char *sdk_library)
 {
     BoatMusicPackage pkg;
     for (size_t i = 0; i < sizeof(BANK_CASES) / sizeof(BANK_CASES[0]); ++i) {
@@ -551,7 +553,7 @@ int main(int argc, char **argv)
         return 1;
     }
     const char *sdk_library = argv[1];
-    if (!test_specs_and_legacy_metadata(sdk_library) || !test_all_13_voices_render(sdk_library)
+    if (!test_specs_and_legacy_metadata(sdk_library) || !test_all_14_voices_render(sdk_library)
         || !test_drum_kit_hits(sdk_library) || !test_multipart_groove_and_lifecycle(sdk_library))
         return 1;
     printf("music bank render: %u checks passed\n", checks);

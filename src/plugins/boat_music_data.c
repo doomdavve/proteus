@@ -338,6 +338,7 @@ bool boat_music_bank_decode(const char *bytes, size_t size, const char *file,
             "warm-organ",
             "drum-kit",
             "punch-kick",
+            "acid-bass",
         };
         _Static_assert(sizeof(waves) / sizeof(waves[0]) == BOAT_MUSIC_WAVE_COUNT,
             "wave table must match BoatMusicWave");

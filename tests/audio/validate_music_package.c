@@ -292,7 +292,7 @@ static bool run(void)
     CHECK(boat_music_package_check_objective(p, &objective, &d) == BOAT_PLUGIN_SCHEMA);
     CHECK(!strcmp(d.file, "main.lua") && !strcmp(d.field, "commands[1]"));
 
-    // All 13 new host-owned voice names decode with standard envelope bounds and distinct digests.
+    // All 14 sound-bank voice names decode with standard envelope bounds and distinct digests.
     static const struct {
         const char *name;
         BoatMusicWave wave;
@@ -313,6 +313,7 @@ static bool run(void)
         { "warm-organ", BOAT_MUSIC_WARM_ORGAN, 12, 110, 4 },
         { "drum-kit", BOAT_MUSIC_DRUM_KIT, 4, 180, 4 },
         { "punch-kick", BOAT_MUSIC_PUNCH_KICK, 500, 2000, 2 },
+        { "acid-bass", BOAT_MUSIC_ACID_BASS, 4, 16, 2 },
     };
     CHECK(!boat_music_wave_is_valid((BoatMusicWave)-1));
     CHECK(!boat_music_wave_is_valid(BOAT_MUSIC_WAVE_COUNT));

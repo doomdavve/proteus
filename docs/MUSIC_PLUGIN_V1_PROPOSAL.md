@@ -97,16 +97,16 @@ integer in authored generation code for reproducible auditions, not wall time or
 
 A bank has exactly `version = 1`, `format = "proteus.synth-bank"` and `voices` (1–8).
 Each voice has exactly `id`, `wave`, `attack_ms`, `release_ms`, `polyphony`.
-All 20 `wave` values are: basic oscillators `sine`, `triangle`, `saw`, `square`; boating recipes
+All 21 `wave` values are: basic oscillators `sine`, `triangle`, `saw`, `square`; boating recipes
 `boating-keys`, `boating-hum`, `boating-bass`; analog synth `juno-pad`, `juno-strings`, `sh101-bass`,
-`synth-pluck`, `analog-lead`, `analog-brass`, `sub-bass`; FM synth `fm-epiano`, `fm-bell`,
+`synth-pluck`, `analog-lead`, `analog-brass`, `sub-bass`, `acid-bass`; FM synth `fm-epiano`, `fm-bell`,
 `fm-bass`, `warm-organ`; and percussion `drum-kit`, `punch-kick`. Attack is integer 4..500 ms,
 release is integer 10..2000 ms, and polyphony is integer 1..4 (sum across voices at most 32).
 Each part uses a distinct voice in v1, so the polyphony sum bounds active notes across parts.
 
 The three boating recipes generate fixed three-second, 22050 Hz mono PCM during preparation.
 Their attack metadata is fixed at 12/75/12 ms respectively and release at 10 ms; the sample
-carries its natural decay. Basic oscillators and all 13 analog/FM/percussion sound-bank voices
+carries its natural decay. Basic oscillators and all 14 analog/FM/percussion sound-bank voices
 use their declared `4..500` ms attack and `10..2000` ms release bounds. Arbitrary sample files
 remain excluded. `drum-kit` (`DrumSynth`) repeats its pitch-class layout each octave across MIDI
 `12..127`: `C..D#` (`0..3`) = kick/bass, `E..F#` (`4..6`) = hi-hat (`E`/`F` longer, `F#`
@@ -117,7 +117,7 @@ The pinned SunVox adapter constructs a `<Generator|Sampler|Analog generator|FM|D
 `juno-strings`, `synth-pluck`, `analog-brass`, `fm-epiano`, `fm-bell`, `warm-organ`) route into a
 lazy shared 3-module stereo BBD chorus bus (`chorus_in` `Amplifier` -> `chorus_fl` `Flanger` ->
 `chorus_dl` `Delay` -> sink) created once per slot only when at least one chorus voice is present;
-all other 13 voices route dry to the slot sink (either Output `0` or the optional `slot_master`
+all other 14 voices route dry to the slot sink (either Output `0` or the optional `slot_master`
 `Amplifier`). This uses at most 20 created modules per slot (up to 16 part modules + 1 optional
 `slot_master` + 3 optional chorus bus modules) plus Output `0`, one slot per render instance. Set
 waveform, attack, release and polyphony through named, verified controller mappings in the host;
@@ -125,7 +125,7 @@ in the browser Wasm bridge (`web/music_bridge.js` / `boat_music_sunvox_graph_web
 applies the voice's `relnote` offset because pinned `sunvox.wasm` 2.1.4 omits
 `_sv_set_module_relnote`. Round envelope values to the engine's available units and report them
 in preview diagnostics. Brightness maps exponentially from 400 to 8000 Hz for basic oscillators,
-and from 400 to 14000 Hz for boating recipes and all 13 sound-bank voices, using the Filter's
+and from 400 to 14000 Hz for boating recipes and all 14 sound-bank voices, using the Filter's
 low-pass mode. Controller quantisation is permitted within one raw controller unit; byte-exact
 PCM across architectures is not promised. Gain is applied to the part, with host headroom
 and independent listener gain; it is never a master volume command.
