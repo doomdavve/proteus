@@ -17,5 +17,7 @@ build-asan/
 build-fuzz/
 build-san/
 build-linux/
+build-web/
+/tests/web/node_modules/
 build-sanitize/
 build-pilot/

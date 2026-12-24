@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Keep raylib, its OpenGL and GLFW layer, and the Emscripten browser build out of the project.
+"""Keep raylib and its OpenGL and GLFW layer out of the project, and Emscripten in the browser files.
 
 RE5 removed them (docs/RAYLIB_EXIT_PLAN.md). This checks C includes and platform macros, and names
-in the CMake files. Comments may still mention them.
+in the CMake files. Comments may still mention them. The browser build (docs/BROWSER_CLIENT_PLAN.md)
+may use Emscripten in the CMake files that select it and in C files named web_* or *_web.
 """
 
 import argparse
@@ -14,6 +15,8 @@ from pathlib import Path
 DIRECTORIES = ("src", "apps", "tools", "tests", "prototypes", "cmake")
 INCLUDE = re.compile(
     r'^\s*#\s*include\s*[<"](?:[^">]*/)?((?:raylib|raymath|rlgl|glad|glfw3|emscripten|html5)\.h)[>"]')
+BROWSER = re.compile(r"emscripten|html5|^EM_", re.IGNORECASE)
+BROWSER_CMAKE = ("CMakeLists.txt", "cmake/Sdl3.cmake", "cmake/Web.cmake")
 MACRO = re.compile(r"\b(__EMSCRIPTEN__|EM_(?:ASM|JS|ASYNC_JS)\w*)\b")
 CMAKE = re.compile(r"\b(raylib|glfw\w*|OpenGL|opengl32|EMSCRIPTEN)\b", re.IGNORECASE)
 
@@ -38,7 +41,10 @@ def check(root):
         text = re.sub(r"#[^\n]*", "", text) if cmake else strip_comments(text)
         for number, line in enumerate(text.splitlines(), 1):
             match = CMAKE.search(line) if cmake else INCLUDE.search(line) or MACRO.search(line)
-            if match:
+            name = path.relative_to(root).as_posix()
+            browser = (name in BROWSER_CMAKE if cmake
+                       else path.stem.startswith("web_") or path.stem.endswith("_web"))
+            if match and not (browser and BROWSER.search(match.group(1))):
                 problems.append(f"{path.relative_to(root)}:{number}: uses {match.group(1)}")
     return problems
 
@@ -48,8 +54,11 @@ def self_test():
                 ("apps/a.c", "#ifdef __EMSCRIPTEN__\n#endif\n"),
                 ("tools/CMakeLists.txt", "target_link_libraries(a PRIVATE raylib)\n"),
                 ("cmake/A.cmake", "if(EMSCRIPTEN)\nendif()\n"),
+                ("src/a_web.c", '#include "raylib.h"\n'),
                 ("CMakeLists.txt", "option(GLFW_BUILD_X11 \"\" ON)\n"))
-    accepted = (("src/a.c", '// raylib.h\n#include "core/boat.h"\n'),
+    accepted = (("src/a_web.c", "#include <emscripten.h>\n"),
+                ("CMakeLists.txt", "if(EMSCRIPTEN)\nendif()\n"),
+                ("src/a.c", '// raylib.h\n#include "core/boat.h"\n'),
                 ("CMakeLists.txt", "# raylib is gone\nproject(a)\n"))
     for name, text in rejected + accepted:
         with tempfile.TemporaryDirectory() as temporary:

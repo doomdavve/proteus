@@ -22,6 +22,7 @@ typedef enum GpuSdlShaderFormatBits {
     GPU_SDL_SHADER_MSL = 1u << 0,
     GPU_SDL_SHADER_SPIRV = 1u << 1,
     GPU_SDL_SHADER_DXIL = 1u << 2,
+    GPU_SDL_SHADER_WGSL = 1u << 3, // Browser.
 } GpuSdlShaderFormatBits;
 
 typedef struct GpuSdlDeviceConfig {

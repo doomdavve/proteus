@@ -1,12 +1,12 @@
 # Browser client plan
 
-Status, 2026-12-24: plan written; BC0 (is SDL's WebGPU support ready?) is answered: **yes, for the
-renderer**. The shipped renderer and shaders draw the game's scenes in Chrome, Safari's engine and
-Firefox. No browser code is in the tree yet.
-Open: the [decisions](#decisions) below; stalls in Firefox; phones, input, sound, saves and rooms are untested.
+Status, 2026-12-24: BC0 and BC1 are done. The shipped renderer builds for the browser from this tree and
+passes its GPU checks in Chromium, WebKit and Firefox. The game itself does not build for the browser yet.
+Open: phones, Windows, Linux and real Safari are untested, as are input, sound, saves and rooms; the user has
+not yet tried pointer-lock steering on the new SDL ([BC1](#bc1-renderer-in-the-tree--2026-12-24)).
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: BC1, a browser build of the renderer in the tree.
+Next: BC2, driving a boat from the title in a desktop browser.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -41,7 +41,7 @@ rear view and HUD.
 | WebKit 27.2 | 1.78e-5 / 1.18e-5, pass | pass | HDR, RGBA8 fallback, rear view, 1x HUD |
 | Firefox 157 (blocklist overridden) | 1.88e-5 / 1.18e-5, pass | pass | HDR, RGBA8 fallback, AA, rear view, 1x HUD |
 
-The 2x HUD hash differs from Metal in every browser; the cause was not looked into.
+The 2x HUD hash differs from Metal in every browser; BC1 measured by how much.
 
 **Sustained cost.** 479 frames of a boat moving through Gothenburg Harbour (58 draws, 673,000
 triangles, HDR, Nordic water), one `requestAnimationFrame` per frame. "Work" is CPU time in the
@@ -60,38 +60,83 @@ gzipped) with JSPI and 3.30 MB (1.24 MB) with Asyncify; it holds the renderer an
 
 **What this does not show**
 
-- **Firefox stalls** about 100 ms per frame for seconds at a time. The cause is unknown. Playwright's
+- **Firefox stalled** about 100 ms per frame for seconds at a time (fixed in BC1). Playwright's
   Firefox also blocks WebGPU until a preference overrides it; a normal Firefox install was not tried.
 - No phone, Windows, Linux or real Safari run. WebKit here is Playwright's build.
 - The game itself: title, input, sound, music, saves, plugins and rooms were not built.
 - SDL's backend is young: it merged on 2026-11-28 and still gets fixes most days.
   [#17017](https://github.com/libsdl-org/SDL/issues/17017) covers features we do not use.
 
+## BC1: renderer in the tree — 2026-12-24
+
+**Build and run**
+
+```sh
+source ../emsdk/emsdk_env.sh            # Emscripten 6.0.12, as in cmake/emsdk-version
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web -j 4
+npm ci --prefix tests/web               # once; its browsers come from playwright-core install
+node tests/web/run_gpu.cjs              # both validators in Chromium, WebKit and Firefox
+node tests/web/run_gpu.cjs web_frame_cost 1280 800
+```
+
+`cmake/Web.cmake` replaces the native modules when Emscripten configures the project. The WGSL files
+are checked in beside the other shader formats: `compile_sdl_shaders.py` writes them and the
+`sdl_shaders_manifest` test verifies them. `--wgsl` refreshes only those files.
+
+**SDL.** Native and browser builds share SDL `main` at `1c9049e0`. Two gaps in it are covered in
+`cmake/Sdl3.cmake`: it needs GNU C under Emscripten, and it does not link Apple's GameController
+framework when joysticks are off. On macOS that SDL also reads the mouse through GameController
+while the pointer is locked, so keyboard/mouse steering may feel different.
+
+**Firefox stalls: fixed.** SDL waits for a new frame while two submissions are unfinished, and the
+stalls were that wait. Allowing three (`SDL_SetGPUAllowedFramesInFlight`, WebGPU only) removed them.
+That Firefox reports finished work on a slow timer is a guess that fits the 100 ms, not something we measured.
+
+| `web_frame_cost`, 479 frames | Work, median / p95 / max | Interval, median / p95 / max |
+| --- | --- | --- |
+| Firefox before, 320x200 | 72 / 108 / 113 ms | 72 / 108 / 113 ms |
+| Firefox, 320x200 | 2 / 3 / 5 ms | 8 / 9 / 11 ms |
+| Firefox, 1280x800 | 2 / 3 / 5 ms | 8 / 9 / 11 ms |
+| Chromium, 320x200 | 1.9 / 2.6 / 6.1 ms | 16.7 / 18.1 / 18.6 ms |
+| Chromium, 1280x800 | 1.9 / 2.6 / 5.6 ms | 16.7 / 16.9 / 18.5 ms |
+| WebKit, 320x200 | 2 / 3 / 7 ms | 17 / 18 / 19 ms |
+| WebKit, 1280x800 | 2 / 3 / 7 ms | 17 / 18 / 20 ms |
+
+Firefox ran in a window on a 120 Hz display, the others headless at 60 Hz. One WebKit run at 320x200 had
+25 ms intervals; three repeats, one of them in the table, had 17 ms.
+
+**2x HUD hash: harmless.** One pixel in Chromium and four in WebKit differ from Metal, of 256,000.
+
+**Checks, 2026-12-24, M1 Max:** `ctest --preset full` with `PROTEUS_GPU_TESTS=ON` passed 724/724, including
+the 37 GPU tests; `wake_velocity --no-audio --location outer --demo --frames 180` ran in a window; a fresh clone
+built for the browser and passed both validators in the three engines. The new SDL has not been built on
+Windows or Linux.
+
 ## Decisions
 
-Each has a recommendation, which BC1 follows unless the user chooses otherwise.
+The user agreed to 1–3 on 2026-12-24.
 
-1. **SDL version: pin an SDL `main` commit for the browser build only.** Native stays on 3.4.22 until
-   3.6.0, planned for January 2027, is out and checked; then both use one pin again. Waiting for
-   3.6.0 first is the safe alternative, but BC0 found nothing that needs it.
+1. **SDL version: one pin for native and browser,** a commit of SDL's `main` branch, because 3.4 has no WebGPU.
+   Move both to 3.6.0, planned for January 2027, when it is out. No release is due before then.
 2. **Pausing C code for the browser: JSPI.** SDL's backend must be able to wait for the browser, and the
-   game's loops (`wake_window_begin_frame`) can then stay as they are. JSPI needs Chrome 137, Firefox
-   153 or Safari 27. Asyncify was as fast here, makes the Wasm about 11% larger and would
-   add older browsers such as Safari 26. It is one link flag, so it can be changed later.
-3. **Desktop first.** Phones come last (BC6), since touch needs its own title and controls and
-   phones have not been tried at all.
-4. **Keep `PROTEUS_WEBRTC` and `WakeObjectiveWorker`.** BC4 needs the endpoint for rooms and BC3 the
-   worker interface. Decide on the browser fields of `plugin_author.py capabilities` in BC3.
+   game's loops (`wake_window_begin_frame`) can then stay as they are. It needs Chrome 137, Firefox
+   153 or Safari 27. Asyncify was as fast, made the Wasm about 11% larger and would add
+   older browsers such as Safari 26.
+3. **Desktop first, phones last** (BC6). Touch needs its own title and controls.
+4. **Keep `PROTEUS_WEBRTC` and `WakeObjectiveWorker`** (proposed). BC4 needs the endpoint for rooms and
+   BC3 the worker interface. Decide on the browser fields of `plugin_author.py capabilities` in BC3.
 
 ## Steps
 
-One branch, `feat/browser-client`, and one pull request with a commit per step. BC1 and BC2 come
+One branch, `feat/browser-client`, and one pull request with a commit per step. It also carries the
+raylib exit's closing commit (RE5.4), at the user's request. BC1 and BC2 come
 first; BC3 and BC4 can swap.
 
 | Step | Work | Done when |
 | --- | --- | --- |
 | BC0 Readiness | The test above | Done 2026-12-24 |
-| BC1 Renderer in the tree | `cmake/Web.cmake` and an `emcmake` configure that builds only what the browser needs; the pinned SDL; `compile_sdl_shaders.py` writes and `--check` verifies WGSL; WGSL in `gpu_sdl_device.c`; both GPU validators run in a browser with one command; look into the Firefox stalls and the 2x HUD hash | Both validators pass in Chromium, WebKit and Firefox from a clean checkout; native tests unchanged; the Firefox stalls are fixed, or explained and accepted by the user |
+| BC1 Renderer in the tree | [Above](#bc1-renderer-in-the-tree--2026-12-24) | Done 2026-12-24 |
 | BC2 Drive a boat | The game compiles without ENet, curl, child processes and hosting; the page, frame timing from `requestAnimationFrame`, keyboard, mouse and pointer lock, focus, resize and fullscreen; title to solo session in the basin and Gothenburg Harbour; the page explains a missing WebGPU | The user has driven from the title in a desktop browser and accepts the feel |
 | BC3 Whole solo game | Engine and water sound after the PLAY click; SunVox music through its Wasm build; settings and automatic saves in IndexedDB; maps fetched when chosen; time trials, voyages and Working Harbour; objectives in the worker | A solo checklist passes in the three engines; the user has listened to it; reloading the page loses no progress |
 | BC4 Rooms | The browser side of the WebRTC transport and the server list, from `1bf8cf6b`, on today's protocol; native and browser players in one local room | A browser and a native client finish a room session together with no decode errors |
@@ -109,12 +154,12 @@ first; BC3 and BC4 can swap.
   needs a host build of it or its output.
 - **Plugins:** bundled packages are evaluated at build time and need no Lua in the page. The live
   console and package import need an isolated worker and are not planned here.
-- **Lint:** `check_retired_dependencies.py` refuses Emscripten headers, macros and CMake checks anywhere;
-  BC1 allows them in the browser files only.
+- **Lint:** `check_retired_dependencies.py` allows Emscripten only in the browser CMake files and in C files
+  named `web_*` or `*_web`.
 - **Download size:** the outer map's files are 7.7 MB (6.8 MB gzipped) and the Lofoten world 8.8 MB,
   so maps load when chosen. The old page needed about 2.9 MB before play.
-- **Dependencies:** SDL's build fetches `emdawnwebgpu` through Emscripten; BC1 pins it with the
-  compiler. Taint runs only when shaders change and is not shipped.
+- **Dependencies:** SDL's build fetches `emdawnwebgpu` through Emscripten, whose version pins it.
+  Taint runs only when shaders change and is not shipped.
 
 ## Checks for every step
 

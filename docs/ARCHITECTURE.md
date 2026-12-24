@@ -117,10 +117,10 @@ GLFW or OpenGL.
 | Types and math | `boat_types.h`, `boat_math.h` in `src/core/` | Y-up, counter-clockwise winding, X/Y/Z Euler order. Formulas adapted from raymath keep its notice (`third_party/raymath/`). |
 | Asset pack DEFLATE | `boat_inflate` (loading), vendored `third_party/sdefl/` in `proteus_boat_deflate` (bake tools and tests) | Raw DEFLATE; loading is bounded and rejects damaged data. |
 | Images and fonts | `proteus_image` over vendored `third_party/stb/`; `proteus_bmfont` | PNG in and out without a display; `m5x7`/`m3x6` with integer metrics and an embedded 5×7 fallback. |
-| Window, input, clipboard | Static SDL 3.4.22 behind `proteus_sdl_shell`, trimmed and pinned in [`cmake/Sdl3.cmake`](../cmake/Sdl3.cmake) | The title and sessions share one window and device (`wake_sdl_host`). `proteus_host_input` holds input state without SDL. Gamepads are not supported (`SDL_JOYSTICK` is off). Files, the clock and frame pacing do not use SDL. |
+| Window, input, clipboard | Static SDL, a pinned commit of its main branch until 3.6.0 is out, behind `proteus_sdl_shell`, trimmed and pinned in [`cmake/Sdl3.cmake`](../cmake/Sdl3.cmake) | The title and sessions share one window and device (`wake_sdl_host`). `proteus_host_input` holds input state without SDL. Gamepads are not supported (`SDL_JOYSTICK` is off). Files, the clock and frame pacing do not use SDL. |
 | GPU rendering | `SDL_GPU` in `proteus_gpu_sdl` | The only GPU backend, for the game and the GPU tools. HDR targets are `RGBA16F`, falling back to `RGBA8`. |
 | CPU rendering | `renderer3d` in `proteus_scene` | Draws captures without a display. |
-| Shaders | HLSL compiled offline by `SDL_shadercross` (`tools/compile_sdl_shaders.py`) into `assets/shaders/sdl/generated/` | MSL, DXIL/DXBC and SPIR-V, loaded at run time and checked by a digest manifest. The compiler never ships. |
+| Shaders | HLSL compiled offline by `SDL_shadercross` (`tools/compile_sdl_shaders.py`) into `assets/shaders/sdl/generated/` | MSL, DXIL/DXBC and SPIR-V, plus WGSL that Taint translates from the SPIR-V for the browser. Loaded at run time and checked by a digest manifest. The compiler never ships. |
 | GPU timing | None: `SDL_GPU` has no timestamp queries | Performance reports leave GPU times out and never put CPU submission time in their place. Use Xcode Instruments or RenderDoc. |
 | Sound | One SDL playback device per session (`wake_velocity_sound`, `proteus_sdl_audio`) | Engine and effects are synthesised on the game's thread into a short queue; SunVox renders on SDL's audio thread. `--no-audio` opens no device. |
 | Music | SunVox 2.1.4d only (pinned SDK) | `WakeMusicController` plays a room's cue, else the plugin's or world's, else the bundled A little boat. |
@@ -138,9 +138,8 @@ Windows, SunVox with its `docs/license/` files, the fonts and the OpenStreetMap 
 - **Linux:** x64 or arm64, Wayland or X11, Vulkan 1.0 with the features in the
   [Linux guide](LINUX_BUILD.md).
 - **Not supported:** OpenGL on any platform, Windows arm64 and XM music.
-- **Browser:** there is no browser client, and releases go out without one. SDL 3.4.22 has no
-  browser driver for `SDL_GPU`, so a new client waits for the
-  [browser client plan](BROWSER_CLIENT_PLAN.md).
+- **Browser:** there is no browser client yet, and releases go out without one. The renderer builds for WebGPU
+  (`cmake/Web.cmake`); the [browser client plan](BROWSER_CLIENT_PLAN.md) owns the rest.
 
 ### Comparing images
 

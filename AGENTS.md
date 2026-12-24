@@ -72,6 +72,8 @@ playground for iterating on effects, timing, audio, and presentation.
   runs the tool from the repository root. A new or removed file under `tools/` updates its catalogue
   line in the same change (the `studio` test names a missing entry); a new tool gets an example that
   has been run. Tool paths are stable.
+- `cmake/Web.cmake`, `tests/web/run_gpu.cjs`: the browser build (WebGPU, renderer only so far) and its runner;
+  see `docs/BROWSER_CLIENT_PLAN.md`. Emscripten appears only there and in C files named `web_*` or `*_web`.
 - `src/render/profiler.c`: rolling frame statistics and the F3 overlay.
 - `prototypes/NAME/`: throwaway programs started with `./studio new NAME "Question?"`, one question
   each. They need no tests or docs, stay out of the default build and CI, and production code, tools
