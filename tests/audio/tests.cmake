@@ -19,6 +19,7 @@ add_test(NAME music_package_is_valid COMMAND validate_music_package
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-night-harbour
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-fjords
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-acid-wake
   ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
 set_tests_properties(music_package_is_valid PROPERTIES LABELS "audio;cpu;quick")
 
@@ -29,6 +30,7 @@ add_test(NAME music_scheduler_is_valid COMMAND validate_music_scheduler
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-audition
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-night-harbour
   ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-fjords
+  ${CMAKE_CURRENT_SOURCE_DIR}/plugins/music-acid-wake
   ${CMAKE_CURRENT_SOURCE_DIR}/docs/examples/music-v1)
 set_tests_properties(music_scheduler_is_valid PROPERTIES LABELS "audio;cpu;quick")
 

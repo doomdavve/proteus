@@ -1,0 +1,22 @@
+{
+  "id": "proteus.music-acid-wake",
+  "name": "Acid Wake adaptive music",
+  "api": 1,
+  "kind": "free",
+  "entry": "main.lua",
+  "location": "outer",
+  "capabilities": [
+    "free.define",
+    "music.define"
+  ],
+  "state_version": 1,
+  "assets": [
+    {
+      "id": "instruments",
+      "path": "bank.json",
+      "format": "proteus.synth-bank.v1",
+      "bytes": 1131,
+      "sha256": "dc814c5ee8f148dd9c16dc6df5ed4a328eeb1b2351fd189da222774950da3663"
+    }
+  ]
+}
