@@ -1,12 +1,13 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0 and BC1 are done and BC2 is built. The game runs from a web page, silent, on every place
-the title offers, and passes a scripted play in Chromium, WebKit and Firefox on one M1 Max Mac.
-Open: the user has not driven it yet, which BC2 needs. Mouse steering is deferred until they have a mouse, native
-and browser. Real Safari, Windows, Linux and phones are untested. Sound, kept saves and rooms are not built.
+Status, 2026-12-24: BC0–BC2 are done; the user drove it and said it "looks great". BC3 is built: solo play has
+sound, music and kept saves, and downloads each map when it is chosen. It passes scripted runs in Chromium, WebKit
+and Firefox on one M1 Max Mac. The branch is on draft PR #264.
+Open: the user has not listened to BC3 yet. Mouse steering is deferred until they have a mouse, native and browser.
+Real Safari and the browser on Windows, Linux and phones are untested. Rooms are not built.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: the user's drive, then BC3, the whole solo game with sound and saves.
+Next: the user listens to BC3, then BC4, rooms.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -150,9 +151,47 @@ any unexpected message and if the simulation did not run.
 The other seven places on the title each ran 150 frames in Chromium. The pictures were compared by eye across the
 three engines. `ctest --preset full` passed 724/724.
 
-**Known limits.** The download is 32 MB because every map is in it (BC3 splits it). Settings, times and saves are
-gone after a reload (BC3). Browsers stop animation frames in a hidden tab, so the game stands still there,
-which BC4 must handle in rooms. At a display scale such as 125% pixels are slightly uneven.
+**Accepted:** the user played it on 2026-12-24 ("looks great"); which browser was not recorded.
+
+**Known limits.** Browsers stop animation frames in a hidden tab, so the game stands still there, which BC4
+must handle in rooms. At a display scale such as 125% pixels are slightly uneven.
+
+## BC3: whole solo game — 2026-12-24
+
+```sh
+node tests/web/play_solo.cjs            # sound, downloads and saves; WAV files in build-web/sound
+```
+
+**Sound.** SDL's browser driver renders each block on the page's thread when it is due. In Firefox a slow frame then
+made gaps in the engine's sound (three in 6 s). `web/shell.js` stands in for the script processor that SDL asks
+for, renders ahead and lets `web/sound_worklet.js` play on the browser's audio thread. It starts 64 ms
+ahead and adds 21 ms whenever that was not enough, up to 171 ms.
+
+**Music.** `boat_music_sunvox_web.c` has the SDK functions the game uses and passes them to the SDK's own Wasm
+library, so the native code builds the instruments. That library lacks `sv_set_module_relnote`; the notes sent
+are transposed instead. 24 s of each bundled package rendered offline differ from the native library by -145 dB (A
+little boat) and -141 dB (fjords). Without the library the game runs with its other sounds.
+
+**Saves.** The game's data directory is kept in IndexedDB, written after each file change. A browser gives a closing
+or hidden tab no more frames, so the page reports lost focus in time and the game gets one frame, in which it
+saves and falls silent. A second tab reads the saves and says that it does not write them. The title now also saves
+its settings when it loses the focus, in the native game too.
+
+**Downloads.** The page needs 6.3 MB before play, 2.5 MB gzipped, instead of 32 MB. The harbour then fetches 7.7 MB,
+Lofoten 8.4 MB, Skerry Reach 0.6 MB and the basin nothing. A failed download returns to the title with a message,
+and the next try fetches it again.
+
+**Objectives** run in the page, as in the native game: only bundled packages run, so nothing needs isolating.
+
+**Checks, M1 Max.** `play_solo.cjs` blocks and retries a download, drives and records the harbour, the engine alone
+and Lofoten, reloads and closes tabs, opens a second tab, and resumes Working Harbour after a reload. It passed in
+Chromium 156, WebKit 27.2, Firefox 157 and Google Chrome 159 with no gap in any recording. `play_game.cjs` passed
+again in the first three with unchanged frame intervals. A pretended hidden tab went silent and came back in those
+three. A best time from the native test files, put in the page's data directory, was shown after a reload in
+Chromium; nobody has finished a trial in a browser.
+
+**Known limits.** Browsers may delete a site's data; Safari may do so after seven days of browsing without a visit. Saves
+stay in one browser and do not move to the native game.
 
 ## Decisions
 
@@ -165,8 +204,8 @@ The user agreed to 1–3 on 2026-12-24.
    153 or Safari 27. Asyncify was as fast, made the Wasm about 11% larger and would add
    older browsers such as Safari 26.
 3. **Desktop first, phones last** (BC6). Touch needs its own title and controls.
-4. **Keep `PROTEUS_WEBRTC` and `WakeObjectiveWorker`** (proposed). BC4 needs the endpoint for rooms and
-   BC3 the worker interface. Decide on the browser fields of `plugin_author.py capabilities` in BC3.
+4. **Keep `PROTEUS_WEBRTC`** (proposed): BC4 needs the endpoint for rooms. BC3 did not need `WakeObjectiveWorker`.
+   BC7 decides whether to remove it and the browser fields of `plugin_author.py capabilities`.
 
 ## Steps
 
@@ -178,8 +217,8 @@ first; BC3 and BC4 can swap.
 | --- | --- | --- |
 | BC0 Readiness | The test above | Done 2026-12-24 |
 | BC1 Renderer in the tree | [Above](#bc1-renderer-in-the-tree--2026-12-24) | Done 2026-12-24 |
-| BC2 Drive a boat | [Built](#bc2-drive-a-boat--2026-12-24)  | The user has driven from the title in a desktop browser and accepts the feel |
-| BC3 Whole solo game | Engine and water sound after the PLAY click; SunVox music through its Wasm build; settings and automatic saves in IndexedDB; maps fetched when chosen; time trials, voyages and Working Harbour; objectives in the worker | A solo checklist passes in the three engines; the user has listened to it; reloading the page loses no progress |
+| BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
+| BC3 Whole solo game | [Built](#bc3-whole-solo-game--2026-12-24) | A solo checklist passes in the three engines (done 2026-12-24); the user has listened to it; reloading the page loses no progress |
 | BC4 Rooms | The browser side of the WebRTC transport and the server list, from `1bf8cf6b`, on today's protocol; native and browser players in one local room | A browser and a native client finish a room session together with no decode errors |
 | BC5 Release | Packaging with hashed file names and licence notices; a short CI build within the [CI budget](TESTING.md#routine-ci-budget); `cut_release.py`, Pages and the `davve-srv` role build the new client; the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |
@@ -188,13 +227,10 @@ first; BC3 and BC4 can swap.
 ## Work already known
 
 - **Child processes:** reloading an authored plugin runs the game's own program again, which a browser cannot.
-  The page leaves reloading out. The old client's `*_web.c` files and page scripts are the starting point
-  for BC3's worker and BC4's transport.
-- **Music:** SunVox's native library is loaded at run time; BC3 replaces that with the SDK's Wasm build.
+  The page leaves reloading out. The old client's page scripts are the starting point for BC4's transport.
 - **Lint:** `check_retired_dependencies.py` allows Emscripten only in C files named `web_*` or `*_web` and
   in the CMake files that select them.
-- **Download size:** the outer map's files are 7.7 MB (6.8 MB gzipped) and the Lofoten world 8.8 MB,
-  so maps load when chosen. The old page needed about 2.9 MB before play.
+- **Credit:** SunVox and Lua need their notices in what BC5 publishes; the page itself credits SunVox.
 - **Dependencies:** SDL's build fetches `emdawnwebgpu` through Emscripten, whose version pins it.
   Taint runs only when shaders change and is not shipped.
 

@@ -5,8 +5,19 @@
 #include <emscripten.h>
 
 // clang-format off
-EM_ASYNC_JS(void, next_animation_frame, (void), {
-    await new Promise(resolve => requestAnimationFrame(resolve));
+// False when the page has just lost the focus: the program then gets a frame at once, in which it
+// saves and falls silent. A browser gives a hidden or closing tab no more animation frames.
+EM_ASYNC_JS(int, next_animation_frame, (void), {
+    return await new Promise(resolve => {
+        const request = requestAnimationFrame(() => done(1));
+        const leave = () => done(0);
+        const done = shown => {
+            cancelAnimationFrame(request);
+            window.removeEventListener("blur", leave);
+            resolve(shown);
+        };
+        window.addEventListener("blur", leave);
+    });
 })
 // clang-format on
 
@@ -27,7 +38,6 @@ void frame_pacer_wait(FramePacer *pacer, double now)
 // A frame rate below the display's skips animation frames until the deadline is near.
 void frame_pacer_presented(void)
 {
-    do {
-        next_animation_frame();
-    } while (host_clock_now() < resume_at - 0.002);
+    while (next_animation_frame() && host_clock_now() < resume_at - 0.002)
+        ;
 }

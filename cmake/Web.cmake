@@ -41,8 +41,33 @@ proteus_web_program(validate_gpu_sdl_sea shaders/sdl/generated)
 add_executable(web_frame_cost tools/web_frame_cost.c)
 proteus_web_program(web_frame_cost shaders/sdl/generated geometry/river geometry/outer)
 
-# The page. Every map is in one download until BC3 fetches them when chosen.
+# The page (web/shell.js). Its first download holds what the title needs and the music; it fetches
+# the maps in PROTEUS_WEB_DOWNLOADS when a place is chosen, and SunVox's own Wasm library.
 target_compile_options(wake_velocity PRIVATE ${PROTEUS_WARNINGS})
-proteus_web_program(wake_velocity shaders/sdl/generated fonts textures title geometry worlds)
+proteus_web_program(wake_velocity shaders/sdl/generated fonts textures title)
+target_link_options(wake_velocity PRIVATE "SHELL:--exclude-file *.dxil --exclude-file *.msl --exclude-file *.spv")
+foreach(file IN ITEMS assets/worlds/worlds.txt
+    plugins/music-audition/plugin.json plugins/music-audition/main.lua plugins/music-audition/bank.json
+    plugins/music-fjords/plugin.json plugins/music-fjords/main.lua plugins/music-fjords/bank.json)
+  string(REGEX REPLACE "^assets/" "" name ${file})
+  target_link_options(wake_velocity PRIVATE
+    "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/${file}@/assets/${name}\"")
+  set_property(TARGET wake_velocity APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/${file})
+endforeach()
+set(PROTEUS_WEB_DOWNLOADS geometry/outer/scenery.bin geometry/outer/water_atlas.bin
+  geometry/outer/ambient.bin geometry/river/scenery.bin geometry/archipelago/scenery.bin
+  worlds/lofoten/world.pack worlds/lofoten/water_atlas.bin)
+set(sizes "")
+foreach(name IN LISTS PROTEUS_WEB_DOWNLOADS)
+  configure_file(assets/${name} ${PROJECT_BINARY_DIR}/assets/${name} COPYONLY)
+  file(SIZE ${PROJECT_SOURCE_DIR}/assets/${name} size)
+  string(APPEND sizes "  \"${name}\": ${size},\n")
+endforeach()
+file(CONFIGURE OUTPUT ${PROJECT_BINARY_DIR}/downloads.js @ONLY
+  CONTENT "// Written by cmake/Web.cmake: the files under assets/ that the page can fetch, in bytes.\nvar DOWNLOADS = {\n@sizes@};\n")
+foreach(file sunvox.js sunvox.wasm)
+  configure_file(${PROTEUS_SUNVOX_SDK}/js/lib/${file} ${PROJECT_BINARY_DIR}/${file} COPYONLY)
+endforeach()
 configure_file(web/index.html ${PROJECT_BINARY_DIR}/index.html COPYONLY)
 configure_file(web/shell.js ${PROJECT_BINARY_DIR}/shell.js COPYONLY)
+configure_file(web/sound_worklet.js ${PROJECT_BINARY_DIR}/sound_worklet.js COPYONLY)

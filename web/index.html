@@ -19,6 +19,9 @@
   a { color: inherit; }
   /* SDL sizes its window from the canvas's CSS size. The game scales whole pixels itself. */
   #canvas { display: none; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #note { display: none; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    margin: 0; padding: 8px 16px; background: #101e25e6; color: #edf2eb; pointer-events: none; }
+  #note:not(:empty) { display: block; }
   .playing #start { display: none; }
   .playing #canvas { display: block; }
 </style>
@@ -28,9 +31,11 @@
   <h1>WAKE VELOCITY</h1>
   <button id="play" disabled>LOADING</button>
   <p id="status" role="status"></p>
-  <footer><a href="https://github.com/doomdavve/proteus/releases">Mac, Windows and Linux downloads</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL</footer>
+  <footer><a href="https://github.com/doomdavve/proteus/releases">Mac, Windows and Linux downloads</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL · Powered by <a href="https://warmplace.ru/soft/sunvox/">SunVox</a> (modular synth &amp; tracker), © 2008–2026 Alexander Zolotov, WarmPlace.ru</footer>
 </main>
 <canvas id="canvas" tabindex="0" aria-label="Wake Velocity. Press question mark for the controls."></canvas>
+<p id="note" role="status"></p>
+<script src="downloads.js"></script>
 <script src="shell.js"></script>
 </body>
 </html>

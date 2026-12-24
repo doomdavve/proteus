@@ -35,6 +35,7 @@
 #include "wake_velocity/wake_cpu_mirror.h"
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_velocity_app.h"
+#include "wake_velocity/wake_velocity_assets.h"
 #include "wake_velocity/wake_velocity_bridge.h"
 #include "wake_velocity/wake_velocity_controls.h"
 #include "wake_velocity/wake_velocity_discovery.h"
@@ -354,11 +355,9 @@ static void draw_loading(const char *text)
     wake_window_present();
 }
 
-// LOCATION's scenery: every pack is read at start, so this loads one only if it has gone since.
-static bool scenery_ready(const BoatWorldDefinition *location, const char *assets)
+static bool scenery_ready(const BoatWorldDefinition *location)
 {
-    return !location->mapped || boat_scenery_of(location->map)
-        || boat_scenery_load_location(location, assets);
+    return !location->mapped || boat_scenery_of(location->map);
 }
 
 static BoatWater study_water(
@@ -745,7 +744,8 @@ static void sync_room_music(WakeMusic *music, BoatMusicCatalog *catalog, const W
 static WakeWorlds *registry(void)
 {
     char assets[4096];
-    return wake_worlds(boat_asset_path(assets, sizeof(assets), "") ? assets : "");
+    return wake_worlds(
+        boat_asset_path(assets, sizeof(assets), "") ? assets : "", wake_assets_installed());
 }
 
 // Load the world of a pack: registry entry ID, or FILE as named. Loading blocks, so it is announced
@@ -774,6 +774,8 @@ static bool enter_world(const char *id, const char *file, const char *terrain)
         draw_loading(text);
     } else
         fprintf(stderr, "Loading world %s.\n", file ? file : id);
+    if (id)
+        wake_assets_need_world(path);
     if (wake_world_enter(world, file ? file : path, terrain, study_failure, sizeof(study_failure)))
         return true;
     fprintf(stderr, "%s\n", study_failure);
@@ -1483,9 +1485,9 @@ static int study(int argc, char **argv)
     // The mapped locations' scenery packs, which every view draws (the core uses only their
     // compiled water).
     char assets[4096];
-    if (!boat_asset_path(assets, sizeof(assets), "") || !boat_scenery_load_all(assets)) {
-        const char *failed = "a map";
-        for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
+    if (!boat_asset_path(assets, sizeof(assets), "") || !wake_assets_load_map(location, assets)) {
+        const char *failed = location->name;
+        for (int i = 0; scenery_ready(location) && i < BOAT_LOCATION_COUNT; ++i)
             if (boat_location((BoatLocationId)i)->mapped
                 && !boat_scenery_of(boat_location((BoatLocationId)i)->map)) {
                 failed = boat_location((BoatLocationId)i)->name;
@@ -1493,6 +1495,7 @@ static int study(int argc, char **argv)
             }
         fprintf(stderr, "Cannot load the %s scenery from %sgeometry/: %s.\n", failed, assets,
             boat_scenery_cause_text(boat_scenery_last_cause()));
+        snprintf(study_failure, sizeof(study_failure), "Could not load the map. Try again.");
         for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
             boat_world_resources_destroy(&worlds[i]);
         wake_world_leave();
@@ -2715,7 +2718,8 @@ static int study(int argc, char **argv)
         double scene_started_at = wake_app_now();
         unsigned long long performance_frame = performance_serial++;
         // A joined room may select a location whose pack is not loaded yet.
-        if (!scenery_ready(view_world->definition, assets)) {
+        if (!scenery_ready(view_world->definition)
+            && !wake_assets_load_map(view_world->definition, assets)) {
             fprintf(stderr, "Cannot load the %s scenery: %s.\n", view_world->definition->name,
                 boat_scenery_cause_text(boat_scenery_last_cause()));
             result = 1;

@@ -72,8 +72,7 @@ function passOnEscape() {
 var Module = {
   canvas,
   noInitialRun: true,
-  // Sound and music come in BC3 (docs/BROWSER_CLIENT_PLAN.md).
-  arguments: ['--no-audio', ...new URLSearchParams(location.search).getAll('arg')],
+  arguments: new URLSearchParams(location.search).getAll('arg'),
   print: text => console.log(text),
   printErr: text => console.warn(text),
   setStatus: text => {
@@ -88,16 +87,231 @@ var Module = {
   },
   // The title's Exit comes back to PLAY.
   onExit: code => code ? stop('The game stopped with an error. Reload the page to try again.')
-    : location.reload(),
+    : saves.stored().then(() => location.reload()),
   onAbort: () => stop('The game stopped with an error. Reload the page to try again.'),
 };
 
-play.addEventListener('click', () => {
+// The player's settings, times and saves. The game reads and writes them as files in the page's
+// memory; they are kept in the browser's database between visits.
+const saves = {
+  directory: '/home/web_user/.local/share/proteus',
+  kept: new Map(), // Path to the modification time that the database has.
+  database: null,
+  writing: Promise.resolve(),
+
+  // Two tabs writing the same saves would undo each other's progress, so only the first one writes.
+  async open() {
+    Module.FS.mkdirTree(this.directory);
+    try {
+      const first = !navigator.locks || await new Promise((resolve, reject) => {
+        navigator.locks.request('wake-velocity-saves', {ifAvailable: true}, lock => {
+          resolve(lock !== null);
+          return lock && new Promise(() => {}); // Held until the tab closes.
+        }).catch(reject);
+      });
+      const database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('wake-velocity', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('files');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const files = database.transaction('files').objectStore('files');
+      const [paths, contents] = await Promise.all([files.getAllKeys(), files.getAll()].map(request =>
+        new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        })));
+      paths.forEach((path, i) => {
+        Module.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+        Module.FS.writeFile(path, contents[i]);
+        this.kept.set(path, Module.FS.stat(path).mtime.getTime());
+      });
+      if (first) {
+        this.database = database;
+        this.watch();
+      } else note('The game is open in another tab. This one does not save.', 8000);
+    } catch (error) {
+      console.log(`No saves: ${error}`);
+      note('This browser window keeps no saves.', 8000);
+    }
+  },
+
+  // Stores once the C code that touches files next waits, which is soon enough for a closing tab.
+  watch() {
+    let due = false;
+    for (const name of ['close', 'rename', 'unlink']) {
+      const call = Module.FS[name];
+      Module.FS[name] = (...parameters) => {
+        if (!due) queueMicrotask(() => { due = false; this.store(); });
+        due = true;
+        return call(...parameters);
+      };
+    }
+  },
+
+  files(directory) {
+    return Module.FS.readdir(directory).filter(name => name !== '.' && name !== '..').flatMap(name => {
+      const path = `${directory}/${name}`, stat = Module.FS.stat(path);
+      return Module.FS.isDir(stat.mode) ? this.files(path) : [[path, stat.mtime.getTime()]];
+    });
+  },
+
+  // Stores what the game has changed since the last call, all of it or none.
+  store() {
+    if (!this.database) return;
+    const now = new Map(this.files(this.directory));
+    const changed = [...now].filter(([path, time]) => this.kept.get(path) !== time);
+    const gone = [...this.kept.keys()].filter(path => !now.has(path));
+    if (!changed.length && !gone.length) return;
+    this.kept = now;
+    this.writing = new Promise(resolve => {
+      const failed = error => {
+        console.warn(`Saving failed: ${error}`);
+        note('The browser could not store your progress.', 8000);
+        resolve();
+      };
+      try {
+        const transaction = this.database.transaction('files', 'readwrite', {durability: 'strict'});
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => failed(transaction.error);
+        const files = transaction.objectStore('files');
+        for (const [path] of changed) files.put(Module.FS.readFile(path), path);
+        for (const path of gone) files.delete(path);
+        transaction.commit?.(); // The tab may be closing.
+      } catch (error) {
+        failed(error);
+      }
+    });
+  },
+
+  stored() {
+    this.store();
+    return this.writing;
+  },
+};
+
+let noteTimer = 0;
+function note(text, milliseconds) {
+  document.getElementById('note').textContent = text;
+  clearTimeout(noteTimer);
+  if (milliseconds) noteTimer = setTimeout(note, milliseconds, '');
+}
+
+// Fetches the listed files under DIRECTORY that the game does not have yet into its assets.
+Module.downloadAssets = async directory => {
+  const wanted = Object.keys(DOWNLOADS).filter(name => name.startsWith(directory)
+    && !Module.FS.analyzePath(`/assets/${name}`).exists);
+  const total = wanted.reduce((sum, name) => sum + DOWNLOADS[name], 0);
+  let received = 0;
+  const show = () => note(`DOWNLOADING THE MAP ${Math.min(99, Math.floor(100 * received / total))}%`);
+  try {
+    const files = await Promise.all(wanted.map(async name => {
+      const response = await fetch(`assets/${name}`);
+      if (!response.ok) throw new Error(`${name}: ${response.status}`);
+      const bytes = new Uint8Array(DOWNLOADS[name]), reader = response.body.getReader();
+      let at = 0;
+      for (let part; !(part = await reader.read()).done; show()) {
+        bytes.set(part.value, at); // Throws if the file is longer than listed.
+        at += part.value.length;
+        received += part.value.length;
+      }
+      if (at !== bytes.length) throw new Error(`${name}: ${at} of ${bytes.length} bytes`);
+      return [name, bytes];
+    }));
+    for (const [name, bytes] of files) {
+      Module.FS.mkdirTree(`/assets/${name.slice(0, name.lastIndexOf('/'))}`);
+      Module.FS.writeFile(`/assets/${name}`, bytes, {canOwn: true});
+    }
+  } catch (error) {
+    console.log(`Download failed: ${error}`); // The game reports the missing map.
+  }
+  note('');
+};
+
+// SunVox plays the music. Without it the game runs with its other sounds.
+async function loadMusic() {
+  try {
+    await addScript('sunvox.js');
+    Module.sunvox = await SunVoxLib();
+  } catch (error) {
+    console.log(`No music: ${error}`);
+  }
+}
+
+function addScript(source) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = source;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(`${source} could not be downloaded`));
+    document.body.append(script);
+  });
+}
+
+// SDL renders sound in blocks on the page's own thread when a script processor asks for one, and a
+// slow frame is then heard as a gap. This stands in for that node: it asks early and hands the blocks
+// to web/sound_worklet.js. It keeps more ready after each time that was not enough.
+const SOUND_AHEAD = {first: 3072, step: 1024, most: 8192}; // In frames; 1024 are 21 ms.
+AudioContext.prototype.createScriptProcessor = function (size, inputs, channels) {
+  const buffer = this.createBuffer(channels, size, this.sampleRate);
+  let node = null, target = null, closed = false, sent = 0, ahead = SOUND_AHEAD.first, shortages = 0;
+  const processor = {
+    onaudioprocess: null,
+    connect(destination) { target = destination; node?.connect(target); },
+    disconnect() { closed = true; node?.disconnect(); },
+  };
+  const fill = ({data: [played, short]}) => {
+    if (closed) return;
+    if (short > shortages) ahead = Math.min(ahead + SOUND_AHEAD.step, SOUND_AHEAD.most);
+    Module.soundShortages = shortages = short;
+    // Two at a time: after a stall the game has not rendered much more either.
+    for (let blocks = 0; blocks < 2 && sent - played < ahead; ++blocks) {
+      processor.onaudioprocess({outputBuffer: buffer});
+      const sides = Array.from({length: channels}, (_, i) => buffer.getChannelData(i).slice());
+      node.port.postMessage(sides, sides.map(side => side.buffer));
+      sent += size;
+    }
+  };
+  this.audioWorklet.addModule('sound_worklet.js').then(() => {
+    if (closed) return;
+    node = new AudioWorkletNode(this, 'wake-sound', {numberOfInputs: 0, outputChannelCount: [channels]});
+    node.port.onmessage = fill;
+    if (target) node.connect(target);
+  }).catch(error => console.log(`No sound: ${error}`));
+  return processor;
+};
+
+// Browsers keep sound off until the player does something, and Safari until it is asked for during
+// a key press or click.
+for (const event of ['keydown', 'pointerup']) {
+  window.addEventListener(event, () => {
+    const sound = Module.SDL3?.audioContext;
+    if (sound?.state === 'suspended') sound.resume().catch(() => {});
+  }, true);
+}
+
+// The game saves and falls silent when it loses the focus. Say so also when the tab is hidden or
+// about to close, which is the last moment at which a save still reaches the database.
+const loseFocus = () => window.dispatchEvent(new FocusEvent('blur'));
+const regainFocus = () => {
+  if (!document.hidden && document.hasFocus()) window.dispatchEvent(new FocusEvent('focus'));
+};
+document.addEventListener('visibilitychange', () => document.hidden ? loseFocus() : regainFocus());
+window.addEventListener('beforeunload', event => {
+  event.stopImmediatePropagation(); // SDL would end the game, but the page may stay.
+  loseFocus();
+  setTimeout(regainFocus, 1000);
+}, true);
+
+play.addEventListener('click', async () => {
+  play.disabled = true;
+  await Promise.all([saves.open(), music]);
   document.body.classList.add('playing');
   canvas.focus();
   Module.callMain(Module.arguments);
 });
 
+const music = Module.arguments.includes('--no-audio') ? null : loadMusic();
 retryPointerLock();
 passOnEscape();
 missing().then(reason => {
@@ -106,8 +320,6 @@ missing().then(reason => {
     play.textContent = 'NOT SUPPORTED';
     return;
   }
-  const script = document.createElement('script');
-  script.src = 'wake_velocity.js';
-  script.onerror = () => stop('The game could not be downloaded. Reload the page to try again.');
-  document.body.append(script);
+  addScript('wake_velocity.js')
+    .catch(() => stop('The game could not be downloaded. Reload the page to try again.'));
 });

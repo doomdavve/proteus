@@ -17,8 +17,14 @@
 #include <dlfcn.h>
 #endif
 
+#ifndef SUNVOX_STATIC_LIB
 #define SUNVOX_MAIN
+#endif
 #include <sunvox.h>
+#ifdef SUNVOX_STATIC_LIB // A browser: the functions are in boat_music_sunvox_web.c.
+int sv_load_dll2(const char *path);
+int sv_unload_dll(void);
+#endif
 
 static bool fail_msg(char *error, size_t capacity, const char *message)
 {

@@ -39,7 +39,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_input.c
   wake_velocity_music_controller.c wake_velocity_music_controller.h
   wake_velocity_music.c wake_velocity_music.h
   wake_velocity_sound.c wake_velocity_sound.h
-  wake_velocity_music_platform.h
+  wake_velocity_music_platform.h wake_velocity_assets.h
   wake_velocity_lighting_review.c wake_velocity_lighting_review.h
   wake_velocity_work.h wake_velocity_worlds.h wake_velocity_app.h
   wake_velocity_controls.h
@@ -58,7 +58,7 @@ target_sources(wake_velocity PRIVATE wake_velocity_harbour.c wake_velocity_harbo
   wake_title_view.c wake_title_view.h wake_cpu_mirror.c wake_cpu_mirror.h
   wake_velocity_work.c wake_velocity_worlds.c
   wake_velocity_app.c wake_console_bridge.c
-  wake_velocity_controls.c wake_velocity_music_platform.c
+  wake_velocity_controls.c
   wake_window_sdl.c wake_window.h)
 target_link_libraries(wake_velocity PRIVATE proteus_work_session proteus_work_local)
 # Scene copies (128 berths, ~100 KB each) live on the stack in the session code; match the 8 MB
@@ -105,9 +105,11 @@ target_compile_definitions(wake_velocity PRIVATE PROTEUS_BOAT_NET=1)
 target_sources(wake_velocity PRIVATE wake_velocity_net.c wake_velocity_net.h
   wake_velocity_servers.h wake_velocity_host.h)
 if(EMSCRIPTEN)
-  target_sources(wake_velocity PRIVATE wake_velocity_rooms_web.c)
+  target_sources(wake_velocity PRIVATE wake_velocity_rooms_web.c wake_velocity_assets_web.c
+    wake_velocity_music_platform_web.c)
   target_compile_definitions(wake_velocity PRIVATE _POSIX_C_SOURCE=200809L) # gmtime_r
 else()
+target_sources(wake_velocity PRIVATE wake_velocity_assets.c wake_velocity_music_platform.c)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_net_enet)
 target_sources(wake_velocity PRIVATE boat_directory.c boat_directory.h wake_velocity_servers.c)
 target_link_libraries(wake_velocity PRIVATE CURL::libcurl Threads::Threads proteus_json)

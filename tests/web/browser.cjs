@@ -12,8 +12,8 @@ function serve(build, page) {
       response.setHeader('content-type', 'text/html');
       return response.end(page);
     }
-    const file = path.join(build, url === '/' ? 'index.html' : path.basename(url));
-    if (!fs.existsSync(file)) {
+    const file = path.join(build, path.normalize(url === '/' ? '/index.html' : url)); // Never above it.
+    if (!fs.statSync(file, {throwIfNoEntry: false})?.isFile()) {
       response.statusCode = 404;
       return response.end();
     }
