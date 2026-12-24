@@ -28,6 +28,10 @@ set_tests_properties(native_terrain PROPERTIES LABELS "cpu;slow;worldgen" TIMEOU
 add_test(NAME lofoten_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_native_terrain.py $<TARGET_FILE:terrain_bake>
   $<TARGET_FILE:validate_terrain_mesh> LofotenBake)
+add_test(NAME lofoten_shipped COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_native_terrain.py $<TARGET_FILE:terrain_bake>
+  $<TARGET_FILE:validate_terrain_mesh> LofotenShipped)
+set_tests_properties(lofoten_shipped PROPERTIES LABELS "cpu;slow;worldgen" TIMEOUT 300)
 set_tests_properties(lofoten_bake PROPERTIES LABELS "cpu;slow;worldgen" TIMEOUT 900)
 add_test(NAME bake_diagnostics COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_bake_diagnostics.py)

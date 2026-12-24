@@ -13,9 +13,23 @@ typedef struct {
     bool along_z;
     double negative, positive;
     Knot line[10];
+    double top; // Half width of a massif's summit plateau. Zero falls straight from the crest.
 } Ridge;
 
 #include "worldgen/lofoten_range.h"
+
+// A massif: a gently tilted top, near-vertical walls, then a scree skirt from about a
+// third of the height. BEND moves the walls in and out, so buttresses show in plan.
+static double massif(double crest, double top, double distance, double bend)
+{
+    const double tilt = 0.1, wall = 3.4, skirt = 0.62;
+    double d = fmax(0, distance - bend * fmin(1, distance / 64));
+    double rim = crest - tilt * top, foot = 0.36 * crest;
+    if (d <= top)
+        return crest - tilt * d;
+    double base = top + (rim - foot) / wall;
+    return d < base ? rim - (d - top) * wall : foot - (d - base) * skirt;
+}
 
 static double profile(const Ridge *ridge, int x, int z, double bend)
 {
@@ -29,6 +43,8 @@ static double profile(const Ridge *ridge, int x, int z, double bend)
             double t = (double)(along - a.along) / (b.along - a.along);
             double distance = across - (a.across + t * (b.across - a.across));
             double crest = a.height + t * (b.height - a.height);
+            if (ridge->top > 0)
+                return massif(crest, ridge->top, fabs(distance), bend);
             // Carry the saddles down the two faces as gullies. Bend the
             // buttresses away from the crest without rounding off the peaks.
             double drift = bend * fmin(1, fabs(distance) / 128);
