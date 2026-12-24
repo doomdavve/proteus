@@ -1,12 +1,14 @@
 # Browser client plan
 
-Status, 2026-12-24: BC0–BC3 are done and merged (#264); the user played solo and accepted it. BC4 is done: browser
-and native players share a room, which the user also played and accepted. It passes scripted runs in Chromium, WebKit and Firefox on one M1 Max Mac.
-Open: mouse steering is deferred until the user has a mouse,
-native and browser. Real Safari and the browser on Windows, Linux and phones are untested, and so is a hosted room.
+Status, 2026-12-24: BC0–BC4 are done; the user played solo and in a local room and accepted both. BC5 is built: a
+release makes a web package, and GitHub Pages and Winterfell publish it. Nothing has been published yet.
+Open: `web.yml` passes on draft PR #266, but the release and Pages jobs run only for a tag, and the hosting role has
+not run on Winterfell.
+Mouse steering is deferred until the user has a mouse, native and browser. Real Safari, a room over the internet
+and the browser on Windows, Linux and phones are untested.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: BC5, release.
+Next: merge #266 and the hosting role, then the first release with the user's approval.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -213,7 +215,7 @@ them as ENet's functions, so the client code is the native one. ADDRESS takes `H
 Public rooms (`wss://`) ask a STUN server for the browser's address, as the old client did. The offer leaves after two
 seconds at most: with a STUN server that does not answer, WebKit was still gathering addresses after 15.
 
-**Server list.** The page fetches `servers.json` from beside itself and lists the servers with a `websocket` address;
+**Server list.** The page fetches the list that its `servers` meta tag names, `servers.json` beside it by default, and lists the servers with a `websocket` address;
 `boat_directory_list.c` checks it for both clients. A local build has an empty list. HOST A ROOM and LAN are not shown,
 because a browser can do neither.
 
@@ -234,6 +236,30 @@ Which browser was not recorded.
 **Known limits.** With a VPN on, Chromium and Firefox may reach even a room on the same computer through the VPN:
 about 50 ms with 200 ms peaks was measured, against 4 ms directly. A room on `ws://` cannot be joined from an `https`
 page, except on the same computer. No `wss://` room, STUN answer or relay was tested; BC5 does that.
+
+## BC5: release — 2026-12-24
+
+```sh
+cmake --build build-web --target wake_velocity
+python3 tools/web/package.py            # build-web/package/wake_velocity-dev-web.zip
+```
+
+**Package.** `index.html` and `build.txt` are at the top. Everything else is in a directory named after its contents,
+so a browser never mixes two versions and can keep the files for good. `licenses.txt` has the notices of everything
+in the page. The ZIP is 18 MB, mostly maps that a player downloads only when choosing them. A tab opened before a
+new version is published cannot fetch further maps; the game says so, and reloading the page helps.
+
+**CI.** `web.yml` builds and packages the page, and builds the WebRTC server, starts it and joins it natively. It does
+not run the page, because the runners have no graphics card: the `play_*.cjs` runs stay a local check.
+
+**Release.** The web ZIP is a third release asset beside the Mac and Windows ones. `release.yml` puts it on GitHub
+Pages, except for prerelease tags. The `wake_velocity` role in `davve-srv` downloads the same ZIP, checks its
+checksum and commit, and no longer builds a page or installs Emscripten. `cut_release.py` also checks the web ZIP and
+that the hosted page is the released version.
+
+**Checks, M1 Max.** The unpacked package passed `play_solo.cjs` in Chromium and WebKit and `play_rooms.cjs` in Firefox.
+Unit tests cover the package, publisher and release command. The role passed only Ansible's syntax check. On GitHub's runners the page job took 1:14–1:37 and the server job 2:14
+of the three minutes allowed.
 
 ## Decisions
 
@@ -262,7 +288,7 @@ first; BC3 and BC4 can swap.
 | BC2 Drive a boat | [Above](#bc2-drive-a-boat--2026-12-24) | Done 2026-12-24 |
 | BC3 Whole solo game | [Above](#bc3-whole-solo-game--2026-12-24) | Done 2026-12-24 |
 | BC4 Rooms | [Above](#bc4-rooms--2026-12-24) | Done 2026-12-24 |
-| BC5 Release | Packaging with hashed file names and licence notices; a short CI build within the [CI budget](TESTING.md#routine-ci-budget); `cut_release.py`, Pages and the `davve-srv` role build the new client; the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
+| BC5 Release | [Built](#bc5-release--2026-12-24); the user approves the first deployment | A release has replaced the v0.0.33 pages, and the Winterfell room accepts native and browser players |
 | BC6 Phones | Try BC2's build on an iPhone and an Android phone early, to learn if they can run it; then touch title and controls from `f2563e08` | The user accepts it on a phone, or phones are dropped explicitly |
 | BC7 Close | Browser spec replacing `WEB_BUILD.md`; leftovers to the open loops board; plan to history | The index lists the spec |
 

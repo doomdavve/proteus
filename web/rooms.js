@@ -129,10 +129,12 @@ Module.room = (() => {
   };
 })();
 
-// The public rooms, listed by whoever serves the page.
+// The public rooms, from the list that the page names.
 Module.serverList = async () => {
   try {
-    const response = await fetch('servers.json', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+    // Beside the page, whose other files may be in a directory of their own (tools/web/package.py).
+    const list = new URL(document.querySelector('meta[name=servers]').content, location.href);
+    const response = await fetch(list, {cache: 'no-store', signal: AbortSignal.timeout(5000)});
     return response.ok ? await response.text() : '';
   } catch (_) {
     return '';

@@ -61,6 +61,9 @@ add_test(NAME boat_race_trial COMMAND boat_race_trial --check)
 set_tests_properties(boat_race_trial PROPERTIES
   PASS_REGULAR_EXPRESSION "boat_race_trial=ok" LABELS "core;cpu")
 set_tests_properties(boat_race_trial PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME web_package COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_web_package.py)
+set_tests_properties(web_package PROPERTIES LABELS "cpu;quick")
 add_test(NAME release_command COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_cut_release.py)
 set_tests_properties(release_command PROPERTIES LABELS "cpu")

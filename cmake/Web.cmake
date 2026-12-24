@@ -70,7 +70,24 @@ foreach(file sunvox.js sunvox.wasm)
 endforeach()
 configure_file(web/index.html ${PROJECT_BINARY_DIR}/index.html COPYONLY)
 configure_file(web/shell.js ${PROJECT_BINARY_DIR}/shell.js COPYONLY)
-# Whoever publishes the page replaces this with the public rooms (docs/MULTIPLAYER_HOSTING.md).
+# No public rooms in a local build; tools/web/package.py names the published list.
 file(CONFIGURE OUTPUT ${PROJECT_BINARY_DIR}/servers.json CONTENT "{\"version\": 1, \"servers\": []}\n")
 configure_file(web/rooms.js ${PROJECT_BINARY_DIR}/rooms.js COPYONLY)
 configure_file(web/sound_worklet.js ${PROJECT_BINARY_DIR}/sound_worklet.js COPYONLY)
+
+# The notices of everything that the page's files contain.
+get_filename_component(emscripten ${CMAKE_C_COMPILER} DIRECTORY)
+set(licenses "")
+foreach(entry IN ITEMS "SDL3|${PROJECT_BINARY_DIR}/sdl3-LICENSE.txt" "Lua|${PROJECT_BINARY_DIR}/lua-LICENSE.txt"
+    "SunVox|${PROTEUS_SUNVOX_SDK}/docs/license/sunvox.txt" "SunDog|${PROTEUS_SUNVOX_SDK}/docs/license/sundog.txt"
+    "libFLAC|${PROTEUS_SUNVOX_SDK}/docs/license/libflac.txt" "Tremor|${PROTEUS_SUNVOX_SDK}/docs/license/tremor.txt"
+    "raymath (adapted)|third_party/raymath/LICENSE" "jsmn|third_party/jsmn/LICENSE" "stb|third_party/stb/LICENSE"
+    "sdefl|third_party/sdefl/LICENSE" "Emscripten|${emscripten}/LICENSE"
+    "musl|${emscripten}/system/lib/libc/musl/COPYRIGHT")
+  string(REPLACE "|" ";" entry "${entry}")
+  list(GET entry 0 name)
+  list(GET entry 1 path)
+  file(READ ${path} text)
+  string(APPEND licenses "==== ${name} ====\n\n${text}\n\n")
+endforeach()
+file(CONFIGURE OUTPUT ${PROJECT_BINARY_DIR}/licenses.txt CONTENT "@licenses@" @ONLY)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Called after both platform workflows pass; requires GitHub CLI and GH_TOKEN.
+# Called after the macOS, Windows and web workflows pass; requires GitHub CLI and GH_TOKEN.
 set -euo pipefail
 
 tag="${1:?Usage: publish_release.sh TAG ASSET_DIRECTORY}"
@@ -14,6 +14,8 @@ assets=(
     "$asset_dir/wake_velocity-${tag}-macos-arm64.zip.sha256"
     "$asset_dir/wake_velocity-${tag}-windows-x64.zip"
     "$asset_dir/wake_velocity-${tag}-windows-x64.zip.sha256"
+    "$asset_dir/wake_velocity-${tag}-web.zip"
+    "$asset_dir/wake_velocity-${tag}-web.zip.sha256"
 )
 for asset in "${assets[@]}"; do
     test -s "$asset"
