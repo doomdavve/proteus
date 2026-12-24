@@ -2,12 +2,12 @@
 
 Status, 2026-12-24: BC0–BC5 are done. v0.0.34 is on Winterfell and GitHub Pages, and three browser engines and a
 native bot join the room from both. BC6 has begun: v0.0.34 stops at LOADING on an iPhone. With the
-fix in the tree the game runs on the user's iPhone; the touch title and controls are built, not yet tried on a phone.
+fix and the touch controls in the tree, the user accepted it on the iPhone; it is not released.
 Open: Mouse steering is deferred until the user has a mouse, native and browser. Desktop Safari, a browser on another
 network, the relay, and the browser on Windows and Linux are untested.
 Done when: the current game plays solo and in rooms from a web page on desktop Chrome, Safari and
 Firefox, releases publish it with the native packages, and its contract is in a browser spec.
-Next: the user drives with the touch controls on the iPhone; then a release with them.
+Next: merge and release BC6, then BC7.
 
 The [retired client](WEB_BUILD.md) (WebGL 2, raylib) is history. Its page scripts are in git at
 `1bf8cf6b`, the touch title and controls at `f2563e08`.
@@ -285,6 +285,8 @@ reported, and no Android phone has been tried.
 Checked on one M1 Max Mac in WebKit as an iPhone 15, both ways up: `play_phone.cjs` opens the title's panels, drives with
 two fingers and checks that both buttons go down and come up; a separate run fired the water cannon in a local
 deathmatch. The `touch_controls` test checks the layout for eleven window sizes, and what fingers press.
+The user tried this build (`aec17579`) on the iPhone on 2026-12-24: "It feels right!" Turning the phone, sound, heat and
+rooms were not reported one by one.
 Not there: typing a name or an address, the working harbour's keys, the cameras, map and other single keys, and tilting to steer.
 
 ## Decisions
