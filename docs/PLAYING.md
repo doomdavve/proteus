@@ -201,6 +201,7 @@ Generated worlds support solo free boating. The game remembers the choice, and t
 explains a world that could not be loaded.
 In SKERRY REACH and generated worlds the camera comes in over the water, and looks down more
 steeply, when land rises behind the boat, so it does not end up inside a cliff.
+In Lofoten the camera starts a little lower than elsewhere, to fit more of the mountains in.
 
 Gothenburg Harbour (the title's default PLACE; `--location outer`) starts in the Eriksberg dock, with moored craft,
 moving traffic and gulls. Leave the dock and follow the river southwest towards Älvsborgsbron.

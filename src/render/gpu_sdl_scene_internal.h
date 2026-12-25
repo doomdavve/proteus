@@ -88,6 +88,7 @@ typedef enum MapTileClass {
     MAP_ROOFS,
     MAP_QUAY,
     MAP_EMISSIVE,
+    MAP_TERRAIN, // Mountain land (render/waterfront_slopes.h), with a shaded surface.
     MAP_TILE_CLASSES,
 } MapTileClass;
 
@@ -113,6 +114,8 @@ enum {
     MESH_PROPS,
     MESH_WINDOW_REVEAL,
     MESH_CRANE,
+    MESH_BIRCH,
+    MESH_BIRCH_FAR,
     MESH_PLAYER_HULL_BASE,
     MESH_PLAYER_CABIN_BASE = MESH_PLAYER_HULL_BASE + BOAT_SKIN_COUNT,
     MESH_PLAYER_ENGINE_BASE = MESH_PLAYER_CABIN_BASE + BOAT_SKIN_COUNT,
@@ -123,6 +126,11 @@ enum {
     MESH_RIVAL_FLAG_BASE = MESH_TRAFFIC_BASE + WATERFRONT_TRAFFIC_MESH_SLOTS,
     MESH_DYNAMIC_TILE_BASE = MESH_RIVAL_FLAG_BASE + WATERFRONT_RIVALS,
 };
+
+typedef struct GpuSdlWoodsCell {
+    uint32_t first, count; // In woods_buffer.
+    BoatBoundingBox bounds;
+} GpuSdlWoodsCell;
 
 struct GpuSdlScene {
     GpuSdlDevice *device;
@@ -225,6 +233,9 @@ struct GpuSdlScene {
     GpuSdlMesh *map_water;
     GpuSdlMesh *horizon_water;
     GpuSdlMesh *crane;
+    GpuSdlMesh *birch, *birch_far;
+    SDL_GPUBuffer *woods_buffer; // Tree instances in cell order, written once per map.
+    GpuSdlWoodsCell *woods; // Per detail cell.
     uint32_t facade_record_count;
     uint64_t scenery_content_key;
     float cafe_lift;

@@ -354,7 +354,10 @@ static int compare(const char *control, const char *offline, const char *path)
         CHECK(raised == 195 && coloured == 503 && changed == 67);
     } else {
         CHECK(a.terrain_version == 2);
-        CHECK(raised == 12063 && coloured == 27351 && changed == 3713);
+        if (raised != 13225 || coloured != 29683 || changed != 3958)
+            fprintf(
+                stderr, "range: %zu raised, %zu coloured, %zu ground\n", raised, coloured, changed);
+        CHECK(raised == 13225 && coloured == 29683 && changed == 3958);
     }
     CHECK(!memcmp(a.scenery.vertices, b.scenery.vertices, vb));
     CHECK(!memcmp(a.scenery.triangles, b.scenery.triangles, tb));

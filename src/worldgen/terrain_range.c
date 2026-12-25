@@ -13,9 +13,35 @@ typedef struct {
     bool along_z;
     double negative, positive;
     Knot line[10];
+    double top; // Half width of a massif's summit plateau. Zero falls straight from the crest.
+    double round; // Half width of a whaleback. Zero for the other kinds.
 } Ridge;
 
 #include "worldgen/lofoten_range.h"
+
+// A massif: a gently tilted top, near-vertical walls, then a scree skirt from about a
+// third of the height. BEND moves the walls in and out, so buttresses show in plan.
+static double massif(double crest, double top, double distance, double bend)
+{
+    const double tilt = 0.1, wall = 3.4, skirt = 0.62;
+    double d = fmax(0, distance - bend * fmin(1, distance / 64));
+    double rim = crest - tilt * top, foot = 0.36 * crest;
+    if (d <= top)
+        return crest - tilt * d;
+    double base = top + (rim - foot) / wall;
+    return d < base ? rim - (d - top) * wall : foot - (d - base) * skirt;
+}
+
+// A whaleback: ice-smoothed rock, nearly level along the back and steeper all the way down to
+// a grass skirt. BEND only dents the flanks.
+static double whaleback(double crest, double half, double distance, double bend)
+{
+    const double skirt = 0.55;
+    double d = fmax(0, distance - 0.5 * bend * fmin(1, distance / half));
+    double foot = crest / 3, edge = half * sqrt(1 - foot / crest);
+    double t = d / half;
+    return d < edge ? crest * (1 - t * t) : foot - (d - edge) * skirt;
+}
 
 static double profile(const Ridge *ridge, int x, int z, double bend)
 {
@@ -29,6 +55,13 @@ static double profile(const Ridge *ridge, int x, int z, double bend)
             double t = (double)(along - a.along) / (b.along - a.along);
             double distance = across - (a.across + t * (b.across - a.across));
             double crest = a.height + t * (b.height - a.height);
+            if (ridge->round > 0) {
+                // Ease between the knots, so that the back swells instead of coming to points.
+                crest = a.height + t * t * (3 - 2 * t) * (b.height - a.height);
+                return crest > 0 ? whaleback(crest, ridge->round, fabs(distance), bend) : 0;
+            }
+            if (ridge->top > 0)
+                return massif(crest, ridge->top, fabs(distance), bend);
             // Carry the saddles down the two faces as gullies. Bend the
             // buttresses away from the crest without rounding off the peaks.
             double drift = bend * fmin(1, fabs(distance) / 128);

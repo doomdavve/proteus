@@ -54,6 +54,17 @@ def check_inner_terrain(test, control, expanded):
     check_terrain_mesh(test, control, inner)
 
 
+def check_inner_land(test, control, expanded):
+    # The homestead's jetty cuts the water and renumbers vertices. Compare the land's corners.
+    def faces(mesh):
+        points, words = mesh['vertices'], mesh['triangles']
+        first = mesh['water'] * 4
+        for i in range(first, first + (control['bridge_first'] - control['water']) * 4, 4):
+            yield words[i + 3], [tuple(points[3*j:3*j+3]) for j in words[i:i + 3]]
+
+    test.assertTrue(all(a == b for a, b in zip(faces(control), faces(expanded), strict=True)))
+
+
 def check_inner_ground(test, original, expanded):
     test.assertEqual(len(expanded), 232**2)
     inner = [expanded[j*232+i] for j in range(22, 210) for i in range(22, 210)]
@@ -173,9 +184,12 @@ class NativeTerrain(unittest.TestCase):
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
         config = default['native_range_v2']
         self.assertEqual(config['summit'], peak)
-        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True), default)
+        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True, homestead=True), default)
         for bad in (dict(default, saltvik=1), dict(candidate, saltvik=True)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'saltvik'):
+                world_recipe.parse(json.dumps(bad).encode())
+        for bad in (dict(default, homestead=1), dict(candidate, homestead=True)):
+            with self.assertRaisesRegex(world_recipe.RecipeError, 'homestead'):
                 world_recipe.parse(json.dumps(bad).encode())
         for bad in (dict(default, seed=23), dict(default, native_mountain_v1=peak),
                     dict(default, native_range_v2=True), dict(default, native_range_v2=False)):
@@ -204,6 +218,14 @@ class NativeTerrain(unittest.TestCase):
         self.assertIn('{ true, 2.5, 1.25,', header)
         self.assertIn('{ -2192, 1824, 0 }', header)
         self.assertEqual(header, compile_terrain_range.header(changed))
+        massif = parse(dict(config, ridges=[dict(ridge, top_m=72)]))
+        sharp = parse(dict(config, ridges=[ridge]))
+        self.assertEqual((massif.ridges[0].top_m, sharp.ridges[0].top_m), (72, 0))
+        self.assertNotEqual(massif.digest(), sharp.digest())
+        whaleback = parse(dict(config, ridges=[dict(ridge, round_m=300)]))
+        self.assertEqual((whaleback.ridges[0].round_m, sharp.ridges[0].round_m), (300, 0))
+        self.assertIn('}, 0, 300.0 },', compile_terrain_range.header(whaleback))
+        self.assertEqual(len({r.digest() for r in (massif, sharp, whaleback)}), 3)
 
         invalid = [None, {}, dict(config, extra=True), dict(config, ridges=[]),
                    dict(config, ridges=[ridge] * 129)]
@@ -212,7 +234,10 @@ class NativeTerrain(unittest.TestCase):
             invalid.append(dict(config, summit=bad))
         bad_ridges = [dict(ridge, axis='y'), dict(ridge, positive=0), dict(ridge, negative=-1),
                       dict(ridge, positive=True), dict(ridge, extra=True), dict(ridge, knots=[]),
-                      dict(ridge, knots=ridge['knots'] * 2)]
+                      dict(ridge, knots=ridge['knots'] * 2), dict(ridge, top_m=15),
+                      dict(ridge, top_m=201), dict(ridge, top_m=True),
+                      dict(ridge, round_m=63), dict(ridge, round_m=481),
+                      dict(ridge, round_m=300, top_m=72)]
         for knot in ([0], [0, -2192, 2], [0, -2240, 2], [0, -1920, 0], [0, -1920, 656],
                      [0, -1920, True], [0, -1920, 1.5], [1, -1920, 2], [5440, -1920, 2]):
             bad_ridges.append(dict(ridge, knots=[ridge['knots'][0], knot, ridge['knots'][-1]]))
@@ -349,9 +374,9 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '93efc8cd0c91eecdedfcd25115bc59658cabdec7c88f04e2360361082cf58237')
+                         '20d8de23d5bc1c7ad88c1ea03507334dbcf6a94914f8d9b03c352cf53778935a')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
-        check_inner_terrain(self, world_pack.decode_scenery(scenery), shipped['mesh'])
+        check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
 
     def test_uncut_surface(self):
@@ -380,7 +405,8 @@ class NativeTerrain(unittest.TestCase):
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
-        preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True, saltvik=False)
+        preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True, saltvik=False,
+                          homestead=False)
         self.assertTrue(preview.native_base)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
@@ -404,7 +430,7 @@ class NativeTerrain(unittest.TestCase):
                 self.assertGreater(min(world.elev[first:first + 7]), 0)
 
 
-class LofotenBake(unittest.TestCase):
+class BakeCase(unittest.TestCase):
     """Run the authoring commands, including dressing, route planning and packaging."""
 
     def setUp(self):
@@ -434,14 +460,20 @@ class LofotenBake(unittest.TestCase):
         self.assertEqual(hashlib.sha256(actual).hexdigest(),
                          hashlib.sha256(world_pack.encode(pack)).hexdigest(), str(fixture))
 
+
+class LofotenShipped(BakeCase):
+    def test_shipped(self):
+        self.check_pack(self.generate('lofoten.json'), SHIPPED)
+
+
+class LofotenBake(BakeCase):
     def test_range(self):
         # Replay changes terrain only. Compare the full result with the original dressing.
         control = self.generate('lofoten.json', '--no-saltvik')
         before, a = compare_terrain.read_bake(control.parent)
         self.check_replay(control, 'lofoten.json', native.range_sidecar)
         # The second command replaces the control files.
-        promoted = self.generate('lofoten.json')
-        self.check_pack(promoted, SHIPPED)
+        promoted = self.generate('lofoten.json', '--no-homestead')
         after, b = compare_terrain.read_bake(promoted.parent)
         self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
         self.check_fishing_run(before, after, b)

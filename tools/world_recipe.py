@@ -17,7 +17,7 @@ from pathlib import Path
 GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
-        "boulders", "shore_rough", "native_mountain_v1", "native_range_v2", "saltvik"}
+        "boulders", "shore_rough", "native_mountain_v1", "native_range_v2", "saltvik", "homestead"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -83,6 +83,8 @@ class Ridge:
     negative: float
     positive: float
     knots: tuple              # (simulation X, Z, height), integer metres
+    top_m: float = 0          # half width of a massif's plateau; 0 is a sharp crest
+    round_m: float = 0        # half width of a whaleback; 0 for the other kinds
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,7 @@ class Recipe:
     native_range_v2: NativeRange = None  # Lofoten range on the rounded mesh and ground grid
     legacy_terrain: bool = False  # --legacy-terrain keeps the native base and omits the range
     saltvik: bool = False
+    homestead: bool = False   # the cabin and jetty at the foot of the Saltvik massif
 
     @property
     def native_base(self):
@@ -212,7 +215,7 @@ def _range_point(x, z, where, end=False):
 
 
 def _ridge(value, where):
-    ridge = _object(value, where, {"axis", "negative", "positive", "knots"})
+    ridge = _object(value, where, {"axis", "negative", "positive", "knots", "top_m", "round_m"})
     axis = ridge.get("axis")
     if axis not in ("x", "z"):
         raise RecipeError(f"{where}.axis must be x or z")
@@ -233,7 +236,11 @@ def _ridge(value, where):
             raise RecipeError(f"{here} must advance along {axis}")
     # Fall must cover the maximum drift in terrain_range.c to bound height by the crest.
     slopes = [_number(ridge.get(k), f"{where}.{k}", 42 / 128, 8) for k in ("negative", "positive")]
-    return Ridge(axis, *slopes, tuple(map(tuple, line)))
+    top = _number(ridge["top_m"], f"{where}.top_m", 16, 200) if "top_m" in ridge else 0
+    half = _number(ridge["round_m"], f"{where}.round_m", 64, 480) if "round_m" in ridge else 0
+    if top and half:
+        raise RecipeError(f"{where} takes top_m or round_m, not both")
+    return Ridge(axis, *slopes, tuple(map(tuple, line)), top, half)
 
 
 def _native_range(value):
@@ -381,8 +388,11 @@ def _build(doc, digest):
     saltvik = doc.get("saltvik", False)
     if not isinstance(saltvik, bool) or (saltvik and not native_range):
         raise RecipeError("saltvik must be a boolean and requires native_range_v2 when enabled")
+    homestead = doc.get("homestead", False)
+    if not isinstance(homestead, bool) or (homestead and not native_range):
+        raise RecipeError("homestead must be a boolean and requires native_range_v2 when enabled")
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
-                  shore_rough, mountain, native_range, saltvik=saltvik)
+                  shore_rough, mountain, native_range, saltvik=saltvik, homestead=homestead)
 
 
 def check_stamps(world):

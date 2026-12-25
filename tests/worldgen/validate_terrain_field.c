@@ -168,13 +168,15 @@ static int check_range(void)
     CHECK(first[range_index(1280, 592)] > 448);
     CHECK(first[range_index(1056, 640)] == 10);
     CHECK(first[range_index(368, 16)] == 468);
-    CHECK(first[range_index(2336, 608)] == 558);
-    CHECK(first[range_index(2400, 736)] == 307);
-    CHECK(first[range_index(2432, 848)] == 481);
+    // The whaleback at Fiskelage: level along its back, and steeper further down its flank.
+    float back = first[range_index(2480, 912)];
+    CHECK(first[range_index(2400, 736)] == 388 && back == 396);
+    float upper = first[range_index(2560, 912)], lower = first[range_index(2640, 912)];
+    CHECK(back > upper && upper - lower > 1.5f * (back - upper));
     CHECK(first[range_index(2160, 2176)] == 446);
     CHECK(first[range_index(2064, 2400)] == 221);
     CHECK(first[range_index(2224, 2880)] == 633);
-    CHECK(first[range_index(4112, 2464)] == 555);
+    CHECK(first[range_index(4112, 2432)] == 640);
 
     // Add a shelf in the middle of a ridge. The three nearest rings
     // receive a fraction of the full lift. Preserve water and higher land.

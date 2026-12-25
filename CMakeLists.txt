@@ -124,6 +124,7 @@ include(tests/tests.cmake)
 # else, including GPU tests, is slow and runs in the full suite. Case tests declare their lane
 # in C (tests/support/boat_test_cases.h); the remaining tests heavier than that are listed here.
 set(PROTEUS_SLOW_TESTS
+  waterfront_slopes
   cargo_shadow_wave_cpu ${PROTEUS_RESUME_TESTS}
   cargo_sandbox_shadow-high_screenshot cargo_sandbox_shadow-low_screenshot cargo_sandbox_remoor_screenshot
   cargo_sandbox_crossing_screenshot cargo_sandbox_receiver-approach_screenshot
@@ -171,7 +172,8 @@ endif()
 list(APPEND PROTEUS_SLOW_TESTS plugin_stage_backend_self_test plugin_data_boundary_self_test)
 # The coast-atlas/archipelago tool tests take 1-60 s each and carry the slow label in tests/tools.
 list(APPEND PROTEUS_SLOW_TESTS archipelago_generator coast_atlas coast_navigation archipelago_exact
-  archipelago_sites archipelago_atlas_bake native_terrain lofoten_bake)
+  archipelago_sites archipelago_atlas_bake native_terrain lofoten_bake
+  lofoten_shipped)
 
 if(TEST music_render_is_valid)
   list(APPEND PROTEUS_SLOW_TESTS music_default_level music_audition_default_sdk music_render_is_valid music_am2_render_is_valid

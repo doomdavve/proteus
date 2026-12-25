@@ -641,6 +641,41 @@ void gpu_sdl_batch_destroy(GpuSdlInstanceBatch *batch)
     *batch = (GpuSdlInstanceBatch) { 0 };
 }
 
+static bool reserve_run(GpuSdlInstanceBatch *batch)
+{
+    if (batch->run_count < batch->run_capacity) {
+        return true;
+    }
+    uint32_t next_cap = batch->run_capacity ? batch->run_capacity * 2 : 32;
+    if (next_cap < batch->run_capacity) {
+        return false;
+    }
+    GpuSdlBatchRun *grown = realloc(batch->runs, (size_t)next_cap * sizeof(*grown));
+    if (!grown) {
+        return false;
+    }
+    batch->runs = grown;
+    batch->run_capacity = next_cap;
+    return true;
+}
+
+bool gpu_sdl_batch_add_stored(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
+    uint32_t first, uint32_t count)
+{
+    if (!batch || !reserve_run(batch)) {
+        return false;
+    }
+    batch->runs[batch->run_count++] = (GpuSdlBatchRun) {
+        .mesh_id = mesh_id,
+        .texture_id = texture_id,
+        .first_instance = first,
+        .instance_count = count,
+        .pass_kind = GPU_SDL_PASS_STANDARD,
+        .stored = true,
+    };
+    return true;
+}
+
 bool gpu_sdl_batch_add_matrix_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id,
     uint32_t texture_id, bool double_sided, GpuSdlPassKind pass_kind, BoatMat4 model,
     BoatColor color, bool emissive)
@@ -664,21 +699,12 @@ bool gpu_sdl_batch_add_matrix_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id,
     bool can_merge = batch->run_count > 0;
     if (can_merge) {
         GpuSdlBatchRun *prev = &batch->runs[batch->run_count - 1];
-        can_merge = prev->mesh_id == mesh_id && prev->texture_id == texture_id
+        can_merge = !prev->stored && prev->mesh_id == mesh_id && prev->texture_id == texture_id
             && prev->double_sided == double_sided && prev->pass_kind == pass_kind;
     }
     if (!can_merge) {
-        if (batch->run_count == batch->run_capacity) {
-            uint32_t next_cap = batch->run_capacity ? batch->run_capacity * 2 : 32;
-            if (next_cap < batch->run_capacity) {
-                return false;
-            }
-            GpuSdlBatchRun *grown = realloc(batch->runs, (size_t)next_cap * sizeof(*grown));
-            if (!grown) {
-                return false;
-            }
-            batch->runs = grown;
-            batch->run_capacity = next_cap;
+        if (!reserve_run(batch)) {
+            return false;
         }
         batch->runs[batch->run_count++] = (GpuSdlBatchRun) {
             .mesh_id = mesh_id,

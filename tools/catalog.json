@@ -94,6 +94,7 @@
 {"name": "lofoten-tw1.json", "group": "support", "path": "tools/recipes/lofoten-tw1.json", "about": "World recipe data."},
 {"name": "lofoten-tw2.json", "group": "support", "path": "tools/recipes/lofoten-tw2.json", "about": "World recipe data."},
 {"name": "lofoten.json", "group": "support", "path": "tools/recipes/lofoten.json", "about": "World recipe data."},
+{"name": "lofoten_homestead.py", "group": "support", "path": "tools/lofoten_homestead.py", "about": "The cabin, jetty and path south of Saltvik."},
 {"name": "lofoten_ocean.py", "group": "support", "path": "tools/lofoten_ocean.py", "about": "Closes the dressed Lofoten crop using the surrounding atlas."},
 {"name": "music_am1_render.c", "group": "support", "path": "tools/music_am1_render.c", "about": "Offline renderer for music packages; used by a validator."},
 {"name": "music_am1_render.h", "group": "support", "path": "tools/music_am1_render.h", "about": "Header of music_am1_render.c."},

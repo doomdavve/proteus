@@ -165,6 +165,30 @@ It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
 - `negative` and `positive` set metres of fall per metre towards decreasing and
   increasing coordinates on the other axis. The range is 42/128..8 to keep the
   seeded displacement within the height of the crest.
+- `top_m` (optional, 16..200) makes a ridge a massif: that half width of gently tilted
+  top, then a steep wall and a grass skirt, in place of the straight fall from a crest.
+- `round_m` (optional, 64..480, not with `top_m`) makes it a whaleback: that half width of
+  rounded rock, nearly level along the back, with a grass skirt. Heights ease between knots.
+- A ridge only raises land. The hills under it reach 390 m in places and show through
+  a lower one.
+
+Lofoten's chase camera sits 5 m up by default (`wake_world_camera_height`), against 6 m elsewhere on
+mapped water. At rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
+on screen only from farther than about 4.3 times its height at rest, or 3.4 times at speed. The long
+Grodan keeps its own higher camera.
+
+`"homestead": true` adds [the cabin](../tools/lofoten_homestead.py) above the cove south of
+Saltvik, with its jetty, path, bench and flagpole. It requires `native_range_v2`. `--no-homestead` bakes the
+world without it for comparisons, and `--no-saltvik` and `--legacy-terrain` leave it out too.
+
+**Slopes.** The GPU renderer draws the land of a world with an ocean perimeter (Lofoten) with a
+per-pixel surface: rock, shelves of grass, scree, turf, heather and high snow, chosen in
+`assets/shaders/sdl/city.frag.hlsl` from height and a smoothed normal. Near by,
+tufts and stone grain lit from the sun's side fray its outlines, and fade out before they reach a
+pixel. The lowest metres are bare rock with a dark tide band, lower on flat beaches. Birches come from
+[waterfront_slopes](../src/render/waterfront_slopes.h), which places them from the map alone.
+They are GPU instances, so they add nothing to the pack or its 700k-triangle budget. The CPU
+renderer shows the plain land colours and no birches.
 
 Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
 for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
@@ -499,7 +523,7 @@ in temporary directories, run
 
 ```sh
 cmake --build build --target terrain_bake validate_terrain_mesh
-ctest --test-dir build -R '^(native_terrain|lofoten_bake)$' --output-on-failure
+ctest --test-dir build -R '^(native_terrain|lofoten_bake|lofoten_shipped)$' --output-on-failure
 ```
 
 To check v2 replay, use the preview base and the `--no-saltvik` range control

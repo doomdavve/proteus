@@ -344,7 +344,7 @@ ctest --preset full -L core   # Presets combine with the usual filters and -j N
 ```
 
 `worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_navigation`, `archipelago_exact`,
-`native_terrain`, `lofoten_bake` and `archipelago_atlas_bake`. Run the lane for changes to
+`native_terrain`, `lofoten_bake`, `lofoten_shipped` and `archipelago_atlas_bake`. Run the lane for changes to
 the Python generator, native terrain library or helper, recipes, data or their tests.
 The `full` preset and release tool skip these cases. Both `full` and `quick` keep the
 `archipelago_shipped` hash check. Plain `ctest` runs all the bakes. The macOS workflow
@@ -383,8 +383,8 @@ ferry calls and movement of a shared water vertex.
 
 `lofoten_bake` runs the [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
 in temporary directories, with CTest supplying the active build's helper and validator.
-The default and `--legacy-terrain` packs must match the registered pack and original
-fixture byte for byte. If compression differs, the test recompresses the fixture's raw
+The `--legacy-terrain` pack must match the original fixture, and in `lofoten_shipped` the
+default bake must match the registered pack, byte for byte. If compression differs, the test recompresses the fixture's raw
 scenery with the local zlib and compares the entire pack again. It allows no change to
 mesh coordinates, colours, ground or other records. For the v1 trial and the `--no-saltvik` v2
 control it checks unchanged records and compares vertices, triangles and ground bytes against

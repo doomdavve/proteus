@@ -25,6 +25,7 @@ typedef enum GpuSdlPassKind {
     GPU_SDL_PASS_FACADE = 2,
     GPU_SDL_PASS_WINDOW = 3,
     GPU_SDL_PASS_GHOST = 4,
+    GPU_SDL_PASS_TERRAIN = 5,
 } GpuSdlPassKind;
 
 // Facade data texture packs 256 facade records per row, 3 RGBA32F texels per record (768 texels
@@ -84,6 +85,7 @@ typedef struct GpuSdlBatchRun {
     uint32_t instance_count;
     bool double_sided;
     GpuSdlPassKind pass_kind;
+    bool stored; // first_instance counts in the scene's woods buffer, not the frame's instances.
 } GpuSdlBatchRun;
 
 typedef struct GpuSdlInstanceBatch {
@@ -183,6 +185,9 @@ GpuSdlInstance gpu_sdl_make_instance(BoatMat4 model, BoatColor color, bool emiss
 // pass_kind).
 void gpu_sdl_batch_reset(GpuSdlInstanceBatch *batch);
 void gpu_sdl_batch_destroy(GpuSdlInstanceBatch *batch);
+// Draw COUNT instances already stored on the GPU, from FIRST. Costs no per-frame upload.
+bool gpu_sdl_batch_add_stored(GpuSdlInstanceBatch *batch, uint32_t mesh_id, uint32_t texture_id,
+    uint32_t first, uint32_t count);
 bool gpu_sdl_batch_add_matrix_pass(GpuSdlInstanceBatch *batch, uint32_t mesh_id,
     uint32_t texture_id, bool double_sided, GpuSdlPassKind pass_kind, BoatMat4 model,
     BoatColor color, bool emissive);

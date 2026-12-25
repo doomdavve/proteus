@@ -1379,7 +1379,10 @@ def main():
                         help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); its seed "
                              "must match")
     parser.add_argument("--no-saltvik", action="store_true",
-                        help="Keep the original Saltvik buildings for terrain replay comparisons")
+                        help="Keep the original Saltvik buildings, without the homestead, for "
+                             "terrain replay comparisons")
+    parser.add_argument("--no-homestead", action="store_true",
+                        help="Leave out the cabin and jetty south of Saltvik, for comparisons")
     parser.add_argument("--legacy-terrain", action="store_true",
                         help="Omit the native Lofoten range to rebuild the original preview base")
     parser.add_argument("--geography-only", action="store_true",
@@ -1392,6 +1395,8 @@ def main():
         parser.error('--recipe requires --coast-atlas-seed')
     if args.no_saltvik and args.recipe is None:
         parser.error('--no-saltvik requires a recipe with saltvik enabled')
+    if args.no_homestead and args.recipe is None:
+        parser.error('--no-homestead requires a recipe with homestead enabled')
     if args.legacy_terrain and args.recipe is None:
         parser.error('--legacy-terrain requires a native_range_v2 recipe')
     overrides = {}
@@ -1422,11 +1427,16 @@ def main():
             if args.no_saltvik:
                 if not recipe.saltvik:
                     parser.error('--no-saltvik requires a recipe with saltvik enabled')
-                recipe = replace(recipe, saltvik=False)
+                recipe = replace(recipe, saltvik=False, homestead=False)
+            if args.no_homestead:
+                if not recipe.homestead:
+                    parser.error('--no-homestead requires a recipe with homestead enabled')
+                recipe = replace(recipe, homestead=False)
             if args.legacy_terrain:
                 if not recipe.native_range_v2:
                     parser.error('--legacy-terrain requires a native_range_v2 recipe')
-                recipe = replace(recipe, native_range_v2=None, legacy_terrain=True, saltvik=False)
+                recipe = replace(recipe, native_range_v2=None, legacy_terrain=True, saltvik=False,
+                                 homestead=False)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,
