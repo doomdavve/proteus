@@ -52,6 +52,9 @@ const char *wake_world_refusal(const WakeWorldModes *modes);
 // Adaptive music package, in the assets, for a pack world (by registered ID or --world-pack PATH),
 // or NULL when the world has no dedicated cue.
 const char *wake_world_music_package(const char *id, const char *path);
+// The chase camera's default height for a pack world named the same way: lower in Lofoten, so that
+// more of the mountains fits in the frame. HEIGHT for every other world.
+float wake_world_camera_height(const char *id, const char *path, float height);
 
 // Load WORLD (copied) from PATH with an optional TERRAIN sidecar. The last world is left first.
 // False with FAILURE (never empty): the world is not loaded. An entry whose pack was refused is no

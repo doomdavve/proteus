@@ -531,6 +531,11 @@ sized from the water:
 Checked in paired GPU stills of eight views and by the tests; triangle count is unchanged at 675,020. From
 Fiskeläge's own quay a green hill still hides most of the whaleback. The user's drive is owed.
 
+**Camera, 2026-12-25.** At the user's request ("make the lower camera the default for Lofoten") the chase
+camera starts 5 m up there instead of 6, by registered id or pack path; other worlds and the Grodan are
+unchanged. By calculation it shows about 13 degrees above the horizon at rest and 16 at full speed (was 10
+and 13). Checked in paired GPU stills from the Saltvik fjord's mouth and the approach to Fiskeläge.
+
 **Not in the trial.** Sheep, a waterfall, chimney smoke, cairns, more homesteads and more massifs.
 
 ## Deferred

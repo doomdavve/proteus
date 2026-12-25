@@ -172,8 +172,10 @@ It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
 - A ridge only raises land. The hills under it reach 390 m in places and show through
   a lower one.
 
-The chase camera at rest shows about 10 degrees above the horizon, and about 13 at full speed. A top is
-on screen only from farther than about 5.7 times its height at rest, or 4.2 times at speed.
+Lofoten's chase camera sits 5 m up by default (`wake_world_camera_height`), against 6 m elsewhere on
+mapped water. At rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
+on screen only from farther than about 4.3 times its height at rest, or 3.4 times at speed. The long
+Grodan keeps its own higher camera.
 
 `"homestead": true` adds [the cabin](../tools/lofoten_homestead.py) above the cove south of
 Saltvik, with its jetty, path, bench and flagpole. It requires `native_range_v2`. `--no-homestead` bakes the

@@ -249,10 +249,11 @@ static bool is_lofoten_name(const char *name, size_t length)
     return next == '-' || next == '_' || next == '.';
 }
 
-const char *wake_world_music_package(const char *id, const char *path)
+// By registered ID, or by a directory or file name in PATH.
+static bool is_lofoten(const char *id, const char *path)
 {
     if (id && is_lofoten_name(id, strlen(id)))
-        return "plugins/music-fjords";
+        return true;
     if (path) {
         const char *part = path;
         while (*part) {
@@ -262,11 +263,21 @@ const char *wake_world_music_package(const char *id, const char *path)
             while (*end && *end != '/' && *end != '\\')
                 ++end;
             if (is_lofoten_name(part, (size_t)(end - part)))
-                return "plugins/music-fjords";
+                return true;
             part = end;
         }
     }
-    return NULL;
+    return false;
+}
+
+const char *wake_world_music_package(const char *id, const char *path)
+{
+    return is_lofoten(id, path) ? "plugins/music-fjords" : NULL;
+}
+
+float wake_world_camera_height(const char *id, const char *path, float height)
+{
+    return is_lofoten(id, path) ? 5 : height;
 }
 
 // ---------------------------------------------------------------------------------------------

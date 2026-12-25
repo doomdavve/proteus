@@ -408,12 +408,21 @@ static int music_package(void)
     return 0;
 }
 
+static int camera_height(void)
+{
+    CHECK(wake_world_camera_height("lofoten", NULL, 6) == 5);
+    CHECK(wake_world_camera_height(NULL, "build/tw2b/lofoten/world.pack", 6) == 5);
+    CHECK(wake_world_camera_height("s24", NULL, 6) == 6);
+    CHECK(wake_world_camera_height(NULL, "worlds/a.pack", 6) == 6);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = { TEST_CASE(parsing), TEST_CASE(bad_lines),
         TEST_CASE(conflicts), TEST_CASE(packs_are_checked), TEST_CASE(modes), TEST_CASE(reenter),
         TEST_CASE(switching), TEST_CASE(refused_leave), TEST_CASE(failed_load),
-        TEST_CASE(named_file), TEST_CASE(music_package) };
+        TEST_CASE(named_file), TEST_CASE(music_package), TEST_CASE(camera_height) };
     if (argc < 2)
         return 2;
     snprintf(fixtures, sizeof(fixtures), "%s/", argv[1]);

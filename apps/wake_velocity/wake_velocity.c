@@ -181,7 +181,7 @@ static void usage(void)
 
     cli_usage_section(stdout, "CAMERA AND DISPLAY");
     cli_usage_line(stdout, "--camera-distance N", "8..48 (default 20; outer 12)");
-    cli_usage_line(stdout, "--camera-height N", "4..36 (default 14; outer 6)");
+    cli_usage_line(stdout, "--camera-height N", "4..36 (default 14; outer 6, Lofoten 5)");
     cli_usage_line(stdout, "--fixed-fov", "Hold the 55-degree view instead of widening with speed");
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu",
@@ -1439,7 +1439,9 @@ static int study(int argc, char **argv)
         // The 15 m Grodan needs the camera clear of its stern and high enough to see over it.
         camera_default.distance += 12;
         camera_default.height += 4;
-    }
+    } else if (pack_world)
+        camera_default.height
+            = wake_world_camera_height(world_id, world_file, camera_default.height);
     camera_default.fixed_fov = camera_settings.fixed_fov;
     if (!camera_distance_set)
         camera_settings.distance = camera_default.distance;
