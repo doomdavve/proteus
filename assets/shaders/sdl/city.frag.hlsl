@@ -154,10 +154,47 @@ float patch(float value, float edge)
     return smoothstep(edge - 0.012, edge + 0.012, value);
 }
 
+float solid_hash(float3 cell)
+{
+    float3 p = frac(cell * float3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return frac((p.x + p.y) * p.z);
+}
+
+// Noise in space, so that no slope stretches it. -0.5 to 0.5.
+float solid_noise(float3 p)
+{
+    float3 c = floor(p);
+    float3 t = frac(p);
+    t = t * t * (3.0 - 2.0 * t);
+    float2 o = float2(1.0, 0.0);
+    float low = lerp(lerp(solid_hash(c), solid_hash(c + o.xyy), t.x),
+        lerp(solid_hash(c + o.yyx), solid_hash(c + o.xyx), t.x), t.z);
+    float high = lerp(lerp(solid_hash(c + o.yxy), solid_hash(c + o.xxy), t.x),
+        lerp(solid_hash(c + o.yxx), solid_hash(c + o.xxx), t.x), t.z);
+    return lerp(low, high, t.y) - 0.5;
+}
+
+float solid_detail(float3 p, float scale, float pixelWidth)
+{
+    float visible = 1.0 - smoothstep(scale * 0.25, scale, pixelWidth);
+    return visible > 0.0 ? visible * solid_noise(p / scale) : 0.0;
+}
+
+// How much a surface of small lumps catches the light, about -0.5 to 0.5: the height here less the
+// height a little way towards the sun. It reads as relief, and fades out as it nears a pixel.
+float lump_light(float3 p, float scale, float3 toSun, float pixelWidth)
+{
+    float visible = 1.0 - smoothstep(scale * 0.25, scale, pixelWidth);
+    return visible > 0.0
+        ? visible * (solid_noise(p / scale) - solid_noise(p / scale + 0.45 * toSun)) : 0.0;
+}
+
 // Mountain land, from its height and the slope of its smoothed normal N, so that materials end in
 // ragged lines rather than at the edges of the 16 m triangles. WOOD is 0..1 (birches stand there).
 // Every pattern fades out as it nears a pixel. SHADE darkens the rock under its overhangs.
-float3 terrain_albedo(float3 p, float3 n, float wood, float pixelWidth, out float shade)
+float3 terrain_albedo(float3 p, float3 n, float wood, float3 toSun, float pixelWidth,
+    out float shade)
 {
     float broad = ground_detail(p.xz, 74.0, pixelWidth);
     float mid = ground_detail(p.xz + float2(31.0, 7.0), 21.0, pixelWidth);
@@ -165,6 +202,12 @@ float3 terrain_albedo(float3 p, float3 n, float wood, float pixelWidth, out floa
     float tuft = ground_detail(p.xz + float2(61.0, 23.0), 1.3, pixelWidth);
     float2 side = n.xz * n.xz + 1e-4;
     side /= side.x + side.y;
+    // Near by, fray every outline: a smooth one reads as paint.
+    float fray = 0.6 * solid_detail(p, 0.75, pixelWidth) + 0.7 * solid_detail(p + 37.0, 0.29, pixelWidth)
+        + 0.6 * solid_detail(p + 71.0, 0.11, pixelWidth);
+    mid += 0.10 * fray;
+    small += 0.22 * fray;
+    tuft += 0.45 * fray;
 
     // Bend the face before drawing on it, so that no line runs straight.
     float3 q = p;
@@ -185,7 +228,12 @@ float3 terrain_albedo(float3 p, float3 n, float wood, float pixelWidth, out floa
     float steep = 1.0 - n.y;
     float bare = steep + 0.15 * broad + 0.12 * mid + 0.07 * small + 0.12 * gully
         + 0.12 * smoothstep(150.0, 380.0, p.y) - 0.06 * (1.0 - smoothstep(10.0, 90.0, p.y));
-    float rock = patch(bare, 0.285);
+    bare += 0.035 * fray;
+    // The sea keeps the lowest metres bare.
+    // On a flat beach a metre of height is a wide strip, so the line sits lower there.
+    float tide = p.y - 1.5 * mid - 1.7 * small - 0.4 * fray + 1.1 * smoothstep(0.93, 0.99, n.y);
+    float shore = 1.0 - patch(tide / 10.0, 0.14);
+    float rock = max(patch(bare, 0.285), shore);
 
     // Turf in flat tones: meadow by the shore, then heather and lichen, scree below the walls.
     float high = p.y + 130.0 * broad + 60.0 * mid;
@@ -212,6 +260,18 @@ float3 terrain_albedo(float3 p, float3 n, float wood, float pixelWidth, out floa
     // Grass holds on to the shelves, thinner up the wall and towards the tops.
     float green = ledge * patch(rib + 0.4 * mid + 0.55 - 0.6 * steep - p.y / 900.0, 0.0);
     stone = lerp(stone, float3(0.40, 0.48, 0.26), green);
+
+    // Relief: tufts in the turf, blocks and grain in the rock.
+    float tufts = lump_light(p, 1.1, toSun, pixelWidth)
+        + 0.8 * lump_light(p + 11.0, 0.42, toSun, pixelWidth)
+        + 0.7 * lump_light(p + 29.0, 0.15, toSun, pixelWidth);
+    float blocks = lump_light(p + 5.0, 3.1, toSun, pixelWidth)
+        + 0.8 * lump_light(p + 23.0, 0.9, toSun, pixelWidth)
+        + 0.6 * lump_light(p + 41.0, 0.24, toSun, pixelWidth);
+    turf *= 1.0 + 0.42 * tufts;
+    stone *= 1.0 + 0.40 * blocks + 0.10 * fray;
+    // Weed and wet rock below the tide line.
+    stone = lerp(stone, float3(0.25, 0.25, 0.20), 0.85 * shore * (1.0 - patch(tide / 10.0, 0.045)));
 
     float3 color = lerp(turf, stone, rock);
     // Late snow lies in the high gullies and on their shelves.
@@ -571,7 +631,8 @@ float4 main(FsIn input) : SV_Target0
         float3 smoothed = float3(flat.x, sqrt(max(1.0 - dot(flat, flat), 0.0)), flat.y);
         float shade;
         float3 land = terrain_albedo(
-            input.world_position, smoothed, input.vertex_color.a, terrainFootprint, shade);
+            input.world_position, smoothed, input.vertex_color.a,
+            normalize(directionalDirection_shadows.xyz), terrainFootprint, shade);
         albedo = float4(land * shade, 1.0) * input.object_color;
         // Keep some of the facets: the chunky planes are part of the look.
         normal = normalize(lerp(normal, smoothed, 0.65));

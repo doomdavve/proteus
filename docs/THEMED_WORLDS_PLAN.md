@@ -6,8 +6,8 @@ and [Saltvik village](SALTVIK_PLAN.md). The wider milestone remains open.
 pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
-**Next** — The user drives the [living slopes trial](#tw4-living-slopes-trial-2026-12-24) and says
-what to spread, change or drop. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
+**Next** — The user drives the close-up pass of the
+[living slopes trial](#tw4-living-slopes-trial-2026-12-24), then decides on mountain outlines. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 
@@ -502,6 +502,21 @@ display still held them to 120 Hz, so this shows no loss but not the remaining h
 **Limits.** Looks in motion are for the user to judge: over 0.1 s the land changes about 3.5 times as
 much as the plain land did, and far birches are only a pixel or two. Shadows of birches are left out
 of the far shadow map. No other GPU, Windows or browser was run.
+
+**User verdict, 2026-12-25:** "This is a great improvement!" The far birches sparkle a little, which is
+no problem. The pattern is "awesome from a far. A little bit painted on up close". They are unsure
+about the massif: "Might have to go back to the terrain generator for this."
+
+**Close-up pass, 2026-12-25.** Below about a metre the land had no detail, and grass met the sea in a
+clean line. The shader now adds lit tufts, stone grain, frayed outlines and a rocky shore with a tide
+band. Checked in GPU stills of six near and six far views at high resolution and a 12-frame moving
+sequence at low. Median frame intervals at 120 fps stayed at 8.2-8.4 ms before and after in the cove.
+The user's drive is owed.
+
+**Shapes, 2026-12-25.** A trial bake gave six more ridges a plateau (`top_m` 28 to 110), at no cost in
+triangles. From the ferry routes the change barely showed: at 700-2,000 m the summits stand above the
+frame or behind nearer ridges. It was not kept. Variety has to come from outlines seen
+from the water, not from summits alone.
 
 **Not in the trial.** Sheep, a waterfall, chimney smoke, cairns, more homesteads and more massifs.
 

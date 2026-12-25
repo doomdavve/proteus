@@ -13,7 +13,7 @@
   "includes": [],
   "c_bundle": {
     "header": "src/render/gpu_sdl_shaders_gen.h",
-    "header_sha256": "ee513be45171d8c92a080aa47e139f4736fc0b09005709f23dff501e0cd2d9a2"
+    "header_sha256": "f25588135bc7211b6fbdd1dab74d72011aa3fa3ded9531ac087c40657b1b2028"
   },
   "shaders": [
     {
@@ -343,7 +343,7 @@
       "enum_id": "GPU_SDL_SHADER_CITY_FRAG",
       "stage": "fragment",
       "source": "assets/shaders/sdl/city.frag.hlsl",
-      "source_sha256": "e56781a4549cb1ca5fd96244a77d64b39a95d3a783820891c98fcc93e08b6e6d",
+      "source_sha256": "2e494638bc6c571efa8611974a83495739fe3858a0e15b66c27dfca343e8668b",
       "entrypoints": {
         "msl": "main0",
         "spirv": "main",
@@ -359,18 +359,18 @@
       "outputs": {
         "msl": {
           "path": "assets/shaders/sdl/generated/city.frag.msl",
-          "size": 110821,
-          "sha256": "4eee829d02e9442868091d4b087b47ce8fbf758b29a35db7bc1a5ce459e643c4"
+          "size": 157833,
+          "sha256": "2862c6d609d406435984f11ec9851871d6a61726ef72b0e8cf488ff22fbd1a42"
         },
         "spirv": {
           "path": "assets/shaders/sdl/generated/city.frag.spv",
-          "size": 107068,
-          "sha256": "bf814f50a838b868957993c4762a8ed96277c6ea4ef2780f7839d43b77613486"
+          "size": 154088,
+          "sha256": "328fb636a1f41a04b8042997c0d2b5a0b34b91f226fbb56b0c246491d6b18bad"
         },
         "dxil": {
           "path": "assets/shaders/sdl/generated/city.frag.dxil",
-          "size": 39924,
-          "sha256": "5b6bbb52b89d8648834f8666ef6a1a937c7fc92006ef7599a617f9205348fab4"
+          "size": 52824,
+          "sha256": "88ae1e02318543a1adf15be15e3f10dc5d08963f58b3482e44750817f781f9a3"
         },
         "json": {
           "path": "assets/shaders/sdl/generated/city.frag.json",
@@ -379,8 +379,8 @@
         },
         "wgsl": {
           "path": "assets/shaders/sdl/generated/city.frag.wgsl",
-          "size": 121377,
-          "sha256": "434db33a3eb53d1c8ba0c7235bf0efa16944516ed51e4766438f4825229ce69c"
+          "size": 176365,
+          "sha256": "2c4422a7ebfb73d7c2710735143ece610dec6ff430eef7a0734ae166253a8e46"
         }
       }
     },

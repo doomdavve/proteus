@@ -174,7 +174,9 @@ world without it for comparisons, and `--no-saltvik` and `--legacy-terrain` leav
 
 **Slopes.** The GPU renderer draws the land of a world with an ocean perimeter (Lofoten) with a
 per-pixel surface: rock, shelves of grass, scree, turf, heather and high snow, chosen in
-`assets/shaders/sdl/city.frag.hlsl` from height and a smoothed normal. Birches come from
+`assets/shaders/sdl/city.frag.hlsl` from height and a smoothed normal. Near by,
+tufts and stone grain lit from the sun's side fray its outlines, and fade out before they reach a
+pixel. The lowest metres are bare rock with a dark tide band, lower on flat beaches. Birches come from
 [waterfront_slopes](../src/render/waterfront_slopes.h), which places them from the map alone.
 They are GPU instances, so they add nothing to the pack or its 700k-triangle budget. The CPU
 renderer shows the plain land colours and no birches.
