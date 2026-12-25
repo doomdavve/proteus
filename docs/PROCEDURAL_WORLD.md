@@ -167,6 +167,13 @@ It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
   seeded displacement within the height of the crest.
 - `top_m` (optional, 16..200) makes a ridge a massif: that half width of gently tilted
   top, then a steep wall and a grass skirt, in place of the straight fall from a crest.
+- `round_m` (optional, 64..480, not with `top_m`) makes it a whaleback: that half width of
+  rounded rock, nearly level along the back, with a grass skirt. Heights ease between knots.
+- A ridge only raises land. The hills under it reach 390 m in places and show through
+  a lower one.
+
+The chase camera at rest shows about 10 degrees above the horizon, and about 13 at full speed. A top is
+on screen only from farther than about 5.7 times its height at rest, or 4.2 times at speed.
 
 `"homestead": true` adds [the cabin](../tools/lofoten_homestead.py) above the cove south of
 Saltvik, with its jetty, path, bench and flagpole. It requires `native_range_v2`. `--no-homestead` bakes the

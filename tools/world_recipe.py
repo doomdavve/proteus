@@ -84,6 +84,7 @@ class Ridge:
     positive: float
     knots: tuple              # (simulation X, Z, height), integer metres
     top_m: float = 0          # half width of a massif's plateau; 0 is a sharp crest
+    round_m: float = 0        # half width of a whaleback; 0 for the other kinds
 
 
 @dataclass(frozen=True)
@@ -214,7 +215,7 @@ def _range_point(x, z, where, end=False):
 
 
 def _ridge(value, where):
-    ridge = _object(value, where, {"axis", "negative", "positive", "knots", "top_m"})
+    ridge = _object(value, where, {"axis", "negative", "positive", "knots", "top_m", "round_m"})
     axis = ridge.get("axis")
     if axis not in ("x", "z"):
         raise RecipeError(f"{where}.axis must be x or z")
@@ -236,7 +237,10 @@ def _ridge(value, where):
     # Fall must cover the maximum drift in terrain_range.c to bound height by the crest.
     slopes = [_number(ridge.get(k), f"{where}.{k}", 42 / 128, 8) for k in ("negative", "positive")]
     top = _number(ridge["top_m"], f"{where}.top_m", 16, 200) if "top_m" in ridge else 0
-    return Ridge(axis, *slopes, tuple(map(tuple, line)), top)
+    half = _number(ridge["round_m"], f"{where}.round_m", 64, 480) if "round_m" in ridge else 0
+    if top and half:
+        raise RecipeError(f"{where} takes top_m or round_m, not both")
+    return Ridge(axis, *slopes, tuple(map(tuple, line)), top, half)
 
 
 def _native_range(value):

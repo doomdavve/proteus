@@ -7,7 +7,8 @@ pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c r
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
 **Next** — The user drives the close-up pass of the
-[living slopes trial](#tw4-living-slopes-trial-2026-12-24), then decides on mountain outlines. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
+[living slopes trial](#tw4-living-slopes-trial-2026-12-24) and its new outlines at Saltvik and
+Fiskeläge, then says which views come next. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 
@@ -517,6 +518,18 @@ The user's drive is owed.
 triangles. From the ferry routes the change barely showed: at 700-2,000 m the summits stand above the
 frame or behind nearer ridges. It was not kept. Variety has to come from outlines seen
 from the water, not from summits alone.
+
+**Views, 2026-12-25.** The user asked for Saltvik and Fiskeläge first ("Yes, start with Saltvik and
+Fiskeläge"). At rest the chase camera shows about 10 degrees above the horizon, so shapes are now
+sized from the water:
+
+- *Saltvik*: ridge 10 is a broad table wall (396 m, was 545, `top_m` 120), and ridge 11 in front of it
+  a low whaleback. The top shows in full from the fjord's mouth, and from the village only at speed.
+- *Fiskeläge*: ridge 5 is a 396 m whaleback (new `round_m`), ridge 14 a steep 640 m tower far off, and
+  ridge 8 lower. The jagged ridge 16 is unchanged for contrast.
+
+Checked in paired GPU stills of eight views and by the tests; triangle count is unchanged at 675,020. From
+Fiskeläge's own quay a green hill still hides most of the whaleback. The user's drive is owed.
 
 **Not in the trial.** Sheep, a waterfall, chimney smoke, cairns, more homesteads and more massifs.
 

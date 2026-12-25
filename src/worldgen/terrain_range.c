@@ -14,6 +14,7 @@ typedef struct {
     double negative, positive;
     Knot line[10];
     double top; // Half width of a massif's summit plateau. Zero falls straight from the crest.
+    double round; // Half width of a whaleback. Zero for the other kinds.
 } Ridge;
 
 #include "worldgen/lofoten_range.h"
@@ -31,6 +32,17 @@ static double massif(double crest, double top, double distance, double bend)
     return d < base ? rim - (d - top) * wall : foot - (d - base) * skirt;
 }
 
+// A whaleback: ice-smoothed rock, nearly level along the back and steeper all the way down to
+// a grass skirt. BEND only dents the flanks.
+static double whaleback(double crest, double half, double distance, double bend)
+{
+    const double skirt = 0.55;
+    double d = fmax(0, distance - 0.5 * bend * fmin(1, distance / half));
+    double foot = crest / 3, edge = half * sqrt(1 - foot / crest);
+    double t = d / half;
+    return d < edge ? crest * (1 - t * t) : foot - (d - edge) * skirt;
+}
+
 static double profile(const Ridge *ridge, int x, int z, double bend)
 {
     int along = ridge->along_z ? z : x;
@@ -43,6 +55,11 @@ static double profile(const Ridge *ridge, int x, int z, double bend)
             double t = (double)(along - a.along) / (b.along - a.along);
             double distance = across - (a.across + t * (b.across - a.across));
             double crest = a.height + t * (b.height - a.height);
+            if (ridge->round > 0) {
+                // Ease between the knots, so that the back swells instead of coming to points.
+                crest = a.height + t * t * (3 - 2 * t) * (b.height - a.height);
+                return crest > 0 ? whaleback(crest, ridge->round, fabs(distance), bend) : 0;
+            }
             if (ridge->top > 0)
                 return massif(crest, ridge->top, fabs(distance), bend);
             // Carry the saddles down the two faces as gullies. Bend the

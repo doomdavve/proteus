@@ -222,6 +222,10 @@ class NativeTerrain(unittest.TestCase):
         sharp = parse(dict(config, ridges=[ridge]))
         self.assertEqual((massif.ridges[0].top_m, sharp.ridges[0].top_m), (72, 0))
         self.assertNotEqual(massif.digest(), sharp.digest())
+        whaleback = parse(dict(config, ridges=[dict(ridge, round_m=300)]))
+        self.assertEqual((whaleback.ridges[0].round_m, sharp.ridges[0].round_m), (300, 0))
+        self.assertIn('}, 0, 300.0 },', compile_terrain_range.header(whaleback))
+        self.assertEqual(len({r.digest() for r in (massif, sharp, whaleback)}), 3)
 
         invalid = [None, {}, dict(config, extra=True), dict(config, ridges=[]),
                    dict(config, ridges=[ridge] * 129)]
@@ -231,7 +235,9 @@ class NativeTerrain(unittest.TestCase):
         bad_ridges = [dict(ridge, axis='y'), dict(ridge, positive=0), dict(ridge, negative=-1),
                       dict(ridge, positive=True), dict(ridge, extra=True), dict(ridge, knots=[]),
                       dict(ridge, knots=ridge['knots'] * 2), dict(ridge, top_m=15),
-                      dict(ridge, top_m=201), dict(ridge, top_m=True)]
+                      dict(ridge, top_m=201), dict(ridge, top_m=True),
+                      dict(ridge, round_m=63), dict(ridge, round_m=481),
+                      dict(ridge, round_m=300, top_m=72)]
         for knot in ([0], [0, -2192, 2], [0, -2240, 2], [0, -1920, 0], [0, -1920, 656],
                      [0, -1920, True], [0, -1920, 1.5], [1, -1920, 2], [5440, -1920, 2]):
             bad_ridges.append(dict(ridge, knots=[ridge['knots'][0], knot, ridge['knots'][-1]]))
@@ -368,7 +374,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '69be7ed86f7179a2ad1f354e6c1fe39488084931e142f3f82a44f5a1e27d2af2')
+                         '20d8de23d5bc1c7ad88c1ea03507334dbcf6a94914f8d9b03c352cf53778935a')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])

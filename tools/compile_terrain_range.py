@@ -20,7 +20,7 @@ def header(config):
         for x, z, height in ridge.knots:
             along, across = (z, x) if along_z else (x, z)
             lines.append(f'        {{ {along}, {across}, {height} }},')
-        lines.append(f'    }}, {ridge.top_m} }},')
+        lines.append(f'    }}, {ridge.top_m}, {ridge.round_m} }},')
     return '\n'.join([*lines, '};', ''])
 
 
