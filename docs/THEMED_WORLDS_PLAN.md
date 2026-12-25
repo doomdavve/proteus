@@ -6,9 +6,9 @@ and [Saltvik village](SALTVIK_PLAN.md). The wider milestone remains open.
 pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
-**Next** — The user drives the close-up pass of the
-[living slopes trial](#tw4-living-slopes-trial-2026-12-24) and its new outlines at Saltvik and
-Fiskeläge, then says which views come next. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
+**Next** — The user likes the [living slopes trial](#tw4-living-slopes-trial-2026-12-24) with its
+outlines at Saltvik and Fiskeläge and the lower camera; they choose the next views (the massif is
+suggested) and when to open the pull request. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 
@@ -529,12 +529,14 @@ sized from the water:
   ridge 8 lower. The jagged ridge 16 is unchanged for contrast.
 
 Checked in paired GPU stills of eight views and by the tests; triangle count is unchanged at 675,020. From
-Fiskeläge's own quay a green hill still hides most of the whaleback. The user's drive is owed.
+Fiskeläge's own quay a green hill still hides most of the whaleback.
 
 **Camera, 2026-12-25.** At the user's request ("make the lower camera the default for Lofoten") the chase
 camera starts 5 m up there instead of 6, by registered id or pack path; other worlds and the Grodan are
 unchanged. By calculation it shows about 13 degrees above the horizon at rest and 16 at full speed (was 10
-and 13). Checked in paired GPU stills from the Saltvik fjord's mouth and the approach to Fiskeläge.
+and 13). Checked in paired GPU stills from Saltvik village, the fjord's mouth and the approach to Fiskeläge.
+
+**Verdict, 2026-12-25.** The user, on the new outlines and the lower camera: "Awesome! I really like the look."
 
 **Not in the trial.** Sheep, a waterfall, chimney smoke, cairns, more homesteads and more massifs.
 
