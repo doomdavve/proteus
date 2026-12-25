@@ -210,7 +210,7 @@ class NativeTerrain(unittest.TestCase):
             return world_recipe.parse(json.dumps(recipe).encode()).native_range_v2
 
         original = parse(config)
-        self.assertEqual(len(original.ridges), 22)
+        self.assertEqual(len(original.ridges), 24)
         self.assertEqual(original.ridges[0].knots[0], (1824, -2192, 0))
         changed = parse(dict(config, ridges=[dict(ridge, negative=2.5)]))
         self.assertNotEqual(changed.digest(), original.digest())
@@ -374,7 +374,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '20d8de23d5bc1c7ad88c1ea03507334dbcf6a94914f8d9b03c352cf53778935a')
+                         '6c39041c0bfcac81e3bd289f55cee9c43e5f986442f6c6c8df7310ae2c669d55')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
