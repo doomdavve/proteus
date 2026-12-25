@@ -40,8 +40,6 @@
     {"kind": "ridge", "points": [[4688, 1280], [4848, 1568], [4992, 1888]], "height_m": 400, "radius_m": 340, "sharp": 0.9},
     {"kind": "peak", "at": [4784, 1408], "height_m": 470, "radius_m": 260, "sharp": 1.5},
     {"kind": "cliff", "at": [4656, 1408], "radius_m": 360, "slope": 2.2},
-    {"kind": "ridge", "points": [[80, 1600], [304, 1472], [592, 1728]], "height_m": 420, "radius_m": 330},
-    {"kind": "peak", "at": [272, 1472], "height_m": 520, "radius_m": 260, "sharp": 1.4},
     {"kind": "peak", "at": [-16, 960], "height_m": 300, "radius_m": 330},
     {"kind": "cliff", "at": [112, 1728], "radius_m": 380, "slope": 2.4},
     {"kind": "peak", "at": [-208, 144], "height_m": 470, "radius_m": 260, "sharp": 1.0},
@@ -75,7 +73,9 @@
     {"kind": "sea_cliff", "points": [[-288, -448], [-320, -544], [-312, -624]], "radius_m": 110, "height_m": 150, "rough": 0.85, "rgb": [136, 132, 125]},
     {"kind": "sea_cliff", "points": [[4064, -1728], [4016, -1672], [4000, -1584]], "radius_m": 90, "height_m": 140, "rough": 0.85, "rgb": [136, 132, 125]},
     {"kind": "sea_cliff", "points": [[3904, 2400], [3920, 2512], [3960, 2592]], "radius_m": 80, "height_m": 165, "rough": 0.85, "rgb": [136, 132, 125]},
-    {"kind": "sea_cliff", "points": [[2960, 1304], [2912, 1392], [2864, 1456]], "radius_m": 75, "height_m": 120, "rough": 0.85, "rgb": [136, 132, 125]}
+    {"kind": "sea_cliff", "points": [[2960, 1304], [2912, 1392], [2864, 1456]], "radius_m": 75, "height_m": 120, "rough": 0.85, "rgb": [136, 132, 125]},
+    {"kind": "peak", "at": [192, 1360], "height_m": 120, "radius_m": 260, "sharp": 0.7, "rough": 0.2},
+    {"kind": "ridge", "points": [[624, 1600], [688, 1728]], "height_m": 270, "radius_m": 220, "sharp": 1.0, "rough": 0.3}
   ],
   "shore_rough": {"height_m": 7, "jitter_m": 2},
   "boulders": {"every_m": 30, "size_m": [0.45, 2.2], "rgb": [150, 146, 138], "tone": 24},
