@@ -747,12 +747,33 @@ class AtlasWorld(gen.World):
                     self.box(0, 0, 1.1, 1.1, prop['y'] + level * .62, .6,
                              tuple(min(255, k + level * 8) for k in prop['colour']))
 
+    def open_docks(self):
+        """The braced docks without skirts, under which the sea shows."""
+        village = next((p for p in self.planner.plans if self.is_saltvik(p)), None)
+        return [d for d in self.docks if d == lofoten_homestead.JETTY
+                or village and d in village.docks]
+
+    def deck_sea(self):
+        """The water cut away for the open docks, as render-only triangles in mesh coordinates.
+        Navigation and collision keep the cut."""
+        rects = [self.planner.dock_rect(*d) for d in self.open_docks()]
+        out = []
+        for triangle in self.pier_water:
+            x, z = (sum(p[axis] for p in triangle) / 3 for axis in (0, 2))
+            if not any(settle.point_in_rect(rect, x, z, .01) for rect in rects):
+                continue
+            a, b, c = (tuple(map_pack.f32(f'{v:.4f}') for v in (-x, 0, z)) for x, _, z in triangle)
+            # As drop_slivers: rounding can empty a sliver or turn it over.
+            if (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 1e-3:
+                out.append((a, b, c))
+        return out
+
     def dressing(self):
         self.structures = []
         village = next((p for p in self.planner.plans if self.is_saltvik(p)), None)
         for dock in self.docks:
             if dock == lofoten_homestead.JETTY:
-                saltvik.dock(self, *dock, None)
+                saltvik.dock(self, *dock, None, finger=False)
             elif village and dock in village.docks:
                 row = next((r for r in village.rows if dock == r['wharf']), None)
                 saltvik.dock(self, *dock, row)

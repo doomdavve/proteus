@@ -24,6 +24,7 @@ import compare_terrain
 import compile_terrain_range
 import map_pack
 import native_terrain as native
+import lofoten_homestead
 import saltvik
 import world_pack
 import world_recipe
@@ -374,7 +375,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '6c39041c0bfcac81e3bd289f55cee9c43e5f986442f6c6c8df7310ae2c669d55')
+                         '3cde492a1901d1f638e46a7948be564352695c571a7ae8e19b39576f16b441bc')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -512,6 +513,9 @@ class LofotenBake(BakeCase):
                                          ground_x0=-1296, ground_z0=-3392,
                                          ground_columns=232, ground_rows=232))
         b['world'], b['ground'] = a['world'], a['ground']
+        self.assertEqual(a['deck_sea'], [])
+        self.assertTrue(b['deck_sea'])
+        b['deck_sea'] = []  # test_saltvik_layout checks its shape
         self.assertTrue(world_pack.encode(a) == world_pack.encode(b))
 
     def check_fishing_run(self, before, after, pack):
@@ -679,6 +683,19 @@ class LofotenBake(BakeCase):
                                      math.atan2(b[1]-a[1], b[0]-a[0]))
             for rect, tag in planner.obstacles:
                 self.assertFalse(settle.rect_overlap(strip, rect), (a, b, tag))
+
+        # Drawn sea fills the water cut below each open dock, the homestead's too, and no other.
+        # The pack loader checks that it is flat, clear of navigation water and below a deck.
+        docks = world.open_docks()
+        self.assertEqual(set(docks), {*site.docks, lofoten_homestead.JETTY})
+        world.terrain()
+        reached = set()
+        for triangle in world.deck_sea():
+            hits = {d for d in docks if all(settle.point_in_rect(planner.dock_rect(*d), -x, z, .02)
+                                            for x, _, z in triangle)}
+            self.assertTrue(hits, triangle)
+            reached |= hits
+        self.assertEqual(reached, set(docks))
 
         # Piles, braces and racks must stay inside the existing rectangular water cuts.
         for dock in site.docks:

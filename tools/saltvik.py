@@ -167,16 +167,15 @@ def rack(w, z, scale=1):
                       (230, 202, 144) if i % 2 else (194, 164, 107))
 
 
-def dock(w, start, end, wharf):
+def dock(w, start, end, wharf, finger=True):
     """Use local z along the dock, x across it. Fingers terminate at the edge of the wharf."""
     dx, dz = end[0] - start[0], end[1] - start[1]
-    length = math.hypot(dx, dz) - (0 if wharf else DECK_HALF)
+    length = math.hypot(dx, dz) - (DECK_HALF if finger and not wharf else 0)
     with w.framed(w, *start, math.atan2(-dx, dz)):
-        # The water mesh is already cut. Shade the render-only sea beneath the timbers.
-        w.box(0, length / 2, DECK_HALF * 2, length, -.7, .76, (29, 55, 65))
+        # Open below: the pack draws sea in this dock's water cut (AtlasWorld.deck_sea).
         if wharf:
             # Recess the shaded bank behind the braces where the hillside meets the deck.
-            w.box(0, length / 2, 2.32, length - 1.1, 0, DECK - .16, (54, 68, 67))
+            w.box(0, length / 2, 2.32, length - 1.1, -.7, DECK + .54, (54, 68, 67))
         w.box(0, length / 2, DECK_HALF * 2, length, DECK - .32, .3, TAR)
         planks = math.ceil(length / .52)
         for i in range(planks):

@@ -356,7 +356,9 @@ for two starts close to the action.
 
 Seven red and ochre cabins on piles and four open work bays occupy the eleven
 original boathouse parcels. Planked wharves, braced jetties and fish drying
-racks fit the existing dock cuts. Cabin glass is static. A lane links the rows
+racks fit the existing dock cuts. The sea continues beneath these open decks and
+the homestead's jetty: the pack's `DECK` section holds the water cut away for them,
+for drawing only, and the docks stay solid to boats. Cabin glass is static. A lane links the rows
 and paths lead to stepped entrances at all 56 hillside homes. Residential
 lighting follows the new windows and the village gull flock centres on the
 regrouped homes.
