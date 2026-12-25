@@ -13,7 +13,7 @@ import world_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = Path(os.environ.get('PROTEUS_TERRAIN_BAKE', ROOT / 'build' / 'terrain_bake'))
-BASE_DIGEST = '135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887'
+BASE_DIGEST = 'aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae'
 PATCH = struct.Struct('<4sIIiiif64s')
 RANGE = struct.Struct('<4sIIiiII64s')
 SIDE = 53  # 400 m radius at 16 m plus a border for incident faces

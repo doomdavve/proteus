@@ -7,8 +7,8 @@ pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c r
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
 **Next** — The user likes the [living slopes trial](#tw4-living-slopes-trial-2026-12-24) with its
-outlines at Saltvik and Fiskeläge and the lower camera; they choose the next views (the massif is
-suggested) and when to open the pull request. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
+outlines at Saltvik and Fiskeläge and the lower camera (merged in #271). The split massif is on
+`feat/lofoten-massif`; the user drives it from mid-fjord and decides on the pull request. The [Saltvik fishing trip](LIVING_SALTVIK_PLAN.md) review still waits.
 This plan covers per-world authoring. The [procedural world plan](PROCEDURAL_WORLD_PLAN.md)
 keeps the generator, packs, registry and G5j's final checks.
 
@@ -537,6 +537,21 @@ unchanged. By calculation it shows about 13 degrees above the horizon at rest an
 and 13). Checked in paired GPU stills from Saltvik village, the fjord's mouth and the approach to Fiskeläge.
 
 **Verdict, 2026-12-25.** The user, on the new outlines and the lower camera: "Awesome! I really like the look."
+
+**Split massif, 2026-12-25.** From inside the fjord (x 330, z 300 to 900) the table wall filled the view
+past the top of the frame. A north-south gorge now splits it: the table (`top_m` 140) west of it, a stepped
+tower (ridge 24) with a low green foot (ridge 23) east of it. The two hill stamps under the old wall are
+replaced by a low foothill under the cabin and a foot behind the tower, so the preview base and the v1
+trial changed with them. The user saw before and after stills, then asked for it in the recipe.
+
+In paired GPU stills, mid-fjord now shows sky through the gorge and the tower's own outline; the slot is
+thin at z 900. The summit still stands above the frame there, and the view of the wall behind the cabin
+hardly changes. Saltvik village still sees one broad mountain, its left side more sloped, and the
+fjord's mouth a small nick of sky at the gorge. Fiskeläge looks unchanged. All water faces, routes, berths
+and the water atlases are identical and the triangle count is still 675,020; a few shore boulders below the
+mountain moved by up to about 2 m. The new shape was not timed.
+On macOS (Debug), `ctest --preset full` passed 692 of 692 and all 8 world-generation tests passed, with
+the four cases of `lofoten_bake` run side by side. The user's drive is owed.
 
 **Not in the trial.** Sheep, a waterfall, chimney smoke, cairns, more homesteads and more massifs.
 

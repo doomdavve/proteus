@@ -169,8 +169,12 @@ It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
   top, then a steep wall and a grass skirt, in place of the straight fall from a crest.
 - `round_m` (optional, 64..480, not with `top_m`) makes it a whaleback: that half width of
   rounded rock, nearly level along the back, with a grass skirt. Heights ease between knots.
-- A ridge only raises land. The hills under it reach 390 m in places and show through
-  a lower one.
+- A ridge only raises land. The hills under it come from the recipe's `stamps` and show
+  through a lower ridge; to open a gap or lower a summit, change the stamps too. They also
+  shape the preview base and the v1 trial, so then make the same change in
+  `lofoten-native.json`, rebake `tests/worldgen/lofoten-base/` with `--legacy-terrain` and
+  update its digest in `tools/native_terrain.py` and `src/scenery/boat_terrain.c`. The range
+  seal in the latter changes with the digest; check first that the writable mask did not.
 
 Lofoten's chase camera sits 5 m up by default (`wake_world_camera_height`), against 6 m elsewhere on
 mapped water. At rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
@@ -470,7 +474,7 @@ cp tests/worldgen/lofoten-base/world.pack tests/worldgen/lofoten-base/water_atla
 Export the missing inputs separately from the original Lofoten pack. Both exports
 require `terrain_bake`. The exporter validates the pack and both readers require the
 original content digest
-`135ffc8d05d58ef9195f617fd1860061368b74929647abf44725873b64ec1887`.
+`aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae`.
 The baked range rejects both preview formats.
 
 ```sh
