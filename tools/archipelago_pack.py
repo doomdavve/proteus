@@ -55,6 +55,7 @@ def world_pack_of(world, scenery, berths, places, ground, flocks):
                      hull=opaque(b["hull"]), trim=opaque(b["trim"])) for b in berths],
         moorings=[dict(zip(("first", "second"), ((f9(-x), f9(b["deck"]), f9(z)) for x, z in b["ties"]),
                            strict=True)) for b in berths],
+        deck_sea=[dict(a=a, b=b, c=c, color=opaque(gen.WATER)) for a, b, c in world.deck_sea()],
         routes=[], route_pieces=[],
         vessels=[dict(NO_LOOK, id=ident, recipe=world_pack.BERTH_RECIPES.index(recipe),
                       reserved=(0, 0, 0), hull=opaque(hull), deck=opaque(deck), trim=opaque(trim))

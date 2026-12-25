@@ -543,7 +543,8 @@ class FromBake(unittest.TestCase):
         world = types.SimpleNamespace(
             seed=24, spawn=(-0.0, -150.00001), spawn_heading=math.pi, water_count=2,
             bounds=(-32, -16, 64, 48), voyage=dict(crafts=[craft]), services=[service], diag=diag,
-            windows=[dict(position=[.1, 2, 3], normal=[0, 0, 1], width=1.1, height=1.5, seed=3)])
+            windows=[dict(position=[.1, 2, 3], normal=[0, 0, 1], width=1.1, height=1.5, seed=3)],
+            deck_sea=lambda: [((0.0, 0, 0.0), (0.0, 0, 8.0), (8.0, 0, 0.0))])
         berths = [dict(id="a_visit", recipe="WORKBOAT", mooring="PONTOON", free=True, x=.1, z=.2,
                        heading=.3, hull=(1, 2, 3), trim=(4, 5, 6), deck=.9, ties=[(1, 2), (3, 4)])]
         entry = dict(start=[4.0, 5.0], heading_degrees=-90.0)
@@ -564,6 +565,9 @@ class FromBake(unittest.TestCase):
         self.assertEqual(world["berths"][0]["deck"], (0, 0, 0, 0))
         self.assertEqual(world["moorings"], [dict(first=(-1.0, map_pack.f32("0.9"), 2.0),
                                                   second=(-3.0, map_pack.f32("0.9"), 4.0))])
+        self.assertEqual(world["deck_sea"], [dict(a=(0.0, 0.0, 0.0), b=(0.0, 0.0, 8.0),
+                                                  c=(8.0, 0.0, 0.0),
+                                                  color=(*archipelago_pack.gen.WATER, 255))])
         self.assertEqual([s["name"] for s in world["starts"]], ["FAR"])
         self.assertAlmostEqual(world["starts"][0]["heading"], -math.pi / 2, 6)
         self.assertEqual(world["route_pieces"][0]["shape"], (0.0, 0.0, 30.1, 0.0, 0.0))
@@ -734,7 +738,9 @@ def verify(directory):
              (floats(v[0], 3), floats(v[1], 3), number(v[2]), number(v[3]), int(v[4][:-1])), "window")
     same((define["ARCHIPELAGO_LANTERN_COUNT"], define["ARCHIPELAGO_RESIDENT_COUNT"]), ("0u", "0u"),
          "lanterns and residents")
-    same((world["lanterns"], world["residents"], world["deck_sea"]), ([], [], []), "empty lists")
+    same((world["lanterns"], world["residents"]), ([], []), "empty lists")
+    # Only Saltvik's open docks show the sea below them.
+    same(bool(world["deck_sea"]), manifest.get("world_recipe", {}).get("saltvik", False), "deck sea")
     places = c_value((directory / "places.h").read_text(), "archipelago_places[]")
     for got, v in zip(world["places"], places, strict=True):
         same((got["name"], got["position"], got["radius"]), (v[0], floats(v[1], 2), number(v[2])),

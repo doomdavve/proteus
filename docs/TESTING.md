@@ -396,8 +396,8 @@ moorings and other settlements. It verifies the local skiff's extra berth, ties,
 vessel, route, service and timetable. It compares all other packed records after
 excluding scenery, the village's residential windows and its gull centre. It checks
 those panes against the walls and the flock centre against the mean home position.
-It also checks the path strips against obstacles and the decorated piers against their
-water cuts.
+It also checks the path strips against obstacles, the decorated piers against their
+water cuts and the render-only sea against the village's docks.
 
 `boat_world_pack.saltvik_routes` loads the registered Lofoten pack. It checks
 hull ownership, contact, camera clearance, tie lines and wakes at both stops,
