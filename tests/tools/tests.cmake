@@ -53,6 +53,13 @@ foreach(test archipelago_generator coast_atlas coast_navigation archipelago_exac
   set_property(TEST ${test} APPEND PROPERTY LABELS worldgen)
 endforeach()
 
+# These plan routes with the native search (tools/route_search.py).
+foreach(test archipelago_generator archipelago_exact archipelago_fleet archipelago_sites
+    archipelago_atlas_bake archipelago_shipped native_terrain lofoten_bake lofoten_shipped)
+  set_property(TEST ${test} APPEND PROPERTY
+    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>")
+endforeach()
+
 add_test(NAME boat_race_plugin_preview COMMAND boat_race_trial
   --plugin plugins/river-sprint --renderer cpu --output ${CMAKE_CURRENT_BINARY_DIR}/race-plugin.png --time 3)
 set_tests_properties(boat_race_plugin_preview PROPERTIES

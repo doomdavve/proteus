@@ -184,7 +184,7 @@ class Reading(unittest.TestCase):
 
 
 def plain_search(router, start, goal, thr, relax=130.0, blocked=(), relax_start=None, relax_goal=None):
-    """Router.astar without its tables: the definition of its answer."""
+    """The definition of the answer of the native search behind Router.astar."""
     rs = relax if relax_start is None else relax_start
     rg = relax if relax_goal is None else relax_goal
     base, x0, z0, nxl, nzl = router.base_lattice(thr)
@@ -273,11 +273,53 @@ class Tables(unittest.TestCase):
             self.assertEqual(got, want, (a, b, kw))
         self.assertGreater(min(found, failed), 20)
 
-    def test_lines_of_sight_remembered_between_clearances(self):
+    def test_clear(self):
+        """The native clearance is the bake's own shore distance and water, read at whole metres."""
+        world, near, far, land = self.world, 0, 0, 0
+        for x, z in self.points(4000, 7):
+            got, key = self.router.clear(x, z), (round(x), round(z))
+            shore = world.shore_distance(*key, 60) if world.body_at(*key) >= 0 else -1.0
+            if got < 0:
+                land += 1       # or in a grid cell that the shore crosses, or in another water
+                self.assertTrue(shore < 12 or world.body_at(*key) != world.body_at(480, 400), (x, z))
+            elif abs(got - (shore - 0.7)) < 1e-9:
+                near += 1
+            else:
+                far += 1        # the grid answers from below
+                self.assertTrue(37 < got <= shore + 0.7, (x, z, got, shore))
+        self.assertGreater(min(near, far, land), 200)
+
+    def test_simplify(self):
+        def blocked(p, q, thr):
+            n = max(1, int(math.dist(p, q) / 6.0))
+            return any(self.router.clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) < thr
+                       for i in range(n + 1))
+
+        def plain(pts, thr, reach):
+            out, i = [pts[0]], 0
+            while i < len(pts) - 1:
+                i = next((j for j in range(min(len(pts) - 1, i + reach), i + 1, -1)
+                          if not blocked(pts[i], pts[j], thr)), i + 1)
+                out.append(pts[i])
+            merged = [out[0]]
+            for b, c in zip(out[1:], out[2:]):
+                a = merged[-1]
+                turn = math.atan2(c[0] - b[0], b[1] - c[1]) - math.atan2(b[0] - a[0], a[1] - b[1])
+                if abs(voyages.wrap(turn)) > 0.02:
+                    merged.append(b)
+            return merged + [out[-1]]
+
+        shorter = 0
         for k in range(20):
-            pts, seen = self.points(40, k), {}
-            for thr in (28, 24, 22, 19, 16, 13, 4):
-                self.assertEqual(self.router.simplify(pts, thr, 240, seen), self.router.simplify(pts, thr, 240))
+            try:
+                pts = self.router.astar(*self.points(2, 1000 + k))
+            except RuntimeError:
+                continue
+            for thr, reach in ((28, 240), (22, 240), (13, 240), (22, 5)):
+                got = self.router.simplify(pts, thr, reach)
+                self.assertEqual(got, plain(pts, thr, reach) if len(pts) > 1 else pts)
+                shorter += len(got) < len(pts)
+        self.assertGreater(shorter, 20)
 
     def test_first_below_is_clear(self):
         for k in range(300):

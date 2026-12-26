@@ -204,10 +204,19 @@ Rebuild the helper from the same checkout as the Python tools. Their local strea
 are private and may change independently of the pack or sidecar formats.
 
 ```sh
-cmake --build build --target terrain_bake
+cmake --build build --target terrain_bake route_search
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/lofoten
 ```
+
+**Routes.** Every dressed atlas bake plans its voyages with the core route search,
+[boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
+search over a 16 m lattice and the straightening of the result. It is C, takes a loaded game map
+as well (`boat_route_chart_create_map`), and gives the same answer on every call. The bake loads
+it as the shared library `route_search` through [route_search.py](../tools/route_search.py), from
+`build/` or the path in `PROTEUS_ROUTE_SEARCH`. Docking arcs, corner rounding, hull sweeps and
+timetables are still Python ([archipelago_voyages.py](../tools/archipelago_voyages.py)), so the
+game cannot yet plan a whole voyage.
 
 The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
 [the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
@@ -421,7 +430,7 @@ The same input and build give repeatable samples. Float rounding and packed byte
 across toolchains. To bake the trial, run
 
 ```sh
-cmake --build build --target terrain_bake
+cmake --build build --target terrain_bake route_search
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
@@ -528,7 +537,7 @@ To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-
 in temporary directories, run
 
 ```sh
-cmake --build build --target terrain_bake validate_terrain_mesh
+cmake --build build --target terrain_bake route_search validate_terrain_mesh
 ctest --test-dir build -R '^(native_terrain|lofoten_bake|lofoten_shipped)$' --output-on-failure
 ```
 

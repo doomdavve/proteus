@@ -11,18 +11,17 @@ so the forward vector is (sin h, -cos h) and the right vector (cos h, sin h). A 
 forward only: it leaves a berth bow first and returns bow first, so docking is a sweeping arc in
 from the open side (no reversing).
 """
-import heapq
 import math
 
 import archipelago_settlements as settle
+import route_search
 
 TICKS = 120
 LEAD_MIN = 8.0   # straight metres the docking arcs keep clear before/after
 LEADS = (110.0, 80.0, 55.0, 36.0, 22.0, 14.0, 8.0)                     # straight metres kept clear before and after a docking arc
 PIECES = 96                    # BOAT_ROUTE_PATH_PIECES
 ROUTE_CLEAR = 22.0             # centreline distance to shore on open legs (hull radius 10 + 12)
-STEP = 16                      # routing lattice, metres
-WEIGHT = 1.35                  # of the distance to the goal in the route search
+STEP = 16                      # routing lattice, metres (BOAT_ROUTE_SEARCH_STEP)
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
 SPEEDS = {'ferry': 10.0, 'fishing': 4.6, 'leisure': 7.0}
 POINT_CLEAR_M = 0.15           # hull outline points keep this far from the shore (the C validator asks for 0)
@@ -96,148 +95,33 @@ def arc_end(pos, h1, radius, dh, speed):
 
 
 class Router:
-    """Routing on a clearance grid: metres from each spawn-water cell to the nearest shore, built
-    once (shore segments stamped into CELL-metre cells, flood fill for the water, chamfer
-    distances). `clear` is a table lookup; the exact hull sweeps verify finished paths."""
-    CELL = 8.0
+    """Routes through the body of water around ORIGIN. The clearance chart, the search and the
+    straightening are native code that the game shares (`route_search`, src/core/boat_route_search.c);
+    the exact hull sweeps verify finished paths."""
 
     def __init__(self, world, hulls, origin=(0.0, 0.0)):
         self.w = world
         self.hulls = hulls
-        self.origin = origin     # a point of the water body the router floods from
-        b = world.bounds
-        self.x0, self.z0 = b[0], b[1]
-        self.nx = int((b[2] - b[0]) / self.CELL) + 1
-        self.nz = int((b[3] - b[1]) / self.CELL) + 1
-        self.exact = {}
         self.lattice = {}        # clearance -> base lattice
-        self.links = {}          # clearance -> (open cells, moves per cell), see astar_links
-        self.distances = []      # lattice distances, see astar_heuristic
         self.budget = None       # route searches left for the current trip (None: unlimited); deterministic
-        self.build_grid()
+        flat = [(-x, z) for x, _, z in world.vertices]
+        self.chart = route_search.Chart(
+            world.bounds, [(flat[a], flat[b]) for a, b in world.shore_edges],
+            [[flat[i] for i in ids] for ids, _ in world.triangles[:world.water_count]], origin)
+        self.clear = self.chart.clear     # metres to the shore (60 at most), -1 on land
 
-    def build_grid(self):
-        nx, nz, C = self.nx, self.nz, self.CELL
-        wall = bytearray(nx * nz)
-        for segs in self.w.shore_segments().values():
-            for p, q in segs:
-                n = max(1, int(math.dist(p, q) / 2.0))
-                for i in range(n + 1):
-                    x = p[0] + (q[0] - p[0]) * i / n
-                    z = p[1] + (q[1] - p[1]) * i / n
-                    ix, iz = int((x - self.x0) / C), int((z - self.z0) / C)
-                    if 0 <= ix < nx and 0 <= iz < nz:
-                        wall[iz * nx + ix] = 1
-        sx, sz = int((self.origin[0] - self.x0) / C), int((self.origin[1] - self.z0) / C)
-        water = bytearray(nx * nz)
-        stack = [sz * nx + sx]
-        water[stack[0]] = 1
-        while stack:
-            c = stack.pop()
-            ix, iz = c % nx, c // nx
-            for n in ((c - 1) if ix else -1, (c + 1) if ix < nx - 1 else -1,
-                      (c - nx) if iz else -1, (c + nx) if iz < nz - 1 else -1):
-                if n >= 0 and not water[n] and not wall[n]:
-                    water[n] = 1
-                    stack.append(n)
-        INF = 1e9
-        d = [0.0 if (wall[i] or not water[i]) else INF for i in range(nx * nz)]
-        a, dg = C, C * 1.4142
-        for iz in range(nz):
-            row = iz * nx
-            for ix in range(nx):
-                i = row + ix
-                v = d[i]
-                if v == 0.0:
-                    continue
-                if ix and d[i - 1] + a < v:
-                    v = d[i - 1] + a
-                if iz:
-                    if d[i - nx] + a < v:
-                        v = d[i - nx] + a
-                    if ix and d[i - nx - 1] + dg < v:
-                        v = d[i - nx - 1] + dg
-                    if ix < nx - 1 and d[i - nx + 1] + dg < v:
-                        v = d[i - nx + 1] + dg
-                d[i] = v
-        for iz in range(nz - 1, -1, -1):
-            row = iz * nx
-            for ix in range(nx - 1, -1, -1):
-                i = row + ix
-                v = d[i]
-                if v == 0.0:
-                    continue
-                if ix < nx - 1 and d[i + 1] + a < v:
-                    v = d[i + 1] + a
-                if iz < nz - 1:
-                    if d[i + nx] + a < v:
-                        v = d[i + nx] + a
-                    if ix < nx - 1 and d[i + nx + 1] + dg < v:
-                        v = d[i + nx + 1] + dg
-                    if ix and d[i + nx - 1] + dg < v:
-                        v = d[i + nx - 1] + dg
-                d[i] = v
-        # Cell centres sit up to half a diagonal from the shore line: report conservatively.
-        self.grid = [(-1.0 if not water[i] else max(0.0, d[i] - 4.0)) for i in range(nx * nz)]
-
-    def clear(self, x, z):
-        """Metres to the shore (60 at most), -1 on land. The grid decides far from shore; within
-        FAR metres of it the exact shore distance is used (memoised on a 1 m lattice, 0.7 m
-        conservative)."""
-        ix, iz = int((x - self.x0) / self.CELL), int((z - self.z0) / self.CELL)
-        if not (0 <= ix < self.nx and 0 <= iz < self.nz):
-            return -1.0
-        g = self.grid[iz * self.nx + ix]
-        if g < 0:
-            return -1.0
-        if g > 48.0:
-            return min(g - 11.0, 60.0)
-        key = (round(x), round(z))
-        v = self.exact.get(key)
-        if v is None:
-            v = self.exact[key] = (self.w.shore_distance(key[0], key[1], 60)
-                                   if self.w.body_at(key[0], key[1]) >= 0 else -1.0)
-        return v - 0.7 if v >= 0 else -1.0
-
-    def first_below(self, p, q, thr, start=0, step=6.0):
-        """The first sample of the segment P-Q, from number START on, where `clear` is under THR, as
-        (number, clearance), or None. The loop is `clear` written out: it runs tens of millions of times."""
-        (px, pz), n = p, max(1, int(math.dist(p, q) / step))
-        dx, dz, x0, z0, cell, nx, nz, grid = (q[0] - px, q[1] - pz, self.x0, self.z0, self.CELL, self.nx,
-                                              self.nz, self.grid)
-        exact = self.exact
-        for i in range(start, n + 1):
-            x, z = px + dx * i / n, pz + dz * i / n
-            ix, iz = int((x - x0) / cell), int((z - z0) / cell)
-            if not (0 <= ix < nx and 0 <= iz < nz):
-                v = -1.0
-            else:
-                g = grid[iz * nx + ix]
-                if g > 48.0:
-                    v = min(g - 11.0, 60.0)
-                elif g < 0:
-                    v = -1.0
-                else:
-                    v = exact.get((round(x), round(z)))
-                    if v is None:
-                        v = self.clear(x, z)
-                    else:
-                        v = v - 0.7 if v >= 0 else -1.0
-            if v < thr:
-                return i, v
-        return None
+    def first_below(self, p, q, thr):
+        """The first sample of the segment P-Q, 6 m apart, where `clear` is under THR, as (number,
+        clearance), or None."""
+        return self.chart.blocked(p, q, thr)
 
     def base_lattice(self, thr):
         """(cells, x0, z0, columns, rows): the routing lattice, 1 where a point keeps THR from shore."""
-        b = self.w.bounds
-        x0, z0 = b[0] + 40, b[1] + 40
-        nxl, nzl = int((b[2] - b[0] - 80) / STEP) + 1, int((b[3] - b[1] - 80) / STEP) + 1
         base = self.lattice.get(thr)
         if base is None:
-            base = self.lattice[thr] = bytearray(
-                1 if self.clear(x0 + i * STEP, z0 + j * STEP) >= thr else 0
-                for j in range(nzl) for i in range(nxl))
-        return base, x0, z0, nxl, nzl
+            base = self.lattice[thr] = self.chart.lattice(thr)
+        cells, nxl, nzl = base
+        return cells, self.w.bounds[0] + 40, self.w.bounds[1] + 40, nxl, nzl
 
     def reach(self, start, thr=ROUTE_CLEAR, apron=130.0):
         """The lattice cells joined to START through water of clearance THR; cells within APRON metres
@@ -274,33 +158,6 @@ class Router:
         _, x0, z0, _, _ = self.base_lattice(thr)
         return (round((p[0] - x0) / STEP), round((p[1] - z0) / STEP))
 
-    def astar_links(self, thr):
-        """The routing lattice of THR for `astar`: (open, links). Cell (i, j) has the number
-        (i + 1) * (rows + 2) + j + 1, so numbers order as (i, j) pairs do and a closed border needs no
-        range checks. OPEN is 1 for the cells of the base lattice; LINKS caches their moves."""
-        found = self.links.get(thr)
-        if found is None:
-            base, _, _, nxl, nzl = self.base_lattice(thr)
-            column = b'\0' * (nzl + 2)
-            cells = bytearray(column + b''.join(b'\0' + bytes(base[i::nxl]) + b'\0' for i in range(nxl))
-                              + column)
-            found = self.links[thr] = (cells, [None] * len(cells))
-        return found
-
-    def astar_heuristic(self, g):
-        """WEIGHT * lattice distance to the cell G, for every cell number (see `astar_links`)."""
-        _, _, _, nxl, nzl = self.base_lattice(ROUTE_CLEAR)
-        if not self.distances:
-            for di in range(nxl):
-                half = [WEIGHT * math.hypot(di, dj) for dj in range(nzl)]
-                self.distances.append(half[:0:-1] + half)
-        out = [0.0] * (nzl + 2)
-        for i in range(nxl):
-            out.append(0.0)
-            out += self.distances[abs(g[0] - i)][nzl - 1 - g[1]:2 * nzl - 1 - g[1]]
-            out.append(0.0)
-        return out + [0.0] * (nzl + 2)
-
     def astar(self, start, goal, thr=ROUTE_CLEAR, relax=130.0, blocked=(), relax_start=None,
               relax_goal=None):
         """Cell path from START to GOAL through water of centreline clearance THR; a point within
@@ -310,123 +167,17 @@ class Router:
             self.budget -= 1
             if self.budget < 0:
                 raise RuntimeError('route search budget spent')
-        rs = relax if relax_start is None else relax_start
-        rg = relax if relax_goal is None else relax_goal
-        base, x0, z0, nxl, nzl = self.base_lattice(thr)
-        shared_cells, shared_links = self.astar_links(thr)
-        cells = bytearray(shared_cells)
-        stride = nzl + 2
+        result, path = self.chart.search(start, goal, thr, relax if relax_start is None else relax_start,
+                                         relax if relax_goal is None else relax_goal, blocked)
+        if result in (route_search.START, route_search.GOAL):
+            raise RuntimeError(f'route end not clear {start if result == route_search.START else goal}')
+        if result == route_search.NONE:
+            raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
+        return path
 
-        def cell(p):
-            return (round((p[0] - x0) / STEP), round((p[1] - z0) / STEP))
-
-        changed = []
-        for end, r in ((start, rs), (goal, rg)):       # the aprons open cells, the blocked points close them
-            reach = int(r / STEP) + 2
-            ci, cj = cell(end)
-            for i in range(max(0, ci - reach), min(nxl, ci + reach + 1)):
-                for j in range(max(0, cj - reach), min(nzl, cj + reach + 1)):
-                    n = (i + 1) * stride + j + 1
-                    if not cells[n]:
-                        x, z = x0 + i * STEP, z0 + j * STEP
-                        if math.dist((x, z), end) < r and self.clear(x, z) >= 4.0:
-                            cells[n] = 1
-                            changed.append(n)
-        for q in blocked:
-            ci, cj = cell(q)
-            for di in range(-2, 3):
-                for dj in range(-2, 3):
-                    i, j = ci + di, cj + dj
-                    if math.hypot(di, dj) * STEP < 24 and 0 <= i < nxl and 0 <= j < nzl:
-                        cells[(i + 1) * stride + j + 1] = 0
-                        changed.append((i + 1) * stride + j + 1)
-
-        def links_of(c):
-            e, w, n, s = c + stride, c - stride, c + 1, c - 1
-            out = [(k, 1.0) for k in (e, w, n, s) if cells[k]]
-            out += [(k, 1.4142) for k, a, b in ((e + 1, e, n), (e - 1, e, s), (w + 1, w, n), (w - 1, w, s))
-                    if cells[k] and cells[a] and cells[b]]
-            return out
-
-        # Cells next to a changed one have their own links in this search; all others share theirs.
-        own = {n + d: None for n in changed
-               for d in (0, 1, -1, stride, -stride, stride + 1, stride - 1, 1 - stride, -stride - 1)}
-
-        def snap(p):
-            c = cell(p)
-            for r in range(0, 6):
-                for dx in range(-r, r + 1):
-                    for dz in range(-r, r + 1):
-                        i, j = c[0] + dx, c[1] + dz
-                        if max(abs(dx), abs(dz)) == r and 0 <= i < nxl and 0 <= j < nzl \
-                                and cells[(i + 1) * stride + j + 1]:
-                            return (i, j)
-            raise RuntimeError(f'route end not clear {p}')
-
-        (si, sj), (gi, gj) = snap(start), snap(goal)
-        s, g = (si + 1) * stride + sj + 1, (gi + 1) * stride + gj + 1
-        ahead = self.astar_heuristic((gi, gj))
-        best = [1e18] * len(cells)
-        best[s] = 0.0
-        came = {}
-        openq = [(ahead[s], s)]
-        pop, push = heapq.heappop, heapq.heappush
-        while openq:
-            f, c = pop(openq)
-            if c == g:
-                path = [c]
-                while c in came:
-                    c = came[c]
-                    path.append(c)
-                path.reverse()
-                return [(x0 + (n // stride - 1) * STEP, z0 + (n % stride - 1) * STEP) for n in path]
-            here = best[c]
-            if f != here + ahead[c]:
-                continue                # superseded: a cheaper entry of this cell was expanded before
-            if c in own:
-                links = own[c]
-                if links is None:
-                    links = own[c] = links_of(c)
-            else:
-                links = shared_links[c]
-                if links is None:
-                    links = shared_links[c] = links_of(c)
-            for n, step in links:
-                cost = here + step
-                if cost < best[n]:
-                    best[n] = cost
-                    came[n] = c
-                    push(openq, (cost + ahead[n], n))
-        raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
-
-    def simplify(self, pts, thr, reach=90, seen=None):
-        """PTS with the points a straight line of clearance THR can pass left out. SEEN (a dict) keeps
-        what is known of each line for another call with the same PTS and at most the same THR: the
-        samples before the one that failed are clear enough for that call too."""
-        seen = {} if seen is None else seen
-        out = [pts[0]]
-        i = 0
-        while i < len(pts) - 1:
-            j = min(len(pts) - 1, i + reach)
-            while j > i + 1:
-                stop = seen.get((i, j), (0, thr))
-                if stop is not None and stop[1] >= thr:
-                    stop = seen[i, j] = self.first_below(pts[i], pts[j], thr, stop[0])
-                if stop is None:
-                    break
-                j -= 1
-            out.append(pts[j])
-            i = j
-        # Merge vertices that are (nearly) on one line.
-        merged = [out[0]]
-        for k in range(1, len(out) - 1):
-            a, b, c = merged[-1], out[k], out[k + 1]
-            h0 = math.atan2(b[0] - a[0], -(b[1] - a[1]))
-            h1 = math.atan2(c[0] - b[0], -(c[1] - b[1]))
-            if abs(wrap(h1 - h0)) > 0.02:
-                merged.append(b)
-        merged.append(out[-1])
-        return merged
+    def simplify(self, pts, thr, reach=90):
+        """PTS with the points a straight line of clearance THR can pass left out."""
+        return self.chart.straighten(pts, thr, reach)
 
 
 def fillet(points, speed, radii=TURN_R):
@@ -698,9 +449,9 @@ def join(harbour, router, start_piece_end, end_piece_start, thr=ROUTE_CLEAR, hul
             cells = None
         if cells is None:
             continue
-        seen, tried = {}, {}       # lines of sight; polyline -> why it failed, if it did
+        tried = {}                 # polyline -> why it failed, if it did
         for margin in (6, 2, 0, -3, -6, -9):
-            poly = router.simplify(cells, thr + margin, reach=240, seen=seen)
+            poly = router.simplify(cells, thr + margin, reach=240)
             if tuple(poly) in tried:
                 if tried[tuple(poly)]:
                     errors.append((lead, margin, tried[tuple(poly)]))

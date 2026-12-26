@@ -1,0 +1,118 @@
+"""The native route search (src/core/boat_route_search.h) for the world bake.
+
+Loads the shared library that the build target `route_search` makes. PROTEUS_ROUTE_SEARCH names a
+library from another build tree.
+"""
+import ctypes
+import os
+import sys
+from array import array
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+NAME = {'darwin': 'libroute_search.dylib', 'win32': 'route_search.dll'}.get(sys.platform, 'libroute_search.so')
+FOUND, NONE, START, GOAL, CAPACITY = range(5)     # BoatRouteSearchResult
+
+
+class Point(ctypes.Structure):
+    _fields_ = [('x', ctypes.c_double), ('z', ctypes.c_double)]
+
+
+class Water(ctypes.Structure):
+    _fields_ = [(k, ctypes.c_double) for k in ('min_x', 'min_z', 'max_x', 'max_z')] + [
+        ('shore', ctypes.c_void_p), ('shore_count', ctypes.c_size_t),
+        ('water', ctypes.c_void_p), ('water_count', ctypes.c_size_t), ('origin', Point)]
+
+
+class Query(ctypes.Structure):
+    _fields_ = [('start', Point), ('goal', Point), ('clearance', ctypes.c_double),
+                ('start_apron', ctypes.c_double), ('goal_apron', ctypes.c_double),
+                ('avoid', ctypes.POINTER(Point)), ('avoid_count', ctypes.c_size_t)]
+
+
+_library = None
+
+
+def library():
+    global _library
+    if _library is None:
+        path = os.environ.get('PROTEUS_ROUTE_SEARCH') or str(ROOT / 'build' / NAME)
+        try:
+            lib = ctypes.CDLL(path)
+        except OSError as e:
+            raise SystemExit(f'route search library: {e}\n'
+                             'Build it with: cmake --build build --target route_search') from e
+        points, number, size, chart = (ctypes.POINTER(Point), ctypes.c_double, ctypes.c_size_t, ctypes.c_void_p)
+        for name, result, arguments in (
+                ('create', chart, [ctypes.POINTER(Water)]),
+                ('destroy', None, [chart]),
+                ('clear', number, [chart, number, number]),
+                ('blocked', ctypes.c_int, [chart, points, points, number, ctypes.POINTER(number)]),
+                ('lattice', chart, [chart, number, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]),
+                ('search', ctypes.c_int, [chart, ctypes.POINTER(Query), points, size, ctypes.POINTER(size)]),
+                ('straighten', size, [chart, points, size, number, size, points])):
+            f = getattr(lib, 'boat_route_chart_' + name)
+            f.restype, f.argtypes = result, arguments
+        _library = lib
+    return _library
+
+
+def points(items):
+    return (Point * len(items))(*items)
+
+
+class Chart:
+    """The clearance chart of the water around ORIGIN. SHORE: edges ((x, z), (x, z)); WATER: triangles
+    of three (x, z). A forked worker may use its copy freely."""
+
+    def __init__(self, bounds, shore, water, origin):
+        self.chart = None
+        self.lib = library()
+        shore, water = (array('d', (v for shape in shapes for p in shape for v in p)) for shapes in (shore, water))
+        self.chart = self.lib.boat_route_chart_create(Water(
+            *bounds, shore.buffer_info()[0], len(shore) // 4, water.buffer_info()[0], len(water) // 6,
+            Point(*origin)))
+        if not self.chart:
+            raise ValueError('no route chart for this water')
+
+    def __del__(self):
+        if self.chart:
+            self.lib.boat_route_chart_destroy(self.chart)
+
+    def clear(self, x, z):
+        return self.lib.boat_route_chart_clear(self.chart, x, z)
+
+    def blocked(self, p, q, clearance):
+        """(number, clearance) of the first sample of the segment P-Q under CLEARANCE, or None."""
+        found = ctypes.c_double()
+        n = self.lib.boat_route_chart_blocked(self.chart, Point(*p), Point(*q), clearance, found)
+        return None if n < 0 else (n, found.value)
+
+    def lattice(self, clearance):
+        """(cells, columns, rows): 1 for each open lattice point, row by row."""
+        columns, rows = ctypes.c_int(), ctypes.c_int()
+        cells = self.lib.boat_route_chart_lattice(self.chart, clearance, columns, rows)
+        if not cells:
+            raise MemoryError
+        nx, nz = columns.value, rows.value
+        cells = ctypes.string_at(cells, (nx + 2) * (nz + 2))
+        return b''.join(cells[nz + 3 + j::nz + 2][:nx] for j in range(nz)), nx, nz
+
+    def search(self, start, goal, clearance, start_apron, goal_apron, avoid=()):
+        """(result, points of the route)."""
+        query = Query(Point(*start), Point(*goal), clearance, start_apron, goal_apron, points(avoid), len(avoid))
+        capacity, count = 1024, ctypes.c_size_t()
+        while True:
+            path = (Point * capacity)()
+            result = self.lib.boat_route_chart_search(self.chart, query, path, capacity, count)
+            if result != CAPACITY:
+                break
+            capacity = count.value
+        if result > CAPACITY:
+            raise RuntimeError(f'route search failed ({result})')
+        return result, [(p.x, p.z) for p in path[:count.value]]
+
+    def straighten(self, path, clearance, reach):
+        out = (Point * len(path))()
+        n = self.lib.boat_route_chart_straighten(self.chart, points(path), len(path), clearance, reach, out)
+        return [(p.x, p.z) for p in out[:n]]

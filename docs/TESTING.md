@@ -351,6 +351,13 @@ The `full` preset and release tool skip these cases. Both `full` and `quick` kee
 runs them nightly, and the macOS and Linux workflows run them on manual dispatch and
 release tags. See `AGENTS.md` for the module and data list.
 
+`boat_route_search` (`quick`) checks the [route search](../src/core/boat_route_search.h) on a made-up
+bay: clearances, a route round a pier, repeatable answers and refused queries.
+`boat_route_search_world` searches from Lofoten's spawn to each of its places on the loaded map and
+checks the routes against the game's collision map; it prints timings but does not judge them. In
+the worldgen lane `archipelago_exact` compares the search and the straightening with plain Python
+definitions of their answers.
+
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks
