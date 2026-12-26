@@ -1,7 +1,8 @@
-// marine_voice: prototype auditioning SoLoud's public-domain Klatt speech synth through a
+// marine_voice: prototype auditioning CMU Flite and SoLoud Klatt speech synths through a
 // marine VHF / bridge PA radio filter, with optional Wake Velocity engine ambience.
 
 #include "audio/boat_audio.h"
+#include "flite_speech.h"
 #include "marine_radio.h"
 #include "platform/host_clock.h"
 #include "platform/sdl_audio.h"
@@ -16,6 +17,16 @@
 #include <string.h>
 
 enum { LOW_W = 320, LOW_H = 180, SCALE = 4, SCOPE_POINTS = 256 };
+
+typedef enum VoiceBackend {
+    VOICE_FLITE_KAL16 = 0,
+    VOICE_FLITE_KAL8,
+    VOICE_FLITE_RMS,
+    VOICE_FLITE_SLT,
+    VOICE_FLITE_AWB,
+    VOICE_SOLOUD,
+    VOICE_BACKEND_COUNT,
+} VoiceBackend;
 
 static const char *const k_phrases[] = {
     "Gothenburg harbour. Speed twelve knots. Course zero four five.",
@@ -38,6 +49,99 @@ typedef struct PlaybackState {
     float scope[SCOPE_POINTS];
     unsigned scope_pos;
 } PlaybackState;
+
+typedef struct SynthSettings {
+    VoiceBackend backend;
+    FliteSpeechParams flite;
+    SoloudSpeechParams soloud;
+    MarineRadioConfig radio;
+} SynthSettings;
+
+static const char *backend_name(VoiceBackend b)
+{
+    static const char *const names[VOICE_BACKEND_COUNT] = {
+        "FLITE KAL16",
+        "FLITE KAL8",
+        "FLITE RMS",
+        "FLITE SLT",
+        "FLITE AWB",
+        "SOLOUD KLATT",
+    };
+    if ((unsigned)b >= VOICE_BACKEND_COUNT)
+        return "SOLOUD KLATT";
+    return names[b];
+}
+
+static bool backend_is_flite(VoiceBackend b) { return b != VOICE_SOLOUD; }
+
+static FliteVoiceId backend_flite_voice(VoiceBackend b)
+{
+    switch (b) {
+    case VOICE_FLITE_KAL8:
+        return FLITE_VOICE_KAL;
+    case VOICE_FLITE_RMS:
+        return FLITE_VOICE_RMS;
+    case VOICE_FLITE_SLT:
+        return FLITE_VOICE_SLT;
+    case VOICE_FLITE_AWB:
+        return FLITE_VOICE_AWB;
+    case VOICE_FLITE_KAL16:
+    default:
+        return FLITE_VOICE_KAL16;
+    }
+}
+
+static bool parse_backend(const char *s, VoiceBackend *out)
+{
+    if (strcmp(s, "kal16") == 0 || strcmp(s, "flite") == 0) {
+        *out = VOICE_FLITE_KAL16;
+        return true;
+    }
+    if (strcmp(s, "kal8") == 0 || strcmp(s, "kal") == 0) {
+        *out = VOICE_FLITE_KAL8;
+        return true;
+    }
+    if (strcmp(s, "rms") == 0) {
+        *out = VOICE_FLITE_RMS;
+        return true;
+    }
+    if (strcmp(s, "slt") == 0) {
+        *out = VOICE_FLITE_SLT;
+        return true;
+    }
+    if (strcmp(s, "awb") == 0) {
+        *out = VOICE_FLITE_AWB;
+        return true;
+    }
+    if (strcmp(s, "soloud") == 0 || strcmp(s, "klatt") == 0) {
+        *out = VOICE_SOLOUD;
+        return true;
+    }
+    return false;
+}
+
+static bool render_settings(
+    const char *text, const SynthSettings *cfg, float **out_samples, size_t *out_count)
+{
+    float *raw = NULL;
+    size_t raw_count = 0;
+    int raw_rate = 0;
+
+    if (backend_is_flite(cfg->backend) && flite_speech_available()) {
+        FliteSpeechParams fp = cfg->flite;
+        fp.voice = backend_flite_voice(cfg->backend);
+        if (!flite_speech_render(text, fp, &raw, &raw_count, &raw_rate))
+            return false;
+    } else {
+        raw_rate = SOLOUD_SPEECH_SAMPLE_RATE;
+        if (!soloud_speech_render(text, cfg->soloud, &raw, &raw_count))
+            return false;
+    }
+
+    bool ok = marine_radio_process(raw, raw_count, raw_rate, cfg->radio, out_samples, out_count);
+    free(raw);
+    return ok;
+}
 
 static void write_u16_le(FILE *f, uint16_t v)
 {
@@ -69,8 +173,8 @@ static bool write_wav_mono_48k(const char *path, const float *samples, size_t co
     fwrite("WAVE", 1, 4, f);
     fwrite("fmt ", 1, 4, f);
     write_u32_le(f, 16u);
-    write_u16_le(f, 1u); // PCM
-    write_u16_le(f, 1u); // mono
+    write_u16_le(f, 1u);
+    write_u16_le(f, 1u);
     write_u32_le(f, MARINE_RADIO_SAMPLE_RATE);
     write_u32_le(f, MARINE_RADIO_SAMPLE_RATE * sizeof(int16_t));
     write_u16_le(f, sizeof(int16_t));
@@ -112,7 +216,6 @@ static void audio_render_cb(void *context, float *samples, unsigned frames)
         }
         float mix = voice;
         if (st->engine_on) {
-            // Subtle ducking while the radio talks so callouts remain legible.
             float engine_gain = st->playing_clip ? 0.45f : 0.75f;
             mix += engine_buf[i] * engine_gain;
         }
@@ -128,12 +231,11 @@ static void audio_render_cb(void *context, float *samples, unsigned frames)
     }
 }
 
-static bool trigger_phrase(
-    PlaybackState *st, const char *text, SoloudSpeechParams speech, MarineRadioConfig radio)
+static bool trigger_phrase(PlaybackState *st, const char *text, const SynthSettings *cfg)
 {
     float *next_clip = NULL;
     size_t next_len = 0;
-    if (!marine_radio_render_phrase(text, speech, radio, &next_clip, &next_len))
+    if (!render_settings(text, cfg, &next_clip, &next_len))
         return false;
     free(st->clip);
     st->clip = next_clip;
@@ -161,17 +263,21 @@ static void print_usage(void)
            "  --speak               Speak once to speakers without opening a window\n"
            "  --wav PATH            Render 48 kHz mono WAV and exit (no window/audio)\n"
            "  --text STRING         Custom text to speak (default: built-in phrase 1)\n"
+           "  --voice NAME          kal16|kal8|rms|slt|awb|soloud (default: kal16)\n"
+           "  --monotone            Flatten pitch contour on Flite voices\n"
            "  --vhf | --pa | --raw  Select filter mode (default: --vhf)\n"
            "  --no-squelch          Disable VHF key-click, carrier hiss and squelch tail\n"
            "  --engine              Mix Wake Velocity boat engine ambience behind speech\n"
-           "  --wave NAME           saw|triangle|sin|square|pulse|noise|warble\n"
-           "  --freq N              Base frequency in tenths of Hz (default: 1330)\n"
-           "  --speed F             Frame length in ms, lower=faster (default: 10.0)\n"
+           "  --pitch F             Flite pitch multiplier (default: 1.0)\n"
+           "  --stretch F           Flite duration stretch, lower=faster (default: 1.0)\n"
+           "  --wave NAME           SoLoud wave: saw|triangle|sin|square|pulse|noise|warble\n"
+           "  --freq N              SoLoud base frequency in tenths of Hz (default: 1330)\n"
+           "  --speed F             SoLoud frame ms, lower=faster (default: 10.0)\n"
            "  --frames N            Run window for N frames and exit (smoke test)\n");
 }
 
 static void draw_ui(BoatUiCanvas *canvas, const PlaybackState *st, const char *phrase,
-    int phrase_index, SoloudSpeechParams speech, MarineRadioConfig radio, bool has_audio)
+    int phrase_index, const SynthSettings *cfg, bool has_audio)
 {
     BoatColor bg = { 10, 18, 28, 255 };
     BoatColor panel = { 16, 29, 44, 255 };
@@ -185,15 +291,16 @@ static void draw_ui(BoatUiCanvas *canvas, const PlaybackState *st, const char *p
     boat_ui_canvas_fill_rect_i(canvas, 6, 6, LOW_W - 12, LOW_H - 12, panel);
     boat_ui_canvas_stroke_rect_i(canvas, 6, 6, LOW_W - 12, LOW_H - 12, border);
 
-    // Header bar
-    boat_ui_canvas_fallback_text(canvas, "MARINE VOICE // SOLOUD KLATT", 12, 11, 8, accent);
+    char title[64];
+    snprintf(title, sizeof(title), "MARINE VOICE // %s", backend_name(cfg->backend));
+    boat_ui_canvas_fallback_text(canvas, title, 12, 11, 8, accent);
     const char *tx_label = !has_audio ? "NO AUDIO" : (st->playing_clip ? "TX LIVE" : "STANDBY");
     BoatColor tx_color = !has_audio ? amber : (st->playing_clip ? amber : dim);
     boat_ui_canvas_fallback_text(canvas, tx_label, LOW_W - 62, 11, 8, tx_color);
     boat_ui_canvas_draw_line_i(canvas, 10, 22, LOW_W - 10, 22, border);
 
-    // Oscilloscope trace
-    int sx = 12, sy = 27, sw = LOW_W - 24, sh = 42;
+    // Oscilloscope
+    int sx = 12, sy = 27, sw = LOW_W - 24, sh = 40;
     boat_ui_canvas_fill_rect_i(canvas, sx, sy, sw, sh, (BoatColor) { 7, 14, 22, 255 });
     boat_ui_canvas_stroke_rect_i(canvas, sx, sy, sw, sh, (BoatColor) { 38, 72, 96, 255 });
     int mid_y = sy + sh / 2;
@@ -209,10 +316,9 @@ static void draw_ui(BoatUiCanvas *canvas, const PlaybackState *st, const char *p
         boat_ui_canvas_draw_line_i(canvas, x0, y0, x1, y1, st->playing_clip ? accent : dim);
     }
 
-    // Current phrase (wrapped loosely across 2 lines)
     char line_hdr[64];
     snprintf(line_hdr, sizeof(line_hdr), "PHRASE %d/%d:", phrase_index + 1, PHRASE_COUNT);
-    boat_ui_canvas_fallback_text(canvas, line_hdr, 12, 74, 8, amber);
+    boat_ui_canvas_fallback_text(canvas, line_hdr, 12, 72, 8, amber);
 
     char line1[46] = { 0 };
     char line2[46] = { 0 };
@@ -229,33 +335,45 @@ static void draw_ui(BoatUiCanvas *canvas, const PlaybackState *st, const char *p
             rest++;
         snprintf(line2, sizeof(line2), "%.44s", rest);
     }
-    boat_ui_canvas_fallback_text(canvas, line1, 12, 85, 8, text);
+    boat_ui_canvas_fallback_text(canvas, line1, 12, 83, 8, text);
     if (line2[0])
-        boat_ui_canvas_fallback_text(canvas, line2, 12, 95, 8, text);
+        boat_ui_canvas_fallback_text(canvas, line2, 12, 93, 8, text);
 
-    // Parameters
     char row1[96];
-    snprintf(row1, sizeof(row1), "FILTER:%-10s  WAVE:%-8s", marine_radio_mode_name(radio.mode),
-        soloud_speech_waveform_name(speech.waveform));
-    boat_ui_canvas_fallback_text(canvas, row1, 12, 111, 8, accent);
-
     char row2[96];
-    snprintf(row2, sizeof(row2), "FREQ:%4d  SPD:%4.1f  SQL:%-3s ENG:%-3s", speech.base_frequency,
-        (double)speech.base_speed, radio.squelch ? "ON" : "OFF", st->engine_on ? "ON" : "OFF");
-    boat_ui_canvas_fallback_text(canvas, row2, 12, 122, 8, text);
+    if (backend_is_flite(cfg->backend) && flite_speech_available()) {
+        snprintf(row1, sizeof(row1), "FILTER:%-10s  MONO:%-3s",
+            marine_radio_mode_name(cfg->radio.mode), cfg->flite.monotone ? "ON" : "OFF");
+        snprintf(row2, sizeof(row2), "PITCH:%4.2f PACE:%4.2f SQL:%-3s ENG:%-3s",
+            (double)cfg->flite.pitch_scale, (double)cfg->flite.duration_stretch,
+            cfg->radio.squelch ? "ON" : "OFF", st->engine_on ? "ON" : "OFF");
+    } else {
+        snprintf(row1, sizeof(row1), "FILTER:%-10s  WAVE:%-8s",
+            marine_radio_mode_name(cfg->radio.mode),
+            soloud_speech_waveform_name(cfg->soloud.waveform));
+        snprintf(row2, sizeof(row2), "FREQ:%4d  SPD:%4.1f  SQL:%-3s ENG:%-3s",
+            cfg->soloud.base_frequency, (double)cfg->soloud.base_speed,
+            cfg->radio.squelch ? "ON" : "OFF", st->engine_on ? "ON" : "OFF");
+    }
+    boat_ui_canvas_fallback_text(canvas, row1, 12, 108, 8, accent);
+    boat_ui_canvas_fallback_text(canvas, row2, 12, 119, 8, text);
 
-    boat_ui_canvas_draw_line_i(canvas, 10, 134, LOW_W - 10, 134, border);
+    boat_ui_canvas_draw_line_i(canvas, 10, 131, LOW_W - 10, 131, border);
     boat_ui_canvas_fallback_text(
-        canvas, "SPACE:SPEAK  UP/DN:PHRASE  1/2/3/F:FILTER", 12, 139, 8, dim);
+        canvas, "SPACE:SPEAK UP/DN:PHRASE V:VOICE M:MONO", 12, 136, 8, dim);
+    boat_ui_canvas_fallback_text(canvas, "1/2/3/F:FILTER L/R:PITCH -/+:PACE", 12, 147, 8, dim);
     boat_ui_canvas_fallback_text(
-        canvas, "W:WAVE  L/R:PITCH  -/+:SPEED  S:SQL E:ENG", 12, 150, 8, dim);
-    boat_ui_canvas_fallback_text(canvas, "ESC/Q:QUIT", 12, 161, 8, dim);
+        canvas, "S:SQUELCH  E:ENGINE  W:WAVE  ESC/Q:QUIT", 12, 158, 8, dim);
 }
 
 int main(int argc, char **argv)
 {
-    SoloudSpeechParams speech = soloud_speech_default_params();
-    MarineRadioConfig radio = marine_radio_default_config();
+    SynthSettings cfg = {
+        .backend = flite_speech_available() ? VOICE_FLITE_KAL16 : VOICE_SOLOUD,
+        .flite = flite_speech_default_params(),
+        .soloud = soloud_speech_default_params(),
+        .radio = marine_radio_default_config(),
+    };
     const char *custom_text = NULL;
     const char *wav_path = NULL;
     bool speak_only = false;
@@ -272,25 +390,36 @@ int main(int argc, char **argv)
             wav_path = argv[++i];
         } else if (strcmp(argv[i], "--text") == 0 && i + 1 < argc) {
             custom_text = argv[++i];
+        } else if (strcmp(argv[i], "--voice") == 0 && i + 1 < argc) {
+            if (!parse_backend(argv[++i], &cfg.backend)) {
+                fprintf(stderr, "marine_voice: unknown voice '%s'\n", argv[i]);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--monotone") == 0) {
+            cfg.flite.monotone = true;
         } else if (strcmp(argv[i], "--vhf") == 0) {
-            radio.mode = MARINE_RADIO_VHF;
+            cfg.radio.mode = MARINE_RADIO_VHF;
         } else if (strcmp(argv[i], "--pa") == 0) {
-            radio.mode = MARINE_RADIO_BRIDGE_PA;
+            cfg.radio.mode = MARINE_RADIO_BRIDGE_PA;
         } else if (strcmp(argv[i], "--raw") == 0) {
-            radio.mode = MARINE_RADIO_RAW;
+            cfg.radio.mode = MARINE_RADIO_RAW;
         } else if (strcmp(argv[i], "--no-squelch") == 0) {
-            radio.squelch = false;
+            cfg.radio.squelch = false;
         } else if (strcmp(argv[i], "--engine") == 0) {
             engine_on = true;
+        } else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) {
+            cfg.flite.pitch_scale = (float)atof(argv[++i]);
+        } else if (strcmp(argv[i], "--stretch") == 0 && i + 1 < argc) {
+            cfg.flite.duration_stretch = (float)atof(argv[++i]);
         } else if (strcmp(argv[i], "--wave") == 0 && i + 1 < argc) {
-            if (!parse_waveform(argv[++i], &speech.waveform)) {
+            if (!parse_waveform(argv[++i], &cfg.soloud.waveform)) {
                 fprintf(stderr, "marine_voice: unknown waveform '%s'\n", argv[i]);
                 return 2;
             }
         } else if (strcmp(argv[i], "--freq") == 0 && i + 1 < argc) {
-            speech.base_frequency = atoi(argv[++i]);
+            cfg.soloud.base_frequency = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--speed") == 0 && i + 1 < argc) {
-            speech.base_speed = (float)atof(argv[++i]);
+            cfg.soloud.base_speed = (float)atof(argv[++i]);
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             max_frames = atoi(argv[++i]);
         } else if (argv[i][0] != '-' && !custom_text) {
@@ -301,22 +430,25 @@ int main(int argc, char **argv)
         }
     }
 
+    if (backend_is_flite(cfg.backend) && !flite_speech_available()) {
+        fprintf(stderr, "marine_voice: built without CMU Flite, falling back to SoLoud Klatt\n");
+        cfg.backend = VOICE_SOLOUD;
+    }
+
     const char *initial_phrase = custom_text ? custom_text : k_phrases[0];
 
-    // Mode 1: headless WAV export.
     if (wav_path) {
         float *samples = NULL;
         size_t count = 0;
-        if (!marine_radio_render_phrase(initial_phrase, speech, radio, &samples, &count)) {
+        if (!render_settings(initial_phrase, &cfg, &samples, &count)) {
             fprintf(stderr, "marine_voice: synthesis failed\n");
             return 1;
         }
         bool ok = write_wav_mono_48k(wav_path, samples, count);
         if (ok) {
-            printf("Wrote %s (%.2fs, %s, wave=%s, freq=%d, speed=%.1f)\n", wav_path,
-                (double)count / (double)MARINE_RADIO_SAMPLE_RATE,
-                marine_radio_mode_name(radio.mode), soloud_speech_waveform_name(speech.waveform),
-                speech.base_frequency, (double)speech.base_speed);
+            printf("Wrote %s (%.2fs, %s, %s)\n", wav_path,
+                (double)count / (double)MARINE_RADIO_SAMPLE_RATE, backend_name(cfg.backend),
+                marine_radio_mode_name(cfg.radio.mode));
         }
         free(samples);
         return ok ? 0 : 1;
@@ -326,7 +458,6 @@ int main(int argc, char **argv)
     st.engine_on = engine_on;
     boat_audio_reset(&st.boat_audio, BOAT_ENGINE_DEFAULT);
 
-    // Mode 2: speak once directly to default audio device without opening a window.
     if (speak_only) {
         ProteusSdlAudio audio = { 0 };
         ProteusSdlAudioSource src = { 0 };
@@ -336,7 +467,7 @@ int main(int argc, char **argv)
             proteus_sdl_audio_close(&audio);
             return 1;
         }
-        if (!trigger_phrase(&st, initial_phrase, speech, radio)) {
+        if (!trigger_phrase(&st, initial_phrase, &cfg)) {
             proteus_sdl_audio_remove(&src);
             proteus_sdl_audio_close(&audio);
             return 1;
@@ -355,10 +486,9 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    // Mode 3: interactive audition window.
     ReviewSdlHost host = { 0 };
     ReviewSdlConfig config = {
-        .title = "Marine Voice Prototype (SoLoud Klatt)",
+        .title = "Marine Voice Prototype (Flite + SoLoud)",
         .width = LOW_W,
         .height = LOW_H,
         .window_width = LOW_W * SCALE,
@@ -382,7 +512,7 @@ int main(int argc, char **argv)
 
     int phrase_index = 0;
     const char *active_phrase = initial_phrase;
-    trigger_phrase(&st, active_phrase, speech, radio);
+    trigger_phrase(&st, active_phrase, &cfg);
 
     HostInput input = { 0 };
     ProteusSdlFrameEvents events;
@@ -409,52 +539,74 @@ int main(int argc, char **argv)
             active_phrase = k_phrases[phrase_index];
             retrigger = true;
         }
+        if (host_input_key_pressed(&input, HOST_KEY_V) && flite_speech_available()) {
+            cfg.backend = (VoiceBackend)((cfg.backend + 1) % VOICE_BACKEND_COUNT);
+            retrigger = true;
+        }
+        if (host_input_key_pressed(&input, HOST_KEY_M) && backend_is_flite(cfg.backend)) {
+            cfg.flite.monotone = !cfg.flite.monotone;
+            retrigger = true;
+        }
         if (host_input_key_pressed(&input, HOST_KEY_F)) {
-            radio.mode = (MarineRadioMode)((radio.mode + 1) % MARINE_RADIO_MODE_COUNT);
+            cfg.radio.mode = (MarineRadioMode)((cfg.radio.mode + 1) % MARINE_RADIO_MODE_COUNT);
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_ONE)) {
-            radio.mode = MARINE_RADIO_VHF;
+            cfg.radio.mode = MARINE_RADIO_VHF;
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_TWO)) {
-            radio.mode = MARINE_RADIO_BRIDGE_PA;
+            cfg.radio.mode = MARINE_RADIO_BRIDGE_PA;
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_THREE)) {
-            radio.mode = MARINE_RADIO_RAW;
+            cfg.radio.mode = MARINE_RADIO_RAW;
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_W)) {
-            speech.waveform = (SoloudSpeechWaveform)((speech.waveform + 1) % SOLOUD_WAVE_COUNT);
-            retrigger = true;
+            cfg.soloud.waveform
+                = (SoloudSpeechWaveform)((cfg.soloud.waveform + 1) % SOLOUD_WAVE_COUNT);
+            if (!backend_is_flite(cfg.backend))
+                retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_LEFT)) {
-            speech.base_frequency -= 80;
-            if (speech.base_frequency < 600)
-                speech.base_frequency = 600;
+            if (backend_is_flite(cfg.backend)) {
+                cfg.flite.pitch_scale = fmaxf(0.60f, cfg.flite.pitch_scale - 0.08f);
+            } else {
+                cfg.soloud.base_frequency -= 80;
+                if (cfg.soloud.base_frequency < 600)
+                    cfg.soloud.base_frequency = 600;
+            }
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_RIGHT)) {
-            speech.base_frequency += 80;
-            if (speech.base_frequency > 2600)
-                speech.base_frequency = 2600;
+            if (backend_is_flite(cfg.backend)) {
+                cfg.flite.pitch_scale = fminf(1.60f, cfg.flite.pitch_scale + 0.08f);
+            } else {
+                cfg.soloud.base_frequency += 80;
+                if (cfg.soloud.base_frequency > 2600)
+                    cfg.soloud.base_frequency = 2600;
+            }
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_MINUS)) {
-            speech.base_speed -= 1.0f;
-            if (speech.base_speed < 5.0f)
-                speech.base_speed = 5.0f;
+            if (backend_is_flite(cfg.backend)) {
+                cfg.flite.duration_stretch = fmaxf(0.65f, cfg.flite.duration_stretch - 0.10f);
+            } else {
+                cfg.soloud.base_speed = fmaxf(5.0f, cfg.soloud.base_speed - 1.0f);
+            }
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_EQUAL)) {
-            speech.base_speed += 1.0f;
-            if (speech.base_speed > 18.0f)
-                speech.base_speed = 18.0f;
+            if (backend_is_flite(cfg.backend)) {
+                cfg.flite.duration_stretch = fminf(1.60f, cfg.flite.duration_stretch + 0.10f);
+            } else {
+                cfg.soloud.base_speed = fminf(18.0f, cfg.soloud.base_speed + 1.0f);
+            }
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_S)) {
-            radio.squelch = !radio.squelch;
+            cfg.radio.squelch = !cfg.radio.squelch;
             retrigger = true;
         }
         if (host_input_key_pressed(&input, HOST_KEY_E)) {
@@ -462,14 +614,14 @@ int main(int argc, char **argv)
         }
 
         if (retrigger)
-            trigger_phrase(&st, active_phrase, speech, radio);
+            trigger_phrase(&st, active_phrase, &cfg);
 
         if (has_audio)
             proteus_sdl_audio_feed(&src);
 
         BoatUiCanvas *canvas = review_sdl_host_begin_canvas(&host, (BoatColor) { 10, 18, 28, 255 });
         if (canvas)
-            draw_ui(canvas, &st, active_phrase, phrase_index, speech, radio, has_audio);
+            draw_ui(canvas, &st, active_phrase, phrase_index, &cfg, has_audio);
         if (!canvas || !review_sdl_host_end_canvas(&host)) {
             fprintf(stderr, "marine_voice: %s\n", host.error);
             result = 1;

@@ -1,8 +1,6 @@
 #ifndef PROTEUS_PROTOTYPE_MARINE_RADIO_H
 #define PROTEUS_PROTOTYPE_MARINE_RADIO_H
 
-#include "soloud_speech.h"
-
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -26,10 +24,10 @@ typedef struct MarineRadioConfig {
 MarineRadioConfig marine_radio_default_config(void);
 const char *marine_radio_mode_name(MarineRadioMode mode);
 
-// Renders TEXT via SoLoud's Klatt synth and applies the selected marine-radio DSP chain,
+// Processes mono float PCM at SRC_SAMPLE_RATE through the selected marine-radio DSP chain,
 // producing mono float PCM at MARINE_RADIO_SAMPLE_RATE (48 kHz).
 // Caller owns *out_samples and must free() it.
-bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
+bool marine_radio_process(const float *src, size_t src_count, int src_sample_rate,
     MarineRadioConfig radio, float **out_samples, size_t *out_count);
 
 #endif

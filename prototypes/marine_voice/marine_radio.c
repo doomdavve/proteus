@@ -87,7 +87,7 @@ MarineRadioConfig marine_radio_default_config(void)
     return (MarineRadioConfig) {
         .mode = MARINE_RADIO_VHF,
         .squelch = true,
-        .drive = 1.9f,
+        .drive = 1.85f,
     };
 }
 
@@ -96,27 +96,21 @@ const char *marine_radio_mode_name(MarineRadioMode mode)
     static const char *const names[MARINE_RADIO_MODE_COUNT] = {
         "VHF MARINE",
         "BRIDGE PA",
-        "RAW KLATT",
+        "RAW SYNTH",
     };
     if ((unsigned)mode >= MARINE_RADIO_MODE_COUNT)
         return "VHF MARINE";
     return names[mode];
 }
 
-bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
+bool marine_radio_process(const float *src, size_t src_count, int src_sample_rate,
     MarineRadioConfig radio, float **out_samples, size_t *out_count)
 {
     *out_samples = NULL;
     *out_count = 0;
-
-    float *src = NULL;
-    size_t src_count = 0;
-    if (!soloud_speech_render(text, speech, &src, &src_count) || src_count == 0) {
-        free(src);
+    if (!src || src_count == 0 || src_sample_rate <= 0)
         return false;
-    }
 
-    // Normalize speech peak gently before DSP so waveforms have comparable loudness.
     float src_peak = 0.001f;
     for (size_t i = 0; i < src_count; i++) {
         float a = fabsf(src[i]);
@@ -124,11 +118,9 @@ bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
             src_peak = a;
     }
     float src_gain = 0.72f / src_peak;
-    for (size_t i = 0; i < src_count; i++)
-        src[i] *= src_gain;
 
     const float sr = (float)MARINE_RADIO_SAMPLE_RATE;
-    const double ratio = (double)SOLOUD_SPEECH_SAMPLE_RATE / (double)MARINE_RADIO_SAMPLE_RATE;
+    const double ratio = (double)src_sample_rate / (double)MARINE_RADIO_SAMPLE_RATE;
     size_t speech_48k = (size_t)((double)src_count / ratio) + 1;
 
     bool use_squelch = radio.squelch && radio.mode != MARINE_RADIO_RAW;
@@ -137,34 +129,29 @@ bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
     size_t total = lead_in + speech_48k + tail_out;
 
     float *out = (float *)calloc(total, sizeof(float));
-    if (!out) {
-        free(src);
+    if (!out)
         return false;
-    }
 
-    // Linearly resample 11025 Hz Klatt output to 48000 Hz into the speech window.
     for (size_t i = 0; i < speech_48k; i++) {
         double pos = (double)i * ratio;
         size_t idx = (size_t)pos;
         float frac = (float)(pos - (double)idx);
         float s0 = idx < src_count ? src[idx] : 0.0f;
         float s1 = (idx + 1) < src_count ? src[idx + 1] : 0.0f;
-        out[lead_in + i] = s0 + (s1 - s0) * frac;
+        out[lead_in + i] = (s0 + (s1 - s0) * frac) * src_gain;
     }
-    free(src);
 
     if (radio.mode == MARINE_RADIO_RAW) {
-        // Gentle anti-imaging low-pass at 5 kHz so 11 kHz steps don't buzz harshly at 48 kHz.
+        float cutoff = fminf((float)src_sample_rate * 0.45f, 7500.0f);
         Biquad lp;
-        biquad_lowpass(&lp, sr, 4900.0f, 0.7071f);
+        biquad_lowpass(&lp, sr, cutoff, 0.7071f);
         for (size_t i = 0; i < total; i++)
-            out[i] = biquad_process(&lp, out[i]) * 0.80f;
+            out[i] = biquad_process(&lp, out[i]) * 0.85f;
         *out_samples = out;
         *out_count = total;
         return true;
     }
 
-    // Marine VHF or Bridge PA filter chain.
     Biquad hp1, hp2, mid_boost, lp1, lp2;
     if (radio.mode == MARINE_RADIO_VHF) {
         biquad_highpass(&hp1, sr, 340.0f, 0.7071f);
@@ -180,18 +167,16 @@ bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
         biquad_lowpass(&lp2, sr, 3300.0f, 0.7071f);
     }
 
-    // Separate bandpass for squelch noise so static sits naturally inside the radio channel.
     Biquad noise_hp, noise_lp;
     biquad_highpass(&noise_hp, sr, 480.0f, 0.7071f);
     biquad_lowpass(&noise_lp, sr, 2900.0f, 0.7071f);
 
-    // Optional short cabin slapback delay buffer for BRIDGE PA (~19 ms at 48 kHz).
     enum { PA_DELAY_SAMPLES = 912 };
     float pa_delay[PA_DELAY_SAMPLES];
     memset(pa_delay, 0, sizeof(pa_delay));
     size_t pa_pos = 0;
 
-    float drive = radio.drive > 0.5f ? radio.drive : 1.9f;
+    float drive = radio.drive > 0.5f ? radio.drive : 1.85f;
     if (radio.mode == MARINE_RADIO_BRIDGE_PA)
         drive *= 0.75f;
     float norm = 1.0f / tanhf(drive);
@@ -205,11 +190,9 @@ bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
     for (size_t i = 0; i < total; i++) {
         float x = out[i];
 
-        // Track speech envelope to duck carrier hiss slightly during active syllables (FM capture).
         float ax = fabsf(x);
         env += (ax > env ? 0.008f : 0.0005f) * (ax - env);
 
-        // Pre-filter voice through the mic/channel bandpass before RF clipping.
         x = biquad_process(&hp1, x);
         x = biquad_process(&mid_boost, x);
         x = biquad_process(&lp1, x);
@@ -220,27 +203,23 @@ bool marine_radio_render_phrase(const char *text, SoloudSpeechParams speech,
             float hiss = 0.0f;
 
             if (i < open_burst_end) {
-                // PTT key-down burst + tiny mechanical click.
                 float t = (float)i / (float)open_burst_end;
                 float burst = sinf(t * RADIO_PI);
                 float click = (i < 120) ? (1.0f - (float)i / 120.0f) * 0.25f : 0.0f;
-                hiss = radio_noise * (0.28f * burst) + click;
+                hiss = radio_noise * (0.26f * burst) + click;
             } else if (i < close_start) {
-                // Quiet carrier floor while transmitting.
-                float carrier = (radio.mode == MARINE_RADIO_VHF) ? 0.042f : 0.015f;
+                float carrier = (radio.mode == MARINE_RADIO_VHF) ? 0.036f : 0.014f;
                 float duck = 1.0f / (1.0f + env * 5.0f);
                 hiss = radio_noise * carrier * (0.35f + 0.65f * duck);
             } else if (i < close_burst_end) {
-                // Classic VHF squelch tail ("ksshh-chk") when carrier drops.
                 float t = (float)(i - close_start) / (float)(close_burst_end - close_start);
                 float env_tail = (t < 0.08f) ? (t / 0.08f) : expf(-(t - 0.08f) * 4.2f);
                 float click = (t > 0.88f && t < 0.94f) ? -0.14f : 0.0f;
-                hiss = radio_noise * (0.34f * env_tail) + click;
+                hiss = radio_noise * (0.30f * env_tail) + click;
             }
             x += hiss;
         }
 
-        // RF soft-limiting / saturation, then final steep channel bandpass.
         x = tanhf(x * drive) * norm;
         x = biquad_process(&hp2, x);
         x = biquad_process(&lp2, x);
