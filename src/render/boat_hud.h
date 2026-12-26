@@ -2,6 +2,7 @@
 #define PROTEUS_BOAT_HUD_H
 
 #include "render/boat_glyph.h"
+#include "render/boat_radio_view.h"
 #include "render/boat_ui_canvas.h"
 
 #include <stdbool.h>
@@ -19,6 +20,7 @@ typedef struct {
     float steering; // Wheel setting: -1 port, +1 starboard (not yaw or hull heading).
     bool precision; // Shift is held in active manual play.
     float reset_progress; // 0..1; zero hides the hold-to-reset prompt.
+    BoatRadioView radio;
 } BoatHudTelemetry;
 
 typedef struct {

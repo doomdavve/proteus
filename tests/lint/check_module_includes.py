@@ -7,7 +7,7 @@ import tempfile
 
 GRAPH = {
     'worldgen': {'core'},  # Shared data-only mesh types.
-    'core': set(), 'json': set(), 'platform': set(), 'audio': set(),
+    'core': set(), 'json': set(), 'platform': set(), 'audio': {'platform'},
     'scenery': {'core', 'worldgen'}, 'net': {'core'}, 'render': {'scenery', 'platform'},
     'plugins': {'core', 'json', 'platform'},
     'music': {'plugins', 'platform'},

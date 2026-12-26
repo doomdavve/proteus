@@ -11,6 +11,7 @@ typedef struct {
     ProteusSdlAudioSource effects;
     BoatAudio boat; // Rendered on the game's thread only.
     BoatAudioInput input;
+    float duck;
 } WakeSound;
 
 // What raylib's mixer gave each side of a centred source; keeps the game's level.
@@ -20,6 +21,8 @@ typedef struct {
 void wake_sound_open(WakeSound *sound, BoatEngineVoice voice);
 // Actual propulsion and hull motion; inactive gently fades the whole mix.
 void wake_sound_update(WakeSound *sound, BoatAudioInput input, bool active);
+// Lower engine and music under speech, then ease back to the normal mix.
+void wake_sound_duck(WakeSound *sound, ProteusSdlAudioSource *music, bool speaking, float dt);
 void wake_sound_close(WakeSound *sound);
 
 #endif

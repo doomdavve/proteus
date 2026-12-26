@@ -40,3 +40,12 @@ set_tests_properties(boat_voyage PROPERTIES PASS_REGULAR_EXPRESSION "boat_voyage
 add_test(NAME boat_profile_records COMMAND validate_boat_profile)
 add_test(NAME boat_replay COMMAND validate_boat_replay ${BOAT_REPLAY_TEST_DIR})
 set_tests_properties(boat_replay PROPERTIES FIXTURES_SETUP boat_recording)
+
+add_executable(validate_boat_radio tests/session/validate_boat_radio.c)
+target_link_libraries(validate_boat_radio PRIVATE proteus_boat_session)
+target_compile_options(validate_boat_radio PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_radio COMMAND validate_boat_radio)
+set_tests_properties(boat_radio PROPERTIES LABELS "core;cpu;quick")
+add_test(NAME boat_radio.lofoten COMMAND validate_boat_radio
+  ${PROJECT_SOURCE_DIR}/assets/worlds/lofoten/world.pack)
+set_tests_properties(boat_radio.lofoten PROPERTIES LABELS "core;cpu")

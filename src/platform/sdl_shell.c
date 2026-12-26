@@ -299,6 +299,8 @@ static HostKey host_key(SDL_Scancode code)
         return HOST_KEY_P;
     case SDL_SCANCODE_Q:
         return HOST_KEY_Q;
+    case SDL_SCANCODE_R:
+        return HOST_KEY_R;
     case SDL_SCANCODE_S:
         return HOST_KEY_S;
     case SDL_SCANCODE_V:

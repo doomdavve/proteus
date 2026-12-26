@@ -130,3 +130,12 @@ if(TARGET music_audition)
     "${_music_sdk_library}")
   set_tests_properties(music_original_articulation PROPERTIES LABELS "audio;cpu;slow")
 endif()
+
+if(TARGET proteus_flite)
+  add_executable(validate_radio_audio tests/audio/validate_radio_audio.c)
+  target_link_libraries(validate_radio_audio PRIVATE proteus_radio_audio)
+  target_compile_options(validate_radio_audio PRIVATE ${PROTEUS_WARNINGS})
+  add_test(NAME radio_audio COMMAND validate_radio_audio)
+  set_tests_properties(radio_audio PROPERTIES LABELS "audio;cpu"
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 5)
+endif()

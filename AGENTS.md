@@ -89,7 +89,8 @@ playground for iterating on effects, timing, audio, and presentation.
 ## Build and verify
 
 The first configure fetches pinned SDL3 sources, the required SunVox 2.1.4d SDK
-and ENet v1.3.18, so it needs network access. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
+and ENet v1.3.18, so it needs network access. macOS and Linux also fetch
+[Flite 2.2](docs/RADIO.md#voice-build) for radio speech. See [music setup](docs/MUSIC.md#sunvox-build-dependency)
 for an offline SunVox SDK override. Lua 5.4.9 is extracted from the checksum-verified
 archive shipped in `third_party/lua`, without a network request.
 
@@ -127,7 +128,7 @@ Run the game from the repository root so its relative asset paths resolve:
 ```
 
 For graphics-only checks, always pass `--no-audio` to `wake_velocity`, including windowed
-`--demo` / `--frames` runs and title checks. It disables music and all sound effects for the
+`--demo` / `--frames` runs and title checks. It disables speech, music and all sound effects for the
 whole run without changing saved soundtrack preferences. Omit it only when testing audio.
 For example: `./build/wake_velocity --no-audio --demo --frames 120`.
 
@@ -188,7 +189,7 @@ xcrun xctrace record --template 'Time Profiler' --output build/outer.trace \
 - Plans describe work to do; specs describe the system as it is, in the present tense with no
   dated results. Existing specs: `docs/PLUGIN_API.md`, `docs/MULTIPLAYER_PROTOCOL.md`,
   `docs/TESTING.md`, `docs/PLAYING.md`, `docs/COMMAND_LINE.md`, `docs/SERVER_SECURITY.md`,
-  `docs/TOOLS.md`.
+  `docs/TOOLS.md`, `docs/RADIO.md`.
 - Each plan keeps a status header of at most about ten lines: current state, open items, a
   "done when" line and the next task. Dated results and evidence go below it or in history.
 - Every milestone ends with a closing step: move its contract and behaviour into the owning

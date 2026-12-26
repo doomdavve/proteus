@@ -130,7 +130,8 @@ no numeric readouts or units:
   5% forward/reverse power; PRECISION appears above the instruments. Command travel is
   4 units/s (0.25 s neutral-to-full), retaining the separate engine spool. Scroll is
   unassigned. The seven instrument marks remain visual power references, not input detents.
-  R does nothing; Space operates the deathmatch water cannon, E drops a stern wave grenade, and Q launches a torpedo; free/race play leaves Space unused. A one-second Backspace hold shows
+  R requests time and speed from [Pip](RADIO.md). Shift+R repeats the last call.
+  Space operates the deathmatch water cannon, E drops a stern wave grenade, and Q launches a torpedo; free/race play leaves Space unused. A one-second Backspace hold shows
   HOLD: RESET and a progress bar; releasing early, help/menu, focus loss or replay cancels it.
   One hold triggers once until released. The Escape menu also offers RESET BOAT, RESTART RUN,
   RECOVER BOAT (solo `outer`: back to the last shelter) or REQUEST RESET. Rooms retain authority restrictions; inactive room controls neutralize.
@@ -161,8 +162,10 @@ no numeric readouts or units:
   Impacts and bad/inverted landings can still capsize the boat. See [stability](ARCADE_STABILITY.md).
 
 
-The 166x44 panel has one layout at every window size and sits flush against the scene's
-bottom edge (including its shallow shadow). The case is slightly translucent; markings
+The 166x44 instrument panel sits at the bottom of the driving area, including its
+shallow shadow. During a [radio call](RADIO.md), a single line of text and a
+five-bar volume meter slide up from the top of the case. The instruments stay
+in place throughout. The case is slightly translucent; markings
 and needles remain opaque. A three-by-five bitmap font, rasterized circles and integer
 line drawing keep every stroke on the scene's pixel grid.
 

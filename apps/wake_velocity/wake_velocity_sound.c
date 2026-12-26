@@ -25,6 +25,16 @@ void wake_sound_update(WakeSound *sound, BoatAudioInput input, bool active)
     proteus_sdl_audio_feed(&sound->effects);
 }
 
+void wake_sound_duck(WakeSound *sound, ProteusSdlAudioSource *music, bool speaking, float dt)
+{
+    if (!speaking && sound->duck == 0)
+        return;
+    float duck = sound->duck + (speaking ? dt / .05f : -dt / .25f);
+    sound->duck = duck < 0 ? 0 : duck > 1 ? 1 : duck;
+    proteus_sdl_audio_set_gain(&sound->effects, WAKE_SOUND_MIX_GAIN * (1 - .37f * sound->duck));
+    proteus_sdl_audio_set_gain(music, WAKE_SOUND_MIX_GAIN * (1 - .5f * sound->duck));
+}
+
 void wake_sound_close(WakeSound *sound)
 {
     proteus_sdl_audio_remove(&sound->effects);
