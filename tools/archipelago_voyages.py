@@ -11,19 +11,18 @@ so the forward vector is (sin h, -cos h) and the right vector (cos h, sin h). A 
 forward only: it leaves a berth bow first and returns bow first, so docking is a sweeping arc in
 from the open side (no reversing).
 """
+import ctypes
 import math
 
 import archipelago_settlements as settle
 import route_search
 
 TICKS = 120
-LEADS = (110.0, 80.0, 55.0, 36.0, 22.0, 14.0, 8.0)                     # straight metres kept clear before and after a docking arc
 PIECES = 96                    # BOAT_ROUTE_PATH_PIECES
 ROUTE_CLEAR = 22.0             # centreline distance to shore on open legs (hull radius 10 + 12)
 STEP = 16                      # routing lattice, metres (BOAT_ROUTE_SEARCH_STEP)
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
 SPEEDS = {'ferry': 10.0, 'fishing': 4.6, 'leisure': 7.0}
-TURN_R = [60, 40, 28, 20, 14, 10, 7]  # fillet radii tried in turn
 
 
 def wrap(a):
@@ -150,10 +149,6 @@ class Router:
         """Cell path from START to GOAL through water of centreline clearance THR; a point within
         RELAX metres of either end accepts a smaller clearance (the harbour apron). RELAX_START and
         RELAX_GOAL override it per end (0: that end has no apron)."""
-        if self.budget is not None:
-            self.budget -= 1
-            if self.budget < 0:
-                raise RuntimeError('route search budget spent')
         result, path = self.chart.search(start, goal, thr, relax if relax_start is None else relax_start,
                                          relax if relax_goal is None else relax_goal, blocked)
         if result in (route_search.START, route_search.GOAL):
@@ -165,17 +160,6 @@ class Router:
     def simplify(self, pts, thr, reach=90):
         """PTS with the points a straight line of clearance THR can pass left out."""
         return self.chart.straighten(pts, thr, reach)
-
-
-def fillet(points, speed, radii=TURN_R):
-    """Lines and arcs through POINTS; interior vertices are rounded with the largest radius that
-    fits. The first and last segments keep their direction exactly. Native code that the game shares
-    (src/core/boat_route_round.c)."""
-    pieces, corner = route_search.round_corners(points, radii)
-    if corner:
-        raise RuntimeError(f'corner {corner.point}/{len(points)} dh={math.degrees(corner.turn):.0f} '
-                           f'room {corner.room_in:.0f}/{corner.room_out:.0f}')
-    return [from_native(p, speed) for p in pieces]
 
 
 def from_native(p, speed):
@@ -219,7 +203,6 @@ class Harbour:
         self.names = [b['id'] for b in berths]
         self.native = route_search.Harbour(router.chart)
         self.occupied = set()    # an empty berth holds no hull until a resident craft is placed
-        self.dock_cache = {}
         for b in berths:
             if not b.get('free'):
                 self.occupy(b['id'])
@@ -227,21 +210,22 @@ class Harbour:
     def occupy(self, berth_id):
         """A resident craft rests at BERTH_ID between its trips: its hull now blocks other sweeps."""
         b = self.berths[berth_id]
-        self.native.moor(self.numbers[berth_id], (b['x'], b['z'], b['heading']), settle.BOATS[b['recipe']])
+        self.native.moor(*self.berth(b))
         self.occupied.add(berth_id)
-        self.dock_cache.clear()
 
     def vacate(self, berth_id):
         """The opposite of `occupy`, for a craft that is not kept after all."""
         self.native.leave(self.numbers[berth_id])
         self.occupied.discard(berth_id)
-        self.dock_cache.clear()
 
     @staticmethod
     def rect(x, z, h, recipe, pad=0.0):
         length, beam = settle.BOATS[recipe]
         d = fwd(h)
         return settle.make_rect(x, z, length + pad, beam + pad, math.atan2(d[1], d[0]))
+
+    def berth(self, b):
+        return self.numbers[b['id']], (b['x'], b['z'], b['heading']), settle.BOATS[b['recipe']]
 
     def ignored(self, ids):
         return [self.numbers[k] for k in ids if k in self.numbers]
@@ -255,9 +239,6 @@ class Harbour:
         n = self.native.blocker((x, z, h), settle.BOATS[recipe], self.ignored(ignore))
         return None if n == route_search.BLOCK_CLEAR else self.named(n)
 
-    def hull_ok(self, x, z, h, recipe, ignore=()):
-        return self.blocker(x, z, h, recipe, ignore) is None
-
     def first_block(self, pieces, recipe, ignore):
         """(x, z, what) of the first sample of PIECES whose hull is blocked, or None."""
         found = self.native.sweep([to_native(p) for p in pieces], settle.BOATS[recipe], self.ignored(ignore))
@@ -266,158 +247,7 @@ class Harbour:
     def sweep_ok(self, pieces, recipe, ignore):
         return self.first_block(pieces, recipe, ignore) is None
 
-    def dock_options(self, b, recipe, ignore):
-        """Every valid (leave, return) piece list for berth B: each side and radius that sweeps."""
-        key = (b['id'], recipe, tuple(sorted(ignore)))
-        if key not in self.dock_cache:
-            outs, ins = self.native.dockings((b['x'], b['z'], b['heading']), settle.BOATS[recipe],
-                                             self.ignored(ignore))
-            if not outs or not ins:
-                raise RuntimeError(f'berth {b["id"]} has no docking sweep')
-            self.dock_cache[key] = tuple([[from_native(p, DOCK_SPEED) for p in way] for way in ways]
-                                         for ways in (outs, ins))
-        return self.dock_cache[key]
-
-    def dock_pieces(self, b, recipe, ignore, toward=None, away=None):
-        """(leave, return) pieces; TOWARD/AWAY (points) pick the options that face them best."""
-        outs, ins = self.dock_options(b, recipe, ignore)
-        if toward:
-            outs.sort(key=lambda p: abs(wrap(p[-1].h1 - heading_to(toward, p[-1].p1))))
-        if away:   # arrival comes in from AWAY: its first heading should point from there
-            ins.sort(key=lambda p: abs(wrap(p[0].h0 - heading_to(p[0].p0, away))))
-        return outs[0], ins[0]
-
-    def dock_ranked(self, b, recipe, ignore, toward=None, away=None, keep=4):
-        """The KEEP best leave options and KEEP best return options, best first."""
-        outs, ins = self.dock_options(b, recipe, ignore)
-        if toward:
-            outs.sort(key=lambda p: abs(wrap(p[-1].h1 - heading_to(toward, p[-1].p1))))
-        if away:
-            ins.sort(key=lambda p: abs(wrap(p[0].h0 - heading_to(p[0].p0, away))))
-        return outs[:keep], ins[:keep]
-
-
-def near_ends(pieces, p0, p1, reach=240.0):
-    """The pieces that start or end within REACH metres of P0 or P1 (the hull-critical aprons)."""
-    return [p for p in pieces
-            if min(math.dist(p.p0, p0), math.dist(p.p1, p0), math.dist(p.p0, p1),
-                   math.dist(p.p1, p1)) < reach]
-
-
-def join(harbour, router, start_piece_end, end_piece_start, thr=ROUTE_CLEAR, hull=None,
-         aprons=(True, True)):
-    """Pieces from the end of a departure to the start of an arrival through open water.
-
-    START_PIECE_END / END_PIECE_START are (position, heading) of the departure arc's end and the
-    arrival arc's start; the route leaves and arrives along those headings, on a straight lead
-    of LEADS metres (longest first) that must keep the HULL (recipe, ignore) clear."""
-    (p0, h0), (p1, h1) = start_piece_end, end_piece_start
-    best = None
-    errors = []
-    for lead in LEADS:
-        a = (p0[0] + lead * fwd(h0)[0], p0[1] + lead * fwd(h0)[1])
-        g = (p1[0] - lead * fwd(h1)[0], p1[1] - lead * fwd(h1)[1])
-        blocked = []
-        cells = None
-        for _ in range(3):
-            try:
-                raw = router.astar(a, g, thr, blocked=blocked)
-            except RuntimeError as e:
-                errors.append((lead, 'astar', str(e)[:22]))
-                break
-            cells = [a] + [c for c in raw[1:-1] if math.dist(c, a) > 24 and math.dist(c, g) > 24] + [g]
-            # The first and last segments must agree with the lead headings; block a cell that
-            # makes the path arrive or leave against them and route again.
-            bad = None
-            if len(cells) > 2:
-                if abs(wrap(heading_to(cells[1], a) - h0)) > 1.05:
-                    bad = cells[1]
-                elif abs(wrap(heading_to(g, cells[-2]) - h1)) > 1.05:
-                    bad = cells[-2]
-            if bad is None:
-                break
-            blocked.append(bad)
-            cells = None
-        if cells is None:
-            continue
-        tried = {}                 # polyline -> why it failed, if it did
-        for margin in (6, 2, 0, -3, -6, -9):
-            poly = router.simplify(cells, thr + margin, reach=240)
-            if tuple(poly) in tried:
-                if tried[tuple(poly)]:
-                    errors.append((lead, margin, tried[tuple(poly)]))
-                continue
-            pts = [p0] + poly + [p1]
-            tried[tuple(poly)] = None
-            try:
-                pieces = fillet(pts, 0)
-            except RuntimeError as e:
-                tried[tuple(poly)] = str(e)[:30]
-                errors.append((lead, margin, str(e)[:30]))
-                continue
-            if hull and not harbour.sweep_ok(near_ends(pieces, p0, p1), *hull):
-                tried[tuple(poly)] = 'hull'
-                errors.append((lead, margin, 'hull'))
-                continue
-            if all(router.clear(*pos) >= 11 or min(math.dist(pos, p0) if aprons[0] else 1e9,
-                                                   math.dist(pos, p1) if aprons[1] else 1e9) < 140
-                   for pos, _ in sample_pieces(pieces, 4.0)):
-                if best is None or len(pieces) < len(best):
-                    best = pieces
-        if best:
-            return best
-    raise RuntimeError(f'no fillet-safe route {p0}->{p1} ({errors})')
-
-
-def find_slot(harbour, docks, centre, recipe, ignore, taken):
-    """An alongside slot on one of DOCKS whose hull can leave bow first and return along an arc.
-
-    Candidates run along each dock edge in 2 m steps, both ways; the one nearest CENTRE wins.
-    Returns (pose dict with x, z, heading, side, pier point) and its (out, in) docking pieces."""
-    length, beam = settle.BOATS[recipe]
-    offset = settle.DECK_HALF + beam / 2 + 0.45
-    cands = []
-    for a, b in docks:
-        seg = math.dist(a, b)
-        if seg < 4:
-            continue
-        ux, uz = (b[0] - a[0]) / seg, (b[1] - a[1]) / seg
-        for side in (1, -1):               # side of the dock the hull lies on
-            nx, nz = -uz * side, ux * side
-            n = int(seg / 2)
-            for i in range(n + 1):
-                t = i * seg / max(n, 1)
-                px, pz = a[0] + ux * t + nx * offset, a[1] + uz * t + nz * offset
-                for sign in (1, -1):
-                    h = math.atan2(sign * ux, -sign * uz)
-                    cands.append((math.dist((px, pz), centre), px, pz, h, (-nx, -nz)))
-    cands.sort()
-    for _, x, z, h, toward in cands:
-        if not harbour.hull_ok(x, z, h, recipe, ignore):
-            continue
-        if any(settle.rect_overlap(harbour.rect(x, z, h, recipe), r, 0.5) for r in taken):
-            continue
-        pose = dict(id='slot', x=x, z=z, heading=h, recipe=recipe)
-        harbour.berths['slot'] = pose
-        try:
-            out, inn = harbour.dock_pieces(pose, recipe, ignore | {'slot'})
-        except RuntimeError:
-            continue
-        finally:
-            del harbour.berths['slot']
-        pier = (x + toward[0] * (beam / 2 + 0.45 + 1.0), z + toward[1] * (beam / 2 + 0.45 + 1.0))
-        return dict(x=x, z=z, heading=h, pier=pier), out, inn
-    raise RuntimeError('no docking slot found')
-
-
 # --- timing --------------------------------------------------------------------------------
-def set_speed(pieces, speed):
-    for p in pieces:
-        if p.speed is None or p.speed == 0:
-            p.speed = speed
-    return pieces
-
-
 class Timed:
     """A path with ticks: the same cubic Hermite as boat_route_path, for planning and checks."""
 
@@ -470,15 +300,6 @@ class Service:
 
 
 # --- helpers for the planners in archipelago_fleet.py ---------------------------------------
-def turn_around(router, pos, h, radius=45):
-    """Half-circle arc at POS heading H toward the side with open water; None if neither."""
-    for s in (1, -1):
-        arc = arc_start(pos, h, radius, s * math.pi, 0)
-        if all(router.clear(*p) >= 30 for p, _ in sample_pieces([arc], 6.0)):
-            return arc
-    return None
-
-
 def far_ground(router, harbour, berth, spawn_body_cells):
     """An open-water point 1.4-2.4 km out from BERTH, as far from the map centre as possible."""
     b = router.w.bounds
@@ -494,79 +315,40 @@ def far_ground(router, harbour, berth, spawn_body_cells):
     return [(x, z) for _, x, z in best]
 
 
-def route(harbour, router, a_end, b_start, speed, hull, aprons=(True, True)):
-    return set_speed(join(harbour, router, a_end, b_start, hull=hull, aprons=aprons), speed)
+def planned(harbour, router, call, *arguments):
+    """The answer of the native planner CALL, within and at the cost of ROUTER's budget."""
+    left = None if router.budget is None else ctypes.c_int(router.budget)
+    try:
+        return call(*arguments, ROUTE_CLEAR, left)
+    finally:
+        if left is not None:
+            router.budget = left.value
 
 
-def end_pose(piece):
-    return piece.p1, piece.h1
-
-
-def start_pose(piece):
-    return piece.p0, piece.h0
-
-
-def heading_to(far, from_pos):
-    return math.atan2(far[0] - from_pos[0], -(far[1] - from_pos[1]))
+def voyage_pieces(pieces, voyage, speed, dwell):
+    """Pieces with speeds: slow at the berths and in the turn, with the stay after the turn or, on a
+    voyage without one, at the end (as boat_route_voyage_path)."""
+    out = [from_native(p, DOCK_SPEED if n < voyage.leave or n >= voyage.enter else speed)
+           for n, p in enumerate(pieces)]
+    if voyage.turn < voyage.count:
+        out[voyage.turn].speed = speed * 0.6
+        out[voyage.turn].dwell = dwell
+    else:
+        out[-1].dwell = dwell
+    return out
 
 
 def trip(harbour, router, berth, far, speed, dwell):
     """Resident round trip: out from BERTH to FAR (turn around, dwell there) and back in."""
-    bp = (berth['x'], berth['z'])
-    aimed = aim(router, bp, far)
-    outs, ins = harbour.dock_ranked(berth, berth['recipe'], {berth['id']}, toward=aimed, away=aimed)
-    hull = (berth['recipe'], {berth['id']})
-    last = None
-    for out in outs:
-        a_end = end_pose(out[-1])
-        try:
-            first = route(harbour, router, a_end, (far, heading_to(far, a_end[0])), speed, hull,
-                          (True, False))
-        except RuntimeError as e:
-            last = e
-            continue
-        arrive = end_pose(first[-1])
-        turn = turn_around(router, arrive[0], arrive[1])
-        if turn is None:
-            last = RuntimeError('no room to turn at the far ground')
-            continue
-        turn.speed = speed * 0.6
-        turn.dwell = dwell
-        for inn in ins:
-            try:
-                back = route(harbour, router, end_pose(turn), start_pose(inn[0]), speed, hull,
-                             (False, True))
-            except RuntimeError as e:
-                last = e
-                continue
-            return set_speed(out, DOCK_SPEED) + first + [turn] + back + set_speed(inn, DOCK_SPEED)
-    raise RuntimeError(f'trip: {last}')
-
-
-def aim(router, frm, to, distance=130.0):
-    """The point about DISTANCE metres along the open-water route from FRM to TO."""
-    cells = router.astar(frm, to, ROUTE_CLEAR)
-    for c in cells:
-        if math.dist(c, frm) >= distance:
-            return c
-    return to
+    try:
+        return voyage_pieces(*planned(harbour, router, harbour.native.trip, harbour.berth(berth), far), speed, dwell)
+    except RuntimeError as e:
+        raise RuntimeError(f'trip: {e}') from e
 
 
 def ferry_leg(harbour, router, a, b, speed, dwell):
-    ba, bb = harbour.berths[a], harbour.berths[b]
-    pa, pb = (ba['x'], ba['z']), (bb['x'], bb['z'])
-    outs, _ = harbour.dock_ranked(ba, ba['recipe'], {a}, toward=aim(router, pa, pb))
-    _, ins = harbour.dock_ranked(bb, bb['recipe'], {b}, away=aim(router, pb, pa))
-    last = None
-    for out in outs:
-        for inn in ins:
-            try:
-                mid = route(harbour, router, end_pose(out[-1]), start_pose(inn[0]), speed,
-                            (ba['recipe'], {a, b}))
-            except RuntimeError as e:
-                last = e
-                continue
-            pieces = set_speed(out, DOCK_SPEED) + mid + set_speed(inn, DOCK_SPEED)
-            pieces[-1].dwell = dwell
-            return pieces
-    raise RuntimeError(f'ferry leg {a}->{b}: {last}')
+    ends = [harbour.berth(harbour.berths[k]) for k in (a, b)]
+    try:
+        return voyage_pieces(*planned(harbour, router, harbour.native.leg, *ends), speed, dwell)
+    except RuntimeError as e:
+        raise RuntimeError(f'ferry leg {a}->{b}: {e}') from e

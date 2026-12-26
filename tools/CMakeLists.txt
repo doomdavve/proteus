@@ -9,10 +9,10 @@ add_executable(terrain_bake terrain_bake.c)
 target_link_libraries(terrain_bake PRIVATE proteus_worldgen)
 target_compile_options(terrain_bake PRIVATE ${PROTEUS_WARNINGS})
 
-# The core route search, corner rounding and hull checks for the Python world bake (tools/route_search.py loads it).
+# The core route search and voyage planning for the Python world bake (tools/route_search.py loads it).
 set(route_core ${PROJECT_SOURCE_DIR}/src/core/boat_route)
 add_library(route_search SHARED ${route_core}_search.c ${route_core}_round.c ${route_core}_harbour.c
-  ${route_core}_path.c ${route_core}_arc.c ${route_core}_leg.c)
+  ${route_core}_voyage.c ${route_core}_path.c ${route_core}_arc.c ${route_core}_leg.c)
 target_include_directories(route_search PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_options(route_search PRIVATE ${PROTEUS_WARNINGS}
   $<$<AND:$<CONFIG:Debug>,$<C_COMPILER_ID:AppleClang,Clang,GNU>>:-O2>) # Bakes search a lot.

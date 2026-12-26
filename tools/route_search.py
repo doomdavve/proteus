@@ -1,5 +1,4 @@
-"""The native route search, corner rounding and hull checks (src/core/boat_route_search.h,
-boat_route_round.h, boat_route_harbour.h) for the world bake.
+"""The native route search and voyage planning (src/core/boat_route_*.h) for the world bake.
 
 Loads the shared library that the build target `route_search` makes. PROTEUS_ROUTE_SEARCH names a
 library from another build tree.
@@ -17,6 +16,9 @@ ROUNDED, CORNER = range(2)                        # BoatRouteRoundResult
 LINE, ARC = range(2)                              # BoatRoutePathKind
 BLOCK_CLEAR, BLOCK_SHORE = -1, -2                 # boat_route_harbour_blocker
 DOCKINGS = 74                                     # BOAT_ROUTE_HARBOUR_DOCKINGS
+VOYAGE_PIECES = 1024                              # more than any voyage has
+VOYAGE_FAILURES = {1: 'a berth has no docking sweep', 2: 'no open water joins the ends', 3: 'no fillet-safe route',
+                   4: 'no room to turn at the far point', 5: 'route search budget spent'}
 
 
 class Point(ctypes.Structure):
@@ -62,6 +64,28 @@ class Docking(ctypes.Structure):
     _fields_ = [('pieces', Piece * 2), ('count', ctypes.c_size_t)]
 
 
+class Tries(ctypes.Structure):
+    _fields_ = [(k, ctypes.c_uint) for k in ('search', 'corner', 'hull', 'shore')]
+
+
+class Limits(ctypes.Structure):
+    _fields_ = [('clearance', ctypes.c_double), ('searches', ctypes.POINTER(ctypes.c_int)),
+                ('tries', ctypes.POINTER(Tries))]
+
+
+class Join(ctypes.Structure):
+    _fields_ = [('start', Stand), ('end', Stand), ('start_apron', ctypes.c_bool), ('end_apron', ctypes.c_bool),
+                ('hull', Hull), ('ignore', Ignore)]
+
+
+class Berth(ctypes.Structure):
+    _fields_ = [('id', ctypes.c_int), ('stand', Stand), ('hull', Hull)]
+
+
+class Voyage(ctypes.Structure):
+    _fields_ = [(k, ctypes.c_size_t) for k in ('count', 'leave', 'turn', 'enter')]
+
+
 _library = None
 
 
@@ -75,6 +99,7 @@ def library():
             raise SystemExit(f'route search library: {e}\n'
                              'Build it with: cmake --build build --target route_search') from e
         points, number, size, chart = (ctypes.POINTER(Point), ctypes.c_double, ctypes.c_size_t, ctypes.c_void_p)
+        berth, limits, pieces, voyage = map(ctypes.POINTER, (Berth, Limits, Piece, Voyage))
         stand, dockings = ctypes.POINTER(Stand), ctypes.POINTER(Docking)
         for name, result, arguments in (
                 ('create', chart, [ctypes.POINTER(Water)]),
@@ -92,9 +117,13 @@ def library():
                 ('harbour_sweep', ctypes.c_int, [chart, ctypes.POINTER(Piece), size, Hull, Ignore, stand]),
                 ('harbour_dockings', ctypes.c_bool, [chart, stand, Hull, Ignore, dockings, ctypes.POINTER(size),
                                                      dockings, ctypes.POINTER(size)]),
+                ('voyage_join', ctypes.c_int, [chart, ctypes.POINTER(Join), limits, pieces, size,
+                                               ctypes.POINTER(size)]),
+                ('voyage_leg', ctypes.c_int, [chart, berth, berth, limits, pieces, size, voyage]),
+                ('voyage_trip', ctypes.c_int, [chart, berth, Point, limits, pieces, size, voyage]),
                 ('round', ctypes.c_int, [points, size, ctypes.POINTER(number), size, ctypes.POINTER(Piece),
                                          size, ctypes.POINTER(size), ctypes.POINTER(Corner)])):
-            own = name == 'round' or name.startswith('harbour_')
+            own = name == 'round' or name.startswith(('harbour_', 'voyage_'))
             f = getattr(lib, ('boat_route_' if own else 'boat_route_chart_') + name)
             f.restype, f.argtypes = result, arguments
         _library = lib
@@ -226,3 +255,40 @@ class Harbour:
                                              leave, leaves, enter, enters)
         return tuple([list(d.pieces[:d.count]) for d in ways[:n.value]]
                      for ways, n in ((leave, leaves), (enter, enters)))
+
+    def plan(self, call, arguments, clearance, searches, out):
+        """The pieces of the native planner CALL, which fills OUT. SEARCHES: a c_int with the route
+        searches left, or None. Raises RuntimeError with the reason when there is no safe voyage."""
+        tries, pieces = Tries(), (Piece * VOYAGE_PIECES)()
+        limits = Limits(clearance, searches and ctypes.pointer(searches), ctypes.pointer(tries))
+        result = call(self.harbour, *arguments, limits, pieces, VOYAGE_PIECES, out)
+        if result in VOYAGE_FAILURES:
+            failed = ', '.join(f'{k} {getattr(tries, k)}' for k, _ in Tries._fields_ if getattr(tries, k))
+            raise RuntimeError(VOYAGE_FAILURES[result] + (f' (failed tries: {failed})' if failed else ''))
+        if result:
+            raise ValueError(f'voyage planning failed ({result})')
+        return pieces
+
+    def join(self, start, end, aprons, hull, ignore, clearance, searches=None):
+        """Pieces from the stand START to the stand END through open water."""
+        count = ctypes.c_size_t()
+        join = Join(self.stand(start), self.stand(end), *aprons, Hull(*hull), ignored(ignore))
+        return self.plan(self.lib.boat_route_voyage_join, (join,), clearance, searches, count)[:count.value]
+
+    def berth(self, berth):
+        number, stand, hull = berth
+        return Berth(number, self.stand(stand), Hull(*hull))
+
+    def leg(self, start, end, clearance, searches=None):
+        """(pieces, Voyage) from one berth to another, each (number, stand, hull)."""
+        voyage = Voyage()
+        pieces = self.plan(self.lib.boat_route_voyage_leg, (self.berth(start), self.berth(end)), clearance,
+                           searches, voyage)
+        return pieces[:voyage.count], voyage
+
+    def trip(self, berth, far, clearance, searches=None):
+        """(pieces, Voyage) from a berth to open water at FAR, round, and home."""
+        voyage = Voyage()
+        pieces = self.plan(self.lib.boat_route_voyage_trip, (self.berth(berth), Point(*far)), clearance,
+                           searches, voyage)
+        return pieces[:voyage.count], voyage

@@ -9,17 +9,9 @@
 #define SHORTEST 1e-6 // Metres; a shorter line is left out.
 #define END_SHARE 0.98 // An arc leaves a little of the first and the last segment.
 
-static double distance(BoatRoutePoint a, BoatRoutePoint b)
-{
-    double dx = b.x - a.x, dz = b.z - a.z;
-    return sqrt(dx * dx + dz * dz); // Exact by IEEE 754, unlike hypot.
-}
-
-static double heading(BoatRoutePoint a, BoatRoutePoint b) { return atan2(b.x - a.x, -(b.z - a.z)); }
-
 BoatRoundPiece boat_round_line(BoatRoutePoint start, BoatRoutePoint end)
 {
-    double h = heading(start, end);
+    double h = boat_route_heading(start, end);
     return (BoatRoundPiece) { .kind = BOAT_ROUTE_PATH_LINE,
         .start = start,
         .end = end,
@@ -86,7 +78,7 @@ static void add(Output *out, BoatRoundPiece piece)
 
 static void add_line(Output *out, BoatRoutePoint end)
 {
-    if (distance(out->at, end) > SHORTEST)
+    if (boat_route_distance(out->at, end) > SHORTEST)
         add(out, boat_round_line(out->at, end));
 }
 
@@ -110,17 +102,18 @@ BoatRouteRoundResult boat_route_round(const BoatRoutePoint *points, size_t point
     double used = 0; // Metres that the previous arc took of the segment before this corner.
     for (size_t k = 1; k + 1 < point_count; ++k) {
         BoatRoutePoint here = points[k];
-        double h = heading(points[k - 1], here);
-        double turn = boat_route_wrap(heading(here, points[k + 1]) - h);
+        double h = boat_route_heading(points[k - 1], here);
+        double turn = boat_route_wrap(boat_route_heading(here, points[k + 1]) - h);
         if (fabs(turn) < STRAIGHT) {
             add_line(&out, here);
             out.at = here;
             used = 0;
             continue;
         }
-        double in = distance(points[k - 1], here) * (k == 1 ? END_SHARE : 1) - used;
+        double in = boat_route_distance(points[k - 1], here) * (k == 1 ? END_SHARE : 1) - used;
         // The next corner gets the other half, and what this one leaves.
-        double onward = distance(here, points[k + 1]) * (k + 2 == point_count ? END_SHARE : .5);
+        double onward
+            = boat_route_distance(here, points[k + 1]) * (k + 2 == point_count ? END_SHARE : .5);
         double room = in < onward ? in : onward, cut = 0;
         size_t r = 0;
         for (; r < radius_count; ++r) {
@@ -160,35 +153,39 @@ double boat_round_piece_heading(const BoatRoundPiece *p, double u)
 
 double boat_round_piece_length(const BoatRoundPiece *p)
 {
-    return p->kind == BOAT_ROUTE_PATH_LINE ? distance(p->start, p->end)
+    return p->kind == BOAT_ROUTE_PATH_LINE ? boat_route_distance(p->start, p->end)
                                            : p->radius * fabs(p->sweep);
+}
+
+bool boat_round_piece_path(const BoatRoundPiece *p, double speed, BoatRoutePathPiece *out)
+{
+    double length = boat_round_piece_length(p);
+    double ticks = fmax(1, nearbyint(length / speed * BOAT_TICK_HZ));
+    if (!(speed > 0 && ticks < 1e15))
+        return false;
+    // The limits that validation asks for, with a small margin (as in archipelago_fleet.py).
+    double seconds = ticks * BOAT_TICK_SECONDS, peak = 1.5 * length / seconds;
+    double most = peak * 1.05 + .1, push = 6 * length / (seconds * seconds);
+    *out = (BoatRoutePathPiece) { .kind = p->kind };
+    if (p->kind == BOAT_ROUTE_PATH_LINE)
+        out->shape.line = (BoatRouteLeg) { p->start.x, p->start.z, p->end.x, p->end.z,
+            (uint64_t)ticks, BOAT_TICK_SECONDS, most, push * 1.05 + .1 };
+    else
+        out->shape.arc = (BoatRouteArc) { p->centre.x, p->centre.z, p->radius,
+            boat_route_wrap(p->start_angle), p->sweep, (uint64_t)ticks, BOAT_TICK_SECONDS, most,
+            (push + peak * peak / p->radius) * 1.05 + .1 };
+    return true;
 }
 
 bool boat_route_round_path(
     const BoatRoundPiece *pieces, size_t count, double speed, BoatRoutePath *path)
 {
-    if (!pieces || !path || !count || count > BOAT_ROUTE_PATH_PIECES || !isfinite(speed)
-        || speed <= 0)
+    if (!pieces || !path || !count || count > BOAT_ROUTE_PATH_PIECES)
         return false;
     *path = (BoatRoutePath) { .count = (unsigned)count };
-    for (size_t i = 0; i < count; ++i) {
-        const BoatRoundPiece *p = &pieces[i];
-        double length = boat_round_piece_length(p);
-        double ticks = fmax(1, nearbyint(length / speed * BOAT_TICK_HZ));
-        if (!(ticks < 1e15))
+    for (size_t i = 0; i < count; ++i)
+        if (!boat_round_piece_path(&pieces[i], speed, &path->pieces[i]))
             return false;
-        // The limits that validation asks for, with a small margin (as in archipelago_fleet.py).
-        double seconds = ticks * BOAT_TICK_SECONDS, peak = 1.5 * length / seconds;
-        double most = peak * 1.05 + .1, push = 6 * length / (seconds * seconds);
-        path->pieces[i].kind = p->kind;
-        if (p->kind == BOAT_ROUTE_PATH_LINE)
-            path->pieces[i].shape.line = (BoatRouteLeg) { p->start.x, p->start.z, p->end.x,
-                p->end.z, (uint64_t)ticks, BOAT_TICK_SECONDS, most, push * 1.05 + .1 };
-        else
-            path->pieces[i].shape.arc = (BoatRouteArc) { p->centre.x, p->centre.z, p->radius,
-                boat_route_wrap(p->start_angle), p->sweep, (uint64_t)ticks, BOAT_TICK_SECONDS, most,
-                (push + peak * peak / p->radius) * 1.05 + .1 };
-    }
     uint64_t total;
     return boat_route_path_validate(path, &total);
 }

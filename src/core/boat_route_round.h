@@ -54,6 +54,9 @@ BoatRoutePoint boat_round_piece_at(const BoatRoundPiece *piece, double u);
 double boat_round_piece_heading(const BoatRoundPiece *piece, double u);
 double boat_round_piece_length(const BoatRoundPiece *piece); // Metres.
 
+// PIECE as a piece of a path, at a mean SPEED in metres per second. False for a bad speed; the path
+// it ends up in still has to be validated.
+bool boat_round_piece_path(const BoatRoundPiece *piece, double speed, BoatRoutePathPiece *out);
 // PIECES as an open path without stops, at a mean SPEED in metres per second on each piece. False,
 // leaving PATH unspecified, unless boat_route_path_validate accepts it: it does not when there are
 // more than BOAT_ROUTE_PATH_PIECES or when they do not join.

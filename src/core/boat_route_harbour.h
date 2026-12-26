@@ -30,6 +30,8 @@ typedef struct {
 BoatRouteHarbour *boat_route_harbour_create(BoatRouteChart *chart); // NULL when memory runs out.
 void boat_route_harbour_destroy(BoatRouteHarbour *harbour); // NULL is allowed.
 
+BoatRouteChart *boat_route_harbour_chart(const BoatRouteHarbour *harbour);
+
 // A hull at rest. ID is 0 or more; one that is already moored moves. False for invalid values or
 // when memory runs out.
 bool boat_route_harbour_moor(

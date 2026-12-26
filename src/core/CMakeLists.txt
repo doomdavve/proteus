@@ -20,6 +20,7 @@ set(PROTEUS_BOAT_CORE_SOURCES
   boat_route_harbour.c boat_route_harbour.h boat_route_math.h
   boat_route_round.c boat_route_round.h
   boat_route_search.c boat_route_search.h
+  boat_route_voyage.c boat_route_voyage.h
   boat_schedule.c boat_schedule.h
   boat_service.c boat_service.h
   boat_scene_definition.c boat_scene_definition.h

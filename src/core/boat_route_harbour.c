@@ -45,6 +45,8 @@ void boat_route_harbour_destroy(BoatRouteHarbour *h)
     free(h);
 }
 
+BoatRouteChart *boat_route_harbour_chart(const BoatRouteHarbour *h) { return h->chart; }
+
 static bool valid(const BoatRouteStand *stand, BoatRouteHull hull)
 {
     return isfinite(stand->at.x) && isfinite(stand->at.z) && isfinite(stand->heading)
@@ -175,13 +177,6 @@ int boat_route_harbour_sweep(BoatRouteHarbour *h, const BoatRoundPiece *pieces, 
     return BOAT_ROUTE_HARBOUR_CLEAR;
 }
 
-// METRES ahead of AT.
-static BoatRoutePoint ahead(BoatRoutePoint at, double heading, double metres)
-{
-    return (BoatRoutePoint) { at.x + metres * boat_route_sin(heading),
-        at.z - metres * boat_route_cos(heading) };
-}
-
 bool boat_route_harbour_dockings(BoatRouteHarbour *harbour, const BoatRouteStand *stand,
     BoatRouteHull hull, BoatRouteIgnore ignore, BoatRouteDocking *leave, size_t *leave_count,
     BoatRouteDocking *enter, size_t *enter_count)
@@ -198,7 +193,7 @@ bool boat_route_harbour_dockings(BoatRouteHarbour *harbour, const BoatRouteStand
     BoatRoutePoint at = stand->at;
     double h = stand->heading;
     for (size_t i = 0; i < sizeof(runs) / sizeof(*runs); ++i) {
-        const BoatRoundPiece out[] = { boat_round_line(at, ahead(at, h, runs[i])) };
+        const BoatRoundPiece out[] = { boat_round_line(at, boat_route_ahead(at, h, runs[i])) };
         if (CLEAR(out))
             leave[(*leave_count)++] = (BoatRouteDocking) { { out[0] }, 1 };
     }
@@ -209,17 +204,18 @@ bool boat_route_harbour_dockings(BoatRouteHarbour *harbour, const BoatRouteStand
             continue;
         for (size_t r = 0; r < sizeof(radii) / sizeof(*radii); ++r)
             for (size_t d = 0; d < sizeof(degrees) / sizeof(*degrees); ++d) {
-                double turn = side * (degrees[d] * (3.14159265358979323846 / 180));
+                double turn = side * (degrees[d] * (BOAT_ROUTE_PI / 180));
                 BoatRoundPiece out[3], in[3];
-                out[0] = boat_round_line(at, ahead(at, h, LEAD));
+                out[0] = boat_round_line(at, boat_route_ahead(at, h, LEAD));
                 out[1] = boat_round_arc_from(out[0].end, h, radii[r], turn);
-                out[2] = boat_round_line(out[1].end, ahead(out[1].end, out[1].end_heading, LEAD));
+                out[2] = boat_round_line(
+                    out[1].end, boat_route_ahead(out[1].end, out[1].end_heading, LEAD));
                 if (CLEAR(out))
                     leave[(*leave_count)++] = (BoatRouteDocking) { { out[0], out[1] }, 2 };
-                BoatRoutePoint tail = ahead(at, h, -LEAD);
+                BoatRoutePoint tail = boat_route_ahead(at, h, -LEAD);
                 in[1] = boat_round_arc_to(tail, h, radii[r], turn);
-                in[0]
-                    = boat_round_line(ahead(in[1].start, in[1].start_heading, -LEAD), in[1].start);
+                in[0] = boat_round_line(
+                    boat_route_ahead(in[1].start, in[1].start_heading, -LEAD), in[1].start);
                 in[2] = boat_round_line(tail, at);
                 if (CLEAR(in))
                     enter[(*enter_count)++] = (BoatRouteDocking) { { in[1], in[2] }, 2 };
