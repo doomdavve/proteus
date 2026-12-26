@@ -8,6 +8,7 @@ import subprocess
 import zlib
 
 import map_pack
+import water_mesh
 import world_pack
 import world_recipe
 
@@ -142,22 +143,18 @@ def surface(world):
     colors = 12 + (water_count + land_count) * face.size
     if len(result) != colors + land_count * 3:
         raise ValueError('invalid native terrain mesh')
-    points = face.iter_unpack(memoryview(result)[12:colors])
-
-    def triangles(count):
-        for _ in range(count):
-            p = next(points)
-            yield p[:3], p[3:6], p[6:]
-
-    water = list(triangles(water_count))
-    land = list(triangles(land_count))
-    world.land_shoreline(land)
-    colored = [(gen.mesh_triangle(t), rgb)
-               for t, rgb in zip(land, struct.iter_unpack('3B', result[colors:]))]
-    del land
+    split = 12 + water_count * face.size
+    water, land = water_mesh.doubles(()), water_mesh.doubles(())
+    water.frombytes(result[12:split])
+    land.frombytes(result[split:colors])
+    triangles = [(p[:3], p[3:6], p[6:]) for p in face.iter_unpack(land)]
+    world.land_shoreline(triangles)
+    colours = list(struct.iter_unpack('3B', result[colors:]))
     if world.recipe.native_mountain_v1:
+        colored = [(gen.mesh_triangle(t), rgb) for t, rgb in zip(triangles, colours)]
         paint(colored, world.geography_cache['raised'])
-    return gen.UncutTerrain(water, colored, filled)
+        colours = [rgb for _, rgb in colored]
+    return water_mesh.Terrain(water, land, colours, filled)
 
 
 def range_mask(world):

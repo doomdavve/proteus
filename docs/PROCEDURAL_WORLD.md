@@ -204,10 +204,19 @@ Rebuild the helper from the same checkout as the Python tools. Their local strea
 are private and may change independently of the pack or sidecar formats.
 
 ```sh
-cmake --build build --target terrain_bake route_search
+cmake --build build --target terrain_bake route_search water_mesh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/lofoten
 ```
+
+<a id="water-mesh"></a>
+**Water mesh.** [water_mesh](../src/worldgen/water_mesh.h) turns the raw faces of a terrain into
+the indexed mesh, for every bake and any grid. It cuts the docks from the water, splits each water
+edge where another face has a vertex (an unsplit edge would read as shore), reflects X, rounds to four
+decimal places and numbers the vertices. The uncut terrain serves every rebuild of a bake with other
+docks. The bake loads the shared library `water_mesh` through [water_mesh.py](../tools/water_mesh.py),
+from `build/` or the path in `PROTEUS_WATER_MESH`. Python decides where the docks go. The game does not
+use it yet.
 
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
@@ -247,9 +256,8 @@ samples, followed by water then land XYZ triples as doubles and one RGB triple p
 land face. Field-only sidecar exports use `ATL1`.
 
 Python validates the recipe, prepares the atlas and sites and coordinates the bake.
-Its shared mesh code retains shoreline segments for boulders, cuts docks from water,
-splits water edges, reflects X, rounds to four decimal places and indexes the mesh.
-Dock rebuilds reuse the same uncut surface. Python also dresses the world, checks
+It retains shoreline segments for boulders. The [native water mesh](#water-mesh) then
+cuts docks from the uncut surface. Python also dresses the world, checks
 navigation, plans voyages and writes the headers, manifest and pack.
 
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
@@ -438,7 +446,7 @@ The same input and build give repeatable samples. Float rounding and packed byte
 across toolchains. To bake the trial, run
 
 ```sh
-cmake --build build --target terrain_bake route_search
+cmake --build build --target terrain_bake route_search water_mesh
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
@@ -545,7 +553,7 @@ To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-
 in temporary directories, run
 
 ```sh
-cmake --build build --target terrain_bake route_search validate_terrain_mesh
+cmake --build build --target terrain_bake route_search water_mesh validate_terrain_mesh
 ctest --test-dir build -R '^(native_terrain|lofoten_bake|lofoten_shipped)$' --output-on-failure
 ```
 

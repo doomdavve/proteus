@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import map_pack  # noqa: E402
 import archipelago_harbors as harbors  # noqa: E402
+import water_mesh  # noqa: E402
 
 RECIPE = 7
 DEFAULT_SEED = 41717
@@ -41,47 +42,6 @@ def segment_distance(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
 
 
-def bucket(value):
-    return math.floor(value / STEP)
-
-
-def split_edges(triangle, points):
-    """TRIANGLE as a list of triangles split at the vertices in its edges, which prevents false
-    collision shores. POINTS(ix, iz) is the set of the mesh vertices in one STEP-metre bucket.
-
-    A convex subtraction may split one triangle's edge beyond a pier corner while the
-    adjacent triangle misses the pier. Indexed collision requires that split on both sides.
-    """
-    ring = []
-    changed = False
-    for a,b in zip(triangle, triangle[1:]+triangle[:1]):
-        ring.append(a)
-        dx,dz = b[0]-a[0],b[2]-a[2]
-        square = dx*dx+dz*dz
-        if square < 1e-8:
-            continue
-        candidates = set()
-        for iz in range(bucket(min(a[2],b[2])-.001), bucket(max(a[2],b[2])+.001)+1):
-            for ix in range(bucket(min(a[0],b[0])-.001), bucket(max(a[0],b[0])+.001)+1):
-                candidates |= points(ix,iz)
-        splits = []
-        for p in candidates:
-            t = ((p[0]-a[0])*dx+(p[2]-a[2])*dz)/square
-            if not (1e-5 < t < 1-1e-5):
-                continue
-            distance = abs(dx*(p[2]-a[2])-dz*(p[0]-a[0]))/math.sqrt(square)
-            if distance < .00015:
-                splits.append((t,p))
-        if splits:
-            changed = True
-            ring.extend(p for _,p in sorted(splits))
-    if not changed:
-        return [triangle]
-    center = (sum(p[0] for p in triangle)/3, 0,
-              sum(p[2] for p in triangle)/3)
-    return [(center,a,b) for a,b in zip(ring,ring[1:]+ring[:1])]
-
-
 def mesh_triangle(points):
     """A triangle as the mesh holds it: its three vertices and whether it has any area."""
     # Reflect simulation X to the renderer/map east axis. Round before deduplicating,
@@ -91,51 +51,6 @@ def mesh_triangle(points):
     flat_area = (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2])
     return (a, b, c, a != b and b != c and a != c
             and not (a[1] == b[1] == c[1] == 0 and abs(flat_area) < 1e-7))
-
-
-class UncutTerrain:
-    """The terrain before the docks are cut from its water. It depends on the heights and the cells
-    only, so one can serve several worlds that differ in their docks; nothing changes it.
-
-    WATER and LAND are triangles of simulation points; the bucket index keeps a cut local."""
-
-    def __init__(self, water, land, filled_pockets):
-        self.water, self.filled_pockets = water, filled_pockets
-        self.land = land                # (mesh triangle, colour)
-        self.near = {}                  # bucket -> water triangles whose bounds reach it
-        for k, (p, q, r) in enumerate(water):
-            for ix in range(bucket(min(p[0], q[0], r[0])-.001), bucket(max(p[0], q[0], r[0])+.001)+1):
-                for iz in range(bucket(min(p[2], q[2], r[2])-.001), bucket(max(p[2], q[2], r[2])+.001)+1):
-                    self.near.setdefault((ix, iz), []).append(k)
-        points = self.points({})
-        self.sea = [[mesh_triangle(t) for t in split_edges(triangle, points)] for triangle in water]
-
-    def points(self, cut):
-        """The vertex buckets for `split_edges` with the triangles in CUT replaced by their pieces."""
-        found = {}
-
-        def points(ix, iz):
-            here = found.get((ix, iz))
-            if here is None:
-                here = found[ix, iz] = {
-                    (round(p[0], 4), 0, round(p[2], 4)) for k in self.near.get((ix, iz), ())
-                    for triangle in cut.get(k, (self.water[k],)) for p in triangle
-                    if bucket(p[0]) == ix and bucket(p[2]) == iz}
-            return here
-        return points
-
-    def sea_with(self, cut):
-        """The mesh triangles of the water, per uncut triangle, with the pieces of CUT (triangle ->
-        pieces) in place: only what shares a bucket with a changed vertex is split again."""
-        points, again = self.points(cut), set(cut)
-        for k, pieces in cut.items():
-            for p in (p for triangle in (self.water[k], *pieces) for p in triangle):
-                again.update(self.near.get((bucket(p[0]), bucket(p[2])), ()))
-        sea = list(self.sea)
-        for k in again:
-            sea[k] = [mesh_triangle(t) for triangle in cut.get(k, (self.water[k],))
-                      for t in split_edges(triangle, points)]
-        return sea
 
 
 class World:
@@ -339,66 +254,19 @@ class World:
             cz = sum(p[2] for p in points) / 3
             y = sum(p[1] for p in points) / 3
             # Broad weathered granite shore, heath above it, wooded inner islands.
-            colored.append((mesh_triangle(points),
-                            self.face_color(points) or self.land_color(cx, cz, y)))
-        return UncutTerrain(water, colored, filled_pockets)
+            colored.append(self.face_color(points) or self.land_color(cx, cz, y))
+        return water_mesh.Terrain(water_mesh.flat(water), water_mesh.flat(land), colored, filled_pockets)
 
     def terrain(self):
+        """Mesh the terrain with the docks cut from its water; the first vertices and triangles."""
+        assert not self.vertices and not self.triangles
         uncut = self.uncut_terrain()
         self.filled_pockets = uncut.filled_pockets
-        self.pier_water = []
-        cutters = list(self.dock_cutters())
-        boxes = [(min(p[0] for p in c), max(p[0] for p in c), min(p[1] for p in c), max(p[1] for p in c))
-                 for c in cutters]
-        hits = {}                       # water triangle -> cutters that may reach it, in order
-        for n, (x0, x1, z0, z1) in enumerate(boxes):
-            near = set()
-            for ix in range(bucket(x0), bucket(x1)+1):
-                for iz in range(bucket(z0), bucket(z1)+1):
-                    near.update(uncut.near.get((ix, iz), ()))
-            for k in near:
-                hits.setdefault(k, []).append(n)
-        removed = [[] for _ in cutters]
-        cut = {}
-        for k in sorted(hits):
-            triangle = uncut.water[k]
-            pieces = [triangle]
-            for n in hits[k]:
-                cutter, (bx0, bx1, bz0, bz1) = cutters[n], boxes[n]
-                out = []
-                for piece in pieces:
-                    polygon = list(piece)
-                    if (max(p[0] for p in polygon) < bx0 or min(p[0] for p in polygon) > bx1
-                        or max(p[2] for p in polygon) < bz0 or min(p[2] for p in polygon) > bz1):
-                        out.append(piece)
-                        continue
-                    for a,b in zip(cutter, cutter[1:]+cutter[:1]):
-                        inside, outside = [], []
-                        def side(p):
-                            return (b[0]-a[0])*(p[2]-a[1])-(b[1]-a[1])*(p[0]-a[0])
-                        for p,q in zip(polygon, polygon[1:]+polygon[:1]):
-                            dp,dq = side(p), side(q)
-                            (inside if dp >= 0 else outside).append(p)
-                            if (dp >= 0) != (dq >= 0):
-                                t = dp/(dp-dq)
-                                cross = (p[0]+t*(q[0]-p[0]), 0, p[2]+t*(q[2]-p[2]))
-                                inside.append(cross)
-                                outside.append(cross)
-                        for i in range(1, len(outside)-1):
-                            out.append((outside[0], outside[i], outside[i+1]))
-                        polygon = inside
-                        if len(polygon) < 3:
-                            break
-                    for i in range(1, len(polygon)-1):
-                        removed[n].append((polygon[0], polygon[i], polygon[i+1]))
-                pieces = out
-            if pieces != [triangle]:
-                cut[k] = pieces
-        for part in removed:
-            self.pier_water.extend(part)
-        self.add_mesh_triangles(((t, WATER) for part in uncut.sea_with(cut) for t in part))
+        self.vertices, water, land, colours, self.pier_water = uncut.cut(list(self.dock_cutters()))
+        self.indices = {p: i for i, p in enumerate(self.vertices)}
+        self.triangles = [(ids, WATER) for ids in water]
         self.water_count = len(self.triangles)
-        self.add_mesh_triangles(uncut.land)
+        self.triangles.extend(zip(land, colours))
         self.terrain_end = len(self.triangles)
 
     def add_mesh_triangles(self, triangles):

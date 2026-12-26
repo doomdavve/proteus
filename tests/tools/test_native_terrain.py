@@ -386,13 +386,15 @@ class NativeTerrain(unittest.TestCase):
         with patch.object(native, 'surface_request', side_effect=AssertionError('second bake')):
             terrain = world.uncut_terrain()
             self.assertIs(world.uncut_terrain(), terrain)
-        self.assertEqual((terrain.filled_pockets, len(terrain.water), len(terrain.land)),
+        self.assertEqual((terrain.filled_pockets, len(terrain.water) // 9, len(terrain.colours)),
                          (2054, 134199, 171911))
         self.assertEqual(len(world.geography_cache['shore_segments']), 26631)
-        self.assertEqual(sum(not tri[3] for tri, _ in terrain.land), 13)
+        vertices, _, land, _, _ = terrain.cut([])
+        self.assertEqual(len(terrain.colours) - len(land), 13)      # flat after rounding
         # Jittered shore ring and a steep sea-cliff face in emission order.
-        self.assertEqual(terrain.land[12000][0][0], (-2591.9561, 8.5979, -2032.4552))
-        self.assertEqual(terrain.land[16210][1], (128, 124, 117))
+        x, y, z = terrain.land[9 * 12000:9 * 12000 + 3]
+        self.assertEqual((round(-x, 4), round(y, 4), round(z, 4)), (-2591.9561, 8.5979, -2032.4552))
+        self.assertEqual(terrain.colours[16210], (128, 124, 117))
 
     def test_ocean(self):
         subprocess.run([VALIDATOR, '--ocean', SHIPPED], check=True)

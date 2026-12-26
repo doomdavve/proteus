@@ -9,3 +9,9 @@ target_link_libraries(validate_terrain_mesh PRIVATE proteus_worldgen proteus_boa
 target_compile_options(validate_terrain_mesh PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME terrain_mesh COMMAND validate_terrain_mesh)
 set_tests_properties(terrain_mesh PROPERTIES LABELS "cpu;quick")
+
+add_executable(validate_water_mesh tests/worldgen/validate_water_mesh.c)
+target_link_libraries(validate_water_mesh PRIVATE proteus_worldgen)
+target_compile_options(validate_water_mesh PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME water_mesh COMMAND validate_water_mesh)
+set_tests_properties(water_mesh PROPERTIES LABELS "cpu;quick")
