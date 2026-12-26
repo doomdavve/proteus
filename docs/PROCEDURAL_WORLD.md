@@ -211,12 +211,16 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
-search over a 16 m lattice and the straightening of the result. It is C, takes a loaded game map
-as well (`boat_route_chart_create_map`), and gives the same answer on every call. The bake loads
-it as the shared library `route_search` through [route_search.py](../tools/route_search.py), from
-`build/` or the path in `PROTEUS_ROUTE_SEARCH`. Docking arcs, corner rounding, hull sweeps and
-timetables are still Python ([archipelago_voyages.py](../tools/archipelago_voyages.py)), so the
-game cannot yet plan a whole voyage.
+search over a 16 m lattice and the straightening of the result.
+[boat_route_round](../src/core/boat_route_round.h) then turns the corners into arcs, each with the
+largest given radius that fits, and makes a `BoatRoutePath` of the pieces at a given speed. An arc
+cuts its corner on the inside, so the caller checks the finished pieces for room. Both are C, take
+a loaded game map as well (`boat_route_chart_create_map`), and give the same answer on every call.
+The bake loads them as the shared library `route_search` through
+[route_search.py](../tools/route_search.py), from `build/` or the path in `PROTEUS_ROUTE_SEARCH`.
+Docking arcs, hull sweeps and timetables are still Python
+([archipelago_voyages.py](../tools/archipelago_voyages.py)), so the game cannot yet plan a whole
+voyage from berth to berth.
 
 The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
 [the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request

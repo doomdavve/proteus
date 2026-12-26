@@ -1,4 +1,6 @@
-// Route search on a made-up bay and, given a world pack, on the map as the game loads it.
+// Route search and corner rounding on a made-up bay and, given a world pack, on the map as the game
+// loads it.
+#include "core/boat_route_round.h"
 #include "core/boat_route_search.h"
 #include "scenery/boat_world_pack.h"
 
@@ -18,6 +20,9 @@
 enum { PATH = 4096 };
 
 static BoatRoutePoint path[PATH], line[PATH];
+static BoatRoundPiece pieces[2 * PATH];
+static const double radii[] = { 60, 40, 28, 20, 14, 10, 7 };
+enum { RADII = sizeof(radii) / sizeof(*radii) };
 
 static double span(BoatRoutePoint a, BoatRoutePoint b)
 {
@@ -118,6 +123,67 @@ static int synthetic(void)
     return 0;
 }
 
+static int rounding(void)
+{
+    // Right, straight on, left: line, arc, line, line, arc, line.
+    const BoatRoutePoint points[]
+        = { { 0, 0 }, { 0, -300 }, { 200, -300 }, { 400, -300 }, { 400, -600 } };
+    size_t count = 0;
+    BoatRoundCorner corner = { 0 };
+    CHECK(boat_route_round(points, 5, radii, RADII, pieces, 7, &count, &corner)
+        == BOAT_ROUTE_ROUND_OK);
+    CHECK(count == 6);
+    for (size_t i = 0; i < count; ++i)
+        CHECK((pieces[i].kind == BOAT_ROUTE_PATH_ARC) == (i == 1 || i == 4));
+    CHECK(pieces[1].radius == 60 && pieces[1].sweep > 0 && pieces[4].sweep < 0);
+    CHECK(fabs(pieces[1].start.z + 240) < 1e-9 && fabs(pieces[1].end.x - 60) < 1e-9);
+    CHECK(!memcmp(&pieces[0].start, &points[0], sizeof(*points)));
+    CHECK(!memcmp(&pieces[5].end, &points[4], sizeof(*points)));
+
+    // The craft drives it: from end to end, near the speed asked for, turning no tighter than 60 m.
+    BoatRoutePath route;
+    CHECK(boat_route_round_path(pieces, count, 6, &route));
+    uint64_t total = 0;
+    CHECK(boat_route_path_validate(&route, &total));
+    double length = 0;
+    for (size_t i = 0; i < count; ++i)
+        length += boat_round_piece_length(&pieces[i]);
+    CHECK(fabs((double)total / 120 - length / 6) < .1);
+    for (uint64_t tick = 0; tick <= total; tick += 30) {
+        BoatRoutePose pose;
+        double yaw;
+        CHECK(boat_route_path_evaluate_valid(&route, total, tick, &pose, &yaw));
+        CHECK(pose.speed <= 9.01 && fabs(yaw) <= pose.speed / 60 + 1e-9);
+    }
+
+    // A smaller array gets the number it needs; a tight corner is named.
+    CHECK(boat_route_round(points, 5, radii, RADII, pieces, 2, &count, NULL)
+        == BOAT_ROUTE_ROUND_CAPACITY);
+    CHECK(count == 6);
+    const BoatRoutePoint tight[] = { { 0, 0 }, { 0, -300 }, { 10, -300 }, { 10, 0 } };
+    CHECK(boat_route_round(tight, 4, radii, RADII, pieces, 7, &count, &corner)
+        == BOAT_ROUTE_ROUND_CORNER);
+    CHECK(corner.point == 1 && corner.room_out == 5 && fabs(corner.turn - 1.570796) < 1e-6);
+    CHECK(boat_route_round(tight, 4, NULL, 0, pieces, 7, &count, NULL) == BOAT_ROUTE_ROUND_CORNER);
+
+    const BoatRoutePoint nowhere[] = { { 0, 0 }, { NAN, 1 } };
+    const double flat = 0;
+    CHECK(boat_route_round(nowhere, 2, radii, RADII, pieces, 7, &count, NULL)
+        == BOAT_ROUTE_ROUND_INVALID);
+    CHECK(boat_route_round(points, 1, radii, RADII, pieces, 7, &count, NULL)
+        == BOAT_ROUTE_ROUND_INVALID);
+    CHECK(
+        boat_route_round(points, 5, &flat, 1, pieces, 7, &count, NULL) == BOAT_ROUTE_ROUND_INVALID);
+    CHECK(
+        boat_route_round(points, 5, radii, RADII, pieces, 7, &count, NULL) == BOAT_ROUTE_ROUND_OK);
+    CHECK(!boat_route_round_path(pieces, count, 0, &route));
+    CHECK(!boat_route_round_path(pieces, 0, 6, &route));
+    CHECK(!boat_route_round_path(pieces, BOAT_ROUTE_PATH_PIECES + 1, 6, &route));
+    pieces[2].start.x += 1; // Pieces that do not join.
+    CHECK(!boat_route_round_path(pieces, count, 6, &route));
+    return 0;
+}
+
 // Every place of the world, from its spawn: the game's own collision map has the last word.
 static int world(const char *file)
 {
@@ -131,7 +197,7 @@ static int world(const char *file)
     double build_ms = 1e3 * (double)(clock() - began) / CLOCKS_PER_SEC, worst_ms = 0, total_ms = 0;
     CHECK(chart);
     const double clearance = 22;
-    int routes = 0;
+    int routes = 0, driven = 0;
     for (size_t n = 0; n < pack.world.place_count; ++n) {
         BoatRouteQuery query = { .start = spawn,
             .goal = { pack.world.places[n].position.x, pack.world.places[n].position.y },
@@ -161,10 +227,32 @@ static int world(const char *file)
                 CHECK(boat_map_physical_water(map, at, (float)clearance - 4.5f));
             }
         }
+        // Rounded, and driven as a craft would: always on water.
+        BoatRoutePath route;
+        BoatRoundCorner corner;
+        size_t parts = 0;
+        BoatRouteRoundResult rounded
+            = boat_route_round(line, kept, radii, RADII, pieces, 2 * PATH, &parts, &corner);
+        if (rounded == BOAT_ROUTE_ROUND_CORNER) {
+            printf("%s: corner %zu of %zu, %.0f degrees, room %.0f and %.0f m\n",
+                pack.world.places[n].name, corner.point, kept, corner.turn * 57.29578,
+                corner.room_in, corner.room_out);
+            continue;
+        }
+        CHECK(rounded == BOAT_ROUTE_ROUND_OK);
+        CHECK(boat_route_round_path(pieces, parts, 8, &route));
+        uint64_t total = 0;
+        CHECK(boat_route_path_validate(&route, &total));
+        for (uint64_t tick = 0; tick <= total; tick += 60) {
+            BoatRoutePose pose;
+            CHECK(boat_route_path_evaluate_valid(&route, total, tick, &pose, NULL));
+            CHECK(boat_map_physical_water(map, (BoatVec2) { (float)pose.x, (float)pose.z }, 2));
+        }
+        ++driven;
     }
-    printf("chart %.0f ms, %d of %zu places, route mean %.1f ms, worst %.1f ms\n", build_ms, routes,
-        pack.world.place_count, routes ? total_ms / routes : 0, worst_ms);
-    CHECK(routes >= 5);
+    printf("chart %.0f ms, %d of %zu places, %d driven, route mean %.1f ms, worst %.1f ms\n",
+        build_ms, routes, pack.world.place_count, driven, routes ? total_ms / routes : 0, worst_ms);
+    CHECK(routes >= 5 && driven >= 5);
     boat_route_chart_destroy(chart);
     CHECK(boat_world_pack_leave(&pack));
     return 0;
@@ -172,7 +260,7 @@ static int world(const char *file)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 ? world(argv[1]) : synthetic())
+    if (argc > 1 ? world(argv[1]) : synthetic() || rounding())
         return 1;
     puts("boat_route_search=ok");
     return 0;

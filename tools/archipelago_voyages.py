@@ -182,45 +182,17 @@ class Router:
 
 def fillet(points, speed, radii=TURN_R):
     """Lines and arcs through POINTS; interior vertices are rounded with the largest radius that
-    fits. The first and last segments keep their direction exactly."""
-    n = len(points)
-    cuts = []   # per interior vertex: the arc piece, or None when the vertex is straight
-    used = 0.0  # tangent length the previous corner took from the shared segment
-    for k in range(1, n - 1):
-        p, c, q = points[k - 1], points[k], points[k + 1]
-        h0 = math.atan2(c[0] - p[0], -(c[1] - p[1]))
-        h1 = math.atan2(q[0] - c[0], -(q[1] - c[1]))
-        dh = wrap(h1 - h0)
-        if abs(dh) < 1e-4:
-            cuts.append(None)
-            used = 0.0
-            continue
-        room_in = math.dist(p, c) * (0.98 if k == 1 else 1.0) - used
-        room_out = math.dist(c, q) * (0.98 if k == n - 2 else 0.5)
-        piece = None
-        for r in radii:
-            t = r * math.tan(abs(dh) / 2)
-            if t <= min(room_in, room_out):
-                start = (c[0] - t * fwd(h0)[0], c[1] - t * fwd(h0)[1])
-                piece = arc_start(start, h0, r, dh, speed)
-                used = t
-                break
-        if piece is None:
-            raise RuntimeError(f'corner {k}/{n} dh={math.degrees(dh):.0f} room {room_in:.0f}/{room_out:.0f}')
-        cuts.append(piece)
-    pieces = []
-    cur = points[0]
-    for k in range(1, n):
-        arc = cuts[k - 1] if k < n - 1 else None
-        end = arc.p0 if arc else points[k]
-        if math.dist(cur, end) > 1e-6:
-            pieces.append(line_piece(cur, end, speed))
-        if arc:
-            pieces.append(arc)
-            cur = arc.p1
-        else:
-            cur = end
-    return pieces
+    fits. The first and last segments keep their direction exactly. Native code that the game shares
+    (src/core/boat_route_round.c)."""
+    pieces, corner = route_search.round_corners(points, radii)
+    if corner:
+        raise RuntimeError(f'corner {corner.point}/{len(points)} dh={math.degrees(corner.turn):.0f} '
+                           f'room {corner.room_in:.0f}/{corner.room_out:.0f}')
+    return [Piece('L', (p.start.x, p.start.z), (p.end.x, p.end.z), p.start_heading, p.end_heading, speed=speed)
+            if p.kind == route_search.LINE else
+            Piece('A', (p.start.x, p.start.z), (p.end.x, p.end.z), p.start_heading, p.end_heading,
+                  (p.centre.x, p.centre.z), p.radius, p.start_angle, p.sweep, speed=speed)
+            for p in pieces]
 
 
 def sample_pieces(pieces, step=3.0):

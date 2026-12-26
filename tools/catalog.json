@@ -108,7 +108,7 @@
 {"name": "prepare_bridge.py", "group": "support", "path": "tools/prepare_bridge.py", "about": "Authored Älvsborgsbron blockout for the river crop."},
 {"name": "review_sdl_host.c", "group": "support", "path": "tools/review_sdl_host.c", "about": "Shared SDL GPU host helper for review tools."},
 {"name": "review_sdl_host.h", "group": "support", "path": "tools/review_sdl_host.h", "about": "Header of review_sdl_host.c."},
-{"name": "route_search.py", "group": "support", "path": "tools/route_search.py", "about": "Loads the native route search (src/core/boat_route_search.c) for the atlas voyages."},
+{"name": "route_search.py", "group": "support", "path": "tools/route_search.py", "about": "Loads the native route search and corner rounding (src/core/boat_route_search.c, boat_route_round.c) for the atlas voyages."},
 {"name": "saltvik.py", "group": "support", "path": "tools/saltvik.py", "about": "Lofoten fishing village details."},
 {"name": "world_boulders.py", "group": "support", "path": "tools/world_boulders.py", "about": "Boulders at the waterline of a world recipe."},
 {"name": "world_recipe.py", "group": "support", "path": "tools/world_recipe.py", "about": "Per-world recipe files for the atlas bake."},

@@ -1,4 +1,5 @@
-"""The native route search (src/core/boat_route_search.h) for the world bake.
+"""The native route search and corner rounding (src/core/boat_route_search.h, boat_route_round.h) for
+the world bake.
 
 Loads the shared library that the build target `route_search` makes. PROTEUS_ROUTE_SEARCH names a
 library from another build tree.
@@ -12,6 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 NAME = {'darwin': 'libroute_search.dylib', 'win32': 'route_search.dll'}.get(sys.platform, 'libroute_search.so')
 FOUND, NONE, START, GOAL, CAPACITY = range(5)     # BoatRouteSearchResult
+ROUNDED, CORNER = range(2)                        # BoatRouteRoundResult
+LINE, ARC = range(2)                              # BoatRoutePathKind
 
 
 class Point(ctypes.Structure):
@@ -28,6 +31,17 @@ class Query(ctypes.Structure):
     _fields_ = [('start', Point), ('goal', Point), ('clearance', ctypes.c_double),
                 ('start_apron', ctypes.c_double), ('goal_apron', ctypes.c_double),
                 ('avoid', ctypes.POINTER(Point)), ('avoid_count', ctypes.c_size_t)]
+
+
+class Piece(ctypes.Structure):
+    _fields_ = [('kind', ctypes.c_int), ('start', Point), ('end', Point),
+                ('start_heading', ctypes.c_double), ('end_heading', ctypes.c_double), ('centre', Point),
+                ('radius', ctypes.c_double), ('start_angle', ctypes.c_double), ('sweep', ctypes.c_double)]
+
+
+class Corner(ctypes.Structure):
+    _fields_ = [('point', ctypes.c_size_t), ('turn', ctypes.c_double),
+                ('room_in', ctypes.c_double), ('room_out', ctypes.c_double)]
 
 
 _library = None
@@ -50,8 +64,10 @@ def library():
                 ('blocked', ctypes.c_int, [chart, points, points, number, ctypes.POINTER(number)]),
                 ('lattice', chart, [chart, number, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]),
                 ('search', ctypes.c_int, [chart, ctypes.POINTER(Query), points, size, ctypes.POINTER(size)]),
-                ('straighten', size, [chart, points, size, number, size, points])):
-            f = getattr(lib, 'boat_route_chart_' + name)
+                ('straighten', size, [chart, points, size, number, size, points]),
+                ('round', ctypes.c_int, [points, size, ctypes.POINTER(number), size, ctypes.POINTER(Piece),
+                                         size, ctypes.POINTER(size), ctypes.POINTER(Corner)])):
+            f = getattr(lib, ('boat_route_' if name == 'round' else 'boat_route_chart_') + name)
             f.restype, f.argtypes = result, arguments
         _library = lib
     return _library
@@ -59,6 +75,20 @@ def library():
 
 def points(items):
     return (Point * len(items))(*items)
+
+
+def round_corners(items, radii):
+    """(pieces, None): lines and arcs through the points ITEMS, each corner with the first of RADII that
+    fits; or (None, the corner that none of them fits)."""
+    capacity, count, corner = max(1, 2 * len(items)), ctypes.c_size_t(), Corner()
+    pieces = (Piece * capacity)()
+    result = library().boat_route_round(points(items), len(items), (ctypes.c_double * len(radii))(*radii),
+                                        len(radii), pieces, capacity, count, corner)
+    if result == CORNER:
+        return None, corner
+    if result != ROUNDED:
+        raise ValueError(f'route rounding failed ({result})')
+    return pieces[:count.value], None
 
 
 class Chart:

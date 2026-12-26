@@ -352,11 +352,12 @@ runs them nightly, and the macOS and Linux workflows run them on manual dispatch
 release tags. See `AGENTS.md` for the module and data list.
 
 `boat_route_search` (`quick`) checks the [route search](../src/core/boat_route_search.h) on a made-up
-bay: clearances, a route round a pier, repeatable answers and refused queries.
-`boat_route_search_world` searches from Lofoten's spawn to each of its places on the loaded map and
-checks the routes against the game's collision map; it prints timings but does not judge them. In
-the worldgen lane `archipelago_exact` compares the search and the straightening with plain Python
-definitions of their answers.
+bay: clearances, a route round a pier, repeatable answers and refused queries. It also checks the
+[corner rounding](../src/core/boat_route_round.h) and the path made from it.
+`boat_route_search_world` searches from Lofoten's spawn to each of its places on the loaded map,
+rounds the corners, drives the path and checks both against the game's collision map; it prints
+timings but does not judge them. In the worldgen lane `archipelago_exact` compares the search, the
+straightening and the rounding with plain Python definitions of their answers.
 
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and

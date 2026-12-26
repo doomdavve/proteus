@@ -232,6 +232,66 @@ def plain_search(router, start, goal, thr, relax=130.0, blocked=(), relax_start=
     raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
 
 
+
+def plain_fillet(points, speed, radii=voyages.TURN_R):
+    """The definition of the answer of the native corner rounding behind voyages.fillet."""
+    n, used, cur, pieces = len(points), 0.0, points[0], []
+
+    def line_to(end):
+        if math.dist(cur, end) > 1e-6:
+            pieces.append(voyages.line_piece(cur, end, speed))
+
+    for k in range(1, n - 1):
+        p, c, q = points[k - 1], points[k], points[k + 1]
+        h = math.atan2(c[0] - p[0], -(c[1] - p[1]))
+        dh = voyages.wrap(math.atan2(q[0] - c[0], -(q[1] - c[1])) - h)
+        if abs(dh) < 1e-4:
+            line_to(c)
+            used, cur = 0.0, c
+            continue
+        room_in = math.dist(p, c) * (0.98 if k == 1 else 1.0) - used
+        room_out = math.dist(c, q) * (0.98 if k == n - 2 else 0.5)
+        r = next((r for r in radii if r * math.tan(abs(dh) / 2) <= min(room_in, room_out)), None)
+        if r is None:
+            raise RuntimeError(f'corner {k}/{n} dh={math.degrees(dh):.0f} room {room_in:.0f}/{room_out:.0f}')
+        used = r * math.tan(abs(dh) / 2)
+        forward = voyages.fwd(h)
+        arc = voyages.arc_start((c[0] - used * forward[0], c[1] - used * forward[1]), h, r, dh, speed)
+        line_to(arc.p0)
+        pieces.append(arc)
+        cur = arc.p1
+    line_to(points[-1])
+    return pieces
+
+
+class Rounding(unittest.TestCase):
+    def test_fillet(self):
+        def answer(f, pts):
+            try:
+                return [vars(p) for p in f(pts, 3.5)]
+            except RuntimeError as e:
+                return str(e)
+
+        rng, rounded, tight, straight = random.Random(12), 0, 0, 0
+        for k in range(3000):
+            pts, h = [(rng.uniform(-3000, 3000), rng.uniform(-3000, 3000))], rng.uniform(-4, 4)
+            for _ in range(rng.randint(1, 9)):
+                step = rng.uniform(8, 400) if k % 2 else 16 * rng.randint(1, 20)
+                pts.append((pts[-1][0] + step * math.sin(h), pts[-1][1] - step * math.cos(h)))
+                h += rng.choice((0.0, 5e-5, rng.uniform(-3, 3), rng.uniform(-.5, .5)))
+            want = answer(plain_fillet, pts)
+            self.assertEqual(answer(voyages.fillet, pts), want, pts)
+            tight += isinstance(want, str)
+            rounded += not isinstance(want, str) and any(p['kind'] == 'A' for p in want)
+            straight += not isinstance(want, str) and any(p['kind'] == q['kind'] == 'L'
+                                                          for p, q in zip(want, want[1:]))
+        self.assertGreater(min(rounded, tight, straight), 50)
+        there_and_back = [(0.0, 0.0), (100.0, 0.0), (0.0, 0.0)]
+        self.assertEqual(answer(voyages.fillet, there_and_back), answer(plain_fillet, there_and_back))
+        with self.assertRaises(ValueError):
+            voyages.fillet([(0.0, 0.0), (math.nan, 1.0)], 1)
+
+
 class Tables(unittest.TestCase):
     """The indexes and memos of the route planning give the answers of the plain definitions."""
 
