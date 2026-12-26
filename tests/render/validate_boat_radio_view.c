@@ -40,6 +40,13 @@ static bool check(const BoatUiFonts *fonts, int width, int height, const char *p
     int top = height - 46;
     int left = (width - 166 - BOAT_RADIO_DRAWER_WIDTH) / 2;
     bool ok = true;
+    // Compare every pixel inside the instrument face against the idle dashboard.
+    uint8_t idle[38][162 * 4];
+    int gauges = (width - 166) / 2;
+    boat_hud_draw_canvas(&canvas, hud, width, height);
+    for (int row = 0; row < 38; ++row)
+        memcpy(idle[row], image.pixels + 4 * (width * (top + row + 3) + gauges + 2),
+            sizeof(idle[row]));
     for (int frame = 0; frame <= 24; ++frame) {
         hud.radio.elapsed = frame * .01f;
         int drawer = boat_radio_view_width(hud.radio);
@@ -51,6 +58,10 @@ static bool check(const BoatUiFonts *fonts, int width, int height, const char *p
             ok = ok && drawer == frame * 6;
         memset(image.pixels, 0, 4 * width * height);
         boat_hud_draw_canvas(&canvas, hud, width, height);
+        for (int row = 0; row < 38; ++row)
+            ok = ok
+                && !memcmp(idle[row], image.pixels + 4 * (width * (top + row + 3) + gauges + 2),
+                    sizeof(idle[row]));
         int start = (width - 166 - drawer) / 2;
         for (int x = 0; x < width; ++x)
             if ((image.pixels[4 * (width * top + x) + 3] != 0)
@@ -76,7 +87,7 @@ static bool check(const BoatUiFonts *fonts, int width, int height, const char *p
                 continue;
             if (y < top || x < left || x > left + 310)
                 ok = false;
-            caption_pixels += x < left + 144 && !memcmp(pixel, &ink, 4);
+            caption_pixels += x >= gauges + 166 && !memcmp(pixel, &ink, 4);
         }
     if (path)
         ok = ok && boat_image_save_png_file(&image, path);
@@ -93,8 +104,11 @@ static bool check(const BoatUiFonts *fonts, int width, int height, const char *p
     memset(image.pixels, 0, 4 * width * height);
     boat_hud_draw_canvas(&canvas, hud, width, height);
     int last_row = 0;
+    hud.radio.elapsed = 3;
+    hud.radio.remaining = 1;
+    boat_hud_draw_canvas(&canvas, hud, width, height);
     for (int y = top + 30; y < top + 38; ++y)
-        for (int x = left + 42; x < left + 140; ++x)
+        for (int x = gauges + 166; x < left + 310; ++x)
             last_row += !memcmp(image.pixels + 4 * (width * y + x), &ink, 4);
     ok = ok && last_row > 10;
     boat_image_free(&image);

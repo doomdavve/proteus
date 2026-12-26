@@ -61,7 +61,7 @@ static void pip(BoatUiCanvas *c, float elapsed, float level)
         box(c, x, 37, 2, 3, navy);
 }
 
-enum { LINES = 4, BYTES = BOAT_RADIO_TEXT };
+enum { ROWS = 5, LINES = ROWS * 2, BYTES = BOAT_RADIO_TEXT };
 
 // Wrap on word boundaries.
 static bool wrap(const BoatUiCanvas *c, const char *text, int width, char lines[LINES][BYTES])
@@ -75,6 +75,9 @@ static bool wrap(const BoatUiCanvas *c, const char *text, int width, char lines[
             size_t word = strcspn(text, " \t\n\r");
             if (!word)
                 break;
+            // Keep the speed and its unit on one line.
+            if (word == strspn(text, "0123456789") && !strncmp(text + word, " knot", 5))
+                word += 1 + strcspn(text + word + 1, " \t\n\r");
             size_t start = used + (used != 0);
             if (start + word >= BYTES)
                 return false;
@@ -109,37 +112,50 @@ int boat_radio_view_width(BoatRadioView view)
     if (!view.text || !*view.text)
         return 0;
     float t = fmaxf(0, fminf(1, fminf(view.elapsed, view.remaining) / .24f));
-    return (int)roundf(BOAT_RADIO_DRAWER_WIDTH * t * t * (3 - 2 * t));
+    return 2 * (int)roundf((BOAT_RADIO_DRAWER_WIDTH / 2) * t * t * (3 - 2 * t));
 }
 
-void boat_radio_view_draw(BoatUiCanvas *canvas, int x, int y, int w, BoatRadioView view)
+void boat_radio_view_draw(BoatUiCanvas *canvas, int x, int y, int wing, int gap, BoatRadioView view)
 {
-    if (w < 38)
+    if (wing < 10)
         return;
     BoatUiCanvas panel = boat_ui_canvas_view(canvas, (float)x, (float)y, 1);
     BoatUiCanvas *c = &panel;
-    BoatUiThemePalette theme = boat_ui_theme_palette();
-    pip(c, view.elapsed, view.level);
-    if (w < 48)
-        return;
-    bevel(c, 38, 4, w - 41, 36, enamel);
-    bevel(c, 39, 5, w - 43, 34, navy);
-    // Long names can borrow the header row. Keep line breaks stable during travel.
-    char lines[LINES][BYTES] = { 0 };
-    if (!wrap(c, view.text, BOAT_RADIO_DRAWER_WIDTH - 48, lines))
-        strcpy(lines[LINES - 1], "...");
-    bool header = !lines[3][0];
-    if (header && w >= 78)
-        boat_ui_canvas_text(c, "CH 16", 42, 5, 10, gold);
-    if (header && w >= 102)
-        boat_ui_canvas_text(c, "PIP", 78, 5, 10, mint);
-    if (header && w >= 128)
+    if (wing >= 38)
+        pip(c, view.elapsed, view.level);
+    if (wing >= 66) {
+        boat_ui_canvas_text(c, "PIP", 42, 7, 10, mint);
+        boat_ui_canvas_text(c, "CH16", 39, 18, 10, gold);
         for (int i = 0; i < 5; ++i)
-            box(c, w - 26 + 4 * i, 10 - i, 3, i + 2,
+            box(c, 41 + 4 * i, 34 - i, 3, i + 2,
                 view.level > .2f * i ? i == 4 ? coral : mint : enamel);
-    for (int i = 0; i < LINES && lines[i][0]; ++i) {
-        if (boat_ui_canvas_text_width(c, lines[i], 10) > w - 48)
-            break;
-        boat_ui_canvas_text(c, lines[i], 42, (header ? 14 : 6) + 8 * i, 10, theme.text);
+    }
+
+    int right = wing + gap;
+    bevel(c, right + 1, 2, wing - 4, 41, enamel);
+    bevel(c, right + 2, 3, wing - 6, 39, navy);
+    if (wing < BOAT_RADIO_DRAWER_WIDTH / 2)
+        return;
+    char lines[LINES][BYTES] = { 0 };
+    if (!wrap(c, view.text, wing - 10, lines))
+        strcpy(lines[LINES - 1], "...");
+    int count = 0;
+    while (count < LINES && lines[count][0])
+        ++count;
+    // Split unusually long names across two pages, keeping the readings together.
+    int first = 0;
+    if (count > ROWS) {
+        int split = count / 2;
+        if (view.elapsed < view.remaining)
+            count = split;
+        else
+            first = split;
+    }
+    BoatColor ink = boat_ui_theme_palette().text;
+    int top = 3 + (ROWS - (count - first)) * 4;
+    for (int i = first; i < count; ++i) {
+        int w = boat_ui_canvas_text_width(c, lines[i], 10);
+        boat_ui_canvas_text(
+            c, lines[i], right + (wing - w) / 2 - 1, top + 8 * (i - first), 10, ink);
     }
 }

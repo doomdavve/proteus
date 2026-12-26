@@ -163,8 +163,9 @@ no numeric readouts or units:
 
 
 The 166x44 instrument panel sits at the bottom of the driving area, including its
-shallow shadow. During a [radio call](RADIO.md), a 144-pixel extension opens on
-the left. The combined 310x44 case stays centred. Combat and narrow layouts stack
+shallow shadow. During a [radio call](RADIO.md), the case expands by 72 pixels
+on each side. Pip appears on the left and captions on the right. The gauges stay
+in place throughout. Combat and narrow layouts stack
 the radio above the left side to keep the controls clear. The case is slightly translucent; markings
 and needles remain opaque. A three-by-five bitmap font, rasterized circles and integer
 line drawing keep every stroke on the scene's pixel grid.

@@ -12,8 +12,9 @@ typedef struct {
     float level; // Normalized voice envelope.
 } BoatRadioView;
 
-// Extra width on the left of the instruments. The combat layout stacks the radio instead.
+// Total width of the two radio sections, separated by the fixed instruments or adjacent.
 int boat_radio_view_width(BoatRadioView view);
-void boat_radio_view_draw(BoatUiCanvas *canvas, int x, int y, int width, BoatRadioView view);
+void boat_radio_view_draw(
+    BoatUiCanvas *canvas, int x, int y, int wing, int gap, BoatRadioView view);
 
 #endif

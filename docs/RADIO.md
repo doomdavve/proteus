@@ -31,11 +31,13 @@ displace the newest ambient call. Other arrivals to a full queue are rejected.
 A nonzero key suppresses duplicates while active, queued or cooling down. Place keys
 are 1–32. Manual reports share key 33.
 
-Pip opens a drawer at the left of the instrument panel. The case takes 0.24 seconds
-to expand and the same time to close. The gauges keep their size and slide right as
-the whole panel stays centred. In combat or below 310 HUD pixels wide, the drawer
-opens above the left instruments instead. Longer captions can use the channel and
-level meter row for a fourth line of text.
+The gauges stay fixed. Two 72-pixel sections open at the ends of the instrument
+panel over 0.24 seconds and close at the same speed. Pip, the channel and the signal
+meter appear on the left. The right screen shows five lines of captions and keeps
+each speed with its unit. Longer messages switch pages halfway through the call.
+In combat or below 310 HUD pixels wide, both sections sit together above the left
+instruments.
+
 A caption lasts at least four seconds or one second plus 0.45 seconds per word,
 whichever is longer. Playback extends that interval through half a second after the
 clip. Pausing stops playback and the listening clock. Fast-forward does not speed up speech.
