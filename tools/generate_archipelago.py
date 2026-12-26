@@ -729,27 +729,17 @@ class World:
             harbors.add_berths(layout,self.docks,layout['pier_indices'],self.field)
             self.harbors.append(layout)
 
+    _land_map = None
+
     def terrain_height(self, x, z):
         """Sample the baked terrain, also used by paths and resident feet."""
-        if not hasattr(self, '_land_cells'):
-            self._land_cells = {}
-            for ids, _ in self.triangles[self.water_count:self.terrain_end]:
-                points = [(-self.vertices[i][0], self.vertices[i][1], self.vertices[i][2])
-                          for i in ids]
-                for ix in range(math.floor(min(p[0] for p in points)/32),
-                                math.floor(max(p[0] for p in points)/32)+1):
-                    for iz in range(math.floor(min(p[2] for p in points)/32),
-                                    math.floor(max(p[2] for p in points)/32)+1):
-                        self._land_cells.setdefault((ix, iz), []).append(points)
-        for a, b, c in self._land_cells.get((math.floor(x/32), math.floor(z/32)), ()):
-            determinant = (b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])
-            if abs(determinant) < 1e-9:
-                continue
-            u = ((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/determinant
-            v = ((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/determinant
-            if min(u, v, 1-u-v) >= -1e-6:
-                return u*a[1]+v*b[1]+(1-u-v)*c[1]
-        return None
+        return self.land_map().height(x, z)
+
+    def land_map(self):
+        if self._land_map is None:
+            self._land_map = water_mesh.Land(self.vertices, (
+                ids for ids, _ in self.triangles[self.water_count:self.terrain_end]))
+        return self._land_map
 
     def surveyed_walk(self, route):
         """Split on terrain edges so interpolation follows the exact baked facets."""
@@ -763,20 +753,7 @@ class World:
                         t = (across*quay['side']-a[0])/dx
                         if 0 < t < 1:
                             cuts.add(t)
-            triangles = []
-            for ix in range(math.floor(min(a[0],b[0])/32), math.floor(max(a[0],b[0])/32)+1):
-                for iz in range(math.floor(min(a[1],b[1])/32), math.floor(max(a[1],b[1])/32)+1):
-                    triangles.extend(self._land_cells.get((ix,iz), ()))
-            for triangle in triangles:
-                for p,q in zip(triangle,triangle[1:]+triangle[:1]):
-                    ex,ez = q[0]-p[0],q[2]-p[2]
-                    determinant = dx*ez-dz*ex
-                    if abs(determinant) < 1e-9:
-                        continue
-                    px,pz = p[0]-a[0],p[2]-a[1]
-                    t,u = (px*ez-pz*ex)/determinant,(px*dz-pz*dx)/determinant
-                    if 0 < t < 1 and -1e-6 <= u <= 1+1e-6:
-                        cuts.add(round(t, 9))
+            cuts.update(round(t, 9) for t in self.land_map().crossings(a, b))
             for t in sorted(cuts)[:-1]:
                 x,z = a[0]+dx*t,a[1]+dz*t
                 points.append([x,self.walking_height(x,z)+.01,z])

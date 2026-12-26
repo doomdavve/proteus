@@ -1,6 +1,7 @@
-"""The native water mesh (src/worldgen/water_*.h) for the world bake."""
+"""The native water mesh and land heights (src/worldgen/water_*.h and land_map.h) for the world bake."""
 import ctypes
 import functools
+import math
 from array import array
 from itertools import chain, islice
 
@@ -29,6 +30,10 @@ class Unsound(Exception):
         self.vertex = vertex
 
 
+class Point(ctypes.Structure):
+    _fields_ = [('x', ctypes.c_double), ('z', ctypes.c_double)]
+
+
 @functools.cache
 def library():
     size, data, mesh = ctypes.c_size_t, ctypes.c_void_p, ctypes.POINTER(Mesh)
@@ -43,7 +48,11 @@ def library():
         ('water_map_create', data, [data, size, data, data, size, data, size]),
         ('water_map_destroy', None, [data]),
         ('water_map_body', ctypes.c_int64, [data, ctypes.c_double, ctypes.c_double]),
-        ('water_map_shore', ctypes.c_double, [data] + 3 * [ctypes.c_double])))
+        ('water_map_shore', ctypes.c_double, [data] + 3 * [ctypes.c_double]),
+        ('land_map_create', data, [data, size, data, size]),
+        ('land_map_destroy', None, [data]),
+        ('land_map_height', ctypes.c_double, [data] + 2 * [ctypes.c_double]),
+        ('land_map_crossings', size, [data, Point, Point, data, size])))
 
 
 def flat(triangles):
@@ -171,3 +180,33 @@ class Map:
 
     def shore(self, x, z, limit):
         return self.lib.water_map_shore(self.map, x, z, limit)
+
+
+class Land:
+    """The heights of the land FACES, facet by facet."""
+
+    def __init__(self, vertices, faces):
+        self.map = None
+        self.lib = library()
+        points, faces = mesh(vertices, faces)
+        self.map = self.lib.land_map_create(address(points), len(points) // 3, address(faces),
+                                            len(faces) // 3)
+        if not self.map:
+            raise ValueError('no map of this land')
+
+    def __del__(self):
+        if self.map:
+            self.lib.land_map_destroy(self.map)
+
+    def height(self, x, z):
+        """The height at X/Z, or None off the land."""
+        height = self.lib.land_map_height(self.map, x, z)
+        return None if math.isnan(height) else height
+
+    def crossings(self, a, b):
+        """Where the line A to B crosses edges of the land: shares of its length, in no order."""
+        a, b, shares = Point(*a), Point(*b), doubles(())
+        while (count := self.lib.land_map_crossings(self.map, a, b, address(shares), len(shares))) \
+                > len(shares):
+            shares = doubles((0,)) * count
+        return shares[:count]
