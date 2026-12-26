@@ -7,6 +7,7 @@ import ctypes
 import os
 import sys
 from array import array
+from itertools import chain, islice
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +19,20 @@ class Mesh(ctypes.Structure):
     _fields_ = [('vertices', ctypes.c_void_p), ('faces', ctypes.c_void_p), ('land', ctypes.c_void_p),
                 ('removed', ctypes.c_void_p)] + [
                     (k, ctypes.c_size_t) for k in ('vertex_count', 'face_count', 'water_count', 'removed_count')]
+
+
+class Check(ctypes.Structure):
+    _fields_ = [('shore', ctypes.c_void_p), ('body', ctypes.c_void_p), ('body_faces', ctypes.c_void_p),
+                ('shore_count', ctypes.c_size_t), ('body_count', ctypes.c_size_t),
+                ('vertex', ctypes.c_uint32), ('shared', ctypes.c_uint32)]
+
+
+class Unsound(Exception):
+    """The water of a mesh fails a check at VERTEX."""
+
+    def __init__(self, message, vertex):
+        super().__init__(message)
+        self.vertex = vertex
 
 
 _library = None
@@ -37,7 +52,14 @@ def library():
                 ('water_terrain_create', data, [data, size, data, size]),
                 ('water_terrain_destroy', None, [data]),
                 ('water_mesh_cut', ctypes.c_bool, [data, data, size, mesh]),
-                ('water_mesh_free', None, [mesh])):
+                ('water_mesh_free', None, [mesh]),
+                ('water_check', ctypes.c_int, [data, size, data, size, ctypes.POINTER(Check)]),
+                ('water_check_free', None, [ctypes.POINTER(Check)]),
+                ('water_check_slivers', size, [data, data, size, ctypes.c_double, ctypes.c_bool, data]),
+                ('water_map_create', data, [data, size, data, data, size, data, size]),
+                ('water_map_destroy', None, [data]),
+                ('water_map_body', ctypes.c_int64, [data, ctypes.c_double, ctypes.c_double]),
+                ('water_map_shore', ctypes.c_double, [data] + 3 * [ctypes.c_double])):
             f = getattr(lib, name)
             f.restype, f.argtypes = result, arguments
         _library = lib
@@ -104,3 +126,72 @@ class Terrain:
         finally:
             self.lib.water_mesh_free(mesh)
         return vertices, faces[:water], faces[water:], [self.colours[k] for k in land], removed
+
+
+def ids(rows):
+    return array('I', chain.from_iterable(rows))
+
+
+def mesh(vertices, faces):
+    """FACES and the vertices up to the last one that they use, as arrays."""
+    faces = ids(faces)
+    used = max(faces, default=-1) + 1
+    if used > len(vertices):
+        raise ValueError('a face without its vertices')
+    return doubles(chain.from_iterable(islice(vertices, used))), faces
+
+
+def check(vertices, faces):
+    """(shore edges, body of each face, faces of each body) of the water FACES, or Unsound."""
+    points, faces = mesh(vertices, faces)
+    out, lib = Check(), library()
+    try:
+        fault = lib.water_check(points.buffer_info()[0], len(points) // 3, faces.buffer_info()[0],
+                                len(faces) // 3, out)
+        if fault:
+            message = {1: f'water edge shared by {out.shared} triangles', 2: 'Unstitched shoreline',
+                       3: 'inverted or empty water triangle'}.get(fault)
+            if not message:
+                raise ValueError('no water to check')
+            raise Unsound(message, out.vertex)
+        return (tuples(read('I', out.shore, 2 * out.shore_count), 2),
+                read('I', out.body, len(faces) // 3).tolist(),
+                read('I', out.body_faces, out.body_count).tolist())
+    finally:
+        lib.water_check_free(out)
+
+
+def slivers(vertices, faces, area, as_float):
+    """For each of FACES, 1 if it covers less than AREA square metres; see water_check_slivers."""
+    points, faces = mesh(vertices, faces)
+    out = ctypes.create_string_buffer(len(faces) // 3 + 1)
+    library().water_check_slivers(points.buffer_info()[0], faces.buffer_info()[0], len(faces) // 3,
+                                  area, as_float, out)
+    return out.raw[:-1]
+
+
+class Map:
+    """Point queries on checked water. A forked worker may use its copy freely."""
+
+    def __init__(self, vertices, faces, body, shore):
+        self.map = None
+        self.lib = library()
+        points, faces = mesh(vertices, faces)
+        body, shore = array('I', body), ids(shore)
+        if len(body) != len(faces) // 3:
+            raise ValueError('one body for each face')
+        self.map = self.lib.water_map_create(
+            points.buffer_info()[0], len(points) // 3, faces.buffer_info()[0], body.buffer_info()[0],
+            len(body), shore.buffer_info()[0], len(shore) // 2)
+        if not self.map:
+            raise ValueError('no map of this water')
+
+    def __del__(self):
+        if self.map:
+            self.lib.water_map_destroy(self.map)
+
+    def body(self, x, z):
+        return self.lib.water_map_body(self.map, x, z)
+
+    def shore(self, x, z, limit):
+        return self.lib.water_map_shore(self.map, x, z, limit)

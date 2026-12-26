@@ -673,6 +673,7 @@ class LofotenBake(BakeCase):
         world = bake.AtlasWorld(22, 8, recipe=recipe)
         native.atlas_fields(world, mesh=True)
         world.plan_dressing()
+        world.terrain()               # before anything is drawn, as in a bake
         planner = world.planner
         site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
@@ -690,7 +691,6 @@ class LofotenBake(BakeCase):
         # The pack loader checks that it is flat, clear of navigation water and below a deck.
         docks = world.open_docks()
         self.assertEqual(set(docks), {*site.docks, lofoten_homestead.JETTY})
-        world.terrain()
         reached = set()
         for triangle in world.deck_sea():
             hits = {d for d in docks if all(settle.point_in_rect(planner.dock_rect(*d), -x, z, .02)

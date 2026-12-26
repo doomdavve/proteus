@@ -32,6 +32,7 @@ import archipelago_settlements as settle
 import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
+import water_mesh
 import world_pack
 import world_recipe
 import world_boulders
@@ -161,6 +162,8 @@ class MeshProblem(AssertionError):
 
 
 class AtlasWorld(gen.World):
+    _water_map = None
+
     def vertex_xz(self, i):
         v = self.vertices[i]
         return (-v[0], v[2])
@@ -825,105 +828,44 @@ class AtlasWorld(gen.World):
                                "triangles": len(self.triangles) - first}
 
     def validate(self):
-        owners = {}                    # edge (lower vertex first) -> its water triangles
-        for n, ((a, b, c), _) in enumerate(self.triangles[:self.water_count]):
-            for edge in ((a, b) if a < b else (b, a), (b, c) if b < c else (c, b),
-                         (c, a) if c < a else (a, c)):
-                if edge in owners:
-                    owners[edge].append(n)
-                else:
-                    owners[edge] = [n]
-        for edge, pair in owners.items():
-            if len(pair) > 2:
-                raise MeshProblem('water edge shared by %d triangles' % len(pair), self.vertex_xz(edge[0]))
-        self.shore_edges = [edge for edge, pair in owners.items() if len(pair) == 1]
-        degree = gen.Counter(i for edge in self.shore_edges for i in edge)
-        # Two shore loops that touch at a pinch (G2b) share a vertex pair of degree 4; an odd
-        # degree is an open shoreline.
-        for i, d in degree.items():
-            if d not in (2, 4):
-                raise MeshProblem('Unstitched shoreline', self.vertex_xz(i))
-        for ids, _ in self.triangles[:self.water_count]:
-            a, b, c = [self.vertices[i] for i in ids]
-            if not (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 1e-7:
-                raise MeshProblem('inverted or empty water triangle', self.vertex_xz(ids[0]))
-        # Water bodies of the emitted mesh. The atlas may hold lakes the boat cannot reach;
-        # they stay water, no place is put in them, and the spawn body must be the largest.
-        adjacent = {}
-        for pair in owners.values():
-            if len(pair) == 2:
-                adjacent.setdefault(pair[0], []).append(pair[1])
-                adjacent.setdefault(pair[1], []).append(pair[0])
-        self.body = [-1] * self.water_count
-        self.body_sizes = []
-        for first in range(self.water_count):
-            if self.body[first] >= 0:
-                continue
-            label = len(self.body_sizes)
-            self.body[first] = label
-            pending, size = [first], 0
-            while pending:
-                n = pending.pop()
-                size += 1
-                for m in adjacent.get(n, ()):
-                    if self.body[m] < 0:
-                        self.body[m] = label
-                        pending.append(m)
-            self.body_sizes.append(size)
+        """Check the water of the mesh and find its shore edges and bodies. The atlas may hold lakes
+        the boat cannot reach; they stay water, no place is put in them, and the spawn body must be
+        the largest."""
+        self._water_map = None
+        try:
+            self.shore_edges, self.body, self.body_sizes = water_mesh.check(
+                self.vertices, (ids for ids, _ in self.triangles[:self.water_count]))
+        except water_mesh.Unsound as problem:
+            raise MeshProblem(str(problem), self.vertex_xz(problem.vertex)) from None
 
     def drop_slivers(self, area=1e-4, float32=False):
         """Remove water triangles of under 1 cm2 (no hole: they cover nothing) and renumber."""
         # float32: the area the game sees, vertices as 32-bit floats (water.h is written so)
-        vertices = self.vertices
-        if float32:
-            layout = struct.Struct('3f')
-            vertices = [layout.unpack(layout.pack(*v)) for v in vertices]
-
-        def small(ids):
-            a, b, c = [vertices[i] for i in ids]
-            cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
-            # a thin sliver far from the origin may turn inside out in 32 bits (error ~ edge * ulp)
-            return abs(cross) < 2 * area or (float32 and cross <= 1e-7)
-        keep = [n for n, (ids, _) in enumerate(self.triangles)
-                if n >= self.water_count or not small(ids)]
-        dropped = self.water_count - sum(1 for n in keep if n < self.water_count)
+        sliver = water_mesh.slivers(self.vertices, (ids for ids, _ in self.triangles[:self.water_count]),
+                                    area, float32)
+        dropped = sum(sliver)
         self.sliver_triangles = getattr(self, 'sliver_triangles', 0) + dropped
         self.terrain_end -= dropped
         self.water_count -= dropped
-        self.triangles = [self.triangles[n] for n in keep]
+        if dropped:
+            self.triangles = [t for t, small in zip(self.triangles, sliver) if not small] \
+                + self.triangles[len(sliver):]
 
-    def water_cells(self):
-        """Water triangles per 16 m square, in mesh order: (number, its corners) for `body_at`. A
-        square holds every triangle whose bounds reach its 64 m square and that the point test can
-        accept in it: the test allows 1e-6 m2, which lets a sound triangle reach under 0.1 m beyond its
-        bounds but a near-empty sliver match anywhere along its line."""
-        if not hasattr(self, '_triangle_cells'):
-            cells = self._triangle_cells = {}
-            for n, (ids, _) in enumerate(self.triangles[:self.water_count]):
-                (ax, _, az), (bx, _, bz), (cx, _, cz) = [self.vertices[i] for i in ids]
-                ax, bx, cx = -ax, -bx, -cx
-                x0, x1, z0, z1 = min(ax, bx, cx), max(ax, bx, cx), min(az, bz, cz), max(az, bz, cz)
-                pad = 0.1 if abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) > 1e-3 else 64.0
-                item = (n, (ax, az, bx, bz, cx, cz))
-                for i in range(max(math.floor(x0 / 64) * 4, math.floor((x0 - pad) / 16)),
-                               min(math.floor(x1 / 64) * 4 + 3, math.floor((x1 + pad) / 16)) + 1):
-                    for j in range(max(math.floor(z0 / 64) * 4, math.floor((z0 - pad) / 16)),
-                                   min(math.floor(z1 / 64) * 4 + 3, math.floor((z1 + pad) / 16)) + 1):
-                        cells.setdefault((i, j), []).append(item)
-        return self._triangle_cells
+    def water_map(self):
+        """The queries below on the mesh that `validate` last checked."""
+        if self._water_map is None:
+            self._water_map = water_mesh.Map(
+                self.vertices, (ids for ids, _ in self.triangles[:self.water_count]), self.body,
+                self.shore_edges)
+        return self._water_map
 
     def body_at(self, x, z):
         """Water body label containing the point, or -1 (on land)."""
-        for n, (ax, az, bx, bz, cx, cz) in self.water_cells().get(
-                (math.floor(x / 16), math.floor(z / 16)), ()):
-            p = (bx - ax) * (z - az) - (bz - az) * (x - ax)
-            q = (cx - bx) * (z - bz) - (cz - bz) * (x - bx)
-            if p >= -1e-6 and q >= -1e-6:
-                if (ax - cx) * (z - cz) - (az - cz) * (x - cx) >= -1e-6:
-                    return self.body[n]
-            if p <= 1e-6 and q <= 1e-6 and (ax - cx) * (z - cz) - (az - cz) * (x - cx) <= 1e-6:
-                return self.body[n]
-        return -1
+        return self.water_map().body(x, z)
+
+    def shore_distance(self, x, z, limit=64):
+        """Metres to the nearest shore segment, at most LIMIT (64 or less)."""
+        return self.water_map().shore(x, z, limit)
 
     def build(self, geography=False, planner=None):
         """Dress and mesh the world. PLANNER: the plan of a world that differs in `ribbon` only, which
@@ -1135,57 +1077,6 @@ class AtlasWorld(gen.World):
         return out
 
     # --- shore distance on the emitted mesh -----------------------------------------------
-    def shore_segments(self):
-        if not hasattr(self, '_segments'):
-            self._segments = {}
-            for a, b in self.shore_edges:
-                p, q = self.vertices[a], self.vertices[b]
-                p, q = (-p[0], p[2]), (-q[0], q[2])
-                for cx in range(math.floor(min(p[0], q[0]) / 64) - 1,
-                                math.floor(max(p[0], q[0]) / 64) + 2):
-                    for cz in range(math.floor(min(p[1], q[1]) / 64) - 1,
-                                    math.floor(max(p[1], q[1]) / 64) + 2):
-                        self._segments.setdefault((cx, cz), []).append((p, q))
-        return self._segments
-
-    def near_shore(self, reach):
-        """The shore segments of `shore_segments` within REACH metres of each 16 m square: their
-        first end, direction and squared length."""
-        if not hasattr(self, '_near_shore'):
-            self._near_shore = {}
-        cells = self._near_shore.get(reach)
-        if cells is None:
-            cells = self._near_shore[reach] = {}
-            for a, b in self.shore_edges:
-                (px, _, pz), (qx, _, qz) = self.vertices[a], self.vertices[b]
-                px, qx = -px, -qx
-                dx, dz = qx - px, qz - pz
-                item = (px, pz, dx, dz, dx * dx + dz * dz)
-                x0, x1, z0, z1 = min(px, qx), max(px, qx), min(pz, qz), max(pz, qz)
-                for i in range(math.floor((x0 - reach - .01) / 16), math.floor((x1 + reach + .01) / 16) + 1):
-                    for j in range(math.floor((z0 - reach - .01) / 16),
-                                   math.floor((z1 + reach + .01) / 16) + 1):
-                        cells.setdefault((i, j), []).append(item)
-        return cells
-
-    def shore_distance(self, x, z, limit=64):
-        """Metres to the nearest shore segment, at most LIMIT (64 or less)."""
-        best, square = limit, limit * limit * 1.0000001   # over best squared: only then is it compared exactly
-        for px, pz, dx, dz, length in self.near_shore(8 if limit <= 8 else 64).get(
-                (math.floor(x / 16), math.floor(z / 16)), ()):
-            ox, oz = x - px, z - pz
-            t = (ox * dx + oz * dz) / length
-            if t > 0:
-                if t > 1:
-                    t = 1
-                ox -= t * dx
-                oz -= t * dz
-            if ox * ox + oz * oz < square:
-                d = math.hypot(ox, oz)
-                if d < best:
-                    best, square = d, d * d * 1.0000001 + 1e-30
-        return best
-
     def to_sim(self, gx, gy):
         return -(gx - self.ox) * CELL, (self.oy - gy) * CELL
 

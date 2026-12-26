@@ -362,6 +362,10 @@ rounds the corners, drives the path and checks both against the game's collision
 the ways in and out of every berth and voyages between berths; it prints timings but does not judge them. In the worldgen lane `archipelago_exact` compares the search, the
 straightening, the rounding, the hull checks, the docking and the voyages with plain Python definitions of their answers.
 
+`water_mesh` (`quick`) cuts docks from a made-up sea with the native
+[water mesh](PROCEDURAL_WORLD.md#water-mesh) and checks its area, shore, bodies and point queries.
+`archipelago_exact` compares the same code with plain Python definitions.
+
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks

@@ -215,8 +215,12 @@ the indexed mesh, for every bake and any grid. It cuts the docks from the water,
 edge where another face has a vertex (an unsplit edge would read as shore), reflects X, rounds to four
 decimal places and numbers the vertices. The uncut terrain serves every rebuild of a bake with other
 docks. The bake loads the shared library `water_mesh` through [water_mesh.py](../tools/water_mesh.py),
-from `build/` or the path in `PROTEUS_WATER_MESH`. Python decides where the docks go. The game does not
-use it yet.
+from `build/` or the path in `PROTEUS_WATER_MESH`.
+[water_check](../src/worldgen/water_check.h) then finds the shore edges and the separate bodies of water
+of an atlas bake, or says where the mesh is unsound, and finds slivers to drop.
+[water_map](../src/worldgen/water_map.h) answers which body of water holds a point and how far the shore
+is; the site, berth and voyage checks ask it. Python decides where the docks go, and which sites to
+give up when a check fails. The game does not use this code yet.
 
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*

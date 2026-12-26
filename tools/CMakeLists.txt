@@ -29,7 +29,8 @@ endfunction()
 set(route_core ${PROJECT_SOURCE_DIR}/src/core/boat_route)
 add_bake_library(route_search ${route_core}_search.c ${route_core}_round.c ${route_core}_harbour.c
   ${route_core}_voyage.c ${route_core}_path.c ${route_core}_arc.c ${route_core}_leg.c)
-add_bake_library(water_mesh ${PROJECT_SOURCE_DIR}/src/worldgen/water_mesh.c)
+set(worldgen ${PROJECT_SOURCE_DIR}/src/worldgen)
+add_bake_library(water_mesh ${worldgen}/water_mesh.c ${worldgen}/water_check.c ${worldgen}/water_map.c)
 
 add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)
 target_include_directories(proteus_review_sdl_host PUBLIC ${PROJECT_SOURCE_DIR})

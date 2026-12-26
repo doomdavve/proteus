@@ -11,6 +11,7 @@ import heapq
 import json
 import math
 import random
+import struct
 import sys
 import tempfile
 import types
@@ -576,6 +577,12 @@ class Tables(unittest.TestCase):
             self.assertEqual(self.router.first_below(p, q, 20), want)
 
     def test_shore_distance_and_body(self):
+        def segment(p, a, b):
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            t = max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz)))
+            ox, oz = p[0] - a[0] - t * dx, p[1] - a[1] - t * dz
+            return math.sqrt(ox * ox + oz * oz)
+
         world, rng = self.world, random.Random(9)
         shore = [[(-world.vertices[i][0], world.vertices[i][2]) for i in edge] for edge in world.shore_edges]
         triangles = [[(-world.vertices[i][0], world.vertices[i][2]) for i in ids] for ids, _ in world.triangles]
@@ -583,7 +590,7 @@ class Tables(unittest.TestCase):
         sliver = [(100.0, z) for z in (70.0, 100.0, 130.0, 189.0, 250.0)]
         for x, z in self.points(60, 1) + near + sliver + [p for p, _ in rng.sample(shore, 20)]:
             for limit in (8, 60, 64):
-                want = min([limit] + [gen.segment_distance((x, z), p, q) for p, q in shore])
+                want = min([limit] + [segment((x, z), p, q) for p, q in shore])
                 self.assertEqual(world.shore_distance(x, z, limit), want)
             body = -1
             for n, pts in enumerate(triangles):
@@ -817,6 +824,80 @@ class WaterMesh(unittest.TestCase):
             split += len(got[1]) - len(raw(terrain.water))
             taken += len(got[4])
         self.assertGreater(min(split, taken), 500)
+
+    def plain_check(self, vertices, faces):
+        owners = {}
+        for n, (a, b, c) in enumerate(faces):
+            for edge in ((a, b), (b, c), (c, a)):
+                owners.setdefault(tuple(sorted(edge)), []).append(n)
+        for edge, pair in owners.items():
+            if len(pair) > 2:
+                return f'water edge shared by {len(pair)} triangles', edge[0]
+        shore = [edge for edge, pair in owners.items() if len(pair) == 1]
+        for i, degree in collections.Counter(i for edge in shore for i in edge).items():
+            if degree not in (2, 4):
+                return 'Unstitched shoreline', i
+        for a, b, c in faces:
+            p, q, r = vertices[a], vertices[b], vertices[c]
+            if not (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 1e-7:
+                return 'inverted or empty water triangle', a
+        beside, body, sizes = {}, [-1] * len(faces), []
+        for pair in owners.values():
+            for n in pair:
+                beside.setdefault(n, []).extend(pair)
+        for first in range(len(faces)):
+            if body[first] < 0:
+                body[first], pending, size = len(sizes), [first], 0
+                while pending:
+                    size += 1
+                    for m in beside[pending.pop()]:
+                        if body[m] < 0:
+                            body[m] = len(sizes)
+                            pending.append(m)
+                sizes.append(size)
+        return shore, body, sizes
+
+    def test_checks(self):
+        def answer(vertices, faces):
+            try:
+                return water_mesh.check(vertices, faces)
+            except water_mesh.Unsound as problem:
+                return str(problem), problem.vertex
+        kinds, terrain = collections.Counter(), Islet(1).uncut_terrain()
+        for seed in range(60):
+            rng = random.Random(seed)
+            world = Islet(1)
+            for _ in range(seed % 5):
+                x, z, a = rng.uniform(-170, 170), rng.uniform(-170, 170), rng.uniform(0, 7)
+                world.docks.append(((x, z), (x + 90 * math.cos(a), z + 90 * math.sin(a))))
+            vertices, faces, *_ = terrain.cut(world.dock_cutters())
+            if seed % 3 == 1:                               # punch holes and part the water
+                faces = [f for f in faces if rng.random() > .05 and abs(vertices[f[0]][0] - 128) > 20]
+            elif seed % 3 == 2:
+                f = rng.randrange(len(faces))
+                faces.append(faces[f] if seed % 2 else (faces[f][0], len(vertices), len(vertices) + 1))
+                vertices += [(900.0, 0.0, 900.0), (900.0, 0.0, 901.0)]
+            want = self.plain_check(vertices, faces)
+            self.assertEqual(answer(vertices, faces), want, seed)
+            kinds[want[0] if len(want) == 2 else len(want[2]) > 1] += 1
+            for area, as_float in ((1e-4, False), (1e-4, True), (3, False)):
+                sliver = []
+                for ids in faces:
+                    a, b, c = (vertices[i] for i in ids)
+                    if as_float:
+                        a, b, c = ([struct.unpack('f', struct.pack('f', v))[0] for v in p] for p in (a, b, c))
+                    cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
+                    sliver.append(abs(cross) < 2 * area or (as_float and cross <= 1e-7))
+                self.assertEqual(list(water_mesh.slivers(vertices, faces, area, as_float)), sliver)
+                kinds[area, as_float] += sum(sliver)
+        for kind in (True, False, 'Unstitched shoreline', 'inverted or empty water triangle', (3, False)):
+            self.assertGreater(kinds[kind], 0, (kind, kinds))
+        self.assertTrue(any('shared' in str(kind) for kind in kinds), kinds)
+        square = [(0, 0, 0), (0, 0, 9), (9, 0, 9), (9, 0, 0)]
+        self.assertEqual(answer(square, [(0, 1, 2), (0, 3, 2)]), self.plain_check(square, [(0, 1, 2), (0, 3, 2)]))
+        for faces in ([], [(0, 1, 4)]):
+            with self.assertRaises(ValueError):
+                water_mesh.check(square, faces)
 
     def test_rounds_like_python(self):
         rng = random.Random(4)
