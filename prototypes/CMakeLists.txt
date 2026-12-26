@@ -15,7 +15,8 @@ foreach(dir ${proteus_prototype_dirs})
   add_executable(prototype_${name} EXCLUDE_FROM_ALL ${sources})
   target_include_directories(prototype_${name} PRIVATE ${PROJECT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/apps)
-  target_link_libraries(prototype_${name} PRIVATE proteus_review_sdl_host proteus_boat_session)
+  target_link_libraries(prototype_${name} PRIVATE proteus_review_sdl_host proteus_boat_session
+    proteus_sdl_audio proteus_boat_audio proteus_host_clock)
   target_compile_options(prototype_${name} PRIVATE ${PROTEUS_WARNINGS})
   add_dependencies(prototype_${name} proteus_assets)
 endforeach()
