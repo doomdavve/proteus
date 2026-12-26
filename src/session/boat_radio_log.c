@@ -1,5 +1,6 @@
 #include "session/boat_radio_log.h"
 
+#include "core/boat_clock.h"
 #include "core/boat_generated_world.h"
 
 #include <math.h>
@@ -67,7 +68,10 @@ static BoatRadioMessage report(const char *place, float speed, float hour)
     double wrapped = isfinite(hour) ? fmod(hour, 24) : 12;
     if (wrapped < 0)
         wrapped += 24;
-    unsigned minutes = (unsigned)(wrapped * 60) % 1440;
+    // Recover the clock tick before truncating to minutes. A float hour can land
+    // just below the minute it represents (e.g. 12:01).
+    unsigned local_tick = (unsigned)round(wrapped * BOAT_HOUR_TICKS);
+    unsigned minutes = local_tick * 60 / BOAT_HOUR_TICKS % 1440;
     unsigned h = minutes / 60, min = minutes % 60;
     unsigned knots = (unsigned)roundf(fminf(999, fmaxf(0, speed * 1.94384449f)));
     const char *unit = knots == 1 ? "knot" : "knots";

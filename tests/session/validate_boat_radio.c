@@ -1,9 +1,12 @@
 #include "session/boat_radio_log.h"
 
 #include "core/boat_archipelago.h"
+#include "core/boat_clock.h"
+#include "scenery/boat_world_pack.h"
 
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 static void queue(void)
@@ -79,8 +82,47 @@ static void approaches(void)
     assert(boat_radio_update(&r, 0)->coalesce_key == 1);
 }
 
-int main(void)
+static void clock_boundaries(void)
 {
+    const unsigned step = BOAT_HOUR_TICKS / 60;
+    for (unsigned boundary = step; boundary <= 24 * BOAT_HOUR_TICKS; boundary += step) {
+        for (unsigned tick = boundary - 1; tick <= boundary + 1; ++tick) {
+            unsigned local = boat_local_tick(tick);
+            unsigned minutes = local * 60 / BOAT_HOUR_TICKS;
+            char expected[16];
+            snprintf(expected, sizeof(expected), "%02u:%02u", minutes / 60, minutes % 60);
+            BoatRadio r = { 0 };
+            assert(boat_radio_report(&r, 0, (float)local / BOAT_HOUR_TICKS, 0));
+            const BoatRadioMessage *m = boat_radio_update(&r, 0);
+            assert(m && strstr(m->text, expected));
+            if (tick == step)
+                assert(strstr(m->spoken_text, "twelve oh one p.m."));
+        }
+    }
+}
+
+static void arrivals(const BoatGeneratedWorld *world)
+{
+    assert(world->place_count > 0);
+    for (size_t i = 0; i < world->place_count; ++i) {
+        const BoatArchipelagoPlace *p = &world->places[i];
+        BoatRadio r = { 0 };
+        boat_radio_arrivals(&r, world->map, p->position, 0, 0, 0);
+        const BoatRadioMessage *m = boat_radio_update(&r, 0);
+        assert(m && strstr(m->text, p->name));
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2) {
+        static BoatWorldPack pack;
+        assert(boat_world_pack_load(&pack, argv[1], NULL));
+        arrivals(&pack.world);
+        assert(boat_world_pack_leave(&pack));
+        return 0;
+    }
+    clock_boundaries();
     queue();
     approaches();
     BoatRadio r = { 0 };
@@ -88,12 +130,6 @@ int main(void)
     assert(!boat_radio_update(&r, 0));
     assert(boat_radio_report(&r, 10, NAN, 0));
     assert(strstr(boat_radio_update(&r, 0)->text, "12:00, 19 knots."));
-    for (size_t i = 0; i < boat_archipelago_world.place_count; ++i) {
-        const BoatArchipelagoPlace *p = &boat_archipelago_world.places[i];
-        r = (BoatRadio) { 0 };
-        boat_radio_arrivals(&r, boat_archipelago_world.map, p->position, 0, 0, 0);
-        const BoatRadioMessage *m = boat_radio_update(&r, 0);
-        assert(m && strstr(m->text, p->name));
-    }
+    arrivals(&boat_archipelago_world);
     return 0;
 }

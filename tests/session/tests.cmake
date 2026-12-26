@@ -46,3 +46,6 @@ target_link_libraries(validate_boat_radio PRIVATE proteus_boat_session)
 target_compile_options(validate_boat_radio PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_radio COMMAND validate_boat_radio)
 set_tests_properties(boat_radio PROPERTIES LABELS "core;cpu;quick")
+add_test(NAME boat_radio.lofoten COMMAND validate_boat_radio
+  ${PROJECT_SOURCE_DIR}/assets/worlds/lofoten/world.pack)
+set_tests_properties(boat_radio.lofoten PROPERTIES LABELS "core;cpu")
