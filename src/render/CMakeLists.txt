@@ -13,6 +13,7 @@ add_library(proteus_scene STATIC
   boat_hud.c boat_hud.h
   boat_minimap.c boat_minimap.h
   boat_presentation.c boat_presentation.h
+  boat_radio_view.c boat_radio_view.h
   boat_screen_layout.c boat_screen_layout.h
   boat_skin.c boat_skin.h
   boat_ui_canvas.c boat_ui_canvas.h

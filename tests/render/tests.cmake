@@ -221,3 +221,10 @@ if(PROTEUS_GPU_TESTS)
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     PASS_REGULAR_EXPRESSION "gpu_sdl_window=ok")
 endif()
+
+add_executable(validate_boat_radio_view tests/render/validate_boat_radio_view.c)
+target_link_libraries(validate_boat_radio_view PRIVATE proteus_scene)
+target_compile_options(validate_boat_radio_view PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_radio_view COMMAND validate_boat_radio_view)
+set_tests_properties(boat_radio_view PROPERTIES LABELS "cpu;quick"
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
