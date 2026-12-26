@@ -9,6 +9,24 @@ add_executable(terrain_bake terrain_bake.c)
 target_link_libraries(terrain_bake PRIVATE proteus_worldgen)
 target_compile_options(terrain_bake PRIVATE ${PROTEUS_WARNINGS})
 
+# The core route search and voyage planning for the Python world bake (tools/route_search.py loads it).
+set(route_core ${PROJECT_SOURCE_DIR}/src/core/boat_route)
+add_library(route_search SHARED ${route_core}_search.c ${route_core}_round.c ${route_core}_harbour.c
+  ${route_core}_voyage.c ${route_core}_path.c ${route_core}_arc.c ${route_core}_leg.c)
+target_include_directories(route_search PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_options(route_search PRIVATE ${PROTEUS_WARNINGS}
+  $<$<AND:$<CONFIG:Debug>,$<C_COMPILER_ID:AppleClang,Clang,GNU>>:-O2>) # Bakes search a lot.
+if(PROTEUS_SANITIZED) # Python cannot load a sanitized library; the C test covers that build.
+  target_compile_options(route_search PRIVATE -fno-sanitize=all)
+  target_link_options(route_search PRIVATE -fno-sanitize=all)
+endif()
+set_target_properties(route_search PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if(NOT APPLE AND NOT MSVC)
+  target_link_libraries(route_search PRIVATE m)
+endif()
+
 
 add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)
 target_include_directories(proteus_review_sdl_host PUBLIC ${PROJECT_SOURCE_DIR})

@@ -165,6 +165,7 @@ CTest lane. `cmake/CI.cmake` selects fast boat handling, codec/session protocol,
 Lua descriptor/state/catalog, room-package, cargo, save/file/input and lighting checks.
 It also selects `saltvik` for fishing decisions and `terrain_field` for native terrain,
 source/library boundaries and one basin plus one mapped CPU asset-loading capture.
+`boat_route_search` runs the native route planner on a made-up map on every native platform.
 Only quick cases from the selected validator families are promoted. The guard rejects fewer
 than 50 or more than 150 checks, missing essential checks, and disabled/GPU/exhaustive cases.
 Its own test covers those failure paths. The local preset's ten-second timeout is CTest's
@@ -350,6 +351,16 @@ The `full` preset and release tool skip these cases. Both `full` and `quick` kee
 `archipelago_shipped` hash check. Plain `ctest` runs all the bakes. The macOS workflow
 runs them nightly, and the macOS and Linux workflows run them on manual dispatch and
 release tags. See `AGENTS.md` for the module and data list.
+
+`boat_route_search` (`quick`) checks the [route search](../src/core/boat_route_search.h) on a made-up
+bay: clearances, a route round a pier, repeatable answers and refused queries. It also checks the
+[corner rounding](../src/core/boat_route_round.h) and the path made from it, and the
+[hull checks and docking](../src/core/boat_route_harbour.h) beside the pier, and
+[voyages](../src/core/boat_route_voyage.h) round it.
+`boat_route_search_world` searches from Lofoten's spawn to each of its places on the loaded map,
+rounds the corners, drives the path and checks both against the game's collision map, as well as
+the ways in and out of every berth and voyages between berths; it prints timings but does not judge them. In the worldgen lane `archipelago_exact` compares the search, the
+straightening, the rounding, the hull checks, the docking and the voyages with plain Python definitions of their answers.
 
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and

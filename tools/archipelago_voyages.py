@@ -11,23 +11,18 @@ so the forward vector is (sin h, -cos h) and the right vector (cos h, sin h). A 
 forward only: it leaves a berth bow first and returns bow first, so docking is a sweeping arc in
 from the open side (no reversing).
 """
-import heapq
+import ctypes
 import math
 
 import archipelago_settlements as settle
+import route_search
 
 TICKS = 120
-LEAD_MIN = 8.0   # straight metres the docking arcs keep clear before/after
-LEADS = (110.0, 80.0, 55.0, 36.0, 22.0, 14.0, 8.0)                     # straight metres kept clear before and after a docking arc
 PIECES = 96                    # BOAT_ROUTE_PATH_PIECES
 ROUTE_CLEAR = 22.0             # centreline distance to shore on open legs (hull radius 10 + 12)
-STEP = 16                      # routing lattice, metres
-WEIGHT = 1.35                  # of the distance to the goal in the route search
+STEP = 16                      # routing lattice, metres (BOAT_ROUTE_SEARCH_STEP)
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
 SPEEDS = {'ferry': 10.0, 'fishing': 4.6, 'leisure': 7.0}
-POINT_CLEAR_M = 0.15           # hull outline points keep this far from the shore (the C validator asks for 0)
-NEAR_M = 45                    # resting hulls farther off along an axis cannot touch a sweeping hull
-TURN_R = [60, 40, 28, 20, 14, 10, 7]  # fillet radii tried in turn
 
 
 def wrap(a):
@@ -85,159 +80,34 @@ def arc_start(pos, h0, radius, dh, speed):
     return Piece('A', pos, end, h0, wrap(h0 + dh), centre, radius, a0, dh, speed=speed)
 
 
-def arc_end(pos, h1, radius, dh, speed):
-    """Arc ending at POS heading H1 after turning by DH."""
-    s = 1 if dh > 0 else -1
-    a1 = math.atan2(-s * math.sin(h1), -s * math.cos(h1))
-    centre = (pos[0] - radius * math.cos(a1), pos[1] - radius * math.sin(a1))
-    a0 = a1 - dh
-    start = (centre[0] + radius * math.cos(a0), centre[1] + radius * math.sin(a0))
-    return Piece('A', start, pos, wrap(h1 - dh), h1, centre, radius, a0, dh, speed=speed)
-
-
 class Router:
-    """Routing on a clearance grid: metres from each spawn-water cell to the nearest shore, built
-    once (shore segments stamped into CELL-metre cells, flood fill for the water, chamfer
-    distances). `clear` is a table lookup; the exact hull sweeps verify finished paths."""
-    CELL = 8.0
+    """Routes through the body of water around ORIGIN. The clearance chart, the search and the
+    straightening are native code that the game shares (`route_search`, src/core/boat_route_search.c);
+    the exact hull sweeps verify finished paths."""
 
     def __init__(self, world, hulls, origin=(0.0, 0.0)):
         self.w = world
         self.hulls = hulls
-        self.origin = origin     # a point of the water body the router floods from
-        b = world.bounds
-        self.x0, self.z0 = b[0], b[1]
-        self.nx = int((b[2] - b[0]) / self.CELL) + 1
-        self.nz = int((b[3] - b[1]) / self.CELL) + 1
-        self.exact = {}
         self.lattice = {}        # clearance -> base lattice
-        self.links = {}          # clearance -> (open cells, moves per cell), see astar_links
-        self.distances = []      # lattice distances, see astar_heuristic
         self.budget = None       # route searches left for the current trip (None: unlimited); deterministic
-        self.build_grid()
+        flat = [(-x, z) for x, _, z in world.vertices]
+        self.chart = route_search.Chart(
+            world.bounds, [(flat[a], flat[b]) for a, b in world.shore_edges],
+            [[flat[i] for i in ids] for ids, _ in world.triangles[:world.water_count]], origin)
+        self.clear = self.chart.clear     # metres to the shore (60 at most), -1 on land
 
-    def build_grid(self):
-        nx, nz, C = self.nx, self.nz, self.CELL
-        wall = bytearray(nx * nz)
-        for segs in self.w.shore_segments().values():
-            for p, q in segs:
-                n = max(1, int(math.dist(p, q) / 2.0))
-                for i in range(n + 1):
-                    x = p[0] + (q[0] - p[0]) * i / n
-                    z = p[1] + (q[1] - p[1]) * i / n
-                    ix, iz = int((x - self.x0) / C), int((z - self.z0) / C)
-                    if 0 <= ix < nx and 0 <= iz < nz:
-                        wall[iz * nx + ix] = 1
-        sx, sz = int((self.origin[0] - self.x0) / C), int((self.origin[1] - self.z0) / C)
-        water = bytearray(nx * nz)
-        stack = [sz * nx + sx]
-        water[stack[0]] = 1
-        while stack:
-            c = stack.pop()
-            ix, iz = c % nx, c // nx
-            for n in ((c - 1) if ix else -1, (c + 1) if ix < nx - 1 else -1,
-                      (c - nx) if iz else -1, (c + nx) if iz < nz - 1 else -1):
-                if n >= 0 and not water[n] and not wall[n]:
-                    water[n] = 1
-                    stack.append(n)
-        INF = 1e9
-        d = [0.0 if (wall[i] or not water[i]) else INF for i in range(nx * nz)]
-        a, dg = C, C * 1.4142
-        for iz in range(nz):
-            row = iz * nx
-            for ix in range(nx):
-                i = row + ix
-                v = d[i]
-                if v == 0.0:
-                    continue
-                if ix and d[i - 1] + a < v:
-                    v = d[i - 1] + a
-                if iz:
-                    if d[i - nx] + a < v:
-                        v = d[i - nx] + a
-                    if ix and d[i - nx - 1] + dg < v:
-                        v = d[i - nx - 1] + dg
-                    if ix < nx - 1 and d[i - nx + 1] + dg < v:
-                        v = d[i - nx + 1] + dg
-                d[i] = v
-        for iz in range(nz - 1, -1, -1):
-            row = iz * nx
-            for ix in range(nx - 1, -1, -1):
-                i = row + ix
-                v = d[i]
-                if v == 0.0:
-                    continue
-                if ix < nx - 1 and d[i + 1] + a < v:
-                    v = d[i + 1] + a
-                if iz < nz - 1:
-                    if d[i + nx] + a < v:
-                        v = d[i + nx] + a
-                    if ix < nx - 1 and d[i + nx + 1] + dg < v:
-                        v = d[i + nx + 1] + dg
-                    if ix and d[i + nx - 1] + dg < v:
-                        v = d[i + nx - 1] + dg
-                d[i] = v
-        # Cell centres sit up to half a diagonal from the shore line: report conservatively.
-        self.grid = [(-1.0 if not water[i] else max(0.0, d[i] - 4.0)) for i in range(nx * nz)]
-
-    def clear(self, x, z):
-        """Metres to the shore (60 at most), -1 on land. The grid decides far from shore; within
-        FAR metres of it the exact shore distance is used (memoised on a 1 m lattice, 0.7 m
-        conservative)."""
-        ix, iz = int((x - self.x0) / self.CELL), int((z - self.z0) / self.CELL)
-        if not (0 <= ix < self.nx and 0 <= iz < self.nz):
-            return -1.0
-        g = self.grid[iz * self.nx + ix]
-        if g < 0:
-            return -1.0
-        if g > 48.0:
-            return min(g - 11.0, 60.0)
-        key = (round(x), round(z))
-        v = self.exact.get(key)
-        if v is None:
-            v = self.exact[key] = (self.w.shore_distance(key[0], key[1], 60)
-                                   if self.w.body_at(key[0], key[1]) >= 0 else -1.0)
-        return v - 0.7 if v >= 0 else -1.0
-
-    def first_below(self, p, q, thr, start=0, step=6.0):
-        """The first sample of the segment P-Q, from number START on, where `clear` is under THR, as
-        (number, clearance), or None. The loop is `clear` written out: it runs tens of millions of times."""
-        (px, pz), n = p, max(1, int(math.dist(p, q) / step))
-        dx, dz, x0, z0, cell, nx, nz, grid = (q[0] - px, q[1] - pz, self.x0, self.z0, self.CELL, self.nx,
-                                              self.nz, self.grid)
-        exact = self.exact
-        for i in range(start, n + 1):
-            x, z = px + dx * i / n, pz + dz * i / n
-            ix, iz = int((x - x0) / cell), int((z - z0) / cell)
-            if not (0 <= ix < nx and 0 <= iz < nz):
-                v = -1.0
-            else:
-                g = grid[iz * nx + ix]
-                if g > 48.0:
-                    v = min(g - 11.0, 60.0)
-                elif g < 0:
-                    v = -1.0
-                else:
-                    v = exact.get((round(x), round(z)))
-                    if v is None:
-                        v = self.clear(x, z)
-                    else:
-                        v = v - 0.7 if v >= 0 else -1.0
-            if v < thr:
-                return i, v
-        return None
+    def first_below(self, p, q, thr):
+        """The first sample of the segment P-Q, 6 m apart, where `clear` is under THR, as (number,
+        clearance), or None."""
+        return self.chart.blocked(p, q, thr)
 
     def base_lattice(self, thr):
         """(cells, x0, z0, columns, rows): the routing lattice, 1 where a point keeps THR from shore."""
-        b = self.w.bounds
-        x0, z0 = b[0] + 40, b[1] + 40
-        nxl, nzl = int((b[2] - b[0] - 80) / STEP) + 1, int((b[3] - b[1] - 80) / STEP) + 1
         base = self.lattice.get(thr)
         if base is None:
-            base = self.lattice[thr] = bytearray(
-                1 if self.clear(x0 + i * STEP, z0 + j * STEP) >= thr else 0
-                for j in range(nzl) for i in range(nxl))
-        return base, x0, z0, nxl, nzl
+            base = self.lattice[thr] = self.chart.lattice(thr)
+        cells, nxl, nzl = base
+        return cells, self.w.bounds[0] + 40, self.w.bounds[1] + 40, nxl, nzl
 
     def reach(self, start, thr=ROUTE_CLEAR, apron=130.0):
         """The lattice cells joined to START through water of clearance THR; cells within APRON metres
@@ -274,202 +144,34 @@ class Router:
         _, x0, z0, _, _ = self.base_lattice(thr)
         return (round((p[0] - x0) / STEP), round((p[1] - z0) / STEP))
 
-    def astar_links(self, thr):
-        """The routing lattice of THR for `astar`: (open, links). Cell (i, j) has the number
-        (i + 1) * (rows + 2) + j + 1, so numbers order as (i, j) pairs do and a closed border needs no
-        range checks. OPEN is 1 for the cells of the base lattice; LINKS caches their moves."""
-        found = self.links.get(thr)
-        if found is None:
-            base, _, _, nxl, nzl = self.base_lattice(thr)
-            column = b'\0' * (nzl + 2)
-            cells = bytearray(column + b''.join(b'\0' + bytes(base[i::nxl]) + b'\0' for i in range(nxl))
-                              + column)
-            found = self.links[thr] = (cells, [None] * len(cells))
-        return found
-
-    def astar_heuristic(self, g):
-        """WEIGHT * lattice distance to the cell G, for every cell number (see `astar_links`)."""
-        _, _, _, nxl, nzl = self.base_lattice(ROUTE_CLEAR)
-        if not self.distances:
-            for di in range(nxl):
-                half = [WEIGHT * math.hypot(di, dj) for dj in range(nzl)]
-                self.distances.append(half[:0:-1] + half)
-        out = [0.0] * (nzl + 2)
-        for i in range(nxl):
-            out.append(0.0)
-            out += self.distances[abs(g[0] - i)][nzl - 1 - g[1]:2 * nzl - 1 - g[1]]
-            out.append(0.0)
-        return out + [0.0] * (nzl + 2)
-
     def astar(self, start, goal, thr=ROUTE_CLEAR, relax=130.0, blocked=(), relax_start=None,
               relax_goal=None):
         """Cell path from START to GOAL through water of centreline clearance THR; a point within
         RELAX metres of either end accepts a smaller clearance (the harbour apron). RELAX_START and
         RELAX_GOAL override it per end (0: that end has no apron)."""
-        if self.budget is not None:
-            self.budget -= 1
-            if self.budget < 0:
-                raise RuntimeError('route search budget spent')
-        rs = relax if relax_start is None else relax_start
-        rg = relax if relax_goal is None else relax_goal
-        base, x0, z0, nxl, nzl = self.base_lattice(thr)
-        shared_cells, shared_links = self.astar_links(thr)
-        cells = bytearray(shared_cells)
-        stride = nzl + 2
+        result, path = self.chart.search(start, goal, thr, relax if relax_start is None else relax_start,
+                                         relax if relax_goal is None else relax_goal, blocked)
+        if result in (route_search.START, route_search.GOAL):
+            raise RuntimeError(f'route end not clear {start if result == route_search.START else goal}')
+        if result == route_search.NONE:
+            raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
+        return path
 
-        def cell(p):
-            return (round((p[0] - x0) / STEP), round((p[1] - z0) / STEP))
-
-        changed = []
-        for end, r in ((start, rs), (goal, rg)):       # the aprons open cells, the blocked points close them
-            reach = int(r / STEP) + 2
-            ci, cj = cell(end)
-            for i in range(max(0, ci - reach), min(nxl, ci + reach + 1)):
-                for j in range(max(0, cj - reach), min(nzl, cj + reach + 1)):
-                    n = (i + 1) * stride + j + 1
-                    if not cells[n]:
-                        x, z = x0 + i * STEP, z0 + j * STEP
-                        if math.dist((x, z), end) < r and self.clear(x, z) >= 4.0:
-                            cells[n] = 1
-                            changed.append(n)
-        for q in blocked:
-            ci, cj = cell(q)
-            for di in range(-2, 3):
-                for dj in range(-2, 3):
-                    i, j = ci + di, cj + dj
-                    if math.hypot(di, dj) * STEP < 24 and 0 <= i < nxl and 0 <= j < nzl:
-                        cells[(i + 1) * stride + j + 1] = 0
-                        changed.append((i + 1) * stride + j + 1)
-
-        def links_of(c):
-            e, w, n, s = c + stride, c - stride, c + 1, c - 1
-            out = [(k, 1.0) for k in (e, w, n, s) if cells[k]]
-            out += [(k, 1.4142) for k, a, b in ((e + 1, e, n), (e - 1, e, s), (w + 1, w, n), (w - 1, w, s))
-                    if cells[k] and cells[a] and cells[b]]
-            return out
-
-        # Cells next to a changed one have their own links in this search; all others share theirs.
-        own = {n + d: None for n in changed
-               for d in (0, 1, -1, stride, -stride, stride + 1, stride - 1, 1 - stride, -stride - 1)}
-
-        def snap(p):
-            c = cell(p)
-            for r in range(0, 6):
-                for dx in range(-r, r + 1):
-                    for dz in range(-r, r + 1):
-                        i, j = c[0] + dx, c[1] + dz
-                        if max(abs(dx), abs(dz)) == r and 0 <= i < nxl and 0 <= j < nzl \
-                                and cells[(i + 1) * stride + j + 1]:
-                            return (i, j)
-            raise RuntimeError(f'route end not clear {p}')
-
-        (si, sj), (gi, gj) = snap(start), snap(goal)
-        s, g = (si + 1) * stride + sj + 1, (gi + 1) * stride + gj + 1
-        ahead = self.astar_heuristic((gi, gj))
-        best = [1e18] * len(cells)
-        best[s] = 0.0
-        came = {}
-        openq = [(ahead[s], s)]
-        pop, push = heapq.heappop, heapq.heappush
-        while openq:
-            f, c = pop(openq)
-            if c == g:
-                path = [c]
-                while c in came:
-                    c = came[c]
-                    path.append(c)
-                path.reverse()
-                return [(x0 + (n // stride - 1) * STEP, z0 + (n % stride - 1) * STEP) for n in path]
-            here = best[c]
-            if f != here + ahead[c]:
-                continue                # superseded: a cheaper entry of this cell was expanded before
-            if c in own:
-                links = own[c]
-                if links is None:
-                    links = own[c] = links_of(c)
-            else:
-                links = shared_links[c]
-                if links is None:
-                    links = shared_links[c] = links_of(c)
-            for n, step in links:
-                cost = here + step
-                if cost < best[n]:
-                    best[n] = cost
-                    came[n] = c
-                    push(openq, (cost + ahead[n], n))
-        raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
-
-    def simplify(self, pts, thr, reach=90, seen=None):
-        """PTS with the points a straight line of clearance THR can pass left out. SEEN (a dict) keeps
-        what is known of each line for another call with the same PTS and at most the same THR: the
-        samples before the one that failed are clear enough for that call too."""
-        seen = {} if seen is None else seen
-        out = [pts[0]]
-        i = 0
-        while i < len(pts) - 1:
-            j = min(len(pts) - 1, i + reach)
-            while j > i + 1:
-                stop = seen.get((i, j), (0, thr))
-                if stop is not None and stop[1] >= thr:
-                    stop = seen[i, j] = self.first_below(pts[i], pts[j], thr, stop[0])
-                if stop is None:
-                    break
-                j -= 1
-            out.append(pts[j])
-            i = j
-        # Merge vertices that are (nearly) on one line.
-        merged = [out[0]]
-        for k in range(1, len(out) - 1):
-            a, b, c = merged[-1], out[k], out[k + 1]
-            h0 = math.atan2(b[0] - a[0], -(b[1] - a[1]))
-            h1 = math.atan2(c[0] - b[0], -(c[1] - b[1]))
-            if abs(wrap(h1 - h0)) > 0.02:
-                merged.append(b)
-        merged.append(out[-1])
-        return merged
+    def simplify(self, pts, thr, reach=90):
+        """PTS with the points a straight line of clearance THR can pass left out."""
+        return self.chart.straighten(pts, thr, reach)
 
 
-def fillet(points, speed, radii=TURN_R):
-    """Lines and arcs through POINTS; interior vertices are rounded with the largest radius that
-    fits. The first and last segments keep their direction exactly."""
-    n = len(points)
-    cuts = []   # per interior vertex: the arc piece, or None when the vertex is straight
-    used = 0.0  # tangent length the previous corner took from the shared segment
-    for k in range(1, n - 1):
-        p, c, q = points[k - 1], points[k], points[k + 1]
-        h0 = math.atan2(c[0] - p[0], -(c[1] - p[1]))
-        h1 = math.atan2(q[0] - c[0], -(q[1] - c[1]))
-        dh = wrap(h1 - h0)
-        if abs(dh) < 1e-4:
-            cuts.append(None)
-            used = 0.0
-            continue
-        room_in = math.dist(p, c) * (0.98 if k == 1 else 1.0) - used
-        room_out = math.dist(c, q) * (0.98 if k == n - 2 else 0.5)
-        piece = None
-        for r in radii:
-            t = r * math.tan(abs(dh) / 2)
-            if t <= min(room_in, room_out):
-                start = (c[0] - t * fwd(h0)[0], c[1] - t * fwd(h0)[1])
-                piece = arc_start(start, h0, r, dh, speed)
-                used = t
-                break
-        if piece is None:
-            raise RuntimeError(f'corner {k}/{n} dh={math.degrees(dh):.0f} room {room_in:.0f}/{room_out:.0f}')
-        cuts.append(piece)
-    pieces = []
-    cur = points[0]
-    for k in range(1, n):
-        arc = cuts[k - 1] if k < n - 1 else None
-        end = arc.p0 if arc else points[k]
-        if math.dist(cur, end) > 1e-6:
-            pieces.append(line_piece(cur, end, speed))
-        if arc:
-            pieces.append(arc)
-            cur = arc.p1
-        else:
-            cur = end
-    return pieces
+def from_native(p, speed):
+    ends = (p.start.x, p.start.z), (p.end.x, p.end.z), p.start_heading, p.end_heading
+    if p.kind == route_search.LINE:
+        return Piece('L', *ends, speed=speed)
+    return Piece('A', *ends, (p.centre.x, p.centre.z), p.radius, p.start_angle, p.sweep, speed=speed)
+
+
+def to_native(p):
+    kind = route_search.LINE if p.kind == 'L' else route_search.ARC
+    return route_search.Piece(kind, p.p0, p.p1, p.h0, p.h1, p.centre or (0, 0), p.radius, p.a0, p.sweep)
 
 
 def sample_pieces(pieces, step=3.0):
@@ -491,45 +193,30 @@ def to_ticks(pieces, dwell_pieces=()):
 
 # --- hull sweeps ---------------------------------------------------------------------------
 class Harbour:
-    """Berth poses, static hulls and the checks a docking sweep has to pass."""
+    """Berth poses, static hulls and the checks a docking sweep has to pass. The checks are native code
+    that the game shares (`route_search`, src/core/boat_route_harbour.c)."""
 
     def __init__(self, world, router, berths):
         self.w, self.r = world, router
         self.berths = {b['id']: b for b in berths}
-        self.rects = {}
+        self.numbers = {b['id']: n for n, b in enumerate(berths)}
+        self.names = [b['id'] for b in berths]
+        self.native = route_search.Harbour(router.chart)
+        self.occupied = set()    # an empty berth holds no hull until a resident craft is placed
         for b in berths:
-            if not b.get('free'):      # an empty berth holds no hull until a resident craft is placed
-                self.rects[b['id']] = self.rect(b['x'], b['z'], b['heading'], b['recipe'])
-        self.near = None         # see `near_rects`
-        self.memo = {}
-        self.dock_cache = {}
-        self.centres = {b['id']: (b['x'], b['z']) for b in berths}
+            if not b.get('free'):
+                self.occupy(b['id'])
 
     def occupy(self, berth_id):
         """A resident craft rests at BERTH_ID between its trips: its hull now blocks other sweeps."""
         b = self.berths[berth_id]
-        self.rects[berth_id] = self.rect(b['x'], b['z'], b['heading'], b['recipe'])
-        self.near = None
-        self.dock_cache.clear()
+        self.native.moor(*self.berth(b))
+        self.occupied.add(berth_id)
 
     def vacate(self, berth_id):
         """The opposite of `occupy`, for a craft that is not kept after all."""
-        if self.rects.pop(berth_id, None):
-            self.near = None
-            self.dock_cache.clear()
-
-    def near_rects(self, x, z):
-        """The resting hulls whose berth is within NEAR_M of (X, Z) along both axes, and perhaps a few
-        more, in `rects` order, as (id, berth, hull)."""
-        if self.near is None:
-            self.near = {}
-            for k, o in self.rects.items():
-                c = self.centres[k]
-                for i in range(math.floor((c[0] - NEAR_M - 1) / 32), math.floor((c[0] + NEAR_M + 1) / 32) + 1):
-                    for j in range(math.floor((c[1] - NEAR_M - 1) / 32),
-                                   math.floor((c[1] + NEAR_M + 1) / 32) + 1):
-                        self.near.setdefault((i, j), []).append((k, c, o))
-        return self.near.get((math.floor(x / 32), math.floor(z / 32)), ())
+        self.native.leave(self.numbers[berth_id])
+        self.occupied.discard(berth_id)
 
     @staticmethod
     def rect(x, z, h, recipe, pad=0.0):
@@ -537,245 +224,30 @@ class Harbour:
         d = fwd(h)
         return settle.make_rect(x, z, length + pad, beam + pad, math.atan2(d[1], d[0]))
 
-    def point_ok(self, x, z):
-        # Memoised on a 0.1 m lattice and evaluated at the lattice point, so the answer for a point
-        # never depends on which neighbour asked first (parallel workers and the final check agree).
-        key = (round(x * 10), round(z * 10))
-        v = self.memo.get(key)
-        if v is None:
-            qx, qz = key[0] / 10, key[1] / 10
-            v = self.memo[key] = (self.w.shore_distance(qx, qz, 8) >= POINT_CLEAR_M and self.w.body_at(qx, qz) >= 0)
-        return v
+    def berth(self, b):
+        return self.numbers[b['id']], (b['x'], b['z'], b['heading']), settle.BOATS[b['recipe']]
+
+    def ignored(self, ids):
+        return [self.numbers[k] for k in ids if k in self.numbers]
+
+    def named(self, blocker):
+        return 'shore' if blocker == route_search.BLOCK_SHORE else self.names[blocker]
 
     def blocker(self, x, z, h, recipe, ignore=()):
         """None when the hull at (X, Z) heading H is in clear water and touches no other berth hull;
         otherwise 'shore' or the id of the berth whose hull it overlaps."""
-        length, beam = settle.BOATS[recipe]
-        reach = math.hypot(length / 2, beam / 2) + 1.0
-        # The grid underestimates clearance, so a clear grid cell proves the hull is off the shore.
-        if self.r.clear(x, z) < reach + 5.0:
-            r = self.rect(x, z, h, recipe)
-            if not all(self.point_ok(*q) for q in settle.rect_points(r, 1.5)):
-                return 'shore'
-        else:
-            r = None
-        for k, c, o in self.near_rects(x, z):
-            if k in ignore:
-                continue
-            if abs(c[0] - x) > NEAR_M or abs(c[1] - z) > NEAR_M:
-                continue
-            if r is None:
-                r = self.rect(x, z, h, recipe)
-            if settle.rect_overlap(r, o, 0.1):
-                return k
-        return None
-
-    def hull_ok(self, x, z, h, recipe, ignore=()):
-        return self.blocker(x, z, h, recipe, ignore) is None
+        n = self.native.blocker((x, z, h), settle.BOATS[recipe], self.ignored(ignore))
+        return None if n == route_search.BLOCK_CLEAR else self.named(n)
 
     def first_block(self, pieces, recipe, ignore):
         """(x, z, what) of the first sample of PIECES whose hull is blocked, or None."""
-        for pos, h in sample_pieces(pieces, 2.0):
-            what = self.blocker(pos[0], pos[1], h, recipe, ignore)
-            if what:
-                return round(pos[0]), round(pos[1]), what
-        return None
+        found = self.native.sweep([to_native(p) for p in pieces], settle.BOATS[recipe], self.ignored(ignore))
+        return found and (round(found[1]), round(found[2]), self.named(found[0]))
 
     def sweep_ok(self, pieces, recipe, ignore):
-        for pos, h in sample_pieces(pieces, 2.0):
-            if not self.hull_ok(pos[0], pos[1], h, recipe, ignore):
-                return False
-        return True
-
-    def free_sides(self, b):
-        """Sides (+1 right, -1 left) with room for the hull one hull-beam away, best first."""
-        h = b['heading']
-        out = []
-        for s in (1, -1):
-            rr = right(h)
-            x, z = b['x'] + s * 8 * rr[0], b['z'] + s * 8 * rr[1]
-            if self.w.body_at(x, z) >= 0:
-                out.append((self.w.shore_distance(x, z, 60), s))
-        return [s for _, s in sorted(out, reverse=True)]
-
-    def dock_options(self, b, recipe, ignore):
-        """Every valid (leave, return) piece list for berth B: each side and radius that sweeps."""
-        key = (b['id'], recipe, tuple(sorted(ignore)))
-        if key in self.dock_cache:
-            return self.dock_cache[key]
-        h = b['heading']
-        pos = (b['x'], b['z'])
-        d = fwd(h)
-        outs, ins = [], []
-        for run in (28, 20):      # straight out along the berth axis (a path cannot back in)
-            ahead = (pos[0] + run * d[0], pos[1] + run * d[1])
-            out_line = line_piece(pos, ahead, DOCK_SPEED)
-            if self.sweep_ok([out_line], recipe, ignore):
-                outs.append([out_line])
-        for s in (1, -1):
-            if self.w.body_at(pos[0] + s * 8 * right(h)[0], pos[1] + s * 8 * right(h)[1]) < 0:
-                continue
-            for radius in (24, 18, 30, 12):
-                for phi in (28, 36, 22, 45, 60, 80, 100, 120, 140):
-                    dh = s * math.radians(phi)
-                    line0 = line_piece(pos, (pos[0] + 8 * d[0], pos[1] + 8 * d[1]), DOCK_SPEED)
-                    arc0 = arc_start(line0.p1, h, radius, dh, DOCK_SPEED)
-                    tail = (pos[0] - 8 * d[0], pos[1] - 8 * d[1])
-                    arc1 = arc_end(tail, h, radius, dh, DOCK_SPEED)
-                    line1 = line_piece(tail, pos, DOCK_SPEED)
-                    lead_out = line_piece(arc0.p1, (arc0.p1[0] + LEAD_MIN * fwd(arc0.h1)[0],
-                                                    arc0.p1[1] + LEAD_MIN * fwd(arc0.h1)[1]), DOCK_SPEED)
-                    lead_in = line_piece((arc1.p0[0] - LEAD_MIN * fwd(arc1.h0)[0],
-                                          arc1.p0[1] - LEAD_MIN * fwd(arc1.h0)[1]), arc1.p0, DOCK_SPEED)
-                    if self.sweep_ok([line0, arc0, lead_out], recipe, ignore):
-                        outs.append([line0, arc0])
-                    if self.sweep_ok([lead_in, arc1, line1], recipe, ignore):
-                        ins.append([arc1, line1])
-        if not outs or not ins:
-            raise RuntimeError(f'berth {b["id"]} has no docking sweep')
-        self.dock_cache[key] = (outs, ins)
-        return outs, ins
-
-    def dock_pieces(self, b, recipe, ignore, toward=None, away=None):
-        """(leave, return) pieces; TOWARD/AWAY (points) pick the options that face them best."""
-        outs, ins = self.dock_options(b, recipe, ignore)
-        if toward:
-            outs.sort(key=lambda p: abs(wrap(p[-1].h1 - heading_to(toward, p[-1].p1))))
-        if away:   # arrival comes in from AWAY: its first heading should point from there
-            ins.sort(key=lambda p: abs(wrap(p[0].h0 - heading_to(p[0].p0, away))))
-        return outs[0], ins[0]
-
-    def dock_ranked(self, b, recipe, ignore, toward=None, away=None, keep=4):
-        """The KEEP best leave options and KEEP best return options, best first."""
-        outs, ins = self.dock_options(b, recipe, ignore)
-        if toward:
-            outs.sort(key=lambda p: abs(wrap(p[-1].h1 - heading_to(toward, p[-1].p1))))
-        if away:
-            ins.sort(key=lambda p: abs(wrap(p[0].h0 - heading_to(p[0].p0, away))))
-        return outs[:keep], ins[:keep]
-
-
-def near_ends(pieces, p0, p1, reach=240.0):
-    """The pieces that start or end within REACH metres of P0 or P1 (the hull-critical aprons)."""
-    return [p for p in pieces
-            if min(math.dist(p.p0, p0), math.dist(p.p1, p0), math.dist(p.p0, p1),
-                   math.dist(p.p1, p1)) < reach]
-
-
-def join(harbour, router, start_piece_end, end_piece_start, thr=ROUTE_CLEAR, hull=None,
-         aprons=(True, True)):
-    """Pieces from the end of a departure to the start of an arrival through open water.
-
-    START_PIECE_END / END_PIECE_START are (position, heading) of the departure arc's end and the
-    arrival arc's start; the route leaves and arrives along those headings, on a straight lead
-    of LEADS metres (longest first) that must keep the HULL (recipe, ignore) clear."""
-    (p0, h0), (p1, h1) = start_piece_end, end_piece_start
-    best = None
-    errors = []
-    for lead in LEADS:
-        a = (p0[0] + lead * fwd(h0)[0], p0[1] + lead * fwd(h0)[1])
-        g = (p1[0] - lead * fwd(h1)[0], p1[1] - lead * fwd(h1)[1])
-        blocked = []
-        cells = None
-        for _ in range(3):
-            try:
-                raw = router.astar(a, g, thr, blocked=blocked)
-            except RuntimeError as e:
-                errors.append((lead, 'astar', str(e)[:22]))
-                break
-            cells = [a] + [c for c in raw[1:-1] if math.dist(c, a) > 24 and math.dist(c, g) > 24] + [g]
-            # The first and last segments must agree with the lead headings; block a cell that
-            # makes the path arrive or leave against them and route again.
-            bad = None
-            if len(cells) > 2:
-                if abs(wrap(heading_to(cells[1], a) - h0)) > 1.05:
-                    bad = cells[1]
-                elif abs(wrap(heading_to(g, cells[-2]) - h1)) > 1.05:
-                    bad = cells[-2]
-            if bad is None:
-                break
-            blocked.append(bad)
-            cells = None
-        if cells is None:
-            continue
-        seen, tried = {}, {}       # lines of sight; polyline -> why it failed, if it did
-        for margin in (6, 2, 0, -3, -6, -9):
-            poly = router.simplify(cells, thr + margin, reach=240, seen=seen)
-            if tuple(poly) in tried:
-                if tried[tuple(poly)]:
-                    errors.append((lead, margin, tried[tuple(poly)]))
-                continue
-            pts = [p0] + poly + [p1]
-            tried[tuple(poly)] = None
-            try:
-                pieces = fillet(pts, 0)
-            except RuntimeError as e:
-                tried[tuple(poly)] = str(e)[:30]
-                errors.append((lead, margin, str(e)[:30]))
-                continue
-            if hull and not harbour.sweep_ok(near_ends(pieces, p0, p1), *hull):
-                tried[tuple(poly)] = 'hull'
-                errors.append((lead, margin, 'hull'))
-                continue
-            if all(router.clear(*pos) >= 11 or min(math.dist(pos, p0) if aprons[0] else 1e9,
-                                                   math.dist(pos, p1) if aprons[1] else 1e9) < 140
-                   for pos, _ in sample_pieces(pieces, 4.0)):
-                if best is None or len(pieces) < len(best):
-                    best = pieces
-        if best:
-            return best
-    raise RuntimeError(f'no fillet-safe route {p0}->{p1} ({errors})')
-
-
-def find_slot(harbour, docks, centre, recipe, ignore, taken):
-    """An alongside slot on one of DOCKS whose hull can leave bow first and return along an arc.
-
-    Candidates run along each dock edge in 2 m steps, both ways; the one nearest CENTRE wins.
-    Returns (pose dict with x, z, heading, side, pier point) and its (out, in) docking pieces."""
-    length, beam = settle.BOATS[recipe]
-    offset = settle.DECK_HALF + beam / 2 + 0.45
-    cands = []
-    for a, b in docks:
-        seg = math.dist(a, b)
-        if seg < 4:
-            continue
-        ux, uz = (b[0] - a[0]) / seg, (b[1] - a[1]) / seg
-        for side in (1, -1):               # side of the dock the hull lies on
-            nx, nz = -uz * side, ux * side
-            n = int(seg / 2)
-            for i in range(n + 1):
-                t = i * seg / max(n, 1)
-                px, pz = a[0] + ux * t + nx * offset, a[1] + uz * t + nz * offset
-                for sign in (1, -1):
-                    h = math.atan2(sign * ux, -sign * uz)
-                    cands.append((math.dist((px, pz), centre), px, pz, h, (-nx, -nz)))
-    cands.sort()
-    for _, x, z, h, toward in cands:
-        if not harbour.hull_ok(x, z, h, recipe, ignore):
-            continue
-        if any(settle.rect_overlap(harbour.rect(x, z, h, recipe), r, 0.5) for r in taken):
-            continue
-        pose = dict(id='slot', x=x, z=z, heading=h, recipe=recipe)
-        harbour.berths['slot'] = pose
-        try:
-            out, inn = harbour.dock_pieces(pose, recipe, ignore | {'slot'})
-        except RuntimeError:
-            continue
-        finally:
-            del harbour.berths['slot']
-        pier = (x + toward[0] * (beam / 2 + 0.45 + 1.0), z + toward[1] * (beam / 2 + 0.45 + 1.0))
-        return dict(x=x, z=z, heading=h, pier=pier), out, inn
-    raise RuntimeError('no docking slot found')
-
+        return self.first_block(pieces, recipe, ignore) is None
 
 # --- timing --------------------------------------------------------------------------------
-def set_speed(pieces, speed):
-    for p in pieces:
-        if p.speed is None or p.speed == 0:
-            p.speed = speed
-    return pieces
-
-
 class Timed:
     """A path with ticks: the same cubic Hermite as boat_route_path, for planning and checks."""
 
@@ -828,15 +300,6 @@ class Service:
 
 
 # --- helpers for the planners in archipelago_fleet.py ---------------------------------------
-def turn_around(router, pos, h, radius=45):
-    """Half-circle arc at POS heading H toward the side with open water; None if neither."""
-    for s in (1, -1):
-        arc = arc_start(pos, h, radius, s * math.pi, 0)
-        if all(router.clear(*p) >= 30 for p, _ in sample_pieces([arc], 6.0)):
-            return arc
-    return None
-
-
 def far_ground(router, harbour, berth, spawn_body_cells):
     """An open-water point 1.4-2.4 km out from BERTH, as far from the map centre as possible."""
     b = router.w.bounds
@@ -852,79 +315,40 @@ def far_ground(router, harbour, berth, spawn_body_cells):
     return [(x, z) for _, x, z in best]
 
 
-def route(harbour, router, a_end, b_start, speed, hull, aprons=(True, True)):
-    return set_speed(join(harbour, router, a_end, b_start, hull=hull, aprons=aprons), speed)
+def planned(harbour, router, call, *arguments):
+    """The answer of the native planner CALL, within and at the cost of ROUTER's budget."""
+    left = None if router.budget is None else ctypes.c_int(router.budget)
+    try:
+        return call(*arguments, ROUTE_CLEAR, left)
+    finally:
+        if left is not None:
+            router.budget = left.value
 
 
-def end_pose(piece):
-    return piece.p1, piece.h1
-
-
-def start_pose(piece):
-    return piece.p0, piece.h0
-
-
-def heading_to(far, from_pos):
-    return math.atan2(far[0] - from_pos[0], -(far[1] - from_pos[1]))
+def voyage_pieces(pieces, voyage, speed, dwell):
+    """Pieces with speeds: slow at the berths and in the turn, with the stay after the turn or, on a
+    voyage without one, at the end (as boat_route_voyage_path)."""
+    out = [from_native(p, DOCK_SPEED if n < voyage.leave or n >= voyage.enter else speed)
+           for n, p in enumerate(pieces)]
+    if voyage.turn < voyage.count:
+        out[voyage.turn].speed = speed * 0.6
+        out[voyage.turn].dwell = dwell
+    else:
+        out[-1].dwell = dwell
+    return out
 
 
 def trip(harbour, router, berth, far, speed, dwell):
     """Resident round trip: out from BERTH to FAR (turn around, dwell there) and back in."""
-    bp = (berth['x'], berth['z'])
-    aimed = aim(router, bp, far)
-    outs, ins = harbour.dock_ranked(berth, berth['recipe'], {berth['id']}, toward=aimed, away=aimed)
-    hull = (berth['recipe'], {berth['id']})
-    last = None
-    for out in outs:
-        a_end = end_pose(out[-1])
-        try:
-            first = route(harbour, router, a_end, (far, heading_to(far, a_end[0])), speed, hull,
-                          (True, False))
-        except RuntimeError as e:
-            last = e
-            continue
-        arrive = end_pose(first[-1])
-        turn = turn_around(router, arrive[0], arrive[1])
-        if turn is None:
-            last = RuntimeError('no room to turn at the far ground')
-            continue
-        turn.speed = speed * 0.6
-        turn.dwell = dwell
-        for inn in ins:
-            try:
-                back = route(harbour, router, end_pose(turn), start_pose(inn[0]), speed, hull,
-                             (False, True))
-            except RuntimeError as e:
-                last = e
-                continue
-            return set_speed(out, DOCK_SPEED) + first + [turn] + back + set_speed(inn, DOCK_SPEED)
-    raise RuntimeError(f'trip: {last}')
-
-
-def aim(router, frm, to, distance=130.0):
-    """The point about DISTANCE metres along the open-water route from FRM to TO."""
-    cells = router.astar(frm, to, ROUTE_CLEAR)
-    for c in cells:
-        if math.dist(c, frm) >= distance:
-            return c
-    return to
+    try:
+        return voyage_pieces(*planned(harbour, router, harbour.native.trip, harbour.berth(berth), far), speed, dwell)
+    except RuntimeError as e:
+        raise RuntimeError(f'trip: {e}') from e
 
 
 def ferry_leg(harbour, router, a, b, speed, dwell):
-    ba, bb = harbour.berths[a], harbour.berths[b]
-    pa, pb = (ba['x'], ba['z']), (bb['x'], bb['z'])
-    outs, _ = harbour.dock_ranked(ba, ba['recipe'], {a}, toward=aim(router, pa, pb))
-    _, ins = harbour.dock_ranked(bb, bb['recipe'], {b}, away=aim(router, pb, pa))
-    last = None
-    for out in outs:
-        for inn in ins:
-            try:
-                mid = route(harbour, router, end_pose(out[-1]), start_pose(inn[0]), speed,
-                            (ba['recipe'], {a, b}))
-            except RuntimeError as e:
-                last = e
-                continue
-            pieces = set_speed(out, DOCK_SPEED) + mid + set_speed(inn, DOCK_SPEED)
-            pieces[-1].dwell = dwell
-            return pieces
-    raise RuntimeError(f'ferry leg {a}->{b}: {last}')
+    ends = [harbour.berth(harbour.berths[k]) for k in (a, b)]
+    try:
+        return voyage_pieces(*planned(harbour, router, harbour.native.leg, *ends), speed, dwell)
+    except RuntimeError as e:
+        raise RuntimeError(f'ferry leg {a}->{b}: {e}') from e

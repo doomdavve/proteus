@@ -37,6 +37,7 @@ proteus_ci_cases(validate_boat_file "^boat_file$")
 proteus_ci_cases(validate_app_input "^app_input$")
 proteus_ci_cases(validate_saltvik "^saltvik$")
 proteus_ci_cases(validate_terrain_field "^terrain_field$")
+proteus_ci_cases(validate_boat_route_search "^boat_route_search$")
 proteus_ci_cases(validate_waterfront_lighting "^waterfront_lighting$")
 
 # Keep the source/library boundaries and two asset-loading paths even though some have
