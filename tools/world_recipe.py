@@ -3,7 +3,7 @@
 
 A recipe is a JSON object that belongs to one atlas seed. It holds inland relief added above the
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
-cliffs, some of them straight into the sea, see world_stamps.py), the land palette as height bands and
+cliffs, some of them straight into the sea, see src/worldgen/terrain_atlas.c), the land palette as height bands and
 shore bands (rock, wet rock and weed by height and distance from the shoreline) and boulders at the
 waterline (world_boulders.py). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
@@ -111,35 +111,14 @@ class Recipe:
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
     native_range_v2: NativeRange = None  # Lofoten range on the rounded mesh and ground grid
-    legacy_terrain: bool = False  # --legacy-terrain keeps the native base and omits the range
     saltvik: bool = False
     homestead: bool = False   # the cabin and jetty at the foot of the Saltvik massif
-
-    @property
-    def native_base(self):
-        return bool(self.native_range_v2 or self.native_mountain_v1 or self.legacy_terrain)
 
     def color(self, y):
         for below, rgb in self.bands:
             if below is None or y < below:
                 return rgb
         return self.bands[-1][1]
-
-    @property
-    def shore_top(self):
-        """Ground at or above this height is never in a shore band."""
-        return max((below for below, _, _, _ in self.shore), default=0.0)
-
-    def shore_color(self, y, inland_m, noise=None):
-        """The first shore band whose height and distance from the shoreline both hold, or None.
-        NOISE() in 0..1 shifts a band with a tone by up to half of it either way."""
-        for below, within, rgb, tone in self.shore:
-            if y < below and inland_m < within:
-                if not tone or noise is None:
-                    return rgb
-                shift = round(tone * (noise() - 0.5))
-                return tuple(min(255, max(0, c + shift)) for c in rgb)
-        return None
 
 
 def _number(value, where, low=None, high=None):
@@ -399,7 +378,7 @@ def check_stamps(world):
     """Check placement once the rotated atlas and map bounds are known."""
     recipe = world.recipe
     x0, z0, x1, z1 = world.bounds
-    for n, stamp in enumerate(recipe.stamps):
+    for n, stamp in enumerate(recipe.stamps if recipe else ()):
         where = f'recipe {recipe.name}: stamps[{n}]'
         for x, z in stamp.points:
             if not (x0 <= x <= x1 and z0 <= z <= z1):

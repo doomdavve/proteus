@@ -1,0 +1,175 @@
+{
+ "name": "mixed",
+ "version": 1,
+ "seed": 5,
+ "relief": {
+  "gain_m": 60,
+  "onset_m": 4,
+  "ramp_m": 20,
+  "base": 0.2,
+  "noise": 0.5,
+  "ridge": 0.6,
+  "noise_cells": 20,
+  "ridge_cells": 14
+ },
+ "village_shelf_m": 60,
+ "stamps": [
+  {
+   "kind": "peak",
+   "at": [
+    2112,
+    -896
+   ],
+   "height_m": 420,
+   "radius_m": 700,
+   "rough": 0.6,
+   "sharp": 1.4
+  },
+  {
+   "kind": "ridge",
+   "points": [
+    [
+     2112,
+     -896
+    ],
+    [
+     1812,
+     -636
+    ],
+    [
+     1936,
+     -896
+    ]
+   ],
+   "height_m": 250,
+   "radius_m": 350,
+   "rough": 0.4
+  },
+  {
+   "kind": "cliff",
+   "at": [
+    1936,
+    -896
+   ],
+   "radius_m": 300,
+   "slope": 3
+  },
+  {
+   "kind": "cliff",
+   "at": [
+    2026,
+    -896
+   ],
+   "radius_m": 260,
+   "slope": 5
+  },
+  {
+   "kind": "sea_cliff",
+   "points": [
+    [
+     1936,
+     -1046
+    ],
+    [
+     1936,
+     -746
+    ]
+   ],
+   "height_m": 80,
+   "radius_m": 120,
+   "rgb": [
+    120,
+    116,
+    108
+   ]
+  }
+ ],
+ "shore_rough": {
+  "height_m": 4,
+  "jitter_m": 2
+ },
+ "boulders": {
+  "every_m": 30,
+  "size_m": [
+   0.45,
+   2.2
+  ],
+  "rgb": [
+   150,
+   146,
+   138
+  ],
+  "tone": 24
+ },
+ "palette": [
+  {
+   "below_m": 38,
+   "rgb": [
+    78,
+    116,
+    62
+   ]
+  },
+  {
+   "below_m": 85,
+   "rgb": [
+    98,
+    116,
+    72
+   ]
+  },
+  {
+   "below_m": 160,
+   "rgb": [
+    108,
+    108,
+    88
+   ]
+  },
+  {
+   "below_m": 300,
+   "rgb": [
+    106,
+    106,
+    108
+   ]
+  },
+  {
+   "below_m": 440,
+   "rgb": [
+    124,
+    124,
+    126
+   ]
+  },
+  {
+   "rgb": [
+    214,
+    220,
+    226
+   ]
+  }
+ ],
+ "shore": [
+  {
+   "below_m": 1,
+   "within_m": 6,
+   "rgb": [
+    60,
+    62,
+    58
+   ],
+   "tone": 20
+  },
+  {
+   "below_m": 6,
+   "within_m": 30,
+   "rgb": [
+    120,
+    118,
+    112
+   ],
+   "tone": 33
+  }
+ ]
+}

@@ -11,6 +11,7 @@ import heapq
 import json
 import math
 import random
+import struct
 import sys
 import tempfile
 import types
@@ -26,6 +27,7 @@ import archipelago_voyages as voyages  # noqa: E402
 import generate_archipelago as gen  # noqa: E402
 import map_pack  # noqa: E402
 import route_search  # noqa: E402
+import water_mesh  # noqa: E402
 
 BOUNDS = (0, 0, 640, 400)
 
@@ -575,6 +577,12 @@ class Tables(unittest.TestCase):
             self.assertEqual(self.router.first_below(p, q, 20), want)
 
     def test_shore_distance_and_body(self):
+        def segment(p, a, b):
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            t = max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz)))
+            ox, oz = p[0] - a[0] - t * dx, p[1] - a[1] - t * dz
+            return math.sqrt(ox * ox + oz * oz)
+
         world, rng = self.world, random.Random(9)
         shore = [[(-world.vertices[i][0], world.vertices[i][2]) for i in edge] for edge in world.shore_edges]
         triangles = [[(-world.vertices[i][0], world.vertices[i][2]) for i in ids] for ids, _ in world.triangles]
@@ -582,7 +590,7 @@ class Tables(unittest.TestCase):
         sliver = [(100.0, z) for z in (70.0, 100.0, 130.0, 189.0, 250.0)]
         for x, z in self.points(60, 1) + near + sliver + [p for p, _ in rng.sample(shore, 20)]:
             for limit in (8, 60, 64):
-                want = min([limit] + [gen.segment_distance((x, z), p, q) for p, q in shore])
+                want = min([limit] + [segment((x, z), p, q) for p, q in shore])
                 self.assertEqual(world.shore_distance(x, z, limit), want)
             body = -1
             for n, pts in enumerate(triangles):
@@ -712,44 +720,208 @@ class Islet(gen.World):
         return max(0, self.field(x, z)[0]) * .3
 
 
-class CutTerrain(unittest.TestCase):
-    def test_a_local_cut_equals_splitting_the_whole_sea(self):
-        uncut = Islet(1).uncut_terrain()
+def raw(values):
+    """SurfaceFace doubles as triangles of points."""
+    return water_mesh.tuples(water_mesh.tuples(values, 3), 3)
 
-        class Shared(Islet):
-            def uncut_terrain(self):
-                return uncut
 
-        for seed in range(6):
+def plain_split(triangle, points):
+    """TRIANGLE as triangles split at the POINTS inside its edges."""
+    ring = []
+    for a, b in zip(triangle, triangle[1:] + triangle[:1]):
+        ring.append(a)
+        dx, dz = b[0] - a[0], b[2] - a[2]
+        square = dx * dx + dz * dz
+        if square >= 1e-8:
+            splits = []
+            for p in points:
+                t = ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / square
+                if 1e-5 < t < 1 - 1e-5 and abs(dx * (p[2] - a[2]) - dz * (p[0] - a[0])) / math.sqrt(square) < .00015:
+                    splits.append((t, p))
+            ring.extend(p for _, p in sorted(splits))
+    if len(ring) == 3:
+        return [triangle]
+    centre = (sum(p[0] for p in triangle) / 3, 0, sum(p[2] for p in triangle) / 3)
+    return [(centre, a, b) for a, b in zip(ring, ring[1:] + ring[:1])]
+
+
+def plain_subtract(triangle, cutter):
+    """(pieces of TRIANGLE outside the convex CUTTER, pieces inside)."""
+    x, z = ([p[k] for p in cutter] for k in (0, 1))
+    if (max(p[0] for p in triangle) < min(x) or min(p[0] for p in triangle) > max(x)
+            or max(p[2] for p in triangle) < min(z) or min(p[2] for p in triangle) > max(z)):
+        return [triangle], []
+
+    def fan(polygon):
+        return [(polygon[0], polygon[i], polygon[i + 1]) for i in range(1, len(polygon) - 1)]
+    polygon, out = list(triangle), []
+    for a, b in zip(cutter, cutter[1:] + cutter[:1]):
+        inside, outside = [], []
+        for p, q in zip(polygon, polygon[1:] + polygon[:1]):
+            dp, dq = ((b[0] - a[0]) * (v[2] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]) for v in (p, q))
+            (inside if dp >= 0 else outside).append(p)
+            if (dp >= 0) != (dq >= 0):
+                t = dp / (dp - dq)
+                cross = (p[0] + t * (q[0] - p[0]), 0, p[2] + t * (q[2] - p[2]))
+                inside.append(cross)
+                outside.append(cross)
+        out += fan(outside)
+        polygon = inside
+        if len(polygon) < 3:
+            break
+    return out, fan(polygon)
+
+
+def plain_mesh(terrain, cutters):
+    """The definition of water_mesh.Terrain.cut: every edge of the cut sea against every vertex near it."""
+    sea, removed = [], [[] for _ in cutters]
+    for triangle in raw(terrain.water):
+        pieces = [triangle]
+        for n, cutter in enumerate(cutters):
+            parts = [plain_subtract(piece, cutter) for piece in pieces]
+            pieces = [p for out, _ in parts for p in out]
+            removed[n] += [p for _, inside in parts for p in inside]
+        sea += pieces
+    near = {}
+    for p in sorted({(round(x, 4), 0, round(z, 4)) for t in sea for x, _, z in t}):
+        for i in range(-1, 2):
+            for j in range(-1, 2):
+                near.setdefault((p[0] // 40 + i, p[2] // 40 + j), []).append(p)
+    # No edge is longer than 40 m, so the vertices around its face's first corner are enough.
+    water = [t for triangle in sea
+             for t in plain_split(triangle, near[triangle[0][0] // 40, triangle[0][2] // 40])]
+    indices, faces, colours = {}, ([], []), []
+    for part, triangles in enumerate((water, raw(terrain.land))):
+        for n, triangle in enumerate(triangles):
+            *corners, solid = gen.mesh_triangle(triangle)
+            ids = tuple(indices.setdefault(p, len(indices)) for p in corners)
+            if solid:
+                faces[part].append(ids)
+                if part:
+                    colours.append(terrain.colours[n])
+    return list(indices), *faces, colours, [t for part in removed for t in part]
+
+
+class WaterMesh(unittest.TestCase):
+    """The native mesh (src/worldgen/water_mesh.h) gives the answers of the plain definitions."""
+
+    def test_docks_cut_from_an_island_shore(self):
+        terrain, split, taken = Islet(1).uncut_terrain(), 0, 0
+        for seed in range(8):
             rng = random.Random(seed)
-            docks = []
+            world = Islet(1)
             for _ in range(seed * 2):
                 x, z, a = rng.uniform(-170, 170), rng.uniform(-170, 170), rng.uniform(0, 7)
-                docks.append(((x, z), (x + 30 * math.cos(a), z + 30 * math.sin(a))))
-                docks.append((docks[-1][1], (x + 60 * math.cos(a + .1), z + 60 * math.sin(a + .1))))
-            fresh, shared = Islet(1), Shared(1)
-            for world in (fresh, shared):
-                world.docks = list(docks)
-                world.terrain()
-            self.assertEqual((fresh.vertices, fresh.triangles, fresh.pier_water),
-                             (shared.vertices, shared.triangles, shared.pier_water))
-            # Every water vertex that lies inside another triangle's edge was split into it.
-            full = gen.UncutTerrain([tuple((-x, y, z) for x, y, z in (fresh.vertices[i] for i in ids))
-                                     for ids, _ in fresh.triangles[:fresh.water_count]], [], 0)
-            self.assertTrue(all(len(part) == 1 for part in full.sea), seed)
+                world.docks.append(((x, z), (x + 30 * math.cos(a), z + 30 * math.sin(a))))
+                world.docks.append((world.docks[-1][1], (x + 60 * math.cos(a + .1), z + 60 * math.sin(a + .1))))
+            got, want = (f(world.dock_cutters()) for f in (terrain.cut, lambda c: plain_mesh(terrain, c)))
+            for part, a, b in zip(('vertices', 'water', 'land', 'colours', 'removed'), got, want):
+                self.assertEqual(len(a), len(b), (seed, part))
+                self.assertTrue(a == b, (seed, part))
+            # Zeros keep their sign in the pack.
+            self.assertEqual([math.copysign(1, v) for p in got[0] for v in p],
+                             [math.copysign(1, v) for p in want[0] for v in p])
+            split += len(got[1]) - len(raw(terrain.water))
+            taken += len(got[4])
+        self.assertGreater(min(split, taken), 500)
 
-    def test_the_pieces_of_a_cut_are_split_like_a_sea_made_of_them(self):
-        uncut = Islet(1).uncut_terrain()
-        rng = random.Random(2)
-        for _ in range(5):
-            cut = {}
-            for k in rng.sample(range(len(uncut.water)), 12):
-                a, b, c = uncut.water[k]
-                m = tuple((p + q) / 2 for p, q in zip(a, b))
-                cut[k] = [(a, m, c), (m, b, c)] if rng.random() < .7 else []
-            sea = [t for part in uncut.sea_with(cut) for t in part]
-            whole = [t for k, triangle in enumerate(uncut.water) for t in cut.get(k, [triangle])]
-            self.assertEqual(sea, [t for part in gen.UncutTerrain(whole, [], 0).sea for t in part])
+    def plain_check(self, vertices, faces):
+        owners = {}
+        for n, (a, b, c) in enumerate(faces):
+            for edge in ((a, b), (b, c), (c, a)):
+                owners.setdefault(tuple(sorted(edge)), []).append(n)
+        for edge, pair in owners.items():
+            if len(pair) > 2:
+                return f'water edge shared by {len(pair)} triangles', edge[0]
+        shore = [edge for edge, pair in owners.items() if len(pair) == 1]
+        for i, degree in collections.Counter(i for edge in shore for i in edge).items():
+            if degree not in (2, 4):
+                return 'Unstitched shoreline', i
+        for a, b, c in faces:
+            p, q, r = vertices[a], vertices[b], vertices[c]
+            if not (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 1e-7:
+                return 'inverted or empty water triangle', a
+        beside, body, sizes = {}, [-1] * len(faces), []
+        for pair in owners.values():
+            for n in pair:
+                beside.setdefault(n, []).extend(pair)
+        for first in range(len(faces)):
+            if body[first] < 0:
+                body[first], pending, size = len(sizes), [first], 0
+                while pending:
+                    size += 1
+                    for m in beside[pending.pop()]:
+                        if body[m] < 0:
+                            body[m] = len(sizes)
+                            pending.append(m)
+                sizes.append(size)
+        return shore, body, sizes
+
+    def test_checks(self):
+        def answer(vertices, faces):
+            try:
+                return water_mesh.check(vertices, faces)
+            except water_mesh.Unsound as problem:
+                return str(problem), problem.vertex
+        kinds, terrain = collections.Counter(), Islet(1).uncut_terrain()
+        for seed in range(60):
+            rng = random.Random(seed)
+            world = Islet(1)
+            for _ in range(seed % 5):
+                x, z, a = rng.uniform(-170, 170), rng.uniform(-170, 170), rng.uniform(0, 7)
+                world.docks.append(((x, z), (x + 90 * math.cos(a), z + 90 * math.sin(a))))
+            vertices, faces, *_ = terrain.cut(world.dock_cutters())
+            if seed % 3 == 1:                               # punch holes and part the water
+                faces = [f for f in faces if rng.random() > .05 and abs(vertices[f[0]][0] - 128) > 20]
+            elif seed % 3 == 2:
+                f = rng.randrange(len(faces))
+                faces.append(faces[f] if seed % 2 else (faces[f][0], len(vertices), len(vertices) + 1))
+                vertices += [(900.0, 0.0, 900.0), (900.0, 0.0, 901.0)]
+            want = self.plain_check(vertices, faces)
+            self.assertEqual(answer(vertices, faces), want, seed)
+            kinds[want[0] if len(want) == 2 else len(want[2]) > 1] += 1
+            for area, as_float in ((1e-4, False), (1e-4, True), (3, False)):
+                sliver = []
+                for ids in faces:
+                    a, b, c = (vertices[i] for i in ids)
+                    if as_float:
+                        a, b, c = ([struct.unpack('f', struct.pack('f', v))[0] for v in p] for p in (a, b, c))
+                    cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])
+                    sliver.append(abs(cross) < 2 * area or (as_float and cross <= 1e-7))
+                self.assertEqual(list(water_mesh.slivers(vertices, faces, area, as_float)), sliver)
+                kinds[area, as_float] += sum(sliver)
+        for kind in (True, False, 'Unstitched shoreline', 'inverted or empty water triangle', (3, False)):
+            self.assertGreater(kinds[kind], 0, (kind, kinds))
+        self.assertTrue(any('shared' in str(kind) for kind in kinds), kinds)
+        square = [(0, 0, 0), (0, 0, 9), (9, 0, 9), (9, 0, 0)]
+        self.assertEqual(answer(square, [(0, 1, 2), (0, 3, 2)]), self.plain_check(square, [(0, 1, 2), (0, 3, 2)]))
+        for faces in ([], [(0, 1, 4)]):
+            with self.assertRaises(ValueError):
+                water_mesh.check(square, faces)
+
+    def test_rounds_like_python(self):
+        rng = random.Random(4)
+        values = [n / 32 for n in range(-99, 99)] + [rng.uniform(-9000, 9000) for _ in range(3000)]
+        values += [math.nextafter(v, s) for v in values[:198] for s in (-9999, 9999)]
+        values += [n / 20000 for n in range(-3001, 3001, 2)] + [-1e-5, 1e-5, 0.0, -0.0]
+        land = water_mesh.doubles(v for x in values for v in (x, 5, x, x + 9, 5, x, x, 5, x + 9))
+        water = water_mesh.doubles((0, 0, 0, 9, 0, 0, 0, 0, 9))
+        vertices, _, faces, _, _ = water_mesh.Terrain(water, land, [None] * len(values), 0).cut([])
+        self.assertEqual(len(faces), len(values))
+        for x, ids in zip(values, faces):
+            self.assertEqual([vertices[i] for i in ids], [
+                (round(-x, 4), 5, round(x, 4)), (round(-x - 9, 4), 5, round(x, 4)),
+                (round(-x, 4), 5, round(x + 9, 4))])
+
+    def test_rejects_bad_input(self):
+        good, empty = water_mesh.doubles((0, 0, 0, 9, 0, 0, 0, 0, 9)), water_mesh.doubles(())
+        for water in (empty, water_mesh.doubles([math.nan] * 9), water_mesh.doubles([1e9] * 9)):
+            with self.assertRaises(ValueError):
+                water_mesh.Terrain(water, empty, [], 0)
+        terrain = water_mesh.Terrain(good, empty, [], 0)
+        for cutter in ([(math.inf, 0)] * 4, [(0, 0)] * 3):
+            with self.assertRaises(ValueError):
+                terrain.cut([cutter])
 
 
 if __name__ == '__main__':

@@ -128,18 +128,19 @@ static bool read_atlas(TerrainAtlas *a)
 // Keep the field-only request small for preview exports.
 static bool read_surface(const TerrainAtlas *a, SurfaceRecipe *r, SurfaceBand **palette)
 {
-    int32_t counts[2];
+    int32_t counts[3]; // shore step, shore and palette bands
     double rough[2];
-    if (fread(counts, sizeof(*counts), 2, stdin) != 2 || counts[0] < 0 || counts[0] > SURFACE_SHORE
-        || counts[1] < 0 || counts[1] > SURFACE_LIMIT || !doubles(rough, 2) || rough[0] < 0
+    if (fread(counts, sizeof(*counts), 3, stdin) != 3 || counts[1] < 0 || counts[1] > SURFACE_SHORE
+        || counts[2] < 0 || counts[2] > SURFACE_LIMIT || !doubles(rough, 2) || rough[0] < 0
         || rough[0] > 12 || rough[1] < 0 || rough[1] > 3
         || fread(r->clearance, sizeof(r->clearance), 1, stdin) != 1
         || fread(r->cliff, 4, a->stamp_count, stdin) != (size_t)a->stamp_count)
         return false;
+    r->shore_step = counts[0];
     r->lift = rough[0];
     r->jitter = rough[1];
-    r->shore_count = counts[0];
-    r->palette_count = counts[1];
+    r->shore_count = counts[1];
+    r->palette_count = counts[2];
     *palette = calloc(r->palette_count, sizeof(**palette));
     if (r->palette_count && !*palette)
         return false;
@@ -211,7 +212,8 @@ int main(void)
         return EXIT_FAILURE;
 #endif
     if (!bake()) {
-        fputs("terrain_bake: invalid terrain input or stream error\n", stderr);
+        fputs(
+            "terrain_bake: invalid terrain input, ground above 655.35 m or stream error\n", stderr);
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

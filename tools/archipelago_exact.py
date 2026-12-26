@@ -60,11 +60,10 @@ def need_turn(hull):
 class BakedWorld:
     """The compiled water of a bake, with the shore queries the pilot router expects. The query
     methods are the bake's own (`AtlasWorld`), so the exact geometry is read the way it is made."""
-    shore_segments = bake.AtlasWorld.shore_segments
+    _water_map = None
+    water_map = bake.AtlasWorld.water_map
     shore_distance = bake.AtlasWorld.shore_distance
     body_at = bake.AtlasWorld.body_at
-    water_cells = bake.AtlasWorld.water_cells
-    near_shore = bake.AtlasWorld.near_shore
     validate = bake.AtlasWorld.validate
     vertex_xz = bake.AtlasWorld.vertex_xz
 

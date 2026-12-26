@@ -197,17 +197,43 @@ renderer shows the plain land colours and no birches.
 Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
 for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
 header in the build tree. The game requires no recipe files. A bake using another
-recipe path must match the helper's compiled range parameters. All three native
+recipe path must match the helper's compiled range parameters. All atlas
 bakes and both sidecar exporters use `build/terrain_bake` by default. For another
 build tree, set `PROTEUS_TERRAIN_BAKE` to the absolute path of that executable.
 Rebuild the helper from the same checkout as the Python tools. Their local streams
 are private and may change independently of the pack or sidecar formats.
 
 ```sh
-cmake --build build --target terrain_bake route_search
+cmake --build build --target terrain_bake route_search worldgen
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/lofoten
 ```
+
+<a id="water-mesh"></a>
+**Water mesh.** [water_mesh](../src/worldgen/water_mesh.h) turns the raw faces of a terrain into
+the indexed mesh, for every bake and any grid. It cuts the docks from the water, splits each water
+edge where another face has a vertex (an unsplit edge would read as shore), reflects X, rounds to four
+decimal places and numbers the vertices. The uncut terrain serves every rebuild of a bake with other
+docks.
+[water_check](../src/worldgen/water_check.h) then finds the shore edges and the separate bodies of water
+of an atlas bake, or says where the mesh is unsound, and finds slivers to drop.
+[water_map](../src/worldgen/water_map.h) answers which body of water holds a point and how far the shore
+is; the site, berth and voyage checks ask it. Python decides where the docks go, and which sites to
+give up when a check fails.
+
+[land_map](../src/worldgen/land_map.h) gives the height of the finished land at a point, facet by facet, for
+buildings, paths and feet, and where a line crosses its edges.
+
+**Settlement geometry.** [site_ground](../src/worldgen/site_ground.h) answers the planner's questions about
+the land before any mesh exists: heights and slopes, whether a rectangle is dry, wet or level enough, whether it
+keeps clear of what stands there, whether a footway can run straight between two points, the distance to
+the coast on a local grid, and which straight runs of coast fit a wharf, best first. Python
+([archipelago_settlements.py](../tools/archipelago_settlements.py)) draws the random numbers and
+decides what to build and in which order.
+
+The bake loads this C, from the water mesh on, as the shared library `worldgen` through
+[worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
+it yet.
 
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
@@ -226,16 +252,16 @@ Which craft sail where, and when, is decided in Python
 but does not do so yet. Planning one can take a second on Lofoten when many routes fail, so it
 does not fit within a frame.
 
-The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
-[the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
+Every atlas bake, whatever its seed, recipe and shore step, takes its heights, uncut mesh and land colours from
+[the native atlas pass](../src/worldgen/terrain_atlas.h) and [terrain_surface](../src/worldgen/terrain_surface.h).
+Only the range and the v1 trial are tied to seed 22. The local `ATL1` request
 sends the rotated 565 × 565 elevation field in millimetres, origin, site roles and
 positions, atlas controls and recipe parameters. C shapes the base domes, shoulders,
 inland relief and stamps. It computes settlement protection, shore exclusions and the
 188 × 188 ground maxima, including the one-cell halo at the crop boundary. It returns
 heights in atlas order, then the range mask and centimetre ground table in increasing
 simulation X and Z. The v1 trial also receives its patch mask and raised samples.
-Standalone atlas bakes without either native option, including the historical
-`lofoten-tw1.json` and `lofoten-tw2.json`, keep the Python terrain generator.
+The fixed archipelago (seed 41717) is not an atlas world and keeps the Python terrain generator.
 
 A full bake uses `MSH1` to request both the fields and the [uncut surface](../src/worldgen/terrain_surface.h).
 It adds the clearance grid, shore roughness, sea-cliff colours, shore bands and palette
@@ -247,9 +273,8 @@ samples, followed by water then land XYZ triples as doubles and one RGB triple p
 land face. Field-only sidecar exports use `ATL1`.
 
 Python validates the recipe, prepares the atlas and sites and coordinates the bake.
-Its shared mesh code retains shoreline segments for boulders, cuts docks from water,
-splits water edges, reflects X, rounds to four decimal places and indexes the mesh.
-Dock rebuilds reuse the same uncut surface. Python also dresses the world, checks
+It retains shoreline segments for boulders. The [native water mesh](#water-mesh) then
+cuts docks from the uncut surface. Python also dresses the world, checks
 navigation, plans voyages and writes the headers, manifest and pack.
 
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
@@ -438,7 +463,7 @@ The same input and build give repeatable samples. Float rounding and packed byte
 across toolchains. To bake the trial, run
 
 ```sh
-cmake --build build --target terrain_bake route_search
+cmake --build build --target terrain_bake route_search worldgen
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
@@ -545,7 +570,7 @@ To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-
 in temporary directories, run
 
 ```sh
-cmake --build build --target terrain_bake route_search validate_terrain_mesh
+cmake --build build --target terrain_bake route_search worldgen validate_terrain_mesh
 ctest --test-dir build -R '^(native_terrain|lofoten_bake|lofoten_shipped)$' --output-on-failure
 ```
 

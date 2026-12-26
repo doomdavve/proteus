@@ -59,8 +59,8 @@ heights, ground against the control pack, halo corners and even rounding.
 C3 can use [AtlasFields](../src/worldgen/terrain_atlas.h), `atlas_noise`,
 `atlas_hash`, `atlas_distance` and `atlas_length`. Keep the rotated atlas and the
 simulation crop in their respective orders. The native base covers v2, its
-`--legacy-terrain` control and the v1 trial. Other atlas workflows still use
-Python. C4 can remove the superseded Python v1 patch path. Full bakes, platform
+`--legacy-terrain` control and the v1 trial. Other atlas workflows still used
+Python then (all are native since 2026-12-26). C4 can remove the superseded Python v1 patch path. Full bakes, platform
 comparisons and visual checks remain open.
 
 ## C3 evidence and handoff, 2026-12-18

@@ -15,7 +15,8 @@ import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import skyline_measure as sky  # noqa: E402
 import world_boulders as wb  # noqa: E402
 import world_recipe as wr  # noqa: E402
-import world_stamps as ws  # noqa: E402
+import native_terrain  # noqa: E402
+import plain_terrain as ws  # noqa: E402
 
 GOOD = json.loads((ROOT / "tools/recipes/lofoten-tw1.json").read_text())
 
@@ -87,24 +88,24 @@ class RecipeTest(unittest.TestCase):
             {"below_m": 3, "within_m": 12, "rgb": weed},
             {"below_m": 8, "within_m": 30, "rgb": rock}])))
         self.assertEqual(len(r.shore), 3)
-        self.assertEqual(r.shore_color(0.5, 2), tuple(wet))
-        self.assertEqual(r.shore_color(0.5, 8), tuple(weed))     # low, but past the wet band
-        self.assertEqual(r.shore_color(2, 2), tuple(weed))
-        self.assertEqual(r.shore_color(5, 2), tuple(rock))
-        self.assertIsNone(r.shore_color(9, 2))                    # above every band: the palette
-        self.assertIsNone(r.shore_color(0.5, 30))                 # low ground far inland
+        self.assertEqual(ws.shore_color(r, 0.5, 2), tuple(wet))
+        self.assertEqual(ws.shore_color(r, 0.5, 8), tuple(weed))     # low, but past the wet band
+        self.assertEqual(ws.shore_color(r, 2, 2), tuple(weed))
+        self.assertEqual(ws.shore_color(r, 5, 2), tuple(rock))
+        self.assertIsNone(ws.shore_color(r, 9, 2))                    # above every band: the palette
+        self.assertIsNone(ws.shore_color(r, 0.5, 30))                 # low ground far inland
         self.assertEqual(parse(GOOD).shore, ())
-        self.assertIsNone(parse(GOOD).shore_color(0, 0))
+        self.assertIsNone(ws.shore_color(parse(GOOD), 0, 0))
 
     def test_shore_tone(self):
         r = parse(self.edit(lambda d: d.update(shore=[
             {"below_m": 1, "within_m": 6, "rgb": [100, 100, 250], "tone": 20}])))
         self.assertEqual(r.shore[0][3], 20)
-        self.assertEqual(r.shore_top, 1)
-        self.assertEqual(r.shore_color(0, 0), (100, 100, 250))
-        self.assertEqual(r.shore_color(0, 0, lambda: 0.5), (100, 100, 250))
-        self.assertEqual(r.shore_color(0, 0, lambda: 1.0), (110, 110, 255))
-        self.assertEqual(r.shore_color(0, 0, lambda: 0.0), (90, 90, 240))
+        self.assertEqual(ws.shore_top(r), 1)
+        self.assertEqual(ws.shore_color(r, 0, 0), (100, 100, 250))
+        self.assertEqual(ws.shore_color(r, 0, 0, lambda: 0.5), (100, 100, 250))
+        self.assertEqual(ws.shore_color(r, 0, 0, lambda: 1.0), (110, 110, 255))
+        self.assertEqual(ws.shore_color(r, 0, 0, lambda: 0.0), (90, 90, 240))
 
     def test_shore_rejects(self):
         band = {"below_m": 1, "within_m": 6, "rgb": [1, 2, 3]}
@@ -125,7 +126,7 @@ class RecipeTest(unittest.TestCase):
         r = parse(self.edit(lambda d: d.update(shore=[{"below_m": 2, "within_m": 10,
                                                        "rgb": [9, 9, 9], "tone": 4}])))
         world = SimpleNamespace(recipe=r, inland_m=lambda x, z: abs(x), vnoise=lambda *_: 0.5)
-        color = lambda x, y: atlas_bake.AtlasWorld.land_color(world, x, 0, y)
+        color = lambda x, y: ws.PlainWorld.land_color(world, x, 0, y)
         self.assertEqual(color(5, 1), (9, 9, 9))
         self.assertEqual(color(20, 1), r.color(1))
         self.assertEqual(color(5, 3), r.color(3))
@@ -137,13 +138,13 @@ class RecipeTest(unittest.TestCase):
         world = SimpleNamespace(recipe=r)
         land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)),      # shoreline along X = 0 from Z 0 to 8
                 ((-8, 1, 0), (0, 0, 8), (-8, 2, 8))]     # inland: no edge at height 0
-        atlas_bake.AtlasWorld.land_shoreline(world, land)
-        inland = lambda x, z: atlas_bake.AtlasWorld.inland_m(world, x, z)
+        ws.PlainWorld.land_shoreline(world, land)
+        inland = lambda x, z: ws.PlainWorld.inland_m(world, x, z)
         self.assertAlmostEqual(inland(-5, 4), 5)
         self.assertAlmostEqual(inland(-3, -4), 5)
         self.assertEqual(inland(-200, 4), math.inf)    # beyond the widest band
         world = SimpleNamespace(recipe=parse(GOOD))
-        atlas_bake.AtlasWorld.land_shoreline(world, land)
+        ws.PlainWorld.land_shoreline(world, land)
         self.assertFalse(hasattr(world, "shoreline"))   # no shore bands: no work
 
     def test_immutable(self):
@@ -193,7 +194,7 @@ class ShoreRoughTest(unittest.TestCase):
         world = SimpleNamespace(recipe=r, seed=22, once=lambda key, make: make(),
                                 site_keep=lambda nears: None, sample=lambda array, x, z: keep,
                                 vnoise=lambda tag, x, z: 0.5)
-        return atlas_bake.AtlasWorld.rough_land(world, land)
+        return ws.PlainWorld.rough_land(world, land)
 
     def test_recipe(self):
         r = parse(dict(GOOD, shore_rough={"height_m": 5}))
@@ -242,7 +243,7 @@ class ShoreRoughTest(unittest.TestCase):
     def test_absent_is_a_no_op(self):
         land = self.strip()
         world = SimpleNamespace(recipe=parse(GOOD))
-        self.assertIs(atlas_bake.AtlasWorld.rough_land(world, land), land)
+        self.assertIs(ws.PlainWorld.rough_land(world, land), land)
 
 
 class BoulderTest(unittest.TestCase):
@@ -325,11 +326,10 @@ class BoulderTest(unittest.TestCase):
         self.assertEqual(outward(drawn, (0, 1, 0)), {False})
 
     def test_bake_gathers_segments(self):
-        world = SimpleNamespace(recipe=parse(dict(GOOD, boulders=BOULDERS)), geography_cache={})
-        land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)), ((-8, 1, 0), (0, 0, 8), (-8, 2, 8))]
-        atlas_bake.AtlasWorld.land_shoreline(world, land)
-        self.assertEqual(world.geography_cache["shore_segments"],
-                         [((0, 0, 0), (0, 0, 8), (-8, 1, 0))])
+        land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)), ((-8, 1, 0), (0, 0, 8), (-8, 2, 8)),
+                ((-8, 1, 0), (0, 0, 0), (0, 0, -8))]
+        self.assertEqual(native_terrain.shore_segments(land), [
+            ((0, 0, 0), (0, 0, 8), (-8, 1, 0)), ((0, 0, 0), (0, 0, -8), (-8, 1, 0))])
 
 
 PEAK = {"kind": "peak", "at": [0, 0], "height_m": 400, "radius_m": 300}
@@ -518,7 +518,7 @@ class StampShapeTest(unittest.TestCase):
         self.assertEqual(ws.face_color(s, face, lambda *_: 1.0), (113, 123, 255))
         self.assertIsNone(ws.face_color(s, [(x - 300, y, z) for x, y, z in face], noise))
         self.assertIsNone(ws.face_color(stamps(SEA), face, noise))
-        self.assertEqual(atlas_bake.AtlasWorld.face_color(
+        self.assertEqual(ws.PlainWorld.face_color(
             SimpleNamespace(recipe=SimpleNamespace(stamps=s), vnoise=noise), flat), None)
 
     def test_shore_cells(self):
@@ -542,19 +542,19 @@ class StampBakeTest(unittest.TestCase):
     def test_points_must_fit_the_map(self):
         def fails(text, *docs):
             with self.assertRaises(SystemExit) as caught:
-                atlas_bake.AtlasWorld.recipe_stamps(self.world(*docs), [1.0] * 3600, [1.0] * 3600)
+                ws.PlainWorld.recipe_stamps(self.world(*docs), [1.0] * 3600, [1.0] * 3600)
             self.assertIn(text, str(caught.exception))
         fails("stamps[1] at 500,0 is outside the map", dict(PEAK, at=[-80, 0]), dict(CLIFF, at=[500, 0]))
         fails("outside the map", dict(RIDGE, points=[[-80, 0], [-80, 401]]))
         fails("on water", dict(PEAK, at=[80, 0]))
         heights = [1.0] * 3600
-        atlas_bake.AtlasWorld.recipe_stamps(self.world(dict(PEAK, at=[-200, 0]), RIDGE), heights,
+        ws.PlainWorld.recipe_stamps(self.world(dict(PEAK, at=[-200, 0]), RIDGE), heights,
                                             [1.0] * 3600)
         self.assertGreater(max(heights), 50)
 
     def test_village_shelf_widens_only(self):
         keep = [1.0] * 3600
-        wide = atlas_bake.AtlasWorld.village_shelf(self.world(shelf=90), keep)
+        wide = ws.PlainWorld.village_shelf(self.world(shelf=90), keep)
         self.assertEqual(keep, [1.0] * 3600)
         self.assertEqual(wide[30 * 60 + 50], 0.0)          # 160 m from the site, the shelf is 165 m
         self.assertEqual(wide[30 * 60 + 57], 1.0)          # 272 m away, past the 100 m fade

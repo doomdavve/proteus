@@ -3,7 +3,7 @@
 
 #include "worldgen/terrain_mesh.h"
 
-// Rotated atlas with 95 cells of halo around the crop. Both atlas axes run
+// The rotated atlas of any seed, with 95 cells of halo around the crop. Both atlas axes run
 // opposite to simulation X/Z. Heights are metres except the raw contour (mm).
 enum {
     ATLAS_SIDE = 565,
@@ -39,7 +39,7 @@ typedef struct {
 
 typedef struct {
     uint32_t seed;
-    int ox, oy;
+    int ox, oy; // The cell at simulation X/Z (0, 0).
     double grain_deg, wave_m, exposure_deg, village_shelf;
     AtlasRelief relief; // Zero gain disables recipe relief.
     TerrainMountain mountain; // Zero radius disables v1.
@@ -63,6 +63,12 @@ typedef struct {
 // Caller owns all three buffers. Allocate outside the stack. Recipe values
 // must pass world_recipe validation. Discard output and scratch on failure.
 bool terrain_atlas_fields(const TerrainAtlas *atlas, AtlasFields *fields, AtlasScratch *scratch);
+
+// Simulation X or Z of the crop's first sample, from ox or oy.
+static inline int atlas_crop_start(int origin)
+{
+    return (origin - (ATLAS_HALO + TERRAIN_RANGE_SIDE - 1)) * TERRAIN_RANGE_STEP;
+}
 
 // Shared with the raw terrain mesh pass. Noise coordinates are lattice units.
 uint32_t atlas_hash(uint32_t seed, int x, int z);

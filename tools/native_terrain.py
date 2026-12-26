@@ -1,4 +1,5 @@
-"""Lofoten terrain bake and experimental replay sidecars."""
+"""The native terrain of the atlas bakes (src/worldgen/terrain_*.h), and the Lofoten range and its
+experimental replay sidecars."""
 import argparse
 import hashlib
 import os
@@ -8,6 +9,7 @@ import subprocess
 import zlib
 
 import map_pack
+import water_mesh
 import world_pack
 import world_recipe
 
@@ -17,6 +19,13 @@ BASE_DIGEST = 'aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae'
 PATCH = struct.Struct('<4sIIiiif64s')
 RANGE = struct.Struct('<4sIIiiII64s')
 SIDE = 53  # 400 m radius at 16 m plus a border for incident faces
+
+
+def run(request):
+    result = subprocess.run([TOOL], input=request, capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode(errors='replace').strip() or 'terrain_bake failed')
+    return result.stdout
 
 
 def paint(land, raised):
@@ -29,10 +38,10 @@ def paint(land, raised):
     for i in faces:
         a, b, c, _ = land[i][0]
         request.extend(struct.pack('=9f', *a, *b, *c))
-    result = subprocess.run([TOOL], input=request, stdout=subprocess.PIPE, check=True)
-    if len(result.stdout) != 3 * len(faces):
+    result = run(request)
+    if len(result) != 3 * len(faces):
         raise ValueError('invalid native mountain colours')
-    for i, rgb in zip(faces, struct.iter_unpack('3B', result.stdout)):
+    for i, rgb in zip(faces, struct.iter_unpack('3B', result)):
         land[i] = land[i][0], rgb
 
 
@@ -46,6 +55,7 @@ def baseline_digest(world, baseline):
     return control['sha256'].encode('ascii')
 
 
+PLAIN = world_recipe.Recipe(name='', seed=0, relief=None, bands=(), sha256='')   # a bake without a recipe
 ATLAS = struct.Struct('=4s8i13d')
 SITES = ('village', 'marina', 'fishing', 'boathouse')
 STAMPS = ('peak', 'ridge', 'cliff', 'sea_cliff')
@@ -53,13 +63,9 @@ STAMPS = ('peak', 'ridge', 'cliff', 'sea_cliff')
 
 def atlas_request(world):
     """Send only the rotated atlas, site locations and recipe inputs to the native base pass."""
-    import archipelago_atlas_bake as bake
-
-    if (world.seed != 22 or world.shore_step != 8 or bake.CELL != 16 or world.S != 565
-            or world.bounds != (-592, -2688, 5392, 3296) or world.grid.C != 375
-            or world.grid.c0 != 95):
-        raise ValueError('expected the Lofoten range grid')
-    recipe = world.recipe
+    if (world.grid.cell, world.S, world.grid.C, world.grid.c0) != (16, 565, 375, 95):
+        raise ValueError('not the grid of terrain_atlas.h')
+    recipe = world.recipe or PLAIN
     world_recipe.check_stamps(world)
     sites = [(SITES.index(role), s['x'], s['y'])
              for role, records in world.atlas_sites.items() for s in records]
@@ -90,8 +96,8 @@ def atlas_fields(world, mesh=False):
     if 'atlas_fields' in cache and (not mesh or 'surface_data' in cache or 'terrain' in cache):
         return cache['atlas_fields']
     request = surface_request(world) if mesh else atlas_request(world)
-    result = subprocess.run([TOOL], input=request, stdout=subprocess.PIPE, check=True).stdout
-    peak = world.recipe.native_mountain_v1
+    result = run(request)
+    peak = world.recipe and world.recipe.native_mountain_v1
     plane = struct.Struct(f'={world.S**2}d')
     grid = struct.Struct(f'={188**2}H')
     mask_start = plane.size
@@ -115,11 +121,11 @@ def atlas_fields(world, mesh=False):
 
 
 def surface_request(world):
-    recipe = world.recipe
+    recipe = world.recipe or PLAIN
     data = atlas_request(world)
     data[:4] = b'MSH1'
     rough = recipe.shore_rough
-    data.extend(struct.pack('=2i2d', len(recipe.shore), len(recipe.bands),
+    data.extend(struct.pack('=3i2d', world.shore_step, len(recipe.shore), len(recipe.bands),
                             rough.height_m if rough else 0, rough.jitter_m if rough else 0))
     data.extend(struct.pack(f'={world.S**2}H', *world.dm))
     for stamp in recipe.stamps:
@@ -129,6 +135,12 @@ def surface_request(world):
     for below, rgb in recipe.bands:
         data.extend(struct.pack('=3d3B', below or 0, 0, 0, *rgb))
     return data
+
+
+def shore_segments(land):
+    """The shoreline of the LAND triangles: each edge at height 0 with the third corner, in order."""
+    return [(a, b, c) for p in land for a, b, c in (p, p[1:] + p[:1], p[2:] + p[:2])
+            if a[1] == 0 and b[1] == 0]
 
 
 def surface(world):
@@ -142,22 +154,21 @@ def surface(world):
     colors = 12 + (water_count + land_count) * face.size
     if len(result) != colors + land_count * 3:
         raise ValueError('invalid native terrain mesh')
-    points = face.iter_unpack(memoryview(result)[12:colors])
-
-    def triangles(count):
-        for _ in range(count):
-            p = next(points)
-            yield p[:3], p[3:6], p[6:]
-
-    water = list(triangles(water_count))
-    land = list(triangles(land_count))
-    world.land_shoreline(land)
-    colored = [(gen.mesh_triangle(t), rgb)
-               for t, rgb in zip(land, struct.iter_unpack('3B', result[colors:]))]
-    del land
-    if world.recipe.native_mountain_v1:
+    split = 12 + water_count * face.size
+    water, land = water_mesh.doubles(()), water_mesh.doubles(())
+    water.frombytes(result[12:split])
+    land.frombytes(result[split:colors])
+    colours = list(struct.iter_unpack('3B', result[colors:]))
+    recipe = world.recipe or PLAIN
+    if recipe.boulders or recipe.native_mountain_v1:
+        triangles = [(p[:3], p[3:6], p[6:]) for p in face.iter_unpack(land)]
+    if recipe.boulders:
+        world.geography_cache['shore_segments'] = shore_segments(triangles)
+    if recipe.native_mountain_v1:
+        colored = [(gen.mesh_triangle(t), rgb) for t, rgb in zip(triangles, colours)]
         paint(colored, world.geography_cache['raised'])
-    return gen.UncutTerrain(water, colored, filled)
+        colours = [rgb for _, rgb in colored]
+    return water_mesh.Terrain(water, land, colours, filled)
 
 
 def range_mask(world):
@@ -166,8 +177,14 @@ def range_mask(world):
     return world.geography_cache['range_mask']
 
 
+def check_range(world):
+    if world.seed != 22 or world.bounds != (-592, -2688, 5392, 3296):
+        raise ValueError('expected the Lofoten range grid')
+
+
 def bake_range(world, scenery, ground):
     """Apply v2 once to the finished mesh, after dressing, rounding and route planning."""
+    check_range(world)
     magic, version, nv, nt, water, bridge, size, packed = map_pack.HEADER.unpack_from(scenery)
     cols, rows, values = ground
     if (magic != map_pack.MAGIC or version != map_pack.VERSION_1
@@ -178,7 +195,7 @@ def bake_range(world, scenery, ground):
     request = struct.pack('<4s5I', b'RNG2', world.seed, nv, nt, water, bridge)
     digest = world.recipe.native_range_v2.digest().encode('ascii')
     data = request + digest + range_mask(world) + mesh + grid.pack(*values)
-    result = subprocess.run([TOOL], input=data, stdout=subprocess.PIPE, check=True).stdout
+    result = run(data)
     if len(result) != size + grid.size:
         raise ValueError('invalid native range output')
     return (map_pack.compress_mesh(result[:size], version, nv, nt, water, bridge),
@@ -186,6 +203,7 @@ def bake_range(world, scenery, ground):
 
 
 def range_sidecar(world, baseline):
+    check_range(world)
     digest = baseline_digest(world, baseline)
     mask = range_mask(world)
     x0, z0 = world.bounds[:2]
@@ -209,7 +227,7 @@ def sidecar(world, baseline):
 
 
 def main():
-    import archipelago_atlas_bake as bake
+    import archipelago_atlas_bake as bake      # which imports this module
 
     parser = argparse.ArgumentParser(description='Export a Lofoten terrain replay sidecar.')
     parser.add_argument('--baseline', required=True, type=Path)

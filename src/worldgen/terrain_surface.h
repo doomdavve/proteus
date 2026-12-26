@@ -11,6 +11,7 @@ typedef struct {
 } SurfaceBand;
 
 typedef struct {
+    int shore_step; // The coast is contoured on an 8 or a 16 m lattice.
     double lift, jitter;
     uint16_t clearance[ATLAS_COUNT]; // Metres, in atlas order.
     uint8_t cliff[ATLAS_STAMPS][4]; // Enabled, R, G, B in stamp order.

@@ -3,7 +3,7 @@
 **State** — Default Lofoten includes the approved [full range](LOFOTEN_PROMOTION_PLAN.md)
 and [Saltvik village](SALTVIK_PLAN.md). The wider milestone remains open.
 **Open** — TW4 villages, slopes and shore polish, the TW4b camera drive, a human title
-pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c remains deferred.
+pick, camera behaviour on built-in hills and TW5 performance and closure. TW2c is [partly done](#tw2c-so-far).
 **Done when** — A Lofoten world, made from a recipe file, fills the skyline from open
 water, reflects in the sea, meets the frame budget and is accepted after a GPU drive.
 **Next** — The user likes the [living slopes trial](#tw4-living-slopes-trial-2026-12-24) with its
@@ -51,7 +51,7 @@ and the share of bearings above 3 degrees for the plain seed, the probe and each
 | TW1 | Recipe file with height relief and palette; skyline measure | No recipe bakes seed 22 byte-identically; a `lofoten` recipe reproduces the probe's look as data | Done 2026-12-01, see TW1 result |
 | TW2 | Placed peaks, ridges and cliffs around sounds; compare a few narrow-sound seeds | Skyline numbers; GPU drive by the user, including reflections | Implemented 2026-12-01; user drove it 2026-12-02, frame time fine, see [User drive](#user-drive-2026-12-02) |
 | TW2b | Trim the Python bake: index the dock cut (done), fewer full rebuilds, cheaper voyages and dressing, packing | Byte-identical bakes of plain 22, `lofoten`, `lofoten-tw1` and the shipped 41717; stage times before and after | Done 2026-12-01: plain 22 from 147 s to 34 s, see [Bake time](#bake-time--2026-12-01) |
-| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it.") |
+| TW2c | Native code for what is still hot once TW2b has nothing left worth trimming (user request 2026-12-01). Python remains the reference and fallback | Byte-identical with and without the native part | Deferred by the user 2026-12-02 ("No, we can delay it."), resumed 2026-12-26: [routes and the water mesh are native](#tw2c-so-far) |
 | TW2d | Cliffs that drop straight into the sea in places (user decision 2026-12-01: "Yes, sometimes they should"). Try height-only first: raise the first land vertex inland; move the shoreline only if that fails | Captures, unchanged navigation, user drive | Open: height-only, implemented and checked 2026-12-01, see [TW2d result](#tw2d-result-2026-12-01); user drove it 2026-12-02 |
 | TW3 | Explain and restore the lost ferry call | Ferry calls match the plain seed or a recorded reason | Done 2026-12-02, see [TW3 result](#tw3-result-2026-12-02) |
 | TW4a | Shores (diagnosis agreed by the user 2026-12-02, see [User drive](#user-drive-2026-12-02)), cheapest first: a rock, wet-rock and weed band above the waterline by height; break the 16 m rhythm of the coast; boulders and loose rock at the waterline; a contact line or foam in the water | GPU shore stills before and after each part, user drive | Part 1 (shore colour bands) rejected by the user 2026-12-02 and removed from `lofoten.json`, see [TW4a-1 result](#tw4a-1-result-2026-12-02). Part 2 (boulders) done 2026-12-03, liked by the user, see [TW4a-2 result](#tw4a-2-result-2026-12-03). Part 3 (rhythm) as knobbly shore land, liked by the user, see [TW4a-3 result](#tw4a-3-result-2026-12-03). Part 4 (contact line) done 2026-12-14, accepted as not blocking by the user, see [TW4a-4 result](#tw4a-4-result-2026-12-14) |
@@ -98,7 +98,7 @@ are unchanged; peaks are still where noise puts them.
 ## TW2 result (2026-12-01)
 
 Recipes may place `peak`, `ridge` and `cliff` stamps and widen the village shelves
-(`tools/world_stamps.py`; keys in [the spec](PROCEDURAL_WORLD.md)). Height only: the shoreline, water,
+(then `tools/world_stamps.py`, now `src/worldgen/terrain_atlas.c`; keys in [the spec](PROCEDURAL_WORLD.md)). Height only: the shoreline, water,
 sites, pack format and C code are untouched. `tools/recipes/lofoten.json` is the placed world;
 `lofoten-tw1.json` is the TW1 probe, byte for byte (an old path to it is now this name).
 
@@ -611,7 +611,39 @@ Dropped: ten workers, collector tricks in the workers only, a bounding-box index
 (0.7 s CPU), search memo (2 of 861 searches repeat). Not tried: skipping the checks of worlds a later
 build discards (it would skip validation).
 
-### What is left, for TW2c
+### TW2c so far
+
+Resumed 2026-12-26 at the user's request: the algorithms move to C that the bake and the game can share, as
+a step towards baking in the game. The C replaces the Python; tests keep plain Python definitions.
+
+- Route planning (#275): search, rounding, hull checks and voyages, in `src/core/boat_route_*`.
+- [Water mesh](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26: dock cutting, edge splitting, mesh checks and
+  point queries, in `src/worldgen/water_*`. Every output file of the shipped 41717, seeds 5 and 24, `lofoten` and
+  `lofoten-native` equals the bake before it, manifests too apart from diagnostics. With both versions
+  running side by side (M1 Max, Debug), the `lofoten` stages sum to 24.6 s, from 31.4 s: meshing 5.9 to
+  1.2 s, sites 1.6 to 0.3 s. All 703 tests passed on macOS (Debug), world generation included, with the
+  cases of `lofoten_bake` run side by side. Other platforms were not run.
+
+- [Settlement geometry](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26: shore grids, frontage search, ground
+  and overlap checks, in `src/worldgen/site_ground.c`. The planner's rules and random draws stay in Python.
+  The same five bakes are unchanged. Planning Lofoten once took 0.34 s under the profiler, from 4.7 s;
+  the `lofoten` stages sum to 23.4 s, from 32.1 s before the water mesh, side by side. All 704 tests
+  passed on macOS (Debug).
+
+- [Heights on the finished land](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26, in `src/worldgen/land_map.c`.
+- Native terrain for every atlas world, 2026-12-26. It took only seed 22 and its place on the map; now any seed,
+  origin, recipe and shore step. The Python version is gone from `tools/` and is the tests' reference. Heights,
+  faces, colours and ground tables equal those of the code before in 16 cases: seeds 5, 6, 12, 22, 24, 103 and 107, both shore
+  steps, all four Lofoten recipes and one that uses every terrain option. Full bakes: the five above, seed 22 at 16 m
+  and seed 5 with that recipe are unchanged. Side by side with the code before the water mesh
+  (M1 Max, Debug), seed 5 takes 12.9 s, from 23.5 s, and `lofoten` 23.5 s, from 33.5 s. All tests
+  passed on macOS (Debug), world generation included; other platforms were not run.
+
+Next: the coast atlas itself (heights, islands, passages, sites), the first step of a bake and about 4 s of it. The
+game cannot make a new world without it. Deferred: the planner's rules, which still change, building geometry and
+packing, G5j and the rest of TW4. The Lofoten range stays tied to seed 22, as its ridges are placed by hand.
+
+### What was left on 2026-12-01
 
 Seed 22 voyages in one process are about 33 s of CPU; a bake spreads 44 s over eight workers, which
 take about 6 s, plus 1-2 s serial. Unprofiled self seconds and calls, then the arithmetic:

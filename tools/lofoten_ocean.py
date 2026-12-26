@@ -37,7 +37,7 @@ def extend(world, output, ground):
         h = sum(p[1] for p in points) / 3
         if h:
             x, _, z = (sum(axis)/3 for axis in zip(*points))
-            dry.append(((a, b, c), world.land_color(-x, z, h)))
+            dry.append(((a, b, c), world.recipe.color(h)))
         else:
             wet.append(((a, b, c), triangles[0][1]))
 
@@ -88,8 +88,6 @@ def extend(world, output, ground):
     # components and check the new sea actually joins the original spawn water.
     spawn_body = world.body_at(0, 0)
     spawn_triangle = world.body.index(spawn_body)
-    for cache in ('_triangle_cells', '_segments', '_near_shore'):
-        vars(world).pop(cache, None)
     world.validate()
     if world.body[spawn_triangle] != world.body[-1]:
         raise ValueError('outer ocean disconnected from spawn')

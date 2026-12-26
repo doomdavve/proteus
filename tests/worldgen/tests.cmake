@@ -9,3 +9,21 @@ target_link_libraries(validate_terrain_mesh PRIVATE proteus_worldgen proteus_boa
 target_compile_options(validate_terrain_mesh PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME terrain_mesh COMMAND validate_terrain_mesh)
 set_tests_properties(terrain_mesh PROPERTIES LABELS "cpu;quick")
+
+add_executable(validate_water_mesh tests/worldgen/validate_water_mesh.c)
+target_link_libraries(validate_water_mesh PRIVATE proteus_worldgen)
+target_compile_options(validate_water_mesh PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME water_mesh COMMAND validate_water_mesh)
+set_tests_properties(water_mesh PROPERTIES LABELS "cpu;quick")
+
+add_executable(validate_site_ground tests/worldgen/validate_site_ground.c)
+target_link_libraries(validate_site_ground PRIVATE proteus_worldgen)
+target_compile_options(validate_site_ground PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME site_ground COMMAND validate_site_ground)
+set_tests_properties(site_ground PROPERTIES LABELS "cpu;quick")
+
+add_executable(validate_land_map tests/worldgen/validate_land_map.c)
+target_link_libraries(validate_land_map PRIVATE proteus_worldgen)
+target_compile_options(validate_land_map PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME land_map COMMAND validate_land_map)
+set_tests_properties(land_map PROPERTIES LABELS "cpu;quick")

@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import map_pack  # noqa: E402
 import archipelago_harbors as harbors  # noqa: E402
+import water_mesh  # noqa: E402
 
 RECIPE = 7
 DEFAULT_SEED = 41717
@@ -41,47 +42,6 @@ def segment_distance(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
 
 
-def bucket(value):
-    return math.floor(value / STEP)
-
-
-def split_edges(triangle, points):
-    """TRIANGLE as a list of triangles split at the vertices in its edges, which prevents false
-    collision shores. POINTS(ix, iz) is the set of the mesh vertices in one STEP-metre bucket.
-
-    A convex subtraction may split one triangle's edge beyond a pier corner while the
-    adjacent triangle misses the pier. Indexed collision requires that split on both sides.
-    """
-    ring = []
-    changed = False
-    for a,b in zip(triangle, triangle[1:]+triangle[:1]):
-        ring.append(a)
-        dx,dz = b[0]-a[0],b[2]-a[2]
-        square = dx*dx+dz*dz
-        if square < 1e-8:
-            continue
-        candidates = set()
-        for iz in range(bucket(min(a[2],b[2])-.001), bucket(max(a[2],b[2])+.001)+1):
-            for ix in range(bucket(min(a[0],b[0])-.001), bucket(max(a[0],b[0])+.001)+1):
-                candidates |= points(ix,iz)
-        splits = []
-        for p in candidates:
-            t = ((p[0]-a[0])*dx+(p[2]-a[2])*dz)/square
-            if not (1e-5 < t < 1-1e-5):
-                continue
-            distance = abs(dx*(p[2]-a[2])-dz*(p[0]-a[0]))/math.sqrt(square)
-            if distance < .00015:
-                splits.append((t,p))
-        if splits:
-            changed = True
-            ring.extend(p for _,p in sorted(splits))
-    if not changed:
-        return [triangle]
-    center = (sum(p[0] for p in triangle)/3, 0,
-              sum(p[2] for p in triangle)/3)
-    return [(center,a,b) for a,b in zip(ring,ring[1:]+ring[:1])]
-
-
 def mesh_triangle(points):
     """A triangle as the mesh holds it: its three vertices and whether it has any area."""
     # Reflect simulation X to the renderer/map east axis. Round before deduplicating,
@@ -91,51 +51,6 @@ def mesh_triangle(points):
     flat_area = (b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2])
     return (a, b, c, a != b and b != c and a != c
             and not (a[1] == b[1] == c[1] == 0 and abs(flat_area) < 1e-7))
-
-
-class UncutTerrain:
-    """The terrain before the docks are cut from its water. It depends on the heights and the cells
-    only, so one can serve several worlds that differ in their docks; nothing changes it.
-
-    WATER and LAND are triangles of simulation points; the bucket index keeps a cut local."""
-
-    def __init__(self, water, land, filled_pockets):
-        self.water, self.filled_pockets = water, filled_pockets
-        self.land = land                # (mesh triangle, colour)
-        self.near = {}                  # bucket -> water triangles whose bounds reach it
-        for k, (p, q, r) in enumerate(water):
-            for ix in range(bucket(min(p[0], q[0], r[0])-.001), bucket(max(p[0], q[0], r[0])+.001)+1):
-                for iz in range(bucket(min(p[2], q[2], r[2])-.001), bucket(max(p[2], q[2], r[2])+.001)+1):
-                    self.near.setdefault((ix, iz), []).append(k)
-        points = self.points({})
-        self.sea = [[mesh_triangle(t) for t in split_edges(triangle, points)] for triangle in water]
-
-    def points(self, cut):
-        """The vertex buckets for `split_edges` with the triangles in CUT replaced by their pieces."""
-        found = {}
-
-        def points(ix, iz):
-            here = found.get((ix, iz))
-            if here is None:
-                here = found[ix, iz] = {
-                    (round(p[0], 4), 0, round(p[2], 4)) for k in self.near.get((ix, iz), ())
-                    for triangle in cut.get(k, (self.water[k],)) for p in triangle
-                    if bucket(p[0]) == ix and bucket(p[2]) == iz}
-            return here
-        return points
-
-    def sea_with(self, cut):
-        """The mesh triangles of the water, per uncut triangle, with the pieces of CUT (triangle ->
-        pieces) in place: only what shares a bucket with a changed vertex is split again."""
-        points, again = self.points(cut), set(cut)
-        for k, pieces in cut.items():
-            for p in (p for triangle in (self.water[k], *pieces) for p in triangle):
-                again.update(self.near.get((bucket(p[0]), bucket(p[2])), ()))
-        sea = list(self.sea)
-        for k in again:
-            sea[k] = [mesh_triangle(t) for triangle in cut.get(k, (self.water[k],))
-                      for t in split_edges(triangle, points)]
-        return sea
 
 
 class World:
@@ -331,74 +246,25 @@ class World:
                     poly = clip(points, wet)
                     for i in range(1, len(poly) - 1):
                         target.append((poly[0], poly[i], poly[i + 1]))
-        land = self.rough_land(land)
-        self.land_shoreline(land)
         colored = []
         for points in land:
             cx = sum(p[0] for p in points) / 3
             cz = sum(p[2] for p in points) / 3
             y = sum(p[1] for p in points) / 3
             # Broad weathered granite shore, heath above it, wooded inner islands.
-            colored.append((mesh_triangle(points),
-                            self.face_color(points) or self.land_color(cx, cz, y)))
-        return UncutTerrain(water, colored, filled_pockets)
+            colored.append(self.land_color(cx, cz, y))
+        return water_mesh.Terrain(water_mesh.flat(water), water_mesh.flat(land), colored, filled_pockets)
 
     def terrain(self):
+        """Mesh the terrain with the docks cut from its water; the first vertices and triangles."""
+        assert not self.vertices and not self.triangles
         uncut = self.uncut_terrain()
         self.filled_pockets = uncut.filled_pockets
-        self.pier_water = []
-        cutters = list(self.dock_cutters())
-        boxes = [(min(p[0] for p in c), max(p[0] for p in c), min(p[1] for p in c), max(p[1] for p in c))
-                 for c in cutters]
-        hits = {}                       # water triangle -> cutters that may reach it, in order
-        for n, (x0, x1, z0, z1) in enumerate(boxes):
-            near = set()
-            for ix in range(bucket(x0), bucket(x1)+1):
-                for iz in range(bucket(z0), bucket(z1)+1):
-                    near.update(uncut.near.get((ix, iz), ()))
-            for k in near:
-                hits.setdefault(k, []).append(n)
-        removed = [[] for _ in cutters]
-        cut = {}
-        for k in sorted(hits):
-            triangle = uncut.water[k]
-            pieces = [triangle]
-            for n in hits[k]:
-                cutter, (bx0, bx1, bz0, bz1) = cutters[n], boxes[n]
-                out = []
-                for piece in pieces:
-                    polygon = list(piece)
-                    if (max(p[0] for p in polygon) < bx0 or min(p[0] for p in polygon) > bx1
-                        or max(p[2] for p in polygon) < bz0 or min(p[2] for p in polygon) > bz1):
-                        out.append(piece)
-                        continue
-                    for a,b in zip(cutter, cutter[1:]+cutter[:1]):
-                        inside, outside = [], []
-                        def side(p):
-                            return (b[0]-a[0])*(p[2]-a[1])-(b[1]-a[1])*(p[0]-a[0])
-                        for p,q in zip(polygon, polygon[1:]+polygon[:1]):
-                            dp,dq = side(p), side(q)
-                            (inside if dp >= 0 else outside).append(p)
-                            if (dp >= 0) != (dq >= 0):
-                                t = dp/(dp-dq)
-                                cross = (p[0]+t*(q[0]-p[0]), 0, p[2]+t*(q[2]-p[2]))
-                                inside.append(cross)
-                                outside.append(cross)
-                        for i in range(1, len(outside)-1):
-                            out.append((outside[0], outside[i], outside[i+1]))
-                        polygon = inside
-                        if len(polygon) < 3:
-                            break
-                    for i in range(1, len(polygon)-1):
-                        removed[n].append((polygon[0], polygon[i], polygon[i+1]))
-                pieces = out
-            if pieces != [triangle]:
-                cut[k] = pieces
-        for part in removed:
-            self.pier_water.extend(part)
-        self.add_mesh_triangles(((t, WATER) for part in uncut.sea_with(cut) for t in part))
+        self.vertices, water, land, colours, self.pier_water = uncut.cut(list(self.dock_cutters()))
+        self.indices = {p: i for i, p in enumerate(self.vertices)}
+        self.triangles = [(ids, WATER) for ids in water]
         self.water_count = len(self.triangles)
-        self.add_mesh_triangles(uncut.land)
+        self.triangles.extend(zip(land, colours))
         self.terrain_end = len(self.triangles)
 
     def add_mesh_triangles(self, triangles):
@@ -442,19 +308,6 @@ class World:
                     cells.extend((xx,zz,STEP) for xx in range(x,x+WATER_STEP,STEP)
                                  for zz in range(z,z+WATER_STEP,STEP))
         return cells
-
-    def face_color(self, points):
-        """The colour of a land triangle whose slope decides it; None leaves it to land_color."""
-        return None
-
-    def rough_land(self, land):
-        """The land triangles, which a subclass may roughen near the shore; never the shoreline
-        itself (its vertices are at height 0), so the water is unchanged."""
-        return land
-
-    def land_shoreline(self, land):
-        """Called with the land triangles before they are coloured; the shoreline is their edges at
-        height 0."""
 
     def land_color(self, cx, cz, y):
         # Broad weathered granite shore, heath above it, wooded inner islands.
@@ -861,27 +714,17 @@ class World:
             harbors.add_berths(layout,self.docks,layout['pier_indices'],self.field)
             self.harbors.append(layout)
 
+    _land_map = None
+
     def terrain_height(self, x, z):
         """Sample the baked terrain, also used by paths and resident feet."""
-        if not hasattr(self, '_land_cells'):
-            self._land_cells = {}
-            for ids, _ in self.triangles[self.water_count:self.terrain_end]:
-                points = [(-self.vertices[i][0], self.vertices[i][1], self.vertices[i][2])
-                          for i in ids]
-                for ix in range(math.floor(min(p[0] for p in points)/32),
-                                math.floor(max(p[0] for p in points)/32)+1):
-                    for iz in range(math.floor(min(p[2] for p in points)/32),
-                                    math.floor(max(p[2] for p in points)/32)+1):
-                        self._land_cells.setdefault((ix, iz), []).append(points)
-        for a, b, c in self._land_cells.get((math.floor(x/32), math.floor(z/32)), ()):
-            determinant = (b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])
-            if abs(determinant) < 1e-9:
-                continue
-            u = ((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/determinant
-            v = ((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/determinant
-            if min(u, v, 1-u-v) >= -1e-6:
-                return u*a[1]+v*b[1]+(1-u-v)*c[1]
-        return None
+        return self.land_map().height(x, z)
+
+    def land_map(self):
+        if self._land_map is None:
+            self._land_map = water_mesh.Land(self.vertices, (
+                ids for ids, _ in self.triangles[self.water_count:self.terrain_end]))
+        return self._land_map
 
     def surveyed_walk(self, route):
         """Split on terrain edges so interpolation follows the exact baked facets."""
@@ -895,20 +738,7 @@ class World:
                         t = (across*quay['side']-a[0])/dx
                         if 0 < t < 1:
                             cuts.add(t)
-            triangles = []
-            for ix in range(math.floor(min(a[0],b[0])/32), math.floor(max(a[0],b[0])/32)+1):
-                for iz in range(math.floor(min(a[1],b[1])/32), math.floor(max(a[1],b[1])/32)+1):
-                    triangles.extend(self._land_cells.get((ix,iz), ()))
-            for triangle in triangles:
-                for p,q in zip(triangle,triangle[1:]+triangle[:1]):
-                    ex,ez = q[0]-p[0],q[2]-p[2]
-                    determinant = dx*ez-dz*ex
-                    if abs(determinant) < 1e-9:
-                        continue
-                    px,pz = p[0]-a[0],p[2]-a[1]
-                    t,u = (px*ez-pz*ex)/determinant,(px*dz-pz*dx)/determinant
-                    if 0 < t < 1 and -1e-6 <= u <= 1+1e-6:
-                        cuts.add(round(t, 9))
+            cuts.update(round(t, 9) for t in self.land_map().crossings(a, b))
             for t in sorted(cuts)[:-1]:
                 x,z = a[0]+dx*t,a[1]+dz*t
                 points.append([x,self.walking_height(x,z)+.01,z])
@@ -1435,8 +1265,7 @@ def main():
             if args.legacy_terrain:
                 if not recipe.native_range_v2:
                     parser.error('--legacy-terrain requires a native_range_v2 recipe')
-                recipe = replace(recipe, native_range_v2=None, legacy_terrain=True, saltvik=False,
-                                 homestead=False)
+                recipe = replace(recipe, native_range_v2=None, saltvik=False, homestead=False)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,
