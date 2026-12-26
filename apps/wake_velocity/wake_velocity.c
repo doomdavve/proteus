@@ -2902,9 +2902,6 @@ static int study(int argc, char **argv)
                 .steering = view->boat.wheel,
                 .precision = precision,
                 .radio = radio_view,
-#ifdef PROTEUS_BOAT_NET
-                .combat = net && wake_room_deathmatch(net),
-#endif
                 .reset_progress = reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
             hw, instruments_bottom);
         if (work_mode)
@@ -2943,9 +2940,9 @@ static int study(int argc, char **argv)
             boat_ui_canvas_text(&hud_canvas, "P: MENU", 4, hint_top, 10, hint_ink);
 
         // Keep status labels above the case even when touch controls raise the instruments.
-        int status_bottom = radio_view.text ? instruments_bottom : hh;
-        if (radio_view.text && hw < 166 + BOAT_RADIO_DRAWER_WIDTH)
-            status_bottom -= 44;
+        int status_bottom = radio_view.text
+            ? instruments_bottom - BOAT_RADIO_STRIP_HEIGHT - (precision ? 8 : 0)
+            : hh;
         if (review_label_frames > 0 && review_label) {
             --review_label_frames;
             boat_ui_canvas_text(&hud_canvas, review_label, 4, status_bottom - 76, 10, amber_ink);

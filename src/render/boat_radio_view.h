@@ -3,7 +3,7 @@
 
 #include "render/boat_ui_canvas.h"
 
-enum { BOAT_RADIO_DRAWER_WIDTH = 144 };
+enum { BOAT_RADIO_STRIP_HEIGHT = 14 };
 
 typedef struct {
     const char *text; // Borrowed caption, null or empty while idle.
@@ -12,9 +12,7 @@ typedef struct {
     float level; // Normalized voice envelope.
 } BoatRadioView;
 
-// Total width of the two radio sections, separated by the fixed instruments or adjacent.
-int boat_radio_view_width(BoatRadioView view);
-void boat_radio_view_draw(
-    BoatUiCanvas *canvas, int x, int y, int wing, int gap, BoatRadioView view);
+// Slide up from the top of the instrument case without drawing over the gauges.
+void boat_radio_view_draw(BoatUiCanvas *canvas, int width, int case_top, BoatRadioView view);
 
 #endif

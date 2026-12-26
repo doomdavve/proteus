@@ -1,14 +1,24 @@
 # Marine radio system plan
 
 Village radio is implemented on `feat/village-radio`. [Radio](RADIO.md) owns the contract.
-The player liked Pip and the voice. The fixed gauges and split radio are under review.
+The player liked Pip and the voice. The player accepted the sliding caption strip for PR review.
 Done when the build and full suite pass and the player accepts the in-game calls.
-Next task is to review caption readability while steering and on touch screens.
+Next task is to check CI and review any feedback on the pull request.
 
-## Fixed instruments — 2026-12-26
+## Sliding caption strip — 2026-12-26
+
+The player preferred a horizontal message above the fixed gauges and wanted to keep
+the volume indicator. The strip replaces both side panels, dropping the portrait and
+channel label. The [silent Saltvik demo](evidence/radio/saltvik.png) showed the strip rising from the case and the
+full greeting below the stern. The canvas validator checks all instrument pixels
+during opening and closing at 320×200 and 640×400, meter response and long captions.
+The macOS Debug build and all 698 tests in `ctest --preset full` passed.
+Touch and interactive steering review remain open.
+
+## Fixed instruments (split layout superseded) — 2026-12-26
 
 The player liked the clear view of the water but found the sideways gauge movement
-distracting. Matching extensions now open on both sides of the stationary gauges.
+distracting. Matching extensions opened on both sides of the stationary gauges.
 The macOS Debug build and all 698 tests in `ctest --preset full` passed.
 The canvas test compares the instrument face against the idle panel at
 25 points during expansion at 320×200 and 640×400 and checks the reverse timing.

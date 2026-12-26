@@ -21,7 +21,6 @@ typedef struct {
     bool precision; // Shift is held in active manual play.
     float reset_progress; // 0..1; zero hides the hold-to-reset prompt.
     BoatRadioView radio;
-    bool combat; // Hull and weapon instruments reserve both sides.
 } BoatHudTelemetry;
 
 typedef struct {

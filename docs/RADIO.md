@@ -31,19 +31,17 @@ displace the newest ambient call. Other arrivals to a full queue are rejected.
 A nonzero key suppresses duplicates while active, queued or cooling down. Place keys
 are 1–32. Manual reports share key 33.
 
-The gauges stay fixed. Two 72-pixel sections open at the ends of the instrument
-panel over 0.24 seconds and close at the same speed. Pip, the channel and the signal
-meter appear on the left. The right screen shows five lines of captions and keeps
-each speed with its unit. Longer messages switch pages halfway through the call.
-In combat or below 310 HUD pixels wide, both sections sit together above the left
-instruments.
+A 14-pixel strip slides up from the instrument case over 0.24 seconds and retracts
+at the same speed. The gauges stay fixed. A five-bar volume meter sits beside the
+single-line caption. The strip fits the message up to the available HUD width.
+Longer calls use successive pages, keeping the speed and its unit together.
 
 A caption lasts at least four seconds or one second plus 0.45 seconds per word,
 whichever is longer. Playback extends that interval through half a second after the
 clip. Pausing stops playback and the listening clock. Fast-forward does not speed up speech.
 
 In the default voice mode a worker synthesizes the spoken text in memory. The VHF filter
-and squelch feed the shared SDL audio device. The speech level animates Pip and the bars.
+and squelch feed the shared SDL audio device. The speech level drives the volume meter.
 Effects drop by about 4 dB and music by 6 dB over 50 ms, then recover over 250 ms.
 Silent calls use timed animation and leave the mix unchanged.
 See the [command-line reference](COMMAND_LINE.md#radio-and-audio) for modes.

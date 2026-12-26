@@ -79,7 +79,7 @@ Holding both thrust directions selects neutral. Reverse power is weaker than for
 Shift selects 5% power in either direction. Outside the console, scrolling is unassigned.
 
 Press **R** for local game time and speed in knots. **Shift+R** repeats the last call
-with its original readings. [Pip](RADIO.md), the animated robot on channel 16, also
+with its original readings. [Pip](RADIO.md), the radio robot on channel 16, also
 welcomes you at named approaches in generated worlds, including villages, marinas and
 landmarks. Use `--radio captions` to silence Pip while keeping the rest of the audio,
 or `--radio off` to hide and silence the radio.
