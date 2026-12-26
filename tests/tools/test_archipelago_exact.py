@@ -6,6 +6,7 @@ leg record in the shape tools/coast_navigation.py writes (`ok`, `route_m`, `site
 record says "ok" in every case; the exact check has to find the pier tip, the pier gap, the
 pinch or the dead end the 16 m atlas lattice does not hold.
 """
+import collections
 import heapq
 import json
 import math
@@ -24,6 +25,7 @@ import archipelago_settlements as settle  # noqa: E402
 import archipelago_voyages as voyages  # noqa: E402
 import generate_archipelago as gen  # noqa: E402
 import map_pack  # noqa: E402
+import route_search  # noqa: E402
 
 BOUNDS = (0, 0, 640, 400)
 
@@ -184,7 +186,7 @@ class Reading(unittest.TestCase):
 
 
 def plain_search(router, start, goal, thr, relax=130.0, blocked=(), relax_start=None, relax_goal=None):
-    """Router.astar without its tables: the definition of its answer."""
+    """The definition of the answer of the native search behind Router.astar."""
     rs = relax if relax_start is None else relax_start
     rg = relax if relax_goal is None else relax_goal
     base, x0, z0, nxl, nzl = router.base_lattice(thr)
@@ -232,6 +234,248 @@ def plain_search(router, start, goal, thr, relax=130.0, blocked=(), relax_start=
     raise RuntimeError(f'no route {start} -> {goal} at clearance {thr}')
 
 
+
+TURN_R = 60, 40, 28, 20, 14, 10, 7
+
+
+def fillet(points, speed):
+    pieces, corner = route_search.round_corners(points, TURN_R)
+    if corner:
+        raise RuntimeError(f'corner {corner.point} {corner.turn} {corner.room_in:.6f} {corner.room_out:.6f}')
+    return [voyages.from_native(p, speed) for p in pieces]
+
+
+def plain_fillet(points, speed, radii=TURN_R):
+    """The definition of the answer of the native corner rounding."""
+    n, used, cur, pieces = len(points), 0.0, points[0], []
+
+    def line_to(end):
+        if math.dist(cur, end) > 1e-6:
+            pieces.append(voyages.line_piece(cur, end, speed))
+
+    for k in range(1, n - 1):
+        p, c, q = points[k - 1], points[k], points[k + 1]
+        h = math.atan2(c[0] - p[0], -(c[1] - p[1]))
+        dh = voyages.wrap(math.atan2(q[0] - c[0], -(q[1] - c[1])) - h)
+        if abs(dh) < 1e-4:
+            line_to(c)
+            used, cur = 0.0, c
+            continue
+        room_in = math.dist(p, c) * (0.98 if k == 1 else 1.0) - used
+        room_out = math.dist(c, q) * (0.98 if k == n - 2 else 0.5)
+        r = next((r for r in radii if r * math.tan(abs(dh) / 2) <= min(room_in, room_out)), None)
+        if r is None:
+            raise RuntimeError(f'corner {k} {dh} {room_in:.6f} {room_out:.6f}')
+        used = r * math.tan(abs(dh) / 2)
+        forward = voyages.fwd(h)
+        arc = voyages.arc_start((c[0] - used * forward[0], c[1] - used * forward[1]), h, r, dh, speed)
+        line_to(arc.p0)
+        pieces.append(arc)
+        cur = arc.p1
+    line_to(points[-1])
+    return pieces
+
+
+def plain_blocker(router, resting, x, z, h, recipe, ignore):
+    """The definition of the answer of the native hull check behind Harbour.blocker."""
+    world, hull = router.w, voyages.Harbour.rect(x, z, h, recipe)
+    if router.clear(x, z) < math.hypot(*settle.BOATS[recipe]) / 2 + 6:
+        for px, pz in settle.rect_points(hull, 1.5):
+            px, pz = round(px * 10) / 10, round(pz * 10) / 10
+            if world.shore_distance(px, pz, 8) < .15 or world.body_at(px, pz) < 0:
+                return 'shore'
+    return next((b['id'] for b in resting if b['id'] not in ignore
+                 and abs(b['x'] - x) <= 45 and abs(b['z'] - z) <= 45 and settle.rect_overlap(
+                     hull, voyages.Harbour.rect(b['x'], b['z'], b['heading'], b['recipe']), .1)), None)
+
+
+def plain_sweep(router, resting, pieces, recipe, ignore):
+    for (x, z), h in voyages.sample_pieces(pieces, 2.0):
+        what = plain_blocker(router, resting, x, z, h, recipe, ignore)
+        if what:
+            return round(x), round(z), what
+    return None
+
+
+def plain_docking(router, resting, b, recipe, ignore):
+    """The definition of the ways out of and into a berth (route_search.Harbour.dockings)."""
+    speed, h, pos = voyages.DOCK_SPEED, b['heading'], (b['x'], b['z'])
+
+    def ahead(p, heading, metres):
+        return p[0] + metres * voyages.fwd(heading)[0], p[1] + metres * voyages.fwd(heading)[1]
+
+    def arc_to(end, h1, radius, dh):
+        s = 1 if dh > 0 else -1
+        a1 = math.atan2(-s * math.sin(h1), -s * math.cos(h1))
+        centre = end[0] - radius * math.cos(a1), end[1] - radius * math.sin(a1)
+        a0 = a1 - dh
+        start = centre[0] + radius * math.cos(a0), centre[1] + radius * math.sin(a0)
+        return voyages.Piece('A', start, end, voyages.wrap(h1 - dh), h1, centre, radius, a0, dh, speed=speed)
+
+    def clear(*pieces):
+        return plain_sweep(router, resting, pieces, recipe, ignore) is None
+
+    outs = [[p] for p in (voyages.line_piece(pos, ahead(pos, h, run), speed) for run in (28, 20)) if clear(p)]
+    ins = []
+    for side in (1, -1):
+        if router.w.body_at(pos[0] + side * 8 * math.cos(h), pos[1] + side * 8 * math.sin(h)) < 0:
+            continue
+        for radius in (24, 18, 30, 12):
+            for degrees in (28, 36, 22, 45, 60, 80, 100, 120, 140):
+                dh = side * math.radians(degrees)
+                line = voyages.line_piece(pos, ahead(pos, h, 8), speed)
+                arc = voyages.arc_start(line.p1, h, radius, dh, speed)
+                if clear(line, arc, voyages.line_piece(arc.p1, ahead(arc.p1, arc.h1, 8), speed)):
+                    outs.append([line, arc])
+                tail = ahead(pos, h, -8)
+                arc, line = arc_to(tail, h, radius, dh), voyages.line_piece(tail, pos, speed)
+                if clear(voyages.line_piece(ahead(arc.p0, arc.h0, -8), arc.p0, speed), arc, line):
+                    ins.append([arc, line])
+    return outs, ins
+
+
+def heading_to(far, from_pos):
+    return math.atan2(far[0] - from_pos[0], -(far[1] - from_pos[1]))
+
+
+class PlainVoyages:
+    """The definition of the answers of the native planner behind voyages.trip and ferry_leg, on top of
+    the searches, lines and hull checks that have their own definitions here."""
+
+    def __init__(self, harbour, searches):
+        self.harbour, self.router, self.searches = harbour, harbour.r, searches
+
+    def search(self, a, b, blocked=()):
+        self.searches -= 1
+        if self.searches < 0:
+            raise RuntimeError
+        return self.router.astar(a, b, blocked=blocked)
+
+    def join(self, p0, h0, p1, h1, recipe, ignore, aprons):
+        def turn(p, q, h):
+            return abs(voyages.wrap(heading_to(q, p) - h))
+
+        def near(p):
+            return min(math.dist(a, b) for a in (p.p0, p.p1) for b in (p0, p1)) < 240
+
+        def roomy(p):
+            return self.router.clear(*p) >= 11 or any(math.dist(p, e) < 140 for e in aprons)
+
+        for lead in (110, 80, 55, 36, 22, 14, 8):
+            a = p0[0] + lead * voyages.fwd(h0)[0], p0[1] + lead * voyages.fwd(h0)[1]
+            g = p1[0] - lead * voyages.fwd(h1)[0], p1[1] - lead * voyages.fwd(h1)[1]
+            blocked = []
+            while len(blocked) < 3:
+                try:
+                    cells = self.search(a, g, blocked)
+                except RuntimeError:
+                    blocked = 3 * [None]
+                    break
+                cells = [a] + [c for c in cells[1:-1] if math.dist(c, a) > 24 and math.dist(c, g) > 24] + [g]
+                if len(cells) > 2 and turn(a, cells[1], h0) > 1.05:
+                    blocked.append(cells[1])
+                elif len(cells) > 2 and turn(cells[-2], g, h1) > 1.05:
+                    blocked.append(cells[-2])
+                else:
+                    break
+            if len(blocked) == 3:
+                continue
+            safe = []
+            for margin in (6, 2, 0, -3, -6, -9):
+                try:
+                    pieces = plain_fillet([p0] + self.router.simplify(cells, 22 + margin, 240) + [p1], 0)
+                except RuntimeError:
+                    continue
+                if self.harbour.sweep_ok([p for p in pieces if near(p)], recipe, ignore) \
+                        and all(roomy(p) for p, _ in voyages.sample_pieces(pieces, 4.0)):
+                    safe.append(pieces)
+            if safe:
+                return min(safe, key=len)
+        raise RuntimeError
+
+    def ways(self, berth, aimed):
+        number, stand, hull = self.harbour.berth(berth)
+        outs, ins = [[[voyages.from_native(p, voyages.DOCK_SPEED) for p in way] for way in ways]
+                     for ways in self.harbour.native.dockings(stand, hull, [number])]
+        if not outs or not ins:
+            raise RuntimeError
+        off = lambda a, b: abs(voyages.wrap(a - b))
+        outs.sort(key=lambda w: off(w[-1].h1, heading_to(aimed, w[-1].p1)))
+        ins.sort(key=lambda w: off(w[0].h0, heading_to(w[0].p0, aimed)))
+        return outs[:4], ins[:4]
+
+    def aim(self, a, b):
+        return next((c for c in self.search(a, b) if math.dist(c, a) >= 130), b)
+
+    def leg(self, a, b, speed, dwell):
+        pa, pb = (a['x'], a['z']), (b['x'], b['z'])
+        outs, _ = self.ways(a, self.aim(pa, pb))
+        _, ins = self.ways(b, self.aim(pb, pa))
+        for out in outs:
+            for way in ins:
+                try:
+                    mid = self.join(out[-1].p1, out[-1].h1, way[0].p0, way[0].h0, a['recipe'],
+                                    {a['id'], b['id']}, (out[-1].p1, way[0].p0))
+                except RuntimeError:
+                    continue
+                for p in mid:
+                    p.speed = speed
+                way[-1].dwell = dwell
+                return out + mid + way
+        raise RuntimeError
+
+    def trip(self, b, far, speed, dwell):
+        outs, ins = self.ways(b, self.aim((b['x'], b['z']), far))
+        for out in outs:
+            end = out[-1]
+            try:
+                first = self.join(end.p1, end.h1, far, heading_to(far, end.p1), b['recipe'], {b['id']},
+                                  (end.p1,))
+            except RuntimeError:
+                continue
+            turns = [voyages.arc_start(first[-1].p1, first[-1].h1, 45, s * math.pi, speed * .6) for s in (1, -1)]
+            turn = next((t for t in turns if all(self.router.clear(*p) >= 30
+                                                 for p, _ in voyages.sample_pieces([t], 6.0))), None)
+            for way in ins if turn else ():
+                try:
+                    back = self.join(turn.p1, turn.h1, way[0].p0, way[0].h0, b['recipe'], {b['id']}, (way[0].p0,))
+                except RuntimeError:
+                    continue
+                for p in first + back:
+                    p.speed = speed
+                turn.dwell = dwell
+                return out + first + [turn] + back + way
+        raise RuntimeError
+
+
+class Rounding(unittest.TestCase):
+    def test_fillet(self):
+        def answer(f, pts):
+            try:
+                return [vars(p) for p in f(pts, 3.5)]
+            except RuntimeError as e:
+                return str(e)
+
+        rng, rounded, tight, straight = random.Random(12), 0, 0, 0
+        for k in range(3000):
+            pts, h = [(rng.uniform(-3000, 3000), rng.uniform(-3000, 3000))], rng.uniform(-4, 4)
+            for _ in range(rng.randint(1, 9)):
+                step = rng.uniform(8, 400) if k % 2 else 16 * rng.randint(1, 20)
+                pts.append((pts[-1][0] + step * math.sin(h), pts[-1][1] - step * math.cos(h)))
+                h += rng.choice((0.0, 5e-5, rng.uniform(-3, 3), rng.uniform(-.5, .5)))
+            want = answer(plain_fillet, pts)
+            self.assertEqual(answer(fillet, pts), want, pts)
+            tight += isinstance(want, str)
+            rounded += not isinstance(want, str) and any(p['kind'] == 'A' for p in want)
+            straight += not isinstance(want, str) and any(p['kind'] == q['kind'] == 'L'
+                                                          for p, q in zip(want, want[1:]))
+        self.assertGreater(min(rounded, tight, straight), 50)
+        there_and_back = [(0.0, 0.0), (100.0, 0.0), (0.0, 0.0)]
+        self.assertEqual(answer(fillet, there_and_back), answer(plain_fillet, there_and_back))
+        with self.assertRaises(ValueError):
+            fillet([(0.0, 0.0), (math.nan, 1.0)], 1)
+
+
 class Tables(unittest.TestCase):
     """The indexes and memos of the route planning give the answers of the plain definitions."""
 
@@ -273,11 +517,53 @@ class Tables(unittest.TestCase):
             self.assertEqual(got, want, (a, b, kw))
         self.assertGreater(min(found, failed), 20)
 
-    def test_lines_of_sight_remembered_between_clearances(self):
+    def test_clear(self):
+        """The native clearance is the bake's own shore distance and water, read at whole metres."""
+        world, near, far, land = self.world, 0, 0, 0
+        for x, z in self.points(4000, 7):
+            got, key = self.router.clear(x, z), (round(x), round(z))
+            shore = world.shore_distance(*key, 60) if world.body_at(*key) >= 0 else -1.0
+            if got < 0:
+                land += 1       # or in a grid cell that the shore crosses, or in another water
+                self.assertTrue(shore < 12 or world.body_at(*key) != world.body_at(480, 400), (x, z))
+            elif abs(got - (shore - 0.7)) < 1e-9:
+                near += 1
+            else:
+                far += 1        # the grid answers from below
+                self.assertTrue(37 < got <= shore + 0.7, (x, z, got, shore))
+        self.assertGreater(min(near, far, land), 200)
+
+    def test_simplify(self):
+        def blocked(p, q, thr):
+            n = max(1, int(math.dist(p, q) / 6.0))
+            return any(self.router.clear(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) < thr
+                       for i in range(n + 1))
+
+        def plain(pts, thr, reach):
+            out, i = [pts[0]], 0
+            while i < len(pts) - 1:
+                i = next((j for j in range(min(len(pts) - 1, i + reach), i + 1, -1)
+                          if not blocked(pts[i], pts[j], thr)), i + 1)
+                out.append(pts[i])
+            merged = [out[0]]
+            for b, c in zip(out[1:], out[2:]):
+                a = merged[-1]
+                turn = math.atan2(c[0] - b[0], b[1] - c[1]) - math.atan2(b[0] - a[0], a[1] - b[1])
+                if abs(voyages.wrap(turn)) > 0.02:
+                    merged.append(b)
+            return merged + [out[-1]]
+
+        shorter = 0
         for k in range(20):
-            pts, seen = self.points(40, k), {}
-            for thr in (28, 24, 22, 19, 16, 13, 4):
-                self.assertEqual(self.router.simplify(pts, thr, 240, seen), self.router.simplify(pts, thr, 240))
+            try:
+                pts = self.router.astar(*self.points(2, 1000 + k))
+            except RuntimeError:
+                continue
+            for thr, reach in ((28, 240), (22, 240), (13, 240), (22, 5)):
+                got = self.router.simplify(pts, thr, reach)
+                self.assertEqual(got, plain(pts, thr, reach) if len(pts) > 1 else pts)
+                shorter += len(got) < len(pts)
+        self.assertGreater(shorter, 20)
 
     def test_first_below_is_clear(self):
         for k in range(300):
@@ -311,22 +597,89 @@ class Tables(unittest.TestCase):
             self.assertEqual(world.body_at(x, z), body, (x, z))
         self.assertEqual(world.body_at(100.0, 70.0), 77)      # on the sliver's line, off its bounds
 
-    def test_resting_hulls(self):
-        berths = [dict(id=f'b{n}', x=x, z=z, heading=n * .7, recipe='WORKBOAT', free=n % 3 == 0)
+    def harbour(self):
+        berths = [dict(id=f'b{n}', x=x, z=z, heading=n * .7, free=n % 3 == 0,
+                       recipe=list(settle.BOATS)[n % len(settle.BOATS)])
                   for n, (x, z) in enumerate(self.points(60, 3))]
-        harbour = voyages.Harbour(self.world, self.router, berths)
+        return berths, voyages.Harbour(self.world, self.router, berths)
 
-        def check():
-            for x, z in self.points(150, 4):
-                want = [k for k in harbour.rects if abs(harbour.centres[k][0] - x) <= voyages.NEAR_M
-                        and abs(harbour.centres[k][1] - z) <= voyages.NEAR_M]
-                self.assertEqual([k for k, c, _ in harbour.near_rects(x, z) if abs(c[0] - x) <= voyages.NEAR_M
-                                  and abs(c[1] - z) <= voyages.NEAR_M], want)
-        check()
+    def test_hull_checks(self):
+        berths, harbour = self.harbour()
+        resting = [b for b in berths if not b['free']]
+        rng, seen = random.Random(6), collections.Counter()
+
+        def check(count):
+            for _ in range(count):
+                b = rng.choice(berths)
+                at = b['x'] + rng.uniform(-12, 12), b['z'] + rng.uniform(-12, 12), rng.uniform(-4, 4)
+                recipe, ignore = rng.choice(list(settle.BOATS)), {rng.choice(berths)['id'], 'slot'}
+                want = plain_blocker(self.router, resting, *at, recipe, ignore)
+                self.assertEqual(harbour.blocker(*at, recipe, ignore), want, (at, recipe, ignore))
+                seen[want if want in (None, 'shore') else 'hull'] += 1
+        check(1000)
         harbour.occupy('b0')
-        check()
+        resting.append(berths[0])
+        check(100)
         harbour.vacate('b1')
-        check()
+        resting.remove(berths[1])
+        check(100)
+        self.assertGreater(min(seen[k] for k in (None, 'shore', 'hull')), 50)
+        self.assertEqual(harbour.occupied, {b['id'] for b in resting})
+
+    def test_sweeps(self):
+        berths, harbour = self.harbour()
+        resting = [b for b in berths if not b['free']]
+        rng, blocked = random.Random(7), 0
+        for k in range(120):
+            (x, z), = self.points(1, 300 + k)
+            first = voyages.arc_start((x, z), rng.uniform(-4, 4), rng.uniform(12, 60), rng.uniform(-2, 2), 1)
+            end = first.p1[0] + 50 * math.sin(first.h1), first.p1[1] - 50 * math.cos(first.h1)
+            pieces = [first, voyages.line_piece(first.p1, end, 1)]
+            want = plain_sweep(self.router, resting, pieces, 'SKIFF', {'b2'})
+            self.assertEqual(harbour.first_block(pieces, 'SKIFF', {'b2'}), want)
+            self.assertEqual(harbour.sweep_ok(pieces, 'SKIFF', {'b2'}), want is None)
+            blocked += want is not None
+        self.assertTrue(20 < blocked < 100, blocked)
+
+    def test_docking(self):
+        berths, harbour = self.harbour()
+        resting = [b for b in berths if not b['free']]
+        found = failed = 0
+        for b in berths[:24]:
+            want = plain_docking(self.router, resting, b, b['recipe'], {b['id']})
+            number, stand, hull = harbour.berth(b)
+            got = harbour.native.dockings(stand, hull, [number])
+            self.assertEqual([[[vars(voyages.from_native(p, voyages.DOCK_SPEED)) for p in way] for way in ways]
+                              for ways in got], [[[vars(p) for p in way] for way in ways] for ways in want], b)
+            found += all(want)
+            failed += not all(want)
+        self.assertGreater(min(found, failed), 3)
+
+    def test_voyages(self):
+        berths, harbour = self.harbour()
+        ready = [b for b in berths if all(harbour.native.dockings(*harbour.berth(b)[1:], [harbour.berth(b)[0]]))]
+        rng, planned, failed, spent = random.Random(3), collections.Counter(), 0, 0
+        for k in range(60):
+            a, b = rng.sample(ready, 2)
+            far, = self.points(1, 700 + k)
+            searches = rng.choice((3, 12, 40))
+            for kind in ('leg', 'trip'):
+                plain, self.router.budget = PlainVoyages(harbour, searches), searches
+                want = got = None
+                try:
+                    want = plain.leg(a, b, 8.0, 20) if kind == 'leg' else plain.trip(a, far, 8.0, 20)
+                except RuntimeError:
+                    failed += 1
+                try:
+                    got = (voyages.ferry_leg(harbour, self.router, a['id'], b['id'], 8.0, 20) if kind == 'leg'
+                           else voyages.trip(harbour, self.router, a, far, 8.0, 20))
+                    planned[kind] += 1
+                    self.assertEqual(self.router.budget, plain.searches)
+                except RuntimeError as e:
+                    spent += 'budget' in str(e)
+                self.assertEqual(got and [vars(p) for p in got], want and [vars(p) for p in want], (kind, a, b, far))
+        self.router.budget = None
+        self.assertGreater(min(planned['leg'], planned['trip'], failed, spent), 4, (planned, failed, spent))
 
     def test_rectangles_skipped_by_distance(self):
         rng, hits = random.Random(8), 0

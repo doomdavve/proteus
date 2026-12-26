@@ -204,10 +204,27 @@ Rebuild the helper from the same checkout as the Python tools. Their local strea
 are private and may change independently of the pack or sidecar formats.
 
 ```sh
-cmake --build build --target terrain_bake
+cmake --build build --target terrain_bake route_search
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/lofoten
 ```
+
+**Routes.** Every dressed atlas bake plans its voyages with the core route search,
+[boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
+search over a 16 m lattice and the straightening of the result.
+[boat_route_round](../src/core/boat_route_round.h) then turns the corners into arcs, each with the
+largest given radius that fits, and makes a `BoatRoutePath` of the pieces at a given speed. An arc
+cuts its corner on the inside, so the caller checks the finished pieces for room.
+[boat_route_harbour](../src/core/boat_route_harbour.h) checks whole hulls along such pieces against
+the shore and the hulls at rest, and lists the ways out of and into a berth.
+[boat_route_voyage](../src/core/boat_route_voyage.h) puts these together into whole voyages, from
+berth to berth or out to a point and home, within a limit on searches. All are C, take a loaded game map as well (`boat_route_chart_create_map`), and give the same answer on every call.
+The bake loads them as the shared library `route_search` through
+[route_search.py](../tools/route_search.py), from `build/` or the path in `PROTEUS_ROUTE_SEARCH`.
+Which craft sail where, and when, is decided in Python
+([archipelago_fleet.py](../tools/archipelago_fleet.py)). The game can plan voyages on a loaded map
+but does not do so yet. Planning one can take a second on Lofoten when many routes fail, so it
+does not fit within a frame.
 
 The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
 [the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
@@ -421,7 +438,7 @@ The same input and build give repeatable samples. Float rounding and packed byte
 across toolchains. To bake the trial, run
 
 ```sh
-cmake --build build --target terrain_bake
+cmake --build build --target terrain_bake route_search
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
@@ -528,7 +545,7 @@ To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-
 in temporary directories, run
 
 ```sh
-cmake --build build --target terrain_bake validate_terrain_mesh
+cmake --build build --target terrain_bake route_search validate_terrain_mesh
 ctest --test-dir build -R '^(native_terrain|lofoten_bake|lofoten_shipped)$' --output-on-failure
 ```
 

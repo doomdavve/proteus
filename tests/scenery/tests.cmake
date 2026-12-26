@@ -108,3 +108,12 @@ if(PROTEUS_ARCHIPELAGO_BAKE_DIR)
   set_tests_properties(boat_archipelago_pilot PROPERTIES LABELS "core;cpu"
     PASS_REGULAR_EXPRESSION "boat_archipelago_pilot=ok")
 endif()
+# The route search that the bake and the game share.
+add_executable(validate_boat_route_search tests/scenery/validate_boat_route_search.c)
+target_link_libraries(validate_boat_route_search PRIVATE proteus_boat_scenery)
+target_compile_options(validate_boat_route_search PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_route_search COMMAND validate_boat_route_search)
+set_tests_properties(boat_route_search PROPERTIES LABELS "core;cpu;quick")
+add_test(NAME boat_route_search_world COMMAND validate_boat_route_search
+  ${PROJECT_SOURCE_DIR}/assets/worlds/lofoten/world.pack)
+set_tests_properties(boat_route_search_world PROPERTIES LABELS "core;cpu")
