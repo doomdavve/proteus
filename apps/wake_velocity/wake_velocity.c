@@ -1,10 +1,13 @@
+#include "audio/boat_radio_audio.h"
 #include "boat_version.h"
+#include "core/boat_clock.h"
 #include "core/boat_generated_world.h"
 #include "core/boat_helm.h"
 #include "core/boat_math.h"
 #include "core/boat_reset_hold.h"
 #include "core/boat_steering.h"
 #include "core/boat_throttle.h"
+#include "core/waterfront_service.h"
 #include "platform/boat_assets.h"
 #include "platform/boat_capture.h"
 #include "platform/boat_file.h"
@@ -19,11 +22,13 @@
 #include "render/boat_course_view.h"
 #include "render/boat_hud.h"
 #include "render/boat_minimap.h"
+#include "render/boat_radio_view.h"
 #include "render/boat_ui_canvas.h"
 #include "render/boat_view.h"
 #include "render/boat_voyage_view.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
+#include "session/boat_radio_log.h"
 #include "session/boat_replay.h"
 #include "session/boat_session.h"
 #include "session/boat_time_control.h"
@@ -183,6 +188,8 @@ static void usage(void)
     cli_usage_line(stdout, "--camera-distance N", "8..48 (default 20; outer 12)");
     cli_usage_line(stdout, "--camera-height N", "4..36 (default 14; outer 6, Lofoten 5)");
     cli_usage_line(stdout, "--fixed-fov", "Hold the 55-degree view instead of widening with speed");
+    cli_usage_line(
+        stdout, "--radio voice|captions|off", "Pip's radio (default voice with captions)");
     cli_usage_line(stdout, "--no-audio", "Disable all music and sound effects for this run");
     cli_usage_line(stdout, "--renderer gpu|cpu",
         "Renderer (default gpu, through SDL_GPU; sdl is the same). cpu is a slow reference");
@@ -265,6 +272,7 @@ static void usage(void)
     cli_usage_line(stdout, "F3", "Toggle the debug profiler");
     cli_usage_line(stdout, "F4", "Export the recent performance report");
     cli_usage_line(stdout, "F5 / F6 / F7", "Plugin: reload / undo / apply migration or restart");
+    cli_usage_line(stdout, "R, Shift+R", "Radio time and speed, repeat last call");
     cli_usage_line(stdout, "F2 or `", "Live console: edits apply without a reset; /help, /save");
     puts("");
     cli_usage_line(
@@ -387,6 +395,7 @@ static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, 
         "Release keyboard steering: centre wheel",
         "Release thrust keys: neutral / coast",
         "Hold Shift: low-power maneuvering",
+        "R: time and speed | Shift+R: repeat radio call",
         work         ? "Work: TAB crane/helm | F hook | L lash | G moor"
             : voyage ? "Hold Backspace 1 s: back to last shelter"
                      : "Hold Backspace 1 s: reset / restart",
@@ -503,6 +512,62 @@ static bool study_no_audio;
 static bool study_verbose; // --verbose.
 // The latest session launch's diagnostic, for the title's message line.
 static char study_failure[192];
+static enum { RADIO_VOICE, RADIO_CAPTIONS, RADIO_OFF } radio_mode;
+
+typedef struct {
+    BoatRadio log;
+    BoatRadioAudio *audio;
+    double now;
+} WakeRadio;
+
+static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
+    const BoatViewState *view, bool work_mode, bool paused, bool shift, WakeSound *sound,
+    WakeMusic *music)
+{
+    if (radio_mode == RADIO_OFF)
+        return (BoatRadioView) { 0 };
+    boat_radio_audio_pause(radio->audio, paused);
+    if (paused)
+        return (BoatRadioView) { 0 };
+
+    // Use listening time so fast-forward and replay seeking cannot cut a call short.
+    float dt = fminf(app_window.frame_time, .1f);
+    radio->now += dt;
+    double now = radio->now;
+    // The F10 clock keeps running under a fixed sky. Work has its own saved clock.
+    uint64_t tick = waterfront_service_tick(view->time);
+    float hour = work_mode && view->props ? (float)fmod(view->props->lighting_hours, 24.0)
+                                          : (float)boat_local_tick(tick) / BOAT_HOUR_TICKS;
+    float speed = hypotf(view->boat.velocity.x, view->boat.velocity.y);
+    BoatRadio *log = &radio->log;
+    uint64_t serial = log->serial;
+    boat_radio_arrivals(log, map, view->boat.position, speed, hour, now);
+    if (host_input_key_pressed(&app_window.input, HOST_KEY_R)) {
+        if (shift)
+            boat_radio_replay(log, now);
+        else
+            boat_radio_report(log, speed, hour, now);
+    }
+    const BoatRadioMessage *message = boat_radio_update(log, now);
+    if (message && serial != log->serial)
+        boat_radio_audio_play(
+            radio->audio, message->spoken_text[0] ? message->spoken_text : message->text, false);
+    float level = 0;
+    float remaining = boat_radio_audio_update(radio->audio, &level);
+    // Keep the caption alive while the voice worker prepares the clip.
+    if (remaining != 0)
+        boat_radio_bind(log, now, remaining > 0 ? remaining : .1);
+    wake_sound_duck(sound, &music->adaptive, remaining > 0, dt);
+    float elapsed = (float)(now - log->started);
+    if (!radio->audio && message && now + .5 < log->until) {
+        // A quiet syllable rhythm for caption-only runs, with a pause between phrases.
+        float beat = .5f + .5f * sinf(24 * elapsed);
+        level = beat * (.44f + .2f * sinf(7 * elapsed));
+    }
+    return (BoatRadioView) {
+        .text = message ? message->text : NULL, .elapsed = elapsed, .level = level
+    };
+}
 
 // One session with explicit options. Uses the title's window when one is open and then leaves it
 // open; the Escape menu's last row ends the session.
@@ -1520,6 +1585,7 @@ static int study(int argc, char **argv)
     WakeSdlRenderer *sdl = NULL;
     bool window_ready = false, window_owned = false, mouse_captured = false;
     WakeSound sound = { 0 };
+    WakeRadio radio = { 0 };
     static WakeMusic wake_music;
     memset(&wake_music, 0, sizeof(wake_music));
     BoatMusicCatalog music_catalog = { 0 };
@@ -1932,6 +1998,8 @@ static int study(int argc, char **argv)
         wake_sound_open(&sound, BOAT_ENGINE_DEFAULT);
     if (study_verbose)
         fprintf(stderr, "Audio driver: %s\n", sound.device.driver ? sound.device.driver : "none");
+    if (radio_mode == RADIO_VOICE && sound.device.device)
+        radio.audio = boat_radio_audio_open(&sound.device);
     wake_music_init(&wake_music, &sound.device, soundtrack, study_no_audio);
     // A room's cue may be any local package: the working directory's, else the bundled ones.
     char music_plugins[4096] = "plugins";
@@ -2705,6 +2773,8 @@ static int study(int argc, char **argv)
             room_race, room_racing, room_deathmatch, music_paused, app_window.focused);
         BoatMusicSelectDecision music_decision = wake_music_update(
             &wake_music, &music_context, fmin((double)app_window.frame_time, 0.1));
+        BoatRadioView radio_view = update_radio(&radio, location->map, view, work_mode,
+            !active || music_paused, app_input.precision, &sound, &wake_music);
         wake_sound_update(&sound, audio_input,
             music_decision.allow_sfx && (active || console_simulating)
                 && (!session.runs.playing || !session.runs.paused));
@@ -2859,17 +2929,26 @@ static int study(int argc, char **argv)
                 hint_ink);
         else if (!menu.open && !touch_screen)
             boat_ui_canvas_text(&hud_canvas, "P: MENU", 4, hint_top, 10, hint_ink);
+        int radio_bottom = instruments_bottom;
         if (review_label_frames > 0 && review_label) {
+            int limit = hh - (hw >= 456 ? 78 : 24);
+            if (radio_bottom > limit)
+                radio_bottom = limit;
             --review_label_frames;
             boat_ui_canvas_text(&hud_canvas, review_label, 4, hh - 76, 10, amber_ink);
         }
         if (!networked && !session.runs.playing
             && (time_speed_index != BOAT_TIME_NORMAL || session.runs.practice)) {
+            int limit = hh - (hw >= 456 ? 66 : 12);
+            if (radio_bottom > limit)
+                radio_bottom = limit;
             char time_label[64];
             snprintf(time_label, sizeof(time_label), "TIME %.2gx%s",
                 boat_time_rate(time_speed_index), session.runs.practice ? " / PRACTICE" : "");
             boat_ui_canvas_text(&hud_canvas, time_label, 4, hh - 64, 10, amber_ink);
         }
+        if (reset_hold.seconds <= 0)
+            boat_radio_view_draw(&hud_canvas, hw, radio_bottom, radio_view);
         if (touch_layout.frame_height) {
             BoatUiCanvas canvas = boat_ui_canvas_view(&hud_canvas, 0, 0, (float)hud_scale);
             wake_touch_draw(&canvas, &touch_controls, &touch_layout,
@@ -3166,6 +3245,7 @@ cleanup:
             (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
             object_life, object_height);
     }
+    boat_radio_audio_close(radio.audio);
     wake_music_close(&wake_music);
     boat_plugin_music_release(default_music);
     default_music = NULL;
@@ -3395,6 +3475,22 @@ int main(int argc, char **argv)
 {
     // Apply to every entry path, including sessions launched from the title.
     for (int i = 1; i < argc;) {
+        if (!strcmp(argv[i], "--radio")) {
+            if (i + 1 < argc && !strcmp(argv[i + 1], "voice"))
+                radio_mode = RADIO_VOICE;
+            else if (i + 1 < argc && !strcmp(argv[i + 1], "captions"))
+                radio_mode = RADIO_CAPTIONS;
+            else if (i + 1 < argc && !strcmp(argv[i + 1], "off"))
+                radio_mode = RADIO_OFF;
+            else {
+                fprintf(stderr, "--radio expects voice, captions or off.\n");
+                return 1;
+            }
+            for (int j = i; j + 1 < argc; ++j)
+                argv[j] = argv[j + 2];
+            argc -= 2;
+            continue;
+        }
         if (strcmp(argv[i], "--no-audio") != 0) {
             ++i;
             continue;
