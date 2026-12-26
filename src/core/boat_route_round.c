@@ -1,18 +1,13 @@
 #include "core/boat_route_round.h"
 
 #include "core/boat_clock.h"
+#include "core/boat_route_math.h"
 
 #include <math.h>
 
 #define STRAIGHT 1e-4 // Radians; a smaller turn needs no arc.
 #define SHORTEST 1e-6 // Metres; a shorter line is left out.
 #define END_SHARE 0.98 // An arc leaves a little of the first and the last segment.
-
-// Compilers join sin(a) and cos(a) into one call that may round the last bit differently, depending
-// on the optimization. Calls through these stay apart, so every build gives the same routes (and
-// those of the Python reference in test_archipelago_exact.py).
-static double (*const volatile sine)(double) = sin;
-static double (*const volatile cosine)(double) = cos;
 
 static double distance(BoatRoutePoint a, BoatRoutePoint b)
 {
@@ -22,23 +17,56 @@ static double distance(BoatRoutePoint a, BoatRoutePoint b)
 
 static double heading(BoatRoutePoint a, BoatRoutePoint b) { return atan2(b.x - a.x, -(b.z - a.z)); }
 
-static double wrap(double angle) { return atan2(sine(angle), cosine(angle)); }
+BoatRoundPiece boat_round_line(BoatRoutePoint start, BoatRoutePoint end)
+{
+    double h = heading(start, end);
+    return (BoatRoundPiece) { .kind = BOAT_ROUTE_PATH_LINE,
+        .start = start,
+        .end = end,
+        .start_heading = h,
+        .end_heading = h };
+}
 
-// The arc from START, heading H, that turns by TURN (positive to the right).
-static BoatRoundPiece arc(BoatRoutePoint start, double h, double radius, double turn)
+// The angle on its circle of a craft with heading H that turns by TURN.
+static double phase(double h, double turn)
 {
     double side = turn > 0 ? 1 : -1;
-    double angle = atan2(-side * sine(h), -side * cosine(h));
-    BoatRoutePoint centre = { start.x - radius * cosine(angle), start.z - radius * sine(angle) };
-    double last = angle + turn;
+    return atan2(-side * boat_route_sin(h), -side * boat_route_cos(h));
+}
+
+static BoatRoutePoint on_circle(BoatRoutePoint centre, double radius, double angle)
+{
+    return (BoatRoutePoint) { centre.x + radius * boat_route_cos(angle),
+        centre.z + radius * boat_route_sin(angle) };
+}
+
+BoatRoundPiece boat_round_arc_from(BoatRoutePoint start, double h, double radius, double turn)
+{
+    double angle = phase(h, turn);
+    BoatRoutePoint centre = on_circle(start, -radius, angle);
     return (BoatRoundPiece) { .kind = BOAT_ROUTE_PATH_ARC,
         .start = start,
-        .end = { centre.x + radius * cosine(last), centre.z + radius * sine(last) },
+        .end = on_circle(centre, radius, angle + turn),
         .start_heading = h,
-        .end_heading = wrap(h + turn),
+        .end_heading = boat_route_wrap(h + turn),
         .centre = centre,
         .radius = radius,
         .start_angle = angle,
+        .sweep = turn };
+}
+
+BoatRoundPiece boat_round_arc_to(BoatRoutePoint end, double h, double radius, double turn)
+{
+    double last = phase(h, turn);
+    BoatRoutePoint centre = on_circle(end, -radius, last);
+    return (BoatRoundPiece) { .kind = BOAT_ROUTE_PATH_ARC,
+        .start = on_circle(centre, radius, last - turn),
+        .end = end,
+        .start_heading = boat_route_wrap(h - turn),
+        .end_heading = h,
+        .centre = centre,
+        .radius = radius,
+        .start_angle = last - turn,
         .sweep = turn };
 }
 
@@ -58,15 +86,8 @@ static void add(Output *out, BoatRoundPiece piece)
 
 static void add_line(Output *out, BoatRoutePoint end)
 {
-    if (distance(out->at, end) > SHORTEST) {
-        double h = heading(out->at, end);
-        add(out,
-            (BoatRoundPiece) { .kind = BOAT_ROUTE_PATH_LINE,
-                .start = out->at,
-                .end = end,
-                .start_heading = h,
-                .end_heading = h });
-    }
+    if (distance(out->at, end) > SHORTEST)
+        add(out, boat_round_line(out->at, end));
 }
 
 BoatRouteRoundResult boat_route_round(const BoatRoutePoint *points, size_t point_count,
@@ -90,7 +111,7 @@ BoatRouteRoundResult boat_route_round(const BoatRoutePoint *points, size_t point
     for (size_t k = 1; k + 1 < point_count; ++k) {
         BoatRoutePoint here = points[k];
         double h = heading(points[k - 1], here);
-        double turn = wrap(heading(here, points[k + 1]) - h);
+        double turn = boat_route_wrap(heading(here, points[k + 1]) - h);
         if (fabs(turn) < STRAIGHT) {
             add_line(&out, here);
             out.at = here;
@@ -112,9 +133,10 @@ BoatRouteRoundResult boat_route_round(const BoatRoutePoint *points, size_t point
                 *corner = (BoatRoundCorner) { k, turn, in, onward };
             return BOAT_ROUTE_ROUND_CORNER;
         }
-        BoatRoutePoint start = { here.x - cut * sine(h), here.z + cut * cosine(h) };
+        BoatRoutePoint start
+            = { here.x - cut * boat_route_sin(h), here.z + cut * boat_route_cos(h) };
         add_line(&out, start);
-        add(&out, arc(start, h, radii[r], turn));
+        add(&out, boat_round_arc_from(start, h, radii[r], turn));
         used = cut;
     }
     add_line(&out, points[point_count - 1]);
@@ -127,9 +149,13 @@ BoatRoutePoint boat_round_piece_at(const BoatRoundPiece *p, double u)
     if (p->kind == BOAT_ROUTE_PATH_LINE)
         return (BoatRoutePoint) { p->start.x + (p->end.x - p->start.x) * u,
             p->start.z + (p->end.z - p->start.z) * u };
-    double angle = p->start_angle + p->sweep * u;
-    return (BoatRoutePoint) { p->centre.x + p->radius * cosine(angle),
-        p->centre.z + p->radius * sine(angle) };
+    return on_circle(p->centre, p->radius, p->start_angle + p->sweep * u);
+}
+
+double boat_round_piece_heading(const BoatRoundPiece *p, double u)
+{
+    return p->kind == BOAT_ROUTE_PATH_LINE ? p->start_heading
+                                           : boat_route_wrap(p->start_heading + p->sweep * u);
 }
 
 double boat_round_piece_length(const BoatRoundPiece *p)
@@ -160,7 +186,7 @@ bool boat_route_round_path(
                 p->end.z, (uint64_t)ticks, BOAT_TICK_SECONDS, most, push * 1.05 + .1 };
         else
             path->pieces[i].shape.arc = (BoatRouteArc) { p->centre.x, p->centre.z, p->radius,
-                p->start_angle, p->sweep, (uint64_t)ticks, BOAT_TICK_SECONDS, most,
+                boat_route_wrap(p->start_angle), p->sweep, (uint64_t)ticks, BOAT_TICK_SECONDS, most,
                 (push + peak * peak / p->radius) * 1.05 + .1 };
     }
     uint64_t total;

@@ -42,6 +42,10 @@ void boat_route_chart_destroy(BoatRouteChart *chart); // NULL is allowed.
 // BOAT_ROUTE_SEARCH_CLEAR_MAX; -1 on land, off the chart and in other bodies of water.
 double boat_route_chart_clear(BoatRouteChart *chart, double x, double z);
 
+// Whether the point is on water, in any body of it, with the shore at least CLEARANCE metres away:
+// exact, for clearances of a few metres.
+bool boat_route_chart_afloat(const BoatRouteChart *chart, double x, double z, double clearance);
+
 // Samples the segment FROM-TO every 6 metres and returns the number of the first sample with less
 // than CLEARANCE metres, storing what it has in FOUND (may be NULL); -1 when there is none.
 int boat_route_chart_blocked(BoatRouteChart *chart, const BoatRoutePoint *from,

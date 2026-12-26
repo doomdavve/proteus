@@ -20,6 +20,13 @@ typedef struct {
     double radius, start_angle, sweep;
 } BoatRoundPiece;
 
+BoatRoundPiece boat_round_line(BoatRoutePoint start, BoatRoutePoint end);
+// The arc that starts at START with HEADING, or ends at END with it, and turns by TURN radians
+// (positive to the right).
+BoatRoundPiece boat_round_arc_from(
+    BoatRoutePoint start, double heading, double radius, double turn);
+BoatRoundPiece boat_round_arc_to(BoatRoutePoint end, double heading, double radius, double turn);
+
 // The corner that no radius fits: POINT is its index, TURN the change of heading there, and ROOM_IN
 // and ROOM_OUT the metres of the segments before and after it that an arc could use.
 typedef struct {
@@ -42,8 +49,9 @@ BoatRouteRoundResult boat_route_round(const BoatRoutePoint *points, size_t point
     const double *radii, size_t radius_count, BoatRoundPiece *pieces, size_t capacity,
     size_t *count, BoatRoundCorner *corner);
 
-// The point of PIECE at the fraction U of its length.
+// The point and the heading of PIECE at the fraction U of its length.
 BoatRoutePoint boat_round_piece_at(const BoatRoundPiece *piece, double u);
+double boat_round_piece_heading(const BoatRoundPiece *piece, double u);
 double boat_round_piece_length(const BoatRoundPiece *piece); // Metres.
 
 // PIECES as an open path without stops, at a mean SPEED in metres per second on each piece. False,

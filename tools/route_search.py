@@ -1,5 +1,5 @@
-"""The native route search and corner rounding (src/core/boat_route_search.h, boat_route_round.h) for
-the world bake.
+"""The native route search, corner rounding and hull checks (src/core/boat_route_search.h,
+boat_route_round.h, boat_route_harbour.h) for the world bake.
 
 Loads the shared library that the build target `route_search` makes. PROTEUS_ROUTE_SEARCH names a
 library from another build tree.
@@ -15,6 +15,8 @@ NAME = {'darwin': 'libroute_search.dylib', 'win32': 'route_search.dll'}.get(sys.
 FOUND, NONE, START, GOAL, CAPACITY = range(5)     # BoatRouteSearchResult
 ROUNDED, CORNER = range(2)                        # BoatRouteRoundResult
 LINE, ARC = range(2)                              # BoatRoutePathKind
+BLOCK_CLEAR, BLOCK_SHORE = -1, -2                 # boat_route_harbour_blocker
+DOCKINGS = 74                                     # BOAT_ROUTE_HARBOUR_DOCKINGS
 
 
 class Point(ctypes.Structure):
@@ -44,6 +46,22 @@ class Corner(ctypes.Structure):
                 ('room_in', ctypes.c_double), ('room_out', ctypes.c_double)]
 
 
+class Hull(ctypes.Structure):
+    _fields_ = [('length', ctypes.c_double), ('beam', ctypes.c_double)]
+
+
+class Stand(ctypes.Structure):
+    _fields_ = [('at', Point), ('heading', ctypes.c_double)]
+
+
+class Ignore(ctypes.Structure):
+    _fields_ = [('ids', ctypes.POINTER(ctypes.c_int)), ('count', ctypes.c_size_t)]
+
+
+class Docking(ctypes.Structure):
+    _fields_ = [('pieces', Piece * 2), ('count', ctypes.c_size_t)]
+
+
 _library = None
 
 
@@ -57,6 +75,7 @@ def library():
             raise SystemExit(f'route search library: {e}\n'
                              'Build it with: cmake --build build --target route_search') from e
         points, number, size, chart = (ctypes.POINTER(Point), ctypes.c_double, ctypes.c_size_t, ctypes.c_void_p)
+        stand, dockings = ctypes.POINTER(Stand), ctypes.POINTER(Docking)
         for name, result, arguments in (
                 ('create', chart, [ctypes.POINTER(Water)]),
                 ('destroy', None, [chart]),
@@ -65,9 +84,18 @@ def library():
                 ('lattice', chart, [chart, number, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]),
                 ('search', ctypes.c_int, [chart, ctypes.POINTER(Query), points, size, ctypes.POINTER(size)]),
                 ('straighten', size, [chart, points, size, number, size, points]),
+                ('harbour_create', chart, [chart]),
+                ('harbour_destroy', None, [chart]),
+                ('harbour_moor', ctypes.c_bool, [chart, ctypes.c_int, stand, Hull]),
+                ('harbour_leave', None, [chart, ctypes.c_int]),
+                ('harbour_blocker', ctypes.c_int, [chart, stand, Hull, Ignore]),
+                ('harbour_sweep', ctypes.c_int, [chart, ctypes.POINTER(Piece), size, Hull, Ignore, stand]),
+                ('harbour_dockings', ctypes.c_bool, [chart, stand, Hull, Ignore, dockings, ctypes.POINTER(size),
+                                                     dockings, ctypes.POINTER(size)]),
                 ('round', ctypes.c_int, [points, size, ctypes.POINTER(number), size, ctypes.POINTER(Piece),
                                          size, ctypes.POINTER(size), ctypes.POINTER(Corner)])):
-            f = getattr(lib, ('boat_route_' if name == 'round' else 'boat_route_chart_') + name)
+            own = name == 'round' or name.startswith('harbour_')
+            f = getattr(lib, ('boat_route_' if own else 'boat_route_chart_') + name)
             f.restype, f.argtypes = result, arguments
         _library = lib
     return _library
@@ -146,3 +174,55 @@ class Chart:
         out = (Point * len(path))()
         n = self.lib.boat_route_chart_straighten(self.chart, points(path), len(path), clearance, reach, out)
         return [(p.x, p.z) for p in out[:n]]
+
+
+def ignored(ids):
+    return Ignore((ctypes.c_int * len(ids))(*ids), len(ids))
+
+
+class Harbour:
+    """The hulls at rest, by number, on the water of CHART. A stand is (x, z, heading), a hull
+    (length, beam), and IGNORE the numbers of the hulls to look past."""
+
+    def __init__(self, chart):
+        self.harbour = None
+        self.chart, self.lib = chart, library()      # the native harbour borrows the chart
+        self.harbour = self.lib.boat_route_harbour_create(chart.chart)
+        if not self.harbour:
+            raise MemoryError
+
+    def __del__(self):
+        if self.harbour:
+            self.lib.boat_route_harbour_destroy(self.harbour)
+
+    def moor(self, number, stand, hull):
+        if not self.lib.boat_route_harbour_moor(self.harbour, number, self.stand(stand), Hull(*hull)):
+            raise ValueError(f'hull {hull} cannot rest at {stand}')
+
+    def leave(self, number):
+        self.lib.boat_route_harbour_leave(self.harbour, number)
+
+    @staticmethod
+    def stand(stand):
+        x, z, heading = stand
+        return Stand(Point(x, z), heading)
+
+    def blocker(self, stand, hull, ignore=()):
+        """BLOCK_CLEAR, BLOCK_SHORE or the number of the hull in the way."""
+        return self.lib.boat_route_harbour_blocker(self.harbour, self.stand(stand), Hull(*hull), ignored(ignore))
+
+    def sweep(self, pieces, hull, ignore=()):
+        """(blocker, x, z) of the first blocked place along PIECES, or None."""
+        where = Stand()
+        blocker = self.lib.boat_route_harbour_sweep(self.harbour, (Piece * len(pieces))(*pieces), len(pieces),
+                                                    Hull(*hull), ignored(ignore), where)
+        return None if blocker == BLOCK_CLEAR else (blocker, where.at.x, where.at.z)
+
+    def dockings(self, stand, hull, ignore=()):
+        """(ways out, ways in): lists of piece lists, best first."""
+        leave, enter = (Docking * DOCKINGS)(), (Docking * DOCKINGS)()
+        leaves, enters = ctypes.c_size_t(), ctypes.c_size_t()
+        self.lib.boat_route_harbour_dockings(self.harbour, self.stand(stand), Hull(*hull), ignored(ignore),
+                                             leave, leaves, enter, enters)
+        return tuple([list(d.pieces[:d.count]) for d in ways[:n.value]]
+                     for ways, n in ((leave, leaves), (enter, enters)))

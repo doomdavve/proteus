@@ -17,15 +17,12 @@ import archipelago_settlements as settle
 import route_search
 
 TICKS = 120
-LEAD_MIN = 8.0   # straight metres the docking arcs keep clear before/after
 LEADS = (110.0, 80.0, 55.0, 36.0, 22.0, 14.0, 8.0)                     # straight metres kept clear before and after a docking arc
 PIECES = 96                    # BOAT_ROUTE_PATH_PIECES
 ROUTE_CLEAR = 22.0             # centreline distance to shore on open legs (hull radius 10 + 12)
 STEP = 16                      # routing lattice, metres (BOAT_ROUTE_SEARCH_STEP)
 DOCK_SPEED = 2.2               # metres per second on the dock arcs and lines
 SPEEDS = {'ferry': 10.0, 'fishing': 4.6, 'leisure': 7.0}
-POINT_CLEAR_M = 0.15           # hull outline points keep this far from the shore (the C validator asks for 0)
-NEAR_M = 45                    # resting hulls farther off along an axis cannot touch a sweeping hull
 TURN_R = [60, 40, 28, 20, 14, 10, 7]  # fillet radii tried in turn
 
 
@@ -82,16 +79,6 @@ def arc_start(pos, h0, radius, dh, speed):
     a1 = a0 + dh
     end = (centre[0] + radius * math.cos(a1), centre[1] + radius * math.sin(a1))
     return Piece('A', pos, end, h0, wrap(h0 + dh), centre, radius, a0, dh, speed=speed)
-
-
-def arc_end(pos, h1, radius, dh, speed):
-    """Arc ending at POS heading H1 after turning by DH."""
-    s = 1 if dh > 0 else -1
-    a1 = math.atan2(-s * math.sin(h1), -s * math.cos(h1))
-    centre = (pos[0] - radius * math.cos(a1), pos[1] - radius * math.sin(a1))
-    a0 = a1 - dh
-    start = (centre[0] + radius * math.cos(a0), centre[1] + radius * math.sin(a0))
-    return Piece('A', start, pos, wrap(h1 - dh), h1, centre, radius, a0, dh, speed=speed)
 
 
 class Router:
@@ -188,11 +175,19 @@ def fillet(points, speed, radii=TURN_R):
     if corner:
         raise RuntimeError(f'corner {corner.point}/{len(points)} dh={math.degrees(corner.turn):.0f} '
                            f'room {corner.room_in:.0f}/{corner.room_out:.0f}')
-    return [Piece('L', (p.start.x, p.start.z), (p.end.x, p.end.z), p.start_heading, p.end_heading, speed=speed)
-            if p.kind == route_search.LINE else
-            Piece('A', (p.start.x, p.start.z), (p.end.x, p.end.z), p.start_heading, p.end_heading,
-                  (p.centre.x, p.centre.z), p.radius, p.start_angle, p.sweep, speed=speed)
-            for p in pieces]
+    return [from_native(p, speed) for p in pieces]
+
+
+def from_native(p, speed):
+    ends = (p.start.x, p.start.z), (p.end.x, p.end.z), p.start_heading, p.end_heading
+    if p.kind == route_search.LINE:
+        return Piece('L', *ends, speed=speed)
+    return Piece('A', *ends, (p.centre.x, p.centre.z), p.radius, p.start_angle, p.sweep, speed=speed)
+
+
+def to_native(p):
+    kind = route_search.LINE if p.kind == 'L' else route_search.ARC
+    return route_search.Piece(kind, p.p0, p.p1, p.h0, p.h1, p.centre or (0, 0), p.radius, p.a0, p.sweep)
 
 
 def sample_pieces(pieces, step=3.0):
@@ -214,45 +209,33 @@ def to_ticks(pieces, dwell_pieces=()):
 
 # --- hull sweeps ---------------------------------------------------------------------------
 class Harbour:
-    """Berth poses, static hulls and the checks a docking sweep has to pass."""
+    """Berth poses, static hulls and the checks a docking sweep has to pass. The checks are native code
+    that the game shares (`route_search`, src/core/boat_route_harbour.c)."""
 
     def __init__(self, world, router, berths):
         self.w, self.r = world, router
         self.berths = {b['id']: b for b in berths}
-        self.rects = {}
-        for b in berths:
-            if not b.get('free'):      # an empty berth holds no hull until a resident craft is placed
-                self.rects[b['id']] = self.rect(b['x'], b['z'], b['heading'], b['recipe'])
-        self.near = None         # see `near_rects`
-        self.memo = {}
+        self.numbers = {b['id']: n for n, b in enumerate(berths)}
+        self.names = [b['id'] for b in berths]
+        self.native = route_search.Harbour(router.chart)
+        self.occupied = set()    # an empty berth holds no hull until a resident craft is placed
         self.dock_cache = {}
-        self.centres = {b['id']: (b['x'], b['z']) for b in berths}
+        for b in berths:
+            if not b.get('free'):
+                self.occupy(b['id'])
 
     def occupy(self, berth_id):
         """A resident craft rests at BERTH_ID between its trips: its hull now blocks other sweeps."""
         b = self.berths[berth_id]
-        self.rects[berth_id] = self.rect(b['x'], b['z'], b['heading'], b['recipe'])
-        self.near = None
+        self.native.moor(self.numbers[berth_id], (b['x'], b['z'], b['heading']), settle.BOATS[b['recipe']])
+        self.occupied.add(berth_id)
         self.dock_cache.clear()
 
     def vacate(self, berth_id):
         """The opposite of `occupy`, for a craft that is not kept after all."""
-        if self.rects.pop(berth_id, None):
-            self.near = None
-            self.dock_cache.clear()
-
-    def near_rects(self, x, z):
-        """The resting hulls whose berth is within NEAR_M of (X, Z) along both axes, and perhaps a few
-        more, in `rects` order, as (id, berth, hull)."""
-        if self.near is None:
-            self.near = {}
-            for k, o in self.rects.items():
-                c = self.centres[k]
-                for i in range(math.floor((c[0] - NEAR_M - 1) / 32), math.floor((c[0] + NEAR_M + 1) / 32) + 1):
-                    for j in range(math.floor((c[1] - NEAR_M - 1) / 32),
-                                   math.floor((c[1] + NEAR_M + 1) / 32) + 1):
-                        self.near.setdefault((i, j), []).append((k, c, o))
-        return self.near.get((math.floor(x / 32), math.floor(z / 32)), ())
+        self.native.leave(self.numbers[berth_id])
+        self.occupied.discard(berth_id)
+        self.dock_cache.clear()
 
     @staticmethod
     def rect(x, z, h, recipe, pad=0.0):
@@ -260,104 +243,40 @@ class Harbour:
         d = fwd(h)
         return settle.make_rect(x, z, length + pad, beam + pad, math.atan2(d[1], d[0]))
 
-    def point_ok(self, x, z):
-        # Memoised on a 0.1 m lattice and evaluated at the lattice point, so the answer for a point
-        # never depends on which neighbour asked first (parallel workers and the final check agree).
-        key = (round(x * 10), round(z * 10))
-        v = self.memo.get(key)
-        if v is None:
-            qx, qz = key[0] / 10, key[1] / 10
-            v = self.memo[key] = (self.w.shore_distance(qx, qz, 8) >= POINT_CLEAR_M and self.w.body_at(qx, qz) >= 0)
-        return v
+    def ignored(self, ids):
+        return [self.numbers[k] for k in ids if k in self.numbers]
+
+    def named(self, blocker):
+        return 'shore' if blocker == route_search.BLOCK_SHORE else self.names[blocker]
 
     def blocker(self, x, z, h, recipe, ignore=()):
         """None when the hull at (X, Z) heading H is in clear water and touches no other berth hull;
         otherwise 'shore' or the id of the berth whose hull it overlaps."""
-        length, beam = settle.BOATS[recipe]
-        reach = math.hypot(length / 2, beam / 2) + 1.0
-        # The grid underestimates clearance, so a clear grid cell proves the hull is off the shore.
-        if self.r.clear(x, z) < reach + 5.0:
-            r = self.rect(x, z, h, recipe)
-            if not all(self.point_ok(*q) for q in settle.rect_points(r, 1.5)):
-                return 'shore'
-        else:
-            r = None
-        for k, c, o in self.near_rects(x, z):
-            if k in ignore:
-                continue
-            if abs(c[0] - x) > NEAR_M or abs(c[1] - z) > NEAR_M:
-                continue
-            if r is None:
-                r = self.rect(x, z, h, recipe)
-            if settle.rect_overlap(r, o, 0.1):
-                return k
-        return None
+        n = self.native.blocker((x, z, h), settle.BOATS[recipe], self.ignored(ignore))
+        return None if n == route_search.BLOCK_CLEAR else self.named(n)
 
     def hull_ok(self, x, z, h, recipe, ignore=()):
         return self.blocker(x, z, h, recipe, ignore) is None
 
     def first_block(self, pieces, recipe, ignore):
         """(x, z, what) of the first sample of PIECES whose hull is blocked, or None."""
-        for pos, h in sample_pieces(pieces, 2.0):
-            what = self.blocker(pos[0], pos[1], h, recipe, ignore)
-            if what:
-                return round(pos[0]), round(pos[1]), what
-        return None
+        found = self.native.sweep([to_native(p) for p in pieces], settle.BOATS[recipe], self.ignored(ignore))
+        return found and (round(found[1]), round(found[2]), self.named(found[0]))
 
     def sweep_ok(self, pieces, recipe, ignore):
-        for pos, h in sample_pieces(pieces, 2.0):
-            if not self.hull_ok(pos[0], pos[1], h, recipe, ignore):
-                return False
-        return True
-
-    def free_sides(self, b):
-        """Sides (+1 right, -1 left) with room for the hull one hull-beam away, best first."""
-        h = b['heading']
-        out = []
-        for s in (1, -1):
-            rr = right(h)
-            x, z = b['x'] + s * 8 * rr[0], b['z'] + s * 8 * rr[1]
-            if self.w.body_at(x, z) >= 0:
-                out.append((self.w.shore_distance(x, z, 60), s))
-        return [s for _, s in sorted(out, reverse=True)]
+        return self.first_block(pieces, recipe, ignore) is None
 
     def dock_options(self, b, recipe, ignore):
         """Every valid (leave, return) piece list for berth B: each side and radius that sweeps."""
         key = (b['id'], recipe, tuple(sorted(ignore)))
-        if key in self.dock_cache:
-            return self.dock_cache[key]
-        h = b['heading']
-        pos = (b['x'], b['z'])
-        d = fwd(h)
-        outs, ins = [], []
-        for run in (28, 20):      # straight out along the berth axis (a path cannot back in)
-            ahead = (pos[0] + run * d[0], pos[1] + run * d[1])
-            out_line = line_piece(pos, ahead, DOCK_SPEED)
-            if self.sweep_ok([out_line], recipe, ignore):
-                outs.append([out_line])
-        for s in (1, -1):
-            if self.w.body_at(pos[0] + s * 8 * right(h)[0], pos[1] + s * 8 * right(h)[1]) < 0:
-                continue
-            for radius in (24, 18, 30, 12):
-                for phi in (28, 36, 22, 45, 60, 80, 100, 120, 140):
-                    dh = s * math.radians(phi)
-                    line0 = line_piece(pos, (pos[0] + 8 * d[0], pos[1] + 8 * d[1]), DOCK_SPEED)
-                    arc0 = arc_start(line0.p1, h, radius, dh, DOCK_SPEED)
-                    tail = (pos[0] - 8 * d[0], pos[1] - 8 * d[1])
-                    arc1 = arc_end(tail, h, radius, dh, DOCK_SPEED)
-                    line1 = line_piece(tail, pos, DOCK_SPEED)
-                    lead_out = line_piece(arc0.p1, (arc0.p1[0] + LEAD_MIN * fwd(arc0.h1)[0],
-                                                    arc0.p1[1] + LEAD_MIN * fwd(arc0.h1)[1]), DOCK_SPEED)
-                    lead_in = line_piece((arc1.p0[0] - LEAD_MIN * fwd(arc1.h0)[0],
-                                          arc1.p0[1] - LEAD_MIN * fwd(arc1.h0)[1]), arc1.p0, DOCK_SPEED)
-                    if self.sweep_ok([line0, arc0, lead_out], recipe, ignore):
-                        outs.append([line0, arc0])
-                    if self.sweep_ok([lead_in, arc1, line1], recipe, ignore):
-                        ins.append([arc1, line1])
-        if not outs or not ins:
-            raise RuntimeError(f'berth {b["id"]} has no docking sweep')
-        self.dock_cache[key] = (outs, ins)
-        return outs, ins
+        if key not in self.dock_cache:
+            outs, ins = self.native.dockings((b['x'], b['z'], b['heading']), settle.BOATS[recipe],
+                                             self.ignored(ignore))
+            if not outs or not ins:
+                raise RuntimeError(f'berth {b["id"]} has no docking sweep')
+            self.dock_cache[key] = tuple([[from_native(p, DOCK_SPEED) for p in way] for way in ways]
+                                         for ways in (outs, ins))
+        return self.dock_cache[key]
 
     def dock_pieces(self, b, recipe, ignore, toward=None, away=None):
         """(leave, return) pieces; TOWARD/AWAY (points) pick the options that face them best."""

@@ -214,11 +214,13 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 search over a 16 m lattice and the straightening of the result.
 [boat_route_round](../src/core/boat_route_round.h) then turns the corners into arcs, each with the
 largest given radius that fits, and makes a `BoatRoutePath` of the pieces at a given speed. An arc
-cuts its corner on the inside, so the caller checks the finished pieces for room. Both are C, take
+cuts its corner on the inside, so the caller checks the finished pieces for room.
+[boat_route_harbour](../src/core/boat_route_harbour.h) checks whole hulls along such pieces against
+the shore and the hulls at rest, and lists the ways out of and into a berth. All are C, take
 a loaded game map as well (`boat_route_chart_create_map`), and give the same answer on every call.
 The bake loads them as the shared library `route_search` through
 [route_search.py](../tools/route_search.py), from `build/` or the path in `PROTEUS_ROUTE_SEARCH`.
-Docking arcs, hull sweeps and timetables are still Python
+Joining a way out, a route and a way in (`join`) and the timetables are still Python
 ([archipelago_voyages.py](../tools/archipelago_voyages.py)), so the game cannot yet plan a whole
 voyage from berth to berth.
 

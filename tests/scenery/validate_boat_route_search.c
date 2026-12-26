@@ -1,5 +1,6 @@
-// Route search and corner rounding on a made-up bay and, given a world pack, on the map as the game
-// loads it.
+// Route search, corner rounding and hull checks on a made-up bay and, given a world pack, on the
+// map as the game loads it.
+#include "core/boat_route_harbour.h"
 #include "core/boat_route_round.h"
 #include "core/boat_route_search.h"
 #include "scenery/boat_world_pack.h"
@@ -184,6 +185,129 @@ static int rounding(void)
     return 0;
 }
 
+static const BoatRouteIgnore none = { 0 };
+
+static int mooring(void)
+{
+    BoatRouteChart *chart = bay(160);
+    BoatRouteHarbour *harbour = boat_route_harbour_create(chart);
+    CHECK(chart && harbour && !boat_route_harbour_create(NULL));
+    CHECK(boat_route_chart_afloat(chart, 299, 300, .9)); // A metre off the pier.
+    CHECK(!boat_route_chart_afloat(chart, 299, 300, 1.1));
+    CHECK(
+        !boat_route_chart_afloat(chart, 320, 300, 0) && !boat_route_chart_afloat(chart, NAN, 0, 0));
+
+    // Alongside the pier, bow north. The side of a 3.7 m wide hull is 1.85 m from its middle.
+    const BoatRouteHull hull = { 11, 3.7 };
+    const BoatRouteStand berth = { { 297, 400 }, 0 }, close = { { 298.1, 400 }, 0 };
+    CHECK(boat_route_harbour_blocker(harbour, &berth, hull, none) == BOAT_ROUTE_HARBOUR_CLEAR);
+    CHECK(boat_route_harbour_blocker(harbour, &close, hull, none) == BOAT_ROUTE_HARBOUR_SHORE);
+
+    // A neighbour ahead of it: in the way, unless it is looked past, moves off or leaves.
+    const int seven = 7;
+    const BoatRouteIgnore neighbour = { &seven, 1 };
+    BoatRouteStand ahead = { { 297, 390 }, 0 };
+    CHECK(boat_route_harbour_moor(harbour, 7, &ahead, hull));
+    CHECK(boat_route_harbour_blocker(harbour, &berth, hull, none) == 7);
+    CHECK(boat_route_harbour_blocker(harbour, &berth, hull, neighbour) == BOAT_ROUTE_HARBOUR_CLEAR);
+    ahead.at.z = 388.5;
+    CHECK(boat_route_harbour_moor(harbour, 7, &ahead, hull));
+    CHECK(boat_route_harbour_blocker(harbour, &berth, hull, none) == BOAT_ROUTE_HARBOUR_CLEAR);
+
+    // Straight out is blocked by it, a turn to the open side is not.
+    const BoatRoundPiece out = boat_round_line(berth.at, (BoatRoutePoint) { 297, 370 });
+    BoatRouteStand where = { 0 };
+    CHECK(boat_route_harbour_sweep(harbour, &out, 1, hull, none, &where) == 7);
+    CHECK(where.at.z < 400 && where.at.z > 397 && where.heading == 0);
+    static BoatRouteDocking leave[BOAT_ROUTE_HARBOUR_DOCKINGS], enter[BOAT_ROUTE_HARBOUR_DOCKINGS];
+    size_t leaves = 0, enters = 0;
+    ahead.at.z = 370;
+    CHECK(boat_route_harbour_moor(harbour, 7, &ahead, hull));
+    CHECK(boat_route_harbour_dockings(harbour, &berth, hull, none, leave, &leaves, enter, &enters));
+    size_t with = leaves;
+    for (size_t i = 0; i < leaves; ++i) {
+        CHECK(leave[i].count == 2 && leave[i].pieces[1].sweep < 0); // Left, away from the pier.
+        CHECK(!memcmp(&leave[i].pieces[0].start, &berth.at, sizeof(berth.at)));
+        BoatRoutePath route;
+        CHECK(boat_route_round_path(leave[i].pieces, leave[i].count, 2.2, &route));
+    }
+    for (size_t i = 0; i < enters; ++i) {
+        CHECK(!memcmp(&enter[i].pieces[1].end, &berth.at, sizeof(berth.at)));
+        CHECK(fabs(enter[i].pieces[1].end_heading) < 1e-9);
+        BoatRoutePath route;
+        CHECK(boat_route_round_path(enter[i].pieces, enter[i].count, 2.2, &route));
+    }
+    boat_route_harbour_leave(harbour, 7);
+    boat_route_harbour_leave(harbour, 7);
+    CHECK(boat_route_harbour_sweep(harbour, &out, 1, hull, none, NULL) == BOAT_ROUTE_HARBOUR_CLEAR);
+    CHECK(boat_route_harbour_dockings(harbour, &berth, hull, none, leave, &leaves, enter, &enters));
+    CHECK(leaves >= with + 2 && leave[0].count == 1); // Now straight out as well.
+
+    // Many hulls, bad values.
+    for (int i = 0; i < 100; ++i) {
+        ahead = (BoatRouteStand) { { 40 + 2.0 * i, 60 }, 0 };
+        CHECK(boat_route_harbour_moor(harbour, i, &ahead, (BoatRouteHull) { 6, 1.5 }));
+    }
+    ahead = (BoatRouteStand) { { 238, 64 }, 0 };
+    CHECK(boat_route_harbour_blocker(harbour, &ahead, (BoatRouteHull) { 6, 1.5 }, none) == 99);
+    ahead.at.x = NAN;
+    CHECK(!boat_route_harbour_moor(harbour, 1, &ahead, hull));
+    CHECK(!boat_route_harbour_moor(harbour, -1, &berth, hull));
+    CHECK(!boat_route_harbour_moor(harbour, 1, &berth, (BoatRouteHull) { 300, 3 }));
+    CHECK(boat_route_harbour_blocker(harbour, &ahead, hull, none) == BOAT_ROUTE_HARBOUR_SHORE);
+    CHECK(
+        !boat_route_harbour_dockings(harbour, &close, hull, none, leave, &leaves, enter, &enters));
+    CHECK(!leaves && !enters);
+    boat_route_harbour_destroy(harbour);
+    boat_route_harbour_destroy(NULL);
+    boat_route_chart_destroy(chart);
+    return 0;
+}
+
+// The berths that a craft can leave and come back to with every other hull at rest: a few in each
+// harbour, as most lie between neighbours.
+static int berths(const BoatSceneDefinition *scene, const BoatMap *map, BoatRouteChart *chart)
+{
+    static BoatRouteDocking leave[BOAT_ROUTE_HARBOUR_DOCKINGS], enter[BOAT_ROUTE_HARBOUR_DOCKINGS];
+    BoatRouteHarbour *harbour = boat_route_harbour_create(chart);
+    CHECK(harbour);
+    unsigned open = 0, ways = 0;
+    clock_t began = clock();
+    for (unsigned pass = 0; pass < 2; ++pass)
+        for (unsigned n = 0; n < scene->berth_count; ++n) {
+            const BoatSceneBerth *b = &scene->berths[n];
+            BoatModelSpec spec = boat_scene_berth_resolve(b);
+            BoatRouteHull hull = { spec.length, spec.beam };
+            BoatRouteStand stand = { { b->x, b->z }, b->heading };
+            if (!pass) {
+                CHECK(b->empty || boat_route_harbour_moor(harbour, (int)n, &stand, hull));
+                continue;
+            }
+            const int self = (int)n;
+            size_t leaves, enters;
+            if (!boat_route_harbour_dockings(harbour, &stand, hull, (BoatRouteIgnore) { &self, 1 },
+                    leave, &leaves, enter, &enters))
+                continue;
+            ++open;
+            ways += (unsigned)(leaves + enters);
+            for (size_t i = 0; i < leaves + enters; ++i) {
+                const BoatRouteDocking *way = i < leaves ? &leave[i] : &enter[i - leaves];
+                for (size_t p = 0; p < way->count; ++p)
+                    for (int k = 0; k <= 8; ++k) {
+                        BoatRoutePoint at = boat_round_piece_at(&way->pieces[p], k / 8.0);
+                        CHECK(boat_map_physical_water(map, (BoatVec2) { (float)at.x, (float)at.z },
+                            (float)hull.beam / 2 - .2f));
+                    }
+            }
+        }
+    double ms = 1e3 * (double)(clock() - began) / CLOCKS_PER_SEC;
+    printf("%u of %u berths, %u ways in and out, %.2f ms each\n", open, scene->berth_count, ways,
+        ms / scene->berth_count);
+    CHECK(open > 10);
+    boat_route_harbour_destroy(harbour);
+    return 0;
+}
+
 // Every place of the world, from its spawn: the game's own collision map has the last word.
 static int world(const char *file)
 {
@@ -253,6 +377,8 @@ static int world(const char *file)
     printf("chart %.0f ms, %d of %zu places, %d driven, route mean %.1f ms, worst %.1f ms\n",
         build_ms, routes, pack.world.place_count, driven, routes ? total_ms / routes : 0, worst_ms);
     CHECK(routes >= 5 && driven >= 5);
+    if (berths(&pack.life, map, chart))
+        return 1;
     boat_route_chart_destroy(chart);
     CHECK(boat_world_pack_leave(&pack));
     return 0;
@@ -260,7 +386,7 @@ static int world(const char *file)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 ? world(argv[1]) : synthetic() || rounding())
+    if (argc > 1 ? world(argv[1]) : synthetic() || rounding() || mooring())
         return 1;
     puts("boat_route_search=ok");
     return 0;

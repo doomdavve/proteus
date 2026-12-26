@@ -164,6 +164,20 @@ static bool is_water(const BoatRouteChart *c, double x, double z)
     return false;
 }
 
+// Square of the distance to the edge S.
+static double edge_square(const BoatRoutePoint *s, double x, double z)
+{
+    double dx = s[1].x - s[0].x, dz = s[1].z - s[0].z;
+    double ox = x - s[0].x, oz = z - s[0].z, length = dx * dx + dz * dz;
+    double t = length > 0 ? (ox * dx + oz * dz) / length : 0;
+    if (t > 0) {
+        t = least(t, 1);
+        ox -= t * dx;
+        oz -= t * dz;
+    }
+    return ox * ox + oz * oz;
+}
+
 static double shore_distance(const BoatRouteChart *c, double x, double z)
 {
     double best = BOAT_ROUTE_SEARCH_CLEAR_MAX * BOAT_ROUTE_SEARCH_CLEAR_MAX;
@@ -184,15 +198,7 @@ static double shore_distance(const BoatRouteChart *c, double x, double z)
                 size_t b = (size_t)bz * (size_t)c->bcolumns + (size_t)bx;
                 for (unsigned k = c->shore_index.first[b]; k < c->shore_index.first[b + 1]; ++k) {
                     const BoatRoutePoint *s = c->shore[c->shore_index.items[k]];
-                    double dx = s[1].x - s[0].x, dz = s[1].z - s[0].z;
-                    double ox = x - s[0].x, oz = z - s[0].z, length = dx * dx + dz * dz;
-                    double t = length > 0 ? (ox * dx + oz * dz) / length : 0;
-                    if (t > 0) {
-                        t = least(t, 1);
-                        ox -= t * dx;
-                        oz -= t * dz;
-                    }
-                    best = least(best, ox * ox + oz * oz);
+                    best = least(best, edge_square(s, x, z));
                 }
             }
         }
@@ -230,6 +236,24 @@ double boat_route_chart_clear(BoatRouteChart *c, double x, double z)
         return least(metres - 11, BOAT_ROUTE_SEARCH_CLEAR_MAX);
     metres = exact(c, rint(x), rint(z));
     return metres >= 0 ? metres - 0.7 : -1;
+}
+
+bool boat_route_chart_afloat(const BoatRouteChart *c, double x, double z, double clearance)
+{
+    if (!(fabs(x) <= 1e7 && fabs(z) <= 1e7) || !is_water(c, x, z))
+        return false;
+    int x0 = clamp(bucket(x - clearance) - c->bx, 0, c->bcolumns - 1);
+    int x1 = clamp(bucket(x + clearance) - c->bx, 0, c->bcolumns - 1);
+    int z0 = clamp(bucket(z - clearance) - c->bz, 0, c->brows - 1);
+    int z1 = clamp(bucket(z + clearance) - c->bz, 0, c->brows - 1);
+    for (int bz = z0; bz <= z1; ++bz)
+        for (int bx = x0; bx <= x1; ++bx) {
+            size_t b = (size_t)bz * (size_t)c->bcolumns + (size_t)bx;
+            for (unsigned k = c->shore_index.first[b]; k < c->shore_index.first[b + 1]; ++k)
+                if (sqrt(edge_square(c->shore[c->shore_index.items[k]], x, z)) < clearance)
+                    return false;
+        }
+    return true;
 }
 
 int boat_route_chart_blocked(BoatRouteChart *c, const BoatRoutePoint *from,
