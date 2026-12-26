@@ -96,6 +96,7 @@ def main():
     shutil.copy2(root / "third_party/stb/LICENSE", resources / "stb-LICENSE.txt")
     # wake_velocity links ENet for --connect (multiplayer M3).
     shutil.copy2(enet / "LICENSE", resources / "enet-LICENSE.txt")
+    shutil.copy2(build / "flite-LICENSE.txt", resources / "flite-LICENSE.txt")
     # wake_velocity links Lua 5.4 for --plugin; CMake extracts its notice from lua.h.
     shutil.copy2(build / "lua-LICENSE.txt", resources / "lua-LICENSE.txt")
     (resources / "build.txt").write_text(
