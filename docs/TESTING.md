@@ -165,6 +165,7 @@ CTest lane. `cmake/CI.cmake` selects fast boat handling, codec/session protocol,
 Lua descriptor/state/catalog, room-package, cargo, save/file/input and lighting checks.
 It also selects `saltvik` for fishing decisions and `terrain_field` for native terrain,
 source/library boundaries and one basin plus one mapped CPU asset-loading capture.
+`boat_route_search` runs the native route planner on a made-up map on every native platform.
 Only quick cases from the selected validator families are promoted. The guard rejects fewer
 than 50 or more than 150 checks, missing essential checks, and disabled/GPU/exhaustive cases.
 Its own test covers those failure paths. The local preset's ten-second timeout is CTest's
