@@ -1,9 +1,9 @@
 # Marine radio system plan
 
 Village radio is implemented on `feat/village-radio`. [Radio](RADIO.md) owns the contract.
-Full verification, live presentation and sound review, and player acceptance remain open.
+The player liked the in-game voice. Automated verification passed. Player review of the HUD remains open.
 Done when the build and full suite pass and the player accepts the in-game calls.
-Next task is to verify the integrated game and review Pip in voice and silent modes.
+Next task is to review caption readability and pacing while steering.
 
 ## Village radio — 2026-12-26
 
@@ -22,6 +22,14 @@ Next task is to verify the integrated game and review Pip in voice and silent mo
 Targeted checks passed on macOS Debug for `radio_audio`, `boat_radio`, `boat_radio.lofoten`,
 `boat_radio_view`, `module_includes` and `test_time`. Prototype acceptance below applies
 only to the voice audition.
+
+On macOS Debug, the build and all 698 tests in `ctest --preset full` passed on
+`1729ad76` with socket access. The Lofoten idle demo ran for 1,200 frames with voice enabled.
+The player heard the in-game greeting and reported that it sounded great. The silent GPU
+capture at frame 45 showed Pip and all three lines clear of the boat and gauges at Saltvik.
+The CPU scene capture at three seconds excludes the HUD by design. The four radio tests
+passed after the silent-animation fallback fix. Forced synthesis failure, live keyboard
+controls, other operating systems and browser playback remain unverified.
 
 Additional callers, voyage scripts, warnings, Lua bindings, multiplayer broadcasts and
 voice support on other platforms remain deferred. Existing [open loops](README.md#open-loops)
