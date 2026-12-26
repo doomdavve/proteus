@@ -518,6 +518,7 @@ typedef struct {
     BoatRadio log;
     BoatRadioAudio *audio;
     double now;
+    bool voice_started;
 } WakeRadio;
 
 static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *map,
@@ -549,18 +550,22 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
             boat_radio_report(log, speed, hour, now);
     }
     const BoatRadioMessage *message = boat_radio_update(log, now);
-    if (message && serial != log->serial)
+    if (message && serial != log->serial) {
+        radio->voice_started = false;
         boat_radio_audio_play(
             radio->audio, message->spoken_text[0] ? message->spoken_text : message->text, false);
+    }
     float level = 0;
     float remaining = boat_radio_audio_update(radio->audio, &level);
+    if (remaining > 0)
+        radio->voice_started = true;
     // Keep the caption alive while the voice worker prepares the clip.
     if (remaining != 0)
         boat_radio_bind(log, now, remaining > 0 ? remaining : .1);
     wake_sound_duck(sound, &music->adaptive, remaining > 0, dt);
     float elapsed = (float)(now - log->started);
-    if (!radio->audio && message && now + .5 < log->until) {
-        // A quiet syllable rhythm for caption-only runs, with a pause between phrases.
+    if (message && remaining == 0 && !radio->voice_started && now + .5 < log->until) {
+        // Animate silent calls, including failed speech. Leave the reading tail still.
         float beat = .5f + .5f * sinf(24 * elapsed);
         level = beat * (.44f + .2f * sinf(7 * elapsed));
     }
