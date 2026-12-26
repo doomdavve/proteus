@@ -24,6 +24,7 @@ import compare_terrain
 import compile_terrain_range
 import map_pack
 import native_terrain as native
+import plain_terrain
 import lofoten_homestead
 import saltvik
 import world_pack
@@ -99,7 +100,7 @@ class NativeTerrain(unittest.TestCase):
         out = self.stream(data, True)
         ground = struct.unpack_from(f'={188**2}H', out, 565**2 * 8 + 375**2)
         self.assertEqual((ground[0], ground[-1], sum(ground)), (62, 88, 150))
-        for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
+        for bad in (data[:-1], data + b'!', data[:8] + struct.pack('=i', 565) + data[12:],
                     data[:16] + struct.pack('=i', 257) + data[20:],
                     data[:36] + struct.pack('=d', math.nan) + data[44:]):
             self.stream(bad)
@@ -113,7 +114,7 @@ class NativeTerrain(unittest.TestCase):
         base = b'MSH1' + header[4:] + island
         bands = b''.join(struct.pack('=3d3B', *b) for b in (
             (1, 8, 0, 1, 2, 3), (0.5, 0, 0, 4, 5, 6), (0, 0, 0, 7, 8, 9)))
-        data = (base + struct.pack('=2i2d', 1, 2, 0, 0)
+        data = (base + struct.pack('=3i2d', 8, 1, 2, 0, 0)
                 + struct.pack('=H', 56) * 565**2 + bands)
         mesh = self.stream(data, True)
         wet, dry, filled = struct.unpack_from('=3I', mesh, len(out))
@@ -123,8 +124,9 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(len(colors), 3 * dry)
         self.assertEqual(set(struct.iter_unpack('3B', colors)), {(1, 2, 3), (7, 8, 9)})
         for bad in (data[:-1], data + b'!',
-                    base + struct.pack('=2i', 9, 0) + data[len(base)+8:],
-                    base + struct.pack('=2i', 0, -1) + data[len(base)+8:],
+                    base + struct.pack('=3i', 8, 9, 0) + data[len(base)+12:],
+                    base + struct.pack('=i', 12) + data[len(base)+4:],
+                    base + struct.pack('=3i', 8, 0, -1) + data[len(base)+12:],
                     data[:-11] + struct.pack('=d', math.nan) + data[-3:]):
             self.stream(bad)
 
@@ -408,9 +410,7 @@ class NativeTerrain(unittest.TestCase):
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
-        preview = replace(legacy.recipe, native_range_v2=None, legacy_terrain=True, saltvik=False,
-                          homestead=False)
-        self.assertTrue(preview.native_base)
+        preview = replace(legacy.recipe, native_range_v2=None, saltvik=False, homestead=False)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()
@@ -427,7 +427,7 @@ class NativeTerrain(unittest.TestCase):
                 shelf = bake.RELIEF_KEEP[role] + (90 if role == 'village' else 0)
                 for site in sites:
                     distance = 16 * math.hypot(i - site['x'], j - site['y'])
-                    self.assertGreaterEqual(distance, max(shelf + 100, bake.ROUGH_KEEP[role]))
+                    self.assertGreaterEqual(distance, max(shelf + 100, plain_terrain.ROUGH_KEEP[role]))
             for row in range(j - 3, j + 4):
                 first = row * world.S + i - 3
                 self.assertGreater(min(world.elev[first:first + 7]), 0)

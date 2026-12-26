@@ -37,7 +37,7 @@ def extend(world, output, ground):
         h = sum(p[1] for p in points) / 3
         if h:
             x, _, z = (sum(axis)/3 for axis in zip(*points))
-            dry.append(((a, b, c), world.land_color(-x, z, h)))
+            dry.append(((a, b, c), world.recipe.color(h)))
         else:
             wet.append(((a, b, c), triangles[0][1]))
 

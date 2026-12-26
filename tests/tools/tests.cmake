@@ -25,6 +25,9 @@ add_test(NAME native_terrain COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_native_terrain.py $<TARGET_FILE:terrain_bake>
   $<TARGET_FILE:validate_terrain_mesh> NativeTerrain)
 set_tests_properties(native_terrain PROPERTIES LABELS "cpu;slow;worldgen" TIMEOUT 120)
+add_test(NAME atlas_terrain COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_atlas_terrain.py)
+set_tests_properties(atlas_terrain PROPERTIES LABELS "cpu;slow;worldgen" TIMEOUT 180)
 add_test(NAME lofoten_bake COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_native_terrain.py $<TARGET_FILE:terrain_bake>
   $<TARGET_FILE:validate_terrain_mesh> LofotenBake)
@@ -54,10 +57,10 @@ foreach(test archipelago_generator coast_atlas coast_navigation archipelago_exac
 endforeach()
 
 # These use the bake's native libraries (tools/route_search.py and tools/worldgen.py).
-foreach(test archipelago_generator archipelago_exact archipelago_fleet archipelago_sites
+foreach(test archipelago_generator archipelago_exact archipelago_fleet archipelago_sites atlas_terrain
     archipelago_atlas_bake archipelago_shipped native_terrain lofoten_bake lofoten_shipped)
   set_property(TEST ${test} APPEND PROPERTY
-    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WORLDGEN=$<TARGET_FILE:worldgen>")
+    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WORLDGEN=$<TARGET_FILE:worldgen>;PROTEUS_TERRAIN_BAKE=$<TARGET_FILE:terrain_bake>")
 endforeach()
 
 add_test(NAME boat_race_plugin_preview COMMAND boat_race_trial

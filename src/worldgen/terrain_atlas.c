@@ -1,5 +1,7 @@
 #include "worldgen/terrain_atlas.h"
 
+#include "core/boat_route_math.h"
+
 #include <math.h>
 
 enum { S = ATLAS_SIDE, CELL = TERRAIN_RANGE_STEP, C = TERRAIN_RANGE_SIDE };
@@ -73,8 +75,9 @@ static void protect(double *keep, AtlasSite site, double radius)
 static void domes(const TerrainAtlas *a, double *heights, const double *keep)
 {
     const double radians = 0.017453292519943295;
-    double ca = cos(a->grain_deg * radians), sa = sin(a->grain_deg * radians);
-    double ex = cos(a->exposure_deg * radians), ey = sin(a->exposure_deg * radians);
+    double ca = boat_route_cos(a->grain_deg * radians), sa = boat_route_sin(a->grain_deg * radians);
+    double ex = boat_route_cos(a->exposure_deg * radians),
+           ey = boat_route_sin(a->exposure_deg * radians);
     double wave = fmax(8, a->wave_m / CELL * 1.4);
     for (int k = 0; k < ATLAS_COUNT; ++k) {
         double h = a->elev[k] / 1000.0;
@@ -308,8 +311,7 @@ static void ground_table(const TerrainAtlas *a, AtlasFields *f)
 
 static bool valid(const TerrainAtlas *a)
 {
-    if (!a || a->seed != 22 || a->ox != ATLAS_HALO + C - 1 + TERRAIN_RANGE_X0 / CELL
-        || a->oy != ATLAS_HALO + C - 1 + TERRAIN_RANGE_Z0 / CELL || a->site_count < 0
+    if (!a || a->ox < 0 || a->ox >= S || a->oy < 0 || a->oy >= S || a->site_count < 0
         || a->site_count > ATLAS_SITES || a->stamp_count < 0 || a->stamp_count > ATLAS_STAMPS
         || !isfinite(a->grain_deg) || !isfinite(a->exposure_deg) || !isfinite(a->wave_m)
         || !(a->village_shelf >= 0 && a->village_shelf <= 400))

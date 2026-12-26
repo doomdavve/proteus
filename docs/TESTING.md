@@ -366,7 +366,11 @@ straightening, the rounding, the hull checks, the docking and the voyages with p
 [water mesh](PROCEDURAL_WORLD.md#water-mesh) and checks its area, shore, bodies and point queries.
 `archipelago_exact` compares the same code with plain Python definitions. `site_ground` (`quick`) checks the
 [settlement geometry](PROCEDURAL_WORLD.md#water-mesh) on a straight coast, and `archipelago_sites` compares it
-with plain definitions on a rough one.
+with plain definitions on a rough one. `land_map` (`quick`) checks heights on the finished land. In the
+worldgen lane `atlas_terrain` bakes the terrain of seed 5, once with a 16 m shore and once with
+[a recipe](../tests/tools/mixed_recipe.json) that uses every terrain option, and requires the same heights, faces,
+colours and ground table, bit for bit, from the plain definitions in
+[plain_terrain.py](../tests/tools/plain_terrain.py). It checks `land_map` on that mesh too.
 
 The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and

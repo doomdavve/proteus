@@ -246,15 +246,13 @@ class World:
                     poly = clip(points, wet)
                     for i in range(1, len(poly) - 1):
                         target.append((poly[0], poly[i], poly[i + 1]))
-        land = self.rough_land(land)
-        self.land_shoreline(land)
         colored = []
         for points in land:
             cx = sum(p[0] for p in points) / 3
             cz = sum(p[2] for p in points) / 3
             y = sum(p[1] for p in points) / 3
             # Broad weathered granite shore, heath above it, wooded inner islands.
-            colored.append(self.face_color(points) or self.land_color(cx, cz, y))
+            colored.append(self.land_color(cx, cz, y))
         return water_mesh.Terrain(water_mesh.flat(water), water_mesh.flat(land), colored, filled_pockets)
 
     def terrain(self):
@@ -310,19 +308,6 @@ class World:
                     cells.extend((xx,zz,STEP) for xx in range(x,x+WATER_STEP,STEP)
                                  for zz in range(z,z+WATER_STEP,STEP))
         return cells
-
-    def face_color(self, points):
-        """The colour of a land triangle whose slope decides it; None leaves it to land_color."""
-        return None
-
-    def rough_land(self, land):
-        """The land triangles, which a subclass may roughen near the shore; never the shoreline
-        itself (its vertices are at height 0), so the water is unchanged."""
-        return land
-
-    def land_shoreline(self, land):
-        """Called with the land triangles before they are coloured; the shoreline is their edges at
-        height 0."""
 
     def land_color(self, cx, cz, y):
         # Broad weathered granite shore, heath above it, wooded inner islands.
@@ -1280,8 +1265,7 @@ def main():
             if args.legacy_terrain:
                 if not recipe.native_range_v2:
                     parser.error('--legacy-terrain requires a native_range_v2 recipe')
-                recipe = replace(recipe, native_range_v2=None, legacy_terrain=True, saltvik=False,
-                                 homestead=False)
+                recipe = replace(recipe, native_range_v2=None, saltvik=False, homestead=False)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,

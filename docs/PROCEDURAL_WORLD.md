@@ -197,7 +197,7 @@ renderer shows the plain land colours and no birches.
 Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
 for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
 header in the build tree. The game requires no recipe files. A bake using another
-recipe path must match the helper's compiled range parameters. All three native
+recipe path must match the helper's compiled range parameters. All atlas
 bakes and both sidecar exporters use `build/terrain_bake` by default. For another
 build tree, set `PROTEUS_TERRAIN_BAKE` to the absolute path of that executable.
 Rebuild the helper from the same checkout as the Python tools. Their local streams
@@ -220,6 +220,9 @@ of an atlas bake, or says where the mesh is unsound, and finds slivers to drop.
 [water_map](../src/worldgen/water_map.h) answers which body of water holds a point and how far the shore
 is; the site, berth and voyage checks ask it. Python decides where the docks go, and which sites to
 give up when a check fails.
+
+[land_map](../src/worldgen/land_map.h) gives the height of the finished land at a point, facet by facet, for
+buildings, paths and feet, and where a line crosses its edges.
 
 **Settlement geometry.** [site_ground](../src/worldgen/site_ground.h) answers the planner's questions about
 the land before any mesh exists: heights and slopes, whether a rectangle is dry, wet or level enough, whether it
@@ -249,16 +252,16 @@ Which craft sail where, and when, is decided in Python
 but does not do so yet. Planning one can take a second on Lofoten when many routes fail, so it
 does not fit within a frame.
 
-The default recipe, its `--legacy-terrain` preview base and the v1 trial all use
-[the native atlas pass](../src/worldgen/terrain_atlas.h). The local `ATL1` request
+Every atlas bake, whatever its seed, recipe and shore step, takes its heights, uncut mesh and land colours from
+[the native atlas pass](../src/worldgen/terrain_atlas.h) and [terrain_surface](../src/worldgen/terrain_surface.h).
+Only the range and the v1 trial are tied to seed 22. The local `ATL1` request
 sends the rotated 565 × 565 elevation field in millimetres, origin, site roles and
 positions, atlas controls and recipe parameters. C shapes the base domes, shoulders,
 inland relief and stamps. It computes settlement protection, shore exclusions and the
 188 × 188 ground maxima, including the one-cell halo at the crop boundary. It returns
 heights in atlas order, then the range mask and centimetre ground table in increasing
 simulation X and Z. The v1 trial also receives its patch mask and raised samples.
-Standalone atlas bakes without either native option, including the historical
-`lofoten-tw1.json` and `lofoten-tw2.json`, keep the Python terrain generator.
+The fixed archipelago (seed 41717) is not an atlas world and keeps the Python terrain generator.
 
 A full bake uses `MSH1` to request both the fields and the [uncut surface](../src/worldgen/terrain_surface.h).
 It adds the clearance grid, shore roughness, sea-cliff colours, shore bands and palette

@@ -32,12 +32,12 @@ import archipelago_settlements as settle
 import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
+import native_terrain
 import site_ground
 import water_mesh
 import world_pack
 import world_recipe
 import world_boulders
-import world_stamps
 import saltvik
 import lofoten_homestead
 import bake_diagnostics as diagnostics
@@ -45,7 +45,6 @@ from bake_diagnostics import BakeFailure
 
 CELL = atlas.DERIVED['cell_m']        # the atlas lattice; shore refinement subdivides it
 CLEAR = atlas.G0['hull_radius_player_m'] + atlas.G0['shore_clearance_m']   # 18 m
-COARSE_CLEAR = 56                      # a 32 m open-water cell needs this much room all round
 SPAWN_RUN_M = 160                      # clear run required along the spawn heading
 NAMES = {
     'village': ['SALTVIK', 'HAMNHOLM', 'KYRKVIK', 'NORDVAG', 'GRYTHOLM', 'SKARVIK'],
@@ -57,13 +56,9 @@ NAMES = {
                   'KALVSUND', 'SNACKVIK', 'HAMNVIK', 'BERGSHAMN', 'BATHUS'],
 }
 # Relief (G1b-2): granite domes and ridges above the atlas heights; the shoreline is untouched.
-# Metres around a role site (and the 100 m fade beyond) that keep the atlas's gentle shelf.
+# terrain_atlas.c holds the same numbers; these go to the manifest. Metres around a role site (and the
+# 100 m fade beyond) that keep the atlas's gentle shelf.
 RELIEF_KEEP = {'village': 75, 'marina': 70, 'fishing': 80, 'boathouse': 45}
-# TW4a-3: shore roughness stays off the ground within these metres of a role site, 20 m past the
-# square shore grid each layout reads (archipelago_settlements: 250, 170, 170, 120 m half sides),
-# so houses, sheds, wharves and footways stand on the ground they were planned on.
-ROUGH_KEEP = {'village': 270, 'marina': 190, 'fishing': 190, 'boathouse': 140}
-ROUGH_RINGS = (1.0, 0.65, 0.3)          # share of the roughness by lattice ring from the shoreline
 DOME_M, TOP_M, SHOULDER_M = 32.0, 64.0, 8.0
 # (hull, trim) choices per berth recipe: white and coloured leisure hulls, dark work hulls.
 HULLS = {
@@ -301,92 +296,9 @@ class AtlasWorld(gen.World):
                 + (h(ix, iy + 1) * (1 - tx) + h(ix + 1, iy + 1) * tx) * ty)
 
     def shaped_heights(self):
-        """Atlas heights with granite domes and ridges added above sea level (relief only).
-
-        Domes follow the atlas ridge grain (anisotropic noise along `grain_deg`), rise to
-        about 64 m on the highest ground and fall to the atlas height where the coast is, so
-        the contour, the water and every navigation result stay as the atlas made them. Exposed
-        shores gain a steeper rocky shoulder; ground within reach of a role site keeps the
-        atlas shelf so settlements sit on gentle land with the hills behind them.
-        """
-        if self.recipe is not None and self.recipe.native_base:
-            import native_terrain
-            return native_terrain.atlas_fields(self)
-        S = self.S
-        ctl = self.attempt['controls']
-        angle = math.radians(ctl['grain_deg'] + 90 * self.rot)
-        ca, sa = math.cos(angle), math.sin(angle)
-        wave = max(8.0, ctl['grain_wave_m'] / CELL * 1.4)
-        ex, ey = (math.cos(math.radians(ctl['exposure_deg'])),
-                  math.sin(math.radians(ctl['exposure_deg'])))
-        keep = [1.0] * (S * S)
-        for role, lst in self.atlas_sites.items():
-            near = RELIEF_KEEP[role]
-            reach = int((near + 100) / CELL) + 1
-            for site in lst:
-                for dy in range(-reach, reach + 1):
-                    for dx in range(-reach, reach + 1):
-                        x, y = site['x'] + dx, site['y'] + dy
-                        if 0 <= x < S and 0 <= y < S:
-                            k = settle.smoothstep((math.hypot(dx, dy) * CELL - near) / 100.0)
-                            if k < keep[y * S + x]:
-                                keep[y * S + x] = k
-        heights = []
-        for i, e in enumerate(self.elev):
-            h = max(0.0, e / 1000.0)
-            if h > 1.0:
-                x, y = i % S, i // S
-                u, v = (x * ca + y * sa) / (wave * 3.2), (-x * sa + y * ca) / wave
-                n = 0.65 * self.vnoise(1, u, v) + 0.35 * self.vnoise(2, u * 2.3 + 7, v * 2.1 + 3)
-                dome = DOME_M * settle.smoothstep((h - 5.0) / 24.0) * (0.25 + 1.15 * n)
-                expo = ((x - S / 2) * ex + (y - S / 2) * ey) / (S / 2)
-                shoulder = SHOULDER_M * math.tanh(h / 5.0) * min(1.0, max(0.0, 0.35 + 0.9 * expo))
-                h = max(h, min(TOP_M, h + keep[i] * (dome + shoulder)))
-            heights.append(max(0.5, h))
-        if self.recipe is not None and self.recipe.village_shelf_m > 0:
-            keep = self.village_shelf(keep)
-        if self.recipe is not None and self.recipe.relief is not None:
-            self.recipe_relief(heights, keep)
-        if self.recipe is not None and self.recipe.stamps:
-            self.recipe_stamps(heights, keep)
-        return heights
-
-    def village_shelf(self, keep):
-        """KEEP with the villages' shelves widened by the recipe's village_shelf_m. Houses, wharves
-        and footways read the ground well past the plain shelf, so steeper land there changes which
-        of them fit and, through the wharves, the ferry's legs."""
-        S, keep = self.S, list(keep)
-        near = RELIEF_KEEP['village'] + self.recipe.village_shelf_m
-        reach = int((near + 100) / CELL) + 1
-        for site in self.atlas_sites.get('village', ()):
-            for y in range(max(0, site['y'] - reach), min(S - 1, site['y'] + reach) + 1):
-                for x in range(max(0, site['x'] - reach), min(S - 1, site['x'] + reach) + 1):
-                    d = math.hypot(x - site['x'], y - site['y']) * CELL
-                    k = settle.smoothstep((d - near) / 100.0)
-                    keep[y * S + x] = min(keep[y * S + x], k)
-        return keep
-
-    def recipe_stamps(self, heights, keep):
-        """Placed peaks, ridges and cliffs on top of everything else (world_stamps.py). A peak off
-        the land or any point off the map is a mistake in the recipe, not a smaller mountain."""
-        world_recipe.check_stamps(self)
-        world_stamps.apply(heights, self.elev, keep, self.S, CELL, (self.ox, self.oy),
-                           self.recipe.stamps, self.vnoise)
-
-    def recipe_relief(self, heights, keep):
-        """Recipe inland relief above the plain heights: only where the atlas is inland (the
-        shoreline and elev stay), and fading out near role sites with the same keep rule."""
-        S, r = self.S, self.recipe.relief
-        for i, e in enumerate(self.elev):
-            e = e / 1000.0
-            if e > r.onset_m:
-                x, y = i % S, i // S
-                n = self.vnoise(31, x / r.noise_cells, y / r.noise_cells)
-                ridge = 1 - abs(2 * self.vnoise(32, x / r.ridge_cells, y / r.ridge_cells) - 1)
-                heights[i] += (keep[i] * r.gain_m * settle.smoothstep((e - r.onset_m) / r.ramp_m)
-                               * (r.base + r.noise * n + r.ridge * ridge * ridge))
-        if max(heights) > world_recipe.GROUND_LIMIT_M:
-            raise SystemExit(f'recipe {self.recipe.name}: ground exceeds the u16 centimetre limit')
+        """The height of every atlas cell above the sea, with hills added on land (terrain_atlas.h).
+        The contour, the water and every navigation result stay as the atlas made them."""
+        return native_terrain.atlas_fields(self)
 
     def frame_xz(self, x, z):
         ox, oz, c, s = self.frame
@@ -490,163 +402,6 @@ class AtlasWorld(gen.World):
                                 (right[k + 1][0], right[k + 1][1]), (right[k][0], right[k][1])][::-1])
         return cutters
 
-    def mesh_cells(self, field):
-        x0, z0, x1, z1 = self.bounds
-        cells = []
-        fine = self.shore_step < CELL
-        for z in range(z0, z1, 2 * CELL):
-            for x in range(x0, x1, 2 * CELL):
-                samples = [(xx, zz) for xx in range(x, x + 2 * CELL + 1, CELL)
-                           for zz in range(z, z + 2 * CELL + 1, CELL)]
-                if all(field[p] < 0 and self.clearance(*p) >= COARSE_CLEAR for p in samples):
-                    cells.append((x, z, 2 * CELL))
-                    continue
-                for zz in range(z, z + 2 * CELL, CELL):
-                    for xx in range(x, x + 2 * CELL, CELL):
-                        corners = [(xx, zz), (xx + CELL, zz), (xx + CELL, zz + CELL),
-                                   (xx, zz + CELL)]
-                        wet = [field[p] <= 0 for p in corners]
-                        if fine and any(wet) and not all(wet):
-                            half = CELL // 2
-                            cells.extend((xx + i * half, zz + j * half, half)
-                                         for j in range(2) for i in range(2))
-                        else:
-                            cells.append((xx, zz, CELL))
-        return cells
-
-    def face_color(self, points):
-        if not hasattr(self, 'sea_cliffs'):
-            self.sea_cliffs = [s for s in (self.recipe.stamps if self.recipe is not None else ())
-                               if s.kind == 'sea_cliff']
-        return world_stamps.face_color(self.sea_cliffs, points, self.vnoise) if self.sea_cliffs else None
-
-    def rough_land(self, land):
-        """TW4a-3: with a recipe's `shore_rough`, the land vertices of the first three lattice rings
-        from the shoreline rise by knobbly noise (the first ring most) and those of rings two and
-        three move sideways a little. The shoreline's vertices (height 0) stay, so the water,
-        collision and navigation are unchanged; settlement grounds (ROUGH_KEEP) stay flat."""
-        if self.recipe is None or self.recipe.shore_rough is None:
-            return land
-        rough = self.recipe.shore_rough
-        ring = {}
-        for n in range(len(ROUGH_RINGS)):
-            inner = (lambda p: p[1] == 0) if n == 0 else (lambda p, n=n: ring.get(p) == n - 1)
-            for points in land:
-                if any(inner(p) for p in points):
-                    for p in points:
-                        if p[1] > 0 and p not in ring:
-                            ring[p] = n
-        if not ring:
-            return land
-        # Where a 16 m cell meets 8 m cells, the fine side's midpoint lies on the coarse edge (a
-        # T-junction): it follows the moved ends of that edge, so the edge stays straight and whole.
-        at = {(p[0], p[2]): p for points in land for p in points}
-        junctions = {}
-        for points in land:
-            for a, b in ((points[0], points[1]), (points[1], points[2]), (points[2], points[0])):
-                mid = at.get(((a[0] + b[0]) / 2, (a[2] + b[2]) / 2))
-                if mid is not None and mid != a and mid != b:
-                    junctions[mid] = (a, b) if a < b else (b, a)
-        keep =self.once('rough_keep', lambda: self.site_keep(ROUGH_KEEP))
-        seed = self.seed * 977 + 71
-        moved = {}
-        for p, n in ring.items():
-            x, y, z = p
-            k = self.sample(keep, x, z) * ROUGH_RINGS[n]
-            if k <= 0:
-                continue
-            ix, iz = round(x * 8), round(z * 8)
-            white = (atlas.hash32(seed, ix & 0xFFFFF, iz & 0xFFFFF) & 0xFFFF) / 65535.0
-            clump = self.vnoise(72, x / 20.0, z / 20.0)
-            lift = rough.height_m * k * (0.55 * white + 0.45 * clump)
-            dx = dz = 0.0
-            if n > 0 and rough.jitter_m > 0:
-                a = (atlas.hash32(seed + 1, ix & 0xFFFFF, iz & 0xFFFFF) & 0xFFFF) / 65535.0
-                r = rough.jitter_m * k * (atlas.hash32(seed + 2, ix & 0xFFFFF, iz & 0xFFFFF) & 0xFFFF) / 65535.0
-                dx, dz = r * math.cos(2 * math.pi * a), r * math.sin(2 * math.pi * a)
-            moved[p] = (x + dx, y + lift, z + dz)
-        for mid in sorted(junctions):
-            a, b = (moved.get(q, q) for q in junctions[mid])
-            moved[mid] = tuple((u + v) / 2 for u, v in zip(a, b))
-        return [tuple(moved.get(p, p) for p in points) for points in land]
-
-    def site_keep(self, nears):
-        """Per atlas cell, 1 away from role sites, 0 within NEARS[role] metres of one, rising over
-        the next 100 m."""
-        S = self.S
-        keep = [1.0] * (S * S)
-        for role, lst in self.atlas_sites.items():
-            near = nears[role]
-            reach = int((near + 100) / CELL) + 1
-            for site in lst:
-                for dy in range(-reach, reach + 1):
-                    for dx in range(-reach, reach + 1):
-                        x, y = site['x'] + dx, site['y'] + dy
-                        if 0 <= x < S and 0 <= y < S:
-                            k = settle.smoothstep((math.hypot(dx, dy) * CELL - near) / 100.0)
-                            if k < keep[y * S + x]:
-                                keep[y * S + x] = k
-        return keep
-
-    def land_shoreline(self, land):
-        """With recipe shore bands: the shoreline's segments (land edges at height 0, simulation
-        X/Z) near every 16 m square, for inland_m. With boulders: each segment with the third
-        corner of its land triangle, in mesh order, kept for every rebuild of the bake."""
-        if self.recipe is not None and self.recipe.boulders is not None:
-            segments = []
-            for points in land:
-                for i in range(3):
-                    a, b, c = points[i], points[(i + 1) % 3], points[(i + 2) % 3]
-                    if a[1] == 0 and b[1] == 0:
-                        segments.append((a, b, c))
-            self.geography_cache['shore_segments'] = segments
-        if self.recipe is None or not self.recipe.shore or self.recipe.native_base:
-            return
-        reach = max(band[1] for band in self.recipe.shore)
-        self.shoreline = near = {}
-        for points in land:
-            for a, b in ((points[0], points[1]), (points[1], points[2]), (points[2], points[0])):
-                if a[1] == 0 and b[1] == 0:
-                    item = (a[0], a[2], b[0] - a[0], b[2] - a[2])
-                    for i in range(math.floor((min(a[0], b[0]) - reach) / 16),
-                                   math.floor((max(a[0], b[0]) + reach) / 16) + 1):
-                        for j in range(math.floor((min(a[2], b[2]) - reach) / 16),
-                                       math.floor((max(a[2], b[2]) + reach) / 16) + 1):
-                            near.setdefault((i, j), []).append(item)
-
-    def inland_m(self, x, z):
-        """Metres from simulation X/Z to the nearest shoreline segment that land_shoreline found
-        within reach of its 16 m square, or infinity."""
-        best = math.inf
-        for px, pz, dx, dz in self.shoreline.get((math.floor(x / 16), math.floor(z / 16)), ()):
-            n = dx * dx + dz * dz
-            t = 0.0 if n == 0 else min(1.0, max(0.0, ((x - px) * dx + (z - pz) * dz) / n))
-            d = math.hypot(x - px - t * dx, z - pz - t * dz)
-            if d < best:
-                best = d
-        return best
-
-    def land_color(self, cx, cz, y):
-        """Grey shore rock, heath and moss on the slopes, pale granite on the domes. A recipe's
-        shore bands, then its palette, replace it by height (and distance from the shoreline)."""
-        if self.recipe is not None and self.recipe.shore and y < self.recipe.shore_top:
-            rgb = self.recipe.shore_color(y, self.inland_m(cx, cz), lambda: self.vnoise(
-                52, cx / 11.0, cz / 11.0))
-            if rgb is not None:
-                return rgb
-        if self.recipe is not None and self.recipe.bands:
-            return self.recipe.color(y)
-        tone = int(5 * math.sin(cx / 180 + cz / 137))
-        patch = math.sin(cx / 41 + 1.3) * math.sin(cz / 53 - .7) + .6 * math.sin((cx + cz) / 29)
-        if y < 3:
-            return (117 + tone, 118 + tone, 112 + tone)
-        granite = (146 + tone, 137 + tone, 126 + tone)
-        if y > 34 or (y > 16 and patch > .15):
-            return granite if y > 26 or patch > .6 else (122 + tone, 122 + tone, 108 + tone)
-        if y > 18:
-            return (96 + tone, 112 + tone, 82 + tone)
-        return (87 + tone, 108 + tone, 72 + tone)
-
     # --- dressing (G1b-2) ------------------------------------------------------------------
     def crop_to_sim(self, p):
         """Crop-relative metres (east, south) of the atlas grid to simulation X/Z of this bake."""
@@ -657,12 +412,7 @@ class AtlasWorld(gen.World):
         return (x1 - x, z1 - y)
 
     def uncut_terrain(self):
-        def make():
-            if self.recipe is not None and self.recipe.native_base:
-                import native_terrain
-                return native_terrain.surface(self)
-            return gen.World.uncut_terrain(self)
-        return self.once('terrain', make)
+        return self.once('terrain', lambda: native_terrain.surface(self))
 
     def coarse_routes(self):
         """The G2a coarse legs of the accepted candidate as (simulation polyline, hull radius):
@@ -815,9 +565,9 @@ class AtlasWorld(gen.World):
         blocked = world_boulders.Blocked([rect for rect, _ in P.obstacles],
                                          [ab for plan in P.plans for ab in plan.paths])
         rng = random.Random(f'{self.recipe.name}/{self.seed}/boulders')
-        self.uncut_terrain()               # land_shoreline gathered the segments
+        self.uncut_terrain()               # gathered the segments
         # Boulder beaches and bare stretches, about 150 m across: 0.1 to 3 clusters per every_m.
-        density = lambda x, z: 0.1 + 2.9 * world_stamps.smoothstep(
+        density = lambda x, z: 0.1 + 2.9 * settle.smoothstep(
             (self.vnoise(53, x / 150.0, z / 150.0) - 0.35) / 0.4)
         rocks = world_boulders.place(self.geography_cache['shore_segments'], settings, rng, blocked,
                                      density)
@@ -879,9 +629,8 @@ class AtlasWorld(gen.World):
         """Dress and mesh the world. PLANNER: the plan of a world that differs in `ribbon` only, which
         no plan depends on, and whose mesh failed before the plan was checked against it."""
         self.geography = geography
-        if self.recipe is not None and self.recipe.native_base:
+        with DIAG.stage('meshing'):
             # Dressing reads heights first. Generate the uncut surface in the same pass.
-            import native_terrain
             native_terrain.atlas_fields(self, mesh=True)
         with DIAG.stage('dressing'):
             if planner is None:
@@ -1187,20 +936,9 @@ class AtlasWorld(gen.World):
 
     # --- output ----------------------------------------------------------------------------
     def ground_table(self):
-        if self.recipe is not None and self.recipe.native_base:
-            import native_terrain
-            native_terrain.atlas_fields(self)
-            return self.geography_cache['ground_table']
-        x0, z0, x1, z1 = self.bounds
-        cols, rows = (x1 - x0) // 32 + 1, (z1 - z0) // 32 + 1
-        values = []
-        for j in range(rows):
-            for i in range(cols):
-                x, z = x0 + i * 32, z0 + j * 32
-                top = max(self.ground(x + dx, z + dz) if self.field(x + dx, z + dz)[0] > 0 else 0.0
-                          for dx in (-16, 0, 16) for dz in (-16, 0, 16))
-                values.append(min(65535, int(round(top * 100))))
-        return cols, rows, values
+        """(columns, rows, centimetres): the highest land within 16 m of every 32 m of the map."""
+        native_terrain.atlas_fields(self)
+        return self.geography_cache['ground_table']
 
     def write(self, output):
         with DIAG.stage('pack'):
@@ -1254,7 +992,6 @@ class AtlasWorld(gen.World):
             scene, flocks = self.plan_voyages(berths)
         blob = (output / "scenery.bin").read_bytes()
         if self.recipe is not None and self.recipe.native_range_v2:
-            import native_terrain
             blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
             (output / "scenery.bin").write_bytes(blob)
             if self.recipe.saltvik:

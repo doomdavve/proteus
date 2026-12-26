@@ -98,7 +98,7 @@ are unchanged; peaks are still where noise puts them.
 ## TW2 result (2026-12-01)
 
 Recipes may place `peak`, `ridge` and `cliff` stamps and widen the village shelves
-(`tools/world_stamps.py`; keys in [the spec](PROCEDURAL_WORLD.md)). Height only: the shoreline, water,
+(then `tools/world_stamps.py`, now `src/worldgen/terrain_atlas.c`; keys in [the spec](PROCEDURAL_WORLD.md)). Height only: the shoreline, water,
 sites, pack format and C code are untouched. `tools/recipes/lofoten.json` is the placed world;
 `lofoten-tw1.json` is the TW1 probe, byte for byte (an old path to it is now this name).
 
@@ -630,9 +630,18 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
   the `lofoten` stages sum to 23.4 s, from 32.1 s before the water mesh, side by side. All 704 tests
   passed on macOS (Debug).
 
-Next: heights on the finished mesh (`terrain_height`), which the dressing checks and buildings ask for. The
-native terrain still takes only seed 22 and its grid. Deferred: the planner's rules, which still change, the
-coast atlas, building geometry and packing, G5j and the rest of TW4.
+- [Heights on the finished land](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26, in `src/worldgen/land_map.c`.
+- Native terrain for every atlas world, 2026-12-26. It took only seed 22 and its place on the map; now any seed,
+  origin, recipe and shore step. The Python version is gone from `tools/` and is the tests' reference. Heights,
+  faces, colours and ground tables equal those of the code before in 16 cases: seeds 5, 6, 12, 22, 24, 103 and 107, both shore
+  steps, all four Lofoten recipes and one that uses every terrain option. Full bakes: the five above, seed 22 at 16 m
+  and seed 5 with that recipe are unchanged. Side by side with the code before the water mesh
+  (M1 Max, Debug), seed 5 takes 12.9 s, from 23.5 s, and `lofoten` 23.5 s, from 33.5 s. All tests
+  passed on macOS (Debug), world generation included; other platforms were not run.
+
+Next: the coast atlas itself (heights, islands, passages, sites), the first step of a bake and about 4 s of it. The
+game cannot make a new world without it. Deferred: the planner's rules, which still change, building geometry and
+packing, G5j and the rest of TW4. The Lofoten range stays tied to seed 22, as its ridges are placed by hand.
 
 ### What was left on 2026-12-01
 

@@ -1,5 +1,7 @@
 #include "worldgen/terrain_surface.h"
 
+#include "core/boat_route_math.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,12 +10,11 @@ enum {
     STEP = TERRAIN_RANGE_STEP / 2,
     SIDE = 2 * TERRAIN_RANGE_SIDE - 1,
     COUNT = SIDE * SIDE,
-    X0 = TERRAIN_RANGE_X0,
-    Z0 = TERRAIN_RANGE_Z0,
     S = ATLAS_SIDE
 };
 
 typedef struct {
+    int x0, z0; // The first sample.
     double field[COUNT], keep[COUNT];
     SurfacePoint point[COUNT];
     int queue[COUNT];
@@ -34,6 +35,8 @@ static double sample(const double *v, int a, int b, int c, int d)
 
 static void sample_grid(const TerrainAtlas *atlas, const AtlasFields *fields, Grid *g)
 {
+    g->x0 = atlas_crop_start(atlas->ox);
+    g->z0 = atlas_crop_start(atlas->oy);
     for (int j = 0; j < SIDE; ++j) {
         for (int i = 0; i < SIDE; ++i) {
             int k = j * SIDE + i;
@@ -44,8 +47,8 @@ static void sample_grid(const TerrainAtlas *atlas, const AtlasFields *fields, Gr
             g->keep[k] = sample(fields->rough_keep, a, b, c, d);
             double y = fmax(0.5, sample(fields->heights, a, b, c, d));
             // An unchanged integer X=0 reflects to +0 in the packed mesh.
-            int x = X0 + STEP * i;
-            g->point[k] = (SurfacePoint) { x ? x : -0.0, y, Z0 + STEP * j };
+            int x = g->x0 + STEP * i;
+            g->point[k] = (SurfacePoint) { x ? x : -0.0, y, g->z0 + STEP * j };
         }
     }
 }
@@ -58,10 +61,11 @@ static void visit(Grid *g, int k, int *tail)
     }
 }
 
-static uint32_t fill_pockets(Grid *g)
+// STEP is 2 where the shore is contoured on the coarse lattice alone, else 1.
+static uint32_t fill_pockets(Grid *g, int step)
 {
     int tail = 0;
-    for (int i = 0; i < SIDE; ++i) {
+    for (int i = 0; i < SIDE; i += step) {
         visit(g, i, &tail);
         visit(g, COUNT - SIDE + i, &tail);
         visit(g, i * SIDE, &tail);
@@ -70,7 +74,7 @@ static uint32_t fill_pockets(Grid *g)
     // Only the A-C diagonal joins opposite corners of a cell.
     for (int head = 0; head < tail; ++head) {
         int k = g->queue[head], i = k % SIDE, j = k / SIDE;
-        for (int s = -1; s <= 1; s += 2) {
+        for (int s = -step; s <= step; s += 2 * step) {
             bool x = i + s >= 0 && i + s < SIDE, z = j + s >= 0 && j + s < SIDE;
             if (x)
                 visit(g, k + s, &tail);
@@ -81,11 +85,15 @@ static uint32_t fill_pockets(Grid *g)
         }
     }
     uint32_t filled = 0;
-    for (int k = 0; k < COUNT; ++k)
-        if (!g->reached[k] && g->field[k] <= 0) {
-            g->field[k] = 2;
-            ++filled;
+    for (int j = 0; j < SIDE; j += step) {
+        for (int i = 0; i < SIDE; i += step) {
+            int k = j * SIDE + i;
+            if (!g->reached[k] && g->field[k] <= 0) {
+                g->field[k] = 2;
+                ++filled;
+            }
         }
+    }
     return filled;
 }
 
@@ -128,13 +136,14 @@ static bool clip(const Grid *g, TerrainSurface *out, int a, int b, int c)
         && append(out->land, &out->land_count, dry, nd);
 }
 
-static bool cell(const Grid *g, TerrainSurface *out, int a, int step)
+// Splits a 16 m cell on the shore in four if FINE.
+static bool cell(const Grid *g, TerrainSurface *out, int a, int step, bool fine)
 {
     int b = a + step, d = a + SIDE * step, c = d + step;
     int wet = g->reached[a] + g->reached[b] + g->reached[c] + g->reached[d];
-    if (step == 2 && wet && wet < 4)
-        return cell(g, out, a, 1) && cell(g, out, a + 1, 1) && cell(g, out, a + SIDE, 1)
-            && cell(g, out, a + SIDE + 1, 1);
+    if (fine && step == 2 && wet && wet < 4)
+        return cell(g, out, a, 1, false) && cell(g, out, a + 1, 1, false)
+            && cell(g, out, a + SIDE, 1, false) && cell(g, out, a + SIDE + 1, 1, false);
     return clip(g, out, a, b, c) && clip(g, out, a, c, d);
 }
 
@@ -154,7 +163,7 @@ static bool contour(const Grid *g, const SurfaceRecipe *r, TerrainSurface *out)
             int step = open_water(g, r, i, j) ? 4 : 2;
             for (int z = j; z < j + 4; z += step)
                 for (int x = i; x < i + 4; x += step)
-                    if (!cell(g, out, z * SIDE + x, step))
+                    if (!cell(g, out, z * SIDE + x, step, r->shore_step == STEP))
                         return false;
         }
     }
@@ -163,9 +172,9 @@ static bool contour(const Grid *g, const SurfaceRecipe *r, TerrainSurface *out)
 
 // Positive vertices are still on the 8 m grid before roughening.
 // Contour points at sea level stay fixed throughout.
-static int lattice(SurfacePoint p)
+static int lattice(const Grid *g, SurfacePoint p)
 {
-    return p.y == 0 ? -1 : (int)(p.z - Z0) / STEP * SIDE + (int)(p.x - X0) / STEP;
+    return p.y == 0 ? -1 : (int)(p.z - g->z0) / STEP * SIDE + (int)(p.x - g->x0) / STEP;
 }
 
 static void mark_rings(Grid *g, const TerrainSurface *out)
@@ -175,7 +184,7 @@ static void mark_rings(Grid *g, const TerrainSurface *out)
             int k[3];
             bool adjacent = false;
             for (int i = 0; i < 3; ++i) {
-                k[i] = lattice(out->land[t].p[i]);
+                k[i] = lattice(g, out->land[t].p[i]);
                 if (k[i] < 0 ? n == 1 : n > 1 && g->ring[k[i]] == n - 1)
                     adjacent = true;
             }
@@ -206,8 +215,8 @@ static void roughen(Grid *g, const SurfaceRecipe *r, uint32_t seed, TerrainSurfa
             double a = (atlas_hash(key + 1, x, z) & 0xffff) / 65535.0;
             double radius = r->jitter * scale * (atlas_hash(key + 2, x, z) & 0xffff) / 65535.0;
             double angle = 6.283185307179586 * a;
-            dx = radius * cos(angle);
-            dz = radius * sin(angle);
+            dx = radius * boat_route_cos(angle);
+            dz = radius * boat_route_sin(angle);
         }
         p->x += dx;
         p->z += dz;
@@ -217,7 +226,7 @@ static void roughen(Grid *g, const SurfaceRecipe *r, uint32_t seed, TerrainSurfa
     for (uint32_t t = 0; t < out->land_count; ++t) {
         const SurfacePoint *p = out->land[t].p;
         for (int i = 0; i < 3; ++i) {
-            int a = lattice(p[i]), b = lattice(p[(i + 1) % 3]);
+            int a = lattice(g, p[i]), b = lattice(g, p[(i + 1) % 3]);
             if (a < 0 || b < 0 || (abs(a - b) != 2 && abs(a - b) != 2 * SIDE))
                 continue;
             SurfacePoint u = g->point[a], v = g->point[b];
@@ -228,7 +237,7 @@ static void roughen(Grid *g, const SurfaceRecipe *r, uint32_t seed, TerrainSurfa
     for (uint32_t t = 0; t < out->land_count; ++t) {
         SurfacePoint *p = out->land[t].p;
         for (int i = 0; i < 3; ++i) {
-            int k = lattice(p[i]);
+            int k = lattice(g, p[i]);
             if (k >= 0)
                 p[i] = g->point[k];
         }
@@ -238,6 +247,7 @@ static void roughen(Grid *g, const SurfaceRecipe *r, uint32_t seed, TerrainSurfa
 // Optional shore bands measure distance to the nearest contour segment.
 // Index each segment once by its first point, in 16 m squares.
 typedef struct {
+    int x0, z0;
     int head[TERRAIN_RANGE_COUNT];
     struct {
         AtlasPoint a, b;
@@ -245,11 +255,13 @@ typedef struct {
     } line[];
 } Shore;
 
-static Shore *shore_index(const TerrainSurface *out)
+static Shore *shore_index(const Grid *g, const TerrainSurface *out)
 {
     Shore *s = calloc(1, sizeof(*s) + (out->land_count + 1) * sizeof(*s->line));
     if (!s)
         return NULL;
+    s->x0 = g->x0;
+    s->z0 = g->z0;
     int n = 0;
     for (uint32_t t = 0; t < out->land_count; ++t) {
         const SurfacePoint *p = out->land[t].p;
@@ -257,8 +269,8 @@ static Shore *shore_index(const TerrainSurface *out)
             SurfacePoint a = p[i], b = p[(i + 1) % 3];
             if (a.y || b.y)
                 continue;
-            int k = (int)(a.z - Z0) / TERRAIN_RANGE_STEP * TERRAIN_RANGE_SIDE
-                + (int)(a.x - X0) / TERRAIN_RANGE_STEP;
+            int k = (int)(a.z - g->z0) / TERRAIN_RANGE_STEP * TERRAIN_RANGE_SIDE
+                + (int)(a.x - g->x0) / TERRAIN_RANGE_STEP;
             ++n;
             s->line[n].a = (AtlasPoint) { a.x, a.z };
             s->line[n].b = (AtlasPoint) { b.x, b.z };
@@ -273,8 +285,8 @@ static Shore *shore_index(const TerrainSurface *out)
 static double inland(const Shore *s, double x, double z)
 {
     // At most 48 m of band width plus one fine cell of segment extent.
-    int i = (int)floor((x - X0) / TERRAIN_RANGE_STEP);
-    int j = (int)floor((z - Z0) / TERRAIN_RANGE_STEP);
+    int i = (int)floor((x - s->x0) / TERRAIN_RANGE_STEP);
+    int j = (int)floor((z - s->z0) / TERRAIN_RANGE_STEP);
     double best = INFINITY;
     for (int v = j - 4; v <= j + 4; ++v) {
         for (int u = i - 4; u <= i + 4; ++u) {
@@ -353,20 +365,20 @@ static void material(const TerrainAtlas *a, const SurfaceRecipe *r, const Shore 
 bool terrain_surface(const TerrainAtlas *atlas, const AtlasFields *fields, const SurfaceRecipe *r,
     TerrainSurface *out)
 {
+    if (r->shore_step != STEP && r->shore_step != 2 * STEP)
+        return false;
     Grid *g = calloc(1, sizeof(*g));
     if (!g)
         return false;
     sample_grid(atlas, fields, g);
-    out->filled = fill_pockets(g);
+    out->filled = fill_pockets(g, r->shore_step / STEP);
     out->water_count = out->land_count = 0;
     bool ok = contour(g, r, out);
     if (ok && r->lift)
         roughen(g, r, atlas->seed, out);
+    Shore *shore = ok && r->shore_count ? shore_index(g, out) : NULL;
     free(g);
-    if (!ok)
-        return false;
-    Shore *shore = r->shore_count ? shore_index(out) : NULL;
-    if (r->shore_count && !shore)
+    if (!ok || (r->shore_count && !shore))
         return false;
     for (uint32_t t = 0; t < out->land_count; ++t)
         material(atlas, r, shore, out->land[t].p, out->rgb[t]);
