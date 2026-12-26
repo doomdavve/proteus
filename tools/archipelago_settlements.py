@@ -12,6 +12,8 @@ local x axis is (cos, sin).
 import math
 import random
 
+import site_ground
+
 BOATS = {'SKIFF': (4.5, 1.9), 'RUNABOUT': (5.8, 2.15), 'SAILBOAT': (8.4, 2.65),
          'CRUISER': (7.6, 2.8), 'SPEEDBOAT': (8.1, 2.25), 'SAILBOAT_7M': (7.0, 2.35),
          'WORKBOAT': (11.0, 3.7)}
@@ -155,71 +157,6 @@ def forward_heading(fx, fz):
     return math.atan2(fx, -fz)
 
 
-class Shore:
-    """Signed distance to the coast on a local grid: positive on land, negative in water."""
-
-    def __init__(self, world, cx, cz, radius, step=4.0):
-        self.key = (cx, cz, radius, step)
-        self.step, self.x0, self.z0 = step, cx - radius, cz - radius
-        self.n = int(2 * radius / step) + 1
-        n = self.n
-        wet = [[world.field(self.x0 + i * step, self.z0 + j * step)[0] <= 0 for i in range(n)]
-               for j in range(n)]
-        land = self.chamfer(wet)                                       # distance to water
-        sea = self.chamfer([[not w for w in row] for row in wet])      # distance to land
-        self.d = [[(land[j][i] - step / 2 if not wet[j][i] else -(sea[j][i] - step / 2))
-                   for i in range(n)] for j in range(n)]
-
-    def chamfer(self, source):
-        n, inf, step = self.n, 1e9, self.step
-        dist = [[0.0 if source[j][i] else inf for i in range(n)] for j in range(n)]
-        diag = step * 1.4142
-        for j in range(n):
-            for i in range(n):
-                v = dist[j][i]
-                if i:
-                    v = min(v, dist[j][i - 1] + step)
-                if j:
-                    v = min(v, dist[j - 1][i] + step)
-                    if i:
-                        v = min(v, dist[j - 1][i - 1] + diag)
-                    if i + 1 < n:
-                        v = min(v, dist[j - 1][i + 1] + diag)
-                dist[j][i] = v
-        for j in range(n - 1, -1, -1):
-            for i in range(n - 1, -1, -1):
-                v = dist[j][i]
-                if i + 1 < n:
-                    v = min(v, dist[j][i + 1] + step)
-                if j + 1 < n:
-                    v = min(v, dist[j + 1][i] + step)
-                    if i + 1 < n:
-                        v = min(v, dist[j + 1][i + 1] + diag)
-                    if i:
-                        v = min(v, dist[j + 1][i - 1] + diag)
-                dist[j][i] = v
-        return dist
-
-    def at(self, x, z):
-        u, v = (x - self.x0) / self.step, (z - self.z0) / self.step
-        i, j = min(max(int(math.floor(u)), 0), self.n - 2), min(max(int(math.floor(v)), 0), self.n - 2)
-        tu, tv = min(max(u - i, 0), 1), min(max(v - j, 0), 1)
-        d = self.d
-        return ((d[j][i] * (1 - tu) + d[j][i + 1] * tu) * (1 - tv)
-                + (d[j + 1][i] * (1 - tu) + d[j + 1][i + 1] * tu) * tv)
-
-    def inside(self, x, z):
-        return (self.x0 <= x <= self.x0 + (self.n - 1) * self.step
-                and self.z0 <= z <= self.z0 + (self.n - 1) * self.step)
-
-    def inland(self, x, z, h=12.0):
-        """Unit vector toward higher ground (the coast normal), smoothed over H metres."""
-        gx = self.at(x + h, z) - self.at(x - h, z)
-        gz = self.at(x, z + h) - self.at(x, z - h)
-        length = math.hypot(gx, gz)
-        return (gx / length, gz / length) if length > 1e-6 else (1.0, 0.0)
-
-
 class Wharf:
     """A wharf made of 12 m straight docks stepping with the coast: segments (za, zb, x_w)."""
 
@@ -316,8 +253,9 @@ class Planner:
 
     def __init__(self, world, seed=5):
         self.world = world
+        self.land = world.site_ground()
         self.seed = seed
-        self.obstacles = []          # (rect, tag) in world coordinates
+        self.obstacles = site_ground.Obstacles()
         self.docks = []              # every planned dock (start, end), shared by all plans
         self.plans = []
         self.reserved = []           # rectangles the plans must keep free (spawn run)
@@ -327,18 +265,9 @@ class Planner:
         self.smooth = False          # wharves turn with a bent coast (G3b)
 
     # --- shared queries ------------------------------------------------------------------
-    def field(self, x, z):
-        return self.world.field(x, z)[0]
-
-    def ground(self, x, z):
-        return self.world.ground(x, z)
-
     def uphill(self, x, z, h=10.0, surface=False):
         """Unit vector toward higher ground: the coast normal at the waterline, contour-normal inland."""
-        f = self.ground if surface else self.field
-        gx, gz = f(x + h, z) - f(x - h, z), f(x, z + h) - f(x, z - h)
-        length = math.hypot(gx, gz)
-        return (gx / length, gz / length) if length > 1e-6 else (1.0, 0.0)
+        return self.land.uphill(x, z, h, surface)
 
     def once(self, key, make):
         """MAKE(), or what an earlier plan of the same world made: only for what no plan changes."""
@@ -346,7 +275,7 @@ class Planner:
 
     def shore(self, site, radius):
         x, z = site['shore']
-        return self.once(('shore', x, z, radius), lambda: Shore(self.world, x, z, radius, 4.0))
+        return self.once(('shore', x, z, radius), lambda: site_ground.Shore(self.land, x, z, radius))
 
     def mark(self):
         return (len(self.obstacles), len(self.docks), len(self.plans))
@@ -356,22 +285,17 @@ class Planner:
 
     def free(self, rect, margin=0.0, own=None):
         """Clear of every obstacle; docks need only 0.05 m, and OWN's docks may be touched."""
-        for other, tag in self.obstacles:
-            if own and tag == 'dock:' + own:
-                continue
-            if rect_overlap(rect, other, 0.05 if tag.startswith('dock') else margin):
-                return False
-        return True
+        return self.obstacles.free(rect, margin, own)
 
     def dry(self, rect, floor=0.6, step=2.5, pad=0.8):
-        return all(self.field(*p) > floor for p in rect_points(rect, step, pad))
+        return self.land.dry(rect, floor, step, pad)
 
     def wet(self, rect, depth=0.03, step=1.5, pad=0.5):
-        return all(self.field(*p) <= -depth for p in rect_points(rect, step, pad))
+        return self.land.wet(rect, depth, step, pad)
 
     def relief(self, rect, step=2.5):
-        heights = [self.ground(*p) for p in rect_points(rect, step)]
-        return max(heights) - min(heights), min(heights), max(heights)
+        low, high = self.land.relief(rect, step)
+        return high - low, low, high
 
     def dock_rect(self, start, end, margin=0.0):
         length = math.dist(start, end)
@@ -385,63 +309,19 @@ class Planner:
         self.obstacles.append((self.dock_rect(start, end), 'dock:' + plan.name))
 
     # --- frontages ----------------------------------------------------------------------
-    def contour_x(self, fr, z):
-        """Local x where the coast crosses the line at z, scanning from the water."""
-        if self.field(*fr.world(-30.0, z)) > 0:
-            return None
-        previous_wet = True
-        for k in range(-29, 31):
-            wet = self.field(*fr.world(float(k), z)) <= 0
-            if previous_wet and not wet:
-                return k - 0.5
-            previous_wet = wet
-        return None
-
     def frontage(self, shore, anchor, length, radius=110, spread=3.0, zstep=4.0, toward=None, fit=False):
         """Straight runs of coast that a wharf of LENGTH fits, best first.
 
         Each entry is (score, frame, z0, x_w): the wharf centre line is x_w in the frame, running
-        from z0 to z0 + length; the whole run changes less than SPREAD metres across the coast.
+        from z0 to z0 + length; the whole run changes less than SPREAD metres across the coast. With
+        TOWARD the coast must face away from that point. FIT turns the frame to the least-squares line
+        of a curved coast, so the wharf and its fingers follow the arc's chord and stand on its normal.
         """
         key = ('frontage', shore.key, anchor, length, radius, spread, zstep, toward, fit,
                tuple(self.reserved))
-        return self.once(key, lambda: self.find_frontage(
-            shore, anchor, length, radius, spread, zstep, toward, fit))
-
-    def find_frontage(self, shore, anchor, length, radius, spread, zstep, toward, fit):
-        found = []
-        r = int(radius / 6)
-        for i in range(-r, r + 1):
-            for j in range(-r, r + 1):
-                x, z = anchor[0] + i * 6.0, anchor[1] + j * 6.0
-                if not shore.inside(x, z) or abs(shore.at(x, z)) > 3.0:
-                    continue
-                if any(point_in_rect(rect, x, z, 6) for rect in self.reserved):
-                    continue
-                nx, nz = self.uphill(x, z, 10.0)
-                if toward and (toward[0] - x) * nx + (toward[1] - z) * nz <= 0:
-                    continue          # the coast must face away from the village it serves
-                fr = Frame(x, z, math.atan2(nz, nx))
-                zs = [-length / 2 + k * zstep for k in range(int(length / zstep) + 1)]
-                xs = [self.contour_x(fr, zz) for zz in zs]
-                if fit and any(v is not None for v in xs) and (any(v is None for v in xs)
-                                                               or max(xs) - min(xs) > spread):
-                    # Curved coast: turn the frame to the least-squares line of the contour so the
-                    # wharf and its fingers follow the arc's chord and stand on its normal.
-                    pts = [(zz, v) for zz, v in zip(zs, xs) if v is not None]
-                    if len(pts) >= 3:
-                        mz = sum(p[0] for p in pts) / len(pts)
-                        mx = sum(p[1] for p in pts) / len(pts)
-                        var = sum((p[0] - mz) ** 2 for p in pts)
-                        slope = sum((p[0] - mz) * (p[1] - mx) for p in pts) / var if var else 0.0
-                        fr = Frame(x, z, fr.angle - math.atan(slope))
-                        xs = [self.contour_x(fr, zz) for zz in zs]
-                if any(v is None for v in xs) or max(xs) - min(xs) > spread:
-                    continue
-                found.append((math.dist((x, z), anchor) / 100.0 + 0.2 * (max(xs) - min(xs)),
-                              fr, -length / 2, (max(xs) + min(xs)) / 2, xs))
-        found.sort(key=lambda t: t[0])
-        return found
+        return self.once(key, lambda: [
+            (score, Frame(x, z, angle), -length / 2, x_w, xs) for score, x, z, angle, x_w, xs in self.land.fronts(
+                shore, anchor, length, radius, spread, zstep, self.reserved, toward, fit)])
 
     # --- berths -------------------------------------------------------------------------
     def hull(self, x, z, fx, fz, kind):
@@ -495,7 +375,7 @@ class Planner:
         tip = min(cursor.values()) + 1.0
         start, end = fr.world(tip, z), fr.world(x_root, z)
         probes = [fr.world(x_root - 3 - 2.0 * k, z) for k in range(int((x_root - 3 - tip) / 2) + 1)]
-        if any(self.field(*p) > -0.03 for p in probes) or self.field(*start) > -0.1:
+        if any(self.land.height(*p) > -0.03 for p in probes) or self.land.height(*start) > -0.1:
             return None
         if not self.free(self.dock_rect(start, end, 0.3), 0.0, own=plan.name):
             return None
@@ -604,16 +484,16 @@ class Planner:
     def houses(self, plan, shore, centre, count, rng, radius=190, min_d=9.0, colours=HOUSE_COLOURS,
                scale=1.0, size=((10.5, 14.5), (7.8, 10.0)), parallel=0.7, spacing=3.0):
         """Greedy placement climbing the slope: nearest the centre and the water first."""
-        candidates = []
+        candidates, reserved = [], site_ground.Rects(self.reserved)
         step = 6.0
         r = int(radius / step)
         for i in range(-r, r + 1):
             for j in range(-r, r + 1):
                 x, z = centre[0] + i * step + rng.uniform(-2, 2), centre[1] + j * step + rng.uniform(-2, 2)
-                if not shore.inside(x, z):
+                if not shore.covers(x, z):
                     continue
                 d = shore.at(x, z)
-                if d < min_d or d > 160 or any(point_in_rect(rc, x, z, 8) for rc in self.reserved):
+                if d < min_d or d > 160 or reserved.hold(x, z, 8):
                     continue
                 key = math.dist((x, z), centre) * 0.8 + d * 0.25 + rng.uniform(0, 14)
                 candidates.append((key, x, z))
@@ -630,7 +510,7 @@ class Planner:
             rect = make_rect(x, z, w, dp, angle)
             if not self.free(rect, spacing) or not self.dry(rect, 0.9, 3.0, 1.0):
                 continue
-            if min(shore.at(*p) for p in rect_points(rect, 6.0, 1.0)) < min_d - 2:
+            if shore.least(rect, 6.0, 1.0) < min_d - 2:
                 continue
             spread, _, _ = self.relief(rect, 3.0)
             if spread > HOUSE_RELIEF:
@@ -649,30 +529,8 @@ class Planner:
         return [(cx + sign * (hx + 1.6) * c, cz + sign * (hx + 1.6) * s) for sign in (-1, 1)]
 
     def segment_clear(self, a, b, shore, width=None):
-        length = math.dist(a, b)
-        n = max(2, int(length / 2.5))
-        near = []                  # the buildings whose surroundings the footway's bounds reach
-        for rect, tag in self.obstacles:
-            if tag in ('house', 'shed'):
-                r = rect[2] + rect[3] + 2.0        # over point_in_rect's reach, 0.9 m pad included
-                if (min(a[0], b[0]) - r <= rect[0] <= max(a[0], b[0]) + r
-                        and min(a[1], b[1]) - r <= rect[1] <= max(a[1], b[1]) + r):
-                    near.append(rect)
-        if width is not None:
-            # At an oblique approach a strip can nick a corner between centre-line samples.
-            strip = make_rect((a[0]+b[0])/2, (a[1]+b[1])/2, length, width,
-                              math.atan2(b[1]-a[1], b[0]-a[0]))
-            if any(rect_overlap(strip, rect, .25) for rect in near):
-                return False
-        for k in range(n + 1):
-            p = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
-            if self.field(*p) < 0.6:
-                return False
-            if width is None and k and k < n and any(point_in_rect(rect, *p, 0.9) for rect in near):
-                return False
-        # Steep slopes make footways cling to terraces: reject climbs over 30 percent.
-        climb = abs(self.ground(*b) - self.ground(*a)) / max(length, 1)
-        return climb < 0.3
+        """A footway can run from A to B: dry, rising under 30 percent and clear of the buildings."""
+        return self.land.path_clear(self.obstacles, a, b, width)
 
     def footways(self, plan, shore, roots, limit=60.0, width=None):
         """Connect each house to the nearest point of the growing footway network."""

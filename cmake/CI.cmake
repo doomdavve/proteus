@@ -38,6 +38,7 @@ proteus_ci_cases(validate_app_input "^app_input$")
 proteus_ci_cases(validate_saltvik "^saltvik$")
 proteus_ci_cases(validate_terrain_field "^terrain_field$")
 proteus_ci_cases(validate_water_mesh "^water_mesh$")
+proteus_ci_cases(validate_site_ground "^site_ground$")
 proteus_ci_cases(validate_boat_route_search "^boat_route_search$")
 proteus_ci_cases(validate_waterfront_lighting "^waterfront_lighting$")
 

@@ -32,6 +32,7 @@ import archipelago_settlements as settle
 import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
+import site_ground
 import water_mesh
 import world_pack
 import world_recipe
@@ -397,6 +398,13 @@ class AtlasWorld(gen.World):
         if not hasattr(self, 'heights'):
             self.heights = self.once('heights', self.shaped_heights)
         return self.sample(self.heights, x, z)
+
+    def site_ground(self):
+        """The height field and the shaped ground for the settlement planner."""
+        def make():
+            self.ground(0, 0)                      # shapes the heights
+            return site_ground.Ground(self.S, CELL, (self.ox, self.oy), self.elev, self.heights)
+        return self.once('site_ground', make)
 
     def terrain_height(self, x, z):
         if self.frame:

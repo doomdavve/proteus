@@ -53,11 +53,11 @@ foreach(test archipelago_generator coast_atlas coast_navigation archipelago_exac
   set_property(TEST ${test} APPEND PROPERTY LABELS worldgen)
 endforeach()
 
-# These use the bake's native libraries (tools/route_search.py and tools/water_mesh.py).
+# These use the bake's native libraries (tools/route_search.py and tools/worldgen.py).
 foreach(test archipelago_generator archipelago_exact archipelago_fleet archipelago_sites
     archipelago_atlas_bake archipelago_shipped native_terrain lofoten_bake lofoten_shipped)
   set_property(TEST ${test} APPEND PROPERTY
-    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WATER_MESH=$<TARGET_FILE:water_mesh>")
+    ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WORLDGEN=$<TARGET_FILE:worldgen>")
 endforeach()
 
 add_test(NAME boat_race_plugin_preview COMMAND boat_race_trial

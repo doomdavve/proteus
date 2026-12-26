@@ -204,7 +204,7 @@ Rebuild the helper from the same checkout as the Python tools. Their local strea
 are private and may change independently of the pack or sidecar formats.
 
 ```sh
-cmake --build build --target terrain_bake route_search water_mesh
+cmake --build build --target terrain_bake route_search worldgen
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten.json --output build/lofoten
 ```
@@ -214,13 +214,23 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 the indexed mesh, for every bake and any grid. It cuts the docks from the water, splits each water
 edge where another face has a vertex (an unsplit edge would read as shore), reflects X, rounds to four
 decimal places and numbers the vertices. The uncut terrain serves every rebuild of a bake with other
-docks. The bake loads the shared library `water_mesh` through [water_mesh.py](../tools/water_mesh.py),
-from `build/` or the path in `PROTEUS_WATER_MESH`.
+docks.
 [water_check](../src/worldgen/water_check.h) then finds the shore edges and the separate bodies of water
 of an atlas bake, or says where the mesh is unsound, and finds slivers to drop.
 [water_map](../src/worldgen/water_map.h) answers which body of water holds a point and how far the shore
 is; the site, berth and voyage checks ask it. Python decides where the docks go, and which sites to
-give up when a check fails. The game does not use this code yet.
+give up when a check fails.
+
+**Settlement geometry.** [site_ground](../src/worldgen/site_ground.h) answers the planner's questions about
+the land before any mesh exists: heights and slopes, whether a rectangle is dry, wet or level enough, whether it
+keeps clear of what stands there, whether a footway can run straight between two points, the distance to
+the coast on a local grid, and which straight runs of coast fit a wharf, best first. Python
+([archipelago_settlements.py](../tools/archipelago_settlements.py)) draws the random numbers and
+decides what to build and in which order.
+
+The bake loads this C, from the water mesh on, as the shared library `worldgen` through
+[worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
+it yet.
 
 **Routes.** Every dressed atlas bake plans its voyages with the core route search,
 [boat_route_search](../src/core/boat_route_search.h): a clearance chart of the water, an A*
@@ -450,7 +460,7 @@ The same input and build give repeatable samples. Float rounding and packed byte
 across toolchains. To bake the trial, run
 
 ```sh
-cmake --build build --target terrain_bake route_search water_mesh
+cmake --build build --target terrain_bake route_search worldgen
 python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
   --recipe tools/recipes/lofoten-native.json --output build/ng6-native
 ```
@@ -557,7 +567,7 @@ To [test all three terrain variants and default Saltvik](TESTING.md#lanes-cases-
 in temporary directories, run
 
 ```sh
-cmake --build build --target terrain_bake route_search water_mesh validate_terrain_mesh
+cmake --build build --target terrain_bake route_search worldgen validate_terrain_mesh
 ctest --test-dir build -R '^(native_terrain|lofoten_bake|lofoten_shipped)$' --output-on-failure
 ```
 

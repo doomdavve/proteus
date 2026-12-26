@@ -624,8 +624,15 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
   1.2 s, sites 1.6 to 0.3 s. All 703 tests passed on macOS (Debug), world generation included, with the
   cases of `lofoten_bake` run side by side. Other platforms were not run.
 
-Next: the settlement planner, which asks the water mesh. The native terrain still takes only seed 22 and
-its grid. Deferred: the coast atlas, building geometry and packing, G5j and the rest of TW4.
+- [Settlement geometry](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26: shore grids, frontage search, ground
+  and overlap checks, in `src/worldgen/site_ground.c`. The planner's rules and random draws stay in Python.
+  The same five bakes are unchanged. Planning Lofoten once took 0.34 s under the profiler, from 4.7 s;
+  the `lofoten` stages sum to 23.4 s, from 32.1 s before the water mesh, side by side. All 704 tests
+  passed on macOS (Debug).
+
+Next: heights on the finished mesh (`terrain_height`), which the dressing checks and buildings ask for. The
+native terrain still takes only seed 22 and its grid. Deferred: the planner's rules, which still change, the
+coast atlas, building geometry and packing, G5j and the rest of TW4.
 
 ### What was left on 2026-12-01
 
