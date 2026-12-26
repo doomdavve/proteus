@@ -1,4 +1,4 @@
-#include "render/boat_radio_view.h"
+#include "render/boat_hud.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -35,22 +35,36 @@ static bool check(const BoatUiFonts *fonts, int width, int height, const char *p
     static const BoatUiCanvasOps ops = { .fill_rect = fill, .draw_texture = glyph };
     BoatUiCanvas canvas
         = { .ops = &ops, .ctx = &image, .fonts = fonts, .width = width, .height = height };
-    BoatRadioView view = { .text = "Welcome to SALTVIK, skipper. 17:45, 12 knots." };
-    boat_radio_view_draw(&canvas, width, height, (BoatRadioView) { 0 });
+    BoatHudTelemetry hud
+        = { .radio = { .text = "Welcome to SALTVIK, skipper. 17:45, 12 knots.", .remaining = 4 } };
+    int top = height - 46;
+    int left = (width - 166 - BOAT_RADIO_DRAWER_WIDTH) / 2;
     bool ok = true;
-    for (int i = 0; i < width * height; ++i)
-        if (image.pixels[4 * i + 3])
-            ok = false;
-    boat_radio_view_draw(&canvas, width, height, view);
-    int top = height - (width == 320 ? 105 : 52);
-    int mouth = 4 * ((top + 26) * width + 22);
+    for (int frame = 0; frame <= 24; ++frame) {
+        hud.radio.elapsed = frame * .01f;
+        int drawer = boat_radio_view_width(hud.radio);
+        BoatRadioView closing = hud.radio;
+        closing.remaining = closing.elapsed;
+        closing.elapsed = 4;
+        ok = ok && drawer == boat_radio_view_width(closing);
+        if (frame == 0 || frame == 12 || frame == 24)
+            ok = ok && drawer == frame * 6;
+        memset(image.pixels, 0, 4 * width * height);
+        boat_hud_draw_canvas(&canvas, hud, width, height);
+        int start = (width - 166 - drawer) / 2;
+        for (int x = 0; x < width; ++x)
+            if ((image.pixels[4 * (width * top + x) + 3] != 0)
+                != (x >= start && x < start + 166 + drawer))
+                ok = false;
+    }
+    int mouth = 4 * ((top + 26) * width + left + 19);
     BoatColor closed;
     memcpy(&closed, image.pixels + mouth, 4);
-    view.level = .86f;
-    view.elapsed = 1.0f;
-    boat_radio_view_draw(&canvas, width, height, view);
+    hud.radio.level = .86f;
+    hud.radio.elapsed = 1.0f;
+    boat_hud_draw_canvas(&canvas, hud, width, height);
     ok = ok && memcmp(&closed, image.pixels + mouth, 4) != 0;
-    int eye = 4 * ((top + 19) * width + 18);
+    int eye = 4 * ((top + 19) * width + left + 15);
     BoatColor open;
     memcpy(&open, image.pixels + eye, 4);
     BoatColor ink = boat_ui_theme_palette().text;
@@ -60,15 +74,29 @@ static bool check(const BoatUiFonts *fonts, int width, int height, const char *p
             uint8_t *pixel = image.pixels + 4 * (width * y + x);
             if (!pixel[3])
                 continue;
-            if (y < top || y >= top + 49 || x >= width / 2 - 4)
+            if (y < top || x < left || x > left + 310)
                 ok = false;
-            caption_pixels += !memcmp(pixel, &ink, 4);
+            caption_pixels += x < left + 144 && !memcmp(pixel, &ink, 4);
         }
     if (path)
         ok = ok && boat_image_save_png_file(&image, path);
-    view.elapsed = 1.65f;
-    boat_radio_view_draw(&canvas, width, height, view);
+    hud.radio.elapsed = 1.65f;
+    boat_hud_draw_canvas(&canvas, hud, width, height);
     ok = ok && memcmp(&open, image.pixels + eye, 4) != 0;
+    hud.combat = true;
+    hud.radio.text = "Welcome to HIDDEN LAGOON, skipper. 17:45, 12 knots.";
+    memset(image.pixels, 0, 4 * width * height);
+    boat_hud_draw_canvas(&canvas, hud, width, height);
+    ok = ok && image.pixels[4 * (width * (top - 44) + (width - 282) / 2) + 3];
+    hud.combat = false;
+    hud.radio.text = "Welcome to LONGUNBROKENPLACENAME. 12:00, 0 knots.";
+    memset(image.pixels, 0, 4 * width * height);
+    boat_hud_draw_canvas(&canvas, hud, width, height);
+    int last_row = 0;
+    for (int y = top + 30; y < top + 38; ++y)
+        for (int x = left + 42; x < left + 140; ++x)
+            last_row += !memcmp(image.pixels + 4 * (width * y + x), &ink, 4);
+    ok = ok && last_row > 10;
     boat_image_free(&image);
     return ok && caption_pixels > 200;
 }

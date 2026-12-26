@@ -1,9 +1,20 @@
 # Marine radio system plan
 
 Village radio is implemented on `feat/village-radio`. [Radio](RADIO.md) owns the contract.
-The player liked the in-game voice. Automated verification passed. Player review of the HUD remains open.
+The player liked Pip and the voice. The expanding instrument panel is under review.
 Done when the build and full suite pass and the player accepts the in-game calls.
-Next task is to review caption readability and pacing while steering.
+Next task is to review the sideways gauge movement and caption readability while steering.
+
+## Expanding instrument panel — 2026-12-26
+
+This experiment replaces the floating radio with a drawer in the instrument case.
+The player liked the original and suggested trying an expanding HUD. The 320×200
+Saltvik demo with `--no-audio` showed the drawer opening, the full greeting beside
+the three instruments and the original panel restored after the call. Combat and
+narrow layouts use the stacked placement. The macOS Debug build and all 698 tests in
+`ctest --preset full` passed. The canvas validator checks expansion and retraction at
+320×200 and 640×400, long names and the combat placement. Live steering and touch
+review remain open.
 
 ## Village radio — 2026-12-26
 

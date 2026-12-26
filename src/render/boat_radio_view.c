@@ -58,12 +58,12 @@ static void pip(BoatUiCanvas *c, float elapsed, float level)
     box(c, 19, 6 - bounce, 4, 4, cream);
     // Speaker grille.
     for (int x = 10; x < 34; x += 4)
-        box(c, x, 38, 2, 5, navy);
+        box(c, x, 37, 2, 3, navy);
 }
 
-enum { LINES = 3, BYTES = BOAT_RADIO_TEXT };
+enum { LINES = 4, BYTES = BOAT_RADIO_TEXT };
 
-// Wrap on word boundaries. A long place name can expand the panel toward the centre.
+// Wrap on word boundaries.
 static bool wrap(const BoatUiCanvas *c, const char *text, int width, char lines[LINES][BYTES])
 {
     for (int i = 0; i < LINES; ++i) {
@@ -83,7 +83,18 @@ static bool wrap(const BoatUiCanvas *c, const char *text, int width, char lines[
             memcpy(line + start, text, word);
             line[start + word] = 0;
             if (boat_ui_canvas_text_width(c, line, 10) > width) {
-                line[used] = 0;
+                if (used) {
+                    line[used] = 0;
+                    break;
+                }
+                // A single long place name may need two rows. Keep UTF-8 characters whole.
+                do {
+                    do {
+                        --word;
+                    } while (word && (line[word] & 0xc0) == 0x80);
+                    line[word] = 0;
+                } while (word && boat_ui_canvas_text_width(c, line, 10) > width);
+                text += word;
                 break;
             }
             text += word;
@@ -93,35 +104,42 @@ static bool wrap(const BoatUiCanvas *c, const char *text, int width, char lines[
     return !*text;
 }
 
-void boat_radio_view_draw(
-    BoatUiCanvas *canvas, int width, int instruments_bottom, BoatRadioView view)
+int boat_radio_view_width(BoatRadioView view)
 {
-    if (!canvas || !view.text || !*view.text || width < 144 || instruments_bottom < 153)
+    if (!view.text || !*view.text)
+        return 0;
+    float t = fmaxf(0, fminf(1, fminf(view.elapsed, view.remaining) / .24f));
+    return (int)roundf(BOAT_RADIO_DRAWER_WIDTH * t * t * (3 - 2 * t));
+}
+
+void boat_radio_view_draw(BoatUiCanvas *canvas, int x, int y, int w, BoatRadioView view)
+{
+    if (w < 38)
         return;
-    char lines[LINES][BYTES] = { 0 };
-    int w = 138;
-    while (!wrap(canvas, view.text, w - 46, lines)) {
-        if (w == width - 6) {
-            strcpy(lines[LINES - 1], "...");
-            break;
-        }
-        w = w + 12 < width - 6 ? w + 12 : width - 6;
-    }
-    int y = instruments_bottom - (width >= 2 * (w + 90) ? 52 : 105);
-    BoatUiCanvas panel = boat_ui_canvas_view(canvas, 3, (float)y, 1);
+    BoatUiCanvas panel = boat_ui_canvas_view(canvas, (float)x, (float)y, 1);
     BoatUiCanvas *c = &panel;
     BoatUiThemePalette theme = boat_ui_theme_palette();
-    bevel(c, 0, 0, w, 49, navy);
-    bevel(c, 1, 1, w - 2, 46, theme.edge);
-    bevel(c, 1, 3, w - 2, 44, gold);
-    bevel(c, 3, 3, w - 6, 42, enamel);
-    bevel(c, 37, 4, w - 41, 40, navy);
     pip(c, view.elapsed, view.level);
-    boat_ui_canvas_text(c, "CH 16", 40, 6, 10, theme.edge);
-    boat_ui_canvas_text(c, "PIP", 78, 6, 10, mint);
-    for (int i = 0; i < 5; ++i)
-        box(c, w - 26 + 4 * i, 11 - i, 3, i + 2,
-            view.level > .2f * i ? i == 4 ? coral : mint : enamel);
-    for (int i = 0; i < LINES; ++i)
-        boat_ui_canvas_text(c, lines[i], 40, 16 + 9 * i, 10, theme.text);
+    if (w < 48)
+        return;
+    bevel(c, 38, 4, w - 41, 36, enamel);
+    bevel(c, 39, 5, w - 43, 34, navy);
+    // Long names can borrow the header row. Keep line breaks stable during travel.
+    char lines[LINES][BYTES] = { 0 };
+    if (!wrap(c, view.text, BOAT_RADIO_DRAWER_WIDTH - 48, lines))
+        strcpy(lines[LINES - 1], "...");
+    bool header = !lines[3][0];
+    if (header && w >= 78)
+        boat_ui_canvas_text(c, "CH 16", 42, 5, 10, gold);
+    if (header && w >= 102)
+        boat_ui_canvas_text(c, "PIP", 78, 5, 10, mint);
+    if (header && w >= 128)
+        for (int i = 0; i < 5; ++i)
+            box(c, w - 26 + 4 * i, 10 - i, 3, i + 2,
+                view.level > .2f * i ? i == 4 ? coral : mint : enamel);
+    for (int i = 0; i < LINES && lines[i][0]; ++i) {
+        if (boat_ui_canvas_text_width(c, lines[i], 10) > w - 48)
+            break;
+        boat_ui_canvas_text(c, lines[i], 42, (header ? 14 : 6) + 8 * i, 10, theme.text);
+    }
 }

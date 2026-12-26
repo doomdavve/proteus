@@ -570,7 +570,10 @@ static BoatRadioView update_radio(WakeRadio *radio, const BoatMapDescription *ma
         level = beat * (.44f + .2f * sinf(7 * elapsed));
     }
     return (BoatRadioView) {
-        .text = message ? message->text : NULL, .elapsed = elapsed, .level = level
+        .text = message ? message->text : NULL,
+        .elapsed = elapsed,
+        .remaining = (float)(log->until - now),
+        .level = level
     };
 }
 
@@ -2898,6 +2901,10 @@ static int study(int argc, char **argv)
                 .thrust = view->boat.throttle,
                 .steering = view->boat.wheel,
                 .precision = precision,
+                .radio = radio_view,
+#ifdef PROTEUS_BOAT_NET
+                .combat = net && wake_room_deathmatch(net),
+#endif
                 .reset_progress = reset_hold.seconds / BOAT_RESET_HOLD_SECONDS },
             hw, instruments_bottom);
         if (work_mode)
@@ -2934,26 +2941,22 @@ static int study(int argc, char **argv)
                 hint_ink);
         else if (!menu.open && !touch_screen)
             boat_ui_canvas_text(&hud_canvas, "P: MENU", 4, hint_top, 10, hint_ink);
-        int radio_bottom = instruments_bottom;
+
+        // Keep status labels above the case even when touch controls raise the instruments.
+        int status_bottom = radio_view.text ? instruments_bottom : hh;
+        if (radio_view.text && hw < 166 + BOAT_RADIO_DRAWER_WIDTH)
+            status_bottom -= 44;
         if (review_label_frames > 0 && review_label) {
-            int limit = hh - (hw >= 456 ? 78 : 24);
-            if (radio_bottom > limit)
-                radio_bottom = limit;
             --review_label_frames;
-            boat_ui_canvas_text(&hud_canvas, review_label, 4, hh - 76, 10, amber_ink);
+            boat_ui_canvas_text(&hud_canvas, review_label, 4, status_bottom - 76, 10, amber_ink);
         }
         if (!networked && !session.runs.playing
             && (time_speed_index != BOAT_TIME_NORMAL || session.runs.practice)) {
-            int limit = hh - (hw >= 456 ? 66 : 12);
-            if (radio_bottom > limit)
-                radio_bottom = limit;
             char time_label[64];
             snprintf(time_label, sizeof(time_label), "TIME %.2gx%s",
                 boat_time_rate(time_speed_index), session.runs.practice ? " / PRACTICE" : "");
-            boat_ui_canvas_text(&hud_canvas, time_label, 4, hh - 64, 10, amber_ink);
+            boat_ui_canvas_text(&hud_canvas, time_label, 4, status_bottom - 64, 10, amber_ink);
         }
-        if (reset_hold.seconds <= 0)
-            boat_radio_view_draw(&hud_canvas, hw, radio_bottom, radio_view);
         if (touch_layout.frame_height) {
             BoatUiCanvas canvas = boat_ui_canvas_view(&hud_canvas, 0, 0, (float)hud_scale);
             wake_touch_draw(&canvas, &touch_controls, &touch_layout,

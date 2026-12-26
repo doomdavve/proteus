@@ -82,25 +82,47 @@ static void radial(Panel p, int x, int y, float angle, int inner, int outer, Boa
         x + (int)roundf(sinf(radians) * outer), y - (int)roundf(cosf(radians) * outer), color);
 }
 
+static void housing(Panel p, int width)
+{
+    box(p, 1, 2, width, 44, (BoatColor) { 4, 11, 15, 110 });
+    box(p, 0, 0, width, 44, (BoatColor) { 56, 74, 77, 130 });
+    box(p, 1, 1, width - 2, 1, (BoatColor) { 153, 166, 157, 255 });
+    box(p, 2, 3, width - 4, 38, face);
+    for (int x = 4; x <= width - 4; x += width - 8)
+        for (int y = 5; y <= 39; y += 34) {
+            box(p, x - 1, y - 1, 3, 3, muted);
+            line(p, x - 1, y + 1, x + 1, y - 1, face);
+        }
+}
+
 void boat_hud_draw_canvas(BoatUiCanvas *canvas, BoatHudTelemetry telemetry, int width, int height)
 {
     if (!canvas || width < 168 || height < 80)
         return;
-    Panel p = { canvas, (width - 166) / 2, height - 46 };
+    int drawer = telemetry.reset_progress > 0 ? 0 : boat_radio_view_width(telemetry.radio);
+    bool stacked = telemetry.combat || width < 166 + BOAT_RADIO_DRAWER_WIDTH;
+    int extra = stacked ? 0 : drawer;
+    Panel p = { canvas, (width - 166 - extra) / 2, height - 46 };
+    housing(p, 166 + extra);
+    if (drawer > 8) {
+        Panel radio = p;
+        if (stacked) {
+            radio.x = width > 286 ? (width - 282) / 2 : 0;
+            radio.y -= 44;
+            if (radio.y >= 0)
+                housing(radio, drawer);
+        }
+        if (radio.y >= 0)
+            boat_radio_view_draw(canvas, radio.x, radio.y, drawer, telemetry.radio);
+    }
+    p.x += extra;
+    if (extra)
+        line(p, 0, 5, 0, 39, (BoatColor) { 43, 61, 65, 255 });
     float thrust = bounded(telemetry.thrust, -1, 1);
     float steering = bounded(telemetry.steering, -1, 1);
     float knots = bounded(telemetry.speed_mps, 0, 999) * 1.94384449f;
     BoatColor thrust_color = thrust < -.005f ? amber : ahead;
 
-    box(p, 1, 2, 166, 44, (BoatColor) { 4, 11, 15, 110 });
-    box(p, 0, 0, 166, 44, (BoatColor) { 56, 74, 77, 130 });
-    box(p, 1, 1, 164, 1, (BoatColor) { 153, 166, 157, 255 });
-    box(p, 2, 3, 162, 38, face);
-    for (int x = 4; x <= 162; x += 158)
-        for (int y = 5; y <= 39; y += 34) {
-            box(p, x - 1, y - 1, 3, 3, muted);
-            line(p, x - 1, y + 1, x + 1, y - 1, face);
-        }
     line(p, 54, 8, 54, 36, (BoatColor) { 43, 61, 65, 255 });
     line(p, 112, 8, 112, 36, (BoatColor) { 43, 61, 65, 255 });
 
@@ -137,7 +159,7 @@ void boat_hud_draw_canvas(BoatUiCanvas *canvas, BoatHudTelemetry telemetry, int 
     label(p, "P", 122, 22, muted);
     label(p, "S", 156, 22, muted);
     if (telemetry.precision)
-        label(p, "PRECISION", 83, -8, ahead);
+        label(p, "PRECISION", stacked && drawer ? 139 : 83, -8, ahead);
     float progress = bounded(telemetry.reset_progress, 0, 1);
     if (progress > 0) {
         box(p, 45, -22, 76, 12, face);

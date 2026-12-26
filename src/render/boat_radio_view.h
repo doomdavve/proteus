@@ -3,13 +3,17 @@
 
 #include "render/boat_ui_canvas.h"
 
+enum { BOAT_RADIO_DRAWER_WIDTH = 144 };
+
 typedef struct {
     const char *text; // Borrowed caption, null or empty while idle.
     float elapsed; // Seconds since keying the radio.
+    float remaining; // Seconds until the caption retires.
     float level; // Normalized voice envelope.
 } BoatRadioView;
 
-void boat_radio_view_draw(
-    BoatUiCanvas *canvas, int width, int instruments_bottom, BoatRadioView view);
+// Extra width on the left of the instruments. The combat layout stacks the radio instead.
+int boat_radio_view_width(BoatRadioView view);
+void boat_radio_view_draw(BoatUiCanvas *canvas, int x, int y, int width, BoatRadioView view);
 
 #endif
