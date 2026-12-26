@@ -76,7 +76,13 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | `` ` ``, F2 or § (solo, physical keyboard) | Live Lua console; `/help` explains commands |
 
 Holding both thrust directions selects neutral. Reverse power is weaker than forward;
-Shift selects 5% power in either direction. Outside the console, scrolling is unassigned and R does nothing.
+Shift selects 5% power in either direction. Outside the console, scrolling is unassigned.
+
+Press **R** for local game time and speed in knots. **Shift+R** repeats the last call
+with its original readings. [Pip](RADIO.md), the animated robot on channel 16, also
+welcomes you at named approaches in generated worlds, including villages, marinas and
+landmarks. Use `--radio captions` to silence Pip while keeping the rest of the audio,
+or `--radio off` to hide and silence the radio.
 
 The live console is available in native solo free boating and voyages, including release builds. Its first opening shows a boat logo, build version and
 quick help. The panel uses the smallest bundled m3x6 pixel face, natural letter spacing and

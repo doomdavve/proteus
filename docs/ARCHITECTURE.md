@@ -123,13 +123,14 @@ GLFW or OpenGL.
 | Shaders | HLSL compiled offline by `SDL_shadercross` (`tools/compile_sdl_shaders.py`) into `assets/shaders/sdl/generated/` | MSL, DXIL/DXBC and SPIR-V, plus WGSL that Taint translates from the SPIR-V for the browser. Loaded at run time and checked by a digest manifest. The compiler never ships. |
 | GPU timing | None: `SDL_GPU` has no timestamp queries | Performance reports leave GPU times out and never put CPU submission time in their place. Use Xcode Instruments or RenderDoc. |
 | Sound | One SDL playback device per session (`wake_velocity_sound`, `proteus_sdl_audio`) | Engine and effects are synthesised on the game's thread into a short queue; SunVox renders on SDL's audio thread. `--no-audio` opens no device. |
+| [Radio](RADIO.md) | Per-session queue and HUD | A worker renders Flite speech on macOS and Linux. Other platforms use captions. |
 | Music | SunVox 2.1.4d only (pinned SDK) | `WakeMusicController` plays a room's cue, else the plugin's or world's, else the bundled A little boat. |
 
 The display-free targets (`proteus_boat_core`, `proteus_boat_net`, the scenery and plugin libraries,
 `boat_server`, `boat_bot`, the bake tools and `cargo_sandbox`) do not need a window or GPU.
 
 Packages carry the notices of SDL3, stb, raylib (for the adapted math), ENet, Lua, jsmn, curl on
-Windows, SunVox with its `docs/license/` files, the fonts and the OpenStreetMap data.
+Windows, Flite on macOS, SunVox with its `docs/license/` files, the fonts and the OpenStreetMap data.
 
 ### Supported platforms
 

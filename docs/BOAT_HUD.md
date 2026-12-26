@@ -130,7 +130,8 @@ no numeric readouts or units:
   5% forward/reverse power; PRECISION appears above the instruments. Command travel is
   4 units/s (0.25 s neutral-to-full), retaining the separate engine spool. Scroll is
   unassigned. The seven instrument marks remain visual power references, not input detents.
-  R does nothing; Space operates the deathmatch water cannon, E drops a stern wave grenade, and Q launches a torpedo; free/race play leaves Space unused. A one-second Backspace hold shows
+  R requests time and speed from [Pip](RADIO.md). Shift+R repeats the last call.
+  Space operates the deathmatch water cannon, E drops a stern wave grenade, and Q launches a torpedo; free/race play leaves Space unused. A one-second Backspace hold shows
   HOLD: RESET and a progress bar; releasing early, help/menu, focus loss or replay cancels it.
   One hold triggers once until released. The Escape menu also offers RESET BOAT, RESTART RUN,
   RECOVER BOAT (solo `outer`: back to the last shelter) or REQUEST RESET. Rooms retain authority restrictions; inactive room controls neutralize.

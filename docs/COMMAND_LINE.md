@@ -157,7 +157,7 @@ stops the launch. Omit the patch on the original pack to see the old skyline.
 For a native [Saltvik replay](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds), use `--world lofoten` with
 `--harbour-trace SECONDS` (whole seconds from 0 to 86400). The game verifies the packed
 service and runs the fish simulation without a window, audio or real-time waits.
-Only `--no-audio` and the following harbour settings can accompany this pair.
+The global `--no-audio` and `--radio` options and the following harbour settings can accompany this pair.
 
 - `--harbour-seed N` controls catches (0–4294967295, default 2).
 - `--harbour-ground N`, `--harbour-landing N` and `--harbour-rack N` set capacities
@@ -392,6 +392,18 @@ Their historical behavior, restrictions and measurements live in the
 [wake rewrite plan](WAKE_REWRITE_PLAN.md), [field results](WAKE_CANDIDATE_RESULTS.md)
 and [arcade object results](WAKE_OBJECT_RESULTS.md).
 
+## Radio and audio
+
+`--radio voice|captions|off` applies to every session in the run, including those launched
+from the title. The default `voice` plays [Pip’s calls](RADIO.md) with captions on macOS
+and Linux. Windows and browser builds fall back to captions. Choose `captions` for the
+animated panel alone or `off` to disable calls entirely.
+
+`--no-audio` keeps radio captions unless the radio is off. It disables speech, music
+and sound effects for the entire run, including sessions
+started from `--title`. Use it for graphics-only demos and captures; it does not change saved
+soundtrack preferences. `--soundtrack off` disables only music.
+
 ## Rendering, captures and profiling
 
 Screenshot `--time` accepts 0..60 seconds normally, 0..900 in Skerry Reach (one full
@@ -445,10 +457,6 @@ shares the selected hour's sky and light, and both CPU flat-water paths apply th
 multiplier once with ordinary flat shading, so basin captures from earlier daytime-only builds
 differ intentionally. T2c readability/performance limits and T3's fixed-hour title controls are
 recorded in the [lighting plan](SUNSET_PLAN.md#t3-implementation-2026-11-08).
-
-`--no-audio` disables all music and sound effects for the entire run, including sessions
-started from `--title`. Use it for graphics-only demos and captures; it does not change saved
-soundtrack preferences. `--soundtrack off` disables only music.
 
 GPU is the default and draws through `SDL_GPU` (Metal on macOS) in the title and every session;
 `--gpu` and `--renderer sdl` are other names for `--renderer gpu`. There is no OpenGL renderer in
