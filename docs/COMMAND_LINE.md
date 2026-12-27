@@ -452,7 +452,12 @@ pass/fail timing threshold.
   --scenario stress --lighting-samples 25 --waves
 ```
 
-The named Day, Sunset and Dusk recipes keep their exact legacy behavior. The CPU basin now
+On Lofoten with GPU shadows enabled, both Nordic and Classic water estimate how much
+of the sun clears the terrain from each highlighted water point. The sun road, sparkles
+and specular highlights fade as the disc sets behind a ridge. The estimate uses the
+ground grid and can miss narrow features. It excludes buildings, trees and moonlight.
+
+The named Day, Sunset and Dusk recipes keep their legacy lighting values. The CPU basin now
 shares the selected hour's sky and light, and both CPU flat-water paths apply the frame's water
 multiplier once with ordinary flat shading, so basin captures from earlier daytime-only builds
 differ intentionally. T2c readability/performance limits and T3's fixed-hour title controls are

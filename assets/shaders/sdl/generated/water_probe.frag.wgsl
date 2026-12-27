@@ -1,8 +1,8 @@
 diagnostic(off, derivative_uniformity);
 
-@group(2u) @binding(0u) var albedoTex : texture_2d<f32>;
+@group(2u) @binding(0u) var terrainHeights : texture_2d<f32>;
 
-@group(2u) @binding(11u) var albedoSmp : sampler;
+@group(2u) @binding(11u) var terrainSmp : sampler;
 
 @group(2u) @binding(1u) var reflectionTexture : texture_2d<f32>;
 
@@ -85,6 +85,7 @@ struct S {
   vesselShape : vec4<f32>,
   gustWaves : array<vec4<f32>, 4u>,
   glitterWaves : array<vec4<f32>, 5u>,
+  terrainRect : vec4<f32>,
 }
 
 @group(3u) @binding(0u) var<uniform> WaterFsUniforms : S;

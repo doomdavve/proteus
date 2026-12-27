@@ -45,6 +45,7 @@ struct type_WaterFsUniforms
     float4 vesselShape;
     float4 gustWaves[4];
     float4 glitterWaves[5];
+    float4 terrainRect;
 };
 
 struct type_WaterFsLegacyWakes
