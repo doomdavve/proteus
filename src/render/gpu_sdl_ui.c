@@ -976,8 +976,7 @@ static bool acquire_swapchain_once(GpuSdlUi *ui)
         SDL_GPUTexture *tex = NULL;
         Uint32 w = 0;
         Uint32 h = 0;
-        if (!SDL_WaitAndAcquireGPUSwapchainTexture(dev->frame_cmd, dev->window, &tex, &w, &h)) {
-            gpu_sdl_device_set_error(dev, "SDL_WaitAndAcquireGPUSwapchainTexture");
+        if (!gpu_sdl_device_acquire_swapchain(dev, &tex, &w, &h)) {
             return false;
         }
         ui->swap_tex = tex;

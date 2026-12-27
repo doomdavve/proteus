@@ -625,6 +625,20 @@ space, including any spaces in the filename or directory. F4 counts start-to-sta
 so its hitch count can differ. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).
 
+`--performance-report PATH` exports the same bundle at exit in a hidden window.
+Use `--visible-performance-report PATH` for a visible run with normal `--fps` pacing,
+including display sync. Give a new directory or ZIP path and omit `--screenshot`.
+
+Both options and F4 append six CPU timings to each `samples.csv` row. Within
+`present_ms`, `hud_ms` covers the HUD pass, `acquire_ms` measures
+`SDL_WaitAndAcquireGPUSwapchainTexture` once per drawable, and `compose_ms`
+covers the screen pass including overlays, excluding acquisition. F3 keeps
+its combined acquisition and screen setup measurement. `pacer_ms` measures
+the frame pacer, `submit_ms` the final `SDL_SubmitGPUCommandBuffer` and
+`swapchain_wait_ms` the subsequent `SDL_WaitForGPUSwapchain`. Skipped SDL
+calls record zero. Bookkeeping and optional PNG readback remain in the total.
+An interval ends at the start of its row, so look one row back for its timings.
+
 On macOS with full Xcode selected, record a windowed drive in Instruments:
 
 ```sh

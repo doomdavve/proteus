@@ -217,6 +217,8 @@ static void usage(void)
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
+    cli_usage_line(stdout, "--visible-performance-report PATH",
+        "Write the same bundle from a visible window with normal pacing");
     cli_usage_line(stdout, "--no-performance-capture", "Disable the rolling live capture");
     cli_usage_line(stdout, "--verbose",
         "Log startup, the window and GPU drivers, and world pack screenshot poses");
@@ -945,6 +947,7 @@ static int study(int argc, char **argv)
     bool clock_set = false;
     bool profiler_visible = false;
     const char *performance_report = NULL;
+    bool visible_report = false;
     bool performance_capture = true;
     BoatFps fps = BOAT_FPS_SYNC;
     bool verbose = false;
@@ -1054,7 +1057,10 @@ static int study(int argc, char **argv)
             far_detail = false;
         } else if (strcmp(argv[i], "--profiler") == 0) {
             profiler_visible = true;
-        } else if (strcmp(argv[i], "--performance-report") == 0 && i + 1 < argc) {
+        } else if ((strcmp(argv[i], "--performance-report") == 0
+                       || strcmp(argv[i], "--visible-performance-report") == 0)
+            && i + 1 < argc) {
+            visible_report = strcmp(argv[i], "--visible-performance-report") == 0;
             performance_report = argv[++i];
             if (!*performance_report)
                 goto invalid;
@@ -1461,6 +1467,8 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--start NAME names a start of a generated world such as archipelago.\n");
         goto invalid;
     }
+    if (visible_report && screenshot)
+        goto invalid;
     if (frame_capture && (!frame_limit || screenshot)) {
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
@@ -1928,7 +1936,7 @@ static int study(int argc, char **argv)
         goto cleanup;
     }
 
-    bool hidden = screenshot || performance_report;
+    bool hidden = screenshot || (performance_report && !visible_report);
     char sdl_error[256] = "";
     if (!app_host) {
         int window_scale = boat_resolution_window_scale(resolution);
@@ -3094,6 +3102,7 @@ static int study(int argc, char **argv)
             result = 1;
             break;
         }
+        double screen_end = wake_app_now();
         if (capture_frame && !wake_sdl_host_end_capture(app_host, frame_capture))
             result = 1;
         if (vsync && !hidden && app_window.refresh_rate != paced_refresh_rate) {
@@ -3119,6 +3128,8 @@ static int study(int argc, char **argv)
                 performance_segment_map = (int)view_world->definition->id;
                 boat_capture_segment(&capture);
             }
+            GpuSdlPresentTimes times = gpu_sdl_device_present_times(app_host->device);
+            float screen_ms = (float)((screen_end - compose_start) * 1000.0);
             BoatCaptureSample sample = {
                 .time = wake_app_now(),
                 .serial = performance_frame,
@@ -3131,6 +3142,12 @@ static int study(int argc, char **argv)
                 .audio_ms = metrics.audio_ms,
                 .render_ms = metrics.snapshot_render_ms,
                 .present_ms = metrics.present_ms,
+                .hud_ms = (float)((compose_start - present_started_at) * 1000.0),
+                .acquire_ms = times.acquire_ms,
+                .compose_ms = fmaxf(0, screen_ms - times.acquire_ms),
+                .pacer_ms = metrics.pacer_ms,
+                .submit_ms = times.submit_ms,
+                .swapchain_wait_ms = times.swapchain_wait_ms,
                 .discarded_ms = metrics.discarded_active_ms,
                 .ticks = metrics.ticks,
                 .map = view_world->definition->id,
