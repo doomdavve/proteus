@@ -1,5 +1,6 @@
 #include "render/gpu_sdl_scene_internal.h"
 
+#include "core/boat_generated_world.h"
 #include "core/boat_math.h"
 #include "render/boat_flag.h"
 #include "render/boat_skin.h"
@@ -94,6 +95,8 @@ void gpu_sdl_scene_clear_bound_scenery(GpuSdlScene *scene)
     scene->facade_record_count = 0;
     gpu_sdl_texture_destroy(dev, scene->water_atlas_tex);
     scene->water_atlas_tex = NULL;
+    gpu_sdl_texture_destroy(dev, scene->terrain_heights);
+    scene->terrain_heights = NULL;
     memset(scene->water_atlas_rect, 0, sizeof(scene->water_atlas_rect));
     memset(scene->shore_foam, 0, sizeof(scene->shore_foam));
     gpu_sdl_mesh_destroy(dev, scene->map_water);
@@ -654,6 +657,33 @@ static bool bind_woods(
     return ok;
 }
 
+// Linear filtering of both bytes preserves the interpolated centimetres. Use the same
+// simulation coordinates and sample centres as boat_generated_ground.
+static bool bind_terrain_heights(GpuSdlScene *scene, const BoatMapDescription *map)
+{
+    const BoatGeneratedWorld *world = boat_generated_world(map);
+    if (!world || !world->ground.cm)
+        return true;
+    const BoatGeneratedGround *g = &world->ground;
+    size_t count = (size_t)g->columns * g->rows;
+    uint8_t *pixels = calloc(count, 4);
+    if (!pixels)
+        return false;
+    for (size_t i = 0; i < count; ++i) {
+        pixels[4 * i] = (uint8_t)(g->cm[i] >> 8);
+        pixels[4 * i + 1] = (uint8_t)g->cm[i];
+        pixels[4 * i + 3] = 255;
+    }
+    BoatImage image = { .width = g->columns, .height = g->rows, .pixels = pixels };
+    scene->terrain_heights = gpu_sdl_texture_upload_image(scene->device, &image, false);
+    free(pixels);
+    scene->terrain_rect[0] = g->x0 - 0.5f * g->step;
+    scene->terrain_rect[1] = g->z0 - 0.5f * g->step;
+    scene->terrain_rect[2] = 1.0f / (g->columns * g->step);
+    scene->terrain_rect[3] = 1.0f / (g->rows * g->step);
+    return scene->terrain_heights != NULL;
+}
+
 bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *scenery)
 {
     if (!scene) {
@@ -859,7 +889,7 @@ bool gpu_sdl_scene_bind_scenery(GpuSdlScene *scene, const WaterfrontScenery *sce
         Mesh3D sea = boat_water_horizon(&storage, scenery->map);
         scene->horizon_water
             = gpu_sdl_mesh_upload_mesh3d(scene->device, &sea, NULL, 0, GPU_SDL_NORMAL_FLAT);
-        if (!scene->horizon_water) {
+        if (!scene->horizon_water || !bind_terrain_heights(scene, scenery->map)) {
             gpu_sdl_scene_clear_bound_scenery(scene);
             return false;
         }

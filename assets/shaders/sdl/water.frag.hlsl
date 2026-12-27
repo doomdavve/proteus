@@ -10,8 +10,8 @@
 // - clustered RGBA32F local lamplight pools & glints
 // - far-water gusts, sun glitter, calm sun sheen, and Nordic tiled ripples/stepping/glints
 
-Texture2D<float4> albedoTex : register(t0, space2);
-SamplerState albedoSmp : register(s0, space2);
+Texture2D<float4> terrainHeights : register(t0, space2);
+SamplerState terrainSmp : register(s0, space2);
 Texture2D<float4> reflectionTexture : register(t1, space2);
 SamplerState reflectionSmp : register(s1, space2);
 Texture2D<float> shadowMap : register(t2, space2);
@@ -78,6 +78,7 @@ cbuffer WaterFsUniforms : register(b0, space3)
     float4 vesselShape;
     float4 gustWaves[4];
     float4 glitterWaves[5];
+    float4 terrainRect;
 };
 
 cbuffer WaterFsLegacyWakes : register(b1, space3)
@@ -805,8 +806,43 @@ float2 nordicSlope(float2 p, float span)
     return (0.32 + 0.76 * strength) * (swell + 0.87 * chop + 0.55 * fine);
 }
 
+// Estimate the highest terrain angle from this water point towards the sun. The ground
+// grid uses simulation X (opposite render X). Increase spacing for distant ridges.
+float sunVisibility(float3 world, float strength)
+{
+    if (terrainRect.z == 0.0 || strength < 0.001)
+        return 1.0;
+    float3 sun = sunDirection_waterShadowFloor.xyz;
+    float2 uv = (float2(-world.x, world.z) - terrainRect.xy) * terrainRect.zw;
+    float2 stepUv = normalize(float2(-sun.x, sun.z)) * terrainRect.zw;
+    // Approximate the sky disc by the slopes to its bottom and top edges (radius 0.047 rad).
+    float elevation = asin(sun.y);
+    float low = tan(elevation - 0.047);
+    float high = tan(elevation + 0.047);
+    float horizon = low;
+    float d = 32.0;
+    for (int i = 0; i < 48; ++i) {
+        // Heights are unsigned 16-bit centimetres. No more distant sample can block the disc.
+        if (d * horizon > 655.35 - world.y)
+            break;
+        float2 at = uv + d * stepUv;
+        if (any(at < 0.0) || any(at > 1.0))
+            break;
+        float2 packedHeight = terrainHeights.SampleLevel(terrainSmp, at, 0.0).rg;
+        float height = dot(packedHeight, float2(652.8, 2.55));
+        if (height > 0.0) {
+            horizon = max(horizon, (height - world.y) / d);
+            if (horizon >= high)
+                return 0.0;
+        }
+        d += max(32.0, d * 0.11);
+    }
+    return 1.0 - smoothstep(low, high, horizon);
+}
+
 float3 nordicColor(
-    float3 base, float3 reflection, float coverage, float3 normal, float3 viewDir, float skyline)
+    float3 base, float3 reflection, float coverage, float3 normal, float3 viewDir,
+    float skyline, out float glint)
 {
     float cosine = clamp(dot(normal, viewDir), 0.0, 1.0);
     float fresnel = 0.04 + 0.96 * pow(1.0 - cosine, 3.8);
@@ -823,14 +859,14 @@ float3 nordicColor(
     float3 ink = lerp(float3(0.016, 0.09, 0.19), float3(0.61, 0.86, 0.91), level);
     color = lerp(color + level - luma, ink, 0.18);
     float shine = max(0.0, dot(normal, normalize(viewDir + normalize(sunDirection_waterShadowFloor.xyz))));
-    float glint = min(1.0, round(pow(shine, 940.0) * 4.0) * 0.375);
+    glint = min(1.0, round(pow(shine, 940.0) * 4.0) * 0.375);
     if (nordicOptions.y == 1.0) {
         glint *= 0.4;
     }
     if (nordicOptions.y == 2.0) {
         glint = 0.0;
     }
-    return lerp(color, float3(0.95, 0.99, 1.0), glint * highlightTint_windowLight.xyz);
+    return color;
 }
 
 float4 main(FsIn input) : SV_Target0
@@ -847,7 +883,7 @@ float4 main(FsIn input) : SV_Target0
     }
 
     float3 waterLight = waterLight_glintSheen.xyz;
-    float3 base = albedoTex.Sample(albedoSmp, input.uv).rgb * objectColor.rgb
+    float3 base = objectColor.rgb
         * input.vertexColor.rgb * waterLight;
     float3 normal = normalize(input.worldNormal);
     float weight = 0.0;
@@ -999,16 +1035,30 @@ float4 main(FsIn input) : SV_Target0
     }
     reflectionAmount *= 1.0 - 0.5 * gust;
     float3 color = lerp(base, reflection * float3(0.96, 0.99, 1.0), reflectionAmount * coverage);
+    float glint = 0.0;
+    float3 glintColor = glintColor_glintSparkle.xyz;
+    if (any(glintColor > 0.0)) {
+        glint = 0.75 * sunGlitter(input.worldPosition, normal, viewDirection, footprint, exposed);
+        glint = max(glint, sunSheen(input.worldPosition, normal, viewDirection, exposed));
+    }
+    float shine = 0.0;
+    float3 highlight = 0.0;
     if (nordicEnabled != 0) {
-        color = nordicColor(base, reflection, coverage, normal, viewDirection, skyline)
-            + float3(0.12, 0.22, 0.18) * clamp(wake.x, 0.0, 1.0) * waterLight;
+        color = nordicColor(base, reflection, coverage, normal, viewDirection, skyline, shine);
     } else if (physicalWaves != 0) {
         float3 halfVector = normalize(viewDirection + normalize(sunDirection_waterShadowFloor.xyz));
-        float3 highlight = waterfrontWater != 0
+        highlight = waterfrontWater != 0
             ? float3(0.09, 0.10, 0.085) * lerp(0.25, 1.0, exposed)
             : float3(0.28, 0.25, 0.17);
-        color += highlight * highlightTint_windowLight.xyz
-            * pow(max(dot(normal, halfVector), 0.0), 96.0);
+        shine = pow(max(dot(normal, halfVector), 0.0), 96.0);
+    }
+    float visible = sunVisibility(input.worldPosition, max(glint, shine));
+    float3 lit = shine * visible * highlightTint_windowLight.xyz;
+    if (nordicEnabled != 0) {
+        color = lerp(color, float3(0.95, 0.99, 1.0), lit)
+            + float3(0.12, 0.22, 0.18) * clamp(wake.x, 0.0, 1.0) * waterLight;
+    } else {
+        color += highlight * lit;
     }
 
     if (detailPhase_wakeAmp_surfScale.z > 0.0 || flagsD.y > 0 || vesselMotion.y > 0.0
@@ -1032,14 +1082,7 @@ float4 main(FsIn input) : SV_Target0
     color = lerp(color, float3(0.65, 0.78, 0.80) * waterLight, 0.55 * historyFoam);
     color = shoreShade(color, input.worldPosition, input.position);
     color = shoreTone(color, input.worldPosition, place, weight);
-    float3 glintColor = glintColor_glintSparkle.xyz;
-    if (glintColor.x > 0.0 || glintColor.y > 0.0 || glintColor.z > 0.0) {
-        float glint = 0.75 * sunGlitter(input.worldPosition, normal, viewDirection, footprint, exposed);
-        if (waterLight_glintSheen.w > 0.0) {
-            glint = max(glint, sunSheen(input.worldPosition, normal, viewDirection, exposed));
-        }
-        color = lerp(color, glintColor, glint);
-    }
+    color = lerp(color, glintColor, glint * visible);
     float4 streak = duskStreak(input.worldPosition, reflectionUv, exposed);
     color = lerp(color, streak.rgb, streak.a * coverage);
     return float4(color * waterShadow(input.worldPosition) + lamplight, 1.0);
