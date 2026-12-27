@@ -90,6 +90,14 @@ class NativeNavigation(unittest.TestCase):
         self.assertLessEqual({'pinch', 'pond', 'boundary_shortcut', 'no_turning_room',
                               'no_reachable_fishing_harbour', 'passages_unreached'}, faults)
 
+    def test_a_turned_world_knows_its_failing_sites(self):
+        # The routes run on the unturned coast; seed 6 is turned and has sites they do not reach.
+        import archipelago_atlas_bake as bake
+        world = bake.AtlasWorld(6, 8)
+        world.coarse_routes()
+        self.assertTrue(world.rot and world.failing_sites)
+        self.assertLessEqual(world.failing_sites, {s['approach'] for v in world.atlas_sites.values() for s in v})
+
     def test_no_launch(self):
         grid, arrays = fixtures.analysed(fixtures.triple(), (100, 74))
         arrays['journey']['launch'] = None

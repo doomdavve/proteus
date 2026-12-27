@@ -1,7 +1,7 @@
 # World builder
 
 **State** — Started 2026-12-27. The coast, the spawn and the coarse routes (WB1, WB2) are native. The rest of a bake still needs Python.
-**Open** — WB3 to WB8, and the turned failing sites below.
+**Open** — WB3 to WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
 **Next** — WB3, random numbers, settlement rules and boulders.
@@ -14,12 +14,13 @@ The user's decisions, 2026-12-27:
 
 ## Rules for the port
 
-The C replaces the Python, as in [TW2c](THEMED_WORLDS_PLAN.md#tw2c-so-far). Each step keeps every bake's
+The C replaces the Python, as in [TW2c](THEMED_WORLDS_PLAN.md#tw2c-so-far). WB1 and WB2 kept every bake's
 output bytes, and the old Python moves to `tests/tools/` as the definition its test compares with.
 Python stays the caller until WB6, so every step can be checked with whole bakes.
 
-- The planner draws from Python's `random.Random`: `random`, `uniform`, `choice`, `choices`, `randint` and
-  `triangular`, from integer and text seeds. WB3 starts with a C copy of these, so that worlds stay the same.
+- From WB3 on a seed may give another world than before (user, 2026-12-27: not attached to the existing ones). The C
+  gets a small random generator of its own instead of a copy of Python's `random.Random`. Without equal bytes, a
+  step is checked by the bake's own rules over many seeds, by counts and by looking at worlds.
 - The game's own copy must build for Windows and Linux too. Exact equality is only required on one machine:
   `sin`, `cos`, `atan2` and `pow` may differ in the last bit elsewhere.
 
@@ -28,7 +29,7 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 - [x] WB1. The coast: heights, islands, passages, journeys and sites, in `src/worldgen/coast*.c`.
 - [x] WB2. The turn, the spawn and the coarse routes that docks must not squeeze, in `coast_place.c` and
   `coast_routes.c`.
-- [ ] WB3. Settlement rules (`archipelago_settlements.py`) and boulders, with the random numbers above.
+- [ ] WB3. Settlement rules (`archipelago_settlements.py`) and boulders, with the new random numbers.
 - [ ] WB4. Drawing: houses, sheds, docks, props, cutters and the dressing checks, with their retries.
 - [ ] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls. The route search is native already.
   The eight worker processes become threads or go.
@@ -40,12 +41,10 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 - [ ] WB8. The title page: a few choices, a progress bar, then the world. Close with a spec in
   [Procedural world](PROCEDURAL_WORLD.md).
 
-## Known fault
+## Failures to retry
 
-The planner is to dress sites whose coarse route failed after the others. On a coast that was turned for its
-spawn it finds none of them: `find_coarse_routes` gives their cells before the turn and `select_sites` compares
-them after it. Of the first 128 seeds, 95 are turned, and 62 of those have such sites. The port keeps this, since
-the fix moves villages in worlds that exist. Decide with WB3.
+Seeds 4 and 8 with `lofoten-style.json` pass the coast's gates and then fail in the `sites` stage: "no spawn facing
+the village". WB6 must take the next candidate for such late failures too, not only for a rejected coast.
 
 ## Later
 
@@ -84,3 +83,12 @@ with eight seeds at a time: the spawn went from 0.41 s to 0.13 s and the routes 
 the wrapper's copying now. `validate_coast` covers both and is clean with address and undefined-behaviour
 sanitizers.
 All 713 tests passed on macOS (Debug), world generation included; other platforms were not run.
+
+### Turned failing sites, 2026-12-27
+
+The planner dresses sites whose coarse route failed after the others. On a coast turned for its spawn it found none
+of them, since their cells were from before the turn. Now `turned_cell` turns them: all failing sites are found
+in the 88 of the first 128 seeds that have any, 62 of them turned. Six seeds were baked with and without the
+fix: 2, 6 and 9 are unchanged, 3 differs with the same number of settlements, and 4 and 8 fail either way. The
+shipped Lofoten has no failing sites.
+All 713 tests passed on macOS (Debug), world generation included.

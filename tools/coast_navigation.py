@@ -102,6 +102,14 @@ def located(grid, cell):
     return {'cell': [cell % grid.S, cell // grid.S], 'x_m': x, 'y_m': y}
 
 
+def turned_cell(grid, cell, turns):
+    """Where CELL is after TURNS clockwise quarter turns, as `place` turns a coast."""
+    x, y = cell % grid.S, cell // grid.S
+    for _ in range(turns):
+        x, y = grid.S - 1 - y, x
+    return y * grid.S + x
+
+
 def straight_m(grid, a, b):
     return math.hypot(a % grid.S - b % grid.S, a // grid.S - b // grid.S) * grid.cell
 

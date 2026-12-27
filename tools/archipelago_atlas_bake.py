@@ -327,8 +327,9 @@ class AtlasWorld(gen.World):
         with DIAG.stage('navigation'):
             report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
         # G3b: the atlas sites whose own coarse leg failed (boundary shortcut, pinch, no turning
-        # room, pond): the planner dresses the others first.
-        failing = {leg['site']['cell'][1] * self.S + leg['site']['cell'][0]
+        # room, pond): the planner dresses the others first. The routes are on the unturned coast.
+        failing = {navigation.turned_cell(self.grid, leg['site']['cell'][1] * self.S + leg['site']['cell'][0],
+                                          self.rot)
                    for leg in report['legs'] if not leg['ok'] and leg.get('site')}
         return [([self.crop_to_sim(p) for p in leg['route_m']], leg['hull_m'])
                 for leg in report['legs'] if leg.get('route_m')], failing
