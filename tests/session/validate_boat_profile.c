@@ -45,6 +45,9 @@ static int check_records(void)
         .audio_ms = 2,
         .snapshot_render_ms = 4,
         .present_ms = 2,
+        .compose_ms = 0.25f,
+        .pacer_ms = 0.5f,
+        .swap_ms = 1,
         .ticks = 2 };
     boat_profile_add(&profile, running);
     CHECK(boat_profile_stats(&profile, boat_metric_ticks).latest == 2);
@@ -60,7 +63,9 @@ static int check_records(void)
     CHECK(profile.frames[1].paused && profile.frames[1].discarded_active_ms == 0);
     BoatProfileSnapshot snapshot = boat_profile_snapshot(&profile);
     CHECK(snapshot.rows[0].latest == 0);
-    CHECK(snapshot.rows[8].mean == 1);
+    CHECK(snapshot.rows[5].maximum == 0.25f);
+    CHECK(snapshot.rows[6].maximum == 0.5f && snapshot.rows[7].maximum == 1);
+    CHECK(snapshot.rows[9].mean == 1);
     return 0;
 }
 

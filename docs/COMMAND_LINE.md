@@ -607,8 +607,18 @@ Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6
 sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
-F3 or `--profiler` shows rolling frame timings; GPU scene time measures CPU submission,
-not GPU execution. See [performance tools](BOATING_PERFORMANCE.md),
+F3 or `--profiler` shows the last 240 completed frames. **FPS NOW** uses the latest
+frame wall time, **FPS LOW** the slowest single frame and **FPS AVG** the mean frame
+time, each converted with 1000 / milliseconds. Numbers refresh four times a second.
+The live graph shows frame wall time in gold, CPU render submission in mint and
+presentation in blue. Red ticks mark frames strictly above the dashed budget line.
+The budget follows a fixed FPS cap or uses display Hz for sync and uncapped play
+(60 Hz if unknown). Small pacing variations can cross it without a visible stutter.
+
+**Present/wait** includes HUD and screen drawing, acquisition and composition,
+the frame pacer and the final swap and wait. The nested timings overlap.
+These are CPU timings. F4 counts start-to-start intervals over a longer history,
+so its hitch count can differ. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).
 
 On macOS with full Xcode selected, record a windowed drive in Instruments:

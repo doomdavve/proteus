@@ -14,6 +14,55 @@ The foundations [P2a task](BOATING_FOUNDATIONS_PLAN.md#p2a-completion--2026-10-2
 owns the finite scripted arcade wake-return benchmark. Full P2 renderer counters and the
 P3 workload matrix remain pending.
 
+## Lofoten frame pacing — 2026-12-27
+
+The live F4 archive `performance-20261227-131610.zip` covers 6.34 s on
+`03e43d78`, macOS M1 Max, Release, Metal high, 1280×800, uncapped, 120 Hz.
+The 8.33 ms reference comes from the display. Counts above it do not establish
+missed scan-outs. Keep these live numbers separate from scripted runs.
+
+| Measurement | Mean | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: |
+| Start interval (ms) | 3.52 | 4.98 | 8.62 | 10.58 |
+| Frame wall (ms) | 3.47 | 4.90 | 8.60 | 10.56 |
+| Simulation (ms) | 0.11 | 0.29 | 0.33 | 0.51 |
+| Render submission (ms) | 1.41 | 1.58 | 1.88 | 5.14 |
+| Present/wait (ms) | 1.94 | 3.40 | 7.06 | 8.98 |
+
+20 of 1,799 intervals exceeded 8.33 ms (1.11%). All were isolated, at CSV
+sample indices 110 through 658. None reached 16.67 ms. Each interval ends at
+the start of its CSV row, so inspect the preceding row for the work it contains.
+All 20 corresponding frames spent 7.02–8.98 ms in present/wait (mean 7.70),
+1.25–1.38 ms in render submission and at most 0.28 ms in simulation.
+There were no GPU samples. The archive cannot separate drawable acquisition,
+HUD work and the final swap.
+
+The updated [F3 display](COMMAND_LINE.md#rendering-captures-and-profiling)
+breaks out three presentation costs. Reproduce the windowed Release check with
+
+```sh
+./build-rel/wake_velocity --no-audio --world lofoten --resolution high --hdr on --fps uncapped --demo --frames 900 --profiler --frame-capture build-rel/profiler.png
+```
+
+The inspected 240-frame snapshot averaged 120 FPS with a low of 88.
+Acquire/compose averaged 6.52 ms of 6.71 ms present/wait, swap and wait
+averaged 0.07 ms and the pacer read 0.00 ms. Acquisition includes
+`SDL_WaitAndAcquireGPUSwapchainTexture`. This run had a different cadence
+from live play and does not identify the cause of the live spikes.
+
+A separate Xcode Time Profiler run used the same scene and flags for 1,200
+frames without F3 or capture. Between trace seconds 4 and 11, 1,144 of 1,545
+main-thread samples included scene drawing, 618 included frame preparation
+and upload, 213 included `gpu_sdl_box_in_view` and 208 included
+`boat_route_path_validate`. Inclusive counts overlap. CPU samples show
+where to investigate steady work, not how long the thread waited.
+For a repeat live check, compare acquisition and swap maxima during spikes
+before changing rendering or pacing.
+
+Debug and Release builds passed on macOS arm64. The full Debug CTest preset
+passed all 701 tests with local socket access. The silent Metal demo and
+frame capture verified the overlay. Live driving with the new overlay remains unchecked.
+
 ## Distant shadows — 2026-10-31
 
 Gameplay retains the 96 m / 1024-pixel near shadow map and adds a 768 m / 512-pixel

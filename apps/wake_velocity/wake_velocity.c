@@ -2868,7 +2868,7 @@ static int study(int argc, char **argv)
         if (profiler_visible && current_frame_started_at >= next_snapshot_time) {
             snapshot = profiler_snapshot_ex(&profiler, (float)live_view.time, size, destination,
                 (ProfilerHostInfo) {
-                    .fps = app_window.frame_time > 0 ? (int)(1 / app_window.frame_time) : 0,
+                    .target_fps = fps == BOAT_FPS_60 ? 60 : fps == BOAT_FPS_120 ? 120 : 0,
                     .monitor_refresh_rate = app_window.refresh_rate,
                     .window_width = app_window.width,
                     .window_height = app_window.height,
@@ -2975,7 +2975,9 @@ static int study(int argc, char **argv)
             result = 1;
             break;
         }
+        double compose_start = wake_app_now();
         BoatUiCanvas *screen = wake_sdl_renderer_begin_screen(sdl, capture_frame, letterbox);
+        metrics.compose_ms = (float)((wake_app_now() - compose_start) * 1000.0);
         // Without one (a minimised window) the drawing below goes nowhere.
         BoatUiCanvas screen_canvas = screen
             ? *screen
@@ -3050,7 +3052,7 @@ static int study(int argc, char **argv)
         if (profiler_visible)
             profiler_draw_canvas(&screen_canvas, &profiler, &snapshot, size);
         if (profiler_visible)
-            boat_profile_draw_canvas(&screen_canvas, &boat_snapshot, 12, 355);
+            boat_profile_draw_canvas(&screen_canvas, &boat_snapshot, 12, 296);
         if (performance_notice[0] && wake_app_now() < performance_notice_until)
             boat_ui_canvas_text(&screen_canvas, performance_notice, 12, 40, 10, white);
         if (menu.open) {
@@ -3090,13 +3092,18 @@ static int study(int argc, char **argv)
             paced_refresh_rate = app_window.refresh_rate; // The window moved to another display.
             frame_pacer_init_vsync(&pacer, paced_refresh_rate);
         }
-        frame_pacer_wait(app_window.minimized ? &minimized_pacer : &pacer, wake_app_now());
+        double pacer_start = wake_app_now();
+        frame_pacer_wait(app_window.minimized ? &minimized_pacer : &pacer, pacer_start);
+        double swap_start = wake_app_now();
         if (!wake_window_present()) {
             result = 1;
             break;
         }
-        metrics.present_ms = (float)((wake_app_now() - present_started_at) * 1000.0);
-        metrics.frame_ms = (float)((wake_app_now() - frame_started_at) * 1000.0);
+        double frame_end = wake_app_now();
+        metrics.pacer_ms = (float)((swap_start - pacer_start) * 1000.0);
+        metrics.swap_ms = (float)((frame_end - swap_start) * 1000.0);
+        metrics.present_ms = (float)((frame_end - present_started_at) * 1000.0);
+        metrics.frame_ms = (float)((frame_end - frame_started_at) * 1000.0);
         if (performance_capture) {
             if (performance_segment_map < 0)
                 performance_segment_map = (int)view_world->definition->id;

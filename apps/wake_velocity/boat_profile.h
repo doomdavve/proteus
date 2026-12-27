@@ -13,6 +13,7 @@ enum { BOAT_PROFILE_HISTORY = 240 };
 typedef struct {
     float frame_ms, simulation_ms, physics_ms, physics_max_ms;
     float course_replay_ms, audio_ms, snapshot_render_ms, present_ms;
+    float pacer_ms, swap_ms, compose_ms; // Nested in present_ms alongside UI composition.
     float discarded_active_ms;
     unsigned int ticks;
     bool paused;
@@ -27,7 +28,7 @@ typedef struct {
     float latest, mean, p50, p95, p99, maximum;
 } BoatMetricStats;
 
-enum { BOAT_PROFILE_ROWS = 9 };
+enum { BOAT_PROFILE_ROWS = 10 };
 typedef struct {
     BoatMetricStats rows[BOAT_PROFILE_ROWS];
 } BoatProfileSnapshot;
@@ -44,8 +45,9 @@ float boat_metric_physics(BoatFrameMetrics frame);
 float boat_metric_physics_max(BoatFrameMetrics frame);
 float boat_metric_course_replay(BoatFrameMetrics frame);
 float boat_metric_audio(BoatFrameMetrics frame);
-float boat_metric_snapshot_render(BoatFrameMetrics frame);
-float boat_metric_present(BoatFrameMetrics frame);
+float boat_metric_compose(BoatFrameMetrics frame);
+float boat_metric_pacer(BoatFrameMetrics frame);
+float boat_metric_swap(BoatFrameMetrics frame);
 float boat_metric_discarded(BoatFrameMetrics frame);
 float boat_metric_ticks(BoatFrameMetrics frame);
 float boat_profile_discarded_seconds(double raw_delta, bool active);

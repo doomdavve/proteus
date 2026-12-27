@@ -30,6 +30,7 @@ static ProfileStats profile_stats(const float *samples, int next, int count)
     stats.average /= (float)count;
     qsort(sorted, (size_t)count, sizeof(sorted[0]), compare_floats);
     stats.percentile_95 = sorted[(count - 1) * 95 / 100];
+    stats.percentile_99 = sorted[(count - 1) * 99 / 100];
     int latest = (next + PROFILER_HISTORY_COUNT - 1) % PROFILER_HISTORY_COUNT;
     stats.latest = samples[latest];
     return stats;
@@ -55,7 +56,6 @@ ProfilerSnapshot profiler_snapshot_ex(const Profiler *profiler, float scene_time
         .scene_time = scene_time,
         .renderer_label = "CPU",
         .texture_upload_kib = size.width * size.height * (int)sizeof(BoatColor) / 1024,
-        .latest_fps = host.fps,
         .monitor_refresh_rate = host.monitor_refresh_rate,
         .sample_count = profiler->count,
         .window_width = host.window_width,
@@ -66,6 +66,14 @@ ProfilerSnapshot profiler_snapshot_ex(const Profiler *profiler, float scene_time
         .framebuffer_kib = size.width * size.height * (int)sizeof(BoatColor) / 1024,
     };
     snapshot.observed_fps = snapshot.frame.average > 0.0f ? 1000.0f / snapshot.frame.average : 0.0f;
+    if (snapshot.frame.latest > 0)
+        snapshot.latest_fps = 1000.0f / snapshot.frame.latest;
+    if (snapshot.frame.maximum > 0)
+        snapshot.low_fps = 1000.0f / snapshot.frame.maximum;
+    int hz = host.target_fps > 0 ? host.target_fps : host.monitor_refresh_rate;
+    snapshot.budget_ms = 1000.0f / (hz > 0 ? hz : 60);
+    for (int i = 0; i < profiler->count; ++i)
+        snapshot.over_budget += profiler->frame_ms[i] > snapshot.budget_ms;
     return snapshot;
 }
 
@@ -77,32 +85,27 @@ static float graph_y(BoatRect bounds, float milliseconds, float maximum)
     return bounds.y + bounds.height - amount * bounds.height;
 }
 
-static void draw_profiler_graph(BoatUiCanvas *canvas, const Profiler *profiler, BoatRect bounds)
-{
-    static const BoatColor gray = { 130, 130, 130, 255 };
-    boat_ui_canvas_fill_rect(canvas, bounds, (BoatColor) { 4, 8, 14, 235 });
-    boat_ui_canvas_stroke_rect(canvas, bounds, 1.0f, (BoatColor) { 105, 125, 145, 255 });
-    if (profiler->count == 0)
-        return;
+static const BoatColor frame_color = { 255, 215, 113, 255 };
+static const BoatColor scene_color = { 89, 234, 193, 255 };
+static const BoatColor present_color = { 101, 185, 255, 255 };
+static const BoatColor alert = { 255, 116, 100, 255 };
+static const BoatColor muted = { 152, 181, 202, 255 };
+static const BoatColor white = { 233, 246, 255, 255 };
 
-    float maximum = 35.0f;
+static void draw_profiler_graph(
+    BoatUiCanvas *canvas, const Profiler *profiler, BoatRect bounds, float budget)
+{
+    boat_ui_canvas_fill_rect(canvas, bounds, (BoatColor) { 4, 11, 20, 255 });
+    float maximum = budget * 1.5f;
     for (int i = 0; i < profiler->count; ++i)
         maximum = fmaxf(maximum, profiler->frame_ms[i] * 1.1f);
 
-    const float budgets[] = { 1000.0f / 60.0f, 1000.0f / 30.0f };
-    const BoatColor budget_colors[] = {
-        { 75, 105, 125, 210 },
-        { 125, 75, 75, 210 },
-    };
-    char buf[32];
-    for (int i = 0; i < 2; ++i) {
-        float y = graph_y(bounds, budgets[i], maximum);
-        boat_ui_canvas_draw_line_i(canvas, (int)bounds.x, (int)y, (int)(bounds.x + bounds.width),
-            (int)y, budget_colors[i]);
-        snprintf(buf, sizeof(buf), "%d", i == 0 ? 60 : 30);
-        boat_ui_canvas_fallback_text(
-            canvas, buf, (int)bounds.x + 3, (int)y - 11, 10, budget_colors[i]);
-    }
+    for (int i = 1; i < 8; ++i)
+        boat_ui_canvas_fill_rect_i(canvas, (int)(bounds.x + bounds.width * i / 8), (int)bounds.y, 1,
+            (int)bounds.height, (BoatColor) { 22, 38, 51, 255 });
+    int target = (int)graph_y(bounds, budget, maximum);
+    for (int x = (int)bounds.x; x < bounds.x + bounds.width - 4; x += 8)
+        boat_ui_canvas_fill_rect_i(canvas, x, target, 4, 1, alert);
 
     int first = profiler->count == PROFILER_HISTORY_COUNT ? profiler->next : 0;
     BoatVec2 previous_frame = { 0 };
@@ -110,94 +113,76 @@ static void draw_profiler_graph(BoatUiCanvas *canvas, const Profiler *profiler, 
     BoatVec2 previous_present = { 0 };
     for (int i = 0; i < profiler->count; ++i) {
         int index = (first + i) % PROFILER_HISTORY_COUNT;
-        float x = bounds.x + bounds.width
-            - (float)(profiler->count - 1 - i) * (bounds.width - 1.0f)
+        float x = bounds.x + bounds.width - 1
+            - (float)(profiler->count - 1 - i) * (bounds.width - 3.0f)
                 / (float)(PROFILER_HISTORY_COUNT - 1);
         BoatVec2 frame = { x, graph_y(bounds, profiler->frame_ms[index], maximum) };
         BoatVec2 scene = { x, graph_y(bounds, profiler->scene_ms[index], maximum) };
         BoatVec2 present = { x, graph_y(bounds, profiler->present_ms[index], maximum) };
         if (i > 0) {
-            boat_ui_canvas_draw_line(
-                canvas, previous_frame, frame, 1.0f, (BoatColor) { 255, 210, 70, 255 });
-            boat_ui_canvas_draw_line(
-                canvas, previous_scene, scene, 1.0f, (BoatColor) { 80, 245, 135, 255 });
-            boat_ui_canvas_draw_line(
-                canvas, previous_present, present, 1.0f, (BoatColor) { 80, 190, 255, 255 });
+            boat_ui_canvas_draw_line(canvas, previous_frame, frame, 1.0f, frame_color);
+            boat_ui_canvas_draw_line(canvas, previous_scene, scene, 1.0f, scene_color);
+            boat_ui_canvas_draw_line(canvas, previous_present, present, 1.0f, present_color);
         }
+        if (profiler->frame_ms[index] > budget)
+            boat_ui_canvas_fill_rect_i(canvas, (int)x - 1, (int)bounds.y + 2, 1, 4, alert);
         previous_frame = frame;
         previous_scene = scene;
         previous_present = present;
     }
 
-    snprintf(buf, sizeof(buf), "%.0f ms", maximum);
-    boat_ui_canvas_fallback_text(
-        canvas, buf, (int)(bounds.x + bounds.width) - 47, (int)bounds.y + 3, 10, gray);
+    boat_ui_canvas_stroke_rect(canvas, bounds, 1, (BoatColor) { 47, 74, 94, 255 });
 }
 
-void profiler_draw_canvas(BoatUiCanvas *canvas, const Profiler *profiler,
-    const ProfilerSnapshot *snapshot, VirtualSize size)
+static void readout(BoatUiCanvas *canvas, int x, const char *label, float value, BoatColor color)
 {
-    if (!canvas || !profiler || !snapshot)
+    char text[24];
+    boat_ui_canvas_fallback_text(canvas, label, x, 44, 8, muted);
+    snprintf(text, sizeof(text), "%.0f", value);
+    boat_ui_canvas_fallback_text(canvas, text, x, 59, value >= 9999.5f ? 16 : 24, color);
+}
+
+void profiler_draw_canvas(
+    BoatUiCanvas *canvas, const Profiler *profiler, const ProfilerSnapshot *s, VirtualSize size)
+{
+    if (!canvas || !profiler || !s)
         return;
-    static const BoatColor raywhite = { 245, 245, 245, 255 };
-    static const BoatColor lightgray = { 200, 200, 200, 255 };
-    const int x = 12;
-    const int y = 12;
-    const int width = 680;
-    const int height = 318;
-    char line[160];
+    char line[128];
+    boat_ui_canvas_fill_rect_i(canvas, 12, 12, 432, 284, (BoatColor) { 6, 16, 28, 240 });
+    boat_ui_canvas_stroke_rect_i(canvas, 12, 12, 432, 284, (BoatColor) { 47, 74, 94, 255 });
+    boat_ui_canvas_fill_rect_i(canvas, 12, 12, 432, 22, (BoatColor) { 21, 44, 61, 255 });
+    boat_ui_canvas_fill_rect_i(canvas, 12, 12, 3, 22, scene_color);
+    snprintf(line, sizeof(line), "F3  /  FRAME TIMING     %.18s  %.1fs",
+        s->scene_label ? s->scene_label : "", s->scene_time);
+    boat_ui_canvas_fallback_text(canvas, line, 24, 20, 8, white);
+    snprintf(line, sizeof(line), "%3d / %d FRAMES", s->sample_count, PROFILER_HISTORY_COUNT);
+    boat_ui_canvas_fallback_text(canvas, line, 336, 20, 8, muted);
 
-    boat_ui_canvas_fill_rect_i(canvas, x, y, width, height, (BoatColor) { 2, 5, 10, 225 });
-    boat_ui_canvas_stroke_rect_i(canvas, x, y, width, height, (BoatColor) { 150, 175, 195, 255 });
-    boat_ui_canvas_fallback_text(canvas, "PROFILER [F3]", x + 10, y + 8, 18, raywhite);
-
-    snprintf(line, sizeof(line), "scene %s  simulation %.1f s  renderer %s",
-        snapshot->scene_label ? snapshot->scene_label : "", snapshot->scene_time,
-        snapshot->renderer_label ? snapshot->renderer_label : "");
-    boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 31, 14, raywhite);
-
-    snprintf(line, sizeof(line),
-        "frame ms    now %6.1f  avg %6.1f  p95 %6.1f  min %6.1f  max %6.1f", snapshot->frame.latest,
-        snapshot->frame.average, snapshot->frame.percentile_95, snapshot->frame.minimum,
-        snapshot->frame.maximum);
-    boat_ui_canvas_fallback_text(
-        canvas, line, x + 10, y + 51, 14, (BoatColor) { 255, 210, 70, 255 });
-
-    snprintf(line, sizeof(line),
-        "scene ms    now %6.1f  avg %6.1f  p95 %6.1f  min %6.1f  max %6.1f",
-        snapshot->scene_cost.latest, snapshot->scene_cost.average,
-        snapshot->scene_cost.percentile_95, snapshot->scene_cost.minimum,
-        snapshot->scene_cost.maximum);
-    boat_ui_canvas_fallback_text(
-        canvas, line, x + 10, y + 70, 14, (BoatColor) { 80, 245, 135, 255 });
-
-    snprintf(line, sizeof(line),
-        "present ms  now %6.1f  avg %6.1f  p95 %6.1f  min %6.1f  max %6.1f",
-        snapshot->present.latest, snapshot->present.average, snapshot->present.percentile_95,
-        snapshot->present.minimum, snapshot->present.maximum);
-    boat_ui_canvas_fallback_text(
-        canvas, line, x + 10, y + 89, 14, (BoatColor) { 80, 190, 255, 255 });
-
-    snprintf(line, sizeof(line), "FPS observed %5.1f  latest %3d  monitor %d Hz  samples %d/%d",
-        snapshot->observed_fps, snapshot->latest_fps, snapshot->monitor_refresh_rate,
-        snapshot->sample_count, PROFILER_HISTORY_COUNT);
-    boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 109, 14, raywhite);
-
-    snprintf(line, sizeof(line), "virtual %dx%d  window %dx%d  render %dx%d  integer scale %dx",
-        size.width, size.height, snapshot->window_width, snapshot->window_height,
-        snapshot->render_width, snapshot->render_height, snapshot->scale);
-    boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 128, 14, raywhite);
-
-    snprintf(line, sizeof(line), "framebuffer %d KiB  texture upload %d KiB/frame",
-        snapshot->framebuffer_kib, snapshot->texture_upload_kib);
-    boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 147, 14, raywhite);
+    readout(canvas, 24, "FPS NOW", s->latest_fps, white);
+    readout(canvas, 130, "FPS LOW", s->low_fps, s->over_budget ? alert : scene_color);
+    readout(canvas, 236, "FPS AVG", s->observed_fps, muted);
+    readout(
+        canvas, 342, "OVER BUDGET", (float)s->over_budget, s->over_budget ? alert : scene_color);
+    snprintf(line, sizeof(line), "%.32s  /  %d Hz", s->renderer_label ? s->renderer_label : "",
+        s->monitor_refresh_rate);
+    boat_ui_canvas_fallback_text(canvas, line, 24, 92, 8, muted);
+    snprintf(line, sizeof(line), "- -  %.2f ms BUDGET", s->budget_ms);
+    boat_ui_canvas_fallback_text(canvas, line, 312, 92, 8, alert);
+    draw_profiler_graph(canvas, profiler, (BoatRect) { 24, 107, 408, 94 }, s->budget_ms);
 
     boat_ui_canvas_fallback_text(canvas,
-        "rolling 240 frames:  frame wall     scene submit+upload  present/wait", x + 10, y + 168,
-        13, lightgray);
-    boat_ui_canvas_fill_rect_i(canvas, x + 111, y + 172, 12, 2, (BoatColor) { 255, 210, 70, 255 });
-    boat_ui_canvas_fill_rect_i(canvas, x + 241, y + 172, 12, 2, (BoatColor) { 80, 245, 135, 255 });
-    boat_ui_canvas_fill_rect_i(canvas, x + 392, y + 172, 12, 2, (BoatColor) { 80, 190, 255, 255 });
-    draw_profiler_graph(canvas, profiler,
-        (BoatRect) { (float)(x + 10), (float)(y + 187), (float)(width - 20), 120.0f });
+        "MILLISECONDS           NOW      MEAN       P95       P99       MAX", 24, 211, 8, muted);
+    const ProfileStats rows[] = { s->frame, s->scene_cost, s->present };
+    const char *names[] = { "Frame wall", "Render submit", "Present/wait" };
+    const BoatColor colors[] = { frame_color, scene_color, present_color };
+    for (int i = 0; i < 3; ++i) {
+        ProfileStats row = rows[i];
+        snprintf(line, sizeof(line), "%-16s%10.2f%10.2f%10.2f%10.2f%10.2f", names[i], row.latest,
+            row.average, row.percentile_95, row.percentile_99, row.maximum);
+        boat_ui_canvas_fallback_text(canvas, line, 24, 226 + i * 14, 8, colors[i]);
+    }
+    snprintf(line, sizeof(line), "%dx%d @%dx  WIN %dx%d  OUT %dx%d  FB %d KiB  UP %d KiB",
+        size.width, size.height, s->scale, s->window_width, s->window_height, s->render_width,
+        s->render_height, s->framebuffer_kib, s->texture_upload_kib);
+    boat_ui_canvas_fallback_text(canvas, line, 24, 276, 8, muted);
 }
