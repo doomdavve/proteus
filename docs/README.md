@@ -64,6 +64,8 @@ the prototype remains historical reference. Existing [fixed-track checks](BOATIN
 remain deferred. SunVox is a required pinned build dependency; the
 [music guide](MUSIC.md#sunvox-build-dependency) owns its setup/distribution contract and the
 [completed SDK integration plan](SUNVOX_INTEGRATION_PLAN.md) records verification and platform limits.
+The [music dependency plan](MUSIC_DEPENDENCY_PLAN.md) proposes testing a source build of
+the pinned library before considering a replacement.
 The [plugin plan](PLUGIN_PLAN.md) owns the general Lua host, and the
 [title plan](TITLE_SCREEN_PLAN.md) retains menu presentation and deferred title music/volume
 UI. Detailed steps and evidence stay in those owning plans; this index provides the
