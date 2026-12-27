@@ -4,7 +4,8 @@ Complete. The [performance guide](BOATING_PERFORMANCE.md#lofoten-frame-pacing--2
 summarizes the findings and the [command line guide](COMMAND_LINE.md#rendering-captures-and-profiling)
 owns the report contract. The live spikes remain unexplained.
 Done when the timing contract, trace evidence, comparisons, limitations and verification are recorded.
-The next diagnostic is a live F4 capture at the original cadence.
+The [Metal wait comparison](BOATING_PERFORMANCE.md#metal-presentation-strategy--2026-12-27) found shorter tails at a fixed view.
+Next compare both strategies in isolated live drives and check input latency.
 Pacing changes, the wake redo and Lofoten scenery review remain deferred.
 
 - [x] P1 Export separate HUD, acquisition, composition, submission, wait and pacer timings.

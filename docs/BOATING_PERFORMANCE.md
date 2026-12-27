@@ -71,9 +71,79 @@ In a separate Metal trace, GPU activity averaged 5.19 ms per measured command
 buffer. Another game process also requested presents. The trace provided no
 scan-out timing.
 
-The scripted runs did not reproduce the live 3.52 ms mean. Leave pacing unchanged
-pending a live F4 capture at that cadence. For each long interval compare the
-preceding row's acquisition, submission and swapchain wait with nearby frames.
+### Metal presentation strategy — 2026-12-27
+
+The follow-up live archive `davve-uncapped.zip` (8d797ed3, high HDR,
+1280×800, no audio, waves off) retained 1,800 frames including 119 paused
+at the end. Of 1,681 active frames, 29 led to intervals over 6 ms. Acquisition
+was the largest stage in 27. The longest interval was 8.55 ms. In its
+preceding frame (778), scene submission took 1.25 ms, acquisition 6.24 ms,
+and post-submit wait 0.008 ms.
+
+| Active frames by submitted scene triangles | Frames | Mean interval | Mean scene submission | Mean post-submit wait | Intervals over 6 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Below 1 million | 1,002 | 3.39 ms | 1.27 ms | 1.03 ms | 4 |
+| At least 1 million | 679 | 4.48 ms | 1.36 ms | 2.32 ms | 25 |
+
+The split is descriptive. Scene complexity changed over the drive, but
+frames 777 and 778 differed by just 12 triangles. Across the 48 acquisitions
+over 4 ms, the same frame's post-submit wait averaged 0.001 ms, compared
+with 2.58 ms one frame earlier and 3.17 ms one frame later.
+
+The pinned SDL Metal backend (3.5.3) rotates a ring of GPU completion fences.
+After submitting, `SDL_WaitForGPUSwapchain` waits on the next slot before
+the game polls input. On the following frame, `SDL_WaitAndAcquireGPUSwapchainTexture`
+checks that slot again, releases the fence and calls the Metal layer's
+`nextDrawable`. A completed fence does not guarantee a drawable is available.
+
+A temporary Release build timed the fence check and release separately from
+`nextDrawable` inside SDL, buffering measurements until exit. The test varied
+`SDL_SetGPUAllowedFramesInFlight` at device creation and optionally skipped
+the post-submit wait. The layer reported three drawables and display sync
+off throughout. Each visible uncapped run used the same silent high HDR
+Lofoten demo as P3. Exclude 120 warm-up pairs, leaving 1,679 per run.
+All timings below are in ms. P99 uses nearest rank.
+
+| Frames in flight | Wait after submit | Mean interval | P99 interval | Mean fence path | Mean nextDrawable | Mean post-submit wait |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | Yes, default | 8.35 | 9.70 | 0.004 | 4.17 | 0.05 |
+| 2 | No | 8.35 | 9.41 | 0.014 | 3.93 | 0 |
+| 3 | Yes | 8.35 | 9.57 | 0.004 | 4.09 | <0.01 |
+| 1 | Yes | 8.55 | 10.44 | 0.001 | 0.88 | 5.76 |
+| 3 | No | 8.34 | 9.42 | 0.004 | 4.10 | 0 |
+| 2 | Yes, repeat | 8.34 | 9.66 | 0.005 | 3.88 | 0.04 |
+
+On the two default runs, all 1,123 acquisitions over 4 ms also spent
+over 4 ms in `nextDrawable`. One frame in flight shifted the delay to
+the post-submit wait. Three gave no clear throughput benefit.
+
+For a closer comparison, replace `--demo --frames 1800` with
+`--start 30.375,125.013,116.87 --frames 900` to approximate frame 778's
+position and camera heading. This static view submitted about 1.49 million
+triangles versus 1.40 million in the moving capture. Run at two frames
+in flight with post-submit wait on, off, on, off, off, on. Each run
+contributed 779 intervals after warm-up.
+
+| Wait after submit | Mean interval range (ms) | P99 by run (ms) | Over 10 ms | Over 12 ms |
+| --- | ---: | --- | ---: | ---: |
+| On | 8.336–8.346 | 11.15, 11.00, 12.55 | 52/2,337 | 16 |
+| Off | 8.335–8.337 | 9.65, 9.41, 9.52 | 5/2,337 | 0 |
+
+45 of the 52 long intervals with the default strategy spent over 1 ms
+in the post-submit wait. The original live spike had almost no time there.
+The fixed view therefore shows a repeatable reduction in the slowest
+intervals under these conditions, without reproducing the live spike.
+A separate Release executable with only the post-submit SDL wait skipped
+passed a 180-frame silent export check. All experimental changes stayed
+in the build directory. The regular macOS Debug build and all 701 tests
+in the full preset passed. This suite exercised the default wait strategy.
+
+Keep the default for now. Another game instance was open at preflight,
+and even uncapped trials ran near 120 FPS. These measurements do not
+establish display cadence, input latency or a cause for the original
+drawable delay. Deferring the fence wait until acquisition can leave
+input sampled before the wait. Compare both variants in isolated live
+drives near the original 263 FPS before changing policy.
 
 ## Distant shadows — 2026-10-31
 
