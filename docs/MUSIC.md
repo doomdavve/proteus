@@ -83,11 +83,15 @@ The browser build uses the same SDK's Wasm library ([BC3](BROWSER_CLIENT_PLAN.md
 
 CMake copies the native library and `sunvox-license/` beside `wake_velocity` and
 `music_audition`. Native packages retain both, and the macOS packager signs the bundled dylib.
-The archive license requires the full notice directory
-and this credit in distributed product documentation:
+The pinned SDK's `docs/readme.txt` requires all files from `docs/license/` with source and
+binary distributions. It recommends the Powered by SunVox credit. Proteus retains this credit:
 
 > Powered by SunVox (modular synth & tracker)
 > Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru
+
+The build uses precompiled native and Wasm libraries. The archive also includes MIT-licensed
+engine source in `lib_sunvox/` alongside the SDK root. Some files are minified.
+The [music dependency plan](MUSIC_DEPENDENCY_PLAN.md) covers testing a build from source.
 
 ## Standalone music package audition (AM1)
 
