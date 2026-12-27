@@ -641,7 +641,18 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
 
 Next: the coast atlas itself (heights, islands, passages, sites), the first step of a bake and about 4 s of it. The
 game cannot make a new world without it. Deferred: the planner's rules, which still change, building geometry and
-packing, G5j and the rest of TW4. The Lofoten range stays tied to seed 22, as its ridges are placed by hand.
+packing, G5j and the rest of TW4.
+
+- Faster packing and a range for any seed, 2026-12-27. Atlas meshes are compressed at level 4: about 15 times
+  faster than level 9 and 4 % smaller. The `lofoten` stages sum to 15.4 s, from 23.7 s (M1 Max, Debug). The
+  registered pack is rebaked; its mesh and all records are unchanged. `native_range_v2` ridges are sent to
+  `terrain_bake` with each request, so any seed and recipe can have a range without a rebuild. Lofoten's own
+  ridges are still placed by hand, and Saltvik and the cabin still require seed 22.
+  CPU and GPU frames of the old and new pack are identical.
+
+After that, towards a Lofoten-style world on any seed (user agreed 2026-12-27): make the ocean perimeter and
+music settings of the recipe or registry, which now depend on `saltvik`, seed 22 or the name; then place
+ridges from the shape of the land.
 
 ### What was left on 2026-12-01
 

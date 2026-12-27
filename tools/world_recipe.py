@@ -11,7 +11,7 @@ and is passed to every AtlasWorld the bake builds."""
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 GROUND_LIMIT_M = 655.35   # u16 centimetres
@@ -92,10 +92,6 @@ class NativeRange:
     summit: Stamp
     ridges: tuple
 
-    def digest(self):
-        # Only the range is compiled. Other recipe edits do not invalidate the helper.
-        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
-
 
 @dataclass(frozen=True)
 class Recipe:
@@ -110,7 +106,7 @@ class Recipe:
     boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
-    native_range_v2: NativeRange = None  # Lofoten range on the rounded mesh and ground grid
+    native_range_v2: NativeRange = None  # a mountain range on the rounded mesh and ground grid
     saltvik: bool = False
     homestead: bool = False   # the cabin and jetty at the foot of the Saltvik massif
 
@@ -184,13 +180,10 @@ def _stamp(value, where):
     return Stamp(kind, points, **out)
 
 
-def _range_point(x, z, where, end=False):
-    # Four zero-height ends continue beyond the crop. All raised knots are inside.
+def _range_point(x, z, where):
     if (type(x) is not int or type(z) is not int or x % 16 or z % 16
             or max(abs(x), abs(z)) > MAP_M):
         raise RecipeError(f"{where} needs integer X/Z on the 16 m grid")
-    if not end and not (-592 <= x <= 5392 and -2688 <= z <= 3296):
-        raise RecipeError(f"{where} is outside the Lofoten crop")
 
 
 def _ridge(value, where):
@@ -208,7 +201,7 @@ def _ridge(value, where):
             raise RecipeError(f"{here} must be [x, z, height]")
         x, z, height = point
         end = i in (0, len(line) - 1)
-        _range_point(x, z, here, end)
+        _range_point(x, z, here)
         if type(height) is not int or not (height == 0 if end else 1 <= height <= GROUND_LIMIT_M):
             raise RecipeError(f"{here} needs integer height 1..655 m inside and 0 at each end")
         if i and point[along] <= line[i - 1][along]:
@@ -361,15 +354,17 @@ def _build(doc, digest):
             raise RecipeError(f"{where} needs seed 22, a 400 m radius and a 16 m grid point")
     native_range = None
     if "native_range_v2" in doc:
-        if doc["seed"] != 22 or mountain:
-            raise RecipeError("native_range_v2 requires seed 22 and no native_mountain_v1")
+        if mountain:
+            raise RecipeError("native_range_v2 cannot be combined with native_mountain_v1")
         native_range = _native_range(doc["native_range_v2"])
+    # The village and the cabin stand at fixed places of seed 22.
+    lofoten = native_range and doc["seed"] == 22
     saltvik = doc.get("saltvik", False)
-    if not isinstance(saltvik, bool) or (saltvik and not native_range):
-        raise RecipeError("saltvik must be a boolean and requires native_range_v2 when enabled")
+    if not isinstance(saltvik, bool) or (saltvik and not lofoten):
+        raise RecipeError("saltvik must be a boolean and requires seed 22 and native_range_v2 when enabled")
     homestead = doc.get("homestead", False)
-    if not isinstance(homestead, bool) or (homestead and not native_range):
-        raise RecipeError("homestead must be a boolean and requires native_range_v2 when enabled")
+    if not isinstance(homestead, bool) or (homestead and not lofoten):
+        raise RecipeError("homestead must be a boolean and requires seed 22 and native_range_v2 when enabled")
     return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
                   shore_rough, mountain, native_range, saltvik=saltvik, homestead=homestead)
 
@@ -385,6 +380,16 @@ def check_stamps(world):
                 raise SystemExit(f'{where} at {x:g},{z:g} is outside the map {world.bounds}')
         if stamp.kind == 'peak' and world.field(*stamp.points[0])[0] <= 0:
             raise SystemExit(f'{where}: the peak at {stamp.points[0]} is on water')
+    # Only the zero-height ends of a ridge may continue beyond the map.
+    if recipe and recipe.native_range_v2:
+        where = f'recipe {recipe.name}: native_range_v2'
+        places = [(where + '.summit', *recipe.native_range_v2.summit.points[0])]
+        places += [(f'{where}.ridges[{n}].knots[{i}]', x, z)
+                   for n, ridge in enumerate(recipe.native_range_v2.ridges)
+                   for i, (x, z, height) in enumerate(ridge.knots) if height]
+        for name, x, z in places:
+            if not (x0 <= x <= x1 and z0 <= z <= z1):
+                raise SystemExit(f'{name} at {x:g},{z:g} is outside the map {world.bounds}')
 
 
 def load(path):

@@ -28,24 +28,50 @@ static bool colors(void)
         && fwrite(rgb, sizeof(*rgb), count, stdout) == count && fflush(stdout) == 0;
 }
 
-// RNG2 carries the uncompressed scenery.bin payload followed by the centimetre grid.
+static bool read_shape(TerrainRangeShape *shape)
+{
+    int32_t h[4]; // summit X/Z and radius, ridges
+    float height;
+    if (fread(h, sizeof(*h), 4, stdin) != 4 || fread(&height, sizeof(height), 1, stdin) != 1
+        || h[3] < 1 || h[3] > TERRAIN_RIDGES)
+        return false;
+    shape->summit = (TerrainMountain) { h[0], h[1], h[2], height };
+    shape->ridge_count = h[3];
+    for (int n = 0; n < h[3]; ++n) {
+        TerrainRidge *r = &shape->ridges[n];
+        int32_t along_z;
+        double sides[4]; // falls, massif and whaleback half widths
+        _Static_assert(sizeof(r->line) == 12 * TERRAIN_KNOTS, "range knot layout");
+        if (fread(&along_z, sizeof(along_z), 1, stdin) != 1 || (along_z != 0 && along_z != 1)
+            || fread(sides, sizeof(*sides), 4, stdin) != 4
+            || fread(r->line, sizeof(r->line), 1, stdin) != 1)
+            return false;
+        r->along_z = along_z;
+        r->negative = sides[0];
+        r->positive = sides[1];
+        r->top = sides[2];
+        r->round = sides[3];
+    }
+    return true;
+}
+
+// RNG2 carries the recipe's ridges, the uncompressed scenery.bin payload and the centimetre grid.
 // Use the same rounded geometry and replay code as a preview on a loaded control pack.
 static bool bake_range(void)
 {
     enum { LIMIT = 700000, GROUND = (TERRAIN_RANGE_SIDE + 1) / 2 };
     _Static_assert(sizeof(BoatVec3) == 12 && sizeof(unsigned short) == 2, "range bake layout");
     uint32_t header[5]; // seed, vertices, triangles, leading water, first structure
+    int32_t origin[2];
     const uint16_t one = 1;
     if (*(const unsigned char *)&one != 1 || fread(header, sizeof(*header), 5, stdin) != 5
-        || !header[1] || !header[2] || header[1] > LIMIT || header[2] > LIMIT)
+        || !header[1] || !header[2] || header[1] > LIMIT || header[2] > LIMIT
+        || fread(origin, sizeof(*origin), 2, stdin) != 2)
         return false;
 
-    char digest[64];
-    if (fread(digest, 1, sizeof(digest), stdin) != sizeof(digest)
-        || memcmp(digest, terrain_range_digest, sizeof(digest))) {
-        fputs("terrain_bake: range mismatch, rebuild with lofoten.json\n", stderr);
+    static TerrainRangeShape shape;
+    if (!read_shape(&shape))
         return false;
-    }
 
     size_t nv = header[1], nt = header[2];
     BoatVec3 *vertices = malloc(nv * sizeof(*vertices));
@@ -54,8 +80,9 @@ static bool bake_range(void)
     static TerrainRange range;
     static TerrainRangeScratch scratch;
     range.seed = (TerrainSeed) { TERRAIN_RANGE_VERSION, header[0] };
+    range.shape = &shape;
     TerrainMesh mesh = { vertices, nv, triangles, nt, header[3], header[4], ground, GROUND, GROUND,
-        TERRAIN_RANGE_X0, TERRAIN_RANGE_Z0, 32 };
+        (float)origin[0], (float)origin[1], 32 };
     bool ok = vertices && triangles
         && fread(range.writable, 1, TERRAIN_RANGE_COUNT, stdin) == TERRAIN_RANGE_COUNT
         && fread(vertices, sizeof(*vertices), nv, stdin) == nv

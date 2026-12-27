@@ -154,7 +154,9 @@ when comparing with the shipped bakes: the bake function's own default is 16.
 directly from the registered pack. The scene and ground already include the v2 terrain.
 Ordinary loads use the registered water atlas and report no terrain overlay.
 The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
-It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
+It works with any seed, but its points are placed on that seed's own map (`bounds_simulation_xz` in the
+manifest). It requires an 8 m shore step and no `native_mountain_v1`. The bake sends the ridges to
+`terrain_bake`, so a changed recipe needs no rebuild.
 
 - `summit` places the trial profile at an in-crop `at` point on the 16 m grid.
   `radius_m` is an integer from 32 to 3000 and `height_m` is in 1..655.35.
@@ -182,7 +184,7 @@ on screen only from farther than about 4.3 times its height at rest, or 3.4 time
 Grodan keeps its own higher camera.
 
 `"homestead": true` adds [the cabin](../tools/lofoten_homestead.py) above the cove south of
-Saltvik, with its jetty, path, bench and flagpole. It requires `native_range_v2`. `--no-homestead` bakes the
+Saltvik, with its jetty, path, bench and flagpole. Like `"saltvik": true`, it requires seed 22 and `native_range_v2`. `--no-homestead` bakes the
 world without it for comparisons, and `--no-saltvik` and `--legacy-terrain` leave it out too.
 
 **Slopes.** The GPU renderer draws the land of a world with an ocean perimeter (Lofoten) with a
@@ -194,10 +196,10 @@ pixel. The lowest metres are bare rock with a dark tide band, lower on flat beac
 They are GPU instances, so they add nothing to the pack or its 700k-triangle budget. The CPU
 renderer shows the plain land colours and no birches.
 
-Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
-for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
-header in the build tree. The game requires no recipe files. A bake using another
-recipe path must match the helper's compiled range parameters. All atlas
+A bake reads its ridges from the recipe. Only the game's `--terrain-patch` replay on the
+original pack has ridges compiled in: CMake [generates](../tools/compile_terrain_range.py)
+them from the default recipe, so rebuild `wake_velocity` for that after an edit. The game
+requires no recipe files. All atlas
 bakes and both sidecar exporters use `build/terrain_bake` by default. For another
 build tree, set `PROTEUS_TERRAIN_BAKE` to the absolute path of that executable.
 Rebuild the helper from the same checkout as the Python tools. Their local streams

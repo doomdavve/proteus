@@ -6,7 +6,7 @@ add_custom_command(OUTPUT "${range_data}"
   DEPENDS "${tools}/compile_terrain_range.py" "${tools}/world_recipe.py" "${tools}/recipes/lofoten.json"
   VERBATIM)
 
-add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_range.c
+add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_range.c terrain_range_lofoten.c
     terrain_atlas.c terrain_atlas.h terrain_surface.c terrain_surface.h
     terrain_mesh.c terrain_mesh.h water_mesh.c water_mesh.h
     water_check.c water_check.h water_map.c water_map.h cell_index.c cell_index.h

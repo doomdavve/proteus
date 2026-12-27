@@ -376,7 +376,7 @@ The C17 library `proteus_worldgen` has a small `terrain_field` test in
 `quick`, `ci` and `full`. It checks caller buffer sizes, grid transforms, repeatable v1 noise and
 mountain heights, clipping and protected samples on a synthetic field. It also checks
 slope colours, winding and rejection of degenerate faces. The v2 range checks cover
-seed and grid rejection, repeatability, ridge and pass heights, the transition to protected
+grid and malformed ridge rejection, another seed and origin, repeatability, ridge and pass heights, the transition to protected
 samples, the ground height limit and granite exposure. The companion `terrain_mesh`
 test covers shared corners, seam colours, protected neighbours, ground maxima and
 failure before mutation. Both run without baking a pack or loading graphics.
@@ -402,7 +402,7 @@ incident solid faces and preserves their geometry.
 The test also checks that the [bake comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) rejects swapped
 ferry calls and movement of a shared water vertex.
 
-`lofoten_bake` runs the [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
+`lofoten_bake` raises a range on seed 24 with the same helper and runs the [authoring commands](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds)
 in temporary directories, with CTest supplying the active build's helper and validator.
 The `--legacy-terrain` pack must match the original fixture, and in `lofoten_shipped` the
 default bake must match the registered pack, byte for byte. If compression differs, the test recompresses the fixture's raw

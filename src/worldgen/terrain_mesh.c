@@ -127,6 +127,11 @@ static bool covered(int centre, float origin, int count)
         && count >= 2 && count <= 1250 && (int)origin + 32 * (count - 1) >= centre + BORDER;
 }
 
+static bool range_origin(float origin)
+{
+    return origin >= -20000 && origin <= 20000 && origin == (int)origin && (int)origin % CELL == 0;
+}
+
 static bool valid_mesh(const TerrainMesh *mesh)
 {
     return mesh && mesh->vertices && mesh->triangles && mesh->ground
@@ -177,14 +182,15 @@ bool terrain_mesh_apply_range(
     // Ground samples coincide with alternate grid points, including both ends.
     enum { GROUND = (TERRAIN_RANGE_SIDE + 1) / 2 };
     if (!valid_mesh(mesh) || !range || !work || mesh->columns != GROUND || mesh->rows != GROUND
-        || mesh->x0 != TERRAIN_RANGE_X0 || mesh->z0 != TERRAIN_RANGE_Z0)
+        || !range_origin(mesh->x0) || !range_origin(mesh->z0))
         return false;
 
-    TerrainField field = { TERRAIN_RANGE_SIDE, TERRAIN_RANGE_SIDE, TERRAIN_RANGE_X0,
-        TERRAIN_RANGE_Z0, CELL, CELL, work->baseline, TERRAIN_RANGE_COUNT, range->writable,
-        TERRAIN_RANGE_COUNT, work->output, TERRAIN_RANGE_COUNT };
+    TerrainField field = { TERRAIN_RANGE_SIDE, TERRAIN_RANGE_SIDE, (int)mesh->x0, (int)mesh->z0,
+        CELL, CELL, work->baseline, TERRAIN_RANGE_COUNT, range->writable, TERRAIN_RANGE_COUNT,
+        work->output, TERRAIN_RANGE_COUNT };
     Changes changes = { work->vertex, work->faces, TERRAIN_RANGE_FACES, 0 };
-    if (!recover(mesh, &field, work->vertex, work->baseline) || !terrain_range(&field, range->seed)
+    if (!recover(mesh, &field, work->vertex, work->baseline)
+        || !terrain_range(&field, range->seed, range->shape)
         || !stage_faces(mesh, &field, range->seed.version, &changes))
         return false;
     publish(mesh, &field, &changes);
