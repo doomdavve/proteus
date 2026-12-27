@@ -236,6 +236,9 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 <a id="water-mesh"></a>
 **Coast.** [coast](../src/worldgen/coast.h) makes the height field of a seed's candidate and finds its islands,
 passages, journey and settlement sites. `tools/coast_atlas.py` takes the first accepted of up to seven candidates.
+[coast_place](../src/worldgen/coast_place.h) turns it so that the boat starts with open water ahead, and
+[coast_routes](../src/worldgen/coast_routes.h) finds coarse routes to its harbours, which docks must leave free.
+`tools/coast_navigation.py` calls both.
 
 **Water mesh.** [water_mesh](../src/worldgen/water_mesh.h) turns the raw faces of a terrain into
 the indexed mesh, for every bake and any grid. It cuts the docks from the water, splits each water

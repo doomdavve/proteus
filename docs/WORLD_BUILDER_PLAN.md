@@ -1,10 +1,10 @@
 # World builder
 
-**State** — Started 2026-12-27. The coast (WB1) is native. The rest of a bake still needs Python.
-**Open** — WB2 to WB8.
+**State** — Started 2026-12-27. The coast, the spawn and the coarse routes (WB1, WB2) are native. The rest of a bake still needs Python.
+**Open** — WB3 to WB8, and the turned failing sites below.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB2, spawn and coarse routes.
+**Next** — WB3, random numbers, settlement rules and boulders.
 
 The user's decisions, 2026-12-27:
 
@@ -26,8 +26,8 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 ## Steps
 
 - [x] WB1. The coast: heights, islands, passages, journeys and sites, in `src/worldgen/coast*.c`.
-- [ ] WB2. The turn, the spawn and the coarse routes that docks must not squeeze (`coast_navigation.py` and
-  `AtlasWorld.place`).
+- [x] WB2. The turn, the spawn and the coarse routes that docks must not squeeze, in `coast_place.c` and
+  `coast_routes.c`.
 - [ ] WB3. Settlement rules (`archipelago_settlements.py`) and boulders, with the random numbers above.
 - [ ] WB4. Drawing: houses, sheds, docks, props, cutters and the dressing checks, with their retries.
 - [ ] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls. The route search is native already.
@@ -39,6 +39,13 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
   deletion.
 - [ ] WB8. The title page: a few choices, a progress bar, then the world. Close with a spec in
   [Procedural world](PROCEDURAL_WORLD.md).
+
+## Known fault
+
+The planner is to dress sites whose coarse route failed after the others. On a coast that was turned for its
+spawn it finds none of them: `find_coarse_routes` gives their cells before the turn and `select_sites` compares
+them after it. Of the first 128 seeds, 95 are turned, and 62 of those have such sites. The port keeps this, since
+the fix moves villages in worlds that exist. Decide with WB3.
 
 ## Later
 
@@ -66,3 +73,14 @@ time in both cases. `validate_coast` is clean with address and undefined-behavio
 All 712 tests passed on macOS (Debug), world generation included; other platforms were not run.
 
 A coast's grid may have at most 1,022 cells a side, so `--cell 8` is now refused.
+
+### WB2. Spawn and coarse routes, 2026-12-27
+
+`tools/coast_navigation.py` calls the C and writes the reports. The Python definitions are in
+`tests/tools/plain_navigation.py`. The turn, spawn, reachable water and every route and report are the same for
+the first 128 seeds (125 have an accepted coast) and for nine painted fields that break one rule each.
+`lofoten-style.json` bakes of seeds 5, 6, 22 and 103 are byte-identical; 6 and 22 are turned. Averages on an M1 Max
+with eight seeds at a time: the spawn went from 0.41 s to 0.13 s and the routes from 0.68 s to 0.11 s, mostly
+the wrapper's copying now. `validate_coast` covers both and is clean with address and undefined-behaviour
+sanitizers.
+All 713 tests passed on macOS (Debug), world generation included; other platforms were not run.

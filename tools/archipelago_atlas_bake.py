@@ -26,6 +26,7 @@ from pathlib import Path
 import sys
 
 import coast_atlas as atlas
+import coast_navigation as navigation
 import map_pack
 import generate_archipelago as gen
 import archipelago_settlements as settle
@@ -47,7 +48,6 @@ from bake_diagnostics import BakeFailure
 
 CELL = atlas.DERIVED['cell_m']        # the atlas lattice; shore refinement subdivides it
 CLEAR = atlas.G0['hull_radius_player_m'] + atlas.G0['shore_clearance_m']   # 18 m
-SPAWN_RUN_M = 160                      # clear run required along the spawn heading
 NAMES = {
     'village': ['SALTVIK', 'HAMNHOLM', 'KYRKVIK', 'NORDVAG', 'GRYTHOLM', 'SKARVIK'],
     'marina': ['GASTHAMN', 'BATVIK', 'SEGELHAMN', 'LUGNVIK', 'ROSHAMN', 'KALVHAMN'],
@@ -109,48 +109,6 @@ def accepted(seed):
                           f'attempts ({why})')
 
 
-def rotate(array, S):
-    """Clockwise quarter turn of an S x S row-major array (the crop maps onto itself)."""
-    return [array[(S - 1 - x) * S + y] for y in range(S) for x in range(S)]
-
-
-def rotate_cell(x, y, S):
-    return S - 1 - y, x
-
-
-def water_components(elev, S, lo, hi):
-    """Label the water lattice points of the crop (joined as the emitted triangulation joins
-    them); returns (label per point, -1 on land, size per label)."""
-    label, sizes = [-1] * (S * S), []
-    offsets = (1, -1, S, -S, S + 1, -S - 1)
-    for y in range(lo, hi + 1):
-        for x in range(lo, hi + 1):
-            start = y * S + x
-            if label[start] >= 0 or elev[start] > 0:
-                continue
-            n = len(sizes)
-            label[start] = n
-            pending, size = [start], 0
-            while pending:
-                i = pending.pop()
-                size += 1
-                for o in offsets:
-                    j = i + o
-                    jx, jy = j % S, j // S
-                    if lo <= jx <= hi and lo <= jy <= hi and label[j] < 0 and elev[j] <= 0:
-                        label[j] = n
-                        pending.append(j)
-            sizes.append(size)
-    return label, sizes
-
-
-def run_length(dm, S, i, step, limit):
-    n = 0
-    while n < limit and dm[i + (n + 1) * step] >= CLEAR:
-        n += 1
-    return n
-
-
 class MeshProblem(AssertionError):
     """The cut water is not a manifold; `at` is the simulation X/Z of the first evidence."""
 
@@ -199,77 +157,20 @@ class AtlasWorld(gen.World):
         """Find the turn and the spawn of the accepted atlas candidate: the attributes they give."""
         before = set(vars(self))
         self.index, self.attempt, res, self.grid = accepted(self.seed)
-        g, a = self.grid, res['arrays']
-        self.arrays = a
-        S = self.S = g.S
-        launch = a['journey']['launch']
-        sites = {role: [dict(s) for s in lst] for role, lst in a['sites'].items()}
-        base = (res['elev'], a['dm'], sites)
-        turns = [base]
-        for _ in range(3):
-            e, d, st = turns[-1]
-            turns.append((rotate(e, S), rotate(d, S), {
-                role: [self.turn_site(s) for s in lst] for role, lst in st.items()}))
-        # Spawn candidates: the journey's launch village first, then other villages, marinas.
-        order = [(role, n) for role in ('village', 'marina') for n in range(len(sites[role]))]
-        order.sort(key=lambda t: sites[t[0]][t[1]]['approach'] != launch['y'] * S + launch['x'])
-        want = SPAWN_RUN_M // CELL
-        best = None
-        components = {}
-        for role, n in order:
-            for rot in range(4):
-                e, d, st = turns[rot]
-                ap = st[role][n]['approach']
-                if d[ap] < CLEAR:
-                    continue
-                if rot not in components:
-                    components[rot] = water_components(e, S, g.c0, g.c0 + g.C - 1)
-                label, sizes = components[rot]
-                if label[ap] < 0 or sizes[label[ap]] < max(sizes):
-                    continue        # the spawn belongs to the largest sea (G3a: seed 12 did not)
-                # Heading 0 looks down -z, which is +y in the (north-up) grid.
-                run = run_length(d, S, ap, S, 60)
-                if run >= want and (best is None or run > best[0]):
-                    best = (run, rot, role, ap)
-            if best:
-                break
-        if best is None:
+        g, self.arrays, S = self.grid, res['arrays'], self.grid.S
+        self.S = S
+        turned = navigation.place(g, res)
+        if turned is None:
             raise BakeFailure('no village or marina approach has a clear spawn run')
-        run, self.rot, self.spawn_role, ap = best
-        self.elev, self.dm, self.atlas_sites = turns[self.rot]
-        self.ox, self.oy = ap % S, ap // S
-        self.spawn_run_m = run * CELL
+        self.rot, self.spawn_role, self.reachable = turned['turns'], turned['role'], turned['reachable']
+        self.elev, self.dm, self.atlas_sites = turned['elev'], turned['dm'], turned['sites']
+        self.ox, self.oy = turned['spawn'] % S, turned['spawn'] // S
+        self.spawn_run_m = turned['run'] * CELL
         c0, C = g.c0, g.C
         # Crop vertices c0 .. c0+C-1 (5,984 m, a whole number of 32 m open-water cells).
         self.bounds = (-(c0 + C - 1 - self.ox) * CELL, (self.oy - c0 - C + 1) * CELL,
                        -(c0 - self.ox) * CELL, (self.oy - c0) * CELL)
-        self.reachable = self.reachable_water()
         return {name: value for name, value in vars(self).items() if name not in before}
-
-    def turn_site(self, s):
-        S = self.S
-        x, y = rotate_cell(s['x'], s['y'], S)
-        ax, ay = rotate_cell(s['approach'] % S, s['approach'] // S, S)
-        return dict(s, x=x, y=y, approach=ay * S + ax)
-
-    def reachable_water(self):
-        """Lattice points joined to the spawn by water, as the emitted triangulation sees them."""
-        S, elev = self.S, self.elev
-        g = self.grid
-        lo, hi = g.c0, g.c0 + g.C - 1
-        start = self.oy * S + self.ox
-        seen = {start}
-        pending = [start]
-        offsets = (1, -1, S, -S, S + 1, -S - 1)
-        while pending:
-            i = pending.pop()
-            for o in offsets:
-                j = i + o
-                x, y = j % S, j // S
-                if lo <= x <= hi and lo <= y <= hi and elev[j] <= 0 and j not in seen:
-                    seen.add(j)
-                    pending.append(j)
-        return seen
 
     # --- terrain interface used by World.terrain --------------------------------------------
     def grid_position(self, x, z):
@@ -423,7 +324,6 @@ class AtlasWorld(gen.World):
         return routes
 
     def find_coarse_routes(self):
-        import coast_navigation as navigation
         with DIAG.stage('navigation'):
             report, _ = navigation.navigate(self.grid, self.arrays, options={'routes': True})
         # G3b: the atlas sites whose own coarse leg failed (boundary shortcut, pinch, no turning

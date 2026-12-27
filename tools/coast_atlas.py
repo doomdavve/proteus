@@ -344,8 +344,7 @@ def described(grid, coast, seconds):
         'straightness': round(p.straightness, 3), 'banks': list(p.banks), 'separating': p.separating,
         'component6': p.component, 'cells': coast.passage_cells[p.first:p.first + p.count]}
         for n, p in enumerate(coast.passages[:coast.passage_count], 1)]
-    sites = {role: [dict(x=s.x, y=s.y, score=s.score, approach=s.approach) for s in r.sites[:r.count]]
-             for role, r in zip(ROLES, coast.roles)}
+    sites = site_lists(coast.roles)
     stats = {role: {'candidate_cells': r.candidates, 'separated': r.separated}
              for role, r in zip(ROLES, coast.roles)}
     path = coast.path[:coast.path_count]
@@ -376,6 +375,44 @@ def described(grid, coast, seconds):
                        'journey': journey, 'sites': sites, 'substantial': substantial,
                        'touch': {n: True for n, i in enumerate(coast.islands[:coast.island_count], 1) if i.halo},
                        'islands': islands}}
+
+
+def site_lists(roles):
+    return {role: [dict(x=s.x, y=s.y, score=s.score, approach=s.approach) for s in r.sites[:r.count]]
+            for role, r in zip(ROLES, roles)}
+
+
+def site_table(sites):
+    """The native form of {role: [site]}."""
+    table = (CSites * 4)()
+    for r, role in zip(table, ROLES):
+        r.count = len(sites.get(role, ()))
+        if r.count > len(r.sites):
+            raise ValueError(f'more than {len(r.sites)} {role} sites')
+        for n, s in enumerate(sites.get(role, ())):
+            r.sites[n] = CSite(s['x'], s['y'], s['score'], s['approach'])
+    return table
+
+
+def packed(grid, arrays, elev=None):
+    """The native form of `described`'s arrays, as far as coast_place and coast_routes read it."""
+    P, launch = grid.P, arrays['journey'].get('launch')
+    coast = Coast(grid=grid.c, side=grid.S, cells=P, roles=site_table(arrays['sites']))
+    coast.journey.launch = launch['y'] * grid.S + launch['x'] if launch else -1
+    # Each of these assignments keeps the array alive with the structure.
+    if elev is not None:
+        coast.height = (I32 * P)(*elev)
+    coast.clear_m, coast.fetch = (I32 * P)(*arrays['dm']), (I32 * P)(*arrays['fetch_max'])
+    coast.kind, coast.pass6, coast.pass10 = ((U8 * P).from_buffer_copy(arrays[k])
+                                             for k in ('cls', 'pass6', 'pass10'))
+    passages, cells = [], []
+    for p in arrays['passages']:
+        passages.append(CPassage(banks=(I32 * 2)(*p['banks']), separating=p['separating'], first=len(cells),
+                                 count=len(p['cells'])))
+        cells += p['cells']
+    coast.passages, coast.passage_count = (CPassage * len(passages))(*passages), len(passages)
+    coast.passage_cells = (I32 * len(cells))(*cells)
+    return coast
 
 
 def journey_report(j, passages, S, path):

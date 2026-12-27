@@ -344,7 +344,7 @@ ctest --preset worldgen       # Minutes of baking; only for generator changes
 ctest --preset full -L core   # Presets combine with the usual filters and -j N
 ```
 
-`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_native`, `coast_navigation`, `archipelago_exact`,
+`worldgen` labels `archipelago_generator`, `coast_atlas`, `coast_native`, `coast_navigation`, `navigation_native`, `archipelago_exact`,
 `native_terrain`, `lofoten_bake`, `lofoten_shipped` and `archipelago_atlas_bake`. Run the lane for changes to
 the Python generator, native terrain library or helper, recipes, data or their tests.
 The `full` preset and release tool skip these cases. Both `full` and `quick` keep the
@@ -364,7 +364,8 @@ straightening, the rounding, the hull checks, the docking and the voyages with p
 
 `coast` makes two [coasts](../src/worldgen/coast.h) and checks that they are repeatable and sound, and that bad
 grids are refused. In the worldgen lane `coast_native` compares eight candidates and the fixtures, field by field, with
-[plain_coast.py](../tests/tools/plain_coast.py).
+[plain_coast.py](../tests/tools/plain_coast.py), and `navigation_native` does the same for the spawn and the coarse
+routes with [plain_navigation.py](../tests/tools/plain_navigation.py).
 
 `water_mesh` (`quick`) cuts docks from a made-up sea with the native
 [water mesh](PROCEDURAL_WORLD.md#water-mesh) and checks its area, shore, bodies and point queries.
