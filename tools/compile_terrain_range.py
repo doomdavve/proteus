@@ -30,8 +30,8 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         config = world_recipe.load(args.recipe).native_range_v2
-        if not config:
-            parser.error('expected native_range_v2')
+        if not config or config.place:
+            parser.error('expected native_range_v2 with a summit and ridges')
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_bytes(header(config).encode('ascii'))
     except (OSError, ValueError) as error:

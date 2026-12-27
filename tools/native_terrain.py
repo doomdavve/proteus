@@ -9,6 +9,7 @@ import subprocess
 import zlib
 
 import map_pack
+import range_place
 import water_mesh
 import world_pack
 import world_recipe
@@ -201,7 +202,11 @@ def bake_range(world, scenery, ground):
     grid = struct.Struct(f'<{cols * rows}H')
     mesh = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
     request = struct.pack('=4s5I2i', b'RNG2', world.seed, nv, nt, water, bridge, *world.bounds[:2])
-    data = request + range_shape(world.recipe.native_range_v2) + range_mask(world) + mesh + grid.pack(*values)
+    config, mask = world.recipe.native_range_v2, range_mask(world)
+    if config.place:
+        config = range_place.placed(config, mask, *world.bounds[:2], world.seed)
+        world.placed_range = config
+    data = request + range_shape(config) + mask + mesh + grid.pack(*values)
     result = run(data)
     if len(result) != size + grid.size:
         raise ValueError('invalid native range output')

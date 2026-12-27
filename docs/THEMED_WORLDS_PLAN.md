@@ -653,9 +653,11 @@ packing, G5j and the rest of TW4.
   and Lofoten's own 5 m. With these three changes all 709 tests passed on macOS (Debug), world generation included.
   Other platforms were not run, and the user's drive is owed.
 
-After that, towards a Lofoten-style world on any seed (user agreed 2026-12-27): make the ocean perimeter and
-music settings of the recipe or registry, which now depend on `saltvik`, seed 22 or the name; then place
-ridges from the shape of the land.
+- [Lofoten-style worlds on any seed](PROCEDURAL_WORLD.md), 2026-12-27. The open sea is a recipe setting and
+  a world's music a field of its registry line. `lofoten-style.json` works with any seed: a native placer lays
+  the range over that seed's land. The pack limit went from 700,000 to
+  800,000 triangles (user agreed), since three of the nine seeds tried (5, 6, 7, 12, 22, 24, 41, 103, 107) have 727,000.
+  All nine bake, in 13 to 29 s with three at a time (M1 Max, Debug). @@TESTS@@
 
 ### What was left on 2026-12-01
 

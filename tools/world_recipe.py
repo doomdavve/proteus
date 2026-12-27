@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-world recipe files for the atlas bake (docs/THEMED_WORLDS_PLAN.md, TW1).
 
-A recipe is a JSON object that belongs to one atlas seed. It holds inland relief added above the
+A recipe is a JSON object that belongs to one atlas seed, or without a seed to any. It holds inland relief added above the
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
 cliffs, some of them straight into the sea, see src/worldgen/terrain_atlas.c), the land palette as height bands and
 shore bands (rock, wet rock and weed by height and distance from the shoreline) and boulders at the
@@ -89,15 +89,24 @@ class Ridge:
 
 
 @dataclass(frozen=True)
+class RangePlace:
+    top_m: int                # the highest crest
+    least_m: int              # land too narrow for a crest this high gets no ridge
+    ridges: int               # at most this many
+    steep: float              # crest height per metre to the nearest shore
+
+
+@dataclass(frozen=True)
 class NativeRange:
-    summit: Stamp
+    summit: Stamp             # None with a place
     ridges: tuple
+    place: RangePlace = None  # lay the ridges over the land instead (range_place.py)
 
 
 @dataclass(frozen=True)
 class Recipe:
     name: str
-    seed: int
+    seed: int                 # or None: any seed (generate_archipelago.py fills it in)
     relief: Relief            # or None
     bands: tuple              # ((below_m, (r, g, b)), ...) ascending; the last has below_m None
     sha256: str
@@ -219,7 +228,19 @@ def _ridge(value, where):
 
 def _native_range(value):
     where = "native_range_v2"
-    config = _object(value, where, {"summit", "ridges"})
+    config = _object(value, where, {"summit", "ridges", "place"})
+    if "place" in config:
+        if len(config) > 1:
+            raise RecipeError(f"{where} takes a place, or a summit and ridges, not both")
+        where += ".place"
+        p = _object(config["place"], where, {"top_m", "least_m", "ridges", "steep"})
+        for key, low, high in (("top_m", 64, 655), ("least_m", 16, 655), ("ridges", 1, MAX_STAMPS)):
+            if type(p.get(key)) is not int or not low <= p[key] <= high:
+                raise RecipeError(f"{where}.{key} must be an integer in {low}..{high}")
+        if p["least_m"] > p["top_m"]:
+            raise RecipeError(f"{where}.least_m must not be above top_m")
+        steep = _number(p.get("steep"), f"{where}.steep", 0.5, 4)
+        return NativeRange(None, (), RangePlace(p["top_m"], p["least_m"], p["ridges"], steep))
     s = _object(config.get("summit"), where + ".summit", {"at", "radius_m", "height_m"})
     summit = _stamp(dict(s, kind="peak"), where + ".summit")
     _range_point(*s["at"], where + ".summit")
@@ -248,7 +269,7 @@ def parse(data, source="recipe"):
 
 def _build(doc, digest):
     _object(doc, "recipe", KEYS)
-    for key in ("name", "version", "seed"):
+    for key in ("name", "version"):
         if key not in doc:
             raise RecipeError(f"missing key {key!r}")
     name = doc["name"]
@@ -256,7 +277,8 @@ def _build(doc, digest):
         raise RecipeError("name must be letters, digits, - or _")
     if doc["version"] != 1 or isinstance(doc["version"], bool):
         raise RecipeError("version must be 1")
-    if isinstance(doc["seed"], bool) or not isinstance(doc["seed"], int) or doc["seed"] < 0:
+    seed = doc.get("seed")
+    if "seed" in doc and (isinstance(seed, bool) or not isinstance(seed, int) or seed < 0):
         raise RecipeError("seed must be a non-negative integer")
     relief = None
     if "relief" in doc:
@@ -351,7 +373,7 @@ def _build(doc, digest):
         where = "native_mountain_v1"
         m = _object(doc[where], where, {"at", "radius_m", "height_m"})
         mountain = _stamp(dict(m, kind="peak"), where)
-        if (doc["seed"] != 22 or mountain.radius_m != 400
+        if (seed != 22 or mountain.radius_m != 400
                 or any(c % 16 for c in mountain.points[0])):
             raise RecipeError(f"{where} needs seed 22, a 400 m radius and a 16 m grid point")
     native_range = None
@@ -360,7 +382,7 @@ def _build(doc, digest):
             raise RecipeError("native_range_v2 cannot be combined with native_mountain_v1")
         native_range = _native_range(doc["native_range_v2"])
     # The village and the cabin stand at fixed places of seed 22.
-    lofoten = native_range and doc["seed"] == 22
+    lofoten = native_range and seed == 22
     saltvik = doc.get("saltvik", False)
     if not isinstance(saltvik, bool) or (saltvik and not lofoten):
         raise RecipeError("saltvik must be a boolean and requires seed 22 and native_range_v2 when enabled")
@@ -370,7 +392,7 @@ def _build(doc, digest):
     ocean = doc.get("ocean", False)
     if not isinstance(ocean, bool):
         raise RecipeError("ocean must be a boolean")
-    return Recipe(name, doc["seed"], relief, bands, digest, stamps, shelf, shore, boulders,
+    return Recipe(name, seed, relief, bands, digest, stamps, shelf, shore, boulders,
                   shore_rough, mountain, native_range, saltvik=saltvik, homestead=homestead,
                   ocean=ocean)
 
@@ -387,7 +409,7 @@ def check_stamps(world):
         if stamp.kind == 'peak' and world.field(*stamp.points[0])[0] <= 0:
             raise SystemExit(f'{where}: the peak at {stamp.points[0]} is on water')
     # Only the zero-height ends of a ridge may continue beyond the map.
-    if recipe and recipe.native_range_v2:
+    if recipe and recipe.native_range_v2 and not recipe.native_range_v2.place:
         where = f'recipe {recipe.name}: native_range_v2'
         places = [(where + '.summit', *recipe.native_range_v2.summit.points[0])]
         places += [(f'{where}.ridges[{n}].knots[{i}]', x, z)

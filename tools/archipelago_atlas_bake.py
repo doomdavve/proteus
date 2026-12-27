@@ -33,6 +33,7 @@ import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
 import native_terrain
+import range_place
 import site_ground
 import water_mesh
 import world_pack
@@ -807,7 +808,7 @@ class AtlasWorld(gen.World):
                                 "sites_without_berths": [p.name for p in P.plans if not p.berths]},
                      "scene_parts_near_spawn": {"windows_within_430_m": near, "parts": 3 * near,
                                                 "cap": SCENE_PARTS},
-                     "triangles": {"used": len(self.triangles), "budget": 700000},
+                     "triangles": {"used": len(self.triangles), "budget": world_pack.TRIANGLES},
                      "note": "berths bind first: sites past the 32-hull scene definition keep "
                              "their quays and fingers but carry no moored boats"},
             "routes_checked": P.routes.count}
@@ -1143,6 +1144,8 @@ class AtlasWorld(gen.World):
             manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:
                 manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
+            if hasattr(self, 'placed_range'):   # a recipe can take it over and change it by hand
+                manifest["world_recipe"]["placed_range"] = range_place.spelled(self.placed_range)
         if self.geography:
             manifest["geography_only"] = {
                 "note": "G2b exact-navigation bake: mesh, dressing and sites; no voyages, gulls or "

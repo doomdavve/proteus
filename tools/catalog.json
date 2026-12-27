@@ -113,6 +113,7 @@
 {"name": "site_ground.py", "group": "support", "path": "tools/site_ground.py", "about": "The native site geometry (src/worldgen/site_ground.c) for the settlement planner."},
 {"name": "water_mesh.py", "group": "support", "path": "tools/water_mesh.py", "about": "The native water mesh, its checks and point queries (src/worldgen/water_*.c) for the world bakes."},
 {"name": "world_boulders.py", "group": "support", "path": "tools/world_boulders.py", "about": "Boulders at the waterline of a world recipe."},
+{"name": "range_place.py", "group": "support", "path": "tools/range_place.py", "about": "Lays a mountain range over any coast with the native placer, for the atlas bake."},
 {"name": "world_recipe.py", "group": "support", "path": "tools/world_recipe.py", "about": "Per-world recipe files for the atlas bake."},
-{"name": "worldgen.py", "group": "support", "path": "tools/worldgen.py", "about": "Loads the native world generation library for water_mesh.py and site_ground.py."}
+{"name": "worldgen.py", "group": "support", "path": "tools/worldgen.py", "about": "Loads the native world generation library for water_mesh.py, site_ground.py and range_place.py."}
 ]

@@ -32,7 +32,8 @@ add_bake_library(route_search ${route_core}_search.c ${route_core}_round.c ${rou
 set(worldgen ${PROJECT_SOURCE_DIR}/src/worldgen)
 add_bake_library(worldgen ${worldgen}/water_mesh.c ${worldgen}/water_check.c ${worldgen}/water_map.c
   ${worldgen}/cell_index.c ${worldgen}/land_map.c
-  ${worldgen}/site_ground.c ${worldgen}/terrain_atlas.c ${worldgen}/terrain_field.c)
+  ${worldgen}/site_ground.c ${worldgen}/terrain_atlas.c ${worldgen}/terrain_field.c
+  ${worldgen}/range_place.c)
 
 add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)
 target_include_directories(proteus_review_sdl_host PUBLIC ${PROJECT_SOURCE_DIR})

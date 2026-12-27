@@ -1206,7 +1206,7 @@ def main():
     parser.add_argument("--shore-step", type=int, choices=(8, 16), default=8,
                         help="Shore lattice in metres for --coast-atlas-seed (default 8)")
     parser.add_argument("--recipe", type=Path, metavar="PATH",
-                        help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); its seed "
+                        help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); a seed in it "
                              "must match")
     parser.add_argument("--no-saltvik", action="store_true",
                         help="Keep the original Saltvik buildings, without the homestead or the open sea, for "
@@ -1249,6 +1249,8 @@ def main():
                 recipe = world_recipe.load(args.recipe)
             except world_recipe.RecipeError as error:
                 parser.error(str(error))
+            if recipe.seed is None:
+                recipe = replace(recipe, seed=args.coast_atlas_seed)
             if recipe.seed != args.coast_atlas_seed:
                 parser.error(f'recipe {recipe.name} is for seed {recipe.seed}, '
                              f'not --coast-atlas-seed {args.coast_atlas_seed}')

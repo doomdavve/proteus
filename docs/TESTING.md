@@ -379,7 +379,8 @@ slope colours, winding and rejection of degenerate faces. The v2 range checks co
 grid and malformed ridge rejection, another seed and origin, repeatability, ridge and pass heights, the transition to protected
 samples, the ground height limit and granite exposure. The companion `terrain_mesh`
 test covers shared corners, seam colours, protected neighbours, ground maxima and
-failure before mutation. Both run without baking a pack or loading graphics.
+failure before mutation. `range_place` lays ranges over a made-up coast and checks that
+they keep to its broad land. All three run without baking a pack or loading graphics.
 The [full comparison](PROCEDURAL_WORLD.md#reproducing-and-comparing-worlds) runs the
 mesh validator with both packs, their water atlases and the experimental sidecar. It
 compares the loaded native replay with the offline candidate byte for byte across

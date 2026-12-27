@@ -216,6 +216,21 @@ class NativeTerrain(unittest.TestCase):
             with self.assertRaises(world_recipe.RecipeError):
                 world_recipe.parse(json.dumps(dict(candidate, native_mountain_v1=bad)).encode())
 
+    def test_place(self):
+        place = dict(top_m=600, least_m=90, ridges=24, steep=1.7)
+        doc = dict(name='any', version=1, native_range_v2=dict(place=place))
+        recipe = world_recipe.parse(json.dumps(doc).encode())
+        self.assertIsNone(recipe.seed)
+        self.assertEqual(recipe.native_range_v2.place.top_m, 600)
+        for bad in (dict(place, top_m=656), dict(place, least_m=601), dict(place, ridges=0),
+                    dict(place, steep=5), dict(place, steep=True), dict(place, more=1), dict(top_m=600)):
+            with self.assertRaisesRegex(world_recipe.RecipeError, 'place'):
+                world_recipe.parse(json.dumps(dict(doc, native_range_v2=dict(place=bad))).encode())
+        with self.assertRaisesRegex(world_recipe.RecipeError, 'not both'):
+            world_recipe.parse(json.dumps(dict(doc, native_range_v2=dict(place=place, ridges=[]))).encode())
+        with self.assertRaisesRegex(world_recipe.RecipeError, 'seed'):
+            world_recipe.parse(json.dumps(dict(doc, seed=None)).encode())
+
     def test_ridges(self):
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
         config = default['native_range_v2']
@@ -755,6 +770,22 @@ class LofotenBake(BakeCase):
         water = {i for n in range(3) for i in words[n:pack['mesh']['water'] * 4:4]}
         self.assertEqual({points[3 * i + 1] for i in water}, {0})
         self.assertEqual(max(pack['ground']), 45000)
+
+    def test_style(self):
+        # A recipe without a seed lays its own range and opens the sea round any coast.
+        pack = self.generate('lofoten-style.json', seed=24)
+        world = world_pack.read_bytes(pack.read_bytes())
+        manifest = json.loads((pack.parent / 'manifest.json').read_text())
+        self.assertEqual((world['seed'], len(world['ground'])), (24, 232 * 232))
+        placed = manifest['world_recipe']['placed_range']
+        # The placed range is a recipe in its own right.
+        recipe = world_recipe.parse(json.dumps(dict(
+            name='kept', version=1, seed=24, native_range_v2=placed)).encode())
+        self.assertGreater(len(recipe.native_range_v2.ridges), 3)
+        self.assertGreater(max(world['ground']), 25000)
+        points, words = world['mesh']['vertices'], world['mesh']['triangles']
+        water = {i for n in range(3) for i in words[n:world['mesh']['water'] * 4:4]}
+        self.assertEqual({points[3 * i + 1] for i in water}, {0})
 
     def test_preview_base(self):
         self.check_pack(self.generate('lofoten.json', '--legacy-terrain'), BASE)

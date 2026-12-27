@@ -59,7 +59,7 @@ static bool read_shape(TerrainRangeShape *shape)
 // Use the same rounded geometry and replay code as a preview on a loaded control pack.
 static bool bake_range(void)
 {
-    enum { LIMIT = 700000, GROUND = (TERRAIN_RANGE_SIDE + 1) / 2 };
+    enum { LIMIT = 800000, GROUND = (TERRAIN_RANGE_SIDE + 1) / 2 };
     _Static_assert(sizeof(BoatVec3) == 12 && sizeof(unsigned short) == 2, "range bake layout");
     uint32_t header[5]; // seed, vertices, triangles, leading water, first structure
     int32_t origin[2];

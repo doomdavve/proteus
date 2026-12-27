@@ -138,9 +138,10 @@ The coast-atlas bake (`--coast-atlas-seed N`, default output `build/archipelago-
 rejections, stage timings and drops in `manifest.json["diagnostics"]` and, when it fails, writes `<output>.failure.json` and
 no bake directory; see [bake and start diagnostics](procedural/README.md#bake-and-start-diagnostics--g5f-2026-11-30).
 
-`--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
-carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough` and `boulders` and `ocean` (`tools/world_recipe.py` validates it strictly;
+`--recipe PATH` (only with `--coast-atlas-seed`) reads a world recipe: a JSON file, for one seed
+(then a mismatch is an error) or without a `seed` for any, with optional inland `relief`, `stamps`,
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough`, `boulders` and
+`ocean` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -177,6 +178,28 @@ manifest). It requires an 8 m shore step and no `native_mountain_v1`. The bake s
   `lofoten-native.json`, rebake `tests/worldgen/lofoten-base/` with `--legacy-terrain` and
   update its digest in `tools/native_terrain.py` and `src/scenery/boat_terrain.c`. The range
   seal in the latter changes with the digest; check first that the writable mask did not.
+
+**Lofoten-style worlds.** [lofoten-style.json](../tools/recipes/lofoten-style.json) has no seed. It gives
+any coast a range, the open sea and Lofoten's colours, rough shores and boulders:
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 24 --shore-step 8 \
+  --recipe tools/recipes/lofoten-style.json --output build/style-24
+./build/wake_velocity --world-pack build/style-24/world.pack
+```
+
+Its `native_range_v2` has a `place` instead of a summit and ridges. The
+[native placer](../src/worldgen/range_place.h) then lays ridges where the writable land is broad, along its
+length, and puts the summit on the broadest. Like every ridge, they leave the water, shoreline and
+settlement shelves alone.
+
+- `top_m` (64..655) is the highest crest. `steep` (0.5..4) is crest height per metre to the nearest
+  shore or shelf, so small islands get low hills.
+- Land too narrow for a crest of `least_m` (16..`top_m`) gets no ridge. `ridges` (1..128) is the most to lay.
+- The manifest's `world_recipe.placed_range` spells out the result as a `summit` and `ridges`. Copy it into
+  a recipe with that seed to change a range by hand.
+
+Saltvik, its cabin and the hand-placed range belong to seed 22 and are not part of the style.
 
 The chase camera sits 5 m up by default in every place (`BOAT_CAMERA_HEIGHT`). In Lofoten, at rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
 on screen only from farther than about 4.3 times its height at rest, or 3.4 times at speed. The long
@@ -836,8 +859,8 @@ can wrap. The names are those `tools/world_pack.py` reports.
   length, beam and mast at most 60, 20 and 30 m; windows and lanterns above 0 and at most 100 m;
   resident period 0.001..86,400 s and pause 0..86,400 s; a repeated service repeats after more than
   0 ticks.
-- Scenery: `scenery` (magic, version 1), `scenery_counts` (vertices 3..700,000, triangles
-  1..700,000, 1 <= water <= bridge <= triangles), `scenery_size` (the payload is 12 bytes per vertex
+- Scenery: `scenery` (magic, version 1), `scenery_counts` (vertices 3..800,000, triangles
+  1..800,000, 1 <= water <= bridge <= triangles), `scenery_size` (the payload is 12 bytes per vertex
   and 16 per triangle, the stream is the rest of the section), `scenery_stream` (it inflates to
   exactly the payload and ends with the section), `scenery_index` (every vertex exists),
   `scenery_water` (the leading water is as counted), `water_span` (no water triangle is wider or
@@ -987,8 +1010,8 @@ a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BA
 | Starts | 32 | the format's choice: one per place |
 | Resident points | 24 | `BoatArchipelagoResident.points` |
 | Id, painted name | 23, 16 characters | `BOAT_SCENE_TEXT`, `BOAT_MODEL_NAME_BYTES` |
-| Triangles | 700,000 | the G0 budget (seeds have up to 661,541) |
-| Vertices | 700,000 | the format's choice (seeds have up to 396,079, always fewer than triangles) |
+| Triangles | 800,000 | plain seeds have up to 661,541; the open sea and boulders of a Lofoten-style world add to that |
+| Vertices | 800,000 | the format's choice (seeds have up to 396,079, always fewer than triangles) |
 | Water triangle span | 64 m | the format's choice: twice the bake's 32 m open-water cell |
 | Deck sea | 1,024 | `BOAT_WORLD_DECK_TRIANGLES` (Skerry Reach has 65, seeds none) |
 | Coordinates | 20,000 m | `BOAT_SCENE_HALF_EXTENT` |
