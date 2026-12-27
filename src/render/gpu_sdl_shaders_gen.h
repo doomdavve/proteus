@@ -92,7 +92,7 @@ static inline const GpuSdlShaderBundleMeta *gpu_sdl_shader_bundle_meta(GpuSdlSha
             "water.vert.spv", 18108u, "water.vert.dxil", 11600u, "water.vert.wgsl", 17696u, "main0",
             "main", "main", "main", 1u, 0u, 0u, 2u },
         [GPU_SDL_SHADER_WATER_FRAG] = { "water.frag", GPU_SDL_STAGE_FRAGMENT, "water.frag.msl",
-            96232u, "water.frag.spv", 82688u, "water.frag.dxil", 37012u, "water.frag.wgsl", 95538u,
+            99174u, "water.frag.spv", 84472u, "water.frag.dxil", 37524u, "water.frag.wgsl", 98921u,
             "main0", "main", "main", "main", 11u, 0u, 0u, 2u },
         [GPU_SDL_SHADER_WAKE_STAMP_VERT] = { "wake_stamp.vert", GPU_SDL_STAGE_VERTEX,
             "wake_stamp.vert.msl", 796u, "wake_stamp.vert.spv", 1216u, "wake_stamp.vert.dxil", 4264u,
@@ -135,8 +135,8 @@ static inline const GpuSdlShaderBundleMeta *gpu_sdl_shader_bundle_meta(GpuSdlSha
             685u, "fixture.frag.spv", 1176u, "fixture.frag.dxil", 4276u, "fixture.frag.wgsl", 570u,
             "main0", "main", "main", "main", 1u, 0u, 0u, 1u },
         [GPU_SDL_SHADER_WATER_PROBE_FRAG] = { "water_probe.frag", GPU_SDL_STAGE_FRAGMENT,
-            "water_probe.frag.msl", 2296u, "water_probe.frag.spv", 6104u, "water_probe.frag.dxil",
-            5848u, "water_probe.frag.wgsl", 3846u, "main0", "main", "main", "main", 0u, 0u, 0u,
+            "water_probe.frag.msl", 2320u, "water_probe.frag.spv", 6156u, "water_probe.frag.dxil",
+            5892u, "water_probe.frag.wgsl", 3879u, "main0", "main", "main", "main", 0u, 0u, 0u,
             1u },
     };
     // clang-format on

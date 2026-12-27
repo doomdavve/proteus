@@ -1,5 +1,41 @@
 # Lighting through the day
 
+## Terrain and the sun road, 2026-12-27
+
+State — Local GPU experiment implemented for generated ocean maps with ground data.
+Open — User review of the transition while driving in Lofoten and cost on other GPUs.
+Done when — The road fades behind ridges and remains visible on open sea at acceptable cost.
+Next — Review the [lighting behaviour](COMMAND_LINE.md) in motion before wider adoption.
+
+The shader reuses the white water texture slot for a static copy of the ground grid
+(about 210 KiB in Lofoten). Only potential highlights trace towards the sun, with up to
+48 filtered samples and early exits for full cover, map edges and height limits.
+The highest sampled slope fades the direct contribution across the sky disc's diameter.
+The 32 m maxima can obscure narrow gaps and the increasing sample spacing can miss
+distant spires. This vertical estimate ignores sideways variation across the disc.
+CPU rendering, moonlight and cloud occlusion remain outside this trial.
+
+On macOS arm64 (M1 Max, Debug, Metal), muted 18:00 captures at simulation starts
+`-1050,0,90`, `0,0,90` and `3400,0,90` lost the road behind terrain. Open sea at
+`5800,0,90` matched the original PNG byte for byte. Inspected Classic at the first
+start and Nordic across hours 17.0–17.2 in 0.05 h increments. Reproduce with
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --demo-idle --start -1050,0,90 --lighting-hour 18 --time 1 --screenshot build/ridge.png
+```
+
+Matched 720-frame muted idle demos at `0,0,90` and hour 18 with `--no-vsync`
+measured 16.593 / 16.590 ms median frame time before / after and 16.754 / 16.706 ms
+at p95. Presentation stayed near 60 Hz and the trial overlapped other tests.
+No GPU timing samples were available, so this cannot isolate the shader cost.
+The Debug build passed. Of 701 full-preset tests, 684 passed in the sandbox and
+all 17 socket failures passed on rerun with local network access. After preserving
+the original wake tint order, rechecked the shader manifest, GPU metadata, Metal
+window and sea validators and the blocked and open captures. Other backends remain
+untested.
+
+### Earlier lighting work
+
 Horizon sunset and moonlit night follow-up, 2026-12-02: implemented locally in the feature
 worktree. Both CPU and GPU skies now draw the sun disc continuously down past the horizon so
 the sea and terrain occlude it directly (with no mid-air gap near world edges) while keeping

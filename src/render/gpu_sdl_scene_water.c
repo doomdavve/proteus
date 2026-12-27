@@ -96,6 +96,7 @@ typedef struct WaterFsUniforms {
     float vessel_shape[4];
     float gust_waves[GPU_SDL_GUST_WAVES][4];
     float glitter_waves[GPU_SDL_GLITTER_WAVES][4];
+    float terrain_rect[4];
 } WaterFsUniforms;
 
 bool gpu_sdl_scene_create_reflection_targets(GpuSdlScene *scene, int width, int height)
@@ -636,6 +637,8 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     fsu.flags_a[2] = waterfront_water ? 1 : 0;
     fsu.flags_a[3] = reflections_active ? 1 : 0;
 
+    if (water_shadows && !frame->boating_basin && scene->terrain_heights && l->moonlight == 0)
+        memcpy(fsu.terrain_rect, scene->terrain_rect, sizeof(fsu.terrain_rect));
     fsu.flags_b[0] = water_shadows ? 1 : 0;
     fsu.flags_b[1] = (water_shadows && far_shadows_active) ? 1 : 0;
     fsu.flags_b[2] = atlas_active ? 1 : 0;
@@ -720,7 +723,8 @@ void gpu_sdl_scene_draw_water(GpuSdlScene *scene, SDL_GPURenderPass *pass,
     SDL_BindGPUVertexSamplers(pass, 0, &vs_bind, 1);
 
     SDL_GPUTextureSamplerBinding fs_binds[11] = {
-        { .texture = white_t, .sampler = dev->nearest_clamp },
+        { .texture = scene->terrain_heights ? scene->terrain_heights->texture : white_t,
+            .sampler = dev->linear_clamp },
         { .texture = refl_t, .sampler = dev->nearest_clamp },
         { .texture = near_sh, .sampler = dev->nearest_clamp },
         { .texture = far_sh, .sampler = dev->nearest_clamp },

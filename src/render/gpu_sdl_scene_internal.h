@@ -185,6 +185,8 @@ struct GpuSdlScene {
     GpuSdlTexture *facade_data_tex;
     GpuSdlTexture *light_clusters_tex;
     GpuSdlTexture *water_atlas_tex;
+    GpuSdlTexture *terrain_heights;
+    float terrain_rect[4];
     GpuSdlTexture *default_nordic_tex;
     GpuSdlTexture *custom_nordic_tex;
 
