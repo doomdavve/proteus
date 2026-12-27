@@ -110,6 +110,7 @@ bool boat_terrain_range_load(
         && !memcmp(bytes + HEADER + TERRAIN_RANGE_COUNT, expected, sizeof(expected));
     if (ok) {
         out->seed = (TerrainSeed) { TERRAIN_RANGE_VERSION, identity->seed };
+        out->shape = &terrain_range_lofoten;
         memcpy(out->writable, bytes + HEADER, TERRAIN_RANGE_COUNT);
     }
     free(bytes);

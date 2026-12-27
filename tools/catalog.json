@@ -20,7 +20,7 @@
 {"name": "building_report", "group": "world", "path": "tools/building_report.py", "about": "Shows how a mapped building was built and how to override it, from buildings.json and the overrides file.", "doc": "docs/BUILDINGS.md", "usage": true, "examples": [{"args": ["--check"], "shows": "Check that every building override names a baked building.", "test": true}, {"args": ["way/164963867"], "shows": "Explains how one building got its family and shape.", "test": true}, {"args": ["--family", "warehouse", "--map", "outer", "--limit", "20"], "shows": "Lists warehouses on the outer map, to pick ones to inspect.", "test": true}]},
 {"name": "coast_atlas", "group": "world", "path": "tools/coast_atlas.py", "about": "Coast-and-capacity atlas: overhead prototype of the invented-coastline generator (G1a).", "doc": "docs/PROCEDURAL_WORLD_PLAN.md", "usage": true, "examples": [{"args": ["--seeds", "5", "--out", "build/examples/coast-atlas"], "shows": "Draws the coastline that seed 5 produces, with capacity figures.", "test": true}]},
 {"name": "coast_navigation", "group": "world", "path": "tools/coast_navigation.py", "about": "Coarse navigation routes over the accepted coast atlas candidates (G2a).", "doc": "docs/PROCEDURAL_WORLD_PLAN.md", "usage": true, "examples": [{"args": ["--seeds", "5", "--overlay", "5", "--out", "build/examples/coast-navigation"], "shows": "Checks that boats can navigate seed 5 and draws the routes over its map."}]},
-{"name": "compile_terrain_range", "group": "world", "path": "tools/compile_terrain_range.py", "about": "Generates the shared Lofoten terrain_bake and native replay data from a recipe.", "usage": true, "examples": [{"args": ["tools/recipes/lofoten.json", "build/examples/terrain_range.h"], "shows": "Generates the mountain range header into build/ to see what a recipe edit changes.", "test": true}]},
+{"name": "compile_terrain_range", "group": "world", "path": "tools/compile_terrain_range.py", "about": "Generates the Lofoten ridges for the game's replay on the original pack from a recipe.", "usage": true, "examples": [{"args": ["tools/recipes/lofoten.json", "build/examples/terrain_range.h"], "shows": "Generates the mountain range header into build/ to see what a recipe edit changes.", "test": true}]},
 {"name": "generate_archipelago", "group": "world", "path": "tools/generate_archipelago.py", "about": "Bakes Skerry Reach, the synthetic archipelago; the checked-in default seed is what normal builds use.", "doc": "docs/PROCEDURAL_WORLD.md", "usage": true, "examples": [{"args": ["--self-test"], "shows": "Runs the generator's built-in geometry checks."}, {"args": ["--seed", "41718", "--output", "build/examples/skerry-41718"], "shows": "Bakes another seed into build/ without touching the shipped world."}]},
 {"name": "map_pack", "group": "world", "path": "tools/map_pack.py", "about": "Writes and checks the scenery packs (assets/geometry/<map>/scenery.bin) the game loads.", "usage": true, "examples": [{"args": ["--self-test"], "shows": "Round-trips a small scenery pack to check the format code.", "test": true}]},
 {"name": "native_terrain", "group": "world", "path": "tools/native_terrain.py", "about": "Native terrain of every atlas bake and the Lofoten replay sidecars; feeds the terrain_bake program.", "usage": true, "examples": [{"args": ["--baseline", "tests/worldgen/lofoten-base/world.pack", "--output", "build/examples/lofoten.terrain"], "shows": "Exports a terrain overlay from the frozen original Lofoten world for replay."}, {"args": ["--range", "--baseline", "tests/worldgen/lofoten-base/world.pack", "--output", "build/examples/range.terrain"], "shows": "Exports the full mountain range overlay, to preview a new skyline."}]},
@@ -91,11 +91,11 @@
 {"name": "catalog.json", "group": "support", "path": "tools/catalog.json", "about": "This catalogue."},
 {"name": "compare_harbour.html", "group": "support", "path": "tools/compare_harbour.html", "about": "Page template used by compare_harbour.py."},
 {"name": "lofoten-native.json", "group": "support", "path": "tools/recipes/lofoten-native.json", "about": "World recipe data."},
+{"name": "lofoten-style.json", "group": "support", "path": "tools/recipes/lofoten-style.json", "about": "World recipe data, for any seed."},
 {"name": "lofoten-tw1.json", "group": "support", "path": "tools/recipes/lofoten-tw1.json", "about": "World recipe data."},
 {"name": "lofoten-tw2.json", "group": "support", "path": "tools/recipes/lofoten-tw2.json", "about": "World recipe data."},
 {"name": "lofoten.json", "group": "support", "path": "tools/recipes/lofoten.json", "about": "World recipe data."},
 {"name": "lofoten_homestead.py", "group": "support", "path": "tools/lofoten_homestead.py", "about": "The cabin, jetty and path south of Saltvik."},
-{"name": "lofoten_ocean.py", "group": "support", "path": "tools/lofoten_ocean.py", "about": "Closes the dressed Lofoten crop using the surrounding atlas."},
 {"name": "music_am1_render.c", "group": "support", "path": "tools/music_am1_render.c", "about": "Offline renderer for music packages; used by a validator."},
 {"name": "music_am1_render.h", "group": "support", "path": "tools/music_am1_render.h", "about": "Header of music_am1_render.c."},
 {"name": "outer_dressing.py", "group": "support", "path": "tools/outer_dressing.py", "about": "Buildings, landmarks and trees for the outer map; used by prepare_outer_map.py."},
@@ -106,6 +106,7 @@
 {"name": "plugin_tools_README.txt", "group": "support", "path": "tools/plugin_tools_README.txt", "about": "Readme shipped with the plugin authoring tools."},
 {"name": "plugin_workspace.py", "group": "support", "path": "tools/plugin_workspace.py", "about": "Agent workspace scaffolding written by plugin_author.py init."},
 {"name": "prepare_bridge.py", "group": "support", "path": "tools/prepare_bridge.py", "about": "Authored Älvsborgsbron blockout for the river crop."},
+{"name": "range_place.py", "group": "support", "path": "tools/range_place.py", "about": "Lays a mountain range over any coast with the native placer, for the atlas bake."},
 {"name": "review_sdl_host.c", "group": "support", "path": "tools/review_sdl_host.c", "about": "Shared SDL GPU host helper for review tools."},
 {"name": "review_sdl_host.h", "group": "support", "path": "tools/review_sdl_host.h", "about": "Header of review_sdl_host.c."},
 {"name": "route_search.py", "group": "support", "path": "tools/route_search.py", "about": "Loads the native route search and voyage planning (src/core/boat_route_*.c) for the atlas voyages."},
@@ -113,6 +114,7 @@
 {"name": "site_ground.py", "group": "support", "path": "tools/site_ground.py", "about": "The native site geometry (src/worldgen/site_ground.c) for the settlement planner."},
 {"name": "water_mesh.py", "group": "support", "path": "tools/water_mesh.py", "about": "The native water mesh, its checks and point queries (src/worldgen/water_*.c) for the world bakes."},
 {"name": "world_boulders.py", "group": "support", "path": "tools/world_boulders.py", "about": "Boulders at the waterline of a world recipe."},
+{"name": "world_ocean.py", "group": "support", "path": "tools/world_ocean.py", "about": "Closes a dressed crop with open sea, using the surrounding atlas."},
 {"name": "world_recipe.py", "group": "support", "path": "tools/world_recipe.py", "about": "Per-world recipe files for the atlas bake."},
-{"name": "worldgen.py", "group": "support", "path": "tools/worldgen.py", "about": "Loads the native world generation library for water_mesh.py and site_ground.py."}
+{"name": "worldgen.py", "group": "support", "path": "tools/worldgen.py", "about": "Loads the native world generation library for water_mesh.py, site_ground.py and range_place.py."}
 ]

@@ -17,7 +17,6 @@ static const BoatWorldDefinition test_river_definition = { .id = TEST_RIVER,
     .current_center = -12,
     .wake_offset = { -140, -220 },
     .camera_distance = 12,
-    .camera_height = 6,
     .far_plane = 2200,
     .particle_water = { 45, 79, 104, 255 } };
 

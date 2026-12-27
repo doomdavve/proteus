@@ -67,13 +67,16 @@ static int seams(void)
     // Range replay must also reject a late structure sharing the summit, after
     // both incident terrain faces have already been staged.
     static TerrainRangeScratch scratch;
-    static TerrainRange range = { .seed = { 2, 22 } };
+    static TerrainRange range = { .seed = { 2, 22 }, .shape = &terrain_range_lofoten };
     static unsigned short full[188 * 188];
     range.writable[205 * TERRAIN_RANGE_SIDE + 129] = 1;
     TerrainMesh large = { points, 6, faces, 5, 1, 4, full, 188, 188, -592, -2688, 32 };
     faces[4].vertices[0] = 0;
     CHECK(!terrain_mesh_apply_range(&large, &range, &scratch));
     faces[4].vertices[0] = 2;
+    large.x0 += 8; // Off the 16 m grid.
+    CHECK(!terrain_mesh_apply_range(&large, &range, &scratch));
+    large.x0 -= 8;
     --large.rows;
     CHECK(!terrain_mesh_apply_range(&large, &range, &scratch));
     CHECK(points[0].y == 1 && faces[1].color.r == 1 && !full[102 * 188 + 64]);
@@ -193,7 +196,7 @@ static int compare_range(
     }
     TerrainField field = { SIDE, SIDE, -592, -2688, 16, 16, heights, COUNT, range->writable, COUNT,
         output, COUNT };
-    CHECK(terrain_range(&field, range->seed));
+    CHECK(terrain_range(&field, range->seed, range->shape));
     for (int k = 0; k < COUNT; ++k) {
         if (!range->writable[k])
             continue;

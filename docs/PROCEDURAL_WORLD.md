@@ -138,9 +138,10 @@ The coast-atlas bake (`--coast-atlas-seed N`, default output `build/archipelago-
 rejections, stage timings and drops in `manifest.json["diagnostics"]` and, when it fails, writes `<output>.failure.json` and
 no bake directory; see [bake and start diagnostics](procedural/README.md#bake-and-start-diagnostics--g5f-2026-11-30).
 
-`--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
-carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough` and `boulders` (`tools/world_recipe.py` validates it strictly;
+`--recipe PATH` (only with `--coast-atlas-seed`) reads a world recipe: a JSON file, for one seed
+(then a mismatch is an error) or without a `seed` for any, with optional inland `relief`, `stamps`,
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough`, `boulders` and
+`ocean` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -154,7 +155,9 @@ when comparing with the shipped bakes: the bake function's own default is 16.
 directly from the registered pack. The scene and ground already include the v2 terrain.
 Ordinary loads use the registered water atlas and report no terrain overlay.
 The [default recipe](../tools/recipes/lofoten.json) defines `native_range_v2`.
-It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
+It works with any seed, but its points are placed on that seed's own map (`bounds_simulation_xz` in the
+manifest). It requires an 8 m shore step and no `native_mountain_v1`. The bake sends the ridges to
+`terrain_bake`, so a changed recipe needs no rebuild.
 
 - `summit` places the trial profile at an in-crop `at` point on the 16 m grid.
   `radius_m` is an integer from 32 to 3000 and `height_m` is in 1..655.35.
@@ -176,13 +179,34 @@ It requires seed 22, an 8 m shore step and no `native_mountain_v1`.
   update its digest in `tools/native_terrain.py` and `src/scenery/boat_terrain.c`. The range
   seal in the latter changes with the digest; check first that the writable mask did not.
 
-Lofoten's chase camera sits 5 m up by default (`wake_world_camera_height`), against 6 m elsewhere on
-mapped water. At rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
+**Lofoten-style worlds.** [lofoten-style.json](../tools/recipes/lofoten-style.json) has no seed. It gives
+any coast a range, the open sea and Lofoten's colours, rough shores and boulders:
+
+```sh
+python3 tools/generate_archipelago.py --coast-atlas-seed 24 --shore-step 8 \
+  --recipe tools/recipes/lofoten-style.json --output build/style-24
+./build/wake_velocity --world-pack build/style-24/world.pack
+```
+
+Its `native_range_v2` has a `place` instead of a summit and ridges. The
+[native placer](../src/worldgen/range_place.h) then lays ridges where the writable land is broad, along its
+length, and puts the summit on the broadest. Like every ridge, they leave the water, shoreline and
+settlement shelves alone.
+
+- `top_m` (64..655) is the highest crest. `steep` (0.5..4) is crest height per metre to the nearest
+  shore or shelf, so small islands get low hills.
+- Land too narrow for a crest of `least_m` (16..`top_m`) gets no ridge. `ridges` (1..128) is the most to lay.
+- The manifest's `world_recipe.placed_range` spells out the result as a `summit` and `ridges`. Copy it into
+  a recipe with that seed to change a range by hand.
+
+Saltvik, its cabin and the hand-placed range belong to seed 22 and are not part of the style.
+
+The chase camera sits 5 m up by default in every place (`BOAT_CAMERA_HEIGHT`). In Lofoten, at rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
 on screen only from farther than about 4.3 times its height at rest, or 3.4 times at speed. The long
 Grodan keeps its own higher camera.
 
 `"homestead": true` adds [the cabin](../tools/lofoten_homestead.py) above the cove south of
-Saltvik, with its jetty, path, bench and flagpole. It requires `native_range_v2`. `--no-homestead` bakes the
+Saltvik, with its jetty, path, bench and flagpole. Like `"saltvik": true`, it requires seed 22 and `native_range_v2`. `--no-homestead` bakes the
 world without it for comparisons, and `--no-saltvik` and `--legacy-terrain` leave it out too.
 
 **Slopes.** The GPU renderer draws the land of a world with an ocean perimeter (Lofoten) with a
@@ -194,10 +218,10 @@ pixel. The lowest metres are bare rock with a dark tide band, lower on flat beac
 They are GPU instances, so they add nothing to the pack or its 700k-triangle budget. The CPU
 renderer shows the plain land colours and no birches.
 
-Edit the default recipe and rebuild `terrain_bake` for the bake or `wake_velocity`
-for runtime replay. CMake [generates](../tools/compile_terrain_range.py) a shared C
-header in the build tree. The game requires no recipe files. A bake using another
-recipe path must match the helper's compiled range parameters. All atlas
+A bake reads its ridges from the recipe. Only the game's `--terrain-patch` replay on the
+original pack has ridges compiled in: CMake [generates](../tools/compile_terrain_range.py)
+them from the default recipe, so rebuild `wake_velocity` for that after an edit. The game
+requires no recipe files. All atlas
 bakes and both sidecar exporters use `build/terrain_bake` by default. For another
 build tree, set `PROTEUS_TERRAIN_BAKE` to the absolute path of that executable.
 Rebuild the helper from the same checkout as the Python tools. Their local streams
@@ -281,24 +305,24 @@ The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worl
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
 little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,
 vertex count, triangle count, leading water count and first structure index as five u32s,
-then the normalized range SHA-256 (64 lowercase ASCII hex digits), the v2 mask,
+the map's origin X/Z, the recipe's summit and ridges (`range_shape`), the v2 mask,
 uncompressed scenery payload and 188 × 188 u16 ground samples.
 The helper returns the revised payload and ground samples. These feed `scenery.bin`,
 `life.h` and the validated `world.pack`. Neither the bake nor the resulting world
 requires a preview sidecar or an older pack. The manifest records the effective
 `world_recipe.native_range_v2` boolean and the input recipe hash.
 
-**Ocean perimeter.** The [outer ocean pass](../tools/lofoten_ocean.py) extends only the default
-Saltvik bake after planning voyages and raising the range. It stitches the
+**Ocean perimeter.** The [outer ocean pass](../tools/world_ocean.py) extends a bake whose recipe has
+`"ocean": true`, after planning voyages and raising any range. It stitches the
 existing mesh to 384 m of tapering atlas relief at 32 m spacing, then adds a
-320 m open water band on every side. The resulting 232 × 232 ground grid
+320 m open water band on every side. For Lofoten the resulting 232 × 232 ground grid
 covers simulation X from −1296 to 6096 and Z from −3392 to 4000. The inner
 terrain, water triangles and navigation routes retain their coordinates.
 
-The loader recognises the extended grid by its dimensions, origin and 32 m
-spacing together with seed 22 and recipe 7. Earlier crops and other maps keep
+The loader recognises the extended grid by its dimensions and 32 m spacing
+together with recipe 7, whatever the seed. Bakes without the pass and other maps keep
 their existing boundaries. The navigable area ends at a rounded square centred
-on (2400, 304), 96 m inside the crop with 192 m corner radii. That leaves
+on the grid (for Lofoten (2400, 304)), 96 m inside the crop with 192 m corner radii. That leaves
 224 m of open water along each straight inside the line. The CPU and GPU draw
 a separate sea surface out to the horizon. It supplies no navigation data.
 
@@ -835,8 +859,8 @@ can wrap. The names are those `tools/world_pack.py` reports.
   length, beam and mast at most 60, 20 and 30 m; windows and lanterns above 0 and at most 100 m;
   resident period 0.001..86,400 s and pause 0..86,400 s; a repeated service repeats after more than
   0 ticks.
-- Scenery: `scenery` (magic, version 1), `scenery_counts` (vertices 3..700,000, triangles
-  1..700,000, 1 <= water <= bridge <= triangles), `scenery_size` (the payload is 12 bytes per vertex
+- Scenery: `scenery` (magic, version 1), `scenery_counts` (vertices 3..800,000, triangles
+  1..800,000, 1 <= water <= bridge <= triangles), `scenery_size` (the payload is 12 bytes per vertex
   and 16 per triangle, the stream is the rest of the section), `scenery_stream` (it inflates to
   exactly the payload and ends with the section), `scenery_index` (every vertex exists),
   `scenery_water` (the leading water is as counted), `water_span` (no water triangle is wider or
@@ -930,7 +954,8 @@ water in one collision cell or the services' path pieces.
 ### World registry
 
 `assets/worlds/worlds.txt` lists the worlds the native game offers, one per line in the title's order,
-as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. The
+as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`, with an optional `| plugins/PACKAGE` for a
+world with adaptive music of its own (`--world-pack` files have none); `#` starts a comment line. The
 repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, baked from
 `tools/recipes/lofoten.json` with the recipe command under
 [Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its
@@ -985,8 +1010,8 @@ a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BA
 | Starts | 32 | the format's choice: one per place |
 | Resident points | 24 | `BoatArchipelagoResident.points` |
 | Id, painted name | 23, 16 characters | `BOAT_SCENE_TEXT`, `BOAT_MODEL_NAME_BYTES` |
-| Triangles | 700,000 | the G0 budget (seeds have up to 661,541) |
-| Vertices | 700,000 | the format's choice (seeds have up to 396,079, always fewer than triangles) |
+| Triangles | 800,000 | plain seeds have up to 661,541; the open sea and boulders of a Lofoten-style world add to that |
+| Vertices | 800,000 | the format's choice (seeds have up to 396,079, always fewer than triangles) |
 | Water triangle span | 64 m | the format's choice: twice the bake's 32 m open-water cell |
 | Deck sea | 1,024 | `BOAT_WORLD_DECK_TRIANGLES` (Skerry Reach has 65, seeds none) |
 | Coordinates | 20,000 m | `BOAT_SCENE_HALF_EXTENT` |

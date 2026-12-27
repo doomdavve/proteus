@@ -3,7 +3,7 @@
 
 #include "worldgen/terrain_atlas.h"
 
-enum { SURFACE_LIMIT = 700000, SURFACE_SHORE = 8 };
+enum { SURFACE_LIMIT = 800000, SURFACE_SHORE = 8 };
 
 typedef struct {
     double below, within, tone;

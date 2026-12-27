@@ -1206,10 +1206,10 @@ def main():
     parser.add_argument("--shore-step", type=int, choices=(8, 16), default=8,
                         help="Shore lattice in metres for --coast-atlas-seed (default 8)")
     parser.add_argument("--recipe", type=Path, metavar="PATH",
-                        help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); its seed "
+                        help="With --coast-atlas-seed: world recipe JSON (tools/recipes/); a seed in it "
                              "must match")
     parser.add_argument("--no-saltvik", action="store_true",
-                        help="Keep the original Saltvik buildings, without the homestead, for "
+                        help="Keep the original Saltvik buildings, without the homestead or the open sea, for "
                              "terrain replay comparisons")
     parser.add_argument("--no-homestead", action="store_true",
                         help="Leave out the cabin and jetty south of Saltvik, for comparisons")
@@ -1249,6 +1249,8 @@ def main():
                 recipe = world_recipe.load(args.recipe)
             except world_recipe.RecipeError as error:
                 parser.error(str(error))
+            if recipe.seed is None:
+                recipe = replace(recipe, seed=args.coast_atlas_seed)
             if recipe.seed != args.coast_atlas_seed:
                 parser.error(f'recipe {recipe.name} is for seed {recipe.seed}, '
                              f'not --coast-atlas-seed {args.coast_atlas_seed}')
@@ -1257,7 +1259,7 @@ def main():
             if args.no_saltvik:
                 if not recipe.saltvik:
                     parser.error('--no-saltvik requires a recipe with saltvik enabled')
-                recipe = replace(recipe, saltvik=False, homestead=False)
+                recipe = replace(recipe, saltvik=False, homestead=False, ocean=False)
             if args.no_homestead:
                 if not recipe.homestead:
                     parser.error('--no-homestead requires a recipe with homestead enabled')
@@ -1265,7 +1267,8 @@ def main():
             if args.legacy_terrain:
                 if not recipe.native_range_v2:
                     parser.error('--legacy-terrain requires a native_range_v2 recipe')
-                recipe = replace(recipe, native_range_v2=None, saltvik=False, homestead=False)
+                recipe = replace(recipe, native_range_v2=None, saltvik=False, homestead=False,
+                                 ocean=False)
         output = args.output if args.output != ROOT/"assets/geometry/archipelago" else \
             ROOT/"build/archipelago-pilot"
         result = atlas_bake.bake(args.coast_atlas_seed, output, args.shore_step,

@@ -48,7 +48,7 @@ class AtlasTerrain(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ground above 655.35 m'):
             world.shaped_heights()
         with self.assertRaisesRegex(ValueError, 'expected the Lofoten range grid'):
-            native_terrain.check_range(world)
+            native_terrain.range_sidecar(world, None)
 
     def land_map(self, terrain):
         """Heights and crossings on the finished mesh against a search of the triangles nearby."""

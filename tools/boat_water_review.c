@@ -517,7 +517,7 @@ static int lighting_qualify(const char *prefix, bool waves, int samples, const R
     BoatColor pixels[320 * 200];
     const BoatCamera camera = route
         ? (BoatCamera) { .distance = test_location(route->location)->camera_distance,
-              .height = test_location(route->location)->camera_height }
+              .height = BOAT_CAMERA_HEIGHT }
         : (BoatCamera) { .distance = 26, .height = 16 };
     char fixed_state[1024] = "", cycle_state[1024] = "";
     const char *error = NULL;
@@ -1195,7 +1195,7 @@ static int benchmark(const char *prefix, bool waves, bool aa, const Route *route
     const BoatCamera camera = stress
         ? (BoatCamera) { .distance = 26, .height = 16 }
         : (BoatCamera) { .distance = test_location(route->location)->camera_distance,
-              .height = test_location(route->location)->camera_height };
+              .height = BOAT_CAMERA_HEIGHT };
 
     int tick = stress ? (int)stress_fixture.fleet.state.tick : 0;
     size_t destination = 0;

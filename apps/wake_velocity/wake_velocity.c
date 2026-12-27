@@ -186,7 +186,7 @@ static void usage(void)
 
     cli_usage_section(stdout, "CAMERA AND DISPLAY");
     cli_usage_line(stdout, "--camera-distance N", "8..48 (default 20; outer 12)");
-    cli_usage_line(stdout, "--camera-height N", "4..36 (default 14; outer 6, Lofoten 5)");
+    cli_usage_line(stdout, "--camera-height N", "4..36 (default 5)");
     cli_usage_line(stdout, "--fixed-fov", "Hold the 55-degree view instead of widening with speed");
     cli_usage_line(
         stdout, "--radio voice|captions|off", "Pip's radio (default voice with captions)");
@@ -1507,14 +1507,12 @@ static int study(int argc, char **argv)
     if (course || ghost_path)
         player_wake = false; // Courses and replays never use the legacy trail.
     BoatCamera camera_default
-        = { .distance = location->camera_distance, .height = location->camera_height };
+        = { .distance = location->camera_distance, .height = BOAT_CAMERA_HEIGHT };
     if (skin == BOAT_SKIN_GRODAN && !connect_to) {
         // The 15 m Grodan needs the camera clear of its stern and high enough to see over it.
         camera_default.distance += 12;
         camera_default.height += 4;
-    } else if (pack_world)
-        camera_default.height
-            = wake_world_camera_height(world_id, world_file, camera_default.height);
+    }
     camera_default.fixed_fov = camera_settings.fixed_fov;
     if (!camera_distance_set)
         camera_settings.distance = camera_default.distance;
@@ -1738,7 +1736,7 @@ static int study(int argc, char **argv)
         location = session.world.definition;
         waves = wake_room.client.accept.waves;
         camera_default.distance = location->camera_distance;
-        camera_default.height = location->camera_height;
+        camera_default.height = BOAT_CAMERA_HEIGHT;
         if (!camera_distance_set)
             camera_settings.distance = camera_default.distance;
         if (!camera_height_set)
@@ -2040,7 +2038,7 @@ static int study(int argc, char **argv)
             active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
             false);
     } else if (pack_world) {
-        world_music = load_music(wake_world_music_package(world_id, world_file));
+        world_music = load_music(wake_world_music());
         if (world_music)
             wake_music_set_session_music(&wake_music, world_music, 1, false);
     }

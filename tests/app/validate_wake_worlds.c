@@ -57,7 +57,7 @@ static int parsing(void)
     CHECK(!wake_worlds_find(&w, ""));
     // A bad line costs only itself.
     w = parsed("a|A|a.pack|X\nbad\nb|B|b.pack|X\nworse|\n");
-    CHECK(w.count == 2 && w.problems == 2 && strstr(w.problem, "line 2 does not have four"));
+    CHECK(w.count == 2 && w.problems == 2 && strstr(w.problem, "line 2 is not id"));
     static const char zero[] = "a|A|a\0.pack|X";
     wake_worlds_parse(&w, zero, sizeof(zero) - 1);
     CHECK(!w.count && strstr(w.problem, "zero byte"));
@@ -66,9 +66,16 @@ static int parsing(void)
 
 static int bad_lines(void)
 {
-    CHECK(bad("a", "four fields"));
-    CHECK(bad("a|A|a.pack", "four fields"));
-    CHECK(bad("a|A|a.pack|X|Y", "four fields"));
+    CHECK(bad("a", "is not id"));
+    CHECK(bad("a|A|a.pack", "is not id"));
+    CHECK(bad("a|A|a.pack|X|plugins/a|Y", "is not id"));
+    CHECK(bad("a|A|a.pack|X|", "music is empty"));
+    const char *const music[] = { "Y", "plugins/", "plugins/../a", "plugins/A", "/plugins/a" };
+    for (size_t i = 0; i < sizeof(music) / sizeof(music[0]); ++i) {
+        char with[64];
+        snprintf(with, sizeof(with), "a|A|a.pack|X|%s", music[i]);
+        CHECK(bad(with, "music is not"));
+    }
     CHECK(bad("|A|a.pack|X", "id is empty"));
     CHECK(bad("a| |a.pack|X", "name is empty"));
     CHECK(bad("a|A||X", "path is empty"));
@@ -392,28 +399,17 @@ static int named_file(void)
 
 static int music_package(void)
 {
-    const char *fjords = "plugins/music-fjords";
-    CHECK(wake_world_music_package("lofoten", NULL)
-        && !strcmp(wake_world_music_package("lofoten", NULL), fjords));
-    CHECK(wake_world_music_package("lofoten-tw2", NULL)
-        && !strcmp(wake_world_music_package("lofoten-tw2", NULL), fjords));
-    CHECK(wake_world_music_package(NULL, "build/tw2b/lofoten/world.pack")
-        && !strcmp(wake_world_music_package(NULL, "build/tw2b/lofoten/world.pack"), fjords));
-    CHECK(wake_world_music_package(NULL, "worlds/Lofoten.pack")
-        && !strcmp(wake_world_music_package(NULL, "worlds/Lofoten.pack"), fjords));
-    CHECK(!wake_world_music_package("s24", NULL));
-    CHECK(!wake_world_music_package("lofotenish", NULL));
-    CHECK(!wake_world_music_package(NULL, "worlds/a.pack"));
-    CHECK(!wake_world_music_package(NULL, NULL));
-    return 0;
-}
-
-static int camera_height(void)
-{
-    CHECK(wake_world_camera_height("lofoten", NULL, 6) == 5);
-    CHECK(wake_world_camera_height(NULL, "build/tw2b/lofoten/world.pack", 6) == 5);
-    CHECK(wake_world_camera_height("s24", NULL, 6) == 6);
-    CHECK(wake_world_camera_height(NULL, "worlds/a.pack", 6) == 6);
+    WakeWorlds w = parsed("a|A|a.pack|X| plugins/music-fjords \nb|B|b.pack|X");
+    CHECK(w.count == 2 && !w.problems);
+    CHECK(!strcmp(w.worlds[0].music, "plugins/music-fjords") && !w.worlds[1].music[0]);
+    CHECK(!wake_world_music());
+    CHECK(enter(&w.worlds[0], "a"));
+    CHECK(wake_world_music() && !strcmp(wake_world_music(), "plugins/music-fjords"));
+    CHECK(enter(&w.worlds[1], "b") && !wake_world_music());
+    // The registry alone decides: the name of a file says nothing.
+    WakeWorld file = wake_world_file();
+    CHECK(enter(&file, "a") && !wake_world_music());
+    CHECK(wake_world_leave() && clean() && !wake_world_music());
     return 0;
 }
 
@@ -422,7 +418,7 @@ int main(int argc, char **argv)
     static const TestCase cases[] = { TEST_CASE(parsing), TEST_CASE(bad_lines),
         TEST_CASE(conflicts), TEST_CASE(packs_are_checked), TEST_CASE(modes), TEST_CASE(reenter),
         TEST_CASE(switching), TEST_CASE(refused_leave), TEST_CASE(failed_load),
-        TEST_CASE(named_file), TEST_CASE(music_package), TEST_CASE(camera_height) };
+        TEST_CASE(named_file), TEST_CASE(music_package) };
     if (argc < 2)
         return 2;
     snprintf(fixtures, sizeof(fixtures), "%s/", argv[1]);

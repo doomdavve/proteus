@@ -68,10 +68,15 @@ class RegistryTest(unittest.TestCase):
     def test_bad_registry(self):
         (self.assets / registry.REGISTRY).unlink()
         self.refused("worlds.txt")
-        for line in ("a", "a|A|a.pack", "a|A|a.pack|X|Y", "A|A|a.pack|X", "a||a.pack|X",
+        for line in ("a", "a|A|a.pack", "a|A|a.pack|X|Y", "a|A|a.pack|X|", "a|A|a.pack|X|plugins/music-fjords|Y",
+                     "a|A|a.pack|X|plugins/../x", "A|A|a.pack|X", "a||a.pack|X",
                      "a|a|a.pack|X", "a" * 24 + "|A|a.pack|X", "a|A|worlds\\a.pack|X"):
             self.write(line + "\n")
             self.refused("line 1 is not id")
+        self.write("a|A|worlds/a.pack|X|plugins/music-none\n")
+        self.refused("line 1: plugins/music-none is not a music package")
+        self.write("a|A|worlds/a.pack|X|plugins/music-fjords\n")
+        self.assertEqual(self.install(), ["a"])
         for path in ("../a.pack", "/a.pack", "worlds//a.pack", "./a.pack", "worlds/.x", "worlds/"):
             self.write(f"a|A|{path}|X\n")
             self.refused("leaves the assets directory")

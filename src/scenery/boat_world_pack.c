@@ -32,8 +32,8 @@ enum {
     HASH_AT = 64,
     SCENERY_HEADER = 32,
     SCENERY_MAGIC = 0x4E435350,
-    MOST_VERTICES = 700000,
-    MOST_TRIANGLES = 700000,
+    MOST_VERTICES = 800000,
+    MOST_TRIANGLES = 800000,
     GROUND_SIDE = 1250,
     LIFE_FLAGS = 31,
     RESIDENT_POINTS = 24
@@ -1109,14 +1109,14 @@ static void fill_map(Reader *r, BoatWorldPack *pack, const SceneryCounts *c, con
     pack->map = (BoatMapDescription) {
         .mesh = &pack->water, .bridge_first_triangle = c->water, .generated = &pack->world
     };
-    // Seed 22 revision 7 also has earlier crops. Only the extended Lofoten grid
-    // provides the surveyed 320 m band. Do not opt old packs in by name.
+    // tools/world_ocean.py adds 384 m of tapering land and a 320 m band of open water to each side
+    // of the 188 x 188 crop. No other bake has this grid. The limit runs 96 m inside its edge.
     const BoatGeneratedGround *g = &pack->world.ground;
     const BoatGeneratedIdentity *id = &pack->world.identity;
-    if (id->seed_set && id->seed == 22 && id->recipe == 7 && g->columns == 232 && g->rows == 232
-        && g->step == 32 && g->x0 == -1296 && g->z0 == -3392) {
-        static const BoatOceanLimit ocean = { { 2400, 304 }, 3600, 192, 96 };
-        pack->map.ocean = &ocean;
+    if (id->seed_set && id->recipe == 7 && g->columns == 232 && g->rows == 232 && g->step == 32) {
+        const float half = 16.0f * 231;
+        pack->ocean = (BoatOceanLimit) { { g->x0 + half, g->z0 + half }, half - 96, 192, 96 };
+        pack->map.ocean = &pack->ocean;
     }
     pack->surface
         = (BoatMapDescription) { .mesh = &pack->surface_mesh, .bridge_first_triangle = drawn };

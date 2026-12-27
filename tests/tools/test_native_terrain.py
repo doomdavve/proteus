@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zlib
@@ -136,7 +137,8 @@ class NativeTerrain(unittest.TestCase):
         mesh = struct.pack('<9f3I4B', -1472, 1, 592, -1456, 2, 592, -1472, 2, 576,
                            0, 1, 2, 1, 2, 3, 4)
         config = world_recipe.load(RECIPES / 'lofoten.json').native_range_v2
-        header = struct.pack('<4s5I', b'RNG2', 22, 3, 1, 0, 1) + config.digest().encode()
+        start = struct.pack('=4s5I2i', b'RNG2', 22, 3, 1, 0, 1, -592, -2688)
+        header = start + native.range_shape(config)
         data = header + mask + mesh + bytes(188**2 * 2)
         out = self.stream(data, True)
         self.assertEqual(struct.unpack_from('<f', out, 4), (590,))
@@ -145,7 +147,11 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(out[51], 4)
         self.assertEqual(struct.unpack_from('<H', out, 52 + 2 * (102 * 188 + 64)), (59000,))
         for bad in (data[:-1], data + b'!', data[:8] + bytes(4) + data[12:],
-                    data[:24] + bytes(64) + data[len(header):],
+                    data[:24] + struct.pack('=i', -584) + data[28:],      # off the 16 m grid
+                    data[:44] + bytes(4) + data[48:],                     # no ridges
+                    data[:44] + struct.pack('=i', 129) + data[48:],
+                    data[:52] + struct.pack('=i', 2) + data[56:],         # neither axis
+                    data[:56] + struct.pack('=d', math.nan) + data[64:],
                     header + b'\x02' + data[len(header) + 1:]):
             self.stream(bad)
 
@@ -187,20 +193,43 @@ class NativeTerrain(unittest.TestCase):
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
         config = default['native_range_v2']
         self.assertEqual(config['summit'], peak)
-        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True, homestead=True), default)
+        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True, homestead=True,
+                              ocean=True), default)
         for bad in (dict(default, saltvik=1), dict(candidate, saltvik=True)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'saltvik'):
                 world_recipe.parse(json.dumps(bad).encode())
+        with self.assertRaisesRegex(world_recipe.RecipeError, 'ocean'):
+            world_recipe.parse(json.dumps(dict(default, ocean=1)).encode())
         for bad in (dict(default, homestead=1), dict(candidate, homestead=True)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'homestead'):
                 world_recipe.parse(json.dumps(bad).encode())
-        for bad in (dict(default, seed=23), dict(default, native_mountain_v1=peak),
+        other = dict(candidate, seed=24, native_range_v2=config)
+        self.assertEqual(world_recipe.parse(json.dumps(other).encode()).seed, 24)
+        for key in ('saltvik', 'homestead'):
+            with self.assertRaisesRegex(world_recipe.RecipeError, f'{key} .*seed 22'):
+                world_recipe.parse(json.dumps(dict(other, **{key: True})).encode())
+        for bad in (dict(default, native_mountain_v1=peak),
                     dict(default, native_range_v2=True), dict(default, native_range_v2=False)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'native_range_v2'):
                 world_recipe.parse(json.dumps(bad).encode())
         for bad in (None, {}, dict(peak, at=[1, 2]), dict(peak, radius_m=800), dict(peak, noise=1)):
             with self.assertRaises(world_recipe.RecipeError):
                 world_recipe.parse(json.dumps(dict(candidate, native_mountain_v1=bad)).encode())
+
+    def test_place(self):
+        place = dict(top_m=600, least_m=90, ridges=24, steep=1.7)
+        doc = dict(name='any', version=1, native_range_v2=dict(place=place))
+        recipe = world_recipe.parse(json.dumps(doc).encode())
+        self.assertIsNone(recipe.seed)
+        self.assertEqual(recipe.native_range_v2.place.top_m, 600)
+        for bad in (dict(place, top_m=656), dict(place, least_m=601), dict(place, ridges=0),
+                    dict(place, steep=5), dict(place, steep=True), dict(place, more=1), dict(top_m=600)):
+            with self.assertRaisesRegex(world_recipe.RecipeError, 'place'):
+                world_recipe.parse(json.dumps(dict(doc, native_range_v2=dict(place=bad))).encode())
+        with self.assertRaisesRegex(world_recipe.RecipeError, 'not both'):
+            world_recipe.parse(json.dumps(dict(doc, native_range_v2=dict(place=place, ridges=[]))).encode())
+        with self.assertRaisesRegex(world_recipe.RecipeError, 'seed'):
+            world_recipe.parse(json.dumps(dict(doc, seed=None)).encode())
 
     def test_ridges(self):
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
@@ -216,24 +245,38 @@ class NativeTerrain(unittest.TestCase):
         self.assertEqual(len(original.ridges), 24)
         self.assertEqual(original.ridges[0].knots[0], (1824, -2192, 0))
         changed = parse(dict(config, ridges=[dict(ridge, negative=2.5)]))
-        self.assertNotEqual(changed.digest(), original.digest())
         header = compile_terrain_range.header(changed)
+        self.assertNotEqual(header, compile_terrain_range.header(original))
         self.assertIn('{ true, 2.5, 1.25,', header)
         self.assertIn('{ -2192, 1824, 0 }', header)
         self.assertEqual(header, compile_terrain_range.header(changed))
         massif = parse(dict(config, ridges=[dict(ridge, top_m=72)]))
         sharp = parse(dict(config, ridges=[ridge]))
         self.assertEqual((massif.ridges[0].top_m, sharp.ridges[0].top_m), (72, 0))
-        self.assertNotEqual(massif.digest(), sharp.digest())
         whaleback = parse(dict(config, ridges=[dict(ridge, round_m=300)]))
         self.assertEqual((whaleback.ridges[0].round_m, sharp.ridges[0].round_m), (300, 0))
         self.assertIn('}, 0, 300.0 },', compile_terrain_range.header(whaleback))
-        self.assertEqual(len({r.digest() for r in (massif, sharp, whaleback)}), 3)
+        for encode in (compile_terrain_range.header, native.range_shape):
+            self.assertEqual(len({encode(r) for r in (massif, sharp, whaleback)}), 3)
+        self.assertEqual(len(native.range_shape(original)), 20 + 24 * 156)
+
+        # Only a world's bounds tell whether a point is on its map. The zero ends may lie outside.
+        def check(value, bounds=(-592, -2688, 5392, 3296)):
+            recipe = world_recipe.parse(json.dumps(dict(default, native_range_v2=value)).encode())
+            world_recipe.check_stamps(SimpleNamespace(
+                recipe=replace(recipe, stamps=()), bounds=bounds))
+
+        check(config)
+        check(dict(config, ridges=[ridge]), (-592, -1904, 5392, 3296))
+        for bounds, name in (((1500, -2688, 5392, 3296), 'summit'),
+                             ((-592, -1900, 5392, 3296), r'ridges\[0\].knots\[1\]')):
+            with self.assertRaisesRegex(SystemExit, f'native_range_v2.{name}.* outside the map'):
+                check(dict(config, ridges=[ridge]), bounds)
 
         invalid = [None, {}, dict(config, extra=True), dict(config, ridges=[]),
                    dict(config, ridges=[ridge] * 129)]
         for bad in (dict(summit, at=[0, 1]), dict(summit, radius_m=400.5),
-                    dict(summit, at=[0, -2752]), dict(summit, height_m=656)):
+                    dict(summit, height_m=656)):
             invalid.append(dict(config, summit=bad))
         bad_ridges = [dict(ridge, axis='y'), dict(ridge, positive=0), dict(ridge, negative=-1),
                       dict(ridge, positive=True), dict(ridge, extra=True), dict(ridge, knots=[]),
@@ -242,7 +285,7 @@ class NativeTerrain(unittest.TestCase):
                       dict(ridge, round_m=63), dict(ridge, round_m=481),
                       dict(ridge, round_m=300, top_m=72)]
         for knot in ([0], [0, -2192, 2], [0, -2240, 2], [0, -1920, 0], [0, -1920, 656],
-                     [0, -1920, True], [0, -1920, 1.5], [1, -1920, 2], [5440, -1920, 2]):
+                     [0, -1920, True], [0, -1920, 1.5], [1, -1920, 2]):
             bad_ridges.append(dict(ridge, knots=[ridge['knots'][0], knot, ridge['knots'][-1]]))
         bad_ridges.append(dict(ridge, knots=ridge['knots'][:-1]))
         invalid.extend(dict(config, ridges=[r]) for r in bad_ridges)
@@ -377,7 +420,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '3cde492a1901d1f638e46a7948be564352695c571a7ae8e19b39576f16b441bc')
+                         'bee80fd280113c95f63e201dc2bc7cbb2929c45d9efff027fda1cd863caa77b9')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -410,7 +453,8 @@ class NativeTerrain(unittest.TestCase):
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
-        preview = replace(legacy.recipe, native_range_v2=None, saltvik=False, homestead=False)
+        preview = replace(legacy.recipe, native_range_v2=None, saltvik=False, homestead=False,
+                          ocean=False)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()
@@ -441,10 +485,10 @@ class BakeCase(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    def generate(self, recipe, *options):
+    def generate(self, recipe, *options, seed=22):
         output = self.root / 'bake'
         subprocess.run([sys.executable, ROOT / 'tools/generate_archipelago.py',
-                        '--coast-atlas-seed', '22', '--shore-step', '8',
+                        '--coast-atlas-seed', str(seed), '--shore-step', '8',
                         '--recipe', RECIPES / recipe, '--output', output, *options],
                        env=dict(os.environ, PROTEUS_TERRAIN_BAKE=str(native.TOOL)), check=True)
         return output / 'world.pack'
@@ -459,7 +503,7 @@ class BakeCase(unittest.TestCase):
         scenery = pack['scenery']
         header = map_pack.HEADER.unpack_from(scenery)
         payload = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
-        pack['scenery'] = map_pack.compress_mesh(payload, *header[1:6])
+        pack['scenery'] = map_pack.compress_mesh(payload, *header[1:6], map_pack.ATLAS_LEVEL)
         self.assertEqual(hashlib.sha256(actual).hexdigest(),
                          hashlib.sha256(world_pack.encode(pack)).hexdigest(), str(fixture))
 
@@ -478,7 +522,7 @@ class LofotenBake(BakeCase):
         # The second command replaces the control files.
         promoted = self.generate('lofoten.json', '--no-homestead')
         after, b = compare_terrain.read_bake(promoted.parent)
-        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
+        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True, ocean=True))
         self.check_fishing_run(before, after, b)
         self.assertNotEqual(before['water_header_sha256'], after['water_header_sha256'])
         for key in ('atlas', 'places', 'spawn', 'voyages', 'relief'):
@@ -707,6 +751,41 @@ class LofotenBake(BakeCase):
             cut = planner.dock_rect(*dock)
             for x, _, z in world.vertices[start:]:
                 self.assertTrue(settle.point_in_rect(cut, -x, z, .0001), (dock, -x, z))
+
+    def test_other_seed(self):
+        # A range is recipe data: the same helper raises it on another coast, with no rebuild.
+        recipe = json.loads((RECIPES / 'lofoten.json').read_bytes())
+        crest = [[64, -576, 0], [256, -576, 220], [384, -576, 380], [512, -560, 260], [704, -576, 0]]
+        recipe = dict(name='other', version=1, seed=24, palette=recipe['palette'], native_range_v2=dict(
+            summit=dict(at=[-1200, -4704], radius_m=400, height_m=450),
+            ridges=[dict(axis='x', negative=1.5, positive=2, knots=crest)]))
+        path = self.root / 'other.json'
+        path.write_text(json.dumps(recipe))
+        pack = world_pack.read_bytes(self.generate(path, seed=24).read_bytes())
+        self.assertEqual((pack['seed'], pack['mesh']['water'] > 0), (24, True))
+        points, words = pack['mesh']['vertices'], pack['mesh']['triangles']
+        top = {(-points[i], points[i + 2]): points[i + 1] for i in range(0, len(points), 3)}
+        for x, z, height in crest[1:-1] + [[-1200, -4704, 450]]:
+            self.assertEqual(top[x, z], height)
+        water = {i for n in range(3) for i in words[n:pack['mesh']['water'] * 4:4]}
+        self.assertEqual({points[3 * i + 1] for i in water}, {0})
+        self.assertEqual(max(pack['ground']), 45000)
+
+    def test_style(self):
+        # A recipe without a seed lays its own range and opens the sea round any coast.
+        pack = self.generate('lofoten-style.json', seed=24)
+        world = world_pack.read_bytes(pack.read_bytes())
+        manifest = json.loads((pack.parent / 'manifest.json').read_text())
+        self.assertEqual((world['seed'], len(world['ground'])), (24, 232 * 232))
+        placed = manifest['world_recipe']['placed_range']
+        # The placed range is a recipe in its own right.
+        recipe = world_recipe.parse(json.dumps(dict(
+            name='kept', version=1, seed=24, native_range_v2=placed)).encode())
+        self.assertGreater(len(recipe.native_range_v2.ridges), 3)
+        self.assertGreater(max(world['ground']), 25000)
+        points, words = world['mesh']['vertices'], world['mesh']['triangles']
+        water = {i for n in range(3) for i in words[n:world['mesh']['water'] * 4:4]}
+        self.assertEqual({points[3 * i + 1] for i in water}, {0})
 
     def test_preview_base(self):
         self.check_pack(self.generate('lofoten.json', '--legacy-terrain'), BASE)

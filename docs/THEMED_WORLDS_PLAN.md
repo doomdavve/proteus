@@ -641,7 +641,25 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
 
 Next: the coast atlas itself (heights, islands, passages, sites), the first step of a bake and about 4 s of it. The
 game cannot make a new world without it. Deferred: the planner's rules, which still change, building geometry and
-packing, G5j and the rest of TW4. The Lofoten range stays tied to seed 22, as its ridges are placed by hand.
+packing, G5j and the rest of TW4.
+
+- Faster packing and a range for any seed, 2026-12-27. Atlas meshes are compressed at level 4: about 15 times
+  faster than level 9 and 4 % smaller. The `lofoten` stages sum to 15.4 s, from 23.7 s (M1 Max, Debug). The
+  registered pack is rebaked; its mesh and all records are unchanged. `native_range_v2` ridges are sent to
+  `terrain_bake` with each request, so any seed and recipe can have a range without a rebuild. Lofoten's own
+  ridges are still placed by hand, and Saltvik and the cabin still require seed 22.
+  CPU and GPU frames of the old and new pack are identical.
+- One default camera height, 5 m, in every place (user, 2026-12-27), in place of 14 m in the basin, 6 m on mapped water
+  and Lofoten's own 5 m. With these three changes all 709 tests passed on macOS (Debug), world generation included.
+  Other platforms were not run, and the user's drive is owed.
+
+- [Lofoten-style worlds on any seed](PROCEDURAL_WORLD.md), 2026-12-27. The open sea is a recipe setting and
+  a world's music a field of its registry line. `lofoten-style.json` works with any seed: a native placer lays
+  the range over that seed's land. The pack limit went from 700,000 to
+  800,000 triangles (user agreed), since three of the nine seeds tried (5, 6, 7, 12, 22, 24, 41, 103, 107) have 727,000.
+  All nine bake, in 13 to 29 s with three at a time (M1 Max, Debug). GPU captures
+  of five were inspected. All 710 tests passed on macOS (Debug), world generation included. Other platforms were
+  not run, and the user's drive is owed.
 
 ### What was left on 2026-12-01
 

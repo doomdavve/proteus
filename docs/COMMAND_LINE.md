@@ -600,7 +600,8 @@ session light as well as the world because both use fixed ticks.
 ./build/wake_velocity --camera-distance 24 --camera-height 18 --fixed-fov
 ```
 
-Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6 on `outer`.
+Camera distance accepts 8–48 units, height 4–36. The default height is 5 everywhere, and the default
+distance 20 in the basin and 12 elsewhere. Grodan adds 12 and 4.
 `--fixed-fov` holds 55° instead of widening with speed.
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
 `--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables

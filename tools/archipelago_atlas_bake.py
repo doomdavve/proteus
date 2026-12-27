@@ -33,11 +33,13 @@ import archipelago_voyages as voyages
 import archipelago_fleet as fleet
 import archipelago_pack
 import native_terrain
+import range_place
 import site_ground
 import water_mesh
 import world_pack
 import world_recipe
 import world_boulders
+import world_ocean
 import saltvik
 import lofoten_homestead
 import bake_diagnostics as diagnostics
@@ -806,7 +808,7 @@ class AtlasWorld(gen.World):
                                 "sites_without_berths": [p.name for p in P.plans if not p.berths]},
                      "scene_parts_near_spawn": {"windows_within_430_m": near, "parts": 3 * near,
                                                 "cap": SCENE_PARTS},
-                     "triangles": {"used": len(self.triangles), "budget": 700000},
+                     "triangles": {"used": len(self.triangles), "budget": world_pack.TRIANGLES},
                      "note": "berths bind first: sites past the 32-hull scene definition keep "
                              "their quays and fingers but carry no moored boats"},
             "routes_checked": P.routes.count}
@@ -985,7 +987,8 @@ class AtlasWorld(gen.World):
         # The mesh is final and the voyages wait for their workers, so the pack is written meanwhile.
         with fleet.beside(map_pack.write, output, "archipelago", "tools/generate_archipelago.py",
                           self.vertices, self.triangles, self.terrain_end,
-                          f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n"):
+                          f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n",
+                          level=map_pack.ATLAS_LEVEL):
             places = self.named_places()
             cols, rows, values = self.ground_table()
             berths = self.berth_records()
@@ -994,9 +997,8 @@ class AtlasWorld(gen.World):
         if self.recipe is not None and self.recipe.native_range_v2:
             blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
             (output / "scenery.bin").write_bytes(blob)
-            if self.recipe.saltvik:
-                import lofoten_ocean
-                blob, cols, rows, values = lofoten_ocean.extend(self, output, values)
+        if self.recipe is not None and self.recipe.ocean:
+            blob, cols, rows, values = world_ocean.extend(self, output, values)
         header = (output / "water.h").read_text().replace(
             "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
             "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")
@@ -1137,9 +1139,13 @@ class AtlasWorld(gen.World):
                 manifest["world_recipe"]["saltvik"] = True
             if self.recipe.homestead:
                 manifest["world_recipe"]["homestead"] = True
+            if self.recipe.ocean:
+                manifest["world_recipe"]["ocean"] = True
             manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:
                 manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
+            if hasattr(self, 'placed_range'):   # a recipe can take it over and change it by hand
+                manifest["world_recipe"]["placed_range"] = range_place.spelled(self.placed_range)
         if self.geography:
             manifest["geography_only"] = {
                 "note": "G2b exact-navigation bake: mesh, dressing and sites; no voyages, gulls or "

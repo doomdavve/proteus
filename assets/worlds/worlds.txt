@@ -1,3 +1,4 @@
 # Worlds the native game offers beside its built-in places (docs/PROCEDURAL_WORLD.md#world-registry).
 # One per line, in the title's order: id | DISPLAY NAME | path below assets/ | DESCRIPTION
-lofoten | LOFOTEN | worlds/lofoten/world.pack | MOUNTAINS OVER NARROW SOUNDS, FISHING VILLAGES AND FERRIES
+# and, for a world with music of its own, | plugins/PACKAGE
+lofoten | LOFOTEN | worlds/lofoten/world.pack | MOUNTAINS OVER NARROW SOUNDS, FISHING VILLAGES AND FERRIES | plugins/music-fjords

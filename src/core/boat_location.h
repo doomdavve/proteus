@@ -7,6 +7,8 @@
 
 #define BOAT_BASIN_HALF_X 120.0f
 #define BOAT_BASIN_HALF_Z 80.0f
+// The chase camera's default height in every place, metres.
+#define BOAT_CAMERA_HEIGHT 5.0f
 
 typedef enum {
     BOAT_LOCATION_BASIN,
@@ -35,7 +37,7 @@ typedef struct {
     // which the player collides with; copied into the world's water (BoatWater.upstream).
     bool upstream;
     // Presentation companion values; physics never reads these.
-    float camera_distance, camera_height;
+    float camera_distance; // The height is BOAT_CAMERA_HEIGHT.
     float far_plane;
     BoatColor particle_water; // Base colour that foam and spray fade from.
 } BoatWorldDefinition;

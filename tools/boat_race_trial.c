@@ -638,7 +638,7 @@ int main(int argc, char **argv)
     BoatCamera camera = { .distance = 40, .height = 14 };
     if (skill)
         camera = (BoatCamera) { .distance = session.world.definition->camera_distance,
-            .height = session.world.definition->camera_height };
+            .height = BOAT_CAMERA_HEIGHT };
 
     Renderer3D cpu = { 0 };
     BoatCpuView cpu_view = { 0 };

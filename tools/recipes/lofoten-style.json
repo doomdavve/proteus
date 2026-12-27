@@ -1,0 +1,18 @@
+{
+  "name": "lofoten-style",
+  "version": 1,
+  "ocean": true,
+  "native_range_v2": {"place": {"top_m": 640, "least_m": 90, "ridges": 40, "steep": 1.7}},
+  "relief": {"gain_m": 90, "onset_m": 4, "ramp_m": 24, "base": 0.15, "noise": 0.45, "ridge": 0.4, "noise_cells": 15, "ridge_cells": 9},
+  "village_shelf_m": 90,
+  "shore_rough": {"height_m": 7, "jitter_m": 2},
+  "boulders": {"every_m": 30, "size_m": [0.45, 2.2], "rgb": [150, 146, 138], "tone": 24},
+  "palette": [
+    {"below_m": 38, "rgb": [78, 116, 62]},
+    {"below_m": 85, "rgb": [98, 116, 72]},
+    {"below_m": 160, "rgb": [108, 108, 88]},
+    {"below_m": 300, "rgb": [106, 106, 108]},
+    {"below_m": 440, "rgb": [124, 124, 126]},
+    {"rgb": [214, 220, 226]}
+  ]
+}

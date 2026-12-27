@@ -76,22 +76,24 @@ static bool inside(const char *path)
 
 static const char *parse_line(const WakeWorlds *worlds, WakeWorld *w, const char *line, size_t size)
 {
-    static const char *const names[] = { "id", "name", "path", "description" };
+    static const char *const names[] = { "id", "name", "path", "description", "music" };
     static char text[64];
-    char *const out[] = { w->id, w->title, w->path, w->description };
-    const size_t room[]
-        = { sizeof(w->id), sizeof(w->title), sizeof(w->path), sizeof(w->description) };
+    char *const out[] = { w->id, w->title, w->path, w->description, w->music };
+    const size_t room[] = { sizeof(w->id), sizeof(w->title), sizeof(w->path),
+        sizeof(w->description), sizeof(w->music) };
     const char *const end = line + size;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         const char *bar = memchr(line, '|', (size_t)(end - line));
-        if ((bar != NULL) != (i < 3))
-            return "does not have four fields: id | name | path | description";
+        if (i < 3 ? !bar : i == 4 && bar)
+            return "is not id | name | path | description, with an optional | music";
         const char *fault = take(out[i], room[i], line, (size_t)((bar ? bar : end) - line));
         if (fault) {
             snprintf(text, sizeof(text), "%s %s", names[i], fault);
             return text;
         }
-        line = bar ? bar + 1 : end;
+        if (!bar)
+            break;
+        line = bar + 1;
     }
     if (!only(w->id, "-", false) || w->id[0] == '-')
         return "id has other characters than a-z, 0-9 and -";
@@ -106,6 +108,9 @@ static const char *parse_line(const WakeWorlds *worlds, WakeWorld *w, const char
     }
     if (!inside(w->path))
         return "path leaves the assets directory";
+    if (w->music[0]
+        && (strncmp(w->music, "plugins/", 8) || !w->music[8] || !only(w->music + 8, "-", false)))
+        return "music is not plugins/NAME";
     if (reserved(w->id) || reserved(w->title))
         return "is a built-in place";
     for (unsigned i = 0; i < worlds->count; ++i)
@@ -231,55 +236,6 @@ const char *wake_world_refusal(const WakeWorldModes *modes)
     return NULL;
 }
 
-static bool has_prefix_ci(const char *text, const char *prefix)
-{
-    for (; *prefix; ++text, ++prefix)
-        if (lower(*text) != lower(*prefix))
-            return false;
-    return true;
-}
-
-static bool is_lofoten_name(const char *name, size_t length)
-{
-    if (length < 7 || !has_prefix_ci(name, "lofoten"))
-        return false;
-    if (length == 7)
-        return true;
-    char next = name[7];
-    return next == '-' || next == '_' || next == '.';
-}
-
-// By registered ID, or by a directory or file name in PATH.
-static bool is_lofoten(const char *id, const char *path)
-{
-    if (id && is_lofoten_name(id, strlen(id)))
-        return true;
-    if (path) {
-        const char *part = path;
-        while (*part) {
-            while (*part == '/' || *part == '\\')
-                ++part;
-            const char *end = part;
-            while (*end && *end != '/' && *end != '\\')
-                ++end;
-            if (is_lofoten_name(part, (size_t)(end - part)))
-                return true;
-            part = end;
-        }
-    }
-    return false;
-}
-
-const char *wake_world_music_package(const char *id, const char *path)
-{
-    return is_lofoten(id, path) ? "plugins/music-fjords" : NULL;
-}
-
-float wake_world_camera_height(const char *id, const char *path, float height)
-{
-    return is_lofoten(id, path) ? 5 : height;
-}
-
 // ---------------------------------------------------------------------------------------------
 // The world being played. The definition's name and title point into CURRENT, so both are static.
 static BoatWorldPack pack;
@@ -321,6 +277,8 @@ bool wake_world_saltvik(SaltvikConfig config)
 }
 
 const BoatWorldPack *wake_world(void) { return pack.arena ? &pack : NULL; }
+
+const char *wake_world_music(void) { return pack.arena && current.music[0] ? current.music : NULL; }
 
 bool wake_world_leave(void)
 {

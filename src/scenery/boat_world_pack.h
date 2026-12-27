@@ -52,6 +52,7 @@ typedef struct {
     unsigned terrain_version; // Explicit runtime overlay, zero for an ordinary load.
     char coast_recipe[24];
     BoatMapDescription map, surface;
+    BoatOceanLimit ocean; // What map.ocean points to, for a pack with open sea round it.
     Mesh3D water, surface_mesh, scenery;
     BoatSceneDefinition life;
     void *arena; // Everything else, in one block.

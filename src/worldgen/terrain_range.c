@@ -2,23 +2,6 @@
 
 #include <math.h>
 
-// Each crest follows a broken line in simulation metres. Along is X unless
-// along_z, then Z. Across is the other axis. The first and last heights are
-// zero. Fall rates in metres per metre set the two sides independently.
-typedef struct {
-    int along, across, height;
-} Knot;
-
-typedef struct {
-    bool along_z;
-    double negative, positive;
-    Knot line[10];
-    double top; // Half width of a massif's summit plateau. Zero falls straight from the crest.
-    double round; // Half width of a whaleback. Zero for the other kinds.
-} Ridge;
-
-#include "worldgen/lofoten_range.h"
-
 // A massif: a gently tilted top, near-vertical walls, then a scree skirt from about a
 // third of the height. BEND moves the walls in and out, so buttresses show in plan.
 static double massif(double crest, double top, double distance, double bend)
@@ -43,14 +26,14 @@ static double whaleback(double crest, double half, double distance, double bend)
     return d < edge ? crest * (1 - t * t) : foot - (d - edge) * skirt;
 }
 
-static double profile(const Ridge *ridge, int x, int z, double bend)
+static double profile(const TerrainRidge *ridge, int x, int z, double bend)
 {
     int along = ridge->along_z ? z : x;
     int across = ridge->along_z ? x : z;
     if (along <= ridge->line[0].along)
         return 0;
-    for (size_t i = 1; i < sizeof(ridge->line) / sizeof(Knot); ++i) {
-        Knot a = ridge->line[i - 1], b = ridge->line[i];
+    for (size_t i = 1; i < TERRAIN_KNOTS; ++i) {
+        TerrainKnot a = ridge->line[i - 1], b = ridge->line[i];
         if (along <= b.along) {
             double t = (double)(along - a.along) / (b.along - a.along);
             double distance = across - (a.across + t * (b.across - a.across));
@@ -95,12 +78,40 @@ static double fade(const uint8_t *mask, int i, int j)
     return 1;
 }
 
-bool terrain_range(const TerrainField *field, TerrainSeed seed)
+static bool valid_ridge(const TerrainRidge *r)
 {
-    if (!terrain_field_valid(field) || seed.version != TERRAIN_RANGE_VERSION || seed.seed != 22
-        || field->width != SIDE || field->height != SIDE || field->origin_x != TERRAIN_RANGE_X0
-        || field->origin_z != TERRAIN_RANGE_Z0 || field->step_x != TERRAIN_RANGE_STEP
-        || field->step_z != TERRAIN_RANGE_STEP)
+    // A fall must cover the greatest drift below, so that no flank rises above its crest.
+    const double least = 42 / 128.0;
+    if (!(r->negative >= least && r->negative <= 8 && r->positive >= least && r->positive <= 8)
+        || !(r->top >= 0 && r->top <= 200) || !(r->round >= 0 && r->round <= 480)
+        || (r->top > 0 && r->round > 0) || r->line[0].height != 0)
+        return false;
+    for (int i = 0; i < TERRAIN_KNOTS; ++i) {
+        TerrainKnot k = r->line[i];
+        if (k.along < -20000 || k.along > 20000 || k.across < -20000 || k.across > 20000
+            || k.height < 0 || k.height > 655 || (i && k.along <= r->line[i - 1].along))
+            return false;
+        if (i && !k.height)
+            return i > 1;
+    }
+    return false;
+}
+
+static bool valid_shape(const TerrainRangeShape *shape)
+{
+    if (!shape || shape->ridge_count < 1 || shape->ridge_count > TERRAIN_RIDGES)
+        return false;
+    for (int r = 0; r < shape->ridge_count; ++r)
+        if (!valid_ridge(&shape->ridges[r]))
+            return false;
+    return true;
+}
+
+bool terrain_range(const TerrainField *field, TerrainSeed seed, const TerrainRangeShape *shape)
+{
+    if (!terrain_field_valid(field) || seed.version != TERRAIN_RANGE_VERSION || field->width != SIDE
+        || field->height != SIDE || field->step_x != TERRAIN_RANGE_STEP
+        || field->step_z != TERRAIN_RANGE_STEP || !valid_shape(shape))
         return false;
     for (int k = 0; k < TERRAIN_RANGE_COUNT; ++k)
         if (field->writable[k] > 1)
@@ -109,7 +120,7 @@ bool terrain_range(const TerrainField *field, TerrainSeed seed)
     // Retain the trial peak's exact broken crest and cuts. V2 deliberately
     // uses the V1 noise lattice as well, without changing its public version.
     TerrainSeed noise = { TERRAIN_VERSION, seed.seed };
-    if (!terrain_mountain(field, noise, summit))
+    if (!terrain_mountain(field, noise, shape->summit))
         return false;
     for (int k = 0; k < TERRAIN_RANGE_COUNT; ++k) {
         float base = field->baseline[k];
@@ -121,8 +132,8 @@ bool terrain_range(const TerrainField *field, TerrainSeed seed)
         float bend;
         terrain_noise(noise, x / 112.0, z / 112.0, &bend);
         double height = base;
-        for (size_t r = 0; r < sizeof(ridges) / sizeof(Ridge); ++r)
-            height = fmax(height, profile(&ridges[r], x, z, 42 * bend));
+        for (int r = 0; r < shape->ridge_count; ++r)
+            height = fmax(height, profile(&shape->ridges[r], x, z, 42 * bend));
         if (height > base)
             height = base + fade(field->writable, i, j) * (height - base);
         if (height > field->output[k])

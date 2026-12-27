@@ -153,9 +153,10 @@ static int check_range(void)
     TerrainField field = { TERRAIN_RANGE_SIDE, TERRAIN_RANGE_SIDE, TERRAIN_RANGE_X0,
         TERRAIN_RANGE_Z0, TERRAIN_RANGE_STEP, TERRAIN_RANGE_STEP, base, N, mask, N, first, N };
     TerrainSeed seed = { TERRAIN_RANGE_VERSION, 22 };
-    CHECK(terrain_range(&field, seed));
+    const TerrainRangeShape *shape = &terrain_range_lofoten;
+    CHECK(terrain_range(&field, seed, shape));
     field.output = again;
-    CHECK(terrain_range(&field, seed));
+    CHECK(terrain_range(&field, seed, shape));
     CHECK(!memcmp(first, again, sizeof(first)));
     for (int k = 0; k < N; ++k) {
         CHECK(first[k] >= base[k] && first[k] <= 655.35f);
@@ -188,7 +189,7 @@ static int check_range(void)
     mask[shelf] = 0;
     base[water] = 0;
     base[high] = 655.35f;
-    CHECK(terrain_range(&field, seed));
+    CHECK(terrain_range(&field, seed, shape));
     CHECK(again[summit] == 10);
     CHECK(again[shelf] == 10 && again[water] == 0 && again[high] == 655.35f);
     double previous = 0;
@@ -200,18 +201,74 @@ static int check_range(void)
     CHECK(again[shelf + 4] == first[shelf + 4]);
 
     again[0] = -1;
-    CHECK(!terrain_range(NULL, seed));
-    CHECK(!terrain_range(&field, (TerrainSeed) { 1, 22 }));
-    CHECK(!terrain_range(&field, (TerrainSeed) { 2, 23 }));
+    CHECK(!terrain_range(NULL, seed, shape));
+    CHECK(!terrain_range(&field, seed, NULL));
+    CHECK(!terrain_range(&field, (TerrainSeed) { 1, 22 }, shape));
     field.step_x *= -1;
-    CHECK(!terrain_range(&field, seed));
+    CHECK(!terrain_range(&field, seed, shape));
     field.step_x *= -1;
     mask[N - 1] = 2;
-    CHECK(!terrain_range(&field, seed));
+    CHECK(!terrain_range(&field, seed, shape));
     mask[N - 1] = 1;
     base[N - 1] = NAN;
-    CHECK(!terrain_range(&field, seed));
+    CHECK(!terrain_range(&field, seed, shape));
     CHECK(again[0] == -1);
+    return 0;
+}
+
+// One ridge on a crop of its own: another seed and origin, and shapes that must be refused.
+static int check_range_shape(void)
+{
+    enum { N = TERRAIN_RANGE_COUNT, X0 = -3200, Z0 = 160 };
+    static float base[N], output[N], other[N];
+    static uint8_t mask[N];
+    for (int k = 0; k < N; ++k)
+        base[k] = 10;
+    memset(mask, 1, N);
+    static TerrainRangeShape shape = { { -1600, 1760, 400, 300 }, 1,
+        { { false, 1.5, 2,
+            { { -800, 4000, 0 }, { -400, 4000, 200 }, { 0, 4080, 320 }, { 480, 4000, 0 } }, 0,
+            0 } } };
+    TerrainField field = { TERRAIN_RANGE_SIDE, TERRAIN_RANGE_SIDE, X0, Z0, TERRAIN_RANGE_STEP,
+        TERRAIN_RANGE_STEP, base, N, mask, N, output, N };
+    TerrainSeed seed = { TERRAIN_RANGE_VERSION, 24 };
+    CHECK(terrain_range(&field, seed, &shape));
+#define AT(plane, x, z) (plane)[((z) - Z0) / 16 * TERRAIN_RANGE_SIDE + ((x) - X0) / 16]
+    CHECK(AT(output, -1600, 1760) == 300);
+    CHECK(AT(output, -400, 4000) == 200 && AT(output, 0, 4080) == 320);
+    CHECK(AT(output, -400, 4000 - 160) == 10 && AT(output, 1600, 4000) == 10);
+
+    // Another seed bends the flanks, not the crest.
+    field.output = other;
+    CHECK(terrain_range(&field, (TerrainSeed) { TERRAIN_RANGE_VERSION, 25 }, &shape));
+    CHECK(AT(other, 0, 4080) == 320 && memcmp(output, other, sizeof(output)) != 0);
+#undef AT
+
+    other[0] = -1;
+    TerrainRidge good = shape.ridges[0], *r = &shape.ridges[0];
+#define REFUSED(change)                                                                            \
+    do {                                                                                           \
+        change;                                                                                    \
+        CHECK(!terrain_range(&field, seed, &shape));                                               \
+        *r = good;                                                                                 \
+    } while (0)
+    REFUSED(r->negative = 0.3);
+    REFUSED(r->positive = NAN);
+    REFUSED(r->top = -1);
+    REFUSED(r->round = INFINITY);
+    REFUSED(r->top = r->round = 100);
+    REFUSED(r->line[0].height = 1);
+    REFUSED(r->line[1].height = 0);
+    REFUSED(r->line[1].height = 656);
+    REFUSED(r->line[2].along = -400);
+    REFUSED(r->line[2].across = 20001);
+    REFUSED(for (int i = 1; i < TERRAIN_KNOTS; ++i) r->line[i] = ((TerrainKnot) { i, 0, 5 }));
+#undef REFUSED
+    shape.ridge_count = 0;
+    CHECK(!terrain_range(&field, seed, &shape));
+    shape.ridge_count = TERRAIN_RIDGES + 1;
+    CHECK(!terrain_range(&field, seed, &shape));
+    CHECK(other[0] == -1);
     return 0;
 }
 
@@ -251,6 +308,7 @@ int main(void)
     CHECK(check_colors() == 0);
     CHECK(check_range_colors() == 0);
     CHECK(check_range() == 0);
+    CHECK(check_range_shape() == 0);
     float baseline[count] = { 0 }, output[count];
     uint8_t mask[count] = { 0 };
     TerrainField field = { .width = side,

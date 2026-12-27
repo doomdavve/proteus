@@ -9,6 +9,7 @@ import subprocess
 import zlib
 
 import map_pack
+import range_place
 import water_mesh
 import world_pack
 import world_recipe
@@ -18,6 +19,7 @@ TOOL = Path(os.environ.get('PROTEUS_TERRAIN_BAKE', ROOT / 'build' / 'terrain_bak
 BASE_DIGEST = 'aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae'
 PATCH = struct.Struct('<4sIIiiif64s')
 RANGE = struct.Struct('<4sIIiiII64s')
+KNOTS = 10  # TERRAIN_KNOTS in terrain_field.h
 SIDE = 53  # 400 m radius at 16 m plus a border for incident faces
 
 
@@ -177,33 +179,45 @@ def range_mask(world):
     return world.geography_cache['range_mask']
 
 
-def check_range(world):
-    if world.seed != 22 or world.bounds != (-592, -2688, 5392, 3296):
-        raise ValueError('expected the Lofoten range grid')
+def range_shape(config):
+    """The summit and ridges of a recipe, for the C (read_shape in terrain_bake.c)."""
+    summit = config.summit
+    x, z = map(int, summit.points[0])
+    data = struct.pack('=4if', x, z, int(summit.radius_m), len(config.ridges), summit.height_m)
+    for r in config.ridges:
+        knots = [(z, x, y) if r.axis == 'z' else (x, z, y) for x, z, y in r.knots]
+        knots += [(0, 0, 0)] * (KNOTS - len(knots))
+        data += struct.pack(f'=i4d{3 * KNOTS}i', r.axis == 'z', r.negative, r.positive, r.top_m,
+                            r.round_m, *(v for knot in knots for v in knot))
+    return data
 
 
 def bake_range(world, scenery, ground):
     """Apply v2 once to the finished mesh, after dressing, rounding and route planning."""
-    check_range(world)
     magic, version, nv, nt, water, bridge, size, packed = map_pack.HEADER.unpack_from(scenery)
     cols, rows, values = ground
     if (magic != map_pack.MAGIC or version != map_pack.VERSION_1
             or packed != len(scenery) - map_pack.HEADER.size or (cols, rows) != (188, 188)):
-        raise ValueError('expected a Lofoten scenery mesh and ground grid')
+        raise ValueError('expected an atlas scenery mesh and ground grid')
     grid = struct.Struct(f'<{cols * rows}H')
     mesh = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
-    request = struct.pack('<4s5I', b'RNG2', world.seed, nv, nt, water, bridge)
-    digest = world.recipe.native_range_v2.digest().encode('ascii')
-    data = request + digest + range_mask(world) + mesh + grid.pack(*values)
+    request = struct.pack('=4s5I2i', b'RNG2', world.seed, nv, nt, water, bridge, *world.bounds[:2])
+    config, mask = world.recipe.native_range_v2, range_mask(world)
+    if config.place:
+        config = range_place.placed(config, mask, *world.bounds[:2], world.seed)
+        world.placed_range = config
+    data = request + range_shape(config) + mask + mesh + grid.pack(*values)
     result = run(data)
     if len(result) != size + grid.size:
         raise ValueError('invalid native range output')
-    return (map_pack.compress_mesh(result[:size], version, nv, nt, water, bridge),
+    return (map_pack.compress_mesh(result[:size], version, nv, nt, water, bridge,
+                                   map_pack.ATLAS_LEVEL),
             grid.unpack_from(result, size))
 
 
 def range_sidecar(world, baseline):
-    check_range(world)
+    if world.seed != 22 or world.bounds != (-592, -2688, 5392, 3296):
+        raise ValueError('expected the Lofoten range grid')
     digest = baseline_digest(world, baseline)
     mask = range_mask(world)
     x0, z0 = world.bounds[:2]

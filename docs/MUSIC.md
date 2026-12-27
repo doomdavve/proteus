@@ -16,7 +16,7 @@ instead of any room, plugin or world cue. AUTO plays the first of these that exi
 1. the room's cue, resolved from a local package (`plugins/` in the working directory, else the
    bundled ones);
 2. the session's cue: the active plugin's `music.define`, or the world's package
-   (`plugins/music-fjords` in Lofoten);
+   (named in the world registry: `plugins/music-fjords` for Lofoten);
 3. [A little boat](../plugins/music-audition/README.md) (`plugins/music-audition`), the default.
 
 A cue that appears or goes away takes over at the next musical boundary. A failed reload keeps the
@@ -50,9 +50,9 @@ records the original engineering probes and the [draft plugin contract](MUSIC_PL
 [Night Harbour](../plugins/music-night-harbour/README.md),
 [Acid Wake](../plugins/music-acid-wake/README.md) and
 [Fjords](../plugins/music-fjords/README.md) (adapting *"Fjords"* by Pip Malt, CC BY) run through
-`music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`; launching a Lofoten
-world pack (`--world lofoten` or `--world-pack .../lofoten/world.pack`) also loads `Fjords`
-automatically under `--soundtrack auto`.
+`music_audition` as well as `wake_velocity --soundtrack auto --plugin ...`; `--world lofoten`
+also loads `Fjords` under `--soundtrack auto`. A world's line in the
+[registry](PROCEDURAL_WORLD.md#world-registry) names its music; a `--world-pack` file has none of its own.
 
 ## SunVox build dependency
 
