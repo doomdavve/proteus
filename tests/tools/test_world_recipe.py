@@ -48,7 +48,7 @@ class RecipeTest(unittest.TestCase):
     def test_rejects(self):
         self.rejects(self.edit(lambda d: d.update(extra=1)), "unknown key 'extra'")
         self.rejects(self.edit(lambda d: d["relief"].update(gain=1)), "unknown key 'gain'")
-        self.rejects(self.edit(lambda d: d.pop("seed")), "missing key 'seed'")
+        self.rejects(self.edit(lambda d: d.pop("version")), "missing key 'version'")
         self.rejects(self.edit(lambda d: d.update(seed="22")), "seed must be")
         self.rejects(self.edit(lambda d: d.update(name="a b")), "name must be")
         self.rejects(self.edit(lambda d: d["relief"].update(gain_m="260")), "relief.gain_m must be a number")

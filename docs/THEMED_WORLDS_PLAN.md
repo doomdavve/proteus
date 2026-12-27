@@ -657,7 +657,9 @@ packing, G5j and the rest of TW4.
   a world's music a field of its registry line. `lofoten-style.json` works with any seed: a native placer lays
   the range over that seed's land. The pack limit went from 700,000 to
   800,000 triangles (user agreed), since three of the nine seeds tried (5, 6, 7, 12, 22, 24, 41, 103, 107) have 727,000.
-  All nine bake, in 13 to 29 s with three at a time (M1 Max, Debug). @@TESTS@@
+  All nine bake, in 13 to 29 s with three at a time (M1 Max, Debug). GPU captures
+  of five were inspected. All 710 tests passed on macOS (Debug), world generation included. Other platforms were
+  not run, and the user's drive is owed.
 
 ### What was left on 2026-12-01
 

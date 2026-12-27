@@ -522,7 +522,7 @@ class LofotenBake(BakeCase):
         # The second command replaces the control files.
         promoted = self.generate('lofoten.json', '--no-homestead')
         after, b = compare_terrain.read_bake(promoted.parent)
-        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True))
+        self.assertEqual(after['world_recipe'], dict(before['world_recipe'], saltvik=True, ocean=True))
         self.check_fishing_run(before, after, b)
         self.assertNotEqual(before['water_header_sha256'], after['water_header_sha256'])
         for key in ('atlas', 'places', 'spawn', 'voyages', 'relief'):

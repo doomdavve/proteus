@@ -336,8 +336,8 @@ class Refusals(unittest.TestCase):
         check("scenery", b"PSCN")
         for version in (0, 2, 3, 4):
             check("scenery", good[:4] + struct.pack("<I", version) + good[8:])
-        check("scenery_counts", self.stream(payload, vertices=700001))
-        check("scenery_counts", self.stream(payload, triangles=700001))
+        check("scenery_counts", self.stream(payload, vertices=800001))
+        check("scenery_counts", self.stream(payload, triangles=800001))
         check("scenery_counts", self.stream(payload, water=0))
         check("scenery_counts", self.stream(payload, water=4))
         check("scenery_counts", self.stream(payload, bridge=5))
