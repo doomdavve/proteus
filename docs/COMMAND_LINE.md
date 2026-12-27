@@ -603,8 +603,10 @@ session light as well as the world because both use fixed ticks.
 Camera distance accepts 8–48 units, height 4–36. Defaults are 20/14, or 12/6 on `outer`.
 `--fixed-fov` holds 55° instead of widening with speed.
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
-`--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables
-sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
+`--fps 120` pace to the requested target. `--fps uncapped` disables the frame pacer.
+All three request immediate presentation, falling back to mailbox and then sync
+if needed. Even uncapped play can wait for a drawable or the swapchain.
+`--no-vsync` remains an alias for `--fps 60`. The last option wins.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 F3 or `--profiler` shows the last 240 completed frames. **FPS NOW** uses the latest
@@ -625,9 +627,13 @@ space, including any spaces in the filename or directory. F4 counts start-to-sta
 so its hitch count can differ. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).
 
-`--performance-report PATH` exports the same bundle at exit in a hidden window.
-Use `--visible-performance-report PATH` for a visible run with normal `--fps` pacing,
-including display sync. Give a new directory or ZIP path and omit `--screenshot`.
+`--performance-report PATH` exports the same bundle at exit in a hidden window,
+where `--fps sync` uses a 60 Hz pacer. Use `--visible-performance-report PATH`
+for a visible run with normal `--fps` pacing, including display sync. Give a new
+directory or `.zip` path and omit `--screenshot`. Both reports retain up to 1,800
+completed frames. Hidden runs and runs with `--frames` continue as focused even
+in the background, so their CSV `focused` flag cannot confirm foreground focus.
+The manifest's `vsync` records only whether the user requested sync.
 
 Both options and F4 append six CPU timings to each `samples.csv` row. Within
 `present_ms`, `hud_ms` covers the HUD pass, `acquire_ms` measures

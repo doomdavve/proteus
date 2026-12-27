@@ -1,15 +1,16 @@
 # Lofoten presentation investigation
 
-P1 exports per-frame diagnostics for the [live baseline](BOATING_PERFORMANCE.md#lofoten-frame-pacing--2026-12-27).
-P2 found high acquisition time and mixed costs in the slowest frames under tracing.
-P3 found similar mean intervals across modes. The live spikes remain unexplained.
-Done when timing contracts, trace evidence or limitations, controlled comparisons and verification are recorded.
-Next task is P4. This investigation defers pacing changes, the wake redo and Lofoten scenery review.
+Complete. The [performance guide](BOATING_PERFORMANCE.md#lofoten-frame-pacing--2026-12-27)
+summarizes the findings and the [command line guide](COMMAND_LINE.md#rendering-captures-and-profiling)
+owns the report contract. The live spikes remain unexplained.
+Done when the timing contract, trace evidence, comparisons, limitations and verification are recorded.
+The next diagnostic is a live F4 capture at the original cadence.
+Pacing changes, the wake redo and Lofoten scenery review remain deferred.
 
 - [x] P1 Export separate HUD, acquisition, composition, submission, wait and pacer timings.
 - [x] P2 Record and inspect Metal System Trace for uncapped high HDR.
 - [x] P3 Compare visible uncapped high HDR, uncapped low, 120 FPS and sync.
-- [ ] P4 Full verification and close into the performance guide.
+- [x] P4 Full verification and close into the performance guide.
 
 ## P1 verification — 2026-12-27
 
@@ -26,13 +27,14 @@ This checks instrumentation only. GPU execution and display cadence remain unver
 ## P2 Metal System Trace — 2026-12-27
 
 On macOS 26.7.3, M1 Max, the P1 Release build (manifest `f3ee25ca-dirty`)
-reported a 1280×800 Metal window, sync off and a 120 Hz monitor. Capture with
+reported a 1280×800 Metal window, sync requested off and a 120 Hz monitor. Capture with
 
 ```sh
 xcrun xctrace record --template 'Metal System Trace' --output build-rel/p2.trace --launch -- ./build-rel/wake_velocity --no-audio --world lofoten --resolution high --hdr on --fps uncapped --demo --frames 1800 --visible-performance-report build/logs/p2-high
 ```
 
-All 1,800 CSV rows were focused and active. Interval 1 took 105.76 ms at
+All 1,800 CSV rows were active. Here and in P3, `--frames` sets logical focus
+even when the window is in the background. Interval 1 took 105.76 ms at
 startup. After dropping the first 120 frame pairs, frames 120–1798 and
 intervals 121–1799 gave a mean of 8.34 ms, nearest-rank p95 of 9.30 ms and
 p99 of 10.48 ms. Of 1,679 intervals, 859 exceeded 1/120 s and none reached
@@ -64,7 +66,7 @@ resolution, HDR, FPS and output suffix in table order, starting with
 ./build-rel/wake_velocity --no-audio --world lofoten --resolution high --hdr on --fps uncapped --demo --frames 1800 --visible-performance-report build/logs/p3-high
 ```
 
-All 1,800 samples per run were active and focused. The analysis uses P2's
+All 1,800 samples per run were active. The analysis uses P2's
 pairing and nearest-rank percentiles (1,679 pairs per run). Times are in ms.
 Counts use unrounded thresholds in seconds.
 
@@ -96,7 +98,28 @@ submission, 2.28 ms acquisition and 4.97 ms swapchain wait.
 Even uncapped runs averaged close to one 120 Hz period, far from the live
 archive's 3.52 ms mean. The repeat shifted p99 more than changing modes
 did in the first four runs. Low also changed the window to 960×600 and
-scene to 320×200 from 1280×800 each. Another Wake Velocity process
-(PID 97887) remained open during testing. The runs cannot isolate HDR, GPU
-contention or tracing overhead. There are no GPU or scan-out timings in
-these reports, and the scripted runs did not reproduce the live cadence.
+scene to 320×200 from 1280×800 each. The CLI has no independent window size
+override. Another Wake Velocity process (PID 97887) remained open during
+testing. The runs cannot isolate HDR, GPU contention or tracing overhead.
+There are no GPU or scan-out timings in these reports, and the scripted
+runs did not reproduce the live cadence.
+
+## P4 Verification — 2026-12-27
+
+On macOS arm64, `cmake --build build -j 8` (Debug) and
+`cmake --build build-rel -j 8` (Release) passed. The Debug suite
+`ctest --preset full` passed 701/701 with local socket access in 101.86 s,
+including `boat_capture`, `performance_analyzer` and `frame_pacer`.
+
+Across all 10,920 P1–P3 rows, the six timings were finite and nonnegative.
+Their sum never exceeded `present_ms` by more than 0.001 ms. Code review
+confirmed that visible reports keep normal pacing. Uncapped play sets the
+pacer period to zero and retains both SDL swapchain calls.
+
+Two eight-frame silent Release demos on Metal produced readable hidden and
+visible ZIP reports. With `--frame-capture`, the last visible sample recorded
+zero acquisition, submission and swapchain wait while retaining PNG readback
+in the total. The visible report rejected `--screenshot` with exit code 1.
+
+These checks cover scripted exports. Live F4 key handling, physical display
+cadence and the cause of the original spikes remain unverified.

@@ -56,12 +56,24 @@ main-thread samples included scene drawing, 618 included frame preparation
 and upload, 213 included `gpu_sdl_box_in_view` and 208 included
 `boat_route_path_validate`. Inclusive counts overlap. CPU samples show
 where to investigate steady work, not how long the thread waited.
-For a repeat live check, compare acquisition and swap maxima during spikes
-before changing rendering or pacing.
 
 Debug and Release builds passed on macOS arm64. The full Debug CTest preset
 passed all 701 tests with local socket access. The silent Metal demo and
 frame capture verified the overlay. Live driving with the new overlay remains unchecked.
+
+The [follow-up investigation](FRAME_PACING_PLAN.md) added six per-frame
+[CPU timings](COMMAND_LINE.md#rendering-captures-and-profiling) to F4 and the
+report options. Five visible, untraced Lofoten demos averaged 8.34–8.36 ms
+between frame starts after warmup, including the uncapped runs. In intervals
+over 1/120 s, drawable acquisition accounted for most presentation time.
+Scene submission was often the largest individual cost in the longest intervals.
+In a separate Metal trace, GPU activity averaged 5.19 ms per measured command
+buffer. Another game process also requested presents. The trace provided no
+scan-out timing.
+
+The scripted runs did not reproduce the live 3.52 ms mean. Leave pacing unchanged
+pending a live F4 capture at that cadence. For each long interval compare the
+preceding row's acquisition, submission and swapchain wait with nearby frames.
 
 ## Distant shadows — 2026-10-31
 
