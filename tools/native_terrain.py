@@ -198,7 +198,8 @@ def bake_range(world, scenery, ground):
     result = run(data)
     if len(result) != size + grid.size:
         raise ValueError('invalid native range output')
-    return (map_pack.compress_mesh(result[:size], version, nv, nt, water, bridge),
+    return (map_pack.compress_mesh(result[:size], version, nv, nt, water, bridge,
+                                   map_pack.ATLAS_LEVEL),
             grid.unpack_from(result, size))
 
 

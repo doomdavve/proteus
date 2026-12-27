@@ -455,12 +455,12 @@ def run_jobs(jobs, workers):
 
 
 @contextlib.contextmanager
-def beside(fn, *args):
-    """Run FN(*ARGS), which only writes files, in a forked process beside the body of the block."""
+def beside(fn, *args, **named):
+    """Run FN(*ARGS, **NAMED), which only writes files, in a forked process beside the body of the block."""
     process = None
     if default_workers() > 1:
         import multiprocessing
-        process = multiprocessing.get_context('fork').Process(target=fn, args=args)
+        process = multiprocessing.get_context('fork').Process(target=fn, args=args, kwargs=named)
         process.start()
     try:
         yield
@@ -468,7 +468,7 @@ def beside(fn, *args):
         if process:
             process.join()
     if process is None or process.exitcode:     # if it failed, fail here with the reason
-        fn(*args)
+        fn(*args, **named)
 
 
 def default_workers():

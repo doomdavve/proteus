@@ -985,7 +985,8 @@ class AtlasWorld(gen.World):
         # The mesh is final and the voyages wait for their workers, so the pack is written meanwhile.
         with fleet.beside(map_pack.write, output, "archipelago", "tools/generate_archipelago.py",
                           self.vertices, self.triangles, self.terrain_end,
-                          f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n"):
+                          f"enum {{ archipelago_navigation_triangles = {self.water_count} }};\n",
+                          level=map_pack.ATLAS_LEVEL):
             places = self.named_places()
             cols, rows, values = self.ground_table()
             berths = self.berth_records()

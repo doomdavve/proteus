@@ -223,7 +223,12 @@ def unshuffle_block(blob):
     return bytes(out)
 
 
-def pack_bytes(vertices, triangles, bridge_first, buildings=None, styles=()):
+# On an atlas mesh level 4 is about 15 times faster than level 9 and packs it about 4 % smaller.
+# The mapped locations keep level 9, so that their packs do not change.
+LEVEL, ATLAS_LEVEL = 9, 4
+
+
+def pack_bytes(vertices, triangles, bridge_first, buildings=None, styles=(), level=LEVEL):
     """VERTICES: float32-exact (x, y, z); TRIANGLES: [((a, b, c), (r, g, b[, alpha]))]. BUILDINGS None
     writes a version 1 pack; a list (possibly empty) writes version 3 with its records."""
     payload = bytearray()
@@ -233,7 +238,8 @@ def pack_bytes(vertices, triangles, bridge_first, buildings=None, styles=()):
         payload += TRIANGLE.pack(*ids, *color[:3], color[3] if len(color) > 3 else 255)
     water = leading_water(vertices, triangles)
     version = VERSION_1 if buildings is None else VERSION
-    mesh = compress_mesh(payload, version, len(vertices), len(triangles), water, bridge_first)
+    mesh = compress_mesh(payload, version, len(vertices), len(triangles), water, bridge_first,
+                         level)
     block = b""
     if buildings is not None:
         raw = shuffle_block(building_block(vertices, triangles, water, buildings, styles))
@@ -243,9 +249,9 @@ def pack_bytes(vertices, triangles, bridge_first, buildings=None, styles=()):
     return mesh + block
 
 
-def compress_mesh(payload, version, nv, nt, water, bridge_first):
+def compress_mesh(payload, version, nv, nt, water, bridge_first, level=LEVEL):
     """Wrap a raw, rounded vertex and triangle stream in a scenery header and DEFLATE it."""
-    deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
+    deflate = zlib.compressobj(level, zlib.DEFLATED, -15)
     data = deflate.compress(payload) + deflate.flush()
     head = HEADER.pack(MAGIC, version, nv, nt, water, bridge_first, len(payload), len(data))
     return head + data
@@ -323,12 +329,12 @@ def water_header(prefix, generator, vertices, triangles, extra=""):
 
 
 def write(output, prefix, generator, vertices, triangles, bridge_first, extra="", buildings=None,
-          styles=()):
+          styles=(), level=LEVEL):
     """Write scenery.bin and water.h; returns the pack bytes (for the manifest hash). BUILDINGS
     and STYLES as for pack_bytes."""
     output.mkdir(parents=True, exist_ok=True)
     vertices = [tuple(f32(f"{v:.4f}") for v in p) for p in vertices]
-    blob = pack_bytes(vertices, triangles, bridge_first, buildings, styles)
+    blob = pack_bytes(vertices, triangles, bridge_first, buildings, styles, level)
     (output / "scenery.bin").write_bytes(blob)
     (output / "water.h").write_text(
         water_header(prefix, generator, vertices, triangles, extra))

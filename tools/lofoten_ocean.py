@@ -93,5 +93,6 @@ def extend(world, output, ground):
         raise ValueError('outer ocean disconnected from spawn')
     blob = map_pack.write(output, 'archipelago', 'tools/generate_archipelago.py',
                           vertices, world.triangles, world.terrain_end,
-                          f'enum {{ archipelago_navigation_triangles = {world.water_count} }};\n')
+                          f'enum {{ archipelago_navigation_triangles = {world.water_count} }};\n',
+                          level=map_pack.ATLAS_LEVEL)
     return blob, n, n, samples

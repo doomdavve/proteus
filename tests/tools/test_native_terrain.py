@@ -377,7 +377,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         '3cde492a1901d1f638e46a7948be564352695c571a7ae8e19b39576f16b441bc')
+                         'bee80fd280113c95f63e201dc2bc7cbb2929c45d9efff027fda1cd863caa77b9')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -459,7 +459,7 @@ class BakeCase(unittest.TestCase):
         scenery = pack['scenery']
         header = map_pack.HEADER.unpack_from(scenery)
         payload = zlib.decompress(scenery[map_pack.HEADER.size:], -15)
-        pack['scenery'] = map_pack.compress_mesh(payload, *header[1:6])
+        pack['scenery'] = map_pack.compress_mesh(payload, *header[1:6], map_pack.ATLAS_LEVEL)
         self.assertEqual(hashlib.sha256(actual).hexdigest(),
                          hashlib.sha256(world_pack.encode(pack)).hexdigest(), str(fixture))
 
