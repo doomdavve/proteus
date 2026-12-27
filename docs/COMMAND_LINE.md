@@ -617,7 +617,11 @@ The budget follows a fixed FPS cap or uses display Hz for sync and uncapped play
 
 **Present/wait** includes HUD and screen drawing, acquisition and composition,
 the frame pacer and the final swap and wait. The nested timings overlap.
-These are CPU timings. F4 counts start-to-start intervals over a longer history,
+These are CPU timings.
+
+F4 saves the recent performance history as a ZIP and immediately prints
+`performance_report <path>` to standard output. Copy everything after the first
+space, including any spaces in the filename or directory. F4 counts start-to-start intervals over a longer history,
 so its hitch count can differ. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).
 

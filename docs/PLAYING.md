@@ -71,6 +71,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | PageUp / PageDown | Raise / lower camera |
 | C | Restore default camera |
 | F3 | Toggle [frame timings](COMMAND_LINE.md#rendering-captures-and-profiling), current and lowest FPS, and over-budget frames |
+| F4 | Save a performance ZIP and print its path to the terminal |
 | F8 (GPU) | Step through water layers for graphics review: all, no far-water life, G3 only, stamp only, analytic wakes |
 | F9 (GPU) | Turn the map's baked ambient occlusion off or on, for graphics review |
 | `` ` ``, F2 or § (solo, physical keyboard) | Live Lua console; `/help` explains commands |

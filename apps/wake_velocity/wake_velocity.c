@@ -658,13 +658,21 @@ static void select_course_best(BoatSession *session, const char *data_dir, bool 
 static bool export_performance(BoatCapture *capture, const WakePerformanceInfo *info,
     const char *destination, char *notice, size_t notice_size)
 {
-    char written[4096], error[512];
+    char written[4096] = { 0 }, error[512];
     bool ok = wake_performance_export(
         capture, info, destination, written, sizeof(written), error, sizeof(error));
-    if (ok)
-        snprintf(notice, notice_size, "Performance report: %s (F4 again for another)", written);
-    else
-        snprintf(notice, notice_size, "Performance report failed: %s", error);
+    if (ok) {
+        printf("performance_report %s\n", written);
+        fflush(stdout);
+        if (notice)
+            snprintf(notice, notice_size, "Performance report: %s (F4 again for another)", written);
+    } else {
+        fprintf(stderr, "Performance report failed: %s\n", error);
+        if (written[0])
+            fprintf(stderr, "Retained report folder: %s\n", written);
+        if (notice)
+            snprintf(notice, notice_size, "Performance report failed: %s", error);
+    }
     return ok;
 }
 
@@ -3219,15 +3227,8 @@ static int study(int argc, char **argv)
         if (!performance_capture || !capture.count) {
             fprintf(stderr, "No performance samples were captured; the report was not written.\n");
             result = 1;
-        } else {
-            char written[4096], error[512];
-            if (wake_performance_export(&capture, &performance_info, performance_report, written,
-                    sizeof(written), error, sizeof(error))) {
-                printf("performance_report %s\n", written);
-            } else {
-                fprintf(stderr, "Performance report failed: %s\n", error);
-                result = 1;
-            }
+        } else if (!export_performance(&capture, &performance_info, performance_report, NULL, 0)) {
+            result = 1;
         }
     }
 cleanup:
