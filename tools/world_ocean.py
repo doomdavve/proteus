@@ -1,4 +1,4 @@
-"""Close the dressed Lofoten crop using the surrounding atlas, after voyage planning."""
+"""Close a dressed crop with open sea, using the surrounding atlas, after voyage planning."""
 import map_pack
 
 STEP = 32

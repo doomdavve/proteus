@@ -140,7 +140,7 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a per-world recipe: a JSON file that
 carries its own seed (a mismatch is an error) with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough` and `boulders` (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough` and `boulders` and `ocean` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -282,24 +282,24 @@ The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worl
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
 little-endian `RNG2` request to [terrain_bake](../tools/terrain_bake.c) holds the seed,
 vertex count, triangle count, leading water count and first structure index as five u32s,
-then the normalized range SHA-256 (64 lowercase ASCII hex digits), the v2 mask,
+the map's origin X/Z, the recipe's summit and ridges (`range_shape`), the v2 mask,
 uncompressed scenery payload and 188 × 188 u16 ground samples.
 The helper returns the revised payload and ground samples. These feed `scenery.bin`,
 `life.h` and the validated `world.pack`. Neither the bake nor the resulting world
 requires a preview sidecar or an older pack. The manifest records the effective
 `world_recipe.native_range_v2` boolean and the input recipe hash.
 
-**Ocean perimeter.** The [outer ocean pass](../tools/lofoten_ocean.py) extends only the default
-Saltvik bake after planning voyages and raising the range. It stitches the
+**Ocean perimeter.** The [outer ocean pass](../tools/world_ocean.py) extends a bake whose recipe has
+`"ocean": true`, after planning voyages and raising any range. It stitches the
 existing mesh to 384 m of tapering atlas relief at 32 m spacing, then adds a
-320 m open water band on every side. The resulting 232 × 232 ground grid
+320 m open water band on every side. For Lofoten the resulting 232 × 232 ground grid
 covers simulation X from −1296 to 6096 and Z from −3392 to 4000. The inner
 terrain, water triangles and navigation routes retain their coordinates.
 
-The loader recognises the extended grid by its dimensions, origin and 32 m
-spacing together with seed 22 and recipe 7. Earlier crops and other maps keep
+The loader recognises the extended grid by its dimensions and 32 m spacing
+together with recipe 7, whatever the seed. Bakes without the pass and other maps keep
 their existing boundaries. The navigable area ends at a rounded square centred
-on (2400, 304), 96 m inside the crop with 192 m corner radii. That leaves
+on the grid (for Lofoten (2400, 304)), 96 m inside the crop with 192 m corner radii. That leaves
 224 m of open water along each straight inside the line. The CPU and GPU draw
 a separate sea surface out to the horizon. It supplies no navigation data.
 
@@ -931,7 +931,8 @@ water in one collision cell or the services' path pieces.
 ### World registry
 
 `assets/worlds/worlds.txt` lists the worlds the native game offers, one per line in the title's order,
-as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`; `#` starts a comment line. The
+as `id | DISPLAY NAME | path below assets/ | DESCRIPTION`, with an optional `| plugins/PACKAGE` for a
+world with adaptive music of its own (`--world-pack` files have none); `#` starts a comment line. The
 repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, baked from
 `tools/recipes/lofoten.json` with the recipe command under
 [Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its

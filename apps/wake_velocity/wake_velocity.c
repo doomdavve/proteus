@@ -2038,7 +2038,7 @@ static int study(int argc, char **argv)
             active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
             false);
     } else if (pack_world) {
-        world_music = load_music(wake_world_music_package(world_id, world_file));
+        world_music = load_music(wake_world_music());
         if (world_music)
             wake_music_set_session_music(&wake_music, world_music, 1, false);
     }

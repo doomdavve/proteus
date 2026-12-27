@@ -193,10 +193,13 @@ class NativeTerrain(unittest.TestCase):
         default = json.loads((RECIPES / 'lofoten.json').read_bytes())
         config = default['native_range_v2']
         self.assertEqual(config['summit'], peak)
-        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True, homestead=True), default)
+        self.assertEqual(dict(candidate, native_range_v2=config, saltvik=True, homestead=True,
+                              ocean=True), default)
         for bad in (dict(default, saltvik=1), dict(candidate, saltvik=True)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'saltvik'):
                 world_recipe.parse(json.dumps(bad).encode())
+        with self.assertRaisesRegex(world_recipe.RecipeError, 'ocean'):
+            world_recipe.parse(json.dumps(dict(default, ocean=1)).encode())
         for bad in (dict(default, homestead=1), dict(candidate, homestead=True)):
             with self.assertRaisesRegex(world_recipe.RecipeError, 'homestead'):
                 world_recipe.parse(json.dumps(bad).encode())
@@ -435,7 +438,8 @@ class NativeTerrain(unittest.TestCase):
         legacy = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten.json'))
         before = legacy.shaped_heights()
         self.check_range(legacy)
-        preview = replace(legacy.recipe, native_range_v2=None, saltvik=False, homestead=False)
+        preview = replace(legacy.recipe, native_range_v2=None, saltvik=False, homestead=False,
+                          ocean=False)
         self.assertEqual(before, bake.AtlasWorld(22, 8, recipe=preview).shaped_heights())
         world = bake.AtlasWorld(22, 8, recipe=world_recipe.load(RECIPES / 'lofoten-native.json'))
         after = world.shaped_heights()

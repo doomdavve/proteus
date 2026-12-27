@@ -22,7 +22,8 @@ REGISTRY = "worlds/worlds.txt"
 SIDECAR = "water_atlas.bin"  # Beside a pack; boat_world_pack_load reads it if present.
 LIMIT = 8  # As WAKE_WORLDS, and the fields below as WakeWorld (wake_velocity_worlds.h).
 FIELDS = (("id", 23, r"[a-z0-9][a-z0-9-]*"), ("name", 23, r"[A-Z0-9 '.-]+"),
-          ("path", 95, r"[A-Za-z0-9_/.-]+"), ("description", 63, r"[A-Z0-9 '.,;:()-]+"))
+          ("path", 95, r"[A-Za-z0-9_/.-]+"), ("description", 63, r"[A-Z0-9 '.,;:()-]+"),
+          ("music", 63, r"plugins/[a-z0-9-]+"))    # optional
 
 # The game's own places (reserved() in wake_velocity_worlds.c), which no entry may be called.
 PLACES = {"basin", "outer", "archipelago", "river", "course", "pack", "basin trial",
@@ -46,12 +47,15 @@ def read(assets):
         if not line or line.startswith("#"):
             continue
         fields = [field.strip(" \t") for field in line.split("|")]
-        fits = len(fields) == len(FIELDS) and all(
+        fits = len(fields) in (len(FIELDS) - 1, len(FIELDS)) and all(
             len(field) <= most and re.fullmatch(pattern, field)
             for field, (_, most, pattern) in zip(fields, FIELDS))
         if not fits:
-            raise RegistryError(f"{path}: line {number} is not id | name | path | description")
+            raise RegistryError(f"{path}: line {number} is not id | name | path | description, "
+                                "with an optional | music")
         name = fields[2]
+        if len(fields) == len(FIELDS) and not (ROOT / fields[4] / "bank.json").is_file():
+            raise RegistryError(f"{path}: line {number}: {fields[4]} is not a music package")
         if any(not part or part.startswith(".") or part.endswith(".") for part in name.split("/")):
             raise RegistryError(f"{path}: line {number}: the path leaves the assets directory")
         called = [fields[0], fields[1].lower()]

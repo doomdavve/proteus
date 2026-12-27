@@ -38,6 +38,7 @@ import water_mesh
 import world_pack
 import world_recipe
 import world_boulders
+import world_ocean
 import saltvik
 import lofoten_homestead
 import bake_diagnostics as diagnostics
@@ -995,9 +996,8 @@ class AtlasWorld(gen.World):
         if self.recipe is not None and self.recipe.native_range_v2:
             blob, values = native_terrain.bake_range(self, blob, (cols, rows, values))
             (output / "scenery.bin").write_bytes(blob)
-            if self.recipe.saltvik:
-                import lofoten_ocean
-                blob, cols, rows, values = lofoten_ocean.extend(self, output, values)
+        if self.recipe is not None and self.recipe.ocean:
+            blob, cols, rows, values = world_ocean.extend(self, output, values)
         header = (output / "water.h").read_text().replace(
             "// Map data (c) OpenStreetMap contributors, ODbL 1.0; see manifest.json.",
             "// Synthetic geometry (coast atlas); no external sources. See manifest.json.")
@@ -1138,6 +1138,8 @@ class AtlasWorld(gen.World):
                 manifest["world_recipe"]["saltvik"] = True
             if self.recipe.homestead:
                 manifest["world_recipe"]["homestead"] = True
+            if self.recipe.ocean:
+                manifest["world_recipe"]["ocean"] = True
             manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:
                 manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
