@@ -2,13 +2,13 @@
 
 P1 exports per-frame diagnostics for the [live baseline](BOATING_PERFORMANCE.md#lofoten-frame-pacing--2026-12-27).
 P2 found high acquisition time and mixed costs in the slowest frames under tracing.
-Open question — how does the timing change without tracing and across presentation modes?
+P3 found similar mean intervals across modes. The live spikes remain unexplained.
 Done when timing contracts, trace evidence or limitations, controlled comparisons and verification are recorded.
-Next task is P3. This investigation defers pacing changes, the wake redo and Lofoten scenery review.
+Next task is P4. This investigation defers pacing changes, the wake redo and Lofoten scenery review.
 
 - [x] P1 Export separate HUD, acquisition, composition, submission, wait and pacer timings.
 - [x] P2 Record and inspect Metal System Trace for uncapped high HDR.
-- [ ] P3 Compare visible uncapped high HDR, uncapped low, 120 FPS and sync.
+- [x] P3 Compare visible uncapped high HDR, uncapped low, 120 FPS and sync.
 - [ ] P4 Full verification and close into the performance guide.
 
 ## P1 verification — 2026-12-27
@@ -54,3 +54,49 @@ Request to `metal-command-buffer-completed` averaged 5.25 ms. These GPU
 and CPU measurements can overlap. The drawable wait and displayed surface
 tables were empty. The trace cannot establish why acquisition took so long,
 whether scan-outs were missed or what caused the live spikes.
+
+## P3 Visible runs without tracing — 2026-12-27
+
+The five runs used Release `7fe71d60` on the P2 Mac. To repeat them, vary
+resolution, HDR, FPS and output suffix in table order, starting with
+
+```sh
+./build-rel/wake_velocity --no-audio --world lofoten --resolution high --hdr on --fps uncapped --demo --frames 1800 --visible-performance-report build/logs/p3-high
+```
+
+All 1,800 samples per run were active and focused. The analysis uses P2's
+pairing and nearest-rank percentiles (1,679 pairs per run). Times are in ms.
+Counts use unrounded thresholds in seconds.
+
+| Run | RES | HDR | FPS | Mean | p95 | p99 | Max | >1/120 | ≥1/60 |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| high | high | on | uncapped | 8.34 | 9.24 | 9.73 | 12.70 | 833 | 0 |
+| low | low | off | uncapped | 8.34 | 9.32 | 9.70 | 11.19 | 865 | 0 |
+| 120 | high | on | 120 | 8.34 | 9.19 | 9.64 | 12.33 | 838 | 0 |
+| sync | high | on | sync | 8.35 | 9.38 | 9.82 | 12.46 | 881 | 0 |
+| repeat | high | on | uncapped | 8.36 | 9.41 | 10.92 | 13.19 | 842 | 0 |
+
+For intervals over 1/120 s, these are preceding-frame means in ms.
+The last column counts which stage took longest in the 17 longest
+intervals overall (scene submission / acquisition / swapchain wait).
+
+| Run | Scene submission | Present total | Acquisition | Pacer | Tail counts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| high | 3.23 | 4.93 | 4.57 | <0.01 | 9 / 5 / 3 |
+| low | 2.94 | 5.20 | 4.89 | <0.01 | 7 / 10 / 0 |
+| 120 | 2.76 | 5.35 | 4.74 | 0.27 | 11 / 6 / 0 |
+| sync | 2.38 | 5.90 | 5.56 | <0.01 | 11 / 6 / 0 |
+| repeat | 3.20 | 5.04 | 4.59 | <0.01 | 13 / 2 / 2 |
+
+In intervals over 1/120 s, acquisition accounted for most presentation time.
+Scene submission was often the largest individual cost in the longest intervals.
+The repeat's 13.19 ms maximum (work in sample 1674) included 5.10 ms scene
+submission, 2.28 ms acquisition and 4.97 ms swapchain wait.
+
+Even uncapped runs averaged close to one 120 Hz period, far from the live
+archive's 3.52 ms mean. The repeat shifted p99 more than changing modes
+did in the first four runs. Low also changed the window to 960×600 and
+scene to 320×200 from 1280×800 each. Another Wake Velocity process
+(PID 97887) remained open during testing. The runs cannot isolate HDR, GPU
+contention or tracing overhead. There are no GPU or scan-out timings in
+these reports, and the scripted runs did not reproduce the live cadence.
