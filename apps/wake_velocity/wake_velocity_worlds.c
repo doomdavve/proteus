@@ -275,11 +275,6 @@ const char *wake_world_music_package(const char *id, const char *path)
     return is_lofoten(id, path) ? "plugins/music-fjords" : NULL;
 }
 
-float wake_world_camera_height(const char *id, const char *path, float height)
-{
-    return is_lofoten(id, path) ? 5 : height;
-}
-
 // ---------------------------------------------------------------------------------------------
 // The world being played. The definition's name and title point into CURRENT, so both are static.
 static BoatWorldPack pack;

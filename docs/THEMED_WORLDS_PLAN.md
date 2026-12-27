@@ -649,6 +649,9 @@ packing, G5j and the rest of TW4.
   `terrain_bake` with each request, so any seed and recipe can have a range without a rebuild. Lofoten's own
   ridges are still placed by hand, and Saltvik and the cabin still require seed 22.
   CPU and GPU frames of the old and new pack are identical.
+- One default camera height, 5 m, in every place (user, 2026-12-27), in place of 14 m in the basin, 6 m on mapped water
+  and Lofoten's own 5 m. With these three changes all 709 tests passed on macOS (Debug), world generation included.
+  Other platforms were not run, and the user's drive is owed.
 
 After that, towards a Lofoten-style world on any seed (user agreed 2026-12-27): make the ocean perimeter and
 music settings of the recipe or registry, which now depend on `saltvik`, seed 22 or the name; then place

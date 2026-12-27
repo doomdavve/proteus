@@ -11,7 +11,6 @@ static const BoatWorldDefinition locations[BOAT_LOCATION_COUNT] = {
         .half_extent = { BOAT_BASIN_HALF_X, BOAT_BASIN_HALF_Z },
         .spawn = { 0, 10 },
         .camera_distance = 20,
-        .camera_height = 14,
         .far_plane = 350,
         .particle_water = { 36, 107, 125, 255 } },
     [BOAT_LOCATION_OUTER] = { .id = BOAT_LOCATION_OUTER,
@@ -25,7 +24,6 @@ static const BoatWorldDefinition locations[BOAT_LOCATION_COUNT] = {
         .wake_offset = { -140, -220 },
         .upstream = true,
         .camera_distance = 12,
-        .camera_height = 6,
         .far_plane = 4500,
         .particle_water = { 45, 79, 104, 255 } },
     [BOAT_LOCATION_ARCHIPELAGO] = { .id = BOAT_LOCATION_ARCHIPELAGO,
@@ -36,7 +34,6 @@ static const BoatWorldDefinition locations[BOAT_LOCATION_COUNT] = {
         .spawn = { 0, 0 },
         .fleet_spawn = { 0, 0 },
         .camera_distance = 12,
-        .camera_height = 6,
         .far_plane = 4500,
         .particle_water = { 45, 79, 104, 255 } },
 };

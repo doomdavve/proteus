@@ -178,8 +178,7 @@ manifest). It requires an 8 m shore step and no `native_mountain_v1`. The bake s
   update its digest in `tools/native_terrain.py` and `src/scenery/boat_terrain.c`. The range
   seal in the latter changes with the digest; check first that the writable mask did not.
 
-Lofoten's chase camera sits 5 m up by default (`wake_world_camera_height`), against 6 m elsewhere on
-mapped water. At rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
+The chase camera sits 5 m up by default in every place (`BOAT_CAMERA_HEIGHT`). In Lofoten, at rest it shows about 13 degrees above the horizon, and about 16 at full speed. A top is
 on screen only from farther than about 4.3 times its height at rest, or 3.4 times at speed. The long
 Grodan keeps its own higher camera.
 
