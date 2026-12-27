@@ -56,10 +56,17 @@ automatically under `--soundtrack auto`.
 
 ## SunVox build dependency
 
+**The SunVox playback library is MIT-licensed.** Proteus uses the vendor's precompiled
+native and Wasm libraries. The [pinned archive](https://warmplace.ru/soft/sunvox/sunvox_lib-2.1.4d.zip)
+also includes the engine source in `lib_sunvox/` alongside the SDK root. Some files,
+including `sunvox_engine.cpp`, are minified. The SDK's `make/HOW_TO_MAKE.txt` describes
+how to rebuild the library. The [music dependency plan](MUSIC_DEPENDENCY_PLAN.md)
+covers verifying a source build.
+
 SunVox 2.1.4d is required. A normal `cmake -S . -B build` downloads and verifies the SDK
 against SHA-256 `d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377`.
 The vendor replaced the archive under the same name on 2026-12-23: only README and licence texts
-changed (the SDK is now under the MIT license, in `docs/license/sunvox.txt`); every library,
+changed. The MIT notice is in `docs/license/sunvox.txt`. Every library,
 header and source file is identical to the archive pinned before. Copies extracted before then
 have `LICENSE.txt` instead and are rejected.
 The SDK stays under the ignored build directory; no SDK binaries are tracked. Unsupported
@@ -88,10 +95,6 @@ binary distributions. It recommends the Powered by SunVox credit. Proteus retain
 
 > Powered by SunVox (modular synth & tracker)
 > Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.ru
-
-The build uses precompiled native and Wasm libraries. The archive also includes MIT-licensed
-engine source in `lib_sunvox/` alongside the SDK root. Some files are minified.
-The [music dependency plan](MUSIC_DEPENDENCY_PLAN.md) covers testing a build from source.
 
 ## Standalone music package audition (AM1)
 
