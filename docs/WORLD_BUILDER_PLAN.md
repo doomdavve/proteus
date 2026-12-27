@@ -1,6 +1,7 @@
 # World builder
 
-**State** — Started 2026-12-27. The coast, the spawn and the coarse routes (WB1, WB2) are native. The rest of a bake still needs Python.
+**State** — Started 2026-12-27, paused there after WB2. The coast, the spawn and the coarse routes are native.
+The rest of a bake still needs Python.
 **Open** — WB3 to WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
