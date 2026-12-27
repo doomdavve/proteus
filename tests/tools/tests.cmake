@@ -6,6 +6,9 @@ set_tests_properties(archipelago_generator PROPERTIES LABELS "cpu;slow" TIMEOUT 
 add_test(NAME coast_atlas COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_coast_atlas.py)
 set_tests_properties(coast_atlas PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
+add_test(NAME coast_native COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_coast_native.py)
+set_tests_properties(coast_native PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
 add_test(NAME coast_navigation COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_coast_navigation.py)
 set_tests_properties(coast_navigation PROPERTIES LABELS "cpu;slow" TIMEOUT 180)
@@ -52,12 +55,12 @@ add_test(NAME archipelago_shipped COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_archipelago_atlas_bake.py ShippedBake)
 set_tests_properties(archipelago_shipped PROPERTIES LABELS "cpu;quick" TIMEOUT 30)
 # Minutes of baking that only generator changes can break: outside `ctest --preset full`.
-foreach(test archipelago_generator coast_atlas coast_navigation archipelago_exact archipelago_atlas_bake)
+foreach(test archipelago_generator coast_atlas coast_native coast_navigation archipelago_exact archipelago_atlas_bake)
   set_property(TEST ${test} APPEND PROPERTY LABELS worldgen)
 endforeach()
 
 # These use the bake's native libraries (tools/route_search.py and tools/worldgen.py).
-foreach(test archipelago_generator archipelago_exact archipelago_fleet archipelago_sites atlas_terrain
+foreach(test archipelago_generator coast_atlas coast_native coast_navigation archipelago_exact archipelago_fleet archipelago_sites atlas_terrain
     archipelago_atlas_bake archipelago_shipped native_terrain lofoten_bake lofoten_shipped)
   set_property(TEST ${test} APPEND PROPERTY
     ENVIRONMENT "PROTEUS_ROUTE_SEARCH=$<TARGET_FILE:route_search>;PROTEUS_WORLDGEN=$<TARGET_FILE:worldgen>;PROTEUS_TERRAIN_BAKE=$<TARGET_FILE:terrain_bake>")

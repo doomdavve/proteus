@@ -11,6 +11,7 @@ add_library(proteus_worldgen STATIC terrain_field.c terrain_field.h terrain_rang
     terrain_atlas.c terrain_atlas.h terrain_surface.c terrain_surface.h
     terrain_mesh.c terrain_mesh.h water_mesh.c water_mesh.h
     water_check.c water_check.h water_map.c water_map.h cell_index.c cell_index.h
+    coast.c coast.h coast_parts.h coast_grid.c coast_height.c coast_passage.c coast_site.c
     land_map.c land_map.h site_ground.c site_ground.h "${range_data}")
 target_include_directories(proteus_worldgen PUBLIC ${PROJECT_SOURCE_DIR}/src
     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)

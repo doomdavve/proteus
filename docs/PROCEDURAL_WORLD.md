@@ -234,6 +234,9 @@ python3 tools/generate_archipelago.py --coast-atlas-seed 22 --shore-step 8 \
 ```
 
 <a id="water-mesh"></a>
+**Coast.** [coast](../src/worldgen/coast.h) makes the height field of a seed's candidate and finds its islands,
+passages, journey and settlement sites. `tools/coast_atlas.py` takes the first accepted of up to seven candidates.
+
 **Water mesh.** [water_mesh](../src/worldgen/water_mesh.h) turns the raw faces of a terrain into
 the indexed mesh, for every bake and any grid. It cuts the docks from the water, splits each water
 edge where another face has a vertex (an unsplit edge would read as shore), reflects X, rounds to four
