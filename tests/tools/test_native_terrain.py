@@ -420,7 +420,7 @@ class NativeTerrain(unittest.TestCase):
         # Exercise the offline adapter on the same input without rebuilding the whole world.
         shipped = world_pack.read_bytes(SHIPPED.read_bytes())
         self.assertEqual(shipped['sha256'],
-                         'bee80fd280113c95f63e201dc2bc7cbb2929c45d9efff027fda1cd863caa77b9')
+                         '90ee7be03b66b29cc654553a74d0876612c06cc8a199f87e77fcdc1254069fa5')
         scenery, ground = native.bake_range(world, control['scenery'], (188, 188, control['ground']))
         check_inner_land(self, world_pack.decode_scenery(scenery), shipped['mesh'])
         check_inner_ground(self, ground, shipped['ground'])
@@ -728,8 +728,8 @@ class LofotenBake(BakeCase):
         for a, b in site.paths:
             strip = settle.make_rect((a[0]+b[0])/2, (a[1]+b[1])/2, math.dist(a, b), 1.8,
                                      math.atan2(b[1]-a[1], b[0]-a[0]))
-            for rect, tag in planner.obstacles:
-                self.assertFalse(settle.rect_overlap(strip, rect), (a, b, tag))
+            for rect in planner.footprints():
+                self.assertFalse(settle.rect_overlap(strip, rect), (a, b, rect))
 
         # Drawn sea fills the water cut below each open dock, the homestead's too, and no other.
         # The pack loader checks that it is flat, clear of navigation water and below a deck.
@@ -737,7 +737,7 @@ class LofotenBake(BakeCase):
         self.assertEqual(set(docks), {*site.docks, lofoten_homestead.JETTY})
         reached = set()
         for triangle in world.deck_sea():
-            hits = {d for d in docks if all(settle.point_in_rect(planner.dock_rect(*d), -x, z, .02)
+            hits = {d for d in docks if all(settle.point_in_rect(settle.dock_rect(*d), -x, z, .02)
                                             for x, _, z in triangle)}
             self.assertTrue(hits, triangle)
             reached |= hits
@@ -748,7 +748,7 @@ class LofotenBake(BakeCase):
             row = next((r for r in site.rows if r['wharf'] == dock), None)
             start = len(world.vertices)
             saltvik.dock(world, *dock, row)
-            cut = planner.dock_rect(*dock)
+            cut = settle.dock_rect(*dock)
             for x, _, z in world.vertices[start:]:
                 self.assertTrue(settle.point_in_rect(cut, -x, z, .0001), (dock, -x, z))
 
