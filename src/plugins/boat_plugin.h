@@ -121,6 +121,7 @@ typedef struct {
     bool scene; // Explicit scene.define capability.
     bool objective; // Explicit objective.hud capability.
     bool timers; // objective.timers additionally grants bounded tick timers.
+    bool places; // objective.places: the world's named places and the quay menu; sets OBJECTIVE.
     bool music_define; // Explicit music.define capability.
     bool music_control; // Explicit music.control capability (requires music.define).
 } BoatPluginManifest;

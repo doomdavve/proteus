@@ -42,6 +42,26 @@ typedef struct {
     unsigned generation;
 } BoatPluginCommand;
 
+#define BOAT_PLUGIN_QUAY_TEXT 161
+#define BOAT_PLUGIN_QUAY_ROWS 6
+
+// What is said on a quay and what can be answered. Empty TEXT and no rows: nothing.
+typedef struct {
+    char who[BOAT_PLUGIN_TEXT], text[BOAT_PLUGIN_QUAY_TEXT];
+    struct {
+        char id[BOAT_PLUGIN_TEXT], label[BOAT_PLUGIN_TEXT];
+    } rows[BOAT_PLUGIN_QUAY_ROWS];
+    unsigned row_count;
+} BoatPluginQuay;
+
+// A named place of the world, for context.places. EAST and NORTH are whole metres.
+typedef struct {
+    char name[BOAT_PLUGIN_TEXT];
+    int64_t east, north;
+    unsigned people; // Who live there.
+    bool seen; // On the player's chart.
+} BoatPluginPlace;
+
 // Caller-owned checkpoint. No Lua pointers; assignment copies the entire committed result.
 // One owner, generation fixed by host. Failed calls retain all fields except quarantine.
 typedef struct {
@@ -58,6 +78,11 @@ typedef struct {
     // record intent in COMMANDS; the host validates and applies them before it commits the
     // batch, and keeps the previous checkpoint if it cannot.
     bool work_enabled;
+    // Host grant (objective.places): context.places, and quay.say {who, text}, quay.row {id, label}
+    // and quay.close {}. A batch with any of them replaces QUAY whole. QUAY is presentation: it is
+    // in the digest but not in the byte codec, since a boat that resumes calls anew.
+    bool places_enabled;
+    BoatPluginQuay quay;
     bool music_control_enabled; // Host capability grant (music.control); scripts cannot change it.
     uint32_t rng;
     int64_t acknowledged, tick;

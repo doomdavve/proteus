@@ -66,6 +66,7 @@ its own long hull and a camera pulled back to see it); timed courses use the sta
 | Hold Backspace for one second | Reset, restart or recover, depending on mode |
 | P or Escape | Open the menu |
 | ? | Show controls |
+| E | Go ashore, when lying still at a village in a generated world |
 | N | Cycle corner minimap, full chart and off on mapped locations. In generated worlds the [chart is live](BOAT_HUD.md#cartoon-chart) |
 | + / − | Move camera closer / farther |
 | PageUp / PageDown | Raise / lower camera |
@@ -160,6 +161,11 @@ Press **F10** to follow the fishing crew and see the local clock. Leave LIGHTING
 on **DAY** (the default) to watch the sky change from noon onward. Other lighting
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
+
+**Call on people.** In Lofoten, Skerry Reach and your own worlds, lie still at a village and a sign shows who you can
+visit. Press **E** to go ashore, choose with the arrows and **Enter**, and leave with **Escape** or by sailing off.
+Ask for news, or where to go: they know which villages are missing from your chart. This needs a keyboard, and the
+browser version does not have it.
 
 **Your own worlds.** Choose **SINGLE PLAYER → NEW WORLD** to pull a new archipelago out of the sea. Pick
 its name, seed, mountains and villages, then **MAKE IT**. The chart shows the real work while you wait:

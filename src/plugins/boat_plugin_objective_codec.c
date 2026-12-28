@@ -351,6 +351,19 @@ uint64_t boat_plugin_objective_digest(const BoatPluginObjective *objective)
     hash_integer(&hash, objective->initialized);
     if (objective->work_enabled)
         hash_bytes(&hash, "work", 4);
+    if (objective->places_enabled) {
+        const BoatPluginQuay *quay = &objective->quay;
+        if (quay->row_count > BOAT_PLUGIN_QUAY_ROWS)
+            return 0;
+        hash_bytes(&hash, "places", 6);
+        hash_bytes(&hash, quay->who, sizeof(quay->who));
+        hash_bytes(&hash, quay->text, sizeof(quay->text));
+        hash_integer(&hash, quay->row_count);
+        for (unsigned i = 0; i < quay->row_count; ++i) {
+            hash_bytes(&hash, quay->rows[i].id, sizeof(quay->rows[i].id));
+            hash_bytes(&hash, quay->rows[i].label, sizeof(quay->rows[i].label));
+        }
+    }
     if (objective->timers_enabled) {
         hash_bytes(&hash, "timers", 6);
         hash_integer(&hash, objective->timer_count);

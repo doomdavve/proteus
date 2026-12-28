@@ -114,7 +114,8 @@ static bool load_revision(BoatPluginHost *host, const BoatPluginBundle *bundle, 
         BoatPluginObjective probe = { .generation = 1,
             .rng = 12345,
             .timers_enabled = !free_objective && revision->voyage.manifest.timers,
-            .work_enabled = free_objective,
+            .work_enabled = free_objective && !revision->free.manifest.places,
+            .places_enabled = free_objective && revision->free.manifest.places,
             .music_control_enabled = revision->manifest.music_control,
             .state_version = free_objective ? revision->free.manifest.state_version
                                             : revision->voyage.manifest.state_version };

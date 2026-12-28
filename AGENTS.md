@@ -64,6 +64,8 @@ playground for iterating on effects, timing, audio, and presentation.
 - `apps/wake_velocity/wake_velocity_work.[ch]`: the game's glue for the working-harbour session (`--work`); it
   copies the session into the game's `BoatSession` and hands renderers `BoatViewProps`.
 - `src/session/boat_made_worlds.[ch]` (`proteus_made_worlds`): the folder of the worlds a player has made.
+- `src/session/boat_calls.[ch]` (`proteus_calls`): calling at the places of a generated world; runs the bundled
+  `plugins/village-favours`, whose Lua owns who lives there and what they say. `src/render/boat_quay_view.[ch]` draws it.
 - `src/plugins/boat_plugin*.[ch]`, `plugins/`: Lua plugin host (bounded, data-only voyage descriptors
   over a pinned Lua 5.4.9 in `proteus_lua`; P1 revisions, reload policies and Undo in
   `boat_plugin_host`) and reference packages; core and net never link it. The game's native

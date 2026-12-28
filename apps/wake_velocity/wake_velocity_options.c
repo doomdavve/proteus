@@ -153,6 +153,7 @@ static void usage(void)
     cli_usage_line(stdout, "--no-vsync", "Alias for --fps 60");
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
     cli_usage_line(stdout, "--map corner|chart", "Start with the map open, as N does");
+    cli_usage_line(stdout, "--ashore", "Go ashore by itself when calling at a place");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
     cli_usage_line(stdout, "--visible-performance-report PATH",
@@ -690,6 +691,8 @@ static bool parse_flag(WakeLaunchOptions *o, const char *name)
         o->demo = true;
     } else if (!strcmp(name, "--demo-idle")) {
         o->demo_idle = true;
+    } else if (!strcmp(name, "--ashore")) {
+        o->ashore = true;
     } else if (!strcmp(name, "--fixed-fov")) {
         o->camera_settings.fixed_fov = true;
     } else {

@@ -21,12 +21,14 @@
 #include "render/boat_course_view.h"
 #include "render/boat_hud.h"
 #include "render/boat_minimap.h"
+#include "render/boat_quay_view.h"
 #include "render/boat_radio_view.h"
 #include "render/boat_ui_canvas.h"
 #include "render/boat_view.h"
 #include "render/boat_voyage_view.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
+#include "session/boat_calls.h"
 #include "session/boat_chart_save.h"
 #include "session/boat_radio_log.h"
 #include "session/boat_replay.h"
@@ -175,7 +177,7 @@ static BoatWater session_water(
 }
 
 static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, bool voyage,
-    bool minimap, bool deathmatch, bool race, bool networked, bool plugin, bool work)
+    bool minimap, bool deathmatch, bool race, bool networked, bool plugin, bool work, bool villages)
 {
     if (!canvas)
         return;
@@ -194,6 +196,7 @@ static void draw_help(BoatUiCanvas *canvas, int width, int height, bool course, 
         work         ? "Work: TAB crane/helm | F hook | L lash | G moor"
             : voyage ? "Hold Backspace 1 s: back to last shelter"
                      : "Hold Backspace 1 s: reset / restart",
+        villages ? "E: go ashore, when lying still at a village" : "",
         work ? "Crane: A/D slew | W/S reach | Q/E hoist | 1/2/3 aim" : "",
         work ? "J: next site | Space: brake | menu: return crate" : "",
         plugin ? "F5: reload plugin | F6: undo | F7: apply" : "",
@@ -714,6 +717,7 @@ typedef struct {
     WakeBridge *bridge;
     WakeCommand *command;
     WakeConsole *console;
+    BoatCalls *calls; // Going ashore in a generated world.
     bool plugin_active, networked;
 #ifdef PROTEUS_BOAT_NET
     WakeRoom *net;
@@ -922,6 +926,21 @@ static void replay_input(WakePlay *play, WakeControls *controls, WakeFrame *fram
     frame->metrics.course_replay_ms += (float)((wake_app_now() - course_input_started_at) * 1000.0);
 }
 
+// Whether the talk on the quay took this frame's keys.
+static bool frame_ashore(
+    WakePlay *play, const WakeControls *controls, const WakeFrame *frame, bool console)
+{
+    if (!app_window.focused || controls->menu.open || controls->help_visible || console)
+        return false;
+    const HostInput *input = &app_window.input;
+    BoatCallsInput keys = { .toggle = host_input_key_pressed(input, HOST_KEY_E),
+        .back = frame->app_input.back,
+        .up = frame->app_input.up,
+        .down = frame->app_input.down,
+        .confirm = frame->app_input.activate };
+    return boat_calls_input(play->calls, keys);
+}
+
 static bool menu_input(
     WakePlay *play, WakeControls *controls, WakeDisplay *display, WakeFrame *frame)
 {
@@ -991,6 +1010,13 @@ static bool menu_input(
         frame->time_direction = frame->time_direction > 0 ? 1 : frame->time_direction < 0 ? -1 : 0;
         if (help_pressed)
             controls->help_visible = !controls->help_visible;
+    }
+    // Ashore, the menu's keys do not steer, and Escape only ends the talk.
+    if (frame_ashore(play, controls, frame, console->open || console_was_open)) {
+        frame->app_input = (BoatAppInput) { .pointer = frame->app_input.pointer,
+            .pause = frame->app_input.pause };
+        frame->time_direction = 0;
+        frame->time_normal = false;
     }
     // Menu shortcuts release capture without changing steering mode. P preserves fullscreen.
     frame->menu_was_open = controls->menu.open;
@@ -1772,6 +1798,10 @@ static bool render_hud(
     display->minimap.room_marks = scene->live.marks;
     if (display->minimap.explored)
         boat_chart_look(&display->chart, view->boat.position, wake_app_now());
+    if (frame->active)
+        boat_calls_update(play->calls, view->boat.position,
+            hypotf(view->boat.velocity.x, view->boat.velocity.y), display->minimap.explored,
+            fminf(app_window.frame_time, .1f));
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
     const BoatImage *chart = boat_minimap_compose(&display->minimap, display->minimap_mode,
@@ -1782,6 +1812,18 @@ static bool render_hud(
         boat_ui_canvas_draw_texture(&hud_canvas, mtex,
             (BoatRect) { 0, 0, (float)mtex.width, (float)mtex.height }, frame->minimap_bounds,
             (BoatColor) { 255, 255, 255, 255 }, false);
+    }
+    const BoatPluginQuay *quay = boat_calls_quay(play->calls);
+    if (quay && !controls->menu.open && !controls->help_visible) {
+        BoatQuayView talk = { .place = boat_calls_place(play->calls),
+            .who = quay->who,
+            .text = quay->text,
+            .row_count = quay->row_count,
+            .selected = play->calls->selected,
+            .open = play->calls->open };
+        for (unsigned i = 0; i < quay->row_count; ++i)
+            talk.rows[i] = quay->rows[i].label;
+        boat_quay_view_draw(&hud_canvas, hw, hh, &talk);
     }
 #ifdef PROTEUS_BOAT_NET
     if (net)
@@ -1881,7 +1923,7 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
         ? wake_discovery_update(
               &display->discoveries, options->location->map, view->boat.position, scene->live.time)
         : NULL;
-    if (discovered) {
+    if (discovered && !(play->calls->open && boat_calls_quay(play->calls))) {
         char disc_line[128];
         snprintf(disc_line, sizeof(disc_line), "%s / %s", options->location->title, discovered);
         boat_ui_canvas_text(&screen_canvas, disc_line, 12, 64, 16, skyblue);
@@ -1949,7 +1991,7 @@ static bool render_screen(WakePlay *play, const WakeControls *controls, WakeDisp
         draw_help(&screen_canvas, sw, sh, options->course,
             !play->networked && session->voyage.route, boat_minimap_ready(&display->minimap),
             deathmatch, race, play->networked, play->plugin_active && play->plugin->authoring,
-            options->work_mode);
+            options->work_mode, play->calls->revision);
     }
     if (play->console->open) {
         // Console stays above the HUD, in the same integer-scaled pixel grid as the frame.
@@ -2273,6 +2315,26 @@ static bool init_session(WakePlay *play)
     return true;
 }
 
+// Who lives in a generated world comes from a bundled package. Without it the world is only quiet.
+// Touch has no key to go ashore with yet, and the browser's catalogue leaves the package out: no
+// Lua runs beside the game there.
+static void open_calls(WakePlay *play)
+{
+    static BoatPluginRevision revision;
+    static bool decoded;
+    const BoatGeneratedWorld *world = boat_generated_world(play->options->location->map);
+    *play->calls = (BoatCalls) { .near = -1, .at = -1 };
+    const BoatPluginCatalogEntry *entry = boat_plugin_catalog_find("proteus.village-favours");
+    if (!world || !entry || touch_screen || play->networked || play->options->demo)
+        return;
+    BoatPluginDiagnostic d = { 0 };
+    if (!decoded)
+        decoded = boat_plugin_catalog_decode(entry, &revision, &d);
+    if (!decoded || !boat_calls_start(play->calls, &revision, world, &d))
+        fprintf(stderr, "Nobody to call on: %s\n", d.message);
+    play->calls->eager = play->options->ashore;
+}
+
 static bool open_scenario(WakePlay *play, WakeProfiling *profile)
 {
     WakeLaunchOptions *options = play->options;
@@ -2293,6 +2355,7 @@ static bool open_scenario(WakePlay *play, WakeProfiling *profile)
         }
         play->plugin_active = true;
     }
+    open_calls(play);
     if (options->work_mode
         && !wake_work_open(play->work, session, &play->worlds[options->location->id],
             boat_plugin_host_active(&play->plugin->host), session_failure, sizeof(session_failure)))
@@ -2934,6 +2997,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
     static WakeCommand command;
     static WakeWork work;
     static WakeBridge bridge;
+    static BoatCalls calls;
 
     WakePlay play = { .session = session,
         .options = options,
@@ -2942,6 +3006,7 @@ static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, Obje
         .work = &work,
         .plugin = &plugin,
         .bridge = &bridge,
+        .calls = &calls,
         .console = &console,
         .command = &command };
 #ifdef PROTEUS_BOAT_NET

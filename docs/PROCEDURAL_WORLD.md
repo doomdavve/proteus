@@ -1081,7 +1081,8 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
 | --- | --- |
 | Free boating, R, named starts, discovery, chart, clock, waves, skins, captures, `--demo` | Works |
 | Courses, replays, ghosts, run recording | Refused |
-| Plugins, packages, plugin bridge, console | Refused; no plugin runs |
+| Going ashore at its places | Works; the game runs its own [`village-favours`](PLUGIN_API.md#places-and-the-quay-menu) package |
+| `--plugin`, `--package`, plugin bridge, console | Refused |
 | Working harbour and its saves | Refused |
 | Hosting and joining rooms; session recording (a server option) | Refused; the server has no `--world` |
 | Browser | Not offered; it keeps the compiled Skerry Reach |

@@ -49,7 +49,7 @@ add_executable(wake_velocity wake_velocity.c wake_velocity_options.c wake_veloci
   ${PROJECT_SOURCE_DIR}/src/platform/boat_capture.c)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_drive proteus_frame_pacer
   proteus_boat_audio proteus_radio_audio
-  proteus_work_save proteus_made_worlds proteus_chart_save proteus_music_runtime proteus_image proteus_file proteus_host_input)
+  proteus_work_save proteus_made_worlds proteus_chart_save proteus_calls proteus_music_runtime proteus_image proteus_file proteus_host_input)
 if(NOT EMSCRIPTEN)
   proteus_stage_sunvox(wake_velocity)
 endif()

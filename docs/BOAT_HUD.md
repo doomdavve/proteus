@@ -29,6 +29,14 @@ version that opened in the corner on the `outer` voyage and was solo-only, then 
 map shows only the own boat and landmarks (no rivals, no voyage); the roster moves below the
 corner map, and the deathmatch rearview mirror is hidden while the chart is open.
 
+### Going ashore
+
+While a boat [calls](PLUGIN_API.md#places-and-the-quay-menu) at a place in a generated world, a sign with its name and
+**E GO ASHORE** stands in the lower left corner, beside the instruments. **E** opens the talk at the top of the picture:
+who speaks, the place, what they say and the answers. Up and down choose, **Enter** answers, **E** or **Escape** closes
+it. Meanwhile the helm is released and the world keeps moving. The pause menu and the help hide both. The view is
+[`boat_quay_view.c`](../src/render/boat_quay_view.c) and draws with the menus' colours.
+
 ### Cartoon chart
 
 Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a cartoon chart after the

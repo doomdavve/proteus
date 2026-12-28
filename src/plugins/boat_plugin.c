@@ -254,6 +254,10 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
             && order == 2) {
             m.timers = true;
             order = 3;
+        } else if (kind == BOAT_PLUGIN_KIND_FREE && !strcmp(m.location, "archipelago")
+            && !strcmp(capability, "objective.places") && order == 0) {
+            m.objective = m.places = true;
+            order = 2;
         } else if (!strcmp(capability, "music.define") && order <= 3) {
             m.music_define = true;
             m.music_version = BOAT_PLUGIN_MUSIC_VERSION;
@@ -265,12 +269,12 @@ BoatPluginStatus boat_plugin_parse_manifest(const char *json, size_t size,
             return diagnose(d, BOAT_PLUGIN_MANIFEST, file, path,
                 "is not granted in canonical order for this kind");
     }
-    // The procedural pilot has baked scenery and local presentation discoveries only. Its
-    // scene/default actor and room-objective contracts are not exposed to authored packages.
+    // A generated world brings its own scene, and its places differ from world to world. A package
+    // for them may only talk about places.
     if (!strcmp(m.location, "archipelago")
-        && (m.scene || m.objective || m.music_define || m.music_control))
+        && (m.scene || (m.objective && !m.places) || m.music_define || m.music_control))
         return diagnose(d, BOAT_PLUGIN_MANIFEST, file, "capabilities",
-            "archipelago currently supports free.define only");
+            "archipelago currently supports free.define and objective.places only");
     if (!boat_json_int(json, &tokens[at[7]], &state) || state < 1 || state > 65535
         || (!m.objective && state != BOAT_PLUGIN_STATE_VERSION))
         return diagnose(
@@ -1823,8 +1827,13 @@ BoatPluginStatus boat_plugin_decode_free(const BoatPluginManifest *manifest,
         }
     }
     // S1c: a free objective is the job of its package's work sites, which the cargo sandbox
-    // hosts, or (P5a) the room objective over its marks.
-    if (manifest->objective && !candidate.scene.work_present && !candidate.marks.count)
+    // hosts, (P5a) the room objective over its marks,
+    // or the talk at a generated world's places.
+    if (manifest->places && candidate.marks.count)
+        return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "free.marks",
+            "cannot be combined with objective.places");
+    if (manifest->objective && !manifest->places && !candidate.scene.work_present
+        && !candidate.marks.count)
         return diagnose(d, BOAT_PLUGIN_SCHEMA, manifest->entry, "init/update",
             "free objectives require scene.work sites or free.marks");
     candidate.digest = candidate.scene_digest;

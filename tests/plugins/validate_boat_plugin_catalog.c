@@ -201,7 +201,7 @@ static int reachable_by_id(void)
 static int archipelago_manifest(void)
 {
     static const char *grants[] = { "[\"free.define\"]", "[\"free.define\",\"scene.define\"]",
-        "[\"free.define\",\"objective.hud\"]" };
+        "[\"free.define\",\"objective.hud\"]", "[\"free.define\",\"objective.places\"]" };
     for (unsigned i = 0; i < sizeof(grants) / sizeof(*grants); ++i) {
         char json[512];
         snprintf(json, sizeof(json),
@@ -213,8 +213,10 @@ static int archipelago_manifest(void)
         BoatPluginDiagnostic d = { 0 };
         BoatPluginStatus status
             = boat_plugin_parse_manifest(json, strlen(json), NULL, &manifest, &d);
-        CHECK(status == (i ? BOAT_PLUGIN_MANIFEST : BOAT_PLUGIN_OK));
-        if (i)
+        const bool refused = i == 1 || i == 2; // A generated world has its own scene and no marks.
+        CHECK(status == (refused ? BOAT_PLUGIN_MANIFEST : BOAT_PLUGIN_OK));
+        CHECK(refused || (manifest.places == (i == 3) && manifest.objective == (i == 3)));
+        if (refused)
             CHECK(!strcmp(d.field, "capabilities"));
     }
     return 0;

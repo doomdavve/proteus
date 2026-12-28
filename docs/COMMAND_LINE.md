@@ -617,6 +617,12 @@ if needed. Even uncapped play can wait for a drawable or the swapchain.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 `--map corner|chart` starts with the [map](BOAT_HUD.md#minimap-2026-10-28) open, as `N` does.
+`--ashore` goes ashore by itself at every [call](PLAYING.md#explore) in a generated world, for captures of the talk:
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --start HAMNHOLM --ashore --frames 200 --frame-capture build/ashore.png
+```
+
 The chart of a generated world [remembers](PROCEDURAL_WORLD.md#the-players-chart) where you have been. To look at one
 built up by scripted runs, give them a folder of their own:
 

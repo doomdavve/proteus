@@ -683,6 +683,10 @@ static int music_control_capabilities(void)
             BOAT_PLUGIN_MANIFEST, "state_version" },
         { "free", "archipelago", "\"free.define\",\"music.define\"", 1, BOAT_PLUGIN_MANIFEST,
             "capabilities" },
+        { "free", "outer", "\"free.define\",\"objective.places\"", 1, BOAT_PLUGIN_MANIFEST,
+            "capabilities[2]" },
+        { "free", "archipelago", "\"free.define\",\"objective.places\",\"objective.hud\"", 1,
+            BOAT_PLUGIN_MANIFEST, "capabilities[3]" },
     };
     static const char test_assets[]
         = ",\"assets\":[{\"id\":\"instruments\",\"path\":\"bank.json\","
@@ -708,6 +712,74 @@ static int music_control_capabilities(void)
                 && !strcmp(diagnostic.field, cases[i].field));
         }
     }
+    return 0;
+}
+
+// objective.places: what a callback sees of the world, and the menu it may put on the quay.
+static int quay_menu(void)
+{
+    static const char script[]
+        = "local g\n"
+          "local function say(t) return {kind='quay.say',generation=g,who='AGDA',text=t} end\n"
+          "local function row(i) return {kind='quay.row',generation=g,id=i,label='L'} end\n"
+          "return {init=function(c) return {}, {} end,"
+          "update=function(c,s) g=c.generation;"
+          " if c.tick==12 then local p=c.places[2];"
+          "  assert(#c.places==2 and p.name=='B' and p.east==-5 and p.north==7 and p.people==3"
+          "   and p.seen and not c.places[1].seen);"
+          "  return s,{row('a'),say('Hm.'),row('b')} end;"
+          " if c.tick==24 then return s,{} end;"
+          " if c.tick==36 then return s,{say(('x'):rep(160))} end;"
+          " return s,{{kind='quay.close',generation=g}} end}";
+    static const BoatPluginPlace places[] = { { "A", 1, 2, 0, false }, { "B", -5, 7, 3, true } };
+    BoatPluginObjective o = fresh();
+    o.places_enabled = true;
+    CHECK(step(&o, script, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_OK);
+    const uint64_t empty = boat_plugin_objective_digest(&o);
+    for (int64_t tick = 12; tick <= 48; tick += 12) {
+        CHECK(boat_plugin_objective_step_places(&o, script, strlen(script),
+                  BOAT_PLUGIN_OBJECTIVE_UPDATE, tick, NULL, 0, places, 2, &diagnostic)
+            == BOAT_PLUGIN_OK);
+        if (tick <= 24) // It stays until something else is said.
+            CHECK(!strcmp(o.quay.who, "AGDA") && !strcmp(o.quay.text, "Hm.")
+                && o.quay.row_count == 2 && !strcmp(o.quay.rows[1].id, "b")
+                && boat_plugin_objective_digest(&o) != empty);
+        else
+            CHECK(!o.quay.row_count && strlen(o.quay.text) == (tick == 36 ? 160 : 0));
+    }
+
+    static const char *const wrong[] = {
+        "{kind='quay.say',generation=c.generation,who='A',text=('x'):rep(161)}",
+        "{kind='quay.say',generation=c.generation,who='A',text=''}",
+        "{kind='quay.say',generation=c.generation,text='x'}",
+        "{kind='quay.say',generation=c.generation,who='A',text='x',id='y'}",
+        "{kind='quay.say',generation=c.generation+1,who='A',text='x'}",
+        "{kind='quay.row',generation=c.generation,id='a'}",
+        "{kind='quay.row',generation=c.generation,id='a',label='A'},"
+        "{kind='quay.row',generation=c.generation,id='a',label='B'}",
+        "{kind='quay.close',generation=c.generation},"
+        "{kind='quay.say',generation=c.generation,who='A',text='x'}",
+        "{kind='quay.say',generation=c.generation,who='A',text='x'},"
+        "{kind='quay.close',generation=c.generation}",
+        "{kind='quay.say',generation=c.generation,who='A',text='x'},"
+        "{kind='quay.say',generation=c.generation,who='A',text='y'}",
+        "{kind='quay.close',generation=c.generation,id='x'}",
+        "table.unpack(rows)",
+    };
+    for (unsigned i = 0; i <= sizeof(wrong) / sizeof(*wrong); ++i) {
+        const bool denied = i == sizeof(wrong) / sizeof(*wrong); // A good command, no grant.
+        char source[1024];
+        snprintf(source, sizeof(source),
+            "return {init=function(c) local rows={} for i=1,7 do rows[i]={kind='quay.row',"
+            "generation=c.generation,id='r'..i,label='R'} end return {}, {%s} end,"
+            "update=function(c,s) return s,{} end}",
+            denied ? "rows[1]" : wrong[i]);
+        o = fresh();
+        o.places_enabled = !denied;
+        CHECK(step(&o, source, BOAT_PLUGIN_OBJECTIVE_INIT, 0, NULL, 0) == BOAT_PLUGIN_SCHEMA);
+        CHECK(!o.initialized && !o.quay.row_count && !o.quay.text[0]);
+    }
+    CHECK(strstr(diagnostic.message, "objective.places"));
     return 0;
 }
 
@@ -837,6 +909,7 @@ static int music_requests(void)
 
 static const TestCase cases[] = {
     TEST_CASE(music_control_capabilities),
+    TEST_CASE(quay_menu),
     TEST_CASE(music_requests),
     TEST_CASE(work_commands),
     TEST_CASE(supply_commands),

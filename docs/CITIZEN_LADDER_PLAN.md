@@ -1,11 +1,11 @@
 # Citizen ladder: becoming part of the harbour
 
 **State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
-remembers, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
-**Open** — The user's play of LE1.
+remembers, is accepted by the user; LE2, calling at a village, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LE2.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LE2, calling at a village.
+**Next** — LE3, the first favours.
 
 ## Lofoten first (decided 2026-12-28)
 
@@ -28,8 +28,8 @@ favours until the first boat is earned, switching boats at a quay, plugin conten
 
 | Step | Result | What a package gets | Status |
 | --- | --- | --- | --- |
-| LE1 | The chart starts as blank paper, fills in where you sail, and remembers | Nothing: it is the same everywhere | Implemented 2026-12-28; the user's play is open |
-| LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Next |
+| LE1 | The chart starts as blank paper, fills in where you sail, and remembers | Nothing: it is the same everywhere | Done; the user played it on 2026-12-28: "It works!" |
+| LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Implemented 2026-12-28; the user's play is open |
 | LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | Places by name or by kind of village, a parcel, saved state | Pending |
 | LE4 | Villages remember you: people wave sooner and Pip mentions it | Standing that the scene and the radio can read | Pending |
 | LE5 | Enough favours earn a bigger boat; change boats at a quay | The CL1a boat catalogue, unlocking and switching | Pending |
@@ -60,6 +60,28 @@ Limits:
 - The sight is a plain circle: mountains do not hide what is behind them.
 - Worlds that a player has already sailed start blank too, since nobody kept a record.
 - Only stills were looked at. How fast the chart fills is for play to judge.
+
+### LE2: calling at a village
+
+Lie still at a named place and a sign appears; **E** goes ashore. Each of Lofoten's eight villages has one person with a
+greeting and news, and any other name gets a stranger. Asked where to go, they point to the nearest inhabited place that
+is missing from the player's chart. Who they are and what they say is in
+[`plugins/village-favours`](../plugins/village-favours/); the contract is in
+[the plugin API](PLUGIN_API.md#places-and-the-quay-menu) and the look in [the HUD guide](BOAT_HUD.md#going-ashore).
+
+A call is a slow boat within the place's circle, not a mooring at a berth: only Saltvik has berths within reach of its
+place, and made worlds need no quay either.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 716 tests of the full lane, among them the new `boat_calls`,
+`boat_quay_view` and `boat_plugin_state.quay_menu`; and GPU captures of the sign and the talk in Lofoten and of a
+stranger in Skerry Reach. Windows, Linux and the browser build were not run.
+
+Limits:
+
+- The keys themselves have only been tested below the window: `--ashore` opened the talk in the captures.
+- It needs a keyboard. Touch play and the browser version have no calls.
+- The villagers forget: their state lasts for the session. Saving it belongs to LE3.
+- The people in the talk are not yet the figures that walk about in the village.
 
 ## The Gothenburg ladder (November 2026)
 

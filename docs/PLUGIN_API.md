@@ -51,7 +51,7 @@ rejected. Strings are non-empty printable ASCII.
 | `kind` | `"voyage"`, `"free"`, `"course"`, `"race"` or `"match"` |
 | `entry` | `"main.lua"`: a plain file name in the package directory |
 | `location` | `"outer"` for voyage; `"basin"` for course; `"outer"` for race; `"basin"`, `"outer"` or `"archipelago"` for free; `"any"` or a supported room location for match |
-| `capabilities` | Voyages use `["voyage.define"]`, optionally followed in order by `"scene.define"`, `"objective.hud"` and `"objective.timers"`. Free, race and match packages use their kind grant (`"free.define"`, `"race.define"` or `"match.define"`), optionally followed by `"scene.define"`; a free package with work sites may follow that with `"objective.hud"` for its [job](#work-site-job-s1c), and one with [marks](#marks-p5a) requests `["free.define", "objective.hud"]` (optionally with `"scene.define"` between them). A course package uses exactly `["course.define"]`. |
+| `capabilities` | Voyages use `["voyage.define"]`, optionally followed in order by `"scene.define"`, `"objective.hud"` and `"objective.timers"`. Free, race and match packages use their kind grant (`"free.define"`, `"race.define"` or `"match.define"`), optionally followed by `"scene.define"`; a free package with work sites may follow that with `"objective.hud"` for its [job](#work-site-job-s1c), and one with [marks](#marks-p5a) requests `["free.define", "objective.hud"]` (optionally with `"scene.define"` between them). For the `archipelago`, a free package may instead request `["free.define", "objective.places"]` to [talk at its places](#places-and-the-quay-menu). A course package uses exactly `["course.define"]`. |
 | `state_version` | Objective packages: authored schema integer `1..65535`; descriptor-only packages: `1` |
 | `modules` (optional) | Up to 8 package-local module names, none by default; grammar, files, limits and `require` are in [Package modules](#package-modules-m5). |
 
@@ -85,7 +85,9 @@ the separate `river` location and `proteus.river-free` were retired on 2026-11-0
 The native catalog also bundles `proteus.outer-work` (`free`, `outer`), the
 [work-site](#work-sites-s1a) package that the game's Working Harbour plays and `cargo_sandbox` checks; it is never a default and the
 browser catalog omits it. `proteus.basin-work` (`free`, `basin`) is the basin's reference fixture
-for `cargo_sandbox`: one `service_platform` at the origin, no job. `boat_plugin_catalog_work_default`
+for `cargo_sandbox`: one `service_platform` at the origin, no job. `proteus.village-favours` (`free`, `archipelago`) is
+who lives in the generated worlds; the game runs it [beside free boating](#places-and-the-quay-menu), it is never a
+default, and the browser catalog omits it. `boat_plugin_catalog_work_default`
 maps a location to its work package (`boat_plugin_catalog_default` never returns either).
 `plugins/langedrag`, `plugins/river-sprint`, `plugins/basin-free`, `plugins/archipelago-free`, `plugins/outer-free`,
 `plugins/time-trial`, `plugins/deathmatch`, `plugins/harbor-room` and `plugins/harbor-race` are
@@ -106,8 +108,8 @@ with its baked scenery and native local boat/bird/shore activity; plugin-authore
 scenes and room hosting are unavailable.
 Its approach-name notices belong to the local game's presentation, not plugin objectives.
 A free package has no objective or callback grant unless
-it authors work sites, whose [job](#work-site-job-s1c) may request `objective.hud`, or
-[marks](#marks-p5a) for a room objective;
+it authors work sites, whose [job](#work-site-job-s1c) may request `objective.hud`,
+[marks](#marks-p5a) for a room objective, or requests `objective.places`;
 a scene is the same envelope described under [the scene contract](#location-life-scene-contract-l11l43).
 A free package with a scene fixes the room's location; without one it still names its location.
 
@@ -437,6 +439,44 @@ reconstruction applies recorded results without evaluating Lua; `--diagnostic` r
 recorded callbacks and compares committed results. Source, definition and mirrored HUD revisions
 remain independent. See [session recordings](SESSION_RECORDING.md) for capture order, seek,
 compatibility and error behavior. This does not provide a room save or authority resume.
+
+## Places and the quay menu
+
+`["free.define", "objective.places"]` with location `archipelago` lets a package speak for the people of a generated
+world. It returns `init` and `update`, and optionally `migrate`, under the [objective contract](#objective-transactions-p31--p32), and
+has no work, marks or scene; nothing draws its HUD rows. [`boat_calls`](../src/session/boat_calls.h) runs it, and
+[`plugins/village-favours`](../plugins/village-favours/) is the reference and the only one that the game runs. It runs in
+every native solo session of Lofoten, Skerry Reach and made worlds, separately from any `--package`. `--plugin` refuses
+such a package.
+
+A boat **calls** at a place when it has lain within the place's circle at 1 m/s or less for one second. The call lasts
+until the boat is more than 20 m outside the circle.
+
+| Event | `id` |
+| --- | --- |
+| `place.called` | The place's name |
+| `place.left` | The place's name |
+| `quay.select` | The chosen row's `id` |
+
+Unlike a job or a voyage, the package is only called when one of these happens, on the next multiple of 12 ticks.
+
+`context.places` lists up to 32 places as `{ name, east, north, people, seen }`: whole metres, how many residents live
+nearest to it within 350 m, and whether it is on the player's [chart](BOAT_HUD.md#cartoon-chart). `seen` is as of the
+latest call. Names differ from world to world, so a package needs something to say at a name that it does not know.
+
+| Command | Fields besides `kind` and `generation` | Meaning |
+| --- | --- | --- |
+| `quay.say` | `who` (1–23 characters), `text` (1–160) | What is said, once in a batch |
+| `quay.row` | `id`, `label` (1–23 each) | An answer, up to 6, in order; IDs differ |
+| `quay.close` | None | Nobody is there; the batch's only quay command |
+
+All text is printable ASCII. A batch with any quay command replaces the whole menu; one without leaves it. The player
+sees a sign while there is something said, goes ashore with **E**, and chooses with the arrows and **Enter**. The row
+`bye` closes the menu after its event. Leaving closes it too.
+
+The menu is in the objective digest, and is not in the encoded checkpoint: a boat that resumes calls anew. Nothing of the
+package's state is kept between sessions yet. An error stops the package for the session, with a line on the terminal,
+and the boat sails on.
 
 ## Match schema
 

@@ -214,7 +214,9 @@ static void print_capabilities(WakeCommand *command, const WakePlugin *plugin)
     emit(command, "%s.define", m->kind[0] ? m->kind : "none");
     if (m->scene)
         emit(command, "scene.define");
-    if (m->objective)
+    if (m->places)
+        emit(command, "objective.places");
+    else if (m->objective)
         emit(command, "objective.hud");
     if (m->timers)
         emit(command, "objective.timers");

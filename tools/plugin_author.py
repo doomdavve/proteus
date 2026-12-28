@@ -138,7 +138,7 @@ def capabilities():
                       "race": "outer", "match": "any or a compiled location"},
             "capabilities": ["voyage.define", "scene.define", "free.define", "course.define",
                              "race.define", "match.define", "objective.hud",
-                             "objective.timers"],
+                             "objective.timers", "objective.places"],
             "scene": {"grant": "scene.define", "envelope_version": 3,
                       "supported_subsystems": ["marina.berths", "marina.modules",
                                                "traffic.vessels", "gulls.flocks"],

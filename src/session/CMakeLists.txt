@@ -30,6 +30,11 @@ add_library(proteus_chart_save STATIC boat_chart_save.c boat_chart_save.h)
 target_link_libraries(proteus_chart_save PUBLIC proteus_boat_core proteus_made_worlds)
 target_compile_options(proteus_chart_save PRIVATE ${PROTEUS_WARNINGS})
 
+# Calling at the places of a generated world. It runs the package's Lua.
+add_library(proteus_calls STATIC boat_calls.c boat_calls.h)
+target_link_libraries(proteus_calls PUBLIC proteus_plugins proteus_boat_core)
+target_compile_options(proteus_calls PRIVATE ${PROTEUS_WARNINGS})
+
 # Single-player session orchestration and replay persistence.
 add_library(proteus_boat_session STATIC boat_replay.c boat_session.c boat_radio_log.c boat_radio_log.h boat_radio_quips.c boat_radio_quips.h)
 target_link_libraries(proteus_boat_session PUBLIC proteus_scene proteus_file)
