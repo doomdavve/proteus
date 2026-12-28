@@ -140,8 +140,8 @@ no bake directory; see [bake and start diagnostics](procedural/README.md#bake-an
 
 `--recipe PATH` (only with `--coast-atlas-seed`) reads a world recipe: a JSON file, for one seed
 (then a mismatch is an error) or without a `seed` for any, with optional inland `relief`, `stamps`,
-`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough`, `boulders` and
-`ocean` (`tools/world_recipe.py` validates it strictly;
+`village_shelf_m`, a land `palette` of height bands, `shore` bands (which no shipped recipe uses), `shore_rough`, `boulders`,
+`layout` (below) and `ocean` (`tools/world_recipe.py` validates it strictly;
 `tools/recipes/lofoten.json` is the example, `lofoten-tw1.json` the same seed without stamps, `lofoten-tw2.json` without sea cliffs). Relief is added above the plain heights only inland and away from role sites, so the
 shoreline, water, sites and navigation do not change. Without a recipe the bake is as before; with
 one, `manifest.json["world_recipe"]` holds its name and the SHA-256 of its bytes.
@@ -150,6 +150,12 @@ angles (median, and share of bearings above 3 degrees) of each bake from two set
 from the first: open water at least 300 m from land (farthest-point sampling of the water cells) and
 the spawn and named starts. A bake with other land cells is refused. Pass `--shore-step 8`
 when comparing with the shipped bakes: the bake function's own default is 16.
+
+**Settlement layouts.** Settlements are planned from the seed, so a change to the planner's rules moves them.
+A recipe with a seed may name a `layout` instead, a file beside it in `tools/recipes/` with every house, shed,
+dock, berth and footway. [Lofoten's](../tools/recipes/lofoten-layout.json) keeps Saltvik, the cabin and the
+berths that the game knows by name where they are. `"saltvik"` and `"homestead"` require a layout.
+`lofoten-tw1.json` and `lofoten-tw2.json` have none and are planned.
 
 **Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
 directly from the registered pack. The scene and ground already include the v2 terrain.
@@ -257,9 +263,14 @@ buildings, paths and feet, and where a line crosses its edges.
 **Settlement geometry.** [site_ground](../src/worldgen/site_ground.h) answers the planner's questions about
 the land before any mesh exists: heights and slopes, whether a rectangle is dry, wet or level enough, whether it
 keeps clear of what stands there, whether a footway can run straight between two points, the distance to
-the coast on a local grid, and which straight runs of coast fit a wharf, best first. Python
-([archipelago_settlements.py](../tools/archipelago_settlements.py)) draws the random numbers and
-decides what to build and in which order.
+the coast on a local grid, and which straight runs of coast fit a wharf, best first.
+
+**Settlements.** [settle](../src/worldgen/settle.h) decides what to build on that ground: the start's harbour
+first, then the other sites, best first, until each role's quota is full. Docks must leave the coarse routes
+free, and a site whose wharf or houses do not fit is given up with a reason. Every settlement has its own stream of
+[random numbers](../src/worldgen/world_random.h), so giving one up does not redraw the others. The bake calls it through
+[archipelago_settlements.py](../tools/archipelago_settlements.py) and plans again when a later check rejects a
+site.
 
 The bake loads this C, from the water mesh on, as the shared library `worldgen` through
 [worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
@@ -484,8 +495,7 @@ python3 tools/compare_terrain.py build/lofoten-base build/lofoten-range
 **Experimental native mountain.** [The Lofoten trial](NATIVE_TERRAIN_PLAN.md) uses a separate
 [recipe](../tools/recipes/lofoten-native.json) with `native_mountain_v1`. Its `at` is a 16 m
 lattice point in simulation metres, `radius_m` is 400 and `height_m` is in 1..655.35.
-The trial uses seed 22 and shore step 8. The name stays `lofoten` to preserve the boulder
-seed. The [v1 field](../src/worldgen/terrain_field.h) raises the post-stamp surface towards
+The trial uses seed 22 and shore step 8. The [v1 field](../src/worldgen/terrain_field.h) raises the post-stamp surface towards
 a 590 m summit at (1472, 592). A broken shoulder runs towards −X. Three gullies cross the
 face, bent by seeded noise, and the short +X flank leaves the fjord open. Existing terrain
 can fill the cuts. Protection ends abruptly at the mask edge, so a steep wall can form there.
@@ -546,7 +556,7 @@ cp tests/worldgen/lofoten-base/world.pack tests/worldgen/lofoten-base/water_atla
 Export the missing inputs separately from the original Lofoten pack. Both exports
 require `terrain_bake`. The exporter validates the pack and both readers require the
 original content digest
-`aa13ddafd15f0ad727bb4246ecc86cd8bc1f7648a4a7cc9e624135738cc2fdae`.
+`5e62d47f5aca236af7de3c9e2699a1260597d48d508dbc1353aa2d41c2d89a59`.
 The baked range rejects both preview formats.
 
 ```sh
@@ -665,7 +675,7 @@ buildings, wharves and footways stand on the ground they were planned on. Only t
 32 m ground table (gulls, chase camera) does not see the knobs. Boulders sit on the roughened ground.
 
 **Boulders** (`boulders`, optional) scatter clusters of low-poly rocks along the shoreline
-(`tools/world_boulders.py`): `every_m` (2..1000) is the mean shoreline distance between clusters,
+([boulders](../src/worldgen/boulders.h)): `every_m` (2..1000) is the mean shoreline distance between clusters,
 `size_m` [smallest, largest] the rock radius (0.2..6 m), `rgb` the dry granite and `tone` (0..64,
 default 0) a per-rock shift. A cluster holds one to five rocks, most within a couple of metres of the
 waterline on either side; rocks in the water stand on -0.35 m so they break the surface and have a darker
@@ -675,7 +685,7 @@ beaches (up to three times as many clusters) and leaves others almost bare. On a
 settlement obstacle (buildings, docks, moored hulls, keep-outs) and footway. They are drawn last, as
 render-only scenery: water, collision, places, life and every earlier triangle are those of the same
 recipe without `boulders`, and the counts gain `boulders` (`placed`, `drawn`, `triangles`). If they
-would take the bake past its 690k-triangle target, every k-th rock is left out (`drawn` < `placed`),
+would take the bake past its 690k-triangle target, some are left out evenly (`drawn` < `placed`),
 so they never cost a boathouse.
 
 The generator begins with connected passages and destinations, varies island contours and

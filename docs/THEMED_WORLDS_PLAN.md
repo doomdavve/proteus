@@ -625,7 +625,7 @@ a step towards baking in the game. The C replaces the Python; tests keep plain P
   cases of `lofoten_bake` run side by side. Other platforms were not run.
 
 - [Settlement geometry](PROCEDURAL_WORLD.md#water-mesh), 2026-12-26: shore grids, frontage search, ground
-  and overlap checks, in `src/worldgen/site_ground.c`. The planner's rules and random draws stay in Python.
+  and overlap checks, in `src/worldgen/site_ground.c`. The planner's rules and random draws stayed in Python until WB3 of the world builder plan.
   The same five bakes are unchanged. Planning Lofoten once took 0.34 s under the profiler, from 4.7 s;
   the `lofoten` stages sum to 23.4 s, from 32.1 s before the water mesh, side by side. All 704 tests
   passed on macOS (Debug).

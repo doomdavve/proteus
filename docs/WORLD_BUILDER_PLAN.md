@@ -1,11 +1,11 @@
 # World builder
 
-**State** — Started 2026-12-27, paused there after WB2. The coast, the spawn and the coarse routes are native.
+**State** — Started 2026-12-27. The coast, the spawn, the coarse routes, the settlements and the boulders are native.
 The rest of a bake still needs Python.
-**Open** — WB3 to WB8.
+**Open** — WB4 to WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB3, random numbers, settlement rules and boulders.
+**Next** — WB4, drawing.
 
 The user's decisions, 2026-12-27:
 
@@ -30,7 +30,7 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 - [x] WB1. The coast: heights, islands, passages, journeys and sites, in `src/worldgen/coast*.c`.
 - [x] WB2. The turn, the spawn and the coarse routes that docks must not squeeze, in `coast_place.c` and
   `coast_routes.c`.
-- [ ] WB3. Settlement rules (`archipelago_settlements.py`) and boulders, with the new random numbers.
+- [x] WB3. Settlement rules and boulders, with the new random numbers, in `settle*.c` and `boulders.c`.
 - [ ] WB4. Drawing: houses, sheds, docks, props, cutters and the dressing checks, with their retries.
 - [ ] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls. The route search is native already.
   The eight worker processes become threads or go.
@@ -44,8 +44,10 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 
 ## Failures to retry
 
-Seeds 4 and 8 with `lofoten-style.json` pass the coast's gates and then fail in the `sites` stage: "no spawn facing
-the village". WB6 must take the next candidate for such late failures too, not only for a rejected coast.
+Of seeds 1 to 64 with `lofoten-style.json`, 17 fail, the same before and after WB3. Two (20, 60) find no accepted
+coast. Thirteen (4, 8, 10, 17, 19, 21, 26, 28, 37, 48, 52, 61, 63) pass the coast's gates and then fail in the `sites`
+stage: "no spawn facing the village". Two are plain faults to mend: 47 divides by zero in the `sites` stage, 57 takes the
+largest of nothing in the `voyages` stage. WB6 must take the next candidate for such late failures too, not only for a rejected coast.
 
 ## Later
 
@@ -93,3 +95,35 @@ in the 88 of the first 128 seeds that have any, 62 of them turned. Six seeds wer
 fix: 2, 6 and 9 are unchanged, 3 differs with the same number of settlements, and 4 and 8 fail either way. The
 shipped Lofoten has no failing sites.
 All 713 tests passed on macOS (Debug), world generation included.
+
+### WB3. Settlements and boulders, 2026-12-28
+
+The planner is `src/worldgen/settle*.c`, the boulders `boulders.c` and the random numbers `world_random.h`
+(SplitMix64, one stream per settlement). `tools/archipelago_settlements.py` and `tools/world_boulders.py` only call
+them. The old Python was deleted, not kept as a test definition, since the worlds differ on purpose.
+
+`lofoten-style.json` with seeds 1 to 64, before and after:
+
+| | Python | C |
+| --- | --- | --- |
+| Baked | 47 | the same 47 |
+| Met every role's target | 33 | 40 |
+| Settlements, mean | 23.0 | 23.3 |
+| Villages, marinas, fishing harbours, boathouses | 2.8, 3.8, 1.8, 14.6 | 2.7, 3.9, 1.9, 14.8 |
+| Houses, berths, mean | 129.7, 91.1 | 129.1, 91.5 |
+| Berths dropped for the mesh, mean | 1.4 | 1.7 |
+| Rebuilds, mean | 2.4 | 2.0 |
+| Worlds with a ferry | 21 | 20 |
+
+Planning a world takes about 0.03 s (M1 Max, Debug). Bakes of one seed are repeatable.
+
+**Shipped Lofoten** keeps its settlements: they are now data in `tools/recipes/lofoten-layout.json`, because the
+game's own code knows Saltvik's berths and the cabin's place. Both stored packs were baked again. Everything up to the
+first boulder is identical, as are the water and all records but the digest; only the boulders lie elsewhere (3,527
+rocks for 3,683).
+
+Seeds 5 and 30 were looked at in GPU stills, not in motion: villages, marinas, fishing harbours, boathouses and shore
+rocks look like the old ones. The user has not judged them yet.
+`validate_settle` and `validate_boulders` are clean with address and undefined-behaviour sanitizers.
+All 704 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side; other
+platforms were not run.
