@@ -1,11 +1,11 @@
 # Cartoon world
 
-**State** — CW1 to CW3 are implemented (2026-12-28). The user likes the live chart ("I like the new map!") and finds
-the number of Pip's jokes right.
-**Open** — The user's play of the six villages; see [CW3](#cw3-living-villages).
+**State** — CW1 to CW3 are done and accepted by the user in play (2026-12-28): the live chart ("I like the new
+map!"), the number of Pip's jokes, and the six villages ("Feels great!").
+**Open** — CW4 to CW6. They wait while the game gets more to do.
 **Done when** — The maps, the villages and the voice of the generated worlds have what the user likes in the
 film of a world being made, and the user has judged each step in motion.
-**Next** — The user's play of CW3, then CW4.
+**Next** — CW4, when the user returns to looks.
 
 The user on the film (`wake_world_film.c`): "Almost better than the game itself. We need to bring 'progress bar'
 features into the real game. I'm thinking about the look of the maps, villages etc." and then "Let's continue this
