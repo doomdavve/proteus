@@ -1032,8 +1032,8 @@ repository registers one world, `lofoten`: `assets/worlds/lofoten/world.pack`, b
 [Reproducing and comparing worlds](#reproducing-and-comparing-worlds). Rebake it and copy its
 `world.pack` when the recipe or the generator changes, then rebake its water atlas sidecar with
 `./build/water_atlas_bake --pack assets/worlds/lofoten/world.pack --out assets/worlds/lofoten/water_atlas.bin`
-(the `water_atlas_lofoten` test fails until it matches). The game offers a pack from this list only,
-and loads another file only when it is named with `--world-pack`.
+(the `water_atlas_lofoten` test fails until it matches). The game offers packs from this list and
+the player's [made worlds](#made-worlds), and loads another file only when it is named with `--world-pack`.
 
 A pack may have a `water_atlas.bin` beside it, in the format of the mapped locations' atlases
 (`src/scenery/boat_water_atlas.h`, 4 m texels for a pack). `boat_world_pack_load` reads it when
@@ -1066,6 +1066,36 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
 
 Packages are made with `tools/world_registry.py`, which copies the registry and its packs. It refuses
 a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
+
+### Made worlds
+
+The worlds a player has made are packs in the folder `worlds` beside the saves, one file each. On macOS that is
+`~/Library/Application Support/Proteus/worlds`. The file's name is the world's name: STORA VIK is
+`stora-vik.pack`. There is no index, so a file copied in or removed by hand is simply there or gone.
+[boat_made_worlds](../src/session/boat_made_worlds.h) lists, names, renames and deletes them.
+
+- A name has 1 to 23 letters (A to Z), digits and single spaces. Names that Windows keeps for devices, such as CON, are
+  refused. Files with other names are ignored. Adding or renaming never replaces a world.
+- A new world gets a place name made from its seed, such as TINDHOLMEN for seed 5, with a number when that is taken.
+- The folder keeps 64. The registry's limit of eight does not count them.
+- The title lists them on PLACE after the registry's, by name. It reads the folder at start and each time SINGLE PLAYER is
+  opened. Only the headers are read; entering a world checks its pack like any other.
+- The id is `made/` and the file's name without `.pack`, so it can never be a registered world's. `--world` takes it, and
+  the title remembers it.
+- The WORLD row renames the chosen world, or deletes it after a question. Touch can only delete. A deleted world cannot
+  be brought back, but its seed makes it again with the same build.
+- A damaged pack, or one of another format version, stays on PLACE with a hint that says so, because it can only be
+  deleted from there.
+- They play Lofoten's music, and are free boating like every pack world.
+- They have no water atlas yet, so their water uses the shaders' fallback.
+
+`world_make --made` puts worlds there from the command line:
+
+```sh
+./build/world_make --made 5
+./build/world_make --made --name "Stora Vik" 21
+./build/wake_velocity --world made/stora-vik
+```
 
 ### Limits
 

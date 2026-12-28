@@ -158,6 +158,10 @@ on **DAY** (the default) to watch the sky change from noon onward. Other lightin
 choices fix the sky while the clock and the crew’s schedule keep running.
 Look for the two rows of stilt cabins, drying racks and the lane up to the hillside homes.
 
+**Your own worlds.** Worlds you have made follow LOFOTEN on PLACE. For now they are
+[made from the command line](PROCEDURAL_WORLD.md#made-worlds). With one chosen, the WORLD row
+gives it another name, or deletes it once you have answered YES. A deleted world does not come back.
+
 **At the edge of Lofoten.** You can sail around the islands in open water.
 A line of linked floats with taller orange lights marks the limit. The sea
 continues to the horizon beyond it. Approach at an angle to glide along the

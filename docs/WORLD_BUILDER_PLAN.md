@@ -1,11 +1,11 @@
 # World builder
 
 **State** — Started 2026-12-27. `world_make` makes a checked world pack from a seed in about 4 s, without
-Python. The game does not call it yet.
-**Open** — WB7 and WB8.
+Python. The title lists, renames and deletes made worlds, but does not make them yet.
+**Open** — WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB7, a place for made worlds.
+**Next** — WB8, making a world from the title.
 
 The user's decisions, 2026-12-27:
 
@@ -38,8 +38,8 @@ Python stayed the caller until WB6, so every step could be checked with whole ba
 - [x] WB6. The pack writer and one native program that makes a world from a seed, reports progress and tries the
   next candidate when any step fails, in `world_make.c`, `world_ocean.c`, `src/scenery/boat_world_write.c` and
   `tools/world_make.c`. Python remains for recipes, reviews and the shipped map.
-- [ ] WB7. Made worlds: a folder beside the saves, names, a list longer than the registry's eight, and
-  deletion.
+- [x] WB7. Made worlds: a folder beside the saves, names, a list longer than the registry's eight, and
+  deletion, in `src/session/boat_made_worlds.c` and the title's WORLD row.
 - [ ] WB8. The title page: a few choices, a progress bar, then the world. Close with a spec in
   [Procedural world](PROCEDURAL_WORLD.md).
 
@@ -58,6 +58,8 @@ stage: "no spawn facing the village".
   north-east, cut across by sounds and fjords, with open sea on both sides (user, 2026-12-27, with two maps).
   Today a coast is scattered islands with a grain direction, and mountains go wherever land is broad. The
   coast needs a style that gathers land along one axis; the range placer can then follow it.
+- A water atlas for made worlds. `water_atlas_bake` takes 36 s for seed 21 (Debug, one thread) and only one atlas can lie in a
+  folder, so they use the shaders' fallback.
 - Styles other than Lofoten: coast shape and the number of villages as recipe settings.
 
 Deferred by this plan: the browser build, rooms and courses in made worlds, G5j seed selection, and the
@@ -205,3 +207,23 @@ Seeds 4 and 21, which Python cannot make, were looked at in GPU stills of their 
 All 707 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side, but for `studio`,
 which missed the catalogue line of the new `compile_world_style.py`; it passed alone after that was added. Other
 platforms were not run.
+
+### WB7. Made worlds, 2026-12-28
+
+Each made world is one pack in `worlds` beside the saves, and the file's name is the world's name, so there is no index to
+keep in step. The [spec](PROCEDURAL_WORLD.md#made-worlds) has the rules. `world_make --made` fills the folder until WB8 does.
+The user played seed 21, one that only the native program can make: "21 worked!".
+
+- The registry keeps its limit of eight. The title lists up to 64 made worlds after it without verifying their packs at start,
+  since a check takes about 85 ms each in Debug.
+- A made world that cannot be opened stays on the list, unlike a registered one, so that it can be deleted.
+- PLACE on a touch screen now has pages, since the list can outgrow the screen.
+
+Checked with the game's own functions: the folder's rules (also with address and undefined-behaviour sanitizers), entering, a
+refused pack, a full registry with a full folder, and renaming and deleting through the title with scripted keys and taps.
+In a data folder of its own, six worlds were made with `--made`. The title and two of the worlds were looked at in GPU stills, and
+one ran 240 frames of the windowed demo. Not tried by hand: the title's rename and delete with a real keyboard.
+
+The branch took in the session runner refactor (`origin/main`, #283) first. After that all 11 tests of the world generation
+lane and 709 of the full lane's 710 passed side by side on macOS (Debug). `world_registry` failed because it looked for the id's
+old size in a header; it passed alone once its check named the new constant. Other platforms were not run.

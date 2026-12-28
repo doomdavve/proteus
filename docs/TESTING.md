@@ -738,7 +738,10 @@ captures and checksums) or `gpu` (graphics context). Skin geometry carries both 
   CTest, `--load PACK`, `--load-once PACK`, `--work PACK UNITS`, `--compiled-work scenery.bin`,
   `--compare PACK [scenery.bin]` (against a `PROTEUS_ARCHIPELAGO_BAKE_DIR` build) and
   `--image PACK OUT.png`.
-- `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave),
+- `boat_made_worlds` (quick) checks the folder of the player's worlds in the build tree: names, listing, adding,
+  renaming, deleting, a full folder and suggested names. `boat_title_settings` renames and deletes one through the title,
+  by scripted keys and by touch.
+- `wake_worlds.<case>` (registry, entering, ten re-entries, A/B switching, refused leave, made worlds),
   `wake_world_title` (the title's launches through the game's session function) and `wake_world_cli`
   (options and refusals) use the same fixture packs and the CPU renderer. `world_registry` tests
   `tools/world_registry.py`.
