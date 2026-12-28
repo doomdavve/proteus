@@ -3,17 +3,17 @@
 The story behind Lofoten's villages. It is what the game's favours, texts and village changes are to be based on. The
 prose comes first; [what the game takes from it](#what-the-game-takes-from-it) follows. It gives everything away.
 
-**State** — First draft, 2026-12-28, for the user to read and change. None of it is implemented beyond the favours that
-[the citizen ladder](CITIZEN_LADDER_PLAN.md) lists. The user asked for it: "please flesh out the story in prose so that
-we can then base the game on it".
+**State** — Second draft, 2026-12-28, after a review that the user passed on. None of it is implemented beyond the
+favours that [the citizen ladder](CITIZEN_LADDER_PLAN.md) lists. The user asked for it: "please flesh out the story in
+prose so that we can then base the game on it".
 
 ## 1. The party
 
 In the summer of 1974 there was a party in Gasthamn, and everybody came.
 
 Gasthamn was only a rock then, with one jetty. So every village built a jetty of its own to arrive at, because nobody
-wanted to walk across somebody else's. That is why Gasthamn has so many jetties. Seven villages, seven jetties, and in
-the middle a long table that was really eleven doors.
+wanted to walk across somebody else's. That is why Gasthamn has so many jetties. In the middle stood a long table that
+was really eleven doors.
 
 Everybody brought what they had. Saltvik brought coffee. Kyrkvik brought the organ, on a raft, and the bell, because the
 vicar did not like to leave it alone. Fiskelage brought herring, and a list of who ate how many. Hamnholm brought the
@@ -32,8 +32,8 @@ It was the best soup there has ever been. People wept. Old Halvard from Skarvik,
 practising, ate seven bowls and said so. He used the word "good". There are witnesses.
 
 They danced on the jetties until the lamp ran out. Somebody rang the bell for more soup, with the ladle, and it has been
-a little flat since. In the small hours they shook hands and promised each other to do it again every year. Then they all
-went home, each in the wrong boat, with somebody else's chair.
+a little flat since. In the small hours they shook hands and promised each other to do it again every year. Then they
+all went home, each in the wrong boat, with somebody else's chair.
 
 It has not happened again.
 
@@ -51,9 +51,11 @@ had already told everybody how long it was. So she sent for a man who was good w
 middle, with chicken wire and the week's newspaper. She has polished it ever since. She was never angry about the cod.
 She is ashamed of the plaster.
 
-**Old Halvard** had the plasterer for a cousin, and seven bowls of the evidence inside him. If people knew how good that
-soup was, they would begin to wonder why. So he let it be known that he did not like soup. He has gone without for all
-these years, to protect a cook who has no idea, and who was very hurt.
+**Old Halvard** had the plasterer for a cousin, and seven bowls of his neighbour's prize fish inside him. He is an
+honest man, and it has been a great strain. He tells anybody who asks that the cod is plaster. It is half a confession.
+He is waiting for somebody to ask the other half, which is where the real one went. Nobody has. Ingrid's people threw
+him in the harbour instead, and he swam home. And if anybody offers him soup, he says that he does not like soup,
+because he does not trust his face. The cook was very hurt.
 
 **Tore** in Saltvik is the cook's brother. He said, at the table, in front of everybody: "It tastes of cod." He only
 meant it kindly. His brother went white, and has hardly spoken to him since. Tore has thought about it every day, and
@@ -63,31 +65,39 @@ tells it to the fish, and cannot see what was wrong with it.
 certificate. It had gained forty kilos. Her scales are honest. She said nothing, and put it in the book, and closed the
 book.
 
-**The vicar** had lent out the organ. The harbour master took it home for him the same night, in a fine new boat called
-PLAN A. Halfway to Kyrkvik she met a rock. The organ was on deck, and when the water came into the pipes it began to
-play, all by itself, and it played until it was under. The harbour master swam. The vicar, who had blessed the boat
-himself, has been careful with blessings since.
+**The vicar** had blessed a boat. She was new, she was called PLAN A, and she was the harbour master's. The raft had
+gone home under somebody else, so the next evening he set out for Kyrkvik with the organ on her deck. Halfway there she
+met a rock. When the water came into the pipes the organ began to play, all by itself, and it played until it was under.
+The harbour master swam. It was the vicar's first boat, and he has been careful with blessings since.
 
-**Agda** in Hamnholm had stood by her lighthouse that night and seen PLAN A go by, and blinked the lamp to say good
-night. In Hamnholm that is only manners. At sea it means "turn left". She has never told a soul. She blinks at every
-boat that passes now, in the daytime too, to make up for it.
+**Agda** in Hamnholm had the lamp back in the lighthouse by then. She saw PLAN A go by, and passed her coat across the
+light, twice, to say good night. Later that year she read in a book that two of something means "I am turning to port".
+It is horns, not lamps, but she did not read that page. She has never told a soul. She waves the lamp at every boat that
+passes now, in the daytime too, to make up for it.
 
-And **the harbour master**, a very young man then with a very large harbour, did the thing that would have put it all
-right. In the spring of 1975 he wrote to everybody. *The party is on again. Same place. Bring your chairs.* He gave the
-letters to the postman, he bought towels, and he stood on the longest jetty and waited.
+And **the harbour master**, a very young man then with a very large harbour, had sunk the church's organ. He was so
+ashamed that he did the one thing that would have put everything right. In the spring of 1975 he wrote to all seven
+villages. *The party is on again. Same place. Bring your chairs.* He gave the letters to the postman, he bought a towel,
+and he stood on the longest jetty and waited.
 
-Nobody came.
+Nobody came. He understood perfectly. It was the organ.
+
+His wife stood beside him. She had come to the first party from somewhere else, and stayed, and is still the only guest
+who ever did.
 
 ## 3. The letters
 
-The postman lived up in Sillvik, where there is nothing but herring. It was a lovely spring. He had a rod with him, and
-no worms.
+The postman lived up in Sillvik, where there is nothing but herring. It was a lovely spring, and he only meant to fish
+for an hour. When he looked up, the day of the party had been and gone. One cannot deliver an invitation to last week.
+So he put the letters in a box under his bed until he had thought of what to say, and the mice read them.
 
-He has been meaning to say something about it.
+He has been meaning to mention it. Once, in 1996, he had one of them in his pocket and was really on his way. But the
+herring were biting, and he was out of worms.
 
-So no village ever heard about the second party. But every village could see that Gasthamn had put its flags out, and
-every village saw boats on the water, and drew its conclusions. There was a party, and they had not been asked. And each
-of them thought they knew why. It was the soup. It was the plaster. It was the cod remark. It was the lamp.
+So no village ever heard about the second party. But every village could see that Gasthamn had put its flags out. They
+saw boats on the water that day, which were only out fishing, and drew their conclusions. There was a party, and they
+had not been asked. And each of them thought they knew why. It was the soup. It was the plaster. It was the cod remark.
+It was the lamp.
 
 One does not go where one is not wanted. So they stayed at home, politely, for a year, and then for another. They kept
 on sending each other things. They are not bad people. Tar goes to the church every spring, and mittens to somebody's
@@ -96,29 +106,32 @@ forgot that it had been meant to be for the time being.
 
 The places grew around it. Gasthamn has a sign that says NO MOORING, which the harbour master painted for the one year
 when it would be full, and never had the heart to take down. Nordvag, which lies to the south of everything and was
-named by somebody who came from even farther south, can see Gasthamn across the water. He waves every morning. She thinks
-he is pointing at the cod. In Grytholm the steam from the pot drifts over every boat that goes between Saltvik and the
-rest, and none of them stops, and the cook stands there with his ladle and watches them go by.
+named by somebody who came from even farther south, can see Gasthamn across the water. He waves every morning. She
+thinks he is pointing at the cod. In Grytholm the steam from the pot drifts over every boat that goes between Saltvik
+and the rest, and none of them stops, and the cook stands there with his ladle and watches them go by.
+
+Nobody has got much older. They say that it is the salt. In most of the houses it feels like half past four.
 
 And in seven villages there is a good chair that nobody quite likes to sit in, because it belongs to somebody else.
 
 ## 4. You
 
-Then you come along, in a small blue boat, with a robot who has no arms.
+Then you come along, in a small blue boat, with a robot called Pip, who has no arms.
 
 You are not from here. That is your great advantage. Nobody has failed to invite you to anything.
 
 So people talk to you. They complain, mostly. The cook has soup and nobody to eat it. The vicar has a church and four
 gulls. The harbour master has a guest book with one name in it, seven times, and the name is his. Nobody asks for help
-with what is really the matter, because each of them believes that they are the matter. They ask you to take a sandwich to
-a brother.
+with what is really the matter, because each of them believes that they are the matter. They ask you to take a sandwich
+to a brother.
 
-You take the sandwich. And the brother, who has not said a kind word since 1988, says "Hm", and asks you to pass it on.
+You take the sandwich. And the brother, who has not said a kind word since 1988, says "Hm", and asks you to take the
+word back with you.
 
 It goes like that for a while. Soup goes to a man who does not like soup, and the bowl comes back empty. A cat is
 brought home who has slept in every good chair in the islands and could tell them everything, if she thought it was any
-of their business. You learn who lives where. You begin to notice that they all ask about each other, and that they do it
-while looking at something else.
+of their business. You learn who lives where. You begin to notice that they all ask about each other, and that they do
+it while looking at something else.
 
 People notice you, too. They wave from farther off. They put out a bowl for Pip, who does not eat, and who is quiet for
 nearly a minute afterwards.
@@ -131,55 +144,71 @@ The harbour master has a boat. He bought her the year after, when nobody had com
 he thought, he would go and fetch them. He painted a name on her: PLAN B. He got as far as the end of the jetty. It is
 one thing not to be answered. It is another to stand on somebody's quay and ask them why.
 
-She has lain there since. He has started her engine every Sunday. He does not say what she was meant for. He says that
-she has room for a cow.
+She has lain there since. He has started her engine every Sunday, and his wife has said "Well?" and he has turned it
+off. He does not say what she was meant for. He says that she has room for a cow.
 
 So now you can carry heavy things, and it turns out that people have been saving them up. A piano for the vicar, who has
 had no music since the organ. A bell that is flat, for a cook who needs a bigger pot and does not say why he thinks he
-will need a bigger pot. A cow with a room booked. And the cod, which goes on tour, to the harbour that has been able to
-see it all along. It is under three hundred metres. Ingrid says goodbye to it as if it were going to America.
+will need a bigger pot. A cow called Rosa, with a room booked. And the cod, which goes on tour, to the harbour that has
+been able to see it all along. It is under three hundred metres. Ingrid says goodbye to it as if it were going to
+America.
 
-Look at what you have on deck, one trip after another. An instrument. A bell. A great deal of soup. The cod. You are
-setting a table, and you are the only one who does not know it yet.
+Look at what you have had on deck, one trip after another. An instrument. A pot. A guest who likes to arrive early. The
+cod. Somebody is setting a table, and nobody has noticed, not even the ones who are doing it.
 
 ## 6. The newspaper and the herring
 
-The harbour master looks at the cod for days. He is the first person in many years who has been allowed to look properly.
-There is a corner of newspaper sticking out of it. (If you jumped the waves on the way, there is rather more than a
-corner.) It is from the summer of 1974, and on the front page there is a photograph: a long table made of doors, and
-everybody at it, laughing, with their mouths full.
+The harbour master looks at the cod for days. He is the first person in many years who has been allowed to look
+properly. There is a corner of newspaper sticking out of it. (If you jumped the waves on the way, there is rather more
+than a corner.) It is from the summer of 1974, and on the front page there is a photograph: a long table made of doors,
+and everybody at it, laughing, with their mouths full.
 
 He asks you to show it to people. Only to show it. He does not say why.
 
 Everybody looks at the picture for a long time. Everybody says the same thing in the end, in their own way. *That was a
 good evening. It was a pity about the soup. It was a pity about the lamp. It was a pity that they never asked us again.*
 
-You have now heard "they never asked us" in seven villages, and the harbour master has told you that he wrote to seven
-villages.
+You have now heard "they never asked us" in seven villages. And the harbour master, when you tell him, says that of
+course he asked them. He wrote. He had seven stamps.
 
-Then there is the matter of Tore's herring. He bought it from Ragna in 1996 and sent it back, and they have argued about
-the bill ever since. She has kept it, as evidence. Neither will say what was wrong with it, until you ask them both. There
-was something in it, he says. It was full of paper, he says. Ragna opens the box, and then the herring, and unfolds it.
+So you go round once more and ask about a letter. Nobody has had one. The only paper that Tore ever got, he says, came
+inside a herring. It was in 1996, from Ragna, and he sent it straight back. No, he did not read it. He had bought a
+herring, not a newspaper. She sent it back to him with the bill. He sent it back to her. It has been going to and fro
+ever since, in a jar of brine, and it is the best travelled herring in the north.
+
+It happens to be in Fiskelage. Ragna puts it on the scales first, from habit. Then she opens it, and unfolds what is
+inside.
 
 *The party is on again. Same place. Bring your chairs.*
 
-It is a long way to Sillvik, up in the north-west where the sea is open. There is a man on the quay there, with a rod. He
-sees the letter in your hand, and he puts the rod down.
+It is a long way to Sillvik, up in the north-west where the sea is open. There is a man on the quay there, with a rod.
+He sees the letter in your hand, and he puts the rod down.
 
 "Ah," he says. "Has there been any answer?"
 
 ## 7. What everybody already knew
 
-You have six invitations, somewhat chewed, from a box under the postman's bed. You take them round. They are several
-decades late, and they are the most welcome thing that you have ever had aboard.
+That is one invitation, which smells of herring. The other six come out of the box under his bed, somewhat read. You
+take all seven round. They are several decades late, and they are the most welcome thing that you have ever had aboard.
 
-It loosens tongues. The cook takes you behind the pot and confesses to the cod. He asks you to tell Ingrid, because he
-does not dare. When you tell her, she laughs until she has to sit down, in the good chair, without thinking about it. She
-has always known. She thought that *he* must be laughing at *her*. Halvard, told that the secret is out, is silent for so
-long that you think he has not heard. Then he asks whether that means he may like soup.
+It loosens tongues.
 
-Agda tells you about the lamp. The harbour master, when he hears it, says that he was not looking at the lamp. He was
-looking at the organ. He was trying to play it.
+The cook takes you behind the pot and confesses to the cod. He asks you to tell Ingrid, because he does not dare. When
+you tell her, she laughs until she has to sit down, in the good chair, without thinking about it. She has always known.
+She thought that *he* must be laughing at *her*.
+
+Ragna listens to all of it. Then she takes down the book from 1974, finds the line, and writes in the margin: *plaster,
+40 kg*. She blots it. She has not looked so well in years.
+
+Halvard, told that the secret is out, is silent for so long that you think he has not heard. Then he asks whether that
+means he may like soup.
+
+Agda tells you about the coat and the lamp. And so you have to ask the harbour master, and he goes red. He never saw any
+lamp. He was not looking where he was going at all. He had let go of the wheel, because it was such a beautiful evening,
+and there was the organ, and he had always wanted to try.
+
+You tell the vicar as well. He asks you to repeat it. "So the blessing held," he says, "until he took his hands off." He
+goes out and blesses your boat, and a wheelbarrow, and four gulls.
 
 There was never anything to forgive. They had each been alone with it, that was all.
 
@@ -188,10 +217,15 @@ There was never anything to forgive. They had each been alone with it, that was 
 And so one evening the pot is rung in Grytholm. It is flat, and it is heard in every village, and they all come out on
 their quays.
 
-Most of them have no idea any more how to go anywhere. So you fetch them. PLAN B does at last what she was bought for,
-with chairs stacked behind the wheelhouse, and everybody has brought the right chair back to the wrong person. Rosa stands
-in the bow and looks forward. The vicar has come with the piano, since he does not want to leave it alone. Agda has
-taken the lamp down and holds it in her lap. Tore has brought coffee. It is from Tuesday.
+They all have boats. It is only that nobody has tied up at anybody else's quay for so long that they are not sure how it
+is done. So you go first. You go round the islands in PLAN B, who does at last what she was bought for, and at every
+village you slow down a little, and another few boats come out and follow you, not too close, pretending to be on their
+way somewhere else.
+
+You carry what is heavy. The piano is aboard, and the vicar with it, since he does not want to leave it alone. Rosa
+stands in the bow and looks forward. Agda has taken the lamp down and holds it in her lap. Tore has brought coffee. It
+is from Tuesday. The cook sits with both arms round the pot. And everybody has brought back somebody else's chair, and
+gives it to the wrong neighbour.
 
 They sit at a table made of doors. The cod lies in the middle, partly. Nobody is told to take care of it.
 
@@ -201,9 +235,10 @@ Tore tastes the soup. It goes quiet. He looks at his brother.
 
 "Yes," says the cook. "It does." And he gives him some more.
 
-The last one to come is Halvard. He has rowed. He has brought tar. He walks along the longest jetty, past all the boats,
-looks at the table, and finds the chair that somebody has painted his name on. He sits down. They put a bowl in front of
-him, and nobody looks. Everybody is very busy not looking.
+The last one to come is Halvard. He has rowed, a long way behind the others, so that nobody should think that he was
+with them. He has brought tar. He walks along the longest jetty, past all the boats, looks at the table, and finds the
+chair that somebody has painted his name on. He sits down. They put a bowl in front of him, and nobody looks. Everybody
+is very busy not looking.
 
 He eats it all. He puts down the spoon.
 
@@ -211,27 +246,41 @@ He eats it all. He puts down the spoon.
 
 And Pip, who has a chair of his own, and a bowl, and no arms, says nothing at all.
 
-Late that night a boat comes in from the open sea, sees the lights, and looks for somewhere to tie up. There is nowhere.
-There is a boat at every jetty, and another outside that. The harbour master goes to the end of the quay with a lantern,
-so that they can read the sign. He has waited a long time for this.
+Late that night a small boat comes in from the open sea, sees the lights, and looks for somewhere to tie up. There is
+nowhere. There is a boat at every jetty, and another outside that. The harbour master goes to the end of the quay with a
+lantern, so that they can read the sign. He has waited a long time for this.
 
 It says NO MOORING.
 
 "But warmly," he shouts. "Come in! Come in!"
+
+It is a man with a rod. He climbs over eleven boats, with his cap in his hand, and stops in front of the harbour master.
+Nobody has asked him, he says. He just thought that he should come and say it himself.
+
+The harbour master looks at him for a while.
+
+"Did you get my letter?" he says.
+
+"I got all of them," says the postman.
+
+Somebody fetches a chair.
 
 ## 9. Afterwards
 
 In the morning everybody goes home, each in the wrong boat.
 
 But now there are boats on the water. Skarvik's lies in Grytholm at dinner time, and it is not there because it likes
-soup, it is only passing. The vicar has nine people and a piano. Somebody from Nordvag mows the roof in Kyrkvik. The harbour
-master buys a second guest book.
+soup, it is only passing. The vicar has nine people and a piano. Somebody from Nordvag mows the roof in Kyrkvik. The
+harbour master buys a second guest book.
 
 They still need things carried. They could do it themselves now. They have thought about it, and they would rather that
 you came.
 
-There is an empty chair in Gasthamn. It has your name on it. It is not a very good likeness, but they were in a hurry.
-The party is on again next year. Same place.
+There is an empty chair in Gasthamn. Somebody has painted a small blue boat on it. It is not a very good likeness, but
+they were in a hurry.
+
+The party is on again next year. Same place. The harbour master has written to everybody. He asks whether you would mind
+taking the letters.
 
 ---
 
@@ -244,8 +293,9 @@ together. The pleasure is in knowing more than any of the villagers, so the text
 
 These lines came first and the story grew out of them, so they stand: the party and the chair of 1974, the newspaper in
 the cod, "plaster in the middle, the ends are cod", Halvard's plastering cousin, the soup whose contents are secret, the
-flat bell, the organ that went to sea, the postman's bait, the herring of 1996 that was sent back, plan A, the sign, the
-guest book, Agda's blinking and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 and 5.
+flat bell, the organ that went to sea, the postman's bait, the herring of 1996 that was sent back (Tore pays Ragna with
+"the same herring, I think"), the towels, the harbour master's wife, plan A, the sign, the guest book, Agda's blinking
+and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 and 5.
 
 ### Who carries what
 
@@ -253,13 +303,13 @@ guest book, Agda's blinking and Gasthamn's many jetties. All the favours of LE3 
 | --- | --- | --- | --- | --- |
 | Grytholm | The cook | Soup and nobody to eat it | He cooked the cod | Ingrid's laugh; Halvard's "good" |
 | Nordvag | Big Ingrid | What they say about the cod | The plaster | The cook's confession |
-| Skarvik | Old Halvard | Nothing. "Hm" | He knows, and hid it by refusing soup | Being allowed to like soup |
+| Skarvik | Old Halvard | Nothing. "Hm" | Seven bowls of his neighbour's fish; he only ever tells the plaster half | Being allowed to like soup |
 | Saltvik | Tore | His brother | "It tastes of cod" | Saying it again |
-| Fiskelage | Ragna | One unpaid herring | The weight in her book | Opening the herring |
-| Kyrkvik | The vicar | The bell, the gulls | He blessed PLAN A and lost the organ | The piano, and a full church |
-| Hamnholm | Agda | The cat | She blinked, and PLAN A turned left | The harbour master's side of it |
-| Gasthamn | The harbour master | No guests | He never went and asked | Everybody at once |
-| Sillvik | The postman (new) | Nobody writes any more | The letters | Handing them over |
+| Fiskelage | Ragna | One unpaid herring | The weight in her book | A line in the margin: plaster, 40 kg |
+| Kyrkvik | The vicar | The bell, the gulls | His blessing sank PLAN A | Hearing who let go of the wheel |
+| Hamnholm | Agda | The cat | She signalled, and PLAN A turned | He never saw the lamp |
+| Gasthamn | The harbour master | No guests | He sank the organ, and thinks that is why nobody came | Everybody at once |
+| Sillvik | The postman (new) | Nobody writes any more | The letters | Coming to say so himself |
 
 ### The chapters as play
 
@@ -267,9 +317,9 @@ guest book, Agda's blinking and Gasthamn's many jetties. All the favours of LE3 
 | --- | --- | --- | --- |
 | 4. Needs | Hears needs in the news, and works out who has what | A mended link shows: a Skarvik boat in Grytholm | A way for the package to change a village |
 | 5. PLAN B | Earns her (LE5), carries the heavy things | They gather: the pot, the piano, the cod in Gasthamn | The things themselves, seen aboard and ashore |
-| 6. The newspaper | Shows the picture round, asks both sides about the herring, sails to Sillvik | Flags are taken out again | Things to find out, remembered in the notebook |
-| 7. The letters | Takes six letters round, and carries the confessions | Chairs appear on the quays | Favours that depend on several others |
-| 8. The party | Fetches everybody in PLAN B, and sits down | Gasthamn at night, every jetty taken | Passengers, and one staged evening |
+| 6. The newspaper | Shows the picture round, asks after the letters, opens the herring, sails to Sillvik | Flags are taken out again | Things to find out, remembered in the notebook |
+| 7. The letters | Takes seven letters round, and carries the confessions | Chairs appear on the quays | Favours that depend on several others |
+| 8. The party | Leads the way in PLAN B, with the heavy things aboard, and sits down | Gasthamn at night, every jetty taken | Boats that follow the player, and one staged evening |
 | 9. Afterwards | Goes on as before, for ever | Boats go between the villages by themselves | Traffic that depends on the story |
 
 ### Rules for the texts
@@ -278,10 +328,10 @@ guest book, Agda's blinking and Gasthamn's many jetties. All the favours of LE3 
 - No secret is told before the player has had a fair chance to guess it.
 - The player's own choices are remembered. Who told Ingrid the truth about "plaster", and who broke the cod, hears about it
   at the table.
+- Nobody says which year it is now. The salt remark in chapter 3 is all that is said of anybody's age.
 - A player who only wants to sail can ignore all of it, and nothing is ever lost or too late.
 
 ### Open
 
-- The years do not add up, and people should be older. Leave it, or let somebody remark on it once?
 - Batvik, Segelhamn and Lugnvik have one resident each, and Badhus and Nothus have none. They are free for more.
 - Skerry Reach and the worlds that players make have no story. This one is Lofoten's own.
