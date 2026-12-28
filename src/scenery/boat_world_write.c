@@ -4,7 +4,6 @@
 #include "core/boat_scene_definition.h"
 #include "scenery/boat_deflate.h"
 #include "scenery/boat_sha256.h"
-#include "scenery/boat_world_pack.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -407,4 +406,22 @@ unsigned char *boat_world_write(const MadeWorld *made, size_t *size)
     }
     *size = out.size;
     return out.bytes;
+}
+
+unsigned char *boat_world_write_checked(
+    const MadeWorld *made, size_t *size, BoatWorldPackFailure *failure)
+{
+    *failure = (BoatWorldPackFailure) { .stage = BOAT_WORLD_PACK_MEMORY, .rule = "write" };
+    BoatWorldPack *pack = calloc(1, sizeof(*pack)); // Large.
+    unsigned char *bytes = pack ? boat_world_write(made, size) : NULL;
+    if (pack && !bytes)
+        *failure = (BoatWorldPackFailure) { .stage = BOAT_WORLD_PACK_FORMAT, .rule = "size" };
+    if (bytes && boat_world_pack_load_bytes(pack, bytes, *size, failure)) {
+        boat_world_pack_leave(pack);
+    } else {
+        free(bytes);
+        bytes = NULL;
+    }
+    free(pack);
+    return bytes;
 }

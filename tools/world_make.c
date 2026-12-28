@@ -12,8 +12,9 @@
 #include <string.h>
 
 static const char *const usage
-    = "usage: world_make [--quiet] --output DIRECTORY SEED...\n"
-      "       world_make [--quiet] --made [--name NAME] SEED...\n"
+    = "usage: world_make [OPTIONS] --output DIRECTORY SEED...\n"
+      "       world_make [OPTIONS] --made [--name NAME] SEED...\n"
+      "Options: --quiet, --mountains none|low|high, --villages few|some|many.\n"
       "Writes DIRECTORY/SEED.pack for each seed, 0 to 4294967295. Open one in the game with\n"
       "wake_velocity --world-pack FILE.\n"
       "--made keeps the worlds with your own instead, where the game's title lists them under "
@@ -50,20 +51,11 @@ static bool show(void *context, WorldMakeStep step, double done)
 static WorldInspection inspect(void *context, const MadeWorld *made)
 {
     Job *job = context;
-    static BoatWorldPack pack; // Large. One world at a time.
     BoatWorldPackFailure failure;
-    job->pack = boat_world_write(made, &job->size);
-    if (!job->pack) {
-        snprintf(job->refusal, sizeof(job->refusal), "it does not fit in a world pack");
-        return INSPECT_REFUSE;
-    }
-    if (boat_world_pack_load_bytes(&pack, job->pack, job->size, &failure)) {
-        boat_world_pack_leave(&pack);
+    job->pack = boat_world_write_checked(made, &job->size, &failure);
+    if (job->pack)
         return INSPECT_KEEP;
-    }
     boat_world_pack_failure_text(&failure, job->refusal, sizeof(job->refusal));
-    free(job->pack);
-    job->pack = NULL;
     return failure.stage == BOAT_WORLD_PACK_MEMORY ? INSPECT_NO_MEMORY : INSPECT_REFUSE;
 }
 
@@ -99,18 +91,15 @@ static bool keep(const char *folder, const char *name, const Job *job, uint32_t 
         && boat_made_worlds_path(folder, id, path, capacity);
 }
 
-static bool make(
-    uint32_t seed, const char *directory, bool made_worlds, const char *name, bool quiet)
+static bool make(uint32_t seed, const WorldStyle *style, const char *directory, bool made_worlds,
+    const char *name, bool quiet)
 {
     static const char *const problems[]
         = { "", "refused", "out of memory", "stopped", "no candidate makes a world" };
     Job job = { .quiet = quiet, .began = host_clock_now() };
     const double start = job.began;
-    const WorldOrder order = { .style = &world_style_lofoten,
-        .seed = seed,
-        .progress = show,
-        .inspect = inspect,
-        .context = &job };
+    const WorldOrder order
+        = { .style = style, .seed = seed, .progress = show, .inspect = inspect, .context = &job };
     MadeWorld *made;
     WorldMakeStatus status = world_make(&order, &made);
     for (int32_t n = 0; made && n < made->tried; ++n)
@@ -144,6 +133,15 @@ static bool make(
     return status == MAKE_DONE;
 }
 
+// The index of TEXT in WORDS, or -1.
+static int choice(const char *text, const char *const words[3])
+{
+    for (int n = 0; n < 3; ++n)
+        if (!strcmp(text, words[n]))
+            return n;
+    return -1;
+}
+
 static bool read_seed(const char *text, uint32_t *seed)
 {
     char *rest;
@@ -158,7 +156,7 @@ int main(int argc, char **argv)
     const char *directory = NULL, *name = NULL;
     char data[1024], folder[1024];
     bool quiet = false, made = false, wrong = false, ok = true;
-    int seeds = 0;
+    int seeds = 0, mountains = STYLE_HIGH_MOUNTAINS, villages = STYLE_SOME_VILLAGES;
     for (int n = 1; n < argc; ++n) {
         uint32_t seed;
         if (!strcmp(argv[n], "--help")) {
@@ -171,6 +169,10 @@ int main(int argc, char **argv)
             directory = argv[++n];
         else if (!strcmp(argv[n], "--name") && n + 1 < argc)
             name = argv[++n];
+        else if (!strcmp(argv[n], "--mountains") && n + 1 < argc)
+            mountains = choice(argv[++n], (const char *const[]) { "none", "low", "high" });
+        else if (!strcmp(argv[n], "--villages") && n + 1 < argc)
+            villages = choice(argv[++n], (const char *const[]) { "few", "some", "many" });
         else if (!strcmp(argv[n], "--made"))
             made = true;
         else if (read_seed(argv[n], &seed))
@@ -178,7 +180,8 @@ int main(int argc, char **argv)
         else
             wrong = true;
     }
-    if (wrong || made == !!directory || (name && !made) || !seeds) {
+    if (wrong || mountains < 0 || villages < 0 || made == !!directory || (name && !made)
+        || !seeds) {
         fputs(usage, stderr);
         return 2;
     }
@@ -199,10 +202,12 @@ int main(int argc, char **argv)
         fprintf(stderr, "cannot make %s\n", directory);
         return 1;
     }
+    const WorldStyle style = world_style_choose(
+        &world_style_lofoten, (StyleMountains)mountains, (StyleVillages)villages);
     for (int n = 1; n <= seeds; ++n) {
         uint32_t seed;
-        ok = read_seed(argv[n], &seed) && make(seed, directory, made, n == 1 ? name : NULL, quiet)
-            && ok;
+        ok = read_seed(argv[n], &seed)
+            && make(seed, &style, directory, made, n == 1 ? name : NULL, quiet) && ok;
     }
     return !ok;
 }

@@ -43,6 +43,7 @@ typedef struct {
     AtlasPoint *route_points;
     SiteRect keep_out[2]; // The player's own water.
     WorldBrief brief;
+    double done; // How far the bar has come.
     WorldMakeStatus status; // Not done when the whole work must end.
 } Maker;
 
@@ -258,10 +259,28 @@ static bool describe_world(Maker *m)
     return ok;
 }
 
+static void show(const Maker *m, WorldMakeStep step, CandidateFault fault)
+{
+    if (!m->order->watch)
+        return;
+    const WorldGlimpse glimpse = { .step = step,
+        .candidate = m->made->tried - 1,
+        .fault = fault,
+        .done = m->done,
+        .coast = m->coast.height ? &m->coast : NULL,
+        .place = m->place.height ? &m->place : NULL,
+        .atlas = m->fields ? m->atlas : NULL,
+        .fields = m->fields,
+        .brief = m->brief.terrain ? &m->brief : NULL,
+        .made = m->made };
+    m->order->watch(m->order->context, &glimpse);
+}
+
 static CandidateFault settle(Maker *m, WorldCandidate *tried)
 {
     if (!describe_world(m))
         return fail(m, MAKE_NO_MEMORY);
+    show(m, MAKE_SETTLE, CANDIDATE_MADE);
     WorldStatus status = world_lay(&m->brief, &m->made->world);
     tried->lay = (int32_t)status;
     if (status == WORLD_NO_MEMORY || status == WORLD_BAD_INPUT)
@@ -471,16 +490,18 @@ static CandidateFault run_step(Maker *m, WorldMakeStep step, int32_t index)
     }
 }
 
-// *DONE is how far the bar has come. It waits there while another candidate catches up.
-static CandidateFault try_candidate(Maker *m, int32_t index, double *done)
+// The bar waits where it is while another candidate catches up.
+static CandidateFault try_candidate(Maker *m, int32_t index)
 {
     const WorldOrder *order = m->order;
     CandidateFault fault = CANDIDATE_MADE;
     for (int step = 0; step < MAKE_STEPS && !fault && !m->status; ++step) {
-        if (order->progress && !order->progress(order->context, (WorldMakeStep)step, *done))
+        if (order->progress && !order->progress(order->context, (WorldMakeStep)step, m->done))
             return fail(m, MAKE_STOPPED);
         fault = run_step(m, (WorldMakeStep)step, index);
-        *done = fmax(*done, step_ends[step]);
+        m->done = fmax(m->done, step_ends[step]);
+        if (!m->status)
+            show(m, (WorldMakeStep)step, fault);
     }
     return fault;
 }
@@ -503,10 +524,11 @@ WorldMakeStatus world_make(const WorldOrder *order, MadeWorld **made)
     WorldMakeStatus status = out && maker ? MAKE_NO_WORLD : MAKE_NO_MEMORY;
     double done = 0;
     for (int32_t index = 0; index < WORLD_CANDIDATES && status == MAKE_NO_WORLD; ++index) {
-        *maker = (Maker) { .order = order, .made = out };
+        *maker = (Maker) { .order = order, .made = out, .done = done };
         out->seed = order->seed;
         out->tried = index + 1;
-        CandidateFault fault = try_candidate(maker, index, &done);
+        CandidateFault fault = try_candidate(maker, index);
+        done = maker->done;
         out->candidates[index].fault = (int32_t)fault;
         if (maker->status)
             status = maker->status;

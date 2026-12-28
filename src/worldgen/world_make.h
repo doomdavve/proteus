@@ -1,6 +1,7 @@
 #ifndef PROTEUS_WORLD_MAKE_H
 #define PROTEUS_WORLD_MAKE_H
 
+#include "worldgen/coast_place.h"
 #include "worldgen/terrain_mesh.h"
 #include "worldgen/traffic.h"
 #include "worldgen/world_style.h"
@@ -8,8 +9,9 @@
 // Makes a whole world from a style and a seed. A seed has numbered candidates; the first that gets
 // through every step is its world. The same input gives the same world on one machine.
 
-// Each of the seeds 1 to 64 has a world among its first 20. The Python bake tries only seven.
-enum { WORLD_CANDIDATES = 24 };
+// Each of the seeds 1 to 64 has a world among its first 20, and about one candidate in four is one.
+// The Python bake tries only seven.
+enum { WORLD_CANDIDATES = 48 };
 
 typedef enum {
     MAKE_COAST,
@@ -70,6 +72,23 @@ typedef struct {
     Traffic *traffic;
 } MadeWorld;
 
+// The work as it stands, for showing it. Everything is lent for the call only. A part is NULL until
+// there is one, and MADE is still without its own. Cell (i, j) of the turned coast and the atlas is
+// at simulation X (atlas->ox - i) * 16 and Z (atlas->oy - j) * 16.
+typedef struct {
+    WorldMakeStep step; // Just ended, or failed. MAKE_SETTLE also comes once before it starts, with
+                        // the sites and routes in BRIEF but no made->world.
+    int32_t candidate; // Its place in made->candidates.
+    CandidateFault fault;
+    double done; // Of the whole work, as in WorldProgress.
+    const Coast *coast; // As it was made: PLACE has it turned.
+    const CoastPlace *place;
+    const TerrainAtlas *atlas;
+    const AtlasFields *fields;
+    const WorldBrief *brief;
+    const MadeWorld *made;
+} WorldGlimpse;
+
 typedef enum { INSPECT_KEEP, INSPECT_REFUSE, INSPECT_NO_MEMORY } WorldInspection;
 
 typedef struct {
@@ -79,6 +98,7 @@ typedef struct {
     // The caller's own look at a finished world, or NULL. It can refuse one, and the next candidate
     // is tried.
     WorldInspection (*inspect)(void *context, const MadeWorld *made);
+    void (*watch)(void *context, const WorldGlimpse *glimpse); // Or NULL.
     void *context;
 } WorldOrder;
 

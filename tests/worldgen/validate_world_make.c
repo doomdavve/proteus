@@ -95,9 +95,32 @@ static int check_pack(const MadeWorld *made, Watch *w)
     return 0;
 }
 
+// A player's choices change only what they name, and always fit.
+static int check_choices(void)
+{
+    const WorldStyle *base = &world_style_lofoten;
+    WorldStyle same = world_style_choose(base, STYLE_HIGH_MOUNTAINS, STYLE_SOME_VILLAGES);
+    CHECK(
+        same.range.top == base->range.top && !memcmp(same.quota, base->quota, sizeof(same.quota)));
+    CHECK(!world_style_choose(base, STYLE_NO_MOUNTAINS, STYLE_SOME_VILLAGES).range.top);
+    const int32_t low
+        = world_style_choose(base, STYLE_LOW_MOUNTAINS, STYLE_SOME_VILLAGES).range.top;
+    CHECK(low > base->range.least && low < base->range.top);
+    int32_t before = 0;
+    for (int v = STYLE_FEW_VILLAGES; v <= STYLE_MANY_VILLAGES; ++v) {
+        const WorldStyle style = world_style_choose(base, STYLE_HIGH_MOUNTAINS, (StyleVillages)v);
+        int32_t all = 1; // The start's harbour.
+        for (int role = 0; role < COAST_ROLES; ++role)
+            all += style.quota[role];
+        CHECK(all > before && all <= SETTLE_PLANS);
+        before = all;
+    }
+    return 0;
+}
+
 int main(void)
 {
-    if (check_orders())
+    if (check_orders() || check_choices())
         return 1;
     // Its first world is refused, so another candidate must follow.
     Watch w = { .stop_at = -1, .refuse = 1 };

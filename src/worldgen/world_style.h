@@ -24,6 +24,12 @@ typedef struct {
     int32_t quota[COAST_ROLES]; // The most settlements of each role.
 } WorldStyle;
 
+typedef enum { STYLE_NO_MOUNTAINS, STYLE_LOW_MOUNTAINS, STYLE_HIGH_MOUNTAINS } StyleMountains;
+typedef enum { STYLE_FEW_VILLAGES, STYLE_SOME_VILLAGES, STYLE_MANY_VILLAGES } StyleVillages;
+// BASE with a player's choices. High mountains and some villages are BASE's own.
+WorldStyle world_style_choose(
+    const WorldStyle *base, StyleMountains mountains, StyleVillages villages);
+
 extern const WorldStyle world_style_lofoten; // tools/recipes/lofoten-style.json.
 
 #endif
