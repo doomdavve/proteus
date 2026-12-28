@@ -68,6 +68,7 @@ typedef enum {
 typedef enum {
     ROW_SOLO_PLACE,
     ROW_SOLO_CONTENT,
+    ROW_SOLO_WORLD,
     ROW_SOLO_SAVE,
     ROW_SOLO_WATER,
     ROW_SOLO_GRAPHICS,
@@ -86,8 +87,9 @@ typedef enum {
     PANEL_CREDITS
 } Panel;
 
-// A touch chooser floats above its panel: a value list, a save question or the leave question.
-typedef enum { SHEET_NONE, SHEET_OPTIONS, SHEET_SAVE, SHEET_LEAVE } TouchSheet;
+// A touch chooser floats above its panel: a value list, a save question, the question that
+// deletes a made world or the leave question.
+typedef enum { SHEET_NONE, SHEET_OPTIONS, SHEET_SAVE, SHEET_DELETE, SHEET_LEAVE } TouchSheet;
 typedef enum {
     TOUCH_PLAY,
     TOUCH_SETUP,
@@ -98,6 +100,7 @@ typedef enum {
     TOUCH_MAIN_ROWS
 } TouchMainRow;
 enum { TOUCH_CAPTURE_WIDTH = 320, TOUCH_CAPTURE_HEIGHT = 692, TOUCH_OPTION_MAX = 32 };
+enum { TOUCH_PLACES = 7 }; // On one page of a PLACE sheet that is too long, before MORE.
 
 static const char *const host_modes[BOAT_TITLE_HOST_MODES]
     = { "free", "deathmatch", "race", "hunt" };
@@ -189,6 +192,7 @@ typedef struct {
     int width, height; // Logical frame: 320x200 on desktop, the page viewport on touch.
     TouchSheet sheet; // A touch chooser over the panel; SHEET_NONE otherwise.
     int sheet_panel, sheet_row; // What the open sheet belongs to.
+    int sheet_page; // Of a long PLACE sheet.
     Panel graphics_parent;
     int graphics_return_row;
     Panel panel; // The multiplayer or settings panel replaces the main rows.
@@ -205,6 +209,10 @@ typedef struct {
     double queried;
     bool solo_content; // The outer content row is visible in this panel.
     bool solo_save; // WORKING HARBOUR: the SAVE row replaces the WATER row.
+    bool solo_world; // A made world: the WORLD row is visible.
+    bool world_delete; // The WORLD row's action: rename, or delete.
+    bool asking, yes; // Delete it? Starts at NO.
+    char world_name[BOAT_MADE_NAME]; // Being typed.
     BoatTitleSave slot; // The working-harbour save slot as last scanned.
     BoatSaveRow save; // The SAVE row's mode and open question.
     int confirm_row; // The row that was selected when the question opened.
@@ -420,13 +428,81 @@ void boat_title_check_place(BoatTitleSettings *s)
         s->location = BOAT_LOCATION_OUTER;
 }
 
+// The folder of the made worlds, beside the saves.
+static bool made_folder(const BoatTitleSettings *s, char *folder, size_t size)
+{
+    char data[1024];
+    if (s->data_dir)
+        return boat_made_worlds_folder(s->data_dir, folder, size);
+    return boat_replay_data_directory(data, sizeof(data))
+        && boat_made_worlds_folder(data, folder, size);
+}
+
+void boat_title_list_worlds(BoatTitleSettings *s)
+{
+    char folder[1024], id[sizeof(s->worlds->worlds[0].id)] = "";
+    if (!s->worlds || !made_folder(s, folder, sizeof(folder)))
+        return;
+    const WakeWorld *world = boat_title_world(s);
+    if (world)
+        snprintf(id, sizeof(id), "%s", world->id);
+    wake_worlds_made(s->worlds, folder);
+    if (world && !boat_title_select_world(s, id))
+        s->location = BOAT_LOCATION_OUTER;
+}
+
+bool boat_title_rename_world(BoatTitleSettings *s, const char *name)
+{
+    const WakeWorld *world = boat_title_world(s);
+    char folder[1024], made[BOAT_MADE_NAME], id[sizeof(world->id)];
+    if (!world || !world->made || !made_folder(s, folder, sizeof(folder)))
+        return false;
+    BoatMadeStatus status
+        = boat_made_worlds_rename(folder, world->id + strlen(WAKE_WORLDS_MADE), name);
+    if (status) {
+        snprintf(s->message, sizeof(s->message), "%s",
+            status == BOAT_MADE_BAD_NAME    ? "A NAME HAS LETTERS, DIGITS AND SINGLE SPACES"
+                : status == BOAT_MADE_TAKEN ? "ANOTHER WORLD HAS THAT NAME"
+                                            : "COULD NOT RENAME THE WORLD");
+        return false;
+    }
+    boat_made_worlds_id(name, made);
+    snprintf(id, sizeof(id), "%s%s", WAKE_WORLDS_MADE, made);
+    wake_worlds_made(s->worlds, folder);
+    if (!boat_title_select_world(s, id))
+        s->location = BOAT_LOCATION_OUTER;
+    snprintf(s->message, sizeof(s->message), "WORLD RENAMED");
+    boat_title_save(s); // It remembers the world by its name.
+    return true;
+}
+
+bool boat_title_delete_world(BoatTitleSettings *s)
+{
+    const WakeWorld *world = boat_title_world(s);
+    char folder[1024];
+    unsigned index = place_index(s);
+    if (!world || !world->made || !made_folder(s, folder, sizeof(folder)))
+        return false;
+    bool gone = boat_made_worlds_delete(folder, world->id + strlen(WAKE_WORLDS_MADE));
+    boat_title_list_worlds(s);
+    snprintf(s->message, sizeof(s->message), gone ? "WORLD DELETED" : "COULD NOT DELETE THE WORLD");
+    if (!gone)
+        return false;
+    unsigned last = place_count(s) - 1;
+    s->location = place_at(s, index < last ? index : last);
+    boat_title_save(s);
+    return true;
+}
+
 const char *boat_title_place(const BoatTitleSettings *s) { return place_title(s, s->location); }
 
-// A SOLO row is shown unless it is the content row off the outer location, the SAVE row off
-// WORKING HARBOUR, or the water row on WORKING HARBOUR (its job uses the sandbox's calm water).
+// A SOLO row is shown unless it is the content row off the outer location, the WORLD row off a
+// made world, the SAVE row off WORKING HARBOUR, or the water row on WORKING HARBOUR (its job uses
+// the sandbox's calm water).
 static bool solo_visible(const Title *t, int logical)
 {
     return logical == ROW_SOLO_CONTENT ? t->solo_content
+        : logical == ROW_SOLO_WORLD    ? t->solo_world
         : logical == ROW_SOLO_SAVE     ? t->solo_save
         : logical == ROW_SOLO_WATER    ? !t->solo_save
                                        : true;
@@ -476,6 +552,8 @@ static void solo_refresh(Title *t, const BoatTitleSettings *s)
 {
     t->solo_content = s->location == BOAT_LOCATION_OUTER;
     t->solo_save = t->solo_content && s->outer_content == BOAT_TITLE_OUTER_WORKING_HARBOUR;
+    t->solo_world = boat_title_world(s) && boat_title_world(s)->made;
+    t->world_delete = t->asking = false;
     t->slot = (BoatTitleSave) { 0 };
     if (t->solo_save)
         wake_work_title_scan(s->data_dir, &t->slot);
@@ -745,13 +823,19 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
     value[0] = 0;
     if (t->panel == PANEL_SINGLE) {
         static const char *labels[SOLO_ROWS]
-            = { "PLACE", "CONTENT", "SAVE", "WAVES", "GRAPHICS", "START", "BACK" };
+            = { "PLACE", "CONTENT", "WORLD", "SAVE", "WAVES", "GRAPHICS", "START", "BACK" };
         int logical = solo_row(t, row);
         *label = labels[logical];
         if (logical == ROW_SOLO_PLACE)
             snprintf(value, size, "< %s >", boat_title_place(s));
         else if (logical == ROW_SOLO_CONTENT)
             snprintf(value, size, "< %s >", outer_contents[s->outer_content].label);
+        else if (logical == ROW_SOLO_WORLD && t->editing)
+            snprintf(value, size, "%s", t->editing);
+        else if (logical == ROW_SOLO_WORLD && t->asking)
+            snprintf(value, size, "DELETE IT? < %s >", t->yes ? "YES" : "NO");
+        else if (logical == ROW_SOLO_WORLD) // Touch has no keyboard to type a name on.
+            snprintf(value, size, "< %s >", t->world_delete || t->touch ? "DELETE" : "RENAME");
         else if (logical == ROW_SOLO_SAVE)
             boat_save_row_text(&t->save, value, size);
         else if (logical == ROW_SOLO_WATER)
@@ -989,6 +1073,10 @@ static void draw_menu(
         hint = "GRAPHICS FOR SINGLE PLAYER AND ROOMS";
     if (!hint && t->solo_save && (solo == ROW_SOLO_SAVE || solo == ROW_SOLO_START))
         hint = work_hint(t, work_text, sizeof(work_text));
+    if (!hint && solo == ROW_SOLO_WORLD)
+        hint = t->asking      ? "REMOVES THE WORLD FROM THIS COMPUTER"
+            : t->world_delete ? "DELETE THIS WORLD"
+                              : "GIVE THIS WORLD ANOTHER NAME";
     if (!hint && solo == ROW_SOLO_PLACE && boat_title_world(s))
         hint = boat_title_world(s)->description;
     if (!hint && solo == ROW_SOLO_CONTENT)
@@ -1652,13 +1740,24 @@ static void touch_draw_panel(
     }
 }
 
+// Whether the places take more than one page of a touch sheet, each ending in MORE.
+static bool long_places(const BoatTitleSettings *s) { return place_count(s) > TOUCH_PLACES + 1; }
+
+static bool touch_more(const BoatTitleSettings *s, int row, int index, int count)
+{
+    return row == ROW_SOLO_PLACE && long_places(s) && index == count - 1;
+}
+
 static int touch_option_count(const Title *t, const BoatTitleSettings *s, int panel, int row)
 {
-    (void)t;
-    (void)s;
     if (panel == PANEL_SINGLE) {
-        if (row == ROW_SOLO_PLACE)
-            return (int)place_count(s);
+        if (row == ROW_SOLO_PLACE) {
+            int left = (int)place_count(s);
+            if (!long_places(s))
+                return left;
+            left -= t->sheet_page * TOUCH_PLACES;
+            return (left < TOUCH_PLACES ? left : TOUCH_PLACES) + 1;
+        }
         if (row == ROW_SOLO_CONTENT)
             return (int)content_count();
         if (row == ROW_SOLO_WATER)
@@ -1697,8 +1796,10 @@ static int touch_option_count(const Title *t, const BoatTitleSettings *s, int pa
 static int touch_option_current(const Title *t, const BoatTitleSettings *s, int panel, int row)
 {
     if (panel == PANEL_SINGLE) {
-        if (row == ROW_SOLO_PLACE)
-            return (int)place_index(s);
+        if (row == ROW_SOLO_PLACE) {
+            int index = (int)place_index(s) - t->sheet_page * TOUCH_PLACES;
+            return long_places(s) && index >= TOUCH_PLACES ? -1 : index;
+        }
         if (row == ROW_SOLO_CONTENT)
             return (int)s->outer_content;
         if (row == ROW_SOLO_WATER)
@@ -1731,12 +1832,13 @@ static int touch_option_current(const Title *t, const BoatTitleSettings *s, int 
 static void touch_option_text(const Title *t, const BoatTitleSettings *s, int panel, int row,
     int index, char *out, size_t size)
 {
-    (void)t;
-    (void)s;
     out[0] = 0;
     if (panel == PANEL_SINGLE) {
-        if (row == ROW_SOLO_PLACE)
-            snprintf(out, size, "%s", place_title(s, place_at(s, (unsigned)index)));
+        if (touch_more(s, row, index, touch_option_count(t, s, panel, row)))
+            snprintf(out, size, "MORE");
+        else if (row == ROW_SOLO_PLACE)
+            snprintf(out, size, "%s",
+                place_title(s, place_at(s, (unsigned)(t->sheet_page * TOUCH_PLACES + index))));
         else if (row == ROW_SOLO_CONTENT)
             snprintf(out, size, "%s", outer_contents[index].label);
         else if (row == ROW_SOLO_WATER)
@@ -1805,7 +1907,7 @@ static void touch_option_apply(Title *t, BoatTitleSettings *s, int panel, int ro
 {
     if (panel == PANEL_SINGLE) {
         if (row == ROW_SOLO_PLACE) {
-            s->location = place_at(s, (unsigned)index);
+            s->location = place_at(s, (unsigned)(t->sheet_page * TOUCH_PLACES + index));
             solo_refresh(t, s);
         } else if (row == ROW_SOLO_CONTENT) {
             s->outer_content = (unsigned)index;
@@ -1849,6 +1951,15 @@ static void touch_option_apply(Title *t, BoatTitleSettings *s, int panel, int ro
 
 static void touch_open_sheet(Title *t, BoatTitleSettings *s, int row)
 {
+    t->sheet_page = 0;
+    if (t->panel == PANEL_SINGLE && row == ROW_SOLO_PLACE && long_places(s))
+        t->sheet_page = (int)place_index(s) / TOUCH_PLACES;
+    if (t->panel == PANEL_SINGLE && row == ROW_SOLO_WORLD) {
+        t->sheet = SHEET_DELETE;
+        t->sheet_panel = t->panel;
+        t->sheet_row = row;
+        return;
+    }
     if (t->panel == PANEL_SINGLE && row == ROW_SOLO_SAVE) {
         t->sheet = SHEET_SAVE;
         t->sheet_panel = t->panel;
@@ -1870,7 +1981,7 @@ static void touch_open_sheet(Title *t, BoatTitleSettings *s, int row)
 
 static int touch_sheet_count(const Title *t, const BoatTitleSettings *s)
 {
-    if (t->sheet == SHEET_LEAVE)
+    if (t->sheet == SHEET_LEAVE || t->sheet == SHEET_DELETE)
         return 2;
     if (t->sheet == SHEET_SAVE) {
         if (t->save.confirming)
@@ -1903,8 +2014,8 @@ static int touch_sheet_current(const Title *t, const BoatTitleSettings *s)
 static void touch_sheet_label(
     const Title *t, const BoatTitleSettings *s, int index, char *out, size_t size)
 {
-    if (t->sheet == SHEET_LEAVE) {
-        snprintf(out, size, "%s", index == 0 ? "LEAVE" : "CANCEL");
+    if (t->sheet == SHEET_LEAVE || t->sheet == SHEET_DELETE) {
+        snprintf(out, size, "%s", index ? "CANCEL" : t->sheet == SHEET_LEAVE ? "LEAVE" : "DELETE");
         return;
     }
     if (t->sheet == SHEET_SAVE) {
@@ -1933,6 +2044,8 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
 {
     if (t->sheet == SHEET_LEAVE)
         return "LEAVE?";
+    if (t->sheet == SHEET_DELETE)
+        return "DELETE WORLD?";
     if (t->sheet == SHEET_SAVE)
         return t->save.confirming
             ? (t->save.pending == BOAT_SAVE_DELETE_FILE ? "DELETE SAVE?" : "START OVER?")
@@ -2000,7 +2113,20 @@ static void touch_apply_sheet(
         touch_finish_save(t, s, action, choice, chosen);
         return;
     }
+    if (t->sheet == SHEET_DELETE) {
+        t->sheet = SHEET_NONE;
+        if (index == 0) {
+            boat_title_delete_world(s);
+            solo_refresh(t, s);
+        }
+        return;
+    }
     int panel = t->sheet_panel, row = t->sheet_row;
+    if (panel == PANEL_SINGLE && touch_more(s, row, index, touch_option_count(t, s, panel, row))) {
+        int pages = ((int)place_count(s) + TOUCH_PLACES - 1) / TOUCH_PLACES;
+        t->sheet_page = (t->sheet_page + 1) % pages;
+        return;
+    }
     t->sheet = SHEET_NONE;
     touch_option_apply(t, s, panel, row, index, choice, chosen);
 }
@@ -2020,6 +2146,8 @@ static void touch_draw_sheet(
         note = work_hint(t, work_text, sizeof(work_text));
     } else if (t->sheet == SHEET_LEAVE) {
         note = "YOUR PROGRESS IS SAVED";
+    } else if (t->sheet == SHEET_DELETE) {
+        note = boat_title_place(s);
     }
     if (note)
         touch_draw_message(canvas, t, l, note);
@@ -2194,6 +2322,7 @@ static void touch_activate_main(
         *chosen = true;
     } else if (row == TOUCH_SETUP) {
         t->panel = PANEL_SINGLE;
+        boat_title_list_worlds(s); // One may have been made since.
         solo_refresh(t, s);
         t->selected = 0;
     } else if (row == TOUCH_ROOMS) {
@@ -2533,6 +2662,16 @@ static void edit(Title *t, size_t capacity, bool spaces)
         t->editing[length - 1] = 0;
 }
 
+// A world's name as the title draws it: capitals, digits and single spaces.
+static void world_letters(char *name)
+{
+    char *out = name;
+    for (const char *c = name; *c; ++c)
+        if (isalnum((unsigned char)*c) || (*c == ' ' && out > name && out[-1] != ' '))
+            *out++ = (char)toupper((unsigned char)*c);
+    *out = 0;
+}
+
 static void trim(char *text)
 {
     size_t start = strspn(text, " "), length = strlen(text);
@@ -2578,11 +2717,20 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
             bool activate = false, back = in.back;
             int step = 0;
             if (t.editing) {
-                bool name = t.editing == s->name;
-                edit(&t, name ? sizeof(s->name) : sizeof(s->address), name);
+                bool name = t.editing == s->name, world = t.editing == t.world_name;
+                edit(&t,
+                    name        ? sizeof(s->name)
+                        : world ? sizeof(t.world_name)
+                                : sizeof(s->address),
+                    name || world);
+                if (world)
+                    world_letters(t.world_name);
                 if (in.confirm || back) {
-                    if (finish_edit(&t, !back) && t.panel == PANEL_JOIN)
+                    bool kept = finish_edit(&t, !back);
+                    if (kept && t.panel == PANEL_JOIN)
                         t.selected = ROW_CONNECT;
+                    if (kept && world && boat_title_rename_world(s, t.world_name))
+                        solo_refresh(&t, s);
                     back = false;
                 }
             } else {
@@ -2624,7 +2772,9 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                 int turn = in.right - in.left;
                 t.shown = (unsigned)((int)(t.shown + t.found.count) + turn) % t.found.count;
             }
-            if (t.panel == PANEL_SINGLE) {
+            if (t.asking && solo_row(&t, t.selected) != ROW_SOLO_WORLD)
+                t.asking = false;
+            if (t.panel == PANEL_SINGLE && !t.editing) {
                 int sel = solo_row(&t, t.selected);
                 if (sel <= ROW_SOLO_WATER) {
                     int step_turn = in.right - in.left;
@@ -2636,6 +2786,28 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                         s->outer_content
                             = (s->outer_content + content_count() + turn) % content_count();
                         solo_refresh(&t, s);
+                    } else if (sel == ROW_SOLO_WORLD) {
+                        if (step_turn && t.asking)
+                            t.yes = !t.yes;
+                        else if (step_turn)
+                            t.world_delete = !t.world_delete;
+                        if (activate) {
+                            s->message[0] = 0;
+                            if (t.asking && t.yes) {
+                                boat_title_delete_world(s);
+                                solo_refresh(&t, s);
+                                t.selected = solo_index(&t, ROW_SOLO_PLACE);
+                            } else if (t.asking) {
+                                t.asking = false;
+                            } else if (t.world_delete) {
+                                t.asking = true;
+                                t.yes = false;
+                            } else {
+                                snprintf(
+                                    t.world_name, sizeof(t.world_name), "%s", boat_title_place(s));
+                                begin_edit(&t, t.world_name);
+                            }
+                        }
                     } else if (sel == ROW_SOLO_SAVE) {
                         boat_save_row_turn(&t.save, step_turn);
                         if (activate)
@@ -2745,6 +2917,7 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                         back = true;
                 } else if (t.selected == ROW_SINGLE) {
                     t.panel = PANEL_SINGLE;
+                    boat_title_list_worlds(s); // One may have been made since.
                     solo_refresh(&t, s);
                     t.selected = solo_index(&t, ROW_SOLO_START);
                 } else if (t.selected == ROW_MULTI) {
@@ -2781,6 +2954,8 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
             }
             if (back && t.panel == PANEL_SINGLE && boat_save_row_cancel(&t.save))
                 back = false; // Escape first withdraws an open question.
+            if (back && t.asking)
+                back = t.asking = false;
             if (back && t.panel == PANEL_NORDIC) {
                 close_nordic(&t, s);
             } else if (back && t.panel == PANEL_GRAPHICS) {
@@ -2837,7 +3012,13 @@ static void apply_capture_panel(
         t->selected = solo_index(t, t->solo_save ? ROW_SOLO_SAVE : ROW_SOLO_START);
         for (int i = 0; i < 3 && t->solo_save && (int)t->save.mode != cap->save_mode; ++i)
             boat_save_row_turn(&t->save, 1);
-        if (cap->ask && t->save.mode == BOAT_SAVE_DELETE)
+        if (cap->ask && t->solo_world) {
+            t->selected = solo_index(t, ROW_SOLO_WORLD);
+            t->asking = !t->touch;
+            t->sheet = t->touch ? SHEET_DELETE : SHEET_NONE;
+            t->sheet_panel = PANEL_SINGLE;
+            t->sheet_row = ROW_SOLO_WORLD;
+        } else if (cap->ask && t->save.mode == BOAT_SAVE_DELETE)
             boat_save_row_press(&t->save);
         else if (cap->ask)
             boat_save_row_start(&t->save);
@@ -2910,6 +3091,7 @@ void boat_title_load(BoatTitleSettings *s, WakeWorlds *worlds)
 {
     boat_title_defaults(s);
     s->worlds = worlds;
+    boat_title_list_worlds(s);
     char path[4096], line[160];
     FILE *file = settings_path(path, sizeof(path)) ? fopen(path, "r") : NULL;
     if (!file)

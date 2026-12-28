@@ -82,6 +82,7 @@ static void usage(void)
     cli_usage_line(
         stdout, "--location basin|outer|archipelago", "Water map (archipelago is solo-only)");
     cli_usage_line(stdout, "--world ID", "A world of the registry (solo free boating only)");
+    cli_usage_line(stdout, "--world made/NAME", "A world you have made, e.g. made/stor-vik");
     cli_usage_line(stdout, "--harbour-trace SECONDS",
         "With --world lofoten, replay 0..86400 seconds as JSONL without a window");
     cli_usage_line(stdout, "--harbour-inspect",
@@ -163,7 +164,7 @@ static void usage(void)
     cli_usage_line(stdout, "--screenshot FILE", "Save a deterministic scripted frame");
     cli_usage_line(stdout, "", "CPU screenshots need no window; GPU ones need a context");
     cli_usage_line(stdout, "--title --screenshot FILE [OPTIONS]", "Capture the title screen");
-    cli_usage_line(stdout, "--solo --ask --content NAME --save-mode MODE --data-dir DIR",
+    cli_usage_line(stdout, "--solo --ask --content NAME --world ID --save-mode MODE --data-dir DIR",
         "Title capture options; --save-mode is continue, new or delete");
     cli_usage_line(
         stdout, "--time SECONDS", "Screenshot: 0..60; generated worlds 0..900; replay 0..600");

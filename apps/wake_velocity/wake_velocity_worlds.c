@@ -79,7 +79,7 @@ static const char *parse_line(const WakeWorlds *worlds, WakeWorld *w, const char
     static const char *const names[] = { "id", "name", "path", "description", "music" };
     static char text[64];
     char *const out[] = { w->id, w->title, w->path, w->description, w->music };
-    const size_t room[] = { sizeof(w->id), sizeof(w->title), sizeof(w->path),
+    const size_t room[] = { WAKE_WORLDS_ID, sizeof(w->title), sizeof(w->path),
         sizeof(w->description), sizeof(w->music) };
     const char *const end = line + size;
     for (int i = 0; i < 5; ++i) {
@@ -148,13 +148,14 @@ void wake_worlds_parse(WakeWorlds *worlds, const char *text, size_t size)
 
 static void refuse(WakeWorld *world, const BoatWorldPackFailure *failure)
 {
-    world->offered = false;
+    world->offered = world->made;
     boat_world_pack_failure_text(failure, world->refusal, sizeof(world->refusal));
 }
 
 bool wake_worlds_path(const WakeWorlds *worlds, const WakeWorld *world, char *path, size_t size)
 {
-    int count = snprintf(path, size, "%s%s", worlds->assets, world->path);
+    int count = snprintf(path, size, "%s%s%s", world->made ? worlds->folder : worlds->assets,
+        world->made ? "/" : "", world->path);
     return count > 0 && (size_t)count < size;
 }
 
@@ -168,6 +169,39 @@ void wake_worlds_check(WakeWorlds *worlds, const char *assets)
             || !boat_world_pack_verify_file(path, &failure))
             refuse(&worlds->worlds[i], &failure);
     }
+}
+
+void wake_worlds_made(WakeWorlds *worlds, const char *folder)
+{
+    BoatMadeWorld made[BOAT_MADE_WORLDS];
+    WakeWorld entries[BOAT_MADE_WORLDS];
+    unsigned count = boat_made_worlds_list(folder, made, BOAT_MADE_WORLDS);
+    for (unsigned i = 0; i < count; ++i) {
+        // They are all in Lofoten's style, and so is their music.
+        WakeWorld *world = &entries[i];
+        *world = (WakeWorld) { .made = true, .offered = true, .music = "plugins/music-fjords" };
+        snprintf(world->id, sizeof(world->id), "%s%s", WAKE_WORLDS_MADE, made[i].id);
+        snprintf(world->title, sizeof(world->title), "%s", made[i].name);
+        snprintf(world->path, sizeof(world->path), "%s.pack", made[i].id);
+        if (made[i].seed_set)
+            snprintf(world->description, sizeof(world->description), "MADE FROM SEED %u",
+                (unsigned)made[i].seed);
+        else
+            snprintf(world->description, sizeof(world->description), "A WORLD YOU MADE");
+        const WakeWorld *before = wake_worlds_find(worlds, world->id);
+        if (!made[i].readable)
+            snprintf(world->refusal, sizeof(world->refusal), "not a world pack of this version");
+        else if (before && !strcmp(folder, worlds->folder))
+            memcpy(world->refusal, before->refusal, sizeof(world->refusal));
+        if (world->refusal[0])
+            snprintf(world->description, sizeof(world->description),
+                "DAMAGED OR FROM ANOTHER VERSION; YOU CAN DELETE IT");
+    }
+    while (worlds->count && worlds->worlds[worlds->count - 1].made)
+        --worlds->count;
+    for (unsigned i = 0; i < count; ++i)
+        worlds->worlds[worlds->count++] = entries[i];
+    snprintf(worlds->folder, sizeof(worlds->folder), "%s", folder);
 }
 
 WakeWorlds *wake_worlds(const char *assets, bool installed)

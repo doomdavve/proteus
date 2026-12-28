@@ -638,10 +638,133 @@ static void check_typing(void)
     boat_title_defaults(&settings);
     snprintf(settings.name, sizeof(settings.name), "AB");
     script = name_script;
+    script_frame = 0;
     CHECK(boat_title_run(&settings, &window, NULL) == BOAT_TITLE_EXIT);
     CHECK(!strcmp(settings.name, "ABCfjord.example"));
     CHECK(!script_text_input[5] && script_text_input[6] && script_text_input[9]);
     CHECK(!script_text_input[10] && !window.text_input && script_frame == 12);
+}
+
+// Single player, up to the WORLD row of the first made world: rename it, refuse and then confirm
+// its deletion, and leave.
+static void world_script(int frame, HostInput *input)
+{
+    static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_UP, HOST_KEY_UP, HOST_KEY_UP,
+        HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
+    static const HostKey rest[] = { HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER, HOST_KEY_ENTER,
+        HOST_KEY_ENTER, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER };
+    enum { KEYS = sizeof(keys) / sizeof(keys[0]), REST = sizeof(rest) / sizeof(rest[0]) };
+    static const char typed[] = "-d  2/";
+    if (frame < KEYS)
+        press(input, keys[frame]);
+    else if (frame < KEYS + 6) { // The letter keys do not turn the row while typing.
+        if (typed[frame - KEYS] == 'd')
+            press(input, HOST_KEY_D);
+        host_input_apply_text(input, (uint32_t)typed[frame - KEYS]);
+    } else if (frame < KEYS + 6 + REST) {
+        if (frame == KEYS + 6 + 1)
+            CHECK(file_contains("location=made/ald-2\n"));
+        if (frame == KEYS + 6 + 5 || frame == KEYS + 6 + 8)
+            CHECK(file_contains("location=made/ald-2\n")); // Asked, not deleted.
+        press(input, rest[frame - KEYS - 6]);
+    } else
+        press(input, HOST_KEY_ESCAPE);
+}
+
+// The same by touch at 320x692, where a row is 48 apart: the third page of PLACE, its first world,
+// then DELETE and out.
+static const BoatTitleSettings *touched;
+static void touch_script(int frame, HostInput *input)
+{
+    enum { ROW = 88, NEXT = 48, SETUP = 508, MORE = ROW + 7 * NEXT };
+    static const int taps[]
+        = { SETUP, ROW, MORE, MORE, ROW, ROW + NEXT, ROW + NEXT, ROW + NEXT, ROW };
+    enum { TAPS = sizeof(taps) / sizeof(taps[0]) };
+    if (frame == 5) // Page three starts at place 14: four built in and ten made worlds before it.
+        CHECK(!strcmp(boat_title_place(touched), "N10"));
+    if (frame == 7) // The sheet's CANCEL.
+        CHECK(!strcmp(boat_title_place(touched), "N10") && touched->worlds->count == 12);
+    if (frame >= TAPS) {
+        press(input, HOST_KEY_ESCAPE);
+        return;
+    }
+    host_input_apply_motion(input, 160, (float)taps[frame], 0, 0);
+    host_input_apply_left_button(input, true);
+    host_input_apply_left_button(input, false);
+}
+
+static void check_touch_worlds(const char *folder, const void *pack, size_t size)
+{
+    WakeWorlds worlds = { 0 };
+    BoatTitleSettings s;
+    char name[8];
+    for (int i = 0; i < 12; ++i) {
+        snprintf(name, sizeof(name), "N%02d", i);
+        CHECK(!boat_made_worlds_add(folder, name, pack, size));
+    }
+    boat_title_load(&s, &worlds);
+    s.touch = true;
+    touched = &s;
+    WakeWindow window = { .width = 320, .height = 692 };
+    script = touch_script;
+    script_frame = 0;
+    CHECK(boat_title_run(&s, &window, NULL) == BOAT_TITLE_EXIT);
+    CHECK(worlds.count == 11 && !strcmp(boat_title_place(&s), "N11"));
+    BoatMadeWorld left[BOAT_MADE_WORLDS];
+    for (unsigned i = 0, n = boat_made_worlds_list(folder, left, BOAT_MADE_WORLDS); i < n; ++i)
+        CHECK(strcmp(left[i].id, "n10") && boat_made_worlds_delete(folder, left[i].id));
+    remove(settings_file);
+}
+
+// WB7: the player's own worlds in the title.
+static void check_made_worlds(void)
+{
+    char folder[1100];
+    WakeWorlds worlds;
+    static const char text[] = "a|KIRKVIK|a.pack|X\n";
+    static const char pack[40] = { 'P', 'W', 'L', 'D', '\r', '\n', 0x1A, '\n', 1, [32] = 1 };
+    BoatMadeWorld old[BOAT_MADE_WORLDS];
+    BoatTitleSettings s;
+    CHECK(boat_made_worlds_folder(directory, folder, sizeof(folder)));
+    for (unsigned i = 0, n = boat_made_worlds_list(folder, old, BOAT_MADE_WORLDS); i < n; ++i)
+        CHECK(boat_made_worlds_delete(folder, old[i].id));
+    CHECK(!boat_made_worlds_add(folder, "ALNES", pack, sizeof(pack)));
+    CHECK(!boat_made_worlds_add(folder, "STORA VIK", pack, sizeof(pack)));
+    wake_worlds_parse(&worlds, text, sizeof(text) - 1);
+    boat_title_load(&s, &worlds);
+    CHECK(worlds.count == 3 && boat_title_select_world(&s, "made/stora-vik"));
+    CHECK(!strcmp(boat_title_place(&s), "STORA VIK"));
+    boat_title_turn_place(&s, 1);
+    CHECK(s.location == BOAT_LOCATION_BASIN);
+    boat_title_turn_place(&s, -2);
+    CHECK(!strcmp(boat_title_place(&s), "ALNES"));
+    // Another one made meanwhile moves the index, not the choice.
+    CHECK(!boat_made_worlds_add(folder, "AKER", pack, sizeof(pack)));
+    boat_title_list_worlds(&s);
+    CHECK(worlds.count == 4 && !strcmp(boat_title_place(&s), "ALNES"));
+    CHECK(!boat_title_rename_world(&s, "Aker") && strstr(s.message, "ANOTHER WORLD"));
+    CHECK(!boat_title_rename_world(&s, "a/b") && strstr(s.message, "LETTERS"));
+    CHECK(boat_made_worlds_delete(folder, "aker"));
+
+    s.message[0] = 0;
+    boat_title_save(&s);
+    boat_title_load(&s, &worlds);
+    CHECK(!strcmp(boat_title_place(&s), "ALNES"));
+    WakeWindow window = { .width = 960, .height = 600 };
+    script = world_script;
+    script_frame = 0;
+    CHECK(boat_title_run(&s, &window, NULL) == BOAT_TITLE_EXIT);
+    // Its neighbour took its place in the list, and is remembered.
+    CHECK(worlds.count == 2 && !strcmp(boat_title_place(&s), "STORA VIK"));
+    CHECK(file_contains("location=made/stora-vik\n"));
+    // One deleted outside the game gives the default place; registry worlds cannot be deleted.
+    CHECK(boat_made_worlds_delete(folder, "stora-vik"));
+    boat_title_load(&s, &worlds);
+    CHECK(s.location == BOAT_LOCATION_OUTER && worlds.count == 1);
+    CHECK(boat_title_select_world(&s, "a") && !boat_title_delete_world(&s));
+    CHECK(!boat_title_rename_world(&s, "B") && worlds.count == 1);
+    remove(settings_file);
+    check_touch_worlds(folder, pack, sizeof(pack));
 }
 
 int main(int argc, char **argv)
@@ -664,6 +787,7 @@ int main(int argc, char **argv)
     check_other_fields();
     check_archipelago_selection();
     check_worlds();
+    check_made_worlds();
     check_soundtrack();
     check_typing();
     printf("boat title settings checks passed\n");

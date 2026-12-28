@@ -124,6 +124,13 @@ bool boat_title_select_world(BoatTitleSettings *settings, const char *id);
 void boat_title_turn_place(BoatTitleSettings *settings, int turn);
 // Back to the default place when the selected world is no longer offered.
 void boat_title_check_place(BoatTitleSettings *settings);
+// Take in the made worlds as they are on the disk now. The selected world stays selected; one that
+// has gone gives the default place.
+void boat_title_list_worlds(BoatTitleSettings *settings);
+// Rename the selected made world to NAME, or delete it and select a neighbour in the list. True
+// when done, and then remembered; MESSAGE says what happened either way.
+bool boat_title_rename_world(BoatTitleSettings *settings, const char *name);
+bool boat_title_delete_world(BoatTitleSettings *settings);
 // The place's player-facing name.
 const char *boat_title_place(const BoatTitleSettings *settings);
 // Remembered between launches in the per-user data directory; defaults when absent.
@@ -149,7 +156,8 @@ bool wake_work_title_delete(const BoatTitleSave *save);
 bool wake_work_title_set_aside(const BoatTitleSave *save);
 
 // Capture options (--title --screenshot): the Single Player panel, with the SAVE row in a mode
-// (0 continue, 1 new, 2 delete) and optionally with its confirmation open.
+// (0 continue, 1 new, 2 delete) and optionally with its confirmation open. With a made
+// world selected, ASK opens the question that deletes it.
 typedef struct {
     bool solo, ask, graphics, nordic;
     int save_mode;

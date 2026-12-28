@@ -18,7 +18,7 @@ add_executable(validate_boat_title tests/app/validate_boat_title.c apps/wake_vel
 target_include_directories(validate_boat_title PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The title reaches discovery only through wake_velocity_servers.h (stubbed here), so it links
 # the pure protocol for LAN room lists and no transport.
-target_link_libraries(validate_boat_title PRIVATE proteus_scene proteus_work_save
+target_link_libraries(validate_boat_title PRIVATE proteus_scene proteus_work_save proteus_made_worlds
   proteus_boat_net proteus_host_input)
 target_compile_options(validate_boat_title PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_title_settings COMMAND validate_boat_title "${BOAT_TITLE_SETTINGS_DIR}")
@@ -446,10 +446,10 @@ if(Python3_FOUND)
   add_executable(validate_wake_worlds tests/app/validate_wake_worlds.c
     apps/wake_velocity/wake_velocity_worlds.c)
   target_link_libraries(validate_wake_worlds PRIVATE proteus_local_drive proteus_scene
-    proteus_boat_session)
+    proteus_boat_session proteus_made_worlds)
   target_compile_options(validate_wake_worlds PRIVATE ${PROTEUS_WARNINGS})
   foreach(case parsing bad_lines conflicts packs_are_checked modes reenter switching refused_leave
-      failed_load named_file music_package)
+      failed_load named_file music_package made_worlds)
     add_test(NAME wake_worlds.${case}
       COMMAND validate_wake_worlds ${CMAKE_CURRENT_BINARY_DIR}/world-pack-fixtures --case ${case})
     set_tests_properties(wake_worlds.${case} PROPERTIES FIXTURES_REQUIRED world_packs LABELS cpu
