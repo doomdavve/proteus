@@ -145,7 +145,7 @@ class Wharf(ctypes.Structure):
 class Settlement(ctypes.Structure):
     _fields_ = [('name', ctypes.c_char * 12), ('role', I32), ('rank', I32), ('centre', Point)] + [
         (k + '_count', I32) for k in ('house', 'shed', 'dock', 'berth', 'path', 'prop', 'platform')] + [
-        ('unjoined', I32), ('houses', House * 56), ('sheds', Shed * 11), ('docks', Line * 16),
+        ('unjoined', I32), ('look', I32), ('houses', House * 56), ('sheds', Shed * 11), ('docks', Line * 16),
         ('berths', Berth * 16), ('paths', Line * 80), ('props', Prop * 19), ('platform', Platform),
         ('wharf', Wharf)]
 
@@ -284,14 +284,15 @@ class Planner:
             self.dropped.append(dict(role=site['role'], rank=d.rank, shore=[round(v, 1) for v in site['shore']],
                                      reason=FAULTS[d.fault], **(dict(at=block) if block else {})))
 
-    def load(self, path, hillside=False):
+    def load(self, path, hillside=False, dressed=False):
         """Take the settlements of a layout file. HILLSIDE takes the other houses and footways of a village that
-        has them."""
+        has them. DRESSED takes the villages too that only a dressed world has."""
         doc = json.loads(Path(path).read_text())
         if doc['seed'] != self.seed:
             raise ValueError(f'{path} is for seed {doc["seed"]}')
-        self.layout = (Settlement * len(doc['settlements']))()
-        for n, (s, p) in enumerate(zip(self.layout, doc['settlements'])):
+        settlements = doc['settlements'] + (doc['dressed'] if dressed else [])
+        self.layout = (Settlement * len(settlements))()
+        for n, (s, p) in enumerate(zip(self.layout, settlements)):
             homes = p['hillside'] if hillside and 'hillside' in p else p
             s.name, s.role, s.rank, s.centre = p['name'].encode(), ROLES.index(p['role']), p['rank'], Point(*p['centre'])
             fill(s, 'house', [House(rect(*h[:5]), h[4], 0, Point(*(h[6] if len(h) > 6 else (0, 0))), len(h) > 6,

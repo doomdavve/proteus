@@ -119,6 +119,7 @@ def loads():
     yield change("check:window", "windows", 0, "position", (1000.0, 0.0, 0.0))
     yield change("check:lantern", "lanterns", 0, "position", (0.0, 1.0, 1000.0))
     yield change("check:resident", "residents", 0, "end", (1000.0, 1.0, 0.0))
+    yield change("check:prop", "props", 0, "position", (1000.0, 1.0, 0.0))
     yield change("check:deck_sea_water", "deck_sea", 0, "a", (120.0, 0.0, 120.0))
     yield change("check:deck_sea_flat", "deck_sea", 0, "b", (192.0, 0.0, 128.0))
     yield change("check:traffic_hull", "route_points", 0, "x", -190.0)
@@ -233,10 +234,10 @@ def budget():
     yield "accepted:40-60", pack.encode(crowded(far, [((0, 1, 2), 1), ((3, 4, 5), 1)]))  # 40 km.
     # Deck sea against far water, and against land whose bounds it meets.
     world = crowded([(0.0, 0.0, -140.0), (0.0, 0.0, -139.0), (1.0, 0.0, -140.0)], [((0, 1, 2), 690000)])
-    yield "budget:deck_sea", pack.encode(dict(world, deck_sea=world["deck_sea"] * 512))
+    yield "accepted:79-82", pack.encode(dict(world, deck_sea=world["deck_sea"] * 512))  # One look.
     world = crowded([(161.0, 9.0, 128.5), (161.0, 9.0, 161.0), (128.5, 9.0, 161.0)],
                     [((0, 1, 2), 690000)], "land")
-    yield "accepted:24-28", pack.encode(dict(world, deck_sea=world["deck_sea"][:1]))
+    yield "accepted:27-30", pack.encode(dict(world, deck_sea=world["deck_sea"][:1]))
     yield "budget:deck_sea", pack.encode(dict(world, deck_sea=world["deck_sea"][:1] * 1024))
     # Water that every query looks through: at starts and places, at berths, on a voyage.
     world = crowded([(-122.0, 0.0, 33.0), (-122.0, 0.0, 33.01), (-58.0, 0.0, 33.0)],

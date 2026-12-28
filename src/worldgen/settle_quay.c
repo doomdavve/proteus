@@ -168,7 +168,8 @@ static int add_pier(Settler *s, const SettleFrame *f, double x, double z, const 
     AtlasPoint outer = settle_at(f, tip, z), root = settle_at(f, x, z);
     if (settle_plan(s)->dock_count == SETTLE_LINES
         || site_height(&s->brief->ground, outer.x, outer.z) > -0.1
-        || !settle_clear(s, dock_rect(outer, root, 0.3), 0))
+        || !settle_clear(s, dock_rect(outer, root, 0.3), 0)
+        || !settle_open(s, (SettleLine) { outer, root }))
         return 0;
     for (double at = x - 3; at > tip; at -= 2) {
         AtlasPoint p = settle_at(f, at, z);
@@ -266,7 +267,8 @@ bool settle_add_row(Settler *s, AtlasPoint anchor, int count, double extra, doub
             floor
                 = fmax(floor, high + 0.05); // One floor for the row, level with the deck or above.
         }
-        if (k < count || !settle_clear(s, dock_rect(a, b, 0.2), 0))
+        if (k < count || !settle_clear(s, dock_rect(a, b, 0.2), 0)
+            || !settle_open(s, (SettleLine) { a, b }))
             continue;
         add_dock(s, a, b);
         for (k = 0; k < count; ++k) {

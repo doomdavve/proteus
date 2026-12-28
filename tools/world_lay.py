@@ -30,7 +30,7 @@ class WorldBrief(ctypes.Structure):
                 ('sea', Colour), ('face_limit', SIZE), ('boulders', ctypes.POINTER(BoulderStyle)),
                 ('shore', DATA), ('shore_count', SIZE), ('layout', ctypes.POINTER(Settlement)),
                 ('layout_count', SIZE), ('docks', ctypes.POINTER(Line)), ('dock_count', SIZE),
-                ('keep_out', ctypes.POINTER(Rect)), ('keep_out_count', SIZE), ('any_start', FLAG)]
+                ('keep_out', ctypes.POINTER(Rect)), ('keep_out_count', SIZE), ('any_start', FLAG), ('dressed', FLAG)]
 
 
 class Front(ctypes.Structure):
@@ -74,9 +74,28 @@ class Mesh(ctypes.Structure):
         ('table', DATA), ('mask', SIZE), ('failed', FLAG)]
 
 
+class Prop(ctypes.Structure):
+    _fields_ = [('kind', I32), ('at', NUMBER * 3), ('angle', NUMBER), ('size', NUMBER), ('colour', Colour),
+                ('second', Colour), ('seed', ctypes.c_uint32)]
+
+
+class Resident(ctypes.Structure):
+    _fields_ = [('points', NUMBER * 3 * 24), ('count', I32), ('carry', FLAG), ('period', NUMBER),
+                ('phase', NUMBER), ('pause', NUMBER), ('coat', Colour)]
+
+
+class Lantern(ctypes.Structure):
+    _fields_ = [('at', NUMBER * 3), ('width', NUMBER)]
+
+
+class Life(ctypes.Structure):
+    _fields_ = [('props', Prop * 512), ('residents', Resident * 128), ('lanterns', Lantern * 16),
+                ('prop_count', I32), ('resident_count', I32), ('lantern_count', I32)]
+
+
 class Drawing(ctypes.Structure):
     _fields_ = [(k, DATA) for k in ('mesh', 'ground', 'land', 'frame')] + [
-        ('windows', ctypes.POINTER(Window)), ('window_count', SIZE), ('window_room', SIZE)]
+        ('windows', ctypes.POINTER(Window)), ('window_count', SIZE), ('window_room', SIZE), ('life', DATA)]
 
 
 class Laid(ctypes.Structure):
@@ -86,17 +105,17 @@ class Laid(ctypes.Structure):
                 ('removed_count', SIZE), ('drawing', Drawing), ('boulders', SIZE), ('boulders_drawn', SIZE),
                 ('boulder_faces', SIZE), ('start', Start), ('lost_count', I32), ('lost_berths', I32),
                 ('relief', NUMBER), ('front_count', I32), ('event_count', I32), ('lost', Lost * 128),
-                ('fronts', Front * 32), ('events', Event * (7 * 34))]
+                ('fronts', Front * 32), ('events', Event * (7 * 34)),
+                ('dressed', FLAG), ('life', Life)]
 
 
 @functools.cache
 def library():
-    brief, laid, drawing = (ctypes.POINTER(t) for t in (WorldBrief, Laid, Drawing))
-    settlement = ctypes.POINTER(Settlement)
+    brief, laid = (ctypes.POINTER(t) for t in (WorldBrief, Laid))
     return bind((
         ('world_lay', I32, [brief, ctypes.POINTER(laid)]), ('world_free', None, [laid]),
-        ('world_draw_dock', None, [drawing, Line]), ('world_draw_buildings', None, [drawing, settlement]),
-        ('world_draw_yards', None, [drawing, settlement]), ('world_draw_boulders', FLAG, [laid, brief]),
+        ('world_draw_docks', None, [laid]), ('world_draw_settlements', None, [laid]),
+        ('world_deck_sea', SIZE, [laid, DATA, SIZE]), ('world_draw_boulders', FLAG, [laid, brief]),
         ('world_draw_faces', None, [laid, DATA, ctypes.c_char_p, SIZE])))
 
 
@@ -108,7 +127,7 @@ class World:
     """What `lay` made. STATUS says whether it is whole; its events are there in any case."""
 
     def __init__(self, terrain, bounds, settle, ground, sea, limit, boulders, shore, layout, docks, keep_out,
-                 any_start):
+                 any_start, dressed=False):
         self.laid, self.lib = ctypes.POINTER(Laid)(), library()
         self.pending, self.colours = doubles(()), bytearray()
         # The C reads all of these again when it draws.
@@ -117,7 +136,7 @@ class World:
             settle, (NUMBER * 4)(*bounds), terrain.terrain, bytes(v for rgb in terrain.colours for v in rgb),
             Colour(*sea), limit, ctypes.pointer(boulders) if boulders else None, address(shore),
             len(shore) // 9, layout, len(layout or ()), table(Line, [Line(Point(*a), Point(*b)) for a, b in docks]),
-            len(docks), table(Rect, [Rect(*r) for r in keep_out]), len(keep_out), any_start)
+            len(docks), table(Rect, [Rect(*r) for r in keep_out]), len(keep_out), any_start, dressed)
         self.status = self.lib.world_lay(self.brief, self.laid)
         if not self.laid:
             raise (MemoryError if self.status == NO_MEMORY else ValueError)('the world brief is refused')
@@ -144,20 +163,27 @@ class World:
         self.lib.world_draw_faces(self.laid, address(self.pending), bytes(self.colours), len(self.colours) // 3)
         self.pending, self.colours = doubles(()), bytearray()
 
-    def draw_dock(self, start, end):
+    def draw_docks(self):
         self.flush()
-        self.lib.world_draw_dock(self.c.drawing, Line(Point(*start), Point(*end)))
+        self.lib.world_draw_docks(self.laid)
 
-    def draw_buildings(self, n):
-        """Those of settlement N. Returns their windows."""
+    def draw_settlements(self):
+        """The buildings, yards and people. Returns the windows."""
         self.flush()
         first = self.c.drawing.window_count
-        self.lib.world_draw_buildings(self.c.drawing, self.c.settled.contents.plans[n])
+        self.lib.world_draw_settlements(self.laid)
         return self.windows(first)
 
-    def draw_yards(self, n):
-        self.flush()
-        self.lib.world_draw_yards(self.c.drawing, self.c.settled.contents.plans[n])
+    def deck_sea(self):
+        """The sea below the timber docks, as triangles of the mesh."""
+        room = self.c.removed_count
+        out = (ctypes.c_float * (9 * (room + 1)))()
+        count = self.lib.world_deck_sea(self.laid, out, room)
+        return tuples(tuples(out[:9 * count], 3), 3)
+
+    @property
+    def life(self):
+        return self.c.life
 
     def draw_boulders(self):
         self.flush()

@@ -9,6 +9,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -268,6 +269,8 @@ static void caps(Report *r, const BoatGeneratedWorld *world, const BoatSceneDefi
         fail(r, "cap", "lanterns", "%zu lanterns without a list", world->lantern_count);
     if (world->resident_count && !world->residents)
         fail(r, "cap", "residents", "%zu residents without a list", world->resident_count);
+    if (world->prop_count && !world->props)
+        fail(r, "cap", "props", "%zu props without a list", world->prop_count);
 }
 
 // Units of judging PATH once. Evaluating it judges it first and then looks for the piece.
@@ -532,6 +535,15 @@ static void placed(Report *r, const BoatGeneratedWorld *world, const BoatMap *ma
         if (!(l->width > 0) || !isfinite(l->width))
             fail(r, "lantern", item, "width %g is not positive and finite", l->width);
     }
+    for (size_t i = 0; world->props && i < world->prop_count; ++i) {
+        const BoatVillageProp *p = &world->props[i];
+        snprintf(item, sizeof(item), "[%zu]", i);
+        point_in_map(r, "prop", item, b, p->position);
+        if (p->kind >= BOAT_PROP_KINDS || !isfinite(p->heading) || !(p->size > 0)
+            || !isfinite(p->size))
+            fail(r, "prop", item, "kind %u, heading %g or size %g is not valid", p->kind,
+                p->heading, p->size);
+    }
     for (size_t i = 0; world->residents && i < world->resident_count; ++i) {
         const BoatArchipelagoResident *res = &world->residents[i];
         snprintf(item, sizeof(item), "[%zu]", i);
@@ -615,6 +627,132 @@ static bool covers(const BoatVec3 t[3], double x, double z)
     return !left || !right;
 }
 
+typedef struct {
+    float x0, z0, x1, z1;
+} Span;
+
+static Span span_of(const BoatVec3 t[3])
+{
+    return (Span) { fminf(t[0].x, fminf(t[1].x, t[2].x)), fminf(t[0].z, fminf(t[1].z, t[2].z)),
+        fmaxf(t[0].x, fmaxf(t[1].x, t[2].x)), fmaxf(t[0].z, fmaxf(t[1].z, t[2].z)) };
+}
+
+static Span span_join(Span a, Span b)
+{
+    return (Span) { fminf(a.x0, b.x0), fminf(a.z0, b.z0), fmaxf(a.x1, b.x1), fmaxf(a.z1, b.z1) };
+}
+
+static bool spans_meet(Span a, Span b)
+{
+    return !(a.x0 > b.x1 || a.x1 < b.x0 || a.z0 > b.z1 || a.z1 < b.z0);
+}
+
+// Triangles FROM to TO of MESH, and those of them near a group of deck sea.
+typedef struct {
+    const Mesh3D *mesh;
+    size_t from, to, count;
+    uint32_t *near;
+} Below;
+
+static void below_triangle(const Below *b, size_t index, BoatVec3 t[3])
+{
+    for (int j = 0; j < 3; ++j)
+        t[j] = b->mesh->vertices[b->mesh->triangles[index].vertices[j]];
+}
+
+static bool below_gather(Report *r, const char *item, Below *b, Span span)
+{
+    b->count = 0;
+    if (b->from < b->to && !spend(r, item, (uint64_t)(b->to - b->from) * NEAR_UNITS))
+        return false;
+    for (size_t k = b->from; k < b->to; ++k) {
+        BoatVec3 t[3];
+        below_triangle(b, k, t);
+        if (spans_meet(span_of(t), span))
+            b->near[b->count++] = (uint32_t)k;
+    }
+    return true;
+}
+
+// The docks of a village lie together, so each group of deck sea looks through everything drawn
+// only once.
+#define DECK_GROUP 160.0f // Metres across, at most.
+
+static void deck_triangle(const Drawn *drawn, size_t index, BoatVec3 t[3], bool *finite)
+{
+    *finite = true;
+    for (int j = 0; j < 3; ++j) {
+        t[j] = drawn_vertex(drawn, index, j);
+        *finite = *finite && finite3(t[j]);
+    }
+}
+
+// How many triangles from FIRST make a group, and where they lie.
+static size_t deck_group(const Drawn *drawn, size_t first, Span *span)
+{
+    size_t count = 0;
+    bool any = false;
+    for (; first + count < drawn->count; ++count) {
+        BoatVec3 t[3];
+        bool finite;
+        deck_triangle(drawn, first + count, t, &finite);
+        if (!finite)
+            continue;
+        Span joined = any ? span_join(*span, span_of(t)) : span_of(t);
+        if (any && (joined.x1 - joined.x0 > DECK_GROUP || joined.z1 - joined.z0 > DECK_GROUP))
+            break;
+        *span = joined;
+        any = true;
+    }
+    return count;
+}
+
+static void deck_sea_triangle(Report *r, const char *item, const BoatVec3 t[3],
+    const Bounds *extent, const Below *below, int passes)
+{
+    for (int j = 0; j < 3; ++j)
+        if (!inside(extent, t[j].x, t[j].z)) {
+            point_in_map(r, "deck_sea_bounds", item, extent, t[j]);
+            break;
+        }
+    // Flat at sea level and facing up, as all water (Z runs against X seen from above).
+    double area = ((double)t[1].x - t[0].x) * ((double)t[2].z - t[0].z)
+        - ((double)t[1].z - t[0].z) * ((double)t[2].x - t[0].x);
+    if (t[0].y != 0 || t[1].y != 0 || t[2].y != 0 || !(area < 0))
+        fail(r, "deck_sea_flat", item, "heights %g, %g, %g or winding (%g m2) is not water's",
+            t[0].y, t[1].y, t[2].y, area * .5);
+    const Span span = span_of(t);
+    double cx = ((double)t[0].x + t[1].x + t[2].x) / 3, cz = ((double)t[0].z + t[1].z + t[2].z) / 3;
+    // Navigable water (pass 0) is not drawn twice, terrain (1) is not flooded, and an authored
+    // structure (2) stands above.
+    bool above = passes < 3;
+    for (int pass = 0; pass < passes; ++pass) {
+        const Below *b = &below[pass];
+        if (b->count && !spend(r, item, (uint64_t)b->count * NEAR_UNITS))
+            return;
+        for (size_t n = 0; n < b->count; ++n) {
+            BoatVec3 u[3];
+            below_triangle(b, b->near[n], u);
+            if (!spans_meet(span_of(u), span))
+                continue;
+            if (!spend(r, item, OVERLAP_UNITS))
+                return;
+            if (pass == 2) {
+                above = above || (covers(u, cx, cz) && fmaxf(u[0].y, fmaxf(u[1].y, u[2].y)) > 0);
+            } else if (overlap(t, u) > BOAT_WORLD_DECK_OVERLAP) {
+                fail(r, pass ? "deck_sea_land" : "deck_sea_water", item,
+                    "near (%g,%g) it overlaps %s triangle %zu by %g m", cx, cz,
+                    pass ? "land" : "navigable water", (size_t)b->near[n], overlap(t, u));
+                break;
+            }
+            if (pass == 2 && above)
+                break;
+        }
+    }
+    if (!above)
+        fail(r, "deck_sea_cover", item, "no structure stands above (%g,%g)", cx, cz);
+}
+
 static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
     const BoatMapDescription *scenery, size_t leading)
 {
@@ -630,71 +768,43 @@ static void deck_sea(Report *r, const Drawn *drawn, const Mesh3D *water,
     bounds_mesh(&extent, water);
     const Mesh3D *pack = scenery ? scenery->mesh : NULL;
     bounds_mesh(&extent, pack);
-    for (size_t i = 0; i < extra; ++i) {
-        char item[40];
-        snprintf(item, sizeof(item), "%s[%zu]", drawn->name, i);
-        BoatVec3 t[3];
-        bool finite = true;
-        for (int j = 0; j < 3; ++j) {
-            t[j] = drawn_vertex(drawn, water->triangle_count + i, j);
-            finite = finite && finite3(t[j]);
-        }
-        if (!finite) {
-            fail(r, "deck_sea_finite", item, "a vertex is not finite");
-            continue;
-        }
-        for (int j = 0; j < 3; ++j)
-            if (!inside(&extent, t[j].x, t[j].z)) {
-                point_in_map(r, "deck_sea_bounds", item, &extent, t[j]);
-                break;
-            }
-        // Flat at sea level and facing up, as all water (Z runs against X seen from above).
-        double area = ((double)t[1].x - t[0].x) * ((double)t[2].z - t[0].z)
-            - ((double)t[1].z - t[0].z) * ((double)t[2].x - t[0].x);
-        if (t[0].y != 0 || t[1].y != 0 || t[2].y != 0 || !(area < 0))
-            fail(r, "deck_sea_flat", item, "heights %g, %g, %g or winding (%g m2) is not water's",
-                t[0].y, t[1].y, t[2].y, area * .5);
-        float x0 = fminf(t[0].x, fminf(t[1].x, t[2].x)), x1 = fmaxf(t[0].x, fmaxf(t[1].x, t[2].x));
-        float z0 = fminf(t[0].z, fminf(t[1].z, t[2].z)), z1 = fmaxf(t[0].z, fmaxf(t[1].z, t[2].z));
-        double cx = ((double)t[0].x + t[1].x + t[2].x) / 3,
-               cz = ((double)t[0].z + t[1].z + t[2].z) / 3;
-        // Navigable water (pass 0) is not drawn twice, terrain (1) is not flooded, and an authored
-        // structure (2) stands above.
-        bool above = !pack;
-        for (int pass = 0; pass < (pack ? 3 : 1); ++pass) {
-            const Mesh3D *mesh = pass ? pack : water;
-            size_t from = !pass ? 0 : pass == 1 ? leading : scenery->bridge_first_triangle;
-            size_t to = pass == 1 ? scenery->bridge_first_triangle : mesh->triangle_count;
-            to = to < mesh->triangle_count ? to : mesh->triangle_count;
-            if (from < to && !spend(r, item, (uint64_t)(to - from) * NEAR_UNITS))
-                return;
-            for (size_t k = from; k < to; ++k) {
-                BoatVec3 u[3];
-                for (int j = 0; j < 3; ++j)
-                    u[j] = mesh->vertices[mesh->triangles[k].vertices[j]];
-                if (fminf(u[0].x, fminf(u[1].x, u[2].x)) > x1
-                    || fmaxf(u[0].x, fmaxf(u[1].x, u[2].x)) < x0
-                    || fminf(u[0].z, fminf(u[1].z, u[2].z)) > z1
-                    || fmaxf(u[0].z, fmaxf(u[1].z, u[2].z)) < z0)
-                    continue;
-                if (!spend(r, item, OVERLAP_UNITS))
-                    return;
-                if (pass == 2) {
-                    above
-                        = above || (covers(u, cx, cz) && fmaxf(u[0].y, fmaxf(u[1].y, u[2].y)) > 0);
-                } else if (overlap(t, u) > BOAT_WORLD_DECK_OVERLAP) {
-                    fail(r, pass ? "deck_sea_land" : "deck_sea_water", item,
-                        "near (%g,%g) it overlaps %s triangle %zu by %g m", cx, cz,
-                        pass ? "land" : "navigable water", k, overlap(t, u));
-                    break;
-                }
-                if (pass == 2 && above)
-                    break;
-            }
-        }
-        if (!above)
-            fail(r, "deck_sea_cover", item, "no structure stands above (%g,%g)", cx, cz);
+    Below below[3] = { { .mesh = water, .to = water->triangle_count } };
+    const int passes = pack ? 3 : 1;
+    if (pack) {
+        size_t bridge = scenery->bridge_first_triangle;
+        bridge = bridge < pack->triangle_count ? bridge : pack->triangle_count;
+        below[1] = (Below) { .mesh = pack, .from = leading, .to = bridge };
+        below[2] = (Below) { .mesh = pack, .from = bridge, .to = pack->triangle_count };
     }
+    bool ok = true;
+    for (int pass = 0; pass < passes; ++pass) {
+        size_t room = below[pass].to > below[pass].from ? below[pass].to - below[pass].from : 0;
+        below[pass].near = malloc((room + 1) * sizeof(*below[pass].near));
+        ok = ok && below[pass].near;
+    }
+    if (!ok)
+        fail(r, "deck_sea", "memory", "no memory to look below the decks");
+    for (size_t first = water->triangle_count, count; ok && first < drawn->count; first += count) {
+        char item[40];
+        Span span = { 0 };
+        snprintf(item, sizeof(item), "%s[%zu]", drawn->name, first - water->triangle_count);
+        count = deck_group(drawn, first, &span);
+        for (int pass = 0; ok && pass < passes; ++pass)
+            ok = below_gather(r, item, &below[pass], span);
+        for (size_t n = first; ok && n < first + count; ++n) {
+            BoatVec3 t[3];
+            bool finite;
+            snprintf(item, sizeof(item), "%s[%zu]", drawn->name, n - water->triangle_count);
+            deck_triangle(drawn, n, t, &finite);
+            if (finite)
+                deck_sea_triangle(r, item, t, &extent, below, passes);
+            else
+                fail(r, "deck_sea_finite", item, "a vertex is not finite");
+            ok = !boat_work_over(r->work);
+        }
+    }
+    for (int pass = 0; pass < passes; ++pass)
+        free(below[pass].near);
 }
 
 // ---------------------------------------------------------------------------------------------

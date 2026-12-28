@@ -45,6 +45,7 @@ add_bake_library(worldgen ${worldgen}/water_mesh.c ${worldgen}/water_check.c ${w
   ${worldgen}/settle.c ${worldgen}/settle_quay.c ${worldgen}/settle_house.c ${worldgen}/settle_place.c
   ${worldgen}/boulders.c ${worldgen}/world_lay.c ${worldgen}/world_check.c
   ${worldgen}/world_mesh.c ${worldgen}/world_draw.c ${worldgen}/world_building.c
+  ${worldgen}/world_village.c ${worldgen}/world_landmark.c
   ${worldgen}/traffic.c ${worldgen}/traffic_time.c ${route_sources})
 
 add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)

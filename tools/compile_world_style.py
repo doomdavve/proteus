@@ -37,7 +37,8 @@ def header(recipe, name, source):
                      f'{{ {rocks.rgb[0]}, {rocks.rgb[1]}, {rocks.rgb[2]} }} }},')
     if place:
         lines.append(f'    .range = {{ {place.top_m}, {place.least_m}, {place.ridges}, {place.steep} }},')
-    lines += [f'    .ocean = {str(recipe.ocean).lower()},', f'    .quota = {{ {", ".join(map(str, QUOTA))} }},']
+    lines += [f'    .ocean = {str(recipe.ocean).lower()},', f'    .dressed = {str(recipe.dressed).lower()},',
+              f'    .quota = {{ {", ".join(map(str, QUOTA))} }},']
     return '\n'.join([*lines, '};', ''])
 
 

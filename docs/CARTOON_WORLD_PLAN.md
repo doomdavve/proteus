@@ -1,14 +1,17 @@
 # Cartoon world
 
-**State** — CW1 and CW2 are implemented (2026-12-28). The user has not played them yet.
-**Open** — The user's play of the chart and of Pip's lines; see [CW1](#cw1-the-live-chart).
+**State** — CW1 to CW3 are implemented (2026-12-28). The user likes the live chart ("I like the new map!") and finds
+the number of Pip's jokes right.
+**Open** — The user's play of the six villages; see [CW3](#cw3-living-villages).
 **Done when** — The maps, the villages and the voice of the generated worlds have what the user likes in the
 film of a world being made, and the user has judged each step in motion.
-**Next** — CW3, one village alive, on Saltvik.
+**Next** — The user's play of CW3, then CW4.
 
 The user on the film (`wake_world_film.c`): "Almost better than the game itself. We need to bring 'progress bar'
 features into the real game. I'm thinking about the look of the maps, villages etc." and then "Let's continue this
-moving the cartoonish and humoruous theme into the game" (both 2026-12-28).
+moving the cartoonish and humoruous theme into the game" (both 2026-12-28). On the villages, the same day: "Please
+continue with the bringing the villages to life. No reason we couldn't have multiple Saltvik (with other names and
+variations) on the map."
 
 This plan defers the [diagonal chain and other later work](WORLD_BUILDER_PLAN.md#later) of the world builder, the
 living slopes review and G5j seed selection.
@@ -32,12 +35,12 @@ living slopes review and G5j seed selection.
 
 - [x] CW1. The live chart in generated worlds.
 - [x] CW2. The film's voice for Pip.
-- [ ] CW3. One village alive (Saltvik): small signs of life that read from the water, such as chimney smoke,
-  washing and flags in the wind, and people who wave or look up when the boat goes by too fast. Content belongs in
-  the world's data, and only the mechanics in C.
-- [ ] CW4. Bolder shapes on the same village and its shore: fewer colour steps on the hills, stronger
+- [x] CW3. Living villages: chimney smoke, washing and flags in the wind, people who look up, wave and hop
+  when the boat goes by, and six villages as rich as Saltvik with looks of their own.
+- [ ] CW4. Bolder shapes on one village and its shore: fewer colour steps on the hills, stronger
   house colours at a distance, and surf that moves like the chart's without a pale rim. A toggle for comparing.
-- [ ] CW5. What the user keeps, in every generated world. Decide on Gothenburg Harbour's chart.
+- [ ] CW5. What the user keeps, in every generated world. Gothenburg Harbour keeps its paper chart ("Keep the
+  looks separate for now", 2026-12-28).
 - [ ] CW6. Closing: the contract into the [HUD guide](BOAT_HUD.md), [radio](RADIO.md) and
   [procedural world](PROCEDURAL_WORLD.md) specs.
 
@@ -63,3 +66,32 @@ caption was seen in the game; the speech has not been listened to, nor the capsi
 
 A village's own lines could later come from its package. That needs a radio call in the
 [plugin API](PLUGIN_API.md), which does not exist yet.
+
+## CW3: living villages
+
+Saltvik's drawing code moved from Python to C (`src/worldgen/world_village.c`), so that any village can have it. The
+contract is in [procedural world](PROCEDURAL_WORLD.md#dressed-villages). Lofoten has three more villages than before,
+and worlds made in the game get the same looks:
+
+| Village | Look | On the wharf |
+| --- | --- | --- |
+| SALTVIK | red, ochre and white, as before | drying racks |
+| HAMNHOLM | blue and white | a lighthouse that is lit at night |
+| KYRKVIK | cream, moss and red, with a church | a drying rack |
+| NORDVAG | red under turf roofs | the biggest cod ever landed |
+| GRYTHOLM | sweet-shop colours | a pot of fish soup, always on the boil |
+| SKARVIK | tar black and yellow | a cormorant drying its wings |
+
+The planner now looks for another place for a village's dock that would block a route, where it gave the site up before.
+That made room for the new villages.
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): `village_life` in `boat_archipelago`, `world_lay`, `lofoten_bake`, the
+pack tests, and GPU captures of all six villages and of a pass by Skarvik's pier. The game holds 120 frames a second
+at Saltvik and Hamnholm; preparing a frame takes 0.4 to 0.7 ms more than with the old pack.
+
+Known limits:
+
+- Worlds that a player made before this still load, but must be made again to get living villages.
+- A world with fewer villages has only the first looks in the table; a seventh village repeats the first.
+- People wave at the player's boat only, and nobody says anything.
+- The motion has been checked in captures a second apart, not judged in play.

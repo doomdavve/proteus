@@ -103,6 +103,12 @@ SettleBlock settle_blocked(const SettleBrief *brief, const SettleLine *docks, si
     return worst;
 }
 
+bool settle_open(const Settler *s, SettleLine dock)
+{
+    return !s->world->count || s->world->plans[s->world->count].role != COAST_VILLAGE
+        || !settle_blocked(s->brief, &dock, 1).blocked;
+}
+
 // Whether SITE keeps its distance from what is settled: GAP metres from places like it.
 static bool apart(const Settler *s, const SettleSite *site, double gap)
 {

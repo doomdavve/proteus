@@ -89,7 +89,7 @@ The player should be able to follow the fisher home and recognise the same
 building at dawn.
 
 - [x] N1. Bind the berth, gangway or landing step, walkable waypoints, door
-  and window in [Saltvik dressing](../tools/saltvik.py). Validate the walk
+  and window in [Saltvik dressing](../src/worldgen/world_village.c). Validate the walk
   against water, walls and steep drops in both directions. Share route search
   where useful while keeping pedestrian and boat clearance separate.
 - [x] N2. After the last unloading attempt at dusk, secure the skiff, step

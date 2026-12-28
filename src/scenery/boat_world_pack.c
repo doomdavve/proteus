@@ -62,6 +62,7 @@ typedef enum {
     WIND,
     LANT,
     RESD,
+    PROP,
     SECTIONS
 } SectionId;
 
@@ -94,6 +95,7 @@ static const struct {
     [WIND] = { "WIND", F6 "ffI", 36, 0, 8192 },
     [LANT] = { "LANT", "ffff", 16, 0, 64 },
     [RESD] = { "RESD", F6 "ffbfII" F72, 336, 0, 256 },
+    [PROP] = { "PROP", "IfffffbbI", 36, 0, 512 },
 };
 
 // The record layouts above are read into these C types; a changed limit must change the format.
@@ -829,6 +831,13 @@ static bool check_drawn(Reader *r)
             || !within(r, f32(p + 36), 0, DAY, "resident pause"))
             return false;
     }
+    for (size_t n = 0; n < count(r, PROP); ++n) {
+        const unsigned char *p = record(r, PROP, n);
+        if (!below(r, u32(p), BOAT_PROP_KINDS, "prop kind") || !near_floats(r, p + 4, 3)
+            || !within(r, f32(p + 16), -TURN, TURN, "prop heading"))
+            return false;
+        REQUIRE(f32(p + 20) > 0 && f32(p + 20) <= 100, "range", "prop %zu size", n);
+    }
     return true;
 }
 
@@ -849,6 +858,7 @@ typedef struct {
     BoatArchipelagoWindow *windows;
     BoatArchipelagoLantern *lanterns;
     BoatArchipelagoResident *residents;
+    BoatVillageProp *props;
 } Lists;
 
 // The next COUNT items of SIZE bytes of BASE, or NULL while only *USED is wanted. Counts are within
@@ -878,6 +888,7 @@ static size_t lay_out(const Reader *r, const SceneryCounts *c, unsigned char *ba
     lists->windows = reserve(base, &used, count(r, WIND), sizeof(*lists->windows));
     lists->lanterns = reserve(base, &used, count(r, LANT), sizeof(*lists->lanterns));
     lists->residents = reserve(base, &used, count(r, RESD), sizeof(*lists->residents));
+    lists->props = reserve(base, &used, count(r, PROP), sizeof(*lists->props));
     return used;
 }
 
@@ -1078,12 +1089,24 @@ static void fill_lists(Reader *r, BoatWorldPack *pack, const Lists *l)
         for (unsigned k = 0; k < out->point_count; ++k)
             out->points[k] = vec3(p + 48 + 12 * k);
     }
+    w->prop_count = count(r, PROP);
+    for (size_t n = 0; n < w->prop_count; ++n) {
+        p = record(r, PROP, n);
+        l->props[n] = (BoatVillageProp) { .kind = u32(p),
+            .position = vec3(p + 4),
+            .heading = f32(p + 16),
+            .size = f32(p + 20),
+            .color = color(p + 24),
+            .second = color(p + 28),
+            .seed = u32(p + 32) };
+    }
     w->places = l->places;
     w->starts = w->start_count ? l->starts : NULL;
     w->moorings = w->mooring_count ? l->moorings : NULL;
     w->windows = w->window_count ? l->windows : NULL;
     w->lanterns = w->lantern_count ? l->lanterns : NULL;
     w->residents = w->resident_count ? l->residents : NULL;
+    w->props = w->prop_count ? l->props : NULL;
 }
 
 // Water, its drawn surface and the scenery, all reading one copy of the vertices and triangles

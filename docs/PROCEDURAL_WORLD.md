@@ -154,7 +154,8 @@ when comparing with the shipped bakes: the bake function's own default is 16.
 **Settlement layouts.** Settlements are planned from the seed, so a change to the planner's rules moves them.
 A recipe with a seed may name a `layout` instead, a file beside it in `tools/recipes/` with every house, shed,
 dock, berth and footway. [Lofoten's](../tools/recipes/lofoten-layout.json) keeps Saltvik, the cabin and the
-berths that the game knows by name where they are. `"saltvik"` and `"homestead"` require a layout.
+berths that the game knows by name where they are. `"saltvik"` and `"homestead"` require a layout. Its
+`dressed` list has the villages that only a dressed bake takes.
 `lofoten-tw1.json` and `lofoten-tw2.json` have none and are planned.
 
 **Lofoten range.** The native title's LOFOTEN and `--world lofoten` load the range
@@ -266,7 +267,8 @@ the coast on a local grid, and which straight runs of coast fit a wharf, best fi
 
 **Settlements.** [settle](../src/worldgen/settle.h) decides what to build on that ground: the start's harbour
 first, then the other sites, best first, until each role's quota is full. Docks must leave the coarse routes
-free, and a site whose wharf or houses do not fit is given up with a reason. Every settlement has its own stream of
+free. A village looks for another place for a dock that does not, and a site whose wharf or houses do not fit is given
+up with a reason. Every settlement has its own stream of
 [random numbers](../src/worldgen/world_random.h), so giving one up does not redraw the others.
 [boulders](../src/worldgen/boulders.h) places rocks along the shore, clear of all that.
 
@@ -281,13 +283,30 @@ finished mesh with its settlements, windows and water. It settles the world, cut
   player's water. Those that do not are left out;
 - each harbour can be reached from the start and, but for boathouses, has 18 m to the shore and room for a turn
   nearby. Otherwise the site is given up;
-- the mesh has at most 690,000 faces. Otherwise some boathouses are left out.
+- the mesh has at most 750,000 faces before the open sea is added. Otherwise some boathouses are left out.
 
 After giving something up it settles the world again, at most seven times. Every step is in the result's list of
 events, from which the bake writes its diagnostics.
 [world_lay.py](../tools/world_lay.py) calls it. A recipe with a `layout` hands over its settlements instead, which are
-neither changed nor drawn: the bake then draws them in the same order with Lofoten's own details
-([saltvik.py](../tools/saltvik.py), [lofoten_homestead.py](../tools/lofoten_homestead.py)) among them.
+neither changed nor drawn: the bake then has them drawn in the same order, with
+[Lofoten's homestead](../tools/lofoten_homestead.py) among them.
+
+<a id="dressed-villages"></a>
+**Dressed villages.** With `"dressed": true` in the recipe (always so with `"saltvik"`), every village gets one of six looks from
+[world_village](../src/worldgen/world_village.c): its paint, roofs and flag, timber wharves on braced piles with drying
+racks, gabled cabins, and a church or a [landmark](../src/worldgen/world_landmark.c) on the wharf. The first village has
+the first look, and so on; they repeat after the sixth. The first village of a `layout` keeps the house colours of the file.
+A dressed world also has life, which the pack holds as data:
+
+- `RESD`: people who walk the footways to the water and pace the wharves. Where steep ground left few footways, some
+  potter about before their homes. Harbours and marinas have one person each.
+- `PROP`: smoke from chimneys, flags and washing.
+- `LANT`: the lamp of a lighthouse. `DECK`: the sea below the timber docks.
+
+The game moves them all from the simulation time and the boat's position and speed alone
+(`boat_archipelago_evaluate`), so pause and replay show the same. People within 110 m who stand still turn to a
+boat faster than 1.5 m/s and wave, walkers wave as they go, and those standing hop when it does more than 11 m/s. Whoever carries a
+crate does not wave.
 
 The bake loads this C, from the water mesh on, as the shared library `worldgen` through
 [worldgen.py](../tools/worldgen.py), from `build/` or the path in `PROTEUS_WORLDGEN`. The game does not call
@@ -491,7 +510,7 @@ orange when dry, then collects it on a later visit. The tan stockfish behind it 
 permanent scenery. At 320 × 200 the fish can be hard to count. Use F10 for totals.
 Approach and handoff poses look ahead up to 17 seconds on a temporary copy of the
 simulation. Only current stock supplies visible fish. The walk and rack positions
-follow the five-cabin pier in `tools/saltvik.py`. See the [player guide](PLAYING.md)
+follow the five-cabin pier in `src/worldgen/world_village.c`. See the [player guide](PLAYING.md)
 for two starts close to the action.
 
 Seven red and ochre cabins on piles and four open work bays occupy the eleven
@@ -742,7 +761,7 @@ beaches (up to three times as many clusters) and leaves others almost bare. On a
 settlement obstacle (buildings, docks, moored hulls, keep-outs) and footway. They are drawn last, as
 render-only scenery: water, collision, places, life and every earlier triangle are those of the same
 recipe without `boulders`, and the counts gain `boulders` (`placed`, `drawn`, `triangles`). If they
-would take the bake past its 690k-triangle target, some are left out evenly (`drawn` < `placed`),
+would take the bake past its 750k-triangle target, some are left out evenly (`drawn` < `placed`),
 so they never cost a boathouse.
 
 The generator begins with connected passages and destinations, varies island contours and
@@ -886,6 +905,7 @@ f32 length, beam and mast height, then RGBA u8 x 4 hull, deck and trim, and `tex
 | `WIND` | 36 | 8,192 | f32 x 3 position, x 3 normal; f32 width, height; u32 room seed |
 | `LANT` | 16 | 64 | f32 x 3 position; f32 width |
 | `RESD` | 336 | 256 | f32 x 3 start, x 3 end; f32 period, phase; RGBA coat; f32 pause; u32 carry, point count; f32 x 72 (24 points, unused ones zero) |
+| `PROP` | 36 | 512 | u32 kind (0 smoke, 1 flag, 2 washing); f32 x 3 position: the top of the chimney or pole, or one end of the line; f32 heading; f32 size: thickness, cloth length or line length; RGBA x 2; u32 seed |
 
 Life flags: 1 berths, 2 traffic, 4 fishing workboats, 8 services, 16 gulls (the scene's `*_present`
 and `fishing_workboats`). Enumerators have the values of their C enums. Simulation and renderer
@@ -900,7 +920,7 @@ by `DECK`. The collision index is not stored: `boat_map_init` builds it, as for 
 **What the snapshot's fields come from.** `identity`: header. `map`, `water_surface`: `SCEN`, `DECK`
 (links, generations and index belong to the loader). `life`: `BRTH`, `ROUT` with its lists and the
 fishing flag, `VESL`, `SERV`, `FLOK`, `FCUE`. `spawn`, `spawn_heading`, `ground`: `WRLD`, `GRND`.
-`places`, `starts`, `moorings`, `windows`, `lanterns`, `residents`: their sections. A bake's starts
+`places`, `starts`, `moorings`, `windows`, `lanterns`, `residents`, `props`: their sections. A bake's starts
 are the manifest's `capture` start and heading of each place but home, which the spawn serves. No
 bake states an entrance, modules, work sites, ellipses, dock circuits or bridge craft: version 1
 has no field for them and they are absent in every loaded world.
@@ -916,7 +936,7 @@ an unchecked count, and compares lengths by subtraction from a known bound, so n
 can wrap. The names are those `tools/world_pack.py` reports.
 
 - Header: `size` (96 bytes to 32 MiB; the stated size is the real one, with nothing after the last
-  section), `magic`, `version`, `layout` (header and entry sizes), `section_count` (1..19),
+  section), `magic`, `version`, `layout` (header and entry sizes), `section_count` (1..20),
   `reserved` (every reserved byte and unknown flag is 0; the seed is 0 when unset), `hash`.
 - Table: `section_unknown` tag, `section_order` (strictly the order above, so no repeats),
   `section_missing`, `stride` (the record size above), `count` (1 to the limit above),
@@ -929,7 +949,7 @@ can wrap. The names are those `tools/world_pack.py` reports.
   below 2^32, positive speed and acceleration limits, arc radius above 0, sweep within half a turn
   and not 0; flock count 1..8, radius and height 0.5..200 m, rate within 5 and not 0; cue start
   before end, fade within it, amplitude 0..1; place radius 1..1,000 m; ground step 1..1,000 m; hull
-  length, beam and mast at most 60, 20 and 30 m; windows and lanterns above 0 and at most 100 m;
+  length, beam and mast at most 60, 20 and 30 m; windows, lanterns and props above 0 and at most 100 m;
   resident period 0.001..86,400 s and pause 0..86,400 s; a repeated service repeats after more than
   0 ticks.
 - Scenery: `scenery` (magic, version 1), `scenery_counts` (vertices 3..800,000, triangles
@@ -1000,7 +1020,7 @@ judge as they always do; with one, an unfinished `boat_world_check` reports the 
 | --- | --- | --- |
 | `inflate` | blocks that hold nothing: ten bits each, and a set of code tables | 1,500 per fixed or dynamic block |
 | `index` | shore edges (sorted by merging, without `qsort`'s open worst case), then water and edges times the grid cells they may touch | 1 per edge and sorting level; 16 per item and cell; 4 per cell of each list |
-| `deck_sea` | deck triangles x drawn triangles | 4 per pair, 32 when their bounds meet |
+| `deck_sea` | groups of deck triangles within 160 m x drawn triangles, then each deck triangle x those near its group | 4 per look, 32 when their bounds meet |
 | every water query (`starts`, `berths`, `voyages`, `traffic`, `places`) | triangles and edges listed in the cells it may read | 4 each |
 | `contacts` | berths x berths; the services of each vessel x path pieces, at 400 times | 64 per pair; 32 per piece judged |
 | `voyages` | samples (period / 0.5 s) x (path pieces + 15 hull queries) | 32 per piece judged, and the queries |

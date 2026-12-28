@@ -6,8 +6,6 @@
 
 // All are drawn around the origin of the frame, which is their rectangle.
 
-static const SettleColour trim = { 225, 220, 197 };
-
 enum { NAME = 64 };
 
 // The CRC-32 of a name.
@@ -47,9 +45,10 @@ static void add_window(WorldDrawing *d, SurfacePoint at, double nx, double nz, d
 
 typedef struct {
     double width, depth, base, wall, rise;
-    SettleColour colour, roof;
+    SettleColour colour, roof, trim, ridge;
     const char *name;
     int windows;
+    bool lean;
 } House;
 
 typedef enum { DOOR, PANE, ATTIC } Opening;
@@ -66,9 +65,17 @@ static void skirt(WorldDrawing *d, const House *h)
                 double x = along_x ? offset : side * h->width / 2;
                 double z = along_x ? side * h->depth / 2 : offset;
                 double low = fmax(0, world_ground(d, x, z) - 0.7), piece = length / pieces + 0.03;
-                world_box(d, x, z, along_x ? piece : 0.35, along_x ? 0.35 : piece, low,
+                unsigned out = along_x ? side < 0 ? BOX_BACK_Z : BOX_FRONT_Z
+                    : side < 0         ? BOX_BACK_X
+                                       : BOX_FRONT_X;
+                if (i == 0)
+                    out |= along_x ? BOX_BACK_X : BOX_BACK_Z;
+                if (i == pieces - 1)
+                    out |= along_x ? BOX_FRONT_X : BOX_FRONT_Z;
+                world_box_sides(d, x, z, along_x ? piece : 0.35, along_x ? 0.35 : piece, low,
                     fmax(0.15, h->base - low),
-                    world_shade((SettleColour) { 119, 116, 106 }, (i + (side == 1)) % 3 * 7));
+                    world_shade((SettleColour) { 119, 116, 106 }, (i + (side == 1)) % 3 * 7),
+                    h->lean ? out | BOX_TOP : BOX_ALL);
             }
         }
     }
@@ -120,12 +127,12 @@ static void roof(WorldDrawing *d, const House *h)
         }
         const double boards[] = { x0 - gable - 0.03, x1 + gable - 0.21 };
         for (int i = 0; i < 2; ++i)
-            roof_strip(d, h, boards[i], boards[i] + 0.24, edge, trim, 0.035);
+            roof_strip(d, h, boards[i], boards[i] + 0.24, edge, h->trim, 0.035);
         double eave = h->base + h->wall - h->rise * eaves / (h->depth / 2);
-        world_box(d, 0, edge, h->width + 2 * gable + 0.06, 0.18, eave - 0.16, 0.34, trim);
+        world_box(d, 0, edge, h->width + 2 * gable + 0.06, 0.18, eave - 0.16, 0.34, h->trim);
     }
     world_box(d, 0, 0, h->width + 2 * gable + 0.05, 0.28, h->base + h->wall + h->rise + 0.20, 0.16,
-        (SettleColour) { 151, 76, 45 });
+        h->ridge);
 }
 
 // An opening in the wall at (x, z), which runs along x if ACROSS.
@@ -133,22 +140,31 @@ typedef struct {
     double x, z;
     bool across;
     int outward;
+    bool lean;
 } Wall;
 
 static void panel(WorldDrawing *d, const Wall *w, double offset, double width, double height,
     double y, SettleColour colour)
 {
     double out = w->outward * offset;
-    world_box(d, w->across ? w->x : w->x + out, w->across ? w->z + out : w->z,
-        w->across ? width : 0.09, w->across ? 0.09 : width, y, height, colour);
+    const unsigned inner = w->across ? w->outward < 0 ? BOX_FRONT_Z : BOX_BACK_Z
+        : w->outward < 0             ? BOX_FRONT_X
+                                     : BOX_BACK_X;
+    world_box_sides(d, w->across ? w->x : w->x + out, w->across ? w->z + out : w->z,
+        w->across ? width : 0.09, w->across ? 0.09 : width, y, height, colour,
+        w->lean ? BOX_ALL & ~inner : BOX_ALL);
 }
 
-static void opening(WorldDrawing *d, House *h, double x, double z, bool across, Opening kind)
+// LIFT raises a pane to the next floor.
+static void opening(
+    WorldDrawing *d, House *h, double x, double z, bool across, Opening kind, double lift)
 {
     static const AtlasPoint sizes[] = { { 1.45, 2.8 }, { 1.65, 1.95 }, { 1.1, 1.25 } };
+    const SettleColour trim = h->trim;
     double width = sizes[kind].x, height = sizes[kind].z;
-    double y = kind == DOOR ? h->base + 0.08 : h->base + (kind == ATTIC ? h->wall + 0.45 : 1.35);
-    Wall w = { x, z, across, (across ? z : x) < 0 ? -1 : 1 };
+    double y
+        = kind == DOOR ? h->base + 0.08 : h->base + (kind == ATTIC ? h->wall + 0.45 : 1.35 + lift);
+    Wall w = { x, z, across, (across ? z : x) < 0 ? -1 : 1, h->lean };
     panel(d, &w, 0.07, width + 0.3, height + 0.28, y - 0.1, trim);
     if (kind == DOOR) {
         panel(d, &w, 0.14, width, height, y, (SettleColour) { 103, 59, 42 });
@@ -166,7 +182,8 @@ static void opening(WorldDrawing *d, House *h, double x, double z, bool across, 
     panel(d, &w, 0.20, width + 0.42, 0.13, y - 0.14, trim);
 }
 
-static void house(WorldDrawing *d, const SettleHouse *plan, const char *name)
+double world_draw_house(
+    WorldDrawing *d, const SettleHouse *plan, const char *name, const HouseStyle *style)
 {
     const double width = 2 * plan->rect.half_x, depth = 2 * plan->rect.half_z;
     const double x0 = -width / 2, x1 = width / 2, z0 = -depth / 2, z1 = depth / 2;
@@ -176,12 +193,16 @@ static void house(WorldDrawing *d, const SettleHouse *plan, const char *name)
     House h = { .width = width,
         .depth = depth,
         .base = high + 0.15,
-        .wall = width < 11 ? 3.8 : 4.4,
-        .rise = depth * 0.42,
+        .wall = style->wall,
+        .rise = depth * style->pitch,
         .colour = plan->colour,
-        .roof = width < 12 ? (SettleColour) { 177, 91, 53 } : (SettleColour) { 187, 98, 58 },
-        .name = name };
+        .roof = style->roof,
+        .trim = style->trim,
+        .ridge = style->entry ? style->roof : (SettleColour) { 151, 76, 45 },
+        .name = name,
+        .lean = style->lean };
     const double base = h.base, wall = h.wall;
+    const SettleColour trim = h.trim;
     skirt(d, &h);
     world_box(d, 0, 0, width, depth, base, wall, h.colour);
     double eave = base + wall, ridge = base + wall + h.rise;
@@ -194,29 +215,40 @@ static void house(WorldDrawing *d, const SettleHouse *plan, const char *name)
     int battens = (int)ceil(width / 0.85);
     for (int i = 1; i < battens; ++i) {
         double x = x0 + i * width / battens;
-        world_box(d, x, z0 - 0.025, 0.045, 0.07, base, wall - 0.05, world_shade(h.colour, 8));
-        world_box(d, x, z1 + 0.025, 0.045, 0.07, base, wall - 0.05, world_shade(h.colour, 8));
+        world_box_sides(d, x, z0 - 0.025, 0.045, 0.07, base, wall - 0.05, world_shade(h.colour, 8),
+            h.lean ? BOX_BACK_Z : BOX_ALL);
+        world_box_sides(d, x, z1 + 0.025, 0.045, 0.07, base, wall - 0.05, world_shade(h.colour, 8),
+            h.lean ? BOX_FRONT_Z : BOX_ALL);
     }
     for (int i = 0; i < 4; ++i)
         world_box(d, i < 2 ? x0 + 0.1 : x1 - 0.1, i % 2 ? z1 - 0.1 : z0 + 0.1, 0.34, 0.34, base,
             wall + 0.08, trim);
-    for (int i = 0; i < 4; ++i)
-        opening(d, &h, i < 2 ? -width * 0.27 : width * 0.27, i % 2 ? z1 : z0, true, PANE);
+    const double upper = 2.85;
+    const bool two_floors = wall >= 7;
+    for (int i = 0; i < 4; ++i) {
+        double x = i < 2 ? -width * 0.27 : width * 0.27, z = i % 2 ? z1 : z0;
+        opening(d, &h, x, z, true, PANE, 0);
+        if (two_floors)
+            opening(d, &h, x, z, true, PANE, upper);
+    }
     for (int side = -1; side <= 1; side += 2) {
         double x = side < 0 ? x0 : x1;
-        opening(d, &h, x, 0, false, DOOR);
+        opening(d, &h, x, 0, false, !style->entry || style->entry == side ? DOOR : PANE, 0);
+        if (two_floors)
+            opening(d, &h, x, 0, false, PANE, upper);
         if (depth >= 8) {
-            opening(d, &h, x, -depth * 0.29, false, PANE);
-            opening(d, &h, x, depth * 0.29, false, PANE);
+            opening(d, &h, x, -depth * 0.29, false, PANE, 0);
+            opening(d, &h, x, depth * 0.29, false, PANE, 0);
         }
-        opening(d, &h, x, 0, false, ATTIC);
+        opening(d, &h, x, 0, false, ATTIC, 0);
     }
-    for (int side = -1; side <= 1; side += 2)
+    for (int side = -1; side <= 1 && !style->entry; side += 2)
         world_box(d, side * (width / 2 + 0.35), 0, 0.7, 1.9, base - 0.35, 0.35,
             (SettleColour) { 128, 124, 112 });
-    if (width >= 12)
-        world_box(d, width * 0.23, 0.7, 0.7, 0.85, base + wall + h.rise - 0.9, 2.0,
-            (SettleColour) { 116, 99, 81 });
+    if (width >= HOUSE_CHIMNEY)
+        world_box(
+            d, width * 0.23, 0.7, 0.7, 0.85, ridge - 0.9, 2.0, (SettleColour) { 116, 99, 81 });
+    return base;
 }
 
 typedef struct {
@@ -319,13 +351,23 @@ static void boathouse(WorldDrawing *d, const SettleShed *shed)
 
 void world_draw_buildings(WorldDrawing *d, const Settlement *plan)
 {
+    if (plan->look) {
+        world_draw_village(d, plan);
+        return;
+    }
     char place[sizeof(plan->name)] = { 0 }, name[NAME];
     for (size_t i = 0; i + 1 < sizeof(place) && plan->name[i]; ++i)
         place[i] = (char)tolower((unsigned char)plan->name[i]);
     for (int32_t n = 0; n < plan->house_count; ++n) {
         snprintf(name, sizeof(name), "archipelago/%s/house/%d", place, (int)n);
         d->frame = &plan->houses[n].rect;
-        house(d, &plan->houses[n], name);
+        const bool small = 2 * plan->houses[n].rect.half_x < 11;
+        const bool low = 2 * plan->houses[n].rect.half_x < 12;
+        const HouseStyle style = { .wall = small ? 3.8 : 4.4,
+            .pitch = 0.42,
+            .roof = low ? (SettleColour) { 177, 91, 53 } : (SettleColour) { 187, 98, 58 },
+            .trim = { 225, 220, 197 } };
+        world_draw_house(d, &plan->houses[n], name, &style);
     }
     for (int32_t n = 0; n < plan->shed_count; ++n) {
         d->frame = &plan->sheds[n].rect;

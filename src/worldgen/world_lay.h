@@ -30,6 +30,8 @@ typedef struct {
     const SiteRect *keep_out; // and more that boulders keep clear of.
     size_t keep_out_count;
     bool any_start; // Go on where the boat has no good start.
+    bool dressed; // Give each village a look of its own and people. A layout's first village keeps
+                  // the colours of its houses. DOCKS are timber then.
 } WorldBrief;
 
 typedef enum {
@@ -108,6 +110,8 @@ typedef struct {
     WorldLost lost[WORLD_LOST];
     WorldFront fronts[SETTLE_PLANS];
     WorldEvent events[WORLD_EVENTS];
+    bool dressed;
+    WorldLife life; // Of a dressed world.
 } World;
 
 // *WORLD is there after a failure too, for its events, unless memory ran out. Free it with
@@ -119,10 +123,17 @@ void world_free(World *world);
 // rectangles would leave slivers between them.
 void world_dock_cutters(const SettleLine *docks, size_t count, bool ribbon, WaterCutter *out);
 
-// For the caller that draws. world_draw_all does all of it but EXTRA faces.
+// For the caller that draws. world_draw_all does all of it but EXTRA faces: the docks, then the
+// settlements and who lives there, then the boulders.
 bool world_draw_all(World *world, const WorldBrief *brief);
+void world_draw_docks(World *world);
+void world_draw_settlements(World *world);
 bool world_draw_boulders(World *world, const WorldBrief *brief);
 void world_draw_faces(
     World *world, const SurfaceFace *faces, const SettleColour *colours, size_t count);
+
+// The sea below the timber docks, which navigation and collision do without. Writes at most ROOM
+// triangles for the mesh, in its winding, and returns how many there are.
+size_t world_deck_sea(const World *world, BoatVec3 (*out)[3], size_t room);
 
 #endif

@@ -331,6 +331,90 @@ static int life(void)
     return 0;
 }
 
+static float highest(const WaterfrontSceneFrame *frame)
+{
+    float top = 0;
+    for (int i = 0; i < frame->scenery_count; ++i)
+        top = fmaxf(top, frame->scenery[i].transform.position.y);
+    return top;
+}
+
+// Smoke, cloth and people beside the water. Everything follows the clock and the boat alone.
+static int village_life(void)
+{
+    enum { PEOPLE = 1, TIMES = 80 };
+    const BoatVec3 at = { 0, 2, 0 }, still = { 0 }, fast = { 0, 0, 20 }, slow = { 0, 0, 1 };
+    const BoatVillageProp props[] = {
+        { BOAT_PROP_SMOKE, { 4, 8, 0 }, 0, 1, { 250, 250, 250, 255 }, { 230, 230, 230, 255 }, 5 },
+        { BOAT_PROP_FLAG, { 8, 9, 0 }, 0, 2.4f, { 1, 2, 3, 255 }, { 4, 5, 6, 255 }, 6 },
+        { BOAT_PROP_WASHING, { 12, 3, 0 }, .7f, 6, { 90, 80, 70, 255 }, { 200, 60, 60, 255 }, 7 },
+        { BOAT_PROP_KINDS, { 0, 3, 0 }, 0, 1, { 0 }, { 0 }, 8 }, // No such thing.
+    };
+    // Stands still for the whole test: simulation X runs against the renderer's.
+    const BoatArchipelagoResident person[PEOPLE]
+        = { { .start = { 0, 2, 20 }, .end = { 1, 2, 20 }, .period = 10000, .pause = 4000 } };
+    BoatGeneratedWorld world = boat_archipelago_world;
+    const BoatWater calm = { 0 };
+    static WaterfrontSceneFrame a, b, idle;
+    world.residents = NULL;
+    world.lanterns = NULL;
+    world.props = props;
+    world.prop_count = 4;
+    float smoke_top = 0;
+    for (int n = 0; n < TIMES; ++n) {
+        const double time = n * .37;
+        a = b = (WaterfrontSceneFrame) { 0 };
+        boat_archipelago_evaluate(&world, calm, time, at, still, NULL, &a);
+        boat_archipelago_evaluate(&world, calm, time, at, still, NULL, &b);
+        CHECK(!memcmp(&a, &b, sizeof(a)));
+        CHECK(a.scenery_count > 20 && a.scenery_count < 60);
+        for (int i = 0; i < a.scenery_count; ++i) {
+            BoatVec3 p = a.scenery[i].transform.position;
+            CHECK(p.x > -4 && p.x < 26 && p.y > 0 && p.y < 16 && fabsf(p.z) < 12);
+        }
+        smoke_top = fmaxf(smoke_top, highest(&a));
+    }
+    CHECK(smoke_top > 10); // Over the flag and well over the chimney.
+    a = (WaterfrontSceneFrame) { 0 };
+    boat_archipelago_evaluate(&world, calm, 3, (BoatVec3) { 900, 0, 0 }, still, NULL, &a);
+    CHECK(!a.scenery_count);
+    boat_archipelago_evaluate(&world, calm, NAN, at, still, NULL, &a);
+    CHECK(!a.scenery_count);
+
+    // People look up at a boat that passes, and hop for a fast one. Not for one that drifts.
+    world.props = NULL;
+    world.residents = person;
+    world.resident_count = PEOPLE;
+    const float ground = 2;
+    float hop = 0;
+    int waves = 0;
+    idle = (WaterfrontSceneFrame) { 0 };
+    boat_archipelago_evaluate(&world, calm, 0, at, still, NULL, &idle);
+    CHECK(idle.scenery_count > 4);
+    for (int n = 0; n < TIMES; ++n) {
+        const double time = n * .37;
+        a = b = (WaterfrontSceneFrame) { 0 };
+        boat_archipelago_evaluate(&world, calm, time, at, slow, NULL, &a);
+        boat_archipelago_evaluate(&world, calm, time, at, fast, NULL, &b);
+        CHECK(a.scenery_count == idle.scenery_count && b.scenery_count == idle.scenery_count);
+        CHECK(!memcmp(a.scenery, idle.scenery, sizeof(a.scenery)));
+        float lift = highest(&b) - highest(&idle);
+        CHECK(lift > -.05f && lift < 1.5f);
+        hop = fmaxf(hop, lift);
+        // Turned to the boat, which is towards -z.
+        CHECK(fabsf(remainderf(b.scenery[0].transform.rotation.y - BOAT_PI, 2 * BOAT_PI)) < .01f);
+        waves += memcmp(b.scenery, idle.scenery, sizeof(b.scenery)) != 0;
+        for (int i = 0; i < b.scenery_count; ++i)
+            CHECK(b.scenery[i].transform.position.y > ground - .1f);
+    }
+    CHECK(hop > .2f && waves == TIMES);
+    a = (WaterfrontSceneFrame) { 0 };
+    boat_archipelago_evaluate(&world, calm, 0, (BoatVec3) { 0, 0, -200 }, fast, NULL, &a);
+    CHECK(!memcmp(a.scenery, idle.scenery, sizeof(a.scenery))); // Too far off to notice.
+    puts("village_life=ok smoke=ok washing=ok hop=ok");
+    return 0;
+}
+
 static int marina_and_clock(void)
 {
     BoatWorldResources resources;
@@ -988,6 +1072,7 @@ int main(void)
     CHECK(drive() == 0);
     CHECK(isolation() == 0);
     CHECK(life() == 0);
+    CHECK(village_life() == 0);
     CHECK(marina_and_clock() == 0);
     CHECK(lanterns() == 0);
     CHECK(pier_surface() == 0);

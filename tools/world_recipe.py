@@ -19,7 +19,7 @@ GROUND_LIMIT_M = 655.35   # u16 centimetres
 TOP_M = 64.0              # the plain relief cap (archipelago_atlas_bake.TOP_M) the extra adds to
 KEYS = {"name", "version", "seed", "relief", "stamps", "village_shelf_m", "palette", "shore",
         "boulders", "shore_rough", "native_mountain_v1", "native_range_v2", "saltvik", "homestead",
-        "ocean", "layout"}
+        "ocean", "layout", "dressed"}
 RELIEF_KEYS = {"gain_m", "onset_m", "ramp_m", "base", "noise", "ridge", "noise_cells", "ridge_cells"}
 STAMP_KEYS = {            # key -> required
     "peak": {"kind": True, "at": True, "height_m": True, "radius_m": True, "rough": False,
@@ -122,6 +122,7 @@ class Recipe:
     ocean: bool = False       # open sea round the map, with a perimeter (world_ocean.py)
     layout: str = None        # a file beside the recipes with fixed settlements, or None: planned
     homestead: bool = False   # the cabin and jetty at the foot of the Saltvik massif
+    dressed: bool = False     # villages with looks of their own, and people (world_village.c)
 
     def color(self, y):
         for below, rgb in self.bands:
@@ -400,9 +401,12 @@ def _build(doc, digest):
     ocean = doc.get("ocean", False)
     if not isinstance(ocean, bool):
         raise RecipeError("ocean must be a boolean")
+    dressed = doc.get("dressed", saltvik)
+    if not isinstance(dressed, bool) or (saltvik and not dressed):
+        raise RecipeError("dressed must be a boolean, and a recipe with saltvik is always dressed")
     return Recipe(name, seed, relief, bands, digest, stamps, shelf, shore, boulders,
                   shore_rough, mountain, native_range, saltvik=saltvik, layout=layout, homestead=homestead,
-                  ocean=ocean)
+                  ocean=ocean, dressed=dressed)
 
 
 def check_stamps(world):

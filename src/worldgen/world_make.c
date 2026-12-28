@@ -13,7 +13,7 @@ enum {
     CELL = TERRAIN_RANGE_STEP,
     GROUND_STEP = 2 * CELL,
     ROUTE_LAUNCHES = 3,
-    FACE_LIMIT = 690000, // Of the 700,000 there may be, less a margin for the sky and boats.
+    FACE_LIMIT = 750000, // The sea around adds some 40,000, and a pack holds 800,000.
     NAMED_BOATHOUSES = 2, // More have no place on the map.
     PLACE_CLEAR = 18,
     HOME_RADIUS = 65,
@@ -249,7 +249,8 @@ static bool describe_world(Maker *m)
         .shore = m->shore,
         .shore_count = m->shore_count,
         .keep_out = m->keep_out,
-        .keep_out_count = 2 };
+        .keep_out_count = 2,
+        .dressed = style->dressed };
     memcpy(m->brief.settle.quota, style->quota, sizeof(style->quota));
     CoastRoutes routes;
     if (coast_routes(&m->coast, NULL, -1, ROUTE_LAUNCHES, &routes))

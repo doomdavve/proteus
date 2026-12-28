@@ -241,34 +241,13 @@ class AtlasWorld(gen.World):
     def is_saltvik(self, plan):
         return self.recipe is not None and self.recipe.saltvik and plan.name == 'SALTVIK'
 
-    def open_docks(self):
-        """The braced docks without skirts, under which the sea shows."""
-        village = next((p for p in self.planner.plans if self.is_saltvik(p)), None)
-        return [d for d in self.docks if d == lofoten_homestead.JETTY
-                or village and d in village.docks]
-
-    def deck_sea(self):
-        """The water cut away for the open docks, as render-only triangles in mesh coordinates.
-        Navigation and collision keep the cut."""
-        rects = [settle.dock_rect(*d) for d in self.open_docks()]
-        out = []
-        for triangle in self.pier_water:
-            x, z = (sum(p[axis] for p in triangle) / 3 for axis in (0, 2))
-            if not any(settle.point_in_rect(rect, x, z, .01) for rect in rects):
-                continue
-            a, b, c = (tuple(map_pack.f32(f'{v:.4f}') for v in (-x, 0, z)) for x, _, z in triangle)
-            # Rounding can empty a sliver or turn it over.
-            if (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 1e-3:
-                out.append((a, b, c))
-        return out
-
     def brief(self):
         """The settlement brief: the sites, the routes to keep free, and the layout of a recipe that has one."""
         recipe = self.recipe
         routes = self.coarse_routes()                      # also finds the failing sites
         planner = settle.Planner(self.seed, routes, self.site_ground(), settle.select_sites(self))
         if recipe is not None and recipe.layout:
-            planner.load(world_recipe.LAYOUTS / recipe.layout, recipe.saltvik)
+            planner.load(world_recipe.LAYOUTS / recipe.layout, recipe.saltvik, recipe.dressed)
         return planner
 
     def lay(self, geography=False):
@@ -286,7 +265,8 @@ class AtlasWorld(gen.World):
                                        for p in corners for v in p)
         self.laid = laid = world_lay.World(
             terrain, self.bounds, planner.brief(), planner.ground, gen.WATER, TRIANGLE_TARGET, boulders, shore,
-            planner.layout, extra, planner.keep_out, geography)
+            planner.layout, extra, planner.keep_out, geography,
+            recipe is not None and recipe.dressed)
         self.record(laid)
         c = laid.c
         if laid.status != world_lay.DONE:
@@ -361,20 +341,8 @@ class AtlasWorld(gen.World):
         """Draw a world with a layout in the order of the native world_draw_all, with Lofoten's own things among
         the rest."""
         laid = self.laid
-        village = next((p for p in self.planner.plans if self.is_saltvik(p)), None)
-        for dock in self.docks:
-            if dock == lofoten_homestead.JETTY:
-                saltvik.dock(self, *dock, None, finger=False)
-            elif village and dock in village.docks:
-                saltvik.dock(self, *dock, next((r for r in village.rows if dock == r['wharf']), None))
-            else:
-                laid.draw_dock(*dock)
-        for n, plan in enumerate(self.planner.plans):
-            if plan is village:
-                saltvik.draw(self, plan)
-            else:
-                self.windows += laid.draw_buildings(n)
-            laid.draw_yards(n)
+        laid.draw_docks()
+        self.windows += laid.draw_settlements()
         if self.recipe.homestead:
             lofoten_homestead.draw(self)
         laid.draw_boulders()
@@ -727,7 +695,7 @@ class AtlasWorld(gen.World):
                        "max_ground_m": round(max(self.heights), 1) if hasattr(self, 'heights') else 0},
             "limits": ["Dressed: houses, boathouses, wharves, piers, berths and footways, with "
                        "generated voyages (traffic, vessels, services) and gulls unless "
-                       "geography_only; no residents or lanterns",
+                       "geography_only; residents, props and lanterns only in a dressed recipe",
                        "Outside the rectangle is collision shore",
                        "Some water bodies are not joined to the spawn (see counts); no site is placed in them"],
         }
@@ -738,6 +706,8 @@ class AtlasWorld(gen.World):
                 manifest["world_recipe"]["homestead"] = True
             if self.recipe.ocean:
                 manifest["world_recipe"]["ocean"] = True
+            if self.recipe.dressed:
+                manifest["world_recipe"]["dressed"] = True
             manifest["world_recipe"]["native_range_v2"] = bool(self.recipe.native_range_v2)
             if self.recipe.native_range_v2:
                 manifest["relief"]["max_ground_m"] = round(max(values) / 100, 1)
@@ -762,7 +732,7 @@ class AtlasWorld(gen.World):
 
 
 SCENE_PARTS = 3072                     # WaterfrontSceneFrame.scenery (1,536 until G3b)
-TRIANGLE_TARGET = 690000               # the G0 budget is 700k; keep a margin for the sky and boats
+TRIANGLE_TARGET = 750000               # FACE_LIMIT in world_make.c
 
 
 def bake(seed, output, shore_step=CELL, geography=False, diag=None, recipe=None):

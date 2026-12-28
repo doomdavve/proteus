@@ -30,12 +30,23 @@ def opaque(color):
     return (*color, 255)
 
 
+def rgb(colour):
+    return colour.r, colour.g, colour.b
+
+
+def resident(r):
+    points = [tuple(f9(v) for v in p) for p in r.points[:r.count]]
+    return dict(start=points[0], end=points[-1], period=f9(r.period), phase=f9(r.phase),
+                coat=opaque(rgb(r.coat)), pause=f9(r.pause), carry=int(r.carry), point_count=r.count,
+                points=tuple(v for p in points for v in p) + (0.0,) * (72 - 3 * r.count))
+
+
 def world_pack_of(world, scenery, berths, places, ground):
     """The pack dict of AtlasWorld WORLD, whose spawn, windows and voyages are final. SCENERY: the
     scenery.bin bytes. PLACES: [(name, position, arrival radius, None or a named_places entry)],
     home first. GROUND: ground_table()."""
     columns, rows, samples = ground
-    crafts = world.traffic.crafts
+    crafts, life = world.traffic.crafts, world.laid.life
     out = dict(
         seed=world.seed, recipe=gen.RECIPE, scenery=scenery, ground=samples,
         world=dict(coast_recipe=atlas.RECIPE, life_version=world_pack.SCENE_VERSION,
@@ -55,13 +66,19 @@ def world_pack_of(world, scenery, berths, places, ground):
                      hull=opaque(b["hull"]), trim=opaque(b["trim"])) for b in berths],
         moorings=[dict(zip(("first", "second"), ((f9(-x), f9(b["deck"]), f9(z)) for x, z in b["ties"]),
                            strict=True)) for b in berths],
-        deck_sea=[dict(a=a, b=b, c=c, color=opaque(gen.WATER)) for a, b, c in world.deck_sea()],
+        deck_sea=[dict(a=a, b=b, c=c, color=opaque(gen.WATER)) for a, b, c in world.laid.deck_sea()],
         routes=[], route_pieces=[],
         vessels=[dict(NO_LOOK, id=c.vessel, recipe=world_pack.BERTH_RECIPES.index(c.look[0]), reserved=(0, 0, 0),
                       **dict(zip(('hull', 'deck', 'trim'), map(opaque, c.look[1:]), strict=True))) for c in crafts],
         services=[], windows=[
             dict(position=tuple(f9(v) for v in w["position"]), normal=tuple(f9(v) for v in w["normal"]),
                  width=f9(w["width"]), height=f9(w["height"]), seed=w["seed"]) for w in world.windows],
+        lanterns=[dict(position=tuple(f9(v) for v in q.at), width=f9(q.width))
+                  for q in life.lanterns[:life.lantern_count]],
+        residents=[resident(r) for r in life.residents[:life.resident_count]],
+        props=[dict(kind=q.kind, position=tuple(f9(v) for v in q.at), heading=f9(q.angle), size=f9(q.size),
+                    color=opaque(rgb(q.colour)), second=opaque(rgb(q.second)), seed=q.seed)
+               for q in life.props[:life.prop_count]],
         flocks=[dict(id=f["id"], recipe=0, implicit_cues=1, reserved=(0, 0), x=f17(f["x"]),
                      z=f17(f["z"]), count=f["count"], seed=f["seed"], phase=0.0,
                      radius=float(f["radius"]), height=float(f["height"]), rate=map_pack.f32(".15"),

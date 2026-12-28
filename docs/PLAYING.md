@@ -152,7 +152,9 @@ The native game also lists generated worlds on PLACE, after the built-in ones, f
 [registry](PROCEDURAL_WORLD.md#world-registry). Choose **SINGLE PLAYER → PLACE → LOFOTEN → START**
 or run
 `./build/wake_velocity --world lofoten` to explore narrow sounds, fishing villages and
-ferry routes beneath the full granite range. You start facing Saltvik.
+ferry routes beneath the full granite range. You start facing Saltvik. Five more villages lie along the sounds:
+Hamnholm, Kyrkvik, Nordvag, Grytholm and Skarvik, each with its own colours and something odd on its wharf. People
+look up and wave when you pass, and hop when you pass at full speed.
 Press **F10** to follow the fishing crew and see the local clock. Leave LIGHTING
 on **DAY** (the default) to watch the sky change from noon onward. Other lighting
 choices fix the sky while the clock and the crew’s schedule keep running.
