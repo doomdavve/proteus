@@ -166,6 +166,8 @@ static void usage(void)
     cli_usage_line(stdout, "--title --screenshot FILE [OPTIONS]", "Capture the title screen");
     cli_usage_line(stdout, "--solo --ask --content NAME --world ID --save-mode MODE --data-dir DIR",
         "Title capture options; --save-mode is continue, new or delete");
+    cli_usage_line(stdout, "--make --film SECONDS --seed N",
+        "Title capture of NEW WORLD, or of a world being made after so long");
     cli_usage_line(
         stdout, "--time SECONDS", "Screenshot: 0..60; generated worlds 0..900; replay 0..600");
     cli_usage_line(

@@ -109,11 +109,17 @@ target_sources(wake_velocity PRIVATE wake_velocity_net.c wake_velocity_net.h
 target_link_libraries(wake_velocity PRIVATE proteus_json)
 if(EMSCRIPTEN)
   target_sources(wake_velocity PRIVATE wake_velocity_rooms_web.c wake_velocity_assets_web.c
-    wake_velocity_music_platform_web.c)
+    wake_velocity_music_platform_web.c wake_world_job_web.c wake_world_film.c)
   target_compile_definitions(wake_velocity PRIVATE _POSIX_C_SOURCE=200809L # gmtime_r
     WAKE_JOIN_ONLY=1) # The title offers no hosting and no LAN search.
 else()
 target_sources(wake_velocity PRIVATE wake_velocity_assets.c wake_velocity_music_platform.c)
+# The app itself makes no SDL calls, so the one file that needs threads is a library.
+add_library(proteus_world_job STATIC wake_world_job.c wake_world_job.h wake_world_film.c wake_world_film.h)
+target_include_directories(proteus_world_job PUBLIC ${PROJECT_SOURCE_DIR}/apps)
+target_link_libraries(proteus_world_job PUBLIC proteus_scene proteus_world_write PRIVATE SDL3::SDL3-static)
+target_compile_options(proteus_world_job PRIVATE ${PROTEUS_WARNINGS})
+target_link_libraries(wake_velocity PRIVATE proteus_world_job)
 target_link_libraries(wake_velocity PRIVATE proteus_boat_net_enet)
 target_sources(wake_velocity PRIVATE boat_directory.c wake_velocity_servers.c)
 target_link_libraries(wake_velocity PRIVATE CURL::libcurl Threads::Threads)

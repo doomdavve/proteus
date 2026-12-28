@@ -158,9 +158,12 @@ bool wake_work_title_set_aside(const BoatTitleSave *save);
 // Capture options (--title --screenshot): the Single Player panel, with the SAVE row in a mode
 // (0 continue, 1 new, 2 delete) and optionally with its confirmation open. With a made
 // world selected, ASK opens the question that deletes it.
+// MAKE shows the NEW WORLD page, and FILM the world of SEED (0: 5) being made: the work is done
+// first and TIME is then the film's.
 typedef struct {
-    bool solo, ask, graphics, nordic;
+    bool solo, ask, graphics, nordic, make, film;
     int save_mode;
+    unsigned seed;
 } BoatTitleCapture;
 // Deterministic capture at TIME seconds in a hidden window: 320x200, or 1280x800 above low
 // resolution. CAP may be NULL: the main menu.

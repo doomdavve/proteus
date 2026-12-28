@@ -14,7 +14,7 @@ set(BOAT_TITLE_SETTINGS_DIR "${CMAKE_CURRENT_BINARY_DIR}/boat-title-settings-tes
 file(MAKE_DIRECTORY "${BOAT_TITLE_SETTINGS_DIR}")
 add_executable(validate_boat_title tests/app/validate_boat_title.c apps/wake_velocity/boat_title.c
   apps/wake_velocity/wake_velocity_input.c apps/wake_velocity/wake_touch_controls.c
-  apps/wake_velocity/wake_velocity_worlds.c)
+  apps/wake_velocity/wake_velocity_worlds.c apps/wake_velocity/wake_world_film.c)
 target_include_directories(validate_boat_title PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The title reaches discovery only through wake_velocity_servers.h (stubbed here), so it links
 # the pure protocol for LAN room lists and no transport.
@@ -23,6 +23,12 @@ target_link_libraries(validate_boat_title PRIVATE proteus_scene proteus_work_sav
 target_compile_options(validate_boat_title PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_title_settings COMMAND validate_boat_title "${BOAT_TITLE_SETTINGS_DIR}")
 set_tests_properties(boat_title_settings PROPERTIES LABELS "cpu")
+# The job that makes a world beside the title, and the film of it.
+add_executable(validate_world_job tests/app/validate_world_job.c)
+target_link_libraries(validate_world_job PRIVATE proteus_world_job)
+target_compile_options(validate_world_job PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME world_job COMMAND validate_world_job)
+set_tests_properties(world_job PROPERTIES LABELS "cpu")
 # The room command line wake_velocity --host passes to its --serve child.
 add_executable(validate_wake_velocity_host tests/app/validate_wake_velocity_host.c
   apps/wake_velocity/wake_velocity_host.c)

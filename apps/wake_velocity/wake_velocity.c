@@ -3235,6 +3235,7 @@ int main(int argc, char **argv)
     settings.touch = touch_screen;
     BoatTitleCapture capture_options = { 0 };
     const char *capture_world = NULL;
+    double capture_time = 2.5;
     if (capture) {
         for (int i = 4; i < argc; ++i) {
             if (!strcmp(argv[i], "--graphics"))
@@ -3280,6 +3281,17 @@ int main(int argc, char **argv)
                 settings.data_dir = argv[++i];
             else if (!strcmp(argv[i], "--world") && i + 1 < argc)
                 capture_world = argv[++i];
+            else if (!strcmp(argv[i], "--make"))
+                capture_options.make = true;
+            else if (!strcmp(argv[i], "--film") && i + 1 < argc) {
+                capture_options.film = true;
+                capture_time = strtod(argv[++i], NULL);
+                if (!(capture_time >= 0 && capture_time <= 600)) {
+                    fprintf(stderr, "--title --screenshot: --film takes 0 to 600 seconds.\n");
+                    return 1;
+                }
+            } else if (!strcmp(argv[i], "--seed") && i + 1 < argc)
+                capture_options.seed = (unsigned)strtoul(argv[++i], NULL, 10);
             else {
                 fprintf(stderr, "--title --screenshot: unknown option %s.\n", argv[i]);
                 return 1;
@@ -3295,7 +3307,8 @@ int main(int argc, char **argv)
         }
     }
     if (capture)
-        return boat_title_screenshot(&settings, 2.5, argv[3], argc > 4 ? &capture_options : NULL)
+        return boat_title_screenshot(
+                   &settings, capture_time, argv[3], argc > 4 ? &capture_options : NULL)
             ? 0
             : 1;
     int title_scale = boat_resolution_window_scale(settings.resolution);

@@ -8,6 +8,7 @@
 #include "wake_velocity/wake_sdl_host.h"
 #include "wake_velocity/wake_title_view.h"
 #include "wake_velocity/wake_velocity_servers.h"
+#include "wake_velocity/wake_world_job.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,7 +37,7 @@ bool boat_replay_data_directory(char *path, size_t size)
 static const WakeTitleArt no_art;
 static int script_frame;
 static void (*script)(int frame, HostInput *input);
-static bool script_text_input[64];
+static bool script_text_input[128];
 
 bool wake_app_viewport(int *width, int *height)
 {
@@ -48,7 +49,7 @@ double wake_app_now(void) { return script_frame / 60.0; } // Virtual; the pacer 
 
 bool wake_window_begin_frame(WakeWindow *window)
 {
-    CHECK(script && script_frame < 63); // A script always ends in a choice.
+    CHECK(script && script_frame < 127); // A script always ends in a choice.
     script_text_input[script_frame] = window->text_input;
     host_input_begin_frame(&window->input);
     script(script_frame++, &window->input);
@@ -115,6 +116,57 @@ void wake_sdl_host_close(WakeSdlHost *host)
     (void)host;
     abort();
 }
+
+// A world job that needs JOB_POLLS looks to be done. Its world is the bytes of JOB_PACK.
+static struct {
+    int starts, open, polls, needed;
+    uint32_t seed;
+    int mountains, villages;
+    bool stopped;
+    WakeWorldResult result;
+} job;
+static const char job_pack[40] = { 'P', 'W', 'L', 'D', '\r', '\n', 0x1A, '\n', 1, [32] = 1 };
+
+bool wake_world_job_available(void) { return true; }
+WakeWorldJob *wake_world_job_start(uint32_t seed, StyleMountains mountains, StyleVillages villages)
+{
+    ++job.starts;
+    ++job.open;
+    job.polls = 0;
+    job.stopped = false;
+    job.seed = seed;
+    job.mountains = (int)mountains;
+    job.villages = (int)villages;
+    return (WakeWorldJob *)&job;
+}
+WakeShot *wake_world_job_shot(WakeWorldJob *made)
+{
+    CHECK(made && job.open == 1);
+    return NULL;
+}
+bool wake_world_job_done(WakeWorldJob *made)
+{
+    CHECK(made && job.open == 1);
+    return ++job.polls >= job.needed;
+}
+void wake_world_job_wait(WakeWorldJob *made)
+{
+    (void)made;
+    abort();
+}
+void wake_world_job_stop(WakeWorldJob *made)
+{
+    CHECK(made && job.open == 1);
+    job.stopped = true;
+}
+WakeWorldResult wake_world_job_result(WakeWorldJob *made, const void **bytes, size_t *size)
+{
+    CHECK(made && job.open == 1 && job.polls >= job.needed);
+    *bytes = job.result == WAKE_WORLD_MADE ? job_pack : NULL;
+    *size = *bytes ? sizeof(job_pack) : 0;
+    return job.result;
+}
+void wake_world_job_close(WakeWorldJob *made) { job.open -= made != NULL; }
 
 // These settings tests never enter the Single Player working-harbour panel.
 void wake_work_title_scan(const char *data_dir, BoatTitleSave *save)
@@ -650,7 +702,7 @@ static void check_typing(void)
 static void world_script(int frame, HostInput *input)
 {
     static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_UP, HOST_KEY_UP, HOST_KEY_UP,
-        HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
+        HOST_KEY_UP, HOST_KEY_ENTER, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE, HOST_KEY_BACKSPACE };
     static const HostKey rest[] = { HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER, HOST_KEY_ENTER,
         HOST_KEY_ENTER, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ENTER };
     enum { KEYS = sizeof(keys) / sizeof(keys[0]), REST = sizeof(rest) / sizeof(rest[0]) };
@@ -767,6 +819,101 @@ static void check_made_worlds(void)
     check_touch_worlds(folder, pack, sizeof(pack));
 }
 
+// WB8: NEW WORLD. Keys by letter: U D L R arrows, E Enter, X Escape, B Backspace, . nothing, and
+// digits and lower-case letters are typed.
+static const char *keys;
+static void key_script(int frame, HostInput *input)
+{
+    CHECK(frame < (int)strlen(keys)); // It should have ended.
+    static const char names[] = "UDLREXB";
+    static const HostKey codes[] = { HOST_KEY_UP, HOST_KEY_DOWN, HOST_KEY_LEFT, HOST_KEY_RIGHT,
+        HOST_KEY_ENTER, HOST_KEY_ESCAPE, HOST_KEY_BACKSPACE };
+    const char *name = strchr(names, keys[frame]);
+    if (name)
+        press(input, codes[name - names]);
+    else if (keys[frame] != '.')
+        host_input_apply_text(input, (uint32_t)keys[frame]);
+}
+
+static BoatTitleChoice run_keys(BoatTitleSettings *s, const char *text)
+{
+    WakeWindow window = { .width = 960, .height = 600, .frame_time = .1f };
+    keys = text;
+    script = key_script;
+    script_frame = 0;
+    const BoatTitleChoice choice = boat_title_run(s, &window, NULL);
+    CHECK(!job.open && script_frame == (int)strlen(text));
+    return choice;
+}
+
+static void check_new_world(void)
+{
+    // Single player and up from START to NEW WORLD, which opens on MAKE IT.
+#define PAGE "EUUUE"
+#define SEED_7 "UUUEBBBBBB7E" // Whatever was rolled has at most six digits.
+#define NAME "UEBBBBBBBBBBBBBBBBBBBBBBB"
+    char folder[1100], path[1200];
+    WakeWorlds worlds = { 0 };
+    BoatTitleSettings s;
+    CHECK(boat_made_worlds_folder(directory, folder, sizeof(folder)));
+    job.needed = 3;
+    job.result = WAKE_WORLD_MADE;
+    boat_title_load(&s, &worlds);
+    s.location = BOAT_LOCATION_BASIN; // Without the CONTENT row.
+    // Seed 7, low mountains and many villages, under a name of the player's.
+    CHECK(run_keys(&s,
+              PAGE SEED_7 NAME "ny viE"
+                               "DDLDRDE"
+                               "...E")
+        == BOAT_TITLE_SINGLE);
+    CHECK(job.starts == 1 && job.seed == 7 && !job.stopped);
+    CHECK(job.mountains == STYLE_LOW_MOUNTAINS && job.villages == STYLE_MANY_VILLAGES);
+    CHECK(!strcmp(boat_title_place(&s), "NY VI") && file_contains("location=made/ny-vi\n"));
+    CHECK(boat_made_worlds_path(folder, "ny-vi", path, sizeof(path)));
+
+    // Its name is taken now, so nothing starts.
+    CHECK(run_keys(&s,
+              PAGE SEED_7 NAME "ny viE"
+                               "DDDDE"
+                               "XXX")
+        == BOAT_TITLE_EXIT);
+    CHECK(job.starts == 1);
+
+    // The first Escape gives a world up, which takes until the job has ended; nothing is kept.
+    CHECK(run_keys(&s,
+              PAGE "E"
+                   "X.."
+                   "XXX")
+        == BOAT_TITLE_EXIT);
+    CHECK(job.starts == 2 && job.stopped && worlds.count == 1);
+
+    // Once it is kept, Escape stays in the title with it chosen.
+    CHECK(run_keys(&s,
+              PAGE SEED_7 "DDDE"
+                          "...X"
+                          "XX")
+        == BOAT_TITLE_EXIT);
+    CHECK(job.starts == 3 && worlds.count == 2 && strcmp(boat_title_place(&s), "NY VI"));
+
+    // A seed without a world ends the film and says so on the page.
+    job.result = WAKE_WORLD_NONE;
+    CHECK(run_keys(&s,
+              PAGE "E"
+                   "..............................."
+                   "XXX")
+        == BOAT_TITLE_EXIT);
+    CHECK(strstr(s.message, "TRY ANOTHER"));
+    CHECK(job.starts == 4 && worlds.count == 2);
+
+    BoatMadeWorld left[BOAT_MADE_WORLDS];
+    for (unsigned i = 0, n = boat_made_worlds_list(folder, left, BOAT_MADE_WORLDS); i < n; ++i)
+        CHECK(boat_made_worlds_delete(folder, left[i].id));
+    remove(settings_file);
+#undef PAGE
+#undef SEED_7
+#undef NAME
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -788,6 +935,7 @@ int main(int argc, char **argv)
     check_archipelago_selection();
     check_worlds();
     check_made_worlds();
+    check_new_world();
     check_soundtrack();
     check_typing();
     printf("boat title settings checks passed\n");

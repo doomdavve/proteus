@@ -19,11 +19,14 @@
 #include "wake_velocity/wake_velocity_app.h"
 #include "wake_velocity/wake_velocity_input.h"
 #include "wake_velocity/wake_velocity_servers.h"
+#include "wake_velocity/wake_world_job.h"
 
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 enum { WIDTH = 320, HEIGHT = 200, ROW_HEIGHT = 16, HIGH_UI_SCALE = 2 };
 #define TITLE_FRAME_WIDTH (WIDTH * BOAT_SCREEN_HIGH_SCALE)
@@ -69,6 +72,7 @@ typedef enum {
     ROW_SOLO_PLACE,
     ROW_SOLO_CONTENT,
     ROW_SOLO_WORLD,
+    ROW_SOLO_MAKE,
     ROW_SOLO_SAVE,
     ROW_SOLO_WATER,
     ROW_SOLO_GRAPHICS,
@@ -77,6 +81,15 @@ typedef enum {
     SOLO_ROWS
 } SoloRow;
 typedef enum {
+    ROW_MAKE_NAME,
+    ROW_MAKE_SEED,
+    ROW_MAKE_MOUNTAINS,
+    ROW_MAKE_VILLAGES,
+    ROW_MAKE_START,
+    ROW_MAKE_BACK,
+    MAKE_ROWS
+} MakeRow;
+typedef enum {
     PANEL_MAIN,
     PANEL_SINGLE,
     PANEL_JOIN,
@@ -84,7 +97,8 @@ typedef enum {
     PANEL_SETTINGS,
     PANEL_GRAPHICS,
     PANEL_NORDIC,
-    PANEL_CREDITS
+    PANEL_CREDITS,
+    PANEL_MAKE
 } Panel;
 
 // A touch chooser floats above its panel: a value list, a save question, the question that
@@ -100,6 +114,7 @@ typedef enum {
     TOUCH_MAIN_ROWS
 } TouchMainRow;
 enum { TOUCH_CAPTURE_WIDTH = 320, TOUCH_CAPTURE_HEIGHT = 692, TOUCH_OPTION_MAX = 32 };
+enum { SEEDS = 999999 }; // As many as the title rolls or takes.
 enum { TOUCH_PLACES = 7 }; // On one page of a PLACE sheet that is too long, before MORE.
 
 static const char *const host_modes[BOAT_TITLE_HOST_MODES]
@@ -216,11 +231,25 @@ typedef struct {
     BoatTitleSave slot; // The working-harbour save slot as last scanned.
     BoatSaveRow save; // The SAVE row's mode and open question.
     int confirm_row; // The row that was selected when the question opened.
+    // NEW WORLD: the page's choices, and then the world being made. FILM is open for as long as the
+    // making is on the screen, and JOB until its world is kept.
+    uint32_t seed;
+    char seed_text[10]; // SEED as shown and typed.
+    char make_name[BOAT_MADE_NAME];
+    bool named; // By the player: another seed does not change it.
+    int mountains, villages; // StyleMountains and StyleVillages.
+    WakeWorldJob *job;
+    WakeFilm *film;
+    bool stopping, kept;
     FramePacer pacer;
 } Title;
 
 static void draw_touch_ui_canvas(
     BoatUiCanvas *canvas, const Title *t, const BoatTitleSettings *s, const char *status);
+static void open_make(Title *t, const BoatTitleSettings *s);
+static void roll_seed(Title *t, const BoatTitleSettings *s);
+static bool start_make(Title *t, BoatTitleSettings *s);
+static void end_making(Title *t);
 static void touch_update(Title *t, BoatTitleSettings *s, const BoatAppInput *input,
     BoatTitleChoice *choice, bool *chosen);
 
@@ -503,6 +532,7 @@ static bool solo_visible(const Title *t, int logical)
 {
     return logical == ROW_SOLO_CONTENT ? t->solo_content
         : logical == ROW_SOLO_WORLD    ? t->solo_world
+        : logical == ROW_SOLO_MAKE     ? wake_world_job_available()
         : logical == ROW_SOLO_SAVE     ? t->solo_save
         : logical == ROW_SOLO_WATER    ? !t->solo_save
                                        : true;
@@ -525,6 +555,7 @@ static int row_count(const Title *t)
         : t->panel == PANEL_NORDIC   ? NORDIC_ROWS + 1
         : t->panel == PANEL_GRAPHICS ? GRAPHICS_ROWS
         : t->panel == PANEL_SETTINGS ? SETTINGS_ROWS
+        : t->panel == PANEL_MAKE     ? MAKE_ROWS
                                      : MAIN_ROWS;
 }
 
@@ -588,9 +619,9 @@ static BoatRect row_bounds(const Title *t, int row)
     }
     int rows = row_count(t);
     // High resolution keeps the type native, so its rows compact to about one line of text.
-    int height = compact                                             ? 9
-        : (t->panel == PANEL_SETTINGS || t->panel == PANEL_GRAPHICS) ? 13
-                                                                     : ROW_HEIGHT;
+    int height = compact                                                         ? 9
+        : (t->panel == PANEL_SETTINGS || t->panel == PANEL_GRAPHICS || rows > 6) ? 13
+                                                                                 : ROW_HEIGHT;
     int top = 86 + (5 - rows) * height / 2; // Centred on five rows' space.
     return (BoatRect) { 45, (float)(top + row * height), 230, height - 2 };
 }
@@ -816,14 +847,18 @@ static const char *graphics_hint(const BoatTitleSettings *s, int row)
     }
 }
 
+enum { MAKE_CHOICES = 3 };
+static const char *const mountain_names[MAKE_CHOICES] = { "NONE", "LOW", "HIGH" };
+static const char *const village_names[MAKE_CHOICES] = { "FEW", "SOME", "MANY" };
+
 static void row_text(const Title *t, const BoatTitleSettings *s, int row, const char **label,
     char *value, size_t size)
 {
     *label = "";
     value[0] = 0;
     if (t->panel == PANEL_SINGLE) {
-        static const char *labels[SOLO_ROWS]
-            = { "PLACE", "CONTENT", "WORLD", "SAVE", "WAVES", "GRAPHICS", "START", "BACK" };
+        static const char *labels[SOLO_ROWS] = { "PLACE", "CONTENT", "WORLD", "NEW WORLD", "SAVE",
+            "WAVES", "GRAPHICS", "START", "BACK" };
         int logical = solo_row(t, row);
         *label = labels[logical];
         if (logical == ROW_SOLO_PLACE)
@@ -836,6 +871,8 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
             snprintf(value, size, "DELETE IT? < %s >", t->yes ? "YES" : "NO");
         else if (logical == ROW_SOLO_WORLD) // Touch has no keyboard to type a name on.
             snprintf(value, size, "< %s >", t->world_delete || t->touch ? "DELETE" : "RENAME");
+        else if (logical == ROW_SOLO_MAKE)
+            snprintf(value, size, "MAKE ONE  >");
         else if (logical == ROW_SOLO_SAVE)
             boat_save_row_text(&t->save, value, size);
         else if (logical == ROW_SOLO_WATER)
@@ -860,6 +897,20 @@ static void row_text(const Title *t, const BoatTitleSettings *s, int row, const 
             snprintf(value, size, "< %s >", boat_music(s->soundtrack)->label);
         else if (row == ROW_GRAPHICS)
             snprintf(value, size, "%s  >", resolutions[s->resolution]);
+        return;
+    }
+    if (t->panel == PANEL_MAKE) {
+        static const char *labels[MAKE_ROWS]
+            = { "NAME", "SEED", "MOUNTAINS", "VILLAGES", "MAKE IT", "BACK" };
+        *label = labels[row];
+        if (row == ROW_MAKE_NAME)
+            snprintf(value, size, "%s", t->make_name);
+        else if (row == ROW_MAKE_SEED)
+            snprintf(value, size, t->editing ? "%s" : "< %s >", t->seed_text);
+        else if (row == ROW_MAKE_MOUNTAINS)
+            snprintf(value, size, "< %s >", mountain_names[t->mountains]);
+        else if (row == ROW_MAKE_VILLAGES)
+            snprintf(value, size, "< %s >", village_names[t->villages]);
         return;
     }
     if (t->panel == PANEL_NORDIC) {
@@ -1077,6 +1128,14 @@ static void draw_menu(
         hint = t->asking      ? "REMOVES THE WORLD FROM THIS COMPUTER"
             : t->world_delete ? "DELETE THIS WORLD"
                               : "GIVE THIS WORLD ANOTHER NAME";
+    if (!hint && solo == ROW_SOLO_MAKE)
+        hint = "PULL A NEW ARCHIPELAGO OUT OF THE SEA";
+    if (!hint && t->panel == PANEL_MAKE) {
+        static const char *const hints[MAKE_ROWS] = { "ENTER TO TYPE ANOTHER NAME",
+            "THE SAME SEED AND CHOICES GIVE THE SAME WORLD", "HOW HIGH THE LAND RISES",
+            "HOW MANY PLACES PEOPLE LIVE IN", "TAKES 15 TO 30 SECONDS", "BACK TO SINGLE PLAYER" };
+        hint = hints[t->selected];
+    }
     if (!hint && solo == ROW_SOLO_PLACE && boat_title_world(s))
         hint = boat_title_world(s)->description;
     if (!hint && solo == ROW_SOLO_CONTENT)
@@ -1544,6 +1603,8 @@ static int touch_panel_rows(const Title *t, TouchRow *rows, int capacity)
             continue;
         if (t->panel == PANEL_HOST && i == ROW_HOST_BACK)
             continue;
+        if (t->panel == PANEL_MAKE && i == ROW_MAKE_BACK)
+            continue;
         rows[count++] = (TouchRow) { i, i };
     }
     return count;
@@ -1553,13 +1614,16 @@ static bool touch_action_row(int panel, int logical)
 {
     return (panel == PANEL_SINGLE && logical == ROW_SOLO_START)
         || (panel == PANEL_HOST && logical == ROW_START)
-        || (panel == PANEL_JOIN && logical == ROW_CONNECT);
+        || (panel == PANEL_JOIN && logical == ROW_CONNECT)
+        || (panel == PANEL_MAKE && logical == ROW_MAKE_START);
 }
 
 static bool touch_opens_sheet(int panel, int logical)
 {
     if (panel == PANEL_SINGLE)
-        return logical <= ROW_SOLO_WATER;
+        return logical <= ROW_SOLO_WATER && logical != ROW_SOLO_MAKE;
+    if (panel == PANEL_MAKE)
+        return logical == ROW_MAKE_MOUNTAINS || logical == ROW_MAKE_VILLAGES;
     if (panel == PANEL_SETTINGS)
         return logical == ROW_BOAT || logical == ROW_MUSIC;
     if (panel == PANEL_GRAPHICS || panel == PANEL_NORDIC)
@@ -1685,7 +1749,7 @@ static void touch_draw_panel(
 {
     BoatUiThemePalette p = boat_ui_theme_palette();
     static const char *const titles[] = { "", "SINGLE PLAYER", "ROOMS", "HOST A ROOM", "OPTIONS",
-        "GRAPHICS", "NORDIC WATER", "CREDITS" };
+        "GRAPHICS", "NORDIC WATER", "CREDITS", "NEW WORLD" };
     boat_ui_canvas_fill_rect_i(canvas, 0, 0, t->width, t->height, fade_c(p.shadow, .55f));
     BoatRect back;
     touch_draw_header(canvas, t, l, titles[t->panel], &back);
@@ -1710,7 +1774,10 @@ static void touch_draw_panel(
         int x = (int)r.x + l->gap;
         int text_y = (int)r.y + (int)((r.height - 7 * l->font) / 2);
         int available = (int)r.width - 2 * l->gap;
-        if (opens || graphics) {
+        // Without a keyboard, a tap on the name or the seed throws the dice again.
+        bool making = (t->panel == PANEL_SINGLE && rows[i].logical == ROW_SOLO_MAKE)
+            || (t->panel == PANEL_MAKE && !action);
+        if (opens || graphics || making) {
             char plain[96];
             if (t->panel == PANEL_GRAPHICS && rows[i].logical == ROW_NORDIC)
                 snprintf(plain, sizeof(plain), "%s", disabled ? "OFF" : "ADJUST");
@@ -1773,6 +1840,8 @@ static int touch_option_count(const Title *t, const BoatTitleSettings *s, int pa
     }
     if (panel == PANEL_NORDIC)
         return NORDIC_CHOICES;
+    if (panel == PANEL_MAKE)
+        return MAKE_CHOICES;
     if (panel == PANEL_GRAPHICS)
         return graphics_count(s, row);
     if (panel == PANEL_JOIN) {
@@ -1813,6 +1882,8 @@ static int touch_option_current(const Title *t, const BoatTitleSettings *s, int 
         return graphics_current(s, row);
     } else if (panel == PANEL_NORDIC) {
         return s->nordic.value[row];
+    } else if (panel == PANEL_MAKE) {
+        return row == ROW_MAKE_MOUNTAINS ? t->mountains : t->villages;
     } else if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER)
             return (int)t->public_shown;
@@ -1852,6 +1923,11 @@ static void touch_option_text(const Title *t, const BoatTitleSettings *s, int pa
             snprintf(out, size, "%s", name);
         } else if (row == ROW_MUSIC)
             snprintf(out, size, "%s", boat_music(index)->label);
+        return;
+    }
+    if (panel == PANEL_MAKE) {
+        snprintf(out, size, "%s",
+            row == ROW_MAKE_MOUNTAINS ? mountain_names[index] : village_names[index]);
         return;
     }
     if (panel == PANEL_NORDIC) {
@@ -1923,6 +1999,8 @@ static void touch_option_apply(Title *t, BoatTitleSettings *s, int panel, int ro
         graphics_apply(s, row, index);
     } else if (panel == PANEL_NORDIC) {
         s->nordic.value[row] = index;
+    } else if (panel == PANEL_MAKE) {
+        *(row == ROW_MAKE_MOUNTAINS ? &t->mountains : &t->villages) = index;
     } else if (panel == PANEL_JOIN) {
         if (row == ROW_PUBLIC_SERVER) {
             if (wake_servers_compatible(index, BOAT_NET_VERSION, BOAT_PHYSICS_REVISION)) {
@@ -2055,6 +2133,8 @@ static const char *touch_sheet_title(const Title *t, const BoatTitleSettings *s)
         label = graphics_labels[t->sheet_row];
     else if (t->panel == PANEL_NORDIC)
         label = nordic[t->sheet_row].label;
+    else if (t->panel == PANEL_MAKE)
+        label = t->sheet_row == ROW_MAKE_MOUNTAINS ? "MOUNTAINS" : "VILLAGES";
     else if (t->panel == PANEL_SETTINGS)
         label = t->sheet_row == ROW_BOAT ? "BOAT" : "SOUNDTRACK";
     else if (t->sheet_row == ROW_SOLO_PLACE)
@@ -2296,6 +2376,8 @@ static void touch_back(Title *t, BoatTitleSettings *s, BoatTitleChoice *choice, 
         t->panel = PANEL_MAIN;
     } else if (t->panel == PANEL_CREDITS) {
         t->panel = PANEL_MAIN;
+    } else if (t->panel == PANEL_MAKE) {
+        t->panel = PANEL_SINGLE;
     }
 }
 
@@ -2357,6 +2439,19 @@ static void touch_activate_panel(
             t->panel = PANEL_NORDIC;
             t->selected = 0;
         }
+        return;
+    }
+    if (t->panel == PANEL_SINGLE && row.logical == ROW_SOLO_MAKE) {
+        open_make(t, s);
+        return;
+    }
+    if (t->panel == PANEL_MAKE && row.logical <= ROW_MAKE_SEED) {
+        t->named = false;
+        roll_seed(t, s);
+        return;
+    }
+    if (t->panel == PANEL_MAKE && row.logical == ROW_MAKE_START) {
+        start_make(t, s);
         return;
     }
     if (touch_opens_sheet(t->panel, row.logical)) {
@@ -2472,11 +2567,31 @@ typedef struct {
     const char *status;
 } TitlePicture;
 
+// The film has a grid of its own, as large as whole pixels allow.
+static void draw_making(BoatUiCanvas *canvas, Title *t)
+{
+    const bool tall = canvas->width < canvas->height;
+    const int across = canvas->width / (tall ? HEIGHT * 4 / 5 : WIDTH);
+    const int down = canvas->height / (tall ? WIDTH : HEIGHT);
+    const int least = across < down ? across : down, zoom = least < 1 ? 1 : least;
+    BoatUiCanvas view = boat_ui_canvas_view(canvas, 0, 0, (float)zoom);
+    const char *help = t->stopping ? "LETTING IT SINK ..."
+        : t->kept && t->touch      ? "TAP HERE TO STAY ASHORE"
+        : t->kept                  ? "ENTER: SET SAIL    ESC: STAY ASHORE"
+        : t->touch                 ? "TAP HERE TO GIVE UP"
+                                   : "ENTER: HURRY    ESC: GIVE UP";
+    wake_film_draw(t->film, &view, canvas->width / zoom, canvas->height / zoom, help);
+}
+
 static void draw_picture(BoatUiCanvas *canvas, const WakeTitleArt *art, void *context)
 {
     const TitlePicture *picture = context;
     Title *t = picture->title;
     t->art = *art;
+    if (t->film) {
+        draw_making(canvas, t);
+        return;
+    }
     if (t->touch) {
         draw_touch_ui_canvas(canvas, t, picture->settings, picture->status);
         return;
@@ -2616,6 +2731,7 @@ static bool open_title(Title *t, const BoatTitleSettings *s, bool touch, WakeSdl
 static void close_title(Title *t)
 {
     stop_search(t);
+    end_making(t);
     wake_title_view_close(t->view);
 }
 
@@ -2690,6 +2806,172 @@ static bool finish_edit(Title *t, bool keep)
     return keep;
 }
 
+// --- Making a world ------------------------------------------------------------------------------
+
+static void end_making(Title *t)
+{
+    wake_world_job_close(t->job);
+    wake_film_close(t->film);
+    t->job = NULL;
+    t->film = NULL;
+}
+
+// Another seed, and the name that goes with it unless the player gave one.
+static void set_seed(Title *t, const BoatTitleSettings *s, uint32_t seed)
+{
+    char folder[1024];
+    t->seed = seed < 1 ? SEEDS : seed > SEEDS ? 1 : seed;
+    snprintf(t->seed_text, sizeof(t->seed_text), "%u", (unsigned)t->seed);
+    if (!t->named && made_folder(s, folder, sizeof(folder)))
+        boat_made_worlds_suggest(folder, t->seed, t->make_name);
+}
+
+static void roll_seed(Title *t, const BoatTitleSettings *s)
+{
+    uint32_t mix = (uint32_t)time(NULL) ^ (uint32_t)(wake_app_now() * 1e6) ^ t->seed * 7919u;
+    mix = (mix ^ mix >> 16) * 0x45d9f3bu;
+    set_seed(t, s, 1 + (mix ^ mix >> 16) % SEEDS);
+}
+
+static void open_make(Title *t, const BoatTitleSettings *s)
+{
+    if (!t->seed) {
+        t->mountains = STYLE_HIGH_MOUNTAINS;
+        t->villages = STYLE_SOME_VILLAGES;
+    }
+    t->named = false;
+    roll_seed(t, s);
+    t->panel = PANEL_MAKE;
+    t->selected = ROW_MAKE_START;
+}
+
+// What would keep the world from being stored is found out before it is made.
+static bool start_make(Title *t, BoatTitleSettings *s)
+{
+    char folder[1024], id[BOAT_MADE_NAME];
+    BoatMadeWorld worlds[BOAT_MADE_WORLDS];
+    const char *problem = NULL;
+    if (!s->worlds || !made_folder(s, folder, sizeof(folder)))
+        problem = "THERE IS NOWHERE TO KEEP A WORLD";
+    else if (!boat_made_worlds_id(t->make_name, id))
+        problem = "A NAME HAS LETTERS, DIGITS AND SINGLE SPACES";
+    const unsigned count = problem ? 0 : boat_made_worlds_list(folder, worlds, BOAT_MADE_WORLDS);
+    if (count >= BOAT_MADE_WORLDS)
+        problem = "NO ROOM FOR MORE WORLDS; DELETE ONE FIRST";
+    for (unsigned i = 0; i < count && !problem; ++i)
+        if (!strcmp(worlds[i].id, id))
+            problem = "ANOTHER WORLD HAS THAT NAME";
+    if (!problem) {
+        t->kept = t->stopping = false;
+        t->film = wake_film_open(t->make_name, t->seed);
+        t->job = t->film ? wake_world_job_start(
+                               t->seed, (StyleMountains)t->mountains, (StyleVillages)t->villages)
+                         : NULL;
+        if (!t->job) {
+            end_making(t);
+            problem = "COULD NOT START; TOO LITTLE MEMORY";
+        }
+    }
+    snprintf(s->message, sizeof(s->message), "%s", problem ? problem : "");
+    return !problem;
+}
+
+// Store the finished world and choose it, so that nothing is lost if the window closes now.
+static void keep_world(Title *t, BoatTitleSettings *s)
+{
+    char folder[1024], made[BOAT_MADE_NAME], id[sizeof(s->worlds->worlds[0].id)];
+    const void *bytes;
+    size_t size;
+    const WakeWorldResult result = wake_world_job_result(t->job, &bytes, &size);
+    BoatMadeStatus status = BOAT_MADE_FILE;
+    if (result == WAKE_WORLD_MADE && made_folder(s, folder, sizeof(folder)))
+        status = boat_made_worlds_add(folder, t->make_name, bytes, size);
+    if (!status && boat_made_worlds_id(t->make_name, made)) {
+        snprintf(id, sizeof(id), "%s%s", WAKE_WORLDS_MADE, made);
+        boat_title_list_worlds(s);
+        t->kept = boat_title_select_world(s, id);
+        boat_title_save(s);
+    }
+    if (!t->kept)
+        snprintf(s->message, sizeof(s->message), "%s",
+            result == WAKE_WORLD_NONE         ? "NOTHING CAME OF THIS SEED; TRY ANOTHER"
+                : result == WAKE_WORLD_FAILED ? "TOO LITTLE MEMORY TO MAKE A WORLD"
+                : status == BOAT_MADE_TAKEN   ? "ANOTHER WORLD HAS THAT NAME"
+                : status == BOAT_MADE_FULL    ? "NO ROOM FOR MORE WORLDS; DELETE ONE FIRST"
+                                              : "COULD NOT WRITE THE WORLD TO THE DISK");
+    wake_world_job_close(t->job);
+    t->job = NULL;
+    wake_film_finish(t->film, t->kept);
+}
+
+// One frame while a world is made. HURRY and BACK are the player's.
+static void update_making(Title *t, BoatTitleSettings *s, double seconds, bool hurry, bool back,
+    BoatTitleChoice *choice, bool *chosen)
+{
+    for (WakeShot *shot; t->job && (shot = wake_world_job_shot(t->job));)
+        wake_film_add(t->film, shot);
+    if (back && t->job) {
+        wake_world_job_stop(t->job);
+        t->stopping = true;
+    }
+    if (t->job && wake_world_job_done(t->job)) {
+        if (t->stopping) {
+            end_making(t); // Even if it was just finished.
+            return;
+        }
+        for (WakeShot *shot; (shot = wake_world_job_shot(t->job));)
+            wake_film_add(t->film, shot);
+        keep_world(t, s);
+        back = false; // It was meant for the work.
+    }
+    const bool sail = hurry && t->kept && !t->job; // The rest of the film can be skipped.
+    if (hurry)
+        wake_film_hurry(t->film);
+    const bool more = wake_film_step(t->film, seconds < .1 ? seconds : .1) && !sail;
+    if (t->job || (more && !back))
+        return;
+    end_making(t);
+    if (!t->kept)
+        return;
+    if (back) {
+        t->panel = PANEL_SINGLE;
+        solo_refresh(t, s);
+        t->selected = solo_index(t, ROW_SOLO_START);
+    } else {
+        *choice = BOAT_TITLE_SINGLE;
+        *chosen = true;
+    }
+}
+
+// On the page itself. True when the key was used here.
+static bool update_make_page(Title *t, BoatTitleSettings *s, int turn, bool activate)
+{
+    int *value = t->selected == ROW_MAKE_MOUNTAINS ? &t->mountains
+        : t->selected == ROW_MAKE_VILLAGES         ? &t->villages
+                                                   : NULL;
+    if (value) {
+        turn = turn + activate > 1 ? 1 : turn + activate;
+        *value = (*value + MAKE_CHOICES + turn) % MAKE_CHOICES;
+    } else if (t->selected == ROW_MAKE_SEED && turn)
+        set_seed(t, s, t->seed + (uint32_t)turn);
+    else if (t->selected == ROW_MAKE_SEED && activate)
+        begin_edit(t, t->seed_text);
+    else if (t->selected == ROW_MAKE_NAME && activate)
+        begin_edit(t, t->make_name);
+    else if (t->selected == ROW_MAKE_START && activate)
+        start_make(t, s);
+    return t->selected != ROW_MAKE_BACK;
+}
+
+// What was typed into one of its fields.
+static void make_typed(Title *t, const BoatTitleSettings *s, const char *field)
+{
+    if (field == t->seed_text)
+        set_seed(t, s, (uint32_t)strtoul(t->seed_text, NULL, 10));
+    else
+        t->named = true;
+}
+
 BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdlHost *host)
 {
     Title t;
@@ -2709,7 +2991,12 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
         if (t.touch)
             title_size_touch(&t); // A phone may have been turned.
         BoatAppInput in = boat_app_input_sample(&window->input);
-        if (t.touch) {
+        if (t.film) {
+            // Touch has no Escape: the line at the bottom is for that.
+            const bool line = t.touch && in.pointer_pressed && in.pointer.y > window->height * .88f;
+            update_making(&t, s, window->frame_time, in.activate || (in.pointer_pressed && !line),
+                in.back || line, &choice, &chosen);
+        } else if (t.touch) {
             touch_update(&t, s, &in, &choice, &chosen);
         } else {
             BoatVec2 pointer = in.pointer;
@@ -2717,19 +3004,26 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
             bool activate = false, back = in.back;
             int step = 0;
             if (t.editing) {
-                bool name = t.editing == s->name, world = t.editing == t.world_name;
+                char *field = t.editing;
+                bool name = field == s->name, seed = field == t.seed_text;
+                bool world = field == t.world_name || field == t.make_name;
                 edit(&t,
                     name        ? sizeof(s->name)
                         : world ? sizeof(t.world_name)
+                        : seed  ? sizeof(t.seed_text)
                                 : sizeof(s->address),
                     name || world);
                 if (world)
-                    world_letters(t.world_name);
+                    world_letters(field);
+                if (seed)
+                    field[strspn(field, "0123456789")] = 0;
                 if (in.confirm || back) {
                     bool kept = finish_edit(&t, !back);
                     if (kept && t.panel == PANEL_JOIN)
                         t.selected = ROW_CONNECT;
-                    if (kept && world && boat_title_rename_world(s, t.world_name))
+                    if (kept && t.panel == PANEL_MAKE)
+                        make_typed(&t, s, field);
+                    else if (kept && world && boat_title_rename_world(s, t.world_name))
                         solo_refresh(&t, s);
                     back = false;
                 }
@@ -2808,6 +3102,11 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                                 begin_edit(&t, t.world_name);
                             }
                         }
+                    } else if (sel == ROW_SOLO_MAKE) {
+                        if (turn > 0) {
+                            s->message[0] = 0;
+                            open_make(&t, s);
+                        }
                     } else if (sel == ROW_SOLO_SAVE) {
                         boat_save_row_turn(&t.save, step_turn);
                         if (activate)
@@ -2816,7 +3115,9 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                         s->waves = !s->waves;
                     activate = false;
                 }
-            }
+            } else if (t.panel == PANEL_MAKE && !t.editing
+                && update_make_page(&t, s, in.right - in.left, activate))
+                activate = false;
             if (t.panel == PANEL_HOST && t.selected <= ROW_WATER) {
                 int turn = (in.right || activate) - in.left;
                 if (t.selected == ROW_MODE)
@@ -2865,7 +3166,8 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                 s->message[0] = 0;
                 if (t.panel == PANEL_CREDITS) {
                     back = true;
-                } else if (t.panel == PANEL_GRAPHICS || t.panel == PANEL_NORDIC) {
+                } else if (t.panel == PANEL_GRAPHICS || t.panel == PANEL_NORDIC
+                    || t.panel == PANEL_MAKE) {
                     back = true;
                 } else if ((t.panel == PANEL_SETTINGS && t.selected == ROW_GRAPHICS)
                     || (t.panel == PANEL_SINGLE && solo_row(&t, t.selected) == ROW_SOLO_GRAPHICS)) {
@@ -2976,6 +3278,9 @@ BoatTitleChoice boat_title_run(BoatTitleSettings *s, WakeWindow *window, WakeSdl
                 boat_title_save(s);
                 t.panel = PANEL_MAIN;
                 t.selected = ROW_SETTINGS;
+            } else if (back && t.panel == PANEL_MAKE) {
+                t.panel = PANEL_SINGLE;
+                t.selected = solo_index(&t, ROW_SOLO_MAKE);
             } else if (back && t.panel == PANEL_CREDITS) {
                 t.panel = PANEL_MAIN;
                 t.selected = ROW_CREDITS;
@@ -3002,7 +3307,10 @@ static void apply_capture_panel(
 {
     if (!cap)
         return;
-    if (cap->nordic)
+    if (cap->make || cap->film) {
+        open_make(t, settings);
+        set_seed(t, settings, cap->seed ? cap->seed : 5);
+    } else if (cap->nordic)
         t->panel = PANEL_NORDIC;
     else if (cap->graphics)
         open_graphics(t);
@@ -3028,6 +3336,26 @@ static void apply_capture_panel(
             t->sheet_row = ROW_SOLO_SAVE;
         }
     }
+}
+
+// The film of a world as it is TIME seconds in, with all the work done beforehand.
+static bool capture_film(Title *t, double time)
+{
+    t->film = wake_film_open(t->make_name, t->seed);
+    t->job
+        = wake_world_job_start(t->seed, (StyleMountains)t->mountains, (StyleVillages)t->villages);
+    if (!t->film || !t->job)
+        return false;
+    wake_world_job_wait(t->job);
+    for (WakeShot *shot; (shot = wake_world_job_shot(t->job));)
+        wake_film_add(t->film, shot);
+    const void *bytes;
+    size_t size;
+    t->kept = wake_world_job_result(t->job, &bytes, &size) == WAKE_WORLD_MADE;
+    wake_film_finish(t->film, t->kept);
+    for (int frame = 0; frame < (int)(time * 60); ++frame)
+        wake_film_step(t->film, 1 / 60.);
+    return true;
 }
 
 bool boat_title_screenshot(
@@ -3059,7 +3387,8 @@ bool boat_title_screenshot(
         frame.target_width = width;
         frame.target_height = height;
         TitlePicture picture = { &t, settings, NULL };
-        ok = wake_title_view_capture(t.view, &frame, draw_picture, &picture, path);
+        ok = (!cap || !cap->film || capture_film(&t, time))
+            && wake_title_view_capture(t.view, &frame, draw_picture, &picture, path);
     }
     close_title(&t);
     wake_sdl_host_close(host);
