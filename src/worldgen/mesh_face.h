@@ -1,7 +1,7 @@
 #ifndef PROTEUS_MESH_FACE_H
 #define PROTEUS_MESH_FACE_H
 
-// How faces enter a world's mesh. Shared by water_mesh.c and world_mesh.c only.
+// How faces enter a world's mesh.
 #include "worldgen/terrain_surface.h"
 
 #include <math.h>
