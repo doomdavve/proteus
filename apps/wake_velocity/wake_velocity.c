@@ -709,8 +709,8 @@ typedef struct {
     WakeRoom *net;
     WakeLocal *local;
     WakePluginAuthority *plugin_authority;
-    BoatWorldResources *worlds;
 #endif
+    BoatWorldResources *worlds;
     double accumulator;
     int demo_tick;
     bool work_was_active, plugin_reset_pending;
@@ -758,7 +758,7 @@ typedef struct {
     bool mirror_enabled, ambient_occlusion;
     int water_layer, review_label_frames;
     const char *review_label;
-    bool hidden, vsync;
+    bool hidden, vsync, window_owned, window_ready;
     int paced_refresh_rate;
     FramePacer pacer, minimized_pacer;
 } WakeDisplay;
@@ -768,6 +768,7 @@ typedef struct {
     WakeRadio radio;
     WakeMusic music;
     BoatMusicCatalog catalog;
+    char music_plugins[4096]; // Borrowed by the catalog.
     BoatPluginMusic *room_music, *world_music, *default_music;
     uint32_t room_revision;
     uint64_t room_digest, plugin_epoch;
@@ -2100,6 +2101,782 @@ static int run_frames(WakePlay *play, WakeControls *controls, WakeDisplay *displ
     return result;
 }
 
+static int run_trace(WakeLaunchOptions *options)
+{
+    if (!enter_world(options->world_id, NULL, NULL))
+        return 1;
+    // The trace option itself does not change the default itinerary.
+    if (options->harbour.options > 1 && !wake_world_saltvik(options->harbour.config)) {
+        fprintf(stderr, "Harbour trace requires a compatible Saltvik service.\n");
+        wake_world_leave();
+        return 1;
+    }
+    bool ok = wake_harbour_trace(&options->harbour, &wake_world()->life);
+    return wake_world_leave() && ok ? 0 : 1;
+}
+
+static bool prepare_worlds(WakePlay *play, WakeDisplay *display)
+{
+    WakeLaunchOptions *options = play->options;
+    if (options->pack_world) {
+        if (!enter_world(options->world_id, options->world_file, options->terrain))
+            return false;
+        if (options->terrain)
+            fprintf(stderr, "Terrain overlay v%u: %s\n", wake_world()->terrain_version,
+                options->terrain);
+        options->location = &wake_world()->definition;
+        if ((options->harbour.options && !wake_world_saltvik(options->harbour.config))
+            || !wake_harbour_start(&options->harbour, &wake_world()->life)) {
+            fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
+            wake_world_leave();
+            return false;
+        }
+    }
+    display->pixels = malloc(display->width * display->height * sizeof(*display->pixels));
+    if (!display->pixels) {
+        wake_world_leave();
+        return false;
+    }
+    // Every location's physical resources: a joined room picks its own. Sessions, fleets and
+    // replay views borrow them until shutdown.
+    // A pack world stands in for the archipelago, whose own entry stays unready.
+    for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
+        if (!(options->pack_world && i == BOAT_LOCATION_ARCHIPELAGO)
+            && !boat_world_resources_init(&play->worlds[i], boat_location((BoatLocationId)i))) {
+            fprintf(
+                stderr, "Cannot prepare the %s world.\n", boat_location((BoatLocationId)i)->name);
+            while (i--)
+                boat_world_resources_destroy(&play->worlds[i]);
+            wake_world_leave();
+            free(display->pixels);
+            return false;
+        }
+    // The mapped locations' scenery packs, which every view draws (the core uses only their
+    // compiled water).
+    if (!boat_asset_path(display->assets, sizeof(display->assets), "")
+        || !wake_assets_load_map(options->location, display->assets)) {
+        const char *failed = options->location->name;
+        for (int i = 0; scenery_ready(options->location) && i < BOAT_LOCATION_COUNT; ++i)
+            if (boat_location((BoatLocationId)i)->mapped
+                && !boat_scenery_of(boat_location((BoatLocationId)i)->map)) {
+                failed = boat_location((BoatLocationId)i)->name;
+                break;
+            }
+        fprintf(stderr, "Cannot load the %s scenery from %sgeometry/: %s.\n", failed,
+            display->assets, boat_scenery_cause_text(boat_scenery_last_cause()));
+        snprintf(session_failure, sizeof(session_failure), "Could not load the map. Try again.");
+        for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
+            boat_world_resources_destroy(&play->worlds[i]);
+        wake_world_leave();
+        free(display->pixels);
+        return false;
+    }
+    display->cpu_view.daylight = options->daylight_phase;
+    display->cpu_view.hour = options->lighting_hour;
+    display->cpu_view.hour_set = options->lighting_hour_set;
+
+    display->cpu_mirror.view = display->cpu_view;
+    return true;
+}
+
+static bool init_session(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    const BoatWorldResources *resources
+        = options->pack_world ? &wake_world()->resources : &play->worlds[options->location->id];
+    boat_session_init(session, resources,
+        session_water(options->location, options->waves, options->current, options->crossing_wake,
+            options->player_wake));
+    session->runs.ghost_visible = true;
+    session->runs.export_path = options->export_path;
+    wake_console_init(play->console);
+    wake_command_init(
+        play->command, wake_console_print, wake_console_clear, console_save, play->console);
+    report_generated_world(options->location, resources);
+    if (options->start_set || boat_generated_world(options->location->map)) {
+        BoatLaunch launch = { .position = { options->start.x, options->start.y },
+            .heading = options->start.z * BOAT_DEG2RAD };
+        if (options->start_name) {
+            const char *rejected = NULL;
+            if (!boat_world_launch(resources, options->start_name, &launch, &rejected)) {
+                snprintf(session_failure, sizeof(session_failure), "No start named \"%s\" in %s.",
+                    options->start_name, options->location->name);
+                fprintf(stderr, "%s\n", session_failure);
+                return false;
+            }
+            if (rejected)
+                fprintf(stderr, "Start \"%s\" is not clear water; launching from the spawn.\n",
+                    rejected);
+        }
+        if (options->start_set) {
+            // A generated world's reset returns here; the other locations keep the definition's.
+            if (boat_generated_world(options->location->map)) {
+                boat_session_set_launch(session, launch.position, launch.heading);
+            } else {
+                session->boat.position = launch.position;
+                session->boat.heading = launch.heading;
+            }
+        }
+    }
+    return true;
+}
+
+static bool open_scenario(WakePlay *play, WakeProfiling *profile)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    static WorkRequests work_requests;
+    if (options->plugin_path) {
+        if (!wake_plugin_open(play->plugin, options->plugin_path, session, wake_app_now())) {
+            snprintf(session_failure, sizeof(session_failure), "%s",
+                play->plugin->host.diagnostic.message);
+            return false;
+        }
+        play->plugin_active = true;
+    } else if (options->catalog) {
+        if (!wake_plugin_open_catalog(play->plugin, options->catalog, session)) {
+            snprintf(session_failure, sizeof(session_failure), "%s",
+                play->plugin->host.diagnostic.message);
+            return false;
+        }
+        play->plugin_active = true;
+    }
+    if (options->work_mode
+        && !wake_work_open(play->work, session, &play->worlds[options->location->id],
+            boat_plugin_host_active(&play->plugin->host), session_failure, sizeof(session_failure)))
+        return false;
+    if (options->work_mode) {
+        // The session clock keeps running and saving; only presentation yields to an explicit
+        // fixed daylight or hour option.
+        play->work->lighting_cycle = !options->daylight_set && !options->lighting_hour_set;
+        // Only interactive play reads or writes the game's data directory unasked; scripted runs
+        // use a save only when told which one (--save or --data-dir).
+        // A package from disk is under authoring and never touches the player's save unasked.
+        bool plain = !options->screenshot && !options->demo && !options->frame_limit
+            && !options->save_now && !options->plugin_path;
+        wake_work_save_open(
+            play->work, session, options->save_path, options->data_dir, plain, options->fresh_work);
+    }
+    work_requests = (WorkRequests) { play->work, session, &profile->lighting_review };
+    if (options->work_mode)
+        wake_command_work(play->command, work_request, &work_requests);
+    return true;
+}
+
+static bool configure_play(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    // Reloading an authored plugin runs this program again. In a browser it has no path.
+    static char stage_executable[2048];
+    bool can_stage = boat_file_executable(stage_executable, sizeof(stage_executable));
+    if (!can_stage && options->plugin_path) {
+        fprintf(stderr, "Cannot find this program's own path.\n");
+        return false;
+    }
+    if (play->plugin_active && can_stage)
+        play->plugin->stage_executable = stage_executable;
+    if (options->bridge_path
+        && !wake_bridge_open(play->bridge, options->bridge_path, wake_app_now()))
+        return false;
+    if (options->bridge_path) {
+        wake_bridge_commands(play->bridge, play->command);
+        wake_plugin_hold_saves(play->plugin);
+    }
+    // An imported course package is still a time trial: use the same start, best-run path and
+    // practice latch as the bundled course.
+    if (play->plugin_active && play->plugin->host.kind == BOAT_PLUGIN_KIND_COURSE)
+        options->course = true;
+    if (options->course && options->demo_idle) {
+        fprintf(stderr, "--demo-idle cannot run a course package.\n");
+        return false;
+    }
+    if (options->course)
+        boat_session_start_course(session);
+    else if (!options->connect_to && options->skin == BOAT_SKIN_EXPLORER)
+        session->handling = &boat_handling_explorer;
+    else if (!options->connect_to && options->skin == BOAT_SKIN_CABIN)
+        session->handling = &boat_handling_cabin;
+    else if (!options->connect_to && options->skin == BOAT_SKIN_GRODAN)
+        session->handling = &boat_handling_grodan;
+    if (play->objects)
+        object_study_reset(play->objects, session, options->object_crossing, options->object_life,
+            options->object_height);
+    // A replay or ghost is recorded against one exact course; only the standard course
+    // may be replayed while other course packages remain playable.
+    if ((options->replay_path || options->ghost_path)
+        && (!session->course_definition
+            || boat_course_digest(session->course_definition) != BOAT_COURSE_STANDARD_DIGEST)) {
+        fprintf(stderr, "--replay and --ghost need the standard time-trial course.\n");
+        return false;
+    }
+    return true;
+}
+
+#ifdef PROTEUS_BOAT_NET
+static bool connect_room(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    if (options->host_mode
+        && !net_host_start(
+            &net_host, &options->host_options, wake_room.failure, sizeof(wake_room.failure))) {
+        fprintf(stderr, "%s\n", wake_room.failure);
+        return false;
+    }
+    if (options->connect_to) {
+        if (!wake_room_connect(&wake_room, options->connect_to, options->net_name,
+                options->net_token, play->worlds, session))
+            return false;
+        play->net = &wake_room;
+        play->networked = true;
+        options->location = session->world.definition;
+        options->waves = wake_room.client.accept.waves;
+        options->camera_default.distance = options->location->camera_distance;
+        options->camera_default.height = BOAT_CAMERA_HEIGHT;
+        if (!options->camera_distance_set)
+            options->camera_settings.distance = options->camera_default.distance;
+        if (!options->camera_height_set)
+            options->camera_settings.height = options->camera_default.height;
+    }
+    return true;
+}
+
+#endif
+
+static bool prepare_runs(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    if (options->replay_path) {
+        if (!boat_replay_load(&session->runs.last, options->replay_path)
+            || (options->waves && !session->runs.last.waves)) {
+            fprintf(stderr, "Invalid or incompatible course replay: %s\n", options->replay_path);
+            return false;
+        }
+        options->waves = session->runs.last.waves;
+        session->world.water = session_water(options->location, options->waves, options->current,
+            options->crossing_wake, options->player_wake);
+    }
+    if (options->course) {
+        select_course_best(session, options->data_dir, options->waves);
+        if (options->ghost_path
+            && (!boat_replay_load(&session->runs.reference, options->ghost_path)
+                || session->runs.reference.waves != options->waves)) {
+            fprintf(stderr, "Invalid or incompatible course ghost: %s\n", options->ghost_path);
+            return false;
+        }
+        boat_replay_runs_reset(&session->runs);
+        if (options->replay_path)
+            boat_replay_play(&session->runs, &session->runs.last);
+    }
+    if (options->location->mapped
+        && !boat_map_water(&session->world.resources->map, session->boat.position, 2.5f)) {
+        fprintf(stderr, "Map spawn is not navigable.\n");
+        return false;
+    }
+    return true;
+}
+
+#ifdef PROTEUS_BOAT_NET
+static bool configure_local(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    // AR6 (L0), L6, L2, L1 and L1b: plain free boating, the time trial (bundled or a course
+    // package), voyages and tours with or without an objective, and `--plugin` authoring of each,
+    // live, scripted (`--demo`) or captured, run as a local authority and client. The working
+    // harbour, rooms, replay viewing and the developer studies keep the direct path until their
+    // ledger rows migrate them.
+    static const BoatLocalScript idle_script = { NULL, idle_demo_input };
+    uint64_t clock_tick = (uint64_t)llround(options->clock_seconds * BOAT_TICK_HZ);
+    play->local->start_tick = clock_tick;
+    play->local->script = options->demo_idle ? &idle_script : NULL;
+    // L1b: the plugin's objective and commits run on the local authority while it is active.
+    static LocalAuthority local_authority;
+    local_authority = (LocalAuthority) { play->local, play->objects };
+    *play->plugin_authority = (WakePluginAuthority) {
+        .context = &local_authority,
+        .commit = local_commit,
+        .inspect = local_inspect,
+        .cancel = local_cancel,
+    };
+
+    if (options->clock_set) {
+        if (!local_eligible(play)) {
+            fprintf(stderr, "--clock needs a solo free boating or voyage session.\n");
+            return false;
+        }
+        boat_session_set_tick(session, clock_tick);
+    }
+    return true;
+}
+#endif
+
+static bool drive_capture(WakePlay *play, WakeScene *scene)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    if (session->runs.playing) {
+        boat_replay_sample(
+            session->runs.playing, options->time, &scene->playback, &scene->playback_presentation);
+        boat_replay_animate_flag(session->runs.playing, &scene->playback, &scene->playback_flag,
+            &scene->playback_presentation.flag);
+        boat_world_init(&scene->playback_world, session->world.resources,
+            boat_replay_water(session->runs.playing));
+        scene->view = &scene->playback;
+        scene->presentation = &scene->playback_presentation;
+        scene->world = &scene->playback_world;
+    } else if (options->work_mode) {
+        // The scripted work drive: idle at the berth, and the landing delivery after 10 s.
+        if (!wake_work_script(
+                play->work, session, (uint64_t)round(options->time / BOAT_TICK_SECONDS))) {
+            fprintf(stderr, "The scripted landing delivery did not complete.\n");
+            return false;
+        }
+        // L3: the capture presents the local authority's checkpoint of the scripted session.
+        if (!wake_work_start(play->work, session, 0)) {
+            fprintf(stderr, "Working harbour could not start: %s.\n", play->work->local.failure);
+            return false;
+        }
+    } else {
+        bool scripted_local = false;
+#ifdef PROTEUS_BOAT_NET
+        // L6: the capture's scripted drive runs through the local session on virtual time.
+        scripted_local = local_eligible(play);
+        if (scripted_local) {
+            local_plugin(play->local, play->plugin, play->plugin_active);
+            if (play->plugin_active)
+                wake_plugin_attach(play->plugin, play->plugin_authority);
+        }
+        if (scripted_local
+            && (!wake_local_open(play->local, session, play->objects, play->worlds, 0)
+                || !wake_local_scripted_drive(play->local, session, play->objects,
+                    play->local->start_tick
+                        + (uint64_t)round(options->time / BOAT_TICK_SECONDS)))) {
+            fprintf(stderr, "Single player could not start: %s.\n", play->local->local.failure);
+            return false;
+        }
+        if (scripted_local)
+            local_view(play->plugin_authority, play->local);
+#endif
+        for (int tick = 0; !scripted_local && tick < (int)round(options->time / BOAT_TICK_SECONDS);
+            ++tick) {
+            if (play->plugin_active)
+                wake_plugin_before_tick(play->plugin);
+            if (options->demo_idle)
+                timed_boat_step(session, (BoatInput) { 0 }, NULL, play->objects);
+            else
+                demo_step(session, tick, NULL, play->objects);
+            if (play->plugin_active)
+                wake_plugin_after_tick(play->plugin, session);
+        }
+    }
+    return true;
+}
+
+static bool prepare_scene(WakePlay *play, WakeScene *scene)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    // A neutral review starts looking along the placed hull immediately, including tick zero.
+    if (options->demo_idle)
+        session->presentation.camera_heading = session->boat.heading;
+    // A replay is viewed in its own recorded water, never by writing into the live session.
+    scene->view = &scene->live;
+    scene->presentation = &session->presentation;
+    scene->world = &session->world;
+    scene->archipelago_cycle = boat_generated_world(options->location->map)
+        && !options->daylight_set && !options->lighting_hour_set && !options->work_mode
+        && !options->course;
+    if (options->screenshot && !drive_capture(play, scene))
+        return false;
+    scene->live = boat_session_view(session);
+    scene->live.saltvik = wake_harbour_view(&options->harbour, scene->live.time);
+    if (options->verbose && options->screenshot && options->harbour.inspect)
+        wake_harbour_report(scene->live.saltvik);
+    scene->live.skin = options->skin;
+    if (options->work_mode)
+        scene->live.props = wake_work_props(play->work);
+    else if (scene->archipelago_cycle) {
+        scene->archipelago_light = boat_archipelago_lighting(scene->live.time);
+        scene->live.props = &scene->archipelago_light;
+    }
+    if (scene->view == &scene->playback)
+        scene->playback.skin = options->skin;
+    if (options->verbose && options->screenshot && options->pack_world)
+        report_world_shot(scene->view, scene->presentation, scene->world, options->camera_settings);
+    // Course attempts record from here on; screenshots above never save a run.
+    session->record_runs = options->course;
+    if (play->objects && play->objects->crossing) {
+        scene->other = (BoatViewState) { .boat = *object_study_other(play->objects),
+            .time = scene->live.time };
+        scene->ghost_view = &scene->other;
+        scene->ghost_view_flag = &play->objects->other_presentation.flag;
+        scene->ghost_opacity = 1;
+    }
+    if (options->course && !session->runs.playing && session->runs.opponent.complete
+        && boat_replay_sample(
+            &session->runs.opponent, scene->view->course.elapsed, &scene->ghost, NULL)) {
+        boat_replay_animate_flag(
+            &session->runs.opponent, &scene->ghost, &scene->ghost_flag, &scene->ghost_cloth);
+        scene->ghost_view = &scene->ghost;
+        scene->ghost_view_flag = &scene->ghost_cloth;
+        scene->ghost_opacity = .5f;
+    }
+    return true;
+}
+
+static bool open_renderer(const WakeLaunchOptions *options, WakeDisplay *display)
+{
+    display->hidden
+        = options->screenshot || (options->performance_report && !options->visible_report);
+    char sdl_error[256] = "";
+    if (!app_host) {
+        int window_scale = boat_resolution_window_scale(options->resolution);
+        app_host = wake_sdl_host_open(display->width * window_scale, display->height * window_scale,
+            display->hidden, sdl_error, sizeof(sdl_error));
+        if (!app_host) {
+            report_no_gpu(sdl_error);
+            return false;
+        }
+        display->window_owned = true;
+        app_window = (WakeWindow) { 0 };
+    }
+    app_window.unattended = display->hidden || options->frame_limit > 0;
+    display->nordic_water = options->gpu_enabled && options->water_style != WATER_CLASSIC
+        && wake_supports_nordic(options->location, options->pack_world);
+    display->nordic_mapped = display->nordic_water && options->location->mapped;
+    if (touch_screen && options->gpu_enabled && !display->hidden) {
+        wake_window_attach(app_host);
+        wake_window_refresh(&app_window);
+        wake_touch_frame(app_window.width, app_window.height, &display->width, &display->height);
+    }
+    WakeSdlConfig sdl_config = {
+        .logical_width = display->width,
+        .logical_height = display->height,
+        .cpu = !options->gpu_enabled,
+        .resolution = options->resolution,
+        .gpu_aa = options->gpu_aa,
+        .hdr = options->hdr,
+        .nordic = display->nordic_water,
+        .nordic_options = { (float)options->nordic.value[NORDIC_RIPPLES],
+            (float)options->nordic.value[NORDIC_GLINTS],
+            (float)options->nordic.value[NORDIC_COLOUR],
+            (float)options->nordic.value[NORDIC_STEPPING] },
+        .daylight = options->daylight_phase,
+        .hour = options->lighting_hour,
+        .hour_set = options->lighting_hour_set,
+    };
+    display->sdl = wake_sdl_renderer_create(app_host, &sdl_config, sdl_error, sizeof(sdl_error));
+    if (!display->sdl) {
+        fprintf(stderr, "Could not initialize GPU boating resources: %s\n", sdl_error);
+        return false;
+    }
+    if (options->verbose) { // The Linux smoke checks match this line (tests/lint/check_wayland.sh).
+        char device[300];
+        wake_sdl_renderer_device(display->sdl, device, sizeof(device));
+        fprintf(stderr, "Window: SDL %s, %s\n", proteus_sdl_video_driver(), device);
+    }
+    wake_sdl_renderer_set_far_detail(display->sdl, options->far_detail);
+    return true;
+}
+
+static bool capture_gpu(
+    const WakeLaunchOptions *options, WakeDisplay *display, const WakeScene *scene)
+{
+    // The window loop sizes the scene each frame; a capture has no loop.
+    return apply_screen_layout(display->sdl,
+               boat_screen_metrics(options->resolution, display->width, display->height,
+                   display->width * boat_resolution_window_scale(options->resolution),
+                   display->height * boat_resolution_window_scale(options->resolution)),
+               display->nordic_water, display->nordic_mapped,
+               options->nordic.value[NORDIC_REFLECTIONS])
+        && wake_sdl_host_begin_frame(app_host)
+        && wake_sdl_renderer_draw_scene(display->sdl, scene->view, scene->presentation,
+            scene->world, options->camera_settings, NULL, scene->ghost_view, scene->ghost_view_flag,
+            scene->ghost_opacity, false)
+        && wake_sdl_renderer_compose_screenshot(display->sdl, letterbox)
+        && wake_sdl_host_end_capture(app_host, options->screenshot);
+}
+
+static bool prepare_window(const WakeLaunchOptions *options, WakeDisplay *display)
+{
+    wake_window_attach(app_host);
+    wake_console_use_fonts(&app_host->fonts);
+    (void)proteus_sdl_shell_set_min_size(&app_host->shell, display->width, display->height);
+    display->window_ready = true;
+    wake_window_refresh(&app_window);
+    display->vsync = options->fps == BOAT_FPS_SYNC;
+    if (!wake_sdl_host_set_vsync(app_host, display->vsync && !display->hidden))
+        return false;
+    if (display->vsync && !(display->window_owned && display->hidden))
+        frame_pacer_init_vsync(&display->pacer, app_window.refresh_rate);
+    else if (display->vsync)
+        frame_pacer_init(&display->pacer, FRAME_PACER_HZ); // A hidden window has no display sync.
+    else
+        frame_pacer_init(&display->pacer,
+            options->fps == BOAT_FPS_60        ? 60
+                : options->fps == BOAT_FPS_120 ? 120
+                                               : 0);
+    display->paced_refresh_rate = app_window.refresh_rate;
+    frame_pacer_init(&display->minimized_pacer, FRAME_PACER_HZ);
+    if (boat_minimap_init(&display->minimap, options->location)
+        && !wake_sdl_renderer_init_minimap(display->sdl, &display->minimap))
+        return false;
+    return true;
+}
+
+static void open_audio(const WakePlay *play, WakeAudio *audio)
+{
+    WakeLaunchOptions *options = play->options;
+    if (!session_no_audio)
+        wake_sound_open(&audio->sound, BOAT_ENGINE_DEFAULT);
+    if (session_verbose)
+        fprintf(stderr, "Audio driver: %s\n",
+            audio->sound.device.driver ? audio->sound.device.driver : "none");
+    if (radio_mode == RADIO_VOICE && audio->sound.device.device)
+        audio->radio.audio = boat_radio_audio_open(&audio->sound.device);
+    wake_music_init(&audio->music, &audio->sound.device, options->soundtrack, session_no_audio);
+    // A room's cue may be any local package: the working directory's, else the bundled ones.
+    strcpy(audio->music_plugins, "plugins");
+    if (!boat_file_directory_exists(audio->music_plugins))
+        (void)boat_asset_path(audio->music_plugins, sizeof(audio->music_plugins), "plugins");
+    boat_music_catalog_init(&audio->catalog,
+        &(BoatMusicCatalogConfig) {
+            .plugins_dir = audio->music_plugins,
+            .bundled = boat_plugin_catalog_table,
+            .bundled_count = boat_plugin_catalog_count,
+        });
+#ifdef PROTEUS_BOAT_NET
+    sync_room_music(&audio->music, &audio->catalog, play->net, &audio->room_music,
+        &audio->room_revision, &audio->room_digest);
+#endif
+    audio->plugin_epoch = play->plugin_active ? play->plugin->host.epoch : 0;
+    audio->plugin_number = play->plugin_active && boat_plugin_host_active(&play->plugin->host)
+        ? boat_plugin_host_active(&play->plugin->host)->number
+        : 0;
+    audio->plugin_requests = play->plugin_active ? play->plugin->requests : 0;
+    audio->objective_tick = -1;
+    if (play->plugin_active) {
+        const BoatPluginRevision *active_rev = boat_plugin_host_active(&play->plugin->host);
+        wake_music_set_session_music(&audio->music,
+            active_rev && active_rev->has_music ? active_rev->music : NULL,
+            play->plugin->host.epoch, false);
+    } else if (options->pack_world) {
+        audio->world_music = load_music(wake_world_music());
+        if (audio->world_music)
+            wake_music_set_session_music(&audio->music, audio->world_music, 1, false);
+    }
+    if (options->soundtrack != BOAT_MUSIC_OFF && audio->sound.device.device) {
+        audio->default_music = load_music(boat_music(options->soundtrack)->package);
+        if (!audio->default_music && options->soundtrack != BOAT_MUSIC_AUTO)
+            audio->default_music = load_music(boat_music(BOAT_MUSIC_AUTO)->package);
+        wake_music_set_default_music(&audio->music, audio->default_music);
+    }
+}
+
+static void prepare_controls(
+    const WakePlay *play, WakeControls *controls, const WakeDisplay *display)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    controls->menu = (BoatMenu) { .can_leave = true,
+        .return_label = options->work_mode ? "RETURN CRATE" : NULL,
+        .reset_hint = options->work_mode ? "STARTS THE JOB OVER; THE SAVE FOLLOWS" : NULL,
+        .reset_label = options->work_mode ? "RESTART JOB"
+            : play->networked             ? "REQUEST RESET"
+            : options->course             ? "RESTART RUN"
+            : session->voyage.route       ? "RECOVER BOAT"
+                                          : "RESET BOAT",
+        .leave_label = options->host_mode ? "CLOSE ROOM"
+            : play->networked             ? "LEAVE ROOM"
+            : display->window_owned       ? "QUIT"
+                                          : "BACK TO TITLE",
+        .room_hint = options->host_mode ? "YOU HOST: CLOSING ENDS THE ROOM" : NULL };
+    controls->mouse_wheel = session->boat.wheel;
+}
+
+static bool start_simulation(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    if (options->work_mode) {
+        wake_work_autosave(play->work, true);
+        // L3: a capture's work session already started (after its scripted drive).
+        if (!play->work->local.running && !wake_work_start(play->work, session, wake_app_now())) {
+            snprintf(session_failure, sizeof(session_failure),
+                "Working harbour could not start: %s.", play->work->local.failure);
+            fprintf(stderr, "%s\n", session_failure);
+            return false;
+        }
+    }
+#ifdef PROTEUS_BOAT_NET
+    // A capture's local session already ran its scripted drive (L6).
+    if (!play->local->active && local_eligible(play)) {
+        local_plugin(play->local, play->plugin, play->plugin_active);
+        if (play->plugin_active)
+            wake_plugin_attach(play->plugin, play->plugin_authority);
+        if (!wake_local_open(play->local, session, play->objects, play->worlds, wake_app_now())) {
+            snprintf(session_failure, sizeof(session_failure), "Single player could not start: %s.",
+                play->local->local.failure);
+            fprintf(stderr, "%s\n", session_failure);
+            return false;
+        }
+    }
+#endif
+    return true;
+}
+
+static bool finish_frames(WakePlay *play, WakeProfiling *profile)
+{
+    WakeLaunchOptions *options = play->options;
+    if (options->work_mode) {
+        wake_work_save_leave(play->work); // Quitting, closing the window or returning to the title.
+        wake_work_stop(play->work);
+    }
+    if (options->performance_report) {
+        if (!options->performance_capture || !profile->capture.count) {
+            fprintf(stderr, "No performance samples were captured; the report was not written.\n");
+            return false;
+        } else if (!export_performance(
+                       &profile->capture, &profile->info, options->performance_report, NULL, 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool stop_simulation(WakePlay *play, WakeProfiling *profile)
+{
+    wake_work_stop(play->work); // Idempotent; the window loop's exit already stopped it.
+#ifdef PROTEUS_BOAT_NET
+    if (play->local->local.stats.frames)
+        fprintf(stdout,
+            "Local session: generation %u, %llu ticks in %llu chunks (at most %u per frame), "
+            "%llu restarts\n",
+            (unsigned)play->local->local.generation,
+            (unsigned long long)play->local->local.stats.ticks,
+            (unsigned long long)play->local->local.stats.chunks,
+            play->local->local.stats.max_chunks,
+            (unsigned long long)play->local->local.stats.restarts);
+    wake_local_close(play->local);
+    if (play->plugin->authority)
+        wake_plugin_attach(play->plugin, NULL);
+    play->local->local.stats = (BoatLocalStats) { 0 };
+#endif
+    bool ok
+        = !profile->lighting_review.state || wake_lighting_review_end(&profile->lighting_review);
+    session_mouse_steering = play->options->mouse_steering;
+    if (play->objects) {
+        const BoatWakeObjects *pool = object_study_wakes(play->objects);
+        fprintf(stdout,
+            "Wake objects: %llu ticks; %u live (peak %u / %d); %llu emitted, "
+            "%llu expired; %zu bytes; lifetime %u ticks, crest %.2f m\n",
+            (unsigned long long)pool->tick, pool->live, pool->peak_live, BOAT_OBJECT_CAPACITY,
+            (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
+            play->options->object_life, play->options->object_height);
+    }
+
+    return ok;
+}
+
+static void close_audio(WakeAudio *audio)
+{
+    boat_radio_audio_close(audio->radio.audio);
+    wake_music_close(&audio->music);
+    boat_plugin_music_release(audio->default_music);
+    audio->default_music = NULL;
+    boat_plugin_music_release(audio->world_music);
+    audio->world_music = NULL;
+    boat_plugin_music_release(audio->room_music);
+    audio->room_music = NULL;
+    boat_music_catalog_destroy(&audio->catalog);
+    wake_sound_close(&audio->sound);
+}
+
+static void close_session(WakePlay *play)
+{
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+#ifdef PROTEUS_BOAT_NET
+    if (play->net)
+        wake_room_close(play->net);
+    net_host_stop(&net_host); // After leaving, so the room says goodbye to the others only.
+#endif
+    if (options->bridge_path)
+        wake_bridge_close(play->bridge);
+    if (play->plugin_active) {
+        wake_plugin_close(play->plugin, session);
+        boat_plugin_host_destroy(&play->plugin->host);
+    }
+    boat_session_flush(session);
+    boat_session_destroy(session);
+}
+
+static void close_display(WakeDisplay *display, WakeControls *controls)
+{
+    app_window.text_input = false;
+    if (display->window_ready) {
+        wake_mouse_capture(&app_window, false, controls->mouse_captured);
+        wake_console_use_fonts(NULL);
+    }
+    wake_sdl_renderer_destroy(display->sdl);
+    if (display->window_owned) {
+        wake_window_attach(NULL);
+        wake_sdl_host_close(app_host);
+        app_host = NULL;
+    } else if (app_host)
+        (void)wake_sdl_host_set_vsync(app_host, true); // The title always follows the display.
+    wake_cpu_mirror_destroy(&display->cpu_mirror);
+    boat_minimap_destroy(&display->minimap);
+    boat_cpu_view_destroy(&display->cpu_view);
+}
+
+static bool release_worlds(WakePlay *play, WakeDisplay *display)
+{
+    for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
+        boat_world_resources_destroy(&play->worlds[i]);
+    bool ok = wake_world_leave(); // After every session, view and chart of it; reports the bug.
+    if (!boat_scenery_unload()) // After every view that borrowed it.
+        fprintf(stderr, "Scenery release refused: %s.\n",
+            boat_scenery_cause_text(boat_scenery_last_cause()));
+    renderer3d_destroy(&display->renderer);
+    free(display->pixels);
+    return ok;
+}
+
+// Sessions run one at a time. Bind fresh per-launch state to the reusable hosts.
+static WakePlay bind_play(WakeLaunchOptions *options, BoatSession *session, ObjectStudy *objects)
+{
+    static BoatWorldResources worlds[BOAT_LOCATION_COUNT];
+    // Owns the revisions the session borrows, so it outlives the session (static, like WORLDS).
+    static WakePlugin plugin;
+    static WakeConsole console;
+    static WakeCommand command;
+    static WakeWork work;
+    static WakeBridge bridge;
+
+    WakePlay play = { .session = session,
+        .options = options,
+        .objects = options->wake_objects ? objects : NULL,
+        .worlds = worlds,
+        .work = &work,
+        .plugin = &plugin,
+        .bridge = &bridge,
+        .console = &console,
+        .command = &command };
+#ifdef PROTEUS_BOAT_NET
+    static WakeLocal local;
+    static WakePluginAuthority plugin_authority;
+    play.local = &local;
+    play.plugin_authority = &plugin_authority;
+#endif
+
+    return play;
+}
+
 // One session with explicit options. Uses the title's window when one is open and then leaves it
 // open; the Escape menu's last row ends the session.
 static int run_session(int argc, char **argv)
@@ -2109,18 +2886,9 @@ static int run_session(int argc, char **argv)
     WakeLaunchResult launch = wake_launch_parse(&options, argc, argv);
     if (launch == WAKE_LAUNCH_ERROR || launch == WAKE_LAUNCH_HELP)
         return launch == WAKE_LAUNCH_ERROR ? 1 : 0;
-    if (launch == WAKE_LAUNCH_TRACE) {
-        if (!enter_world(options.world_id, NULL, NULL))
-            return 1;
-        // The trace option itself does not change the default itinerary.
-        if (options.harbour.options > 1 && !wake_world_saltvik(options.harbour.config)) {
-            fprintf(stderr, "Harbour trace requires a compatible Saltvik service.\n");
-            wake_world_leave();
-            return 1;
-        }
-        bool ok = wake_harbour_trace(&options.harbour, &wake_world()->life);
-        return wake_world_leave() && ok ? 0 : 1;
-    }
+    if (launch == WAKE_LAUNCH_TRACE)
+        return run_trace(&options);
+    session_verbose = options.verbose;
 
     // Static storage keeps the ~370 KB capture ring and the music player off Windows'
     // 1 MB main-thread stack. A title launch starts a fresh session each time.
@@ -2129,675 +2897,88 @@ static int run_session(int argc, char **argv)
     memset(&profile, 0, sizeof(profile));
     memset(&audio, 0, sizeof(audio));
     WakeControls controls = { 0 };
-    bool networked = false;
-#ifdef PROTEUS_BOAT_NET
-    WakeRoom *net = NULL;
-#endif
-    session_verbose = options.verbose;
-    if (options.pack_world) {
-        if (!enter_world(options.world_id, options.world_file, options.terrain))
-            return 1;
-        if (options.terrain)
-            fprintf(stderr, "Terrain overlay v%u: %s\n", wake_world()->terrain_version,
-                options.terrain);
-        options.location = &wake_world()->definition;
-        if ((options.harbour.options && !wake_world_saltvik(options.harbour.config))
-            || !wake_harbour_start(&options.harbour, &wake_world()->life)) {
-            fprintf(stderr, "Harbour inspection requires a compatible Saltvik service.\n");
-            wake_world_leave();
-            return 1;
-        }
-    }
-
     WakeDisplay display = {
         .width = 320, .height = 200, .ambient_occlusion = true, .minimap_mode = BOAT_MINIMAP_HIDDEN
     };
-    display.pixels = malloc(display.width * display.height * sizeof(*display.pixels));
-    if (!display.pixels) {
-        wake_world_leave();
-        return 1;
-    }
-    // Every location's physical resources: a joined room picks its own. Sessions, fleets and
-    // replay views borrow them until shutdown.
-    static BoatWorldResources worlds[BOAT_LOCATION_COUNT];
-    // A pack world stands in for the archipelago, whose own entry stays unready.
-    for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
-        if (!(options.pack_world && i == BOAT_LOCATION_ARCHIPELAGO)
-            && !boat_world_resources_init(&worlds[i], boat_location((BoatLocationId)i))) {
-            fprintf(
-                stderr, "Cannot prepare the %s world.\n", boat_location((BoatLocationId)i)->name);
-            while (i--)
-                boat_world_resources_destroy(&worlds[i]);
-            wake_world_leave();
-            free(display.pixels);
-            return 1;
-        }
-    const BoatWorldResources *resources
-        = options.pack_world ? &wake_world()->resources : &worlds[options.location->id];
-    // The mapped locations' scenery packs, which every view draws (the core uses only their
-    // compiled water).
-    if (!boat_asset_path(display.assets, sizeof(display.assets), "")
-        || !wake_assets_load_map(options.location, display.assets)) {
-        const char *failed = options.location->name;
-        for (int i = 0; scenery_ready(options.location) && i < BOAT_LOCATION_COUNT; ++i)
-            if (boat_location((BoatLocationId)i)->mapped
-                && !boat_scenery_of(boat_location((BoatLocationId)i)->map)) {
-                failed = boat_location((BoatLocationId)i)->name;
-                break;
-            }
-        fprintf(stderr, "Cannot load the %s scenery from %sgeometry/: %s.\n", failed,
-            display.assets, boat_scenery_cause_text(boat_scenery_last_cause()));
-        snprintf(session_failure, sizeof(session_failure), "Could not load the map. Try again.");
-        for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
-            boat_world_resources_destroy(&worlds[i]);
-        wake_world_leave();
-        free(display.pixels);
-        return 1;
-    }
-    display.cpu_view.daylight = options.daylight_phase;
-    display.cpu_view.hour = options.lighting_hour;
-    display.cpu_view.hour_set = options.lighting_hour_set;
-
-    display.cpu_mirror.view = display.cpu_view;
-    bool window_ready = false, window_owned = false;
     BoatSession session;
-    boat_session_init(&session, resources,
-        session_water(options.location, options.waves, options.current, options.crossing_wake,
-            options.player_wake));
-    session.runs.ghost_visible = true;
-    session.runs.export_path = options.export_path;
     ObjectStudy object_world = { 0 };
-    ObjectStudy *objects = options.wake_objects ? &object_world : NULL;
+    WakePlay play = bind_play(&options, &session, &object_world);
+
+    if (!prepare_worlds(&play, &display))
+        return 1;
     int result = 1;
-    bool plugin_active = false;
-    // Owns the revisions the session borrows, so it outlives the session (static, like WORLDS).
-    static WakePlugin plugin;
-    static WakeConsole console;
-    static WakeCommand command;
-    static WorkRequests work_requests;
-    wake_console_init(&console);
-    wake_command_init(&command, wake_console_print, wake_console_clear, console_save, &console);
-    report_generated_world(options.location, resources);
-    if (options.start_set || boat_generated_world(options.location->map)) {
-        BoatLaunch launch = { .position = { options.start.x, options.start.y },
-            .heading = options.start.z * BOAT_DEG2RAD };
-        if (options.start_name) {
-            const char *rejected = NULL;
-            if (!boat_world_launch(resources, options.start_name, &launch, &rejected)) {
-                snprintf(session_failure, sizeof(session_failure), "No start named \"%s\" in %s.",
-                    options.start_name, options.location->name);
-                fprintf(stderr, "%s\n", session_failure);
-                goto cleanup;
-            }
-            if (rejected)
-                fprintf(stderr, "Start \"%s\" is not clear water; launching from the spawn.\n",
-                    rejected);
-        }
-        if (options.start_set) {
-            // A generated world's reset returns here; the other locations keep the definition's.
-            if (boat_generated_world(options.location->map)) {
-                boat_session_set_launch(&session, launch.position, launch.heading);
-            } else {
-                session.boat.position = launch.position;
-                session.boat.heading = launch.heading;
-            }
-        }
-    }
-    if (options.plugin_path) {
-        if (!wake_plugin_open(&plugin, options.plugin_path, &session, wake_app_now())) {
-            snprintf(
-                session_failure, sizeof(session_failure), "%s", plugin.host.diagnostic.message);
-            goto cleanup;
-        }
-        plugin_active = true;
-    } else if (options.catalog) {
-        if (!wake_plugin_open_catalog(&plugin, options.catalog, &session)) {
-            snprintf(
-                session_failure, sizeof(session_failure), "%s", plugin.host.diagnostic.message);
-            goto cleanup;
-        }
-        plugin_active = true;
-    }
-    static WakeWork work;
-    if (options.work_mode
-        && !wake_work_open(&work, &session, &worlds[options.location->id],
-            boat_plugin_host_active(&plugin.host), session_failure, sizeof(session_failure)))
+    if (!init_session(&play) || !open_scenario(&play, &profile))
         goto cleanup;
-    if (options.work_mode) {
-        // The session clock keeps running and saving; only presentation yields to an explicit
-        // fixed daylight or hour option.
-        work.lighting_cycle = !options.daylight_set && !options.lighting_hour_set;
-        // Only interactive play reads or writes the game's data directory unasked; scripted runs
-        // use a save only when told which one (--save or --data-dir).
-        // A package from disk is under authoring and never touches the player's save unasked.
-        bool plain = !options.screenshot && !options.demo && !options.frame_limit
-            && !options.save_now && !options.plugin_path;
-        wake_work_save_open(
-            &work, &session, options.save_path, options.data_dir, plain, options.fresh_work);
-    }
-    work_requests = (WorkRequests) { &work, &session, &profile.lighting_review };
-    if (options.work_mode)
-        wake_command_work(&command, work_request, &work_requests);
     if (options.save_now) {
         // Test fixture: the scripted drive, then one save and exit.
-        bool ok
-            = wake_work_script(&work, &session, (uint64_t)round(options.time / BOAT_TICK_SECONDS))
-            && wake_work_save_now(&work);
+        bool ok = wake_work_script(
+                      play.work, &session, (uint64_t)round(options.time / BOAT_TICK_SECONDS))
+            && wake_work_save_now(play.work);
         result = ok ? 0 : 1;
         goto cleanup;
     }
-    // Reloading an authored plugin runs this program again. In a browser it has no path.
-    static char stage_executable[2048];
-    bool can_stage = boat_file_executable(stage_executable, sizeof(stage_executable));
-    if (!can_stage && options.plugin_path) {
-        fprintf(stderr, "Cannot find this program's own path.\n");
+
+    if (!configure_play(&play))
         goto cleanup;
-    }
-    if (plugin_active && can_stage)
-        plugin.stage_executable = stage_executable;
-    static WakeBridge bridge;
-    if (options.bridge_path && !wake_bridge_open(&bridge, options.bridge_path, wake_app_now()))
-        goto cleanup;
-    if (options.bridge_path) {
-        wake_bridge_commands(&bridge, &command);
-        wake_plugin_hold_saves(&plugin);
-    }
-    // An imported course package is still a time trial: use the same start, best-run path and
-    // practice latch as the bundled course.
-    if (plugin_active && plugin.host.kind == BOAT_PLUGIN_KIND_COURSE)
-        options.course = true;
-    if (options.course && options.demo_idle) {
-        fprintf(stderr, "--demo-idle cannot run a course package.\n");
-        goto cleanup;
-    }
-    if (options.course)
-        boat_session_start_course(&session);
-    else if (!options.connect_to && options.skin == BOAT_SKIN_EXPLORER)
-        session.handling = &boat_handling_explorer;
-    else if (!options.connect_to && options.skin == BOAT_SKIN_CABIN)
-        session.handling = &boat_handling_cabin;
-    else if (!options.connect_to && options.skin == BOAT_SKIN_GRODAN)
-        session.handling = &boat_handling_grodan;
-    if (objects)
-        object_study_reset(
-            objects, &session, options.object_crossing, options.object_life, options.object_height);
-    // A replay or ghost is recorded against one exact course; only the standard course
-    // may be replayed while other course packages remain playable.
-    if ((options.replay_path || options.ghost_path)
-        && (!session.course_definition
-            || boat_course_digest(session.course_definition) != BOAT_COURSE_STANDARD_DIGEST)) {
-        fprintf(stderr, "--replay and --ghost need the standard time-trial course.\n");
-        goto cleanup;
-    }
 #ifdef PROTEUS_BOAT_NET
-    if (options.host_mode
-        && !net_host_start(
-            &net_host, &options.host_options, wake_room.failure, sizeof(wake_room.failure))) {
-        fprintf(stderr, "%s\n", wake_room.failure);
+    if (!connect_room(&play))
         goto cleanup;
-    }
-    if (options.connect_to) {
-        if (!wake_room_connect(&wake_room, options.connect_to, options.net_name, options.net_token,
-                worlds, &session))
-            goto cleanup;
-        net = &wake_room;
-        networked = true;
-        options.location = session.world.definition;
-        options.waves = wake_room.client.accept.waves;
-        options.camera_default.distance = options.location->camera_distance;
-        options.camera_default.height = BOAT_CAMERA_HEIGHT;
-        if (!options.camera_distance_set)
-            options.camera_settings.distance = options.camera_default.distance;
-        if (!options.camera_height_set)
-            options.camera_settings.height = options.camera_default.height;
-    }
 #endif
-    if (options.replay_path) {
-        if (!boat_replay_load(&session.runs.last, options.replay_path)
-            || (options.waves && !session.runs.last.waves)) {
-            fprintf(stderr, "Invalid or incompatible course replay: %s\n", options.replay_path);
-            goto cleanup;
-        }
-        options.waves = session.runs.last.waves;
-        session.world.water = session_water(options.location, options.waves, options.current,
-            options.crossing_wake, options.player_wake);
-    }
-    if (options.course) {
-        select_course_best(&session, options.data_dir, options.waves);
-        if (options.ghost_path
-            && (!boat_replay_load(&session.runs.reference, options.ghost_path)
-                || session.runs.reference.waves != options.waves)) {
-            fprintf(stderr, "Invalid or incompatible course ghost: %s\n", options.ghost_path);
-            goto cleanup;
-        }
-        boat_replay_runs_reset(&session.runs);
-        if (options.replay_path)
-            boat_replay_play(&session.runs, &session.runs.last);
-    }
-    if (options.location->mapped
-        && !boat_map_water(&session.world.resources->map, session.boat.position, 2.5f)) {
-        fprintf(stderr, "Map spawn is not navigable.\n");
+    if (!prepare_runs(&play))
         goto cleanup;
+#ifdef PROTEUS_BOAT_NET
+    if (!configure_local(&play))
+        goto cleanup;
+#endif
+
+    WakeScene scene = { 0 };
+    if (!prepare_scene(&play, &scene))
+        goto cleanup;
+    if (!options.gpu_enabled) {
+        if (!boat_draw_with_ghost(&display.renderer, &display.cpu_view, display.pixels,
+                display.width, display.height, scene.view, scene.presentation, scene.world,
+                options.camera_settings, scene.ghost_view, scene.ghost_view_flag,
+                scene.ghost_opacity))
+            goto cleanup;
+        if (options.screenshot) {
+            result = boat_image_write_png_rgba(options.screenshot, display.width, display.height,
+                         (const uint8_t *)display.pixels)
+                ? 0
+                : 1;
+            goto cleanup;
+        }
     }
 
-    WakePlay play = { .session = &session,
-        .options = &options,
-        .objects = objects,
-        .work = &work,
-        .plugin = &plugin,
-        .plugin_active = plugin_active,
-        .bridge = &bridge,
-        .console = &console,
-        .command = &command,
-        .networked = networked };
-#ifdef PROTEUS_BOAT_NET
-    // AR6 (L0), L6, L2, L1 and L1b: plain free boating, the time trial (bundled or a course
-    // package), voyages and tours with or without an objective, and `--plugin` authoring of each,
-    // live, scripted (`--demo`) or captured, run as a local authority and client. The working
-    // harbour, rooms, replay viewing and the developer studies keep the direct path until their
-    // ledger rows migrate them.
-    static WakeLocal local;
-    static const BoatLocalScript idle_script = { NULL, idle_demo_input };
-    uint64_t clock_tick = (uint64_t)llround(options.clock_seconds * BOAT_TICK_HZ);
-    local.start_tick = clock_tick;
-    (void)clock_tick;
-    local.script = options.demo_idle ? &idle_script : NULL;
-    // L1b: the plugin's objective and commits run on the local authority while it is active.
-    static WakePluginAuthority plugin_authority;
-    static LocalAuthority local_authority;
-    local_authority = (LocalAuthority) { &local, objects };
-    plugin_authority = (WakePluginAuthority) {
-        .context = &local_authority,
-        .commit = local_commit,
-        .inspect = local_inspect,
-        .cancel = local_cancel,
-    };
-
-    play.local = &local;
-    play.plugin_authority = &plugin_authority;
-    play.worlds = worlds;
-    play.net = net;
-    if (options.clock_set) {
-        if (!local_eligible(&play)) {
-            fprintf(stderr, "--clock needs a solo free boating or voyage session.\n");
-            goto cleanup;
-        }
-        boat_session_set_tick(&session, clock_tick);
-    }
-#endif
-    // A neutral review starts looking along the placed hull immediately, including tick zero.
-    if (options.demo_idle)
-        session.presentation.camera_heading = session.boat.heading;
-    // A replay is viewed in its own recorded water, never by writing into the live session.
-    WakeScene scene
-        = { .view = &scene.live, .presentation = &session.presentation, .world = &session.world };
-    scene.archipelago_cycle = boat_generated_world(options.location->map) && !options.daylight_set
-        && !options.lighting_hour_set && !options.work_mode && !options.course;
-    if (options.screenshot && session.runs.playing) {
-        boat_replay_sample(
-            session.runs.playing, options.time, &scene.playback, &scene.playback_presentation);
-        boat_replay_animate_flag(session.runs.playing, &scene.playback, &scene.playback_flag,
-            &scene.playback_presentation.flag);
-        boat_world_init(&scene.playback_world, session.world.resources,
-            boat_replay_water(session.runs.playing));
-        scene.view = &scene.playback;
-        scene.presentation = &scene.playback_presentation;
-        scene.world = &scene.playback_world;
-    } else if (options.screenshot && options.work_mode) {
-        // The scripted work drive: idle at the berth, and the landing delivery after 10 s.
-        if (!wake_work_script(&work, &session, (uint64_t)round(options.time / BOAT_TICK_SECONDS))) {
-            fprintf(stderr, "The scripted landing delivery did not complete.\n");
-            goto cleanup;
-        }
-        // L3: the capture presents the local authority's checkpoint of the scripted session.
-        if (!wake_work_start(&work, &session, 0)) {
-            fprintf(stderr, "Working harbour could not start: %s.\n", work.local.failure);
-            goto cleanup;
-        }
-    } else if (options.screenshot) {
-        bool scripted_local = false;
-#ifdef PROTEUS_BOAT_NET
-        // L6: the capture's scripted drive runs through the local session on virtual time.
-        scripted_local = local_eligible(&play);
-        if (scripted_local) {
-            local_plugin(&local, &plugin, plugin_active);
-            if (plugin_active)
-                wake_plugin_attach(&plugin, &plugin_authority);
-        }
-        if (scripted_local
-            && (!wake_local_open(&local, &session, objects, worlds, 0)
-                || !wake_local_scripted_drive(&local, &session, objects,
-                    clock_tick + (uint64_t)round(options.time / BOAT_TICK_SECONDS)))) {
-            fprintf(stderr, "Single player could not start: %s.\n", local.local.failure);
-            goto cleanup;
-        }
-        if (scripted_local)
-            local_view(&plugin_authority, &local);
-#endif
-        for (int tick = 0; !scripted_local && tick < (int)round(options.time / BOAT_TICK_SECONDS);
-            ++tick) {
-            if (plugin_active)
-                wake_plugin_before_tick(&plugin);
-            if (options.demo_idle)
-                timed_boat_step(&session, (BoatInput) { 0 }, NULL, objects);
-            else
-                demo_step(&session, tick, NULL, objects);
-            if (plugin_active)
-                wake_plugin_after_tick(&plugin, &session);
-        }
-    }
-    scene.live = boat_session_view(&session);
-    scene.live.saltvik = wake_harbour_view(&options.harbour, scene.live.time);
-    if (options.verbose && options.screenshot && options.harbour.inspect)
-        wake_harbour_report(scene.live.saltvik);
-    scene.live.skin = options.skin;
-    if (options.work_mode)
-        scene.live.props = wake_work_props(&work);
-    else if (scene.archipelago_cycle) {
-        scene.archipelago_light = boat_archipelago_lighting(scene.live.time);
-        scene.live.props = &scene.archipelago_light;
-    }
-    if (scene.view == &scene.playback)
-        scene.playback.skin = options.skin;
-    if (options.verbose && options.screenshot && options.pack_world)
-        report_world_shot(scene.view, scene.presentation, scene.world, options.camera_settings);
-    // Course attempts record from here on; screenshots above never save a run.
-    session.record_runs = options.course;
-    if (objects && objects->crossing) {
-        scene.other
-            = (BoatViewState) { .boat = *object_study_other(objects), .time = scene.live.time };
-        scene.ghost_view = &scene.other;
-        scene.ghost_view_flag = &objects->other_presentation.flag;
-        scene.ghost_opacity = 1;
-    }
-    if (options.course && !session.runs.playing && session.runs.opponent.complete
-        && boat_replay_sample(
-            &session.runs.opponent, scene.view->course.elapsed, &scene.ghost, NULL)) {
-        boat_replay_animate_flag(
-            &session.runs.opponent, &scene.ghost, &scene.ghost_flag, &scene.ghost_cloth);
-        scene.ghost_view = &scene.ghost;
-        scene.ghost_view_flag = &scene.ghost_cloth;
-        scene.ghost_opacity = .5f;
-    }
-    if (!options.gpu_enabled
-        && !boat_draw_with_ghost(&display.renderer, &display.cpu_view, display.pixels,
-            display.width, display.height, scene.view, scene.presentation, scene.world,
-            options.camera_settings, scene.ghost_view, scene.ghost_view_flag, scene.ghost_opacity))
+    if (!open_renderer(&options, &display))
         goto cleanup;
-    if (options.screenshot && !options.gpu_enabled) {
-        result = boat_image_write_png_rgba(options.screenshot, display.width, display.height,
-                     (const uint8_t *)display.pixels)
-            ? 0
-            : 1;
+    if (options.screenshot) {
+        result = capture_gpu(&options, &display, &scene) ? 0 : 1;
         goto cleanup;
     }
-
-    display.hidden = options.screenshot || (options.performance_report && !options.visible_report);
-    char sdl_error[256] = "";
-    if (!app_host) {
-        int window_scale = boat_resolution_window_scale(options.resolution);
-        app_host = wake_sdl_host_open(display.width * window_scale, display.height * window_scale,
-            display.hidden, sdl_error, sizeof(sdl_error));
-        if (!app_host) {
-            report_no_gpu(sdl_error);
-            goto cleanup;
-        }
-        window_owned = true;
-        app_window = (WakeWindow) { 0 };
-    }
-    app_window.unattended = display.hidden || options.frame_limit > 0;
-    display.nordic_water = options.gpu_enabled && options.water_style != WATER_CLASSIC
-        && wake_supports_nordic(options.location, options.pack_world);
-    display.nordic_mapped = display.nordic_water && options.location->mapped;
-    if (touch_screen && options.gpu_enabled && !display.hidden) {
-        wake_window_attach(app_host);
-        wake_window_refresh(&app_window);
-        wake_touch_frame(app_window.width, app_window.height, &display.width, &display.height);
-    }
-    WakeSdlConfig sdl_config = {
-        .logical_width = display.width,
-        .logical_height = display.height,
-        .cpu = !options.gpu_enabled,
-        .resolution = options.resolution,
-        .gpu_aa = options.gpu_aa,
-        .hdr = options.hdr,
-        .nordic = display.nordic_water,
-        .nordic_options = { (float)options.nordic.value[NORDIC_RIPPLES],
-            (float)options.nordic.value[NORDIC_GLINTS], (float)options.nordic.value[NORDIC_COLOUR],
-            (float)options.nordic.value[NORDIC_STEPPING] },
-        .daylight = options.daylight_phase,
-        .hour = options.lighting_hour,
-        .hour_set = options.lighting_hour_set,
-    };
-    display.sdl = wake_sdl_renderer_create(app_host, &sdl_config, sdl_error, sizeof(sdl_error));
-    if (!display.sdl) {
-        fprintf(stderr, "Could not initialize GPU boating resources: %s\n", sdl_error);
+    if (!prepare_window(&options, &display))
         goto cleanup;
-    }
-    if (options.verbose) { // The Linux smoke checks match this line (tests/lint/check_wayland.sh).
-        char device[300];
-        wake_sdl_renderer_device(display.sdl, device, sizeof(device));
-        fprintf(stderr, "Window: SDL %s, %s\n", proteus_sdl_video_driver(), device);
-    }
-    wake_sdl_renderer_set_far_detail(display.sdl, options.far_detail);
-    if (options.screenshot && options.gpu_enabled) {
-        // The window loop sizes the scene each frame; a capture has no loop.
-        if (apply_screen_layout(display.sdl,
-                boat_screen_metrics(options.resolution, display.width, display.height,
-                    display.width * boat_resolution_window_scale(options.resolution),
-                    display.height * boat_resolution_window_scale(options.resolution)),
-                display.nordic_water, display.nordic_mapped,
-                options.nordic.value[NORDIC_REFLECTIONS])
-            && wake_sdl_host_begin_frame(app_host)
-            && wake_sdl_renderer_draw_scene(display.sdl, scene.view, scene.presentation,
-                scene.world, options.camera_settings, NULL, scene.ghost_view, scene.ghost_view_flag,
-                scene.ghost_opacity, false)
-            && wake_sdl_renderer_compose_screenshot(display.sdl, letterbox)
-            && wake_sdl_host_end_capture(app_host, options.screenshot))
-            result = 0;
-        goto cleanup;
-    }
-    wake_window_attach(app_host);
-    wake_console_use_fonts(&app_host->fonts);
-    (void)proteus_sdl_shell_set_min_size(&app_host->shell, display.width, display.height);
-    window_ready = true;
-    wake_window_refresh(&app_window);
-    display.vsync = options.fps == BOAT_FPS_SYNC;
-    if (!wake_sdl_host_set_vsync(app_host, display.vsync && !display.hidden))
-        goto cleanup;
-    if (display.vsync && !(window_owned && display.hidden))
-        frame_pacer_init_vsync(&display.pacer, app_window.refresh_rate);
-    else if (display.vsync)
-        frame_pacer_init(&display.pacer, FRAME_PACER_HZ); // A hidden window has no display sync.
-    else
-        frame_pacer_init(&display.pacer,
-            options.fps == BOAT_FPS_60        ? 60
-                : options.fps == BOAT_FPS_120 ? 120
-                                              : 0);
-    display.paced_refresh_rate = app_window.refresh_rate;
-    frame_pacer_init(&display.minimized_pacer, FRAME_PACER_HZ);
-    if (boat_minimap_init(&display.minimap, options.location)
-        && !wake_sdl_renderer_init_minimap(display.sdl, &display.minimap))
-        goto cleanup;
-    if (!session_no_audio)
-        wake_sound_open(&audio.sound, BOAT_ENGINE_DEFAULT);
-    if (session_verbose)
-        fprintf(stderr, "Audio driver: %s\n",
-            audio.sound.device.driver ? audio.sound.device.driver : "none");
-    if (radio_mode == RADIO_VOICE && audio.sound.device.device)
-        audio.radio.audio = boat_radio_audio_open(&audio.sound.device);
-    wake_music_init(&audio.music, &audio.sound.device, options.soundtrack, session_no_audio);
-    // A room's cue may be any local package: the working directory's, else the bundled ones.
-    char music_plugins[4096] = "plugins";
-    if (!boat_file_directory_exists(music_plugins))
-        (void)boat_asset_path(music_plugins, sizeof(music_plugins), "plugins");
-    boat_music_catalog_init(&audio.catalog,
-        &(BoatMusicCatalogConfig) {
-            .plugins_dir = music_plugins,
-            .bundled = boat_plugin_catalog_table,
-            .bundled_count = boat_plugin_catalog_count,
-        });
-#ifdef PROTEUS_BOAT_NET
-    sync_room_music(&audio.music, &audio.catalog, net, &audio.room_music, &audio.room_revision,
-        &audio.room_digest);
-#endif
-    audio.plugin_epoch = plugin_active ? plugin.host.epoch : 0;
-    audio.plugin_number = plugin_active && boat_plugin_host_active(&plugin.host)
-        ? boat_plugin_host_active(&plugin.host)->number
-        : 0;
-    audio.plugin_requests = plugin_active ? plugin.requests : 0;
-    audio.objective_tick = -1;
-    if (plugin_active) {
-        const BoatPluginRevision *active_rev = boat_plugin_host_active(&plugin.host);
-        wake_music_set_session_music(&audio.music,
-            active_rev && active_rev->has_music ? active_rev->music : NULL, plugin.host.epoch,
-            false);
-    } else if (options.pack_world) {
-        audio.world_music = load_music(wake_world_music());
-        if (audio.world_music)
-            wake_music_set_session_music(&audio.music, audio.world_music, 1, false);
-    }
-    if (options.soundtrack != BOAT_MUSIC_OFF && audio.sound.device.device) {
-        audio.default_music = load_music(boat_music(options.soundtrack)->package);
-        if (!audio.default_music && options.soundtrack != BOAT_MUSIC_AUTO)
-            audio.default_music = load_music(boat_music(BOAT_MUSIC_AUTO)->package);
-        wake_music_set_default_music(&audio.music, audio.default_music);
-    }
-    controls.menu = (BoatMenu) { .can_leave = true,
-        .return_label = options.work_mode ? "RETURN CRATE" : NULL,
-        .reset_hint = options.work_mode ? "STARTS THE JOB OVER; THE SAVE FOLLOWS" : NULL,
-        .reset_label = options.work_mode ? "RESTART JOB"
-            : networked                  ? "REQUEST RESET"
-            : options.course             ? "RESTART RUN"
-            : session.voyage.route       ? "RECOVER BOAT"
-                                         : "RESET BOAT",
-        .leave_label = options.host_mode ? "CLOSE ROOM"
-            : networked                  ? "LEAVE ROOM"
-            : window_owned               ? "QUIT"
-                                         : "BACK TO TITLE",
-        .room_hint = options.host_mode ? "YOU HOST: CLOSING ENDS THE ROOM" : NULL };
-    controls.mouse_wheel = session.boat.wheel;
-
+    open_audio(&play, &audio);
+    prepare_controls(&play, &controls, &display);
     profile.size = (VirtualSize) { display.width, display.height };
     profile.previous_start = -1;
     profile.segment_map = -1;
     wake_sdl_renderer_device(display.sdl, profile.device, sizeof(profile.device));
-    result = 0;
-    if (options.work_mode) {
-        wake_work_autosave(&work, true);
-        // L3: a capture's work session already started (after its scripted drive).
-        if (!work.local.running && !wake_work_start(&work, &session, wake_app_now())) {
-            snprintf(session_failure, sizeof(session_failure),
-                "Working harbour could not start: %s.", work.local.failure);
-            fprintf(stderr, "%s\n", session_failure);
-            result = 1;
-            goto cleanup;
-        }
-    }
-#ifdef PROTEUS_BOAT_NET
-    // A capture's local session already ran its scripted drive (L6).
-    if (!local.active && local_eligible(&play)) {
-        local_plugin(&local, &plugin, plugin_active);
-        if (plugin_active)
-            wake_plugin_attach(&plugin, &plugin_authority);
-        if (!wake_local_open(&local, &session, objects, worlds, wake_app_now())) {
-            snprintf(session_failure, sizeof(session_failure), "Single player could not start: %s.",
-                local.local.failure);
-            fprintf(stderr, "%s\n", session_failure);
-            result = 1;
-            goto cleanup;
-        }
-    }
-#endif
 
+    if (!start_simulation(&play))
+        goto cleanup;
     result = run_frames(&play, &controls, &display, &audio, &profile, &scene);
-    if (options.work_mode) {
-        wake_work_save_leave(&work); // Quitting, closing the window or returning to the title.
-        wake_work_stop(&work);
-    }
-    if (options.performance_report) {
-        if (!options.performance_capture || !profile.capture.count) {
-            fprintf(stderr, "No performance samples were captured; the report was not written.\n");
-            result = 1;
-        } else if (!export_performance(
-                       &profile.capture, &profile.info, options.performance_report, NULL, 0)) {
-            result = 1;
-        }
-    }
+
+    if (!finish_frames(&play, &profile))
+        result = 1;
+
 cleanup:
-    wake_work_stop(&work); // Idempotent; the window loop's exit already stopped it.
-#ifdef PROTEUS_BOAT_NET
-    if (local.local.stats.frames)
-        fprintf(stdout,
-            "Local session: generation %u, %llu ticks in %llu chunks (at most %u per frame), "
-            "%llu restarts\n",
-            (unsigned)local.local.generation, (unsigned long long)local.local.stats.ticks,
-            (unsigned long long)local.local.stats.chunks, local.local.stats.max_chunks,
-            (unsigned long long)local.local.stats.restarts);
-    wake_local_close(&local);
-    if (plugin.authority)
-        wake_plugin_attach(&plugin, NULL);
-    local.local.stats = (BoatLocalStats) { 0 };
-#endif
-    if (profile.lighting_review.state && !wake_lighting_review_end(&profile.lighting_review))
+    if (!stop_simulation(&play, &profile))
         result = 1;
-    session_mouse_steering = options.mouse_steering;
-    if (objects) {
-        const BoatWakeObjects *pool = object_study_wakes(objects);
-        fprintf(stdout,
-            "Wake objects: %llu ticks; %u live (peak %u / %d); %llu emitted, "
-            "%llu expired; %zu bytes; lifetime %u ticks, crest %.2f m\n",
-            (unsigned long long)pool->tick, pool->live, pool->peak_live, BOAT_OBJECT_CAPACITY,
-            (unsigned long long)pool->emitted, (unsigned long long)pool->expired, sizeof(*pool),
-            options.object_life, options.object_height);
-    }
-    boat_radio_audio_close(audio.radio.audio);
-    wake_music_close(&audio.music);
-    boat_plugin_music_release(audio.default_music);
-    audio.default_music = NULL;
-    boat_plugin_music_release(audio.world_music);
-    audio.world_music = NULL;
-    boat_plugin_music_release(audio.room_music);
-    audio.room_music = NULL;
-    boat_music_catalog_destroy(&audio.catalog);
-    wake_sound_close(&audio.sound);
-#ifdef PROTEUS_BOAT_NET
-    if (net)
-        wake_room_close(net);
-    net_host_stop(&net_host); // After leaving, so the room says goodbye to the others only.
-#endif
-    if (options.bridge_path)
-        wake_bridge_close(&bridge);
-    if (plugin_active) {
-        wake_plugin_close(&plugin, &session);
-        boat_plugin_host_destroy(&plugin.host);
-    }
-    boat_session_flush(&session);
-    boat_session_destroy(&session);
-    app_window.text_input = false;
-    if (window_ready) {
-        wake_mouse_capture(&app_window, false, controls.mouse_captured);
-        wake_console_use_fonts(NULL);
-    }
-    wake_sdl_renderer_destroy(display.sdl);
-    if (window_owned) {
-        wake_window_attach(NULL);
-        wake_sdl_host_close(app_host);
-        app_host = NULL;
-    } else if (app_host)
-        (void)wake_sdl_host_set_vsync(app_host, true); // The title always follows the display.
-    wake_cpu_mirror_destroy(&display.cpu_mirror);
-    boat_minimap_destroy(&display.minimap);
-    boat_cpu_view_destroy(&display.cpu_view);
-    for (int i = 0; i < BOAT_LOCATION_COUNT; ++i)
-        boat_world_resources_destroy(&worlds[i]);
-    if (!wake_world_leave()) // After every session, view and chart of it; reports the bug.
+    close_audio(&audio);
+    close_session(&play);
+    close_display(&display, &controls);
+    if (!release_worlds(&play, &display))
         result = 1;
-    if (!boat_scenery_unload()) // After every view that borrowed it.
-        fprintf(stderr, "Scenery release refused: %s.\n",
-            boat_scenery_cause_text(boat_scenery_last_cause()));
-    renderer3d_destroy(&display.renderer);
-    free(display.pixels);
     return result;
 }
 
