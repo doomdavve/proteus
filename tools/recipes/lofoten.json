@@ -2,6 +2,7 @@
   "name": "lofoten",
   "version": 1,
   "seed": 22,
+  "layout": "lofoten-layout.json",
   "saltvik": true,
   "homestead": true,
   "ocean": true,

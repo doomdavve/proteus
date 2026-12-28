@@ -19,7 +19,6 @@ import hashlib
 import json
 import math
 import time
-import random
 import shutil
 import struct
 from pathlib import Path
@@ -62,21 +61,7 @@ NAMES = {
 # 100 m fade beyond) that keep the atlas's gentle shelf.
 RELIEF_KEEP = {'village': 75, 'marina': 70, 'fishing': 80, 'boathouse': 45}
 DOME_M, TOP_M, SHOULDER_M = 32.0, 64.0, 8.0
-# (hull, trim) choices per berth recipe: white and coloured leisure hulls, dark work hulls.
-HULLS = {
-    'SKIFF': [((196, 62, 46), (232, 224, 200)), ((58, 104, 96), (226, 214, 180)), ((218, 210, 186), (60, 70, 82))],
-    'RUNABOUT': [((181, 66, 49), (234, 222, 190)), ((232, 230, 222), (40, 80, 120)), ((52, 82, 118), (232, 224, 200))],
-    'SAILBOAT': [((236, 234, 226), (45, 72, 109)), ((226, 222, 208), (150, 52, 44)), ((44, 70, 104), (232, 226, 206))],
-    'SAILBOAT_7M': [((229, 223, 203), (75, 117, 108)), ((236, 234, 226), (160, 56, 46)), ((226, 218, 190), (48, 76, 110))],
-    'CRUISER': [((238, 236, 228), (42, 82, 113)), ((232, 226, 208), (120, 40, 34)), ((214, 218, 220), (60, 70, 76))],
-    'SPEEDBOAT': [((225, 228, 221), (203, 62, 40)), ((40, 62, 92), (230, 230, 222))],
-    'WORKBOAT': [((43, 83, 90), (222, 158, 58)), ((120, 52, 44), (214, 206, 180)), ((70, 76, 80), (222, 158, 58))],
-}
 ARRIVAL_M = {'village': 75, 'marina': 70, 'fishing': 70, 'boathouse': 60}
-# G4a: the scene holds BOAT_SCENE_BERTHS hulls, enough for every site, so seeds beyond the pilot no
-# longer share a smaller cap by role; an empty dict still selects their turned docks.
-FAIR_BERTHS = {}
-PILOT_SEED = 5                          # the accepted G1b pilot: its settlement layout is kept as it was
 WANTED = {'village': 3, 'marina': 2, 'fishing': 2, 'boathouse': 2}
 
 
@@ -187,16 +172,6 @@ class AtlasWorld(gen.World):
     def field(self, x, z):
         # Half a millimetre below the integer field keeps a zero sample off the contour.
         return (self.sample(self.elev, x, z) - 0.5) / 1000.0, 0
-
-    def vnoise(self, tag, x, y):
-        """Smooth value noise in 0..1 on an integer lattice (x, y in lattice units)."""
-        ix, iy = math.floor(x), math.floor(y)
-        tx, ty = x - ix, y - iy
-        tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
-        def h(i, j):
-            return (atlas.hash32(self.seed * 977 + tag, i & 0xFFFFF, j & 0xFFFFF) & 0xFFFF) / 65535.0
-        return ((h(ix, iy) * (1 - tx) + h(ix + 1, iy) * tx) * (1 - ty)
-                + (h(ix, iy + 1) * (1 - tx) + h(ix + 1, iy + 1) * tx) * ty)
 
     def shaped_heights(self):
         """The height of every atlas cell above the sea, with hills added on land (terrain_atlas.h).
@@ -336,13 +311,12 @@ class AtlasWorld(gen.World):
 
     def plan_dressing(self):
         """Plan the settlements from the continuous field; their docks are cut from the water."""
-        self.planner = settle.plan(self, NAMES, routes=self.coarse_routes(), exclude=self.exclude,
-                                    limits=None if self.seed == PILOT_SEED else FAIR_BERTHS,
-                                    quota={'boathouse': max(5, settle.QUOTA['boathouse'] - self.trim)})
-        for plan in self.planner.plans:
-            if self.is_saltvik(plan):
-                saltvik.hillside(self.planner, plan)
-        if self.recipe is not None and self.recipe.homestead:
+        recipe = self.recipe
+        self.planner = settle.plan(self, NAMES, self.coarse_routes(), self.exclude,
+                                   {'boathouse': max(5, settle.QUOTA['boathouse'] - self.trim)},
+                                   layout=recipe and recipe.layout and world_recipe.LAYOUTS / recipe.layout,
+                                   hillside=recipe is not None and recipe.saltvik)
+        if recipe is not None and recipe.homestead:
             lofoten_homestead.reserve(self)
         self.docks.extend(self.planner.docks)
 
@@ -420,7 +394,7 @@ class AtlasWorld(gen.World):
     def deck_sea(self):
         """The water cut away for the open docks, as render-only triangles in mesh coordinates.
         Navigation and collision keep the cut."""
-        rects = [self.planner.dock_rect(*d) for d in self.open_docks()]
+        rects = [settle.dock_rect(*d) for d in self.open_docks()]
         out = []
         for triangle in self.pier_water:
             x, z = (sum(p[axis] for p in triangle) / 3 for axis in (0, 2))
@@ -462,31 +436,16 @@ class AtlasWorld(gen.World):
 
     def draw_boulders(self):
         """The recipe's rocks at the waterline (TW4a-2), after everything else and never past the
-        triangle target: when they would not fit, every k-th is left out so the spread stays even."""
-        settings = self.recipe.boulders
-        P = self.planner
-        blocked = world_boulders.Blocked([rect for rect, _ in P.obstacles],
-                                         [ab for plan in P.plans for ab in plan.paths])
-        rng = random.Random(f'{self.recipe.name}/{self.seed}/boulders')
+        triangle target: when they would not fit, some are left out evenly."""
         self.uncut_terrain()               # gathered the segments
-        # Boulder beaches and bare stretches, about 150 m across: 0.1 to 3 clusters per every_m.
-        density = lambda x, z: 0.1 + 2.9 * settle.smoothstep(
-            (self.vnoise(53, x / 150.0, z / 150.0) - 0.35) / 0.4)
-        rocks = world_boulders.place(self.geography_cache['shore_segments'], settings, rng, blocked,
-                                     density)
-        meshes = [world_boulders.faces(rock, settings.rgb, settings.tone) for rock in rocks]
-        need = sum(len(m) for m in meshes)
-        room = max(0, TRIANGLE_TARGET - len(self.triangles))
-        kept = meshes
-        if need > room:
-            ratio = room / need
-            kept = [m for i, m in enumerate(meshes) if math.floor((i + 1) * ratio) > math.floor(i * ratio)]
         first = len(self.triangles)
-        for mesh in kept:
-            for points, colour in mesh:
-                self.tri(points, colour)
-        self.boulder_counts = {"placed": len(rocks), "drawn": len(kept),
-                               "triangles": len(self.triangles) - first}
+        placed, drawn, faces = world_boulders.scatter(
+            self.recipe.boulders, self.seed, self.geography_cache['shore_segments'],
+            self.planner.footprints(), [ab for plan in self.planner.plans for ab in plan.paths],
+            max(0, TRIANGLE_TARGET - first))
+        for points, colour in faces:
+            self.tri(points, colour)
+        self.boulder_counts = {"placed": placed, "drawn": drawn, "triangles": len(self.triangles) - first}
 
     def validate(self):
         """Check the water of the mesh and find its shore edges and bodies. The atlas may hold lakes
@@ -550,14 +509,12 @@ class AtlasWorld(gen.World):
                 # them and check again; seeds that validate first time keep every triangle.
                 self.drop_slivers()
                 self.validate()
-            if self.seed != PILOT_SEED:
-                # A sliver of a few mm2 passes the checks above but is exactly zero once water.h
-                # is written as 32-bit floats (seed 107): beyond the pilot, drop those too. The
-                # pilot's bake stays byte-identical.
-                before = self.water_count
-                self.drop_slivers(float32=True)
-                if self.water_count != before:
-                    self.validate()
+            # A sliver of a few mm2 passes the checks above but is exactly zero once water.h
+            # is written as 32-bit floats (seed 107).
+            before = self.water_count
+            self.drop_slivers(float32=True)
+            if self.water_count != before:
+                self.validate()
         with DIAG.stage('sites'):
             self.sites_report = self.place_sites()
             self.spawn_problem = None
@@ -700,10 +657,8 @@ class AtlasWorld(gen.World):
             "spawn_place": {"role": P.spawn['role'], "rank": P.spawn['rank'],
                             "docks_squeeze_route": P.spawn['blocks']},
             "wharf_cut": "ribbon" if self.ribbon else "rectangles",
-            "curved_wharves": sum(1 for p in P.plans if p.role in ('marina', 'fishing')
-                                  and getattr(p, 'curved', False)),
-            "frames": [dict(site=p.name, role=p.role, **p.notes['wharf']) for p in P.plans
-                       if 'wharf' in p.notes],
+            "curved_wharves": sum(1 for p in P.plans if p.wharf and p.wharf['curved_fit']),
+            "frames": [dict(site=p.name, role=p.role, **p.wharf) for p in P.plans if p.wharf],
             "houses_per_village": {p.name: len(p.houses) for p in roles['village']},
             "caps": {"berths": {"used": len(berths), "cap": settle.BERTH_CAP,
                                 "sites_without_berths": [p.name for p in P.plans if not p.berths]},
@@ -712,22 +667,18 @@ class AtlasWorld(gen.World):
                      "triangles": {"used": len(self.triangles), "budget": world_pack.TRIANGLES},
                      "note": "berths bind first: sites past the 32-hull scene definition keep "
                              "their quays and fingers but carry no moored boats"},
-            "routes_checked": P.routes.count}
+            "routes_checked": len(P.routes)}
 
     def berth_records(self):
         """Stable berth table: id, recipe, pose, mooring, ties, colours; visitors first per site."""
         out = []
         for plan in self.planner.plans:
-            rng = random.Random(self.seed * 101 + len(out))
             slug = plan.name.lower()
             visits = 0
             for n, b in enumerate(sorted(plan.berths, key=lambda b: (not b['visitor'], b['recipe'] != 'WORKBOAT'))):
                 recipe = b['recipe']
                 visits += bool(b['visitor'])
-                if plan.role == 'fishing' and recipe == 'WORKBOAT':
-                    hull, trim = (203, 151, 53), (70, 62, 45)
-                else:
-                    hull, trim = rng.choice(HULLS[recipe])
+                hull, trim = b['paint']
                 out.append(dict(id=(f"{slug}_visit" if visits == 1 else f"{slug}_dock") if b['visitor']
                                 else f"{slug}_{n:02d}",
                                 site=plan.name, recipe=recipe, x=b['x'], z=b['z'], heading=b['heading'],
@@ -872,7 +823,7 @@ class AtlasWorld(gen.World):
                 self.voyage[key] = [c for c in self.voyage[key] if c in kept]
             for plan in self.planner.plans:
                 if self.is_saltvik(plan):
-                    nearest = saltvik.fishing_run(plan, self.planner.routes, berths, self.voyage,
+                    nearest = saltvik.fishing_run(plan, self.planner, berths, self.voyage,
                                                   services, period, runs)
                     if nearest[0] < least[0]:
                         least = nearest

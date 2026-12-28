@@ -23,10 +23,9 @@ def house():
 def reserve(world):
     """Cut the jetty from the water and keep boulders off it. No berths, voyages or places."""
     planner = world.planner
-    rect = planner.dock_rect(*JETTY)
-    assert not planner.routes.blocked([JETTY]), 'the homestead jetty blocks a route'
+    assert not planner.blocked([JETTY]), 'the homestead jetty blocks a route'
     planner.docks.append(JETTY)
-    planner.obstacles += [(rect, 'dock:homestead'), (house()['rect'], 'house')]
+    planner.keep_out += [settle.dock_rect(*JETTY), house()['rect']]
 
 
 def draw(world):

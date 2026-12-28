@@ -1,10 +1,9 @@
 """Lofoten fishing village details. All geometry stays on the planned parcels and docks."""
 import math
-import random
 
 import archipelago_fleet as fleet
 import archipelago_voyages as V
-from archipelago_settlements import BERTH_CAP, DECK, DECK_HALF, rear_node
+from archipelago_settlements import BERTH_CAP, DECK, DECK_HALF
 
 WHITE = (255, 249, 218)
 PINE = (187, 142, 90)
@@ -12,34 +11,6 @@ TAR = (81, 57, 46)
 SLATE = (64, 69, 77)
 RED = (222, 52, 37)
 OCHRE = (251, 166, 49)
-
-
-def hillside(planner, plan):
-    """Regroup the homes after the shared planner has placed all other sites."""
-    for house in plan.houses:
-        planner.obstacles.remove((house['rect'], 'house'))
-    plan.houses.clear()
-    plan.paths.clear()
-    shore = plan.notes['shore']
-    rng = random.Random(1)
-    # Offsets from the shore towards each group of houses. Leave gaps between the groups
-    # and turn more gables seaward on the shelf above the wharves.
-    groups = [(-17, -27, 6), (-26, 34, 8), (-46, -94, 7), (-59, -33, 5),
-              (-53, 89, 8), (-90, 21, 9), (-90, -69, 6), (-113, 81, 7)]
-    for dx, dz, count in groups:
-        centre = plan.centre[0] + dx, plan.centre[1] + dz
-        planner.houses(plan, shore, centre, count, rng, radius=48, spacing=4.2,
-                       size=((8.0, 15.5), (6.6, 10.2)), parallel=.44,
-                       colours=[WHITE, WHITE, RED, (176, 44, 35), OCHRE, (119, 164, 170)])
-    # Run a lane behind the two wharves and grow spurs from its bends.
-    north, south = (rear_node(row) for row in plan.rows)
-    lane = [north, (-36.4, 45), (-31.5, 35), (-33, 15), (-31.5, 2), (-34, -9),
-            (-34, -24), (-41, -49), (-47, -58), (-52, -71), (-62, -79), south]
-    for a, b in zip(lane, lane[1:]):
-        assert planner.segment_clear(a, b, shore, width=1.8), ('blocked Saltvik lane', a, b)
-        plan.paths.append((a, b))
-    planner.footways(plan, shore, lane, width=1.8)
-    assert not plan.notes['unconnected_doors'], 'unconnected Saltvik door'
 
 
 def home(w, house, n):
@@ -225,7 +196,7 @@ def fishing_berth(plan):
                 deck=DECK, hull=OCHRE, trim=WHITE, mooring='PONTOON')
 
 
-def fishing_run(plan, routes, berths, voyage, services, period, runs):
+def fishing_run(plan, planner, berths, voyage, services, period, runs):
     """Add one local resident after the travelling fleet has chosen its routes and phases."""
     assert len(berths) < BERTH_CAP
     assert len(services) < min(fleet.MAX_SERVICES, fleet.MAX_VESSELS, fleet.MAX_ACTORS)
@@ -247,7 +218,7 @@ def fishing_run(plan, routes, berths, voyage, services, period, runs):
     # like a dock. The skiff can cross those corridors while out on its trip.
     dx, dz = V.fwd(out.h0)
     keel = [(berth['x'] + k * dx, berth['z'] + k * dz) for k in (-2.25, 2.25)]
-    assert not routes.blocked([keel]), boat.berth
+    assert not planner.blocked([keel]), boat.berth
 
     # Check the final shore and every static and resting hull, including the two
     # craft alongside the finger. Sample more tightly than the open-sea sweeps.

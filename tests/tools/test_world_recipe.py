@@ -3,7 +3,6 @@
 import copy
 import json
 import math
-import random
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -247,16 +246,6 @@ class ShoreRoughTest(unittest.TestCase):
 
 
 class BoulderTest(unittest.TestCase):
-    # A straight shore along Z at X = 0, land at X < 0 rising 0.25 m per metre (TW4a-2).
-    SHORE = [((0, 0, z), (0, 0, z + 8), (-8, 2, z)) for z in range(0, 400, 8)]
-
-    def place(self, segments=None, blocked=lambda x, z, r: False, seed="t",
-              density=lambda x, z: 1.0, **change):
-        settings = wr.Boulders(**dict(dict(every_m=10, size_m=(0.5, 2), rgb=(110, 108, 100),
-                                           tone=20), **change))
-        return wb.place(self.SHORE if segments is None else segments, settings,
-                        random.Random(seed), blocked, density)
-
     def test_recipe(self):
         r = parse(dict(GOOD, boulders=BOULDERS))
         self.assertEqual(r.boulders, wr.Boulders(10, (0.5, 2), (110, 108, 100), 20))
@@ -274,56 +263,24 @@ class BoulderTest(unittest.TestCase):
         rejects(dict(BOULDERS, rgb=[1, 2]), "boulders.rgb must be three integers")
         rejects(dict(BOULDERS, tone=65), "boulders.tone must be in 0..64")
 
-    def test_deterministic_spread_and_size(self):
-        rocks = self.place()
-        again = self.place()
-        self.assertEqual([(r.x, r.z, r.radius) for r in rocks], [(r.x, r.z, r.radius) for r in again])
-        self.assertNotEqual([r.x for r in rocks], [r.x for r in self.place(seed="u")])
-        # About one cluster of 1-5 rocks per 10 m of the 400 m shore.
-        self.assertTrue(40 <= len(rocks) <= 160, len(rocks))
-        self.assertTrue(all(0.37 <= r.radius <= 2 for r in rocks))
-        # Inland is -X: from 2 m inland to 1.8 m out, plus the cluster's spread along Z only.
-        self.assertTrue(all(-2.0 <= r.x <= 1.8 for r in rocks))
-        wet = [r for r in rocks if r.x > 0]
-        self.assertTrue(0.2 < len(wet) / len(rocks) < 0.6)             # some in the water
-        self.assertTrue(all(r.ground == max(wb.SEA_FLOOR_M, -0.25 * r.x) for r in rocks))
-        self.assertLess(len(self.place(every_m=40)), len(rocks))
-        sparse = self.place(density=lambda x, z: 0.2 if z < 200 else 2.0)
-        self.assertLess(3 * sum(r.z < 200 for r in sparse), sum(r.z >= 200 for r in sparse))
-
-    def test_blocked_and_cliffs(self):
-        blocked = wb.Blocked([(0, 200, 10, 20, 1, 0)], [((-30, 50), (-30, 90))])
-        rocks = self.place(blocked=blocked)
-        self.assertFalse(any(blocked(r.x, r.z, r.radius) for r in rocks))
-        self.assertFalse(any(174 <= r.z <= 226 for r in rocks))        # the obstacle and 6 m
-        self.assertTrue(any(r.z < 170 for r in rocks) and any(r.z > 230 for r in rocks))
-        steep = [((0, 0, z), (0, 0, z + 8), (-8, 60, z)) for z in range(0, 400, 8)]
-        rocks = self.place(steep)
-        self.assertTrue(rocks)
-        self.assertTrue(all(r.x > 0 for r in rocks))                   # only at the foot, in water
-
-    def test_faces(self):
-        for rock in self.place():
-            faces = wb.faces(rock, (110, 108, 100), 20)
-            rings = 3 if rock.radius >= wb.SMALL_M else 2
-            self.assertEqual(len(faces), 2 * (rings - 1) * rock.sides + rock.sides - 2)
-            top = max(p[1] for f, _ in faces for p in f)
-            low = min(p[1] for f, _ in faces for p in f)
-            self.assertLess(low, min(rock.surface(rock.x, rock.z), rock.ground))   # sunk in
-            self.assertGreater(top, rock.ground)
-            self.assertGreaterEqual(low, -1.4)
-            centre = (rock.x, (top + low) / 2, rock.z)
-            self.assertEqual(outward([f for f, _ in faces], centre), {False})   # as boxes
-            colours = {c for _, c in faces}
-            self.assertTrue(all(0 <= k <= 255 for c in colours for k in c))
-
-    def test_faces_wind_like_boxes(self):
-        """Solids wind clockwise in simulation X/Z (outward once mesh X reflects it), and rocks
-        (test_faces) wind the same way."""
+    def test_scatter(self):
+        """Rocks clear of what stands there, wound like the generator's solids: clockwise in simulation X/Z
+        (outward once mesh X reflects it). validate_boulders.c checks the rest."""
+        shore = [((0, 0, z), (0, 0, z + 8), (-8, 2, z)) for z in range(0, 1600, 8)]
+        settings = wr.Boulders(10, (0.5, 2), (110, 108, 100), 20)
+        placed, drawn, faces = wb.scatter(settings, 7, shore, [(0, 800, 10, 200, 1, 0)], [((-5, 0), (-5, 300))],
+                                          100000)
+        self.assertTrue(0 < drawn == placed <= len(faces) / 13)
+        self.assertFalse([z for points, _ in faces for _, _, z in points if z < 302 or 596 < z < 1004])
+        self.assertTrue(all(0 <= k <= 255 for _, colour in faces for k in colour))
+        self.assertLessEqual(len(wb.scatter(settings, 7, shore, [], [], 500)[2]), 500)
+        rock = [points for points, _ in faces[:13]]
+        centre = tuple((min(v) + max(v)) / 2 for v in zip(*(p for f in rock for p in f)))
         drawn = []
         world = SimpleNamespace(quad=lambda a, b, c, d, color: drawn.extend(((a, c, b), (a, d, c))))
         atlas_bake.gen.World.box(world, 0, 0, 2, 2, 0, 2, (1, 1, 1))
         self.assertEqual(outward(drawn, (0, 1, 0)), {False})
+        self.assertEqual(outward(rock, centre), {False})
 
     def test_bake_gathers_segments(self):
         land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)), ((-8, 1, 0), (0, 0, 8), (-8, 2, 8)),
@@ -400,6 +357,15 @@ class StampRecipeTest(unittest.TestCase):
         for bad in (-1, 401, "90", True):
             with self.assertRaises(wr.RecipeError):
                 parse(dict(doc, village_shelf_m=bad))
+
+    def test_layout(self):
+        doc = {"name": "s", "version": 1, "seed": 22, "layout": "lofoten-layout.json"}
+        self.assertEqual(parse(doc).layout, "lofoten-layout.json")
+        self.assertIsNone(parse({"name": "s", "version": 1}).layout)
+        for change in ({"layout": "none.json"}, {"layout": "../recipes/lofoten-layout.json"}, {"layout": 1},
+                       {"layout": None}, {"seed": None}):
+            with self.assertRaises(wr.RecipeError):
+                parse({k: v for k, v in dict(doc, **change).items() if v is not None or k == "layout"})
 
     def test_shipped_recipes_parse(self):
         self.assertEqual(wr.load(ROOT / "tools/recipes/lofoten-tw1.json").sha256,
