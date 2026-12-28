@@ -6,7 +6,8 @@ that remember you, and LE5, a bigger boat for enough favours, are implemented. C
 **Open** — The user's play of LE5. They went on to LE5 without a verdict on LE4.
 **Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
 survives quitting; and the user finds it fun.
-**Next** — LE6, the closing step, after the user has played LE5.
+**Next** — The user reads [the story of Lofoten](LOFOTEN_STORY.md), which later favours are to follow. Its first link,
+Halvard and the soup, comes before LE6, the closing step.
 
 ## Lofoten first (decided 2026-12-28)
 
