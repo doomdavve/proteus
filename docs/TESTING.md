@@ -376,6 +376,10 @@ buildings stand dry, hulls float at a dock, nothing overlaps, routes stay free, 
 plan. `world_lay` lays a generated coast natively from bare terrain to finished mesh and checks the docks, boats, buildings,
 windows and start, that a harbour out of reach and boathouses over the face limit are given up, that a layout
 drawn by its caller gives the same mesh, and that bad starts and layouts are refused.
+`world_traffic` plans the traffic of a generated coast and checks that every craft keeps to the player's water, calls at its
+berths, gets home and stays clear of the others, that craft without a berth or a way are left out with the reason, and
+that a round handed in is refused when it touches something. `archipelago_fleet` (`quick`) checks the scene text and
+manifest records made from such a result.
 `boulders` (`quick`) checks where rocks lie on a made-up shore and their faces. `land_map` (`quick`) checks heights on the finished land. In the
 worldgen lane `atlas_terrain` bakes the terrain of seed 5, once with a 16 m shore and once with
 [a recipe](../tests/tools/mixed_recipe.json) that uses every terrain option, and requires the same heights, faces,

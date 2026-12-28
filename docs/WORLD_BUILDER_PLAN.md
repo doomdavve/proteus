@@ -1,11 +1,11 @@
 # World builder
 
-**State** — Started 2026-12-27. The coast, the spawn, the coarse routes, the settlements, the drawing and their
-checks are native. Traffic and the pack still need Python.
-**Open** — WB5 to WB8.
+**State** — Started 2026-12-27. The coast, the spawn, the coarse routes, the settlements, the drawing, its
+checks and the traffic are native. The pack still needs Python.
+**Open** — WB6 to WB8.
 **Done when** — The title makes a new Lofoten-like world from a few choices, without Python, behind a
 progress bar of 15 to 30 s, then plays it. Made worlds are kept, named and can be deleted.
-**Next** — WB5, traffic.
+**Next** — WB6, the pack writer and one native program.
 
 The user's decisions, 2026-12-27:
 
@@ -33,8 +33,8 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 - [x] WB3. Settlement rules and boulders, with the new random numbers, in `settle*.c` and `boulders.c`.
 - [x] WB4. Drawing: houses, sheds, docks, props, cutters and the dressing checks, with their retries, in
   `world_*.c`.
-- [ ] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls. The route search is native already.
-  The eight worker processes become threads or go.
+- [x] WB5. Traffic: ferries, fishers, leisure trips, timetables and gulls, in `traffic*.c`. The eight worker
+  processes are gone; one thread does it.
 - [ ] WB6. The pack writer. The game can only inflate, so either add a small compressor or allow stored
   blocks. Then one native program makes a world from a recipe and a seed, reports progress and tries the
   next candidate when one fails. Python remains for recipes, reviews and the shipped map.
@@ -45,9 +45,10 @@ Python stays the caller until WB6, so every step can be checked with whole bakes
 
 ## Failures to retry
 
-Of seeds 1 to 64 with `lofoten-style.json`, 16 fail. WB4 mended seed 47, which divided by zero. Two (20, 60) find no accepted
+Of seeds 1 to 64 with `lofoten-style.json`, 15 fail. WB4 mended seed 47, which divided by zero, and
+WB5 seed 57, which has no craft. Two (20, 60) find no accepted
 coast. Thirteen (4, 8, 10, 17, 19, 21, 26, 28, 37, 48, 52, 61, 63) pass the coast's gates and then fail in the `sites`
-stage: "no spawn facing the village". One is a plain fault to mend: 57 takes the largest of nothing in the `voyages` stage. WB6 must take the next candidate for such late failures too, not only for a rejected coast.
+stage: "no spawn facing the village". WB6 must take the next candidate for such late failures too, not only for a rejected coast.
 
 ## Later
 
@@ -153,4 +154,28 @@ the rebuilds in Python; `world_lay` in CTest covers the loop instead.
 `validate_world_lay` is clean with address and undefined-behaviour sanitizers. The new world of seed 47 was looked at in
 GPU stills of its start, a marina and a fishing harbour, not in motion.
 All 705 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side; other
+platforms were not run.
+
+### WB5. Traffic, 2026-12-28
+
+`world_traffic` (`src/worldgen/traffic.h`) chooses the craft of a finished world, their voyages, timetable and gulls.
+`tools/archipelago_fleet.py` calls it and writes the scene text and manifest records. Lofoten's fishing skiff is handed
+in from `tools/saltvik.py` and checked by the same code. The old Python planner was deleted; the parts that the test of
+the route search needs are in `tests/tools/native_voyages.py`.
+
+Nothing here is random, so the check was equal output again: `lofoten-style.json` with seeds 1 to 64, both Lofoten
+recipes, Lofoten without the homestead and with the old terrain, a plain seed 5 and two geography-only bakes. All
+manifests are equal but for diagnostics: craft, times, separations and the reasons for those left out. So are the packs, except that
+one or two acceleration limits of a route differ in the last bit in six of the seeds and in Lofoten, where Python's `x ** 2` was not
+rounded like `x * x`. The two stored Lofoten packs were therefore left as they are, and the test that compares a new
+bake with them allows for that rounding, in that field only.
+
+Seed 57 bakes now. It is one village and 15 boathouses, so nothing sails there. The other 15 fail as before.
+
+Over the 48 seeds that baked before, five bakes at a time (M1 Max, Debug), the voyages went from 1.4 s on eight
+processes to 0.8 s on one thread, at most 3.5 s, and all stages from 6.8 s to 5.8 s.
+
+`validate_world_traffic` is clean with address and undefined-behaviour sanitizers. Seed 57 was looked at in GPU stills
+of its village and a boathouse, not in motion.
+All 706 tests of the full lane and the 11 of world generation passed on macOS (Debug), side by side; other
 platforms were not run.

@@ -305,10 +305,25 @@ the shore and the hulls at rest, and lists the ways out of and into a berth.
 berth to berth or out to a point and home, within a limit on searches. All are C, take a loaded game map as well (`boat_route_chart_create_map`), and give the same answer on every call.
 The bake loads them as the shared library `route_search` through
 [route_search.py](../tools/route_search.py), from `build/` or the path in `PROTEUS_ROUTE_SEARCH`.
-Which craft sail where, and when, is decided in Python
-([archipelago_fleet.py](../tools/archipelago_fleet.py)). The game can plan voyages on a loaded map
+The game can plan voyages on a loaded map
 but does not do so yet. Planning one can take a second on Lofoten when many routes fail, so it
 does not fit within a frame.
+
+**Traffic.** [world_traffic](../src/worldgen/traffic.h) decides which craft sail a finished world, and when. Nothing in it
+is random. There are at most six:
+
+- a ferry from the first village that can reach another, calling at up to three, always the nearest next, and home. A
+  village without a safe leg is left out, as is the last call of a run over 45 minutes or 96 path pieces;
+- a boat from each fishing harbour to open water 1.4 to 2.4 km out, as far from the middle of the map as it can get,
+  and back within 30 minutes. Two boats' grounds are 500 m apart;
+- two leisure craft from marinas to a site 0.5 to 5.2 km away and back within 25 minutes, to boathouses first.
+
+Each voyage is swept with the whole hull, again once all craft lie in their berths. All repeat on one period of at least
+25 minutes for four hours. Each craft starts at the earliest moment that keeps it 150 m from the others under way;
+one that comes within 100 m is left out. Whoever is left out is recorded in the manifest with the reason. Gulls
+follow the fishing boat and circle its harbour, the first village and a boathouse.
+A recipe can hand in a craft of its own that makes two half circles from its berth, as Lofoten's fishing skiff
+does. [archipelago_fleet.py](../tools/archipelago_fleet.py) calls all this for the bake.
 
 Every atlas bake, whatever its seed, recipe and shore step, takes its heights, uncut mesh and land colours from
 [the native atlas pass](../src/worldgen/terrain_atlas.h) and [terrain_surface](../src/worldgen/terrain_surface.h).
@@ -332,8 +347,8 @@ land face. Field-only sidecar exports use `ATL1`.
 
 Python validates the recipe, prepares the atlas and sites and coordinates the bake.
 It retains shoreline segments for boulders. The [native water mesh](#water-mesh) then
-cuts docks from the uncut surface, and [world_lay](../src/worldgen/world_lay.h) dresses the world. Python
-checks navigation, plans voyages and writes the headers, manifest and pack.
+cuts docks from the uncut surface, and [world_lay](../src/worldgen/world_lay.h) dresses the world and
+[world_traffic](../src/worldgen/traffic.h) plans its voyages. Python checks navigation and writes the headers, manifest and pack.
 
 The [adapter](../tools/native_terrain.py) applies the [range replay](../src/worldgen/terrain_mesh.h)
 once to the rounded mesh and ground grid after dressing and voyage planning. The local
