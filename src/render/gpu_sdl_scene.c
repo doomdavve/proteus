@@ -11,29 +11,37 @@
 #include <math.h>
 #include <stdlib.h>
 
-static bool create_scene_pipelines(GpuSdlScene *scene)
+static void release_pipeline_shaders(
+    GpuSdlDevice *dev, const SDL_GPUGraphicsPipelineCreateInfo *pipe)
 {
-    GpuSdlDevice *dev = scene->device;
+    if (pipe->vertex_shader) {
+        SDL_ReleaseGPUShader(dev->gpu, pipe->vertex_shader);
+    }
+    if (pipe->fragment_shader) {
+        SDL_ReleaseGPUShader(dev->gpu, pipe->fragment_shader);
+    }
+}
 
-    // 1. Sky pipeline.
-    SDL_GPUShader *sky_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_SKY_VERT);
-    SDL_GPUShader *sky_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_SKY_FRAG);
-    if (!sky_vs || !sky_fs) {
-        if (sky_vs) {
-            SDL_ReleaseGPUShader(dev->gpu, sky_vs);
-        }
-        if (sky_fs) {
-            SDL_ReleaseGPUShader(dev->gpu, sky_fs);
-        }
+static bool load_pipeline_shaders(GpuSdlDevice *dev, SDL_GPUGraphicsPipelineCreateInfo *pipe,
+    GpuSdlShaderId vertex, GpuSdlShaderId fragment)
+{
+    pipe->vertex_shader = gpu_sdl_create_shader_bundle(dev, vertex);
+    pipe->fragment_shader = gpu_sdl_create_shader_bundle(dev, fragment);
+    if (!pipe->vertex_shader || !pipe->fragment_shader) {
+        release_pipeline_shaders(dev, pipe);
         return false;
     }
+    return true;
+}
 
+static SDL_GPUGraphicsPipelineCreateInfo quad_pipeline(const SDL_GPUColorTargetDescription *color)
+{
     static const SDL_GPUVertexBufferDescription quad_vb = {
         .slot = 0,
         .pitch = 4 * sizeof(float),
         .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX,
     };
-    static const SDL_GPUVertexAttribute quad_attrs[2] = {
+    static const SDL_GPUVertexAttribute quad_attrs[] = {
         { .location = 0,
             .buffer_slot = 0,
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
@@ -43,17 +51,12 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
             .offset = 2 * sizeof(float) },
     };
-    SDL_GPUColorTargetDescription color_desc = { .format = dev->color_format };
-    SDL_GPUColorTargetDescription hdr_color_desc
-        = { .format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT };
-    SDL_GPUGraphicsPipelineCreateInfo sky_pipe = {
-        .vertex_shader = sky_vs,
-        .fragment_shader = sky_fs,
+    return (SDL_GPUGraphicsPipelineCreateInfo) {
         .vertex_input_state = {
             .vertex_buffer_descriptions = &quad_vb,
             .num_vertex_buffers = 1,
             .vertex_attributes = quad_attrs,
-            .num_vertex_attributes = 2,
+            .num_vertex_attributes = SDL_arraysize(quad_attrs),
         },
         .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
         .rasterizer_state = {
@@ -63,43 +66,161 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .enable_depth_clip = true,
         },
         .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
+        .target_info = {
+            .color_target_descriptions = color,
+            .num_color_targets = 1,
+        },
+    };
+}
+
+// Sky and overcast draw with the scene depth attachment bound, but never test or write it.
+static SDL_GPUGraphicsPipelineCreateInfo scene_quad_pipeline(
+    const GpuSdlDevice *dev, const SDL_GPUColorTargetDescription *color)
+{
+    SDL_GPUGraphicsPipelineCreateInfo pipe = quad_pipeline(color);
+    pipe.target_info.has_depth_stencil_target = true;
+    pipe.target_info.depth_stencil_format = dev->depth_format;
+    pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    return pipe;
+}
+
+static const SDL_GPUVertexBufferDescription mesh_vbs[] = {
+    {
+        .slot = 0,
+        .pitch = sizeof(GpuSdlVertex),
+        .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX,
+    },
+    {
+        .slot = 1,
+        .pitch = sizeof(GpuSdlInstance),
+        .input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE,
+    },
+};
+
+static const SDL_GPUVertexAttribute mesh_attrs[] = {
+    { .location = 0,
+        .buffer_slot = 0,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .offset = offsetof(GpuSdlVertex, position) },
+    { .location = 1,
+        .buffer_slot = 0,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        .offset = offsetof(GpuSdlVertex, normal) },
+    { .location = 2,
+        .buffer_slot = 0,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+        .offset = offsetof(GpuSdlVertex, texcoord) },
+    { .location = 3,
+        .buffer_slot = 0,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM,
+        .offset = offsetof(GpuSdlVertex, color) },
+    { .location = 4,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        .offset = offsetof(GpuSdlInstance, model_col0) },
+    { .location = 5,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        .offset = offsetof(GpuSdlInstance, model_col1) },
+    { .location = 6,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        .offset = offsetof(GpuSdlInstance, model_col2) },
+    { .location = 7,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        .offset = offsetof(GpuSdlInstance, model_col3) },
+    { .location = 8,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .offset = offsetof(GpuSdlInstance, normal_col0) },
+    { .location = 9,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .offset = offsetof(GpuSdlInstance, normal_col1) },
+    { .location = 10,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .offset = offsetof(GpuSdlInstance, normal_col2) },
+    { .location = 11,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        .offset = offsetof(GpuSdlInstance, color) },
+    { .location = 12,
+        .buffer_slot = 1,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT,
+        .offset = offsetof(GpuSdlInstance, emissive) },
+};
+
+static SDL_GPUGraphicsPipelineCreateInfo mesh_pipeline(SDL_GPUVertexInputState input,
+    SDL_GPUTextureFormat depth, const SDL_GPUColorTargetDescription *color)
+{
+    return (SDL_GPUGraphicsPipelineCreateInfo) {
+        .vertex_input_state = input,
+        .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+        .rasterizer_state = {
+            .fill_mode = SDL_GPU_FILLMODE_FILL,
+            .cull_mode = SDL_GPU_CULLMODE_NONE,
+            .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+            .enable_depth_clip = true,
+        },
+        .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
         .depth_stencil_state = {
             .compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
-            .enable_depth_test = false,
-            .enable_depth_write = false,
+            .enable_depth_test = true,
+            .enable_depth_write = true,
         },
         .target_info = {
-            .color_target_descriptions = &color_desc,
-            .num_color_targets = 1,
-            .depth_stencil_format = dev->depth_format,
+            .color_target_descriptions = color,
+            .num_color_targets = color ? 1 : 0,
+            .depth_stencil_format = depth,
             .has_depth_stencil_target = true,
         },
     };
-    scene->sky_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &sky_pipe);
+}
+
+// Keep the blend state for both targets. Missing HDR variants only disable HDR.
+static void create_color_variants(GpuSdlDevice *dev, SDL_GPUGraphicsPipelineCreateInfo pipe,
+    SDL_GPUGraphicsPipeline **ldr, SDL_GPUGraphicsPipeline **hdr)
+{
+    *ldr = SDL_CreateGPUGraphicsPipeline(dev->gpu, &pipe);
     if (dev->info.rgba16f_supported) {
-        SDL_GPUGraphicsPipelineCreateInfo sky_hdr_pipe = sky_pipe;
-        sky_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
-        scene->sky_hdr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &sky_hdr_pipe);
+        SDL_GPUColorTargetDescription color = *pipe.target_info.color_target_descriptions;
+        color.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        pipe.target_info.color_target_descriptions = &color;
+        *hdr = SDL_CreateGPUGraphicsPipeline(dev->gpu, &pipe);
     }
-    SDL_ReleaseGPUShader(dev->gpu, sky_vs);
-    SDL_ReleaseGPUShader(dev->gpu, sky_fs);
+}
+
+static void create_cull_variants(GpuSdlDevice *dev, SDL_GPUGraphicsPipelineCreateInfo pipe,
+    SDL_GPUGraphicsPipeline **back, SDL_GPUGraphicsPipeline **none)
+{
+    pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    *back = SDL_CreateGPUGraphicsPipeline(dev->gpu, &pipe);
+    pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    *none = SDL_CreateGPUGraphicsPipeline(dev->gpu, &pipe);
+}
+
+static bool create_sky_pipelines(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUColorTargetDescription color = { .format = dev->color_format };
+    SDL_GPUGraphicsPipelineCreateInfo pipe = scene_quad_pipeline(dev, &color);
+    if (!load_pipeline_shaders(dev, &pipe, GPU_SDL_SHADER_SKY_VERT, GPU_SDL_SHADER_SKY_FRAG)) {
+        return false;
+    }
+    create_color_variants(dev, pipe, &scene->sky_pipeline, &scene->sky_hdr_pipeline);
+    release_pipeline_shaders(dev, &pipe);
     if (!scene->sky_pipeline) {
         gpu_sdl_device_set_error(dev, "create sky pipeline");
         return false;
     }
+    return true;
+}
 
-    // 2. Overcast alpha-blended fullscreen overlay pipeline (reuses present shaders).
-    SDL_GPUShader *ov_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_PRESENT_VERT);
-    SDL_GPUShader *ov_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_PRESENT_FRAG);
-    if (!ov_vs || !ov_fs) {
-        if (ov_vs) {
-            SDL_ReleaseGPUShader(dev->gpu, ov_vs);
-        }
-        if (ov_fs) {
-            SDL_ReleaseGPUShader(dev->gpu, ov_fs);
-        }
-        return false;
-    }
+static bool create_overcast_pipelines(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
     SDL_GPUColorTargetDescription blend_desc = {
         .format = dev->color_format,
         .blend_state = {
@@ -112,331 +233,135 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
             .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
         },
     };
-    SDL_GPUGraphicsPipelineCreateInfo ov_pipe = sky_pipe;
-    ov_pipe.vertex_shader = ov_vs;
-    ov_pipe.fragment_shader = ov_fs;
-    ov_pipe.target_info.color_target_descriptions = &blend_desc;
-    scene->overcast_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &ov_pipe);
-    if (dev->info.rgba16f_supported) {
-        SDL_GPUColorTargetDescription hdr_blend_desc = blend_desc;
-        hdr_blend_desc.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-        SDL_GPUGraphicsPipelineCreateInfo ov_hdr_pipe = ov_pipe;
-        ov_hdr_pipe.target_info.color_target_descriptions = &hdr_blend_desc;
-        scene->overcast_hdr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &ov_hdr_pipe);
+    SDL_GPUGraphicsPipelineCreateInfo pipe = scene_quad_pipeline(dev, &blend_desc);
+    if (!load_pipeline_shaders(
+            dev, &pipe, GPU_SDL_SHADER_PRESENT_VERT, GPU_SDL_SHADER_PRESENT_FRAG)) {
+        return false;
     }
-    SDL_ReleaseGPUShader(dev->gpu, ov_vs);
-    SDL_ReleaseGPUShader(dev->gpu, ov_fs);
+    create_color_variants(dev, pipe, &scene->overcast_pipeline, &scene->overcast_hdr_pipeline);
+    release_pipeline_shaders(dev, &pipe);
     if (!scene->overcast_pipeline) {
         gpu_sdl_device_set_error(dev, "create overcast overlay pipeline");
         return false;
     }
+    return true;
+}
 
-    // 3. Depth-only shadow pipelines (when shadow depth format is supported).
-    static const SDL_GPUVertexBufferDescription mesh_vbs[2] = {
-        {
-            .slot = 0,
-            .pitch = sizeof(GpuSdlVertex),
-            .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX,
-        },
-        {
-            .slot = 1,
-            .pitch = sizeof(GpuSdlInstance),
-            .input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE,
-        },
-    };
-    if (dev->shadow_depth_format != SDL_GPU_TEXTUREFORMAT_INVALID) {
-        SDL_GPUShader *sh_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_SHADOW_VERT);
-        SDL_GPUShader *sh_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_SHADOW_FRAG);
-        if (!sh_vs || !sh_fs) {
-            if (sh_vs) {
-                SDL_ReleaseGPUShader(dev->gpu, sh_vs);
-            }
-            if (sh_fs) {
-                SDL_ReleaseGPUShader(dev->gpu, sh_fs);
-            }
-            return false;
-        }
-        static const SDL_GPUVertexAttribute shadow_attrs[5] = {
-            { .location = 0,
-                .buffer_slot = 0,
-                .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-                .offset = offsetof(GpuSdlVertex, position) },
-            { .location = 1,
-                .buffer_slot = 1,
-                .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-                .offset = offsetof(GpuSdlInstance, model_col0) },
-            { .location = 2,
-                .buffer_slot = 1,
-                .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-                .offset = offsetof(GpuSdlInstance, model_col1) },
-            { .location = 3,
-                .buffer_slot = 1,
-                .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-                .offset = offsetof(GpuSdlInstance, model_col2) },
-            { .location = 4,
-                .buffer_slot = 1,
-                .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-                .offset = offsetof(GpuSdlInstance, model_col3) },
-        };
-        SDL_GPUGraphicsPipelineCreateInfo sh_pipe = {
-            .vertex_shader = sh_vs,
-            .fragment_shader = sh_fs,
-            .vertex_input_state = {
-                .vertex_buffer_descriptions = mesh_vbs,
-                .num_vertex_buffers = 2,
-                .vertex_attributes = shadow_attrs,
-                .num_vertex_attributes = 5,
-            },
-            .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
-            .rasterizer_state = {
-                .fill_mode = SDL_GPU_FILLMODE_FILL,
-                .cull_mode = SDL_GPU_CULLMODE_BACK,
-                .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
-                .enable_depth_clip = true,
-            },
-            .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
-            .depth_stencil_state = {
-                .compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
-                .enable_depth_test = true,
-                .enable_depth_write = true,
-            },
-            .target_info = {
-                .num_color_targets = 0,
-                .depth_stencil_format = dev->shadow_depth_format,
-                .has_depth_stencil_target = true,
-            },
-        };
-        scene->shadow_cull_back_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &sh_pipe);
-        sh_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-        scene->shadow_cull_none_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &sh_pipe);
-        SDL_ReleaseGPUShader(dev->gpu, sh_vs);
-        SDL_ReleaseGPUShader(dev->gpu, sh_fs);
-        if (!scene->shadow_cull_back_pipeline || !scene->shadow_cull_none_pipeline) {
-            gpu_sdl_device_set_error(dev, "create shadow pipelines");
-            return false;
-        }
+static bool create_shadow_pipelines(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
+    if (dev->shadow_depth_format == SDL_GPU_TEXTUREFORMAT_INVALID) {
+        return true;
     }
-
-    // 4. Full city / actors / facade / ground / window pipelines.
-    SDL_GPUShader *city_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_CITY_VERT);
-    SDL_GPUShader *city_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_CITY_FRAG);
-    if (!city_vs || !city_fs) {
-        if (city_vs) {
-            SDL_ReleaseGPUShader(dev->gpu, city_vs);
-        }
-        if (city_fs) {
-            SDL_ReleaseGPUShader(dev->gpu, city_fs);
-        }
-        return false;
-    }
-
-    static const SDL_GPUVertexAttribute mesh_attrs[13] = {
+    static const SDL_GPUVertexAttribute shadow_attrs[] = {
         { .location = 0,
             .buffer_slot = 0,
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
             .offset = offsetof(GpuSdlVertex, position) },
         { .location = 1,
-            .buffer_slot = 0,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-            .offset = offsetof(GpuSdlVertex, normal) },
-        { .location = 2,
-            .buffer_slot = 0,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
-            .offset = offsetof(GpuSdlVertex, texcoord) },
-        { .location = 3,
-            .buffer_slot = 0,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM,
-            .offset = offsetof(GpuSdlVertex, color) },
-        { .location = 4,
             .buffer_slot = 1,
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
             .offset = offsetof(GpuSdlInstance, model_col0) },
-        { .location = 5,
+        { .location = 2,
             .buffer_slot = 1,
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
             .offset = offsetof(GpuSdlInstance, model_col1) },
-        { .location = 6,
+        { .location = 3,
             .buffer_slot = 1,
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
             .offset = offsetof(GpuSdlInstance, model_col2) },
-        { .location = 7,
+        { .location = 4,
             .buffer_slot = 1,
             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
             .offset = offsetof(GpuSdlInstance, model_col3) },
-        { .location = 8,
-            .buffer_slot = 1,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-            .offset = offsetof(GpuSdlInstance, normal_col0) },
-        { .location = 9,
-            .buffer_slot = 1,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-            .offset = offsetof(GpuSdlInstance, normal_col1) },
-        { .location = 10,
-            .buffer_slot = 1,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-            .offset = offsetof(GpuSdlInstance, normal_col2) },
-        { .location = 11,
-            .buffer_slot = 1,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-            .offset = offsetof(GpuSdlInstance, color) },
-        { .location = 12,
-            .buffer_slot = 1,
-            .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT,
-            .offset = offsetof(GpuSdlInstance, emissive) },
     };
-
-    SDL_GPUGraphicsPipelineCreateInfo mesh_pipe = {
-        .vertex_shader = city_vs,
-        .fragment_shader = city_fs,
-        .vertex_input_state = {
-            .vertex_buffer_descriptions = mesh_vbs,
-            .num_vertex_buffers = 2,
-            .vertex_attributes = mesh_attrs,
-            .num_vertex_attributes = 13,
-        },
-        .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
-        .rasterizer_state = {
-            .fill_mode = SDL_GPU_FILLMODE_FILL,
-            .cull_mode = SDL_GPU_CULLMODE_BACK,
-            .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
-            .enable_depth_clip = true,
-        },
-        .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
-        .depth_stencil_state = {
-            .compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
-            .enable_depth_test = true,
-            .enable_depth_write = true,
-        },
-        .target_info = {
-            .color_target_descriptions = &color_desc,
-            .num_color_targets = 1,
-            .depth_stencil_format = dev->depth_format,
-            .has_depth_stencil_target = true,
-        },
+    const SDL_GPUVertexInputState input = {
+        .vertex_buffer_descriptions = mesh_vbs,
+        .num_vertex_buffers = SDL_arraysize(mesh_vbs),
+        .vertex_attributes = shadow_attrs,
+        .num_vertex_attributes = SDL_arraysize(shadow_attrs),
     };
-    scene->city_cull_back_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_pipe);
-    mesh_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-    scene->city_cull_none_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_pipe);
+    SDL_GPUGraphicsPipelineCreateInfo pipe = mesh_pipeline(input, dev->shadow_depth_format, NULL);
+    if (!load_pipeline_shaders(
+            dev, &pipe, GPU_SDL_SHADER_SHADOW_VERT, GPU_SDL_SHADER_SHADOW_FRAG)) {
+        return false;
+    }
+    create_cull_variants(
+        dev, pipe, &scene->shadow_cull_back_pipeline, &scene->shadow_cull_none_pipeline);
+    release_pipeline_shaders(dev, &pipe);
+    if (!scene->shadow_cull_back_pipeline || !scene->shadow_cull_none_pipeline) {
+        gpu_sdl_device_set_error(dev, "create shadow pipelines");
+        return false;
+    }
+    return true;
+}
 
-    if (dev->info.rgba16f_supported) {
-        SDL_GPUGraphicsPipelineCreateInfo mesh_hdr_pipe = mesh_pipe;
-        mesh_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
-        mesh_hdr_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
-        scene->city_cull_back_hdr_pipeline
-            = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_hdr_pipe);
-        mesh_hdr_pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-        scene->city_cull_none_hdr_pipeline
-            = SDL_CreateGPUGraphicsPipeline(dev->gpu, &mesh_hdr_pipe);
+static bool create_city_pipelines(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
+    const SDL_GPUVertexInputState input = {
+        .vertex_buffer_descriptions = mesh_vbs,
+        .num_vertex_buffers = SDL_arraysize(mesh_vbs),
+        .vertex_attributes = mesh_attrs,
+        .num_vertex_attributes = SDL_arraysize(mesh_attrs),
+    };
+    SDL_GPUColorTargetDescription color = { .format = dev->color_format };
+    SDL_GPUGraphicsPipelineCreateInfo pipe = mesh_pipeline(input, dev->depth_format, &color);
+    if (!load_pipeline_shaders(dev, &pipe, GPU_SDL_SHADER_CITY_VERT, GPU_SDL_SHADER_CITY_FRAG)) {
+        return false;
     }
 
-    SDL_ReleaseGPUShader(dev->gpu, city_vs);
-    SDL_ReleaseGPUShader(dev->gpu, city_fs);
+    create_cull_variants(
+        dev, pipe, &scene->city_cull_back_pipeline, &scene->city_cull_none_pipeline);
+    if (dev->info.rgba16f_supported) {
+        color.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        create_cull_variants(
+            dev, pipe, &scene->city_cull_back_hdr_pipeline, &scene->city_cull_none_hdr_pipeline);
+    }
+    release_pipeline_shaders(dev, &pipe);
     if (!scene->city_cull_back_pipeline || !scene->city_cull_none_pipeline) {
         gpu_sdl_device_set_error(dev, "create city pipelines");
         return false;
     }
+    return true;
+}
 
-    // 5. Full waterfront water pipeline (classic + Nordic, single vertex buffer).
-    SDL_GPUShader *water_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_WATER_VERT);
-    SDL_GPUShader *water_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_WATER_FRAG);
-    if (!water_vs || !water_fs) {
-        if (water_vs) {
-            SDL_ReleaseGPUShader(dev->gpu, water_vs);
-        }
-        if (water_fs) {
-            SDL_ReleaseGPUShader(dev->gpu, water_fs);
-        }
+static bool create_water_pipelines(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
+    // Water uses only the per-vertex part of the mesh layout, without instances.
+    const SDL_GPUVertexInputState input = {
+        .vertex_buffer_descriptions = mesh_vbs,
+        .num_vertex_buffers = 1,
+        .vertex_attributes = mesh_attrs,
+        .num_vertex_attributes = 4,
+    };
+    SDL_GPUColorTargetDescription color = { .format = dev->color_format };
+    SDL_GPUGraphicsPipelineCreateInfo pipe = mesh_pipeline(input, dev->depth_format, &color);
+    if (!load_pipeline_shaders(dev, &pipe, GPU_SDL_SHADER_WATER_VERT, GPU_SDL_SHADER_WATER_FRAG)) {
         return false;
     }
-    static const SDL_GPUVertexBufferDescription water_vb = {
-        .slot = 0,
-        .pitch = sizeof(GpuSdlVertex),
-        .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX,
-    };
-    SDL_GPUGraphicsPipelineCreateInfo water_pipe = {
-        .vertex_shader = water_vs,
-        .fragment_shader = water_fs,
-        .vertex_input_state = {
-            .vertex_buffer_descriptions = &water_vb,
-            .num_vertex_buffers = 1,
-            .vertex_attributes = mesh_attrs,
-            .num_vertex_attributes = 4,
-        },
-        .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
-        .rasterizer_state = {
-            .fill_mode = SDL_GPU_FILLMODE_FILL,
-            .cull_mode = SDL_GPU_CULLMODE_NONE,
-            .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
-            .enable_depth_clip = true,
-        },
-        .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
-        .depth_stencil_state = {
-            .compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
-            .enable_depth_test = true,
-            .enable_depth_write = true,
-        },
-        .target_info = {
-            .color_target_descriptions = &color_desc,
-            .num_color_targets = 1,
-            .depth_stencil_format = dev->depth_format,
-            .has_depth_stencil_target = true,
-        },
-    };
-    scene->water_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &water_pipe);
-    if (dev->info.rgba16f_supported) {
-        SDL_GPUGraphicsPipelineCreateInfo water_hdr_pipe = water_pipe;
-        water_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
-        scene->water_hdr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &water_hdr_pipe);
-    }
-    SDL_ReleaseGPUShader(dev->gpu, water_vs);
-    SDL_ReleaseGPUShader(dev->gpu, water_fs);
+    create_color_variants(dev, pipe, &scene->water_pipeline, &scene->water_hdr_pipeline);
+    release_pipeline_shaders(dev, &pipe);
     if (!scene->water_pipeline) {
         gpu_sdl_device_set_error(dev, "create water pipeline");
         return false;
     }
+    return true;
+}
 
-    // 6. HDR bloom + WaterfrontGrade post-processing pipelines (post.vert / post.frag).
-    SDL_GPUShader *post_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_POST_VERT);
-    SDL_GPUShader *post_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_POST_FRAG);
-    if (!post_vs || !post_fs) {
-        if (post_vs) {
-            SDL_ReleaseGPUShader(dev->gpu, post_vs);
-        }
-        if (post_fs) {
-            SDL_ReleaseGPUShader(dev->gpu, post_fs);
-        }
+static bool create_post_pipelines(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUColorTargetDescription color = { .format = dev->color_format };
+    SDL_GPUGraphicsPipelineCreateInfo pipe = quad_pipeline(&color);
+    if (!load_pipeline_shaders(dev, &pipe, GPU_SDL_SHADER_POST_VERT, GPU_SDL_SHADER_POST_FRAG)) {
         return false;
     }
-    SDL_GPUGraphicsPipelineCreateInfo post_pipe = {
-        .vertex_shader = post_vs,
-        .fragment_shader = post_fs,
-        .vertex_input_state = {
-            .vertex_buffer_descriptions = &quad_vb,
-            .num_vertex_buffers = 1,
-            .vertex_attributes = quad_attrs,
-            .num_vertex_attributes = 2,
-        },
-        .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
-        .rasterizer_state = {
-            .fill_mode = SDL_GPU_FILLMODE_FILL,
-            .cull_mode = SDL_GPU_CULLMODE_NONE,
-            .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
-            .enable_depth_clip = true,
-        },
-        .multisample_state = { .sample_count = SDL_GPU_SAMPLECOUNT_1 },
-        .target_info = {
-            .color_target_descriptions = &color_desc,
-            .num_color_targets = 1,
-            .has_depth_stencil_target = false,
-        },
-    };
-    scene->post_ldr_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &post_pipe);
-    if (dev->info.rgba16f_supported) {
-        SDL_GPUGraphicsPipelineCreateInfo post_hdr_pipe = post_pipe;
-        post_hdr_pipe.target_info.color_target_descriptions = &hdr_color_desc;
-        scene->post_hdr_replace_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &post_hdr_pipe);
 
-        SDL_GPUColorTargetDescription hdr_add_desc = {
+    create_color_variants(dev, pipe, &scene->post_ldr_pipeline, &scene->post_hdr_replace_pipeline);
+    if (dev->info.rgba16f_supported) {
+        static const SDL_GPUColorTargetDescription hdr_add_desc = {
             .format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
             .blend_state = {
                 .enable_blend = true,
@@ -448,44 +373,49 @@ static bool create_scene_pipelines(GpuSdlScene *scene)
                 .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
             },
         };
-        post_hdr_pipe.target_info.color_target_descriptions = &hdr_add_desc;
-        scene->post_hdr_add_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &post_hdr_pipe);
+        pipe.target_info.color_target_descriptions = &hdr_add_desc;
+        scene->post_hdr_add_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &pipe);
     }
-    SDL_ReleaseGPUShader(dev->gpu, post_vs);
-    SDL_ReleaseGPUShader(dev->gpu, post_fs);
+    release_pipeline_shaders(dev, &pipe);
     if (!scene->post_ldr_pipeline) {
         gpu_sdl_device_set_error(dev, "create post composite pipeline");
         return false;
     }
+    return true;
+}
 
-    // 7. 4x4 AA box-average downsample pipeline (downsample.vert / downsample.frag).
-    SDL_GPUShader *ds_vs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_DOWNSAMPLE_VERT);
-    SDL_GPUShader *ds_fs = gpu_sdl_create_shader_bundle(dev, GPU_SDL_SHADER_DOWNSAMPLE_FRAG);
-    if (!ds_vs || !ds_fs) {
-        if (ds_vs) {
-            SDL_ReleaseGPUShader(dev->gpu, ds_vs);
-        }
-        if (ds_fs) {
-            SDL_ReleaseGPUShader(dev->gpu, ds_fs);
-        }
+static bool create_downsample_pipeline(GpuSdlScene *scene)
+{
+    GpuSdlDevice *dev = scene->device;
+    SDL_GPUColorTargetDescription color = { .format = dev->color_format };
+    SDL_GPUGraphicsPipelineCreateInfo pipe = quad_pipeline(&color);
+    if (!load_pipeline_shaders(
+            dev, &pipe, GPU_SDL_SHADER_DOWNSAMPLE_VERT, GPU_SDL_SHADER_DOWNSAMPLE_FRAG)) {
         return false;
     }
-    SDL_GPUGraphicsPipelineCreateInfo ds_pipe = post_pipe;
-    ds_pipe.vertex_shader = ds_vs;
-    ds_pipe.fragment_shader = ds_fs;
-    scene->downsample_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &ds_pipe);
-    SDL_ReleaseGPUShader(dev->gpu, ds_vs);
-    SDL_ReleaseGPUShader(dev->gpu, ds_fs);
+    scene->downsample_pipeline = SDL_CreateGPUGraphicsPipeline(dev->gpu, &pipe);
+    release_pipeline_shaders(dev, &pipe);
     if (!scene->downsample_pipeline) {
         gpu_sdl_device_set_error(dev, "create 4x4 AA downsample pipeline");
         return false;
     }
+    return true;
+}
 
-    scene->hdr_pipelines_ready = dev->info.rgba16f_supported && scene->sky_hdr_pipeline != NULL
-        && scene->city_cull_back_hdr_pipeline != NULL && scene->city_cull_none_hdr_pipeline != NULL
-        && scene->water_hdr_pipeline != NULL && scene->overcast_hdr_pipeline != NULL
-        && scene->post_hdr_replace_pipeline != NULL && scene->post_hdr_add_pipeline != NULL
-        && scene->post_ldr_pipeline != NULL;
+static bool create_scene_pipelines(GpuSdlScene *scene)
+{
+    if (!create_sky_pipelines(scene) || !create_overcast_pipelines(scene)
+        || !create_shadow_pipelines(scene) || !create_city_pipelines(scene)
+        || !create_water_pipelines(scene) || !create_post_pipelines(scene)
+        || !create_downsample_pipeline(scene)) {
+        return false;
+    }
+
+    scene->hdr_pipelines_ready = scene->device->info.rgba16f_supported
+        && scene->sky_hdr_pipeline != NULL && scene->city_cull_back_hdr_pipeline != NULL
+        && scene->city_cull_none_hdr_pipeline != NULL && scene->water_hdr_pipeline != NULL
+        && scene->overcast_hdr_pipeline != NULL && scene->post_hdr_replace_pipeline != NULL
+        && scene->post_hdr_add_pipeline != NULL && scene->post_ldr_pipeline != NULL;
     return true;
 }
 

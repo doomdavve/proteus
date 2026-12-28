@@ -1,6 +1,6 @@
 # Following a frame through Wake Velocity
 
-Local follow-up to #283 at 3398dd12. F1 through F7 complete. Next is F8.
+Local follow-up to #283 at 3398dd12. F1 through F8 complete. Next is F9.
 Done when reviewers can trace simulation and drawing from the frame loop through
 named stages, the [architecture guide](ARCHITECTURE.md#following-a-live-frame)
 maps those calls, and title, launch and pipeline changes pass full verification.
@@ -16,7 +16,7 @@ remain separate.
 - F5 (done). Follow the shared physics tick through helm, forces, contacts, buoyancy and wake emission.
 - F6 (done). Separate title input, navigation, transitions and display in boat_title_run.
 - F7 (done). Separate option recognition, value parsing, mode resolution and compatibility checks.
-- F8. Separate GPU pipeline families and shared descriptor definitions.
+- F8 (done). Separate GPU pipeline families and shared descriptor definitions.
 - F9. Update the architecture guide and verify title, launch and GPU behaviour and the full suite.
 
 ## Evidence
@@ -117,3 +117,19 @@ checks passed before and after the change. With `--no-audio`, 138 command lines
 matched the F5 baseline on exit status, stdout and stderr. The options source
 passed a syntax check without `PROTEUS_BOAT_NET`. No browser runtime or live room
 tested in F7. Full verification remains for F9.
+
+### F8 · 2026-12-28
+
+`create_scene_pipelines` builds sky, overcast, shadow, city, water, post and
+downsample pipelines in order. The families share SDL quad and mesh descriptors,
+shader cleanup and helpers for colour and culling variants. HDR still requires
+every HDR variant.
+
+On macOS arm64 Debug, built `wake_velocity`, `validate_gpu_sdl` and
+`validate_gpu_sdl_sea`. Passed `gpu_sdl`, `module_includes` and `test_time`.
+On Apple M1 Max Metal, the window validator output matched F5 byte for byte
+and the sea validator passed 102,400 samples. A temporary harness compared
+102 cases against f640d5b0 with HDR and shadows on and off, including each
+individual shader or pipeline creation failure. Descriptors, call order,
+cleanup, error contexts and pipeline results matched. Other GPU backends
+remain untested. Full verification remains for F9.
