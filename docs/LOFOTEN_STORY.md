@@ -3,9 +3,9 @@
 The story behind Lofoten's villages. It is what the game's favours, texts and village changes are to be based on. The
 prose comes first; [what the game takes from it](#what-the-game-takes-from-it) follows. It gives everything away.
 
-**State** — Second draft, 2026-12-28, after a review that the user passed on, with the user's Halvard. None of it is implemented beyond the
-favours that [the citizen ladder](CITIZEN_LADDER_PLAN.md) lists. The user asked for it: "please flesh out the story in
-prose so that we can then base the game on it".
+**State** — Second draft, 2026-12-28, after a review that the user passed on, with the user's Halvard. None of it is
+implemented beyond the favours that [the citizen ladder](CITIZEN_LADDER_PLAN.md) lists. The user asked for it: "please
+flesh out the story in prose so that we can then base the game on it".
 
 ## 1. The party
 
@@ -24,7 +24,8 @@ Grytholm brought the soup.
 
 And Nordvag brought the cod. Big Ingrid had landed it that same week, and it was the biggest anyone had seen. It took
 nine people to carry it and a tenth to walk in front and say "Mind the cod". It was not for eating. It was for looking
-at. Ingrid put it down by the kitchen, in the shade, and said to the cook: "Take care of the cod."
+at. When everybody had looked, Ingrid put it down by the kitchen, in the shade, to keep cool for the way home, and said
+to the cook: "Take care of the cod."
 
 The cook took care of the cod.
 
@@ -60,12 +61,12 @@ had already told everybody how long it was. So she sent for a man who was good w
 middle, with chicken wire and the week's newspaper. She has polished it ever since. She was never angry about the cod.
 She is ashamed of the plaster.
 
-**Old Halvard** had eaten seven bowls of that soup before he understood what was in it. Then his own cousin, who does
-plaster, was sent for to mend the cod. So he knows everything, and he cannot lie, and it has been a great strain. When
-somebody in Nordvag asked him what he thought of the cod, he said that it was plaster. They threw him in the harbour,
-and he swam home. Nobody has asked him what became of the real one. If they did, he would have to tell them. So he stays
-away from soup, because somebody might ask him if it is good, and then why he looks like that. "No soup," he says, and
-nothing more. People have decided that he does not like it. The cook was very hurt.
+**Old Halvard** had eaten seven bowls of that soup. Some days later his own cousin, who does plaster, was sent for to
+mend the cod, and then Halvard understood what had been in it. So he knows everything, and he cannot lie, and it has
+been a great strain. When somebody in Nordvag asked him what he thought of the cod, he said that it was plaster. They
+threw him in the harbour, and he swam home. Nobody has asked him what became of the real one. If they did, he would have
+to tell them. So he stays away from soup, because somebody might ask him if it is good, and then why he looks like that.
+"No soup," he says, and nothing more. People have decided that he does not like it. The cook was very hurt.
 
 **Tore** in Saltvik is the cook's brother. He said, at the table, in front of everybody: "It tastes of cod." He only
 meant it kindly. His brother went white, and has hardly spoken to him since. Tore has thought about it every day, and
@@ -138,7 +139,7 @@ to a brother.
 You take the sandwich. And the brother, who has not said a kind word since 1988, says "Hm", and asks you to take the
 word back with you.
 
-It goes like that for a while. Soup goes to a man who does not like soup, and the bowl comes back empty. A cat is
+It goes like that for a while. Soup goes to a man who is said not to like soup, and the bowl comes back empty. A cat is
 brought home who has slept in every good chair in the islands and could tell them everything, if she thought it was any
 of their business. You learn who lives where. You begin to notice that they all ask about each other, and that they do
 it while looking at something else.
@@ -179,39 +180,50 @@ Everybody looks at the picture for a long time. Everybody says the same thing in
 good evening. It was a pity about the soup. It was a pity about the lamp. It was a pity that they never asked us again.*
 
 You have now heard "they never asked us" in seven villages. And the harbour master, when you tell him, says that of
-course he asked them. He wrote. He had seven stamps.
+course he asked them. He wrote. He had seven stamps. He gave the letters to the postman himself.
 
 So you go round once more and ask about a letter. Nobody has had one. The only paper that Tore ever got, he says, came
 inside a herring. It was in 1996, from Ragna, and he sent it straight back. No, he did not read it. He had bought a
 herring, not a newspaper. She sent it back to him with the bill. He sent it back to her. It has been going to and fro
 ever since, in a jar of brine, and it is the best travelled herring in the north.
 
-It happens to be in Fiskelage. Ragna puts it on the scales first, from habit. Then she opens it, and unfolds what is
-inside.
+It happens to be in Fiskelage. Ragna puts it on the scales first, from habit. Then she opens the jar, and then the
+herring, and unfolds what is inside.
 
 *The party is on again. Same place. Bring your chairs.*
 
-It is a long way to Sillvik, up in the north-west where the sea is open. There is a man on the quay there, with a rod.
-He sees the letter in your hand, and he puts the rod down.
+There is an address on the back. It says TORE, SALTVIK. So it did reach him, in 1996, and he returned it on principle.
+
+There is also a small hole in it, such as a hook makes. Ragna holds it up to the light, and looks to the north-west for
+some time. She knows of only one man who fishes with the post. He lives in Sillvik.
+
+It is a long way to Sillvik, where the sea is open. There is a man on the quay there, with a rod. He sees the letter in
+your hand, and he puts the rod down.
 
 "Ah," he says. "Has there been any answer?"
 
 ## 7. What everybody already knew
 
-That is one invitation, which smells of herring. The other six come out of the box under his bed, somewhat read. You
-take all seven round. They are several decades late, and they are the most welcome thing that you have ever had aboard.
+That is one invitation, for Tore, which smells of herring. The other six come out of the box under the postman's bed,
+somewhat read by mice. You take all seven round, each to its own village. They are several decades late, and they are
+the most welcome thing that you have ever had aboard.
 
-It loosens tongues. It also makes you think of a question that nobody has ever put to the one man who cannot lie.
+It loosens tongues. People read their letter, and then they read it again, and then they begin to talk about the first
+party. What a night. What a soup. Halvard had seven bowls. *Halvard.* And he said that it was good.
 
-"What became of the real cod?" you ask.
+Seven bowls, from a man who will not touch soup. Who cannot lie. And who told everybody that the cod is plaster, and was
+never asked the next question.
+
+So you go to Skarvik and ask it. "What became of the real cod?"
 
 "I ate it," says Halvard. "Seven bowls."
 
-He breathes out. He stands up quite straight, and looks about forty. Then he remembers, and holds his back.
+He breathes out. He stands up quite straight, and looks twenty years younger. Then he remembers, and holds his back.
 
-The cook takes you behind the pot and confesses to the rest of it. He asks you to tell Ingrid, because he does not dare.
-When you tell her, she laughs until she has to sit down, in the good chair, without thinking about it. She has always
-known. She thought that *he* must be laughing at *her*.
+You tell the cook what Halvard said. All seven bowls of it. The cook has to hold on to the pot. Then he takes you behind
+it, and confesses to the rest. He asks you to tell Ingrid, because he does not dare. When you tell her, she laughs until
+she has to sit down, in the good chair, without thinking about it. She has always known. She thought that *he* must be
+laughing at *her*.
 
 Ragna listens to all of it. Then she takes down the book from 1974, finds the line, and writes in the margin: *plaster,
 40 kg*. She blots it. She has not looked so well in years.
@@ -223,8 +235,11 @@ Agda tells you about the coat and the lamp. And so you have to ask the harbour m
 lamp. He was not looking where he was going at all. He had let go of the wheel, because it was such a beautiful evening,
 and there was the organ, and he had always wanted to try.
 
-You tell the vicar as well. He asks you to repeat it. "So the blessing held," he says, "until he took his hands off." He
-goes out and blesses your boat, and a wheelbarrow, and four gulls.
+You take that back to Hamnholm. Agda is quiet. All these years, for nothing. Then she is a little offended. She had said
+good night to him, twice, and he had not even noticed. She turns off the lamp for the afternoon, and sleeps.
+
+You tell the vicar about the wheel as well. He asks you to repeat it. "So the blessing held," he says, "until he took
+his hands off." He goes out and blesses your boat, and a wheelbarrow, and four gulls.
 
 There was never anything to forgive. They had each been alone with it, that was all.
 
@@ -240,8 +255,9 @@ way somewhere else.
 
 You carry what is heavy. The piano is aboard, and the vicar with it, since he does not want to leave it alone. Rosa
 stands in the bow and looks forward. Agda has taken the lamp down and holds it in her lap. Tore has brought coffee. It
-is from Tuesday. The cook sits with both arms round the pot. And everybody has brought back somebody else's chair, and
-gives it to the wrong neighbour.
+is from Tuesday. The cook sits with both arms round the pot, in somebody's mittens. And everybody has brought back
+somebody else's chair, and gives it to the wrong neighbour. PLAN B has never lain so low in the water. Pip says that it
+is the tide.
 
 They sit at a table made of doors. The cod lies in the middle, partly. Nobody is told to take care of it.
 
@@ -336,7 +352,7 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 
 | Chapter | The player | What changes in the villages | Needs |
 | --- | --- | --- | --- |
-| 4. Needs | Hears needs in the news, and works out who has what | A mended link shows: a Skarvik boat in Grytholm | A way for the package to change a village |
+| 4. Needs | Hears needs in the news, and works out who has what | A mended link shows: Tore's boat in Grytholm, for lunch | A way for the package to change a village |
 | 5. PLAN B | Earns her (LE5), carries the heavy things | They gather: the pot, the piano, the cod in Gasthamn | The things themselves, seen aboard and ashore |
 | 6. The newspaper | Shows the picture round, asks after the letters, opens the herring, sails to Sillvik | Flags are taken out again | Things to find out, remembered in the notebook |
 | 7. The letters | Takes seven letters round, and carries the confessions | Chairs appear on the quays | Favours that depend on several others |
@@ -348,7 +364,11 @@ and Gasthamn's many jetties. All the favours of LE3 and LE5 fit into chapters 4 
 - Dry, kind and short: at most 160 characters at a time, and never an explanation of the joke.
 - No secret is told before the player has had a fair chance to guess it.
 - The player's own choices are remembered. Who told Ingrid the truth about "plaster", and who broke the cod, hears about
-  it at the table.
+  it at the table. So does whoever told her that Skarvik admires it: Halvard has brought both
+  photographs, framed.
+- **Every step has a cause that the player has heard.** The harbour master names the postman, the hook hole names Sillvik,
+  the letters bring up the seven bowls, and Halvard's answer opens the cook.
+- Skarvik's boat is not seen in Grytholm before the second party. It is the last one to come.
 - Halvard never says anything that is not true. He is blunt about harmless things from the first visit on, so that players
   have learned it before the question about the cod matters. Others call him old; he never does.
 - Nobody says which year it is now. The salt remark in chapter 3 is all that is said of anybody's age.
