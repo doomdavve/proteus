@@ -231,6 +231,357 @@ bool wake_supports_nordic(const BoatWorldDefinition *location, bool pack_world)
     return location->id == BOAT_LOCATION_BASIN || location->id == BOAT_LOCATION_OUTER || pack_world;
 }
 
+// Some diagnostics stand alone. For syntax and combination errors also show the usage.
+static bool usage_error(void)
+{
+    usage();
+    return false;
+}
+
+static bool resolve_world(WakeLaunchOptions *o)
+{
+    // A pack world is free boating in its own water: every other mode names its reason.
+    o->pack_world = o->world_id || o->world_file;
+    if (o->terrain && !o->pack_world) {
+        fprintf(stderr, "--terrain-patch requires --world or --world-pack.\n");
+        return false;
+    }
+    if (o->world_id && o->world_file) {
+        fprintf(stderr, "--world names a registered world; it cannot take --world-pack.\n");
+        return usage_error();
+    }
+    if (o->pack_world) {
+        const char *refusal = wake_world_refusal(&(WakeWorldModes) { .location = o->location_set,
+            .room = o->connect_to || o->host_mode || o->host_port,
+            .course = o->course,
+            .recording = o->data_dir || o->export_path,
+            .plugin = o->plugin_path || o->bridge_path,
+            .package = o->package_id,
+            .work = o->save_path || o->fresh_work || o->save_now,
+            .study = o->player_wake_set || o->object_crossing });
+        if (refusal) {
+            fprintf(stderr, "%s\n", refusal);
+            return false;
+        }
+        // What the options below are checked against, until the pack replaces it.
+        o->location = boat_location(BOAT_LOCATION_ARCHIPELAGO);
+    }
+    return true;
+}
+
+static bool resolve_work_mode(WakeLaunchOptions *o)
+{
+    // A working harbour is a package like any other: a free package with work sites, named by
+    // --plugin DIR or --package ID, runs the work session.
+    if (o->plugin_path && o->package_id) {
+        fprintf(stderr, "--plugin is the file-based authoring path; it cannot take --package.\n");
+        return usage_error();
+    }
+    o->work_mode = o->plugin_path ? wake_work_probe_directory(o->plugin_path)
+                                  : o->package_id && wake_work_probe_catalog(o->package_id);
+    return true;
+}
+
+static bool check_session_time(const WakeLaunchOptions *o)
+{
+    if ((o->time_set && !o->screenshot && !o->save_now) || (o->screenshot && o->frame_limit))
+        return usage_error();
+    if (o->demo_idle
+        && (!(o->screenshot || o->demo) || o->connect_to || o->host_mode || o->work_mode
+            || o->replay_path || o->ghost_path || o->course || o->object_crossing)) {
+        fprintf(stderr, "--demo-idle needs a solo free/voyage --demo or --screenshot.\n");
+        return usage_error();
+    }
+    if (o->clock_set && (o->connect_to || o->host_mode)) {
+        fprintf(stderr, "--clock is for solo live play; a room keeps its own time.\n");
+        return usage_error();
+    }
+    if (o->time_scale_set && (o->connect_to || o->host_mode)) {
+        fprintf(stderr, "--time-scale is for solo live play; a room keeps its own time.\n");
+        return usage_error();
+    }
+    return true;
+}
+
+static bool resolve_host(WakeLaunchOptions *o)
+{
+    if (!o->host_mode)
+        return true;
+    if (!boat_net_room_location(o->location->id)) {
+        fprintf(stderr, "%s is solo-only; it cannot be hosted.\n", o->location->name);
+        return false;
+    }
+#ifdef PROTEUS_BOAT_NET
+    if (o->connect_to || o->net_token[0]) {
+        fprintf(stderr, "--host joins its own room; it cannot take --connect or --token.\n");
+        return usage_error();
+    }
+    bool fixed = !strcmp(o->host_mode, "race") || !strcmp(o->host_mode, "hunt");
+    if (fixed && o->location_set && o->location->id != BOAT_LOCATION_OUTER) {
+        fprintf(stderr, "--host %s runs on the outer location.\n", o->host_mode);
+        return usage_error();
+    }
+    // The room's water: what follows joins it like --connect.
+    o->host_options = (NetHostOptions) { .mode = o->host_mode,
+        .location = o->location->name,
+        .waves = o->waves,
+        .port = (uint16_t)(o->host_port ? o->host_port : BOAT_NET_PORT) };
+    snprintf(
+        o->host_endpoint, sizeof(o->host_endpoint), "127.0.0.1:%u", (unsigned)o->host_options.port);
+    o->connect_to = o->host_endpoint;
+    o->location = boat_location(BOAT_LOCATION_BASIN);
+    o->waves = false;
+    return true;
+#else
+    fprintf(stderr, "--host is only available in native builds.\n");
+    return usage_error();
+#endif
+}
+
+static bool resolve_connection(WakeLaunchOptions *o)
+{
+    if (o->host_port && !o->host_mode) {
+        fprintf(stderr, "--port sets the room --host starts.\n");
+        return usage_error();
+    }
+    if (!o->connect_to && (strcmp(o->net_name, "player") != 0 || o->net_token[0])) {
+        fprintf(stderr, "--name and --token require --connect or --host.\n");
+        return usage_error();
+    }
+    if (!o->connect_to)
+        return true;
+#ifdef PROTEUS_BOAT_NET
+    // Any option that the room's own settings replace.
+    bool other_mode = o->course || o->ghost_path || o->replay_path || o->wake_objects
+        || o->object_tuning || o->player_wake_set || o->current || o->crossing_wake || o->waves
+        || o->demo || o->screenshot || o->location->id != BOAT_LOCATION_BASIN;
+    if (other_mode) {
+        fprintf(stderr,
+            "--connect takes its water, location and wakes from the room; it cannot be "
+            "combined with course, replay, wake, water, location, demo or screenshot "
+            "options.\n");
+        return usage_error();
+    }
+    if (o->skin_set) {
+        fprintf(stderr,
+            "--skin does not apply with --connect: each room slot has its own country "
+            "(1 Sweden, 2 Finland, 3 Denmark, 4 Norway) on every client.\n");
+        return usage_error();
+    }
+    if (strlen(o->net_name) > BOAT_NET_NAME_BYTES || strlen(o->net_token) > BOAT_NET_TOKEN_BYTES) {
+        fprintf(stderr, "--name is at most %d and --token at most %d characters.\n",
+            BOAT_NET_NAME_BYTES, BOAT_NET_TOKEN_BYTES);
+        return usage_error();
+    }
+    o->player_wake = false;
+    o->player_wake_set = true; // No local wake mode: the room's pool is drawn instead.
+    return true;
+#else
+    fprintf(stderr, "--connect is only available in native builds.\n");
+    return usage_error();
+#endif
+}
+
+static bool check_package_options(const WakeLaunchOptions *o)
+{
+    if ((!o->course && ((o->data_dir && !o->work_mode) || o->export_path))
+        || (o->replay_path && o->ghost_path))
+        return usage_error();
+    if (o->bridge_path && (!o->plugin_path || o->screenshot)) {
+        fprintf(stderr, "--plugin-bridge needs --plugin and a window (no --screenshot).\n");
+        return usage_error();
+    }
+    if ((o->save_path || o->fresh_work || o->save_now) && !o->work_mode) {
+        fprintf(stderr, "--save, --new and --save-now belong to a working-harbour package.\n");
+        return usage_error();
+    }
+    if (o->save_now
+        && (!(o->save_path || o->data_dir) || o->screenshot || o->frame_limit || o->demo)) {
+        fprintf(stderr, "--save-now needs --save or --data-dir and no screenshot or demo.\n");
+        return usage_error();
+    }
+    if (o->work_mode
+        && (o->connect_to || o->host_mode || o->course || o->replay_path || o->ghost_path
+            || o->wake_objects || o->player_wake_set || o->current || o->crossing_wake || o->waves
+            || o->start_set || o->skin_set)) {
+        fprintf(stderr,
+            "A working-harbour package runs its own session; it cannot be combined with "
+            "room, course, replay, wake, water, start or skin options.\n");
+        return usage_error();
+    }
+    if (o->package_id && o->connect_to) {
+        fprintf(stderr, "--package applies to solo sessions; rooms use their own package.\n");
+        return usage_error();
+    }
+    return true;
+}
+
+static bool resolve_plugin(WakeLaunchOptions *o)
+{
+    if (!o->plugin_path)
+        return true;
+    // Rooms carry no package revisions, and recordings pin the standard course.
+    if (o->connect_to || o->course || o->replay_path || o->ghost_path) {
+        fprintf(stderr,
+            "--plugin is solo free boating; it cannot join or host a room or use the "
+            "course, replay or ghost.\n");
+        return usage_error();
+    }
+    const BoatWorldDefinition *named = o->work_mode ? wake_plugin_location_work(o->plugin_path)
+                                                    : wake_plugin_location(o->plugin_path);
+    if (!named)
+        return false;
+    if (o->location_set && named != o->location) {
+        fprintf(stderr, "--plugin %s belongs to --location %s.\n", o->plugin_path, named->name);
+        return usage_error();
+    }
+    o->location = named;
+    return true;
+}
+
+static bool resolve_catalog(WakeLaunchOptions *o)
+{
+    // A bundled package names its own location, as a plugin directory does. An explicit
+    // --location must agree (checked below).
+    if (o->package_id && !o->plugin_path && !o->connect_to && !o->location_set) {
+        const BoatPluginCatalogEntry *named = boat_plugin_catalog_find(o->package_id);
+        const BoatWorldDefinition *found = named ? boat_location_find(named->location) : NULL;
+        if (found)
+            o->location = found;
+    }
+    // A built-in solo session needs a catalog entry matching the location and kind.
+    if (o->pack_world || o->plugin_path || o->connect_to || (o->work_mode && !o->package_id))
+        return true;
+    BoatPluginKind kind = o->work_mode           ? BOAT_PLUGIN_KIND_FREE
+        : o->course                              ? BOAT_PLUGIN_KIND_COURSE
+        : o->location->id == BOAT_LOCATION_OUTER ? BOAT_PLUGIN_KIND_VOYAGE
+                                                 : BOAT_PLUGIN_KIND_FREE;
+    o->catalog = o->package_id ? boat_plugin_catalog_find(o->package_id)
+                               : boat_plugin_catalog_default(kind, o->location->name);
+    if (!o->catalog) {
+        fprintf(stderr,
+            o->package_id ? "--package %s is not a bundled package.\n"
+                          : "No bundled package is available for %s %s.\n",
+            o->package_id ? o->package_id : boat_plugin_kind_name(kind), o->location->name);
+        return false;
+    }
+    BoatPluginKind found = boat_plugin_kind_parse(o->catalog->kind);
+    if (strcmp(o->catalog->location, o->location->name)) {
+        fprintf(stderr, "--package %s belongs to --location %s.\n", o->catalog->id,
+            o->catalog->location);
+        return false;
+    }
+    if (found != kind) {
+        fprintf(stderr, "--package %s is a %s package; this session needs %s.\n", o->catalog->id,
+            o->catalog->kind, boat_plugin_kind_name(kind));
+        return false;
+    }
+    return true;
+}
+
+static bool check_capture_and_start(const WakeLaunchOptions *o)
+{
+    // A full Skerry Reach day can be captured directly; other modes keep their bounded limits.
+    double capture_limit = o->replay_path        ? BOAT_REPLAY_MAX_SECONDS
+        : boat_generated_world(o->location->map) ? 900
+                                                 : 60;
+    if (o->time > capture_limit)
+        return usage_error();
+    if (o->start_set
+        && (!o->location->mapped || o->course || o->replay_path || o->ghost_path
+            || o->connect_to)) {
+        fprintf(stderr, "--start places the boat in a mapped location's free boating.\n");
+        return usage_error();
+    }
+    if (o->start_name && !boat_generated_world(o->location->map)) {
+        fprintf(stderr, "--start NAME names a start of a generated world such as archipelago.\n");
+        return usage_error();
+    }
+    if (o->visible_report && o->screenshot)
+        return usage_error();
+    if (o->frame_capture && (!o->frame_limit || o->screenshot)) {
+        fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
+        return usage_error();
+    }
+    return true;
+}
+
+static bool resolve_display(WakeLaunchOptions *o)
+{
+    if (o->water_style == WATER_NORDIC
+        && (!o->gpu_enabled || !wake_supports_nordic(o->location, o->pack_world))) {
+        fprintf(stderr,
+            "--water-style nordic needs the GPU renderer in basin, outer or a world pack.\n");
+        return usage_error();
+    }
+    if (o->resolution != BOAT_RESOLUTION_LOW && (!o->gpu_enabled || o->gpu_aa)) {
+        fprintf(stderr, "--resolution %s needs the GPU renderer and replaces --gpu-aa.\n",
+            boat_resolution_name(o->resolution));
+        return usage_error();
+    }
+    if (o->gpu_enabled && o->resolution != BOAT_RESOLUTION_LOW)
+        o->hud_scale = 2;
+    o->hdr = o->hdr_option < 0 ? o->resolution != BOAT_RESOLUTION_LOW : o->hdr_option;
+    if (o->hdr && (!o->gpu_enabled || o->gpu_aa)) {
+        fprintf(stderr, "--hdr on needs the GPU renderer without --gpu-aa.\n");
+        return usage_error();
+    }
+    return true;
+}
+
+static bool resolve_wakes(WakeLaunchOptions *o)
+{
+    if (o->course && (o->location->mapped || o->demo)) {
+        fprintf(stderr, "--course requires the basin and cannot be combined with --demo.\n");
+        return usage_error();
+    }
+    if ((o->current || o->crossing_wake) && (o->course || o->ghost_path)) {
+        fprintf(stderr,
+            "--current and --crossing-wake require free boating, without course/replay/ghost "
+            "modes.\n");
+        return usage_error();
+    }
+    if (o->player_wake_set && o->player_wake && (o->course || o->ghost_path)) {
+        fprintf(
+            stderr, "--player-wake requires free boating, without course/replay/ghost modes.\n");
+        return usage_error();
+    }
+    // Choose the default after parsing so explicit alternatives remain independent of argument
+    // order. Time trials ride the same arcade wake pool as free boating and rooms.
+    if (!o->wake_objects && !o->player_wake_set && !o->work_mode)
+        o->wake_objects = true;
+    if ((o->object_tuning && !o->wake_objects)
+        || (o->wake_objects
+            && ((o->player_wake_set && o->player_wake)
+                || (o->object_crossing && (o->location->mapped || o->course))))) {
+        fprintf(stderr,
+            "Wake objects cannot be combined with another player-wake mode; "
+            "the scripted crossing boat requires basin free boating.\n");
+        return usage_error();
+    }
+    if (o->wake_objects)
+        o->player_wake = false;
+    if (o->course || o->ghost_path)
+        o->player_wake = false; // Courses and replays never use the legacy trail.
+    return true;
+}
+
+static void resolve_camera(WakeLaunchOptions *o)
+{
+    o->camera_default
+        = (BoatCamera) { .distance = o->location->camera_distance, .height = BOAT_CAMERA_HEIGHT };
+    if (o->skin == BOAT_SKIN_GRODAN && !o->connect_to) {
+        // The 15 m Grodan needs the camera clear of its stern and high enough to see over it.
+        o->camera_default.distance += 12;
+        o->camera_default.height += 4;
+    }
+    o->camera_default.fixed_fov = o->camera_settings.fixed_fov;
+    if (!o->camera_distance_set)
+        o->camera_settings.distance = o->camera_default.distance;
+    if (!o->camera_height_set)
+        o->camera_settings.height = o->camera_default.height;
+}
+
 static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
 {
     if ((o->harbour.options || o->harbour.inspect)
@@ -247,301 +598,22 @@ static WakeLaunchResult validate_launch(WakeLaunchOptions *o, int argc)
         }
         return WAKE_LAUNCH_TRACE;
     }
-    // A pack world is free boating in its own water: every other mode names its reason.
-    o->pack_world = o->world_id || o->world_file;
-    if (o->terrain && !o->pack_world) {
-        fprintf(stderr, "--terrain-patch requires --world or --world-pack.\n");
-        return WAKE_LAUNCH_ERROR;
-    }
-    if (o->world_id && o->world_file) {
-        fprintf(stderr, "--world names a registered world; it cannot take --world-pack.\n");
-        goto invalid;
-    }
-    if (o->pack_world) {
-        const char *refusal = wake_world_refusal(&(WakeWorldModes) { .location = o->location_set,
-            .room = o->connect_to || o->host_mode || o->host_port,
-            .course = o->course,
-            .recording = o->data_dir || o->export_path,
-            .plugin = o->plugin_path || o->bridge_path,
-            .package = o->package_id,
-            .work = o->save_path || o->fresh_work || o->save_now,
-            .study = o->player_wake_set || o->object_crossing });
-        if (refusal) {
-            fprintf(stderr, "%s\n", refusal);
-            return WAKE_LAUNCH_ERROR;
-        }
-        // What the options below are checked against, until the pack replaces it.
-        o->location = boat_location(BOAT_LOCATION_ARCHIPELAGO);
-    }
-    // A working harbour is a package like any other: a free package with work sites, named by
-    // --plugin DIR or --package ID, runs the work session.
-    if (o->plugin_path && o->package_id) {
-        fprintf(stderr, "--plugin is the file-based authoring path; it cannot take --package.\n");
-        goto invalid;
-    }
-    o->work_mode = o->plugin_path ? wake_work_probe_directory(o->plugin_path)
-                                  : o->package_id && wake_work_probe_catalog(o->package_id);
-    if ((o->time_set && !o->screenshot && !o->save_now) || (o->screenshot && o->frame_limit))
-        goto invalid;
-    if (o->demo_idle
-        && (!(o->screenshot || o->demo) || o->connect_to || o->host_mode || o->work_mode
-            || o->replay_path || o->ghost_path || o->course || o->object_crossing)) {
-        fprintf(stderr, "--demo-idle needs a solo free/voyage --demo or --screenshot.\n");
-        goto invalid;
-    }
-    if (o->clock_set && (o->connect_to || o->host_mode)) {
-        fprintf(stderr, "--clock is for solo live play; a room keeps its own time.\n");
-        goto invalid;
-    }
-    if (o->time_scale_set && (o->connect_to || o->host_mode)) {
-        fprintf(stderr, "--time-scale is for solo live play; a room keeps its own time.\n");
-        goto invalid;
-    }
-    if (o->host_mode && !boat_net_room_location(o->location->id)) {
-        fprintf(stderr, "%s is solo-only; it cannot be hosted.\n", o->location->name);
-        return WAKE_LAUNCH_ERROR;
-    }
-    if (o->host_mode) {
-#if defined(PROTEUS_BOAT_NET)
-        if (o->connect_to || o->net_token[0]) {
-            fprintf(stderr, "--host joins its own room; it cannot take --connect or --token.\n");
-            goto invalid;
-        }
-        bool fixed = !strcmp(o->host_mode, "race") || !strcmp(o->host_mode, "hunt");
-        if (fixed && o->location_set && o->location->id != BOAT_LOCATION_OUTER) {
-            fprintf(stderr, "--host %s runs on the outer location.\n", o->host_mode);
-            goto invalid;
-        }
-        // The room's water: what follows joins it like --connect.
-        o->host_options = (NetHostOptions) { .mode = o->host_mode,
-            .location = o->location->name,
-            .waves = o->waves,
-            .port = (uint16_t)(o->host_port ? o->host_port : BOAT_NET_PORT) };
-        snprintf(o->host_endpoint, sizeof(o->host_endpoint), "127.0.0.1:%u",
-            (unsigned)o->host_options.port);
-        o->connect_to = o->host_endpoint;
-        o->location = boat_location(BOAT_LOCATION_BASIN);
-        o->waves = false;
-#else
-        fprintf(stderr, "--host is only available in native builds.\n");
-        goto invalid;
-#endif
-    }
-    if (o->host_port && !o->host_mode) {
-        fprintf(stderr, "--port sets the room --host starts.\n");
-        goto invalid;
-    }
-    if (!o->connect_to && (strcmp(o->net_name, "player") != 0 || o->net_token[0])) {
-        fprintf(stderr, "--name and --token require --connect or --host.\n");
-        goto invalid;
-    }
-    if (o->connect_to) {
-#ifdef PROTEUS_BOAT_NET
-        // Any option that the room's own settings replace.
-        bool other_mode = o->course || o->ghost_path || o->replay_path || o->wake_objects
-            || o->object_tuning || o->player_wake_set || o->current || o->crossing_wake || o->waves
-            || o->demo || o->screenshot || o->location->id != BOAT_LOCATION_BASIN;
-        if (other_mode) {
-            fprintf(stderr,
-                "--connect takes its water, location and wakes from the room; it cannot be "
-                "combined with course, replay, wake, water, location, demo or screenshot "
-                "options.\n");
-            goto invalid;
-        }
-        if (o->skin_set) {
-            fprintf(stderr,
-                "--skin does not apply with --connect: each room slot has its own country "
-                "(1 Sweden, 2 Finland, 3 Denmark, 4 Norway) on every client.\n");
-            goto invalid;
-        }
-        if (strlen(o->net_name) > BOAT_NET_NAME_BYTES
-            || strlen(o->net_token) > BOAT_NET_TOKEN_BYTES) {
-            fprintf(stderr, "--name is at most %d and --token at most %d characters.\n",
-                BOAT_NET_NAME_BYTES, BOAT_NET_TOKEN_BYTES);
-            goto invalid;
-        }
-        o->player_wake = false;
-        o->player_wake_set = true; // No local wake mode: the room's pool is drawn instead.
-#else
-        fprintf(stderr, "--connect is only available in native builds.\n");
-        goto invalid;
-#endif
-    }
-    if ((!o->course && ((o->data_dir && !o->work_mode) || o->export_path))
-        || (o->replay_path && o->ghost_path))
-        goto invalid;
-    if (o->bridge_path && (!o->plugin_path || o->screenshot)) {
-        fprintf(stderr, "--plugin-bridge needs --plugin and a window (no --screenshot).\n");
-        goto invalid;
-    }
-    if ((o->save_path || o->fresh_work || o->save_now) && !o->work_mode) {
-        fprintf(stderr, "--save, --new and --save-now belong to a working-harbour package.\n");
-        goto invalid;
-    }
-    if (o->save_now
-        && (!(o->save_path || o->data_dir) || o->screenshot || o->frame_limit || o->demo)) {
-        fprintf(stderr, "--save-now needs --save or --data-dir and no screenshot or demo.\n");
-        goto invalid;
-    }
-    if (o->work_mode
-        && (o->connect_to || o->host_mode || o->course || o->replay_path || o->ghost_path
-            || o->wake_objects || o->player_wake_set || o->current || o->crossing_wake || o->waves
-            || o->start_set || o->skin_set)) {
-        fprintf(stderr,
-            "A working-harbour package runs its own session; it cannot be combined with "
-            "room, course, replay, wake, water, start or skin options.\n");
-        goto invalid;
-    }
-    if (o->package_id && o->connect_to) {
-        fprintf(stderr, "--package applies to solo sessions; rooms use their own package.\n");
-        goto invalid;
-    }
-    if (o->plugin_path) {
-        // Rooms carry no package revisions, and recordings pin the standard course.
-        if (o->connect_to || o->course || o->replay_path || o->ghost_path) {
-            fprintf(stderr,
-                "--plugin is solo free boating; it cannot join or host a room or use the "
-                "course, replay or ghost.\n");
-            goto invalid;
-        }
-        const BoatWorldDefinition *named = o->work_mode ? wake_plugin_location_work(o->plugin_path)
-                                                        : wake_plugin_location(o->plugin_path);
-        if (!named)
-            return WAKE_LAUNCH_ERROR;
-        if (o->location_set && named != o->location) {
-            fprintf(stderr, "--plugin %s belongs to --location %s.\n", o->plugin_path, named->name);
-            goto invalid;
-        }
-        o->location = named;
-    }
-    // A bundled package names its own location, as a plugin directory does. An explicit
-    // --location must agree (checked below).
-    if (o->package_id && !o->plugin_path && !o->connect_to && !o->location_set) {
-        const BoatPluginCatalogEntry *named = boat_plugin_catalog_find(o->package_id);
-        const BoatWorldDefinition *found = named ? boat_location_find(named->location) : NULL;
-        if (found)
-            o->location = found;
-    }
-    // Every solo session starts from a build-time catalog entry. Explicit --package IDs must
-    // name this location's kind.
-    if (!o->pack_world && !o->plugin_path && !o->connect_to && !(o->work_mode && !o->package_id)) {
-        BoatPluginKind kind = o->work_mode           ? BOAT_PLUGIN_KIND_FREE
-            : o->course                              ? BOAT_PLUGIN_KIND_COURSE
-            : o->location->id == BOAT_LOCATION_OUTER ? BOAT_PLUGIN_KIND_VOYAGE
-                                                     : BOAT_PLUGIN_KIND_FREE;
-        o->catalog = o->package_id ? boat_plugin_catalog_find(o->package_id)
-                                   : boat_plugin_catalog_default(kind, o->location->name);
-        if (!o->catalog) {
-            fprintf(stderr,
-                o->package_id ? "--package %s is not a bundled package.\n"
-                              : "No bundled package is available for %s %s.\n",
-                o->package_id ? o->package_id : boat_plugin_kind_name(kind), o->location->name);
-            return WAKE_LAUNCH_ERROR;
-        }
-        BoatPluginKind found = boat_plugin_kind_parse(o->catalog->kind);
-        if (strcmp(o->catalog->location, o->location->name)) {
-            fprintf(stderr, "--package %s belongs to --location %s.\n", o->catalog->id,
-                o->catalog->location);
-            return WAKE_LAUNCH_ERROR;
-        }
-        if (found != kind) {
-            fprintf(stderr, "--package %s is a %s package; this session needs %s.\n",
-                o->catalog->id, o->catalog->kind, boat_plugin_kind_name(kind));
-            return WAKE_LAUNCH_ERROR;
-        }
-    }
-    // A full Skerry Reach day can be captured directly; other modes keep their bounded limits.
-    double capture_limit = o->replay_path        ? BOAT_REPLAY_MAX_SECONDS
-        : boat_generated_world(o->location->map) ? 900
-                                                 : 60;
-    if (o->time > capture_limit)
-        goto invalid;
-    if (o->start_set
-        && (!o->location->mapped || o->course || o->replay_path || o->ghost_path
-            || o->connect_to)) {
-        fprintf(stderr, "--start places the boat in a mapped location's free boating.\n");
-        goto invalid;
-    }
-    if (o->start_name && !boat_generated_world(o->location->map)) {
-        fprintf(stderr, "--start NAME names a start of a generated world such as archipelago.\n");
-        goto invalid;
-    }
-    if (o->visible_report && o->screenshot)
-        goto invalid;
-    if (o->frame_capture && (!o->frame_limit || o->screenshot)) {
-        fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
-        goto invalid;
-    }
-    if (o->water_style == WATER_NORDIC
-        && (!o->gpu_enabled || !wake_supports_nordic(o->location, o->pack_world))) {
-        fprintf(stderr,
-            "--water-style nordic needs the GPU renderer in basin, outer or a world pack.\n");
-        goto invalid;
-    }
-    if (o->resolution != BOAT_RESOLUTION_LOW && (!o->gpu_enabled || o->gpu_aa)) {
-        fprintf(stderr, "--resolution %s needs the GPU renderer and replaces --gpu-aa.\n",
-            boat_resolution_name(o->resolution));
-        goto invalid;
-    }
-    if (o->gpu_enabled && o->resolution != BOAT_RESOLUTION_LOW)
-        o->hud_scale = 2;
-    o->hdr = o->hdr_option < 0 ? o->resolution != BOAT_RESOLUTION_LOW : o->hdr_option;
-    if (o->hdr && (!o->gpu_enabled || o->gpu_aa)) {
-        fprintf(stderr, "--hdr on needs the GPU renderer without --gpu-aa.\n");
-        goto invalid;
-    }
-    if (o->course && (o->location->mapped || o->demo)) {
-        fprintf(stderr, "--course requires the basin and cannot be combined with --demo.\n");
-        goto invalid;
-    }
-    if ((o->current || o->crossing_wake) && (o->course || o->ghost_path)) {
-        fprintf(stderr,
-            "--current and --crossing-wake require free boating, without course/replay/ghost "
-            "modes.\n");
-        goto invalid;
-    }
-    if (o->player_wake_set && o->player_wake && (o->course || o->ghost_path)) {
-        fprintf(
-            stderr, "--player-wake requires free boating, without course/replay/ghost modes.\n");
-        goto invalid;
-    }
-    // Choose the default after parsing so explicit alternatives remain independent of argument
-    // order. Time trials ride the same arcade wake pool as free boating and rooms.
-    if (!o->wake_objects && !o->player_wake_set && !o->work_mode)
-        o->wake_objects = true;
-    if ((o->object_tuning && !o->wake_objects)
-        || (o->wake_objects
-            && ((o->player_wake_set && o->player_wake)
-                || (o->object_crossing && (o->location->mapped || o->course))))) {
-        fprintf(stderr,
-            "Wake objects cannot be combined with another player-wake mode; "
-            "the scripted crossing boat requires basin free boating.\n");
-        goto invalid;
-    }
-    if (o->wake_objects)
-        o->player_wake = false;
-    if (o->course || o->ghost_path)
-        o->player_wake = false; // Courses and replays never use the legacy trail.
-    o->camera_default
-        = (BoatCamera) { .distance = o->location->camera_distance, .height = BOAT_CAMERA_HEIGHT };
-    if (o->skin == BOAT_SKIN_GRODAN && !o->connect_to) {
-        // The 15 m Grodan needs the camera clear of its stern and high enough to see over it.
-        o->camera_default.distance += 12;
-        o->camera_default.height += 4;
-    }
-    o->camera_default.fixed_fov = o->camera_settings.fixed_fov;
-    if (!o->camera_distance_set)
-        o->camera_settings.distance = o->camera_default.distance;
-    if (!o->camera_height_set)
-        o->camera_settings.height = o->camera_default.height;
 
+    // Resolve in diagnostic order. Hosting becomes a connection, and packages can
+    // change the location used by capture, rendering, wake and camera settings.
+    if (!resolve_world(o) || !resolve_work_mode(o) || !check_session_time(o))
+        return WAKE_LAUNCH_ERROR;
+    if (!resolve_host(o) || !resolve_connection(o))
+        return WAKE_LAUNCH_ERROR;
+    if (!check_package_options(o) || !resolve_plugin(o) || !resolve_catalog(o))
+        return WAKE_LAUNCH_ERROR;
+    if (!check_capture_and_start(o) || !resolve_display(o) || !resolve_wakes(o))
+        return WAKE_LAUNCH_ERROR;
+    resolve_camera(o);
     return WAKE_LAUNCH_SESSION;
-invalid:
-    usage();
-    return WAKE_LAUNCH_ERROR;
 }
 
-WakeLaunchResult wake_launch_parse(WakeLaunchOptions *o, int argc, char **argv)
+static void launch_defaults(WakeLaunchOptions *o)
 {
     *o = (WakeLaunchOptions) {
         .harbour = { .config = saltvik_defaults() },
@@ -564,266 +636,311 @@ WakeLaunchResult wake_launch_parse(WakeLaunchOptions *o, int argc, char **argv)
         .net_name = "player",
         .net_token = "",
     };
+}
+
+static bool parse_flag(WakeLaunchOptions *o, const char *name)
+{
+    if (!strcmp(name, "--verbose")) {
+        o->verbose = true;
+    } else if (!strcmp(name, "--harbour-inspect")) {
+        o->harbour.inspect = true;
+    } else if (!strcmp(name, "--gpu")) {
+        o->gpu_enabled = true;
+    } else if (!strcmp(name, "--gpu-aa")) {
+        o->gpu_aa = true;
+    } else if (!strcmp(name, "--no-hdr")) {
+        o->hdr_option = 0;
+    } else if (!strcmp(name, "--no-far-detail")) {
+        o->far_detail = false;
+    } else if (!strcmp(name, "--profiler")) {
+        o->profiler_visible = true;
+    } else if (!strcmp(name, "--no-performance-capture")) {
+        o->performance_capture = false;
+    } else if (!strcmp(name, "--no-vsync")) {
+        o->fps = BOAT_FPS_60;
+    } else if (!strcmp(name, "--wake-objects")) {
+        o->wake_objects = true;
+    } else if (!strcmp(name, "--wake-objects-crossing")) {
+        o->wake_objects = o->object_crossing = true;
+    } else if (!strcmp(name, "--player-wake")) {
+        o->player_wake = true;
+        o->player_wake_set = true;
+    } else if (!strcmp(name, "--no-player-wake")) {
+        o->player_wake = false;
+        o->player_wake_set = true;
+    } else if (!strcmp(name, "--current")) {
+        o->current = true;
+    } else if (!strcmp(name, "--crossing-wake")) {
+        o->crossing_wake = true;
+    } else if (!strcmp(name, "--waves")) {
+        o->waves = true;
+    } else if (!strcmp(name, "--course")) {
+        o->course = true;
+    } else if (!strcmp(name, "--mouse-steering")) {
+        o->mouse_steering = true;
+    } else if (!strcmp(name, "--new")) {
+        o->fresh_work = true;
+    } else if (!strcmp(name, "--save-now")) {
+        o->save_now = true;
+    } else if (!strcmp(name, "--demo")) {
+        o->demo = true;
+    } else if (!strcmp(name, "--demo-idle")) {
+        o->demo_idle = true;
+    } else if (!strcmp(name, "--fixed-fov")) {
+        o->camera_settings.fixed_fov = true;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static bool parse_float(const char *text, float minimum, float maximum, float *value)
+{
+    char *end;
+    float parsed = strtof(text, &end);
+    if (end == text || *end || !isfinite(parsed) || parsed < minimum || parsed > maximum)
+        return false;
+    *value = parsed;
+    return true;
+}
+
+static bool parse_integer(const char *text, long minimum, long maximum, long *value)
+{
+    char *end;
+    long parsed = strtol(text, &end, 10);
+    if (end == text || *end || parsed < minimum || parsed > maximum)
+        return false;
+    *value = parsed;
+    return true;
+}
+
+static bool parse_start(WakeLaunchOptions *o, const char *value)
+{
+    if (strchr(value, ',')) {
+        float values[3] = { 0 };
+        int count = sscanf(value, "%f,%f,%f", &values[0], &values[1], &values[2]);
+        if (count < 2 || !isfinite(values[0]) || !isfinite(values[1]) || !isfinite(values[2]))
+            return false;
+        o->start = (BoatVec3) { values[0], values[1], values[2] };
+    } else {
+        o->start_name = value; // A generated world's named start.
+    }
+    o->start_set = true;
+    return true;
+}
+
+static bool parse_time_scale(WakeLaunchOptions *o, const char *value)
+{
+    char *end;
+    double parsed = strtod(value, &end);
+    if (end == value || *end || !isfinite(parsed))
+        return false;
+    for (int index = 0; index <= BOAT_TIME_MAX_INDEX; ++index) {
+        if (parsed == (double)boat_time_rate(index)) {
+            o->time_speed_index = index;
+            o->time_scale_set = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool parse_display_value(WakeLaunchOptions *o, const char *name, const char *value)
+{
+    if (!strcmp(name, "--renderer")) {
+        if (!strcmp(value, "gpu") || !strcmp(value, "sdl"))
+            o->gpu_enabled = true;
+        else if (!strcmp(value, "cpu"))
+            o->gpu_enabled = false;
+        else
+            return false;
+    } else if (!strncmp(name, "--nordic-", 9)) {
+        return boat_nordic_parse(&o->nordic, name, value);
+    } else if (!strcmp(name, "--water-style")) {
+        if (!strcmp(value, "default") || !strcmp(value, "classic"))
+            o->water_style = WATER_CLASSIC;
+        else if (!strcmp(value, "nordic"))
+            o->water_style = WATER_NORDIC;
+        else
+            return false;
+    } else if (!strcmp(name, "--resolution")) {
+        return boat_resolution_parse(value, &o->resolution);
+    } else if (!strcmp(name, "--hdr")) {
+        if (strcmp(value, "on") && strcmp(value, "off"))
+            return false;
+        o->hdr_option = !strcmp(value, "on");
+    } else if (!strcmp(name, "--daylight")) {
+        if (!waterfront_daylight_parse(value, &o->daylight_phase))
+            return false;
+        o->daylight_set = true;
+    } else if (!strcmp(name, "--lighting-hour")) {
+        if (!waterfront_hour_parse(value, &o->lighting_hour))
+            return false;
+        o->lighting_hour_set = true;
+    } else if (!strcmp(name, "--camera-distance")) {
+        if (!parse_float(value, 8, 48, &o->camera_settings.distance))
+            return false;
+        o->camera_distance_set = true;
+    } else if (!strcmp(name, "--camera-height")) {
+        if (!parse_float(value, 4, 36, &o->camera_settings.height))
+            return false;
+        o->camera_height_set = true;
+    } else if (!strcmp(name, "--fps")) {
+        return boat_fps_parse(value, &o->fps);
+    } else if (!strcmp(name, "--performance-report")
+        || !strcmp(name, "--visible-performance-report")) {
+        o->visible_report = !strcmp(name, "--visible-performance-report");
+        o->performance_report = value;
+        return *value != '\0';
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// Paths and identifiers borrow the argument string for the lifetime of the session.
+static bool parse_string(WakeLaunchOptions *o, const char *name, const char *value)
+{
+    if (!strcmp(name, "--world")) {
+        o->world_id = value;
+    } else if (!strcmp(name, "--world-pack")) {
+        o->world_file = value;
+    } else if (!strcmp(name, "--terrain-patch")) {
+        o->terrain = value;
+    } else if (!strcmp(name, "--plugin")) {
+        o->plugin_path = value;
+    } else if (!strcmp(name, "--package")) {
+        o->package_id = value;
+    } else if (!strcmp(name, "--plugin-bridge")) {
+        o->bridge_path = value;
+    } else if (!strcmp(name, "--save")) {
+        o->save_path = value;
+    } else if (!strcmp(name, "--replay")) {
+        o->replay_path = value;
+        o->course = true;
+    } else if (!strcmp(name, "--ghost")) {
+        o->ghost_path = value;
+        o->course = true;
+    } else if (!strcmp(name, "--save-run")) {
+        o->export_path = value;
+    } else if (!strcmp(name, "--data-dir")) {
+        o->data_dir = value;
+    } else if (!strcmp(name, "--connect")) {
+        o->connect_to = value;
+    } else if (!strcmp(name, "--name")) {
+        o->net_name = value;
+    } else if (!strcmp(name, "--token")) {
+        o->net_token = value;
+    } else if (!strcmp(name, "--screenshot")) {
+        o->screenshot = value;
+    } else if (!strcmp(name, "--frame-capture")) {
+        o->frame_capture = value;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static bool parse_session_value(WakeLaunchOptions *o, const char *name, const char *value)
+{
+    if (!strcmp(name, "--soundtrack")) {
+        if (!boat_music_parse(value, &o->soundtrack))
+            return false;
+        const char *id = boat_music(o->soundtrack)->id;
+        if (strcmp(value, id))
+            fprintf(stderr, "--soundtrack %s is retired; using %s.\n", value, id);
+    } else if (!strcmp(name, "--skin")) {
+        if (!boat_skin_parse(value, &o->skin))
+            return false;
+        o->skin_set = true;
+    } else if (!strcmp(name, "--start")) {
+        return parse_start(o, value);
+    } else if (!strcmp(name, "--wake-life-ticks")) {
+        long ticks;
+        if (!parse_integer(value, 240, BOAT_OBJECT_LIFE_TICKS, &ticks))
+            return false;
+        o->object_life = (unsigned)ticks;
+        o->object_tuning = true;
+    } else if (!strcmp(name, "--wake-height")) {
+        if (!parse_float(value, .1f, 3, &o->object_height))
+            return false;
+        o->object_tuning = true;
+    } else if (!strcmp(name, "--port")) {
+        return parse_integer(value, 1, 65535, &o->host_port);
+    } else if (!strcmp(name, "--host")) {
+        o->host_mode = value;
+        return !strcmp(value, "free") || !strcmp(value, "deathmatch") || !strcmp(value, "race")
+            || !strcmp(value, "hunt");
+    } else if (!strcmp(name, "--frames")) {
+        long count;
+        if (!parse_integer(value, 1, 10000000, &count))
+            return false;
+        o->frame_limit = (int)count;
+    } else if (!strcmp(name, "--time")) {
+        if (!parse_float(value, 0, 900, &o->time))
+            return false;
+        o->time_set = true;
+    } else if (!strcmp(name, "--time-scale")) {
+        return parse_time_scale(o, value);
+    } else if (!strcmp(name, "--clock")) {
+        if (!parse_clock_seconds(value, &o->clock_seconds))
+            return false;
+        o->clock_set = true;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// Harbour options and the retired river location have their own diagnostics.
+static bool parse_pair(WakeLaunchOptions *o, const char *name, const char *value)
+{
+    if (!strncmp(name, "--harbour-", 10)) {
+        if (!value || !wake_harbour_option(&o->harbour, name, value)) {
+            fprintf(stderr, "Invalid harbour option or value for %s.\n", name);
+            return false;
+        }
+    } else if (!value) {
+        return usage_error();
+    } else if (!strcmp(name, "--location")) {
+        o->location = boat_location_find(value);
+        if (!o->location && !strcmp(value, "river")) {
+            fprintf(stderr, "The river location is retired; --location outer holds its water.\n");
+            return false;
+        }
+        if (!o->location)
+            return usage_error();
+        o->location_set = true;
+    } else if (!parse_string(o, name, value) && !parse_session_value(o, name, value)
+        && !parse_display_value(o, name, value)) {
+        return usage_error();
+    }
+    return true;
+}
+
+WakeLaunchResult wake_launch_parse(WakeLaunchOptions *o, int argc, char **argv)
+{
+    launch_defaults(o);
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "--help") == 0) {
+        const char *name = argv[i];
+        if (!strcmp(name, "--help")) {
             usage();
             return WAKE_LAUNCH_HELP;
-        } else if (strcmp(argv[i], "--verbose") == 0) {
-            o->verbose = true;
-        } else if (strcmp(argv[i], "--soundtrack") == 0 && i + 1 < argc) {
-            if (!boat_music_parse(argv[++i], &o->soundtrack))
-                goto invalid;
-            if (strcmp(argv[i], boat_music(o->soundtrack)->id) != 0)
-                fprintf(stderr, "--soundtrack %s is retired; using %s.\n", argv[i],
-                    boat_music(o->soundtrack)->id);
-        } else if (strcmp(argv[i], "--skin") == 0 && i + 1 < argc) {
-            if (!boat_skin_parse(argv[++i], &o->skin))
-                goto invalid;
-            o->skin_set = true;
-        } else if (strcmp(argv[i], "--location") == 0 && i + 1 < argc) {
-            o->location = boat_location_find(argv[++i]);
-            if (!o->location && !strcmp(argv[i], "river")) {
-                fprintf(
-                    stderr, "The river location is retired; --location outer holds its water.\n");
-                return WAKE_LAUNCH_ERROR;
-            }
-            if (!o->location)
-                goto invalid;
-            o->location_set = true;
-        } else if (!strcmp(argv[i], "--harbour-inspect")) {
-            o->harbour.inspect = true;
-        } else if (!strncmp(argv[i], "--harbour-", 10)) {
-            if (i + 1 >= argc || !wake_harbour_option(&o->harbour, argv[i], argv[i + 1])) {
-                fprintf(stderr, "Invalid harbour option or value for %s.\n", argv[i]);
-                return WAKE_LAUNCH_ERROR;
-            }
-            ++i;
-        } else if (strcmp(argv[i], "--world") == 0 && i + 1 < argc) {
-            o->world_id = argv[++i];
-        } else if (strcmp(argv[i], "--world-pack") == 0 && i + 1 < argc) {
-            o->world_file = argv[++i];
-        } else if (strcmp(argv[i], "--terrain-patch") == 0 && i + 1 < argc) {
-            o->terrain = argv[++i];
-        } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
-            const char *name = argv[++i];
-            if (!strcmp(name, "gpu") || !strcmp(name, "sdl")) // SDL: its name while OpenGL existed.
-                o->gpu_enabled = true;
-            else if (!strcmp(name, "cpu"))
-                o->gpu_enabled = false;
-            else
-                goto invalid;
-        } else if (strcmp(argv[i], "--gpu") == 0) {
-            o->gpu_enabled = true;
-        } else if (strcmp(argv[i], "--gpu-aa") == 0) {
-            o->gpu_aa = true;
-        } else if (strcmp(argv[i], "--no-hdr") == 0) {
-            o->hdr_option = 0;
-        } else if (!strncmp(argv[i], "--nordic-", 9) && i + 1 < argc) {
-            if (!boat_nordic_parse(&o->nordic, argv[i], argv[i + 1]))
-                goto invalid;
-            ++i;
-        } else if (strcmp(argv[i], "--water-style") == 0 && i + 1 < argc) {
-            const char *style = argv[++i];
-            if (!strcmp(style, "default") || !strcmp(style, "classic"))
-                o->water_style = WATER_CLASSIC;
-            else if (!strcmp(style, "nordic"))
-                o->water_style = WATER_NORDIC;
-            else
-                goto invalid;
-        } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
-            if (!boat_resolution_parse(argv[++i], &o->resolution))
-                goto invalid;
-        } else if (strcmp(argv[i], "--hdr") == 0 && i + 1 < argc) {
-            const char *value = argv[++i];
-            if (strcmp(value, "on") && strcmp(value, "off"))
-                goto invalid;
-            o->hdr_option = !strcmp(value, "on");
-        } else if (strcmp(argv[i], "--daylight") == 0 && i + 1 < argc) {
-            if (!waterfront_daylight_parse(argv[++i], &o->daylight_phase))
-                goto invalid;
-            o->daylight_set = true;
-        } else if (strcmp(argv[i], "--lighting-hour") == 0 && i + 1 < argc) {
-            if (!waterfront_hour_parse(argv[++i], &o->lighting_hour))
-                goto invalid;
-            o->lighting_hour_set = true;
-        } else if (strcmp(argv[i], "--no-far-detail") == 0) {
-            o->far_detail = false;
-        } else if (strcmp(argv[i], "--profiler") == 0) {
-            o->profiler_visible = true;
-        } else if ((strcmp(argv[i], "--performance-report") == 0
-                       || strcmp(argv[i], "--visible-performance-report") == 0)
-            && i + 1 < argc) {
-            o->visible_report = strcmp(argv[i], "--visible-performance-report") == 0;
-            o->performance_report = argv[++i];
-            if (!*o->performance_report)
-                goto invalid;
-        } else if (strcmp(argv[i], "--no-performance-capture") == 0) {
-            o->performance_capture = false;
-        } else if (strcmp(argv[i], "--no-vsync") == 0) {
-            o->fps = BOAT_FPS_60;
-        } else if (strcmp(argv[i], "--fps") == 0 && i + 1 < argc) {
-            if (!boat_fps_parse(argv[++i], &o->fps))
-                goto invalid;
-        } else if (study_option(argv[i])) {
+        }
+        if (study_option(name)) {
             fprintf(stderr,
                 "%s is a developer study: run it with wake_study, built beside wake_velocity "
                 "(./build/wake_study %s).\n",
-                argv[i], argv[i]);
+                name, name);
             return WAKE_LAUNCH_ERROR;
-        } else if (strcmp(argv[i], "--wake-objects") == 0) {
-            o->wake_objects = true;
-        } else if (strcmp(argv[i], "--wake-objects-crossing") == 0) {
-            o->wake_objects = o->object_crossing = true;
-        } else if (strcmp(argv[i], "--wake-life-ticks") == 0 && i + 1 < argc) {
-            char *end;
-            const char *value = argv[++i];
-            long parsed = strtol(value, &end, 10);
-            if (end == value || *end || parsed < 240 || parsed > BOAT_OBJECT_LIFE_TICKS)
-                goto invalid;
-            o->object_life = (unsigned)parsed;
-            o->object_tuning = true;
-        } else if (strcmp(argv[i], "--wake-height") == 0 && i + 1 < argc) {
-            char *end;
-            const char *value = argv[++i];
-            float parsed = strtof(value, &end);
-            if (end == value || *end || !isfinite(parsed) || parsed < .1f || parsed > 3)
-                goto invalid;
-            o->object_height = parsed;
-            o->object_tuning = true;
-        } else if (strcmp(argv[i], "--player-wake") == 0) {
-            o->player_wake = true;
-            o->player_wake_set = true;
-        } else if (strcmp(argv[i], "--no-player-wake") == 0) {
-            o->player_wake = false;
-            o->player_wake_set = true;
-        } else if (strcmp(argv[i], "--current") == 0) {
-            o->current = true;
-        } else if (strcmp(argv[i], "--crossing-wake") == 0) {
-            o->crossing_wake = true;
-        } else if (strcmp(argv[i], "--waves") == 0) {
-            o->waves = true;
-        } else if (strcmp(argv[i], "--replay") == 0 && i + 1 < argc) {
-            o->replay_path = argv[++i];
-            o->course = true;
-        } else if (strcmp(argv[i], "--ghost") == 0 && i + 1 < argc) {
-            o->ghost_path = argv[++i];
-            o->course = true;
-        } else if (strcmp(argv[i], "--save-run") == 0 && i + 1 < argc) {
-            o->export_path = argv[++i];
-        } else if (strcmp(argv[i], "--data-dir") == 0 && i + 1 < argc) {
-            o->data_dir = argv[++i];
-        } else if (strcmp(argv[i], "--course") == 0) {
-            o->course = true;
-        } else if (strcmp(argv[i], "--mouse-steering") == 0) {
-            o->mouse_steering = true;
-        } else if (strcmp(argv[i], "--start") == 0 && i + 1 < argc) {
-            const char *argument = argv[++i];
-            if (strchr(argument, ',')) {
-                float values[3] = { 0 };
-                int count = sscanf(argument, "%f,%f,%f", &values[0], &values[1], &values[2]);
-                if (count < 2 || !isfinite(values[0]) || !isfinite(values[1])
-                    || !isfinite(values[2]))
-                    goto invalid;
-                o->start = (BoatVec3) { values[0], values[1], values[2] };
-            } else {
-                o->start_name = argument; // A generated world's named start.
-            }
-            o->start_set = true;
-        } else if (strcmp(argv[i], "--plugin") == 0 && i + 1 < argc) {
-            o->plugin_path = argv[++i];
-        } else if (strcmp(argv[i], "--package") == 0 && i + 1 < argc) {
-            o->package_id = argv[++i];
-        } else if (strcmp(argv[i], "--plugin-bridge") == 0 && i + 1 < argc) {
-            o->bridge_path = argv[++i];
-        } else if (strcmp(argv[i], "--save") == 0 && i + 1 < argc) {
-            o->save_path = argv[++i];
-        } else if (strcmp(argv[i], "--new") == 0) {
-            o->fresh_work = true;
-        } else if (strcmp(argv[i], "--save-now") == 0) {
-            o->save_now = true;
-        } else if (strcmp(argv[i], "--demo") == 0) {
-            o->demo = true;
-        } else if (strcmp(argv[i], "--demo-idle") == 0) {
-            o->demo_idle = true;
-        } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
-            o->screenshot = argv[++i];
-        } else if (strcmp(argv[i], "--time") == 0 && i + 1 < argc) {
-            char *end;
-            const char *value = argv[++i];
-            o->time = strtof(value, &end);
-            if (end == value || *end || !isfinite(o->time) || o->time < 0 || o->time > 900)
-                goto invalid;
-            o->time_set = true;
-        } else if (strcmp(argv[i], "--time-scale") == 0 && i + 1 < argc) {
-            char *end;
-            const char *value = argv[++i];
-            double parsed = strtod(value, &end);
-            if (end == value || *end || !isfinite(parsed))
-                goto invalid;
-            int matched = -1;
-            for (int index = 0; index <= BOAT_TIME_MAX_INDEX; ++index)
-                if (parsed == (double)boat_time_rate(index))
-                    matched = index;
-            if (matched < 0)
-                goto invalid;
-            o->time_speed_index = matched;
-            o->time_scale_set = true;
-        } else if (strcmp(argv[i], "--clock") == 0 && i + 1 < argc) {
-            if (!parse_clock_seconds(argv[++i], &o->clock_seconds))
-                goto invalid;
-            o->clock_set = true;
-        } else if (strcmp(argv[i], "--fixed-fov") == 0) {
-            o->camera_settings.fixed_fov = true;
-        } else if ((strcmp(argv[i], "--camera-distance") == 0
-                       || strcmp(argv[i], "--camera-height") == 0)
-            && i + 1 < argc) {
-            bool distance = strcmp(argv[i], "--camera-distance") == 0;
-            char *end;
-            const char *value = argv[++i];
-            float parsed = strtof(value, &end);
-            if (end == value || *end || !isfinite(parsed) || parsed < (distance ? 8 : 4)
-                || parsed > (distance ? 48 : 36))
-                goto invalid;
-            if (distance) {
-                o->camera_settings.distance = parsed;
-                o->camera_distance_set = true;
-            } else {
-                o->camera_settings.height = parsed;
-                o->camera_height_set = true;
-            }
-        } else if (strcmp(argv[i], "--connect") == 0 && i + 1 < argc) {
-            o->connect_to = argv[++i];
-        } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
-            char *end;
-            const char *value = argv[++i];
-            o->host_port = strtol(value, &end, 10);
-            if (end == value || *end || o->host_port < 1 || o->host_port > 65535)
-                goto invalid;
-        } else if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) {
-            o->host_mode = argv[++i];
-            if (strcmp(o->host_mode, "free") != 0 && strcmp(o->host_mode, "deathmatch") != 0
-                && strcmp(o->host_mode, "race") != 0 && strcmp(o->host_mode, "hunt") != 0)
-                goto invalid;
-        } else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) {
-            o->net_name = argv[++i];
-        } else if (strcmp(argv[i], "--token") == 0 && i + 1 < argc) {
-            o->net_token = argv[++i];
-        } else if (strcmp(argv[i], "--frame-capture") == 0 && i + 1 < argc) {
-            o->frame_capture = argv[++i];
-        } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
-            char *end;
-            const char *value = argv[++i];
-            long count = strtol(value, &end, 10);
-            if (end == value || *end || count <= 0 || count > 10000000)
-                goto invalid;
-            o->frame_limit = (int)count;
-        } else {
-            goto invalid;
         }
-    }
+        if (parse_flag(o, name))
+            continue;
 
+        // A value always consumes the next token, even if it starts with "--".
+        const char *value = i + 1 < argc ? argv[++i] : NULL;
+        if (!parse_pair(o, name, value))
+            return WAKE_LAUNCH_ERROR;
+    }
     return validate_launch(o, argc);
-invalid:
-    usage();
-    return WAKE_LAUNCH_ERROR;
 }

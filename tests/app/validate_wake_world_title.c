@@ -98,6 +98,24 @@ static int launch_options(void)
     CHECK(options.camera_settings.height == 9
         && options.camera_settings.distance == options.location->camera_distance + 12);
     CHECK(options.clock_seconds == 123.5);
+    // Values consume the next token even when it looks like an option. Later overrides
+    // of flags and values must be applied before deriving the display defaults.
+    char *capture[] = { "game", "--screenshot", "--help", "--renderer", "cpu", "--gpu",
+        "--resolution", "2x", "--no-hdr", "--hdr", "on", "--time", "60" };
+    CHECK(wake_launch_parse(&options, 13, capture) == WAKE_LAUNCH_SESSION);
+    CHECK(options.screenshot == capture[2] && options.time == 60);
+    CHECK(options.gpu_enabled && options.hud_scale == 2 && options.hdr);
+
+    char *replay[] = { "game", "--time", "90", "--screenshot", "run.png", "--replay", "run" };
+    CHECK(wake_launch_parse(&options, 7, replay) == WAKE_LAUNCH_SESSION);
+    CHECK(options.course && options.replay_path == replay[6] && options.wake_objects);
+    CHECK(options.hud_scale == 1 && !options.hdr);
+
+    char *help[] = { "game", "--course", "--demo", "--help", "--bogus" };
+    CHECK(wake_launch_parse(&options, 5, help) == WAKE_LAUNCH_HELP);
+    char *missing[] = { "game", "--camera-height", "--help" };
+    CHECK(wake_launch_parse(&options, 3, missing) == WAKE_LAUNCH_ERROR);
+
     char *trace[] = { "game", "--world", "lofoten", "--harbour-trace", "10" };
     CHECK(wake_launch_parse(&options, 5, trace) == WAKE_LAUNCH_TRACE);
     CHECK(options.world_id == trace[2] && !options.clock_set && !options.catalog);

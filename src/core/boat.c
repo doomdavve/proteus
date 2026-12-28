@@ -696,31 +696,12 @@ void boat_step(Boat *boat, BoatWorld *world, double now, BoatInput input)
     boat_step_handling(boat, world, now, input, &boat_handling_speedboat);
 }
 
-void boat_step_handling(
-    Boat *boat, BoatWorld *world, double now, BoatInput input, const BoatHandling *handling)
+static void helm_step(Boat *boat, BoatInput input, const BoatHandling *handling)
 {
     float wheel_change = input.steering_rate;
     float throttle_change = input.throttle_rate;
-    double time = now;
-    const BoatHull *hull = hull_of(handling);
-    float support_fore = handling_support_fore(handling);
-    float support_across = handling_support_across(handling);
-    float engine_arm = handling_engine_arm(handling);
     float max_angle = handling && handling->max_engine_angle > 0 ? handling->max_engine_angle
                                                                  : MAX_ENGINE_ANGLE;
-    float drag_linear
-        = handling && handling->drag_linear > 0 ? handling->drag_linear : HULL_DRAG_LINEAR;
-    float drag_quadratic
-        = handling && handling->drag_quadratic > 0 ? handling->drag_quadratic : HULL_DRAG_QUADRATIC;
-    float planing_enter
-        = handling && handling->planing_enter > 0 ? handling->planing_enter : PLANING_ENTER_SPEED;
-    float planing_exit
-        = handling && handling->planing_exit > 0 ? handling->planing_exit : PLANING_EXIT_SPEED;
-    float lateral_grip = handling && handling->lateral_grip > 0 ? handling->lateral_grip : 1.0f;
-    float station_arm
-        = handling && handling->support_fore > 0 ? handling->support_fore * (1.2f / 1.4f) : 1.2f;
-    float wet = hull_wet(boat, world, time, support_fore, support_across) > 0 ? 1 : 0;
-    motion_step(boat, wet);
     if (boat->motion_state == BOAT_CAPSIZED)
         throttle_change = 0;
     // One second from centre to either lock. Countersteering spends only 1/3 second
@@ -751,11 +732,14 @@ void boat_step_handling(
     float target_angle = boat->wheel * max_angle;
     boat->engine_angle
         += boat_clamp(target_angle - boat->engine_angle, -2 * BOAT_STEP, 2 * BOAT_STEP);
-    BoatVec2 forward = { sinf(boat->heading), -cosf(boat->heading) };
-    BoatVec2 right = { cosf(boat->heading), sinf(boat->heading) };
-    BoatVec2 relative
-        = boat_vec2_sub(boat->velocity, boat_water_current(world->water, boat->position));
-    float along = boat_vec2_dot(relative, forward);
+}
+
+static void planing_step(Boat *boat, const BoatHandling *handling, float wet, float along)
+{
+    float planing_enter
+        = handling && handling->planing_enter > 0 ? handling->planing_enter : PLANING_ENTER_SPEED;
+    float planing_exit
+        = handling && handling->planing_exit > 0 ? handling->planing_exit : PLANING_EXIT_SPEED;
     // Only forward water-relative motion can establish plane (disabled for displacement hulls).
     float planing_target = 0;
     if (!(handling && handling->displacement) && wet > 0
@@ -766,12 +750,26 @@ void boat_step_handling(
             + boat_clamp(planing_target - boat->planing, -planing_rate * BOAT_STEP,
                 planing_rate * BOAT_STEP),
         0, 1);
-    // Propeller contact is separate from whole-hull support: a dry stern cannot propel.
-    float propulsion
-        = wake_stern_with(boat, world, time, engine_arm, support_fore, support_across).wet > 0
-            && boat_pose_up(boat) > 0 && boat->motion_state != BOAT_CAPSIZED
-        ? 1
-        : 0;
+}
+
+// Horizontal forces also supply the lateral load for banking before contacts.
+typedef struct {
+    BoatVec2 force;
+    float torque;
+    float side_load;
+} HullLoads;
+
+typedef struct {
+    BoatVec2 forward, right;
+    float along;
+    float wet;
+    float engine_arm;
+    float propulsion;
+} HullFlow;
+
+static HullLoads engine_loads(const Boat *boat, const BoatHandling *handling, HullFlow flow)
+{
+    float along = flow.along;
     float response = boat->engine_response;
     // S4 hook: reserve precision-speed cap prevents stranding while keeping gentle steering.
     if (handling && handling->precision_active && handling->precision_speed > 0 && response > 0
@@ -781,13 +779,29 @@ void boat_step_handling(
         response *= headroom;
     }
     BoatVec2 force = boat_vec2_scale(
-        boat_pose_thrust_direction(boat), handling->thrust * response * propulsion);
-    float side_load = boat_vec2_dot(force, right);
-    // Torque = lever arm x force: a portward stern force produces starboard yaw.
-    float torque = -engine_arm * boat_vec2_dot(force, right);
+        boat_pose_thrust_direction(boat), handling->thrust * response * flow.propulsion);
+    float side_load = boat_vec2_dot(force, flow.right);
+    // A portward stern force produces starboard yaw.
+    return (HullLoads) {
+        .force = force, .torque = -flow.engine_arm * side_load, .side_load = side_load
+    };
+}
+
+static void add_hull_resistance(HullLoads *loads, const Boat *boat, const BoatWorld *world,
+    const BoatHandling *handling, HullFlow water)
+{
+    BoatVec2 forward = water.forward;
+    BoatVec2 right = water.right;
+    float along = water.along;
+    float drag_linear
+        = handling && handling->drag_linear > 0 ? handling->drag_linear : HULL_DRAG_LINEAR;
+    float drag_quadratic
+        = handling && handling->drag_quadratic > 0 ? handling->drag_quadratic : HULL_DRAG_QUADRATIC;
+    float station_arm
+        = handling && handling->support_fore > 0 ? handling->support_fore * (1.2f / 1.4f) : 1.2f;
     float drag_multiplier = boat_lerp(1, PLANING_DRAG_MULTIPLIER, boat->planing);
     float drag = drag_multiplier * (drag_linear + drag_quadratic * fabsf(along)) * along;
-    force = boat_vec2_sub(force, boat_vec2_scale(forward, drag * wet));
+    loads->force = boat_vec2_sub(loads->force, boat_vec2_scale(forward, drag * water.wet));
     // Two hull stations resist their own lateral water velocity, including rotation.
     // This produces both lateral grip and yaw damping rather than prescribing a turn rate.
     for (int end = -1; end <= 1; end += 2) {
@@ -799,12 +813,20 @@ void boat_step_handling(
         float grip = 0.7f + 0.055f * fabsf(along) + 0.10f * fabsf(lateral_speed);
         grip *= boat_lerp(1, PLANING_LATERAL_GRIP_MULTIPLIER, boat->planing);
         if (handling && handling->lateral_grip > 0)
-            grip *= lateral_grip;
-        float lateral_force = -grip * lateral_speed * wet;
-        force = boat_vec2_add(force, boat_vec2_scale(right, lateral_force));
-        torque += arm * lateral_force;
-        side_load += lateral_force;
+            grip *= handling->lateral_grip;
+        float lateral_force = -grip * lateral_speed * water.wet;
+        loads->force = boat_vec2_add(loads->force, boat_vec2_scale(right, lateral_force));
+        loads->torque += arm * lateral_force;
+        loads->side_load += lateral_force;
     }
+}
+
+static void add_skeg_resistance(
+    HullLoads *loads, const Boat *boat, const BoatWorld *world, HullFlow flow)
+{
+    BoatVec2 forward = flow.forward;
+    BoatVec2 right = flow.right;
+    float engine_arm = flow.engine_arm;
     // Outboard point velocity is relative to its local flow, including stern rotation.
     // The submerged outboard resists flow across its angled plane. Apply both components of
     // this force and its stern torque: it can redirect a coast, but cannot add kinetic energy.
@@ -816,11 +838,16 @@ void boat_step_handling(
     BoatVec2 skeg_normal = boat_vec2_add(boat_vec2_scale(right, cosf(boat->engine_angle)),
         boat_vec2_scale(forward, sinf(boat->engine_angle)));
     float cross_flow = boat_vec2_dot(stern_velocity, skeg_normal);
-    BoatVec2 skeg_force = boat_vec2_scale(
-        skeg_normal, -SKEG_RESISTANCE * boat_vec2_len(stern_velocity) * cross_flow * propulsion);
-    force = boat_vec2_add(force, skeg_force);
-    torque -= engine_arm * boat_vec2_dot(skeg_force, right);
-    side_load += boat_vec2_dot(skeg_force, right);
+    BoatVec2 skeg_force = boat_vec2_scale(skeg_normal,
+        -SKEG_RESISTANCE * boat_vec2_len(stern_velocity) * cross_flow * flow.propulsion);
+    loads->force = boat_vec2_add(loads->force, skeg_force);
+    loads->torque -= engine_arm * boat_vec2_dot(skeg_force, right);
+    loads->side_load += boat_vec2_dot(skeg_force, right);
+}
+
+static float turn_roll_step(
+    Boat *boat, float along, float side_load, float support_across, float wet)
+{
     // Snapshot water-relative forces before contacts; exclude drag and water-normal resistance.
     float forward_mix = boat_clamp(
         (along - TURN_ROLL_SPEED_START) / (TURN_ROLL_SPEED_FULL - TURN_ROLL_SPEED_START), 0, 1);
@@ -830,16 +857,25 @@ void boat_step_handling(
         * (1 - expf(-BOAT_STEP / TURN_ROLL_RESPONSE_SECONDS));
     float equivalent = TURN_ROLL_SCALE * tanhf((boat->turn_roll_load / GRAVITY) / TURN_ROLL_SCALE);
     // Sum of the six support stiffnesses times their squared across lever arms.
-    float turn_moment = BUOYANCY_STIFFNESS * support_across * support_across * equivalent * wet
+    return BUOYANCY_STIFFNESS * support_across * support_across * equivalent * wet
         * (boat->motion_state != BOAT_CAPSIZED)
         * boat_clamp((boat_pose_up(boat) - .5f) / .25f, 0, 1);
+}
+
+static void integrate_velocity(Boat *boat, const BoatHull *hull, HullLoads loads, float wet)
+{
+    float torque = loads.torque;
     torque -= 0.45f * boat->yaw_velocity * wet;
     // Modest air yaw, .3 rad/s² at full wheel, without air thrust or hydrodynamic forces.
     // Object-wake flight also has the separate attitude controller in buoyancy_step().
     if (boat->motion_state != BOAT_CAPSIZED)
         torque += hull->yaw_inertia * .3f * boat->wheel * (1 - wet);
-    boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(force, BOAT_STEP));
+    boat->velocity = boat_vec2_add(boat->velocity, boat_vec2_scale(loads.force, BOAT_STEP));
     boat->yaw_velocity += torque / hull->yaw_inertia * BOAT_STEP;
+}
+
+static void move_hull(Boat *boat, const BoatHull *hull, const BoatWorld *world, double time)
+{
     const BoatOceanLimit *limit = world->definition->mapped ? world->definition->map->ocean : NULL;
     if (limit)
         ease_ocean_approach(boat, hull, limit);
@@ -859,21 +895,63 @@ void boat_step_handling(
         boat->heading = previous_heading;
     }
     resolve_traffic(boat, hull, world, time);
-    buoyancy_step(boat, hull, handling, world, time, turn_moment);
-    if (world->water.player_wake_enabled) {
-        if (boat->physical_wake_time == 0)
-            boat->physical_wake_start = previous;
-        boat->physical_wake_time += BOAT_STEP;
-        if (boat->physical_wake_time >= .4f) {
-            BoatVec2 flow = boat_water_current(world->water, boat->position);
-            float speed = boat_vec2_len(boat_vec2_sub(boat->velocity, flow));
-            if (handling && handling->wake_scale > 0 && speed > 2)
-                speed = 2 + (speed - 2) * handling->wake_scale;
-            // Move the source behind the hull so fresh packets cannot lift their emitter.
-            BoatVec2 offset = boat_vec2_scale(forward, -engine_arm);
-            boat_water_emit_wake(&world->water, boat_vec2_add(boat->physical_wake_start, offset),
-                boat_vec2_add(boat->position, offset), time, boat->physical_wake_time, speed);
-            boat->physical_wake_time = 0;
-        }
-    }
+}
+
+static void emit_physical_wake(Boat *boat, BoatWorld *world, double time,
+    const BoatHandling *handling, BoatVec2 previous, BoatVec2 forward, float engine_arm)
+{
+    if (!world->water.player_wake_enabled)
+        return;
+    if (boat->physical_wake_time == 0)
+        boat->physical_wake_start = previous;
+    boat->physical_wake_time += BOAT_STEP;
+    if (boat->physical_wake_time < .4f)
+        return;
+    BoatVec2 flow = boat_water_current(world->water, boat->position);
+    float speed = boat_vec2_len(boat_vec2_sub(boat->velocity, flow));
+    if (handling && handling->wake_scale > 0 && speed > 2)
+        speed = 2 + (speed - 2) * handling->wake_scale;
+    // Move the source behind the hull so fresh packets cannot lift their emitter.
+    BoatVec2 offset = boat_vec2_scale(forward, -engine_arm);
+    boat_water_emit_wake(&world->water, boat_vec2_add(boat->physical_wake_start, offset),
+        boat_vec2_add(boat->position, offset), time, boat->physical_wake_time, speed);
+    boat->physical_wake_time = 0;
+}
+
+void boat_step_handling(
+    Boat *boat, BoatWorld *world, double now, BoatInput input, const BoatHandling *handling)
+{
+    const BoatHull *hull = hull_of(handling);
+    float support_fore = handling_support_fore(handling);
+    float support_across = handling_support_across(handling);
+    HullFlow flow = {
+        .forward = { sinf(boat->heading), -cosf(boat->heading) },
+        .right = { cosf(boat->heading), sinf(boat->heading) },
+        .engine_arm = handling_engine_arm(handling),
+        .wet = hull_wet(boat, world, now, support_fore, support_across) > 0 ? 1 : 0,
+    };
+    motion_step(boat, flow.wet);
+    helm_step(boat, input, handling);
+
+    BoatVec2 relative
+        = boat_vec2_sub(boat->velocity, boat_water_current(world->water, boat->position));
+    flow.along = boat_vec2_dot(relative, flow.forward);
+    planing_step(boat, handling, flow.wet, flow.along);
+    // Stern immersion depends on the new planing trim. A dry stern cannot propel.
+    BoatWakeStern stern
+        = wake_stern_with(boat, world, now, flow.engine_arm, support_fore, support_across);
+    flow.propulsion
+        = stern.wet > 0 && boat_pose_up(boat) > 0 && boat->motion_state != BOAT_CAPSIZED;
+
+    HullLoads loads = engine_loads(boat, handling, flow);
+    add_hull_resistance(&loads, boat, world, handling, flow);
+    add_skeg_resistance(&loads, boat, world, flow);
+    float turn_moment = turn_roll_step(boat, flow.along, loads.side_load, support_across, flow.wet);
+
+    BoatVec2 previous = boat->position;
+    integrate_velocity(boat, hull, loads, flow.wet);
+    move_hull(boat, hull, world, now);
+    buoyancy_step(boat, hull, handling, world, now, turn_moment);
+    // Offset both ends of the wake segment using the heading at tick start.
+    emit_physical_wake(boat, world, now, handling, previous, flow.forward, flow.engine_arm);
 }

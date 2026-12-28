@@ -1264,54 +1264,12 @@ static bool restart_session(WakePlay *play, WakeControls *controls, WakeFrame *f
     return true;
 }
 
-static bool active_ticks(WakePlay *play, WakeFrame *frame, BoatWorkFrame *work_frame)
+static void direct_ticks(WakePlay *play, WakeFrame *frame, BoatInput input)
 {
     WakeLaunchOptions *options = play->options;
     BoatSession *session = play->session;
-#ifdef PROTEUS_BOAT_NET
-    WakeLocal *local = play->local;
-#endif
     ObjectStudy *objects = play->objects;
-    BoatInput input = {
-        .steering_rate = frame->steering_rate,
-    };
-    double raw_active_delta = app_window.frame_time;
-    frame->metrics.discarded_active_ms
-        = boat_profile_discarded_seconds(raw_active_delta, true) * 1000.0f;
-    if (options->course && options->time_speed_index != BOAT_TIME_NORMAL && !session->runs.finished)
-        session->runs.practice = true;
-    play->accumulator += options->work_mode
-        ? boat_time_work_frame_seconds(
-              raw_active_delta, options->time_speed_index, play->work_was_active)
-        : boat_time_frame_seconds(raw_active_delta, options->time_speed_index);
-    if (options->work_mode) {
-        // L3: the frame's keys and its grant run on the work session's local authority.
-        if (!wake_work_frame(play->work, session, &play->accumulator, work_frame, wake_app_now())) {
-            return authority_error("Working harbour stopped", play->work->local.failure);
-        }
-    }
-#ifdef PROTEUS_BOAT_NET
-    // The grant is the same accumulator arithmetic; the client derives each tick's rates
-    // from its predicted boat as the loop below does from the session's.
-    bool local_ok = !local->active
-        || (options->demo ? wake_local_scripted_frame(local, session, objects, &play->accumulator,
-                                wake_app_now(), &frame->metrics)
-                          : wake_local_frame(local, session, objects, &play->accumulator, input,
-                                frame->thrust_target, frame->steering_target, wake_app_now(),
-                                &frame->metrics));
-    if (!local_ok) {
-        // D10: no save applies to free boating; back to the title with the reason.
-        return authority_error("Single player stopped", local->local.failure);
-    }
-    if (local->active)
-        local_view(play->plugin_authority, local);
-    // L0's removal point: a local session's ticks never fall back to the direct path;
-    // a grant above BOAT_LOCAL_MAX_GRANT waits in the accumulator for the next frame.
-    bool direct_ticks = !local->active && !options->work_mode;
-#else
-    bool direct_ticks = !options->work_mode;
-#endif
-    while (direct_ticks && play->accumulator >= BOAT_TICK_SECONDS) {
+    while (play->accumulator >= BOAT_TICK_SECONDS) {
         if (play->plugin_active)
             wake_plugin_before_tick(play->plugin);
         if (options->demo && options->demo_idle)
@@ -1327,117 +1285,195 @@ static bool active_ticks(WakePlay *play, WakeFrame *frame, BoatWorkFrame *work_f
             wake_plugin_after_tick(play->plugin, session);
         play->accumulator -= BOAT_TICK_SECONDS;
     }
+}
+
+#ifdef PROTEUS_BOAT_NET
+static bool local_ticks(WakePlay *play, WakeFrame *frame, BoatInput input)
+{
+    WakeLocal *local = play->local;
+    bool ok = play->options->demo
+        ? wake_local_scripted_frame(local, play->session, play->objects, &play->accumulator,
+              wake_app_now(), &frame->metrics)
+        : wake_local_frame(local, play->session, play->objects, &play->accumulator, input,
+              frame->thrust_target, frame->steering_target, wake_app_now(), &frame->metrics);
+    if (!ok)
+        return authority_error("Single player stopped", local->local.failure);
+    local_view(play->plugin_authority, local);
+    return true;
+}
+#endif
+
+static bool send_work_frame(WakePlay *play, const BoatWorkFrame *work_frame, double *accumulator)
+{
+    if (!wake_work_frame(play->work, play->session, accumulator, work_frame, wake_app_now()))
+        return authority_error("Working harbour stopped", play->work->local.failure);
     return true;
 }
 
-static bool update_frame(WakePlay *play, WakeControls *controls, WakeFrame *frame)
+static bool active_ticks(WakePlay *play, WakeFrame *frame, const BoatWorkFrame *work_frame)
 {
-    if (!plugin_input(play, controls, frame))
-        return false;
     WakeLaunchOptions *options = play->options;
     BoatSession *session = play->session;
+    double raw_active_delta = app_window.frame_time;
+    frame->metrics.discarded_active_ms
+        = boat_profile_discarded_seconds(raw_active_delta, true) * 1000.0f;
+    if (options->course && options->time_speed_index != BOAT_TIME_NORMAL && !session->runs.finished)
+        session->runs.practice = true;
+    play->accumulator += options->work_mode
+        ? boat_time_work_frame_seconds(
+              raw_active_delta, options->time_speed_index, play->work_was_active)
+        : boat_time_frame_seconds(raw_active_delta, options->time_speed_index);
+
+    // Only one owner spends the accumulated time. Any excess over an authority's
+    // grant limit stays in the accumulator for the next frame.
+    if (options->work_mode)
+        return send_work_frame(play, work_frame, &play->accumulator);
+    BoatInput input = { .steering_rate = frame->steering_rate };
+#ifdef PROTEUS_BOAT_NET
+    if (play->local->active)
+        return local_ticks(play, frame, input);
+#endif
+    direct_ticks(play, frame, input);
+    return true;
+}
+
+#ifdef PROTEUS_BOAT_NET
+static bool advance_room(WakePlay *play, WakeControls *controls, WakeFrame *frame)
+{
+    WakeRoom *net = play->net;
+    BoatInput input = { .steering_rate = frame->active ? frame->steering_rate : 0 };
+    // No multiplayer pause: the room keeps running while help or focus is away.
+    uint32_t previous_life = net->own_life;
+    if (!wake_room_frame(net, play->session, &app_window, input, frame->thrust_target,
+            frame->steering_target, frame->active, frame->reset_requested))
+        return false;
+    if (net_host.running && !net_host_poll(&net_host, net->failure, sizeof(net->failure))) {
+        fprintf(stderr, "%s\n", net->failure);
+        return false;
+    }
+    if (net->own_life != previous_life) {
+        frame->thrust_target = 0;
+        controls->mouse_wheel = 0;
+    }
+    return true;
+}
+#endif
+
+static bool recover_voyage(WakePlay *play, WakeFrame *frame)
+{
+    BoatSession *session = play->session;
+    // The outing continues: back to the last shelter, clock, water and wakes running.
+    frame->thrust_target = 0;
 #ifdef PROTEUS_BOAT_NET
     WakeLocal *local = play->local;
-    WakeRoom *net = play->net;
-#endif
-    double simulation_started_at = wake_app_now();
-    bool work_active = frame->active || frame->console_simulating;
-    // L3: the work session's keys and helm targets for this frame, which its local authority
-    // applies before the frame's ticks. Sent with the grant below, or alone (grant zero) on a
-    // paused frame; a restart frame drops them, as the reset discarded their effects.
-    BoatWorkFrame work_frame = { 0 };
-    bool work_frame_sent = !options->work_mode;
-    if (options->work_mode)
-        work_frame
-            = wake_work_frame_input(play->work, &app_window.input, frame->active && !options->demo,
-                options->demo, frame->steering_target, frame->steering_rate, frame->thrust_target);
-    if (play->networked) {
-#ifdef PROTEUS_BOAT_NET
-        BoatInput input = { 0 };
-        if (frame->active)
-            input = (BoatInput) {
-                .steering_rate = frame->steering_rate,
-            };
-        // No multiplayer pause: the room keeps running while help or focus is away.
-        uint32_t previous_life = net->own_life;
-        if (!wake_room_frame(net, session, &app_window, input, frame->thrust_target,
-                frame->steering_target, frame->active, frame->reset_requested))
-            return false;
-        if (net_host.running && !net_host_poll(&net_host, net->failure, sizeof(net->failure))) {
-            fprintf(stderr, "%s\n", net->failure);
-            return false;
+    if (local->active) {
+        // L1: the authority places the same recovery before the next frame's first tick.
+        if (!wake_local_recover(local, session, play->objects)) {
+            return authority_error("Single player stopped", local->local.failure);
         }
-        if (net->own_life != previous_life) {
-            frame->thrust_target = 0;
-            controls->mouse_wheel = 0;
-        }
+    } else
 #endif
-    } else if (frame->reset_requested && session->voyage.route && !frame->plugin_restart) {
-        // The outing continues: back to the last shelter, clock, water and wakes running.
-        frame->thrust_target = 0;
+        boat_session_recover(session);
+    if (play->plugin_active)
+        wake_plugin_after_tick(play->plugin, session);
+    play->accumulator = 0;
+    return true;
+}
+
+static void advance_replay(WakePlay *play, WakeFrame *frame)
+{
+    BoatSession *session = play->session;
+    play->accumulator = 0;
+    double course_started_at = wake_app_now();
+    boat_replay_advance(
+        &session->runs, frame->replay_adjusted ? 0 : app_window.frame_time, frame->active);
+    frame->metrics.course_replay_ms += (float)((wake_app_now() - course_started_at) * 1000.0);
+}
+
+static bool pause_simulation(WakePlay *play)
+{
+    play->accumulator = 0;
 #ifdef PROTEUS_BOAT_NET
-        if (local->active) {
-            // L1: the authority places the same recovery before the next frame's first tick.
-            if (!wake_local_recover(local, session, play->objects)) {
-                return authority_error("Single player stopped", local->local.failure);
-            }
-        } else
-#endif
-            boat_session_recover(session);
-        if (play->plugin_active)
-            wake_plugin_after_tick(play->plugin, session);
-        play->accumulator = 0;
-    } else if (frame->reset_requested || frame->plugin_restart) {
-        work_frame_sent = true;
-        if (!restart_session(play, controls, frame))
-            return false;
-    } else if (session->runs.playing) {
-        play->accumulator = 0;
-        double course_started_at = wake_app_now();
-        boat_replay_advance(
-            &session->runs, frame->replay_adjusted ? 0 : app_window.frame_time, frame->active);
-        frame->metrics.course_replay_ms += (float)((wake_app_now() - course_started_at) * 1000.0);
-    } else if (work_active) {
-        work_frame_sent = true;
-        if (!active_ticks(play, frame, &work_frame))
-            return false;
-    } else {
-        play->accumulator = 0;
-#ifdef PROTEUS_BOAT_NET
-        // L4b: a paused frame (menu, help, focus) grants no
-        // tick but still lets the authority take the host's requests (commits, cancels,
-        // inspections) and collect its isolated evaluations, as a paused work frame does.
-        if (local->active) {
-            double none = 0;
-            if (!wake_local_frame(local, session, play->objects, &none, (BoatInput) { 0 }, 0, NAN,
-                    wake_app_now(), NULL)) {
-                return authority_error("Single player stopped", local->local.failure);
-            }
-            local_view(play->plugin_authority, local);
-        }
-#endif
-    }
-    if (!work_frame_sent) {
-        // A paused frame still delivers its actions (RETURN CRATE, the released brake).
+    // Service pending plugin requests and results without granting ticks.
+    WakeLocal *local = play->local;
+    if (local->active) {
         double none = 0;
-        if (!wake_work_frame(play->work, session, &none, &work_frame, wake_app_now())) {
-            return authority_error("Working harbour stopped", play->work->local.failure);
+        if (!wake_local_frame(local, play->session, play->objects, &none, (BoatInput) { 0 }, 0, NAN,
+                wake_app_now(), NULL)) {
+            return authority_error("Single player stopped", local->local.failure);
         }
+        local_view(play->plugin_authority, local);
     }
-    if (options->work_mode)
-        play->work_was_active = work_active;
-    frame->metrics.paused = (!frame->active && !frame->console_simulating)
-        || (session->runs.playing && session->runs.paused);
-    frame->metrics.simulation_ms = (float)((wake_app_now() - simulation_started_at) * 1000.0);
+#endif
+    return true;
+}
+
+static void flush_session(WakePlay *play, const WakeControls *controls, WakeFrame *frame)
+{
+    BoatSession *session = play->session;
     // Course saves wait until the frame's ticks are done.
     double flush_started_at = wake_app_now();
-    if (options->work_mode) {
+    if (play->options->work_mode) {
         wake_work_sync(play->work, session);
         wake_work_save_frame(
             play->work, controls->menu.open || controls->help_visible, app_window.focused);
     }
     boat_session_flush(session);
     frame->metrics.course_replay_ms += (float)((wake_app_now() - flush_started_at) * 1000.0);
+}
+
+static bool update_frame(WakePlay *play, WakeControls *controls, WakeFrame *frame)
+{
+    if (!plugin_input(play, controls, frame))
+        return false;
+
+    WakeLaunchOptions *options = play->options;
+    BoatSession *session = play->session;
+    double simulation_started_at = wake_app_now();
+    bool simulating = frame->active || frame->console_simulating;
+
+    // Collect work actions before dispatch. A restart discards them, active ticks
+    // carry them with the grant, and other frames send them alone below.
+    BoatWorkFrame work_frame = { 0 };
+    bool work_pending = options->work_mode;
+    if (work_pending)
+        work_frame
+            = wake_work_frame_input(play->work, &app_window.input, frame->active && !options->demo,
+                options->demo, frame->steering_target, frame->steering_rate, frame->thrust_target);
+
+    if (play->networked) {
+#ifdef PROTEUS_BOAT_NET
+        if (!advance_room(play, controls, frame))
+            return false;
+#endif
+    } else if (frame->reset_requested && session->voyage.route && !frame->plugin_restart) {
+        if (!recover_voyage(play, frame))
+            return false;
+    } else if (frame->reset_requested || frame->plugin_restart) {
+        work_pending = false;
+        if (!restart_session(play, controls, frame))
+            return false;
+    } else if (session->runs.playing) {
+        advance_replay(play, frame);
+    } else if (simulating) {
+        work_pending = false;
+        if (!active_ticks(play, frame, &work_frame))
+            return false;
+    } else if (!pause_simulation(play)) {
+        return false;
+    }
+
+    if (work_pending) {
+        // Even while paused, deliver actions such as RETURN CRATE or releasing the brake.
+        double none = 0;
+        if (!send_work_frame(play, &work_frame, &none))
+            return false;
+    }
+    if (options->work_mode)
+        play->work_was_active = simulating;
+    frame->metrics.paused = !simulating || (session->runs.playing && session->runs.paused);
+    frame->metrics.simulation_ms = (float)((wake_app_now() - simulation_started_at) * 1000.0);
+    flush_session(play, controls, frame);
     return true;
 }
 

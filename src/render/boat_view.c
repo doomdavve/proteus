@@ -957,139 +957,160 @@ static bool water_visible(void *renderer, BoatVec3 min, BoatVec3 max)
     return renderer3d_box_visible(renderer, min, max);
 }
 
-bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width,
-    int height, const BoatViewState *view, const BoatPresentation *presentation,
-    const BoatWorld *world, BoatCamera camera_settings, const BoatRivals *rivals,
-    const BoatViewState *ghost, const BoatFlag *ghost_flag, float opacity)
+static WaterfrontLighting cpu_lighting(const BoatCpuView *cpu, const BoatViewState *view)
+{
+    WaterfrontLighting lighting;
+    // Explicit CPU hour wins over the shared cycle.
+    if (cpu->hour_set && waterfront_lighting_hour(cpu->hour, &lighting))
+        return lighting;
+    float hour = 0;
+    double glitter_seconds = 0;
+    if (boat_view_lighting_clock(view, &hour, &glitter_seconds)
+        && waterfront_lighting_hour(hour, &lighting))
+        return lighting;
+    return waterfront_lighting(cpu->daylight);
+}
+
+static bool draw_cpu_background(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels,
+    int width, int height, View3D camera, const BoatWorld *world, double time,
+    const WaterfrontLighting *lighting)
+{
+    if (world->definition->mapped) {
+        return waterfront_scenery_bind(&cpu->scenery, world->definition->map)
+            && waterfront_draw_boating(renderer, &cpu->scenery, pixels, width, height, camera,
+                boat_world_displaced(world), boat_view_squall(world, time), lighting, time);
+    }
+    BoatVec2 half = world->definition->half_extent;
+    // The basin shares the mapped scene's sky, sun direction and CPU light. Its flat water
+    // applies the frame water light once with the ordinary CPU shading, exactly as the
+    // mapped flat-water path does; displaced water keeps its emissive water-tint path.
+    waterfront_sky_draw_at(
+        pixels, width, height, camera, boat_view_squall(world, time), lighting, time);
+    if (!renderer3d_begin(
+            renderer, pixels, width, height, camera, waterfront_lighting_light_direction(lighting)))
+        return false;
+    renderer->ambient = lighting->cpu_ambient;
+    renderer->diffuse = lighting->cpu_direct;
+    renderer->tint = lighting->cpu_tint;
+
+    if (!boat_world_displaced(world)) {
+        // Water light multiplies the frame tint around the flat body only, matching the
+        // mapped path; the body colour itself stays the unchanged water model.
+        BoatVec3 tint = renderer->tint;
+        renderer->tint = boat_vec3_mul(tint, lighting->water);
+        box(renderer, (BoatVec3) { 0, -0.6f, 0 }, (BoatVec3) { 2 * half.x, 1, 2 * half.y },
+            (BoatColor) { 36, 107, 125, 255 });
+        renderer->tint = tint;
+        // Static water marks provide a speed reference.
+        for (int z = -(int)half.y + 4; z < half.y; z += 8)
+            for (int x = -(int)half.x + 4; x < half.x; x += 8)
+                box(renderer, (BoatVec3) { x + (z % 4), -0.08f, z },
+                    (BoatVec3) { 1.3f, 0.04f, 0.12f }, (BoatColor) { 62, 132, 142, 255 });
+    }
+    return true;
+}
+
+static bool draw_cpu_waves(Renderer3D *renderer, BoatCpuView *cpu, const BoatWorld *world,
+    double time, BoatVec3 water_tint)
+{
+    const Mesh3D *surface = boat_water_surface_visible(
+        &cpu->water_mesh, world->definition->map, world->water, time, water_visible, renderer);
+    if (!surface)
+        return false;
+    renderer->emissive_tint = water_tint;
+    renderer3d_draw_emissive_mesh(renderer, surface, (Transform3D) { .scale = { 1, 1, 1 } });
+    renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
+    return true;
+}
+
+static void draw_cpu_gulls(Renderer3D *renderer, const WaterfrontSceneFrame *frame)
+{
+    for (int i = 0; i < frame->gull_count; ++i)
+        for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
+            renderer3d_draw_emissive_mesh(
+                renderer, waterfront_gull_mesh(part), frame->gulls[i][part]);
+}
+
+static bool draw_cpu_river_kit(Renderer3D *renderer, BoatCpuView *cpu, const BoatViewState *view,
+    const BoatWorld *world, const WaterfrontLighting *lighting)
 {
     const Boat *boat = &view->boat;
     double time = view->time;
-    BoatVec2 half = world->definition->half_extent;
-    for (int i = 0; i < width * height; ++i)
-        pixels[i] = (BoatColor) { 21, 36, 48, 255 };
-    View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
-    WaterfrontLighting lighting;
-    float hour = 0;
-    double glitter_seconds = 0;
-    if (cpu->hour_set && waterfront_lighting_hour(cpu->hour, &lighting)) {
-        // Explicit CPU hour wins over any shared cycle.
-    } else if (boat_view_lighting_clock(view, &hour, &glitter_seconds)
-        && waterfront_lighting_hour(hour, &lighting)) {
-        // The shared cycle supplies the full-day light.
-    } else {
-        lighting = waterfront_lighting(cpu->daylight);
-    }
-    if (world->definition->mapped) {
-        if (!waterfront_scenery_bind(&cpu->scenery, world->definition->map)
-            || !waterfront_draw_boating(renderer, &cpu->scenery, pixels, width, height, camera,
-                boat_world_displaced(world), boat_view_squall(world, time), &lighting, time))
-            return false;
-    } else {
-        // The basin shares the mapped scene's sky, sun direction and CPU light. Its flat water
-        // applies the frame water light once with the ordinary CPU shading, exactly as the
-        // mapped flat-water path does; displaced water keeps its emissive water-tint path.
-        waterfront_sky_draw_at(
-            pixels, width, height, camera, boat_view_squall(world, time), &lighting, time);
-        if (!renderer3d_begin(renderer, pixels, width, height, camera,
-                waterfront_lighting_light_direction(&lighting)))
-            return false;
-        renderer->ambient = lighting.cpu_ambient;
-        renderer->diffuse = lighting.cpu_direct;
-        renderer->tint = lighting.cpu_tint;
+    WaterfrontTrafficFrame traffic;
+    waterfront_traffic_evaluate_scene(view->scene, world->water, time, &traffic);
+    // Wakes and gulls share the frame's unlit tint; navigation lamps keep their own colour.
+    renderer->emissive_tint = lighting->unlit;
+    waterfront_draw_traffic(renderer, &traffic);
+    static WaterfrontHarborFrame harbor; // Large frames stay off the stack (single-threaded).
+    waterfront_harbor_evaluate_scene(
+        view->scene, world->water, time, waterfront_kit_ground(world->definition->map), &harbor);
+    if (!waterfront_draw_harbor(renderer, &cpu->harbor, &harbor))
+        return false;
+    static WaterfrontSceneFrame birds;
+    birds = (WaterfrontSceneFrame) { 0 };
+    waterfront_boating_gulls_scene(view->scene, time,
+        (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
+        (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, &birds);
+    draw_cpu_gulls(renderer, &birds);
+    renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
+    return true;
+}
 
-        if (!boat_world_displaced(world)) {
-            // Water light multiplies the frame tint around the flat body only, matching the
-            // mapped path; the body colour itself stays the unchanged water model.
-            BoatVec3 tint = renderer->tint;
-            renderer->tint = boat_vec3_mul(tint, lighting.water);
-            box(renderer, (BoatVec3) { 0, -0.6f, 0 }, (BoatVec3) { 2 * half.x, 1, 2 * half.y },
-                (BoatColor) { 36, 107, 125, 255 });
-            renderer->tint = tint;
-            // Static water marks provide a speed reference.
-            for (int z = -(int)half.y + 4; z < half.y; z += 8)
-                for (int x = -(int)half.x + 4; x < half.x; x += 8)
-                    box(renderer, (BoatVec3) { x + (z % 4), -0.08f, z },
-                        (BoatVec3) { 1.3f, 0.04f, 0.12f }, (BoatColor) { 62, 132, 142, 255 });
-        }
+static bool draw_cpu_archipelago(Renderer3D *renderer, BoatCpuView *cpu, const BoatViewState *view,
+    const BoatWorld *world, const BoatGeneratedWorld *generated, const WaterfrontLighting *lighting)
+{
+    const Boat *boat = &view->boat;
+    double time = view->time;
+    static WaterfrontSceneFrame life;
+    life = (WaterfrontSceneFrame) { 0 };
+    boat_archipelago_evaluate(generated, world->water, time,
+        (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
+        (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, &life);
+    life.camera = renderer->camera;
+    life.lighting = *lighting;
+    boat_archipelago_lanterns_evaluate(generated, time, &life);
+    boat_archipelago_windows_evaluate(generated, &life);
+    renderer->emissive_tint = lighting->unlit;
+    waterfront_draw_traffic(renderer, &life.traffic);
+    if (!waterfront_draw_harbor(renderer, &cpu->harbor, &life.harbor))
+        return false;
+    draw_cpu_gulls(renderer, &life);
+    renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
+    for (int i = 0; i < life.scenery_count; ++i) {
+        if (life.scenery[i].emissive)
+            renderer3d_draw_emissive_box(
+                renderer, life.scenery[i].transform, life.scenery[i].color);
+        else
+            renderer3d_draw_box(renderer, life.scenery[i].transform, life.scenery[i].color);
     }
-    if (boat_world_displaced(world)) {
-        const Mesh3D *surface = boat_water_surface_visible(
-            &cpu->water_mesh, world->definition->map, world->water, time, water_visible, renderer);
-        if (!surface)
-            return false;
-        renderer->emissive_tint = lighting.water;
-        renderer3d_draw_emissive_mesh(renderer, surface, (Transform3D) { .scale = { 1, 1, 1 } });
-        renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
-    }
-    if (waterfront_map_has_river_kit(world->definition->map)) {
-        WaterfrontTrafficFrame traffic;
-        waterfront_traffic_evaluate_scene(view->scene, world->water, time, &traffic);
-        // Wakes and gulls share the frame's unlit tint; navigation lamps keep their own colour.
-        renderer->emissive_tint = lighting.unlit;
-        waterfront_draw_traffic(renderer, &traffic);
-        static WaterfrontHarborFrame harbor; // Large frames stay off the stack (single-threaded).
-        waterfront_harbor_evaluate_scene(view->scene, world->water, time,
-            waterfront_kit_ground(world->definition->map), &harbor);
-        if (!waterfront_draw_harbor(renderer, &cpu->harbor, &harbor))
-            return false;
-        static WaterfrontSceneFrame birds;
-        birds = (WaterfrontSceneFrame) { 0 };
-        waterfront_boating_gulls_scene(view->scene, time,
-            (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
-            (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, &birds);
-        for (int i = 0; i < birds.gull_count; ++i)
-            for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
-                renderer3d_draw_emissive_mesh(
-                    renderer, waterfront_gull_mesh(part), birds.gulls[i][part]);
-        renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
-    }
-    const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
-    if (generated) {
-        static WaterfrontSceneFrame life;
-        life = (WaterfrontSceneFrame) { 0 };
-        boat_archipelago_evaluate(generated, world->water, time,
-            (BoatVec3) { -boat->position.x, boat->height, boat->position.y },
-            (BoatVec3) { -boat->velocity.x, 0, boat->velocity.y }, view->saltvik, &life);
-        life.camera = renderer->camera;
-        life.lighting = lighting;
-        boat_archipelago_lanterns_evaluate(generated, time, &life);
-        boat_archipelago_windows_evaluate(generated, &life);
-        renderer->emissive_tint = lighting.unlit;
-        waterfront_draw_traffic(renderer, &life.traffic);
-        if (!waterfront_draw_harbor(renderer, &cpu->harbor, &life.harbor))
-            return false;
-        for (int i = 0; i < life.gull_count; ++i)
-            for (int part = 0; part < WATERFRONT_GULL_PARTS; ++part)
-                renderer3d_draw_emissive_mesh(
-                    renderer, waterfront_gull_mesh(part), life.gulls[i][part]);
-        renderer->emissive_tint = (BoatVec3) { 1, 1, 1 };
-        for (int i = 0; i < life.scenery_count; ++i) {
-            if (life.scenery[i].emissive)
-                renderer3d_draw_emissive_box(
-                    renderer, life.scenery[i].transform, life.scenery[i].color);
-            else
-                renderer3d_draw_box(renderer, life.scenery[i].transform, life.scenery[i].color);
-        }
-    }
-    if (view->props) {
-        // The working harbour's own geometry, in renderer coordinates (identity transform). Only
-        // these solids and the decal take the work ambient floor; restore the frame light after
-        // so particles and other geometry keep the shared recipe.
-        Transform3D identity = { .scale = { 1, 1, 1 } };
-        WaterfrontLighting work = boat_cargo_view_work_lighting(lighting);
-        float ambient = renderer->ambient, diffuse = renderer->diffuse;
-        BoatVec3 tint = renderer->tint;
-        renderer->ambient = work.cpu_ambient;
-        renderer->diffuse = work.cpu_direct;
-        renderer->tint = work.cpu_tint;
-        if (view->props->solids)
-            renderer3d_draw_mesh(renderer, view->props->solids, identity);
-        if (view->props->decal)
-            renderer3d_draw_mesh(renderer, view->props->decal, identity);
-        renderer->ambient = ambient;
-        renderer->diffuse = diffuse;
-        renderer->tint = tint;
-    }
+    return true;
+}
+
+static void draw_cpu_work_props(
+    Renderer3D *renderer, const BoatViewProps *props, const WaterfrontLighting *lighting)
+{
+    // The working harbour's own geometry, in renderer coordinates (identity transform). Only
+    // these solids and the decal take the work ambient floor; restore the frame light after
+    // so particles and other geometry keep the shared recipe.
+    Transform3D identity = { .scale = { 1, 1, 1 } };
+    WaterfrontLighting work = boat_cargo_view_work_lighting(*lighting);
+    float ambient = renderer->ambient, diffuse = renderer->diffuse;
+    BoatVec3 tint = renderer->tint;
+    renderer->ambient = work.cpu_ambient;
+    renderer->diffuse = work.cpu_direct;
+    renderer->tint = work.cpu_tint;
+    if (props->solids)
+        renderer3d_draw_mesh(renderer, props->solids, identity);
+    if (props->decal)
+        renderer3d_draw_mesh(renderer, props->decal, identity);
+    renderer->ambient = ambient;
+    renderer->diffuse = diffuse;
+    renderer->tint = tint;
+}
+
+static void draw_cpu_water_particles(
+    Renderer3D *renderer, const BoatPresentation *presentation, const BoatWorld *world, double time)
+{
     for (int i = 0; i < BOAT_WATER_PARTICLES; ++i) {
         const BoatWaterParticle *p = &presentation->water[i];
         if (p->lifetime <= 0)
@@ -1100,31 +1121,31 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
         renderer3d_draw_box(renderer, water_particle_pose(time, world, p, water_particle_size(p)),
             water_particle_color(world->definition, p));
     }
-    static WaterfrontRivalState others[WATERFRONT_RIVALS]; // Drawing is single-threaded.
-    int other_count = pose_rivals(rivals, world, time, others);
-    for (int i = 0; i < other_count; ++i)
-        for (int k = 0; k < others[i].particle_count; ++k)
-            renderer3d_draw_box(
-                renderer, others[i].particles[k].transform, others[i].particles[k].color);
-    if (!world->definition->mapped) {
-        BoatColor quay = { 148, 151, 137, 255 };
-        for (int side = -1; side <= 1; side += 2) {
-            box(renderer, (BoatVec3) { side * (half.x + 2), 0, 0 },
-                (BoatVec3) { 4, 1.8f, 2 * half.y + 8 }, quay);
-            box(renderer, (BoatVec3) { 0, 0, side * (half.y + 2) },
-                (BoatVec3) { 2 * half.x, 1.8f, 4 }, quay);
-        }
-        // Only the basin walls collide in this sketch; markers are visual turning references.
-        for (int side = -1; !view->course.enabled && side <= 1; side += 2) {
-            box(renderer, (BoatVec3) { side * 12, 0.4f, 0 }, (BoatVec3) { 0.8f, 1, 0.8f },
-                (BoatColor) { 232, 150, 65, 255 });
-            box(renderer, (BoatVec3) { side * 12, 1.1f, 0 }, (BoatVec3) { 0.25f, 0.5f, 0.25f },
-                (BoatColor) { 248, 225, 175, 255 });
-        }
+}
+
+static void draw_cpu_basin_walls(Renderer3D *renderer, BoatVec2 half, bool course_enabled)
+{
+    BoatColor quay = { 148, 151, 137, 255 };
+    for (int side = -1; side <= 1; side += 2) {
+        box(renderer, (BoatVec3) { side * (half.x + 2), 0, 0 },
+            (BoatVec3) { 4, 1.8f, 2 * half.y + 8 }, quay);
+        box(renderer, (BoatVec3) { 0, 0, side * (half.y + 2) }, (BoatVec3) { 2 * half.x, 1.8f, 4 },
+            quay);
     }
-    ocean_visit(view, world, environment_draw, draw_marker_light, renderer);
-    environment_visit(view, world, environment_draw, renderer);
-    boat_course_draw(&view->course, renderer);
+    // Only the basin walls collide in this sketch; markers are visual turning references.
+    for (int side = -1; !course_enabled && side <= 1; side += 2) {
+        box(renderer, (BoatVec3) { side * 12, 0.4f, 0 }, (BoatVec3) { 0.8f, 1, 0.8f },
+            (BoatColor) { 232, 150, 65, 255 });
+        box(renderer, (BoatVec3) { side * 12, 1.1f, 0 }, (BoatVec3) { 0.25f, 0.5f, 0.25f },
+            (BoatColor) { 248, 225, 175, 255 });
+    }
+}
+
+static void draw_cpu_boats(Renderer3D *renderer, const BoatViewState *view,
+    const BoatPresentation *presentation, const BoatWorld *world, const BoatRivals *rivals,
+    const WaterfrontRivalState *others, int other_count, const BoatViewState *ghost,
+    const BoatFlag *ghost_flag, float opacity)
+{
     static WaterfrontPlayerState player; // Large; drawing is single-threaded.
     player = (WaterfrontPlayerState) { 0 };
     boat_player_pose(view, &presentation->flag, &player);
@@ -1149,8 +1170,11 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
         draw_skinned_boat(renderer, &player);
         renderer->ghost_opacity = 0;
     }
+}
+
+static void blend_cpu_overcast(BoatColor *pixels, int width, int height, float overcast)
+{
     // The same blend toward the storm light as the GPU's alpha-blended full-frame quad.
-    float overcast = boat_view_overcast(view, world);
     if (overcast > 0) {
         int alpha = (int)(overcast * 255 + .5f);
         BoatColor tint = BOAT_VIEW_STORM_LIGHT;
@@ -1161,5 +1185,48 @@ bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, 
             c->b = (uint8_t)(c->b + ((tint.b - c->b) * alpha + 127) / 255);
         }
     }
+}
+
+bool boat_draw_scene(Renderer3D *renderer, BoatCpuView *cpu, BoatColor *pixels, int width,
+    int height, const BoatViewState *view, const BoatPresentation *presentation,
+    const BoatWorld *world, BoatCamera camera_settings, const BoatRivals *rivals,
+    const BoatViewState *ghost, const BoatFlag *ghost_flag, float opacity)
+{
+    const Boat *boat = &view->boat;
+    double time = view->time;
+    for (int i = 0; i < width * height; ++i)
+        pixels[i] = (BoatColor) { 21, 36, 48, 255 };
+    View3D camera = boat_view_camera(boat, presentation, world, camera_settings);
+    WaterfrontLighting lighting = cpu_lighting(cpu, view);
+    if (!draw_cpu_background(renderer, cpu, pixels, width, height, camera, world, time, &lighting))
+        return false;
+    if (boat_world_displaced(world) && !draw_cpu_waves(renderer, cpu, world, time, lighting.water))
+        return false;
+    if (waterfront_map_has_river_kit(world->definition->map)
+        && !draw_cpu_river_kit(renderer, cpu, view, world, &lighting))
+        return false;
+    const BoatGeneratedWorld *generated = boat_generated_world(world->definition->map);
+    if (generated && !draw_cpu_archipelago(renderer, cpu, view, world, generated, &lighting))
+        return false;
+    if (view->props)
+        draw_cpu_work_props(renderer, view->props, &lighting);
+
+    draw_cpu_water_particles(renderer, presentation, world, time);
+    // Pose rivals once for both the particles here and the hulls after the course.
+    static WaterfrontRivalState others[WATERFRONT_RIVALS]; // Drawing is single-threaded.
+    int other_count = pose_rivals(rivals, world, time, others);
+    for (int i = 0; i < other_count; ++i)
+        for (int k = 0; k < others[i].particle_count; ++k)
+            renderer3d_draw_box(
+                renderer, others[i].particles[k].transform, others[i].particles[k].color);
+
+    if (!world->definition->mapped)
+        draw_cpu_basin_walls(renderer, world->definition->half_extent, view->course.enabled);
+    ocean_visit(view, world, environment_draw, draw_marker_light, renderer);
+    environment_visit(view, world, environment_draw, renderer);
+    boat_course_draw(&view->course, renderer);
+    draw_cpu_boats(renderer, view, presentation, world, rivals, others, other_count, ghost,
+        ghost_flag, opacity);
+    blend_cpu_overcast(pixels, width, height, boat_view_overcast(view, world));
     return true;
 }

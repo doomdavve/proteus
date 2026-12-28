@@ -697,6 +697,36 @@ static void check_typing(void)
     CHECK(!script_text_input[10] && !window.text_input && script_frame == 12);
 }
 
+// Click Settings in a letterboxed window. With the pointer stationary, toggle Mouse,
+// visit Graphics twice via its remembered row, and back out to the main menu.
+static void settings_script(int frame, HostInput *input)
+{
+    if (!frame) {
+        host_input_apply_motion(input, 20 + 3 * 100, 50 + 3 * 142, 0, 0);
+        host_input_apply_left_button(input, true);
+        host_input_apply_left_button(input, false);
+        return;
+    }
+    static const HostKey keys[] = { HOST_KEY_ENTER, HOST_KEY_DOWN, HOST_KEY_DOWN, HOST_KEY_ENTER,
+        HOST_KEY_RIGHT, HOST_KEY_ESCAPE, HOST_KEY_ENTER, HOST_KEY_RIGHT, HOST_KEY_ESCAPE,
+        HOST_KEY_ESCAPE, HOST_KEY_ESCAPE };
+    CHECK(frame <= (int)(sizeof(keys) / sizeof(keys[0])));
+    press(input, keys[frame - 1]);
+}
+
+static void check_navigation(void)
+{
+    BoatTitleSettings settings;
+    WakeWindow window = { .width = 1000, .height = 700 };
+    boat_title_defaults(&settings);
+    bool mouse = settings.mouse_steering;
+    script = settings_script;
+    script_frame = 0;
+    CHECK(boat_title_run(&settings, &window, NULL) == BOAT_TITLE_EXIT);
+    CHECK(script_frame == 12 && settings.mouse_steering != mouse);
+    CHECK(settings.resolution == BOAT_RESOLUTION_HIGH);
+}
+
 // Single player, up to the WORLD row of the first made world: rename it, refuse and then confirm
 // its deletion, and leave.
 static void world_script(int frame, HostInput *input)
@@ -938,6 +968,7 @@ int main(int argc, char **argv)
     check_new_world();
     check_soundtrack();
     check_typing();
+    check_navigation();
     printf("boat title settings checks passed\n");
     return 0;
 }
