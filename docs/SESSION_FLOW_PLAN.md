@@ -1,17 +1,18 @@
 # Following a frame through Wake Velocity
 
-Local follow-up to #283 at 3398dd12. F1 through F3 complete. Next is F4.
+Local follow-up to #283 at 3398dd12. F1 through F4 complete. No steps remain.
 Done when reviewers can trace simulation and drawing from the frame loop through
-named stages, the architecture guide maps those calls, and full verification passes.
-Preserve existing ordering and behaviour. Defer pipeline creation, launch parsing
-and the [open loops](README.md#open-loops), including graphics qualification.
+named stages, the [architecture guide](ARCHITECTURE.md#following-a-live-frame)
+maps those calls, and full verification passes. The macOS checks passed.
+Pipeline creation, launch parsing and the [open loops](README.md#open-loops),
+including graphics qualification, remain separate.
 
 ## Steps
 
 - F1 (done). Separate simulation dispatch and tick ownership in wake_velocity.c.
 - F2 (done). Clarify the GPU scene pass sequence and water drawing in src/render.
 - F3 (done). Clarify the CPU scene drawing path in boat_view.c.
-- F4. Document the call paths in ARCHITECTURE.md and verify the full build, suite and captures.
+- F4 (done). Document the call paths in ARCHITECTURE.md and verify the full build, suite and captures.
 
 ## Evidence
 
@@ -52,3 +53,20 @@ CTest checks passed, covering replay, ghost, course, waves, default and outer
 views, lighting hour, work props and module includes. CPU PNGs at three seconds
 with `--no-audio` for basin, outer and archipelago matched 00afa1f5 byte for byte.
 Full verification and visual inspection remain for F4.
+
+### F4 · 2026-12-28
+
+Traced the live frame through prediction, authority ticks, hull handling and both
+renderers. Reviewed dispatch, save timing, pass order, water uniforms and CPU drawing
+against 3398dd12. The early return for work ticks relies on `local_eligible` excluding
+work mode. Found no behaviour change. All changed C files and headers passed clang-format.
+
+On macOS arm64 Debug, `cmake --build build -j` succeeded and `ctest --preset full`
+passed all 703 tests with loopback networking. Optional GPU CTests were off.
+With `--no-audio --time 3`, inspected basin, outer and archipelago on CPU and Metal.
+All six PNGs matched the corresponding 3398dd12 captures byte for byte.
+
+Ran muted windowed demos on Metal for outer (120 frames) and `proteus.outer-work`
+(60 frames), plus the CPU `wake_study` basin crossing (60 frames). These exercise
+live frame dispatch, which scripted screenshots bypass. No interactive input, live
+room join, audio playback, other platforms or user acceptance verified in F4.

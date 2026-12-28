@@ -116,14 +116,71 @@ The parser in `wake_velocity_options.c` handles defaults and validation. The arg
 strings and a hosted room's endpoint lives inside the options.
 
 Sessions run one at a time. The runner prepares world resources before the simulation
-and its views. Scripted screenshots bypass the live loop. Each live frame samples input,
-processes plugin requests, updates the simulation or replay, flushes pending saves,
-prepares the view and audio, draws and presents. A room client sends READY only after
-the first successful presentation.
+and its views. A scripted screenshot takes a shortcut through `prepare_scene` and
+`drive_capture`, then `boat_draw_with_ghost` (CPU) or `capture_gpu` (GPU).
 
 On exit the runner stops simulation and audio, closes the session and its views, then
 releases the worlds and scenery they borrow. It closes a window it created and leaves
 the title's window open for the next launch.
+
+### Following a live frame
+
+Start at `run_frames` in [wake_velocity.c](../apps/wake_velocity/wake_velocity.c).
+Each iteration starts with `wake_window_begin_frame` and a fresh `WakeFrame`. `frame_input`
+collects helm targets and menu actions. `update_frame` processes plugin requests,
+then chooses the first applicable path in this order.
+
+1. A room client calls `advance_room` → [`wake_room_frame`](../apps/wake_velocity/wake_velocity_net.c).
+   The server clock keeps running through help and focus changes.
+2. A voyage reset recovers at shelter unless a plugin restart is pending.
+   Other resets and plugin restarts call `restart_session`.
+3. Playback calls `advance_replay`. Otherwise active play or a simulating console
+   calls `active_ticks`. A pause clears accumulated time and still services requests.
+
+`active_ticks` adds scaled frame time to the accumulator. One path spends it in 120 Hz ticks.
+
+- **Solo play.** `local_ticks` calls [`wake_local_frame`](../apps/wake_velocity/wake_velocity_local.c)
+  or `wake_local_scripted_frame` for demos. In [`run_frame`](../src/net/boat_local.c),
+  [`boat_net_client_command`](../src/net/boat_net_client.c) derives helm rates from the
+  predicted boat and calls `boat_prediction_advance`. The `present` observer updates the session.
+  After each batch the client flushes commands and
+  [`boat_net_server_grant`](../src/net/boat_net_server.c) runs the authority's ticks.
+- **Working harbour.** `send_work_frame` calls [`wake_work_frame`](../apps/wake_velocity/wake_velocity_work.c),
+  which passes the tick count and actions to [`boat_work_local_frame`](../src/session/boat_work_local.c).
+  `serve_authority` applies frame actions before
+  [`boat_work_session_tick`](../src/session/boat_work_session.c) steps the loaded hull,
+  mooring, cargo and job.
+- **Direct simulation.** When neither authority is active, `direct_ticks` wraps each
+  tick in plugin hooks when enabled. [`timed_boat_step`](../apps/wake_velocity/wake_velocity_drive.c)
+  calls [`boat_session_step`](../src/session/boat_session.c) for handling, course, voyage,
+  presentation and recording. The `wake_study` crossing scenario uses `crossing_step` instead.
+
+Both [client prediction](../src/net/boat_prediction.c) and the server's `tick` call
+[`boat_fleet_step`](../src/core/boat_fleet.c). It advances wakes, steps each active hull,
+solves contacts between boats and tracks their sterns. The shared physics entry point
+is [`boat_step_handling`](../src/core/boat.c). Follow steering and throttle through
+water-relative thrust and drag, translation and rotation, hull and traffic contacts,
+then `buoyancy_step`.
+
+Back in `update_frame`, pending harbour actions reach the authority even on a paused
+frame. `flush_session` handles work sync and pending saves. `prepare_view` selects
+the live `boat_session_view` or sampled replay, updates audio and prepares rivals and
+ghosts. `render_frame` calls `render_scene`, `render_hud` and `render_screen` in order.
+
+- **GPU.** [`wake_sdl_renderer_draw_scene`](../apps/wake_velocity/wake_velocity_sdl.c)
+  builds a `WaterfrontSceneFrame` via `boat_scene_frame` and selects the water patch.
+  [`gpu_sdl_scene_render`](../src/render/gpu_sdl_scene.c) selects the main target and
+  runs post-processing after `gpu_sdl_scene_render_target`. Inside the target, follow
+  view setup, uploads, water history, shadows, reflections, opaque geometry, depth
+  copy, then water and overlays. [`gpu_sdl_scene_draw_water`](../src/render/gpu_sdl_scene_water.c)
+  sets wave, wake, lighting and surface uniforms before drawing the flat water,
+  horizon and near patch where present.
+- **CPU.** [`boat_draw_scene`](../src/render/boat_view.c) draws the background, waves,
+  scenery, props, particles, environment, course and boats, then blends overcast.
+  `wake_sdl_renderer_cpu_scene` uploads the resulting pixels for windowed play.
+
+`present_frame` paces the frame, calls `wake_window_present` and records timings.
+A room client sends READY only after the first successful presentation.
 
 ## Runtime backends
 
