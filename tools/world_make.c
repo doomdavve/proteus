@@ -4,6 +4,7 @@
 #include "platform/host_clock.h"
 #include "scenery/boat_world_pack.h"
 #include "scenery/boat_world_write.h"
+#include "session/boat_made_worlds.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -12,8 +13,12 @@
 
 static const char *const usage
     = "usage: world_make [--quiet] --output DIRECTORY SEED...\n"
+      "       world_make [--quiet] --made [--name NAME] SEED...\n"
       "Writes DIRECTORY/SEED.pack for each seed, 0 to 4294967295. Open one in the game with\n"
-      "wake_velocity --world-pack FILE.\n";
+      "wake_velocity --world-pack FILE.\n"
+      "--made keeps the worlds with your own instead, where the game's title lists them under "
+      "PLACE.\n"
+      "Each gets a place name, or the first one NAME: up to 23 letters, digits and spaces.\n";
 
 static const char *const steps[MAKE_STEPS]
     = { "coast", "terrain", "settlements", "traffic", "mountains and sea", "checking" };
@@ -75,7 +80,27 @@ static const char *reason(const Job *job, const WorldCandidate *candidate)
     return candidate->fault == CANDIDATE_UNSETTLED ? lay[candidate->lay] : faults[candidate->fault];
 }
 
-static bool make(uint32_t seed, const char *directory, bool quiet)
+// Keep a pack in the FOLDER of made worlds, as NAME or a name of its own. PATH is where.
+static bool keep(const char *folder, const char *name, const Job *job, uint32_t seed, char *path,
+    size_t capacity)
+{
+    static const char *const problems[] = { "",
+        "a name has up to 23 letters, digits and single spaces", "another world has that name",
+        "there is no room for more worlds; delete one", "it cannot be written" };
+    char suggested[BOAT_MADE_NAME], id[BOAT_MADE_NAME];
+    if (!name) {
+        boat_made_worlds_suggest(folder, seed, suggested);
+        name = suggested;
+    }
+    BoatMadeStatus status = boat_made_worlds_add(folder, name, job->pack, job->size);
+    if (status)
+        fprintf(stderr, "seed %u: %s: %s\n", (unsigned)seed, name, problems[status]);
+    return !status && boat_made_worlds_id(name, id)
+        && boat_made_worlds_path(folder, id, path, capacity);
+}
+
+static bool make(
+    uint32_t seed, const char *directory, bool made_worlds, const char *name, bool quiet)
 {
     static const char *const problems[]
         = { "", "refused", "out of memory", "stopped", "no candidate makes a world" };
@@ -97,11 +122,15 @@ static bool make(uint32_t seed, const char *directory, bool quiet)
     } else {
         char path[1024];
         int length = snprintf(path, sizeof(path), "%s/%u.pack", directory, (unsigned)seed);
-        if (length < 0 || (size_t)length >= sizeof(path)
+        if (made_worlds) {
+            if (!keep(directory, name, &job, seed, path, sizeof(path)))
+                status = MAKE_STOPPED;
+        } else if (length < 0 || (size_t)length >= sizeof(path)
             || !boat_file_write_atomic(path, job.pack, job.size)) {
             fprintf(stderr, "seed %u: cannot write %s\n", (unsigned)seed, path);
             status = MAKE_STOPPED;
-        } else {
+        }
+        if (!status) {
             printf("seed %u: %s, candidate %d, %d settlements, %d craft, %.1f s (", (unsigned)seed,
                 path, (int)made->tried - 1, (int)made->world->settled->count,
                 (int)made->traffic->craft_count, host_clock_now() - start);
@@ -126,8 +155,9 @@ static bool read_seed(const char *text, uint32_t *seed)
 
 int main(int argc, char **argv)
 {
-    const char *directory = NULL;
-    bool quiet = false, ok = true;
+    const char *directory = NULL, *name = NULL;
+    char data[1024], folder[1024];
+    bool quiet = false, made = false, wrong = false, ok = true;
     int seeds = 0;
     for (int n = 1; n < argc; ++n) {
         uint32_t seed;
@@ -139,14 +169,31 @@ int main(int argc, char **argv)
             quiet = true;
         else if (!strcmp(argv[n], "--output") && n + 1 < argc)
             directory = argv[++n];
+        else if (!strcmp(argv[n], "--name") && n + 1 < argc)
+            name = argv[++n];
+        else if (!strcmp(argv[n], "--made"))
+            made = true;
         else if (read_seed(argv[n], &seed))
             argv[++seeds] = argv[n];
         else
-            directory = NULL, n = argc;
+            wrong = true;
     }
-    if (!directory || !seeds) {
+    if (wrong || made == !!directory || (name && !made) || !seeds) {
         fputs(usage, stderr);
         return 2;
+    }
+    if (made) {
+        if (!boat_file_data_directory(data, sizeof(data))
+            || !boat_made_worlds_folder(data, folder, sizeof(folder))) {
+            fprintf(stderr, "there is no folder for your data\n");
+            return 1;
+        }
+        directory = folder;
+        char id[BOAT_MADE_NAME];
+        if (name && !boat_made_worlds_id(name, id)) {
+            fprintf(stderr, "a name has up to 23 letters, digits and single spaces\n");
+            return 2;
+        }
     }
     if (!boat_file_make_directories(directory)) {
         fprintf(stderr, "cannot make %s\n", directory);
@@ -154,7 +201,8 @@ int main(int argc, char **argv)
     }
     for (int n = 1; n <= seeds; ++n) {
         uint32_t seed;
-        ok = read_seed(argv[n], &seed) && make(seed, directory, quiet) && ok;
+        ok = read_seed(argv[n], &seed) && make(seed, directory, made, n == 1 ? name : NULL, quiet)
+            && ok;
     }
     return !ok;
 }
