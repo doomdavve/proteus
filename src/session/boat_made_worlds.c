@@ -68,6 +68,12 @@ bool boat_made_worlds_path(const char *folder, const char *id, char *path, size_
     return count > 0 && (size_t)count < size;
 }
 
+bool boat_made_worlds_chart(const char *folder, const char *id, char *path, size_t size)
+{
+    int count = valid(id) ? snprintf(path, size, "%s/%s" BOAT_MADE_CHART, folder, id) : -1;
+    return count > 0 && (size_t)count < size;
+}
+
 static uint32_t u32(const unsigned char *p)
 {
     return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -146,6 +152,9 @@ BoatMadeStatus boat_made_worlds_add(
         return BOAT_MADE_TAKEN;
     if (boat_made_worlds_list(folder, kept, BOAT_MADE_WORLDS) == BOAT_MADE_WORLDS)
         return BOAT_MADE_FULL;
+    char chart[1100]; // Left by a world of this name whose pack was removed by hand.
+    if (boat_made_worlds_chart(folder, id, chart, sizeof(chart)))
+        (void)boat_file_remove_save(chart);
     return boat_file_make_directories(folder) && boat_file_write_atomic(path, bytes, size)
         ? BOAT_MADE_OK
         : BOAT_MADE_FILE;
@@ -163,11 +172,24 @@ BoatMadeStatus boat_made_worlds_rename(const char *folder, const char *id, const
         return BOAT_MADE_FILE;
     if (boat_file_exists(to))
         return BOAT_MADE_TAKEN;
-    return boat_file_rename(from, to) ? BOAT_MADE_OK : BOAT_MADE_FILE;
+    if (!boat_file_rename(from, to))
+        return BOAT_MADE_FILE;
+    // Without its chart the world is only unexplored again.
+    if (boat_made_worlds_chart(folder, id, from, sizeof(from))
+        && boat_made_worlds_chart(folder, next, to, sizeof(to))) {
+        (void)boat_file_remove_save(to);
+        (void)boat_file_rename(from, to);
+        (void)boat_file_remove_save(from); // The backup.
+    }
+    return BOAT_MADE_OK;
 }
 
 bool boat_made_worlds_delete(const char *folder, const char *id)
 {
-    char path[1100];
-    return boat_made_worlds_path(folder, id, path, sizeof(path)) && boat_file_remove_save(path);
+    char path[1100], chart[1100];
+    if (!boat_made_worlds_path(folder, id, path, sizeof(path)) || !boat_file_remove_save(path))
+        return false;
+    if (boat_made_worlds_chart(folder, id, chart, sizeof(chart)))
+        (void)boat_file_remove_save(chart);
+    return true;
 }

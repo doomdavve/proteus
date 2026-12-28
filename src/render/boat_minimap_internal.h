@@ -21,6 +21,8 @@ bool boat_minimap_cartoon_paint(BoatMinimapLayer *layer, const BoatGeneratedWorl
     const unsigned char *ground, const float *offshore);
 // What each place is, judged once.
 void boat_minimap_cartoon_places(BoatMinimap *minimap, const BoatGeneratedWorld *world);
+// Remember when each place came on the chart, so that it can land there. Call it every frame.
+void boat_minimap_cartoon_find(BoatMinimap *minimap, const BoatGeneratedWorld *world);
 // Everything on it, for a boat at simulation X/Z POSITION.
 void boat_minimap_cartoon_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     const BoatGeneratedWorld *world, BoatVec2 position, float heading);

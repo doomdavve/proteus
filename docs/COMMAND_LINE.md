@@ -617,6 +617,14 @@ if needed. Even uncapped play can wait for a drawable or the swapchain.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
 `--map corner|chart` starts with the [map](BOAT_HUD.md#minimap-2026-10-28) open, as `N` does.
+The chart of a generated world [remembers](PROCEDURAL_WORLD.md#the-players-chart) where you have been. To look at one
+built up by scripted runs, give them a folder of their own:
+
+```sh
+./build/wake_velocity --no-audio --world lofoten --map chart --start HAMNHOLM --frames 60 --data-dir build/charts
+./build/wake_velocity --no-audio --world lofoten --map chart --start GRYTHOLM --frames 60 --data-dir build/charts --frame-capture build/chart.png
+```
+
 F3 or `--profiler` shows the last 240 completed frames. **FPS NOW** uses the latest
 frame wall time, **FPS LOW** the slowest single frame and **FPS AVG** the mean frame
 time, each converted with 1000 / milliseconds. Numbers refresh four times a second.

@@ -131,8 +131,9 @@ reset/recovery action to get moving again.
 SKERRY REACH is a separate fictional archipelago. In a source build, choose SINGLE PLAYER,
 PLACE SKERRY REACH, or run `./build/wake_velocity --location archipelago`. Leave the home
 harbour to explore the island channels and outer coast, then find your way back. The chart
-(`N`) names the landings and navigation landmarks; approaching a place shows its name once
-per trip. Holding Backspace resets the boat to the home harbour. Discoveries are not saved.
+(`N`) starts blank. It fills in where you sail, with the landings and landmarks you find, and
+is kept for your next trip by itself; so do Lofoten's and those of the worlds you make.
+Approaching a place shows its name once per trip. Holding Backspace resets the boat to the home harbour.
 Local boats travel and pause on their own schedules, with gulls around the fishing circuit
 and people near the landings. Home Harbour has adjoining boat stores and homes on common
 quays; Net Sheds is a working marina with sailboat masts and more jetties; Hidden Lagoon has

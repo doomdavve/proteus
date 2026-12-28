@@ -9,6 +9,7 @@
 
 #define BOAT_MADE_WORLDS 64 // Most worlds kept.
 #define BOAT_MADE_NAME 24 // A name or an id, with its zero byte.
+#define BOAT_MADE_CHART ".chart" // What the player has seen of it, in place of .pack.
 
 typedef struct {
     char id[BOAT_MADE_NAME]; // The file's name without .pack: a-z, 0-9 and single hyphens.
@@ -32,6 +33,8 @@ bool boat_made_worlds_folder(const char *data_directory, char *folder, size_t si
 unsigned boat_made_worlds_list(
     const char *folder, BoatMadeWorld worlds[BOAT_MADE_WORLDS], unsigned capacity);
 bool boat_made_worlds_path(const char *folder, const char *id, char *path, size_t size);
+// Its chart (boat_chart_save.h), which follows it when it is renamed and goes with it.
+bool boat_made_worlds_chart(const char *folder, const char *id, char *path, size_t size);
 // The id of NAME, in either case. False when it cannot be a name.
 bool boat_made_worlds_id(const char *name, char id[BOAT_MADE_NAME]);
 // A place name for the world of SEED that no world in FOLDER has. The same folder and seed give

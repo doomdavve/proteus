@@ -420,6 +420,7 @@ bool boat_minimap_init(BoatMinimap *minimap, const BoatWorldDefinition *location
         boat_minimap_cartoon_places(minimap, world);
     }
     BoatRect extent = { west, south, east - west, north - south };
+    minimap->extent = (BoatRect) { -east, south, extent.width, extent.height };
     for (int mode = BOAT_MINIMAP_CORNER; mode < BOAT_MINIMAP_MODES; ++mode)
         if (!bake(&minimap->layers[mode], mesh, boat_scenery_roles(map), water_count, world, extent,
                 max_size[mode][0],
@@ -720,8 +721,12 @@ static void follow(BoatMinimap *minimap, BoatVec2 position)
 const BoatImage *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode,
     const BoatVoyage *voyage, BoatVec2 position, float heading)
 {
+    const BoatGeneratedWorld *world
+        = boat_minimap_ready(minimap) ? boat_generated_world(minimap->location->map) : NULL;
     if (boat_minimap_ready(minimap))
         follow(minimap, position);
+    if (world)
+        boat_minimap_cartoon_find(minimap, world);
     if (minimap->shown != mode)
         minimap->opened = minimap->clock;
     minimap->shown = mode;
@@ -735,7 +740,6 @@ const BoatImage *boat_minimap_compose(BoatMinimap *minimap, BoatMinimapMode mode
         memcpy(&frame[(y + TRIM) * layer->frame.width + TRIM], &base[y * layer->base.width],
             sizeof(BoatColor) * (size_t)layer->base.width);
 
-    const BoatGeneratedWorld *world = boat_generated_world(minimap->location->map);
     if (world) {
         boat_minimap_cartoon_compose(minimap, mode, world, position, heading);
         room_marks(layer, minimap->room_marks, chart);

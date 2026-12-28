@@ -55,3 +55,9 @@ target_compile_options(validate_boat_made_worlds PRIVATE ${PROTEUS_WARNINGS})
 add_test(NAME boat_made_worlds
   COMMAND validate_boat_made_worlds ${CMAKE_CURRENT_BINARY_DIR}/made-worlds-tests)
 set_tests_properties(boat_made_worlds PROPERTIES LABELS "cpu;quick")
+add_executable(validate_boat_chart_save tests/session/validate_boat_chart_save.c)
+target_link_libraries(validate_boat_chart_save PRIVATE proteus_chart_save)
+target_compile_options(validate_boat_chart_save PRIVATE ${PROTEUS_WARNINGS})
+add_test(NAME boat_chart_save
+  COMMAND validate_boat_chart_save ${CMAKE_CURRENT_BINARY_DIR}/chart-save-tests)
+set_tests_properties(boat_chart_save PROPERTIES LABELS "cpu;quick")

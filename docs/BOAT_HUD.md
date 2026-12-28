@@ -40,7 +40,10 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
   boathouse, on the land side of their approach. They bounce into place when the map opens.
 - The ferry, fishing boats and cruisers are where they are in the world at that moment, with their wakes.
   Moored ones are small.
-- The orange arrow is you, with a yellow track of where you have been. Off the chart it waits at the edge.
+- What you have not been within 800 m of is blank parchment with a torn edge. Places and names appear when you
+  find them, and boats show only on water that you have seen. The chart remembers from trip to trip
+  ([its file](PROCEDURAL_WORLD.md#the-players-chart)). Some blank water carries an old chart maker's guess.
+- The orange arrow is you, with a yellow track of where you have been on this trip. Off the chart it waits at the edge.
 - The large chart names the nearest place in yellow and the others in white where there is room. It sits at the
   top of the screen, clear of the radio's caption. The widest water is worth watching.
 
@@ -51,7 +54,8 @@ Generated worlds, such as Lofoten, Skerry Reach and the worlds you make, have a 
 ```
 
 `--time` places the craft and `--clock` runs the surf and the rest. Code:
-[`boat_minimap_cartoon.c`](../src/render/boat_minimap_cartoon.c). The [plan](CARTOON_WORLD_PLAN.md) owns status.
+[`boat_minimap_cartoon.c`](../src/render/boat_minimap_cartoon.c). The review shows a chart
+with nothing hidden. The [cartoon world](CARTOON_WORLD_PLAN.md) and [ladder](CITIZEN_LADDER_PLAN.md) plans own status.
 
 ### Chart conventions (2026-10-28)
 

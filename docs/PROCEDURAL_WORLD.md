@@ -47,8 +47,8 @@ walkable-player interactions, navigable interiors or drive-in boat access.
 
 The boat starts at Home Harbour, facing the harbour mouth. The inner channels and more open
 eastern passage connect the landings and outer light, with alternate routes home. Press `N`
-for the chart. Place names appear on first approach during the current trip; they do not
-create a persistent save or a timed objective. Normal free-boating reset returns to the
+for the chart, which [fills in](#the-players-chart) where the boat has been and is saved. Place names appear on
+first approach during the current trip, and there is no timed objective. Normal free-boating reset returns to the
 start the run was launched with (`--start`), else the location's start. The bounded map ends at a collision boundary.
 
 Needle Pass runs between steep granite shoulders. Hidden Lagoon is surrounded by lower,
@@ -1089,6 +1089,19 @@ chop and the shore contact line read it. `tools/world_registry.py` packages it w
 Packages are made with `tools/world_registry.py`, which copies the registry and its packs. It refuses
 a missing or invalid pack, and any build configured with `PROTEUS_ARCHIPELAGO_BAKE_DIR`.
 
+### The player's chart
+
+What the player has seen of a generated world is a grid of at most 256 x 256 cells over its chart
+([boat_explored](../src/core/boat_explored.h)). A boat sees 800 m all round.
+
+- [boat_chart_save](../src/session/boat_chart_save.h) writes it at most every ten seconds while there is something new,
+  and when the session ends. There is nothing to press.
+- The file is `lofoten.chart` in the game's data directory for a world of the game, and `worlds/stora-vik.chart` for one
+  the player made. A pack opened by its file name keeps none.
+- A record holds its own grid. When a world is baked again, what was seen stays seen where the new chart covers it.
+- A damaged file is set aside as `NAME.rejected`, and the backup before it is used.
+- Runs with `--demo` or `--frames` start blank and write nothing unless `--data-dir DIR` says where.
+
 ### Made worlds
 
 The worlds a player has made are packs in the folder `worlds` beside the saves, one file each. On macOS that is
@@ -1109,6 +1122,7 @@ The worlds a player has made are packs in the folder `worlds` beside the saves, 
   be brought back, but its seed and choices make it again with the same build.
 - A damaged pack, or one of another format version, stays on PLACE with a hint that says so, because it can only be
   deleted from there.
+- The player's [chart](#the-players-chart) of a world lies beside its pack, and is renamed and deleted with it.
 - They play Lofoten's music, and are free boating like every pack world.
 - They have no water atlas yet, so their water uses the shaders' fallback.
 

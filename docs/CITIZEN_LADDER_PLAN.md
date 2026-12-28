@@ -1,5 +1,70 @@
 # Citizen ladder: becoming part of the harbour
 
+**State** — The ladder moves to Lofoten and to ordinary free boating (the user, 2026-12-28). LE1, the chart that
+remembers, is implemented. CL0 to CL1b (2026-11-29, Gothenburg) are done and stay as they are.
+**Open** — The user's play of LE1.
+**Done when** — In Lofoten a player finds villages, does favours, is known there and earns a better boat; all of it
+survives quitting; and the user finds it fun.
+**Next** — LE2, calling at a village.
+
+## Lofoten first (decided 2026-12-28)
+
+The user: "The next thing we're working on is adding things to do to the game." The proposal below was put to them with
+their own list of ideas, and they agreed: "Yes to both, open the PR and start on Lofoten".
+
+> Explore, find a village, do it a favour, become known there, get a better boat, reach farther and riskier places.
+
+This replaces the unfinished steps CL1c to CL7. The decisions of November still hold: capability before speed, free
+favours until the first boat is earned, switching boats at a quay, plugin content before C.
+
+- **It is ordinary free boating.** There is no separate mode to choose, and a player may ignore all of it. The user
+  wants the sandbox and free ride to be one thing.
+- **The world's own villages and docks.** The [working harbour](FREE_RIDE_SANDBOX_PLAN.md) brings its own boat, quays and
+  crane at surveyed coordinates. Favours only need a named place and a boat lying still by it, so they also work in the
+  worlds that players make. Cranes and crates stay in the working harbour for now.
+- **Favours are package content**: who asks, for what, why, what is said and what it earns. C finds out that the boat
+  has called, draws the menu and keeps the save.
+- **Everything saves itself.**
+
+| Step | Result | What a package gets | Status |
+| --- | --- | --- | --- |
+| LE1 | The chart starts as blank paper, fills in where you sail, and remembers | Nothing: it is the same everywhere | Implemented 2026-12-28; the user's play is open |
+| LE2 | Lie still at a village dock and a small menu opens. Pack worlds, which refuse packages today, run one | Events for calling, leaving and choosing; commands for the menu's rows | Next |
+| LE3 | Five or six favours with a reason and a joke, parcels aboard, and standing per village, saved | Places by name or by kind of village, a parcel, saved state | Pending |
+| LE4 | Villages remember you: people wave sooner and Pip mentions it | Standing that the scene and the radio can read | Pending |
+| LE5 | Enough favours earn a bigger boat; change boats at a quay | The CL1a boat catalogue, unlocking and switching | Pending |
+| LE6 | Close: the contract moves to a spec, and leftovers are placed or dropped | | Pending |
+
+Each step is played before the next is called good. LE2 names its events and commands in
+[the plugin API](PLUGIN_API.md) in the same step.
+
+**After it is fun**, in this order unless the user says otherwise: money and paid cargo; risky cargo and the coast guard,
+where being caught costs the cargo and never the game; the coast guard as a part to play, with rescues and tows.
+
+**Deferred by name:** programmable boats and automatic loading, stories made for each generated place, a new title
+screen, darker windows late at night, CW4 to CW6 of the [cartoon world](CARTOON_WORLD_PLAN.md), fuel, the working
+harbour's own [leftovers](#defers-open-loops-board-check-2026-11-29), and rooms.
+
+### LE1: the chart that remembers
+
+A generated world's chart is parchment until the boat has been within 800 m. The behaviour is in
+[the HUD guide](BOAT_HUD.md#cartoon-chart) and the file in [made worlds](PROCEDURAL_WORLD.md#the-players-chart).
+
+Checked 2026-12-28 on macOS (M1 Max, Debug): all 713 tests of the full lane, among them the new `boat_chart_save` and
+the blank chart in `boat_minimap.cartoon`; GPU captures of the large and the corner chart after separate runs from
+several villages that shared one saved chart; and an ordinary run that wrote its chart to the game's folder.
+
+Limits:
+
+- Gothenburg's paper chart still shows everything. It is a real harbour with a real chart.
+- The sight is a plain circle: mountains do not hide what is behind them.
+- Worlds that a player has already sailed start blank too, since nobody kept a record.
+- Only stills were looked at. How fast the chart fills is for play to judge.
+
+## The Gothenburg ladder (November 2026)
+
+The rest of this document is the plan from before, and the record of CL0 to CL1b. Its steps CL1c to CL7 are superseded.
+
 Status, 2026-11-29: **CL0, CL1a and CL1b complete and user-accepted for PR/CI review
 (`feat/citizen-ladder`); CL1c next.** The working harbour ([sandbox plan](FREE_RIDE_SANDBOX_PLAN.md)) is
 one menu entry with one delivery job, automatic save/resume and a day/night clock, and no money,
@@ -270,7 +335,7 @@ acceptance.
 | CL0 | Specify the plugin surface per step, hull-handling-as-data boundary, R0 skiff, sheltered reach, quay/parcel hand-off, focused quay menu and save split | User decisions (2026-11-21, 2026-11-29) | Done (2026-11-29) |
 | CL1a | Playable hulls and plugin-declared boat catalogue: extended `BoatHandling` (buoyancy support span, inertia, drag, displacement/planing, wake scale, precision-speed hook), `scene.work.boats[]` with staging range checks, and recipe-based workboat rendering (`skiff` with outboard + existing `flat_deck`) | CL0 | Done (2026-11-29, local) |
 | CL1b | Non-crane `"quay"` site preset, `BOAT_SCENE_WORK_SITES` raised to 12, lightweight parcel hand-off state/prop, and 2–3 surveyed sheltered Eriksberg quays with chart marks | CL1a | Done (2026-11-29, local) |
-| CL1c | Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Next |
+| CL1c | *Superseded by LE1 to LE6, with the steps below it.* Working Harbour becomes the default new-player path in Single Player (free ride stays one click away); first run lands moored in R0 `skiff` in helm view with no HUD help overlay | CL1b | Next |
 | CL2 | Focused quay menu (`E QUAY` while moored) driven by plugin commands/events; 3–5 varied R0/R1 errands in `outer-work`, per-place standing counter and chaining; free, no money | CL1c | Pending |
 | CL3 | Save format v3 (clean break from S1 saves): active/owned boats, parcel state and Lua progression checkpoint saved atomically with autosave milestones | CL2 | Pending |
 | CL4 | First boat offer from standing (free R1 `flat_deck`), moored owned boats rendered/contact-tested at quays, and quay boat switching (moored, at rest, no cargo/parcel/tow) | CL3, user R0 play check | Pending |

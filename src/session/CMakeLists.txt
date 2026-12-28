@@ -25,6 +25,11 @@ add_library(proteus_made_worlds STATIC boat_made_worlds.c boat_made_worlds.h)
 target_link_libraries(proteus_made_worlds PUBLIC proteus_file)
 target_compile_options(proteus_made_worlds PRIVATE ${PROTEUS_WARNINGS})
 
+# What the player has seen of a world, and its file.
+add_library(proteus_chart_save STATIC boat_chart_save.c boat_chart_save.h)
+target_link_libraries(proteus_chart_save PUBLIC proteus_boat_core proteus_made_worlds)
+target_compile_options(proteus_chart_save PRIVATE ${PROTEUS_WARNINGS})
+
 # Single-player session orchestration and replay persistence.
 add_library(proteus_boat_session STATIC boat_replay.c boat_session.c boat_radio_log.c boat_radio_log.h boat_radio_quips.c boat_radio_quips.h)
 target_link_libraries(proteus_boat_session PUBLIC proteus_scene proteus_file)

@@ -27,6 +27,7 @@
 #include "render/boat_voyage_view.h"
 #include "scenery/boat_scenery.h"
 #include "scenery/boat_water_atlas.h"
+#include "session/boat_chart_save.h"
 #include "session/boat_radio_log.h"
 #include "session/boat_replay.h"
 #include "session/boat_session.h"
@@ -763,6 +764,7 @@ typedef struct {
     bool nordic_water, nordic_mapped;
     BoatMinimap minimap;
     BoatMinimapMode minimap_mode;
+    BoatChartSave chart; // What the player has seen of a generated world.
     WakeDiscovery discoveries;
     bool mirror_enabled, ambient_occlusion;
     int water_layer, review_label_frames;
@@ -1768,6 +1770,8 @@ static bool render_hud(
                 .camera = options->camera_settings },
             hw, hh);
     display->minimap.room_marks = scene->live.marks;
+    if (display->minimap.explored)
+        boat_chart_look(&display->chart, view->boat.position, wake_app_now());
     display->minimap.time = view->time;
     display->minimap.clock += frame->active ? fminf(app_window.frame_time, .1f) : 0;
     const BoatImage *chart = boat_minimap_compose(&display->minimap, display->minimap_mode,
@@ -2648,6 +2652,29 @@ static bool capture_gpu(
         && wake_sdl_host_end_capture(app_host, options->screenshot);
 }
 
+// The chart of a generated world starts blank and remembers. Only interactive play writes to the
+// game's own folder unasked: a scripted run keeps its chart only below --data-dir, and a pack named
+// by its file has no name to keep one under.
+static void open_chart(const WakeLaunchOptions *options, WakeDisplay *display)
+{
+    if (!boat_minimap_ready(&display->minimap) || !boat_generated_world(options->location->map))
+        return;
+    char data[1024] = "", path[1100] = "";
+    const bool plain = !options->demo && !options->demo_idle && !options->frame_limit;
+    if (options->data_dir)
+        snprintf(data, sizeof(data), "%s", options->data_dir);
+    else if (!plain || !boat_file_data_directory(data, sizeof(data)))
+        data[0] = 0;
+    const char *id = options->pack_world ? options->world_id : options->location->name;
+    const bool made = id && !strncmp(id, WAKE_WORLDS_MADE, strlen(WAKE_WORLDS_MADE));
+    if (data[0] && id
+        && !boat_chart_save_path(
+            data, made ? id + strlen(WAKE_WORLDS_MADE) : id, made, path, sizeof(path)))
+        path[0] = 0;
+    boat_chart_open(&display->chart, display->minimap.extent, path, wake_app_now());
+    display->minimap.explored = &display->chart.explored;
+}
+
 static bool prepare_window(const WakeLaunchOptions *options, WakeDisplay *display)
 {
     wake_window_attach(app_host);
@@ -2673,6 +2700,7 @@ static bool prepare_window(const WakeLaunchOptions *options, WakeDisplay *displa
     if (boat_minimap_init(&display->minimap, options->location)
         && !wake_sdl_renderer_init_minimap(display->sdl, &display->minimap))
         return false;
+    open_chart(options, display);
     return true;
 }
 
@@ -2878,6 +2906,7 @@ static void close_display(WakeDisplay *display, WakeControls *controls)
     } else if (app_host)
         (void)wake_sdl_host_set_vsync(app_host, true); // The title always follows the display.
     wake_cpu_mirror_destroy(&display->cpu_mirror);
+    boat_chart_close(&display->chart);
     boat_minimap_destroy(&display->minimap);
     boat_cpu_view_destroy(&display->cpu_view);
 }
@@ -3066,12 +3095,19 @@ static int title_single(const BoatTitleSettings *settings, int extra_count, char
     } else if (boat_title_world(settings)) {
         arguments[count++] = "--world";
         arguments[count++] = boat_title_world(settings)->id;
+        if (settings->data_dir) {
+            arguments[count++] = "--data-dir";
+            arguments[count++] = (char *)settings->data_dir;
+        }
     } else if (settings->location >= BOAT_LOCATION_COUNT)
         arguments[count++] = "--course";
     else {
         if (settings->location != BOAT_LOCATION_ARCHIPELAGO) {
             arguments[count++] = "--current";
             arguments[count++] = "--crossing-wake";
+        } else if (settings->data_dir) {
+            arguments[count++] = "--data-dir";
+            arguments[count++] = (char *)settings->data_dir;
         }
         arguments[count++] = "--location";
         arguments[count++] = (char *)boat_location(settings->location)->name;

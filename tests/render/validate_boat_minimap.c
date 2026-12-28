@@ -230,6 +230,30 @@ static int cartoon(const char *path)
         boat_image_free(&rest);
         boat_image_free(&was);
     }
+    // Unseen, it is paper but for the boat and its track. Looking round uncovers the same chart.
+    static BoatExplored explored;
+    CHECK(boat_explored_init(&explored, minimap.extent));
+    BoatImage whole = { 0 }, blank = { 0 };
+    minimap.trail_count = 0;
+    minimap.clock = 0;
+    minimap.time = 300;
+    CHECK(copy(&whole, boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, spawn, 0)));
+    minimap.explored = &explored;
+    CHECK(copy(&blank, boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, spawn, 0)));
+    const int all = whole.width * whole.height, hidden = changed(&whole, &blank);
+    CHECK(hidden > all * 8 / 10);
+    CHECK(boat_explored_look(&explored, spawn));
+    const int left
+        = changed(&whole, boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, spawn, 0));
+    CHECK(left < hidden && left > all / 2);
+    for (float z = minimap.extent.y; z < minimap.extent.y + minimap.extent.height; z += 300)
+        for (float x = minimap.extent.x; x < minimap.extent.x + minimap.extent.width; x += 300)
+            boat_explored_look(&explored, (BoatVec2) { x, z });
+    CHECK(changed(&whole, boat_minimap_compose(&minimap, BOAT_MINIMAP_CHART, NULL, spawn, 0)) == 0);
+    fprintf(stderr, "chart %d x %d, %.0f x %.0f m, blank %d, first look leaves %d\n", whole.width,
+        whole.height, minimap.extent.width, minimap.extent.height, hidden, left);
+    boat_image_free(&whole);
+    boat_image_free(&blank);
     boat_minimap_destroy(&minimap);
     CHECK(boat_world_pack_leave(&pack));
     return 0;

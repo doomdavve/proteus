@@ -124,7 +124,6 @@ def refusals(game):
                 (("--replay", "x.run"), "no course, replay or ghost"),
                 (("--ghost", "x.run"), "no course, replay or ghost"),
                 (("--save-run", "x.run"), "records no runs"),
-                (("--data-dir", "x"), "records no runs"),
                 (("--plugin", "x"), "runs no plugin"), (("--plugin-bridge", "x"), "runs no plugin"),
                 (("--package", "proteus.archipelago-free"), "no bundled package"),
                 (("--package", "proteus.outer-work"), "no bundled package"),
