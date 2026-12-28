@@ -60,6 +60,12 @@ GpuSdlDeviceInfo gpu_sdl_device_info(const GpuSdlDevice *device);
 void gpu_sdl_device_logical_size(const GpuSdlDevice *device, int *width, int *height);
 const char *gpu_sdl_device_error(const GpuSdlDevice *device);
 
+// CPU wall time inside the SDL calls. Reset at begin_frame, zero for skipped calls.
+typedef struct {
+    float acquire_ms, submit_ms, swapchain_wait_ms;
+} GpuSdlPresentTimes;
+GpuSdlPresentTimes gpu_sdl_device_present_times(const GpuSdlDevice *device);
+
 // Begin a frame by acquiring a GPU command buffer.
 bool gpu_sdl_device_begin_frame(GpuSdlDevice *device);
 

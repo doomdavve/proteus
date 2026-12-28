@@ -604,13 +604,47 @@ Camera distance accepts 8–48 units, height 4–36. The default height is 5 eve
 distance 20 in the basin and 12 elsewhere. Grodan adds 12 and 4.
 `--fixed-fov` holds 55° instead of widening with speed.
 `--fps sync` (default) requests display sync during native gameplay. `--fps 60` and
-`--fps 120` disable sync and pace to the requested target. `--fps uncapped` disables
-sync and the pacer. `--no-vsync` remains an alias for `--fps 60`. The last option wins.
+`--fps 120` pace to the requested target. `--fps uncapped` disables the frame pacer.
+All three request immediate presentation, falling back to mailbox and then sync
+if needed. Even uncapped play can wait for a drawable or the swapchain.
+`--no-vsync` remains an alias for `--fps 60`. The last option wins.
 The title uses display sync. With `--verbose`, a session prints its window
 system and GPU, for example `Window: SDL cocoa, SDL_GPU metal / Apple M1 Max`.
-F3 or `--profiler` shows rolling frame timings; GPU scene time measures CPU submission,
-not GPU execution. See [performance tools](BOATING_PERFORMANCE.md),
+F3 or `--profiler` shows the last 240 completed frames. **FPS NOW** uses the latest
+frame wall time, **FPS LOW** the slowest single frame and **FPS AVG** the mean frame
+time, each converted with 1000 / milliseconds. Numbers refresh four times a second.
+The live graph shows frame wall time in gold, CPU render submission in mint and
+presentation in blue. Red ticks mark frames strictly above the dashed budget line.
+The budget follows a fixed FPS cap or uses display Hz for sync and uncapped play
+(60 Hz if unknown). Small pacing variations can cross it without a visible stutter.
+
+**Present/wait** includes HUD and screen drawing, acquisition and composition,
+the frame pacer and the final swap and wait. The nested timings overlap.
+These are CPU timings.
+
+F4 saves the recent performance history as a ZIP and immediately prints
+`performance_report <path>` to standard output. Copy everything after the first
+space, including any spaces in the filename or directory. F4 counts start-to-start intervals over a longer history,
+so its hitch count can differ. See [performance tools](BOATING_PERFORMANCE.md),
 [renderer details](3D.md) and [GPU tests](TESTING.md#gpu-checks).
+
+`--performance-report PATH` exports the same bundle at exit in a hidden window,
+where `--fps sync` uses a 60 Hz pacer. Use `--visible-performance-report PATH`
+for a visible run with normal `--fps` pacing, including display sync. Give a new
+directory or `.zip` path and omit `--screenshot`. Both reports retain up to 1,800
+completed frames. Hidden runs and runs with `--frames` continue as focused even
+in the background, so their CSV `focused` flag cannot confirm foreground focus.
+The manifest's `vsync` records only whether the user requested sync.
+
+Both options and F4 append six CPU timings to each `samples.csv` row. Within
+`present_ms`, `hud_ms` covers the HUD pass, `acquire_ms` measures
+`SDL_WaitAndAcquireGPUSwapchainTexture` once per drawable, and `compose_ms`
+covers the screen pass including overlays, excluding acquisition. F3 keeps
+its combined acquisition and screen setup measurement. `pacer_ms` measures
+the frame pacer, `submit_ms` the final `SDL_SubmitGPUCommandBuffer` and
+`swapchain_wait_ms` the subsequent `SDL_WaitForGPUSwapchain`. Skipped SDL
+calls record zero. Bookkeeping and optional PNG readback remain in the total.
+An interval ends at the start of its row, so look one row back for its timings.
 
 On macOS with full Xcode selected, record a windowed drive in Instruments:
 

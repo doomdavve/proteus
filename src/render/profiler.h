@@ -26,11 +26,12 @@ typedef struct {
     float minimum;
     float average;
     float percentile_95;
+    float percentile_99;
     float maximum;
 } ProfileStats;
 
 typedef struct {
-    int fps;
+    int target_fps;
     int monitor_refresh_rate;
     int window_width;
     int window_height;
@@ -47,7 +48,10 @@ typedef struct {
     const char *renderer_label;
     int texture_upload_kib;
     float observed_fps;
-    int latest_fps;
+    float latest_fps;
+    float low_fps;
+    float budget_ms;
+    int over_budget;
     int monitor_refresh_rate;
     int sample_count;
     int window_width;

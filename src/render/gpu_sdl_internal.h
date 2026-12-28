@@ -46,6 +46,7 @@ struct GpuSdlDevice {
     uint32_t download_size;
 
     SDL_GPUCommandBuffer *frame_cmd;
+    GpuSdlPresentTimes present_times;
     uint64_t frame_serial; // SDL reuses command buffers, so FRAME_CMD does not name a frame.
     bool present_flip_x;
     char *shader_dir;
@@ -70,6 +71,8 @@ struct GpuSdlTexture {
     bool rgba32f;
 };
 
+bool gpu_sdl_device_acquire_swapchain(
+    GpuSdlDevice *device, SDL_GPUTexture **texture, Uint32 *width, Uint32 *height);
 void gpu_sdl_device_set_error(GpuSdlDevice *device, const char *context);
 
 // Create a shader from the SDL_shadercross-generated multi-format bundle (MSL / SPIR-V / DXIL)

@@ -1096,12 +1096,27 @@ static int test_ui_canvas_scissor_and_quads(void)
     }
     ProfilerSnapshot psnap = profiler_snapshot_ex(&prof, 3.0f, (VirtualSize) { 320, 200 },
         (BoatRect) { 0, 0, 960, 600 },
-        (ProfilerHostInfo) { .fps = 60,
+        (ProfilerHostInfo) { .target_fps = 60,
             .monitor_refresh_rate = 60,
             .window_width = 960,
             .window_height = 600,
             .render_width = 960,
             .render_height = 600 });
+    CHECK(psnap.over_budget == 22 && fabsf(psnap.low_fps - 1000.0f / 19) < 0.01f);
+    CHECK(fabsf(psnap.latest_fps - 1000.0f / 17) < 0.01f);
+    Profiler ring = { 0 };
+    ProfilerHostInfo display = { .monitor_refresh_rate = 120 };
+    VirtualSize size = { 320, 200 };
+    ProfilerSnapshot sample = profiler_snapshot_ex(&ring, 0, size, (BoatRect) { 0 }, display);
+    CHECK(sample.low_fps == 0 && sample.latest_fps == 0 && sample.over_budget == 0);
+    profiler_add(&ring, 20, 1, 1);
+    for (int i = 1; i < PROFILER_HISTORY_COUNT; ++i)
+        profiler_add(&ring, sample.budget_ms, 1, 1);
+    sample = profiler_snapshot_ex(&ring, 0, size, (BoatRect) { 0 }, display);
+    CHECK(sample.over_budget == 1 && sample.low_fps == 50 && sample.frame.percentile_99 < 9);
+    profiler_add(&ring, 5, 1, 1);
+    sample = profiler_snapshot_ex(&ring, 0, size, (BoatRect) { 0 }, display);
+    CHECK(sample.over_budget == 0 && fabsf(sample.low_fps - 120) < 0.01f && sample.latest_fps == 200);
     psnap.scene_label = "basin";
     psnap.renderer_label = "SDL_GPU Metal";
     int tex_before = stats.textures;
@@ -1658,7 +1673,7 @@ static int test_live_metal_window(const char *screenshot_path, const char *aa_sc
     }
     ProfilerSnapshot psnap = profiler_snapshot_ex(&prof, (float)view_state.time,
         (VirtualSize) { 320, 200 }, (BoatRect) { 0, 0, 640, 400 },
-        (ProfilerHostInfo) { .fps = 60,
+        (ProfilerHostInfo) { .target_fps = 60,
             .monitor_refresh_rate = 60,
             .window_width = 640,
             .window_height = 400,

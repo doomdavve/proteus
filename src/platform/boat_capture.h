@@ -15,6 +15,7 @@ typedef struct {
     unsigned long long serial; // Monotonic completed-frame identity, used to match GPU queries.
     float interval_ms; // Current frame start minus the previous frame start.
     float frame_ms, simulation_ms, physics_ms, audio_ms, render_ms, present_ms;
+    float hud_ms, acquire_ms, compose_ms, pacer_ms, submit_ms, swapchain_wait_ms;
     float gpu_ms; // Asynchronous GL_TIME_ELAPSED result, matched to its originating frame.
     float discarded_ms;
     unsigned ticks;

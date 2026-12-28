@@ -700,8 +700,26 @@ bool gpu_sdl_device_begin_frame(GpuSdlDevice *device)
         gpu_sdl_device_set_error(device, "SDL_AcquireGPUCommandBuffer");
         return false;
     }
+    device->present_times = (GpuSdlPresentTimes) { 0 };
     ++device->frame_serial;
     return true;
+}
+
+GpuSdlPresentTimes gpu_sdl_device_present_times(const GpuSdlDevice *device)
+{
+    return device->present_times;
+}
+
+bool gpu_sdl_device_acquire_swapchain(
+    GpuSdlDevice *device, SDL_GPUTexture **texture, Uint32 *width, Uint32 *height)
+{
+    Uint64 start = SDL_GetTicksNS();
+    bool ok = SDL_WaitAndAcquireGPUSwapchainTexture(
+        device->frame_cmd, device->window, texture, width, height);
+    device->present_times.acquire_ms = (float)(SDL_GetTicksNS() - start) * 1e-6f;
+    if (!ok)
+        gpu_sdl_device_set_error(device, "SDL_WaitAndAcquireGPUSwapchainTexture");
+    return ok;
 }
 
 bool gpu_sdl_device_present(GpuSdlDevice *device, bool flip_x)
@@ -712,9 +730,7 @@ bool gpu_sdl_device_present(GpuSdlDevice *device, bool flip_x)
     SDL_GPUTexture *swapchain_tex = NULL;
     Uint32 sc_w = 0;
     Uint32 sc_h = 0;
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(
-            device->frame_cmd, device->window, &swapchain_tex, &sc_w, &sc_h)) {
-        gpu_sdl_device_set_error(device, "SDL_WaitAndAcquireGPUSwapchainTexture");
+    if (!gpu_sdl_device_acquire_swapchain(device, &swapchain_tex, &sc_w, &sc_h)) {
         return false;
     }
     if (!swapchain_tex || sc_w == 0 || sc_h == 0) {
@@ -792,7 +808,9 @@ bool gpu_sdl_device_set_vsync(GpuSdlDevice *device, bool vsync)
 void gpu_sdl_device_wait_swapchain(GpuSdlDevice *device)
 {
     if (device && device->gpu && device->window && !device->frame_cmd) {
+        Uint64 start = SDL_GetTicksNS();
         (void)SDL_WaitForGPUSwapchain(device->gpu, device->window);
+        device->present_times.swapchain_wait_ms = (float)(SDL_GetTicksNS() - start) * 1e-6f;
     }
 }
 
@@ -803,7 +821,10 @@ bool gpu_sdl_device_end_frame(GpuSdlDevice *device)
     }
     SDL_GPUCommandBuffer *cmd = device->frame_cmd;
     device->frame_cmd = NULL;
-    if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+    Uint64 start = SDL_GetTicksNS();
+    bool submitted = SDL_SubmitGPUCommandBuffer(cmd);
+    device->present_times.submit_ms = (float)(SDL_GetTicksNS() - start) * 1e-6f;
+    if (!submitted) {
         gpu_sdl_device_set_error(device, "SDL_SubmitGPUCommandBuffer");
         return false;
     }

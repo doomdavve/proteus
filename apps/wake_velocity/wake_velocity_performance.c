@@ -288,7 +288,8 @@ static void write_csv(FILE *out, const BoatCapture *capture)
           "shadow_triangles,reflection_triangles,main_triangles,"
           "map_submissions,water_submissions,object_submissions,"
           "map_triangles,water_triangles,object_triangles,"
-          "wake_live,wake_peak_live,wake_emitters,traffic_wake_live\n",
+          "wake_live,wake_peak_live,wake_emitters,traffic_wake_live,"
+          "hud_ms,acquire_ms,compose_ms,pacer_ms,submit_ms,swapchain_wait_ms\n",
         out);
     for (unsigned i = 0; i < capture->count; ++i) {
         unsigned index
@@ -312,8 +313,11 @@ static void write_csv(FILE *out, const BoatCapture *capture)
             fprintf(out, ",%u", s->group_submissions[group]);
         for (int group = 0; group < BOAT_CAPTURE_GROUPS; ++group)
             fprintf(out, ",%zu", s->group_triangles[group]);
-        fprintf(out, ",%u,%u,%u,%u\n", s->wake_live, s->wake_peak_live, s->wake_emitters,
+        fprintf(out, ",%u,%u,%u,%u", s->wake_live, s->wake_peak_live, s->wake_emitters,
             s->traffic_wake_live);
+        fprintf(out, ",%.9g,%.9g,%.9g,%.9g,%.9g,%.9g\n", (double)s->hud_ms, (double)s->acquire_ms,
+            (double)s->compose_ms, (double)s->pacer_ms, (double)s->submit_ms,
+            (double)s->swapchain_wait_ms);
     }
 }
 

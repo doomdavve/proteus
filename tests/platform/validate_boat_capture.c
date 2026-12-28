@@ -103,6 +103,12 @@ static int bundle(const char *base)
     memset(&capture, 0, sizeof(capture));
     for (unsigned i = 0; i < 40; ++i) {
         BoatCaptureSample s = sample(i);
+        s.hud_ms = 1;
+        s.acquire_ms = 2;
+        s.compose_ms = 3;
+        s.pacer_ms = 4;
+        s.submit_ms = 5;
+        s.swapchain_wait_ms = 6;
         boat_capture_add(&capture, &s);
     }
     WakePerformanceInfo info = { .capture_kind = "scripted",
@@ -129,6 +135,14 @@ static int bundle(const char *base)
         snprintf(path, sizeof(path), "%s/%s", directory, files[i]);
         FILE *file = fopen(path, "rb");
         CHECK(file != NULL);
+        if (strcmp(files[i], "samples.csv") == 0) {
+            char line[1024];
+            CHECK(fgets(line, sizeof(line), file));
+            CHECK(
+                strstr(line, ",hud_ms,acquire_ms,compose_ms,pacer_ms,submit_ms,swapchain_wait_ms"));
+            CHECK(fgets(line, sizeof(line), file));
+            CHECK(strstr(line, ",1,2,3,4,5,6"));
+        }
         fseek(file, 0, SEEK_END);
         CHECK(ftell(file) > 0);
         fclose(file);

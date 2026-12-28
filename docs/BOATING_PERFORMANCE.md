@@ -14,6 +14,137 @@ The foundations [P2a task](BOATING_FOUNDATIONS_PLAN.md#p2a-completion--2026-10-2
 owns the finite scripted arcade wake-return benchmark. Full P2 renderer counters and the
 P3 workload matrix remain pending.
 
+## Lofoten frame pacing — 2026-12-27
+
+The live F4 archive `performance-20261227-131610.zip` covers 6.34 s on
+`03e43d78`, macOS M1 Max, Release, Metal high, 1280×800, uncapped, 120 Hz.
+The 8.33 ms reference comes from the display. Counts above it do not establish
+missed scan-outs. Keep these live numbers separate from scripted runs.
+
+| Measurement | Mean | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: |
+| Start interval (ms) | 3.52 | 4.98 | 8.62 | 10.58 |
+| Frame wall (ms) | 3.47 | 4.90 | 8.60 | 10.56 |
+| Simulation (ms) | 0.11 | 0.29 | 0.33 | 0.51 |
+| Render submission (ms) | 1.41 | 1.58 | 1.88 | 5.14 |
+| Present/wait (ms) | 1.94 | 3.40 | 7.06 | 8.98 |
+
+20 of 1,799 intervals exceeded 8.33 ms (1.11%). All were isolated, at CSV
+sample indices 110 through 658. None reached 16.67 ms. Each interval ends at
+the start of its CSV row, so inspect the preceding row for the work it contains.
+All 20 corresponding frames spent 7.02–8.98 ms in present/wait (mean 7.70),
+1.25–1.38 ms in render submission and at most 0.28 ms in simulation.
+There were no GPU samples. The archive cannot separate drawable acquisition,
+HUD work and the final swap.
+
+The updated [F3 display](COMMAND_LINE.md#rendering-captures-and-profiling)
+breaks out three presentation costs. Reproduce the windowed Release check with
+
+```sh
+./build-rel/wake_velocity --no-audio --world lofoten --resolution high --hdr on --fps uncapped --demo --frames 900 --profiler --frame-capture build-rel/profiler.png
+```
+
+The inspected 240-frame snapshot averaged 120 FPS with a low of 88.
+Acquire/compose averaged 6.52 ms of 6.71 ms present/wait, swap and wait
+averaged 0.07 ms and the pacer read 0.00 ms. Acquisition includes
+`SDL_WaitAndAcquireGPUSwapchainTexture`. This run had a different cadence
+from live play and does not identify the cause of the live spikes.
+
+A separate Xcode Time Profiler run used the same scene and flags for 1,200
+frames without F3 or capture. Between trace seconds 4 and 11, 1,144 of 1,545
+main-thread samples included scene drawing, 618 included frame preparation
+and upload, 213 included `gpu_sdl_box_in_view` and 208 included
+`boat_route_path_validate`. Inclusive counts overlap. CPU samples show
+where to investigate steady work, not how long the thread waited.
+
+Debug and Release builds passed on macOS arm64. The full Debug CTest preset
+passed all 701 tests with local socket access. The silent Metal demo and
+frame capture verified the overlay. Live driving with the new overlay remains unchecked.
+
+The [follow-up investigation](FRAME_PACING_PLAN.md) added six per-frame
+[CPU timings](COMMAND_LINE.md#rendering-captures-and-profiling) to F4 and the
+report options. Five visible, untraced Lofoten demos averaged 8.34–8.36 ms
+between frame starts after warmup, including the uncapped runs. In intervals
+over 1/120 s, drawable acquisition accounted for most presentation time.
+Scene submission was often the largest individual cost in the longest intervals.
+In a separate Metal trace, GPU activity averaged 5.19 ms per measured command
+buffer. Another game process also requested presents. The trace provided no
+scan-out timing.
+
+### Metal presentation strategy — 2026-12-27
+
+The follow-up live archive `davve-uncapped.zip` (8d797ed3, high HDR,
+1280×800, no audio, waves off) retained 1,800 frames including 119 paused
+at the end. Of 1,681 active frames, 29 led to intervals over 6 ms. Acquisition
+was the largest stage in 27. The longest interval was 8.55 ms. In its
+preceding frame (778), scene submission took 1.25 ms, acquisition 6.24 ms,
+and post-submit wait 0.008 ms.
+
+| Active frames by submitted scene triangles | Frames | Mean interval | Mean scene submission | Mean post-submit wait | Intervals over 6 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Below 1 million | 1,002 | 3.39 ms | 1.27 ms | 1.03 ms | 4 |
+| At least 1 million | 679 | 4.48 ms | 1.36 ms | 2.32 ms | 25 |
+
+The split is descriptive. Scene complexity changed over the drive, but
+frames 777 and 778 differed by just 12 triangles. Across the 48 acquisitions
+over 4 ms, the same frame's post-submit wait averaged 0.001 ms, compared
+with 2.58 ms one frame earlier and 3.17 ms one frame later.
+
+The pinned SDL Metal backend (3.5.3) rotates a ring of GPU completion fences.
+After submitting, `SDL_WaitForGPUSwapchain` waits on the next slot before
+the game polls input. On the following frame, `SDL_WaitAndAcquireGPUSwapchainTexture`
+checks that slot again, releases the fence and calls the Metal layer's
+`nextDrawable`. A completed fence does not guarantee a drawable is available.
+
+A temporary Release build timed the fence check and release separately from
+`nextDrawable` inside SDL, buffering measurements until exit. The test varied
+`SDL_SetGPUAllowedFramesInFlight` at device creation and optionally skipped
+the post-submit wait. The layer reported three drawables and display sync
+off throughout. Each visible uncapped run used the same silent high HDR
+Lofoten demo as P3. Exclude 120 warm-up pairs, leaving 1,679 per run.
+All timings below are in ms. P99 uses nearest rank.
+
+| Frames in flight | Wait after submit | Mean interval | P99 interval | Mean fence path | Mean nextDrawable | Mean post-submit wait |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | Yes, default | 8.35 | 9.70 | 0.004 | 4.17 | 0.05 |
+| 2 | No | 8.35 | 9.41 | 0.014 | 3.93 | 0 |
+| 3 | Yes | 8.35 | 9.57 | 0.004 | 4.09 | <0.01 |
+| 1 | Yes | 8.55 | 10.44 | 0.001 | 0.88 | 5.76 |
+| 3 | No | 8.34 | 9.42 | 0.004 | 4.10 | 0 |
+| 2 | Yes, repeat | 8.34 | 9.66 | 0.005 | 3.88 | 0.04 |
+
+On the two default runs, all 1,123 acquisitions over 4 ms also spent
+over 4 ms in `nextDrawable`. One frame in flight shifted the delay to
+the post-submit wait. Three gave no clear throughput benefit.
+
+For a closer comparison, replace `--demo --frames 1800` with
+`--start 30.375,125.013,116.87 --frames 900` to approximate frame 778's
+position and camera heading. This static view submitted about 1.49 million
+triangles versus 1.40 million in the moving capture. Run at two frames
+in flight with post-submit wait on, off, on, off, off, on. Each run
+contributed 779 intervals after warm-up.
+
+| Wait after submit | Mean interval range (ms) | P99 by run (ms) | Over 10 ms | Over 12 ms |
+| --- | ---: | --- | ---: | ---: |
+| On | 8.336–8.346 | 11.15, 11.00, 12.55 | 52/2,337 | 16 |
+| Off | 8.335–8.337 | 9.65, 9.41, 9.52 | 5/2,337 | 0 |
+
+45 of the 52 long intervals with the default strategy spent over 1 ms
+in the post-submit wait. The original live spike had almost no time there.
+The fixed view therefore shows a repeatable reduction in the slowest
+intervals under these conditions, without reproducing the live spike.
+A separate Release executable with only the post-submit SDL wait skipped
+passed a 180-frame silent export check. All experimental changes stayed
+in the build directory. The regular macOS Debug build and all 701 tests
+in the full preset passed. This suite exercised the default wait strategy.
+
+Keep the default for now. Another game instance was open at preflight,
+and even uncapped trials ran near 120 FPS. These measurements do not
+establish display cadence, input latency or a cause for the original
+drawable delay. Deferring the fence wait until acquisition can leave
+input sampled before the wait. Compare both variants in isolated live
+drives near the original 263 FPS before changing policy.
+
 ## Distant shadows — 2026-10-31
 
 Gameplay retains the 96 m / 1024-pixel near shadow map and adds a 768 m / 512-pixel

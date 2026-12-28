@@ -217,6 +217,8 @@ static void usage(void)
     cli_usage_line(stdout, "--profiler", "Show the debug profiler at startup");
     cli_usage_line(stdout, "--performance-report PATH",
         "Write a performance bundle at exit (PATH must not exist)");
+    cli_usage_line(stdout, "--visible-performance-report PATH",
+        "Write the same bundle from a visible window with normal pacing");
     cli_usage_line(stdout, "--no-performance-capture", "Disable the rolling live capture");
     cli_usage_line(stdout, "--verbose",
         "Log startup, the window and GPU drivers, and world pack screenshot poses");
@@ -658,13 +660,21 @@ static void select_course_best(BoatSession *session, const char *data_dir, bool 
 static bool export_performance(BoatCapture *capture, const WakePerformanceInfo *info,
     const char *destination, char *notice, size_t notice_size)
 {
-    char written[4096], error[512];
+    char written[4096] = { 0 }, error[512];
     bool ok = wake_performance_export(
         capture, info, destination, written, sizeof(written), error, sizeof(error));
-    if (ok)
-        snprintf(notice, notice_size, "Performance report: %s (F4 again for another)", written);
-    else
-        snprintf(notice, notice_size, "Performance report failed: %s", error);
+    if (ok) {
+        printf("performance_report %s\n", written);
+        fflush(stdout);
+        if (notice)
+            snprintf(notice, notice_size, "Performance report: %s (F4 again for another)", written);
+    } else {
+        fprintf(stderr, "Performance report failed: %s\n", error);
+        if (written[0])
+            fprintf(stderr, "Retained report folder: %s\n", written);
+        if (notice)
+            snprintf(notice, notice_size, "Performance report failed: %s", error);
+    }
     return ok;
 }
 
@@ -937,6 +947,7 @@ static int study(int argc, char **argv)
     bool clock_set = false;
     bool profiler_visible = false;
     const char *performance_report = NULL;
+    bool visible_report = false;
     bool performance_capture = true;
     BoatFps fps = BOAT_FPS_SYNC;
     bool verbose = false;
@@ -1046,7 +1057,10 @@ static int study(int argc, char **argv)
             far_detail = false;
         } else if (strcmp(argv[i], "--profiler") == 0) {
             profiler_visible = true;
-        } else if (strcmp(argv[i], "--performance-report") == 0 && i + 1 < argc) {
+        } else if ((strcmp(argv[i], "--performance-report") == 0
+                       || strcmp(argv[i], "--visible-performance-report") == 0)
+            && i + 1 < argc) {
+            visible_report = strcmp(argv[i], "--visible-performance-report") == 0;
             performance_report = argv[++i];
             if (!*performance_report)
                 goto invalid;
@@ -1453,6 +1467,8 @@ static int study(int argc, char **argv)
         fprintf(stderr, "--start NAME names a start of a generated world such as archipelago.\n");
         goto invalid;
     }
+    if (visible_report && screenshot)
+        goto invalid;
     if (frame_capture && (!frame_limit || screenshot)) {
         fprintf(stderr, "--frame-capture needs --frames and no --screenshot.\n");
         goto invalid;
@@ -1918,7 +1934,7 @@ static int study(int argc, char **argv)
         goto cleanup;
     }
 
-    bool hidden = screenshot || performance_report;
+    bool hidden = screenshot || (performance_report && !visible_report);
     char sdl_error[256] = "";
     if (!app_host) {
         int window_scale = boat_resolution_window_scale(resolution);
@@ -2866,7 +2882,7 @@ static int study(int argc, char **argv)
         if (profiler_visible && current_frame_started_at >= next_snapshot_time) {
             snapshot = profiler_snapshot_ex(&profiler, (float)live_view.time, size, destination,
                 (ProfilerHostInfo) {
-                    .fps = app_window.frame_time > 0 ? (int)(1 / app_window.frame_time) : 0,
+                    .target_fps = fps == BOAT_FPS_60 ? 60 : fps == BOAT_FPS_120 ? 120 : 0,
                     .monitor_refresh_rate = app_window.refresh_rate,
                     .window_width = app_window.width,
                     .window_height = app_window.height,
@@ -2973,7 +2989,9 @@ static int study(int argc, char **argv)
             result = 1;
             break;
         }
+        double compose_start = wake_app_now();
         BoatUiCanvas *screen = wake_sdl_renderer_begin_screen(sdl, capture_frame, letterbox);
+        metrics.compose_ms = (float)((wake_app_now() - compose_start) * 1000.0);
         // Without one (a minimised window) the drawing below goes nowhere.
         BoatUiCanvas screen_canvas = screen
             ? *screen
@@ -3048,7 +3066,7 @@ static int study(int argc, char **argv)
         if (profiler_visible)
             profiler_draw_canvas(&screen_canvas, &profiler, &snapshot, size);
         if (profiler_visible)
-            boat_profile_draw_canvas(&screen_canvas, &boat_snapshot, 12, 355);
+            boat_profile_draw_canvas(&screen_canvas, &boat_snapshot, 12, 296);
         if (performance_notice[0] && wake_app_now() < performance_notice_until)
             boat_ui_canvas_text(&screen_canvas, performance_notice, 12, 40, 10, white);
         if (menu.open) {
@@ -3082,19 +3100,25 @@ static int study(int argc, char **argv)
             result = 1;
             break;
         }
+        double screen_end = wake_app_now();
         if (capture_frame && !wake_sdl_host_end_capture(app_host, frame_capture))
             result = 1;
         if (vsync && !hidden && app_window.refresh_rate != paced_refresh_rate) {
             paced_refresh_rate = app_window.refresh_rate; // The window moved to another display.
             frame_pacer_init_vsync(&pacer, paced_refresh_rate);
         }
-        frame_pacer_wait(app_window.minimized ? &minimized_pacer : &pacer, wake_app_now());
+        double pacer_start = wake_app_now();
+        frame_pacer_wait(app_window.minimized ? &minimized_pacer : &pacer, pacer_start);
+        double swap_start = wake_app_now();
         if (!wake_window_present()) {
             result = 1;
             break;
         }
-        metrics.present_ms = (float)((wake_app_now() - present_started_at) * 1000.0);
-        metrics.frame_ms = (float)((wake_app_now() - frame_started_at) * 1000.0);
+        double frame_end = wake_app_now();
+        metrics.pacer_ms = (float)((swap_start - pacer_start) * 1000.0);
+        metrics.swap_ms = (float)((frame_end - swap_start) * 1000.0);
+        metrics.present_ms = (float)((frame_end - present_started_at) * 1000.0);
+        metrics.frame_ms = (float)((frame_end - frame_started_at) * 1000.0);
         if (performance_capture) {
             if (performance_segment_map < 0)
                 performance_segment_map = (int)view_world->definition->id;
@@ -3102,6 +3126,8 @@ static int study(int argc, char **argv)
                 performance_segment_map = (int)view_world->definition->id;
                 boat_capture_segment(&capture);
             }
+            GpuSdlPresentTimes times = gpu_sdl_device_present_times(app_host->device);
+            float screen_ms = (float)((screen_end - compose_start) * 1000.0);
             BoatCaptureSample sample = {
                 .time = wake_app_now(),
                 .serial = performance_frame,
@@ -3114,6 +3140,12 @@ static int study(int argc, char **argv)
                 .audio_ms = metrics.audio_ms,
                 .render_ms = metrics.snapshot_render_ms,
                 .present_ms = metrics.present_ms,
+                .hud_ms = (float)((compose_start - present_started_at) * 1000.0),
+                .acquire_ms = times.acquire_ms,
+                .compose_ms = fmaxf(0, screen_ms - times.acquire_ms),
+                .pacer_ms = metrics.pacer_ms,
+                .submit_ms = times.submit_ms,
+                .swapchain_wait_ms = times.swapchain_wait_ms,
                 .discarded_ms = metrics.discarded_active_ms,
                 .ticks = metrics.ticks,
                 .map = view_world->definition->id,
@@ -3210,15 +3242,8 @@ static int study(int argc, char **argv)
         if (!performance_capture || !capture.count) {
             fprintf(stderr, "No performance samples were captured; the report was not written.\n");
             result = 1;
-        } else {
-            char written[4096], error[512];
-            if (wake_performance_export(&capture, &performance_info, performance_report, written,
-                    sizeof(written), error, sizeof(error))) {
-                printf("performance_report %s\n", written);
-            } else {
-                fprintf(stderr, "Performance report failed: %s\n", error);
-                result = 1;
-            }
+        } else if (!export_performance(&capture, &performance_info, performance_report, NULL, 0)) {
+            result = 1;
         }
     }
 cleanup:

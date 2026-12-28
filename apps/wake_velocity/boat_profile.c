@@ -67,8 +67,9 @@ FIELD_SELECT(physics, physics_ms)
 FIELD_SELECT(physics_max, physics_max_ms)
 FIELD_SELECT(course_replay, course_replay_ms)
 FIELD_SELECT(audio, audio_ms)
-FIELD_SELECT(snapshot_render, snapshot_render_ms)
-FIELD_SELECT(present, present_ms)
+FIELD_SELECT(compose, compose_ms)
+FIELD_SELECT(pacer, pacer_ms)
+FIELD_SELECT(swap, swap_ms)
 FIELD_SELECT(discarded, discarded_active_ms)
 float boat_metric_ticks(BoatFrameMetrics frame) { return (float)frame.ticks; }
 
@@ -80,11 +81,12 @@ float boat_profile_discarded_seconds(double raw_delta, bool active)
 static const struct {
     const char *label;
     float (*select)(BoatFrameMetrics);
-} profile_rows[BOAT_PROFILE_ROWS] = { { "sim total", boat_metric_simulation },
-    { "physics total", boat_metric_physics }, { "physics max/tick", boat_metric_physics_max },
-    { "course/replay", boat_metric_course_replay }, { "audio", boat_metric_audio },
-    { "snapshot/render", boat_metric_snapshot_render }, { "present/wait", boat_metric_present },
-    { "discarded active", boat_metric_discarded }, { "ticks/frame", boat_metric_ticks } };
+} profile_rows[BOAT_PROFILE_ROWS] = { { "Sim total", boat_metric_simulation },
+    { "Physics total", boat_metric_physics }, { "Physics max/tick", boat_metric_physics_max },
+    { "Course/replay", boat_metric_course_replay }, { "Audio", boat_metric_audio },
+    { "Acquire/compose", boat_metric_compose }, { "Frame pacer", boat_metric_pacer },
+    { "Swap + wait", boat_metric_swap }, { "Discarded active", boat_metric_discarded },
+    { "Ticks/frame", boat_metric_ticks } };
 
 BoatProfileSnapshot boat_profile_snapshot(const BoatProfile *profile)
 {
@@ -99,20 +101,17 @@ void boat_profile_draw_canvas(
 {
     if (!canvas || !snapshot)
         return;
-    static const BoatColor raywhite = { 245, 245, 245, 255 };
-    static const BoatColor lightgray = { 200, 200, 200, 255 };
-    static const BoatColor gray = { 130, 130, 130, 255 };
-    boat_ui_canvas_fill_rect_i(canvas, x, y, 680, 197, (BoatColor) { 2, 5, 10, 225 });
-    boat_ui_canvas_stroke_rect_i(canvas, x, y, 680, 197, (BoatColor) { 150, 175, 195, 255 });
-    boat_ui_canvas_fallback_text(
-        canvas, "BOATING  now / mean / p95 / max (ms, except ticks)", x + 10, y + 7, 14, raywhite);
+    static const BoatColor muted = { 152, 181, 202, 255 };
+    boat_ui_canvas_fill_rect_i(canvas, x, y, 432, 177, (BoatColor) { 6, 16, 28, 240 });
+    boat_ui_canvas_fill_rect_i(canvas, x, y, 432, 1, (BoatColor) { 47, 74, 94, 255 });
     char line[128];
     for (int i = 0; i < BOAT_PROFILE_ROWS; ++i) {
         BoatMetricStats stats = snapshot->rows[i];
-        snprintf(line, sizeof(line), "%-17s %7.2f %7.2f %7.2f %7.2f", profile_rows[i].label,
-            stats.latest, stats.mean, stats.p95, stats.maximum);
-        boat_ui_canvas_fallback_text(canvas, line, x + 10, y + 27 + i * 17, 13, lightgray);
+        snprintf(line, sizeof(line), "%-16s%10.2f%10.2f%10.2f%10.2f%10.2f", profile_rows[i].label,
+            stats.latest, stats.mean, stats.p95, stats.p99, stats.maximum);
+        boat_ui_canvas_fallback_text(
+            canvas, line, x + 12, y + 10 + i * 15, 8, (BoatColor) { 210, 227, 239, 255 });
     }
     boat_ui_canvas_fallback_text(
-        canvas, "nested totals overlap; frame includes all sections", x + 10, y + 182, 11, gray);
+        canvas, "Nested totals overlap  /  ms except ticks", x + 12, y + 161, 8, muted);
 }
