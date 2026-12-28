@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import archipelago_atlas_bake as atlas_bake  # noqa: E402
 import skyline_measure as sky  # noqa: E402
-import world_boulders as wb  # noqa: E402
 import world_recipe as wr  # noqa: E402
 import native_terrain  # noqa: E402
 import plain_terrain as ws  # noqa: E402
@@ -157,18 +156,6 @@ class RecipeTest(unittest.TestCase):
 BOULDERS = {"every_m": 10, "size_m": [0.5, 2], "rgb": [110, 108, 100], "tone": 20}
 
 
-def outward(faces, centre):
-    """Signs of (b - a) x (c - a) . (face centre - CENTRE) over FACES ((a, b, c), ...)."""
-    signs = set()
-    for a, b, c in faces:
-        u = [b[k] - a[k] for k in range(3)]
-        v = [c[k] - a[k] for k in range(3)]
-        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-        m = [(a[k] + b[k] + c[k]) / 3 - centre[k] for k in range(3)]
-        signs.add(sum(n[k] * m[k] for k in range(3)) > 0)
-    return signs
-
-
 class ShoreRoughTest(unittest.TestCase):
     """TW4a-3: render-only roughness of the land next to the shoreline."""
 
@@ -262,25 +249,6 @@ class BoulderTest(unittest.TestCase):
         rejects(dict(BOULDERS, size_m=[0.1, 1]), "boulders.size_m must be in 0.2..6")
         rejects(dict(BOULDERS, rgb=[1, 2]), "boulders.rgb must be three integers")
         rejects(dict(BOULDERS, tone=65), "boulders.tone must be in 0..64")
-
-    def test_scatter(self):
-        """Rocks clear of what stands there, wound like the generator's solids: clockwise in simulation X/Z
-        (outward once mesh X reflects it). validate_boulders.c checks the rest."""
-        shore = [((0, 0, z), (0, 0, z + 8), (-8, 2, z)) for z in range(0, 1600, 8)]
-        settings = wr.Boulders(10, (0.5, 2), (110, 108, 100), 20)
-        placed, drawn, faces = wb.scatter(settings, 7, shore, [(0, 800, 10, 200, 1, 0)], [((-5, 0), (-5, 300))],
-                                          100000)
-        self.assertTrue(0 < drawn == placed <= len(faces) / 13)
-        self.assertFalse([z for points, _ in faces for _, _, z in points if z < 302 or 596 < z < 1004])
-        self.assertTrue(all(0 <= k <= 255 for _, colour in faces for k in colour))
-        self.assertLessEqual(len(wb.scatter(settings, 7, shore, [], [], 500)[2]), 500)
-        rock = [points for points, _ in faces[:13]]
-        centre = tuple((min(v) + max(v)) / 2 for v in zip(*(p for f in rock for p in f)))
-        drawn = []
-        world = SimpleNamespace(quad=lambda a, b, c, d, color: drawn.extend(((a, c, b), (a, d, c))))
-        atlas_bake.gen.World.box(world, 0, 0, 2, 2, 0, 2, (1, 1, 1))
-        self.assertEqual(outward(drawn, (0, 1, 0)), {False})
-        self.assertEqual(outward(rock, centre), {False})
 
     def test_bake_gathers_segments(self):
         land = [((0, 0, 0), (0, 0, 8), (-8, 1, 0)), ((-8, 1, 0), (0, 0, 8), (-8, 2, 8)),

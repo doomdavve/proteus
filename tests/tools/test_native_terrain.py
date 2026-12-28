@@ -685,7 +685,8 @@ class LofotenBake(BakeCase):
         with patch.object(world, 'quad', face):
             saltvik.dock(world, *finger, None)
             saltvik.dock(world, *row['wharf'], row)
-            world.draw_shed(site, site.sheds.index(home), home)
+            with world.framed(world, home['x'], home['z'], home['angle']):
+                saltvik.cabin(world, home, site.sheds.index(home))
 
         self.assertEqual(walk[0], (2.6, 0, .85))
         u, y, v = walk[-1]
@@ -716,9 +717,9 @@ class LofotenBake(BakeCase):
         recipe = world_recipe.load(RECIPES / 'lofoten.json')
         world = bake.AtlasWorld(22, 8, recipe=recipe)
         native.atlas_fields(world, mesh=True)
-        world.plan_dressing()
-        world.terrain()               # before anything is drawn, as in a bake
-        planner = world.planner
+        planner = world.lay().planner
+        built = [r for p in planner.plans for r in [it['rect'] for it in p.houses + p.sheds + p.platforms]
+                 + [settle.dock_rect(*d) for d in p.docks]]
         site = next(p for p in planner.plans if world.is_saltvik(p))
         self.assertEqual([len(r['sheds']) for r in site.rows], [6, 5])
         self.assertEqual(sum(s['open_bay'] for s in site.sheds), 4)
@@ -728,7 +729,7 @@ class LofotenBake(BakeCase):
         for a, b in site.paths:
             strip = settle.make_rect((a[0]+b[0])/2, (a[1]+b[1])/2, math.dist(a, b), 1.8,
                                      math.atan2(b[1]-a[1], b[0]-a[0]))
-            for rect in planner.footprints():
+            for rect in built:
                 self.assertFalse(settle.rect_overlap(strip, rect), (a, b, rect))
 
         # Drawn sea fills the water cut below each open dock, the homestead's too, and no other.
@@ -746,11 +747,12 @@ class LofotenBake(BakeCase):
         # Piles, braces and racks must stay inside the existing rectangular water cuts.
         for dock in site.docks:
             row = next((r for r in site.rows if r['wharf'] == dock), None)
-            start = len(world.vertices)
-            saltvik.dock(world, *dock, row)
+            drawn = []
+            with patch.object(world.laid, 'add', lambda points, colour: drawn.extend(points)):
+                saltvik.dock(world, *dock, row)
             cut = settle.dock_rect(*dock)
-            for x, _, z in world.vertices[start:]:
-                self.assertTrue(settle.point_in_rect(cut, -x, z, .0001), (dock, -x, z))
+            for x, _, z in drawn:
+                self.assertTrue(settle.point_in_rect(cut, x, z, .0001), (dock, x, z))
 
     def test_other_seed(self):
         # A range is recipe data: the same helper raises it on another coast, with no rebuild.

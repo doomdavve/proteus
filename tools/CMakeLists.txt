@@ -37,7 +37,9 @@ add_bake_library(worldgen ${worldgen}/water_mesh.c ${worldgen}/water_check.c ${w
   ${worldgen}/coast_passage.c ${worldgen}/coast_site.c
   ${worldgen}/coast_place.c ${worldgen}/coast_routes.c
   ${worldgen}/settle.c ${worldgen}/settle_quay.c ${worldgen}/settle_house.c ${worldgen}/settle_place.c
-  ${worldgen}/boulders.c)
+  ${worldgen}/boulders.c ${worldgen}/world_lay.c ${worldgen}/world_check.c
+  ${worldgen}/world_mesh.c ${worldgen}/world_draw.c ${worldgen}/world_building.c
+  ${route_core}_search.c)
 
 add_library(proteus_review_sdl_host STATIC review_sdl_host.c review_sdl_host.h)
 target_include_directories(proteus_review_sdl_host PUBLIC ${PROJECT_SOURCE_DIR})

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The site geometry of src/worldgen/site_ground.h against plain definitions, and the cuts of a bent
-wharf. validate_settle.c checks the planner itself. No clock."""
+"""The site geometry of src/worldgen/site_ground.h against plain definitions.
+validate_settle.c checks the planner itself. No clock."""
 import heapq
 import math
 from pathlib import Path
@@ -12,24 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import archipelago_settlements as settle  # noqa: E402
 import native_sites as site_ground  # noqa: E402
-
-
-class Cutters(unittest.TestCase):
-    def test_ribbon_cutters_share_the_joint_edge(self):
-        import archipelago_atlas_bake as bake
-        world = bake.AtlasWorld.__new__(bake.AtlasWorld)
-        world.ribbon = True
-        # two docks 0.6 m apart end to end, 0.5 degrees off line: the rectangles would cross at a
-        # sliver, the ribbon cuts share one edge
-        world.docks = [((0.0, 0.0), (11.5, 0.0)), ((10.9, 0.05), (22.4, 0.2)), ((50.0, 40.0), (50.0, 52.0))]
-        cutters = world.dock_cutters()
-        self.assertEqual(len(cutters), 3)
-        first, second = cutters[0], cutters[1]
-        shared = set(first) & set(second)
-        self.assertEqual(len(shared), 2)
-        self.assertEqual(len(cutters[2]), 4)
-        world.ribbon = False
-        self.assertEqual(len(world.dock_cutters()), 3)
 
 
 class Plain:

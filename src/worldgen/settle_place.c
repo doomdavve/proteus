@@ -244,7 +244,7 @@ bool settle_fishing(Settler *s, const SettleSite *site, WorldRandom random)
     add_hall(s, f, x + APRON, z + 0.74 * length, 14, 10, (SettleColour) { 160, 150, 130 });
     for (int ahead = 24; ahead <= 30; ahead += 6) {
         AtlasPoint at = settle_at(f, x + APRON + ahead, z + length / 2);
-        SiteRect rect = settle_rect(at, 22, 34, f->angle);
+        SiteRect rect = settle_rect(at, SETTLE_YARD_X, SETTLE_YARD_Z, f->angle);
         site_relief(ground, rect, 3, &low, &high);
         if (high - low <= 3 && site_dry(ground, rect, 0.3, 3, 0) && settle_clear(s, rect, 0.5)) {
             plan->props[plan->prop_count++] = (SettleProp) { .at = at, .angle = f->angle };

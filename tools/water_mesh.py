@@ -126,6 +126,12 @@ def mesh(vertices, faces):
     return doubles(chain.from_iterable(islice(vertices, used))), faces
 
 
+def fault_message(fault, shared):
+    """What is wrong with the water, by its WaterFault."""
+    return {1: f'water edge shared by {shared} triangles', 2: 'Unstitched shoreline',
+            3: 'inverted or empty water triangle'}.get(fault)
+
+
 def check(vertices, faces):
     """(shore edges, body of each face, faces of each body) of the water FACES, or Unsound."""
     points, faces = mesh(vertices, faces)
@@ -134,8 +140,7 @@ def check(vertices, faces):
         fault = lib.water_check(address(points), len(points) // 3, address(faces),
                                 len(faces) // 3, out)
         if fault:
-            message = {1: f'water edge shared by {out.shared} triangles', 2: 'Unstitched shoreline',
-                       3: 'inverted or empty water triangle'}.get(fault)
+            message = fault_message(fault, out.shared)
             if not message:
                 raise ValueError('no water to check')
             raise Unsound(message, out.vertex)
@@ -155,7 +160,18 @@ def slivers(vertices, faces, area, as_float):
     return out.raw[:-1]
 
 
-class Map:
+class Lent:
+    """A native map: this object's own, or one that OWNER keeps."""
+    owner = None
+
+    @classmethod
+    def of(cls, pointer, owner):
+        self = cls.__new__(cls)
+        self.map, self.owner, self.lib = pointer, owner, library()
+        return self
+
+
+class Map(Lent):
     """Point queries on checked water. A forked worker may use its copy freely."""
 
     def __init__(self, vertices, faces, body, shore):
@@ -172,7 +188,7 @@ class Map:
             raise ValueError('no map of this water')
 
     def __del__(self):
-        if self.map:
+        if self.map and not self.owner:
             self.lib.water_map_destroy(self.map)
 
     def body(self, x, z):
@@ -182,7 +198,7 @@ class Map:
         return self.lib.water_map_shore(self.map, x, z, limit)
 
 
-class Land:
+class Land(Lent):
     """The heights of the land FACES, facet by facet."""
 
     def __init__(self, vertices, faces):
@@ -195,7 +211,7 @@ class Land:
             raise ValueError('no map of this land')
 
     def __del__(self):
-        if self.map:
+        if self.map and not self.owner:
             self.lib.land_map_destroy(self.map)
 
     def height(self, x, z):

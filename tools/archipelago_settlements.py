@@ -1,9 +1,8 @@
-"""Settlements for the atlas bake, laid out by src/worldgen/settle.h.
+"""The settlements of an atlas bake, as src/worldgen/settle.h has them.
 
-The planner works on the bare height field, before the water is meshed, and gives plain data: houses,
-boathouses, wharves and piers, berths, footways and props, each with a world position and a heading.
-`AtlasWorld.dressing` draws them in local frames: x along the inland normal, z along the shore. A
-recipe with a `layout` takes its settlements from that file instead (`Lofoten`).
+The native planner works on the bare height field, before the water is meshed. `Planner` prepares its
+brief and turns its plans, or those of a recipe's `layout` file, into plain data: houses, boathouses,
+docks, berths, footways and props, each with a world position and a heading.
 
 Simulation X/Z throughout (x = -east). A rectangle is (cx, cz, half_x, half_z, cos, sin) where the
 local x axis is (cos, sin).
@@ -24,20 +23,12 @@ BOATS = {'SKIFF': (4.5, 1.9), 'RUNABOUT': (5.8, 2.15), 'SAILBOAT': (8.4, 2.65),
          'WORKBOAT': (11.0, 3.7)}
 DECK = 1.6                    # SETTLE_DECK
 DECK_HALF = 2.1               # SETTLE_DOCK_HALF
-PLINTH_MAX = 4.0              # G0: stepped plinths up to 4 m
 BERTH_CAP = 128               # BOAT_SCENE_BERTHS: moored hulls the scene definition can hold
 PLATFORM, HALL_ROOF = (138, 138, 132), (110, 118, 124)
 # G0 capacity targets (docs/PROCEDURAL_WORLD_PLAN.md): 2-4 villages, 3-6 marinas, 1-2 fishing
 # harbours, 15+ boathouse groups. The planner aims at these quotas and reports what it reaches.
 QUOTA = {'village': 3, 'marina': 4, 'fishing': 2, 'boathouse': 15}
-YARD = 22.0, 34.0             # ground a shore workshop takes
 NUMBER, I32, FLAG, SIZE = ctypes.c_double, ctypes.c_int32, ctypes.c_bool, ctypes.c_size_t
-
-
-def segment_distance(p, a, b):
-    dx, dz = b[0] - a[0], b[1] - a[1]
-    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / max(dx * dx + dz * dz, 1e-9)))
-    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
 
 
 class Frame:
@@ -130,7 +121,7 @@ class House(ctypes.Structure):
 
 
 class Shed(ctypes.Structure):
-    _fields_ = [('rect', Rect), ('angle', NUMBER), ('floor', NUMBER), ('open_bay', FLAG), ('hall', FLAG),
+    _fields_ = [('rect', Rect), ('angle', NUMBER), ('floor', NUMBER), ('relief', NUMBER), ('open_bay', FLAG), ('hall', FLAG),
                 ('colour', Colour)]
 
 
@@ -152,10 +143,10 @@ class Wharf(ctypes.Structure):
 
 
 class Settlement(ctypes.Structure):
-    _fields_ = [('role', I32), ('rank', I32), ('centre', Point)] + [
+    _fields_ = [('name', ctypes.c_char * 12), ('role', I32), ('rank', I32), ('centre', Point)] + [
         (k + '_count', I32) for k in ('house', 'shed', 'dock', 'berth', 'path', 'prop', 'platform')] + [
         ('unjoined', I32), ('houses', House * 56), ('sheds', Shed * 11), ('docks', Line * 16),
-        ('berths', Berth * 16), ('paths', Line * 56), ('props', Prop * 19), ('platform', Platform),
+        ('berths', Berth * 16), ('paths', Line * 80), ('props', Prop * 19), ('platform', Platform),
         ('wharf', Wharf)]
 
 
@@ -184,9 +175,7 @@ FAULTS = ('no_fit', 'blocks_passage', 'too_few_parcels')    # SettleFault
 
 @functools.cache
 def library():
-    brief, world = ctypes.POINTER(Brief), ctypes.POINTER(Settled)
-    return bind((('settle_world', I32, [brief, ctypes.POINTER(world)]), ('settle_free', None, [world]),
-                 ('settle_blocked', Block, [brief, ctypes.POINTER(Line), SIZE])))
+    return bind((('settle_blocked', Block, [ctypes.POINTER(Brief), ctypes.POINTER(Line), SIZE]),))
 
 
 class Plan:
@@ -223,12 +212,6 @@ class Plan:
         self.props.append(dict(kind='crates', pos=(x, z), angle=angle, y=y, count=crates, colour=tuple(colour))
                           if crates else dict(kind='workshop', pos=(x, z), angle=angle))
 
-    def footprints(self):
-        """What stands on its ground, its docks and its moored boats."""
-        return ([it['rect'] for it in self.houses + self.sheds + self.platforms]
-                + [make_rect(*p['pos'], *YARD, p['angle']) for p in self.props if p['kind'] == 'workshop']
-                + [dock_rect(*d) for d in self.docks] + [b['hull'] for b in self.berths])
-
 
 def dock_rect(start, end):
     return make_rect((start[0] + end[0]) / 2, (start[1] + end[1]) / 2, math.dist(start, end),
@@ -238,11 +221,13 @@ def dock_rect(start, end):
 class Planner:
     """The settlements of one world: `plans` with the start's harbour first, every dock, the sites
     `dropped` and why, and the coarse ROUTES ((points, hull radius) in simulation X/Z) that no dock may
-    squeeze."""
+    squeeze. SITES are those of `select_sites`, GROUND a site_ground.Ground."""
 
-    def __init__(self, seed, routes, quota=None):
-        self.seed, self.quota = seed, dict(QUOTA, **(quota or {}))
+    def __init__(self, seed, routes, ground, sites):
+        self.seed, self.ground = seed, ground
+        self.sites = {(s['role'], s['rank']): s for role in ROLES for s in sites[role]}
         self.plans, self.docks, self.dropped, self.spawn = [], [], [], None
+        self.layout, self.rows = None, {}
         # The start's own water, and what a recipe adds.
         self.keep_out = [make_rect(0, 0, 60, 60, 0), make_rect(0, -60, 40, 160, 0)]
         routes = [r for r in routes if len(r[0]) > 1]
@@ -253,53 +238,30 @@ class Planner:
             first += len(points)
 
     def brief(self):
-        return Brief(seed=self.seed, routes=self.routes, route_count=len(self.routes),
-                     route_points=address(self.points), quota=(I32 * 4)(*(self.quota[r] for r in ROLES)))
+        table = (Site * len(self.sites))(*(
+            Site(ROLES.index(s['role']), s['rank'], Point(*s['approach']), Point(*s['shore']), s['failing'])
+            for s in self.sites.values()))
+        return Brief(self.ground.grid, self.seed, table, len(table), self.routes, len(self.routes),
+                     address(self.points), (I32 * 4)(*(QUOTA[r] for r in ROLES)))
 
     def blocked(self, docks):
         """Where DOCKS, (start, end) pairs, squeeze a route most, or None."""
         lines = (Line * len(docks))(*(Line(Point(*a), Point(*b)) for a, b in docks))
         return library().settle_blocked(self.brief(), lines, len(docks)).report()
 
-    def footprints(self):
-        """What boulders must keep clear of, besides the footways."""
-        return self.keep_out + [r for p in self.plans for r in p.footprints()]
-
-    def add(self, plan):
-        self.plans.append(plan)
-        self.docks.extend(plan.docks)
-
-    def settle(self, ground, sites, names, exclude=()):
-        """Lay the settlements out on GROUND (site_ground.Ground). SITES are those of `select_sites`;
-        EXCLUDE holds the (role, rank) of those that failed a check on the finished mesh."""
-        listed = [s for role in ROLES for s in sites[role]]
-        table = (Site * len(listed))(*(
-            Site(ROLES.index(s['role']), s['rank'], Point(*s['approach']), Point(*s['shore']), s['failing'],
-                 (s['role'], s['rank']) in exclude) for s in listed))
-        brief = self.brief()
-        brief.ground, brief.sites, brief.site_count = ground.grid, table, len(listed)
-        world = ctypes.POINTER(Settled)()
-        status = library().settle_world(brief, world)
-        if status:
-            raise (ValueError, MemoryError, AssertionError)[status - 1](
-                ('settlement brief refused', 'settlements', 'no village or marina fits at the start')[status - 1])
-        try:
-            self.read(world.contents, {(s['role'], s['rank']): s for s in listed}, names)
-        finally:
-            library().settle_free(world)
-
-    def read(self, world, sites, names):
-        made = dict.fromkeys(ROLES, 0)
+    def read(self, world, docks):
+        """Take the settlements and all the DOCKS of the finished WORLD (Settled)."""
         xz, rgb = (lambda p: (p.x, p.z)), (lambda c: (c.r, c.g, c.b))
         place = lambda it: (it.rect.x, it.rect.z, 2 * it.rect.half_x, 2 * it.rect.half_z, it.angle)
-        for s in world.plans[:world.count]:
-            role = ROLES[s.role]
-            plan = Plan(names[role][made[role] % len(names[role])], role, xz(s.centre), sites[role, s.rank])
-            made[role] += 1
+        self.docks = docks
+        for n, s in enumerate(world.plans[:world.count]):
+            plan = Plan(s.name.decode(), ROLES[s.role], xz(s.centre), self.sites[ROLES[s.role], s.rank])
             for h in s.houses[:s.house_count]:
                 plan.add_house(*place(h), rgb(h.colour), xz(h.door) if h.joined else None)
+                plan.houses[-1]['plinth'] = h.relief
             for h in s.sheds[:s.shed_count]:
                 plan.add_shed(*place(h), rgb(h.colour), h.floor, h.open_bay, h.hall)
+                plan.sheds[-1]['plinth'] = h.relief
             for b in s.berths[:s.berth_count]:
                 plan.add_berth(b.at.x, b.at.z, b.heading, tuple(BOATS)[b.boat], b.visitor, xz(b.aft), xz(b.bow),
                                rgb(b.hull), rgb(b.trim))
@@ -309,39 +271,53 @@ class Planner:
                 plan.add_prop(*xz(p.at), p.angle, p.y, p.crates, rgb(p.colour))
             plan.docks = [(xz(d.a), xz(d.b)) for d in s.docks[:s.dock_count]]
             plan.paths = [(xz(d.a), xz(d.b)) for d in s.paths[:s.path_count]]
+            for dock, first, count, width in self.rows.get(n, ()):
+                plan.rows.append(dict(wharf=plan.docks[dock], sheds=plan.sheds[first:first + count], width=width))
             if s.wharf.docks:
                 plan.wharf = dict(normal_degrees=round(math.degrees(s.wharf.angle), 1),
                                   bend_m=round(s.wharf.bend, 1), docks=s.wharf.docks,
                                   length_m=round(s.wharf.length, 1), curved_fit=s.wharf.curved)
-            self.add(plan)
+            self.plans.append(plan)
         self.spawn = dict(role=self.plans[0].role, rank=self.plans[0].site['rank'], blocks=world.start.report())
         for d in world.drops[:world.drop_count]:
-            site, block = sites[ROLES[d.role], d.rank], d.block.report()
+            site, block = self.sites[ROLES[d.role], d.rank], d.block.report()
             self.dropped.append(dict(role=site['role'], rank=d.rank, shore=[round(v, 1) for v in site['shore']],
                                      reason=FAULTS[d.fault], **(dict(at=block) if block else {})))
 
-    def load(self, path, sites, hillside=False):
-        """Take the settlements of a layout file, whose sites are among SITES. HILLSIDE takes the other houses
-        and footways of a village that has them."""
+    def load(self, path, hillside=False):
+        """Take the settlements of a layout file. HILLSIDE takes the other houses and footways of a village that
+        has them."""
         doc = json.loads(Path(path).read_text())
         if doc['seed'] != self.seed:
             raise ValueError(f'{path} is for seed {doc["seed"]}')
-        sites = {(s['role'], s['rank']): s for entries in sites.values() for s in entries}
-        pairs = lambda lines: [((a, b), (c, d)) for a, b, c, d in lines]
-        for p in doc['settlements']:
-            plan = Plan(p['name'], p['role'], tuple(p['centre']), sites[p['role'], p['rank']])
+        self.layout = (Settlement * len(doc['settlements']))()
+        for n, (s, p) in enumerate(zip(self.layout, doc['settlements'])):
             homes = p['hillside'] if hillside and 'hillside' in p else p
-            for h in homes.get('houses', ()):
-                plan.add_house(*h[:6], door=tuple(h[6]) if len(h) > 6 else None)
-            for key in ('shed', 'berth', 'platform', 'prop'):
-                for values in p.get(key + 's', ()):
-                    getattr(plan, 'add_' + key)(*values)
-            plan.docks, plan.paths = pairs(p['docks']), pairs(homes.get('paths', ()))
-            for dock, first, count, width in p.get('rows', ()):
-                plan.rows.append(dict(wharf=plan.docks[dock], sheds=plan.sheds[first:first + count], width=width))
-            self.add(plan)
-        self.spawn = dict(role=self.plans[0].role, rank=self.plans[0].site['rank'],
-                          blocks=self.blocked(self.plans[0].docks))
+            s.name, s.role, s.rank, s.centre = p['name'].encode(), ROLES.index(p['role']), p['rank'], Point(*p['centre'])
+            fill(s, 'house', [House(rect(*h[:5]), h[4], 0, Point(*(h[6] if len(h) > 6 else (0, 0))), len(h) > 6,
+                                    Colour(*h[5])) for h in homes.get('houses', ())])
+            fill(s, 'shed', [Shed(rect(*h[:5]), h[4], h[6], 0, h[7], h[8], Colour(*h[5]))
+                             for h in p.get('sheds', ())])
+            fill(s, 'berth', [Berth(Point(x, z), Point(*aft), Point(*bow), heading, list(BOATS).index(boat), visitor,
+                                    Colour(*hull), Colour(*trim))
+                              for x, z, heading, boat, visitor, aft, bow, hull, trim in p.get('berths', ())])
+            fill(s, 'prop', [Prop(Point(x, z), angle, y, crates, Colour(*colour))
+                             for x, z, angle, y, crates, colour in p.get('props', ())])
+            for q in p.get('platforms', ()):
+                s.platform, s.platform_count = Platform(rect(*q[:5]), q[4], q[5]), 1
+            fill(s, 'dock', [Line(Point(a, b), Point(c, d)) for a, b, c, d in p['docks']])
+            fill(s, 'path', [Line(Point(a, b), Point(c, d)) for a, b, c, d in homes.get('paths', ())])
+            self.rows[n] = p.get('rows', ())
+
+
+def rect(x, z, width, depth, angle):
+    return Rect(*make_rect(x, z, width, depth, angle))
+
+
+def fill(settlement, kind, items):
+    """Put ITEMS in the array of KIND, which raises an error when it has too little room."""
+    getattr(settlement, kind + 's')[:len(items)] = items
+    setattr(settlement, kind + '_count', len(items))
 
 
 def select_sites(world):
@@ -355,16 +331,6 @@ def select_sites(world):
                 continue
             entries.append(dict(role=role, rank=rank, score=s['score'], approach=world.to_sim(ax, ay),
                                 shore=world.to_sim(s['x'], s['y']),
-                                failing=s['approach'] in getattr(world, 'failing_sites', ())))
+                                failing=s['approach'] in world.failing_sites))
         out[role] = entries
     return out
-
-
-def plan(world, names, routes=(), exclude=(), quota=None, layout=None, hillside=False):
-    """The Planner of WORLD with its settlements, laid out by the native planner or read from LAYOUT."""
-    planner, sites = Planner(world.seed, routes, quota), select_sites(world)
-    if layout:
-        planner.load(layout, sites, hillside)
-    else:
-        planner.settle(world.site_ground(), sites, names, frozenset(exclude))
-    return planner

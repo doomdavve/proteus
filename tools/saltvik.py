@@ -176,6 +176,14 @@ def dock(w, start, end, wharf, finger=True):
                 rack(w, length - 3)
 
 
+def draw(w, plan):
+    """The homes and cabins of the village."""
+    for things, make in ((plan.houses, home), (plan.sheds, cabin)):
+        for n, it in enumerate(things):
+            with w.framed(w, it['x'], it['z'], it['angle']):
+                make(w, it, n)
+
+
 def fisher_home(plan):
     """First closed cabin at the end opposite the working rack, beside the landing."""
     row = next(r for r in plan.rows if len(r['sheds']) == 5)

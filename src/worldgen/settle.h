@@ -12,11 +12,15 @@ enum {
     SETTLE_PLANS = 32,
     SETTLE_HOUSES = 56,
     SETTLE_SHEDS = 11,
-    SETTLE_LINES = 16, // Docks, or footways past one for each house.
+    SETTLE_LINES = 16, // Docks.
+    SETTLE_PATHS = 80, // A lane, and a footway for each house.
+    SETTLE_NAME = 12,
     SETTLE_BERTHS = 16,
     SETTLE_PROPS = 19,
     SETTLE_SITES = COAST_ROLES * COAST_SITES,
-    SETTLE_ALL_BERTHS = 128 // BOAT_SCENE_BERTHS.
+    SETTLE_ALL_BERTHS = 128, // BOAT_SCENE_BERTHS.
+    SETTLE_FOOTPRINTS = SETTLE_HOUSES + SETTLE_SHEDS + SETTLE_LINES + SETTLE_BERTHS + SETTLE_PROPS
+        + 1
 };
 
 #define SETTLE_DECK 1.6 // Of every dock above the sea.
@@ -58,7 +62,7 @@ typedef struct {
 typedef struct {
     SiteRect rect;
     double angle;
-    double relief; // Of the ground below.
+    double relief; // Of the ground below, as planned and then as the mesh has it.
     AtlasPoint door; // Where its footway ends, if any.
     bool joined;
     SettleColour colour;
@@ -66,7 +70,7 @@ typedef struct {
 
 typedef struct {
     SiteRect rect;
-    double angle, floor;
+    double angle, floor, relief;
     bool open_bay, hall;
     SettleColour colour;
 } SettleShed;
@@ -110,6 +114,7 @@ typedef struct {
 } SettleWharf;
 
 typedef struct {
+    char name[SETTLE_NAME];
     int32_t role, rank;
     AtlasPoint centre; // The site's shore.
     int32_t house_count, shed_count, dock_count, berth_count, path_count, prop_count;
@@ -119,7 +124,7 @@ typedef struct {
     SettleShed sheds[SETTLE_SHEDS];
     SettleLine docks[SETTLE_LINES];
     SettleBerth berths[SETTLE_BERTHS];
-    SettleLine paths[SETTLE_HOUSES];
+    SettleLine paths[SETTLE_PATHS];
     SettleProp props[SETTLE_PROPS];
     SettlePlatform platform;
     SettleWharf wharf;
@@ -159,6 +164,12 @@ void settle_free(SettleWorld *world);
 
 // The worst that DOCKS do to the routes. Uses only the routes of BRIEF.
 SettleBlock settle_blocked(const SettleBrief *brief, const SettleLine *docks, size_t count);
+
+// Everything in PLAN with its own ground or water: buildings, yards, docks and moored boats. OUT
+// has room for SETTLE_FOOTPRINTS. Returns their number.
+size_t settle_footprints(const Settlement *plan, SiteRect *out);
+SiteRect settle_dock_rect(SettleLine dock);
+SiteRect settle_hull_rect(const SettleBerth *berth, bool roomy); // ROOMY keeps others off.
 
 // Length and beam, metres.
 AtlasPoint settle_boat_size(SettleBoat boat);

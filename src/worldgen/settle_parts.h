@@ -8,6 +8,8 @@
 #define SETTLE_RELIEF 3.4 // Most under a house. Its plinth may be 4 m, and the mesh adds some.
 
 enum {
+    SETTLE_YARD_X = 22, // The ground of a workshop.
+    SETTLE_YARD_Z = 34,
     // Everything a plan puts down.
     SETTLE_OBSTACLES = 2 + SETTLE_PLANS * 128,
     SETTLE_RESERVED = 1 + SETTLE_SITES,

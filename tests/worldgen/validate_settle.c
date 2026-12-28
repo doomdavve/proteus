@@ -1,19 +1,8 @@
-#include "worldgen/coast_place.h"
-#include "worldgen/settle.h"
+#include "support/settle_fixture.h"
 #include "worldgen/world_random.h"
 
-#include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-
-#define CHECK(test)                                                                                \
-    do {                                                                                           \
-        if (!(test)) {                                                                             \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #test);                             \
-            return 1;                                                                              \
-        }                                                                                          \
-    } while (0)
 
 static int check_random(void)
 {
@@ -45,20 +34,6 @@ typedef struct {
     bool dock;
 } Thing;
 
-static SiteRect dock_rect(SettleLine d)
-{
-    double dx = d.b.x - d.a.x, dz = d.b.z - d.a.z, length = sqrt(dx * dx + dz * dz);
-    return (SiteRect) { (d.a.x + d.b.x) / 2, (d.a.z + d.b.z) / 2, length / 2, SETTLE_DOCK_HALF,
-        dx / length, dz / length };
-}
-
-static SiteRect hull_rect(const SettleBerth *b)
-{
-    AtlasPoint size = settle_boat_size((SettleBoat)b->boat);
-    return (
-        SiteRect) { b->at.x, b->at.z, size.x / 2, size.z / 2, sin(b->heading), -cos(b->heading) };
-}
-
 // Buildings stand on dry land, boats float at a dock and nothing overlaps.
 static int check_world(const SettleBrief *brief, const SettleWorld *w)
 {
@@ -79,7 +54,7 @@ static int check_world(const SettleBrief *brief, const SettleWorld *w)
         CHECK(!n || !settle_blocked(brief, p->docks, (size_t)p->dock_count).blocked);
         for (int k = 0; k < p->berth_count; ++k, ++berths) {
             const SettleBerth *b = &p->berths[k];
-            SiteRect hull = hull_rect(b);
+            SiteRect hull = settle_hull_rect(b, false);
             CHECK(site_wet(g, hull, 0.02, 1.5, 0));
             things[count++] = (Thing) { hull, n, false };
             // Tied bow and stern to the middle line or edge of one of its own docks.
@@ -89,12 +64,12 @@ static int check_world(const SettleBrief *brief, const SettleWorld *w)
             bool tied = false;
             for (int d = 0; d < p->dock_count; ++d)
                 tied = tied
-                    || site_rect_holds(dock_rect(p->docks[d]), (b->aft.x + b->bow.x) / 2,
+                    || site_rect_holds(settle_dock_rect(p->docks[d]), (b->aft.x + b->bow.x) / 2,
                         (b->aft.z + b->bow.z) / 2, 1);
             CHECK(tied);
         }
         for (int k = 0; k < p->dock_count; ++k)
-            things[count++] = (Thing) { dock_rect(p->docks[k]), n, true };
+            things[count++] = (Thing) { settle_dock_rect(p->docks[k]), n, true };
     }
     CHECK(berths <= SETTLE_ALL_BERTHS);
     for (int a = 0; a < count; ++a)
@@ -114,39 +89,17 @@ static const Settlement *find(const SettleWorld *w, int role, int rank)
 
 static int check_seed(uint32_t seed)
 {
-    static Coast coast;
-    static CoastPlace place;
-    const CoastGrid grid = { 375, 94, 16 };
-    CHECK(coast_candidate(grid, seed, 0, true, &coast) == COAST_DONE && coast_accepted(&coast));
-    CHECK(coast_place(&coast, &place) == COAST_DONE && place.spawn >= 0);
-    int side = place.side, ox = place.spawn % side, oy = place.spawn / side;
-    double *ground = malloc((size_t)place.cells * sizeof(*ground));
-    CHECK(ground);
-    for (int i = 0; i < place.cells; ++i)
-        ground[i] = fmax(0, place.height[i] / 1000.0);
-    static SettleSite sites[SETTLE_SITES];
-    size_t count = 0;
-    for (int r = 0; r < COAST_ROLES; ++r) {
-        for (int n = 0; n < place.roles[r].count; ++n) {
-            CoastSite s = place.roles[r].sites[n];
-            if (place.reachable[s.approach])
-                sites[count++] = (SettleSite) { .role = r,
-                    .rank = n,
-                    .approach = { (ox - s.approach % side) * 16, (oy - s.approach / side) * 16 },
-                    .shore = { (ox - s.x) * 16, (oy - s.y) * 16 } };
-        }
-    }
-    SettleBrief brief = { .ground = { side, 16, ox, oy, place.height, ground },
-        .seed = seed,
-        .sites = sites,
-        .site_count = count,
-        .quota = { 3, 4, 2, 15 } };
+    static SettleFixture f;
+    CHECK(settle_fixture(&f, seed));
+    SettleBrief brief = f.brief;
+    SettleSite *sites = f.sites;
+    const size_t count = brief.site_count;
     SettleWorld *w, *again;
     CHECK(settle_world(&brief, &w) == SETTLE_DONE && w->count >= 15);
     if (check_world(&brief, w))
         return 1;
     const Settlement *start = &w->plans[0];
-    CHECK(start->role == place.role && start->rank == place.site && !w->start.blocked);
+    CHECK(start->role == f.place.role && start->rank == f.place.site && !w->start.blocked);
     int counts[COAST_ROLES] = { 0 };
     for (int n = 0; n < w->count; ++n) {
         const Settlement *p = &w->plans[n];
@@ -218,9 +171,9 @@ static int check_seed(uint32_t seed)
     CHECK(settle_world(NULL, &again) == SETTLE_BAD_INPUT);
     settle_free(NULL);
     settle_free(w);
-    free(ground);
-    coast_place_free(&place);
-    coast_free(&coast);
+    free(f.ground);
+    coast_place_free(&f.place);
+    coast_free(&f.coast);
     return 0;
 }
 

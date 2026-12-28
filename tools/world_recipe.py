@@ -5,7 +5,7 @@ A recipe is a JSON object that belongs to one atlas seed, or without a seed to a
 generated land (never near the shore or the settlement shelves), placed stamps (peaks, ridges and
 cliffs, some of them straight into the sea, see src/worldgen/terrain_atlas.c), the land palette as height bands and
 shore bands (rock, wet rock and weed by height and distance from the shoreline) and boulders at the
-waterline (world_boulders.py). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
+waterline (src/worldgen/boulders.c). Parsing is strict: unknown keys, wrong types, non-finite numbers, peaks beyond the u16
 centimetre ground limit and unsorted bands are errors with one line each. A Recipe is immutable
 and is passed to every AtlasWorld the bake builds."""
 import hashlib
@@ -114,7 +114,7 @@ class Recipe:
     stamps: tuple = ()
     village_shelf_m: float = 0.0   # extra gentle ground round village sites, for relief and stamps
     shore: tuple = ()         # ((below_m, within_m, (r, g, b), tone), ...): the first that fits wins
-    boulders: Boulders = None  # rocks at the waterline (world_boulders.py), or None
+    boulders: Boulders = None  # rocks at the waterline (src/worldgen/boulders.c), or None
     shore_rough: ShoreRough = None  # knobbly land near the shoreline, or None
     native_mountain_v1: Stamp = None  # experimental Lofoten overlay after the ordinary stamps
     native_range_v2: NativeRange = None  # a mountain range on the rounded mesh and ground grid

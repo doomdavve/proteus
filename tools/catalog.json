@@ -81,7 +81,7 @@
 {"name": "archipelago_fleet.py", "group": "support", "path": "tools/archipelago_fleet.py", "about": "Generated voyages for a dressed archipelago seed."},
 {"name": "archipelago_harbors.py", "group": "support", "path": "tools/archipelago_harbors.py", "about": "Offline harbour composition for the archipelago bake."},
 {"name": "archipelago_pack.py", "group": "support", "path": "tools/archipelago_pack.py", "about": "Fills a world pack from a coast-atlas bake."},
-{"name": "archipelago_settlements.py", "group": "support", "path": "tools/archipelago_settlements.py", "about": "Calls the native settlement planner (src/worldgen/settle.c) for the atlas bake."},
+{"name": "archipelago_settlements.py", "group": "support", "path": "tools/archipelago_settlements.py", "about": "The settlement brief, layouts and finished settlements of the atlas bake, as src/worldgen/settle.h has them."},
 {"name": "archipelago_voyages.py", "group": "support", "path": "tools/archipelago_voyages.py", "about": "Routing, hull sweeps and timing primitives for atlas voyages."},
 {"name": "bake_diagnostics.py", "group": "support", "path": "tools/bake_diagnostics.py", "about": "Stage timings and retries of one archipelago bake."},
 {"name": "boat_race_plugin.c", "group": "support", "path": "tools/boat_race_plugin.c", "about": "Race plugin helper compiled into validate_boat_plugin_race."},
@@ -114,8 +114,8 @@
 {"name": "saltvik.py", "group": "support", "path": "tools/saltvik.py", "about": "Lofoten fishing village details drawn on its saved layout."},
 {"name": "site_ground.py", "group": "support", "path": "tools/site_ground.py", "about": "The height grids that the native settlement planner reads."},
 {"name": "water_mesh.py", "group": "support", "path": "tools/water_mesh.py", "about": "The native water mesh, its checks and point queries (src/worldgen/water_*.c) for the world bakes."},
-{"name": "world_boulders.py", "group": "support", "path": "tools/world_boulders.py", "about": "Calls the native boulders (src/worldgen/boulders.c) for a world recipe."},
+{"name": "world_lay.py", "group": "support", "path": "tools/world_lay.py", "about": "Settles, meshes, checks and draws a world with the native src/worldgen/world_lay.c for the atlas bake."},
 {"name": "world_ocean.py", "group": "support", "path": "tools/world_ocean.py", "about": "Closes a dressed crop with open sea, using the surrounding atlas."},
 {"name": "world_recipe.py", "group": "support", "path": "tools/world_recipe.py", "about": "Per-world recipe files for the atlas bake."},
-{"name": "worldgen.py", "group": "support", "path": "tools/worldgen.py", "about": "Loads the native world generation library for water_mesh.py, archipelago_settlements.py, world_boulders.py, range_place.py, coast_atlas.py and coast_navigation.py."}
+{"name": "worldgen.py", "group": "support", "path": "tools/worldgen.py", "about": "Loads the native world generation library for water_mesh.py, archipelago_settlements.py, world_lay.py, range_place.py, coast_atlas.py and coast_navigation.py."}
 ]

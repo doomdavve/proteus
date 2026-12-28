@@ -277,6 +277,60 @@ static SettleStatus settle(Settler *s)
     return s->failed ? SETTLE_NO_MEMORY : SETTLE_DONE;
 }
 
+// Names go by role and order, so a site that is given up passes its name on.
+static void name_plans(SettleWorld *world)
+{
+    static const char *const names[COAST_ROLES][20] = {
+        { "SALTVIK", "HAMNHOLM", "KYRKVIK", "NORDVAG", "GRYTHOLM", "SKARVIK" },
+        { "GASTHAMN", "BATVIK", "SEGELHAMN", "LUGNVIK", "ROSHAMN", "KALVHAMN" },
+        { "FISKELAGE", "SILLVIK", "LANGHAMN" },
+        { "BADHUS", "NOTHUS", "STRANDHUS", "BOTVIK", "KLINTHUS", "SJOBOD", "NAUST", "VIKEN",
+            "HOLMEN", "BRYGGAN", "SKAGET", "LILLEVIK", "STORVIK", "ROSVIK", "ALHOLMEN", "KALVSUND",
+            "SNACKVIK", "HAMNVIK", "BERGSHAMN", "BATHUS" },
+    };
+    static const int counts[COAST_ROLES] = { 6, 6, 3, 20 };
+    int made[COAST_ROLES] = { 0 };
+    for (int32_t n = 0; n < world->count; ++n) {
+        Settlement *plan = &world->plans[n];
+        const char *name = names[plan->role][made[plan->role]++ % counts[plan->role]];
+        for (int i = 0; i < SETTLE_NAME - 1 && name[i]; ++i)
+            plan->name[i] = name[i];
+    }
+}
+
+SiteRect settle_dock_rect(SettleLine d)
+{
+    return settle_rect((AtlasPoint) { (d.a.x + d.b.x) / 2, (d.a.z + d.b.z) / 2 },
+        settle_distance(d.a, d.b), 2 * SETTLE_DOCK_HALF, atan2(d.b.z - d.a.z, d.b.x - d.a.x));
+}
+
+SiteRect settle_hull_rect(const SettleBerth *b, bool roomy)
+{
+    AtlasPoint size = settle_boat_size((SettleBoat)b->boat);
+    return settle_rect(b->at, size.x + (roomy ? 0.6 : 0), size.z + (roomy ? 0.5 : 0),
+        atan2(-boat_route_cos(b->heading), boat_route_sin(b->heading)));
+}
+
+size_t settle_footprints(const Settlement *plan, SiteRect *out)
+{
+    size_t count = 0;
+    for (int32_t n = 0; n < plan->house_count; ++n)
+        out[count++] = plan->houses[n].rect;
+    for (int32_t n = 0; n < plan->shed_count; ++n)
+        out[count++] = plan->sheds[n].rect;
+    if (plan->platform_count)
+        out[count++] = plan->platform.rect;
+    for (int32_t n = 0; n < plan->prop_count; ++n)
+        if (!plan->props[n].crates)
+            out[count++] = settle_rect(
+                plan->props[n].at, SETTLE_YARD_X, SETTLE_YARD_Z, plan->props[n].angle);
+    for (int32_t n = 0; n < plan->dock_count; ++n)
+        out[count++] = settle_dock_rect(plan->docks[n]);
+    for (int32_t n = 0; n < plan->berth_count; ++n)
+        out[count++] = settle_hull_rect(&plan->berths[n], true);
+    return count;
+}
+
 SettleStatus settle_world(const SettleBrief *brief, SettleWorld **world)
 {
     *world = NULL;
@@ -294,10 +348,12 @@ SettleStatus settle_world(const SettleBrief *brief, SettleWorld **world)
         s->world = calloc(1, sizeof(*s->world));
         if (s->fronts && s->parcels && s->world)
             status = settle(s);
-        if (status == SETTLE_DONE)
+        if (status == SETTLE_DONE) {
+            name_plans(s->world);
             *world = s->world;
-        else
+        } else {
             free(s->world);
+        }
         free(s->fronts);
         free(s->parcels);
     }

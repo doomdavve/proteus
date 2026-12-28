@@ -20,12 +20,10 @@ def house():
                 colour=(190, 44, 34), rect=settle.make_rect(*CABIN, 8.4, 6.2, angle))
 
 
-def reserve(world):
-    """Cut the jetty from the water and keep boulders off it. No berths, voyages or places."""
-    planner = world.planner
+def keep_out(planner):
+    """The ground of the jetty and the house. The jetty has no berths, voyages or places."""
     assert not planner.blocked([JETTY]), 'the homestead jetty blocks a route'
-    planner.docks.append(JETTY)
-    planner.keep_out += [settle.dock_rect(*JETTY), house()['rect']]
+    return [settle.dock_rect(*JETTY), house()['rect']]
 
 
 def draw(world):
